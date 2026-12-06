@@ -208,11 +208,7 @@ func (l *specFileLister) key(path string) string {
 	}
 	var key string
 	if l.rootErr == nil {
-		joined := path
-		if !filepath.IsAbs(joined) {
-			joined = filepath.Join(l.root, joined)
-		}
-		if abs, err := filepath.Abs(joined); err == nil {
+		if abs, err := filepath.Abs(physicalJoin(l.root, path)); err == nil {
 			key = relativeKey(l.absRoot, abs)
 		}
 	}
@@ -268,7 +264,7 @@ func replacesSpec(e *importPreviewEntry, specDirs []string, sums map[string]spec
 	if !e.replaced && len(e.drops) == 0 {
 		return false
 	}
-	rec, ok := sums[key]
+	rec, _, ok := specSumOf(sums, e.path)
 	if ok && rec.Sum == sha256Hex(e.before) {
 		e.heldBy = rec.By + ":" + strings.Join(rec.holders(), ", ")
 	}
@@ -300,7 +296,7 @@ func importSpecDirs(root string) []string {
 				// A preview writes such a folder's specs into its copy.
 				paths = append(paths, d, importPreviewSourcePath(d))
 			default:
-				paths = append(paths, filepath.Join(root, d))
+				paths = append(paths, physicalJoin(root, d))
 			}
 		}
 	}
@@ -325,8 +321,17 @@ func inSpecDir(path string, specDirs []string) bool {
 
 // specPathKey names path the way spec file sums key it, lexically like
 // specFileLister.files: slash form, relative to the working directory when
-// inside it, and absolute otherwise.
+// inside it, and absolute otherwise. A relative path that leaves the
+// working directory is resolved from its physical folder, as the system
+// resolves "..", so a project reached through a link keys the file it
+// writes.
 func specPathKey(path string) string {
+	return lexicalSpecKey(physicalJoin(".", filepath.FromSlash(path)))
+}
+
+// lexicalSpecKey is specPathKey with ".." taken lexically from the working
+// directory as the shell spells it, the key older versions recorded.
+func lexicalSpecKey(path string) string {
 	abs, err := filepath.Abs(filepath.FromSlash(path))
 	if err != nil {
 		return filepath.ToSlash(filepath.Clean(path))
@@ -338,12 +343,80 @@ func specPathKey(path string) string {
 	return relativeKey(wd, abs)
 }
 
+// physicalJoin joins a relative path to root, from root's resolved form
+// when the path leaves it, since the system resolves ".." from the folder
+// a link leads to. An absolute path stays as it is.
+func physicalJoin(root, path string) string {
+	if filepath.IsAbs(path) {
+		return path
+	}
+	if leavesFolder(path) {
+		if abs, err := filepath.Abs(root); err == nil {
+			if real, err := filepath.EvalSymlinks(abs); err == nil {
+				return filepath.Join(real, path)
+			}
+		}
+	}
+	return filepath.Join(root, path)
+}
+
+// leavesFolder reports whether the relative path climbs out of the folder
+// it is joined to.
+func leavesFolder(path string) bool {
+	clean := filepath.Clean(path)
+	return clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator))
+}
+
+// specSumOf finds path's sum under its key, or under the key an older
+// version recorded through a link, which it returns as legacy.
+func specSumOf(sums map[string]specFileSum, path string) (rec specFileSum, legacy string, ok bool) {
+	key := specPathKey(path)
+	if rec, ok = sums[key]; ok {
+		return rec, "", true
+	}
+	if old := lexicalSpecKey(path); old != key {
+		if rec, ok = sums[old]; ok {
+			return rec, old, true
+		}
+	}
+	if old, found := sameFolderKey(sums, path); found {
+		return sums[old], old, true
+	}
+	return specFileSum{}, "", false
+}
+
+// sameFolderKey finds a sum an older version keyed under an outside path
+// spelled through a link, such as one to the project's parent, that
+// neither spelling from here rebuilds: an absolute key with the same
+// name in the folder path resolves to.
+func sameFolderKey(sums map[string]specFileSum, path string) (string, bool) {
+	abs, err := filepath.Abs(physicalJoin(".", filepath.FromSlash(path)))
+	if err != nil {
+		return "", false
+	}
+	dir, err := filepath.EvalSymlinks(filepath.Dir(abs))
+	if err != nil {
+		return "", false
+	}
+	keys := slices.Sorted(maps.Keys(sums))
+	for _, k := range keys {
+		native := filepath.FromSlash(k)
+		if !filepath.IsAbs(native) || filepath.Base(native) != filepath.Base(abs) {
+			continue
+		}
+		if real, err := filepath.EvalSymlinks(filepath.Dir(native)); err == nil && real == dir {
+			return k, true
+		}
+	}
+	return "", false
+}
+
 // specPathForms returns path as specPathKey names it, and again with
 // every link in it resolved against the resolved working directory, so
 // /var and /private/var on macOS name one directory.
 func specPathForms(path string) []string {
 	forms := []string{specPathKey(path)}
-	abs, err := filepath.Abs(filepath.FromSlash(path))
+	abs, err := filepath.Abs(physicalJoin(".", filepath.FromSlash(path)))
 	if err != nil {
 		return forms
 	}
@@ -606,7 +679,12 @@ func recordImportedSpecFiles(root string, entries []importPreviewEntry, specDirs
 			continue
 		}
 		sum := sha256Hex(e.after)
-		rec, ok := state.SpecFileSums[key]
+		rec, legacy, ok := specSumOf(state.SpecFileSums, e.path)
+		if legacy != "" {
+			delete(state.SpecFileSums, legacy)
+			state.SpecFileSums[key] = rec
+			changed = true
+		}
 		if !ok || rec.Sum != sum {
 			state.SpecFileSums[key] = specFileSum{Sum: sum, By: specSumByImport, Sources: slices.Sorted(slices.Values(e.holders))}
 			changed = true
