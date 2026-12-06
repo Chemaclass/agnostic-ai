@@ -13,6 +13,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/external"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/kimi"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/pi"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
@@ -453,6 +454,9 @@ func hasHandler(e spec.Entry) bool {
 	if e.Kind != spec.KindMCP {
 		return false
 	}
+	if kimi.IsPartialMCPOverride(e) {
+		return true
+	}
 	for _, k := range []string{"command", spec.MCPCommandCandidatesField, "prompt", "server", "tool", "url", "agent"} {
 		if v, ok := e.Meta[k]; ok && v != nil && v != "" {
 			return true
@@ -634,6 +638,13 @@ func lintMCPMissingRequiredField(mcps []spec.Entry, targets ...string) []lintFin
 		if pi.IsControlOnlyMCP(e) && onlyPiMCP(e, targets) {
 			continue
 		}
+		var partialOthers []string
+		if kimi.IsPartialMCPOverride(e) {
+			partialOthers = mcpReadersBesides(e, targets, "kimi")
+			if len(partialOthers) == 0 {
+				continue
+			}
+		}
 		transport, _ := e.Meta["type"].(string)
 		if transport == "" {
 			transport = "stdio"
@@ -712,6 +723,18 @@ func lintMCPMissingRequiredField(mcps []spec.Entry, targets ...string) []lintFin
 			})
 			continue
 		}
+		if len(partialOthers) > 0 {
+			out = append(out, lintFinding{
+				Code:     "LINT008",
+				Severity: lintError,
+				Path:     e.Path,
+				Message: fmt.Sprintf(
+					"MCP server %q has no `%s:`, so %s cannot %s it; only kimi reads it as a partial override of a user server. Add `%s:`, or set `targets: [kimi]`",
+					e.Name, field, strings.Join(partialOthers, ", "), verb, field,
+				),
+			})
+			continue
+		}
 		out = append(out, lintFinding{
 			Code:     "LINT008",
 			Severity: lintError,
@@ -748,6 +771,22 @@ func mcpCommandListTargets(entry spec.Entry, targets []string) (accepted bool, s
 	}
 	slices.Sort(skipped)
 	return accepted, slices.Compact(skipped)
+}
+
+// mcpReadersBesides lists the selected targets, other than target, that
+// read the MCP spec.
+func mcpReadersBesides(entry spec.Entry, targets []string, target string) []string {
+	var others []string
+	for _, t := range targets {
+		if t == target || !entry.EmitsTo(t) {
+			continue
+		}
+		if _, ok := targetsSupportingKind[spec.KindMCP][t]; ok {
+			others = append(others, t)
+		}
+	}
+	slices.Sort(others)
+	return slices.Compact(others)
 }
 
 func onlyPiMCP(entry spec.Entry, targets []string) bool {
