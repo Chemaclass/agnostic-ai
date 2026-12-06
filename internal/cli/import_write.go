@@ -220,7 +220,7 @@ func importWriteFile(path string, data []byte, mode fs.FileMode) error {
 		if err := importTxn.saveFile(path); err != nil {
 			return err
 		}
-	} else if importRecording != nil && inImportSandbox(path) {
+	} else if importRecording != nil && inImportSandbox(path) && !previewLinkToNothing(path) {
 		// An import preview runs without the real run's transaction,
 		// which reads each file before it is written, so it reads it
 		// the same way and stops where the real run does.
@@ -495,4 +495,13 @@ func (t *importTransaction) rollback() error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// previewLinkToNothing reports whether path is a link the preview copy
+// holds in place of one it cannot copy, such as a link to a pipe: the
+// project's file there is not missing, so reading it in the copy would
+// say so wrongly.
+func previewLinkToNothing(path string) bool {
+	target, err := os.Readlink(path)
+	return err == nil && slices.Contains(strings.Split(filepath.ToSlash(target), "/"), previewDanglingDir)
 }

@@ -232,13 +232,18 @@ func withPlanOutput(output runOutput, fn func() error) error {
 		return fn()
 	}
 	defer func() { _ = heldErr.Close(); _ = os.Remove(heldErr.Name()) }()
-	stdout, stderr, log := os.Stdout, os.Stderr, output.out
-	var logBuf bytes.Buffer
+	stdout, stderr, log, diagnostics := os.Stdout, os.Stderr, output.out, output.err
+	var logBuf, diagnosticsBuf bytes.Buffer
 	os.Stdout, os.Stderr = held, heldErr
 	if log == io.Writer(stdout) {
 		output.out = held
 	} else {
 		output.out = &logBuf
+	}
+	if diagnostics == io.Writer(stderr) {
+		output.err = heldErr
+	} else {
+		output.err = &diagnosticsBuf
 	}
 	importRecording.output = output
 	runErr := func() error {
@@ -253,6 +258,7 @@ func withPlanOutput(output runOutput, fn func() error) error {
 	if _, err := heldErr.Seek(0, io.SeekStart); err == nil {
 		_, _ = io.Copy(stderr, heldErr)
 	}
+	_, _ = diagnostics.Write(diagnosticsBuf.Bytes())
 	if _, err := held.Seek(0, io.SeekStart); err == nil {
 		if data, err := io.ReadAll(held); err == nil {
 			writePlanLines(stdout, data)
@@ -1280,8 +1286,12 @@ func (c previewCopier) copyDanglingLink(link, target string) error {
 // link to a name in the copy that holds nothing. No write through it
 // leaves the copy, and a read of it finds nothing, so the copy never
 // opens what from leads to.
+// previewDanglingDir is the missing folder a link to nothing in the
+// copy points into.
+const previewDanglingDir = ".agnostic-ai-preview-dangling"
+
 func (c previewCopier) linkToNothing(from, target string) error {
-	dangling, err := filepath.Rel(filepath.Dir(target), filepath.Join(c.dstRoot, ".agnostic-ai-preview-dangling", filepath.Base(target)))
+	dangling, err := filepath.Rel(filepath.Dir(target), filepath.Join(c.dstRoot, previewDanglingDir, filepath.Base(target)))
 	if err != nil {
 		return fmt.Errorf("%s: %w", from, err)
 	}
