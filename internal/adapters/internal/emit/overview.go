@@ -12,6 +12,9 @@ type NativeArtifact struct {
 	Label    string
 	Location string
 	Note     string
+	// SplitAcrossEntryPoint marks a kind whose Location holds only some
+	// specs because the rest are written into the entry-point file.
+	SplitAcrossEntryPoint bool
 }
 
 // TargetArtifacts pairs a target name with its native artifacts. The
