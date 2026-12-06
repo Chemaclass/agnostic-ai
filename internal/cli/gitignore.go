@@ -14,6 +14,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/copilot"
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -696,6 +697,7 @@ func ensureManagedGitignore(root string) error {
 	if err := atomicfile.Write(path, []byte(content), 0o644); err != nil {
 		return fmt.Errorf("write runtime ignores: %w", err)
 	}
+	gitquery.ForgetIgnores()
 	return nil
 }
 
@@ -768,6 +770,7 @@ func writeGitignoreBlock(root string, cfg *config.Config, entries []string) (rel
 	if err := atomicfile.Write(path, []byte(updated), 0o644); err != nil {
 		return rel, false, err
 	}
+	gitquery.ForgetIgnores()
 	return rel, true, nil
 }
 
@@ -946,6 +949,7 @@ func restoreFiles(files []priorFile) error {
 			errs = append(errs, err)
 		}
 	}
+	gitquery.ForgetIgnores()
 	return errors.Join(errs...)
 }
 
