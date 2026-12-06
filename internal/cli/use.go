@@ -425,7 +425,7 @@ func startProject(cmd *cobra.Command, tools []string) (imported []string, err er
 	if _, serr := os.Stat(stateFilePath(".")); errors.Is(serr, os.ErrNotExist) {
 		defer func() {
 			if _, cerr := os.Stat(config.ConfigFileName); err != nil && errors.Is(cerr, os.ErrNotExist) {
-				_ = os.Remove(stateFilePath("."))
+				_ = atomicfile.Remove(stateFilePath("."))
 			}
 		}()
 	}
@@ -465,7 +465,7 @@ func startProject(cmd *cobra.Command, tools []string) (imported []string, err er
 	// agnostic-ai.local.yaml can list an instructions file as unmanaged
 	// before the project exists.
 	if err := refuseUnmanagedImport(cfg, targets, true); err != nil {
-		return nil, errors.Join(err, os.Remove(config.ConfigFileName), setPendingImports(nil))
+		return nil, errors.Join(err, atomicfile.Remove(config.ConfigFileName), setPendingImports(nil))
 	}
 	if release, stable := stableReleaseVersion(cmd.Root().Version); stable && !gitignoreOn && outputFor(cmd).verbosity >= levelDefault {
 		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), requiresExactPinNote(release))
@@ -502,7 +502,7 @@ func leaveOut(cfg *config.Config, failed []string, err error) error {
 		return slices.Contains(failed, t)
 	})
 	if len(kept) == 0 {
-		if rerr := os.Remove(config.ConfigFileName); rerr != nil {
+		if rerr := atomicfile.Remove(config.ConfigFileName); rerr != nil {
 			return errors.Join(err, rerr)
 		}
 		return &useRollbackNote{err: err, note: fmt.Sprintf("removed %s; fix this and run agnostic-ai use again", config.ConfigFileName)}
@@ -856,7 +856,7 @@ func replaceStateFile(root string, state syncStateFile) error {
 	if err := adapters.RefuseWriteOutsideCopy(p); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+	if err := atomicfile.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return fmt.Errorf("%s: %w", filepath.Dir(p), err)
 	}
 	data, err := json.Marshal(state)

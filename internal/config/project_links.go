@@ -201,6 +201,13 @@ func linkedReadTarget(path string, roots []string) (string, error) {
 		if err := checkOriginalRead(path, original, roots); err != nil {
 			return "", err
 		}
+		real, err := linkedReadTargetAt(path, abs, roots)
+		if _, refused := errors.AsType[*LinkRefusal](err); refused {
+			if same, ok := sameFileAsOriginal(abs, original); ok {
+				return same, nil
+			}
+		}
+		return real, err
 	}
 	return linkedReadTargetAt(path, abs, roots)
 }

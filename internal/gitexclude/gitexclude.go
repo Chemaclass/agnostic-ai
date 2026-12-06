@@ -70,6 +70,10 @@ func Acquire(path string) (*Guard, error) {
 		return nil, fmt.Errorf("lock %s: timed out waiting for another update", lockPath)
 	}
 	releasePath := func() { entry.available <- struct{}{}; dropRef() }
+	if err := atomicfile.CheckGuarded(lockPath, true); err != nil {
+		releasePath()
+		return nil, err
+	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		releasePath()
 		return nil, fmt.Errorf("create %s: %w", dir, err)

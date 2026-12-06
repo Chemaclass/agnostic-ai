@@ -18,3 +18,7 @@ func createImportSourceAlias(target, alias string) error {
 	}
 	return nil
 }
+
+// symlinkNeedsRight reports whether err is Windows refusing a symlink to
+// a user without the right to make one. Elsewhere it never is.
+func symlinkNeedsRight(error) bool { return false }

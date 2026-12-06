@@ -410,7 +410,8 @@ func kiroPromptText(value any, dir, root string) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("prompt file %s is outside the project", uri)
 		}
-		if _, inside := pathBelow(resolveSymlinks(absRoot), resolveSymlinks(absPath)); !inside {
+		inRoot, inPath := asInProject(absRoot, absPath)
+		if _, inside := pathBelow(resolveSymlinks(inRoot), resolveSymlinks(inPath)); !inside {
 			return "", fmt.Errorf("prompt file %s is outside the project", uri)
 		}
 		text, err := readRegular(absPath)

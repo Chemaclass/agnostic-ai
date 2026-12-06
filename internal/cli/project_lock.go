@@ -99,8 +99,11 @@ func openNewProjectLock(root, command string) (*os.File, bool, error) {
 	}
 	attempts := 0
 	for retried := false; ; retried = true {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := atomicfile.MkdirAll(dir, 0o755); err != nil {
 			return nil, false, fmt.Errorf("%s: %w", dir, err)
+		}
+		if err := atomicfile.CheckGuarded(path, true); err != nil {
+			return nil, false, err
 		}
 		file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
 		if errors.Is(err, fs.ErrNotExist) && !retried {
@@ -273,7 +276,7 @@ func (b lockBookkeeping) undo(lock *os.File) error {
 		current, err := readBounded(b.ignorePath)
 		if err == nil && string(current) != b.ignore && string(current) == withRuntimeIgnores(b.ignore) {
 			if b.ignoreMissing {
-				err = os.Remove(b.ignorePath)
+				err = atomicfile.Remove(b.ignorePath)
 			} else {
 				err = atomicfile.Write(b.ignorePath, []byte(b.ignore), b.ignoreMode)
 			}
@@ -286,14 +289,14 @@ func (b lockBookkeeping) undo(lock *os.File) error {
 		// Removed while still held. A command that opened it before then
 		// finds the lock path names no file, or another, once it locks
 		// it, and opens it again (see holdFreshProjectLock).
-		if err := os.Remove(lockPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := atomicfile.Remove(lockPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			errs = append(errs, err)
 		}
 	}
 	_ = lock.Close()
 	if b.dirCreated {
 		// Only an empty folder goes: the run may have left another file.
-		_ = os.Remove(dir)
+		_ = atomicfile.Remove(dir)
 	}
 	return errors.Join(errs...)
 }
