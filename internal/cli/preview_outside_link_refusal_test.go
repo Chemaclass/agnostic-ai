@@ -421,6 +421,18 @@ func TestImportPreview_EndsAsTheImportOnASpecLinkedToAPipe(t *testing.T) {
 			mkfifo(t, filepath.Join(root, "ignored", "f.md"))
 			link(t, filepath.Join(root, ".agnostic-ai", "rules", "foo.md"), filepath.Join(root, "ignored", "f.md"))
 		}},
+		{name: "spec linked to an outside pipe", build: func(t *testing.T, root, outside string) {
+			t.Helper()
+			mkfifo(t, filepath.Join(outside, "p.md"))
+			link(t, filepath.Join(root, ".agnostic-ai", "rules", "foo.md"), filepath.Join(outside, "p.md"))
+		}},
+		{name: "spec linked through an ignored folder to an outside pipe", build: func(t *testing.T, root, outside string) {
+			t.Helper()
+			writeFile(t, filepath.Join(root, ".gitignore"), "ignored/\n")
+			mkfifo(t, filepath.Join(outside, "p.md"))
+			link(t, filepath.Join(root, "ignored", "f.md"), filepath.Join(outside, "p.md"))
+			link(t, filepath.Join(root, ".agnostic-ai", "rules", "foo.md"), filepath.Join(root, "ignored", "f.md"))
+		}},
 		{name: "spec folder linked out holding a pipe", build: func(t *testing.T, root, outside string) {
 			t.Helper()
 			mkfifo(t, filepath.Join(outside, "rules", "foo.md"))
@@ -437,6 +449,34 @@ func TestImportPreview_EndsAsTheImportOnASpecLinkedToAPipe(t *testing.T) {
 				t.Fatalf("the preview ends with %v, want the pipe refusal", err)
 			}
 		})
+	}
+}
+
+// A personal spec linked to a file Git ignores is left out of the shared
+// source by the import, with a note, and the preview ends the same way
+// without printing the file (#4798).
+func TestImportPreview_LeavesOutAPersonalSpecLinkedToAnIgnoredFile(t *testing.T) {
+	printed, err := previewAndImport(t, func(t *testing.T, root, outside string) {
+		t.Helper()
+		buildSpecReplacedThroughALink(t, root, outside, func(t *testing.T, root, _ string) {
+			t.Helper()
+			writeFile(t, filepath.Join(root, ".gitignore"), "ignored/\n")
+			writeFile(t, filepath.Join(root, "ignored", "x.md"), linkedMarker+"\n")
+			at := filepath.Join(root, ".agnostic-ai", "local", "rules", "foo.md")
+			if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			testutil.SymlinkOrSkip(t, relativeTo(t, at, filepath.Join(root, "ignored", "x.md")), at)
+		})
+	}, "claude")
+	if err != nil {
+		t.Fatalf("the preview stops: %v\n%s", err, printed)
+	}
+	if !strings.Contains(printed, "left 1 local spec out of the shared source") {
+		t.Errorf("the preview lacks the import's note:\n%s", printed)
+	}
+	if strings.Contains(printed, linkedMarker) {
+		t.Errorf("the preview prints the ignored file:\n%s", printed)
 	}
 }
 
