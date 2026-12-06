@@ -283,7 +283,7 @@ func openPackApplyLock(root *os.Root) (*os.File, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", path, err)
 		}
-		return holdProjectLock(file, path, "packs apply")
+		return holdPackApplyLock(dir, file, path)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
@@ -307,7 +307,14 @@ func openPackApplyLock(root *os.Root) (*os.File, error) {
 		_ = file.Close()
 		return nil, fmt.Errorf("%s: lock file changed while opening", path)
 	}
-	return holdProjectLock(file, path, "packs apply")
+	return holdPackApplyLock(dir, file, path)
+}
+
+// holdPackApplyLock locks file, the lock file packs apply opened in dir,
+// only while dir still holds it under its name.
+func holdPackApplyLock(dir *os.Root, file *os.File, path string) (*os.File, error) {
+	held, _, err := holdFreshProjectLock(file, path, "packs apply", func() (os.FileInfo, error) { return dir.Stat(projectLockName) })
+	return held, err
 }
 
 func removeEmptyPackSkillDirs(root *os.Root, directories map[string]os.FileInfo) error {

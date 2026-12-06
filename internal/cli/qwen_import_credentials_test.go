@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -40,7 +42,11 @@ func TestQwen_ImportRefusesRetainedNativeCredentials(t *testing.T) {
 			if strings.Contains(output, literal) || err != nil && strings.Contains(err.Error(), literal) {
 				t.Error("credential appeared in error output")
 			}
-			err = filepath.WalkDir(filepath.Join(dir, ".agnostic-ai"), func(path string, d os.DirEntry, err error) error {
+			base := filepath.Join(dir, ".agnostic-ai")
+			err = filepath.WalkDir(base, func(path string, d os.DirEntry, err error) error {
+				if path == base && errors.Is(err, fs.ErrNotExist) {
+					return nil // the refused run took back the folder the lock made
+				}
 				if err != nil {
 					return err
 				}
