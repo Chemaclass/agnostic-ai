@@ -583,7 +583,7 @@ func (s *Session) keepsEdit(path, content string) (string, bool) {
 	if !keeping {
 		return "", false
 	}
-	existing, err := os.ReadFile(path)
+	existing, err := readFile(path)
 	if err != nil || string(existing) == content {
 		return "", false
 	}

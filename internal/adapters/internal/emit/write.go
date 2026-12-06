@@ -105,7 +105,7 @@ func lockPath(path string) func() {
 func ReadFile(path string) ([]byte, error) {
 	ownershipReads.Lock()
 	defer ownershipReads.Unlock()
-	return os.ReadFile(path)
+	return readFile(path)
 }
 
 // mkdirAll creates dir and its parents, absorbing the transient failures
@@ -289,6 +289,9 @@ func (s *Session) writeFile(path, content string, mode os.FileMode, enforceMode,
 		return err
 	}
 	cur := &onDisk{path: path}
+	if _, err := cur.bytes(); errors.Is(err, config.ErrNotRegularFile) {
+		return fmt.Errorf("refusing to write %s: %w", path, err)
+	}
 	if generatedOnly {
 		if err := s.refuseHandWrittenFile(cur, content); err != nil {
 			return err

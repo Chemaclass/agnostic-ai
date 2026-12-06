@@ -143,7 +143,7 @@ func claudeImportsPersonalMemory(root string) bool {
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(root, path)
 	}
-	data, err := os.ReadFile(path)
+	data, err := readBounded(path)
 	return err == nil && adapters.MemoryBlockImportsPersonal(string(data))
 }
 

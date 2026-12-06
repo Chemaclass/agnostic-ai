@@ -99,6 +99,21 @@ func ReadError(path string, err error) error {
 	return err
 }
 
+// IsNullDevice reports whether path is, or links to, the null device,
+// which a user links a tool's file to in order to turn it off.
+func IsNullDevice(path string) bool {
+	info, err := os.Stat(path)
+	if err != nil {
+		return false
+	}
+	null, err := os.Stat(os.DevNull)
+	return err == nil && os.SameFile(info, null)
+}
+
+// IsPipeOrDevice reports whether mode is a pipe, socket or device, which
+// a read turns away.
+func IsPipeOrDevice(mode fs.FileMode) bool { return mode&irregularMode != 0 }
+
 // NamesFile reports whether err is a refusal ReadLinkedFile or ReadError
 // already worded with the file's path, which a caller should not name again.
 func NamesFile(err error) bool {
