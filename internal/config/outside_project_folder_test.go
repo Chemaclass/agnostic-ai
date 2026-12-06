@@ -289,3 +289,17 @@ func TestCheckInsideRepository_RefusesAFolderAPreviewPlansOutsideTheProject(t *t
 		t.Fatalf("want the planned folder refused as untracked, got %v", err)
 	}
 }
+
+func TestCheckInsideRepository_FindsANestedRepositoryBelowAnUntrackedFolder(t *testing.T) {
+	_, _, shared := monorepoProject(t)
+	nested := filepath.Join(shared, "a", "kit")
+	writeFile(t, filepath.Join(nested, "RULES.md"), "Kit.\n")
+	gitRun(t, nested, "init", "-q")
+	gitRun(t, nested, "add", "RULES.md")
+	if err := CheckInsideRepository(".", shared); err != nil {
+		t.Fatalf("want a fully tracked nested repository allowed, got %v", err)
+	}
+	writeFile(t, filepath.Join(shared, "a", "loose.md"), "Loose.\n")
+
+	assertUntrackedRefusal(t, CheckInsideRepository(".", shared), nil, filepath.Join(shared, "a", "loose.md"))
+}

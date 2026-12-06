@@ -1056,10 +1056,10 @@ func FirstUntracked(top, dir string, skip func(string) bool) (string, error) {
 		if skip != nil && skip(path) {
 			continue
 		}
-		if !strings.HasSuffix(entry, "/") || !holdsGitEntry(path) {
+		if !strings.HasSuffix(entry, "/") {
 			return path, nil
 		}
-		if found, err := FirstUntracked(path, path, skip); found != "" || err != nil {
+		if found, err := untrackedIn(path, skip); found != "" || err != nil {
 			return found, err
 		}
 	}
@@ -1090,6 +1090,39 @@ func FirstUntracked(top, dir string, skip func(string) bool) (string, error) {
 		return dir, nil
 	}
 	return "", nil
+}
+
+// untrackedIn returns the first file in dir, a folder its repository
+// lists as untracked, that no nested repository below it tracks.
+func untrackedIn(dir string, skip func(string) bool) (string, error) {
+	var found string
+	var askErr error
+	walkErr := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			found = path
+			return filepath.SkipAll
+		case skip != nil && skip(path):
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		case !d.IsDir():
+			found = path
+			return filepath.SkipAll
+		case !holdsGitEntry(path):
+			return nil
+		}
+		found, askErr = FirstUntracked(path, path, skip)
+		if found != "" || askErr != nil {
+			return filepath.SkipAll
+		}
+		return filepath.SkipDir
+	})
+	if askErr != nil {
+		return "", askErr
+	}
+	return found, walkErr
 }
 
 func lsFiles(top string, args ...string) ([]string, error) {
