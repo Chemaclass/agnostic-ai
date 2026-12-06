@@ -105,7 +105,18 @@ func ignoredWithPlan(dir, path, abs string, folder bool, project string, text []
 	if err != nil {
 		return ignoredResult{err: fmt.Errorf("%w in %s", err, dir)}
 	}
-	return ignoredResult{ignored: yes[ask.rel]}
+	if yes[ask.rel] {
+		return ignoredResult{ignored: true}
+	}
+	asked := abs
+	if folder {
+		asked += string(filepath.Separator)
+	}
+	user, err := userRulesIgnore(repo, []string{asked})
+	if err != nil {
+		return ignoredResult{err: fmt.Errorf("git check-ignore in %s: %w", dir, err)}
+	}
+	return ignoredResult{user: user[asked]}
 }
 
 // plannedAsk is a path below the top level asked about with a planned
@@ -255,8 +266,18 @@ func primePlanned(plans []plannedPrime) {
 		if err != nil {
 			continue
 		}
+		var open []string
+		for _, ask := range b.asks {
+			if !yes[ask.rel] {
+				open = append(open, ask.real)
+			}
+		}
+		user, err := userRulesIgnore(b.layout.Toplevel, open)
+		if err != nil {
+			continue
+		}
 		for i, ask := range b.asks {
-			ignored.seed(b.keys[i], ignoredResult{ignored: yes[ask.rel]})
+			ignored.seed(b.keys[i], ignoredResult{ignored: yes[ask.rel], user: user[ask.real]})
 		}
 	}
 }
