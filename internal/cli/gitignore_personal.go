@@ -83,12 +83,8 @@ func previousPersonalLocked(root string, guard *gitexclude.Guard) ([]string, err
 	var err error
 	switch {
 	case adapters.SkipsWriteOutside(ex.state):
-		// The update only reads; without its lock the file stays as it is.
-		data, readErr := os.ReadFile(ex.state)
-		if readErr != nil && !errors.Is(readErr, fs.ErrNotExist) {
-			err = readErr
-		}
-		edit(string(data))
+		// The update only reads; the check fails where its lock would.
+		err = gitexclude.CheckUpdate(ex.state, edit)
 	case guard.Covers(ex.state):
 		err = guard.Update(ex.state, edit)
 	default:
@@ -438,19 +434,23 @@ func writePersonalExcludes(root string, patterns []string, outputs ...runOutput)
 	}
 	key := personalExcludeKey(root)
 	write := func(path string, patterns []string) error {
+		edit := func(content string) string {
+			return withPersonalExcludes(content, key, ex.prefix, patterns)
+		}
 		if adapters.SkipsWriteOutside(path) {
+			if err := gitexclude.CheckUpdate(path, edit); err != nil {
+				return err
+			}
 			data, err := os.ReadFile(path)
 			if err != nil && !errors.Is(err, fs.ErrNotExist) {
 				return err
 			}
-			if withPersonalExcludes(string(data), key, ex.prefix, patterns) != string(data) {
+			if edit(string(data)) != string(data) {
 				adapters.NoteSkippedWrite(adapters.SkippedWrite{Path: path})
 			}
 			return nil
 		}
-		return gitexclude.Update(path, func(content string) string {
-			return withPersonalExcludes(content, key, ex.prefix, patterns)
-		})
+		return gitexclude.Update(path, edit)
 	}
 	if !ex.linked {
 		return write(ex.path, patterns)
