@@ -43,7 +43,7 @@ func TestRoutes_CursorReviewLinksNoPageThatDocumentsAnotherKey(t *testing.T) {
 	if m == nil {
 		t.Fatal("cursor has no review route")
 	}
-	if strings.Contains(m.Evidence, "http") || !strings.HasPrefix(m.Evidence, "legacy cursor-agent, last checked 2026.11.11") {
+	if strings.Contains(m.Evidence, "http") || !strings.HasPrefix(m.Evidence, "legacy cursor-agent, last checked 2026.12.04") {
 		t.Errorf("cursor evidence = %q, want a legacy cursor-agent note with no link", m.Evidence)
 	}
 }
