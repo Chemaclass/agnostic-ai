@@ -176,47 +176,55 @@ func TestPreviews_WriteNothingThroughAFolderLink(t *testing.T) {
 	}
 	tools := []string{"claude", "cursor", "codex", "gemini", "kiro", "goose", "windsurf", "copilot", "kimi"}
 	for _, layout := range layouts {
-		for _, tool := range tools {
-			for _, args := range [][]string{
-				{"import", tool, "--dry-run", "--diff"},
-				{"import", tool, "--dry-run", "--diff", "--overwrite"},
-				{"use", tool, "--dry-run"},
-			} {
-				t.Run(layout.name+" "+strings.Join(args, " "), func(t *testing.T) {
-					testutil.SymlinkOrSkip(t, "x", filepath.Join(t.TempDir(), "probe"))
-					silence(t)
-					isolateGit(t)
-					t.Setenv("HOME", t.TempDir())
-					t.Setenv("AGNOSTIC_AI_HOME", "")
-					var errs [2]error
-					for i, run := range [][]string{args, realRunArgs(args)} {
-						base := t.TempDir()
-						root, outside := filepath.Join(base, "project"), filepath.Join(base, "outside")
-						gitInit(t, root)
-						targets := layout.targets
-						if targets == "" {
-							targets = "claude, cursor, codex, gemini, kiro, goose, windsurf, copilot, kimi"
-						}
-						writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: ["+targets+"]\n"+layout.config)
-						writeFile(t, filepath.Join(root, ".gitignore"), "ignored/\n")
-						writeFile(t, filepath.Join(root, "AGENTS.md"), "# Notes\n")
-						layout.build(t, root, outside)
-						testutil.Chdir(t, root)
-						before := treeState(t, base)
-						_ = captureStdout(t, func() {
-							_, errs[i] = runCLI(t, run...)
-						})
-						if i == 0 {
-							if changed := diffTreeState(before, treeState(t, base)); len(changed) > 0 {
-								t.Errorf("the preview changed files:\n  %s", strings.Join(changed, "\n  "))
-							}
-						}
-					}
-					if (errs[0] == nil) != (errs[1] == nil) {
-						t.Errorf("the preview ends with %v, the real run with %v", errs[0], errs[1])
-					}
-				})
+		build := func(t *testing.T) (base string) {
+			t.Helper()
+			base = t.TempDir()
+			root, outside := filepath.Join(base, "project"), filepath.Join(base, "outside")
+			gitInit(t, root)
+			targets := layout.targets
+			if targets == "" {
+				targets = "claude, cursor, codex, gemini, kiro, goose, windsurf, copilot, kimi"
 			}
+			writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: ["+targets+"]\n"+layout.config)
+			writeFile(t, filepath.Join(root, ".gitignore"), "ignored/\n")
+			writeFile(t, filepath.Join(root, "AGENTS.md"), "# Notes\n")
+			layout.build(t, root, outside)
+			testutil.Chdir(t, root)
+			return base
+		}
+		for _, tool := range tools {
+			t.Run(layout.name+" "+tool, func(t *testing.T) {
+				testutil.SymlinkOrSkip(t, "x", filepath.Join(t.TempDir(), "probe"))
+				silence(t)
+				isolateGit(t)
+				t.Setenv("HOME", t.TempDir())
+				t.Setenv("AGNOSTIC_AI_HOME", "")
+				// A preview changes nothing, so the three share one layout.
+				base := build(t)
+				for _, args := range [][]string{
+					{"import", tool, "--dry-run", "--diff"},
+					{"import", tool, "--dry-run", "--diff", "--overwrite"},
+					{"use", tool, "--dry-run"},
+				} {
+					testutil.Chdir(t, filepath.Join(base, "project"))
+					before := treeState(t, base)
+					var previewErr error
+					_ = captureStdout(t, func() {
+						_, previewErr = runCLI(t, args...)
+					})
+					if changed := diffTreeState(before, treeState(t, base)); len(changed) > 0 {
+						t.Errorf("%s changed files:\n  %s", strings.Join(args, " "), strings.Join(changed, "\n  "))
+					}
+					build(t)
+					var realErr error
+					_ = captureStdout(t, func() {
+						_, realErr = runCLI(t, realRunArgs(args)...)
+					})
+					if (previewErr == nil) != (realErr == nil) {
+						t.Errorf("%s ends with %v, the real run with %v", strings.Join(args, " "), previewErr, realErr)
+					}
+				}
+			})
 		}
 	}
 }
