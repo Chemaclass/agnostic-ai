@@ -393,11 +393,6 @@ func refuseTrackedOutsideLink(project, name, link, real string) error {
 	return config.RefuseRead(name, "refusing to read %s: the repository commits it as a link to %s, outside the Git repository at %s; if you trust %s, list it under %s in %s%s", name, real, top, real, config.OutsideFoldersKey, config.LocalOverrideFileName, note)
 }
 
-func pathEntryExists(path string) bool {
-	_, err := os.Lstat(path)
-	return !errors.Is(err, fs.ErrNotExist)
-}
-
 // checkImportEntryRead refuses to read the native file at path, as
 // checkImportNativeLinks does, for an entry file an importer reads by a
 // name its tool's input paths may not list, such as the AGENTS.md Claude
