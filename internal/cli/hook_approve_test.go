@@ -212,6 +212,31 @@ func TestHookApprove_QuestionsOutsideClaudeOrYoloAsk(t *testing.T) {
 	}
 }
 
+// No vendor documents a hook reply that carries an answer for Codex, Kiro,
+// Qwen Code or Qoder, so their question tools reach the person: an allow
+// would leave the agent with no answer.
+func TestHookApprove_QuestionToolsOfCodexKiroQwenAndQoderAsk(t *testing.T) {
+	input := `{"questions":[{"question":"Go?","options":[{"label":"Yes"}]}]}`
+	for _, tc := range []struct{ target, tool string }{
+		{"codex", "request_user_input"},
+		{"kiro", "AskUserQuestion"},
+		{"qwen", "AskUserQuestion"},
+		{"qwen", "ask_user_question"},
+		{"qoder", "AskUserQuestion"},
+	} {
+		t.Run(tc.target+" "+tc.tool, func(t *testing.T) {
+			source, project := approveSetup(t, yoloHome)
+			payload := `{"hook_event_name":"PermissionRequest","session_id":"s","cwd":` + strconvQuote(project) + `,"tool_name":"` + tc.tool + `","tool_input":` + input + `}`
+			if got := runApprove(t, tc.target, payload); got != "" {
+				t.Fatalf("reply = %q, want nothing", got)
+			}
+			if entries := approveLog(t, source); len(entries) != 1 || entries[0].Decision != approvals.Asked || entries[0].Rule != approvals.RuleQuestion {
+				t.Fatalf("log = %+v, want one asked line for the question rule", entries)
+			}
+		})
+	}
+}
+
 func TestHookApprove_LeavesPlanModeWithThePlan(t *testing.T) {
 	source, project := approveSetup(t, yoloHome)
 	payload := `{"hook_event_name":"PermissionRequest","session_id":"s","cwd":` + strconvQuote(project) + `,"permission_mode":"plan","tool_name":"ExitPlanMode","tool_input":{"plan":"1. Do it"}}`

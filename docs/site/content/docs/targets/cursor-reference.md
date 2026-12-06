@@ -129,7 +129,7 @@ The **Include Third-Party Plugins, Skills, and Other Configs** setting (Cursor S
 
 ## Permissions
 
-A settings spec's portable `allow` and `deny` lists become Cursor CLI rules in `permissions.allow` and `permissions.deny` of `.cursor/cli.json`, beside the protected-path rules. Sync writes only spellings the [CLI permissions](https://cursor.com/docs/cli/reference/permissions) page documents, and never widens a rule. The rules guard the Cursor CLI only, not the IDE agent.
+A settings spec's portable `allow` and `deny` lists become Cursor CLI rules in `permissions.allow` and `permissions.deny` of `.cursor/cli.json`, beside the protected-path rules. Sync writes only spellings the legacy `cursor-agent` permissions page documented before it moved to Grok Build (no vendor page lists them now, so there is no link), and never widens a rule. The rules guard the Cursor CLI only, not the IDE agent.
 
 `approvals` set to `review` for Cursor makes `sync --scope user` write `approvalMode: "auto-review"` to cursor-agent's `cli-config.json`. It reaches `cursor-agent` only; set Auto-review in the desktop app by hand. See [review through the tool's own reviewer](@/docs/global-configuration-reference.md#global-approvals-review).
 

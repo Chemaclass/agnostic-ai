@@ -56,7 +56,7 @@ func TestSync_MCPWithURLAndNoTypeAcrossTargets(t *testing.T) {
 					return nil
 				}
 				if data, _ := os.ReadFile(path); strings.Contains(string(data), "typeless") {
-					written += rel + " "
+					written += filepath.ToSlash(rel) + " "
 				}
 				return nil
 			})

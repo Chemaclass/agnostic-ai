@@ -76,7 +76,7 @@ With Codex or another tool that puts rules in `AGENTS.md`, the rule sits in that
 
 ## Loaded at session start
 
-Cursor reads the root `AGENTS.md` and its always-on rules in every session. The [CLI docs](https://cursor.com/docs/cli/using) say it "reads `AGENTS.md` and `CLAUDE.md` at the project root (if present) and applies them as rules alongside `.cursor/rules`". The [rules docs](https://cursor.com/docs/rules) say "Cursor supports AGENTS.md in the project root and subdirectories", and an Always Apply rule applies "to every chat session".
+Cursor reads the root `AGENTS.md` and its always-on rules in every session. The [rules docs](https://cursor.com/docs/rules) say "Cursor supports AGENTS.md in the project root and subdirectories", and an Always Apply rule applies "to every chat session".
 
 Cursor writes no `AGENTS.md`. When another tool such as Codex writes it with the `## Rules` block, sync skips the `.cursor/rules/` file of each always-on rule that block holds, so the rule loads once (#3230).
 
@@ -90,10 +90,10 @@ Cursor writes no `AGENTS.md`. When another tool such as Codex writes it with the
 
 ## Protected paths
 
-Enforced for the Cursor CLI only. Each path of a `decision: deny` block becomes `Write(<path>)` and `Write(<path>/**)` rules in `permissions.deny` of `.cursor/cli.json` ([configuration](https://cursor.com/docs/cli/reference/configuration)).
+Enforced for the Cursor CLI only. Each path of a `decision: deny` block becomes `Write(<path>)` and `Write(<path>/**)` rules in `permissions.deny` of `.cursor/cli.json`. That file belongs to the legacy `cursor-agent`; the vendor page that documented it moved to Grok Build and no longer does, so there is no link.
 
 - A path that already ends in `**` gets the first rule only.
-- The rules have no leading `/`. Cursor scopes a relative path to the workspace and reads `/` as an absolute path ([CLI permissions](https://cursor.com/docs/cli/reference/permissions)).
+- The rules have no leading `/`. Cursor scopes a relative path to the workspace and reads `/` as an absolute path (the legacy `cursor-agent` rule, no longer on a vendor page).
 - **IDE agent:** not covered ([permissions](https://cursor.com/docs/reference/permissions.md)). State the paths in a rule if it should know them.
 - **`decision: ask`:** not enforced, with a sync note. The CLI has no ask list and already prompts before a write no `allow` rule covers. Use `decision: deny` to block.
 - **`reason`:** not written. A CLI permission rule has no message field.

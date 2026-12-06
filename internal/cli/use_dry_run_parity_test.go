@@ -175,7 +175,7 @@ func TestUseDryRun_StopsOnASpecTheImportReplacesInAnAbsoluteSource(t *testing.T)
 			if got, _ := os.ReadFile(filepath.Join(rules, "foo.md")); string(got) != spec {
 				t.Errorf("the dry run changed the source spec to %q", got)
 			}
-			if !strings.Contains(err.Error(), filepath.Join(rules, "foo.md")+" (from claude)") {
+			if !strings.Contains(err.Error(), filepath.ToSlash(filepath.Join(rules, "foo.md"))+" (from claude)") {
 				t.Errorf("the error does not name the source's spec:\n%v", err)
 			}
 			_, realErr := useOutput(t, "use", "claude")

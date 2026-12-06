@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -60,6 +61,9 @@ func syncedSpecFileSums(root string, prev map[string]specFileSum, b spec.Bundle,
 // a skill asset larger than the limit of readBounded. A link to the null
 // device, which turns a tool's file off, reads as empty.
 func readRegular(path string) ([]byte, error) {
+	if previewStandsForNotAFile(path) {
+		return nil, config.ErrNotRegularFile
+	}
 	data, err := config.ReadRegularFile(path, 0)
 	if errors.Is(err, config.ErrNotRegularFile) && isNullDevice(path) {
 		return nil, nil
@@ -68,6 +72,22 @@ func readRegular(path string) ([]byte, error) {
 }
 
 func isNullDevice(path string) bool { return config.IsNullDevice(path) }
+
+// previewStandsForNotAFile reports whether path, in an import preview's
+// copy, is the link to nothing that stands for a pipe, socket or device
+// of the project, so a read of it refuses the file as the import's read
+// of the project's file does, without opening it.
+func previewStandsForNotAFile(path string) bool {
+	if !previewLinkToNothing(path) {
+		return false
+	}
+	original, ok := config.PreviewPath(path)
+	if !ok {
+		return false
+	}
+	info, err := os.Stat(original)
+	return err == nil && waitsOnOpen(info.Mode()) && !isNullDevice(original)
+}
 
 // syncedSpecFileSumsFrom reads spec bytes through read, which a web
 // preview points at its planned source files.
@@ -345,12 +365,14 @@ func lexicalSpecKey(path string) string {
 
 // physicalJoin joins a relative path to root, from root's resolved form
 // when the path leaves it, since the system resolves ".." from the folder
-// a link leads to. An absolute path stays as it is.
+// a link leads to. Windows takes ".." from the path as spelled, before it
+// follows any link, so there the join stays lexical. An absolute path
+// stays as it is.
 func physicalJoin(root, path string) string {
 	if filepath.IsAbs(path) {
 		return path
 	}
-	if leavesFolder(path) {
+	if leavesFolder(path) && runtime.GOOS != "windows" {
 		if abs, err := filepath.Abs(root); err == nil {
 			if real, err := filepath.EvalSymlinks(abs); err == nil {
 				return filepath.Join(real, path)

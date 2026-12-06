@@ -31,10 +31,20 @@ func TestRoutes_RowsNameMechanismOrReason(t *testing.T) {
 				}
 				continue
 			}
-			if m.Name == "" || !strings.HasPrefix(m.File, "~/") || !strings.HasPrefix(m.Evidence, "https://") {
-				t.Errorf("%s %s: route %+v needs a mechanism, a user-level file and an evidence URL", r.Target, mode, *m)
+			if m.Name == "" || !strings.HasPrefix(m.File, "~/") || (!strings.HasPrefix(m.Evidence, "https://") && !strings.HasPrefix(m.Evidence, "legacy ")) {
+				t.Errorf("%s %s: route %+v needs a mechanism, a user-level file and an evidence URL or a legacy note", r.Target, mode, *m)
 			}
 		}
+	}
+}
+
+func TestRoutes_CursorReviewLinksNoPageThatDocumentsAnotherKey(t *testing.T) {
+	m := approvals.RouteFor("cursor").Review
+	if m == nil {
+		t.Fatal("cursor has no review route")
+	}
+	if strings.Contains(m.Evidence, "http") || !strings.HasPrefix(m.Evidence, "legacy cursor-agent, last checked 2026.11.11") {
+		t.Errorf("cursor evidence = %q, want a legacy cursor-agent note with no link", m.Evidence)
 	}
 }
 
