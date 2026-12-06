@@ -133,6 +133,18 @@ func TestPreviews_WriteNothingThroughAFolderLink(t *testing.T) {
 			linkFolder(t, filepath.Join(root, "web"), filepath.Join(root, "ignored", "web"))
 			writeFile(t, filepath.Join(root, ".claude", "rules", "r.md"), "Native rule.\n")
 		}},
+		{name: "rule paths behind a link to an ignored folder", targets: "claude, codex", build: func(t *testing.T, root, _ string) {
+			t.Helper()
+			writeFile(t, filepath.Join(root, ".agnostic-ai", "rules", "d.md"), "---\npaths: [\"docs/**\"]\n---\nDocs rule.\n")
+			writeFile(t, filepath.Join(root, "ignored", "docs", "keep.md"), "Keep.\n")
+			linkFolder(t, filepath.Join(root, "docs"), filepath.Join(root, "ignored", "docs"))
+			writeFile(t, filepath.Join(root, ".claude", "rules", "r.md"), "Native rule.\n")
+		}},
+		{name: "source folder named in another case than its link", config: "sources:\n  rules: docs/rules\n", build: func(t *testing.T, root, outside string) {
+			t.Helper()
+			linkFolder(t, filepath.Join(root, "DOCS"), filepath.Join(outside, "docs"))
+			writeFile(t, filepath.Join(root, ".claude", "rules", "r.md"), "Native rule.\n")
+		}},
 		{name: "ignore file behind a link to an ignored folder", config: "gitignore:\n  enabled: true\n  path: sub/.gitignore\n", build: func(t *testing.T, root, _ string) {
 			t.Helper()
 			writeFile(t, filepath.Join(root, "ignored", "sub", "keep.md"), "Keep.\n")

@@ -385,6 +385,11 @@ func runImportInCopy(run func() error, prepare func() error, inspect func(projec
 	for _, c := range importSourceCopies {
 		originals[c.shadow] = c.original
 	}
+	// A held copy of a linked folder stands for the project's link, so a
+	// read root there is taken at the folder the link leads to.
+	for holder, rel := range copied.held {
+		originals[holder] = filepath.Join(project, filepath.FromSlash(rel))
+	}
 	defer config.CheckLinksInOriginals(originals)()
 	// The real run writes its runtime lines into the root .gitignore
 	// before it loads, so Git answers with the one the copy holds.
@@ -740,6 +745,9 @@ type previewCopy struct {
 	// links holds the folders, slash-form and relative to the copy, that
 	// the copy holds in place of a folder link of the project.
 	links map[string]bool
+	// held maps each held copy of a linked folder to the link's path,
+	// slash-form and relative to the copy.
+	held map[string]string
 	// modes holds the project's modes the copy takes once it is filled.
 	modes *previewModes
 }
@@ -819,11 +827,11 @@ func copyImportPreviewTree(src, dst string, tree importTree, keep previewKeep) (
 	}
 	c := previewCopier{
 		root: root, dstRoot: dst, tree: tree, keep: keep,
-		visited: map[string]bool{}, outsideFiles: map[string]bool{}, nested: map[string]bool{}, links: map[string]bool{}, lockedDirs: map[string]bool{},
+		visited: map[string]bool{}, outsideFiles: map[string]bool{}, nested: map[string]bool{}, links: map[string]bool{}, lockedDirs: map[string]bool{}, held: map[string]string{},
 		files: map[previewFileKey][]previewCopiedFile{}, dirs: previewDirectoryCopies{root: dst},
 		excluded: []string{resolveImportSourceExisting(dst)}, modes: &previewModes{},
 	}
-	return previewCopy{outsideFiles: c.outsideFiles, nested: c.nested, links: c.links, files: c.files, dirs: c.dirs, modes: c.modes}, c.copyDir(root, dst)
+	return previewCopy{outsideFiles: c.outsideFiles, nested: c.nested, links: c.links, held: c.held, files: c.files, dirs: c.dirs, modes: c.modes}, c.copyDir(root, dst)
 }
 
 // previewKeep names what the preview copy keeps whole even when git
@@ -899,7 +907,10 @@ func importPreviewKeeps(project string) previewKeep {
 	for _, dir := range sourceDirsByKind(cfg.Sources) {
 		if p := add(dir); p != "" {
 			keep.specDirs = append(keep.specDirs, p)
-		} else if filepath.IsAbs(dir) {
+		} else if dir != "" {
+			if !filepath.IsAbs(dir) {
+				dir = filepath.Join(projectAbs, dir)
+			}
 			keep.outsideSources = append(keep.outsideSources, resolveImportSourceExisting(dir))
 		}
 	}
@@ -962,9 +973,40 @@ func ruleScopeDirs(project string, cfg *config.Config) []string {
 				if scope, ok := meta["scope"].(string); ok {
 					out = append(out, scope)
 				}
+				for _, key := range []string{"paths", "globs"} {
+					out = append(out, globFolders(meta[key])...)
+				}
 			}
 			return nil
 		})
+	}
+	return out
+}
+
+// globFolders lists, for each pattern in v (one string or a list), the
+// folders before its first wildcard: a sync pass may write a nested
+// instruction file there.
+func globFolders(v any) []string {
+	var patterns []string
+	switch v := v.(type) {
+	case string:
+		patterns = strings.Split(v, ",")
+	case []any:
+		for _, p := range v {
+			if p, ok := p.(string); ok {
+				patterns = append(patterns, p)
+			}
+		}
+	}
+	var out []string
+	for _, p := range patterns {
+		p = strings.TrimSpace(p)
+		if i := strings.IndexAny(p, "*?[{"); i >= 0 {
+			p = p[:i]
+		}
+		if dir := path.Dir(strings.TrimPrefix(p+"x", "/")); dir != "." {
+			out = append(out, dir)
+		}
 	}
 	return out
 }
@@ -1049,6 +1091,9 @@ type previewCopier struct {
 	links        map[string]bool
 	// lockedDirs holds the copy folders lockListedDir has held.
 	lockedDirs map[string]bool
+	// held maps each folder linkToLockedFolder fills to its link's path,
+	// slash-form and relative to the copy.
+	held       map[string]string
 	files      map[previewFileKey][]previewCopiedFile
 	dirs       previewDirectoryCopies
 	sourceCopy bool
@@ -1185,7 +1230,14 @@ func (c previewCopier) copyDir(from, to string) error {
 				c.noteOutside(target)
 			}
 			return c.copyFile(path, target, info)
-		case waitsOnOpen(d.Type()) && !c.outside:
+		case waitsOnOpen(d.Type()):
+			// A pipe outside the project stands as a link to nothing, which
+			// a read refuses as the import refuses the pipe, and which no
+			// open waits on.
+			if c.outside {
+				c.noteOutside(target)
+				return c.linkToNothingIn(previewNotAFileDir, path, target)
+			}
 			return makePreviewPipe(target)
 		}
 		return nil
@@ -1786,7 +1838,13 @@ func (c previewCopier) writtenThrough(rel, resolved string) bool {
 			}
 		}
 	}
-	related := func(k string) bool { return k == rel || strings.HasPrefix(k, rel+"/") || strings.HasPrefix(rel, k+"/") }
+	// Letter case is ignored, as a disk that ignores it may spell the
+	// link unlike the config; a needless copy costs only time.
+	rel = strings.ToLower(rel)
+	related := func(k string) bool {
+		k = strings.ToLower(k)
+		return k == rel || strings.HasPrefix(k, rel+"/") || strings.HasPrefix(rel, k+"/")
+	}
 	return slices.ContainsFunc(c.keep.specDirs, related) || slices.ContainsFunc(c.keep.paths, related)
 }
 
@@ -1823,6 +1881,9 @@ func (c previewCopier) linkToLockedFolder(resolved, target string, info fs.FileI
 	holder, err := os.MkdirTemp(parent, "folder-")
 	if err != nil {
 		return adapters.TargetError(parent, err)
+	}
+	if rel, err := filepath.Rel(c.dstRoot, target); err == nil && c.held != nil {
+		c.held[holder] = filepath.ToSlash(rel)
 	}
 	if err := os.Chmod(holder, info.Mode().Perm()|0o700); err != nil {
 		return adapters.TargetError(holder, err)
