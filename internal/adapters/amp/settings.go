@@ -44,6 +44,24 @@ const denyNoVocabularyReason = "Amp publishes its tool names only through `amp t
 // settings key; no property in cli-settings.schema.json selects one.
 const modelNoKeyReason = "no model key in Amp's settings schema; Amp picks models through its model selector"
 
+// workspaceIgnoredKeys are the settings Amp discards when they sit in
+// workspace settings: "because anyone who can change a repository could
+// otherwise choose them for you" (ampcode.com/docs/cli/settings, fetched
+// 2026-12-05). They belong in user or managed settings. Sync still
+// writes them, since a later move of the file to user settings needs no
+// edit, and says they do nothing here.
+var workspaceIgnoredKeys = []string{
+	"amp.url",
+	"amp.proxy",
+	"amp.runner.env.enabled",
+	"amp.dangerouslyAllowAll",
+	"amp.mcpPermissions",
+	"amp.mcpTrustedServers",
+	"amp.workspaces",
+}
+
+const workspaceIgnoredReason = "Amp ignores it in workspace settings; set it in your user settings or in managed settings"
+
 // emitSettingsFile writes (or merges into) `.amp/settings.json`, the
 // workspace-tier settings file Amp finds as "the nearest
 // `.amp/settings.json` or `.amp/settings.jsonc`, searched upward from
@@ -106,4 +124,13 @@ func noteSettingsGaps(settings []spec.Entry, collectors ...*emit.Notes) {
 	notes.FieldNoOp(target, spec.KindSettings, "permissions.deny", deny, denyNoVocabularyReason)
 	notes.FieldNoOp(target, spec.KindSettings, "permissions.ask", ask, askNoTierReason)
 	notes.FieldNoOp(target, spec.KindSettings, "model", model, modelNoKeyReason)
+	for _, key := range workspaceIgnoredKeys {
+		count := 0
+		for _, entry := range settings {
+			if _, ok := emit.SettingsCustomKeys([]spec.Entry{entry}, target, ampMCPKey)[key]; ok {
+				count++
+			}
+		}
+		notes.FieldNoOp(target, spec.KindSettings, key, count, workspaceIgnoredReason)
+	}
 }
