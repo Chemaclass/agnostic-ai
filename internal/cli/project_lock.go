@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/filelock"
 )
@@ -153,4 +155,82 @@ func projectLockHolder(file *os.File) string {
 		time.Sleep(10 * time.Millisecond)
 	}
 	return "another command"
+}
+
+// lockBookkeeping is what the project at root held, before a command
+// took its lock, at the paths taking it writes: the lock file, its
+// folder and the root .gitignore.
+type lockBookkeeping struct {
+	root        string
+	dirMissing  bool
+	lockMissing bool
+	// ignore is nil when .gitignore could not be read.
+	ignore        *string
+	ignoreMissing bool
+	ignoreMode    fs.FileMode
+}
+
+func noteLockBookkeeping(root string) lockBookkeeping {
+	dir := filepath.Join(root, defaultBaseDir)
+	b := lockBookkeeping{root: root, dirMissing: !pathEntryExists(dir), lockMissing: !pathEntryExists(filepath.Join(dir, projectLockName))}
+	path := filepath.Join(root, ".gitignore")
+	data, err := readBounded(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		b.ignore, b.ignoreMissing = new(string), true
+	case err == nil:
+		if info, err := os.Stat(path); err == nil {
+			text := string(data)
+			b.ignore, b.ignoreMode = &text, info.Mode().Perm()
+		}
+	}
+	return b
+}
+
+func pathEntryExists(path string) bool {
+	_, err := os.Lstat(path)
+	return !errors.Is(err, fs.ErrNotExist)
+}
+
+// undo releases lock, nil when the command never held it, and takes back
+// what taking it wrote, for a run that stopped and put back its own
+// writes. The .gitignore goes back only while it holds exactly the
+// runtime entries the lock added.
+func (b lockBookkeeping) undo(lock *os.File) error {
+	var errs []error
+	dir := filepath.Join(b.root, defaultBaseDir)
+	if b.lockMissing {
+		// Removed while still held where the system allows it, so no
+		// other command takes a lock on the file as it goes. Windows
+		// removes no open file.
+		if lock != nil && runtime.GOOS == "windows" {
+			_ = lock.Close()
+			lock = nil
+		}
+		if err := os.Remove(filepath.Join(dir, projectLockName)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, err)
+		}
+	}
+	if lock != nil {
+		_ = lock.Close()
+	}
+	if b.dirMissing {
+		// Only an empty folder goes: the run may have left another file.
+		_ = os.Remove(dir)
+	}
+	if b.ignore != nil {
+		path := filepath.Join(b.root, ".gitignore")
+		current, err := readBounded(path)
+		if err == nil && string(current) != *b.ignore && string(current) == withRuntimeIgnores(*b.ignore) {
+			if b.ignoreMissing {
+				err = os.Remove(path)
+			} else {
+				err = atomicfile.Write(path, []byte(*b.ignore), b.ignoreMode)
+			}
+			if err != nil {
+				errs = append(errs, err)
+			}
+		}
+	}
+	return errors.Join(errs...)
 }
