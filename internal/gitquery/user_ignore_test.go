@@ -189,3 +189,31 @@ func TestIgnoredOrFail_PlacesAMissingPathBelowAFolderSpelledAnotherWay(t *testin
 		t.Errorf("IgnoredOrFail(missing .env) = %v, %v, want true, nil", got, err)
 	}
 }
+
+// A folder the user's rules match stays unignored while the repository
+// tracks a file in it, as Git answers for the folder with the index, and
+// a tracked name holding pattern characters is taken literally.
+func TestIgnoredOrFail_KeepsATrackedFolderAndALiteralNameUnignored(t *testing.T) {
+	Reset()
+	t.Cleanup(Reset)
+	dir := userIgnoreRepo(t)
+	must(t, os.WriteFile(filepath.Join(dir, ".git", "info", "exclude"), []byte("shared/\na[1].md\n"), 0o644))
+	must(t, os.WriteFile(filepath.Join(dir, ".gitignore"), []byte("!shared/\n!a[1].md\n"), 0o644))
+	must(t, os.MkdirAll(filepath.Join(dir, "shared", "rules"), 0o755))
+	must(t, os.WriteFile(filepath.Join(dir, "shared", "rules", "a.md"), []byte("x\n"), 0o644))
+	must(t, os.WriteFile(filepath.Join(dir, "a[1].md"), []byte("x\n"), 0o644))
+	must(t, os.WriteFile(filepath.Join(dir, "a1.md"), []byte("x\n"), 0o644))
+	git(t, dir, "add", "-f", "shared/rules/a.md", "a1.md")
+	git(t, dir, "add", "-f", "--", ":(literal)a[1].md")
+	git(t, dir, "rm", "-q", "--cached", "a1.md")
+
+	for _, rel := range []string{"shared/rules/", "shared/rules/a.md", "a[1].md"} {
+		path := filepath.Join(dir, filepath.FromSlash(rel))
+		if strings.HasSuffix(rel, "/") {
+			path += string(filepath.Separator)
+		}
+		if got, err := IgnoredOrFail(dir, path); err != nil || got {
+			t.Errorf("IgnoredOrFail(%s) = %v, %v, want false, nil", rel, got, err)
+		}
+	}
+}

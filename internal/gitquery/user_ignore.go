@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 )
 
@@ -144,19 +145,18 @@ func userRulesIgnore(dir string, paths []string) (map[string]bool, error) {
 	if len(hits) == 0 {
 		return yes, nil
 	}
-	cmd := isolateGitCommand(exec.Command("git", append([]string{"-C", top, "ls-files", "-z", "--"}, hits...)...))
+	cmd := isolateGitCommand(exec.Command("git", append([]string{"--literal-pathspecs", "-C", top, "ls-files", "-z", "--"}, hits...)...))
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if err != nil {
 		return nil, fmt.Errorf("git ls-files to keep tracked files unignored: %w (%s)", err, bytes.TrimSpace(stderr.Bytes()))
 	}
-	tracked := map[string]bool{}
-	for _, rel := range strings.Split(string(out), "\x00") {
-		tracked[rel] = true
-	}
+	// A folder counts as tracked while the index holds a file below it,
+	// as Git answers for it with the index.
+	listed := strings.Split(string(out), "\x00")
 	for _, rel := range hits {
-		if !tracked[rel] {
+		if !slices.ContainsFunc(listed, func(t string) bool { return t != "" && (t == rel || strings.HasPrefix(t, rel+"/")) }) {
 			for _, path := range asked[rel] {
 				yes[path] = true
 			}
