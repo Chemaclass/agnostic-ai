@@ -167,3 +167,16 @@ func TestHasOwnConfig_PipeIsNoConfigAndALargeFileIs(t *testing.T) {
 		t.Error("a hand-written file over the cap is the user's own")
 	}
 }
+
+// A link to the null device turns a tool's file off, so it reads as empty.
+func TestReadBoundedAndReadOutput_ReadALinkToTheNullDeviceAsEmpty(t *testing.T) {
+	link := filepath.Join(t.TempDir(), "CLAUDE.md")
+	if err := os.Symlink(os.DevNull, link); err != nil {
+		t.Skip(err)
+	}
+	for name, read := range map[string]func(string) ([]byte, error){"readBounded": readBounded, "readOutput": readOutput} {
+		if data, err := read(link); err != nil || len(data) != 0 {
+			t.Errorf("%s: want an empty read, got %d bytes, %v", name, len(data), err)
+		}
+	}
+}

@@ -3,7 +3,6 @@ package cli
 import (
 	"bytes"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
 )
@@ -65,7 +64,7 @@ func quoteHashInPlainScalars(front string) string {
 // agnostic source survives a strict-YAML round-trip without losing the
 // half-string after '#' (#317).
 func quoteHashInSkillFrontmatter(path string) error {
-	data, err := os.ReadFile(path)
+	data, err := readRegular(path)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", path, err)
 	}

@@ -120,7 +120,7 @@ func stageUserKiroHook(path, name, stage string, warn io.Writer) error {
 	if len(bundle.Hooks) != 1 {
 		return skip()
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := readRegular(path)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", path, err)
 	}

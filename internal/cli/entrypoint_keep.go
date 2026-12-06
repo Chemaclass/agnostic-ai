@@ -163,6 +163,9 @@ func handWrittenUncaptured(path, captured string) (bool, error) {
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
+	if config.NamesFile(err) {
+		return false, config.ReadError(path, err)
+	}
 	if err != nil {
 		return false, fmt.Errorf("%s: %w", path, err)
 	}

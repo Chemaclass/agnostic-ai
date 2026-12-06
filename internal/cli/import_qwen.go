@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -126,7 +125,7 @@ func noteQwenRuleFiles(root string) error {
 			importRunOutput().keptf("note: %s is in a subfolder, so import skipped it; move it into %s/ and import again\n", rel, qwenRulesDir)
 			return nil
 		}
-		data, err := os.ReadFile(path)
+		data, err := readRegular(path)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}
@@ -381,7 +380,7 @@ func importQwenCommands(root, dstDir string) (int, error) {
 		if ext != ".md" && ext != ".toml" {
 			return nil
 		}
-		data, err := os.ReadFile(path)
+		data, err := readRegular(path)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}

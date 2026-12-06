@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -94,7 +93,7 @@ func importPortableAgentKey(data []byte, dst, target, native, portable string, m
 	if _, both := meta[portable]; !set || both {
 		return data, nil
 	}
-	existing, err := os.ReadFile(dst)
+	existing, err := readRegular(dst)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("read %s: %w", dst, err)
 	}

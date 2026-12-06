@@ -88,7 +88,7 @@ func importContinueMCPs(root, dstDir string) (int, error) {
 			continue
 		}
 		src := filepath.Join(srcDir, e.Name())
-		data, err := os.ReadFile(src)
+		data, err := readRegular(src)
 		if err != nil {
 			return 0, fmt.Errorf("read %s: %w", src, err)
 		}

@@ -55,3 +55,13 @@ func TestSessionWriteFile_RefusesAnOutputThatIsAPipe(t *testing.T) {
 		t.Fatal("the write waits on a pipe")
 	}
 }
+
+func TestReadFile_ReadsALinkToTheNullDeviceAsEmpty(t *testing.T) {
+	link := filepath.Join(t.TempDir(), "CLAUDE.md")
+	if err := os.Symlink(os.DevNull, link); err != nil {
+		t.Skip(err)
+	}
+	if data, err := readFile(link); err != nil || len(data) != 0 {
+		t.Fatalf("want an empty read, got %d bytes, %v", len(data), err)
+	}
+}

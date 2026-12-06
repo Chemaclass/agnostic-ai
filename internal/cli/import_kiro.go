@@ -140,7 +140,7 @@ func importKiroCommands(root, dstDir string, cfg *config.Config) (int, error) {
 			continue
 		}
 		path := filepath.Join(src, entry.Name())
-		data, err := os.ReadFile(path)
+		data, err := readRegular(path)
 		if err != nil {
 			return count, fmt.Errorf("read %s: %w", path, err)
 		}
@@ -205,7 +205,7 @@ func importKiroAgents(root, dstDir string, projectServers map[string]any) (int, 
 			}
 			continue
 		}
-		data, err := os.ReadFile(f.path)
+		data, err := readRegular(f.path)
 		if err != nil {
 			return count, fmt.Errorf("read %s: %w", f.path, err)
 		}
@@ -410,7 +410,7 @@ func kiroPromptText(value any, dir, root string) (string, error) {
 		if _, inside := pathBelow(resolveSymlinks(absRoot), resolveSymlinks(absPath)); !inside {
 			return "", fmt.Errorf("prompt file %s is outside the project", uri)
 		}
-		text, err := os.ReadFile(absPath)
+		text, err := readRegular(absPath)
 		if err != nil {
 			return "", fmt.Errorf("prompt file %s cannot be read", uri)
 		}
@@ -490,7 +490,7 @@ func importKiroSteering(root string, src config.Sources) (rulesDirCounts, error)
 // `.kiro/agents/` and `.kiro/skills/` trees import separately and win
 // on a name collision.
 func importKiroSteeringFile(root, path, filename string, src config.Sources, c *rulesDirCounts) error {
-	data, err := os.ReadFile(path)
+	data, err := readRegular(path)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", path, err)
 	}

@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -14,7 +15,11 @@ import (
 // replace a large hand edit without the backup. Tests swap it to count
 // reads.
 var readFile = func(path string) ([]byte, error) {
-	return config.ReadRegularFile(path, 0)
+	data, err := config.ReadRegularFile(path, 0)
+	if errors.Is(err, config.ErrNotRegularFile) && config.IsNullDevice(path) {
+		return nil, nil
+	}
+	return data, err
 }
 
 // makeParent creates the folder a write lands in. Tests swap it to count

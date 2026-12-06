@@ -674,6 +674,9 @@ func normalizeAllowEntries(patterns []string) []string {
 func ensureManagedGitignore(root string) error {
 	path := filepath.Join(root, ".gitignore")
 	data, err := readBounded(path)
+	if config.NamesFile(err) {
+		return config.ReadError(path, err)
+	}
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("read runtime ignores %s: %w", path, err)
 	}

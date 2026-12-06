@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 
 	"go.yaml.in/yaml/v3"
@@ -84,7 +83,7 @@ func otherSettingsSpecs(dir, own string) ([]spec.Entry, error) {
 		if d.IsDir() || filepath.Ext(path) != ".yaml" || path == own {
 			return nil
 		}
-		data, err := os.ReadFile(path)
+		data, err := readRegular(path)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}

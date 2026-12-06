@@ -123,7 +123,7 @@ func importFactoryDroids(srcDir, dstDir string) (int, error) {
 			continue
 		}
 		src := filepath.Join(srcDir, e.Name())
-		data, err := os.ReadFile(src)
+		data, err := readRegular(src)
 		if err != nil {
 			return count, fmt.Errorf("read %s: %w", src, err)
 		}

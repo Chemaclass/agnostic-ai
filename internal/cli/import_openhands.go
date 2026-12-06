@@ -139,7 +139,7 @@ func importOpenhandsSkillDir(dir, root string, src config.Sources, seen, seenRul
 		if e.IsDir() && seen[name] {
 			continue
 		}
-		data, err := os.ReadFile(file)
+		data, err := readRegular(file)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
@@ -363,7 +363,7 @@ func pascalHookEvent(key string) string {
 // is a URL string or a `{ url, api_key, timeout, auth }` table with no name,
 // so the name comes from the URL host.
 func importOpenhandsMCP(src, dstDir string) (int, error) {
-	data, err := os.ReadFile(src)
+	data, err := readRegular(src)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
 	}
@@ -457,7 +457,7 @@ func uniqueMCPName(servers map[string]any, name string) string {
 // spec whose `install` is the script body. The shebang and provenance
 // header are dropped because sync writes both back.
 func importOpenhandsSetup(src, dstDir string) (int, error) {
-	data, err := os.ReadFile(src)
+	data, err := readRegular(src)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
 	}

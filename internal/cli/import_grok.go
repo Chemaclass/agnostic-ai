@@ -140,7 +140,7 @@ func importGrokSkillName(data []byte) ([]byte, error) {
 	return encodeFrontmatter(mapping, rest, "grok")
 }
 func readGrokConfigDocument(path string) (map[string]any, error) {
-	data, err := os.ReadFile(path)
+	data, err := readRegular(path)
 	if os.IsNotExist(err) {
 		return nil, nil
 	}
@@ -208,7 +208,7 @@ func importGrokHookFile(path, dst string, scriptDirs ...string) error {
 	if err := spec.ValidateName(spec.KindHook, name); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
-	data, err := os.ReadFile(path)
+	data, err := readRegular(path)
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}

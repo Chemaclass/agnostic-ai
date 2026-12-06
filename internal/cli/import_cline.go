@@ -145,7 +145,7 @@ func importClineAgents(src, dstDir string) (int, error) {
 			}
 			seen[name] = true
 			srcPath := filepath.Join(src, e.Name())
-			data, err := os.ReadFile(srcPath)
+			data, err := readRegular(srcPath)
 			if err != nil {
 				return count, fmt.Errorf("read %s: %w", srcPath, err)
 			}
