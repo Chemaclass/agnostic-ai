@@ -85,3 +85,60 @@ func TestReadIgnoreFileFrom_SameFileAsksTheProject(t *testing.T) {
 		t.Error("x.md is not ignored")
 	}
 }
+
+// A relative core.excludesFile is read from the top level, as the real
+// run reads it, not from the scratch work tree.
+func TestReadIgnoreFileFrom_ReadsARelativeExcludesFileFromTheTop(t *testing.T) {
+	Reset()
+	project := t.TempDir()
+	git(t, project, "init", "-q")
+	git(t, project, "config", "core.excludesFile", "myexcludes")
+	must(t, os.WriteFile(filepath.Join(project, "myexcludes"), []byte("secret/\n"), 0o644))
+	copyRoot := t.TempDir()
+	must(t, os.WriteFile(filepath.Join(copyRoot, ".gitignore"), []byte("/local/\n"), 0o644))
+
+	defer ReadIgnoreFileFrom(copyRoot, project)()
+	if got, err := IgnoredOrFail(project, filepath.Join(project, "secret", "x.md")); err != nil || !got {
+		t.Errorf("IgnoredOrFail(secret/x.md) = %v, %v; want true", got, err)
+	}
+}
+
+// PrimeIgnored answers planned paths in one batch as IgnoredOrFail would
+// answer each.
+func TestPrimeIgnored_AnswersWithTheCopysGitignore(t *testing.T) {
+	project := t.TempDir()
+	git(t, project, "init", "-q")
+	must(t, os.MkdirAll(filepath.Join(project, "deep"), 0o755))
+	must(t, os.WriteFile(filepath.Join(project, "deep", ".gitignore"), []byte("!open.md\n"), 0o644))
+	copyRoot := t.TempDir()
+	must(t, os.WriteFile(filepath.Join(copyRoot, ".gitignore"), []byte("*.md\n/local/\n"), 0o644))
+	defer ReadIgnoreFileFrom(copyRoot, project)()
+	real, err := filepath.EvalSymlinks(project)
+	must(t, err)
+	var paths []string
+	for _, rel := range []string{"a.md", "deep/open.md", "deep/shut.md", "local/x.txt", "plain.txt"} {
+		paths = append(paths, filepath.Join(real, filepath.FromSlash(rel)))
+	}
+	want := map[string]bool{}
+	Reset()
+	for _, p := range paths {
+		got, err := IgnoredOrFail(filepath.Dir(p), p)
+		must(t, err)
+		want[p] = got
+	}
+	Reset()
+	PrimeIgnored(paths)
+	for _, p := range paths {
+		key := absKey(filepath.Dir(p)) + "\x00" + p
+		_, text, _ := plannedFor(p)
+		if !ignored.has(key + "\x00" + string(text)) {
+			t.Errorf("PrimeIgnored left %s unanswered", p)
+		}
+		if got, err := IgnoredOrFail(filepath.Dir(p), p); err != nil || got != want[p] {
+			t.Errorf("after PrimeIgnored, IgnoredOrFail(%s) = %v, %v; want %v", p, got, err, want[p])
+		}
+	}
+	if !want[paths[0]] || want[paths[1]] || !want[paths[2]] || !want[paths[3]] || want[paths[4]] {
+		t.Errorf("answers = %v", want)
+	}
+}

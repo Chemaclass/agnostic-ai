@@ -527,7 +527,7 @@ func IgnoredOrFail(root, path string) (bool, error) {
 	if project, text, ok := plannedFor(filepath.Clean(abs)); ok {
 		folder := strings.HasSuffix(path, "/") || strings.HasSuffix(path, string(filepath.Separator))
 		r := ignored.get(dir+"\x00"+path+"\x00"+string(text), func() ignoredResult {
-			return ignoredWithPlan(dir, filepath.Clean(abs), folder, project, text)
+			return ignoredWithPlan(dir, path, filepath.Clean(abs), folder, project, text)
 		})
 		return r.ignored, r.err
 	}
@@ -601,6 +601,7 @@ func inWorkTree(dir string) bool {
 // below a mount point or a GIT_CEILING_DIRECTORIES entry, Ignored says
 // no and the work tree answers instead, which can only refuse more.
 func PrimeIgnored(paths []string) {
+	var plans []plannedPrime
 	byRepo := map[string][]string{}
 	keyOf := map[string]string{}
 	for _, path := range paths {
@@ -615,8 +616,11 @@ func PrimeIgnored(paths []string) {
 		if _, dup := keyOf[asked]; dup || ignored.has(key) {
 			continue
 		}
-		if _, _, planned := plannedFor(filepath.Clean(asked)); planned {
-			// Asked one at a time, with the .gitignore the copy holds.
+		if project, text, planned := plannedFor(filepath.Clean(asked)); planned {
+			key += "\x00" + string(text)
+			if !ignored.has(key) {
+				plans = append(plans, plannedPrime{key: key, asked: filepath.Clean(asked), project: project, text: text})
+			}
 			continue
 		}
 		repo, ok := workTreeHolding(filepath.Dir(asked))
@@ -638,6 +642,7 @@ func PrimeIgnored(paths []string) {
 		keyOf[asked] = key
 		byRepo[repo] = append(byRepo[repo], asked)
 	}
+	primePlanned(plans)
 	for repo, asked := range byRepo {
 		yes, err := ignoredIn(repo, asked)
 		if err != nil {

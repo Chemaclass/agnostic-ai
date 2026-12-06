@@ -83,65 +83,182 @@ func plannedFor(abs string) (project string, text []byte, ok bool) {
 }
 
 // ignoredWithPlan asks Git whether it ignores abs with the project's
-// root .gitignore read as text. Git reads ignore files only from a work
-// tree, so it runs on a scratch work tree that holds the .gitignore of
-// each folder above abs, the project's from text, against the
-// repository's own index, exclude file and config. A missing file counts
-// as a file, as one on disk does; a folder is made as a folder.
-func ignoredWithPlan(dir, abs string, folder bool, project string, text []byte) ignoredResult {
-	layout, err := LayoutAt(dir)
-	if err != nil || !layout.HasToplevel {
-		return ignoredFresh(dir, abs)
+// root .gitignore read as text (see plannedIgnoredIn).
+func ignoredWithPlan(dir, path, abs string, folder bool, project string, text []byte) ignoredResult {
+	if err := ExcludeFileProblem(dir); err != nil {
+		return ignoredResult{err: err}
 	}
-	top := layout.Toplevel
+	// The folder asked from may not exist yet; the work tree holding it does.
+	repo, ok := workTreeHolding(resolvedFolder(filepath.Dir(abs)))
+	if !ok {
+		return ignoredFresh(dir, path)
+	}
+	layout, err := LayoutAt(repo)
+	if err != nil || !layout.HasToplevel {
+		return ignoredFresh(dir, path)
+	}
+	ask, ok := plannedAskFor(layout.Toplevel, project, abs, folder)
+	if !ok {
+		return ignoredFresh(dir, path)
+	}
+	yes, err := plannedIgnoredIn(layout, project, text, []plannedAsk{ask})
+	if err != nil {
+		return ignoredResult{err: fmt.Errorf("%w in %s", err, dir)}
+	}
+	return ignoredResult{ignored: yes[ask.rel]}
+}
+
+// plannedAsk is a path below the top level asked about with a planned
+// .gitignore.
+type plannedAsk struct {
+	rel, real string
+	folder    bool
+}
+
+// plannedAskFor returns abs as a path below top, or false when it or the
+// project lies outside top or abs is top itself.
+func plannedAskFor(top, project, abs string, folder bool) (plannedAsk, bool) {
 	real := filepath.Join(resolvedFolder(filepath.Dir(abs)), filepath.Base(abs))
 	rel, inTop := below(top, real)
-	relProject, projectInTop := below(top, project)
+	_, projectInTop := below(top, project)
 	if !inTop || !projectInTop || rel == "." {
-		return ignoredFresh(dir, abs)
+		return plannedAsk{}, false
 	}
+	return plannedAsk{rel: rel, real: real, folder: folder}, true
+}
+
+// plannedIgnoredIn asks Git, in one process, which of asks it ignores
+// with the project's root .gitignore read as text. Git reads ignore files
+// only from a work tree, so it runs on a scratch work tree that holds the
+// .gitignore of each folder above each path, the project's from text,
+// against the repository's own index, exclude file and config. A missing
+// file counts as a file, as one on disk does; a folder is made as a
+// folder.
+func plannedIgnoredIn(layout Layout, project string, text []byte, asks []plannedAsk) (map[string]bool, error) {
+	top := layout.Toplevel
+	relProject, _ := below(top, project)
 	scratch, err := os.MkdirTemp("", "agnostic-ai-ignore-")
 	if err != nil {
-		return ignoredResult{err: fmt.Errorf("ask Git with the planned .gitignore: %w", err)}
+		return nil, fmt.Errorf("ask Git with the planned .gitignore: %w", err)
 	}
 	defer func() { _ = os.RemoveAll(scratch) }()
-	for _, d := range foldersAbove(rel) {
-		if err := os.MkdirAll(filepath.Join(scratch, d), 0o700); err != nil {
-			return ignoredResult{err: fmt.Errorf("ask Git with the planned .gitignore: %w", err)}
+	made := map[string]bool{}
+	var named []string
+	for _, ask := range asks {
+		for _, d := range foldersAbove(ask.rel) {
+			if made[d] {
+				continue
+			}
+			made[d] = true
+			if err := os.MkdirAll(filepath.Join(scratch, d), 0o700); err != nil {
+				return nil, fmt.Errorf("ask Git with the planned .gitignore: %w", err)
+			}
+			target := filepath.Join(scratch, d, ".gitignore")
+			if d == relProject {
+				err = os.WriteFile(target, text, 0o600)
+			} else {
+				err = copyIgnoreFile(filepath.Join(top, d, ".gitignore"), target)
+			}
+			if err != nil {
+				return nil, fmt.Errorf("ask Git with the planned .gitignore: %w", err)
+			}
 		}
-		target := filepath.Join(scratch, d, ".gitignore")
-		if d == relProject {
-			err = os.WriteFile(target, text, 0o600)
-		} else {
-			err = copyIgnoreFile(filepath.Join(top, d, ".gitignore"), target)
+		if info, err := os.Lstat(ask.real); ask.folder || (err == nil && info.IsDir()) {
+			if err := os.MkdirAll(filepath.Join(scratch, ask.rel), 0o700); err != nil {
+				return nil, fmt.Errorf("ask Git with the planned .gitignore: %w", err)
+			}
 		}
-		if err != nil {
-			return ignoredResult{err: fmt.Errorf("ask Git with the planned .gitignore: %w", err)}
+		name := filepath.ToSlash(ask.rel)
+		if ask.folder {
+			name += "/"
 		}
+		named = append(named, name)
 	}
-	if info, err := os.Lstat(real); folder || (err == nil && info.IsDir()) {
-		if err := os.MkdirAll(filepath.Join(scratch, rel), 0o700); err != nil {
-			return ignoredResult{err: fmt.Errorf("ask Git with the planned .gitignore: %w", err)}
-		}
+	args := []string{"--git-dir", layout.GitDir, "--work-tree", scratch, "-C", scratch}
+	if excludes := repoExcludesFile(top); excludes != "" {
+		args = append(args, "-c", "core.excludesFile="+excludes)
 	}
-	asked := filepath.ToSlash(rel)
-	if folder {
-		asked += "/"
+	// One path goes on the command line, where Git on macOS also matches
+	// a decomposed accent (see asciiBelow).
+	args = append(args, "check-ignore")
+	if len(named) == 1 {
+		args = append(args, "-q", "--", named[0])
+	} else {
+		args = append(args, "-z", "--stdin")
 	}
-	cmd := isolateGitCommand(exec.Command("git", "--git-dir", layout.GitDir, "--work-tree", scratch, "-C", scratch, "check-ignore", "-q", "--", asked))
+	cmd := isolateGitCommand(exec.Command("git", args...))
 	cmd.Env = append(cmd.Env, "LC_ALL=C")
+	if len(named) > 1 {
+		cmd.Stdin = strings.NewReader(strings.Join(named, "\x00") + "\x00")
+	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	err = cmd.Run()
-	if err == nil {
-		return ignoredResult{ignored: true}
-	}
+	out, err := cmd.Output()
+	// check-ignore exits 1 when it matches nothing.
 	var exit *exec.ExitError
-	if errors.As(err, &exit) && exit.ExitCode() == 1 {
-		return ignoredResult{}
+	if err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 1) {
+		return nil, fmt.Errorf("git check-ignore with the planned .gitignore: %w: %s", err, strings.Join(strings.Fields(stderr.String()), " "))
 	}
-	msg := strings.Join(strings.Fields(stderr.String()), " ")
-	return ignoredResult{err: fmt.Errorf("git check-ignore with the planned .gitignore in %s: %w: %s", dir, err, msg)}
+	yes := map[string]bool{}
+	if len(named) == 1 {
+		yes[asks[0].rel] = err == nil
+		return yes, nil
+	}
+	for _, path := range strings.Split(string(out), "\x00") {
+		if path != "" {
+			yes[filepath.FromSlash(strings.TrimSuffix(path, "/"))] = true
+		}
+	}
+	return yes, nil
+}
+
+// plannedPrime is a path PrimeIgnored asks with a planned .gitignore,
+// with the cache key IgnoredOrFail reads.
+type plannedPrime struct {
+	key, asked, project string
+	text                []byte
+}
+
+// primePlanned answers plans with one Git process per repository, where
+// PrimeIgnored would batch them, and leaves the rest to IgnoredOrFail.
+func primePlanned(plans []plannedPrime) {
+	type batch struct {
+		layout        Layout
+		project, text string
+		asks          []plannedAsk
+		keys          []string
+	}
+	batches := map[string]*batch{}
+	for _, p := range plans {
+		repo, ok := workTreeHolding(filepath.Dir(p.asked))
+		if !ok || !asciiBelow(repo, p.asked) || gitDirBelow(repo, filepath.Dir(p.asked)) || ExcludeFileProblem(repo) != nil {
+			continue
+		}
+		layout, err := LayoutAt(repo)
+		if err != nil || !layout.HasToplevel {
+			continue
+		}
+		ask, ok := plannedAskFor(layout.Toplevel, p.project, p.asked, false)
+		if !ok {
+			continue
+		}
+		id := layout.Toplevel + "\x00" + p.project + "\x00" + string(p.text)
+		b := batches[id]
+		if b == nil {
+			b = &batch{layout: layout, project: p.project, text: string(p.text)}
+			batches[id] = b
+		}
+		b.asks, b.keys = append(b.asks, ask), append(b.keys, p.key)
+	}
+	for _, b := range batches {
+		yes, err := plannedIgnoredIn(b.layout, b.project, []byte(b.text), b.asks)
+		if err != nil {
+			continue
+		}
+		for i, ask := range b.asks {
+			ignored.seed(b.keys[i], ignoredResult{ignored: yes[ask.rel]})
+		}
+	}
 }
 
 // resolvedFolder returns dir with its links resolved, as far up as it
@@ -155,6 +272,18 @@ func resolvedFolder(dir string) string {
 		return dir
 	}
 	return filepath.Join(resolvedFolder(parent), filepath.Base(dir))
+}
+
+// repoExcludesFile returns the core.excludesFile the repository at top
+// reads, resolved against top when relative: Git reads a relative one
+// from the work tree root, which here is the scratch folder.
+func repoExcludesFile(top string) string {
+	out, err := isolateGitCommand(exec.Command("git", "-C", top, "config", "--path", "--get", "core.excludesFile")).Output()
+	file := strings.TrimSpace(string(out))
+	if err != nil || file == "" || filepath.IsAbs(file) {
+		return ""
+	}
+	return filepath.Join(top, file)
 }
 
 // foldersAbove returns the folders from the top level down to the one
@@ -171,9 +300,8 @@ func foldersAbove(rel string) []string {
 	return folders
 }
 
-// copyIgnoreFile copies the .gitignore at src to dst as Git would meet
-// it: a link stays a link, which Git does not follow, and anything else
-// but a regular file is left out.
+// copyIgnoreFile copies the .gitignore at src to dst when it is a regular
+// file. Git does not follow a link there, so a link is left out.
 func copyIgnoreFile(src, dst string) error {
 	info, err := os.Lstat(src)
 	if err != nil {
@@ -182,19 +310,12 @@ func copyIgnoreFile(src, dst string) error {
 		}
 		return err
 	}
-	switch {
-	case info.Mode()&os.ModeSymlink != 0:
-		link, err := os.Readlink(src)
-		if err != nil {
-			return err
-		}
-		return os.Symlink(link, dst)
-	case info.Mode().IsRegular():
-		data, err := os.ReadFile(src)
-		if err != nil {
-			return err
-		}
-		return os.WriteFile(dst, data, 0o600)
+	if !info.Mode().IsRegular() {
+		return nil
 	}
-	return nil
+	data, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(dst, data, 0o600)
 }
