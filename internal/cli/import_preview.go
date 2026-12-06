@@ -1311,6 +1311,9 @@ func (c previewCopier) copySymlink(link, target string, original fs.FileInfo) er
 	} else {
 		c.visited = map[string]bool{resolved: true}
 	}
+	if locksPreviewCopy && !c.sourceCopy && folderCannotWalk(resolved) {
+		return c.linkToLockedFolder(resolved, target, info, outside)
+	}
 	if err := os.Mkdir(target, info.Mode().Perm()|0o700); err != nil {
 		return adapters.TargetError(target, err)
 	}
@@ -1502,4 +1505,58 @@ func (c previewCopier) excludes(path string) bool {
 		_, inside := pathBelow(base, path)
 		return inside
 	})
+}
+
+// folderCannotWalk reports whether the user cannot walk dir: it does not
+// list, or it lists a folder it does not let the user enter.
+func folderCannotWalk(dir string) bool {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return errors.Is(err, fs.ErrPermission)
+	}
+	for _, e := range entries {
+		if e.IsDir() {
+			_, err := os.Lstat(filepath.Join(dir, e.Name()))
+			return errors.Is(err, fs.ErrPermission)
+		}
+	}
+	return false
+}
+
+// previewLockedFoldersDir holds the copies of folders that a link leads
+// to and that cannot be walked.
+const previewLockedFoldersDir = ".agnostic-ai-preview-locked-folders"
+
+// linkToLockedFolder keeps a link to a folder that cannot be walked as a
+// link in the copy: the project's walks list the link and never enter
+// it, so a folder in its place that fails on a walk would stop the
+// preview where the import does not. The folder stands at a name of its
+// own, locked as the walk of the project finds it, and an importer still
+// opens a path through the link by name.
+func (c previewCopier) linkToLockedFolder(resolved, target string, info fs.FileInfo, outside bool) error {
+	rel, err := filepath.Rel(c.dstRoot, target)
+	if err != nil {
+		return fmt.Errorf("%s: %w", resolved, err)
+	}
+	holder := filepath.Join(c.dstRoot, previewLockedFoldersDir, strings.ReplaceAll(filepath.ToSlash(rel), "/", "__"))
+	if err := os.MkdirAll(filepath.Dir(holder), 0o755); err != nil {
+		return adapters.TargetError(holder, err)
+	}
+	if err := os.Mkdir(holder, info.Mode().Perm()|0o700); err != nil {
+		return adapters.TargetError(holder, err)
+	}
+	c.modes.keepDir(holder, info.Mode().Perm())
+	c.noteLink(holder)
+	if outside {
+		c.noteOutside(holder)
+	}
+	c.detached, c.outside = true, c.outside || outside
+	if err := c.copyDir(resolved, holder); err != nil {
+		return err
+	}
+	to, err := filepath.Rel(filepath.Dir(target), holder)
+	if err != nil {
+		return fmt.Errorf("%s: %w", resolved, err)
+	}
+	return os.Symlink(to, target)
 }
