@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -105,19 +106,60 @@ func TestCheckInsideRepository_ReadsTheUserLocalConfigAndRelativeEntries(t *test
 	}
 }
 
-// A project inside a repository keeps its own list, and the user list
-// does not widen it.
-func TestCheckInsideRepository_KeepsTheProjectListInsideARepository(t *testing.T) {
-	project, _, outside := outsideRepo(t)
-	allowInUserConfig(t, outside)
-	assertOutsideRefusal(t, CheckInsideRepository(project, outside), outside)
+// An archive can carry Git metadata of its own, or be unpacked inside
+// another repository, so its untracked list counts for nothing there
+// either, and only the user list allows the read.
+func TestReadImportedFile_IgnoresTheProjectListOfAnArchiveWithGit(t *testing.T) {
+	for name, git := range map[string]func(t *testing.T, project string){
+		"git init": func(t *testing.T, project string) {
+			t.Helper()
+			gitRun(t, project, "init", "-q")
+		},
+		"bare .git entries": func(t *testing.T, project string) {
+			t.Helper()
+			writeFile(t, filepath.Join(project, ".git", "HEAD"), "ref: refs/heads/main\n")
+			for _, dir := range []string{"objects", "refs"} {
+				if err := os.MkdirAll(filepath.Join(project, ".git", dir), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+		},
+		"inside another repository": func(t *testing.T, project string) {
+			t.Helper()
+			gitRun(t, filepath.Dir(filepath.Dir(project)), "init", "-q")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			project, secrets := archiveProject(t)
+			if name == "inside another repository" {
+				nested := filepath.Join(filepath.Dir(project), "downloads", "proj")
+				if err := os.MkdirAll(filepath.Dir(nested), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Rename(project, nested); err != nil {
+					t.Fatal(err)
+				}
+				project = nested
+				testutil.Chdir(t, project)
+			}
+			git(t, project)
+			gitquery.Reset()
+			credentials := filepath.Join(secrets, "credentials")
 
-	writeFile(t, filepath.Join(project, LocalOverrideFileName), "sync:\n  allow-outside-folders: ["+filepath.ToSlash(outside)+"]\n")
-	if err := os.MkdirAll(outside, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := CheckInsideRepository(project, outside); err != nil {
-		t.Fatalf("want the project list to count inside a repository, got %v", err)
+			data, err := ReadImportedFile(credentials, ".")
+			if _, ok := errors.AsType[*LinkRefusal](err); !ok || len(data) > 0 {
+				t.Fatalf("want a refusal, got %q, %v", data, err)
+			}
+			if strings.Contains(err.Error(), LocalOverrideFileName) || !strings.Contains(err.Error(), UserOutsideFoldersFile()) {
+				t.Errorf("want the refusal to name only the user-level file, got %v", err)
+			}
+			assertOutsideRefusal(t, CheckInsideRepository(project, secrets), secrets)
+
+			allowInUserConfig(t, secrets)
+			if data, err := ReadImportedFile(credentials, "."); err != nil || !strings.Contains(string(data), "TOPSECRET") {
+				t.Fatalf("want the file the user config allows read, got %q, %v", data, err)
+			}
+		})
 	}
 }
 

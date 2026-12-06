@@ -106,3 +106,36 @@ func TestLint_LocalNullReadsLegacyBaseConfig(t *testing.T) {
 	}
 	t.Errorf("no LINT055 for legacy base: %+v", report.Findings)
 }
+
+func TestLint_WarnsWhenTheLocalConfigListsOutsideFolders(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	home := t.TempDir()
+	t.Setenv("AGNOSTIC_AI_HOME", home)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codex]\n")
+	writeFile(t, "agnostic-ai.local.yaml", "sync:\n  allow-outside-folders: [../shared]\n")
+
+	report, _, err := runLintJSON(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var messages []string
+	for _, finding := range report.Findings {
+		if finding.Code == "LINT072" && finding.Path == "agnostic-ai.local.yaml" {
+			messages = append(messages, finding.Message)
+		}
+	}
+	if len(messages) != 1 || !strings.Contains(messages[0], filepath.Join(home, "agnostic-ai.yaml")) {
+		t.Errorf("want one LINT072 naming the user-level file, got %q", messages)
+	}
+
+	writeFile(t, "agnostic-ai.local.yaml", "targets: [codex]\n")
+	report, _, err = runLintJSON(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, finding := range report.Findings {
+		if finding.Code == "LINT072" {
+			t.Errorf("LINT072 without the key: %+v", finding)
+		}
+	}
+}

@@ -155,6 +155,7 @@ func TestImport_FollowsANativeFileLinkedInsideTheProject(t *testing.T) {
 // folder the user chose: its files still import, the entry files the
 // importer reads by name included.
 func TestImport_FollowsAToolFolderLinkedFromOutside(t *testing.T) {
+	withoutUserAllowList(t)
 	root, _ := nativeLinkProject(t)
 	dot := filepath.Join(t.TempDir(), "claude")
 	writeFile(t, filepath.Join(dot, "README.md"), "# Claude helpers\n")

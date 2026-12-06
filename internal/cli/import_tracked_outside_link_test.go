@@ -14,9 +14,9 @@ import (
 const trackedOutsideMarker = "Private text from outside the repository."
 
 // A named import refuses a native folder it reaches through a link the
-// repository tracks and that leads outside the repository, unless
-// agnostic-ai.local.yaml lists the folder; a link the repository does
-// not track still imports. The preview ends as the import does (#4811).
+// repository tracks and that leads outside the repository, unless the
+// user-level config lists the folder; a link the repository does not
+// track still imports, and the project's own list counts for nothing. The preview ends as the import does (#4811).
 func TestImport_RefusesATrackedLinkOutsideTheRepository(t *testing.T) {
 	layouts := []struct {
 		name  string
@@ -55,8 +55,9 @@ func TestImport_RefusesATrackedLinkOutsideTheRepository(t *testing.T) {
 		}},
 	}
 	for _, l := range layouts {
-		for _, mode := range []string{"tracked", "untracked", "tracked and allowed", "tracked and allowed in a committed file"} {
+		for _, mode := range []string{"tracked", "untracked", "tracked and allowed", "tracked and listed in the project file"} {
 			t.Run(l.name+"/"+mode, func(t *testing.T) {
+				withoutUserAllowList(t)
 				printed, err := previewAndImport(t, func(t *testing.T, root, outside string) {
 					t.Helper()
 					l.build(t, root, outside)
@@ -64,17 +65,16 @@ func TestImport_RefusesATrackedLinkOutsideTheRepository(t *testing.T) {
 						git(t, root, "add", l.link)
 						git(t, root, "commit", "-q", "-m", "link")
 					}
-					if strings.HasPrefix(mode, "tracked and allowed") {
+					switch mode {
+					case "tracked and allowed":
+						allowInUserConfig(t, outside)
+					case "tracked and listed in the project file":
 						writeFile(t, filepath.Join(root, config.LocalOverrideFileName), "sync:\n  allow-outside-folders: ["+outside+"]\n")
 					}
-					if mode == "tracked and allowed in a committed file" {
-						git(t, root, "add", "-f", config.LocalOverrideFileName)
-						git(t, root, "commit", "-q", "-m", "local")
-					}
 				}, l.tool)
-				if mode == "tracked and allowed in a committed file" {
-					if err == nil || !strings.Contains(err.Error(), "is committed to the repository") {
-						t.Fatalf("the import ends with %v, want the refusal to say the committed list counts for nothing\n%s", err, printed)
+				if mode == "tracked and listed in the project file" {
+					if err == nil || !strings.Contains(err.Error(), "the repository commits it as a link") || strings.Contains(err.Error(), config.LocalOverrideFileName) || !strings.Contains(err.Error(), config.UserOutsideFoldersFile()) {
+						t.Fatalf("the import ends with %v, want the tracked link refusal naming only the user-level file\n%s", err, printed)
 					}
 					return
 				}
@@ -117,6 +117,7 @@ func TestImport_FollowsATrackedLinkInsideTheRepository(t *testing.T) {
 // dotfiles clone, is that repository's: the project's import follows it
 // through a tool folder link the project does not track.
 func TestImport_FollowsALinkANestedRepositoryTracks(t *testing.T) {
+	withoutUserAllowList(t)
 	_, err := previewAndImport(t, func(t *testing.T, root, outside string) {
 		t.Helper()
 		writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\n")
@@ -142,6 +143,7 @@ func TestImport_FollowsALinkANestedRepositoryTracks(t *testing.T) {
 // A submodule's content is the project's choice: a link the submodule
 // commits counts as the project's.
 func TestImport_RefusesALinkASubmoduleTracks(t *testing.T) {
+	withoutUserAllowList(t)
 	_, err := previewAndImport(t, func(t *testing.T, root, outside string) {
 		t.Helper()
 		writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\n")
@@ -163,6 +165,7 @@ func TestImport_RefusesALinkASubmoduleTracks(t *testing.T) {
 // A repository cannot hide a link below an output folder behind many
 // files.
 func TestImport_RefusesATrackedLinkBelowManyFiles(t *testing.T) {
+	withoutUserAllowList(t)
 	_, err := previewAndImport(t, func(t *testing.T, root, outside string) {
 		t.Helper()
 		writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\noutputs:\n  grok:\n    dir: gk\n")
@@ -182,6 +185,7 @@ func TestImport_RefusesATrackedLinkBelowManyFiles(t *testing.T) {
 // A folder link that stays inside the repository cannot hide a link
 // outside it behind many files.
 func TestImport_RefusesATrackedLinkBelowManyFilesInALinkedFolder(t *testing.T) {
+	withoutUserAllowList(t)
 	_, err := previewAndImport(t, func(t *testing.T, root, outside string) {
 		t.Helper()
 		writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\n")
@@ -203,6 +207,7 @@ func TestImport_RefusesATrackedLinkBelowManyFilesInALinkedFolder(t *testing.T) {
 // An output folder linked to a folder inside the repository is read
 // through the link, so a link below its target counts too.
 func TestImport_RefusesATrackedLinkBelowALinkedOutputFolder(t *testing.T) {
+	withoutUserAllowList(t)
 	_, err := previewAndImport(t, func(t *testing.T, root, outside string) {
 		t.Helper()
 		writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\noutputs:\n  grok:\n    dir: gk\n")

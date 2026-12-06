@@ -423,7 +423,7 @@ func previewAliasError(err error, shadow, original string) error {
 
 // checkImportSourceFolders refuses, before an import, its preview or use
 // changes anything, a source folder of the project at root that leads
-// outside its Git repository and that agnostic-ai.local.yaml does not
+// outside its Git repository and that the user-level config does not
 // allow: a cloned repository could name the user's own folder there and
 // have import write its specs into it, or a preview report what the
 // folder holds. Without a config there is nothing to check; a config

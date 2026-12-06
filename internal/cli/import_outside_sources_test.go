@@ -43,6 +43,7 @@ func TestImport_RefusesASourceFolderOutsideTheRepository(t *testing.T) {
 		{"use", "claude", "--dry-run"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			withoutUserAllowList(t)
 			targets := "claude"
 			if args[0] == "use" {
 				targets = "codex"
@@ -70,12 +71,12 @@ func TestImport_RefusesASourceFolderOutsideTheRepository(t *testing.T) {
 	}
 }
 
-func TestImport_WritesIntoAnOutsideSourceFolderTheLocalConfigAllows(t *testing.T) {
+func TestImport_WritesIntoAnOutsideSourceFolderTheUserConfigAllows(t *testing.T) {
 	root, outside := importOutsideProject(t, "claude")
 	if err := os.Remove(filepath.Join(root, ".claude", "rules", "notes.md")); err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, filepath.Join(root, config.LocalOverrideFileName), "sync:\n  allow-outside-folders: ["+filepath.ToSlash(outside)+"]\n")
+	allowInUserConfig(t, outside)
 
 	if out, err := runCLI(t, "import", "claude"); err != nil {
 		t.Fatalf("import: %v\n%s", err, out)
@@ -110,6 +111,7 @@ func TestImport_WritesIntoASiblingSourceFolderInTheSameRepository(t *testing.T) 
 func TestInitFrom_RefusesALocalSourceFolderOutsideTheRepository(t *testing.T) {
 	for _, args := range [][]string{{"init", "--from", "claude", "--all"}, {"init", "--from", "claude", "--all", "--dry-run"}} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			withoutUserAllowList(t)
 			root, outside := importOutsideProject(t, "claude")
 			if err := os.Remove(filepath.Join(root, config.ConfigFileName)); err != nil {
 				t.Fatal(err)

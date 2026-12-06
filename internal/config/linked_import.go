@@ -77,13 +77,11 @@ func ReadImportedFile(path, root string) ([]byte, error) {
 
 // checkInWorkTree refuses path, an `@path` line that leads by its
 // spelling to real, outside the project at root, when no repository
-// tracks real and agnostic-ai.local.yaml does not list a folder holding
+// tracks real and the user-level config does not list a folder holding
 // it under OutsideFoldersKey: a cloned repository could name a file such
 // as ~/.aws/credentials or /etc/hosts, which a home folder kept in Git
 // may neither ignore nor show, and sync would copy it into a generated
-// file. A missing file is left to the read. A project in no repository
-// reads a file outside it only when the user-level config allows it
-// (see checkUserAllows).
+// file. A missing file is left to the read.
 func checkInWorkTree(path, root, real string) error {
 	project := root
 	if original, ok := previewProjectPath(root); ok {
@@ -107,10 +105,7 @@ func checkInWorkTree(path, root, real string) error {
 			return nil
 		}
 	}
-	if original, ok := previewProjectPath(root); ok {
-		root = original
-	}
-	allowed, note := outsideFolders(root)
+	allowed, file, note := userOutsideFolders()
 	for _, folder := range allowed {
 		if isWithin(folder, real) {
 			return nil
@@ -122,18 +117,18 @@ func checkInWorkTree(path, root, real string) error {
 			where = " leads to " + real + ", which is"
 		}
 		if trackErr != nil || holder == "" {
-			return refuseRead(path, "refusing to read %s: it leads to %s, outside the project folder, and Git could not say whether its repository tracks it; fix this Git error, or if you trust %s, list it under %s in %s: %v", path, real, filepath.Dir(real), OutsideFoldersKey, LocalOverrideFileName, trackErr)
+			return refuseRead(path, "refusing to read %s: it leads to %s, outside the project folder, and Git could not say whether its repository tracks it; fix this Git error, or if you trust %s, list it under %s in %s: %v", path, real, filepath.Dir(real), OutsideFoldersKey, file, trackErr)
 		}
-		return untrackedRefusal(path, where, holder, untracked, filepath.Dir(real), note)
+		return untrackedRefusal(path, where, holder, untracked, filepath.Dir(real), file, note)
 	}
 	if found && gitErr != nil {
-		return refuseRead(path, "refusing to read %s: it leads to %s, outside the project, and Git could not name the repository holding it to check its ignore rules; fix this Git error, or list the folder under %s in %s, then run the command again: %v", path, real, OutsideFoldersKey, LocalOverrideFileName, gitErr)
+		return refuseRead(path, "refusing to read %s: it leads to %s, outside the project, and Git could not name the repository holding it to check its ignore rules; fix this Git error, or list the folder under %s in %s, then run the command again: %v", path, real, OutsideFoldersKey, file, gitErr)
 	}
 	where := " is"
 	if abs, err := filepath.Abs(path); err != nil || abs != real {
 		where = " leads to " + real + ", which is"
 	}
-	return refuseRead(path, "refusing to read %s: it%s outside every Git repository, where no ignore rule can mark it private; if you trust %s, list it under %s in %s%s", path, where, filepath.Dir(real), OutsideFoldersKey, LocalOverrideFileName, note)
+	return refuseRead(path, "refusing to read %s: it%s outside every Git repository, where no ignore rule can mark it private; if you trust %s, list it under %s in %s%s", path, where, filepath.Dir(real), OutsideFoldersKey, file, note)
 }
 
 // inOuterGitFolder reports whether real, a resolved path outside the

@@ -803,7 +803,7 @@
             "type": "string"
           },
           "type": "array",
-          "description": "Folders outside the Git repository that sync may read specs, overlays and the files they name from, such as a spec folder shared by several checkouts. Each entry is a path relative to the project or absolute. Set it in agnostic-ai.local.yaml only."
+          "description": "Folders outside the project that sync may read specs, overlays and the files they name from, such as a spec folder shared by several checkouts. Read only from agnostic-ai.yaml in the user-level folder ($AGNOSTIC_AI_HOME, or ~/.agnostic-ai) and its local/agnostic-ai.yaml; in a project's agnostic-ai.local.yaml it counts for nothing. Each entry is a full path or one relative to the user-level folder."
         }
       },
       "additionalProperties": false,

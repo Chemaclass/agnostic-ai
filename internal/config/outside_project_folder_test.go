@@ -17,7 +17,7 @@ func assertUntrackedRefusal(t *testing.T, err error, data []byte, untracked stri
 	if _, ok := errors.AsType[*LinkRefusal](err); !ok || len(data) > 0 {
 		t.Fatalf("want a refusal, got %q, %v", data, err)
 	}
-	for _, want := range []string{"outside the project folder", "does not track " + untracked, OutsideFoldersKey, LocalOverrideFileName} {
+	for _, want := range []string{"outside the project folder", "does not track " + untracked, OutsideFoldersKey, UserOutsideFoldersFile()} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the refusal does not name %q: %v", want, err)
 		}
@@ -27,10 +27,10 @@ func assertUntrackedRefusal(t *testing.T, err error, data []byte, untracked stri
 // homeDotfilesProject is a project inside a home folder kept in Git that
 // hides untracked files from git status, with a credentials file the
 // repository does not track and does not ignore.
-func homeDotfilesProject(t *testing.T) (home, project string) {
+func homeDotfilesProject(t *testing.T) string {
 	t.Helper()
-	home = realTempDir(t)
-	project = filepath.Join(home, "code", "project")
+	home := realTempDir(t)
+	project := filepath.Join(home, "code", "project")
 	writeFile(t, filepath.Join(home, ".aws", "credentials"), "aws_secret_access_key = TOPSECRET\n")
 	writeFile(t, filepath.Join(home, ".bashrc"), "alias ll='ls -l'\n")
 	if err := os.MkdirAll(project, 0o755); err != nil {
@@ -40,11 +40,11 @@ func homeDotfilesProject(t *testing.T) (home, project string) {
 	gitRun(t, home, "config", "status.showUntrackedFiles", "no")
 	gitRun(t, home, "add", ".bashrc")
 	testutil.Chdir(t, project)
-	return home, project
+	return home
 }
 
 func TestReadImportedFile_RefusesAnUntrackedFileInTheHomeRepository(t *testing.T) {
-	home, _ := homeDotfilesProject(t)
+	home := homeDotfilesProject(t)
 	creds := filepath.Join(home, ".aws", "credentials")
 
 	data, err := ReadImportedFile(creds, ".")
@@ -53,7 +53,7 @@ func TestReadImportedFile_RefusesAnUntrackedFileInTheHomeRepository(t *testing.T
 }
 
 func TestReadImportedFile_ReadsAFileTheHomeRepositoryTracks(t *testing.T) {
-	home, _ := homeDotfilesProject(t)
+	home := homeDotfilesProject(t)
 
 	data, err := ReadImportedFile(filepath.Join(home, ".bashrc"), ".")
 	if err != nil || string(data) != "alias ll='ls -l'\n" {
@@ -61,9 +61,9 @@ func TestReadImportedFile_ReadsAFileTheHomeRepositoryTracks(t *testing.T) {
 	}
 }
 
-func TestReadImportedFile_ReadsAnUntrackedFileTheLocalConfigAllows(t *testing.T) {
-	home, project := homeDotfilesProject(t)
-	writeFile(t, filepath.Join(project, LocalOverrideFileName), "sync:\n  allow-outside-folders: ["+filepath.ToSlash(filepath.Join(home, ".aws"))+"]\n")
+func TestReadImportedFile_ReadsAnUntrackedFileTheUserConfigAllows(t *testing.T) {
+	home := homeDotfilesProject(t)
+	allowInUserConfig(t, filepath.Join(home, ".aws"))
 
 	data, err := ReadImportedFile(filepath.Join(home, ".aws", "credentials"), ".")
 	if err != nil || !strings.Contains(string(data), "TOPSECRET") {
@@ -185,7 +185,7 @@ func skipOnCaseSensitiveDisk(t *testing.T, dir string) {
 // Git compares names as written, so a path spelled in another letter
 // case is asked about the name the disk lists.
 func TestReadImportedFile_RefusesAnUntrackedFileSpelledInAnotherCase(t *testing.T) {
-	home, _ := homeDotfilesProject(t)
+	home := homeDotfilesProject(t)
 	skipOnCaseSensitiveDisk(t, filepath.Join(home, ".aws"))
 
 	for _, path := range []string{filepath.Join(home, ".aws", "CREDENTIALS"), filepath.Join(home, ".AWS", "Credentials")} {

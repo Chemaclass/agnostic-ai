@@ -79,7 +79,7 @@ func TestImport_FindsARelativeSourceSumFromEitherSpelling(t *testing.T) {
 func TestImport_KeepsASyncedRelativeSourceSpecWhenEnteredThroughALink(t *testing.T) {
 	base := linkedProject(t, "Old\n")
 	writeFile(t, config.ConfigFileName, "version: 1\ntargets: [claude, gemini]\nsources:\n  rules: ../shared/rules\n")
-	writeFile(t, config.LocalOverrideFileName, "sync:\n  allow-outside-folders: [../shared]\n")
+	allowInUserConfig(t, filepath.Join(base, "real", "shared"), filepath.Join(base, "shared"))
 	if err := os.Remove(".claude/rules/foo.md"); err != nil {
 		t.Fatal(err)
 	}
