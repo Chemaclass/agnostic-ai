@@ -67,6 +67,44 @@ func TestCheckUpdate_FailsAsUpdateDoesAndChangesNothing(t *testing.T) {
 	}
 }
 
+func TestCheckUpdate_FollowsALockLinkAsTheCreateDoes(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes through any mode")
+	}
+	addLine := func(content string) string { return content + "/out\n" }
+	for name, target := range map[string]func(t *testing.T, base string) string{
+		"into a missing folder": func(t *testing.T, base string) string {
+			t.Helper()
+			return filepath.Join(base, "missing", "lock")
+		},
+		"into a read-only folder": func(t *testing.T, base string) string {
+			t.Helper()
+			dir := filepath.Join(base, "ro")
+			if err := os.Mkdir(dir, 0o555); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+			return filepath.Join(dir, "lock")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			base := t.TempDir()
+			path := filepath.Join(base, ".git", "info", "exclude")
+			writeTestFile(t, path, "# keep\n")
+			if err := os.Symlink(target(t, base), filepath.Join(filepath.Dir(path), "agnostic-ai-exclude.lock")); err != nil {
+				t.Fatal(err)
+			}
+
+			checkErr := CheckUpdate(path, addLine)
+			updateErr := Update(path, addLine)
+
+			if checkErr == nil || updateErr == nil || checkErr.Error() != updateErr.Error() {
+				t.Errorf("CheckUpdate: %v\nUpdate:      %v", checkErr, updateErr)
+			}
+		})
+	}
+}
+
 func TestCheckUpdate_PassesAnEditThatChangesNothing(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root writes through any mode")

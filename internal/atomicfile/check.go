@@ -36,8 +36,28 @@ func CheckWrite(path string, defaultMode fs.FileMode) error {
 
 // CheckCreate returns the error creating a new file at path, in a folder
 // that exists, would return for want of permission, and creates nothing.
+// A link at path is followed, as the create follows it.
 func CheckCreate(path string) error {
-	if err := writable(filepath.Dir(path)); err != nil {
+	target := path
+	for range 40 {
+		info, err := os.Lstat(target)
+		if err != nil || info.Mode()&fs.ModeSymlink == 0 {
+			break
+		}
+		next, err := os.Readlink(target)
+		if err != nil {
+			break
+		}
+		if !filepath.IsAbs(next) {
+			next = filepath.Join(filepath.Dir(target), next)
+		}
+		target = next
+	}
+	dir := filepath.Dir(target)
+	if _, err := os.Stat(dir); err != nil {
+		return &fs.PathError{Op: "open", Path: path, Err: errors.Unwrap(err)}
+	}
+	if err := writable(dir); err != nil {
 		return &fs.PathError{Op: "open", Path: path, Err: err}
 	}
 	return nil

@@ -66,6 +66,8 @@ func TestUseDryRun_EndsAsTheRealRunOnAWriteOutsideTheProjectItCannotMake(t *test
 	tmp := regexp.MustCompile(`\.[0-9]+\.tmp`)
 	// Each copy of the project gets its own store, named by its path.
 	store := regexp.MustCompile(`/local/memory/[0-9]+-[0-9a-f]+`)
+	// Targets emit at once, so the one that names the failure varies.
+	target := regexp.MustCompile(`^[a-z-]+: `)
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var errs [2]string
@@ -100,7 +102,8 @@ func TestUseDryRun_EndsAsTheRealRunOnAWriteOutsideTheProjectItCannotMake(t *test
 						runErr = note.err
 					}
 					text := strings.NewReplacer(project, "<project>", home, "<home>").Replace(runErr.Error())
-					errs[i] = store.ReplaceAllString(tmp.ReplaceAllString(text, ".N.tmp"), "/local/memory/<store>")
+					text = target.ReplaceAllString(tmp.ReplaceAllString(text, ".N.tmp"), "<target>: ")
+					errs[i] = store.ReplaceAllString(text, "/local/memory/<store>")
 				}
 				if i == 0 {
 					if after := treeListing(t, roots...); !slices.Equal(after, before) {
