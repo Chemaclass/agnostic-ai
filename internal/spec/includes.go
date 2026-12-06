@@ -22,16 +22,29 @@ var includeLineRe = regexp.MustCompile(`^[ \t]*@(\S+)[ \t]*$`)
 // shipping as text. So is a file Git ignores, which may hold secrets
 // (see config.CheckIgnoredInclude).
 func resolveIncludes(body, root string) (string, error) {
+	return newIncludeBudget().resolve(body, root)
+}
+
+// includeBudget holds what the specs resolved through it have included:
+// each file is read once, and every line that inlines one counts its
+// bytes against config.MaxFileBytes, across all the specs that share it.
+type includeBudget struct {
+	read  map[string][]byte
+	total int
+}
+
+func newIncludeBudget() *includeBudget { return &includeBudget{read: map[string][]byte{}} }
+
+func (b *includeBudget) resolve(body, root string) (string, error) {
 	lines := strings.Split(body, "\n")
-	read := map[string][]byte{}
-	total := 0
+	read := b.read
 	for _, inc := range IncludeLines(lines) {
 		ref := inc.Ref
 		if !filepath.IsLocal(filepath.FromSlash(ref)) {
 			return "", errs.Coded(errs.CodeSpecParse, "include @%s: the path must stay inside the project root", ref)
 		}
 		path := filepath.Join(root, filepath.FromSlash(ref))
-		data, again := read[ref]
+		data, again := read[path]
 		if !again {
 			if err := config.CheckLinkedRead(path, root); err != nil {
 				return "", errs.Coded(errs.CodeSpecParse, "include @%s: the path must stay inside the project root: %w", ref, err)
@@ -43,11 +56,11 @@ func resolveIncludes(body, root string) (string, error) {
 			if data, err = ReadFile(path); err != nil {
 				return "", errs.Coded(errs.CodeSpecParse, "include @%s: %w", ref, err)
 			}
-			read[ref] = data
+			read[path] = data
 		}
 		// Each line inlines its file again, so the cap is on the total.
-		if total += len(data); total > config.MaxFileBytes {
-			return "", errs.Coded(errs.CodeSpecParse, "include @%s: the includes add %d bytes by this line, over the limit of %d bytes in total", ref, total, config.MaxFileBytes)
+		if b.total += len(data); b.total > config.MaxFileBytes {
+			return "", errs.Coded(errs.CodeSpecParse, "include @%s: the review specs include %d bytes in total by this line, over the limit of %d bytes", ref, b.total, config.MaxFileBytes)
 		}
 		lines[inc.Line] = strings.TrimRight(string(normalizeLineEndings(data)), "\n")
 	}
@@ -126,9 +139,17 @@ func fenceMarker(line string) string {
 	return trimmed[:n]
 }
 
-func resolveEntryIncludes(entries []Entry, root string) error {
+func resolveEntryIncludes(entries []Entry, root string, budget *includeBudget) error {
+	// Ask Git about every included file at once, not as each line is read.
+	var paths []string
 	for i := range entries {
-		body, err := resolveIncludes(entries[i].Body, root)
+		for _, ref := range IncludeRefs(entries[i].Body) {
+			paths = append(paths, filepath.Join(root, filepath.FromSlash(ref)))
+		}
+	}
+	defer config.PrimeIncludedFiles(paths)()
+	for i := range entries {
+		body, err := budget.resolve(entries[i].Body, root)
 		if err != nil {
 			return fmt.Errorf("%s: %w", entries[i].Path, err)
 		}
