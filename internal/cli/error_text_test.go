@@ -59,3 +59,19 @@ func TestErrorText_RequiresKeepsOnlyTheContextualFix(t *testing.T) {
 		})
 	}
 }
+
+// A name holding "\r\n" in an error leaves no raw carriage return on the
+// terminal, alone or beside the next step the error names (#4735).
+func TestErrorText_LeavesNoRawCarriageReturnFromAName(t *testing.T) {
+	for _, err := range []error{
+		errors.New("read .claude/rules/a\r\nb\x1b[31mc.md: permission denied"),
+		errors.New("2 problems:\n  refusing to read .claude/rules/a\r\nb.md: it is a link outside the project\n  other"),
+		&fixedError{err: errors.New("bad name a\r\nb"), fix: "rename it"},
+		errors.New("refusing to read .claude/rules/a\r\nb.md: it is a link outside the project"),
+		errors.New("read .claude/rules/a\r\nb.md: open .claude/rules/a\r\nb.md: permission denied"),
+	} {
+		if got := ErrorText(err); strings.Contains(got, "\r") {
+			t.Errorf("ErrorText(%q) = %q, holds a raw carriage return", err.Error(), got)
+		}
+	}
+}
