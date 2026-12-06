@@ -363,23 +363,35 @@ func lexicalSpecKey(path string) string {
 	return relativeKey(wd, abs)
 }
 
-// physicalJoin joins a relative path to root, from root's resolved form
-// when the path leaves it, since the system resolves ".." from the folder
-// a link leads to. Windows takes ".." from the path as spelled, before it
-// follows any link, so there the join stays lexical. An absolute path
-// stays as it is.
+// physicalJoin joins a relative path to root, from leavingPathBase(root)
+// when the path leaves it. An absolute path stays as it is.
 func physicalJoin(root, path string) string {
 	if filepath.IsAbs(path) {
 		return path
 	}
-	if leavesFolder(path) && runtime.GOOS != "windows" {
-		if abs, err := filepath.Abs(root); err == nil {
-			if real, err := filepath.EvalSymlinks(abs); err == nil {
-				return filepath.Join(real, path)
-			}
-		}
+	if leavesFolder(path) {
+		return filepath.Join(leavingPathBase(root), path)
 	}
 	return filepath.Join(root, path)
+}
+
+// leavingPathBase is the folder the system takes ".." from in a relative
+// path joined to root: root's resolved form, since ".." leads out of the
+// folder a link leads to. Windows takes ".." from the path as spelled,
+// before it follows any link, so there it is root itself.
+func leavingPathBase(root string) string {
+	if runtime.GOOS == "windows" {
+		return root
+	}
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		return root
+	}
+	real, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return root
+	}
+	return real
 }
 
 // leavesFolder reports whether the relative path climbs out of the folder
@@ -586,7 +598,7 @@ func runGuardedImport(overwrite bool, remedy func(sources []string) string, run 
 			defer txn.mu.Unlock()
 			rollbackErr := txn.rollback()
 			txn.finished = true
-			return false, errors.Join(runErr, err, rollbackErr)
+			return false, undone(errors.Join(runErr, err, rollbackErr), rollbackErr)
 		}
 		var overwrites []importPreviewEntry
 		for _, e := range entries {
@@ -605,12 +617,12 @@ func runGuardedImport(overwrite bool, remedy func(sources []string) string, run 
 		if importUndoesWrites(runErr) {
 			rollbackErr := txn.rollback()
 			txn.finished = true
-			return false, errors.Join(runErr, rollbackErr)
+			return false, undone(errors.Join(runErr, rollbackErr), rollbackErr)
 		}
 		if len(overwrites) > 0 && !overwrite {
 			rollbackErr := txn.rollback()
 			txn.finished = true
-			return false, errors.Join(runErr, importOverwriteError(overwrites, remedy), rollbackErr)
+			return false, undone(errors.Join(runErr, importOverwriteError(overwrites, remedy), rollbackErr), rollbackErr)
 		}
 		// A run with a failed source keeps the old file records: the
 		// failed tool's files were not read.
@@ -619,6 +631,18 @@ func runGuardedImport(overwrite bool, remedy func(sources []string) string, run 
 		txn.finished = true
 		return true, errors.Join(runErr, recordErr)
 	})
+}
+
+// errImportUndone marks the error of a guarded import that put back
+// everything it wrote. It adds nothing to the message.
+var errImportUndone = errors.New("")
+
+// undone marks err with errImportUndone, unless the rollback failed.
+func undone(err, rollbackErr error) error {
+	if rollbackErr != nil {
+		return err
+	}
+	return fmt.Errorf("%w%w", err, errImportUndone)
 }
 
 // importUndoesWrites reports whether a run that ended with err puts back

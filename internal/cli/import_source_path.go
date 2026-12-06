@@ -118,21 +118,20 @@ func absoluteImportSourceDirs(cfg *config.Config) []string {
 }
 
 // outsideRelativeImportSourceDirs lists the relative source directories
-// of cfg that lead out of the project at physical, joined onto it once
-// each: the system resolves a leading ".." from the physical folder.
-func outsideRelativeImportSourceDirs(cfg *config.Config, physical string) []string {
-	var dirs []string
+// of cfg that lead out of the project, once each, joined onto base: the
+// folder the import takes their ".." from, as physicalJoin does.
+func outsideRelativeImportSourceDirs(cfg *config.Config, project string) (base string, dirs []string) {
+	base = leavingPathBase(project)
 	for _, source := range sourceDirsByKind(cfg.Sources) {
 		if source == "" || filepath.IsAbs(source) {
 			continue
 		}
-		dir := filepath.Join(physical, source)
-		if _, inside := pathBelow(physical, dir); !inside {
+		if dir := filepath.Join(base, source); !isBelow(base, dir) {
 			dirs = append(dirs, dir)
 		}
 	}
 	slices.Sort(dirs)
-	return slices.Compact(dirs)
+	return base, slices.Compact(dirs)
 }
 
 // coveredImportSourceTarget returns where dir already sits in an earlier
@@ -168,8 +167,9 @@ func copyImportAbsoluteSources(project, shadow, previewRoot string, copied previ
 	// source naming the same folder reuses that copy.
 	type sourceDir struct{ dir, fixed string }
 	var dirs []sourceDir
-	for _, dir := range outsideRelativeImportSourceDirs(cfg, projectPhysical) {
-		rel, err := filepath.Rel(projectPhysical, dir)
+	base, outside := outsideRelativeImportSourceDirs(cfg, project)
+	for _, dir := range outside {
+		rel, err := filepath.Rel(base, dir)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", dir, err)
 		}
@@ -253,12 +253,12 @@ func copyImportAbsoluteSources(project, shadow, previewRoot string, copied previ
 
 // importPreviewProjectFile names the project file at path, relative to
 // the project or absolute. A relative path leading out of the project
-// takes its ".." from the project's physical folder, as the system does.
+// takes its ".." where the import does.
 func importPreviewProjectFile(project, path string) string {
 	if filepath.IsAbs(path) || filepath.IsLocal(path) {
 		return config.ResolveSourcePath(project, path)
 	}
-	return filepath.Join(resolveImportSourceExisting(project), path)
+	return physicalJoin(project, path)
 }
 
 // importSourceCopyPath returns where a source copy holds path, matched
@@ -335,19 +335,27 @@ func importPreviewProjectPath(project, previewRoot string) string {
 		}
 	}
 	// A relative source outside the project is copied where its relative
-	// path leads from the copy, so the copy sits below the folder holding
-	// both.
-	for _, dir := range outsideRelativeImportSourceDirs(cfg, physical) {
-		holder := ancestor
-		for {
-			if _, inside := pathBelow(holder, dir); inside || filepath.Dir(holder) == holder {
-				break
-			}
+	// path leads from the copy, so the copy sits as many folders deep as
+	// that path climbs from where the import takes its "..".
+	base, outside := outsideRelativeImportSourceDirs(cfg, project)
+	holder := base
+	for _, dir := range outside {
+		for !isBelow(holder, dir) && filepath.Dir(holder) != holder {
 			holder = filepath.Dir(holder)
 		}
-		if len(holder) < len(ancestor) {
-			ancestor = holder
-		}
+	}
+	if holder != base && ancestor == physical {
+		// Named after the folders the climb passes, so a source beside a
+		// link's spelling cannot land in the project's copy on Windows.
+		rel, _ := filepath.Rel(holder, base)
+		return filepath.Join(previewRoot, "source-root", rel)
+	}
+	climbed := physical
+	for p := base; p != holder && filepath.Dir(climbed) != climbed; p = filepath.Dir(p) {
+		climbed = filepath.Dir(climbed)
+	}
+	if len(climbed) < len(ancestor) {
+		ancestor = climbed
 	}
 	if ancestor == physical {
 		return filepath.Join(previewRoot, filepath.Base(project))

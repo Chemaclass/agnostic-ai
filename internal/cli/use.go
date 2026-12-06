@@ -81,6 +81,9 @@ func newUseCmd() *cobra.Command {
 				}
 				return previewUse(cmd, tools)
 			}
+			if err := checkUseConfigLoads("."); err != nil {
+				return err
+			}
 			lock, err := openProjectLock(".", "use")
 			if err != nil {
 				return err
@@ -151,6 +154,20 @@ func newUseCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false,
 		"Print the config change, import plan, and sync plan without writing anything")
 	return cmd
+}
+
+// checkUseConfigLoads returns the error of loading the config at root,
+// before use takes the lock and writes .gitignore. A project with no
+// config is not an error: use starts it.
+func checkUseConfigLoads(root string) error {
+	if _, _, err := config.ResolveConfigPath(root); err != nil {
+		if errors.Is(err, os.ErrNotExist) || errs.CodeOf(err) == errs.CodeConfigMissing {
+			return nil
+		}
+		return err
+	}
+	_, err := config.Load(root)
+	return err
 }
 
 // knownTools checks each name against the built-in targets, with a

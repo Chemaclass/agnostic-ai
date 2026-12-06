@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -55,39 +56,70 @@ func acquireProjectLock(root, command string) (*os.File, error) {
 // ledger: under the lock, before anything is written, it refuses a
 // ledger a newer release wrote.
 func acquireLedgerLock(root, command string) (*os.File, error) {
-	file, err := openProjectLock(root, command)
+	file, _, err := acquireUndoableLedgerLock(root, command)
+	return file, err
+}
+
+// acquireUndoableLedgerLock is acquireLedgerLock that also returns undo,
+// which releases the lock and takes back what taking it wrote (see
+// lockBookkeeping.undo). A refusal under the lock runs undo itself.
+func acquireUndoableLedgerLock(root, command string) (*os.File, func() error, error) {
+	dir := filepath.Join(root, defaultBaseDir)
+	dirMissing := !pathEntryExists(dir)
+	lockMissing := !pathEntryExists(filepath.Join(dir, projectLockName))
+	file, fresh, err := openNewProjectLock(root, command)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	// An empty lock file the project held before the run stays.
+	b := noteLockBookkeeping(root, dirMissing, lockMissing && fresh)
+	undo := func() error { return b.undo(file) }
 	if err := readLedger(root).refuseNewer(); err != nil {
-		_ = file.Close()
-		return nil, err
+		return nil, nil, errors.Join(err, undo())
 	}
 	if err := ensureManagedGitignore(root); err != nil {
-		_ = file.Close()
-		return nil, fmt.Errorf("ignore project lock: %w", err)
+		return nil, nil, errors.Join(fmt.Errorf("ignore project lock: %w", err), undo())
 	}
-	return file, nil
+	return file, undo, nil
 }
 
 // openProjectLock creates and holds the lock without touching ignore files.
 func openProjectLock(root, command string) (*os.File, error) {
+	file, _, err := openNewProjectLock(root, command)
+	return file, err
+}
+
+// openNewProjectLock is openProjectLock that also reports whether the
+// lock file is new: no command held it before this one.
+func openNewProjectLock(root, command string) (*os.File, bool, error) {
 	dir := filepath.Join(root, defaultBaseDir)
 	path := filepath.Join(dir, projectLockName)
 	if err := config.CheckBookkeepingPath(root, path); err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	if err := atomicfile.MkdirAll(dir, 0o755); err != nil {
-		return nil, fmt.Errorf("%s: %w", dir, err)
+	attempts := 0
+	for retried := false; ; retried = true {
+		if err := atomicfile.MkdirAll(dir, 0o755); err != nil {
+			return nil, false, fmt.Errorf("%s: %w", dir, err)
+		}
+		if err := atomicfile.CheckGuarded(path, true); err != nil {
+			return nil, false, err
+		}
+		file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
+		if errors.Is(err, fs.ErrNotExist) && !retried {
+			// A refused run took back the folder it made in between.
+			continue
+		}
+		if err != nil {
+			return nil, false, fmt.Errorf("%s: %w", path, err)
+		}
+		held, fresh, err := holdFreshProjectLock(file, path, command, func() (os.FileInfo, error) { return os.Stat(path) })
+		if errors.Is(err, errProjectLockMoved) && attempts < 5 {
+			attempts++
+			continue
+		}
+		return held, fresh, err
 	}
-	if err := atomicfile.CheckGuarded(path, true); err != nil {
-		return nil, err
-	}
-	file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
-	}
-	return holdProjectLock(file, path, command)
 }
 
 // checkProjectLockPath runs, for a preview, the checks openProjectLock
@@ -127,22 +159,41 @@ func checkProjectLockPath(root string) error {
 	return nil
 }
 
-func holdProjectLock(file *os.File, path, command string) (*os.File, error) {
+// errProjectLockMoved reports that the lock path no longer names the file
+// a command locked: a refused run removed it after the open.
+var errProjectLockMoved = errors.New("the lock file was removed while it was locked; run the command again")
+
+// holdFreshProjectLock locks file, the project lock at path, writes the
+// holder, and reports whether the file was empty once locked: every
+// holder writes its name, so an empty file is one no command held
+// before. current returns the file the lock path names now: a lock on a
+// file the path no longer names is released, as another command would
+// lock the new one too.
+func holdFreshProjectLock(file *os.File, path, command string, current func() (os.FileInfo, error)) (*os.File, bool, error) {
 	if err := tryLockProjectFile(file); err != nil {
 		defer func() { _ = file.Close() }()
 		if !projectLockContended(err) {
-			return nil, fmt.Errorf("lock %s: %w", path, err)
+			return nil, false, fmt.Errorf("lock %s: %w", path, err)
 		}
 		holder := projectLockHolder(file)
-		return nil, fmt.Errorf("%s: project is locked by agnostic-ai %s; retry when it finishes: %w", path, holder, err)
+		return nil, false, fmt.Errorf("%s: project is locked by agnostic-ai %s; retry when it finishes: %w", path, holder, err)
 	}
-	// Byte zero is reserved for Windows locking so contenders can read the holder.
-	metadata := fmt.Sprintf("%-128s", fmt.Sprintf("%s (pid %d)", command, os.Getpid()))
-	if _, err := file.WriteAt([]byte(metadata), 1); err != nil {
+	info, err := file.Stat()
+	if named, namedErr := current(); err != nil || namedErr != nil || !os.SameFile(info, named) {
 		_ = file.Close()
-		return nil, fmt.Errorf("write lock holder %s: %w", path, err)
+		return nil, false, fmt.Errorf("%s: %w", path, errProjectLockMoved)
 	}
-	return file, nil
+	fresh := info.Mode().IsRegular() && info.Size() == 0
+	// Byte zero is reserved for Windows locking so contenders can read the holder.
+	if _, err := file.WriteAt([]byte(projectLockMetadata(command)), 1); err != nil {
+		_ = file.Close()
+		return nil, false, fmt.Errorf("write lock holder %s: %w", path, err)
+	}
+	return file, fresh, nil
+}
+
+func projectLockMetadata(command string) string {
+	return fmt.Sprintf("%-128s", fmt.Sprintf("%s (pid %d)", command, os.Getpid()))
 }
 
 func projectLockHolder(file *os.File) string {
@@ -157,4 +208,95 @@ func projectLockHolder(file *os.File) string {
 		time.Sleep(10 * time.Millisecond)
 	}
 	return "another command"
+}
+
+// lockBookkeeping is what a command that holds the lock of the project
+// at root wrote to take it: the lock file and its folder when they are
+// new, and the file the root .gitignore leads to, as it was before the
+// runtime entries.
+type lockBookkeeping struct {
+	root        string
+	dirCreated  bool
+	lockCreated bool
+	// ignorePath is the file a write to .gitignore replaces, through
+	// any link; empty when it cannot be told or read.
+	ignorePath    string
+	ignore        string
+	ignoreMissing bool
+	ignoreMode    fs.FileMode
+}
+
+// noteLockBookkeeping runs under the lock, so no other command changes
+// .gitignore or the lock folder until it is released. The folder counts
+// as new when it was missing before the run, or when it holds only a new
+// lock file: another run that made it and lost the lock left nothing.
+func noteLockBookkeeping(root string, dirMissing, lockCreated bool) lockBookkeeping {
+	dir := filepath.Join(root, defaultBaseDir)
+	b := lockBookkeeping{root: root, lockCreated: lockCreated}
+	if lockCreated {
+		entries, err := os.ReadDir(dir)
+		b.dirCreated = dirMissing || err == nil && len(entries) == 1 && entries[0].Name() == projectLockName
+	}
+	target, err := atomicfile.Target(filepath.Join(root, ".gitignore"))
+	if err != nil {
+		return b
+	}
+	info, err := os.Lstat(target)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		b.ignorePath, b.ignoreMissing = target, true
+	case err == nil && info.Mode().IsRegular():
+		if data, err := readBounded(target); err == nil {
+			b.ignorePath, b.ignore, b.ignoreMode = target, string(data), info.Mode().Perm()
+		}
+	}
+	return b
+}
+
+func pathEntryExists(path string) bool {
+	_, err := os.Lstat(path)
+	return !errors.Is(err, fs.ErrNotExist)
+}
+
+// undo releases lock and takes back what taking it wrote, for a run that
+// stopped and put back its own writes. The .gitignore goes back only
+// while it holds exactly the runtime entries the lock added.
+func (b lockBookkeeping) undo(lock *os.File) error {
+	if runtime.GOOS == "windows" {
+		// Windows removes no open file, so the lock file could go only
+		// once released, when packs apply may have opened it with
+		// delete sharing (os.Root) and locked it. It stays, with its
+		// .gitignore entries, as before.
+		return lock.Close()
+	}
+	var errs []error
+	dir := filepath.Join(b.root, defaultBaseDir)
+	lockPath := filepath.Join(dir, projectLockName)
+	if b.ignorePath != "" {
+		current, err := readBounded(b.ignorePath)
+		if err == nil && string(current) != b.ignore && string(current) == withRuntimeIgnores(b.ignore) {
+			if b.ignoreMissing {
+				err = atomicfile.Remove(b.ignorePath)
+			} else {
+				err = atomicfile.Write(b.ignorePath, []byte(b.ignore), b.ignoreMode)
+			}
+			if err != nil {
+				errs = append(errs, err)
+			}
+		}
+	}
+	if b.lockCreated {
+		// Removed while still held. A command that opened it before then
+		// finds the lock path names no file, or another, once it locks
+		// it, and opens it again (see holdFreshProjectLock).
+		if err := atomicfile.Remove(lockPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, err)
+		}
+	}
+	_ = lock.Close()
+	if b.dirCreated {
+		// Only an empty folder goes: the run may have left another file.
+		_ = atomicfile.Remove(dir)
+	}
+	return errors.Join(errs...)
 }
