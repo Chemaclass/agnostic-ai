@@ -281,9 +281,13 @@ jobs:
             packages: ./internal/cli
             run: '^TestImport_ModelFollowsOneRuleForEveryFormat$'
             skip: '^TestImport_ModelFollowsOneRuleForEveryFormat$/^(commands|agents)$/^(claude|opencode|trae|qoder)$'
-          - shard: cli import a-m, lint
+          - shard: cli import a-f
             packages: ./internal/cli
-            run: '^TestImport_[A-M]|^TestLint'
+            run: '^TestImport_[A-F]'
+            skip: ''
+          - shard: cli import g-m, lint
+            packages: ./internal/cli
+            run: '^TestImport_[G-M]|^TestLint'
             skip: '^TestImport_ModelFollowsOneRuleForEveryFormat$'
           - shard: cli import n-z
             packages: ./internal/cli
@@ -345,10 +349,16 @@ jobs:
             packages: ./tests/integration
             run: '^TestH'
             skip: ''
+          # The clone lifecycle test takes about five minutes, so two shards
+          # split it by subtest; each repeats the shared setup.
+          - shard: integration project clone pin
+            packages: ./tests/integration
+            run: '^TestProjectLifecycle_CloneAndWorktreeRestoreOutputsAndValidateTheIndex$/^exact_package_pin'
+            skip: ''
           - shard: integration project clone
             packages: ./tests/integration
             run: '^TestProjectLifecycle_CloneAndWorktreeRestoreOutputsAndValidateTheIndex$'
-            skip: ''
+            skip: '^TestProjectLifecycle_CloneAndWorktreeRestoreOutputsAndValidateTheIndex$/^exact_package_pin'
           - shard: integration i-r
             packages: ./tests/integration
             run: '^Test[I-R]'
