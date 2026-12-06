@@ -271,6 +271,9 @@ func (s *Session) removeWithBackup(path, sum string, existing []byte, handWritte
 		}
 	}
 
+	if err := RefuseRemoveOutsideCopy(path); err != nil {
+		return false, err
+	}
 	if backup {
 		if err := writeBackupLocked(path+".bak", existing, sourcePerm(os.Stat(path))); err != nil {
 			return false, fmt.Errorf("backup %s: %w", path, err)
@@ -410,6 +413,9 @@ func pruneEmptiedDirs(root string, files []string) error {
 
 // removeIfEmpty removes dir when it has no entries.
 func removeIfEmpty(dir string) error {
+	if err := RefuseRemoveOutsideCopy(dir); err != nil {
+		return err
+	}
 	entries, err := os.ReadDir(dir)
 	if IsAbsent(err) {
 		return nil
@@ -460,6 +466,9 @@ func removeEmptyDirs(dir string) error {
 		// ReadDir above and this Remove, and then the directory is no
 		// longer ours to prune. Treat that as the success it
 		// effectively is.
+		if err := RefuseRemoveOutsideCopy(dir); err != nil {
+			return err
+		}
 		if err := os.Remove(dir); err != nil && !IsAbsent(err) && !isDirNotEmpty(err) {
 			return fmt.Errorf("remove %s: %w", dir, err)
 		}

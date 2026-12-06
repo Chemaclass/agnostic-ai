@@ -351,6 +351,10 @@ func (s *Session) CreateHandoffStore(dir string, dryRun bool) error {
 	if info, err := os.Stat(dir); err == nil && info.IsDir() {
 		return nil
 	}
+	if SkipsWriteOutside(dir) {
+		NoteSkippedWrite(SkippedWrite{Path: dir})
+		return nil
+	}
 	if err := config.CheckProjectLinks(".", dir, "write", false); err != nil {
 		return err
 	}

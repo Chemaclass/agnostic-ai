@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 )
 
@@ -1315,16 +1316,38 @@ func (c previewCopier) copyDanglingLink(link, target string) error {
 		}
 		return fmt.Errorf("%s: %w", link, err)
 	}
-	if filepath.IsAbs(raw) {
+	if into, ok := c.danglingEndInCopy(link, target); ok {
+		raw = into
+	} else if filepath.IsAbs(raw) {
 		return c.linkToNothing(link, target)
-	}
-	if _, inside := pathBelow(c.dstRoot, filepath.Join(filepath.Dir(target), raw)); !inside {
+	} else if _, inside := pathBelow(c.dstRoot, filepath.Join(filepath.Dir(target), raw)); !inside {
 		return c.linkToNothing(link, target)
 	}
 	if err := os.Symlink(raw, target); err != nil {
 		return fmt.Errorf("%s: %w", target, err)
 	}
 	return nil
+}
+
+// danglingEndInCopy returns the link the copy holds at target for link, a
+// dangling link in the project: one to the same place in the copy when
+// the file a write through link creates lies in the project, as the
+// write follows it.
+func (c previewCopier) danglingEndInCopy(link, target string) (string, bool) {
+	end, err := atomicfile.Target(link)
+	if err != nil {
+		return "", false
+	}
+	root := c.root
+	if real, err := filepath.EvalSymlinks(root); err == nil {
+		root = real
+	}
+	rel, inside := pathBelow(root, end)
+	if !inside || rel == "." {
+		return "", false
+	}
+	into, err := filepath.Rel(filepath.Dir(target), filepath.Join(c.dstRoot, rel))
+	return into, err == nil
 }
 
 // linkToNothing puts at target, in place of the project entry at from, a

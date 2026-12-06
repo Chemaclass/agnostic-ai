@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"sync/atomic"
 
 	"github.com/chemaclass/agnostic-ai/internal/filelock"
 )
@@ -17,13 +18,27 @@ func IsIntact(name, root string) bool {
 	return err == nil && intact(root, files, contentHash(files))
 }
 
+var leaveCacheAlone atomic.Bool
+
+// LeaveCacheAlone makes Materialize read an intact cache and build a
+// missing one in a temporary folder, so a preview writes nothing in the
+// user's cache folder.
+func LeaveCacheAlone() (restore func()) {
+	prev := leaveCacheAlone.Swap(true)
+	return func() { leaveCacheAlone.Store(prev) }
+}
+
 func Materialize(name string) (string, func() error, error) {
 	files, err := load(name)
 	if err != nil {
 		return "", nil, err
 	}
 	hash := contentHash(files)
-	root, cacheErr := materializeCache(files, hash)
+	materialize := materializeCache
+	if leaveCacheAlone.Load() {
+		materialize = intactCache
+	}
+	root, cacheErr := materialize(files, hash)
 	if cacheErr == nil {
 		return root, func() error { return nil }, nil
 	}
@@ -41,6 +56,18 @@ func Materialize(name string) (string, func() error, error) {
 		return "", nil, errors.Join(err, cleanup())
 	}
 	return root, cleanup, nil
+}
+
+func intactCache(files []builtinFile, hash string) (string, error) {
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		return "", fmt.Errorf("user cache directory: %w", err)
+	}
+	root := filepath.Join(cache, "agnostic-ai", "builtins", hash)
+	if !intact(root, files, hash) {
+		return "", fmt.Errorf("%s: no intact builtin cache", root)
+	}
+	return root, nil
 }
 
 func materializeCache(files []builtinFile, hash string) (string, error) {

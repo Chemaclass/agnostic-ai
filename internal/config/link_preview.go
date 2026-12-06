@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 )
@@ -94,6 +95,23 @@ func checkOriginalRead(path, original string, roots []string) error {
 	return nil
 }
 
+// checkOriginalWrite runs checkProjectLinks on original, the file that a
+// write to a file of the preview copy changes in the project, with root
+// taken at its original: the copy holds a link out of the project as a
+// plain file, so only the project's link shows the write it would refuse.
+// It returns only a refusal; the write in the copy reports anything else.
+func checkOriginalWrite(name, root, original, verb string, parentsOnly, bookkeeping bool) error {
+	projectRoot, ok := originalOf(root)
+	if !ok {
+		return nil
+	}
+	err := checkProjectLinksAs(name, projectRoot, original, verb, parentsOnly, bookkeeping)
+	if _, refused := errors.AsType[*LinkRefusal](err); refused {
+		return err
+	}
+	return nil
+}
+
 // CheckLinkedReadAs is CheckLinkedRead for path, named name in a
 // refusal, for a preview that checks a file of the project itself under
 // the name the run in its copy reads it by.
@@ -170,4 +188,58 @@ func PreviewOriginal(path string) (original string, ok bool) {
 		return "", false
 	}
 	return original, true
+}
+
+// copyOf returns the path in a preview copy that abs, an absolute path in
+// the folder the copy copies, stands for: originalOf turned around.
+func copyOf(abs string) (string, bool) {
+	previewCopies.mu.RLock()
+	defer previewCopies.mu.RUnlock()
+	spellings := []string{abs}
+	if real, err := filepath.EvalSymlinks(abs); err == nil && real != abs {
+		spellings = append(spellings, real)
+	}
+	best, copied := "", ""
+	for _, p := range previewCopies.pairs {
+		originals := []string{p.original}
+		if real, err := filepath.EvalSymlinks(p.original); err == nil && real != p.original {
+			originals = append(originals, real)
+		}
+		for _, original := range originals {
+			for _, spelling := range spellings {
+				rel, err := filepath.Rel(original, spelling)
+				if err != nil || !filepath.IsLocal(rel) && rel != "." {
+					continue
+				}
+				if best == "" || len(original) > len(best) {
+					best, copied = original, filepath.Join(p.copy, rel)
+				}
+			}
+		}
+	}
+	return copied, best != ""
+}
+
+// outputsIntoPreviewCopy points each absolute output path of a config
+// loaded in a preview copy that names a place in the project at the same
+// place in the copy, so the preview writes where the real run writes.
+func (c *Config) outputsIntoPreviewCopy(root string) {
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		return
+	}
+	if _, ok := originalOf(abs); !ok {
+		return
+	}
+	for name, o := range c.Outputs {
+		for _, f := range reflect.ValueOf(&o).Elem().Fields() {
+			if f.Kind() != reflect.String || !filepath.IsAbs(f.String()) {
+				continue
+			}
+			if copied, ok := copyOf(f.String()); ok {
+				f.SetString(copied)
+			}
+		}
+		c.Outputs[name] = o
+	}
 }
