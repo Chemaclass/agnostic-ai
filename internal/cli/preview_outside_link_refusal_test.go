@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
@@ -331,11 +332,11 @@ func TestImportPreview_PlansAnOverwriteThroughALinkWithoutItsText(t *testing.T) 
 				gitInit(t, root)
 				buildSpecReplacedThroughALink(t, root, filepath.Join(base, "outside"), tc.build)
 				testutil.Chdir(t, root)
-				outs[i] = captureStdout(t, func() {
-					var out string
+				var out string
+				printed := captureStdout(t, func() {
 					out, errs[i] = runCLI(t, args...)
-					outs[i] = out
-				}) + outs[i]
+				})
+				outs[i] = printed + out
 			}
 			if errs[0] != nil || errs[1] != nil {
 				t.Fatalf("the preview ends with %v, the import with %v\n%s", errs[0], errs[1], outs[0])
@@ -360,6 +361,7 @@ var specReplacedThroughALink = []struct {
 	build func(t *testing.T, root, outside string)
 }{
 	{name: "spec linked to an ignored file", build: func(t *testing.T, root, _ string) {
+		t.Helper()
 		writeFile(t, filepath.Join(root, ".gitignore"), "ignored/\n")
 		writeFile(t, filepath.Join(root, "ignored", "x.md"), linkedMarker+"\n")
 		at := filepath.Join(root, ".agnostic-ai", "rules", "foo.md")
@@ -369,6 +371,7 @@ var specReplacedThroughALink = []struct {
 		testutil.SymlinkOrSkip(t, relativeTo(t, at, filepath.Join(root, "ignored", "x.md")), at)
 	}},
 	{name: "spec folder linked out of the project", build: func(t *testing.T, root, outside string) {
+		t.Helper()
 		writeFile(t, filepath.Join(outside, "rules", "foo.md"), linkedMarker+"\n")
 		at := filepath.Join(root, ".agnostic-ai", "rules")
 		if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
@@ -376,4 +379,41 @@ var specReplacedThroughALink = []struct {
 		}
 		testutil.SymlinkOrSkip(t, relativeTo(t, at, filepath.Join(outside, "rules")), at)
 	}},
+	{name: "spec folder linked to an ignored folder", build: func(t *testing.T, root, _ string) {
+		t.Helper()
+		writeFile(t, filepath.Join(root, ".gitignore"), "ignored/\n")
+		writeFile(t, filepath.Join(root, "ignored", "rules", "foo.md"), linkedMarker+"\n")
+		at := filepath.Join(root, ".agnostic-ai", "rules")
+		if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		testutil.SymlinkOrSkip(t, relativeTo(t, at, filepath.Join(root, "ignored", "rules")), at)
+	}},
+}
+
+// A spec linked to an ignored pipe stops the import on reading it; the
+// preview stops there too, with the same message, instead of waiting on
+// the pipe (#4670).
+func TestImportPreview_EndsAsTheImportOnASpecLinkedToAnIgnoredPipe(t *testing.T) {
+	_, err := previewAndImport(t, func(t *testing.T, root, outside string) {
+		t.Helper()
+		buildSpecReplacedThroughALink(t, root, outside, func(t *testing.T, root, _ string) {
+			t.Helper()
+			writeFile(t, filepath.Join(root, ".gitignore"), "ignored/\n")
+			if err := os.MkdirAll(filepath.Join(root, "ignored"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := syscall.Mkfifo(filepath.Join(root, "ignored", "f.md"), 0o644); err != nil {
+				t.Skip(err)
+			}
+			at := filepath.Join(root, ".agnostic-ai", "rules", "foo.md")
+			if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			testutil.SymlinkOrSkip(t, relativeTo(t, at, filepath.Join(root, "ignored", "f.md")), at)
+		})
+	}, "claude")
+	if err == nil || !strings.Contains(err.Error(), "pipe or a device") {
+		t.Fatalf("the preview ends with %v, want the pipe refusal", err)
+	}
 }

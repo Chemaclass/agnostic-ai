@@ -513,9 +513,12 @@ func buildImportPreview(project, shadow string, rec *importRecorder) (importPrev
 		projectFile := importPreviewProjectFile(project, native)
 		before, err := readImportPreviewBefore(project, projectFile, specDirs)
 		if _, refused := errors.AsType[*config.LinkRefusal](err); refused || (err == nil && linksOutOf(project, projectFile)) {
-			// The import reads such a file only to compare it.
+			// The import reads such a file only to compare it, as
+			// importTransaction.saveFile does.
 			e.linked = true
-			before, err = os.ReadFile(projectFile)
+			if before, err = readRegular(projectFile); config.NamesFile(err) {
+				return importPreview{}, config.ReadError(native, err)
+			}
 		}
 		if afterErr != nil {
 			// The copy holds a link to a pipe, socket or device as a link
@@ -548,7 +551,7 @@ func buildImportPreview(project, shadow string, rec *importRecorder) (importPrev
 }
 
 // linksOutOf reports whether file, a path inside project, leads through
-// a link to a place outside project.
+// a link to a place outside project or to a file Git ignores.
 func linksOutOf(project, file string) bool {
 	abs, err := filepath.Abs(file)
 	if err != nil {
@@ -569,8 +572,12 @@ func linksOutOf(project, file string) bool {
 	if err != nil {
 		return false
 	}
-	_, inside := pathBelow(realProject, real)
-	return !inside
+	realRel, inside := pathBelow(realProject, real)
+	if !inside {
+		return true
+	}
+	rel, _ := pathBelow(projectAbs, abs)
+	return realRel != rel && config.CheckIgnoredInclude(file) != nil
 }
 
 // readImportPreviewBefore reads the current bytes of the destination
