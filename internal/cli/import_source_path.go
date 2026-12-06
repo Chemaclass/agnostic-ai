@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -393,4 +394,32 @@ func previewAliasError(err error, shadow, original string) error {
 		}
 	}
 	return previewPathError{err: err, msg: fmt.Sprintf("mkdir %s: %v", original, cause)}
+}
+
+// checkImportSourceFolders refuses, before an import, its preview or use
+// changes anything, a source folder of the project at root that leads
+// outside its Git repository and that agnostic-ai.local.yaml does not
+// allow: a cloned repository could name the user's own folder there and
+// have import write its specs into it, or a preview report what the
+// folder holds. Without a config there is nothing to check; a config
+// that does not load is left to the command, which reports it.
+func checkImportSourceFolders(root string) error {
+	if _, _, err := config.ResolveConfigPath(root); err != nil {
+		return nil
+	}
+	cfg, err := config.Load(root)
+	if err != nil {
+		return nil
+	}
+	dirs := sourceDirsByKind(cfg.Sources)
+	kinds := slices.Sorted(maps.Keys(dirs))
+	for _, kind := range kinds {
+		if dirs[kind] == "" {
+			continue
+		}
+		if err := config.CheckWriteInsideRepository(root, config.ResolveSourcePath(root, dirs[kind])); err != nil {
+			return err
+		}
+	}
+	return nil
 }
