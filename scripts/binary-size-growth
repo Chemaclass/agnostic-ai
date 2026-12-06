@@ -2,5 +2,5 @@
 # checked by `make size-growth-check` in CI. The number counts only while the
 # pull request edits this file; otherwise the allowance is 16384 bytes.
 # A pull request that needs more sets the bytes here and says why in a comment above them.
-# Run the real sync in the use --dry-run copy (#4657): the plan of the writes the pass skips outside the project, the guard that refuses any other write leading outside the copy, and the built-ins read without filling the cache (measured 28672 locally, plus one 4096 byte page for CI).
-32768
+# Run the real sync in the use --dry-run copy (#4657): the plan of the writes the pass skips outside the project, the guard that refuses any other write leading outside the copy, and the built-ins read without filling the cache (measured 36864 locally, plus one 4096 byte page for CI).
+40960
