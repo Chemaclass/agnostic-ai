@@ -232,7 +232,7 @@ sync:
     - /home/me/shared-specs
 ```
 
-Inside a Git repository the user-level list counts for nothing, and the project's own list decides as above.
+Inside a Git repository the user-level list counts for nothing, and the project's own list decides as above. A project that carries its own `.git` folder, or sits inside another repository, counts as inside a repository. The user-level folder counts only when `AGNOSTIC_AI_HOME` is a full path outside the project.
 
 <details>
 <summary>Upgrading a project kept outside Git</summary>
