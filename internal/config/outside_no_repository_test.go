@@ -24,8 +24,15 @@ func allowInUserConfig(t *testing.T, folder string) {
 // agnostic-ai.local.yaml listing a folder of the user's beside it.
 func archiveProject(t *testing.T) (project, secrets string) {
 	t.Helper()
+	return archiveProjectAt(t, "proj")
+}
+
+// archiveProjectAt builds archiveProject's layout with the project at
+// rel below the temporary folder.
+func archiveProjectAt(t *testing.T, rel string) (project, secrets string) {
+	t.Helper()
 	base := realTempDir(t)
-	project = filepath.Join(base, "proj")
+	project = filepath.Join(base, rel)
 	secrets = filepath.Join(base, "home", ".aws")
 	writeFile(t, filepath.Join(secrets, "credentials"), "aws_secret_access_key = TOPSECRET\n")
 	writeFile(t, filepath.Join(project, LocalOverrideFileName), "sync:\n  allow-outside-folders: ["+filepath.ToSlash(secrets)+"]\n")
@@ -130,18 +137,11 @@ func TestReadImportedFile_IgnoresTheProjectListOfAnArchiveWithGit(t *testing.T) 
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			project, secrets := archiveProject(t)
+			rel := "proj"
 			if name == "inside another repository" {
-				nested := filepath.Join(filepath.Dir(project), "downloads", "proj")
-				if err := os.MkdirAll(filepath.Dir(nested), 0o755); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.Rename(project, nested); err != nil {
-					t.Fatal(err)
-				}
-				project = nested
-				testutil.Chdir(t, project)
+				rel = filepath.Join("downloads", "proj")
 			}
+			project, secrets := archiveProjectAt(t, rel)
 			git(t, project)
 			gitquery.Reset()
 			credentials := filepath.Join(secrets, "credentials")
