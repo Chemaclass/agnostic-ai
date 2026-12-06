@@ -147,9 +147,11 @@ func TestSync_StopsOnAHelperFolderLinkedOutOfTheProject(t *testing.T) {
 	assertInstructionsRefused(t, runSync(t, "--gitignore=off"), root, overlaysDir+"claude/README.md", held)
 }
 
-// An overlays folder that is itself a link loads, as a linked source
-// folder does.
-func TestSync_KeepsOverlaysInALinkedOverlaysFolderOutsideTheProject(t *testing.T) {
+// Outside a Git repository, an overlays folder that is itself a link
+// loads, as a linked source folder does. Inside one, it must stay in the
+// repository or a folder agnostic-ai.local.yaml allows (see
+// TestSync_StopsOnAFolderOutsideTheRepository).
+func TestSync_KeepsOverlaysInALinkedOverlaysFolderOutsideAGitRepository(t *testing.T) {
 	for _, overlay := range overlayFiles {
 		if !strings.HasPrefix(overlay.rel, overlaysDir) {
 			continue

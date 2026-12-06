@@ -199,6 +199,10 @@ type SyncConfig struct {
 	// empty) prints the warning, `ignore` prints nothing. doctor still
 	// lists each one, marked as ignored.
 	UserNameClash string `yaml:"global-name-clash,omitempty" json:"global-name-clash,omitempty" jsonschema:"enum=warn,enum=ignore"`
+	// AllowOutsideFolders lists folders outside the Git repository that
+	// sync may read specs and overlays from (see CheckInsideRepository).
+	// Only agnostic-ai.local.yaml may set it.
+	AllowOutsideFolders []string `yaml:"allow-outside-folders,omitempty" json:"allow-outside-folders,omitempty" jsonschema_description:"Folders outside the Git repository that sync may read specs, overlays and the files they name from, such as a spec folder shared by several checkouts. Each entry is a path relative to the project or absolute. Set it in agnostic-ai.local.yaml only."`
 }
 
 // withoutRepeats keeps the first mention of each target. A tool listed
@@ -703,6 +707,9 @@ func (c *Config) validate(root string, files []*configFile) error {
 	}
 	base, err := files[0].yamlMap()
 	if err != nil {
+		return err
+	}
+	if err := validateOutsideFolders(c.Sync.AllowOutsideFolders, base, files[0].path, source); err != nil {
 		return err
 	}
 	return validateMemory(c.Memory, base, files[0].path, source)

@@ -36,6 +36,12 @@ type Layer struct {
 	// ReadRoot, that is itself a link lead outside ReadRoot; files then
 	// may resolve inside its target too.
 	LinkedSources bool
+	// RepoRoot is the project whose Git top folder each source folder,
+	// and each folder a linked spec file may resolve in, must resolve
+	// inside, unless its agnostic-ai.local.yaml lists the folder (see
+	// config.CheckInsideRepository). Empty skips the check, as the user
+	// level and a pack read from where it is installed from do.
+	RepoRoot string
 	// Files stands in for YAML spec files, keyed by the path the walk
 	// spells, so a preview loads planned bytes without writing them. A nil
 	// value hides the file; a key with no file on disk adds it.
@@ -46,7 +52,7 @@ type Layer struct {
 // pre-bucketed Bundle. Single-layer convenience wrapper around
 // LoadLayered.
 func LoadBundle(root string, cfg *config.Config) (Bundle, error) {
-	return LoadLayered([]Layer{{Name: "project", Root: root, Sources: cfg.Sources, RuleRoot: root, ReadRoot: root, LinkedSources: true}})
+	return LoadLayered([]Layer{{Name: "project", Root: root, Sources: cfg.Sources, RuleRoot: root, ReadRoot: root, LinkedSources: true, RepoRoot: root}})
 }
 
 // LoadLayered walks each layer's source directories in order and merges
@@ -171,11 +177,20 @@ func loadLayer(layer Layer, includes *includeBudget) (Bundle, error) {
 		if len(layer.Files) > 0 && l.ext == ".yaml" {
 			parse = layer.plannedParse(l.parse)
 		}
+		if layer.RepoRoot != "" {
+			if err := config.CheckInsideRepository(layer.RepoRoot, dir); err != nil {
+				return Bundle{}, fmt.Errorf("load %s [%s]: %w", l.kind, layer.Name, err)
+			}
+		}
 		var readRoots []string
 		if layer.ReadRoot != "" {
 			readRoots = []string{layer.ReadRoot}
 			if layer.LinkedSources {
-				readRoots = append(readRoots, dir, layer.Root, filepath.Join(layer.ReadRoot, config.SourceBaseDir))
+				for _, root := range []string{dir, layer.Root, filepath.Join(layer.ReadRoot, config.SourceBaseDir)} {
+					if layer.RepoRoot == "" || config.CheckInsideRepository(layer.RepoRoot, root) == nil {
+						readRoots = append(readRoots, root)
+					}
+				}
 			} else if err := config.CheckLinkedRead(dir, layer.ReadRoot); err != nil {
 				return Bundle{}, fmt.Errorf("load %s [%s]: %w", l.kind, layer.Name, err)
 			}

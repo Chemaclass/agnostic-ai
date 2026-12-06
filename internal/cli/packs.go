@@ -1845,6 +1845,7 @@ func resolvePacksLayers(projectRoot string) []spec.Layer {
 			Sources:  defaultLayerSources(),
 			RuleRoot: projectRoot,
 			ReadRoot: root,
+			RepoRoot: projectRoot,
 		})
 	}
 	if missing {

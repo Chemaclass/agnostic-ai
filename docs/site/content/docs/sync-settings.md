@@ -26,6 +26,7 @@ Per-run flags such as `--diff`, `--format`, and `--jobs` have no config key ([`s
 | [`output-manifest`](#syncoutput-manifest) | `false` | Write `.agnostic-ai/outputs.lock`. |
 | [`allow-global-names`](#syncallow-global-names) | empty | Shared user-level names that do not warn. |
 | [`global-name-clash`](#syncglobal-name-clash) | `warn` | Warn about shared user-level names. |
+| [`allow-outside-folders`](#syncallow-outside-folders) | empty | Folders outside the Git repository sync may read. Local file only. |
 
 ### `sync.collision-policy` {#synccollision-policy}
 
@@ -191,6 +192,30 @@ sync:
 - Use it when a project shadows user-level skills or agents as a rule. To accept a few names, use [`sync.allow-global-names`](#syncallow-global-names).
 - `doctor` still lists each shared name under **Names shared with the user level**, marked as ignored.
 - Any other value fails config load.
+
+</details>
+
+### `sync.allow-outside-folders` {#syncallow-outside-folders}
+
+Folders outside the project's Git repository that sync may read. Sync stops on a source folder, a spec file, an overlay, an instructions file or an `outputs.codex.exec-policies-file` that leads outside the repository, whether a `sources` path, a full path, or a linked `.agnostic-ai`, `.agnostic-ai/local`, `.agnostic-ai/overlays` or pack folder takes it there. A cloned repository could otherwise point one at your own files, and sync would copy them into generated files. The message names the path, where it leads, and this key.
+
+List each folder you trust, relative to the project or as a full path. An entry starting with `~` fails config load, since sync does not expand it. A path inside a listed folder loads.
+
+```yaml
+# agnostic-ai.local.yaml
+sync:
+  allow-outside-folders:
+    - ../main-checkout/.agnostic-ai
+    - /home/me/shared-specs
+```
+
+<details>
+<summary>When to use it</summary>
+
+- Use it when a worktree or a second checkout shares one spec folder by linking `.agnostic-ai` to it, or when `sources` names a folder outside the repository.
+- A folder elsewhere in the same repository needs no entry, so a project in a subfolder of a larger repository still reads a sibling folder.
+- Set it only in `agnostic-ai.local.yaml`. In `agnostic-ai.yaml`, which a repository commits, it fails config load. A committed `agnostic-ai.local.yaml` allows nothing.
+- Outside a Git repository nothing is refused. When Git runs but cannot name the repository's top folder, sync stops on a path outside the project.
 
 </details>
 

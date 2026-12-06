@@ -339,6 +339,40 @@ func Toplevel(dir string) (string, error) {
 	return l.Toplevel, nil
 }
 
+// RepositoryTop returns the top folder of the work tree around dir, a
+// folder of the project itself, not of a preview copy. found is false
+// when no folder at or above dir could hold a repository; err is set when
+// one could and Git names no top folder, as in a bare or broken one.
+func RepositoryTop(dir string) (top string, found bool, err error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return "", true, err
+	}
+	if noGitAbove(abs) {
+		return "", false, nil
+	}
+	l, err := LayoutAt(abs)
+	if err != nil {
+		// Git's message holds the remedy, such as the safe.directory line.
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
+			if msg := strings.Join(strings.Fields(string(exit.Stderr)), " "); msg != "" {
+				return "", true, fmt.Errorf("%w: %s", err, msg)
+			}
+		}
+		return "", true, err
+	}
+	if !l.HasToplevel {
+		return "", true, errNoAnswer
+	}
+	return l.Toplevel, true, nil
+}
+
+// ProjectPath returns the project path that abs, an absolute path in the
+// copy UseCopy registered, stands for. ok is false outside that copy.
+func ProjectPath(abs string) (string, bool) {
+	return inProject(abs)
+}
+
 // Tracked reports whether the index of the repository at root holds a
 // file at rel (a slash path). The error is set when Git could not answer.
 func Tracked(root, rel string) (bool, error) {
