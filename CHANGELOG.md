@@ -6,6 +6,187 @@ Releases before v0.100.0 are in [docs/CHANGELOG-archive.md](docs/CHANGELOG-archi
 
 ## [Unreleased]
 
+## v0.103.0 - 2026-12-06
+
+### Highlights
+
+- **Breaking:** `approvals.mode: yolo` approves every call, deletes and `git push` included; only your own ask rules and protected paths still ask (#4624).
+- **Breaking:** Sync and import stop on a folder outside the Git repository, or an untracked file there, unless allowed (#4553, #4807, #4815).
+- **Breaking:** Sync stops on a config or spec file linked outside the project, or to a Git-ignored file such as `.env` (#4537, #4546, #4555).
+- `import --dry-run`, `use --dry-run` and `init --from --dry-run` stop where the real run stops, with the same message (#4558, #4636, #4657, #4707).
+- `packs add` installs one folder of a Git repository, `packs discover` finds packs your dependencies ship, `packs check` tests one (#4395, #4397, #4399).
+
+### General
+
+#### Outside folders and links
+
+- **Breaking:** `sync` stops on a source folder outside the Git repository before writing its lock, unless `sync.allow-outside-folders` lists it (#4553, #4838).
+- **Breaking:** Sync reads a file outside the project only when its repository tracks it, so it cannot inline `~/.aws/credentials` (#4580, #4807).
+- **Breaking:** Outside any Git repository, an outside folder needs `sync.allow-outside-folders` in your user-level `agnostic-ai.yaml` (#4815).
+- **Breaking:** Commands stop on an `agnostic-ai.yaml` or `agnostic-ai.local.yaml` linked outside the project or into `.git`; copy the file in instead (#4555).
+- Sync stops on an instructions file, overlay, script, personal spec or `@path` linked out or into Git (#4472, #4537, #4538, #4545, #4552, #4578).
+
+#### Git-ignored files
+
+- **Breaking:** Sync stops on a spec, instructions, overlay, script or config file linked to a file Git ignores, such as `.env` (#4546, #4572, #4583).
+- Sync stops on a review or inline `@path` line that names a Git-ignored file, in any letter case the disk opens as that file (#4565, #4573).
+- Your own ignore rules win over a committed `!` line, and sync stops when Git cannot answer, as under `safe.directory` (#4579, #4580).
+- `lint` reports each linked or ignored file sync stops on as `LINT053`, naming the file and its target, never its text (#4559).
+- Sync asks Git once per repository, `serve` rereads Git on each request, and a thousand `@path` imports read in under a second (#4567, #4590, #4754).
+
+#### Previews match the real run
+
+- Previews stop on an outside link, pipe, or unreadable or read-only file only where the real run does (#4558, #4599, #4606, #4616, #4628, #4635, #4636, #4656).
+- Previews hold folder links as links, copy nothing behind them, and print no text the run skips (#4575, #4586, #4597, #4598, #4617, #4779, #4809, #4810).
+- Previews ask Git with the `.gitignore` the run writes, and list skills and seeded files as written (#4591, #4603, #4604, #4619, #4654, #4670, #4734, #4799).
+- Previews take the project lock, plan outside source folders, and word errors as the run (#4667, #4707, #4708, #4744, #4750, #4752, #4805, #4820, #4850).
+- Previews keep the built-ins cache clean and check a thousand files in about a second (#4717, #4722, #4723, #4751, #4758, #4759, #4761, #4806, #4813, #4852).
+
+#### Pipes, size limits and disk writes
+
+- Spec loads, `import`, `sync`, `lint`, `doctor` and `check` stop on a pipe, socket or device and name it, instead of waiting (#4621, #4627, #4714, #4749).
+- A file over 8 MiB, or `@path` and review includes adding up past it, stops with an error naming the file and the limit (#4637, #4713, #4714, #4755).
+- A spec with a large nested mapping or a 110,000-entry permission list loads in about a second instead of tens of seconds (#4638, #4639).
+- `sync` saves the files it wrote to disk before it returns on every OS, so a power cut after a sync no longer leaves them empty (#4469, #4550).
+
+#### Terminal output
+
+- Names from packs, configs and targets that hold control characters print quoted in errors and reports (#4613, #4640, #4662, #4694, #4735, #4764).
+- `sync --dry-run`, `render`, `import --dry-run --diff`, `migrate` and `sync --scope user` quote lines holding terminal codes (#4659, #4794, #4796).
+
+#### Packs
+
+- `packs add` and `packs apply` take one folder of a Git repository, written `repo//folder@ref`; `packs update` reinstalls that folder (#4395, #4595).
+- `packs discover` lists the packs your Composer and npm dependencies ship; `packs update` stops on a new or changed MCP server (#4397, #4614).
+- `packs new` scaffolds a pack and `packs check` validates it without a project, listing what `sync` writes for each tool (#4399).
+- A Git source's query, fragment or token never reaches the terminal, in refusals, Git errors or traces (#4609, #4641, #4653, #4697).
+- `packs add` and `packs update` refuse a local pack holding a pipe or device, and a Git pack with a dangling spec link (#4596, #4611).
+
+#### Import and use
+
+- `import` and `use` refuse a tool file linked outside the project, into `.git` or to an ignored file, before writing anything (#4566, #4669).
+- `import` and `use` stop on a `sources` folder or committed tool folder link outside the repository unless it is allowed (#4784, #4811).
+- Import and sync leave out `.git` and `node_modules` in skill and rules folders, and restore overlays with a `.git` file (#4668, #4766, #4771, #4776, #4777).
+- A failed `import` keeps a link to a missing folder and leaves no lock or `.gitignore` change behind (#4716, #4738, #4812).
+- `use` checks `agnostic-ai.local.yaml` first, and an import through a folder link asks for `--overwrite` again (#4743, #4800, #4819, #4854, #4856).
+
+#### Approvals, MCP and install
+
+- **Breaking:** In `yolo`, Claude Code questions get their first option, so brief your agents to put the safe choice first (#4624).
+- `yolo` logs a settings ask rule as `tool-settings` and a protected path as `protected-path`, and the hook is faster in `review` (#4632, #4660).
+- With **Ask me** and Claude Code's or Qwen Code's mode key unset, the Companion offers **Finish setup…** to write it (#4790).
+- `sync` names an MCP server with a `url` and no `type`, asks for `http`, `sse` or `ws`, and no longer writes an empty entry (#4715).
+- A Companion CLI older than `requires` points to **Check for updates**, and `project --bootstrap` retries a slow version probe (#4629, #4841).
+
+#### Conversations and Companion
+
+- Rows show the model and effort of each Claude Code and Codex conversation's latest turn, such as `Opus 5.5 · high` (#4536).
+- Session CPU reads as a share of the machine, and the orbit dots count every working subagent, `codex exec` runs included (#4539, #4541).
+- A background subagent waiting on its own shell stays listed as waiting, and a held permission request stays in Needs you (#4540, #4650).
+- The Companion reports a failed update only from the CLI's result file, and removes result files from earlier attempts (#4415, #4453).
+- Small buttons take a 24 px click area, Page Up and Page Down move the selection, and a non-JSON server reply shows its words (#4857).
+
+### By tool
+
+#### Claude Code
+
+- `approvals status` knows Claude Code 2.1.283 starts in auto mode, and reports ask when a tool file keeps the reviewer from running (#4630).
+- With `ask` in your home config, `sync --scope user` writes `permissions.defaultMode: "default"`, so prompts show instead of auto mode (#4631).
+- Sync notes six more managed-only settings keys as having no effect in project and user settings (#4676).
+- The user-scope effort note names the models that ignore `effortLevel`: Opus 5.5, Sonnet 5.5, Haiku 5.5, Fable 5.2 and newer (#4685).
+
+#### Mistral Vibe
+
+- `approvals review` writes `default_approval_policy = "smart-approve"`, keeps a different value with a warning, and moves `default_agent` (#4679).
+- Sync stops on an agent named exactly `ask`, `accept-edits`, `smart-approve` or `auto-approve`, which Vibe reads as a policy (#4680, #4823).
+- `sync` notes `safety`, `bypass_tool_permissions` and `permission = "always"` in an agent's `x-vibe`, which Vibe 3.1.4 ignores (#4684).
+
+#### Codex
+
+- A hook with `failClosed: true` writes `"onFailure": "block"`, and `import codex` reads it back (#4671).
+- `approvals status`, the Companion and the web settings say "changed since you trusted it" after a sync changed a trusted entry (#4633).
+- With `memory.personal: repo`, a committed kind that skips `.codex/config.toml` keeps the memory and handoff folders writable.
+
+#### Qwen Code
+
+- An explicit `ask` writes `tools.approvalMode: "default"` with `sync --scope user`, so trusted folders stop starting in auto mode (#4631).
+- `failClosed: true` writes `"onFailure": "block"` on every event Qwen Code 0.29.4 evaluates, `PostToolUse` included (#4671, #4821).
+
+#### Kimi Code CLI
+
+- `sync` writes a project MCP entry with no command or URL as a partial override, such as `{ "enabled": false }` (#4678).
+- `lint` accepts that partial override when Kimi is the only enabled target that reads the spec (#4822).
+
+#### CodeBuddy Code
+
+- Lowering `session-retention-days` warns that `codebuddy cleanup` removes expired sessions, as 2.189.0 no longer deletes them itself (#4687).
+- The summary after `sync` names `CODEBUDDY.md` for always-on rules and `.codebuddy/rules/` only for conditional ones (#4826).
+
+#### Grok Build
+
+- A hook with `failClosed: true` writes `"failClosed": true` on `PreToolUse` and `UserPromptSubmit` (#4671).
+
+#### Ellipsis
+
+- Sync writes `x-ellipsis.combine` to `.ellipsis/code-review.yaml`, import keeps it, and `x-ellipsis.output` gets a note (#4677).
+
+#### Junie
+
+- `sync` writes a remote MCP server's `oauth` object with `clientId` and `callbackPort` to `.junie/mcp/mcp.json` (#4674).
+
+#### Kilo
+
+- `sync` writes a local MCP server's `cwd` to `kilo.jsonc`, and notes it on a remote server (#4673).
+
+#### Pi
+
+- Sync writes an MCP server's `protocol` key to `.pi/mcp.json`, and import keeps it under `x-pi` (#4672).
+
+#### Kiro
+
+- `hook run` reads a `UserPromptSubmit` hook that exits 2, or returns `{"decision":"block"}`, as `block` (Kiro CLI 3.7) (#4682).
+
+#### Antigravity
+
+- `hook run --edit` uses `write_file` and `edit_file`, and a matcher for a retired tool name gets a note that it matches nothing (#4681).
+
+#### Amp
+
+- `sync` notes each `x-amp` key Amp ignores in workspace settings, such as `amp.url` and `amp.dangerouslyAllowAll` (#4675).
+
+#### Gemini CLI
+
+- With `memory.personal: repo`, committing `gemini:instructions` no longer drops the memory folder from `context.includeDirectories`.
+
+#### OpenCode
+
+- With `memory.personal: repo`, committing `opencode:instructions` no longer drops the memory and handoff folder rules from `opencode.json`.
+
+#### Qoder
+
+- With `memory.personal: repo`, committing `qoder:instructions` no longer drops the memory and handoff folders from `.qoder/settings.json`.
+
+#### Windsurf
+
+- In a linked worktree, the main checkout's handoff folder stays in `permissions.allow` when committed kinds leave out `settings`.
+
+#### Crush
+
+- The hook matcher note gives the MCP tool name as `mcp__<server>__<tool>`, as Crush v0.105.0 names it (#4683).
+
+#### Factory
+
+- The reference says a `PreCompact` block stops a manual compaction only, never an automatic one (#4688).
+
+#### Warp
+
+- `import warp` also reads skills from `.kiro/skills/`; a skill of the same name in an earlier folder still wins (#4689).
+
+### Site
+
+- The approvals page says which tools answer questions in `yolo`: Claude Code does, and Codex, Kiro, Qwen Code and Qoder do not (#4643).
+- The Cursor and Kimi Code pages give the vendor versions their notes were checked against (#4686, #4824).
+
 ## v0.102.0 - 2026-12-04
 
 ### Highlights

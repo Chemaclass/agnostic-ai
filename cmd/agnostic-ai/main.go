@@ -8,7 +8,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/cli"
 )
 
-var version = "0.102.0"
+var version = "0.103.0"
 
 func main() {
 	cmd, err := cli.Execute(cli.NewRootCmd(version), os.Args[1:])
