@@ -156,8 +156,8 @@ func TestPacksCheck_WritesNothingAndRunsNothing(t *testing.T) {
 				rel, _ := filepath.Rel(dir, path)
 				entry := rel + "|" + info.Mode().String()
 				// Windows reports a folder's write time late, after the
-				// last file written in it, so only files keep theirs.
-				if !d.IsDir() {
+				// last file written in it, so there only files keep theirs.
+				if !d.IsDir() || runtime.GOOS != "windows" {
 					entry += "|" + info.ModTime().String()
 				}
 				files = append(files, entry)

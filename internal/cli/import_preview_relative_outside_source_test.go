@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -289,6 +290,32 @@ func TestImport_StopsOnARelativeSourceSpecWhenEnteredThroughALink(t *testing.T) 
 	_, realErr := runCLI(t, "import", "claude")
 	if linkErr == nil || realErr == nil || linkErr.Error() != realErr.Error() {
 		t.Errorf("through the link: %v\nfrom the real path: %v", linkErr, realErr)
+	}
+}
+
+// With no spec at ../shared/rules beside the real project, the import
+// through a link writes it there on Unix. Windows takes ".." from the
+// link's spelling, so it reaches the decoy beside the link and stops on
+// it without --overwrite.
+func TestImport_WritesTheRelativeSourceTheSystemResolvesThroughALink(t *testing.T) {
+	base := linkedProject(t, "")
+
+	out, err := runCLI(t, "import", "claude")
+
+	if got := readFile(t, filepath.Join(base, "shared", "rules", "foo.md")); got != "Decoy\n" {
+		t.Errorf("the import replaced the file beside the link without --overwrite: %q", got)
+	}
+	if runtime.GOOS == "windows" {
+		if err == nil || !strings.Contains(err.Error(), "AAI-203") {
+			t.Errorf("want a stop on the spec beside the link, got %v\n%s", err, out)
+		}
+		return
+	}
+	if err != nil {
+		t.Fatalf("import: %v\n%s", err, out)
+	}
+	if got := readFile(t, filepath.Join(base, "real", "shared", "rules", "foo.md")); !strings.Contains(got, "Rule foo") {
+		t.Errorf("the import left %q beside the real project", got)
 	}
 }
 
