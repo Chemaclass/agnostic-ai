@@ -1,6 +1,8 @@
 package emit
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,7 +21,10 @@ func ExcludeFromGit(pattern string) error {
 		return nil
 	}
 	if SkipsWriteOutside(path) {
-		data, _ := os.ReadFile(path)
+		data, err := os.ReadFile(path)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
 		if _, changed := WithGitExclusion(data, pattern); changed {
 			NoteSkippedWrite(SkippedWrite{Path: path, Pattern: pattern})
 		}

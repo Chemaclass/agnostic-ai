@@ -129,3 +129,42 @@ func listingDiff(before, after []string) string {
 	}
 	return b.String()
 }
+
+// The pass in the preview copy finds the project's personal block in
+// info/exclude under the project's name, so a block the run leaves as it
+// is plans no change (#4657).
+func TestUseDryRun_PlansNoChangeToAPersonalBlockTheRunKeeps(t *testing.T) {
+	isolateGit(t)
+	dir, _ := useDryRunProject(t)
+	gitInit(t, dir)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\ngitignore:\n  enabled: true\n")
+	writeFile(t, "agnostic-ai.local.yaml", "builtins: [memory]\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "# P\n")
+	if out, err := useOutput(t, "sync"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	exclude := filepath.Join(dir, ".git", "info", "exclude")
+	before, _ := os.ReadFile(exclude)
+	if !strings.Contains(string(before), "agnostic-ai (personal)") {
+		t.Skipf("the sync wrote no personal block:\n%s", before)
+	}
+
+	out, err := useOutput(t, "use", "--dry-run", "codex")
+	if err != nil {
+		t.Fatalf("use --dry-run: %v\n%s", err, out)
+	}
+	if out, err := useOutput(t, "use", "codex"); err != nil {
+		t.Fatalf("use: %v\n%s", err, out)
+	}
+	after, _ := os.ReadFile(exclude)
+	if planned := strings.Contains(out, "would change .git/info/exclude"); planned != (string(after) != string(before)) {
+		t.Errorf("the plan says info/exclude changes: %v; the real run changed it: %v\n%s\nbefore:\n%s\nafter:\n%s", planned, string(after) != string(before), out, before, after)
+	}
+	again, err := useOutput(t, "use", "--dry-run", "codex")
+	if err != nil {
+		t.Fatalf("use --dry-run again: %v\n%s", err, again)
+	}
+	if strings.Contains(again, "info/exclude") {
+		t.Errorf("a run with nothing to change plans an info/exclude change:\n%s", again)
+	}
+}

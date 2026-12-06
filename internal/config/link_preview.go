@@ -104,9 +104,6 @@ func checkOriginalWrite(name, root, original, verb string, parentsOnly, bookkeep
 	if !ok {
 		return nil
 	}
-	if _, err := os.Lstat(filepath.Dir(original)); err != nil {
-		return nil
-	}
 	err := checkProjectLinksAs(name, projectRoot, original, verb, parentsOnly, bookkeeping)
 	if _, refused := errors.AsType[*LinkRefusal](err); refused {
 		return err

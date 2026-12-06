@@ -93,11 +93,15 @@ func planSkippedWrites(project string, skipped []adapters.SkippedWrite) []string
 // gitFileName names path as the plan's other lines do: a file of the
 // project's own Git folder from .git, any other by projectName.
 func gitFileName(project, path string) string {
-	if exclude, ok := adapters.GitExcludePathIn(project); ok {
-		gitDir := filepath.Dir(filepath.Dir(exclude))
-		if rel, ok := pathBelow(gitDir, path); ok && filepath.Join(project, ".git") == gitDir {
-			return filepath.ToSlash(filepath.Join(".git", rel))
-		}
+	own := filepath.Join(project, ".git")
+	if real, err := filepath.EvalSymlinks(own); err == nil {
+		own = real
+	}
+	if real, err := filepath.EvalSymlinks(filepath.Dir(path)); err == nil {
+		path = filepath.Join(real, filepath.Base(path))
+	}
+	if rel, ok := pathBelow(own, path); ok && rel != "." {
+		return filepath.ToSlash(filepath.Join(".git", rel))
 	}
 	return projectName(project, path)
 }

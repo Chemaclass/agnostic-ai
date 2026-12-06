@@ -257,6 +257,10 @@ func personalExcludeKey(root string) string {
 	if err != nil {
 		abs = root
 	}
+	// A sync in a preview copy keeps the project's block.
+	if original, ok := config.PreviewPath(abs); ok {
+		abs = original
+	}
 	return filepath.ToSlash(canonicalDir(abs))
 }
 

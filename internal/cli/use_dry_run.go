@@ -270,7 +270,19 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 		return err
 	}
 	if project != "" {
-		for _, line := range planSkippedWrites(project, skipped) {
+		lines := planSkippedWrites(project, skipped)
+		// Targets record their skips concurrently; a folder comes before
+		// what goes in it.
+		slices.SortStableFunc(lines, func(a, b string) int {
+			if ca, cb := strings.HasPrefix(a, "create "), strings.HasPrefix(b, "create "); ca != cb {
+				if ca {
+					return -1
+				}
+				return 1
+			}
+			return strings.Compare(a, b)
+		})
+		for _, line := range lines {
 			if !slices.Contains(p.sync, line) {
 				p.sync = append(p.sync, line)
 			}
@@ -290,8 +302,8 @@ func readableInCopy(root string) (restore func() error, err error) {
 	var modes []changed
 	restore = func() error {
 		var errs []error
-		for i := len(modes) - 1; i >= 0; i-- {
-			errs = append(errs, os.Chmod(modes[i].path, modes[i].perm))
+		for _, m := range slices.Backward(modes) {
+			errs = append(errs, os.Chmod(m.path, m.perm))
 		}
 		return errors.Join(errs...)
 	}
