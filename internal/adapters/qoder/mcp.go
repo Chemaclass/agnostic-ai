@@ -56,7 +56,7 @@ const mcpWebSocketGapReason = "WebSocket transport is not supported; Qoder's ws 
 //
 // No file is written when MCP, hook, and settings inputs all render empty.
 func emitSettings(sess *emit.Session, cfg *config.Config, mcps, hooks, settings []spec.Entry, path string, dryRun bool) error {
-	if preserved, err := sess.PreserveHandoffConfig(cfg, path, target); preserved || err != nil {
+	if preserved, err := sess.PreserveHandoffConfig(cfg, path, settingsKinds, target); preserved || err != nil {
 		return err
 	}
 	keys := map[string]any{}
@@ -239,12 +239,16 @@ func (Adapter) MCPLaunchView() emit.MCPLaunchView {
 	return emit.MCPLaunchView{Passthrough: emit.LaunchPassthrough(mcpBuiltKeys...)}
 }
 
+// settingsKinds are the gitignore.commit kinds that write the settings
+// file. Only they keep the repo store's absolute path out of it.
+var settingsKinds = []string{"settings", "mcps", "hooks"}
+
 // RepoMemoryFiles names the settings file, whose
 // permissions.additionalDirectories holds the repo store of personal
 // memory once memory.personal is repo.
 func (Adapter) RepoMemoryFiles(cfg *config.Config) []string {
 	path := emit.OutputMCPFile(cfg, target, defaultMCPFile)
-	if !emit.RepoMemoryFile(cfg, path, nil, target) && !emit.HandoffConfigFile(cfg, path, target) {
+	if !emit.RepoMemoryFile(cfg, path, settingsKinds, target) && !emit.HandoffConfigFile(cfg, path, settingsKinds, target) {
 		return nil
 	}
 	return []string{path}
@@ -261,8 +265,8 @@ func mergeAdditionalDirectories(sess *emit.Session, keys map[string]any, cfg *co
 	permissions, _ := keys["permissions"].(map[string]any)
 	planned, _ := permissions["additionalDirectories"].([]any)
 	existing, _ := sess.ExistingJSONObject(path, "permissions", dryRun)["additionalDirectories"].([]any)
-	if cfg != nil && slices.Contains(cfg.Builtins, emit.MemoryBuiltin) && emit.PersonalMemoryLeavesCheckout(cfg, path, target) {
-		dir, err := emit.PersonalMemoryDirFor(cfg, path, target)
+	if cfg != nil && slices.Contains(cfg.Builtins, emit.MemoryBuiltin) && emit.PersonalMemoryLeavesCheckoutIn(cfg, path, settingsKinds, target) {
+		dir, err := emit.PersonalMemoryDirForIn(cfg, path, settingsKinds, target)
 		if err != nil {
 			return false, err
 		}
@@ -275,7 +279,7 @@ func mergeAdditionalDirectories(sess *emit.Session, keys map[string]any, cfg *co
 			planned = append(planned, store[0])
 		}
 	}
-	dir, err := sess.HandoffAccessRoot(cfg, path, target, "permissions.additionalDirectories", dryRun)
+	dir, err := sess.HandoffAccessRoot(cfg, path, settingsKinds, target, "permissions.additionalDirectories", dryRun)
 	if err != nil {
 		return false, err
 	}

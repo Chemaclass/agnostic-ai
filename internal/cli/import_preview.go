@@ -209,6 +209,10 @@ func planImport(args []string, prepare func() error, outputs ...runOutput) (impo
 				return err
 			}
 			defer func() { _ = lock.Close() }()
+		} else if _, err := config.Load("."); err != nil {
+			// `init --from` loads the project it made before it imports,
+			// here with the read checks on the project's files in place.
+			return fmt.Errorf("load config after init: %w", err)
 		}
 		return withPlanOutput(selectOutput(outputs), func() error { return importArgs(args) })
 	}
@@ -521,6 +525,14 @@ func buildImportPreview(project, shadow string, rec *importRecorder) (importPrev
 		if !filepath.IsAbs(filepath.FromSlash(path)) {
 			path = filepath.ToSlash(importPreviewProjectFile(project, filepath.FromSlash(path)))
 			sums[path] = sum
+		} else if copied, shadow, inside := importProjectSourcePath(project, filepath.FromSlash(path)); inside {
+			// An import through a link keys a file of the project it reaches
+			// by an absolute path, which the real run finds by its folder,
+			// and from a path it is not below, before the relative key.
+			sums[filepath.ToSlash(copied)] = sum
+			if rel, ok := pathBelow(shadow, copied); ok && !isBelow(project, filepath.FromSlash(path)) {
+				sums[filepath.ToSlash(rel)] = sum
+			}
 		}
 		if copied := importSourceCopyPath(filepath.FromSlash(path)); copied != "" {
 			sums[filepath.ToSlash(copied)] = sum

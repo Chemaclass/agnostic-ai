@@ -15,11 +15,16 @@ import (
 // (docs.opencode.ai/docs/permissions).
 const externalDirectoryKey = "external_directory"
 
+// configKinds are the gitignore.commit kinds that write opencode.json,
+// plus agents: a restricted agent repeats its permission block. Only they
+// keep the repo store's absolute path out of committed files.
+var configKinds = []string{"settings", "mcps", "agents"}
+
 // RepoMemoryFiles names opencode.json, which holds the repo store of
 // personal memory once memory.personal is repo.
 func (Adapter) RepoMemoryFiles(cfg *config.Config) []string {
 	path := emit.OutputMCPFile(cfg, target, defaultMCPFile)
-	if !emit.RepoMemoryFile(cfg, path, nil, target) {
+	if !emit.RepoMemoryFile(cfg, path, configKinds, target) {
 		return nil
 	}
 	return []string{path}
@@ -29,10 +34,10 @@ func (Adapter) RepoMemoryFiles(cfg *config.Config) []string {
 // repo store of personal memory when instructions name that store, so
 // OpenCode saves there without asking each time.
 func memoryDirectoryRules(sess *emit.Session, cfg *config.Config, path string, dryRun bool) ([]string, error) {
-	if cfg == nil || !slices.Contains(cfg.Builtins, emit.MemoryBuiltin) || !emit.PersonalMemoryLeavesCheckout(cfg, path, target) {
+	if cfg == nil || !slices.Contains(cfg.Builtins, emit.MemoryBuiltin) || !emit.PersonalMemoryLeavesCheckoutIn(cfg, path, configKinds, target) {
 		return nil, nil
 	}
-	dir, err := emit.PersonalMemoryDirFor(cfg, path, target)
+	dir, err := emit.PersonalMemoryDirForIn(cfg, path, configKinds, target)
 	if err != nil {
 		return nil, err
 	}

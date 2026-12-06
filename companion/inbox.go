@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"mime"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 // pollEvery is how often the companion asks the server whether the list changed.
@@ -548,10 +550,30 @@ func (in *inbox) answer(w http.ResponseWriter, answer reply, err error) {
 		w.WriteHeader(answer.status)
 		return
 	}
+	if !json.Valid(answer.body) {
+		writeJSON(w, answer.status, apiError{Error: plainReason(answer.status, answer.body)})
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(answer.status)
 	_, _ = w.Write(answer.body)
+}
+
+const plainReasonLimit = 512
+
+func plainReason(status int, body []byte) string {
+	if !utf8.Valid(body) {
+		return fmt.Sprintf("The server answered %d with a reply the companion cannot show.", status)
+	}
+	if len(body) > plainReasonLimit {
+		cut := plainReasonLimit
+		for !utf8.RuneStart(body[cut]) {
+			cut--
+		}
+		body = body[:cut]
+	}
+	return strings.TrimSpace(string(body))
 }
 
 // passOpen hands an open to the server. After openWait the page gets a

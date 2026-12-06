@@ -231,6 +231,7 @@ Some tools need the store's full path in their config, because it is outside the
 - If one of those files is already in Git, run `agnostic-ai sync --untrack`.
 - To commit one instead, such as a hand-written `.codex/config.toml`, add its path to [`gitignore.allow`](@/docs/sync-settings.md#gitignore).
 - A file kept in Git through `gitignore.commit` or `gitignore.allow` never gets the path, so that tool works as without the block. `sync --gitignore off` does the same for one run.
+- A committed kind that never writes the file leaves the path in place: `gitignore.commit: [codex:instructions]` keeps `.codex/config.toml` ignored, so it still gets the path, while `codex:settings` commits it and drops the path. OpenCode also drops it for `opencode:agents`, because a restricted agent file repeats the project permission.
 
 What each tool does with personal memory in this mode (project memory loads the same way in both columns):
 

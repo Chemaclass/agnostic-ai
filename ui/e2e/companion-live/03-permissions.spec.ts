@@ -35,6 +35,10 @@ test('flow 4: Ask me writes mode ask and the CLI and menu agree', async ({ page 
   expect(status).toMatch(/claude\s+ask/)
   expect(status).toMatch(/codex\s+ask/)
   await expect(permissions(page)).not.toContainText('need setup')
+  // With no approvals block, ask is the default: sync writes no mode key, so the menu offers no setup for it.
+  expect(status).toMatch(/claude\s+ask, from default/)
+  expect(status).not.toMatch(/run sync --scope user to write/)
+  await expect(permissions(page)).not.toContainText('own auto mode')
 })
 
 test('flow 4: Let the tool\'s reviewer decide writes mode review; status lines match', async ({ page }) => {
@@ -106,4 +110,40 @@ test('flow 4: switching back to Ask me says what it removes and leaves no approv
   const out = cli(['hook', 'approve', '--target', 'claude'], { input: payload })
   note(`--- hook in ask mode printed: ${JSON.stringify(out)}`)
   expect(out).not.toContain('"behavior":"allow"')
+})
+
+test('flow 4: an explicit Ask me leaves the Claude Code key to a sync, says so, and Finish setup writes it', async ({ page }) => {
+  await choose(page, 'Ask me')
+  const settingsFile = path.join(HOME, '.claude', 'settings.json')
+  const defaultMode = () => {
+    const text = readText(settingsFile)
+    return text ? JSON.parse(text).permissions?.defaultMode : undefined
+  }
+  note(`--- claude permissions.defaultMode after explicit ask: ${JSON.stringify(defaultMode())}`)
+  expect(defaultMode()).toBeUndefined()
+  const status = statusLines()
+  expect(status).toMatch(/claude\s+ask, from approvals\.mode/)
+  expect(status).toMatch(/permissions\.defaultMode is unset in [\s\S]*?run sync --scope user to write/)
+  note(`--- menu after explicit ask\n${(await permissions(page).innerText()).replace(/\s+/g, ' ')}`)
+  await expect(permissions(page)).toContainText('Claude Code may still answer prompts with its own auto mode until you finish setup.')
+
+  await permissions(page).getByRole('button', { name: 'Finish setup…' }).click()
+  const sheet = permissions(page).getByRole('group', { name: 'Finish setup?' })
+  await expect(sheet).toBeVisible()
+  note(`--- finish setup under explicit ask lists\n${(await sheet.getByRole('listitem').allInnerTexts()).join('\n')}`)
+  await sheet.getByRole('button', { name: 'Apply' }).click()
+  try {
+    await expect.poll(defaultMode, { timeout: 60_000 }).toBe('default')
+    expect(statusLines()).not.toMatch(/permissions\.defaultMode is unset/)
+    await expect(permissions(page)).not.toContainText('own auto mode', { timeout: 10_000 })
+    await page.reload()
+    await openSettings(page)
+    await expect(permissions(page).getByRole('radio', { name: 'Ask me' })).toBeChecked()
+    await expect(permissions(page)).not.toContainText('own auto mode')
+  } finally {
+    // Later specs expect the key unset, as the seed left it.
+    const settings = JSON.parse(readText(settingsFile) || '{}')
+    if (settings.permissions) delete settings.permissions.defaultMode
+    fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2) + '\n')
+  }
 })

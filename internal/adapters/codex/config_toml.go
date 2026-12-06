@@ -130,11 +130,15 @@ func writeCodexConfigTables(sb *strings.Builder, cfg *config.CodexConfig, overla
 	return wrote
 }
 
+// configTOMLKinds are the gitignore.commit kinds that write config.toml.
+// Only they keep the repo store's absolute path out of it.
+var configTOMLKinds = []string{"settings", "mcps"}
+
 // RepoMemoryFiles names config.toml, whose writable_roots holds the repo
 // store of personal memory once memory.personal is repo.
 func (Adapter) RepoMemoryFiles(cfg *config.Config) []string {
 	path := emit.OutputMCPFile(cfg, target, defaultConfigFile)
-	if !emit.RepoMemoryFile(cfg, path, nil, target) && !emit.HandoffConfigFile(cfg, path, target) {
+	if !emit.RepoMemoryFile(cfg, path, configTOMLKinds, target) && !emit.HandoffConfigFile(cfg, path, configTOMLKinds, target) {
 		return nil
 	}
 	return []string{path}
@@ -144,10 +148,10 @@ func (Adapter) RepoMemoryFiles(cfg *config.Config) []string {
 // lies outside the checkout, so Codex's workspace-write sandbox lets the
 // session save there.
 func memoryWritableRoots(sess *emit.Session, cfg *config.Config, path string, dryRun bool) ([]string, error) {
-	if !slices.Contains(cfg.Builtins, emit.MemoryBuiltin) || !emit.PersonalMemoryLeavesCheckout(cfg, path, target) {
+	if !slices.Contains(cfg.Builtins, emit.MemoryBuiltin) || !emit.PersonalMemoryLeavesCheckoutIn(cfg, path, configTOMLKinds, target) {
 		return nil, nil
 	}
-	dir, err := emit.PersonalMemoryDirFor(cfg, path, target)
+	dir, err := emit.PersonalMemoryDirForIn(cfg, path, configTOMLKinds, target)
 	if err != nil {
 		return nil, err
 	}

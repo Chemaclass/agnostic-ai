@@ -119,7 +119,7 @@ func TestPreserveHandoffConfig_MissingOwnedFileCanBeGenerated(t *testing.T) {
 				return []MergedKey{{Path: []string{"permissions", "additionalDirectories"}, Items: []string{ContentSum(root)}}}
 			}
 			sess := NewSession()
-			preserved, err := sess.PreserveHandoffConfig(&config.Config{}, path, target)
+			preserved, err := sess.PreserveHandoffConfig(&config.Config{}, path, nil, target)
 			if err != nil || preserved {
 				t.Errorf("missing native file should allow generation: preserved=%v, err=%v", preserved, err)
 			}
@@ -167,7 +167,7 @@ func TestPreserveHandoffConfig_MissingFileUnderLinkedParentStaysPrivate(t *testi
 				sess := NewSession()
 				sess.StartCapture()
 				sess.StartDetailedRecording()
-				preserved, err := sess.PreserveHandoffConfig(&config.Config{}, path, target)
+				preserved, err := sess.PreserveHandoffConfig(&config.Config{}, path, nil, target)
 				if err != nil || !preserved {
 					t.Errorf("%s missing config under linked parent was not preserved: %v, %v", target, preserved, err)
 				}
@@ -229,7 +229,7 @@ func TestPreserveHandoffConfig_MissingFileInAliasedCheckoutCanBeGenerated(t *tes
 	t.Cleanup(func() { PriorOutputSum = oldSum })
 	PriorOutputSum = func(string) string { return ContentSum("owned native config") }
 	path := filepath.Join(".codex", "config.toml")
-	preserved, err := NewSession().PreserveHandoffConfig(&config.Config{}, path, "codex")
+	preserved, err := NewSession().PreserveHandoffConfig(&config.Config{}, path, nil, "codex")
 	if err != nil || preserved {
 		t.Errorf("missing config in aliased checkout should regenerate: preserved=%v, err=%v", preserved, err)
 	}
@@ -239,7 +239,7 @@ func TestPreserveHandoffConfig_MissingFileInAliasedCheckoutCanBeGenerated(t *tes
 	gitIn(t, root, "init", "-q")
 	cfg := &config.Config{Builtins: []string{"handoff"}}
 	cfg.Gitignore.Enabled = true
-	if got := NewSession().HandoffConfigWritable(cfg, path, "codex"); !got {
+	if got := NewSession().HandoffConfigWritable(cfg, path, nil, "codex"); !got {
 		t.Error("Git checkout root alias blocked native settings generation")
 	}
 }
@@ -258,13 +258,13 @@ func TestPreserveHandoffConfig_DirectoryReachedThroughParentLinkStaysPrivate(t *
 	oldSum := PriorOutputSum
 	t.Cleanup(func() { PriorOutputSum = oldSum })
 	PriorOutputSum = func(string) string { return ContentSum("owned native config") }
-	preserved, err := NewSession().PreserveHandoffConfig(&config.Config{}, path, "codex")
+	preserved, err := NewSession().PreserveHandoffConfig(&config.Config{}, path, nil, "codex")
 	if err != nil || !preserved {
 		t.Errorf("directory reached through linked parent was not preserved: %v, %v", preserved, err)
 	}
 	cfg := &config.Config{Builtins: []string{"handoff"}}
 	cfg.Gitignore.Enabled = true
-	if got := NewSession().HandoffConfigWritable(cfg, path, "codex"); got {
+	if got := NewSession().HandoffConfigWritable(cfg, path, nil, "codex"); got {
 		t.Error("canonical checkout equality skipped a linked ancestor")
 	}
 	if _, err := os.Lstat(filepath.Join(root, "settings")); !os.IsNotExist(err) {
@@ -297,7 +297,7 @@ func TestHandoffConfigWritable_AliasedCheckoutSubprojectCanBeGenerated(t *testin
 	cfg := &config.Config{Builtins: []string{"handoff"}}
 	cfg.Gitignore.Enabled = true
 	path := filepath.Join(".codex", "config.toml")
-	if got := NewSession().HandoffConfigWritable(cfg, path, "codex"); !got {
+	if got := NewSession().HandoffConfigWritable(cfg, path, nil, "codex"); !got {
 		t.Error("checkout alias above the subproject blocked native generation")
 	}
 	if _, err := os.Lstat(path); !os.IsNotExist(err) {

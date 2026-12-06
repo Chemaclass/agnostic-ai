@@ -226,6 +226,67 @@ test('the dashboard keeps its icon and leaves room for search with or without th
   }
 })
 
+test('the search placeholder fits beside the approvals chip and the field keeps its full name', async ({ page }) => {
+  const search = page.getByLabel('Search every conversation', { exact: true })
+  const fits = () => search.evaluate((input: HTMLInputElement) => {
+    const style = getComputedStyle(input)
+    const context = document.createElement('canvas').getContext('2d')!
+    context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+    const room = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+    return context.measureText(input.placeholder).width <= room
+  })
+  await openPanel(page, 'auto-approvals')
+  await expect(page.locator('#approvals-bar')).toBeVisible()
+  expect(await fits()).toBe(true)
+  await expect(search).toHaveAttribute('placeholder', 'Search')
+
+  await openPanel(page, 'mixed')
+  await expect(page.locator('#approvals-bar')).toBeHidden()
+  await expect(search).toHaveAttribute('placeholder', 'Search every conversation')
+  expect(await fits()).toBe(true)
+})
+
+/** Whether each corner of a 24 by 24 px square around the control's middle lands on the control. */
+const hitsSquare = (target: Locator) => target.evaluate((node) => {
+  const box = node.getBoundingClientRect()
+  const x = box.left + box.width / 2
+  const y = box.top + box.height / 2
+  return [[-11.5, -11.5], [11.5, -11.5], [-11.5, 11.5], [11.5, 11.5], [0, 0]].every(([dx, dy]) => node.contains(document.elementFromPoint(x + dx, y + dy)))
+})
+
+test('each small button takes a pointer over at least 24 by 24 px', async ({ page }) => {
+  const expectHits = async (targets: Locator) => {
+    expect(await targets.count()).toBeGreaterThan(0)
+    for (const target of await targets.all()) {
+      await expect(target).toBeVisible()
+      expect(await hitsSquare(target), await target.evaluate((node) => `${node.className}: ${node.textContent}`)).toBe(true)
+    }
+  }
+  await openPanel(page, 'mixed')
+  await expectHits(page.locator('.group-action'))
+  await expectHits(page.locator('.place'))
+  const marked = row(page, 'Plan the sync dry run')
+  await marked.locator('.meta').hover({ position: { x: 4, y: 4 } })
+  await expectHits(completeButton(marked))
+
+  await openPanel(page, 'auto-approvals')
+  await page.mouse.move(0, 0)
+  await expectHits(page.locator('.approvals-ask'))
+  await expectHits(page.locator('.approved-toggle'))
+
+  await openPanel(page, 'approvals')
+  await page.mouse.move(0, 0)
+  await expectHits(page.locator('.helpers-toggle'))
+
+  await openPanel(page, 'mailbox-claims')
+  await page.mouse.move(0, 0)
+  await expectHits(page.locator('.claim-chip'))
+
+  await openPanel(page, 'stuck-shells')
+  await page.mouse.move(0, 0)
+  await expectHits(page.locator('.shell-action'))
+})
+
 test('forward Tab reaches header and group controls after the initial jump to a row', async ({ page }) => {
   await openPanel(page)
   await page.keyboard.press('Tab')
@@ -240,6 +301,68 @@ test('forward Tab reaches header and group controls after the initial jump to a 
   await expect(groupTitle(page, 'Needs you')).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(page.getByRole('button', { name: 'Mark all as read' })).toBeFocused()
+})
+
+/** The selected row's box against the list and the group header stuck over it, read from the page. */
+const selectedInView = (page: Page) => page.evaluate(() => {
+  const list = document.getElementById('list')!
+  const top = list.getBoundingClientRect().top
+  const stuck = [...list.querySelectorAll('.group-head')].filter((head) => Math.abs(head.getBoundingClientRect().top - top) < 1).at(-1)
+  const box = document.querySelector('.row[aria-selected="true"]')!.getBoundingClientRect()
+  const headBottom = stuck ? stuck.getBoundingClientRect().bottom : top
+  return { title: document.querySelector('.row[aria-selected="true"] .title')?.textContent, below: box.top >= headBottom - 0.5, above: box.bottom <= list.getBoundingClientRect().bottom + 0.5 }
+})
+
+test('Arrow Up through a long list keeps each selected row below the stuck group header', async ({ page }) => {
+  await openPanel(page, 'many')
+  const rows = await page.locator('#list .row').count()
+  expect(rows).toBeGreaterThan(20)
+  for (let step = 0; step < rows; step += 1) await page.keyboard.press('ArrowDown')
+  await expect(page.locator('#list .row').last()).toHaveAttribute('aria-selected', 'true')
+  for (let step = 1; step < rows; step += 1) {
+    await page.keyboard.press('ArrowUp')
+    expect(await selectedInView(page)).toMatchObject({ below: true, above: true })
+  }
+  await expect(page.locator('#list .row').first()).toHaveAttribute('aria-selected', 'true')
+})
+
+test('Page Down, Page Up and Cmd or Ctrl with the arrows or Home and End jump through the list', async ({ page }) => {
+  await openPanel(page, 'many')
+  const rows = page.locator('#list .row')
+  const count = await rows.count()
+  const at = () => page.evaluate(() => [...document.querySelectorAll('#list .row')].findIndex((node) => node.getAttribute('aria-selected') === 'true'))
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  expect(await at()).toBe(1)
+
+  await page.keyboard.press('PageDown')
+  const paged = await at()
+  expect(paged).toBeGreaterThan(2)
+  expect(await selectedInView(page)).toMatchObject({ below: true, above: true })
+  await page.keyboard.press('PageUp')
+  expect(await at()).toBe(1)
+  expect(await selectedInView(page)).toMatchObject({ below: true, above: true })
+
+  await page.keyboard.press('Meta+ArrowDown')
+  expect(await at()).toBe(count - 1)
+  expect(await selectedInView(page)).toMatchObject({ below: true, above: true })
+  await page.keyboard.press('Meta+ArrowUp')
+  expect(await at()).toBe(0)
+  await page.keyboard.press('Control+End')
+  expect(await at()).toBe(count - 1)
+  await page.keyboard.press('Control+Home')
+  expect(await at()).toBe(0)
+  expect(await selectedInView(page)).toMatchObject({ below: true, above: true })
+
+  const search = page.getByLabel('Search every conversation')
+  await search.fill('Conversation')
+  await expect(rows.first()).toBeVisible()
+  const before = await at()
+  await search.press('End')
+  expect(await search.evaluate((input: HTMLInputElement) => input.selectionStart)).toBe('Conversation'.length)
+  await search.press('Home')
+  expect(await search.evaluate((input: HTMLInputElement) => input.selectionStart)).toBe(0)
+  expect(await at()).toBe(before)
 })
 
 test('Escape clears a search first and then closes the list', async ({ page }) => {
@@ -5294,6 +5417,22 @@ test('every row under Needs you says why, even one whose reply is withheld', asy
   await openPanel(page, 'approvals')
   for (const needing of await page.locator('.row.needs-you').all()) {
     await expect(needing.locator('.needs-reason, .approval')).toHaveCount(1)
+  }
+})
+
+test('a row tooltip stays inside the card, not only inside the window', async ({ page }) => {
+  await openPanel(page, 'long-names')
+  const card = (await page.locator('#card').boundingBox())!
+  const first = page.locator('#list .row').first()
+  const box = (await first.boundingBox())!
+  for (const x of [box.width / 2, box.width - 12]) {
+    await first.locator('.meta').hover({ position: { x: Math.min(x, (await first.locator('.meta').boundingBox())!.width - 2), y: 4 } })
+    await expect(tooltip(page)).toBeVisible()
+    const tip = (await tooltip(page).boundingBox())!
+    expect(tip.x).toBeGreaterThanOrEqual(card.x)
+    expect(tip.x + tip.width).toBeLessThanOrEqual(card.x + card.width)
+    expect(tip.y).toBeGreaterThanOrEqual(card.y)
+    expect(tip.y + tip.height).toBeLessThanOrEqual(card.y + card.height)
   }
 })
 
