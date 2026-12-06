@@ -170,6 +170,8 @@ func ReadLinkedFileMax(path string, limit int64, roots ...string) ([]byte, error
 	}
 	if info, err := os.Stat(real); err == nil && info.Mode()&irregularMode != 0 {
 		return nil, fmt.Errorf("read %s: %w", path, ErrNotRegularFile)
+	} else if errors.Is(err, fs.ErrNotExist) && previewStandsForIrregular(path) {
+		return nil, fmt.Errorf("read %s: %w", path, ErrNotRegularFile)
 	}
 	file, err := os.OpenFile(path, os.O_RDONLY|openNoWait, 0)
 	if err != nil {

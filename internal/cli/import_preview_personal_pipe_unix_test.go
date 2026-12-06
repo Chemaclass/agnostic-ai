@@ -17,7 +17,8 @@ import (
 // no named pipe in a folder.
 func TestImportPreview_EndsAsTheImportOnAPersonalFileLinkedToAnIgnoredPipe(t *testing.T) {
 	for name, link := range map[string]struct{ at, to string }{
-		"personal spec": {at: ".agnostic-ai/local/rules/foo.md", to: "../../../ignored/x.md"},
+		"personal spec":   {at: ".agnostic-ai/local/rules/foo.md", to: "../../../ignored/x.md"},
+		"personal config": {at: config.LocalOverrideFileName, to: "ignored/x.md"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := previewAndImport(t, func(t *testing.T, root, _ string) {
