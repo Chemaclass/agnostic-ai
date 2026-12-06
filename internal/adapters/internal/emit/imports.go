@@ -108,6 +108,8 @@ func inlineImportLinesWithSpans(body string) (string, []ImportSpan, error) {
 	}
 	var out strings.Builder
 	var spans []ImportSpan
+	read := map[string][]byte{}
+	total := 0
 	for i, line := range lines {
 		if i > 0 {
 			out.WriteByte('\n')
@@ -118,9 +120,18 @@ func inlineImportLinesWithSpans(body string) (string, []ImportSpan, error) {
 			continue
 		}
 		opened := filepath.FromSlash(ref)
-		data, err := config.ReadImportedFile(opened, ".")
-		if err != nil {
-			return "", nil, asWritten(err, opened, ref)
+		data, again := read[ref]
+		if !again {
+			var err error
+			if data, err = config.ReadImportedFile(opened, "."); err != nil {
+				return "", nil, asWritten(err, opened, ref)
+			}
+			read[ref] = data
+		}
+		// Each line inlines its file again, so a line repeated or a few
+		// large files can multiply one limit's worth of bytes.
+		if total += len(data); total > config.MaxFileBytes {
+			return "", nil, fmt.Errorf("@%s: the imports inline %d bytes by this line, over the limit of %d bytes in total", ref, total, config.MaxFileBytes)
 		}
 		start := out.Len()
 		fmt.Fprintf(&out, importInlineStartFmt+"\n%s\n"+importInlineEnd, ref, strings.TrimRight(string(data), "\n"))

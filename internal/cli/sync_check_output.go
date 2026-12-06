@@ -310,7 +310,7 @@ func printDriftDiffs(cmd *cobra.Command, reports []driftReport) {
 			_, _ = fmt.Fprintf(out, "would create %s (%d bytes)\n", printableArg(filepath.ToSlash(f.Path)), len(f.Content))
 		}
 		for _, f := range r.changed() {
-			disk, err := readOutput(f.Path)
+			disk, err := readRegular(f.Path)
 			if err != nil {
 				_, _ = fmt.Fprintf(out, "%s: %v\n", printableArg(f.Path), err)
 				continue
@@ -397,7 +397,7 @@ func labeledDiff(haveLabel, wantLabel string, haveLines, wantLines []string, max
 // first differs from want, or 1 when the file is unreadable. Only used to aim
 // a github annotation; never load-bearing.
 func firstChangedLine(path, want string) int {
-	disk, err := readOutput(path)
+	disk, err := readRegular(path)
 	if err != nil {
 		return 1
 	}
