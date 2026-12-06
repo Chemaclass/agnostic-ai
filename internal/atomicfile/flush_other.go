@@ -1,9 +1,9 @@
-//go:build !darwin && !linux
+//go:build !darwin && !linux && !windows
 
 package atomicfile
 
-// Flush does nothing here: only macOS and Linux have a flush wired up
-// that saves many files without a drive flush for each.
+// Flush does nothing here: only macOS, Linux and Windows have a flush
+// wired up.
 func Flush([]string) error { return nil }
 
 // FlushName does nothing here, as Flush.
