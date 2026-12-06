@@ -420,9 +420,13 @@ func TestImportPreview_EndsAsTheImportOnARelativeSourceBackIntoTheProject(t *tes
 		name string
 		// from is where both runs start, below base.
 		from string
+		// spec is what ../proj/rules/foo.md holds from there, "" for none.
+		spec string
 	}{
 		{name: "from the link", from: "link"},
 		{name: "from the real path", from: filepath.Join("real", "proj")},
+		{name: "spec the import would replace, from the link", from: "link", spec: "Old\n"},
+		{name: "spec the import would replace, from the real path", from: filepath.Join("real", "proj"), spec: "Old\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			base := linkedProject(t, "")
@@ -431,7 +435,9 @@ func TestImportPreview_EndsAsTheImportOnARelativeSourceBackIntoTheProject(t *tes
 			writeFile(t, config.LocalOverrideFileName, "sync:\n  allow-outside-folders: ["+filepath.ToSlash(filepath.Join(base, "proj"))+"]\n")
 			enterAs(t, filepath.Join(base, tc.from))
 			written := filepath.Join("..", "proj", "rules", "foo.md")
-			before, beforeErr := os.ReadFile(written)
+			if tc.spec != "" {
+				writeFile(t, written, tc.spec)
+			}
 
 			var previewOut string
 			var previewErr error
@@ -439,23 +445,31 @@ func TestImportPreview_EndsAsTheImportOnARelativeSourceBackIntoTheProject(t *tes
 				previewOut, previewErr = runCLI(t, "import", "claude", "--dry-run")
 			})
 			previewOut = printed + previewOut
-			if after, err := os.ReadFile(written); (err == nil) != (beforeErr == nil) || string(after) != string(before) {
-				t.Fatalf("the preview changed %s: %q, want %q", written, after, before)
+			if data, err := os.ReadFile(written); string(data) != tc.spec || (err == nil) != (tc.spec != "") {
+				t.Fatalf("the preview changed %s: %q, %v", written, data, err)
 			}
 			realOut, realErr := runCLI(t, "import", "claude")
 
-			if (previewErr == nil) != (realErr == nil) {
-				t.Fatalf("the preview ends with %v, the import with %v\n%s\n%s", previewErr, realErr, previewOut, realOut)
-			}
-			if previewErr != nil {
-				got := strings.Replace(previewErr.Error(), "so the import would stop before it writes any spec", "so no spec was written", 1)
-				if got != realErr.Error() {
+			if tc.spec != "" {
+				if previewErr == nil || realErr == nil || !strings.Contains(realErr.Error(), "AAI-203") {
+					t.Fatalf("want both to stop on the spec: the preview ends with %v, the import with %v\n%s\n%s", previewErr, realErr, previewOut, realOut)
+				}
+				if got := strings.Replace(previewErr.Error(), "so the import would stop before it writes any spec", "so no spec was written", 1); got != realErr.Error() {
 					t.Fatalf("the preview ends with\n  %s\nthe import with\n  %s", got, realErr)
+				}
+				if got := readFile(t, written); got != tc.spec {
+					t.Errorf("the import replaced the spec without --overwrite: %q", got)
 				}
 				return
 			}
-			if after, _ := os.ReadFile(written); string(after) != string(before) && !strings.Contains(previewOut, "would write "+written) {
-				t.Errorf("the import wrote %s, which the preview does not name:\n%s", written, previewOut)
+			if previewErr != nil || realErr != nil {
+				t.Fatalf("the preview ends with %v, the import with %v\n%s\n%s", previewErr, realErr, previewOut, realOut)
+			}
+			if want := "would write " + written; !strings.Contains(previewOut, want) {
+				t.Errorf("the preview does not say %q:\n%s", want, previewOut)
+			}
+			if got := readFile(t, written); !strings.Contains(got, "Rule foo") {
+				t.Errorf("the import left %q at %s", got, written)
 			}
 		})
 	}
