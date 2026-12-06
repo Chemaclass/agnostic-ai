@@ -88,6 +88,11 @@ func previewUse(cmd *cobra.Command, tools []string) error {
 	_, err := runImportInCopy(func() error {
 		err := p.run(cmd, tools)
 		ran = err == nil
+		// The real run would stop. What it undoes on the way out is not
+		// part of a run that never started.
+		if note, ok := errors.AsType[*useRollbackNote](err); ok {
+			err = note.err
+		}
 		return err
 	}, nil, func(project, shadow string, rec *importRecorder) error {
 		if !ran {
@@ -100,11 +105,6 @@ func previewUse(cmd *cobra.Command, tools []string) error {
 		return err
 	})
 	if err != nil {
-		// The real run would stop. What it undoes on the way out is not
-		// part of a run that never started.
-		if note, ok := errors.AsType[*useRollbackNote](err); ok {
-			err = note.err
-		}
 		if _, werr := fmt.Fprintf(out, "dry-run: %s would fail; nothing was written\n", command); werr != nil {
 			return errors.Join(err, fmt.Errorf("write dry-run output: %w", werr))
 		}

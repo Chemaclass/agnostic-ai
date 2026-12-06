@@ -73,6 +73,9 @@ func newUseCmd() *cobra.Command {
 				return err
 			}
 			if dryRun {
+				if err := checkProjectLockPath("."); err != nil {
+					return err
+				}
 				return previewUse(cmd, tools)
 			}
 			lock, err := openProjectLock(".", "use")
