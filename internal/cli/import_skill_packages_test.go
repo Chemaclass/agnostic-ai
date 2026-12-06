@@ -29,6 +29,8 @@ func TestImport_LeavesOutInstalledPackagesInNativeFolders(t *testing.T) {
 		{name: "qwen commands", source: "qwen", files: map[string]string{".qwen/commands/c.md": "Do c\n", ".qwen/commands/node_modules/pkg/x.md": "Package\n"}},
 		{name: "kiro agents", source: "kiro", files: map[string]string{".kiro/agents/a.md": "---\nname: a\ndescription: d\n---\nAgent a\n", ".kiro/agents/node_modules/pkg/x.md": "---\nname: x\ndescription: d\n---\nPackage\n"}},
 		{name: "kimi agents", source: "kimi", files: map[string]string{".kimi-code/agents/a.md": "---\nname: a\ndescription: d\n---\nAgent a\n", ".kimi-code/agents/node_modules/pkg/x.md": "---\nname: x\ndescription: d\n---\nPackage\n"}},
+		{name: "kimi agents beside a package readme", source: "kimi", files: map[string]string{".kimi-code/agents/a.md": "---\nname: a\ndescription: d\n---\nAgent a\n", ".kimi-code/agents/node_modules/pkg/README.md": "# Package\n"}},
+		{name: "goose plugins", source: "goose", files: map[string]string{".goosehints": "Use pnpm.\n", ".agents/plugins/node_modules/skills/x/SKILL.md": "---\nname: x\ndescription: d\n---\nPackage skill\n"}},
 		{name: "grok hook scripts", source: "grok", files: map[string]string{".grok/hook-scripts/node_modules/pkg/x.sh": "#!/bin/sh\n"}},
 		{name: "windsurf rules", source: "windsurf", files: map[string]string{".windsurf/rules/r.md": "Rule r\n", ".windsurf/rules/node_modules/pkg/x.md": "Package rule\n"}},
 		{name: "file named like the packages folder", source: "claude", files: map[string]string{".claude/skills/s/SKILL.md": skill, ".claude/skills/s/node_modules": "a file\n"}, keeps: ".agnostic-ai/skills/s/node_modules"},

@@ -113,6 +113,9 @@ func normalizeQwenRuleMeta(meta map[string]any) {
 func noteQwenRuleFiles(root string) error {
 	dir := filepath.Join(root, qwenRulesDir)
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err == nil && d.IsDir() && isPackagesDir(d.Name()) {
+			return filepath.SkipDir
+		}
 		if err != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".md") {
 			return err
 		}
