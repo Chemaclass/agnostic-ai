@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
 
 // checkImportNativeLinks refuses an import when a native file an
@@ -55,7 +56,45 @@ func checkImportNativeLinks(root string, cfg *config.Config) error {
 		refusals = append(refusals, checkImportNativeLink(filepath.Join(root, native), p, roots, map[string]bool{}, new(int)))
 		return nil
 	})
+	refusals = append(refusals, checkImportOutputFolderLinks(root, project, cfg, inputs)...)
 	return errors.Join(append(refusals, err)...)
+}
+
+// checkImportOutputFolderLinks refuses, as refuseTrackedOutsideLink does,
+// a folder an outputs setting names, such as
+// `outputs.copilot.skills-dir`, that the importers read and reach through
+// a tracked link outside the repository. The walk above checks only the
+// tools' own paths; other links there keep the rules they had.
+func checkImportOutputFolderLinks(root, project string, cfg *config.Config, inputs []string) []error {
+	var refusals []error
+	seen := map[string]bool{}
+	for _, tool := range importSourceNames {
+		for _, dir := range importOutputFolders(cfg, tool) {
+			parts := strings.Split(filepath.ToSlash(dir), "/")
+			for i := range parts {
+				rel := strings.Join(parts[:i+1], "/")
+				if seen[rel] || onImportInputPath(rel, inputs) {
+					continue
+				}
+				seen[rel] = true
+				p := filepath.Join(project, filepath.FromSlash(rel))
+				if info, err := os.Lstat(p); err != nil || info.Mode()&fs.ModeSymlink == 0 {
+					continue
+				}
+				real, err := filepath.EvalSymlinks(p)
+				if err != nil {
+					continue
+				}
+				if info, err := os.Stat(real); err != nil || !info.IsDir() {
+					continue
+				}
+				if err := refuseTrackedOutsideLink(project, filepath.Join(root, filepath.FromSlash(rel)), p, real); err != nil {
+					refusals = append(refusals, err)
+				}
+			}
+		}
+	}
+	return refusals
 }
 
 // importNativeExtraInputs are paths importers read that toolInputPaths
@@ -81,6 +120,23 @@ func importNativeInputs(cfg *config.Config) []string {
 		}
 	}
 	return inputs
+}
+
+// importOutputFolders returns the folders the outputs settings of tool
+// name, which importers read in place of the tool's own, such as
+// `outputs.copilot.skills-dir`.
+func importOutputFolders(cfg *config.Config, tool string) []string {
+	if cfg == nil {
+		return nil
+	}
+	o := cfg.Outputs[tool]
+	var folders []string
+	for _, dir := range []string{o.Dir, o.RulesDir, o.AgentsDir, o.SkillsDir, o.InstructionsDir, o.CommandsDir, o.ChatmodesDir, o.WorkflowsDir, o.AssistantsDir, o.HooksDir, o.MCPDir} {
+		if dir != "" && !filepath.IsAbs(dir) {
+			folders = append(folders, filepath.Clean(dir))
+		}
+	}
+	return folders
 }
 
 // importNativeWalkSkips reports whether the walk of checkImportNativeLinks
@@ -122,6 +178,9 @@ func checkImportNativeLink(name, p string, roots []string, seen map[string]bool,
 	if err != nil || seen[real] {
 		return nil
 	}
+	if err := refuseTrackedOutsideLink(roots[0], name, p, real); err != nil {
+		return err
+	}
 	if err := config.CheckLinkedReadAs(name, p, append(slices.Clip(roots), real)...); err != nil {
 		return err
 	}
@@ -152,6 +211,51 @@ func checkImportNativeLink(name, p string, roots []string, seen map[string]bool,
 		return nil
 	})
 	return errors.Join(refusals...)
+}
+
+// refuseTrackedOutsideLink refuses the folder link at link, named name,
+// that leads to real outside the Git repository of the project at
+// project, when the repository tracks the link and agnostic-ai.local.yaml
+// does not list where it leads: a cloned repository could commit `.claude`
+// as a link to the user's own folder, and the import would copy its
+// files into specs the repository shares. A link the user made and never
+// committed still imports, as a named import follows the tool folder
+// the user chose. Git is asked only about a link that leads outside the
+// repository, and only when the link itself lies inside it: a link
+// below a folder linked out is the user's, not the repository's.
+func refuseTrackedOutsideLink(project, name, link, real string) error {
+	refusal := config.CheckInsideRepository(project, link)
+	if refusal == nil {
+		return nil
+	}
+	top, _, err := gitquery.RepositoryTop(project)
+	if err != nil {
+		return refusal
+	}
+	abs, err := filepath.Abs(link)
+	if err != nil {
+		return refusal
+	}
+	at, err := filepath.EvalSymlinks(filepath.Dir(abs))
+	if err != nil {
+		return refusal
+	}
+	if target, err := filepath.EvalSymlinks(abs); err == nil {
+		real = target
+	}
+	if realTop, err := filepath.EvalSymlinks(top); err != nil {
+		return refusal
+	} else if _, inside := pathBelow(realTop, at); !inside {
+		return nil
+	}
+	tracked, err := gitquery.TrackedOnDisk(filepath.Join(at, filepath.Base(link)))
+	if err != nil {
+		return config.RefuseRead(name, "refusing to read %s: it leads to %s, outside the Git repository at %s, and Git could not say whether the repository tracks the link; fix this Git error, then run the command again: %v", name, real, top, err)
+	}
+	if !tracked {
+		return nil
+	}
+	return config.RefuseRead(name, "refusing to read %s: the repository commits it as a link to %s, outside the Git repository at %s; if you trust %s, list it under %s in %s", name, real, top, real, config.OutsideFoldersKey, config.LocalOverrideFileName)
 }
 
 // checkImportEntryRead refuses to read the native file at path, as
