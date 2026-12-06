@@ -32,6 +32,8 @@ Open **Keyboard shortcuts** from ⋯. Inactive global shortcuts show the reason.
 | Cmd+Shift+V (Ctrl+Shift+V elsewhere) | Open the picker, keeping search. |
 | Tab | After opening or searching, focus a chat. |
 | Arrows, Enter | Navigate chats or menus. Enter opens or sends. |
+| Page Up, Page Down | Move the selection by the chats that fit. |
+| Cmd+↑, Cmd+↓ (Ctrl+Home, Ctrl+End elsewhere) | Select the first or last chat. Home and End move the cursor in search. |
 | Escape | Cancel, dismiss an error, clear search, or close the list. |
 | F2 | Rename the selected chat. |
 | Shift+F10 or Menu | Open the selected chat’s menu. |

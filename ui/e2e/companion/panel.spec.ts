@@ -242,6 +242,68 @@ test('forward Tab reaches header and group controls after the initial jump to a 
   await expect(page.getByRole('button', { name: 'Mark all as read' })).toBeFocused()
 })
 
+/** The selected row's box against the list and the group header stuck over it, read from the page. */
+const selectedInView = (page: Page) => page.evaluate(() => {
+  const list = document.getElementById('list')!
+  const top = list.getBoundingClientRect().top
+  const stuck = [...list.querySelectorAll('.group-head')].filter((head) => Math.abs(head.getBoundingClientRect().top - top) < 1).at(-1)
+  const box = document.querySelector('.row[aria-selected="true"]')!.getBoundingClientRect()
+  const headBottom = stuck ? stuck.getBoundingClientRect().bottom : top
+  return { title: document.querySelector('.row[aria-selected="true"] .title')?.textContent, below: box.top >= headBottom - 0.5, above: box.bottom <= list.getBoundingClientRect().bottom + 0.5 }
+})
+
+test('Arrow Up through a long list keeps each selected row below the stuck group header', async ({ page }) => {
+  await openPanel(page, 'many')
+  const rows = await page.locator('#list .row').count()
+  expect(rows).toBeGreaterThan(20)
+  for (let step = 0; step < rows; step += 1) await page.keyboard.press('ArrowDown')
+  await expect(page.locator('#list .row').last()).toHaveAttribute('aria-selected', 'true')
+  for (let step = 1; step < rows; step += 1) {
+    await page.keyboard.press('ArrowUp')
+    expect(await selectedInView(page)).toMatchObject({ below: true, above: true })
+  }
+  await expect(page.locator('#list .row').first()).toHaveAttribute('aria-selected', 'true')
+})
+
+test('Page Down, Page Up and Cmd or Ctrl with the arrows or Home and End jump through the list', async ({ page }) => {
+  await openPanel(page, 'many')
+  const rows = page.locator('#list .row')
+  const count = await rows.count()
+  const at = () => page.evaluate(() => [...document.querySelectorAll('#list .row')].findIndex((node) => node.getAttribute('aria-selected') === 'true'))
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  expect(await at()).toBe(1)
+
+  await page.keyboard.press('PageDown')
+  const paged = await at()
+  expect(paged).toBeGreaterThan(2)
+  expect(await selectedInView(page)).toMatchObject({ below: true, above: true })
+  await page.keyboard.press('PageUp')
+  expect(await at()).toBe(1)
+  expect(await selectedInView(page)).toMatchObject({ below: true, above: true })
+
+  await page.keyboard.press('Meta+ArrowDown')
+  expect(await at()).toBe(count - 1)
+  expect(await selectedInView(page)).toMatchObject({ below: true, above: true })
+  await page.keyboard.press('Meta+ArrowUp')
+  expect(await at()).toBe(0)
+  await page.keyboard.press('Control+End')
+  expect(await at()).toBe(count - 1)
+  await page.keyboard.press('Control+Home')
+  expect(await at()).toBe(0)
+  expect(await selectedInView(page)).toMatchObject({ below: true, above: true })
+
+  const search = page.getByLabel('Search every conversation')
+  await search.fill('Conversation')
+  await expect(rows.first()).toBeVisible()
+  const before = await at()
+  await search.press('End')
+  expect(await search.evaluate((input: HTMLInputElement) => input.selectionStart)).toBe('Conversation'.length)
+  await search.press('Home')
+  expect(await search.evaluate((input: HTMLInputElement) => input.selectionStart)).toBe(0)
+  expect(await at()).toBe(before)
+})
+
 test('Escape clears a search first and then closes the list', async ({ page }) => {
   await openPanel(page)
   const search = page.getByLabel('Search every conversation')
