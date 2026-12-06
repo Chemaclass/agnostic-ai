@@ -81,8 +81,17 @@ func ReadImportedFile(path, root string) ([]byte, error) {
 // it under OutsideFoldersKey: a cloned repository could name a file such
 // as ~/.aws/credentials or /etc/hosts, which a home folder kept in Git
 // may neither ignore nor show, and sync would copy it into a generated
-// file. A missing file is left to the read.
+// file. A missing file is left to the read. A project in no repository
+// reads a file outside it only when the user-level config allows it
+// (see checkUserAllows).
 func checkInWorkTree(path, root, real string) error {
+	project := root
+	if original, ok := previewProjectPath(root); ok {
+		project = original
+	}
+	if _, found, _ := gitquery.RepositoryTop(project); !found {
+		return checkUserAllows("read", path, absOrSelf(path), real, filepath.Dir(real))
+	}
 	// A .git entry Git cannot read, such as a stale worktree file, holds
 	// no work tree: Git fails there and would ignore nothing.
 	top, found, gitErr := gitquery.RepositoryTop(filepath.Dir(real))
@@ -291,4 +300,11 @@ func gitLookAlikeAbove(dir string, memo map[string]bool) bool {
 	}
 	memo[dir] = v
 	return v
+}
+
+func absOrSelf(path string) string {
+	if abs, err := filepath.Abs(path); err == nil {
+		return abs
+	}
+	return path
 }

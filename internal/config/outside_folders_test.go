@@ -84,16 +84,12 @@ func TestCheckInsideRepository_KeepsFoldersInsideTheRepository(t *testing.T) {
 	}
 }
 
-func TestCheckInsideRepository_KeepsEveryFolderWithoutARepository(t *testing.T) {
-	base := realTempDir(t)
-	project := filepath.Join(base, "proj")
-	outside := filepath.Join(base, "outside")
-	for _, dir := range []string{project, outside} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
+func TestCheckInsideRepository_KeepsTheProjectFolderWithoutARepository(t *testing.T) {
+	project := filepath.Join(realTempDir(t), "proj")
+	if err := os.MkdirAll(filepath.Join(project, "rules"), 0o755); err != nil {
+		t.Fatal(err)
 	}
-	if err := CheckInsideRepository(project, outside); err != nil {
+	if err := CheckInsideRepository(project, filepath.Join(project, "rules")); err != nil {
 		t.Fatal(err)
 	}
 }

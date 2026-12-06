@@ -11,6 +11,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/approvals"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 func TestProjectProtected_ReadsEverySettingsFolder(t *testing.T) {
@@ -19,7 +20,8 @@ func TestProjectProtected_ReadsEverySettingsFolder(t *testing.T) {
 	writeFile(t, filepath.Join(root, "agnostic.config.yaml"), "version: 1\nsources:\n  settings: "+filepath.ToSlash(moved)+"\n")
 	writeFile(t, filepath.Join(moved, "a.yaml"), "protected:\n  paths: [generated]\n  decision: deny\n")
 	writeFile(t, filepath.Join(root, ".agnostic-ai", "local", "settings", "b.yaml"), "protected:\n  paths: [vendor]\n")
-	pack := filepath.Join(t.TempDir(), "pk")
+	testutil.AllowInUserConfig(t, moved)
+	pack := filepath.Join(root, ".agnostic-ai", "packs", "pk")
 	writeFile(t, filepath.Join(pack, "settings", "c.yaml"), "protected:\n  paths: [dist]\n")
 	writeFile(t, filepath.Join(root, ".agnostic-ai", "settings", "stale.yaml"), "protected: [\n")
 
@@ -61,7 +63,8 @@ func TestProjectProtected_RefusesASettingsSpecLinkedOutOfItsLayer(t *testing.T) 
 		"pack":     filepath.Join("settings", "linked.yaml"),
 	} {
 		t.Run(name, func(t *testing.T) {
-			root, pack := t.TempDir(), filepath.Join(t.TempDir(), "pk")
+			root := t.TempDir()
+			pack := filepath.Join(root, ".agnostic-ai", "packs", "pk")
 			writeFile(t, filepath.Join(root, "agnostic-ai.yaml"), "version: 1\n")
 			writeFile(t, filepath.Join(pack, "settings", "c.yaml"), "protected:\n  paths: [dist]\n")
 			in := root
