@@ -4,6 +4,7 @@ package cli
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -47,6 +48,12 @@ func TestImportPreview_EndsAsTheImportOnAnUnreadableFile(t *testing.T) {
 		{name: "spec rule no importer reads", source: "codex", locked: ".agnostic-ai/rules/x.md"},
 		{name: "folder no importer walks, behind a folder link out of the project", source: "codex",
 			locked: "out/locked/", links: map[string]string{"sub": "out"}},
+		{name: "tool folder link to a folder out of the project that opens but does not list", source: "claude",
+			locked: "out/", mode: 0o300, files: map[string]string{"out/rules/r.md": "Rule r\n"}, links: map[string]string{".claude/ext": "out"}},
+		{name: "skill folder link to a folder out of the project that opens but does not list", source: "claude",
+			locked: "out/", mode: 0o300, files: map[string]string{"out/SKILL.md": "---\nname: s\ndescription: d\n---\nBody\n"}, links: map[string]string{".claude/skills/s": "out"}},
+		{name: "tool folder link to a folder out of the project that lists but does not open", source: "claude",
+			locked: "out/", mode: 0o600, files: map[string]string{"out/rules/r.md": "Rule r\n"}, links: map[string]string{".claude/ext": "out"}},
 		{name: "instructions file an importer reads", source: "codex", locked: "AGENTS.md",
 			stops: "read AGENTS.md: open AGENTS.md: permission denied"},
 		{name: "nested instructions file an importer reads", source: "codex", locked: "pkg/AGENTS.md",
@@ -221,5 +228,34 @@ func TestLockedPreviewFile_HoldsNoReadPermission(t *testing.T) {
 	}
 	if _, err := os.ReadFile(to); !errors.Is(err, fs.ErrPermission) {
 		t.Fatalf("a read of the copy ends with %v, want permission denied", err)
+	}
+}
+
+// Two links whose paths differ only in where the folder separators fall
+// each keep their own locked folder in the copy.
+func TestImportPreview_TwoLockedFolderLinksWithNamesThatJoinTheSame(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root lists a folder of mode 300")
+	}
+	_, err := previewAndImport(t, func(t *testing.T, root, outside string) {
+		t.Helper()
+		writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [claude]\n")
+		writeFile(t, filepath.Join(root, "AGENTS.md"), "# Notes\n")
+		for i, link := range []string{".claude/a/b__c", ".claude/a__b/c"} {
+			dir := filepath.Join(outside, fmt.Sprintf("o%d", i))
+			writeFile(t, filepath.Join(dir, "rules", "r.md"), "Rule\n")
+			from := filepath.Join(root, filepath.FromSlash(link))
+			if err := os.MkdirAll(filepath.Dir(from), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			testutil.SymlinkOrSkip(t, relativeTo(t, from, dir), from)
+			if err := os.Chmod(dir, 0o300); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+		}
+	}, "claude")
+	if err != nil {
+		t.Fatalf("the preview stops: %v", err)
 	}
 }
