@@ -30,6 +30,9 @@ func captureGrokHookScripts(src, dst string) error {
 			return nil
 		}
 		if entry.IsDir() {
+			if isPackagesDir(entry.Name()) {
+				return filepath.SkipDir
+			}
 			return nil
 		}
 		if entry.Type()&fs.ModeSymlink != 0 || importLocal.leavesHookScript(entry.Name()) {
