@@ -644,7 +644,15 @@ func isIgnoredEvent(ev fsnotify.Event, root string) bool {
 // inGitDir reports whether path lies in a Git folder below root, such as
 // the history of a spec skill that is its own clone, which no spec reads.
 func inGitDir(root, path string) bool {
-	rel, err := filepath.Rel(root, path)
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		return false
+	}
+	absPath, err := filepath.Abs(path)
+	if err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(absRoot, absPath)
 	if err != nil {
 		return false
 	}
