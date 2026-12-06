@@ -259,12 +259,12 @@ func alreadyRead(rec specFileSum, ok bool, before []byte, sources []string) bool
 // the latter. It sets e.heldBy to the tools the current bytes came from
 // or went to, and e.drops to what the new bytes lose, for the message.
 func replacesSpec(e *importPreviewEntry, specDirs []string, sums map[string]specFileSum) bool {
-	key := importSpecKey(e.path)
+	key := specPathKey(e.path)
 	if !e.existed || bytes.Equal(e.before, e.after) ||
 		key == agnosticMainFile || !inSpecDir(e.path, specDirs) {
 		return false
 	}
-	e.drops = importDrops[key]
+	e.drops = importDrops[specPathKey(importOriginalSourcePath(e.path))]
 	if !e.replaced && len(e.drops) == 0 {
 		return false
 	}
@@ -336,20 +336,6 @@ func specPathKey(path string) string {
 		return filepath.ToSlash(abs)
 	}
 	return relativeKey(wd, abs)
-}
-
-// importSpecKey is specPathKey for a spec an import writes: in a preview,
-// a file in the copy of an outside source folder is keyed by its place in
-// that folder, as the real run keys it.
-func importSpecKey(path string) string {
-	if abs, err := filepath.Abs(filepath.FromSlash(path)); err == nil {
-		for _, c := range importSourceCopies {
-			if rel, ok := pathBelow(c.shadow, abs); ok && !c.project {
-				return specPathKey(filepath.Join(c.original, rel))
-			}
-		}
-	}
-	return specPathKey(path)
 }
 
 // specPathForms returns path as specPathKey names it, and again with
@@ -477,6 +463,12 @@ func runGuardedImport(overwrite bool, remedy func(sources []string) string, run 
 	txn := &importTransaction{files: map[string]*savedImportFile{}}
 	specDirs := importSpecDirs(".")
 	sums := readStateFile(".").SpecFileSums
+	// A preview writes an outside source folder's specs into its copy.
+	for path, sum := range maps.Clone(sums) {
+		if copied := importSourceCopyPath(filepath.FromSlash(path)); copied != "" {
+			sums[filepath.ToSlash(copied)] = sum
+		}
+	}
 	return withHeldOutput(selectOutput(outputs), func(out runOutput) (bool, error) {
 		txn.output = out
 		// A preview of `use` runs this guarded import in its copy, and
@@ -601,7 +593,7 @@ func recordImportedSpecFiles(root string, entries []importPreviewEntry, specDirs
 	}
 	changed := false
 	for _, e := range entries {
-		key := importSpecKey(e.path)
+		key := specPathKey(e.path)
 		if !inSpecDir(e.path, specDirs) {
 			continue
 		}
