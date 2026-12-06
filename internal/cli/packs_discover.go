@@ -885,6 +885,7 @@ func lockedDependencyVersion(root string, p packEntry) (string, error) {
 	// there is none: the lockfile entry says the project took the
 	// recorded version, so only another version is refused.
 	var accepted []discoveredHook
+	var acceptedServers []discoveredServer
 	dest := filepath.Join(root, packsDir, p.Name)
 	if dirExists(dest) {
 		installed, err := spec.LoadLayered([]spec.Layer{{
@@ -892,9 +893,13 @@ func lockedDependencyVersion(root string, p packEntry) (string, error) {
 		}})
 		if err == nil {
 			accepted = runningSpecs(installed)
+			var held discoveredPack
+			describePack(&held, installed)
+			acceptedServers = held.Servers
 		}
 	} else if pack.Version == p.Version {
 		accepted = pack.Hooks
+		acceptedServers = pack.Servers
 	}
 	var changed []discoveredHook
 	for _, hook := range pack.Hooks {
@@ -905,7 +910,32 @@ func lockedDependencyVersion(root string, p packEntry) (string, error) {
 	if len(changed) > 0 {
 		return "", fmt.Errorf("%s %s changes specs that run commands (%s); review them with `agnostic-ai packs discover`, then run `%s --allow-hooks`", p.Package, pack.Version, runningLabels(changed), again)
 	}
+	// An MCP server starts on the user's machine too, so a new one, or one
+	// that runs another command, is reviewed as a hook is.
+	var changedServers []discoveredServer
+	for _, server := range pack.Servers {
+		if !slices.ContainsFunc(acceptedServers, server.sameAs) {
+			changedServers = append(changedServers, server)
+		}
+	}
+	if len(changedServers) > 0 {
+		return "", fmt.Errorf("%s %s changes MCP servers (%s); review them with `agnostic-ai packs discover`, then run `%s --allow-hooks`", p.Package, pack.Version, serverLabels(changedServers), again)
+	}
 	return pack.Version, nil
+}
+
+// sameAs reports whether other is the same server: the same name and the
+// same command, arguments and address.
+func (s discoveredServer) sameAs(other discoveredServer) bool {
+	return s.Name == other.Name && s.Command == other.Command && s.URL == other.URL && slices.Equal(s.Args, other.Args)
+}
+
+func serverLabels(servers []discoveredServer) string {
+	labels := make([]string, len(servers))
+	for i, s := range servers {
+		labels[i] = "MCP server " + printableArg(s.Name)
+	}
+	return strings.Join(slices.Compact(labels), ", ")
 }
 
 func runningLabels(hooks []discoveredHook) string {
