@@ -229,6 +229,15 @@ func runSyncCommand(cmd *cobra.Command, f syncFlags) error {
 			return err
 		}
 	}
+	// The lock lives in the spec folder: one linked outside the
+	// repository is refused before the lock is written there, and the
+	// preview stops with the same words. A link to nothing is left to
+	// the lock, which names the missing spec folder.
+	if _, err := os.Stat(defaultBaseDir); err == nil && tree == nil {
+		if err := config.CheckWriteInsideRepository(".", defaultBaseDir); err != nil {
+			return err
+		}
+	}
 	// The state file lists every output, so one read serves the
 	// whole run. --against reads the trees it enters instead.
 	var read *ledgerSnapshot
