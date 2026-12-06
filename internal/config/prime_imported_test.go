@@ -1,0 +1,83 @@
+package config
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+)
+
+// countingGit puts a git on PATH that logs each check-ignore call, then
+// runs the real one.
+func countingGit(t *testing.T) (calls func() int) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the counting git is a shell script")
+	}
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	bin, log := t.TempDir(), filepath.Join(t.TempDir(), "calls")
+	script := "#!/bin/sh\ncase \"$*\" in *check-ignore*) echo x >> '" + log + "';; esac\nexec '" + real + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	gitquery.Reset()
+	t.Cleanup(gitquery.Reset)
+	return func() int {
+		data, _ := os.ReadFile(log)
+		return strings.Count(string(data), "x")
+	}
+}
+
+// Importing many distinct files must not start one Git process for each.
+func TestPrimeImportedFiles_AsksGitOnceForManyImports(t *testing.T) {
+	project := ignoredLinkProject(t)
+	var files []string
+	for i := range 40 {
+		path := filepath.Join(project, fmt.Sprintf("f%d.md", i))
+		if err := os.WriteFile(path, []byte("text\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, path)
+	}
+	calls := countingGit(t)
+	defer PrimeImportedFiles(files, project)()
+	for _, path := range files {
+		if _, err := ReadImportedFile(path, project); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := calls(); n != 1 {
+		t.Fatalf("want one git check-ignore for 40 imports, got %d", n)
+	}
+}
+
+// A primed answer is still an answer: an ignored file is refused.
+func TestPrimeImportedFiles_StillRefusesAnIgnoredFile(t *testing.T) {
+	project := ignoredLinkProject(t)
+	secret := filepath.Join(project, ".env")
+	if err := os.WriteFile(secret, []byte("API_KEY=abc\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ok := filepath.Join(project, "ok.md")
+	if err := os.WriteFile(ok, []byte("fine\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitquery.Reset()
+	t.Cleanup(gitquery.Reset)
+	defer PrimeImportedFiles([]string{secret, ok}, project)()
+	if _, err := ReadImportedFile(secret, project); err == nil || !strings.Contains(err.Error(), "Git ignores") {
+		t.Fatalf("want an ignored refusal, got %v", err)
+	}
+	if _, err := ReadImportedFile(ok, project); err != nil {
+		t.Fatal(err)
+	}
+}

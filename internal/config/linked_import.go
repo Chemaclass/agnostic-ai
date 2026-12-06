@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
 
 // ReadImportedFile reads path, an `@path` line sync inlines in an
@@ -152,4 +154,37 @@ func isRegularFile(path string) bool {
 func isDir(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.IsDir()
+}
+
+// PrimeImportedFiles asks Git, once per repository, whether it ignores
+// each of paths, the files `@path` lines name for ReadImportedFile at
+// root, so the reads that follow find the answers instead of starting
+// one Git process per file. It also keeps the listing of each folder the
+// names are spelled from until the returned function is called, which the
+// caller does once the reads are done. A path that cannot be resolved is
+// left to its own read to report.
+func PrimeImportedFiles(paths []string, root string) (release func()) {
+	release = holdDirListings()
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		return release
+	}
+	realRoot, _, err := resolvePath(absRoot, "")
+	if err != nil {
+		return release
+	}
+	var ask []string
+	for _, path := range paths {
+		raw, err := openedPath(path, false)
+		if err != nil {
+			continue
+		}
+		if real, _, err := resolvePath(raw, realRoot); err == nil {
+			ask = append(ask, diskSpelling(real))
+		}
+	}
+	if len(ask) > 0 {
+		gitquery.PrimeIgnored(ask)
+	}
+	return release
 }

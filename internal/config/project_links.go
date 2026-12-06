@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
@@ -385,8 +386,11 @@ func diskSpelling(path string) string {
 
 // listedName returns the entry of dir that part names, as dir lists it.
 func listedName(dir, part string) string {
-	entries, err := os.ReadDir(dir)
+	entries, names, err := listDir(dir)
 	if err != nil {
+		return part
+	}
+	if _, exact := names[part]; exact {
 		return part
 	}
 	var folded []string
@@ -709,4 +713,55 @@ func GitDirs(dir string) (gitDir, common string, ok bool) {
 		common = ref
 	}
 	return gitDir, common, true
+}
+
+// dirListings keeps the listing of each folder while an import pass runs,
+// so the names of N files in one folder cost one listing of each folder
+// above them, not N (see PrimeImportedFiles).
+var dirListings struct {
+	sync.Mutex
+	holders int
+	byDir   map[string]dirListing
+}
+
+type dirListing struct {
+	entries []os.DirEntry
+	names   map[string]struct{}
+	err     error
+}
+
+func listDir(dir string) ([]os.DirEntry, map[string]struct{}, error) {
+	dirListings.Lock()
+	defer dirListings.Unlock()
+	if dirListings.holders > 0 {
+		if l, ok := dirListings.byDir[dir]; ok {
+			return l.entries, l.names, l.err
+		}
+	}
+	entries, err := os.ReadDir(dir)
+	names := make(map[string]struct{}, len(entries))
+	for _, e := range entries {
+		names[e.Name()] = struct{}{}
+	}
+	if dirListings.holders > 0 {
+		dirListings.byDir[dir] = dirListing{entries, names, err}
+	}
+	return entries, names, err
+}
+
+// holdDirListings keeps listings until the returned function is called.
+func holdDirListings() (release func()) {
+	dirListings.Lock()
+	defer dirListings.Unlock()
+	if dirListings.holders == 0 {
+		dirListings.byDir = map[string]dirListing{}
+	}
+	dirListings.holders++
+	return func() {
+		dirListings.Lock()
+		defer dirListings.Unlock()
+		if dirListings.holders--; dirListings.holders == 0 {
+			dirListings.byDir = nil
+		}
+	}
 }
