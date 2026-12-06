@@ -216,7 +216,7 @@ func planImport(args []string, prepare func() error, outputs ...runOutput) (impo
 }
 
 // withPlanOutput runs fn, the importers of a preview, with standard
-// output and the summary log held back, then prints the held lines
+// output, standard error and the summary log held back, then prints the held lines
 // except the ones that report progress, which start with an arrow, such
 // as "→ importing from claude" and "→ AGNOSTIC_AI.md seeded from
 // CLAUDE.md". Those say what an import did, and a preview did nothing.
@@ -228,19 +228,38 @@ func withPlanOutput(output runOutput, fn func() error) error {
 		return fn()
 	}
 	defer func() { _ = held.Close(); _ = os.Remove(held.Name()) }()
-	stdout, log := os.Stdout, output.out
-	var logBuf bytes.Buffer
-	os.Stdout = held
+	heldErr, err := os.CreateTemp("", "agnostic-ai-import-plan-err-")
+	if err != nil {
+		return fn()
+	}
+	defer func() { _ = heldErr.Close(); _ = os.Remove(heldErr.Name()) }()
+	stdout, stderr, log, diagnostics := os.Stdout, os.Stderr, output.out, output.err
+	var logBuf, diagnosticsBuf bytes.Buffer
+	os.Stdout, os.Stderr = held, heldErr
 	if log == io.Writer(stdout) {
 		output.out = held
 	} else {
 		output.out = &logBuf
 	}
+	if diagnostics == io.Writer(stderr) {
+		output.err = heldErr
+	} else {
+		output.err = &diagnosticsBuf
+	}
 	importRecording.output = output
 	runErr := func() error {
-		defer func() { os.Stdout = stdout }()
+		defer func() { os.Stdout, os.Stderr = stdout, stderr }()
 		return fn()
 	}()
+	// The real run drops what it printed when it undoes its writes (see
+	// runGuardedImport), and ends with its error alone.
+	if importUndoesWrites(runErr) {
+		return runErr
+	}
+	if _, err := heldErr.Seek(0, io.SeekStart); err == nil {
+		_, _ = io.Copy(stderr, heldErr)
+	}
+	_, _ = diagnostics.Write(diagnosticsBuf.Bytes())
 	if _, err := held.Seek(0, io.SeekStart); err == nil {
 		if data, err := io.ReadAll(held); err == nil {
 			writePlanLines(stdout, data)
@@ -974,7 +993,7 @@ func (c previewCopier) copyFile(from, to string, info os.FileInfo) error {
 	}
 	if err := copyPreviewFile(from, to, info.Mode().Perm()); err != nil {
 		if errors.Is(err, errPreviewNotAFile) {
-			return c.linkToNothing(from, to)
+			return c.linkToNothingIn(previewNotAFileDir, from, to)
 		}
 		if c.skipsSourceReadError(from, err) {
 			return nil
@@ -1273,7 +1292,7 @@ func (c previewCopier) copySymlink(link, target string, original fs.FileInfo) er
 			c.noteOutside(target)
 		}
 		if waitsOnOpen(info.Mode()) {
-			return c.linkToNothing(link, target)
+			return c.linkToNothingIn(previewNotAFileDir, link, target)
 		}
 		return c.copyFile(resolved, target, info)
 	}
@@ -1369,8 +1388,18 @@ func (c previewCopier) danglingEndInCopy(link, target string) (string, bool) {
 // link to a name in the copy that holds nothing. No write through it
 // leaves the copy, and a read of it finds nothing, so the copy never
 // opens what from leads to.
+// previewNotAFileDir is the missing folder a link to nothing in the copy
+// points into when it stands for a pipe, socket or device the copy does
+// not hold. The other links to nothing point into the folder
+// linkToNothing names.
+const previewNotAFileDir = ".agnostic-ai-preview-not-a-file"
+
 func (c previewCopier) linkToNothing(from, target string) error {
-	dangling, err := filepath.Rel(filepath.Dir(target), filepath.Join(c.dstRoot, ".agnostic-ai-preview-dangling", filepath.Base(target)))
+	return c.linkToNothingIn(".agnostic-ai-preview-dangling", from, target)
+}
+
+func (c previewCopier) linkToNothingIn(missing, from, target string) error {
+	dangling, err := filepath.Rel(filepath.Dir(target), filepath.Join(c.dstRoot, missing, filepath.Base(target)))
 	if err != nil {
 		return fmt.Errorf("%s: %w", from, err)
 	}
