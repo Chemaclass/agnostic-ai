@@ -42,3 +42,39 @@ func TestSync_FirstRunNamesWhereEachKindLands(t *testing.T) {
 		})
 	}
 }
+
+func TestSync_FirstRunNamesTheFileAlwaysOnRulesLandIn(t *testing.T) {
+	for name, tc := range map[string]struct {
+		conditional bool
+		always      bool
+		want        string
+	}{
+		"always-on only":       {always: true, want: "CODEBUDDY.md"},
+		"conditional only":     {conditional: true, want: ".codebuddy/rules/"},
+		"always-on and scoped": {always: true, conditional: true, want: ".codebuddy/rules/, CODEBUDDY.md"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			testutil.Chdir(t, t.TempDir())
+			isolateGit(t)
+			writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codebuddy]\n")
+			if tc.always {
+				writeFile(t, ".agnostic-ai/rules/tone.md", "---\nname: tone\ndescription: Tone.\nalwaysApply: true\n---\nBe kind.\n")
+			}
+			if tc.conditional {
+				writeFile(t, ".agnostic-ai/rules/api.md", "---\nname: api\ndescription: API.\nglobs: [\"**/*.go\"]\n---\nReturn typed errors.\n")
+			}
+			log := captureLog(t)
+
+			if out, err := runCLI(t, "sync"); err != nil {
+				t.Fatalf("sync: %v\n%s", err, out)
+			}
+			for _, line := range strings.Split(log.String(), "\n") {
+				if strings.Contains(line, " rule") && strings.HasPrefix(line, "    ") {
+					if rest := strings.TrimSpace(line[21:]); !strings.HasPrefix(rest, tc.want+" ") {
+						t.Errorf("rules row %q does not start with %q:\n%s", rest, tc.want, log.String())
+					}
+				}
+			}
+		})
+	}
+}

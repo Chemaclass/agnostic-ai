@@ -657,8 +657,10 @@ func printToolReads(w io.Writer, cfg *config.Config, b spec.Bundle, tools []stri
 				continue
 			}
 			location := where[strings.ToLower(kind)]
-			if location == "" {
-				location = landingLocation(cfg, b, t, entries, true)
+			if location == "" || kind == "Rules" {
+				if landed := landingLocation(cfg, b, t, entries, true); landed != "" {
+					location = landed
+				}
 			}
 			location = printableArg(location)
 			width = max(width, utf8.RuneCountInString(location))
