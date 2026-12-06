@@ -36,10 +36,11 @@ func TestPreview_EndsAsTheRunForAnUntrackedFileInAnOutsideSourceFolder(t *testin
 			t.Run(fmt.Sprintf("%s allow=%v", strings.Join(cmd, " "), allow), func(t *testing.T) {
 				outcome := map[bool]string{}
 				for _, dry := range []bool{true, false} {
+					withoutUserAllowList(t)
 					repo, project := monorepoSourcesProject(t)
 					writeFile(t, filepath.Join(repo, "shared", "rules", "u.md"), "---\nname: u\n---\nU.\n")
 					if allow {
-						writeFile(t, filepath.Join(project, config.LocalOverrideFileName), "sync:\n  allow-outside-folders: [../shared]\n")
+						allowInUserConfig(t, filepath.Join(repo, "shared"))
 					}
 					enterAs(t, project)
 					args := cmd
@@ -82,6 +83,7 @@ func TestSync_JudgesOnlyTheFilesItReadsInAnOutsideSourceFolder(t *testing.T) {
 		"an untracked rule":      {"draft.md", "", false},
 	} {
 		t.Run(name, func(t *testing.T) {
+			withoutUserAllowList(t)
 			repo, project := monorepoSourcesProject(t)
 			if tc.ignore != "" {
 				writeFile(t, filepath.Join(repo, ".gitignore"), tc.ignore)
@@ -107,6 +109,7 @@ func TestSync_JudgesOnlyTheFilesItReadsInAnOutsideSourceFolder(t *testing.T) {
 // A skill folder copies every file as an asset, so an untracked file of
 // any name there still refuses the folder.
 func TestSync_RefusesAnUntrackedAssetInAnOutsideSkillFolder(t *testing.T) {
+	withoutUserAllowList(t)
 	repo, project := monorepoSourcesProject(t)
 	writeFile(t, filepath.Join(repo, "shared", "skills", "s", "SKILL.md"), "---\nname: s\ndescription: S.\n---\nS.\n")
 	git(t, repo, "add", "shared")

@@ -93,6 +93,7 @@ var outsideFolderForms = map[string]func(t *testing.T, root, outside string) (fo
 func TestSync_StopsOnAFolderOutsideTheRepository(t *testing.T) {
 	for name, form := range outsideFolderForms {
 		t.Run(name, func(t *testing.T) {
+			withoutUserAllowList(t)
 			root, outside := outsideFolderProject(t)
 			form(t, root, outside)
 
@@ -100,7 +101,7 @@ func TestSync_StopsOnAFolderOutsideTheRepository(t *testing.T) {
 			if _, ok := errors.AsType[*config.LinkRefusal](err); !ok {
 				t.Fatalf("want a refusal, got %v", err)
 			}
-			for _, want := range []string{config.OutsideFoldersKey, config.LocalOverrideFileName, "outside the Git repository"} {
+			for _, want := range []string{config.OutsideFoldersKey, config.UserOutsideFoldersFile(), "outside the Git repository"} {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("the refusal does not name %q: %v", want, err)
 				}
@@ -111,13 +112,14 @@ func TestSync_StopsOnAFolderOutsideTheRepository(t *testing.T) {
 }
 
 // A worktree or a second checkout shares its specs through a linked
-// folder: listed in agnostic-ai.local.yaml, it loads as before.
-func TestSync_ReadsAnOutsideFolderTheLocalConfigAllows(t *testing.T) {
+// folder: listed in the user-level config, it loads.
+func TestSync_ReadsAnOutsideFolderTheUserConfigAllows(t *testing.T) {
 	for name, form := range outsideFolderForms {
 		t.Run(name, func(t *testing.T) {
+			withoutUserAllowList(t)
 			root, outside := outsideFolderProject(t)
 			folder := form(t, root, outside)
-			writeFile(t, filepath.Join(root, config.LocalOverrideFileName), "sync:\n  allow-outside-folders:\n    - "+folder+"\n")
+			allowInUserConfig(t, folder)
 
 			if err := runSync(t, "--gitignore=off"); err != nil {
 				t.Fatalf("sync with %s allowed: %v", folder, err)

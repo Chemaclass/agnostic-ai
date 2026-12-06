@@ -112,10 +112,10 @@ func TestNoRepository_ReadsWhatTheUserConfigAllows(t *testing.T) {
 	}
 }
 
-// A project inside a repository behaves as before: its own untracked
-// list allows a folder outside every repository, and the user-level
-// list neither widens nor narrows it.
-func TestNoRepository_LeavesAProjectInARepositoryAsItWas(t *testing.T) {
+// Inside a repository too, only the user-level list allows a folder
+// outside every repository: an archive can carry its own .git with the
+// untracked project list (#4837).
+func TestOutsideFolders_CountOnlyTheUserListInARepository(t *testing.T) {
 	for _, userList := range []bool{false, true} {
 		for _, projectList := range []bool{false, true} {
 			project, aws, userHome := archiveNoRepoProject(t, "inline @path")
@@ -131,28 +131,43 @@ func TestNoRepository_LeavesAProjectInARepositoryAsItWas(t *testing.T) {
 			}
 
 			_, err := runCLI(t, "sync")
-			if projectList && err != nil {
-				t.Errorf("user=%v project=%v: want the project list to allow it, got %v", userList, projectList, err)
+			if userList && err != nil {
+				t.Errorf("user=%v project=%v: want the user list to allow it, got %v", userList, projectList, err)
 			}
-			if !projectList && (err == nil || !strings.Contains(err.Error(), config.LocalOverrideFileName)) {
-				t.Errorf("user=%v project=%v: want the refusal main gives, naming %s, got %v", userList, projectList, config.LocalOverrideFileName, err)
+			if !userList && (err == nil || strings.Contains(err.Error(), config.LocalOverrideFileName) || !strings.Contains(err.Error(), filepath.Join(userHome, config.ConfigFileName))) {
+				t.Errorf("user=%v project=%v: want a refusal naming only the user-level file, got %v", userList, projectList, err)
 			}
 		}
 	}
 }
 
-// allowInCurrentUserConfig lists folders in the local config of the
-// user-level folder the test already set, for tests that need that
-// folder somewhere particular.
-func allowInCurrentUserConfig(t *testing.T, folders ...string) {
+// withoutUserAllowList points AGNOSTIC_AI_HOME at an empty folder, so
+// the test harness's trust of the temp folder does not allow a read a
+// test expects refused.
+func withoutUserAllowList(t *testing.T) {
+	t.Helper()
+	t.Setenv("AGNOSTIC_AI_HOME", t.TempDir())
+}
+
+// allowInUserConfig adds folders to sync.allow-outside-folders in the
+// local config of the test's own user-level folder, which it makes on
+// the first call, so a test that builds two projects allows both.
+func allowInUserConfig(t *testing.T, folders ...string) {
 	t.Helper()
 	home := os.Getenv("AGNOSTIC_AI_HOME")
 	if !filepath.IsAbs(home) {
-		t.Fatalf("AGNOSTIC_AI_HOME = %q, want a full path the test set", home)
+		home = t.TempDir()
+		t.Setenv("AGNOSTIC_AI_HOME", home)
 	}
+	path := filepath.Join(home, "local", config.ConfigFileName)
 	var list strings.Builder
-	for _, folder := range folders {
-		list.WriteString("\n    - " + strconv.Quote(filepath.ToSlash(folder)))
+	if data, err := os.ReadFile(path); err == nil {
+		list.WriteString(strings.TrimPrefix(string(data), "sync:\n  allow-outside-folders:"))
+	} else {
+		list.WriteString("\n")
 	}
-	writeFile(t, filepath.Join(home, "local", config.ConfigFileName), "sync:\n  allow-outside-folders:"+list.String()+"\n")
+	for _, folder := range folders {
+		list.WriteString("    - " + strconv.Quote(filepath.ToSlash(folder)) + "\n")
+	}
+	writeFile(t, path, "sync:\n  allow-outside-folders:"+list.String())
 }
