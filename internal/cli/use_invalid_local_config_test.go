@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -21,7 +22,13 @@ func TestUse_RefusesAnInvalidPersonalConfigBeforeItWrites(t *testing.T) {
 		writeFile(t, filepath.Join(root, ".claude", "rules", "r.md"), "A rule.\n")
 		writeFile(t, filepath.Join(root, config.LocalOverrideFileName), "targets: [\n")
 		_, errs[i] = useOutput(t, args...)
-		for _, written := range []string{config.ConfigFileName, ".gitignore", filepath.Join(".agnostic-ai", "AGNOSTIC_AI.md")} {
+		written := []string{config.ConfigFileName, filepath.Join(".agnostic-ai", "AGNOSTIC_AI.md")}
+		if runtime.GOOS != "windows" {
+			// Windows removes no open file, so the lock and its ignore
+			// entries stay there.
+			written = append(written, ".gitignore", filepath.Join(".agnostic-ai", projectLockName))
+		}
+		for _, written := range written {
 			if _, err := os.Stat(filepath.Join(root, written)); err == nil {
 				t.Errorf("%s wrote %s before it refused", strings.Join(args, " "), written)
 			}

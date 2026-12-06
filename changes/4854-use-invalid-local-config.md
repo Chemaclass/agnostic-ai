@@ -1,3 +1,3 @@
 ### General
 
-- `use` refuses an `agnostic-ai.local.yaml` it cannot parse before it writes anything, in a project with no `agnostic-ai.yaml`, with the words of `use --dry-run` (#4854).
+- `use` in a project with no `agnostic-ai.yaml` refuses an `agnostic-ai.local.yaml` that is not valid YAML before it writes the project, and takes back the lock file and `.gitignore` lines it added, as `use --dry-run` writes nothing (#4854).
