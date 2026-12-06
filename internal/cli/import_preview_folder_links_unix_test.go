@@ -135,3 +135,50 @@ func fifoAt(t *testing.T, at string) {
 		t.Skip(err)
 	}
 }
+
+// A link to a device folder inside a tool or spec folder sits where a
+// run may write, yet no run writes into a device folder: the preview
+// links it to the folder itself rather than copy it, and ends as the
+// import does (#4810).
+func TestImportPreview_EndsAsTheImportOnADeviceFolderLinkInAToolOrSpecFolder(t *testing.T) {
+	for _, link := range []struct{ at, to string }{
+		{".claude/rules/fdl", "/dev/fd"},
+		{".agnostic-ai/fdl", "/dev/fd"},
+		{".claude/fdl", "/dev"},
+		{".claude/skills/fds", "/dev/fd"},
+	} {
+		t.Run(link.at+" -> "+link.to, func(t *testing.T) {
+			printed, err := previewAndImport(t, func(t *testing.T, root, _ string) {
+				t.Helper()
+				writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\n")
+				writeFile(t, filepath.Join(root, ".claude", "rules", "r.md"), "A rule.\n")
+				at := filepath.Join(root, filepath.FromSlash(link.at))
+				if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				testutil.SymlinkOrSkip(t, link.to, at)
+			}, "claude")
+			if err != nil {
+				t.Fatalf("preview: %v\n%s", err, printed)
+			}
+		})
+	}
+}
+
+// use --dry-run ends as use does with a device folder link in a tool
+// folder (#4810).
+func TestUseDryRun_EndsAsTheRealRunOnADeviceFolderLinkInAToolFolder(t *testing.T) {
+	var errs [2]error
+	for i, args := range [][]string{{"use", "claude", "--dry-run"}, {"use", "claude"}} {
+		root, _ := useDryRunProject(t)
+		silence(t)
+		isolateGit(t)
+		gitInit(t, root)
+		writeFile(t, filepath.Join(root, ".claude", "rules", "r.md"), "A rule.\n")
+		testutil.SymlinkOrSkip(t, "/dev", filepath.Join(root, ".claude", "fdl"))
+		_, errs[i] = useOutput(t, args...)
+	}
+	if (errs[0] == nil) != (errs[1] == nil) {
+		t.Errorf("the dry run ends with %v, the real run with %v", errs[0], errs[1])
+	}
+}

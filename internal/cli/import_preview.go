@@ -1589,6 +1589,13 @@ func (c previewCopier) copySymlink(link, target string, original fs.FileInfo) er
 		}
 		return c.copyFile(resolved, target, info)
 	}
+	// No run writes into a device folder, and a walk of one fails or
+	// never ends, so wherever its link sits it leads to the folder itself.
+	if !c.sourceCopy && deviceFolder(resolved) {
+		if linked, err := c.linkToRealFolder(resolved, target, outside, original); linked || err != nil {
+			return err
+		}
+	}
 	if !c.detached && !c.sourceCopy {
 		if rel, err := filepath.Rel(c.dstRoot, target); err == nil && !c.writtenThrough(filepath.ToSlash(rel), resolved) {
 			if linked, err := c.linkToRealFolder(resolved, target, outside, original); linked || err != nil {
@@ -1818,6 +1825,19 @@ func folderCannotWalk(dir string) bool {
 		if e.IsDir() {
 			_, err := os.Lstat(filepath.Join(dir, e.Name()))
 			return errors.Is(err, fs.ErrPermission)
+		}
+	}
+	return false
+}
+
+// deviceFolder reports whether dir, a resolved path, is a folder of the
+// system's device or process trees, such as /dev/fd, which lists open
+// files that close as they are read.
+func deviceFolder(dir string) bool {
+	dir = filepath.ToSlash(dir)
+	for _, root := range []string{"/dev", "/proc"} {
+		if dir == root || strings.HasPrefix(dir, root+"/") {
+			return true
 		}
 	}
 	return false
