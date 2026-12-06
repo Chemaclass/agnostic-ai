@@ -498,10 +498,10 @@ func (t *importTransaction) rollback() error {
 }
 
 // previewLinkToNothing reports whether path is a link the preview copy
-// holds in place of one it cannot copy, such as a link to a pipe: the
-// project's file there is not missing, so reading it in the copy would
-// say so wrongly.
+// holds in place of a link to a pipe, socket or device: the project's
+// file there is not missing, so reading it in the copy would say so
+// wrongly.
 func previewLinkToNothing(path string) bool {
 	target, err := os.Readlink(path)
-	return err == nil && slices.Contains(strings.Split(filepath.ToSlash(target), "/"), previewDanglingDir)
+	return err == nil && slices.Contains(strings.Split(filepath.ToSlash(target), "/"), previewNotAFileDir)
 }

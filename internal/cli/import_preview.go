@@ -991,7 +991,7 @@ func (c previewCopier) copyFile(from, to string, info os.FileInfo) error {
 	}
 	if err := copyPreviewFile(from, to, info.Mode().Perm()); err != nil {
 		if errors.Is(err, errPreviewNotAFile) {
-			return c.linkToNothing(from, to)
+			return c.linkToNothingIn(previewNotAFileDir, from, to)
 		}
 		if c.skipsSourceReadError(from, err) {
 			return nil
@@ -1277,7 +1277,7 @@ func (c previewCopier) copySymlink(link, target string, original fs.FileInfo) er
 			c.noteOutside(target)
 		}
 		if waitsOnOpen(info.Mode()) {
-			return c.linkToNothing(link, target)
+			return c.linkToNothingIn(previewNotAFileDir, link, target)
 		}
 		return c.copyFile(resolved, target, info)
 	}
@@ -1373,12 +1373,18 @@ func (c previewCopier) danglingEndInCopy(link, target string) (string, bool) {
 // link to a name in the copy that holds nothing. No write through it
 // leaves the copy, and a read of it finds nothing, so the copy never
 // opens what from leads to.
-// previewDanglingDir is the missing folder a link to nothing in the
-// copy points into.
-const previewDanglingDir = ".agnostic-ai-preview-dangling"
+// previewNotAFileDir is the missing folder a link to nothing in the copy
+// points into when it stands for a pipe, socket or device the copy does
+// not hold. The other links to nothing point into the folder
+// linkToNothing names.
+const previewNotAFileDir = ".agnostic-ai-preview-not-a-file"
 
 func (c previewCopier) linkToNothing(from, target string) error {
-	dangling, err := filepath.Rel(filepath.Dir(target), filepath.Join(c.dstRoot, previewDanglingDir, filepath.Base(target)))
+	return c.linkToNothingIn(".agnostic-ai-preview-dangling", from, target)
+}
+
+func (c previewCopier) linkToNothingIn(missing, from, target string) error {
+	dangling, err := filepath.Rel(filepath.Dir(target), filepath.Join(c.dstRoot, missing, filepath.Base(target)))
 	if err != nil {
 		return fmt.Errorf("%s: %w", from, err)
 	}
