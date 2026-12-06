@@ -91,6 +91,7 @@ func TestImportPreview_EndsAsTheImportOnARelativeSourceOutsideTheProject(t *test
 				t.Helper()
 				sources := strings.ReplaceAll(tc.sources, "<outside>", filepath.ToSlash(outside))
 				writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\nsources:\n"+sources)
+				writeFile(t, filepath.Join(root, config.LocalOverrideFileName), "sync:\n  allow-outside-folders: [.., "+filepath.ToSlash(outside)+"]\n")
 				writeFile(t, filepath.Join(root, "AGENTS.md"), "# Notes\n")
 				writeFile(t, filepath.Join(root, ".claude/rules/foo.md"), "Rule foo\n")
 				writeFile(t, filepath.Join(root, ".claude/agents/bar.md"), "---\nname: bar\ndescription: d\n---\nBar.\n")
@@ -157,6 +158,7 @@ func TestImportPreview_RunsWithItsTempFolderInsideARelativeSource(t *testing.T) 
 		t.Setenv("TMPDIR", filepath.Join(base, "shared", "tmp"))
 		testutil.Chdir(t, root)
 		writeFile(t, config.ConfigFileName, "version: 1\ntargets: [gemini]\nsources:\n  rules: ../shared\n")
+		writeFile(t, config.LocalOverrideFileName, "sync:\n  allow-outside-folders: [../shared]\n")
 		writeFile(t, "AGENTS.md", "# Notes\n")
 		mkdirAll(t, ".codex")
 		outs[i], errs[i] = runCLI(t, args...)
@@ -177,6 +179,7 @@ func TestImportPreview_KeepsAnImportedSpecInARelativeSourceOutsideTheProject(t *
 		gitInit(t, root)
 		testutil.Chdir(t, root)
 		writeFile(t, config.ConfigFileName, "version: 1\ntargets: [gemini]\nsources:\n  rules: ../shared/rules\n")
+		writeFile(t, config.LocalOverrideFileName, "sync:\n  allow-outside-folders: [../shared]\n")
 		writeFile(t, "AGENTS.md", "# Notes\n")
 		writeFile(t, ".claude/rules/foo.md", "Rule foo\n")
 		if out, err := runCLI(t, "import", "claude"); err != nil {
@@ -260,6 +263,8 @@ func linkedProject(t *testing.T, spec string) string {
 	proj := filepath.Join(base, "real", "proj")
 	gitInit(t, proj)
 	writeFile(t, filepath.Join(proj, config.ConfigFileName), "version: 1\ntargets: [gemini]\nsources:\n  rules: ../shared/rules\n")
+	// Entered through the link, ../shared is the folder beside it.
+	writeFile(t, filepath.Join(proj, config.LocalOverrideFileName), "sync:\n  allow-outside-folders: ["+filepath.ToSlash(filepath.Join(base, "real", "shared"))+", "+filepath.ToSlash(filepath.Join(base, "shared"))+"]\n")
 	writeFile(t, filepath.Join(proj, "AGENTS.md"), "# Notes\n")
 	writeFile(t, filepath.Join(proj, ".claude", "rules", "foo.md"), "Rule foo\n")
 	if spec != "" {
