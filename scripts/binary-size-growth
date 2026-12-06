@@ -2,5 +2,5 @@
 # checked by `make size-growth-check` in CI. The number counts only while the
 # pull request edits this file; otherwise the allowance is 16384 bytes.
 # A pull request that needs more sets the bytes here and says why in a comment above them.
-# Keep your own ignore rules over a committed negation (#4580): the scratch work tree check of the user's rules, its batched and preview forms, and the outside-every-repository refusal for inline imports (measured 28672 locally, plus one 4096 byte page for CI).
-32768
+# Keep your own ignore rules over a committed negation (#4580): the scratch work tree check of the user's rules, its batched and preview forms, the tracked-file lookup that replaces the index there, and the outside-every-repository refusal for inline imports (measured 36864 locally, plus one 4096 byte page for CI).
+40960
