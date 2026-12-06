@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       full_windows:
-        description: Run the full Windows Go race suite in ten-minute shards
+        description: Run the full Windows Go race suite in ten-minute shards, without the macOS Go suite and the Windows smoke check
         type: boolean
         default: false
       repeat_windows_startup:
@@ -42,7 +42,9 @@ jobs:
   # Pull requests and pushes to main test on Linux: a merge reruns code its PR
   # already tested, and a full matrix on every merge tripled the runner time.
   # Nightly and manual runs add macOS and a focused Windows smoke check.
-  # The full Windows Go suite is manual only, with full_windows=true.
+  # The full Windows Go suite is manual only, with full_windows=true. That
+  # run leaves out the macOS Go suite and the smoke check: GitHub runs few
+  # macOS jobs at once, and it is read for its Windows jobs.
   #
   # One Linux job ran internal/cli and tests/integration side by side and
   # reached the ten-minute limit (#2610), so they run in shards split by test
@@ -169,13 +171,12 @@ jobs:
 
   test:
     name: Test
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    timeout-minutes: ${{ matrix.os == 'windows-latest' && inputs.full_windows != true && 7 || 10 }}
+    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && inputs.full_windows != true
+    timeout-minutes: ${{ matrix.os == 'windows-latest' && 7 || 10 }}
     strategy:
       fail-fast: false
       matrix:
-        # The full Windows suite uses its own runners.
-        os: ${{ fromJSON(inputs.full_windows == true && '["macos-latest"]' || '["macos-latest", "windows-latest"]') }}
+        os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
@@ -197,7 +198,7 @@ jobs:
           go test -vet=all -timeout=10m -count=1 -race $packages
 
       - name: Windows smoke
-        if: matrix.os == 'windows-latest' && inputs.full_windows != true
+        if: matrix.os == 'windows-latest'
         shell: bash
         run: |
           go test -timeout=5m -count=1 ./internal/config ./internal/adapters/internal/emit ./internal/adapters/pi ./internal/adapters/grok ./internal/adapters/qwen ./internal/adapters/vibe ./internal/adapters/kimi ./internal/adapters/codebuddy
@@ -206,14 +207,14 @@ jobs:
           go test -timeout=5m -count=1 ./tests/integration -run '^(TestProjectLifecycle_FirstLaunchAfterFreshInstall|TestProjectLifecycle_LaunchDiagnostic.*|TestPiRoundTrip_NativeProject|TestGrokNativeProject_ImportSyncCheckAndLint|TestQwenNativeProject_BuiltBinaryImportSyncCheck|TestVibeRoundTrip_NativeProject|TestKimiRoundTrip_NativeProject|TestCodebuddy_NativeImportRecreatesAnEmptyOutputTree|TestVerify_.*)$'
 
       - name: Windows local API, verification, and MCP lifecycle
-        if: matrix.os == 'windows-latest' && inputs.full_windows != true
+        if: matrix.os == 'windows-latest'
         shell: bash
         run: |
           go test -timeout=2m -count=1 ./internal/authority ./internal/overview ./internal/preview ./internal/mcpprobe
           go test -timeout=2m -count=1 ./internal/cli -run '^(TestServe|TestVerify|TestBuiltinChanges_|TestEdit|TestSetBool|TestMCPTools_|TestMCPServer_|TestHookWorktreeRefresh_CancelsReadyDescendant|TestHookWorktreeRefresh_KeepsSuccessfulBackgroundSetup)'
 
       - name: Repeat Windows fresh-install startup
-        if: github.event_name == 'workflow_dispatch' && matrix.os == 'windows-latest' && inputs.full_windows != true && inputs.repeat_windows_startup == true
+        if: github.event_name == 'workflow_dispatch' && matrix.os == 'windows-latest' && inputs.repeat_windows_startup == true
         timeout-minutes: 3
         shell: bash
         env:
@@ -399,7 +400,7 @@ jobs:
   # The last shard skips the earlier groups so every new test runs once.
   macos-cli:
     name: Test cli (macos-latest, ${{ matrix.shard }})
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && inputs.full_windows != true
     runs-on: macos-latest
     timeout-minutes: 10
     strategy:
@@ -509,7 +510,7 @@ jobs:
 
   macos-integration:
     name: Test integration (macos-latest)
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && inputs.full_windows != true
     runs-on: macos-latest
     timeout-minutes: 10
     steps:
