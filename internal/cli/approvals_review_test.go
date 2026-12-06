@@ -147,7 +147,7 @@ func TestApprovalsStatus_ClaudeAutoModeIsItsOwnDefault(t *testing.T) {
 
 	writeFile(t, filepath.Join(home, ".claude", "settings.json"), `{"model": "opus"}`)
 	claude = toolStatus(t, approvalsStatusJSON(t), "claude")
-	if len(claude.Notes) != 1 || !strings.Contains(claude.Notes[0], "2.1.283") || !strings.Contains(claude.Notes[0], `permissions.default-mode to "default"`) {
+	if len(claude.Notes) != 1 || !strings.Contains(claude.Notes[0], "2.1.283") || !strings.Contains(claude.Notes[0], `run sync --scope user to write "default"`) {
 		t.Errorf("claude notes under ask: %q", claude.Notes)
 	}
 
