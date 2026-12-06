@@ -20,6 +20,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // importPreviewDirPrefix names the temporary project copy an import
@@ -46,6 +47,10 @@ type importPreviewEntry struct {
 	// drops names what the new bytes lose that the writing tools'
 	// files cannot carry.
 	drops []string
+	// linked marks current bytes read through a link out of the project
+	// or to a file Git ignores: the import compares them, and no diff
+	// prints them.
+	linked bool
 }
 
 // importPreview is the plan an `import --dry-run --diff` run reports.
@@ -303,9 +308,13 @@ func runImportInCopy(run func() error, prepare func() error, inspect func(projec
 		return rec, fmt.Errorf("create preview dir: %w", err)
 	}
 	defer removeImportPreviewDir(tmp)
+	// The copy is spelled as the source folders it is compared with are:
+	// resolved, so a Windows temp folder named in short 8.3 form names
+	// one folder with them.
+	previewRoot := resolveImportSourceExisting(tmp)
 	// The copy keeps the project's directory name: codex names the rule
 	// it shreds from a root AGENTS.md after it.
-	shadow := importPreviewProjectPath(project, tmp)
+	shadow := importPreviewProjectPath(project, previewRoot)
 	if err := os.MkdirAll(shadow, 0o700); err != nil {
 		return rec, fmt.Errorf("%s: %w", shadow, err)
 	}
@@ -352,7 +361,7 @@ func runImportInCopy(run func() error, prepare func() error, inspect func(projec
 		return rec, fmt.Errorf("getwd: %w", err)
 	}
 	shadow = sandbox
-	copies, err := copyImportAbsoluteSources(project, shadow, resolveImportSourceExisting(tmp), copied)
+	copies, err := copyImportAbsoluteSources(project, shadow, previewRoot, copied)
 	if err != nil {
 		return rec, err
 	}
@@ -419,6 +428,11 @@ func previewPathsInError(err error) error {
 		}
 		for _, shadow := range spellings {
 			msg = replacePathPrefix(msg, shadow, c.original)
+			// Some messages list paths in slash form, which differs on
+			// Windows.
+			if slash := filepath.ToSlash(shadow); slash != shadow {
+				msg = replacePathPrefix(msg, slash, filepath.ToSlash(c.original))
+			}
 		}
 	}
 	if msg == err.Error() {
@@ -510,9 +524,18 @@ func buildImportPreview(project, shadow string, rec *importRecorder) (importPrev
 	for path, e := range byPath {
 		native := filepath.FromSlash(path)
 		after, afterErr := readRegular(importPreviewSourcePath(config.ResolveSourcePath(shadow, native)))
-		before, err := readImportPreviewBefore(project, importPreviewProjectFile(project, native), specDirs)
-		if _, refused := errors.AsType[*config.LinkRefusal](err); refused {
-			return importPreview{}, err
+		projectFile := importPreviewProjectFile(project, native)
+		before, err := readImportPreviewBefore(project, projectFile, specDirs)
+		if _, refused := errors.AsType[*config.LinkRefusal](err); refused || (err == nil && linksOutOf(project, projectFile)) {
+			// The import reads such a file only to compare it, as
+			// importTransaction.saveFile does.
+			e.linked = true
+			if before, err = readRegular(projectFile); config.NamesFile(err) {
+				return importPreview{}, config.ReadError(native, err)
+			}
+		}
+		if errors.Is(err, config.ErrNotRegularFile) && !isNullDevice(projectFile) {
+			return importPreview{}, config.ReadError(native, config.ErrNotRegularFile)
 		}
 		if afterErr != nil {
 			// The copy holds a link to a pipe, socket or device as a link
@@ -542,6 +565,36 @@ func buildImportPreview(project, shadow string, rec *importRecorder) (importPrev
 		return preview.entries[i].path < preview.entries[j].path
 	})
 	return preview, nil
+}
+
+// linksOutOf reports whether file, a path inside project, leads through
+// a link to a place outside project or to a file Git ignores.
+func linksOutOf(project, file string) bool {
+	abs, err := filepath.Abs(file)
+	if err != nil {
+		return false
+	}
+	projectAbs, err := filepath.Abs(project)
+	if err != nil {
+		return false
+	}
+	if _, inside := pathBelow(projectAbs, abs); !inside {
+		return false
+	}
+	real, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return false
+	}
+	realProject, err := filepath.EvalSymlinks(projectAbs)
+	if err != nil {
+		return false
+	}
+	realRel, inside := pathBelow(realProject, real)
+	if !inside {
+		return true
+	}
+	rel, _ := pathBelow(projectAbs, abs)
+	return realRel != rel && config.CheckIgnoredInclude(file) != nil
 }
 
 // readImportPreviewBefore reads the current bytes of the destination
@@ -649,14 +702,17 @@ func printImportPreview(w io.Writer, p importPreview) {
 // gets a size line instead of a diff.
 func importPreviewDiff(e importPreviewEntry) string {
 	name := printableArg(e.path)
-	if isBinary(e.before) || isBinary(e.after) {
+	if !e.linked && (isBinary(e.before) || isBinary(e.after)) {
 		return fmt.Sprintf("binary %s: %d -> %d bytes\n", name, len(e.before), len(e.after))
 	}
 	afterLabel := name + " (after import)"
-	if !e.existed {
-		return previewDiff(e.path, "/dev/null", afterLabel, "", string(e.after), true, diffBodyMax)
+	if e.linked {
+		return fmt.Sprintf("--- %s (current)\n+++ %s\n(linked file not shown)\n", name, afterLabel)
 	}
-	return previewDiff(e.path, name+" (current)", afterLabel, string(e.before), string(e.after), false, diffBodyMax)
+	if !e.existed {
+		return quotedDiff(e.path, "/dev/null", afterLabel, "", string(e.after), true, diffBodyMax, term.SafeLines)
+	}
+	return quotedDiff(e.path, name+" (current)", afterLabel, string(e.before), string(e.after), false, diffBodyMax, term.SafeLines)
 }
 
 // isBinary reports whether data is not printable as text.

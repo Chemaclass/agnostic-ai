@@ -315,7 +315,7 @@ func (s *Session) writeFile(path, content string, mode os.FileMode, enforceMode,
 				return err
 			}
 		}
-		s.dryRunPrintf("--- %s ---\n%s\n", term.Printable(path), preview.Display(path, content).Text)
+		s.dryRunPrintf("--- %s ---\n%s\n", term.Printable(path), term.SafeLines(preview.Display(path, content).Text))
 		return nil
 	}
 	if generatedOnly && !detailing {

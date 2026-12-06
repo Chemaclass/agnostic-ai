@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -153,7 +154,13 @@ func TestPacksCheck_WritesNothingAndRunsNothing(t *testing.T) {
 			info, err := d.Info()
 			if err == nil {
 				rel, _ := filepath.Rel(dir, path)
-				files = append(files, rel+"|"+info.Mode().String()+"|"+info.ModTime().String())
+				entry := rel + "|" + info.Mode().String()
+				// Windows reports a folder's write time late, after the
+				// last file written in it, so there only files keep theirs.
+				if !d.IsDir() || runtime.GOOS != "windows" {
+					entry += "|" + info.ModTime().String()
+				}
+				files = append(files, entry)
 			}
 			return nil
 		})
@@ -256,8 +263,15 @@ func TestPacksCheck_RefusesAnUnknownTarget(t *testing.T) {
 
 func TestPacksCheck_ErrorsHoldNoControlCharacters(t *testing.T) {
 	makePackCheckFixture(t)
+	_, err := runCLI(t, "packs", "check", "missing\x1b[2J")
+	if err == nil || strings.ContainsAny(err.Error(), "\x1b\x07") {
+		t.Errorf("folder error holds a control character or passed: %v", err)
+	}
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows forbids control characters in file names")
+	}
 	writeFile(t, "pack/mcps/b\x1b[32mG.yaml", "name: [unterminated\n")
-	_, err := runCLI(t, "packs", "check", "pack")
+	_, err = runCLI(t, "packs", "check", "pack")
 	if err == nil {
 		t.Fatal("a broken spec passed")
 	}
@@ -269,10 +283,6 @@ func TestPacksCheck_ErrorsHoldNoControlCharacters(t *testing.T) {
 	}
 	if _, err := runCLI(t, "packs", "check", "pack"); err == nil || strings.ContainsAny(err.Error(), "\x1b\x07") {
 		t.Errorf("link error holds a control character or passed: %v", err)
-	}
-	_, err = runCLI(t, "packs", "check", "missing\x1b[2J")
-	if err == nil || strings.ContainsAny(err.Error(), "\x1b\x07") {
-		t.Errorf("folder error holds a control character or passed: %v", err)
 	}
 }
 
