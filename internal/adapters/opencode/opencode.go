@@ -219,7 +219,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if err := sess.EmitLegacyRulesFile(b, cfg, target, emit.MergedOpts{Title: "AGENTS.md"}, dryRun); err != nil {
 		return err
 	}
-	memory, err := emit.MemoryIndexPaths(cfg, path, target)
+	memory, err := emit.MemoryIndexPaths(cfg, path, configKinds, target)
 	if err != nil {
 		return err
 	}

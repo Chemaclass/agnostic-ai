@@ -239,12 +239,16 @@ func (Adapter) MCPLaunchView() emit.MCPLaunchView {
 	return emit.MCPLaunchView{Passthrough: emit.LaunchPassthrough(mcpBuiltKeys...)}
 }
 
+// settingsKinds are the gitignore.commit kinds that write the settings
+// file. Only they keep the repo store's absolute path out of it.
+var settingsKinds = []string{"settings", "mcps", "hooks"}
+
 // RepoMemoryFiles names the settings file, whose
 // permissions.additionalDirectories holds the repo store of personal
 // memory once memory.personal is repo.
 func (Adapter) RepoMemoryFiles(cfg *config.Config) []string {
 	path := emit.OutputMCPFile(cfg, target, defaultMCPFile)
-	if !emit.RepoMemoryFile(cfg, path, nil, target) && !emit.HandoffConfigFile(cfg, path, target) {
+	if !emit.RepoMemoryFile(cfg, path, settingsKinds, target) && !emit.HandoffConfigFile(cfg, path, target) {
 		return nil
 	}
 	return []string{path}
@@ -261,8 +265,8 @@ func mergeAdditionalDirectories(sess *emit.Session, keys map[string]any, cfg *co
 	permissions, _ := keys["permissions"].(map[string]any)
 	planned, _ := permissions["additionalDirectories"].([]any)
 	existing, _ := sess.ExistingJSONObject(path, "permissions", dryRun)["additionalDirectories"].([]any)
-	if cfg != nil && slices.Contains(cfg.Builtins, emit.MemoryBuiltin) && emit.PersonalMemoryLeavesCheckout(cfg, path, target) {
-		dir, err := emit.PersonalMemoryDirFor(cfg, path, target)
+	if cfg != nil && slices.Contains(cfg.Builtins, emit.MemoryBuiltin) && emit.PersonalMemoryLeavesCheckoutIn(cfg, path, settingsKinds, target) {
+		dir, err := emit.PersonalMemoryDirForIn(cfg, path, settingsKinds, target)
 		if err != nil {
 			return false, err
 		}

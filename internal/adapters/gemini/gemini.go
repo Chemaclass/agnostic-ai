@@ -281,7 +281,7 @@ func emitSettings(sess *emit.Session, b spec.Bundle, cfg *config.Config, hooks [
 		"portable permission lists have no Gemini mapping; use x-gemini for native settings")
 	sess.Notes().MergeSettingsCustomKeys(keys, b.Settings, target, "mcpServers")
 	sess.Notes().MergeSettingsCustomRecordMap(keys, b.Settings, target, "mcpServers")
-	if slices.Contains(cfg.Builtins, emit.MemoryBuiltin) && emit.PersonalMemoryLeavesCheckout(cfg, path, target) {
+	if slices.Contains(cfg.Builtins, emit.MemoryBuiltin) && emit.PersonalMemoryLeavesCheckoutIn(cfg, path, settingsKinds, target) {
 		claimMemoryDirectories(sess, keys, path, dryRun)
 	}
 	// Hook entries sync did not write stay; sync claims only its own,
@@ -314,11 +314,15 @@ func emitSettings(sess *emit.Session, b spec.Bundle, cfg *config.Config, hooks [
 	return sess.MergeJSONFileNested(path, keys, []string{"model", "hooks", "context"}, dryRun)
 }
 
+// settingsKinds are the gitignore.commit kinds that write settings.json.
+// Only they keep the repo store's absolute path out of it.
+var settingsKinds = []string{"settings", "mcps", "hooks"}
+
 // RepoMemoryFiles names settings.json, whose context.includeDirectories
 // holds the repo store of personal memory once memory.personal is repo.
 func (Adapter) RepoMemoryFiles(cfg *config.Config) []string {
 	path := SettingsFilePath(cfg)
-	if !emit.RepoMemoryFile(cfg, path, nil, target) {
+	if !emit.RepoMemoryFile(cfg, path, settingsKinds, target) {
 		return nil
 	}
 	return []string{path}
@@ -328,10 +332,10 @@ func (Adapter) RepoMemoryFiles(cfg *config.Config) []string {
 // context.includeDirectories when it lies outside the checkout, so Gemini
 // CLI's file tools can save there. The user's own entries stay.
 func includeMemoryDirectory(sess *emit.Session, keys map[string]any, cfg *config.Config, path string, dryRun bool) error {
-	if !slices.Contains(cfg.Builtins, emit.MemoryBuiltin) || !emit.PersonalMemoryLeavesCheckout(cfg, path, target) {
+	if !slices.Contains(cfg.Builtins, emit.MemoryBuiltin) || !emit.PersonalMemoryLeavesCheckoutIn(cfg, path, settingsKinds, target) {
 		return nil
 	}
-	dir, err := emit.PersonalMemoryDirFor(cfg, path, target)
+	dir, err := emit.PersonalMemoryDirForIn(cfg, path, settingsKinds, target)
 	if err != nil {
 		return err
 	}

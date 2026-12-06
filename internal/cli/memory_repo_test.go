@@ -702,6 +702,44 @@ func TestSync_CursorRepoMemoryRuleFollowsTheCommittedKinds(t *testing.T) {
 	}
 }
 
+// A committed kind that never writes a target's config file keeps the repo
+// store there, and the file stays ignored; a committed kind that writes it
+// keeps the store's absolute path out.
+func TestSync_RepoMemoryGrantFollowsTheKindsThatWriteTheFile(t *testing.T) {
+	for _, tc := range []struct {
+		target, file, commit string
+		want                 bool
+	}{
+		{"codex", filepath.Join(".codex", "config.toml"), "codex:instructions", true},
+		{"codex", filepath.Join(".codex", "config.toml"), "codex:settings", false},
+		{"codex", filepath.Join(".codex", "config.toml"), "codex:mcps", false},
+		{"gemini", filepath.Join(".gemini", "settings.json"), "gemini:instructions", true},
+		{"gemini", filepath.Join(".gemini", "settings.json"), "gemini:hooks", false},
+		{"opencode", "opencode.json", "opencode:instructions", true},
+		{"opencode", "opencode.json", "opencode:settings", false},
+		{"qoder", filepath.Join(".qoder", "settings.json"), "qoder:instructions", true},
+		{"qoder", filepath.Join(".qoder", "settings.json"), "qoder:hooks", false},
+	} {
+		t.Run(tc.commit, func(t *testing.T) {
+			parent := repoMemoryProject(t, true)
+			writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: ["+tc.target+"]\nbuiltins: [memory]\ngitignore:\n  enabled: true\n  commit: ["+tc.commit+"]\n")
+			if err := runSync(t); err != nil {
+				t.Fatal(err)
+			}
+			text, _ := os.ReadFile(tc.file)
+			if got := strings.Contains(string(text), filepath.ToSlash(parent)); got != tc.want {
+				t.Errorf("%s names the repo store = %v, want %v:\n%s", tc.file, got, tc.want, text)
+			}
+			if tc.want && !gitIgnored(t, ".", filepath.ToSlash(tc.file)) {
+				t.Errorf("%s names the repo store but is not ignored", tc.file)
+			}
+			if err := runSync(t, "--check"); err != nil {
+				t.Errorf("sync --check after sync: %v", err)
+			}
+		})
+	}
+}
+
 // Cursor CLI refuses a cli.json without both lists, and the file sync
 // created leaves again with the repo store.
 func TestSync_CursorCLIConfigHasBothListsAndLeavesWithRepoMode(t *testing.T) {
