@@ -20,6 +20,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // importPreviewDirPrefix names the temporary project copy an import
@@ -654,9 +655,9 @@ func importPreviewDiff(e importPreviewEntry) string {
 	}
 	afterLabel := name + " (after import)"
 	if !e.existed {
-		return previewDiff(e.path, "/dev/null", afterLabel, "", string(e.after), true, diffBodyMax)
+		return quotedDiff(e.path, "/dev/null", afterLabel, "", string(e.after), true, diffBodyMax, term.SafeLines)
 	}
-	return previewDiff(e.path, name+" (current)", afterLabel, string(e.before), string(e.after), false, diffBodyMax)
+	return quotedDiff(e.path, name+" (current)", afterLabel, string(e.before), string(e.after), false, diffBodyMax, term.SafeLines)
 }
 
 // isBinary reports whether data is not printable as text.
