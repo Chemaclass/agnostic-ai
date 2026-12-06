@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -414,43 +415,59 @@ func TestImportPreview_EndsAsTheImportOnARelativeSourceThroughALink(t *testing.T
 // A relative source can leave the project as spelled and come back into
 // it, such as ../proj/rules for a project in a folder named proj. The
 // preview ends as the import does, from a link to the project or from
-// its real path (#4850), and after an import through the link recorded
-// the spec under its absolute path (#4852).
+// its real path (#4850), and after imports from either path recorded the
+// spec under a relative or an absolute key (#4852).
 func TestImportPreview_EndsAsTheImportOnARelativeSourceBackIntoTheProject(t *testing.T) {
+	const link, real = "link", "real"
 	for _, tc := range []struct {
 		name string
-		// from is where both runs start, below base.
+		// from is where both runs start: link or real.
 		from string
 		// spec is what ../proj/rules/foo.md holds from there, "" for none.
 		spec string
-		// imported runs an import through the link first, then edits the
-		// rule it read.
-		imported bool
+		// history runs first, in order: an import from link or real, or
+		// "edit" to change the rule the import reads.
+		history []string
 	}{
-		{name: "from the link", from: "link"},
-		{name: "from the real path", from: filepath.Join("real", "proj")},
-		{name: "spec the import would replace, from the link", from: "link", spec: "Old\n"},
-		{name: "spec the import would replace, from the real path", from: filepath.Join("real", "proj"), spec: "Old\n"},
-		{name: "from the link after an import through it", from: "link", imported: true},
-		{name: "from the real path after an import through the link", from: filepath.Join("real", "proj"), imported: true},
+		{name: "from the link", from: link},
+		{name: "from the real path", from: real},
+		{name: "spec the import would replace, from the link", from: link, spec: "Old\n"},
+		{name: "spec the import would replace, from the real path", from: real, spec: "Old\n"},
+		{name: "from the link after an import through it", from: link, history: []string{link, "edit"}},
+		{name: "from the real path after an import through the link", from: real, history: []string{link, "edit"}},
+		{name: "from the link after the last import through it", from: link, history: []string{real, link, "edit", link, "edit"}},
+		{name: "from the link after the last import from the real path", from: link, history: []string{real, link, "edit", real, "edit"}},
+		{name: "from the real path after the last import through the link", from: real, history: []string{real, link, "edit", link, "edit"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			base := linkedProject(t, "")
 			writeFile(t, config.ConfigFileName, "version: 1\ntargets: [gemini]\nsources:\n  rules: ../proj/rules\n")
 			mkdirAll(t, filepath.Join(base, "proj"))
 			writeFile(t, config.LocalOverrideFileName, "sync:\n  allow-outside-folders: ["+filepath.ToSlash(filepath.Join(base, "proj"))+"]\n")
-			if tc.imported {
-				if out, err := runCLI(t, "import", "claude"); err != nil {
-					t.Fatalf("import through the link: %v\n%s", err, out)
+			dirs := map[string]string{link: filepath.Join(base, "link"), real: filepath.Join(base, "real", "proj")}
+			edits := 0
+			for _, step := range tc.history {
+				if step == "edit" {
+					edits++
+					writeFile(t, filepath.Join(base, "real", "proj", ".claude", "rules", "foo.md"), "Rule foo, edit "+strconv.Itoa(edits)+"\n")
+					continue
 				}
-				writeFile(t, filepath.Join(".claude", "rules", "foo.md"), "Rule foo, edited\n")
+				enterAs(t, dirs[step])
+				if out, err := runCLI(t, "import", "claude"); err != nil {
+					t.Fatalf("import from %s: %v\n%s", step, err, out)
+				}
 			}
-			enterAs(t, filepath.Join(base, tc.from))
+			enterAs(t, dirs[tc.from])
 			written := filepath.Join("..", "proj", "rules", "foo.md")
 			if tc.spec != "" {
 				writeFile(t, written, tc.spec)
 			}
 			before, beforeErr := os.ReadFile(written)
+			// Windows takes ".." from the link's spelling, so there an import
+			// through the link writes beside it, not into the project.
+			if len(tc.history) > 0 && runtime.GOOS != "windows" && beforeErr != nil {
+				t.Fatalf("the imports left no spec at %s: %v", written, beforeErr)
+			}
 
 			var previewOut string
 			var previewErr error
@@ -463,26 +480,26 @@ func TestImportPreview_EndsAsTheImportOnARelativeSourceBackIntoTheProject(t *tes
 			}
 			realOut, realErr := runCLI(t, "import", "claude")
 
-			if tc.spec != "" {
-				if previewErr == nil || realErr == nil || !strings.Contains(realErr.Error(), "AAI-203") {
-					t.Fatalf("want both to stop on the spec: the preview ends with %v, the import with %v\n%s\n%s", previewErr, realErr, previewOut, realOut)
+			if (previewErr == nil) != (realErr == nil) || (tc.spec != "" && realErr == nil) || (tc.spec == "" && len(tc.history) == 0 && realErr != nil) {
+				t.Fatalf("the preview ends with %v, the import with %v\n%s\n%s", previewErr, realErr, previewOut, realOut)
+			}
+			if realErr != nil {
+				if !strings.Contains(realErr.Error(), "AAI-203") {
+					t.Fatalf("the import stops on something else than the spec: %v", realErr)
 				}
 				if got := strings.Replace(previewErr.Error(), "so the import would stop before it writes any spec", "so no spec was written", 1); got != realErr.Error() {
 					t.Fatalf("the preview ends with\n  %s\nthe import with\n  %s", got, realErr)
 				}
-				if got := readFile(t, written); got != tc.spec {
+				if got, _ := os.ReadFile(written); string(got) != string(before) {
 					t.Errorf("the import replaced the spec without --overwrite: %q", got)
 				}
 				return
 			}
-			if previewErr != nil || realErr != nil {
-				t.Fatalf("the preview ends with %v, the import with %v\n%s\n%s", previewErr, realErr, previewOut, realOut)
-			}
 			if want := "would write " + written; !strings.Contains(previewOut, want) {
 				t.Errorf("the preview does not say %q:\n%s", want, previewOut)
 			}
-			if got := readFile(t, written); !strings.Contains(got, "Rule foo") || (tc.imported && !strings.Contains(got, "edited")) {
-				t.Errorf("the import left %q at %s", got, written)
+			if got, want := readFile(t, written), readFile(t, filepath.Join(".claude", "rules", "foo.md")); !strings.Contains(got, strings.TrimSpace(want)) {
+				t.Errorf("the import left %q at %s, want %q", got, written, want)
 			}
 		})
 	}
