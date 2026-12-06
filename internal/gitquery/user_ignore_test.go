@@ -141,3 +141,30 @@ func TestIgnoredOrFail_FailsOnAPathItCannotPlaceInTheWorkTree(t *testing.T) {
 		t.Errorf("IgnoredOrFail through another case = false, nil, want ignored or an error")
 	}
 }
+
+// A committed .gitignore marked skip-worktree, as a sparse checkout
+// leaves one, is absent on disk, yet Git reads it from the index; its `!`
+// line cannot re-include a file the user ignores either.
+func TestIgnoredOrFail_KeepsTheUsersRulesOverASkipWorktreeGitignore(t *testing.T) {
+	Reset()
+	t.Cleanup(Reset)
+	dir := userIgnoreRepo(t)
+	must(t, os.Remove(filepath.Join(dir, ".gitignore")))
+	sub := filepath.Join(dir, "sub")
+	must(t, os.MkdirAll(sub, 0o755))
+	must(t, os.WriteFile(filepath.Join(sub, ".gitignore"), []byte("!.env\n"), 0o644))
+	git(t, dir, "add", "sub/.gitignore")
+	git(t, dir, "update-index", "--skip-worktree", "sub/.gitignore")
+	must(t, os.Remove(filepath.Join(sub, ".gitignore")))
+	must(t, os.WriteFile(filepath.Join(sub, ".env"), []byte("x\n"), 0o644))
+
+	path := filepath.Join(sub, ".env")
+	if got, err := IgnoredOrFail(sub, path); err != nil || !got {
+		t.Errorf("IgnoredOrFail = %v, %v, want true", got, err)
+	}
+	Reset()
+	PrimeIgnored([]string{path})
+	if got, err := IgnoredOrFail(sub, path); err != nil || !got {
+		t.Errorf("primed IgnoredOrFail = %v, %v, want true", got, err)
+	}
+}

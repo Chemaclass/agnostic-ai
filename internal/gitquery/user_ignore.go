@@ -43,8 +43,10 @@ func verbosePattern(line string) (pattern string, ok bool) {
 // with a `!` line over both, so a cloned repository could hand sync a
 // file the user ignores everywhere, such as .env; the readers ask this
 // for each path Git does not ignore. Git answers with the repository's
-// own Git folder, so its index keeps a tracked path unignored, over a
-// scratch work tree holding only the paths' folders and no .gitignore.
+// own Git folder over a scratch work tree holding only the paths'
+// folders and no .gitignore, and without the index, which would hand it
+// the .gitignore a sparse checkout leaves out of the work tree; the index
+// then keeps a tracked path unignored.
 func userRulesIgnore(dir string, paths []string) (map[string]bool, error) {
 	layout, err := LayoutAt(dir)
 	if err != nil {
@@ -96,7 +98,7 @@ func userRulesIgnore(dir string, paths []string) (map[string]bool, error) {
 		args = append(args, "-c", "core.excludesFile="+rules.configured)
 	}
 	check := func(extra []string, stdin string) (string, error) {
-		cmd := isolateGitCommand(exec.Command("git", append(append(args, "check-ignore"), extra...)...))
+		cmd := isolateGitCommand(exec.Command("git", append(append(args, "check-ignore", "--no-index"), extra...)...))
 		cmd.Stdin = strings.NewReader(stdin)
 		var stderr bytes.Buffer
 		cmd.Stderr = &stderr
@@ -109,6 +111,7 @@ func userRulesIgnore(dir string, paths []string) (map[string]bool, error) {
 	// Git on macOS composes accents in a path on the command line but not
 	// in --stdin, so a name outside ASCII goes on the command line, as the
 	// first check passed it.
+	matched := map[string]bool{}
 	if ascii {
 		var stdin strings.Builder
 		for rel := range asked {
@@ -119,19 +122,44 @@ func userRulesIgnore(dir string, paths []string) (map[string]bool, error) {
 			return nil, err
 		}
 		for _, rel := range strings.Split(out, "\x00") {
+			if _, ok := asked[rel]; ok {
+				matched[rel] = true
+			}
+		}
+	} else {
+		for rel := range asked {
+			out, err := check([]string{"--", rel}, "")
+			if err != nil {
+				return nil, err
+			}
+			matched[rel] = out != ""
+		}
+	}
+	var hits []string
+	for rel, hit := range matched {
+		if hit {
+			hits = append(hits, rel)
+		}
+	}
+	if len(hits) == 0 {
+		return yes, nil
+	}
+	cmd := isolateGitCommand(exec.Command("git", append([]string{"-C", top, "ls-files", "-z", "--"}, hits...)...))
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("git ls-files to keep tracked files unignored: %w (%s)", err, bytes.TrimSpace(stderr.Bytes()))
+	}
+	tracked := map[string]bool{}
+	for _, rel := range strings.Split(string(out), "\x00") {
+		tracked[rel] = true
+	}
+	for _, rel := range hits {
+		if !tracked[rel] {
 			for _, path := range asked[rel] {
 				yes[path] = true
 			}
-		}
-		return yes, nil
-	}
-	for rel, same := range asked {
-		out, err := check([]string{"--", rel}, "")
-		if err != nil {
-			return nil, err
-		}
-		for _, path := range same {
-			yes[path] = out != ""
 		}
 	}
 	return yes, nil
