@@ -11,7 +11,7 @@ import (
 // in every command that names it, never with a control character a
 // terminal would act on (#4764).
 func TestUnknownTargetName_PrintsNoRawControl(t *testing.T) {
-	names := []string{"a\r\nb", "a\r\nb\x1b[31mc", "a\x1b[31mb", "a\u202eb\u2028c"}
+	names := []string{"a\r\nb", "a\r\nb\x1b[31mc", "a\x1b[31mb", "a\u202eb\u2028c", "a\nb"}
 	commands := [][]string{
 		{"doctor"},
 		{"doctor", "--json"},
@@ -37,6 +37,10 @@ func TestUnknownTargetName_PrintsNoRawControl(t *testing.T) {
 				for stream, text := range map[string]string{"stdout": stdout, "stderr": stderr, "error": errText} {
 					if i := strings.IndexFunc(text, actsOnTerminal); i >= 0 {
 						t.Errorf("%s holds %q at %d:\n%q", stream, text[i:i+1], i, text)
+					}
+					// A raw line break fakes a line of its own.
+					if strings.Contains(text, name) {
+						t.Errorf("%s holds the name unquoted:\n%q", stream, text)
 					}
 				}
 			})
