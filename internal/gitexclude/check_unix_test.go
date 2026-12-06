@@ -21,14 +21,17 @@ func TestCheckUpdate_FailsAsUpdateDoesAndChangesNothing(t *testing.T) {
 		layout func(t *testing.T, git string) (locked string)
 	}{
 		"a read-only exclude file": {func(t *testing.T, git string) string {
+			t.Helper()
 			writeTestFile(t, filepath.Join(git, "info", "exclude"), "# keep\n")
 			return filepath.Join(git, "info", "exclude")
 		}},
 		"a read-only info folder without a lock": {func(t *testing.T, git string) string {
+			t.Helper()
 			writeTestFile(t, filepath.Join(git, "info", "exclude"), "# keep\n")
 			return filepath.Join(git, "info")
 		}},
 		"a read-only git folder without info": {func(t *testing.T, git string) string {
+			t.Helper()
 			if err := os.MkdirAll(git, 0o755); err != nil {
 				t.Fatal(err)
 			}
