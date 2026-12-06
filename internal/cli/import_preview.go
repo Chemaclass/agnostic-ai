@@ -1591,7 +1591,9 @@ func (c previewCopier) copySymlink(link, target string, original fs.FileInfo) er
 	}
 	if !c.detached && !c.sourceCopy {
 		if rel, err := filepath.Rel(c.dstRoot, target); err == nil && !c.writtenThrough(filepath.ToSlash(rel), resolved) {
-			return c.linkToRealFolder(resolved, target, outside)
+			if linked, err := c.linkToRealFolder(resolved, target, outside, original); linked || err != nil {
+				return err
+			}
 		}
 	}
 	c.noteLink(target)
@@ -1610,7 +1612,7 @@ func (c previewCopier) copySymlink(link, target string, original fs.FileInfo) er
 		c.visited = map[string]bool{resolved: true}
 	}
 	if !c.sourceCopy && (!c.detached || locksPreviewCopy && folderCannotWalk(resolved)) {
-		return c.linkToLockedFolder(resolved, target, info, outside)
+		return c.linkToLockedFolder(resolved, target, info, outside, original)
 	}
 	if err := os.Mkdir(target, info.Mode().Perm()|0o700); err != nil {
 		return adapters.TargetError(target, err)
@@ -1871,12 +1873,38 @@ func (c previewCopier) writtenThrough(rel, resolved string) bool {
 // to the folder it leads to, so the copy holds nothing of it: each walk
 // of the copy passes the link by as the walk of the project does, and an
 // importer that opens a path through it reads what the import reads.
-func (c previewCopier) linkToRealFolder(resolved, target string, outside bool) error {
+func (c previewCopier) linkToRealFolder(resolved, target string, outside bool, original fs.FileInfo) (bool, error) {
+	if err := linkLikeTheProject(resolved, target, original); err != nil {
+		// Without the symlink right Windows copies the folder, as before.
+		if symlinkNeedsRight(err) {
+			return false, nil
+		}
+		return false, err
+	}
 	c.noteLink(target)
 	if outside {
 		c.noteOutside(target)
 	}
-	return createImportSourceAlias(resolved, target)
+	return true, nil
+}
+
+// linkLikeTheProject makes alias a link to dir of the kind the project's
+// link is, original being its Lstat: a Windows junction, which needs no
+// right, for a junction, and a symlink otherwise, so the importers see
+// the type they see in the project (Go reports a junction as irregular,
+// not as a link).
+func linkLikeTheProject(dir, alias string, original fs.FileInfo) error {
+	if runtime.GOOS == "windows" && original.Mode()&fs.ModeSymlink == 0 {
+		return createImportSourceAlias(dir, alias)
+	}
+	to, err := filepath.Rel(filepath.Dir(alias), dir)
+	if err != nil {
+		to = dir
+	}
+	if err := os.Symlink(to, alias); err != nil {
+		return fmt.Errorf("%s: %w", alias, err)
+	}
+	return nil
 }
 
 // linkToLockedFolder keeps a folder link a run may write through as a
@@ -1888,7 +1916,7 @@ func (c previewCopier) linkToRealFolder(resolved, target string, outside bool) e
 // beside it otherwise, so a check of where a path lands answers as in
 // the project, locked as the walk of the project finds it; an importer
 // still opens a path through the link by name.
-func (c previewCopier) linkToLockedFolder(resolved, target string, info fs.FileInfo, outside bool) error {
+func (c previewCopier) linkToLockedFolder(resolved, target string, info fs.FileInfo, outside bool, original fs.FileInfo) error {
 	parent := filepath.Join(c.dstRoot, previewLockedFoldersDir)
 	if outside {
 		// The copy stands at <temp folder>/<project name>.
@@ -1917,14 +1945,14 @@ func (c previewCopier) linkToLockedFolder(resolved, target string, info fs.FileI
 	if err := c.copyDir(resolved, holder); err != nil {
 		return err
 	}
-	// A Windows junction needs no symlink right, so a project whose
-	// links are junctions still previews without one.
-	if runtime.GOOS == "windows" {
-		return createImportSourceAlias(holder, target)
+	err = linkLikeTheProject(holder, target, original)
+	if symlinkNeedsRight(err) {
+		// Without the symlink right Windows holds the copy in place of
+		// the link, as before.
+		if err := os.Rename(holder, target); err != nil {
+			return adapters.TargetError(target, err)
+		}
+		return nil
 	}
-	to, err := filepath.Rel(filepath.Dir(target), holder)
-	if err != nil {
-		return fmt.Errorf("%s: %w", resolved, err)
-	}
-	return os.Symlink(to, target)
+	return err
 }

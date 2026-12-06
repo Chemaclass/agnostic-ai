@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -17,7 +18,7 @@ import (
 
 // treeState records each entry below root by path: its kind and mode,
 // its size, its change time and the hash of a file's bytes or a link's
-// target. A folder the user cannot read counts by its name and mode.
+// target (a folder on Windows: its mode only). A folder the user cannot read counts by its name and mode.
 func treeState(t *testing.T, root string) map[string]string {
 	t.Helper()
 	state := map[string]string{}
@@ -39,6 +40,12 @@ func treeState(t *testing.T, root string) map[string]string {
 			return err
 		}
 		line := fmt.Sprintf("%v %d %d", info.Mode(), info.Size(), info.ModTime().UnixNano())
+		// Windows moves a folder's write time late, after the run ends,
+		// so a folder counts there by its name and mode; its entries
+		// still count by size, time and hash.
+		if runtime.GOOS == "windows" && info.IsDir() {
+			line = info.Mode().String()
+		}
 		switch {
 		case info.Mode()&fs.ModeSymlink != 0:
 			target, err := os.Readlink(p)

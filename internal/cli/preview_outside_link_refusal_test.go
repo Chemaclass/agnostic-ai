@@ -129,6 +129,7 @@ func TestImportPreview_WritesWhereTheImportWritesThroughALinkOutOfTheProject(t *
 		root, shared = filepath.Join(base, "project"), filepath.Join(base, "shared", "rules")
 		gitInit(t, root)
 		writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\n")
+		writeFile(t, filepath.Join(root, config.LocalOverrideFileName), "sync:\n  allow-outside-folders: ["+filepath.ToSlash(shared)+"]\n")
 		writeFile(t, filepath.Join(root, "AGENTS.md"), "# Notes\n")
 		writeFile(t, filepath.Join(root, ".claude", "rules", "foo.md"), "# Native rule\n")
 		writeFile(t, filepath.Join(shared, "real-foo.md"), "Shared rule.\n")
@@ -373,6 +374,7 @@ var specReplacedThroughALink = []struct {
 	{name: "spec folder linked out of the project", build: func(t *testing.T, root, outside string) {
 		t.Helper()
 		writeFile(t, filepath.Join(outside, "rules", "foo.md"), linkedMarker+"\n")
+		writeFile(t, filepath.Join(root, config.LocalOverrideFileName), "sync:\n  allow-outside-folders: ["+filepath.ToSlash(outside)+"]\n")
 		at := filepath.Join(root, ".agnostic-ai", "rules")
 		if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
 			t.Fatal(err)
@@ -436,6 +438,7 @@ func TestImportPreview_EndsAsTheImportOnASpecLinkedToAPipe(t *testing.T) {
 		{name: "spec folder linked out holding a pipe", build: func(t *testing.T, root, outside string) {
 			t.Helper()
 			mkfifo(t, filepath.Join(outside, "rules", "foo.md"))
+			writeFile(t, filepath.Join(root, config.LocalOverrideFileName), "sync:\n  allow-outside-folders: ["+filepath.ToSlash(outside)+"]\n")
 			link(t, filepath.Join(root, ".agnostic-ai", "rules"), filepath.Join(outside, "rules"))
 		}},
 	}
