@@ -114,6 +114,9 @@ func TestImportPreview_EndsAsTheImportOnAPipeInASkillFolderLinkedOut(t *testing.
 			_, err := previewAndImport(t, func(t *testing.T, root, outside string) {
 				t.Helper()
 				writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\n")
+				// The user trusts the outside folder, so the import goes on
+				// to read the pipe.
+				writeFile(t, filepath.Join(root, config.LocalOverrideFileName), "sync:\n  allow-outside-folders: ["+filepath.ToSlash(outside)+"]\n")
 				build(t, root, outside)
 			}, "claude")
 			if err == nil || !strings.Contains(err.Error(), "pipe or a device") {

@@ -28,6 +28,19 @@ const OutsideFoldersKey = "sync.allow-outside-folders"
 // refused; when Git fails to name the top folder, a path outside the
 // project is. A path that does not exist is left to the read.
 func CheckInsideRepository(root, path string) error {
+	return checkInside(root, path, "read")
+}
+
+// CheckWriteInsideRepository is CheckInsideRepository for a folder a
+// command writes into, such as a source folder import fills: a cloned
+// repository could otherwise have it plant files in the user's own
+// folders. A folder that does not exist yet is checked too.
+func CheckWriteInsideRepository(root, path string) error {
+	return checkInside(root, path, "write into")
+}
+
+func checkInside(root, path, verb string) error {
+	write := verb != "read"
 	absRoot, err := filepath.Abs(root)
 	if err != nil {
 		return err
@@ -42,9 +55,9 @@ func CheckInsideRepository(root, path string) error {
 	// run the preview plans creates it; for a path outside the copy, the
 	// path itself.
 	if projectRoot, ok := previewProjectPath(absRoot); ok {
-		name, target, present := path, abs, true
+		name, target, present := path, abs, !write
 		if original, inCopy := previewProjectPath(abs); inCopy {
-			if _, err := os.Stat(abs); err != nil {
+			if _, err := os.Stat(abs); err != nil && !write {
 				return nil
 			}
 			target, present = original, false
@@ -52,13 +65,13 @@ func CheckInsideRepository(root, path string) error {
 				name = original
 			}
 		}
-		err := checkInsideRepository(name, projectRoot, target, present)
+		err := checkInsideRepository(verb, name, projectRoot, target, present)
 		if _, refused := errors.AsType[*LinkRefusal](err); refused {
 			return err
 		}
 		return nil
 	}
-	return checkInsideRepository(path, absRoot, abs, true)
+	return checkInsideRepository(verb, path, absRoot, abs, !write)
 }
 
 // previewProjectPath returns the project path abs stands for when it lies
@@ -72,17 +85,17 @@ func previewProjectPath(abs string) (string, bool) {
 
 // checkInsideRepository is CheckInsideRepository for abs, named name in
 // a refusal. present leaves a path that does not exist to the read.
-func checkInsideRepository(name, root, abs string, present bool) error {
+func checkInsideRepository(verb, name, root, abs string, present bool) error {
 	real, _, err := resolvePath(abs, "")
 	if err != nil {
-		return refuseRead(name, "refusing to read %s: %v", name, err)
+		return refuseRead(name, "refusing to %s %s: %v", verb, name, err)
 	}
 	if _, err := os.Stat(real); err != nil && present {
 		return nil
 	}
 	realRoot, _, err := resolvePath(root, "")
 	if err != nil {
-		return refuseRead(name, "refusing to read %s: %v", name, err)
+		return refuseRead(name, "refusing to %s %s: %v", verb, name, err)
 	}
 	if isWithin(realRoot, real) {
 		return nil
@@ -92,11 +105,11 @@ func checkInsideRepository(name, root, abs string, present bool) error {
 		return nil
 	}
 	if err != nil {
-		return refuseRead(name, "refusing to read %s: it leads to %s, outside the project, and Git could not name the top folder of the repository to check it against; fix this Git error, then run the command again: %v", name, real, err)
+		return refuseRead(name, "refusing to %s %s: it leads to %s, outside the project, and Git could not name the top folder of the repository to check it against; fix this Git error, then run the command again: %v", verb, name, real, err)
 	}
 	realTop, _, err := resolvePath(top, "")
 	if err != nil {
-		return refuseRead(name, "refusing to read %s: %v", name, err)
+		return refuseRead(name, "refusing to %s %s: %v", verb, name, err)
 	}
 	if isWithin(realTop, real) {
 		return nil
@@ -112,7 +125,7 @@ func checkInsideRepository(name, root, abs string, present bool) error {
 	if real != abs {
 		where = " leads to " + real + ", which is"
 	}
-	return refuseRead(name, "refusing to read %s: it%s outside the Git repository at %s; if you trust %s, list it under %s in %s%s", name, where, top, trustFolder(real, link), OutsideFoldersKey, LocalOverrideFileName, note)
+	return refuseRead(name, "refusing to %s %s: it%s outside the Git repository at %s; if you trust %s, list it under %s in %s%s", verb, name, where, top, trustFolder(real, link), OutsideFoldersKey, LocalOverrideFileName, note)
 }
 
 // trustFolder is the folder a refusal of real asks the user to list: the
@@ -140,7 +153,12 @@ func outsideFolders(root string) (folders []string, note string) {
 	if _, err := os.Lstat(path); err != nil {
 		return nil, ""
 	}
-	tracked, err := gitquery.TrackedOnDisk(path)
+	// Without a repository no commit can hold the file.
+	tracked := false
+	_, found, err := gitquery.RepositoryTop(root)
+	if found && err == nil {
+		tracked, err = gitquery.TrackedOnDisk(path)
+	}
 	if err != nil {
 		return nil, " (Git could not say whether it tracks " + LocalOverrideFileName + ", so its list counts for nothing: " + err.Error() + ")"
 	}

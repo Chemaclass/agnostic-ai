@@ -54,7 +54,7 @@ target: cursor
 @services/billing/README.md
 ```
 
-Sync writes the file's text in place of the line, so a README change shows up in `sync --check`. A missing file, an absolute path, or a path outside the project fails the load ([AAI-001](@/docs/errors.md#aai-001-spec-parse-failed)). So does a file Git ignores, such as `.env`, which may hold secrets, whichever folder the review sits in. A tracked file is never ignored, and outside a Git work tree, or without Git, no file is. When Git runs inside a work tree but cannot answer, as in a checkout another user owns (`safe.directory`) or from a folder it reads as a bare repository, sync stops and says Git could not check the file.
+Sync writes the file's text in place of the line, so a README change shows up in `sync --check`. A missing file, an absolute path, or a path outside the project fails the load ([AAI-001](@/docs/errors.md#aai-001-spec-parse-failed)). So does a file Git ignores, such as `.env`, which may hold secrets, whichever folder the review sits in. A tracked file is never ignored, and outside a Git work tree, or without Git, no file is. A file your own ignore rules (`core.excludesFile` or `.git/info/exclude`) ignore stays ignored even when a committed `.gitignore` re-includes it, or a folder above it, with a `!` line, since a cloned repository could otherwise hand sync a file you ignore everywhere, such as `.env`. When Git runs inside a work tree but cannot answer, as in a checkout another user owns (`safe.directory`) or from a folder it reads as a bare repository, sync stops and says Git could not check the file.
 
 {% <details summary="Details: limits of @path lines"> %}
 - A line inside a fenced code block stays as written.
