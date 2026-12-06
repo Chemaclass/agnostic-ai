@@ -22,9 +22,6 @@ var readOnlyLayouts = []struct {
 	name, tool string
 	files      map[string]string
 	modes      map[string]fs.FileMode
-	// syncWrites is set when `use` stops in its sync, whose plan does
-	// not try its writes (#4657).
-	syncWrites bool
 }{
 	{name: "rules folder", tool: "claude",
 		files: map[string]string{".claude/rules/x.md": "Rule x\n", ".agnostic-ai/rules/keep.md": "Keep.\n"},
@@ -62,7 +59,7 @@ var readOnlyLayouts = []struct {
 	{name: "config file", tool: "claude",
 		files: map[string]string{".claude/rules/x.md": "Rule x\n"},
 		modes: map[string]fs.FileMode{config.ConfigFileName: 0o400}},
-	{name: "tool folder the sync writes", tool: "claude", syncWrites: true,
+	{name: "tool folder the sync writes", tool: "claude",
 		files: map[string]string{".claude/rules/x.md": "Rule x\n"},
 		modes: map[string]fs.FileMode{".claude/rules": 0o500, ".claude": 0o500}},
 }
@@ -112,9 +109,6 @@ func TestUseDryRun_EndsAsTheRealRunOnAPathItCannotWrite(t *testing.T) {
 	}
 	for _, tc := range readOnlyLayouts {
 		t.Run(tc.name, func(t *testing.T) {
-			if tc.syncWrites {
-				t.Skip("the sync plan does not try its writes (#4657)")
-			}
 			var errs [2]error
 			var outs [2]string
 			for i, args := range [][]string{{"use", tc.tool, "--dry-run"}, {"use", tc.tool}} {
@@ -217,5 +211,60 @@ func TestPreviewModes_KeepALockedFolderLocked(t *testing.T) {
 	}
 	if got := info.Mode().Perm(); got != 0o111 {
 		t.Fatalf("mode = %v, want the locked 0111", got)
+	}
+}
+
+// The plan reads each generated file, the real sync only writes it: a
+// generated file or folder the user cannot read or write ends the dry run
+// as it ends the real run (#4657).
+func TestUseDryRun_EndsAsTheRealRunOnAGeneratedPathItCannotUse(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads and writes every file")
+	}
+	for _, tc := range []struct {
+		name, path string
+		mode       fs.FileMode
+	}{
+		{name: "file the user cannot read", path: "CLAUDE.md", mode: 0o200},
+		{name: "file the user cannot read or write", path: "CLAUDE.md", mode: 0o000},
+		{name: "rules folder the user cannot write", path: ".claude/rules", mode: 0o500},
+		{name: "rules folder the user cannot open", path: ".claude/rules", mode: 0o000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var errs [2]error
+			var outs [2]string
+			for i, args := range [][]string{{"use", "codex", "--dry-run"}, {"use", "codex"}} {
+				root, _ := useDryRunProject(t)
+				silence(t)
+				isolateGit(t)
+				gitInit(t, root)
+				writeFile(t, config.ConfigFileName, "version: 1\ntargets: [claude]\n")
+				writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "# P\n")
+				writeFile(t, ".agnostic-ai/rules/x.md", "---\ndescription: x\n---\nDo x.\n")
+				if out, err := useOutput(t, "sync"); err != nil {
+					t.Fatalf("sync: %v\n%s", err, out)
+				}
+				writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "# P\n\nEdited.\n")
+				writeFile(t, ".agnostic-ai/rules/x.md", "---\ndescription: x\n---\nDo x, edited.\n")
+				at := filepath.Join(root, filepath.FromSlash(tc.path))
+				if _, err := os.Lstat(at); err != nil {
+					t.Skipf("the sync wrote no %s: %v", tc.path, err)
+				}
+				if err := os.Chmod(at, tc.mode); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = os.Chmod(at, 0o700) })
+				outs[i], errs[i] = useOutput(t, args...)
+				if errs[i] != nil {
+					if note, ok := errors.AsType[*useRollbackNote](errs[i]); ok {
+						errs[i] = note.err
+					}
+					errs[i] = errors.New(tempSuffix.ReplaceAllString(rootless(errs[i].Error(), root, root), ".tmp"))
+				}
+			}
+			if (errs[0] == nil) != (errs[1] == nil) || (errs[0] != nil && errs[0].Error() != errs[1].Error()) {
+				t.Errorf("the dry run ends with %v, the real run with %v\n%s", errs[0], errs[1], outs[0])
+			}
+		})
 	}
 }

@@ -137,6 +137,12 @@ func (s *Session) CreateRepoMemoryStore(cfg *config.Config, dir string, dryRun b
 	if !cfg.RepoPersonalMemory() || !filepath.IsAbs(dir) || dryRun || s.IsCapturing() {
 		return nil
 	}
+	if SkipsWriteOutside(dir) {
+		if _, err := os.Stat(dir); err != nil {
+			NoteSkippedWrite(SkippedWrite{Path: dir})
+		}
+		return nil
+	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("%s: %w", dir, err)
 	}

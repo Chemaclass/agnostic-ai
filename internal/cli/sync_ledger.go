@@ -394,6 +394,9 @@ func pruneAncestorDirs(path string, removed map[string]bool) {
 		if len(entries) > 0 {
 			return
 		}
+		if adapters.RefuseRemoveOutsideCopy(dir) != nil {
+			return
+		}
 		if err := os.Remove(dir); err != nil {
 			return
 		}

@@ -607,6 +607,7 @@ func LoadWithSources(root string) (*Config, []string, error) {
 	}
 	cfg.applyDefaults()
 	cfg.Targets = withoutRepeats(cfg.Targets)
+	cfg.outputsIntoPreviewCopy(root)
 
 	sources := make([]string, 0, len(files)+1)
 	for _, f := range files {

@@ -690,6 +690,9 @@ func ensureManagedGitignore(root string) error {
 	if err := config.CheckProjectLinks(root, path, "write", false); err != nil {
 		return err
 	}
+	if err := adapters.RefuseWriteOutsideCopy(path); err != nil {
+		return err
+	}
 	if err := atomicfile.Write(path, []byte(content), 0o644); err != nil {
 		return fmt.Errorf("write runtime ignores: %w", err)
 	}
@@ -759,6 +762,9 @@ func writeGitignoreBlock(root string, cfg *config.Config, entries []string) (rel
 	if err := config.CheckProjectLinks(root, path, "write", false); err != nil {
 		return rel, false, err
 	}
+	if err := adapters.RefuseWriteOutsideCopy(path); err != nil {
+		return rel, false, err
+	}
 	if err := atomicfile.Write(path, []byte(updated), 0o644); err != nil {
 		return rel, false, err
 	}
@@ -790,6 +796,9 @@ func writeWorktreeInclude(root string, cfg *config.Config, block []string) (chan
 		return false, err
 	}
 	if err := config.CheckProjectLinks(root, path, "write", false); err != nil {
+		return false, err
+	}
+	if err := adapters.RefuseWriteOutsideCopy(path); err != nil {
 		return false, err
 	}
 	if strings.TrimSpace(updated) == "" {
@@ -918,6 +927,10 @@ func restoreFiles(files []priorFile) error {
 			if err := f.restore(); err != nil {
 				errs = append(errs, err)
 			}
+			continue
+		}
+		if err := adapters.RefuseWriteOutsideCopy(f.path); err != nil {
+			errs = append(errs, err)
 			continue
 		}
 		if f.absent {
