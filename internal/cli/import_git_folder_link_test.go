@@ -169,19 +169,26 @@ func TestImportPreview_PlansAFolderThatIsItsOwnClone(t *testing.T) {
 		{name: "claude rules folder", tool: "claude", clone: ".claude/rules"},
 		{name: "folder inside a claude rules folder", tool: "claude", clone: ".claude/rules/team"},
 		{name: "folder inside a cursor rules folder", tool: "cursor", clone: ".cursor/rules/team"},
+		{name: "cursor skills folder", tool: "cursor", clone: ".cursor/skills"},
+		{name: "goose plugin", tool: "goose", clone: ".agents/plugins/p"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, _ = previewAndImport(t, func(t *testing.T, root, _ string) {
 				t.Helper()
 				writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\n")
 				writeFile(t, filepath.Join(root, "AGENTS.md"), "# Notes\n")
-				if strings.Contains(tc.clone, "skills") {
+				if strings.Contains(tc.clone, "skills") || strings.Contains(tc.clone, "plugins") {
 					skillDir := tc.clone
-					if filepath.Base(skillDir) == "sub" {
+					switch filepath.Base(skillDir) {
+					case "sub":
 						skillDir = filepath.Dir(skillDir)
+					case "skills":
+						skillDir = filepath.Join(skillDir, "s")
+					case "p":
+						skillDir = filepath.Join(skillDir, "skills", "s")
 					}
 					writeFile(t, filepath.Join(root, filepath.FromSlash(skillDir), "SKILL.md"), skill)
-					writeFile(t, filepath.Join(root, filepath.FromSlash(tc.clone), "ref.md"), "Ref.\n")
+					writeFile(t, filepath.Join(root, filepath.FromSlash(skillDir), "ref.md"), "Ref.\n")
 				} else {
 					name := "x.md"
 					if tc.tool == "cursor" {

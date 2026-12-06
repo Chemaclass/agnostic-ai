@@ -783,6 +783,8 @@ func importPreviewKeeps(project string) previewKeep {
 		}
 	}
 	add(config.SourceBaseDir)
+	// The goose import reads each plugin folder, a Git clone too.
+	add(goosePluginsDir)
 	for _, markers := range targetMarkers {
 		for _, m := range markers {
 			tool(m)
