@@ -1784,6 +1784,9 @@ const approvalsToolLabelOf = (tool) => APPROVALS_TOOL_LABELS[tool] ?? tool
 
 const missingApprovalSetup = 'the hook is not installed'
 
+// The part of approvals status's note on an unset mode key that sync --scope user writes for an explicit ask.
+const UNSET_ASK_NOTE = 'run sync --scope user to write'
+
 export function companionApprovalsNeedSetup(doc) {
   return Boolean(doc?.approvals?.companion && (
     doc.approvals.problem || doc.approvals.companionUnavailable || Object.keys(doc.approvals.companionSetup ?? {}).length || doc.sync?.reasons?.some((reason) =>
@@ -1836,7 +1839,9 @@ export function approvalsStatusOf(doc) {
     lines.push(`${parts.join(' and ')} ${tools + projects === 1 ? 'has its' : 'have their'} own mode. Edit them in the dashboard.`)
   }
   if (approvals.shadowed?.length) lines.push(`Your local home config hides ${listed.format(approvals.shadowed)} from the shared one.`)
-  return { lines, apply: Boolean(doc.sync?.needed) }
+  const auto = approvals.mode === 'ask' ? (approvals.tools ?? []).filter((tool) => tool.mode === 'ask' && tool.notes?.some((line) => line.includes(UNSET_ASK_NOTE))) : []
+  if (auto.length) lines.push(`${listed.format(auto.map((tool) => approvalsToolLabelOf(tool.tool)))} may still answer prompts with ${auto.length === 1 ? 'its' : 'their'} own auto mode until you finish setup.`)
+  return { lines, apply: Boolean(doc.sync?.needed) || auto.length > 0 }
 }
 
 /** The question before a sync from the menu: {title, body, files, go?}. With no file to change there is nothing to confirm. */
