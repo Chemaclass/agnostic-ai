@@ -3,6 +3,9 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
@@ -71,6 +74,9 @@ func TestRefusedRun_LeavesNoLockOrGitignore(t *testing.T) {
 			if p.importOnly && args[0] == "use" {
 				continue
 			}
+			if p.importOnly && runtime.GOOS == "windows" && !slices.Contains(args, "--dry-run") {
+				continue // Windows keeps the lock of an import that stopped after taking it
+			}
 			t.Run(p.name+"/"+filepath.Join(args...), func(t *testing.T) {
 				silence(t)
 				isolateGit(t)
@@ -106,6 +112,9 @@ func TestRefusedRun_LeavesNoLockOrGitignore(t *testing.T) {
 // A refused run leaves a .gitignore that is a link where it was, and
 // takes back the file the lock wrote its entries to through it.
 func TestRefusedImport_KeepsAGitignoreLink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows keeps the lock of an import that stopped after taking it")
+	}
 	silence(t)
 	isolateGit(t)
 	t.Setenv("HOME", t.TempDir())
@@ -133,5 +142,35 @@ func TestRefusedImport_KeepsAGitignoreLink(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(root, "sub", "gi")); err == nil {
 		t.Fatal("the refused run left the file the lock wrote through the link")
+	}
+}
+
+// An import that keeps what one source wrote while another failed keeps
+// the lock file and the .gitignore entries: only an undone run takes
+// them back.
+func TestFailedImport_KeepingWritesKeepsTheLock(t *testing.T) {
+	silence(t)
+	isolateGit(t)
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("AGNOSTIC_AI_HOME", "")
+	root := filepath.Join(t.TempDir(), "project")
+	gitInit(t, root)
+	writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [claude, codex]\n")
+	writeFile(t, filepath.Join(root, ".claude", "rules", "foo.md"), "Native rule foo.\n")
+	writeFile(t, filepath.Join(root, "AGENTS.md"), "# Codex\nBe terse.\n")
+	writeFile(t, filepath.Join(root, ".codex", "config.toml"), "this is = = not toml [\n")
+	testutil.Chdir(t, root)
+
+	if out, err := runCLI(t, "import", "claude", "codex"); err == nil {
+		t.Fatalf("the run succeeded:\n%s", out)
+	}
+	if _, err := os.Stat(filepath.Join(root, ".agnostic-ai", "rules", "foo.md")); err != nil {
+		t.Fatalf("the working source's spec is gone: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, ".agnostic-ai", projectLockName)); err != nil {
+		t.Errorf("the lock file is gone: %v", err)
+	}
+	if !strings.Contains(readFile(t, filepath.Join(root, ".gitignore")), projectLockName) {
+		t.Error(".gitignore lost the lock entry")
 	}
 }

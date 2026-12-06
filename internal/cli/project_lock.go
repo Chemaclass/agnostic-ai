@@ -72,7 +72,7 @@ func acquireUndoableLedgerLock(root, command string) (*os.File, func() error, er
 		return nil, nil, err
 	}
 	// An empty lock file the project held before the run stays.
-	b := noteLockBookkeeping(root, command, dirMissing, lockMissing && fresh)
+	b := noteLockBookkeeping(root, dirMissing, lockMissing && fresh)
 	undo := func() error { return b.undo(file) }
 	if err := readLedger(root).refuseNewer(); err != nil {
 		return nil, nil, errors.Join(err, undo())
@@ -97,6 +97,7 @@ func openNewProjectLock(root, command string) (*os.File, bool, error) {
 	if err := config.CheckBookkeepingPath(root, path); err != nil {
 		return nil, false, err
 	}
+	attempts := 0
 	for retried := false; ; retried = true {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return nil, false, fmt.Errorf("%s: %w", dir, err)
@@ -109,7 +110,12 @@ func openNewProjectLock(root, command string) (*os.File, bool, error) {
 		if err != nil {
 			return nil, false, fmt.Errorf("%s: %w", path, err)
 		}
-		return holdFreshProjectLock(file, path, command)
+		held, fresh, err := holdFreshProjectLock(file, path, command, func() (os.FileInfo, error) { return os.Stat(path) })
+		if errors.Is(err, errProjectLockMoved) && attempts < 5 {
+			attempts++
+			continue
+		}
+		return held, fresh, err
 	}
 }
 
@@ -150,15 +156,17 @@ func checkProjectLockPath(root string) error {
 	return nil
 }
 
-func holdProjectLock(file *os.File, path, command string) (*os.File, error) {
-	held, _, err := holdFreshProjectLock(file, path, command)
-	return held, err
-}
+// errProjectLockMoved reports that the lock path no longer names the file
+// a command locked: a refused run removed it after the open.
+var errProjectLockMoved = errors.New("the lock file was removed while it was locked; run the command again")
 
-// holdFreshProjectLock is holdProjectLock that also reports whether the
-// file was empty once locked: every holder writes its name, so an empty
-// file is one no command held before.
-func holdFreshProjectLock(file *os.File, path, command string) (*os.File, bool, error) {
+// holdFreshProjectLock locks file, the project lock at path, writes the
+// holder, and reports whether the file was empty once locked: every
+// holder writes its name, so an empty file is one no command held
+// before. current returns the file the lock path names now: a lock on a
+// file the path no longer names is released, as another command would
+// lock the new one too.
+func holdFreshProjectLock(file *os.File, path, command string, current func() (os.FileInfo, error)) (*os.File, bool, error) {
 	if err := tryLockProjectFile(file); err != nil {
 		defer func() { _ = file.Close() }()
 		if !projectLockContended(err) {
@@ -168,7 +176,11 @@ func holdFreshProjectLock(file *os.File, path, command string) (*os.File, bool, 
 		return nil, false, fmt.Errorf("%s: project is locked by agnostic-ai %s; retry when it finishes: %w", path, holder, err)
 	}
 	info, err := file.Stat()
-	fresh := err == nil && info.Mode().IsRegular() && info.Size() == 0
+	if named, namedErr := current(); err != nil || namedErr != nil || !os.SameFile(info, named) {
+		_ = file.Close()
+		return nil, false, fmt.Errorf("%s: %w", path, errProjectLockMoved)
+	}
+	fresh := info.Mode().IsRegular() && info.Size() == 0
 	// Byte zero is reserved for Windows locking so contenders can read the holder.
 	if _, err := file.WriteAt([]byte(projectLockMetadata(command)), 1); err != nil {
 		_ = file.Close()
@@ -201,7 +213,6 @@ func projectLockHolder(file *os.File) string {
 // runtime entries.
 type lockBookkeeping struct {
 	root        string
-	command     string
 	dirCreated  bool
 	lockCreated bool
 	// ignorePath is the file a write to .gitignore replaces, through
@@ -216,9 +227,9 @@ type lockBookkeeping struct {
 // .gitignore or the lock folder until it is released. The folder counts
 // as new when it was missing before the run, or when it holds only a new
 // lock file: another run that made it and lost the lock left nothing.
-func noteLockBookkeeping(root, command string, dirMissing, lockCreated bool) lockBookkeeping {
+func noteLockBookkeeping(root string, dirMissing, lockCreated bool) lockBookkeeping {
 	dir := filepath.Join(root, defaultBaseDir)
-	b := lockBookkeeping{root: root, command: command, lockCreated: lockCreated}
+	b := lockBookkeeping{root: root, lockCreated: lockCreated}
 	if lockCreated {
 		entries, err := os.ReadDir(dir)
 		b.dirCreated = dirMissing || err == nil && len(entries) == 1 && entries[0].Name() == projectLockName
@@ -248,6 +259,13 @@ func pathEntryExists(path string) bool {
 // stopped and put back its own writes. The .gitignore goes back only
 // while it holds exactly the runtime entries the lock added.
 func (b lockBookkeeping) undo(lock *os.File) error {
+	if runtime.GOOS == "windows" {
+		// Windows removes no open file, so the lock file could go only
+		// once released, when packs apply may have opened it with
+		// delete sharing (os.Root) and locked it. It stays, with its
+		// .gitignore entries, as before.
+		return lock.Close()
+	}
 	var errs []error
 	dir := filepath.Join(b.root, defaultBaseDir)
 	lockPath := filepath.Join(dir, projectLockName)
@@ -264,25 +282,15 @@ func (b lockBookkeeping) undo(lock *os.File) error {
 			}
 		}
 	}
-	switch {
-	case !b.lockCreated:
-		_ = lock.Close()
-	case runtime.GOOS == "windows":
-		// Windows removes no open file. Once closed, the file goes only
-		// while it still names this run: a command that locked it since
-		// wrote its own name.
-		_ = lock.Close()
-		if data, err := os.ReadFile(lockPath); err == nil && len(data) > 1 && string(data[1:]) == projectLockMetadata(b.command) {
-			_ = os.Remove(lockPath)
-		}
-	default:
-		// Removed while still held, so a command that opened it in
-		// between fails to lock it and stops: no command waits on it.
+	if b.lockCreated {
+		// Removed while still held. A command that opened it before then
+		// finds the lock path names no file, or another, once it locks
+		// it, and opens it again (see holdFreshProjectLock).
 		if err := os.Remove(lockPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			errs = append(errs, err)
 		}
-		_ = lock.Close()
 	}
+	_ = lock.Close()
 	if b.dirCreated {
 		// Only an empty folder goes: the run may have left another file.
 		_ = os.Remove(dir)

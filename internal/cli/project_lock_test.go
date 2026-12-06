@@ -432,3 +432,61 @@ func TestProjectLockHelperProcess(t *testing.T) {
 		}
 	}
 }
+
+// A command that opened the lock file before a refused run removed it
+// does not hold a lock on the removed file: the path names another file
+// or none, which a third command would lock too (#4812).
+func TestHoldFreshProjectLock_RefusesAFileThePathNoLongerNames(t *testing.T) {
+	if !filelock.NativeSupported {
+		t.Skip("project locks use a native cross-process lock")
+	}
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows removes no open file")
+	}
+	for _, replaced := range []bool{false, true} {
+		t.Run(fmt.Sprintf("replaced=%v", replaced), func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), projectLockName)
+			stale, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = stale.Close() }()
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			if replaced {
+				writeFile(t, path, "")
+			}
+			held, _, err := holdFreshProjectLock(stale, path, "test", func() (os.FileInfo, error) { return os.Stat(path) })
+			if err == nil {
+				_ = held.Close()
+				t.Fatal("held a lock on a file the lock path no longer names")
+			}
+		})
+	}
+}
+
+// Opening the lock takes the file the path names, even when a refused
+// run removes it between the open and the lock.
+func TestOpenNewProjectLock_HoldsTheFileThePathNames(t *testing.T) {
+	if !filelock.NativeSupported {
+		t.Skip("project locks use a native cross-process lock")
+	}
+	root := t.TempDir()
+	path := filepath.Join(root, defaultBaseDir, projectLockName)
+	held, fresh, err := openNewProjectLock(root, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = held.Close() }()
+	if !fresh {
+		t.Error("a lock file no command held reports as held before")
+	}
+	opened, err := held.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if named, err := os.Stat(path); err != nil || !os.SameFile(opened, named) {
+		t.Fatalf("the held lock is not the file at %s: %v", path, err)
+	}
+}
