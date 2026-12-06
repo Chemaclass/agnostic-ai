@@ -2,5 +2,5 @@
 # checked by `make size-growth-check` in CI. The number counts only while the
 # pull request edits this file; otherwise the allowance is 16384 bytes.
 # A pull request that needs more sets the bytes here and says why in a comment above them.
-# Read a file outside the project folder only when Git tracks it (#4807): the untracked-file listing with its submodule and nested repository walk, the per-run caches, and the per-kind file filter for source folders (measured 28672 locally, plus one 4096 byte page for CI).
-32768
+# Refuse a tool folder the repository commits as a link outside it (#4811): the tracked-link check, the walk of the folders and files the outputs settings name, and its refusal messages (measured 20480 locally, plus one 4096 byte page for CI).
+24576

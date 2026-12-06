@@ -66,6 +66,9 @@ func runIsolated(m *testing.M) (code int, err error) {
 			return 1, err
 		}
 	}
+	if err := testutil.TrustTempFolderInUserConfig(home); err != nil {
+		return 1, err
+	}
 	return m.Run(), nil
 }
 
