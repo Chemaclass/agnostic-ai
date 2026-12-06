@@ -411,6 +411,56 @@ func TestImportPreview_EndsAsTheImportOnARelativeSourceThroughALink(t *testing.T
 	}
 }
 
+// A relative source can leave the project as spelled and come back into
+// it, such as ../proj/rules for a project in a folder named proj. The
+// preview ends as the import does, from a link to the project or from
+// its real path (#4850).
+func TestImportPreview_EndsAsTheImportOnARelativeSourceBackIntoTheProject(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// from is where both runs start, below base.
+		from string
+	}{
+		{name: "from the link", from: "link"},
+		{name: "from the real path", from: filepath.Join("real", "proj")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base := linkedProject(t, "")
+			writeFile(t, config.ConfigFileName, "version: 1\ntargets: [gemini]\nsources:\n  rules: ../proj/rules\n")
+			mkdirAll(t, filepath.Join(base, "proj"))
+			writeFile(t, config.LocalOverrideFileName, "sync:\n  allow-outside-folders: ["+filepath.ToSlash(filepath.Join(base, "proj"))+"]\n")
+			enterAs(t, filepath.Join(base, tc.from))
+			written := filepath.Join("..", "proj", "rules", "foo.md")
+			before, beforeErr := os.ReadFile(written)
+
+			var previewOut string
+			var previewErr error
+			printed := captureStdout(t, func() {
+				previewOut, previewErr = runCLI(t, "import", "claude", "--dry-run")
+			})
+			previewOut = printed + previewOut
+			if after, err := os.ReadFile(written); (err == nil) != (beforeErr == nil) || string(after) != string(before) {
+				t.Fatalf("the preview changed %s: %q, want %q", written, after, before)
+			}
+			realOut, realErr := runCLI(t, "import", "claude")
+
+			if (previewErr == nil) != (realErr == nil) {
+				t.Fatalf("the preview ends with %v, the import with %v\n%s\n%s", previewErr, realErr, previewOut, realOut)
+			}
+			if previewErr != nil {
+				got := strings.Replace(previewErr.Error(), "so the import would stop before it writes any spec", "so no spec was written", 1)
+				if got != realErr.Error() {
+					t.Fatalf("the preview ends with\n  %s\nthe import with\n  %s", got, realErr)
+				}
+				return
+			}
+			if after, _ := os.ReadFile(written); string(after) != string(before) && !strings.Contains(previewOut, "would write "+written) {
+				t.Errorf("the import wrote %s, which the preview does not name:\n%s", written, previewOut)
+			}
+		})
+	}
+}
+
 func outsideFiles(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	if _, err := os.Lstat(dir); os.IsNotExist(err) {
