@@ -204,13 +204,6 @@ func Reset() {
 	untrackedTree.reset()
 }
 
-// ForgetIgnores forgets the cached ignore answers. Call it after a run
-// writes a .gitignore, so a later question reads the new rules.
-func ForgetIgnores() {
-	ignored.reset()
-	ignoredBy.reset()
-}
-
 func absKey(dir string) string {
 	if dir == "" {
 		dir = "."
