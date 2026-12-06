@@ -480,7 +480,7 @@ func TestImportPreview_LeavesOutAPersonalSpecLinkedToAnIgnoredFile(t *testing.T)
 	}
 }
 
-// A spec folder linked to a folder of the project that Git keeps shows// A spec folder linked to a folder of the project that Git keeps shows
+// A spec folder linked to a folder of the project that Git keeps shows
 // its specs in the diff as any spec (#4670).
 func TestImportPreview_ShowsASpecThroughALinkToAKeptFolder(t *testing.T) {
 	isolateGit(t)
