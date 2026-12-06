@@ -820,6 +820,9 @@ type previewCopier struct {
 	dirs       previewDirectoryCopies
 	sourceCopy bool
 	modes      *previewModes
+	// base is the project path of the folder copyDir starts at, when a
+	// walk starts below the project root.
+	base string
 }
 
 type previewDirectoryCopies map[string]string
@@ -926,7 +929,7 @@ func (c previewCopier) copyDir(from, to string) error {
 				c.modes.keepDir(target, info.Mode().Perm())
 				return nil
 			}
-			if (c.detached && isPackagesDir(d.Name())) || (!c.detached && c.leavesOut(filepath.ToSlash(rel))) {
+			if (c.detached && isPackagesDir(d.Name())) || (!c.detached && c.leavesOut(filepath.ToSlash(filepath.Join(c.base, rel)))) {
 				return filepath.SkipDir
 			}
 			if copied, ok := c.dirs[path]; ok && copied != target {
@@ -1028,12 +1031,73 @@ func (c previewCopier) lockDir(from, to, path string, d fs.DirEntry) error {
 	if copied, ok := c.dirs[path]; !ok || copied != target {
 		return filepath.SkipDir
 	}
+	if err := c.copyNamedEntries(path, target, filepath.Join(c.base, rel)); err != nil {
+		return err
+	}
 	locked := info.Mode().Perm() &^ 0o444
 	if err := os.Chmod(target, locked); err != nil {
 		return adapters.TargetError(target, err)
 	}
 	c.modes.lock(target, locked)
 	return filepath.SkipDir
+}
+
+// copyNamedEntries copies into to the files of dir, a folder the user
+// may enter but not list, that an importer opens by name: a skill's
+// SKILL.md, the project's config and AGENTS.md, and each kept path
+// directly in dir. A reader of one in the copy then finds it, and a walk
+// of dir fails, as in the project.
+func (c previewCopier) copyNamedEntries(dir, to, rel string) error {
+	names := []string{"SKILL.md"}
+	prefix := filepath.ToSlash(rel) + "/"
+	if rel == "." {
+		prefix = ""
+	}
+	if dir == c.root {
+		names = append(names, config.ConfigFileName, config.LegacyConfigFileName, config.LocalOverrideFileName, "AGENTS.md")
+	}
+	for _, p := range c.keep.paths {
+		if name, ok := strings.CutPrefix(p, prefix); ok && name != "" && !strings.Contains(name, "/") && !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	for _, name := range names {
+		path := filepath.Join(dir, name)
+		info, err := os.Lstat(path)
+		if err != nil {
+			continue
+		}
+		target := filepath.Join(to, name)
+		switch {
+		case info.Mode()&fs.ModeSymlink != 0:
+			err = c.copySymlink(path, target, info)
+		case info.Mode().IsRegular():
+			err = c.copyFile(path, target, info)
+		case waitsOnOpen(info.Mode()) && !c.outside:
+			err = makePreviewPipe(target)
+		case info.IsDir():
+			err = c.copyNamedDir(path, target, filepath.Join(rel, name), info)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// copyNamedDir copies the folder path, found by name in a folder that
+// does not list, to target, as the walk would have: rel is its path in
+// the project, so the walk leaves out what it leaves out there.
+func (c previewCopier) copyNamedDir(path, target, rel string, info fs.FileInfo) error {
+	if _, copied := c.dirs[path]; copied || c.excludes(path) || (!c.detached && c.leavesOut(filepath.ToSlash(rel))) {
+		return nil
+	}
+	if err := os.MkdirAll(target, info.Mode().Perm()|0o700); err != nil {
+		return adapters.TargetError(target, err)
+	}
+	sub := c
+	sub.base = rel
+	return sub.copyDir(path, target)
 }
 
 // copyLockFile gives the copy an empty lock file with the project's
