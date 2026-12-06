@@ -59,8 +59,15 @@ func TestSyncUser_ApprovalsReviewWritesClaudeAutoModeAndRemovesIt(t *testing.T) 
 	if _, warnings, err := runUserAgentTest("--only", "claude"); err != nil {
 		t.Fatalf("sync with ask: %v\n%s", err, warnings)
 	}
+	if mode := claudeDefaultMode(t, path); mode != "default" {
+		t.Errorf("ask left permissions.defaultMode = %v", mode)
+	}
+	writeHomeApprovals(t, source, "")
+	if _, warnings, err := runUserAgentTest("--only", "claude"); err != nil {
+		t.Fatalf("sync without approvals: %v\n%s", err, warnings)
+	}
 	if got := readFile(t, path); got != handWrittenClaudeSettings {
-		t.Errorf("removing review left:\n%s", got)
+		t.Errorf("removing the mode left:\n%s", got)
 	}
 }
 

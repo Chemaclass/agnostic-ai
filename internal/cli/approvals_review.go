@@ -98,15 +98,26 @@ func (p *userPlan) loadPlanApprovals() error {
 }
 
 // approvalsReviewSetting adds the native reviewer key to want when the
-// home config sets review for target. A settings spec that sets the key
-// wins, and a value set outside agnostic-ai stays unowned: a different
-// one with a warning, the same one so removing review keeps it.
+// home config sets review for target, or sets ask explicitly for a tool
+// whose own default is auto mode: the key then holds the value that shows
+// prompts. A settings spec that sets the key wins, and a value set
+// outside agnostic-ai stays unowned: under review a different one with a
+// warning, under ask silently, the same one so removing the mode keeps it.
 func (p *userPlan) approvalsReviewSetting(target, path, format string, want []userSetting, previous map[string]any) ([]userSetting, map[string]any, error) {
 	reviewer, ok := nativeReviewers[target]
 	mode, from := homeToolMode(p.approvals, target)
-	if !ok || mode != config.ApprovalsReview {
+	if !ok {
 		return want, previous, nil
 	}
+	set := reviewer.value
+	switch {
+	case mode == config.ApprovalsReview:
+	case mode == config.ApprovalsAsk && reviewer.askValue != nil:
+		set = reviewer.askValue
+	default:
+		return want, previous, nil
+	}
+	asking := mode == config.ApprovalsAsk
 	for _, s := range want {
 		if settingsKeysOverlap(s.key, reviewer.key, format) || (reviewer.legacyKey != "" && settingsKeysOverlap(s.key, reviewer.legacyKey, format)) {
 			return want, previous, nil
@@ -145,7 +156,7 @@ func (p *userPlan) approvalsReviewSetting(target, path, format string, want []us
 		return want, previous, nil
 	}
 	if present && (!owned || !sameSetting(have, recorded)) {
-		if sameSetting(have, reviewer.value) {
+		if sameSetting(have, set) || asking {
 			return want, previous, nil
 		}
 		_, err := fmt.Fprintf(p.warn, "warning: %s: %s: review leaves %s = %s in %s, set outside agnostic-ai; %s stays off until you remove it\n",
@@ -155,7 +166,7 @@ func (p *userPlan) approvalsReviewSetting(target, path, format string, want []us
 		}
 		return want, previous, nil
 	}
-	return append(want, userSetting{target: target, key: reviewer.key, value: reviewer.value, field: from, source: filepath.Join(p.source, config.ConfigFileName)}), previous, nil
+	return append(want, userSetting{target: target, key: reviewer.key, value: set, field: from, source: filepath.Join(p.source, config.ConfigFileName)}), previous, nil
 }
 
 // reviewerState is a native reviewer key as the user settings file holds
@@ -257,6 +268,9 @@ func (rs reviewerState) notes(tool, mode, homeMode string) []string {
 	case mode != config.ApprovalsReview && rs.on && !rs.present && rs.noFolder:
 		// The tool has left no trace on this machine, so its default
 		// mode is not worth a note.
+	case mode != config.ApprovalsReview && rs.on && !rs.present && homeMode == config.ApprovalsAsk && r.askValue != nil:
+		notes = append(notes, fmt.Sprintf("%s is on %s while %s is unset in %s; run sync --scope user to write %s",
+			r.name, r.defaultOn, r.key, rs.path, settingsValueText(r.key, r.askValue)))
 	case mode != config.ApprovalsReview && rs.on && !rs.present:
 		notes = append(notes, fmt.Sprintf("%s is on %s while %s is unset in %s; to see prompts, set %s to %s in a home settings spec",
 			r.name, r.defaultOn, r.key, rs.path, askSettingKey(tool, r.key), settingsValueText(r.key, r.askValue)))
