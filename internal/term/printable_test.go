@@ -54,3 +54,25 @@ func TestEscapeJSON_KeepsTheValueAndLeavesNoRawControl(t *testing.T) {
 		t.Errorf("EscapeJSON changed plain text: %s", got)
 	}
 }
+
+// A carriage return before a line break stays raw only in text whose
+// every break is a Windows one and which holds no other control. A name
+// holding "\r\n" in other text, or beside an escape code, leaves no raw
+// carriage return (#4735).
+func TestPrintableLines_QuotesACarriageReturnThatIsNoLineEnding(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{in: "a\r\nb\r\n", want: "a\r\nb\r\n"},
+		{in: "line one\r\n\tline two\r\n", want: "line one\r\n\tline two\r\n"},
+		{in: "read .claude/rules/a\r\nb.md: open .claude/rules/a\r\nb.md: permission denied", want: "\"read .claude/rules/a\\r\"\n\"b.md: open .claude/rules/a\\r\"\nb.md: permission denied"},
+		{in: "refusing to read a\r\nb.md: it is a link", want: "\"refusing to read a\\r\"\nb.md: it is a link"},
+		{in: "read .claude/rules/a\r\nb\x1b[31mc.md: permission denied", want: "\"read .claude/rules/a\\r\"\n\"b\\x1b[31mc.md: permission denied\""},
+		{in: "two problems:\n  .agnostic-ai/rules/a\r\nb.md\n  other", want: "two problems:\n\"  .agnostic-ai/rules/a\\r\"\nb.md\n  other"},
+		{in: "a\r\nb\nc", want: "\"a\\r\"\nb\nc"},
+		{in: "trailing\r", want: "\"trailing\\r\""},
+	} {
+		got := PrintableLines(c.in)
+		if got != c.want {
+			t.Errorf("PrintableLines(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
