@@ -43,7 +43,7 @@ func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) map[string]any {
 		byEvent[event] = append(byEvent[event], definition)
 	}
 	notes.FieldNoOp(target, spec.KindHook, "failClosed", ignoredFailClosed,
-		"Qwen Code applies onFailure to synchronous command and HTTP hooks on PreToolUse, UserPromptSubmit, and PermissionRequest only")
+		"Qwen Code applies onFailure to synchronous command and HTTP hooks on PreToolUse, PostToolUse, PostToolBatch, UserPromptSubmit, UserPromptExpansion, PreCompact, PermissionRequest, and TodoCreated only")
 	out := map[string]any{}
 	for event, definitions := range byEvent {
 		out[event] = definitions
@@ -53,7 +53,7 @@ func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) map[string]any {
 
 // failureBlockEvents are where Qwen Code 0.29.4 turns a hook failure with
 // `onFailure: "block"` into a blocking decision.
-var failureBlockEvents = []string{"PreToolUse", "UserPromptSubmit", "PermissionRequest"}
+var failureBlockEvents = []string{"PreToolUse", "PostToolUse", "PostToolBatch", "UserPromptSubmit", "UserPromptExpansion", "PreCompact", "PermissionRequest", "TodoCreated"}
 
 // applyFailClosed writes `onFailure: "block"` on each command and HTTP
 // handler a portable `failClosed: true` produced, and returns how many

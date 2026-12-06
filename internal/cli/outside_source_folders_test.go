@@ -130,13 +130,14 @@ func TestSync_ReadsAnOutsideFolderTheLocalConfigAllows(t *testing.T) {
 }
 
 // A project in a subfolder of a larger repository reads a sibling folder
-// of that repository without any setting.
+// of that repository that Git tracks, without any setting.
 func TestSync_ReadsASiblingFolderOfTheSameRepository(t *testing.T) {
 	outsideSecret(t)
 	isolateGit(t)
 	repo := t.TempDir()
 	git(t, repo, "init", "-q")
 	writeFile(t, filepath.Join(repo, "shared", "rules", "sibling.md"), "Sibling rule.\n")
+	git(t, repo, "add", "shared")
 	root := filepath.Join(repo, "proj")
 	writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [claude]\nsources:\n  rules: ../shared/rules\n")
 	writeFile(t, filepath.Join(root, config.SourceBaseDir, "AGNOSTIC_AI.md"), "Project notes.\n")

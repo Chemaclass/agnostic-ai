@@ -177,8 +177,9 @@ func loadLayer(layer Layer, includes *includeBudget) (Bundle, error) {
 		if len(layer.Files) > 0 && l.ext == ".yaml" {
 			parse = layer.plannedParse(l.parse)
 		}
+		reads := readsOfKind(l.kind, l.ext)
 		if layer.RepoRoot != "" {
-			if err := config.CheckInsideRepository(layer.RepoRoot, dir); err != nil {
+			if err := config.CheckFolderInsideRepository(layer.RepoRoot, dir, reads); err != nil {
 				return Bundle{}, fmt.Errorf("load %s [%s]: %w", l.kind, layer.Name, err)
 			}
 		}
@@ -187,7 +188,7 @@ func loadLayer(layer Layer, includes *includeBudget) (Bundle, error) {
 			readRoots = []string{layer.ReadRoot}
 			if layer.LinkedSources {
 				for _, root := range []string{dir, layer.Root, filepath.Join(layer.ReadRoot, config.SourceBaseDir)} {
-					if layer.RepoRoot == "" || config.CheckInsideRepository(layer.RepoRoot, root) == nil {
+					if layer.RepoRoot == "" || config.CheckFolderInsideRepository(layer.RepoRoot, root, reads) == nil {
 						readRoots = append(readRoots, root)
 					}
 				}
@@ -399,6 +400,16 @@ func hasDotPathSegment(name string) bool {
 		}
 	}
 	return false
+}
+
+// readsOfKind names the files the walk of a kind reads: those with its
+// extension, and for skills and hooks every file, since a skill folder
+// copies its assets and a hook can run a script beside it.
+func readsOfKind(kind Kind, ext string) func(string) bool {
+	if kind == KindSkill || kind == KindHook {
+		return nil
+	}
+	return func(path string) bool { return filepath.Ext(path) == ext }
 }
 
 func walkDir(dir, ext string, kind Kind, parse func(string) (Entry, error), readRoots []string) ([]Entry, error) {

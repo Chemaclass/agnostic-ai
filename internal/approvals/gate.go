@@ -189,8 +189,9 @@ func Decide(r Request, policy Policy) Decision {
 // asksPerson reports a question tool of another route, such as
 // kiro:AskUserQuestion, qwen's ask_user_question or Codex's
 // request_user_input: an allow without an answer would leave the agent
-// with none. Qwen Code's docs name AskUserQuestion; no vendor of Codex,
-// Kiro, Qwen Code or Qoder documents a hook reply that carries an answer.
+// with none. Qwen Code's docs name ask_user_question and Qoder's name
+// AskUserQuestion; no vendor of Codex, Kiro, Qwen Code or Qoder documents a
+// hook reply that carries an answer.
 func asksPerson(call string) bool {
 	name := call[strings.LastIndexAny(call, ":.")+1:]
 	if i := strings.LastIndex(name, "__"); i >= 0 {

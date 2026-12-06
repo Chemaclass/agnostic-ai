@@ -99,13 +99,13 @@ Already have native files? Run `agnostic-ai import kimi` first. See [import and 
 - Run Kimi from your synced Git project root. Kimi's workspace trust choice controls project MCP loading.
 - Instructions load from the Git root down to the working directory. Kimi-specific and plain `AGENTS.md` instructions add together.
 - Agents and skills come from the nearest Git root, including linked worktrees.
-- Kimi's MCP file is relative to the session working directory. Launching from a subdirectory? Set `root-mcp-file` for a repository-root mirror.
+- From Kimi Code 2.9.0, the project MCP file is the repository-root `.kimi-code/mcp.json`, and a `.kimi-code/mcp.json` in a subdirectory is not read. Before 2.9.0 the file is relative to the session working directory: launching from a subdirectory? Set `root-mcp-file` for a repository-root mirror.
 
 {% <details summary="More limits: shared files, MCP merge, agent fields, commands"> %}
 - The uppercase `AGENTS.md` wins over `agents.md` in one directory.
 - Kimi-only projects use the branded path.
 - When a peer already writes plain `AGENTS.md`, Kimi shares that file and its scoped files. Rules must suit every reader. See [shared entry points](@/docs/configuration.md#entry-point-files).
-- Kimi merges the user MCP file, repository-root `.mcp.json`, then working-directory `.kimi-code/mcp.json`. Later same-name entries win. Sync writes only the branded project file by default.
+- Kimi merges the user MCP file, repository-root `.mcp.json`, then the project `.kimi-code/mcp.json` (the repository-root file from 2.9.0, the working-directory file before). Later same-name entries win. Sync writes only the branded project file by default.
 - Overrides change generated paths. Configure Kimi to find a relocated file. Skills stay at project root, and nested skill scopes are refused.
 - Agent `model`, `effort`, and `maxTurns` have no effect in this release and raise coverage notes. Portable `readonly` has no mapping.
 - Scoped tool rules such as `shell(git diff *)` stop sync.

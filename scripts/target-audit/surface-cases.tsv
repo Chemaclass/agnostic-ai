@@ -188,3 +188,5 @@ grok-project-workflows	grok	Write workflows as JavaScript modules in `.grok/work
 crush-project-plugins	crush	Put one in `~/.config/crush/plugins/`, or in `.crush/plugins/` to keep it to a project, and Crush loads it the next time it starts.	yes	signal:cap-crush-project-plugins
 copilot-subagent-instructions	copilot	Set `include-custom-instructions: true` in its frontmatter to opt in.	yes	signal:cap-copilot-subagent-instruction-opt-in
 pi-mcp-json-schema	pi	Add `"$schema": "https://pi.dev/schemas/mcp.schema.json"` to `mcp.json` for editor validation and completion.	yes	signal:cap-pi-mcp-json-schema
+kimi-subdirectory-mcp-file-not-read	kimi	Directories in the same git repository, including its worktrees, now belong to one project by default. `kimi -c` and the session picker no longer include sessions from desktop projects, and a `.kimi-code/mcp.json` in a subdirectory is no longer read.	yes	4824
+qwen-onfailure-block-events	qwen	`"block"` is evaluated only for synchronous command and HTTP hooks on `PreToolUse`, `PostToolUse`, `PostToolBatch`, `UserPromptSubmit`, `UserPromptExpansion`, `PreCompact`, `PermissionRequest`, and `TodoCreated`.	yes	4821

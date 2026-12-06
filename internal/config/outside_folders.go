@@ -17,9 +17,10 @@ import (
 const OutsideFoldersKey = "sync.allow-outside-folders"
 
 // CheckInsideRepository refuses path, a source folder or a file sync
-// reads for the project at root, when it resolves outside the top folder
-// of the project's Git work tree and outside every folder
-// agnostic-ai.local.yaml lists under OutsideFoldersKey: a cloned
+// reads for the project at root, when it resolves outside the project
+// folder and outside every folder agnostic-ai.local.yaml lists under
+// OutsideFoldersKey, unless it lies in the project's Git work tree and
+// the repository holding it tracks every file there: a cloned
 // repository can point a sources path, a linked spec folder or a linked
 // overlays folder at the user's own files, which sync would copy into
 // generated files. A repository cannot commit that list for the user, so
@@ -28,7 +29,15 @@ const OutsideFoldersKey = "sync.allow-outside-folders"
 // refused; when Git fails to name the top folder, a path outside the
 // project is. A path that does not exist is left to the read.
 func CheckInsideRepository(root, path string) error {
-	return checkInside(root, path, "read")
+	return checkInside(root, path, "read", nil)
+}
+
+// CheckFolderInsideRepository is CheckInsideRepository for a folder sync
+// reads only some files of: reads names a file sync would read there,
+// so a stray file such as .DS_Store, which sync never opens, does not
+// make the folder refused. A nil reads counts every file.
+func CheckFolderInsideRepository(root, path string, reads func(path string) bool) error {
+	return checkInside(root, path, "read", reads)
 }
 
 // CheckWriteInsideRepository is CheckInsideRepository for a folder a
@@ -36,10 +45,10 @@ func CheckInsideRepository(root, path string) error {
 // repository could otherwise have it plant files in the user's own
 // folders. A folder that does not exist yet is checked too.
 func CheckWriteInsideRepository(root, path string) error {
-	return checkInside(root, path, "write into")
+	return checkInside(root, path, "write into", nil)
 }
 
-func checkInside(root, path, verb string) error {
+func checkInside(root, path, verb string, reads func(string) bool) error {
 	write := verb != "read"
 	absRoot, err := filepath.Abs(root)
 	if err != nil {
@@ -65,13 +74,13 @@ func checkInside(root, path, verb string) error {
 				name = original
 			}
 		}
-		err := checkInsideRepository(verb, name, projectRoot, target, present)
+		err := checkInsideRepository(verb, name, projectRoot, target, present, reads)
 		if _, refused := errors.AsType[*LinkRefusal](err); refused {
 			return err
 		}
 		return nil
 	}
-	return checkInsideRepository(verb, path, absRoot, abs, !write)
+	return checkInsideRepository(verb, path, absRoot, abs, !write, reads)
 }
 
 // previewProjectPath returns the project path abs stands for when it lies
@@ -85,7 +94,7 @@ func previewProjectPath(abs string) (string, bool) {
 
 // checkInsideRepository is CheckInsideRepository for abs, named name in
 // a refusal. present leaves a path that does not exist to the read.
-func checkInsideRepository(verb, name, root, abs string, present bool) error {
+func checkInsideRepository(verb, name, root, abs string, present bool, reads func(string) bool) error {
 	real, _, err := resolvePath(abs, "")
 	if err != nil {
 		return refuseRead(name, "refusing to %s %s: %v", verb, name, err)
@@ -111,8 +120,18 @@ func checkInsideRepository(verb, name, root, abs string, present bool) error {
 	if err != nil {
 		return refuseRead(name, "refusing to %s %s: %v", verb, name, err)
 	}
-	if isWithin(realTop, real) {
+	inRepository := isWithin(realTop, real)
+	// A write lands where Git shows the new files; a read outside the
+	// project folder needs every file there tracked.
+	if inRepository && verb != "read" {
 		return nil
+	}
+	var untracked, holder string
+	if inRepository {
+		untracked, holder, err = untrackedBelow(real, reads)
+		if err == nil && holder != "" && untracked == "" {
+			return nil
+		}
 	}
 	allowed, note := outsideFolders(root)
 	for _, folder := range allowed {
@@ -125,7 +144,69 @@ func checkInsideRepository(verb, name, root, abs string, present bool) error {
 	if real != abs {
 		where = " leads to " + real + ", which is"
 	}
-	return refuseRead(name, "refusing to %s %s: it%s outside the Git repository at %s; if you trust %s, list it under %s in %s%s", verb, name, where, top, trustFolder(real, link), OutsideFoldersKey, LocalOverrideFileName, note)
+	trust := trustFolder(real, link)
+	if !inRepository {
+		return refuseRead(name, "refusing to %s %s: it%s outside the Git repository at %s; if you trust %s, list it under %s in %s%s", verb, name, where, top, trust, OutsideFoldersKey, LocalOverrideFileName, note)
+	}
+	if err != nil || holder == "" {
+		return refuseRead(name, "refusing to read %s: it leads to %s, outside the project folder, and Git could not say whether its repository tracks it; fix this Git error, or if you trust %s, list it under %s in %s: %v", name, real, trust, OutsideFoldersKey, LocalOverrideFileName, err)
+	}
+	return untrackedRefusal(name, where, holder, untracked, trust, note)
+}
+
+func untrackedRefusal(name, where, holder, untracked, trust, note string) error {
+	return refuseRead(name, "refusing to read %s: it%s outside the project folder, and the repository at %s does not track %s; if you trust %s, list it under %s in %s, or commit the files there%s", name, where, holder, untracked, trust, OutsideFoldersKey, LocalOverrideFileName, note)
+}
+
+// untrackedBelow returns the innermost repository holding real and the
+// first path at or below real its index does not hold, so a file outside
+// the project folder loads only when its repository tracks it: a project
+// inside a home folder kept in Git could otherwise name the user's
+// untracked files. Git is asked about the names the disk lists, so a
+// path spelled in another letter case is judged as the file it opens. A
+// path that does not exist yet, as a folder a preview plans, is
+// untracked. The personal folder inside a spec folder is left to its own
+// layer's check. holder is empty when no work tree holds real.
+func untrackedBelow(real string, reads func(string) bool) (untracked, holder string, err error) {
+	info, statErr := os.Stat(real)
+	dir := real
+	switch {
+	case statErr != nil:
+		dir, _ = existingAbove(real)
+		if dir == "" {
+			return "", "", statErr
+		}
+	case !info.IsDir():
+		dir = filepath.Dir(real)
+	}
+	dir = diskSpelling(dir)
+	top, found, err := gitquery.RepositoryTop(dir)
+	if !found || err != nil {
+		return "", "", err
+	}
+	realTop, _, err := resolvePath(top, "")
+	if err != nil || !isWithin(realTop, dir) {
+		return "", "", err
+	}
+	switch {
+	case statErr != nil:
+		return real, realTop, nil
+	case !info.IsDir():
+		tracked, err := gitquery.TrackedOnDisk(real)
+		if err != nil || tracked {
+			return "", realTop, err
+		}
+		return real, realTop, nil
+	}
+	personal := filepath.Join(dir, "local")
+	skip := func(path string, isDir bool) bool {
+		if filepath.Base(dir) == SourceBaseDir && pathWithin(personal, path) {
+			return true
+		}
+		return !isDir && reads != nil && !reads(path)
+	}
+	untracked, err = gitquery.FirstUntracked(realTop, dir, skip)
+	return untracked, realTop, err
 }
 
 // trustFolder is the folder a refusal of real asks the user to list: the
