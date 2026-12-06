@@ -376,8 +376,8 @@ func importCopilotInstructions(src, root string, sources config.Sources) (copilo
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}
-		if path != src && config.GitDirName(d.Name()) {
-			return skipCloneHistory(d.IsDir())
+		if path != src && leftOutOfImport(d.Name(), d.IsDir()) {
+			return skipLeftOut(d.IsDir())
 		}
 		if d.IsDir() || !strings.HasSuffix(d.Name(), copilotInstructionSuffix) {
 			return nil

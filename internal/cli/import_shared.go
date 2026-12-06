@@ -209,7 +209,7 @@ func walkToolFiles(root, tool string, visit func(rel string, data func() ([]byte
 			}
 			rel = filepath.ToSlash(rel)
 			if d.IsDir() {
-				if importRuntimeDir(tool, rel) {
+				if importRuntimeDir(tool, rel) || isPackagesDir(d.Name()) {
 					return fs.SkipDir
 				}
 				return nil

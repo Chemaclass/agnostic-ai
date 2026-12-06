@@ -329,7 +329,7 @@ func importKimiAgents(root, dir, dst string) error {
 			if err != nil {
 				return fmt.Errorf("%s: %w", path, err)
 			}
-			if rel != "." && strings.Count(filepath.ToSlash(rel), "/")+1 > 8 {
+			if rel != "." && (isPackagesDir(d.Name()) || strings.Count(filepath.ToSlash(rel), "/")+1 > 8) {
 				return fs.SkipDir
 			}
 			return nil
