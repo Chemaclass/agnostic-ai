@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
@@ -138,6 +139,9 @@ func (s *Session) CreateRepoMemoryStore(cfg *config.Config, dir string, dryRun b
 		return nil
 	}
 	if SkipsWriteOutside(dir) {
+		if err := atomicfile.CheckMkdirAll(dir); err != nil {
+			return fmt.Errorf("%s: %w", dir, err)
+		}
 		if _, err := os.Stat(dir); err != nil {
 			NoteSkippedWrite(SkippedWrite{Path: dir})
 		}

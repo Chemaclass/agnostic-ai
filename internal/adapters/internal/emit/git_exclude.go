@@ -20,7 +20,14 @@ func ExcludeFromGit(pattern string) error {
 	if !ok {
 		return nil
 	}
+	edit := func(content string) string {
+		updated, _ := WithGitExclusion([]byte(content), pattern)
+		return string(updated)
+	}
 	if SkipsWriteOutside(path) {
+		if err := gitexclude.CheckUpdate(path, edit); err != nil {
+			return err
+		}
 		data, err := os.ReadFile(path)
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
@@ -30,10 +37,7 @@ func ExcludeFromGit(pattern string) error {
 		}
 		return nil
 	}
-	return gitexclude.Update(path, func(content string) string {
-		updated, _ := WithGitExclusion([]byte(content), pattern)
-		return string(updated)
-	})
+	return gitexclude.Update(path, edit)
 }
 
 // WithGitExclusion returns info/exclude content holding pattern, and

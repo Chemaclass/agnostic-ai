@@ -153,3 +153,39 @@ func update(path string, edit func(string) string) error {
 	}
 	return nil
 }
+
+// CheckUpdate returns the error Update(path, edit) would return for want
+// of permission, and changes nothing: it creates no folder and no lock
+// file, and writes nothing.
+func CheckUpdate(path string, edit func(string) string) error {
+	dir := filepath.Dir(path)
+	lockPath, err := filepath.Abs(filepath.Join(dir, "agnostic-ai-exclude.lock"))
+	if err != nil {
+		return fmt.Errorf("lock path %s: %w", path, err)
+	}
+	if err := atomicfile.CheckMkdirAll(dir); err != nil {
+		return fmt.Errorf("create %s: %w", dir, err)
+	}
+	if _, err := os.Stat(dir); err != nil {
+		// Update creates the folder, which then takes the lock and the file.
+		return nil
+	}
+	if lock, err := os.OpenFile(lockPath, os.O_RDWR, 0); err == nil {
+		_ = lock.Close()
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("%s: %w", lockPath, err)
+	} else if err := atomicfile.CheckCreate(lockPath); err != nil {
+		return fmt.Errorf("%s: %w", lockPath, err)
+	}
+	existing, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("read %s: %w", path, err)
+	}
+	if edit(string(existing)) == string(existing) {
+		return nil
+	}
+	if err := atomicfile.CheckWrite(path, 0o644); err != nil {
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	return nil
+}

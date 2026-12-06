@@ -14,6 +14,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
@@ -352,6 +353,9 @@ func (s *Session) CreateHandoffStore(dir string, dryRun bool) error {
 		return nil
 	}
 	if SkipsWriteOutside(dir) {
+		if err := atomicfile.CheckMkdirAll(dir); err != nil {
+			return fmt.Errorf("%s: %w", dir, err)
+		}
 		NoteSkippedWrite(SkippedWrite{Path: dir})
 		return nil
 	}
