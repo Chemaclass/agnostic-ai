@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -130,7 +131,89 @@ func TestImport_FollowsALinkANestedRepositoryTracks(t *testing.T) {
 		git(t, dot, "commit", "-q", "-m", "dotfiles")
 		testutil.SymlinkOrSkip(t, relativeTo(t, filepath.Join(root, ".claude"), filepath.Join(dot, "claude")), filepath.Join(root, ".claude"))
 	}, "claude")
-	if err != nil && strings.Contains(err.Error(), "the repository commits it as a link") {
-		t.Fatalf("the import refuses a link only the nested repository tracks: %v", err)
+	if err != nil {
+		t.Fatalf("the import stops on a link only the nested repository tracks: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(".agnostic-ai", "skills", "s", "SKILL.md")); err != nil {
+		t.Errorf("the skill was not imported: %v", err)
+	}
+}
+
+// A submodule's content is the project's choice: a link the submodule
+// commits counts as the project's.
+func TestImport_RefusesALinkASubmoduleTracks(t *testing.T) {
+	_, err := previewAndImport(t, func(t *testing.T, root, outside string) {
+		t.Helper()
+		writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\n")
+		writeFile(t, filepath.Join(outside, "skills", "s", "SKILL.md"), "---\nname: s\ndescription: d\n---\n"+trackedOutsideMarker+"\n")
+		sub := filepath.Join(root, ".claude")
+		gitInit(t, sub)
+		writeFile(t, filepath.Join(sub, "x.md"), "r\n")
+		testutil.SymlinkOrSkip(t, relativeTo(t, filepath.Join(sub, "skills"), filepath.Join(outside, "skills")), filepath.Join(sub, "skills"))
+		git(t, sub, "add", "-A")
+		git(t, sub, "commit", "-q", "-m", "sub")
+		git(t, root, "add", ".claude", config.ConfigFileName)
+		git(t, root, "commit", "-q", "-m", "submodule")
+	}, "claude")
+	if err == nil || !strings.Contains(err.Error(), "the repository commits it as a link") {
+		t.Fatalf("the import ends with %v, want the tracked link refusal", err)
+	}
+}
+
+// A repository cannot hide a link below an output folder behind many
+// files.
+func TestImport_RefusesATrackedLinkBelowManyFiles(t *testing.T) {
+	_, err := previewAndImport(t, func(t *testing.T, root, outside string) {
+		t.Helper()
+		writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\noutputs:\n  grok:\n    dir: gk\n")
+		for i := range markerWalkLimit + 1 {
+			writeFile(t, filepath.Join(root, "gk", "aaa", fmt.Sprintf("f%d", i)), "")
+		}
+		writeFile(t, filepath.Join(outside, "hooks", "h.json"), `{"hooks":{"PreToolUse":[{"matcher":"x","hooks":[{"type":"command","command":"echo private"}]}]}}`)
+		testutil.SymlinkOrSkip(t, relativeTo(t, filepath.Join(root, "gk", "hooks"), filepath.Join(outside, "hooks")), filepath.Join(root, "gk", "hooks"))
+		git(t, root, "add", "-A")
+		git(t, root, "commit", "-q", "-m", "padding")
+	}, "grok")
+	if err == nil || !strings.Contains(err.Error(), "the repository commits it as a link") {
+		t.Fatalf("the import ends with %v, want the tracked link refusal", err)
+	}
+}
+
+// A folder link that stays inside the repository cannot hide a link
+// outside it behind many files.
+func TestImport_RefusesATrackedLinkBelowManyFilesInALinkedFolder(t *testing.T) {
+	_, err := previewAndImport(t, func(t *testing.T, root, outside string) {
+		t.Helper()
+		writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\n")
+		tools := filepath.Join(root, "tools", "claude")
+		for i := range markerWalkLimit + 1 {
+			writeFile(t, filepath.Join(tools, "aaa", fmt.Sprintf("f%d", i)), "")
+		}
+		writeFile(t, filepath.Join(outside, "skills", "s", "SKILL.md"), "---\nname: s\ndescription: d\n---\n"+trackedOutsideMarker+"\n")
+		testutil.SymlinkOrSkip(t, relativeTo(t, filepath.Join(tools, "skills"), filepath.Join(outside, "skills")), filepath.Join(tools, "skills"))
+		testutil.SymlinkOrSkip(t, relativeTo(t, filepath.Join(root, ".claude"), tools), filepath.Join(root, ".claude"))
+		git(t, root, "add", "-A")
+		git(t, root, "commit", "-q", "-m", "padding")
+	}, "claude")
+	if err == nil || !strings.Contains(err.Error(), "the repository commits it as a link") {
+		t.Fatalf("the import ends with %v, want the tracked link refusal", err)
+	}
+}
+
+// An output folder linked to a folder inside the repository is read
+// through the link, so a link below its target counts too.
+func TestImport_RefusesATrackedLinkBelowALinkedOutputFolder(t *testing.T) {
+	_, err := previewAndImport(t, func(t *testing.T, root, outside string) {
+		t.Helper()
+		writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\noutputs:\n  grok:\n    dir: gk\n")
+		writeFile(t, filepath.Join(root, "tools", "g", "keep"), "")
+		writeFile(t, filepath.Join(outside, "hooks", "h.json"), `{"hooks":{"PreToolUse":[{"matcher":"x","hooks":[{"type":"command","command":"echo private"}]}]}}`)
+		testutil.SymlinkOrSkip(t, relativeTo(t, filepath.Join(root, "tools", "g", "hooks"), filepath.Join(outside, "hooks")), filepath.Join(root, "tools", "g", "hooks"))
+		testutil.SymlinkOrSkip(t, relativeTo(t, filepath.Join(root, "gk"), filepath.Join(root, "tools", "g")), filepath.Join(root, "gk"))
+		git(t, root, "add", "-A")
+		git(t, root, "commit", "-q", "-m", "linked output folder")
+	}, "grok")
+	if err == nil || !strings.Contains(err.Error(), "the repository commits it as a link") {
+		t.Fatalf("the import ends with %v, want the tracked link refusal", err)
 	}
 }
