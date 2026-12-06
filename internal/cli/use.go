@@ -830,6 +830,9 @@ func replaceStateFile(root string, state syncStateFile) error {
 	if err := config.CheckBookkeepingPath(root, p); err != nil {
 		return err
 	}
+	if err := adapters.RefuseWriteOutsideCopy(p); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return fmt.Errorf("%s: %w", filepath.Dir(p), err)
 	}

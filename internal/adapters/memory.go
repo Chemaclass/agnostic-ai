@@ -223,6 +223,12 @@ func SkipWritesOutsideProject() (restore func()) { return emit.SkipWritesOutside
 // folder.
 func SkipsWriteOutside(path string) bool { return emit.SkipsWriteOutside(path) }
 
+// RefuseWriteOutsideCopy re-exports emit.RefuseWriteOutsideCopy.
+func RefuseWriteOutsideCopy(path string) error { return emit.RefuseWriteOutsideCopy(path) }
+
+// RefuseRemoveOutsideCopy re-exports emit.RefuseRemoveOutsideCopy.
+func RefuseRemoveOutsideCopy(path string) error { return emit.RefuseRemoveOutsideCopy(path) }
+
 // SkippedWrite re-exports emit.SkippedWrite.
 type SkippedWrite = emit.SkippedWrite
 
