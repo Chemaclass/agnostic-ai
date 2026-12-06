@@ -42,7 +42,7 @@ func captureGrokHookScripts(src, dst string) error {
 		if !info.Mode().IsRegular() {
 			return nil
 		}
-		data, err := os.ReadFile(path)
+		data, err := readRegular(path)
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}

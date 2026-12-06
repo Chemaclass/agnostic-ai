@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
-	"os"
 	"path"
 	"path/filepath"
 	"strings"
@@ -69,7 +68,7 @@ func (n *claudeHookNamer) name(event, matcher, label string, seed []string, fiel
 }
 
 func (n *claudeHookNamer) heldByOtherHook(name, event, matcher string, fields map[string]any) bool {
-	raw, err := os.ReadFile(filepath.Join(n.dstDir, name+".yaml"))
+	raw, err := readRegular(filepath.Join(n.dstDir, name+".yaml"))
 	if err != nil {
 		return false
 	}

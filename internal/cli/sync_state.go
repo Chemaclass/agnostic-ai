@@ -156,7 +156,7 @@ func readStateFile(projectRoot string) syncStateFile {
 	return readLedger(projectRoot).state
 }
 
-var readStateBytes = os.ReadFile
+var readStateBytes = readRegular
 
 // emitAdapter is the entry point every render and write here takes, so a
 // test can count renders per target. A refusal names the spec file a
@@ -184,7 +184,7 @@ func readLedger(root string) ledgerSnapshot {
 	}
 	data, err := readStateBytes(l.path)
 	if err != nil {
-		l.readErr = err
+		l.readErr = config.ReadError(l.path, err)
 		return l
 	}
 	l.state, l.parseErr = decodeLedger(root, l.path, data)
@@ -349,7 +349,7 @@ func priorStateFile() syncStateFile {
 // exists but cannot be read or parsed, for a caller about to write it.
 func readStateFileStrict(projectRoot string) (syncStateFile, error) {
 	p := stateFilePath(projectRoot)
-	data, err := os.ReadFile(p)
+	data, err := readRegular(p)
 	if errors.Is(err, fs.ErrNotExist) {
 		return syncStateFile{}, nil
 	}
@@ -400,7 +400,7 @@ func recordOutputSums(projectRoot string, sums map[string]string) error {
 		return nil
 	}
 	p := stateFilePath(projectRoot)
-	data, err := os.ReadFile(p)
+	data, err := readRegular(p)
 	if err != nil {
 		return nil
 	}

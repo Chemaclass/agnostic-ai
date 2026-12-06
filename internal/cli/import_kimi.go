@@ -113,7 +113,7 @@ func importFromKimi(root string, src config.Sources, cfg *config.Config) error {
 			return err
 		}
 	} else if !os.IsNotExist(err) {
-		return err
+		return config.ReadError(main, err)
 	}
 	tree := importTreeFor(root)
 	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
@@ -195,7 +195,7 @@ func importKimiFlatSkills(root, skills, dst string, fields specFields, seen map[
 		if !regularFileInside(root, path) {
 			return fmt.Errorf("%s: skill must be a regular file inside the project", path)
 		}
-		data, err := os.ReadFile(path)
+		data, err := readRegular(path)
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}
@@ -340,7 +340,7 @@ func importKimiAgents(root, dir, dst string) error {
 		if !regularFileInside(root, path) {
 			return fmt.Errorf("%s: agent must be a regular file inside the project", path)
 		}
-		data, err := os.ReadFile(path)
+		data, err := readRegular(path)
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -41,7 +40,7 @@ func importCursorReviews(root string, src config.Sources) (int, error) {
 	count := 0
 	for _, dir := range dirs {
 		path := filepath.Join(dir.path, cursorReviewFile)
-		data, err := os.ReadFile(path)
+		data, err := readRegular(path)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}

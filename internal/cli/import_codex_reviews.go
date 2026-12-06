@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -151,7 +150,7 @@ func reviewSpecExists(dir, scope, body string) (bool, error) {
 		if d.IsDir() || filepath.Ext(p) != ".md" {
 			return nil
 		}
-		data, err := os.ReadFile(p)
+		data, err := readRegular(p)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", p, err)
 		}
