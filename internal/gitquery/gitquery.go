@@ -520,6 +520,17 @@ func IgnoredOrFail(root, path string) (bool, error) {
 		}
 	}
 	dir := absKey(root)
+	abs := path
+	if !filepath.IsAbs(abs) {
+		abs = filepath.Join(dir, filepath.FromSlash(path))
+	}
+	if project, text, ok := plannedFor(filepath.Clean(abs)); ok {
+		folder := strings.HasSuffix(path, "/") || strings.HasSuffix(path, string(filepath.Separator))
+		r := ignored.get(dir+"\x00"+path+"\x00"+string(text), func() ignoredResult {
+			return ignoredWithPlan(dir, filepath.Clean(abs), folder, project, text)
+		})
+		return r.ignored, r.err
+	}
 	r := ignored.get(dir+"\x00"+path, func() ignoredResult {
 		return ignoredFresh(dir, path)
 	})
@@ -602,6 +613,10 @@ func PrimeIgnored(paths []string) {
 		}
 		key := absKey(filepath.Dir(path)) + "\x00" + asked
 		if _, dup := keyOf[asked]; dup || ignored.has(key) {
+			continue
+		}
+		if _, _, planned := plannedFor(filepath.Clean(asked)); planned {
+			// Asked one at a time, with the .gitignore the copy holds.
 			continue
 		}
 		repo, ok := workTreeHolding(filepath.Dir(asked))

@@ -181,6 +181,83 @@ func TestUseDryRun_StopsOnASpecLinkTheRealRunRefuses(t *testing.T) {
 	}
 }
 
+// The real use writes its fixed runtime lines into .gitignore before it
+// loads the specs, so Git then ignores what they name. The preview asks
+// Git with those lines too, and ends as the real run does. The real
+// import writes them first as well (#4603).
+func TestDryRun_AsksGitWithTheGitignoreLinesTheRealRunWritesFirst(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("file links need privileges on Windows")
+	}
+	rule := func(target string) func(t *testing.T, root string) {
+		return func(t *testing.T, root string) {
+			t.Helper()
+			writeFile(t, filepath.Join(root, filepath.FromSlash(target)), linkedMarker+"\n")
+			link := filepath.Join(root, ".agnostic-ai/rules/t.md")
+			testutil.SymlinkOrSkip(t, relativeTo(t, link, filepath.Join(root, filepath.FromSlash(target))), link)
+			git(t, root, "add", "-f", ".agnostic-ai/rules/t.md")
+		}
+	}
+	cases := []struct {
+		name string
+		// block is the managed .gitignore block the project already has.
+		block bool
+		build func(t *testing.T, root string)
+	}{
+		{name: "link into .agnostic-ai/local", build: rule(".agnostic-ai/local/notes.md")},
+		{name: "link into .agnostic-ai/packs", build: rule(".agnostic-ai/packs/notes.md")},
+		{name: "link to the command lock", build: rule(".agnostic-ai/.command-lock")},
+		{name: "review including a local file", build: func(t *testing.T, root string) {
+			t.Helper()
+			writeFile(t, filepath.Join(root, ".agnostic-ai/local/inc.md"), linkedMarker+"\n")
+			writeFile(t, filepath.Join(root, ".agnostic-ai/reviews/rev.md"), "---\nname: rev\ndescription: Review code\n---\n@.agnostic-ai/local/inc.md\n")
+		}},
+		{name: "local rule linked to an ignored file", build: func(t *testing.T, root string) {
+			t.Helper()
+			writeFile(t, filepath.Join(root, ".gitignore"), "ignored/\n")
+			writeFile(t, filepath.Join(root, "ignored/x.md"), linkedMarker+"\n")
+			link := filepath.Join(root, ".agnostic-ai/local/rules/x.md")
+			testutil.SymlinkOrSkip(t, relativeTo(t, link, filepath.Join(root, "ignored/x.md")), link)
+		}},
+		{name: "link into .agnostic-ai/local, block already there", block: true, build: rule(".agnostic-ai/local/notes.md")},
+	}
+	for _, command := range []string{"use", "import"} {
+		for _, tc := range cases {
+			t.Run(command+"/"+tc.name, func(t *testing.T) {
+				var errs [2]string
+				for i, args := range [][]string{{command, "claude", "--dry-run"}, {command, "claude"}} {
+					root, home := useDryRunProject(t)
+					silence(t)
+					gitInit(t, root)
+					writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [codex]\n")
+					writeFile(t, filepath.Join(root, ".agnostic-ai/AGNOSTIC_AI.md"), "# P\n")
+					tc.build(t, root)
+					if tc.block {
+						writeFile(t, filepath.Join(root, ".gitignore"), withRuntimeIgnores(""))
+					}
+					before := useStateSnapshot(t, root, home)
+					out, err := useOutput(t, args...)
+					if note, ok := errors.AsType[*useRollbackNote](err); ok {
+						err = note.err
+					}
+					if err != nil {
+						errs[i] = rootless(err.Error(), root, root)
+					}
+					if i == 0 {
+						assertUnchanged(t, before, useStateSnapshot(t, root, home))
+						if err != nil && strings.Contains(out+err.Error(), linkedMarker) {
+							t.Errorf("the preview prints the refused file's text:\n%s\n%v", out, err)
+						}
+					}
+				}
+				if errs[0] != errs[1] {
+					t.Errorf("the dry run ends with %q, the real run with %q", errs[0], errs[1])
+				}
+			})
+		}
+	}
+}
+
 // A review's `@path` line naming a file Git ignores is read during the
 // spec load, so the preview asks Git about the file in the project, as
 // the real run does (#4591).
