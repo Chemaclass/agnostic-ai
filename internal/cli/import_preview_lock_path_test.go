@@ -8,15 +8,16 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 // The real run takes the project lock first and refuses a lock file it
-// would write through a link. The preview copy holds a fresh lock file
+// would write through a link or cannot lock. The preview copy holds a fresh lock file
 // in a plain folder, so the preview checks the project's path (#4707).
-func TestPreviews_RefuseALinkedLockPathAsTheRealRunDoes(t *testing.T) {
+func TestPreviews_RefuseALockPathAsTheRealRunDoes(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		build func(t *testing.T, root string)
@@ -26,6 +27,17 @@ func TestPreviews_RefuseALinkedLockPathAsTheRealRunDoes(t *testing.T) {
 			writeFile(t, filepath.Join(root, ".agnostic-ai", "AGNOSTIC_AI.md"), "# Notes\n")
 			writeFile(t, filepath.Join(filepath.Dir(root), "out", "lk"), "")
 			testutil.SymlinkOrSkip(t, filepath.Join("..", "..", "out", "lk"), filepath.Join(root, ".agnostic-ai", projectLockName))
+		}},
+		{name: "lock path a folder", build: func(t *testing.T, root string) {
+			t.Helper()
+			mkdirAll(t, filepath.Join(root, ".agnostic-ai", projectLockName))
+		}},
+		{name: "lock path a pipe", build: func(t *testing.T, root string) {
+			t.Helper()
+			mkdirAll(t, filepath.Join(root, ".agnostic-ai"))
+			if err := syscall.Mkfifo(filepath.Join(root, ".agnostic-ai", projectLockName), 0o600); err != nil {
+				t.Skip(err)
+			}
 		}},
 		{name: "spec folder a link to a folder that is not one", build: func(t *testing.T, root string) {
 			t.Helper()
@@ -92,12 +104,21 @@ func TestPreviews_RefuseALinkedLockPathAsTheRealRunDoes(t *testing.T) {
 	}
 }
 
-// lockTarget reads what the project's lock path holds, through links.
+// lockTarget reads what the project's lock path holds, through links,
+// without opening one that is not a file.
 func lockTarget(t *testing.T, root string) string {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(root, ".agnostic-ai", projectLockName))
+	path := filepath.Join(root, ".agnostic-ai", projectLockName)
+	info, err := os.Stat(path)
 	if err != nil {
 		return "missing"
+	}
+	if !info.Mode().IsRegular() {
+		return info.Mode().String()
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err.Error()
 	}
 	return string(data)
 }
