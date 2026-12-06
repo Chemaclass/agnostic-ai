@@ -81,3 +81,31 @@ func chdirHelper(t *testing.T, dir string) {
 	t.Helper()
 	t.Chdir(dir)
 }
+
+// A Git file in an overlay folder, as a submodule or a linked worktree
+// leaves, is no helper: restore leaves it out and restores the rest
+// (#4776).
+func TestRestoreHelperFiles_LeavesOutAGitFile(t *testing.T) {
+	sess := NewSession()
+	dir := t.TempDir()
+	chdirHelper(t, dir)
+
+	overlay := filepath.Join(agnosticOverlayDir, "claude")
+	if err := os.MkdirAll(overlay, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{"README.md": "# helper\n", ".git": "gitdir: /nowhere\n"} {
+		if err := os.WriteFile(filepath.Join(overlay, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := sess.RestoreHelperFiles(NewHelperOverlays("claude"), false); err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(".claude", "README.md")); err != nil {
+		t.Errorf("helper file not restored: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(".claude", ".git")); err == nil {
+		t.Error("restore wrote the Git file into the tool folder")
+	}
+}
