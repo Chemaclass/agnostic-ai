@@ -140,7 +140,7 @@ func importRulesDirectoryWith(root, srcDir string, src config.Sources, opts rule
 			if !strings.HasSuffix(d.Name(), ".md") {
 				return nil
 			}
-			data, err = os.ReadFile(path)
+			data, err = readRegular(path)
 		}
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil
@@ -258,7 +258,7 @@ func withScopedRuleKeys(opts rulesDirImportOpts, meta map[string]any, dst string
 	if opts.NativeTarget != "" && opts.NativeTarget != importScopeTarget || importScopeTarget == "" {
 		return opts
 	}
-	existing, err := os.ReadFile(dst)
+	existing, err := readRegular(dst)
 	if err != nil {
 		return opts
 	}

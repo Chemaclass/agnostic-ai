@@ -133,7 +133,7 @@ func cursorWorkspaceCopies(root, dstDir string) map[string]flatWorkspaceCopy {
 	copies := map[string]flatWorkspaceCopy{}
 	realRoot := realPath(root)
 	for name, source := range flatSkillPaths(dstDir, "") {
-		data, err := os.ReadFile(source)
+		data, err := readRegular(source)
 		if err != nil {
 			continue
 		}
@@ -220,7 +220,7 @@ func importFlatMarkdownFilesAt(src, dstDir string, fields specFields, transform 
 			continue
 		}
 		srcPath := filepath.Join(src, e.Name())
-		data, err := os.ReadFile(srcPath)
+		data, err := readRegular(srcPath)
 		if err != nil {
 			return count, fmt.Errorf("read %s: %w", srcPath, err)
 		}
@@ -267,7 +267,7 @@ func importCursorRules(root, dstDir string) (int, error) {
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}
-		data, err := os.ReadFile(path)
+		data, err := readRegular(path)
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}
@@ -320,7 +320,7 @@ const cursorLegacyRuleName = "cursorrules"
 // rule named after the file. No-op when the file is absent.
 func importCursorLegacyRules(root, dstDir string) (int, error) {
 	path := filepath.Join(root, cursorLegacyRulesFile)
-	data, err := os.ReadFile(path)
+	data, err := readRegular(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
 	}

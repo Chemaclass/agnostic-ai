@@ -145,11 +145,11 @@ func preflightRulesDirs(root, rulesDir string, scopes []string) error {
 				continue
 			}
 			p := filepath.Join(full, entry.Name())
-			f, err := os.Open(p)
-			if err != nil {
+			if _, err := readRegular(p); config.NamesFile(err) {
+				return config.ReadError(p, err)
+			} else if err != nil {
 				return fmt.Errorf("preflight %s: %w", p, err)
 			}
-			_ = f.Close()
 		}
 	}
 	return nil

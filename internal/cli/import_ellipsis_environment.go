@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
-	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -182,7 +181,7 @@ func ellipsisEnvironmentFiles(root string, cfg *config.Config) ([]nativeEllipsis
 	slices.Sort(rels)
 	var out []nativeEllipsisEnvironment
 	for _, rel := range rels {
-		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
+		data, err := readRegular(filepath.Join(root, filepath.FromSlash(rel)))
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}

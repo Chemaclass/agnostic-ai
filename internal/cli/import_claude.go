@@ -537,7 +537,7 @@ func flatCommandSpecs(dir string) map[string]flatCommandSpec {
 			continue
 		}
 		path := filepath.Join(dir, e.Name())
-		data, err := os.ReadFile(path)
+		data, err := readRegular(path)
 		if err != nil {
 			continue
 		}
@@ -605,7 +605,7 @@ func copyMarkdownFile(src, dst string) error {
 // copyMarkdownFileNamed is copyMarkdownFile that sets the spec's `name`
 // to name when it is not empty.
 func copyMarkdownFileNamed(src, dst, name string) error {
-	data, err := os.ReadFile(src)
+	data, err := readRegular(src)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil
@@ -617,7 +617,7 @@ func copyMarkdownFileNamed(src, dst, name string) error {
 	if name != "" {
 		out = withSpecName(out, name)
 	}
-	existing, err := os.ReadFile(dst)
+	existing, err := readRegular(dst)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("read %s: %w", dst, err)
 	}

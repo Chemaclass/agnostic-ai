@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 
@@ -107,11 +106,11 @@ func splitLines(s string) []string {
 // frontmatter and body are byte-identical, or when either file lacks
 // frontmatter.
 func mergeSkillBodies(claudePath, codexPath string) error {
-	claudeData, err := os.ReadFile(claudePath)
+	claudeData, err := readRegular(claudePath)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", claudePath, err)
 	}
-	codexData, err := os.ReadFile(codexPath)
+	codexData, err := readRegular(codexPath)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", codexPath, err)
 	}

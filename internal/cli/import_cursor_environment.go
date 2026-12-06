@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -48,7 +47,7 @@ func importCursorEnvironment(root string, src config.Sources) (int, error) {
 		}
 	}
 	path := filepath.Join(root, cursorEnvironmentFile)
-	data, err := os.ReadFile(path)
+	data, err := readRegular(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
 	}

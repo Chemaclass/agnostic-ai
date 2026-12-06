@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
-	"os"
 	"path/filepath"
 
 	"go.yaml.in/yaml/v3"
@@ -116,7 +115,7 @@ func importSettingsHatch(doc, native map[string]any, dstDir string, shape portab
 	hatchName := "x-" + shape.target
 	own := filepath.Join(dstDir, shape.target+".yaml")
 	hatch := map[string]any{}
-	data, err := os.ReadFile(own)
+	data, err := readRegular(own)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("read %s: %w", own, err)
 	}

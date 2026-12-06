@@ -109,12 +109,12 @@ func runImportUser(cmd *cobra.Command, args []string, dryRun bool) error {
 		if err != nil {
 			return err
 		}
-		data, err := os.ReadFile(path)
+		data, err := readRegular(path)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}
 		dst := filepath.Join(source, rel)
-		existing, readErr := os.ReadFile(dst)
+		existing, readErr := readRegular(dst)
 		switch {
 		case filepath.ToSlash(rel) == userImportSettingsSpec && voiceUpdate != nil:
 			if err := voiceUpdate.before.check(dst); err != nil {
@@ -253,7 +253,7 @@ func stageUserSettings(home, source, stage string, targets []string, have []spec
 			continue
 		}
 		path := g.path(home, f.path)
-		data, err := os.ReadFile(path)
+		data, err := readRegular(path)
 		if os.IsNotExist(err) {
 			continue
 		}
@@ -464,7 +464,7 @@ func stageUserMCP(home, stage string, targets []string, have []spec.Entry, state
 				}
 			}
 			first[key] = supplied{target: target, name: m.Name, out: out, server: native[m.Name]}
-			data, err := os.ReadFile(m.Path)
+			data, err := readRegular(m.Path)
 			if err != nil {
 				return fmt.Errorf("read %s: %w", m.Path, err)
 			}
@@ -486,7 +486,7 @@ func stageUserMCP(home, stage string, targets []string, have []spec.Entry, state
 // servers are tables under key, leaving out covered names, and returns
 // the native value of each table for the write-back check.
 func stageUserMCPTOML(path, key, target, dir string, covered map[string]bool, skip func(string, string, string) error, warn io.Writer) (map[string]any, error) {
-	data, err := os.ReadFile(path)
+	data, err := readRegular(path)
 	if err != nil && !os.IsNotExist(err) {
 		return nil, fmt.Errorf("read %s: %w", path, err)
 	}

@@ -96,7 +96,7 @@ func readProjectEntryFile(root, path string) ([]byte, error) {
 		return nil, err
 	}
 	if !skippedByImportAll(root, path, false) {
-		data, err := os.ReadFile(path)
+		data, err := readRegular(path)
 		if err != nil {
 			return nil, err
 		}

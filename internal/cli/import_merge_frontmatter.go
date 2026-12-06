@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
-	"os"
 	"reflect"
 	"slices"
 	"strings"
@@ -50,7 +49,7 @@ func importWriteSpecMarkdownCarrying(path string, data []byte, mode fs.FileMode,
 			return err
 		}
 	}
-	existing, err := os.ReadFile(path)
+	existing, err := readRegular(path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		importPendingKeptNote, importNativeSource = "", ""
@@ -116,7 +115,7 @@ func importWriteMarkdownCarrying(path string, data []byte, mode fs.FileMode, unw
 		return err
 	}
 	flushKeptNote(path, data)
-	if existing, err := os.ReadFile(path); err == nil {
+	if existing, err := readRegular(path); err == nil {
 		data = keepEqualMarkdown(existing, data)
 	}
 	return importWriteFile(path, data, mode)

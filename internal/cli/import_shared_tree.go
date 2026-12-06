@@ -218,9 +218,9 @@ func (c skillFolderClaims) recordWorkspaces() error {
 			continue
 		}
 		path := k.dst
-		data, err := os.ReadFile(path)
+		data, err := readRegular(path)
 		if err != nil {
-			return err
+			return config.ReadError(path, err)
 		}
 		text := string(data)
 		updated, err := withWorkspaces(text, k.workspaces)
@@ -307,9 +307,11 @@ func importSkillFoldersWith(root, srcDir, dstDir string, opts skillFolderImportO
 				continue
 			}
 		}
-		skillMD, err := os.ReadFile(native)
+		skillMD, err := readRegular(native)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
+		} else if config.NamesFile(err) {
+			return count, config.ReadError(native, err)
 		} else if err != nil {
 			return count, fmt.Errorf("read skill %s: %w", e.Name(), err)
 		}
@@ -351,7 +353,7 @@ func flatSkillPaths(dir, scope string) map[string]string {
 			continue
 		}
 		path := filepath.Join(dir, e.Name())
-		data, err := os.ReadFile(path)
+		data, err := readRegular(path)
 		if err != nil {
 			continue
 		}
@@ -422,7 +424,7 @@ func skillFolderSourceWithClaims(root, dir, dstDir string, e fs.DirEntry, source
 		}
 		if _, overlaps := resolvedInside(dst, resolved); overlaps {
 			if sourceNames != nil {
-				skillMD, err := os.ReadFile(filepath.Join(resolved, "SKILL.md"))
+				skillMD, err := readRegular(filepath.Join(resolved, "SKILL.md"))
 				if err == nil && !adapters.WrittenFromAgent(string(skillMD)) && !adapters.WrittenFromCommand(string(skillMD)) {
 					sourceNames[e.Name()] = true
 				}
@@ -536,7 +538,7 @@ func copyDirTreeWith(srcDir, dstSkill string, transformSkill func([]byte) ([]byt
 		if !info.Mode().IsRegular() || config.ReadsAsLink(path) {
 			return nil
 		}
-		data, err := os.ReadFile(path)
+		data, err := readRegular(path)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}
@@ -562,7 +564,7 @@ func copyDirTreeWith(srcDir, dstSkill string, transformSkill func([]byte) ([]byt
 		if err != nil {
 			return err
 		}
-		data, err := os.ReadFile(path)
+		data, err := readRegular(path)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}
@@ -616,7 +618,7 @@ func checkFlatSkillAssets(src, dst string) error {
 		if path == filepath.Join(src, "SKILL.md") || !entry.Type().IsRegular() || config.ReadsAsLink(path) || entry.Name() == ".DS_Store" || isSyncBackup(path) {
 			return nil
 		}
-		data, err := os.ReadFile(path)
+		data, err := readRegular(path)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}

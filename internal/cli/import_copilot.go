@@ -118,7 +118,7 @@ func importCopilotHooks(root, dstDir string) (int, error) {
 			continue
 		}
 		path := filepath.Join(dir, entry.Name())
-		data, err := os.ReadFile(path)
+		data, err := readRegular(path)
 		if err != nil {
 			return count, fmt.Errorf("read %s: %w", path, err)
 		}
@@ -322,7 +322,7 @@ func importCopilotAgents(root, dstDir string) (int, error) {
 		}
 		name := strings.TrimSuffix(strings.TrimSuffix(e.Name(), ".md"), ".agent")
 		srcPath := filepath.Join(src, e.Name())
-		data, err := os.ReadFile(srcPath)
+		data, err := readRegular(srcPath)
 		if err != nil {
 			return count, fmt.Errorf("read %s: %w", srcPath, err)
 		}
@@ -383,7 +383,7 @@ func importCopilotInstructions(src, root string, sources config.Sources) (copilo
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}
-		data, err := os.ReadFile(path)
+		data, err := readRegular(path)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}
@@ -488,7 +488,7 @@ func importCopilotChatmodes(root, dstDir string) (int, error) {
 			continue
 		}
 		full := filepath.Join(src, e.Name())
-		data, err := os.ReadFile(full)
+		data, err := readRegular(full)
 		if err != nil {
 			return count, fmt.Errorf("read %s: %w", full, err)
 		}

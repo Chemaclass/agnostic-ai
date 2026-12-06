@@ -470,7 +470,7 @@ func buildImportPreview(project, shadow string, rec *importRecorder) (importPrev
 	}
 	for path, e := range byPath {
 		native := filepath.FromSlash(path)
-		after, afterErr := os.ReadFile(importPreviewSourcePath(config.ResolveSourcePath(shadow, native)))
+		after, afterErr := readRegular(importPreviewSourcePath(config.ResolveSourcePath(shadow, native)))
 		before, err := readImportPreviewBefore(project, config.ResolveSourcePath(project, native), specDirs)
 		if _, refused := errors.AsType[*config.LinkRefusal](err); refused {
 			return importPreview{}, err
@@ -933,6 +933,8 @@ func (c previewCopier) copyDir(from, to string) error {
 				c.noteOutside(target)
 			}
 			return c.copyFile(path, target, info)
+		case waitsOnOpen(d.Type()) && !c.outside:
+			return makePreviewPipe(target)
 		}
 		return nil
 	})

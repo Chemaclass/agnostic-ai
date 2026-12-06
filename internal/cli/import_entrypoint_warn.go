@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -35,7 +34,7 @@ func warnUncapturedEntryPoints(root, capturedBody string, mirroredSrcs ...string
 		if slices.Contains(mirroredSrcs, rel) || rel == claudeAgentsMainFile && importingAll() {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(root, rel))
+		data, err := readRegular(filepath.Join(root, rel))
 		if err != nil {
 			continue
 		}
@@ -84,7 +83,7 @@ func holdEntryPointWarnings(root string) (flush func()) {
 // disk, not by which source was meant to read rel, so a source that
 // failed before it merged the file does not silence the warning.
 func entryPointCaptured(root, rel string) bool {
-	data, err := os.ReadFile(filepath.Join(root, rel))
+	data, err := readRegular(filepath.Join(root, rel))
 	if err != nil {
 		return errors.Is(err, fs.ErrNotExist)
 	}

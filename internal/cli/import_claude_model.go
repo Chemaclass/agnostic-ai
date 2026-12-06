@@ -103,7 +103,7 @@ func noteRepeatedClaudeModels(dir string) {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".md") {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		data, err := readRegular(filepath.Join(dir, e.Name()))
 		if err != nil {
 			continue
 		}
