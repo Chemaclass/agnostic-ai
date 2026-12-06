@@ -7,6 +7,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"syscall"
 )
 
 // CheckWrite returns the error Write(path, ..., defaultMode) would return
@@ -50,7 +51,7 @@ func CheckMkdirAll(dir string) error {
 		info, err := os.Stat(p)
 		if err == nil {
 			if !info.IsDir() {
-				return &fs.PathError{Op: "mkdir", Path: dir, Err: errors.New("not a directory")}
+				return &fs.PathError{Op: "mkdir", Path: p, Err: syscall.ENOTDIR}
 			}
 			if missing == "" {
 				return nil
@@ -60,7 +61,9 @@ func CheckMkdirAll(dir string) error {
 			}
 			return nil
 		}
-		if !errors.Is(err, fs.ErrNotExist) || filepath.Dir(p) == p {
+		// A file higher up makes Stat say "not a directory"; MkdirAll
+		// fails at that file, so the walk goes on up to it.
+		if (!errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR)) || filepath.Dir(p) == p {
 			return nil
 		}
 		missing = p

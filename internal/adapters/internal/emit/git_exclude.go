@@ -57,7 +57,8 @@ func WithGitExclusion(data []byte, pattern string) ([]byte, bool) {
 // checkout holding the working directory, so a linked worktree shares
 // its main checkout's list.
 func GitExcludePath() (string, bool) {
-	dir, err := os.Getwd()
+	// A preview copy has no .git; the project's checkout holds the file.
+	dir, err := ProjectAbs(".")
 	if err != nil {
 		return "", false
 	}

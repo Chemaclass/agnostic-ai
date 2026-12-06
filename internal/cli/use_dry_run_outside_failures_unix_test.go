@@ -21,34 +21,46 @@ func TestUseDryRun_EndsAsTheRealRunOnAWriteOutsideTheProjectItCannotMake(t *test
 	}
 	cases := []struct {
 		name string
-		// lock makes a path read-only and returns it.
-		lock func(t *testing.T, project, home string) string
+		// lock lays out the paths the run cannot write and returns
+		// those to make read-only.
+		lock func(t *testing.T, project, home string) []string
 	}{
-		{name: "info/exclude read-only", lock: func(t *testing.T, project, _ string) string {
+		{name: "info/exclude read-only", lock: func(t *testing.T, project, _ string) []string {
 			t.Helper()
 			path := filepath.Join(project, ".git", "info", "exclude")
 			writeFile(t, path, "# git ls-files --others --exclude-from=.git/info/exclude\n")
-			return path
+			return []string{path}
 		}},
-		{name: ".git/info read-only", lock: func(t *testing.T, project, _ string) string {
+		{name: ".git/info read-only", lock: func(t *testing.T, project, _ string) []string {
 			t.Helper()
 			path := filepath.Join(project, ".git", "info")
 			if err := os.MkdirAll(path, 0o755); err != nil {
 				t.Fatal(err)
 			}
-			return path
+			return []string{path}
 		}},
-		{name: "memory home read-only", lock: func(t *testing.T, _, home string) string {
+		{name: "memory home read-only", lock: func(t *testing.T, _, home string) []string {
 			t.Helper()
-			return home
+			return []string{home}
 		}},
-		{name: "memory home's local folder read-only", lock: func(t *testing.T, _, home string) string {
+		{name: "memory home's local folder read-only", lock: func(t *testing.T, _, home string) []string {
 			t.Helper()
 			path := filepath.Join(home, "local")
 			if err := os.MkdirAll(path, 0o755); err != nil {
 				t.Fatal(err)
 			}
-			return path
+			return []string{path}
+		}},
+		{name: "memory home and info/exclude read-only", lock: func(t *testing.T, project, home string) []string {
+			t.Helper()
+			path := filepath.Join(project, ".git", "info", "exclude")
+			writeFile(t, path, "# keep\n")
+			return []string{home, path}
+		}},
+		{name: "a file where the memory home's local folder goes", lock: func(t *testing.T, _, home string) []string {
+			t.Helper()
+			writeFile(t, filepath.Join(home, "local"), "not a folder\n")
+			return nil
 		}},
 	}
 	tmp := regexp.MustCompile(`\.[0-9]+\.tmp`)
@@ -69,16 +81,16 @@ func TestUseDryRun_EndsAsTheRealRunOnAWriteOutsideTheProjectItCannotMake(t *test
 				home := os.Getenv("AGNOSTIC_AI_HOME")
 				writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codex]\nbuiltins: [memory]\ngitignore:\n  enabled: true\n")
 				writeStore(t, filepath.Join(".agnostic-ai", "local", "memory"), map[string]string{"tabs.md": tabsFact})
-				locked := tc.lock(t, project, home)
-				info, err := os.Stat(locked)
-				if err != nil {
-					t.Fatal(err)
+				for _, locked := range tc.lock(t, project, home) {
+					info, err := os.Stat(locked)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Chmod(locked, info.Mode().Perm()&^0o222); err != nil {
+						t.Fatal(err)
+					}
+					t.Cleanup(func() { _ = os.Chmod(locked, info.Mode().Perm()) })
 				}
-				mode := info.Mode().Perm() &^ 0o222
-				if err := os.Chmod(locked, mode); err != nil {
-					t.Fatal(err)
-				}
-				t.Cleanup(func() { _ = os.Chmod(locked, info.Mode().Perm()) })
 				roots := []string{filepath.Join(project, ".git"), home}
 				before := treeListing(t, roots...)
 				var runErr error

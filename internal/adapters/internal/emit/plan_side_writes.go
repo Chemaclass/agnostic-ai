@@ -6,8 +6,6 @@ import (
 	"os"
 	"slices"
 	"sync"
-
-	"github.com/chemaclass/agnostic-ai/internal/gitexclude"
 )
 
 // LegacyMove is a generated file at a legacy path that a real sync moves
@@ -116,29 +114,11 @@ func (s *Session) planValueBackup(path string) {
 }
 
 // PlanGitExclusion notes, when a plan is collecting, the pattern a real
-// sync passes to ExcludeFromGit where capture skips the call, and returns
-// the error that call would return for want of permission on the
-// project's info/exclude.
-func PlanGitExclusion(pattern string) error {
+// sync passes to ExcludeFromGit where capture skips the call.
+func PlanGitExclusion(pattern string) {
 	sideWrites.mu.Lock()
-	on := sideWrites.on
-	if on && !slices.Contains(sideWrites.plan.GitExclusions, pattern) {
+	defer sideWrites.mu.Unlock()
+	if sideWrites.on && !slices.Contains(sideWrites.plan.GitExclusions, pattern) {
 		sideWrites.plan.GitExclusions = append(sideWrites.plan.GitExclusions, pattern)
 	}
-	sideWrites.mu.Unlock()
-	if !on {
-		return nil
-	}
-	project, err := ProjectAbs(".")
-	if err != nil {
-		return nil
-	}
-	path, ok := GitExcludePathIn(project)
-	if !ok {
-		return nil
-	}
-	return gitexclude.CheckUpdate(path, func(content string) string {
-		updated, _ := WithGitExclusion([]byte(content), pattern)
-		return string(updated)
-	})
 }
