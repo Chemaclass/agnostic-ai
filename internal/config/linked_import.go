@@ -16,7 +16,9 @@ import (
 // never into a Git folder, whose config can hold a remote URL with a
 // token (see inOuterGitFolder). It may not leave the project through a
 // link: a cloned repository can commit one to copy the user's own files
-// into a generated file. A path that lands inside the project is read
+// into a generated file. A path that leaves the project must land in a
+// Git work tree, whose ignore rules then decide, or in a folder the user
+// allows (see checkInWorkTree). A path that lands inside the project is read
 // under ReadLinkedFile's rule, so it must not lead into a Git folder
 // either. Nor may the path name a file Git ignores, such as .env, which
 // a cloned repository can name before the user creates it (see
@@ -43,6 +45,11 @@ func ReadImportedFile(path, root string) ([]byte, error) {
 		if !inside && inOuterGitFolder(realRoot, real) {
 			return nil, refuseRead(path, "refusing to read %s: it leads to %s, inside a Git folder", path, real)
 		}
+		if !inside {
+			if err := checkInWorkTree(path, absRoot, real); err != nil {
+				return nil, err
+			}
+		}
 		if err := checkIgnoredFile(path, real); err != nil {
 			return nil, err
 		}
@@ -66,6 +73,38 @@ func ReadImportedFile(path, root string) ([]byte, error) {
 	// ReadLinkedFile, cleaning the path first, would not follow, so it
 	// reads where the path really leads.
 	return ReadLinkedFile(real, root)
+}
+
+// checkInWorkTree refuses path, an `@path` line that leads by its
+// spelling to real, outside the project at root, when no Git work tree
+// holds real and agnostic-ai.local.yaml does not list a folder holding
+// it under OutsideFoldersKey: outside a work tree Git ignores nothing,
+// so a cloned repository could name a file such as ~/.aws/credentials or
+// /etc/hosts and sync would copy it into a generated file.
+func checkInWorkTree(path, root, real string) error {
+	// A .git entry Git cannot read, such as a stale worktree file, holds
+	// no work tree: Git fails there and would ignore nothing.
+	top, found, gitErr := gitquery.RepositoryTop(filepath.Dir(real))
+	if found && gitErr == nil && isWithin(top, real) {
+		return nil
+	}
+	if original, ok := previewProjectPath(root); ok {
+		root = original
+	}
+	allowed, note := outsideFolders(root)
+	for _, folder := range allowed {
+		if isWithin(folder, real) {
+			return nil
+		}
+	}
+	if found && gitErr != nil {
+		return refuseRead(path, "refusing to read %s: it leads to %s, outside the project, and Git could not name the repository holding it to check its ignore rules; fix this Git error, or list the folder under %s in %s, then run the command again: %v", path, real, OutsideFoldersKey, LocalOverrideFileName, gitErr)
+	}
+	where := " is"
+	if abs, err := filepath.Abs(path); err != nil || abs != real {
+		where = " leads to " + real + ", which is"
+	}
+	return refuseRead(path, "refusing to read %s: it%s outside every Git repository, where no ignore rule can mark it private; if you trust %s, list it under %s in %s%s", path, where, filepath.Dir(real), OutsideFoldersKey, LocalOverrideFileName, note)
 }
 
 // inOuterGitFolder reports whether real, a resolved path outside the

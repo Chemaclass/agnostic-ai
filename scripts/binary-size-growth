@@ -2,5 +2,5 @@
 # checked by `make size-growth-check` in CI. The number counts only while the
 # pull request edits this file; otherwise the allowance is 16384 bytes.
 # A pull request that needs more sets the bytes here and says why in a comment above them.
-# Ask Git with the .gitignore a preview copy holds (#4603): the scratch work tree check, its batched form for PrimeIgnored, and the repository excludes lookup (measured 24576 locally, plus one 4096 byte page for CI).
-28672
+# Keep your own ignore rules over a committed negation (#4580): the scratch work tree check of the user's rules, its batched and preview forms, the tracked-file lookup that replaces the index there, and the outside-every-repository refusal for inline imports (measured 36864 locally, plus one 4096 byte page for CI).
+40960

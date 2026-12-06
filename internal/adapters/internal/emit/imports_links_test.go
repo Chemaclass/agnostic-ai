@@ -3,6 +3,7 @@ package emit
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -123,6 +124,10 @@ func TestApplyImportMode_InlineKeepsImportsWithoutALinkOut(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			root, secret := importProject(t)
+			// A path that leaves the project must land in a Git work tree.
+			if out, err := exec.Command("git", "-C", filepath.Dir(secret), "init", "-q").CombinedOutput(); err != nil {
+				t.Skipf("git init: %v\n%s", err, out)
+			}
 			if tc.make != nil {
 				tc.make(t, root, secret)
 			}

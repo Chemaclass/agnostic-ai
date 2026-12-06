@@ -45,10 +45,17 @@ func TestSync_StopsOnAnInlinedImportLinkedOutOfTheProject(t *testing.T) {
 func TestSync_InlinesAnImportAboveTheProject(t *testing.T) {
 	root, _ := instructionsProject(t)
 	writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [codex]\nsync:\n  resolve-imports: inline\n")
-	conventions := filepath.Join(t.TempDir(), "CONVENTIONS.md")
+	shared := t.TempDir()
+	conventions := filepath.Join(shared, "CONVENTIONS.md")
 	writeFile(t, conventions, "Shared conventions.\n")
 	writeFile(t, filepath.Join(root, adapters.AgnosticEntryPointPath), "@"+relativeTo(t, filepath.Join(root, "x"), conventions)+"\n")
 
+	// Outside every Git work tree the folder must be allowed first.
+	err := runSync(t, "--gitignore=off")
+	if err == nil || !strings.Contains(err.Error(), config.OutsideFoldersKey) {
+		t.Fatalf("want sync to stop on an import outside every repository, got %v", err)
+	}
+	writeFile(t, filepath.Join(root, config.LocalOverrideFileName), "sync:\n  allow-outside-folders: ["+filepath.ToSlash(shared)+"]\n")
 	if err := runSync(t, "--gitignore=off"); err != nil {
 		t.Fatalf("sync with an import above the project: %v", err)
 	}
