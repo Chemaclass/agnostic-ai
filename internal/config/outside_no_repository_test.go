@@ -12,12 +12,11 @@ import (
 
 // allowInUserConfig lists folder under OutsideFoldersKey in the
 // user-level agnostic-ai.yaml of a new AGNOSTIC_AI_HOME.
-func allowInUserConfig(t *testing.T, folder string) string {
+func allowInUserConfig(t *testing.T, folder string) {
 	t.Helper()
 	home := realTempDir(t)
 	t.Setenv("AGNOSTIC_AI_HOME", home)
 	writeFile(t, filepath.Join(home, ConfigFileName), "version: 1\nsync:\n  allow-outside-folders: ["+filepath.ToSlash(folder)+"]\n")
-	return home
 }
 
 // archiveProject is a project in no Git repository that carries its own
