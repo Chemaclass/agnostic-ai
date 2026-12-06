@@ -72,6 +72,9 @@ func newUseCmd() *cobra.Command {
 			if err := stopOnMissingPacks("."); err != nil {
 				return err
 			}
+			if err := checkImportSourceFolders("."); err != nil {
+				return err
+			}
 			if dryRun {
 				if err := checkProjectLockPath("."); err != nil {
 					return err
