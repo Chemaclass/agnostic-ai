@@ -65,14 +65,7 @@ func readRegular(path string) ([]byte, error) {
 	return data, err
 }
 
-func isNullDevice(path string) bool {
-	info, err := os.Stat(path)
-	if err != nil {
-		return false
-	}
-	null, err := os.Stat(os.DevNull)
-	return err == nil && os.SameFile(info, null)
-}
+func isNullDevice(path string) bool { return config.IsNullDevice(path) }
 
 // syncedSpecFileSumsFrom reads spec bytes through read, which a web
 // preview points at its planned source files.
@@ -719,4 +712,26 @@ func withHeldOutput(output runOutput, fn func(runOutput) (keep bool, err error))
 		_, _ = diagnostics.Write(summaries.fill(diagnosticsBuf.Bytes()))
 	}
 	return runErr
+}
+
+// readBounded reads a project file that is not a spec: at most
+// config.MaxFileBytes, and never a pipe or a device. Its errors do not
+// name the file; callers add the path.
+func readBounded(path string) ([]byte, error) {
+	data, err := config.ReadRegularFile(path, config.MaxFileBytes)
+	if errors.Is(err, config.ErrNotRegularFile) && isNullDevice(path) {
+		return nil, nil
+	}
+	return data, err
+}
+
+// readOutput reads a file sync generates, to compare it with what sync
+// would write: never a pipe or a device, and with no size limit, since a
+// generated file can hold a skill asset that is copied as it is.
+func readOutput(path string) ([]byte, error) {
+	data, err := config.ReadRegularFile(path, 0)
+	if errors.Is(err, config.ErrNotRegularFile) && isNullDevice(path) {
+		return nil, nil
+	}
+	return data, err
 }

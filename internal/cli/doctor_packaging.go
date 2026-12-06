@@ -48,7 +48,7 @@ func collectPackagingIgnoreFindings(reports []driftReport) []packagingIgnoreFind
 	}
 	var findings []packagingIgnoreFinding
 	for _, name := range []string{".npmignore", ".vscodeignore", ".dockerignore"} {
-		data, err := os.ReadFile(name)
+		data, err := readBounded(name)
 		if os.IsNotExist(err) {
 			continue
 		}

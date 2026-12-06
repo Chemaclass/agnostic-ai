@@ -66,7 +66,7 @@ func unledgeredReport(cfg *config.Config, emitted map[string]bool, state syncSta
 			continue
 		}
 		if !ownedWithoutLedger(p) {
-			data, err := os.ReadFile(p)
+			data, err := readOutput(p)
 			if err != nil {
 				continue
 			}
@@ -325,7 +325,7 @@ func renderedContentMatches(rendered map[string]string, p string) bool {
 	if !ok {
 		return false
 	}
-	data, err := os.ReadFile(p)
+	data, err := readOutput(p)
 	return err == nil && string(data) == content
 }
 
@@ -345,7 +345,7 @@ func (h *historyRenderer) render(commit string) map[string]string {
 // provenGenerated reports whether the file at path still carries the
 // provenance header or the bytes whose sum the ledger recorded.
 func provenGenerated(path, sum string) bool {
-	data, err := os.ReadFile(path)
+	data, err := readOutput(path)
 	if err != nil {
 		return false
 	}

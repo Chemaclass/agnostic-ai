@@ -532,6 +532,9 @@ func readHookCandidate(path, named string, roots []string) ([]byte, os.FileMode,
 	if err != nil {
 		return nil, 0, false, fmt.Errorf("stat %s: %w", path, err)
 	}
+	if config.IsPipeOrDevice(info.Mode()) {
+		return nil, 0, false, fmt.Errorf("read %s: %w", path, config.ErrNotRegularFile)
+	}
 	if !info.Mode().IsRegular() {
 		return nil, 0, false, nil
 	}
