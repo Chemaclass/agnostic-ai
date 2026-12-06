@@ -103,3 +103,53 @@ func TestDiskSpelling_HeldListingDoesNotHideANewName(t *testing.T) {
 		t.Fatalf("want the listed spelling Real.md, got %s", filepath.Base(got))
 	}
 }
+
+// A folder Git reads as a repository makes it fail, so a file below it is
+// refused. Priming must not answer for it from the work tree above.
+func TestPrimeImportedFiles_LeavesAFileBelowAGitLookAlikeToTheCheck(t *testing.T) {
+	project := ignoredLinkProject(t)
+	look := filepath.Join(project, "v")
+	for _, dir := range []string{"objects", "refs"} {
+		if err := os.MkdirAll(filepath.Join(look, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink("refs/heads/main", filepath.Join(look, "HEAD")); err != nil {
+		t.Skip(err)
+	}
+	file := filepath.Join(look, "k")
+	if err := os.WriteFile(file, []byte("SECRET\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitquery.Reset()
+	t.Cleanup(gitquery.Reset)
+	_, alone := ReadImportedFile(file, project)
+	gitquery.Reset()
+	defer PrimeImportedFiles([]string{file}, project)()
+	if _, primed := ReadImportedFile(file, project); (primed == nil) != (alone == nil) {
+		t.Fatalf("primed read: %v, read alone: %v", primed, alone)
+	}
+}
+
+// The include check of `explain --inputs` asks Git once, too.
+func TestPrimeIncludedFiles_AsksGitOnceForManyIncludes(t *testing.T) {
+	project := ignoredLinkProject(t)
+	var files []string
+	for i := range 40 {
+		path := filepath.Join(project, fmt.Sprintf("g%d.md", i))
+		if err := os.WriteFile(path, []byte("text\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, path)
+	}
+	calls := countingGit(t)
+	defer PrimeIncludedFiles(files)()
+	for _, path := range files {
+		if err := CheckIgnoredInclude(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := calls(); n != 1 {
+		t.Fatalf("want one git check-ignore for 40 includes, got %d", n)
+	}
+}

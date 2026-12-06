@@ -173,18 +173,63 @@ func PrimeImportedFiles(paths []string, root string) (release func()) {
 	if err != nil {
 		return release
 	}
-	var ask []string
+	var reals []string
 	for _, path := range paths {
 		raw, err := openedPath(path, false)
 		if err != nil {
 			continue
 		}
 		if real, _, err := resolvePath(raw, realRoot); err == nil {
+			reals = append(reals, real)
+		}
+	}
+	primeIgnored(reals)
+	return release
+}
+
+// PrimeIncludedFiles is PrimeImportedFiles for the files CheckIgnoredInclude
+// is asked about, found as it finds them.
+func PrimeIncludedFiles(paths []string) (release func()) {
+	release = holdDirListings()
+	var reals []string
+	for _, path := range paths {
+		abs, err := filepath.Abs(path)
+		if err != nil {
+			continue
+		}
+		if real, _, err := resolvePath(abs, ""); err == nil {
+			reals = append(reals, real)
+		}
+	}
+	primeIgnored(reals)
+	return release
+}
+
+// primeIgnored asks Git about each of reals, resolved files, in one call
+// per repository. A file below a folder Git reads as a repository is left
+// to its own check, which fails there where the work tree's answer would
+// not.
+func primeIgnored(reals []string) {
+	memo := map[string]bool{}
+	var ask []string
+	for _, real := range reals {
+		if !gitLookAlikeAbove(filepath.Dir(real), memo) {
 			ask = append(ask, diskSpelling(real))
 		}
 	}
 	if len(ask) > 0 {
 		gitquery.PrimeIgnored(ask)
 	}
-	return release
+}
+
+func gitLookAlikeAbove(dir string, memo map[string]bool) bool {
+	if v, ok := memo[dir]; ok {
+		return v
+	}
+	v := looksLikeGitDir(dir)
+	if parent := filepath.Dir(dir); !v && parent != dir {
+		v = gitLookAlikeAbove(parent, memo)
+	}
+	memo[dir] = v
+	return v
 }
