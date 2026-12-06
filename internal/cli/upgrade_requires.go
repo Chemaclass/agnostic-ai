@@ -41,6 +41,9 @@ func runUpgradeRequires(outputs ...runOutput) error {
 	if err := stopOnMissingPacks("."); err != nil {
 		return err
 	}
+	if err := checkSpecFolderForLock("."); err != nil {
+		return err
+	}
 	lock, err := acquireLedgerLock(".", "upgrade --requires")
 	if err != nil {
 		return err

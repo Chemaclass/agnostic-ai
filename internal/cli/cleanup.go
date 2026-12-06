@@ -54,6 +54,9 @@ Pair with --dry-run to preview the deletions without touching disk.`,
 			if err := refuseUserSource(".", userHomeSpecsRemedy); err != nil {
 				return err
 			}
+			if err := checkSpecFolderForLock("."); err != nil {
+				return err
+			}
 			if dryRun {
 				readLedger(".").warnNewer()
 			} else {

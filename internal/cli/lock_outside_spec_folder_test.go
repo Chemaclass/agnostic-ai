@@ -95,3 +95,42 @@ func TestImport_LeavesAnOutsideSpecFolderAsItWas(t *testing.T) {
 	}
 	assertNoLockIn(t, spec)
 }
+
+// cleanup, revert, migrate and upgrade --requires lock the project
+// before anything reads the spec folder, so a spec folder linked outside
+// the repository is refused before the lock is written there, and a dry
+// run stops with the same words (#4860).
+func TestLockTakers_LeaveAnOutsideSpecFolderAsItWas(t *testing.T) {
+	for name, c := range map[string]struct {
+		args   []string
+		dryRun bool
+	}{
+		"cleanup":            {args: []string{"cleanup"}, dryRun: true},
+		"revert":             {args: []string{"revert"}, dryRun: true},
+		"migrate":            {args: []string{"migrate"}, dryRun: true},
+		"upgrade --requires": {args: []string{"upgrade", "--requires"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, spec := linkedOutsideSpecFolder(t)
+			if name != "migrate" {
+				// Without rules the specs load, so the run reaches the lock.
+				if err := os.RemoveAll(filepath.Join(spec, "rules")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			setRunningVersion(t, "1.0.0")
+
+			_, err := useOutput(t, c.args...)
+			if err == nil || !strings.Contains(err.Error(), "refusing to write into "+config.SourceBaseDir) {
+				t.Fatalf("want the outside spec folder refusal, got %v", err)
+			}
+			if c.dryRun {
+				_, preview := useOutput(t, append(c.args, "--dry-run")...)
+				if preview == nil || preview.Error() != err.Error() {
+					t.Errorf("the dry run ends with %v, the run with %v", preview, err)
+				}
+			}
+			assertNoLockIn(t, spec)
+		})
+	}
+}
