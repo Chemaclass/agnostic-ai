@@ -400,10 +400,8 @@ func resolveProjectBinary(root string, pkg projectPackage, requires string, cach
 	}
 	version := cache.readVersion()
 	cached := version != ""
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
 	if !cached {
-		version, err = binary.probeVersion(ctx, root, selected)
+		version, err = binary.probeVersion(root, selected)
 		if err != nil {
 			return projectBinary{}, err
 		}
@@ -423,26 +421,48 @@ func resolveProjectBinary(root string, pkg projectPackage, requires string, cach
 	if cached {
 		return binary, nil
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), projectProbeTimeout)
+	defer cancel()
 	capability := exec.CommandContext(ctx, binary.path, append(binary.prefix, "project", "--help")...)
 	var capabilityStderr projectProbeOutput
 	capability.Dir, capability.Stdout, capability.Stderr = root, io.Discard, &capabilityStderr
 	capability.Env = append(os.Environ(), envNoUpdateCheck+"=1")
 	capability.WaitDelay = 250 * time.Millisecond
-	if err := projectProbeError(ctx, capability.Run(), &capabilityStderr); err != nil {
+	if err := projectProbeError(ctx, runProjectProbe(capability), &capabilityStderr); err != nil {
 		return projectBinary{}, &projectCapabilityError{selected: selected, err: err}
 	}
 	cache.saveVersion(binary, version)
 	return binary, nil
 }
 
-func (b projectBinary) probeVersion(ctx context.Context, root, selected string) (string, error) {
+// projectProbeTimeout bounds each probe of the project binary, so a
+// binary that hangs cannot stall a hook.
+var projectProbeTimeout = 10 * time.Second
+
+// runProjectProbe runs a probe command; tests replace it.
+var runProjectProbe = (*exec.Cmd).Run
+
+// probeVersion asks the binary for its version. A first start of a
+// freshly installed binary can outlast the deadline, so a probe that ran
+// out of time is tried once more.
+func (b projectBinary) probeVersion(root, selected string) (string, error) {
+	version, err := b.probeVersionOnce(root, selected)
+	if errors.Is(err, context.DeadlineExceeded) {
+		version, err = b.probeVersionOnce(root, selected)
+	}
+	return version, err
+}
+
+func (b projectBinary) probeVersionOnce(root, selected string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), projectProbeTimeout)
+	defer cancel()
 	probe := exec.CommandContext(ctx, b.path, append(b.prefix, "--version")...)
 	probe.Dir = root
 	probe.Env = append(os.Environ(), envNoUpdateCheck+"=1")
 	probe.WaitDelay = 250 * time.Millisecond
 	var output, stderr projectProbeOutput
 	probe.Stdout, probe.Stderr = &output, &stderr
-	if err := projectProbeError(ctx, probe.Run(), &stderr); err != nil {
+	if err := projectProbeError(ctx, runProjectProbe(probe), &stderr); err != nil {
 		return "", fmt.Errorf("project binary %s cannot report its version; run `agnostic-ai project --bootstrap`: %w", selected, err)
 	}
 	if output.overflow {
