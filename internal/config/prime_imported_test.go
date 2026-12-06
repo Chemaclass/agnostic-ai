@@ -153,3 +153,30 @@ func TestPrimeIncludedFiles_AsksGitOnceForManyIncludes(t *testing.T) {
 		t.Fatalf("want one git check-ignore for 40 includes, got %d", n)
 	}
 }
+
+// A preview copy holds no .git, so Git can only say "not a repository"
+// for its files: many imports must not start a process each.
+func TestPrimeImportedFiles_StartsNoGitOutsideAWorkTree(t *testing.T) {
+	project, _ := linkProject(t)
+	if out, err := exec.Command("git", "-C", project, "rev-parse", "--git-dir").CombinedOutput(); err == nil {
+		t.Skipf("the temporary folder is inside a Git work tree: %s", out)
+	}
+	var files []string
+	for i := range 40 {
+		path := filepath.Join(project, fmt.Sprintf("h%d.md", i))
+		if err := os.WriteFile(path, []byte("text\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, path)
+	}
+	calls := countingGit(t)
+	defer PrimeImportedFiles(files, project)()
+	for _, path := range files {
+		if _, err := ReadImportedFile(path, project); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := calls(); n != 0 {
+		t.Fatalf("want no git check-ignore outside a work tree, got %d", n)
+	}
+}

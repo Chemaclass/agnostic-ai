@@ -580,7 +580,8 @@ func inWorkTree(dir string) bool {
 // paths, with one Git process per repository, and keeps each answer for
 // Ignored(filepath.Dir(path), path). Each path goes to the innermost
 // work tree holding it, found by its .git entry. A path outside any work
-// tree, inside a .git folder or a folder that looks like one (see
+// tree or inside a .git folder is answered as not ignored, as Ignored
+// reads Git's failure there. A path below a folder that looks like one (see
 // gitDirBelow), with letters outside ASCII below its work tree (see
 // asciiBelow), or in a repository whose check fails is left
 // for Ignored to ask on its own, as is one already answered. Where
@@ -603,7 +604,14 @@ func PrimeIgnored(paths []string) {
 			continue
 		}
 		repo, ok := workTreeHolding(filepath.Dir(asked))
-		if !ok || !asciiBelow(repo, asked) || gitDirBelow(repo, filepath.Dir(asked)) {
+		if !ok {
+			// No .git entry above, or a path inside a .git folder: Git
+			// fails here as outside a work tree, which ignoredFresh reads
+			// as "not ignored", without the process (see inWorkTree).
+			ignored.seed(key, ignoredResult{})
+			continue
+		}
+		if !asciiBelow(repo, asked) || gitDirBelow(repo, filepath.Dir(asked)) {
 			continue
 		}
 		keyOf[asked] = key
