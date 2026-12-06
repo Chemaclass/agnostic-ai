@@ -164,8 +164,10 @@ func (r filesResult) lstat(top string, i int) os.FileInfo {
 }
 
 type ignoredResult struct {
-	ignored bool
-	err     error
+	// ignored is Git's own answer; user is set when a committed `!` line
+	// re-includes a path the user's own rules ignore (see userRulesIgnore).
+	ignored, user bool
+	err           error
 }
 
 type matchResult struct {
@@ -181,6 +183,7 @@ var (
 	ignored       memo[ignoredResult]
 	ignoredBy     memo[matchResult]
 	excludesFiles memo[string]
+	userRules     memo[userRuleSet]
 )
 
 // Reset forgets every cached answer. Call it when a run starts, so a
@@ -193,6 +196,7 @@ func Reset() {
 	ignored.reset()
 	ignoredBy.reset()
 	excludesFiles.reset()
+	userRules.reset()
 }
 
 func absKey(dir string) string {
@@ -535,16 +539,23 @@ func diskIgnoresCase(dir string) bool {
 // with a trailing separator, in the repository at root. A Git that
 // cannot answer counts as not ignoring it (see IgnoredOrFail).
 func Ignored(root, path string) bool {
-	yes, _ := IgnoredOrFail(root, path)
-	return yes
+	return ignoredAnswer(root, path).ignored
 }
 
 // IgnoredOrFail is Ignored for a check that must not let a file through
 // when Git cannot answer: Git runs inside a work tree and fails, as it
 // does in a checkout another user owns (safe.directory) or from a
 // folder it reads as a bare repository. Then it returns the failure.
-// Without Git, or outside any work tree, nothing is ignored.
+// Without Git, or outside any work tree, nothing is ignored. Unlike
+// Ignored, which says what Git would commit, it also counts a path the
+// user's own rules ignore when a committed `!` line re-includes it,
+// since the readers that ask it guard files that may hold secrets.
 func IgnoredOrFail(root, path string) (bool, error) {
+	r := ignoredAnswer(root, path)
+	return r.ignored || r.user, r.err
+}
+
+func ignoredAnswer(root, path string) ignoredResult {
 	if filepath.IsAbs(path) {
 		if mapped, ok := inProject(filepath.Clean(path)); ok {
 			if strings.HasSuffix(path, string(filepath.Separator)) {
@@ -554,18 +565,18 @@ func IgnoredOrFail(root, path string) (bool, error) {
 		}
 	}
 	dir := absKey(root)
-	r := ignored.get(dir+"\x00"+path, func() ignoredResult {
+	return ignored.get(dir+"\x00"+path, func() ignoredResult {
 		return ignoredFresh(dir, path)
 	})
-	return r.ignored, r.err
 }
 
 func ignoredFresh(dir, path string) ignoredResult {
 	if err := ExcludeFileProblem(dir); err != nil {
 		return ignoredResult{err: err}
 	}
-	// -v -n names the rule that decides, so a `!` line that re-includes
-	// the path is told apart from no rule at all (see userRulesIgnore).
+	// -v -n names the rule that decides, so an ignoring rule is told
+	// apart from a `!` line or no rule, where the user's rules still
+	// decide (see userRulesIgnore).
 	cmd := isolateGitCommand(exec.Command("git", "-C", dir, "check-ignore", "-v", "-n", "--", path))
 	// English messages, so "not a git repository" can be told apart.
 	cmd.Env = append(cmd.Env, "LC_ALL=C")
@@ -573,10 +584,11 @@ func ignoredFresh(dir, path string) ignoredResult {
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	err := cmd.Run()
-	if err == nil {
+	var exit *exec.ExitError
+	if err == nil || (errors.As(err, &exit) && exit.ExitCode() == 1) {
 		line, _, _ := strings.Cut(stdout.String(), "\n")
 		pattern, ok := verbosePattern(line)
-		if !ok || pattern == "" || !strings.HasPrefix(pattern, "!") {
+		if err == nil && (!ok || (pattern != "" && !strings.HasPrefix(pattern, "!"))) {
 			// An answer that does not parse counts as ignored.
 			return ignoredResult{ignored: true}
 		}
@@ -588,11 +600,10 @@ func ignoredFresh(dir, path string) ignoredResult {
 		if err != nil {
 			return ignoredResult{err: fmt.Errorf("git check-ignore in %s: %w", dir, err)}
 		}
-		return ignoredResult{ignored: yes[abs]}
+		return ignoredResult{user: yes[abs]}
 	}
-	var exit *exec.ExitError
-	if !errors.As(err, &exit) || exit.ExitCode() == 1 {
-		// Git did not run, or no rule matched the path, which is an answer.
+	if exit == nil {
+		// Git did not run, which is an answer: nothing is ignored.
 		return ignoredResult{}
 	}
 	// One line, keeping a hint such as the safe.directory command.
@@ -604,10 +615,6 @@ func ignoredFresh(dir, path string) ignoredResult {
 	}
 	return ignoredResult{err: fmt.Errorf("git check-ignore in %s: %w: %s", dir, err, msg)}
 }
-
-// InWorkTree is inWorkTree for a reader that refuses a file outside
-// every work tree.
-func InWorkTree(dir string) bool { return inWorkTree(dir) }
 
 // inWorkTree reports whether dir or a folder above it holds a .git
 // entry, a work tree root, without asking Git, which is what failed. A
@@ -679,12 +686,12 @@ func PrimeIgnored(paths []string) {
 		byRepo[repo] = append(byRepo[repo], asked)
 	}
 	for repo, asked := range byRepo {
-		yes, err := ignoredIn(repo, asked)
+		yes, user, err := ignoredIn(repo, asked)
 		if err != nil {
 			continue
 		}
 		for _, path := range asked {
-			ignored.seed(keyOf[path], ignoredResult{ignored: yes[path]})
+			ignored.seed(keyOf[path], ignoredResult{ignored: yes[path], user: user[path]})
 		}
 	}
 }
@@ -750,9 +757,9 @@ func workTreeHolding(dir string) (string, bool) {
 
 // ignoredIn asks the repository at repo, in one Git process, which of
 // paths, absolute paths inside its work tree, it ignores.
-func ignoredIn(repo string, paths []string) (map[string]bool, error) {
+func ignoredIn(repo string, paths []string) (yes, user map[string]bool, err error) {
 	if err := ExcludeFileProblem(repo); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	cmd := isolateGitCommand(exec.Command("git", "-C", repo, "check-ignore", "-v", "-n", "-z", "--stdin"))
 	cmd.Stdin = strings.NewReader(strings.Join(paths, "\x00") + "\x00")
@@ -762,33 +769,27 @@ func ignoredIn(repo string, paths []string) (map[string]bool, error) {
 	// check-ignore exits 1 when it matches nothing.
 	var exit *exec.ExitError
 	if err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 1) {
-		return nil, fmt.Errorf("git check-ignore in %s: %w (%s)", repo, err, bytes.TrimSpace(stderr.Bytes()))
+		return nil, nil, fmt.Errorf("git check-ignore in %s: %w (%s)", repo, err, bytes.TrimSpace(stderr.Bytes()))
 	}
 	// -v -n -z prints source, line, pattern and path for each path, with
-	// an empty pattern when no rule matches; a `!` pattern re-includes it,
-	// and the user's own rules decide as IgnoredOrFail lets them.
-	yes := map[string]bool{}
-	var negated []string
+	// an empty pattern when no rule matches. Without an ignoring rule the
+	// user's own rules decide as IgnoredOrFail lets them.
+	yes = map[string]bool{}
+	var open []string
 	fields := strings.Split(string(out), "\x00")
 	for i := 0; i+3 < len(fields); i += 4 {
-		switch pattern, path := fields[i+2], fields[i+3]; {
-		case pattern == "":
-		case strings.HasPrefix(pattern, "!"):
-			negated = append(negated, path)
-		default:
+		if pattern, path := fields[i+2], fields[i+3]; pattern == "" || strings.HasPrefix(pattern, "!") {
+			open = append(open, path)
+		} else {
 			yes[path] = true
 		}
 	}
-	if len(negated) > 0 {
-		user, err := userRulesIgnore(repo, negated)
-		if err != nil {
-			return nil, err
-		}
-		for _, path := range negated {
-			yes[path] = user[path]
+	if len(open) > 0 {
+		if user, err = userRulesIgnore(repo, open); err != nil {
+			return nil, nil, err
 		}
 	}
-	return yes, nil
+	return yes, user, nil
 }
 
 // IgnoreMatch is the gitignore line that ignores a path: its 1-based

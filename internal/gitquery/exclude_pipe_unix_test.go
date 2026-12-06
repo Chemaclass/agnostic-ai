@@ -37,7 +37,7 @@ func TestExcludeFileProblem_NamesAPipeBeforeGitStarts(t *testing.T) {
 			done := make(chan error, 3)
 			go func() { done <- ExcludeFileProblem(dir) }()
 			go func() { _, err := IgnoredOrFail(dir, filepath.Join(dir, "x.md")); done <- err }()
-			go func() { _, err := ignoredIn(dir, []string{filepath.Join(dir, "x.md")}); done <- err }()
+			go func() { _, _, err := ignoredIn(dir, []string{filepath.Join(dir, "x.md")}); done <- err }()
 			for range 3 {
 				select {
 				case err := <-done:

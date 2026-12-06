@@ -72,3 +72,15 @@ func TestReadImportedFile_ReadsAFileInAnotherWorkTree(t *testing.T) {
 		t.Fatalf("want the file read, got %q, %v", data, err)
 	}
 }
+
+// A .git entry Git cannot read holds no work tree, so a file below it
+// is not read as one a repository's ignore rules judge.
+func TestReadImportedFile_RefusesAFileBelowABrokenGitEntry(t *testing.T) {
+	_, outside := outsideWorkTreeProject(t)
+	writeFile(t, filepath.Join(filepath.Dir(outside), ".git"), "gitdir: /nowhere/.git/worktrees/gone\n")
+
+	data, err := ReadImportedFile(filepath.Join("..", "outside", "creds"), ".")
+	if _, ok := errors.AsType[*LinkRefusal](err); !ok || len(data) > 0 {
+		t.Fatalf("want a refusal, got %q, %v", data, err)
+	}
+}

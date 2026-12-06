@@ -82,7 +82,13 @@ func ReadImportedFile(path, root string) ([]byte, error) {
 // so a cloned repository could name a file such as ~/.aws/credentials or
 // /etc/hosts and sync would copy it into a generated file.
 func checkInWorkTree(path, root, real string) error {
-	if gitquery.InWorkTree(filepath.Dir(real)) {
+	// A .git entry Git cannot read, such as a stale worktree file, holds
+	// no work tree: Git fails there and would ignore nothing.
+	top, found, err := gitquery.RepositoryTop(filepath.Dir(real))
+	if found && err != nil {
+		return refuseRead(path, "refusing to read %s: it leads to %s, outside the project, and Git could not name the repository holding it to check its ignore rules; fix this Git error, then run the command again: %v", path, real, err)
+	}
+	if found && isWithin(top, real) {
 		return nil
 	}
 	if original, ok := previewProjectPath(root); ok {

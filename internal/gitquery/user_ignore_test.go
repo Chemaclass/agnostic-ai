@@ -8,8 +8,8 @@ import (
 
 // userIgnoreRepo is a repository whose user ignores .env and secrets/
 // globally and private.md in info/exclude, while the committed
-// .gitignore re-includes all three with `!` lines, ignores build/ and
-// re-includes build/keep.md.
+// .gitignore re-includes all three with `!` lines (secrets/ only as a
+// folder), ignores build/ and re-includes build/keep.md.
 func userIgnoreRepo(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()
@@ -23,7 +23,7 @@ func userIgnoreRepo(t *testing.T) string {
 	must(t, err)
 	git(t, dir, "init", "-q")
 	must(t, os.WriteFile(filepath.Join(dir, ".git", "info", "exclude"), []byte("private.md\n"), 0o644))
-	must(t, os.WriteFile(filepath.Join(dir, ".gitignore"), []byte("!.env\n!secrets/\n!secrets/token.txt\n!private.md\nbuild/\n!build/keep.md\n!keep.env\n"), 0o644))
+	must(t, os.WriteFile(filepath.Join(dir, ".gitignore"), []byte("!.env\n!secrets/\n!private.md\nbuild/\n!build/keep.md\n!keep.env\n"), 0o644))
 	for _, rel := range []string{".env", "secrets/token.txt", "private.md", "notes.md", "keep.env", "tracked.env"} {
 		must(t, os.MkdirAll(filepath.Dir(filepath.Join(dir, rel)), 0o755))
 		must(t, os.WriteFile(filepath.Join(dir, rel), []byte("x\n"), 0o644))
@@ -43,7 +43,7 @@ func TestIgnoredOrFail_KeepsTheUsersOwnRulesOverACommittedNegation(t *testing.T)
 
 	want := map[string]bool{
 		".env":              true,  // excludesFile, re-included by .gitignore
-		"secrets/token.txt": true,  // a folder pattern in excludesFile
+		"secrets/token.txt": true,  // a folder in excludesFile, re-included as a folder
 		"private.md":        true,  // info/exclude, re-included by .gitignore
 		"notes.md":          false, // no rule
 		"keep.env":          false, // excludesFile re-includes it itself
@@ -73,5 +73,41 @@ func TestIgnoredOrFail_KeepsTheUsersOwnRulesOverACommittedNegation(t *testing.T)
 		if got, _ := IgnoredOrFail(filepath.Dir(path), path); got != w {
 			t.Errorf("%s: primed ignored = %v, want %v", rel, got, w)
 		}
+	}
+}
+
+// Ignored keeps Git's own answer, what Git would commit, so a file a
+// committed `!` line re-includes is not ignored there.
+func TestIgnored_KeepsGitsAnswerOverTheUsersOwnRules(t *testing.T) {
+	Reset()
+	t.Cleanup(Reset)
+	dir := userIgnoreRepo(t)
+	path := filepath.Join(dir, ".env")
+	if Ignored(dir, path) {
+		t.Errorf("Ignored(.env) = true, want Git's answer false")
+	}
+	if got, err := IgnoredOrFail(dir, path); err != nil || !got {
+		t.Errorf("IgnoredOrFail(.env) = %v, %v, want true", got, err)
+	}
+}
+
+// Git reads a relative core.excludesFile from the top of the work tree,
+// whatever folder the question comes from.
+func TestIgnoredOrFail_ReadsARelativeExcludesFileFromTheTopFolder(t *testing.T) {
+	Reset()
+	t.Cleanup(Reset)
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
+	git(t, dir, "init", "-q")
+	git(t, dir, "config", "core.excludesFile", "myignore")
+	must(t, os.WriteFile(filepath.Join(dir, "myignore"), []byte(".env\n"), 0o644))
+	must(t, os.WriteFile(filepath.Join(dir, ".gitignore"), []byte("!.env\n"), 0o644))
+	sub := filepath.Join(dir, "sub")
+	must(t, os.MkdirAll(sub, 0o755))
+	must(t, os.WriteFile(filepath.Join(sub, ".env"), []byte("x\n"), 0o644))
+	t.Chdir(sub)
+	path := filepath.Join(sub, ".env")
+	if got, err := IgnoredOrFail(sub, path); err != nil || !got {
+		t.Errorf("IgnoredOrFail = %v, %v, want true", got, err)
 	}
 }
