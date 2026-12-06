@@ -316,7 +316,10 @@ func (g *localImportGuard) save(abs string, files map[string]*savedImportFile, d
 	if err != nil {
 		return fmt.Errorf("%s: %w", abs, err)
 	}
-	read := readRegular
+	read := func(path string) ([]byte, error) {
+		data, err := readRegular(path)
+		return data, config.ReadError(path, err)
+	}
 	if _, overlay := g.overlays[abs]; overlay {
 		// Import runs from the project, or from its preview copy.
 		read = adapters.ReadOverlay
@@ -326,7 +329,7 @@ func (g *localImportGuard) save(abs string, files map[string]*savedImportFile, d
 		return err
 	}
 	if config.NamesFile(err) {
-		return config.ReadError(abs, err)
+		return err
 	}
 	if err != nil {
 		return fmt.Errorf("%s: %w", abs, err)
