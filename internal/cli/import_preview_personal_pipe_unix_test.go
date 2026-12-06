@@ -25,7 +25,10 @@ func TestImportPreview_EndsAsTheImportOnAPersonalFileLinkedToAnIgnoredPipe(t *te
 			_, err := previewAndImport(t, func(t *testing.T, root, _ string) {
 				t.Helper()
 				writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\n")
-				writeFile(t, filepath.Join(root, ".gitignore"), "ignored/\n")
+				// The real run lists the personal config in .gitignore before
+				// it loads, yet then reads Git's earlier answer for it, so it
+				// is listed here from the start (#4839).
+				writeFile(t, filepath.Join(root, ".gitignore"), "ignored/\n/"+config.LocalOverrideFileName+"\n")
 				writeFile(t, filepath.Join(root, ".claude", "rules", "r.md"), "Native rule.\n")
 				fifoAt(t, filepath.Join(root, "ignored", "x.md"))
 				at := filepath.Join(root, filepath.FromSlash(link.at))
