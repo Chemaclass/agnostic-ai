@@ -295,9 +295,6 @@ func (s *Session) writeFile(path, content string, mode os.FileMode, enforceMode,
 	if _, err := cur.bytes(); errors.Is(err, config.ErrNotRegularFile) {
 		return fmt.Errorf("refusing to write %s: %w", path, err)
 	}
-	if err := RefuseWriteOutsideCopy(path); err != nil {
-		return err
-	}
 	if generatedOnly {
 		if err := s.refuseHandWrittenFile(cur, content); err != nil {
 			return err
@@ -342,6 +339,10 @@ func (s *Session) writeFile(path, content string, mode os.FileMode, enforceMode,
 			s.mu.Unlock()
 		}
 		return nil
+	}
+	// After the project checks, so a path they refuse gets their reason.
+	if err := RefuseWriteOutsideCopy(path); err != nil {
+		return err
 	}
 	// A file already found there proves its folder exists, so an
 	// unchanged output costs no extra call.

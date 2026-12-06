@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 // treeListing lists every entry under each root with its size, mode,
@@ -207,7 +209,7 @@ func TestUseDryRun_RefusesAWriteThatLeadsOutsideThePreviewCopy(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "outside the preview copy") {
 		t.Fatalf("the dry run ends with %v, want a refusal of the write outside its copy\n%s", err, out)
 	}
-	if !strings.Contains(err.Error(), planted) && !strings.Contains(err.Error(), ".gitignore") {
+	if !strings.Contains(err.Error(), planted) {
 		t.Errorf("the refusal does not name the path: %v", err)
 	}
 	if _, err := os.Lstat(planted); err == nil {
@@ -218,5 +220,52 @@ func TestUseDryRun_RefusesAWriteThatLeadsOutsideThePreviewCopy(t *testing.T) {
 	}
 	if _, err := os.Lstat(planted); err != nil {
 		t.Errorf("the planted writer wrote nothing in the real run either; the test proves nothing: %v", err)
+	}
+}
+
+// The pass in the preview copy writes where the real run writes inside
+// the project: an output folder named by its absolute path, and a link to
+// a file in the project that does not exist yet, so the dry run passes as
+// the real run does (#4657).
+func TestUseDryRun_WritesInTheCopyWhereTheRealRunWritesInTheProject(t *testing.T) {
+	for name, setup := range map[string]func(t *testing.T, root string){
+		"absolute output folder": func(t *testing.T, root string) {
+			t.Helper()
+			writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codex]\noutputs:\n  claude:\n    dir: "+filepath.Join(root, "gen", "claude")+"\n")
+		},
+		"absolute link to a missing file": func(t *testing.T, root string) {
+			t.Helper()
+			writeFile(t, "docs/keep.md", "# Docs\n")
+			testutil.SymlinkOrSkip(t, filepath.Join(root, "docs", "C.md"), filepath.Join(root, "CLAUDE.md"))
+		},
+		"relative link through a link to a missing file": func(t *testing.T, root string) {
+			t.Helper()
+			writeFile(t, "docs/keep.md", "# Docs\n")
+			writeFile(t, "a/b/keep.md", "# B\n")
+			testutil.SymlinkOrSkip(t, "a/b", filepath.Join(root, "lnk"))
+			testutil.SymlinkOrSkip(t, "lnk/../../docs/C.md", filepath.Join(root, "CLAUDE.md"))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var errs [2]error
+			var outs [2]string
+			for i, args := range [][]string{{"use", "claude", "--dry-run"}, {"use", "claude"}} {
+				root, _ := useDryRunProject(t)
+				silence(t)
+				isolateGit(t)
+				gitInit(t, root)
+				writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codex]\n")
+				writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "# P\n")
+				writeFile(t, ".agnostic-ai/skills/k/SKILL.md", "---\nname: k\ndescription: does k\n---\nDo k.\n")
+				setup(t, root)
+				outs[i], errs[i] = useOutput(t, args...)
+			}
+			if errs[1] != nil {
+				t.Fatalf("the real run failed: %v\n%s", errs[1], outs[1])
+			}
+			if errs[0] != nil {
+				t.Errorf("the dry run failed where the real run passes: %v\n%s", errs[0], outs[0])
+			}
+		})
 	}
 }
