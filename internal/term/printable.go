@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // Printable returns s as typed, or quoted when it holds a character a
@@ -61,6 +62,37 @@ func windowsLineBreaks(lines []string) bool {
 		}
 	}
 	return true
+}
+
+// SafeLines quotes each line of text that holds a character a terminal
+// acts on: a control other than a tab, DEL, a C1 control, a line or
+// paragraph separator, a bidi override or isolate, or a byte that is not
+// UTF-8. A carriage return that ends a line stays. Unlike PrintableLines,
+// it leaves characters such as a no-break space or an emoji joiner as
+// they are, so file text previews as written.
+func SafeLines(text string) string {
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		body, carriage := strings.CutSuffix(line, "\r")
+		if actsOnTerminal(body) {
+			body = strconv.Quote(body)
+		}
+		if carriage {
+			body += "\r"
+		}
+		lines[i] = body
+	}
+	return strings.Join(lines, "\n")
+}
+
+func actsOnTerminal(s string) bool {
+	if !utf8.ValidString(s) {
+		return true
+	}
+	return strings.ContainsFunc(s, func(r rune) bool {
+		return (r < 0x20 && r != '\t') || r == 0x7f || (r >= 0x80 && r <= 0x9f) ||
+			r == 0x2028 || r == 0x2029 || (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069)
+	})
 }
 
 // EscapeJSON writes the characters encoding/json leaves raw in a string,
