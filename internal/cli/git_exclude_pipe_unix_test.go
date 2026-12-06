@@ -54,3 +54,16 @@ func TestGitCheckIgnoreCallers_DoNotWaitOnAPipeAtGitignore(t *testing.T) {
 		}
 	})
 }
+
+func TestHandoffGitRun_DoesNotStartCheckIgnoreOnAPipeAtGitignore(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	if out, err := exec.Command("git", "init", "-q").CombinedOutput(); err != nil {
+		t.Skipf("git init: %v %s", err, out)
+	}
+	pipeAt(t, ".gitignore")
+	returnsWithin(t, "handoffGitRun", func() {
+		if _, err := handoffGitRun(dir, "x.md\x00", "check-ignore", "-z", "--stdin"); err == nil || !strings.Contains(err.Error(), ".gitignore") {
+			t.Errorf("want an error naming .gitignore, got %v", err)
+		}
+	})
+}

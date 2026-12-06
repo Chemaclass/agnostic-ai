@@ -85,6 +85,9 @@ func enterAgainstTree(ref string) (_ *againstTree, err error) {
 	toplevel = strings.TrimSpace(toplevel)
 	var env []string
 	if ref == againstHEAD {
+		if err := gitquery.ExcludeFileProblem(toplevel); err != nil {
+			return nil, fmt.Errorf("--against %s: %w", ref, err)
+		}
 		env = append(os.Environ(), "GIT_INDEX_FILE="+filepath.Join(scratch, "index"))
 		if _, err := gitOutput(toplevel, env, "read-tree", "HEAD"); err != nil {
 			return nil, fmt.Errorf("--against %s: %w", ref, err)
