@@ -158,11 +158,13 @@ func newUseCmd() *cobra.Command {
 
 // checkUseConfigLoads returns the error of loading the config at root,
 // before use takes the lock and writes .gitignore. A project with no
-// config is not an error: use starts it.
+// config is not an error: use starts it, once the personal config it
+// reads first proves readable.
 func checkUseConfigLoads(root string) error {
 	if _, _, err := config.ResolveConfigPath(root); err != nil {
 		if errors.Is(err, os.ErrNotExist) || errs.CodeOf(err) == errs.CodeConfigMissing {
-			return nil
+			_, err := localSetsTargets()
+			return err
 		}
 		return err
 	}
@@ -352,9 +354,11 @@ func localSetsTargets() (bool, error) {
 		return false, fmt.Errorf("load config: %w", err)
 	}
 	// Key presence, not value: `targets: null` still replaces the list.
+	// A file that does not parse is refused here, in the loader's words,
+	// before use writes the project.
 	var local map[string]any
-	if yaml.Unmarshal(data, &local) != nil {
-		return false, nil
+	if err := yaml.Unmarshal(data, &local); err != nil {
+		return false, fmt.Errorf("load config: %w", errs.Coded(errs.CodeConfigDecode, "parse %s: %w", config.LocalOverrideFileName, errs.YAMLLine(err, data)))
 	}
 	_, ok := local["targets"]
 	return ok, nil

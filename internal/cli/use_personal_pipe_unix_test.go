@@ -24,7 +24,9 @@ func TestUse_RefusesAPersonalConfigLinkedToAPipeWithoutWaiting(t *testing.T) {
 		silence(t)
 		isolateGit(t)
 		gitInit(t, root)
-		writeFile(t, filepath.Join(root, ".gitignore"), "ignored/\n")
+		// Listed from the start: whether the link counts as ignored
+		// before the run lists the file itself is #4839's question.
+		writeFile(t, filepath.Join(root, ".gitignore"), "ignored/\n/"+config.LocalOverrideFileName+"\n")
 		writeFile(t, filepath.Join(root, ".claude", "rules", "r.md"), "A rule.\n")
 		pipe := filepath.Join(root, "ignored", "x.md")
 		fifoAt(t, pipe)
