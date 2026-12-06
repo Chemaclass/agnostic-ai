@@ -103,7 +103,7 @@ func importFromVibe(root string, src config.Sources, cfg *config.Config) error {
 			importRunOutput().keptf("note: Vibe reserves the name main for hook matching and does not load %s; rename the agent before the next sync\n", filepath.ToSlash(filepath.Join(agents, e.Name())))
 		}
 		if vibe.IsApprovalPolicyName(name) {
-			importRunOutput().keptf("note: Vibe reads %s as an override of the %s approval policy, not as an agent; rename the agent before the next sync\n", filepath.ToSlash(filepath.Join(agents, e.Name())), strings.ToLower(name))
+			importRunOutput().keptf("note: Vibe reads %s as an override of the %s approval policy, not as an agent; rename the agent before the next sync\n", filepath.ToSlash(filepath.Join(agents, e.Name())), name)
 		}
 		body, _ := doc["instructions"].(string)
 		if body == "" {
