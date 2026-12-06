@@ -75,7 +75,7 @@ Environment references:
 - Write `$${NAME}` for literal text.
 - Sync never reads the named secret or starts a server.
 
-Kimi merges the user MCP file, repository-root `.mcp.json`, then working-directory `.kimi-code/mcp.json`. Later same-name entries replace earlier ones. Sync writes only the branded project file by default.
+Kimi merges the user MCP file, repository-root `.mcp.json`, then the project `.kimi-code/mcp.json`: the repository-root file from Kimi Code 2.9.0, the working-directory file before. Later same-name entries replace earlier ones. Sync writes only the branded project file by default.
 
 ## Selected settings and hooks {#selected-profile}
 

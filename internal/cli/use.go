@@ -646,9 +646,11 @@ func printToolReads(w io.Writer, cfg *config.Config, b spec.Bundle, tools []stri
 		blk := block{tool: t, instructions: adapters.EntryPointPath(cfg, t)}
 		// Where the tool keeps each kind, when its adapter says so.
 		where := map[string]string{}
+		split := map[string]bool{}
 		for _, a := range adapters.NativeArtifactsFor(t, cfg) {
 			if _, seen := where[strings.ToLower(a.Label)]; !seen {
 				where[strings.ToLower(a.Label)] = a.Location
+				split[strings.ToLower(a.Label)] = a.SplitAcrossEntryPoint
 			}
 		}
 		// A kind the adapter does not declare is skipped with a warning,
@@ -666,8 +668,10 @@ func printToolReads(w io.Writer, cfg *config.Config, b spec.Bundle, tools []stri
 				continue
 			}
 			location := where[strings.ToLower(kind)]
-			if location == "" {
-				location = landingLocation(cfg, b, t, entries, true)
+			if location == "" || split[strings.ToLower(kind)] {
+				if landed := landingLocation(cfg, b, t, entries, true); landed != "" {
+					location = landed
+				}
 			}
 			location = printableArg(location)
 			width = max(width, utf8.RuneCountInString(location))
