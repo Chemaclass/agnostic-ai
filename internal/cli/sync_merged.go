@@ -13,6 +13,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // mergedLedgerVersion is the first .sync-state version that records the
@@ -493,7 +494,7 @@ func printMergedRewrites(prev syncStateFile, written []string, keepEdits bool, u
 			if err := sess.PreviewSharedOutput(adapters.CapturedFile{Path: p, Content: content}); err != nil {
 				return err
 			}
-			fmt.Printf("--- %s ---\n%s\n", printableArg(p), preview.Display(p, content).Text)
+			fmt.Printf("--- %s ---\n%s\n", printableArg(p), term.PrintableLines(preview.Display(p, content).Text))
 		}
 	}
 	return nil

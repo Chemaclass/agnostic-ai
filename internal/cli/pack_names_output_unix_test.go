@@ -112,6 +112,27 @@ func TestSyncDryRun_TheFileHeadersQuoteANameWithControls(t *testing.T) {
 	wantQuotedName(t, "the dry-run headers", strings.Join(headers, "\n"))
 }
 
+// Generators copy the name into the text of a file, so the preview of
+// each file quotes the lines that hold it, and sync still writes the name
+// as it is (#4659).
+func TestSyncDryRun_TheFilePreviewsQuoteANameWithControls(t *testing.T) {
+	root := hostilePackProject(t)
+	writeFile(t, filepath.Join(root, "agnostic-ai.yaml"), "version: 1\ntargets: [claude, codex, cursor, gemini, copilot]\n")
+
+	out, err := runDryRun(t, "sync", "--dry-run")
+	if err != nil {
+		t.Fatalf("sync --dry-run: %v\n%s", err, out)
+	}
+	wantQuotedName(t, "the dry-run output", out)
+
+	if out, err := runCLI(t, "sync"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	if got := readFile(t, filepath.Join(root, "AGENTS.md")); !strings.Contains(got, hostileFullName) {
+		t.Errorf("sync no longer writes the name as it is in AGENTS.md:\n%q", got)
+	}
+}
+
 func TestSyncJSON_AnEscapedNameStaysTheNameAndHoldsNoRawControl(t *testing.T) {
 	hostilePackProject(t)
 

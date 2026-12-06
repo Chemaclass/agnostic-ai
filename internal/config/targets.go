@@ -11,6 +11,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
+	terminal "github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // PersistTargets rewrites the `targets:` block in the project's base
@@ -38,8 +39,12 @@ func PersistTargets(root string, targets []string) error {
 	}
 	out, err := rewriteTargetsBlock(data, targets)
 	if err != nil {
+		names := make([]string, len(targets))
+		for i, t := range targets {
+			names[i] = terminal.Printable(t)
+		}
 		return fmt.Errorf("%s: cannot update targets automatically (%w); set targets to [%s] by hand",
-			path, err, strings.Join(targets, ", "))
+			path, err, strings.Join(names, ", "))
 	}
 	if bytes.Equal(data, out) {
 		return nil
