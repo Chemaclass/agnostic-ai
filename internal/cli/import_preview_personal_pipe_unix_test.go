@@ -16,9 +16,10 @@ import (
 // import's words, without waiting on it (#4806). Unix only: Windows has
 // no named pipe in a folder.
 func TestImportPreview_EndsAsTheImportOnAPersonalFileLinkedToAnIgnoredPipe(t *testing.T) {
-	for name, link := range map[string]struct{ at, to string }{
-		"personal spec":   {at: ".agnostic-ai/local/rules/foo.md", to: "../../../ignored/x.md"},
-		"personal config": {at: config.LocalOverrideFileName, to: "ignored/x.md"},
+	for name, link := range map[string]struct{ at, to, want string }{
+		"personal spec":   {at: ".agnostic-ai/local/rules/foo.md", to: "../../../ignored/x.md", want: "pipe or a device"},
+		"personal config": {at: config.LocalOverrideFileName, to: "ignored/x.md", want: "pipe or a device"},
+		"personal config linked to the null device": {at: config.LocalOverrideFileName, to: os.DevNull, want: "refusing to read"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := previewAndImport(t, func(t *testing.T, root, _ string) {
@@ -35,8 +36,8 @@ func TestImportPreview_EndsAsTheImportOnAPersonalFileLinkedToAnIgnoredPipe(t *te
 					t.Fatal(err)
 				}
 			}, "claude")
-			if err == nil || !strings.Contains(err.Error(), "pipe or a device") {
-				t.Fatalf("the preview ends with %v, want the pipe refusal", err)
+			if err == nil || !strings.Contains(err.Error(), link.want) {
+				t.Fatalf("the preview ends with %v, want %q", err, link.want)
 			}
 		})
 	}
