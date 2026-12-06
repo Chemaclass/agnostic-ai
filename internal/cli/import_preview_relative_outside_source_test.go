@@ -413,6 +413,70 @@ func TestImportPreview_EndsAsTheImportOnARelativeSourceThroughALink(t *testing.T
 	}
 }
 
+// A relative source can leave the project as spelled and come back into
+// it, such as ../proj/rules for a project in a folder named proj. The
+// preview ends as the import does, from a link to the project or from
+// its real path (#4850).
+func TestImportPreview_EndsAsTheImportOnARelativeSourceBackIntoTheProject(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// from is where both runs start, below base.
+		from string
+		// spec is what ../proj/rules/foo.md holds from there, "" for none.
+		spec string
+	}{
+		{name: "from the link", from: "link"},
+		{name: "from the real path", from: filepath.Join("real", "proj")},
+		{name: "spec the import would replace, from the link", from: "link", spec: "Old\n"},
+		{name: "spec the import would replace, from the real path", from: filepath.Join("real", "proj"), spec: "Old\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base := linkedProject(t, "")
+			writeFile(t, config.ConfigFileName, "version: 1\ntargets: [gemini]\nsources:\n  rules: ../proj/rules\n")
+			mkdirAll(t, filepath.Join(base, "proj"))
+			writeFile(t, config.LocalOverrideFileName, "sync:\n  allow-outside-folders: ["+filepath.ToSlash(filepath.Join(base, "proj"))+"]\n")
+			enterAs(t, filepath.Join(base, tc.from))
+			written := filepath.Join("..", "proj", "rules", "foo.md")
+			if tc.spec != "" {
+				writeFile(t, written, tc.spec)
+			}
+
+			var previewOut string
+			var previewErr error
+			printed := captureStdout(t, func() {
+				previewOut, previewErr = runCLI(t, "import", "claude", "--dry-run")
+			})
+			previewOut = printed + previewOut
+			if data, err := os.ReadFile(written); string(data) != tc.spec || (err == nil) != (tc.spec != "") {
+				t.Fatalf("the preview changed %s: %q, %v", written, data, err)
+			}
+			realOut, realErr := runCLI(t, "import", "claude")
+
+			if tc.spec != "" {
+				if previewErr == nil || realErr == nil || !strings.Contains(realErr.Error(), "AAI-203") {
+					t.Fatalf("want both to stop on the spec: the preview ends with %v, the import with %v\n%s\n%s", previewErr, realErr, previewOut, realOut)
+				}
+				if got := strings.Replace(previewErr.Error(), "so the import would stop before it writes any spec", "so no spec was written", 1); got != realErr.Error() {
+					t.Fatalf("the preview ends with\n  %s\nthe import with\n  %s", got, realErr)
+				}
+				if got := readFile(t, written); got != tc.spec {
+					t.Errorf("the import replaced the spec without --overwrite: %q", got)
+				}
+				return
+			}
+			if previewErr != nil || realErr != nil {
+				t.Fatalf("the preview ends with %v, the import with %v\n%s\n%s", previewErr, realErr, previewOut, realOut)
+			}
+			if want := "would write " + written; !strings.Contains(previewOut, want) {
+				t.Errorf("the preview does not say %q:\n%s", want, previewOut)
+			}
+			if got := readFile(t, written); !strings.Contains(got, "Rule foo") {
+				t.Errorf("the import left %q at %s", got, written)
+			}
+		})
+	}
+}
+
 func outsideFiles(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	if _, err := os.Lstat(dir); os.IsNotExist(err) {

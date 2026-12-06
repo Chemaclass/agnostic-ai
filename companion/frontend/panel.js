@@ -916,6 +916,7 @@ function asidesOf(view) {
 function drawApprovals(view) {
   const header = approvalsHeaderOf(view)
   approvalsBar.hidden = header === undefined
+  queryInput.placeholder = header ? 'Search' : queryInput.getAttribute('aria-label')
   if (!header) return
   approvalsMode.textContent = header.label
   approvalsBar.title = header.title
@@ -1090,15 +1091,16 @@ function placeTip(target) {
   tooltip.style.maxHeight = ''
   tooltip.hidden = false
   const box = row.getBoundingClientRect()
-  const above = box.top - TOOLTIP_GAP * 2
-  const below = window.innerHeight - box.bottom - TOOLTIP_GAP * 2
+  const bounds = card.getBoundingClientRect()
+  const above = box.top - bounds.top - TOOLTIP_GAP * 2
+  const below = bounds.bottom - box.bottom - TOOLTIP_GAP * 2
   const onTop = tooltip.offsetHeight <= above || above >= below
   const room = Math.max(0, onTop ? above : below)
   if (tooltip.offsetHeight > room) tooltip.style.maxHeight = `${room}px`
   const height = tooltip.offsetHeight
   tooltip.style.top = `${onTop ? box.top - TOOLTIP_GAP - height : box.bottom + TOOLTIP_GAP}px`
   const x = tip.pointer?.x ?? box.left + 24
-  tooltip.style.left = `${Math.max(8, Math.min(x - 16, window.innerWidth - tooltip.offsetWidth - 8))}px`
+  tooltip.style.left = `${Math.max(bounds.left + 8, Math.min(x - 16, bounds.right - tooltip.offsetWidth - 8))}px`
   tip.target = target
 }
 

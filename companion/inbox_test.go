@@ -664,3 +664,42 @@ func TestInbox_PassesADecisionFromThePageOnly(t *testing.T) {
 		t.Errorf("the server received %q", sent)
 	}
 }
+
+func TestInbox_AnswersAServerReplyThatIsNotJSONInThePageErrorShape(t *testing.T) {
+	long := strings.Repeat("x", 600)
+	for name, tc := range map[string]struct {
+		answer fakeAnswer
+		want   string
+	}{
+		"a route the server lacks":    {fakeAnswer{http.StatusNotFound, "404 page not found\n"}, `{"error":"404 page not found"}`},
+		"a JSON error passes through": {fakeAnswer{http.StatusBadRequest, `{"error":"bad  input"}`}, `{"error":"bad  input"}`},
+		"an empty body":               {fakeAnswer{http.StatusBadRequest, ""}, ""},
+		"text past the bound":         {fakeAnswer{http.StatusBadGateway, long}, `{"error":"` + long[:512] + `"}`},
+		"bytes that are not text":     {fakeAnswer{http.StatusInternalServerError, "\xff\xfe\x00bad"}, `{"error":"The server answered 500 with a reply the companion cannot show."}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fake := &fakeAgnosticAI{answers: map[string]fakeAnswer{serverDeletePath: tc.answer}}
+			in, _ := connected(t, fake)
+			routes := (&shell{}).routes(in, fstest.MapFS{})
+			rec := httptest.NewRecorder()
+
+			routes.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/delete", strings.NewReader(`{"tool":"claude","id":"a"}`)))
+
+			if rec.Code != tc.answer.status {
+				t.Errorf("status = %d; want %d", rec.Code, tc.answer.status)
+			}
+			if tc.want == "" {
+				if rec.Body.Len() != 0 {
+					t.Errorf("body = %q; want empty", rec.Body)
+				}
+				return
+			}
+			if got := rec.Header().Get("Content-Type"); got != "application/json" {
+				t.Errorf("Content-Type = %q", got)
+			}
+			if got := strings.TrimSpace(rec.Body.String()); got != tc.want {
+				t.Errorf("body = %q; want %q", got, tc.want)
+			}
+		})
+	}
+}
