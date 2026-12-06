@@ -19,7 +19,7 @@ limits-and-trust = "@/docs/targets/qwen.md#loading-and-limits"
 
 ## Native mappings {#native-mappings .legacy-anchor}
 
-agnostic-ai writes Qwen Code's native project files and imports existing ones. It follows [Qwen Code v0.27.0](https://github.com/QwenLM/qwen-code/releases/tag/v0.27.0).
+agnostic-ai writes Qwen Code's native project files and imports existing ones. It follows [Qwen Code v0.29.4](https://github.com/QwenLM/qwen-code/releases/tag/v0.29.4).
 
 ## First rule
 

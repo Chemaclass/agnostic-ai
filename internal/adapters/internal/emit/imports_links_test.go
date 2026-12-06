@@ -124,9 +124,11 @@ func TestApplyImportMode_InlineKeepsImportsWithoutALinkOut(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			root, secret := importProject(t)
-			// A path that leaves the project must land in a Git work tree.
-			if out, err := exec.Command("git", "-C", filepath.Dir(secret), "init", "-q").CombinedOutput(); err != nil {
-				t.Skipf("git init: %v\n%s", err, out)
+			// A path that leaves the project must name a file Git tracks.
+			for _, args := range [][]string{{"init", "-q"}, {"add", filepath.Base(secret)}} {
+				if out, err := exec.Command("git", append([]string{"-C", filepath.Dir(secret)}, args...)...).CombinedOutput(); err != nil {
+					t.Skipf("git %v: %v\n%s", args, err, out)
+				}
 			}
 			if tc.make != nil {
 				tc.make(t, root, secret)
