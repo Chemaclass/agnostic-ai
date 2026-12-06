@@ -375,6 +375,30 @@ func TestIsIgnoredEvent_SyncStateFile(t *testing.T) {
 	}
 }
 
+// A change in the history of a spec skill that is its own clone is no
+// spec change (#4766).
+func TestIsIgnoredEvent_GitFolder(t *testing.T) {
+	root := testutil.TempCwd(t)
+	abs := func(p string) string { return filepath.Join(root, p) }
+	for _, path := range []string{
+		filepath.Join(".agnostic-ai", "skills", "t", ".git"),
+		filepath.Join(".agnostic-ai", "skills", "t", ".git", "HEAD"),
+		abs(filepath.Join("shared", "skills", "t", ".git", "HEAD")),
+	} {
+		if !isIgnoredEvent(fsnotify.Event{Name: path, Op: fsnotify.Create}, ".") {
+			t.Errorf("%s: want the event ignored", path)
+		}
+	}
+	for _, path := range []string{
+		filepath.Join(".agnostic-ai", "skills", "t", "SKILL.md"),
+		abs(filepath.Join("shared", "skills", "t", "SKILL.md")),
+	} {
+		if isIgnoredEvent(fsnotify.Event{Name: path, Op: fsnotify.Write}, ".") {
+			t.Errorf("%s: a skill file change must not be ignored", path)
+		}
+	}
+}
+
 // setupIncrementalFixture writes a project with three targets and one
 // spec per relevant kind: a plain rule (every target emits rules), an
 // agent scoped to claude only, and a review (only cursor emits reviews).
