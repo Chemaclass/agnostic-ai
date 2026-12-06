@@ -92,3 +92,32 @@ func TestSync_RefusesASourceFolderWithAnUntrackedFileInTheHomeRepository(t *test
 		t.Fatalf("want a refusal, got %v\n%s", err, out)
 	}
 }
+
+// A path spelled in another letter case is judged as the file the disk
+// opens, so it cannot slip an untracked file past Git.
+func TestSync_RefusesAnUntrackedHomeFileSpelledInAnotherCase(t *testing.T) {
+	home, project := dotfilesHomeProject(t)
+	if _, err := os.Stat(filepath.Join(home, ".AWS")); err != nil {
+		t.Skip("the disk tells letter case apart")
+	}
+	writeFile(t, filepath.Join(home, "notes", "rules", "a.md"), "TOPSECRET rule\n")
+	for name, cfg := range map[string]string{
+		"inline": "version: 1\ntargets: [codex]\nsync:\n  resolve-imports: inline\n",
+		"source": "version: 1\ntargets: [claude]\nsources:\n  rules: ../../notes/RULES\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			writeFile(t, filepath.Join(project, config.ConfigFileName), cfg)
+			writeFile(t, filepath.Join(project, adapters.AgnosticEntryPointPath), "Notes.\n\n@../../.aws/CREDENTIALS\n")
+
+			out, err := runCLI(t, "sync", "--gitignore=off")
+			if err == nil {
+				t.Fatalf("want a refusal, got success\n%s", out)
+			}
+			for _, file := range []string{"AGENTS.md", filepath.Join(".claude", "rules", "a.md")} {
+				if data, _ := os.ReadFile(filepath.Join(project, file)); strings.Contains(string(data), "TOPSECRET") {
+					t.Errorf("%s holds the secret", file)
+				}
+			}
+		})
+	}
+}

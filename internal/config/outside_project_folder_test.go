@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -171,4 +172,120 @@ func TestReadImportedFile_JudgesANestedRepositoryByItsOwnIndex(t *testing.T) {
 	}
 	data, err = ReadImportedFile(filepath.Join("..", "..", "tools", "kit", "secret.txt"), ".")
 	assertUntrackedRefusal(t, err, data, filepath.Join(nested, "secret.txt"))
+}
+
+func skipOnCaseSensitiveDisk(t *testing.T, dir string) {
+	t.Helper()
+	if _, err := os.Stat(strings.ToUpper(dir)); err != nil {
+		t.Skip("the disk tells letter case apart")
+	}
+}
+
+// Git compares names as written, so a path spelled in another letter
+// case is asked about the name the disk lists.
+func TestReadImportedFile_RefusesAnUntrackedFileSpelledInAnotherCase(t *testing.T) {
+	home, _ := homeDotfilesProject(t)
+	skipOnCaseSensitiveDisk(t, filepath.Join(home, ".aws"))
+
+	for _, path := range []string{filepath.Join(home, ".aws", "CREDENTIALS"), filepath.Join(home, ".AWS", "Credentials")} {
+		data, err := ReadImportedFile(path, ".")
+		if _, ok := errors.AsType[*LinkRefusal](err); !ok || len(data) > 0 {
+			t.Errorf("%s: want a refusal, got %q, %v", path, data, err)
+		}
+	}
+}
+
+func TestCheckInsideRepository_RefusesAnUntrackedFolderSpelledInAnotherCase(t *testing.T) {
+	repo, _, shared := monorepoProject(t)
+	skipOnCaseSensitiveDisk(t, shared)
+	writeFile(t, filepath.Join(shared, "secret.md"), "SECRET\n")
+
+	for _, path := range []string{filepath.Join(repo, "SHARED"), filepath.Join("..", "..", "SHARED")} {
+		if err := CheckInsideRepository(".", path); err == nil {
+			t.Errorf("%s: want a refusal", path)
+		}
+	}
+}
+
+func TestCheckInsideRepository_RefusesAFolderWithAnUntrackedFileInASubmodule(t *testing.T) {
+	repo, _, shared := monorepoProject(t)
+	lib := filepath.Join(realTempDir(t), "lib")
+	writeFile(t, filepath.Join(lib, "a.md"), "a\n")
+	gitRun(t, lib, "init", "-q")
+	gitRun(t, lib, "add", "a.md")
+	gitRun(t, lib, "commit", "-qm", "lib")
+	gitRun(t, repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", lib, "shared/lib")
+	if err := CheckInsideRepository(".", shared); err != nil {
+		t.Fatalf("want a fully tracked submodule allowed, got %v", err)
+	}
+	writeFile(t, filepath.Join(shared, "lib", "secret.md"), "SECRET\n")
+
+	assertUntrackedRefusal(t, CheckInsideRepository(".", shared), nil, filepath.Join(shared, "lib", "secret.md"))
+}
+
+func TestCheckInsideRepository_RefusesFilesBelowASubmoduleEntryWithoutARepository(t *testing.T) {
+	repo, _, shared := monorepoProject(t)
+	gitRun(t, repo, "commit", "-qm", "init")
+	head, err := exec.Command("git", "-C", repo, "rev-parse", "HEAD").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	gitRun(t, repo, "update-index", "--add", "--cacheinfo", "160000,"+strings.TrimSpace(string(head))+",shared/lib")
+	writeFile(t, filepath.Join(shared, "lib", "secret.md"), "SECRET\n")
+
+	assertUntrackedRefusal(t, CheckInsideRepository(".", shared), nil, filepath.Join(shared, "lib"))
+	if err := CheckInsideRepository(".", filepath.Join(shared, "lib")); err == nil {
+		t.Errorf("want the folder below the entry refused")
+	}
+}
+
+func TestCheckInsideRepository_JudgesANestedRepositoryInAFolderByItsOwnIndex(t *testing.T) {
+	_, _, shared := monorepoProject(t)
+	nested := filepath.Join(shared, "kit")
+	writeFile(t, filepath.Join(nested, "RULES.md"), "Kit.\n")
+	gitRun(t, nested, "init", "-q")
+	gitRun(t, nested, "add", "RULES.md")
+	if err := CheckInsideRepository(".", shared); err != nil {
+		t.Fatalf("want a fully tracked nested repository allowed, got %v", err)
+	}
+	writeFile(t, filepath.Join(nested, "secret.txt"), "TOKEN=x\n")
+
+	assertUntrackedRefusal(t, CheckInsideRepository(".", shared), nil, filepath.Join(nested, "secret.txt"))
+}
+
+// The personal folder of a linked spec folder is checked when its own
+// layer loads, not as part of the spec folder.
+func TestCheckInsideRepository_LeavesTheLinkedPersonalFolderToItsLayer(t *testing.T) {
+	repo, project, shared := monorepoProject(t)
+	specs := filepath.Join(shared, SourceBaseDir)
+	writeFile(t, filepath.Join(specs, "rules", "r.md"), "R.\n")
+	writeFile(t, filepath.Join(repo, ".gitignore"), "local/\n")
+	gitRun(t, repo, "add", ".")
+	writeFile(t, filepath.Join(specs, "local", "rules", "mine.md"), "Mine.\n")
+	testutil.SymlinkOrSkip(t, specs, filepath.Join(project, SourceBaseDir))
+
+	if err := CheckInsideRepository(".", filepath.Join(project, SourceBaseDir)); err != nil {
+		t.Fatalf("want the spec folder allowed, got %v", err)
+	}
+	if err := CheckInsideRepository(".", filepath.Join(project, SourceBaseDir, "local", "rules")); err == nil {
+		t.Errorf("want the untracked personal rules refused")
+	}
+}
+
+// A folder a preview plans holds files the run leaves untracked, so the
+// preview ends as the run does.
+func TestCheckInsideRepository_RefusesAFolderAPreviewPlansOutsideTheProject(t *testing.T) {
+	repo, project, shared := monorepoProject(t)
+	specs := filepath.Join(shared, SourceBaseDir)
+	writeFile(t, filepath.Join(specs, "agents", "a.md"), "A.\n")
+	gitRun(t, repo, "add", ".")
+	testutil.SymlinkOrSkip(t, specs, filepath.Join(project, SourceBaseDir))
+	copied := realTempDir(t)
+	writeFile(t, filepath.Join(copied, SourceBaseDir, "rules", "r.md"), "R.\n")
+	defer CheckLinksInOriginals(map[string]string{copied: project})()
+
+	err := CheckInsideRepository(copied, filepath.Join(copied, SourceBaseDir, "rules"))
+	if err == nil || !strings.Contains(err.Error(), "does not track") {
+		t.Fatalf("want the planned folder refused as untracked, got %v", err)
+	}
 }
