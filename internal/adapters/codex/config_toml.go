@@ -138,7 +138,7 @@ var configTOMLKinds = []string{"settings", "mcps"}
 // store of personal memory once memory.personal is repo.
 func (Adapter) RepoMemoryFiles(cfg *config.Config) []string {
 	path := emit.OutputMCPFile(cfg, target, defaultConfigFile)
-	if !emit.RepoMemoryFile(cfg, path, configTOMLKinds, target) && !emit.HandoffConfigFile(cfg, path, target) {
+	if !emit.RepoMemoryFile(cfg, path, configTOMLKinds, target) && !emit.HandoffConfigFile(cfg, path, configTOMLKinds, target) {
 		return nil
 	}
 	return []string{path}

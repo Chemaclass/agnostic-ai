@@ -703,41 +703,85 @@ func TestSync_CursorRepoMemoryRuleFollowsTheCommittedKinds(t *testing.T) {
 }
 
 // A committed kind that never writes a target's config file keeps the repo
-// store there, and the file stays ignored; a committed kind that writes it
-// keeps the store's absolute path out.
+// store and the shared handoff store there, and the file stays ignored; a
+// committed kind that writes it keeps their absolute paths out.
 func TestSync_RepoMemoryGrantFollowsTheKindsThatWriteTheFile(t *testing.T) {
 	for _, tc := range []struct {
-		target, file, commit string
-		want                 bool
+		builtin, target, file, commit string
+		want                          bool
 	}{
-		{"codex", filepath.Join(".codex", "config.toml"), "codex:instructions", true},
-		{"codex", filepath.Join(".codex", "config.toml"), "codex:settings", false},
-		{"codex", filepath.Join(".codex", "config.toml"), "codex:mcps", false},
-		{"gemini", filepath.Join(".gemini", "settings.json"), "gemini:instructions", true},
-		{"gemini", filepath.Join(".gemini", "settings.json"), "gemini:hooks", false},
-		{"opencode", "opencode.json", "opencode:instructions", true},
-		{"opencode", "opencode.json", "opencode:settings", false},
-		{"qoder", filepath.Join(".qoder", "settings.json"), "qoder:instructions", true},
-		{"qoder", filepath.Join(".qoder", "settings.json"), "qoder:hooks", false},
+		{"memory", "codex", filepath.Join(".codex", "config.toml"), "codex:instructions", true},
+		{"memory", "codex", filepath.Join(".codex", "config.toml"), "codex:settings", false},
+		{"memory", "codex", filepath.Join(".codex", "config.toml"), "codex:mcps", false},
+		{"memory", "gemini", filepath.Join(".gemini", "settings.json"), "gemini:instructions", true},
+		{"memory", "gemini", filepath.Join(".gemini", "settings.json"), "gemini:hooks", false},
+		{"memory", "opencode", "opencode.json", "opencode:instructions", true},
+		{"memory", "opencode", "opencode.json", "opencode:settings", false},
+		{"memory", "qoder", filepath.Join(".qoder", "settings.json"), "qoder:instructions", true},
+		{"memory", "qoder", filepath.Join(".qoder", "settings.json"), "qoder:hooks", false},
+		{"handoff", "codex", filepath.Join(".codex", "config.toml"), "codex:instructions", true},
+		{"handoff", "codex", filepath.Join(".codex", "config.toml"), "codex:settings", false},
 	} {
-		t.Run(tc.commit, func(t *testing.T) {
-			parent := repoMemoryProject(t, true)
-			writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: ["+tc.target+"]\nbuiltins: [memory]\ngitignore:\n  enabled: true\n  commit: ["+tc.commit+"]\n")
+		t.Run(tc.builtin+"/"+tc.commit, func(t *testing.T) {
+			var store string
+			if tc.builtin == "handoff" {
+				store = handoffWorktreeProject(t)
+			} else {
+				store = repoMemoryProject(t, true)
+			}
+			writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: ["+tc.target+"]\nbuiltins: ["+tc.builtin+"]\ngitignore:\n  enabled: true\n  commit: ["+tc.commit+"]\n")
 			if err := runSync(t); err != nil {
 				t.Fatal(err)
 			}
 			text, _ := os.ReadFile(tc.file)
-			if got := strings.Contains(string(text), filepath.ToSlash(parent)); got != tc.want {
-				t.Errorf("%s names the repo store = %v, want %v:\n%s", tc.file, got, tc.want, text)
+			if got := strings.Contains(string(text), filepath.ToSlash(store)); got != tc.want {
+				t.Errorf("%s names %s = %v, want %v:\n%s", tc.file, store, got, tc.want, text)
 			}
 			if tc.want && !gitIgnored(t, ".", filepath.ToSlash(tc.file)) {
-				t.Errorf("%s names the repo store but is not ignored", tc.file)
+				t.Errorf("%s names %s but is not ignored", tc.file, store)
 			}
 			if err := runSync(t, "--check"); err != nil {
 				t.Errorf("sync --check after sync: %v", err)
 			}
 		})
 	}
+}
+
+// handoffWorktreeProject moves into a linked worktree of a fresh repository
+// and returns the main checkout's handoff store, which sync grants there.
+func handoffWorktreeProject(t *testing.T) string {
+	t.Helper()
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("AGNOSTIC_AI_HOME", home)
+	main, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", main, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	git("init", "-q")
+	writeFile(t, filepath.Join(main, ".gitignore"), ".agnostic-ai/local/\n")
+	if err := os.MkdirAll(filepath.Join(main, ".agnostic-ai", "local", "handoffs"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	git("add", ".gitignore")
+	git("commit", "-q", "-m", "init")
+	linked := main + "-linked"
+	git("worktree", "add", "-q", linked)
+	if linked, err = filepath.EvalSymlinks(linked); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Chdir(t, linked)
+	silence(t)
+	return filepath.Join(main, ".agnostic-ai", "local", "handoffs")
 }
 
 // Cursor CLI refuses a cli.json without both lists, and the file sync
