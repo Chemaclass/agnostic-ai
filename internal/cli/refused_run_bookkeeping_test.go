@@ -16,7 +16,9 @@ var refusedRunProjects = []struct {
 	// importOnly marks a project where `use` keeps what it wrote: it
 	// leaves the failed tool out of targets and says so.
 	importOnly bool
-	build      func(t *testing.T, root, outside string)
+	// sources replaces the tool the commands import.
+	sources []string
+	build   func(t *testing.T, root, outside string)
 }{
 	{name: "config that does not parse", build: func(t *testing.T, root, _ string) {
 		t.Helper()
@@ -44,6 +46,13 @@ var refusedRunProjects = []struct {
 			t.Fatal(err)
 		}
 		testutil.SymlinkOrSkip(t, relativeTo(t, at, filepath.Join(outside, "foo.md")), at)
+	}},
+	{name: "one source fails and the other would replace a spec", importOnly: true, sources: []string{"claude", "codex"}, build: func(t *testing.T, root, _ string) {
+		t.Helper()
+		writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [claude, codex]\n")
+		writeFile(t, filepath.Join(root, ".agnostic-ai", "rules", "foo.md"), "---\ndescription: other\n---\nDifferent.\n")
+		writeFile(t, filepath.Join(root, "AGENTS.md"), "# Codex\nBe terse.\n")
+		writeFile(t, filepath.Join(root, ".codex", "config.toml"), "this is = = not toml [\n")
 	}},
 }
 
@@ -76,6 +85,9 @@ func TestRefusedRun_LeavesNoLockOrGitignore(t *testing.T) {
 				testutil.Chdir(t, root)
 				before := projectFiles(t, root)
 
+				if p.sources != nil {
+					args = append(append([]string{args[0]}, p.sources...), args[2:]...)
+				}
 				out, err := runCLI(t, args...)
 				if err == nil {
 					t.Fatalf("the run succeeded:\n%s", out)
@@ -88,5 +100,35 @@ func TestRefusedRun_LeavesNoLockOrGitignore(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// A refused run leaves a .gitignore that is a link where it was, even
+// when the lock wrote its entries through it.
+func TestRefusedImport_KeepsAGitignoreLink(t *testing.T) {
+	silence(t)
+	isolateGit(t)
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("AGNOSTIC_AI_HOME", "")
+	base := t.TempDir()
+	root := filepath.Join(base, "project")
+	gitInit(t, root)
+	writeFile(t, filepath.Join(root, ".claude", "rules", "foo.md"), "Native rule foo.\n")
+	for _, p := range refusedRunProjects {
+		if p.name == "spec linked out of the project" {
+			p.build(t, root, filepath.Join(base, "outside"))
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(root, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testutil.SymlinkOrSkip(t, filepath.Join("sub", "gi"), filepath.Join(root, ".gitignore"))
+	testutil.Chdir(t, root)
+
+	if out, err := runCLI(t, "import", "claude"); err == nil {
+		t.Fatalf("the run succeeded:\n%s", out)
+	}
+	if target, err := os.Readlink(filepath.Join(root, ".gitignore")); err != nil || target != filepath.Join("sub", "gi") {
+		t.Fatalf(".gitignore is no longer the link: %q, %v", target, err)
 	}
 }

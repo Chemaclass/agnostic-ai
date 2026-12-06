@@ -133,14 +133,13 @@ func newImportCmd() *cobra.Command {
 			if dryRun {
 				return dryRunImport(args, nil, overwrite, outputFor(cmd))
 			}
-			bookkeeping := noteLockBookkeeping(".")
-			lock, err := acquireLedgerLock(".", "import")
+			lock, undo, err := acquireUndoableLedgerLock(".", "import")
 			if err != nil {
-				return errors.Join(err, bookkeeping.undo(nil))
+				return err
 			}
 			err = runImportArgs(args, overwrite, outputFor(cmd))
-			if importUndoesWrites(err) {
-				return errors.Join(err, bookkeeping.undo(lock))
+			if errors.Is(err, errImportUndone) {
+				return errors.Join(err, undo())
 			}
 			_ = lock.Close()
 			return err

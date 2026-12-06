@@ -56,36 +56,64 @@ func acquireProjectLock(root, command string) (*os.File, error) {
 // ledger: under the lock, before anything is written, it refuses a
 // ledger a newer release wrote.
 func acquireLedgerLock(root, command string) (*os.File, error) {
-	file, err := openProjectLock(root, command)
+	file, _, err := acquireUndoableLedgerLock(root, command)
+	return file, err
+}
+
+// acquireUndoableLedgerLock is acquireLedgerLock that also returns undo,
+// which releases the lock and takes back what taking it wrote (see
+// lockBookkeeping.undo). A refusal under the lock runs undo itself.
+func acquireUndoableLedgerLock(root, command string) (*os.File, func() error, error) {
+	dirMissing := !pathEntryExists(filepath.Join(root, defaultBaseDir))
+	file, created, err := openNewProjectLock(root, command)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	b := noteLockBookkeeping(root, dirMissing, created)
+	undo := func() error { return b.undo(file) }
 	if err := readLedger(root).refuseNewer(); err != nil {
-		_ = file.Close()
-		return nil, err
+		return nil, nil, errors.Join(err, undo())
 	}
 	if err := ensureManagedGitignore(root); err != nil {
-		_ = file.Close()
-		return nil, fmt.Errorf("ignore project lock: %w", err)
+		return nil, nil, errors.Join(fmt.Errorf("ignore project lock: %w", err), undo())
 	}
-	return file, nil
+	return file, undo, nil
 }
 
 // openProjectLock creates and holds the lock without touching ignore files.
 func openProjectLock(root, command string) (*os.File, error) {
+	file, _, err := openNewProjectLock(root, command)
+	return file, err
+}
+
+// openNewProjectLock is openProjectLock that also reports whether it
+// created the lock file.
+func openNewProjectLock(root, command string) (*os.File, bool, error) {
 	dir := filepath.Join(root, defaultBaseDir)
 	path := filepath.Join(dir, projectLockName)
 	if err := config.CheckBookkeepingPath(root, path); err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, fmt.Errorf("%s: %w", dir, err)
+	for retried := false; ; retried = true {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return nil, false, fmt.Errorf("%s: %w", dir, err)
+		}
+		created := true
+		file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
+		if errors.Is(err, fs.ErrExist) {
+			created = false
+			file, err = os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
+		}
+		if errors.Is(err, fs.ErrNotExist) && !retried {
+			// A refused run took back the folder it made in between.
+			continue
+		}
+		if err != nil {
+			return nil, false, fmt.Errorf("%s: %w", path, err)
+		}
+		held, err := holdProjectLock(file, path, command)
+		return held, created, err
 	}
-	file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
-	}
-	return holdProjectLock(file, path, command)
 }
 
 // checkProjectLockPath runs, for a preview, the checks openProjectLock
@@ -157,29 +185,31 @@ func projectLockHolder(file *os.File) string {
 	return "another command"
 }
 
-// lockBookkeeping is what the project at root held, before a command
-// took its lock, at the paths taking it writes: the lock file, its
-// folder and the root .gitignore.
+// lockBookkeeping is what a command that holds the lock of the project
+// at root wrote to take it: the lock file and its folder when it created
+// them, and the root .gitignore as it was before the runtime entries.
 type lockBookkeeping struct {
 	root        string
-	dirMissing  bool
-	lockMissing bool
-	// ignore is nil when .gitignore could not be read.
+	dirCreated  bool
+	lockCreated bool
+	// ignore is nil when .gitignore is a link or could not be read: the
+	// write went through to a file undo does not track.
 	ignore        *string
 	ignoreMissing bool
 	ignoreMode    fs.FileMode
 }
 
-func noteLockBookkeeping(root string) lockBookkeeping {
-	dir := filepath.Join(root, defaultBaseDir)
-	b := lockBookkeeping{root: root, dirMissing: !pathEntryExists(dir), lockMissing: !pathEntryExists(filepath.Join(dir, projectLockName))}
+// noteLockBookkeeping runs under the lock, so no other command changes
+// .gitignore until it is released.
+func noteLockBookkeeping(root string, dirMissing, lockCreated bool) lockBookkeeping {
+	b := lockBookkeeping{root: root, dirCreated: dirMissing && lockCreated, lockCreated: lockCreated}
 	path := filepath.Join(root, ".gitignore")
-	data, err := readBounded(path)
+	info, err := os.Lstat(path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		b.ignore, b.ignoreMissing = new(string), true
-	case err == nil:
-		if info, err := os.Stat(path); err == nil {
+	case err == nil && info.Mode().IsRegular():
+		if data, err := readBounded(path); err == nil {
 			text := string(data)
 			b.ignore, b.ignoreMode = &text, info.Mode().Perm()
 		}
@@ -192,34 +222,14 @@ func pathEntryExists(path string) bool {
 	return !errors.Is(err, fs.ErrNotExist)
 }
 
-// undo releases lock, nil when the command never held it, and takes back
-// what taking it wrote, for a run that stopped and put back its own
-// writes. The .gitignore goes back only while it holds exactly the
-// runtime entries the lock added.
+// undo releases lock and takes back what taking it wrote, for a run that
+// stopped and put back its own writes. The .gitignore goes back only
+// while it holds exactly the runtime entries the lock added.
 func (b lockBookkeeping) undo(lock *os.File) error {
 	var errs []error
 	dir := filepath.Join(b.root, defaultBaseDir)
-	if b.lockMissing {
-		// Removed while still held where the system allows it, so no
-		// other command takes a lock on the file as it goes. Windows
-		// removes no open file.
-		if lock != nil && runtime.GOOS == "windows" {
-			_ = lock.Close()
-			lock = nil
-		}
-		if err := os.Remove(filepath.Join(dir, projectLockName)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			errs = append(errs, err)
-		}
-	}
-	if lock != nil {
-		_ = lock.Close()
-	}
-	if b.dirMissing {
-		// Only an empty folder goes: the run may have left another file.
-		_ = os.Remove(dir)
-	}
+	path := filepath.Join(b.root, ".gitignore")
 	if b.ignore != nil {
-		path := filepath.Join(b.root, ".gitignore")
 		current, err := readBounded(path)
 		if err == nil && string(current) != *b.ignore && string(current) == withRuntimeIgnores(*b.ignore) {
 			if b.ignoreMissing {
@@ -231,6 +241,25 @@ func (b lockBookkeeping) undo(lock *os.File) error {
 				errs = append(errs, err)
 			}
 		}
+	}
+	if b.lockCreated {
+		// Removed while still held, so a command that opened it in
+		// between fails to lock it and stops. Windows removes no open
+		// file: it is closed first, and left when another command has
+		// it open.
+		if runtime.GOOS == "windows" {
+			_ = lock.Close()
+			_ = os.Remove(filepath.Join(dir, projectLockName))
+			return errors.Join(errs...)
+		}
+		if err := os.Remove(filepath.Join(dir, projectLockName)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, err)
+		}
+	}
+	_ = lock.Close()
+	if b.dirCreated {
+		// Only an empty folder goes: the run may have left another file.
+		_ = os.Remove(dir)
 	}
 	return errors.Join(errs...)
 }
