@@ -70,19 +70,27 @@ func ReadRegularFile(path string, limit int64) ([]byte, error) {
 // the copy holds one so that no open waits on it, and a read refuses it
 // as the read of the project's file does. Outside a preview it is false.
 func previewStandsForIrregular(path string) bool {
+	original, ok := previewStandIn(path)
+	return ok && !IsNullDevice(original)
+}
+
+// previewStandIn returns the project file that path, a link to nothing
+// in a preview copy, stands for, when that file is a pipe, socket or
+// device, the null device included.
+func previewStandIn(path string) (string, bool) {
 	if info, err := os.Lstat(path); err != nil || info.Mode()&fs.ModeSymlink == 0 {
-		return false
+		return "", false
 	}
 	abs, err := filepath.Abs(path)
 	if err != nil {
-		return false
+		return "", false
 	}
 	original, ok := originalOf(abs)
 	if !ok {
-		return false
+		return "", false
 	}
 	info, err := os.Stat(original)
-	return err == nil && info.Mode()&irregularMode != 0 && !IsNullDevice(original)
+	return original, err == nil && info.Mode()&irregularMode != 0
 }
 
 // readOpenFile is ReadRegularFile for a file that is already open.
