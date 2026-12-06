@@ -13,6 +13,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 func newRenderCmd() *cobra.Command {
@@ -91,7 +92,7 @@ func newRenderCmd() *cobra.Command {
 				anyOutput = true
 				for _, f := range captured {
 					_, _ = fmt.Fprintf(out, "# target: %s — %s\n", t, printableArg(filepath.ToSlash(f.Path)))
-					content := preview.Display(f.Path, f.Content).Text
+					content := term.SafeLines(preview.Display(f.Path, f.Content).Text)
 					_, _ = fmt.Fprint(out, content)
 					if !strings.HasSuffix(content, "\n") {
 						_, _ = fmt.Fprintln(out)

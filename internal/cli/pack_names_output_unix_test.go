@@ -168,6 +168,21 @@ func TestSyncDryRunDiff_QuotesANameWithControls(t *testing.T) {
 		t.Fatalf("sync --dry-run --diff: %v\n%s", err, out)
 	}
 	wantQuotedName(t, "the dry-run diff of a removal", out)
+	if !strings.Contains(out, `-"### `+hostileName[:1]+`\x1b`) {
+		t.Errorf("the diff does not show the removed name quoted:\n%q", out)
+	}
+}
+
+// render prints the emission of a spec as the dry run previews it, with
+// a line that holds the name quoted.
+func TestRender_QuotesANameWithControls(t *testing.T) {
+	hostilePackProject(t)
+
+	out, err := runDryRun(t, "render", filepath.Join(".agnostic-ai", "packs", "shared", "rules", hostileFullName+".md"), "-t", "codex")
+	if err != nil {
+		t.Fatalf("render: %v\n%s", err, out)
+	}
+	wantQuotedName(t, "the render output", out)
 }
 
 func TestSyncJSON_AnEscapedNameStaysTheNameAndHoldsNoRawControl(t *testing.T) {

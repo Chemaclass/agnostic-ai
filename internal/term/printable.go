@@ -66,10 +66,10 @@ func windowsLineBreaks(lines []string) bool {
 
 // SafeLines quotes each line of text that holds a character a terminal
 // acts on: a control other than a tab, DEL, a C1 control, a line or
-// paragraph separator, a bidi control, or a byte that is not UTF-8. A
-// carriage return that ends a line stays. Unlike PrintableLines, it leaves
-// characters such as a no-break space or an emoji joiner as they are, so
-// file text previews as written.
+// paragraph separator, a bidi override or isolate, or a byte that is not
+// UTF-8. A carriage return that ends a line stays. Unlike PrintableLines,
+// it leaves characters such as a no-break space or an emoji joiner as
+// they are, so file text previews as written.
 func SafeLines(text string) string {
 	lines := strings.Split(text, "\n")
 	for i, line := range lines {
