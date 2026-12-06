@@ -49,8 +49,8 @@ func TestGitCheckIgnoreCallers_DoNotWaitOnAPipeAtGitignore(t *testing.T) {
 		}
 	})
 	returnsWithin(t, "gitWouldTrack", func() {
-		if gitWouldTrack(dir, "x.md") {
-			t.Error("Git did not answer")
+		if !gitWouldTrack(dir, "x.md") {
+			t.Error("Git did not answer: the store counts as one Git would track")
 		}
 	})
 }

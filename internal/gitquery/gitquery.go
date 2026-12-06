@@ -870,6 +870,8 @@ func ExcludeFileProblem(dir string) error {
 	if err != nil {
 		return nil
 	}
+	// Git opens the .gitignore in the work tree without following a link,
+	// and info/exclude with it.
 	var files []string
 	if layout.HasToplevel {
 		files = append(files, filepath.Join(layout.Toplevel, ".gitignore"))
@@ -878,8 +880,12 @@ func ExcludeFileProblem(dir string) error {
 		files = append(files, filepath.Join(layout.CommonDir, "info", "exclude"))
 	}
 	null, _ := os.Stat(os.DevNull)
-	for _, file := range files {
-		info, err := os.Stat(file)
+	for i, file := range files {
+		stat := os.Stat
+		if layout.HasToplevel && i == 0 {
+			stat = os.Lstat
+		}
+		info, err := stat(file)
 		if err != nil || info.Mode()&(os.ModeNamedPipe|os.ModeSocket|os.ModeDevice) == 0 {
 			continue
 		}

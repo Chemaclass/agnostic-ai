@@ -119,8 +119,10 @@ func effectiveMemoryPath(path string) (string, error) {
 // new file at path: Git reports the path as not ignored. Outside a
 // repository it reports false.
 func gitWouldTrack(dir, path string) bool {
+	// Git cannot say, so the store is taken as one it would track: the
+	// guard adds its exclusion, which is the cautious answer.
 	if gitquery.ExcludeFileProblem(dir) != nil {
-		return false
+		return true
 	}
 	err := exec.Command("git", gitquery.Args("-C", dir, "check-ignore", "-q", path)...).Run()
 	var exit *exec.ExitError

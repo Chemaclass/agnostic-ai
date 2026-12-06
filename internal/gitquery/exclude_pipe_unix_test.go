@@ -25,6 +25,7 @@ func TestExcludeFileProblem_NamesAPipeBeforeGitStarts(t *testing.T) {
 			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 				t.Fatal(err)
 			}
+			_ = os.Remove(path) // git init writes a template info/exclude
 			if err := syscall.Mkfifo(path, 0o644); err != nil {
 				t.Skipf("no named pipes here: %v", err)
 			}
@@ -62,5 +63,33 @@ func TestExcludeFileProblem_AcceptsAFileAndAnOutsideFolder(t *testing.T) {
 	}
 	if err := ExcludeFileProblem(t.TempDir()); err != nil {
 		t.Errorf("a folder outside a work tree is no problem: %v", err)
+	}
+}
+
+// Git does not follow a link at the work tree's .gitignore, so one that
+// leads to a pipe is no problem; it does follow one at info/exclude.
+func TestExcludeFileProblem_GitignoreLinkIsSkippedButExcludeLinkIsNot(t *testing.T) {
+	Reset()
+	t.Cleanup(Reset)
+	dir := t.TempDir()
+	git(t, dir, "init", "-q")
+	pipe := filepath.Join(t.TempDir(), "pipe")
+	if err := syscall.Mkfifo(pipe, 0o644); err != nil {
+		t.Skipf("no named pipes here: %v", err)
+	}
+	t.Cleanup(func() {
+		if f, err := os.OpenFile(pipe, os.O_RDWR, 0); err == nil {
+			_ = f.Close()
+		}
+	})
+	must(t, os.Symlink(pipe, filepath.Join(dir, ".gitignore")))
+	if err := ExcludeFileProblem(dir); err != nil {
+		t.Errorf("a link at .gitignore is not read through: %v", err)
+	}
+	exclude := filepath.Join(dir, ".git", "info", "exclude")
+	_ = os.Remove(exclude)
+	must(t, os.Symlink(pipe, exclude))
+	if err := ExcludeFileProblem(dir); err == nil || !strings.Contains(err.Error(), "exclude") {
+		t.Errorf("a link at info/exclude is read through: want a problem, got %v", err)
 	}
 }
