@@ -84,21 +84,16 @@ func newUseCmd() *cobra.Command {
 			if err := checkUseConfigLoads("."); err != nil {
 				return err
 			}
-			lock, err := openProjectLock(".", "use")
+			lock, undoLock, err := acquireUndoableLedgerLock(".", "use")
 			if err != nil {
 				return err
 			}
 			defer func() { _ = lock.Close() }()
-			if err := readLedger(".").refuseNewer(); err != nil {
-				return err
-			}
 			appliedPacks, err := liveAppliedPackNames(".")
 			if err != nil {
-				return err
+				return errors.Join(err, undoLock())
 			}
-			if err := ensureManagedGitignore("."); err != nil {
-				return fmt.Errorf("ignore project lock: %w", err)
-			}
+			_, _, noConfig := config.ResolveConfigPath(".")
 			// The targets before this run, none when it starts the project.
 			var before []string
 			if cfg, err := config.Load("."); err == nil {
@@ -106,6 +101,11 @@ func newUseCmd() *cobra.Command {
 			}
 			added, imported, err := useTools(cmd, tools)
 			if err != nil {
+				// A start refused before it wrote the project takes back
+				// what the lock wrote, as its dry run writes nothing.
+				if _, _, still := config.ResolveConfigPath("."); noConfig != nil && still != nil {
+					return errors.Join(err, undoLock())
+				}
 				return err
 			}
 			if len(appliedPacks) > 0 {
@@ -351,11 +351,15 @@ func localSetsTargets() (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("load config: %w", err)
 	}
-	// Key presence, not value: `targets: null` still replaces the list.
-	var local map[string]any
-	if yaml.Unmarshal(data, &local) != nil {
-		return false, nil
+	// A file that is not YAML is refused here, in the loader's words,
+	// before use writes the project. Any other shape is the loader's to
+	// refuse.
+	var doc any
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return false, fmt.Errorf("load config: %w", errs.Coded(errs.CodeConfigDecode, "parse %s: %w", config.LocalOverrideFileName, errs.YAMLLine(err, data)))
 	}
+	// Key presence, not value: `targets: null` still replaces the list.
+	local, _ := doc.(map[string]any)
 	_, ok := local["targets"]
 	return ok, nil
 }

@@ -209,6 +209,10 @@ func planImport(args []string, prepare func() error, outputs ...runOutput) (impo
 				return err
 			}
 			defer func() { _ = lock.Close() }()
+		} else if _, err := config.Load("."); err != nil {
+			// `init --from` loads the project it made before it imports,
+			// here with the read checks on the project's files in place.
+			return fmt.Errorf("load config after init: %w", err)
 		}
 		return withPlanOutput(selectOutput(outputs), func() error { return importArgs(args) })
 	}

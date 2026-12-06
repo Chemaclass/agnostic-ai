@@ -334,19 +334,25 @@ func importPreviewProjectPath(project, previewRoot string) string {
 			ancestor = dir
 		}
 	}
-	// A relative source outside the project is copied where its relative
-	// path leads from the copy, so the copy sits as many folders deep as
-	// that path climbs from where the import takes its "..".
-	base, outside := outsideRelativeImportSourceDirs(cfg, project)
+	// A relative source is copied where its relative path leads from the
+	// copy, so the copy sits as many folders deep as that path climbs from
+	// where the import takes its "..", below folders of the same names: a
+	// source that climbs back into the project then reaches the copy.
+	base := leavingPathBase(project)
 	holder := base
-	for _, dir := range outside {
-		for !isBelow(holder, dir) && filepath.Dir(holder) != holder {
-			holder = filepath.Dir(holder)
+	for _, source := range sourceDirsByKind(cfg.Sources) {
+		if source == "" || filepath.IsAbs(source) {
+			continue
+		}
+		up := base
+		for range leadingClimbs(source) {
+			up = filepath.Dir(up)
+		}
+		if len(up) < len(holder) {
+			holder = up
 		}
 	}
 	if holder != base && ancestor == physical {
-		// Named after the folders the climb passes, so a source beside a
-		// link's spelling cannot land in the project's copy on Windows.
 		rel, _ := filepath.Rel(holder, base)
 		return filepath.Join(previewRoot, "source-root", rel)
 	}
@@ -362,6 +368,15 @@ func importPreviewProjectPath(project, previewRoot string) string {
 	}
 	rel, _ := filepath.Rel(ancestor, physical)
 	return filepath.Join(previewRoot, "source-root", rel)
+}
+
+// leadingClimbs counts the ".." a relative path starts with once clean.
+func leadingClimbs(path string) int {
+	n := 0
+	for rest := filepath.Clean(path); rest == ".." || strings.HasPrefix(rest, ".."+string(filepath.Separator)); rest = strings.TrimPrefix(rest[2:], string(filepath.Separator)) {
+		n++
+	}
+	return n
 }
 
 func importMappedSources(root string, sources config.Sources) config.Sources {
