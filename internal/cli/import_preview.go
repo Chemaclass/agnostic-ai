@@ -520,6 +520,9 @@ func buildImportPreview(project, shadow string, rec *importRecorder) (importPrev
 				return importPreview{}, config.ReadError(native, err)
 			}
 		}
+		if errors.Is(err, config.ErrNotRegularFile) && !isNullDevice(projectFile) {
+			return importPreview{}, config.ReadError(native, config.ErrNotRegularFile)
+		}
 		if afterErr != nil {
 			// The copy holds a link to a pipe, socket or device as a link
 			// to nothing, so the project's own error says more.
