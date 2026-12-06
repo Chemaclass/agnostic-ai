@@ -434,7 +434,7 @@ func TestImportPreview_EndsAsTheImportOnARelativeSourceBackIntoTheProject(t *tes
 			base := linkedProject(t, "")
 			writeFile(t, config.ConfigFileName, "version: 1\ntargets: [gemini]\nsources:\n  rules: ../proj/rules\n")
 			mkdirAll(t, filepath.Join(base, "proj"))
-			writeFile(t, config.LocalOverrideFileName, "sync:\n  allow-outside-folders: ["+filepath.ToSlash(filepath.Join(base, "proj"))+"]\n")
+			allowInUserConfig(t, filepath.Join(base, "proj"))
 			enterAs(t, filepath.Join(base, tc.from))
 			written := filepath.Join("..", "proj", "rules", "foo.md")
 			if tc.spec != "" {
