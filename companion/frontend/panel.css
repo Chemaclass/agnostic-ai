@@ -1190,6 +1190,21 @@ body {
   transform: scale(0.9);
 }
 
+/* Small buttons take a pointer over at least 24 by 24 px without moving the layout. */
+:is(.place, .shell-action, .approvals-ask, .approved-toggle, .group-action, .action, .helpers-toggle, .claim-chip) {
+  position: relative;
+}
+
+:is(.place, .shell-action, .approvals-ask, .approved-toggle, .group-action, .action, .helpers-toggle, .claim-chip)::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, 24px);
+  height: max(100%, 24px);
+  transform: translate(-50%, -50%);
+}
+
 .action svg {
   width: 13px;
   height: 13px;
@@ -2464,6 +2479,8 @@ button:focus-visible {
 .meta.has-parts {
   display: flex;
   align-items: center;
+  /* The text part cuts itself short; a clipped line would also clip the chip's wider hit area. */
+  overflow: visible;
 }
 
 .meta-text {

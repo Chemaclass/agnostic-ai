@@ -153,6 +153,8 @@ $ agnostic-ai sync --plan
 /.agents/skills/handoff/SKILL.md.bak
 /.claude/skills/handoff/SKILL.md
 /.claude/skills/handoff/SKILL.md.bak
+/.codex/config.toml
+/.codex/config.toml.bak
 /.github/skills/handoff/SKILL.md
 /.github/skills/handoff/SKILL.md.bak
 /.opencode/skills/handoff/SKILL.md

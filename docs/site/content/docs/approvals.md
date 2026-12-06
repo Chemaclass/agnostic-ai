@@ -53,6 +53,7 @@ A user-level sync installs the `PermissionRequest` hook. Each tool's [setup and 
 Open the companion list's ⋯ menu and choose a mode under **When a tool asks permission**: **Ask me**, **Let the tool's reviewer decide** or **Approve every call for me**. The two looser modes ask once. The menu writes the mode in the file the [settings reference](@/docs/global-configuration-reference.md#global-approvals) names, and adds `approvals` to `builtins` when it is missing.
 
 - A status line under the rows says why a tool still asks, how many tools and folders have their own mode, and which shared keys a local block hides.
+- With **Ask me** chosen, Claude Code and Qwen Code may still answer prompts with their own auto mode while their mode key is unset. Choosing **Ask me** saves only the mode, so the menu says so and offers **Finish setup…**, which writes the key that shows prompts.
 - Choose **Finish setup…** when the menu says your tools need setup. It lists every file `agnostic-ai sync --scope user` would change and every hook and MCP server command your tools will run. Review the list before applying it. It includes other pending user configuration changes. After it writes the Codex settings, open `/hooks` in Codex once and trust the new entry.
 - A change made in the home config or another page shows in the open menu within 2 seconds. When the server cannot be read, the approvals rows hide and the rest of the menu works.
 

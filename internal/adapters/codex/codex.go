@@ -399,14 +399,14 @@ func emitConfigTOML(sess *emit.Session, b spec.Bundle, cfg *config.Config, overl
 	}
 	noteIgnoredConfigFields(codexCfg, sess.Notes())
 	path := emit.OutputMCPFile(cfg, target, defaultConfigFile)
-	if preserved, err := sess.PreserveHandoffConfig(cfg, path, target); preserved || err != nil {
+	if preserved, err := sess.PreserveHandoffConfig(cfg, path, configTOMLKinds, target); preserved || err != nil {
 		return err
 	}
 	roots, err := memoryWritableRoots(sess, cfg, path, dryRun)
 	if err != nil {
 		return err
 	}
-	handoff, err := sess.HandoffAccessRoot(cfg, path, target, "sandbox_workspace_write.writable_roots", dryRun)
+	handoff, err := sess.HandoffAccessRoot(cfg, path, configTOMLKinds, target, "sandbox_workspace_write.writable_roots", dryRun)
 	if err != nil {
 		return err
 	}

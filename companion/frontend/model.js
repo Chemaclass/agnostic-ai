@@ -189,6 +189,17 @@ export function shortcutHelpRowsOf(rows, isMac) {
   return rows.map((row) => ({ ...row, keys: row.id === 'paste' ? keycapsOf(isMac ? 'Cmd+Shift+V' : 'Ctrl+Shift+V', isMac) : row.keys }))
 }
 
+/** How many rows a key moves the list's selection. Home and End alone keep moving the caret in the search field. */
+export function listStepOf(event, pageRows) {
+  if (event.metaKey && event.key === 'ArrowDown') return Infinity
+  if (event.metaKey && event.key === 'ArrowUp') return -Infinity
+  if (event.ctrlKey && event.key === 'End') return Infinity
+  if (event.ctrlKey && event.key === 'Home') return -Infinity
+  if (event.key === 'PageDown') return pageRows()
+  if (event.key === 'PageUp') return -pageRows()
+  return { ArrowDown: 1, ArrowUp: -1 }[event.key]
+}
+
 /** F2 on the selected row starts a rename, as in a file manager. */
 export function startsRename(event) {
   return event.key === 'F2' && !event.repeat && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey
@@ -1784,6 +1795,9 @@ const approvalsToolLabelOf = (tool) => APPROVALS_TOOL_LABELS[tool] ?? tool
 
 const missingApprovalSetup = 'the hook is not installed'
 
+// The part of approvals status's note on an unset mode key that sync --scope user writes for an explicit ask.
+const UNSET_ASK_NOTE = 'run sync --scope user to write'
+
 export function companionApprovalsNeedSetup(doc) {
   return Boolean(doc?.approvals?.companion && (
     doc.approvals.problem || doc.approvals.companionUnavailable || Object.keys(doc.approvals.companionSetup ?? {}).length || doc.sync?.reasons?.some((reason) =>
@@ -1836,7 +1850,9 @@ export function approvalsStatusOf(doc) {
     lines.push(`${parts.join(' and ')} ${tools + projects === 1 ? 'has its' : 'have their'} own mode. Edit them in the dashboard.`)
   }
   if (approvals.shadowed?.length) lines.push(`Your local home config hides ${listed.format(approvals.shadowed)} from the shared one.`)
-  return { lines, apply: Boolean(doc.sync?.needed) }
+  const auto = approvals.mode === 'ask' ? (approvals.tools ?? []).filter((tool) => tool.mode === 'ask' && tool.notes?.some((line) => line.includes(UNSET_ASK_NOTE))) : []
+  if (auto.length) lines.push(`${listed.format(auto.map((tool) => approvalsToolLabelOf(tool.tool)))} may still answer prompts with ${auto.length === 1 ? 'its' : 'their'} own auto mode until you finish setup.`)
+  return { lines, apply: Boolean(doc.sync?.needed) || auto.length > 0 }
 }
 
 /** The question before a sync from the menu: {title, body, files, go?}. With no file to change there is nothing to confirm. */

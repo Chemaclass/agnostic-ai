@@ -11,6 +11,7 @@ import { CLAIM_HELP, claimChipOf, helpOf, needsPersonOf } from '/model.js'
 import { openDocs } from '/api.js'
 import { confirmPanel } from '/panel-confirm.js'
 import { menuPanel } from '/panel-menu.js'
+import { listStepOf } from '/model.js'
 
 const card = document.getElementById('card')
 const queryInput = document.getElementById('query')
@@ -916,6 +917,7 @@ function asidesOf(view) {
 function drawApprovals(view) {
   const header = approvalsHeaderOf(view)
   approvalsBar.hidden = header === undefined
+  queryInput.placeholder = header ? 'Search' : queryInput.getAttribute('aria-label')
   if (!header) return
   approvalsMode.textContent = header.label
   approvalsBar.title = header.title
@@ -1090,15 +1092,16 @@ function placeTip(target) {
   tooltip.style.maxHeight = ''
   tooltip.hidden = false
   const box = row.getBoundingClientRect()
-  const above = box.top - TOOLTIP_GAP * 2
-  const below = window.innerHeight - box.bottom - TOOLTIP_GAP * 2
+  const bounds = card.getBoundingClientRect()
+  const above = box.top - bounds.top - TOOLTIP_GAP * 2
+  const below = bounds.bottom - box.bottom - TOOLTIP_GAP * 2
   const onTop = tooltip.offsetHeight <= above || above >= below
   const room = Math.max(0, onTop ? above : below)
   if (tooltip.offsetHeight > room) tooltip.style.maxHeight = `${room}px`
   const height = tooltip.offsetHeight
   tooltip.style.top = `${onTop ? box.top - TOOLTIP_GAP - height : box.bottom + TOOLTIP_GAP}px`
   const x = tip.pointer?.x ?? box.left + 24
-  tooltip.style.left = `${Math.max(8, Math.min(x - 16, window.innerWidth - tooltip.offsetWidth - 8))}px`
+  tooltip.style.left = `${Math.max(bounds.left + 8, Math.min(x - 16, bounds.right - tooltip.offsetWidth - 8))}px`
   tip.target = target
 }
 
@@ -1346,6 +1349,22 @@ function announceActive() {
   else queryInput.removeAttribute('aria-activedescendant')
 }
 
+/** Scrolls a row into view below the group header that sticks over it. */
+function scrollToRow(row) {
+  let head = row.closest('#list > *')
+  while (head && !head.classList.contains('group-head')) head = head.previousElementSibling
+  list.style.scrollPaddingTop = `${head?.offsetHeight ?? 0}px`
+  row.scrollIntoView({ block: 'nearest' })
+}
+
+/** The rows Page Down moves: those that fit under the group header, less one kept in sight. */
+function pageRows() {
+  const row = list.querySelector('.row.is-active') ?? list.querySelector('.row')
+  const head = list.querySelector('.group-head')
+  if (!row) return 1
+  return Math.max(1, Math.floor((list.clientHeight - (head?.offsetHeight ?? 0)) / row.offsetHeight) - 1)
+}
+
 function moveActive(step, focusRow) {
   const key = neighbour(visibleKeys(), state.activeKey, step)
   if (key === undefined) return
@@ -1353,7 +1372,7 @@ function moveActive(step, focusRow) {
   const row = list.querySelector('.row.is-active')
   if (row) {
     if (focusRow) row.focus({ preventScroll: true })
-    row.scrollIntoView({ block: 'nearest' })
+    scrollToRow(row)
     tip.pointer = undefined
     tipSoon(row)
   }
@@ -2421,7 +2440,7 @@ document.addEventListener('keydown', (event) => {
     row.focus()
     return
   }
-  const step = KEY_STEPS[event.key]
+  const step = listStepOf(event, pageRows)
   if (step !== undefined) {
     event.preventDefault()
     if (event.target === queryInput) tabToConversation = true
@@ -2516,7 +2535,7 @@ function revealRow(key) {
     row = document.getElementById(rowId(key))
   }
   setActive(key)
-  row?.scrollIntoView({ block: 'nearest' })
+  if (row) scrollToRow(row)
   return row
 }
 

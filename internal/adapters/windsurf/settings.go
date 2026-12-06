@@ -56,7 +56,7 @@ func emitConfig(sess *emit.Session, cfg *config.Config, settings []spec.Entry, p
 	if err != nil {
 		return err
 	}
-	handoff, handoffKept, err := sess.HandoffAccess(cfg, path, target, "permissions.allow", dryRun)
+	handoff, handoffKept, err := sess.HandoffAccess(cfg, path, []string{"settings"}, target, "permissions.allow", dryRun)
 	if err != nil {
 		return err
 	}

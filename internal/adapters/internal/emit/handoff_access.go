@@ -19,9 +19,12 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
 
-func HandoffConfigFile(cfg *config.Config, path, target string) bool {
+// HandoffConfigFile reports whether the file at path, which only the
+// given gitignore.commit kinds write (nil for any kind), may name the
+// shared handoff store.
+func HandoffConfigFile(cfg *config.Config, path string, kinds []string, target string) bool {
 	return cfg != nil && (slices.Contains(cfg.Builtins, "handoff") || slices.Contains(cfg.Builtins, "handoff-hook")) &&
-		mayNameRepoStore(cfg, path, nil, []string{target})
+		mayNameRepoStore(cfg, path, kinds, []string{target})
 }
 
 func SharedHandoffWriteRoot(cfg *config.Config) string {
@@ -89,8 +92,8 @@ func safeIgnoredHandoffDirectory(root, path string) bool {
 	return gitquery.Ignored(root, canonical)
 }
 
-func (s *Session) HandoffConfigWritable(cfg *config.Config, path, target string) bool {
-	if !HandoffConfigFile(cfg, path, target) || s.IsUnmanaged(path) {
+func (s *Session) HandoffConfigWritable(cfg *config.Config, path string, kinds []string, target string) bool {
+	if !HandoffConfigFile(cfg, path, kinds, target) || s.IsUnmanaged(path) {
 		return false
 	}
 	return handoffConfigPathWritable(path, target)
@@ -189,7 +192,7 @@ func handoffConfigAncestorsWritable(path string) bool {
 // the handoff grant. OpenCode and Devin are not held: their file also
 // carries MCP servers and permission specs, and HandoffAccessRoot skips
 // just the grant.
-func (s *Session) PreserveHandoffConfig(cfg *config.Config, path, target string) (bool, error) {
+func (s *Session) PreserveHandoffConfig(cfg *config.Config, path string, kinds []string, target string) (bool, error) {
 	if target == "opencode" || target == "windsurf" {
 		return false, nil
 	}
@@ -198,7 +201,7 @@ func (s *Session) PreserveHandoffConfig(cfg *config.Config, path, target string)
 	if PriorOutputSum != nil {
 		sum = PriorOutputSum(path)
 	}
-	if !HandoffConfigFile(cfg, path, target) && len(claims) == 0 && sum == "" {
+	if !HandoffConfigFile(cfg, path, kinds, target) && len(claims) == 0 && sum == "" {
 		return false, nil
 	}
 	var data []byte
@@ -220,7 +223,7 @@ func (s *Session) PreserveHandoffConfig(cfg *config.Config, path, target string)
 		data, err = os.ReadFile(path)
 	}
 	priorHandoff := priorOwnedHandoffRoot(path, target, data, err != nil, sum)
-	if !HandoffConfigFile(cfg, path, target) && !priorHandoff {
+	if !HandoffConfigFile(cfg, path, kinds, target) && !priorHandoff {
 		return false, nil
 	}
 	if s.IsUnmanaged(path) {
@@ -368,8 +371,8 @@ func (s *Session) CreateHandoffStore(dir string, dryRun bool) error {
 	return nil
 }
 
-func (s *Session) HandoffAccessRoot(cfg *config.Config, path, target, key string, dryRun bool) (string, error) {
-	grant, _, err := s.HandoffAccess(cfg, path, target, key, dryRun)
+func (s *Session) HandoffAccessRoot(cfg *config.Config, path string, kinds []string, target, key string, dryRun bool) (string, error) {
+	grant, _, err := s.HandoffAccess(cfg, path, kinds, target, key, dryRun)
 	return grant, err
 }
 
@@ -379,7 +382,7 @@ func (s *Session) HandoffAccessRoot(cfg *config.Config, path, target, key string
 // without claiming them, and no note asks for what is already there. A
 // store sync did write stays in the second list only while a refused
 // config holds it.
-func (s *Session) HandoffAccess(cfg *config.Config, path, target, key string, dryRun bool) (grant string, kept []string, err error) {
+func (s *Session) HandoffAccess(cfg *config.Config, path string, kinds []string, target, key string, dryRun bool) (grant string, kept []string, err error) {
 	dir := SharedHandoffWriteRoot(cfg)
 	if dir == "" {
 		if _, candidate := sharedHandoffCandidate(cfg); candidate != "" {
@@ -392,7 +395,7 @@ func (s *Session) HandoffAccess(cfg *config.Config, path, target, key string, dr
 		s.Notes().Project(fmt.Sprintf("%s: shared handoff store %s contains pattern characters (%s) and cannot be granted safely; use an ignored checkout store", target, slash, unsafe))
 		return "", handoffGrantsOfTheUser(path, target, ""), nil
 	}
-	if !s.HandoffConfigWritable(cfg, path, target) {
+	if !s.HandoffConfigWritable(cfg, path, kinds, target) {
 		kept = handoffGrantsOfTheUser(path, target, "")
 		if handoffGrantOnDisk(path, target, slash) {
 			if !slices.Contains(kept, slash) {
