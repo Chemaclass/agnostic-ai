@@ -213,7 +213,7 @@ sync:
 <summary>When to use it</summary>
 
 - Use it when a worktree or a second checkout shares one spec folder by linking `.agnostic-ai` to it, or when `sources` names a folder outside the repository.
-- A folder elsewhere in the same repository needs no entry when Git tracks every file in it, so a project in a subfolder of a larger repository still reads a committed sibling folder. A sibling folder with an untracked or ignored file needs an entry, or a commit. A file in a submodule or a nested repository counts when that repository tracks it.
+- A folder elsewhere in the same repository needs no entry when Git tracks every file in it, so a project in a subfolder of a larger repository still reads a committed sibling folder. A sibling folder with an untracked or ignored file needs an entry, or a commit. A file in a submodule or a nested repository counts when that repository tracks it. Sync asks Git about the names on disk, so a path spelled in another letter case is judged as the file it opens. A linked `.agnostic-ai` folder outside the project is checked without its personal `local/` folder, which needs an entry of its own when Git does not track it.
 - Set it only in `agnostic-ai.local.yaml`. In `agnostic-ai.yaml`, which a repository commits, it fails config load. A committed `agnostic-ai.local.yaml` allows nothing.
 - Outside a Git repository nothing is refused. When Git runs but cannot name the repository's top folder, sync stops on a path outside the project.
 
