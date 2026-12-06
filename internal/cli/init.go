@@ -231,6 +231,13 @@ func (flags *initFlags) run(cmd *cobra.Command, args []string) error {
 			return err
 		}
 	}
+	// The scaffold writes agnostic-ai.yaml, so only the personal file can
+	// name a source folder the import that follows writes into.
+	if flags.fromCLI != "" {
+		if err := checkLocalSourceFolders("."); err != nil {
+			return err
+		}
+	}
 	opts := scaffoldOptions{
 		output:           outputFor(cmd),
 		Root:             ".",
