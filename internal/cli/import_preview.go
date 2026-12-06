@@ -19,6 +19,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
 
 // importPreviewDirPrefix names the temporary project copy an import
@@ -373,6 +374,9 @@ func runImportInCopy(run func() error, prepare func() error, inspect func(projec
 		originals[c.shadow] = c.original
 	}
 	defer config.CheckLinksInOriginals(originals)()
+	// The real run writes its runtime lines into the root .gitignore
+	// before it loads, so Git answers with the one the copy holds.
+	defer gitquery.ReadIgnoreFileFrom(shadow, project)()
 	// The copy has no .git to ask and holds some folder links as plain
 	// folders, so the walks there leave out what they leave out in the
 	// project.

@@ -17,8 +17,8 @@ func TestSyncUser_ApprovalsReviewEveryNativeReviewer(t *testing.T) {
 		t.Run(tool, func(t *testing.T) {
 			home, source := userAgentTestHome(t)
 			t.Setenv(config.EnvApprovals, "")
-			if reviewer.overrideEnv != "" {
-				t.Setenv(reviewer.overrideEnv, "")
+			for _, env := range reviewer.overrideEnvs {
+				t.Setenv(env, "")
 			}
 			g := userTargets[tool]
 			path := g.path(home, g.settings.path)
@@ -178,12 +178,13 @@ func TestApprovalsStatus_CodeBuddyAutoModeDisabledOrMoved(t *testing.T) {
 func TestApprovalsStatus_VibeBypassStopsTheClassifier(t *testing.T) {
 	home := approvalsUserHome(t)
 	t.Setenv("VIBE_DEFAULT_AGENT", "")
+	t.Setenv("VIBE_DEFAULT_APPROVAL_POLICY", "")
 	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [vibe]\napprovals:\n  mode: review\n")
-	writeFile(t, filepath.Join(home, ".vibe", "config.toml"), "default_agent = \"smart-approve\"\nbypass_tool_permissions = true\n")
+	writeFile(t, filepath.Join(home, ".vibe", "config.toml"), "default_approval_policy = \"smart-approve\"\nbypass_tool_permissions = true\n")
 
 	vibe := toolStatus(t, approvalsStatusJSON(t), "vibe")
 
-	if len(vibe.Notes) != 1 || !strings.Contains(vibe.Notes[0], "bypass_tool_permissions") {
+	if len(vibe.Notes) != 2 || !strings.Contains(strings.Join(vibe.Notes, "\n"), "bypass_tool_permissions") {
 		t.Errorf("vibe notes: %q", vibe.Notes)
 	}
 }

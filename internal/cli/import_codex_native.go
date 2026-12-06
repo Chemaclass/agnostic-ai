@@ -595,8 +595,8 @@ func mergeCodexSkillIntoExisting(src, dst string) error {
 		if rel == "." || rel == "SKILL.md" {
 			return nil
 		}
-		if config.GitDirName(info.Name()) {
-			return skipCloneHistory(info.IsDir())
+		if leftOutOfImport(info.Name(), info.IsDir()) {
+			return skipLeftOut(info.IsDir())
 		}
 		target := filepath.Join(dst, rel)
 		if info.IsDir() || !info.Mode().IsRegular() || config.ReadsAsLink(path) || isSyncBackup(path) {
@@ -627,8 +627,8 @@ func codexOnlyTopLevelEntries(src, dst string) ([]string, error) {
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}
-		if path != src && config.GitDirName(entry.Name()) {
-			return skipCloneHistory(entry.IsDir())
+		if path != src && leftOutOfImport(entry.Name(), entry.IsDir()) {
+			return skipLeftOut(entry.IsDir())
 		}
 		if !entry.Type().IsRegular() || config.ReadsAsLink(path) || isSyncBackup(path) {
 			return nil

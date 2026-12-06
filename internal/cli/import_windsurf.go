@@ -333,6 +333,9 @@ func noteWindsurfLegacyRules(root string, scopes []string, cfg *config.Config) e
 	for _, scope := range append([]string{""}, scopes...) {
 		dir, dest := filepath.Join(scope, windsurfRulesDirs[1]), filepath.Join(scope, windsurfRulesDirs[0])
 		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, d fs.DirEntry, err error) error {
+			if err == nil && d.IsDir() && isPackagesDir(d.Name()) {
+				return filepath.SkipDir
+			}
 			if err != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".md") {
 				return err
 			}

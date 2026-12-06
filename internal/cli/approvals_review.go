@@ -28,11 +28,14 @@ type nativeReviewer struct {
 	// legacyKey is an older key the tool copies into key when key is
 	// unset, so a value there is the user's mode too.
 	legacyKey string
+	// legacyMoves says the tool reads legacyKey as key per file, so a
+	// legacyKey that holds the reviewer's value already turns it on.
+	legacyMoves bool
 	// off is a value in the same file that keeps the reviewer from running.
 	off *reviewerOff
-	// overrideEnv names a variable that makes the tool ignore the key in
+	// overrideEnvs name variables that make the tool ignore the key in
 	// the file sync --scope user writes.
-	overrideEnv string
+	overrideEnvs []string
 	// reviewNote is a fixed limit status names whenever the mode is review.
 	reviewNote string
 	// toolDefault is the value the tool writes itself when nobody chose
@@ -53,14 +56,17 @@ var nativeReviewers = map[string]nativeReviewer{
 	"claude": {name: "Claude Code auto mode", key: "permissions.defaultMode", value: "auto",
 		defaultOn: "with Claude Code 2.1.283 or later", askValue: "default", versionedDefault: true,
 		off: &reviewerOff{key: "permissions.disableAutoMode", value: "disable", why: "Claude Code starts in Manual instead"}},
-	"codebuddy": {name: "CodeBuddy auto mode", key: "permissions.defaultMode", value: "auto", overrideEnv: "CODEBUDDY_CONFIG_DIR",
+	"codebuddy": {name: "CodeBuddy auto mode", key: "permissions.defaultMode", value: "auto", overrideEnvs: []string{"CODEBUDDY_CONFIG_DIR"},
 		off: &reviewerOff{key: "permissions.disableAutoMode", value: "disable", why: "CodeBuddy starts in default instead"}},
 	"codex": {name: "Codex Auto-review", key: "approvals_reviewer", value: "auto_review",
 		off: &reviewerOff{key: "approval_policy", value: "never", why: "it reviews only prompts, so use on-request or a granular policy"}},
-	"windsurf": {name: "Devin smart mode", key: "permission_mode", value: "smart", overrideEnv: "DEVIN_PERMISSION_MODE",
+	"windsurf": {name: "Devin smart mode", key: "permission_mode", value: "smart", overrideEnvs: []string{"DEVIN_PERMISSION_MODE"},
 		off: &reviewerOff{key: "permission_mode", value: "dangerous", why: "Devin approves every call instead"}},
-	"vibe": {name: "Vibe smart-approve", key: "default_agent", value: "smart-approve", overrideEnv: "VIBE_DEFAULT_AGENT",
-		off: &reviewerOff{key: "bypass_tool_permissions", value: true, why: "Vibe approves every call instead"}},
+	"vibe": {name: "Vibe smart-approve", key: "default_approval_policy", value: "smart-approve",
+		legacyKey: "default_agent", legacyMoves: true,
+		overrideEnvs: []string{"VIBE_DEFAULT_APPROVAL_POLICY", "VIBE_DEFAULT_AGENT"},
+		reviewNote:   "a --approval-policy flag, VIBE_DEFAULT_APPROVAL_POLICY or VIBE_DEFAULT_AGENT replaces default_approval_policy for a session",
+		off:          &reviewerOff{key: "bypass_tool_permissions", value: true, why: "Vibe approves every call instead"}},
 	"cursor": {name: "cursor-agent Auto-review", key: "approvalMode", value: "auto-review",
 		toolDefault: "allowlist",
 		reviewNote:  "the Cursor desktop app keeps its own approval setting; turn on Auto-review there too"},
@@ -98,15 +104,26 @@ func (p *userPlan) loadPlanApprovals() error {
 }
 
 // approvalsReviewSetting adds the native reviewer key to want when the
-// home config sets review for target. A settings spec that sets the key
-// wins, and a value set outside agnostic-ai stays unowned: a different
-// one with a warning, the same one so removing review keeps it.
+// home config sets review for target, or sets ask explicitly for a tool
+// whose own default is auto mode: the key then holds the value that shows
+// prompts. A settings spec that sets the key wins, and a value set
+// outside agnostic-ai stays unowned: under review a different one with a
+// warning, under ask silently, the same one so removing the mode keeps it.
 func (p *userPlan) approvalsReviewSetting(target, path, format string, want []userSetting, previous map[string]any) ([]userSetting, map[string]any, error) {
 	reviewer, ok := nativeReviewers[target]
 	mode, from := homeToolMode(p.approvals, target)
-	if !ok || mode != config.ApprovalsReview {
+	if !ok {
 		return want, previous, nil
 	}
+	set := reviewer.value
+	switch {
+	case mode == config.ApprovalsReview:
+	case mode == config.ApprovalsAsk && reviewer.askValue != nil:
+		set = reviewer.askValue
+	default:
+		return want, previous, nil
+	}
+	asking := mode == config.ApprovalsAsk
 	for _, s := range want {
 		if settingsKeysOverlap(s.key, reviewer.key, format) || (reviewer.legacyKey != "" && settingsKeysOverlap(s.key, reviewer.legacyKey, format)) {
 			return want, previous, nil
@@ -137,6 +154,16 @@ func (p *userPlan) approvalsReviewSetting(target, path, format string, want []us
 		recorded, owned = have, true
 	}
 	if legacy, ok := settingsLookup(current, reviewer.legacyKey, format); reviewer.legacyKey != "" && ok && !present {
+		if reviewer.legacyMoves {
+			if _, ours := previous[reviewer.legacyKey]; ours {
+				// An earlier sync wrote the older key; the merge drops it
+				// and the current key takes over.
+				return append(want, userSetting{target: target, key: reviewer.key, value: reviewer.value, field: from, source: filepath.Join(p.source, config.ConfigFileName)}), previous, nil
+			}
+			if sameSetting(legacy, reviewer.value) {
+				return want, previous, nil
+			}
+		}
 		_, err := fmt.Fprintf(p.warn, "warning: %s: %s: review leaves %s = %s in %s, set outside agnostic-ai; %s stays off until you remove it\n",
 			target, from, reviewer.legacyKey, settingsValueText(reviewer.legacyKey, legacy), path, reviewer.name)
 		if err != nil {
@@ -145,7 +172,7 @@ func (p *userPlan) approvalsReviewSetting(target, path, format string, want []us
 		return want, previous, nil
 	}
 	if present && (!owned || !sameSetting(have, recorded)) {
-		if sameSetting(have, reviewer.value) {
+		if sameSetting(have, set) || asking {
 			return want, previous, nil
 		}
 		_, err := fmt.Fprintf(p.warn, "warning: %s: %s: review leaves %s = %s in %s, set outside agnostic-ai; %s stays off until you remove it\n",
@@ -155,7 +182,7 @@ func (p *userPlan) approvalsReviewSetting(target, path, format string, want []us
 		}
 		return want, previous, nil
 	}
-	return append(want, userSetting{target: target, key: reviewer.key, value: reviewer.value, field: from, source: filepath.Join(p.source, config.ConfigFileName)}), previous, nil
+	return append(want, userSetting{target: target, key: reviewer.key, value: set, field: from, source: filepath.Join(p.source, config.ConfigFileName)}), previous, nil
 }
 
 // reviewerState is a native reviewer key as the user settings file holds
@@ -196,6 +223,9 @@ func readReviewerState(tool, userHome string, state userState) (reviewerState, b
 	}
 	rs.have, rs.present = settingsLookup(rs.values, reviewer.key, g.settings.format)
 	rs.present = rs.present && rs.have != nil
+	if legacy, ok := settingsLookup(rs.values, reviewer.legacyKey, g.settings.format); reviewer.legacyMoves && !rs.present && ok && sameSetting(legacy, reviewer.value) {
+		rs.have, rs.present = legacy, true
+	}
 	rs.valueOn = sameSetting(rs.have, reviewer.value)
 	rs.stopped = rs.offSet(g.settings.format)
 	rs.on = (rs.valueOn || !rs.present && reviewer.defaultOn != "") && !rs.stopped
@@ -257,6 +287,9 @@ func (rs reviewerState) notes(tool, mode, homeMode string) []string {
 	case mode != config.ApprovalsReview && rs.on && !rs.present && rs.noFolder:
 		// The tool has left no trace on this machine, so its default
 		// mode is not worth a note.
+	case mode != config.ApprovalsReview && rs.on && !rs.present && homeMode == config.ApprovalsAsk && r.askValue != nil:
+		notes = append(notes, fmt.Sprintf("%s is on %s while %s is unset in %s; run sync --scope user to write %s",
+			r.name, r.defaultOn, r.key, rs.path, settingsValueText(r.key, r.askValue)))
 	case mode != config.ApprovalsReview && rs.on && !rs.present:
 		notes = append(notes, fmt.Sprintf("%s is on %s while %s is unset in %s; to see prompts, set %s to %s in a home settings spec",
 			r.name, r.defaultOn, r.key, rs.path, askSettingKey(tool, r.key), settingsValueText(r.key, r.askValue)))
@@ -277,8 +310,10 @@ func (rs reviewerState) notes(tool, mode, homeMode string) []string {
 			notes = append(notes, fmt.Sprintf("%s = %s in %s keeps %s from running; %s", off.key, settingsValueText(off.key, off.value), rs.path, r.name, off.why))
 		}
 	}
-	if r.overrideEnv != "" && strings.TrimSpace(os.Getenv(r.overrideEnv)) != "" {
-		notes = append(notes, fmt.Sprintf("%s is set, so %s does not take %s from %s", r.overrideEnv, tool, r.key, rs.path))
+	for _, env := range r.overrideEnvs {
+		if strings.TrimSpace(os.Getenv(env)) != "" {
+			notes = append(notes, fmt.Sprintf("%s is set, so %s does not take %s from %s", env, tool, r.key, rs.path))
+		}
 	}
 	return notes
 }

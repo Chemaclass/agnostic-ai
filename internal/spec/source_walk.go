@@ -12,8 +12,12 @@ import (
 // MoveStagingPrefix names the folder a spec move builds in; no walk reads it.
 const MoveStagingPrefix = ".agnostic-ai-move-"
 
+// PackagesDirName names a folder of installed packages, which the tool
+// reinstalls: no spec walk reads it, and no skill copy carries it.
+const PackagesDirName = "node_modules"
+
 // WalkSourceRoot follows only the root alias and retains lexical callback
-// paths. It never enters a Git folder.
+// paths. It never enters a Git folder or a folder of installed packages.
 func WalkSourceRoot(root string, fn fs.WalkDirFunc) error {
 	var resolved string
 	var err error
@@ -49,7 +53,7 @@ func WalkSourceRoot(root string, fn fs.WalkDirFunc) error {
 				return fs.SkipDir
 			}
 			return nil
-		} else if path != resolved && d.IsDir() && strings.HasPrefix(d.Name(), MoveStagingPrefix) {
+		} else if path != resolved && d.IsDir() && (strings.HasPrefix(d.Name(), MoveStagingPrefix) || d.Name() == PackagesDirName) {
 			return fs.SkipDir
 		}
 		return fn(lexical, d, walkErr)

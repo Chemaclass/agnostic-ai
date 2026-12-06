@@ -141,7 +141,7 @@ func importGoosePlugins(root string, src config.Sources) (skills, hooks int, err
 	}
 	layers := gooseSettingsLayers(root)
 	for _, e := range entries {
-		if !e.IsDir() {
+		if !e.IsDir() || isPackagesDir(e.Name()) {
 			continue
 		}
 		if !gooseEnabled(layers, e.Name()) {
