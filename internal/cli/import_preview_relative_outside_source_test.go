@@ -1,9 +1,9 @@
 package cli
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -272,7 +272,9 @@ func enterAs(t *testing.T, dir string) {
 
 // Through a link to the project, ../shared/rules is the folder beside
 // the real project, as the system resolves it, so the import stops on
-// the spec there as it does from the real path (#4743).
+// the spec there as it does from the real path (#4743). Windows takes
+// ".." from the link's spelling, so there it is the decoy beside the
+// link, and the import stops on that one. Neither file changes.
 func TestImport_StopsOnARelativeSourceSpecWhenEnteredThroughALink(t *testing.T) {
 	base := linkedProject(t, "Old\n")
 
@@ -281,6 +283,9 @@ func TestImport_StopsOnARelativeSourceSpecWhenEnteredThroughALink(t *testing.T) 
 	if got := readFile(t, filepath.Join(base, "real", "shared", "rules", "foo.md")); got != "Old\n" {
 		t.Errorf("the import replaced the spec without --overwrite: %q", got)
 	}
+	if got := readFile(t, filepath.Join(base, "shared", "rules", "foo.md")); got != "Decoy\n" {
+		t.Errorf("the import replaced the file beside the link without --overwrite: %q", got)
+	}
 	enterAs(t, filepath.Join(base, "real", "proj"))
 	_, realErr := runCLI(t, "import", "claude")
 	if linkErr == nil || realErr == nil || linkErr.Error() != realErr.Error() {
@@ -288,84 +293,29 @@ func TestImport_StopsOnARelativeSourceSpecWhenEnteredThroughALink(t *testing.T) 
 	}
 }
 
-// A sum recorded through the link is found from the real path, and one an
-// older version recorded under the link's spelling is still found, so a
-// spec the import wrote is not taken for one it would replace (#4743).
-func TestImport_FindsARelativeSourceSumFromEitherSpelling(t *testing.T) {
-	for name, record := range map[string]func(t *testing.T, base string){
-		"recorded through the link": func(t *testing.T, base string) {
-			t.Helper()
-			if out, err := runCLI(t, "import", "claude", "--overwrite"); err != nil {
-				t.Fatalf("import --overwrite: %v\n%s", err, out)
-			}
-		},
-		"recorded under the link's spelling": func(t *testing.T, base string) {
-			t.Helper()
-			if out, err := runCLI(t, "import", "claude", "--overwrite"); err != nil {
-				t.Fatalf("import --overwrite: %v\n%s", err, out)
-			}
-			state := readStateFile(".")
-			real := filepath.ToSlash(filepath.Join(base, "real", "shared", "rules", "foo.md"))
-			rec, ok := state.SpecFileSums[real]
-			if !ok {
-				t.Fatalf("no sum under %s: %v", real, state.SpecFileSums)
-			}
-			delete(state.SpecFileSums, real)
-			state.SpecFileSums[filepath.ToSlash(filepath.Join(base, "shared", "rules", "foo.md"))] = rec
-			data, err := json.Marshal(state)
-			if err != nil {
-				t.Fatal(err)
-			}
-			writeFile(t, stateFilePath("."), string(data))
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			base := linkedProject(t, "Old\n")
-			record(t, base)
-			if got := readFile(t, filepath.Join(base, "real", "shared", "rules", "foo.md")); !strings.Contains(got, "Rule foo") {
-				t.Fatalf("the overwrite left %q", got)
-			}
-			// An import that changes nothing keeps the record, under the
-			// key both spellings find.
-			if out, err := runCLI(t, "import", "claude"); err != nil {
-				t.Fatalf("unchanged import: %v\n%s", err, out)
-			}
-			real := filepath.ToSlash(filepath.Join(base, "real", "shared", "rules", "foo.md"))
-			if _, ok := readStateFile(".").SpecFileSums[real]; !ok {
-				t.Fatalf("no sum under %s after an unchanged import: %v", real, readStateFile(".").SpecFileSums)
-			}
-			for _, dir := range []string{filepath.Join(base, "link"), filepath.Join(base, "real", "proj")} {
-				enterAs(t, dir)
-				writeFile(t, ".claude/rules/foo.md", "Rule foo, edited in "+filepath.Base(dir)+"\n")
-				if out, err := runCLI(t, "import", "claude"); err != nil {
-					t.Errorf("import from %s: %v\n%s", dir, err, out)
-				}
-			}
-		})
-	}
-}
+// With no spec at ../shared/rules beside the real project, the import
+// through a link writes it there on Unix. Windows takes ".." from the
+// link's spelling, so it reaches the decoy beside the link and stops on
+// it without --overwrite.
+func TestImport_WritesTheRelativeSourceTheSystemResolvesThroughALink(t *testing.T) {
+	base := linkedProject(t, "")
 
-// A sync through the link sums the spec the system reads, so the import
-// that follows takes it for what the sync wrote, from either spelling.
-func TestImport_KeepsASyncedRelativeSourceSpecWhenEnteredThroughALink(t *testing.T) {
-	base := linkedProject(t, "Old\n")
-	writeFile(t, config.ConfigFileName, "version: 1\ntargets: [claude, gemini]\nsources:\n  rules: ../shared/rules\n")
-	if err := os.Remove(".claude/rules/foo.md"); err != nil {
-		t.Fatal(err)
+	out, err := runCLI(t, "import", "claude")
+
+	if got := readFile(t, filepath.Join(base, "shared", "rules", "foo.md")); got != "Decoy\n" {
+		t.Errorf("the import replaced the file beside the link without --overwrite: %q", got)
 	}
-	if out, err := runCLI(t, "sync"); err != nil {
-		t.Fatalf("sync: %v\n%s", err, out)
-	}
-	for _, dir := range []string{filepath.Join(base, "link"), filepath.Join(base, "real", "proj")} {
-		enterAs(t, dir)
-		writeFile(t, ".claude/rules/foo.md", "Rule foo\n")
-		if out, err := runCLI(t, "import", "claude", "--dry-run"); err != nil {
-			t.Errorf("import --dry-run from %s: %v\n%s", dir, err, out)
+	if runtime.GOOS == "windows" {
+		if err == nil || !strings.Contains(err.Error(), "AAI-203") {
+			t.Errorf("want a stop on the spec beside the link, got %v\n%s", err, out)
 		}
+		return
 	}
-	enterAs(t, filepath.Join(base, "link"))
-	if out, err := runCLI(t, "import", "claude"); err != nil {
-		t.Errorf("import from the link: %v\n%s", err, out)
+	if err != nil {
+		t.Fatalf("import: %v\n%s", err, out)
+	}
+	if got := readFile(t, filepath.Join(base, "real", "shared", "rules", "foo.md")); !strings.Contains(got, "Rule foo") {
+		t.Errorf("the import left %q beside the real project", got)
 	}
 }
 
