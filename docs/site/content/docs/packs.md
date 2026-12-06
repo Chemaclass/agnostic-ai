@@ -49,7 +49,7 @@ It reads `vendor/composer/installed.json` and `node_modules/.package-lock.json`,
 
 `--add <package>` installs a pack as a local folder pack, named after the package with `/` replaced by `-` and a leading `@` dropped (`acme/lib` and `@acme/lib` become `acme-lib`). Its lockfile entry records the package and version, and `packs list` shows them. `--add` stops on a pack holding any of those specs until you pass `--allow-hooks`, and on a pack name another installed pack or another named package already holds, letter case aside. Name several packages with `--add a,b` or a repeated `--add`; there is no form that adds every pack.
 
-After `composer update` or `npm update`, run `packs update`: it copies the pack again and prints the old and new version. It stops when the package moved its pack folder or changed what its hooks, environments or settings run, and names the `packs discover --add` command to run after you review it. On a fresh clone it installs the recorded version as it is and stops on such specs in any other version.
+After `composer update` or `npm update`, run `packs update`: it copies the pack again and prints the old and new version. It stops when the package moved its pack folder or changed what its hooks, environments or settings run, or added or changed an MCP server in any field, and names the `packs discover --add` command to run after you review it. On a fresh clone it installs the recorded version as it is and stops on such specs in any other version.
 
 A fresh clone has no `vendor/` or `node_modules/`. Install your dependencies first, then the packs, then sync:
 

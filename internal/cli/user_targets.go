@@ -177,9 +177,10 @@ var userTargets = map[string]userTarget{
 				"mode": "Vibe has no voice capture mode setting", "language": "Vibe has no dictation language setting",
 			}},
 			reserved: map[string]string{
-				"mcp_servers":     "sync --scope user writes MCP entries from specs",
-				"trusted_folders": "trust remains with the user",
-				"default_agent":   "select the primary agent in Vibe; approvals review sets it to smart-approve",
+				"mcp_servers":             "sync --scope user writes MCP entries from specs",
+				"trusted_folders":         "trust remains with the user",
+				"default_agent":           "select the primary agent in Vibe; an approval policy name there is read as default_approval_policy",
+				"default_approval_policy": "approvals review sets it to smart-approve",
 			},
 		},
 	},
