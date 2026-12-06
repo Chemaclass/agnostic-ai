@@ -140,7 +140,12 @@ func outsideFolders(root string) (folders []string, note string) {
 	if _, err := os.Lstat(path); err != nil {
 		return nil, ""
 	}
-	tracked, err := gitquery.TrackedOnDisk(path)
+	// Without a repository no commit can hold the file.
+	tracked := false
+	_, found, err := gitquery.RepositoryTop(root)
+	if found && err == nil {
+		tracked, err = gitquery.TrackedOnDisk(path)
+	}
 	if err != nil {
 		return nil, " (Git could not say whether it tracks " + LocalOverrideFileName + ", so its list counts for nothing: " + err.Error() + ")"
 	}

@@ -1,0 +1,77 @@
+package gitquery
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// userIgnoreRepo is a repository whose user ignores .env and secrets/
+// globally and private.md in info/exclude, while the committed
+// .gitignore re-includes all three with `!` lines, ignores build/ and
+// re-includes build/keep.md.
+func userIgnoreRepo(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	excludes := filepath.Join(home, "ignore")
+	must(t, os.WriteFile(excludes, []byte(".env\nsecrets/\n!keep.env\n"), 0o644))
+	config := filepath.Join(home, "gitconfig")
+	must(t, os.WriteFile(config, []byte("[core]\n\texcludesFile = "+filepath.ToSlash(excludes)+"\n"), 0o644))
+	t.Setenv("GIT_CONFIG_GLOBAL", config)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
+	git(t, dir, "init", "-q")
+	must(t, os.WriteFile(filepath.Join(dir, ".git", "info", "exclude"), []byte("private.md\n"), 0o644))
+	must(t, os.WriteFile(filepath.Join(dir, ".gitignore"), []byte("!.env\n!secrets/\n!secrets/token.txt\n!private.md\nbuild/\n!build/keep.md\n!keep.env\n"), 0o644))
+	for _, rel := range []string{".env", "secrets/token.txt", "private.md", "notes.md", "keep.env", "tracked.env"} {
+		must(t, os.MkdirAll(filepath.Dir(filepath.Join(dir, rel)), 0o755))
+		must(t, os.WriteFile(filepath.Join(dir, rel), []byte("x\n"), 0o644))
+	}
+	return dir
+}
+
+// A committed `!` line cannot re-include a file the user's own rules
+// ignore, while a file no rule ignores still counts as not ignored, and
+// the batched answer is the one Ignored gives alone.
+func TestIgnoredOrFail_KeepsTheUsersOwnRulesOverACommittedNegation(t *testing.T) {
+	Reset()
+	t.Cleanup(Reset)
+	dir := userIgnoreRepo(t)
+	must(t, os.WriteFile(filepath.Join(dir, "tracked.env"), []byte("x\n"), 0o644))
+	git(t, dir, "add", "-f", "tracked.env")
+
+	want := map[string]bool{
+		".env":              true,  // excludesFile, re-included by .gitignore
+		"secrets/token.txt": true,  // a folder pattern in excludesFile
+		"private.md":        true,  // info/exclude, re-included by .gitignore
+		"notes.md":          false, // no rule
+		"keep.env":          false, // excludesFile re-includes it itself
+		"tracked.env":       false, // Git tracks it
+	}
+	var paths []string
+	for rel := range want {
+		paths = append(paths, filepath.Join(dir, filepath.FromSlash(rel)))
+	}
+	for rel, w := range want {
+		path := filepath.Join(dir, filepath.FromSlash(rel))
+		got, err := IgnoredOrFail(filepath.Dir(path), path)
+		if err != nil {
+			t.Fatalf("%s: %v", rel, err)
+		}
+		if got != w {
+			t.Errorf("%s: ignored = %v, want %v", rel, got, w)
+		}
+	}
+	Reset()
+	PrimeIgnored(paths)
+	for rel, w := range want {
+		path := filepath.Join(dir, filepath.FromSlash(rel))
+		if !ignored.has(filepath.Dir(path) + "\x00" + path) {
+			t.Errorf("%s: not primed", rel)
+		}
+		if got, _ := IgnoredOrFail(filepath.Dir(path), path); got != w {
+			t.Errorf("%s: primed ignored = %v, want %v", rel, got, w)
+		}
+	}
+}

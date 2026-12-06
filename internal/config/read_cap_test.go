@@ -52,6 +52,8 @@ func TestReadImportedFile_HoldsAFileOutsideTheProjectToTheCap(t *testing.T) {
 	root, outside := t.TempDir(), t.TempDir()
 	big := filepath.Join(outside, "big.md")
 	writeSized(t, big, MaxFileBytes+1)
+	// A file outside every work tree must be allowed before it is read.
+	writeFile(t, filepath.Join(root, LocalOverrideFileName), "sync:\n  allow-outside-folders: ["+filepath.ToSlash(outside)+"]\n")
 	if _, err := ReadImportedFile(big, root); err == nil || !strings.Contains(err.Error(), "8388608") {
 		t.Fatalf("want a size refusal, got %v", err)
 	}
