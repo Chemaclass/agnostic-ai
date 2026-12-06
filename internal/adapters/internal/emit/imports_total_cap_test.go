@@ -65,3 +65,14 @@ func repeat(s string, n int) []string {
 	}
 	return out
 }
+
+// The markers around each inlined file are output too: many lines of an
+// empty file must not slip under the cap.
+func TestApplyImportMode_InlineCountsTheMarkersAroundEachFile(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	writeImport(t, "a.md", 0)
+	_, err := ApplyImportMode(strings.Join(repeat("@a.md", 150_000), "\n"), ImportModeInline)
+	if err == nil || !strings.Contains(err.Error(), "8388608") {
+		t.Fatalf("want a refusal for 150000 import lines, got %v", err)
+	}
+}
