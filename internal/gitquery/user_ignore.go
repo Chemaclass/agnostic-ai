@@ -169,8 +169,8 @@ func userRulesIgnore(dir string, paths []string) (map[string]bool, error) {
 // and without links, since a folder that does not exist yet keeps its
 // spelling, such as /var against /private/var on macOS.
 func relBelow(top, clean string) (string, bool) {
-	tops := []string{top, realOrSelf(top)}
-	paths := []string{clean, filepath.Join(realOrSelf(filepath.Dir(clean)), filepath.Base(clean)), realOrSelf(clean)}
+	tops := []string{top, realOrSelf(top), realBelowExisting(top)}
+	paths := []string{clean, filepath.Join(realOrSelf(filepath.Dir(clean)), filepath.Base(clean)), realOrSelf(clean), realBelowExisting(clean)}
 	for _, t := range tops {
 		for _, p := range paths {
 			rel, err := filepath.Rel(t, p)
@@ -206,6 +206,22 @@ func readUserRules(top, commonDir string) userRuleSet {
 		}
 	}
 	return userRuleSet{any: any, configured: configured}
+}
+
+// realBelowExisting follows the links in the nearest existing folder at
+// or above path, which also spells out a Windows short name, and keeps
+// the names below it that do not exist yet.
+func realBelowExisting(path string) string {
+	tail := ""
+	for dir := path; ; dir = filepath.Dir(dir) {
+		if real, err := filepath.EvalSymlinks(dir); err == nil {
+			return filepath.Join(real, tail)
+		}
+		if filepath.Dir(dir) == dir {
+			return path
+		}
+		tail = filepath.Join(filepath.Base(dir), tail)
+	}
 }
 
 // realOrSelf follows the links in path, or keeps it when that fails.

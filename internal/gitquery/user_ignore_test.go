@@ -168,3 +168,24 @@ func TestIgnoredOrFail_KeepsTheUsersRulesOverASkipWorktreeGitignore(t *testing.T
 		t.Errorf("primed IgnoredOrFail = %v, %v, want true", got, err)
 	}
 }
+
+// A path that does not exist yet, below a folder spelled another way
+// than Git spells the top folder (a link such as macOS's /var, or a
+// Windows short name), is still placed in the work tree.
+func TestIgnoredOrFail_PlacesAMissingPathBelowAFolderSpelledAnotherWay(t *testing.T) {
+	Reset()
+	t.Cleanup(Reset)
+	real := userIgnoreRepo(t)
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(real, alias); err != nil {
+		t.Skipf("symlink: %v", err)
+	}
+	path := filepath.Join(alias, "deep", "sub", "other.txt")
+	if got, err := IgnoredOrFail(alias, path); err != nil || got {
+		t.Errorf("IgnoredOrFail(missing) = %v, %v, want false, nil", got, err)
+	}
+	path = filepath.Join(alias, "deep", ".env")
+	if got, err := IgnoredOrFail(alias, path); err != nil || !got {
+		t.Errorf("IgnoredOrFail(missing .env) = %v, %v, want true, nil", got, err)
+	}
+}
