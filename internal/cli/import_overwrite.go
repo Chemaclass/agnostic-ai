@@ -208,11 +208,7 @@ func (l *specFileLister) key(path string) string {
 	}
 	var key string
 	if l.rootErr == nil {
-		joined := path
-		if !filepath.IsAbs(joined) {
-			joined = filepath.Join(l.root, joined)
-		}
-		if abs, err := filepath.Abs(joined); err == nil {
+		if abs, err := filepath.Abs(physicalJoin(l.root, path)); err == nil {
 			key = relativeKey(l.absRoot, abs)
 		}
 	}
@@ -657,6 +653,7 @@ func recordImportedSpecFiles(root string, entries []importPreviewEntry, specDirs
 		rec, legacy, ok := specSumOf(state.SpecFileSums, e.path)
 		if legacy != "" {
 			delete(state.SpecFileSums, legacy)
+			state.SpecFileSums[key] = rec
 			changed = true
 		}
 		if !ok || rec.Sum != sum {

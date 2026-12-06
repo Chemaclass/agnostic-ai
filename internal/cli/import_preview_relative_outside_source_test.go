@@ -325,6 +325,15 @@ func TestImport_FindsARelativeSourceSumFromEitherSpelling(t *testing.T) {
 			if got := readFile(t, filepath.Join(base, "real", "shared", "rules", "foo.md")); !strings.Contains(got, "Rule foo") {
 				t.Fatalf("the overwrite left %q", got)
 			}
+			// An import that changes nothing keeps the record, under the
+			// key both spellings find.
+			if out, err := runCLI(t, "import", "claude"); err != nil {
+				t.Fatalf("unchanged import: %v\n%s", err, out)
+			}
+			real := filepath.ToSlash(filepath.Join(base, "real", "shared", "rules", "foo.md"))
+			if _, ok := readStateFile(".").SpecFileSums[real]; !ok {
+				t.Fatalf("no sum under %s after an unchanged import: %v", real, readStateFile(".").SpecFileSums)
+			}
 			for _, dir := range []string{filepath.Join(base, "link"), filepath.Join(base, "real", "proj")} {
 				enterAs(t, dir)
 				writeFile(t, ".claude/rules/foo.md", "Rule foo, edited in "+filepath.Base(dir)+"\n")
@@ -333,6 +342,30 @@ func TestImport_FindsARelativeSourceSumFromEitherSpelling(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A sync through the link sums the spec the system reads, so the import
+// that follows takes it for what the sync wrote, from either spelling.
+func TestImport_KeepsASyncedRelativeSourceSpecWhenEnteredThroughALink(t *testing.T) {
+	base := linkedProject(t, "Old\n")
+	writeFile(t, config.ConfigFileName, "version: 1\ntargets: [claude, gemini]\nsources:\n  rules: ../shared/rules\n")
+	if err := os.Remove(".claude/rules/foo.md"); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := runCLI(t, "sync"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	for _, dir := range []string{filepath.Join(base, "link"), filepath.Join(base, "real", "proj")} {
+		enterAs(t, dir)
+		writeFile(t, ".claude/rules/foo.md", "Rule foo\n")
+		if out, err := runCLI(t, "import", "claude", "--dry-run"); err != nil {
+			t.Errorf("import --dry-run from %s: %v\n%s", dir, err, out)
+		}
+	}
+	enterAs(t, filepath.Join(base, "link"))
+	if out, err := runCLI(t, "import", "claude"); err != nil {
+		t.Errorf("import from the link: %v\n%s", err, out)
 	}
 }
 
