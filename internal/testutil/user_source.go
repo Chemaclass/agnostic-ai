@@ -1,6 +1,12 @@
 package testutil
 
-import "os"
+import (
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+)
 
 // IsolateUserSource points AGNOSTIC_AI_HOME at a new empty folder for the
 // whole test process, so no test reads the user-level config of the
@@ -15,4 +21,18 @@ func IsolateUserSource() (func(), error) {
 		return nil, err
 	}
 	return func() { _ = os.RemoveAll(dir) }, nil
+}
+
+// AllowInUserConfig points AGNOSTIC_AI_HOME at a new folder whose
+// agnostic-ai.yaml lists folders under sync.allow-outside-folders, the
+// only list a project in no Git repository reads.
+func AllowInUserConfig(t *testing.T, folders ...string) {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("AGNOSTIC_AI_HOME", home)
+	var list strings.Builder
+	for _, folder := range folders {
+		list.WriteString("\n    - " + strconv.Quote(filepath.ToSlash(folder)))
+	}
+	WriteFile(t, filepath.Join(home, "agnostic-ai.yaml"), "version: 1\nsync:\n  allow-outside-folders:"+list.String()+"\n")
 }
