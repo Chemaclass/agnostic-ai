@@ -589,6 +589,28 @@ func LoadWithSources(root string) (*Config, []string, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	return loadFiles(root, files)
+}
+
+// CheckPlannedConfig returns the error Load would return once base is
+// root's agnostic-ai.yaml, without writing it, so a command that starts a
+// project can refuse the personal config before its first write.
+func CheckPlannedConfig(root string, base []byte) error {
+	files := []*configFile{{path: filepath.Join(root, ConfigFileName), data: base}}
+	local, err := readPersonalConfigFile(root, filepath.Join(root, LocalOverrideFileName))
+	if err != nil {
+		return err
+	}
+	if local != nil {
+		files = append(files, local)
+	}
+	_, _, err = loadFiles(root, files)
+	return err
+}
+
+// loadFiles checks, merges and validates the config files of the project
+// at root, base first.
+func loadFiles(root string, files []*configFile) (*Config, []string, error) {
 	var wrong []string
 	for _, f := range files {
 		wrong = append(wrong, typeErrors(f)...)
@@ -601,6 +623,7 @@ func LoadWithSources(root string) (*Config, []string, error) {
 	}
 
 	cfg := configForDecode()
+	var err error
 	if len(files) > 1 {
 		err = loadAndMerge(cfg, files[0], files[1])
 	} else {
@@ -772,19 +795,32 @@ type configFile struct {
 // readConfigFiles reads basePath and, when it exists, localPath, both
 // config files of the project at root.
 func readConfigFiles(root, basePath, localPath string) ([]*configFile, error) {
-	paths := []string{basePath}
-	if PersonalConfigPresent(localPath) {
-		paths = append(paths, localPath)
+	data, err := ReadConfigFile(root, basePath)
+	if err != nil {
+		return nil, err
 	}
-	files := make([]*configFile, len(paths))
-	for i, path := range paths {
-		data, err := ReadConfigFile(root, path)
-		if err != nil {
-			return nil, err
-		}
-		files[i] = &configFile{path: path, data: data}
+	files := []*configFile{{path: basePath, data: data}}
+	local, err := readPersonalConfigFile(root, localPath)
+	if err != nil {
+		return nil, err
+	}
+	if local != nil {
+		files = append(files, local)
 	}
 	return files, nil
+}
+
+// readPersonalConfigFile reads localPath, or returns nil when the
+// project has no personal config there.
+func readPersonalConfigFile(root, localPath string) (*configFile, error) {
+	if !PersonalConfigPresent(localPath) {
+		return nil, nil
+	}
+	data, err := ReadConfigFile(root, localPath)
+	if err != nil {
+		return nil, err
+	}
+	return &configFile{path: localPath, data: data}, nil
 }
 
 // root returns the file's top node, or nil when the file holds no

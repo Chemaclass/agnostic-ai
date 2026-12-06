@@ -456,15 +456,23 @@ func startProject(cmd *cobra.Command, tools []string) (imported []string, err er
 	if err := refuseImportLinksFirst(&config.Config{Targets: targets}, targets, targets); err != nil {
 		return nil, err
 	}
-	if err := setPendingImports(targets); err != nil {
-		return nil, err
-	}
-	if err := scaffoldSilently(scaffoldOptions{
+	opts := scaffoldOptions{
 		Root:             ".",
+		Base:             defaultBaseDir,
 		Targets:          targets,
 		GitignoreEnabled: gitignoreOn,
 		Version:          cmd.Root().Version,
-	}); err != nil {
+	}
+	// The load after the scaffold, run first, so a personal config it
+	// refuses stops use before it writes the project.
+	planned := renderConfig(opts.Base, opts.Targets, opts.GitignoreEnabled, opts.Version, opts.MemoryEnabled)
+	if err := config.CheckPlannedConfig(".", []byte(planned)); err != nil {
+		return nil, fmt.Errorf("load config: %w", err)
+	}
+	if err := setPendingImports(targets); err != nil {
+		return nil, err
+	}
+	if err := scaffoldSilently(opts); err != nil {
 		return nil, err
 	}
 	outputFor(cmd).summaryf("→ created %s with targets: %s\n", config.ConfigFileName, strings.Join(targets, ", "))
