@@ -30,9 +30,11 @@ func TestImportPreview_EndsAsTheImportOnAnUnreadableFile(t *testing.T) {
 		// slash makes it a folder.
 		locked string
 		// mode is the mode locked gets, 000 when unset.
-		mode  fs.FileMode
-		files map[string]string
-		links map[string]string
+		mode fs.FileMode
+		// lockedFile is a file below locked made unreadable first.
+		lockedFile string
+		files      map[string]string
+		links      map[string]string
 		// stops holds the start of the message both end with, or "".
 		stops string
 	}{
@@ -95,6 +97,24 @@ func TestImportPreview_EndsAsTheImportOnAnUnreadableFile(t *testing.T) {
 		{name: "spec folder that opens but does not list, which the import writes into", source: "claude",
 			locked: ".agnostic-ai/rules/", mode: 0o100, files: map[string]string{".claude/rules/p.md": "Rule p\n"},
 			stops: "write .agnostic-ai/rules/p.md: open .agnostic-ai/rules/p.md: permission denied"},
+		{name: "tool folder that opens but does not list, holding instructions an importer opens by name", source: "copilot",
+			locked: ".github/", mode: 0o300, files: map[string]string{".github/copilot-instructions.md": "# Copilot\n\nUse pnpm.\n", ".github/skills/s/SKILL.md": "---\nname: s\ndescription: d\n---\nBody\n"}},
+		{name: "tool folder that opens but does not list, holding unreadable instructions an importer opens by name", source: "copilot",
+			locked: ".github/", mode: 0o300, lockedFile: ".github/copilot-instructions.md", files: map[string]string{".github/copilot-instructions.md": "# Copilot\n", ".github/skills/s/SKILL.md": "---\nname: s\ndescription: d\n---\nBody\n"},
+			stops: "read .github/copilot-instructions.md: open .github/copilot-instructions.md: permission denied"},
+		{name: "tool folder that opens but does not list, holding an unreadable server file an importer opens by name", source: "cursor",
+			locked: ".cursor/", mode: 0o300, lockedFile: ".cursor/mcp.json", files: map[string]string{".cursor/mcp.json": "{\"mcpServers\":{}}\n"},
+			stops: "read .cursor/mcp.json: open .cursor/mcp.json: permission denied"},
+		{name: "tool folder that opens but does not list, holding prompt and chat mode folders an importer opens by name", source: "copilot",
+			locked: ".github/", mode: 0o300, files: map[string]string{".github/prompts/p.prompt.md": "---\ndescription: p\n---\nDo p\n", ".github/chatmodes/rev.chatmode.md": "---\ndescription: c\n---\nMode c\n"}},
+		{name: "tool folder that opens but does not list, holding settings an importer opens by name one folder down", source: "copilot",
+			locked: ".github/", mode: 0o300, files: map[string]string{".github/copilot/settings.json": "{\"model\":\"gpt-5\"}\n"}},
+		{name: "tool folder that opens but does not list, holding a server file an importer opens by name one folder down", source: "junie",
+			locked: ".junie/", mode: 0o300, files: map[string]string{".junie/mcp/mcp.json": "{\"mcpServers\":{\"s\":{\"command\":\"x\"}}}\n"}},
+		{name: "tool folder that opens but does not list, holding a rules folder an importer opens by name", source: "cline",
+			locked: ".cline/", mode: 0o300, files: map[string]string{".cline/rules/c.md": "Rule c\n"}},
+		{name: "tool folder that opens but does not list, holding instructions and rules an importer opens by name", source: "antigravity",
+			locked: ".agent/", mode: 0o300, files: map[string]string{".agent/AGENTS.md": "# Antigravity\n\nUse pnpm.\n", ".agent/rules/g.md": "Rule g\n"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -135,6 +155,11 @@ func TestImportPreview_EndsAsTheImportOnAnUnreadableFile(t *testing.T) {
 						t.Fatal(err)
 					}
 					testutil.SymlinkOrSkip(t, target, from)
+				}
+				if tc.lockedFile != "" {
+					if err := os.Chmod(place(tc.lockedFile), 0); err != nil {
+						t.Fatal(err)
+					}
 				}
 				if err := os.Chmod(at, tc.mode); err != nil {
 					t.Fatal(err)

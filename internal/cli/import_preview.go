@@ -766,6 +766,9 @@ type previewKeep struct {
 	// specDirs are the spec folder and the source directories: sync
 	// reads a clone there as specs and leaves out only its history.
 	specDirs []string
+	// named are the paths an importer opens by name, without listing
+	// the folder that holds them (see importNamedPaths).
+	named []string
 }
 
 // importPreviewKeeps builds the previewKeep of the project.
@@ -777,7 +780,7 @@ func importPreviewKeeps(project string) previewKeep {
 	projectAbs, _ := filepath.Abs(project)
 	paths := map[string]bool{}
 	keep := previewKeep{toolDirs: map[string]bool{}}
-	add := func(p string) string {
+	clean := func(p string) string {
 		if p == "" {
 			return ""
 		}
@@ -795,7 +798,12 @@ func importPreviewKeeps(project string) previewKeep {
 		if p == "." || p == ".." || strings.HasPrefix(p, "../") || strings.ContainsAny(p, "<>*?[{~$") {
 			return ""
 		}
-		paths[p] = true
+		return p
+	}
+	add := func(p string) string {
+		if p = clean(p); p != "" {
+			paths[p] = true
+		}
 		return p
 	}
 
@@ -825,7 +833,78 @@ func importPreviewKeeps(project string) previewKeep {
 		}
 	}
 	keep.paths = slices.Sorted(maps.Keys(paths))
+	named := map[string]bool{}
+	for _, p := range importNamedPaths(cfg) {
+		if p = clean(p); p != "" {
+			named[p] = true
+		}
+	}
+	keep.named = slices.Sorted(maps.Keys(named))
 	return keep
+}
+
+// importNamedPaths lists the paths the importers open by name. An
+// importer path missing here plans nothing in a preview whose folder
+// the user can enter but not list.
+func importNamedPaths(cfg *config.Config) []string {
+	var out []string
+	for _, markers := range targetMarkers {
+		out = append(out, markers...)
+	}
+	for _, files := range importInputFiles {
+		out = append(out, files(cfg)...)
+	}
+	for _, env := range environmentSourceFiles {
+		out = append(out, env.path)
+	}
+	for file := range mcpFileImporters {
+		out = append(out, file)
+	}
+	for tool, helpers := range helperFilesByTool {
+		for _, h := range helpers {
+			out = append(out, filepath.Join("."+tool, h.basename))
+		}
+	}
+	for _, tool := range []string{"claude", "codebuddy", "codex", "gemini", "kimi", "qwen", "vibe"} {
+		out = append(out, filepath.Join("."+tool, "hooks"))
+	}
+	out = append(out, copilotMainFile, copilotInstructionsDir, copilotAgentsDir, copilotChatmodesDir,
+		copilotHooksDir, copilotSettingsFile, copilotPromptsDir)
+	out = append(out, copilotSkillsDirs...)
+	out = append(out, cursorSkillsDirs...)
+	out = append(out, clineSkillsDirs...)
+	out = append(out, codexSkillsDirs...)
+	out = append(out, factorySkillDirs...)
+	out = append(out, openhandsLegacySkillDirs...)
+	out = append(out, windsurfSkillsDirs...)
+	out = append(out, warpSkillsDirs...)
+	out = append(out, junieAgentsDirs...)
+	out = append(out, antigravityMainFiles...)
+	out = append(out, antigravityRulesDirs...)
+	out = append(out, clineRulesDirs...)
+	out = append(out, codexAgentDirs...)
+	out = append(out, windsurfRulesDirs...)
+	return append(out,
+		ampCommandsDir, ampSkillsDir, ampSettingsFile, crushSkillsDir, gooseSkillsDir, goosePluginsDir, gooseHintsFile,
+		openhandsAgentsDir, openhandsSkillsDir, zedMainFile, windsurfAgentsDir, clineAgentsDir, codexExecPoliciesFile, codexConfigTOML,
+		continueRulesDir, continueMCPServersDir, continueSkillsDir,
+		gooseAgentsDir, gooseReviewFile,
+		factoryDroidsDir, factoryCommandsDir, factoryHooksFile, factoryLegacyHooksFile, factorySettingsFile,
+		geminiCommandsDir, geminiSettings, geminiAgentsDir, filepath.Join(".gemini", "skills"),
+		junieEntryPointFile, junieLegacyRulesDir, junieSkillsDir, junieCommandsDir, junieConfigFile,
+		kiroSteeringDir, kiroAgentsDir, kiroSkillsDir, kiroCommandsDir,
+		openhandsHooksFile, openhandsSetupFile,
+		qoderRulesDir, qoderAgentsDir, qoderSkillsDir, qoderCommandsDir, qoderSettingsFile,
+		opencodeLegacyEntryPointFile, opencodeAgentsDir, opencodeSkillsDir, opencodeCommandsDir,
+		opencodeLegacyAgentsDir, opencodeLegacyCommandsDir,
+		traeRulesDir, traeAgentsDir, traeSkillsDir, traeCommandsDir,
+		warpWorkflowsDir, zedTasksFile, zedSettings,
+		filepath.Join(".cursor", "rules"), filepath.Join(".cursor", "agents"), filepath.Join(".cursor", "commands"),
+		filepath.Join(".qwen", "agents"), filepath.Join(".qwen", "commands"),
+		filepath.Join(".augment", "agents"), filepath.Join(".augment", "settings.json"),
+		filepath.Join(".devin", "config.json"), filepath.Join(".agent", "skills"),
+		filepath.Join(".vibe", "hooks.toml"),
+	)
 }
 
 // Directory identities share future writes; visited bounds link traversal.
@@ -1072,8 +1151,8 @@ func (c previewCopier) lockDir(from, to, path string, d fs.DirEntry) error {
 
 // copyNamedEntries copies into to the files of dir, a folder the user
 // may enter but not list, that an importer opens by name: a skill's
-// SKILL.md, the project's config and AGENTS.md, and each kept path
-// directly in dir. A reader of one in the copy then finds it, and a walk
+// SKILL.md, the project's config and AGENTS.md, each kept path directly
+// in dir, and the folder in dir on the way to each named path. A reader of one in the copy then finds it, and a walk
 // of dir fails, as in the project.
 func (c previewCopier) copyNamedEntries(dir, to, rel string) error {
 	names := []string{"SKILL.md"}
@@ -1087,6 +1166,14 @@ func (c previewCopier) copyNamedEntries(dir, to, rel string) error {
 	for _, p := range c.keep.paths {
 		if name, ok := strings.CutPrefix(p, prefix); ok && name != "" && !strings.Contains(name, "/") && !slices.Contains(names, name) {
 			names = append(names, name)
+		}
+	}
+	// A path opened by name further down needs the folder on its way.
+	for _, p := range c.keep.named {
+		if name, ok := strings.CutPrefix(p, prefix); ok && name != "" {
+			if name = firstSegment(name); !slices.Contains(names, name) {
+				names = append(names, name)
+			}
 		}
 	}
 	for _, name := range names {
