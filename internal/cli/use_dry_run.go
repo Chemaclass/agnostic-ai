@@ -13,12 +13,14 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
+	"github.com/chemaclass/agnostic-ai/internal/builtins"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
@@ -63,6 +65,7 @@ var useGitignorePrompt = promptGitignoreEnable
 // the config change, the import plan as `import --dry-run` prints it,
 // and the sync plan, the files `sync --dry-run` would write.
 func previewUse(cmd *cobra.Command, tools []string) error {
+	defer builtins.LeaveCacheAlone()()
 	out := os.Stdout
 	command := "agnostic-ai use " + strings.Join(tools, " ")
 	// A new project asks its one question here, where the prompt shows.
@@ -196,8 +199,18 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 	// file at a legacy path to a backup. The emitter notes each one it
 	// would make.
 	stopSideWrites := adapters.PlanSideWrites()
+	// The plan reads each generated file to compare it; the real sync
+	// writes without reading, so what it cannot write it learns in the
+	// pass below, with the modes back.
+	restoreModes, err := readableInCopy(".")
+	if err != nil {
+		return err
+	}
 	reports, _, notesErr, err := previewDrift(cfg, b, nil, false, "", ledger, previewOptions{output: out})
 	side := stopSideWrites()
+	if restoreErr := restoreModes(); err == nil {
+		err = restoreErr
+	}
 	if err != nil {
 		return err
 	}
@@ -253,7 +266,107 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 		p.sync = append(p.sync, planGitExclusions(project, side.GitExclusions)...)
 		p.sync = append(p.sync, planPersonalMemorySeeds(project, cfg)...)
 	}
-	return notesErr
+	if notesErr != nil {
+		return notesErr
+	}
+	skipped, err := trySyncInCopy(outputFor(cmd), imported)
+	if err != nil {
+		return err
+	}
+	if project != "" {
+		lines := planSkippedWrites(project, skipped)
+		// Targets record their skips concurrently; a folder comes before
+		// what goes in it.
+		slices.SortStableFunc(lines, func(a, b string) int {
+			if ca, cb := strings.HasPrefix(a, "create "), strings.HasPrefix(b, "create "); ca != cb {
+				if ca {
+					return -1
+				}
+				return 1
+			}
+			return strings.Compare(a, b)
+		})
+		for _, line := range lines {
+			if !slices.Contains(p.sync, line) {
+				p.sync = append(p.sync, line)
+			}
+		}
+	}
+	return nil
+}
+
+// readableInCopy lets the owner read every file and list every folder
+// under root, a folder of the preview copy, and returns the func that
+// gives each back its mode, the deepest first.
+func readableInCopy(root string) (restore func() error, err error) {
+	type changed struct {
+		path string
+		perm fs.FileMode
+	}
+	var modes []changed
+	restore = func() error {
+		var errs []error
+		for _, m := range slices.Backward(modes) {
+			errs = append(errs, os.Chmod(m.path, m.perm))
+		}
+		return errors.Join(errs...)
+	}
+	var walk func(path string) error
+	walk = func(path string) error {
+		info, err := os.Lstat(path)
+		if err != nil {
+			return err
+		}
+		perm := info.Mode().Perm()
+		switch {
+		case info.IsDir():
+			if perm&0o500 != 0o500 {
+				if err := os.Chmod(path, perm|0o500); err != nil {
+					return err
+				}
+				modes = append(modes, changed{path, perm})
+			}
+			entries, err := os.ReadDir(path)
+			if err != nil {
+				return err
+			}
+			for _, e := range entries {
+				if err := walk(filepath.Join(path, e.Name())); err != nil {
+					return err
+				}
+			}
+		case info.Mode().IsRegular() && perm&0o400 == 0:
+			if err := os.Chmod(path, perm|0o400); err != nil {
+				return err
+			}
+			modes = append(modes, changed{path, perm})
+		}
+		return nil
+	}
+	if err := walk(root); err != nil {
+		return nil, errors.Join(err, restore())
+	}
+	return restore, nil
+}
+
+// trySyncInCopy runs the sync the real run makes after the plan, in the
+// preview copy, so a write the real sync cannot make stops the preview
+// with the same error. The copy holds the project's modes; it returns the
+// writes outside the project the pass left alone, for the plan to list.
+func trySyncInCopy(out runOutput, imported []string) ([]adapters.SkippedWrite, error) {
+	out.out, out.err, out.warn = io.Discard, io.Discard, io.Discard
+	out.notes = adapters.NewNotes(io.Discard)
+	out.requiresWarned = &sync.Map{}
+	warner := adapters.Warner()
+	adapters.SetWarner(io.Discard)
+	defer adapters.SetWarner(warner)
+	if devnull, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0); err == nil {
+		stdout, stderr, log := os.Stdout, os.Stderr, logOut
+		os.Stdout, os.Stderr, logOut = devnull, devnull, io.Discard
+		defer func() { os.Stdout, os.Stderr, logOut = stdout, stderr, log; _ = devnull.Close() }()
+	}
+	err := runSyncPass(".", nil, syncRunOptions{output: out, imported: imported, skipWritesOutsideProject: true})
+	return adapters.TakeSkippedWrites(), err
 }
 
 // planLinePath returns the path a sync plan line is about, the one the

@@ -110,6 +110,11 @@ func inlineImportLinesWithSpans(body string) (string, []ImportSpan, error) {
 	var spans []ImportSpan
 	read := map[string][]byte{}
 	total := 0
+	opened := make([]string, 0, len(imports))
+	for _, imp := range imports {
+		opened = append(opened, filepath.FromSlash(imp.Ref))
+	}
+	defer config.PrimeImportedFiles(opened, ".")()
 	for i, line := range lines {
 		if i > 0 {
 			out.WriteByte('\n')
