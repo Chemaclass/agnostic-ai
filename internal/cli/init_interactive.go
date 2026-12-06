@@ -311,13 +311,7 @@ func regularFileInside(root, path string) bool {
 	}
 	// A preview copy holds a link into .git as a link to nothing, so the
 	// project's file answers.
-	if original, ok := config.PreviewOriginal(abs); ok {
-		if base, err := filepath.Abs(root); err == nil {
-			if originalRoot, ok := config.PreviewPath(base); ok {
-				abs, root = original, originalRoot
-			}
-		}
-	}
+	root, abs = asInProject(root, abs)
 	resolved, err := filepath.EvalSymlinks(abs)
 	if err != nil {
 		return false
@@ -328,6 +322,27 @@ func regularFileInside(root, path string) bool {
 	}
 	rel, inside := resolvedInside(root, resolved)
 	return inside && !importSandboxOutsideFiles[rel]
+}
+
+// asInProject returns root and abs, an absolute path below it, as the
+// project names them when abs lies in a preview copy and the file it
+// stands for exists: the copy holds some links as links to nothing, or
+// to the folder the project's link leads to, so only the project's file
+// says where a path lands. Outside a preview it returns them as given.
+func asInProject(root, abs string) (string, string) {
+	original, ok := config.PreviewOriginal(abs)
+	if !ok {
+		return root, abs
+	}
+	base, err := filepath.Abs(root)
+	if err != nil {
+		return root, abs
+	}
+	originalRoot, ok := config.PreviewPath(base)
+	if !ok {
+		return root, abs
+	}
+	return originalRoot, original
 }
 
 // resolvedInside reports whether resolved, a path with its symlinks

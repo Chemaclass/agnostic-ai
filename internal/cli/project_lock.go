@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/filelock"
 )
@@ -76,8 +77,11 @@ func openProjectLock(root, command string) (*os.File, error) {
 	if err := config.CheckBookkeepingPath(root, path); err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := atomicfile.MkdirAll(dir, 0o755); err != nil {
 		return nil, fmt.Errorf("%s: %w", dir, err)
+	}
+	if err := atomicfile.CheckGuarded(path, true); err != nil {
+		return nil, err
 	}
 	file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {

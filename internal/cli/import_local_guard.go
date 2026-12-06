@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -403,13 +404,15 @@ func (g *localImportGuard) restore() error {
 		if !inImportSandbox(path) {
 			continue
 		}
-		var err error
-		if prior == nil {
+		err := atomicfile.CheckGuarded(path, prior != nil)
+		switch {
+		case err != nil:
+		case prior == nil:
 			err = os.Remove(path)
 			if errors.Is(err, fs.ErrNotExist) {
 				err = nil
 			}
-		} else {
+		default:
 			err = os.WriteFile(path, prior.data, prior.mode)
 		}
 		if err != nil {
@@ -421,7 +424,7 @@ func (g *localImportGuard) restore() error {
 	slices.SortFunc(g.created, func(a, b string) int { return len(b) - len(a) })
 	for _, dir := range g.created {
 		if info, err := os.Lstat(dir); err == nil && info.IsDir() && inImportSandbox(dir) {
-			_ = os.Remove(dir)
+			_ = atomicfile.Remove(dir)
 		}
 	}
 	if importRecording != nil {

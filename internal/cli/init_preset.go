@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 )
 
 // presetFS holds stack-flavored starter spec packs. `init --preset go`
@@ -69,7 +71,10 @@ func writePresetFiles(baseDir, name string) error {
 		if err != nil {
 			return fmt.Errorf("read embedded %s: %w", path, err)
 		}
-		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		if err := atomicfile.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			return err
+		}
+		if err := atomicfile.CheckGuarded(dst, true); err != nil {
 			return err
 		}
 		if err := os.WriteFile(dst, data, 0o644); err != nil {

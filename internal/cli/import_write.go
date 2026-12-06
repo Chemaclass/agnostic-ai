@@ -13,6 +13,7 @@ import (
 	"sync"
 	"syscall"
 
+	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 )
 
@@ -145,7 +146,10 @@ func restrictImportWrites(root string, sources config.Sources) (func(), error) {
 		if err != nil {
 			return nil, fmt.Errorf("resolve %s: %w", path, err)
 		}
-		roots = append(roots, resolveImportSourceExisting(abs))
+		// Kept as written: importWriteTarget resolves it, in a preview at
+		// the folder of the project it stands for, as the copy may hold
+		// a link where the project's link leads.
+		roots = append(roots, abs)
 	}
 	prior := importWriteRoots
 	importWriteRoots = roots
@@ -220,6 +224,10 @@ func importWriteFile(path string, data []byte, mode fs.FileMode) error {
 		if err := importTxn.saveFile(path); err != nil {
 			return err
 		}
+	} else if importRecording != nil && inImportSandbox(path) && previewStandsForNotAFile(path) {
+		// The real run's transaction reads the pipe this link to
+		// nothing stands for, and refuses it.
+		return config.ReadError(path, config.ErrNotRegularFile)
 	} else if importRecording != nil && inImportSandbox(path) && !previewLinkToNothing(path) {
 		// An import preview runs without the real run's transaction,
 		// which reads each file before it is written, so it reads it
@@ -246,6 +254,9 @@ func importWriteFile(path string, data []byte, mode fs.FileMode) error {
 	}
 	if err == nil && bytes.Equal(current, data) {
 		return nil
+	}
+	if err := atomicfile.CheckGuarded(path, true); err != nil {
+		return err
 	}
 	return os.WriteFile(path, data, mode)
 }
@@ -300,7 +311,7 @@ func importMkdirAll(dir string, perm fs.FileMode) error { //nolint:unparam // pe
 	if importTxn != nil {
 		importTxn.saveDirs(dir)
 	}
-	return os.MkdirAll(dir, perm)
+	return atomicfile.MkdirAll(dir, perm)
 }
 
 // inImportSandbox reports whether path may be written: always outside a
@@ -471,12 +482,14 @@ func (t *importTransaction) rollbackOnSignal() (stop func()) {
 func (t *importTransaction) rollback() error {
 	var errs []error
 	for path, prior := range t.files {
-		var err error
-		if prior == nil {
+		err := atomicfile.CheckGuarded(path, prior != nil)
+		switch {
+		case err != nil:
+		case prior == nil:
 			if err = os.Remove(path); errors.Is(err, fs.ErrNotExist) {
 				err = nil
 			}
-		} else {
+		default:
 			current, readErr := os.ReadFile(path)
 			if readErr != nil || !bytes.Equal(current, prior.data) {
 				err = os.WriteFile(path, prior.data, prior.mode)
@@ -493,7 +506,7 @@ func (t *importTransaction) rollback() error {
 	slices.SortFunc(dirs, func(a, b string) int { return len(b) - len(a) })
 	for _, dir := range dirs {
 		if info, err := os.Lstat(dir); err == nil && info.IsDir() {
-			_ = os.Remove(dir)
+			_ = atomicfile.Remove(dir)
 		}
 	}
 	return errors.Join(errs...)
