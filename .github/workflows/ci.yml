@@ -68,10 +68,16 @@ jobs:
             packages: ./internal/cli
             run: '^Test[I-L]'
             skip: ''
+          # TestPreviews_ runs each preview in every layout and tool, a few
+          # minutes under -race, so it has a shard of its own.
+          - shard: cli previews
+            packages: ./internal/cli
+            run: '^TestPreviews_'
+            skip: ''
           - shard: cli m-z
             packages: ./internal/cli
             run: ''
-            skip: '^Test[A-L]'
+            skip: '^Test([A-L]|Previews_)'
           - shard: integration a-h
             packages: ./tests/integration
             run: '^Test[A-H]'
@@ -255,10 +261,14 @@ jobs:
             packages: ./internal/cli
             run: '^TestSync_'
             skip: ''
+          - shard: cli previews
+            packages: ./internal/cli
+            run: '^TestPreviews_'
+            skip: ''
           - shard: cli m-r
             packages: ./internal/cli
             run: '^Test[M-R]'
-            skip: ''
+            skip: '^TestPreviews_'
           - shard: cli s
             packages: ./internal/cli
             run: '^TestS'
@@ -335,9 +345,12 @@ jobs:
           - shard: sync
             run: '^TestSync_'
             skip: ''
+          - shard: previews
+            run: '^TestPreviews_'
+            skip: ''
           - shard: m-z
             run: ''
-            skip: '^Test([A-L]|Sync_)'
+            skip: '^Test([A-L]|Sync_|Previews_)'
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
