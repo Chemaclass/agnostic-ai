@@ -343,7 +343,7 @@ func (st *sharedSkillsState) planLinkChanges(prior []string, previous syncStateF
 		return lines
 	}
 	for _, l := range st.links {
-		if rel, pending, err := st.pendingLink(l, false); err == nil && pending && !held(l.path) {
+		if rel, pending, err := st.pendingLink(l, false); err == nil && pending && !held(l.path) && swapCanWork(l.path) {
 			lines = append(lines, fmt.Sprintf("link %s to %s", l.path, rel))
 		}
 	}
@@ -359,11 +359,32 @@ func (st *sharedSkillsState) pendingLinkFolders(held func(folder string) bool) [
 	}
 	var folders []string
 	for _, l := range st.links {
-		if _, pending, err := st.pendingLink(l, false); err == nil && pending && !held(l.path) {
+		if _, pending, err := st.pendingLink(l, false); err == nil && pending && !held(l.path) && swapCanWork(l.path) {
 			folders = append(folders, l.path)
 		}
 	}
 	return folders
+}
+
+// swapCanWork reports whether apply could swap the folder at path for a
+// link without writing anything: its link check passes, nothing of the
+// user's sits at the temporary link name, and the folders the swap
+// creates entries in can take them.
+func swapCanWork(path string) bool {
+	if config.CheckProjectLinks(".", path, "write", false) != nil {
+		return false
+	}
+	if fi, err := os.Lstat(path + ".agnostic-link"); err == nil && fi.Mode()&os.ModeSymlink == 0 {
+		return false
+	}
+	parent := filepath.Dir(path)
+	if _, err := os.Stat(parent); err == nil && !canCreateIn(parent) {
+		return false
+	}
+	if _, err := os.Lstat(path); err == nil && !canCreateIn(filepath.Dir(parent)) {
+		return false
+	}
+	return true
 }
 
 // linkSkillFolder makes the link apply swaps in for a skill folder. On a
