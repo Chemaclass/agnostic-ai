@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -231,9 +232,14 @@ func runSyncCommand(cmd *cobra.Command, f syncFlags) error {
 	}
 	// The lock lives in the spec folder: one linked outside the
 	// repository is refused before the lock is written there, and the
-	// preview stops with the same words. A link to nothing is left to
-	// the lock, which names the missing spec folder.
+	// preview stops with the same words. The lock's own checks go
+	// first, as they name a link into a Git folder or a folder that is
+	// no spec folder. A link to nothing is left to the lock, which
+	// names the missing spec folder.
 	if _, err := os.Stat(defaultBaseDir); err == nil && tree == nil {
+		if err := config.CheckBookkeepingPath(".", filepath.Join(defaultBaseDir, projectLockName)); err != nil {
+			return err
+		}
 		if err := config.CheckWriteInsideRepository(".", defaultBaseDir); err != nil {
 			return err
 		}
