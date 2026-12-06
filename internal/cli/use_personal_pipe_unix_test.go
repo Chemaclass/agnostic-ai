@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -55,5 +56,35 @@ func TestUse_RefusesAPersonalConfigLinkedToAPipeWithoutWaiting(t *testing.T) {
 	}
 	if errs[0].Error() != errs[1].Error() {
 		t.Errorf("the dry run ends with %q, the real run with %q", errs[0], errs[1])
+	}
+}
+
+// A personal config the loader skips, a link to a missing file outside
+// the project or to itself, is still skipped when use asks whether it
+// sets targets, in a new project and when a tool is added (#4819).
+func TestUse_SkipsAPersonalConfigLinkedToNothing(t *testing.T) {
+	for _, link := range []string{"outside", "self"} {
+		for _, existing := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s existing=%v", link, existing), func(t *testing.T) {
+				root, _ := useDryRunProject(t)
+				silence(t)
+				isolateGit(t)
+				gitInit(t, root)
+				writeFile(t, filepath.Join(root, ".claude", "rules", "r.md"), "A rule.\n")
+				if existing {
+					writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\n")
+				}
+				to := filepath.Join(t.TempDir(), "missing.yaml")
+				if link == "self" {
+					to = config.LocalOverrideFileName
+				}
+				if err := os.Symlink(to, filepath.Join(root, config.LocalOverrideFileName)); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := useOutput(t, "use", "claude"); err != nil {
+					t.Fatalf("use claude: %v", err)
+				}
+			})
+		}
 	}
 }

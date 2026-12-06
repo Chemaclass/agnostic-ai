@@ -773,10 +773,7 @@ type configFile struct {
 // config files of the project at root.
 func readConfigFiles(root, basePath, localPath string) ([]*configFile, error) {
 	paths := []string{basePath}
-	// A preview copy holds a personal config linked to a pipe or device
-	// as a link to nothing, which Stat misses; the read refuses it as the
-	// import refuses the project's file.
-	if _, standIn := previewStandIn(localPath); fileExists(localPath) || standIn {
+	if PersonalConfigPresent(localPath) {
 		paths = append(paths, localPath)
 	}
 	files := make([]*configFile, len(paths))
@@ -1073,6 +1070,15 @@ func ReadConfigFile(root, path string) ([]byte, error) {
 		return nil, fmt.Errorf("read %s: %w", path, err)
 	}
 	return data, err
+}
+
+// PersonalConfigPresent reports whether the loader reads the personal
+// config at path: a file Stat finds, or in a preview copy a link to
+// nothing that stands for a pipe or device, which the read refuses as
+// the real run refuses the project's file.
+func PersonalConfigPresent(path string) bool {
+	_, standIn := previewStandIn(path)
+	return fileExists(path) || standIn
 }
 
 func fileExists(path string) bool {

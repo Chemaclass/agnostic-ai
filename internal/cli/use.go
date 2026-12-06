@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -326,11 +325,12 @@ func refuseUnmanagedImport(cfg *config.Config, added []string, newProject bool) 
 
 // localSetsTargets reports whether agnostic-ai.local.yaml sets targets.
 func localSetsTargets() (bool, error) {
-	// The loader's read, so a pipe is refused in its words, not waited on.
-	data, err := config.ReadConfigFile(".", config.LocalOverrideFileName)
-	if errors.Is(err, fs.ErrNotExist) {
+	// The loader's read, on the loader's terms, so a pipe is refused in
+	// its words, not waited on.
+	if !config.PersonalConfigPresent(config.LocalOverrideFileName) {
 		return false, nil
 	}
+	data, err := config.ReadConfigFile(".", config.LocalOverrideFileName)
 	if err != nil {
 		return false, fmt.Errorf("load config: %w", err)
 	}
