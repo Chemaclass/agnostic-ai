@@ -118,6 +118,9 @@ func newImportCmd() *cobra.Command {
 			if _, _, err := config.ResolveConfigPath("."); err != nil {
 				return importConfigError(err)
 			}
+			if err := checkImportSourceFolders("."); err != nil {
+				return err
+			}
 			if slices.Contains(args, "vibe") || slices.Contains(args, "all") {
 				cfg, err := config.Load(".")
 				if err != nil {
