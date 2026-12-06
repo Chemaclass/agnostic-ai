@@ -46,6 +46,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/suggest"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // Adapter is the contract every target implementation satisfies.
@@ -294,18 +295,21 @@ func Resolve(name string) (Adapter, error) {
 	if err == nil {
 		return a, nil
 	}
+	// The name comes from the config as typed.
+	shown := term.Printable(name)
 	if errors.Is(err, exec.ErrNotFound) {
+		binary := term.Printable(external.BinaryPrefix + name)
 		if s := suggest.Name(name, Names()); s != "" {
 			return nil, errs.Coded(errs.CodeSyncTargetUnknown,
-				"unknown target: %s (did you mean %s? no %s%s on PATH)",
-				name, s, external.BinaryPrefix, name)
+				"unknown target: %s (did you mean %s? no %s on PATH)",
+				shown, s, binary)
 		}
 		return nil, errs.Coded(errs.CodeSyncTargetUnknown,
-			"unknown target: %s (no built-in adapter and no %s%s on PATH)",
-			name, external.BinaryPrefix, name)
+			"unknown target: %s (no built-in adapter and no %s on PATH)",
+			shown, binary)
 	}
 	return nil, errs.Coded(errs.CodeSyncTargetUnknown,
-		"unknown target: %s: %w", name, err)
+		"unknown target: %s: %w", shown, err)
 }
 
 // Names returns every registered target name.
