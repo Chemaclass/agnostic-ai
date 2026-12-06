@@ -385,3 +385,17 @@ func TestSync_UserSourceAtHomeDirGuardsOnlyTheRoot(t *testing.T) {
 		t.Errorf("expected the project sync to write CLAUDE.md: %v", err)
 	}
 }
+
+func TestSyncUser_HomeConfigWarnsOnAnAllowListThatIsNoList(t *testing.T) {
+	_, source := userConfigTestHome(t)
+	config := filepath.Join(source, "agnostic-ai.yaml")
+	writeFile(t, config, "version: 1\ntargets: [claude]\nsync:\n  allow-outside-folders: /srv/shared\n")
+
+	_, errOut, err := runUserCheck("sync")
+	if err != nil {
+		t.Fatalf("sync --scope user: %v", err)
+	}
+	if !strings.Contains(errOut, "ignoring sync.allow-outside-folders (not a list)") {
+		t.Errorf("want a warning about the value, got:\n%s", errOut)
+	}
+}

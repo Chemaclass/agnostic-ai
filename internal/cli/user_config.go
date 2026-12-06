@@ -353,9 +353,12 @@ func ignoredUserSyncKeys(node yaml.Node) []string {
 		return []string{"sync"}
 	}
 	var ignored []string
-	for key := range sync {
-		if "sync."+key != config.OutsideFoldersKey {
+	for key, value := range sync {
+		switch {
+		case "sync."+key != config.OutsideFoldersKey:
 			ignored = append(ignored, "sync."+key)
+		case value.Kind != yaml.SequenceNode:
+			ignored = append(ignored, config.OutsideFoldersKey+" (not a list)")
 		}
 	}
 	return ignored
