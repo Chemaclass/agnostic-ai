@@ -197,6 +197,20 @@ func (flags *initFlags) run(cmd *cobra.Command, args []string) error {
 		if err := ensureNoExistingConfig(".", config.ConfigFileName); err != nil {
 			return err
 		}
+	} else if flags.fromCLI != "" {
+		// The import preview stops where the real run's lock does, and
+		// a real run stops on an existing project.
+		if !fileExists(filepath.Join(defaultBaseDir, projectLockName)) {
+			if err := ensureNoExistingConfig(".", config.ConfigFileName); err != nil {
+				return err
+			}
+		}
+		if err := checkProjectLockPath("."); err != nil {
+			return err
+		}
+		if err := ensureNoExistingConfig(".", config.ConfigFileName); err != nil {
+			return err
+		}
 	}
 	targets := allTargetNames()
 	if !flags.all {
@@ -235,13 +249,6 @@ func (flags *initFlags) run(cmd *cobra.Command, args []string) error {
 		MemoryEnabled:    flags.memory,
 		ImportFollows:    flags.fromCLI != "",
 		Version:          cmd.Root().Version,
-	}
-	// The import preview needs the scaffold a real run would write,
-	// and a real run stops on an existing project.
-	if flags.dryRun && flags.fromCLI != "" {
-		if err := ensureNoExistingConfig(".", config.ConfigFileName); err != nil {
-			return err
-		}
 	}
 	if err := scaffold(opts); err != nil {
 		return err

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
@@ -32,30 +34,46 @@ func TestPreviews_RefuseALinkedLockPathAsTheRealRunDoes(t *testing.T) {
 			testutil.SymlinkOrSkip(t, outside, filepath.Join(root, ".agnostic-ai"))
 		}},
 	} {
-		for _, command := range []string{"import", "use"} {
-			t.Run(tc.name+", "+command, func(t *testing.T) {
+		for _, run := range []struct {
+			name    string
+			args    []string
+			project string
+		}{
+			{name: "import", args: []string{"import", "claude"}, project: "existing"},
+			{name: "use", args: []string{"use", "claude"}, project: "existing"},
+			{name: "use on a new project", args: []string{"use", "claude"}, project: "new"},
+			{name: "use inside another project", args: []string{"use", "claude"}, project: "nested"},
+			{name: "init --from", args: []string{"init", "--from", "claude", "--all"}, project: "new"},
+			{name: "init --from on a project", args: []string{"init", "--from", "claude", "--all"}, project: "existing"},
+		} {
+			t.Run(tc.name+", "+run.name, func(t *testing.T) {
 				var errs [2]error
-				var locks [2]string
-				for i, args := range [][]string{{command, "claude", "--dry-run"}, {command, "claude"}} {
+				var outs [2]string
+				for i, args := range [][]string{append(slices.Clone(run.args), "--dry-run"), run.args} {
 					useDryRunProject(t)
 					silence(t)
 					isolateGit(t)
 					root := filepath.Join(t.TempDir(), "project")
 					gitInit(t, root)
 					testutil.Chdir(t, root)
-					writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [gemini]\n")
+					switch run.project {
+					case "existing":
+						writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [gemini]\n")
+					case "nested":
+						writeFile(t, filepath.Join(filepath.Dir(root), "agnostic-ai.yaml"), "version: 1\ntargets: [gemini]\n")
+					}
 					writeFile(t, "AGENTS.md", "# Notes\n")
 					writeFile(t, ".claude/rules/x.md", "Rule.\n")
 					tc.build(t, root)
-					locks[i] = lockTarget(t, root)
-					_, errs[i] = useOutput(t, args...)
+					lock := lockTarget(t, root)
+					outs[i], errs[i] = useOutput(t, args...)
 					if note, ok := errors.AsType[*useRollbackNote](errs[i]); ok {
 						errs[i] = note.err
 					}
 					if errs[i] != nil {
 						errs[i] = errors.New(rootless(errs[i].Error(), filepath.Dir(root), filepath.Dir(root)))
 					}
-					if i == 0 && lockTarget(t, root) != locks[0] {
+					if i == 0 && lockTarget(t, root) != lock {
 						t.Errorf("the preview changed the lock file")
 					}
 				}
@@ -64,6 +82,10 @@ func TestPreviews_RefuseALinkedLockPathAsTheRealRunDoes(t *testing.T) {
 				}
 				if errs[0] == nil || errs[0].Error() != errs[1].Error() {
 					t.Errorf("the preview ends with %v, the real run with %v", errs[0], errs[1])
+				}
+				// Every failed import preview ends with this count line.
+				if strings.TrimSpace(strings.Replace(outs[0], "dry-run: 0 files would be written", "", 1)) != "" {
+					t.Errorf("the preview printed before the refusal: %q", outs[0])
 				}
 			})
 		}
