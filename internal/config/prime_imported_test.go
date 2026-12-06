@@ -81,3 +81,25 @@ func TestPrimeImportedFiles_StillRefusesAnIgnoredFile(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A name created after the folder was listed must still be spelled as the
+// disk lists it: the held listing is read again for a name it lacks.
+func TestDiskSpelling_HeldListingDoesNotHideANewName(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "probe.md"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "PROBE.MD")); err != nil {
+		t.Skip("the disk tells letter case apart")
+	}
+	defer holdDirListings()()
+	if got := diskSpelling(filepath.Join(dir, "probe.md")); filepath.Base(got) != "probe.md" {
+		t.Fatalf("got %s", got)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "Real.md"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := diskSpelling(filepath.Join(dir, "real.md")); filepath.Base(got) != "Real.md" {
+		t.Fatalf("want the listed spelling Real.md, got %s", filepath.Base(got))
+	}
+}

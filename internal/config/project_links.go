@@ -386,9 +386,16 @@ func diskSpelling(path string) string {
 
 // listedName returns the entry of dir that part names, as dir lists it.
 func listedName(dir, part string) string {
-	entries, names, err := listDir(dir)
+	entries, names, err := listDir(dir, true)
 	if err != nil {
 		return part
+	}
+	if _, exact := names[part]; !exact {
+		// A name the held listing lacks may have been created since it was
+		// read: list the folder again before matching it by case.
+		if entries, names, err = listDir(dir, false); err != nil {
+			return part
+		}
 	}
 	if _, exact := names[part]; exact {
 		return part
@@ -730,11 +737,15 @@ type dirListing struct {
 	err     error
 }
 
-func listDir(dir string) ([]os.DirEntry, map[string]struct{}, error) {
-	dirListings.Lock()
-	defer dirListings.Unlock()
-	if dirListings.holders > 0 {
-		if l, ok := dirListings.byDir[dir]; ok {
+// listDir lists dir, from the held listings when cached is true and one
+// is held. The folder is read outside the lock, so listings run in
+// parallel as before.
+func listDir(dir string, cached bool) ([]os.DirEntry, map[string]struct{}, error) {
+	if cached {
+		dirListings.Lock()
+		l, ok := dirListings.byDir[dir]
+		dirListings.Unlock()
+		if ok {
 			return l.entries, l.names, l.err
 		}
 	}
@@ -743,9 +754,11 @@ func listDir(dir string) ([]os.DirEntry, map[string]struct{}, error) {
 	for _, e := range entries {
 		names[e.Name()] = struct{}{}
 	}
+	dirListings.Lock()
 	if dirListings.holders > 0 {
 		dirListings.byDir[dir] = dirListing{entries, names, err}
 	}
+	dirListings.Unlock()
 	return entries, names, err
 }
 
