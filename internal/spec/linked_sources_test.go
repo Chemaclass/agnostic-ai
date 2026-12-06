@@ -22,6 +22,7 @@ func checkLinkedSourceRoots(t *testing.T, absolute bool) {
 	project := t.TempDir()
 	testutil.Chdir(t, project)
 	external := t.TempDir()
+	testutil.AllowInUserConfig(t, external)
 	testutil.WriteFile(t, filepath.Join(external, "rules", "backend", "style.md"), "---\nname: style\n---\nUse plain words.\n")
 	testutil.WriteFile(t, filepath.Join(external, "agents", "backend", "reviewer.md"), "---\nname: reviewer\n---\nReview carefully.\n")
 	testutil.WriteFile(t, filepath.Join(external, "skills", "backend", "helper", "SKILL.md"), "---\nname: helper\n---\nHelp with edits.\n")
@@ -81,6 +82,7 @@ func checkLinkedSourceRoots(t *testing.T, absolute bool) {
 func TestLoad_LinkedSourceRootSkillKeepsAssetsOutOfSkillEntries(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
 	external := t.TempDir()
+	testutil.AllowInUserConfig(t, external)
 	testutil.WriteFile(t, filepath.Join(external, "SKILL.md"), "---\nname: helper\n---\nHelp with edits.\n")
 	testutil.WriteFile(t, filepath.Join(external, "references", "guide.md"), "Reference, not another skill.\n")
 	testutil.WriteFile(t, filepath.Join(external, "scripts", "check.sh"), "echo check\n")

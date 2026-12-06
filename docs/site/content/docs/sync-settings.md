@@ -215,7 +215,29 @@ sync:
 - Use it when a worktree or a second checkout shares one spec folder by linking `.agnostic-ai` to it, or when `sources` names a folder outside the repository.
 - A folder elsewhere in the same repository needs no entry when Git tracks every file sync reads from it, so a project in a subfolder of a larger repository still reads a committed sibling folder. Sync judges the files of the folder's kind: `.md` files in a rules, agents, commands, reviews or ignore folder, `.yaml` files in an MCP, settings or environments folder, and every file in a skills or hooks folder, since a skill copies its assets and a hook can run a script beside it. A stray file such as `.DS_Store` in a rules folder does not count. A file of that kind that Git does not track, ignored or not, needs an entry, or a commit. A file in a submodule or a nested repository counts when that repository tracks it. Sync asks Git about the names on disk, so a path spelled in another letter case is judged as the file it opens. A linked `.agnostic-ai` folder outside the project is checked without its personal `local/` folder, which needs an entry of its own when Git does not track it.
 - Set it only in `agnostic-ai.local.yaml`. In `agnostic-ai.yaml`, which a repository commits, it fails config load. A committed `agnostic-ai.local.yaml` allows nothing.
-- Outside a Git repository nothing is refused. When Git runs but cannot name the repository's top folder, sync stops on a path outside the project.
+- When Git runs but cannot name the repository's top folder, sync stops on a path outside the project.
+
+</details>
+
+#### A project with no Git repository {#syncallow-outside-folders-without-git}
+
+In a project that no Git repository holds, the project's own `agnostic-ai.local.yaml` list counts for nothing: no commit can show it is yours, so a project handed over as an archive could carry one that lists your folders. Sync stops on every read outside the project folder (an inline `@path` line, a source folder or a linked folder), and `import` and `use` stop before they write into such a folder, unless your user-level config lists it. The message names that file and this key, never the project's file.
+
+List the folder in `agnostic-ai.yaml` in your user-level folder, `$AGNOSTIC_AI_HOME` (`~/.agnostic-ai` when it is unset), or in its `local/agnostic-ai.yaml`. An entry is a full path or one relative to that folder; one starting with `~` names nothing.
+
+```yaml
+# ~/.agnostic-ai/agnostic-ai.yaml
+sync:
+  allow-outside-folders:
+    - /home/me/shared-specs
+```
+
+Inside a Git repository the user-level list counts for nothing, and the project's own list decides as above. A project that carries its own `.git` folder, or sits inside another repository, counts as inside a repository. When `AGNOSTIC_AI_HOME` is a relative path, its list counts for nothing, since the project folder could hold it; set it to a full path.
+
+<details>
+<summary>Upgrading a project kept outside Git</summary>
+
+Before this rule, a project with no Git repository read any folder outside it. If its `sources`, a linked folder or an `@path` line leads outside the project folder, sync now stops and names the user-level file and the key. Add the folder there in one line, or move the files into the project.
 
 </details>
 

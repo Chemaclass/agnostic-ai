@@ -123,6 +123,7 @@ func useSnapshot(t *testing.T, root string) map[string]string {
 func TestUseDryRun_PlansOutputsFromAnAbsoluteSource(t *testing.T) {
 	dir, _ := useDryRunProject(t)
 	agents := filepath.Join(t.TempDir(), "agents")
+	testutil.AllowInUserConfig(t, agents)
 	if err := os.MkdirAll(agents, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -151,6 +152,7 @@ func TestUseDryRun_StopsOnASpecTheImportReplacesInAnAbsoluteSource(t *testing.T)
 		t.Run(name, func(t *testing.T) {
 			dir, home := useDryRunProject(t)
 			rules := filepath.Join(t.TempDir(), "shared", "rules")
+			testutil.AllowInUserConfig(t, rules)
 			if err := os.MkdirAll(rules, 0o755); err != nil {
 				t.Fatal(err)
 			}
@@ -195,6 +197,7 @@ func TestUseDryRun_StopsOnASpecTheImportReplacesInAnAbsoluteSource(t *testing.T)
 func TestUseDryRun_ReplacesASpecTheToolImportedIntoAnAbsoluteSource(t *testing.T) {
 	dir, _ := useDryRunProject(t)
 	rules := filepath.Join(t.TempDir(), "shared", "rules")
+	testutil.AllowInUserConfig(t, rules)
 	if err := os.MkdirAll(rules, 0o755); err != nil {
 		t.Fatal(err)
 	}
