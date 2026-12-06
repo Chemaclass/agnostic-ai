@@ -276,7 +276,14 @@ func (flags *initFlags) run(cmd *cobra.Command, args []string) error {
 				return err
 			}
 			defer func() { _ = lock.Close() }()
-			return scaffoldSilently(opts)
+			if err := scaffoldSilently(opts); err != nil {
+				return err
+			}
+			// The real run loads the new project here, before the import.
+			if _, err := config.Load("."); err != nil {
+				return fmt.Errorf("load config after init: %w", err)
+			}
+			return nil
 		}
 		return dryRunImport([]string{flags.fromCLI}, prepare, false, outputFor(cmd))
 	}
