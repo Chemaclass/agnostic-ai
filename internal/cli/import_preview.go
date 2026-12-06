@@ -1013,12 +1013,47 @@ func (c previewCopier) lockDir(from, to, path string, d fs.DirEntry) error {
 	if copied, ok := c.dirs[path]; !ok || copied != target {
 		return filepath.SkipDir
 	}
+	if err := c.copyNamedEntries(path, target, rel); err != nil {
+		return err
+	}
 	locked := info.Mode().Perm() &^ 0o444
 	if err := os.Chmod(target, locked); err != nil {
 		return adapters.TargetError(target, err)
 	}
 	c.modes.lock(target, locked)
 	return filepath.SkipDir
+}
+
+// copyNamedEntries copies into to the files of dir, a folder the user
+// may enter but not list, that an importer opens by name: a skill's
+// SKILL.md, and each kept path directly in dir. A reader of one in the
+// copy then finds it, and a walk of dir fails, as in the project.
+func (c previewCopier) copyNamedEntries(dir, to, rel string) error {
+	names := []string{"SKILL.md"}
+	prefix := filepath.ToSlash(rel) + "/"
+	for _, p := range c.keep.paths {
+		if name, ok := strings.CutPrefix(p, prefix); ok && name != "" && !strings.Contains(name, "/") {
+			names = append(names, name)
+		}
+	}
+	for _, name := range names {
+		path := filepath.Join(dir, name)
+		info, err := os.Lstat(path)
+		if err != nil {
+			continue
+		}
+		target := filepath.Join(to, name)
+		switch {
+		case info.Mode()&fs.ModeSymlink != 0:
+			err = c.copySymlink(path, target, info)
+		case info.Mode().IsRegular():
+			err = c.copyFile(path, target, info)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // copyLockFile gives the copy an empty lock file with the project's
