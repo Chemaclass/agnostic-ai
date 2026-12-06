@@ -39,7 +39,7 @@ func TestReadImportedFile_RefusesAFileOutsideEveryWorkTree(t *testing.T) {
 		if _, ok := errors.AsType[*LinkRefusal](err); !ok || len(data) > 0 {
 			t.Fatalf("%s: want a refusal, got %q, %v", path, data, err)
 		}
-		for _, want := range []string{"outside every Git repository", OutsideFoldersKey, LocalOverrideFileName} {
+		for _, want := range []string{"outside every Git repository", OutsideFoldersKey, UserOutsideFoldersFile()} {
 			if !strings.Contains(err.Error(), want) {
 				t.Errorf("%s: the refusal does not name %q: %v", path, want, err)
 			}
@@ -47,9 +47,9 @@ func TestReadImportedFile_RefusesAFileOutsideEveryWorkTree(t *testing.T) {
 	}
 }
 
-func TestReadImportedFile_ReadsAnOutsideFileTheLocalConfigAllows(t *testing.T) {
-	project, _ := outsideWorkTreeProject(t)
-	writeFile(t, filepath.Join(project, LocalOverrideFileName), "sync:\n  allow-outside-folders: [../outside]\n")
+func TestReadImportedFile_ReadsAnOutsideFileTheUserConfigAllows(t *testing.T) {
+	_, outside := outsideWorkTreeProject(t)
+	allowInUserConfig(t, filepath.Dir(outside))
 
 	data, err := ReadImportedFile(filepath.Join("..", "outside", "creds"), ".")
 	if err != nil || string(data) != "API_KEY=abc\n" {
@@ -88,9 +88,9 @@ func TestReadImportedFile_RefusesAFileBelowABrokenGitEntry(t *testing.T) {
 // follows still refuses where this Git fails on the broken entry, as
 // Git 2.56 does.
 func TestReadImportedFile_AllowsAFileBelowABrokenGitEntry(t *testing.T) {
-	project, outside := outsideWorkTreeProject(t)
+	_, outside := outsideWorkTreeProject(t)
 	writeFile(t, filepath.Join(filepath.Dir(outside), ".git"), "gitdir: /nowhere/.git/worktrees/gone\n")
-	writeFile(t, filepath.Join(project, LocalOverrideFileName), "sync:\n  allow-outside-folders: [../outside]\n")
+	allowInUserConfig(t, filepath.Dir(outside))
 
 	data, err := ReadImportedFile(filepath.Join("..", "outside", "creds"), ".")
 	if err == nil {

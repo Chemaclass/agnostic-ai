@@ -17,7 +17,7 @@ func assertUntrackedRefusal(t *testing.T, err error, data []byte, untracked stri
 	if _, ok := errors.AsType[*LinkRefusal](err); !ok || len(data) > 0 {
 		t.Fatalf("want a refusal, got %q, %v", data, err)
 	}
-	for _, want := range []string{"outside the project folder", "does not track " + untracked, OutsideFoldersKey, LocalOverrideFileName} {
+	for _, want := range []string{"outside the project folder", "does not track " + untracked, OutsideFoldersKey, UserOutsideFoldersFile()} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the refusal does not name %q: %v", want, err)
 		}
@@ -61,9 +61,9 @@ func TestReadImportedFile_ReadsAFileTheHomeRepositoryTracks(t *testing.T) {
 	}
 }
 
-func TestReadImportedFile_ReadsAnUntrackedFileTheLocalConfigAllows(t *testing.T) {
-	home, project := homeDotfilesProject(t)
-	writeFile(t, filepath.Join(project, LocalOverrideFileName), "sync:\n  allow-outside-folders: ["+filepath.ToSlash(filepath.Join(home, ".aws"))+"]\n")
+func TestReadImportedFile_ReadsAnUntrackedFileTheUserConfigAllows(t *testing.T) {
+	home, _ := homeDotfilesProject(t)
+	allowInUserConfig(t, filepath.Join(home, ".aws"))
 
 	data, err := ReadImportedFile(filepath.Join(home, ".aws", "credentials"), ".")
 	if err != nil || !strings.Contains(string(data), "TOPSECRET") {
