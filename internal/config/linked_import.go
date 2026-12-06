@@ -90,11 +90,7 @@ func checkInWorkTree(path, root, real string) error {
 		project = original
 	}
 	if _, found, _ := gitquery.RepositoryTop(project); !found {
-		realProject, _, err := resolvePath(absOrSelf(project), "")
-		if err != nil {
-			return refuseRead(path, "refusing to read %s: %v", path, err)
-		}
-		return checkUserAllows("read", path, absOrSelf(path), real, filepath.Dir(real), realProject)
+		return checkUserAllows("read", path, absOrSelf(path), real, filepath.Dir(real))
 	}
 	// A .git entry Git cannot read, such as a stale worktree file, holds
 	// no work tree: Git fails there and would ignore nothing.
