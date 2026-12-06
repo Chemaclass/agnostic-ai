@@ -233,9 +233,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # These packages take 90 to 150 seconds each; packages skips them.
+          # These packages take 90 to 300 seconds each; packages skips them.
+          - shard: packages emit, authority
+            packages: ./internal/adapters/internal/emit ./internal/authority
+            run: ''
+            skip: ''
           - shard: packages slow
-            packages: ./internal/adapters/internal/emit ./internal/authority ./internal/conversations ./internal/mailbox ./scripts/audit-manifest
+            packages: ./internal/conversations ./internal/mailbox ./scripts/audit-manifest
             run: ''
             skip: ''
           - shard: packages
@@ -259,9 +263,13 @@ jobs:
             packages: ./internal/cli
             run: '^Test[D-E]'
             skip: ''
-          - shard: cli f-h, m-o
+          - shard: cli f-h
             packages: ./internal/cli
-            run: '^Test[F-HM-O]'
+            run: '^Test[F-H]'
+            skip: ''
+          - shard: cli m-o
+            packages: ./internal/cli
+            run: '^Test[M-O]'
             skip: ''
           # The model rule test takes about six minutes, so two shards split
           # it by the tools it imports.
@@ -390,9 +398,12 @@ jobs:
           - shard: a-c
             run: '^Test[A-C]'
             skip: '^TestBuiltinChanges_'
-          - shard: builtin changes
-            run: '^TestBuiltinChanges_'
+          - shard: builtin changes a-e
+            run: '^TestBuiltinChanges_[A-E]'
             skip: ''
+          - shard: builtin changes f-z
+            run: '^TestBuiltinChanges_'
+            skip: '^TestBuiltinChanges_[A-E]'
           - shard: d-h
             run: '^Test[D-H]'
             skip: ''
@@ -408,9 +419,12 @@ jobs:
           - shard: import other a-f
             run: '^TestImport[A-F]'
             skip: ''
+          - shard: import other g-z
+            run: '^TestImport[G-Z]'
+            skip: ''
           - shard: i-l
             run: '^Test[I-L]'
-            skip: '^TestImport(_|[A-F])'
+            skip: '^TestImport(_|[A-Z])'
           - shard: sync a-k
             run: '^TestSync_[A-K]'
             skip: ''
