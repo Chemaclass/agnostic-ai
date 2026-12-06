@@ -45,6 +45,10 @@ type importPreviewEntry struct {
 	// drops names what the new bytes lose that the writing tools'
 	// files cannot carry.
 	drops []string
+	// linked marks current bytes read through a link out of the project
+	// or to a file Git ignores: the import compares them, and no diff
+	// prints them.
+	linked bool
 }
 
 // importPreview is the plan an `import --dry-run --diff` run reports.
@@ -506,9 +510,12 @@ func buildImportPreview(project, shadow string, rec *importRecorder) (importPrev
 	for path, e := range byPath {
 		native := filepath.FromSlash(path)
 		after, afterErr := readRegular(importPreviewSourcePath(config.ResolveSourcePath(shadow, native)))
-		before, err := readImportPreviewBefore(project, importPreviewProjectFile(project, native), specDirs)
-		if _, refused := errors.AsType[*config.LinkRefusal](err); refused {
-			return importPreview{}, err
+		projectFile := importPreviewProjectFile(project, native)
+		before, err := readImportPreviewBefore(project, projectFile, specDirs)
+		if _, refused := errors.AsType[*config.LinkRefusal](err); refused || (err == nil && linksOutOf(project, projectFile)) {
+			// The import reads such a file only to compare it.
+			e.linked = true
+			before, err = os.ReadFile(projectFile)
 		}
 		if afterErr != nil {
 			// The copy holds a link to a pipe, socket or device as a link
@@ -538,6 +545,32 @@ func buildImportPreview(project, shadow string, rec *importRecorder) (importPrev
 		return preview.entries[i].path < preview.entries[j].path
 	})
 	return preview, nil
+}
+
+// linksOutOf reports whether file, a path inside project, leads through
+// a link to a place outside project.
+func linksOutOf(project, file string) bool {
+	abs, err := filepath.Abs(file)
+	if err != nil {
+		return false
+	}
+	projectAbs, err := filepath.Abs(project)
+	if err != nil {
+		return false
+	}
+	if _, inside := pathBelow(projectAbs, abs); !inside {
+		return false
+	}
+	real, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return false
+	}
+	realProject, err := filepath.EvalSymlinks(projectAbs)
+	if err != nil {
+		return false
+	}
+	_, inside := pathBelow(realProject, real)
+	return !inside
 }
 
 // readImportPreviewBefore reads the current bytes of the destination
@@ -645,10 +678,13 @@ func printImportPreview(w io.Writer, p importPreview) {
 // gets a size line instead of a diff.
 func importPreviewDiff(e importPreviewEntry) string {
 	name := printableArg(e.path)
-	if isBinary(e.before) || isBinary(e.after) {
+	if !e.linked && (isBinary(e.before) || isBinary(e.after)) {
 		return fmt.Sprintf("binary %s: %d -> %d bytes\n", name, len(e.before), len(e.after))
 	}
 	afterLabel := name + " (after import)"
+	if e.linked {
+		return fmt.Sprintf("--- %s (current)\n+++ %s\n(linked file not shown)\n", name, afterLabel)
+	}
 	if !e.existed {
 		return previewDiff(e.path, "/dev/null", afterLabel, "", string(e.after), true, diffBodyMax)
 	}

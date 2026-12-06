@@ -294,3 +294,86 @@ func TestUseDryRun_EndsAsTheRealRunOnAToolFolderLinkedOutOfTheProject(t *testing
 		})
 	}
 }
+
+// A spec the import would write over that is a link out of the project
+// or to an ignored file, or that sits in a spec folder linked out of the
+// project: the import compares it without printing it, so the preview
+// ends as the import does and shows no text from it (#4670).
+func TestImportPreview_EndsAsTheImportOnASpecItReplacesThroughALink(t *testing.T) {
+	for _, tc := range specReplacedThroughALink {
+		t.Run(tc.name, func(t *testing.T) {
+			printed, _ := previewAndImport(t, func(t *testing.T, root, outside string) {
+				t.Helper()
+				buildSpecReplacedThroughALink(t, root, outside, tc.build)
+			}, "claude")
+			if strings.Contains(printed, linkedMarker) {
+				t.Errorf("the preview prints the linked text:\n%s", printed)
+			}
+			if !strings.Contains(printed, "(linked file not shown)") {
+				t.Errorf("the diff does not say the linked file is not shown:\n%s", printed)
+			}
+		})
+	}
+}
+
+// With --overwrite the import replaces such a spec, and the preview
+// plans that without printing the linked text (#4670).
+func TestImportPreview_PlansAnOverwriteThroughALinkWithoutItsText(t *testing.T) {
+	for _, tc := range specReplacedThroughALink {
+		t.Run(tc.name, func(t *testing.T) {
+			silence(t)
+			isolateGit(t)
+			var errs [2]error
+			var outs [2]string
+			for i, args := range [][]string{{"import", "--dry-run", "--diff", "--overwrite", "claude"}, {"import", "--overwrite", "claude"}} {
+				base := t.TempDir()
+				root := filepath.Join(base, "project")
+				gitInit(t, root)
+				buildSpecReplacedThroughALink(t, root, filepath.Join(base, "outside"), tc.build)
+				testutil.Chdir(t, root)
+				outs[i] = captureStdout(t, func() {
+					var out string
+					out, errs[i] = runCLI(t, args...)
+					outs[i] = out
+				}) + outs[i]
+			}
+			if errs[0] != nil || errs[1] != nil {
+				t.Fatalf("the preview ends with %v, the import with %v\n%s", errs[0], errs[1], outs[0])
+			}
+			if strings.Contains(outs[0], linkedMarker) || !strings.Contains(outs[0], "(linked file not shown)") {
+				t.Errorf("the preview shows the linked text or no placeholder:\n%s", outs[0])
+			}
+		})
+	}
+}
+
+func buildSpecReplacedThroughALink(t *testing.T, root, outside string, build func(t *testing.T, root, outside string)) {
+	t.Helper()
+	writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\n")
+	writeFile(t, filepath.Join(root, "AGENTS.md"), "# Notes\n")
+	writeFile(t, filepath.Join(root, ".claude", "rules", "foo.md"), "Native rule foo.\n")
+	build(t, root, outside)
+}
+
+var specReplacedThroughALink = []struct {
+	name  string
+	build func(t *testing.T, root, outside string)
+}{
+	{name: "spec linked to an ignored file", build: func(t *testing.T, root, _ string) {
+		writeFile(t, filepath.Join(root, ".gitignore"), "ignored/\n")
+		writeFile(t, filepath.Join(root, "ignored", "x.md"), linkedMarker+"\n")
+		at := filepath.Join(root, ".agnostic-ai", "rules", "foo.md")
+		if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		testutil.SymlinkOrSkip(t, relativeTo(t, at, filepath.Join(root, "ignored", "x.md")), at)
+	}},
+	{name: "spec folder linked out of the project", build: func(t *testing.T, root, outside string) {
+		writeFile(t, filepath.Join(outside, "rules", "foo.md"), linkedMarker+"\n")
+		at := filepath.Join(root, ".agnostic-ai", "rules")
+		if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		testutil.SymlinkOrSkip(t, relativeTo(t, at, filepath.Join(outside, "rules")), at)
+	}},
+}
