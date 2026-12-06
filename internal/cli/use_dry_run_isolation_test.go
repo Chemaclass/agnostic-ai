@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -45,7 +46,13 @@ func treeListing(t *testing.T, roots ...string) []string {
 				sum := sha256.Sum256(data)
 				detail = hex.EncodeToString(sum[:])
 			}
-			lines = append(lines, fmt.Sprintf("%s %d %s %d %s", path, info.Size(), info.Mode(), info.ModTime().UnixNano(), detail))
+			modTime := info.ModTime().UnixNano()
+			// Windows reports a folder's write time late, after the last
+			// file written in it, so there only files keep theirs.
+			if d.IsDir() && runtime.GOOS == "windows" {
+				modTime = 0
+			}
+			lines = append(lines, fmt.Sprintf("%s %d %s %d %s", path, info.Size(), info.Mode(), modTime, detail))
 			return nil
 		})
 		if err != nil {
