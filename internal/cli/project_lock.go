@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -107,6 +108,14 @@ func checkProjectLockPath(root string) error {
 	defer func() { _ = file.Close() }()
 	if err := tryLockProjectFile(file); err != nil && !projectLockContended(err) {
 		return fmt.Errorf("lock %s: %w", path, err)
+	}
+	// Where a pipe locks, as on Linux, the real run then fails to write
+	// the holder at an offset. A write at an offset to a pipe always
+	// fails and writes nothing, so the preview tries the same write.
+	if info.Mode()&fs.ModeNamedPipe != 0 {
+		if _, err := file.WriteAt([]byte{' '}, 1); err != nil {
+			return fmt.Errorf("write lock holder %s: %w", path, err)
+		}
 	}
 	return nil
 }
