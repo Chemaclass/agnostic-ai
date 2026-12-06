@@ -342,10 +342,16 @@ func printDriftRemovals(cmd *cobra.Command, reports []driftReport) {
 // slices, not a general diff engine.
 func unifiedDiff(path, have, want string) string {
 	slash := printableArg(filepath.ToSlash(path))
-	return previewDiff(path, slash+" (on disk)", slash+" (agnostic-ai sync)", have, want, false, diffBodyMax)
+	return quotedDiff(path, slash+" (on disk)", slash+" (agnostic-ai sync)", have, want, false, diffBodyMax, term.SafeLines)
 }
 
 func previewDiff(path, haveLabel, wantLabel, have, want string, create bool, maxLines int) string {
+	return quotedDiff(path, haveLabel, wantLabel, have, want, create, maxLines, nil)
+}
+
+// quotedDiff is previewDiff with each changed line passed through quote
+// when it is set, as text for a terminal needs.
+func quotedDiff(path, haveLabel, wantLabel, have, want string, create bool, maxLines int, quote func(string) string) string {
 	before, after := preview.Display(path, have), preview.Display(path, want)
 	if have != want && before.Text == after.Text && (before.Hidden || after.Hidden) {
 		return fmt.Sprintf("--- %s\n+++ %s\nsensitive value changed; contents hidden\n", haveLabel, wantLabel)
@@ -354,12 +360,16 @@ func previewDiff(path, haveLabel, wantLabel, have, want string, create bool, max
 	if !create {
 		haveLines = splitLines(before.Text)
 	}
-	return labeledDiff(haveLabel, wantLabel, haveLines, splitLines(after.Text), maxLines)
+	return quotedLabeledDiff(haveLabel, wantLabel, haveLines, splitLines(after.Text), maxLines, quote)
 }
 
 // labeledDiff is unifiedDiff over line slices with caller-chosen `---` and
 // `+++` labels. A nil haveLines renders a file creation.
 func labeledDiff(haveLabel, wantLabel string, haveLines, wantLines []string, maxLines int) string {
+	return quotedLabeledDiff(haveLabel, wantLabel, haveLines, wantLines, maxLines, nil)
+}
+
+func quotedLabeledDiff(haveLabel, wantLabel string, haveLines, wantLines []string, maxLines int, quote func(string) string) string {
 	p := commonPrefix(haveLines, wantLines)
 	s := 0
 	for s < len(haveLines)-p && s < len(wantLines)-p &&
@@ -380,6 +390,9 @@ func labeledDiff(haveLabel, wantLabel string, haveLines, wantLines []string, max
 		for _, ln := range lines {
 			if shown >= maxLines {
 				return
+			}
+			if quote != nil {
+				ln = quote(ln)
 			}
 			fmt.Fprintf(&b, "%s%s\n", mark, ln)
 			shown++

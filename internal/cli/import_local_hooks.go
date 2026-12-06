@@ -349,6 +349,9 @@ func (g *localImportGuard) leavesHookScript(base string) bool {
 func (g *localImportGuard) sharedHookRuns(base string) bool {
 	found := false
 	err := filepath.WalkDir(g.hooksDir, func(path string, d fs.DirEntry, err error) error {
+		if err == nil && d.IsDir() && path != g.hooksDir && isPackagesDir(d.Name()) {
+			return filepath.SkipDir
+		}
 		if err != nil || d.IsDir() {
 			return err
 		}

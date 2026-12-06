@@ -565,6 +565,16 @@ func ignoredAnswer(root, path string) ignoredResult {
 		}
 	}
 	dir := absKey(root)
+	abs := path
+	if !filepath.IsAbs(abs) {
+		abs = filepath.Join(dir, filepath.FromSlash(path))
+	}
+	if project, text, ok := plannedFor(filepath.Clean(abs)); ok {
+		folder := strings.HasSuffix(path, "/") || strings.HasSuffix(path, string(filepath.Separator))
+		return ignored.get(dir+"\x00"+path+"\x00"+string(text), func() ignoredResult {
+			return ignoredWithPlan(dir, path, filepath.Clean(abs), folder, project, text)
+		})
+	}
 	return ignored.get(dir+"\x00"+path, func() ignoredResult {
 		return ignoredFresh(dir, path)
 	})
@@ -652,6 +662,7 @@ func inWorkTree(dir string) bool {
 // below a mount point or a GIT_CEILING_DIRECTORIES entry, Ignored says
 // no and the work tree answers instead, which can only refuse more.
 func PrimeIgnored(paths []string) {
+	var plans []plannedPrime
 	byRepo := map[string][]string{}
 	keyOf := map[string]string{}
 	for _, path := range paths {
@@ -664,6 +675,13 @@ func PrimeIgnored(paths []string) {
 		}
 		key := absKey(filepath.Dir(path)) + "\x00" + asked
 		if _, dup := keyOf[asked]; dup || ignored.has(key) {
+			continue
+		}
+		if project, text, planned := plannedFor(filepath.Clean(asked)); planned {
+			key += "\x00" + string(text)
+			if !ignored.has(key) {
+				plans = append(plans, plannedPrime{key: key, asked: filepath.Clean(asked), project: project, text: text})
+			}
 			continue
 		}
 		repo, ok := workTreeHolding(filepath.Dir(asked))
@@ -685,6 +703,7 @@ func PrimeIgnored(paths []string) {
 		keyOf[asked] = key
 		byRepo[repo] = append(byRepo[repo], asked)
 	}
+	primePlanned(plans)
 	for repo, asked := range byRepo {
 		yes, user, err := ignoredIn(repo, asked)
 		if err != nil {
