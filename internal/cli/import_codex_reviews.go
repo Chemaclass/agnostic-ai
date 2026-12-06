@@ -147,6 +147,9 @@ func reviewSpecExists(dir, scope, body string) (bool, error) {
 			}
 			return walkErr
 		}
+		if d.IsDir() && p != dir && isPackagesDir(d.Name()) {
+			return filepath.SkipDir
+		}
 		if d.IsDir() || filepath.Ext(p) != ".md" {
 			return nil
 		}

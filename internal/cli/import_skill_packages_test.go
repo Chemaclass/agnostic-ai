@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 // A folder of installed packages in a native skill or rules folder is
@@ -85,5 +86,46 @@ func TestUseDryRun_LeavesOutInstalledPackagesOfASpecSkill(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".claude", "skills", "t", "node_modules")); err == nil {
 		t.Error("the real run copied installed packages")
+	}
+}
+
+// The notes an import prints name no file in a folder of installed
+// packages, which the preview never sees (#4771).
+func TestImport_NotesNoFileOfInstalledPackages(t *testing.T) {
+	cases := []struct {
+		source string
+		files  map[string]string
+	}{
+		{source: "windsurf", files: map[string]string{".windsurf/rules/r.md": "Rule r\n", ".windsurf/rules/node_modules/pkg/x.md": "Package rule\n"}},
+		{source: "qwen", files: map[string]string{"QWEN.md": "# Qwen\n", ".qwen/rules/node_modules/pkg/y.md": "Package rule\n"}},
+		{source: "claude", files: map[string]string{"CLAUDE.md": "# Claude\n", ".claude/node_modules/pkg/z.md": "Package notes\n"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.source, func(t *testing.T) {
+			isolateGit(t)
+			root := t.TempDir()
+			gitInit(t, root)
+			testutil.Chdir(t, root)
+			writeFile(t, config.ConfigFileName, "version: 1\ntargets: [windsurf, qwen, claude]\n")
+			writeFile(t, "AGENTS.md", "# Notes\n")
+			for p, text := range tc.files {
+				writeFile(t, p, text)
+			}
+			var out string
+			var err error
+			printed := captureStderr(t, func() {
+				out = captureStdout(t, func() {
+					var o string
+					o, err = runCLI(t, "import", tc.source)
+					out = o
+				}) + out
+			})
+			if err != nil {
+				t.Fatalf("import %s: %v\n%s%s", tc.source, err, out, printed)
+			}
+			if text := out + printed; strings.Contains(text, "node_modules") {
+				t.Errorf("the import names installed packages:\n%s", text)
+			}
+		})
 	}
 }
