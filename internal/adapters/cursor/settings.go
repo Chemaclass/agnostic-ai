@@ -11,7 +11,8 @@ import (
 )
 
 // cliConfigFile is the project CLI config. "Only permissions can be
-// configured at the project level" (cursor.com/docs/cli/reference/configuration).
+// configured at the project level" (legacy cursor-agent; the vendor page that
+// said so moved to Grok Build and no longer documents it).
 const cliConfigFile = ".cursor/cli.json"
 
 // OwnedPermissionsFile records the rules sync added to cli.json, so a

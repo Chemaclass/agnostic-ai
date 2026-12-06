@@ -112,6 +112,79 @@ func TestSyncDryRun_TheFileHeadersQuoteANameWithControls(t *testing.T) {
 	wantQuotedName(t, "the dry-run headers", strings.Join(headers, "\n"))
 }
 
+// Generators copy the name into the text of a file, so the preview of
+// each file quotes the lines that hold it, and sync still writes the name
+// as it is (#4659).
+func TestSyncDryRun_TheFilePreviewsQuoteANameWithControls(t *testing.T) {
+	root := hostilePackProject(t)
+	writeFile(t, filepath.Join(root, "agnostic-ai.yaml"), "version: 1\ntargets: [claude, codex, cursor, gemini, copilot]\n")
+
+	out, err := runDryRun(t, "sync", "--dry-run")
+	if err != nil {
+		t.Fatalf("sync --dry-run: %v\n%s", err, out)
+	}
+	wantQuotedName(t, "the dry-run output", out)
+
+	if out, err := runCLI(t, "sync"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	if got := readFile(t, filepath.Join(root, "AGENTS.md")); !strings.Contains(got, hostileFullName) {
+		t.Errorf("sync no longer writes the name as it is in AGENTS.md:\n%q", got)
+	}
+}
+
+// The diff of a file a synced project would change quotes the lines
+// that hold the name, on both sides (#4659).
+func TestSyncDryRunDiff_QuotesANameWithControls(t *testing.T) {
+	root := hostilePackProject(t)
+	writeFile(t, filepath.Join(root, "agnostic-ai.yaml"), "version: 1\ntargets: [codex, gemini]\n")
+	if out, err := runCLI(t, "packs", "remove", "shared"); err != nil {
+		t.Fatalf("packs remove: %v\n%s", err, out)
+	}
+	if out, err := runCLI(t, "sync"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	if out, err := runCLI(t, "packs", "add", "./shared", "--name", "shared"); err != nil {
+		t.Fatalf("packs add: %v\n%s", err, out)
+	}
+
+	out, err := runDryRun(t, "sync", "--dry-run", "--diff")
+	if err != nil {
+		t.Fatalf("sync --dry-run --diff: %v\n%s", err, out)
+	}
+	wantQuotedName(t, "the dry-run diff", out)
+	if !strings.Contains(out, `+"### `+hostileName[:1]+`\x1b`) {
+		t.Errorf("the diff does not show the added name quoted:\n%q", out)
+	}
+
+	if out, err := runCLI(t, "sync"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	if out, err := runCLI(t, "packs", "remove", "shared"); err != nil {
+		t.Fatalf("packs remove: %v\n%s", err, out)
+	}
+	out, err = runDryRun(t, "sync", "--dry-run", "--diff")
+	if err != nil {
+		t.Fatalf("sync --dry-run --diff: %v\n%s", err, out)
+	}
+	wantQuotedName(t, "the dry-run diff of a removal", out)
+	if !strings.Contains(out, `-"### `+hostileName[:1]+`\x1b`) {
+		t.Errorf("the diff does not show the removed name quoted:\n%q", out)
+	}
+}
+
+// render prints the emission of a spec as the dry run previews it, with
+// a line that holds the name quoted.
+func TestRender_QuotesANameWithControls(t *testing.T) {
+	hostilePackProject(t)
+
+	out, err := runDryRun(t, "render", filepath.Join(".agnostic-ai", "packs", "shared", "rules", hostileFullName+".md"), "-t", "codex")
+	if err != nil {
+		t.Fatalf("render: %v\n%s", err, out)
+	}
+	wantQuotedName(t, "the render output", out)
+}
+
 func TestSyncJSON_AnEscapedNameStaysTheNameAndHoldsNoRawControl(t *testing.T) {
 	hostilePackProject(t)
 
