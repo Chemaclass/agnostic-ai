@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 )
@@ -31,7 +30,7 @@ func readNativeJSONBytes(path string, jsonc bool) ([]byte, bool, error) {
 }
 
 func readNativeJSONBytesWithLabel(path, label string, jsonc bool) ([]byte, bool, error) {
-	data, err := os.ReadFile(path)
+	data, err := readRegular(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, false, nil
 	}

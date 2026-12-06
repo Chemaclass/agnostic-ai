@@ -2,7 +2,6 @@ package cli
 
 import (
 	"encoding/json"
-	"os"
 	"reflect"
 
 	"go.yaml.in/yaml/v3"
@@ -133,7 +132,7 @@ func kiroProjectServerNames(inline *yaml.Node, project map[string]any) ([]string
 // specScopesKiroServers reports whether the agent spec at path sets
 // `x-kiro.mcpServers`.
 func specScopesKiroServers(path string) bool {
-	data, err := os.ReadFile(path)
+	data, err := readRegular(path)
 	if err != nil {
 		return false
 	}

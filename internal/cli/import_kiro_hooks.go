@@ -90,7 +90,7 @@ func importKiroHooks(root, dstDir string) (int, error) {
 // writes one spec per group. used carries the spec names already taken
 // by earlier files so a name declared twice keeps both hooks.
 func importKiroHookFile(path, dstDir string, used map[string]bool) (int, error) {
-	data, err := os.ReadFile(path)
+	data, err := readRegular(path)
 	if err != nil {
 		return 0, fmt.Errorf("read %s: %w", path, err)
 	}

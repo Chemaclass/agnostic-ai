@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -353,7 +352,7 @@ func (g *localImportGuard) sharedHookRuns(base string) bool {
 		if err != nil || d.IsDir() {
 			return err
 		}
-		data, err := os.ReadFile(path)
+		data, err := readRegular(path)
 		if prior, local := g.saved[path]; local {
 			if prior == nil {
 				return nil

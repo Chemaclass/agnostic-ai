@@ -81,7 +81,7 @@ func importWarpWorkflows(root, dstDir string) (int, error) {
 			continue
 		}
 		full := filepath.Join(src, name)
-		data, err := os.ReadFile(full)
+		data, err := readRegular(full)
 		if err != nil {
 			return count, fmt.Errorf("read %s: %w", full, err)
 		}

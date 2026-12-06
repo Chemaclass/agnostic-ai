@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -59,7 +58,7 @@ func codexExecPoliciesHeaderOverlayPath(root string) string {
 // was written (used by the import summary printer).
 func importCodexExecPolicies(root string) (bool, error) {
 	src := filepath.Join(root, codexExecPoliciesFile)
-	data, err := os.ReadFile(src)
+	data, err := readRegular(src)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}

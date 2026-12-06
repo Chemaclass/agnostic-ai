@@ -4,7 +4,6 @@ import (
 	"errors"
 	"io/fs"
 	"maps"
-	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -221,7 +220,7 @@ func walkToolFiles(root, tool string, visit func(rel string, data func() ([]byte
 			if seen++; seen > markerWalkLimit {
 				return fs.ErrExist
 			}
-			if !visit(rel, func() ([]byte, error) { return os.ReadFile(path) }) {
+			if !visit(rel, func() ([]byte, error) { return readRegular(path) }) {
 				stopped = true
 				return fs.SkipAll
 			}

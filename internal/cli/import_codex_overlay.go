@@ -78,7 +78,7 @@ func codexOverlayRelPath() string {
 // was actually written.
 func importCodexConfigOverlay(root, settingsDir string, syncRoots adapters.GrantedRoots) (seeded, promoted bool, err error) {
 	src := filepath.Join(root, codexConfigTOML)
-	data, err := os.ReadFile(src)
+	data, err := readRegular(src)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, false, nil
 	}

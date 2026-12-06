@@ -92,7 +92,7 @@ func importClaudeAgents(root, dstDir string, layout claudeLayout) (int, error) {
 		if skippedByImportAll(root, srcPath, false) {
 			continue
 		}
-		data, err := os.ReadFile(srcPath)
+		data, err := readRegular(srcPath)
 		if err != nil {
 			return count, fmt.Errorf("read %s: %w", srcPath, err)
 		}
@@ -113,7 +113,7 @@ func importClaudeAgents(root, dstDir string, layout claudeLayout) (int, error) {
 		if codexPresent && !codexHasAgent(root, canonicalSpecSlug(name)) {
 			out = addTargetFrontmatter(out, "claude")
 		}
-		if source, err := os.ReadFile(dstPath); err == nil {
+		if source, err := readRegular(dstPath); err == nil {
 			meta, _, hasFrontmatter := markdownSpecFrontmatter(source)
 			if meta != nil {
 				out = keepClaudeTierModel(out, meta, tiers)
@@ -283,7 +283,7 @@ func importClaudeSkills(root, dstDir string, layout claudeLayout, skillRefs map[
 		if err := copyDirTreeWith(skillSrc, skillPath, repairClaudeSkillFrontmatter, allSpecFields); err != nil {
 			return count, fmt.Errorf("copy skill %s: %w", e.Name(), err)
 		}
-		skillData, err := os.ReadFile(skillPath)
+		skillData, err := readRegular(skillPath)
 		if err != nil {
 			return count, fmt.Errorf("read %s: %w", skillPath, err)
 		}
@@ -393,7 +393,7 @@ func claudePortableSkillPaths(dstDir string) (map[string][]string, error) {
 		if !inside || !filepath.IsLocal(rel) {
 			return fmt.Errorf("%s is outside the portable skills directory %s", path, dstDir)
 		}
-		data, err := os.ReadFile(path)
+		data, err := readRegular(path)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}

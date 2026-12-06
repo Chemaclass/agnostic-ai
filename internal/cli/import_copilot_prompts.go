@@ -48,7 +48,7 @@ func importCopilotPrompts(root, dstDir string) (int, error) {
 			continue
 		}
 		path := filepath.Join(src, e.Name())
-		data, err := os.ReadFile(path)
+		data, err := readRegular(path)
 		if err != nil {
 			return count, fmt.Errorf("read %s: %w", path, err)
 		}

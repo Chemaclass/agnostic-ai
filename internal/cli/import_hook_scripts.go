@@ -50,7 +50,7 @@ func captureHookScripts(root, tool string) error {
 		if !info.Mode().IsRegular() {
 			continue
 		}
-		body, err := os.ReadFile(src)
+		body, err := readRegular(src)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", src, err)
 		}

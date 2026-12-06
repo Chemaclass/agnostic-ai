@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 
 	"go.yaml.in/yaml/v3"
 
@@ -26,7 +25,7 @@ func importOpencodeAgentMode(data []byte, dst string) ([]byte, error) {
 		mapping = &yaml.Node{Kind: yaml.MappingNode}
 		rest = "---\n\n" + entry.Body
 	}
-	existing, err := os.ReadFile(dst)
+	existing, err := readRegular(dst)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("read %s: %w", dst, err)
 	}

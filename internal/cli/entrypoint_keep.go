@@ -159,9 +159,12 @@ func importSourceFor(f entryPointFile) string {
 // without the generated header, whose sections captured, the
 // AGNOSTIC_AI.md body, does not hold. A missing file holds none.
 func handWrittenUncaptured(path, captured string) (bool, error) {
-	data, err := os.ReadFile(path)
+	data, err := readRegular(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
+	}
+	if config.NamesFile(err) {
+		return false, config.ReadError(path, err)
 	}
 	if err != nil {
 		return false, fmt.Errorf("%s: %w", path, err)

@@ -233,7 +233,11 @@ func importWriteFile(path string, data []byte, mode fs.FileMode) error {
 	if !inImportSandbox(path) {
 		return nil
 	}
-	if current, err := os.ReadFile(path); err == nil && bytes.Equal(current, data) {
+	current, err := readRegular(path)
+	if config.NamesFile(err) {
+		return config.ReadError(path, err)
+	}
+	if err == nil && bytes.Equal(current, data) {
 		return nil
 	}
 	return os.WriteFile(path, data, mode)
@@ -383,7 +387,10 @@ func (t *importTransaction) saveFile(path string) error {
 			return nil
 		}
 	}
-	prior, err := os.ReadFile(path)
+	prior, err := readRegular(path)
+	if config.NamesFile(err) {
+		return config.ReadError(original, err)
+	}
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}

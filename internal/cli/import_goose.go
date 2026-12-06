@@ -246,7 +246,7 @@ func importGooseHooks(src, dstDir, warnRoot string) (int, error) {
 // header.
 func importGooseReview(root, dstDir string) (int, error) {
 	src := filepath.Join(root, filepath.FromSlash(gooseReviewFile))
-	data, err := os.ReadFile(src)
+	data, err := readRegular(src)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
 	}

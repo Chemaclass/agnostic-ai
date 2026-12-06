@@ -43,7 +43,7 @@ func importScopedTargetKeysKeeping(data []byte, dst, target string, keep []strin
 	if unwritten == nil {
 		unwritten = func(string) bool { return false }
 	}
-	existing, err := os.ReadFile(dst)
+	existing, err := readRegular(dst)
 	if errors.Is(err, fs.ErrNotExist) {
 		return data, nil
 	}
@@ -207,7 +207,7 @@ func isNullNode(n *yaml.Node) bool {
 // `x-<target>`, so the native value under that key came from there and
 // a translation meant for a shared value must leave it alone.
 func specScopesKey(dst, target, key string) bool {
-	data, err := os.ReadFile(dst)
+	data, err := readRegular(dst)
 	if err != nil {
 		return false
 	}
@@ -266,7 +266,7 @@ func dropEmptyScopedBlock(data []byte, path, target string) ([]byte, error) {
 	if block == nil || block.Kind != yaml.MappingNode || len(block.Content) > 0 {
 		return data, nil
 	}
-	existing, err := os.ReadFile(path)
+	existing, err := readRegular(path)
 	if err != nil {
 		return data, nil
 	}
@@ -374,10 +374,10 @@ func flushKeptNote(path string, data []byte) {
 		return
 	}
 	if source != "" {
-		if raw, err := os.ReadFile(source); err == nil && unchangedSinceSync(source, string(raw)) {
+		if raw, err := readRegular(source); err == nil && unchangedSinceSync(source, string(raw)) {
 			return
 		}
-	} else if existing, err := os.ReadFile(path); err == nil && sameSpecMarkdown(existing, data) {
+	} else if existing, err := readRegular(path); err == nil && sameSpecMarkdown(existing, data) {
 		return
 	}
 	importRunOutput().keptf("%s", note)
