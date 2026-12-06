@@ -763,6 +763,10 @@ type previewKeep struct {
 	// toolDirs are tool folder names such as `.cursor`, kept at any depth
 	// because sync writes scoped output into them.
 	toolDirs map[string]bool
+	// named are the paths an importer opens by name, without listing
+	// the folder that holds them: its markers, input files and
+	// environment files.
+	named []string
 }
 
 // importPreviewKeeps builds the previewKeep of the project.
@@ -774,9 +778,9 @@ func importPreviewKeeps(project string) previewKeep {
 	projectAbs, _ := filepath.Abs(project)
 	paths := map[string]bool{}
 	keep := previewKeep{toolDirs: map[string]bool{}}
-	add := func(p string) {
+	clean := func(p string) string {
 		if p == "" {
-			return
+			return ""
 		}
 		if filepath.IsAbs(p) {
 			rel, inside := pathBelow(projectAbs, p)
@@ -784,15 +788,20 @@ func importPreviewKeeps(project string) previewKeep {
 				rel, inside = pathBelow(resolveImportSourceExisting(projectAbs), resolveImportSourceExisting(p))
 			}
 			if !inside {
-				return
+				return ""
 			}
 			p = rel
 		}
 		p = strings.TrimSuffix(filepath.ToSlash(filepath.Clean(p)), "/")
 		if p == "." || p == ".." || strings.HasPrefix(p, "../") || strings.ContainsAny(p, "<>*?[{~$") {
-			return
+			return ""
 		}
-		paths[p] = true
+		return p
+	}
+	add := func(p string) {
+		if p = clean(p); p != "" {
+			paths[p] = true
+		}
 	}
 
 	tool := func(p string) {
@@ -819,7 +828,29 @@ func importPreviewKeeps(project string) previewKeep {
 		}
 	}
 	keep.paths = slices.Sorted(maps.Keys(paths))
+	named := map[string]bool{}
+	for _, p := range importNamedPaths(cfg) {
+		if p = clean(p); p != "" {
+			named[p] = true
+		}
+	}
+	keep.named = slices.Sorted(maps.Keys(named))
 	return keep
+}
+
+// importNamedPaths lists the paths the importers open by name.
+func importNamedPaths(cfg *config.Config) []string {
+	var out []string
+	for _, markers := range targetMarkers {
+		out = append(out, markers...)
+	}
+	for _, files := range importInputFiles {
+		out = append(out, files(cfg)...)
+	}
+	for _, env := range environmentSourceFiles {
+		out = append(out, env.path)
+	}
+	return append(out, cursorMCPFile)
 }
 
 // Directory identities share future writes; visited bounds link traversal.
@@ -1078,7 +1109,7 @@ func (c previewCopier) copyNamedEntries(dir, to, rel string) error {
 	if dir == c.root {
 		names = append(names, config.ConfigFileName, config.LegacyConfigFileName, config.LocalOverrideFileName, "AGENTS.md")
 	}
-	for _, p := range c.keep.paths {
+	for _, p := range slices.Concat(c.keep.paths, c.keep.named) {
 		if name, ok := strings.CutPrefix(p, prefix); ok && name != "" && !strings.Contains(name, "/") && !slices.Contains(names, name) {
 			names = append(names, name)
 		}
