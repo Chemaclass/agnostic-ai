@@ -282,6 +282,11 @@ func newMigrateCmd() *cobra.Command {
 				flags = " --scope user"
 			}
 			if dryRun {
+				if !userLevel {
+					if err := checkProjectLockPath("."); err != nil {
+						return err
+					}
+				}
 				printMigrationPlan(out, pending, true, quiet)
 				if cmd.Flags().Changed("only") {
 					flags += " --only " + strings.Join(only, ",")
