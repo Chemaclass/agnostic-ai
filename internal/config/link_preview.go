@@ -95,6 +95,23 @@ func checkOriginalRead(path, original string, roots []string) error {
 	return nil
 }
 
+// sameFileAsOriginal returns where abs, a path in a preview copy, lands
+// once its links are followed, when that is where original, the path it
+// stands for in the project, lands too: the copy holds a folder link no
+// run writes through as a link to the folder itself, so a read through
+// it reads the file the real run reads, which checkOriginalRead allowed.
+func sameFileAsOriginal(abs, original string) (string, bool) {
+	real, _, err := resolvePath(abs, "")
+	if err != nil {
+		return "", false
+	}
+	want, _, err := resolvePath(original, "")
+	if err != nil || real != want {
+		return "", false
+	}
+	return real, true
+}
+
 // checkOriginalWrite runs checkProjectLinks on original, the file that a
 // write to a file of the preview copy changes in the project, with root
 // taken at its original: the copy holds a link out of the project as a

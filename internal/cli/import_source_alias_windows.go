@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -63,4 +64,10 @@ func createImportSourceAlias(target, alias string) error {
 		return fmt.Errorf("create source preview junction %s: %w", alias, err)
 	}
 	return nil
+}
+
+// symlinkNeedsRight reports whether err is Windows refusing a symlink to
+// a user without the right to make one.
+func symlinkNeedsRight(err error) bool {
+	return errors.Is(err, windows.ERROR_PRIVILEGE_NOT_HELD)
 }

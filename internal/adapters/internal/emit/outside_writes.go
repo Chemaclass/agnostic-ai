@@ -1,10 +1,7 @@
 package emit
 
 import (
-	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"sync"
 
@@ -83,6 +80,9 @@ func RefuseRemoveOutsideCopy(path string) error {
 }
 
 func refuseOutsideCopy(path string, follow bool) error {
+	if err := atomicfile.CheckGuarded(path, follow); err != nil {
+		return err
+	}
 	root, skip := skipRoot()
 	if !skip {
 		return nil
@@ -93,58 +93,11 @@ func refuseOutsideCopy(path string, follow bool) error {
 	return nil
 }
 
-// leadsOutside resolves path as a write resolves it and reports whether
-// the result lies outside root. A path it cannot resolve counts as
-// outside.
 func leadsOutside(root, path string, follow bool) (string, bool) {
-	abs, err := filepath.Abs(path)
-	if err != nil || root == "" {
-		return path, true
-	}
-	target := filepath.Join(resolveExisting(filepath.Dir(abs)), filepath.Base(abs))
-	if follow {
-		if t, err := atomicfile.Target(target); err == nil {
-			target = resolveExisting(t)
-		} else {
-			target = resolveExisting(target)
-		}
-	}
-	rel, err := filepath.Rel(root, target)
-	return target, err != nil || !filepath.IsLocal(rel)
+	return atomicfile.LeadsOutside(root, path, follow)
 }
 
-// resolveExisting resolves the links of the longest part of path that
-// exists and keeps the rest as written. A broken link is followed to its
-// missing end, which a write creates.
-func resolveExisting(path string) string {
-	return resolveExistingHops(path, 40)
-}
-
-func resolveExistingHops(path string, hops int) string {
-	rest := ""
-	for p := path; ; p = filepath.Dir(p) {
-		real, err := filepath.EvalSymlinks(p)
-		if err == nil {
-			return filepath.Join(real, rest)
-		}
-		if info, lerr := os.Lstat(p); lerr == nil {
-			if link, rerr := os.Readlink(p); info.Mode()&fs.ModeSymlink != 0 && rerr == nil && hops > 0 {
-				if !filepath.IsAbs(link) {
-					// The folder resolves before a `..` in the link applies.
-					link = filepath.Join(resolveExistingHops(filepath.Dir(p), hops-1), link)
-				}
-				return filepath.Join(resolveExistingHops(link, hops-1), rest)
-			}
-			return filepath.Join(p, rest)
-		} else if !errors.Is(err, fs.ErrNotExist) {
-			return filepath.Join(p, rest)
-		}
-		if filepath.Dir(p) == p {
-			return path
-		}
-		rest = filepath.Join(filepath.Base(p), rest)
-	}
-}
+func resolveExisting(path string) string { return atomicfile.ResolveExisting(path) }
 
 // NoteSkippedWrite records a write SkipWritesOutsideProject left alone.
 func NoteSkippedWrite(w SkippedWrite) {

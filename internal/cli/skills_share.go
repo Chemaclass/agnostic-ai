@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 )
 
@@ -429,6 +430,9 @@ func materializeLink(p string) error {
 	if err := config.CheckProjectLinks(".", p, "write", false); err != nil {
 		return err
 	}
+	if err := errors.Join(atomicfile.CheckGuarded(p, false), atomicfile.CheckGuarded(filepath.Dir(p), true)); err != nil {
+		return err
+	}
 	src, err := filepath.EvalSymlinks(p)
 	if err != nil {
 		return fmt.Errorf("%s: %w", p, err)
@@ -549,6 +553,10 @@ func (st *sharedSkillsState) apply(sess *adapters.Session, dryRun bool, outputs 
 			continue
 		}
 		tmp := l.path + ".agnostic-link"
+		if err := atomicfile.CheckGuarded(tmp, false); err != nil {
+			warn(err)
+			continue
+		}
 		if fi, err := os.Lstat(tmp); err == nil && fi.Mode()&os.ModeSymlink != 0 {
 			// Leftover from an interrupted swap; anything else at this
 			// name is user-owned and makes os.Symlink fail below.
@@ -610,6 +618,9 @@ func (st *sharedSkillsState) folderIsRendered(dir string, checkBytes bool) bool 
 // folder first moves aside in one rename, outside the skills root, so a
 // failure at any step puts it back whole instead of half removed.
 func swapInLink(path, tmp string) error {
+	if err := errors.Join(atomicfile.CheckGuarded(path, false), atomicfile.CheckGuarded(filepath.Dir(filepath.Dir(path)), true)); err != nil {
+		return err
+	}
 	if _, err := os.Lstat(path); os.IsNotExist(err) {
 		return os.Rename(tmp, path)
 	}

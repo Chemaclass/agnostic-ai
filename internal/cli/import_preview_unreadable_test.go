@@ -259,3 +259,42 @@ func TestImportPreview_TwoLockedFolderLinksWithNamesThatJoinTheSame(t *testing.T
 		t.Fatalf("the preview stops: %v", err)
 	}
 }
+
+// A link in a tool folder to an outside folder the user can list, whose
+// subfolder cannot be listed or entered, is passed by in the project's
+// walks: the preview passes it by too, plans what the import writes, and
+// names the link as not imported, not the files below it (#4779).
+func TestImportPreview_PassesALinkToAFolderWithALockedSubfolder(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root enters a locked folder")
+	}
+	for _, locked := range []string{"agents", "skills", ""} {
+		t.Run("locked "+locked, func(t *testing.T) {
+			printed, err := previewAndImport(t, func(t *testing.T, root, outside string) {
+				t.Helper()
+				writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\n")
+				writeFile(t, filepath.Join(root, "CLAUDE.md"), "# Notes\n")
+				writeFile(t, filepath.Join(outside, "rules", "r.md"), "Outside rule.\n")
+				writeFile(t, filepath.Join(outside, "agents", "a.md"), "---\nname: a\n---\nAgent.\n")
+				writeFile(t, filepath.Join(outside, "skills", "s", "SKILL.md"), "---\nname: s\ndescription: d\n---\nSkill.\n")
+				if err := os.MkdirAll(filepath.Join(root, ".claude"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				testutil.SymlinkOrSkip(t, relativeTo(t, filepath.Join(root, ".claude", "ext"), outside), filepath.Join(root, ".claude", "ext"))
+				if locked != "" {
+					dir := filepath.Join(outside, locked)
+					if err := os.Chmod(dir, 0o300); err != nil {
+						t.Fatal(err)
+					}
+					t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+				}
+			}, "claude")
+			if err != nil {
+				t.Fatalf("preview: %v\n%s", err, printed)
+			}
+			if strings.Contains(printed, ".claude/ext/rules/r.md") {
+				t.Errorf("the preview lists a file below the link:\n%s", printed)
+			}
+		})
+	}
+}
