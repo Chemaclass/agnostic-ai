@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/huh"
 	"github.com/charmbracelet/x/term"
 
+	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/suggest"
 )
 
@@ -307,6 +308,15 @@ func regularFileInside(root, path string) bool {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return false
+	}
+	// A preview copy holds a link into .git as a link to nothing, so the
+	// project's file answers.
+	if original, ok := config.PreviewOriginal(abs); ok {
+		if base, err := filepath.Abs(root); err == nil {
+			if originalRoot, ok := config.PreviewPath(base); ok {
+				abs, root = original, originalRoot
+			}
+		}
 	}
 	resolved, err := filepath.EvalSymlinks(abs)
 	if err != nil {

@@ -159,41 +159,61 @@ func createTemp(dir, prefix string, mode fs.FileMode) (*os.File, error) {
 	}
 }
 
+// Target returns the file a write to path replaces, following links as
+// the write does, whether or not that file exists yet.
+func Target(path string) (string, error) {
+	target, _, err := resolveTarget(path)
+	return target, err
+}
+
 // resolve returns the file to replace, the mode its replacement gets, and
-// whether that file exists. Folders resolve before a ".." in a link is
-// applied, as the kernel does.
+// whether that file exists.
 func resolve(path string, defaultMode fs.FileMode) (string, fs.FileMode, bool, error) {
+	target, info, err := resolveTarget(path)
+	if err != nil {
+		return "", 0, false, err
+	}
+	if info == nil {
+		return target, defaultMode, false, nil
+	}
+	if info.Mode().Perm()&0o200 == 0 {
+		return "", 0, false, fs.ErrPermission
+	}
+	return target, info.Mode().Perm(), true, nil
+}
+
+// resolveTarget returns the file path leads to and its info, nil when it
+// does not exist. Folders resolve before a ".." in a link is applied, as
+// the kernel does.
+func resolveTarget(path string) (string, fs.FileInfo, error) {
 	target := path
 	for hops := 0; ; hops++ {
 		var err error
 		if target, err = resolveFolder(target); err != nil {
-			return "", 0, false, err
+			return "", nil, err
 		}
 		info, err := os.Lstat(target)
 		if errors.Is(err, fs.ErrNotExist) {
-			return target, defaultMode, false, nil
+			return target, nil, nil
 		}
 		if err != nil {
-			return "", 0, false, err
+			return "", nil, err
 		}
 		if info.Mode()&fs.ModeSymlink == 0 {
-			if info.Mode().Perm()&0o200 == 0 {
-				return "", 0, false, fs.ErrPermission
-			}
-			return target, info.Mode().Perm(), true, nil
+			return target, info, nil
 		}
 		if resolved, err := filepath.EvalSymlinks(target); err == nil {
 			target = resolved
 			continue
 		} else if !errors.Is(err, fs.ErrNotExist) {
-			return "", 0, false, err
+			return "", nil, err
 		}
 		if hops == maxLinkHops {
-			return "", 0, false, errors.New("too many symbolic links")
+			return "", nil, errors.New("too many symbolic links")
 		}
 		link, err := os.Readlink(target)
 		if err != nil {
-			return "", 0, false, err
+			return "", nil, err
 		}
 		if !filepath.IsAbs(link) {
 			link = target[:strings.LastIndexByte(target, filepath.Separator)+1] + link

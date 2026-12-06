@@ -211,6 +211,9 @@ func useTools(cmd *cobra.Command, tools []string) (added, imported []string, err
 		if err := refuseUnmanagedImport(cfg, added, false); err != nil {
 			return nil, nil, err
 		}
+		if err := refuseImportLinksFirst(cfg, append(slices.Clone(cfg.Targets), added...), importing); err != nil {
+			return nil, nil, err
+		}
 		if err := setPendingImports(importing); err != nil {
 			return nil, nil, err
 		}
@@ -252,6 +255,18 @@ func useTools(cmd *cobra.Command, tools []string) (added, imported []string, err
 	return added, sources, nil
 }
 
+// refuseImportLinksFirst runs the link check import runs, before use
+// changes the project, when the run imports one of targets, picked as
+// useTools picks them. A run that imports nothing reads no tool file.
+func refuseImportLinksFirst(cfg *config.Config, targets, importing []string) error {
+	if !slices.ContainsFunc(targets, func(t string) bool {
+		return slices.Contains(importSourceNames, t) && (slices.Contains(importing, t) && hasOwnConfig(cfg, t) || uncapturedInstructions(cfg, t))
+	}) {
+		return nil
+	}
+	return checkImportNativeLinks(".", cfg)
+}
+
 // uncapturedInstructions reports whether target's instructions file holds
 // hand-written text AGNOSTIC_AI.md does not have, which sync stops on. An
 // unmanaged file stays its tool's own, so it is never imported.
@@ -267,6 +282,11 @@ func uncapturedInstructions(cfg *config.Config, target string) bool {
 	held, err := heldInstructions(captured)
 	if err != nil {
 		return false
+	}
+	// A preview copy holds a link into .git as a link to nothing, so the
+	// project's file answers.
+	if original, ok := config.PreviewOriginal(path); ok {
+		path = original
 	}
 	uncaptured, err := handWrittenUncaptured(path, held)
 	return err == nil && uncaptured
@@ -395,6 +415,9 @@ func startProject(cmd *cobra.Command, tools []string) (imported []string, err er
 	}
 	gitignoreOn, err := useGitignorePrompt(cmd.InOrStdin())
 	if err != nil {
+		return nil, err
+	}
+	if err := refuseImportLinksFirst(&config.Config{Targets: targets}, targets, targets); err != nil {
 		return nil, err
 	}
 	if err := setPendingImports(targets); err != nil {
@@ -540,6 +563,11 @@ func importToolConfig(cfg *config.Config, tools []string, outputs ...runOutput) 
 		return withImportTree(".", func() error {
 			return withImportViewGuard(".", func() error {
 				return withLocalImportGuard(".", cfg, func() error {
+					// As importEach does, a refused link stops the run
+					// before any source writes.
+					if err := checkImportNativeLinks(".", cfg); err != nil {
+						return err
+					}
 					var failures []error
 					// Like import, a run of several sources settles the
 					// entry point warnings once every source has run.
