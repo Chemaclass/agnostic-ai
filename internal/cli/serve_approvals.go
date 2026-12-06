@@ -569,7 +569,7 @@ func approvalsActivated(tool, mode, home string) bool {
 	if err != nil || !native || !rs.on {
 		return false
 	}
-	return rs.reviewer.overrideEnv == "" || strings.TrimSpace(os.Getenv(rs.reviewer.overrideEnv)) == ""
+	return !slices.ContainsFunc(rs.reviewer.overrideEnvs, func(env string) bool { return strings.TrimSpace(os.Getenv(env)) != "" })
 }
 
 // reviewerFiles are the user settings files that turn the listed tools'

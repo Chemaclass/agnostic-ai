@@ -763,6 +763,12 @@ type previewKeep struct {
 	// toolDirs are tool folder names such as `.cursor`, kept at any depth
 	// because sync writes scoped output into them.
 	toolDirs map[string]bool
+	// specDirs are the spec folder and the source directories: sync
+	// reads a clone there as specs and leaves out only its history.
+	specDirs []string
+	// named are the paths an importer opens by name, without listing
+	// the folder that holds them (see importNamedPaths).
+	named []string
 }
 
 // importPreviewKeeps builds the previewKeep of the project.
@@ -774,9 +780,9 @@ func importPreviewKeeps(project string) previewKeep {
 	projectAbs, _ := filepath.Abs(project)
 	paths := map[string]bool{}
 	keep := previewKeep{toolDirs: map[string]bool{}}
-	add := func(p string) {
+	clean := func(p string) string {
 		if p == "" {
-			return
+			return ""
 		}
 		if filepath.IsAbs(p) {
 			rel, inside := pathBelow(projectAbs, p)
@@ -784,15 +790,21 @@ func importPreviewKeeps(project string) previewKeep {
 				rel, inside = pathBelow(resolveImportSourceExisting(projectAbs), resolveImportSourceExisting(p))
 			}
 			if !inside {
-				return
+				return ""
 			}
 			p = rel
 		}
 		p = strings.TrimSuffix(filepath.ToSlash(filepath.Clean(p)), "/")
 		if p == "." || p == ".." || strings.HasPrefix(p, "../") || strings.ContainsAny(p, "<>*?[{~$") {
-			return
+			return ""
 		}
-		paths[p] = true
+		return p
+	}
+	add := func(p string) string {
+		if p = clean(p); p != "" {
+			paths[p] = true
+		}
+		return p
 	}
 
 	tool := func(p string) {
@@ -801,7 +813,7 @@ func importPreviewKeeps(project string) previewKeep {
 			add(dir)
 		}
 	}
-	add(config.SourceBaseDir)
+	keep.specDirs = append(keep.specDirs, add(config.SourceBaseDir))
 	// The goose import reads each plugin folder, a Git clone too.
 	add(goosePluginsDir)
 	for _, markers := range targetMarkers {
@@ -810,7 +822,9 @@ func importPreviewKeeps(project string) previewKeep {
 		}
 	}
 	for _, dir := range sourceDirsByKind(cfg.Sources) {
-		add(dir)
+		if p := add(dir); p != "" {
+			keep.specDirs = append(keep.specDirs, p)
+		}
 	}
 	for _, t := range allTargets {
 		for _, a := range adapters.NativeArtifactsFor(t.Name, cfg) {
@@ -819,7 +833,78 @@ func importPreviewKeeps(project string) previewKeep {
 		}
 	}
 	keep.paths = slices.Sorted(maps.Keys(paths))
+	named := map[string]bool{}
+	for _, p := range importNamedPaths(cfg) {
+		if p = clean(p); p != "" {
+			named[p] = true
+		}
+	}
+	keep.named = slices.Sorted(maps.Keys(named))
 	return keep
+}
+
+// importNamedPaths lists the paths the importers open by name. An
+// importer path missing here plans nothing in a preview whose folder
+// the user can enter but not list.
+func importNamedPaths(cfg *config.Config) []string {
+	var out []string
+	for _, markers := range targetMarkers {
+		out = append(out, markers...)
+	}
+	for _, files := range importInputFiles {
+		out = append(out, files(cfg)...)
+	}
+	for _, env := range environmentSourceFiles {
+		out = append(out, env.path)
+	}
+	for file := range mcpFileImporters {
+		out = append(out, file)
+	}
+	for tool, helpers := range helperFilesByTool {
+		for _, h := range helpers {
+			out = append(out, filepath.Join("."+tool, h.basename))
+		}
+	}
+	for _, tool := range []string{"claude", "codebuddy", "codex", "gemini", "kimi", "qwen", "vibe"} {
+		out = append(out, filepath.Join("."+tool, "hooks"))
+	}
+	out = append(out, copilotMainFile, copilotInstructionsDir, copilotAgentsDir, copilotChatmodesDir,
+		copilotHooksDir, copilotSettingsFile, copilotPromptsDir)
+	out = append(out, copilotSkillsDirs...)
+	out = append(out, cursorSkillsDirs...)
+	out = append(out, clineSkillsDirs...)
+	out = append(out, codexSkillsDirs...)
+	out = append(out, factorySkillDirs...)
+	out = append(out, openhandsLegacySkillDirs...)
+	out = append(out, windsurfSkillsDirs...)
+	out = append(out, warpSkillsDirs...)
+	out = append(out, junieAgentsDirs...)
+	out = append(out, antigravityMainFiles...)
+	out = append(out, antigravityRulesDirs...)
+	out = append(out, clineRulesDirs...)
+	out = append(out, codexAgentDirs...)
+	out = append(out, windsurfRulesDirs...)
+	return append(out,
+		ampCommandsDir, ampSkillsDir, ampSettingsFile, crushSkillsDir, gooseSkillsDir, goosePluginsDir, gooseHintsFile,
+		openhandsAgentsDir, openhandsSkillsDir, zedMainFile, windsurfAgentsDir, clineAgentsDir, codexExecPoliciesFile, codexConfigTOML,
+		continueRulesDir, continueMCPServersDir, continueSkillsDir,
+		gooseAgentsDir, gooseReviewFile,
+		factoryDroidsDir, factoryCommandsDir, factoryHooksFile, factoryLegacyHooksFile, factorySettingsFile,
+		geminiCommandsDir, geminiSettings, geminiAgentsDir, filepath.Join(".gemini", "skills"),
+		junieEntryPointFile, junieLegacyRulesDir, junieSkillsDir, junieCommandsDir, junieConfigFile,
+		kiroSteeringDir, kiroAgentsDir, kiroSkillsDir, kiroCommandsDir,
+		openhandsHooksFile, openhandsSetupFile,
+		qoderRulesDir, qoderAgentsDir, qoderSkillsDir, qoderCommandsDir, qoderSettingsFile,
+		opencodeLegacyEntryPointFile, opencodeAgentsDir, opencodeSkillsDir, opencodeCommandsDir,
+		opencodeLegacyAgentsDir, opencodeLegacyCommandsDir,
+		traeRulesDir, traeAgentsDir, traeSkillsDir, traeCommandsDir,
+		warpWorkflowsDir, zedTasksFile, zedSettings,
+		filepath.Join(".cursor", "rules"), filepath.Join(".cursor", "agents"), filepath.Join(".cursor", "commands"),
+		filepath.Join(".qwen", "agents"), filepath.Join(".qwen", "commands"),
+		filepath.Join(".augment", "agents"), filepath.Join(".augment", "settings.json"),
+		filepath.Join(".devin", "config.json"), filepath.Join(".agent", "skills"),
+		filepath.Join(".vibe", "hooks.toml"),
+	)
 }
 
 // Directory identities share future writes; visited bounds link traversal.
@@ -1066,8 +1151,8 @@ func (c previewCopier) lockDir(from, to, path string, d fs.DirEntry) error {
 
 // copyNamedEntries copies into to the files of dir, a folder the user
 // may enter but not list, that an importer opens by name: a skill's
-// SKILL.md, the project's config and AGENTS.md, and each kept path
-// directly in dir. A reader of one in the copy then finds it, and a walk
+// SKILL.md, the project's config and AGENTS.md, each kept path directly
+// in dir, and the folder in dir on the way to each named path. A reader of one in the copy then finds it, and a walk
 // of dir fails, as in the project.
 func (c previewCopier) copyNamedEntries(dir, to, rel string) error {
 	names := []string{"SKILL.md"}
@@ -1081,6 +1166,14 @@ func (c previewCopier) copyNamedEntries(dir, to, rel string) error {
 	for _, p := range c.keep.paths {
 		if name, ok := strings.CutPrefix(p, prefix); ok && name != "" && !strings.Contains(name, "/") && !slices.Contains(names, name) {
 			names = append(names, name)
+		}
+	}
+	// A path opened by name further down needs the folder on its way.
+	for _, p := range c.keep.named {
+		if name, ok := strings.CutPrefix(p, prefix); ok && name != "" {
+			if name = firstSegment(name); !slices.Contains(names, name) {
+				names = append(names, name)
+			}
 		}
 	}
 	for _, name := range names {
@@ -1218,12 +1311,15 @@ func (c previewCopier) leavesOut(rel string) bool {
 	return c.tree.skipsDir(rel)
 }
 
-// walkedInFull reports whether an importer walks the folder rel, in a
-// tool folder, in full: below a kept folder under the top level, or a
-// skills or rules folder right in a tool folder, or that folder itself.
-// It walks a Git clone there too and leaves out only its history. A clone
-// elsewhere in a tool folder, such as a worktree, is no import source.
+// walkedInFull reports whether an importer or sync walks the folder rel
+// in full: below a spec folder, below a kept folder under the top level,
+// or a skills or rules folder right in a tool folder, or that folder
+// itself. It walks a Git clone there too and leaves out only its history.
+// A clone elsewhere in a tool folder, such as a worktree, is no source.
 func (c previewCopier) walkedInFull(rel string, segs []string) bool {
+	if slices.ContainsFunc(c.keep.specDirs, func(k string) bool { return strings.HasPrefix(rel, k+"/") }) {
+		return true
+	}
 	if slices.ContainsFunc(c.keep.paths, func(k string) bool { return strings.Contains(k, "/") && strings.HasPrefix(rel, k+"/") }) {
 		return true
 	}
@@ -1310,6 +1406,9 @@ func (c previewCopier) copySymlink(link, target string, original fs.FileInfo) er
 		c.visited[resolved] = true
 	} else {
 		c.visited = map[string]bool{resolved: true}
+	}
+	if locksPreviewCopy && !c.sourceCopy && folderCannotWalk(resolved) {
+		return c.linkToLockedFolder(resolved, target, info, outside)
 	}
 	if err := os.Mkdir(target, info.Mode().Perm()|0o700); err != nil {
 		return adapters.TargetError(target, err)
@@ -1502,4 +1601,59 @@ func (c previewCopier) excludes(path string) bool {
 		_, inside := pathBelow(base, path)
 		return inside
 	})
+}
+
+// folderCannotWalk reports whether the user cannot walk dir: it does not
+// list, or it lists a folder it does not let the user enter.
+func folderCannotWalk(dir string) bool {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return errors.Is(err, fs.ErrPermission)
+	}
+	for _, e := range entries {
+		if e.IsDir() {
+			_, err := os.Lstat(filepath.Join(dir, e.Name()))
+			return errors.Is(err, fs.ErrPermission)
+		}
+	}
+	return false
+}
+
+// previewLockedFoldersDir holds the copies of folders that a link leads
+// to and that cannot be walked.
+const previewLockedFoldersDir = ".agnostic-ai-preview-locked-folders"
+
+// linkToLockedFolder keeps a link to a folder that cannot be walked as a
+// link in the copy: the project's walks list the link and never enter
+// it, so a folder in its place that fails on a walk would stop the
+// preview where the import does not. The folder stands at a name of its
+// own, locked as the walk of the project finds it, and an importer still
+// opens a path through the link by name.
+func (c previewCopier) linkToLockedFolder(resolved, target string, info fs.FileInfo, outside bool) error {
+	parent := filepath.Join(c.dstRoot, previewLockedFoldersDir)
+	if err := os.MkdirAll(parent, 0o755); err != nil {
+		return adapters.TargetError(parent, err)
+	}
+	holder, err := os.MkdirTemp(parent, "folder-")
+	if err != nil {
+		return adapters.TargetError(parent, err)
+	}
+	if err := os.Chmod(holder, info.Mode().Perm()|0o700); err != nil {
+		return adapters.TargetError(holder, err)
+	}
+	c.modes.keepDir(holder, info.Mode().Perm())
+	c.noteLink(holder)
+	if outside {
+		c.noteOutside(holder)
+		c.noteOutside(target)
+	}
+	c.detached, c.outside = true, c.outside || outside
+	if err := c.copyDir(resolved, holder); err != nil {
+		return err
+	}
+	to, err := filepath.Rel(filepath.Dir(target), holder)
+	if err != nil {
+		return fmt.Errorf("%s: %w", resolved, err)
+	}
+	return os.Symlink(to, target)
 }

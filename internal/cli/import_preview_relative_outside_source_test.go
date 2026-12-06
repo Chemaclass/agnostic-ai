@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -244,10 +245,171 @@ func TestUseDryRun_NamesASpecItWouldReplaceByItsPath(t *testing.T) {
 }
 
 // outsideFiles reads the files below dir, or nothing when it is missing.
+// linkedProject lays out base/real/proj, reached as base/link, with a
+// rule source at ../shared/rules: base/real/shared/rules is where the
+// system resolves it, base/shared/rules a decoy beside the link. It
+// enters the project through the link and returns base.
+func linkedProject(t *testing.T, spec string) string {
+	t.Helper()
+	silence(t)
+	isolateGit(t)
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	proj := filepath.Join(base, "real", "proj")
+	gitInit(t, proj)
+	writeFile(t, filepath.Join(proj, config.ConfigFileName), "version: 1\ntargets: [gemini]\nsources:\n  rules: ../shared/rules\n")
+	writeFile(t, filepath.Join(proj, "AGENTS.md"), "# Notes\n")
+	writeFile(t, filepath.Join(proj, ".claude", "rules", "foo.md"), "Rule foo\n")
+	if spec != "" {
+		writeFile(t, filepath.Join(base, "real", "shared", "rules", "foo.md"), spec)
+	}
+	writeFile(t, filepath.Join(base, "shared", "rules", "foo.md"), "Decoy\n")
+	link := filepath.Join(base, "link")
+	testutil.SymlinkOrSkip(t, filepath.Join("real", "proj"), link)
+	enterAs(t, link)
+	return base
+}
+
+// enterAs makes dir the working directory, spelled as given.
+func enterAs(t *testing.T, dir string) {
+	t.Helper()
+	testutil.Chdir(t, dir)
+	t.Setenv("PWD", dir)
+	if wd, err := os.Getwd(); err != nil || wd != dir {
+		t.Skipf("the working directory reads as %q, %v; want %q", wd, err, dir)
+	}
+}
+
+// Through a link to the project, ../shared/rules is the folder beside
+// the real project, as the system resolves it, so the import stops on
+// the spec there as it does from the real path (#4743).
+func TestImport_StopsOnARelativeSourceSpecWhenEnteredThroughALink(t *testing.T) {
+	base := linkedProject(t, "Old\n")
+
+	_, linkErr := runCLI(t, "import", "claude")
+
+	if got := readFile(t, filepath.Join(base, "real", "shared", "rules", "foo.md")); got != "Old\n" {
+		t.Errorf("the import replaced the spec without --overwrite: %q", got)
+	}
+	enterAs(t, filepath.Join(base, "real", "proj"))
+	_, realErr := runCLI(t, "import", "claude")
+	if linkErr == nil || realErr == nil || linkErr.Error() != realErr.Error() {
+		t.Errorf("through the link: %v\nfrom the real path: %v", linkErr, realErr)
+	}
+}
+
+// A sum recorded through the link is found from the real path, and one an
+// older version recorded under the link's spelling is still found, so a
+// spec the import wrote is not taken for one it would replace (#4743).
+func TestImport_FindsARelativeSourceSumFromEitherSpelling(t *testing.T) {
+	for name, record := range map[string]func(t *testing.T, base string){
+		"recorded through the link": func(t *testing.T, base string) {
+			t.Helper()
+			if out, err := runCLI(t, "import", "claude", "--overwrite"); err != nil {
+				t.Fatalf("import --overwrite: %v\n%s", err, out)
+			}
+		},
+		"recorded under the link's spelling": func(t *testing.T, base string) {
+			t.Helper()
+			if out, err := runCLI(t, "import", "claude", "--overwrite"); err != nil {
+				t.Fatalf("import --overwrite: %v\n%s", err, out)
+			}
+			state := readStateFile(".")
+			real := filepath.ToSlash(filepath.Join(base, "real", "shared", "rules", "foo.md"))
+			rec, ok := state.SpecFileSums[real]
+			if !ok {
+				t.Fatalf("no sum under %s: %v", real, state.SpecFileSums)
+			}
+			delete(state.SpecFileSums, real)
+			state.SpecFileSums[filepath.ToSlash(filepath.Join(base, "shared", "rules", "foo.md"))] = rec
+			data, err := json.Marshal(state)
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, stateFilePath("."), string(data))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			base := linkedProject(t, "Old\n")
+			record(t, base)
+			if got := readFile(t, filepath.Join(base, "real", "shared", "rules", "foo.md")); !strings.Contains(got, "Rule foo") {
+				t.Fatalf("the overwrite left %q", got)
+			}
+			// An import that changes nothing keeps the record, under the
+			// key both spellings find.
+			if out, err := runCLI(t, "import", "claude"); err != nil {
+				t.Fatalf("unchanged import: %v\n%s", err, out)
+			}
+			real := filepath.ToSlash(filepath.Join(base, "real", "shared", "rules", "foo.md"))
+			if _, ok := readStateFile(".").SpecFileSums[real]; !ok {
+				t.Fatalf("no sum under %s after an unchanged import: %v", real, readStateFile(".").SpecFileSums)
+			}
+			for _, dir := range []string{filepath.Join(base, "link"), filepath.Join(base, "real", "proj")} {
+				enterAs(t, dir)
+				writeFile(t, ".claude/rules/foo.md", "Rule foo, edited in "+filepath.Base(dir)+"\n")
+				if out, err := runCLI(t, "import", "claude"); err != nil {
+					t.Errorf("import from %s: %v\n%s", dir, err, out)
+				}
+			}
+		})
+	}
+}
+
+// A sync through the link sums the spec the system reads, so the import
+// that follows takes it for what the sync wrote, from either spelling.
+func TestImport_KeepsASyncedRelativeSourceSpecWhenEnteredThroughALink(t *testing.T) {
+	base := linkedProject(t, "Old\n")
+	writeFile(t, config.ConfigFileName, "version: 1\ntargets: [claude, gemini]\nsources:\n  rules: ../shared/rules\n")
+	if err := os.Remove(".claude/rules/foo.md"); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := runCLI(t, "sync"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	for _, dir := range []string{filepath.Join(base, "link"), filepath.Join(base, "real", "proj")} {
+		enterAs(t, dir)
+		writeFile(t, ".claude/rules/foo.md", "Rule foo\n")
+		if out, err := runCLI(t, "import", "claude", "--dry-run"); err != nil {
+			t.Errorf("import --dry-run from %s: %v\n%s", dir, err, out)
+		}
+	}
+	enterAs(t, filepath.Join(base, "link"))
+	if out, err := runCLI(t, "import", "claude"); err != nil {
+		t.Errorf("import from the link: %v\n%s", err, out)
+	}
+}
+
 func outsideFiles(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	if _, err := os.Lstat(dir); os.IsNotExist(err) {
 		return map[string]string{}
 	}
 	return projectFiles(t, dir)
+}
+
+// An older version entered through a link to the project's parent keyed
+// the sum under that link's spelling, which neither spelling from the
+// real path rebuilds, so it is found by the folder it resolves to (#4743).
+func TestSpecSumOf_FindsASumKeyedThroughALinkToTheParent(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(base, "real", "shared", "rules", "foo.md"), "Old\n")
+	if err := os.MkdirAll(filepath.Join(base, "real", "proj"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testutil.SymlinkOrSkip(t, "real", filepath.Join(base, "plink"))
+	legacy := filepath.ToSlash(filepath.Join(base, "plink", "shared", "rules", "foo.md"))
+	decoy := filepath.ToSlash(filepath.Join(base, "plink", "shared", "rules", "bar.md"))
+	sums := map[string]specFileSum{legacy: {Sum: "s"}, decoy: {Sum: "d"}}
+	enterAs(t, filepath.Join(base, "real", "proj"))
+
+	rec, old, ok := specSumOf(sums, "../shared/rules/foo.md")
+
+	if !ok || old != legacy || rec.Sum != "s" {
+		t.Errorf("specSumOf = %+v, %q, %v; want the sum under %q", rec, old, ok, legacy)
+	}
 }
