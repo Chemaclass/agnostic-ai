@@ -553,6 +553,9 @@ func copyDirTreeWith(srcDir, dstSkill string, transformSkill func([]byte) ([]byt
 		if err != nil {
 			return err
 		}
+		if path != srcDir && config.GitDirName(d.Name()) {
+			return skipCloneHistory(d.IsDir())
+		}
 		target := filepath.Join(dstDir, rel)
 		if d.IsDir() {
 			return importMkdirAll(target, 0o755)
@@ -582,6 +585,16 @@ func copyDirTreeWith(srcDir, dstSkill string, transformSkill func([]byte) ([]byt
 		}
 		return nil
 	})
+}
+
+// skipCloneHistory leaves out the history of a skill that is its own
+// clone: a spec folder holds the skill, and the import refuses a write
+// into a Git folder.
+func skipCloneHistory(isDir bool) error {
+	if isDir {
+		return filepath.SkipDir
+	}
+	return nil
 }
 
 func importSkillMarkdown(src, dst string, data []byte, mode fs.FileMode, transform func([]byte) ([]byte, error), fields specFields) error {
@@ -614,6 +627,9 @@ func checkFlatSkillAssets(src, dst string) error {
 	return filepath.WalkDir(src, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
+		}
+		if path != src && config.GitDirName(entry.Name()) {
+			return skipCloneHistory(entry.IsDir())
 		}
 		if path == filepath.Join(src, "SKILL.md") || !entry.Type().IsRegular() || config.ReadsAsLink(path) || entry.Name() == ".DS_Store" || isSyncBackup(path) {
 			return nil

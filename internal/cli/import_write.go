@@ -163,10 +163,20 @@ func checkImportWritePath(path string) error {
 	resolved := importWriteTarget(abs)
 	for _, root := range importWriteRoots {
 		if _, ok := pathBelow(importWriteTarget(root), resolved); ok {
-			return nil
+			return checkImportGitWrite(path, resolved)
 		}
 	}
 	return fmt.Errorf("%s: import destination is outside the project and source directories", path)
+}
+
+// checkImportGitWrite refuses a write to path, landing at target, inside
+// a Git folder, as the read checks refuse a link into one: a spec folder
+// linked into .git would plant files Git runs or reads.
+func checkImportGitWrite(path, target string) error {
+	if !config.InGitFolder(importWriteTarget(importWriteRoots[0]), target) {
+		return nil
+	}
+	return config.Refuse("refusing to write %s: it leads to %s, inside a Git folder", path, target)
 }
 
 // importWriteTarget returns where a write to abs lands, its links
@@ -257,6 +267,17 @@ func (t *importTransaction) changed() bool {
 // importMkdirAll creates dir and its parents, unless a dry-run is active
 // and dir resolves outside its sandbox.
 func importMkdirAll(dir string, perm fs.FileMode) error { //nolint:unparam // perm names the mode at each call, like os.MkdirAll
+	// A preview copy holds a folder link into .git as a link to nothing,
+	// so the folder is checked before it is created.
+	if importWriteRoots != nil {
+		abs, err := filepath.Abs(dir)
+		if err != nil {
+			return fmt.Errorf("resolve %s: %w", dir, err)
+		}
+		if err := checkImportGitWrite(dir, importWriteTarget(abs)); err != nil {
+			return err
+		}
+	}
 	if importTxn != nil {
 		importTxn.mu.Lock()
 		defer importTxn.mu.Unlock()
@@ -382,10 +403,12 @@ func (t *importTransaction) saveFile(path string) error {
 }
 
 // saveDirs records dir and each missing parent the run is about to create.
+// Only a path with no entry counts as missing: a link to a missing folder
+// is the user's, and the rollback must not remove it.
 func (t *importTransaction) saveDirs(dir string) {
 	var missing []string
 	for dir = filepath.Clean(dir); ; dir = filepath.Dir(dir) {
-		if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) || filepath.Dir(dir) == dir {
+		if _, err := os.Lstat(dir); !errors.Is(err, fs.ErrNotExist) || filepath.Dir(dir) == dir {
 			break
 		}
 		missing = append(missing, dir)
@@ -460,7 +483,9 @@ func (t *importTransaction) rollback() error {
 	dirs := slices.Clone(t.dirs)
 	slices.SortFunc(dirs, func(a, b string) int { return len(b) - len(a) })
 	for _, dir := range dirs {
-		_ = os.Remove(dir)
+		if info, err := os.Lstat(dir); err == nil && info.IsDir() {
+			_ = os.Remove(dir)
+		}
 	}
 	return errors.Join(errs...)
 }

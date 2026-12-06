@@ -260,6 +260,9 @@ func importCursorRules(root, dstDir string) (int, error) {
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}
+		if path != src && config.GitDirName(d.Name()) {
+			return skipCloneHistory(d.IsDir())
+		}
 		if d.IsDir() || !strings.HasSuffix(d.Name(), ".mdc") {
 			return nil
 		}
