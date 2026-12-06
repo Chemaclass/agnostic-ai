@@ -143,6 +143,76 @@ func TestUseDryRun_PlansOutputsFromAnAbsoluteSource(t *testing.T) {
 	}
 }
 
+// An import that would replace a spec in an absolute source folder stops
+// the dry run where it stops the real run, naming the source's own file,
+// and a rule that is new there still passes (#4744).
+func TestUseDryRun_StopsOnASpecTheImportReplacesInAnAbsoluteSource(t *testing.T) {
+	for name, spec := range map[string]string{"a different spec": "old\n", "no spec": ""} {
+		t.Run(name, func(t *testing.T) {
+			dir, home := useDryRunProject(t)
+			rules := filepath.Join(t.TempDir(), "shared", "rules")
+			if err := os.MkdirAll(rules, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if spec != "" {
+				writeFile(t, filepath.Join(rules, "foo.md"), spec)
+			}
+			writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codex]\ngitignore:\n  enabled: false\nsources:\n  rules: "+filepath.ToSlash(rules)+"\n")
+			writeFile(t, "AGENTS.md", "# Agents\n")
+			writeFile(t, ".claude/rules/foo.md", "Rule foo\n")
+			if spec == "" {
+				assertDryRunMatchesRealRun(t, dir, "claude")
+				return
+			}
+			before := useStateSnapshot(t, dir, home)
+
+			out, err := useOutput(t, "use", "claude", "--dry-run")
+
+			if err == nil {
+				t.Fatalf("the dry run passed where the real run stops:\n%s", out)
+			}
+			assertUnchanged(t, before, useStateSnapshot(t, dir, home))
+			if got, _ := os.ReadFile(filepath.Join(rules, "foo.md")); string(got) != spec {
+				t.Errorf("the dry run changed the source spec to %q", got)
+			}
+			if !strings.Contains(err.Error(), filepath.Join(rules, "foo.md")+" (from claude)") {
+				t.Errorf("the error does not name the source's spec:\n%v", err)
+			}
+			_, realErr := useOutput(t, "use", "claude")
+			// The real run also says it left the target out; the dry run added none.
+			if note, ok := errors.AsType[*useRollbackNote](realErr); ok {
+				realErr = note.err
+			}
+			if realErr == nil || realErr.Error() != err.Error() {
+				t.Errorf("the dry run error %q differs from the real run's %v", err, realErr)
+			}
+		})
+	}
+}
+
+// A spec the tool imported into an absolute source folder before is one
+// its next import may replace: the dry run passes as the real run does.
+func TestUseDryRun_ReplacesASpecTheToolImportedIntoAnAbsoluteSource(t *testing.T) {
+	dir, _ := useDryRunProject(t)
+	rules := filepath.Join(t.TempDir(), "shared", "rules")
+	if err := os.MkdirAll(rules, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codex]\ngitignore:\n  enabled: false\nsources:\n  rules: "+filepath.ToSlash(rules)+"\n")
+	writeFile(t, "AGENTS.md", "# Agents\n")
+	writeFile(t, ".claude/rules/foo.md", "Rule foo\n")
+	if out, err := useOutput(t, "import", "claude"); err != nil {
+		t.Fatalf("import claude: %v\n%s", err, out)
+	}
+	writeFile(t, ".claude/rules/foo.md", "Rule foo v2\n")
+
+	assertDryRunMatchesRealRun(t, dir, "claude")
+
+	if got, err := os.ReadFile(filepath.Join(rules, "foo.md")); err != nil || !strings.Contains(string(got), "Rule foo v2") {
+		t.Errorf("the real run left the source spec as %q, %v", got, err)
+	}
+}
+
 // A second hand edit, while <file>.bak still holds the first one, is
 // kept: the real sync writes neither file, and the plan says so (#4188).
 func TestUseDryRun_KeepsAHandEditWhenTheBackupHoldsAnEarlierOne(t *testing.T) {

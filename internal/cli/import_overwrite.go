@@ -264,7 +264,7 @@ func replacesSpec(e *importPreviewEntry, specDirs []string, sums map[string]spec
 		key == agnosticMainFile || !inSpecDir(e.path, specDirs) {
 		return false
 	}
-	e.drops = importDrops[key]
+	e.drops = importDrops[specPathKey(importOriginalSourcePath(e.path))]
 	if !e.replaced && len(e.drops) == 0 {
 		return false
 	}
@@ -297,7 +297,8 @@ func importSpecDirs(root string) []string {
 			switch {
 			case d == "":
 			case filepath.IsAbs(d):
-				paths = append(paths, d)
+				// A preview writes such a folder's specs into its copy.
+				paths = append(paths, d, importPreviewSourcePath(d))
 			default:
 				paths = append(paths, filepath.Join(root, d))
 			}
@@ -462,6 +463,12 @@ func runGuardedImport(overwrite bool, remedy func(sources []string) string, run 
 	txn := &importTransaction{files: map[string]*savedImportFile{}}
 	specDirs := importSpecDirs(".")
 	sums := readStateFile(".").SpecFileSums
+	// A preview writes an outside source folder's specs into its copy.
+	for path, sum := range maps.Clone(sums) {
+		if copied := importSourceCopyPath(filepath.FromSlash(path)); copied != "" {
+			sums[filepath.ToSlash(copied)] = sum
+		}
+	}
 	return withHeldOutput(selectOutput(outputs), func(out runOutput) (bool, error) {
 		txn.output = out
 		// A preview of `use` runs this guarded import in its copy, and
