@@ -121,11 +121,11 @@ func newImportCmd() *cobra.Command {
 			if err := checkImportSourceFolders("."); err != nil {
 				return err
 			}
+			cfg, err := config.Load(".")
+			if err != nil {
+				return importConfigError(err)
+			}
 			if slices.Contains(args, "vibe") || slices.Contains(args, "all") {
-				cfg, err := config.Load(".")
-				if err != nil {
-					return importConfigError(err)
-				}
 				if err := validateVibeImport(".", cfg); err != nil {
 					return err
 				}
@@ -136,12 +136,16 @@ func newImportCmd() *cobra.Command {
 			if dryRun {
 				return dryRunImport(args, nil, overwrite, outputFor(cmd))
 			}
-			lock, err := acquireLedgerLock(".", "import")
+			lock, undo, err := acquireUndoableLedgerLock(".", "import")
 			if err != nil {
 				return err
 			}
-			defer func() { _ = lock.Close() }()
-			return runImportArgs(args, overwrite, outputFor(cmd))
+			err = runImportArgs(args, overwrite, outputFor(cmd))
+			if errors.Is(err, errImportUndone) {
+				return errors.Join(err, undo())
+			}
+			_ = lock.Close()
+			return err
 		},
 	}
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Report which spec files would be written without touching disk.")
