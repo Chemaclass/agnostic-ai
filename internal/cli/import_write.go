@@ -366,8 +366,8 @@ func (t *importTransaction) saveFile(path string) error {
 	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("%s: %w", path, err)
 	}
-	// The write resolves ".." from the folder a link leads to, so the
-	// saved file is the one it replaces.
+	// The write resolves ".." as physicalJoin does, so the saved file is
+	// the one it replaces.
 	resolved, err := filepath.Abs(physicalJoin(".", path))
 	if err != nil {
 		return fmt.Errorf("resolve %s: %w", path, err)

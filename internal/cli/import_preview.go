@@ -303,9 +303,13 @@ func runImportInCopy(run func() error, prepare func() error, inspect func(projec
 		return rec, fmt.Errorf("create preview dir: %w", err)
 	}
 	defer removeImportPreviewDir(tmp)
+	// The copy is spelled as the source folders it is compared with are:
+	// resolved, so a Windows temp folder named in short 8.3 form names
+	// one folder with them.
+	previewRoot := resolveImportSourceExisting(tmp)
 	// The copy keeps the project's directory name: codex names the rule
 	// it shreds from a root AGENTS.md after it.
-	shadow := importPreviewProjectPath(project, tmp)
+	shadow := importPreviewProjectPath(project, previewRoot)
 	if err := os.MkdirAll(shadow, 0o700); err != nil {
 		return rec, fmt.Errorf("%s: %w", shadow, err)
 	}
@@ -352,7 +356,7 @@ func runImportInCopy(run func() error, prepare func() error, inspect func(projec
 		return rec, fmt.Errorf("getwd: %w", err)
 	}
 	shadow = sandbox
-	copies, err := copyImportAbsoluteSources(project, shadow, resolveImportSourceExisting(tmp), copied)
+	copies, err := copyImportAbsoluteSources(project, shadow, previewRoot, copied)
 	if err != nil {
 		return rec, err
 	}
@@ -419,6 +423,11 @@ func previewPathsInError(err error) error {
 		}
 		for _, shadow := range spellings {
 			msg = replacePathPrefix(msg, shadow, c.original)
+			// Some messages list paths in slash form, which differs on
+			// Windows.
+			if slash := filepath.ToSlash(shadow); slash != shadow {
+				msg = replacePathPrefix(msg, slash, filepath.ToSlash(c.original))
+			}
 		}
 	}
 	if msg == err.Error() {
