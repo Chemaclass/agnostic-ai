@@ -186,7 +186,7 @@ Commit `.github/workflows/copilot-setup-steps.yml` on the default branch. Sync l
 | `outputs.copilot.chatmodes-dir` | empty, opt-in | writes one Custom Chat Mode per agent |
 | `outputs.copilot.rules-file` | unset | writes all always-on rules into that one file and skips the instructions that point to source specs |
 | `outputs.copilot.hooks-file` | `.github/hooks/agnostic-ai.json` | |
-| `outputs.copilot.setup-file` | `.github/workflows/copilot-setup-steps.yml` | Writes the workflow elsewhere for inspection. Copilot reads only the default path. |
+| `outputs.copilot.setup-file` | `.github/workflows/copilot-setup-steps.yml` | Writes the workflow elsewhere. Copilot cloud agent reads only `.github/workflows/copilot-setup-steps.yml`. Copilot code review also reads `.github/workflows/copilot-code-review.yml` in its place when that file exists ([code review docs](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/use-code-review)). GitHub documents no job name for that file, so do not set this key to it. |
 
 ## Import
 
