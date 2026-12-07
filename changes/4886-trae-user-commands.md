@@ -1,6 +1,6 @@
 ### General
 
-- `sync --scope user` and the other user-level commands now read `$AGNOSTIC_AI_HOME/commands/`, so a file already there is parsed as a command spec. Targets without user-level commands warn and skip it (#4886).
+- `sync --scope user` and the other user-level commands now read `$AGNOSTIC_AI_HOME/commands/`, so a file already there is parsed as a command spec. Targets without user-level commands warn and skip it. `new command --scope user` creates one there (#4886).
 
 ### By tool
 
