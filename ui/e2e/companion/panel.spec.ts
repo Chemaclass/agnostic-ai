@@ -811,7 +811,7 @@ test('a long list error scrolls inside its note and leaves the footer and Settin
     wraps: element.scrollWidth <= element.clientWidth,
   }))
   expect(fits).toEqual({ scrolls: true, wraps: true })
-  await expect(note).toHaveAttribute('tabindex', '0')
+  await expect(page.getByRole('region', { name: 'Notice' })).toHaveAttribute('tabindex', '0')
   await note.focus()
   await page.keyboard.press('PageDown')
   await expect.poll(() => note.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
@@ -827,7 +827,8 @@ test('the version notice shows its command to select and copy', async ({ page, c
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await openPanel(page, 'version-note')
   const note = page.locator('#note')
-  await expect(note.getByRole('status')).toHaveText('This companion was built for agnostic-ai 0.80.0 and 0.81.0 is installed. Run this in a terminal to update the companion.')
+  await expect(note.locator('#note-text')).toHaveText('This companion was built for agnostic-ai 0.80.0 and 0.81.0 is installed. Run this in a terminal to update the companion.')
+  await expect(note.getByRole('status')).toHaveText(/update the companion\.\s+agnostic-ai companion install\s*$/)
   await expect(note).toHaveCSS('user-select', 'text')
   const command = note.locator('code')
   await expect(command).toHaveText('agnostic-ai companion install')
@@ -855,6 +856,22 @@ test('a list problem has no command to copy', async ({ page }) => {
   await expect(note.getByRole('status')).toHaveText('agnostic-ai serve stopped before it listened: address already in use. Trying again.')
   await expect(note.locator('code')).toBeHidden()
   await expect(note.getByRole('button')).toBeHidden()
+  await expect(note).not.toHaveAttribute('tabindex')
+})
+
+test('a version notice that wraps to three lines keeps its Copy button in view', async ({ page }) => {
+  await openPanel(page, 'version-note-prerelease')
+  const note = page.locator('#note')
+  const lines = await note.locator('#note-text').evaluate((text) => Math.round(text.getBoundingClientRect().height / parseFloat(getComputedStyle(text).lineHeight)))
+  expect(lines).toBeGreaterThanOrEqual(3)
+  const copy = note.getByRole('button', { name: 'Copy install command' })
+  await expect(copy).toBeVisible()
+  const shown = await note.evaluate((box) => {
+    const button = box.querySelector('#note-copy')!.getBoundingClientRect()
+    return { scrolls: box.scrollHeight > box.clientHeight, inside: button.bottom <= box.getBoundingClientRect().bottom }
+  })
+  expect(shown).toEqual({ scrolls: false, inside: true })
+  await expect(note).not.toHaveAttribute('tabindex')
 })
 
 test('first-page pins include old chats, keep their child rows, and respect filters', async ({ page }) => {

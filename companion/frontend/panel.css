@@ -173,6 +173,11 @@ body {
   margin: 0;
 }
 
+/* A note with a command is short, and its Copy button must stay in view. */
+.note:has(> [role='status'] > .notice-command:not([hidden])) {
+  max-height: none;
+}
+
 .note .notice-command {
   display: block;
 }

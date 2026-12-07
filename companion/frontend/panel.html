@@ -107,13 +107,15 @@
       <p id="mailbox-result" role="status" hidden></p>
       <div class="mailbox-actions" id="mailbox-thread-actions"></div>
     </section>
-    <div class="note" id="note" hidden>
-      <p class="note-text" id="note-text" role="status"></p>
-      <code class="notice-command" id="note-command" hidden></code>
+    <section class="note" id="note" aria-label="Notice" hidden>
+      <div role="status">
+        <p class="note-text" id="note-text"></p>
+        <code class="notice-command" id="note-command" hidden></code>
+      </div>
       <div class="notice-actions">
         <button class="notice-copy" id="note-copy" type="button" hidden>Copy install command</button>
       </div>
-    </div>
+    </section>
     <section class="notice" id="update-status" aria-label="Update" hidden>
       <p class="notice-message" id="update-text" role="status"></p>
       <button class="icon-button notice-dismiss" id="update-dismiss" type="button" aria-label="Dismiss" title="Dismiss">

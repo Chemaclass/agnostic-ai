@@ -825,6 +825,13 @@ export const FIXTURES = {
     note: 'This companion was built for agnostic-ai 0.80.0 and 0.81.0 is installed. Run this in a terminal to update the companion.',
     noteCommand: 'agnostic-ai companion install',
   },
+  'version-note-prerelease': {
+    label: 'Version mismatch between two pre-releases',
+    conversations: mixed,
+    update: { state: 'unavailable', current: '0.104.0-rc.1+build.20261207.abcdef1' },
+    note: 'This companion was built for agnostic-ai 0.104.0-rc.1+build.20261207.abcdef1 and 0.104.0-rc.2+build.20261208.1234567 is installed. Run this in a terminal to update the companion.',
+    noteCommand: 'agnostic-ai companion install',
+  },
   'slow-search': {
     label: 'Slow search for "release"',
     conversations: mixed,
