@@ -484,7 +484,7 @@ func TestApprovalsAskYAML(t *testing.T) {
 		"a merge key":                       {in: "base: &b\n  mode: yolo\n  always-ask: [\"Bash(make deploy*)\"]\napprovals:\n  <<: *b\n", err: "merge key"},
 		"an alias":                          {in: "base: &b\n  mode: yolo\napprovals: *b\n", err: "alias"},
 		"a root merge":                      {in: "base: &b\n  approvals: {mode: yolo}\n<<: *b\n", err: "merge key"},
-		"a root merge beside its own block": {in: "d: &d {targets: [claude]}\n<<: *d\napprovals: {mode: yolo}\n", want: "d: &d {targets: [claude]}\n!!merge <<: *d\napprovals:\n  mode: ask\n"},
+		"a root merge beside its own block": {in: "d: &d {targets: [claude]}\n<<: *d\napprovals: {mode: yolo}\n", want: "d: &d {targets: [claude]}\n<<: *d\napprovals:\n  mode: ask\n"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
