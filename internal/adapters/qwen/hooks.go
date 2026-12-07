@@ -1,8 +1,10 @@
 package qwen
 
 import (
+	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -119,6 +121,7 @@ func hookHandlers(h spec.Entry, collectors ...*emit.Notes) []map[string]any {
 		default:
 			handler["command"] = emit.RewriteHookPath(command, target, meta)
 			handler["args"] = slices.Clone(args)
+			noteSpacedExecCommand(notes, h.Name, command)
 			if shell != "" {
 				execShell++
 			}
@@ -149,17 +152,32 @@ func noteExecShell(notes *emit.Notes, count int) {
 		"Qwen Code ignores shell once args is set: exec form runs the binary directly, with no shell")
 }
 
-// NoteUserHookShell reports the user-level hooks whose shell Qwen Code
-// ignores in exec form, as the project file does.
-func NoteUserHookShell(hooks []spec.Entry, notes *emit.Notes) {
-	count := 0
+// noteSpacedExecCommand names a command with a space or tab, which exec
+// form runs as one program name. A real path may hold one, so it is a note.
+func noteSpacedExecCommand(notes *emit.Notes, name, command string) {
+	if strings.ContainsAny(command, " \t") {
+		notes.Project(fmt.Sprintf("qwen: hook %q runs %q as one program, since a hook with args runs with no shell; if that is a program and its arguments, put the program in command and the rest in args", name, command))
+	}
+}
+
+// NoteUserHookExecForm reports, as the project file does, the user-level
+// hooks in exec form whose shell Qwen Code ignores or whose command
+// holds a space.
+func NoteUserHookExecForm(hooks []spec.Entry, notes *emit.Notes) {
+	shells := 0
 	for _, h := range hooks {
-		shell, _ := h.Meta["shell"].(string)
-		if shell != "" && len(emit.HookArgs(target, h.Meta)) > 0 && !h.WrapsCommand(target) {
-			count += len(emit.HookCommands(h.Meta["command"]))
+		if len(emit.HookArgs(target, h.Meta)) == 0 || h.WrapsCommand(target) {
+			continue
+		}
+		commands := emit.HookCommands(h.Meta["command"])
+		if shell, _ := h.Meta["shell"].(string); shell != "" {
+			shells += len(commands)
+		}
+		for _, command := range commands {
+			noteSpacedExecCommand(notes, h.Name, command)
 		}
 	}
-	noteExecShell(notes, count)
+	noteExecShell(notes, shells)
 }
 
 func nativeHookHandlers(h spec.Entry, raw any, collectors ...*emit.Notes) []map[string]any {

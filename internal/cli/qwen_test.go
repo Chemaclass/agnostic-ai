@@ -231,8 +231,8 @@ func TestQwen_UserHookArgsMatchProjectAndNoteShell(t *testing.T) {
 	if handler["command"] != "node check.js" || !slices.Equal(handler["args"].([]any), []any{"a b"}) {
 		t.Errorf("handler=%#v", handler)
 	}
-	if !strings.Contains(warnings, "ignores shell") {
-		t.Errorf("want a shell note, got %q", warnings)
+	if !strings.Contains(warnings, "ignores shell") || !strings.Contains(warnings, `runs "node check.js" as one program`) {
+		t.Errorf("want shell and one-program notes, got %q", warnings)
 	}
 }
 

@@ -217,7 +217,7 @@ func (f *userHooksFile) plannedHooks(entries []spec.Entry) ([]plannedUserHook, e
 		trae.NoteUserHookGaps(entries[:min(f.target.specHooks, len(entries))], f.target.notes)
 	}
 	if f.target.name == "qwen" {
-		qwen.NoteUserHookShell(entries[:min(f.target.specHooks, len(entries))], f.target.notes)
+		qwen.NoteUserHookExecForm(entries[:min(f.target.specHooks, len(entries))], f.target.notes)
 	}
 	for i, entry := range entries {
 		event, _ := entry.Meta["event"].(string)

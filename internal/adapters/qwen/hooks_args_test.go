@@ -30,8 +30,8 @@ func TestEmit_Hooks_ArgsStayExecFormWhenCommandHasSpaces(t *testing.T) {
 	if handler["command"] != "node check.js" || !reflect.DeepEqual(handler["args"], []any{"a b"}) {
 		t.Errorf("handler = %v", handler)
 	}
-	if strings.Contains(note, "folded") {
-		t.Errorf("want no fold note, got %q", note)
+	if strings.Contains(note, "folded") || !strings.Contains(note, `runs "node check.js" as one program`) {
+		t.Errorf("want a one-program note and no fold note, got %q", note)
 	}
 }
 
