@@ -474,7 +474,8 @@ func TestInbox_ShowsTheFirstLineOfAFailedStartAndLogsTheRest(t *testing.T) {
 	trace := strings.Repeat("main.frame()\n\t/src/main.go:12 +0x1a4\n", 120)
 	for name, tc := range map[string]struct{ script, first, last string }{
 		"a short error":               {`printf '\nError: the config folder is not readable\nsee the log\n' >&2`, "Error: the config folder is not readable", "readable\nsee the log"},
-		"a warning before the error":  {`printf 'warning: AGNOSTIC_AI_X is not a duration\nthe config folder is not readable\n  fix: run init\n' >&2`, "the config folder is not readable", "readable\n  fix: run init"},
+		"a warning before the error":  {`printf 'warning: AGNOSTIC_AI_X is not a duration\nthe config folder is not readable\n' >&2`, "the config folder is not readable", "duration\nthe config"},
+		"an error and its fix":        {`printf 'the config folder is not readable.\n  fix: run init.\nmore detail\n' >&2`, "the config folder is not readable. Fix: run init", "init.\nmore detail"},
 		"a trace past the kept bound": {`printf 'panic: runtime error: nil map\n\ngoroutine 1 [running]:\n` + trace + `' >&2`, "panic: runtime error: nil map", "/src/main.go:12 +0x1a4\n"},
 	} {
 		t.Run(name, func(t *testing.T) {

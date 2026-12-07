@@ -292,7 +292,8 @@ func (s *server) start() (string, error) {
 			if strings.Contains(said, "unknown flag") {
 				return "", mismatched(binary)
 			}
-			return "", stoppedEarly{said: said, first: problems.firstLine()}
+			first, fix := problems.cause()
+			return "", stoppedEarly{said: said, first: first, fix: fix}
 		}
 		if s.resting.Load() {
 			// The companion quit while this server started.
@@ -542,9 +543,10 @@ func unanswered(caller, limited context.Context, path string, cause error) error
 }
 
 // stoppedEarly is a server that ended before it listened, with the end of
-// what it wrote to stderr and its first line, which usually says what failed.
+// what it wrote to stderr, its first line, which usually says what failed,
+// and the CLI's fix hint for that line when one follows it.
 type stoppedEarly struct {
-	said, first string
+	said, first, fix string
 }
 
 func (e stoppedEarly) Error() string {
@@ -558,7 +560,11 @@ func (e stoppedEarly) brief() string {
 	if first == "" {
 		return "agnostic-ai serve stopped before it listened. Trying again."
 	}
-	return "agnostic-ai serve stopped before it listened: " + first + ". Trying again."
+	said := "agnostic-ai serve stopped before it listened: " + first + "."
+	if fix := strings.TrimRight(e.fix, ".:; "); fix != "" {
+		said += " Fix: " + fix + "."
+	}
+	return said + " Trying again."
 }
 
 // tail keeps the last limit bytes written to it, and the first limit
@@ -590,25 +596,34 @@ func (t *tail) String() string {
 	return strings.TrimSpace(string(t.kept))
 }
 
-// firstLine is the first line written that is not blank or a warning,
-// such as "warning: ..." or "! ...", or the first warning when only
-// warnings were written; empty when nothing was.
-func (t *tail) firstLine() string {
+// cause is the first line written that is not blank or a warning, such
+// as "warning: ..." or "! ...", or the first warning when only warnings
+// were written, and the "fix: ..." hint the CLI writes on the next line;
+// empty when nothing was written.
+func (t *tail) cause() (line, fix string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	warning := ""
 	// The head ends at a byte count, which can cut a character in two.
-	for line := range strings.Lines(strings.ToValidUTF8(string(t.head), "")) {
-		line = strings.TrimSpace(line)
+	for written := range strings.Lines(strings.ToValidUTF8(string(t.head), "")) {
+		written = strings.TrimSpace(written)
 		switch {
-		case line == "":
-		case strings.HasPrefix(line, "warning:") || strings.HasPrefix(line, "!"):
+		case line != "":
+			if hint, ok := strings.CutPrefix(written, "fix:"); ok {
+				return line, strings.TrimSpace(hint)
+			}
+			return line, ""
+		case written == "":
+		case strings.HasPrefix(written, "warning:") || strings.HasPrefix(written, "!"):
 			if warning == "" {
-				warning = line
+				warning = written
 			}
 		default:
-			return line
+			line = written
 		}
 	}
-	return warning
+	if line != "" {
+		return line, ""
+	}
+	return warning, ""
 }
