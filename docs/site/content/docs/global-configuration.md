@@ -110,7 +110,7 @@ User specs never merge with project specs. When both exist, each tool decides wh
 - Cline: the VS Code extension does not read the hooks sync writes ([Cline user-level hooks](@/docs/targets/cline.md#global-hooks)).
 - Kiro CLI V3: one `~/.kiro/hooks/<name>.json` per spec, in the project hook format, with shared scripts in `~/.kiro/scripts/`. Unrelated hook files stay, and a conflicting file stops sync.
 - Factory and Trae: sync merges into `~/.factory/hooks.json` and `~/.trae/hooks.json`, and copies scripts beside them in `hooks/`. Entries you wrote stay. Trae runs a user hook in the first workspace root, so scripts use absolute paths. With Trae's Claude Code hook import on, a hook synced to both Claude Code and Trae runs twice.
-- Trae: each command spec writes `~/.trae/commands/<name>.md` with `name` and `description` frontmatter. Sync removes only files it wrote, and stops on a hand-written file with the same name.
+- Trae: each command spec writes `~/.trae/commands/<name>.md` with `name` and `description` frontmatter. Sync stops on a hand-written file with the same name and other content, takes over one with matching content, and removes only files it owns.
 - Sync Goose and OpenHands together to update their shared agent file.
 
 </details>

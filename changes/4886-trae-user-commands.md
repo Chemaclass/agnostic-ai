@@ -6,4 +6,4 @@
 
 #### Trae
 
-- `sync --scope user` writes each home command spec to `~/.trae/commands/<name>.md` with `name` and `description` frontmatter. It removes only files it wrote and stops on a hand-written file with the same name. It notes dropped fields and Claude Code syntax, and `on-unsupported: error` fails on the syntax, as project sync does (#4886).
+- `sync --scope user` writes each home command spec to `~/.trae/commands/<name>.md` with `name` and `description` frontmatter. It stops on a hand-written file with the same name and other content, takes over one with matching content, and removes only files it owns. It notes dropped fields and Claude Code syntax, and `on-unsupported: error` fails on the syntax, as project sync does (#4886).
