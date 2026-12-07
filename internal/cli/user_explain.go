@@ -108,6 +108,17 @@ func userContributions(home, source, target string, entry spec.Entry, b spec.Bun
 		case g.rules != "":
 			out = append(out, contribution{Target: target, Path: filepath.Join(g.path(home, g.rules), entry.Name+".md"), Mode: "full"})
 		}
+	case spec.KindCommand:
+		if g.commands == "" {
+			return nil, nil
+		}
+		files, err := adapters.RenderCommands(target, []spec.Entry{entry}, g.path(home, g.commands), "silent", notes)
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range files {
+			out = append(out, contribution{Target: target, Path: f.Path, Mode: "full"})
+		}
 	case spec.KindHook:
 		if g.hooksDir != "" {
 			hooks := adapters.TargetHooks(target, (spec.Bundle{Hooks: []spec.Entry{entry}}).HooksFor(target))

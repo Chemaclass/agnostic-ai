@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -148,5 +149,29 @@ func TestSyncUser_TraeCommandsSurviveOtherTargetAndGoWithTrae(t *testing.T) {
 	}
 	if _, ok := state.Commands["trae"]; ok {
 		t.Errorf("dropping trae kept its command record: %v", state.Commands)
+	}
+}
+
+func TestExplainUser_TraeCommandMatchesSync(t *testing.T) {
+	home, source := userAgentTestHome(t)
+	writeFile(t, filepath.Join(source, "agnostic-ai.yaml"), "targets: [trae, kiro]\n")
+	writeFile(t, filepath.Join(source, "commands", "ship.md"), "---\ndescription: Ship the change\n---\nGo.\n")
+	path := filepath.Join(home, ".trae", "commands", "ship.md")
+	out, err := runRoot(t, "explain", "--scope", "user", "commands/ship.md", "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got explainOutput
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("parse explain: %v\n%s", err, out)
+	}
+	if len(got.Contributions) != 1 || got.Contributions[0] != (contribution{Target: "trae", Path: filepath.ToSlash(path), Mode: "full"}) {
+		t.Errorf("explain contributions = %+v, want trae %s", got.Contributions, path)
+	}
+	if _, _, err := runUserAgentTest("--only", "trae"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Errorf("sync did not write the path explain names: %v", err)
 	}
 }
