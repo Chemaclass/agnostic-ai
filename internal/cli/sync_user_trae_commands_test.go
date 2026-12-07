@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -173,6 +174,33 @@ func TestExplainUser_TraeCommandMatchesSync(t *testing.T) {
 	}
 	if _, err := os.Stat(path); err != nil {
 		t.Errorf("sync did not write the path explain names: %v", err)
+	}
+}
+
+func TestSyncUser_TraeCommandsKeepAnotherTargetsFileInTheCommandsFolder(t *testing.T) {
+	home, source := userAgentTestHome(t)
+	commands := filepath.Join(home, ".trae", "commands")
+	t.Setenv("CLAUDE_CONFIG_DIR", commands)
+	writeFile(t, filepath.Join(source, "AGNOSTIC_AI.md"), "Be terse.\n")
+	if _, _, err := runUserAgentTest("--only", "claude"); err != nil {
+		t.Fatal(err)
+	}
+	instructions := filepath.Join(commands, "CLAUDE.md")
+	personal := readFile(t, instructions) + "\nMy own notes.\n"
+	writeFile(t, instructions, personal)
+	writeFile(t, filepath.Join(source, "commands", "ship.md"), "---\ndescription: Ship\n---\nGo.\n")
+	if _, _, err := runUserAgentTest("--only", "trae"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(instructions); err != nil || string(got) != personal {
+		t.Errorf("--only trae changed claude's %s: %q, %v", instructions, got, err)
+	}
+	state, err := loadUserState(filepath.Join(source, "state", "global.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(state.Files, instructions) {
+		t.Errorf("--only trae dropped claude's record of %s: %v", instructions, state.Files)
 	}
 }
 

@@ -231,6 +231,10 @@ func (p *userPlan) sweepOwnedSurfaces() {
 			if old.Skills != nil && g.skills != "" && tree == g.path(p.home, g.skills) {
 				continue
 			}
+			// Every state that can hold commands records them per target.
+			if g.commands != "" && tree == g.path(p.home, g.commands) {
+				continue
+			}
 			next.Files = removePathPrefix(next.Files, tree+string(filepath.Separator))
 		}
 		next.Files = removePaths(next.Files, g.filesForOS(p.home, p.platform))
