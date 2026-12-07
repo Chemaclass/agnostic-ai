@@ -116,7 +116,7 @@ The `claude` target writes `.mcp.json` too. A plain server is identical from bot
 
 `import --scope user copilot` reads those user files. It keeps matching handwritten handlers in their original file, so sync adds no duplicate. Unsupported entries stay native with a skip reason. If an imported neighboring handler changes, sync stops and names its file. Make the native entry match the spec, or move the original file outside the hooks directory before syncing. On a fresh machine, sync creates the imported handlers in the managed file.
 
-Hooks go to `.github/hooks/agnostic-ai.json` unless `outputs.copilot.hooks-file` overrides the path. Copilot CLI and cloud agent merge every `.github/hooks/*.json` file. Copilot documents 14 events. [Hooks reference](https://docs.github.com/en/copilot/reference/hooks-reference)
+Hooks go to `.github/hooks/agnostic-ai.json` unless `outputs.copilot.hooks-file` overrides the path. Copilot CLI and cloud agent merge every `.github/hooks/*.json` file. Cloud agent uses the hooks file only once it is on the repository's default branch ([cloud agent hooks](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/use-hooks)). Copilot documents 14 events. [Hooks reference](https://docs.github.com/en/copilot/reference/hooks-reference)
 
 With `builtins: [memory]`, a `SessionStart` hook adds the [shared memory](@/docs/memory.md) index to the session. Copilot CLI reads the index from `additionalContext`. VS Code reads it from `hookSpecificOutput.additionalContext` with `hookEventName: "SessionStart"`.
 
