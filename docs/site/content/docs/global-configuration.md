@@ -66,7 +66,7 @@ User specs never merge with project specs. When both exist, each tool decides wh
 - When a file's tiers do not load, `sync --scope user` stops. With `-t`, it warns, skips that file's tiers, and omits the `model` of any spec that names one.
 - [`on-unsupported`](@/docs/configuration-reference.md#on-unsupported) (`warn`, `error`, or `silent`) sets what `sync --scope user` does with a skill line that Claude Code expands and other targets read as plain text ([Claude Code body syntax](@/docs/spec-format/skills.md#claude-code-body-syntax)).
 - Other keys except `version` print a warning and are ignored.
-- A target dropped from the list keeps its synced files and ownership records until you remove them by hand.
+- When you drop a target from the list, the next `sync --scope user` removes its synced agents and skills and their ownership records, also when `--only` names another target. Its instructions file and hook files stay, with their records, until you remove them by hand.
 
 </details>
 
