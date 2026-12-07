@@ -175,3 +175,23 @@ func TestExplainUser_TraeCommandMatchesSync(t *testing.T) {
 		t.Errorf("sync did not write the path explain names: %v", err)
 	}
 }
+
+func TestSyncUser_CommandStateIsRefusedByThePreviousRelease(t *testing.T) {
+	_, source := userAgentTestHome(t)
+	path := filepath.Join(source, "state", "global.json")
+	writeFile(t, path, `{"version":11,"files":[]}`)
+	writeFile(t, filepath.Join(source, "commands", "ship.md"), "---\ndescription: Ship\n---\nGo.\n")
+	if _, warnings, err := runUserAgentTest("--only", "trae"); err != nil {
+		t.Fatalf("sync from a version 11 state: %v\n%s", err, warnings)
+	}
+	state, err := loadUserState(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(state.Commands["trae"]) != 1 {
+		t.Errorf("state lacks trae's command record: %+v", state.Commands)
+	}
+	if _, err := loadUserStateUpTo(path, 11); err == nil {
+		t.Errorf("a release that reads state version 11 accepted this state file")
+	}
+}

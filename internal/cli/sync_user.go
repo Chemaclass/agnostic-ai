@@ -33,8 +33,9 @@ const (
 	// 8 records the permission rules sync wrote; version 9 records the
 	// settings parents sync created; version 10 records the original of
 	// each key a personal field writes, per target and key; version 11
-	// records the reviewer preset sync listed in a permissions file.
-	userStateVersion = 11
+	// records the reviewer preset sync listed in a permissions file;
+	// version 12 records the command files each target placed.
+	userStateVersion = 12
 )
 
 type userSyncOptions struct {
@@ -970,9 +971,9 @@ func userContextBridge(base, body, key string) (path, command, script string, mo
 	return path, path, "#!/bin/sh\nprintf '%s\\n' " + adapters.ShellQuote(payload) + "\n", 0o755
 }
 
-// droppedUserTargets lists the targets whose skills or agents the last
-// run recorded but the home config no longer selects. -t replaces the
-// config for one run, so the caller skips this then.
+// droppedUserTargets lists the targets whose skills, agents or commands
+// the last run recorded but the home config no longer selects. -t
+// replaces the config for one run, so the caller skips this then.
 func droppedUserTargets(old userState, configured []string) []string {
 	var out []string
 	for _, records := range []map[string][]string{old.Skills, old.Agents, old.Commands} {
