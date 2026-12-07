@@ -167,15 +167,7 @@ func UserHookGroups(h spec.Entry, scriptsDir string) (map[string][]any, error) {
 	if doc == nil {
 		return nil, nil
 	}
-	body, err := json.Marshal(doc)
-	if err != nil {
-		return nil, err
-	}
-	var groups map[string][]any
-	if err := json.Unmarshal(body, &groups); err != nil {
-		return nil, err
-	}
-	return groups, nil
+	return emit.UserHookGroups(doc)
 }
 
 // buildHooksWith renders hooks with rewrite turning each spec command into
