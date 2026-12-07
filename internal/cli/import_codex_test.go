@@ -1993,3 +1993,32 @@ func TestImportFromCodex_OnFailureBlockBecomesFailClosed(t *testing.T) {
 		t.Errorf("want failClosed on the command and mcp_tool specs, got %d", blocking)
 	}
 }
+
+func TestImportFromCodex_MCPHeadersHelperEnvVarsRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, ".codex/config.toml"), `[mcp_servers.hh]
+url = "http://127.0.0.1:8080/mcp"
+http_headers_helper = "/usr/local/bin/mcp-headers"
+http_headers_helper_env_vars = ["API_TOKEN"]
+
+[mcp_servers.cleared]
+url = "http://127.0.0.1:8080/other"
+http_headers_helper = "/usr/local/bin/mcp-headers"
+http_headers_helper_env_vars = []
+`)
+	if err := importFromCodex(dir, rootSources()); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{
+		"hh":      "http_headers_helper_env_vars:\n    - API_TOKEN",
+		"cleared": "http_headers_helper_env_vars: []",
+	} {
+		data, err := os.ReadFile(filepath.Join(dir, "mcps", name+".yaml"))
+		if err != nil {
+			t.Fatalf("read %s.yaml: %v", name, err)
+		}
+		if !strings.Contains(string(data), want) {
+			t.Errorf("%s.yaml missing %q:\n%s", name, want, data)
+		}
+	}
+}

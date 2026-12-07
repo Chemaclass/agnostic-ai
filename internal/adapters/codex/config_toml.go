@@ -210,7 +210,7 @@ func writeMCPServers(sb *strings.Builder, mcps []spec.Entry, collectors ...*emit
 		if _, dropped := mcpEnvironmentID(m.Meta); dropped != "" {
 			notes.Project(fmt.Sprintf("codex mcp %s: experimental_environment: %s has no effect, since Codex now reads environment_id, the ID of a configured executor; set environment_id or remove the key", m.Name, dropped))
 		}
-		writeMCPServerTable(sb, m)
+		writeMCPServerTable(sb, m, notes, true)
 	}
 	NoteDroppedMCPFields(mcps, notes)
 }
@@ -245,7 +245,34 @@ func mcpEnvironmentID(meta map[string]any) (id, dropped string) {
 // thinking. A bare, unquoted header for that name is invalid TOML and
 // commonly aborts the whole config parse, taking every other MCP
 // server down with it (#706).
-func writeMCPServerTable(sb *strings.Builder, m spec.Entry) {
+const headersHelperEnvVarsKey = "http_headers_helper_env_vars"
+
+// writeHeadersHelperEnvVars writes the host variables the header helper
+// may read. An empty list is kept: it clears a grant set in a lower
+// layer. Codex honors the key only in a user or administrator entry with
+// the URL and an absolute helper path beside it
+// (developers.openai.com/codex/config-schema.json).
+func writeHeadersHelperEnvVars(sb *strings.Builder, m spec.Entry, notes *emit.Notes, projectEntry bool) {
+	var vars []string
+	switch raw := m.Meta[headersHelperEnvVarsKey].(type) {
+	case []any:
+		vars = append([]string{}, emit.StringSlice(raw)...)
+	case []string:
+		vars = append([]string{}, raw...)
+	default:
+		return
+	}
+	emit.WriteTOMLStringArray(sb, headersHelperEnvVarsKey, vars)
+	if projectEntry {
+		notes.Project(fmt.Sprintf("codex mcp %s: %s is written, but Codex reads it only in a user or administrator entry (~/.codex/config.toml), so a project entry grants the helper nothing", m.Name, headersHelperEnvVarsKey))
+	}
+	helper, _ := m.Meta["http_headers_helper"].(string)
+	if !strings.HasPrefix(helper, "/") && !filepath.IsAbs(helper) {
+		notes.Project(fmt.Sprintf("codex mcp %s: %s needs an absolute http_headers_helper path in the same entry, and %q is not one", m.Name, headersHelperEnvVarsKey, helper))
+	}
+}
+
+func writeMCPServerTable(sb *strings.Builder, m spec.Entry, notes *emit.Notes, projectEntry bool) {
 	sb.WriteString("[mcp_servers." + emit.TOMLKey(m.Name) + "]\n")
 
 	transport, _ := m.Meta["type"].(string)
@@ -256,6 +283,9 @@ func writeMCPServerTable(sb *strings.Builder, m spec.Entry) {
 	case "stdio":
 		emit.WriteTOMLMCPStdioFields(sb, m.Meta)
 		writeCodexMCPEnvVars(sb, m.Meta["env_vars"])
+		if _, set := m.Meta[headersHelperEnvVarsKey]; set {
+			notes.Project(fmt.Sprintf("codex mcp %s: %s is left out, since Codex reads it only on an HTTP server", m.Name, headersHelperEnvVarsKey))
+		}
 		// cwd is documented for codex (and gemini) stdio servers but is
 		// not part of the shared WriteTOMLMCPStdioFields helper: that
 		// helper is also used by OpenHands, which has no cwd support
@@ -282,6 +312,7 @@ func writeMCPServerTable(sb *strings.Builder, m spec.Entry) {
 		if helper, _ := m.Meta["http_headers_helper"].(string); helper != "" {
 			emit.WriteTOMLString(sb, "http_headers_helper", helper)
 		}
+		writeHeadersHelperEnvVars(sb, m, notes, projectEntry)
 		// scopes and oauth_resource authenticate to an MCP HTTP server,
 		// so they land here rather than in writeMCPSharedFields: a
 		// stdio server launches locally and has no HTTP OAuth to
@@ -492,7 +523,7 @@ func (Adapter) UserMCPServerTables(mcps []spec.Entry, collectors ...*emit.Notes)
 			continue
 		}
 		var sb strings.Builder
-		writeMCPServerTable(&sb, m)
+		writeMCPServerTable(&sb, m, emit.FirstNotes(collectors), false)
 		out[m.Name] = sb.String()
 	}
 	return out

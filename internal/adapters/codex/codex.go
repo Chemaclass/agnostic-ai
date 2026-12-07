@@ -40,8 +40,10 @@
 // `mcp_servers.<id>.enabled: boolean`, not `disabled`), the one target
 // where this field genuinely works. Stdio servers also accept `cwd`
 // (working directory, part of the cross-tool MCP spec); http servers
-// accept `auth` (`oauth` | `chatgpt`) and `http_headers_helper`
-// ("Supported only for locally connected HTTP MCP servers"), read
+// accept `auth` (`oauth` | `chatgpt`), `http_headers_helper`
+// ("Supported only for locally connected HTTP MCP servers") and its
+// `http_headers_helper_env_vars` list (read by Codex only in a user or
+// administrator entry; the empty list is kept), read
 // verbatim from the spec's top-level fields the same way
 // `bearer_token_env_var` already is. `enabled_tools` and
 // `disabled_tools` carry no transport restriction and pass through on
