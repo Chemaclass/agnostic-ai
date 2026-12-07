@@ -224,3 +224,26 @@ func TestSyncUser_HooksFileNullIsAParseError(t *testing.T) {
 		})
 	}
 }
+
+func TestSyncUser_HooksRefuseNonListEventAndNonObjectHooks(t *testing.T) {
+	for name, tc := range map[string]struct{ target, original, spec string }{
+		"factory event": {"factory", "{\"PreToolUse\": {\"note\": \"not a list\"}}\n", guardSpec},
+		"trae hooks":    {"trae", "{\"version\": 1, \"hooks\": []}\n", "name: start\nevent: SessionStart\ncommand: echo hi\n"},
+		"trae event":    {"trae", "{\"version\": 1, \"hooks\": {\"SessionStart\": \"mine\"}}\n", "name: start\nevent: SessionStart\ncommand: echo hi\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			home, source := userAgentTestHome(t)
+			file := filepath.Join(home, "."+tc.target, "hooks.json")
+			writeFile(t, file, tc.original)
+			writeFile(t, filepath.Join(source, "scripts", "guard.sh"), "#!/bin/sh\nexit 0\n")
+			writeFile(t, filepath.Join(source, "hooks", "start.yaml"), tc.spec)
+			_, warnings, err := runUserAgentTest("--only", tc.target)
+			if err == nil || !strings.Contains(err.Error(), file) {
+				t.Errorf("want an error naming %s, got %v\n%s", file, err, warnings)
+			}
+			if data, _ := os.ReadFile(file); string(data) != tc.original {
+				t.Errorf("file changed:\n%s", data)
+			}
+		})
+	}
+}

@@ -468,6 +468,14 @@ func (f *userHooksFile) placeHooks(planned []plannedUserHook) (told bool, err er
 	// a hook the user wrote stays exactly as written. Either way the
 	// source hook is in the file.
 	place := func(event string, item, plain any) error {
+		if _, isObject := f.rawHooks.(map[string]any); f.hadHooks && f.rawHooks != nil && !isObject {
+			return fmt.Errorf("%s: hooks is not an object, so sync cannot add its entries; make it an object, then sync", f.path)
+		}
+		if value, ok := hooks[event]; ok && value != nil {
+			if _, isList := value.([]any); !isList {
+				return fmt.Errorf("%s: the %s hooks are not a list, so sync cannot add its entries; make it a list, then sync", f.path, event)
+			}
+		}
 		for _, want := range []any{item, plain} {
 			var satisfied bool
 			if unrecorded[event], satisfied = removeEqual(unrecorded[event], jsonRoundTrip(want)); satisfied {
