@@ -108,7 +108,7 @@ func buildHooksInto(notes *emit.Notes, hooks []spec.Entry, scriptDirs ...string)
 
 func buildHooksWith(notes *emit.Notes, hooks []spec.Entry, rewrite func(string, map[string]any) string, rewriteBare func(string) string) *hooksDoc {
 	var groups emit.HookGroups[string, hookAction]
-	var invalidOnFailure, misplacedOnFailure int
+	var invalidOnFailure, misplacedOnFailure, misplacedFailClosed int
 	for _, hook := range hooks {
 		event, _ := hook.Meta["event"].(string)
 		commands := emit.HookCommands(hook.Meta["command"])
@@ -126,6 +126,14 @@ func buildHooksWith(notes *emit.Notes, hooks []spec.Entry, rewrite func(string, 
 			misplacedOnFailure++
 			onFailure = ""
 		}
+		if emit.HookBoolMeta(hook.Meta, "failClosed") {
+			switch {
+			case event != "PreToolUse":
+				misplacedFailClosed++
+			case onFailure == "" && native["on_failure"] == nil:
+				onFailure = "block"
+			}
+		}
 		args := emit.HookArgs(target, hook.Meta)
 		for _, command := range commands {
 			// Goose runs every command with `sh -c`, Windows included.
@@ -140,6 +148,8 @@ func buildHooksWith(notes *emit.Notes, hooks []spec.Entry, rewrite func(string, 
 	notes.FieldNoOp(target, spec.KindHook, "x-goose.on_failure", invalidOnFailure,
 		"Goose accepts only allow or block")
 	notes.FieldNoOp(target, spec.KindHook, "x-goose.on_failure", misplacedOnFailure,
+		"Goose reads the failure policy only on PreToolUse")
+	notes.FieldNoOp(target, spec.KindHook, "failClosed", misplacedFailClosed,
 		"Goose reads the failure policy only on PreToolUse")
 	order, events := emit.OrderedHookGroups(groups, hookLifecycle, cmp.Compare[string], func(matcher string, handlers []hookAction) hookGroup {
 		return hookGroup{Matcher: matcher, Hooks: handlers}

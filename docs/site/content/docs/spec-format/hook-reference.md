@@ -207,10 +207,10 @@ Written only where the tool's schema defines them:
 - `commandWindows`: Codex, Copilot.
 - `additionalContextLimit`: Codex.
 - `loop_limit`: Cursor, Trae.
-- `failClosed`: Claude Code 2.1.295+ for command and HTTP handlers and 2.1.328+ for MCP-tool handlers, Cursor, Factory, Codex 0.173.0+ and Qwen Code 0.29.4+ (all as `onFailure: "block"`), and Grok Build 1.0.71+ (as `failClosed: true`). See [Claude Code handler limits](@/docs/targets/claude-reference.md#hook-mappings).
+- `failClosed`: Claude Code 2.1.295+ for command and HTTP handlers and 2.1.328+ for MCP-tool handlers, Cursor, Factory, Codex 0.173.0+ and Qwen Code 0.29.4+ (all as `onFailure: "block"`), Grok Build 1.0.71+ (as `failClosed: true`), and Goose (as `on_failure: block`, `PreToolUse` only; `Stop` stays fail-open). See [Claude Code handler limits](@/docs/targets/claude-reference.md#hook-mappings).
   - `true` blocks on hook failure or timeout. For command hooks, failure includes a missing executable or an exit code other than 0 or 2. Cursor also blocks on exit 0 with no output. Claude Code treats HTTP connection errors, non-2xx responses, disconnected MCP servers, tool errors and invalid output as failures. [Claude Code failure handling](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails)
-  - Events each tool ignores: [Claude Code hook mappings](@/docs/targets/claude-reference.md#hook-mappings), [Factory hooks](@/docs/targets/factory-reference.md#hooks), [Codex](@/docs/targets/codex-reference.md#hook-mappings-and-trust), [Qwen Code](@/docs/targets/qwen-reference.md#hooks), [Grok](@/docs/targets/grok-reference.md#hooks). Sync leaves the key out and prints a note where the tool ignores it.
-- Goose: `x-goose.on_failure`.
+  - Events each tool ignores: [Claude Code hook mappings](@/docs/targets/claude-reference.md#hook-mappings), [Factory hooks](@/docs/targets/factory-reference.md#hooks), [Codex](@/docs/targets/codex-reference.md#hook-mappings-and-trust), [Qwen Code](@/docs/targets/qwen-reference.md#hooks), [Grok](@/docs/targets/grok-reference.md#hooks), [Goose](@/docs/targets/goose-reference.md#hooks). Sync leaves the key out and prints a note where the tool ignores it.
+- Goose: `x-goose.on_failure` overrides the value `failClosed` writes.
 - Factory: `x-factory.commandRegex` (a regex filter on the group), `x-factory.preserveRiskLevel` and `x-factory.onFailure` (per entry).
 - Kiro: `x-kiro.action`.
 - Gemini: `x-gemini.hooks`, `x-gemini.sequential`, `x-gemini.name`, `x-gemini.env`.
