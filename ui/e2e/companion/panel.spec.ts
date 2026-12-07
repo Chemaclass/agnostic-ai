@@ -697,26 +697,26 @@ test('a refused rename keeps the typed name in focus and says why', async ({ pag
   await expect(row(page, 'Plan the sync dry run')).toBeVisible()
 })
 
-test('a rename stops at 120 characters, and a longer name gets the server\'s refusal', async ({ page }) => {
+test('a rename accepts 120 emoji and keeps a longer draft for editing', async ({ page }) => {
   await openPanel(page)
   const target = row(page, 'Plan the sync dry run')
   await target.click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Rename…' }).click()
   const field = page.getByLabel('New name')
+  const emoji = String.fromCodePoint(0x1f642)
+  const tooLong = emoji.repeat(121)
   await field.fill('')
-  await field.pressSequentially('x'.repeat(125))
-  await expect(field).toHaveValue('x'.repeat(120))
-
-  await field.evaluate((input: HTMLInputElement) => input.removeAttribute('maxlength'))
-  await field.fill('y'.repeat(121))
+  await page.keyboard.insertText(tooLong)
+  await expect(field).toHaveValue(tooLong)
   await field.press('Enter')
   await expect(page.getByText('the name is longer than 120 characters')).toBeVisible()
   await expect(field).toBeFocused()
-  await expect(field).toHaveValue('y'.repeat(121))
+  await expect(field).toHaveValue(tooLong)
 
-  await field.fill('z'.repeat(120))
+  const title = emoji.repeat(120)
+  await field.fill(title)
   await field.press('Enter')
-  await expect(row(page, 'z'.repeat(120))).toHaveCount(1)
+  await expect(row(page, title)).toHaveCount(1)
 })
 
 const completeButton = (target: Locator) => target.getByRole('button', { name: /^Mark complete,/ })
@@ -838,6 +838,18 @@ test('the version notice shows its command to select and copy', async ({ page, c
   await note.getByRole('button', { name: 'Copy install command' }).click()
   await expect(page.locator('#toast')).toHaveText('Copied agnostic-ai companion install. Paste it in a terminal.')
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('agnostic-ai companion install')
+})
+
+test('a refresh keeps the version command selected for manual copying', async ({ page }) => {
+  await page.clock.install()
+  await openPanel(page, 'version-note')
+  const command = page.locator('#note-command')
+  await command.evaluate((element) => {
+    window.getSelection()!.selectAllChildren(element)
+  })
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('agnostic-ai companion install')
+  await page.clock.fastForward(31_000)
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('agnostic-ai companion install')
 })
 
 test('a refused copy of the version notice command says to select it by hand', async ({ page }) => {

@@ -814,7 +814,6 @@ function renameField(conversation, renaming) {
   input.dataset.control = 'rename'
   input.type = 'text'
   input.value = renaming.draft
-  input.maxLength = 120
   input.spellcheck = false
   input.autocomplete = 'off'
   input.setAttribute('aria-label', 'New name')
@@ -987,11 +986,11 @@ function draw({ force } = { force: false }) {
   // What could not be read comes first, then what the companion and the server have to say.
   // A cloud that is missing is not a problem with the list: it gets a quiet line under the rows.
   const said = state.problem ?? state.note ?? view?.marksNote ?? ''
-  const command = said === state.note ? state.noteCommand : undefined
+  const command = state.problem == null ? state.noteCommand ?? '' : ''
   note.hidden = said === ''
-  noteText.textContent = said
+  if (noteText.textContent !== said) noteText.textContent = said
   noteCommand.hidden = noteCopy.hidden = !command
-  noteCommand.textContent = command ?? ''
+  if (noteCommand.textContent !== command) noteCommand.textContent = command
   // A note longer than its box scrolls, so the keys must reach it too.
   if (note.scrollHeight > note.clientHeight) note.tabIndex = 0
   else note.removeAttribute('tabindex')
