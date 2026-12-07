@@ -110,6 +110,19 @@ Portable `permissions` are merged into `.devin/config.json`, the committed proje
 
   For a tracked, hand-written, or unmanaged file, sync skips only this grant and reports the permission to add by hand. It keeps that permission once you add it.
 
+### Third-party reads
+
+Devin CLI imports other tools' files unless `read_config_from` says otherwise. With the key unset, all imports are on ([import page](https://docs.devin.ai/cli/reference/configuration/read-config-from.md)).
+
+- **Claude Code**: `CLAUDE.md`, `.claude/skills/**/SKILL.md`, `.mcp.json`, and `.claude/settings.json` (including its hooks, per the [hooks page](https://docs.devin.ai/cli/extensibility/hooks/overview.md)).
+- **Cursor**: `.cursor/rules/*.md`, `.cursor/rules/*.mdc`, and `.cursor/mcp.json`.
+- **Codex, Copilot, Kiro**: skills from each tool's own folder, such as `.codex/skills/`.
+- **OpenCode, Zed**: MCP servers.
+
+A project that selects `windsurf` with one of these tools can reach Devin from two files, for example `.mcp.json` and `.devin/mcp_config.json`. Devin documents no rule for duplicates, and the value of `${CLAUDE_PROJECT_DIR}` in a Claude hook under Devin is not documented either. Run `/hooks` in Devin to see which hooks it loaded.
+
+To stop an import, set `read_config_from.<tool>: false` in `.devin/config.json` through `x-windsurf` on a settings spec. `read_config_from.cloud` is read only from your user config.
+
 ### Workflows
 
 `outputs.windsurf.workflows-dir` writes nothing. It only prints a warning about moving to skills. `.devin/agents/<name>.md` is written either way.
