@@ -2,5 +2,5 @@
 # checked by `make size-growth-check` in CI. The number counts only while the
 # pull request edits this file; otherwise the allowance is 16384 bytes.
 # A pull request that needs more sets the bytes here and says why in a comment above them.
-# 2026-12-07 target audit fixes (#4908): fourteen findings in one change. New code: the user-level hooks files for Factory and Trae, MCP reference forms for Augment and Copilot with a second form for `.vscode/mcp.json`, two lint rules (Gemini agent names, Qoder size caps), and sync notes for Goose, Qwen Code, Antigravity, Codex, Trae and Warp. No new dependency. Measured 49152 in CI, plus one 4096 byte page.
-53248
+# Trae user-level commands (#4886): sync --scope user reads a home commands/ folder and writes ~/.trae/commands/<name>.md, with ownership records per target, dropped-field notes and explain output for them. No new dependency. Measured 24576, plus one 4096 byte page.
+28672
