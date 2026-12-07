@@ -222,13 +222,14 @@ func (p *userPlan) sweepOwnedSurfaces() {
 		next.Files = removePaths(next.Files, old.Agents[target])
 		next.Files = removePaths(next.Files, old.Skills[target])
 		next.Files = removePaths(next.Files, old.HookFiles[target])
+		claimed := p.claimedByOthers(target)
 		for _, tree := range g.trees(p.home) {
 			// A state without per-target skill records predates them,
 			// so its skills tree is swept whole, as before.
 			if old.Skills != nil && g.skills != "" && tree == g.path(p.home, g.skills) {
 				continue
 			}
-			next.Files = removePathPrefix(next.Files, tree+string(filepath.Separator))
+			next.Files = removePathPrefix(next.Files, tree+string(filepath.Separator), claimed)
 		}
 		next.Files = removePaths(next.Files, g.filesForOS(p.home, p.platform))
 	}
@@ -236,6 +237,24 @@ func (p *userPlan) sweepOwnedSurfaces() {
 		next.Files = removePaths(next.Files, old.Agents[target])
 		next.Files = removePaths(next.Files, old.Skills[target])
 	}
+}
+
+// claimedByOthers returns the files another target records or always
+// writes. A config folder variable can place them inside one of target's
+// folders, and the prefix sweep must not take them.
+func (p *userPlan) claimedByOthers(target string) map[string]bool {
+	claimed := map[string]bool{}
+	for other, g := range userTargets {
+		if other == target {
+			continue
+		}
+		for _, paths := range [][]string{p.old.Agents[other], p.old.Skills[other], p.old.HookFiles[other], g.filesForOS(p.home, p.platform)} {
+			for _, path := range paths {
+				claimed[path] = true
+			}
+		}
+	}
+	return claimed
 }
 
 // guardRemoval records a file this run removes as the plan read it, so a
