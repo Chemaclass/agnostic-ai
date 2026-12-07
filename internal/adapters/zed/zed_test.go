@@ -420,7 +420,7 @@ func TestEmit_TasksSkipsHooksWithoutCommand(t *testing.T) {
 }
 
 // zed.dev/docs/tasks documents optional cwd/env/shell/reveal/hide/save/
-// allow_concurrent_runs/use_new_terminal/tags/reevaluate_context
+// allow_concurrent_runs/use_new_terminal/tags/show_summary/show_command
 // alongside label/command/args. None of them are cross-tool hook
 // fields, so they pass through under `x-zed`. See #539.
 func TestEmit_TasksEmitsXZedFields(t *testing.T) {

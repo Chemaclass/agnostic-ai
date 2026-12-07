@@ -76,7 +76,7 @@ With `outputs.zed.tasks-file` set, hooks become [Zed Tasks](https://zed.dev/docs
 - Since Zed 1.28.1, that task is skipped in [restricted mode](https://zed.dev/docs/worktree-trust). Trust the project first.
 - Other tasks import as `OnDemand` (command palette).
 - Sync controls `label`, `command`, `args`, and `hooks`. Adding `create_worktree` keeps other hook names.
-- `x-zed` sets other fields: `cwd`, `env`, `shell`, `reveal`, `hide`, `save`, `allow_concurrent_runs`, `use_new_terminal`, `tags`, `reevaluate_context`.
+- `x-zed` sets other fields: `cwd`, `env`, `shell`, `reveal`, `hide`, `save`, `allow_concurrent_runs`, `use_new_terminal`, `tags`, `show_summary`, `show_command`.
 
 ## Config keys
 

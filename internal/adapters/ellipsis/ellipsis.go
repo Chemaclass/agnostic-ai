@@ -15,8 +15,9 @@
 // on a settings spec and are copied as written. Nothing is inferred: no
 // reviewer means no file, and no `combine` block means Ellipsis' own
 // combine agent, which approves unless a comment it posts has a severity
-// and a confidence of 4 or 5 (ellipsis.dev/docs/code-review). An `output`
-// block, which `combine` replaced, still syncs but does nothing.
+// and a confidence of 4 or 5, or its request for changes on an earlier
+// push still holds (ellipsis.dev/docs/code-review). An `output` block,
+// which `combine` replaced, still syncs but does nothing.
 //
 // Ellipsis starts a session from an environment file under
 // `.ellipsis/environments/`: "the repositories, setup scripts,

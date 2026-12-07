@@ -128,6 +128,8 @@ For dependencies and services in remote sessions, see [environment files and UI 
 
 Cursor, Copilot, and Trae can read `.claude/settings.json` beside their own hooks, so a shared hook can run twice. Cursor reads it by default, Trae only on opt-in, and Copilot has no switch. Fixes: [Cursor](@/docs/targets/cursor-reference.md#third-party-reads), [Copilot](@/docs/targets/copilot-reference.md#hooks), [Trae](@/docs/targets/trae.md).
 
+Devin (Windsurf) also reads `.claude/settings.json` hooks by default, along with other tools' rules, skills, and MCP files. Turn the Claude Code import off with `read_config_from.claude: false`; each tool has its own switch. See [Third-party reads](@/docs/targets/windsurf-reference.md#third-party-reads).
+
 <details>
 <summary>Hook differences between tools</summary>
 
@@ -136,6 +138,10 @@ Cursor, Copilot, and Trae can read `.claude/settings.json` beside their own hook
 - Event names, matcher names, timeout units, and failure behavior differ. Use [portable events](@/docs/spec-format/hook-reference.md#portable-events) where supported, and test the native event before relying on a guard.
 
 </details>
+
+### Rules read through another tool
+
+Amp includes `.claude/rules/` beside `AGENTS.md`, so a rule synced to both `claude` and `amp` reaches Amp twice. See [Amp rules](@/docs/targets/amp-reference.md#rules).
 
 ## Related
 

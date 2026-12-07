@@ -19,7 +19,7 @@ config-keys = "@/docs/targets/codebuddy-reference.md#config-keys"
 
 ## Fields and limits {#fields-and-limits .legacy-anchor}
 
-Use `codebuddy` for Tencent's CodeBuddy Code CLI. It follows the [official CLI documentation](https://www.codebuddy.ai/docs/cli/installation) and npm package `@tencent-ai/codebuddy-code` 2.179.3.
+Use `codebuddy` for Tencent's CodeBuddy Code CLI. It follows the [official CLI documentation](https://www.codebuddy.ai/docs/cli/installation) and npm package `@tencent-ai/codebuddy-code` 2.189.0.
 
 It is not in the default targets. Select it with `targets: [codebuddy]`, because native agent names reject digits and scoped or empty agent tool lists cannot be represented.
 

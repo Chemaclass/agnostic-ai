@@ -50,7 +50,7 @@ func importFromZed(root string, src config.Sources) error {
 // fields. Any other documented Zed Task field (zed.dev/docs/tasks:
 // `cwd`, `env`, `shell`, `reveal`, `hide`, `save`,
 // `allow_concurrent_runs`, `use_new_terminal`, `tags`,
-// `reevaluate_context`) is preserved under `x-zed` so a sync -> import
+// `show_summary`, `show_command`) is preserved under `x-zed` so a sync -> import
 // -> sync cycle does not silently drop it (#539).
 var zedTaskTopLevel = map[string]bool{"label": true, "command": true, "args": true}
 

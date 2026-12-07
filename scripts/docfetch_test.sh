@@ -77,8 +77,8 @@ function test_resolve_urls_expands_directory_relative_shorthand() {
 function test_resolve_urls_reads_both_sides_of_an_and_joiner() {
   local out
   out=$(resolve_urls qoder)
-  assert_contains "https://docs.qoder.com/release-notes/qoder-cli.md" "$out"
-  assert_contains "https://docs.qoder.com/release-notes/desktop.md" "$out"
+  assert_contains "https://changelog.qoder.com/cli.md" "$out"
+  assert_contains "https://changelog.qoder.com/ide.md" "$out"
 }
 
 function test_resolve_urls_ignores_parenthesised_commentary() {
