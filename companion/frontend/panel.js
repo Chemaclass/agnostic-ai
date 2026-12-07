@@ -2060,6 +2060,14 @@ function closeRowMenu() {
   rowMenuFor = undefined
 }
 
+/** Closes the menu and gives the keys back to its row, or to the search when the row left the list. */
+function leaveRowMenu() {
+  const row = rowMenuFor && document.getElementById(rowId(keyOf(rowMenuFor)))
+  closeRowMenu()
+  if (row) row.focus()
+  else queryInput.focus()
+}
+
 /** The row as the latest list has it, while it still offers `item`; undefined otherwise. */
 function rowMenuTarget(item) {
   if (!rowMenuFor) return undefined
@@ -2232,12 +2240,18 @@ list.addEventListener('scroll', () => {
   if (!rowMenu.hidden) closeRowMenu()
 })
 rowMenu.addEventListener('keydown', (event) => {
-  const step = KEY_STEPS[event.key]
-  if (step === undefined) return
-  event.preventDefault()
+  if (event.key === 'Tab') {
+    event.preventDefault()
+    leaveRowMenu()
+    return
+  }
   const items = [...rowMenu.querySelectorAll('.menu-item')].filter((item) => !item.hidden)
   const at = items.indexOf(document.activeElement)
-  items[(at + step + items.length) % items.length].focus()
+  const step = KEY_STEPS[event.key]
+  const to = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : step === undefined ? undefined : (at + step + items.length) % items.length
+  if (to === undefined) return
+  event.preventDefault()
+  items[to].focus()
 })
 
 const confirmations = confirmPanel({
@@ -2382,7 +2396,7 @@ document.addEventListener('keydown', (event) => {
       'delete-confirm': confirmations.closeDeleteConfirm,
       'stop-shell': confirmations.closeStopShell,
       'stop-session': confirmations.closeStopSession,
-      'row-menu': closeRowMenu,
+      'row-menu': leaveRowMenu,
       rename: escapeRename,
       settings: () => {
         settingsPanel.close()
