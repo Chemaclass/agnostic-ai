@@ -165,6 +165,21 @@ body {
   max-height: calc(8.4em + 16px);
   overflow-y: auto;
   overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.note-text {
+  margin: 0;
+}
+
+.note .notice-command {
+  display: block;
+}
+
+.note .notice-command,
+.note .notice-actions {
+  margin-top: 6px;
 }
 
 /* Why the last open failed, until dismissed or the next open */
@@ -600,6 +615,7 @@ body {
 .approvals-chip[hidden],
 .tooltip[hidden],
 .note[hidden],
+.note [hidden],
 .notice[hidden],
 .notice [hidden],
 .toast[hidden] {

@@ -801,6 +801,40 @@ test('a long list error scrolls inside its note and leaves the footer and Settin
   await expect(page.locator('#menu')).toBeVisible()
 })
 
+test('the version notice shows its command to select and copy', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await openPanel(page, 'version-note')
+  const note = page.locator('#note')
+  await expect(note.getByRole('status')).toHaveText('This companion was built for agnostic-ai 0.80.0 and 0.81.0 is installed. Run this in a terminal to update the companion.')
+  await expect(note).toHaveCSS('user-select', 'text')
+  const command = note.locator('code')
+  await expect(command).toHaveText('agnostic-ai companion install')
+  await expect(command).toHaveClass('notice-command')
+  await expect(command).toHaveCSS('user-select', 'text')
+
+  await note.getByRole('button', { name: 'Copy install command' }).click()
+  await expect(page.locator('#toast')).toHaveText('Copied agnostic-ai companion install. Paste it in a terminal.')
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('agnostic-ai companion install')
+})
+
+test('a refused copy of the version notice command says to select it by hand', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('Permission denied')) } })
+  })
+  await openPanel(page, 'version-note')
+  await page.locator('#note').getByRole('button', { name: 'Copy install command' }).click()
+  await expect(page.locator('#toast')).toHaveText('Could not copy it. Select the command above and copy it by hand.')
+})
+
+test('a list problem has no command to copy', async ({ page }) => {
+  await page.request.post('/dev/fixture', { data: { name: 'list-failure' } })
+  await page.goto('/panel.html')
+  const note = page.locator('#note')
+  await expect(note.getByRole('status')).toHaveText('agnostic-ai serve stopped before it listened: address already in use. Trying again.')
+  await expect(note.locator('code')).toBeHidden()
+  await expect(note.getByRole('button')).toBeHidden()
+})
+
 test('first-page pins include old chats, keep their child rows, and respect filters', async ({ page }) => {
   await openPanel(page, 'pins')
   const old = row(page, 'Cut the 1.0 release')

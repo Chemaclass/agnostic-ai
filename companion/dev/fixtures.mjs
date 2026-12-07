@@ -295,7 +295,7 @@ function needsReasons(now) {
 
 /**
  * Each fixture is a list plus the ways its calls fail:
- * listProblem (the list cannot be read), cloudNote, marksNote, note (from the companion itself),
+ * listProblem (the list cannot be read), cloudNote, marksNote, note (from the companion itself) with its noteCommand,
  * markProblem, renameProblem, deleteProblem, deleteNote (deleted, with something left to tidy),
  * openProblem (a conversation that did not open) with its openCommand,
  * sendProblem (the send call fails), unsent (nothing was typed and the conversation was not switched to),
@@ -822,7 +822,8 @@ export const FIXTURES = {
     label: 'Version mismatch',
     conversations: mixed,
     update: { state: 'unavailable', current: '0.80.0' },
-    note: 'This companion was built for agnostic-ai 0.80.0 and 0.81.0 is installed. Run: agnostic-ai companion install',
+    note: 'This companion was built for agnostic-ai 0.80.0 and 0.81.0 is installed. Run this in a terminal to update the companion.',
+    noteCommand: 'agnostic-ai companion install',
   },
   'slow-search': {
     label: 'Slow search for "release"',

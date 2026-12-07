@@ -255,18 +255,21 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 // note from the companion itself when it has one, and the version of the
 // list held when it was asked, which the list event names too.
 type inboxReply struct {
-	View              json.RawMessage `json:"view"`
-	Note              string          `json:"note,omitempty"`
-	Version           string          `json:"version,omitempty"`
-	ConfigRoot        string          `json:"configRoot,omitempty"`
-	MailboxNativeCopy bool            `json:"mailboxNativeCopy,omitempty"`
+	View json.RawMessage `json:"view"`
+	Note string          `json:"note,omitempty"`
+	// NoteCommand is the terminal command the note asks for, shown apart so it can be copied.
+	NoteCommand       string `json:"noteCommand,omitempty"`
+	Version           string `json:"version,omitempty"`
+	ConfigRoot        string `json:"configRoot,omitempty"`
+	MailboxNativeCopy bool   `json:"mailboxNativeCopy,omitempty"`
 }
 
 func (in *inbox) listReply(ctx context.Context, view json.RawMessage, version string) inboxReply {
 	health := in.server.runningHealth(ctx)
 	reply := inboxReply{View: view, Version: version, ConfigRoot: health.Root, MailboxNativeCopy: in.writeClipboard != nil}
 	if in.builtFor != "" && health.Version != "" && in.builtFor != health.Version {
-		reply.Note = "This companion was built for agnostic-ai " + in.builtFor + " and " + health.Version + " is installed. Run: agnostic-ai companion install"
+		reply.Note = "This companion was built for agnostic-ai " + in.builtFor + " and " + health.Version + " is installed. Run this in a terminal to update the companion."
+		reply.NoteCommand = "agnostic-ai companion install"
 	}
 	return reply
 }

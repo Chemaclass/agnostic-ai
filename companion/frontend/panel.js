@@ -17,6 +17,9 @@ const card = document.getElementById('card')
 const queryInput = document.getElementById('query')
 const clearButton = document.getElementById('clear')
 const note = document.getElementById('note')
+const noteText = document.getElementById('note-text')
+const noteCommand = document.getElementById('note-command')
+const noteCopy = document.getElementById('note-copy')
 const notice = document.getElementById('notice')
 const noticeMessage = document.getElementById('notice-message')
 const noticeAbout = document.getElementById('notice-about')
@@ -74,6 +77,7 @@ const state = {
   problem: undefined,
   /** What the companion itself has to say, such as a version mismatch. */
   note: undefined,
+  noteCommand: undefined,
   /** Why the last open failed, as {message, command?}; shown until dismissed or the next open. */
   openFailure: undefined,
   /** The panel comes back from a failed open: the highlight stays on its row. */
@@ -982,8 +986,11 @@ function draw({ force } = { force: false }) {
   // What could not be read comes first, then what the companion and the server have to say.
   // A cloud that is missing is not a problem with the list: it gets a quiet line under the rows.
   const said = state.problem ?? state.note ?? view?.marksNote ?? ''
+  const command = said === state.note ? state.noteCommand : undefined
   note.hidden = said === ''
-  note.textContent = said
+  noteText.textContent = said
+  noteCommand.hidden = noteCopy.hidden = !command
+  noteCommand.textContent = command ?? ''
   // A note longer than its box scrolls, so the keys must reach it too.
   if (note.scrollHeight > note.clientHeight) note.tabIndex = 0
   else note.removeAttribute('tabindex')
@@ -1501,6 +1508,7 @@ function show(reply, problem) {
   state.view = reply?.view
   if (state.recentUnpin && (!state.view || state.query !== '' || reply.version !== state.recentUnpin.version)) state.recentUnpin = undefined
   state.note = reply?.note
+  state.noteCommand = reply?.noteCommand
   // A stop's line stays for the list it made, or the first list after it when the answer named none.
   for (const [shell, stop] of state.shellStops) {
     if (stop.stopping) continue
@@ -1855,6 +1863,18 @@ noticeCopy.addEventListener('click', async () => {
   if (state.openFailure !== failure) return
   if (copied) sayCopied('Copied. Paste it in a terminal.', false)
   else sayCopied('Could not copy it. Select the command above and copy it by hand.', true)
+})
+
+noteCopy.addEventListener('click', async () => {
+  const command = noteCommand.textContent
+  if (!command) return
+  try {
+    await navigator.clipboard.writeText(command)
+  } catch {
+    say('Could not copy it. Select the command above and copy it by hand.', 'error')
+    return
+  }
+  say(`Copied ${command}. Paste it in a terminal.`)
 })
 
 document.getElementById('notice-dismiss').addEventListener('click', () => {

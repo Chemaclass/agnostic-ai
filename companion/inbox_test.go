@@ -208,8 +208,21 @@ func TestInbox_SaysWhenItWasBuiltForAnotherRelease(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &reply); err != nil {
 		t.Fatal(err)
 	}
-	if reply.Note != "This companion was built for agnostic-ai 1.2.0 and 1.2.3 is installed. Run: agnostic-ai companion install" {
+	if reply.Note != "This companion was built for agnostic-ai 1.2.0 and 1.2.3 is installed. Run this in a terminal to update the companion." {
 		t.Errorf("note = %q", reply.Note)
+	}
+	if reply.NoteCommand != "agnostic-ai companion install" {
+		t.Errorf("note command = %q", reply.NoteCommand)
+	}
+}
+
+func TestInbox_SendsNoNoteCommandWhenTheVersionsMatch(t *testing.T) {
+	in, _ := connected(t, &fakeAgnosticAI{})
+
+	_, body := getInbox(t, in, "")
+
+	if strings.Contains(body, `"note`) {
+		t.Errorf("list = %s; want no note and no command", body)
 	}
 }
 
