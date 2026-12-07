@@ -47,7 +47,7 @@ Sync always writes `description`, `globs`, and `alwaysApply` (Cursor's `.mdc` fi
 
 ### Commands
 
-[Slash-commands docs](https://docs.trae.ai/ide/slash-commands). Frontmatter is only `name` and `description` (the documented fields). The body is the prompt. Trae reads commands up to 3 levels deep. Sync writes them flat.
+[Slash-commands docs](https://docs.trae.ai/ide/slash-commands). Frontmatter is only `name` and `description` (the documented fields). The body is the prompt. Trae reads commands up to 3 levels deep. Sync writes them flat. `sync --scope user` writes home command specs to `~/.trae/commands/<name>.md` in the same format, removes only files it wrote, and stops on a hand-written file with the same name.
 
 ### MCP servers
 

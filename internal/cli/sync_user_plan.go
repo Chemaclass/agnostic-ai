@@ -64,7 +64,7 @@ func runUserPlan(home, source string, targets, configured, dropped []string, int
 	}
 	p.carryOverState()
 	p.sweepOwnedSurfaces()
-	if err := p.eachTarget(p.planAgents, p.planInstructions, p.planRules, p.planSkills, p.planHookFiles, p.planJSONHooks); err != nil {
+	if err := p.eachTarget(p.planAgents, p.planInstructions, p.planRules, p.planSkills, p.planCommands, p.planHookFiles, p.planJSONHooks); err != nil {
 		return p, err
 	}
 	// User settings and MCP servers merge last: a file may also hold
@@ -135,7 +135,7 @@ func (p *userPlan) showsHooks(target string) {
 }
 
 func newUserPlan(home, source, platform string, targets []string, intro []byte, b spec.Bundle, old userState, agentErr func(string, error) error, warn io.Writer, onUnsupported string) *userPlan {
-	next := userState{TOMLArrays: maps.Clone(old.TOMLArrays), HookPaths: maps.Clone(old.HookPaths), Version: userStateVersion, Files: append([]string(nil), old.Files...), Hooks: map[string]map[string][]any{}, Agents: map[string][]string{}, Skills: map[string][]string{}, HookFiles: map[string][]string{}, AgentEfforts: map[string]map[string]string{}, Settings: map[string]map[string]any{}, PermissionRules: map[string]map[string][]string{}, SettingsOriginals: map[string]map[string]userSettingOriginal{}, SettingsParents: map[string][]string{}, MCP: map[string]map[string]any{}, SettingsPaths: map[string]string{}, MCPPaths: map[string]string{}, ReviewPolicies: map[string]userReviewPolicy{}, Created: slices.Clone(old.Created)}
+	next := userState{TOMLArrays: maps.Clone(old.TOMLArrays), HookPaths: maps.Clone(old.HookPaths), Version: userStateVersion, Files: append([]string(nil), old.Files...), Hooks: map[string]map[string][]any{}, Agents: map[string][]string{}, Skills: map[string][]string{}, Commands: map[string][]string{}, HookFiles: map[string][]string{}, AgentEfforts: map[string]map[string]string{}, Settings: map[string]map[string]any{}, PermissionRules: map[string]map[string][]string{}, SettingsOriginals: map[string]map[string]userSettingOriginal{}, SettingsParents: map[string][]string{}, MCP: map[string]map[string]any{}, SettingsPaths: map[string]string{}, MCPPaths: map[string]string{}, ReviewPolicies: map[string]userReviewPolicy{}, Created: slices.Clone(old.Created)}
 	if next.TOMLArrays == nil {
 		next.TOMLArrays = map[string]map[string]tomlArrayLayout{}
 	}
@@ -185,6 +185,7 @@ func (p *userPlan) carryOverState() {
 	old, next, targets := p.old, &p.next, p.targets
 	keepUnselected(next.Agents, old.Agents, targets, copyPaths)
 	keepUnselected(next.Skills, old.Skills, targets, copyPaths)
+	keepUnselected(next.Commands, old.Commands, targets, copyPaths)
 	keepUnselected(next.HookFiles, old.HookFiles, targets, slices.Clone[[]string])
 	keepUnselected(next.AgentEfforts, old.AgentEfforts, targets, sharedValue)
 	keepUnselected(next.Settings, old.Settings, targets, sharedValue)
@@ -198,6 +199,7 @@ func (p *userPlan) carryOverState() {
 	for _, target := range p.dropped {
 		delete(next.Agents, target)
 		delete(next.Skills, target)
+		delete(next.Commands, target)
 	}
 	for target, hooks := range old.Hooks {
 		next.Hooks[target] = cloneHookState(hooks)
@@ -221,6 +223,7 @@ func (p *userPlan) sweepOwnedSurfaces() {
 		g := userTargets[target]
 		next.Files = removePaths(next.Files, old.Agents[target])
 		next.Files = removePaths(next.Files, old.Skills[target])
+		next.Files = removePaths(next.Files, old.Commands[target])
 		next.Files = removePaths(next.Files, old.HookFiles[target])
 		for _, tree := range g.trees(p.home) {
 			// A state without per-target skill records predates them,
@@ -235,6 +238,7 @@ func (p *userPlan) sweepOwnedSurfaces() {
 	for _, target := range p.dropped {
 		next.Files = removePaths(next.Files, old.Agents[target])
 		next.Files = removePaths(next.Files, old.Skills[target])
+		next.Files = removePaths(next.Files, old.Commands[target])
 	}
 }
 
@@ -441,6 +445,23 @@ func (p *userPlan) planSkills(target string, g userTarget) error {
 		if err := addUserSkill(filepath.Join(dir, skill.Name), skill, target, sharedUserSkillsDir(home, dir), overlays, addSkill, p.notes); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+func (p *userPlan) planCommands(target string, g userTarget) error {
+	if g.commands == "" {
+		return nil
+	}
+	files, err := adapters.RenderCommands(target, p.bundle.Commands, g.path(p.home, g.commands))
+	if err != nil {
+		return err
+	}
+	for _, file := range files {
+		if err := p.add(file.Path, []byte(file.Content), 0o644); err != nil {
+			return err
+		}
+		p.next.Commands[target] = append(p.next.Commands[target], file.Path)
 	}
 	return nil
 }
@@ -1047,6 +1068,9 @@ func (p *userPlan) finalize() {
 		next.Files = append(next.Files, paths...)
 	}
 	for _, paths := range next.Skills {
+		next.Files = append(next.Files, paths...)
+	}
+	for _, paths := range next.Commands {
 		next.Files = append(next.Files, paths...)
 	}
 	slices.Sort(next.Files)

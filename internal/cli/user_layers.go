@@ -23,7 +23,7 @@ func userSourceHome(home string) string {
 
 // userSources are the spec folders of the user source and of its
 // local layer.
-var userSources = config.Sources{Agents: "agents", Skills: "skills", Rules: "rules", Hooks: "hooks", Settings: "settings", MCPs: "mcps"}
+var userSources = config.Sources{Agents: "agents", Skills: "skills", Rules: "rules", Hooks: "hooks", Settings: "settings", MCPs: "mcps", Commands: "commands"}
 
 func userLayers(source string, names []string) ([]spec.Layer, error) {
 	// autosync syncs one project; at user scope its hooks would rewrite
@@ -208,7 +208,7 @@ func (s checkScope) emptyHint() string {
 		return emptySpecsHint
 	}
 	return fmt.Sprintf("no user specs found in %s. add files under its "+
-		"{agents,skills,rules,hooks,settings,mcps}/ or local/ directories, or set "+
+		"{agents,skills,rules,hooks,settings,mcps,commands}/ or local/ directories, or set "+
 		"AGNOSTIC_AI_HOME to another root.", s.source)
 }
 

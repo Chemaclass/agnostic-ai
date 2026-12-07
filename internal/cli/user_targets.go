@@ -72,6 +72,8 @@ type userTarget struct {
 	agentEfforts string
 	// agentsWindows is relative to APPDATA when the vendor uses it on Windows.
 	agentsWindows string
+	// commands is the native command directory.
+	commands string
 	// hooks is the hooks file.
 	hooks string
 	// hooksDir is a native directory of standalone hook definition files.
@@ -481,6 +483,7 @@ var userTargets = map[string]userTarget{
 	"trae": {
 		agents:      userPathHome + ".trae-cn/agents",
 		skills:      userPathHome + ".trae/skills",
+		commands:    userPathHome + ".trae/commands",
 		hooks:       userPathHome + ".trae/hooks.json",
 		hooksFormat: "trae",
 	},
@@ -525,12 +528,13 @@ func userTargetNames() []string {
 // userKindSupport maps each kind the user layers load to the targets
 // with a user-level surface for it.
 func userKindSupport() kindSupport {
-	support := kindSupport{spec.KindAgent: {}, spec.KindSkill: {}, spec.KindRule: {}, spec.KindHook: {}, spec.KindSettings: {}, spec.KindMCP: {}}
+	support := kindSupport{spec.KindAgent: {}, spec.KindSkill: {}, spec.KindRule: {}, spec.KindHook: {}, spec.KindSettings: {}, spec.KindMCP: {}, spec.KindCommand: {}}
 	for name, g := range userTargets {
 		for kind, surface := range map[spec.Kind]bool{
 			spec.KindAgent:    g.agents != "",
 			spec.KindSkill:    g.skills != "",
 			spec.KindRule:     g.instructions != "" || g.rules != "",
+			spec.KindCommand:  g.commands != "",
 			spec.KindHook:     g.hooks != "" || g.hooksDir != "",
 			spec.KindSettings: g.settings.path != "",
 			spec.KindMCP:      g.mcp.path != "" && g.mcp.retired == "",
@@ -614,7 +618,7 @@ func (g userTarget) trees(home string) []string {
 	if g.hooks != "" {
 		out = append(out, filepath.Join(filepath.Dir(g.path(home, g.hooks)), "hooks"))
 	}
-	for _, p := range []string{g.skills, g.rules, g.hooksDir, g.hookScriptsDir} {
+	for _, p := range []string{g.skills, g.rules, g.commands, g.hooksDir, g.hookScriptsDir} {
 		if p != "" {
 			out = append(out, g.path(home, p))
 		}

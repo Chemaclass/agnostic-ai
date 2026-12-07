@@ -945,7 +945,7 @@ func userContextBridge(base, body, key string) (path, command, script string, mo
 // config for one run, so the caller skips this then.
 func droppedUserTargets(old userState, configured []string) []string {
 	var out []string
-	for _, records := range []map[string][]string{old.Skills, old.Agents} {
+	for _, records := range []map[string][]string{old.Skills, old.Agents, old.Commands} {
 		for target := range records {
 			if !slices.Contains(configured, target) && !slices.Contains(out, target) {
 				out = append(out, target)
