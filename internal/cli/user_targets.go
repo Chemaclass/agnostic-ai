@@ -267,7 +267,7 @@ var userTargets = map[string]userTarget{
 	"qwen": {
 		rootEnv: "QWEN_HOME", root: userPathHome + ".qwen",
 		instructions: userPathHome + ".qwen/QWEN.md", agents: userPathHome + ".qwen/agents", skills: userPathHome + ".qwen/skills",
-		hooks: userPathHome + ".qwen/settings.json", hooksFormat: "claude", hookTarget: hookTargetHandlerEnv, hookFoldArgs: true, hookTimeout: qwen.HookTimeout,
+		hooks: userPathHome + ".qwen/settings.json", hooksFormat: "claude", hookTarget: hookTargetHandlerEnv, hookArgs: true, hookTimeout: qwen.HookTimeout,
 		mcp: userMCPFile{path: userPathHome + ".qwen/settings.json", format: "json", key: "mcpServers"},
 		settings: userSettingsFile{path: userPathHome + ".qwen/settings.json", format: "json", model: "model.name", effort: "model.reasoningEffort", effortLevel: qwen.Adapter{}.SettingsEffortLevels, permissionLists: true, itemLists: []string{"mcp.excluded"},
 			voice:    &userVoiceKeys{enabled: "general.voice.enabled", mode: "general.voice.mode", language: "general.voice.language"},

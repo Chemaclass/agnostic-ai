@@ -3,6 +3,7 @@ package qwen
 import (
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -108,8 +109,24 @@ func hookHandlers(h spec.Entry, collectors ...*emit.Notes) []map[string]any {
 		return []map[string]any{handler}
 	}
 	var handlers []map[string]any
+	args := emit.HookArgs(target, meta)
+	shell, _ := meta["shell"].(string)
+	execShell, foldedArgs := 0, 0
 	for _, command := range emit.HookCommands(meta["command"]) {
-		handler := map[string]any{"type": "command", "command": emit.WrapPortableHook(h, target, emit.ShellHookCommand(command, target, meta))}
+		handler := map[string]any{"type": "command"}
+		switch {
+		case len(args) == 0 || h.WrapsCommand(target):
+			handler["command"] = emit.WrapPortableHook(h, target, emit.ShellHookCommand(command, target, meta))
+		case strings.ContainsAny(command, " \t"):
+			foldedArgs++
+			handler["command"] = emit.ShellHookCommand(command, target, meta)
+		default:
+			handler["command"] = emit.RewriteHookPath(command, target, meta)
+			handler["args"] = slices.Clone(args)
+			if shell != "" {
+				execShell++
+			}
+		}
 		if description, _ := meta["description"].(string); description != "" {
 			handler["description"] = description
 		}
@@ -127,6 +144,10 @@ func hookHandlers(h spec.Entry, collectors ...*emit.Notes) []map[string]any {
 		}
 		handlers = append(handlers, handler)
 	}
+	notes.FieldNoOp(target, spec.KindHook, "shell", execShell,
+		"Qwen Code ignores shell once args is set: exec form runs the binary directly, with no shell")
+	notes.FieldNoOp(target, spec.KindHook, "args", foldedArgs,
+		"Qwen Code exec form needs command to be the executable alone, so args are folded into the shell command")
 	return handlers
 }
 

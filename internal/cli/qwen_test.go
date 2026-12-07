@@ -148,7 +148,7 @@ func TestQwen_UserOwnershipAndRoot(t *testing.T) {
 			if !slices.Contains(deny, any("Bash(git push *)")) {
 				t.Errorf("scoped permission lost: %#v", deny)
 			}
-			if handler["timeout"] != float64(7) || handler["command"] != "guard 'two words'" {
+			if handler["timeout"] != float64(7) || handler["command"] != "guard" || !slices.Equal(handler["args"].([]any), []any{"two words"}) {
 				t.Errorf("handler=%#v", handler)
 			}
 			if got["mcpServers"].(map[string]any)["http"].(map[string]any)["httpUrl"] != "https://example.test/mcp" {
