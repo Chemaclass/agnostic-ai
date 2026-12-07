@@ -125,9 +125,10 @@ func hasNativeTimeoutSeconds(e spec.Entry) bool {
 }
 
 // mcpBuiltKeys are the server keys the MCP builder writes itself, so an
-// `x-antigravity` value never overrides them.
+// `x-antigravity` value never overrides them. `timeout` is read as seconds
+// and written only as `timeoutSeconds`.
 var mcpBuiltKeys = []string{
-	"command", "args", "env", "cwd", "serverUrl", "headers", "disabled",
+	"command", "args", "env", "cwd", "serverUrl", "headers", "disabled", "timeout",
 }
 
 // MCPLaunchView reports the `url` and `args` values the MCP builder

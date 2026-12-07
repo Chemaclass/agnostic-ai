@@ -64,7 +64,7 @@ One `mcpServers` object in `.agents/mcp_config.json` ([docs](https://antigravity
 
 - agnostic-ai writes remote servers with `serverUrl`. Antigravity also accepts `url` as an alias; `httpUrl` is unsupported. stdio servers have `command`, `args`, `env`, and `cwd`. Remote ones add `headers`.
 - Both kinds accept `disabled` by that name (see [`disabled` support by target](@/docs/spec-format/mcps-reference.md#disabled-support-by-target)), unlike Codex and Kilo, which write `enabled: false`.
-- A portable `timeout` (milliseconds) becomes `timeoutSeconds`, rounded up to whole seconds. Antigravity uses that one value to connect, list tools, and run each tool call, so a small value also shortens the connect limit. `x-antigravity.timeoutSeconds` is written as given and wins. Set it to `-1` to turn both limits off.
+- A portable `timeout` (milliseconds) becomes `timeoutSeconds`, rounded up to whole seconds. Antigravity uses that one value to connect, list tools, and run each tool call, so a small value also shortens the connect limit. `x-antigravity.timeoutSeconds` is written as given and wins. `x-antigravity.timeout` is read as whole seconds and written as `timeoutSeconds` too; Antigravity never gets a `timeout` key. Set it to `-1` to turn both limits off.
 - `authProviderType`, `oauth`, `disabledTools`, `description`, `roots`, and any new field go under `x-antigravity`, like Zed and Warp.
 
 ### Hooks

@@ -95,3 +95,18 @@ func TestEmit_MCP_XAntigravityTimeoutSecondsWins(t *testing.T) {
 		}
 	}
 }
+
+func TestEmit_MCP_XAntigravityTimeoutIsReadAsSecondsAndNeverWritten(t *testing.T) {
+	server, notes := emitMCPTimeoutMeta(t, map[string]any{
+		"timeout": 600000, "x-antigravity": map[string]any{"timeout": 30},
+	})
+	if got, _ := server["timeoutSeconds"].(float64); got != 30 {
+		t.Errorf("timeoutSeconds = %v, want 30", server["timeoutSeconds"])
+	}
+	if _, set := server["timeout"]; set {
+		t.Errorf("want no timeout key, got %v", server["timeout"])
+	}
+	if strings.Contains(notes, "timeout") {
+		t.Errorf("want no note:\n%s", notes)
+	}
+}
