@@ -85,7 +85,9 @@ func mergeUserHooksData(path, format string, target userHookTarget, entries []sp
 		return nil, fmt.Errorf("%s: Copilot user hooks require integer version 1", path)
 	}
 	// Trae defaults a missing version to 1, the only one it supports.
-	if version, ok := f.doc["version"]; format == "trae" && ok && version != float64(1) {
+	// With nothing to write or remove, the file is not sync's to judge.
+	managed := len(entries) > 0 || len(previous) > 0 || len(created) > 0 || keep
+	if version, ok := f.doc["version"]; format == "trae" && managed && ok && version != float64(1) {
 		return nil, fmt.Errorf("%s: Trae user hooks require version 1", path)
 	}
 	// Nothing managed, nothing previously managed, no file: leave the
