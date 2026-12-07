@@ -232,6 +232,38 @@ func mcpEnvironmentID(meta map[string]any) (id, dropped string) {
 	return "", old
 }
 
+const headersHelperEnvVarsKey = "http_headers_helper_env_vars"
+
+// writeHeadersHelperEnvVars writes the host variables the header helper
+// may read. An empty list is kept: it clears a grant set in a lower
+// layer. Codex honors the key only in a user or administrator entry with
+// the URL and an absolute helper path beside it
+// (developers.openai.com/codex/config-schema.json).
+func writeHeadersHelperEnvVars(sb *strings.Builder, m spec.Entry, notes *emit.Notes, projectEntry bool) {
+	var vars []string
+	switch raw := m.Meta[headersHelperEnvVarsKey].(type) {
+	case []any:
+		vars = append([]string{}, emit.StringSlice(raw)...)
+		if len(vars) != len(raw) {
+			notes.Project(fmt.Sprintf("codex mcp %s: %s keeps only its string items, since Codex reads a list of variable names", m.Name, headersHelperEnvVarsKey))
+		}
+	case []string:
+		vars = append([]string{}, raw...)
+	default:
+		return
+	}
+	emit.WriteTOMLStringArray(sb, headersHelperEnvVarsKey, vars)
+	if projectEntry {
+		notes.Project(fmt.Sprintf("codex mcp %s: %s is written, but Codex reads it only in a user or administrator entry (~/.codex/config.toml), so a project entry grants the helper nothing", m.Name, headersHelperEnvVarsKey))
+	}
+	helper, _ := m.Meta["http_headers_helper"].(string)
+	if helper == "" {
+		notes.Project(fmt.Sprintf("codex mcp %s: %s needs an http_headers_helper with an absolute path in the same entry, and none is set", m.Name, headersHelperEnvVarsKey))
+	} else if !strings.HasPrefix(helper, "/") && !filepath.IsAbs(helper) {
+		notes.Project(fmt.Sprintf("codex mcp %s: %s needs an absolute http_headers_helper path in the same entry, and %q is not one", m.Name, headersHelperEnvVarsKey, helper))
+	}
+}
+
 // writeMCPServerTable emits one `[mcp_servers.<name>]` table with the
 // transport-appropriate keys plus the shared fields in
 // writeMCPSharedFields (the spec's `disabled` field maps to Codex's own
@@ -245,33 +277,6 @@ func mcpEnvironmentID(meta map[string]any) (id, dropped string) {
 // thinking. A bare, unquoted header for that name is invalid TOML and
 // commonly aborts the whole config parse, taking every other MCP
 // server down with it (#706).
-const headersHelperEnvVarsKey = "http_headers_helper_env_vars"
-
-// writeHeadersHelperEnvVars writes the host variables the header helper
-// may read. An empty list is kept: it clears a grant set in a lower
-// layer. Codex honors the key only in a user or administrator entry with
-// the URL and an absolute helper path beside it
-// (developers.openai.com/codex/config-schema.json).
-func writeHeadersHelperEnvVars(sb *strings.Builder, m spec.Entry, notes *emit.Notes, projectEntry bool) {
-	var vars []string
-	switch raw := m.Meta[headersHelperEnvVarsKey].(type) {
-	case []any:
-		vars = append([]string{}, emit.StringSlice(raw)...)
-	case []string:
-		vars = append([]string{}, raw...)
-	default:
-		return
-	}
-	emit.WriteTOMLStringArray(sb, headersHelperEnvVarsKey, vars)
-	if projectEntry {
-		notes.Project(fmt.Sprintf("codex mcp %s: %s is written, but Codex reads it only in a user or administrator entry (~/.codex/config.toml), so a project entry grants the helper nothing", m.Name, headersHelperEnvVarsKey))
-	}
-	helper, _ := m.Meta["http_headers_helper"].(string)
-	if !strings.HasPrefix(helper, "/") && !filepath.IsAbs(helper) {
-		notes.Project(fmt.Sprintf("codex mcp %s: %s needs an absolute http_headers_helper path in the same entry, and %q is not one", m.Name, headersHelperEnvVarsKey, helper))
-	}
-}
-
 func writeMCPServerTable(sb *strings.Builder, m spec.Entry, notes *emit.Notes, projectEntry bool) {
 	sb.WriteString("[mcp_servers." + emit.TOMLKey(m.Name) + "]\n")
 

@@ -90,3 +90,23 @@ func TestUserMCPServerTables_HeadersHelperEnvVarsHasNoProjectNote(t *testing.T) 
 		t.Errorf("a user entry needs no scope note:\n%s", buf.String())
 	}
 }
+
+func TestEmit_MCP_HeadersHelperEnvVarsWithoutHelperSaysItIsMissing(t *testing.T) {
+	_, notes := emitHelperEnvVars(t, map[string]any{
+		"type": "http", "url": "http://127.0.0.1:8080/mcp",
+		"http_headers_helper_env_vars": []any{"API_TOKEN"},
+	})
+	if !strings.Contains(notes, "needs an http_headers_helper with an absolute path") || strings.Contains(notes, `"" is not one`) {
+		t.Errorf("want a missing-helper note:\n%s", notes)
+	}
+}
+
+func TestEmit_MCP_HeadersHelperEnvVarsNotesNonStringItem(t *testing.T) {
+	got, notes := emitHelperEnvVars(t, helperEnvVarsMeta([]any{"API_TOKEN", 7}, "/usr/local/bin/mcp-headers"))
+	if !strings.Contains(got, `http_headers_helper_env_vars = ["API_TOKEN"]`) {
+		t.Errorf("want the string item kept:\n%s", got)
+	}
+	if !strings.Contains(notes, "keeps only its string items") {
+		t.Errorf("want a note for the dropped item:\n%s", notes)
+	}
+}
