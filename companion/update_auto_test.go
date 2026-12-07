@@ -286,3 +286,21 @@ func TestWatchUpdates_ChecksOnceADayOfWallClockTimeAlsoAcrossSleep(t *testing.T)
 	cancel()
 	<-done
 }
+
+// An automatic check holds the busy lock while the status stays idle, so
+// the native entries stay enabled and must say why they did nothing.
+func TestNativeMenu_SaysAnUpdateCheckRunsWhileBusy(t *testing.T) {
+	s, _, _ := updateShell(t, "", nil)
+	var told []string
+	s.appCommands.inform = func(title, message string) { told = append(told, title+": "+message) }
+	s.appCommands.busy.Lock()
+	defer s.appCommands.busy.Unlock()
+
+	s.menuActions()[updateID](false)
+	s.appCommands.installCommand()
+
+	want := []string{"Check for updates: " + busyNotice, "Command line tool: " + busyNotice}
+	if !slices.Equal(told, want) {
+		t.Errorf("told %q; want %q", told, want)
+	}
+}

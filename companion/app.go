@@ -305,6 +305,8 @@ func (s *shell) runUpdate() {
 	case status.State == updateIdle || status.State == updateFailed:
 		if s.appCommands.begin(func() { s.appCommands.check(context.Background(), true) }) {
 			s.comeBackOpenedOn(eventPanelShown)
+		} else {
+			s.appCommands.inform("Check for updates", busyNotice)
 		}
 	}
 }
@@ -420,6 +422,10 @@ func (c *appCommands) setStatus(status updateStatus) {
 	}
 }
 
+// busyNotice answers a native entry that found the busy lock held. The
+// entries stay enabled while an automatic check or an install holds it.
+const busyNotice = "An update check or an install is running. Try again in a moment."
+
 // begin runs work in the background unless a check, an update or an install runs.
 func (c *appCommands) begin(work func()) bool {
 	if !c.busy.TryLock() {
@@ -434,6 +440,7 @@ func (c *appCommands) begin(work func()) bool {
 
 func (c *appCommands) installCommand() {
 	if !c.busy.TryLock() {
+		c.inform("Command line tool", busyNotice)
 		return
 	}
 	defer c.busy.Unlock()
