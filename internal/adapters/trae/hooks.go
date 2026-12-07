@@ -114,7 +114,40 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 // 30). The shared CommandEntry struct carries several more; none of
 // them is documented here, so nothing sets them and they stay absent.
 func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
-	notes := emit.FirstNotes(collectors)
+	return buildHooksWith(emit.FirstNotes(collectors), hooks, func(command string, meta map[string]any) string {
+		return emit.ShellHookCommand(command, target, meta)
+	})
+}
+
+// NoteUserHookGaps reports once what Trae's hooks file cannot carry from
+// hooks, as the project file does.
+func NoteUserHookGaps(hooks []spec.Entry, notes *emit.Notes) {
+	buildHooks(hooks, notes)
+}
+
+// UserHookGroups renders h as the groups `~/.trae/hooks.json` holds under
+// `hooks`, keyed by event, with each script path pointing into scriptsDir.
+// It returns nil when h produces no handler, and reports no notes: see
+// NoteUserHookGaps.
+func UserHookGroups(h spec.Entry, scriptsDir string) (map[string][]any, error) {
+	doc := buildHooksWith(nil, []spec.Entry{h}, func(command string, meta map[string]any) string {
+		return emit.ExecFormCommand(emit.RewriteUserHookPath(command, target, scriptsDir, meta), emit.HookArgs(target, meta))
+	})
+	if doc == nil {
+		return nil, nil
+	}
+	body, err := json.Marshal(doc.events)
+	if err != nil {
+		return nil, err
+	}
+	var groups map[string][]any
+	if err := json.Unmarshal(body, &groups); err != nil {
+		return nil, err
+	}
+	return groups, nil
+}
+
+func buildHooksWith(notes *emit.Notes, hooks []spec.Entry, rewrite func(string, map[string]any) string) *hooksDoc {
 	type matcherKey struct{ event, matcher string }
 	var groups emit.HookGroups[matcherKey, claudehooks.CommandEntry]
 	loopLimits := map[matcherKey]int{}
@@ -144,7 +177,7 @@ func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
 		for _, command := range commands {
 			groups.Add(event, key, claudehooks.CommandEntry{
 				Type:    "command",
-				Command: emit.ShellHookCommand(command, target, h.Meta),
+				Command: rewrite(command, h.Meta),
 				Timeout: emit.HookIntMeta(h.Meta, "timeout"),
 			})
 		}

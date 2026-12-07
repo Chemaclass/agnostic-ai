@@ -79,7 +79,7 @@ type userTarget struct {
 	// hookScriptsDir keeps command scripts outside the native definitions directory.
 	hookScriptsDir string
 	// hooksFormat selects the native hooks schema: "claude", "cursor",
-	// "copilot", or "augment".
+	// "copilot", "augment", "factory" (events at the file root), or "trae".
 	hooksFormat string
 	// hookTarget is how a hook learns which target ran it, the same way
 	// the project adapter tells it: the settings `env` (claude), an
@@ -446,6 +446,8 @@ var userTargets = map[string]userTarget{
 		agents:       userPathHome + ".factory/droids",
 		instructions: userPathHome + ".factory/AGENTS.md",
 		skills:       userPathHome + ".factory/skills",
+		hooks:        userPathHome + ".factory/hooks.json",
+		hooksFormat:  "factory",
 	},
 	"kilo": {
 		agents:       userPathXDG + "kilo/agents",
@@ -477,8 +479,10 @@ var userTargets = map[string]userTarget{
 		},
 	},
 	"trae": {
-		agents: userPathHome + ".trae-cn/agents",
-		skills: userPathHome + ".trae/skills",
+		agents:      userPathHome + ".trae-cn/agents",
+		skills:      userPathHome + ".trae/skills",
+		hooks:       userPathHome + ".trae/hooks.json",
+		hooksFormat: "trae",
 	},
 	"augment": {
 		agents: userPathHome + ".augment/agents",

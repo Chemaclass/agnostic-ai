@@ -1,0 +1,143 @@
+package cli
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const guardSpec = "name: guard\nevent: PreToolUse\nmatcher: Bash\ncommand: '$CLAUDE_PROJECT_DIR/.agnostic-ai/scripts/guard.sh'\nfailClosed: true\n"
+
+func TestSyncUser_FactoryHooksFile(t *testing.T) {
+	home, source := userAgentTestHome(t)
+	file := filepath.Join(home, ".factory", "hooks.json")
+	writeFile(t, filepath.Join(source, "scripts", "guard.sh"), "#!/bin/sh\nexit 0\n")
+	specPath := filepath.Join(source, "hooks", "guard.yaml")
+	writeFile(t, specPath, guardSpec)
+	if _, _, err := runUserAgentTest("--only", "factory"); err != nil {
+		t.Fatal(err)
+	}
+	doc := readUserJSON(t, file)
+	if _, wrapped := doc["hooks"]; wrapped {
+		t.Fatalf("Factory's file has no hooks key: %v", doc)
+	}
+	groups, _ := doc["PreToolUse"].([]any)
+	if len(groups) != 1 {
+		t.Fatalf("PreToolUse groups: %v", doc)
+	}
+	group := groups[0].(map[string]any)
+	handler := group["hooks"].([]any)[0].(map[string]any)
+	script := filepath.Join(home, ".factory", "hooks", "guard.sh")
+	if group["matcher"] != "Bash" || handler["onFailure"] != "block" || handler["type"] != "command" {
+		t.Errorf("group = %v", group)
+	}
+	if command, _ := handler["command"].(string); !strings.Contains(command, filepath.ToSlash(script)) {
+		t.Errorf("command %q does not run %s", command, script)
+	}
+	if _, err := os.Stat(script); err != nil {
+		t.Errorf("script not copied: %v", err)
+	}
+	if _, _, err := runUserAgentTest("--only", "factory", "--check"); err != nil {
+		t.Errorf("second run reports a change: %v", err)
+	}
+	if err := os.Remove(specPath); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := runUserAgentTest("--only", "factory"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(file); !os.IsNotExist(err) {
+		t.Errorf("removed spec left %s: %v", file, err)
+	}
+}
+
+func TestSyncUser_FactoryHooksKeepHandWrittenEntries(t *testing.T) {
+	home, source := userAgentTestHome(t)
+	file := filepath.Join(home, ".factory", "hooks.json")
+	original := "{\n    \"Stop\": [ {\"matcher\":\"\", \"hooks\":[{\"type\":\"command\",\"command\":\"echo mine\"}]} ],\n    \"PreToolUse\": [\n        {\"matcher\": \"Edit\", \"hooks\": [{\"type\": \"command\", \"command\": \"echo mine\", \"timeout\": 5}]}\n    ]\n}\n"
+	writeFile(t, file, original)
+	specPath := filepath.Join(source, "hooks", "guard.yaml")
+	writeFile(t, filepath.Join(source, "scripts", "guard.sh"), "#!/bin/sh\nexit 0\n")
+	writeFile(t, specPath, guardSpec)
+	if _, _, err := runUserAgentTest("--only", "factory"); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(file)
+	if !strings.Contains(string(data), "    \"Stop\": [ {\"matcher\":\"\", \"hooks\":[{\"type\":\"command\",\"command\":\"echo mine\"}]} ],\n") ||
+		!strings.Contains(string(data), "        {\"matcher\": \"Edit\", \"hooks\": [{\"type\": \"command\", \"command\": \"echo mine\", \"timeout\": 5}]}") {
+		t.Errorf("hand-written entries changed:\n%s", data)
+	}
+	if groups := readUserJSON(t, file)["PreToolUse"].([]any); len(groups) != 2 {
+		t.Errorf("PreToolUse groups: %v", groups)
+	}
+	if _, _, err := runUserAgentTest("--only", "factory", "--check"); err != nil {
+		t.Errorf("second run reports a change: %v", err)
+	}
+	if err := os.Remove(specPath); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := runUserAgentTest("--only", "factory"); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(file); string(data) != original {
+		t.Errorf("removal did not restore the file:\n%s", data)
+	}
+}
+
+func TestSyncUser_TraeHooksFile(t *testing.T) {
+	home, source := userAgentTestHome(t)
+	file := filepath.Join(home, ".trae", "hooks.json")
+	original := "{\n  \"version\": 1,\n  \"hooks\": {\n    \"Stop\": [{\"matcher\": \"\", \"hooks\": [{\"type\": \"command\", \"command\": \"echo mine\"}]}]\n  }\n}\n"
+	writeFile(t, file, original)
+	writeFile(t, filepath.Join(source, "scripts", "guard.sh"), "#!/bin/sh\nexit 0\n")
+	specPath := filepath.Join(source, "hooks", "guard.yaml")
+	writeFile(t, specPath, "name: guard\nevent: PreToolUse\nmatcher: RunCommand\ncommand: '$CLAUDE_PROJECT_DIR/.agnostic-ai/scripts/guard.sh'\n")
+	if _, _, err := runUserAgentTest("--only", "trae"); err != nil {
+		t.Fatal(err)
+	}
+	doc := readUserJSON(t, file)
+	hooks, _ := doc["hooks"].(map[string]any)
+	if doc["version"] != float64(1) || len(hooks["PreToolUse"].([]any)) != 1 || len(hooks["Stop"].([]any)) != 1 {
+		t.Fatalf("doc = %v", doc)
+	}
+	handler := hooks["PreToolUse"].([]any)[0].(map[string]any)["hooks"].([]any)[0].(map[string]any)
+	script := filepath.Join(home, ".trae", "hooks", "guard.sh")
+	if command, _ := handler["command"].(string); !strings.Contains(command, filepath.ToSlash(script)) {
+		t.Errorf("command %q does not run %s", command, script)
+	}
+	if _, _, err := runUserAgentTest("--only", "trae", "--check"); err != nil {
+		t.Errorf("second run reports a change: %v", err)
+	}
+	if err := os.Remove(specPath); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := runUserAgentTest("--only", "trae"); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(file); string(data) != original {
+		t.Errorf("removal did not restore the file:\n%s", data)
+	}
+}
+
+func TestSyncUser_TraeHooksCreateAndRemoveFile(t *testing.T) {
+	home, source := userAgentTestHome(t)
+	file := filepath.Join(home, ".trae", "hooks.json")
+	specPath := filepath.Join(source, "hooks", "start.yaml")
+	writeFile(t, specPath, "name: start\nevent: SessionStart\ncommand: echo hi\n")
+	if _, _, err := runUserAgentTest("--only", "trae"); err != nil {
+		t.Fatal(err)
+	}
+	if doc := readUserJSON(t, file); doc["version"] != float64(1) {
+		t.Errorf("doc = %v", doc)
+	}
+	if err := os.Remove(specPath); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := runUserAgentTest("--only", "trae"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(file); !os.IsNotExist(err) {
+		t.Errorf("removed spec left %s: %v", file, err)
+	}
+}
