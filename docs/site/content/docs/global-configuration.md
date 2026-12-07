@@ -64,9 +64,9 @@ User specs never merge with project specs. When both exist, each tool decides wh
 - For each key, `local/agnostic-ai.yaml` replaces the shared value. A `models` tier replaces the whole shared tier of the same name.
 - `sync --scope user` lists the tiers that have a `description` in the instructions block it manages.
 - When a file's tiers do not load, `sync --scope user` stops. With `-t`, it warns, skips that file's tiers, and omits the `model` of any spec that names one.
-- [`on-unsupported`](@/docs/configuration-reference.md#on-unsupported) (`warn`, `error`, or `silent`) sets what `sync --scope user` does with a skill line that Claude Code expands and other targets read as plain text ([Claude Code body syntax](@/docs/spec-format/skills.md#claude-code-body-syntax)).
+- [`on-unsupported`](@/docs/configuration-reference.md#on-unsupported) (`warn`, `error`, or `silent`) sets what `sync --scope user` does with a line in a skill or command that Claude Code expands and other targets read as plain text ([Claude Code body syntax](@/docs/spec-format/skills.md#claude-code-body-syntax)).
 - Other keys except `version` print a warning and are ignored.
-- When you drop a target from the list, the next `sync --scope user` removes its synced agents and skills and their ownership records, also when `--only` names another target. Its instructions file and hook files stay, with their records, until you remove them by hand.
+- When you drop a target from the list, the next `sync --scope user` removes its synced agents, skills, commands, and their ownership records, also when `--only` names another target. Its instructions file and hook files stay, with their records, until you remove them by hand.
 
 </details>
 
