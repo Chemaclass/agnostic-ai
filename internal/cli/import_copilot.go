@@ -538,38 +538,40 @@ func writeFrontmatter(meta map[string]any, body string) ([]byte, error) {
 	return []byte(out.String()), nil
 }
 
-// importCopilotMCP reads both project files. A VS Code entry of the same
-// name keeps its existing import precedence.
+// importCopilotMCP reads both project files, each in its own reference
+// form, and writes the union in one batch so the name checks cover both.
+// A VS Code entry of the same name keeps its existing import precedence.
 func importCopilotMCP(root, dstDir string) (int, error) {
 	vscode, err := readJSONMapAt(filepath.Join(root, copilotMCPFile), "servers")
 	if err != nil {
 		return 0, err
 	}
-	var servers map[string]any
+	servers := map[string]any{}
 	cliPath := filepath.Join(root, copilotCLIMCPFile)
 	if regularFileInside(root, cliPath) {
-		servers, err = readJSONMapAt(cliPath, "mcpServers")
+		cli, err := readJSONMapAt(cliPath, "mcpServers")
 		if err != nil {
 			return 0, err
 		}
-	}
-	for name := range vscode {
-		delete(servers, name)
-	}
-	count := 0
-	if len(servers) > 0 {
-		n, err := writeMCPYAMLs("copilot", servers, dstDir)
-		if err != nil {
-			return count, err
+		readCLI := mcpRefReader("copilot")
+		for name, raw := range cli {
+			if _, shadowed := vscode[name]; shadowed {
+				continue
+			}
+			if server, ok := raw.(map[string]any); ok {
+				readCLI(server)
+			}
+			servers[name] = raw
 		}
-		count += n
 	}
-	if len(vscode) > 0 {
-		n, err := writeMCPYAMLsReading("copilot", vscode, dstDir, copilot.ReadVSCodeMCPEnvRefs)
-		if err != nil {
-			return count, err
+	for name, raw := range vscode {
+		if server, ok := raw.(map[string]any); ok {
+			copilot.ReadVSCodeMCPEnvRefs(server)
 		}
-		count += n
+		servers[name] = raw
 	}
-	return count, nil
+	if len(servers) == 0 {
+		return 0, nil
+	}
+	return writeMCPYAMLsReading("copilot", servers, dstDir, func(map[string]any) {})
 }
