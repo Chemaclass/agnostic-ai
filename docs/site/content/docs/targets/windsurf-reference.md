@@ -118,8 +118,9 @@ Devin CLI imports other tools' files unless `read_config_from` says otherwise. W
 - **Cursor**: `.cursor/rules/*.md`, `.cursor/rules/*.mdc`, and `.cursor/mcp.json`.
 - **Codex, Copilot, Kiro**: skills from each tool's own folder, such as `.codex/skills/`.
 - **OpenCode, Zed**: MCP servers.
+- `agents_standard` (`AGENTS.md`, `.windsurfrules`) and `windsurf` are switches of their own, also on by default.
 
-A project that selects `windsurf` with one of these tools can reach Devin from two files, for example `.mcp.json` and `.devin/mcp_config.json`. Devin documents no rule for duplicates, and the value of `${CLAUDE_PROJECT_DIR}` in a Claude hook under Devin is not documented either. Run `/hooks` in Devin to see which hooks it loaded.
+With `windsurf` and one of these tools selected, the same server, hook or rule can reach Devin from two files, for example `.mcp.json` and `.devin/mcp_config.json`. Devin documents no rule for duplicates, and the value of `${CLAUDE_PROJECT_DIR}` in a Claude hook under Devin is not documented either. Run `/hooks` in Devin to see which hooks it loaded.
 
 To stop an import, set `read_config_from.<tool>: false` in `.devin/config.json` through `x-windsurf` on a settings spec. `read_config_from.cloud` is read only from your user config.
 
