@@ -32,7 +32,8 @@ func TestSyncUser_FactoryHooksFile(t *testing.T) {
 	if group["matcher"] != "Bash" || handler["onFailure"] != "block" || handler["type"] != "command" {
 		t.Errorf("group = %v", group)
 	}
-	if command, _ := handler["command"].(string); !strings.Contains(command, filepath.ToSlash(script)) {
+	// A temp dir such as RUNNER~1 on Windows makes sync shell-quote the directory.
+	if command, _ := handler["command"].(string); !strings.Contains(strings.ReplaceAll(command, "'", ""), filepath.ToSlash(script)) {
 		t.Errorf("command %q does not run %s", command, script)
 	}
 	if _, err := os.Stat(script); err != nil {
@@ -103,7 +104,7 @@ func TestSyncUser_TraeHooksFile(t *testing.T) {
 	}
 	handler := hooks["PreToolUse"].([]any)[0].(map[string]any)["hooks"].([]any)[0].(map[string]any)
 	script := filepath.Join(home, ".trae", "hooks", "guard.sh")
-	if command, _ := handler["command"].(string); !strings.Contains(command, filepath.ToSlash(script)) {
+	if command, _ := handler["command"].(string); !strings.Contains(strings.ReplaceAll(command, "'", ""), filepath.ToSlash(script)) {
 		t.Errorf("command %q does not run %s", command, script)
 	}
 	if _, _, err := runUserAgentTest("--only", "trae", "--check"); err != nil {

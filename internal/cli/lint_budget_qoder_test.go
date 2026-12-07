@@ -38,7 +38,7 @@ func TestLintBudget_NamesQoderRuleFileCap(t *testing.T) {
 	qoderRule(t, dir, "small", 100)
 	out, _ := runCLI(t, "lint")
 	lines := findingLines(out, "LINT011")
-	if len(lines) != 1 || !strings.Contains(lines[0], "rules/big.md") || !strings.Contains(lines[0], "8192 bytes") {
+	if len(lines) != 1 || !strings.Contains(lines[0], filepath.Join("rules", "big.md")) || !strings.Contains(lines[0], "8192 bytes") {
 		t.Errorf("expected one LINT011 naming big.md and the 8 KiB cap, got:\n%s", out)
 	}
 }
