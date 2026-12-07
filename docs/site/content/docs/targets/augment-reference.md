@@ -64,6 +64,7 @@ Servers merge into `.augment/settings.json` under `mcpServers`. This is the Augg
 
 - Stdio uses `command`, `args`, and `env`, with no `type`.
 - Remote uses `type: http` or `type: sse`, plus `url` and `headers`.
+- `${NAME}` and `${NAME:-default}` in `env`, `headers`, `url`, and `args` are written as given. Auggie 1.x expands them ([integrations docs](https://docs.augmentcode.com/cli/integrations.md)); 0.x does not. Auggie skips a server whose variable is unset and has no default, and reports an error for it.
 - Sync changes only its own keys. `shell`, `startupScript`, `theme`, plugin keys, and tool permissions stay.
 - If the file is JSONC, sync keeps its keys but drops comments and trailing commas, with a one-line warning.
 - Augment documents no per-server `disabled` key. `disabled: true` is dropped with a sync note. Use `auggie mcp remove`.

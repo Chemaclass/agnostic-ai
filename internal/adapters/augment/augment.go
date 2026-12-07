@@ -568,3 +568,15 @@ func noteUnsupportedAgentEffort(agents []spec.Entry, collectors ...*emit.Notes) 
 
 // AgentCoverage names the agent fields this target writes.
 func (Adapter) AgentCoverage() emit.Capabilities { return caps }
+
+// Auggie 1.x only; 0.x documents `${workspaceFolder}` alone.
+// https://docs.augmentcode.com/cli/integrations.md#variable-expansion
+func (Adapter) MCPEnvRefForms() emit.MCPEnvRefForms {
+	return emit.MCPEnvRefForms{
+		Env:      spec.EnvRefDollar,
+		Headers:  spec.EnvRefDollar,
+		URL:      spec.EnvRefDollar,
+		Args:     spec.EnvRefDollar,
+		Defaults: true,
+	}
+}
