@@ -24,12 +24,12 @@ var geminiHookVariables = []string{
 
 // lintGeminiHookVariables flags a Gemini hook command that writes one of
 // those variables bare inside quotes, where Gemini's escaped value breaks
-// the quoting. It also runs the Gemini agent name check.
+// the quoting.
 func lintGeminiHookVariables(cfg *config.Config, targets []string, b spec.Bundle) []lintFinding {
 	if !slices.Contains(targets, "gemini") {
 		return nil
 	}
-	out := lintGeminiAgentNames(targets, b)
+	var out []lintFinding
 	for _, hook := range b.For("gemini").Hooks {
 		handlers, err := adapters.HookHandlers(cfg, "gemini", hook)
 		if err != nil {
