@@ -258,6 +258,11 @@ func (p *userPlan) guardRemoval(path string, snap *diskSnapshot) {
 // place plans data at path for the current target. It reports false when
 // another target already placed the same content there.
 func (p *userPlan) place(path string, data []byte, mode fs.FileMode) (bool, error) {
+	for target, commands := range p.old.Commands {
+		if target != p.current && slices.Contains(commands, path) {
+			return false, fmt.Errorf("%s: user-level command belongs to %s", path, target)
+		}
+	}
 	if i, ok := p.seen[path]; ok {
 		if !bytes.Equal(p.writes[i].data, data) {
 			return false, fmt.Errorf("%s: two user-level targets emit different content to one path", path)
@@ -462,6 +467,9 @@ func (p *userPlan) planCommands(target string, g userTarget) error {
 		return err
 	}
 	for _, file := range files {
+		if slices.Contains(p.old.Files, file.Path) && !slices.Contains(p.old.Commands[target], file.Path) {
+			return fmt.Errorf("%s: user-level command collides with another managed file", file.Path)
+		}
 		if err := p.add(file.Path, []byte(file.Content), 0o644); err != nil {
 			return err
 		}

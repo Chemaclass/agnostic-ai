@@ -211,7 +211,7 @@ func runUserSync(cmd *cobra.Command, o userSyncOptions) error {
 	for _, target := range targets {
 		trees = append(trees, userTargets[target].trees(home)...)
 	}
-	adopted, err := preflightUserWrites(writes, trees, old)
+	adopted, err := preflightUserWrites(writes, trees, old, next)
 	if err != nil {
 		return err
 	}

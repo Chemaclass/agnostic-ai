@@ -62,6 +62,73 @@ func TestSyncUser_TraeCommandsStopOnHandWrittenFile(t *testing.T) {
 	}
 }
 
+func TestSyncUser_TraeCommandsStopOnAnotherTargetsInstructions(t *testing.T) {
+	home, source := userAgentTestHome(t)
+	dir := filepath.Join(home, ".trae", "commands")
+	t.Setenv("CLAUDE_CONFIG_DIR", dir)
+	writeFile(t, filepath.Join(source, "agnostic-ai.yaml"), "version: 1\ntargets: [claude, trae]\n")
+	writeFile(t, filepath.Join(source, "AGNOSTIC_AI.md"), "Be terse.\n")
+	if _, _, err := runUserAgentTest("--only", "claude"); err != nil {
+		t.Fatal(err)
+	}
+	instructions := filepath.Join(dir, "CLAUDE.md")
+	original, err := os.ReadFile(instructions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	personal := string(original) + "\nMy own line.\n"
+	writeFile(t, instructions, personal)
+	writeFile(t, filepath.Join(source, "commands", "CLAUDE.md"), "---\ndescription: Ship\n---\nGo.\n")
+
+	if _, _, err := runUserAgentTest("--only", "trae"); err == nil || !strings.Contains(err.Error(), instructions) {
+		t.Errorf("want a collision on %s, got %v", instructions, err)
+	}
+	if got, err := os.ReadFile(instructions); err != nil || string(got) != personal {
+		t.Errorf("sync changed claude's instructions: %q, %v", got, err)
+	}
+}
+
+func TestSyncUser_TraeCommandsStopAnotherTargetFromWritingTheirPath(t *testing.T) {
+	home, source := userAgentTestHome(t)
+	dir := filepath.Join(home, ".trae", "commands")
+	t.Setenv("CLAUDE_CONFIG_DIR", dir)
+	writeFile(t, filepath.Join(source, "agnostic-ai.yaml"), "version: 1\ntargets: [claude, trae]\n")
+	writeFile(t, filepath.Join(source, "commands", "CLAUDE.md"), "---\ndescription: Ship\n---\nGo.\n")
+	if _, _, err := runUserAgentTest("--only", "trae"); err != nil {
+		t.Fatal(err)
+	}
+	command := filepath.Join(dir, "CLAUDE.md")
+	original, err := os.ReadFile(command)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(source, "AGNOSTIC_AI.md"), "Be terse.\n")
+
+	if _, _, err := runUserAgentTest("--only", "claude"); err == nil || !strings.Contains(err.Error(), command) {
+		t.Errorf("want a collision on %s, got %v", command, err)
+	}
+	if got, err := os.ReadFile(command); err != nil || string(got) != string(original) {
+		t.Errorf("sync changed trae's command: %q, %v", got, err)
+	}
+}
+
+func TestSyncUser_TraeCommandNamedSkillUsesFileOwnership(t *testing.T) {
+	home, source := userAgentTestHome(t)
+	writeFile(t, filepath.Join(source, "commands", "SKILL.md"), "---\ndescription: A command\n---\nDo the work.\n")
+	dir := filepath.Join(home, ".trae", "commands")
+	mine := filepath.Join(dir, "mine.md")
+	writeFile(t, mine, "My own command.\n")
+	if _, _, err := runUserAgentTest("--only", "trae"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "SKILL.md")); err != nil {
+		t.Errorf("sync did not write the command: %v", err)
+	}
+	if got, err := os.ReadFile(mine); err != nil || string(got) != "My own command.\n" {
+		t.Errorf("sync changed the existing command: %q, %v", got, err)
+	}
+}
+
 const userTraeCommand = "---\ndescription: Ship\nallowed-tools: [Read]\nargument-hint: <ref>\nmodel: opus\n---\nReview $ARGUMENTS\n"
 
 func TestSyncUser_TraeCommandsNoteDroppedFieldsAndSyntax(t *testing.T) {
