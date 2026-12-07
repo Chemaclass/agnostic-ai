@@ -141,3 +141,34 @@ func TestSyncUser_TraeHooksCreateAndRemoveFile(t *testing.T) {
 		t.Errorf("removed spec left %s: %v", file, err)
 	}
 }
+
+func TestSyncUser_FactoryHooksKeepEmptyListText(t *testing.T) {
+	for name, original := range map[string]string{
+		"spaces":     "{\n  \"PreToolUse\": [ ],\n  \"Stop\": [{\"matcher\": \"\", \"hooks\": [{\"type\": \"command\", \"command\": \"echo mine\"}]}]\n}\n",
+		"line break": "{\n  \"PreToolUse\": [\n  ],\n  \"Stop\": [{\"matcher\": \"\", \"hooks\": [{\"type\": \"command\", \"command\": \"echo mine\"}]}]\n}\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			home, source := userAgentTestHome(t)
+			file := filepath.Join(home, ".factory", "hooks.json")
+			writeFile(t, file, original)
+			specPath := filepath.Join(source, "hooks", "guard.yaml")
+			writeFile(t, filepath.Join(source, "scripts", "guard.sh"), "#!/bin/sh\nexit 0\n")
+			writeFile(t, specPath, guardSpec)
+			if _, _, err := runUserAgentTest("--only", "factory"); err != nil {
+				t.Fatal(err)
+			}
+			if groups, _ := readUserJSON(t, file)["PreToolUse"].([]any); len(groups) != 1 {
+				t.Fatalf("PreToolUse groups: %v", groups)
+			}
+			if err := os.Remove(specPath); err != nil {
+				t.Fatal(err)
+			}
+			if _, _, err := runUserAgentTest("--only", "factory"); err != nil {
+				t.Fatal(err)
+			}
+			if data, _ := os.ReadFile(file); string(data) != original {
+				t.Errorf("removal did not restore the file:\n%s", data)
+			}
+		})
+	}
+}

@@ -514,7 +514,11 @@ func (f *userHooksFile) settleContainers(told bool, merge *userHooksMerge) map[s
 		was, _ := userHookContainer(f.before, key, f.flat)
 		now, _ := userHookContainer(doc, key, f.flat)
 		if emptyJSONContainer(was) && !emptyJSONContainer(now) && now != nil {
-			if inner, ok := jsonContainerInner(string(f.data), key); ok {
+			textKey := key
+			if f.flat {
+				textKey = strings.TrimPrefix(key, "hooks.")
+			}
+			if inner, ok := jsonContainerInner(string(f.data), textKey); ok {
 				f.mark(userInnerToken(key, inner))
 			}
 		}
