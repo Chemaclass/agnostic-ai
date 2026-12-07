@@ -28,9 +28,10 @@ import (
 // (rechecked against main bdcf796 on 2026-10-03: no change under
 // internal/hooks or internal/shell). Every contract item is read from
 // that source, so hook run assumes none of them:
-//   - shell: Crush parses the command with mvdan.cc/sh/v3 v3.14.1 and runs
-//     it in process on every platform (internal/shell/run.go:61-92,
-//     go.mod:75), with its own handler stack: builtins, then script
+//   - shell: Crush parses the command with mvdan.cc/sh/v3 and runs it in
+//     process on every platform (internal/shell/run.go:61-92). Crush
+//     v0.105.0 pins v3.15.0 (go.mod:82, checked 2026-12-07), which go.mod
+//     here matches, with its own handler stack: builtins, then script
 //     dispatch, then the block list, which hooks leave empty
 //     (run.go:301-311, hooks/runner.go:158-161), then Go core utilities
 //     on Windows only (shell/coreutils.go:11-18).
