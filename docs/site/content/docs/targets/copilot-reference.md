@@ -82,6 +82,7 @@ VS Code and Copilot CLI read different files, so sync writes both. Override them
 - Native files (`.github/mcp.json`, the opted-in root copy, and user `mcp-config.json`) keep `tools`, integer `timeout` in milliseconds, `oidc`, `deferTools` (`auto` or `never`), `filterMapping` (`none`, `markdown`, or `hidden_characters`), and an integer `slowConnectionThresholdMs` from 1 to 2147483647. Stdio servers also keep `cwd` and `disableToolCache`. HTTP/SSE servers keep `oauthClientId`, `oauthScopes`, `oauthPublicClient`, and `oauthGrantType` (`authorization_code` or `client_credentials`).
 
   Sync skips values of the wrong type. If any element of `oauthScopes` is not a string, it skips the whole field. Sync reports unsupported text values for `deferTools`, `filterMapping`, and `oauthGrantType`. Set these fields at the top level or under `x-copilot`, which wins. Sync leaves them out of the editor file. [CLI command reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)
+- `${NAME}` in `env`, `headers`, and `args` is written as `${NAME}` in the Copilot CLI files (`.github/mcp.json`, the opted-in root copy, and user `mcp-config.json`) and as `${env:NAME}` in `.vscode/mcp.json`. `${NAME:-default}` is written in the CLI files, and leaves the key out of the editor file with a sync note, since VS Code documents no default for `${env:NAME}`. A reference in `url` leaves the server out of every file, since neither page documents it. The escape `$${NAME}` is written as the literal `${NAME}` in every file, `.vscode/mcp.json` included. `import copilot` reads both forms back as `${NAME}`, and a literal `${NAME}` in `.vscode/mcp.json` back as `$${NAME}`.
 - A per-server `tools` list of allowed tools defaults to `*`. The editor file has no such key, and Codex's `tools` means something else.
 - A `roots` list is copied as written. Neither VS Code nor GitHub documents it per server.
 - `.vscode/mcp.json` keeps the legacy editor fields ([VS Code MCP configuration](https://code.visualstudio.com/docs/agents/reference/mcp-configuration)). Set them at the spec's top level or under `x-copilot`; `x-copilot` wins:
@@ -115,7 +116,7 @@ The `claude` target writes `.mcp.json` too. A plain server is identical from bot
 
 `import --scope user copilot` reads those user files. It keeps matching handwritten handlers in their original file, so sync adds no duplicate. Unsupported entries stay native with a skip reason. If an imported neighboring handler changes, sync stops and names its file. Make the native entry match the spec, or move the original file outside the hooks directory before syncing. On a fresh machine, sync creates the imported handlers in the managed file.
 
-Hooks go to `.github/hooks/agnostic-ai.json` unless `outputs.copilot.hooks-file` overrides the path. Copilot CLI and cloud agent merge every `.github/hooks/*.json` file. Copilot documents 14 events. [Hooks reference](https://docs.github.com/en/copilot/reference/hooks-reference)
+Hooks go to `.github/hooks/agnostic-ai.json` unless `outputs.copilot.hooks-file` overrides the path. Copilot CLI and cloud agent merge every `.github/hooks/*.json` file. Cloud agent uses the hooks file only once it is on the repository's default branch ([cloud agent hooks](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/use-hooks)). Copilot documents 14 events. [Hooks reference](https://docs.github.com/en/copilot/reference/hooks-reference)
 
 With `builtins: [memory]`, a `SessionStart` hook adds the [shared memory](@/docs/memory.md) index to the session. Copilot CLI reads the index from `additionalContext`. VS Code reads it from `hookSpecificOutput.additionalContext` with `hookEventName: "SessionStart"`.
 
@@ -185,7 +186,7 @@ Commit `.github/workflows/copilot-setup-steps.yml` on the default branch. Sync l
 | `outputs.copilot.chatmodes-dir` | empty, opt-in | writes one Custom Chat Mode per agent |
 | `outputs.copilot.rules-file` | unset | writes all always-on rules into that one file and skips the instructions that point to source specs |
 | `outputs.copilot.hooks-file` | `.github/hooks/agnostic-ai.json` | |
-| `outputs.copilot.setup-file` | `.github/workflows/copilot-setup-steps.yml` | Writes the workflow elsewhere for inspection. Copilot reads only the default path. |
+| `outputs.copilot.setup-file` | `.github/workflows/copilot-setup-steps.yml` | Writes the workflow elsewhere. Copilot cloud agent reads only `.github/workflows/copilot-setup-steps.yml`. Copilot code review also reads `.github/workflows/copilot-code-review.yml` in its place when that file exists ([code review docs](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/use-code-review)). GitHub documents no job name for that file, so do not set this key to it. |
 
 ## Import
 

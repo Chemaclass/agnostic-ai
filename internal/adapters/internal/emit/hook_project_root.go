@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -201,6 +202,9 @@ func (notes *Notes) ReportHookProjectRoot(target string, hooks []spec.Entry, mod
 			}
 			args := StringSlice(meta["args"])
 			commands := HookCommands(meta["command"])
+			if target == "qwen" && len(args) > 0 && !hook.WrapsCommand(target) && bracedRootOnly(append(slices.Clone(commands), args...)) {
+				continue
+			}
 			for _, arg := range args {
 				refs, reason := hookRootReferences(arg)
 				if len(refs) > 0 || reason != "" {
@@ -238,6 +242,14 @@ func (notes *Notes) ReportHookProjectRoot(target string, hooks []spec.Entry, mod
 
 func ReportHookProjectRoot(target string, hooks []spec.Entry, mode string, userLevel bool) error {
 	return (*Notes)(nil).ReportHookProjectRoot(target, hooks, mode, userLevel)
+}
+
+// bracedRootOnly reports that every root reference is ${CLAUDE_PROJECT_DIR},
+// which Qwen Code's exec form replaces in command and args as plain text.
+func bracedRootOnly(values []string) bool {
+	return !slices.ContainsFunc(values, func(value string) bool {
+		return strings.Contains(strings.ReplaceAll(value, "${"+claudeProjectDir+"}", ""), claudeProjectDir)
+	})
 }
 
 func hookPOSIXShell(meta map[string]any) bool {

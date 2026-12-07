@@ -504,7 +504,7 @@ func (p *userPlan) planJSONHooks(target string, g userTarget) error {
 	if err := adapters.ReportHookProjectRoot(target, hooks, p.onUnsupported, true, p.notes); err != nil {
 		return err
 	}
-	hookTarget := userHookTarget{notes: p.notes, name: target, mode: g.hookTarget, args: g.hookArgs, foldArgs: g.hookFoldArgs, timeout: g.hookTimeout, specHooks: len(hooks), keepTarget: keepTarget, scriptsDir: scriptsDir, goos: p.platform}
+	hookTarget := userHookTarget{notes: p.notes, name: target, mode: g.hookTarget, args: g.hookArgs, foldArgs: g.hookFoldArgs, timeout: g.hookTimeout, specHooks: len(hooks), keepTarget: keepTarget, ownFile: g.hooks != g.settings.path && g.hooks != g.mcp.path, scriptsDir: scriptsDir, goos: p.platform}
 	if !strings.HasSuffix(g.hooksFormat, "-toml") {
 		p.showsHooks(target)
 		hookTarget.record = func(entry spec.Entry, item any) { p.showHook(target, entry.Name, item) }

@@ -39,7 +39,9 @@ Start with the [Goose setup](@/docs/targets/goose.md). Output keys are listed un
 
 - Written as an [Open Plugins](https://goose-docs.ai/docs/guides/context-engineering/hooks/) package: `.agents/plugins/agnostic-ai/plugin.json` plus `hooks/hooks.json`.
 - All 12 documented events work. `matcher` is a regular expression. `timeout` is in seconds (default 30).
-- `x-goose.on_failure` takes `allow` or `block` for `PreToolUse` failures.
+- `failClosed: true` on a `PreToolUse` hook writes `on_failure: block`, so a failed hook denies the tool call. On other events Goose ignores the policy: `Stop` stays fail-open, and sync leaves the key out and prints a note.
+- `x-goose.on_failure` takes `allow` or `block` for `PreToolUse` failures and wins over `failClosed`.
+- Goose counts output it cannot decode, or an exit with no decision it recognizes, as a failure. A `failClosed` hook that logs to stdout blocks every call.
 - [`agnostic-ai hook run`](@/docs/cli-reference/hook-diagnostics.md#hook-run) tests hooks with Goose's event data, shell, and timeout.
 - `sync --scope user` writes a separate package to `~/.agents/plugins/agnostic-ai-global/`, which Goose loads for every project.
 - The user-level plugin's name differs because Goose keeps only the first plugin of a name, and a project `disabledPlugins` entry would turn off both.

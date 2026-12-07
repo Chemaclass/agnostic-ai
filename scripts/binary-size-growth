@@ -2,5 +2,5 @@
 # checked by `make size-growth-check` in CI. The number counts only while the
 # pull request edits this file; otherwise the allowance is 16384 bytes.
 # A pull request that needs more sets the bytes here and says why in a comment above them.
-# mvdan.cc/sh v3.15.0 (#4905): the shell interpreter, parser and expander `hook run` already links grew (interp 62912, syntax 49949, expand 25292, runtime metadata 24750 bytes, the rest small). Crush 0.105.0 runs hooks on this version, so `hook run` has to match it. Measured 274432 in CI, plus one 4096 byte page.
-278528
+# 2026-12-07 target audit fixes (#4908): fourteen findings in one change. New code: the user-level hooks files for Factory and Trae, MCP reference forms for Augment and Copilot with a second form for `.vscode/mcp.json`, two lint rules (Gemini agent names, Qoder size caps), and sync notes for Goose, Qwen Code, Antigravity, Codex, Trae and Warp. No new dependency. Measured 49152 in CI, plus one 4096 byte page.
+53248

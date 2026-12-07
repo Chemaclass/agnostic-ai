@@ -3,6 +3,7 @@ package gemini
 import (
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
@@ -20,6 +21,16 @@ import (
 // `mcpServers` is listed so the name Gemini's docs show never reaches
 // the file: agentMCPServers writes it as `mcp_servers` instead.
 var resolvedAgentKeys = []string{"name", "description", "kind", "model", "temperature", "max_turns", "maxTurns", "timeout_mins", "mcp_servers", "mcpServers"}
+
+// agentNamePattern is the loader's slug rule, and Gemini skips a file
+// named with a leading `_`:
+// https://github.com/google-gemini/gemini-cli/blob/main/packages/core/src/agents/agentLoader.ts
+var agentNamePattern = regexp.MustCompile(`^[a-z0-9_-]+$`)
+
+// AgentNameLoads reports whether Gemini CLI loads an agent with this name.
+func AgentNameLoads(name string) bool {
+	return agentNamePattern.MatchString(name) && !strings.HasPrefix(name, "_")
+}
 
 // RefuseSpecs reports agent restrictions that Gemini would otherwise drop.
 func (Adapter) RefuseSpecs(b spec.Bundle, _ *config.Config) error {
@@ -55,7 +66,11 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 	}
 	var unmappedTools []spec.Entry
 	var renamedMCP []spec.Entry
+	var unloadable []spec.Entry
 	for _, a := range agents {
+		if !AgentNameLoads(a.Name) {
+			unloadable = append(unloadable, a)
+		}
 		path := filepath.Join(dir, a.Name+".md")
 		md, hasUnmapped, renamed := agentMarkdown(a, sess.NotesForPath(path))
 		if hasUnmapped {
@@ -75,6 +90,16 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 		if len(agents) > 0 {
 			sess.Notes().Project(fmt.Sprintf("gemini: x-gemini.mcpServers on %d agent spec(s) is written as mcp_servers, the only per-agent MCP key Gemini's agent loader accepts; rename it in the spec", len(agents)))
 		}
+	})
+	sess.ReportEntryNotes(unloadable, func(agents []spec.Entry) {
+		if len(agents) == 0 {
+			return
+		}
+		names := make([]string, len(agents))
+		for i, a := range agents {
+			names[i] = a.Name
+		}
+		sess.Notes().Project(fmt.Sprintf("gemini: %d agent(s) will not load in Gemini CLI, which accepts only lowercase letters, numbers, hyphens and underscores in an agent name and skips a name that starts with `_`: %s; rename them", len(agents), strings.Join(names, ", ")))
 	})
 	return nil
 }

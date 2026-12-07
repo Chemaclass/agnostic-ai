@@ -14,12 +14,20 @@ import (
 // the package doc for the fetch that confirmed this).
 const mcpDisabledNoOpReason = "no confirmed file-based way to pre-disable a project-scoped MCP server; toggle it off in Settings > MCP instead"
 
+// mcpWebSocketGapReason explains, in the flushed coverage note, why a
+// `type: ws` MCP spec never reaches `.trae/mcp.json`: Trae documents
+// stdio, SSE and Streamable HTTP, and its `url` "must be a valid HTTP or
+// HTTPS URL" (docs.trae.ai/ide/model-context-protocol,
+// docs.trae.ai/ide/add-mcp-servers).
+const mcpWebSocketGapReason = "WebSocket transport is not supported; Trae reads stdio, SSE and Streamable HTTP servers, and its url must be an HTTP or HTTPS URL"
+
 // emitMCP writes .trae/mcp.json (default; override via
 // outputs.trae.mcp-file). No file is written when mcps is empty or
 // every entry renders empty. See the package doc for the confirmed
 // schema and the fields this adapter deliberately does not emit.
 func emitMCP(sess *emit.Session, mcps []spec.Entry, path string, dryRun bool) error {
 	mcps = sess.Notes().StripMCPDisabled(target, mcps, mcpDisabledNoOpReason)
+	mcps = sess.Notes().DropMCPWebSocket(target, mcps, mcpWebSocketGapReason)
 	doc, err := buildMCPDocument(mcps)
 	if err != nil {
 		return err
@@ -87,7 +95,7 @@ func buildMCPServer(e spec.Entry) map[string]any {
 	}
 	out := map[string]any{}
 	switch transport {
-	case "http", "sse", "ws":
+	case "http", "sse":
 		url, _ := e.Meta["url"].(string)
 		if url == "" {
 			return nil

@@ -194,3 +194,41 @@ func TestEmit_MCP_EntryMissingRequiredFieldSkipped(t *testing.T) {
 		t.Errorf("expected the valid entry to still be written:\n%s", got)
 	}
 }
+
+func TestEmit_MCP_WebSocketIsLeftOutWithANote(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Chdir(t, dir)
+	buf := adaptertest.SwapNoteWarner(t)
+
+	entries := []spec.Entry{
+		{Kind: spec.KindMCP, Name: "sock", Meta: map[string]any{"type": "ws", "url": "ws://localhost:9000/mcp"}},
+		{Kind: spec.KindMCP, Name: "web", Meta: map[string]any{"type": "sse", "url": "https://mcp.example.com/sse"}},
+	}
+	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+		t.Fatal(err)
+	}
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".trae/mcp.json"))
+	if strings.Contains(got, "sock") || strings.Contains(got, "ws://") {
+		t.Errorf("a ws server must not reach .trae/mcp.json:\n%s", got)
+	}
+	if !strings.Contains(got, `"url": "https://mcp.example.com/sse"`) {
+		t.Errorf("sse output must stay:\n%s", got)
+	}
+	emit.FlushCoverageNotes()
+	if !strings.Contains(buf.String(), "WebSocket transport is not supported") || !strings.Contains(buf.String(), "stdio, SSE and Streamable HTTP") {
+		t.Errorf("want a note naming Trae's transports, got: %s", buf.String())
+	}
+}
+
+func TestEmit_MCP_OnlyWebSocketWritesNoFile(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Chdir(t, dir)
+
+	entries := []spec.Entry{{Kind: spec.KindMCP, Name: "sock", Meta: map[string]any{"type": "ws", "url": "ws://localhost:9000/mcp"}}}
+	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".trae/mcp.json")); !os.IsNotExist(err) {
+		t.Errorf("want no .trae/mcp.json, stat err = %v", err)
+	}
+}

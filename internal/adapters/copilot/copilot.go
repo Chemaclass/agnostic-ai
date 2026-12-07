@@ -309,9 +309,14 @@ var copilotMCPEnums = map[string][]string{
 // rename of that one key.
 func emitMCP(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
 	mcps := sess.Notes().StripMCPDisabled(target, b.MCPs, mcpDisabledNoOpReason)
-	servers := sess.Notes().BuildMCPServersMap(mcps, emit.MCPSchemaVSCodeServers, emit.WithVSCodeMCPExtras())
+	editorFile := emit.OutputMCPFile(cfg, target, defaultMCPFile)
+	editorForms := vscodeMCPEnvRefForms
+	editorForms.File = editorFile
+	editorMCPs := editorForms.RewriteMCPEnvRefs(target, emit.MCPLaunchView{}, mcps, sess.Notes())
+	mcps = emit.DecodeMCPEscapes(target, mcps)
+	servers := sess.Notes().BuildMCPServersMap(editorMCPs, emit.MCPSchemaVSCodeServers, emit.WithVSCodeMCPExtras())
 	if len(servers) > 0 {
-		if err := sess.MergeJSONFile(emit.OutputMCPFile(cfg, target, defaultMCPFile), map[string]any{"servers": emit.MergeJSONEntries(servers)}, dryRun); err != nil {
+		if err := sess.MergeJSONFile(editorFile, map[string]any{"servers": emit.MergeJSONEntries(servers)}, dryRun); err != nil {
 			return err
 		}
 	}
@@ -576,7 +581,7 @@ func renderInstruction(e spec.Entry, applyTo string) string {
 // `tools` allowlist included.
 func (Adapter) UserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any {
 	notes := emit.FirstNotes(collectors)
-	mcps = notes.DropMCPDisabled(target, mcps, userMCPDisabledReason)
+	mcps = notes.DropMCPDisabled(target, emit.DecodeMCPEscapes(target, mcps), userMCPDisabledReason)
 	servers := notes.BuildMCPServersMap(mcps, emit.MCPSchemaServersMap, emit.WithCopilotCLIMCPExtras(copilotMCPEnums))
 	// The CLI reference marks `tools` required on every server, and "*"
 	// is its documented default for all tools.
@@ -594,3 +599,41 @@ const userMCPDisabledReason = "a disabled server is left out of the user MCP fil
 
 // AgentCoverage names the agent fields this target writes.
 func (Adapter) AgentCoverage() emit.Capabilities { return caps }
+
+// MCPEnvRefForms is the form of the Copilot CLI files and the user file.
+// `.vscode/mcp.json` takes vscodeMCPEnvRefForms instead, which emitMCP
+// applies to its own copy. The CLI page documents `${VAR:-default}` for
+// `env` and only "variable expansion" for `headers`; the VS Code page
+// documents defaults for both. Neither documents `url`.
+// https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference
+// https://code.visualstudio.com/docs/agents/reference/mcp-configuration
+func (Adapter) MCPEnvRefForms() emit.MCPEnvRefForms {
+	return emit.MCPEnvRefForms{
+		Env:      spec.EnvRefDollar,
+		Headers:  spec.EnvRefDollar,
+		Args:     spec.EnvRefDollar,
+		Defaults: true,
+	}
+}
+
+// RewriteMCPReferences writes the CLI form and keeps each `$${NAME}`
+// escaped, so emitMCP can still tell a literal from a reference when it
+// writes `.vscode/mcp.json`. Every write site decodes the escapes.
+func (a Adapter) RewriteMCPReferences(mcps []spec.Entry, collectors ...*emit.Notes) []spec.Entry {
+	return a.MCPEnvRefForms().RewriteMCPEnvRefsKeepingEscapes(target, emit.MCPLaunchView{}, mcps, emit.FirstNotes(collectors))
+}
+
+// vscodeMCPEnvRefForms is the editor-managed form of `.vscode/mcp.json`:
+// `${env:NAME}`, with no default.
+var vscodeMCPEnvRefForms = emit.MCPEnvRefForms{
+	Env:     spec.EnvRefDollarEnv,
+	Headers: spec.EnvRefDollarEnv,
+	Args:    spec.EnvRefDollarEnv,
+}
+
+// ReadVSCodeMCPEnvRefs turns the `${env:NAME}` references of a server
+// read from `.vscode/mcp.json` into the spec's `${NAME}`.
+func ReadVSCodeMCPEnvRefs(server map[string]any) {
+	vscodeMCPEnvRefForms.EscapeMCPLiterals(server)
+	vscodeMCPEnvRefForms.ReadMCPEnvRefs(server)
+}

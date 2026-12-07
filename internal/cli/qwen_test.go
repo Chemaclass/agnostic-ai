@@ -148,7 +148,7 @@ func TestQwen_UserOwnershipAndRoot(t *testing.T) {
 			if !slices.Contains(deny, any("Bash(git push *)")) {
 				t.Errorf("scoped permission lost: %#v", deny)
 			}
-			if handler["timeout"] != float64(7) || handler["command"] != "guard 'two words'" {
+			if handler["timeout"] != float64(7) || handler["command"] != "guard" || !slices.Equal(handler["args"].([]any), []any{"two words"}) {
 				t.Errorf("handler=%#v", handler)
 			}
 			if got["mcpServers"].(map[string]any)["http"].(map[string]any)["httpUrl"] != "https://example.test/mcp" {
@@ -215,6 +215,24 @@ func TestQwen_UserNativeTreesAndImport(t *testing.T) {
 	}
 	if _, _, err := runUserAgentTest("--only", "qwen", "--check"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestQwen_UserHookArgsMatchProjectAndNoteShell(t *testing.T) {
+	_, source := userAgentTestHome(t)
+	native := filepath.Join(t.TempDir(), "qwen")
+	t.Setenv("QWEN_HOME", native)
+	writeFile(t, filepath.Join(source, "hooks/guard.yaml"), "event: PreToolUse\ncommand: node check.js\nargs: ['a b']\nshell: bash\ntarget: qwen\n")
+	_, warnings, err := runUserAgentTest("--only", "qwen")
+	if err != nil {
+		t.Fatalf("sync: %v\n%s", err, warnings)
+	}
+	handler := firstUserHandler(t, readUserJSON(t, filepath.Join(native, "settings.json")), "PreToolUse")
+	if handler["command"] != "node check.js" || !slices.Equal(handler["args"].([]any), []any{"a b"}) {
+		t.Errorf("handler=%#v", handler)
+	}
+	if !strings.Contains(warnings, "ignores shell") || !strings.Contains(warnings, `runs "node check.js" as one program`) {
+		t.Errorf("want shell and one-program notes, got %q", warnings)
 	}
 }
 

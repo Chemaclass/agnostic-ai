@@ -72,6 +72,7 @@ const TITLES: Record<string, string> = {
   LINT070: 'A hook uses an event Cursor does not have, so sync leaves it out of Cursor\'s hooks file.',
   LINT071: 'An MCP server has an invalid list of commands to try.',
   LINT072: 'The project\'s local config lists folders outside the project, which only your user-level config can allow.',
+  LINT073: 'An agent name is one Gemini CLI does not load, so the agent never appears there.',
   'lint-incomplete': 'The check stopped before it finished, so some findings may be missing.',
   'nested-claude-copy': 'Claude Code loads this text twice, from this file and from a rule.',
   'merged-claude-hooks': 'Claude Code runs these hook commands twice.',

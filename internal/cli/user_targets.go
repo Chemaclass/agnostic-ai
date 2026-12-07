@@ -79,7 +79,7 @@ type userTarget struct {
 	// hookScriptsDir keeps command scripts outside the native definitions directory.
 	hookScriptsDir string
 	// hooksFormat selects the native hooks schema: "claude", "cursor",
-	// "copilot", or "augment".
+	// "copilot", "augment", "factory" (events at the file root), or "trae".
 	hooksFormat string
 	// hookTarget is how a hook learns which target ran it, the same way
 	// the project adapter tells it: the settings `env` (claude), an
@@ -267,7 +267,7 @@ var userTargets = map[string]userTarget{
 	"qwen": {
 		rootEnv: "QWEN_HOME", root: userPathHome + ".qwen",
 		instructions: userPathHome + ".qwen/QWEN.md", agents: userPathHome + ".qwen/agents", skills: userPathHome + ".qwen/skills",
-		hooks: userPathHome + ".qwen/settings.json", hooksFormat: "claude", hookTarget: hookTargetHandlerEnv, hookFoldArgs: true, hookTimeout: qwen.HookTimeout,
+		hooks: userPathHome + ".qwen/settings.json", hooksFormat: "claude", hookTarget: hookTargetHandlerEnv, hookArgs: true, hookTimeout: qwen.HookTimeout,
 		mcp: userMCPFile{path: userPathHome + ".qwen/settings.json", format: "json", key: "mcpServers"},
 		settings: userSettingsFile{path: userPathHome + ".qwen/settings.json", format: "json", model: "model.name", effort: "model.reasoningEffort", effortLevel: qwen.Adapter{}.SettingsEffortLevels, permissionLists: true, itemLists: []string{"mcp.excluded"},
 			voice:    &userVoiceKeys{enabled: "general.voice.enabled", mode: "general.voice.mode", language: "general.voice.language"},
@@ -446,6 +446,8 @@ var userTargets = map[string]userTarget{
 		agents:       userPathHome + ".factory/droids",
 		instructions: userPathHome + ".factory/AGENTS.md",
 		skills:       userPathHome + ".factory/skills",
+		hooks:        userPathHome + ".factory/hooks.json",
+		hooksFormat:  "factory",
 	},
 	"kilo": {
 		agents:       userPathXDG + "kilo/agents",
@@ -477,8 +479,10 @@ var userTargets = map[string]userTarget{
 		},
 	},
 	"trae": {
-		agents: userPathHome + ".trae-cn/agents",
-		skills: userPathHome + ".trae/skills",
+		agents:      userPathHome + ".trae-cn/agents",
+		skills:      userPathHome + ".trae/skills",
+		hooks:       userPathHome + ".trae/hooks.json",
+		hooksFormat: "trae",
 	},
 	"augment": {
 		agents: userPathHome + ".augment/agents",

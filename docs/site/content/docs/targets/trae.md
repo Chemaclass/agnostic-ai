@@ -34,7 +34,7 @@ ByteDance [Trae](https://docs.trae.ai/ide/rules) reads `.trae/rules/`, the root 
 1. Open your project in Trae ([setup guide](https://www.trae.ai)).
 2. Add `trae` to `targets` in `agnostic-ai.yaml`.
 3. Follow [First rule](@/docs/getting-started.md#first-rule). Sync writes the commit-prefix rule to `.trae/rules/conventional-commits.md`.
-4. In Trae settings, turn on project hooks and the subagents directory if you use them. Syncing their files does not enable them.
+4. In Trae settings, turn on project MCP (Settings > MCP, then confirm the popup), project hooks, and the subagents directory if you use them. Syncing their files does not enable them.
 
 Have existing files? Read [what `import trae` reads](@/docs/targets/trae-reference.md#import) first.
 
@@ -65,6 +65,7 @@ With `outputs.trae.rules-mode: entry-point` and Codex enabled, the rule is in th
 
 - Trae always loads its own rule files. A project rule is [effective for all AI chats in the project](https://docs.trae.ai/ide/rules).
 - Trae reads `AGENTS.md` only when **Include AGENTS.md in the context** is on (Settings > Rules & Memories). The docs give no default, so sync treats it as off.
+- Project MCP servers in `.trae/mcp.json` load only after you turn on **Project MCP** under Settings > MCP and confirm the popup ([MCP](@/docs/targets/trae-reference.md#mcp-servers)). Until then Trae shows none of them.
 - Project hooks do nothing until you enable them under Settings > Hooks and accept the security warning ([hooks](@/docs/targets/trae-reference.md#hooks)).
 
 {% <details summary="More limits"> %}

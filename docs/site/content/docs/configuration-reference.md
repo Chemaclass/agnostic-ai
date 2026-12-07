@@ -182,7 +182,7 @@ lint:
 
 - A missing key or `0` keeps the default. A negative value fails as AAI-004.
 - The defaults follow vendor limits: Claude Code's [200 lines](https://code.claude.com/docs/en/memory) for `CLAUDE.md`, and the [Agent Skills specification](https://agentskills.io/specification) for descriptions.
-- Whatever the word budget, lint also warns past Codex's [32 KiB](https://developers.openai.com/codex/guides/agents-md) `AGENTS.md` cap and Antigravity's [24,000-byte](https://antigravity.google/docs/rules) rule cap.
+- Whatever the word budget, lint also warns past Codex's [32 KiB](https://developers.openai.com/codex/guides/agents-md) `AGENTS.md` cap, Antigravity's [24,000-byte](https://antigravity.google/docs/rules) rule cap, and Qoder CLI's [`AGENTS.md` and rule file caps](https://docs.qoder.com/cli/memory) (24 KiB, 8 KiB per rule file, 16 KiB of rules combined).
 - The [user source config](#global-configuration) accepts the key too.
 - See [`lint`](@/docs/cli-reference/check.md#lint).
 

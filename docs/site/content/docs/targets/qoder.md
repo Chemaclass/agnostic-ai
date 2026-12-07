@@ -87,6 +87,7 @@ Field mappings and output overrides: [native reference](@/docs/targets/qoder-ref
 ## Loading and limits
 
 - Rules: the IDE lets per-rule files win, so sync writes them there ([rules](@/docs/targets/qoder-reference.md#rules)).
+- Qoder CLI cuts `AGENTS.md` past 24 KiB, a rule file past 8 KiB, and the rules it loads automatically past 16 KiB combined ([memory](https://docs.qoder.com/cli/memory)). `lint` warns for each (LINT011).
 - Activation modes follow rule frontmatter ([rule activation](@/docs/targets/qoder-reference.md#rule-activation)).
 - Hooks and MCP merge into `.qoder/settings.json` ([hooks](@/docs/targets/qoder-reference.md#hooks)).
 

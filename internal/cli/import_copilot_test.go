@@ -224,6 +224,49 @@ func TestImportFromCopilot_ImportsCLIMCPWithVSCodePrecedence(t *testing.T) {
 	}
 }
 
+func TestImportFromCopilot_ReadsEachFilesReferenceForm(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, copilotMCPFile), `{"servers":{"editor":{"command":"e","env":{"TOKEN":"${env:TOKEN}"},"args":["${env:ROOT}"],"type":"stdio"}}}`)
+	writeFile(t, filepath.Join(dir, copilotCLIMCPFile), `{"mcpServers":{
+		"cli":{"command":"c","env":{"TOKEN":"${CLI_TOKEN}","MODE":"${MODE:-dev}"}},
+		"remote":{"type":"http","url":"https://x/mcp","headers":{"Authorization":"Bearer ${API_KEY}"}}
+	}}`)
+	if err := importFromCopilot(dir, rootSources(), nil); err != nil {
+		t.Fatal(err)
+	}
+	editor := readFile(t, filepath.Join(dir, "mcps", "editor.yaml"))
+	for _, want := range []string{"TOKEN: ${TOKEN}", "${ROOT}"} {
+		if !strings.Contains(editor, want) {
+			t.Errorf("editor server missing %q:\n%s", want, editor)
+		}
+	}
+	cli := readFile(t, filepath.Join(dir, "mcps", "cli.yaml"))
+	for _, want := range []string{"TOKEN: ${CLI_TOKEN}", "MODE:"} {
+		if !strings.Contains(cli, want) {
+			t.Errorf("cli server missing %q:\n%s", want, cli)
+		}
+	}
+	if remote := readFile(t, filepath.Join(dir, "mcps", "remote.yaml")); !strings.Contains(remote, "Bearer ${API_KEY}") {
+		t.Errorf("remote server:\n%s", remote)
+	}
+}
+
+func TestImportFromCopilot_RefusesNamesThatCollideAcrossFiles(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, copilotMCPFile), `{"servers":{"foo":{"command":"e","type":"stdio"}}}`)
+	writeFile(t, filepath.Join(dir, copilotCLIMCPFile), `{"mcpServers":{"Foo":{"command":"c"},"aaa":{"command":"a"}}}`)
+	if err := importFromCopilot(dir, rootSources(), nil); err == nil {
+		t.Fatal("want an error for Foo and foo, which share a file name on a case-insensitive disk")
+	}
+	entries, err := os.ReadDir(filepath.Join(dir, "mcps"))
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	if len(entries) > 0 {
+		t.Errorf("want no MCP spec written, got %d", len(entries))
+	}
+}
+
 func TestPacksApply_AdoptsCopilotCLIAndKeepsUnrelatedServer(t *testing.T) {
 	makePackApplyFixture(t, false)
 	const original = `{"mcpServers":{"other":{"command":"fixture-other","args":["show"],"tools":["lookup"],"timeout":4500}}}`

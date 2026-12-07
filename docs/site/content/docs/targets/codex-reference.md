@@ -73,8 +73,10 @@ Servers become `[mcp_servers.<name>]` in project config. `disabled: true` become
 | Transport | Native fields |
 |---|---|
 | Stdio | `command`, `args`, `env`, `cwd`, `env_vars` |
-| HTTP/SSE | `url`, `bearer_token_env_var`, `http_headers`, `env_http_headers`, `auth`, `http_headers_helper` |
+| HTTP/SSE | `url`, `bearer_token_env_var`, `http_headers`, `env_http_headers`, `auth`, `http_headers_helper`, `http_headers_helper_env_vars` |
 | Either | `enabled_tools`, `disabled_tools`, `required`, startup and tool timeouts, `default_tools_approval_mode`, `environment_id` |
+
+`http_headers_helper_env_vars` lists the host variables the header helper may read. An empty list is kept, since it clears a grant from a lower layer. Codex reads the key only in a user or administrator entry, so it works with `sync --scope user` (`~/.codex/config.toml`); sync writes it in a project entry too and says it grants nothing there. The key needs an absolute `http_headers_helper` path in the same entry, and sync notes a relative one. A stdio server leaves the key out with a note.
 
 `${NAME}` in env or headers becomes a native environment reference. A reference in URL or args leaves the server out with a note. See [environment references](@/docs/spec-format/mcps.md#environment-references).
 

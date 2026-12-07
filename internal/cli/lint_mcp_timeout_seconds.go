@@ -11,9 +11,9 @@ import (
 )
 
 // subSecondMCPTargets get a limit of one second or less from a timeout
-// under 1000 ms: Crush and Pi read seconds, and Junie reads milliseconds
-// from 1000 up.
-var subSecondMCPTargets = []string{"crush", "pi", "junie"}
+// under 1000 ms: Crush, Pi and Antigravity read seconds, and Junie reads
+// milliseconds from 1000 up.
+var subSecondMCPTargets = []string{"crush", "pi", "junie", "antigravity"}
 
 // junieMaxMCPTimeoutMs is the longest MCP timeout Junie accepts; above it
 // Junie uses 60 seconds.
@@ -34,7 +34,7 @@ func lintMCPTimeoutSeconds(targets []string, b spec.Bundle) []lintFinding {
 			continue
 		}
 		for _, m := range b.For(target).MCPs {
-			if custom, ok := m.Meta["x-"+target].(map[string]any); ok && custom["timeout"] != nil {
+			if custom, ok := m.Meta["x-"+target].(map[string]any); ok && (custom["timeout"] != nil || custom["timeoutSeconds"] != nil) {
 				continue
 			}
 			ms, ok := adapters.WholeNumber(m.Meta["timeout"])

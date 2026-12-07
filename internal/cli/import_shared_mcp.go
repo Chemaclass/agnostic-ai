@@ -81,17 +81,32 @@ func readJSONMapAtWith(srcPath, mapKey string, jsonc bool) (map[string]any, erro
 // is a file meant to be committed (#1619). So does each credential in a
 // `url` or `args` URL.
 func writeMCPYAMLs(target string, servers map[string]any, dstDir string, orders ...mcpSpecOrderHints) (int, error) {
+	return writeMCPYAMLsReading(target, servers, dstDir, mcpRefReader(target), orders...)
+}
+
+// mcpRefReader turns target's own reference form in a server into the
+// spec's `${NAME}`, keeping each literal as an escape.
+func mcpRefReader(target string) func(map[string]any) {
+	return func(server map[string]any) {
+		// codexMCPDocs escapes Codex's literals itself, before it
+		// spells forwarded variables as `${NAME}`.
+		if target != "codex" {
+			adapters.EscapeMCPLiterals(target, server)
+		}
+		adapters.ReadMCPEnvRefs(target, server)
+	}
+}
+
+// writeMCPYAMLsReading is writeMCPYAMLs with the step that turns a
+// server's own reference form into the spec's `${NAME}` given by the
+// caller, for a file whose form differs from the target's other files.
+func writeMCPYAMLsReading(target string, servers map[string]any, dstDir string, readRefs func(map[string]any), orders ...mcpSpecOrderHints) (int, error) {
 	for _, raw := range servers {
 		if server, ok := raw.(map[string]any); ok {
 			if target == "factory" {
 				normalizeFactoryMCPEntry(server)
 			}
-			// codexMCPDocs escapes Codex's literals itself, before it
-			// spells forwarded variables as `${NAME}`.
-			if target != "codex" {
-				adapters.EscapeMCPLiterals(target, server)
-			}
-			adapters.ReadMCPEnvRefs(target, server)
+			readRefs(server)
 		}
 	}
 	refs := referenceMCPLiteralsFor(target, servers)

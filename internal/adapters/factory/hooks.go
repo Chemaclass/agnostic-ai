@@ -143,7 +143,37 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 // command" choice qoder.go's buildHooksBlock already makes for the
 // identical reason.
 func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
-	notes := emit.FirstNotes(collectors)
+	return buildHooksWith(emit.FirstNotes(collectors), hooks, func(command string, meta map[string]any) string {
+		return emit.ShellHookCommand(command, target, meta)
+	}, nil)
+}
+
+// NoteUserHookGaps reports once what Factory's hooks file cannot carry from
+// hooks, as the project file does.
+func NoteUserHookGaps(hooks []spec.Entry, notes *emit.Notes) {
+	buildHooks(hooks, notes)
+}
+
+// UserHookGroups renders h as the matcher groups `~/.factory/hooks.json`
+// holds, keyed by event, with each script path pointing into scriptsDir.
+// It returns nil when h produces no handler, and reports no notes: see
+// NoteUserHookGaps.
+func UserHookGroups(h spec.Entry, scriptsDir string) (map[string][]any, error) {
+	doc := buildHooksWith(nil, []spec.Entry{h}, func(command string, meta map[string]any) string {
+		return emit.ExecFormCommand(emit.RewriteUserHookPath(command, target, scriptsDir, meta), emit.HookArgs(target, meta))
+	}, func(path string) string {
+		return emit.RewriteUserHookPath(path, target, scriptsDir)
+	})
+	if doc == nil {
+		return nil, nil
+	}
+	return emit.UserHookGroups(doc)
+}
+
+// buildHooksWith renders hooks with rewrite turning each spec command into
+// the command line Droid runs. rewriteBare resolves the paths of a
+// portable wrapper, and nil keeps the project-level ones.
+func buildHooksWith(notes *emit.Notes, hooks []spec.Entry, rewrite func(string, map[string]any) string, rewriteBare func(string) string) *hooksDoc {
 	type matcherKey struct{ matcher, commandRegex string }
 	var groups emit.HookGroups[matcherKey, hookEntry]
 	var ignoredFailClosed, ignoredPreserveRisk int
@@ -175,7 +205,7 @@ func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
 		for _, command := range commands {
 			groups.Add(event, key, hookEntry{
 				Type:              "command",
-				Command:           emit.WrapPortableHook(h, target, emit.ShellHookCommand(command, target, h.Meta)),
+				Command:           portableHook(h, rewrite(command, h.Meta), rewriteBare),
 				Timeout:           timeout,
 				PreserveRiskLevel: preserveRisk,
 				OnFailure:         failure,
@@ -195,4 +225,11 @@ func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
 		return nil
 	}
 	return &hooksDoc{order: order, events: events}
+}
+
+func portableHook(h spec.Entry, command string, rewriteBare func(string) string) string {
+	if rewriteBare == nil {
+		return emit.WrapPortableHook(h, target, command)
+	}
+	return emit.PortableHookCommand(h, target, command, rewriteBare)
 }

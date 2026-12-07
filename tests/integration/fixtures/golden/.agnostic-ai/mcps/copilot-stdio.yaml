@@ -1,0 +1,8 @@
+name: copilot-stdio
+targets: [copilot]
+command: gh-mcp
+args:
+  - --token
+  - ${GITHUB_TOKEN}
+env:
+  GITHUB_TOKEN: ${GITHUB_TOKEN}

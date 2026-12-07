@@ -56,7 +56,8 @@ Sync always writes `description`, `globs`, and `alwaysApply` (Cursor's `.mdc` fi
 - Stdio: `command` (required), `args`, `env`. HTTP: `url` (required), `headers`.
 - Trae works out `type` from `command` or `url`, so none is written.
 - A stdio `command` with spaces fails to parse in Trae.
-- Trae has no per-server `disabled` key, only a project toggle (Settings > MCP). `disabled: true` is dropped with a sync note.
+- Trae loads the project file only after you turn on **Project MCP** under Settings > MCP. That switch covers the whole file. Trae has no per-server `disabled` key, so `disabled: true` is dropped with a sync note.
+- Trae reads stdio, SSE, and Streamable HTTP, and `url` must be HTTP or HTTPS. A `type: ws` server is left out with a sync note.
 
 ### Hooks
 
@@ -131,3 +132,4 @@ For every current agent, sync removes a generated copy at the old `.trae/rules/a
 - Consecutive hook commands with the same event, matcher, and timeout share a spec with a `command:` list.
 - Fresh imports keep native command order with position prefixes in spec names. Keep those prefixes when renaming imported hooks.
 - Import skips `version` (always 1), a `loop_limit` of 0 (Trae treats it as unset), and the user `~/.trae/hooks.json`.
+- User-level sync (`sync --scope user`) merges home hook specs into `~/.trae/hooks.json` in the same `version` 1 shape and copies their scripts to `~/.trae/hooks/`. Entries you wrote stay, and sync stops if the file sets a `version` other than 1. See [global configuration](@/docs/global-configuration.md) for how Trae runs them.

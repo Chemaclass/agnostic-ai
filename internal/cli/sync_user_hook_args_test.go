@@ -209,3 +209,15 @@ func TestSyncUser_CodexBareCommandFixedByHandOtherwiseStops(t *testing.T) {
 		t.Errorf("want one entry, got %v", groups)
 	}
 }
+
+func TestSyncUser_QwenExecFormHookKeepsArgs(t *testing.T) {
+	home, source := userAgentTestHome(t)
+	writeFile(t, filepath.Join(source, "hooks", "guard.yaml"), strings.Replace(userExecHook, "[claude, codex, qoder]", "[qwen]", 1))
+	if _, _, err := runUserAgentTest("--only", "qwen"); err != nil {
+		t.Fatal(err)
+	}
+	handler := firstUserHandler(t, readUserJSON(t, filepath.Join(home, ".qwen", "settings.json")), "SessionStart")
+	if handler["command"] != "node" || !reflect.DeepEqual(handler["args"], []any{"guard.js", "--strict"}) {
+		t.Errorf("qwen handler = %v", handler)
+	}
+}

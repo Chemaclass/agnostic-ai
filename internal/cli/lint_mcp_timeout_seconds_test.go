@@ -23,6 +23,7 @@ func TestLint_MCPTimeoutThatLooksLikeSecondsWarns(t *testing.T) {
 		"targets: [junie]\n":            "junie",
 		"targets: [crush, junie]\n":     "crush and junie",
 		"targets: [crush, pi, junie]\n": "crush, pi and junie",
+		"targets: [antigravity]\n":      "antigravity",
 	} {
 		mcpTimeoutLintProject(t, targets, "timeout: 30\n")
 
@@ -51,6 +52,7 @@ func TestLint_MCPTimeoutInMillisecondsIsClean(t *testing.T) {
 		{"targets: [crush]\n", "timeout: 30000\n"},
 		{"targets: [pi]\n", "timeout: 30\nx-pi:\n  timeout: 30\n"},
 		{"targets: [junie]\n", "timeout: 30\nx-junie:\n  timeout: 30000\n"},
+		{"targets: [antigravity]\n", "timeout: 30\nx-antigravity:\n  timeoutSeconds: 30\n"},
 		{"targets: [crush, junie]\n", "timeout: 30\ntargets: [kiro]\n"},
 	} {
 		mcpTimeoutLintProject(t, c.targets, c.mcp)

@@ -27,6 +27,7 @@ Rules without a directory scope go into the root `GEMINI.md`.
 
 Native [subagents](https://geminicli.com/docs/core/subagents.md), with automatic delegation, their own context window, `@name` invocation, and a `/agents` listing. The body is the system prompt.
 
+- Gemini loads an agent only when its name is lowercase letters, numbers, hyphens and underscores and does not start with `_` ([subagents](https://geminicli.com/docs/core/subagents.md)). Sync still writes any other name, prints one note, and `lint` reports LINT073.
 - Frontmatter: `name` and `description` (required; default is the spec name), plus `kind`, `model`, `temperature`, `max_turns`, `timeout_mins` when set.
 - Portable `maxTurns` is written as `max_turns`. A `max_turns` the spec sets wins.
 - Per-agent MCP servers: set `x-gemini.mcp_servers` with snake_case keys such as `http_url` and `include_tools`. Gemini rejects `mcpServers` and skips the agent, so sync renames `x-gemini.mcpServers` with a note.

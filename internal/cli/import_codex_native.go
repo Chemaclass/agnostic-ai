@@ -796,6 +796,9 @@ type codexMCPEntry struct {
 	// HTTPHeadersHelper is documented "Supported only for locally
 	// connected HTTP MCP servers". See #661.
 	HTTPHeadersHelper string `toml:"http_headers_helper"`
+	// HTTPHeadersHelperEnvVars is a pointer so an empty list, which
+	// clears an inherited grant, stays apart from an absent key.
+	HTTPHeadersHelperEnvVars *[]string `toml:"http_headers_helper_env_vars"`
 	// Description and Roots are read only to name them in a note: Codex
 	// has neither key, so one in a config.toml from an older sync never
 	// reached Codex and stays out of the spec (#2999).
@@ -1286,6 +1289,9 @@ func addCodexRemoteMCPDoc(doc map[string]any, s codexMCPEntry) {
 	}
 	if s.HTTPHeadersHelper != "" {
 		doc["http_headers_helper"] = s.HTTPHeadersHelper
+	}
+	if s.HTTPHeadersHelperEnvVars != nil {
+		doc["http_headers_helper_env_vars"] = *s.HTTPHeadersHelperEnvVars
 	}
 	if oauth := codexMCPOAuthDoc(s.OAuth); oauth != nil {
 		doc["oauth"] = oauth

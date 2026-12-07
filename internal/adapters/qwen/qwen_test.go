@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -55,7 +56,7 @@ func TestEmit_NativeContracts(t *testing.T) {
 		t.Errorf("user settings lost: %s", raw)
 	}
 	handler := got["hooks"].(map[string]any)["PreToolUse"].([]any)[0].(map[string]any)["hooks"].([]any)[0].(map[string]any)
-	if handler["timeout"] != float64(7) || handler["command"] != "guard 'two words'" {
+	if handler["timeout"] != float64(7) || handler["command"] != "guard" || !reflect.DeepEqual(handler["args"], []any{"two words"}) {
 		t.Errorf("hook = %#v", handler)
 	}
 	if handler["env"].(map[string]any)["AGNOSTIC_AI_TARGET"] != "qwen" {

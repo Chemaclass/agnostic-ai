@@ -23,6 +23,14 @@
       }
     ]
   },
+  "mcpServers": {
+    "augment-stdio": {
+      "command": "gh-mcp",
+      "env": {
+        "GITHUB_TOKEN": "${GITHUB_TOKEN}"
+      }
+    }
+  },
   "toolPermissions": [
     {
       "permission": {

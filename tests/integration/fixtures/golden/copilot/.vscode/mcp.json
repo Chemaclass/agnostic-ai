@@ -1,5 +1,12 @@
 {
   "servers": {
+    "copilot-http": {
+      "headers": {
+        "Authorization": "Bearer ${env:API_KEY}"
+      },
+      "type": "http",
+      "url": "https://example.com/mcp"
+    },
     "copilot-native": {
       "type": "http",
       "url": "https://example.invalid/mcp"
@@ -7,6 +14,17 @@
     "copilot-native-stdio": {
       "command": "server",
       "cwd": "/tmp",
+      "type": "stdio"
+    },
+    "copilot-stdio": {
+      "args": [
+        "--token",
+        "${env:GITHUB_TOKEN}"
+      ],
+      "command": "gh-mcp",
+      "env": {
+        "GITHUB_TOKEN": "${env:GITHUB_TOKEN}"
+      },
       "type": "stdio"
     }
   }

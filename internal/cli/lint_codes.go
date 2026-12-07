@@ -417,6 +417,12 @@ var lintCodes = map[string]lintCode{
 		Cause:    "`agnostic-ai.local.yaml` sets `sync.allow-outside-folders`. Sync reads that list only from the user-level config, since a project handed over as an archive can carry its own `.git` and an untracked local file, so a folder listed here counts for nothing.",
 		Fix:      "Move the entries to `sync.allow-outside-folders` in `agnostic-ai.yaml` in the user-level folder (`$AGNOSTIC_AI_HOME`, or `~/.agnostic-ai`), as full paths, and remove the key from `agnostic-ai.local.yaml`.",
 	},
+	"LINT073": {
+		Severity: lintWarn,
+		Title:    "Agent name Gemini CLI does not load",
+		Cause:    "With Gemini enabled, an agent's name has a character other than a lowercase letter, number, hyphen or underscore, or starts with `_`. Gemini CLI's agent loader rejects the file, so the agent never appears in `/agents`. Sync still writes the file and prints one note.",
+		Fix:      "Rename the agent, for example `Code.Reviewer` to `code-reviewer`, or add `target-exclude: gemini`.",
+	},
 	"LINT068": {
 		Severity: lintWarn,
 		Title:    "Spec folder sync does not read",

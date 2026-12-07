@@ -17,12 +17,25 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/augment"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claude"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/cursor"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/factory"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/qwen"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/trae"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 // errUserFileUnchanged reports that a merge leaves an existing file's
 // content as it is, so sync must neither rewrite nor remove it.
 var errUserFileUnchanged = errors.New("user-level file unchanged")
+
+// userHooksParseError is a hooks file sync could read but not parse.
+type userHooksParseError struct {
+	path string
+	err  error
+}
+
+func (e *userHooksParseError) Error() string { return fmt.Sprintf("parse %s: %v", e.path, e.err) }
+
+func (e *userHooksParseError) Unwrap() error { return e.err }
 
 // mergeUserHooks returns the hooks file with the managed entries
 // replaced, nil when the file should not exist, or errUserFileUnchanged
@@ -55,17 +68,31 @@ type userHooksMerge struct {
 }
 
 func mergeUserHooksData(path, format string, target userHookTarget, entries []spec.Entry, previous, next map[string][]any, created []string, legacy bool, merge *userHooksMerge, warn io.Writer) ([]byte, error) {
+	keep := target.mode == hookTargetSessionEnv && target.keepTarget
 	f, err := readUserHooksFile(path, format, previous, created, legacy, merge)
+	// With nothing to write and nothing recorded, a hooks-only file sync
+	// cannot parse is the user's alone, so sync leaves it unread. A file
+	// that also holds settings or MCP servers still stops the run: a
+	// later step would otherwise rewrite it as an empty document.
+	var unparsed *userHooksParseError
+	if errors.As(err, &unparsed) && target.ownFile && len(entries) == 0 && len(previous) == 0 && len(created) == 0 && !keep {
+		return nil, errUserFileUnchanged
+	}
 	if err != nil {
 		return nil, err
 	}
 	if format == "copilot" && !f.absent && f.doc["version"] != float64(1) {
 		return nil, fmt.Errorf("%s: Copilot user hooks require integer version 1", path)
 	}
+	// Trae defaults a missing version to 1, the only one it supports.
+	// With nothing to write or remove, the file is not sync's to judge.
+	managed := len(entries) > 0 || len(previous) > 0 || len(created) > 0 || keep
+	if version, ok := f.doc["version"]; format == "trae" && managed && ok && version != float64(1) {
+		return nil, fmt.Errorf("%s: Trae user hooks require version 1", path)
+	}
 	// Nothing managed, nothing previously managed, no file: leave the
 	// user's home directory untouched rather than seeding an empty one.
 	// A session target hook kept for another tool's copy still counts.
-	keep := target.mode == hookTargetSessionEnv && target.keepTarget
 	if f.absent && len(entries) == 0 && len(previous) == 0 && !keep {
 		return nil, nil
 	}
@@ -74,6 +101,9 @@ func mergeUserHooksData(path, format string, target userHookTarget, entries []sp
 	f.hooks, _ = f.rawHooks.(map[string]any)
 	if f.hooks == nil {
 		f.hooks = map[string]any{}
+	}
+	if f.flat {
+		f.rawHooks, f.hadHooks, f.hooks = f.doc, true, f.doc
 	}
 	planned, err := f.plannedHooks(entries)
 	if err != nil {
@@ -109,9 +139,11 @@ type plannedUserHook struct {
 // userHooksFile is a hooks file as one merge reads and edits it.
 type userHooksFile struct {
 	path, format string
-	target       userHookTarget
-	data         []byte
-	absent       bool
+	// flat says the file is the events object itself, with no hooks key.
+	flat   bool
+	target userHookTarget
+	data   []byte
+	absent bool
 	// doc is the file the merge edits; before is the file as read.
 	doc, before map[string]any
 	ordered     *adapters.OrderedJSON
@@ -139,7 +171,7 @@ func (f *userHooksFile) mark(token string) {
 
 // readUserHooksFile reads and parses the hooks file at path.
 func readUserHooksFile(path, format string, previous map[string][]any, created []string, legacy bool, merge *userHooksMerge) (*userHooksFile, error) {
-	f := &userHooksFile{path: path, format: format, doc: map[string]any{}, before: map[string]any{}, ordered: adapters.NewOrderedJSON(), created: created, made: slices.Clone(created)}
+	f := &userHooksFile{path: path, format: format, doc: map[string]any{}, before: map[string]any{}, ordered: adapters.NewOrderedJSON(), flat: format == "factory", created: created, made: slices.Clone(created)}
 	data, err := os.ReadFile(path)
 	f.data, f.absent = data, os.IsNotExist(err)
 	merge.read = &diskSnapshot{data: data, absent: f.absent}
@@ -161,13 +193,16 @@ func readUserHooksFile(path, format string, previous map[string][]any, created [
 		// The text edit keeps comments, so only the parse drops them.
 		stripped, _ := adapters.StripJSONC(data)
 		if err := json.Unmarshal(stripped, &f.doc); err != nil {
-			return nil, fmt.Errorf("parse %s: %w", path, err)
+			return nil, &userHooksParseError{path: path, err: err}
+		}
+		if f.doc == nil {
+			return nil, &userHooksParseError{path: path, err: errors.New("the file holds null, not an object")}
 		}
 		if err := json.Unmarshal(stripped, &f.before); err != nil {
-			return nil, fmt.Errorf("parse %s: %w", path, err)
+			return nil, &userHooksParseError{path: path, err: err}
 		}
 		if err := json.Unmarshal(stripped, f.ordered); err != nil {
-			return nil, fmt.Errorf("parse %s: %w", path, err)
+			return nil, &userHooksParseError{path: path, err: err}
 		}
 	} else if !f.absent {
 		return nil, fmt.Errorf("read %s: %w", path, err)
@@ -179,12 +214,29 @@ func readUserHooksFile(path, format string, previous map[string][]any, created [
 func (f *userHooksFile) plannedHooks(entries []spec.Entry) ([]plannedUserHook, error) {
 	var planned []plannedUserHook
 	var claudeHooks []spec.Entry
+	switch f.format {
+	case "factory":
+		factory.NoteUserHookGaps(entries[:min(f.target.specHooks, len(entries))], f.target.notes)
+	case "trae":
+		trae.NoteUserHookGaps(entries[:min(f.target.specHooks, len(entries))], f.target.notes)
+	}
+	if f.target.name == "qwen" {
+		qwen.NoteUserHookExecForm(entries[:min(f.target.specHooks, len(entries))], f.target.notes)
+	}
 	for i, entry := range entries {
 		event, _ := entry.Meta["event"].(string)
 		if event == "" || f.format == "augment" && !slices.Contains(augment.HookEvents(), event) {
 			continue
 		}
 		fromSpec := i < f.target.specHooks
+		if f.format == "factory" || f.format == "trae" {
+			items, err := f.plannedEventHooks(entry, event, fromSpec)
+			if err != nil {
+				return nil, err
+			}
+			planned = append(planned, items...)
+			continue
+		}
 		if f.format == "copilot" {
 			items, err := f.plannedCopilotHooks(entry, event, fromSpec)
 			if err != nil {
@@ -210,6 +262,25 @@ func (f *userHooksFile) plannedHooks(entries []spec.Entry) ([]plannedUserHook, e
 	}
 	claude.NoteFailClosedNoOps(claudeHooks, f.target.notes)
 	claude.NoteHookEventNoOps(claudeHooks, f.target.notes)
+	return planned, nil
+}
+
+// plannedEventHooks renders entry with its adapter, which writes the
+// matcher groups Factory and Trae read.
+func (f *userHooksFile) plannedEventHooks(entry spec.Entry, event string, fromSpec bool) ([]plannedUserHook, error) {
+	render := factory.UserHookGroups
+	if f.format == "trae" {
+		render = trae.UserHookGroups
+	}
+	groups, err := render(entry, filepath.ToSlash(f.target.scriptsDir))
+	if err != nil {
+		return nil, fmt.Errorf("render %s hooks: %w", f.path, err)
+	}
+	var planned []plannedUserHook
+	for _, item := range groups[event] {
+		f.target.show(fromSpec, entry, item)
+		planned = append(planned, plannedUserHook{event: event, item: item, plain: item, spec: fromSpec})
+	}
 	return planned, nil
 }
 
@@ -401,6 +472,14 @@ func (f *userHooksFile) placeHooks(planned []plannedUserHook) (told bool, err er
 	// a hook the user wrote stays exactly as written. Either way the
 	// source hook is in the file.
 	place := func(event string, item, plain any) error {
+		if _, isObject := f.rawHooks.(map[string]any); f.hadHooks && f.rawHooks != nil && !isObject {
+			return fmt.Errorf("%s: hooks is not an object, so sync cannot add its entries; make it an object, then sync", f.path)
+		}
+		if value, ok := hooks[event]; ok && value != nil {
+			if _, isList := value.([]any); !isList {
+				return fmt.Errorf("%s: the %s hooks are not a list, so sync cannot add its entries; make it a list, then sync", f.path, event)
+			}
+		}
 		for _, want := range []any{item, plain} {
 			var satisfied bool
 			if unrecorded[event], satisfied = removeEqual(unrecorded[event], jsonRoundTrip(want)); satisfied {
@@ -443,13 +522,15 @@ func (f *userHooksFile) placeHooks(planned []plannedUserHook) (told bool, err er
 // each emptied container the user wrote gets back.
 func (f *userHooksFile) settleContainers(told bool, merge *userHooksMerge) map[string]string {
 	doc, hooks := f.doc, f.hooks
-	keepUserContainer(doc, "hooks", f.rawHooks, f.hadHooks, hooks, f.owns, f.mark)
+	if !f.flat {
+		keepUserContainer(doc, "hooks", f.rawHooks, f.hadHooks, hooks, f.owns, f.mark)
+	}
 	if f.target.mode == hookTargetSettingsEnv {
 		f.target.setSettingsEnv(doc, told, f.owns, f.mark)
 	}
 	// Cursor's schema version goes with the last managed hook when sync
 	// added it.
-	if f.format == "cursor" || f.format == "copilot" {
+	if f.format == "cursor" || f.format == "copilot" || f.format == "trae" {
 		_, hasVersion := doc["version"]
 		switch {
 		case len(f.next) > 0:
@@ -464,11 +545,15 @@ func (f *userHooksFile) settleContainers(told bool, merge *userHooksMerge) map[s
 	// An empty container the user wrote gets back its own inside, such
 	// as a line break, once sync's entries leave it: the text alone
 	// cannot tell that break from the one an insert adds.
-	for _, key := range userHookContainerKeys(f.before) {
-		was, _ := userHookContainer(f.before, key)
-		now, _ := userHookContainer(doc, key)
+	for _, key := range userHookContainerKeys(f.before, f.flat) {
+		was, _ := userHookContainer(f.before, key, f.flat)
+		now, _ := userHookContainer(doc, key, f.flat)
 		if emptyJSONContainer(was) && !emptyJSONContainer(now) && now != nil {
-			if inner, ok := jsonContainerInner(string(f.data), key); ok {
+			textKey := key
+			if f.flat {
+				textKey = strings.TrimPrefix(key, "hooks.")
+			}
+			if inner, ok := jsonContainerInner(string(f.data), textKey); ok {
 				f.mark(userInnerToken(key, inner))
 			}
 		}
@@ -476,13 +561,13 @@ func (f *userHooksFile) settleContainers(told bool, merge *userHooksMerge) map[s
 	restore := map[string]string{}
 	for _, token := range f.made {
 		key, inner, ok := parseUserInnerToken(token)
-		if now, present := userHookContainer(doc, key); ok && present && emptyJSONContainer(now) {
+		if now, present := userHookContainer(doc, key, f.flat); ok && present && emptyJSONContainer(now) {
 			restore[key] = inner
 		}
 	}
 	merge.created = slices.DeleteFunc(f.made, func(token string) bool {
 		if key, _, ok := parseUserInnerToken(token); ok {
-			now, present := userHookContainer(doc, key)
+			now, present := userHookContainer(doc, key, f.flat)
 			return !present || emptyJSONContainer(now)
 		}
 		key, null := strings.CutSuffix(token, "=null")
@@ -492,6 +577,7 @@ func (f *userHooksFile) settleContainers(told bool, merge *userHooksMerge) map[s
 		if event, ok := strings.CutPrefix(key, "hooks."); ok {
 			value, kept := hooks[event]
 			_, isObject := doc["hooks"].(map[string]any)
+			isObject = isObject || f.flat
 			return !kept || !isObject || (null && value == nil)
 		}
 		value, kept := doc[key]
@@ -519,7 +605,7 @@ func (f *userHooksFile) rewriteExisting(restore map[string]string, merge *userHo
 	}
 	out := f.data
 	if !reflect.DeepEqual(merged, f.before) {
-		if out, err = editUserHooksText(f.path, f.data, f.before, merged, restore); err != nil {
+		if out, err = editUserHooksText(f.path, f.data, f.before, merged, restore, f.flat); err != nil {
 			return nil, err
 		}
 	}
@@ -538,6 +624,21 @@ func (f *userHooksFile) rewriteExisting(restore map[string]string, merge *userHo
 // writeNew encodes a file sync creates.
 func (f *userHooksFile) writeNew(told bool) ([]byte, error) {
 	ordered := f.ordered
+	if f.flat {
+		raw, err := orderedHooksRaw(nil, f.hooks)
+		if err != nil {
+			return nil, fmt.Errorf("marshal %s: %w", f.path, err)
+		}
+		root := adapters.NewOrderedJSON()
+		if err := json.Unmarshal(raw, root); err != nil {
+			return nil, fmt.Errorf("marshal %s: %w", f.path, err)
+		}
+		out, err := adapters.MarshalJSONIndentWith(root, adapters.DetectJSONIndent(f.data))
+		if err != nil {
+			return nil, fmt.Errorf("marshal %s: %w", f.path, err)
+		}
+		return append(out, '\n'), nil
+	}
 	for _, key := range []string{"version", "hooks"} {
 		value, ok := f.doc[key]
 		if !ok {
@@ -574,7 +675,10 @@ func (f *userHooksFile) writeNew(told bool) ([]byte, error) {
 // variable in env, each changed hooks event, and within an event each
 // entry. Every other byte stays as written, so removing what an earlier
 // run added gives back the original file.
-func editUserHooksText(path string, data []byte, before, after map[string]any, restore map[string]string) ([]byte, error) {
+func editUserHooksText(path string, data []byte, before, after map[string]any, restore map[string]string, flat bool) ([]byte, error) {
+	if flat {
+		return editFlatUserHooksText(path, data, before, after, restore)
+	}
 	var order, remove []string
 	set := map[string]any{}
 	edit := func(key string, was, now any, had, has bool) {
@@ -661,11 +765,69 @@ func editUserHooksText(path string, data []byte, before, after map[string]any, r
 	return out, nil
 }
 
+// editFlatUserHooksText is editUserHooksText for a file whose root holds
+// the events, as Factory's does.
+func editFlatUserHooksText(path string, data []byte, before, after map[string]any, restore map[string]string) ([]byte, error) {
+	var order, remove, lists []string
+	set := map[string]any{}
+	for _, events := range []map[string]any{before, after} {
+		for event := range events {
+			if strings.Contains(event, ".") {
+				return nil, fmt.Errorf("%s: sync cannot edit the event name %q", path, event)
+			}
+		}
+	}
+	for _, event := range slices.Sorted(maps.Keys(before)) {
+		if _, ok := after[event]; !ok {
+			remove = append(remove, event)
+		}
+	}
+	for _, event := range slices.Sorted(maps.Keys(after)) {
+		was, had := before[event]
+		now := after[event]
+		_, wasList := was.([]any)
+		_, isList := now.([]any)
+		switch {
+		case had && wasList && isList:
+			if !reflect.DeepEqual(was, now) {
+				lists = append(lists, event)
+			}
+		case !had || !reflect.DeepEqual(was, now):
+			order = append(order, event)
+			set[event] = now
+		}
+	}
+	out, err := editJSONRootIndent(path, data, "  ", order, set, nil)
+	if err != nil {
+		return nil, err
+	}
+	for _, event := range remove {
+		if out, err = removeJSONKey(path, out, event); err != nil {
+			return nil, err
+		}
+	}
+	for _, event := range lists {
+		items, _ := after[event].([]any)
+		if out, err = editJSONArray(path, out, event, items); err != nil {
+			return nil, err
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(restore)) {
+		if out, err = setJSONContainerInner(path, out, strings.TrimPrefix(key, "hooks."), restore[key]); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 // userHookContainerKeys lists the containers of a hooks file whose
 // inside sync may change: the root (""), hooks, env, and each event.
-func userHookContainerKeys(doc map[string]any) []string {
+func userHookContainerKeys(doc map[string]any, flat bool) []string {
 	keys := []string{"", "hooks", "env"}
 	hooks, _ := doc["hooks"].(map[string]any)
+	if flat {
+		keys, hooks = []string{""}, doc
+	}
 	for _, event := range slices.Sorted(maps.Keys(hooks)) {
 		if !strings.Contains(event, ".") {
 			keys = append(keys, "hooks."+event)
@@ -675,12 +837,15 @@ func userHookContainerKeys(doc map[string]any) []string {
 }
 
 // userHookContainer is the value at a userHookContainerKeys key.
-func userHookContainer(doc map[string]any, key string) (any, bool) {
+func userHookContainer(doc map[string]any, key string, flat bool) (any, bool) {
 	if key == "" {
 		return doc, true
 	}
 	if event, ok := strings.CutPrefix(key, "hooks."); ok {
 		hooks, _ := doc["hooks"].(map[string]any)
+		if flat {
+			hooks = doc
+		}
 		value, ok := hooks[event]
 		return value, ok
 	}
@@ -837,6 +1002,8 @@ type userHookTarget struct {
 	// keepTarget places the session target hook even with no spec hook,
 	// as Cursor runs the Claude Code copy of a hook it leaves out.
 	keepTarget bool
+	// ownFile says no other sync step writes the hooks file.
+	ownFile bool
 	// record, when set, receives each spec hook's record as the file
 	// gets it, for the Apply confirm.
 	record func(entry spec.Entry, item any)

@@ -143,3 +143,52 @@ func TestEmit_OnFailureIsLimitedToPreToolUse(t *testing.T) {
 		t.Fatalf("expected one coverage note for misplaced on_failure")
 	}
 }
+
+func TestEmit_FailClosedWritesOnFailureBlockOnPreToolUse(t *testing.T) {
+	cases := []struct {
+		name string
+		meta map[string]any
+		want string
+		note int
+	}{
+		{"pretooluse", map[string]any{"event": "PreToolUse", "command": "./g.sh", "failClosed": true}, `"on_failure": "block"`, 0},
+		{"explicit allow wins", map[string]any{"event": "PreToolUse", "command": "./g.sh", "failClosed": true, "x-goose": map[string]any{"on_failure": "allow"}}, `"on_failure": "allow"`, 0},
+		{"stop", map[string]any{"event": "Stop", "command": "./g.sh", "failClosed": true}, "", 1},
+		{"no failClosed", map[string]any{"event": "PreToolUse", "command": "./g.sh"}, "", 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := testutil.TempCwd(t)
+			emit.ResetCoverageNotes()
+			t.Cleanup(emit.ResetCoverageNotes)
+			bundle := spec.NewBundle([]spec.Entry{{Kind: spec.KindHook, Name: "g", Meta: tc.meta}})
+			if err := New().Emit(emit.NewSession(), bundle, &config.Config{}, false); err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile(filepath.Join(dir, defaultHooksFile))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.want == "" && strings.Contains(string(data), "on_failure") {
+				t.Errorf("unexpected on_failure: %s", data)
+			}
+			if tc.want != "" && !strings.Contains(string(data), tc.want) {
+				t.Errorf("want %s in %s", tc.want, data)
+			}
+			if got := emit.PendingCoverageNotesCount(); got != tc.note {
+				t.Errorf("notes = %d, want %d", got, tc.note)
+			}
+		})
+	}
+}
+
+func TestUserHooksFile_FailClosedWritesOnFailureBlock(t *testing.T) {
+	hooks := []spec.Entry{{Kind: spec.KindHook, Name: "g", Meta: map[string]any{"event": "PreToolUse", "command": "true", "failClosed": true}}}
+	data, err := UserHooksFile(hooks, "/home/u/.agents/plugins/agnostic-ai-global/hooks")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"on_failure": "block"`) {
+		t.Errorf("user hooks file lacks on_failure: %s", data)
+	}
+}
