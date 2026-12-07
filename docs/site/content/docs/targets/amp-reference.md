@@ -18,6 +18,7 @@ Start with the [Amp setup](@/docs/targets/amp.md).
 
 - Root rules go into `AGENTS.md`. Scoped rules use `<scope>/AGENTS.md`.
 - See [directory-specific instructions](@/docs/scoped-context.md) for how other tools read them.
+- Amp also includes `.claude/rules/` at the workspace root ([AGENTS.md page](https://ampcode.com/docs/customize/agents-md)). A rule synced to both `claude` and `amp` reaches Amp twice, from `AGENTS.md` and from `.claude/rules/`. Amp documents no dedupe for rules, unlike skills.
 
 ### Skills
 
