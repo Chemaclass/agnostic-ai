@@ -138,9 +138,16 @@ func (forms MCPEnvRefForms) RewriteMCPEnvRefsKeepingEscapes(target string, view 
 	out := make([]spec.Entry, 0, len(mcps))
 	for _, e := range mcps {
 		if field, token, why, ok := forms.unwritableLaunchRef(target, view, e.Meta); ok {
+			left := "sync leaves the server out"
+			if forms.File != "" {
+				left += " of " + forms.File
+			}
 			notes.FieldNoOp(target, spec.KindMCP, field, 1,
-				fmt.Sprintf("server %s reads %s in `%s`: %s, so sync leaves the server out instead of writing the reference as text. Write %s to pass the text through", e.Name, token.Display(), field, why, escapedDisplay(token)))
-			notes.EntryOmitted(target, spec.KindMCP, e.Name)
+				fmt.Sprintf("server %s reads %s in `%s`: %s, so %s instead of writing the reference as text. Write %s to pass the text through", e.Name, token.Display(), field, why, left, escapedDisplay(token)))
+			// A second form covers one file; the target still gets the server.
+			if forms.File == "" {
+				notes.EntryOmitted(target, spec.KindMCP, e.Name)
+			}
 			continue
 		}
 		if hasMCPEnvRef(e.Meta) || hasMCPEnvRef(xBlock(e.Meta, target)) {

@@ -186,6 +186,22 @@ func TestMCPEnvRefs_CopilotDefaultNoteNamesTheEditorFile(t *testing.T) {
 	}
 }
 
+func TestMCPURLArgsRefs_CopilotEditorOnlyDropNamesTheFile(t *testing.T) {
+	files, notes := emitCopilotMCPs(t, false, []spec.Entry{{Kind: spec.KindMCP, Name: "port", Meta: map[string]any{
+		"command": "p-mcp",
+		"args":    []any{"${PORT:-80}"},
+	}}})
+	if cli := files[".github/mcp.json"]; !strings.Contains(cli, `"${PORT:-80}"`) {
+		t.Errorf(".github/mcp.json lost the server:\n%s", cli)
+	}
+	if editor := files[".vscode/mcp.json"]; strings.Contains(editor, "p-mcp") {
+		t.Errorf(".vscode/mcp.json kept a default it cannot read:\n%s", editor)
+	}
+	if !strings.Contains(notes, "leaves the server out of .vscode/mcp.json") {
+		t.Errorf("want the note to name .vscode/mcp.json:\n%s", notes)
+	}
+}
+
 func mustJSON(t *testing.T, v any) string {
 	t.Helper()
 	data, err := json.Marshal(v)
