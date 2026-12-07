@@ -34,7 +34,7 @@ Moving the entry point off root `AGENTS.md` with a `file` override, or listing i
 [Subagents docs](https://docs.augmentcode.com/cli/subagents). Files go to `.augment/agents/<name>.md`.
 
 - Frontmatter has `name` (required) and `description` (falls back to the spec name).
-- `color` and `model` are written when set. `color` is written as is. Augment expects an ANSI color name.
+- `color` and `model` are written when set. `color` is written as is. Auggie 1.x lists `red`, `blue`, `green`, `yellow`, `orange`, `purple`, `pink`, and `cyan` ([subagents docs](https://docs.augmentcode.com/cli/subagents.md)); 0.x expects an ANSI color name.
 - `effort` becomes `thinking` when it is `off`, `minimal`, `low`, `medium`, `high`, or `xhigh`. Any other value raises a sync note.
 - `x-augment: {thinking: ...}` wins over `effort`.
 - Auggie 1.x lists `thinking` in its [agent fields](https://docs.augmentcode.com/cli/subagents.md). The 0.x agent docs do not, so 0.x may ignore it.

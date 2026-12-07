@@ -121,7 +121,7 @@ On Qoder, `bypassPermissions` becomes `acceptEdits` when security policy disable
 
 | Target | Values |
 |--------|--------|
-| [Augment](@/docs/targets/augment.md) | Free text, an ANSI color name |
+| [Augment](@/docs/targets/augment.md) | Auggie 1.x: one of eight names, `red`, `blue`, `green`, `yellow`, `orange`, `purple`, `pink`, `cyan`. Auggie 0.x: an ANSI color name |
 | [Kilo Code](@/docs/targets/kilo.md) | Hex or a theme token, so `color: blue` may not show as expected |
 | [Claude Code](@/docs/targets/claude.md), [Qoder](@/docs/targets/qoder.md) | One of eight names: `red`, `blue`, `green`, `yellow`, `purple`, `orange`, `pink`, `cyan` |
 | [OpenHands](@/docs/targets/openhands.md) | Dropped with a note, since it shares `.agents/agents/` with [Goose](@/docs/targets/goose.md), which has no `color`. Set `x-openhands.color` to a [Rich color name](https://rich.readthedocs.io/en/stable/appendix/colors.html) |
