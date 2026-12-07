@@ -70,10 +70,12 @@ type userHooksMerge struct {
 func mergeUserHooksData(path, format string, target userHookTarget, entries []spec.Entry, previous, next map[string][]any, created []string, legacy bool, merge *userHooksMerge, warn io.Writer) ([]byte, error) {
 	keep := target.mode == hookTargetSessionEnv && target.keepTarget
 	f, err := readUserHooksFile(path, format, previous, created, legacy, merge)
-	// With nothing to write and nothing recorded, a file sync cannot
-	// parse is the user's alone, so sync leaves it unread.
+	// With nothing to write and nothing recorded, a hooks-only file sync
+	// cannot parse is the user's alone, so sync leaves it unread. A file
+	// that also holds settings or MCP servers still stops the run: a
+	// later step would otherwise rewrite it as an empty document.
 	var unparsed *userHooksParseError
-	if errors.As(err, &unparsed) && len(entries) == 0 && len(previous) == 0 && len(created) == 0 && !keep {
+	if errors.As(err, &unparsed) && target.ownFile && len(entries) == 0 && len(previous) == 0 && len(created) == 0 && !keep {
 		return nil, errUserFileUnchanged
 	}
 	if err != nil {
@@ -998,6 +1000,8 @@ type userHookTarget struct {
 	// keepTarget places the session target hook even with no spec hook,
 	// as Cursor runs the Claude Code copy of a hook it leaves out.
 	keepTarget bool
+	// ownFile says no other sync step writes the hooks file.
+	ownFile bool
 	// record, when set, receives each spec hook's record as the file
 	// gets it, for the Apply confirm.
 	record func(entry spec.Entry, item any)
