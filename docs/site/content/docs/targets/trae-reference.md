@@ -56,7 +56,8 @@ Sync always writes `description`, `globs`, and `alwaysApply` (Cursor's `.mdc` fi
 - Stdio: `command` (required), `args`, `env`. HTTP: `url` (required), `headers`.
 - Trae works out `type` from `command` or `url`, so none is written.
 - A stdio `command` with spaces fails to parse in Trae.
-- Trae has no per-server `disabled` key, only a project toggle (Settings > MCP). `disabled: true` is dropped with a sync note.
+- Trae loads the project file only after you turn on **Project MCP** under Settings > MCP. That switch covers the whole file. Trae has no per-server `disabled` key, so `disabled: true` is dropped with a sync note.
+- Trae reads stdio, SSE, and Streamable HTTP, and `url` must be HTTP or HTTPS. A `type: ws` server is left out with a sync note.
 
 ### Hooks
 
