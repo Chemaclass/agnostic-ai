@@ -42,7 +42,7 @@ companion-run: companion build
 	AGNOSTIC_AI_BIN="$(CURDIR)/$(BIN)" ./bin/agnostic-companion
 
 companion-test:
-	cd companion && go vet . && go test . && node --test tests/*.test.js
+	cd companion && go vet . && go test -race . && node --test tests/*.test.js
 
 # The real companion pages in a browser, with fixture data and a reload on
 # each edit under companion/frontend. No Wails, server or credentials.

@@ -484,12 +484,12 @@ Source installs can build this folder on its own. The platform-specific file sha
 ## Test it
 
 ```sh
-make companion-test   # Go vet, Go tests and the page logic tests
+make companion-test   # Go vet, Go tests with the race detector and the page logic tests
 make companion-e2e    # the list's search, open, rename, mark as read and failure flows, its ⋯ menu, the quit question, and the hidden and dimmed circle, in headless Chromium
 make companion-e2e-live   # the same pages against the companion's own Go handlers and a real agnostic-ai serve
 ```
 
-CI runs Go vet, the Go tests, the page tests and the browser tests. It does not run `make companion-e2e-live`.
+CI runs Go vet, the Go tests with the race detector, the page tests and the browser tests. It does not run `make companion-e2e-live`.
 
 `make companion-e2e-live` builds the CLI and `e2elive_harness.go` (build tag `e2elive`), seeds a throwaway home in a new folder under the system temporary folder, runs the specs in `ui/e2e/companion-live/` in headless Chromium and stops everything it started by recorded PID. It takes about 2.5 minutes. It needs Go, Node.js, `sqlite3` and `ui/node_modules` (`cd ui && npm ci`). It was run on macOS only.
 
