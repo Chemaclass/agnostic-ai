@@ -952,3 +952,14 @@ func TestImportAntigravity_AgentMCPServersKeepCleanLiteralSettings(t *testing.T)
 		}
 	}
 }
+
+func TestNormalizeAntigravityMCPEntry_KeepsTimeoutSecondsNative(t *testing.T) {
+	got := normalizeAntigravityMCPEntry(map[string]any{"serverUrl": "https://x.example/mcp", "timeoutSeconds": float64(600)})
+	custom, _ := got["x-antigravity"].(map[string]any)
+	if custom["timeoutSeconds"] != float64(600) {
+		t.Errorf("timeoutSeconds must stay under x-antigravity as given: %v", got)
+	}
+	if _, portable := got["timeout"]; portable {
+		t.Errorf("want no portable timeout: %v", got)
+	}
+}

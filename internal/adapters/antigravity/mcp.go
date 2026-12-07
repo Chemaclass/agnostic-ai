@@ -11,7 +11,7 @@ import (
 // override) with one entry per MCP spec under the root `mcpServers` key.
 // No file is written when mcps is empty or every entry renders empty.
 func emitMCP(sess *emit.Session, mcps []spec.Entry, path string, dryRun bool) error {
-	doc, err := buildMCPDocument(mcps)
+	doc, err := buildMCPDocument(mcps, sess.Notes())
 	if err != nil {
 		return err
 	}
@@ -25,8 +25,8 @@ func emitMCP(sess *emit.Session, mcps []spec.Entry, path string, dryRun bool) er
 // missing their transport's required field render empty and are
 // skipped, so a spec with nothing to run or connect to never produces a
 // dead entry.
-func buildMCPDocument(mcps []spec.Entry) (string, error) {
-	servers := buildMCPServers(mcps)
+func buildMCPDocument(mcps []spec.Entry, collectors ...*emit.Notes) (string, error) {
+	servers := buildMCPServers(mcps, emit.FirstNotes(collectors))
 	if len(servers) == 0 {
 		return "", nil
 	}
@@ -38,11 +38,11 @@ func buildMCPDocument(mcps []spec.Entry) (string, error) {
 }
 
 func (Adapter) UserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any {
-	return buildMCPServers(mcps)
+	return buildMCPServers(mcps, emit.FirstNotes(collectors))
 }
 
-func buildMCPServers(mcps []spec.Entry) map[string]any {
-	return emit.MCPServersBy(mcps, buildMCPServer)
+func buildMCPServers(mcps []spec.Entry, notes *emit.Notes) map[string]any {
+	return emit.MCPServersBy(mcps, func(e spec.Entry) map[string]any { return buildMCPServer(e, notes) })
 }
 
 // buildMCPServer renders one `mcpServers` entry with the fields
@@ -54,6 +54,12 @@ func buildMCPServers(mcps []spec.Entry) map[string]any {
 // their own `enabled: false`). This builder keeps emitting `serverUrl`;
 // Antigravity also accepts `url` as an alias, but not `httpUrl`.
 //
+// The portable `timeout` (milliseconds) becomes `timeoutSeconds`, rounded
+// up to whole seconds. Antigravity applies that one value to connecting,
+// listing tools and each tool call, so a small value also shortens the
+// connect limit. `x-antigravity.timeoutSeconds` wins and is written as
+// given, which is how a negative value turns the limits off.
+//
 // Three more documented fields (`authProviderType`, `oauth`,
 // `disabledTools`, same page) have no dedicated case here: rather than
 // enumerate every field the vendor might add next, this builder ends
@@ -63,7 +69,7 @@ func buildMCPServers(mcps []spec.Entry) map[string]any {
 // and a `type` discriminant remain unconfirmed for Antigravity and stay
 // reachable only that way too: no vendor-confirmed shape, no guess, but
 // no dead end either (#588).
-func buildMCPServer(e spec.Entry) map[string]any {
+func buildMCPServer(e spec.Entry, notes *emit.Notes) map[string]any {
 	transport, _ := e.Meta["type"].(string)
 	if transport == "" {
 		transport = "stdio"
@@ -100,9 +106,22 @@ func buildMCPServer(e spec.Entry) map[string]any {
 	if disabled, _ := e.Meta["disabled"].(bool); disabled {
 		out["disabled"] = true
 	}
+	if !hasNativeTimeoutSeconds(e) {
+		if seconds, ok := notes.MCPTimeoutSeconds(target, e, false); ok {
+			out["timeoutSeconds"] = seconds
+		}
+	}
 	var keys []string
 	emit.MergeCustomTargetMeta(out, &keys, e.Meta, target, mcpBuiltKeys...)
 	return out
+}
+
+// hasNativeTimeoutSeconds reports an `x-antigravity.timeoutSeconds`, which
+// passes through as written and wins over the portable `timeout`.
+func hasNativeTimeoutSeconds(e spec.Entry) bool {
+	custom, _ := e.Meta[emit.XPrefix+target].(map[string]any)
+	_, set := custom["timeoutSeconds"]
+	return set
 }
 
 // mcpBuiltKeys are the server keys the MCP builder writes itself, so an
