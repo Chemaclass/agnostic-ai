@@ -192,6 +192,6 @@ kimi-subdirectory-mcp-file-not-read	kimi	Directories in the same git repository,
 qwen-onfailure-block-events	qwen	`"block"` is evaluated only for synchronous command and HTTP hooks on `PreToolUse`, `PostToolUse`, `PostToolBatch`, `UserPromptSubmit`, `UserPromptExpansion`, `PreCompact`, `PermissionRequest`, and `TodoCreated`.	yes	4821
 qwen-hook-args-exec-form	qwen	Command hooks can now set args to run in exec form without a shell, passing each element as one argument and expanding project directory variables as plain text.	yes	4889
 kiro-reviewer-review-files	kiro	Add a REVIEW.md file at the root of your repository with guidance in your own words, and a REVIEW_RULES.yaml file for specific checks.	yes	signal:cap-kiro-reviewer-review-files
-copilot-code-review-setup-file	copilot	If this file is present in your repository, it is used for Copilot code review instead of copilot-setup-steps.yml.	yes	4896
+copilot-code-review-setup-file	copilot	If this file is present in your repository, it is used for Copilot code review instead of `copilot-setup-steps.yml`.	yes	4896
 qoder-agents-md-size-caps	qoder	Project `AGENTS.md` content has a limit of 24 KiB per file and 32 KiB total.	yes	4893
 amp-claude-rules-included	amp	Amp also includes Claude Code rules in .claude/rules/ of the workspace root.	yes	4894
