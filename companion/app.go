@@ -680,18 +680,34 @@ func packageManagerPath(path string) string {
 	return strings.Join(folders, string(os.PathListSeparator))
 }
 
+// updateCheckEvery is wall-clock time. Go's timers run on a clock that
+// stops while a Mac sleeps, so a daily timer would wait for a day awake.
+const updateCheckEvery = 24 * time.Hour
+
 func (c *appCommands) watchUpdates(ctx context.Context) {
 	if c == nil {
 		return
 	}
-	c.checkUpdates(ctx)
-	ticker := time.NewTicker(24 * time.Hour)
+	ticker := time.NewTicker(time.Hour)
 	defer ticker.Stop()
+	c.watchUpdatesOn(ctx, ticker.C, time.Now)
+}
+
+// watchUpdatesOn checks at once and then on the first tick a day after the
+// last check. A clock set back counts as due.
+func (c *appCommands) watchUpdatesOn(ctx context.Context, ticks <-chan time.Time, now func() time.Time) {
+	last := now().Round(0)
+	c.checkUpdates(ctx)
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
+		case <-ticks:
+			at := now().Round(0)
+			if since := at.Sub(last); since >= 0 && since < updateCheckEvery {
+				continue
+			}
+			last = at
 			c.checkUpdates(ctx)
 		}
 	}
