@@ -48,10 +48,105 @@ func TestSyncUser_TraeCommandsStopOnHandWrittenFile(t *testing.T) {
 	writeFile(t, filepath.Join(source, "commands", "ship.md"), "---\ndescription: Ship\n---\nGo.\n")
 	mine := filepath.Join(home, ".trae", "commands", "ship.md")
 	writeFile(t, mine, "hand written\n")
-	if _, _, err := runUserAgentTest("--only", "trae"); err == nil {
+	_, _, err := runUserAgentTest("--only", "trae")
+	if err == nil {
 		t.Fatal("sync overwrote a hand-written command")
+	}
+	if !strings.Contains(err.Error(), "unmanaged user-level spec collision") || !strings.Contains(err.Error(), mine) {
+		t.Errorf("want the collision on %s, got %v", mine, err)
 	}
 	if got, _ := os.ReadFile(mine); string(got) != "hand written\n" {
 		t.Errorf("hand-written command changed: %q", got)
+	}
+}
+
+const userTraeCommand = "---\ndescription: Ship\nallowed-tools: [Read]\nargument-hint: <ref>\nmodel: opus\n---\nReview $ARGUMENTS\n"
+
+func TestSyncUser_TraeCommandsNoteDroppedFieldsAndSyntax(t *testing.T) {
+	_, source := userAgentTestHome(t)
+	writeFile(t, filepath.Join(source, "commands", "ship.md"), userTraeCommand)
+	_, warnings, err := runUserAgentTest("--only", "trae")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"`allowed-tools` on 1 command has no effect on trae", "`argument-hint` on 1 command", "`model` on 1 command", "`$ARGUMENTS` on 1 command"} {
+		if !strings.Contains(warnings, want) {
+			t.Errorf("want %q in:\n%s", want, warnings)
+		}
+	}
+}
+
+func TestSyncUser_TraeCommandsOnUnsupportedErrorFailsOnClaudeSyntax(t *testing.T) {
+	home, source := userAgentTestHome(t)
+	specPath := filepath.Join(source, "commands", "ship.md")
+	writeFile(t, specPath, userTraeCommand)
+	writeFile(t, filepath.Join(source, "agnostic-ai.yaml"), "on-unsupported: error\n")
+	_, _, err := runUserAgentTest("--only", "trae")
+	if err == nil {
+		t.Fatal("want sync --scope user to fail under on-unsupported: error")
+	}
+	for _, want := range []string{specPath + ":", "trae reads $ARGUMENTS in a command as plain text"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("want %q in %v", want, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(home, ".trae", "commands", "ship.md")); !os.IsNotExist(err) {
+		t.Errorf("a failed sync wrote the command: %v", err)
+	}
+}
+
+func TestSyncUser_CommandsWarnForTargetsWithoutUserCommands(t *testing.T) {
+	_, source := userAgentTestHome(t)
+	writeFile(t, filepath.Join(source, "commands", "ship.md"), "---\ndescription: Ship\n---\nGo.\n")
+	writeFile(t, filepath.Join(source, "commands", "trae-only.md"), "---\ndescription: Trae\ntarget: trae\n---\nGo.\n")
+	_, warnings, err := runUserAgentTest("--only", "claude,trae")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(warnings, "warning: claude: user-level commands are unsupported; skipping ship\n") {
+		t.Errorf("want a claude warning naming only ship, got:\n%s", warnings)
+	}
+	if strings.Contains(warnings, "warning: trae: user-level commands") {
+		t.Errorf("trae writes user commands, got:\n%s", warnings)
+	}
+}
+
+func TestSyncUser_TraeCommandsSurviveOtherTargetAndGoWithTrae(t *testing.T) {
+	home, source := userAgentTestHome(t)
+	config := filepath.Join(source, "agnostic-ai.yaml")
+	writeFile(t, config, "version: 1\ntargets: [claude, trae]\n")
+	writeFile(t, filepath.Join(source, "commands", "ship.md"), "---\ndescription: Ship\n---\nGo.\n")
+	if _, _, err := runUserAgentTest(); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(home, ".trae", "commands", "ship.md")
+	statePath := filepath.Join(source, "state", "global.json")
+
+	if _, _, err := runUserAgentTest("--only", "claude"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(file); err != nil {
+		t.Fatalf("--only claude removed trae's command: %v", err)
+	}
+	state, err := loadUserState(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := state.Commands["trae"]; len(got) != 1 || got[0] != file {
+		t.Errorf("--only claude lost trae's command record: %v", got)
+	}
+
+	writeFile(t, config, "version: 1\ntargets: [claude]\n")
+	if _, _, err := runUserAgentTest(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(file); !os.IsNotExist(err) {
+		t.Errorf("dropping trae kept %s: %v", file, err)
+	}
+	if state, err = loadUserState(statePath); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := state.Commands["trae"]; ok {
+		t.Errorf("dropping trae kept its command record: %v", state.Commands)
 	}
 }

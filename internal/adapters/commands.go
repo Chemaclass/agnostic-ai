@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -13,8 +14,10 @@ type CommandEmitter interface {
 }
 
 // RenderCommands returns the command files target writes under dir for
-// user-level sync.
-func RenderCommands(target string, commands []spec.Entry, dir string) ([]CapturedFile, error) {
+// user-level sync. It reports dropped fields and Claude Code body syntax
+// as project sync does, and fails on the syntax under mode error.
+func RenderCommands(target string, commands []spec.Entry, dir, mode string, collectors ...*Notes) ([]CapturedFile, error) {
+	notes := emit.FirstNotes(collectors)
 	b := (spec.Bundle{Commands: commands}).For(target)
 	if len(b.Commands) == 0 {
 		return nil, nil
@@ -30,7 +33,15 @@ func RenderCommands(target string, commands []spec.Entry, dir string) ([]Capture
 	if !ok {
 		return nil, fmt.Errorf("%s: native command emission is unsupported", target)
 	}
-	sess := NewSession()
+	if coverage, ok := a.(interface {
+		CommandFieldCoverage() emit.CommandFieldCoverage
+	}); ok {
+		notes.NoteDroppedCommandFields(target, coverage.CommandFieldCoverage(), b.Commands)
+	}
+	if err := notes.ReportClaudeBodySyntax(target, spec.KindCommand, b.Commands, mode); err != nil {
+		return nil, err
+	}
+	sess := NewSession(notes)
 	sess.SetUserTier()
 	sess.StartCapture()
 	if err := emitter.EmitCommands(sess, b.Commands, dir, false); err != nil {

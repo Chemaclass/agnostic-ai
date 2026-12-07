@@ -158,6 +158,10 @@ func runUserSync(cmd *cobra.Command, o userSyncOptions) error {
 	if err != nil {
 		return err
 	}
+	userCommandWarnings, err := warnUnsupportedUserCommands(diagnostics, targets, bundle.Commands)
+	if err != nil {
+		return err
+	}
 	if err := checkUserRules(bundle.Rules, targets); err != nil {
 		return err
 	}
@@ -192,7 +196,7 @@ func runUserSync(cmd *cobra.Command, o userSyncOptions) error {
 		return err
 	}
 	writes, next := plan.writes, plan.next
-	drops := syncDrops{Warnings: append(userAgentWarnings, userMCPWarnings...), Notes: dropRecords(notes.PendingCoverageNotes())}
+	drops := syncDrops{Warnings: slices.Concat(userAgentWarnings, userMCPWarnings, userCommandWarnings), Notes: dropRecords(notes.PendingCoverageNotes())}
 	notes.FlushCoverageNotes()
 	if err := checkUnselectedUserAgents(writes, old, targets); err != nil {
 		return err
@@ -587,6 +591,32 @@ func warnUnsupportedUserAgents(w io.Writer, source string, targets []string, age
 		if _, err := fmt.Fprintf(w, "    fix: %s\n", suggestion); err != nil {
 			return nil, fmt.Errorf("write user-level agent suggestion: %w", err)
 		}
+	}
+	return warnings, nil
+}
+
+// warnUnsupportedUserCommands names the command specs a target in the
+// run cannot take at user level.
+func warnUnsupportedUserCommands(w io.Writer, targets []string, commands []spec.Entry) ([]dropRecord, error) {
+	warnings := []dropRecord{}
+	for _, target := range targets {
+		if userTargets[target].commands != "" {
+			continue
+		}
+		var skipped []string
+		for _, command := range commands {
+			if command.EmitsTo(target) {
+				skipped = append(skipped, command.Name)
+			}
+		}
+		if len(skipped) == 0 {
+			continue
+		}
+		message := "user-level commands are unsupported; skipping " + strings.Join(skipped, ", ")
+		if _, err := fmt.Fprintf(w, "warning: %s: %s\n", target, message); err != nil {
+			return nil, fmt.Errorf("write user-level command warning: %w", err)
+		}
+		warnings = append(warnings, dropRecord{Target: target, Kind: string(spec.KindCommand), Count: len(skipped), Message: message})
 	}
 	return warnings, nil
 }

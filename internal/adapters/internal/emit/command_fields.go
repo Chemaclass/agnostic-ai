@@ -36,3 +36,9 @@ func (notes *Notes) noteDroppedCommandFields(c Capabilities, commands []spec.Ent
 		notes.FieldNoOp(target, spec.KindCommand, field, dropped, "sync omits this field from the command file")
 	}
 }
+
+// NoteDroppedCommandFields notes the command fields coverage drops for
+// a caller outside project sync, such as user-level sync.
+func (notes *Notes) NoteDroppedCommandFields(target string, coverage CommandFieldCoverage, commands []spec.Entry) {
+	notes.noteDroppedCommandFields(Capabilities{Target: target, CommandFields: coverage}, commands)
+}

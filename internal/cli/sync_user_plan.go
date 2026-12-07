@@ -453,7 +453,7 @@ func (p *userPlan) planCommands(target string, g userTarget) error {
 	if g.commands == "" {
 		return nil
 	}
-	files, err := adapters.RenderCommands(target, p.bundle.Commands, g.path(p.home, g.commands))
+	files, err := adapters.RenderCommands(target, p.bundle.Commands, g.path(p.home, g.commands), p.onUnsupported, p.notes)
 	if err != nil {
 		return err
 	}

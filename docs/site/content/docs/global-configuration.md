@@ -90,7 +90,8 @@ User specs never merge with project specs. When both exist, each tool decides wh
 <summary>Details: what is unsupported</summary>
 
 - Nested rules, and rules with scope, path, glob, or target conditions.
-- Commands, inheritance, and merging with project specs.
+- Commands, except for Trae. Other targets warn and skip command specs.
+- Inheritance, and merging with project specs.
 - Settings `permissions` rule lists, except for Claude Code and CodeBuddy Code.
 - Targets without user-level agent output warn and skip agents.
 
