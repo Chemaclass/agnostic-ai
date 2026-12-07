@@ -218,6 +218,24 @@ func TestQwen_UserNativeTreesAndImport(t *testing.T) {
 	}
 }
 
+func TestQwen_UserHookArgsMatchProjectAndNoteShell(t *testing.T) {
+	_, source := userAgentTestHome(t)
+	native := filepath.Join(t.TempDir(), "qwen")
+	t.Setenv("QWEN_HOME", native)
+	writeFile(t, filepath.Join(source, "hooks/guard.yaml"), "event: PreToolUse\ncommand: node check.js\nargs: ['a b']\nshell: bash\ntarget: qwen\n")
+	_, warnings, err := runUserAgentTest("--only", "qwen")
+	if err != nil {
+		t.Fatalf("sync: %v\n%s", err, warnings)
+	}
+	handler := firstUserHandler(t, readUserJSON(t, filepath.Join(native, "settings.json")), "PreToolUse")
+	if handler["command"] != "node check.js" || !slices.Equal(handler["args"].([]any), []any{"a b"}) {
+		t.Errorf("handler=%#v", handler)
+	}
+	if !strings.Contains(warnings, "ignores shell") {
+		t.Errorf("want a shell note, got %q", warnings)
+	}
+}
+
 func TestQwen_PermissionScopesReachNativeSettings(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [qwen]\non-unsupported: error\n")

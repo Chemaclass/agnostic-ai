@@ -18,6 +18,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claude"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/cursor"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/factory"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/qwen"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/trae"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -191,6 +192,9 @@ func (f *userHooksFile) plannedHooks(entries []spec.Entry) ([]plannedUserHook, e
 		factory.NoteUserHookGaps(entries[:min(f.target.specHooks, len(entries))], f.target.notes)
 	case "trae":
 		trae.NoteUserHookGaps(entries[:min(f.target.specHooks, len(entries))], f.target.notes)
+	}
+	if f.target.name == "qwen" {
+		qwen.NoteUserHookShell(entries[:min(f.target.specHooks, len(entries))], f.target.notes)
 	}
 	for i, entry := range entries {
 		event, _ := entry.Meta["event"].(string)

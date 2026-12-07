@@ -23,15 +23,15 @@ func TestEmit_Hooks_ArgsUseExecForm(t *testing.T) {
 	}
 }
 
-func TestEmit_Hooks_ArgsFoldWhenCommandHasSpaces(t *testing.T) {
+func TestEmit_Hooks_ArgsStayExecFormWhenCommandHasSpaces(t *testing.T) {
 	handler, note := emitQwenHook(t, map[string]any{
 		"event": "PreToolUse", "command": "node check.js", "args": []any{"a b"},
 	})
-	if handler["command"] != "'node check.js' 'a b'" || handler["args"] != nil {
+	if handler["command"] != "node check.js" || !reflect.DeepEqual(handler["args"], []any{"a b"}) {
 		t.Errorf("handler = %v", handler)
 	}
-	if !strings.Contains(note, "executable alone") {
-		t.Errorf("want a fold note, got %q", note)
+	if strings.Contains(note, "folded") {
+		t.Errorf("want no fold note, got %q", note)
 	}
 }
 
