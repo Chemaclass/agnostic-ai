@@ -814,6 +814,7 @@ function renameField(conversation, renaming) {
   input.dataset.control = 'rename'
   input.type = 'text'
   input.value = renaming.draft
+  input.maxLength = 120
   input.spellcheck = false
   input.autocomplete = 'off'
   input.setAttribute('aria-label', 'New name')

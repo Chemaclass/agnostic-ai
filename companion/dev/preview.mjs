@@ -168,6 +168,8 @@ function weekViewOf(state, rows, before, now) {
 
 /** The longest search serve takes, in characters. */
 const MAX_QUERY = 200
+/** The longest name serve keeps for a chat, in characters, counted on one line as internal/conversations/text.go does. */
+const MAX_TITLE = 120
 
 /** A time as the server writes and reads it: RFC 3339. */
 const RFC3339 = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d+)?(?:Z|[+-](\d{2}):(\d{2}))$/
@@ -366,6 +368,7 @@ export async function startPreview({ host = '127.0.0.1', port = DEFAULT_PORT, fi
     if (state.fixture.renameProblem) return sendJSON(response, 409, { error: state.fixture.renameProblem })
     const row = find(body)
     if (!row) return sendJSON(response, 404, { error: 'That conversation is not in this fixture.' })
+    if ([...body.title.split(/\s+/).filter(Boolean).join(' ')].length > MAX_TITLE) return sendJSON(response, 400, { error: `the name is longer than ${MAX_TITLE} characters` })
     row.title = body.title
     listChanged()
     response.setHeader('List-Version', state.version)

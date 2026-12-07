@@ -697,6 +697,28 @@ test('a refused rename keeps the typed name in focus and says why', async ({ pag
   await expect(row(page, 'Plan the sync dry run')).toBeVisible()
 })
 
+test('a rename stops at 120 characters, and a longer name gets the server\'s refusal', async ({ page }) => {
+  await openPanel(page)
+  const target = row(page, 'Plan the sync dry run')
+  await target.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Rename…' }).click()
+  const field = page.getByLabel('New name')
+  await field.fill('')
+  await field.pressSequentially('x'.repeat(125))
+  await expect(field).toHaveValue('x'.repeat(120))
+
+  await field.evaluate((input: HTMLInputElement) => input.removeAttribute('maxlength'))
+  await field.fill('y'.repeat(121))
+  await field.press('Enter')
+  await expect(page.getByText('the name is longer than 120 characters')).toBeVisible()
+  await expect(field).toBeFocused()
+  await expect(field).toHaveValue('y'.repeat(121))
+
+  await field.fill('z'.repeat(120))
+  await field.press('Enter')
+  await expect(row(page, 'z'.repeat(120))).toHaveCount(1)
+})
+
 const completeButton = (target: Locator) => target.getByRole('button', { name: /^Mark complete,/ })
 const groupTitle = (page: Page, name: string) => page.locator('.group-title').filter({ hasText: name })
 const pinItem = (page: Page) => page.getByRole('menuitem', { name: 'Pin to top', exact: true })
