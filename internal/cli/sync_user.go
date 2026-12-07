@@ -492,7 +492,7 @@ func (r userRun) apply() error {
 	}
 	// Read before the writes, so the summary can say what changed.
 	applied := userFileRecords(r.writes, r.existing, r.statePath, r.next, false)
-	linked, err := applyUserChanges(r.writes, r.removals, r.o.backup, r.next.removalGuards)
+	linked, err := applyUserChanges(r.writes, r.removals, r.o.backup, r.next.removalGuards, r.old.Commands)
 	if err != nil {
 		return err
 	}
@@ -660,6 +660,15 @@ func hasUserRuleCondition(meta map[string]any) bool {
 func emptyUserDocument(data []byte) bool {
 	text := strings.Join(strings.Fields(string(data)), "")
 	return text == "" || text == "{}"
+}
+
+func (s userState) ownedFileSum(path string, data []byte) string {
+	for _, commands := range s.Commands {
+		if slices.Contains(commands, path) {
+			return adapters.ContentSum(string(data))
+		}
+	}
+	return userSum(data)
 }
 
 // userSum fingerprints what sync owns in a file: the managed block

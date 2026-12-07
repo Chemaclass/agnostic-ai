@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -126,6 +127,87 @@ func TestSyncUser_TraeCommandNamedSkillUsesFileOwnership(t *testing.T) {
 	}
 	if got, err := os.ReadFile(mine); err != nil || string(got) != "My own command.\n" {
 		t.Errorf("sync changed the existing command: %q, %v", got, err)
+	}
+}
+
+func TestSyncUser_TraeCommandRemovalRefusesASymlink(t *testing.T) {
+	home, source := userAgentTestHome(t)
+	specPath := filepath.Join(source, "commands", "ship.md")
+	writeFile(t, specPath, "---\ndescription: Ship\n---\nGo.\n")
+	if _, _, err := runUserAgentTest("--only", "trae"); err != nil {
+		t.Fatal(err)
+	}
+	command := filepath.Join(home, ".trae", "commands", "ship.md")
+	personal := filepath.Join(home, "personal.md")
+	if err := os.Rename(command, personal); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(personal, command); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("symlinks unavailable: %v", err)
+		}
+		t.Fatal(err)
+	}
+	if err := os.Remove(specPath); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, _, err := runUserAgentTest("--only", "trae"); err == nil || !strings.Contains(err.Error(), "refusing to remove a command through a symlink") {
+		t.Errorf("want an error about the symlink, got %v", err)
+	}
+	if _, err := os.Stat(personal); err != nil {
+		t.Errorf("sync removed the symlink target: %v", err)
+	}
+	if _, err := os.Readlink(command); err != nil {
+		t.Errorf("sync removed or replaced the symlink: %v", err)
+	}
+}
+
+func TestSyncUser_TraeCommandsRejectCaseOnlyCollisions(t *testing.T) {
+	for _, tc := range []struct{ first, second string }{
+		{"Ship", "ship"},
+		{"\U000003A3", "\U000003C2"},
+		{"K", "\U0000212A"},
+	} {
+		t.Run(tc.first+"-"+tc.second, func(t *testing.T) {
+			home, source := userAgentTestHome(t)
+			dir := filepath.Join(source, "commands")
+			writeFile(t, filepath.Join(dir, "first.md"), "---\nname: "+tc.first+"\ndescription: First\n---\nOne.\n")
+			writeFile(t, filepath.Join(dir, "second.md"), "---\nname: "+tc.second+"\ndescription: Second\n---\nTwo.\n")
+
+			if _, _, err := runUserAgentTest("--only", "trae"); err == nil || !strings.Contains(err.Error(), "command filenames differ only in case") {
+				t.Errorf("want a case collision, got %v", err)
+			}
+			if _, err := os.Stat(filepath.Join(home, ".trae", "commands", tc.first+".md")); !os.IsNotExist(err) {
+				t.Errorf("conflicting command was written: %v", err)
+			}
+		})
+	}
+}
+
+func TestSyncUser_TraeCommandChecksWholeFileForEdits(t *testing.T) {
+	home, source := userAgentTestHome(t)
+	specPath := filepath.Join(source, "commands", "ship.md")
+	writeFile(t, specPath, "---\ndescription: Ship\n---\nGo.\n"+userStart+"\nReference.\n"+userEnd+"\n")
+	if _, _, err := runUserAgentTest("--only", "trae"); err != nil {
+		t.Fatal(err)
+	}
+	command := filepath.Join(home, ".trae", "commands", "ship.md")
+	original, err := os.ReadFile(command)
+	if err != nil {
+		t.Fatal(err)
+	}
+	personal := string(original) + "\nMy own line.\n"
+	writeFile(t, command, personal)
+	if err := os.Remove(specPath); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, _, err := runUserAgentTest("--only", "trae"); err == nil {
+		t.Error("sync removed a command that the user edited")
+	}
+	if got, err := os.ReadFile(command); err != nil || string(got) != personal {
+		t.Errorf("sync changed the command: %q, %v", got, err)
 	}
 }
 

@@ -466,7 +466,13 @@ func (p *userPlan) planCommands(target string, g userTarget) error {
 	if err != nil {
 		return err
 	}
-	for _, file := range files {
+	for i, file := range files {
+		collision := slices.IndexFunc(files[:i], func(prior adapters.CapturedFile) bool {
+			return strings.EqualFold(prior.Path, file.Path)
+		})
+		if collision >= 0 {
+			return fmt.Errorf("%s and %s: command filenames differ only in case", files[collision].Path, file.Path)
+		}
 		if slices.Contains(p.old.Files, file.Path) && !slices.Contains(p.old.Commands[target], file.Path) {
 			return fmt.Errorf("%s: user-level command collides with another managed file", file.Path)
 		}
@@ -1106,7 +1112,7 @@ func (p *userPlan) finalize() {
 	for _, w := range p.writes {
 		delete(next.Sums, w.path)
 		if w.owned {
-			next.Sums[w.path] = userSum(w.data)
+			next.Sums[w.path] = next.ownedFileSum(w.path, w.data)
 		}
 	}
 }

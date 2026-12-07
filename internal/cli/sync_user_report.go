@@ -459,8 +459,8 @@ func handEditedUserFiles(writes []userWrite, removals []string, old userState) (
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}
-		current := userSum(data)
-		if current != recorded && (planned == nil || current != userSum(planned)) {
+		current := old.ownedFileSum(path, data)
+		if current != recorded && (planned == nil || current != old.ownedFileSum(path, planned)) {
 			edited = append(edited, path)
 		}
 		return nil

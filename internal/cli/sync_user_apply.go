@@ -192,8 +192,11 @@ func removalChangedSincePlan(guards map[string]*diskSnapshot, path string, data 
 // applyUserChanges writes and removes files, rolling everything back
 // on the first failure. It returns a note for each symlink it wrote
 // through or removed.
-func applyUserChanges(writes []userWrite, removals []string, backup bool, guards map[string]*diskSnapshot) (linked []string, err error) {
+func applyUserChanges(writes []userWrite, removals []string, backup bool, guards map[string]*diskSnapshot, commands ...map[string][]string) (linked []string, err error) {
 	a := &userApply{backup: backup, guards: guards}
+	if len(commands) != 0 {
+		a.commands = commands[0]
+	}
 	for _, w := range writes {
 		if err := a.write(w); err != nil {
 			return nil, errors.Join(err, a.rollback())
@@ -210,10 +213,11 @@ func applyUserChanges(writes []userWrite, removals []string, backup bool, guards
 // userApply is one run of applyUserChanges: what it changed so far,
 // so a failure can put it back.
 type userApply struct {
-	backup bool
-	guards map[string]*diskSnapshot
-	done   []userPrior
-	linked []string
+	backup   bool
+	guards   map[string]*diskSnapshot
+	commands map[string][]string
+	done     []userPrior
+	linked   []string
 }
 
 // userPrior is a path as it was before applyUserChanges changed it.
@@ -370,6 +374,11 @@ func (a *userApply) remove(path string) error {
 	// link points at, then the link, so no stale copy stays behind
 	// in a dotfiles repository.
 	if info, err := os.Lstat(path); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		for _, paths := range a.commands {
+			if slices.Contains(paths, path) {
+				return fmt.Errorf("%s: refusing to remove a command through a symlink", path)
+			}
+		}
 		return a.removeLink(path)
 	}
 	data, err := os.ReadFile(path)
