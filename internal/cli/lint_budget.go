@@ -35,6 +35,10 @@ var instructionByteCaps = map[string]instructionByteCap{
 	// rule file that exceeds 24,000 bytes", and AGENTS.md and GEMINI.md
 	// are rule files there.
 	"antigravity": {bytes: 24000, format: "Antigravity truncates a rule file past %d bytes; this is %d bytes."},
+	// docs.qoder.com/cli/memory: "Project AGENTS.md content has a limit of
+	// 24 KiB per file and 32 KiB total." The rule caps live in
+	// lint_budget_qoder.go.
+	"qoder": {bytes: 24 * 1024, format: "Qoder CLI truncates AGENTS.md past %d bytes; this is %d bytes."},
 }
 
 // agentDescriptionCap is a vendor's published limit on the combined
@@ -148,6 +152,7 @@ func lintBudgetFindings(scope checkScope) ([]lintFinding, error) {
 		findings = lintInstructionBudget(loads, budgets.InstructionsWordBudget())
 		findings = append(findings, lintAgentDescriptionBudget(loads, agentsPath)...)
 		if !scope.userLevel {
+			findings = append(findings, lintQoderRuleCaps(scope.cfg, scope.bundle)...)
 			chain, chainErr := lintCodexChain(scope.cfg, scope.bundle, loads, budgets.CodexChainByteBudget())
 			if linkRefused(chainErr) {
 				// LINT053 reports the refused file.

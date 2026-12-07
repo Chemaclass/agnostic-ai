@@ -105,6 +105,7 @@ It also warns past a tool's own cap:
 |------|-----|
 | Codex | Stops reading `AGENTS.md` at 32 KiB (`project_doc_max_bytes`). |
 | Antigravity | Truncates rule files past 24,000 bytes. |
+| Qoder CLI | Truncates `AGENTS.md` past 24 KiB, each rule file past 8 KiB, and the rules it loads automatically past 16 KiB combined ([memory](https://docs.qoder.com/cli/memory)). Lint measures rule bodies in bytes and counts always-on rules for the combined cap; scoped rules add to it when they load. |
 | Claude Code | Warns at startup when the combined agent descriptions pass 15,000 tokens. LINT011 estimates 4 characters per token and warns past the same figure. |
 
 <details>
