@@ -163,11 +163,12 @@ func TestSyncUser_TraeCommandRemovalRefusesASymlink(t *testing.T) {
 	}
 }
 
-func TestSyncUser_TraeCommandsRejectCaseOnlyCollisions(t *testing.T) {
+func TestSyncUser_TraeCommandsRejectEquivalentFilenames(t *testing.T) {
 	for _, tc := range []struct{ first, second string }{
 		{"Ship", "ship"},
 		{"\U000003A3", "\U000003C2"},
 		{"K", "\U0000212A"},
+		{"caf\U000000E9", "cafe\U00000301"},
 	} {
 		t.Run(tc.first+"-"+tc.second, func(t *testing.T) {
 			home, source := userAgentTestHome(t)
@@ -175,8 +176,8 @@ func TestSyncUser_TraeCommandsRejectCaseOnlyCollisions(t *testing.T) {
 			writeFile(t, filepath.Join(dir, "first.md"), "---\nname: "+tc.first+"\ndescription: First\n---\nOne.\n")
 			writeFile(t, filepath.Join(dir, "second.md"), "---\nname: "+tc.second+"\ndescription: Second\n---\nTwo.\n")
 
-			if _, _, err := runUserAgentTest("--only", "trae"); err == nil || !strings.Contains(err.Error(), "command filenames differ only in case") {
-				t.Errorf("want a case collision, got %v", err)
+			if _, _, err := runUserAgentTest("--only", "trae"); err == nil || !strings.Contains(err.Error(), "command filenames collide") {
+				t.Errorf("want a filename collision, got %v", err)
 			}
 			if _, err := os.Stat(filepath.Join(home, ".trae", "commands", tc.first+".md")); !os.IsNotExist(err) {
 				t.Errorf("conflicting command was written: %v", err)

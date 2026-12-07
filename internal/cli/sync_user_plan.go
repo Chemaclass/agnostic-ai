@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 
+	"golang.org/x/text/unicode/norm"
 	"mvdan.cc/sh/v3/expand"
 	"mvdan.cc/sh/v3/syntax"
 
@@ -589,11 +590,12 @@ func (p *userPlan) planCommands(target string, g userTarget) error {
 		return err
 	}
 	for i, file := range files {
+		path := norm.NFC.String(file.Path)
 		collision := slices.IndexFunc(files[:i], func(prior adapters.CapturedFile) bool {
-			return strings.EqualFold(prior.Path, file.Path)
+			return strings.EqualFold(norm.NFC.String(prior.Path), path)
 		})
 		if collision >= 0 {
-			return fmt.Errorf("%s and %s: command filenames differ only in case", files[collision].Path, file.Path)
+			return fmt.Errorf("%s and %s: command filenames collide", files[collision].Path, file.Path)
 		}
 		if slices.Contains(p.old.Files, file.Path) && !slices.Contains(p.old.Commands[target], file.Path) {
 			return fmt.Errorf("%s: user-level command collides with another managed file", file.Path)
