@@ -97,6 +97,11 @@ var caps = emit.Capabilities{
 	Target:   target,
 	Supports: []spec.Kind{spec.KindAgent, spec.KindSkill, spec.KindRule, spec.KindMCP},
 	Scope:    emit.ScopeCapabilities{Document: "AGENTS.md"},
+	// Warp substitutes $ARGUMENTS, $ARGUMENTS[N] and $N in a skill body
+	// (https://docs.warp.dev/agents/capabilities/skills). It does not run !`cmd`.
+	ClaudeSyntax: emit.ClaudeSyntaxSupport{
+		Skills: []spec.ClaudeSyntax{spec.ClaudeArguments, spec.ClaudePositional},
+	},
 }
 
 // Adapter emits Warp configs.
@@ -111,6 +116,8 @@ func (Adapter) Name() string { return target }
 func (Adapter) DefaultEntryPointPath() string { return defaultOutFile }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) ClaudeSyntaxSupport() emit.ClaudeSyntaxSupport { return caps.ClaudeSyntax }
 
 func (Adapter) WritesRulesFile() bool { return true }
 

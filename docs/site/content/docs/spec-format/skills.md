@@ -100,7 +100,7 @@ Claude Code replaces some syntax in a skill body before the model reads it ([ski
 | `$ARGUMENTS` | The text typed after the skill name |
 | `$0`, `$1`, ... and `$ARGUMENTS[N]` | One argument each |
 
-Other targets do not expand this syntax in project skills. Sync copies the body as written and prints one note per tool and syntax, naming each line:
+Claude Code and CodeBuddy expand all of it in project skills. Warp expands `$ARGUMENTS`, `$0`, `$1`, ... and `$ARGUMENTS[N]` but does not run commands. Other targets expand none of it in project skills. Sync copies the body as written and prints one note per tool and syntax, naming each line:
 
 ```
   note: `!`command`` on 1 skill has no effect on codex (the command does not run at .agnostic-ai/skills/pr/SKILL.md:8; put the line in a ::target claude fence)
