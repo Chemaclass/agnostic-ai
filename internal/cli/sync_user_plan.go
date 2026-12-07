@@ -14,6 +14,9 @@ import (
 	"slices"
 	"strings"
 
+	"mvdan.cc/sh/v3/expand"
+	"mvdan.cc/sh/v3/syntax"
+
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/augment"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codebuddy"
@@ -221,20 +224,139 @@ func (p *userPlan) sweepOwnedSurfaces() {
 		g := userTargets[target]
 		next.Files = removePaths(next.Files, old.Agents[target])
 		next.Files = removePaths(next.Files, old.Skills[target])
-		next.Files = removePaths(next.Files, old.HookFiles[target])
+		hooks := old.HookFiles[target]
+		if g.hooks != "" && len(hooks) > 0 {
+			dir := filepath.Join(filepath.Dir(g.path(p.home, g.hooks)), "hooks")
+			hooks = slices.DeleteFunc(slices.Clone(hooks), func(path string) bool {
+				if inManagedTree(path, []string{dir}) {
+					return false
+				}
+				// The old hooks document can still refer to these scripts after a root move.
+				next.HookFiles[target] = append(next.HookFiles[target], path)
+				return true
+			})
+		}
+		ownLegacyScripts, otherLegacyScripts := p.legacyHookScripts(target)
+		hooks = slices.DeleteFunc(slices.Clone(hooks), func(path string) bool { return otherLegacyScripts[path] })
+		next.Files = removePaths(next.Files, hooks)
+		keep := p.othersKeep(target, ownLegacyScripts, otherLegacyScripts)
 		for _, tree := range g.trees(p.home) {
 			// A state without per-target skill records predates them,
 			// so its skills tree is swept whole, as before.
 			if old.Skills != nil && g.skills != "" && tree == g.path(p.home, g.skills) {
 				continue
 			}
-			next.Files = removePathPrefix(next.Files, tree+string(filepath.Separator))
+			next.Files = removePathPrefix(next.Files, tree+string(filepath.Separator), keep)
 		}
 		next.Files = removePaths(next.Files, g.filesForOS(p.home, p.platform))
 	}
 	for _, target := range p.dropped {
 		next.Files = removePaths(next.Files, old.Agents[target])
 		next.Files = removePaths(next.Files, old.Skills[target])
+	}
+}
+
+// othersKeep reports the paths target's prefix sweep leaves to other
+// targets: files they record or always write, and files in a configured
+// target's folder that a config folder variable nests strictly inside
+// one of target's. That owner's own sweep clears what target left there.
+func (p *userPlan) othersKeep(target string, ownLegacyScripts, otherLegacyScripts map[string]bool) func(path string) bool {
+	claimed := map[string]bool{}
+	var movedInstructions []string
+	var nested []string
+	own := userTargets[target].trees(p.home)
+	for other, g := range userTargets {
+		if other == target {
+			continue
+		}
+		if g.rootEnv != "" && g.instructions != "" {
+			path := g.pathForOS(p.home, g.instructions, p.platform)
+			if path != "" {
+				movedInstructions = append(movedInstructions, filepath.Base(path))
+			}
+		}
+		paths := append(g.filesForOS(p.home, p.platform), g.mcpPath(p.home), g.path(p.home, g.settings.path),
+			p.old.SettingsPaths[other], p.old.MCPPaths[other], p.old.HookPaths[other])
+		for _, records := range [][]string{paths, p.old.Agents[other], p.old.Skills[other], p.old.HookFiles[other]} {
+			for _, path := range records {
+				claimed[path] = true
+			}
+		}
+		if !slices.Contains(p.configured, other) {
+			continue
+		}
+		for _, tree := range g.trees(p.home) {
+			for _, mine := range own {
+				if strings.HasPrefix(tree, mine+string(filepath.Separator)) {
+					nested = append(nested, tree+string(filepath.Separator))
+				}
+			}
+		}
+	}
+	return func(path string) bool {
+		if claimed[path] || otherLegacyScripts[path] {
+			return true
+		}
+		if slices.Contains(movedInstructions, filepath.Base(path)) {
+			// State stores instructions in the flat list even when the vendor root moves.
+			before, err := snapshotFile(path)
+			if err != nil || strings.HasPrefix(userBlock(before.data), userStart) {
+				return true
+			}
+		}
+		return !ownLegacyScripts[path] &&
+			slices.ContainsFunc(nested, func(prefix string) bool { return strings.HasPrefix(path, prefix) })
+	}
+}
+
+// legacyHookScripts recovers script paths from hook entries in states without script records.
+func (p *userPlan) legacyHookScripts(target string) (own, others map[string]bool) {
+	own, others = map[string]bool{}, map[string]bool{}
+	for owner, events := range p.old.Hooks {
+		if len(p.old.HookFiles[owner]) > 0 {
+			continue
+		}
+		paths := others
+		if owner == target {
+			paths = own
+		} else if slices.Contains(p.targets, owner) {
+			continue
+		}
+		for _, entries := range events {
+			for _, entry := range entries {
+				collectLegacyHookPaths(paths, entry)
+			}
+		}
+	}
+	return own, others
+}
+
+func collectLegacyHookPaths(paths map[string]bool, value any) {
+	switch value := value.(type) {
+	case map[string]any:
+		for _, child := range value {
+			collectLegacyHookPaths(paths, child)
+		}
+	case []any:
+		for _, child := range value {
+			collectLegacyHookPaths(paths, child)
+		}
+	case string:
+		if filepath.IsAbs(value) {
+			paths[filepath.Clean(value)] = true
+		}
+		command, err := syntax.NewParser().Parse(strings.NewReader(value), "")
+		if err != nil {
+			return
+		}
+		syntax.Walk(command, func(node syntax.Node) bool {
+			if word, ok := node.(*syntax.Word); ok {
+				if path, err := expand.Literal(nil, word); err == nil && filepath.IsAbs(path) {
+					paths[filepath.Clean(path)] = true
+				}
+			}
+			return true
+		})
 	}
 }
 
@@ -566,7 +688,7 @@ func (p *userPlan) planJSONHooks(target string, g userTarget) error {
 // target's hooks run from scriptsDir.
 func (p *userPlan) planHookScripts(target string, g userTarget, hooks []spec.Entry, scriptsDir string) error {
 	if wrapper, ok := adapters.PortableHookWrapperScript(hooks, target, scriptsDir); ok {
-		if err := p.add(wrapper.Path, wrapper.Body, wrapper.Mode); err != nil {
+		if err := p.addHookScript(target, wrapper.Path, wrapper.Body, wrapper.Mode); err != nil {
 			return err
 		}
 	}
@@ -601,12 +723,20 @@ func (p *userPlan) planHookScripts(target string, g userTarget, hooks []spec.Ent
 				return err
 			}
 			for _, script := range scripts {
-				if err := p.add(script.Path, script.Body, script.Mode); err != nil {
+				if err := p.addHookScript(target, script.Path, script.Body, script.Mode); err != nil {
 					return err
 				}
 			}
 		}
 	}
+	return nil
+}
+
+func (p *userPlan) addHookScript(target, path string, body []byte, mode fs.FileMode) error {
+	if err := p.add(path, body, mode); err != nil {
+		return err
+	}
+	p.next.HookFiles[target] = append(p.next.HookFiles[target], path)
 	return nil
 }
 
@@ -1047,6 +1177,9 @@ func (p *userPlan) finalize() {
 		next.Files = append(next.Files, paths...)
 	}
 	for _, paths := range next.Skills {
+		next.Files = append(next.Files, paths...)
+	}
+	for _, paths := range next.HookFiles {
 		next.Files = append(next.Files, paths...)
 	}
 	slices.Sort(next.Files)
