@@ -82,7 +82,7 @@ test('flow 4: Finish setup lists the files it changes, and applying changes exac
   const touched = changed(before, after)
     .map((file) => path.join(HOME, file))
     // The server's own bookkeeping, and the transcripts, sessions and approvals data the run writes, are not tool settings.
-    .filter((file) => !/conversation-marks|\.lock$|\/projects\/|\/sessions\/|companion\.live|\/mailbox\/|companion\.json$|decisions\.jsonl$/.test(file))
+    .filter((file) => !/conversation-marks|\.lock$|\/projects\/|\/sessions\/|companion\.live|\/mailbox\/|companion(?:-state)?\.json$|decisions\.jsonl$/.test(file))
   note(`--- files changed by apply\n${touched.join('\n')}`)
   const real = (p: string) => fs.realpathSync(p)
   expect(touched.map(real).sort()).toEqual(listedPaths.filter((p: string) => fs.existsSync(p)).map(real).sort())
