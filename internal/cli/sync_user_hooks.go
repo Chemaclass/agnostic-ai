@@ -27,6 +27,16 @@ import (
 // content as it is, so sync must neither rewrite nor remove it.
 var errUserFileUnchanged = errors.New("user-level file unchanged")
 
+// userHooksParseError is a hooks file sync could read but not parse.
+type userHooksParseError struct {
+	path string
+	err  error
+}
+
+func (e *userHooksParseError) Error() string { return fmt.Sprintf("parse %s: %v", e.path, e.err) }
+
+func (e *userHooksParseError) Unwrap() error { return e.err }
+
 // mergeUserHooks returns the hooks file with the managed entries
 // replaced, nil when the file should not exist, or errUserFileUnchanged
 // when its parsed content would not change. A rewrite keeps the file's
@@ -58,7 +68,14 @@ type userHooksMerge struct {
 }
 
 func mergeUserHooksData(path, format string, target userHookTarget, entries []spec.Entry, previous, next map[string][]any, created []string, legacy bool, merge *userHooksMerge, warn io.Writer) ([]byte, error) {
+	keep := target.mode == hookTargetSessionEnv && target.keepTarget
 	f, err := readUserHooksFile(path, format, previous, created, legacy, merge)
+	// With nothing to write and nothing recorded, a file sync cannot
+	// parse is the user's alone, so sync leaves it unread.
+	var unparsed *userHooksParseError
+	if errors.As(err, &unparsed) && len(entries) == 0 && len(previous) == 0 && len(created) == 0 && !keep {
+		return nil, errUserFileUnchanged
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -72,7 +89,6 @@ func mergeUserHooksData(path, format string, target userHookTarget, entries []sp
 	// Nothing managed, nothing previously managed, no file: leave the
 	// user's home directory untouched rather than seeding an empty one.
 	// A session target hook kept for another tool's copy still counts.
-	keep := target.mode == hookTargetSessionEnv && target.keepTarget
 	if f.absent && len(entries) == 0 && len(previous) == 0 && !keep {
 		return nil, nil
 	}
@@ -173,13 +189,13 @@ func readUserHooksFile(path, format string, previous map[string][]any, created [
 		// The text edit keeps comments, so only the parse drops them.
 		stripped, _ := adapters.StripJSONC(data)
 		if err := json.Unmarshal(stripped, &f.doc); err != nil {
-			return nil, fmt.Errorf("parse %s: %w", path, err)
+			return nil, &userHooksParseError{path: path, err: err}
 		}
 		if err := json.Unmarshal(stripped, &f.before); err != nil {
-			return nil, fmt.Errorf("parse %s: %w", path, err)
+			return nil, &userHooksParseError{path: path, err: err}
 		}
 		if err := json.Unmarshal(stripped, f.ordered); err != nil {
-			return nil, fmt.Errorf("parse %s: %w", path, err)
+			return nil, &userHooksParseError{path: path, err: err}
 		}
 	} else if !f.absent {
 		return nil, fmt.Errorf("read %s: %w", path, err)

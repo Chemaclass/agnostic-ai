@@ -1,3 +1,7 @@
+### General
+
+- `sync --scope user` leaves a hooks file it cannot parse alone when no hook spec targets that tool and sync wrote nothing there before, instead of stopping (#4886).
+
 ### By tool
 
 #### Factory

@@ -187,3 +187,21 @@ func TestSyncUser_TraeHooksRefuseAnotherVersion(t *testing.T) {
 		t.Errorf("file changed:\n%s", data)
 	}
 }
+
+func TestSyncUser_HooksFileUnreadWithNothingToWrite(t *testing.T) {
+	for _, target := range []string{"factory", "trae", "cursor"} {
+		for _, body := range []string{"", "[]", "null"} {
+			t.Run(target+"/"+body, func(t *testing.T) {
+				home, _ := userAgentTestHome(t)
+				file := filepath.Join(home, "."+target, "hooks.json")
+				writeFile(t, file, body)
+				if _, warnings, err := runUserAgentTest("--only", target); err != nil {
+					t.Fatalf("sync: %v\n%s", err, warnings)
+				}
+				if data, _ := os.ReadFile(file); string(data) != body {
+					t.Errorf("file changed:\n%s", data)
+				}
+			})
+		}
+	}
+}
