@@ -13,6 +13,9 @@ type MCPEnvRefForms struct {
 	Env, Headers, URL, Args spec.EnvRefSyntax
 	Defaults                bool
 	Reading                 spec.EnvRefReading
+	// File names the written file in a note, for a target whose MCP
+	// files take different forms.
+	File string
 }
 
 // ReadMCPEnvRefs rewrites target's own reference form in a native
@@ -124,6 +127,14 @@ func (f mcpEnvRefField) setValues(block, values map[string]any) {
 // changes the command. Neither
 // the slice nor its Meta maps are mutated.
 func (forms MCPEnvRefForms) RewriteMCPEnvRefs(target string, view MCPLaunchView, mcps []spec.Entry, notes *Notes) []spec.Entry {
+	return DecodeMCPEscapes(target, forms.RewriteMCPEnvRefsKeepingEscapes(target, view, mcps, notes))
+}
+
+// RewriteMCPEnvRefsKeepingEscapes is RewriteMCPEnvRefs for a target that
+// writes the same servers in a second form: each `$${NAME}` stays
+// escaped, so the second rewrite still reads it as a literal. Decode
+// with DecodeMCPEscapes before writing.
+func (forms MCPEnvRefForms) RewriteMCPEnvRefsKeepingEscapes(target string, view MCPLaunchView, mcps []spec.Entry, notes *Notes) []spec.Entry {
 	out := make([]spec.Entry, 0, len(mcps))
 	for _, e := range mcps {
 		if field, token, why, ok := forms.unwritableLaunchRef(target, view, e.Meta); ok {
@@ -142,8 +153,19 @@ func (forms MCPEnvRefForms) RewriteMCPEnvRefs(target string, view MCPLaunchView,
 		if hasLaunchRef(e.Meta) || hasLaunchRef(xBlock(e.Meta, target)) {
 			e.Meta = forms.rewriteLaunchRefs(target, e.Meta)
 		}
-		e.Meta = decodeMCPEscapes(target, e.Meta)
 		out = append(out, e)
+	}
+	return out
+}
+
+// DecodeMCPEscapes returns mcps with each `$${` in a reference field
+// written as the literal `${`. Neither the slice nor its Meta maps are
+// mutated.
+func DecodeMCPEscapes(target string, mcps []spec.Entry) []spec.Entry {
+	out := make([]spec.Entry, len(mcps))
+	for i, e := range mcps {
+		e.Meta = decodeMCPEscapes(target, e.Meta)
+		out[i] = e
 	}
 	return out
 }
@@ -420,6 +442,9 @@ func (notes *Notes) rewriteMCPEnvRefBlock(forms MCPEnvRefForms, target, server s
 				continue
 			}
 			if token, why, ok := forms.unwritable(f.syntax, s); ok {
+				if forms.File != "" {
+					why += " in " + forms.File
+				}
 				notes.noteMCPEnvRefDropped(target, server, f.name, key, token, why)
 				continue
 			}

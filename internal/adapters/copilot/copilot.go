@@ -309,10 +309,14 @@ var copilotMCPEnums = map[string][]string{
 // rename of that one key.
 func emitMCP(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
 	mcps := sess.Notes().StripMCPDisabled(target, b.MCPs, mcpDisabledNoOpReason)
-	editorMCPs := vscodeMCPEnvRefForms.RewriteMCPEnvRefs(target, emit.MCPLaunchView{}, mcps, sess.Notes())
+	editorFile := emit.OutputMCPFile(cfg, target, defaultMCPFile)
+	editorForms := vscodeMCPEnvRefForms
+	editorForms.File = editorFile
+	editorMCPs := editorForms.RewriteMCPEnvRefs(target, emit.MCPLaunchView{}, mcps, sess.Notes())
+	mcps = emit.DecodeMCPEscapes(target, mcps)
 	servers := sess.Notes().BuildMCPServersMap(editorMCPs, emit.MCPSchemaVSCodeServers, emit.WithVSCodeMCPExtras())
 	if len(servers) > 0 {
-		if err := sess.MergeJSONFile(emit.OutputMCPFile(cfg, target, defaultMCPFile), map[string]any{"servers": emit.MergeJSONEntries(servers)}, dryRun); err != nil {
+		if err := sess.MergeJSONFile(editorFile, map[string]any{"servers": emit.MergeJSONEntries(servers)}, dryRun); err != nil {
 			return err
 		}
 	}
@@ -577,7 +581,7 @@ func renderInstruction(e spec.Entry, applyTo string) string {
 // `tools` allowlist included.
 func (Adapter) UserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any {
 	notes := emit.FirstNotes(collectors)
-	mcps = notes.DropMCPDisabled(target, mcps, userMCPDisabledReason)
+	mcps = notes.DropMCPDisabled(target, emit.DecodeMCPEscapes(target, mcps), userMCPDisabledReason)
 	servers := notes.BuildMCPServersMap(mcps, emit.MCPSchemaServersMap, emit.WithCopilotCLIMCPExtras(copilotMCPEnums))
 	// The CLI reference marks `tools` required on every server, and "*"
 	// is its documented default for all tools.
@@ -610,6 +614,13 @@ func (Adapter) MCPEnvRefForms() emit.MCPEnvRefForms {
 		Args:     spec.EnvRefDollar,
 		Defaults: true,
 	}
+}
+
+// RewriteMCPReferences writes the CLI form and keeps each `$${NAME}`
+// escaped, so emitMCP can still tell a literal from a reference when it
+// writes `.vscode/mcp.json`. Every write site decodes the escapes.
+func (a Adapter) RewriteMCPReferences(mcps []spec.Entry, collectors ...*emit.Notes) []spec.Entry {
+	return a.MCPEnvRefForms().RewriteMCPEnvRefsKeepingEscapes(target, emit.MCPLaunchView{}, mcps, emit.FirstNotes(collectors))
 }
 
 // vscodeMCPEnvRefForms is the editor-managed form of `.vscode/mcp.json`:

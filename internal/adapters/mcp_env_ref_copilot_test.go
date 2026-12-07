@@ -2,9 +2,11 @@ package adapters
 
 import (
 	"bytes"
+	"encoding/json"
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/copilot"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -32,6 +34,11 @@ func copilotRefMCPs() []spec.Entry {
 
 func emitCopilotFiles(t *testing.T, root bool) (map[string]string, string) {
 	t.Helper()
+	return emitCopilotMCPs(t, root, copilotRefMCPs())
+}
+
+func emitCopilotMCPs(t *testing.T, root bool, mcps []spec.Entry) (map[string]string, string) {
+	t.Helper()
 	testutil.TempCwd(t)
 	var notes bytes.Buffer
 	old := emit.Warner()
@@ -48,7 +55,7 @@ func emitCopilotFiles(t *testing.T, root bool) (map[string]string, string) {
 	}
 	sess := NewSession()
 	sess.StartCapture()
-	if err := EmitWithProvenance(sess, a, spec.NewBundle(copilotRefMCPs()), cfg, false); err != nil {
+	if err := EmitWithProvenance(sess, a, spec.NewBundle(mcps), cfg, false); err != nil {
 		sess.StopCapture()
 		t.Fatal(err)
 	}
@@ -106,4 +113,84 @@ func TestMCPURLArgsRefs_CopilotKeepsArgsAndDropsURL(t *testing.T) {
 	if !strings.Contains(notes, "server api reads ${API_HOST} in `url`") || strings.Contains(notes, "in `args`") {
 		t.Errorf("notes:\n%s", notes)
 	}
+}
+
+func copilotEscapeMCPs() []spec.Entry {
+	return []spec.Entry{
+		{Kind: spec.KindMCP, Name: "lit", Meta: map[string]any{
+			"command": "lit-mcp",
+			"args":    []any{"--name", "$${ARG_NAME}"},
+			"env":     map[string]any{"ROOT": "$${workspaceFolder}", "LIT": "$${ENV_NAME}"},
+		}},
+		{Kind: spec.KindMCP, Name: "web", Meta: map[string]any{
+			"type":    "http",
+			"url":     "https://api.example.com/mcp",
+			"headers": map[string]any{"X-Lit": "$${HEADER_NAME}"},
+		}},
+	}
+}
+
+func TestMCPEnvRefs_CopilotEscapeIsALiteralInEveryFile(t *testing.T) {
+	files, _ := emitCopilotMCPs(t, true, copilotEscapeMCPs())
+	for _, path := range []string{".github/mcp.json", ".mcp.json", ".vscode/mcp.json"} {
+		got := files[path]
+		for _, want := range []string{`"ROOT": "${workspaceFolder}"`, `"LIT": "${ENV_NAME}"`, `"X-Lit": "${HEADER_NAME}"`, `"${ARG_NAME}"`} {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s missing %s in:\n%s", path, want, got)
+			}
+		}
+		if strings.Contains(got, "${env:") || strings.Contains(got, "$$") {
+			t.Errorf("%s turned an escape into a reference or kept it:\n%s", path, got)
+		}
+	}
+}
+
+func TestMCPEnvRefs_CopilotUserFileKeepsTheCLIForm(t *testing.T) {
+	ResetCoverageNotes()
+	t.Cleanup(ResetCoverageNotes)
+	servers, ok := UserMCPServers("copilot", append(copilotRefMCPs(), copilotEscapeMCPs()...))
+	if !ok {
+		t.Fatal("copilot has a user MCP renderer")
+	}
+	got := mustJSON(t, servers)
+	for _, want := range []string{`"GITHUB_TOKEN":"${GITHUB_TOKEN}"`, `"Authorization":"Bearer ${API_KEY}"`, `"${GH_TOKEN}"`, `"MODE":"${MODE:-dev}"`, `"ROOT":"${workspaceFolder}"`, `"LIT":"${ENV_NAME}"`, `"X-Lit":"${HEADER_NAME}"`, `"${ARG_NAME}"`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("user file missing %s in:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "${env:") || strings.Contains(got, "$$") {
+		t.Errorf("user file:\n%s", got)
+	}
+}
+
+func TestMCPEnvRefs_CopilotEditorFileRoundTrips(t *testing.T) {
+	server := map[string]any{
+		"command": "rt-mcp",
+		"args":    []any{"${ARG_LIT}", "${env:ARG_REF}"},
+		"env":     map[string]any{"LIT": "${ENV_LIT}", "REF": "${env:ENV_REF}"},
+	}
+	copilot.ReadVSCodeMCPEnvRefs(server)
+	files, _ := emitCopilotMCPs(t, false, []spec.Entry{{Kind: spec.KindMCP, Name: "rt", Meta: server}})
+	editor := files[".vscode/mcp.json"]
+	for _, want := range []string{`"LIT": "${ENV_LIT}"`, `"REF": "${env:ENV_REF}"`, `"${ARG_LIT}"`, `"${env:ARG_REF}"`} {
+		if !strings.Contains(editor, want) {
+			t.Errorf(".vscode/mcp.json missing %s in:\n%s", want, editor)
+		}
+	}
+}
+
+func TestMCPEnvRefs_CopilotDefaultNoteNamesTheEditorFile(t *testing.T) {
+	_, notes := emitCopilotFiles(t, false)
+	if !strings.Contains(notes, ".vscode/mcp.json") {
+		t.Errorf("want the default note to name .vscode/mcp.json:\n%s", notes)
+	}
+}
+
+func mustJSON(t *testing.T, v any) string {
+	t.Helper()
+	data, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
 }
