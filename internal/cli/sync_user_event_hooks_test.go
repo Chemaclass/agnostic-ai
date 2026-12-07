@@ -205,3 +205,22 @@ func TestSyncUser_HooksFileUnreadWithNothingToWrite(t *testing.T) {
 		}
 	}
 }
+
+func TestSyncUser_HooksFileNullIsAParseError(t *testing.T) {
+	for target, spec := range map[string]string{"factory": guardSpec, "trae": "name: start\nevent: SessionStart\ncommand: echo hi\n", "cursor": "name: start\nevent: sessionStart\ncommand: echo hi\n"} {
+		t.Run(target, func(t *testing.T) {
+			home, source := userAgentTestHome(t)
+			file := filepath.Join(home, "."+target, "hooks.json")
+			writeFile(t, file, "null")
+			writeFile(t, filepath.Join(source, "scripts", "guard.sh"), "#!/bin/sh\nexit 0\n")
+			writeFile(t, filepath.Join(source, "hooks", "start.yaml"), spec)
+			_, warnings, err := runUserAgentTest("--only", target)
+			if err == nil || !strings.Contains(err.Error(), file) {
+				t.Errorf("want a parse error naming %s, got %v\n%s", file, err, warnings)
+			}
+			if data, _ := os.ReadFile(file); string(data) != "null" {
+				t.Errorf("file changed:\n%s", data)
+			}
+		})
+	}
+}

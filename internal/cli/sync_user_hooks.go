@@ -191,6 +191,9 @@ func readUserHooksFile(path, format string, previous map[string][]any, created [
 		if err := json.Unmarshal(stripped, &f.doc); err != nil {
 			return nil, &userHooksParseError{path: path, err: err}
 		}
+		if f.doc == nil {
+			return nil, &userHooksParseError{path: path, err: errors.New("the file holds null, not an object")}
+		}
 		if err := json.Unmarshal(stripped, &f.before); err != nil {
 			return nil, &userHooksParseError{path: path, err: err}
 		}
