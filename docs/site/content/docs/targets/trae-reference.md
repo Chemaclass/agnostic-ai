@@ -132,3 +132,4 @@ For every current agent, sync removes a generated copy at the old `.trae/rules/a
 - Consecutive hook commands with the same event, matcher, and timeout share a spec with a `command:` list.
 - Fresh imports keep native command order with position prefixes in spec names. Keep those prefixes when renaming imported hooks.
 - Import skips `version` (always 1), a `loop_limit` of 0 (Trae treats it as unset), and the user `~/.trae/hooks.json`.
+- User-level sync (`sync --scope user`) merges home hook specs into `~/.trae/hooks.json` in the same `version` 1 shape and copies their scripts to `~/.trae/hooks/`. Entries you wrote stay. See [global configuration](@/docs/global-configuration.md) for how Trae runs them.
