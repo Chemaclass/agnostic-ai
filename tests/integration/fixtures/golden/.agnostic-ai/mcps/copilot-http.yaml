@@ -1,0 +1,6 @@
+name: copilot-http
+targets: [copilot]
+type: http
+url: https://example.com/mcp
+headers:
+  Authorization: Bearer ${API_KEY}

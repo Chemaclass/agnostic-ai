@@ -1,0 +1,109 @@
+package adapters
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
+	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
+)
+
+func copilotRefMCPs() []spec.Entry {
+	return []spec.Entry{
+		{Kind: spec.KindMCP, Name: "gh", Meta: map[string]any{
+			"command": "gh-mcp",
+			"args":    []any{"--token", "${GH_TOKEN}"},
+			"env":     map[string]any{"GITHUB_TOKEN": "${GITHUB_TOKEN}", "DEBUG": "1"},
+		}},
+		{Kind: spec.KindMCP, Name: "api", Meta: map[string]any{
+			"type":    "http",
+			"url":     "https://api.example.com/mcp",
+			"headers": map[string]any{"Authorization": "Bearer ${API_KEY}"},
+		}},
+		{Kind: spec.KindMCP, Name: "dflt", Meta: map[string]any{
+			"command": "d-mcp",
+			"env":     map[string]any{"MODE": "${MODE:-dev}", "TOKEN": "${TOKEN}"},
+		}},
+	}
+}
+
+func emitCopilotFiles(t *testing.T, root bool) (map[string]string, string) {
+	t.Helper()
+	testutil.TempCwd(t)
+	var notes bytes.Buffer
+	old := emit.Warner()
+	emit.SetWarner(&notes)
+	ResetCoverageNotes()
+	t.Cleanup(func() { emit.SetWarner(old); ResetCoverageNotes() })
+	a, err := Resolve("copilot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := &config.Config{Targets: []string{"copilot"}}
+	if root {
+		cfg.Outputs = map[string]config.Output{"copilot": {RootMCPFile: ".mcp.json"}}
+	}
+	sess := NewSession()
+	sess.StartCapture()
+	if err := EmitWithProvenance(sess, a, spec.NewBundle(copilotRefMCPs()), cfg, false); err != nil {
+		sess.StopCapture()
+		t.Fatal(err)
+	}
+	files := map[string]string{}
+	for _, f := range sess.StopCapture() {
+		files[f.Path] = f.Content
+	}
+	FlushCoverageNotes()
+	return files, notes.String()
+}
+
+func TestMCPEnvRefs_CopilotWritesEachFileItsOwnForm(t *testing.T) {
+	files, notes := emitCopilotFiles(t, false)
+	cli, editor := files[".github/mcp.json"], files[".vscode/mcp.json"]
+	for _, want := range []string{`"GITHUB_TOKEN": "${GITHUB_TOKEN}"`, `"Authorization": "Bearer ${API_KEY}"`, `"${GH_TOKEN}"`, `"MODE": "${MODE:-dev}"`, `"DEBUG": "1"`} {
+		if !strings.Contains(cli, want) {
+			t.Errorf(".github/mcp.json missing %s in:\n%s", want, cli)
+		}
+	}
+	for _, want := range []string{`"GITHUB_TOKEN": "${env:GITHUB_TOKEN}"`, `"Authorization": "Bearer ${env:API_KEY}"`, `"${env:GH_TOKEN}"`, `"TOKEN": "${env:TOKEN}"`, `"DEBUG": "1"`} {
+		if !strings.Contains(editor, want) {
+			t.Errorf(".vscode/mcp.json missing %s in:\n%s", want, editor)
+		}
+	}
+	if strings.Contains(editor, "${GITHUB_TOKEN}") || strings.Contains(editor, "${API_KEY}") {
+		t.Errorf(".vscode/mcp.json holds the CLI form:\n%s", editor)
+	}
+	if strings.Contains(cli, "${env:") {
+		t.Errorf(".github/mcp.json holds the editor form:\n%s", cli)
+	}
+	if strings.Contains(editor, "MODE") {
+		t.Errorf(".vscode/mcp.json documents no default value, so MODE must be left out:\n%s", editor)
+	}
+	if !strings.Contains(notes, "MODE") || strings.Contains(notes, "no environment reference form") {
+		t.Errorf("want a note for the default in the editor file only:\n%s", notes)
+	}
+}
+
+func TestMCPEnvRefs_CopilotRootFileUsesTheCLIForm(t *testing.T) {
+	files, _ := emitCopilotFiles(t, true)
+	root := files[".mcp.json"]
+	if !strings.Contains(root, `"GITHUB_TOKEN": "${GITHUB_TOKEN}"`) || strings.Contains(root, "${env:") {
+		t.Errorf(".mcp.json:\n%s", root)
+	}
+}
+
+func TestMCPURLArgsRefs_CopilotKeepsArgsAndDropsURL(t *testing.T) {
+	kept, notes := rewriteURLArgs(t, "copilot", urlArgsRefMCPs())
+	if _, ok := kept["api"]; ok {
+		t.Errorf("url reference must leave the server out: %v", kept["api"])
+	}
+	if _, ok := kept["gh"]; !ok {
+		t.Errorf("args reference keeps the server")
+	}
+	if !strings.Contains(notes, "server api reads ${API_HOST} in `url`") || strings.Contains(notes, "in `args`") {
+		t.Errorf("notes:\n%s", notes)
+	}
+}

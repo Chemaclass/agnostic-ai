@@ -97,7 +97,7 @@ func TestMCPURLArgsRefs_LiteralsAndOtherTokensStayAsWritten(t *testing.T) {
 }
 
 func TestMCPURLArgsRefs_TargetWithoutFormLeavesTheServerOut(t *testing.T) {
-	for _, target := range []string{"zed", "factory", "kiro", "codex", "copilot"} {
+	for _, target := range []string{"zed", "factory", "kiro", "codex"} {
 		t.Run(target, func(t *testing.T) {
 			kept, notes := rewriteURLArgs(t, target, urlArgsRefMCPs())
 			for _, name := range []string{"api", "gh"} {

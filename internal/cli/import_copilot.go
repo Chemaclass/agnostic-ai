@@ -553,13 +553,23 @@ func importCopilotMCP(root, dstDir string) (int, error) {
 			return 0, err
 		}
 	}
-	if servers == nil {
-		servers = vscode
-	} else {
-		maps.Copy(servers, vscode)
+	for name := range vscode {
+		delete(servers, name)
 	}
-	if len(servers) == 0 {
-		return 0, nil
+	count := 0
+	if len(servers) > 0 {
+		n, err := writeMCPYAMLs("copilot", servers, dstDir)
+		if err != nil {
+			return count, err
+		}
+		count += n
 	}
-	return writeMCPYAMLs("copilot", servers, dstDir)
+	if len(vscode) > 0 {
+		n, err := writeMCPYAMLsReading("copilot", vscode, dstDir, copilot.ReadVSCodeMCPEnvRefs)
+		if err != nil {
+			return count, err
+		}
+		count += n
+	}
+	return count, nil
 }

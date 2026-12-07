@@ -1,5 +1,12 @@
 {
   "mcpServers": {
+    "copilot-http": {
+      "headers": {
+        "Authorization": "Bearer ${API_KEY}"
+      },
+      "type": "http",
+      "url": "https://example.com/mcp"
+    },
     "copilot-native": {
       "oauthClientId": "native-client-id",
       "timeout": 45000,
@@ -10,6 +17,16 @@
       "command": "server",
       "cwd": "/tmp",
       "timeout": 45000
+    },
+    "copilot-stdio": {
+      "args": [
+        "--token",
+        "${GITHUB_TOKEN}"
+      ],
+      "command": "gh-mcp",
+      "env": {
+        "GITHUB_TOKEN": "${GITHUB_TOKEN}"
+      }
     }
   }
 }
