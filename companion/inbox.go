@@ -189,7 +189,7 @@ func (in *inbox) readLocked(ctx context.Context) {
 	in.mu.Lock()
 	switch {
 	case err != nil:
-		in.latest, in.tag, in.problem = nil, "", err.Error()
+		in.latest, in.tag, in.problem = nil, "", problemOf(err)
 	case answer.status != http.StatusOK:
 		in.latest, in.tag, in.problem = nil, "", errorOf(answer)
 	default:
@@ -197,6 +197,15 @@ func (in *inbox) readLocked(ctx context.Context) {
 	}
 	in.mu.Unlock()
 	in.changed()
+}
+
+// problemOf is why a list read failed, as the pages show it: a server
+// that did not start gives its first line, and the log has the rest.
+func problemOf(err error) string {
+	if early, ok := errors.AsType[stoppedEarly](err); ok {
+		return early.brief()
+	}
+	return err.Error()
 }
 
 // errorOf is the message of a refused call, as the server worded it.
@@ -278,7 +287,7 @@ func (in *inbox) list(w http.ResponseWriter, r *http.Request) {
 		}
 		answer, err := in.server.get(r.Context(), serverListPath+"?"+asked.Encode(), "")
 		if err != nil {
-			writeJSON(w, http.StatusBadGateway, apiError{Error: err.Error()})
+			writeJSON(w, http.StatusBadGateway, apiError{Error: problemOf(err)})
 			return
 		}
 		if answer.status != http.StatusOK {

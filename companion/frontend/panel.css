@@ -162,6 +162,9 @@ body {
   color: var(--paper);
   font-size: 12px;
   line-height: 1.4;
+  max-height: calc(8.4em + 16px);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
 }
 
 /* Why the last open failed, until dismissed or the next open */
@@ -2661,6 +2664,7 @@ button:focus-visible {
 }
 
 .mailbox-messages:focus-visible,
+.note:focus-visible,
 .stop-shell-command:focus-visible,
 .shortcuts-content:focus-visible {
   outline: 2px solid var(--rust);

@@ -288,11 +288,11 @@ func (s *server) start() (string, error) {
 			case <-time.After(s.startWait):
 			}
 			said := problems.String()
+			log.Printf("agnostic-ai serve stopped before it listened: %s", said)
 			if strings.Contains(said, "unknown flag") {
-				log.Printf("agnostic-ai serve stopped before it listened: %s", said)
 				return "", mismatched(binary)
 			}
-			return "", fmt.Errorf("agnostic-ai serve stopped before it listened: %s", said)
+			return "", stoppedEarly{said: said, first: problems.firstLine()}
 		}
 		if s.resting.Load() {
 			// The companion quit while this server started.
@@ -541,17 +541,42 @@ func unanswered(caller, limited context.Context, path string, cause error) error
 	return &callError{message: "The companion could not reach agnostic-ai. Try again.", cause: cause}
 }
 
-// tail keeps the last limit bytes written to it.
+// stoppedEarly is a server that ended before it listened, with the end of
+// what it wrote to stderr and its first line, which usually says what failed.
+type stoppedEarly struct {
+	said, first string
+}
+
+func (e stoppedEarly) Error() string {
+	return "agnostic-ai serve stopped before it listened: " + e.said
+}
+
+// brief is the failure in one line for the pages. The poller starts
+// another server on its own, so the line says so.
+func (e stoppedEarly) brief() string {
+	first := strings.TrimRight(e.first, ".:; ")
+	if first == "" {
+		return "agnostic-ai serve stopped before it listened. Trying again."
+	}
+	return "agnostic-ai serve stopped before it listened: " + first + ". Trying again."
+}
+
+// tail keeps the last limit bytes written to it, and the first limit
+// bytes, which hold the line that says what failed.
 type tail struct {
 	limit int
 
 	mu   sync.Mutex
 	kept []byte
+	head []byte
 }
 
 func (t *tail) Write(p []byte) (int, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if room := t.limit - len(t.head); room > 0 {
+		t.head = append(t.head, p[:min(room, len(p))]...)
+	}
 	t.kept = append(t.kept, p...)
 	if len(t.kept) > t.limit {
 		t.kept = t.kept[len(t.kept)-t.limit:]
@@ -563,4 +588,27 @@ func (t *tail) String() string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return strings.TrimSpace(string(t.kept))
+}
+
+// firstLine is the first line written that is not blank or a warning,
+// such as "warning: ..." or "! ...", or the first warning when only
+// warnings were written; empty when nothing was.
+func (t *tail) firstLine() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	warning := ""
+	// The head ends at a byte count, which can cut a character in two.
+	for line := range strings.Lines(strings.ToValidUTF8(string(t.head), "")) {
+		line = strings.TrimSpace(line)
+		switch {
+		case line == "":
+		case strings.HasPrefix(line, "warning:") || strings.HasPrefix(line, "!"):
+			if warning == "" {
+				warning = line
+			}
+		default:
+			return line
+		}
+	}
+	return warning
 }

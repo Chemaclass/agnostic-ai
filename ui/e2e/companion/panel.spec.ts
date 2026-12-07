@@ -778,6 +778,29 @@ test('the row menu moves with Home and End, and Tab or Escape gives the keys bac
   expect(await calledPaths(page)).not.toContain('/api/open')
 })
 
+test('a long list error scrolls inside its note and leaves the footer and Settings in the window', async ({ page }) => {
+  await page.request.post('/dev/fixture', { data: { name: 'long-list-failure' } })
+  await page.clock.setFixedTime(NOW)
+  await page.goto('/panel.html')
+  const note = page.locator('#note')
+  await expect(note).toContainText('permission denied')
+  const fits = await note.evaluate((element) => ({
+    scrolls: element.scrollHeight > element.clientHeight,
+    wraps: element.scrollWidth <= element.clientWidth,
+  }))
+  expect(fits).toEqual({ scrolls: true, wraps: true })
+  await expect(note).toHaveAttribute('tabindex', '0')
+  await note.focus()
+  await page.keyboard.press('PageDown')
+  await expect.poll(() => note.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+  await expect(note).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Cloud', exact: true })).toBeInViewport()
+  const settings = page.getByRole('button', { name: 'Settings', exact: true })
+  await expect(settings).toBeInViewport()
+  await settings.click()
+  await expect(page.locator('#menu')).toBeVisible()
+})
+
 test('first-page pins include old chats, keep their child rows, and respect filters', async ({ page }) => {
   await openPanel(page, 'pins')
   const old = row(page, 'Cut the 1.0 release')

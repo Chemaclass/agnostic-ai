@@ -984,6 +984,9 @@ function draw({ force } = { force: false }) {
   const said = state.problem ?? state.note ?? view?.marksNote ?? ''
   note.hidden = said === ''
   note.textContent = said
+  // A note longer than its box scrolls, so the keys must reach it too.
+  if (note.scrollHeight > note.clientHeight) note.tabIndex = 0
+  else note.removeAttribute('tabindex')
   drawApprovals(state.view)
   const focus = listFocus()
   if (state.searching) {
@@ -2454,6 +2457,8 @@ document.addEventListener('keydown', (event) => {
     row.focus()
     return
   }
+  // A note that scrolls takes the arrow and page keys while it has focus.
+  if (event.target === note) return
   const step = listStepOf(event, pageRows)
   if (step !== undefined) {
     event.preventDefault()

@@ -808,7 +808,15 @@ export const FIXTURES = {
   'list-failure': {
     label: 'List cannot be read',
     conversations: mixed,
-    listProblem: 'agnostic-ai serve stopped before it listened: address already in use',
+    listProblem: 'agnostic-ai serve stopped before it listened: address already in use. Trying again.',
+  },
+  'long-list-failure': {
+    label: 'List cannot be read, with a long error',
+    conversations: mixed,
+    listProblem: Array.from(
+      { length: 8 },
+      (_, at) => `could not read /Users/you/Library/Application Support/agnostic-ai/conversations/claude/projects/-Users-you-Code-agnostic-ai-worktrees-companion-panel-keyboard-notices/3f9c2a7e-5b1d-4c8e-9a6f-2d7b8e1c4f0${at}.jsonl: permission denied`,
+    ).join('\n'),
   },
   'version-note': {
     label: 'Version mismatch',
