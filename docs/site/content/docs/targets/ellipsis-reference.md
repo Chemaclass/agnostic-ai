@@ -27,7 +27,7 @@ Start with [one Ellipsis review](@/docs/targets/ellipsis.md). This reference cov
 
 The reviewer needs a `name`, one engine block (`claude_code`, `codex`, or `gemini`), and that block's `model`. Ellipsis names the model for every session, so none is guessed. Other native reviewer keys, such as `paths`, `environment`, `skills`, `permissions`, `budget`, and `comments`, pass through. A later settings spec replaces each top-level `x-ellipsis` block it sets (`ellipsis`, `pull_requests`, `reviewer`, `combine`, `output`, `budget`) as a whole.
 
-With no `combine` block, Ellipsis runs its own combine agent on `claude-opus-5-5`. It requests changes when a comment it posts has a severity and a confidence of 4 or 5, and approves otherwise. Write your own `combine` block to change that. It takes what a reviewer takes, without `name` and `paths`; sync copies it as written and does not fill in its prompt. The `output` block that `combine` replaced still syncs and does nothing.
+With no `combine` block, Ellipsis runs its own combine agent on `claude-opus-5-5`. It requests changes when a comment it posts has a severity and a confidence of 4 or 5, and approves otherwise, unless its request for changes on an earlier push still holds. Write your own `combine` block to change that. It takes what a reviewer takes, without `name` and `paths`; sync copies it as written and does not fill in its prompt. The `output` block that `combine` replaced still syncs and does nothing.
 
 The prompt comes only from review specs. A `prompt` inside `x-ellipsis.reviewer` is an error, because the file would then have two sources for it. Agent specs never become a reviewer.
 
