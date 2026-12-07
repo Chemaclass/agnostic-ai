@@ -7,3 +7,4 @@
 #### Trae
 
 - `sync --scope user` writes home hook specs to `~/.trae/hooks.json` and copies their scripts to `~/.trae/hooks/`. Entries already in the file stay (#4886).
+- `sync --scope user` stops when `~/.trae/hooks.json` sets a `version` other than 1, the only one Trae supports, instead of rewriting it (#4886).

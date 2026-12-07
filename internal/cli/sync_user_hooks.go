@@ -65,6 +65,10 @@ func mergeUserHooksData(path, format string, target userHookTarget, entries []sp
 	if format == "copilot" && !f.absent && f.doc["version"] != float64(1) {
 		return nil, fmt.Errorf("%s: Copilot user hooks require integer version 1", path)
 	}
+	// Trae defaults a missing version to 1, the only one it supports.
+	if version, ok := f.doc["version"]; format == "trae" && ok && version != float64(1) {
+		return nil, fmt.Errorf("%s: Trae user hooks require version 1", path)
+	}
 	// Nothing managed, nothing previously managed, no file: leave the
 	// user's home directory untouched rather than seeding an empty one.
 	// A session target hook kept for another tool's copy still counts.

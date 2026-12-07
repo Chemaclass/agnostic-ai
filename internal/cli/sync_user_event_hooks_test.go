@@ -172,3 +172,18 @@ func TestSyncUser_FactoryHooksKeepEmptyListText(t *testing.T) {
 		})
 	}
 }
+
+func TestSyncUser_TraeHooksRefuseAnotherVersion(t *testing.T) {
+	home, source := userAgentTestHome(t)
+	file := filepath.Join(home, ".trae", "hooks.json")
+	original := "{\n  \"version\": 2,\n  \"hooks\": {}\n}\n"
+	writeFile(t, file, original)
+	writeFile(t, filepath.Join(source, "hooks", "start.yaml"), "name: start\nevent: SessionStart\ncommand: echo hi\n")
+	_, warnings, err := runUserAgentTest("--only", "trae")
+	if err == nil || !strings.Contains(err.Error()+warnings, "version 1") {
+		t.Errorf("want a version error, got %v\n%s", err, warnings)
+	}
+	if data, _ := os.ReadFile(file); string(data) != original {
+		t.Errorf("file changed:\n%s", data)
+	}
+}
