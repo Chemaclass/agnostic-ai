@@ -93,11 +93,20 @@ func TestSyncUser_SweepKeepsAnotherTargetsFileInsideItsFolders(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, ".trae", "hooks"))
 	writeFile(t, filepath.Join(source, "agnostic-ai.yaml"), "version: 1\ntargets: [claude, trae]\n")
 	writeFile(t, filepath.Join(source, "AGNOSTIC_AI.md"), "Be terse.\n")
-	writeFile(t, filepath.Join(source, "agents", "reviewer.md"), "---\nname: reviewer\ndescription: Review changes\n---\nReview.\n")
+	writeFile(t, filepath.Join(source, "mcps", "docs.yaml"), userDocsMCP)
+	writeFile(t, filepath.Join(source, "scripts", "guard.sh"), "#!/bin/sh\nexit 0\n")
+	writeFile(t, filepath.Join(source, "hooks", "guard.yaml"), "event: PreToolUse\nmatcher: Bash\ncommand: .agnostic-ai/scripts/guard.sh\n")
 	if _, _, err := runUserAgentTest("--only", "claude"); err != nil {
 		t.Fatal(err)
 	}
 	claudeMD := filepath.Join(home, ".trae", "hooks", "CLAUDE.md")
+	claudeMCP := filepath.Join(home, ".trae", "hooks", ".claude.json")
+	claudeScript := filepath.Join(home, ".trae", "hooks", "hooks", "guard.sh")
+	for _, path := range []string{claudeMCP, claudeScript} {
+		if _, err := os.Stat(path); err != nil {
+			t.Fatalf("claude run did not write %s: %v", path, err)
+		}
+	}
 	data, err := os.ReadFile(claudeMD)
 	if err != nil {
 		t.Fatalf("claude run did not write %s: %v", claudeMD, err)
@@ -119,14 +128,32 @@ func TestSyncUser_SweepKeepsAnotherTargetsFileInsideItsFolders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	claudeAgent := filepath.Join(home, ".trae", "hooks", "agents", "reviewer.md")
-	for _, path := range []string{claudeMD, claudeAgent} {
+	for _, path := range []string{claudeMD, claudeMCP, claudeScript} {
 		if !slices.Contains(state.Files, path) {
 			t.Errorf("trae run dropped claude's record of %s", path)
 		}
 	}
-	if _, err := os.Stat(claudeAgent); err != nil {
-		t.Errorf("trae run removed claude's agent: %v", err)
+	for _, path := range []string{claudeMCP, claudeScript} {
+		if _, err := os.Stat(path); err != nil {
+			t.Errorf("trae run removed claude's file: %v", err)
+		}
+	}
+
+	traeScript := filepath.Join(home, ".trae", "hooks", "guard.sh")
+	if _, err := os.Stat(traeScript); err != nil {
+		t.Fatalf("trae run did not write %s: %v", traeScript, err)
+	}
+	if err := os.Remove(filepath.Join(source, "hooks", "guard.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := runUserAgentTest("--only", "trae"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(traeScript); !os.IsNotExist(err) {
+		t.Errorf("trae kept its stale script beside claude's folder: %v", err)
+	}
+	if _, err := os.Stat(claudeScript); err != nil {
+		t.Errorf("trae run removed claude's script: %v", err)
 	}
 }
 

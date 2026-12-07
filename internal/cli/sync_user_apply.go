@@ -145,10 +145,10 @@ func removePaths(paths, drop []string) []string {
 	return out
 }
 
-func removePathPrefix(paths []string, prefix string, keep map[string]bool) []string {
+func removePathPrefix(paths []string, prefix string, keep func(string) bool) []string {
 	out := paths[:0]
 	for _, p := range paths {
-		if keep[p] || !strings.HasPrefix(p, prefix) {
+		if !strings.HasPrefix(p, prefix) || keep(p) {
 			out = append(out, p)
 		}
 	}
