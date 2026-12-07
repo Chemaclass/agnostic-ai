@@ -17,6 +17,9 @@ const card = document.getElementById('card')
 const queryInput = document.getElementById('query')
 const clearButton = document.getElementById('clear')
 const note = document.getElementById('note')
+const noteText = document.getElementById('note-text')
+const noteCommand = document.getElementById('note-command')
+const noteCopy = document.getElementById('note-copy')
 const notice = document.getElementById('notice')
 const noticeMessage = document.getElementById('notice-message')
 const noticeAbout = document.getElementById('notice-about')
@@ -74,6 +77,7 @@ const state = {
   problem: undefined,
   /** What the companion itself has to say, such as a version mismatch. */
   note: undefined,
+  noteCommand: undefined,
   /** Why the last open failed, as {message, command?}; shown until dismissed or the next open. */
   openFailure: undefined,
   /** The panel comes back from a failed open: the highlight stays on its row. */
@@ -982,8 +986,14 @@ function draw({ force } = { force: false }) {
   // What could not be read comes first, then what the companion and the server have to say.
   // A cloud that is missing is not a problem with the list: it gets a quiet line under the rows.
   const said = state.problem ?? state.note ?? view?.marksNote ?? ''
+  const command = state.problem == null ? state.noteCommand ?? '' : ''
   note.hidden = said === ''
-  note.textContent = said
+  if (noteText.textContent !== said) noteText.textContent = said
+  noteCommand.hidden = noteCopy.hidden = !command
+  if (noteCommand.textContent !== command) noteCommand.textContent = command
+  // A note longer than its box scrolls, so the keys must reach it too.
+  if (note.scrollHeight > note.clientHeight) note.tabIndex = 0
+  else note.removeAttribute('tabindex')
   drawApprovals(state.view)
   const focus = listFocus()
   if (state.searching) {
@@ -1498,6 +1508,7 @@ function show(reply, problem) {
   state.view = reply?.view
   if (state.recentUnpin && (!state.view || state.query !== '' || reply.version !== state.recentUnpin.version)) state.recentUnpin = undefined
   state.note = reply?.note
+  state.noteCommand = reply?.noteCommand
   // A stop's line stays for the list it made, or the first list after it when the answer named none.
   for (const [shell, stop] of state.shellStops) {
     if (stop.stopping) continue
@@ -1854,6 +1865,18 @@ noticeCopy.addEventListener('click', async () => {
   else sayCopied('Could not copy it. Select the command above and copy it by hand.', true)
 })
 
+noteCopy.addEventListener('click', async () => {
+  const command = noteCommand.textContent
+  if (!command) return
+  try {
+    await navigator.clipboard.writeText(command)
+  } catch {
+    say('Could not copy it. Select the command above and copy it by hand.', 'error')
+    return
+  }
+  say(`Copied ${command}. Paste it in a terminal.`)
+})
+
 document.getElementById('notice-dismiss').addEventListener('click', () => {
   const dismissed = state.openFailure
   showOpenFailure(undefined)
@@ -2060,6 +2083,14 @@ function closeRowMenu() {
   rowMenuFor = undefined
 }
 
+/** Closes the menu and gives the keys back to its row, or to the search when the row left the list. */
+function leaveRowMenu() {
+  const row = rowMenuFor && document.getElementById(rowId(keyOf(rowMenuFor)))
+  closeRowMenu()
+  if (row) row.focus()
+  else queryInput.focus()
+}
+
 /** The row as the latest list has it, while it still offers `item`; undefined otherwise. */
 function rowMenuTarget(item) {
   if (!rowMenuFor) return undefined
@@ -2232,12 +2263,18 @@ list.addEventListener('scroll', () => {
   if (!rowMenu.hidden) closeRowMenu()
 })
 rowMenu.addEventListener('keydown', (event) => {
-  const step = KEY_STEPS[event.key]
-  if (step === undefined) return
-  event.preventDefault()
+  if (event.key === 'Tab') {
+    event.preventDefault()
+    leaveRowMenu()
+    return
+  }
   const items = [...rowMenu.querySelectorAll('.menu-item')].filter((item) => !item.hidden)
   const at = items.indexOf(document.activeElement)
-  items[(at + step + items.length) % items.length].focus()
+  const step = KEY_STEPS[event.key]
+  const to = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : step === undefined ? undefined : (at + step + items.length) % items.length
+  if (to === undefined) return
+  event.preventDefault()
+  items[to].focus()
 })
 
 const confirmations = confirmPanel({
@@ -2382,7 +2419,7 @@ document.addEventListener('keydown', (event) => {
       'delete-confirm': confirmations.closeDeleteConfirm,
       'stop-shell': confirmations.closeStopShell,
       'stop-session': confirmations.closeStopSession,
-      'row-menu': closeRowMenu,
+      'row-menu': leaveRowMenu,
       rename: escapeRename,
       settings: () => {
         settingsPanel.close()
@@ -2440,6 +2477,8 @@ document.addEventListener('keydown', (event) => {
     row.focus()
     return
   }
+  // A note that scrolls takes the arrow and page keys while it has focus.
+  if (event.target === note) return
   const step = listStepOf(event, pageRows)
   if (step !== undefined) {
     event.preventDefault()

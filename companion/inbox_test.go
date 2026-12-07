@@ -208,8 +208,21 @@ func TestInbox_SaysWhenItWasBuiltForAnotherRelease(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &reply); err != nil {
 		t.Fatal(err)
 	}
-	if reply.Note != "This companion was built for agnostic-ai 1.2.0 and 1.2.3 is installed. Run: agnostic-ai companion install" {
+	if reply.Note != "This companion was built for agnostic-ai 1.2.0 and 1.2.3 is installed. Run this in a terminal to update the companion." {
 		t.Errorf("note = %q", reply.Note)
+	}
+	if reply.NoteCommand != "agnostic-ai companion install" {
+		t.Errorf("note command = %q", reply.NoteCommand)
+	}
+}
+
+func TestInbox_SendsNoNoteCommandWhenTheVersionsMatch(t *testing.T) {
+	in, _ := connected(t, &fakeAgnosticAI{})
+
+	_, body := getInbox(t, in, "")
+
+	if strings.Contains(body, `"note`) {
+		t.Errorf("list = %s; want no note and no command", body)
 	}
 }
 
@@ -454,6 +467,34 @@ exit 1`)
 
 	if err == nil || err.Error() != "agnostic-ai serve stopped before it listened: Error: the config folder is not readable" {
 		t.Errorf("err = %v", err)
+	}
+}
+
+func TestInbox_ShowsTheFirstLineOfAFailedStartAndLogsTheRest(t *testing.T) {
+	trace := strings.Repeat("main.frame()\n\t/src/main.go:12 +0x1a4\n", 120)
+	for name, tc := range map[string]struct{ script, first, last string }{
+		"a short error":               {`printf '\nError: the config folder is not readable\nsee the log\n' >&2`, "Error: the config folder is not readable", "readable\nsee the log"},
+		"a warning before the error":  {`printf 'warning: AGNOSTIC_AI_X is not a duration\nthe config folder is not readable\n' >&2`, "the config folder is not readable", "duration\nthe config"},
+		"an error and its fix":        {`printf 'the config folder is not readable.\n  fix: run init.\nmore detail\n' >&2`, "the config folder is not readable. Fix: run init", "init.\nmore detail"},
+		"a trace past the kept bound": {`printf 'panic: runtime error: nil map\n\ngoroutine 1 [running]:\n` + trace + `' >&2`, "panic: runtime error: nil map", "/src/main.go:12 +0x1a4\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fakeCommand(t, tc.script+"\nexit 2")
+			var logged bytes.Buffer
+			log.SetOutput(&logged)
+			t.Cleanup(func() { log.SetOutput(os.Stderr) })
+			in := newInbox(newServer(), "", func() {})
+
+			in.read(context.Background())
+
+			want := `{"error":"agnostic-ai serve stopped before it listened: ` + tc.first + `. Trying again."}`
+			if status, body := getInbox(t, in, ""); status != http.StatusBadGateway || body != want {
+				t.Errorf("list = %d %s; want %s", status, body, want)
+			}
+			if text := logged.String(); !strings.Contains(text, "agnostic-ai serve stopped before it listened: ") || !strings.Contains(text, tc.last) {
+				t.Errorf("log = %q; want the output the companion kept", text)
+			}
+		})
 	}
 }
 

@@ -295,7 +295,7 @@ function needsReasons(now) {
 
 /**
  * Each fixture is a list plus the ways its calls fail:
- * listProblem (the list cannot be read), cloudNote, marksNote, note (from the companion itself),
+ * listProblem (the list cannot be read), cloudNote, marksNote, note (from the companion itself) with its noteCommand,
  * markProblem, renameProblem, deleteProblem, deleteNote (deleted, with something left to tidy),
  * openProblem (a conversation that did not open) with its openCommand,
  * sendProblem (the send call fails), unsent (nothing was typed and the conversation was not switched to),
@@ -808,13 +808,29 @@ export const FIXTURES = {
   'list-failure': {
     label: 'List cannot be read',
     conversations: mixed,
-    listProblem: 'agnostic-ai serve stopped before it listened: address already in use',
+    listProblem: 'agnostic-ai serve stopped before it listened: address already in use. Trying again.',
+  },
+  'long-list-failure': {
+    label: 'List cannot be read, with a long error',
+    conversations: mixed,
+    listProblem: Array.from(
+      { length: 8 },
+      (_, at) => `could not read /Users/you/Library/Application Support/agnostic-ai/conversations/claude/projects/-Users-you-Code-agnostic-ai-worktrees-companion-panel-keyboard-notices/3f9c2a7e-5b1d-4c8e-9a6f-2d7b8e1c4f0${at}.jsonl: permission denied`,
+    ).join('\n'),
   },
   'version-note': {
     label: 'Version mismatch',
     conversations: mixed,
     update: { state: 'unavailable', current: '0.80.0' },
-    note: 'This companion was built for agnostic-ai 0.80.0 and 0.81.0 is installed. Run: agnostic-ai companion install',
+    note: 'This companion was built for agnostic-ai 0.80.0 and 0.81.0 is installed. Run this in a terminal to update the companion.',
+    noteCommand: 'agnostic-ai companion install',
+  },
+  'version-note-prerelease': {
+    label: 'Version mismatch between two pre-releases',
+    conversations: mixed,
+    update: { state: 'unavailable', current: '0.104.0-rc.10' },
+    note: 'This companion was built for agnostic-ai 0.104.0-rc.10 and 0.104.0-rc.11 is installed. Run this in a terminal to update the companion.',
+    noteCommand: 'agnostic-ai companion install',
   },
   'slow-search': {
     label: 'Slow search for "release"',

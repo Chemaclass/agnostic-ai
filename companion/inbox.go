@@ -189,7 +189,7 @@ func (in *inbox) readLocked(ctx context.Context) {
 	in.mu.Lock()
 	switch {
 	case err != nil:
-		in.latest, in.tag, in.problem = nil, "", err.Error()
+		in.latest, in.tag, in.problem = nil, "", problemOf(err)
 	case answer.status != http.StatusOK:
 		in.latest, in.tag, in.problem = nil, "", errorOf(answer)
 	default:
@@ -197,6 +197,15 @@ func (in *inbox) readLocked(ctx context.Context) {
 	}
 	in.mu.Unlock()
 	in.changed()
+}
+
+// problemOf is why a list read failed, as the pages show it: a server
+// that did not start gives its first line, and the log has the rest.
+func problemOf(err error) string {
+	if early, ok := errors.AsType[stoppedEarly](err); ok {
+		return early.brief()
+	}
+	return err.Error()
 }
 
 // errorOf is the message of a refused call, as the server worded it.
@@ -246,18 +255,21 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 // note from the companion itself when it has one, and the version of the
 // list held when it was asked, which the list event names too.
 type inboxReply struct {
-	View              json.RawMessage `json:"view"`
-	Note              string          `json:"note,omitempty"`
-	Version           string          `json:"version,omitempty"`
-	ConfigRoot        string          `json:"configRoot,omitempty"`
-	MailboxNativeCopy bool            `json:"mailboxNativeCopy,omitempty"`
+	View json.RawMessage `json:"view"`
+	Note string          `json:"note,omitempty"`
+	// NoteCommand is the terminal command the note asks for, shown apart so it can be copied.
+	NoteCommand       string `json:"noteCommand,omitempty"`
+	Version           string `json:"version,omitempty"`
+	ConfigRoot        string `json:"configRoot,omitempty"`
+	MailboxNativeCopy bool   `json:"mailboxNativeCopy,omitempty"`
 }
 
 func (in *inbox) listReply(ctx context.Context, view json.RawMessage, version string) inboxReply {
 	health := in.server.runningHealth(ctx)
 	reply := inboxReply{View: view, Version: version, ConfigRoot: health.Root, MailboxNativeCopy: in.writeClipboard != nil}
 	if in.builtFor != "" && health.Version != "" && in.builtFor != health.Version {
-		reply.Note = "This companion was built for agnostic-ai " + in.builtFor + " and " + health.Version + " is installed. Run: agnostic-ai companion install"
+		reply.Note = "This companion was built for agnostic-ai " + in.builtFor + " and " + health.Version + " is installed. Run this in a terminal to update the companion."
+		reply.NoteCommand = "agnostic-ai companion install"
 	}
 	return reply
 }
@@ -278,7 +290,7 @@ func (in *inbox) list(w http.ResponseWriter, r *http.Request) {
 		}
 		answer, err := in.server.get(r.Context(), serverListPath+"?"+asked.Encode(), "")
 		if err != nil {
-			writeJSON(w, http.StatusBadGateway, apiError{Error: err.Error()})
+			writeJSON(w, http.StatusBadGateway, apiError{Error: problemOf(err)})
 			return
 		}
 		if answer.status != http.StatusOK {

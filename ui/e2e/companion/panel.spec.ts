@@ -697,6 +697,28 @@ test('a refused rename keeps the typed name in focus and says why', async ({ pag
   await expect(row(page, 'Plan the sync dry run')).toBeVisible()
 })
 
+test('a rename accepts 120 emoji and keeps a longer draft for editing', async ({ page }) => {
+  await openPanel(page)
+  const target = row(page, 'Plan the sync dry run')
+  await target.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Rename…' }).click()
+  const field = page.getByLabel('New name')
+  const emoji = String.fromCodePoint(0x1f642)
+  const tooLong = emoji.repeat(121)
+  await field.fill('')
+  await page.keyboard.insertText(tooLong)
+  await expect(field).toHaveValue(tooLong)
+  await field.press('Enter')
+  await expect(page.getByText('the name is longer than 120 characters')).toBeVisible()
+  await expect(field).toBeFocused()
+  await expect(field).toHaveValue(tooLong)
+
+  const title = emoji.repeat(120)
+  await field.fill(title)
+  await field.press('Enter')
+  await expect(row(page, title)).toHaveCount(1)
+})
+
 const completeButton = (target: Locator) => target.getByRole('button', { name: /^Mark complete,/ })
 const groupTitle = (page: Page, name: string) => page.locator('.group-title').filter({ hasText: name })
 const pinItem = (page: Page) => page.getByRole('menuitem', { name: 'Pin to top', exact: true })
@@ -714,8 +736,8 @@ test('pins an unread chat through the keyboard menu and unpins it from the title
   await expect(pinItem(page)).toBeFocused()
   await page.keyboard.press('Escape')
   expect(marks).toEqual([])
+  await expect(target).toBeFocused()
 
-  await target.focus()
   await page.keyboard.press('ContextMenu')
   await pinItem(page).press('Enter')
   await expect(page.locator('#toast[role=status]')).toHaveText('Pinned.')
@@ -733,7 +755,7 @@ test('pins an unread chat through the keyboard menu and unpins it from the title
   await expect(page.getByRole('menuitem', { name: 'Unpin', exact: true })).toBeVisible()
   await expect(pinItem(page)).toBeHidden()
   await page.keyboard.press('Escape')
-  await target.focus()
+  await expect(target).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(completeButton(target)).toBeFocused()
   await page.keyboard.press('Tab')
@@ -745,6 +767,123 @@ test('pins an unread chat through the keyboard menu and unpins it from the title
   await expect(groupTitle(page, 'Pinned')).toHaveCount(0)
   expect(marks).toEqual([{ tool: 'codex', id: 'reply-1', as: 'pinned' }, { tool: 'codex', id: 'reply-1', as: 'unpinned' }])
   expect(await calledPaths(page)).not.toContain('/api/open')
+})
+
+test('the row menu moves with Home and End, and Tab or Escape gives the keys back to its row', async ({ page }) => {
+  await openPanel(page)
+  const target = row(page, 'Plan the sync dry run')
+  const menu = page.getByRole('menu')
+  const items = page.locator('#row-menu .menu-item:visible')
+  await target.focus()
+  await page.keyboard.press('Shift+F10')
+  await expect(items.first()).toBeFocused()
+  await page.keyboard.press('End')
+  await expect(items.last()).toBeFocused()
+  await page.keyboard.press('Home')
+  await expect(items.first()).toBeFocused()
+
+  await page.keyboard.press('Tab')
+  await expect(menu).toBeHidden()
+  await expect(target).toBeFocused()
+
+  await page.keyboard.press('Shift+F10')
+  await page.keyboard.press('Shift+Tab')
+  await expect(menu).toBeHidden()
+  await expect(target).toBeFocused()
+
+  await page.keyboard.press('Shift+F10')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeHidden()
+  await expect(target).toBeFocused()
+  await expect(target).toHaveAttribute('aria-selected', 'true')
+  expect(await calledPaths(page)).not.toContain('/api/open')
+})
+
+test('a long list error scrolls inside its note and leaves the footer and Settings in the window', async ({ page }) => {
+  await page.request.post('/dev/fixture', { data: { name: 'long-list-failure' } })
+  await page.clock.setFixedTime(NOW)
+  await page.goto('/panel.html')
+  const note = page.locator('#note')
+  await expect(note).toContainText('permission denied')
+  const fits = await note.evaluate((element) => ({
+    scrolls: element.scrollHeight > element.clientHeight,
+    wraps: element.scrollWidth <= element.clientWidth,
+  }))
+  expect(fits).toEqual({ scrolls: true, wraps: true })
+  await expect(page.getByRole('region', { name: 'Notice' })).toHaveAttribute('tabindex', '0')
+  await note.focus()
+  await page.keyboard.press('PageDown')
+  await expect.poll(() => note.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+  await expect(note).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Cloud', exact: true })).toBeInViewport()
+  const settings = page.getByRole('button', { name: 'Settings', exact: true })
+  await expect(settings).toBeInViewport()
+  await settings.click()
+  await expect(page.locator('#menu')).toBeVisible()
+})
+
+test('the version notice shows its command to select and copy', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await openPanel(page, 'version-note')
+  const note = page.locator('#note')
+  await expect(note.locator('#note-text')).toHaveText('This companion was built for agnostic-ai 0.80.0 and 0.81.0 is installed. Run this in a terminal to update the companion.')
+  await expect(note.getByRole('status')).toHaveText(/update the companion\.\s+agnostic-ai companion install\s*$/)
+  await expect(note).toHaveCSS('user-select', 'text')
+  const command = note.locator('code')
+  await expect(command).toHaveText('agnostic-ai companion install')
+  await expect(command).toHaveClass('notice-command')
+  await expect(command).toHaveCSS('user-select', 'text')
+
+  await note.getByRole('button', { name: 'Copy install command' }).click()
+  await expect(page.locator('#toast')).toHaveText('Copied agnostic-ai companion install. Paste it in a terminal.')
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('agnostic-ai companion install')
+})
+
+test('a refresh keeps the version command selected for manual copying', async ({ page }) => {
+  await page.clock.install()
+  await openPanel(page, 'version-note')
+  const command = page.locator('#note-command')
+  await command.evaluate((element) => {
+    window.getSelection()!.selectAllChildren(element)
+  })
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('agnostic-ai companion install')
+  await page.clock.fastForward(31_000)
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('agnostic-ai companion install')
+})
+
+test('a refused copy of the version notice command says to select it by hand', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('Permission denied')) } })
+  })
+  await openPanel(page, 'version-note')
+  await page.locator('#note').getByRole('button', { name: 'Copy install command' }).click()
+  await expect(page.locator('#toast')).toHaveText('Could not copy it. Select the command above and copy it by hand.')
+})
+
+test('a list problem has no command to copy', async ({ page }) => {
+  await page.request.post('/dev/fixture', { data: { name: 'list-failure' } })
+  await page.goto('/panel.html')
+  const note = page.locator('#note')
+  await expect(note.getByRole('status')).toHaveText('agnostic-ai serve stopped before it listened: address already in use. Trying again.')
+  await expect(note.locator('code')).toBeHidden()
+  await expect(note.getByRole('button')).toBeHidden()
+  await expect(note).not.toHaveAttribute('tabindex')
+})
+
+test('a version notice that wraps to three lines keeps its Copy button in view', async ({ page }) => {
+  await openPanel(page, 'version-note-prerelease')
+  const note = page.locator('#note')
+  const lines = await note.locator('#note-text').evaluate((text) => Math.round(text.getBoundingClientRect().height / parseFloat(getComputedStyle(text).lineHeight)))
+  expect(lines).toBeGreaterThanOrEqual(3)
+  const copy = note.getByRole('button', { name: 'Copy install command' })
+  await expect(copy).toBeVisible()
+  const shown = await note.evaluate((box) => {
+    const button = box.querySelector('#note-copy')!.getBoundingClientRect()
+    return { scrolls: box.scrollHeight > box.clientHeight, inside: button.bottom <= box.getBoundingClientRect().bottom }
+  })
+  expect(shown).toEqual({ scrolls: false, inside: true })
+  await expect(note).not.toHaveAttribute('tabindex')
 })
 
 test('first-page pins include old chats, keep their child rows, and respect filters', async ({ page }) => {

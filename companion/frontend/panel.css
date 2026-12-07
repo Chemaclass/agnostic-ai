@@ -162,6 +162,29 @@ body {
   color: var(--paper);
   font-size: 12px;
   line-height: 1.4;
+  max-height: calc(8.4em + 16px);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.note-text {
+  margin: 0;
+}
+
+/* A note with a command is short, and its Copy button must stay in view. */
+.note:has(> [role='status'] > .notice-command:not([hidden])) {
+  max-height: none;
+}
+
+.note .notice-command {
+  display: block;
+}
+
+.note .notice-command,
+.note .notice-actions {
+  margin-top: 6px;
 }
 
 /* Why the last open failed, until dismissed or the next open */
@@ -597,6 +620,7 @@ body {
 .approvals-chip[hidden],
 .tooltip[hidden],
 .note[hidden],
+.note [hidden],
 .notice[hidden],
 .notice [hidden],
 .toast[hidden] {
@@ -2661,6 +2685,7 @@ button:focus-visible {
 }
 
 .mailbox-messages:focus-visible,
+.note:focus-visible,
 .stop-shell-command:focus-visible,
 .shortcuts-content:focus-visible {
   outline: 2px solid var(--rust);

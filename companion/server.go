@@ -288,11 +288,12 @@ func (s *server) start() (string, error) {
 			case <-time.After(s.startWait):
 			}
 			said := problems.String()
+			log.Printf("agnostic-ai serve stopped before it listened: %s", said)
 			if strings.Contains(said, "unknown flag") {
-				log.Printf("agnostic-ai serve stopped before it listened: %s", said)
 				return "", mismatched(binary)
 			}
-			return "", fmt.Errorf("agnostic-ai serve stopped before it listened: %s", said)
+			first, fix := problems.cause()
+			return "", stoppedEarly{said: said, first: first, fix: fix}
 		}
 		if s.resting.Load() {
 			// The companion quit while this server started.
@@ -541,17 +542,47 @@ func unanswered(caller, limited context.Context, path string, cause error) error
 	return &callError{message: "The companion could not reach agnostic-ai. Try again.", cause: cause}
 }
 
-// tail keeps the last limit bytes written to it.
+// stoppedEarly is a server that ended before it listened, with the end of
+// what it wrote to stderr, its first line, which usually says what failed,
+// and the CLI's fix hint for that line when one follows it.
+type stoppedEarly struct {
+	said, first, fix string
+}
+
+func (e stoppedEarly) Error() string {
+	return "agnostic-ai serve stopped before it listened: " + e.said
+}
+
+// brief is the failure in one line for the pages. The poller starts
+// another server on its own, so the line says so.
+func (e stoppedEarly) brief() string {
+	first := strings.TrimRight(e.first, ".:; ")
+	if first == "" {
+		return "agnostic-ai serve stopped before it listened. Trying again."
+	}
+	said := "agnostic-ai serve stopped before it listened: " + first + "."
+	if fix := strings.TrimRight(e.fix, ".:; "); fix != "" {
+		said += " Fix: " + fix + "."
+	}
+	return said + " Trying again."
+}
+
+// tail keeps the last limit bytes written to it, and the first limit
+// bytes, which hold the line that says what failed.
 type tail struct {
 	limit int
 
 	mu   sync.Mutex
 	kept []byte
+	head []byte
 }
 
 func (t *tail) Write(p []byte) (int, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if room := t.limit - len(t.head); room > 0 {
+		t.head = append(t.head, p[:min(room, len(p))]...)
+	}
 	t.kept = append(t.kept, p...)
 	if len(t.kept) > t.limit {
 		t.kept = t.kept[len(t.kept)-t.limit:]
@@ -563,4 +594,36 @@ func (t *tail) String() string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return strings.TrimSpace(string(t.kept))
+}
+
+// cause is the first line written that is not blank or a warning, such
+// as "warning: ..." or "! ...", or the first warning when only warnings
+// were written, and the "fix: ..." hint the CLI writes on the next line;
+// empty when nothing was written.
+func (t *tail) cause() (line, fix string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	warning := ""
+	// The head ends at a byte count, which can cut a character in two.
+	for written := range strings.Lines(strings.ToValidUTF8(string(t.head), "")) {
+		written = strings.TrimSpace(written)
+		switch {
+		case line != "":
+			if hint, ok := strings.CutPrefix(written, "fix:"); ok {
+				return line, strings.TrimSpace(hint)
+			}
+			return line, ""
+		case written == "":
+		case strings.HasPrefix(written, "warning:") || strings.HasPrefix(written, "!"):
+			if warning == "" {
+				warning = written
+			}
+		default:
+			line = written
+		}
+	}
+	if line != "" {
+		return line, ""
+	}
+	return warning, ""
 }

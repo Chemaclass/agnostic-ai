@@ -168,6 +168,8 @@ function weekViewOf(state, rows, before, now) {
 
 /** The longest search serve takes, in characters. */
 const MAX_QUERY = 200
+/** The longest name serve keeps for a chat, in characters, counted on one line as internal/conversations/text.go does. */
+const MAX_TITLE = 120
 
 /** A time as the server writes and reads it: RFC 3339. */
 const RFC3339 = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d+)?(?:Z|[+-](\d{2}):(\d{2}))$/
@@ -283,12 +285,12 @@ export async function startPreview({ host = '127.0.0.1', port = DEFAULT_PORT, fi
     if (before !== undefined && !isRFC3339(before)) return sendJSON(response, 400, { error: 'before must be a time such as 2026-11-01T12:00:00Z, the next value of the previous page' })
     const query = url.searchParams.get('q')
     if (query && [...query].length > MAX_QUERY) return sendJSON(response, 400, { error: `the search is longer than ${MAX_QUERY} characters` })
-    const note = state.fixture.note
+    const { note, noteCommand } = state.fixture
     const version = state.version
     if (!query) {
       const rows = state.fixture.rereadMs ? state.polled : state.conversations
       const view = state.fixture.weekPages ? weekViewOf(state, rows, before, timeOf()) : viewOf(state, rows)
-      return sendJSON(response, 200, { view, note, version })
+      return sendJSON(response, 200, { view, note, noteCommand, version })
     }
     const words = query.toLowerCase().split(/\s+/).filter(Boolean)
     // Like the server: a slow search answers with the rows as they were when it was asked.
@@ -300,7 +302,7 @@ export async function startPreview({ host = '127.0.0.1', port = DEFAULT_PORT, fi
     // The page gave this search up; a fixture chosen meanwhile answers with its own rows.
     if (response.destroyed) return
     const rows = state === asked ? read : state.conversations.filter((row) => matches(row, words))
-    if (!paged) return sendJSON(response, 200, { view: viewOf(state, rows, query, state.conversations), note, version })
+    if (!paged) return sendJSON(response, 200, { view: viewOf(state, rows, query, state.conversations), note, noteCommand, version })
     // Like the server's weeks: before is the time the previous page stopped at, newest first, and matches counts every page.
     const older = rows.filter((row) => before === undefined || Date.parse(row.updatedAt) < Date.parse(before)).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
     // A page ends between two times, so rows written at its last time all stay on it.
@@ -309,7 +311,7 @@ export async function startPreview({ host = '127.0.0.1', port = DEFAULT_PORT, fi
     const page = older.slice(0, end)
     const view = { ...viewOf(state, page, query, state.conversations), matches: rows.length }
     if (older.length > page.length) view.next = page.at(-1).updatedAt.replace(/\.\d+Z$/, 'Z')
-    sendJSON(response, 200, { view, note, version })
+    sendJSON(response, 200, { view, note, noteCommand, version })
   }
 
   // Like serve: a request the hook holds for the companion keeps its chat in Needs you, whatever its read or complete mark.
@@ -366,6 +368,7 @@ export async function startPreview({ host = '127.0.0.1', port = DEFAULT_PORT, fi
     if (state.fixture.renameProblem) return sendJSON(response, 409, { error: state.fixture.renameProblem })
     const row = find(body)
     if (!row) return sendJSON(response, 404, { error: 'That conversation is not in this fixture.' })
+    if ([...body.title.split(/\s+/).filter(Boolean).join(' ')].length > MAX_TITLE) return sendJSON(response, 400, { error: `the name is longer than ${MAX_TITLE} characters` })
     row.title = body.title
     listChanged()
     response.setHeader('List-Version', state.version)
