@@ -15,6 +15,7 @@ var commandCredentialCases = []struct {
 	{`deploy --api-key=abc`, true},
 	{`curl --header "X-Api-Key: abc" https://api.example.com`, true},
 	{`go test ./...`, false},
+	{`FOO=1 declare x=$(sshpass -p hunter2pass ssh host)`, true},
 }
 
 func TestCommandCredentialDetected(t *testing.T) {

@@ -2,5 +2,5 @@
 # checked by `make size-growth-check` in CI. The number counts only while the
 # pull request edits this file; otherwise the allowance is 16384 bytes.
 # A pull request that needs more sets the bytes here and says why in a comment above them.
-# Refuse a tool folder the repository commits as a link outside it (#4811): the tracked-link check, the walk of the folders and files the outputs settings name, and its refusal messages (measured 20480 locally, plus one 4096 byte page for CI).
-24576
+# mvdan.cc/sh v3.15.0 (#4905): the shell interpreter, parser and expander `hook run` already links grew (interp 62912, syntax 49949, expand 25292, runtime metadata 24750 bytes, the rest small). Crush 0.105.0 runs hooks on this version, so `hook run` has to match it. Measured 274432 in CI, plus one 4096 byte page.
+278528
