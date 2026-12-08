@@ -1187,16 +1187,12 @@ func (p *userPlan) planMCP(target string, g userTarget) error {
 		mcps = nil
 	}
 	if moved := old.MCPPaths[target]; moved != "" && moved != path {
-		m, err := mergeUserMCP(moved, g.mcp, p.baseFor(moved), target, nil, previous, p.notes)
-		if err != nil {
-			return err
-		}
-		if err := p.placeEdit(moved, m, g.mcp.fileMode()); err != nil {
+		if _, err := p.planMCPEdit(moved, target, g.mcp, nil, previous); err != nil {
 			return err
 		}
 		previous = nil
 	}
-	m, err := mergeUserMCP(path, g.mcp, p.baseFor(path), target, mcps, previous, p.notes)
+	m, err := p.planMCPEdit(path, target, g.mcp, mcps, previous)
 	if err != nil {
 		return err
 	}
@@ -1204,7 +1200,28 @@ func (p *userPlan) planMCP(target string, g userTarget) error {
 		p.next.MCP[target] = m.owned
 		p.next.MCPPaths[target] = path
 	}
-	return p.placeEdit(path, m, g.mcp.fileMode())
+	return nil
+}
+
+func (p *userPlan) planMCPEdit(path, target string, file userMCPFile, mcps []spec.Entry, previous map[string]any) (userSettingsMerge, error) {
+	base := p.baseFor(path)
+	var snapshot *diskSnapshot
+	if file.guardRead && base == nil {
+		var err error
+		snapshot, err = snapshotFile(path)
+		if err != nil {
+			return userSettingsMerge{}, err
+		}
+		base = snapshot.data
+		if snapshot.absent {
+			base = []byte{}
+		}
+	}
+	merge, err := mergeUserMCP(path, file, base, target, mcps, previous, p.notes)
+	if err != nil {
+		return userSettingsMerge{}, err
+	}
+	return merge, p.placeEditFromSnapshot(path, merge, file.fileMode(), snapshot)
 }
 
 // finalize drops user files left empty, then settles the owned file

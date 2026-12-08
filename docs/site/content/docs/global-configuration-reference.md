@@ -300,7 +300,7 @@ OpenHands has no user MCP file sync can write. Sync prints a note that points at
 - A server sync wrote is removed when its spec goes. Servers you add under other names stay.
 - In `~/.claude.json`, sync edits only its own `mcpServers` entries and creates a missing file at `0600`.
 - If `~/.claude.json` changed after sync read it, sync stops without writing. Run it again.
-- A spec with `disabled: true` stays out of the Augment, Claude, Cursor, Copilot, and Warp user files, where a listed server is live in every project.
+- A spec with `disabled: true` stays out of the Augment, Claude, Cursor, Copilot, Junie, and Warp user files, where a listed server is live in every project.
 - Antigravity, Cline CLI, and Devin CLI keep disabled servers in their user files.
 - Cline CLI accepts an absolute `CLINE_MCP_SETTINGS_PATH` to replace the MCP file path. Otherwise `CLINE_DATA_DIR` replaces `~/.cline/data/`, and `CLINE_DIR` replaces `~/.cline/`.
 - Sync creates missing Cline CLI, Devin CLI, and Junie MCP files at `0600`.

@@ -351,7 +351,7 @@ var userTargets = map[string]userTarget{
 		mcp: userMCPFile{
 			path:    userPathHome + ".cline/data/settings/cline_mcp_settings.json",
 			pathEnv: "CLINE_MCP_SETTINGS_PATH", dirEnv: "CLINE_DATA_DIR",
-			dirFile: "settings/cline_mcp_settings.json", format: "json", key: "mcpServers", private: true,
+			dirFile: "settings/cline_mcp_settings.json", format: "json", key: "mcpServers", private: true, guardRead: true,
 		},
 		agents:       userPathHome + ".cline/agents",
 		instructions: userPathHome + ".agents/AGENTS.md",
@@ -364,7 +364,7 @@ var userTargets = map[string]userTarget{
 		skills:        userPathHome + ".agents/skills",
 		mcp: userMCPFile{
 			path: userPathXDG + "devin/mcp_config.json", windowsPath: userPathAppData + "devin/mcp_config.json",
-			format: "json", key: "mcpServers", private: true,
+			format: "json", key: "mcpServers", private: true, guardRead: true,
 		},
 		// Devin also reads hooks and permissions here; sync owns only the
 		// permission mode.
@@ -429,7 +429,7 @@ var userTargets = map[string]userTarget{
 		root:         userPathHome + ".junie",
 		agents:       userPathHome + ".junie/agents",
 		instructions: userPathHome + ".junie/AGENTS.md",
-		mcp:          userMCPFile{path: userPathHome + ".junie/mcp/mcp.json", format: "json", key: "mcpServers", private: true},
+		mcp:          userMCPFile{path: userPathHome + ".junie/mcp/mcp.json", format: "json", key: "mcpServers", private: true, guardRead: true},
 		skills:       userPathHome + ".junie/skills",
 	},
 	"kiro": {

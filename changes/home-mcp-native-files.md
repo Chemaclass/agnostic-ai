@@ -10,4 +10,4 @@
 
 #### Junie
 
-- Home sync and import support Junie's user MCP file, using its project server fields (#4919).
+- Home sync and import support Junie's user MCP file, using its project server fields. Disabled home servers stay out of the Junie file (#4919).

@@ -1,11 +1,14 @@
 package cli
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 func TestSyncUser_NewNativeMCPFilesRestoreUserBytes(t *testing.T) {
@@ -199,6 +202,59 @@ func TestImportUser_NativeMCPOAuthCredentialsStayInUserFiles(t *testing.T) {
 			}
 			if got := readFile(t, path); got != doc {
 				t.Errorf("import changed native file: %q, want %q", got, doc)
+			}
+		})
+	}
+}
+
+func TestSyncUser_JunieHomeMCPOmitsDisabledServer(t *testing.T) {
+	home, source := userAgentTestHome(t)
+	path := filepath.Join(home, ".junie", "mcp", "mcp.json")
+	specPath := filepath.Join(source, "mcps", "docs.yaml")
+	writeFile(t, specPath, userDocsMCP+"disabled: true\n")
+	if _, warnings, err := runUserAgentTest("--only", "junie"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, warnings)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("disabled Junie MCP produced a native file: %v", err)
+	}
+
+	writeFile(t, specPath, userDocsMCP)
+	if _, _, err := runUserAgentTest("--only", "junie"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, specPath, userDocsMCP+"disabled: true\n")
+	if _, _, err := runUserAgentTest("--only", "junie"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("disabling a managed server left a native file: %v", err)
+	}
+}
+
+func TestNewNativeUserMCP_RejectsChangesSinceReadingFile(t *testing.T) {
+	for _, target := range []string{"cline", "junie", "windsurf"} {
+		t.Run(target, func(t *testing.T) {
+			home, source := userAgentTestHome(t)
+			g := userTargets[target]
+			path := g.mcpPath(home)
+			writeFile(t, path, `{"mcpServers":{"mine":{"command":"before"}}}`)
+			bundle := spec.Bundle{MCPs: []spec.Entry{{Name: "docs", Meta: map[string]any{"command": "echo"}}}}
+			plan := newUserPlan(home, source, runtime.GOOS, []string{target}, nil, bundle, userState{}, nil, io.Discard, "silent")
+			plan.current = target
+			if err := plan.planMCP(target, g); err != nil {
+				t.Fatal(err)
+			}
+			updated := `{"mcpServers":{"mine":{"command":"after"}}}`
+			writeFile(t, path, updated)
+			if _, err := applyUserChanges(plan.writes, nil, false, nil); err == nil || !strings.Contains(err.Error(), "changed while sync ran") {
+				t.Errorf("apply after the native file changed = %v", err)
+			}
+			if got := readFile(t, path); got != updated {
+				t.Errorf("sync changed the updated file: %q, want %q", got, updated)
 			}
 		})
 	}

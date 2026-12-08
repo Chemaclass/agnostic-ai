@@ -40,6 +40,9 @@ type userMCPFile struct {
 	// private marks a file created at 0600, such as ~/.claude.json,
 	// which holds account state the tool itself keeps private.
 	private bool
+	// guardRead uses the same disk snapshot for merging and checking
+	// whether the tool changed the file before sync writes it.
+	guardRead bool
 	// retired says why sync no longer writes this file, which import
 	// still reads. Sync removes the servers an earlier run wrote there.
 	retired string
