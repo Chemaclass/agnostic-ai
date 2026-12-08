@@ -49,7 +49,12 @@ func (p *userPlan) planAntigravityHooks(path, scriptsDir string, hooks []spec.En
 	if snapshot.absent {
 		base = []byte{}
 	}
-	merge, err := mergeUserSettings(path, flatJSONFormat, base, want, previous)
+	current, err := settingsValues(path, flatJSONFormat, base)
+	if err != nil {
+		return err
+	}
+	comparison := userSettingsComparison{current: current, equal: sameAntigravityHomeHook}
+	merge, err := mergeUserSettingsKeeping(path, flatJSONFormat, base, want, previous, nil, comparison)
 	if err != nil {
 		return err
 	}
@@ -60,4 +65,57 @@ func (p *userPlan) planAntigravityHooks(path, scriptsDir string, hooks []spec.En
 		p.next.Files = append(p.next.Files, path)
 	}
 	return p.placeEditFromSnapshot(path, merge, 0o600, snapshot)
+}
+
+func sameAntigravityHomeHook(a, b any) bool {
+	canonical := func(raw any) any {
+		definition, ok := jsonRoundTrip(raw).(map[string]any)
+		if !ok {
+			return raw
+		}
+		_, group, handlers := antigravityHomeHookParts(definition)
+		if len(handlers) == 0 {
+			return raw
+		}
+		if definition["enabled"] == true {
+			delete(definition, "enabled")
+		}
+		if group["matcher"] == "" {
+			delete(group, "matcher")
+		}
+		for _, rawHandler := range handlers {
+			handler, _ := rawHandler.(map[string]any)
+			if handler["type"] == "command" {
+				delete(handler, "type")
+			}
+			if handler["timeout"] == float64(30) {
+				delete(handler, "timeout")
+			}
+		}
+		return definition
+	}
+	return sameSetting(canonical(a), canonical(b))
+}
+
+func antigravityHomeHookParts(definition map[string]any) (string, map[string]any, []any) {
+	var event string
+	for name := range definition {
+		if name == "enabled" {
+			continue
+		}
+		if _, known := hookEventsByTarget["antigravity"][name]; !known || event != "" {
+			return "", nil, nil
+		}
+		event = name
+	}
+	payload, _ := definition[event].([]any)
+	if event == "PreToolUse" || event == "PostToolUse" {
+		if len(payload) != 1 {
+			return "", nil, nil
+		}
+		group, _ := payload[0].(map[string]any)
+		handlers, _ := group["hooks"].([]any)
+		return event, group, handlers
+	}
+	return event, nil, payload
 }
