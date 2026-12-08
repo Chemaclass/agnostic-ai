@@ -223,12 +223,42 @@ func TestWriteFile_BackupRefusesALinkedBackup(t *testing.T) {
 	if err := os.Symlink(outside, path+".bak"); err != nil {
 		t.Fatal(err)
 	}
+	sess.BackUpEditsSince(map[string]string{path: ContentSum("old")})
 	sess.SetBackup(true)
 
 	if err := sess.WriteFile(path, "new", false); err == nil {
-		t.Error("backup wrote through a link")
+		t.Error("backup accepted a symlink")
+	}
+	if got, _ := os.ReadFile(path); string(got) != "old" {
+		t.Errorf("output = %q, want it untouched", got)
 	}
 	if got, _ := os.ReadFile(outside); string(got) != "keep" {
 		t.Errorf("link target = %q, want it untouched", got)
+	}
+}
+
+func TestWriteFile_BackupKeepsAnEarlierBackupOverAnUnchangedOutput(t *testing.T) {
+	t.Parallel()
+	for _, detailed := range []bool{false, true} {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "rule.md")
+		testutil.WriteFile(t, path, "v2")
+		testutil.WriteFile(t, path+".bak", "v1\nhand edit\n")
+		sess := NewSession()
+		sess.BackUpEditsSince(map[string]string{path: ContentSum("v2")})
+		sess.SetBackup(true)
+		if detailed {
+			sess.StartDetailedRecording()
+		}
+
+		if err := sess.WriteFile(path, "v3", false); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := os.ReadFile(path + ".bak"); string(got) != "v1\nhand edit\n" {
+			t.Errorf("detailed=%v: .bak = %q, want the earlier hand edit kept", detailed, got)
+		}
+		if got, _ := os.ReadFile(path); string(got) != "v3\n" {
+			t.Errorf("detailed=%v: output = %q, want %q", detailed, got, "v3\n")
+		}
 	}
 }
