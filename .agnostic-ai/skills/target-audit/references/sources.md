@@ -164,7 +164,7 @@ Vendors move doc hosts often, so a 404 is itself a finding: record it as `docs-m
 - changelog: https://zed.dev/releases
 - watch: `context_servers` (not `mcpServers`) key; a lifecycle-hook surface appearing; `.rules` leaving the instruction lookup list, which is the only reason to move the entry point back to `AGENTS.md`.
 - quirk: read `crates/settings_content/src/project.rs`, not `/docs/ai/mcp`, for per-server fields. Every `ContextServerSettingsContent` variant has `enabled` (default true), plus `timeout`/`oauth` on `Http` and `remote` on `Stdio`/`Extension`. `enabled` emits from `disabled: true`; the rest go through `x-zed` (#641).
-- trap: `configuring-zed.md` says project settings are editor-only, and the all-settings reference omits `context_servers`. Both are wrong: it is a `ProjectSettingsContent` field.
+- trap: `configuring-zed.md` describes editor settings. The All Settings reference documents `context_servers` and per-server timeouts, and the released source includes it in `ProjectSettingsContent`.
 - trap: `context_server_timeout` beside `context_servers` is user-managed; our merge replaces only the `context_servers` map, so it survives. Not drift.
 - decision: entry point is `.rules` (rank 1 of nine in `/docs/ai/instructions`, first match wins). Copilot's pointer file at rank 5 outranked `AGENTS.md` at rank 7 (#624).
 - decision: `x-zed` Task passthrough is a generic merge (`MergeCustomTargetMeta`), not a field list, because `/docs/tasks` keeps growing fields (#563).
