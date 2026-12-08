@@ -172,7 +172,7 @@ func writeScopedRule(dstDir, name, globs, body string) error {
 // writeScopedRuleWithDescription is writeScopedRule with a description,
 // the one a single-rule scoped file carries as its italic first line.
 func writeScopedRuleWithDescription(dstDir, name, globs, description, body string) error {
-	return writeScopedRuleGlobs(dstDir, name, globs, "", description, body)
+	return writeScopedRuleGlobs(dstDir, name, globs, nil, description, body)
 }
 
 // writeSectionRule writes one rule sync inlined into the main file of
@@ -185,7 +185,7 @@ func writeSectionRule(dstDir, name, globs string, s mergedH3Child) error {
 // writeScopedRuleGlobs is writeScopedRuleWithDescription for a rule that
 // may also carry inlineGlobs, written as globs with no scope when the
 // rule comes from the root file.
-func writeScopedRuleGlobs(dstDir, name, globs, inlineGlobs, description, body string) error {
+func writeScopedRuleGlobs(dstDir, name, globs string, inlineGlobs []string, description, body string) error {
 	var fm strings.Builder
 	fm.WriteString("---\nname: " + name + "\n")
 	if description != "" {
@@ -194,8 +194,8 @@ func writeScopedRuleGlobs(dstDir, name, globs, inlineGlobs, description, body st
 	if globs != "" {
 		fm.WriteString(yamlFrontmatterLine("globs", globs))
 		fm.WriteString(yamlFrontmatterLine("scope", strings.TrimSuffix(globs, "/**")))
-	} else if inlineGlobs != "" {
-		fm.WriteString(yamlFrontmatterLine("globs", inlineGlobs))
+	} else if len(inlineGlobs) != 0 {
+		fm.WriteString(yamlInlineRuleGlobs(inlineGlobs))
 	}
 	fm.WriteString("---\n\n")
 	fm.WriteString(strings.TrimRight(body, "\n"))

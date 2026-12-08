@@ -282,7 +282,8 @@ func firstSegment(p string) string {
 }
 
 type codexSection struct {
-	slug, description, globs, body string
+	slug, description, body string
+	globs                   []string
 }
 
 // codexSectionsFrom returns one section per real ## heading. Wrapper
@@ -459,13 +460,13 @@ func importCodexRulesFile(root, dstDir string, opts importCodexOpts) (int, error
 // whole scope path as its name (`services-api`), as nested GEMINI.md
 // files do. Otherwise the existing spec wins and a note names source.
 func writeCodexRule(dstDir, name, description, globs, body, source string, handWritten bool) error {
-	return writeCodexRuleGlobs(dstDir, name, description, globs, "", body, source, handWritten)
+	return writeCodexRuleGlobs(dstDir, name, description, globs, nil, body, source, handWritten)
 }
 
 // writeCodexRuleGlobs is writeCodexRule for a rule sync inlined into a
 // root file with an "Applies to:" line: inlineGlobs become its globs,
 // with no scope, since the rule was not read from a nested file.
-func writeCodexRuleGlobs(dstDir, name, description, globs, inlineGlobs, body, source string, handWritten bool) error {
+func writeCodexRuleGlobs(dstDir, name, description, globs string, inlineGlobs []string, body, source string, handWritten bool) error {
 	path := filepath.Join(dstDir, name+".md")
 	if importLocal.leaves(path) {
 		return nil
@@ -481,8 +482,8 @@ func writeCodexRuleGlobs(dstDir, name, description, globs, inlineGlobs, body, so
 		if before, ok := strings.CutSuffix(globs, "/**"); ok {
 			fm.WriteString(yamlFrontmatterLine("scope", before))
 		}
-	} else if inlineGlobs != "" {
-		fm.WriteString(yamlFrontmatterLine("globs", inlineGlobs))
+	} else if len(inlineGlobs) != 0 {
+		fm.WriteString(yamlInlineRuleGlobs(inlineGlobs))
 	}
 	fm.WriteString("---\n\n")
 	fm.WriteString(strings.TrimRight(body, "\n"))

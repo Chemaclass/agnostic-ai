@@ -159,7 +159,7 @@ func importFromKimi(root string, src config.Sources, cfg *config.Config) error {
 		}
 		if strings.Contains(string(data), adapters.RulesStartMarker) {
 			for _, r := range generatedBlockRules(body) {
-				if err := writeKimiRule(importSourcePath(root, src.Rules), r.slug, r.body, scope); err != nil {
+				if err := writeKimiRuleSection(importSourcePath(root, src.Rules), r, scope); err != nil {
 					return err
 				}
 			}
@@ -217,15 +217,24 @@ func importKimiFlatSkills(root, skills, dst string, fields specFields, seen map[
 	return nil
 }
 func writeKimiRule(dst, name, body, scope string) error {
-	meta := map[string]any{"name": name}
+	return writeKimiRuleSection(dst, mergedH3Child{slug: name, body: body}, scope)
+}
+
+func writeKimiRuleSection(dst string, rule mergedH3Child, scope string) error {
+	meta := map[string]any{"name": rule.slug}
+	if rule.description != "" {
+		meta["description"] = rule.description
+	}
 	if scope != "" {
 		meta["scope"] = scope
+	} else if len(rule.globs) != 0 {
+		meta["globs"] = rule.globs
 	}
-	data, err := writeFrontmatter(meta, strings.TrimSpace(body))
+	data, err := writeFrontmatter(meta, strings.TrimSpace(rule.body))
 	if err != nil {
-		return fmt.Errorf("render Kimi rule %s: %w", name, err)
+		return fmt.Errorf("render Kimi rule %s: %w", rule.slug, err)
 	}
-	path := filepath.Join(dst, name+".md")
+	path := filepath.Join(dst, rule.slug+".md")
 	if err := importWriteSpecMarkdown(path, data, 0o644, allSpecFields); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}

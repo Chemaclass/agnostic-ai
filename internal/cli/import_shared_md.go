@@ -203,7 +203,10 @@ func stripMergedDocPreamble(s string) string {
 
 // mergedH3Child holds one unwrapped H3 entry from a Rules / Agents /
 // Skills wrapper H2 section.
-type mergedH3Child struct{ slug, description, globs, body string }
+type mergedH3Child struct {
+	slug, description, body string
+	globs                   []string
+}
 
 // unwrapMergedH3Children splits a wrapper H2's body by `### ` into one
 // entry per child, moving the italic description and the "Applies to:"
@@ -237,7 +240,9 @@ func unwrapMergedH3Children(body string, used map[string]int) ([]mergedH3Child, 
 
 // sectionSourceRE matches the source comment sync writes at the top of a
 // merged section, with the levels it moved the body's headings down.
-var sectionSourceRE = regexp.MustCompile(`\A[ \t]*<!--\s*source:\s*\S+(?:\s+headings:\s*\+(\d+))?(\s+scope:\s*1)?(?:\s+body-lines:\s*\d+)?\s*-->[ \t]*\r?(?:\n|\z)`)
+var sectionSourceRE = regexp.MustCompile(`\A` + sectionSourcePrefix + `(?:[ \t]+headings:[ \t]*\+(\d+))?([ \t]+scope:[ \t]*1)?(?:[ \t]+body-lines:[ \t]*\d+)?[ \t]*-->[ \t]*\r?(?:\n|\z)`)
+
+const sectionSourcePrefix = `[ \t]*<!--[ \t]*source:[ \t]*\S[^\r\n]*?`
 
 // sectionScopeRE matches the "Applies to:" line sync writes under the
 // source comment of an inlined rule that has globs.
@@ -246,21 +251,21 @@ var sectionScopeRE = regexp.MustCompile("\\A[ \t]*Applies to: `[^`\n]+`(?:, `[^`
 // splitSectionSource removes the source comment from the top of a merged
 // section, and the scope line it marks as sync's, and returns the body
 // with the heading shift the comment records and the globs the scope
-// line names, comma-separated.
-func splitSectionSource(body string) (string, int, string) {
+// line names.
+func splitSectionSource(body string) (string, int, []string) {
 	m := sectionSourceRE.FindStringSubmatchIndex(body)
 	if m == nil {
-		return body, 0, ""
+		return body, 0, nil
 	}
 	shift := 0
 	if m[2] >= 0 {
 		shift, _ = strconv.Atoi(body[m[2]:m[3]])
 	}
 	rest := body[m[1]:]
-	globs := ""
+	var globs []string
 	if m[4] >= 0 {
 		if line := sectionScopeRE.FindString(rest); line != "" {
-			globs = strings.Join(scopeLineGlobs(line), ", ")
+			globs = scopeLineGlobs(line)
 			rest = rest[len(line):]
 		}
 	}
@@ -320,7 +325,7 @@ func markdownHeadingLines(lines []string, level int) []int {
 	return out
 }
 
-var sectionBodyLinesRE = regexp.MustCompile(`^[ \t]*<!--\s*source:\s*\S+(?:\s+headings:\s*\+\d+)?(?:\s+scope:\s*1)?\s+body-lines:\s*(\d+)\s*-->[ \t]*\r?$`)
+var sectionBodyLinesRE = regexp.MustCompile(`^` + sectionSourcePrefix + `(?:[ \t]+headings:[ \t]*\+\d+)?(?:[ \t]+scope:[ \t]*1)?[ \t]+body-lines:[ \t]*(\d+)[ \t]*-->[ \t]*\r?$`)
 
 // An explicit extent recovers unclosed source blocks without treating literal examples as boundaries.
 func sectionBodyEnd(lines []string, i int) int {
