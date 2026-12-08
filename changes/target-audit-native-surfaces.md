@@ -1,7 +1,3 @@
-### General
-
-- Home sync writes `onFailure: "block"` for eligible Codex and Qwen Code command hooks that set `failClosed: true` (#4916).
-
 ### By tool
 
 #### Amp
@@ -10,7 +6,7 @@
 
 #### Antigravity
 
-- Home sync merges explicitly targeted hook specs into the named definitions shared by the Antigravity IDE, CLI, and app. Home import reads those definitions with their native names (#4924).
+- Home sync and import support explicitly targeted Antigravity IDE hooks and keep their native names (#4924).
 
 #### Augment
 
@@ -24,6 +20,10 @@
 #### CodeBuddy Code
 
 - Import and sync keep nested project commands under the same slash command names (#4944).
+
+#### Codex
+
+- Home sync keeps `failClosed: true` for eligible Codex command hooks (#4916).
 
 #### Continue
 
@@ -62,6 +62,7 @@
 
 #### Qwen Code
 
+- Home sync keeps `failClosed: true` for eligible Qwen Code command hooks (#4916).
 - Sync writes plan mode for subagents that request it (#4925).
 
 #### Windsurf
