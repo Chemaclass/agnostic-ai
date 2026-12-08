@@ -37,7 +37,7 @@ agnostic-ai sync --only claude,cursor
 |------|-------------|
 | `--against <index\|HEAD>` | With `--check`, compare the staged (`index`) or last committed (`HEAD`) specs with the outputs Git holds there. See [what `--against` compares](#against-details) and [git hooks](@/docs/git-hooks.md#check-staged-files). Not with `--plan`, `--watch`, or `--scope user`. |
 | `--format <human\|github>` | Requires `--check`: a `human` table (default) or `github` Actions annotations. `--json` wins. |
-| `--backup` | Copy each existing output to `<path>.bak` before overwriting, with the file's permissions. Pair with `revert`. |
+| `--backup` | Copy existing output to `<path>.bak` before overwriting, with the file's permissions. Pair with `revert`. |
 | `--keep-edits` | Write every output except those edited since the last sync, printing `~ kept <path>` for each (stderr under `--quiet`). With no sync record, "edited" means a tracked output that differs from `HEAD`. Exits 0. For [git hooks](@/docs/git-hooks.md#regenerate-on-checkout). Not with `--check`, `--plan`, `--watch`, or `--scope user`. |
 | `--allow-empty-targets` | With an empty `targets` list, remove every file sync generated. Not with `--check`, `--plan`, `--watch`, or `--scope user`. |
 | `--untrack` | Run `git rm --cached` on generated paths git tracks and ignores. The working copy stays. Not with `--check`, `--plan`, `--dry-run`, `--watch`, or `--scope user`. |
@@ -57,6 +57,7 @@ agnostic-ai sync --only claude,cursor
 - `--dry-run --diff` also names each generated file a full sync removes because its spec is gone.
 - A shared settings file that keeps your own keys shows as a diff, not a removal. `--check`, `--plan`, and plain `--dry-run` report it as changed.
 - `--dry-run --diff` stops where sync would stop on a hand edit, and exits 0 on drift.
+- When an output still matches the last sync, `--backup` keeps an existing regular `<path>.bak` so `revert` can recover the earlier version.
 - If `--backup` cannot save a backup, rollback leaves the original file alone unless sync already changed it.
 - `--backup` adds each ignored output's `.bak` to the managed `.gitignore` block, when that block is on. Any other backup sync made, such as one for an output no longer generated, goes in `.git/info/exclude`.
 - `--allow-empty-targets` with `--dry-run` (plain, `--diff`, or `--json`) names each file the real run removes and changes nothing.

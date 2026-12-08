@@ -223,10 +223,14 @@ func TestWriteFile_BackupRefusesALinkedBackup(t *testing.T) {
 	if err := os.Symlink(outside, path+".bak"); err != nil {
 		t.Fatal(err)
 	}
+	sess.BackUpEditsSince(map[string]string{path: ContentSum("old")})
 	sess.SetBackup(true)
 
 	if err := sess.WriteFile(path, "new", false); err == nil {
-		t.Error("backup wrote through a link")
+		t.Error("backup accepted a symlink")
+	}
+	if got, _ := os.ReadFile(path); string(got) != "old" {
+		t.Errorf("output = %q, want it untouched", got)
 	}
 	if got, _ := os.ReadFile(outside); string(got) != "keep" {
 		t.Errorf("link target = %q, want it untouched", got)
