@@ -22,6 +22,8 @@ type userState struct {
 	// directory. Several targets share ~/.agents/skills/, so a sync of
 	// one must keep what the others placed there.
 	Skills map[string][]string `json:"skills,omitempty"`
+	// Commands records the files each target placed under its commands directory.
+	Commands map[string][]string `json:"commands,omitempty"`
 	// HookFiles tracks standalone definitions and scripts across configuration root moves.
 	HookFiles map[string][]string `json:"hookFiles,omitempty"`
 	// Sums maps each owned file to the sum of what sync last wrote there,
@@ -195,7 +197,7 @@ func foreignUserPath(old userState, home string) string {
 		}
 	}
 	paths := slices.DeleteFunc(slices.Clone(old.Files), func(p string) bool { return slices.Contains(old.Created, p) })
-	for _, owned := range []map[string][]string{old.Agents, old.Skills} {
+	for _, owned := range []map[string][]string{old.Agents, old.Skills, old.Commands} {
 		for _, target := range slices.Sorted(maps.Keys(owned)) {
 			paths = append(paths, owned[target]...)
 		}

@@ -287,6 +287,11 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	return emitMCP(sess, b.MCPs, emit.OutputMCPFile(cfg, target, defaultMCPFile), dryRun)
 }
 
+// EmitCommands writes native command files without other project outputs.
+func (Adapter) EmitCommands(sess *emit.Session, commands []spec.Entry, dir string, dryRun bool) error {
+	return emitCommands(sess, commands, dir, dryRun)
+}
+
 // emitCommands writes one `<dir>/<name>.md` per command spec: `name` +
 // `description` frontmatter, then the body as the prompt.
 func emitCommands(sess *emit.Session, commands []spec.Entry, dir string, dryRun bool) error {

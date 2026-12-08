@@ -3158,7 +3158,7 @@ Global Flags:
   -q, --quiet            Suppress non-error output
   -v, --verbose count    Increase output verbosity
 === agnostic-ai new --help ===
-Creates one spec file under the directory configured for <kind> in agnostic-ai.yaml. Supported kinds: agent, skill, rule, hook, mcp, command, settings, review, environment, ignore. Pass --dry-run to preview the path and content without writing. --scope local writes under .agnostic-ai/local/ instead; when the project already has that kind and name, the file starts with the name only, since local fields merge into the shared spec. --scope user writes to the user home from any directory and takes the kinds sync --scope user loads: agent, skill, rule, hook, mcp, settings.
+Creates one spec file under the directory configured for <kind> in agnostic-ai.yaml. Supported kinds: agent, skill, rule, hook, mcp, command, settings, review, environment, ignore. Pass --dry-run to preview the path and content without writing. --scope local writes under .agnostic-ai/local/ instead; when the project already has that kind and name, the file starts with the name only, since local fields merge into the shared spec. --scope user writes to the user home from any directory and takes the kinds sync --scope user loads: agent, skill, rule, hook, mcp, command, settings.
 
 Usage:
   agnostic-ai new <kind> <name> [flags]

@@ -31,10 +31,18 @@ func pruneEmptyUserDirs(removals, trees []string) {
 // before anything is written. A file, or a whole skill folder, holding
 // exactly what this run writes there is adopted instead, so a lost state
 // does not strand earlier output. It returns the adopted paths.
-func preflightUserWrites(writes []userWrite, trees []string, old userState) ([]string, error) {
+func preflightUserWrites(writes []userWrite, trees []string, old, next userState) ([]string, error) {
 	owned := map[string]bool{}
 	for _, p := range old.Files {
 		owned[p] = true
+	}
+	skillEntries := map[string]bool{}
+	for _, paths := range next.Skills {
+		for _, path := range paths {
+			if filepath.Base(path) == "SKILL.md" {
+				skillEntries[path] = true
+			}
+		}
 	}
 	planned := map[string][]byte{}
 	for _, w := range writes {
@@ -43,7 +51,7 @@ func preflightUserWrites(writes []userWrite, trees []string, old userState) ([]s
 	var adopted, folders []string
 	for _, w := range writes {
 		if inManagedTree(w.path, trees) && !owned[w.path] {
-			if filepath.Base(w.path) == "SKILL.md" {
+			if skillEntries[w.path] {
 				dir := filepath.Dir(w.path)
 				if _, err := os.Stat(dir); err == nil {
 					same, err := userFolderMatches(dir, planned)
@@ -184,8 +192,11 @@ func removalChangedSincePlan(guards map[string]*diskSnapshot, path string, data 
 // applyUserChanges writes and removes files, rolling everything back
 // on the first failure. It returns a note for each symlink it wrote
 // through or removed.
-func applyUserChanges(writes []userWrite, removals []string, backup bool, guards map[string]*diskSnapshot) (linked []string, err error) {
+func applyUserChanges(writes []userWrite, removals []string, backup bool, guards map[string]*diskSnapshot, commands ...map[string][]string) (linked []string, err error) {
 	a := &userApply{backup: backup, guards: guards}
+	if len(commands) != 0 {
+		a.commands = commands[0]
+	}
 	for _, w := range writes {
 		if err := a.write(w); err != nil {
 			return nil, errors.Join(err, a.rollback())
@@ -202,10 +213,11 @@ func applyUserChanges(writes []userWrite, removals []string, backup bool, guards
 // userApply is one run of applyUserChanges: what it changed so far,
 // so a failure can put it back.
 type userApply struct {
-	backup bool
-	guards map[string]*diskSnapshot
-	done   []userPrior
-	linked []string
+	backup   bool
+	guards   map[string]*diskSnapshot
+	commands map[string][]string
+	done     []userPrior
+	linked   []string
 }
 
 // userPrior is a path as it was before applyUserChanges changed it.
@@ -362,6 +374,11 @@ func (a *userApply) remove(path string) error {
 	// link points at, then the link, so no stale copy stays behind
 	// in a dotfiles repository.
 	if info, err := os.Lstat(path); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		for _, paths := range a.commands {
+			if slices.Contains(paths, path) {
+				return fmt.Errorf("%s: refusing to remove a command through a symlink", path)
+			}
+		}
 		return a.removeLink(path)
 	}
 	data, err := os.ReadFile(path)

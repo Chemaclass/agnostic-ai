@@ -239,13 +239,13 @@ func TestNewScopeUser_WritesToALinkedUserSourceRoot(t *testing.T) {
 func TestNewScopeUser_TakesOnlyTheKindsUserSyncLoads(t *testing.T) {
 	_, source := userAgentTestHome(t)
 	testutil.Chdir(t, t.TempDir())
-	for _, kind := range []string{"command", "review", "environment", "ignore"} {
+	for _, kind := range []string{"review", "environment", "ignore"} {
 		_, _, err := runSplit(t, "new", kind, "x", "--scope", "user")
-		if err == nil || !strings.Contains(err.Error(), "--scope user has no "+kind+" specs") || !strings.Contains(err.Error(), "agent, skill, rule, hook, mcp, settings") {
+		if err == nil || !strings.Contains(err.Error(), "--scope user has no "+kind+" specs") || !strings.Contains(err.Error(), "agent, skill, rule, hook, mcp, command, settings") {
 			t.Errorf("%s: err=%v, want the kind refused with the supported list", kind, err)
 		}
 	}
-	for _, kind := range []string{"agent", "skill", "rule", "hook", "mcp", "settings"} {
+	for _, kind := range []string{"agent", "skill", "rule", "hook", "mcp", "command", "settings"} {
 		if _, _, err := runSplit(t, "new", kind, "ok", "--scope", "user", "--dry-run"); err != nil {
 			t.Errorf("%s: %v", kind, err)
 		}

@@ -33,8 +33,9 @@ const (
 	// 8 records the permission rules sync wrote; version 9 records the
 	// settings parents sync created; version 10 records the original of
 	// each key a personal field writes, per target and key; version 11
-	// records the reviewer preset sync listed in a permissions file.
-	userStateVersion = 11
+	// records the reviewer preset sync listed in a permissions file;
+	// version 12 records the command files each target placed.
+	userStateVersion = 12
 )
 
 type userSyncOptions struct {
@@ -158,6 +159,10 @@ func runUserSync(cmd *cobra.Command, o userSyncOptions) error {
 	if err != nil {
 		return err
 	}
+	userCommandWarnings, err := warnUnsupportedUserCommands(diagnostics, targets, bundle.Commands)
+	if err != nil {
+		return err
+	}
 	if err := checkUserRules(bundle.Rules, targets); err != nil {
 		return err
 	}
@@ -192,7 +197,7 @@ func runUserSync(cmd *cobra.Command, o userSyncOptions) error {
 		return err
 	}
 	writes, next := plan.writes, plan.next
-	drops := syncDrops{Warnings: append(userAgentWarnings, userMCPWarnings...), Notes: dropRecords(notes.PendingCoverageNotes())}
+	drops := syncDrops{Warnings: slices.Concat(userAgentWarnings, userMCPWarnings, userCommandWarnings), Notes: dropRecords(notes.PendingCoverageNotes())}
 	notes.FlushCoverageNotes()
 	if err := checkUnselectedUserAgents(writes, old, targets); err != nil {
 		return err
@@ -206,7 +211,7 @@ func runUserSync(cmd *cobra.Command, o userSyncOptions) error {
 	for _, target := range targets {
 		trees = append(trees, userTargets[target].trees(home)...)
 	}
-	adopted, err := preflightUserWrites(writes, trees, old)
+	adopted, err := preflightUserWrites(writes, trees, old, next)
 	if err != nil {
 		return err
 	}
@@ -487,7 +492,7 @@ func (r userRun) apply() error {
 	}
 	// Read before the writes, so the summary can say what changed.
 	applied := userFileRecords(r.writes, r.existing, r.statePath, r.next, false)
-	linked, err := applyUserChanges(r.writes, r.removals, r.o.backup, r.next.removalGuards)
+	linked, err := applyUserChanges(r.writes, r.removals, r.o.backup, r.next.removalGuards, r.old.Commands)
 	if err != nil {
 		return err
 	}
@@ -591,6 +596,32 @@ func warnUnsupportedUserAgents(w io.Writer, source string, targets []string, age
 	return warnings, nil
 }
 
+// warnUnsupportedUserCommands names the command specs a target in the
+// run cannot take at user level.
+func warnUnsupportedUserCommands(w io.Writer, targets []string, commands []spec.Entry) ([]dropRecord, error) {
+	warnings := []dropRecord{}
+	for _, target := range targets {
+		if userTargets[target].commands != "" {
+			continue
+		}
+		var skipped []string
+		for _, command := range commands {
+			if command.EmitsTo(target) {
+				skipped = append(skipped, command.Name)
+			}
+		}
+		if len(skipped) == 0 {
+			continue
+		}
+		message := "user-level commands are unsupported; skipping " + strings.Join(skipped, ", ")
+		if _, err := fmt.Fprintf(w, "warning: %s: %s\n", target, message); err != nil {
+			return nil, fmt.Errorf("write user-level command warning: %w", err)
+		}
+		warnings = append(warnings, dropRecord{Target: target, Kind: string(spec.KindCommand), Count: len(skipped), Message: message})
+	}
+	return warnings, nil
+}
+
 // agentFailure decides what a target's agent render error does: an
 // explicitly selected target fails the run, while a default run warns
 // and keeps that target's previously synced agents.
@@ -629,6 +660,15 @@ func hasUserRuleCondition(meta map[string]any) bool {
 func emptyUserDocument(data []byte) bool {
 	text := strings.Join(strings.Fields(string(data)), "")
 	return text == "" || text == "{}"
+}
+
+func (s userState) ownedFileSum(path string, data []byte) string {
+	for _, commands := range s.Commands {
+		if slices.Contains(commands, path) {
+			return adapters.ContentSum(string(data))
+		}
+	}
+	return userSum(data)
 }
 
 // userSum fingerprints what sync owns in a file: the managed block
@@ -940,12 +980,12 @@ func userContextBridge(base, body, key string) (path, command, script string, mo
 	return path, path, "#!/bin/sh\nprintf '%s\\n' " + adapters.ShellQuote(payload) + "\n", 0o755
 }
 
-// droppedUserTargets lists the targets whose skills or agents the last
-// run recorded but the home config no longer selects. -t replaces the
-// config for one run, so the caller skips this then.
+// droppedUserTargets lists the targets whose skills, agents or commands
+// the last run recorded but the home config no longer selects. -t
+// replaces the config for one run, so the caller skips this then.
 func droppedUserTargets(old userState, configured []string) []string {
 	var out []string
-	for _, records := range []map[string][]string{old.Skills, old.Agents} {
+	for _, records := range []map[string][]string{old.Skills, old.Agents, old.Commands} {
 		for target := range records {
 			if !slices.Contains(configured, target) && !slices.Contains(out, target) {
 				out = append(out, target)

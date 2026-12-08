@@ -34,11 +34,12 @@ The source folder is `$AGNOSTIC_AI_HOME`, or `~/.agnostic-ai/` when unset. `sync
 ├── hooks/*.yaml
 ├── settings/*.yaml         # default model and effort
 ├── mcps/*.yaml             # user-level MCP servers
+├── commands/*.md           # user-level commands (Trae)
 ├── skills/<name>/SKILL.md
 └── local/                  # optional personal layer, same layout
 ```
 
-Create a spec there from any directory with `agnostic-ai new rule my-style --scope user`. It takes agents, skills, rules, hooks, MCP servers, and settings. A user-level rule starts without `globs`, since it applies everywhere.
+Create a spec there from any directory with `agnostic-ai new rule my-style --scope user`. It takes agents, skills, rules, hooks, MCP servers, commands, and settings. A user-level rule starts without `globs`, since it applies everywhere.
 
 `local/` works as in a project ([local overrides](@/docs/local-overrides.md#override-fields)): a spec there merges into the shared spec of the same kind and name, and a new name adds one. `local/AGNOSTIC_AI.md` comes last in the managed instructions block. Add `/local/` to the source root's `.gitignore` before adding personal files.
 
@@ -63,9 +64,9 @@ User specs never merge with project specs. When both exist, each tool decides wh
 - For each key, `local/agnostic-ai.yaml` replaces the shared value. A `models` tier replaces the whole shared tier of the same name.
 - `sync --scope user` lists the tiers that have a `description` in the instructions block it manages.
 - When a file's tiers do not load, `sync --scope user` stops. With `-t`, it warns, skips that file's tiers, and omits the `model` of any spec that names one.
-- [`on-unsupported`](@/docs/configuration-reference.md#on-unsupported) (`warn`, `error`, or `silent`) sets what `sync --scope user` does with a skill line that Claude Code expands and other targets read as plain text ([Claude Code body syntax](@/docs/spec-format/skills.md#claude-code-body-syntax)).
+- [`on-unsupported`](@/docs/configuration-reference.md#on-unsupported) (`warn`, `error`, or `silent`) sets what `sync --scope user` does with a line in a skill or command that Claude Code expands and other targets read as plain text ([Claude Code body syntax](@/docs/spec-format/skills.md#claude-code-body-syntax)).
 - Other keys except `version` print a warning and are ignored.
-- When you drop a target from the list, the next `sync --scope user` removes its synced agents and skills and their ownership records, also when `--only` names another target. Its instructions file and hook files stay, with their records, until you remove them by hand.
+- When you drop a target from the list, the next `sync --scope user` removes its synced agents, skills, commands, and their ownership records, also when `--only` names another target. Its instructions file and hook files stay, with their records, until you remove them by hand.
 
 </details>
 
@@ -90,7 +91,8 @@ User specs never merge with project specs. When both exist, each tool decides wh
 <summary>Details: what is unsupported</summary>
 
 - Nested rules, and rules with scope, path, glob, or target conditions.
-- Commands, inheritance, and merging with project specs.
+- Commands, except for Trae. Other targets warn and skip command specs.
+- Inheritance, and merging with project specs.
 - Settings `permissions` rule lists, except for Claude Code and CodeBuddy Code.
 - Targets without user-level agent output warn and skip agents.
 
@@ -108,6 +110,7 @@ User specs never merge with project specs. When both exist, each tool decides wh
 - Cline: the VS Code extension does not read the hooks sync writes ([Cline user-level hooks](@/docs/targets/cline.md#global-hooks)).
 - Kiro CLI V3: one `~/.kiro/hooks/<name>.json` per spec, in the project hook format, with shared scripts in `~/.kiro/scripts/`. Unrelated hook files stay, and a conflicting file stops sync.
 - Factory and Trae: sync merges into `~/.factory/hooks.json` and `~/.trae/hooks.json`, and copies scripts beside them in `hooks/`. Entries you wrote stay. Trae runs a user hook in the first workspace root, so scripts use absolute paths. With Trae's Claude Code hook import on, a hook synced to both Claude Code and Trae runs twice.
+- Trae: each command spec writes `~/.trae/commands/<name>.md` with `name` and `description` frontmatter. Sync stops on a hand-written file with the same name and other content, takes over one with matching content, and removes only files it owns. A path another tool already owns stops sync.
 - Sync Goose and OpenHands together to update their shared agent file.
 
 </details>

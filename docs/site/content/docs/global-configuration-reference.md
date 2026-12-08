@@ -418,6 +418,7 @@ A dash means user-level sync writes nothing for that kind.
 - **Rules** are inlined into the instructions file, in the same `## Rules` block as the shared body.
 - Augment has no user-level instructions file for the CLI, so its `~/.augment/rules/` entries are always on.
 - Existing instruction files keep their personal text and file permissions.
+- Trae also gets one `~/.trae/commands/<name>.md` per home command spec. No other tool has user-level commands, so sync warns and skips command specs for them.
 - Sync stops if a file changes while it is preparing the update.
 
 Path notes:
