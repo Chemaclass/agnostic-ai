@@ -45,6 +45,29 @@ func TestImport_ProjectCommandNamespaceRoundTrip(t *testing.T) {
 	}
 }
 
+func TestImport_CodebuddyKeepsFlatCommandNameOverride(t *testing.T) {
+	testutil.TempCwd(t)
+	silence(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codebuddy]\n")
+	const source = ".agnostic-ai/commands/alias.md"
+	const native = ".codebuddy/commands/check.md"
+	writeFile(t, source, "---\nname: check\ndescription: Check code.\n---\n\nCheck the project.\n")
+	execCLI(t, "sync")
+	if got := readFile(t, native); !strings.Contains(got, "Check the project.") || strings.Contains(got, "name: check") {
+		t.Fatalf("unexpected native command:\n%s", got)
+	}
+	writeFile(t, native, "---\ndescription: Check code.\n---\n\nCheck the updated project.\n")
+	if _, err := importNamespacedMarkdownCommands(filepath.Dir(native), filepath.Dir(source), "codebuddy", codebuddyReconciledFields, importCodebuddyCommand); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, source); !strings.Contains(got, "name: check") || !strings.Contains(got, "Check the updated project.") {
+		t.Errorf("import lost the command name override:\n%s", got)
+	}
+	execCLI(t, "sync")
+	execCLI(t, "sync", "--check")
+	readFile(t, native)
+}
+
 func TestImport_ProjectCommandNamespaceRefusesDestinationCollision(t *testing.T) {
 	root := t.TempDir()
 	native := filepath.Join(root, "native")

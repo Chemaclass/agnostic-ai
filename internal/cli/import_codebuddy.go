@@ -232,7 +232,7 @@ func importCodebuddyCommand(data []byte, dst, name string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if strings.ContainsRune(name, ':') {
+	if name != strings.TrimSuffix(filepath.Base(dst), ".md") {
 		out = withSpecName(out, name)
 	}
 	return out, nil
