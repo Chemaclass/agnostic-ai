@@ -286,10 +286,8 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if err := emitProjectConfig(sess, b.Settings, dryRun); err != nil {
 		return err
 	}
-	mcps := sess.Notes().StripMCPDisabled(target, b.MCPs, mcpDisabledNoOpReason)
-	mcps = sess.Notes().StripMCPDescription(target, mcps, mcpDescriptionNoOpReason)
-	noteMCPTimeoutsAboveLimit(mcps, sess.Notes())
-	if err := checkMCPOAuth(mcps, sess.Notes()); err != nil {
+	mcps, err := prepareMCPs(b.MCPs, sess.Notes())
+	if err != nil {
 		return err
 	}
 	return sess.WriteMCPFile(mcps, emit.MCPSchemaServersMap,

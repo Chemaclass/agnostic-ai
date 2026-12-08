@@ -21,10 +21,14 @@ import (
 // userMCPFile is the user file a target reads MCP servers from, and
 // the map or table that holds them.
 type userMCPFile struct {
-	validate func([]spec.Entry) error
-	path     string
-	legacy   []string
-	format   string
+	validate    func([]spec.Entry) error
+	path        string
+	legacy      []string
+	format      string
+	windowsPath string
+	pathEnv     string
+	dirEnv      string
+	dirFile     string
 	// key is the JSON map (mcpServers) or TOML parent table
 	// (mcp_servers) holding one entry per server name.
 	key string
@@ -51,6 +55,12 @@ func (f userMCPFile) fileMode() fs.FileMode {
 
 // mcpPath resolves the target's user MCP file.
 func (g userTarget) mcpPath(home string) string {
+	if path := strings.TrimSpace(os.Getenv(g.mcp.pathEnv)); path != "" {
+		return filepath.Clean(path)
+	}
+	if dir := strings.TrimSpace(os.Getenv(g.mcp.dirEnv)); dir != "" {
+		return filepath.Join(dir, g.mcp.dirFile)
+	}
 	if g.mcp.rootFile != "" && g.rootEnv != "" {
 		if root := os.Getenv(g.rootEnv); root != "" {
 			return filepath.Join(root, g.mcp.rootFile)
@@ -64,6 +74,18 @@ func (g userTarget) mcpPath(home string) string {
 		}
 	}
 	return preferred
+}
+
+func (f userMCPFile) pathError() error {
+	for _, env := range []string{f.pathEnv, f.dirEnv} {
+		if value := strings.TrimSpace(os.Getenv(env)); value != "" {
+			if !filepath.IsAbs(value) {
+				return fmt.Errorf("%s must be an absolute path", env)
+			}
+			return nil
+		}
+	}
+	return nil
 }
 
 // warnUnsupportedUserMCP names the MCP specs a target in the run
@@ -357,10 +379,17 @@ func canonicalMCPServer(target string, v any) any {
 			out["type"] = "http"
 		}
 	}
-	if target == "antigravity" {
-		if disabled, ok := out["disabled"].(bool); ok && !disabled {
+	switch target {
+	case "antigravity", "cline", "windsurf":
+		if out["disabled"] == false {
 			delete(out, "disabled")
 		}
+	}
+	switch target {
+	case "cline":
+		normalizeClineMCPEntry(out)
+	case "windsurf":
+		normalizeWindsurfMCPEntry(out)
 	}
 	// An empty list or map, such as args: [], says nothing.
 	for key, value := range out {

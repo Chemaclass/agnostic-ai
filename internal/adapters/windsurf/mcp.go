@@ -27,27 +27,7 @@ func emitMCP(sess *emit.Session, mcps []spec.Entry, path string, dryRun bool) er
 // their transport's required field render empty and are skipped, so a
 // spec with nothing to run or connect to never produces a dead entry.
 func buildMCPDocument(mcps []spec.Entry, collectors ...*emit.Notes) (string, error) {
-	notes := emit.FirstNotes(collectors)
-	servers := map[string]map[string]any{}
-	dropped := 0
-	for _, e := range mcps {
-		if e.Name == "" {
-			continue
-		}
-		transport, _ := e.Meta["type"].(string)
-		if transport == "ws" {
-			dropped++
-			notes.EntryOmitted(target, spec.KindMCP, e.Name)
-			continue
-		}
-		entry := buildMCPServer(e)
-		if len(entry) == 0 {
-			continue
-		}
-		servers[e.Name] = entry
-	}
-	notes.CoverageGap(target, spec.KindMCP, dropped,
-		"WebSocket transport is not supported; Devin documents only http and legacy sse for URL servers")
+	servers := (Adapter{}).UserMCPServers(mcps, collectors...)
 	if len(servers) == 0 {
 		return "", nil
 	}
@@ -56,6 +36,22 @@ func buildMCPDocument(mcps []spec.Entry, collectors ...*emit.Notes) (string, err
 		return "", fmt.Errorf("windsurf: marshal mcp: %w", err)
 	}
 	return string(raw) + "\n", nil
+}
+
+func (Adapter) UserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any {
+	notes := emit.FirstNotes(collectors)
+	dropped := 0
+	servers := emit.MCPServersBy(mcps, func(e spec.Entry) map[string]any {
+		if e.Meta["type"] == "ws" {
+			dropped++
+			notes.EntryOmitted(target, spec.KindMCP, e.Name)
+			return nil
+		}
+		return buildMCPServer(e)
+	})
+	notes.CoverageGap(target, spec.KindMCP, dropped,
+		"WebSocket transport is not supported; Devin documents only http and legacy sse for URL servers")
+	return servers
 }
 
 // buildMCPServer renders one `mcpServers` entry with the fields

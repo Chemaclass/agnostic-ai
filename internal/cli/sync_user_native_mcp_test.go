@@ -1,0 +1,205 @@
+package cli
+
+import (
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+)
+
+func TestSyncUser_NewNativeMCPFilesRestoreUserBytes(t *testing.T) {
+	for _, target := range []string{"junie", "cline", "windsurf"} {
+		t.Run(target, func(t *testing.T) {
+			home, source := userAgentTestHome(t)
+			path := filepath.Join(home, ".junie", "mcp", "mcp.json")
+			switch target {
+			case "cline":
+				t.Setenv("CLINE_DIR", filepath.Join(home, "cline-config"))
+				path = filepath.Join(home, "cline-config", "data", "settings", "cline_mcp_settings.json")
+			case "windsurf":
+				path = filepath.Join(home, ".config", "devin", "mcp_config.json")
+				if runtime.GOOS == "windows" {
+					path = filepath.Join(home, "AppData", "Roaming", "devin", "mcp_config.json")
+				}
+			}
+			specPath := filepath.Join(source, "mcps", "docs.yaml")
+			mcp := "name: docs\ntype: http\nurl: https://example.test/mcp\n"
+			if target == "junie" {
+				mcp += "timeout: 2000\noauth: {clientId: example, callbackPort: 8234}\n"
+			} else {
+				mcp += "disabled: true\n"
+			}
+			writeFile(t, specPath, mcp)
+			before := "{  \"manual\": true, \"mcpServers\": { \"mine\": {\"command\": \"echo\"} } }\n"
+			writeFile(t, path, before)
+			if err := os.Chmod(path, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, warnings, err := runUserAgentTest("--only", target); err != nil {
+				t.Fatalf("sync: %v\n%s", err, warnings)
+			}
+			doc := readUserJSON(t, path)
+			servers, _ := doc["mcpServers"].(map[string]any)
+			server, _ := servers["docs"].(map[string]any)
+			if len(servers) != 2 || doc["manual"] != true || server["url"] != "https://example.test/mcp" {
+				t.Fatalf("MCP file = %v", doc)
+			}
+			switch target {
+			case "junie":
+				oauth, _ := server["oauth"].(map[string]any)
+				if server["type"] != "http" || server["timeout"] != float64(2000) || oauth["callbackPort"] != float64(8234) {
+					t.Errorf("Junie server = %v", server)
+				}
+			case "cline":
+				if server["type"] != "streamableHttp" || server["disabled"] != true {
+					t.Errorf("Cline server = %v", server)
+				}
+			case "windsurf":
+				if server["transport"] != "http" || server["disabled"] != true {
+					t.Errorf("Devin CLI server = %v", server)
+				}
+			}
+			if _, _, err := runUserAgentTest("--only", target, "--check"); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(specPath); err != nil {
+				t.Fatal(err)
+			}
+			if _, _, err := runUserAgentTest("--only", target); err != nil {
+				t.Fatal(err)
+			}
+			if got := readFile(t, path); got != before {
+				t.Errorf("after remove = %q, want %q", got, before)
+			}
+			if info, err := os.Stat(path); err != nil {
+				t.Fatal(err)
+			} else if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+				t.Errorf("file mode = %v, want 0600", info.Mode().Perm())
+			}
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, specPath, mcp)
+			if _, _, err := runUserAgentTest("--only", target); err != nil {
+				t.Fatal(err)
+			}
+			if info, err := os.Stat(path); err != nil {
+				t.Fatal(err)
+			} else if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+				t.Errorf("new file mode = %v, want 0600", info.Mode().Perm())
+			}
+			if err := os.Remove(specPath); err != nil {
+				t.Fatal(err)
+			}
+			if _, _, err := runUserAgentTest("--only", target); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(path); !os.IsNotExist(err) {
+				t.Errorf("new file after remove: %v, want no file", err)
+			}
+		})
+	}
+}
+
+func TestImportUser_NewNativeMCPFilesRoundTrip(t *testing.T) {
+	for _, tc := range []struct {
+		target string
+		server string
+		field  string
+	}{
+		{"junie", `{"type":"http","url":"https://example.test/mcp","timeout":2000,"oauth":{"clientId":"example","callbackPort":8234}}`, "callbackPort: 8234"},
+		{"cline", `{"transport":{"type":"streamableHttp","url":"https://example.test/mcp"},"disabled":true}`, "type: http"},
+		{"windsurf", `{"transport":"sse","url":"https://example.test/mcp","disabled":true}`, "type: sse"},
+	} {
+		t.Run(tc.target, func(t *testing.T) {
+			home, source := userAgentTestHome(t)
+			path := userTargets[tc.target].mcpPath(home)
+			doc := `{"mcpServers":{"docs":` + tc.server + "}}\n"
+			writeFile(t, path, doc)
+			if _, warnings, err := runImportUserTest(tc.target); err != nil {
+				t.Fatalf("import: %v\n%s", err, warnings)
+			}
+			if got := readFile(t, filepath.Join(source, "mcps", "docs.yaml")); !strings.Contains(got, tc.field) {
+				t.Errorf("imported spec = %q, want %q", got, tc.field)
+			}
+			if _, warnings, err := runUserAgentTest("--only", tc.target); err != nil {
+				t.Fatalf("sync: %v\n%s", err, warnings)
+			}
+			if got := readFile(t, path); got != doc {
+				t.Errorf("sync changed native JSON = %q, want %q", got, doc)
+			}
+			if _, _, err := runUserAgentTest("--only", tc.target, "--check"); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestClineUserMCP_ResolvesFileAndDataOverrides(t *testing.T) {
+	home, _ := userAgentTestHome(t)
+	data := filepath.Join(home, "cline-data")
+	file := filepath.Join(home, "custom-mcp.json")
+	t.Setenv("CLINE_DIR", filepath.Join(home, "cline-config"))
+	t.Setenv("CLINE_DATA_DIR", data)
+	t.Setenv("CLINE_MCP_SETTINGS_PATH", file)
+	g := userTargets["cline"]
+	if got := g.mcpPath(home); got != file {
+		t.Errorf("mcp path = %q, want %q", got, file)
+	}
+	t.Setenv("CLINE_MCP_SETTINGS_PATH", "")
+	want := filepath.Join(data, "settings", "cline_mcp_settings.json")
+	if got := g.mcpPath(home); got != want {
+		t.Errorf("mcp path = %q, want %q", got, want)
+	}
+	t.Setenv("CLINE_DATA_DIR", "relative")
+	if err := g.rootError("cline"); err == nil || !strings.Contains(err.Error(), "CLINE_DATA_DIR") {
+		t.Errorf("relative data override error = %v", err)
+	}
+}
+
+func TestDevinUserMCP_ResolvesPlatformConfigPaths(t *testing.T) {
+	home, _ := userAgentTestHome(t)
+	xdg := filepath.Join(home, "config")
+	t.Setenv("XDG_CONFIG_HOME", xdg)
+	g := userTargets["windsurf"]
+	for _, platform := range []string{"darwin", "linux", "windows"} {
+		want := filepath.Join(xdg, "devin", "mcp_config.json")
+		if platform == "windows" {
+			want = filepath.Join(home, "AppData", "Roaming", "devin", "mcp_config.json")
+		}
+		if got := g.pathForOS(home, g.mcp.path, platform); got != want {
+			t.Errorf("%s path = %q, want %q", platform, got, want)
+		}
+	}
+}
+
+func TestImportUser_NativeMCPOAuthCredentialsStayInUserFiles(t *testing.T) {
+	for _, tc := range []struct {
+		target string
+		server string
+		field  string
+	}{
+		{"cline", `{"transport":{"type":"streamableHttp","url":"https://example.test/mcp"},"oauth":{"tokens":{"access_token":"fixture"}}}`, "oauth"},
+		{"cline", `{"type":"streamableHttp","url":"https://example.test/mcp","oauthClient":{"clientId":"example","clientSecret":"fixture"}}`, "oauthClient.clientSecret"},
+		{"windsurf", `{"transport":"http","url":"https://example.test/mcp","oauthClientSecret":"fixture"}`, "oauthClientSecret"},
+	} {
+		t.Run(tc.field, func(t *testing.T) {
+			home, source := userAgentTestHome(t)
+			path := userTargets[tc.target].mcpPath(home)
+			doc := `{"mcpServers":{"docs":` + tc.server + "}}\n"
+			writeFile(t, path, doc)
+			if _, warnings, err := runImportUserTest(tc.target); err != nil {
+				t.Fatalf("import: %v\n%s", err, warnings)
+			} else if !strings.Contains(warnings, tc.field) || strings.Contains(warnings, "fixture") {
+				t.Errorf("import warning = %q", warnings)
+			}
+			if _, err := os.Stat(filepath.Join(source, "mcps", "docs.yaml")); !os.IsNotExist(err) {
+				t.Errorf("credential-bearing server was imported: %v", err)
+			}
+			if got := readFile(t, path); got != doc {
+				t.Errorf("import changed native file: %q, want %q", got, doc)
+			}
+		})
+	}
+}
