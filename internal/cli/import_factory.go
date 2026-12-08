@@ -11,6 +11,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/factory"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -63,6 +64,7 @@ var factoryCommandList = []struct{ native, portable string }{
 //     and `FetchUrl` renamed back to `Bash`, `Write`, and `WebFetch`.
 //   - `.agents/skills/` and `.factory/skills/` folders become skills;
 //     a `<scope>/.factory/skills/` folder keeps its scope.
+//   - `.factory/skills/review-guidelines/SKILL.md` becomes review guidance.
 //   - `.factory/commands/*.md` becomes commands.
 //   - `.factory/mcp.json` becomes MCP specs.
 //   - `.factory/hooks.json`, or the legacy `.factory/hooks/hooks.json`,
@@ -81,7 +83,12 @@ func importFromFactory(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	skills, err := importScopedSkillFoldersFrom(root, factorySkillDirs, importSourcePath(root, src.Skills))
+	skillsDir := importSourcePath(root, src.Skills)
+	reviews, skip, err := importFactoryReview(root, src)
+	if err != nil {
+		return err
+	}
+	skills, err := importScopedSkillFoldersTransformed(root, factorySkillDirs, skillsDir, nil, nil, nil, skip...)
 	if err != nil {
 		return err
 	}
@@ -104,8 +111,44 @@ func importFromFactory(root string, src config.Sources) error {
 	if _, err := mirrorMainFile(root, factoryMainFile); err != nil {
 		return err
 	}
-	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindCommand: commands, spec.KindMCP: mcps, spec.KindHook: hooks, spec.KindSettings: settings}, "")
+	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindCommand: commands, spec.KindMCP: mcps, spec.KindHook: hooks, spec.KindSettings: settings, spec.KindReview: reviews}, "")
 	return nil
+}
+
+func importFactoryReview(root string, src config.Sources) (int, []string, error) {
+	path := filepath.Join(root, filepath.FromSlash(factory.ReviewFile))
+	skillsDir := importSourcePath(root, src.Skills)
+	if importHookConfig != nil && filepath.Clean(importHookConfig.Outputs["factory"].SkillsDir) == filepath.Dir(filepath.Dir(filepath.FromSlash(factory.ReviewFile))) {
+		if fileExists(skillImportPath(skillsDir, factory.ReviewSkillName, flatSkillPaths(skillsDir, ""))) {
+			return 0, nil, nil
+		}
+	}
+	files := []string{filepath.Dir(path)}
+	if src.Reviews == "" {
+		return 0, files, nil
+	}
+	data, err := config.ReadLinkedFile(path, root)
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, files, nil
+	}
+	if err != nil {
+		return 0, nil, fmt.Errorf("read %s: %w", path, err)
+	}
+	if header.Has(string(data)) {
+		return 0, files, nil
+	}
+	_, _, body, err := spec.SplitFrontmatter(data)
+	if err != nil {
+		return 0, nil, fmt.Errorf("parse %s: %w", path, err)
+	}
+	if strings.TrimSpace(body) == "" {
+		return 0, files, nil
+	}
+	wrote, err := writeReviewSpec(importSourcePath(root, src.Reviews), factory.ReviewSkillName, "", body)
+	if !wrote {
+		return 0, files, err
+	}
+	return 1, files, err
 }
 
 // importFactoryDroids writes one agent spec per `.factory/droids/*.md`.

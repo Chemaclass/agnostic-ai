@@ -32,7 +32,7 @@ func TestKitSink_GoldenSnapshot(t *testing.T) {
 
 	dir := testutil.TempCwd(t)
 	cfg := &config.Config{
-		Outputs: map[string]config.Output{"goose": {RulesFile: ".goosehints"}},
+		Outputs: map[string]config.Output{"goose": {RulesFile: ".goosehints", MCPFile: ".agents/plugins/agnostic-ai/.mcp.json"}},
 	}
 	if err := New().Emit(emit.NewSession(), kitSinkBundle(), cfg, false); err != nil {
 		t.Fatalf("emit: %v", err)

@@ -43,6 +43,7 @@ func TestEmit_CapabilityMatrixCoversEveryDeclaredKind(t *testing.T) {
 		{spec.KindHook, []string{".factory/hooks.json"}},
 		{spec.KindCommand, []string{".factory/commands/review.md"}},
 		{spec.KindSettings, []string{".factory/settings.json"}},
+		{spec.KindReview, []string{ReviewFile}},
 	}
 	for _, k := range caps.Supports {
 		if k == spec.KindRule {
@@ -81,12 +82,7 @@ func TestEmit_NoCapabilityWarningsForKitSinkBundle(t *testing.T) {
 	}
 }
 
-// TestEmit_UnsupportedKindsWarn asserts ReportUnsupported fires for
-// every kind factory does not declare in caps.Supports (Ignore and
-// Review; #629 moved Hook, #630 moved Command, and #891 moved Settings
-// into the declared set). A future caps.Supports expansion needs to
-// delete the matching row here and demonstrate the emit path that backs
-// the new claim.
+// TestEmit_UnsupportedKindsWarn asserts ReportUnsupported still warns for ignore.
 func TestEmit_UnsupportedKindsWarn(t *testing.T) {
 	testutil.TempCwd(t)
 	emit.ResetCapabilityWarnings()
@@ -94,13 +90,12 @@ func TestEmit_UnsupportedKindsWarn(t *testing.T) {
 
 	entries := []spec.Entry{
 		{Kind: spec.KindIgnore, Name: "secrets", Path: "ignore/secrets.md", Body: "*.env"},
-		{Kind: spec.KindReview, Name: "api", Path: "reviews/api.md", Body: "review guidance"},
 	}
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{OnUnsupported: "warn"}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-	if got := emit.PendingCapabilityWarningsCount(); got != 2 {
-		t.Errorf("expected 2 capability warnings (ignore, review), got %d", got)
+	if got := emit.PendingCapabilityWarningsCount(); got != 1 {
+		t.Errorf("expected one capability warning for ignore, got %d", got)
 	}
 }
 

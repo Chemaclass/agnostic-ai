@@ -51,6 +51,7 @@ Factory [Droid](https://docs.factory.com/harness/subagents) reads the root `AGEN
 | Commands | `.factory/commands/<name>.md` |
 | Hooks | `.factory/hooks.json`, when hook entries exist |
 | MCP servers | `.factory/mcp.json`, when MCP entries exist |
+| Code review guidance | `.factory/skills/review-guidelines/SKILL.md`, for Droid CI |
 | Settings | `.factory/settings.json`, when a settings entry has a model, a shell-command rule, or an `x-factory` key |
 
 Overrides, field mappings, and import are in the [native reference](@/docs/targets/factory-reference.md).
@@ -68,6 +69,7 @@ Overrides, field mappings, and import are in the [native reference](@/docs/targe
 - `readonly: true` writes `tools: read-only` and replaces a portable `tools` list. Use `x-factory.tools` for a custom list.
 - A read-only droid gets an empty MCP server list unless you set one.
 - `sync` rewrites `.factory/mcp.json` whole. Remove a server by deleting its spec.
+- Droid CI reads [code review guidance](@/docs/targets/factory-reference.md#code-review) from the pull or merge request's target branch.
 
 {% <details summary="More limits"> %}
 - Factory also reads `.agent/skills/**/SKILL.md`; this adapter does not write it ([skills](@/docs/targets/factory-reference.md#skills)).

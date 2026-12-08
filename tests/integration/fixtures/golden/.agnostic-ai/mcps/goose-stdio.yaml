@@ -1,0 +1,5 @@
+name: goose-stdio
+target: goose
+command: docs-mcp
+args: ["--offline"]
+cwd: ${PLUGIN_ROOT}

@@ -63,12 +63,13 @@ const (
 //   - `.agents/plugins/<name>/` packages contribute both components a
 //     plugin may carry: `skills/<name>/SKILL.md` folders and
 //     `hooks/hooks.json` matcher groups. See importGoosePlugins.
+//   - `outputs.goose.mcp-file` opts into reading a plugin's stdio MCP servers.
 //   - Legacy `.agents/REVIEW.md` reconstructs one portable review spec.
 //
 // Only root rules and legacy review guidance are read back. Scoped files
 // remain available for manual reuse.
 func importFromGoose(root string, src config.Sources) error {
-	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.Reviews); err != nil {
+	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.Reviews, src.MCPs); err != nil {
 		return err
 	}
 	rules, err := importGooseRules(root, importSourcePath(root, src.Rules))
@@ -87,6 +88,10 @@ func importFromGoose(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
+	mcps, err := importGooseMCP(root, src)
+	if err != nil {
+		return err
+	}
 	reviews, err := importGooseReview(root, importSourcePath(root, src.Reviews))
 	if err != nil {
 		return err
@@ -94,8 +99,20 @@ func importFromGoose(root string, src config.Sources) error {
 	if _, err := mirrorMainFile(root, gooseMainFile); err != nil {
 		return err
 	}
-	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills + pluginSkills, spec.KindHook: hooks, spec.KindReview: reviews}, "")
+	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills + pluginSkills, spec.KindHook: hooks, spec.KindReview: reviews, spec.KindMCP: mcps}, "")
 	return nil
+}
+
+func importGooseMCP(root string, src config.Sources) (int, error) {
+	path, plugin, err := goose.ProjectMCPPath(importHookConfig)
+	if err != nil || path == "" || src.MCPs == "" {
+		return 0, err
+	}
+	if !gooseEnabled(gooseSettingsLayers(root), filepath.Base(plugin)) {
+		importRunOutput().keptf("skipping MCP servers from disabled Goose plugin %s\n", plugin)
+		return 0, nil
+	}
+	return importJSONMCPMap("goose", filepath.Join(root, path), "mcpServers", importSourcePath(root, src.MCPs))
 }
 
 // importGooseRules reads rule bodies from `AGENTS.md`, falling back to

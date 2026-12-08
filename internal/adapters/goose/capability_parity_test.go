@@ -20,7 +20,7 @@ import (
 func TestEmit_CapabilityMatrixCoversEveryDeclaredKind(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	cfg := &config.Config{
-		Outputs: map[string]config.Output{"goose": {RulesFile: ".goosehints"}},
+		Outputs: map[string]config.Output{"goose": {RulesFile: ".goosehints", MCPFile: ".agents/plugins/agnostic-ai/.mcp.json"}},
 	}
 	if err := New().Emit(emit.NewSession(), kitSinkBundle(), cfg, false); err != nil {
 		t.Fatalf("emit: %v", err)
@@ -36,6 +36,7 @@ func TestEmit_CapabilityMatrixCoversEveryDeclaredKind(t *testing.T) {
 		{spec.KindHook, []string{".agents/plugins/agnostic-ai/hooks/hooks.json", ".agents/plugins/agnostic-ai/plugin.json"}},
 		{spec.KindRule, []string{".goosehints"}},
 		{spec.KindSkill, []string{".agents/skills/uno/SKILL.md", ".agents/skills/dos/SKILL.md", ".agents/skills/tres/SKILL.md"}},
+		{spec.KindMCP, []string{".agents/plugins/agnostic-ai/.mcp.json"}},
 	}
 	for _, k := range caps.Supports {
 		found := false
@@ -63,7 +64,8 @@ func TestEmit_NoCapabilityWarningsForKitSinkBundle(t *testing.T) {
 	emit.ResetCapabilityWarnings()
 	t.Cleanup(emit.ResetCapabilityWarnings)
 
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), &config.Config{}, false); err != nil {
+	cfg := &config.Config{Outputs: map[string]config.Output{"goose": {MCPFile: ".agents/plugins/agnostic-ai/.mcp.json"}}}
+	if err := New().Emit(emit.NewSession(), kitSinkBundle(), cfg, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	if got := emit.PendingCapabilityWarningsCount(); got != 0 {
@@ -71,10 +73,7 @@ func TestEmit_NoCapabilityWarningsForKitSinkBundle(t *testing.T) {
 	}
 }
 
-// TestEmit_UnsupportedKindsWarn asserts ReportUnsupported fires for
-// every kind goose does not declare in caps.Supports (MCP and Review).
-// A future caps.Supports expansion needs to delete the matching
-// row here and demonstrate the emit path that backs the new claim.
+// TestEmit_UnsupportedKindsWarn covers reviews and MCP without opt-in.
 func TestEmit_UnsupportedKindsWarn(t *testing.T) {
 	testutil.TempCwd(t)
 	emit.ResetCapabilityWarnings()

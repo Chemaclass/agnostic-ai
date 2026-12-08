@@ -126,7 +126,7 @@ func importScopedSkillFoldersWith(root string, nativeDirs []string, dstDir strin
 	return importScopedSkillFoldersTransformed(root, nativeDirs, dstDir, fields, nil, nil)
 }
 
-func importScopedSkillFoldersTransformed(root string, nativeDirs []string, dstDir string, fields *specFields, transform func([]byte) ([]byte, error), copies map[string]flatWorkspaceCopy) (int, error) {
+func importScopedSkillFoldersTransformed(root string, nativeDirs []string, dstDir string, fields *specFields, transform func([]byte) ([]byte, error), copies map[string]flatWorkspaceCopy, skipFolders ...string) (int, error) {
 	dirs, err := findScopedSkillDirsAll(root, nativeDirs)
 	if err != nil {
 		return 0, err
@@ -143,7 +143,7 @@ func importScopedSkillFoldersTransformed(root string, nativeDirs []string, dstDi
 			root,
 			dir.path,
 			filepath.Join(dstDir, filepath.FromSlash(dir.scope)),
-			skillFolderImportOpts{SkipNames: seen[dir.scope], Fields: fields, Folders: folders, Scope: dir.scope, TransformSkill: transform, WorkspaceCopies: copies},
+			skillFolderImportOpts{SkipNames: seen[dir.scope], Fields: fields, Folders: folders, Scope: dir.scope, TransformSkill: transform, WorkspaceCopies: copies, SkipFolders: skipFolders},
 		)
 		if err != nil {
 			return count, err
@@ -251,6 +251,7 @@ func importSkillFolders(root, srcDir, dstDir string) (int, error) {
 
 type skillFolderImportOpts struct {
 	SkipNames          map[string]bool
+	SkipFolders        []string
 	ReserveSourceNames bool
 	TransformSkill     func([]byte) ([]byte, error)
 	// Fields overrides what the target's SKILL.md can hold. Nil means
@@ -278,7 +279,7 @@ func importSkillFoldersWith(root, srcDir, dstDir string, opts skillFolderImportO
 	flat := flatSkillPaths(dstDir, opts.Scope)
 	count := 0
 	for _, e := range entries {
-		if opts.SkipNames[e.Name()] {
+		if opts.SkipNames[e.Name()] || slices.Contains(opts.SkipFolders, filepath.Join(srcDir, e.Name())) {
 			continue
 		}
 		var sourceNames map[string]bool
