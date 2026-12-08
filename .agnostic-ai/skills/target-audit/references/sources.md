@@ -223,7 +223,7 @@ Vendors move doc hosts often, so a 404 is itself a finding: record it as `docs-m
 - trap: audits missed the subagents and slash-command pages by only checking what we emit (#604, #605). Every audit, diff `HelpTOC.json` against the list above for new pages.
 - trap: the subagent frontmatter table and the "Configure subagent usage" toggle (Early Access, `/settings` only) differ; only the toggle is caveated.
 - decision: automatic project hooks stay declined. Junie ignores project-local hooks by default and requires an explicit config choice or user hooks file.
-- decision: `.aiignore` is emitted (#728) but documented for AI Assistant; import must tolerate its absence. Enforcement is soft: Junie asks for approval, and Brave Mode bypasses it.
+- decision: `.aiignore` is emitted (#728) but documented for AI Assistant; import must tolerate its absence. AI Assistant documents an explicit permission prompt for ignored files. CLI enforcement is unverified.
 - decision: skills also load from `.agents/skills/`, shared with ten other targets; `--skill-default-locations false` disables it.
 - decision: no project-tier permissions (#917). The allowlist lives at `~/.junie/allowlist.json` only, and the project config table has no rule list. The adapter raises a coverage note.
 
