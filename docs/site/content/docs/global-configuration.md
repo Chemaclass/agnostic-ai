@@ -94,7 +94,7 @@ User specs never merge with project specs. When both exist, each tool decides wh
 - Qoder home rules with `alwaysApply: false` or a conditional `x-qoder.trigger`. A native trigger takes precedence when both fields are set.
 - Commands, except for Trae. Other targets warn and skip command specs.
 - Inheritance, and merging with project specs.
-- Settings `permissions` rule lists, except for Claude Code and CodeBuddy Code.
+- Settings `permissions` rule lists, except for Claude Code, CodeBuddy Code, and Qwen Code.
 - Targets without user-level agent output warn and skip agents.
 
 </details>

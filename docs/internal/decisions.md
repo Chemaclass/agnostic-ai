@@ -546,3 +546,17 @@ This replaces these limits of decision 022: the `bypassPermissions` mode is now 
 - Not measured: `dontAsk` and accept-edits modes, the dangerous rm check outside bypass mode, Linux, and question calls in Codex, Kiro, Qwen Code and Qoder.
 
 **Revisit when:** a vendor documents how a hook answers its question tool, Claude Code stops honoring a hook allow for its own safety checks, or people ask for a middle mode between `review` and `yolo`.
+
+## 033: Approving reads only is the tool's own allow list, not a hook mode
+
+2026-12-08. Issue [#4949](https://github.com/Chemaclass/agnostic-ai/issues/4949) asked for a mode that approves read-only calls and asks for the rest.
+
+**Decision:** no `read-only` approvals mode. The docs show a home settings spec with `permissions.allow` instead.
+
+**Why:**
+
+- A hook approval skips the tool's own ask rules and safety checks (decisions 022 and 032). A native allow rule keeps them.
+- Approving needs a matcher where every command of a list matches, with no redirects, no unsafe flags and no outside paths. The matcher in the hook is built to ask, so it treats text it cannot read as a match. #4642 removed the table that approve-by-program needed, because agents stalled on it.
+- The hook exists for 5 tools and never on Windows. All 5 have an allow list of their own.
+
+**Revisit when:** a user needs this on a hook-route tool whose allow list sync cannot write and names the tool, or a vendor's hook allow starts to honor the tool's own checks.
