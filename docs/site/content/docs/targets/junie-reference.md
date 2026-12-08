@@ -14,7 +14,7 @@ Start with the [Junie setup](@/docs/targets/junie.md).
 
 ## Native mappings
 
-Junie uses the first guidelines source it finds and does not merge ([IDE plugin](https://junie.jetbrains.com/docs/junie-ide-plugin.html), [guidelines](https://junie.jetbrains.com/docs/guidelines-and-memory.html)):
+Junie CLI uses the first [guidelines source](https://junie.jetbrains.com/docs/guidelines-and-memory.html) it finds:
 
 1. `.junie/AGENTS.md` (preferred).
 2. The root `AGENTS.md` plus `.junie/playbook.md` and every `.junie/rules/*.md`, when `.junie/` has nothing.
@@ -47,7 +47,7 @@ Junie CLI and compatible Agent Client Protocol (ACP) clients use the same comman
 
 On a Junie build that supports standalone agents, have the ACP client pass `--agent <name>` at launch. On macOS arm64, Junie EAP 26.11.3 (build 4171.3) accepts the flag. Stable 26.11.2 (build 4100.10) rejects it before the ACP session starts. Check `junie --help` on the binary your client launches. [Junie standalone agents](https://junie.jetbrains.com/docs/junie-cli-subagents.html#run-a-custom-agent-standalone)
 
-IDE AI Chat uses the CLI-backed integration, where command reuse depends on ACP support in the client. The [separate Junie tool window](https://junie.jetbrains.com/docs/junie-ide-plugin.html) is a different integration; its documentation does not describe custom command or subagent file support.
+[Junie ACP clients](https://junie.jetbrains.com/docs/junie-cli-acp.html) include JetBrains IDE AI Chat. Command and agent support depend on the client and the Junie CLI version it launches. In an ACP session, `/mcp` lists Junie-local servers and servers supplied by the client. JetBrains Air and [AI Assistant](https://www.jetbrains.com/help/ai-assistant/junie-agent.html) manage shared servers in their own settings.
 
 ### Skills
 
@@ -73,20 +73,11 @@ IDE AI Chat uses the CLI-backed integration, where command reuse depends on ACP 
 
 ### Ignore
 
-`.aiignore` in the project root, in `.gitignore` syntax ([IDE plugin](https://junie.jetbrains.com/docs/junie-ide-plugin.html)). Specs are joined. Override the path with `outputs.junie.ignore-file`.
+`.aiignore` in the project root, in `.gitignore` syntax ([AI Assistant](https://www.jetbrains.com/help/ai-assistant/junie-agent.html)). Specs are joined. Override the path with `outputs.junie.ignore-file`.
 
-- Junie asks before it views or edits a listed file. It does not block, and it protects contents, not names.
-- Brave Mode, or an allowlisted command that names the path, skips the prompt.
-- Only the IDE plugin docs mention `.aiignore`. No CLI page does.
+- JetBrains documents `.aiignore` for the AI Assistant integration. CLI enforcement is unverified.
 
 With `sync.target-overview` off and another tool that reads `AGENTS.md` enabled, `.junie/AGENTS.md` and the root `AGENTS.md` are identical.
-
-<details>
-<summary>IDE plugin Custom path</summary>
-
-The IDE plugin reads an optional **Custom path** (Settings | Tools | Junie | Project Settings) before `.junie/AGENTS.md`. The CLI has `--guidelines-filename` and `JUNIE_GUIDELINES_FILENAME` for a custom guidelines file in `.junie/` at the project root ([environment variables](https://junie.jetbrains.com/docs/environment-variables.html)).
-
-</details>
 
 <details>
 <summary>Files from older versions</summary>

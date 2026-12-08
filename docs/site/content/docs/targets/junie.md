@@ -59,7 +59,7 @@ Field mappings and config keys: [native reference](@/docs/targets/junie-referenc
 
 - Junie uses the first guidelines source it finds and does not merge. Sync always writes `.junie/AGENTS.md`, so Junie [uses it exclusively](https://junie.jetbrains.com/docs/environment-variables.html). See the [lookup order](@/docs/targets/junie-reference.md#native-mappings).
 - Junie reads `Deploy_Bot` as `deploy_bot` and `Deploy Bot` as `deploy-bot`. Each agent needs a unique native name.
-- `.aiignore` makes Junie ask before it views or edits a listed file. It does not block. Brave Mode, or an allowlisted command that names the path, skips the prompt.
+- In JetBrains AI Assistant, Junie asks for explicit permission to access files listed in `.aiignore`. CLI enforcement is unverified.
 - Junie loads `.junie/config.json` only in a trusted project.
 - Junie enables imported MCP servers by default. Disable one with `/mcp`, then **Disable**.
 

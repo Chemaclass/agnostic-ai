@@ -38,7 +38,7 @@ An always-on rule goes into the `## Rules` block of `AGENTS.md`, and so does a r
 
 ### Path-triggered rules
 
-A scoped rule becomes `.agents/skills/<name>.md` with a `paths:` list. OpenHands loads it when a touched file matches a pattern. The flat file keeps the rule out of Codex skill discovery. The `outputs.openhands.skills-dir` setting applies to both skills and rules. [OpenHands path-triggered rules](https://docs.openhands.dev/overview/skills/path)
+A scoped rule becomes `.agents/skills/<name>.md` with a `paths:` list. Local OpenHands conversations load it when a touched file matches a pattern. ACP-backed conversations skip this injection because the ACP server runs the tools. The flat file keeps the rule out of Codex skill discovery. The `outputs.openhands.skills-dir` setting applies to both skills and rules. [OpenHands path-triggered rules](https://docs.openhands.dev/overview/skills/path)
 
 A rule named `skill`, `readme`, or another name OpenHands reserves gets a `-path-rule` filename suffix. Sync adds a number when another rule already uses that filename. OpenHands sees each rule under a `path-rule/` name, so it can load a rule and a skill with the same spec name.
 

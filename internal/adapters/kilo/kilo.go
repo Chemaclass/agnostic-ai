@@ -153,18 +153,8 @@
 // document is re-rendered from parsed values, and the sync that drops
 // them says so (target-audit 2026-09-11, #725).
 //
-// Kilo's docs also read from `.kilo/kilo.jsonc` when present, a second
-// project-tier config file this adapter does not write. The vendor's
-// documented 8-level config precedence
-// (github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/
-// getting-started/settings/index.md#config-file-precedence) places
-// `.kilo/` above project-root `kilo.jsonc` and describes higher levels
-// as overriding lower ones, i.e. a merge, not an exclusive first-match
-// read: an untouched key on the root file still reaches Kilo Code even
-// when `.kilo/kilo.jsonc` exists. A hand-authored `.kilo/kilo.jsonc`
-// that redeclares `mcp` or `instructions` would still shadow this
-// adapter's output for those two keys specifically (target-audit
-// 2026-08-27, #644).
+// Kilo deep-merges .kilo/kilo.jsonc over root kilo.jsonc and joins
+// the instructions lists, removing duplicates. Sync writes the root file.
 //
 // Ignore specs emit project-root .kilocodeignore (outputs.kilo.ignore-file
 // overrides the path). Kilo migrates that compatibility input into read/edit
