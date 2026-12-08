@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -79,11 +78,11 @@ func TestSyncUser_NotesCursorMayRunClaudeExecFormHooksWithoutArgs(t *testing.T) 
 	}
 }
 
-func TestSyncUser_ClaudeHookFailClosedWritesOnFailureBlock(t *testing.T) {
+func TestSyncUser_CommandHookFailClosedWritesOnFailureBlock(t *testing.T) {
 	home, source := userAgentTestHome(t)
 	spec := filepath.Join(source, "hooks", "guard.yaml")
 	writeFile(t, spec, "name: guard\nevent: PreToolUse\nmatcher: Bash\ncommand: guard.sh\nfailClosed: true\n")
-	only := []string{"--only", "claude,codex"}
+	only := []string{"--only", "claude,codex,qwen"}
 	if _, _, err := runUserAgentTest(only...); err != nil {
 		t.Fatal(err)
 	}
@@ -92,8 +91,12 @@ func TestSyncUser_ClaudeHookFailClosedWritesOnFailureBlock(t *testing.T) {
 		t.Errorf("claude handler = %v, want onFailure block", claude)
 	}
 	codex := readUserJSON(t, filepath.Join(home, ".codex", "hooks.json"))
-	if strings.Contains(fmt.Sprint(codex), "onFailure") {
-		t.Errorf("codex hooks carry onFailure: %v", codex)
+	if got := firstUserHandler(t, codex, "PreToolUse")["onFailure"]; got != "block" {
+		t.Errorf("Codex onFailure = %v, want block", got)
+	}
+	qwen := readUserJSON(t, filepath.Join(home, ".qwen", "settings.json"))
+	if got := firstUserHandler(t, qwen, "PreToolUse")["onFailure"]; got != "block" {
+		t.Errorf("Qwen onFailure = %v, want block", got)
 	}
 
 	writeFile(t, spec, "name: guard\nevent: PreToolUse\nmatcher: Bash\ncommand: guard.sh\n")
@@ -106,6 +109,48 @@ func TestSyncUser_ClaudeHookFailClosedWritesOnFailureBlock(t *testing.T) {
 	}
 	if _, set := firstUserHandler(t, readUserJSON(t, filepath.Join(home, ".claude", "settings.json")), "PreToolUse")["onFailure"]; set {
 		t.Error("onFailure stayed after failClosed was removed")
+	}
+}
+
+func TestSyncUser_FailClosedPreservesAsyncAndEventLimitsAndRestoresFiles(t *testing.T) {
+	home, source := userAgentTestHome(t)
+	codexPath := filepath.Join(home, ".codex", "hooks.json")
+	qwenPath := filepath.Join(home, ".qwen", "settings.json")
+	original := "{  \"other\": { \"keep\": true }  }\n"
+	writeFile(t, codexPath, original)
+	specDir := filepath.Join(source, "hooks")
+	writeFile(t, filepath.Join(specDir, "async.yaml"), "name: async\nevent: PreToolUse\ncommand: async.sh\nfailClosed: true\nasync: true\n")
+	writeFile(t, filepath.Join(specDir, "end.yaml"), "name: end\nevent: SessionEnd\ncommand: end.sh\nfailClosed: true\n")
+	writeFile(t, filepath.Join(specDir, "sync.yaml"), "name: sync\nevent: PostToolUse\ncommand: sync.sh\nfailClosed: true\n")
+	only := []string{"--only", "codex,qwen"}
+	if _, _, err := runUserAgentTest(only...); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{codexPath, qwenPath} {
+		doc := readUserJSON(t, path)
+		for _, event := range []string{"PreToolUse", "SessionEnd"} {
+			if handler := firstUserHandler(t, doc, event); handler["onFailure"] != nil {
+				t.Errorf("%s %s handler = %v, want no onFailure", path, event, handler)
+			}
+		}
+		if handler := firstUserHandler(t, doc, "PostToolUse"); handler["onFailure"] != "block" {
+			t.Errorf("%s PostToolUse handler = %v, want onFailure block", path, handler)
+		}
+	}
+	for _, name := range []string{"async.yaml", "end.yaml", "sync.yaml"} {
+		if err := os.Remove(filepath.Join(specDir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, _, err := runUserAgentTest(only...); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(codexPath)
+	if err != nil || string(got) != original {
+		t.Errorf("Codex hooks after removal = %q, %v, want %q", got, err, original)
+	}
+	if _, err := os.Stat(qwenPath); !os.IsNotExist(err) {
+		t.Errorf("Qwen settings after removal: %v, want no file", err)
 	}
 }
 

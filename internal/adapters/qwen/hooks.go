@@ -53,6 +53,11 @@ func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) map[string]any {
 	return out
 }
 
+// SupportsHookFailureBlock reports whether Qwen honors onFailure: block for the handler.
+func SupportsHookFailureBlock(event, kind string, async bool) bool {
+	return !async && (kind == "command" || kind == "http") && slices.Contains(failureBlockEvents, event)
+}
+
 // failureBlockEvents are where Qwen Code 0.29.4 turns a hook failure with
 // `onFailure: "block"` into a blocking decision.
 var failureBlockEvents = []string{"PreToolUse", "PostToolUse", "PostToolBatch", "UserPromptSubmit", "UserPromptExpansion", "PreCompact", "PermissionRequest", "TodoCreated"}
@@ -72,7 +77,7 @@ func applyFailClosed(h spec.Entry, meta map[string]any, event string, handlers [
 	for _, handler := range handlers {
 		kind, _ := handler["type"].(string)
 		async, _ := handler["async"].(bool)
-		if !slices.Contains(failureBlockEvents, event) || (kind != "command" && kind != "http") || async {
+		if !SupportsHookFailureBlock(event, kind, async) {
 			ignored++
 			continue
 		}
