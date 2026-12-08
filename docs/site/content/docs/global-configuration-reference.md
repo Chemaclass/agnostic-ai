@@ -132,10 +132,10 @@ permissions:
 - Removing the field removes the managed mode, unless you changed it by hand.
 - Claude's `auto` and `bypassPermissions` need user, managed, or session settings ([Claude's mode reference](https://code.claude.com/docs/en/settings-reference#permissions-defaultmode)).
 
-Home `permissions.allow`, `ask`, and `deny` rules, and the same lists under `x-claude.permissions`, merge into `~/.claude/settings.json` rule by rule.
+For Claude Code, home `permissions.allow`, `ask`, and `deny` rules, and the same lists under `x-claude.permissions`, merge into `~/.claude/settings.json` rule by rule.
 
 - Claude Code saves standing approvals to the project's `.claude/settings.local.json`, which user-level import does not read ([Claude's settings scopes](https://code.claude.com/docs/en/settings#find-or-create-your-settings-files)).
-- CodeBuddy Code also merges user permission lists and starting modes ([native limits](@/docs/targets/codebuddy.md#fields-and-limits)).
+- CodeBuddy Code and Qwen Code also merge user permission lists. CodeBuddy Code also merges starting modes ([native limits](@/docs/targets/codebuddy.md#fields-and-limits)).
 - A `permissions` field on any other target raises a coverage note. For Codex, set `x-codex.approval_policy` and `x-codex.sandbox_mode` instead.
 
 <details>

@@ -76,6 +76,34 @@ If your system opens `.html` files in an editor, use the address `view` prints. 
 - **`review`** uses your tool's own reviewer and its model calls. `sync --scope user` turns it on in the tool's user settings. The hook stays silent in this mode, so the tool's reviewer can answer. See [settings for each reviewer](@/docs/global-configuration-reference.md#global-approvals-review).
 - **`yolo`** lets the hook approve every call unless [a rule of yours](#what-still-asks) matches. Each approval covers that one call. The hook leaves the tool's mode and rules as they are. It changes a call's input only to fill in the answer to a question. In a macOS test it added about 11 ms per prompt.
 
+
+## Approve reads only {#approve-reads-only}
+
+No mode approves reads and asks for the rest. Use your tool's own allow list instead. The tool matches each call itself, so its checks on chained commands, redirects and paths outside the project stay on. A hook approval turns those checks off.
+
+Write the calls you trust in a settings spec in your home folder, for example `~/.agnostic-ai/settings/context-read.yaml` (these names are Claude Code's spelling):
+
+```yaml
+permissions:
+  allow:
+    - mcp__claude_ai_Slack__slack_search_public
+    - mcp__claude_ai_Slack__slack_read_thread
+    - mcp__claude_ai_Atlassian__getJiraIssue
+    - Bash(gh pr view:*)
+```
+
+Keep `approvals` at `ask`. Preview the change, then write it:
+
+```bash
+agnostic-ai sync --scope user --dry-run
+agnostic-ai sync --scope user
+```
+
+- One file is one group. Add a file per group, and the files merge ([merging](@/docs/spec-format/settings.md#merging)). Delete a file and sync again to remove its rules.
+- User-level lists reach Claude Code, CodeBuddy Code and Qwen Code ([which fields reach which tool](@/docs/global-configuration-reference.md)). Other tools get a note. For a project, put the same rules in the project's settings spec ([support by target](@/docs/spec-format/settings-reference.md#support-by-target)). For a tool-neutral spelling of MCP calls, see [permission rules](@/docs/spec-format/settings.md#permission-rules).
+- User-level rules apply in every folder.
+- Claude Code already runs reads inside the project and its built-in read-only shell commands, such as `ls` and `git log`, without a prompt ([Claude's permissions](https://code.claude.com/docs/en/permissions)). The list only needs the calls it does not know, such as MCP tools.
+
 ## Settings
 
 ```yaml
