@@ -120,6 +120,7 @@ func probeKind(target, key, fallback string) string {
 var overrideValues = map[string]string{
 	"kimi.conf-file":            "custom/config.toml",
 	"goose.hooks-file":          "custom/hooks/hooks.json",
+	"goose.mcp-file":            ".agents/plugins/moved/.mcp.json",
 	"ellipsis.environment-file": ".ellipsis/environments/moved.yaml",
 }
 
