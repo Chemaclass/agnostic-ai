@@ -232,3 +232,29 @@ func TestWriteFile_BackupRefusesALinkedBackup(t *testing.T) {
 		t.Errorf("link target = %q, want it untouched", got)
 	}
 }
+
+func TestWriteFile_BackupKeepsAnEarlierBackupOverAnUnchangedOutput(t *testing.T) {
+	t.Parallel()
+	for _, detailed := range []bool{false, true} {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "rule.md")
+		testutil.WriteFile(t, path, "v2")
+		testutil.WriteFile(t, path+".bak", "v1\nhand edit\n")
+		sess := NewSession()
+		sess.BackUpEditsSince(map[string]string{path: ContentSum("v2")})
+		sess.SetBackup(true)
+		if detailed {
+			sess.StartDetailedRecording()
+		}
+
+		if err := sess.WriteFile(path, "v3", false); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := os.ReadFile(path + ".bak"); string(got) != "v1\nhand edit\n" {
+			t.Errorf("detailed=%v: .bak = %q, want the earlier hand edit kept", detailed, got)
+		}
+		if got, _ := os.ReadFile(path); string(got) != "v3\n" {
+			t.Errorf("detailed=%v: output = %q, want %q", detailed, got, "v3\n")
+		}
+	}
+}

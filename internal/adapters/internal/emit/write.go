@@ -410,7 +410,7 @@ func (s *Session) writeFile(path, content string, mode os.FileMode, enforceMode,
 		if err := ensureParent(); err != nil {
 			return err
 		}
-		if backup && action == "update" {
+		if backup && action == "update" && !s.keepsEarlierBackup(cur, existing) {
 			if err := writeBackup(path+".bak", existing, sourcePerm(cur.stat())); err != nil {
 				return fmt.Errorf("backup %s: %w", path, err)
 			}
@@ -445,7 +445,7 @@ func (s *Session) writeFile(path, content string, mode os.FileMode, enforceMode,
 		return err
 	}
 	if backup {
-		if existing, err := cur.bytes(); err == nil && string(existing) != content {
+		if existing, err := cur.bytes(); err == nil && string(existing) != content && !s.keepsEarlierBackup(cur, existing) {
 			if err := writeBackup(path+".bak", existing, sourcePerm(cur.stat())); err != nil {
 				return fmt.Errorf("backup %s: %w", path, err)
 			}
@@ -537,6 +537,21 @@ func (s *Session) refuseHandWrittenFile(cur *onDisk, content string) error {
 // It replaces an earlier backup with a new file, so the copy never takes
 // the old file's wider mode, and it refuses a link or other non-file
 // there rather than write through it.
+// keepsEarlierBackup reports whether `--backup` leaves an existing
+// `<path>.bak` alone. It does when the output still holds the bytes the
+// last sync wrote: sync can write them again, while the .bak may hold a
+// hand edit an earlier sync saved.
+func (s *Session) keepsEarlierBackup(cur *onDisk, existing []byte) bool {
+	s.mu.Lock()
+	sum := s.priorChecksum(cur.path, s.backupSums)
+	s.mu.Unlock()
+	if sum == "" || !MatchesSum(existing, sum) {
+		return false
+	}
+	_, err := os.Lstat(cur.path + ".bak")
+	return err == nil
+}
+
 func writeBackup(path string, content []byte, perm os.FileMode) error {
 	ownershipReads.RLock()
 	defer ownershipReads.RUnlock()
