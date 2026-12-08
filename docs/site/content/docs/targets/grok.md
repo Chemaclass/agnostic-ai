@@ -25,7 +25,7 @@ Write Grok Build rules, agents, skills, commands, hooks, and MCP servers from yo
 
 ## First rule
 
-1. Install the CLI with the [official setup guide](https://docs.x.ai/build/overview) and grant project trust in Grok. Sync does not do either.
+1. Install the CLI with the [official setup guide](https://docs.grok.com/build/overview) and grant project trust in Grok. Sync does not do either.
 2. Create `agnostic-ai.yaml`:
 
    ```yaml
@@ -98,8 +98,8 @@ Scoped skills, agents, and commands go in the same directory under their source 
 {% </details> %}
 
 {% <details summary="Native evidence and runtime limits"> %}
-- Checked against the official docs for [project rules](https://docs.x.ai/build/features/project-rules), [MCP](https://docs.x.ai/build/features/mcp-servers), [hooks](https://docs.x.ai/build/features/hooks), [subagents](https://docs.x.ai/build/features/subagents), [skills](https://docs.x.ai/build/features/skills-plugins-marketplaces), and [settings](https://docs.x.ai/build/settings).
-- Also checked against the public source snapshot [2bdd1d6a](https://github.com/xai-org/grok-build/tree/2bdd1d6a6369de0e8c68132ea4539e9abd9e14a8). It is a format reference, not proof of exact binary parity.
+- Reviewed for [Grok Build 2.0.13](https://grok.com/product/build/changelog) against the official docs for [project rules](https://docs.grok.com/build/features/project-rules), [MCP](https://docs.grok.com/build/features/mcp-servers), [hooks](https://docs.grok.com/build/features/hooks), [subagents](https://docs.grok.com/build/features/subagents), [skills](https://docs.grok.com/build/features/skills-plugins-marketplaces), and the [settings reference](https://docs.grok.com/build/settings/reference).
+- Also checked against the public source snapshot [2bdd1d6a](https://github.com/xai-org/grok-build/tree/2bdd1d6a6369de0e8c68132ea4539e9abd9e14a8). The snapshot is a historical format reference.
 - Tests use native-format fixtures and isolated filesystems. They do not install Grok, sign in, approve trust, or run a model.
 {% </details> %}
 

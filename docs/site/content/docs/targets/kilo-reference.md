@@ -125,7 +125,7 @@ Portable `allow`, `deny`, and `ask` lists merge into the `permission` key of `ki
 - `x-kilo.permission` writes Kilo's own map. It wins for the tool keys it names, and that spec's portable lists are skipped.
 - Your entries for tools agnostic-ai does not set stay.
 
-This adapter never writes `.kilo/kilo.jsonc`. A hand-written one merges over the root `kilo.jsonc` ([config order](https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/getting-started/settings/index.md#config-file-precedence)), so its `mcp` or `instructions` replace the generated ones.
+Sync writes the root `kilo.jsonc`. Kilo deep-merges a hand-written `.kilo/kilo.jsonc` over it. Unchanged MCP servers and fields stay in the merged config. Kilo joins both `instructions` lists and removes duplicate entries. [Kilo config order](https://kilo.ai/docs/getting-started/settings#config-file-precedence)
 
 ## Ignore
 

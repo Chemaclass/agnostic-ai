@@ -109,6 +109,7 @@ x-crush:
 Hooks merge into `crush.json` under `hooks`, beside `mcp`.
 
 - Crush v0.99.0 supports `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PermissionRequest`, `PermissionResult`, `SessionStart`, `SessionEnd`, `TurnStart`, `TurnEnd`, `StopFailure`, `Interrupt`, `PreCompact`, and `PostCompact` ([Crush hooks](https://github.com/charmbracelet/crush/blob/v0.99.0/docs/hooks/README.md)). Unknown events get a sync note.
+- Tool and turn events run for the top-level agent, including its call to a subagent. Tool activity and turns inside the subagent skip these hooks. [Crush v0.105.0 hook execution](https://github.com/charmbracelet/crush/blob/v0.105.0/docs/integrations/hooks/02-execution.md)
 - Any case or snake_case spelling is accepted and written canonically (`session_start` to `SessionStart`).
 - Each hook is one flat array item: `{"name": ..., "matcher": ..., "command": ..., "timeout": ...}`. It is not the Claude-style `{"matcher": ..., "hooks": [...]}` group.
 - `command` is required. `timeout` is in seconds, default 30.

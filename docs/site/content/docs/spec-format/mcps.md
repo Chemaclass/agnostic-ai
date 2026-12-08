@@ -184,7 +184,7 @@ Sync writes each tool's own form and never writes a reference as plain text. Whe
 [Each tool's form and fields](@/docs/spec-format/mcps-reference.md#environment-references-by-target) are in the reference. [`agnostic-ai doctor`](@/docs/cli-reference/doctor.md#doctor) lists each referenced variable unset in your shell, including in `x-<target>` blocks and disabled servers.
 
 {% <details summary="Details: defaults, other forms and per-tool notes"> %}
-- `${NAME:-default}` uses `default` when `NAME` is unset. Only Claude Code, Crush, OpenHands, and Gemini support it. On any other tool the note names the server, key, and variable, and the key or server is left out.
+- `${NAME:-default}` uses `default` when `NAME` is unset. See [defaults by target](@/docs/spec-format/mcps-reference.md#environment-references-by-target) for supported fields. Where defaults are unsupported, sync names the server, key, and variable and leaves out the key or server.
 - Any other `${...}`, such as `${env:NAME}` or `${input:id}`, is not a reference.
 - Kiro expands only variables approved under **Mcp Approved Env Vars** in its settings.
 - Factory fails the connection when a referenced variable is unset.

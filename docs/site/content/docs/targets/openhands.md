@@ -85,7 +85,7 @@ Overrides, field mappings, and import: [native reference](@/docs/targets/openhan
 - A project or home MCP spec gets one sync note pointing to Agent Canvas. An agent's `mcpServers` still reach its `mcp_servers`.
 - A Claude matcher such as `Bash` matches nothing, because OpenHands calls that tool `terminal`.
 - Agents share Goose's folder and format.
-- OpenHands loads a scoped rule when a file matches one of its `paths` ([path-triggered rules](@/docs/targets/openhands-reference.md#path-triggered-rules)).
+- In a local conversation, OpenHands loads a scoped rule when a file matches one of its `paths`. ACP-backed conversations skip this injection ([path-triggered rules](@/docs/targets/openhands-reference.md#path-triggered-rules)).
 - `terminals` gets a sync note, because the setup script runs once when the repo starts. With several environment specs, the last `install` wins ([environments](@/docs/targets/openhands-reference.md#environments)).
 - `outputs.openhands.mcp-file` no longer has an effect. The next sync removes a `config.toml` an earlier release wrote ([legacy files](@/docs/targets/openhands-reference.md#mcp)).
 {% </details> %}
