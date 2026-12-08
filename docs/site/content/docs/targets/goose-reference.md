@@ -68,7 +68,7 @@ Set `outputs.goose.mcp-file` to `.agents/plugins/<name>/.mcp.json` to opt in. Sy
 
 Goose names a server `<plugin-name>:<server-name>` and can run its local `command` during session startup. A server can set `args`, `env`, and `cwd`. Sync reports unsupported transports and skips disabled specs. [Goose plugin MCP reader](https://github.com/aaif-goose/goose/blob/v1.62.0/crates/goose/src/plugins/mcp_servers.rs)
 
-Use the same `mcp-file` setting with `agnostic-ai import goose` to import the servers from that project plugin.
+Use the same `mcp-file` setting with `agnostic-ai import goose` to import the servers from that project plugin. Goose expands `${PLUGIN_ROOT}` in the command, arguments, working directory, and environment values. Import keeps plain paths rooted at that placeholder, such as `${PLUGIN_ROOT}/data`, in the environment. Write `!literal $${PLUGIN_ROOT}/data` for the same value in a spec.
 
 If a manifest sets `mcpServers.exclusive: true`, add `./.mcp.json` to `mcpServers.paths` so Goose reads the generated file. Sync reports skipped servers when the manifest excludes that path.
 

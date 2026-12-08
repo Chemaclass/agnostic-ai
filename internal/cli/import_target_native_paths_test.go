@@ -113,13 +113,14 @@ func TestImport_ContinueFindsNestedAndYmlMCPBlocks(t *testing.T) {
 	root := t.TempDir()
 	native := filepath.Join(root, continueMCPServersDir)
 	writeFile(t, filepath.Join(native, "root.yml"), "mcpServers:\n  - name: root\n    command: echo\n")
-	writeFile(t, filepath.Join(native, "team", "nested.yaml"), "mcpServers:\n  - name: nested\n    command: echo\n")
+	writeFile(t, filepath.Join(native, "team", "server.yaml"), "mcpServers:\n  - name: nested\n    command: echo\n")
+	writeFile(t, filepath.Join(native, "other-team", "server.yaml"), "mcpServers:\n  - name: other\n    command: echo\n")
 	writeFile(t, filepath.Join(native, "team", "ignored.json"), "{")
 	dst := filepath.Join(root, "mcps")
-	if n, err := importContinueMCPs(root, dst); err != nil || n != 2 {
+	if n, err := importContinueMCPs(root, dst); err != nil || n != 3 {
 		t.Fatalf("imported %d MCP blocks, error %v", n, err)
 	}
-	for _, name := range []string{"root", "nested"} {
+	for _, name := range []string{"root", "nested", "other"} {
 		got := readContinueImportedMCP(t, filepath.Join(dst, name+".yaml"))
 		if got["name"] != name || got["command"] != "echo" {
 			t.Errorf("imported %s as %#v", name, got)

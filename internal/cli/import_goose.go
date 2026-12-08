@@ -8,6 +8,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/goose"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -153,6 +155,12 @@ func importGooseMCP(root string, src config.Sources) (int, error) {
 	}
 	maps.DeleteFunc(doc.Servers, func(name string, _ any) bool { return skip[name] })
 	return writeMCPYAMLs("goose", doc.Servers, importSourcePath(root, src.MCPs))
+}
+
+var goosePluginRootPath = regexp.MustCompile(`^\$\$\{PLUGIN_ROOT\}/[A-Za-z0-9._/-]*$`)
+
+func gooseMCPPathValue(key, value string) bool {
+	return goosePluginRootPath.MatchString(value) && !preview.CredentialKey(key) && !preview.CredentialDetected(value)
 }
 
 func validateGooseMCPFields(server map[string]any) error {

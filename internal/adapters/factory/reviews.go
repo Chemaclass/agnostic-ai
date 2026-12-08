@@ -13,6 +13,13 @@ import (
 const ReviewSkillName = "review-guidelines"
 const ReviewFile = ".factory/skills/" + ReviewSkillName + "/SKILL.md"
 
+func ReviewPath(cfg *config.Config) string {
+	if cfg == nil {
+		return ReviewFile
+	}
+	return emit.OutputReviewFile(cfg, target, ReviewFile)
+}
+
 func emitReviews(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
 	var reviews []spec.Entry
 	var guidance []string
@@ -34,7 +41,7 @@ func emitReviews(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun b
 	if len(reviews) == 0 {
 		return nil
 	}
-	path := emit.OutputReviewFile(cfg, target, ReviewFile)
+	path := ReviewPath(cfg)
 	for _, skill := range b.Skills {
 		dir := emit.OutputSkillsDir(cfg, target, defaultSkillsDir)
 		if skill.Scope != "" {

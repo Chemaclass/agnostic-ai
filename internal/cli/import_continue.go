@@ -73,7 +73,6 @@ type continueMCPFile struct {
 func importContinueMCPs(root, dstDir string) (int, error) {
 	srcDir := filepath.Join(root, continueMCPServersDir)
 	var files []continueMCPFile
-	sources := map[string]string{}
 	err := spec.WalkSourceRoot(srcDir, func(src string, e fs.DirEntry, err error) error {
 		if errors.Is(err, fs.ErrNotExist) && src == srcDir {
 			return nil
@@ -105,11 +104,6 @@ func importContinueMCPs(root, dstDir string) (int, error) {
 		}
 		for _, file := range imported {
 			file.source = src
-			key := strings.ToLower(file.name)
-			if previous, exists := sources[key]; exists {
-				return fmt.Errorf("%s: MCP destination %q conflicts with %s", src, file.name, previous)
-			}
-			sources[key] = src
 			files = append(files, file)
 		}
 		return nil
@@ -144,6 +138,18 @@ func importContinueMCPs(root, dstDir string) (int, error) {
 		}
 		adapters.ReadMCPEnvRefs("continue", server)
 		servers[file.serverName] = server
+	}
+	sources := make(map[string]string, len(files))
+	for i := range files {
+		file := &files[i]
+		if filepath.Dir(file.source) != srcDir {
+			file.name = spec.MCPFileName(file.serverName)
+		}
+		key := strings.ToLower(file.name)
+		if previous, exists := sources[key]; exists {
+			return 0, fmt.Errorf("%s: MCP destination %q conflicts with %s", file.source, file.name, previous)
+		}
+		sources[key] = file.source
 	}
 	if err := spec.ValidateMCPNames(names); err != nil {
 		return 0, fmt.Errorf("parse %s: %w", srcDir, err)

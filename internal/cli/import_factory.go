@@ -116,14 +116,18 @@ func importFromFactory(root string, src config.Sources) error {
 }
 
 func importFactoryReview(root string, src config.Sources) (int, []string, error) {
-	path := filepath.Join(root, filepath.FromSlash(factory.ReviewFile))
+	rel := factory.ReviewPath(importHookConfig)
+	path := filepath.Join(root, filepath.FromSlash(rel))
 	skillsDir := importSourcePath(root, src.Skills)
-	if importHookConfig != nil && filepath.Clean(importHookConfig.Outputs["factory"].SkillsDir) == filepath.Dir(filepath.Dir(filepath.FromSlash(factory.ReviewFile))) {
+	if rel == factory.ReviewFile && importHookConfig != nil && filepath.Clean(importHookConfig.Outputs["factory"].SkillsDir) == filepath.Dir(filepath.Dir(filepath.FromSlash(factory.ReviewFile))) {
 		if fileExists(skillImportPath(skillsDir, factory.ReviewSkillName, flatSkillPaths(skillsDir, ""))) {
 			return 0, nil, nil
 		}
 	}
-	files := []string{filepath.Dir(path)}
+	var files []string
+	if filepath.Base(path) == "SKILL.md" {
+		files = []string{filepath.Dir(path)}
+	}
 	if src.Reviews == "" {
 		return 0, files, nil
 	}
@@ -143,31 +147,45 @@ func importFactoryReview(root string, src config.Sources) (int, []string, error)
 		return 0, files, nil
 	}
 	reviewsDir := importSourcePath(root, src.Reviews)
+	name := factory.ReviewSkillName
 	if stamped {
-		existing, err := factoryReviewStillSourced(root, reviewsDir, body)
-		if err != nil || existing {
+		body, name, err = unsourcedFactoryReview(root, reviewsDir, body)
+		if err != nil || body == "" {
 			return 0, files, err
 		}
 	}
-	wrote, err := writeReviewSpec(reviewsDir, factory.ReviewSkillName, "", body)
+	wrote, err := writeReviewSpec(reviewsDir, name, "", body)
 	if !wrote {
 		return 0, files, err
 	}
 	return 1, files, err
 }
 
-func factoryReviewStillSourced(root, reviewsDir, body string) (bool, error) {
+func unsourcedFactoryReview(root, reviewsDir, body string) (string, string, error) {
 	bundle, err := spec.LoadBundle(root, &config.Config{Sources: config.Sources{Reviews: reviewsDir}})
 	if err != nil {
-		return false, err
+		return "", "", err
 	}
-	body = "\n\n" + strings.TrimSpace(body) + "\n\n"
+	var guidance []string
 	for _, review := range bundle.For("factory").Reviews {
-		if guidance := strings.TrimSpace(review.Body); review.EffectiveScope() == "" && guidance != "" && strings.Contains(body, "\n\n"+guidance+"\n\n") {
-			return true, nil
+		if text := strings.TrimSpace(review.BodyFor("factory")); review.EffectiveScope() == "" && text != "" {
+			guidance = append(guidance, text)
 		}
 	}
-	return false, nil
+	body = strings.TrimSpace(body)
+	if body == strings.Join(guidance, "\n\n") {
+		return "", "", nil
+	}
+	// The native file joins review bodies with blank lines.
+	body = "\n\n" + body + "\n\n"
+	for _, text := range guidance {
+		body = strings.Replace(body, "\n\n"+text+"\n\n", "\n\n", 1)
+	}
+	name := factory.ReviewSkillName
+	for suffix := 2; fileExists(filepath.Join(reviewsDir, name+".md")); suffix++ {
+		name = fmt.Sprintf("%s-%d", factory.ReviewSkillName, suffix)
+	}
+	return strings.TrimSpace(body), name, nil
 }
 
 // importFactoryDroids writes one agent spec per `.factory/droids/*.md`.

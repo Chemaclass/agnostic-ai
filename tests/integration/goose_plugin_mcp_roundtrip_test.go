@@ -16,7 +16,7 @@ func TestGoosePluginMCP_RoundTripsExplicitPlugin(t *testing.T) {
 	const manifest = ".agents/plugins/tools/plugin.json"
 	const metadata = "{\"name\":\"tools\",\"version\":\"2.0.0\",\"description\":\"Project tools\"}\n"
 	writeProjectFile(t, dir, "agnostic-ai.yaml", "version: 1\ntargets: [goose]\noutputs:\n  goose:\n    mcp-file: "+path+"\n")
-	writeProjectFile(t, dir, path, `{"mcpServers":{"docs":{"command":"docs-mcp","args":["--test"],"cwd":"${PLUGIN_ROOT}"}}}`)
+	writeProjectFile(t, dir, path, `{"mcpServers":{"docs":{"command":"docs-mcp","args":["--test","${PLUGIN_ROOT}/config.json"],"env":{"DB_PATH":"${PLUGIN_ROOT}/data","API_TOKEN":"${PLUGIN_ROOT}/example-secret","URL":"${PLUGIN_ROOT}/data?access_token=example-secret"},"cwd":"${PLUGIN_ROOT}"}}}`)
 	writeProjectFile(t, dir, manifest, metadata)
 	run := func(args ...string) string {
 		t.Helper()
@@ -34,6 +34,11 @@ func TestGoosePluginMCP_RoundTripsExplicitPlugin(t *testing.T) {
 	if !strings.Contains(string(imported), "command: docs-mcp") {
 		t.Errorf("imported server lacks command:\n%s", imported)
 	}
+	for _, want := range []string{"DB_PATH: !literal $${PLUGIN_ROOT}/data", "API_TOKEN: ${API_TOKEN}", "URL: ${URL}"} {
+		if !strings.Contains(string(imported), want) {
+			t.Errorf("imported server lacks %q:\n%s", want, imported)
+		}
+	}
 	writeProjectFile(t, dir, path, `{"mcpServers":{"local":{"command":"local-mcp"}}}`)
 	writeProjectFile(t, dir, ".agnostic-ai/mcps/remote.yaml", "name: remote\ntype: http\nurl: https://example.test/mcp\n")
 	out := run("sync")
@@ -48,6 +53,14 @@ func TestGoosePluginMCP_RoundTripsExplicitPlugin(t *testing.T) {
 	must(t, json.Unmarshal(data, &doc))
 	if doc.Servers["docs"]["command"] != "docs-mcp" || doc.Servers["docs"]["cwd"] != "${PLUGIN_ROOT}" || doc.Servers["local"]["command"] != "local-mcp" || doc.Servers["remote"] != nil {
 		t.Errorf("unexpected MCP servers:\n%s", data)
+	}
+	env, _ := doc.Servers["docs"]["env"].(map[string]any)
+	if len(env) != 1 || env["DB_PATH"] != "${PLUGIN_ROOT}/data" {
+		t.Errorf("unexpected docs server env: %v", env)
+	}
+	args, _ := doc.Servers["docs"]["args"].([]any)
+	if len(args) != 2 || args[1] != "${PLUGIN_ROOT}/config.json" {
+		t.Errorf("unexpected docs server args: %v", args)
 	}
 	data, err = os.ReadFile(filepath.Join(dir, manifest))
 	must(t, err)
