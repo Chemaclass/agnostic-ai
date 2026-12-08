@@ -70,9 +70,11 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 		return err
 	}
 	if len(servers) > 0 {
-		if err := sess.MergeJSONFileNested(emit.OutputMCPFile(cfg, target, defaultMCPFile), map[string]any{"mcpServers": servers}, []string{"mcpServers"}, dryRun); err != nil {
+		path := emit.OutputMCPFile(cfg, target, defaultMCPFile)
+		if err := sess.MergeJSONFileNested(path, map[string]any{"mcpServers": servers}, []string{"mcpServers"}, dryRun); err != nil {
 			return err
 		}
+		noteNestedMCP(sess.Notes(), path, len(servers))
 	}
 	if root := emit.OutputRootMCPFile(cfg, target); root != "" && len(servers) > 0 {
 		if err := sess.MergeJSONFileNested(root, map[string]any{"mcpServers": servers}, []string{"mcpServers"}, dryRun); err != nil {

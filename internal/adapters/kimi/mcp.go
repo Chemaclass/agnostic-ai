@@ -3,14 +3,31 @@ package kimi
 import (
 	"fmt"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 func (Adapter) MCPLaunchView() emit.MCPLaunchView { return emit.MCPLaunchView{Resolved: true} }
+
+func noteNestedMCP(notes *emit.Notes, path string, count int) {
+	layout, err := gitquery.LayoutAt(".")
+	if err != nil || !layout.HasToplevel || layout.Prefix == "" {
+		return
+	}
+	output, err := emit.ProjectAbs(path)
+	if err != nil {
+		return
+	}
+	notes.NoteTargetText(target, spec.KindMCP, count, fmt.Sprintf(
+		"Kimi Code 2.9.0 and later load project MCP from the Git root at %q. This project writes %q. To use these servers, configure them in %s at that root.",
+		filepath.ToSlash(layout.Toplevel), filepath.ToSlash(output), defaultMCPFile,
+	))
+}
 
 // resolveMCPMeta keeps environment_id only from x-kimi: a top-level
 // environment_id names a Codex executor, not a Kimi environment.
