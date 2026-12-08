@@ -584,7 +584,7 @@ func renderInstruction(e spec.Entry, applyTo string) string {
 // `tools` allowlist included.
 func (Adapter) UserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any {
 	notes := emit.FirstNotes(collectors)
-	mcps = notes.DropMCPDisabled(target, emit.DecodeMCPEscapes(target, mcps), userMCPDisabledReason)
+	mcps = notes.DropMCPDisabled(target, mcps, userMCPDisabledReason)
 	servers := notes.BuildMCPServersMap(mcps, emit.MCPSchemaServersMap, emit.WithCopilotCLIMCPExtras(copilotMCPEnums))
 	// The CLI reference marks `tools` required on every server, and "*"
 	// is its documented default for all tools.
