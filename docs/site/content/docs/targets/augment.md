@@ -76,7 +76,7 @@ Overrides, field mappings, and import are in the [native reference](@/docs/targe
 
 {% <details summary="More limits"> %}
 - Auggie 1.x runs `SessionStart` hooks in the background and drops their output, so the memory rule tells the agent to read the indexes ([shared memory](@/docs/targets/augment-reference.md#shared-memory)).
-- Disabled MCP servers and `type: ws` servers are not written. Each raises a sync note ([MCP](@/docs/targets/augment-reference.md#mcp)).
+- Project MCP settings keep `disabled: true`. Home sync leaves disabled servers out. A `type: ws` server is skipped with a note ([MCP](@/docs/targets/augment-reference.md#mcp)).
 - Agent `tools` and `disabled_tools` take Augment's own tool names, so the generic `tools` field raises a sync note. Set `x-augment: {tools: [...]}` or `x-augment: {disabled_tools: [...]}`.
 - Moving the entry point off root `AGENTS.md`, or listing it in `sync.unmanaged`, makes every rule keep a `.augment/rules/` file. Check [the effect on other targets](@/docs/target-behavior.md#inlined-rules) first.
 {% </details> %}

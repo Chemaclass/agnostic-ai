@@ -48,6 +48,7 @@ type MCPOption func(*mcpOptions)
 type mcpOptions struct {
 	notes            *Notes
 	cursorExtras     bool
+	stdioCWD         bool
 	claudeExtras     bool
 	junieTimeout     bool
 	junieOAuth       bool
@@ -104,6 +105,10 @@ func WithCopilotCLIMCPExtras(enums map[string][]string) MCPOption {
 // (target-audit 2026-09-19, #895).
 func WithCursorMCPExtras() MCPOption {
 	return func(o *mcpOptions) { o.cursorExtras = true }
+}
+
+func WithMCPStdioCWD() MCPOption {
+	return func(o *mcpOptions) { o.stdioCWD = true }
 }
 
 // WithJunieMCPTimeout preserves request timeouts in milliseconds.
@@ -267,6 +272,9 @@ func addStdioMCPFields(out, meta, vscodeMeta map[string]any, o mcpOptions) {
 	}
 	if args := stringSlice(meta, "args"); len(args) > 0 {
 		out["args"] = args
+	}
+	if cwd := stringField(meta, "cwd"); o.stdioCWD && cwd != "" {
+		out["cwd"] = cwd
 	}
 	// envFile is documented stdio-only by both vendors that gate it:
 	// "The envFile option is only available for STDIO servers.

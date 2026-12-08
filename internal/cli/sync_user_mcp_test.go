@@ -612,6 +612,8 @@ func TestImportUser_OpenHandsCLIShapesRoundTrip(t *testing.T) {
 func TestSyncUser_AugmentUserSettingsGetHooksMCPAndKeys(t *testing.T) {
 	home, source := userAgentTestHome(t)
 	writeFile(t, filepath.Join(source, "mcps", "docs.yaml"), userDocsMCP)
+	writeFile(t, filepath.Join(source, "mcps", "local.yaml"), "command: example-mcp\ncwd: ${WORKSPACE:-/workspace}\n")
+	writeFile(t, filepath.Join(source, "mcps", "inactive.yaml"), "command: example-mcp\ndisabled: true\n")
 	writeFile(t, filepath.Join(source, "hooks", "start.yaml"), "event: SessionStart\nmatcher: ignored\ncommand: ~/bin/start.sh\ntimeout: 5\n")
 	writeFile(t, filepath.Join(source, "hooks", "edit.yaml"), "event: PostToolUse\nmatcher: str-replace-editor\ncommand: ~/bin/fmt.sh\n")
 	writeFile(t, filepath.Join(source, "settings", "d.yaml"), "x-augment:\n  shell: zsh\n")
@@ -644,6 +646,10 @@ func TestSyncUser_AugmentUserSettingsGetHooksMCPAndKeys(t *testing.T) {
 		t.Errorf("tool hook = %v", edit[0])
 	}
 	servers, _ := doc["mcpServers"].(map[string]any)
+	local, _ := servers["local"].(map[string]any)
+	if local["cwd"] != "${WORKSPACE:-/workspace}" || servers["inactive"] != nil {
+		t.Errorf("Auggie home MCP servers = %v", servers)
+	}
 	if servers["docs"] == nil || doc["shell"] != "zsh" || doc["indexing"] != true {
 		t.Errorf("settings.json = %v", doc)
 	}

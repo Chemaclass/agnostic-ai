@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "timeout": 30,
+            "type": "http",
+            "url": "https://audit.invalid/hook"
+          }
+        ]
+      }
+    ]
+  }
+}

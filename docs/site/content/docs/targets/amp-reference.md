@@ -61,7 +61,7 @@ Not supported.
 
 Servers go under `amp.mcpServers` (one dotted key, not a nested object).
 
-- Stdio writes `command`, `args`, `env`. HTTP and SSE write `url`, `headers`. Other fields go through `x-amp`.
+- Stdio writes `command`, `args`, `env`. Remote entries write `url`, `headers`, an optional `transport` (`http`, `sse`, or `http-first`), and the native OAuth client ID, authorization URL, token URL and scopes when set. Import keeps these fields. Other fields go through `x-amp`.
 - `x-amp.includeTools` limits the tools a server exposes (tool names or globs, [Amp skills docs](https://ampcode.com/docs/customize/skills)). Amp recommends fewer tools for better model performance. It stays under `x-amp` because Amp's MCP page does not mention it.
 - Sync changes only `amp.mcpServers`. Other keys (theme, editor settings) stay.
 - Workspace MCP servers need approval. The CLI asks when it first finds one, and [orbs](https://ampcode.com/docs/customize/mcp#mcp-in-orbs) ask separately.

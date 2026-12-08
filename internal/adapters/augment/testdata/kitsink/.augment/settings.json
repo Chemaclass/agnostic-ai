@@ -23,7 +23,9 @@
         "-y",
         "@modelcontextprotocol/server-filesystem"
       ],
-      "command": "npx"
+      "command": "npx",
+      "cwd": "${WORKSPACE:-/workspace}",
+      "disabled": true
     }
   },
   "toolPermissions": [

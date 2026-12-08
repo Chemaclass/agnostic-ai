@@ -109,7 +109,9 @@ The public-preview docs do not confirm them, so they are skipped with a warning.
 
 `agnostic-ai sync --scope user --only antigravity` adds your home MCP specs to `~/.gemini/config/mcp_config.json`, using the same fields as project output. A disabled server keeps `disabled: true`.
 
-`agnostic-ai import --scope user antigravity` reads this file, maps `serverUrl` back to `url`, and keeps extra fields under `x-antigravity`. See [user-level MCP ownership and name conflicts](@/docs/global-configuration-reference.md#global-mcp-servers).
+For the Antigravity IDE, home sync writes named hooks to `~/.gemini/config/hooks.json` only when the hook spec explicitly selects `antigravity`. Other hook entries in the shared file stay.
+
+`agnostic-ai import --scope user antigravity` reads this file, maps `serverUrl` back to `url`, and keeps extra fields under `x-antigravity`. The same command imports representable named home hooks. See [user-level MCP ownership and name conflicts](@/docs/global-configuration-reference.md#global-mcp-servers).
 
 ## Import
 

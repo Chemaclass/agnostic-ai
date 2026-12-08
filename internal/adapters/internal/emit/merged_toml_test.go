@@ -196,7 +196,7 @@ func allowList(t *testing.T) []string {
 		t.Fatal(err)
 	}
 	value, _ := tomlMapValue(doc, []string{"permission", "allow"})
-	return tomlStrings(value)
+	return StringSlice(value)
 }
 
 func mustRead(t *testing.T, path string) []byte {

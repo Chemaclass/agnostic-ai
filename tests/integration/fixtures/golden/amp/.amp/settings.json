@@ -1,0 +1,16 @@
+{
+  "amp.mcpServers": {
+    "amp-remote": {
+      "oauth": {
+        "authUrl": "https://audit.invalid/authorize",
+        "clientId": "audit-client",
+        "scopes": [
+          "audit.read"
+        ],
+        "tokenUrl": "https://audit.invalid/token"
+      },
+      "transport": "http-first",
+      "url": "https://audit.invalid/mcp"
+    }
+  }
+}

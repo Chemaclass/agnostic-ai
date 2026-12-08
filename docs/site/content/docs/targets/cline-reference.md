@@ -83,6 +83,8 @@ Cline's workflows doc page now redirects to the [rules page](https://docs.cline.
 
 ## User-level hooks {#global-hooks}
 
+For Cline CLI, home sync merges MCP servers into `~/.cline/data/settings/cline_mcp_settings.json`. `CLINE_MCP_SETTINGS_PATH` sets the full path and takes precedence over `CLINE_DATA_DIR`.
+
 `agnostic-ai sync --scope user --only cline` writes one executable `~/.cline/hooks/<Event>` for each event in the user-level hook specs. `CLINE_DIR` moves that root. Commands for the same event share one script. Shared command bodies and portable wrappers live in `~/.cline/hook-scripts/`, outside the hook discovery folder.
 
 These user-level hooks run in the Cline SDK and CLI. The VS Code extension reads its own global hooks from the system Documents folder's `Cline/Hooks/`, which sync does not write. The [config reference](https://docs.cline.bot/getting-started/config) lists both locations; the [SDK path resolver](https://github.com/cline/cline/blob/main/sdk/packages/shared/src/storage/paths.ts) and [extension loader](https://github.com/cline/cline/blob/main/apps/vscode/src/core/storage/disk.ts) show the reader difference.

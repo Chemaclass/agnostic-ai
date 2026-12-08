@@ -56,15 +56,15 @@ Zed has no per-agent support. Sync reports this unless `outputs.zed.rules-file` 
 Servers go under `context_servers`, not `mcpServers`. Stdio uses flat `command`/`args`/`env`. Remote (HTTP or SSE) uses `url`/`headers`. Your other keys (theme, `buffer_font_size`) stay.
 
 - `disabled: true` becomes `enabled: false`. Enabled servers get no key, because Zed defaults to true. See [`disabled` support by target](@/docs/spec-format/mcps-reference.md#disabled-support-by-target).
-- Set these through `x-zed`; no other tool has them:
-  - `timeout`: both transports, seconds per tool call, default 60.
+- Portable `timeout` is converted from milliseconds to whole seconds and rounded up. Values over 600 seconds are capped. This applies to both stdio and HTTP. `x-zed.timeout` overrides the converted value in seconds. Zed defaults to 60 seconds.
+- Set the following native fields through `x-zed`:
   - `oauth`: HTTP.
   - `remote`: stdio and extension servers.
 
 <details>
 <summary>Source for the MCP keys</summary>
 
-[Zed's MCP docs](https://zed.dev/docs/ai/mcp) do not name the `enabled` toggle. Zed's settings source, [`crates/settings_content/src/project.rs`](https://github.com/zed-industries/zed/blob/main/crates/settings_content/src/project.rs), defines it, plus `timeout`, `oauth`, and `remote`.
+[Zed documents the timeout fields](https://zed.dev/docs/reference/all-settings#context-server-timeout). Zed's settings source, [`crates/settings_content/src/project.rs`](https://github.com/zed-industries/zed/blob/main/crates/settings_content/src/project.rs), defines it, plus `timeout`, `oauth`, and `remote`.
 
 </details>
 

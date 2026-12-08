@@ -313,7 +313,10 @@ func emitMCP(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool)
 	editorForms := vscodeMCPEnvRefForms
 	editorForms.File = editorFile
 	editorMCPs := editorForms.RewriteMCPEnvRefs(target, emit.MCPLaunchView{}, mcps, sess.Notes())
-	mcps = emit.DecodeMCPEscapes(target, mcps)
+	cliFile := emit.OutputCLIMCPFile(cfg, target, defaultCLIMCPFile)
+	cliForms := (Adapter{}).MCPEnvRefForms()
+	cliForms.File = cliFile
+	mcps = cliForms.RewriteMCPEnvRefs(target, emit.MCPLaunchView{}, mcps, sess.Notes())
 	servers := sess.Notes().BuildMCPServersMap(editorMCPs, emit.MCPSchemaVSCodeServers, emit.WithVSCodeMCPExtras())
 	if len(servers) > 0 {
 		if err := sess.MergeJSONFile(editorFile, map[string]any{"servers": emit.MergeJSONEntries(servers)}, dryRun); err != nil {
@@ -324,7 +327,7 @@ func emitMCP(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool)
 	// Code's own MCP reference documents no such per-server key, and
 	// `.vscode/mcp.json` above is its file.
 	if err := sess.WriteMCPFile(mcps, emit.MCPSchemaServersMap,
-		emit.OutputCLIMCPFile(cfg, target, defaultCLIMCPFile), dryRun, emit.WithCopilotCLIMCPExtras(copilotMCPEnums)); err != nil {
+		cliFile, dryRun, emit.WithCopilotCLIMCPExtras(copilotMCPEnums)); err != nil {
 		return err
 	}
 	root := emit.OutputRootMCPFile(cfg, target)
@@ -600,13 +603,7 @@ const userMCPDisabledReason = "a disabled server is left out of the user MCP fil
 // AgentCoverage names the agent fields this target writes.
 func (Adapter) AgentCoverage() emit.Capabilities { return caps }
 
-// MCPEnvRefForms is the form of the Copilot CLI files and the user file.
-// `.vscode/mcp.json` takes vscodeMCPEnvRefForms instead, which emitMCP
-// applies to its own copy. The CLI page documents `${VAR:-default}` for
-// `env` and only "variable expansion" for `headers`; the VS Code page
-// documents defaults for both. Neither documents `url`.
-// https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference
-// https://code.visualstudio.com/docs/agents/reference/mcp-configuration
+// MCPEnvRefForms reports the native forms for Copilot CLI and its user file.
 func (Adapter) MCPEnvRefForms() emit.MCPEnvRefForms {
 	return emit.MCPEnvRefForms{
 		Env:      spec.EnvRefDollar,
@@ -616,19 +613,13 @@ func (Adapter) MCPEnvRefForms() emit.MCPEnvRefForms {
 	}
 }
 
-// RewriteMCPReferences writes the CLI form and keeps each `$${NAME}`
-// escaped, so emitMCP can still tell a literal from a reference when it
-// writes `.vscode/mcp.json`. Every write site decodes the escapes.
-func (a Adapter) RewriteMCPReferences(mcps []spec.Entry, collectors ...*emit.Notes) []spec.Entry {
-	return a.MCPEnvRefForms().RewriteMCPEnvRefsKeepingEscapes(target, emit.MCPLaunchView{}, mcps, emit.FirstNotes(collectors))
-}
-
 // vscodeMCPEnvRefForms is the editor-managed form of `.vscode/mcp.json`:
 // `${env:NAME}`, with no default.
 var vscodeMCPEnvRefForms = emit.MCPEnvRefForms{
 	Env:     spec.EnvRefDollarEnv,
 	Headers: spec.EnvRefDollarEnv,
 	Args:    spec.EnvRefDollarEnv,
+	URL:     spec.EnvRefDollarEnv,
 }
 
 // ReadVSCodeMCPEnvRefs turns the `${env:NAME}` references of a server

@@ -210,8 +210,8 @@ func prepareEmit(sess *Session, a Adapter, b spec.Bundle, cfg *config.Config) (s
 		if err := spec.CheckMCPJSONValues(prepared.MCPs, a.Name()); err != nil {
 			return spec.Bundle{}, nil, err
 		}
-		// An external adapter receives the spec's own `${NAME}` form.
-		if _, inTree := registry[a.Name()]; inTree {
+		// Copilot rewrites references separately for its editor and CLI files.
+		if _, inTree := registry[a.Name()]; inTree && a.Name() != "copilot" {
 			prepared.MCPs = rewriteMCPRefs(a, prepared.MCPs, notes)
 		}
 	}

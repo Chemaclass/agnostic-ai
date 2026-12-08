@@ -200,6 +200,38 @@ func TestEmit_MCP_HTTPWritesNativeURL(t *testing.T) {
 // ProjectSettingsContent, the struct `.zed/settings.json` deserializes
 // into. A spec's `disabled: true` maps to `enabled: false`; an enabled
 // server gets no key, since true is Zed's own default (#641).
+func TestEmit_MCP_ConvertsPortableTimeout(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	entries := []spec.Entry{
+		{Kind: spec.KindMCP, Name: "local", Meta: map[string]any{"command": "local", "timeout": 15000}},
+		{Kind: spec.KindMCP, Name: "remote", Meta: map[string]any{"type": "http", "url": "https://example.com", "timeout": 14300}},
+		{Kind: spec.KindMCP, Name: "capped", Meta: map[string]any{"command": "local", "timeout": 600001}},
+		{Kind: spec.KindMCP, Name: "native", Meta: map[string]any{"command": "local", "timeout": 15000, "x-zed": map[string]any{"timeout": 42}}},
+		{Kind: spec.KindMCP, Name: "default", Meta: map[string]any{"command": "local"}},
+	}
+	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+		t.Fatal(err)
+	}
+	var parsed struct {
+		Servers map[string]struct {
+			Timeout *int `json:"timeout"`
+		} `json:"context_servers"`
+	}
+	raw := adaptertest.ReadFile(t, filepath.Join(dir, ".zed/settings.json"))
+	if err := json.Unmarshal([]byte(raw), &parsed); err != nil {
+		t.Fatal(err)
+	}
+	for server, want := range map[string]int{"local": 15, "remote": 15, "capped": 600, "native": 42} {
+		got := parsed.Servers[server].Timeout
+		if got == nil || *got != want {
+			t.Errorf("%s timeout want %d seconds in %s", server, want, raw)
+		}
+	}
+	if server, exists := parsed.Servers["default"]; !exists || server.Timeout != nil {
+		t.Errorf("default server should exist without a timeout: %s", raw)
+	}
+}
+
 func TestEmit_MCP_DisabledWritesEnabledFalse(t *testing.T) {
 	dir := testutil.TempCwd(t)
 

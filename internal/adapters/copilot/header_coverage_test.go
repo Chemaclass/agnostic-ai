@@ -126,6 +126,10 @@ func kitSinkBundle() spec.Bundle {
 			},
 		},
 		{
+			Kind: spec.KindMCP, Name: "editor-url",
+			Meta: map[string]any{"type": "http", "url": "https://${MCP_HOST}/mcp"},
+		},
+		{
 			Kind: spec.KindMCP, Name: "disabled-server",
 			Meta: map[string]any{"command": "x"},
 		},

@@ -1,0 +1,8 @@
+{
+  "context_servers": {
+    "zed-timeout": {
+      "timeout": 15,
+      "url": "https://audit.invalid/mcp"
+    }
+  }
+}

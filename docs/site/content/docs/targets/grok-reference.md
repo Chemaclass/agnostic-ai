@@ -47,7 +47,7 @@ Start with the [Grok setup](@/docs/targets/grok.md).
 
 ### Project settings
 
-- Only `permissions.allow`, `permissions.ask`, and `permissions.deny` are written, to `[permission]`.
+- Portable `permissions.allow`, `permissions.ask`, and `permissions.deny` are written to `[permission]`. Put verbose rule objects under `x-grok.permission.rules`. Each object has an `action`, a `tool`, and an optional `pattern`.
 - `x-grok.permission` and `x-grok.plugins` carry native project configuration.
 - Existing MCP servers and unrelated keys are kept.
 - Merging into a hand-written `.grok/config.toml` keeps it free of the generated header. Sync warns when rewriting the TOML drops comments.
@@ -60,7 +60,8 @@ Start with the [Grok setup](@/docs/targets/grok.md).
 
 - Events: the 14 in the [hooks page](https://docs.x.ai/build/features/hooks) Events table, plus `StopCancelled`. The page leaves it out, but Grok 1.0.4 added it ([changelog](https://github.com/xai-org/grok-build/blob/2bdd1d6a6369de0e8c68132ea4539e9abd9e14a8/crates/codegen/xai-grok-shell/changelogs/1.0.4.md), [event list](https://github.com/xai-org/grok-build/blob/2bdd1d6a6369de0e8c68132ea4539e9abd9e14a8/crates/codegen/xai-grok-hooks/src/event.rs#L135-L143)). It runs instead of `Stop` when a turn ends without completing.
 - Fields: native PascalCase `event`, optional `matcher`, command, safely quoted `args`, timeout in seconds, per-handler `env`.
-- Sync adds `AGNOSTIC_AI_TARGET=grok`. Grok provides `CLAUDE_PROJECT_DIR` and `GROK_WORKSPACE_ROOT`.
+- Native HTTP handlers use `type: http` and an HTTP or HTTPS `url` in `x-grok.hooks`. Import and sync keep the optional `timeout`.
+- Command hooks get `AGNOSTIC_AI_TARGET=grok`. The current Grok docs describe `GROK_WORKSPACE_ROOT`. Generated shared script paths use `CLAUDE_PROJECT_DIR` for compatibility with the earlier CLI. Its availability in Grok Build 2.x is unverified.
 - A matcher on `Stop` or `UserPromptSubmit` does nothing and gives a note.
 - Errors fail open. Native explicit denies block, depending on the event.
 - `failClosed: true` writes `"failClosed": true` on the handler (Grok Build 1.0.71), so a timeout, crash, or unreadable output denies the action. Grok applies it to `PreToolUse` and `UserPromptSubmit` only; on other events sync leaves it out and prints a note. Import keeps the key inside `x-grok.hooks`.
@@ -72,7 +73,7 @@ Start with the [Grok setup](@/docs/targets/grok.md).
 
 Run `agnostic-ai import grok` before the first sync of a native project. It uses the configured output directories.
 
-- Reads: root and scoped rule, agent, skill, and command directories, resources, native hook JSON, MCP tables, compact permission lists, plugins.
+- Reads: root and scoped rule, agent, skill, and command directories, resources, native hook JSON, MCP tables, compact and verbose permission lists, plugins.
 - Plugins stay under `x-grok.plugins`. `x-grok.hooks` keeps each hook file's groups and handler fields.
 - An unsupported hook handler type fails import.
 - Standalone MCP credentials become environment references through the shared credential filter.

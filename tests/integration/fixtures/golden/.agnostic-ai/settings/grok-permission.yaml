@@ -1,0 +1,7 @@
+targets: [grok]
+x-grok:
+  permission:
+    rules:
+      - action: deny
+        tool: bash
+        pattern: echo audit-proof

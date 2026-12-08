@@ -109,7 +109,9 @@ func kitSinkBundle() spec.Bundle {
 			Kind: spec.KindMCP, Name: "http-server",
 			Meta: map[string]any{
 				"type": "http", "url": "https://example.test/mcp",
-				"x-amp": map[string]any{"includeTools": []any{"list_issues", "create_issue"}},
+				"transport": "sse",
+				"oauth":     map[string]any{"clientId": "audit-client", "authUrl": "https://audit.invalid/auth", "tokenUrl": "https://audit.invalid/token"},
+				"x-amp":     map[string]any{"includeTools": []any{"list_issues", "create_issue"}},
 			},
 		},
 		{

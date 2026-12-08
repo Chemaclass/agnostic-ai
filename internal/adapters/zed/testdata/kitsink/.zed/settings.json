@@ -13,7 +13,8 @@
         "-y",
         "@modelcontextprotocol/server-filesystem"
       ],
-      "command": "npx"
+      "command": "npx",
+      "timeout": 15
     }
   }
 }

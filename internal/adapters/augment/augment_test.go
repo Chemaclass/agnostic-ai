@@ -642,6 +642,7 @@ func TestEmit_MCP_StdioWritesAugmentSettingsJSON(t *testing.T) {
 			Name: "fs",
 			Meta: map[string]any{
 				"command": "npx",
+				"cwd":     "${WORKSPACE:-/workspace}",
 				"args":    []any{"-y", "@modelcontextprotocol/server-filesystem", "."},
 				"env":     map[string]any{"ALLOWED_PATHS": "."},
 			},
@@ -651,7 +652,7 @@ func TestEmit_MCP_StdioWritesAugmentSettingsJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/settings.json"))
-	for _, want := range []string{`"mcpServers"`, `"fs"`, `"command": "npx"`, `"ALLOWED_PATHS"`} {
+	for _, want := range []string{`"mcpServers"`, `"fs"`, `"command": "npx"`, `"ALLOWED_PATHS"`, `"cwd": "${WORKSPACE:-/workspace}"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %s", want, got)
 		}
@@ -670,6 +671,7 @@ func TestEmit_MCP_HTTPWritesTypeAndURL(t *testing.T) {
 			Name: "context7",
 			Meta: map[string]any{
 				"type":    "http",
+				"cwd":     "ignored",
 				"url":     "https://mcp.context7.com/mcp",
 				"headers": map[string]any{"CONTEXT7_API_KEY": "x"},
 			},
@@ -683,6 +685,9 @@ func TestEmit_MCP_HTTPWritesTypeAndURL(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %s", want, got)
 		}
+	}
+	if strings.Contains(got, `"cwd"`) {
+		t.Errorf("remote server has a working directory: %s", got)
 	}
 }
 
@@ -762,11 +767,7 @@ func TestEmit_MCP_PreservesExistingSettingsKeysInJSONC(t *testing.T) {
 	}
 }
 
-// No per-server disable key is documented in .augment/settings.json, so
-// `disabled: true` is stripped rather than written as a key Auggie
-// would silently ignore. Mirrors claude's and qoder's
-// TestEmit_MCP_DisabledHasNoFileBasedEffect.
-func TestEmit_MCP_DisabledHasNoFileBasedEffect(t *testing.T) {
+func TestEmit_MCP_WritesDisabledInProject(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	emit.ResetCoverageNotes()
 	t.Cleanup(emit.ResetCoverageNotes)
@@ -778,11 +779,11 @@ func TestEmit_MCP_DisabledHasNoFileBasedEffect(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/settings.json"))
-	if strings.Contains(got, "disabled") {
-		t.Errorf("disabled must not reach the shared settings.json: %s", got)
+	if !strings.Contains(got, `"disabled": true`) {
+		t.Errorf("missing disabled in the shared settings.json: %s", got)
 	}
-	if n := emit.PendingCoverageNotesCount(); n != 1 {
-		t.Errorf("expected one field no-op note, got %d", n)
+	if n := emit.PendingCoverageNotesCount(); n != 0 {
+		t.Errorf("expected no coverage notes, got %d", n)
 	}
 }
 

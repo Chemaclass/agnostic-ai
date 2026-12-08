@@ -27,9 +27,7 @@
 // `context_servers` key (note: not `mcpServers`), with a flat
 // `command`/`args`/`env` shape for stdio and a native `url`/`headers`
 // shape for remote (HTTP / SSE) servers. A spec's `disabled: true`
-// emits as Zed's own `enabled: false`; see buildContextServer for the
-// vendor source, which is Zed's Rust settings struct rather than its
-// MCP doc page.
+// emits as Zed's own `enabled: false`. Timeouts use whole seconds.
 //
 // When `outputs.zed.tasks-file` is set, hook specs additionally emit
 // as Zed Tasks (https://zed.dev/docs/tasks). WorktreeCreate writes
@@ -236,57 +234,16 @@ func containsString(values []string, want string) bool {
 // pre-existing user-managed Zed settings survive the sync; only
 // `context_servers` is overwritten.
 func emitContextServers(sess *emit.Session, mcps []spec.Entry, path string, dryRun bool) error {
-	servers := buildContextServers(mcps)
+	servers := emit.MCPServersBy(mcps, func(entry spec.Entry) map[string]any {
+		return buildContextServer(entry, sess.Notes())
+	})
 	if len(servers) == 0 {
 		return nil
 	}
 	return sess.MergeJSONFile(path, map[string]any{zedMCPKey: emit.MergeJSONEntries(servers)}, dryRun)
 }
 
-func buildContextServers(mcps []spec.Entry) map[string]any {
-	out := map[string]any{}
-	for _, e := range mcps {
-		if e.Name == "" {
-			continue
-		}
-		entry := buildContextServer(e)
-		if entry == nil {
-			continue
-		}
-		out[e.Name] = entry
-	}
-	return out
-}
-
-// buildContextServer renders one Zed context_server entry. Stdio specs
-// produce a flat `command`/`args`/`env` block; HTTP / SSE specs produce
-// a native `url`/`headers` block. Both shapes match Zed's current
-// `context_servers` schema (https://zed.dev/docs/ai/mcp).
-//
-// A spec's `disabled: true` maps to Zed's own `enabled: false`. Zed
-// defaults the key to true, so an enabled server gets no key at all,
-// the same convention the codex, kilo, and opencode adapters use for
-// their own `enabled` fields. The toggle is file-backed, not UI-only:
-// every variant of `ContextServerSettingsContent` in
-// crates/settings_content/src/project.rs carries `/// Whether the
-// context server is enabled.` over `#[serde(default = "default_true")]
-// enabled: bool`, and `context_servers` is a field of
-// `ProjectSettingsContent`, the struct `.zed/settings.json`
-// deserializes into (target-audit 2026-08-27, #641).
-//
-// zed.dev/docs/ai/mcp names none of this, which is why every earlier
-// audit missed it: the only `enabled`-family key on that page is
-// `enable_all_context_servers`, an agent-profile key rather than a
-// per-server one. The same source carries three more per-server fields
-// the docs omit (`timeout` on either transport, `oauth` on an HTTP
-// server, `remote` on stdio and extension servers); those reach the
-// file through `x-zed` rather than a top-level mapping, since no other
-// target documents a same-named field with the same meaning. `timeout`
-// is on both because the Stdio variant `#[serde(flatten)]`s
-// `ContextServerCommand`, which carries "/// Timeout for tool calls in
-// seconds. Defaults to 60 if not specified." (target-audit 2026-09-11,
-// #737).
-func buildContextServer(e spec.Entry) map[string]any {
+func buildContextServer(e spec.Entry, notes *emit.Notes) map[string]any {
 	transport, _ := e.Meta["type"].(string)
 	if transport == "" {
 		transport = "stdio"
@@ -324,6 +281,16 @@ func buildContextServer(e spec.Entry) map[string]any {
 	}
 	var keys []string
 	emit.MergeCustomTargetMeta(out, &keys, e.Meta, target, mcpBuiltKeys...)
+
+	if _, native := out["timeout"]; !native {
+		const maxTimeoutSeconds = 600
+		if ms, ok := emit.WholeNumber(e.Meta["timeout"]); ok && ms > maxTimeoutSeconds*1000 {
+			out["timeout"] = maxTimeoutSeconds
+			notes.Project(fmt.Sprintf("zed: MCP %s timeout %d ms is capped at %d s", e.Name, ms, maxTimeoutSeconds))
+		} else if timeout, ok := notes.MCPTimeoutSeconds(target, e, false); ok {
+			out["timeout"] = timeout
+		}
+	}
 
 	return out
 }

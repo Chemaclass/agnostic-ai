@@ -81,7 +81,7 @@ Servers are merged into `.devin/mcp_config.json` under `mcpServers`, which [Devi
 - Both accept `disabled`, also toggled by `devin mcp enable|disable` (see [`disabled` support by target](@/docs/spec-format/mcps-reference.md#disabled-support-by-target)).
 - Both accept `disabledTools`, a list of tool names Devin hides from the agent and rejects at call time.
 - A `type: ws` spec writes no server and gets a sync note. Devin remote servers use only `http` and `sse`.
-- Cascade's personal file `~/.codeium/windsurf/mcp_config.json` is not written, since agnostic-ai writes project files only.
+- Home sync writes Devin CLI's personal `~/.config/devin/mcp_config.json` (or its XDG or Windows equivalent). This is separate from Cascade's legacy personal file.
 
 ### Hooks
 

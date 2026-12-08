@@ -129,7 +129,7 @@ Rule frontmatter keeps `description`, `alwaysApply`, `trigger`, `glob`, and `pat
 | File matching | `trigger: glob` plus `glob`, or `paths` |
 
 - `trigger` wins over `alwaysApply`.
-- A scoped rule gets `paths` covering the scope folder and file patterns, and no other activation fields.
+- A scoped rule gets `paths` covering the scope folder and file patterns. Home sync rejects conditional rules that would otherwise become always active in `~/.qoder/AGENTS.md`.
 - Validation rejects selectors sync cannot keep.
 
 A manual release rule:
