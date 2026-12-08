@@ -239,6 +239,26 @@ func projectSlug(root string) string {
 	return s
 }
 
+// writeRuleMeta is writeRule for a rule that also has a description or
+// globs, as a rule sync inlined into a shared instructions file does.
+func writeRuleMeta(path, name, description string, globs []string, body string) error {
+	if description == "" && len(globs) == 0 {
+		return writeRule(path, name, body)
+	}
+	fm := "---\nname: " + name + "\n"
+	if description != "" {
+		fm += yamlFrontmatterLine("description", description)
+	}
+	if len(globs) != 0 {
+		fm += yamlInlineRuleGlobs(globs)
+	}
+	fm += "---\n\n"
+	if err := importWriteMarkdownCarrying(path, []byte(fm+body+"\n"), 0o644, importCarrying([]string{"name", "description", "globs"})); err != nil {
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	return nil
+}
+
 func writeRule(path, name, body string) error {
 	fm := fmt.Sprintf("---\nname: %s\n---\n\n", name)
 	if err := importWriteMarkdownCarrying(path, []byte(fm+body+"\n"), 0o644, importCarrying([]string{"name"})); err != nil {

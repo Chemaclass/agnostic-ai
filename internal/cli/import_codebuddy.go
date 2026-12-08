@@ -186,7 +186,7 @@ func importCodebuddyInstructions(root, main, dir string, explicit bool, src conf
 			continue
 		}
 		for _, s := range sections {
-			if err := writeScopedRule(importSourcePath(root, src.Rules), dedupSlug(used, sectionRuleName(names, f.globs, s.slug)), f.globs, s.body); err != nil {
+			if err := writeSectionRule(importSourcePath(root, src.Rules), dedupSlug(used, sectionRuleName(names, f.globs, s.slug)), f.globs, s); err != nil {
 				return err
 			}
 		}

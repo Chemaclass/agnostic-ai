@@ -133,7 +133,7 @@ func TestImport_H2LinesInsideCodeAndHTMLStayInTheirRule(t *testing.T) {
 }
 
 func TestSplitH2Sections_WrapperAfterAnOpenBlockStartsItsSection(t *testing.T) {
-	doc := "## Rules\n\n### alpha\n\n<!-- source: .agnostic-ai/rules/alpha.md body-lines: 3 -->\n<?php declare(strict_types=1);\n\n\n" +
+	doc := "## Rules\n\n### alpha\n\n<!-- source: .agnostic-ai/rules/alpha rule.md body-lines: 3 -->\n<?php declare(strict_types=1);\n\n\n" +
 		"## Agents\n\n### reviewer\n\n<!-- source: .agnostic-ai/agents/reviewer.md body-lines: 3 -->\n<!-- draft\n\n\n" +
 		"## Skills\n\nNo native skill execution. Reference only; invoke by reading the source file.\n\n" +
 		"### tidy\n\n<!-- source: .agnostic-ai/skills/tidy/SKILL.md -->\nSource: `.agnostic-ai/skills/tidy/SKILL.md`\n"
@@ -149,16 +149,16 @@ func TestSplitH2Sections_WrapperAfterAnOpenBlockStartsItsSection(t *testing.T) {
 
 func TestSplitSectionSource_DropsInlineScopeLine(t *testing.T) {
 	t.Parallel()
-	body, shift := splitSectionSource("<!-- source: rules/js.md headings: +3 scope: 1 -->\nApplies to: `resources/js/**`, `app/*.ts`\n\n_Desc._\n\n#### Title\n")
-	if shift != 3 || body != "_Desc._\n\n#### Title\n" {
-		t.Errorf("got shift %d, body %q", shift, body)
+	body, shift, globs := splitSectionSource("<!-- source: rules/js.md headings: +3 scope: 1 -->\nApplies to: `resources/js/**`, `app/*.ts`\n\n_Desc._\n\n#### Title\n")
+	if shift != 3 || body != "_Desc._\n\n#### Title\n" || !slices.Equal(globs, []string{"resources/js/**", "app/*.ts"}) {
+		t.Errorf("got shift %d, body %q, globs %q", shift, body, globs)
 	}
-	body, _ = splitSectionSource("<!-- source: rules/x.md scope: 1 body-lines: 4 -->\nApplies to: `a/**`\n\ntext\n")
+	body, _, _ = splitSectionSource("<!-- source: rules/x.md scope: 1 body-lines: 4 -->\nApplies to: `a/**`\n\ntext\n")
 	if body != "text\n" {
 		t.Errorf("marked section with body-lines: %q", body)
 	}
-	body, _ = splitSectionSource("<!-- source: rules/x.md -->\nApplies to: `src/**`\n\ntext\n")
-	if body != "Applies to: `src/**`\n\ntext\n" {
-		t.Errorf("an unmarked body line was dropped: %q", body)
+	body, _, globs = splitSectionSource("<!-- source: rules/x.md -->\nApplies to: `src/**`\n\ntext\n")
+	if body != "Applies to: `src/**`\n\ntext\n" || len(globs) != 0 {
+		t.Errorf("an unmarked body line was dropped or read as globs: %q, %q", body, globs)
 	}
 }

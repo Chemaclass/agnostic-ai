@@ -2,9 +2,12 @@ package cli
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 // yamlFrontmatterLine renders a `key: value` frontmatter line whose value
@@ -39,4 +42,13 @@ func encodeYAMLScalarStyled(value string, style yaml.Style) string {
 	_ = enc.Encode(scalar)
 	_ = enc.Close()
 	return strings.TrimRight(b.String(), "\n")
+}
+
+func yamlInlineRuleGlobs(globs []string) string {
+	joined := strings.Join(globs, ", ")
+	if slices.Equal(spec.GlobList(joined), globs) {
+		return yamlFrontmatterLine("globs", joined)
+	}
+	data, _ := yaml.Marshal(map[string][]string{"globs": globs})
+	return string(data)
 }

@@ -58,7 +58,7 @@ func importInlinedEntryPointRules(root, source string, cfg *config.Config) error
 		if err := importMkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return fmt.Errorf("%s: %w", filepath.Dir(path), err)
 		}
-		if err := writeRule(path, c.slug, c.body); err != nil {
+		if err := writeRuleMeta(path, c.slug, c.description, c.globs, c.body); err != nil {
 			return err
 		}
 		count++
