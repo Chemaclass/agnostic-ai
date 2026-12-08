@@ -24,7 +24,7 @@ func TestSyncUser_NotesAgentFieldsTheTargetDoesNotWrite(t *testing.T) {
 
 func TestSyncUser_PrintsQwensOwnAgentNoteOnce(t *testing.T) {
 	_, source := userAgentTestHome(t)
-	writeFile(t, filepath.Join(source, "agents", "reviewer.md"), "---\nname: reviewer\ndescription: Review code\npermissionMode: plan\neffort: high\n---\nReview carefully.\n")
+	writeFile(t, filepath.Join(source, "agents", "reviewer.md"), "---\nname: reviewer\ndescription: Review code\npermissionMode: acceptEdits\neffort: high\n---\nReview carefully.\n")
 
 	out, warnings, err := runUserAgentTest("--only", "qwen", "--dry-run")
 	if err != nil {

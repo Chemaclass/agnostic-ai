@@ -123,9 +123,18 @@ func TestSyncUser_ClineHookConflictKeepsNativeScript(t *testing.T) {
 	}
 }
 
-func TestSyncUser_ClineHooksDoNotClaimUserImportSupport(t *testing.T) {
-	userAgentTestHome(t)
-	if _, _, err := runImportUserTest("cline"); err == nil {
-		t.Fatal("user-level hook directory falsely made Cline importable")
+func TestImportUser_ClineLeavesNativeHooksUntouched(t *testing.T) {
+	home, source := userAgentTestHome(t)
+	path := filepath.Join(home, ".cline", "hooks", "PreToolUse")
+	const manual = "#!/bin/sh\necho guard\n"
+	writeFile(t, path, manual)
+	if _, _, err := runImportUserTest("cline"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(source, "hooks")); !os.IsNotExist(err) {
+		t.Errorf("Cline import claimed native hooks: %v", err)
+	}
+	if got := readFile(t, path); got != manual {
+		t.Errorf("Cline import changed the native hook: %s", got)
 	}
 }
