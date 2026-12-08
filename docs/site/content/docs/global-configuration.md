@@ -91,6 +91,7 @@ User specs never merge with project specs. When both exist, each tool decides wh
 <summary>Details: what is unsupported</summary>
 
 - Nested rules, and rules with scope, path, glob, or target conditions.
+- Qoder home rules with `alwaysApply: false` or a conditional `x-qoder.trigger`. A native trigger takes precedence when both fields are set.
 - Commands, except for Trae. Other targets warn and skip command specs.
 - Inheritance, and merging with project specs.
 - Settings `permissions` rule lists, except for Claude Code and CodeBuddy Code.

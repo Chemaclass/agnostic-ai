@@ -642,7 +642,8 @@ func userRuleConditional(rule spec.Entry, targets []string) bool {
 		return true
 	}
 	return slices.ContainsFunc(targets, func(target string) bool {
-		return hasUserRuleCondition(adapters.ResolveMeta(rule.Meta, target))
+		return hasUserRuleCondition(adapters.ResolveMeta(rule.Meta, target)) ||
+			target == "qoder" && !adapters.AlwaysOnRule(target, rule)
 	})
 }
 
