@@ -92,6 +92,7 @@ func kitSinkBundle() spec.Bundle {
 		{Kind: spec.KindSkill, Name: "dos", Path: "skills/dos/SKILL.md", Body: "dos skill body"},
 		{Kind: spec.KindSkill, Name: "tres", Path: "skills/tres/SKILL.md", Body: "tres skill body"},
 		{Kind: spec.KindHook, Name: "fmt-go", Meta: map[string]any{"event": "PostToolUse", "matcher": "developer__shell", "command": "gofmt -w", "timeout": 10}},
+		{Kind: spec.KindMCP, Name: "docs", Meta: map[string]any{"command": "docs-mcp", "args": []any{"--offline"}, "cwd": "${PLUGIN_ROOT}"}},
 	}
 	return spec.NewBundle(entries)
 }

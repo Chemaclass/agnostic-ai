@@ -43,15 +43,16 @@ Rules go to `<scope>/.devin/rules/<name>.md`. [Devin Local shares the CLI's form
 
 ### Rule activation
 
-A rule gets a `trigger` frontmatter key when it sets `alwaysApply: false`, or sets `globs` other than a catch-all such as `**/*` without `alwaysApply`.
+Individual rule files set a `trigger` in frontmatter.
 
 | Rule has | Trigger written |
 | --- | --- |
-| `globs` | `trigger: glob` (plus the pattern as written) |
-| `description` alone | `trigger: model_decision` |
-| neither | `trigger: manual` |
+| `alwaysApply: true`, or no `alwaysApply` and no scoped globs | `trigger: always_on` |
+| Scoped `globs` with `alwaysApply` false or unset | `trigger: glob` (plus the globs as written) |
+| `alwaysApply: false` and a `description` | `trigger: model_decision` |
+| `alwaysApply: false` alone | `trigger: manual` |
 
-An always-on rule has no frontmatter. Devin treats a file without frontmatter as always-on and adds its body to every message, so a `description` would do nothing. Devin's fifth value, `agent`, has no portable counterpart, so sync never writes it.
+Devin loads an `always_on` rule in every session. When the rule already appears in the shared `AGENTS.md`, sync skips the individual file. Devin's `agent` mode has no portable counterpart.
 
 ### Skills
 
@@ -80,7 +81,7 @@ Servers are merged into `.devin/mcp_config.json` under `mcpServers`, which [Devi
 - Both accept `disabled`, also toggled by `devin mcp enable|disable` (see [`disabled` support by target](@/docs/spec-format/mcps-reference.md#disabled-support-by-target)).
 - Both accept `disabledTools`, a list of tool names Devin hides from the agent and rejects at call time.
 - A `type: ws` spec writes no server and gets a sync note. Devin remote servers use only `http` and `sse`.
-- Cascade's personal file `~/.codeium/windsurf/mcp_config.json` is not written, since agnostic-ai writes project files only.
+- Home sync writes Devin CLI's personal `~/.config/devin/mcp_config.json` (or its XDG or Windows equivalent). This is separate from Cascade's legacy personal file.
 
 ### Hooks
 

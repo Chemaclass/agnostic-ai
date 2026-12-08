@@ -182,5 +182,5 @@ func (Adapter) UserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[
 	notes := emit.FirstNotes(collectors)
 	mcps = notes.DropMCPDisabled(target, mcps, "a disabled server is left out of ~/.augment/settings.json, which has no per-server disable key")
 	mcps = notes.DropMCPWebSocket(target, mcps, mcpWebSocketGapReason)
-	return notes.BuildMCPServersMap(mcps, emit.MCPSchemaServersMap)
+	return notes.BuildMCPServersMap(mcps, emit.MCPSchemaServersMap, emit.WithMCPStdioCWD())
 }

@@ -51,6 +51,7 @@ On a Junie build that supports standalone agents, have the ACP client pass `--ag
 
 ### Skills
 
+- Junie accepts skill names up to 64 characters. Project and user sync refuse longer names and report the source file.
 - Bundled files are copied as they are. A flat file never loads as a skill.
 - Junie CLI also loads `.agents/skills/` in a trusted project ([agent-skills](https://junie.jetbrains.com/docs/agent-skills.html)). Another tool that writes it gives Junie a harmless second copy.
 
@@ -62,6 +63,7 @@ On a Junie build that supports standalone agents, have the ACP client pass `--ag
 - Junie defaults to 60000 ms and accepts 1000 through 3600000 ms ([request timeout](https://junie.jetbrains.com/docs/junie-cli-mcp-configuration.html#request-timeout)). It ignores a value outside that range and uses 60 seconds. `lint` warns (LINT059) and sync prints a note for a value above 3600000.
 - A remote server's `oauth` object keeps its `clientId` and `callbackPort` (an integer from 1 to 65535, for a provider that needs a fixed redirect port). `x-junie.oauth` replaces the portable object. Other `oauth` keys are left out. A `callbackPort` outside the range stops sync with an error, and `oauth` on a stdio server gets a sync note ([OAuth callback port](https://junie.jetbrains.com/docs/junie-cli-mcp-configuration.html)). Import reads `oauth` back.
 - `disabled` and `description` are dropped with a sync note. See [`disabled` support by target](@/docs/spec-format/mcps-reference.md#disabled-support-by-target).
+- Home sync uses `~/.junie/mcp/mcp.json`. These servers belong to Junie. Home sync skips disabled servers. An ACP client can also supply its own servers.
 - Junie enables imported servers by default. Disable one with `/mcp`, then **→ Disable**.
 
 ### Settings

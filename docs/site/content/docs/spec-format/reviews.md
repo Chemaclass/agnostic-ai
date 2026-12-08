@@ -16,6 +16,7 @@ group = "Reference"
 | [Cursor](@/docs/targets/cursor.md) (Bugbot) | `.cursor/BUGBOT.md`, and `<scope>/.cursor/BUGBOT.md` for scoped specs |
 | [Codex](@/docs/targets/codex.md) (code review) | a `## Code Review Rules` section of the root or scoped `AGENTS.md` |
 | [Ellipsis](@/docs/targets/ellipsis.md) (code review) | one reviewer's prompt in `.ellipsis/code-review.yaml`; scoped specs become sections that apply only to changes in their directory |
+| [Factory](@/docs/targets/factory-reference.md#code-review) (Droid CI) | `.factory/skills/review-guidelines/SKILL.md` on the target branch. Scoped reviews raise a sync note |
 
 Other tools report review specs as unsupported. Goose 1.60 removed its native review command; see [legacy review guidance](@/docs/targets/goose-reference.md#reviews).
 

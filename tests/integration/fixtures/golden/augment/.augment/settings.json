@@ -26,6 +26,8 @@
   "mcpServers": {
     "augment-stdio": {
       "command": "gh-mcp",
+      "cwd": "${WORKSPACE:-/workspace}",
+      "disabled": true,
       "env": {
         "GITHUB_TOKEN": "${GITHUB_TOKEN}"
       }

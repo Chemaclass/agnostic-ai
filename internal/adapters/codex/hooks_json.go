@@ -182,12 +182,14 @@ func buildHooksJSON(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
 		matcher, _ := h.Meta["matcher"].(string)
 		timeout := hookIntMeta(h.Meta, "timeout")
 		statusMessage, _ := h.Meta["statusMessage"].(string)
+		failClosed := emit.HookBoolMeta(h.Meta, "failClosed")
 		onFailure := ""
-		if emit.HookBoolMeta(h.Meta, "failClosed") {
-			onFailure = "block"
-			if slices.Contains(noFailureBlockEvents, event) {
-				// Codex skips the whole hook when onFailure block is set here.
-				onFailure = ""
+		hookType, _ := h.Meta["type"].(string)
+		async := hookType != "mcp_tool" && emit.HookBoolMeta(h.Meta, "async")
+		if failClosed {
+			if SupportsHookFailureBlock(event, async) {
+				onFailure = "block"
+			} else {
 				asyncFailClosed++
 			}
 		}
@@ -197,7 +199,7 @@ func buildHooksJSON(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
 		// `command` at all. Routing it through the command path below
 		// would make emit.HookCommands return nothing and drop the entry
 		// silently. See #693.
-		if hookType, _ := h.Meta["type"].(string); hookType == "mcp_tool" {
+		if hookType == "mcp_tool" {
 			server, _ := h.Meta["server"].(string)
 			tool, _ := h.Meta["tool"].(string)
 			if server == "" || tool == "" {
@@ -231,12 +233,6 @@ func buildHooksJSON(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
 
 		commandWindows := specCommandWindows(h)
 		additionalContextLimit := hookIntMetaPtr(h.Meta, "additionalContextLimit")
-		async := emit.HookBoolMeta(h.Meta, "async")
-		if async && onFailure != "" {
-			// Codex limits onFailure to synchronous hooks.
-			onFailure = ""
-			asyncFailClosed++
-		}
 		for _, raw := range emit.HookCommands(h.Meta["command"]) {
 			cmd := specCommand(h, raw)
 			// A blocking spec and an async one never share a handler:
@@ -494,6 +490,11 @@ func hookIntMetaPtr(meta map[string]any, key string) *int {
 		return nil
 	}
 	return &value
+}
+
+// SupportsHookFailureBlock reports whether Codex accepts onFailure: block for the handler.
+func SupportsHookFailureBlock(event string, async bool) bool {
+	return !async && !slices.Contains(noFailureBlockEvents, event)
 }
 
 // noFailureBlockEvents are the events where Codex refuses `onFailure: "block"`

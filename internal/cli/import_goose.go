@@ -1,17 +1,22 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/goose"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -63,12 +68,13 @@ const (
 //   - `.agents/plugins/<name>/` packages contribute both components a
 //     plugin may carry: `skills/<name>/SKILL.md` folders and
 //     `hooks/hooks.json` matcher groups. See importGoosePlugins.
+//   - `outputs.goose.mcp-file` opts into reading a plugin's stdio MCP servers.
 //   - Legacy `.agents/REVIEW.md` reconstructs one portable review spec.
 //
 // Only root rules and legacy review guidance are read back. Scoped files
 // remain available for manual reuse.
 func importFromGoose(root string, src config.Sources) error {
-	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.Reviews); err != nil {
+	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.Reviews, src.MCPs); err != nil {
 		return err
 	}
 	rules, err := importGooseRules(root, importSourcePath(root, src.Rules))
@@ -87,6 +93,10 @@ func importFromGoose(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
+	mcps, err := importGooseMCP(root, src)
+	if err != nil {
+		return err
+	}
 	reviews, err := importGooseReview(root, importSourcePath(root, src.Reviews))
 	if err != nil {
 		return err
@@ -94,7 +104,91 @@ func importFromGoose(root string, src config.Sources) error {
 	if _, err := mirrorMainFile(root, gooseMainFile); err != nil {
 		return err
 	}
-	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills + pluginSkills, spec.KindHook: hooks, spec.KindReview: reviews}, "")
+	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills + pluginSkills, spec.KindHook: hooks, spec.KindReview: reviews, spec.KindMCP: mcps}, "")
+	return nil
+}
+
+func importGooseMCP(root string, src config.Sources) (int, error) {
+	path, plugin, err := goose.ProjectMCPPath(importHookConfig)
+	if err != nil || path == "" || src.MCPs == "" {
+		return 0, err
+	}
+	if !gooseEnabled(gooseSettingsLayers(root), filepath.Base(plugin)) {
+		importRunOutput().keptf("skipping MCP servers from disabled Goose plugin %s\n", plugin)
+		return 0, nil
+	}
+	manifest, err := goose.MCPExcludingManifest(root, plugin)
+	if err != nil {
+		return 0, err
+	}
+	if manifest != "" {
+		importRunOutput().keptf("skipping Goose MCP servers in %s because %s sets exclusive paths that omit it\n", path, manifest)
+		return 0, nil
+	}
+	path = filepath.Join(root, path)
+	data, err := config.ReadLinkedFile(path, root)
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	var doc struct {
+		Servers map[string]any `json:"mcpServers"`
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return 0, fmt.Errorf("parse %s: %w", path, err)
+	}
+	for _, name := range slices.Sorted(maps.Keys(doc.Servers)) {
+		server, _ := doc.Servers[name].(map[string]any)
+		command, _ := server["command"].(string)
+		if strings.TrimSpace(command) == "" {
+			return 0, fmt.Errorf("%s: Goose MCP server %q requires a command", path, name)
+		}
+		if err := validateGooseMCPFields(server); err != nil {
+			return 0, fmt.Errorf("%s: Goose MCP server %q: %w", path, name, err)
+		}
+	}
+	skip, err := skipAppliedPackMCPs(path, "mcpServers", data)
+	if err != nil {
+		return 0, err
+	}
+	maps.DeleteFunc(doc.Servers, func(name string, _ any) bool { return skip[name] })
+	return writeMCPYAMLs("goose", doc.Servers, importSourcePath(root, src.MCPs))
+}
+
+var goosePluginRootPath = regexp.MustCompile(`^\$\$\{PLUGIN_ROOT\}/[A-Za-z0-9._/-]*$`)
+
+func gooseMCPPathValue(key, value string) bool {
+	return goosePluginRootPath.MatchString(value) && !preview.CredentialKey(key) && !preview.CredentialDetected(value)
+}
+
+func validateGooseMCPFields(server map[string]any) error {
+	if raw, present := server["args"]; present {
+		args, ok := raw.([]any)
+		if !ok || slices.ContainsFunc(args, func(arg any) bool {
+			_, ok := arg.(string)
+			return !ok
+		}) {
+			return errors.New("args must be a list of strings")
+		}
+	}
+	if raw, present := server["env"]; present {
+		env, ok := raw.(map[string]any)
+		if !ok {
+			return errors.New("env must be an object with string values")
+		}
+		for _, value := range env {
+			if _, ok := value.(string); !ok {
+				return errors.New("env must be an object with string values")
+			}
+		}
+	}
+	if cwd := server["cwd"]; cwd != nil {
+		if _, ok := cwd.(string); !ok {
+			return errors.New("cwd must be a string")
+		}
+	}
 	return nil
 }
 

@@ -4,6 +4,10 @@
       "command": "x",
       "type": "stdio"
     },
+    "editor-url": {
+      "type": "http",
+      "url": "https://${env:MCP_HOST}/mcp"
+    },
     "http-server": {
       "oauth": {
         "clientId": "example-client-id"

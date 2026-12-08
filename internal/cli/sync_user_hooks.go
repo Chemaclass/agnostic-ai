@@ -16,6 +16,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/augment"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claude"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/codex"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/cursor"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/factory"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/qwen"
@@ -305,6 +306,19 @@ func (f *userHooksFile) plannedCopilotHooks(entry spec.Entry, event string, from
 	return planned, nil
 }
 
+func userCommandHookFailureBlock(target, event string, async bool) bool {
+	switch target {
+	case "claude":
+		return true
+	case "codex":
+		return codex.SupportsHookFailureBlock(event, async)
+	case "qwen":
+		return qwen.SupportsHookFailureBlock(event, "command", async)
+	default:
+		return false
+	}
+}
+
 // nativeHook renders one command of entry as the file's format writes it,
 // and plain, the same entry without the target signal.
 func (f *userHooksFile) nativeHook(entry spec.Entry, event, command string, args []string, wraps bool) (item, plain any) {
@@ -353,7 +367,7 @@ func (f *userHooksFile) nativeHook(entry spec.Entry, event, command string, args
 				commandHook[key] = value
 			}
 		}
-		if target.name == "claude" && metaTrue(entry.Meta["failClosed"]) {
+		if metaTrue(entry.Meta["failClosed"]) && userCommandHookFailureBlock(target.name, event, metaTrue(entry.Meta["async"])) {
 			commandHook["onFailure"] = "block"
 		}
 		if len(args) > 0 && !wraps {

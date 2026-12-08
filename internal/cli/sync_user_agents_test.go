@@ -17,8 +17,10 @@ func userAgentTestHome(t *testing.T) (string, string) {
 	t.Helper()
 	home := t.TempDir()
 	for _, g := range userTargets {
-		if g.rootEnv != "" {
-			t.Setenv(g.rootEnv, "")
+		for _, env := range []string{g.rootEnv, g.mcp.pathEnv, g.mcp.dirEnv} {
+			if env != "" {
+				t.Setenv(env, "")
+			}
 		}
 	}
 	t.Setenv("HOME", home)

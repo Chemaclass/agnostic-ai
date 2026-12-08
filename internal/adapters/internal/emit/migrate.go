@@ -223,7 +223,7 @@ func (s *Session) mergeJSONFile(path string, keys map[string]any, nested map[str
 			continue
 		}
 		if entries, ok := value.(entriesJSONValue); ok {
-			merged, claimed, err := s.mergeJSONEntries(path, doc, k, entries.entries)
+			merged, claimed, err := s.mergeJSONEntries(path, doc, k, entries)
 			if err != nil {
 				return err
 			}

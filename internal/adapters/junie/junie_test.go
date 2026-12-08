@@ -83,6 +83,27 @@ func TestEmit_Skill_WritesFolderNotFlatFile(t *testing.T) {
 	}
 }
 
+func TestEmit_SkillNameLimit(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	valid := strings.Repeat("a", 64)
+	skill := spec.Entry{Kind: spec.KindSkill, Name: valid, Path: "specs/skills/accepted/SKILL.md", Body: "Check code."}
+	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{skill}), &config.Config{}, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".junie", "skills", valid, "SKILL.md")); err != nil {
+		t.Errorf("64-character skill was not written: %v", err)
+	}
+	skill.Name += "a"
+	skill.Path = "specs/skills/refused/SKILL.md"
+	err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{skill}), &config.Config{}, false)
+	if err == nil || !strings.Contains(err.Error(), "64 characters") || !strings.Contains(err.Error(), skill.Path) {
+		t.Errorf("expected a Junie size error naming the source, got %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".junie", "skills", skill.Name, "SKILL.md")); !os.IsNotExist(err) {
+		t.Errorf("65-character skill was written: %v", err)
+	}
+}
+
 // TestEmit_SkillsDirOverride_WritesToCustomDir confirms
 // outputs.junie.skills-dir redirects the folder-per-skill output,
 // consistent with every other emit.OutputSkillsDir consumer.

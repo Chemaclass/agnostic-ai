@@ -37,7 +37,11 @@ func TestSync_AgentHooksAndPermissionModeAreWrittenOrNoted(t *testing.T) {
 				writeFile(t, filepath.Join(dir, ".agnostic-ai", "agents", "guard.md"), "---\nname: guard\ndescription: Guards the shell.\n"+f.frontmatter+"---\n\nGuard.\n")
 				mustSync(t)
 
-				written := outputContains(t, dir, f.written)
+				field := f.written
+				if target == "qwen" && f.field == "permissionMode" {
+					field = "approvalMode: plan"
+				}
+				written := outputContains(t, dir, field)
 				noted := strings.Contains(notes.String(), "`"+f.field+"` on 1 agent has no effect on "+target+" (")
 				if wantNote := !written || verbatim[target+"/"+f.field]; noted != wantNote {
 					t.Errorf("%s: written=%v noted=%v; notes:\n%s", f.field, written, noted, notes)
@@ -80,8 +84,8 @@ func outputContains(t *testing.T, root, needle string) bool {
 // Qwen's permissionMode note must come from its own agent writer.
 func TestSyncUser_NotesQwenAgentPermissionMode(t *testing.T) {
 	_, source := userAgentTestHome(t)
-	writeFile(t, filepath.Join(source, "agents", "guard.md"), "---\nname: guard\ndescription: Guards the shell.\npermissionMode: plan\n---\n\nGuard.\n")
-	writeFile(t, filepath.Join(source, "agents", "watch.md"), "---\nname: watch\ndescription: Watches the shell.\npermissionMode: plan\n---\n\nWatch.\n")
+	writeFile(t, filepath.Join(source, "agents", "guard.md"), "---\nname: guard\ndescription: Guards the shell.\npermissionMode: acceptEdits\n---\n\nGuard.\n")
+	writeFile(t, filepath.Join(source, "agents", "watch.md"), "---\nname: watch\ndescription: Watches the shell.\npermissionMode: acceptEdits\n---\n\nWatch.\n")
 	_, errOut, err := runUserAgentTest("--only", "qwen")
 	if err != nil {
 		t.Fatalf("sync --scope user: %v", err)

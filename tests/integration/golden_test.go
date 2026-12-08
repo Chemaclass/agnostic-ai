@@ -108,6 +108,9 @@ func runGolden(t *testing.T, target string) {
 	if target == "grok" {
 		config += "gitignore:\n  enabled: true\n  commit: [grok:instructions]\n"
 	}
+	if target == "goose" {
+		config += "outputs:\n  goose:\n    mcp-file: .agents/plugins/agnostic-ai/.mcp.json\n"
+	}
 	if target == "kimi" {
 		config += "outputs:\n  kimi:\n    conf-file: kimi-profile/config.toml\n"
 	}

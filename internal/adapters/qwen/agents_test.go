@@ -127,3 +127,24 @@ func TestEmitAgents_NotesAgentHookEventQwenSkips(t *testing.T) {
 		}
 	}
 }
+
+func TestEmitAgents_WritesPlanUnlessNativeModeIsSet(t *testing.T) {
+	testutil.TempCwd(t)
+	agents := []spec.Entry{
+		{Kind: spec.KindAgent, Name: "planner", Meta: map[string]any{"permissionMode": "plan"}},
+		{Kind: spec.KindAgent, Name: "native-mode", Meta: map[string]any{"permissionMode": "plan", "x-qwen": map[string]any{"approvalMode": "default"}}},
+		{Kind: spec.KindAgent, Name: "native-alias", Meta: map[string]any{"permissionMode": "plan", "x-qwen": map[string]any{"permissionMode": "default"}}},
+	}
+	if err := New().EmitAgents(emit.NewSession(), agents, ".qwen/agents", false); err != nil {
+		t.Fatal(err)
+	}
+	for i, field := range []string{"approvalMode: plan", "approvalMode: default", "permissionMode: default"} {
+		data, err := os.ReadFile(".qwen/agents/" + agents[i].Name + ".md")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(data), field) || i != 0 && strings.Contains(string(data), "approvalMode: plan") {
+			t.Errorf("%s: expected %q, got %s", agents[i].Name, field, data)
+		}
+	}
+}

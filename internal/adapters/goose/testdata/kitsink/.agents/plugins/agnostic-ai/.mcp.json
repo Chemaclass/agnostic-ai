@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "docs": {
+      "args": [
+        "--offline"
+      ],
+      "command": "docs-mcp",
+      "cwd": "${PLUGIN_ROOT}"
+    }
+  }
+}

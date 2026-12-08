@@ -1,0 +1,4 @@
+name: copilot-editor-url
+targets: [copilot]
+type: http
+url: https://${MCP_HOST}/mcp

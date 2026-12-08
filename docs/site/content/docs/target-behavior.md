@@ -107,6 +107,8 @@ See each [spec reference](@/docs/spec-format/_index.md). [`on-unsupported`](@/do
 
 For dependencies and services in remote sessions, see [environment files and UI settings by tool](@/docs/spec-format/environments.md).
 
+Factory CI reads root review guidance from the trusted base commit. Goose project MCP output is opt-in and writes stdio servers to a project Open Plugin. [Factory reviews](@/docs/targets/factory-reference.md#code-review) [Goose MCP](@/docs/targets/goose-reference.md#mcp)
+
 ### Shared skills and agent discovery
 
 - Many targets share `.agents/skills/`; sync writes identical folders once.

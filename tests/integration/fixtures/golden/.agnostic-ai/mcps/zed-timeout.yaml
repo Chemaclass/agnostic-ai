@@ -1,0 +1,5 @@
+name: zed-timeout
+targets: [zed]
+type: http
+url: https://audit.invalid/mcp
+timeout: 15000

@@ -338,10 +338,9 @@ func emitCommands(sess *emit.Session, commands []spec.Entry, dir string, dryRun 
 const mcpServersKey = "mcpServers"
 
 func emitSettings(sess *emit.Session, mcps, hooks, settings []spec.Entry, path string, dryRun bool) error {
-	mcps = sess.Notes().StripMCPDisabled(target, mcps, mcpDisabledNoOpReason)
 	mcps = sess.Notes().DropMCPWebSocket(target, mcps, mcpWebSocketGapReason)
 	keys := map[string]any{}
-	if servers := sess.Notes().BuildMCPServersMap(mcps, emit.MCPSchemaServersMap); servers != nil {
+	if servers := sess.Notes().BuildMCPServersMap(mcps, emit.MCPSchemaServersMap, emit.WithMCPStdioCWD()); servers != nil {
 		keys[mcpServersKey] = servers
 	}
 	if block := buildHooksBlock(hooks, sess.Notes()); block != nil {
@@ -376,12 +375,6 @@ func emitSettings(sess *emit.Session, mcps, hooks, settings []spec.Entry, path s
 	emit.MergeEntriesOf(keys, mcpServersKey)
 	return sess.MergeJSONFile(path, keys, dryRun)
 }
-
-// mcpDisabledNoOpReason explains, in the flushed coverage note, why
-// `disabled: true` on an MCP spec never reaches `.augment/settings.json`:
-// no per-server disable key is documented there (see the package doc),
-// the same choice claude.go and qoder.go make for their own MCP files.
-const mcpDisabledNoOpReason = "no confirmed per-server disable key in .augment/settings.json; use auggie mcp remove to drop the entry instead"
 
 // mcpWebSocketGapReason explains, in the flushed coverage note, why a
 // `type: ws` MCP spec never reaches `.augment/settings.json`. Augment

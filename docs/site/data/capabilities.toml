@@ -212,7 +212,7 @@ statuses = ["native", "native", "native", "native", "source", "no", "no", "no", 
 id = "factory"
 name = "Factory"
 href = "@/docs/targets/factory.md"
-statuses = ["native", "native", "native", "native", "native", "native", "native", "no", "no", "no"]
+statuses = ["native", "native", "native", "native", "native", "native", "native", "native", "no", "no"]
 
 [[targets]]
 id = "kilo"
@@ -230,7 +230,10 @@ statuses = ["no", "no", "native", "no", "no", "no", "no", "no", "no", "no"]
 id = "goose"
 name = "Goose"
 href = "@/docs/targets/goose.md"
-statuses = ["native", "native", "native", "native", "no", "no", "no", "no", "no", "no"]
+statuses = ["native", "native", "native", "native", "opt-in", "no", "no", "no", "no", "no"]
+opt_in_href = "@/docs/targets/goose-reference.md"
+opt_in_anchor = "mcp"
+opt_in = { mcp = "outputs.goose.mcp-file" }
 
 [[targets]]
 id = "augment"

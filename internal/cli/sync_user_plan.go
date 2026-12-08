@@ -22,6 +22,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/augment"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codebuddy"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codex"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/junie"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -551,6 +552,11 @@ func (p *userPlan) planSkills(target string, g userTarget) error {
 	if err != nil {
 		return err
 	}
+	if target == "junie" {
+		if err := junie.ValidateSkillNames(skills); err != nil {
+			return err
+		}
+	}
 	dir := g.path(home, g.skills)
 	adapters.NoteDroppedSkillFields(target, skills, sharedUserSkillsDir(home, dir), p.notes)
 	if err := adapters.NoteManualOnlySkillDrops(target, b.Skills, sharedUserSkillsDir(home, dir), p.notes); err != nil {
@@ -643,6 +649,9 @@ func (p *userPlan) planJSONHooks(target string, g userTarget) error {
 	b, old, next := p.bundle, p.old, &p.next
 	next.Hooks[target] = map[string][]any{}
 	path := g.path(p.home, g.hooks)
+	if g.hooksFormat == "antigravity" {
+		b.Hooks = slices.DeleteFunc(slices.Clone(b.Hooks), func(h spec.Entry) bool { return !explicitAntigravityHomeHook(h) })
+	}
 	hooks := adapters.TargetHooksForEmit(target, b.HooksFor(target), p.notes)
 	if target == "codebuddy" {
 		if err := codebuddy.ValidateUserHooks(hooks); err != nil {
@@ -666,6 +675,9 @@ func (p *userPlan) planJSONHooks(target string, g userTarget) error {
 	}
 	if err := adapters.ReportHookProjectRoot(target, hooks, p.onUnsupported, true, p.notes); err != nil {
 		return err
+	}
+	if g.hooksFormat == "antigravity" {
+		return p.planAntigravityHooks(path, scriptsDir, hooks)
 	}
 	hookTarget := userHookTarget{notes: p.notes, name: target, mode: g.hookTarget, args: g.hookArgs, foldArgs: g.hookFoldArgs, timeout: g.hookTimeout, specHooks: len(hooks), keepTarget: keepTarget, ownFile: g.hooks != g.settings.path && g.hooks != g.mcp.path, scriptsDir: scriptsDir, goos: p.platform}
 	if !strings.HasSuffix(g.hooksFormat, "-toml") {
@@ -1175,16 +1187,12 @@ func (p *userPlan) planMCP(target string, g userTarget) error {
 		mcps = nil
 	}
 	if moved := old.MCPPaths[target]; moved != "" && moved != path {
-		m, err := mergeUserMCP(moved, g.mcp, p.baseFor(moved), target, nil, previous, p.notes)
-		if err != nil {
-			return err
-		}
-		if err := p.placeEdit(moved, m, g.mcp.fileMode()); err != nil {
+		if _, err := p.planMCPEdit(moved, target, g.mcp, nil, previous); err != nil {
 			return err
 		}
 		previous = nil
 	}
-	m, err := mergeUserMCP(path, g.mcp, p.baseFor(path), target, mcps, previous, p.notes)
+	m, err := p.planMCPEdit(path, target, g.mcp, mcps, previous)
 	if err != nil {
 		return err
 	}
@@ -1192,7 +1200,28 @@ func (p *userPlan) planMCP(target string, g userTarget) error {
 		p.next.MCP[target] = m.owned
 		p.next.MCPPaths[target] = path
 	}
-	return p.placeEdit(path, m, g.mcp.fileMode())
+	return nil
+}
+
+func (p *userPlan) planMCPEdit(path, target string, file userMCPFile, mcps []spec.Entry, previous map[string]any) (userSettingsMerge, error) {
+	base := p.baseFor(path)
+	var snapshot *diskSnapshot
+	if file.guardRead && base == nil {
+		var err error
+		snapshot, err = snapshotFile(path)
+		if err != nil {
+			return userSettingsMerge{}, err
+		}
+		base = snapshot.data
+		if snapshot.absent {
+			base = []byte{}
+		}
+	}
+	merge, err := mergeUserMCP(path, file, base, target, mcps, previous, p.notes)
+	if err != nil {
+		return userSettingsMerge{}, err
+	}
+	return merge, p.placeEditFromSnapshot(path, merge, file.fileMode(), snapshot)
 }
 
 // finalize drops user files left empty, then settles the owned file

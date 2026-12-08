@@ -25,6 +25,8 @@
 // `skills/` folder that contains SKILL.md."
 // Scoped skills emit at `<scope>/.factory/skills/<name>/SKILL.md`.
 // An explicit skills-dir override applies beneath each scope.
+// Droid CI reads repository review guidance at
+// `.factory/skills/review-guidelines/SKILL.md` on the target branch.
 //
 // `tools` is translated, not passed through. Droid CLI's tool IDs are
 // its own vocabulary and "Arrays must use valid IDs from this table or
@@ -184,7 +186,7 @@ var caps = emit.Capabilities{
 	// KindRule is declared even though this adapter never writes a
 	// rules file itself: Droid CLI reads project rules exclusively
 	// from the shared AGENTS.md entry-point sync writes centrally.
-	Supports: []spec.Kind{spec.KindRule, spec.KindAgent, spec.KindSkill, spec.KindMCP, spec.KindHook, spec.KindCommand, spec.KindSettings},
+	Supports: []spec.Kind{spec.KindRule, spec.KindAgent, spec.KindSkill, spec.KindMCP, spec.KindHook, spec.KindCommand, spec.KindSettings, spec.KindReview},
 	// effort: frontmatter_policy.go notes the values outside the enum.
 	AgentFields:    []string{"effort", "mcpServers"},
 	AgentReadonly:  true,
@@ -247,6 +249,9 @@ func (Adapter) ForeignClaudeModels() []string { return caps.ForeignClaudeModels 
 // by `sync`, not here.
 func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
 	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported, sess); err != nil {
+		return err
+	}
+	if err := emitReviews(sess, b, cfg, dryRun); err != nil {
 		return err
 	}
 	b = emit.WithoutForeignClaudeModels(caps, b)

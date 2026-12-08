@@ -8,6 +8,12 @@
         "list_issues",
         "create_issue"
       ],
+      "oauth": {
+        "authUrl": "https://audit.invalid/auth",
+        "clientId": "audit-client",
+        "tokenUrl": "https://audit.invalid/token"
+      },
+      "transport": "sse",
       "url": "https://example.test/mcp"
     },
     "stdio-server": {

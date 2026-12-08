@@ -8,7 +8,10 @@ import (
 )
 
 // entriesJSONValue is an object merge value merged entry by entry.
-type entriesJSONValue struct{ entries map[string]any }
+type entriesJSONValue struct {
+	entries        map[string]any
+	protectUnowned bool
+}
 
 // MergeJSONEntries, as an object value in a merge, merges its entries
 // by name into the object already in the file instead of replacing the
@@ -18,6 +21,11 @@ type entriesJSONValue struct{ entries map[string]any }
 // such as MCP servers (#1552).
 func MergeJSONEntries(entries map[string]any) any {
 	return entriesJSONValue{entries: entries}
+}
+
+// MergeJSONEntriesProtectingUnowned refuses to replace a different user-owned entry.
+func MergeJSONEntriesProtectingUnowned(entries map[string]any) any {
+	return entriesJSONValue{entries: entries, protectUnowned: true}
 }
 
 // MergeEntriesOf marks keys[key], when it is an object, to merge entry
@@ -71,12 +79,18 @@ func unchangedSince(prior []MergedKey, keyPath []string, raw json.RawMessage) bo
 // holds goes while it is unchanged. A spec entry that replaces one the
 // user wrote is noted. An entry JSON cannot encode, such as one holding a
 // YAML .nan, fails the merge instead of being left out.
-func (s *Session) mergeJSONEntries(path string, doc *OrderedJSON, key string, entries map[string]any) (*OrderedJSON, [][]string, error) {
+func (s *Session) mergeJSONEntries(path string, doc *OrderedJSON, key string, incoming entriesJSONValue) (*OrderedJSON, [][]string, error) {
 	prior := priorMergedKeys(path)
+	entries := incoming.entries
 	merged := NewOrderedJSON()
 	raw, found := doc.Get(key)
-	if found && json.Unmarshal(raw, merged) != nil {
-		merged = NewOrderedJSON()
+	if found {
+		if err := json.Unmarshal(raw, merged); err != nil {
+			if incoming.protectUnowned {
+				return nil, nil, fmt.Errorf("parse %s key %s: %w", path, key, err)
+			}
+			merged = NewOrderedJSON()
+		}
 	}
 	wholeOwned := found && unchangedSince(prior, []string{key}, raw)
 	for _, name := range merged.Keys() {
@@ -92,11 +106,16 @@ func (s *Session) mergeJSONEntries(path string, doc *OrderedJSON, key string, en
 	claimed := make([][]string, 0, len(names))
 	for _, name := range names {
 		entryPath := []string{key, name}
-		if entryRaw, had := merged.Get(name); had && !s.IsCapturing() {
-			_, synced := priorClaim(prior, entryPath)
-			_, wholeClaim := priorClaim(prior, []string{key})
-			if !synced && !wholeClaim && !sameJSONValue(entryRaw, entries[name]) {
-				s.Notes().Warnf("%s: the %q entry under %s comes from a spec now and replaces the one already there\n", path, name, key)
+		if entryRaw, had := merged.Get(name); had {
+			if incoming.protectUnowned && !wholeOwned && !unchangedSince(prior, entryPath, entryRaw) && !sameJSONValue(entryRaw, entries[name]) {
+				return nil, nil, fmt.Errorf("%s: refusing to replace user-owned %s entry %q; rename the spec or move the existing entry", path, key, name)
+			}
+			if !s.IsCapturing() {
+				_, synced := priorClaim(prior, entryPath)
+				_, wholeClaim := priorClaim(prior, []string{key})
+				if !synced && !wholeClaim && !sameJSONValue(entryRaw, entries[name]) {
+					s.Notes().Warnf("%s: the %q entry under %s comes from a spec now and replaces the one already there\n", path, name, key)
+				}
 			}
 		}
 		if err := merged.Set(name, entries[name]); err != nil {
@@ -127,7 +146,7 @@ func (s *Session) MergeJSONEntriesInto(path string, doc *OrderedJSON, key string
 			}
 		}
 	}
-	merged, _, err := s.mergeJSONEntries(path, doc, key, entries)
+	merged, _, err := s.mergeJSONEntries(path, doc, key, entriesJSONValue{entries: entries})
 	return merged, err
 }
 

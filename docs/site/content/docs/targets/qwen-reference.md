@@ -27,7 +27,7 @@ Start with the [Qwen Code setup](@/docs/targets/qwen.md).
 - Portable tool names map to Qwen names. Use `x-qwen.tools` for an explicit native list.
 - `readonly: true` gives `disallowedTools: [write_file, edit, notebook_edit]`. The agent cannot write files, but shell stays allowed. An explicit `x-qwen.disallowedTools` wins.
 - Import reads that exact list back as `readonly: true` and keeps any other blocklist under `x-qwen`.
-- Native fields such as `approvalMode` and record-valued `mcpServers` belong under `x-qwen`.
+- Portable `permissionMode: plan` writes `approvalMode: plan`. An explicit native `approvalMode` or `permissionMode` in `x-qwen` wins. Other native fields such as record-valued `mcpServers` also belong under `x-qwen`.
 
 ### Skills
 

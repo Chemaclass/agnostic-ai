@@ -21,7 +21,7 @@ type TOMLValue struct {
 }
 
 func (s *Session) MergeTOMLFile(path string, values []TOMLValue, dryRun bool) error {
-	values = slices.DeleteFunc(slices.Clone(values), func(value TOMLValue) bool { return value.MergeList && len(tomlStrings(value.Value)) == 0 })
+	values = slices.DeleteFunc(slices.Clone(values), func(value TOMLValue) bool { return value.MergeList && len(tomlList(value.Value)) == 0 })
 	if len(values) == 0 {
 		return nil
 	}
@@ -49,17 +49,22 @@ func (s *Session) MergeTOMLFile(path string, values []TOMLValue, dryRun bool) er
 		key := MergedKey{Path: slices.Clone(value.Path)}
 		if value.MergeList {
 			current, _ := tomlMapValue(doc, value.Path)
-			list := tomlStrings(current)
+			list := tomlList(current)
 			claimed := PriorClaimedItems(path, value.Path)
-			for _, item := range tomlStrings(value.Value) {
-				sum := canonicalValueSum(item, item)
+			present := make(map[string]bool, len(list))
+			for _, item := range list {
+				present[canonicalValueSum(item, "")] = true
+			}
+			for _, item := range tomlList(value.Value) {
+				sum := canonicalValueSum(item, "")
 				// A rule the user wrote first stays theirs, so it outlives
 				// the spec that repeats it.
-				if slices.Contains(list, item) && !slices.Contains(claimed, sum) {
+				if present[sum] && !slices.Contains(claimed, sum) {
 					continue
 				}
-				if !slices.Contains(list, item) {
+				if !present[sum] {
 					list = append(list, item)
+					present[sum] = true
 				}
 				if !slices.Contains(key.Items, sum) {
 					key.Items = append(key.Items, sum)
@@ -209,11 +214,25 @@ func renderTOMLMap(path string, doc map[string]any, provenance bool) (string, er
 	}
 	return out.String(), nil
 }
-func tomlStrings(value any) []string {
-	if list, ok := value.([]string); ok {
+func tomlList(value any) []any {
+	switch list := value.(type) {
+	case []string:
+		items := make([]any, len(list))
+		for i, value := range list {
+			items[i] = value
+		}
+		return items
+	case []map[string]any:
+		items := make([]any, len(list))
+		for i, value := range list {
+			items[i] = value
+		}
+		return items
+	case []any:
 		return slices.Clone(list)
+	default:
+		return nil
 	}
-	return StringSlice(value)
 }
 func tomlMapValue(doc map[string]any, path []string) (any, bool) {
 	var current any = doc
@@ -262,11 +281,11 @@ func releaseTOMLKey(doc map[string]any, key MergedKey, force bool) bool {
 		return false
 	}
 	if key.Items != nil {
-		list := tomlStrings(value)
+		list := tomlList(value)
 		pending := slices.Clone(key.Items)
 		changed := false
 		for i, l := range slices.Backward(list) {
-			sum := canonicalValueSum(l, l)
+			sum := canonicalValueSum(l, "")
 			if at := slices.Index(pending, sum); at >= 0 {
 				pending = slices.Delete(pending, at, at+1)
 				list = slices.Delete(list, i, i+1)

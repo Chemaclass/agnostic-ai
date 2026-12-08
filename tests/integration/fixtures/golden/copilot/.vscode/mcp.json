@@ -1,5 +1,9 @@
 {
   "servers": {
+    "copilot-editor-url": {
+      "type": "http",
+      "url": "https://${env:MCP_HOST}/mcp"
+    },
     "copilot-http": {
       "headers": {
         "Authorization": "Bearer ${env:API_KEY}"

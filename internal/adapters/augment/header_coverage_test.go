@@ -104,7 +104,7 @@ func kitSinkBundle() spec.Bundle {
 		{Kind: spec.KindIgnore, Name: "private", Path: "ignore/private.md", Body: "private/"},
 		{
 			Kind: spec.KindMCP, Name: "stdio-server",
-			Meta: map[string]any{"command": "npx", "args": []any{"-y", "@modelcontextprotocol/server-filesystem"}},
+			Meta: map[string]any{"command": "npx", "args": []any{"-y", "@modelcontextprotocol/server-filesystem"}, "cwd": "${WORKSPACE:-/workspace}", "disabled": true},
 		},
 		{
 			Kind: spec.KindMCP, Name: "http-server",

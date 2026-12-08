@@ -1,0 +1,10 @@
+name: amp-remote
+targets: [amp]
+type: http
+url: https://audit.invalid/mcp
+transport: http-first
+oauth:
+  clientId: audit-client
+  authUrl: https://audit.invalid/authorize
+  tokenUrl: https://audit.invalid/token
+  scopes: [audit.read]

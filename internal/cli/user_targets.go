@@ -348,15 +348,24 @@ var userTargets = map[string]userTarget{
 		hookScriptsDir: userPathHome + ".cline/hook-scripts",
 		rootEnv:        "CLINE_DIR",
 		root:           userPathHome + ".cline",
-		agents:         userPathHome + ".cline/agents",
-		instructions:   userPathHome + ".agents/AGENTS.md",
-		skills:         userPathHome + ".cline/skills",
+		mcp: userMCPFile{
+			path:    userPathHome + ".cline/data/settings/cline_mcp_settings.json",
+			pathEnv: "CLINE_MCP_SETTINGS_PATH", dirEnv: "CLINE_DATA_DIR",
+			dirFile: "settings/cline_mcp_settings.json", format: "json", key: "mcpServers", private: true, guardRead: true,
+		},
+		agents:       userPathHome + ".cline/agents",
+		instructions: userPathHome + ".agents/AGENTS.md",
+		skills:       userPathHome + ".cline/skills",
 	},
 	"windsurf": {
 		agents:        userPathHome + ".config/devin/agents",
 		agentsWindows: "devin/agents",
 		instructions:  userPathXDG + "devin/AGENTS.md",
 		skills:        userPathHome + ".agents/skills",
+		mcp: userMCPFile{
+			path: userPathXDG + "devin/mcp_config.json", windowsPath: userPathAppData + "devin/mcp_config.json",
+			format: "json", key: "mcpServers", private: true, guardRead: true,
+		},
 		// Devin also reads hooks and permissions here; sync owns only the
 		// permission mode.
 		settings: userSettingsFile{
@@ -400,6 +409,8 @@ var userTargets = map[string]userTarget{
 		skills:       userPathXDG + "opencode/skills",
 	},
 	"antigravity": {
+		hooks:        userPathHome + ".gemini/config/hooks.json",
+		hooksFormat:  "antigravity",
 		mcp:          userMCPFile{path: userPathHome + ".gemini/config/mcp_config.json", format: "json", key: "mcpServers"},
 		agents:       userPathHome + ".gemini/config/agents",
 		instructions: userPathHome + ".gemini/GEMINI.md",
@@ -418,6 +429,7 @@ var userTargets = map[string]userTarget{
 		root:         userPathHome + ".junie",
 		agents:       userPathHome + ".junie/agents",
 		instructions: userPathHome + ".junie/AGENTS.md",
+		mcp:          userMCPFile{path: userPathHome + ".junie/mcp/mcp.json", format: "json", key: "mcpServers", private: true, guardRead: true},
 		skills:       userPathHome + ".junie/skills",
 	},
 	"kiro": {
@@ -659,6 +671,9 @@ func (g userTarget) pathForOS(home, p, goos string) string {
 	if p != "" && p == g.settings.path {
 		p = g.settings.platformPath(goos)
 	}
+	if goos == "windows" && p != "" && p == g.mcp.path && g.mcp.windowsPath != "" {
+		p = g.mcp.windowsPath
+	}
 	if g.rootEnv != "" {
 		if root := g.overrideRoot(home); root != "" {
 			if rest, ok := strings.CutPrefix(p, g.root); ok && (rest == "" || rest[0] == '/') {
@@ -675,6 +690,9 @@ func (g userTarget) rootError(target string) error {
 		return adapters.TargetError(target, err)
 	}
 	if err := g.settings.platformRootError(runtime.GOOS); err != nil {
+		return adapters.TargetError(target, err)
+	}
+	if err := g.mcp.pathError(); err != nil {
 		return adapters.TargetError(target, err)
 	}
 	if g.rootEnv == "" || g.rootEnv == "KIRO_HOME" {

@@ -3,3 +3,5 @@ targets: [augment]
 command: gh-mcp
 env:
   GITHUB_TOKEN: ${GITHUB_TOKEN}
+cwd: ${WORKSPACE:-/workspace}
+disabled: true

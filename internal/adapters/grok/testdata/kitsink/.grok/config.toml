@@ -16,3 +16,8 @@
 
 [permission]
   deny = ["Bash(git push *)"]
+
+  [[permission.rules]]
+    action = "deny"
+    pattern = "echo audit-proof"
+    tool = "bash"

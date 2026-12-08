@@ -1,0 +1,10 @@
+name: grok-webhook
+targets: [grok]
+event: PostToolUse
+x-grok:
+  hooks:
+    PostToolUse:
+      - hooks:
+          - type: http
+            url: https://audit.invalid/hook
+            timeout: 30

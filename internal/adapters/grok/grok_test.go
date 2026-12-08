@@ -28,7 +28,19 @@ func kitSinkBundle() spec.Bundle {
 		{Kind: spec.KindMCP, Name: "local", Meta: map[string]any{"command": "server", "args": []any{"--stdio"}, "cwd": "backend", "disabled": true}},
 		{Kind: spec.KindMCP, Name: "remote", Meta: map[string]any{"type": "sse", "url": "https://example.com/sse", "headers": map[string]any{"Authorization": "${TOKEN}"}, "startup_timeout_sec": 30, "tool_timeout_sec": 90, "x-grok": map[string]any{"headers_helper": "sh headers.sh"}}},
 		{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"event": "PreToolUse", "matcher": "Bash", "command": "echo ok 'a b'", "timeout": 7}},
-		{Kind: spec.KindSettings, Name: "permissions", Meta: map[string]any{"permissions": map[string]any{"deny": []any{"Bash(git push *)"}}}},
+		{Kind: spec.KindHook, Name: "http-hook", Meta: map[string]any{
+			"event": "PostToolUse", "x-grok": map[string]any{"hooks": map[string]any{
+				"PostToolUse": []any{map[string]any{"hooks": []any{map[string]any{
+					"type": "http", "url": "https://audit.invalid/hook", "timeout": 30,
+				}}}},
+			}},
+		}},
+		{Kind: spec.KindSettings, Name: "permissions", Meta: map[string]any{
+			"permissions": map[string]any{"deny": []any{"Bash(git push *)"}},
+			"x-grok": map[string]any{"permission": map[string]any{"rules": []any{
+				map[string]any{"action": "deny", "tool": "bash", "pattern": "echo audit-proof"},
+			}}},
+		}},
 	})
 }
 func visibleConfig() *config.Config {
@@ -62,6 +74,26 @@ func TestWindowsScriptRewrite_RequiresNativeQuoting(t *testing.T) {
 			}
 			if err != nil && !strings.Contains(err.Error(), "native wrapper") {
 				t.Errorf("missing native correction: %v", err)
+			}
+		})
+	}
+}
+
+func TestHookFile_RejectsInvalidNativeHTTPURL(t *testing.T) {
+	for name, tc := range map[string]struct{ address, want string }{
+		"missing":        {"", "HTTP or HTTPS url"},
+		"invalid scheme": {"file:///local", "HTTP or HTTPS url"},
+		"credential":     {"https://audit.invalid/hook?token=credential-fixture", "literal credential"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			entry := spec.Entry{Kind: spec.KindHook, Name: "webhook", Meta: map[string]any{
+				"x-grok": map[string]any{"hooks": map[string]any{
+					"PostToolUse": []any{map[string]any{"hooks": []any{map[string]any{"type": "http", "url": tc.address}}}},
+				}},
+			}}
+			_, err := HookFile(entry)
+			if err == nil || !strings.Contains(err.Error(), "webhook") || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), "credential-fixture") {
+				t.Errorf("expected a safe webhook error naming %q, got %v", tc.want, err)
 			}
 		})
 	}

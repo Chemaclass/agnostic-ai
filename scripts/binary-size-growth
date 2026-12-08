@@ -2,6 +2,6 @@
 # checked by `make size-growth-check` in CI. The number counts only while the
 # pull request edits this file; otherwise the allowance is 16384 bytes.
 # A pull request that needs more sets the bytes here and says why in a comment above them.
-# Trae user-level commands (#4886) add source loading, command rendering,
-# ownership checks, and explain output. Measured 32768 bytes against main.
-32768
+# The December 8 adapter fixes add home MCP and hook planners, Factory review
+# import and output, Goose plugin MCP, and native command path handling.
+102400

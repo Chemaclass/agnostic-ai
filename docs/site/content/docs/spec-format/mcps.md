@@ -78,6 +78,7 @@ For Vibe, `command` can be a list such as `[echo, serve]`. Use a text command an
 - `type`: Augment, Factory, Qoder, and Trae get no server for `ws`. Ellipsis gets none for `sse` or `ws`.
 - `timeout`: milliseconds on most tools, including [Junie](@/docs/targets/junie-reference.md#mcp). [Kilo Code](@/docs/targets/kilo-reference.md#mcp) requires a positive whole number.
 - `timeout`: [Kiro](@/docs/targets/kiro.md) agent files leave it out with a note. Set `x-kiro.timeout` or `x-kiro.requestTimeout` there.
+- `timeout`: Cline CLI home MCP files use seconds. Use milliseconds in the portable field or seconds in `x-cline.timeout`. Cline limits the effective timeout to 1 through 3600 seconds.
 - `timeout`: [Crush](@/docs/targets/crush-reference.md#mcp), [Pi](@/docs/targets/pi.md#native-mappings), and [Antigravity](@/docs/targets/antigravity-reference.md#mcp) read seconds, so sync divides by 1000. Crush and Antigravity round up to whole seconds.
 - `roots`: `uri` is required. Lint, `validate`, and sync refuse any other item, such as a plain string (LINT060).
 {% </details> %}

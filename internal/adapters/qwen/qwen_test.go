@@ -106,7 +106,7 @@ func kitSinkBundle() spec.Bundle {
 	return spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindRule, Name: "style", Body: "Use small functions."},
 		{Kind: spec.KindRule, Name: "react", Body: "Use function components.", Meta: map[string]any{"globs": []any{"src/**/*.tsx"}}},
-		{Kind: spec.KindAgent, Name: "review", Body: "Review", Meta: map[string]any{"tools": []any{"Read", "Edit", "Bash"}, "maxTurns": 3}},
+		{Kind: spec.KindAgent, Name: "review", Body: "Review", Meta: map[string]any{"tools": []any{"Read", "Edit", "Bash"}, "maxTurns": 3, "permissionMode": "plan"}},
 		{Kind: spec.KindSkill, Name: "check", Body: "Check", Meta: map[string]any{"description": "Check the build", "x-qwen": map[string]any{"model": "custom-skill-model"}}},
 		{Kind: spec.KindCommand, Name: "deploy", Body: "Ship {{args}}", Meta: map[string]any{"description": "Ship"}},
 		{Kind: spec.KindMCP, Name: "remote", Meta: map[string]any{"type": "http", "url": "https://example.test/mcp"}},

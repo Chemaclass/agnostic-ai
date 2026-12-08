@@ -469,10 +469,6 @@ func referenceMCPLiterals(servers map[string]any) []mcpLiteralRef {
 // `{{session_id}}` header in docs.x.ai/build/features/mcp-servers.
 var grokTemplateValue = regexp.MustCompile(`^\{\{\s*[A-Za-z_][A-Za-z0-9_]*\s*\}\}$`)
 
-// referenceMCPLiteralsFor is referenceMCPLiterals for one target's
-// servers. On Grok, a `{{name}}` template stays as written: it holds no
-// secret, and a reference would send a fixed value in place of the one
-// Grok fills in.
 func referenceMCPLiteralsFor(target string, servers map[string]any) []mcpLiteralRef {
 	var refs []mcpLiteralRef
 	var literals []mcpLiteral
@@ -488,7 +484,9 @@ func referenceMCPLiteralsFor(target string, servers map[string]any) []mcpLiteral
 				}
 				// An escaped placeholder is text a server expands itself,
 				// not a secret.
-				if spec.OnlyEscapedEnvRefs(value) || target == "grok" && grokTemplateValue.MatchString(value) {
+				if spec.OnlyEscapedEnvRefs(value) ||
+					target == "grok" && grokTemplateValue.MatchString(value) ||
+					target == "goose" && field == "env" && gooseMCPPathValue(key, value) {
 					continue
 				}
 				if spec.OnlyEnvRefs(value) {

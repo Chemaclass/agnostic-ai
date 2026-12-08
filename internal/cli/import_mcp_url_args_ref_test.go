@@ -12,8 +12,30 @@ import (
 // Sync references in `url` and `args`, then import the native file
 // back: the specs must say the same references and keep the literals,
 // and a second sync must write the same bytes.
+func TestImportAmp_KeepsRemoteTransportAndOAuthOnSync(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	silence(t)
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [amp]\n")
+	path := filepath.Join(dir, ".amp", "settings.json")
+	writeFile(t, path, `{"amp.mcpServers":{"remote":{"url":"https://audit.invalid/mcp","transport":"sse","oauth":{"clientId":"audit-client","authUrl":"https://audit.invalid/authorize","tokenUrl":"https://audit.invalid/token","scopes":["audit.read"]}}}}`)
+	execCLI(t, "import", "amp")
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	execCLI(t, "sync", "-t", "amp")
+	got := readFile(t, path)
+	for _, want := range []string{`"transport": "sse"`, `"clientId": "audit-client"`, `"authUrl": "https://audit.invalid/authorize"`, `"tokenUrl": "https://audit.invalid/token"`, `"audit.read"`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("Amp settings missing %s: %s", want, got)
+		}
+	}
+	execCLI(t, "sync", "--check")
+	execCLI(t, "lint")
+}
+
 func TestImportMCP_URLArgsRefsRoundTrip(t *testing.T) {
 	for target, tc := range map[string]struct{ native, url, arg string }{
+		"copilot":  {".vscode/mcp.json", `"https://${env:API_HOST}/mcp"`, `"${env:GH_TOKEN}"`},
 		"claude":   {".mcp.json", `"https://${API_HOST}/mcp"`, `"${GH_TOKEN}"`},
 		"windsurf": {".devin/mcp_config.json", `"https://${env:API_HOST}/mcp"`, `"${env:GH_TOKEN}"`},
 		"opencode": {"opencode.json", `"https://{env:API_HOST}/mcp"`, `"{env:GH_TOKEN}"`},
@@ -33,7 +55,14 @@ func TestImportMCP_URLArgsRefsRoundTrip(t *testing.T) {
 			writeFile(t, filepath.Join(dir, ".agnostic-ai", "mcps", "plain.yaml"), plain)
 
 			execCLI(t, "sync", "-t", target)
-			native := snapshotEmitted(t, dir)[tc.native]
+			files := snapshotEmitted(t, dir)
+			native := files[tc.native]
+			if target == "copilot" {
+				cli := files[".github/mcp.json"]
+				if strings.Contains(cli, `"api"`) || !strings.Contains(cli, `"plain"`) {
+					t.Errorf("Copilot CLI must omit only the server with an unsupported URL reference:\n%s", cli)
+				}
+			}
 			for _, want := range []string{tc.url, tc.arg, "${workspaceFolder}", "pa55$word"} {
 				if !strings.Contains(native, want) {
 					t.Fatalf("%s lacks %s:\n%s", tc.native, want, native)

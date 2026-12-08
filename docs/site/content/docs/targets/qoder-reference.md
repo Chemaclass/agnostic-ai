@@ -44,7 +44,9 @@ See [Rule activation](#rule-activation) and [target behavior](@/docs/target-beha
 ### Commands
 
 - Path: `.qoder/commands/<name>.md`, for the [CLI](https://docs.qoder.com/cli/commands) and the [IDE](https://docs.qoder.com/user-guide/commands).
-- Sync always writes `description` (default: the command's name) and never `name`, since the path sets it.
+- Import and sync preserve command namespaces. For example, `team:check` maps to `.qoder/commands/team/check.md`.
+- Sync writes `description`, using the command name when omitted. Set `x-qoder.name` for the TUI display label. The file path sets the invocation name.
+- Qoder treats a command folder with `SKILL.md` as a bundle. Import reports the bundle and skips its sibling Markdown files, which Qoder ignores.
 - On a name clash the CLI prefers your personal command (`~/.qoder/commands/`); the IDE lists both with a scope label. Sync cannot see personal commands, so it cannot warn.
 
 ### MCP
@@ -127,7 +129,7 @@ Rule frontmatter keeps `description`, `alwaysApply`, `trigger`, `glob`, and `pat
 | File matching | `trigger: glob` plus `glob`, or `paths` |
 
 - `trigger` wins over `alwaysApply`.
-- A scoped rule gets `paths` covering the scope folder and file patterns, and no other activation fields.
+- A scoped rule gets `paths` covering the scope folder and file patterns. Home sync rejects conditional rules that would otherwise become always active in `~/.qoder/AGENTS.md`.
 - Validation rejects selectors sync cannot keep.
 
 A manual release rule:

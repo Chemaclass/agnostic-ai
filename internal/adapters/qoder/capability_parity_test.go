@@ -30,7 +30,7 @@ func TestEmit_CapabilityMatrixCoversEveryDeclaredKind(t *testing.T) {
 		{spec.KindRule, []string{".qoder/rules/r1.md", ".qoder/rules/r2.md", ".qoder/rules/r3.md"}},
 		{spec.KindAgent, []string{".qoder/agents/alpha.md", ".qoder/agents/beta.md", ".qoder/agents/gamma.md"}},
 		{spec.KindSkill, []string{".qoder/skills/uno/SKILL.md", ".qoder/skills/dos/SKILL.md", ".qoder/skills/tres/SKILL.md"}},
-		{spec.KindCommand, []string{".qoder/commands/cmd-one.md", ".qoder/commands/cmd-two.md", ".qoder/commands/cmd-three.md"}},
+		{spec.KindCommand, []string{".qoder/commands/cmd-one.md", ".qoder/commands/cmd-two.md", ".qoder/commands/team/cmd-three.md"}},
 		{spec.KindMCP, []string{".qoder/settings.json"}},
 		{spec.KindHook, []string{".qoder/settings.json"}},
 		{spec.KindSettings, []string{".qoder/settings.json"}},

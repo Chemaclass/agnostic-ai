@@ -1,6 +1,9 @@
 package cli
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -57,6 +60,11 @@ const (
 // `opencode.json`) under root and writes specs into the configured
 // source directories.
 func importFromOpencode(root string, src config.Sources) error {
+	for _, dir := range []string{opencodeLegacyAgentsDir, opencodeAgentsDir, opencodeLegacyCommandsDir, opencodeCommandsDir} {
+		if err := warnOpencodeNestedMarkdown(root, dir); err != nil {
+			return err
+		}
+	}
 	nativeMCP, err := planOpencodeV2MCP(root, src)
 	if err != nil {
 		return err
@@ -125,6 +133,26 @@ func importFromOpencode(root string, src config.Sources) error {
 	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindCommand: commands, spec.KindMCP: mcps, spec.KindSettings: settings}, "")
 	noteImportedOnceDuplicates(root, "opencode", importHookConfig)
 	return nil
+}
+
+func warnOpencodeNestedMarkdown(root, dir string) error {
+	src := filepath.Join(root, dir)
+	return spec.WalkSourceRoot(src, func(path string, d fs.DirEntry, err error) error {
+		if errors.Is(err, fs.ErrNotExist) && path == src {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("read %s: %w", path, err)
+		}
+		if !d.IsDir() && filepath.Dir(path) != src && filepath.Ext(d.Name()) == ".md" {
+			rel, err := filepath.Rel(root, path)
+			if err != nil {
+				return err
+			}
+			importRunOutput().keptf("warning: opencode: skipped %s because portable agent and command names cannot contain slashes\n", filepath.ToSlash(rel))
+		}
+		return nil
+	})
 }
 
 // importOpencodeRules reconstructs rule specs by slicing OpenCode's

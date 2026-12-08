@@ -153,12 +153,31 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 	return sess.WriteHooksJSON(cfg, target, defaultHooksFile, hooks, doc, dryRun)
 }
 
+func UserHookDefinitions(hooks []spec.Entry, scriptsDir string, collectors ...*emit.Notes) map[string]any {
+	doc := buildHooksWith(emit.FirstNotes(collectors), hooks, func(command string, meta map[string]any) string {
+		return emit.ExecFormCommand(emit.RewriteUserHookPath(command, target, scriptsDir, meta), emit.HookArgs(target, meta))
+	})
+	if doc == nil {
+		return nil
+	}
+	definitions := make(map[string]any, len(doc.defs))
+	for name, definition := range doc.defs {
+		definitions[name] = definition
+	}
+	return definitions
+}
+
 // buildHooks returns the rendered document, or nil when no spec produces
 // a hook definition. Each spec becomes one named definition, since the
 // file's top level is keyed by definition name and a definition carries
 // the events it handles rather than the other way round.
 func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
-	notes := emit.FirstNotes(collectors)
+	return buildHooksWith(emit.FirstNotes(collectors), hooks, func(command string, meta map[string]any) string {
+		return emit.ShellHookCommand(command, target, meta)
+	})
+}
+
+func buildHooksWith(notes *emit.Notes, hooks []spec.Entry, rewrite func(string, map[string]any) string) *hooksDoc {
 	doc := &hooksDoc{defs: map[string]*hookDefinition{}}
 	var otherEvents, claudeMatchers, ignoredMatchers int
 
@@ -179,7 +198,7 @@ func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
 		for _, command := range commands {
 			handlers = append(handlers, hookHandler{
 				Type:    "command",
-				Command: emit.ShellHookCommand(command, target, h.Meta),
+				Command: rewrite(command, h.Meta),
 				Timeout: timeout,
 			})
 		}

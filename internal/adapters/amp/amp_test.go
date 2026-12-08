@@ -431,9 +431,11 @@ func TestEmit_MCP_HTTPWritesURL(t *testing.T) {
 			Kind: spec.KindMCP,
 			Name: "linear",
 			Meta: map[string]any{
-				"type":    "http",
-				"url":     "https://mcp.linear.app",
-				"headers": map[string]any{"Authorization": "Bearer x"},
+				"type":      "http",
+				"transport": "sse",
+				"oauth":     map[string]any{"clientId": "audit", "authUrl": "https://audit.invalid/auth", "tokenUrl": "https://audit.invalid/token"},
+				"url":       "https://mcp.linear.app",
+				"headers":   map[string]any{"Authorization": "Bearer x"},
 			},
 		},
 	}
@@ -445,6 +447,10 @@ func TestEmit_MCP_HTTPWritesURL(t *testing.T) {
 		`"linear"`,
 		`"url": "https://mcp.linear.app"`,
 		`"Authorization"`,
+		`"transport": "sse"`,
+		`"clientId": "audit"`,
+		`"authUrl": "https://audit.invalid/auth"`,
+		`"tokenUrl": "https://audit.invalid/token"`,
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %s", want, got)

@@ -10,6 +10,18 @@ import (
 
 const warpChromaMCP = `{"mcpServers": {"chroma": {"command": "npx", "args": ["-y", "mcp-remote", "https://mcp.example.com", "--header", "x-chroma-token: ${X_CHROMA_TOKEN}"], "env": {"X_CHROMA_TOKEN": "${X_CHROMA_TOKEN}"}}}}`
 
+func TestSyncUser_CopilotDecodesMCPEscapeOnce(t *testing.T) {
+	home, source := userAgentTestHome(t)
+	writeFile(t, filepath.Join(source, "mcps", "local.yaml"), "command: example-mcp\nargs: ['$$${APP_LABEL}']\n")
+	if _, warnings, err := runUserAgentTest("--only", "copilot"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, warnings)
+	}
+	output := readFile(t, filepath.Join(home, ".copilot", "mcp-config.json"))
+	if !strings.Contains(output, `"$${APP_LABEL}"`) {
+		t.Errorf("expected exactly one decoded escape: %s", output)
+	}
+}
+
 // Warp expands nothing in MCP args, so `${X_CHROMA_TOKEN}` there is text
 // for mcp-remote to expand. Import keeps it as the `$${...}` escape, and
 // sync writes the same text back to every tool.

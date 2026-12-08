@@ -71,7 +71,7 @@ Field mappings, user configuration, and config keys: [native reference](@/docs/t
 - From 0.26.8, runs with `-p`, piped input, or ACP and SDK clients follow the same rule for `.qwen/settings.json` hooks. With folder trust off, those hooks also run once you approve that exact hooks block.
 - User-level hook specs emit command handlers. Reviews and environment specs have no native output.
 - Portable agent effort has no equivalent.
-- Qwen's approval modes differ from Claude's `permissionMode` names, so sync leaves `permissionMode` out with a note. Set `x-qwen.approvalMode` instead.
+- Portable `permissionMode: plan` writes `approvalMode: plan`. Set `x-qwen.approvalMode` for another native mode or to override the portable value.
 - Agent `background` and `hooks` are written as given. A `Stop` hook becomes `SubagentStop`, since Qwen does not treat one as the other in an agent file. An event outside Qwen's [hook events](https://qwenlm.github.io/qwen-code-docs/en/users/features/hooks/) raises a note.
 - Import keeps native agent hooks under `x-qwen`, because their matchers use Qwen tool names.
 - Portable lists of agent MCP server names cannot replace Qwen's record of server definitions.

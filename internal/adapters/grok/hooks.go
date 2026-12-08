@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/url"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -19,7 +21,7 @@ var hookPaths = emit.DeclareHookPaths(target, emit.HookPaths{ScriptsDir: ".grok/
 
 func (Adapter) HookPaths() emit.HookPaths { return hookPaths }
 
-// HookEvents is the docs.x.ai hooks Events table plus StopCancelled,
+// HookEvents includes the documented events and the historical StopCancelled,
 // which the page omits but Grok 1.0.4 added ("New StopCancelled hook
 // event", xai-grok-shell changelogs/1.0.4.md) and xai-grok-hooks
 // src/event.rs declares.
@@ -142,8 +144,24 @@ func nativeHookFile(e spec.Entry, native map[string]any, scriptDir string) ([]by
 			}
 			for _, rawHandler := range handlers {
 				handler, ok := rawHandler.(map[string]any)
-				if !ok || handler["type"] != "command" {
-					return nil, fmt.Errorf("grok hook %s: only command handlers can be imported", e.Name)
+				if !ok {
+					return nil, fmt.Errorf("grok hook %s: invalid handler", e.Name)
+				}
+				kind, _ := handler["type"].(string)
+				switch kind {
+				case "http":
+					address, _ := handler["url"].(string)
+					if preview.URLCredentialIn(preview.DetectorText(address)) {
+						return nil, fmt.Errorf("grok hook %s: HTTP handler URL contains a literal credential", e.Name)
+					}
+					parsed, err := url.Parse(address)
+					if err != nil || parsed.Hostname() == "" || (parsed.Scheme != "https" && parsed.Scheme != "http") {
+						return nil, fmt.Errorf("grok hook %s: HTTP handler requires an HTTP or HTTPS url", e.Name)
+					}
+					continue
+				case "command":
+				default:
+					return nil, fmt.Errorf("grok hook %s: unsupported native handler type", e.Name)
 				}
 				if command, ok := handler["command"].(string); ok {
 					var rewritten string

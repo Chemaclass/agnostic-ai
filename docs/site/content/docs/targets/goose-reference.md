@@ -64,7 +64,13 @@ There is no automatic rewrite because Goose has no equivalent native review surf
 
 ### MCP
 
-Skipped with a warning.
+Set `outputs.goose.mcp-file` to `.agents/plugins/<name>/.mcp.json` to opt in. Sync writes the enabled stdio servers and provides a missing `plugin.json`. It keeps hand-written manifests and MCP entries. If a spec differs from a hand-written server of the same name, sync reports the conflict. An unset `mcp-file` keeps project MCP output off.
+
+Goose names a server `<plugin-name>:<server-name>` and can run its local `command` during session startup. A server can set `args`, `env`, and `cwd`. Sync reports unsupported transports and skips disabled specs. [Goose plugin MCP reader](https://github.com/aaif-goose/goose/blob/v1.62.0/crates/goose/src/plugins/mcp_servers.rs)
+
+Use the same `mcp-file` setting with `agnostic-ai import goose` to import the servers from that project plugin. Goose expands `${PLUGIN_ROOT}` in the command, arguments, working directory, and environment values. Import keeps plain paths rooted at that placeholder, such as `${PLUGIN_ROOT}/data`, in the environment. Write `!literal $${PLUGIN_ROOT}/data` for the same value in a spec.
+
+If a manifest sets `mcpServers.exclusive: true`, add `./.mcp.json` to `mcpServers.paths` so Goose reads the generated file. Sync reports skipped servers when the manifest excludes that path.
 
 ## Import
 
@@ -78,11 +84,12 @@ Skipped with a warning.
 | `.agents/skills/<name>/SKILL.md` (+ bundled files) | `<skills>/<name>/SKILL.md` (folder copied unchanged) |
 | `.agents/plugins/<name>/skills/<skill>/SKILL.md` | the same, for every enabled plugin in the project |
 | `.agents/plugins/<name>/hooks/hooks.json` | one hook spec per matcher group and distinct `timeout` and `on_failure` pair, `on_failure` under `x-goose` |
+| `outputs.goose.mcp-file` in one enabled project plugin | one MCP spec per server |
 | Legacy `.agents/REVIEW.md` | `<reviews>/review.md` for supported review targets |
 | `AGENTS.md` | `.agnostic-ai/AGNOSTIC_AI.md` |
 
 - `.goosehints` is a fallback. With `rules-file` set, both files hold the same rules.
-- Import reads every enabled plugin, hand-installed ones too.
+- Import reads skills and hooks from every enabled plugin, including hand-installed ones.
 - A plugin in `disabledPlugins` in the user, project, or local Goose settings is skipped. A plugin named in `enabledPlugins` in a closer file stays enabled.
 - The `plugins` switch in Goose's `config.yaml` is not read, so a plugin turned off there still imports.
 - `agnostic-ai import all` detects Goose only from `.goosehints`, `.agents/REVIEW.md`, or a plugin with `hooks/hooks.json` under `.agents/plugins/`. Antigravity shares `.agents/plugins/`. OpenHands, Antigravity, and other tools share `.agents/agents/` and `.agents/skills/`. For a project with only rules or plugin skills, run `agnostic-ai import goose`.

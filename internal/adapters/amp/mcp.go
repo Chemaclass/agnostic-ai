@@ -13,22 +13,6 @@ func buildMCPMap(mcps []spec.Entry) map[string]any {
 	return emit.MCPServersBy(mcps, buildMCPEntry)
 }
 
-// buildMCPEntry renders a single MCP server in Amp's settings shape.
-// Amp accepts the standard `command`/`args`/`env` for stdio and
-// `url`/`headers` for HTTP transports (ampcode.com/docs/customize/mcp).
-//
-// Any field beyond that set reaches the entry through `x-amp`
-// (emit.MergeCustomTargetMeta), the same passthrough the skill
-// renderer already gives its own surface. The field this
-// unblocks today is `includeTools`, which ampcode.com/docs/customize/skills
-// lists under "Common fields": "includeTools (string[], optional but
-// recommended) contains tool names or glob patterns used to choose
-// which tools are exposed". It stays namespaced rather than mapped
-// top-level because ampcode.com/docs/customize/mcp says MCP servers
-// "use the same configuration fields as MCP servers in skills" and
-// then enumerates without naming it: the clause implies the field, the
-// enumeration does not, and a namespaced key is correct either way
-// (target-audit 2026-08-27, #634).
 func buildMCPEntry(e spec.Entry) map[string]any {
 	transport, _ := e.Meta["type"].(string)
 	if transport == "" {
@@ -49,6 +33,16 @@ func buildMCPEntry(e spec.Entry) map[string]any {
 		}
 		if h := emit.StringMap(e.Meta["headers"]); len(h) > 0 {
 			entry["headers"] = h
+		}
+		if remote, _ := e.Meta["transport"].(string); remote == "http" || remote == "sse" || remote == "http-first" {
+			entry["transport"] = remote
+		}
+		oauth, _ := e.Meta["oauth"].(map[string]any)
+		clientID, _ := oauth["clientId"].(string)
+		authURL, _ := oauth["authUrl"].(string)
+		tokenURL, _ := oauth["tokenUrl"].(string)
+		if clientID != "" && authURL != "" && tokenURL != "" {
+			entry["oauth"] = emit.PickKeys(oauth, []string{"clientId", "authUrl", "tokenUrl", "scopes"})
 		}
 	}
 	if env := emit.StringMap(e.Meta["env"]); len(env) > 0 {

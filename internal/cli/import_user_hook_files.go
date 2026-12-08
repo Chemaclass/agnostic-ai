@@ -14,8 +14,13 @@ import (
 )
 
 func stageUserHookFiles(home, stage string, targets []string, have []spec.Entry, warn io.Writer) error {
+	var antigravityPath string
 	for _, target := range targets {
 		g := userTargets[target]
+		if target == "antigravity" {
+			antigravityPath = g.path(home, g.hooks)
+			continue
+		}
 		if target == "copilot" {
 			if err := stageUserCopilotHooks(g.path(home, g.hooks), stage, have, warn); err != nil {
 				return err
@@ -93,6 +98,9 @@ func stageUserHookFiles(home, stage string, targets []string, have []spec.Entry,
 				return err
 			}
 		}
+	}
+	if antigravityPath != "" {
+		return stageUserAntigravityHooks(antigravityPath, stage, have, warn)
 	}
 	return nil
 }

@@ -575,15 +575,13 @@ func stageUserMCPJSON(path, key, target, dir string, covered map[string]bool, sk
 			delete(servers, name)
 			continue
 		}
-		if target == "gemini" {
-			record, _ := server.(map[string]any)
-			if field := geminiOAuthCredential(record["oauth"]); field != "" {
-				delete(servers, name)
-				if err := skip(target, name, "left out; "+field+" holds a literal credential; keep it in user configuration or write a reference"); err != nil {
-					return nil, fmt.Errorf("write import warning: %w", err)
-				}
-				continue
+		record, _ := server.(map[string]any)
+		if field := nativeUserMCPCredential(target, record); field != "" {
+			delete(servers, name)
+			if err := skip(target, name, "left out; "+field+" holds a literal credential; keep it in user configuration or write a reference"); err != nil {
+				return nil, fmt.Errorf("write import warning: %w", err)
 			}
+			continue
 		}
 		if target == "pi" {
 			native[name] = piNative[name]
@@ -602,6 +600,26 @@ func stageUserMCPJSON(path, key, target, dir string, covered map[string]bool, sk
 		return nil, err
 	}
 	return native, nil
+}
+
+func nativeUserMCPCredential(target string, server map[string]any) string {
+	switch target {
+	case "gemini":
+		return geminiOAuthCredential(server["oauth"])
+	case "cline":
+		if oauth, _ := server["oauth"].(map[string]any); len(oauth) > 0 {
+			return "oauth"
+		}
+		client, _ := server["oauthClient"].(map[string]any)
+		if secret, _ := client["clientSecret"].(string); secret != "" {
+			return "oauthClient.clientSecret"
+		}
+	case "windsurf":
+		if secret, _ := server["oauthClientSecret"].(string); secret != "" {
+			return "oauthClientSecret"
+		}
+	}
+	return ""
 }
 
 // withoutMCPCredentials leaves out each server with a literal
@@ -696,6 +714,16 @@ func normalizeImportedMCP(target string, servers map[string]any) {
 			normalizeGeminiTransport(server)
 		case "qoder":
 			normalizeQoderMCP(server)
+		case "cline":
+			normalizeClineMCPEntry(server)
+			if seconds, ok := server["timeout"].(float64); ok {
+				secondsTimeoutToMilliseconds(server)
+				if ms, ok := server["timeout"].(int); ok && float64(ms)/1000 != seconds {
+					server["x-cline"] = map[string]any{"timeout": seconds}
+				}
+			}
+		case "windsurf":
+			normalizeWindsurfMCPEntry(server)
 		}
 		adapters.EscapeMCPLiterals(target, server)
 		adapters.ReadMCPEnvRefs(target, server)
@@ -716,6 +744,31 @@ func normalizeImportedMCP(target string, servers map[string]any) {
 			}
 			delete(server, "transport")
 			continue
+		}
+	}
+}
+
+func normalizeClineMCPEntry(server map[string]any) {
+	if transport, _ := server["transport"].(map[string]any); transport != nil {
+		for _, field := range []string{"type", "command", "args", "cwd", "env", "url", "headers"} {
+			delete(server, field)
+			if value, ok := transport[field]; ok {
+				server[field] = value
+			}
+		}
+	}
+	delete(server, "transport")
+	if server["type"] == nil {
+		server["type"] = server["transportType"]
+	}
+	delete(server, "transportType")
+	switch server["type"] {
+	case "streamableHttp":
+		server["type"] = "http"
+	case nil:
+		delete(server, "type")
+		if _, ok := server["url"]; ok {
+			server["type"] = "sse"
 		}
 	}
 }

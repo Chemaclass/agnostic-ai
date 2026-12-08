@@ -268,14 +268,16 @@ The default is `30m`. Use a nonnegative duration such as `1h30m`, or `0` to turn
 
 ## MCP servers {#global-mcp-servers}
 
-MCP specs in the home's `mcps/` install servers in each supported tool's user MCP file, using the same format as project servers:
+MCP specs in the home's `mcps/` install servers in each supported tool's user MCP file.
 
 | Target | File | Where |
 |---|---|---|
 | claude | `~/.claude.json` (`$CLAUDE_CONFIG_DIR/.claude.json` when set) | top-level `mcpServers.<name>` |
+| cline | `~/.cline/data/settings/cline_mcp_settings.json` (Cline CLI) | `mcpServers.<name>`, with native `disabled` and `streamableHttp` |
 | codex | `~/.codex/config.toml` | `[mcp_servers.<name>]` table |
 | codebuddy | `~/.codebuddy/.mcp.json` | `mcpServers.<name>`; [legacy precedence and native limits](@/docs/targets/codebuddy-reference.md#enable-project-mcp-output) |
 | vibe | `~/.vibe/config.toml` | `[[mcp_servers]]`, keyed by `name` |
+| junie | `~/.junie/mcp/mcp.json` | `mcpServers.<name>`, with Junie project fields |
 | kimi | `~/.kimi-code/mcp.json` | `mcpServers.<name>`, retaining disabled servers |
 | cursor | `~/.cursor/mcp.json` | `mcpServers.<name>` |
 | copilot | `~/.copilot/mcp-config.json` | `mcpServers.<name>`, with `tools: ["*"]` when the spec sets none |
@@ -284,6 +286,7 @@ MCP specs in the home's `mcps/` install servers in each supported tool's user MC
 | warp | `~/.warp/.mcp.json` (Warp app only; [the Agent CLI reads its own file](@/docs/targets/warp.md#app-and-cli)) | `mcpServers.<name>`: `{command, args, env, working_directory}` or `{url, headers}` |
 | augment | `~/.augment/settings.json` | `mcpServers.<name>` |
 | antigravity | `~/.gemini/config/mcp_config.json` | `mcpServers.<name>`: `{command, args, env, cwd}` or `{serverUrl, headers}`, with optional `disabled` |
+| windsurf | `~/.config/devin/mcp_config.json` (Devin CLI), or `%APPDATA%\devin\mcp_config.json` on Windows | `mcpServers.<name>`, with native `transport` and `disabled` |
 
 The **Tools** page in `serve --scope user` lists servers that have no home spec and were not written by sync. Each row has the `import --scope user <target>` command that creates its spec ([serve](@/docs/cli-reference/serve.md#serve)).
 
@@ -297,8 +300,10 @@ OpenHands has no user MCP file sync can write. Sync prints a note that points at
 - A server sync wrote is removed when its spec goes. Servers you add under other names stay.
 - In `~/.claude.json`, sync edits only its own `mcpServers` entries and creates a missing file at `0600`.
 - If `~/.claude.json` changed after sync read it, sync stops without writing. Run it again.
-- A spec with `disabled: true` stays out of the Augment, Claude, Cursor, Copilot, and Warp user files, where a listed server is live in every project.
-- Antigravity keeps disabled servers in its user file with `disabled: true`.
+- A spec with `disabled: true` stays out of the Augment, Claude, Cursor, Copilot, Junie, and Warp user files, where a listed server is live in every project.
+- Antigravity, Cline CLI, and Devin CLI keep disabled servers in their user files.
+- Cline CLI accepts an absolute `CLINE_MCP_SETTINGS_PATH` to replace the MCP file path. Otherwise `CLINE_DATA_DIR` replaces `~/.cline/data/`, and `CLINE_DIR` replaces `~/.cline/`.
+- Sync creates missing Cline CLI, Devin CLI, and Junie MCP files at `0600`.
 - When `CLAUDE_CONFIG_DIR` or another root variable moves a file, the next sync removes its entries from the old one.
 
 </details>
@@ -372,9 +377,9 @@ No user-level instructions file:
 - Jules documents nothing at user level.
 - Ellipsis reads only files in the repository.
 
-Hooks reach these tools at user level: Claude Code, CodeBuddy Code, Codex, Gemini, Qoder, Cursor, Augment, Kiro CLI V3, Copilot, Cline SDK/CLI, Grok Build, Kimi Code CLI, Qwen Code, Mistral Vibe, Goose, Factory, and Trae. The others have no user-level hook output:
+Hooks reach these tools at user level: Claude Code, CodeBuddy Code, Codex, Gemini, Qoder, Cursor, Augment, Kiro CLI V3, Copilot, Cline SDK/CLI, Grok Build, Kimi Code CLI, Qwen Code, Mistral Vibe, Goose, Factory, Trae, and Antigravity. Antigravity requires [explicit hook targeting](@/docs/global-configuration.md). The others have no user-level hook output:
 
-- Devin CLI, Antigravity, and Crush use hook formats that user-level sync does not write.
+- Devin CLI and Crush use hook formats that user-level sync does not write.
 - Junie's hooks are Early Access.
 - Amp, OpenCode, and Kilo take hooks only as TypeScript plugins. Sync writes them at project level only, for OpenCode (`.opencode/plugins/`) and Kilo (`.kilo/plugin/`).
 - OpenCode defaults to V1. A hook selects [V2](@/docs/targets/opencode.md#opencode-v2-hooks) with `x-opencode.plugin-api: v2` on macOS and Linux.
@@ -401,7 +406,7 @@ A dash means user-level sync writes nothing for that kind.
 | **zed** | `~/.config/zed/AGENTS.md`; Windows: `%APPDATA%\Zed\AGENTS.md` | inlined | - | `~/.agents/skills/<name>/` (in an SSH, WSL or dev container project, Zed reads the remote machine's `~/.agents/skills/`, not this one) | - | - |
 | **warp** | `~/.agents/AGENTS.md` | inlined | - | `~/.agents/skills/<name>/` | - | - |
 | **opencode** | `~/.config/opencode/AGENTS.md` | inlined | - | `~/.config/opencode/skills/<name>/` | `~/.config/opencode/agents/<name>.md` | - |
-| **antigravity** | `~/.gemini/GEMINI.md` | inlined | - | `~/.gemini/config/skills/<name>/` | `~/.gemini/config/agents/<name>/agent.md` | - |
+| **antigravity** | `~/.gemini/GEMINI.md` | inlined | `~/.gemini/config/hooks.json` (explicit) | `~/.gemini/config/skills/<name>/` | `~/.gemini/config/agents/<name>/agent.md` | - |
 | **junie** | `~/.junie/AGENTS.md` | inlined | - | `~/.junie/skills/<name>/` | `~/.junie/agents/<name>.md` | - |
 | **kiro** | `~/.kiro/steering/AGENTS.md` | inlined | `~/.kiro/hooks/<name>.json` | `~/.kiro/skills/<name>/` | `~/.kiro/agents/<name>.md` | - |
 | **crush** | `~/.config/crush/CRUSH.md` | inlined | - | `~/.config/crush/skills/<name>/` | - | - |

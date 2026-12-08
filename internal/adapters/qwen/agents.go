@@ -96,8 +96,16 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 				keys = append(keys, "disallowedTools")
 			}
 		}
-		if _, present := a.Meta["permissionMode"]; present {
-			permissionModes++
+		if mode, present := a.Meta["permissionMode"]; present {
+			_, nativeMode := native["approvalMode"]
+			_, nativeAlias := native["permissionMode"]
+			switch {
+			case mode == "plan" && !nativeMode && !nativeAlias:
+				meta["approvalMode"] = "plan"
+				keys = append(keys, "approvalMode")
+			case mode != "plan":
+				permissionModes++
+			}
 		}
 		emit.MergeCustomTargetMeta(meta, &keys, a.Meta, target, append([]string{"name", "description", "effort"}, agentFields...)...)
 		body := emit.WithHeader(emit.FrontmatterOrdered(meta, keys)+"\n"+strings.TrimSpace(a.Body)+"\n", emit.FormatMarkdown)

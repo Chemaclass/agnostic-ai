@@ -436,3 +436,24 @@ func TestSyncUser_CopilotReportsOnlySkippedSkillPreapprovals(t *testing.T) {
 		t.Errorf("Copilot skill approvals: %s", got)
 	}
 }
+
+func TestSyncUser_JunieSkillNameLimit(t *testing.T) {
+	home, source := userAgentTestHome(t)
+	valid := strings.Repeat("a", 64)
+	long := strings.Repeat("b", 65)
+	writeFile(t, filepath.Join(source, "skills", valid, "SKILL.md"), "---\nname: "+valid+"\ndescription: Check code.\n---\nCheck code.\n")
+	if _, _, err := runUserAgentTest("--only", "junie"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".junie", "skills", valid, "SKILL.md")); err != nil {
+		t.Errorf("64-character skill was not written: %v", err)
+	}
+	writeFile(t, filepath.Join(source, "skills", long, "SKILL.md"), "---\nname: "+long+"\ndescription: Check code.\n---\nCheck code.\n")
+	_, _, err := runUserAgentTest("--only", "junie")
+	if err == nil || !strings.Contains(err.Error(), "64 characters") || !strings.Contains(err.Error(), long+"/SKILL.md") {
+		t.Errorf("expected a Junie size error naming the source, got %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".junie", "skills", long, "SKILL.md")); !os.IsNotExist(err) {
+		t.Errorf("65-character skill was written: %v", err)
+	}
+}

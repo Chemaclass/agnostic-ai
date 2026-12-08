@@ -74,11 +74,19 @@ func importFromGrok(root string, src config.Sources, cfg *config.Config) error {
 	}
 	settings := map[string]any{}
 	permissions, _ := nativeConfig["permission"].(map[string]any)
+	custom := map[string]any{}
+	if rules, present := permissions["rules"]; present {
+		custom["permission"] = map[string]any{"rules": rules}
+		delete(permissions, "rules")
+	}
 	if len(permissions) > 0 {
 		settings["permissions"] = permissions
 	}
 	if plugins, present := nativeConfig["plugins"]; present {
-		settings["x-grok"] = map[string]any{"plugins": plugins}
+		custom["plugins"] = plugins
+	}
+	if len(custom) > 0 {
+		settings["x-grok"] = custom
 	}
 	if len(settings) > 0 {
 		raw, err := yaml.Marshal(settings)

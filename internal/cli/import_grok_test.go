@@ -64,6 +64,63 @@ func TestImportGrok_EmittedProjectImportsIntoFreshSources(t *testing.T) {
 	execCLI(t, "sync", "--check")
 	execCLI(t, "lint")
 }
+func TestImportGrok_HTTPHookAndVerboseRulesSurviveCleanSync(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	silence(t)
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [grok]\n")
+	hookPath := filepath.Join(dir, ".grok", "hooks", "webhook.json")
+	writeFile(t, hookPath, `{"hooks":{"PostToolUse":[{"hooks":[{"type":"http","url":"https://audit.invalid/hook","timeout":30}]}]}}`)
+	settingsPath := filepath.Join(dir, ".grok", "config.toml")
+	writeFile(t, settingsPath, `[permission]
+rules = [{action = "deny", tool = "bash", pattern = "echo audit-proof"}]
+`)
+	execCLI(t, "import", "grok")
+	for _, path := range []string{hookPath, settingsPath} {
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	execCLI(t, "sync", "-t", "grok")
+	for path, values := range map[string][]string{
+		hookPath:     {`"type": "http"`, `"url": "https://audit.invalid/hook"`, `"timeout": 30`},
+		settingsPath: {`action = "deny"`, `tool = "bash"`, `pattern = "echo audit-proof"`},
+	} {
+		got := readFile(t, path)
+		for _, value := range values {
+			if !strings.Contains(got, value) {
+				t.Errorf("%s lost %s in %s", path, value, got)
+			}
+		}
+	}
+	execCLI(t, "sync", "--check")
+	execCLI(t, "lint")
+}
+
+func TestSyncGrok_VerbosePermissionRulesPreserveManualEntries(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	silence(t)
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [grok]\n")
+	path := filepath.Join(dir, ".grok", "config.toml")
+	writeFile(t, path, `[permission]
+rules = [{action = "ask", tool = "read", pattern = "manual.txt"}]
+`)
+	legacy := filepath.Join(dir, ".agnostic-ai", "settings", "grok.yaml")
+	writeFile(t, legacy, "permissions:\n  rules:\n    - action: deny\n      tool: bash\n      pattern: echo audit-proof\n")
+	execCLI(t, "sync", "-t", "grok")
+	got := readFile(t, path)
+	if !strings.Contains(got, "manual.txt") || !strings.Contains(got, "echo audit-proof") {
+		t.Errorf("missing manual or imported rule: %s", got)
+	}
+	if err := os.Remove(legacy); err != nil {
+		t.Fatal(err)
+	}
+	execCLI(t, "sync", "-t", "grok")
+	got = readFile(t, path)
+	if !strings.Contains(got, "manual.txt") || strings.Contains(got, "echo audit-proof") {
+		t.Errorf("expected only the manual rule: %s", got)
+	}
+}
+
 func TestImportGrok_DirectoryUnionNeverBroadensToRoot(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	silence(t)

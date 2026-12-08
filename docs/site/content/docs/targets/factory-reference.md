@@ -85,6 +85,14 @@ Written once to the tree that codex, amp, zed, and crush share.
 - `x-factory` overrides each top-level option.
 - `type: ws` writes no server and raises a sync note. Factory supports only stdio, HTTP, and SSE.
 
+## Code review
+
+Sync combines repository-wide [review specs](@/docs/spec-format/reviews.md) in `.factory/skills/review-guidelines/SKILL.md`, even when normal skills go to `.agents/skills/`. Commit this file to the target branch. On GitHub and GitLab, Droid CI reads it from that branch. [Droid CI review guidelines](https://docs.factory.com/automations/code-review-ci.md#custom-review-guidelines)
+
+Scoped reviews raise a sync note and stay out of the repository-wide file. If you set `outputs.factory.review-file`, sync and import use that path. Droid CI still reads its fixed path.
+
+`agnostic-ai import factory` reads native review guidance back into a review spec. If a hand-written skill already occupies the output path, keep it with `sync.unmanaged` or move it before generating a replacement. A portable skill that writes to the same path must use another name or output directory.
+
 ## Settings
 
 A portable `model` merges into `<git-root>/.factory/settings.json`, the project level of Factory's [hierarchical settings](https://docs.factory.com/enterprise/hierarchical-settings-and-org-control).

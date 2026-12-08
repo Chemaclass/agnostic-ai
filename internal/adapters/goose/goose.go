@@ -46,8 +46,7 @@
 // `hooks/hooks.json`. `outputs.goose.hooks-file` can move the hook file;
 // the manifest follows at the parent plugin root.
 //
-// Skills are the plugin's other component: "A plugin can provide skills,
-// hooks, or both", and "A plugin is a directory with a plugin manifest
+// Skills are another plugin component: "A plugin is a directory with a plugin manifest
 // and optional component directories"
 // (documentation/docs/guides/context-engineering/plugins.md). So
 // `outputs.goose.skills-dir: .agents/plugins/<name>/skills` writes the
@@ -56,7 +55,8 @@
 // skills-only bundle was undiscoverable (target-audit 2026-09-18,
 // #862). Goose namespaces a plugin's skills: "The `review` skill in
 // `my-plugin` is loaded as `my-plugin:review`". One plugin carrying
-// both components gets one manifest.
+// multiple components gets one manifest. To add stdio MCP servers,
+// set outputs.goose.mcp-file to `.agents/plugins/<name>/.mcp.json`.
 //
 // Goose 1.60 removed its native review command, so Review specs are unsupported.
 package goose
@@ -78,7 +78,7 @@ const (
 
 var caps = emit.Capabilities{
 	Target:   target,
-	Supports: []spec.Kind{spec.KindAgent, spec.KindRule, spec.KindSkill, spec.KindHook},
+	Supports: []spec.Kind{spec.KindAgent, spec.KindRule, spec.KindSkill, spec.KindHook, spec.KindMCP},
 	Scope:    emit.ScopeCapabilities{Document: "AGENTS.md"},
 }
 
@@ -117,8 +117,30 @@ func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 // entry-point (with rule bodies inlined) is written centrally by
 // `sync`, not here.
 func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
-	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported, sess); err != nil {
+	mcpPath, mcpPlugin, err := ProjectMCPPath(cfg)
+	if err != nil {
 		return err
+	}
+	active := caps
+	if mcpPath == "" {
+		for _, entry := range b.MCPs {
+			sess.Notes().EntryOmitted(target, spec.KindMCP, entry.Name)
+		}
+		active.Supports = slices.DeleteFunc(slices.Clone(active.Supports), func(kind spec.Kind) bool { return kind == spec.KindMCP })
+	}
+	if err := emit.ReportUnsupported(active, b, cfg.OnUnsupported, sess); err != nil {
+		return err
+	}
+	if mcpPath != "" && len(b.MCPs) > 0 {
+		wrote, err := emitProjectMCP(sess, b.MCPs, mcpPath, dryRun)
+		if err != nil {
+			return err
+		}
+		if !wrote {
+			mcpPlugin = ""
+		}
+	} else {
+		mcpPlugin = ""
 	}
 	agentsDir := emit.OutputAgentsDir(cfg, target, defaultAgentsDir)
 	if err := (Adapter{}).EmitAgents(sess, b.Agents, agentsDir, dryRun); err != nil {
@@ -145,7 +167,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if len(b.Skills) > 0 {
 		skillsPlugin = pluginSkillsRoot(skillsDir)
 	}
-	return emit.WritePluginManifests(sess, []string{hooksPlugin, skillsPlugin}, dryRun)
+	return emit.WritePluginManifests(sess, []string{hooksPlugin, skillsPlugin, mcpPlugin}, dryRun)
 }
 
 // EmitAgents writes native agent profiles without other project outputs.

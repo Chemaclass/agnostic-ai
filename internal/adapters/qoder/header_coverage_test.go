@@ -91,7 +91,7 @@ func TestEmit_ProvenanceHeaderOnEveryEmittedFile(t *testing.T) {
 // argv array that runs its command with no shell (#746). The three
 // command specimens exercise the
 // vendor-required `description` fallback to the spec name (cmd-two
-// omits it) and the `x-qoder` passthrough escape hatch (cmd-three),
+// omits it) and the `x-qoder` passthrough escape hatch (team:cmd-three),
 // since docs.qoder.com/cli/commands documents no other native
 // frontmatter key (#630).
 func kitSinkBundle() spec.Bundle {
@@ -115,7 +115,7 @@ func kitSinkBundle() spec.Bundle {
 		{Kind: spec.KindSkill, Name: "tres", Meta: map[string]any{"description": "Tres skill description."}, Body: "tres skill body"},
 		{Kind: spec.KindCommand, Name: "cmd-one", Path: "commands/cmd-one.md", Meta: map[string]any{"description": "cmd one"}, Body: "cmd one body"},
 		{Kind: spec.KindCommand, Name: "cmd-two", Path: "commands/cmd-two.md", Body: "cmd two body"},
-		{Kind: spec.KindCommand, Name: "cmd-three", Path: "commands/cmd-three.md", Meta: map[string]any{"description": "cmd three", "x-qoder": map[string]any{"tags": "release"}}, Body: "cmd three body"},
+		{Kind: spec.KindCommand, Name: "team:cmd-three", Path: "commands/cmd-three.md", Meta: map[string]any{"description": "cmd three", "x-qoder": map[string]any{"tags": "release"}}, Body: "cmd three body"},
 		{
 			Kind: spec.KindMCP, Name: "stdio-server",
 			Meta: map[string]any{
