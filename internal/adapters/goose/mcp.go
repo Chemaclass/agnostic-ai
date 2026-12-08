@@ -36,6 +36,7 @@ func emitProjectMCP(sess *emit.Session, entries []spec.Entry, path string, dryRu
 		if disabled || strings.TrimSpace(command) == "" || (transport != "" && transport != "stdio" && transport != "local") {
 			skipped++
 			sess.RecordSkippedEntry(entry)
+			sess.Notes().EntryOmitted(target, spec.KindMCP, entry.Name)
 			return nil
 		}
 		server := map[string]any{"command": command}

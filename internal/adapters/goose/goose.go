@@ -123,6 +123,9 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	}
 	active := caps
 	if mcpPath == "" {
+		for _, entry := range b.MCPs {
+			sess.Notes().EntryOmitted(target, spec.KindMCP, entry.Name)
+		}
 		active.Supports = slices.DeleteFunc(slices.Clone(active.Supports), func(kind spec.Kind) bool { return kind == spec.KindMCP })
 	}
 	if err := emit.ReportUnsupported(active, b, cfg.OnUnsupported, sess); err != nil {
