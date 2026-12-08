@@ -36,7 +36,7 @@ Already have Aider files? Read [migration](@/docs/migration.md) and the [`import
 | Ignore entries | `.aiderignore`, only when the project has ignore entries |
 
 - **Rules**: `CONVENTIONS.md` has the instructions that point to source specs, then a marked `## Rules` block with the project-wide rule bodies. `import aider` strips that block.
-- **Auto-load**: set `outputs.aider.conf-file: .aider.conf.yml`. Sync adds a `read:` entry to Aider's [project config](https://aider.chat/docs/config/aider_conf.html), so you skip `--read`.
+- **Auto-load**: set `outputs.aider.conf-file: .aider.conf.yml`. Sync adds a `read:` entry to Aider's [project config](https://aider.chat/docs/config/aider_conf.html), so you can skip `--read` when you start Aider at the configured project root. Aider resolves the relative document from its working directory.
 - **Ignore**: entries go to `.aiderignore`, Aider's default path. It needs no setup.
 
 {% <details summary="Config file and ignore details"> %}

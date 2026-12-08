@@ -42,7 +42,7 @@ Start with the [Grok setup](@/docs/targets/grok.md).
 - `startup_timeout_sec` and `tool_timeout_sec` stay in seconds.
 - Environment references stay as text for Grok to expand.
 - `x-grok` carries native extras, such as authentication and timeouts.
-- `x-grok.headers_helper` keeps a string command that supplies dynamic HTTP request headers, supported since [Grok Build 1.0.88](https://x.ai/changelog/build). Import keeps the native `headers_helper` under `x-grok`; project and user-level sync write it back.
+- `x-grok.headers_helper` keeps a string command that supplies dynamic HTTP request headers, supported since [Grok Build 1.0.88](https://grok.com/product/build/changelog). Import keeps the native `headers_helper` under `x-grok`; project and user-level sync write it back.
 - Portable `description` and `timeout` give coverage notes (no exact mapping).
 
 ### Project settings
@@ -58,7 +58,7 @@ Start with the [Grok setup](@/docs/targets/grok.md).
 
 ### Hooks
 
-- Events: the 14 in the [hooks page](https://docs.x.ai/build/features/hooks) Events table, plus `StopCancelled`. The page leaves it out, but Grok 1.0.4 added it ([changelog](https://github.com/xai-org/grok-build/blob/2bdd1d6a6369de0e8c68132ea4539e9abd9e14a8/crates/codegen/xai-grok-shell/changelogs/1.0.4.md), [event list](https://github.com/xai-org/grok-build/blob/2bdd1d6a6369de0e8c68132ea4539e9abd9e14a8/crates/codegen/xai-grok-hooks/src/event.rs#L135-L143)). It runs instead of `Stop` when a turn ends without completing.
+- Events: the 14 in the [hooks page](https://docs.grok.com/build/features/hooks) Events table, plus `StopCancelled`. The page leaves it out, but Grok 1.0.4 added it ([changelog](https://github.com/xai-org/grok-build/blob/2bdd1d6a6369de0e8c68132ea4539e9abd9e14a8/crates/codegen/xai-grok-shell/changelogs/1.0.4.md), [event list](https://github.com/xai-org/grok-build/blob/2bdd1d6a6369de0e8c68132ea4539e9abd9e14a8/crates/codegen/xai-grok-hooks/src/event.rs#L135-L143)). It runs instead of `Stop` when a turn ends without completing.
 - Fields: native PascalCase `event`, optional `matcher`, command, safely quoted `args`, timeout in seconds, per-handler `env`.
 - Native HTTP handlers use `type: http` and an HTTP or HTTPS `url` in `x-grok.hooks`. Import and sync keep the optional `timeout`.
 - Command hooks get `AGNOSTIC_AI_TARGET=grok`. The current Grok docs describe `GROK_WORKSPACE_ROOT`. Generated shared script paths use `CLAUDE_PROJECT_DIR` for compatibility with the earlier CLI. Its availability in Grok Build 2.x is unverified.

@@ -19,7 +19,7 @@ Start with the [Kimi setup](@/docs/targets/kimi.md).
 | `agents-dir` | `.kimi-code/agents` |
 | `skills-dir` | `.kimi-code/skills` |
 | `mcp-file` | `.kimi-code/mcp.json` |
-| `root-mcp-file` | Unset, opt-in repository-root mirror |
+| `root-mcp-file` | Unset, optional MCP mirror within the agnostic-ai project |
 | `rules-file` | Unset, optional concatenated instructions |
 | `conf-file` | Unset, explicit data-root `config.toml` export |
 
@@ -75,7 +75,13 @@ Environment references:
 - Write `$${NAME}` for literal text.
 - Sync never reads the named secret or starts a server.
 
-Kimi merges the user MCP file, repository-root `.mcp.json`, then the project `.kimi-code/mcp.json`: the repository-root file from Kimi Code 2.9.0, the working-directory file before. Later same-name entries replace earlier ones. Sync writes only the branded project file by default.
+### Project MCP discovery
+
+Kimi merges the user MCP file, the Git-root `.mcp.json`, then the project `.kimi-code/mcp.json`. Later same-name entries replace earlier ones. Kimi Code 2.9.0 and later read `.kimi-code/mcp.json` at the Git root, including when you start Kimi in a subdirectory. Earlier releases read it relative to the session working directory.
+
+Sync writes `.kimi-code/mcp.json` inside the configured agnostic-ai project by default. When that project sits below the Git root, sync names the generated file and the Git root. To use those servers with Kimi Code 2.9.0 and later, configure them in `.kimi-code/mcp.json` or `.mcp.json` at the Git root.
+
+When the agnostic-ai project is at the Git root, set `root-mcp-file: .mcp.json` to mirror its servers there, for example to support launching older Kimi versions from a subdirectory. The mirror stays within the configured agnostic-ai project.
 
 ## Selected settings and hooks {#selected-profile}
 

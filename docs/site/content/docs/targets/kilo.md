@@ -68,7 +68,7 @@ Overrides, field mappings, and import are in the [native reference](@/docs/targe
 - Kilo [always loads](https://kilo.ai/docs/customize/agents-md) the root `AGENTS.md`. Scoped rules use nested `AGENTS.md` ([rules](@/docs/targets/kilo-reference.md#rules)).
 - Kilo has no `tools:` key. A `tools` list becomes a `permission` map ([agents](@/docs/targets/kilo-reference.md#agents)).
 - Kilo loads plugins only from `plugin/` or `plugins/`. Moving `outputs.kilo.hooks-dir` stops hooks loading.
-- This adapter never writes `.kilo/kilo.jsonc`. A hand-written one merges over the root `kilo.jsonc` and replaces its `mcp` or `instructions`.
+- Sync writes the root `kilo.jsonc`. Kilo deep-merges a hand-written `.kilo/kilo.jsonc` over it. Unchanged MCP servers and fields stay in the merged config. Kilo joins both `instructions` lists and removes duplicate entries. [Kilo config order](https://kilo.ai/docs/getting-started/settings#config-file-precedence)
 
 {% <details summary="More limits"> %}
 - `color` is not checked. Kilo takes hex or a theme token, so `color: blue` may not show as expected ([`color` support](@/docs/spec-format/agents-reference.md#color-support-by-target)).
