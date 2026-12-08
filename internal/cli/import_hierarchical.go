@@ -172,6 +172,20 @@ func writeScopedRule(dstDir, name, globs, body string) error {
 // writeScopedRuleWithDescription is writeScopedRule with a description,
 // the one a single-rule scoped file carries as its italic first line.
 func writeScopedRuleWithDescription(dstDir, name, globs, description, body string) error {
+	return writeScopedRuleGlobs(dstDir, name, globs, "", description, body)
+}
+
+// writeSectionRule writes one rule sync inlined into the main file of
+// scope globs. Its description and "Applies to:" globs come back as
+// frontmatter; a nested file's scope takes the place of those globs.
+func writeSectionRule(dstDir, name, globs string, s mergedH3Child) error {
+	return writeScopedRuleGlobs(dstDir, name, globs, s.globs, s.description, s.body)
+}
+
+// writeScopedRuleGlobs is writeScopedRuleWithDescription for a rule that
+// may also carry inlineGlobs, written as globs with no scope when the
+// rule comes from the root file.
+func writeScopedRuleGlobs(dstDir, name, globs, inlineGlobs, description, body string) error {
 	var fm strings.Builder
 	fm.WriteString("---\nname: " + name + "\n")
 	if description != "" {
@@ -180,6 +194,8 @@ func writeScopedRuleWithDescription(dstDir, name, globs, description, body strin
 	if globs != "" {
 		fm.WriteString(yamlFrontmatterLine("globs", globs))
 		fm.WriteString(yamlFrontmatterLine("scope", strings.TrimSuffix(globs, "/**")))
+	} else if inlineGlobs != "" {
+		fm.WriteString(yamlFrontmatterLine("globs", inlineGlobs))
 	}
 	fm.WriteString("---\n\n")
 	fm.WriteString(strings.TrimRight(body, "\n"))
@@ -258,7 +274,7 @@ func importHierarchicalInstructionRulesSeen(root, dstDir string, src config.Sour
 		}
 		for _, s := range sections {
 			name := dedupSlug(used, sectionRuleName(wholeFileNames, f.globs, s.slug))
-			if err := writeScopedRule(dstDir, name, f.globs, s.body); err != nil {
+			if err := writeSectionRule(dstDir, name, f.globs, s); err != nil {
 				return count, err
 			}
 			record(f.path, name, s.body)
@@ -268,13 +284,9 @@ func importHierarchicalInstructionRulesSeen(root, dstDir string, src config.Sour
 	return count, nil
 }
 
-func hierarchicalRuleSections(raw, text string) []h2Section {
+func hierarchicalRuleSections(raw, text string) []mergedH3Child {
 	if !strings.Contains(raw, adapters.RulesStartMarker) {
 		return nil
 	}
-	var sections []h2Section
-	for _, c := range generatedBlockRules(text) {
-		sections = append(sections, h2Section(c))
-	}
-	return sections
+	return generatedBlockRules(text)
 }

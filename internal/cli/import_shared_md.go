@@ -164,7 +164,7 @@ func sliceMainFileByH2(root, srcName, dstDir string) (int, error) {
 			if ok {
 				for _, c := range children {
 					path := filepath.Join(dstDir, c.slug+".md")
-					if err := writeRule(path, c.slug, c.body); err != nil {
+					if err := writeRuleMeta(path, c.slug, c.description, c.globs, c.body); err != nil {
 						return count, err
 					}
 					count++
@@ -172,10 +172,10 @@ func sliceMainFileByH2(root, srcName, dstDir string) (int, error) {
 				continue
 			}
 		}
-		body, shift := splitSectionSource(s.body)
+		body, shift, globs := splitSectionSource(s.body)
 		body = markdown.ShiftHeadings(strings.TrimSpace(body), -shift)
 		path := filepath.Join(dstDir, s.slug+".md")
-		if err := writeRule(path, s.slug, body); err != nil {
+		if err := writeRuleMeta(path, s.slug, "", globs, body); err != nil {
 			return count, err
 		}
 		count++
@@ -203,11 +203,11 @@ func stripMergedDocPreamble(s string) string {
 
 // mergedH3Child holds one unwrapped H3 entry from a Rules / Agents /
 // Skills wrapper H2 section.
-type mergedH3Child struct{ slug, body string }
+type mergedH3Child struct{ slug, description, globs, body string }
 
 // unwrapMergedH3Children splits a wrapper H2's body by `### ` into one
-// entry per child, dropping italic descriptions and `<!-- source -->`
-// comments from each body. Returns (nil, false) when the wrapper has
+// entry per child, moving the italic description and the "Applies to:"
+// globs out of each body and dropping its `<!-- source -->` comment. Returns (nil, false) when the wrapper has
 // no H3 children so the caller can fall back to writing the wrapper as
 // a single rule.
 func unwrapMergedH3Children(body string, used map[string]int) ([]mergedH3Child, bool) {
@@ -228,9 +228,9 @@ func unwrapMergedH3Children(body string, used map[string]int) ([]mergedH3Child, 
 		if i+1 < len(idx) {
 			bodyEnd = idx[i+1][0]
 		}
-		secBody, shift := splitSectionSource(strings.TrimSpace(body[bodyStart:bodyEnd]))
-		_, secBody, _ = extractLeadingItalic(secBody)
-		out = append(out, mergedH3Child{slug: slug, body: markdown.ShiftHeadings(strings.TrimSpace(secBody), -shift)})
+		secBody, shift, globs := splitSectionSource(strings.TrimSpace(body[bodyStart:bodyEnd]))
+		desc, secBody, _ := extractLeadingItalic(secBody)
+		out = append(out, mergedH3Child{slug: slug, description: desc, globs: globs, body: markdown.ShiftHeadings(strings.TrimSpace(secBody), -shift)})
 	}
 	return out, true
 }
@@ -245,22 +245,38 @@ var sectionScopeRE = regexp.MustCompile("\\A[ \t]*Applies to: `[^`\n]+`(?:, `[^`
 
 // splitSectionSource removes the source comment from the top of a merged
 // section, and the scope line it marks as sync's, and returns the body
-// with the heading shift the comment records.
-func splitSectionSource(body string) (string, int) {
+// with the heading shift the comment records and the globs the scope
+// line names, comma-separated.
+func splitSectionSource(body string) (string, int, string) {
 	m := sectionSourceRE.FindStringSubmatchIndex(body)
 	if m == nil {
-		return body, 0
+		return body, 0, ""
 	}
 	shift := 0
 	if m[2] >= 0 {
 		shift, _ = strconv.Atoi(body[m[2]:m[3]])
 	}
 	rest := body[m[1]:]
+	globs := ""
 	if m[4] >= 0 {
-		rest = sectionScopeRE.ReplaceAllString(rest, "")
+		if line := sectionScopeRE.FindString(rest); line != "" {
+			globs = strings.Join(scopeLineGlobs(line), ", ")
+			rest = rest[len(line):]
+		}
 	}
-	return rest, shift
+	return rest, shift, globs
 }
+
+// scopeLineGlobs returns the backquoted patterns of an "Applies to:" line.
+func scopeLineGlobs(line string) []string {
+	var out []string
+	for _, m := range scopeLineGlobRE.FindAllStringSubmatch(line, -1) {
+		out = append(out, m[1])
+	}
+	return out
+}
+
+var scopeLineGlobRE = regexp.MustCompile("`([^`\n]+)`")
 
 func unfencedH3HeadingIndexes(body string) [][]int {
 	lines := strings.Split(body, "\n")

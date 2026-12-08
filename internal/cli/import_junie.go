@@ -216,7 +216,7 @@ func importJunieAppendix(body, start, end, dstDir string) (int, error) {
 	}
 	for _, c := range children {
 		path := filepath.Join(dstDir, c.slug+".md")
-		if err := writeRule(path, c.slug, c.body); err != nil {
+		if err := writeRuleMeta(path, c.slug, c.description, c.globs, c.body); err != nil {
 			return 0, err
 		}
 	}

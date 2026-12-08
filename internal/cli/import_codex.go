@@ -261,7 +261,7 @@ func importCodexRulesFrom(root, dstDir string, files []hierarchicalFile, src con
 		}
 		for _, s := range sections {
 			name := dedupSlug(used, sectionRuleName(wholeFileNames, f.globs, s.slug))
-			if err := writeCodexRule(dstDir, name, s.description, f.globs, s.body, origin, handWritten); err != nil {
+			if err := writeCodexRuleGlobs(dstDir, name, s.description, f.globs, s.globs, s.body, origin, handWritten); err != nil {
 				return count, err
 			}
 			count++
@@ -282,7 +282,7 @@ func firstSegment(p string) string {
 }
 
 type codexSection struct {
-	slug, description, body string
+	slug, description, globs, body string
 }
 
 // codexSectionsFrom returns one section per real ## heading. Wrapper
@@ -358,9 +358,9 @@ func unwrapH3(body string) []codexSection {
 		if i+1 < len(idx) {
 			bodyEnd = idx[i+1][0]
 		}
-		secBody, shift := splitSectionSource(strings.TrimSpace(body[bodyStart:bodyEnd]))
+		secBody, shift, globs := splitSectionSource(strings.TrimSpace(body[bodyStart:bodyEnd]))
 		desc, secBody := extractItalicDescription(secBody)
-		out = append(out, codexSection{slug: slug, description: desc, body: markdown.ShiftHeadings(secBody, -shift)})
+		out = append(out, codexSection{slug: slug, description: desc, globs: globs, body: markdown.ShiftHeadings(secBody, -shift)})
 	}
 	return out
 }
@@ -444,7 +444,7 @@ func importCodexRulesFile(root, dstDir string, opts importCodexOpts) (int, error
 		}
 		for _, child := range unwrapH3(sec.body) {
 			name := dedupSlug(used, child.slug)
-			if err := writeCodexRule(dstDir, name, child.description, "", child.body, opts.RulesFile, false); err != nil {
+			if err := writeCodexRuleGlobs(dstDir, name, child.description, "", child.globs, child.body, opts.RulesFile, false); err != nil {
 				return count, err
 			}
 			count++
@@ -459,6 +459,13 @@ func importCodexRulesFile(root, dstDir string, opts importCodexOpts) (int, error
 // whole scope path as its name (`services-api`), as nested GEMINI.md
 // files do. Otherwise the existing spec wins and a note names source.
 func writeCodexRule(dstDir, name, description, globs, body, source string, handWritten bool) error {
+	return writeCodexRuleGlobs(dstDir, name, description, globs, "", body, source, handWritten)
+}
+
+// writeCodexRuleGlobs is writeCodexRule for a rule sync inlined into a
+// root file with an "Applies to:" line: inlineGlobs become its globs,
+// with no scope, since the rule was not read from a nested file.
+func writeCodexRuleGlobs(dstDir, name, description, globs, inlineGlobs, body, source string, handWritten bool) error {
 	path := filepath.Join(dstDir, name+".md")
 	if importLocal.leaves(path) {
 		return nil
@@ -474,6 +481,8 @@ func writeCodexRule(dstDir, name, description, globs, body, source string, handW
 		if before, ok := strings.CutSuffix(globs, "/**"); ok {
 			fm.WriteString(yamlFrontmatterLine("scope", before))
 		}
+	} else if inlineGlobs != "" {
+		fm.WriteString(yamlFrontmatterLine("globs", inlineGlobs))
 	}
 	fm.WriteString("---\n\n")
 	fm.WriteString(strings.TrimRight(body, "\n"))
@@ -488,7 +497,7 @@ func writeCodexRule(dstDir, name, description, globs, body, source string, handW
 		meta, _, _ := markdownSpecFrontmatter(existing)
 		if scopeName := slugify(scope); handWritten && globs != "" && !specCoversScope(meta, globs, scope) &&
 			name == slugify(filepath.Base(filepath.FromSlash(scope))) && scopeName != name {
-			return writeCodexRule(dstDir, scopeName, description, globs, body, source, handWritten)
+			return writeCodexRuleGlobs(dstDir, scopeName, description, globs, inlineGlobs, body, source, handWritten)
 		}
 		if !handWritten && heldAsSynced(source) {
 			// Sync wrote the file from this spec and nobody edited it since,
