@@ -716,6 +716,12 @@ func normalizeImportedMCP(target string, servers map[string]any) {
 			normalizeQoderMCP(server)
 		case "cline":
 			normalizeClineMCPEntry(server)
+			if seconds, ok := server["timeout"].(float64); ok {
+				secondsTimeoutToMilliseconds(server)
+				if ms, ok := server["timeout"].(int); ok && float64(ms)/1000 != seconds {
+					server["x-cline"] = map[string]any{"timeout": seconds}
+				}
+			}
 		case "windsurf":
 			normalizeWindsurfMCPEntry(server)
 		}

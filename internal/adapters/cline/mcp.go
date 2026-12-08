@@ -58,7 +58,7 @@ func (Adapter) UserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[
 		if disabled, _ := meta["disabled"].(bool); disabled {
 			server["disabled"] = true
 		}
-		if timeout, ok := emit.IntField(meta, "timeout"); ok {
+		if timeout, ok := notes.MCPTimeoutSeconds(target, entry, true); ok {
 			server["timeout"] = timeout
 		}
 		return server

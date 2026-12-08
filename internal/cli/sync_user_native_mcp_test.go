@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
@@ -257,5 +258,73 @@ func TestNewNativeUserMCP_RejectsChangesSinceReadingFile(t *testing.T) {
 				t.Errorf("sync changed the updated file: %q, want %q", got, updated)
 			}
 		})
+	}
+}
+
+func TestSyncUser_ClineMCPSpecTimeoutUsesSeconds(t *testing.T) {
+	home, source := userAgentTestHome(t)
+	writeFile(t, filepath.Join(source, "mcps", "base.yaml"), "name: base\ncommand: echo\ntimeout: 15000\n")
+	writeFile(t, filepath.Join(source, "mcps", "override.yaml"), "name: override\ncommand: echo\ntimeout: 15000\nx-cline:\n  timeout: 7.25\n")
+	path := userTargets["cline"].mcpPath(home)
+	manual := `"manual": { "command":"echo", "timeout": 35 }`
+	writeFile(t, path, `{"mcpServers":{"base":{"command":"echo","timeout":15000},`+manual+"}}\n")
+	state, err := json.Marshal(userState{
+		Version:  userStateVersion,
+		MCPPaths: map[string]string{"cline": path},
+		MCP:      map[string]map[string]any{"cline": {"mcpServers.base": map[string]any{"command": "echo", "timeout": 15000}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(source, "state", "global.json"), string(state))
+	if _, _, err := runUserAgentTest("--only", "cline"); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, path); !strings.Contains(got, manual) {
+		t.Errorf("sync changed the unmanaged server: %q", got)
+	}
+	for name, want := range map[string]float64{"base": 15, "override": 7.25} {
+		if got := mcpTimeoutIn(t, path, "mcpServers", name); got != want {
+			t.Errorf("%s timeout = %v, want %g seconds", name, got, want)
+		}
+	}
+}
+
+func TestImportUser_ClineMCPTimeoutRoundTrip(t *testing.T) {
+	home, source := userAgentTestHome(t)
+	path := userTargets["cline"].mcpPath(home)
+	initial := `{
+  "mcpServers": {
+    "local": {"command":"echo", "timeout":15},
+    "remote": {"transport":{"type":"streamableHttp","url":"https://example.test/mcp"}, "disabled":true, "timeout":7.125},
+    "precise": {"command":"echo", "timeout":7.1234}
+  }
+}
+`
+	writeFile(t, path, initial)
+	if _, _, err := runImportUserTest("cline"); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string][]string{
+		"local":   {"timeout: 15000\n"},
+		"remote":  {"timeout: 7125\n"},
+		"precise": {"timeout: 7123\n", "x-cline:\n", "timeout: 7.1234\n"},
+	} {
+		spec := readFile(t, filepath.Join(source, "mcps", name+".yaml"))
+		for _, field := range want {
+			if !strings.Contains(spec, field) {
+				t.Errorf("%s spec = %q, want %q", name, spec, field)
+			}
+		}
+	}
+
+	if _, _, err := runUserAgentTest("--only", "cline"); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, path); got != initial {
+		t.Errorf("sync changed native bytes: %q, want %q", got, initial)
+	}
+	if _, _, err := runUserAgentTest("--only", "cline", "--check"); err != nil {
+		t.Fatal(err)
 	}
 }
