@@ -134,21 +134,40 @@ func importFactoryReview(root string, src config.Sources) (int, []string, error)
 	if err != nil {
 		return 0, nil, fmt.Errorf("read %s: %w", path, err)
 	}
-	if header.Has(string(data)) {
-		return 0, files, nil
-	}
-	_, _, body, err := spec.SplitFrontmatter(data)
+	stamped := header.Has(string(data))
+	_, _, body, err := spec.SplitFrontmatter([]byte(header.Strip(string(data))))
 	if err != nil {
 		return 0, nil, fmt.Errorf("parse %s: %w", path, err)
 	}
 	if strings.TrimSpace(body) == "" {
 		return 0, files, nil
 	}
-	wrote, err := writeReviewSpec(importSourcePath(root, src.Reviews), factory.ReviewSkillName, "", body)
+	reviewsDir := importSourcePath(root, src.Reviews)
+	if stamped {
+		existing, err := factoryReviewStillSourced(root, reviewsDir, body)
+		if err != nil || existing {
+			return 0, files, err
+		}
+	}
+	wrote, err := writeReviewSpec(reviewsDir, factory.ReviewSkillName, "", body)
 	if !wrote {
 		return 0, files, err
 	}
 	return 1, files, err
+}
+
+func factoryReviewStillSourced(root, reviewsDir, body string) (bool, error) {
+	bundle, err := spec.LoadBundle(root, &config.Config{Sources: config.Sources{Reviews: reviewsDir}})
+	if err != nil {
+		return false, err
+	}
+	body = "\n\n" + strings.TrimSpace(body) + "\n\n"
+	for _, review := range bundle.For("factory").Reviews {
+		if guidance := strings.TrimSpace(review.Body); review.EffectiveScope() == "" && guidance != "" && strings.Contains(body, "\n\n"+guidance+"\n\n") {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // importFactoryDroids writes one agent spec per `.factory/droids/*.md`.

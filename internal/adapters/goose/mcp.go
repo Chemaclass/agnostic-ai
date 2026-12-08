@@ -1,7 +1,13 @@
 package goose
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
+	"maps"
+	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
@@ -49,7 +55,6 @@ func emitProjectMCP(sess *emit.Session, entries []spec.Entry, path string, dryRu
 		if cwd, _ := meta["cwd"].(string); cwd != "" {
 			server["cwd"] = cwd
 		}
-		sess.RecordEntryDestination(path, entry)
 		return server
 	})
 	if skipped > 0 {
@@ -59,5 +64,62 @@ func emitProjectMCP(sess *emit.Session, entries []spec.Entry, path string, dryRu
 	if len(servers) == 0 {
 		return false, nil
 	}
+	manifest, err := manifestExcludingDefaultMCP(filepath.Dir(path))
+	if err != nil {
+		return false, err
+	}
+	if manifest != "" {
+		for _, entry := range entries {
+			if _, skipped := servers[entry.Name]; skipped {
+				sess.RecordSkippedEntry(entry)
+				sess.Notes().EntryOmitted(target, spec.KindMCP, entry.Name)
+			}
+		}
+		names := strings.Join(slices.Sorted(maps.Keys(servers)), ", ")
+		sess.Notes().NoteTargetText(target, spec.KindMCP, len(servers), fmt.Sprintf(
+			"Goose skipped MCP servers %s because %s sets exclusive paths that omit %s. Add ./.mcp.json to that manifest's mcpServers.paths to enable these servers.",
+			names, filepath.ToSlash(manifest), filepath.ToSlash(path)))
+		return false, nil
+	}
+	for _, entry := range entries {
+		if _, written := servers[entry.Name]; written {
+			sess.RecordEntryDestination(path, entry)
+		}
+	}
 	return true, sess.MergeJSONFile(path, map[string]any{"mcpServers": emit.MergeJSONEntriesProtectingUnowned(servers)}, dryRun)
+}
+
+func manifestExcludingDefaultMCP(pluginRoot string) (string, error) {
+	for _, filename := range []string{".goose-plugin/plugin.json", ".plugin/plugin.json", "plugin.json"} {
+		path := filepath.Join(pluginRoot, filename)
+		data, err := config.ReadLinkedFile(path, ".")
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		var manifest struct {
+			MCPServers json.RawMessage `json:"mcpServers"`
+		}
+		if err := json.Unmarshal(data, &manifest); err != nil {
+			return "", fmt.Errorf("parse %s: %w", path, err)
+		}
+		var mcp map[string]any
+		if json.Unmarshal(manifest.MCPServers, &mcp) != nil || mcp["exclusive"] != true {
+			return "", nil
+		}
+		for key := range mcp {
+			if key != "paths" && key != "exclusive" {
+				return "", nil
+			}
+		}
+		for _, component := range emit.PathList(mcp["paths"]) {
+			if strings.HasPrefix(component, "./") && !slices.Contains(strings.Split(component, "/"), "..") && filepath.Clean(component) == ".mcp.json" {
+				return "", nil
+			}
+		}
+		return path, nil
+	}
+	return "", nil
 }

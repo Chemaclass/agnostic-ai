@@ -72,3 +72,71 @@ func TestGoosePluginMCP_RoundTripsExplicitPlugin(t *testing.T) {
 		t.Errorf("refused sync changed the Goose MCP file:\n%s", after)
 	}
 }
+
+func TestGoosePluginMCP_RespectsExclusiveManifestPaths(t *testing.T) {
+	binary := builtBinary(t)
+	const plugin = ".agents/plugins/tools/"
+	for _, tt := range []struct {
+		name     string
+		paths    string
+		manifest string
+		loads    bool
+	}{
+		{name: "excludes default", paths: `["./custom.json"]`, manifest: "plugin.json"},
+		{name: "lists default", paths: `["./custom.json","./.mcp.json"]`, manifest: ".plugin/plugin.json", loads: true},
+		{name: "names default", paths: `"./.mcp.json"`, manifest: ".goose-plugin/plugin.json", loads: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			manifest := `{"name":"tools","mcpServers":{"paths":` + tt.paths + `,"exclusive":true}}`
+			writeProjectFile(t, dir, "agnostic-ai.yaml", "version: 1\ntargets: [goose]\noutputs:\n  goose:\n    mcp-file: "+plugin+".mcp.json\n")
+			writeProjectFile(t, dir, plugin+tt.manifest, manifest)
+			writeProjectFile(t, dir, ".agnostic-ai/mcps/docs.yaml", "name: docs\ncommand: docs-mcp\n")
+			cmd := exec.Command(binary, "sync")
+			cmd.Dir = dir
+			output, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("sync: %v\n%s", err, output)
+			}
+			data, err := os.ReadFile(filepath.Join(dir, plugin+".mcp.json"))
+			if tt.loads {
+				if err != nil || !strings.Contains(string(data), "docs-mcp") {
+					t.Errorf("Goose MCP configuration = %s, %v", data, err)
+				}
+			} else {
+				if !os.IsNotExist(err) || !strings.Contains(string(output), "exclusive") {
+					t.Errorf("sync should skip an undiscoverable file: %v\n%s", err, output)
+				}
+			}
+			after, err := os.ReadFile(filepath.Join(dir, plugin+tt.manifest))
+			must(t, err)
+			if string(after) != manifest {
+				t.Errorf("hand written manifest changed:\n%s", after)
+			}
+		})
+	}
+}
+
+func TestGoosePluginMCP_ImportRejectsMissingCommandWithoutPartialSpecs(t *testing.T) {
+	dir := t.TempDir()
+	path := ".agents/plugins/tools/.mcp.json"
+	writeProjectFile(t, dir, "agnostic-ai.yaml", "version: 1\ntargets: [goose]\noutputs:\n  goose:\n    mcp-file: "+path+"\n")
+	writeProjectFile(t, dir, path, `{"mcpServers":{"docs":{"command":"docs-mcp","metadata":"extra"},"remote":{"url":"https://example.test/mcp"}}}`)
+	cmd := exec.Command(builtBinary(t), "import", "goose")
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	if err == nil || !strings.Contains(string(out), `"remote" requires a command`) {
+		t.Errorf("import should reject the invalid server: %v\n%s", err, out)
+	}
+	files, err := filepath.Glob(filepath.Join(dir, ".agnostic-ai/mcps/*.yaml"))
+	must(t, err)
+	if len(files) > 0 {
+		t.Errorf("import wrote partial specs: %v", files)
+	}
+	writeProjectFile(t, dir, path, `{"mcpServers":{"docs":{"command":"docs-mcp","metadata":"extra"}}}`)
+	cmd = exec.Command(builtBinary(t), "import", "goose")
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Errorf("import should accept extra metadata on a runnable server: %v\n%s", err, out)
+	}
+}

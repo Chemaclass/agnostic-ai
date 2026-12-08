@@ -70,6 +70,8 @@ Goose names a server `<plugin-name>:<server-name>` and can run its local `comman
 
 Use the same `mcp-file` setting with `agnostic-ai import goose` to import the servers from that project plugin.
 
+If a manifest sets `mcpServers.exclusive: true`, add `./.mcp.json` to `mcpServers.paths` so Goose reads the generated file. Sync reports skipped servers when the manifest excludes that path.
+
 ## Import
 
 `agnostic-ai import goose` reads Goose files back into specs.

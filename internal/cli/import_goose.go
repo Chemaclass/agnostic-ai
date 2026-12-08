@@ -1,11 +1,14 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
@@ -112,7 +115,33 @@ func importGooseMCP(root string, src config.Sources) (int, error) {
 		importRunOutput().keptf("skipping MCP servers from disabled Goose plugin %s\n", plugin)
 		return 0, nil
 	}
-	return importJSONMCPMap("goose", filepath.Join(root, path), "mcpServers", importSourcePath(root, src.MCPs))
+	path = filepath.Join(root, path)
+	data, err := config.ReadLinkedFile(path, root)
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	var doc struct {
+		Servers map[string]any `json:"mcpServers"`
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return 0, fmt.Errorf("parse %s: %w", path, err)
+	}
+	for _, name := range slices.Sorted(maps.Keys(doc.Servers)) {
+		server, _ := doc.Servers[name].(map[string]any)
+		command, _ := server["command"].(string)
+		if strings.TrimSpace(command) == "" {
+			return 0, fmt.Errorf("%s: Goose MCP server %q requires a command", path, name)
+		}
+	}
+	skip, err := skipAppliedPackMCPs(path, "mcpServers", data)
+	if err != nil {
+		return 0, err
+	}
+	maps.DeleteFunc(doc.Servers, func(name string, _ any) bool { return skip[name] })
+	return writeMCPYAMLs("goose", doc.Servers, importSourcePath(root, src.MCPs))
 }
 
 // importGooseRules reads rule bodies from `AGENTS.md`, falling back to
