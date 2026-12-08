@@ -64,7 +64,7 @@ func emitProjectMCP(sess *emit.Session, entries []spec.Entry, path string, dryRu
 	if len(servers) == 0 {
 		return false, nil
 	}
-	manifest, err := manifestExcludingDefaultMCP(filepath.Dir(path))
+	manifest, err := MCPExcludingManifest(".", filepath.Dir(path))
 	if err != nil {
 		return false, err
 	}
@@ -89,10 +89,11 @@ func emitProjectMCP(sess *emit.Session, entries []spec.Entry, path string, dryRu
 	return true, sess.MergeJSONFile(path, map[string]any{"mcpServers": emit.MergeJSONEntriesProtectingUnowned(servers)}, dryRun)
 }
 
-func manifestExcludingDefaultMCP(pluginRoot string) (string, error) {
+// MCPExcludingManifest finds the active manifest when exclusive paths omit the default MCP file.
+func MCPExcludingManifest(root, plugin string) (string, error) {
 	for _, filename := range []string{".goose-plugin/plugin.json", ".plugin/plugin.json", "plugin.json"} {
-		path := filepath.Join(pluginRoot, filename)
-		data, err := config.ReadLinkedFile(path, ".")
+		path := filepath.Join(root, plugin, filename)
+		data, err := config.ReadLinkedFile(path, root)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}

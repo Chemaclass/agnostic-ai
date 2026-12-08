@@ -113,6 +113,21 @@ func TestGoosePluginMCP_RespectsExclusiveManifestPaths(t *testing.T) {
 			if string(after) != manifest {
 				t.Errorf("hand written manifest changed:\n%s", after)
 			}
+			writeProjectFile(t, dir, plugin+".mcp.json", `{"mcpServers":{"native":{"command":"native-mcp"}}}`)
+			cmd = exec.Command(binary, "import", "goose")
+			cmd.Dir = dir
+			output, err = cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("import: %v\n%s", err, output)
+			}
+			native, err := os.ReadFile(filepath.Join(dir, ".agnostic-ai/mcps/native.yaml"))
+			if tt.loads {
+				if err != nil || !strings.Contains(string(native), "native-mcp") {
+					t.Errorf("Goose native server was not imported: %s, %v", native, err)
+				}
+			} else if !os.IsNotExist(err) || !strings.Contains(string(output), "exclusive") {
+				t.Errorf("import should skip an undiscoverable server: %v\n%s", err, output)
+			}
 		})
 	}
 }
@@ -138,5 +153,35 @@ func TestGoosePluginMCP_ImportRejectsMissingCommandWithoutPartialSpecs(t *testin
 	cmd.Dir = dir
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Errorf("import should accept extra metadata on a runnable server: %v\n%s", err, out)
+	}
+}
+
+func TestGoosePluginMCP_ImportRejectsInvalidNativeFieldTypes(t *testing.T) {
+	binary := builtBinary(t)
+	for _, tt := range []struct {
+		name  string
+		field string
+	}{
+		{name: "args", field: `"args":[null]`},
+		{name: "env", field: `"env":{"TOKEN":12}`},
+		{name: "cwd", field: `"cwd":{}`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			const path = ".agents/plugins/tools/.mcp.json"
+			writeProjectFile(t, dir, "agnostic-ai.yaml", "version: 1\ntargets: [goose]\noutputs:\n  goose:\n    mcp-file: "+path+"\n")
+			writeProjectFile(t, dir, path, `{"mcpServers":{"valid":{"command":"valid-mcp"},"broken":{"command":"broken-mcp",`+tt.field+`}}}`)
+			cmd := exec.Command(binary, "import", "goose")
+			cmd.Dir = dir
+			out, err := cmd.CombinedOutput()
+			if err == nil || !strings.Contains(string(out), `"broken": `+tt.name+" must") {
+				t.Errorf("import should reject the invalid field: %v\n%s", err, out)
+			}
+			files, err := filepath.Glob(filepath.Join(dir, ".agnostic-ai/mcps/*.yaml"))
+			must(t, err)
+			if len(files) > 0 {
+				t.Errorf("import wrote partial specs: %v", files)
+			}
+		})
 	}
 }

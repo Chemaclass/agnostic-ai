@@ -115,6 +115,14 @@ func importGooseMCP(root string, src config.Sources) (int, error) {
 		importRunOutput().keptf("skipping MCP servers from disabled Goose plugin %s\n", plugin)
 		return 0, nil
 	}
+	manifest, err := goose.MCPExcludingManifest(root, plugin)
+	if err != nil {
+		return 0, err
+	}
+	if manifest != "" {
+		importRunOutput().keptf("skipping Goose MCP servers in %s because %s sets exclusive paths that omit it\n", path, manifest)
+		return 0, nil
+	}
 	path = filepath.Join(root, path)
 	data, err := config.ReadLinkedFile(path, root)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -135,6 +143,9 @@ func importGooseMCP(root string, src config.Sources) (int, error) {
 		if strings.TrimSpace(command) == "" {
 			return 0, fmt.Errorf("%s: Goose MCP server %q requires a command", path, name)
 		}
+		if err := validateGooseMCPFields(server); err != nil {
+			return 0, fmt.Errorf("%s: Goose MCP server %q: %w", path, name, err)
+		}
 	}
 	skip, err := skipAppliedPackMCPs(path, "mcpServers", data)
 	if err != nil {
@@ -142,6 +153,35 @@ func importGooseMCP(root string, src config.Sources) (int, error) {
 	}
 	maps.DeleteFunc(doc.Servers, func(name string, _ any) bool { return skip[name] })
 	return writeMCPYAMLs("goose", doc.Servers, importSourcePath(root, src.MCPs))
+}
+
+func validateGooseMCPFields(server map[string]any) error {
+	if raw, present := server["args"]; present {
+		args, ok := raw.([]any)
+		if !ok || slices.ContainsFunc(args, func(arg any) bool {
+			_, ok := arg.(string)
+			return !ok
+		}) {
+			return errors.New("args must be a list of strings")
+		}
+	}
+	if raw, present := server["env"]; present {
+		env, ok := raw.(map[string]any)
+		if !ok {
+			return errors.New("env must be an object with string values")
+		}
+		for _, value := range env {
+			if _, ok := value.(string); !ok {
+				return errors.New("env must be an object with string values")
+			}
+		}
+	}
+	if cwd := server["cwd"]; cwd != nil {
+		if _, ok := cwd.(string); !ok {
+			return errors.New("cwd must be a string")
+		}
+	}
+	return nil
 }
 
 // importGooseRules reads rule bodies from `AGENTS.md`, falling back to
