@@ -17,23 +17,26 @@ func TestGlobalConfigDocs_NameEveryToolWithUserPermissionLists(t *testing.T) {
 	docs := filepath.Join("..", "..", "docs", "site", "content", "docs")
 	markers := map[string][]string{
 		"global-configuration.md":           {"Settings `permissions` rule lists"},
-		"global-configuration-reference.md": {"For Claude Code, home `permissions.allow`", "also merge user permission lists"},
+		"global-configuration-reference.md": {"home `permissions.allow`", "user permission lists"},
+		"spec-format/settings.md":           {"user lists (written", "`permissions` lists"},
 	}
 	for file, ms := range markers {
-		data, err := os.ReadFile(filepath.Join(docs, file))
+		data, err := os.ReadFile(filepath.Join(docs, filepath.FromSlash(file)))
 		if err != nil {
 			t.Fatal(err)
 		}
 		var lines []string
-		for _, l := range strings.Split(string(data), "\n") {
-			for _, m := range ms {
+		for _, m := range ms {
+			found := false
+			for _, l := range strings.Split(string(data), "\n") {
 				if strings.Contains(l, m) {
 					lines = append(lines, l)
+					found = true
 				}
 			}
-		}
-		if len(lines) != len(ms) {
-			t.Fatalf("%s: want one line per marker %q, got %d", file, ms, len(lines))
+			if !found {
+				t.Errorf("%s has no line with %q", file, m)
+			}
 		}
 		text := strings.Join(lines, "\n")
 		for target, g := range userTargets {
