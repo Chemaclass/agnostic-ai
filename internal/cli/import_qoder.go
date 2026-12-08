@@ -31,7 +31,8 @@ const (
 	qoderSettingsFile = ".qoder/settings.json"
 )
 
-func importFromQoder(root string, src config.Sources) error {
+func importFromQoder(root string, cfg *config.Config) error {
+	src := cfg.Sources
 	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.Settings, src.MCPs); err != nil {
 		return err
 	}
@@ -49,7 +50,11 @@ func importFromQoder(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	commands, err := importQoderCommands(root, importSourcePath(root, src.Commands))
+	commandsDir := cfg.Outputs["qoder"].CommandsDir
+	if commandsDir == "" {
+		commandsDir = qoderCommandsDir
+	}
+	commands, err := importNamespacedMarkdownCommands(filepath.Join(root, commandsDir), importSourcePath(root, src.Commands), "qoder", qoderCommandFields, importQoderCommand)
 	if err != nil {
 		return err
 	}
@@ -65,11 +70,21 @@ func importFromQoder(root string, src config.Sources) error {
 	return nil
 }
 
-// importQoderCommands copies `.qoder/commands/*.md` byte-for-byte into
-// the commands source dir. Each command file becomes one command spec.
-// A missing directory imports nothing.
-func importQoderCommands(root, dstDir string) (int, error) {
-	return copyMarkdownDir(filepath.Join(root, qoderCommandsDir), dstDir)
+var qoderCommandFields = specFields{all: true, scopedReconciled: true, omitted: map[string]bool{"model": true}}
+
+func importQoderCommand(data []byte, dst, name string) ([]byte, error) {
+	out, err := importScopedAgentValue(repairLooseFrontmatter(data), "qoder", "name", "name", "name", nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	out, err = importScopedTargetKeys(out, dst, "qoder", "name")
+	if err != nil {
+		return nil, err
+	}
+	if name != strings.TrimSuffix(filepath.Base(dst), ".md") {
+		out = withSpecName(out, name)
+	}
+	return out, nil
 }
 
 // importQoderAgents copies every `.qoder/agents/<name>.md` file into

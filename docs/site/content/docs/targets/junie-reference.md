@@ -51,6 +51,7 @@ IDE AI Chat uses the CLI-backed integration, where command reuse depends on ACP 
 
 ### Skills
 
+- Junie accepts skill names up to 64 characters. Project and user sync refuse longer names and report the source file.
 - Bundled files are copied as they are. A flat file never loads as a skill.
 - Junie CLI also loads `.agents/skills/` in a trusted project ([agent-skills](https://junie.jetbrains.com/docs/agent-skills.html)). Another tool that writes it gives Junie a harmless second copy.
 

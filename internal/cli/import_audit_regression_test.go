@@ -64,7 +64,9 @@ func TestImportAuditNestedActivationThroughSync(t *testing.T) {
 			case "cline":
 				importFn = importFromCline
 			case "qoder":
-				importFn = importFromQoder
+				importFn = func(root string, src config.Sources) error {
+					return importFromQoder(root, &config.Config{Sources: src})
+				}
 			}
 			if err := importFn(root, rootSources()); err != nil {
 				t.Fatal(err)

@@ -248,9 +248,12 @@ const permissionsUserTierOnlyReason = "Junie documents its allowlist.json at ~/.
 // entries. A stale managed
 // tree at the pre-#552 `.junie/rules/` default (or its
 // outputs.junie.rules-dir override) is swept.
-// RefuseSpecs rejects an agent name Junie does not load.
+// RefuseSpecs rejects names Junie cannot load.
 func (Adapter) RefuseSpecs(b spec.Bundle, _ *config.Config) error {
-	return validateAgentNames(b.Agents)
+	if err := validateAgentNames(b.Agents); err != nil {
+		return err
+	}
+	return ValidateSkillNames(b.Skills)
 }
 
 func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {

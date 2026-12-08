@@ -22,6 +22,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/augment"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codebuddy"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codex"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/junie"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -550,6 +551,11 @@ func (p *userPlan) planSkills(target string, g userTarget) error {
 	skills, err := adapters.PrepareSkillCapabilities(target, b.Skills, p.onUnsupported, p.notes)
 	if err != nil {
 		return err
+	}
+	if target == "junie" {
+		if err := junie.ValidateSkillNames(skills); err != nil {
+			return err
+		}
 	}
 	dir := g.path(home, g.skills)
 	adapters.NoteDroppedSkillFields(target, skills, sharedUserSkillsDir(home, dir), p.notes)

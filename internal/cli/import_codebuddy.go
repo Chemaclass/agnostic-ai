@@ -62,9 +62,7 @@ func importFromCodebuddy(root string, cfg *config.Config) error {
 	if commands == "" {
 		commands = filepath.Join(dir, "commands")
 	}
-	if _, err := importFlatMarkdownFilesAt(filepath.Join(root, commands), importSourcePath(root, src.Commands), codebuddyReconciledFields, func(data []byte, dst string) ([]byte, error) {
-		return importCodebuddyMarkdown(data, dst, spec.KindCommand)
-	}); err != nil {
+	if _, err := importNamespacedMarkdownCommands(filepath.Join(root, commands), importSourcePath(root, src.Commands), "codebuddy", codebuddyReconciledFields, importCodebuddyCommand); err != nil {
 		return err
 	}
 	settings := out.ConfFile
@@ -229,6 +227,17 @@ func importCodebuddyNativeInstruction(rulesDir string, f hierarchicalFile, sourc
 	}
 	return nil
 }
+func importCodebuddyCommand(data []byte, dst, name string) ([]byte, error) {
+	out, err := importCodebuddyMarkdown(data, dst, spec.KindCommand)
+	if err != nil {
+		return nil, err
+	}
+	if strings.ContainsRune(name, ':') {
+		out = withSpecName(out, name)
+	}
+	return out, nil
+}
+
 func importCodebuddyMarkdown(data []byte, dst string, kind spec.Kind) ([]byte, error) {
 	data = []byte(header.Strip(string(data)))
 	native, _ := splitMdcFrontmatter(data)

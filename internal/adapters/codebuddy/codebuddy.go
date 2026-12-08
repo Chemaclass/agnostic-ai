@@ -34,6 +34,7 @@ type Adapter struct{}
 
 func New() *Adapter                       { return &Adapter{} }
 func (Adapter) Name() string              { return target }
+func (Adapter) NamespacedCommands() bool  { return true }
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 
 func (Adapter) DefaultEntryPointPath() string { return "CODEBUDDY.md" }
@@ -91,7 +92,11 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	}
 	commandsDir := emit.OutputCommandsDir(cfg, target, emit.OutputSubDir(cfg, target, "commands", defaultCommandsDir))
 	for _, c := range b.Commands {
-		if err := sess.WriteFile(filepath.Join(commandsDir, c.Name+".md"), emit.WithHeader(commandMarkdown(c), emit.FormatMarkdown), dryRun); err != nil {
+		rel, err := spec.NamespacedCommandFile(c.Name)
+		if err != nil {
+			return &emit.Refusal{Path: c.Path, Err: err}
+		}
+		if err := sess.WriteFile(filepath.Join(commandsDir, rel), emit.WithHeader(commandMarkdown(c), emit.FormatMarkdown), dryRun); err != nil {
 			return err
 		}
 	}

@@ -291,7 +291,7 @@ func runImportSource(root, source string, cfg *config.Config) error {
 	case "vibe":
 		return importFromVibe(root, src, cfg)
 	case "qoder":
-		return importFromQoder(root, src)
+		return importFromQoder(root, cfg)
 	case "goose":
 		return importFromGoose(root, src)
 	case "openhands":

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -73,47 +72,50 @@ type continueMCPFile struct {
 // filesystems.
 func importContinueMCPs(root, dstDir string) (int, error) {
 	srcDir := filepath.Join(root, continueMCPServersDir)
-	entries, err := os.ReadDir(srcDir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, fmt.Errorf("read %s: %w", srcDir, err)
-	}
 	var files []continueMCPFile
 	sources := map[string]string{}
-	for _, e := range entries {
-		ext := filepath.Ext(e.Name())
-		if e.IsDir() || (ext != ".yaml" && ext != ".json") {
-			continue
+	err := spec.WalkSourceRoot(srcDir, func(src string, e fs.DirEntry, err error) error {
+		if errors.Is(err, fs.ErrNotExist) && src == srcDir {
+			return nil
 		}
-		src := filepath.Join(srcDir, e.Name())
+		if err != nil {
+			return fmt.Errorf("read %s: %w", src, err)
+		}
+		ext := filepath.Ext(e.Name())
+		topLevelJSON := ext == ".json" && filepath.Dir(src) == srcDir
+		if e.IsDir() || (ext != ".yaml" && ext != ".yml" && !topLevelJSON) {
+			return nil
+		}
 		data, err := readRegular(src)
 		if err != nil {
-			return 0, fmt.Errorf("read %s: %w", src, err)
+			return fmt.Errorf("read %s: %w", src, err)
 		}
 		var imported []continueMCPFile
 		if ext == ".json" {
 			imported, err = parseContinueJSONMCPs(src, data)
 			if err != nil {
-				return 0, err
+				return err
 			}
 		} else {
 			body, err := parseContinueYAMLMCP(src, []byte(strings.TrimLeft(header.Strip(string(data)), "\n")))
 			if err != nil {
-				return 0, err
+				return err
 			}
-			imported = []continueMCPFile{{name: e.Name(), body: body}}
+			imported = []continueMCPFile{{name: strings.TrimSuffix(e.Name(), ext) + ".yaml", body: body}}
 		}
 		for _, file := range imported {
 			file.source = src
 			key := strings.ToLower(file.name)
 			if previous, exists := sources[key]; exists {
-				return 0, fmt.Errorf("%s: MCP destination %q conflicts with %s", src, file.name, previous)
+				return fmt.Errorf("%s: MCP destination %q conflicts with %s", src, file.name, previous)
 			}
 			sources[key] = src
 			files = append(files, file)
 		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
 	}
 	if len(files) == 0 {
 		return 0, nil

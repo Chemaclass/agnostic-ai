@@ -371,61 +371,25 @@ func emitIgnores(sess *emit.Session, ignores []spec.Entry, cfg *config.Config, d
 	return sess.WriteIgnoreFile(ignores, target, agentIgnoreFile, dryRun)
 }
 
-// The activation modes agnostic-ai emits through the `trigger`
-// frontmatter key on a `.devin/rules/*.md` file
-// (docs.devin.ai/cli/extensibility/rules,
-// docs.devin.ai/desktop/cascade/memories). Devin's fifth documented
-// value, `agent`, and its `always_on` default have no key written here:
-// see activationFrontmatter for why always-on files stay bare, and
-// docs/site/content/docs/targets/windsurf.md for why `agent` is out of reach.
 const (
+	triggerAlwaysOn      = "always_on"
 	triggerGlob          = "glob"
 	triggerModelDecision = "model_decision"
 	triggerManual        = "manual"
 )
 
-// rule renders one rule file: optional activation frontmatter, then the
-// `# <name>` heading and body the shared rules-directory renderer
-// writes.
-//
-// An always-on rule stays bare. Devin loads a rule file with no
-// frontmatter as always-on and its Always On mode puts the full body in
-// the system prompt on every message, so `description` has no job
-// there; writing it would churn every existing file for no behavior
-// change.
 func rule(e spec.Entry) string {
-	fm := activationFrontmatter(e)
-	if fm == "" {
-		// Byte-identical to emit's default rule renderer, which this
-		// replaces only to add the frontmatter above.
-		return emit.Header(emit.FormatMarkdown) + "\n# " + e.Name + "\n\n" + e.Body
-	}
-	return emit.WithHeader(fm+"# "+e.Name+"\n\n"+e.Body, emit.FormatMarkdown)
+	return emit.WithHeader(activationFrontmatter(e)+"# "+e.Name+"\n\n"+e.Body, emit.FormatMarkdown)
 }
 
-// AlwaysOnRule reports whether Devin loads r on every message: its file
-// carries no activation frontmatter.
 func (Adapter) AlwaysOnRule(r spec.Entry) bool {
-	return activationFrontmatter(r) == ""
+	return emit.RuleAlwaysApplies(emit.ResolveMeta(r.Meta, target))
 }
 
-// activationFrontmatter maps a rule's generic activation fields onto
-// Devin's `trigger`, and returns "" for an always-on rule so the file
-// stays bare. The mapping mirrors the one cursor's `.mdc` renderer
-// applies to the same three fields:
-//
-//	alwaysApply true, or unset without globs -> always_on (no frontmatter)
-//	alwaysApply false or unset, + globs      -> glob, with the globs verbatim
-//	alwaysApply false + description    -> model_decision
-//	alwaysApply false, neither         -> manual
-//
-// Before this existed the file carried no frontmatter at all, so a rule
-// that declared `alwaysApply: false` was silently promoted to always-on
-// (#628).
 func activationFrontmatter(e spec.Entry) string {
 	m := emit.ResolveMeta(e.Meta, target)
 	if emit.RuleAlwaysApplies(m) {
-		return ""
+		return "---\ntrigger: " + triggerAlwaysOn + "\n---\n\n"
 	}
 	desc, _ := m["description"].(string)
 	globs := spec.JoinGlobs(m["globs"])

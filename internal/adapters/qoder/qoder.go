@@ -77,15 +77,10 @@
 // field table documents exactly two frontmatter keys: `description`
 // (Required: Yes) and `name` (Required: No, "serves only as the
 // display name in the TUI; the invocation name is always derived from
-// the file path"). Since the filename already drives invocation the
-// same way it does for kilo and trae, this adapter never writes `name`
-// and always writes `description`, falling back to the command's name
-// when the spec has none rather than leave a required key blank.
-// Subdirectories under `.qoder/commands/` namespace with `:` per the
-// CLI page's naming conventions, the same convention augment
-// documents; this adapter still writes every command flat, since the
-// generic Command spec carries no subdirectory segment to route
-// through. One precedence quirk worth flagging rather than silently
+// the file path"). The portable command `team:check` writes to
+// `team/check.md` and `x-qoder.name` can set its display name. A command
+// without a description uses its portable name as the description.
+// One precedence quirk worth flagging rather than silently
 // hitting later: the CLI page states "If a command with the same name
 // exists at both the project-level and User-Level, the User-Level
 // command takes precedence and overrides the project-level command
@@ -160,6 +155,8 @@ func New() *Adapter { return &Adapter{} }
 
 // Name returns the target identifier.
 func (Adapter) Name() string { return target }
+
+func (Adapter) NamespacedCommands() bool { return true }
 
 func (Adapter) DefaultEntryPointPath() string { return "AGENTS.md" }
 

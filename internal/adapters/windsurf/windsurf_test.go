@@ -478,15 +478,13 @@ func TestEmit_ScopeEscapingRootFallsBackToTheRulesDir(t *testing.T) {
 	}
 }
 
-// TestEmit_RuleActivationBecomesTriggerFrontmatter pins the trigger
-// mapping. An always-on rule stays bare: Devin treats a rule file with
-// no frontmatter as always-on, so writing `trigger: always_on` would
-// churn every existing file for no behavior change.
 func TestEmit_RuleActivationBecomesTriggerFrontmatter(t *testing.T) {
 	dir := testutil.TempCwd(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "always", Path: "rules/always.md", Body: "always body"},
+		{Kind: spec.KindRule, Name: "native-always", Path: "rules/native-always.md", Body: "override body",
+			Meta: map[string]any{"alwaysApply": false, "x-windsurf": map[string]any{"alwaysApply": true}}},
 		{Kind: spec.KindRule, Name: "globbed", Path: "rules/globbed.md", Body: "globbed body",
 			Meta: map[string]any{"alwaysApply": false, "globs": "**/*.test.ts", "description": "Test conventions"}},
 		{Kind: spec.KindRule, Name: "decided", Path: "rules/decided.md", Body: "decided body",
@@ -505,7 +503,8 @@ func TestEmit_RuleActivationBecomesTriggerFrontmatter(t *testing.T) {
 		want    []string
 		notWant []string
 	}{
-		{"always.md", nil, []string{"trigger:", "---"}},
+		{"always.md", []string{"trigger: always_on"}, nil},
+		{"native-always.md", []string{"trigger: always_on"}, nil},
 		{"globbed.md", []string{"trigger: glob", "globs:\n  - '**/*.test.ts'"}, nil},
 		{"decided.md", []string{"trigger: model_decision", "description: API design"}, []string{"globs:"}},
 		{"manual.md", []string{"trigger: manual"}, []string{"description:", "globs:"}},
