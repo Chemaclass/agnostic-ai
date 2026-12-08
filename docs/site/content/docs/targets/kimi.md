@@ -99,7 +99,7 @@ Already have native files? Run `agnostic-ai import kimi` first. See [import and 
 - Run Kimi from your synced Git project root. Kimi's workspace trust choice controls project MCP loading.
 - Instructions load from the Git root down to the working directory. Kimi-specific and plain `AGENTS.md` instructions add together.
 - Agents and skills come from the nearest Git root, including linked worktrees.
-- From Kimi Code 2.9.0, the project MCP file is the repository-root `.kimi-code/mcp.json`, and a `.kimi-code/mcp.json` in a subdirectory is not read. Before 2.9.0 the file is relative to the session working directory: launching from a subdirectory? Set `root-mcp-file` for a repository-root mirror.
+- Kimi Code 2.9.0 and later read project MCP from the Git root. If your agnostic-ai project sits in a subdirectory, see [project MCP discovery](@/docs/targets/kimi-reference.md#project-mcp-discovery).
 
 {% <details summary="More limits: shared files, MCP merge, agent fields, commands"> %}
 - The uppercase `AGENTS.md` wins over `agents.md` in one directory.
