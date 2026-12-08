@@ -377,9 +377,9 @@ No user-level instructions file:
 - Jules documents nothing at user level.
 - Ellipsis reads only files in the repository.
 
-Hooks reach these tools at user level: Claude Code, CodeBuddy Code, Codex, Gemini, Qoder, Cursor, Augment, Kiro CLI V3, Copilot, Cline SDK/CLI, Grok Build, Kimi Code CLI, Qwen Code, Mistral Vibe, Goose, Factory, and Trae. The others have no user-level hook output:
+Hooks reach these tools at user level: Claude Code, CodeBuddy Code, Codex, Gemini, Qoder, Cursor, Augment, Kiro CLI V3, Copilot, Cline SDK/CLI, Grok Build, Kimi Code CLI, Qwen Code, Mistral Vibe, Goose, Factory, Trae, and Antigravity. Antigravity requires [explicit hook targeting](@/docs/global-configuration.md). The others have no user-level hook output:
 
-- Devin CLI, Antigravity, and Crush use hook formats that user-level sync does not write.
+- Devin CLI and Crush use hook formats that user-level sync does not write.
 - Junie's hooks are Early Access.
 - Amp, OpenCode, and Kilo take hooks only as TypeScript plugins. Sync writes them at project level only, for OpenCode (`.opencode/plugins/`) and Kilo (`.kilo/plugin/`).
 - OpenCode defaults to V1. A hook selects [V2](@/docs/targets/opencode.md#opencode-v2-hooks) with `x-opencode.plugin-api: v2` on macOS and Linux.
@@ -406,7 +406,7 @@ A dash means user-level sync writes nothing for that kind.
 | **zed** | `~/.config/zed/AGENTS.md`; Windows: `%APPDATA%\Zed\AGENTS.md` | inlined | - | `~/.agents/skills/<name>/` (in an SSH, WSL or dev container project, Zed reads the remote machine's `~/.agents/skills/`, not this one) | - | - |
 | **warp** | `~/.agents/AGENTS.md` | inlined | - | `~/.agents/skills/<name>/` | - | - |
 | **opencode** | `~/.config/opencode/AGENTS.md` | inlined | - | `~/.config/opencode/skills/<name>/` | `~/.config/opencode/agents/<name>.md` | - |
-| **antigravity** | `~/.gemini/GEMINI.md` | inlined | - | `~/.gemini/config/skills/<name>/` | `~/.gemini/config/agents/<name>/agent.md` | - |
+| **antigravity** | `~/.gemini/GEMINI.md` | inlined | `~/.gemini/config/hooks.json` (explicit) | `~/.gemini/config/skills/<name>/` | `~/.gemini/config/agents/<name>/agent.md` | - |
 | **junie** | `~/.junie/AGENTS.md` | inlined | - | `~/.junie/skills/<name>/` | `~/.junie/agents/<name>.md` | - |
 | **kiro** | `~/.kiro/steering/AGENTS.md` | inlined | `~/.kiro/hooks/<name>.json` | `~/.kiro/skills/<name>/` | `~/.kiro/agents/<name>.md` | - |
 | **crush** | `~/.config/crush/CRUSH.md` | inlined | - | `~/.config/crush/skills/<name>/` | - | - |

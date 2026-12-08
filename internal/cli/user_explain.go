@@ -134,6 +134,13 @@ func userContributions(home, source, target string, entry spec.Entry, b spec.Bun
 		}
 		hook, _ := entry.NativeHook(target)
 		event, _ := hook.Meta["event"].(string)
+		if g.hooksFormat == "antigravity" {
+			_, known := hookEventsByTarget[target][event]
+			if explicitAntigravityHomeHook(entry) && known && hookRunnable(entry) {
+				out = append(out, contribution{Target: target, Path: g.path(home, g.hooks), Section: entry.Name, Mode: "key"})
+			}
+			return out, nil
+		}
 		if g.hooks != "" && entry.EmitsTo(target) && event != "" && hookRunnable(entry) {
 			out = append(out, contribution{Target: target, Path: g.path(home, g.hooks), Section: event, Mode: "section"})
 		}

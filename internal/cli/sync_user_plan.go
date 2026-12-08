@@ -649,6 +649,9 @@ func (p *userPlan) planJSONHooks(target string, g userTarget) error {
 	b, old, next := p.bundle, p.old, &p.next
 	next.Hooks[target] = map[string][]any{}
 	path := g.path(p.home, g.hooks)
+	if g.hooksFormat == "antigravity" {
+		b.Hooks = slices.DeleteFunc(slices.Clone(b.Hooks), func(h spec.Entry) bool { return !explicitAntigravityHomeHook(h) })
+	}
 	hooks := adapters.TargetHooksForEmit(target, b.HooksFor(target), p.notes)
 	if target == "codebuddy" {
 		if err := codebuddy.ValidateUserHooks(hooks); err != nil {
@@ -672,6 +675,9 @@ func (p *userPlan) planJSONHooks(target string, g userTarget) error {
 	}
 	if err := adapters.ReportHookProjectRoot(target, hooks, p.onUnsupported, true, p.notes); err != nil {
 		return err
+	}
+	if g.hooksFormat == "antigravity" {
+		return p.planAntigravityHooks(path, scriptsDir, hooks)
 	}
 	hookTarget := userHookTarget{notes: p.notes, name: target, mode: g.hookTarget, args: g.hookArgs, foldArgs: g.hookFoldArgs, timeout: g.hookTimeout, specHooks: len(hooks), keepTarget: keepTarget, ownFile: g.hooks != g.settings.path && g.hooks != g.mcp.path, scriptsDir: scriptsDir, goos: p.platform}
 	if !strings.HasSuffix(g.hooksFormat, "-toml") {

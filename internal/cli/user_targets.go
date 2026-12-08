@@ -409,6 +409,8 @@ var userTargets = map[string]userTarget{
 		skills:       userPathXDG + "opencode/skills",
 	},
 	"antigravity": {
+		hooks:        userPathHome + ".gemini/config/hooks.json",
+		hooksFormat:  "antigravity",
 		mcp:          userMCPFile{path: userPathHome + ".gemini/config/mcp_config.json", format: "json", key: "mcpServers"},
 		agents:       userPathHome + ".gemini/config/agents",
 		instructions: userPathHome + ".gemini/GEMINI.md",
