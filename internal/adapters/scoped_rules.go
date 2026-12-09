@@ -13,16 +13,6 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-func init() { emit.ScopeCapabilitiesFor = scopeCapabilitiesFor }
-
-func scopeCapabilitiesFor(target string) emit.ScopeCapabilities {
-	adapter, ok := registry[target].(scopeCapabilityDeclarer)
-	if !ok {
-		return emit.ScopeCapabilities{}
-	}
-	return adapter.ScopeCapabilities()
-}
-
 // EntryPointRules is the root-context projection of the shared scope
 // contract, with each path variable expanded where every tool reading
 // target's entry point resolves it to the same path.

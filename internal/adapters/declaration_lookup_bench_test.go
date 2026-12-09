@@ -15,6 +15,7 @@ var (
 	benchmarkScopeResult emit.ScopeCapabilities
 	benchmarkHookResult  emit.HookPaths
 	benchmarkTableResult map[string]*declarationBenchmarkRecord
+	benchmarkLiveTable   *emit.DeclarationTable
 )
 
 func BenchmarkDeclarationLookup(b *testing.B) {
@@ -98,6 +99,13 @@ func BenchmarkDeclarationTableConstruction(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		benchmarkTableResult = benchmarkDeclarationTable()
+	}
+}
+
+func BenchmarkDeclarationTableBuild(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		benchmarkLiveTable = buildDeclarationTable()
 	}
 }
 

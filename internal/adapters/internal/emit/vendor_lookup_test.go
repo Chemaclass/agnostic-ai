@@ -2,7 +2,6 @@ package emit
 
 import (
 	"slices"
-	"strings"
 	"testing"
 )
 
@@ -114,8 +113,8 @@ func sortedVendors() []string {
 
 func sortedTargets() []string {
 	var out []string
-	for line := range strings.SplitSeq(standaloneEntryPointPaths, "\n") {
-		if target, path, ok := strings.Cut(line, "\t"); ok && path != "" {
+	for target, declaration := range StandaloneDeclarations().Targets {
+		if declaration.DefaultEntryPointPath != "" {
 			out = append(out, target)
 		}
 	}

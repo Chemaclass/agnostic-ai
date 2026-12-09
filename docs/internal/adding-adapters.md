@@ -78,7 +78,7 @@ var registry = map[string]Adapter{
 
 Add the target to `allTargets` in `internal/cli/init_interactive.go`. Include it in `DefaultTargets()` in `internal/config/config.go` only if its native restrictions need no explicit policy. Otherwise, keep it opt-in.
 
-- Add native per-kind defaults to `emit.TargetVarPaths` in `internal/adapters/internal/emit/var_tables.go`, plus `dirRelativeVars` when a `dir` override moves them. Use an empty entry when the target has no dedicated paths. `TestTargetVarPaths_CoverEveryRegisteredTarget` and the emission parity tests check this table.
+- Implement `SpecVariablePaths` for a target with native per-kind paths. The `Relative` map defines which paths move with a `dir` override. Run `UPDATE_GOLDEN=1 go test ./internal/adapters -run '^TestAdapterDeclarationSnapshot$'` after adding a target or changing its declarations.
 - If settings merge `x-<target>` fields, register the target in `settingsPassThroughTargets` in `internal/cli/unread_overlays.go`. `TestSettingsPassThroughTargets_MatchAdapters` checks this registration.
 
 ## 3. Document

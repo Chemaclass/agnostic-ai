@@ -156,7 +156,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-var hookPaths = emit.DeclareHookPaths(target, emit.HookPaths{ScriptsDir: ".github/hooks/scripts"})
+var hookPaths = emit.HookPaths{ScriptsDir: ".github/hooks/scripts"}
 
 func (Adapter) HookPaths() emit.HookPaths { return hookPaths }
 

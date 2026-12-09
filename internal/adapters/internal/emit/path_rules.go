@@ -8,7 +8,9 @@ import (
 )
 
 // PathRuleEntryPointFor looks up the native entry point of a target that lazy-loads path rules.
-var PathRuleEntryPointFor = func(string) string { return "" }
+func PathRuleEntryPointFor(target string) string {
+	return declarationsFor(target).PathRuleEntryPoint
+}
 
 // PathRulePatterns returns the file patterns target loads r for from its
 // rules directory. A moved entry point can have other readers, so rules stay inlined there.

@@ -12,14 +12,9 @@ func TestFileImportSupport_UsesRegisteredAdapterDeclaration(t *testing.T) {
 	if SupportsFileImports(a.Name()) {
 		t.Errorf("unregistered adapter %s reported file import support", a.Name())
 	}
-	registry[a.Name()] = a
-	t.Cleanup(func() { delete(registry, a.Name()) })
+	registerTestDeclarations(t, a)
 
 	if !SupportsFileImports(a.Name()) {
 		t.Errorf("registered adapter %s did not advertise file import support", a.Name())
 	}
-}
-
-func TestFileImportSupportSnapshot(t *testing.T) {
-	assertAdapterFlagSnapshot(t, "file_import_support.txt", SupportsFileImports)
 }

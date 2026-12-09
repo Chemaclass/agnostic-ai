@@ -302,9 +302,10 @@ func resolveTargetHook(notes *Notes, target string, h spec.Entry) spec.Entry {
 
 var targetHookKeys = []string{"event", "matcher", "command", "args", "timeout", "statusMessage"}
 
-// NativeHookHandlerKeysFor looks up extra handler fields to resolve from the
-// target override. The adapters package installs its registry lookup.
-var NativeHookHandlerKeysFor = func(string) []string { return nil }
+// NativeHookHandlerKeysFor looks up extra handler fields to resolve from the target override.
+func NativeHookHandlerKeysFor(target string) []string {
+	return declarationsFor(target).NativeHookHandlerKeys
+}
 
 var nativeHookText = map[string]bool{"if": true, "shell": true}
 

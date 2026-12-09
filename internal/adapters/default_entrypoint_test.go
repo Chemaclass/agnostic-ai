@@ -1,10 +1,7 @@
 package adapters
 
 import (
-	"os"
-	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
@@ -16,9 +13,7 @@ func (declaringEntryPointAdapter) DefaultEntryPointPath() string { return "DECLA
 
 func TestEntryPointPath_UsesRegisteredAdapterDeclaration(t *testing.T) {
 	const target = "qwen"
-	original := registry[target]
-	registry[target] = declaringEntryPointAdapter{original}
-	t.Cleanup(func() { registry[target] = original })
+	registerTestDeclarations(t, declaringEntryPointAdapter{registry[target]})
 
 	if got := EntryPointPath(nil, target); got != "DECLARED.md" {
 		t.Errorf("default path = %q, want DECLARED.md", got)
@@ -55,29 +50,5 @@ func TestConventionalEntryPointPaths_ListsBuiltInDefaults(t *testing.T) {
 	}
 	if want := []string{"continue", "cursor", "ellipsis", "grok"}; !slices.Equal(withoutDefault, want) {
 		t.Errorf("targets without a default = %v, want %v", withoutDefault, want)
-	}
-}
-
-func TestEntryPointPathSnapshot(t *testing.T) {
-	path := filepath.Join("internal", "emit", "entry_point_paths.txt")
-	var snapshot strings.Builder
-	snapshot.WriteString("# Generated from adapter declarations by TestEntryPointPathSnapshot.\n")
-	for _, target := range Names() {
-		if file := EntryPointPath(nil, target); file != "" {
-			snapshot.WriteString(target + "\t" + file + "\n")
-		}
-	}
-	want := snapshot.String()
-	if os.Getenv("UPDATE_GOLDEN") == "1" {
-		if err := os.WriteFile(path, []byte(want), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	got, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(got) != want {
-		t.Errorf("%s differs from adapter declarations. Run UPDATE_GOLDEN=1 go test ./internal/adapters -run '^%s$' from the repository root", path, t.Name())
 	}
 }

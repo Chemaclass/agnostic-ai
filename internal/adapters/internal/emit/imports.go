@@ -1,7 +1,6 @@
 package emit
 
 import (
-	_ "embed"
 	"fmt"
 	"io/fs"
 	"path/filepath"
@@ -21,12 +20,8 @@ const (
 	ImportModeInline      = "inline"
 )
 
-//go:embed file_import_support.txt
-var standaloneFileImportSupport string
-
-var FileImportSupportFor = func(target string) bool {
-	supports, _ := standaloneAdapterFlag(standaloneFileImportSupport, target)
-	return supports
+func FileImportSupportFor(target string) bool {
+	return declarationsFor(target).FileImports
 }
 
 // SupportsFileImports reports whether target's CLI resolves `@path`

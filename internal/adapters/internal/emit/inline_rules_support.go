@@ -1,13 +1,7 @@
 package emit
 
-import _ "embed"
-
-//go:embed inline_rules_support.txt
-var standaloneInlineRules string
-
-var InlineRulesFor = func(target string) bool {
-	inlines, _ := standaloneAdapterFlag(standaloneInlineRules, target)
-	return inlines
+func InlineRulesFor(target string) bool {
+	return declarationsFor(target).InlineRules
 }
 
 // InlinesRulesIntoEntryPoint reports whether target delivers rule bodies

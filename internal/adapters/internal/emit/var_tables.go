@@ -21,7 +21,9 @@ type VariablePaths struct {
 	MCPUsesConfFile         bool
 }
 
-var SpecVariablePathsFor = func(string) *VariablePaths { return nil }
+func SpecVariablePathsFor(target string) *VariablePaths {
+	return declarationsFor(target).VariablePaths
+}
 
 // VarsFor resolves the spec variable paths declared by the target adapter.
 func VarsFor(cfg *config.Config, target string) map[string]string {

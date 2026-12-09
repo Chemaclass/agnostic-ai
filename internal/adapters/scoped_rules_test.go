@@ -33,12 +33,7 @@ func TestScopedRules_UsesAdapterDeclarations(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
 	writer := scopedTestAdapter{name: "scope-writer", scope: emit.ScopeCapabilities{Document: "NATIVE.md"}}
 	reader := scopedTestAdapter{name: "scope-reader", scope: emit.ScopeCapabilities{ReadsAgentsMD: true}}
-	registry[writer.Name()] = writer
-	registry[reader.Name()] = reader
-	t.Cleanup(func() {
-		delete(registry, writer.Name())
-		delete(registry, reader.Name())
-	})
+	registerTestDeclarations(t, writer, reader)
 	cfg := &config.Config{Targets: []string{writer.Name(), reader.Name()}}
 	bundle := spec.NewBundle([]spec.Entry{{
 		Kind: spec.KindRule, Name: "context", Path: ".agnostic-ai/rules/context.md",

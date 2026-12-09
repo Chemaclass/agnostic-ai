@@ -26,7 +26,7 @@ type entryVarNote struct {
 func expandBundleVarsForEmit(b spec.Bundle, cfg *config.Config, target string, n *emit.Notes, sess *Session) spec.Bundle {
 	vals := emit.VarsFor(cfg, target)
 	var pending []entryVarNote
-	forms := referenceFormsFor(target)
+	forms := emit.ReferenceFormsFor(target)
 	agentsAreSkills := agentsInSkillsDir(cfg, target)
 	var emits []spec.Kind
 	if a, ok := Get(target); ok {
