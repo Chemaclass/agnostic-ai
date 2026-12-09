@@ -15,7 +15,7 @@ func startConversationProcess(ctx context.Context, cmd *exec.Cmd) (func() error,
 		return nil, err
 	}
 	return func() error {
-		_ = tree.Stop()
+		_ = tree.Reap()
 		return nil
 	}, nil
 }

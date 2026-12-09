@@ -16,7 +16,7 @@ func runOwnedCommand(ctx context.Context, cmd *exec.Cmd) error {
 		return err
 	}
 	if err := cmd.Wait(); err != nil {
-		return errors.Join(err, tree.Stop(), ownedprocess.WaitGroup(cmd.Process.Pid))
+		return errors.Join(err, tree.Reap(), ownedprocess.WaitGroup(cmd.Process.Pid))
 	}
 	return tree.Release()
 }

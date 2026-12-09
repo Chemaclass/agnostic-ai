@@ -161,7 +161,7 @@ func Run(argv []string, dir string, env []string, stdin []byte, timeout time.Dur
 	}
 	r := Result{Stdout: stdout.String(), Stderr: stderr.String(), Elapsed: time.Since(start)}
 	if tree != nil {
-		_ = tree.Stop()
+		_ = tree.Reap()
 	}
 	switch {
 	case tree == nil || cmd.ProcessState == nil:

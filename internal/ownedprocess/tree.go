@@ -14,8 +14,8 @@ type StartOption uint8
 const KeepNaturalExit StartOption = 1
 
 type Tree struct {
-	stop, release func() error
-	canceled      atomic.Bool
+	stop, reap, release func() error
+	canceled            atomic.Bool
 }
 
 // Start starts cmd in an owned process tree. The caller still owns cmd.Wait.
@@ -28,6 +28,14 @@ func (t *Tree) Stop() error {
 		return nil
 	}
 	return t.stop()
+}
+
+// Reap finishes cleanup after the caller has waited for the leader.
+func (t *Tree) Reap() error {
+	if t.reap != nil {
+		return t.reap()
+	}
+	return t.Stop()
 }
 
 // Release relinquishes ownership after a successful command that may leave background work.

@@ -21,6 +21,7 @@ func start(_ context.Context, cmd *exec.Cmd, keepNaturalExit bool) (*Tree, error
 	}
 	cmd.SysProcAttr.Setpgid, cmd.SysProcAttr.Pgid = true, 0
 	tree := &Tree{}
+	signalGroup := func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	var once sync.Once
 	var groupErr error
 	stop := func(canceled bool) error {
@@ -29,20 +30,15 @@ func start(_ context.Context, cmd *exec.Cmd, keepNaturalExit bool) (*Tree, error
 			if err := cmd.Process.Kill(); canceled && err == nil {
 				tree.canceled.Store(true)
 			}
-			groupErr = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+			groupErr = signalGroup()
 		})
-		if errors.Is(groupErr, syscall.ESRCH) {
-			if canceled && keepNaturalExit {
-				return os.ErrProcessDone
-			}
-			return nil
+		if canceled && keepNaturalExit && errors.Is(groupErr, syscall.ESRCH) {
+			return os.ErrProcessDone
 		}
-		if groupErr != nil {
-			return fmt.Errorf("terminate process group: %w", groupErr)
-		}
-		return nil
+		return groupSignalError(groupErr)
 	}
 	tree.stop = func() error { return stop(false) }
+	tree.reap = sync.OnceValue(func() error { return groupSignalError(signalGroup()) })
 	if cmd.Cancel != nil {
 		cmd.Cancel = func() error { return stop(true) }
 	}
@@ -50,6 +46,13 @@ func start(_ context.Context, cmd *exec.Cmd, keepNaturalExit bool) (*Tree, error
 		return nil, err
 	}
 	return tree, nil
+}
+
+func groupSignalError(err error) error {
+	if err == nil || errors.Is(err, syscall.ESRCH) {
+		return nil
+	}
+	return fmt.Errorf("terminate process group: %w", err)
 }
 
 // WaitGroup waits for the remaining live members of a stopped process group.
