@@ -26,7 +26,7 @@ func (plan *packApplyPlan) putSkill(skill packApplySkill) error {
 	if info != nil {
 		return plan.checkPresentSkill(skill)
 	}
-	if file, planned := plan.files[skill.files[0].path]; planned && file.after != nil {
+	if file, planned := plan.files[skill.files[0].path]; planned && file.After != nil {
 		return plan.checkPresentSkill(skill)
 	}
 	for owner, other := range plan.otherPacks {
@@ -45,15 +45,15 @@ func (plan *packApplyPlan) putSkill(skill packApplySkill) error {
 		if err != nil {
 			return err
 		}
-		if file.before.info != nil || file.after != nil {
+		if file.Before.Info() != nil || file.After != nil {
 			return fmt.Errorf("%s: skill asset already exists", asset.path)
 		}
-		file.after = bytes.Clone(asset.data)
-		if file.after == nil {
-			file.after = []byte{}
+		file.After = bytes.Clone(asset.data)
+		if file.After == nil {
+			file.After = []byte{}
 		}
-		file.mode = packApplyAssetMode(asset.mode)
-		item.Files = append(item.Files, appliedPackAsset{Path: asset.path, Hash: appliedPackHash(asset.data), Mode: file.mode})
+		file.Mode = packApplyAssetMode(asset.mode)
+		item.Files = append(item.Files, appliedPackAsset{Path: asset.path, Hash: appliedPackHash(asset.data), Mode: file.Mode})
 		paths = append(paths, asset.path)
 	}
 	plan.record.Skills = append(plan.record.Skills, item)
@@ -70,11 +70,11 @@ func (plan *packApplyPlan) checkPresentSkill(skill packApplySkill) error {
 		if err != nil {
 			return err
 		}
-		mode := file.mode
-		if mode == 0 && file.before.info != nil {
-			mode = file.before.info.Mode().Perm()
+		mode := file.Mode
+		if mode == 0 && file.Before.Info() != nil {
+			mode = file.Before.Info().Mode().Perm()
 		}
-		if mode == 0 || !packApplyModeEqual(mode, packApplyAssetMode(asset.mode)) || !bytes.Equal(file.after, asset.data) {
+		if mode == 0 || !packApplyModeEqual(mode, packApplyAssetMode(asset.mode)) || !bytes.Equal(file.After, asset.data) {
 			return fmt.Errorf("%s: skill folder already exists with different content; keeping its files", skill.path)
 		}
 	}
@@ -119,19 +119,19 @@ func (plan *packApplyPlan) removeSkill(folder appliedPackSkill) ([]appliedPackAs
 		if err != nil {
 			return nil, err
 		}
-		if file.before.info == nil {
+		if file.Before.Info() == nil {
 			continue
 		}
-		if appliedPackHash(file.before.data) != asset.Hash || !packApplyModeEqual(file.before.info.Mode(), asset.Mode) {
+		if appliedPackHash(file.Before.Data()) != asset.Hash || !packApplyModeEqual(file.Before.Info().Mode(), asset.Mode) {
 			kept = append(kept, asset)
 			plan.actions = append(plan.actions, packApplyAction{Target: folder.Target, Path: asset.Path, Action: "skip", Reason: "skill file changed since apply"})
 			continue
 		}
-		if err := checkPackApplyWritable(asset.Path, file.before); err != nil {
+		if err := checkPackApplyWritable(asset.Path, file.Before); err != nil {
 			return nil, err
 		}
-		file.remove = true
-		file.after = nil
+		file.Remove = true
+		file.After = nil
 		plan.actions = append(plan.actions, packApplyAction{Target: folder.Target, Path: asset.Path, Action: "remove"})
 		for path := filepath.ToSlash(filepath.Dir(asset.Path)); path != "."; path = filepath.ToSlash(filepath.Dir(path)) {
 			info, err := plan.root.Lstat(path)

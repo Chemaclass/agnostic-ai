@@ -17,6 +17,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filetxn"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -117,7 +118,7 @@ func runImportUser(cmd *cobra.Command, args []string, dryRun bool) error {
 		existing, readErr := readRegular(dst)
 		switch {
 		case filepath.ToSlash(rel) == userImportSettingsSpec && voiceUpdate != nil:
-			if err := voiceUpdate.before.check(dst); err != nil {
+			if err := voiceUpdate.before.Check(dst, readRegular); err != nil {
 				return err
 			}
 			updated++
@@ -125,7 +126,7 @@ func runImportUser(cmd *cobra.Command, args []string, dryRun bool) error {
 				_, err := fmt.Fprintf(out, "dry-run: update %s: add voice\n", dst)
 				return err
 			}
-			if _, err := voiceUpdate.before.replace(dst, voiceUpdate.data); err != nil {
+			if _, err := voiceUpdate.before.Replace(dst, readRegular, voiceUpdate.data); err != nil {
 				return err
 			}
 			_, err := fmt.Fprintf(out, "updated %s: added voice\n", dst)
@@ -243,7 +244,7 @@ func userImportTargets(args []string) ([]string, error) {
 	return out, nil
 }
 
-func stageUserSettings(home, source, stage string, targets []string, have []spec.Entry, warn io.Writer, priorSettings *editFileSnapshot) (*importedVoiceUpdate, error) {
+func stageUserSettings(home, source, stage string, targets []string, have []spec.Entry, warn io.Writer, priorSettings *filetxn.Snapshot) (*importedVoiceUpdate, error) {
 	model, effort := map[string]any{}, map[string]any{}
 	voice, voiceSources := map[string]any{}, map[string]string{}
 	for _, target := range targets {

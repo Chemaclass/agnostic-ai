@@ -19,6 +19,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/authority"
 	"github.com/chemaclass/agnostic-ai/internal/builtins"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filetxn"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
 
@@ -31,26 +32,26 @@ const (
 )
 
 type builtinChangeView struct {
-	SchemaVersion string              `json:"schemaVersion"`
-	Status        string              `json:"status"`
-	ID            string              `json:"id,omitempty"`
-	Name          string              `json:"name,omitempty"`
-	Key           string              `json:"key,omitempty"`
-	Target        string              `json:"target,omitempty"`
-	Title         string              `json:"title,omitempty"`
-	Enabled       bool                `json:"enabled"`
-	Reset         bool                `json:"reset,omitempty"`
-	Audience      string              `json:"audience,omitempty"`
-	Scope         string              `json:"scope,omitempty"`
-	Config        string              `json:"config,omitempty"`
-	Targets       []string            `json:"targets"`
-	Changes       []builtinFileChange `json:"changes"`
-	Findings      []string            `json:"findings"`
-	UndoName      string              `json:"undoName,omitempty"`
-	UndoID        string              `json:"undoId,omitempty"`
-	UndoTitle     string              `json:"undoTitle,omitempty"`
-	UndoAvailable bool                `json:"undoAvailable"`
-	Supported     bool                `json:"supported"`
+	SchemaVersion string           `json:"schemaVersion"`
+	Status        string           `json:"status"`
+	ID            string           `json:"id,omitempty"`
+	Name          string           `json:"name,omitempty"`
+	Key           string           `json:"key,omitempty"`
+	Target        string           `json:"target,omitempty"`
+	Title         string           `json:"title,omitempty"`
+	Enabled       bool             `json:"enabled"`
+	Reset         bool             `json:"reset,omitempty"`
+	Audience      string           `json:"audience,omitempty"`
+	Scope         string           `json:"scope,omitempty"`
+	Config        string           `json:"config,omitempty"`
+	Targets       []string         `json:"targets"`
+	Changes       []filetxn.Change `json:"changes"`
+	Findings      []string         `json:"findings"`
+	UndoName      string           `json:"undoName,omitempty"`
+	UndoID        string           `json:"undoId,omitempty"`
+	UndoTitle     string           `json:"undoTitle,omitempty"`
+	UndoAvailable bool             `json:"undoAvailable"`
+	Supported     bool             `json:"supported"`
 }
 
 type builtinChangeHandler struct {
@@ -60,7 +61,7 @@ type builtinChangeHandler struct {
 	plan        *builtinChangePlan
 	last        *builtinChangeView
 	applied     *builtinChangeView
-	undo        builtinJournal
+	undo        filetxn.Journal
 	after       *builtinProjectSnapshot
 	beforeWrite func(string) error
 }
@@ -206,7 +207,7 @@ func (h *builtinChangeHandler) writeChange(w http.ResponseWriter, view builtinCh
 }
 
 func (h *builtinChangeHandler) status() builtinChangeView {
-	view := builtinChangeView{SchemaVersion: "builtin-change/v1", Status: "idle", Name: "caveman", Supported: !h.userLevel, Changes: []builtinFileChange{}, Findings: []string{}, Targets: []string{}}
+	view := builtinChangeView{SchemaVersion: "builtin-change/v1", Status: "idle", Name: "caveman", Supported: !h.userLevel, Changes: []filetxn.Change{}, Findings: []string{}, Targets: []string{}}
 	if h.last != nil {
 		view = *h.last
 	}
@@ -237,7 +238,7 @@ func builtinChanged(err error) error     { return &builtinConflict{err: err} }
 // ignore entries are part of the previewed changes.
 func lockBuiltinChange(root string) (lock *os.File, created bool, err error) {
 	path := filepath.Join(root, ".agnostic-ai", projectLockName)
-	if err := builtinSafeParents(root, path); err != nil {
+	if err := filetxn.CheckDirectories(root, path); err != nil {
 		return nil, false, err
 	}
 	missing, err := builtinLockMissing(path)
@@ -271,7 +272,7 @@ func lockBuiltinChange(root string) (lock *os.File, created bool, err error) {
 }
 
 func builtinSameLock(root, path string, file *os.File) error {
-	if err := builtinSafeParents(root, path); err != nil {
+	if err := filetxn.CheckDirectories(root, path); err != nil {
 		return err
 	}
 	info, err := os.Lstat(path)
@@ -327,7 +328,7 @@ func (h *builtinChangeHandler) apply(id string) (builtinChangeView, error) {
 			return builtinChangeView{}, builtinChanged(fmt.Errorf("%s: changed since preview; preview again", path))
 		}
 	}
-	journal, err := applyBuiltinFiles(h.root, plan.changes, h.beforeWrite)
+	journal, err := filetxn.Apply(h.root, plan.changes, h.beforeWrite)
 	var after builtinProjectSnapshot
 	if err == nil {
 		after, err = plan.inputs.afterWrites(h.root, journal)
@@ -347,7 +348,7 @@ func (h *builtinChangeHandler) apply(id string) (builtinChangeView, error) {
 	if err != nil {
 		h.plan = nil
 		h.last = h.applied
-		restored, rollback := journal.rollback(h.root)
+		restored, rollback := journal.Rollback(h.root)
 		if rollback != nil {
 			return builtinChangeView{}, fmt.Errorf("apply failed: %w; rollback could not restore all files: %w; keep the current files and run agnostic-ai doctor before retrying", err, rollback)
 		}
@@ -383,42 +384,43 @@ func (h *builtinChangeHandler) restore(id string) (builtinChangeView, error) {
 	if err := h.after.check(h.root); err != nil {
 		return builtinChangeView{}, builtinChanged(err)
 	}
-	if err := h.undo.check(h.root); err != nil {
+	if err := h.undo.Check(h.root, readRegular); err != nil {
 		return builtinChangeView{}, builtinChanged(err)
 	}
-	journal, err := applyBuiltinFiles(h.root, h.undo.reverse(), h.beforeWrite)
+	journal, err := filetxn.Apply(h.root, h.undo.Reverse(), h.beforeWrite)
 	if err == nil {
 		_, err = h.after.afterWrites(h.root, journal)
 	}
 	if err != nil {
-		restored, rollback := journal.rollback(h.root)
+		restored, rollback := journal.Rollback(h.root)
 		if rollback != nil {
 			return builtinChangeView{}, fmt.Errorf("undo failed: %w; rollback could not restore all files: %w; run agnostic-ai doctor before retrying", err, rollback)
 		}
 		h.refreshUndoAfterRollback(restored)
 		return builtinChangeView{}, fmt.Errorf("undo failed and the applied files were restored: %w", err)
 	}
-	cleanup := h.undo.removeCreatedDirs(h.root)
+	cleanup := h.undo.RemoveCreatedDirectories(h.root)
 	view := *h.applied
 	view.UndoID, view.UndoName, view.UndoTitle = "", "", ""
 	view.Status, view.UndoAvailable = "undone", false
 	if cleanup != nil {
 		view.Findings = append(view.Findings, "Files restored; directory cleanup: "+cleanup.Error())
 	}
-	h.last, h.applied, h.after, h.plan, h.undo = &view, nil, nil, nil, builtinJournal{}
+	h.last, h.applied, h.after, h.plan, h.undo = &view, nil, nil, nil, filetxn.Journal{}
 	return view, nil
 }
 
-func (h *builtinChangeHandler) refreshUndoAfterRollback(restored builtinJournal) {
+func (h *builtinChangeHandler) refreshUndoAfterRollback(restored filetxn.Journal) {
 	if h.after == nil {
 		return
 	}
-	for _, write := range restored.writes {
-		before, exists := h.after.files[write.change.Path]
-		if !exists || (before.info == nil) != (write.after.info == nil) || !bytes.Equal(before.data, write.after.data) {
+	for _, write := range restored.Writes() {
+		before, exists := h.after.files[write.Path()]
+		after := write.After()
+		if !exists || (before.Info() == nil) != (after.Info() == nil) || !bytes.Equal(before.Data(), after.Data()) {
 			return
 		}
-		if before.info != nil && before.info.Mode() != write.after.info.Mode() {
+		if before.Info() != nil && before.Info().Mode() != after.Info().Mode() {
 			return
 		}
 	}
@@ -427,8 +429,5 @@ func (h *builtinChangeHandler) refreshUndoAfterRollback(restored builtinJournal)
 		return
 	}
 	h.after = &after
-	for i := range h.undo.writes {
-		path := h.undo.writes[i].change.Path
-		h.undo.writes[i].after = after.files[path]
-	}
+	h.undo.RefreshSnapshots(after.files)
 }

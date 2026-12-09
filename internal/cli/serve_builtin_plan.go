@@ -16,28 +16,18 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codex"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filetxn"
 	"github.com/chemaclass/agnostic-ai/internal/gitexclude"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
-
-type builtinFileChange struct {
-	Path    string `json:"path"`
-	Action  string `json:"action"`
-	Diff    string `json:"diff"`
-	before  editFileSnapshot
-	after   []byte
-	remove  bool
-	mode    os.FileMode
-	prepare func(*os.File) error
-}
 
 type builtinChangePlan struct {
 	view     builtinChangeView
 	audience editAudience
 	change   projectChange
 	inputs   builtinProjectSnapshot
-	changes  []builtinFileChange
+	changes  []filetxn.Change
 	// excludeBase holds the info/exclude bytes each planned exclude was
 	// built from, read before the plan's snapshot. Apply refuses when the
 	// file no longer holds them, as after a nested project's sync.
@@ -118,7 +108,7 @@ func (p *builtinPlanner) loadBaseline() error {
 	}
 	p.initial = initial
 	lockPath := filepath.Join(p.root, ".agnostic-ai", projectLockName)
-	if err := builtinSafeParents(p.root, lockPath); err != nil {
+	if err := filetxn.CheckDirectories(p.root, lockPath); err != nil {
 		return err
 	}
 	if _, err := builtinLockMissing(lockPath); err != nil {
@@ -145,7 +135,7 @@ func (p *builtinPlanner) loadBaseline() error {
 	if p.previous, err = readStateFileStrict("."); err != nil {
 		return err
 	}
-	if p.previous.Version == 0 && initial.files[filepath.ToSlash(stateFilePath("."))].info != nil {
+	if p.previous.Version == 0 && initial.files[filepath.ToSlash(stateFilePath("."))].Info() != nil {
 		return errors.New("run agnostic-ai sync before previewing a web change")
 	}
 	return p.snapshotInputs(cfg)
@@ -198,11 +188,11 @@ func (p *builtinPlanner) editSource() error {
 	if p.configPath, err = builtinRelativePath(p.root, file); err != nil {
 		return err
 	}
-	original, err := snapshotEditFile(filepath.Join(p.root, p.configPath))
+	original, err := filetxn.ReadSnapshot(filepath.Join(p.root, p.configPath), readRegular)
 	if err != nil {
 		return err
 	}
-	edited, err := edit(original.data)
+	edited, err := edit(original.Data())
 	if _, ok := errors.AsType[staleFieldError](err); ok {
 		return builtinChanged(fmt.Errorf("%s: %w", p.configPath, err))
 	}
@@ -212,7 +202,7 @@ func (p *builtinPlanner) editSource() error {
 	if len(edited) == 0 {
 		edited = nil
 	}
-	if p.change.setting != nil && (edited == nil) == (original.info == nil) && bytes.Equal(edited, original.data) {
+	if p.change.setting != nil && (edited == nil) == (original.Info() == nil) && bytes.Equal(edited, original.Data()) {
 		return fmt.Errorf("%s already has the requested value; refresh the overview", p.change.setting.addr.label())
 	}
 	p.edited = edited
@@ -289,7 +279,7 @@ func (p *builtinPlanner) renderOutputs() error {
 
 func (p *builtinPlanner) startView() {
 	req, setting := p.change.builtin, p.change.setting
-	p.plan = &builtinChangePlan{audience: p.where, change: p.change, excludeBase: map[string][]byte{}, view: builtinChangeView{SchemaVersion: "builtin-change/v1", Status: "proposed", Name: req.name, Enabled: req.enabled, Reset: req.reset, Audience: string(p.where), Scope: p.where.legacyScope(), Config: p.configPath, Targets: slices.Clone(p.cfg.Targets), Changes: []builtinFileChange{}, Findings: []string{}}}
+	p.plan = &builtinChangePlan{audience: p.where, change: p.change, excludeBase: map[string][]byte{}, view: builtinChangeView{SchemaVersion: "builtin-change/v1", Status: "proposed", Name: req.name, Enabled: req.enabled, Reset: req.reset, Audience: string(p.where), Scope: p.where.legacyScope(), Config: p.configPath, Targets: slices.Clone(p.cfg.Targets), Changes: []filetxn.Change{}, Findings: []string{}}}
 	if setting != nil {
 		p.plan.view.Name, p.plan.view.Key, p.plan.view.Target, p.plan.view.Title = setting.addr.key, setting.addr.key, setting.addr.target, setting.title(p.where)
 	}
@@ -371,14 +361,14 @@ func (p *builtinPlanner) addRendered(file adapters.CapturedFile) error {
 	sum := adapters.ContentSum(file.Content)
 	p.sums[file.Path] = sum
 	p.outputs = append(p.outputs, file.Path)
-	snap, err := snapshotEditFile(filepath.Join(p.root, path))
+	snap, err := filetxn.ReadSnapshot(filepath.Join(p.root, path), readRegular)
 	if err != nil {
 		return err
 	}
 	action := "skip"
-	if snap.info == nil {
+	if snap.Info() == nil {
 		action = "create"
-	} else if !bytes.Equal(snap.data, []byte(file.Content)) {
+	} else if !bytes.Equal(snap.Data(), []byte(file.Content)) {
 		action = "update"
 	}
 	recordMergedWrites([]adapters.WrittenFile{{Path: file.Path, Action: action, Sum: sum, Merged: file.Merged, Keys: file.Keys, Released: file.Released}}, p.merged)
@@ -390,11 +380,11 @@ func (p *builtinPlanner) addLeftover(path string) error {
 	if err != nil {
 		return err
 	}
-	current, err := snapshotEditFile(filepath.Join(p.root, rel))
+	current, err := filetxn.ReadSnapshot(filepath.Join(p.root, rel), readRegular)
 	if err != nil {
 		return err
 	}
-	if current.info == nil || p.previous.OutputSums[path] != adapters.ContentSum(string(current.data)) {
+	if current.Info() == nil || p.previous.OutputSums[path] != adapters.ContentSum(string(current.Data())) {
 		return fmt.Errorf("%s: sync cannot prove ownership; use agnostic-ai doctor", rel)
 	}
 	if ownership, isMerged := p.previous.Merged[path]; isMerged {
@@ -414,11 +404,11 @@ func (p *builtinPlanner) addLeftover(path string) error {
 
 func (p *builtinPlanner) planIgnores() error {
 	cfg := p.cfg
-	rootIgnore, err := snapshotEditFile(".gitignore")
+	rootIgnore, err := filetxn.ReadSnapshot(".gitignore", readRegular)
 	if err != nil {
 		return err
 	}
-	p.desired[".gitignore"] = []byte(withRuntimeIgnores(string(rootIgnore.data)))
+	p.desired[".gitignore"] = []byte(withRuntimeIgnores(string(rootIgnore.Data())))
 	if !resolveGitignore(cfg, "") {
 		return nil
 	}
@@ -443,21 +433,21 @@ func (p *builtinPlanner) planIgnores() error {
 	if err != nil {
 		return err
 	}
-	existing, err := snapshotEditFile(ignore)
+	existing, err := filetxn.ReadSnapshot(ignore, readRegular)
 	if err != nil {
 		return err
 	}
-	base := existing.data
+	base := existing.Data()
 	if planned, ok := p.desired[ignore]; ok {
 		base = planned
 	}
 	p.desired[ignore] = []byte(replaceManagedBlock(stripLooseFixedDuplicates(string(base)), block))
-	existing, err = snapshotEditFile(worktreeIncludeFile)
+	existing, err = filetxn.ReadSnapshot(worktreeIncludeFile, readRegular)
 	if err != nil {
 		return err
 	}
-	rendered := renderWorktreeInclude(string(existing.data), cfg, block)
-	if strings.TrimSpace(rendered) == "" && existing.info != nil {
+	rendered := renderWorktreeInclude(string(existing.Data()), cfg, block)
+	if strings.TrimSpace(rendered) == "" && existing.Info() != nil {
 		p.desired[worktreeIncludeFile] = nil
 	} else if rendered != "" {
 		p.desired[worktreeIncludeFile] = []byte(rendered)
@@ -489,11 +479,11 @@ func (p *builtinPlanner) planState() error {
 	next.WarningRecords = dropFingerprints(p.output.notes.PendingCapabilityWarnings())
 	next.NoteRecords = dropFingerprints(p.output.notes.PendingCoverageNotes())
 	for path, data := range p.desired {
-		snap, err := snapshotEditFile(filepath.Join(p.root, path))
+		snap, err := filetxn.ReadSnapshot(filepath.Join(p.root, path), readRegular)
 		if err != nil {
 			return err
 		}
-		if data == nil && snap.info != nil || data != nil && (snap.info == nil || !bytes.Equal(snap.data, data)) {
+		if data == nil && snap.Info() != nil || data != nil && (snap.Info() == nil || !bytes.Equal(snap.Data(), data)) {
 			next.FilesChanged++
 		}
 	}
@@ -528,19 +518,19 @@ func (p *builtinPlanner) recordChanges() error {
 		if !recorded {
 			return fmt.Errorf("%s: preview did not record the original file state", path)
 		}
-		if data == nil && snap.info == nil || data != nil && snap.info != nil && bytes.Equal(snap.data, data) && (mode == 0 || snap.info.Mode().Perm() == mode) {
+		if data == nil && snap.Info() == nil || data != nil && snap.Info() != nil && bytes.Equal(snap.Data(), data) && (mode == 0 || snap.Info().Mode().Perm() == mode) {
 			continue
 		}
 		action := "update"
 		if data == nil {
 			action = "delete"
-		} else if snap.info == nil {
+		} else if snap.Info() == nil {
 			action = "create"
 		}
-		change := builtinFileChange{Path: path, Action: action, before: snap, after: data, remove: data == nil, mode: mode}
-		change.Diff = preview.RedactText(previewDiff(path, path+" (before)", path+" (proposed)", string(snap.data), string(data), snap.info == nil, len(snap.data)+len(data)+1))
-		if snap.info != nil && mode != 0 && snap.info.Mode().Perm() != mode {
-			change.Diff += fmt.Sprintf("\nPermissions: %04o -> %04o\n", snap.info.Mode().Perm(), mode)
+		change := filetxn.Change{Path: path, Action: action, Before: snap, After: data, Remove: data == nil, Mode: mode}
+		change.Diff = preview.RedactText(previewDiff(path, path+" (before)", path+" (proposed)", string(snap.Data()), string(data), snap.Info() == nil, len(snap.Data())+len(data)+1))
+		if snap.Info() != nil && mode != 0 && snap.Info().Mode().Perm() != mode {
+			change.Diff += fmt.Sprintf("\nPermissions: %04o -> %04o\n", snap.Info().Mode().Perm(), mode)
 		}
 		p.plan.changes = append(p.plan.changes, change)
 		p.plan.view.Changes = append(p.plan.view.Changes, change)

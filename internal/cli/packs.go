@@ -28,6 +28,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/filetxn"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
 )
@@ -1707,14 +1708,14 @@ func writePacksLock(ctx context.Context, root string, lock *packsLock) error {
 	if err != nil {
 		return fmt.Errorf("marshal %s: %w", packsLockfile, err)
 	}
-	snapshot, err := snapshotEditFile(path)
+	snapshot, err := filetxn.ReadSnapshot(path, readRegular)
 	if err != nil {
 		return err
 	}
-	if snapshot.info == nil {
-		_, err = snapshot.replaceGuarded(path, data, ctx.Err, 0o644)
+	if snapshot.Info() == nil {
+		_, err = snapshot.ReplaceGuarded(path, readRegular, data, ctx.Err, 0o644)
 	} else {
-		_, err = snapshot.replaceGuarded(path, data, ctx.Err)
+		_, err = snapshot.ReplaceGuarded(path, readRegular, data, ctx.Err)
 	}
 	return err
 }

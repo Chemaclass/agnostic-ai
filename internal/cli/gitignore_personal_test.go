@@ -10,6 +10,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filetxn"
 	"github.com/chemaclass/agnostic-ai/internal/gitexclude"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
@@ -315,14 +316,14 @@ func TestBuiltinChanges_ApplyRefusesAnExcludeChangedDuringPreview(t *testing.T) 
 	}
 	// The nested sync wrote after the preview read the file but before
 	// its final snapshot, so the snapshot already holds the new bytes.
-	snap, err := snapshotEditFile(exclude)
+	snap, err := filetxn.ReadSnapshot(exclude, readRegular)
 	if err != nil {
 		t.Fatal(err)
 	}
 	h.plan.inputs.files[".git/info/exclude"] = snap
 	for i := range h.plan.changes {
 		if h.plan.changes[i].Path == ".git/info/exclude" {
-			h.plan.changes[i].before = snap
+			h.plan.changes[i].Before = snap
 		}
 	}
 	if _, err := h.apply(proposal.ID); err == nil {

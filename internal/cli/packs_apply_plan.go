@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 
+	"github.com/chemaclass/agnostic-ai/internal/filetxn"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 )
 
@@ -17,7 +18,7 @@ type packApplyPlan struct {
 	current    appliedPackSnapshot
 	record     appliedPack
 	otherPacks map[string]appliedPackSnapshot
-	files      map[string]*builtinFileChange
+	files      map[string]*filetxn.Change
 	actions    []packApplyAction
 	removeDirs map[string]os.FileInfo
 }
@@ -33,28 +34,28 @@ type packApplyAction struct {
 	Reason  string   `json:"reason,omitempty"`
 }
 
-func (plan *packApplyPlan) file(path string) (*builtinFileChange, error) {
+func (plan *packApplyPlan) file(path string) (*filetxn.Change, error) {
 	if !validPackApplyPath(path) {
 		return nil, fmt.Errorf("%s: invalid project file", path)
 	}
 	if file, ok := plan.files[path]; ok {
 		return file, nil
 	}
-	if _, err := captureBuiltinParents(plan.root, []builtinFileChange{{Path: path}}); err != nil {
+	if _, err := filetxn.CaptureParents(plan.root, []filetxn.Change{{Path: path}}); err != nil {
 		return nil, err
 	}
-	before, err := snapshotBuiltinFile(plan.root, path)
+	before, err := filetxn.ReadSnapshotAt(plan.root, path)
 	if err != nil {
 		return nil, err
 	}
-	file := &builtinFileChange{Path: path, before: before, after: before.data}
+	file := &filetxn.Change{Path: path, Before: before, After: before.Data()}
 	plan.files[path] = file
 	return file, nil
 }
 
-func checkPackApplyWritable(path string, before editFileSnapshot) error {
-	if before.info != nil {
-		if reason := settingsFileShared(before.info); reason != "" {
+func checkPackApplyWritable(path string, before filetxn.Snapshot) error {
+	if before.Info() != nil {
+		if reason := settingsFileShared(before.Info()); reason != "" {
 			return fmt.Errorf("%s: %s; keeping the current file", path, reason)
 		}
 	}
@@ -69,7 +70,7 @@ func (plan *packApplyPlan) putMCP(entry packApplyMCP, force bool) error {
 	if err != nil {
 		return err
 	}
-	current, exists, err := readPackApplyMCP(file.after, entry)
+	current, exists, err := readPackApplyMCP(file.After, entry)
 	if err != nil {
 		return err
 	}
@@ -87,14 +88,14 @@ func (plan *packApplyPlan) putMCP(entry packApplyMCP, force bool) error {
 	if exists && !force {
 		return fmt.Errorf("%s: server %q already exists with different settings; use --force to replace it", entry.path, entry.name)
 	}
-	if err := checkPackApplyWritable(entry.path, file.before); err != nil {
+	if err := checkPackApplyWritable(entry.path, file.Before); err != nil {
 		return err
 	}
-	container, err := packApplyMCPContainerExists(file.after, entry)
+	container, err := packApplyMCPContainerExists(file.After, entry)
 	if err != nil {
 		return err
 	}
-	updated, err := editPackApplyMCP(file.after, entry, false)
+	updated, err := editPackApplyMCP(file.After, entry, false)
 	if err != nil {
 		return err
 	}
@@ -107,17 +108,17 @@ func (plan *packApplyPlan) putMCP(entry packApplyMCP, force bool) error {
 	}
 	item := appliedPackMCP{
 		Target: entry.target, Path: entry.path, Container: entry.container, Name: entry.name,
-		Hash: appliedPackHash(written), CreatedFile: file.before.info == nil, CreatedContainer: !container,
+		Hash: appliedPackHash(written), CreatedFile: file.Before.Info() == nil, CreatedContainer: !container,
 	}
-	if err := item.inheritCreation(file.after, plan.record.MCPs); err != nil {
+	if err := item.inheritCreation(file.After, plan.record.MCPs); err != nil {
 		return err
 	}
 	for _, other := range plan.otherPacks {
-		if err := item.inheritCreation(file.after, other.state.MCPs); err != nil {
+		if err := item.inheritCreation(file.After, other.state.MCPs); err != nil {
 			return err
 		}
 	}
-	file.after = updated
+	file.After = updated
 	matched := slices.IndexFunc(plan.record.MCPs, func(old appliedPackMCP) bool {
 		return sameAppliedMCP(old, entry)
 	})
@@ -178,7 +179,7 @@ func (plan *packApplyPlan) removeMCPs() error {
 		if err != nil {
 			return err
 		}
-		current, exists, err := readPackApplyMCP(file.after, entry)
+		current, exists, err := readPackApplyMCP(file.After, entry)
 		if err != nil {
 			return err
 		}
@@ -191,10 +192,10 @@ func (plan *packApplyPlan) removeMCPs() error {
 			plan.actions = append(plan.actions, packApplyAction{Target: entry.target, Path: entry.path, Name: entry.name, Action: "skip", Reason: "server changed since apply"})
 			continue
 		}
-		if err := checkPackApplyWritable(entry.path, file.before); err != nil {
+		if err := checkPackApplyWritable(entry.path, file.Before); err != nil {
 			return err
 		}
-		updated, err := editPackApplyMCP(file.after, entry, true)
+		updated, err := editPackApplyMCP(file.After, entry, true)
 		if err != nil {
 			return err
 		}
@@ -204,40 +205,40 @@ func (plan *packApplyPlan) removeMCPs() error {
 				return err
 			}
 		}
-		file.after = updated
+		file.After = updated
 		trimmed := bytes.TrimSpace(updated)
 		if claimed.CreatedFile && (len(trimmed) == 0 || bytes.Equal(trimmed, []byte("{}"))) {
-			file.remove = true
-			file.after = nil
+			file.Remove = true
+			file.After = nil
 		}
 		plan.actions = append(plan.actions, packApplyAction{Target: entry.target, Path: entry.path, Name: entry.name, Action: "remove"})
 	}
 	return nil
 }
 
-func (plan *packApplyPlan) changes() ([]builtinFileChange, error) {
+func (plan *packApplyPlan) changes() ([]filetxn.Change, error) {
 	paths := make([]string, 0, len(plan.files))
 	for path := range plan.files {
 		paths = append(paths, path)
 	}
 	slices.Sort(paths)
-	var changes []builtinFileChange
+	var changes []filetxn.Change
 	for _, path := range paths {
 		file := plan.files[path]
-		if file.remove || !bytes.Equal(file.before.data, file.after) || file.before.info == nil && file.after != nil {
+		if file.Remove || !bytes.Equal(file.Before.Data(), file.After) || file.Before.Info() == nil && file.After != nil {
 			change := *file
-			change.prepare = preserveSettingsFileGroup(change.before.info)
+			change.Prepare = preserveSettingsFileGroup(change.Before.Info())
 			changes = append(changes, change)
 		}
 	}
 	path := filepath.ToSlash(appliedPackPath(plan.name))
-	record := builtinFileChange{Path: path, before: plan.current.before, prepare: preserveSettingsFileGroup(plan.current.before.info)}
+	record := filetxn.Change{Path: path, Before: plan.current.before, Prepare: preserveSettingsFileGroup(plan.current.before.Info())}
 	if len(plan.record.MCPs) == 0 && len(plan.record.Skills) == 0 {
-		if plan.current.before.info != nil {
+		if plan.current.before.Info() != nil {
 			if err := checkPackApplyWritable(path, plan.current.before); err != nil {
 				return nil, err
 			}
-			record.remove = true
+			record.Remove = true
 			changes = append(changes, record)
 		}
 		return changes, nil
@@ -247,12 +248,12 @@ func (plan *packApplyPlan) changes() ([]builtinFileChange, error) {
 		return nil, fmt.Errorf("%s: encode applied pack: %w", path, err)
 	}
 	data = append(data, '\n')
-	if !bytes.Equal(data, plan.current.before.data) {
+	if !bytes.Equal(data, plan.current.before.Data()) {
 		if err := checkPackApplyWritable(path, plan.current.before); err != nil {
 			return nil, err
 		}
-		record.after = data
-		record.mode = 0o600
+		record.After = data
+		record.Mode = 0o600
 		changes = append(changes, record)
 	}
 	return changes, nil
