@@ -1,6 +1,10 @@
 package approvals
 
-import "maps"
+import (
+	"maps"
+
+	"github.com/chemaclass/agnostic-ai/internal/permrule"
+)
 
 // NativeRequest maps a tool call that target names its own way into the
 // call names and input fields the gate reads. A call it does not map
@@ -53,7 +57,7 @@ func qwenRequest(r Request) Request {
 // unborrowed is call, prefixed with target when the gate reads a tool of
 // that name.
 func unborrowed(target, call string) string {
-	if shellCalls[call] || editCalls[call] != "" || readCalls[call] || patchCalls[call] || call == callQuestion || call == callExitPlan {
+	if shellCalls[call] || permrule.EditField(call) != "" || readCalls[call] || patchCalls[call] || call == callQuestion || call == callExitPlan {
 		return target + ":" + call
 	}
 	return call

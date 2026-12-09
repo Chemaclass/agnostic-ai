@@ -165,7 +165,7 @@ func buildCursor(event, matcher, root string, in Input) (Payload, error) {
 		p.Trigger = in.Bash
 	case "preToolUse", "postToolUse":
 		if in.Edit != "" {
-			return Payload{}, Unbuilt{"Cursor documents no tool_input for its Write tool; pass --payload <file>"}
+			return Payload{}, Unbuilt{Reason: "Cursor documents no tool_input for its Write tool; pass --payload <file>"}
 		}
 		if in.Bash == "" {
 			return Payload{}, inputErrorf("%s needs --bash <command> or --payload <file>", event)

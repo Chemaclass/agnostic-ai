@@ -105,18 +105,18 @@ func buildFactory(event, matcher, root string, in Input) (Payload, error) {
 		p.Trigger = "prompt"
 		doc["prompt"], doc["has_images"] = in.Prompt, false
 	case "SessionStart":
-		p.Trigger, p.Fires, err = firstMatch(matches, matcher, factorySources)
+		p.Trigger, p.Fires, err = firstMatch(Matches, matcher, factorySources)
 		doc["source"] = p.Trigger
 	default:
 		var input map[string]any
 		if in.Bash != "" {
 			p.Trigger = "Execute"
-			p.Fires, err = matches(matcher, p.Trigger)
+			p.Fires, err = Matches(matcher, p.Trigger)
 			input = map[string]any{"command": in.Bash}
 		} else {
-			p.Trigger, p.Fires, err = firstMatch(matches, matcher, []string{"Create", "Edit", "ApplyPatch"})
+			p.Trigger, p.Fires, err = firstMatch(Matches, matcher, []string{"Create", "Edit", "ApplyPatch"})
 			if err == nil && p.Fires && p.Trigger != "Create" {
-				return Payload{}, Unbuilt{"Factory documents no tool_input for its Edit and ApplyPatch tools; pass --payload <file>"}
+				return Payload{}, Unbuilt{Reason: "Factory documents no tool_input for its Edit and ApplyPatch tools; pass --payload <file>"}
 			}
 			input = map[string]any{"file_path": absPath(root, in.Edit), "content": ""}
 		}

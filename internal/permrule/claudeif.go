@@ -1,4 +1,4 @@
-package hookrun
+package permrule
 
 import (
 	"encoding/json"
@@ -16,9 +16,7 @@ import (
 // other events, a hook with `if` set never runs" (code.claude.com/docs/en/hooks).
 var claudeIfEvents = []string{"PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest", "PermissionDenied", "PreSkillShellCommand"}
 
-// claudeEditTools are the tools an `Edit(...)` rule covers: "Edit rules
-// apply to all built-in tools that edit files" (code.claude.com/docs/en/permissions).
-var claudeEditTools = []string{"Edit", "Write", "MultiEdit", "NotebookEdit"}
+func ClaudeEvent(event string) bool { return slices.Contains(claudeIfEvents, event) }
 
 // ClaudeIfRuns reports whether Claude Code runs a handler whose `if` is
 // rule for the tool call in body. The rule is one permission rule,
@@ -30,25 +28,23 @@ func ClaudeIfRuns(rule, event string, body []byte, root string) (bool, error) {
 	if rule == "" {
 		return true, nil
 	}
-	if !slices.Contains(claudeIfEvents, event) {
+	if !ClaudeEvent(event) {
 		return false, nil
 	}
 	var call ifCall
 	if err := call.decode(body, rule); err != nil {
 		return false, err
 	}
-	tool, spec, hasSpec := strings.Cut(rule, "(")
-	if hasSpec {
-		var ok bool
-		if spec, ok = strings.CutSuffix(spec, ")"); !ok {
-			return false, fmt.Errorf("if %q: missing closing parenthesis", rule)
-		}
+	parsed, valid := Parse(rule)
+	if !valid {
+		return false, fmt.Errorf("if %q: missing closing parenthesis", rule)
 	}
-	isEdit := tool == "Edit" && slices.Contains(claudeEditTools, call.ToolName)
+	tool, spec := parsed.Tool(), parsed.Pattern()
+	isEdit := tool == "Edit" && EditField(call.ToolName) != ""
 	if !isEdit && !globMatch(tool, call.ToolName) {
 		return false, nil
 	}
-	if !hasSpec || spec == "*" {
+	if !parsed.Scoped() || spec == "*" {
 		return true, nil
 	}
 	if name, value, ok := parameterRule(spec, call.ToolInput); ok {
@@ -90,7 +86,7 @@ func (c *ifCall) decode(body []byte, rule string) error {
 		return payloadDecodeError("if", err)
 	}
 	if call.ToolName == nil {
-		return inputErrorf("--payload has no tool_name for if %q to test", rule)
+		return InputErrorf("--payload has no tool_name for if %q to test", rule)
 	}
 	c.ToolName, c.ToolInput = *call.ToolName, call.ToolInput
 	return nil
@@ -108,11 +104,11 @@ func ifInput(input map[string]any, rule string, names ...string) (string, error)
 		}
 		value, ok := raw.(string)
 		if !ok {
-			return "", inputErrorf("--payload tool_input.%s is %s, not the string if %q tests", name, jsonKind(raw), rule)
+			return "", InputErrorf("--payload tool_input.%s is %s, not the string if %q tests", name, JSONKind(raw), rule)
 		}
 		return value, nil
 	}
-	return "", inputErrorf("--payload has no tool_input.%s for if %q to test", names[0], rule)
+	return "", InputErrorf("--payload has no tool_input.%s for if %q to test", names[0], rule)
 }
 
 var paramName = regexp.MustCompile(`^\s*([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(.*)$`)

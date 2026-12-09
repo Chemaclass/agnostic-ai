@@ -1,8 +1,9 @@
-package hookrun
+package permrule
 
 import (
 	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -443,5 +444,38 @@ func TestClaudeIfRuns_ParameterRule(t *testing.T) {
 	}
 	if got, _ := ClaudeIfRuns("Bash(timeout:*)", "PreToolUse", body, "/p"); got {
 		t.Error("a parameter the call leaves unset matched")
+	}
+}
+
+func TestIfRules_PreserveBareAndScopedForms(t *testing.T) {
+	cases := []struct {
+		rule, tool               string
+		claude, qoder, malformed bool
+	}{
+		{rule: "Bash", tool: "Bash", claude: true, qoder: true},
+		{rule: "Bash()", tool: "Bash"},
+		{rule: "Bash( x )", tool: "Bash", claude: true},
+		{rule: "Bash(x", tool: "Bash", malformed: true},
+		{rule: "mcp__a__b", tool: "mcp__a__b", claude: true, qoder: true},
+	}
+	for _, tc := range cases {
+		body := toolBody(t, tc.tool, map[string]any{"command": "x"})
+		claude, claudeErr := ClaudeIfRuns(tc.rule, "PreToolUse", body, t.TempDir())
+		qoder, qoderErr := QoderIfRuns(tc.rule, "PreToolUse", body)
+		if claude != tc.claude || qoder != tc.qoder {
+			t.Errorf("%q matched Claude %t and Qoder %t, want %t and %t", tc.rule, claude, qoder, tc.claude, tc.qoder)
+		}
+		for _, result := range []struct {
+			target string
+			err    error
+		}{{"Claude", claudeErr}, {"Qoder", qoderErr}} {
+			if tc.malformed {
+				if result.err == nil || !strings.Contains(result.err.Error(), "missing closing parenthesis") {
+					t.Errorf("%s %q error = %v, want a missing closing parenthesis", result.target, tc.rule, result.err)
+				}
+			} else if result.err != nil {
+				t.Errorf("%s %q error = %v", result.target, tc.rule, result.err)
+			}
+		}
 	}
 }

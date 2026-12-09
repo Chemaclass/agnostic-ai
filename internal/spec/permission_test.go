@@ -21,7 +21,9 @@ func TestSplitPermissionRule(t *testing.T) {
 		// command if it were read as a bare `Bash`.
 		{rule: "Bash()"},
 		{rule: "(x)"},
+		{rule: "Bash( x )", scope: "Bash", arg: " x ", ok: true},
 		{rule: "Bash(x"},
+		{rule: "mcp__a__b"},
 		{rule: ""},
 	}
 	for _, tc := range cases {

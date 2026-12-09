@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/chemaclass/agnostic-ai/internal/permrule"
 )
 
 // Sources: docs.github.com/en/copilot/reference/hooks-reference and
@@ -44,9 +46,7 @@ const copilotDefaultTimeout = 30 * time.Second
 
 // Unbuilt is a payload a target documents too little to build. The
 // target is listed as not run with this reason, and the others still run.
-type Unbuilt struct{ Reason string }
-
-func (u Unbuilt) Error() string { return u.Reason }
+type Unbuilt = permrule.Unbuilt
 
 // copilotEvents maps the VS Code compatible PascalCase names onto
 // Copilot's camelCase ones, which decide alike.
@@ -104,11 +104,11 @@ func copilotRegexMatches(matcher, value string) (bool, error) {
 		return true, nil
 	}
 	if syntax := jsRegexMismatch(matcher); syntax != "" {
-		return false, Unbuilt{fmt.Sprintf("Copilot matches %q as a JavaScript regex, and hook run reads %s differently; use plain names joined with |", matcher, syntax)}
+		return false, Unbuilt{Reason: fmt.Sprintf("Copilot matches %q as a JavaScript regex, and hook run reads %s differently; use plain names joined with |", matcher, syntax)}
 	}
 	re, err := regexp.Compile("^(?:" + matcher + ")$")
 	if err != nil {
-		return false, Unbuilt{fmt.Sprintf("Copilot matches %q as a JavaScript regex, which hook run cannot compile: %v", matcher, err)}
+		return false, Unbuilt{Reason: fmt.Sprintf("Copilot matches %q as a JavaScript regex, which hook run cannot compile: %v", matcher, err)}
 	}
 	return re.MatchString(value), nil
 }
@@ -222,13 +222,13 @@ func buildCopilot(event, matcher, root string, in Input) (Payload, error) {
 		p.Trigger = "prompt"
 	case "preToolUse", "postToolUse":
 		if in.Edit != "" {
-			return Payload{}, Unbuilt{"Copilot documents no toolArgs for edit, create, or apply_patch; pass --payload <file>"}
+			return Payload{}, Unbuilt{Reason: "Copilot documents no toolArgs for edit, create, or apply_patch; pass --payload <file>"}
 		}
 		if in.Bash == "" {
 			return Payload{}, inputErrorf("%s needs --bash <command> or --payload <file>", event)
 		}
 		if event == "PostToolUse" {
-			return Payload{}, Unbuilt{"Copilot documents the Claude tool name on PreToolUse only, not the tool_name of PostToolUse; pass --payload <file>"}
+			return Payload{}, Unbuilt{Reason: "Copilot documents the Claude tool name on PreToolUse only, not the tool_name of PostToolUse; pass --payload <file>"}
 		}
 		args := map[string]any{"command": in.Bash}
 		if pascal {
@@ -244,7 +244,7 @@ func buildCopilot(event, matcher, root string, in Input) (Payload, error) {
 			doc[key("toolResult", "tool_result")] = map[string]any{key("resultType", "result_type"): "success", key("textResultForLlm", "text_result_for_llm"): ""}
 		}
 	default:
-		return Payload{}, Unbuilt{fmt.Sprintf("hook run builds no copilot %s payload; pass --payload <file>", event)}
+		return Payload{}, Unbuilt{Reason: fmt.Sprintf("hook run builds no copilot %s payload; pass --payload <file>", event)}
 	}
 	if p.Trigger == "" {
 		fires, trigger, err := copilotMatches(event, matcher, doc)
