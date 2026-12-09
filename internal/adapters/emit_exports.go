@@ -219,7 +219,7 @@ func TakeResolvedAliases() map[string]map[string]string { return emit.TakeResolv
 // ForeignClaudeModel reports whether model is a Claude model name that
 // target's agent `model` key cannot load.
 func ForeignClaudeModel(target, model string) bool {
-	a, ok := registry[target].(interface{ ForeignClaudeModels() []string })
+	a, ok := registry[target].(foreignClaudeModelDeclarer)
 	return ok && emit.ForeignClaudeModel(a.ForeignClaudeModels(), model)
 }
 
@@ -393,9 +393,7 @@ func CommandOverrideFilterers() []string {
 func commandFieldTargets(matches func(emit.CommandFieldCoverage) bool) []string {
 	var targets []string
 	for _, name := range Names() {
-		adapter, ok := registry[name].(interface {
-			CommandFieldCoverage() emit.CommandFieldCoverage
-		})
+		adapter, ok := registry[name].(commandCoverage)
 		if ok && matches(adapter.CommandFieldCoverage()) {
 			targets = append(targets, name)
 		}

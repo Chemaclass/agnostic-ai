@@ -8,13 +8,6 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-// protectedPathsCoverage is implemented by an adapter that enforces
-// protected paths natively, returning the mechanism, or that has a more
-// specific reason than the default for why it cannot.
-type protectedPathsCoverage interface {
-	ProtectedPaths() (enforcement, reason string)
-}
-
 // ClaudeOwnedPermissionsFiles name the files under `.claude/` that
 // record the permission rules sync wrote, newest first, so import skips
 // them.

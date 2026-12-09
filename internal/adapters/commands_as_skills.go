@@ -31,12 +31,6 @@ var commandSkillFields = map[string]bool{
 	"target": true, "targets": true, "target-exclude": true, "targets-exclude": true,
 }
 
-// specFileRenderer is implemented by adapters that render a spec only
-// under some config, such as Codex commands behind commands-dir.
-type specFileRenderer interface {
-	RendersSpecFile(spec.Entry, *config.Config, string) bool
-}
-
 // WrittenFromCommand reports whether a SKILL.md is a command sync wrote
 // as a skill, so import leaves it to the command spec.
 func WrittenFromCommand(skillMD string) bool {
@@ -125,7 +119,7 @@ func renders(cfg *config.Config, target string, kind spec.Kind) bool {
 	if !ok {
 		return false
 	}
-	if r, ok := a.(specFileRenderer); ok && cfg != nil {
+	if r, ok := a.(SpecFileRenderer); ok && cfg != nil {
 		return r.RendersSpecFile(spec.Entry{Kind: kind}, cfg, "")
 	}
 	return true

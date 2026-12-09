@@ -8,11 +8,6 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-// CommandEmitter writes only native command files to the supplied directory.
-type CommandEmitter interface {
-	EmitCommands(sess *Session, commands []spec.Entry, dir string, dryRun bool) error
-}
-
 // RenderCommands returns the command files target writes under dir for
 // user-level sync. It reports dropped fields and Claude Code body syntax
 // as project sync does, and fails on the syntax under mode error.
@@ -33,9 +28,7 @@ func RenderCommands(target string, commands []spec.Entry, dir, mode string, coll
 	if !ok {
 		return nil, fmt.Errorf("%s: native command emission is unsupported", target)
 	}
-	if coverage, ok := a.(interface {
-		CommandFieldCoverage() emit.CommandFieldCoverage
-	}); ok {
+	if coverage, ok := a.(commandCoverage); ok {
 		notes.NoteDroppedCommandFields(target, coverage.CommandFieldCoverage(), b.Commands)
 	}
 	if err := notes.ReportClaudeBodySyntax(target, spec.KindCommand, b.Commands, mode); err != nil {

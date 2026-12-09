@@ -5,22 +5,6 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-// UserMCPRenderer is implemented by a target whose user MCP file is JSON
-// with a `mcpServers` map.
-type UserMCPRenderer interface {
-	UserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any
-}
-
-type CheckedUserMCPRenderer interface {
-	CheckedUserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) (map[string]any, error)
-}
-
-// UserMCPTableRenderer is implemented by a target whose user MCP servers
-// are TOML tables.
-type UserMCPTableRenderer interface {
-	UserMCPServerTables(mcps []spec.Entry, collectors ...*emit.Notes) map[string]string
-}
-
 // UserMCPServers renders the MCP specs that emit to target as its user
 // `mcpServers` map. ok is false when target has no such renderer.
 func UserMCPServers(target string, mcps []spec.Entry, collectors ...*Notes) (map[string]any, bool) {
@@ -92,11 +76,6 @@ func ReadMCPEnvRefs(target string, server map[string]any) {
 	mcpEnvRefForms(registry[target]).ReadMCPEnvRefs(server)
 }
 
-// UserMCPArrayRenderer emits native TOML array records with their native identity.
-type UserMCPArrayRenderer interface {
-	UserMCPArrayRecords([]spec.Entry, ...*emit.Notes) ([]map[string]any, error)
-}
-
 func UserMCPArrayRecords(target string, mcps []spec.Entry, collectors ...*Notes) ([]map[string]any, error) {
 	a, err := Resolve(target)
 	if err != nil {
@@ -107,15 +86,6 @@ func UserMCPArrayRecords(target string, mcps []spec.Entry, collectors ...*Notes)
 		return nil, nil
 	}
 	return r.UserMCPArrayRecords(userMCPs(a, mcps, collectors...), collectors...)
-}
-
-// UserHookArrayRenderer emits native hook records after script relocation.
-type UserHookArrayRenderer interface {
-	UserHookRecords([]spec.Entry, string) ([]map[string]any, error)
-}
-
-type userHookPlatformRenderer interface {
-	UserHookRecordsForPlatform([]spec.Entry, string, string, ...*emit.Notes) ([]map[string]any, error)
 }
 
 func UserHookArrayRecordsForPlatform(target string, hooks []spec.Entry, scriptsDir, platform string, collectors ...*Notes) ([]map[string]any, error) {
@@ -134,10 +104,6 @@ func UserHookArrayRecordsForPlatform(target string, hooks []spec.Entry, scriptsD
 	return r.UserHookRecords(selected, scriptsDir)
 }
 
-type userArrayCanonicalizer interface {
-	CanonicalUserArrayRecord(string, map[string]any) any
-}
-
 func CanonicalUserArrayRecord(target, parent string, record map[string]any) any {
 	a, err := Resolve(target)
 	if err != nil {
@@ -147,10 +113,6 @@ func CanonicalUserArrayRecord(target, parent string, record map[string]any) any 
 		return c.CanonicalUserArrayRecord(parent, record)
 	}
 	return record
-}
-
-type userMCPArrayIdentityValidator interface {
-	UserMCPArrayIdentities([]map[string]any) (map[string]string, error)
 }
 
 func UserMCPArrayIdentities(target string, records []map[string]any) (map[string]string, error) {

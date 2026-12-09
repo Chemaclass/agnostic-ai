@@ -5,7 +5,7 @@ import "github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 func init() { emit.ReferenceFormsFor = referenceFormsFor }
 
 func referenceFormsFor(target string) map[string]string {
-	adapter, ok := registry[target].(interface{ ReferenceForms() map[string]string })
+	adapter, ok := registry[target].(referenceFormDeclarer)
 	if !ok {
 		return nil
 	}

@@ -6,6 +6,6 @@ func init() { emit.MCPCommandListFor = AcceptsMCPCommandList }
 
 // AcceptsMCPCommandList reports whether target can launch a list of command words.
 func AcceptsMCPCommandList(target string) bool {
-	adapter, ok := registry[target].(interface{ AcceptsMCPCommandList() bool })
+	adapter, ok := registry[target].(mcpCommandListAccepter)
 	return ok && adapter.AcceptsMCPCommandList()
 }

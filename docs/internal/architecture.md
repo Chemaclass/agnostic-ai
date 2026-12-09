@@ -106,6 +106,8 @@ type Adapter interface {
 
 Adapters store no mutable state. Call `New()` once and `Emit` for each sync.
 
+Adapters can implement extra interfaces for features that only some tools support. See [optional adapter interfaces](adding-adapters.md#optional-adapter-interfaces).
+
 ### `config.Config`
 
 Mirrors `agnostic-ai.yaml`. See [internal/config/config.go](../../internal/config/config.go) for the full type and [Configuration](../site/content/docs/configuration.md) for user-facing fields.

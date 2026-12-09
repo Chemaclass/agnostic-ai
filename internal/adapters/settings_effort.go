@@ -7,14 +7,6 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-// SettingsEffortAccepter is implemented by a target whose settings file
-// has a repository effort key.
-type SettingsEffortAccepter interface {
-	// SettingsEffortLevels lists the values that key accepts. Nil
-	// accepts any string.
-	SettingsEffortLevels() []string
-}
-
 // AcceptsSettingsEffort reports whether value fits target's repository
 // effort key. A target without that key accepts nothing.
 func AcceptsSettingsEffort(target string, value any) bool {

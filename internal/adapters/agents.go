@@ -10,19 +10,6 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-// AgentEmitter writes only native agent definitions to the supplied directory.
-// Project migrations and other configuration writes stay in Adapter.Emit.
-type AgentEmitter interface {
-	EmitAgents(sess *Session, agents []spec.Entry, dir string, dryRun bool) error
-}
-
-// agentCoverage is implemented by an AgentEmitter to name the agent
-// fields its files hold, so user-level sync notes the others as project
-// sync does.
-type agentCoverage interface {
-	AgentCoverage() emit.Capabilities
-}
-
 // userAgentCoverage is c for user-level agents. Project sync turns an
 // agent's mcpServers names into inline servers before the agent file is
 // written; user-level sync does not, so a target that takes only inline
@@ -76,10 +63,6 @@ func RenderAgents(target string, agents []spec.Entry, dir string, collectors ...
 	return sess.StopCapture(), nil
 }
 
-type agentWideningReporter interface {
-	ReportAgentWidening(agents []spec.Entry, mode string, collectors ...*emit.Notes) error
-}
-
 // ReportAgentWidening prints, or fails on under mode error, each agent
 // capability target grants more widely than written, for user-level
 // sync. Project sync reports from the adapter's own Emit.
@@ -96,12 +79,6 @@ func ReportAgentWidening(target string, agents []spec.Entry, mode string, collec
 		return TargetError(target, err)
 	}
 	return nil
-}
-
-// AgentEffortSettings is implemented by a target that keeps per-agent
-// effort in its user settings file rather than in the agent file.
-type AgentEffortSettings interface {
-	AgentEffortLevels(agents []spec.Entry) map[string]string
 }
 
 // AgentEffortLevels returns the per-agent effort a target keeps in its

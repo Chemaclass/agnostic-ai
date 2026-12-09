@@ -8,7 +8,7 @@ import (
 func init() { emit.NativeHookHandlerKeysFor = nativeHookHandlerKeysFor }
 
 func nativeHookHandlerKeysFor(target string) []string {
-	adapter, ok := registry[target].(interface{ NativeHookHandlerKeys() []string })
+	adapter, ok := registry[target].(hookHandlerKeyDeclarer)
 	if !ok {
 		return nil
 	}

@@ -50,6 +50,20 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 
 To write one file per rule instead of one combined document, replace `sess.MergedDocument` with `sess.RulesDirectory` (see Cursor / Cline / Windsurf). Both use `spec.Entry.Scope` to place folder-specific rules.
 
+### Optional adapter interfaces
+
+Implement an optional interface when the tool supports the feature it describes. The method signatures and defaults are in [`internal/adapters/optional.go`](../../internal/adapters/optional.go).
+
+| Concern | Interfaces |
+|---|---|
+| Entry points and rules | `alwaysOnRuler`, `entryPointPathDeclarer`, `entryPointRuleImporter`, `entryPointRuleInliner`, `entryPointRuleReader`, `fileImportReader`, `gitignoreHinter`, `nativeOverviewer`, `pathRuleEntryPointDeclarer`, `referenceFormDeclarer`, `rulesFileWriter`, `scopeCapabilityDeclarer`, `specVariablePathDeclarer` |
+| Skills and commands | `commandCoverage`, `CommandEmitter`, `commandNamespacer`, `ManualOnlySkillReader`, `skillNotesRenderer`, `SkillRenderer`, `skillRestrictionValidator`, `SkillSidecarRenderer`, `skillToolTranslator`, `skillValidator` |
+| Agents | `agentCapabilityTranslator`, `agentCoverage`, `AgentEffortSettings`, `AgentEmitter`, `agentWideningReporter`, `capabilityWidener`, `foreignClaudeModelDeclarer` |
+| MCP | `agentMCPInliner`, `CheckedUserMCPRenderer`, `mcpCommandListAccepter`, `mcpEnvRefDeclarer`, `mcpLaunchViewer`, `mcpReferenceRewriter`, `userArrayCanonicalizer`, `userMCPArrayIdentityValidator`, `UserMCPArrayRenderer`, `UserMCPRenderer`, `UserMCPTableRenderer` |
+| Hooks | `HookAccepter`, `HookEventSource`, `hookHandlerKeyDeclarer`, `HookMatcherCoverer`, `hookPathDeclarer`, `UserHookArrayRenderer`, `userHookPlatformRenderer` |
+| Settings and permissions | `claudeSyntaxDeclarer`, `permissionCapabilityTranslator`, `permissionContextTranslator`, `protectedPathsCoverage`, `SettingsEffortAccepter`, `SpecFileRenderer`, `specRefuser`, `toolCapabilityProvider` |
+| Memory | `NativeMemoryStorer`, `nativePersonalMemory`, `RepoMemoryFiler` |
+
 ## 2. Register
 
 `internal/adapters/adapter.go`:
