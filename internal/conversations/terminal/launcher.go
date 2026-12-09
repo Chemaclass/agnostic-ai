@@ -97,11 +97,7 @@ var linkSchemes = map[string]bool{"cursor": true, "vscode": true, "vscode-inside
 
 const LaunchTimeout = 15 * time.Second
 
-// tabApps are the terminal apps whose tabs the server selects by tty
-// and opens new tabs in.
-var tabApps = map[string]bool{"Terminal": true, "Ghostty": true, "iTerm": true, "WezTerm": true, "kitty": true, "Konsole": true}
-
-func SupportsTabs(app string) bool { return tabApps[app] }
+func SupportsTabs(app string) bool { return lookupApp(app).supportsTabs() }
 
 type Process struct {
 	PID     int

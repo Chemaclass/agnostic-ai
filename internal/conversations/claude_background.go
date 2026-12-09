@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/chemaclass/agnostic-ai/internal/conversations/terminal"
 )
 
 // claudeShortIDPattern is the form of the id claude attach takes.
@@ -67,7 +69,7 @@ func openClaudeBackground(ctx context.Context, c Conversation, processes Process
 // be another project. It is empty for any other app, and when the
 // folder cannot be read, so no window is guessed.
 func viewerFolder(viewer placement, processes Processes) string {
-	if _, editor := editorTerminals[viewer.host.App]; !editor {
+	if _, editor := terminal.EditorName(viewer.host.App); !editor {
 		return ""
 	}
 	pid := viewer.process.PID

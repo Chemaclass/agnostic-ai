@@ -82,22 +82,6 @@ type terminalHost struct {
 	tmuxServer int
 }
 
-// terminalApps maps a fragment of an ancestor's command path to the app
-// that shows the terminal.
-var terminalApps = []struct{ fragment, app string }{
-	{"/Terminal.app/", "Terminal"},
-	{"/iTerm.app/", "iTerm"},
-	// iTerm2 keeps its shells under a session server outside the app.
-	{"/iTerm2/iTermServer-", "iTerm"},
-	{"/Ghostty.app/", "Ghostty"},
-	{"/WezTerm.app/", "WezTerm"},
-	{"/kitty.app/", "kitty"},
-	{"/Warp.app/", "Warp"},
-	{"/Cursor.app/", "Cursor"},
-	{"/Visual Studio Code.app/", "VS Code"},
-	{"/Zed.app/", "Zed"},
-}
-
 const maxAncestors = 12
 
 // hostOf walks up from pid to the app that shows its terminal. ok is
@@ -119,11 +103,9 @@ func hostOf(table []ProcessInfo, pid int) (host terminalHost, ok bool) {
 		if !found || child.PPID <= 1 {
 			return host, false
 		}
-		for _, known := range terminalApps {
-			if strings.Contains(parent.Command, known.fragment) {
-				host.App = known.app
-				return host, true
-			}
+		if app, ok := terminal.BundleApp(parent.Command); ok {
+			host.App = app
+			return host, true
 		}
 		if app, ok := terminal.ProgramApp(parent.Command); ok {
 			host.App = app
@@ -622,7 +604,7 @@ func isTabApp(app string) bool {
 }
 
 // place sets where c shows. ok is true when it shows in a tab of an app
-// in tabApps, which is worth remembering.
+// that supports tab control, which is worth remembering.
 func place(c *Conversation, clients *codexClients, table []ProcessInfo, args func(pids []int) map[int]string) (ok bool) {
 	process := *c.process
 	host, _ := hostOf(table, process.PID)
@@ -660,7 +642,7 @@ func codexClientTTYs(clients []ProcessInfo) []string {
 }
 
 // placeAt sets where c shows: the terminal of process, when it has one.
-// ok is true when that is a tab of an app in tabApps.
+// ok is true when that is a tab in an app that supports tab control.
 func placeAt(c *Conversation, process liveProcess, table []ProcessInfo, args func(pids []int) map[int]string) (ok bool) {
 	host, _ := hostOf(table, process.PID)
 	if host.TTY == "" {

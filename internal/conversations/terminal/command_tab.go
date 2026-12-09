@@ -81,17 +81,17 @@ func (h Host) tabNameReader(driver commandTab) (tabNameReader, bool) {
 	return reader, ok
 }
 
-var commandTabs = map[string]commandTab{
-	"WezTerm": weztermTab{run: run, runInput: runInput, path: func() (string, error) { return bundledCommand("WezTerm.app", "wezterm") }},
-	"kitty":   kittyTab{run: run, path: func() (string, error) { return bundledCommand("kitty.app", "kitty") }, socket: ownSocket, unwrapLogin: true},
-}
+var commandTabs = commandDrivers(func(a app) commandTab { return a.darwin })
+var linuxCommandTabs = commandDrivers(func(a app) commandTab { return a.linux })
 
-// linuxCommandTabs drive the same apps on Linux, from PATH, without
-// bringing their windows forward.
-var linuxCommandTabs = map[string]commandTab{
-	"WezTerm": weztermTab{run: run, runInput: runInput, path: func() (string, error) { return commandOnPath("wezterm") }, noRaising: true},
-	"kitty":   kittyTab{run: run, path: func() (string, error) { return commandOnPath("kitty") }, socket: ownSocket, noRaising: true},
-	"Konsole": konsoleTab{run: run},
+func commandDrivers(driverFor func(app) commandTab) map[string]commandTab {
+	view := map[string]commandTab{}
+	for _, entry := range apps {
+		if driver := driverFor(entry); driver != nil {
+			view[entry.name] = driver
+		}
+	}
+	return view
 }
 
 func commandOnPath(name string) (string, error) {
