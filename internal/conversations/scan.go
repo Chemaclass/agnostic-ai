@@ -113,17 +113,12 @@ type Scanner struct {
 	claudeAgentTails map[string]cached[claudeAgentTail]
 	codexWorkers     map[string]*nativeLog[codexTurn]
 	// codexRan holds the model and effort of the rollouts pages showed.
-	codexRan          map[string]cached[codexRanEntry]
-	cursorAgents      map[string]cached[cursorAgentMeta]
-	cursorTranscripts map[string]cached[texts]
-	// cursorSlugs caches the folders each cursor-agent project slug
-	// gives, since finding them reads folders from the root down.
-	cursorSlugs   map[string][]string
-	cursorPrompts map[string]cached[texts]
-	claudeApp     cached[claudeAppRead]
-	shown         shownCache
-	keptSources   map[Tool]keptSource
-	keptClouds    map[Tool]*keptCloud
+	codexRan    map[string]cached[codexRanEntry]
+	cursor      cursorReader
+	claudeApp   cached[claudeAppRead]
+	shown       shownCache
+	keptSources map[Tool]keptSource
+	keptClouds  map[Tool]*keptCloud
 	// sharedClouds maps the mark key of each shared row of the last read
 	// to the cloud id it took in, so a mark on it reaches both.
 	sharedClouds map[string]string
@@ -159,7 +154,7 @@ type Scanner struct {
 	// chat a second time.
 	opening map[string]*sharedOpen
 
-	// rolloutsMu guards codexLiveRollouts and cursorLiveTranscripts apart
+	// rolloutsMu guards Codex rollout and Claude worker paths apart
 	// from mu: Stamp reads them without waiting for a scan to end.
 	rolloutsMu sync.Mutex
 	// codexLiveRollouts are the rollouts of the Codex threads a process
@@ -168,9 +163,6 @@ type Scanner struct {
 	// Native Claude worker logs and their folders, including folders that do
 	// not exist yet, so a worker launch or completion invalidates the stamp.
 	claudeWorkerFiles []string
-	// cursorLiveTranscripts are the transcripts of the cursor-agent chats
-	// a process held at the last read.
-	cursorLiveTranscripts []string
 
 	// betweenReads runs between the two reads Delete makes of a session's
 	// files, where a resumed session can write; nil runs nothing.
@@ -724,7 +716,9 @@ func (s *Scanner) readAll(ctx context.Context, opts ScanOptions) (results []sour
 	results = []sourceResult{
 		claude,
 		codex,
-		s.kept(ctx, ToolCursor, opts, s.cursorFiles(), func() sourceResult { return s.scanCursor(ctx, opts) }),
+		s.kept(ctx, ToolCursor, opts, s.cursorFiles(), func() sourceResult {
+			return s.cursor.scan(ctx, &s.Stores, s.SQLite, s.Processes, s.fillCursor, opts)
+		}),
 	}
 	if s.hasChatGPTApp() {
 		results = append(results, s.kept(ctx, ToolChatGPT, opts, s.chatGPTFiles(), func() sourceResult { return s.scanChatGPT(ctx, opts) }))

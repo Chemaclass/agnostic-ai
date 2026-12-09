@@ -169,7 +169,7 @@ func TestReadAll_CursorAgentProvesAFullInventoryButEditorChatsNever(t *testing.T
 
 	metaFails = true
 	scanner.keptSources = nil
-	scanner.cursorAgents = nil
+	scanner.cursor.agents = nil
 	if _, complete := inventoryOf(readEvery(t, scanner, context.Background(), ScanOptions{}), sourceCursorAgent); complete {
 		t.Error("a read whose chat store could not be read proved a full inventory")
 	}
@@ -711,7 +711,7 @@ func TestReadAll_AnEmptyCursorAgentChatsFolderProvesNothing(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(stores.CursorDir, "chats"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, ids := scanner.cursorAgentChats(context.Background(), nil, nil); provenBy(sourceCursorAgent, ToolCursor, "", ids) != nil {
+	if _, ids := scanner.cursor.agentChats(context.Background(), scanner.Stores.CursorDir, scanner.SQLite, scanner.Processes, scanner.fillCursor, nil, nil); provenBy(sourceCursorAgent, ToolCursor, "", ids) != nil {
 		t.Error("an empty chats folder proved a full inventory")
 	}
 }

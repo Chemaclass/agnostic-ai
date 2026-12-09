@@ -104,9 +104,7 @@ func (s *Scanner) cursorFiles() []string {
 	files = append(files, filepath.Join(globalStorage, "storage.json"))
 	files = append(files, withWAL(workspaces...)...)
 	files = append(files, withWAL(agents...)...)
-	s.rolloutsMu.Lock()
-	defer s.rolloutsMu.Unlock()
-	return append(files, s.cursorLiveTranscripts...)
+	return s.cursor.appendLiveFiles(files)
 }
 
 // claudeFiles are the files a Claude Code read depends on: each
