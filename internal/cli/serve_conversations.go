@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/conversations"
+	"github.com/chemaclass/agnostic-ai/internal/conversations/terminal"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/markdown"
 )
@@ -104,7 +105,7 @@ type conversationsHandler struct {
 	userLevel bool
 	openCode  *openCodeCatalogCache
 	scanner   *conversations.Scanner
-	launcher  conversations.Launcher
+	launcher  terminal.Launcher
 	// worktrees lists a project's Git worktrees; nil skips them.
 	worktrees func(root string) []string
 	// renameInTool writes a new name into the tool that keeps the
@@ -349,7 +350,7 @@ func (h *conversationsHandler) open(w http.ResponseWriter, r *http.Request) {
 		if !h.canProveAny() {
 			reason = "This server cannot start sessions."
 		}
-		launcher = conversations.NoRun(launcher, reason)
+		launcher = terminal.NoRun(launcher, reason)
 	}
 	reply, found := h.scanner.ReopenHelper(context.WithoutCancel(r.Context()), req.Tool, req.ID, req.Helper, h.scanOptions(req.Editor), launcher)
 	if r.Context().Err() != nil || !time.Now().Before(deadline) {

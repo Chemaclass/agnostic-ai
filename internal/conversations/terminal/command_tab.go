@@ -1,4 +1,4 @@
-package conversations
+package terminal
 
 import (
 	"context"
@@ -8,17 +8,17 @@ import (
 	"path/filepath"
 )
 
-// errNoTabCommand means the command that drives a tab app is missing
+// ErrNoTabCommand means the command that drives a tab app is missing
 // or could not reach the app, as when the app is not running.
-var errNoTabCommand = errors.New("its command could not reach the app")
+var ErrNoTabCommand = errors.New("its command could not reach the app")
 
-// tabSetupError says what the person must change before a tab app
-// can be driven. It counts as errNoTabCommand.
-type tabSetupError string
+// TabSetupError says what the person must change before a tab app
+// can be driven. It counts as ErrNoTabCommand.
+type TabSetupError string
 
-func (e tabSetupError) Error() string { return string(e) }
+func (e TabSetupError) Error() string { return string(e) }
 
-func (e tabSetupError) Is(target error) bool { return target == errNoTabCommand }
+func (e TabSetupError) Is(target error) bool { return target == ErrNoTabCommand }
 
 // commandTab drives a tab app through its own command instead of
 // AppleScript. Each value goes in as an argument of its own.
@@ -45,33 +45,60 @@ func commandTabNameReader(app, goos string) (tabNameReader, bool) {
 	return reader, ok
 }
 
+func (h Host) bindCommand(driver commandTab) commandTab {
+	switch driver := driver.(type) {
+	case weztermTab:
+		if h.WezTermPath != nil {
+			driver.path = h.WezTermPath
+		}
+		return driver
+	case kittyTab:
+		if driver.table == nil {
+			driver.table = h.Processes
+		}
+		if driver.table == nil {
+			return nil
+		}
+		return driver
+	case konsoleTab:
+		if driver.table == nil {
+			driver.table = h.Processes
+		}
+		if driver.environ == nil {
+			driver.environ = h.Environments
+		}
+		if driver.table == nil || driver.environ == nil {
+			return nil
+		}
+		return driver
+	default:
+		return driver
+	}
+}
+
+func (h Host) tabNameReader(driver commandTab) (tabNameReader, bool) {
+	reader, ok := h.bindCommand(driver).(tabNameReader)
+	return reader, ok
+}
+
 var commandTabs = map[string]commandTab{
 	"WezTerm": weztermTab{run: run, runInput: runInput, path: func() (string, error) { return bundledCommand("WezTerm.app", "wezterm") }},
-	"kitty":   kittyTab{run: run, path: func() (string, error) { return bundledCommand("kitty.app", "kitty") }, table: SystemProcesses{}.Table, socket: ownSocket, unwrapLogin: true},
+	"kitty":   kittyTab{run: run, path: func() (string, error) { return bundledCommand("kitty.app", "kitty") }, socket: ownSocket, unwrapLogin: true},
 }
 
 // linuxCommandTabs drive the same apps on Linux, from PATH, without
 // bringing their windows forward.
 var linuxCommandTabs = map[string]commandTab{
 	"WezTerm": weztermTab{run: run, runInput: runInput, path: func() (string, error) { return commandOnPath("wezterm") }, noRaising: true},
-	"kitty":   kittyTab{run: run, path: func() (string, error) { return commandOnPath("kitty") }, table: SystemProcesses{}.Table, socket: ownSocket, noRaising: true},
-	"Konsole": konsoleTab{run: run, table: SystemProcesses{}.Table, environ: readEnvironments},
-}
-
-// readEnvironments reads the kept entries of each pid's environment, on
-// a system with a reader.
-func readEnvironments(pids []int) (map[int][]string, error) {
-	if environmentReader == nil {
-		return nil, errors.New(string(environmentUnsupported))
-	}
-	return environmentReader(pids)
+	"kitty":   kittyTab{run: run, path: func() (string, error) { return commandOnPath("kitty") }, socket: ownSocket, noRaising: true},
+	"Konsole": konsoleTab{run: run},
 }
 
 func commandOnPath(name string) (string, error) {
 	if path, err := exec.LookPath(name); err == nil {
 		return path, nil
 	}
-	return "", errNoTabCommand
+	return "", ErrNoTabCommand
 }
 
 // bundledCommand finds an app's command. The companion started from
@@ -89,5 +116,5 @@ func bundledCommand(bundle, name string) (string, error) {
 	if path, err := exec.LookPath(name); err == nil {
 		return path, nil
 	}
-	return "", errNoTabCommand
+	return "", ErrNoTabCommand
 }

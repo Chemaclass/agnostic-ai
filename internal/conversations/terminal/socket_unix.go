@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-package conversations
+package terminal
 
 import (
 	"os"

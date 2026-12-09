@@ -1,5 +1,5 @@
 //go:build !darwin && !linux
 
-package conversations
+package terminal
 
 func ownSocket(string) bool { return false }

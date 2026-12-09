@@ -1,4 +1,4 @@
-package conversations
+package terminal
 
 import (
 	"context"
@@ -24,7 +24,7 @@ type weztermTab struct {
 // raise brings WezTerm's window forward, or says it may stay behind.
 func (w weztermTab) raise(ctx context.Context) error {
 	if w.noRaising {
-		return errNotInFront
+		return ErrNotInFront
 	}
 	_, err := w.run(ctx, "open", "-a", "WezTerm")
 	return err
@@ -70,8 +70,8 @@ func (w weztermTab) cliInput(ctx context.Context, input string, args ...string) 
 // cannot be driven at all.
 func (w weztermTab) reach(ctx context.Context, args ...string) (string, error) {
 	out, err := w.cli(ctx, args...)
-	if err != nil && !errors.Is(err, errNoTabCommand) {
-		err = fmt.Errorf("%w: %w", errNoTabCommand, err)
+	if err != nil && !errors.Is(err, ErrNoTabCommand) {
+		err = fmt.Errorf("%w: %w", ErrNoTabCommand, err)
 	}
 	return out, err
 }
@@ -90,7 +90,7 @@ func (w weztermTab) list(ctx context.Context) ([]weztermPane, error) {
 	}
 	var panes []weztermPane
 	if err := json.Unmarshal([]byte(out), &panes); err != nil {
-		return nil, fmt.Errorf("%w: %w", errNoTabCommand, err)
+		return nil, fmt.Errorf("%w: %w", ErrNoTabCommand, err)
 	}
 	return panes, nil
 }
@@ -104,7 +104,7 @@ func (w weztermTab) readTabNames(ctx context.Context) ([]TerminalTab, error) {
 	byID := make(map[uint64]int)
 	for _, pane := range panes {
 		if pane.TabID == nil || pane.TabTitle == nil {
-			return nil, fmt.Errorf("%w: WezTerm pane %d has no tab ID or title field", errNoTabCommand, pane.PaneID)
+			return nil, fmt.Errorf("%w: WezTerm pane %d has no tab ID or title field", ErrNoTabCommand, pane.PaneID)
 		}
 		id, name := *pane.TabID, *pane.TabTitle
 		index, ok := byID[id]
@@ -114,7 +114,7 @@ func (w weztermTab) readTabNames(ctx context.Context) ([]TerminalTab, error) {
 			tabs = append(tabs, TerminalTab{Name: name})
 		}
 		if tabs[index].Name != name {
-			return nil, fmt.Errorf("%w: conflicting titles for WezTerm tab %d", errNoTabCommand, id)
+			return nil, fmt.Errorf("%w: conflicting titles for WezTerm tab %d", ErrNoTabCommand, id)
 		}
 		// A pane with no tty still makes this a split.
 		tabs[index].TTYs = append(tabs[index].TTYs, pane.TTYName)
@@ -129,7 +129,7 @@ func (w weztermTab) pane(ctx context.Context, tty string) (pane uint64, ok bool,
 		return 0, false, err
 	}
 	for _, listed := range panes {
-		if listed.TTYName != "" && shortTTY(listed.TTYName) == shortTTY(tty) {
+		if listed.TTYName != "" && ShortTTY(listed.TTYName) == ShortTTY(tty) {
 			return listed.PaneID, true, nil
 		}
 	}
@@ -165,7 +165,7 @@ func (w weztermTab) typeIn(ctx context.Context, tty, text string) (bool, error) 
 	if err != nil || !ok {
 		return false, err
 	}
-	if err := w.activate(ctx, pane); err != nil && !errors.Is(err, errNotInFront) {
+	if err := w.activate(ctx, pane); err != nil && !errors.Is(err, ErrNotInFront) {
 		return false, err
 	}
 	if _, err := w.cliInput(ctx, text, weztermPasteArgs(pane)...); err != nil {
@@ -189,7 +189,7 @@ func (w weztermTab) newTab(ctx context.Context, command string) error {
 	if _, err := w.cli(ctx, weztermTypeArgs(pane, command+"\r")...); err != nil {
 		return err
 	}
-	if err := w.raise(ctx); !errors.Is(err, errNotInFront) {
+	if err := w.raise(ctx); !errors.Is(err, ErrNotInFront) {
 		return err
 	}
 	return nil

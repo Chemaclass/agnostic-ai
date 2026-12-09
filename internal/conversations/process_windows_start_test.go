@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/chemaclass/agnostic-ai/internal/conversations/terminal"
 )
 
 // A process that started 2026-11-21 10:00:00.1234567 UTC.
@@ -196,7 +198,7 @@ func TestFocusTerminal_OnWindowsSaysTheWindowCannotBeBroughtForward(t *testing.T
 	shellSystem = "windows"
 	c := Conversation{Tool: ToolClaude, Open: Route{Kind: RouteFocus, Command: "claude --resume x"}, process: &liveProcess{PID: 42}}
 
-	reply := focusTerminal(context.Background(), c, fakeProcesses{alive: map[int]bool{42: true}}, windowsLauncher{})
+	reply := focusTerminal(context.Background(), c, fakeProcesses{alive: map[int]bool{42: true}}, terminal.System("windows", LauncherHost()))
 
 	if reply.Opened || reply.Message != "It is open in another window (process 42), and agnostic-ai cannot bring a window forward on Windows. Switch to it there. To resume it elsewhere, end that process first, then run this command." || reply.Command == "" {
 		t.Errorf("reply %+v", reply)
@@ -208,7 +210,7 @@ func TestFocusTerminal_OnWindowsACodexThreadGetsTheSameReply(t *testing.T) {
 	shellSystem = "windows"
 	c := Conversation{Tool: ToolCodex, Open: Route{Kind: RouteFocus, Command: "codex resume x"}, process: &liveProcess{PID: 42}}
 
-	reply := focusTerminal(context.Background(), c, fakeProcesses{alive: map[int]bool{42: true}}, windowsLauncher{})
+	reply := focusTerminal(context.Background(), c, fakeProcesses{alive: map[int]bool{42: true}}, terminal.System("windows", LauncherHost()))
 
 	// Windows cannot tell a thread Codex's background service keeps from
 	// one a terminal runs, so no resume command is offered.

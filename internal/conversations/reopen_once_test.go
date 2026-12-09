@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/chemaclass/agnostic-ai/internal/conversations/terminal"
 )
 
 // heldLauncher holds every new terminal until release closes, and counts them.
@@ -316,7 +318,7 @@ func TestReopen_AnOpenThatMayNotRunNeverJoinsOneThatMay(t *testing.T) {
 
 	proven := reopenIn(scanner, id, launcher)
 	<-launcher.started
-	refused := answerOf(t, reopenIn(scanner, id, NoRun(launcher, "Needs proof.")))
+	refused := answerOf(t, reopenIn(scanner, id, terminal.NoRun(launcher, "Needs proof.")))
 	if refused.reply.Opened || !strings.HasPrefix(refused.reply.Message, "Needs proof.") || refused.reply.Command == "" {
 		t.Errorf("the open that may not run answered %+v; want its own refusal while the other runs", refused)
 	}

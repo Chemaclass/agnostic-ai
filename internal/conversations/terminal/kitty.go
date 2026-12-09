@@ -1,4 +1,4 @@
-package conversations
+package terminal
 
 import (
 	"context"
@@ -10,9 +10,9 @@ import (
 	"time"
 )
 
-// errKittyRemoteControlOff means kitty listens on no socket the server
+// ErrKittyRemoteControlOff means kitty listens on no socket the server
 // knows, which is how kitty runs until remote control is turned on.
-var errKittyRemoteControlOff error = tabSetupError("remote control is off. Add allow_remote_control socket-only and listen_on unix:/tmp/kitty-{kitty_pid} to kitty.conf, then restart kitty")
+var ErrKittyRemoteControlOff error = TabSetupError("remote control is off. Add allow_remote_control socket-only and listen_on unix:/tmp/kitty-{kitty_pid} to kitty.conf, then restart kitty")
 
 // kittyTab drives kitty with `kitty @` over the socket that
 // listen_on unix:/tmp/kitty-{kitty_pid} or unix:/tmp/kitty in kitty.conf
@@ -20,7 +20,7 @@ var errKittyRemoteControlOff error = tabSetupError("remote control is off. Add a
 type kittyTab struct {
 	run    func(ctx context.Context, name string, args ...string) (string, error)
 	path   func() (string, error)
-	table  func() ([]ProcessInfo, error)
+	table  func() ([]Process, error)
 	socket func(path string) bool
 
 	unwrapLogin bool
@@ -32,7 +32,7 @@ type kittyTab struct {
 // raise brings kitty's window forward, or says it may stay behind.
 func (k kittyTab) raise(ctx context.Context) error {
 	if k.noRaising {
-		return errNotInFront
+		return ErrNotInFront
 	}
 	_, err := k.run(ctx, "open", "-a", "kitty")
 	return err
@@ -43,7 +43,7 @@ func (k kittyTab) raise(ctx context.Context) error {
 func kittyText(text string) string { return strings.ReplaceAll(text, `\`, `\\`) }
 
 func isKitty(command string) bool {
-	return strings.HasSuffix(command, "/kitty.app/Contents/MacOS/kitty") || programOf(command) == "kitty"
+	return strings.HasSuffix(command, "/kitty.app/Contents/MacOS/kitty") || Program(command) == "kitty"
 }
 
 // remote is the address of the kitty that runs tty, or when tty is
@@ -52,9 +52,9 @@ func isKitty(command string) bool {
 func (k kittyTab) remote(tty string) (to string, pids map[int]bool, err error) {
 	table, err := k.table()
 	if err != nil {
-		return "", nil, fmt.Errorf("%w: %w", errNoTabCommand, err)
+		return "", nil, fmt.Errorf("%w: %w", ErrNoTabCommand, err)
 	}
-	byPID := make(map[int]ProcessInfo, len(table))
+	byPID := make(map[int]Process, len(table))
 	for _, process := range table {
 		byPID[process.PID] = process
 	}
@@ -78,7 +78,7 @@ func (k kittyTab) remote(tty string) (to string, pids map[int]bool, err error) {
 	}
 	socket := kittySocket(kitty)
 	if !k.socket(socket) {
-		return "", pids, errKittyRemoteControlOff
+		return "", pids, ErrKittyRemoteControlOff
 	}
 	return "unix:" + socket, pids, nil
 }
@@ -97,8 +97,8 @@ func (k kittyTab) at(ctx context.Context, to string, args ...string) (string, er
 // cannot be driven at all.
 func (k kittyTab) reach(ctx context.Context, to string, args ...string) (string, error) {
 	out, err := k.at(ctx, to, args...)
-	if err != nil && !errors.Is(err, errNoTabCommand) {
-		err = fmt.Errorf("%w: %w", errNoTabCommand, err)
+	if err != nil && !errors.Is(err, ErrNoTabCommand) {
+		err = fmt.Errorf("%w: %w", ErrNoTabCommand, err)
 	}
 	return out, err
 }
@@ -114,7 +114,7 @@ func (k kittyTab) list(ctx context.Context, to string, into any) error {
 		return err
 	}
 	if err := json.Unmarshal([]byte(out), into); err != nil {
-		return fmt.Errorf("%w: %w", errNoTabCommand, err)
+		return fmt.Errorf("%w: %w", ErrNoTabCommand, err)
 	}
 	return nil
 }
@@ -122,9 +122,9 @@ func (k kittyTab) list(ctx context.Context, to string, into any) error {
 func (k kittyTab) readTabNames(ctx context.Context) ([]TerminalTab, error) {
 	table, err := k.table()
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", errNoTabCommand, err)
+		return nil, fmt.Errorf("%w: %w", ErrNoTabCommand, err)
 	}
-	byPID := make(map[int]ProcessInfo, len(table))
+	byPID := make(map[int]Process, len(table))
 	var pids []int
 	for _, process := range table {
 		byPID[process.PID] = process
@@ -133,7 +133,7 @@ func (k kittyTab) readTabNames(ctx context.Context) ([]TerminalTab, error) {
 		}
 	}
 	var tabs []TerminalTab
-	readErr := errKittyRemoteControlOff
+	readErr := ErrKittyRemoteControlOff
 	read := false
 	for i, pid := range pids {
 		if err := ctx.Err(); err != nil {
@@ -163,7 +163,7 @@ func kittySocketReadContext(ctx context.Context, untried int) (context.Context, 
 	return context.WithCancel(ctx)
 }
 
-func (k kittyTab) instanceTabNames(ctx context.Context, pid int, byPID map[int]ProcessInfo) ([]TerminalTab, error) {
+func (k kittyTab) instanceTabNames(ctx context.Context, pid int, byPID map[int]Process) ([]TerminalTab, error) {
 	var windows []struct {
 		Tabs []struct {
 			Title           *string     `json:"title"`
@@ -178,7 +178,7 @@ func (k kittyTab) instanceTabNames(ctx context.Context, pid int, byPID map[int]P
 	for _, window := range windows {
 		for _, tab := range window.Tabs {
 			if tab.TitleOverridden == nil || (*tab.TitleOverridden && tab.Title == nil) {
-				return nil, fmt.Errorf("%w: kitty %d omitted explicit tab title metadata", errNoTabCommand, pid)
+				return nil, fmt.Errorf("%w: kitty %d omitted explicit tab title metadata", ErrNoTabCommand, pid)
 			}
 			// An unverified pane must still count toward whether the tab is split.
 			name := TerminalTab{TTYs: make([]string, len(tab.Windows))}
@@ -194,7 +194,7 @@ func (k kittyTab) instanceTabNames(ctx context.Context, pid int, byPID map[int]P
 	return tabs, nil
 }
 
-func (k kittyTab) paneTTY(byPID map[int]ProcessInfo, kittyPID, panePID int) string {
+func (k kittyTab) paneTTY(byPID map[int]Process, kittyPID, panePID int) string {
 	child := byPID[panePID]
 	if !strings.HasPrefix(child.TTY, "/dev/") {
 		return ""
@@ -272,7 +272,7 @@ func (k kittyTab) typeIn(ctx context.Context, tty, text string) (bool, error) {
 	if err != nil || !ok {
 		return false, err
 	}
-	if err := k.activate(ctx, to, window); err != nil && !errors.Is(err, errNotInFront) {
+	if err := k.activate(ctx, to, window); err != nil && !errors.Is(err, ErrNotInFront) {
 		return false, err
 	}
 	// Half a part of text stays within one part once its backslashes are doubled.
@@ -306,7 +306,7 @@ func (k kittyTab) newTab(ctx context.Context, command string) error {
 		return err
 	}
 	if to == "" {
-		return errNoTabCommand
+		return ErrNoTabCommand
 	}
 	out, err := k.reach(ctx, to, "launch", "--type", "tab")
 	if err != nil {
@@ -319,7 +319,7 @@ func (k kittyTab) newTab(ctx context.Context, command string) error {
 	if _, err := k.at(ctx, to, "send-text", "--match", "id:"+window, "--", kittyText(command)+`\r`); err != nil {
 		return err
 	}
-	if err := k.raise(ctx); !errors.Is(err, errNotInFront) {
+	if err := k.raise(ctx); !errors.Is(err, ErrNotInFront) {
 		return err
 	}
 	return nil

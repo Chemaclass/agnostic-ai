@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/chemaclass/agnostic-ai/internal/conversations/terminal"
 )
 
 const ghosttyApp = "/Applications/Ghostty.app/Contents/MacOS/ghostty"
@@ -83,7 +85,14 @@ func TestHostOf_FindsTheAppAndTheTTY(t *testing.T) {
 	if host, ok := hostOf(append(table, wezterm...), 802); !ok || host != (terminalHost{App: "WezTerm", TTY: "/dev/ttys041"}) {
 		t.Errorf("a shell under wezterm-gui: %+v, %v", host, ok)
 	}
-	if host, ok := hostOf(kittyTable(), 922); !ok || host != (terminalHost{App: "kitty", TTY: "/dev/ttys041"}) {
+	kitty := []ProcessInfo{
+		{PID: 900, PPID: 1, Command: "/Applications/kitty.app/Contents/MacOS/kitty"},
+		{PID: 920, PPID: 900, TTY: "/dev/ttys041", Command: "/usr/bin/login"},
+		{PID: 921, PPID: 920, TTY: "/dev/ttys041", Command: "-zsh"},
+		{PID: 922, PPID: 921, TTY: "/dev/ttys041", Command: "claude"},
+		{PID: 911, PPID: 900, TTY: "/dev/ttys042", Command: "-zsh"},
+	}
+	if host, ok := hostOf(kitty, 922); !ok || host != (terminalHost{App: "kitty", TTY: "/dev/ttys041"}) {
 		t.Errorf("a shell under kitty: %+v, %v", host, ok)
 	}
 	if host, ok := hostOf(table, 6923); ok {
@@ -850,7 +859,7 @@ func TestOpen_FocusesTheExactTabOrSaysWhy(t *testing.T) {
 		},
 		"WezTerm without its command": {
 			conversation: at(terminalHost{App: "WezTerm", TTY: "/dev/ttys041"}),
-			launcher:     fakeLauncher{focusErr: errNoTabCommand},
+			launcher:     fakeLauncher{focusErr: terminal.ErrNoTabCommand},
 			reply:        OpenReply{Message: "Brought WezTerm to the front, but its tab cannot be selected from outside. It runs on ttys041 (process 42)."},
 			calls:        "focus WezTerm /dev/ttys041; activate WezTerm",
 		},
@@ -862,8 +871,8 @@ func TestOpen_FocusesTheExactTabOrSaysWhy(t *testing.T) {
 		},
 		"kitty with remote control off": {
 			conversation: at(terminalHost{App: "kitty", TTY: "/dev/ttys041"}),
-			launcher:     fakeLauncher{focusErr: errKittyRemoteControlOff},
-			reply:        OpenReply{Message: "Brought kitty to the front, but " + errKittyRemoteControlOff.Error() + ". It runs on ttys041 (process 42)."},
+			launcher:     fakeLauncher{focusErr: terminal.ErrKittyRemoteControlOff},
+			reply:        OpenReply{Message: "Brought kitty to the front, but " + terminal.ErrKittyRemoteControlOff.Error() + ". It runs on ttys041 (process 42)."},
 			calls:        "focus kitty /dev/ttys041; activate kitty",
 		},
 		"app without tabs": {
@@ -1028,7 +1037,7 @@ func TestOpen_EndedSessionOpensANewTabInTheAppItRanIn(t *testing.T) {
 		},
 		"WezTerm not running falls back to a Terminal window": {
 			conversation: Conversation{Tool: ToolClaude, Open: Route{Kind: RouteTerminal, Command: "claude --resume x"}, lastTab: &weztermTab},
-			launcher:     fakeLauncher{newTabErr: errNoTabCommand},
+			launcher:     fakeLauncher{newTabErr: terminal.ErrNoTabCommand},
 			reply:        OpenReply{Opened: true, Message: "Resumed in a new Terminal window."},
 			calls:        "new tab WezTerm claude --resume x; terminal claude --resume x",
 		},
@@ -1090,53 +1099,6 @@ func TestScan_LiveClaudePluginSessionKeepsItsEditorLink(t *testing.T) {
 	}
 }
 
-func TestOsascriptArgs_KeepEveryValueOutOfTheScript(t *testing.T) {
-	hostile := "cd '/tmp/a\"b' && echo \"quoted\"\nrm -rf ~"
-	cases := map[string][]string{"new terminal": newTerminalArgs(hostile)}
-	for _, app := range []string{"Terminal", "Ghostty", "iTerm"} {
-		cases["focus "+app] = focusTabArgs(app, hostile)
-		cases["new tab "+app] = runInNewTabArgs(app, hostile)
-		cases["title "+app] = titleTabArgs(app, "/dev/ttys004", hostile)
-	}
-	for name, args := range cases {
-		if len(args) < 3 || args[0] != "-e" || args[1] != "on run argv" {
-			t.Errorf("%s: the script must read argv, actual %q", name, args)
-			continue
-		}
-		if args[len(args)-1] != hostile {
-			t.Errorf("%s: the value must be the last argument, actual %q", name, args[len(args)-1])
-		}
-		for _, arg := range args[:len(args)-1] {
-			if strings.Contains(arg, "echo") {
-				t.Errorf("%s: the value leaked into the script text: %q", name, arg)
-			}
-		}
-	}
-}
-
-func TestTabApps_HaveEveryScript(t *testing.T) {
-	for app := range tabApps {
-		read := canReadTabNames(app, "darwin")
-		_, noRead := noTabNameRead[app]
-		if read == noRead {
-			t.Errorf("%s: a tab name read %v, an explicit no read %v; want exactly one", app, read, noRead)
-		}
-		if _, ok := commandTabs[app]; ok {
-			continue
-		}
-		if _, ok := linuxCommandTabs[app]; ok {
-			continue
-		}
-		_, focus := tabScripts[app]
-		_, title := titleTabLines[app]
-		_, newTab := newTabLines[app]
-		_, typeIn := typeInTabLines[app]
-		if !focus || !title || !newTab || !typeIn {
-			t.Errorf("%s: focus %v, title %v, new tab %v, type %v", app, focus, title, newTab, typeIn)
-		}
-	}
-}
-
 func TestSystemProcesses_TableListsThisProcess(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("the table is read for macOS terminal apps")
@@ -1166,7 +1128,7 @@ func TestOpen_NoRunOffersTheResumeCommandInsteadOfRunningIt(t *testing.T) {
 			ended := Conversation{Tool: ToolClaude, Open: Route{Kind: RouteTerminal, Command: "claude --resume x"}, lastTab: &tab}
 			launcher := &fakeLauncher{focusOK: true}
 
-			reply := Open(context.Background(), ended, fakeProcesses{}, NoRun(launcher, "Needs proof."))
+			reply := Open(context.Background(), ended, fakeProcesses{}, terminal.NoRun(launcher, "Needs proof."))
 
 			want := OpenReply{Message: "Needs proof. Run this command in a terminal.", Command: "claude --resume x"}
 			if reply != want {
