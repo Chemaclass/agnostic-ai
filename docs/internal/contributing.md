@@ -59,9 +59,9 @@ For a focused first-launch check, run `go test ./tests/integration -run '^TestPr
 
 Pull requests and pushes to `main` run Go tests in six parallel Linux jobs. The workflow splits `internal/cli` and `tests/integration` by test name and runs the other packages together. All six must pass for the required `Test (ubuntu-latest)` check.
 
-Nightly and manual runs add the full macOS suite and a Windows smoke check. Windows smoke covers fresh package startup, handoff hooks, paths, import, and linked checkouts without the race detector. It has seven minutes, including setup. Dispatch `gh workflow run ci.yml --ref <branch>` before releases and for changes to paths, file watching, renames, permissions, or import.
+Nightly and manual runs add the full macOS suite and two Windows jobs. Windows smoke covers fresh package startup, handoff hooks, paths, import, and linked checkouts without the race detector. The local API job checks verification and the MCP lifecycle. Each Windows job has seven minutes, including setup. Dispatch `gh workflow run ci.yml --ref <branch>` before releases and for changes to paths, file watching, renames, permissions, or import.
 
-A manual run with `-f full_windows=true` runs the optional Windows Go race suite in place of the macOS Go suite and the Windows smoke check, so a release still needs the plain run. It splits tests by package and name. Each shard has ten minutes, as do Linux and macOS Go jobs. The native Windows OpenCode and editor jobs have seven minutes. Editor jobs on pull requests run when their source or dependencies change. `Companion pages` and `Web client` run as separate jobs on every pull request and push.
+A manual run with `-f full_windows=true` runs the optional Windows Go race suite. It skips the macOS Go suite and both Windows jobs, so a release still needs the plain run. It splits tests by package and name. Each shard has ten minutes, as do Linux and macOS Go jobs. The native Windows OpenCode and editor jobs have seven minutes. Editor jobs on pull requests run when their source or dependencies change. `Companion pages` and `Web client` run as separate jobs on every pull request and push.
 
 ## Docs site
 
