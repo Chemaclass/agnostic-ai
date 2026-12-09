@@ -92,7 +92,7 @@ func (hs hookMigrationSpecs) reach(h spec.Entry) []string {
 // portableHookTargetsNote names the targets that run hooks but skip a
 // portable one until their mapping lands.
 func portableHookTargetsNote(s migrationScope) string {
-	reach := andList(spec.PortableHookTargets())
+	reach := preview.AndList(spec.PortableHookTargets())
 	var missing []string
 	if hs, err := loadHookMigrationSpecs(s); err == nil {
 		for _, t := range hs.targets {
@@ -107,11 +107,7 @@ func portableHookTargetsNote(s migrationScope) string {
 	case 1:
 		return "portable hooks reach " + reach + " today; " + missing[0] + " skips them until its mapping lands"
 	}
-	return "portable hooks reach " + reach + " today; " + andList(missing) + " skip them until their mapping lands"
-}
-
-func andList(names []string) string {
-	return preview.AndList(names)
+	return "portable hooks reach " + reach + " today; " + preview.AndList(missing) + " skip them until their mapping lands"
 }
 
 func planHooksPortableEvents(s migrationScope) ([]migrationChange, []migrationSkip, error) {

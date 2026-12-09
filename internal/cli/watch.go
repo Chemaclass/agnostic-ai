@@ -17,6 +17,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -341,7 +342,7 @@ func printWatchEvent(path string, outputs ...runOutput) {
 	stamp := time.Now().Format("15:04:05")
 	rel := path
 	if cwd, err := os.Getwd(); err == nil {
-		if r, inside := pathBelow(cwd, path); inside {
+		if r, inside := filealias.PathBelow(cwd, path); inside {
 			rel = r
 		}
 	}
@@ -559,8 +560,8 @@ func watchAnchor(root, p string) (string, bool) {
 	}
 	for {
 		if info, err := os.Stat(dir); err == nil && info.IsDir() {
-			realDir, errDir := resolveImportSource(absDir)
-			realRoot, errRoot := resolveImportSource(absRoot)
+			realDir, errDir := config.ResolveSourceAlias(absDir)
+			realRoot, errRoot := config.ResolveSourceAlias(absRoot)
 			if errDir != nil || errRoot != nil || (realDir != realRoot && pathWithin(realDir, realRoot)) {
 				return "", false
 			}

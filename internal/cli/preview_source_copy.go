@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"syscall"
+
+	"github.com/chemaclass/agnostic-ai/internal/config"
 )
 
 // copyImportSourceDir copies the source folder dir to target. A missing
@@ -16,7 +18,7 @@ import (
 // looks for dir, and a folder that cannot be copied is mirrored there
 // (see mirrorImportSourcePath).
 func copyImportSourceDir(dir, target, previewRoot string, retained []string, mirror bool, copied previewCopy) error {
-	root, resolveErr := resolveImportSource(dir)
+	root, resolveErr := config.ResolveSourceAlias(dir)
 	if mirror {
 		if info, err := os.Stat(root); resolveErr != nil || err != nil || !info.IsDir() {
 			return mirrorImportSourcePath(dir, target, previewRoot, copied.modes)

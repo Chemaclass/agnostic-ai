@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/term"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -79,16 +80,16 @@ func TestImportAndUseDryRun_ANameWithControlsIsQuoted(t *testing.T) {
 // acts on, and leaves a line with normal names as it is (#4694).
 func TestPrintablePlanLine_QuotesEachName(t *testing.T) {
 	name := "a" + hostileFullName
-	q := printableArg(name)
+	q := term.Printable(name)
 	cases := map[string]string{
 		"create " + name:                                         "create " + q,
-		"move " + name + " to " + name + ".bak":                  "move " + q + " to " + printableArg(name+".bak"),
-		"save the hand edit to " + name + " as " + name + ".bak": "save the hand edit to " + q + " as " + printableArg(name+".bak"),
-		"keep " + name + " as it is: it holds a hand edit, and " + name + ".bak holds an earlier one":   "keep " + q + " as it is: it holds a hand edit, and " + printableArg(name+".bak") + " holds an earlier one",
-		"replace the value you wrote in " + name + " without a backup: " + name + ".bak already exists": "replace the value you wrote in " + q + " without a backup: " + printableArg(name+".bak") + " already exists",
-		"link " + name + " to ../shared/" + name:                                                        "link " + q + " to " + printableArg("../shared/"+name),
+		"move " + name + " to " + name + ".bak":                  "move " + q + " to " + term.Printable(name+".bak"),
+		"save the hand edit to " + name + " as " + name + ".bak": "save the hand edit to " + q + " as " + term.Printable(name+".bak"),
+		"keep " + name + " as it is: it holds a hand edit, and " + name + ".bak holds an earlier one":   "keep " + q + " as it is: it holds a hand edit, and " + term.Printable(name+".bak") + " holds an earlier one",
+		"replace the value you wrote in " + name + " without a backup: " + name + ".bak already exists": "replace the value you wrote in " + q + " without a backup: " + term.Printable(name+".bak") + " already exists",
+		"link " + name + " to ../shared/" + name:                                                        "link " + q + " to " + term.Printable("../shared/"+name),
 		"replace the link " + name + " with its own files":                                              "replace the link " + q + " with its own files",
-		"add /" + name + " to .git/info/exclude":                                                        "add " + printableArg("/"+name) + " to .git/info/exclude",
+		"add /" + name + " to .git/info/exclude":                                                        "add " + term.Printable("/"+name) + " to .git/info/exclude",
 	}
 	for line, want := range cases {
 		got := printablePlanLine(line)

@@ -19,6 +19,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/companionapp"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 )
@@ -527,7 +528,7 @@ func projectExactPackagePin(pkg projectPackage, requires string) (string, error)
 	var pin string
 	for _, declaration := range []string{pkg.Dependencies["agnostic-ai"], pkg.DevDependencies["agnostic-ai"]} {
 		declaration = strings.TrimSpace(declaration)
-		if !stableRelease(declaration) {
+		if !companionapp.StableRelease(declaration) {
 			continue
 		}
 		if pin != "" && !versionsEqual(pin, declaration) {

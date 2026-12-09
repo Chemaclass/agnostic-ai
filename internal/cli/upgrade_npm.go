@@ -9,6 +9,8 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+
+	"github.com/chemaclass/agnostic-ai/internal/shellquote"
 )
 
 const npmUpgradeGuidance = "Could not verify a global npm prefix for this CLI. Update it with the package manager that installed it."
@@ -25,7 +27,7 @@ func npmUpgradeStatusCommand(path string) string {
 	if runtime.GOOS == "windows" {
 		return "& '" + npmPowerShellQuotes.Replace(path) + "' upgrade"
 	}
-	return shellQuote(path) + " upgrade"
+	return shellquote.POSIX(path) + " upgrade"
 }
 
 func npmPlatformPath() []string {

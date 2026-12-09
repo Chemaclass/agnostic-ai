@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
@@ -38,11 +39,11 @@ func lintEntryPointFences(root string, cfg *config.Config) []validationIssue {
 	for _, name := range spec.FenceTargets(body) {
 		var msg string
 		switch {
-		case contains(builtin, name):
+		case slices.Contains(builtin, name):
 			if adapters.EntryPointPath(cfg, name) == "" || adapters.LegacyRulesFileOwnsEntryPoint(cfg, name) {
 				msg = fmt.Sprintf("target %q reads no entry-point file; the ::target block reaches no file", name)
 			}
-		case !contains(cfg.Targets, name):
+		case !slices.Contains(cfg.Targets, name):
 			msg = fmt.Sprintf("unknown target %q in ::target fence; the block reaches no file", name)
 		}
 		if msg == "" {

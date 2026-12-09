@@ -33,11 +33,11 @@ func reportMCPCommandResolution(cmd *cobra.Command, cfg *config.Config, b spec.B
 	missing := 0
 	for _, r := range results {
 		if r.Found {
-			section.passf("  ✓ %s (%s) → %s\n", printableArg(r.Name), printableArg(r.Command), printableArg(r.Path))
+			section.passf("  ✓ %s (%s) → %s\n", term.Printable(r.Name), term.Printable(r.Command), term.Printable(r.Path))
 			continue
 		}
 		missing++
-		section.findingf("  ✗ %s (%s) not found on PATH. %s\n", printableArg(r.Name), printableArg(r.Command), term.PrintableLines(installHint(r.Command)))
+		section.findingf("  ✗ %s (%s) not found on PATH. %s\n", term.Printable(r.Name), term.Printable(r.Command), term.PrintableLines(installHint(r.Command)))
 	}
 	return missing
 }
@@ -111,11 +111,11 @@ func reportMCPUnsetEnvRefs(cmd *cobra.Command, cfg *config.Config, b spec.Bundle
 	unset := 0
 	for _, r := range results {
 		if len(r.Unset) == 0 {
-			section.passf("  ✓ %s\n", printableArg(r.Name))
+			section.passf("  ✓ %s\n", term.Printable(r.Name))
 			continue
 		}
 		unset++
-		section.findingf("  ✗ %s reads %s, unset in this shell. Export it before starting the tool.\n", printableArg(r.Name), printableArg(strings.Join(r.Unset, ", ")))
+		section.findingf("  ✗ %s reads %s, unset in this shell. Export it before starting the tool.\n", term.Printable(r.Name), term.Printable(strings.Join(r.Unset, ", ")))
 	}
 	return unset
 }

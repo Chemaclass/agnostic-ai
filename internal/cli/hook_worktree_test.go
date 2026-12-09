@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
 
 func runWorktreeRemoval(t *testing.T, repo, allowed, path string) (string, error) {
@@ -223,7 +225,7 @@ func TestHookWorktreeRemove_RejectsOversizedPayloadWithoutCleanup(t *testing.T) 
 
 func TestWorktreeGitEnvironment_FiltersMixedCaseRedirects(t *testing.T) {
 	input := []string{"PATH=/bin", "Git_Dir=foreign", "git_work_tree=foreign", "Git_Common_Dir=foreign", "git_INDEX_FILE=foreign", "GIT_AUTHOR_NAME=Name"}
-	got := worktreeGitEnvironment(input)
+	got := gitquery.IsolatedEnv(input)
 	want := []string{"PATH=/bin", "GIT_AUTHOR_NAME=Name"}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("environment = %v, want %v", got, want)

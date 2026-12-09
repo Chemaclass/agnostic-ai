@@ -116,7 +116,7 @@ func splitEllipsisFile(rel, text string) (string, map[string]any, error) {
 	}
 	var unknown []string
 	for key := range doc {
-		if !contains(ellipsisFileKeys, key) {
+		if !slices.Contains(ellipsisFileKeys, key) {
 			unknown = append(unknown, key)
 		}
 	}

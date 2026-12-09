@@ -26,6 +26,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/authority"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/shellquote"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
 	webui "github.com/chemaclass/agnostic-ai/ui"
@@ -153,7 +154,7 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
 				if userLevel {
 					view += " --scope " + specScopeUser
 				} else if cmd.Flags().Changed("dir") {
-					view += " --dir " + shellQuote(dir)
+					view += " --dir " + shellquote.POSIX(dir)
 				}
 				return serveListenError(addr, err, src, view)
 			}
@@ -503,20 +504,14 @@ func validateAddrFlag(flag, addr string) error {
 	} else if port != "" {
 		n, err := lookupServePort("tcp", port)
 		if err != nil {
-			return errs.Coded(errs.CodeFlagConflict, "%s: unknown port %s; use a number from 1 to 65535", flag, printableArg(port))
+			return errs.Coded(errs.CodeFlagConflict, "%s: unknown port %s; use a number from 1 to 65535", flag, term.Printable(port))
 		}
 		number = n
 	}
 	if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
-		return errs.Coded(errs.CodeFlagConflict, "%s %s must use a loopback IP, for example %s", flag, printableArg(addr), net.JoinHostPort("127.0.0.1", strconv.Itoa(number)))
+		return errs.Coded(errs.CodeFlagConflict, "%s %s must use a loopback IP, for example %s", flag, term.Printable(addr), net.JoinHostPort("127.0.0.1", strconv.Itoa(number)))
 	}
 	return nil
-}
-
-// printableArg returns s as typed, or quoted when it holds a character
-// a terminal would act on instead of print.
-func printableArg(s string) string {
-	return term.Printable(s)
 }
 
 // Read bodies before serializing work that touches process-wide adapter state.

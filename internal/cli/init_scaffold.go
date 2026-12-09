@@ -15,6 +15,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
+	"github.com/chemaclass/agnostic-ai/internal/companionapp"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 )
 
@@ -29,7 +30,7 @@ func renderConfig(base string, targets []string, gitignoreEnabled bool, version 
 	var sb strings.Builder
 	sb.WriteString("# yaml-language-server: $schema=" + schemaURL(version) + "\n")
 	sb.WriteString("version: 1\n")
-	if release, ok := stableReleaseVersion(version); ok {
+	if release, ok := companionapp.StableReleaseVersion(version); ok {
 		sb.WriteString("requires: \"" + config.AdoptRequirement("", release) + "\"\n")
 	}
 	if memoryEnabled {

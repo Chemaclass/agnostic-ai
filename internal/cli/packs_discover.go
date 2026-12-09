@@ -23,7 +23,10 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/shellquote"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 type packsDiscoverOptions struct {
@@ -249,7 +252,7 @@ func discoverPacks(root string) discoverReport {
 			continue
 		}
 		if err != nil {
-			report.Errors = append(report.Errors, printableArg(fmt.Sprintf("%s: %v", m.record, err)))
+			report.Errors = append(report.Errors, term.Printable(fmt.Sprintf("%s: %v", m.record, err)))
 			continue
 		}
 		report.records++
@@ -258,7 +261,7 @@ func discoverPacks(root string) discoverReport {
 			pack, declared, err := inspectPackage(root, pkg)
 			switch {
 			case err != nil:
-				report.Refused = append(report.Refused, refusedPackage{Package: pkg.name, Manager: m.name, Reason: printableArg(err.Error())})
+				report.Refused = append(report.Refused, refusedPackage{Package: pkg.name, Manager: m.name, Reason: term.Printable(err.Error())})
 			case declared:
 				report.Packs = append(report.Packs, pack)
 			}
@@ -309,7 +312,7 @@ func composerPackages(data []byte) ([]installedPackage, []refusedPackage, error)
 			InstallPath *string `json:"install-path"`
 		}
 		if err := json.Unmarshal(raw, &entry); err != nil {
-			refused = append(refused, refusedPackage{Package: "?", Manager: "composer", Reason: "an entry is not a package: " + printableArg(err.Error())})
+			refused = append(refused, refusedPackage{Package: "?", Manager: "composer", Reason: "an entry is not a package: " + term.Printable(err.Error())})
 			continue
 		}
 		// A metapackage has no folder.
@@ -368,7 +371,7 @@ func npmPackages(data []byte) ([]installedPackage, []refusedPackage, error) {
 func recordedFolder(joined, raw string) (string, error) {
 	if strings.ContainsFunc(raw, func(r rune) bool { return !strconv.IsPrint(r) || r == '\\' }) ||
 		path.IsAbs(raw) || (len(raw) >= 2 && raw[1] == ':') {
-		return "", fmt.Errorf("install path %s is not a folder inside the project", printableArg(strconv.Quote(raw)))
+		return "", fmt.Errorf("install path %s is not a folder inside the project", term.Printable(strconv.Quote(raw)))
 	}
 	clean := path.Clean(joined)
 	if clean == "." || !filepath.IsLocal(filepath.FromSlash(clean)) {
@@ -426,7 +429,7 @@ func inspectPackage(root string, pkg installedPackage) (discoveredPack, bool, er
 	if err != nil {
 		return pack, false, err
 	}
-	if _, inside := pathBelow(realRoot, parent); !inside {
+	if _, inside := filealias.PathBelow(realRoot, parent); !inside {
 		return pack, false, fmt.Errorf("%s is in a folder that links outside the project", pkg.dir)
 	}
 	realDir, err := filepath.EvalSymlinks(dir)
@@ -442,10 +445,10 @@ func inspectPackage(root string, pkg installedPackage) (discoveredPack, bool, er
 	// A link to the project, or to a folder holding it, would make the
 	// project's own files the package; a link into its Git or agnostic-ai
 	// folder would copy those.
-	if _, holds := pathBelow(realDir, realRoot); holds {
+	if _, holds := filealias.PathBelow(realDir, realRoot); holds {
 		return pack, false, fmt.Errorf("%s links to a folder that holds the project", pkg.dir)
 	}
-	if rel, inside := pathBelow(realRoot, realDir); inside {
+	if rel, inside := filealias.PathBelow(realRoot, realDir); inside {
 		top, _, _ := strings.Cut(strings.ToLower(filepath.ToSlash(rel)), "/")
 		if top == ".git" || top == ".agnostic-ai" {
 			return pack, false, fmt.Errorf("%s links into %s", pkg.dir, top)
@@ -498,7 +501,7 @@ func inspectPackage(root string, pkg installedPackage) (discoveredPack, bool, er
 		Package: pkg.name, Manager: pkg.manager.name, Version: version,
 		Folder: "./" + pkg.dir + "/" + folder, Name: name,
 	}
-	if _, inside := pathBelow(realRoot, realDir); !inside {
+	if _, inside := filealias.PathBelow(realRoot, realDir); !inside {
 		pack.Outside = realDir
 	}
 	realPack, err := filepath.EvalSymlinks(filepath.Join(realDir, filepath.FromSlash(folder)))
@@ -508,13 +511,13 @@ func inspectPackage(root string, pkg installedPackage) (discoveredPack, bool, er
 	if err != nil {
 		return pack, true, err
 	}
-	if rel, inside := pathBelow(realDir, realPack); !inside || rel == "." {
+	if rel, inside := filealias.PathBelow(realDir, realPack); !inside || rel == "." {
 		return pack, true, fmt.Errorf("pack folder %s is a link that leads outside the package", folder)
 	}
 	// packs add copies the folder by its name, and a copy does not
 	// follow a folder that is a link.
 	if realPack != filepath.Join(realDir, filepath.FromSlash(folder)) {
-		rel, _ := pathBelow(realDir, realPack)
+		rel, _ := filealias.PathBelow(realDir, realPack)
 		return pack, true, fmt.Errorf("pack folder %s is a link to %s; declare that folder instead", folder, filepath.ToSlash(rel))
 	}
 	if info, err := os.Stat(realPack); err != nil || !info.IsDir() {
@@ -626,12 +629,12 @@ func specJSON(v any) string {
 
 func (h discoveredHook) label() string {
 	if h.Kind == "hook" {
-		return "hook " + printableArg(h.Name)
+		return "hook " + term.Printable(h.Name)
 	}
 	if h.Kind == "environment" || h.Kind == "settings" {
-		return h.Kind + " " + printableArg(h.Name)
+		return h.Kind + " " + term.Printable(h.Name)
 	}
-	return h.Kind + " " + printableArg(h.Name) + " hooks"
+	return h.Kind + " " + term.Printable(h.Name) + " hooks"
 }
 
 // readBoundedFile reads path when it resolves to a regular file inside
@@ -645,7 +648,7 @@ func readBoundedFile(path, within string, limit int64) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, inside := pathBelow(realWithin, real); !inside {
+	if _, inside := filealias.PathBelow(realWithin, real); !inside {
 		return nil, errors.New("it is a link that leads outside " + realWithin)
 	}
 	info, err := os.Stat(real)
@@ -690,7 +693,7 @@ func printDiscoverReport(out io.Writer, report discoverReport) {
 		_, _ = fmt.Fprintf(out, "%s %s(%s)\n", p.Package, versionPrefix(p.Version), p.Manager)
 		_, _ = fmt.Fprintf(out, "  folder: %s\n  name: %s\n", p.Folder, p.Name)
 		if p.Outside != "" {
-			_, _ = fmt.Fprintf(out, "  ! the package links outside the project, to %s; packs update refuses it, so run packs discover --add again after %s\n", printableArg(p.Outside), managerOf(p.Package).install)
+			_, _ = fmt.Fprintf(out, "  ! the package links outside the project, to %s; packs update refuses it, so run packs discover --add again after %s\n", term.Printable(p.Outside), managerOf(p.Package).install)
 		}
 		for _, kind := range kinds {
 			if names := p.Kinds[kind]; len(names) > 0 {
@@ -698,17 +701,17 @@ func printDiscoverReport(out io.Writer, report discoverReport) {
 			}
 		}
 		for _, h := range p.Hooks {
-			_, _ = fmt.Fprintf(out, "  %s: %s\n", h.label(), printableArg(h.Command))
+			_, _ = fmt.Fprintf(out, "  %s: %s\n", h.label(), term.Printable(h.Command))
 			if h.CommandWindows != "" {
-				_, _ = fmt.Fprintf(out, "  %s on Windows: %s\n", h.label(), printableArg(h.CommandWindows))
+				_, _ = fmt.Fprintf(out, "  %s on Windows: %s\n", h.label(), term.Printable(h.CommandWindows))
 			}
 		}
 		for _, s := range p.Servers {
 			if s.URL != "" {
-				_, _ = fmt.Fprintf(out, "  mcp %s: %s\n", printableArg(s.Name), printableArg(s.URL))
+				_, _ = fmt.Fprintf(out, "  mcp %s: %s\n", term.Printable(s.Name), term.Printable(s.URL))
 				continue
 			}
-			_, _ = fmt.Fprintf(out, "  mcp %s: %s\n", printableArg(s.Name), printableList(append([]string{s.Command}, s.Args...)))
+			_, _ = fmt.Fprintf(out, "  mcp %s: %s\n", term.Printable(s.Name), printableList(append([]string{s.Command}, s.Args...)))
 		}
 		if len(p.SameName) > 0 {
 			_, _ = fmt.Fprintf(out, "  ! %s is also the name of the pack of %s; add only one of them\n", p.Name, strings.Join(p.SameName, ", "))
@@ -733,7 +736,7 @@ func versionPrefix(version string) string {
 func printableList(items []string) string {
 	shown := make([]string, len(items))
 	for i, item := range items {
-		shown[i] = printableArg(item)
+		shown[i] = term.Printable(item)
 	}
 	return strings.Join(shown, " ")
 }
@@ -769,7 +772,7 @@ func addDiscoveredPacks(ctx context.Context, root string, report discoverReport,
 		if problem == "" {
 			for _, p := range lock.Packs {
 				if strings.EqualFold(p.Name, pack.Name) && (p.Name != pack.Name || p.Package != pack.Package) {
-					problem = fmt.Sprintf("a pack named %s is already installed from %s; remove it with `agnostic-ai packs remove %s` first", pack.Name, printableArg(maskSourcePath(p.Source)), pack.Name)
+					problem = fmt.Sprintf("a pack named %s is already installed from %s; remove it with `agnostic-ai packs remove %s` first", pack.Name, term.Printable(maskSourcePath(p.Source)), pack.Name)
 				}
 			}
 		}
@@ -839,9 +842,9 @@ func checkLockedPackage(p packEntry) error {
 // came from.
 func refreshCommand(p packEntry) string {
 	if p.Package != "" && managerOf(p.Package) != nil {
-		return "agnostic-ai packs discover --add " + shellQuote(p.Package)
+		return "agnostic-ai packs discover --add " + shellquote.POSIX(p.Package)
 	}
-	return fmt.Sprintf("agnostic-ai packs add %s --name %s", shellQuote(p.Source), shellQuote(p.Name))
+	return fmt.Sprintf("agnostic-ai packs add %s --name %s", shellquote.POSIX(p.Source), shellquote.POSIX(p.Name))
 }
 
 // dependencyInstallCommand names the package manager command that puts
@@ -880,7 +883,7 @@ func lockedDependencyVersion(root string, p packEntry) (string, error) {
 	pack, declared, err := inspectPackage(root, pkgs[i])
 	switch {
 	case err != nil:
-		return "", fmt.Errorf("%s: %s", p.Package, printableArg(err.Error()))
+		return "", fmt.Errorf("%s: %s", p.Package, term.Printable(err.Error()))
 	case !declared:
 		return "", fmt.Errorf("%s no longer declares a pack; remove it with `agnostic-ai packs remove %s`", p.Package, p.Name)
 	case pack.Folder != p.Source:
@@ -921,7 +924,7 @@ func lockedDependencyVersion(root string, p packEntry) (string, error) {
 	var changedServers []string
 	for _, name := range slices.Sorted(maps.Keys(pack.ServerSpecs)) {
 		if accepted, ok := acceptedServers[name]; !ok || accepted != pack.ServerSpecs[name] {
-			changedServers = append(changedServers, "MCP server "+printableArg(name))
+			changedServers = append(changedServers, "MCP server "+term.Printable(name))
 		}
 	}
 	if len(changedServers) > 0 {
@@ -945,9 +948,9 @@ func dependencyLabel(p packEntry) string {
 		return ""
 	}
 	if p.Version == "" {
-		return " (" + printableArg(p.Package) + ")"
+		return " (" + term.Printable(p.Package) + ")"
 	}
-	return " (" + printableArg(p.Package) + " " + printableArg(p.Version) + ")"
+	return " (" + term.Printable(p.Package) + " " + term.Printable(p.Version) + ")"
 }
 
 func reportDependencyUpdate(out io.Writer, p packEntry, version string) {

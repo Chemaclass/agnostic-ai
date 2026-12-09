@@ -18,6 +18,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
+	"github.com/chemaclass/agnostic-ai/internal/companionapp"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
@@ -489,7 +490,7 @@ func startProject(cmd *cobra.Command, tools []string) (imported []string, err er
 	if err != nil {
 		return nil, fmt.Errorf("load config: %w", err)
 	}
-	if release, stable := stableReleaseVersion(cmd.Root().Version); stable && !gitignoreOn && outputFor(cmd).verbosity >= levelDefault {
+	if release, stable := companionapp.StableReleaseVersion(cmd.Root().Version); stable && !gitignoreOn && outputFor(cmd).verbosity >= levelDefault {
 		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), requiresExactPinNote(release))
 	}
 	var sources []string
@@ -703,7 +704,7 @@ func printToolReads(w io.Writer, cfg *config.Config, b spec.Bundle, tools []stri
 					location = landed
 				}
 			}
-			location = printableArg(location)
+			location = term.Printable(location)
 			width = max(width, utf8.RuneCountInString(location))
 			blk.rows = append(blk.rows, [3]string{fmt.Sprintf("%d %s", len(entries), countLabel(kind, len(entries))), location, entryNames(entries)})
 		}
@@ -793,7 +794,7 @@ func entryNames(entries []spec.Entry) string {
 		if i == shown {
 			return strings.Join(names, ", ") + fmt.Sprintf(", +%d", len(entries)-shown)
 		}
-		names = append(names, printableArg(e.Name))
+		names = append(names, term.Printable(e.Name))
 	}
 	return strings.Join(names, ", ")
 }

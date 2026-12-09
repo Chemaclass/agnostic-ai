@@ -16,6 +16,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
@@ -412,7 +413,7 @@ func kiroPromptText(value any, dir, root string) (string, error) {
 			return "", fmt.Errorf("prompt file %s is outside the project", uri)
 		}
 		inRoot, inPath := asInProject(absRoot, absPath)
-		if _, inside := pathBelow(resolveSymlinks(inRoot), resolveSymlinks(inPath)); !inside {
+		if _, inside := filealias.PathBelow(resolveSymlinks(inRoot), resolveSymlinks(inPath)); !inside {
 			return "", fmt.Errorf("prompt file %s is outside the project", uri)
 		}
 		text, err := readRegular(absPath)

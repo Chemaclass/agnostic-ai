@@ -272,7 +272,7 @@ func runUpgradeWithDeps(out io.Writer, checkOnly bool, requestedVersion, current
 		return err
 	}
 	if deps.expectedLatest != "" {
-		latest, ok := stableReleaseVersion(info.Latest)
+		latest, ok := companionapp.StableReleaseVersion(info.Latest)
 		if !ok {
 			err := info.LatestError
 			if err == nil {
@@ -280,7 +280,7 @@ func runUpgradeWithDeps(out io.Writer, checkOnly bool, requestedVersion, current
 			}
 			return companionapp.UpdateError("release-unconfirmed", fmt.Errorf("could not confirm release %s: %w", deps.expectedLatest, err))
 		}
-		if !stableRelease(info.Version) || latest != deps.expectedLatest || newerStableRelease(info.Version, latest) {
+		if !companionapp.StableRelease(info.Version) || latest != deps.expectedLatest || companionapp.NewerStableRelease(info.Version, latest) {
 			return companionapp.UpdateError("release-changed", fmt.Errorf("release changed since confirmation: approved %s, latest %s, installed %s", deps.expectedLatest, latest, info.Version))
 		}
 	}
@@ -356,7 +356,7 @@ func runDetectedUpgrade(out io.Writer, checkOnly, keepNewer bool, requestedVersi
 			}
 			return errors.New("upgrade: latest release tag unavailable")
 		}
-		if err := requireLatestProvenance(info.Latest); err != nil {
+		if err := companionapp.RequireLatestProvenance(info.Latest); err != nil {
 			return err
 		}
 		if keepNewer {

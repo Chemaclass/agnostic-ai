@@ -278,7 +278,7 @@ func loadProjectWarning(root string, load func([]spec.Layer) (spec.Bundle, error
 
 func resolveProjectMCPCommands(root string, b *spec.Bundle, out runOutput) {
 	for _, issue := range b.ResolveMCPCommandCandidates(importProjectFilesRoot(root)) {
-		_, _ = fmt.Fprintf(out.err, "! %s: %s\n", printableArg(issue.Path), term.PrintableLines(issue.Message))
+		_, _ = fmt.Fprintf(out.err, "! %s: %s\n", term.Printable(issue.Path), term.PrintableLines(issue.Message))
 	}
 }
 

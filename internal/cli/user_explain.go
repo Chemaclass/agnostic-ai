@@ -12,6 +12,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // runExplainUser lists where sync --scope user places one user-level spec for
@@ -60,7 +61,7 @@ func runExplainUser(cmd *cobra.Command, input string, jsonOut bool) error {
 		})
 	}
 	out := cmd.OutOrStdout()
-	if _, err := fmt.Fprintf(out, "%s →\n", printableArg(entrySourceText(entry))); err != nil {
+	if _, err := fmt.Fprintf(out, "%s →\n", term.Printable(entrySourceText(entry))); err != nil {
 		return fmt.Errorf("write explain output: %w", err)
 	}
 	if len(contributions) == 0 {

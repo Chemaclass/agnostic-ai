@@ -15,6 +15,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
@@ -154,7 +155,7 @@ func cursorWorkspaceCopies(root, dstDir string) map[string]flatWorkspaceCopy {
 			continue
 		}
 		owner := realPath(filepath.Dir(nativePath))
-		if _, inside := pathBelow(realRoot, owner); !inside {
+		if _, inside := filealias.PathBelow(realRoot, owner); !inside {
 			continue
 		}
 		for _, raw := range workspaces {

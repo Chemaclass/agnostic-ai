@@ -72,7 +72,7 @@ func automaticUpgradeEligible(cmd *cobra.Command, version string) bool {
 }
 
 func automaticUpgradeAllowed(cmd *cobra.Command, version string, interactive bool) bool {
-	if !stableRelease(version) || os.Getenv(envNoUpdateCheck) != "" || os.Getenv(envUpgradeInProgress) != "" || os.Getenv("CI") != "" || os.Getenv("AGNOSTIC_AI_TARGET") != "" {
+	if !companionapp.StableRelease(version) || os.Getenv(envNoUpdateCheck) != "" || os.Getenv(envUpgradeInProgress) != "" || os.Getenv("CI") != "" || os.Getenv("AGNOSTIC_AI_TARGET") != "" {
 		return false
 	}
 	for c := cmd; c != nil; c = c.Parent() {
@@ -147,7 +147,7 @@ func runUpdatedBinary(path, root string, args []string, out io.Writer) (string, 
 
 func runGuidedUpgrade(cmd *cobra.Command, current string, deps guidedUpgradeDeps) (bool, error) {
 	offer, err := deps.check(current)
-	if err != nil || !newerStableRelease(offer.Latest, current) {
+	if err != nil || !companionapp.NewerStableRelease(offer.Latest, current) {
 		return false, nil
 	}
 	root, err := deps.project()

@@ -461,7 +461,7 @@ func printPackApplyTarget(out io.Writer, target packApplyTargetReport) error {
 		parts := []string{entry.Action}
 		for _, value := range []string{entry.Path, entry.Name, entry.Reason} {
 			if value != "" {
-				parts = append(parts, printableArg(value))
+				parts = append(parts, term.Printable(value))
 			}
 		}
 		if entry.Command != "" {

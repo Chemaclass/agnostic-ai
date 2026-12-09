@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
 // splitSourceFolder splits a Git source written as "repo//folder" into
@@ -160,7 +162,7 @@ func resolveSourceFolder(clone, folder, source string) (string, error) {
 	if err != nil {
 		return "", &plainError{msg: source + ": cannot read the folder after //", err: err}
 	}
-	if _, inside := pathBelow(realClone, pack); !inside {
+	if _, inside := filealias.PathBelow(realClone, pack); !inside {
 		return "", fmt.Errorf("%s: the folder after // is a link that leads outside the repository", source)
 	}
 	info, err := os.Stat(pack)

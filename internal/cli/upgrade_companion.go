@@ -148,7 +148,7 @@ func refreshUpgradedCompanion(out io.Writer, info upgradeInfo, version string, d
 		}
 		// A package channel can publish a newer release after the GitHub check. The CLI it installed
 		// is already in place, so the companion follows it.
-		aheadOfCheck := err == nil && info.Method != installBinary && newerStableRelease(reported, version)
+		aheadOfCheck := err == nil && info.Method != installBinary && companionapp.NewerStableRelease(reported, version)
 		if aheadOfCheck {
 			_, _ = fmt.Fprintf(out, "The CLI is now %s, newer than the release checked (%s).\n", reported, version)
 		}

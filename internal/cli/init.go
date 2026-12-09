@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/huh"
 	"github.com/spf13/cobra"
 
+	"github.com/chemaclass/agnostic-ai/internal/companionapp"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 )
@@ -259,7 +260,7 @@ func (flags *initFlags) run(cmd *cobra.Command, args []string) error {
 			_, _ = fmt.Fprintln(cmd.ErrOrStderr(), note)
 		}
 	}
-	if release, stable := stableReleaseVersion(opts.Version); stable && !gitignoreEnabled && !flags.dryRun && outputFor(cmd).verbosity >= levelDefault {
+	if release, stable := companionapp.StableReleaseVersion(opts.Version); stable && !gitignoreEnabled && !flags.dryRun && outputFor(cmd).verbosity >= levelDefault {
 		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), requiresExactPinNote(release))
 	}
 	if flags.fromCLI == "" {
