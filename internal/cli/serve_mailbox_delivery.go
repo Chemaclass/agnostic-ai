@@ -21,6 +21,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/conversations"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/mailbox"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 )
 
@@ -211,7 +212,7 @@ func (c *mailboxDeliveryChecks) readHome(path string) ([]byte, error) {
 }
 
 func (c *mailboxDeliveryChecks) setup(receiver conversations.Conversation) string {
-	if !canUseMailbox(receiver) || !filepath.IsAbs(receiver.Folder) {
+	if !mailbox.CanUse(receiver) || !filepath.IsAbs(receiver.Folder) {
 		return mailboxSetupUnknown
 	}
 	key := mailboxDeliveryFolder{folder: receiver.Folder, tool: receiver.Tool}

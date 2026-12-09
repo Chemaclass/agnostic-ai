@@ -127,7 +127,7 @@ func reserveMailbox(ctx context.Context, target string, in io.Reader) mailboxRes
 // mailboxHookRuns keeps delivery to a human prompt, a start or a resume:
 // compaction and clear also fire SessionStart, with no one at the prompt.
 func mailboxHookRuns(target string, input mailboxHookInput) bool {
-	if target != string(conversations.ToolClaude) && target != string(conversations.ToolCodex) {
+	if !mailbox.Serves(conversations.Tool(target)) {
 		return false
 	}
 	switch input.HookEventName {
