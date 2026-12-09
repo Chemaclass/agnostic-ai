@@ -11,6 +11,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -67,7 +68,7 @@ func loadExecPoliciesHeader(cfg *config.Config) (string, error) {
 	if emit.IsAbsent(err) {
 		return "", nil
 	}
-	if _, refused := errors.AsType[*config.LinkRefusal](err); refused {
+	if _, refused := errors.AsType[*projectfs.LinkRefusal](err); refused {
 		return "", err
 	}
 	if err != nil {
@@ -110,7 +111,7 @@ func loadExecPolicies(cfg *config.Config) ([]config.CodexExecPolicy, error) {
 		read = emit.ReadOverlay
 	}
 	data, err := read(filePath)
-	if _, refused := errors.AsType[*config.LinkRefusal](err); refused {
+	if _, refused := errors.AsType[*projectfs.LinkRefusal](err); refused {
 		return nil, err
 	}
 	if err != nil {

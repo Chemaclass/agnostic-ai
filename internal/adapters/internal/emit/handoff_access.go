@@ -15,6 +15,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // HandoffStoreSuffix identifies generated handoff stores in native grants.
@@ -300,7 +301,7 @@ func (s *Session) CreateHandoffStore(dir string, dryRun bool) error {
 		NoteSkippedWrite(SkippedWrite{Path: dir})
 		return nil
 	}
-	if err := config.CheckProjectLinks(".", dir, "write", false); err != nil {
+	if err := projectfs.CheckProjectLinks(".", dir, "write", false); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {

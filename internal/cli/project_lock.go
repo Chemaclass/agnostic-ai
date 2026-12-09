@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
-	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/filelock"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 const projectLockName = ".command-lock"
@@ -64,10 +64,10 @@ func checkSpecFolderForLock(root string) error {
 	if _, err := os.Stat(dir); err != nil {
 		return nil
 	}
-	if err := config.CheckBookkeepingPath(root, filepath.Join(dir, projectLockName)); err != nil {
+	if err := projectfs.CheckBookkeepingPath(root, filepath.Join(dir, projectLockName)); err != nil {
 		return err
 	}
-	return config.CheckWriteInsideRepository(root, dir)
+	return projectfs.CheckWriteInsideRepository(root, dir)
 }
 
 // acquireLedgerLock is acquireProjectLock for a command that acts on the
@@ -112,7 +112,7 @@ func openProjectLock(root, command string) (*os.File, error) {
 func openNewProjectLock(root, command string) (*os.File, bool, error) {
 	dir := filepath.Join(root, defaultBaseDir)
 	path := filepath.Join(dir, projectLockName)
-	if err := config.CheckBookkeepingPath(root, path); err != nil {
+	if err := projectfs.CheckBookkeepingPath(root, path); err != nil {
 		return nil, false, err
 	}
 	attempts := 0
@@ -151,7 +151,7 @@ func openNewProjectLock(root, command string) (*os.File, bool, error) {
 func checkProjectLockPath(root string) error {
 	dir := filepath.Join(root, defaultBaseDir)
 	path := filepath.Join(dir, projectLockName)
-	if err := config.CheckBookkeepingPath(root, path); err != nil {
+	if err := projectfs.CheckBookkeepingPath(root, path); err != nil {
 		return err
 	}
 	if err := checkSpecFolderName(dir); err != nil {

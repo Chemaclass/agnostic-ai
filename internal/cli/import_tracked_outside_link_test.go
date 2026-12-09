@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -73,7 +74,7 @@ func TestImport_RefusesATrackedLinkOutsideTheRepository(t *testing.T) {
 					}
 				}, l.tool)
 				if mode == "tracked and listed in the project file" {
-					if err == nil || !strings.Contains(err.Error(), "the repository commits it as a link") || strings.Contains(err.Error(), config.LocalOverrideFileName) || !strings.Contains(err.Error(), config.UserOutsideFoldersFile()) {
+					if err == nil || !strings.Contains(err.Error(), "the repository commits it as a link") || strings.Contains(err.Error(), config.LocalOverrideFileName) || !strings.Contains(err.Error(), projectfs.UserOutsideFoldersFile()) {
 						t.Fatalf("the import ends with %v, want the tracked link refusal naming only the user-level file\n%s", err, printed)
 					}
 					return
@@ -82,8 +83,8 @@ func TestImport_RefusesATrackedLinkOutsideTheRepository(t *testing.T) {
 					if err == nil || !strings.Contains(err.Error(), "the repository commits it as a link") {
 						t.Fatalf("the import ends with %v, want the tracked link refusal\n%s", err, printed)
 					}
-					if !strings.Contains(err.Error(), config.OutsideFoldersKey) {
-						t.Errorf("the refusal does not name %s: %v", config.OutsideFoldersKey, err)
+					if !strings.Contains(err.Error(), projectfs.OutsideFoldersKey) {
+						t.Errorf("the refusal does not name %s: %v", projectfs.OutsideFoldersKey, err)
 					}
 					return
 				}

@@ -19,6 +19,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codex"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -110,8 +111,8 @@ func canonicalSpecSlug(name string) string {
 func readCodexAgentTOML(path string) (map[string]any, error) {
 	doc := map[string]any{}
 	data, err := readRegular(path)
-	if config.NamesFile(err) {
-		return nil, config.ReadError(path, err)
+	if projectfs.NamesFile(err) {
+		return nil, projectfs.ReadError(path, err)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("parse %s: %w", path, err)
@@ -502,8 +503,8 @@ func importCodexSkills(root, dstDir string) (int, error) {
 			skillMD, err := readRegular(skillMDPath)
 			if errors.Is(err, fs.ErrNotExist) {
 				continue
-			} else if config.NamesFile(err) {
-				return count, config.ReadError(skillMDPath, err)
+			} else if projectfs.NamesFile(err) {
+				return count, projectfs.ReadError(skillMDPath, err)
 			} else if err != nil {
 				return count, fmt.Errorf("read skill %s: %w", e.Name(), err)
 			}
@@ -599,7 +600,7 @@ func mergeCodexSkillIntoExisting(src, dst string) error {
 			return skipLeftOut(info.IsDir())
 		}
 		target := filepath.Join(dst, rel)
-		if info.IsDir() || !info.Mode().IsRegular() || config.ReadsAsLink(path) || isSyncBackup(path) {
+		if info.IsDir() || !info.Mode().IsRegular() || projectfs.ReadsAsLink(path) || isSyncBackup(path) {
 			return nil
 		}
 		if _, err := os.Stat(target); err == nil {
@@ -608,7 +609,7 @@ func mergeCodexSkillIntoExisting(src, dst string) error {
 		}
 		body, err := readRegular(path)
 		if err != nil {
-			return config.ReadError(path, err)
+			return projectfs.ReadError(path, err)
 		}
 		if header.Leads(path, string(body)) {
 			return nil
@@ -630,7 +631,7 @@ func codexOnlyTopLevelEntries(src, dst string) ([]string, error) {
 		if path != src && leftOutOfImport(entry.Name(), entry.IsDir()) {
 			return skipLeftOut(entry.IsDir())
 		}
-		if !entry.Type().IsRegular() || config.ReadsAsLink(path) || isSyncBackup(path) {
+		if !entry.Type().IsRegular() || projectfs.ReadsAsLink(path) || isSyncBackup(path) {
 			return nil
 		}
 		rel, err := filepath.Rel(src, path)

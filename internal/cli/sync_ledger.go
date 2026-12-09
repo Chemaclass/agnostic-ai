@@ -10,6 +10,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // recordLedgerWrites appends every create/update/skip path from writes
@@ -356,7 +357,7 @@ func editedSince(path, sum string) bool {
 // working directory is a link or a Windows junction.
 func underSymlinkedDir(path string) bool {
 	for dir := filepath.Dir(path); dir != "." && dir != "/" && dir != ""; dir = filepath.Dir(dir) {
-		if config.IsLink(dir) {
+		if projectfs.IsLink(dir) {
 			return true
 		}
 	}

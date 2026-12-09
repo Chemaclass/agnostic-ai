@@ -11,6 +11,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/suggest"
 )
 
@@ -388,7 +389,7 @@ func importEach(root string, sources []string, cfg *config.Config) (imported boo
 		err := importFailedError(failed, failures)
 		var named []string
 		for _, failure := range failures {
-			if _, refused := errors.AsType[*config.LinkRefusal](failure); refused && !slices.Contains(named, failure.Error()) {
+			if _, refused := errors.AsType[*projectfs.LinkRefusal](failure); refused && !slices.Contains(named, failure.Error()) {
 				named = append(named, failure.Error())
 				err = errors.Join(err, failure)
 			}

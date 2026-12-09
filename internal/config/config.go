@@ -15,6 +15,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // OnUnsupportedModes are the values on-unsupported accepts.
@@ -39,15 +40,15 @@ var RulesModes = map[string]string{"claude": "import", "trae": "entry-point"}
 
 // File names recognized by Load.
 const (
-	ConfigFileName        = "agnostic-ai.yaml"
+	ConfigFileName        = projectfs.ConfigFileName
 	LegacyConfigFileName  = "agnostic.config.yaml"
-	LocalOverrideFileName = "agnostic-ai.local.yaml"
+	LocalOverrideFileName = projectfs.LocalOverrideFileName
 
 	// SourceBaseDir is the conventional parent directory for the project
 	// layer's source specs. When `sources:` (or any of its fields) is
 	// omitted, each kind defaults to `<SourceBaseDir>/<kind>` relative to
 	// the config file, e.g. `.agnostic-ai/agents`.
-	SourceBaseDir = ".agnostic-ai"
+	SourceBaseDir = projectfs.SourceBaseDir
 )
 
 // defaultSource returns the conventional project-layer source path for a
@@ -1101,7 +1102,7 @@ func deepMerge(dst, src map[string]any) {
 // error would quote. A link that leads outside root or into a Git folder
 // is refused before the file is parsed; a link inside root still reads.
 func ReadConfigFile(root, path string) ([]byte, error) {
-	data, err := ReadLinkedFile(path, root)
+	data, err := projectfs.ReadLinkedFile(path, root)
 	if _, opening := errors.AsType[*fs.PathError](err); opening {
 		return nil, fmt.Errorf("read %s: %w", path, err)
 	}
@@ -1113,7 +1114,7 @@ func ReadConfigFile(root, path string) ([]byte, error) {
 // nothing that stands for a pipe or device, which the read refuses as
 // the real run refuses the project's file.
 func PersonalConfigPresent(path string) bool {
-	_, standIn := previewStandIn(path)
+	_, standIn := projectfs.PreviewStandIn(path)
 	return fileExists(path) || standIn
 }
 

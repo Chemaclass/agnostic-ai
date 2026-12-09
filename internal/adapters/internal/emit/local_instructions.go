@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -33,13 +34,13 @@ const (
 // path must resolve inside the project, the file's own folder or the
 // spec folder, where a folder that is itself a link counts at its
 // target, inside the Git repository or a folder the user allows (see
-// config.CheckInsideRepository). A missing file is fs.ErrNotExist.
+// projectfs.CheckInsideRepository). A missing file is fs.ErrNotExist.
 func ReadInstructionsFile(root, rel string) ([]byte, error) {
 	path := filepath.Join(root, filepath.FromSlash(rel))
-	if err := config.CheckInsideRepository(root, path); err != nil {
+	if err := projectfs.CheckInsideRepository(root, path); err != nil {
 		return nil, err
 	}
-	return config.ReadLinkedFile(path, root, filepath.Dir(path), filepath.Join(root, config.SourceBaseDir))
+	return projectfs.ReadLinkedFile(path, root, filepath.Dir(path), filepath.Join(root, config.SourceBaseDir))
 }
 
 // ReadLocalInstructions returns the trimmed text of

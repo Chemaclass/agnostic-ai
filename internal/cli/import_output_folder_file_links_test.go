@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -43,7 +44,7 @@ func TestImport_RefusesAFileLinkBelowAnOutputFolder(t *testing.T) {
 				git(t, root, "add", "-A")
 				git(t, root, "commit", "-q", "-m", "linked file in an output folder")
 			}, tc.tool)
-			if _, ok := errors.AsType[*config.LinkRefusal](err); !ok || !strings.Contains(err.Error(), filepath.Join(tc.folder, tc.file)) || !strings.Contains(err.Error(), tc.want) {
+			if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok || !strings.Contains(err.Error(), filepath.Join(tc.folder, tc.file)) || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("the import ends with %v, want a refusal naming %s and %q", err, filepath.Join(tc.folder, tc.file), tc.want)
 			}
 			if strings.Contains(printed, "OUTSIDESECRET") {
@@ -81,7 +82,7 @@ func TestImport_RefusesAFileSettingLinkedOutside(t *testing.T) {
 		git(t, root, "add", "-A")
 		git(t, root, "commit", "-q", "-m", "linked review file")
 	}, "ellipsis")
-	if _, ok := errors.AsType[*config.LinkRefusal](err); !ok || !strings.Contains(err.Error(), "myreview.yaml") {
+	if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok || !strings.Contains(err.Error(), "myreview.yaml") {
 		t.Fatalf("the import ends with %v, want a refusal naming myreview.yaml", err)
 	}
 	if strings.Contains(printed, "OUTSIDESECRET") {
@@ -110,7 +111,7 @@ func TestImport_JudgesFileLinksInAnOutputFolderLinkedOutside(t *testing.T) {
 				testutil.SymlinkOrSkip(t, relativeTo(t, filepath.Join(root, "myagents"), filepath.Join(outside, "agents")), filepath.Join(root, "myagents"))
 			}, "antigravity")
 			if tc.refused {
-				if _, ok := errors.AsType[*config.LinkRefusal](err); !ok || !strings.Contains(err.Error(), filepath.Join("myagents", "alias.md")) {
+				if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok || !strings.Contains(err.Error(), filepath.Join("myagents", "alias.md")) {
 					t.Fatalf("the import ends with %v, want a refusal naming myagents/alias.md", err)
 				}
 				return

@@ -1,4 +1,4 @@
-package config
+package projectfs
 
 import (
 	"errors"
@@ -18,7 +18,7 @@ func outsideWorkTreeProject(t *testing.T) (project, outside string) {
 	base := realTempDir(t)
 	project = filepath.Join(base, "project")
 	outside = filepath.Join(base, "outside", "creds")
-	writeFile(t, outside, "API_KEY=abc\n")
+	testutil.WriteFile(t, outside, "API_KEY=abc\n")
 	if err := os.MkdirAll(project, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -61,9 +61,9 @@ func TestReadImportedFile_ReadsAnOutsideFileTheUserConfigAllows(t *testing.T) {
 func TestReadImportedFile_ReadsAFileInAnotherWorkTree(t *testing.T) {
 	project, _ := outsideWorkTreeProject(t)
 	other := filepath.Join(filepath.Dir(project), "other")
-	writeFile(t, filepath.Join(other, "CONVENTIONS.md"), "Shared.\n")
-	gitRun(t, other, "init", "-q")
-	gitRun(t, other, "add", "CONVENTIONS.md")
+	testutil.WriteFile(t, filepath.Join(other, "CONVENTIONS.md"), "Shared.\n")
+	testutil.RunGit(t, other, "init", "-q")
+	testutil.RunGit(t, other, "add", "CONVENTIONS.md")
 
 	data, err := ReadImportedFile(filepath.Join("..", "other", "CONVENTIONS.md"), ".")
 	if err != nil || string(data) != "Shared.\n" {
@@ -75,7 +75,7 @@ func TestReadImportedFile_ReadsAFileInAnotherWorkTree(t *testing.T) {
 // is not read as one a repository's ignore rules judge.
 func TestReadImportedFile_RefusesAFileBelowABrokenGitEntry(t *testing.T) {
 	_, outside := outsideWorkTreeProject(t)
-	writeFile(t, filepath.Join(filepath.Dir(outside), ".git"), "gitdir: /nowhere/.git/worktrees/gone\n")
+	testutil.WriteFile(t, filepath.Join(filepath.Dir(outside), ".git"), "gitdir: /nowhere/.git/worktrees/gone\n")
 
 	data, err := ReadImportedFile(filepath.Join("..", "outside", "creds"), ".")
 	if _, ok := errors.AsType[*LinkRefusal](err); !ok || len(data) > 0 {
@@ -89,7 +89,7 @@ func TestReadImportedFile_RefusesAFileBelowABrokenGitEntry(t *testing.T) {
 // Git 2.56 does.
 func TestReadImportedFile_AllowsAFileBelowABrokenGitEntry(t *testing.T) {
 	_, outside := outsideWorkTreeProject(t)
-	writeFile(t, filepath.Join(filepath.Dir(outside), ".git"), "gitdir: /nowhere/.git/worktrees/gone\n")
+	testutil.WriteFile(t, filepath.Join(filepath.Dir(outside), ".git"), "gitdir: /nowhere/.git/worktrees/gone\n")
 	allowInUserConfig(t, filepath.Dir(outside))
 
 	data, err := ReadImportedFile(filepath.Join("..", "outside", "creds"), ".")

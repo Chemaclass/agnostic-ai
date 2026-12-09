@@ -6,12 +6,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 func TestSyncReaders_RefuseAFileOverTheCap(t *testing.T) {
-	big := strings.Repeat("a", config.MaxFileBytes+1)
+	big := strings.Repeat("a", projectfs.MaxFileBytes+1)
 	cases := map[string]struct {
 		rel  string
 		read func(rel string) error
@@ -52,7 +52,7 @@ func TestSyncReaders_RefuseAFileOverTheCap(t *testing.T) {
 func TestReadHookCandidate_RefusesAScriptOverTheCap(t *testing.T) {
 	dir := t.TempDir()
 	script := filepath.Join(dir, "h.sh")
-	if err := os.WriteFile(script, []byte(strings.Repeat("a", config.MaxFileBytes+1)), 0o755); err != nil {
+	if err := os.WriteFile(script, []byte(strings.Repeat("a", projectfs.MaxFileBytes+1)), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	_, _, _, err := readHookCandidate(script, script, []string{dir})

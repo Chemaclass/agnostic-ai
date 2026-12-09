@@ -14,6 +14,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 type importSourceCopy struct {
@@ -45,7 +46,7 @@ func importPreviewSourcePath(path string) string {
 
 func importProjectSourcePath(root, path string) (string, string, bool) {
 	// A config loaded in a preview copy already names the copy.
-	if original, ok := config.PreviewPath(path); ok {
+	if original, ok := projectfs.PreviewPath(path); ok {
 		path = original
 	}
 	base, err := filepath.Abs(root)
@@ -446,7 +447,7 @@ func checkSourceFolders(root string, sources config.Sources) error {
 		if dirs[kind] == "" {
 			continue
 		}
-		if err := config.CheckWriteInsideRepository(root, config.ResolveSourcePath(root, dirs[kind])); err != nil {
+		if err := projectfs.CheckWriteInsideRepository(root, config.ResolveSourcePath(root, dirs[kind])); err != nil {
 			return err
 		}
 	}

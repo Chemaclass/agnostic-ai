@@ -13,6 +13,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -319,17 +320,17 @@ func (g *localImportGuard) save(abs string, files map[string]*savedImportFile, d
 	}
 	read := func(path string) ([]byte, error) {
 		data, err := readRegular(path)
-		return data, config.ReadError(path, err)
+		return data, projectfs.ReadError(path, err)
 	}
 	if _, overlay := g.overlays[abs]; overlay {
 		// Import runs from the project, or from its preview copy.
 		read = adapters.ReadOverlay
 	}
 	prior, err := read(abs)
-	if _, refused := errors.AsType[*config.LinkRefusal](err); refused {
+	if _, refused := errors.AsType[*projectfs.LinkRefusal](err); refused {
 		return err
 	}
-	if config.NamesFile(err) {
+	if projectfs.NamesFile(err) {
 		return err
 	}
 	if err != nil {

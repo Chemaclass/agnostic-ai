@@ -11,6 +11,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -29,7 +30,7 @@ func TestResolveIncludes_RefusesIncludesOverTheCapInTotal(t *testing.T) {
 	if out, err := resolveIncludes(strings.Repeat("@b.md\n", 20), root); err != nil || len(out) < 20*200_000 {
 		t.Fatalf("4 MB of includes must resolve, got %d bytes, %v", len(out), err)
 	}
-	if config.MaxFileBytes != 8<<20 {
+	if projectfs.MaxFileBytes != 8<<20 {
 		t.Fatal("the test assumes the 8 MiB limit")
 	}
 }

@@ -1,5 +1,5 @@
 //go:build !unix
 
-package config
+package projectfs
 
 const openNoWait = 0

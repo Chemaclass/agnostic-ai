@@ -13,6 +13,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
@@ -378,7 +379,7 @@ func mirrorBodyAs(root, srcName, label, body string, alsoCaptured ...string) (mi
 	dst := filepath.Join(root, agnosticMainFile)
 	current := ""
 	existing, readErr := adapters.ReadInstructionsFile(root, agnosticMainFile)
-	if _, refused := errors.AsType[*config.LinkRefusal](readErr); refused {
+	if _, refused := errors.AsType[*projectfs.LinkRefusal](readErr); refused {
 		return mirrorAbsent, readErr
 	}
 	if readErr == nil {

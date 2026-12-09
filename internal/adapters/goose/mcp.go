@@ -12,6 +12,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -93,7 +94,7 @@ func emitProjectMCP(sess *emit.Session, entries []spec.Entry, path string, dryRu
 func MCPExcludingManifest(root, plugin string) (string, error) {
 	for _, filename := range []string{".goose-plugin/plugin.json", ".plugin/plugin.json", "plugin.json"} {
 		path := filepath.Join(root, plugin, filename)
-		data, err := config.ReadLinkedFile(path, root)
+		data, err := projectfs.ReadLinkedFile(path, root)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}

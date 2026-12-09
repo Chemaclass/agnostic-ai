@@ -14,6 +14,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/kimi"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -113,7 +114,7 @@ func importFromKimi(root string, src config.Sources, cfg *config.Config) error {
 			return err
 		}
 	} else if !os.IsNotExist(err) {
-		return config.ReadError(main, err)
+		return projectfs.ReadError(main, err)
 	}
 	tree := importTreeFor(root)
 	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {

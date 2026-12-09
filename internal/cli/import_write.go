@@ -16,6 +16,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // importSandbox is the project copy a preview runs in. Only it and
@@ -109,9 +110,9 @@ var errImportDataStream = errors.New("refusing a file name with a colon, which W
 // the message.
 var errImportKeepsOthers = errors.New("")
 
-// namesDataStream is config.NamesDataStream, which tests replace to run
+// namesDataStream is projectfs.NamesDataStream, which tests replace to run
 // the Windows refusal on any system.
-var namesDataStream = config.NamesDataStream
+var namesDataStream = projectfs.NamesDataStream
 
 // importFailedError reports the sources that failed, whose errors were
 // already printed. It keeps errImportDataStream reachable through
@@ -179,10 +180,10 @@ func checkImportWritePath(path string) error {
 // a Git folder, as the read checks refuse a link into one: a spec folder
 // linked into .git would plant files Git runs or reads.
 func checkImportGitWrite(path, target string) error {
-	if !config.InGitFolder(importWriteTarget(importWriteRoots[0]), target) {
+	if !projectfs.InGitFolder(importWriteTarget(importWriteRoots[0]), target) {
 		return nil
 	}
-	return config.Refuse("refusing to write %s: it leads to %s, inside a Git folder", path, target)
+	return projectfs.Refuse("refusing to write %s: it leads to %s, inside a Git folder", path, target)
 }
 
 // importWriteTarget returns where a write to abs lands, its links
@@ -191,7 +192,7 @@ func checkImportGitWrite(path, target string) error {
 // project or leads into a folder the copy leaves out, and the real import
 // follows that link.
 func importWriteTarget(abs string) string {
-	if original, ok := config.PreviewPath(abs); ok {
+	if original, ok := projectfs.PreviewPath(abs); ok {
 		abs = original
 	}
 	return resolveImportSourceExisting(abs)
@@ -229,7 +230,7 @@ func importWriteFile(path string, data []byte, mode fs.FileMode) error {
 	} else if importRecording != nil && inImportSandbox(path) && previewStandsForNotAFile(path) {
 		// The real run's transaction reads the pipe this link to
 		// nothing stands for, and refuses it.
-		return config.ReadError(path, config.ErrNotRegularFile)
+		return projectfs.ReadError(path, projectfs.ErrNotRegularFile)
 	} else if importRecording != nil && inImportSandbox(path) && !previewLinkToNothing(path) {
 		// An import preview runs without the real run's transaction,
 		// which reads each file before it is written, so it reads it
@@ -251,8 +252,8 @@ func importWriteFile(path string, data []byte, mode fs.FileMode) error {
 		return nil
 	}
 	current, err := readRegular(path)
-	if config.NamesFile(err) {
-		return config.ReadError(path, err)
+	if projectfs.NamesFile(err) {
+		return projectfs.ReadError(path, err)
 	}
 	if err == nil && bytes.Equal(current, data) {
 		return nil
@@ -421,8 +422,8 @@ func (t *importTransaction) saveFile(path string) error {
 		}
 	}
 	prior, err := readRegular(path)
-	if config.NamesFile(err) {
-		return config.ReadError(original, err)
+	if projectfs.NamesFile(err) {
+		return projectfs.ReadError(original, err)
 	}
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)

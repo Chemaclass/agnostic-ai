@@ -12,6 +12,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -163,8 +164,8 @@ func handWrittenUncaptured(path, captured string) (bool, error) {
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
-	if config.NamesFile(err) {
-		return false, config.ReadError(path, err)
+	if projectfs.NamesFile(err) {
+		return false, projectfs.ReadError(path, err)
 	}
 	if err != nil {
 		return false, fmt.Errorf("%s: %w", path, err)

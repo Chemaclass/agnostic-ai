@@ -29,6 +29,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/filetxn"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
 )
@@ -878,11 +879,11 @@ func copyTree(ctx context.Context, src, dst string) error {
 // it leads outside root or into a Git folder. name and pack spell the
 // link and the pack for the message.
 func checkPackLink(root, path, name, pack string) error {
-	err := config.CheckProjectLinks(root, path, "copy", false)
+	err := projectfs.CheckProjectLinks(root, path, "copy", false)
 	if err == nil {
 		return nil
 	}
-	if _, refused := errors.AsType[*config.LinkRefusal](err); !refused {
+	if _, refused := errors.AsType[*projectfs.LinkRefusal](err); !refused {
 		return packPathError(name, err)
 	}
 	return packLinkRefusal(name, pack, err)
@@ -903,7 +904,7 @@ func checkClonedPackLinks(source, dest string) error {
 		// The folder listing says what is a link even when the entry's
 		// own path is too long to open, which IsLink reads as no link.
 		listed := d.Type()&fs.ModeSymlink != 0
-		if !listed && !config.IsLink(path) {
+		if !listed && !projectfs.IsLink(path) {
 			return nil
 		}
 		rel, err := filepath.Rel(dest, path)
@@ -993,7 +994,7 @@ const packLinkMaxHops = 40
 // where that folder points, which the link's text alone does not show.
 // Only names below root are read, so the answer holds wherever the pack
 // is moved. A part the pack lacks counts as a plain name, as it does
-// when sync checks the link (config.CheckLinkedRead), so a link past a
+// when sync checks the link (projectfs.CheckLinkedRead), so a link past a
 // missing folder is judged by where it would lead.
 func packLinkLeaves(root, rel string) bool {
 	var at []string

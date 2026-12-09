@@ -1,0 +1,216 @@
+package projectfs
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
+)
+
+// outsideRepo is a temp folder holding a Git repository with a project
+// in its proj subfolder, a sibling folder of that repository, and a
+// folder outside it.
+func outsideRepo(t *testing.T) (project, sibling, outside string) {
+	t.Helper()
+	base := realTempDir(t)
+	repo := filepath.Join(base, "repo")
+	project = filepath.Join(repo, "proj")
+	sibling = filepath.Join(repo, "shared")
+	outside = filepath.Join(base, "outside")
+	for _, dir := range []string{project, sibling, outside} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if out, err := exec.Command("git", "-C", repo, "init", "-q").CombinedOutput(); err != nil {
+		t.Skipf("git init: %v\n%s", err, out)
+	}
+	return project, sibling, outside
+}
+
+func realTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func assertOutsideRefusal(t *testing.T, err error, names ...string) {
+	t.Helper()
+	if _, ok := errors.AsType[*LinkRefusal](err); !ok {
+		t.Fatalf("want a refusal, got %v", err)
+	}
+	for _, want := range append(names, OutsideFoldersKey, UserOutsideFoldersFile()) {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the refusal does not name %s: %v", want, err)
+		}
+	}
+}
+
+func TestCheckInsideRepository_RefusesAFolderOutsideTheRepository(t *testing.T) {
+	project, _, outside := outsideRepo(t)
+	testutil.SymlinkOrSkip(t, outside, filepath.Join(project, ".agnostic-ai"))
+
+	for _, path := range []string{
+		filepath.Join(project, "..", "..", "outside"),
+		outside,
+		filepath.Join(project, ".agnostic-ai"),
+	} {
+		assertOutsideRefusal(t, CheckInsideRepository(project, path), path)
+	}
+}
+
+func TestCheckInsideRepository_KeepsFoldersInsideTheRepository(t *testing.T) {
+	project, sibling, _ := outsideRepo(t)
+	testutil.SymlinkOrSkip(t, sibling, filepath.Join(project, ".agnostic-ai"))
+
+	for _, path := range []string{
+		project,
+		filepath.Join(project, "..", "shared"),
+		filepath.Join(project, ".agnostic-ai"),
+		filepath.Join(project, "missing"),
+		filepath.Join(project, "..", "..", "missing"),
+	} {
+		if err := CheckInsideRepository(project, path); err != nil {
+			t.Errorf("%s: %v", path, err)
+		}
+	}
+}
+
+func TestCheckInsideRepository_KeepsTheProjectFolderWithoutARepository(t *testing.T) {
+	project := filepath.Join(realTempDir(t), "proj")
+	if err := os.MkdirAll(filepath.Join(project, "rules"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckInsideRepository(project, filepath.Join(project, "rules")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCheckInsideRepository_KeepsAFolderTheUserConfigAllows(t *testing.T) {
+	project, _, outside := outsideRepo(t)
+	shared := filepath.Join(outside, "shared")
+	if err := os.MkdirAll(filepath.Join(shared, "rules"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(outside, "other")
+	if err := os.MkdirAll(other, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	allowInUserConfig(t, shared)
+
+	if err := CheckInsideRepository(project, filepath.Join(shared, "rules")); err != nil {
+		t.Fatal(err)
+	}
+	assertOutsideRefusal(t, CheckInsideRepository(project, other), other)
+}
+
+// Nothing in the project folder shows who wrote agnostic-ai.local.yaml:
+// a tracked one comes from the repository, and an untracked one may come
+// from an archive that carries its own .git.
+func TestCheckInsideRepository_IgnoresTheProjectList(t *testing.T) {
+	for _, tracked := range []bool{false, true} {
+		t.Run(fmt.Sprintf("tracked=%v", tracked), func(t *testing.T) {
+			project, _, outside := outsideRepo(t)
+			if err := os.WriteFile(filepath.Join(project, LocalOverrideFileName), []byte("sync:\n  allow-outside-folders: [../../outside]\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if tracked {
+				if out, err := exec.Command("git", "-C", project, "add", LocalOverrideFileName).CombinedOutput(); err != nil {
+					t.Fatalf("git add: %v\n%s", err, out)
+				}
+			}
+
+			err := CheckInsideRepository(project, outside)
+			assertOutsideRefusal(t, err, outside)
+			if strings.Contains(err.Error(), LocalOverrideFileName) {
+				t.Errorf("the refusal names %s, which counts for nothing: %v", LocalOverrideFileName, err)
+			}
+		})
+	}
+}
+
+// Where Git runs but cannot name the top folder, as in a repository
+// another user owns, a path outside the project is refused with Git's
+// own message, which holds the remedy.
+func TestCheckInsideRepository_RefusesWithGitsMessageWhenGitFails(t *testing.T) {
+	project, sibling, _ := outsideRepo(t)
+	// A runner's own config can trust every folder (safe.directory = *).
+	global := filepath.Join(t.TempDir(), "gitconfig")
+	if err := os.WriteFile(global, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", global)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")
+	if exec.Command("git", "-C", project, "rev-parse", "--show-toplevel").Run() == nil {
+		t.Skip("this Git does not refuse a repository another user owns")
+	}
+	gitquery.Reset()
+	t.Cleanup(gitquery.Reset)
+
+	err := CheckInsideRepository(project, sibling)
+	if _, ok := errors.AsType[*LinkRefusal](err); !ok || !strings.Contains(err.Error(), "safe.directory") {
+		t.Fatalf("want a refusal naming Git's remedy, got %v", err)
+	}
+	if err := CheckInsideRepository(project, filepath.Join(project, "missing-but-inside")); err != nil {
+		t.Fatalf("a path inside the project needs no Git: %v", err)
+	}
+}
+
+// In a preview the allowed folder may not exist yet, and the project the
+// copy stands for may spell the folders above it another way than the
+// copied source folder does, as Windows short names or letter case do:
+// the list still allows the folder, as in the real run that creates it.
+func TestCheckInsideRepository_AllowsAMissingFolderSpelledAnotherWayInAPreview(t *testing.T) {
+	base := realTempDir(t)
+	other := strings.ToUpper(base)
+	if _, err := os.Stat(other); err != nil || other == base {
+		t.Skip("the disk tells case apart")
+	}
+	project := filepath.Join(base, "project")
+	if err := os.MkdirAll(project, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("git", "-C", project, "init", "-q").CombinedOutput(); err != nil {
+		t.Skipf("git init: %v\n%s", err, out)
+	}
+	allowInUserConfig(t, filepath.Join(base, "shared"))
+	copyRoot := filepath.Join(base, "preview", "project")
+	copyShared := filepath.Join(base, "preview", "shared")
+	for _, dir := range []string{copyRoot, filepath.Join(copyShared, "rules")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	defer CheckLinksInOriginals(map[string]string{
+		copyRoot:   filepath.Join(other, "project"),
+		copyShared: filepath.Join(base, "shared"),
+	})()
+
+	if err := CheckInsideRepository(copyRoot, filepath.Join(copyShared, "rules")); err != nil {
+		t.Fatalf("want the allowed folder read in the preview, got %v", err)
+	}
+}
+
+func TestIsWithin_MatchesAMissingFolderByTheFolderAboveIt(t *testing.T) {
+	base := realTempDir(t)
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(base, alias); err != nil {
+		t.Skipf("symlink: %v", err)
+	}
+	if !isWithin(filepath.Join(alias, "missing"), filepath.Join(base, "missing", "rules")) {
+		t.Errorf("a missing folder spelled through a link does not hold the path below it")
+	}
+	if isWithin(filepath.Join(alias, "missing"), filepath.Join(base, "missingness")) {
+		t.Errorf("a sibling whose name starts the same counts as inside")
+	}
+}

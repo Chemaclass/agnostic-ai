@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -55,8 +56,8 @@ func TestImport_RefusesASourceFolderOutsideTheRepository(t *testing.T) {
 			}
 
 			out, err := runCLI(t, args...)
-			if err == nil || !strings.Contains(err.Error(), config.OutsideFoldersKey) || !strings.Contains(err.Error(), "refusing to write into") {
-				t.Fatalf("want a refusal naming %s, got %v\n%s", config.OutsideFoldersKey, err, out)
+			if err == nil || !strings.Contains(err.Error(), projectfs.OutsideFoldersKey) || !strings.Contains(err.Error(), "refusing to write into") {
+				t.Fatalf("want a refusal naming %s, got %v\n%s", projectfs.OutsideFoldersKey, err, out)
 			}
 			if strings.Contains(out, "notes.md") || strings.Contains(out, "evil.md") {
 				t.Errorf("the output reports files in the outside folder:\n%s", out)
@@ -123,8 +124,8 @@ func TestInitFrom_RefusesALocalSourceFolderOutsideTheRepository(t *testing.T) {
 			writeFile(t, filepath.Join(root, config.LocalOverrideFileName), "sources:\n  rules: "+filepath.ToSlash(rel)+"\n")
 
 			out, err := runCLI(t, args...)
-			if err == nil || !strings.Contains(err.Error(), config.OutsideFoldersKey) {
-				t.Fatalf("want a refusal naming %s, got %v\n%s", config.OutsideFoldersKey, err, out)
+			if err == nil || !strings.Contains(err.Error(), projectfs.OutsideFoldersKey) {
+				t.Fatalf("want a refusal naming %s, got %v\n%s", projectfs.OutsideFoldersKey, err, out)
 			}
 			if strings.Contains(out, "evil.md") || strings.Contains(out, "notes.md") {
 				t.Errorf("the output reports files in the outside folder:\n%s", out)

@@ -2,11 +2,12 @@ package config
 
 import (
 	"errors"
-	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -28,14 +29,14 @@ func TestConfigReaders_RefuseAConfigLinkedOutsideTheProject(t *testing.T) {
 				}
 				project, outside := linkProject(t)
 				secret := filepath.Join(outside, "cfg.txt")
-				writeFile(t, secret, "TOPSECRET: [\n")
+				testutil.WriteFile(t, secret, "TOPSECRET: [\n")
 				if name == LocalOverrideFileName {
-					writeFile(t, filepath.Join(project, ConfigFileName), "targets: [claude]\n")
+					testutil.WriteFile(t, filepath.Join(project, ConfigFileName), "targets: [claude]\n")
 				}
 				testutil.SymlinkOrSkip(t, secret, filepath.Join(project, name))
 
 				err := read(project)
-				if _, ok := errors.AsType[*LinkRefusal](err); !ok {
+				if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok {
 					t.Fatalf("want a link refusal, got %v", err)
 				}
 				msg := err.Error()
@@ -52,19 +53,19 @@ func TestConfigReaders_RefuseAConfigLinkedOutsideTheProject(t *testing.T) {
 
 func TestLoad_RefusesAConfigLinkedIntoAGitFolder(t *testing.T) {
 	project, _ := linkProject(t)
-	writeFile(t, filepath.Join(project, ".git", "cfg.yaml"), "targets: [claude]\n")
+	testutil.WriteFile(t, filepath.Join(project, ".git", "cfg.yaml"), "targets: [claude]\n")
 	testutil.SymlinkOrSkip(t, filepath.Join(".git", "cfg.yaml"), filepath.Join(project, ConfigFileName))
 
 	_, err := Load(project)
-	if _, ok := errors.AsType[*LinkRefusal](err); !ok || !strings.Contains(err.Error(), "Git folder") {
+	if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok || !strings.Contains(err.Error(), "Git folder") {
 		t.Fatalf("want a refusal naming the Git folder, got %v", err)
 	}
 }
 
 func TestLoad_ReadsAConfigLinkedInsideTheProject(t *testing.T) {
 	project, _ := linkProject(t)
-	writeFile(t, filepath.Join(project, "shared", "base.yaml"), "targets: [claude]\n")
-	writeFile(t, filepath.Join(project, "shared", "local.yaml"), "targets: [cursor]\n")
+	testutil.WriteFile(t, filepath.Join(project, "shared", "base.yaml"), "targets: [claude]\n")
+	testutil.WriteFile(t, filepath.Join(project, "shared", "local.yaml"), "targets: [cursor]\n")
 	testutil.SymlinkOrSkip(t, filepath.Join("shared", "base.yaml"), filepath.Join(project, ConfigFileName))
 	testutil.SymlinkOrSkip(t, filepath.Join("shared", "local.yaml"), filepath.Join(project, LocalOverrideFileName))
 
@@ -74,16 +75,6 @@ func TestLoad_ReadsAConfigLinkedInsideTheProject(t *testing.T) {
 	}
 	if len(cfg.Targets) != 1 || cfg.Targets[0] != "cursor" {
 		t.Errorf("targets = %v, want the local file's [cursor]", cfg.Targets)
-	}
-}
-
-func writeFile(t *testing.T, path, body string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
-		t.Fatal(err)
 	}
 }
 
@@ -97,11 +88,11 @@ func TestProjectApprovals_RefuseAConfigLinkedOutsideTheProject(t *testing.T) {
 	for reader, read := range readers {
 		t.Run(reader, func(t *testing.T) {
 			project, outside := linkProject(t)
-			writeFile(t, filepath.Join(outside, "cfg.txt"), "TOPSECRET6\n")
+			testutil.WriteFile(t, filepath.Join(outside, "cfg.txt"), "TOPSECRET6\n")
 			testutil.SymlinkOrSkip(t, filepath.Join(outside, "cfg.txt"), filepath.Join(project, LocalOverrideFileName))
 
 			err := read(project)
-			if _, ok := errors.AsType[*LinkRefusal](err); !ok {
+			if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok {
 				t.Fatalf("want a link refusal, got %v", err)
 			}
 			if strings.Contains(err.Error(), "TOPSECRET") {
@@ -109,4 +100,12 @@ func TestProjectApprovals_RefuseAConfigLinkedOutsideTheProject(t *testing.T) {
 			}
 		})
 	}
+}
+
+func linkProject(t *testing.T) (project, outside string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	return t.TempDir(), t.TempDir()
 }

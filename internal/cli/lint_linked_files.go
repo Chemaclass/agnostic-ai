@@ -8,6 +8,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -25,7 +26,7 @@ func lintLinkedFiles(cfg *config.Config, targets []string, b spec.Bundle) []lint
 	var out []lintFinding
 	seen := map[string]bool{}
 	add := func(err error) {
-		refusal, ok := errors.AsType[*config.LinkRefusal](err)
+		refusal, ok := errors.AsType[*projectfs.LinkRefusal](err)
 		if !ok || refusal.Path == "" {
 			return
 		}
@@ -66,6 +67,6 @@ func lintLinkedFiles(cfg *config.Config, targets []string, b spec.Bundle) []lint
 
 // linkRefused reports whether err is a read lintLinkedFiles reports.
 func linkRefused(err error) bool {
-	refusal, ok := errors.AsType[*config.LinkRefusal](err)
+	refusal, ok := errors.AsType[*projectfs.LinkRefusal](err)
 	return ok && refusal.Path != ""
 }

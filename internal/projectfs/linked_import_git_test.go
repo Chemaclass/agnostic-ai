@@ -1,4 +1,4 @@
-package config
+package projectfs
 
 import (
 	"errors"
@@ -23,7 +23,7 @@ func gitAboveProject(t *testing.T) (outer string) {
 	outer = t.TempDir()
 	fakeGitDir(t, filepath.Join(outer, ".git"))
 	fakeGitDir(t, filepath.Join(outer, "other", ".git"))
-	writeFile(t, filepath.Join(outer, "CONVENTIONS.md"), "Shared conventions.\n")
+	testutil.WriteFile(t, filepath.Join(outer, "CONVENTIONS.md"), "Shared conventions.\n")
 	project := filepath.Join(outer, "sub")
 	if err := os.MkdirAll(project, 0o755); err != nil {
 		t.Fatal(err)
@@ -36,8 +36,8 @@ func gitAboveProject(t *testing.T) (outer string) {
 // marker in its config.
 func fakeGitDir(t *testing.T, dir string) {
 	t.Helper()
-	writeFile(t, filepath.Join(dir, "HEAD"), "ref: refs/heads/main\n")
-	writeFile(t, filepath.Join(dir, "config"), "[remote \"origin\"]\n\t"+gitConfigMarker+"\n")
+	testutil.WriteFile(t, filepath.Join(dir, "HEAD"), "ref: refs/heads/main\n")
+	testutil.WriteFile(t, filepath.Join(dir, "config"), "[remote \"origin\"]\n\t"+gitConfigMarker+"\n")
 	for _, sub := range []string{"objects", "refs"} {
 		if err := os.MkdirAll(filepath.Join(dir, sub), 0o755); err != nil {
 			t.Fatal(err)
@@ -108,7 +108,7 @@ func TestReadImportedFile_RefusesTheOuterRepositorysSeparateGitDirectory(t *test
 	if err := os.RemoveAll(filepath.Join(outer, ".git")); err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, filepath.Join(outer, ".git"), "gitdir: "+gitDir+"\n")
+	testutil.WriteFile(t, filepath.Join(outer, ".git"), "gitdir: "+gitDir+"\n")
 	fakeGitDir(t, filepath.Join(outer, "sub", ".git"))
 
 	assertImportRefusedAsGit(t, filepath.Join(gitDir, "config"))
@@ -118,9 +118,9 @@ func TestReadImportedFile_RefusesTheOuterRepositorysSeparateGitDirectory(t *test
 // the project, still inline.
 func TestReadImportedFile_ReadsAFileAboveTheProjectOutsideAGitFolder(t *testing.T) {
 	outer := gitAboveProject(t)
-	writeFile(t, filepath.Join(outer, ".github", "notes.md"), "Shared conventions.\n")
-	writeFile(t, filepath.Join(outer, "repo.git.bak", "notes.md"), "Shared conventions.\n")
-	gitRun(t, outer, "add", "CONVENTIONS.md", ".github", "repo.git.bak")
+	testutil.WriteFile(t, filepath.Join(outer, ".github", "notes.md"), "Shared conventions.\n")
+	testutil.WriteFile(t, filepath.Join(outer, "repo.git.bak", "notes.md"), "Shared conventions.\n")
+	testutil.RunGit(t, outer, "add", "CONVENTIONS.md", ".github", "repo.git.bak")
 
 	for _, path := range []string{
 		filepath.Join("..", "CONVENTIONS.md"),
@@ -141,15 +141,15 @@ func TestReadImportedFile_ReadsAFileAboveTheProjectOutsideAGitFolder(t *testing.
 func TestReadImportedFile_RefusesTheGitDirectoryHoldingTheProject(t *testing.T) {
 	tmp := t.TempDir()
 	seed := filepath.Join(tmp, "seed")
-	gitRun(t, tmp, "init", "-q", "-b", "main", seed)
-	writeFile(t, filepath.Join(seed, "docs", "notes.md"), "Shared conventions.\n")
-	gitRun(t, seed, "add", ".")
-	gitRun(t, seed, "commit", "-q", "-m", "seed")
+	testutil.RunGit(t, tmp, "init", "-q", "-b", "main", seed)
+	testutil.WriteFile(t, filepath.Join(seed, "docs", "notes.md"), "Shared conventions.\n")
+	testutil.RunGit(t, seed, "add", ".")
+	testutil.RunGit(t, seed, "commit", "-q", "-m", "seed")
 	bare := filepath.Join(tmp, "repo.git")
-	gitRun(t, tmp, "clone", "-q", "--bare", seed, bare)
-	gitRun(t, bare, "config", "remote.origin.url", "https://token@example.com/repo.git")
-	gitRun(t, bare, "worktree", "add", "-q", "main", "main")
-	gitRun(t, bare, "worktree", "add", "-q", "-b", "feature", "feature", "main")
+	testutil.RunGit(t, tmp, "clone", "-q", "--bare", seed, bare)
+	testutil.RunGit(t, bare, "config", "remote.origin.url", "https://token@example.com/repo.git")
+	testutil.RunGit(t, bare, "worktree", "add", "-q", "main", "main")
+	testutil.RunGit(t, bare, "worktree", "add", "-q", "-b", "feature", "feature", "main")
 	testutil.Chdir(t, filepath.Join(bare, "main"))
 	gitquery.Reset()
 	t.Cleanup(gitquery.Reset)
@@ -158,8 +158,8 @@ func TestReadImportedFile_RefusesTheGitDirectoryHoldingTheProject(t *testing.T) 
 	assertImportRefusedAsGit(t, filepath.Join("..", "info", "..", "config"))
 	// An empty .git file there names no Git directory, so it does not
 	// make the folder a checkout.
-	writeFile(t, filepath.Join(bare, "info", ".git"), "")
-	writeFile(t, filepath.Join(bare, "info", "exclude"), gitConfigMarker+"\n")
+	testutil.WriteFile(t, filepath.Join(bare, "info", ".git"), "")
+	testutil.WriteFile(t, filepath.Join(bare, "info", "exclude"), gitConfigMarker+"\n")
 	assertImportRefusedAsGit(t, filepath.Join("..", "info", "exclude"))
 	data, err := ReadImportedFile(filepath.Join("..", "feature", "docs", "notes.md"), ".")
 	if err != nil || string(data) != "Shared conventions.\n" {

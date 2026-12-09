@@ -16,7 +16,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // Kind names a spec category.
@@ -177,12 +177,12 @@ func (e Entry) SkillAssetDir() string {
 func (e Entry) ReadAsset(path string) ([]byte, error) {
 	if e.readRoots == nil {
 		data, err := ReadFile(path)
-		if _, big := errors.AsType[*config.FileTooLargeError](err); big || errors.Is(err, config.ErrNotRegularFile) {
+		if _, big := errors.AsType[*projectfs.FileTooLargeError](err); big || errors.Is(err, projectfs.ErrNotRegularFile) {
 			return nil, fmt.Errorf("read %s: %w", path, err)
 		}
 		return data, err
 	}
-	return config.ReadLinkedFileMax(path, MaxFileBytes, *e.readRoots...)
+	return projectfs.ReadLinkedFileMax(path, MaxFileBytes, *e.readRoots...)
 }
 
 // Description returns the entry's description from frontmatter, or "" if

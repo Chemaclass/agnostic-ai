@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -53,7 +53,7 @@ func TestApplyImportMode_InlineAcceptsImportsUnderTheCapInTotal(t *testing.T) {
 	if err != nil || strings.Count(out, "aaaa") == 0 || len(out) < 20*100_000 {
 		t.Fatalf("2 MB of imports must inline, got %d bytes, %v", len(out), err)
 	}
-	if config.MaxFileBytes != 8<<20 {
+	if projectfs.MaxFileBytes != 8<<20 {
 		t.Fatal("the test assumes the 8 MiB limit")
 	}
 }

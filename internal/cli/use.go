@@ -22,6 +22,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/suggest"
 	"github.com/chemaclass/agnostic-ai/internal/term"
@@ -311,7 +312,7 @@ func uncapturedInstructions(cfg *config.Config, target string) bool {
 	}
 	// A preview copy holds a link into .git as a link to nothing, so the
 	// project's file answers.
-	if original, ok := config.PreviewOriginal(path); ok {
+	if original, ok := projectfs.PreviewOriginal(path); ok {
 		path = original
 	}
 	uncaptured, err := handWrittenUncaptured(path, held)
@@ -576,7 +577,7 @@ func hasOwnConfig(cfg *config.Config, target string) bool {
 		return false
 	}
 	data, err := readBounded(path)
-	if _, big := errors.AsType[*config.FileTooLargeError](err); big {
+	if _, big := errors.AsType[*projectfs.FileTooLargeError](err); big {
 		return true
 	}
 	return err == nil && strings.TrimSpace(string(data)) != "" && !header.Has(string(data))
@@ -877,7 +878,7 @@ func setPendingImports(tools []string) error {
 // replaceStateFile writes state as the state file under root whole.
 func replaceStateFile(root string, state syncStateFile) error {
 	p := stateFilePath(root)
-	if err := config.CheckBookkeepingPath(root, p); err != nil {
+	if err := projectfs.CheckBookkeepingPath(root, p); err != nil {
 		return err
 	}
 	if err := adapters.RefuseWriteOutsideCopy(p); err != nil {

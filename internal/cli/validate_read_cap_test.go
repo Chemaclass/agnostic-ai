@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -19,7 +20,7 @@ func TestLintEntryPointFences_RefusesAnInstructionsFileOverTheCap(t *testing.T) 
 			if err := os.MkdirAll(filepath.Dir(rel), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(rel, []byte(strings.Repeat("a", config.MaxFileBytes+1)), 0o644); err != nil {
+			if err := os.WriteFile(rel, []byte(strings.Repeat("a", projectfs.MaxFileBytes+1)), 0o644); err != nil {
 				t.Fatal(err)
 			}
 			issues := lintEntryPointFences(".", &config.Config{})
@@ -37,7 +38,7 @@ func TestLintOverlaySizes_FlagsAnOverlayOverTheCap(t *testing.T) {
 		t.Fatal(err)
 	}
 	big := filepath.Join(dir, "claude.settings.json")
-	if err := os.WriteFile(big, []byte(strings.Repeat("a", config.MaxFileBytes+1)), 0o644); err != nil {
+	if err := os.WriteFile(big, []byte(strings.Repeat("a", projectfs.MaxFileBytes+1)), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "small.json"), []byte("{}"), 0o644); err != nil {
@@ -57,7 +58,7 @@ func TestLintOverlaySizes_FlagsWhatSyncReads(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	big := []byte(strings.Repeat("a", config.MaxFileBytes+1))
+	big := []byte(strings.Repeat("a", projectfs.MaxFileBytes+1))
 	for _, name := range []string{".hidden.json", "README.md", "unknown.json"} {
 		if err := os.WriteFile(filepath.Join(dir, name), big, 0o644); err != nil {
 			t.Fatal(err)
@@ -76,7 +77,7 @@ func TestLintOverlaySizes_FlagsWhatSyncReads(t *testing.T) {
 
 func TestUserInstructionLayers_RefusesAFileOverTheCap(t *testing.T) {
 	source := t.TempDir()
-	if err := os.WriteFile(filepath.Join(source, "AGNOSTIC_AI.md"), []byte(strings.Repeat("a", config.MaxFileBytes+1)), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(source, "AGNOSTIC_AI.md"), []byte(strings.Repeat("a", projectfs.MaxFileBytes+1)), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	_, err := userInstructionLayers(source, nil, nil)
@@ -87,7 +88,7 @@ func TestUserInstructionLayers_RefusesAFileOverTheCap(t *testing.T) {
 
 func TestReadUserConfig_RefusesAFileOverTheCap(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "agnostic-ai.yaml")
-	if err := os.WriteFile(path, []byte("# "+strings.Repeat("a", config.MaxFileBytes)), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("# "+strings.Repeat("a", projectfs.MaxFileBytes)), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	_, err := readUserConfig(path)

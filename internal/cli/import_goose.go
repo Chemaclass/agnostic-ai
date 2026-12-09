@@ -17,6 +17,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -126,7 +127,7 @@ func importGooseMCP(root string, src config.Sources) (int, error) {
 		return 0, nil
 	}
 	path = filepath.Join(root, path)
-	data, err := config.ReadLinkedFile(path, root)
+	data, err := projectfs.ReadLinkedFile(path, root)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
 	}

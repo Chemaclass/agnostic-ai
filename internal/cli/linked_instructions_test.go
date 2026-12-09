@@ -9,6 +9,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -37,7 +38,7 @@ func relativeTo(t *testing.T, link, target string) string {
 
 func assertInstructionsRefused(t *testing.T, err error, root, file, target string) {
 	t.Helper()
-	if _, ok := errors.AsType[*config.LinkRefusal](err); !ok {
+	if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok {
 		t.Fatalf("want a link refusal, got %v", err)
 	}
 	for _, want := range []string{filepath.FromSlash(file), target} {
@@ -95,7 +96,7 @@ func TestSync_StopsOnAnInstructionsFileLinkedIntoAGitFolder(t *testing.T) {
 			testutil.SymlinkOrSkip(t, relativeTo(t, link, gitConfig), link)
 
 			err := runSync(t, "--gitignore=off")
-			if _, ok := errors.AsType[*config.LinkRefusal](err); !ok || !strings.Contains(err.Error(), "Git folder") {
+			if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok || !strings.Contains(err.Error(), "Git folder") {
 				t.Fatalf("want a refusal that names the Git folder, got %v", err)
 			}
 			for _, out := range []string{"AGENTS.md", "CLAUDE.md"} {

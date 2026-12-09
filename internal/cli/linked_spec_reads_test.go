@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -243,7 +244,7 @@ func TestPlannedSourceLayers_ThePersonalLayerAPlanStartsRefusesOutsideLinks(t *t
 	planned := map[string][]byte{filepath.Join(defaultProjectUser, "settings", "claude.yaml"): []byte("target: claude\n")}
 
 	_, err := spec.LoadLayered(plannedSourceLayers(nil, planned))
-	if _, ok := errors.AsType[*config.LinkRefusal](err); !ok || !strings.Contains(err.Error(), secret) {
+	if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok || !strings.Contains(err.Error(), secret) {
 		t.Errorf("want a link refusal that names %s, got %v", secret, err)
 	}
 }
@@ -289,7 +290,7 @@ func TestImport_StopsOnCommandAgentAndRuleFilesLinkedOutOfTheProject(t *testing.
 			root := NewRootCmd("test")
 			root.SetArgs([]string{"import", source})
 			err := root.Execute()
-			if _, ok := errors.AsType[*config.LinkRefusal](err); !ok {
+			if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok {
 				t.Fatalf("import %s: want a link refusal, got %v\n%s", source, err, out.String())
 			}
 			for _, spec := range []string{"commands/notes.md", "agents/x.md", "rules/r.md", "commands/plain.md"} {

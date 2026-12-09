@@ -12,6 +12,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -182,7 +183,7 @@ func (s *Session) SetProjectRoot(root string) { s.projectRoot = root }
 // allowed, so an older sync's output can still be cleaned up. It
 // then follows the links along path, inside the working directory, the
 // project root, and refuses one that leads outside it or into a Git
-// folder (see config.CheckProjectLinks), with a *config.LinkRefusal.
+// folder (see projectfs.CheckProjectLinks), with a *projectfs.LinkRefusal.
 // parentsOnly follows only the folders above path, for a removal or an
 // exclusive create.
 func (s *Session) checkProjectPath(path, verb string, parentsOnly bool) error {
@@ -192,10 +193,10 @@ func (s *Session) checkProjectPath(path, verb string, parentsOnly bool) error {
 	case !filepath.IsAbs(path) && config.UnsafeProjectPath(path),
 		filepath.IsAbs(path) && s.projectRoot != "" && config.UnsafeProjectPathIn(s.projectRoot, path):
 		return fmt.Errorf("refusing a path outside the project or inside .git: %s", path)
-	case verb == "write" && config.NamesDataStream(path):
+	case verb == "write" && projectfs.NamesDataStream(path):
 		return dataStreamRefusal(path)
 	}
-	return config.CheckProjectLinks(".", path, verb, parentsOnly)
+	return projectfs.CheckProjectLinks(".", path, verb, parentsOnly)
 }
 
 func dataStreamRefusal(path string) error {

@@ -19,6 +19,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
 )
@@ -60,16 +61,16 @@ func syncedSpecFileSums(root string, prev map[string]specFileSum, b spec.Bundle,
 // device, which turns a tool's file off, reads as empty.
 func readRegular(path string) ([]byte, error) {
 	if previewStandsForNotAFile(path) {
-		return nil, config.ErrNotRegularFile
+		return nil, projectfs.ErrNotRegularFile
 	}
-	data, err := config.ReadRegularFile(path, 0)
-	if errors.Is(err, config.ErrNotRegularFile) && isNullDevice(path) {
+	data, err := projectfs.ReadRegularFile(path, 0)
+	if errors.Is(err, projectfs.ErrNotRegularFile) && isNullDevice(path) {
 		return nil, nil
 	}
 	return data, err
 }
 
-func isNullDevice(path string) bool { return config.IsNullDevice(path) }
+func isNullDevice(path string) bool { return projectfs.IsNullDevice(path) }
 
 // previewStandsForNotAFile reports whether path, in an import preview's
 // copy, is the link to nothing that stands for a pipe, socket or device
@@ -79,7 +80,7 @@ func previewStandsForNotAFile(path string) bool {
 	if !previewLinkToNothing(path) {
 		return false
 	}
-	original, ok := config.PreviewPath(path)
+	original, ok := projectfs.PreviewPath(path)
 	if !ok {
 		return false
 	}
@@ -850,11 +851,11 @@ func withHeldOutput(output runOutput, fn func(runOutput) (keep bool, err error))
 }
 
 // readBounded reads a project file that is not a spec: at most
-// config.MaxFileBytes, and never a pipe or a device. Its errors do not
+// projectfs.MaxFileBytes, and never a pipe or a device. Its errors do not
 // name the file; callers add the path.
 func readBounded(path string) ([]byte, error) {
-	data, err := config.ReadRegularFile(path, config.MaxFileBytes)
-	if errors.Is(err, config.ErrNotRegularFile) && isNullDevice(path) {
+	data, err := projectfs.ReadRegularFile(path, projectfs.MaxFileBytes)
+	if errors.Is(err, projectfs.ErrNotRegularFile) && isNullDevice(path) {
 		return nil, nil
 	}
 	return data, err
