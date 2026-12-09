@@ -30,6 +30,35 @@ const (
 	ToolChatGPT Tool = "chatgpt"
 )
 
+var listedTools = [...]struct {
+	tool  Tool
+	label string
+}{
+	{ToolClaude, "Claude Code"},
+	{ToolCodex, "Codex"},
+	{ToolCursor, "Cursor"},
+	{ToolChatGPT, "ChatGPT"},
+}
+
+func Tools() []Tool {
+	tools := make([]Tool, 0, len(listedTools))
+	for _, entry := range listedTools {
+		tools = append(tools, entry.tool)
+	}
+	return tools
+}
+
+func (t Tool) Label() string {
+	for _, entry := range listedTools {
+		if entry.tool == t {
+			return entry.label
+		}
+	}
+	return ""
+}
+
+func (t Tool) Known() bool { return t.Label() != "" }
+
 // App is where a conversation runs inside its tool. Runs a program
 // started, such as SDK sessions and Codex exec runs, are not listed:
 // resuming one replays a finished job. A Codex exec run a Claude Code
@@ -463,10 +492,3 @@ const (
 	reachedSubagent = "subagent"
 	reachedParent   = "parent"
 )
-
-var toolLabels = map[Tool]string{
-	ToolClaude:  "Claude Code",
-	ToolCodex:   "Codex",
-	ToolCursor:  "Cursor",
-	ToolChatGPT: "ChatGPT",
-}

@@ -3,6 +3,7 @@ package integration
 import (
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -74,6 +75,51 @@ func TestWindowsSmoke_PiCoverageStaysBounded(t *testing.T) {
 	}
 }
 
+func TestWindowsSmoke_LocalAPIUsesSeparateJob(t *testing.T) {
+	data, err := os.ReadFile(ciWorkflowPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var workflow struct {
+		Jobs map[string]struct {
+			RunsOn  string         `yaml:"runs-on"`
+			Timeout string         `yaml:"timeout-minutes"`
+			Steps   []workflowStep `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(data, &workflow); err != nil {
+		t.Fatal(err)
+	}
+	const stepName = "Windows local API, verification, and MCP lifecycle"
+	for _, step := range workflow.Jobs["test"].Steps {
+		if step.Name == stepName {
+			t.Error("the smoke job still runs the local API suite")
+		}
+	}
+	job, ok := workflow.Jobs["windows-local-api"]
+	if !ok {
+		t.Fatal("CI has no separate Windows local API job")
+	}
+	if job.RunsOn != "windows-latest" || job.Timeout != "7" {
+		t.Errorf("local API suite runs on %q with a %q minute budget", job.RunsOn, job.Timeout)
+	}
+	for _, step := range job.Steps {
+		if step.Name != stepName {
+			continue
+		}
+		for _, command := range []string{
+			"go test -timeout=2m -count=1 ./internal/authority ./internal/overview ./internal/preview ./internal/mcpprobe",
+			"go test -timeout=4m -count=1 ./internal/cli -run '^(TestServe|TestVerify|TestBuiltinChanges_|TestEdit|TestSetBool|TestMCPTools_|TestMCPServer_|TestHookWorktreeRefresh_CancelsReadyDescendant|TestHookWorktreeRefresh_KeepsSuccessfulBackgroundSetup)'",
+		} {
+			if !slices.Contains(strings.Split(step.Run, "\n"), command) {
+				t.Errorf("local API step omits %q", command)
+			}
+		}
+		return
+	}
+	t.Error("Windows local API job omits the lifecycle step")
+}
+
 func TestFullWindowsRun_LeavesOutTheMacOSGoSuiteAndTheSmokeCheck(t *testing.T) {
 	data, err := os.ReadFile(ciWorkflowPath)
 	if err != nil {
@@ -88,7 +134,7 @@ func TestFullWindowsRun_LeavesOutTheMacOSGoSuiteAndTheSmokeCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	const want = "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && inputs.full_windows != true"
-	for _, job := range []string{"test", "macos-cli", "macos-integration", "windows-handoffs"} {
+	for _, job := range []string{"test", "macos-cli", "macos-integration", "windows-handoffs", "windows-local-api"} {
 		if got := workflow.Jobs[job].If; got != want {
 			t.Errorf("job %s runs when %q, want %q", job, got, want)
 		}
