@@ -67,7 +67,7 @@ func antigravityMatches(matcher, value string) (bool, error) {
 	}
 	re, err := regexp.Compile("^(?:" + matcher + ")$")
 	if err != nil {
-		return false, Unbuilt{fmt.Sprintf("Antigravity does not document how it reads matcher %q, which hook run cannot compile: %v", matcher, err)}
+		return false, Unbuilt{Reason: fmt.Sprintf("Antigravity does not document how it reads matcher %q, which hook run cannot compile: %v", matcher, err)}
 	}
 	return re.MatchString(value), nil
 }

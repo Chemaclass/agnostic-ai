@@ -19,7 +19,7 @@ import (
 	"unicode"
 
 	"github.com/chemaclass/agnostic-ai/internal/applypatch"
-	"github.com/chemaclass/agnostic-ai/internal/hookrun"
+	"github.com/chemaclass/agnostic-ai/internal/permrule"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -130,7 +130,6 @@ var approved = Decision{Outcome: Approved}
 // paths. Every other tool's input is searched for paths as plain text.
 var (
 	shellCalls = map[string]bool{"Bash": true, "Shell": true, "shell": true, "local_shell": true, "exec_command": true, "run_shell_command": true}
-	editCalls  = map[string]string{"Edit": "file_path", "Write": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
 	readCalls  = map[string]bool{"Read": true, "Glob": true, "Grep": true, "LS": true, "NotebookRead": true}
 	patchCalls = map[string]bool{"apply_patch": true}
 )
@@ -210,12 +209,12 @@ var questionTools = map[string]bool{
 // shell call's command, an edit's path, and a patch the gate reads in
 // full.
 func readable(r Request) bool {
-	switch {
+	switch editField := permrule.EditField(r.Call); {
 	case shellCalls[r.Call]:
 		_, ok := shellCommand(r.Input)
 		return ok
-	case editCalls[r.Call] != "":
-		file, _ := r.Input[editCalls[r.Call]].(string)
+	case editField != "":
+		file, _ := r.Input[editField].(string)
 		return file != ""
 	case patchCalls[r.Call]:
 		_, ok := patchOps(r.Input)
@@ -341,7 +340,7 @@ func (g *gate) asks(r Request, rules []string) bool {
 					if form.fold {
 						formRule, formRoot = g.foldRule(rule), strings.ToLower(root)
 					}
-					runs, err := hookrun.ClaudeIfRuns(formRule, "PermissionRequest", form.body, formRoot)
+					runs, err := permrule.ClaudeIfRuns(formRule, "PermissionRequest", form.body, formRoot)
 					if err != nil || runs {
 						return true
 					}
@@ -357,11 +356,12 @@ func (g *gate) asks(r Request, rules []string) bool {
 // patterns at the path as written and a tool may report the real path.
 func (g *gate) anchoredRules(rule string) []string {
 	rules := []string{rule}
-	tool, pattern, ok := strings.Cut(rule, "(")
-	if !ok {
+	parsed, _ := permrule.Parse(rule)
+	if !parsed.Scoped() {
 		return rules
 	}
-	pattern = strings.TrimSpace(pattern)
+	pattern := strings.TrimSpace(parsed.RawPattern())
+	tool := parsed.Tool()
 	add := func(anchored string) {
 		if !slices.Contains(rules, anchored) {
 			rules = append(rules, anchored)
@@ -414,14 +414,15 @@ type ruleForm struct {
 // case. A ~/ pattern becomes the absolute // form of the home folder,
 // since the matcher would anchor ~ at the home folder as written.
 func (g *gate) foldRule(rule string) string {
-	tool, pattern, ok := strings.Cut(rule, "(")
-	if !ok {
+	parsed, _ := permrule.Parse(rule)
+	if !parsed.Scoped() {
 		return rule
 	}
+	pattern := parsed.RawPattern()
 	if rest, ok := strings.CutPrefix(strings.TrimSpace(pattern), "~/"); ok {
 		pattern = "/" + filepath.ToSlash(g.home) + "/" + rest
 	}
-	return tool + "(" + strings.ToLower(pattern)
+	return parsed.Tool() + "(" + strings.ToLower(pattern)
 }
 
 // homes is the home folder as given and, when the policy resolves
@@ -507,7 +508,7 @@ func (g *gate) ruleCalls(r Request, roots []string) ([]ruleForm, bool) {
 			folded = append(folded, map[string]any{"tool_name": tool, "tool_input": map[string]any{"file_path": strings.ToLower(file)}})
 		}
 	}
-	switch {
+	switch editField := permrule.EditField(r.Call); {
 	case shellCalls[r.Call]:
 		// A shell command meets a file rule only through a path it names:
 		// the file, a path under it, or a folder that holds it. A command
@@ -524,13 +525,13 @@ func (g *gate) ruleCalls(r Request, roots []string) ([]ruleForm, bool) {
 				return nil, false
 			}
 			for _, p := range paths {
-				for _, tool := range fileRuleTools {
+				for tool := range permrule.FileTools() {
 					addPath(tool, p)
 				}
 			}
 		}
-	case editCalls[r.Call] != "":
-		file, _ := r.Input[editCalls[r.Call]].(string)
+	case editField != "":
+		file, _ := r.Input[editField].(string)
 		addPath("Edit", file)
 	case patchCalls[r.Call]:
 		ops, _ := patchOps(r.Input)
@@ -576,7 +577,7 @@ func (g *gate) ruleCalls(r Request, roots []string) ([]ruleForm, bool) {
 	default:
 		if slices.ContainsFunc(g.rules, isFileRule) {
 			for _, text := range inputPaths(r.Input) {
-				for _, tool := range fileRuleTools {
+				for tool := range permrule.FileTools() {
 					addPath(tool, text.text)
 				}
 			}
@@ -816,16 +817,16 @@ func mcpServerRule(rule, call string) bool {
 // that names r's tool. A WebFetch domain or the name of a skill or
 // subagent is compared; any other pattern matches every call of the tool.
 func otherToolRule(rule string, r Request) bool {
-	tool, pattern, ok := strings.Cut(strings.TrimSpace(rule), "(")
-	tool = strings.TrimSpace(tool)
-	pattern, closed := strings.CutSuffix(pattern, ")")
+	parsed, valid := permrule.Parse(strings.TrimSpace(rule))
+	tool, pattern := strings.TrimSpace(parsed.Tool()), parsed.Pattern()
 	subagents := (tool == "Agent" || tool == "Task") && (r.Call == "Agent" || r.Call == "Task")
-	if !ok || !closed || tool != r.Call && !subagents {
+	if !parsed.Scoped() || !valid || tool != r.Call && !subagents {
+		return false
+	}
+	if parsed.IsBash() || parsed.IsFile() {
 		return false
 	}
 	switch tool {
-	case "Bash", "Read", "Edit", "Write", "MultiEdit", "NotebookEdit":
-		return false
 	case "WebFetch":
 		domain, isDomain := strings.CutPrefix(pattern, "domain:")
 		link, _ := r.Input["url"].(string)
@@ -928,38 +929,29 @@ func (g *gate) ruleBases(pattern string, roots []string) []string {
 	return out
 }
 
-// rulePattern is the text inside a rule's parentheses.
-func rulePattern(rule string) string {
-	_, pattern, _ := strings.Cut(strings.TrimSpace(rule), "(")
-	return strings.TrimSuffix(pattern, ")")
+func rulePattern(text string) string {
+	rule, _ := permrule.Parse(strings.TrimSpace(text))
+	return rule.Pattern()
 }
 
-func isBashRule(rule string) bool {
-	return ruleTool(rule) == "Bash"
+func isBashRule(text string) bool {
+	rule, _ := permrule.Parse(strings.TrimSpace(text))
+	return rule.IsBash()
 }
 
-// fileRuleTools are the tools a file rule names.
-var fileRuleTools = []string{"Read", "Edit", "Write", "MultiEdit", "NotebookEdit"}
-
-// isFileRule reports a rule of the Read tool or of any file edit tool.
-func isFileRule(rule string) bool {
-	return slices.Contains(fileRuleTools, ruleTool(rule))
+func isFileRule(text string) bool {
+	rule, _ := permrule.Parse(strings.TrimSpace(text))
+	return rule.IsFile()
 }
 
-func ruleTool(rule string) string {
-	tool, _, _ := strings.Cut(strings.TrimSpace(rule), "(")
-	return strings.TrimSpace(tool)
+func ruleTool(text string) string {
+	rule, _ := permrule.Parse(strings.TrimSpace(text))
+	return strings.TrimSpace(rule.Tool())
 }
 
-// asEditRule reads a Write, MultiEdit or NotebookEdit rule with a path
-// as the Edit rule Claude Code applies to every file edit tool.
-func asEditRule(rule string) string {
-	for _, tool := range []string{"Write(", "MultiEdit(", "NotebookEdit("} {
-		if rest, ok := strings.CutPrefix(strings.TrimSpace(rule), tool); ok {
-			return "Edit(" + rest
-		}
-	}
-	return rule
+func asEditRule(text string) string {
+	rule, _ := permrule.Parse(text)
+	return rule.AsEdit()
 }
 
 // path is a request path made absolute: ~ from home, relative from cwd.

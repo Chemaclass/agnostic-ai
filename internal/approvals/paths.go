@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/chemaclass/agnostic-ai/internal/permrule"
 )
 
 // protectedRule asks for a call that names a path the project's settings
@@ -16,11 +18,11 @@ func (g *gate) protectedRule(r Request) string {
 	if len(g.protected) == 0 {
 		return ""
 	}
-	switch {
+	switch editField := permrule.EditField(r.Call); {
 	case shellCalls[r.Call]:
 		return g.shellRule(r.Input)
-	case editCalls[r.Call] != "":
-		file, _ := r.Input[editCalls[r.Call]].(string)
+	case editField != "":
+		file, _ := r.Input[editField].(string)
 		return g.targetRule(file)
 	case patchCalls[r.Call]:
 		ops, _ := patchOps(r.Input)

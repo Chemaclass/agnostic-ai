@@ -437,3 +437,27 @@ func TestBuild_EveryOperationHasOneEdgeAndNoListIsNull(t *testing.T) {
 		}
 	}
 }
+
+func TestParseNeutral_KeepsScopedShellPatterns(t *testing.T) {
+	for _, tc := range []struct {
+		rule, pattern string
+		scoped        bool
+	}{
+		{rule: "shell"},
+		{rule: "shell()", scoped: true},
+		{rule: "shell( x )", pattern: " x ", scoped: true},
+		{rule: "shell(x", pattern: "x", scoped: true},
+	} {
+		got := parseNeutral(tc.rule)
+		if got.kind != capShell || (got.shell != nil) != tc.scoped {
+			t.Errorf("%q parsed as %+v, want shell with scope %t", tc.rule, got, tc.scoped)
+			continue
+		}
+		if got.shell != nil && got.shell.text != tc.pattern {
+			t.Errorf("%q pattern = %q, want %q", tc.rule, got.shell.text, tc.pattern)
+		}
+	}
+	if got := parseNeutral("mcp:a/b__c"); got.kind != capMCP || got.server != "a" || got.tool != "b__c" {
+		t.Errorf("MCP capability = %+v, want server a and tool b__c", got)
+	}
+}

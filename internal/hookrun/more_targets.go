@@ -75,7 +75,7 @@ func buildTrae(event, matcher, root string, in Input) (Payload, error) {
 		return Payload{}, err
 	}
 	if in.Edit != "" {
-		return Payload{}, Unbuilt{"Trae documents no tool_input for its edit tools; pass --payload <file>"}
+		return Payload{}, Unbuilt{Reason: "Trae documents no tool_input for its edit tools; pass --payload <file>"}
 	}
 	doc := map[string]any{"session_id": SessionID, "cwd": root, "hook_event_name": event, "workspace_roots": []string{root}}
 	p := Payload{Fires: true}
@@ -110,7 +110,7 @@ func buildOpenHands(event, matcher, root string, in Input) (Payload, error) {
 		return Payload{}, err
 	}
 	if in.Edit != "" {
-		return Payload{}, Unbuilt{"OpenHands documents no tool_input for its file editor; pass --payload <file>"}
+		return Payload{}, Unbuilt{Reason: "OpenHands documents no tool_input for its file editor; pass --payload <file>"}
 	}
 	doc := map[string]any{"event_type": event, "session_id": SessionID, "working_dir": root, "metadata": map[string]any{}}
 	p := Payload{}

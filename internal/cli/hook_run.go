@@ -24,6 +24,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/hookrun"
+	"github.com/chemaclass/agnostic-ai/internal/permrule"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -363,7 +364,7 @@ func runHookTargets(cfg *config.Config, source spec.Entry, hooks []spec.Entry, t
 		run.Assumptions = assumptions
 		// Claude Code and Qoder write the spec's `if` on every handler.
 		if rule := handlers[0].If; (target == "claude" || target == "qoder") && rule != "" {
-			matches, err := hookrun.IfRuns(target, rule, event, payload.Body, root)
+			matches, err := permrule.IfRuns(target, rule, event, payload.Body, root)
 			if errors.As(err, &unbuilt) {
 				run.Decision, run.Reason = notRun, unbuilt.Reason
 				add(run)

@@ -5,7 +5,6 @@ package hookrun
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/chemaclass/agnostic-ai/internal/permrule"
 )
 
 // Targets lists the targets Build writes payloads for.
@@ -90,13 +91,13 @@ func Build(target, event, matcher, root string, in Input) (Payload, error) {
 		return Payload{}, fmt.Errorf("hook run builds no %s payload", target)
 	}
 	if target == "qoder" && qoderUndecided(event) != "" {
-		return Payload{}, Unbuilt{qoderUndecided(event)}
+		return Payload{}, Unbuilt{Reason: qoderUndecided(event)}
 	}
 	if target == "cline" && clineInert(event) != "" {
-		return Payload{}, Unbuilt{clineInert(event)}
+		return Payload{}, Unbuilt{Reason: clineInert(event)}
 	}
 	if target == "kiro" && kiroUndocumented(event) != "" {
-		return Payload{}, Unbuilt{kiroUndocumented(event)}
+		return Payload{}, Unbuilt{Reason: kiroUndocumented(event)}
 	}
 	if in.Raw != nil {
 		return rawPayload(target, event, matcher, in.Raw)
@@ -134,7 +135,7 @@ func Build(target, event, matcher, root string, in Input) (Payload, error) {
 		p.Trigger = "prompt"
 		doc["prompt"] = in.Prompt
 	case subagentEvents[target]:
-		p.Trigger, p.Fires, err = firstMatch(matches, matcher, subagentTypes)
+		p.Trigger, p.Fires, err = firstMatch(Matches, matcher, subagentTypes)
 		doc["agent_id"] = agentID
 		doc["agent_type"] = p.Trigger
 	default:
@@ -231,7 +232,7 @@ func rawPayload(target, event, matcher string, body []byte) (Payload, error) {
 		p.Fires, err = match(matcher, value)
 		return p, err
 	}
-	if !slices.Contains(claudeIfEvents, event) && event != "BeforeTool" && event != "AfterTool" && event != "PreToolUseResult" {
+	if !permrule.ClaudeEvent(event) && event != "BeforeTool" && event != "AfterTool" && event != "PreToolUseResult" {
 		return p, nil
 	}
 	match := toolMatcher(target)
@@ -274,7 +275,7 @@ func matchValue(doc map[string]any, unread []string, matcher string, required bo
 	if !set {
 		return "", inputErrorf("--payload has no %s for matcher %q to test", name, matcher)
 	}
-	return "", inputErrorf("--payload %s is %s, not the string matcher %q tests", name, jsonKind(raw), matcher)
+	return "", inputErrorf("--payload %s is %s, not the string matcher %q tests", name, permrule.JSONKind(raw), matcher)
 }
 
 // The matchers each match function fires on before it reads the value,
@@ -312,9 +313,9 @@ func eventMatchField(target, event string) (string, matchFunc) {
 		return "source", sourceMatcher(target)
 	case event != "" && event == subagentEvents[target],
 		target == "codex" && (event == "SubagentStart" || event == "SubagentStop"):
-		return "agent_type", matches
+		return "agent_type", Matches
 	case target == "codex" && (event == "PreCompact" || event == "PostCompact"):
-		return "trigger", matches
+		return "trigger", Matches
 	case target == "trae" && event == "Notification":
 		return "notification_type", unanchoredMatches
 	}
@@ -329,51 +330,16 @@ func toolMatcherAny(target, matcher string) ([]string, string) {
 	return anyEmptyOrStar, matcher
 }
 
-// jsonKind names the JSON type of a decoded value.
-func jsonKind(v any) string {
-	switch v.(type) {
-	case nil:
-		return "null"
-	case bool:
-		return "a boolean"
-	case float64:
-		return "a number"
-	case []any:
-		return "a list"
-	case map[string]any:
-		return "an object"
-	}
-	return "a string"
-}
-
 // FlagError is an error about the flags of the run, which holds
 // whatever the target.
 type FlagError string
 
 func (e FlagError) Error() string { return string(e) }
 
-// InputError is a flag mistake one target shows: the input the run was
-// given builds no payload for that target's event. hook run names the
-// target in front of it. A payload field that does not decode is one
-// too, and keeps its cause.
-type InputError struct {
-	msg   string
-	cause error
-}
-
-func (e InputError) Error() string { return e.msg }
-
-func (e InputError) Unwrap() error { return e.cause }
+type InputError = permrule.InputError
 
 func inputErrorf(format string, args ...any) error {
-	return InputError{msg: fmt.Sprintf(format, args...)}
-}
-
-// payloadDecodeError marks a payload an evaluator cannot decode as an
-// input mistake, keeping the JSON cause. A broken rule stays a plain
-// error.
-func payloadDecodeError(what string, err error) error {
-	return InputError{msg: fmt.Sprintf("read the payload for %s: %v", what, err), cause: err}
+	return permrule.InputErrorf(format, args...)
 }
 
 // inputKinds says which of --edit, --bash and --prompt an event builds
@@ -511,28 +477,7 @@ func firstMatch(match matchFunc, matcher string, candidates []string) (string, b
 }
 
 // Matches reports whether a Claude-style matcher fires for a tool name.
-func Matches(matcher, value string) (bool, error) { return matches(matcher, value) }
-
-var exactMatcher = regexp.MustCompile(`^[A-Za-z0-9_\-, |]+$`)
-
-// matches follows Claude Code's matcher rules, which Codex shares: empty
-// or `*` matches everything; letters, digits, `_`, `-`, spaces, `,`, and
-// `|` list exact names separated by `|` or `,`; anything else is a
-// regular expression.
-func matches(matcher, value string) (bool, error) {
-	if matcher == "" || matcher == "*" {
-		return true, nil
-	}
-	if exactMatcher.MatchString(matcher) {
-		names := strings.FieldsFunc(matcher, func(r rune) bool { return r == '|' || r == ',' })
-		return slices.ContainsFunc(names, func(n string) bool { return strings.TrimSpace(n) == value }), nil
-	}
-	re, err := regexp.Compile(matcher)
-	if err != nil {
-		return false, errors.Join(fmt.Errorf("matcher %q", matcher), err)
-	}
-	return re.MatchString(value), nil
-}
+func Matches(matcher, value string) (bool, error) { return permrule.Matches(matcher, value) }
 
 func toolMatcher(target string) matchFunc {
 	switch target {
@@ -543,14 +488,14 @@ func toolMatcher(target string) matchFunc {
 	case "openhands":
 		return func(matcher, value string) (bool, error) { return openHandsMatches(matcher, value) }
 	}
-	return matches
+	return Matches
 }
 
 func sourceMatcher(target string) matchFunc {
 	if target == "gemini" {
 		return geminiSourceMatches
 	}
-	return matches
+	return Matches
 }
 
 // geminiToolMatches follows gemini-cli c6bccb7 hookPlanner.ts: the

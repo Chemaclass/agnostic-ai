@@ -1,4 +1,4 @@
-package hookrun
+package permrule
 
 import (
 	"strconv"

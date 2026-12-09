@@ -58,7 +58,7 @@ func kiroMatches(matcher, value string) (bool, error) {
 	}
 	re, err := regexp.Compile(matcher)
 	if err != nil {
-		return false, Unbuilt{fmt.Sprintf("Kiro does not document how it reads matcher %q, which hook run cannot compile: %v", matcher, err)}
+		return false, Unbuilt{Reason: fmt.Sprintf("Kiro does not document how it reads matcher %q, which hook run cannot compile: %v", matcher, err)}
 	}
 	return re.MatchString(value), nil
 }
@@ -71,7 +71,7 @@ func kiroToolMatches(matcher, tool string) (bool, error) {
 		return kiroMatches(matcher, tool)
 	}
 	if slices.Contains([]string{"@powers", "spec", "subagent", "context"}, matcher) {
-		return false, Unbuilt{fmt.Sprintf("Kiro does not list the tools matcher %q covers", matcher)}
+		return false, Unbuilt{Reason: fmt.Sprintf("Kiro does not list the tools matcher %q covers", matcher)}
 	}
 	values := []string{tool}
 	for category, tools := range kiroToolCategories {
@@ -99,7 +99,7 @@ func kiroToolMatches(matcher, tool string) (bool, error) {
 	if strings.HasPrefix(tool, "mcp_") && strings.HasPrefix(matcher, "@") && matcher != "@builtin" && matcher != "@mcp" {
 		id := strings.TrimPrefix(tool, "mcp_")
 		if strings.Count(id, "_") != 1 {
-			return false, Unbuilt{"Kiro's payload does not identify the MCP server/tool boundary; use an anchored regex against the internal tool ID"}
+			return false, Unbuilt{Reason: "Kiro's payload does not identify the MCP server/tool boundary; use an anchored regex against the internal tool ID"}
 		}
 		server, name, _ := strings.Cut(id, "_")
 		for _, tag := range []string{"@" + server, "@" + server + "/" + name} {
@@ -137,9 +137,9 @@ func buildKiro(event, matcher, root string, in Input) (Payload, error) {
 	}
 	switch {
 	case in.Bash != "":
-		return Payload{}, Unbuilt{"Kiro documents no tool_input for its shell tool; pass --payload <file>"}
+		return Payload{}, Unbuilt{Reason: "Kiro documents no tool_input for its shell tool; pass --payload <file>"}
 	case in.Edit != "":
-		return Payload{}, Unbuilt{"Kiro documents no tool_input for its write tool; pass --payload <file>"}
+		return Payload{}, Unbuilt{Reason: "Kiro documents no tool_input for its write tool; pass --payload <file>"}
 	}
 	doc["hook_event_name"], doc["prompt"] = "userPromptSubmit", in.Prompt
 	return marshal(Payload{Fires: true, Trigger: "prompt"}, doc)
