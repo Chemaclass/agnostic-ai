@@ -52,7 +52,7 @@ func secretsMCPLiteralsNote(s migrationScope) string {
 	if err != nil || len(p.variables) == 0 {
 		return ""
 	}
-	return "the rewritten credentials read a variable now; set " + andList(p.variables) + " in the shell that starts your tools"
+	return "the rewritten credentials read a variable now; set " + preview.AndList(p.variables) + " in the shell that starts your tools"
 }
 
 // planMCPLiterals reads every MCP spec file of the scope, the project or

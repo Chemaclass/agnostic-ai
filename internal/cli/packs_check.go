@@ -18,6 +18,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 type packCheckFinding struct {
@@ -190,7 +191,7 @@ func checkPackFilesAreReadable(folder string) error {
 		if relErr != nil {
 			rel = path
 		}
-		return fmt.Errorf("%s %w, so the pack cannot be read", printableArg(filepath.ToSlash(rel)), err)
+		return fmt.Errorf("%s %w, so the pack cannot be read", term.Printable(filepath.ToSlash(rel)), err)
 	})
 }
 

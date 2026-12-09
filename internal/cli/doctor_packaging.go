@@ -13,6 +13,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
 type packagingIgnoreFinding struct {
@@ -34,7 +35,7 @@ func collectPackagingIgnoreFindings(reports []driftReport) []packagingIgnoreFind
 				if err != nil {
 					continue
 				}
-				rel, inside := pathBelow(root, absolute)
+				rel, inside := filealias.PathBelow(root, absolute)
 				if !inside {
 					continue
 				}

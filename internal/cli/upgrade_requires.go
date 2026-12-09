@@ -6,7 +6,9 @@ import (
 	"os"
 	"strings"
 
+	"github.com/chemaclass/agnostic-ai/internal/companionapp"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
 func printUpgradeRequiresHint(out io.Writer, version string) {
@@ -89,7 +91,7 @@ func noteCollapsedRequires(changed []config.RequiresChange, outputs ...runOutput
 }
 
 func installedReleaseVersion() (string, error) {
-	if release, ok := stableReleaseVersion(runningVersion); ok {
+	if release, ok := companionapp.StableReleaseVersion(runningVersion); ok {
 		return release, nil
 	}
 	return "", fmt.Errorf("upgrade --requires needs a stable installed release; this build is %q; install a stable release (agnostic-ai upgrade), or edit the requires value by hand in the project config, or in the local override when that sets it", runningVersion)
@@ -131,7 +133,7 @@ func reconcileGuidedRequires(root, version string, outputs ...runOutput) error {
 		return fmt.Errorf("reconcile requires and schema: %w", err)
 	}
 	for i, c := range changed {
-		if rel, inside := pathBelow(root, c.Path); inside {
+		if rel, inside := filealias.PathBelow(root, c.Path); inside {
 			changed[i].Path = rel
 		}
 	}

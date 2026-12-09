@@ -17,6 +17,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // contribution describes one downstream output that a single source
@@ -213,7 +214,7 @@ func newExplainCmd() *cobra.Command {
 				})
 			}
 			out := cmd.OutOrStdout()
-			_, _ = fmt.Fprintf(out, "%s →\n", printableArg(entrySourceText(entry)))
+			_, _ = fmt.Fprintf(out, "%s →\n", term.Printable(entrySourceText(entry)))
 			if len(configured) == 0 {
 				_, _ = fmt.Fprintln(out, "  (no configured target emits output for this spec)")
 			}
@@ -265,7 +266,7 @@ func printWouldEmitIfEnabled(out io.Writer, extra []contribution, outputs ...run
 }
 
 func formatContribution(c contribution) string {
-	path := printableArg(filepath.ToSlash(c.Path))
+	path := term.Printable(filepath.ToSlash(c.Path))
 	if c.Mode == "full" {
 		return fmt.Sprintf("[%s] %s (full file)", c.Target, path)
 	}

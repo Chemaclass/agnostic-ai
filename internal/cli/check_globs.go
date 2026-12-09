@@ -58,7 +58,7 @@ func collectUnmatchedGlobs(root string, b spec.Bundle) ([]unmatchedGlob, error) 
 		if raw == "" {
 			continue
 		}
-		patterns := splitGlobPatterns(raw)
+		patterns := spec.GlobList(raw)
 		if len(patterns) == 0 {
 			continue
 		}
@@ -95,13 +95,6 @@ func invalidGlob(patterns []string) string {
 		}
 	}
 	return ""
-}
-
-// splitGlobPatterns splits a `globs:` value on the commas outside brace
-// sets (the convention adopted by Cursor / Cline / Windsurf when listing
-// multiple patterns inline). Whitespace around each pattern is trimmed.
-func splitGlobPatterns(raw string) []string {
-	return spec.GlobList(raw)
 }
 
 // anyGlobMatches returns true when at least one pattern matches at

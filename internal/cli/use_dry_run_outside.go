@@ -8,6 +8,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
 // planMemorySeed is what importMemory does for a seed into an empty
@@ -100,7 +101,7 @@ func gitFileName(project, path string) string {
 	if real, err := filepath.EvalSymlinks(filepath.Dir(path)); err == nil {
 		path = filepath.Join(real, filepath.Base(path))
 	}
-	if rel, ok := pathBelow(own, path); ok && rel != "." {
+	if rel, ok := filealias.PathBelow(own, path); ok && rel != "." {
 		return filepath.ToSlash(filepath.Join(".git", rel))
 	}
 	return projectName(project, path)
@@ -108,7 +109,7 @@ func gitFileName(project, path string) string {
 
 // projectName names path from the project root when it is inside it.
 func projectName(project, path string) string {
-	if rel, ok := pathBelow(project, path); ok && rel != "." {
+	if rel, ok := filealias.PathBelow(project, path); ok && rel != "." {
 		return filepath.ToSlash(rel)
 	}
 	return filepath.ToSlash(path)

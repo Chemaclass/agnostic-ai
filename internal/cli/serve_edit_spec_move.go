@@ -19,6 +19,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codebuddy"
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/shellquote"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -403,7 +404,7 @@ func (h *specMoveHandler) refuseOtherDestinationSpec(root string, sources config
 func (h *specMoveHandler) syncCommands(mode string) []string {
 	project := "agnostic-ai sync"
 	if h.userLevel {
-		project = "cd " + shellQuote(h.peer.root) + " && agnostic-ai sync"
+		project = "cd " + shellquote.POSIX(h.peer.root) + " && agnostic-ai sync"
 	}
 	userCommand := "agnostic-ai sync --scope user"
 	if mode == "copy" {

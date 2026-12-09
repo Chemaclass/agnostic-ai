@@ -29,7 +29,7 @@ func watchTargets(flagTargets, only, except, effective []string) []string {
 func filterTargets(configured, only, except []string) ([]string, error) {
 	if len(only) > 0 {
 		for _, name := range only {
-			if !contains(configured, name) {
+			if !slices.Contains(configured, name) {
 				return nil, notATargetError(name, configured)
 			}
 		}
@@ -37,13 +37,13 @@ func filterTargets(configured, only, except []string) ([]string, error) {
 	}
 	if len(except) > 0 {
 		for _, name := range except {
-			if !contains(configured, name) {
+			if !slices.Contains(configured, name) {
 				return nil, notATargetError(name, configured)
 			}
 		}
 		result := make([]string, 0, len(configured))
 		for _, t := range configured {
-			if !contains(except, t) {
+			if !slices.Contains(except, t) {
 				result = append(result, t)
 			}
 		}
@@ -60,7 +60,7 @@ func onceEach(targets []string) []string {
 	}
 	out := make([]string, 0, len(targets))
 	for _, name := range targets {
-		if !contains(out, name) {
+		if !slices.Contains(out, name) {
 			out = append(out, name)
 		}
 	}
@@ -152,10 +152,6 @@ func notATargetError(name string, targets []string) error {
 		return errs.Coded(errs.CodeSyncTargetUnknown, "unknown target: %s (did you mean %s?)", term.Printable(name), s)
 	}
 	return errs.Coded(errs.CodeSyncTargetUnknown, "unknown target: %s", term.Printable(name))
-}
-
-func contains(ss []string, s string) bool {
-	return slices.Contains(ss, s)
 }
 
 // printableNames joins target names from the config for the terminal,

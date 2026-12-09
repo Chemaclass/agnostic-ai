@@ -15,6 +15,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
 // importSandbox is the project copy a preview runs in. Only it and
@@ -166,7 +167,7 @@ func checkImportWritePath(path string) error {
 	}
 	resolved := importWriteTarget(abs)
 	for _, root := range importWriteRoots {
-		if _, ok := pathBelow(importWriteTarget(root), resolved); ok {
+		if _, ok := filealias.PathBelow(importWriteTarget(root), resolved); ok {
 			return checkImportGitWrite(path, resolved)
 		}
 	}
@@ -324,11 +325,11 @@ func inImportSandbox(path string) bool {
 	if err != nil {
 		return false
 	}
-	if _, inside := pathBelow(importSandbox, abs); inside {
+	if _, inside := filealias.PathBelow(importSandbox, abs); inside {
 		return true
 	}
 	return slices.ContainsFunc(importSourceCopies, func(copy importSourceCopy) bool {
-		_, inside := pathBelow(copy.shadow, abs)
+		_, inside := filealias.PathBelow(copy.shadow, abs)
 		return inside
 	})
 }

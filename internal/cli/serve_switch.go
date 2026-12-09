@@ -103,11 +103,7 @@ func (p switchPeer) command() string {
 	if p.userLevel {
 		return "agnostic-ai ui --scope user"
 	}
-	return "agnostic-ai ui --dir " + shellQuote(p.root)
-}
-
-func shellQuote(s string) string {
-	return shellquote.POSIX(s)
+	return "agnostic-ai ui --dir " + shellquote.POSIX(p.root)
 }
 
 func (h *switchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {

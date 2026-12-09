@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
 
@@ -365,7 +366,7 @@ func insideRepository(project, real string) bool {
 	if err != nil {
 		return false
 	}
-	_, inside := pathBelow(realTop, abs)
+	_, inside := filealias.PathBelow(realTop, abs)
 	return inside
 }
 
@@ -405,7 +406,7 @@ func refuseTrackedOutsideLink(project, name, link, real string) error {
 	if err != nil {
 		return gitFailed(err)
 	}
-	if _, inside := pathBelow(realTop, at); !inside {
+	if _, inside := filealias.PathBelow(realTop, at); !inside {
 		return nil
 	}
 	// A repository nested in the project, such as a dotfiles clone,
@@ -423,7 +424,7 @@ func refuseTrackedOutsideLink(project, name, link, real string) error {
 		if owner == realTop {
 			break
 		}
-		if _, inside := pathBelow(realTop, owner); !inside {
+		if _, inside := filealias.PathBelow(realTop, owner); !inside {
 			return nil
 		}
 		submodule, err := gitquery.TrackedOnDisk(owner)

@@ -23,6 +23,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/builtins"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
@@ -458,7 +459,7 @@ func (p *usePreview) print(w io.Writer, command string) error {
 // character a terminal acts on, such as a control in a file name. A name
 // it cannot find leaves the whole text after the verb quoted.
 func printablePlanLine(line string) string {
-	if printableArg(line) == line {
+	if term.Printable(line) == line {
 		return line
 	}
 	var names []string
@@ -480,15 +481,15 @@ func printablePlanLine(line string) string {
 	slices.SortFunc(names, func(a, b string) int { return len(b) - len(a) })
 	pairs := make([]string, 0, 2*len(names))
 	for _, name := range names {
-		if quoted := printableArg(name); name != "" && quoted != name {
+		if quoted := term.Printable(name); name != "" && quoted != name {
 			pairs = append(pairs, name, quoted)
 		}
 	}
-	if quoted := strings.NewReplacer(pairs...).Replace(line); printableArg(quoted) == quoted {
+	if quoted := strings.NewReplacer(pairs...).Replace(line); term.Printable(quoted) == quoted {
 		return quoted
 	}
 	verb, rest, _ := strings.Cut(line, " ")
-	return verb + " " + printableArg(rest)
+	return verb + " " + term.Printable(rest)
 }
 
 // importWriteNames returns the names of the files the import plan
@@ -522,7 +523,7 @@ func withoutFilesIn(reports []driftReport, folders []string) []driftReport {
 	}
 	inLink := func(f adapters.CapturedFile) bool {
 		return slices.ContainsFunc(folders, func(dir string) bool {
-			rel, inside := pathBelow(dir, f.Path)
+			rel, inside := filealias.PathBelow(dir, f.Path)
 			return inside && rel != "."
 		})
 	}
@@ -541,7 +542,7 @@ func holdsAnEdit(reports []driftReport) func(folder string) bool {
 	return func(folder string) bool {
 		for _, r := range reports {
 			for _, f := range r.Edited {
-				if rel, inside := pathBelow(folder, f.Path); inside && rel != "." {
+				if rel, inside := filealias.PathBelow(folder, f.Path); inside && rel != "." {
 					return true
 				}
 			}

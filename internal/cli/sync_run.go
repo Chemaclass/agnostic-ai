@@ -19,6 +19,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 func runSyncOnce(root string, targets []string, dryRun, backup bool, gitignoreFlag string, jobs int, outputs ...runOutput) error {
@@ -670,17 +671,17 @@ func (w *passWrites) reportSweep(printKept func(string, ...any), removed, stripp
 	}
 	for _, p := range kept {
 		reason := keptOrphanReason(merged, priorSums, p)
-		printKept("  ~ kept orphan %s (%s; run `agnostic-ai doctor --fix` to choose removal, or list it under sync.unmanaged)\n", printableArg(p), reason)
+		printKept("  ~ kept orphan %s (%s; run `agnostic-ai doctor --fix` to choose removal, or list it under sync.unmanaged)\n", term.Printable(p), reason)
 	}
 }
 
 // printUnledgered names the leftovers no ledger proves sync wrote.
 func printUnledgered(printKept func(string, ...any), unledgered driftReport) {
 	for _, p := range unledgered.Leftover {
-		printKept("  ~ kept leftover %s (no ledger proves sync wrote it; run `agnostic-ai doctor --fix` to remove it)\n", printableArg(filepath.ToSlash(p)))
+		printKept("  ~ kept leftover %s (no ledger proves sync wrote it; run `agnostic-ai doctor --fix` to remove it)\n", term.Printable(filepath.ToSlash(p)))
 	}
 	for _, p := range unledgered.Orphaned {
-		printKept("  ~ kept leftover %s (looks generated, with no ledger to prove sync wrote it; delete it by hand if stale, or list it under sync.unmanaged)\n", printableArg(filepath.ToSlash(p)))
+		printKept("  ~ kept leftover %s (looks generated, with no ledger to prove sync wrote it; delete it by hand if stale, or list it under sync.unmanaged)\n", term.Printable(filepath.ToSlash(p)))
 	}
 }
 
@@ -691,22 +692,22 @@ func printUnledgered(printKept func(string, ...any), unledgered driftReport) {
 func printSessionEdits(printKept func(string, ...any), sessions []*adapters.Session, cfg *config.Config, targets []string, holdSkips bool, outputs ...runOutput) {
 	out := selectOutput(outputs)
 	for _, p := range sessionPaths(sessions, (*adapters.Session).KeptEdits) {
-		printKept("  ~ kept %s (edited since the last sync; move the edit into .agnostic-ai/, then run `agnostic-ai sync`)\n", printableArg(p))
+		printKept("  ~ kept %s (edited since the last sync; move the edit into .agnostic-ai/, then run `agnostic-ai sync`)\n", term.Printable(p))
 	}
 	for _, p := range sessionPaths(sessions, (*adapters.Session).RemovedEdits) {
-		printKept("%s removed a hand edit to %s (saved as %s.bak); move the edit into .agnostic-ai/\n", out.bang(), printableArg(p), printableArg(p))
+		printKept("%s removed a hand edit to %s (saved as %s.bak); move the edit into .agnostic-ai/\n", out.bang(), term.Printable(p), term.Printable(p))
 	}
 	for _, p := range sessionPaths(sessions, (*adapters.Session).OverwroteEdits) {
-		printKept("%s overwrote a hand edit to %s (saved as %s.bak); %s\n", out.bang(), printableArg(p), printableArg(p), overwrittenEditAdvice(cfg, targets, p))
+		printKept("%s overwrote a hand edit to %s (saved as %s.bak); %s\n", out.bang(), term.Printable(p), term.Printable(p), overwrittenEditAdvice(cfg, targets, p))
 	}
 	for _, p := range sessionPaths(sessions, (*adapters.Session).BackupBlockedEdits) {
-		printKept("%s kept a hand edit to %s: %s.bak already holds an earlier one; move both into .agnostic-ai/, then delete the .bak\n", out.bang(), printableArg(p), printableArg(p))
+		printKept("%s kept a hand edit to %s: %s.bak already holds an earlier one; move both into .agnostic-ai/, then delete the .bak\n", out.bang(), term.Printable(p), term.Printable(p))
 	}
 	for _, p := range unmanagedSkips(sessions) {
 		if holdSkips {
-			printKept("  ~ skip (unmanaged) %s\n", printableArg(p))
+			printKept("  ~ skip (unmanaged) %s\n", term.Printable(p))
 		} else {
-			out.summaryf("  ~ skip (unmanaged) %s\n", printableArg(p))
+			out.summaryf("  ~ skip (unmanaged) %s\n", term.Printable(p))
 		}
 	}
 }

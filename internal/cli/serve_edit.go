@@ -19,6 +19,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/authority"
 	"github.com/chemaclass/agnostic-ai/internal/builtins"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/overview"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -550,7 +551,7 @@ func (h *editHandler) validationProblems() ([]string, error) {
 }
 
 func overviewDisplay(root, path string) string {
-	if rel, inside := pathBelow(root, path); inside {
+	if rel, inside := filealias.PathBelow(root, path); inside {
 		return filepath.ToSlash(rel)
 	}
 	return filepath.ToSlash(path)

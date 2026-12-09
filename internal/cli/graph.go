@@ -16,6 +16,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/suggest"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // graphEdge is one spec → target → file relationship.
@@ -480,7 +481,7 @@ func renderGraphText(w io.Writer, g graphData) error {
 	}
 	labels := graphRowLabels(rows)
 	for i, l := range labels {
-		labels[i] = printableArg(l)
+		labels[i] = term.Printable(l)
 	}
 
 	specCol := "spec"

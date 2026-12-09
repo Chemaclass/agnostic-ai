@@ -3,6 +3,8 @@ package cli
 import (
 	"os"
 	"path/filepath"
+
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
 func (g userTarget) overrideRoot(home string) string {
@@ -14,7 +16,7 @@ func (g userTarget) overrideRoot(home string) string {
 		return ""
 	}
 	root = filepath.Clean(root)
-	if _, inside := pathBelow(root, home); filepath.Dir(root) == root || inside {
+	if _, inside := filealias.PathBelow(root, home); filepath.Dir(root) == root || inside {
 		return ""
 	}
 	return root

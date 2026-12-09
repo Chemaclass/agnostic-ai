@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
 func TestPathBelow(t *testing.T) {
@@ -22,14 +24,14 @@ func TestPathBelow(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			rel, inside := pathBelow(base, tc.path)
+			rel, inside := filealias.PathBelow(base, tc.path)
 			if rel != tc.rel || inside != tc.inside {
-				t.Errorf("pathBelow(%q, %q) = (%q, %v), want (%q, %v)", base, tc.path, rel, inside, tc.rel, tc.inside)
+				t.Errorf("filealias.PathBelow(%q, %q) = (%q, %v), want (%q, %v)", base, tc.path, rel, inside, tc.rel, tc.inside)
 			}
 		})
 	}
 	if runtime.GOOS == "windows" {
-		if rel, inside := pathBelow("C:\\project", "D:\\project"); rel != "" || inside {
+		if rel, inside := filealias.PathBelow("C:\\project", "D:\\project"); rel != "" || inside {
 			t.Errorf("paths on different drives returned (%q, %v), want (\"\", false)", rel, inside)
 		}
 	}

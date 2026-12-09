@@ -18,7 +18,9 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // specFileSum is the raw-bytes sum of one spec file and what put those
@@ -469,7 +471,7 @@ func specPathForms(path string) []string {
 
 // relativeKey is abs in slash form, relative to wd when inside it.
 func relativeKey(wd, abs string) string {
-	if rel, inside := pathBelow(wd, abs); inside {
+	if rel, inside := filealias.PathBelow(wd, abs); inside {
 		return filepath.ToSlash(rel)
 	}
 	return filepath.ToSlash(abs)
@@ -486,7 +488,7 @@ func underAny(path string, dirs []string) bool {
 		if err != nil {
 			return false
 		}
-		rel, inside := pathBelow(base, abs)
+		rel, inside := filealias.PathBelow(base, abs)
 		return inside && rel != "."
 	})
 }
@@ -495,7 +497,7 @@ func underAny(path string, dirs []string) bool {
 // an import with --overwrite replaces.
 func printImportOverwrites(w io.Writer, entries []importPreviewEntry) {
 	for _, e := range entries {
-		_, _ = fmt.Fprintf(w, "  ! replaces %s, which holds different content (%s)\n", printableArg(e.path), strings.Join(e.sources, ", "))
+		_, _ = fmt.Fprintf(w, "  ! replaces %s, which holds different content (%s)\n", term.Printable(e.path), strings.Join(e.sources, ", "))
 	}
 }
 

@@ -11,14 +11,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 )
 
-func resolveImportSource(path string) (string, error) {
-	return config.ResolveSourceAlias(path)
-}
-
 func resolveImportSourceExisting(path string) string {
 	rest := ""
 	for p := path; ; p = filepath.Dir(p) {
-		resolved, err := resolveImportSource(p)
+		resolved, err := config.ResolveSourceAlias(p)
 		if err == nil {
 			return filepath.Join(resolved, rest)
 		}

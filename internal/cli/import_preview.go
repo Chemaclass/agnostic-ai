@@ -20,6 +20,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/builtins"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
@@ -151,9 +152,9 @@ func printImportPlan(w io.Writer, p importPreview) {
 		switch {
 		case e.status() == "unchanged":
 		case e.overwrites && !p.overwrite:
-			_, _ = fmt.Fprintf(w, "  would replace %s (needs --overwrite)\n", printableArg(filepath.FromSlash(e.path)))
+			_, _ = fmt.Fprintf(w, "  would replace %s (needs --overwrite)\n", term.Printable(filepath.FromSlash(e.path)))
 		default:
-			_, _ = fmt.Fprintf(w, "  would write %s\n", printableArg(filepath.FromSlash(e.path)))
+			_, _ = fmt.Fprintf(w, "  would write %s\n", term.Printable(filepath.FromSlash(e.path)))
 		}
 	}
 	if len(blocked) > 0 {
@@ -530,7 +531,7 @@ func buildImportPreview(project, shadow string, rec *importRecorder) (importPrev
 			// by an absolute path, which the real run finds by its folder,
 			// and from a path it is not below, before the relative key.
 			sums[filepath.ToSlash(copied)] = sum
-			if rel, ok := pathBelow(shadow, copied); ok && !isBelow(project, filepath.FromSlash(path)) {
+			if rel, ok := filealias.PathBelow(shadow, copied); ok && !isBelow(project, filepath.FromSlash(path)) {
 				sums[filepath.ToSlash(rel)] = sum
 			}
 		}
@@ -602,7 +603,7 @@ func linksOutOf(project, file string) bool {
 	if err != nil {
 		return false
 	}
-	if _, inside := pathBelow(projectAbs, abs); !inside {
+	if _, inside := filealias.PathBelow(projectAbs, abs); !inside {
 		return false
 	}
 	real, err := filepath.EvalSymlinks(abs)
@@ -613,11 +614,11 @@ func linksOutOf(project, file string) bool {
 	if err != nil {
 		return false
 	}
-	realRel, inside := pathBelow(realProject, real)
+	realRel, inside := filealias.PathBelow(realProject, real)
 	if !inside {
 		return true
 	}
-	rel, _ := pathBelow(projectAbs, abs)
+	rel, _ := filealias.PathBelow(projectAbs, abs)
 	return realRel != rel && config.CheckIgnoredInclude(file) != nil
 }
 
@@ -693,7 +694,7 @@ func printImportPreview(w io.Writer, p importPreview) {
 			// A real run stops on this one instead of changing it.
 			status = "replace"
 		}
-		_, _ = fmt.Fprintf(w, "  %-9s %s  (%s)\n", status, printableArg(e.path), strings.Join(e.sources, ", "))
+		_, _ = fmt.Fprintf(w, "  %-9s %s  (%s)\n", status, term.Printable(e.path), strings.Join(e.sources, ", "))
 	}
 	for _, e := range p.entries {
 		if !e.conflict {
@@ -701,7 +702,7 @@ func printImportPreview(w io.Writer, p importPreview) {
 		}
 		conflicts++
 		_, _ = fmt.Fprintf(w, "  ! conflict %s: %s propose different content; %s (last) is kept\n",
-			printableArg(e.path), strings.Join(e.sources, ", "), e.winner)
+			term.Printable(e.path), strings.Join(e.sources, ", "), e.winner)
 	}
 	if p.overwrite {
 		printImportOverwrites(w, p.overwrites())
@@ -725,7 +726,7 @@ func printImportPreview(w io.Writer, p importPreview) {
 // importPreviewDiff renders one destination's change. Binary content
 // gets a size line instead of a diff.
 func importPreviewDiff(e importPreviewEntry) string {
-	name := printableArg(e.path)
+	name := term.Printable(e.path)
 	if !e.linked && (isBinary(e.before) || isBinary(e.after)) {
 		return fmt.Sprintf("binary %s: %d -> %d bytes\n", name, len(e.before), len(e.after))
 	}
@@ -833,7 +834,7 @@ func (m *previewModes) apply() error {
 
 // copyImportPreviewTree keeps linked directories in the same shadow tree.
 func copyImportPreviewTree(src, dst string, tree importTree, keep previewKeep) (previewCopy, error) {
-	root, err := resolveImportSource(src)
+	root, err := config.ResolveSourceAlias(src)
 	if err != nil {
 		return previewCopy{}, fmt.Errorf("%s: %w", src, err)
 	}
@@ -880,9 +881,9 @@ func importPreviewKeeps(project string) previewKeep {
 			return ""
 		}
 		if filepath.IsAbs(p) {
-			rel, inside := pathBelow(projectAbs, p)
+			rel, inside := filealias.PathBelow(projectAbs, p)
 			if !inside {
-				rel, inside = pathBelow(resolveImportSourceExisting(projectAbs), resolveImportSourceExisting(p))
+				rel, inside = filealias.PathBelow(resolveImportSourceExisting(projectAbs), resolveImportSourceExisting(p))
 			}
 			if !inside {
 				return ""
@@ -1157,7 +1158,7 @@ func newImportSourceAlias(parent, target string) (string, error) {
 func (dirs previewDirectoryCopies) shadow(path string) (string, bool) {
 	for root := path; ; root = filepath.Dir(root) {
 		if copied, ok := dirs[root]; ok {
-			rel, inside := pathBelow(root, path)
+			rel, inside := filealias.PathBelow(root, path)
 			return filepath.Join(copied, rel), inside
 		}
 		if filepath.Dir(root) == root {
@@ -1557,7 +1558,7 @@ func (c previewCopier) noteOutside(target string) {
 
 // copySymlink rebases links into the shadow tree and shares copied directories.
 func (c previewCopier) copySymlink(link, target string, original fs.FileInfo) error {
-	resolved, err := resolveImportSource(link)
+	resolved, err := config.ResolveSourceAlias(link)
 	if err != nil {
 		return c.copyDanglingLink(link, target)
 	}
@@ -1677,7 +1678,7 @@ func (c previewCopier) copyDanglingLink(link, target string) error {
 		raw = into
 	} else if filepath.IsAbs(raw) {
 		return c.linkToNothing(link, target)
-	} else if _, inside := pathBelow(c.dstRoot, filepath.Join(filepath.Dir(target), raw)); !inside {
+	} else if _, inside := filealias.PathBelow(c.dstRoot, filepath.Join(filepath.Dir(target), raw)); !inside {
 		return c.linkToNothing(link, target)
 	}
 	if err := os.Symlink(raw, target); err != nil {
@@ -1699,7 +1700,7 @@ func (c previewCopier) danglingEndInCopy(link, target string) (string, bool) {
 	if real, err := filepath.EvalSymlinks(root); err == nil {
 		root = real
 	}
-	rel, inside := pathBelow(root, end)
+	rel, inside := filealias.PathBelow(root, end)
 	if !inside || rel == "." {
 		return "", false
 	}
@@ -1822,7 +1823,7 @@ func removeImportPreviewDir(dir string) {
 
 func (c previewCopier) excludes(path string) bool {
 	return slices.ContainsFunc(c.excluded, func(base string) bool {
-		_, inside := pathBelow(base, path)
+		_, inside := filealias.PathBelow(base, path)
 		return inside
 	})
 }
@@ -1873,10 +1874,10 @@ const previewLinkedFoldersDir = ".agnostic-ai-preview-linked-folders"
 // write in the copy may reach (see atomicfile.GuardWritesOutside).
 func (c previewCopier) writtenThrough(rel, resolved string) bool {
 	for _, source := range c.keep.outsideSources {
-		if _, in := pathBelow(source, resolved); in {
+		if _, in := filealias.PathBelow(source, resolved); in {
 			return true
 		}
-		if _, in := pathBelow(resolved, source); in {
+		if _, in := filealias.PathBelow(resolved, source); in {
 			return true
 		}
 	}

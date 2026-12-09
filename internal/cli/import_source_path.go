@@ -13,6 +13,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
 type importSourceCopy struct {
@@ -35,7 +36,7 @@ func importPreviewSourcePath(path string) string {
 		return path
 	}
 	for _, copy := range importSourceCopies {
-		if rel, ok := pathBelow(copy.original, path); ok {
+		if rel, ok := filealias.PathBelow(copy.original, path); ok {
 			return filepath.Join(copy.shadow, rel)
 		}
 	}
@@ -59,7 +60,7 @@ func importProjectSourcePath(root, path string) (string, string, bool) {
 			break
 		}
 	}
-	rel, inside := pathBelow(physical, resolveImportSourceExisting(path))
+	rel, inside := filealias.PathBelow(physical, resolveImportSourceExisting(path))
 	if !inside || config.UnsafeProjectPath(rel) {
 		return "", "", false
 	}
@@ -76,7 +77,7 @@ func importOriginalSourcePath(path string) string {
 		return path
 	}
 	for _, copy := range importSourceCopies {
-		if rel, ok := pathBelow(copy.shadow, abs); ok {
+		if rel, ok := filealias.PathBelow(copy.shadow, abs); ok {
 			return filepath.Join(copy.original, rel)
 		}
 	}
@@ -140,10 +141,10 @@ func outsideRelativeImportSourceDirs(cfg *config.Config, project string) (base s
 // covers dir.
 func coveredImportSourceTarget(copies []importSourceCopy, dir, physical, previewRoot string) (string, error) {
 	for _, copy := range copies {
-		if rel, nested := pathBelow(copy.original, dir); nested {
+		if rel, nested := filealias.PathBelow(copy.original, dir); nested {
 			return filepath.Join(copy.shadow, rel), nil
 		}
-		if rel, alias := pathBelow(copy.physical, physical); alias {
+		if rel, alias := filealias.PathBelow(copy.physical, physical); alias {
 			return newImportSourceAlias(previewRoot, filepath.Join(copy.shadow, rel))
 		}
 	}
@@ -194,7 +195,7 @@ func copyImportAbsoluteSources(project, shadow, previewRoot string, copied previ
 		if source.fixed != "" {
 			// An earlier copy may already hold it there.
 			held := slices.ContainsFunc(copies, func(c importSourceCopy) bool {
-				rel, inside := pathBelow(c.original, dir)
+				rel, inside := filealias.PathBelow(c.original, dir)
 				return inside && filepath.Join(c.shadow, rel) == target
 			})
 			_, statErr := os.Lstat(target)
@@ -207,7 +208,7 @@ func copyImportAbsoluteSources(project, shadow, previewRoot string, copied previ
 			if reused, ok := copied.dirs.shadow(physical); ok {
 				_, exists := copied.dirs[physical]
 				if _, statErr := os.Stat(physical); exists || errors.Is(statErr, fs.ErrNotExist) {
-					if rel, inside := pathBelow(projectPhysical, physical); inside && reused == filepath.Join(shadow, rel) {
+					if rel, inside := filealias.PathBelow(projectPhysical, physical); inside && reused == filepath.Join(shadow, rel) {
 						target = reused
 					} else {
 						target, err = newImportSourceAlias(previewRoot, reused)
@@ -220,7 +221,7 @@ func copyImportAbsoluteSources(project, shadow, previewRoot string, copied previ
 
 			copyAncestor := false
 			if target == "" {
-				if rel, ancestor := pathBelow(physical, projectPhysical); ancestor {
+				if rel, ancestor := filealias.PathBelow(physical, projectPhysical); ancestor {
 					target = shadow
 					for p := rel; p != "."; p = filepath.Dir(p) {
 						target = filepath.Dir(target)
@@ -269,10 +270,10 @@ func importSourceCopyPath(path string) string {
 		if c.project {
 			continue
 		}
-		if rel, inside := pathBelow(c.original, path); inside {
+		if rel, inside := filealias.PathBelow(c.original, path); inside {
 			return filepath.Join(c.shadow, rel)
 		}
-		if rel, inside := pathBelow(c.physical, physical); inside {
+		if rel, inside := filealias.PathBelow(c.physical, physical); inside {
 			return filepath.Join(c.shadow, rel)
 		}
 	}
@@ -296,7 +297,7 @@ func retainedImportCopies(copies []importSourceCopy, target, shadow, projectPhys
 }
 
 func isBelow(base, path string) bool {
-	_, inside := pathBelow(base, path)
+	_, inside := filealias.PathBelow(base, path)
 	return inside
 }
 
@@ -309,10 +310,10 @@ func importSourceRelativePath(root, source string) string {
 	if err != nil {
 		return ""
 	}
-	if rel, inside := pathBelow(base, path); inside {
+	if rel, inside := filealias.PathBelow(base, path); inside {
 		return filepath.ToSlash(rel)
 	}
-	if rel, inside := pathBelow(resolveImportSourceExisting(base), resolveImportSourceExisting(path)); inside {
+	if rel, inside := filealias.PathBelow(resolveImportSourceExisting(base), resolveImportSourceExisting(path)); inside {
 		return filepath.ToSlash(rel)
 	}
 	return ""
@@ -330,7 +331,7 @@ func importPreviewProjectPath(project, previewRoot string) string {
 			continue
 		}
 		dir := resolveImportSourceExisting(source)
-		if _, inside := pathBelow(dir, physical); inside && len(dir) < len(ancestor) {
+		if _, inside := filealias.PathBelow(dir, physical); inside && len(dir) < len(ancestor) {
 			ancestor = dir
 		}
 	}
