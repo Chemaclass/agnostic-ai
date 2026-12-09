@@ -525,7 +525,7 @@ func committedOutputs(cfg *config.Config, b spec.Bundle, targets []string) (map[
 			committed[n] = struct{}{}
 		}
 	}
-	sess := adapters.NewPredictingSession()
+	sess := newProjectPredictingSession()
 	for _, t := range targets {
 		adapter, err := adapters.Resolve(t)
 		if err != nil {

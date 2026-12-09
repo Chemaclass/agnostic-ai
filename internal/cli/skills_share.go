@@ -256,7 +256,7 @@ func (st *sharedSkillsState) reconcile(prior []string, previous syncStateFile, d
 	if dryRun {
 		return nil, nil
 	}
-	sess := adapters.NewSession(collectors...)
+	sess := newProjectSession(collectors...)
 	sess.SetProjectRoot(".")
 	sess.StartTransaction()
 	keep := map[string]string{}

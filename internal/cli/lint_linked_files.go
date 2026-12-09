@@ -58,7 +58,7 @@ func lintLinkedFiles(cfg *config.Config, targets []string, b spec.Bundle) []lint
 		if err != nil {
 			continue
 		}
-		_, err = captureAdapterFiles(adapters.NewSession(adapters.DiscardNotes), adapter, b, cfg)
+		_, err = captureAdapterFiles(newProjectSession(adapters.DiscardNotes), adapter, b, cfg)
 		add(err)
 	}
 	return out

@@ -569,8 +569,6 @@ func TestEmit_KeepsPermissionRuleTheUserWroteWhenSpecDropsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	var prior []emit.MergedKey
-	emit.PriorMergedKeys = func(string) []emit.MergedKey { return prior }
-	t.Cleanup(func() { emit.PriorMergedKeys = nil })
 	sess := emit.NewSession()
 	sess.StartDetailedRecording()
 	settings := spec.NewBundle([]spec.Entry{{Kind: spec.KindSettings, Name: "permissions", Meta: map[string]any{"permissions": map[string]any{"allow": []any{"Bash(ls)", "Bash(pwd)"}}}}})

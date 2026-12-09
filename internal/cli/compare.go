@@ -207,11 +207,15 @@ func checkCompareTargets(targets []string) error {
 // the prior-state hooks, so the state file is read once and held: read
 // per emit, it made the command quadratic in the spec count.
 func compareTargets(cfg *config.Config, b spec.Bundle, targets []string) (compareOutput, error) {
-	defer holdStateFile(".")()
-	return compareEntriesAcross(cfg, b, targets)
+	return compareTargetsWithLedger(cfg, b, targets, projectLedger{})
 }
 
-func compareEntriesAcross(cfg *config.Config, b spec.Bundle, targets []string) (compareOutput, error) {
+func compareTargetsWithLedger(cfg *config.Config, b spec.Bundle, targets []string, prior adapters.PriorLedger) (compareOutput, error) {
+	defer holdStateFile(".")()
+	return compareEntriesAcross(cfg, b, targets, prior)
+}
+
+func compareEntriesAcross(cfg *config.Config, b spec.Bundle, targets []string, prior adapters.PriorLedger) (compareOutput, error) {
 	view := *cfg
 	view.OnUnsupported = "warn"
 
@@ -236,9 +240,9 @@ func compareEntriesAcross(cfg *config.Config, b spec.Bundle, targets []string) (
 			var notes []compareNote
 			var err error
 			if e.Kind == spec.KindSettings {
-				results, err = classifyPermissions(&view, b.Settings, e, fields, t, permissionBaselines)
+				results, err = classifyPermissions(&view, b.Settings, e, fields, t, permissionBaselines, prior)
 			} else {
-				results, notes, err = classifyEntry(&view, e, fields, t)
+				results, notes, err = classifyEntry(&view, e, fields, t, prior)
 			}
 			if err != nil {
 				return compareOutput{}, adapters.TargetError(t, err)
@@ -355,7 +359,7 @@ func comparedFields(e spec.Entry, targets []string) []string {
 // e. It emits e alone, then e minus one field at a time, and reads the
 // difference together with the coverage notes the adapter raised. The
 // adapters stay the only source of truth: no capability table here.
-func classifyEntry(cfg *config.Config, e spec.Entry, fields []string, target string) (map[string]compareResult, []compareNote, error) {
+func classifyEntry(cfg *config.Config, e spec.Entry, fields []string, target string, prior adapters.PriorLedger) (map[string]compareResult, []compareNote, error) {
 	results := make(map[string]compareResult, len(fields))
 	fill := func(r compareResult) {
 		r.Target = target
@@ -377,7 +381,7 @@ func classifyEntry(cfg *config.Config, e spec.Entry, fields []string, target str
 		return results, nil, nil
 	}
 	adapter, _ := adapters.Get(target)
-	base, notes, omitted, err := captureEntry(adapter, cfg, target, e)
+	base, notes, omitted, err := captureEntry(adapter, cfg, target, e, prior)
 	if err != nil {
 		if e.Kind == spec.KindMCP {
 			return nil, nil, compareMCPError{path: src, err: err}
@@ -385,7 +389,7 @@ func classifyEntry(cfg *config.Config, e spec.Entry, fields []string, target str
 		return nil, nil, err
 	}
 	if e.Kind == spec.KindMCP {
-		return classifyMCPEntry(cfg, e, fields, target, adapter, base, notes, omitted)
+		return classifyMCPEntry(cfg, e, fields, target, adapter, base, notes, omitted, prior)
 	}
 	if e.Kind == spec.KindHook {
 		if _, reason := e.NativeHook(target); reason != "" {
@@ -427,7 +431,7 @@ func classifyEntry(cfg *config.Config, e spec.Entry, fields []string, target str
 		if e.Kind == spec.KindHook && f == "command" {
 			projection = compareHookCommandVariant(e, target)
 		}
-		variant, _, _, err := captureEntry(adapter, cfg, target, projection)
+		variant, _, _, err := captureEntry(adapter, cfg, target, projection, prior)
 		if err != nil {
 			r.Status = statusUnknown
 			r.Reason = "cannot emit the spec without this field: " + err.Error()
@@ -484,10 +488,12 @@ func noOutputResult(notes []adapters.Note, kind spec.Kind, target string) compar
 
 // captureEntry emits e alone the way `render` does, adapter output plus
 // any entry-point rule block, and returns the notes raised meanwhile.
-func captureEntry(a adapters.Adapter, cfg *config.Config, target string, e spec.Entry) ([]adapters.CapturedFile, []adapters.Note, bool, error) {
+func captureEntry(a adapters.Adapter, cfg *config.Config, target string, e spec.Entry, prior adapters.PriorLedger) ([]adapters.CapturedFile, []adapters.Note, bool, error) {
 	single := singleEntryBundle(e)
 	notes := adapters.NewNotes(io.Discard)
-	files, err := captureEmit(a, single, cfg, notes)
+	sess := adapters.NewSession(notes)
+	sess.SetPriorLedger(prior)
+	files, err := captureEmitSession(sess, a, single, cfg)
 	if err != nil {
 		return nil, nil, false, err
 	}

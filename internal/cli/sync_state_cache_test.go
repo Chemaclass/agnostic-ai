@@ -11,6 +11,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -211,8 +212,19 @@ func TestHoldCaptureState_BorrowsOwnerAndIsolationMasksIt(t *testing.T) {
 	}
 }
 
-func restorePriorMergedKeys() {
-	adapters.SetPriorMergedKeys(func(path string) []adapters.MergedKey { return slices.Clone(priorStateFile().Merged[path].Keys) })
+func observePriorMergedKeys(t *testing.T, observe func(string) []adapters.MergedKey) {
+	t.Helper()
+	prior := projectLedger{}
+	counted := adapters.PriorLedgerFuncs{
+		Keys: observe, Created: prior.MergedCreated, Recorded: prior.MergedRecorded, Sum: prior.OutputSum,
+	}
+	original := emitAdapter
+	emitAdapter = func(sess *adapters.Session, a adapters.Adapter, b spec.Bundle, cfg *config.Config, dryRun bool) error {
+		sess.SetPriorLedger(counted)
+		defer sess.SetPriorLedger(prior)
+		return original(sess, a, b, cfg, dryRun)
+	}
+	t.Cleanup(func() { emitAdapter = original })
 }
 
 func TestCapturePhases_ReuseLoadedLedgerForActualCallbacks(t *testing.T) {
@@ -231,7 +243,7 @@ func TestCapturePhases_ReuseLoadedLedgerForActualCallbacks(t *testing.T) {
 				t.Fatal(err)
 			}
 			var seen []string
-			adapters.SetPriorMergedKeys(func(path string) []adapters.MergedKey {
+			observePriorMergedKeys(t, func(path string) []adapters.MergedKey {
 				current := priorStateFile()
 				seen = append(seen, current.OutputSums["probe"])
 				if len(seen) == 1 {
@@ -239,7 +251,6 @@ func TestCapturePhases_ReuseLoadedLedgerForActualCallbacks(t *testing.T) {
 				}
 				return slices.Clone(current.Merged[path].Keys)
 			})
-			defer restorePriorMergedKeys()
 			if mode == "status" {
 				_, _, err = statusDrift(cfg, b, readLedger("."))
 			} else {
@@ -357,7 +368,7 @@ func TestCapturePhases_ReleaseBeforeDeferredHistory(t *testing.T) {
 				t.Fatal(err)
 			}
 			called := false
-			adapters.SetPriorMergedKeys(func(path string) []adapters.MergedKey {
+			observePriorMergedKeys(t, func(path string) []adapters.MergedKey {
 				cwd, err := os.Getwd()
 				if err != nil {
 					t.Fatal(err)
@@ -374,7 +385,6 @@ func TestCapturePhases_ReleaseBeforeDeferredHistory(t *testing.T) {
 				}
 				return slices.Clone(priorStateFile().Merged[path].Keys)
 			})
-			defer restorePriorMergedKeys()
 			if mode == "status" {
 				_, _, err = statusDrift(cfg, b, readLedger("."))
 			} else {

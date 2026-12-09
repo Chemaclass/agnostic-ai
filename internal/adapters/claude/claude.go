@@ -446,7 +446,7 @@ func writeSettings(sess *emit.Session, hooks, settings, mcps []spec.Entry, dir s
 	case overlay == nil:
 		// Merging into the file on disk: keep the hook entries sync did
 		// not write, and claim only its own (#1858).
-		hookClaims, err := mergeHooksInto(doc, path, hooks, sess.Notes())
+		hookClaims, err := mergeHooksInto(sess, doc, path, hooks)
 		if err != nil {
 			return err
 		}
@@ -1015,8 +1015,8 @@ const userMCPDisabledReason = "a disabled server is left out of ~/.claude.json, 
 // mergeHooksInto sets doc's `hooks` to the entries on disk sync did not
 // write plus the ones hooks plan, per event, and returns the claims on
 // sync's own entries. A new event lands in the captured import order.
-func mergeHooksInto(doc *emit.OrderedJSON, path string, hooks []spec.Entry, collectors ...*emit.Notes) ([]emit.MergedKey, error) {
-	notes := emit.FirstNotes(collectors)
+func mergeHooksInto(sess *emit.Session, doc *emit.OrderedJSON, path string, hooks []spec.Entry) ([]emit.MergedKey, error) {
+	notes := sess.Notes()
 	order := loadCapturedHookOrder()
 	var planned map[string][]any
 	var plannedOrder []string
@@ -1039,7 +1039,7 @@ func mergeHooksInto(doc *emit.OrderedJSON, path string, hooks []spec.Entry, coll
 			return nil, nil
 		}
 	}
-	merged, claims := emit.MergeOwnedLists(path, []string{"hooks"}, onDisk, planned)
+	merged, claims := sess.MergeOwnedLists(path, []string{"hooks"}, onDisk, planned)
 	if len(merged) == 0 {
 		doc.Delete("hooks")
 		return nil, nil

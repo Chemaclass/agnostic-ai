@@ -274,7 +274,7 @@ func mergeAdditionalDirectories(sess *emit.Session, keys map[string]any, cfg *co
 			return false, err
 		}
 		// A folder the user listed first stays theirs.
-		store := emit.WithoutUserItems(path, []string{"permissions", "additionalDirectories"}, existing, []any{filepath.ToSlash(dir)})
+		store := sess.WithoutUserItems(path, []string{"permissions", "additionalDirectories"}, existing, []any{filepath.ToSlash(dir)})
 		if len(store) > 0 && !slices.Contains(planned, store[0]) {
 			planned = append(planned, store[0])
 		}
@@ -284,19 +284,19 @@ func mergeAdditionalDirectories(sess *emit.Session, keys map[string]any, cfg *co
 		return false, err
 	}
 	if dir != "" {
-		store := emit.WithoutUserItems(path, []string{"permissions", "additionalDirectories"}, existing, []any{dir})
+		store := sess.WithoutUserItems(path, []string{"permissions", "additionalDirectories"}, existing, []any{dir})
 		if len(store) > 0 && !slices.Contains(planned, store[0]) {
 			planned = append(planned, store[0])
 		}
 	}
-	if len(planned) == 0 && len(emit.PriorClaimedItems(path, []string{"permissions", "additionalDirectories"})) == 0 {
+	if len(planned) == 0 && len(sess.PriorClaimedItems(path, []string{"permissions", "additionalDirectories"})) == 0 {
 		return false, nil
 	}
 	if len(planned) == 0 && len(existing) == 0 {
 		return false, nil
 	}
 	grantOnly := len(planned) == 0 && permissions == nil
-	merged, claims := emit.MergeOwnedLists(path, []string{"permissions"},
+	merged, claims := sess.MergeOwnedLists(path, []string{"permissions"},
 		map[string][]any{"additionalDirectories": existing},
 		map[string][]any{"additionalDirectories": planned})
 	if permissions == nil {

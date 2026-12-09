@@ -37,26 +37,6 @@ func MergeEntriesOf(keys map[string]any, key string) {
 	}
 }
 
-// PriorMergedKeys returns the values the last sync recorded for path in
-// its ledger. The CLI sets it; nil means no record, as on a first sync.
-var PriorMergedKeys func(path string) []MergedKey
-
-// PriorMergedCreated reports whether sync created the merged file at
-// path. The CLI sets it from the ledger.
-var PriorMergedCreated func(path string) bool
-
-// PriorMergedRecorded reports whether the last sync recorded the file at
-// path as a merged write, even with no value of its own claimed in it.
-// The CLI sets it from the ledger.
-var PriorMergedRecorded func(path string) bool
-
-func priorMergedKeys(path string) []MergedKey {
-	if PriorMergedKeys == nil {
-		return nil
-	}
-	return PriorMergedKeys(path)
-}
-
 // priorClaim returns the prior claim on keyPath.
 func priorClaim(prior []MergedKey, keyPath []string) (MergedKey, bool) {
 	i := slices.IndexFunc(prior, func(k MergedKey) bool { return slices.Equal(k.Path, keyPath) })
@@ -80,7 +60,7 @@ func unchangedSince(prior []MergedKey, keyPath []string, raw json.RawMessage) bo
 // user wrote is noted. An entry JSON cannot encode, such as one holding a
 // YAML .nan, fails the merge instead of being left out.
 func (s *Session) mergeJSONEntries(path string, doc *OrderedJSON, key string, incoming entriesJSONValue) (*OrderedJSON, [][]string, error) {
-	prior := priorMergedKeys(path)
+	prior := s.prior().MergedKeys(path)
 	entries := incoming.entries
 	merged := NewOrderedJSON()
 	raw, found := doc.Get(key)
@@ -135,7 +115,7 @@ func (s *Session) MergeJSONEntriesInto(path string, doc *OrderedJSON, key string
 				s.Notes().Warnf("%s: %s from config replaces the value already there\n", path, key)
 			}
 		} else if !s.IsCapturing() {
-			prior := priorMergedKeys(path)
+			prior := s.prior().MergedKeys(path)
 			_, wholeClaim := priorClaim(prior, []string{key})
 			for name, value := range entries {
 				entryRaw, found := object[name]
@@ -170,7 +150,7 @@ func sameJSONValue(raw json.RawMessage, value any) bool {
 // DropRetiredMergedParents removes unchanged retired parents before current values merge into them.
 func (s *Session) DropRetiredMergedParents(path string, doc *OrderedJSON, claimed []MergedKey, produced [][]string) [][]string {
 	var released [][]string
-	priorKeys := priorMergedKeys(path)
+	priorKeys := s.prior().MergedKeys(path)
 	for _, prior := range priorKeys {
 		if len(prior.Path) == 0 || prior.Items != nil {
 			continue
@@ -211,7 +191,7 @@ func (s *Session) DropStaleMergedKeys(path string, doc *OrderedJSON, claimed []M
 // claim: deleting it would take the current value with it.
 func (s *Session) dropStaleClaims(path string, doc *OrderedJSON, settled, overlapsClaim func([]string) bool) [][]string {
 	var dropped [][]string
-	for _, claim := range priorMergedKeys(path) {
+	for _, claim := range s.prior().MergedKeys(path) {
 		if len(claim.Path) == 0 || settled(claim.Path) {
 			continue
 		}
@@ -244,16 +224,16 @@ func isPathPrefix(prefix, path []string) bool {
 // PriorClaimedItems returns the sums of the list entries the last sync
 // claimed at keyPath in the merged file at path, one by one or within a
 // list it claimed whole.
-func PriorClaimedItems(path string, keyPath []string) []string {
-	claim, _ := priorClaim(priorMergedKeys(path), keyPath)
+func (s *Session) PriorClaimedItems(path string, keyPath []string) []string {
+	claim, _ := priorClaim(s.prior().MergedKeys(path), keyPath)
 	return append(slices.Clone(claim.Items), claim.Within...)
 }
 
 // StillClaimedItems returns the items the prior claim on keyPath in the
 // file at path already holds, so a merge that claims only what it adds
 // keeps them sync's.
-func StillClaimedItems(path string, keyPath []string, items []string) []string {
-	prior := PriorClaimedItems(path, keyPath)
+func (s *Session) StillClaimedItems(path string, keyPath []string, items []string) []string {
+	prior := s.PriorClaimedItems(path, keyPath)
 	var kept []string
 	for _, item := range items {
 		if slices.Contains(prior, ContentSum(item)) {

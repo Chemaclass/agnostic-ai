@@ -33,10 +33,10 @@ func emitAutoMemoryDirectory(sess *emit.Session, dir string, cfg *config.Config,
 	existing, _ := sess.ExistingJSONObject(path, "permissions", dryRun)["additionalDirectories"].([]any)
 	var planned []any
 	if handoff != "" {
-		planned = emit.WithoutUserItems(path, []string{"permissions", "additionalDirectories"}, existing, []any{handoff})
+		planned = sess.WithoutUserItems(path, []string{"permissions", "additionalDirectories"}, existing, []any{handoff})
 	}
-	if handoff != "" || len(emit.PriorClaimedItems(path, []string{"permissions", "additionalDirectories"})) > 0 {
-		merged, claims := emit.MergeOwnedLists(path, []string{"permissions"}, map[string][]any{"additionalDirectories": existing}, map[string][]any{"additionalDirectories": planned})
+	if handoff != "" || len(sess.PriorClaimedItems(path, []string{"permissions", "additionalDirectories"})) > 0 {
+		merged, claims := sess.MergeOwnedLists(path, []string{"permissions"}, map[string][]any{"additionalDirectories": existing}, map[string][]any{"additionalDirectories": planned})
 		list := merged["additionalDirectories"]
 		value := emit.CarriedJSONValue(list)
 		if len(claims["additionalDirectories"]) > 0 {
@@ -55,10 +55,10 @@ func emitAutoMemoryDirectory(sess *emit.Session, dir string, cfg *config.Config,
 		return sess.MergeJSONFileNested(path, keys, []string{"permissions"}, dryRun)
 	}
 	if !slices.Contains(cfg.Builtins, emit.MemoryBuiltin) {
-		noteDroppedAutoMemory(path, sess.Notes())
+		noteDroppedAutoMemory(sess, path)
 		return flush()
 	}
-	owned := emit.ClaimsKey(path, autoMemoryDirectoryKey)
+	owned := sess.ClaimsKey(path, autoMemoryDirectoryKey)
 	if sess.HasJSONKey(path, autoMemoryDirectoryKey, dryRun) && !owned {
 		return flush()
 	}
@@ -99,12 +99,12 @@ func AutoMemoryGitExclusion(dir string) string {
 	return "**/" + filepath.ToSlash(filepath.Join(dir, "settings.local.json"))
 }
 
-func AutoMemoryLoadsPersonalIndex(cfg *config.Config) (bool, error) {
-	dir, err := New().NativePersonalMemoryDir(cfg, ".")
+func AutoMemoryLoadsPersonalIndex(sess *emit.Session, cfg *config.Config) (bool, error) {
+	dir, err := New().NativePersonalMemoryDir(sess, cfg, ".")
 	return dir != "", err
 }
 
-func (Adapter) NativePersonalMemoryDir(cfg *config.Config, root string) (string, error) {
+func (Adapter) NativePersonalMemoryDir(sess *emit.Session, cfg *config.Config, root string) (string, error) {
 	if !slices.Contains(cfg.Builtins, emit.MemoryBuiltin) {
 		return "", nil
 	}
@@ -137,7 +137,7 @@ func (Adapter) NativePersonalMemoryDir(cfg *config.Config, root string) (string,
 	directorySource := mainSettings
 	if value == nil {
 		directorySource = settingsPath
-		if !cfg.IsUnmanaged(path) && (own.directory == nil || emit.ClaimsKey(path, autoMemoryDirectoryKey)) {
+		if !cfg.IsUnmanaged(path) && (own.directory == nil || sess.ClaimsKey(path, autoMemoryDirectoryKey)) {
 			if autoMemoryDirectoryBlocked(scopes, directorySource) {
 				return "", nil
 			}
@@ -350,9 +350,9 @@ func mainWorktreeRedirectsAutoMemory(root, dir string) bool {
 // noteDroppedAutoMemory names, on the sync that drops the key with the
 // memory built-in, the facts Claude Code stops reading from the store the
 // key named. A later sync no longer claims the key and stays quiet.
-func noteDroppedAutoMemory(path string, collectors ...*emit.Notes) {
-	notes := emit.FirstNotes(collectors)
-	if !emit.ClaimsKey(path, autoMemoryDirectoryKey) {
+func noteDroppedAutoMemory(sess *emit.Session, path string) {
+	notes := sess.Notes()
+	if !sess.ClaimsKey(path, autoMemoryDirectoryKey) {
 		return
 	}
 	data, err := os.ReadFile(path)

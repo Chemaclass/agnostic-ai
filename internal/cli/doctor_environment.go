@@ -147,7 +147,7 @@ func describeCloudEnvironments(cfg *config.Config, bundle spec.Bundle, targets [
 		Targets: []cloudEnvironmentTarget{}, ManagedIgnores: cfg.Gitignore.Enabled,
 	}
 	var ignored []string
-	sess := adapters.NewPredictingSession()
+	sess := newProjectPredictingSession()
 	for _, target := range targets {
 		guide, ok := cloudEnvironmentGuides[target]
 		if !ok {

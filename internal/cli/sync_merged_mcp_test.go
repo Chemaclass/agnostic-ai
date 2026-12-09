@@ -96,3 +96,33 @@ func TestSync_SpecServerReplacingUserServerIsNoted(t *testing.T) {
 		t.Errorf("no note about the replaced server:\n%s", warned.String())
 	}
 }
+
+func TestSyncCheck_MatchesSyncForPriorMCPClaims(t *testing.T) {
+	const settings = ".gemini/settings.json"
+	testutil.Chdir(t, t.TempDir())
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [gemini]\n")
+	writeFile(t, settings, `{"mcpServers":{"mine":{"command":"my-server"}}}`)
+	writeFile(t, ".agnostic-ai/mcps/kept.yaml", "name: kept\ncommand: kept-server\n")
+	writeFile(t, ".agnostic-ai/mcps/retired.yaml", "name: retired\ncommand: retired-server\n")
+	runSyncOK(t)
+	if len(readStateFile(".").Merged[settings].Keys) == 0 {
+		t.Fatal("sync did not record its MCP claims")
+	}
+
+	removeSpecs(t, ".agnostic-ai/mcps/retired.yaml")
+	captureLogOut(t)
+	diff := runCheck(t, "--diff")
+	if !slices.ContainsFunc(strings.Split(diff, "\n"), func(line string) bool {
+		return strings.HasPrefix(line, "-") && strings.Contains(line, `"retired":`)
+	}) {
+		t.Errorf("check did not predict removal of the prior claim:\n%s", diff)
+	}
+	if got := mcpServerNames(t, settings, "mcpServers"); !slices.Equal(got, []string{"kept", "mine", "retired"}) {
+		t.Errorf("check changed the servers on disk: %v", got)
+	}
+	runSyncOK(t)
+	if got := mcpServerNames(t, settings, "mcpServers"); !slices.Equal(got, []string{"kept", "mine"}) {
+		t.Errorf("sync wrote servers %v, want kept and mine", got)
+	}
+	runSyncOK(t, "--check")
+}

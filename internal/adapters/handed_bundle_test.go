@@ -69,7 +69,7 @@ func TestHandedBundle_LeavesTheNoteBuffersUntouched(t *testing.T) {
 	resetNoteBuffers(t)
 	for _, target := range Names() {
 		a, _ := Get(target)
-		if _, err := HandedBundle(a, noisyBundle(), cfg); err != nil {
+		if _, err := HandedBundle(a, noisyBundle(), cfg, nil); err != nil {
 			t.Logf("%s: %v", target, err)
 		}
 	}

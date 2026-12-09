@@ -139,8 +139,10 @@ func EmitWithProvenance(sess *Session, a Adapter, b spec.Bundle, cfg *config.Con
 // EmitWithProvenance runs on a throwaway session, so validate can predict
 // that check without repeating its rules. The session drops the notes
 // those steps raise, so a prediction leaves nothing for a sync to print.
-func HandedBundle(a Adapter, b spec.Bundle, cfg *config.Config) (spec.Bundle, error) {
-	prepared, _, err := prepareEmit(emit.NewPredictingSession(), a, b, cfg)
+func HandedBundle(a Adapter, b spec.Bundle, cfg *config.Config, prior PriorLedger) (spec.Bundle, error) {
+	sess := emit.NewPredictingSession()
+	sess.SetPriorLedger(prior)
+	prepared, _, err := prepareEmit(sess, a, b, cfg)
 	return prepared, err
 }
 

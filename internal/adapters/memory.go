@@ -84,15 +84,15 @@ func (g GrantedRoots) Has(dir string) bool {
 }
 
 type nativePersonalMemory interface {
-	NativePersonalMemoryDir(cfg *config.Config, root string) (string, error)
+	NativePersonalMemoryDir(sess *Session, cfg *config.Config, root string) (string, error)
 }
 
-func NativePersonalMemoryDirFor(name string, cfg *config.Config, root string) (string, error) {
+func NativePersonalMemoryDirFor(sess *Session, name string, cfg *config.Config, root string) (string, error) {
 	adapter, ok := registry[name].(nativePersonalMemory)
 	if !ok {
 		return "", nil
 	}
-	return adapter.NativePersonalMemoryDir(cfg, root)
+	return adapter.NativePersonalMemoryDir(sess, cfg, root)
 }
 
 // PersonalMemoryDirFor returns the personal store the project files of

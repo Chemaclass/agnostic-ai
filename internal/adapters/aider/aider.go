@@ -123,7 +123,7 @@ func emitConf(sess *emit.Session, confPath, readEntry, model, weakModel string, 
 	doc := readExistingYAML(confPath, dryRun)
 	var claimed []emit.MergedKey
 	var released [][]string
-	prior := emit.PriorClaimedItems(confPath, []string{"read"})
+	prior := sess.PriorClaimedItems(confPath, []string{"read"})
 	addedBySync := func(entry string) bool { return slices.Contains(prior, emit.ContentSum(entry)) }
 	list := toStringList(doc["read"])
 	if kept := slices.DeleteFunc(slices.Clone(list), func(entry string) bool { return entry != readEntry && addedBySync(entry) }); len(kept) < len(list) {

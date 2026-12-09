@@ -28,7 +28,7 @@ func TestEmit_FirstClassObjectsPreserveUserEntriesAndReleaseOwnEntries(t *testin
 	var warnings bytes.Buffer
 	oldWarner := emit.Warner()
 	emit.SetWarner(&warnings)
-	t.Cleanup(func() { emit.SetWarner(oldWarner); emit.PriorMergedKeys = nil })
+	t.Cleanup(func() { emit.SetWarner(oldWarner) })
 	cfg := &config.Config{Outputs: map[string]config.Output{"claude": {Settings: &config.ClaudeSettings{
 		Model: "model", Env: map[string]string{"FOO": "new"}, EnabledPlugins: map[string]bool{"ours": true},
 		Attribution: &config.ClaudeAttribution{Commit: new("ours")}, StatusLine: &config.ClaudeStatusLine{Command: "ours"},
@@ -83,9 +83,10 @@ func TestEmit_FirstClassObjectsPreserveUserEntriesAndReleaseOwnEntries(t *testin
 	if !strings.Contains(warnings.String(), "FOO") {
 		t.Errorf("missing warning for overwritten user value: %s", warnings.String())
 	}
-	emit.PriorMergedKeys = func(string) []emit.MergedKey { return prior }
+	sess = emit.NewSession()
+	sess.SetPriorLedger(emit.PriorLedgerFuncs{Keys: func(string) []emit.MergedKey { return prior }})
 	cfg.Outputs["claude"] = config.Output{Settings: &config.ClaudeSettings{Model: "model"}}
-	if err := writeSettings(emit.NewSession(), nil, nil, nil, ".claude", cfg, false); err != nil {
+	if err := writeSettings(sess, nil, nil, nil, ".claude", cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	check(false)

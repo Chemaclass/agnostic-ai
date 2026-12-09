@@ -52,7 +52,7 @@ func mergeNativeMCP(sess *emit.Session, keys map[string]any, path string, dryRun
 	if existing == nil {
 		existing = emit.NewOrderedJSON()
 	}
-	for _, name := range emit.PriorClaimedEntries(path, []string{"mcp", "servers"}) {
+	for _, name := range sess.PriorClaimedEntries(path, []string{"mcp", "servers"}) {
 		if _, wanted := servers[name]; !wanted && sess.ClaimsUnchangedValue(path, dryRun, "mcp", "servers", name) {
 			existing.Delete(name)
 		}

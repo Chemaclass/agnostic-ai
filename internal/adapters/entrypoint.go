@@ -576,7 +576,9 @@ func IsNativeInstructionsFile(path, native string) bool {
 func IsCopilotInstructionsFile(path string) bool { return emit.IsCopilotInstructionsFile(path) }
 
 // VSCodeReadsRootAgents re-exports emit.VSCodeReadsRootAgents.
-func VSCodeReadsRootAgents(cfg *config.Config) bool { return emit.VSCodeReadsRootAgents(cfg) }
+func VSCodeReadsRootAgents(sess *Session, cfg *config.Config) bool {
+	return sess.VSCodeReadsRootAgents(cfg)
+}
 
 // VSCodeReadsRootAgentsNow re-exports emit.VSCodeReadsRootAgentsNow.
 func VSCodeReadsRootAgentsNow(cfg *config.Config) bool { return emit.VSCodeReadsRootAgentsNow(cfg) }

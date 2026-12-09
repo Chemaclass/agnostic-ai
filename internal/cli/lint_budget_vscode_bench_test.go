@@ -154,7 +154,7 @@ func benchSelectVSCodeInputs(cfg *config.Config, planned, entries []entryPointFi
 		return nil
 	}
 	result.native = find(vscodeCopilotInstructions)
-	if adapters.VSCodeReadsRootAgents(cfg) {
+	if adapters.VSCodeReadsRootAgents(newProjectSession(), cfg) {
 		result.agents = find("AGENTS.md")
 	}
 	return result

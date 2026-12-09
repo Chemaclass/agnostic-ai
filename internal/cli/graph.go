@@ -230,7 +230,7 @@ func computeGraphEdges(b spec.Bundle, cfg *config.Config, f graphFilter) ([]grap
 	defer holdStateFile(".")()
 
 	targets := graphTargets(cfg)
-	if err := adapters.ValidateScopedRules(cfg, b, targets); err != nil {
+	if err := adapters.ValidateScopedRules(cfg, b, targets, projectLedger{}); err != nil {
 		return nil, err
 	}
 	var edges []graphEdge

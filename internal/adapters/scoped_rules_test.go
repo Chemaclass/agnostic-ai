@@ -62,7 +62,7 @@ func TestScopedRules_UsesAdapterDeclarations(t *testing.T) {
 	}
 	cfg.Targets = []string{"codex", reader.Name()}
 	bundle.Rules[0].Meta["target"] = "codex"
-	if err := ValidateScopedRules(cfg, bundle, []string{"codex"}); err == nil || !strings.Contains(err.Error(), "shared instructions differ for "+reader.Name()) {
+	if err := ValidateScopedRules(cfg, bundle, []string{"codex"}, nil); err == nil || !strings.Contains(err.Error(), "shared instructions differ for "+reader.Name()) {
 		t.Errorf("partial sync with an excluded nested AGENTS.md reader: %v", err)
 	}
 }
@@ -97,7 +97,7 @@ func TestScopedRules_ReachNativeContext(t *testing.T) {
 			b := spec.NewBundle([]spec.Entry{{Kind: spec.KindRule, Name: "payments", Path: ".agnostic-ai/rules/payments.md", Body: "payment convention", Meta: map[string]any{"scope": "services/payments", "globs": "services/payments/**/*.go", "alwaysApply": true}}})
 			a, _ := Get(tc.target)
 			cfg := &config.Config{Targets: []string{tc.target}}
-			if err := ValidateScopedRules(cfg, b, cfg.Targets); err != nil {
+			if err := ValidateScopedRules(cfg, b, cfg.Targets, nil); err != nil {
 				t.Fatal(err)
 			}
 			if err := EmitWithProvenance(NewSession(), a, b, cfg, false); err != nil {
@@ -124,7 +124,7 @@ func TestScopedRules_UnionReachesSourceAndTests(t *testing.T) {
 			dir := testutil.TempCwd(t)
 			b := spec.NewBundle([]spec.Entry{{Kind: spec.KindRule, Name: "module-a", Path: ".agnostic-ai/rules/module-a.md", Body: "Module and test convention.", Meta: map[string]any{"scope": "src/a", "globs": []string{"tests/a/**"}}}})
 			cfg := &config.Config{Targets: []string{target}, OnUnsupported: "error"}
-			if err := ValidateScopedRules(cfg, b, cfg.Targets); err != nil {
+			if err := ValidateScopedRules(cfg, b, cfg.Targets, nil); err != nil {
 				t.Fatal(err)
 			}
 			a, _ := Get(target)
@@ -140,11 +140,11 @@ func TestScopedRules_UnionReadersCheckEveryDestination(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindRule, Name: "module-a", Body: "Module convention.", Meta: map[string]any{"scope": "src/a", "globs": "tests/a/**"}}})
 	cfg := &config.Config{Targets: []string{"codex", "cursor", "amp"}, OnUnsupported: "error"}
-	if err := ValidateScopedRules(cfg, b, cfg.Targets); err != nil {
+	if err := ValidateScopedRules(cfg, b, cfg.Targets, nil); err != nil {
 		t.Fatal(err)
 	}
 	b.Rules[0].Meta["x-amp"] = map[string]any{"globs": "tests/b/**"}
-	if err := ValidateScopedRules(cfg, b, cfg.Targets[:1]); err == nil || !strings.Contains(err.Error(), filepath.Join("tests", "a", "AGENTS.md")) {
+	if err := ValidateScopedRules(cfg, b, cfg.Targets[:1], nil); err == nil || !strings.Contains(err.Error(), filepath.Join("tests", "a", "AGENTS.md")) {
 		t.Errorf("expected conflict at the union's extra directory, got %v", err)
 	}
 }
@@ -157,7 +157,7 @@ func TestScopedRules_UnionReaderIgnoresUnrelatedUnsupportedSelectors(t *testing.
 	})
 	cfg := &config.Config{Targets: []string{"codex", "cursor"}, OnUnsupported: "warn"}
 	defer ResetCoverageNotes()
-	if err := ValidateScopedRules(cfg, b, cfg.Targets); err != nil {
+	if err := ValidateScopedRules(cfg, b, cfg.Targets, nil); err != nil {
 		t.Errorf("unrelated selector must follow warn policy, got %v", err)
 	}
 }
@@ -204,7 +204,7 @@ func TestScopedRules_UnionReaderSkipsUnsupportedRuleAtAddedDestination(t *testin
 			})
 			cfg := &config.Config{Targets: []string{"codex", "cursor"}, OnUnsupported: policy}
 			defer ResetCoverageNotes()
-			if err := ValidateScopedRules(cfg, b, cfg.Targets); err != nil {
+			if err := ValidateScopedRules(cfg, b, cfg.Targets, nil); err != nil {
 				t.Errorf("skipped rule must follow %s policy, got %v", policy, err)
 			}
 		})
@@ -260,7 +260,7 @@ func TestScopedRules_RejectIncompatibleReaders(t *testing.T) {
 			b := spec.NewBundle([]spec.Entry{{Kind: spec.KindRule, Name: "payments", Path: "rules/payments.md", Body: "payment convention", Meta: meta}})
 			cfg := &config.Config{Targets: tc.targets}
 			cfg.Sync.CollisionPolicy = "prefer-spec"
-			if err := ValidateScopedRules(cfg, b, tc.targets[:1]); err == nil {
+			if err := ValidateScopedRules(cfg, b, tc.targets[:1], nil); err == nil {
 				t.Fatal("expected reader conflict even during partial sync")
 			}
 			entries, err := os.ReadDir(".")
@@ -292,7 +292,7 @@ func TestScopedRules_UnsupportedNeverEmitsUserCopy(t *testing.T) {
 				}
 			}
 			cfg.OnUnsupported = "error"
-			if err := ValidateScopedRules(cfg, b, cfg.Targets); err == nil {
+			if err := ValidateScopedRules(cfg, b, cfg.Targets, nil); err == nil {
 				t.Fatal("strict mode must reject unsupported scope")
 			}
 		})
@@ -329,7 +329,7 @@ func TestScopedRules_ProtectOwnedPaths(t *testing.T) {
 			}
 			b := spec.NewBundle([]spec.Entry{{Kind: spec.KindRule, Name: "payments", Meta: map[string]any{"scope": tc.scope}, Body: "new"}})
 			cfg := &config.Config{Targets: []string{"codex"}}
-			if err := ValidateScopedRules(cfg, b, cfg.Targets); err == nil {
+			if err := ValidateScopedRules(cfg, b, cfg.Targets, nil); err == nil {
 				t.Fatal("expected safe preflight failure")
 			}
 			if tc.destination != "" && !tc.symlink {
@@ -383,7 +383,7 @@ func TestValidateScopedRules_CompanionOnlyWhenClaudeReplacesIt(t *testing.T) {
 				tc.cfg(cfg)
 			}
 
-			err := ValidateScopedRules(cfg, b, cfg.Targets)
+			err := ValidateScopedRules(cfg, b, cfg.Targets, nil)
 			if tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
 				t.Errorf("ValidateScopedRules() = %v, want an error containing %q", err, tc.wantErr)
 			}
@@ -391,5 +391,37 @@ func TestValidateScopedRules_CompanionOnlyWhenClaudeReplacesIt(t *testing.T) {
 				t.Errorf("ValidateScopedRules() = %v, want the companion allowed", err)
 			}
 		})
+	}
+}
+
+func TestScopedRules_UsesPriorLedgerInAdapterPreflight(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	settings := filepath.FromSlash(emit.VSCodeSettingsFile)
+	if err := os.MkdirAll(filepath.Dir(settings), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(settings, []byte(`{"chat.useAgentsMdFile":false}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &config.Config{Targets: []string{"copilot", "codex"}}
+	b := spec.NewBundle([]spec.Entry{{
+		Kind: spec.KindRule, Name: "context", Path: ".agnostic-ai/rules/context.md",
+		Meta: map[string]any{"scope": "backend"}, Body: "Backend guidance.",
+	}})
+	checked := false
+	prior := PriorLedgerFuncs{
+		Keys: func(path string) []MergedKey {
+			if filepath.ToSlash(path) != emit.VSCodeSettingsFile {
+				return nil
+			}
+			checked = true
+			return []MergedKey{{Path: []string{emit.VSCodeAgentsMdKey}, Sum: ContentSum("false")}}
+		},
+	}
+	if err := ValidateScopedRules(cfg, b, cfg.Targets, prior); err != nil {
+		t.Fatal(err)
+	}
+	if !checked {
+		t.Error("Copilot preflight did not check its prior workspace settings claim")
 	}
 }

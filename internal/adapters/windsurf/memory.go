@@ -85,7 +85,7 @@ func mergePermissionLists(sess *emit.Session, keys map[string]any, path string, 
 func mergePermissionList(sess *emit.Session, path, list string, planned, kept []string, dryRun bool) (any, bool) {
 	keyPath := []string{permissionsKey, list}
 	// A refused rule sync wrote itself stays sync's while it is unchanged.
-	planned = append(planned, emit.StillClaimedItems(path, keyPath, kept)...)
+	planned = append(planned, sess.StillClaimedItems(path, keyPath, kept)...)
 	if len(planned) == 0 {
 		return nil, false
 	}
@@ -107,13 +107,13 @@ func mergePermissionList(sess *emit.Session, path, list string, planned, kept []
 	// An edited list an earlier version claimed whole holds sync's rules
 	// among the user's, and a rule the specs still plan is sync's: the
 	// claims move to one per rule.
-	if !emit.ClaimsWholeValue(path, keyPath...) {
-		wanted = emit.WithoutUserItems(path, keyPath, existing, wanted)
+	if !sess.ClaimsWholeValue(path, keyPath...) {
+		wanted = sess.WithoutUserItems(path, keyPath, existing, wanted)
 	}
-	merged, claims := emit.MergeOwnedLists(path, []string{permissionsKey},
+	merged, claims := sess.MergeOwnedLists(path, []string{permissionsKey},
 		map[string][]any{list: existing},
 		map[string][]any{list: wanted})
-	rest := withSurplusCopies(existing, merged[list], wanted, emit.PriorClaimedItems(path, keyPath))
+	rest := withSurplusCopies(existing, merged[list], wanted, sess.PriorClaimedItems(path, keyPath))
 	for _, rule := range kept {
 		if !slices.Contains(rest, any(rule)) && !slices.Contains(planned, rule) {
 			rest = append(rest, rule)

@@ -160,15 +160,15 @@ func (s *Session) ClaimsUnchangedValue(path string, dryRun bool, keyPath ...stri
 		return false
 	}
 	raw, found := jsonValueAt(doc, keyPath)
-	return found && unchangedSince(priorMergedKeys(path), keyPath, raw)
+	return found && unchangedSince(s.prior().MergedKeys(path), keyPath, raw)
 }
 
 // PriorClaimedEntries returns the names of the entries the last sync
 // claimed one by one in the object at keyPath in the merged file at
 // path (ClaimedJSONEntries).
-func PriorClaimedEntries(path string, keyPath []string) []string {
+func (s *Session) PriorClaimedEntries(path string, keyPath []string) []string {
 	var names []string
-	for _, claim := range priorMergedKeys(path) {
+	for _, claim := range s.prior().MergedKeys(path) {
 		if len(claim.Path) == len(keyPath)+1 && claim.Items == nil && isPathPrefix(keyPath, claim.Path) {
 			names = append(names, claim.Path[len(keyPath)])
 		}

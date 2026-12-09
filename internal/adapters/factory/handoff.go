@@ -43,8 +43,8 @@ func emitHandoffAccess(sess *emit.Session, cfg *config.Config, dryRun bool) erro
 		sess.Notes().Project(fmt.Sprintf("%s: %s stays as configured; to save shared handoffs, add %q to sandbox.filesystem.allowWrite, keeping its other entries", target, path, handoff))
 		return nil
 	}
-	planned := emit.WithoutUserItems(path, allowWritePath, existing, []any{handoff})
-	merged, claims := emit.MergeOwnedLists(path, allowWritePath[:2], map[string][]any{"allowWrite": existing}, map[string][]any{"allowWrite": planned})
+	planned := sess.WithoutUserItems(path, allowWritePath, existing, []any{handoff})
+	merged, claims := sess.MergeOwnedLists(path, allowWritePath[:2], map[string][]any{"allowWrite": existing}, map[string][]any{"allowWrite": planned})
 	value := emit.CarriedJSONValue(merged["allowWrite"])
 	if len(claims["allowWrite"]) > 0 {
 		value = emit.ClaimedJSONItems(merged["allowWrite"], claims["allowWrite"])

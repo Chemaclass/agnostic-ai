@@ -67,7 +67,7 @@ func ScopedDocuments(cfg *config.Config, target string) []string {
 
 // ValidateScopedRules preflights scope output against all configured readers.
 // Unlike byte collision policy, semantic scope conflicts cannot use last-wins.
-func ValidateScopedRules(cfg *config.Config, b spec.Bundle, requested []string) error {
+func ValidateScopedRules(cfg *config.Config, b spec.Bundle, requested []string, prior PriorLedger) error {
 	hasScope := false
 	for _, r := range b.Reviews {
 		if r.EffectiveScope() != "" {
@@ -160,6 +160,7 @@ func ValidateScopedRules(cfg *config.Config, b spec.Bundle, requested []string) 
 			continue
 		}
 		sess := NewPredictingSession()
+		sess.SetPriorLedger(prior)
 		// User-owned destinations drop out of the capture, so sync never
 		// writes them and the ownership check below never sees them.
 		sess.SetUnmanaged(cfg.Sync.Unmanaged)

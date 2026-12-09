@@ -300,7 +300,7 @@ func emitSettings(sess *emit.Session, b spec.Bundle, cfg *config.Config, hooks [
 	}
 	// A ledger from before per-entry claims holds the whole key; releasing
 	// item claims already takes out sync's entries, the protect hook too.
-	if _, writing := keys["hooks"]; !writing && !emit.ClaimsItemsUnder(path, "hooks") {
+	if _, writing := keys["hooks"]; !writing && !sess.ClaimsItemsUnder(path, "hooks") {
 		existing := sess.ExistingJSONObject(path, "hooks", dryRun)
 		if kept, stale := withoutProtectHook(existing); stale {
 			// No hook spec is left, so hooks sync wrote are retired too.
@@ -356,7 +356,7 @@ func claimMemoryDirectories(sess *emit.Session, keys map[string]any, path string
 		return
 	}
 	existing, _ := sess.ExistingJSONObject(path, "context", dryRun)["includeDirectories"].([]any)
-	merged, claims := emit.MergeOwnedLists(path, []string{"context"},
+	merged, claims := sess.MergeOwnedLists(path, []string{"context"},
 		map[string][]any{"includeDirectories": existing},
 		map[string][]any{"includeDirectories": planned})
 	context["includeDirectories"] = emit.ClaimedJSONItems(merged["includeDirectories"], claims["includeDirectories"])

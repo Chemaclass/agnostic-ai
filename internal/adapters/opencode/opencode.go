@@ -292,7 +292,7 @@ func emitProjectConfig(sess *emit.Session, mcps, settings []spec.Entry, memory, 
 		// The merge replaces the whole array, so the user's entries and
 		// any x-opencode instructions ride along, and sync claims only
 		// the indexes it adds. Ownership wraps last, after that merge.
-		list := emit.WithoutStalePersonalIndexes(path, sess.ExistingStrings(path, "instructions", dryRun), memory)
+		list := sess.WithoutStalePersonalIndexes(path, sess.ExistingStrings(path, "instructions", dryRun), memory)
 		if custom, ok := keys["instructions"].([]any); ok {
 			for _, v := range custom {
 				if s, ok := v.(string); ok && !slices.Contains(list, s) {
@@ -300,7 +300,7 @@ func emitProjectConfig(sess *emit.Session, mcps, settings []spec.Entry, memory, 
 				}
 			}
 		}
-		added := emit.StillClaimedItems(path, []string{"instructions"}, memory)
+		added := sess.StillClaimedItems(path, []string{"instructions"}, memory)
 		for _, index := range memory {
 			if !slices.Contains(list, index) {
 				list = append(list, index)

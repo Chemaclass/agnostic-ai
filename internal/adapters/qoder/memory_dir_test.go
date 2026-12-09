@@ -139,13 +139,11 @@ func TestEmit_LeavingRepoMemoryDropsOnlyTheStore(t *testing.T) {
 			if err := os.WriteFile(defaultMCPFile, []byte(`{"permissions":{"additionalDirectories":["native"]}}`), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			prior := emit.PriorMergedKeys
-			t.Cleanup(func() { emit.PriorMergedKeys = prior })
 			var claims []emit.MergedKey
-			emit.PriorMergedKeys = func(string) []emit.MergedKey { return claims }
 			sync := func(cfg *config.Config) {
 				t.Helper()
 				sess := emit.NewSession()
+				sess.SetPriorLedger(emit.PriorLedgerFuncs{Keys: func(string) []emit.MergedKey { return claims }})
 				sess.StartDetailedRecording()
 				if err := New().Emit(sess, additionalDirectoriesSpec("spec"), cfg, false); err != nil {
 					t.Fatal(err)
@@ -186,13 +184,11 @@ func TestEmit_LeavingRepoMemoryLeavesNoStoreEntry(t *testing.T) {
 	if out, err := exec.Command("git", "init", "-q").CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v\n%s", err, out)
 	}
-	prior := emit.PriorMergedKeys
-	t.Cleanup(func() { emit.PriorMergedKeys = prior })
 	var claims []emit.MergedKey
-	emit.PriorMergedKeys = func(string) []emit.MergedKey { return claims }
 	sync := func(cfg *config.Config) bool {
 		t.Helper()
 		sess := emit.NewSession()
+		sess.SetPriorLedger(emit.PriorLedgerFuncs{Keys: func(string) []emit.MergedKey { return claims }})
 		sess.StartDetailedRecording()
 		if err := New().Emit(sess, spec.NewBundle(nil), cfg, false); err != nil {
 			t.Fatal(err)

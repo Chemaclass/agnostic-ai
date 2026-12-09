@@ -68,21 +68,21 @@ func IsNativeInstructionsFile(path, native string) bool {
 // SyncSetsVSCodeAgentsMd reports whether sync turns VS Code's AGENTS.md
 // reading off when Copilot's native instructions share the root AGENTS.md
 // body and the key is unset or still holds the false an earlier sync wrote.
-func SyncSetsVSCodeAgentsMd(cfg *config.Config) bool {
+func (s *Session) SyncSetsVSCodeAgentsMd(cfg *config.Config) bool {
 	if !CopilotSharesRootAgents(cfg) ||
 		!IsCopilotInstructionsFile(EntryPointPath(cfg, "copilot")) ||
 		cfg.IsUnmanaged(VSCodeSettingsFile) {
 		return false
 	}
 	raw, found := vscodeAgentsMdValue()
-	return !found || unchangedSince(priorMergedKeys(VSCodeSettingsFile), []string{VSCodeAgentsMdKey}, raw)
+	return !found || unchangedSince(s.prior().MergedKeys(VSCodeSettingsFile), []string{VSCodeAgentsMdKey}, raw)
 }
 
 // VSCodeReadsRootAgents reports whether VS Code chat still loads the
 // root AGENTS.md next to Copilot's instructions file after sync.
-func VSCodeReadsRootAgents(cfg *config.Config) bool {
+func (s *Session) VSCodeReadsRootAgents(cfg *config.Config) bool {
 	raw, found := vscodeAgentsMdValue()
-	if !cfg.IsUnmanaged(VSCodeSettingsFile) && (!found || unchangedSince(priorMergedKeys(VSCodeSettingsFile), []string{VSCodeAgentsMdKey}, raw)) {
+	if !cfg.IsUnmanaged(VSCodeSettingsFile) && (!found || unchangedSince(s.prior().MergedKeys(VSCodeSettingsFile), []string{VSCodeAgentsMdKey}, raw)) {
 		return !CopilotSharesRootAgents(cfg) || !IsCopilotInstructionsFile(EntryPointPath(cfg, "copilot"))
 	}
 	return !found || !bytes.Equal(bytes.TrimSpace(raw), []byte("false"))

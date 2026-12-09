@@ -110,15 +110,14 @@ func TestPreserveHandoffConfig_MissingOwnedFileCanBeGenerated(t *testing.T) {
 			testutil.Chdir(t, t.TempDir())
 			path := filepath.Join("native", "settings")
 			root := "/project/.agnostic-ai/local/handoffs"
-			oldSum, oldKeys := PriorOutputSum, PriorMergedKeys
-			t.Cleanup(func() {
-				PriorOutputSum, PriorMergedKeys = oldSum, oldKeys
-			})
-			PriorOutputSum = func(string) string { return ContentSum(root) }
-			PriorMergedKeys = func(string) []MergedKey {
-				return []MergedKey{{Path: []string{"permissions", "additionalDirectories"}, Items: []string{ContentSum(root)}}}
+			ledger := PriorLedgerFuncs{
+				Sum: func(string) string { return ContentSum(root) },
+				Keys: func(string) []MergedKey {
+					return []MergedKey{{Path: []string{"permissions", "additionalDirectories"}, Items: []string{ContentSum(root)}}}
+				},
 			}
 			sess := NewSession()
+			sess.SetPriorLedger(ledger)
 			preserved, err := sess.PreserveHandoffConfig(&config.Config{}, path, nil, target)
 			if err != nil || preserved {
 				t.Errorf("missing native file should allow generation: preserved=%v, err=%v", preserved, err)
@@ -153,18 +152,17 @@ func TestPreserveHandoffConfig_MissingFileUnderLinkedParentStaysPrivate(t *testi
 				}
 				t.Fatal(err)
 			}
-			oldSum, oldKeys := PriorOutputSum, PriorMergedKeys
-			t.Cleanup(func() {
-				PriorOutputSum, PriorMergedKeys = oldSum, oldKeys
-			})
 			store := "/project/.agnostic-ai/local/handoffs"
-			PriorOutputSum = func(string) string { return ContentSum(store) }
-			PriorMergedKeys = func(string) []MergedKey {
-				return []MergedKey{{Path: []string{"permissions", "additionalDirectories"}, Items: []string{ContentSum(store)}}}
+			ledger := PriorLedgerFuncs{
+				Sum: func(string) string { return ContentSum(store) },
+				Keys: func(string) []MergedKey {
+					return []MergedKey{{Path: []string{"permissions", "additionalDirectories"}, Items: []string{ContentSum(store)}}}
+				},
 			}
 			for _, target := range []string{"codex", "qoder", "claude"} {
 				path := filepath.Join("native", "settings")
 				sess := NewSession()
+				sess.SetPriorLedger(ledger)
 				sess.StartCapture()
 				sess.StartDetailedRecording()
 				preserved, err := sess.PreserveHandoffConfig(&config.Config{}, path, nil, target)
@@ -196,7 +194,7 @@ func TestHandoffConfigWritable_RejectsNativeParentLinkedToCheckoutRoot(t *testin
 		}
 		t.Fatal(err)
 	}
-	if got := handoffConfigPathWritable(filepath.Join("native", "settings"), "codex"); got {
+	if got := NewSession().handoffConfigPathWritable(filepath.Join("native", "settings"), "codex"); got {
 		t.Error("native parent linked to checkout root became writable")
 	}
 	if _, err := os.Lstat(filepath.Join(root, "settings")); !os.IsNotExist(err) {
@@ -225,11 +223,10 @@ func TestPreserveHandoffConfig_MissingFileInAliasedCheckoutCanBeGenerated(t *tes
 		}
 		t.Fatalf("Getwd = %q, want PWD alias %q", cwd, alias)
 	}
-	oldSum := PriorOutputSum
-	t.Cleanup(func() { PriorOutputSum = oldSum })
-	PriorOutputSum = func(string) string { return ContentSum("owned native config") }
+	sess := NewSession()
+	sess.SetPriorLedger(PriorLedgerFuncs{Sum: func(string) string { return ContentSum("owned native config") }})
 	path := filepath.Join(".codex", "config.toml")
-	preserved, err := NewSession().PreserveHandoffConfig(&config.Config{}, path, nil, "codex")
+	preserved, err := sess.PreserveHandoffConfig(&config.Config{}, path, nil, "codex")
 	if err != nil || preserved {
 		t.Errorf("missing config in aliased checkout should regenerate: preserved=%v, err=%v", preserved, err)
 	}
@@ -239,7 +236,7 @@ func TestPreserveHandoffConfig_MissingFileInAliasedCheckoutCanBeGenerated(t *tes
 	gitIn(t, root, "init", "-q")
 	cfg := &config.Config{Builtins: []string{"handoff"}}
 	cfg.Gitignore.Enabled = true
-	if got := NewSession().HandoffConfigWritable(cfg, path, nil, "codex"); !got {
+	if got := sess.HandoffConfigWritable(cfg, path, nil, "codex"); !got {
 		t.Error("Git checkout root alias blocked native settings generation")
 	}
 }
@@ -255,16 +252,15 @@ func TestPreserveHandoffConfig_DirectoryReachedThroughParentLinkStaysPrivate(t *
 		t.Fatal(err)
 	}
 	path := filepath.Join("native", filepath.Base(root), "settings")
-	oldSum := PriorOutputSum
-	t.Cleanup(func() { PriorOutputSum = oldSum })
-	PriorOutputSum = func(string) string { return ContentSum("owned native config") }
-	preserved, err := NewSession().PreserveHandoffConfig(&config.Config{}, path, nil, "codex")
+	sess := NewSession()
+	sess.SetPriorLedger(PriorLedgerFuncs{Sum: func(string) string { return ContentSum("owned native config") }})
+	preserved, err := sess.PreserveHandoffConfig(&config.Config{}, path, nil, "codex")
 	if err != nil || !preserved {
 		t.Errorf("directory reached through linked parent was not preserved: %v, %v", preserved, err)
 	}
 	cfg := &config.Config{Builtins: []string{"handoff"}}
 	cfg.Gitignore.Enabled = true
-	if got := NewSession().HandoffConfigWritable(cfg, path, nil, "codex"); got {
+	if got := sess.HandoffConfigWritable(cfg, path, nil, "codex"); got {
 		t.Error("canonical checkout equality skipped a linked ancestor")
 	}
 	if _, err := os.Lstat(filepath.Join(root, "settings")); !os.IsNotExist(err) {

@@ -822,7 +822,7 @@ func (d passDrops) record(ledger *syncLedger, emitted []string, partial bool) (d
 // newMainSession returns the session that drives the serial writes after
 // the targets emit: entry points, shared-skill links, and the orphan sweep.
 func newMainSession(cfg *config.Config, backup bool, edits editGuard, outputs ...runOutput) *adapters.Session {
-	sess := adapters.NewSession(selectOutput(outputs).notes)
+	sess := newProjectSession(selectOutput(outputs).notes)
 	sess.SetProjectRoot(".")
 	sess.SetUnmanaged(cfg.Sync.Unmanaged)
 	if backup {

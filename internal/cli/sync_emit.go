@@ -164,7 +164,7 @@ func emitTargetsConcurrent(targets []string, b spec.Bundle, cfg *config.Config, 
 				if failFast && ctx.Err() != nil {
 					return nil // group already failing; do not start new work
 				}
-				sess := adapters.NewSession(collectors...)
+				sess := newProjectSession(collectors...)
 				sess.SetProjectRoot(".")
 				sessions[idx] = sess
 				if backup {

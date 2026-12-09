@@ -502,8 +502,8 @@ func emitKiloJSONC(sess *emit.Session, b spec.Bundle, rulesDir, skillsDir string
 	} else if len(memory) > 0 {
 		// The rules reach Kilo through AGENTS.md, so the user's entries
 		// ride along and sync claims only the indexes it adds.
-		list := emit.WithoutStalePersonalIndexes(path, kept, memory)
-		addedMemory = emit.StillClaimedItems(path, []string{"instructions"}, memory)
+		list := sess.WithoutStalePersonalIndexes(path, kept, memory)
+		addedMemory = sess.StillClaimedItems(path, []string{"instructions"}, memory)
 		for _, index := range memory {
 			if !slices.Contains(list, index) {
 				list = append(list, index)

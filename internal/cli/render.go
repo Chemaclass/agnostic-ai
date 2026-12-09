@@ -64,7 +64,7 @@ func newRenderCmd() *cobra.Command {
 				return fmt.Errorf("the config lists no targets; add one under `targets` in %s, or pass -t <target>", config.ConfigFileName)
 			}
 			cfg = cfg.WithAdditionalTargets(targets...)
-			if err := adapters.ValidateScopedRules(cfg, bundle, targets); err != nil {
+			if err := adapters.ValidateScopedRules(cfg, bundle, targets, projectLedger{}); err != nil {
 				return err
 			}
 			single := singleEntryBundle(entry)
@@ -303,10 +303,13 @@ func singleEntryBundle(e spec.Entry) spec.Bundle {
 // prints to stdout, which would defeat the purpose of capturing. Every
 // caller reads the written files only, so legacy tree sweeps are skipped.
 func captureEmit(a adapters.Adapter, b spec.Bundle, cfg *config.Config, notes ...*adapters.Notes) ([]adapters.CapturedFile, error) {
-	sess := adapters.NewPredictingSession()
 	if len(notes) > 0 {
-		sess = adapters.NewSession(notes[0])
+		return captureEmitSession(newProjectSession(notes[0]), a, b, cfg)
 	}
+	return captureEmitSession(newProjectPredictingSession(), a, b, cfg)
+}
+
+func captureEmitSession(sess *adapters.Session, a adapters.Adapter, b spec.Bundle, cfg *config.Config) ([]adapters.CapturedFile, error) {
 	sess.StartWritesOnlyCapture()
 	err := emitAdapter(sess, a, b, cfg, false)
 	captured := sess.StopCapture()

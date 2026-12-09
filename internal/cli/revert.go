@@ -227,7 +227,7 @@ func collectRevert(cfg *config.Config, b spec.Bundle, opts revertOptions, notes 
 		return true
 	}
 
-	sess := adapters.NewSession(notes)
+	sess := newProjectSession(notes)
 	for _, t := range opts.targets {
 		inTarget := func(err error) error { return adapters.TargetError(t, err) }
 		adapter, err := adapters.Resolve(t)
