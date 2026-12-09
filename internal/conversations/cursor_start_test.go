@@ -114,7 +114,7 @@ func TestStart_FromCursorAgentLinksTheNewChatToIt(t *testing.T) {
 		if brief := readBrief(t, filepath.Join(start.starter.BriefsDir, id+".json")); brief.Tool != want || brief.Prompt != "Continues cursor:"+cursorChat+"\n\nWrite the notes" {
 			t.Errorf("--tool %q: brief = %+v", tool, brief)
 		}
-		if reply.Parent != (Ref{Tool: ToolCursor, ID: cursorChat}) || reply.Tool != want || !strings.HasPrefix(reply.Message, "Started "+toolLabels[want]+" in a new Ghostty tab") {
+		if reply.Parent != (Ref{Tool: ToolCursor, ID: cursorChat}) || reply.Tool != want || !strings.HasPrefix(reply.Message, "Started "+want.Label()+" in a new Ghostty tab") {
 			t.Errorf("--tool %q: reply = %+v", tool, reply)
 		}
 	}

@@ -173,7 +173,7 @@ type heldSession struct {
 // started inside another inherits the outer one's variables; one that
 // names a session pid does not hold was inherited, so it is refused.
 func heldBy(kind heldSession, getenv func(string) string, pid int, held []string) (Ref, error) {
-	label := toolLabels[kind.tool]
+	label := kind.tool.Label()
 	if id := getenv(kind.variable); kind.pattern.MatchString(id) {
 		if len(held) > 0 && !slices.Contains(held, id) {
 			return Ref{}, fmt.Errorf("%s names a %s that %s process %d does not hold; it may come from an outer %s, so the conversation cannot be named", kind.variable, kind.noun, label, pid, label)
