@@ -10,29 +10,6 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-type skillRestrictionValidator interface{ ValidateSkillTools([]spec.Entry) error }
-
-type SkillRenderer interface {
-	SkillMarkdown(skill spec.Entry) string
-}
-
-type skillValidator interface {
-	ValidateSkill(skill spec.Entry) error
-}
-
-// SkillSidecarRenderer is implemented by adapters that write files
-// beside SKILL.md, such as Codex's agents/openai.yaml.
-type SkillSidecarRenderer interface {
-	SkillSidecars(skill spec.Entry) (map[string]string, error)
-}
-
-// ManualOnlySkillReader is implemented by adapters whose manual-only
-// marker lives outside SKILL.md frontmatter. A set marker, either way,
-// silences the note, as an explicit x-<target> field does on factory.
-type ManualOnlySkillReader interface {
-	SkillInvocationPolicySet(skill spec.Entry) bool
-}
-
 func PrepareSkillCapabilities(target string, skills []spec.Entry, mode string, collectors ...*Notes) ([]spec.Entry, error) {
 	normalized := spec.Bundle{}
 	adapter, _ := Get(target)
@@ -76,9 +53,7 @@ func RenderSkillMarkdown(target string, skill spec.Entry, shared bool, collector
 			}
 		}
 		skill.Body = skill.BodyFor(target)
-		if renderer, ok := adapter.(interface {
-			SkillMarkdownInto(*emit.Notes, spec.Entry) string
-		}); ok {
+		if renderer, ok := adapter.(skillNotesRenderer); ok {
 			content = renderer.SkillMarkdownInto(notes, skill)
 		} else if renderer, ok := adapter.(SkillRenderer); ok {
 			content = renderer.SkillMarkdown(skill)
@@ -95,14 +70,10 @@ func NoteDroppedSkillFields(target string, skills []spec.Entry, shared bool, col
 	if shared {
 		coverage.Markdown = func(skill spec.Entry) string { return emit.SkillMarkdown(skill, "") }
 	} else if adapter, ok := Get(target); ok {
-		if translator, ok := adapter.(interface {
-			SkillAllowedTools(spec.Entry) ([]string, []string)
-		}); ok {
+		if translator, ok := adapter.(skillToolTranslator); ok {
 			coverage.AllowedTools = translator.SkillAllowedTools
 		}
-		if renderer, ok := adapter.(interface {
-			SkillMarkdownInto(*emit.Notes, spec.Entry) string
-		}); ok {
+		if renderer, ok := adapter.(skillNotesRenderer); ok {
 			coverage.Markdown = func(skill spec.Entry) string { return renderer.SkillMarkdownInto(notes, skill) }
 		} else if renderer, ok := adapter.(SkillRenderer); ok {
 			coverage.Markdown = renderer.SkillMarkdown

@@ -47,10 +47,6 @@ const (
 	specSumByImport = "import"
 )
 
-type importSpecFileFilter interface {
-	RendersSpecFile(spec.Entry, *config.Config, string) bool
-}
-
 // syncedSpecFileSums records only files a target rendered, retaining
 // unchanged provenance for targets this sync did not cover.
 func syncedSpecFileSums(root string, prev map[string]specFileSum, b spec.Bundle, targets []string, cfg *config.Config) map[string]specFileSum {
@@ -101,7 +97,7 @@ func syncedSpecFileSumsFrom(root string, prev map[string]specFileSum, b spec.Bun
 		if err != nil {
 			continue
 		}
-		filter, filtered := adapter.(importSpecFileFilter)
+		filter, filtered := adapter.(adapters.SpecFileRenderer)
 		for _, e := range b.For(target).All() {
 			// Built-in specs live in a materialized copy outside the project,
 			// at a path that changes between syncs; import never replaces them.

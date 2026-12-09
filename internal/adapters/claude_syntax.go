@@ -11,9 +11,7 @@ func init() {
 
 func claudeSyntaxFor(target string) emit.ClaudeSyntaxSupport {
 	adapter, _ := Get(target)
-	withSyntax, ok := adapter.(interface {
-		ClaudeSyntaxSupport() emit.ClaudeSyntaxSupport
-	})
+	withSyntax, ok := adapter.(claudeSyntaxDeclarer)
 	if !ok {
 		return emit.ClaudeSyntaxSupport{}
 	}

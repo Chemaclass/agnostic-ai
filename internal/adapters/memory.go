@@ -83,10 +83,6 @@ func (g GrantedRoots) Has(dir string) bool {
 	return false
 }
 
-type nativePersonalMemory interface {
-	NativePersonalMemoryDir(sess *Session, cfg *config.Config, root string) (string, error)
-}
-
 func NativePersonalMemoryDirFor(sess *Session, name string, cfg *config.Config, root string) (string, error) {
 	adapter, ok := registry[name].(nativePersonalMemory)
 	if !ok {
@@ -101,13 +97,6 @@ func PersonalMemoryDirFor(cfg *config.Config, path string, targets ...string) (s
 	return emit.PersonalMemoryDirFor(cfg, path, targets...)
 }
 
-// RepoMemoryFiler is an adapter whose project files can hold the repo
-// store of personal memory, an absolute path on one machine.
-type RepoMemoryFiler interface {
-	// RepoMemoryFiles names those files, from the shared config alone.
-	RepoMemoryFiles(cfg *config.Config) []string
-}
-
 // RepoMemoryFiles returns the files of target that can hold the repo
 // store of personal memory, which the managed block always ignores.
 func RepoMemoryFiles(cfg *config.Config, target string) []string {
@@ -120,14 +109,6 @@ func RepoMemoryFiles(cfg *config.Config, target string) []string {
 		return nil
 	}
 	return filer.RepoMemoryFiles(cfg)
-}
-
-// NativeMemoryStorer is an adapter whose tool keeps its own memory store
-// on this machine, as a MEMORY.md index beside one file per fact.
-type NativeMemoryStorer interface {
-	// NativeMemoryDir returns the store the tool uses for the project at
-	// root when no setting moves it.
-	NativeMemoryDir(root string) (string, error)
 }
 
 // NativeMemoryDir returns the native memory store of target for the

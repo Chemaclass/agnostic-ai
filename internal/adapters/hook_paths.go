@@ -12,7 +12,7 @@ func hookPathsFor(target string) emit.HookPaths {
 }
 
 func adapterHookPaths(a Adapter) emit.HookPaths {
-	adapter, ok := a.(interface{ HookPaths() emit.HookPaths })
+	adapter, ok := a.(hookPathDeclarer)
 	if !ok {
 		return emit.HookPaths{}
 	}

@@ -10,15 +10,6 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-// agentMCPInliner is implemented by a target whose agent file can hold
-// an MCP server definition.
-type agentMCPInliner interface {
-	AgentMCPForm() emit.AgentMCPForm
-	// AgentMCPServers renders mcps as the agent file's inline server
-	// definitions, keyed by server name.
-	AgentMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any
-}
-
 // agentOnlyGapReasons explains, per target without inline agent
 // servers, why an agent-only server reaches no agent there.
 var agentOnlyGapReasons = map[string]string{

@@ -67,7 +67,7 @@ func init() {
 
 func defaultEntryPointPathFor(target string) string {
 	adapter, _ := Get(target)
-	declaration, ok := adapter.(interface{ DefaultEntryPointPath() string })
+	declaration, ok := adapter.(entryPointPathDeclarer)
 	if !ok {
 		return ""
 	}
@@ -76,7 +76,7 @@ func defaultEntryPointPathFor(target string) string {
 
 func rulesFileSupportFor(target string) (writes, builtin bool) {
 	adapter, builtin := Get(target)
-	writer, ok := adapter.(interface{ WritesRulesFile() bool })
+	writer, ok := adapter.(rulesFileWriter)
 	return ok && writer.WritesRulesFile(), builtin
 }
 
@@ -146,14 +146,6 @@ type TargetArtifacts = emit.TargetArtifacts
 // tests) outside the internal emit tree can detect the appendix block.
 const OverviewStartMarker = emit.OverviewStartMarker
 
-// nativeOverviewer is the optional interface an adapter implements to
-// describe where its generated artifacts live for a given config. The
-// sync layer renders the result into the target-overview appendix of
-// the adapter's entry-point file when sync.target-overview is enabled.
-type nativeOverviewer interface {
-	NativeArtifacts(cfg *config.Config) []NativeArtifact
-}
-
 // NativeArtifactsFor returns the native artifacts the named target
 // declares, nil when the adapter does not implement nativeOverviewer.
 // Lookup is in-tree only: external adapters have no native-artifacts
@@ -171,14 +163,6 @@ func NativeArtifactsFor(name string, cfg *config.Config) []NativeArtifact {
 	return o.NativeArtifacts(cfg)
 }
 
-// alwaysOnRuler is the optional interface an adapter implements when it
-// writes rules to files its tool loads by itself. AlwaysOnRule reports
-// whether the tool loads rule r in every session, before any file
-// matches, and comes from the code that renders the rule's activation.
-type alwaysOnRuler interface {
-	AlwaysOnRule(r spec.Entry) bool
-}
-
 // AlwaysOnRule reports whether the named target loads rule r from its
 // own rule files in every session. It is false for a target that
 // writes no rule files of its own, such as one that only inlines rules
@@ -186,22 +170,6 @@ type alwaysOnRuler interface {
 func AlwaysOnRule(name string, r spec.Entry) bool {
 	a, ok := registry[name].(alwaysOnRuler)
 	return ok && a.AlwaysOnRule(r)
-}
-
-// gitignoreHinter is the optional interface an adapter implements to
-// declare local artifacts the tool creates but agnostic-ai never emits
-// (e.g. a memory store, a per-user local settings file). The sync layer
-// folds the result into the managed `.gitignore` block so those paths
-// stay ignored without hand maintenance.
-type gitignoreHinter interface {
-	GitignoreHints(cfg *config.Config) []string
-}
-
-// specRefuser is the optional interface an adapter implements when its
-// Emit refuses some specs or settings before writing anything. Lint calls
-// it, so the refusal shows before sync stops for every target.
-type specRefuser interface {
-	RefuseSpecs(b spec.Bundle, cfg *config.Config) error
 }
 
 // Refusal is the error RefuseSpecs returns, naming the refused spec.
@@ -345,13 +313,13 @@ func InlinesRulesIntoEntryPoint(target string) bool {
 
 func inlineRulesFor(target string) bool {
 	adapter, _ := Get(target)
-	inliner, ok := adapter.(interface{ InlinesRulesIntoEntryPoint() bool })
+	inliner, ok := adapter.(entryPointRuleInliner)
 	return ok && inliner.InlinesRulesIntoEntryPoint()
 }
 
 func pathRuleEntryPointFor(target string) string {
 	adapter, _ := Get(target)
-	reader, ok := adapter.(interface{ PathRuleEntryPoint() string })
+	reader, ok := adapter.(pathRuleEntryPointDeclarer)
 	if !ok {
 		return ""
 	}
@@ -380,7 +348,7 @@ func TraeReadsEntryPoint(cfg *config.Config) bool {
 
 func loadsEntryPointRules(cfg *config.Config, target string) bool {
 	adapter, _ := Get(target)
-	reader, ok := adapter.(interface{ LoadsEntryPointRules(*config.Config) bool })
+	reader, ok := adapter.(entryPointRuleReader)
 	return ok && reader.LoadsEntryPointRules(cfg)
 }
 
@@ -472,7 +440,7 @@ func RenderRulesAppendix(b spec.Bundle) string {
 
 func rulesImportDirFor(cfg *config.Config, target string) string {
 	adapter, _ := Get(target)
-	importer, ok := adapter.(interface{ RulesImportDir(*config.Config) string })
+	importer, ok := adapter.(entryPointRuleImporter)
 	if !ok {
 		return ""
 	}
@@ -557,7 +525,7 @@ func SupportsFileImports(target string) bool {
 
 func fileImportSupportFor(target string) bool {
 	adapter, _ := Get(target)
-	reader, ok := adapter.(interface{ SupportsFileImports() bool })
+	reader, ok := adapter.(fileImportReader)
 	return ok && reader.SupportsFileImports()
 }
 

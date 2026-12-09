@@ -2,10 +2,6 @@ package adapters
 
 import "github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 
-type specVariablePathDeclarer interface {
-	SpecVariablePaths() *emit.VariablePaths
-}
-
 func init() { emit.SpecVariablePathsFor = specVariablePathsFor }
 
 func specVariablePathsFor(target string) *emit.VariablePaths {

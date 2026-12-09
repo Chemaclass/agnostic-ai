@@ -11,20 +11,6 @@ import (
 
 type CapabilityTranslation = emit.CapabilityTranslation
 
-type capabilityWidener interface{ CapabilityWidening([]string) []string }
-
-type agentCapabilityTranslator interface {
-	TranslateAgentCapability(rule string) ([]string, bool)
-}
-
-type permissionCapabilityTranslator interface {
-	TranslatePermission(list, rule string) ([]string, bool)
-}
-
-type toolCapabilityProvider interface {
-	ToolCapabilities() emit.ToolCapabilityTable
-}
-
 func ToolCapabilityMatrix() map[string]map[string][]string {
 	out := map[string]map[string][]string{}
 	for target, a := range registry {

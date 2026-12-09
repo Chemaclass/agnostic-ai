@@ -16,7 +16,7 @@ import (
 func init() { emit.ScopeCapabilitiesFor = scopeCapabilitiesFor }
 
 func scopeCapabilitiesFor(target string) emit.ScopeCapabilities {
-	adapter, ok := registry[target].(interface{ ScopeCapabilities() emit.ScopeCapabilities })
+	adapter, ok := registry[target].(scopeCapabilityDeclarer)
 	if !ok {
 		return emit.ScopeCapabilities{}
 	}
