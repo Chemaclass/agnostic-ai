@@ -4,15 +4,14 @@ package cli
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"os"
 	"os/exec"
-	"syscall"
 	"time"
+
+	"github.com/chemaclass/agnostic-ai/internal/ownedprocess"
 )
 
-func runPackProcess(_ context.Context, cmd *exec.Cmd) error {
+func runPackProcess(ctx context.Context, cmd *exec.Cmd) error {
 	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
 	if err == nil {
 		_ = tty.Close()
@@ -22,16 +21,8 @@ func runPackProcess(_ context.Context, cmd *exec.Cmd) error {
 		return cmd.Run()
 	}
 
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error {
-		err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-		if errors.Is(err, syscall.ESRCH) {
-			return os.ErrProcessDone
-		}
-		if err != nil {
-			return fmt.Errorf("terminate Git process group: %w", err)
-		}
-		return nil
+	if _, err := ownedprocess.Start(ctx, cmd, ownedprocess.KeepNaturalExit); err != nil {
+		return err
 	}
-	return cmd.Run()
+	return cmd.Wait()
 }

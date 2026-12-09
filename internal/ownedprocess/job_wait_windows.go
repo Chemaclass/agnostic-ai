@@ -12,8 +12,8 @@ import (
 
 var isProcessInJob = windows.NewLazySystemDLL("kernel32.dll").NewProc("IsProcessInJob")
 
-// BeginJobExit requests termination of a private kill-on-close job. Its returned function waits and closes the job.
-func BeginJobExit(job windows.Handle) (func() error, error) {
+// beginJobExit requests termination of a private kill-on-close job. Its returned function waits and closes the job.
+func beginJobExit(job windows.Handle) (func() error, error) {
 	deadline := time.Now().Add(3 * time.Second)
 	// An active member must not admit another child while we open the job's handles.
 	limitErr := setJobLimit(job, windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE|windows.JOB_OBJECT_LIMIT_ACTIVE_PROCESS, 1)
@@ -22,10 +22,10 @@ func BeginJobExit(job windows.Handle) (func() error, error) {
 	stopErr := terminateOwnedJob(job)
 	reap := func() (err error) {
 		if stopErr != nil {
-			closeErr := CloseJob(job)
+			closeErr := closeJob(job)
 			return errors.Join(closeErr, awaitJobMembers(handles, deadline))
 		}
-		defer func() { err = errors.Join(err, CloseJob(job)) }()
+		defer func() { err = errors.Join(err, closeJob(job)) }()
 		if err := awaitJobMembers(handles, deadline); err != nil {
 			return err
 		}
@@ -34,7 +34,7 @@ func BeginJobExit(job windows.Handle) (func() error, error) {
 	return reap, errors.Join(limitErr, listErr, captureErr, stopErr)
 }
 
-func CloseJob(job windows.Handle) error {
+func closeJob(job windows.Handle) error {
 	if err := windows.CloseHandle(job); err != nil {
 		return fmt.Errorf("close owned job: %w", err)
 	}

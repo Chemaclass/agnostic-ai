@@ -11,8 +11,9 @@ import (
 	"runtime"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"time"
+
+	"github.com/chemaclass/agnostic-ai/internal/ownedprocess"
 )
 
 // DefaultTimeout is how long target waits for a command hook on event
@@ -151,28 +152,23 @@ func Run(argv []string, dir string, env []string, stdin []byte, timeout time.Dur
 	cmd.Stdin = bytes.NewReader(stdin)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	killTree(cmd)
-	cancelProcess := cmd.Cancel
-	var killed atomic.Bool
-	cmd.Cancel = func() error {
-		err := cancelProcess()
-		if err == nil {
-			killed.Store(true)
-		}
-		return err
-	}
 	// A grandchild that outlives the kill still holds the output pipes.
 	cmd.WaitDelay = time.Second
 	start := time.Now()
-	err = cmd.Run()
+	tree, err := ownedprocess.Start(ctx, cmd, ownedprocess.KeepNaturalExit)
+	if err == nil {
+		err = cmd.Wait()
+	}
 	r := Result{Stdout: stdout.String(), Stderr: stderr.String(), Elapsed: time.Since(start)}
-	reapTree(cmd)
+	if tree != nil {
+		_ = tree.Stop()
+	}
 	switch {
-	case cmd.ProcessState == nil:
+	case tree == nil || cmd.ProcessState == nil:
 		r.StartErr = err
 	// A hook that exited on its own before the deadline is no timeout,
 	// even when a child it left in the background held the pipes past it.
-	case hookTimedOut(ctx.Err(), cmd.ProcessState.Exited(), killed.Load(), runtime.GOOS):
+	case hookTimedOut(ctx.Err(), cmd.ProcessState.Exited(), tree.CanceledLeader(), runtime.GOOS):
 		r.TimedOut = true
 	default:
 		r.Exit = cmd.ProcessState.ExitCode()
