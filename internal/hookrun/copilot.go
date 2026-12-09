@@ -536,8 +536,10 @@ func CopilotDir(root string, h Handler) string {
 var copilotRules = targetRules{
 	name:    "copilot",
 	payload: payloadRules{build: buildCopilot, raw: copilotRawPayload},
-	runtime: runtimeRules{
-		timeout: copilotDefaultTimeout,
-		argv:    copilotArgv,
+	runtime: runtimeRules{timeout: copilotDefaultTimeout, argv: copilotArgv, decideHandler: decisionForResult(decideCopilot), addsContext: copilotAddsContext, notes: copilotResultNotes, adjust: adjustCopilotDecision},
+	native: nativeRules{
+		drift:         driftWithoutCoverage(copilotDrift),
+		fireAndForget: func(event string) bool { return copilotEvent(event) == "notification" },
+		contract:      assumedContract{name: "Copilot", docs: copilotDocs, assume: copilotAssumptions},
 	},
 }

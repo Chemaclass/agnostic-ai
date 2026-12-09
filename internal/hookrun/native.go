@@ -9,6 +9,34 @@ import (
 	"time"
 )
 
+type nativeDriftFunc func(body []byte, event, matcher string, handlers []Handler, covers func(native, spec string) bool) ([]HandlerDrift, error)
+
+type nativeRules struct {
+	drift               nativeDriftFunc
+	parseHooks          func([]byte) (map[string][]nativeGroup, error)
+	timeoutUnit         time.Duration
+	keepsSiblingTimeout bool
+	checksOnFailure     bool
+	checksEnv           bool
+	readsOnFailure      bool
+	fireAndForget       func(event string) bool
+	contract            assumedContract
+}
+
+func driftWithoutCoverage(drift func([]byte, string, string, []Handler) ([]HandlerDrift, error)) nativeDriftFunc {
+	return func(body []byte, event, matcher string, handlers []Handler, _ func(string, string) bool) ([]HandlerDrift, error) {
+		return drift(body, event, matcher, handlers)
+	}
+}
+
+func driftCrush(body []byte, _, matcher string, handlers []Handler, _ func(string, string) bool) ([]HandlerDrift, error) {
+	return crushDrift(body, matcher, handlers)
+}
+
+func driftCline(body []byte, event, _ string, handlers []Handler, _ func(string, string) bool) ([]HandlerDrift, error) {
+	return clineDrift(body, event, handlers), nil
+}
+
 // nativeGroup is one matcher group in the hooks block Claude Code,
 // Codex, and Gemini CLI share: per event, groups that list handlers.
 type nativeGroup struct {
@@ -42,13 +70,12 @@ func (n nativeHandler) runs(h Handler, goos string) bool {
 	return n.Command == h.Command && slices.Equal(n.Args, h.Args)
 }
 
-// timeout reads the native timeout: milliseconds on Gemini CLI and
-// Augment, seconds elsewhere.
-func (n nativeHandler) timeout(target string) time.Duration {
-	if target == "gemini" || target == "augment" {
-		return time.Duration(n.Timeout * float64(time.Millisecond))
+func (r nativeRules) timeout(n nativeHandler) time.Duration {
+	unit := r.timeoutUnit
+	if unit == 0 {
+		unit = time.Second
 	}
-	return time.Duration(n.Timeout * float64(time.Second))
+	return time.Duration(n.Timeout * float64(unit))
 }
 
 // HandlerDrift is a handler the synced native file does not run as the
@@ -64,22 +91,11 @@ type HandlerDrift struct {
 // whether a native matcher can be what sync wrote for the spec's, since
 // Codex joins the matchers of specs that share a command.
 func Drift(target string, body []byte, event, matcher, goos string, handlers []Handler, covers func(native, spec string) bool) ([]HandlerDrift, error) {
-	if target == "cursor" {
-		return cursorDrift(body, event, matcher, handlers)
+	rules := rulesFor(target).native
+	if rules.drift != nil {
+		return rules.drift(body, event, matcher, handlers, covers)
 	}
-	if target == "crush" {
-		return crushDrift(body, matcher, handlers)
-	}
-	if target == "copilot" {
-		return copilotDrift(body, event, matcher, handlers)
-	}
-	if target == "cline" {
-		return clineDrift(body, event, handlers), nil
-	}
-	if target == "kiro" {
-		return kiroDrift(body, event, matcher, handlers, covers)
-	}
-	events, err := nativeHooks(target, body)
+	events, err := rules.readHooks(body)
 	if err != nil {
 		return nil, err
 	}
@@ -91,7 +107,7 @@ func Drift(target string, body []byte, event, matcher, goos string, handlers []H
 				if !n.runs(h, goos) {
 					continue
 				}
-				reason = fieldDrift(target, group.Matcher, matcher, n, h, covers)
+				reason = rules.fieldDrift(group.Matcher, matcher, n, h, covers)
 				if reason == "" {
 					break
 				}
@@ -107,20 +123,9 @@ func Drift(target string, body []byte, event, matcher, goos string, handlers []H
 	return drift, nil
 }
 
-// nativeHooks reads the matcher groups per event out of a hooks file:
-// under `hooks`, or at the top level on Factory, whose "Standalone
-// hooks.json files are keyed directly by event name"
-// (docs.factory.com/harness/hooks), and on Devin CLI,
-// where "the hooks object is the **entire file**" of
-// `.devin/hooks.v1.json` (docs.devin.ai/cli/extensibility/hooks).
-func nativeHooks(target string, body []byte) (map[string][]nativeGroup, error) {
-	if target == "antigravity" {
-		return antigravityHooks(body)
-	}
-	if target == "factory" || target == "windsurf" {
-		var events map[string][]nativeGroup
-		err := json.Unmarshal(body, &events)
-		return events, err
+func (r nativeRules) readHooks(body []byte) (map[string][]nativeGroup, error) {
+	if r.parseHooks != nil {
+		return r.parseHooks(body)
 	}
 	var doc struct {
 		Hooks map[string][]nativeGroup `json:"hooks"`
@@ -129,19 +134,26 @@ func nativeHooks(target string, body []byte) (map[string][]nativeGroup, error) {
 	return doc.Hooks, err
 }
 
-func fieldDrift(target, nativeMatcher, matcher string, n nativeHandler, h Handler, covers func(native, spec string) bool) string {
+// Factory and Devin CLI key their standalone hooks files directly by event.
+func topLevelNativeHooks(body []byte) (map[string][]nativeGroup, error) {
+	var events map[string][]nativeGroup
+	err := json.Unmarshal(body, &events)
+	return events, err
+}
+
+func (r nativeRules) fieldDrift(nativeMatcher, matcher string, n nativeHandler, h Handler, covers func(native, spec string) bool) string {
 	if !covers(nativeMatcher, matcher) {
 		return fmt.Sprintf("runs %q with matcher %q, not %q", h.Command, nativeMatcher, matcher)
 	}
 	// Codex keeps the first timeout among specs that share a command, so
 	// a spec without one cannot tell a stale value from a sibling's.
-	if got := n.timeout(target); got != h.Timeout && (target != "codex" || h.Timeout != 0) {
+	if got := r.timeout(n); got != h.Timeout && (!r.keepsSiblingTimeout || h.Timeout != 0) {
 		return fmt.Sprintf("runs %q with timeout %s, not %s", h.Command, got, h.Timeout)
 	}
-	if (target == "claude" || target == "factory") && (n.ClaudeOnFailure == "block") != h.FailClosed {
+	if r.checksOnFailure && (n.ClaudeOnFailure == "block") != h.FailClosed {
 		return fmt.Sprintf("runs %q with onFailure %q, not what failClosed %t writes", h.Command, n.ClaudeOnFailure, h.FailClosed)
 	}
-	if target == "gemini" && !maps.Equal(n.Env, h.Env) {
+	if r.checksEnv && !maps.Equal(n.Env, h.Env) {
 		return fmt.Sprintf("runs %q with different env %s", h.Command, strings.Join(envKeysDiffering(n.Env, h.Env), ", "))
 	}
 	return ""
@@ -176,4 +188,30 @@ func shownCommand(h Handler, goos string) string {
 	}
 	command += commandSb173.String()
 	return command
+}
+
+// HandlersFromDoc reads the command handlers out of the hooks file sync
+// writes for one spec, in the `hooks` shape Trae, OpenHands, Goose, and
+// Augment share, or the top-level one of Factory and Devin CLI.
+func HandlersFromDoc(target string, body []byte) ([]Handler, error) {
+	if len(body) == 0 {
+		return nil, nil
+	}
+	rules := rulesFor(target).native
+	events, err := rules.readHooks(body)
+	if err != nil {
+		return nil, err
+	}
+	var out []Handler
+	for _, groups := range events {
+		for _, g := range groups {
+			for _, n := range g.Hooks {
+				if n.Type != "" && n.Type != "command" {
+					continue
+				}
+				out = append(out, Handler{Command: n.Command, Args: n.Args, Timeout: rules.timeout(n), FailClosed: n.OnFailure == "block" || rules.readsOnFailure && n.ClaudeOnFailure == "block"})
+			}
+		}
+	}
+	return out, nil
 }

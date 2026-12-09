@@ -314,8 +314,9 @@ func antigravityHooks(body []byte) (map[string][]nativeGroup, error) {
 var antigravityRules = targetRules{
 	name:    "antigravity",
 	payload: payloadRules{build: buildAntigravity, raw: antigravityRawPayload},
-	runtime: runtimeRules{
-		timeout: antigravityDefaultTimeout,
-		argv:    shArgv,
+	runtime: runtimeRules{timeout: antigravityDefaultTimeout, argv: shArgv, decideHandler: decisionForResult(antigravityDecision), addsContext: antigravityAddsContext, notes: antigravityResultNotes},
+	native: nativeRules{
+		parseHooks: antigravityHooks,
+		contract:   assumedContract{name: "Antigravity", docs: antigravityDocs, cwdReason: "Antigravity does not document the directory a hook command runs in"},
 	},
 }

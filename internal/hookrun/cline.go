@@ -349,8 +349,10 @@ func clineDrift(body []byte, event string, handlers []Handler) []HandlerDrift {
 var clineRules = targetRules{
 	name:    "cline",
 	payload: payloadRules{build: buildCline, raw: matchClineRawPayload, unbuilt: clineInert},
-	runtime: runtimeRules{
-		timeout: clineTimeout,
-		argv:    clineArgv,
+	runtime: runtimeRules{timeout: clineTimeout, argv: clineArgv, decideHandler: decisionForResult(clineDecision), addsContext: clineResultContext, notes: clineResultNotes},
+	native: nativeRules{
+		drift:         driftCline,
+		fireAndForget: func(event string) bool { return !slices.Contains(clineBlockingEvents, event) },
+		contract:      assumedContract{name: "Cline", docs: clineSource, assume: clineAssumptions},
 	},
 }

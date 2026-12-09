@@ -214,41 +214,34 @@ func cmdEscapeArg(arg string) string {
 // DecideHandler is Decide for one handler, whose own failure policy can
 // turn a failed run into a block.
 func DecideHandler(target, event string, h Handler, r Result) Decision {
-	switch target {
-	case "openhands":
-		return decideOpenHands(event, r)
-	case "goose":
-		return decideGoose(event, h, r)
-	case "augment":
-		return decideAugment(event, r)
-	case "cursor":
-		return decideCursor(event, h, r)
-	case "codebuddy":
-		if event == "PreCompact" && r.Exit == 2 && !r.TimedOut && r.StartErr == nil {
-			return Block
-		}
-		return Decide(target, event, r)
-	case "claude":
-		return decideClaude(event, h, r)
-	case "crush":
-		return decideCrush(r)
-	case "factory":
-		return decideFactory(event, h, r)
-	case "copilot":
-		return decideCopilot(event, r)
-	case "qoder":
-		return decideQoder(event, r)
-	case "antigravity":
-		return readAntigravity(event, r).decision
-	case "cline":
-		return readCline(event, r).decision
-	case "kiro":
-		return readKiro(event, r).decision
-	case "windsurf":
-		return readWindsurf(event, r).decision
+	rules := rulesFor(target).runtime
+	if rules.decideHandler != nil {
+		return rules.decideHandler(event, h, r)
 	}
-	return Decide(target, event, r)
+	return rules.decision(event, r)
 }
+
+func decisionForResult(decide func(event string, r Result) Decision) func(string, Handler, Result) Decision {
+	return func(event string, _ Handler, r Result) Decision {
+		return decide(event, r)
+	}
+}
+
+func decideCodeBuddy(event string, _ Handler, r Result) Decision {
+	if event == "PreCompact" && r.Exit == 2 && !r.TimedOut && r.StartErr == nil {
+		return Block
+	}
+	return decideDefault(event, r)
+}
+
+func crushHandlerDecision(_ string, _ Handler, r Result) Decision {
+	return decideCrush(r)
+}
+
+func antigravityDecision(event string, r Result) Decision { return readAntigravity(event, r).decision }
+func clineDecision(event string, r Result) Decision       { return readCline(event, r).decision }
+func kiroDecision(event string, r Result) Decision        { return readKiro(event, r).decision }
+func windsurfDecision(event string, r Result) Decision    { return readWindsurf(event, r).decision }
 
 // decideOpenHands follows executor.py: exit 2 blocks, and so does a JSON
 // reply with decision deny or continue false, whatever the exit code.
@@ -385,29 +378,4 @@ func PayloadPrompt(body []byte) string {
 	}
 	_ = json.Unmarshal(body, &doc)
 	return doc.Prompt
-}
-
-// HandlersFromDoc reads the command handlers out of the hooks file sync
-// writes for one spec, in the `hooks` shape Trae, OpenHands, Goose, and
-// Augment share, or the top-level one of Factory and Devin CLI.
-func HandlersFromDoc(target string, body []byte) ([]Handler, error) {
-	if len(body) == 0 {
-		return nil, nil
-	}
-	events, err := nativeHooks(target, body)
-	if err != nil {
-		return nil, err
-	}
-	var out []Handler
-	for _, groups := range events {
-		for _, g := range groups {
-			for _, n := range g.Hooks {
-				if n.Type != "" && n.Type != "command" {
-					continue
-				}
-				out = append(out, Handler{Command: n.Command, Args: n.Args, Timeout: n.timeout(target), FailClosed: n.OnFailure == "block" || target == "factory" && n.ClaudeOnFailure == "block"})
-			}
-		}
-	}
-	return out, nil
 }

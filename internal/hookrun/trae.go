@@ -8,8 +8,5 @@ var traeRules = targetRules{
 		toolMatch:   geminiToolMatches,
 		trimMatcher: true,
 		rawFields:   map[string]rawMatchField{"Notification": {name: "notification_type", match: unanchoredMatches}}},
-	runtime: runtimeRules{
-		timeout: 30 * time.Second,
-		argv:    traeArgv,
-	},
+	runtime: runtimeRules{timeout: 30 * time.Second, argv: traeArgv, addsContext: traeAddsContext},
 }

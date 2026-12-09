@@ -13,8 +13,6 @@ var codexRules = targetRules{
 			"PostCompact":   {name: "trigger"},
 		},
 		toolAliases: map[string][]string{"apply_patch": {"apply_patch", "Edit", "Write"}}},
-	runtime: runtimeRules{
-		eventTimeout: codexEventTimeout,
-		argv:         codexArgv,
-	},
+	runtime: runtimeRules{eventTimeout: codexEventTimeout, argv: codexArgv},
+	native:  nativeRules{keepsSiblingTimeout: true},
 }
