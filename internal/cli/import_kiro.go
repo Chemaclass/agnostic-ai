@@ -201,9 +201,9 @@ func importKiroAgents(root, dstDir string, projectServers map[string]any) (int, 
 		rel := filepath.ToSlash(filepath.Join(kiroAgentsDir, f.rel))
 		if first, taken := imported[f.name]; taken {
 			if first.topMD && first.generated && (f.json || f.nested) {
-				importRunOutput().keptf("note: %s already imported as %s, which sync wrote, so the original can be removed (%s)\n", rel, first.rel, f.leftoverEffect())
+				importRunOutput().Keptf("note: %s already imported as %s, which sync wrote, so the original can be removed (%s)\n", rel, first.rel, f.leftoverEffect())
 			} else {
-				importRunOutput().keptf("note: skipped %s: spec agent %s already imported from %s; rename one of them to import both\n", rel, f.name, first.rel)
+				importRunOutput().Keptf("note: skipped %s: spec agent %s already imported from %s; rename one of them to import both\n", rel, f.name, first.rel)
 			}
 			continue
 		}
@@ -215,7 +215,7 @@ func importKiroAgents(root, dstDir string, projectServers map[string]any) (int, 
 		if f.json {
 			data, err = kiroJSONAgentToMarkdown(data, filepath.Dir(f.path), root)
 			if err != nil {
-				importRunOutput().keptf("note: skipped %s: %v\n", rel, err)
+				importRunOutput().Keptf("note: skipped %s: %v\n", rel, err)
 				continue
 			}
 		}
@@ -236,7 +236,7 @@ func importKiroAgents(root, dstDir string, projectServers map[string]any) (int, 
 		imported[f.name] = winner{rel: rel, topMD: !f.json && !f.nested, generated: generated}
 		count++
 		if f.json || f.nested {
-			importRunOutput().keptf("note: imported %s as spec agent %s; sync writes %s, so remove the original (%s)\n",
+			importRunOutput().Keptf("note: imported %s as spec agent %s; sync writes %s, so remove the original (%s)\n",
 				rel, f.name, filepath.ToSlash(filepath.Join(kiroAgentsDir, f.name+".md")), f.leftoverEffect())
 		}
 	}
@@ -525,11 +525,11 @@ func importKiroSteeringFile(root, path, filename string, src config.Sources, c *
 		out := filepath.Join(importSourcePath(root, src.Rules), name+".md")
 		if mode, _ := meta["inclusion"].(string); mode == "manual" || mode == "auto" {
 			if _, err := os.Stat(out); err == nil {
-				importRunOutput().summaryf("  ! skipped %s: inclusion: %s has no rule equivalent, and sync will overwrite it with rule %s; rename one of them\n",
+				importRunOutput().Summaryf("  ! skipped %s: inclusion: %s has no rule equivalent, and sync will overwrite it with rule %s; rename one of them\n",
 					filepath.ToSlash(path), mode, filepath.ToSlash(out))
 				return nil
 			}
-			importRunOutput().summaryf("  ! skipped %s: inclusion: %s has no rule equivalent; keep it as a hand-written steering file\n",
+			importRunOutput().Summaryf("  ! skipped %s: inclusion: %s has no rule equivalent; keep it as a hand-written steering file\n",
 				filepath.ToSlash(path), mode)
 			return nil
 		}

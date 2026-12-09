@@ -1041,3 +1041,7 @@ func TestMigrate_APlanThatFailsWithChangesWritesNoneOfThem(t *testing.T) {
 		t.Errorf("the other migration must still run:\n%s", out)
 	}
 }
+
+func projectMigrationScope(root string, outputs ...runOutput) migrationScope {
+	return projectMigrationScopeWithRequirements(root, requirementOptions{}, outputs...)
+}

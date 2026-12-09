@@ -19,7 +19,7 @@ import (
 // buffers and returns them. With coverage.fail-on-notes it also returns
 // an error when a note that names a target is still buffered.
 func applyCoverageAccept(cfg *config.Config, targets []string, outputs ...runOutput) ([]adapters.AcceptedNote, error) {
-	notes := selectOutput(outputs).notes
+	notes := selectOutput(outputs).Notes
 	notes.OrderBufferedDropsByTarget(targets)
 	accepted, _ := notes.AcceptCoverageNotes(cfg.Coverage.Accept)
 	if !cfg.Coverage.FailOnNotes {
@@ -37,12 +37,12 @@ func applyCoverageAccept(cfg *config.Config, targets []string, outputs ...runOut
 func flushFailedCoverageNotes(outputs ...runOutput) {
 	out := selectOutput(outputs)
 	switch {
-	case out.verbosity < levelDefault:
-		out.notes.FlushCoverageNotesTo(out.err)
-	case out.warn != nil:
-		out.notes.FlushCoverageNotesTo(out.warn)
+	case out.Verbosity < levelDefault:
+		out.Notes.FlushCoverageNotesTo(out.Err)
+	case out.Warn != nil:
+		out.Notes.FlushCoverageNotesTo(out.Warn)
 	default:
-		out.notes.FlushCoverageNotes()
+		out.Notes.FlushCoverageNotes()
 	}
 }
 
@@ -53,7 +53,7 @@ func flushFailedCoverageNotes(outputs ...runOutput) {
 func checkCoverageNotes(cfg *config.Config, targets []string, outputs ...runOutput) (syncDrops, error) {
 	out := selectOutput(outputs)
 	_, err := applyCoverageAccept(cfg, targets, out)
-	drops := pendingSyncDrops(out.notes)
+	drops := pendingSyncDrops(out.Notes)
 	if err != nil {
 		flushFailedCoverageNotes(out)
 	}
@@ -62,7 +62,7 @@ func checkCoverageNotes(cfg *config.Config, targets []string, outputs ...runOutp
 }
 
 func resetDrops(out runOutput) {
-	notes := out.notes
+	notes := out.Notes
 	notes.ResetCoverageNotes()
 	notes.ResetCapabilityWarnings()
 }

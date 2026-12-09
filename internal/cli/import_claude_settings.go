@@ -146,7 +146,7 @@ func moveClaudePermissions(root string, doc *adapters.OrderedJSON, settingsDir s
 				continue
 			}
 			if preview.CredentialInRule(rule) {
-				importRunOutput().keptf("warning: claude: left out a permissions.%s rule in %s: it holds a credential or cannot be checked safely; add it under local/settings by hand; the next sync removes it from that file\n", list, claudeSettingsRelPath())
+				importRunOutput().Keptf("warning: claude: left out a permissions.%s rule in %s: it holds a credential or cannot be checked safely; add it under local/settings by hand; the next sync removes it from that file\n", list, claudeSettingsRelPath())
 				continue
 			}
 			lists[list] = appendUnique(lists[list], rule)
@@ -366,7 +366,7 @@ func excludeClaudeCredentials(doc *adapters.OrderedJSON) error {
 }
 
 func warnClaudeLeftOut(key, reason string) {
-	importRunOutput().keptf("warning: claude: left out %s in %s: it %s, and the next sync removes it from that file; to keep it, set it under x-claude in a settings spec in .agnostic-ai/local/settings\n", key, claudeSettingsRelPath(), reason)
+	importRunOutput().Keptf("warning: claude: left out %s in %s: it %s, and the next sync removes it from that file; to keep it, set it under x-claude in a settings spec in .agnostic-ai/local/settings\n", key, claudeSettingsRelPath(), reason)
 }
 
 func claudeSettingsRelPath() string { return filepath.Join(claudeDir, "settings.json") }

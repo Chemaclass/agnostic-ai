@@ -55,7 +55,7 @@ func OfferErrorRecovery(cmd *cobra.Command, original error) error {
 	}
 	_, err := runProjectErrorRecovery(cmd, original, errorRecoveryDeps{
 		lookPath: exec.LookPath,
-		apply:    func() error { return runUpgradeRequires(outputFor(cmd)) },
+		apply:    func() error { return runUpgradeRequiresWithOptions(requirementsFor(cmd), outputFor(cmd)) },
 		launch:   launchRecoveryCLI,
 	})
 	return err

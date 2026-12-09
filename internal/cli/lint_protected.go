@@ -95,7 +95,7 @@ func syncWrittenPaths(scope checkScope) ([]string, []renderFailure) {
 			add(f.Path)
 		}
 	}
-	entryPoints, err := collectEntryPointDrift(scope.cfg, scope.bundle, scope.targets, runOutput{notes: adapters.DiscardNotes})
+	entryPoints, err := collectEntryPointDrift(scope.cfg, scope.bundle, scope.targets, runOutput{Notes: adapters.DiscardNotes})
 	if err != nil {
 		failures = append(failures, renderFailure{target: "the entry points", err: err})
 	}

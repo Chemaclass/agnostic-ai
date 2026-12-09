@@ -108,7 +108,7 @@ verify.command and any other error exit 1.
 			return validateVerifyRecording(record, evaluation, overwrite)
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, b, err := loadProject(".", outputFor(cmd))
+			cfg, b, err := loadProjectFor(cmd, ".")
 			if err != nil {
 				return err
 			}
@@ -132,7 +132,7 @@ verify.command and any other error exit 1.
 				return false
 			})
 			entryPointTargets := configuredEntryPointConsumers(cfg, effective)
-			reports, err := collectDriftWithLedger(effective, entryPointTargets, "", readLedger("."), outputFor(cmd))
+			reports, err := collectDriftWithLedgerOptions(effective, entryPointTargets, "", readLedger("."), driftOptions{requirements: requirementsFor(cmd)}, outputFor(cmd))
 			if err != nil {
 				return err
 			}

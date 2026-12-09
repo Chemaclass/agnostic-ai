@@ -130,17 +130,18 @@ func newImportCmd() *cobra.Command {
 					return err
 				}
 			}
+			requirements := requirementsFor(cmd)
 			if diff {
-				return previewImport(args, overwrite, outputFor(cmd))
+				return previewImport(args, overwrite, requirements, outputFor(cmd))
 			}
 			if dryRun {
-				return dryRunImport(args, nil, overwrite, outputFor(cmd))
+				return dryRunImport(args, nil, overwrite, requirements, outputFor(cmd))
 			}
 			lock, undo, err := acquireUndoableLedgerLock(".", "import")
 			if err != nil {
 				return err
 			}
-			err = runImportArgs(args, overwrite, outputFor(cmd))
+			err = runImportArgs(args, overwrite, requirements, outputFor(cmd))
 			if errors.Is(err, errImportUndone) {
 				return errors.Join(err, undo())
 			}
@@ -159,12 +160,12 @@ func newImportCmd() *cobra.Command {
 // runImportArgs imports every named source in order, and stops when that
 // replaces an existing spec with different content, unless overwrite is
 // set (see runGuardedImport).
-func runImportArgs(args []string, overwrite bool, outputs ...runOutput) error {
+func runImportArgs(args []string, overwrite bool, requirements requirementOptions, outputs ...runOutput) error {
 	importReportsNoChange = true
 	defer func() { importReportsNoChange = false }()
-	return runGuardedImport(overwrite, func([]string) string { return importOverwriteRemedy(args) }, func() error {
+	return runGuardedImportWithRequirements(overwrite, func([]string) string { return importOverwriteRemedy(args) }, func() error {
 		return importArgs(args)
-	}, outputs...)
+	}, requirements, outputs...)
 }
 
 // importArgs loads the project config from the working directory and

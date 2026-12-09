@@ -104,7 +104,7 @@ func runUserSync(cmd *cobra.Command, o userSyncOptions) error {
 	}
 	source := userSourceHome(home)
 	warn := cmd.ErrOrStderr()
-	if outputFor(cmd).verbosity < levelDefault || o.check {
+	if outputFor(cmd).Verbosity < levelDefault || o.check {
 		warn = io.Discard
 	}
 	// -t bypasses the home config, so one that does not parse only
@@ -113,7 +113,7 @@ func runUserSync(cmd *cobra.Command, o userSyncOptions) error {
 	if len(o.targets) > 0 {
 		skipBroken = warn
 	}
-	if err := requireUserVersion(source, skipBroken, outputFor(cmd)); err != nil {
+	if err := requireUserVersionWithOptions(source, skipBroken, requirementsFor(cmd), outputFor(cmd)); err != nil {
 		return err
 	}
 	targets, configured, explicit, err := resolveUserTargets(o, source, warn)
@@ -532,7 +532,7 @@ func (r userRun) summary(applied []userFileRecord) error {
 			continue
 		}
 		counts[rec.Action]++
-		if outputFor(r.cmd).verbosity >= levelVerbose {
+		if outputFor(r.cmd).Verbosity >= levelVerbose {
 			mark := map[string]string{"create": "+", "update": "~", "delete": "-"}[rec.Action]
 			if _, err := fmt.Fprintf(out, "  %s %s\n", mark, term.Printable(homeRelative(filepath.FromSlash(rec.Path)))); err != nil {
 				return fmt.Errorf("write sync summary: %w", err)

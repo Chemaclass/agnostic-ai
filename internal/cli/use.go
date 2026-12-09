@@ -110,13 +110,13 @@ func newUseCmd() *cobra.Command {
 				return err
 			}
 			if len(appliedPacks) > 0 {
-				outputFor(cmd).keptf("%s\n", appliedPackSyncDeferred(appliedPacks))
+				outputFor(cmd).Keptf("%s\n", appliedPackSyncDeferred(appliedPacks))
 				return nil
 			}
 			listedBefore := readStateFile(".").Listed
 			// Always sync, a no-op when nothing changed, so a run that
 			// stopped halfway finishes on the next try.
-			if err := runSyncPass(".", nil, syncRunOptions{output: outputFor(cmd), imported: imported}); err != nil {
+			if err := runSyncPass(".", nil, syncRunOptions{output: outputFor(cmd), requirements: requirementsFor(cmd), imported: imported}); err != nil {
 				return err
 			}
 			if len(added) == 0 {
@@ -124,7 +124,7 @@ func newUseCmd() *cobra.Command {
 				if len(tools) > 1 {
 					reads = "they read"
 				}
-				outputFor(cmd).summaryf("%s %s already in use; edit .agnostic-ai/ and run agnostic-ai sync to change what %s\n", outputFor(cmd).tick(), strings.Join(tools, ", "), reads)
+				outputFor(cmd).Summaryf("%s %s already in use; edit .agnostic-ai/ and run agnostic-ai sync to change what %s\n", outputFor(cmd).Tick(), strings.Join(tools, ", "), reads)
 				return nil
 			}
 			// The sync lists a tool the first time it writes for it, so use
@@ -133,7 +133,7 @@ func newUseCmd() *cobra.Command {
 			added = slices.DeleteFunc(added, func(t string) bool {
 				return slices.Contains(listedNow, t) && !slices.Contains(listedBefore, t)
 			})
-			if outputFor(cmd).verbosity < levelDefault {
+			if outputFor(cmd).Verbosity < levelDefault {
 				// A quiet sync leaves the list for the next sync to show.
 				// The user asked this run to stay quiet about the tools
 				// it added, so a later run about another tool must not
@@ -144,11 +144,11 @@ func newUseCmd() *cobra.Command {
 				return nil
 			}
 			out := outputFor(cmd)
-			cfg, b, err := loadProject(".", out)
+			cfg, b, err := loadProjectWithRequirements(".", requirementsFor(cmd), out)
 			if err != nil {
 				return err
 			}
-			printToolReads(out.out, cfg, b, added, out.notes)
+			printToolReads(out.Out, cfg, b, added, out.Notes)
 			return nil
 		},
 	}
@@ -260,7 +260,7 @@ func useTools(cmd *cobra.Command, tools []string) (added, imported []string, err
 			sources = append(sources, t)
 		}
 	}
-	failed, err := importToolConfig(cfg, sources, outputFor(cmd))
+	failed, err := importToolConfig(cfg, sources, requirementsFor(cmd), outputFor(cmd))
 	failedNew := intersect(failed, importing)
 	if err != nil {
 		err = leaveOut(cfg, failedNew, err)
@@ -270,7 +270,7 @@ func useTools(cmd *cobra.Command, tools []string) (added, imported []string, err
 	// added tools that stay in targets.
 	stays := slices.DeleteFunc(slices.Clone(added), func(t string) bool { return slices.Contains(failedNew, t) })
 	if len(stays) > 0 {
-		outputFor(cmd).summaryf("→ added %s to targets in %s\n", strings.Join(stays, ", "), filepath.Base(path))
+		outputFor(cmd).Summaryf("→ added %s to targets in %s\n", strings.Join(stays, ", "), filepath.Base(path))
 	}
 	if perr := setPendingImports(stillConfigured(failedNew)); perr != nil {
 		return nil, nil, errors.Join(err, perr)
@@ -482,15 +482,15 @@ func startProject(cmd *cobra.Command, tools []string) (imported []string, err er
 	if err := scaffoldSilently(opts); err != nil {
 		return nil, err
 	}
-	outputFor(cmd).summaryf("→ created %s with targets: %s\n", config.ConfigFileName, strings.Join(targets, ", "))
+	outputFor(cmd).Summaryf("→ created %s with targets: %s\n", config.ConfigFileName, strings.Join(targets, ", "))
 	if !stdinIsTerminal(cmd.InOrStdin()) {
-		outputFor(cmd).summaryf("  generated files are git-ignored, so each clone needs agnostic-ai sync (set gitignore.enabled: false in %s to commit them)\n", config.ConfigFileName)
+		outputFor(cmd).Summaryf("  generated files are git-ignored, so each clone needs agnostic-ai sync (set gitignore.enabled: false in %s to commit them)\n", config.ConfigFileName)
 	}
 	cfg, err := config.Load(".")
 	if err != nil {
 		return nil, fmt.Errorf("load config: %w", err)
 	}
-	if release, stable := companionapp.StableReleaseVersion(cmd.Root().Version); stable && !gitignoreOn && outputFor(cmd).verbosity >= levelDefault {
+	if release, stable := companionapp.StableReleaseVersion(cmd.Root().Version); stable && !gitignoreOn && outputFor(cmd).Verbosity >= levelDefault {
 		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), requiresExactPinNote(release))
 	}
 	var sources []string
@@ -499,7 +499,7 @@ func startProject(cmd *cobra.Command, tools []string) (imported []string, err er
 			sources = append(sources, t)
 		}
 	}
-	failed, err := importToolConfig(cfg, sources, outputFor(cmd))
+	failed, err := importToolConfig(cfg, sources, requirementsFor(cmd), outputFor(cmd))
 	if err != nil {
 		err = leaveOut(cfg, failed, err)
 	}
@@ -585,7 +585,7 @@ func hasOwnConfig(cfg *config.Config, target string) bool {
 // importToolConfig imports each tool that has an importer, one at a
 // time, and returns the ones that failed. A tool without one, such as
 // jules, reads the root AGENTS.md, which is folded in for every run.
-func importToolConfig(cfg *config.Config, tools []string, outputs ...runOutput) (failed []string, err error) {
+func importToolConfig(cfg *config.Config, tools []string, requirements requirementOptions, outputs ...runOutput) (failed []string, err error) {
 	var sources []string
 	for _, t := range tools {
 		if slices.Contains(importSourceNames, t) {
@@ -641,7 +641,7 @@ func importToolConfig(cfg *config.Config, tools []string, outputs ...runOutput) 
 			})
 		})
 	}
-	err = runGuardedImport(false, importOverwriteRemedy, func() error { return run(&failed) }, outputs...)
+	err = runGuardedImportWithRequirements(false, importOverwriteRemedy, func() error { return run(&failed) }, requirements, outputs...)
 	if errs.CodeOf(err) == errs.CodeImportWouldReplace {
 		return sources, err
 	}

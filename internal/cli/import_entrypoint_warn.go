@@ -52,7 +52,7 @@ func warnUncapturedEntryPoints(root, capturedBody string, mirroredSrcs ...string
 }
 
 func printUncapturedEntryPoint(rel string) {
-	importRunOutput().summaryf("  ! %s has unique content not captured by this import — sync will overwrite it with the shared body. Merge it into %s first to keep it.\n",
+	importRunOutput().Summaryf("  ! %s has unique content not captured by this import — sync will overwrite it with the shared body. Merge it into %s first to keep it.\n",
 		rel, agnosticMainFile)
 }
 
@@ -154,7 +154,7 @@ func foldRootAgentsMainFile(root string) (bool, error) {
 		return false, nil
 	}
 	if hasTargetFences(captured) {
-		importRunOutput().summaryf("  ! %s differs from what sync renders from the fenced %s; %s is unchanged, so merge the edit into it by hand\n", claudeAgentsMainFile, agnosticMainFile, agnosticMainFile)
+		importRunOutput().Summaryf("  ! %s differs from what sync renders from the fenced %s; %s is unchanged, so merge the edit into it by hand\n", claudeAgentsMainFile, agnosticMainFile, agnosticMainFile)
 		return false, nil
 	}
 	result, err := foldSections(dst, captured, body, claudeAgentsMainFile)
@@ -227,7 +227,7 @@ func withoutCodeFences(text string) string {
 
 func reportMerged(titles, twice []string, srcName string) {
 	if len(twice) > 0 {
-		importRunOutput().summaryf("  ! %s now holds two versions of %s; keep the one you want\n", agnosticMainFile, strings.Join(twice, ", "))
+		importRunOutput().Summaryf("  ! %s now holds two versions of %s; keep the one you want\n", agnosticMainFile, strings.Join(twice, ", "))
 	}
 	if len(titles) == 0 {
 		return
@@ -236,7 +236,7 @@ func reportMerged(titles, twice []string, srcName string) {
 	if len(titles) == 1 {
 		noun = "section"
 	}
-	importRunOutput().summaryf("  → merged %d %s from %s into %s: %s\n",
+	importRunOutput().Summaryf("  → merged %d %s from %s into %s: %s\n",
 		len(titles), noun, srcName, agnosticMainFile, strings.Join(titles, ", "))
 }
 

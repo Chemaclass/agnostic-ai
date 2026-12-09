@@ -464,7 +464,7 @@ func writePersonalExcludes(root string, patterns []string, outputs ...runOutput)
 	}
 	if len(names) > 0 {
 		out := selectOutput(outputs)
-		out.summaryf("%s untracked in this linked worktree: %s. Its info/exclude is shared with every checkout, so sync ignores personal outputs only in the main checkout.\n", out.bang(), strings.Join(names, ", "))
+		out.Summaryf("%s untracked in this linked worktree: %s. Its info/exclude is shared with every checkout, so sync ignores personal outputs only in the main checkout.\n", out.Bang(), strings.Join(names, ", "))
 	}
 	if err := write(ex.state, patterns); err != nil {
 		return err

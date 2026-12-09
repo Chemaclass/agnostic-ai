@@ -89,7 +89,7 @@ func newWhyCmd() *cobra.Command {
 			ledger := readLedger(".")
 			ledger.warnNewer()
 			defer holdCaptureState(ledger.state)()
-			cfg, bundle, err := loadProject(".", outputFor(cmd))
+			cfg, bundle, err := loadProjectFor(cmd, ".")
 			if err != nil {
 				return err
 			}

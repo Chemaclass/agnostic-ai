@@ -73,7 +73,7 @@ func runPackApply(cmd *cobra.Command, request packApplyRequest) error {
 			return err
 		}
 	}
-	if !request.json && !request.dryRun && outputFor(cmd).verbosity < levelDefault {
+	if !request.json && !request.dryRun && outputFor(cmd).Verbosity < levelDefault {
 		return nil
 	}
 	return printPackApply(cmd.OutOrStdout(), request, plan, targets)

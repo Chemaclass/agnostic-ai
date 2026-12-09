@@ -82,7 +82,7 @@ func newPacksCheckCmd() *cobra.Command {
 				if err := writeIndentedJSON(cmd, report); err != nil {
 					return err
 				}
-			} else if outputFor(cmd).verbosity >= levelDefault || report.errorCount() > 0 {
+			} else if outputFor(cmd).Verbosity >= levelDefault || report.errorCount() > 0 {
 				printPackCheck(cmd.OutOrStdout(), report)
 			}
 			if n := report.errorCount(); n > 0 {

@@ -53,15 +53,15 @@ func newPacksNewCmd() *cobra.Command {
 				return &plainError{msg: safeText(err.Error()), err: err}
 			}
 			out := outputFor(cmd)
-			out.summaryf("created pack %s\n", safeText(folder))
+			out.Summaryf("created pack %s\n", safeText(folder))
 			for _, file := range files {
-				out.summaryf("  %s\n", file)
+				out.Summaryf("  %s\n", file)
 			}
 			shown := folder
 			if strings.HasPrefix(shown, "-") {
 				shown = "./" + shown
 			}
-			out.summaryf("-> check it with `agnostic-ai packs check %s`, then install it with `agnostic-ai packs add %s`\n",
+			out.Summaryf("-> check it with `agnostic-ai packs check %s`, then install it with `agnostic-ai packs add %s`\n",
 				safeText(newRenderPathArg(shown)), safeText(newRenderPathArg(packAddArg(shown))))
 			return nil
 		},

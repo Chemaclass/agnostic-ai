@@ -164,13 +164,13 @@ func withoutCodexCredentials(text string) (string, error) {
 	}
 	for _, path := range paths {
 		deleteCodexPath(doc, path)
-		importRunOutput().keptf("warning: codex: left out %s in %s: it holds a credential, and the next sync removes it from that file; keep it in ~/.codex/config.toml\n", strings.Join(path, "."), codexConfigTOML)
+		importRunOutput().Keptf("warning: codex: left out %s in %s: it holds a credential, and the next sync removes it from that file; keep it in ~/.codex/config.toml\n", strings.Join(path, "."), codexConfigTOML)
 	}
 	var buf bytes.Buffer
 	if err := toml.NewEncoder(&buf).Encode(doc); err != nil {
 		return text, fmt.Errorf("encode overlay: %w", err)
 	}
-	importRunOutput().keptf("note: %s lost its comments and layout in the overlay, which import wrote again without those values\n", codexConfigTOML)
+	importRunOutput().Keptf("note: %s lost its comments and layout in the overlay, which import wrote again without those values\n", codexConfigTOML)
 	return buf.String(), nil
 }
 
@@ -309,7 +309,7 @@ func emptyCodexOverlay(root string) error {
 	if err := importWriteFile(dst, nil, 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", dst, err)
 	}
-	importRunOutput().keptf("note: %s held only roots sync grants, so it is now empty; delete it\n", codexOverlayRelPath())
+	importRunOutput().Keptf("note: %s held only roots sync grants, so it is now empty; delete it\n", codexOverlayRelPath())
 	return nil
 }
 
@@ -338,7 +338,7 @@ func dropSyncWritableRoots(raw string, doc map[string]any, granted adapters.Gran
 	}
 	if edited, lost, ok := codex.RemoveWritableRoots(raw, granted.Has); ok {
 		if lost {
-			importRunOutput().keptf("note: %s lists sandbox roots with comments on lines import shares, so the overlay lost those comments\n", codexConfigTOML)
+			importRunOutput().Keptf("note: %s lists sandbox roots with comments on lines import shares, so the overlay lost those comments\n", codexConfigTOML)
 		}
 		return edited, true, nil
 	}
@@ -346,7 +346,7 @@ func dropSyncWritableRoots(raw string, doc map[string]any, granted adapters.Gran
 	if err := toml.NewEncoder(&buf).Encode(doc); err != nil {
 		return raw, false, fmt.Errorf("encode overlay: %w", err)
 	}
-	importRunOutput().keptf("note: %s keeps its sandbox roots in a form import does not edit, so the overlay lost its comments and layout\n", codexConfigTOML)
+	importRunOutput().Keptf("note: %s keeps its sandbox roots in a form import does not edit, so the overlay lost its comments and layout\n", codexConfigTOML)
 	return buf.String(), true, nil
 }
 

@@ -65,7 +65,7 @@ func importCursorEnvironment(root string, src config.Sources) (int, error) {
 	for i := 0; i < len(doc.Content); i += 2 {
 		key := doc.Content[i].Value
 		if strings.HasPrefix(key, "x-") || slices.Contains(cursorEnvironmentReservedKeys, key) {
-			importRunOutput().summaryf("  ! left %s as written: it sets %q, which an environment spec reads for itself, so sync would drop it\n",
+			importRunOutput().Summaryf("  ! left %s as written: it sets %q, which an environment spec reads for itself, so sync would drop it\n",
 				filepath.ToSlash(cursorEnvironmentFile), key)
 			return 0, nil
 		}
@@ -74,7 +74,7 @@ func importCursorEnvironment(root string, src config.Sources) (int, error) {
 	dstDir := importSourcePath(root, src.Environments)
 	out := filepath.Join(dstDir, cursorEnvironmentSpecName+".yaml")
 	if fileExists(out) {
-		importRunOutput().summaryf("  ! skipped %s: %s already exists; move its keys there by hand\n",
+		importRunOutput().Summaryf("  ! skipped %s: %s already exists; move its keys there by hand\n",
 			filepath.ToSlash(cursorEnvironmentFile), filepath.ToSlash(src.Environments)+"/"+cursorEnvironmentSpecName+".yaml")
 		return 0, nil
 	}
@@ -110,7 +110,7 @@ func dropGeneratedCursorAllowlist(root string, doc *yaml.Node) {
 		if err := doc.Content[i+1].Decode(&native); err != nil {
 			return
 		}
-		_, bundle, err := loadProject(root, importRunOutput())
+		_, bundle, err := loadProjectWithRequirements(root, importRunRequirements(), importRunOutput())
 		if err != nil {
 			return
 		}

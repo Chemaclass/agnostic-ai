@@ -25,11 +25,11 @@ type explainLayersOutput struct {
 
 func runExplainLayers(cmd *cobra.Command, input string, jsonOut bool) error {
 	var history spec.LayerHistory
-	_, bundle, err := loadProjectWithLoader(".", func(layers []spec.Layer) (spec.Bundle, error) {
+	_, bundle, err := loadProjectWithLoaderOptions(".", func(layers []spec.Layer) (spec.Bundle, error) {
 		b, h, err := spec.LoadLayeredWithHistory(layers)
 		history = h
 		return b, err
-	}, outputFor(cmd))
+	}, requirementsFor(cmd), outputFor(cmd))
 	if err != nil {
 		return err
 	}

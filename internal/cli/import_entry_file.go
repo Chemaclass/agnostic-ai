@@ -39,7 +39,7 @@ func skippedByImportAll(root, path string, dir bool) bool {
 	}
 	if _, err := os.Lstat(path); err == nil && !importAllSkippedEntryFiles[path] {
 		importAllSkippedEntryFiles[path] = true
-		importRunOutput().summaryf("  ! skipped %s: not a %s inside the project\n", path, kind)
+		importRunOutput().Summaryf("  ! skipped %s: not a %s inside the project\n", path, kind)
 	}
 	return true
 }
@@ -102,10 +102,10 @@ func readProjectEntryFile(root, path string) ([]byte, error) {
 			return nil, err
 		}
 		for _, marker := range adapters.UnterminatedNativeMarkers(string(data)) {
-			importRunOutput().summaryf("  ! %s: %s has no end marker; import drops the text after it\n", path, marker)
+			importRunOutput().Summaryf("  ! %s: %s has no end marker; import drops the text after it\n", path, marker)
 		}
 		if adapters.LocalBlockInCodeFence(string(data)) {
-			importRunOutput().summaryf("  ! %s: a local block inside a code example was dropped so private text stays out of the shared files; to keep the example, write the marker in inline code\n", path)
+			importRunOutput().Summaryf("  ! %s: a local block inside a code example was dropped so private text stays out of the shared files; to keep the example, write the marker in inline code\n", path)
 		}
 		return []byte(adapters.StripModelTiers(adapters.StripLocalInstructions(string(data)))), nil
 	}

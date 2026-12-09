@@ -34,15 +34,16 @@ func newServeRoutes(load authority.Loader, opts authority.HandlerOptions, muxOpt
 	for _, route := range authorityRoutes {
 		routes = append(routes, serveRoute{route.Method, route.Path, route.Handler, route.Serialized})
 	}
-	output := muxOpts.output.orDefault()
-	views := newOverviewHandler(".", muxOpts.compareInstalled, output)
+	output := muxOpts.output.OrDefault(defaultOutput)
+	views := newOverviewHandlerWithRequirements(".", muxOpts.compareInstalled, muxOpts.requirements, output)
 	editRoot := "."
 	if opts.UserLevel {
-		views = newUserOverviewHandler(muxOpts.compareInstalled, output)
+		views = newUserOverviewHandler(muxOpts.compareInstalled, muxOpts.requirements, output)
 		editRoot = opts.Root
 	}
 	edits := newEditHandler(editRoot, opts.UserLevel)
 	edits.output = muxOpts.output
+	edits.requirements = muxOpts.requirements
 	changes := newBuiltinChangeHandler(opts.Root, opts.UserLevel)
 	approvals := approvalsHandler{reader: chats.approvals, secret: muxOpts.companion}
 	settings := newSettingsHandler(opts.UserLevel, chats.approvals, func() string { return chats.scanner.MarksPath }, muxOpts.companion, opts.Version)
@@ -60,11 +61,13 @@ func newServeRoutes(load authority.Loader, opts authority.HandlerOptions, muxOpt
 			createUser = newUserCreateHandler(peer.root)
 		}
 	}
+	moves := newSpecMoveHandler(editRoot, opts.UserLevel, peer, output)
+	moves.requirements = muxOpts.requirements
 	routes = append(routes,
 		serveRoute{http.MethodGet, overview.OverviewPath, views, true},
-		serveRoute{http.MethodGet, contextViewPath, newContextHandler(".", opts.UserLevel, output), true},
-		serveRoute{http.MethodGet, sourceViewPath, newSourceHandler(opts.UserLevel, output), true},
-		serveRoute{http.MethodPost, editSpecMovePath, newSpecMoveHandler(editRoot, opts.UserLevel, peer, output), true},
+		serveRoute{http.MethodGet, contextViewPath, newContextHandlerWithRequirements(".", opts.UserLevel, muxOpts.requirements, output), true},
+		serveRoute{http.MethodGet, sourceViewPath, newSourceHandlerWithRequirements(opts.UserLevel, muxOpts.requirements, output), true},
+		serveRoute{http.MethodPost, editSpecMovePath, moves, true},
 		serveRoute{http.MethodPost, switchPath, switchTo, false},
 		serveRoute{http.MethodPost, userCreatePath, createUser, true},
 	)

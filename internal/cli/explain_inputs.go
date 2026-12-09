@@ -30,7 +30,7 @@ type explainInputsOutput struct {
 // `sync --check --against` compares. Paths are relative to the repository
 // root, as a hook manager's glob is, and to the project outside Git.
 func runExplainInputs(cmd *cobra.Command, jsonOut bool) error {
-	cfg, _, err := loadProject(".", outputFor(cmd))
+	cfg, _, err := loadProjectFor(cmd, ".")
 	if err != nil {
 		return err
 	}

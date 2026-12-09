@@ -164,7 +164,7 @@ installed reinstalls it.`,
 			}
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
-			return runPacksAdd(ctx, ".", args[0], name, outputFor(cmd).statusWriter())
+			return runPacksAdd(ctx, ".", args[0], name, outputFor(cmd).StatusWriter())
 		},
 	}
 	cmd.Flags().StringVar(&name, "name", "", "Override the install directory name (default: derived from source)")
@@ -195,7 +195,7 @@ generated for your tools.`,
 					return err
 				}
 			}
-			return runPacksRemove(".", args[0], outputFor(cmd).statusWriter())
+			return runPacksRemove(".", args[0], outputFor(cmd).StatusWriter())
 		},
 	}
 }
@@ -251,7 +251,7 @@ version are printed: install your dependencies first.`,
 			}
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
-			return runPacksUpdate(ctx, ".", only, latest, outputFor(cmd).statusWriter())
+			return runPacksUpdate(ctx, ".", only, latest, outputFor(cmd).StatusWriter())
 		},
 	}
 	cmd.Flags().BoolVar(&latest, "latest", false, "Move each pack to the newest commit of its recorded tag or branch and record it; it does not switch to a newer tag")

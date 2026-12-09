@@ -166,7 +166,7 @@ func countSpecFiles(dir, ext string) int {
 // noteUnreadSpecFolders prints one sync note per misnamed spec folder.
 func noteUnreadSpecFolders(root string, cfg *config.Config, outputs ...runOutput) {
 	for _, u := range unreadSpecFolders(root, cfg) {
-		selectOutput(outputs).notes.Project(u.Path + ": " + u.Message)
+		selectOutput(outputs).Notes.Project(u.Path + ": " + u.Message)
 	}
 }
 

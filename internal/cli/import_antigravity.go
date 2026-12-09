@@ -205,7 +205,7 @@ func normalizeAntigravityRuleMeta(meta map[string]any) {
 	case "glob", "model_decision", "manual":
 		meta["alwaysApply"] = false
 	default:
-		importRunOutput().summaryf("  ! antigravity rule trigger %q is not always_on/glob/model_decision/manual; kept verbatim under x-antigravity.trigger\n", trigger)
+		importRunOutput().Summaryf("  ! antigravity rule trigger %q is not always_on/glob/model_decision/manual; kept verbatim under x-antigravity.trigger\n", trigger)
 	}
 }
 
@@ -435,14 +435,14 @@ func withoutAntigravityAgentCredentials(inline *yaml.Node) *yaml.Node {
 			names, nodes = append(names, inline.Content[i].Value), append(nodes, inline.Content[i+1])
 		}
 	default:
-		importRunOutput().keptf("%s Antigravity agent mcpServers: left out; the field is neither a list nor a map\n", importRunOutput().bang())
+		importRunOutput().Keptf("%s Antigravity agent mcpServers: left out; the field is neither a list nor a map\n", importRunOutput().Bang())
 		return nil
 	}
 	var kept []*yaml.Node
 	changed := false
 	for i, node := range nodes {
 		if field := antigravityServerCredential(node); field != "" {
-			importRunOutput().keptf("%s MCP server %s: left out; %s holds a credential import cannot rewrite\n", importRunOutput().bang(), names[i], field)
+			importRunOutput().Keptf("%s MCP server %s: left out; %s holds a credential import cannot rewrite\n", importRunOutput().Bang(), names[i], field)
 			changed = true
 			continue
 		}

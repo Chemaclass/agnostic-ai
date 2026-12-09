@@ -29,7 +29,7 @@ func gooseSettingsLayers(root string) []goosePluginSettings {
 	for _, p := range paths {
 		s, found, err := readNativeJSON[goosePluginSettings](p, false)
 		if err != nil {
-			importRunOutput().keptf("skipping unreadable Goose settings %s\n", p)
+			importRunOutput().Keptf("skipping unreadable Goose settings %s\n", p)
 			continue
 		}
 		if found {

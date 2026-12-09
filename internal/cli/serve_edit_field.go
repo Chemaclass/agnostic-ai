@@ -58,7 +58,7 @@ func (h *editHandler) fieldEdit(where editAudience, shown string, addr fieldAddr
 	if voiceEditField(key) && !h.userLevel {
 		return "", nil, errors.New("voice is editable in the user-level view only")
 	}
-	scope, err := loadCheckScope(h.userLevel, h.output.orDefault())
+	scope, err := h.loadCheckScope()
 	if err != nil {
 		return "", nil, err
 	}

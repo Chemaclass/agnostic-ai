@@ -63,12 +63,13 @@ func newHookGuardCmd() *cobra.Command {
 			}
 			defer func() { _ = os.Chdir(wd) }()
 			out := outputFor(cmd)
-			out.notes = adapters.NewNotes(io.Discard)
+			out.Notes = adapters.NewNotes(io.Discard)
+			requirements := requirementsFor(cmd)
 			switch args[0] {
 			case "after-edit":
-				return guardAfterEdit(raw, target, wd, out)
+				return guardAfterEdit(raw, target, wd, requirements, out)
 			case "stop":
-				return guardStop(raw, out)
+				return guardStop(raw, requirements, out)
 			}
 			return nil
 		},
@@ -80,7 +81,7 @@ func newHookGuardCmd() *cobra.Command {
 // guardAfterEdit reports the error findings lint raises on the specs an
 // edit touched. start is the directory the hook started in, which a
 // payload without a `cwd` may name its relative paths from.
-func guardAfterEdit(raw []byte, target, start string, out runOutput) error {
+func guardAfterEdit(raw []byte, target, start string, requirements requirementOptions, out runOutput) error {
 	if target == "" {
 		target = os.Getenv(adapters.HookTargetEnv)
 	}
@@ -117,7 +118,7 @@ func guardAfterEdit(raw []byte, target, start string, out runOutput) error {
 	if err != nil || len(specPaths(cfg, edited)) == 0 {
 		return nil
 	}
-	findings, err := lintFindingsForFiles(edited, out)
+	findings, err := lintFindingsForFiles(edited, requirements, out)
 	if err != nil {
 		return &guardReport{"agnostic-ai could not load the specs after this edit: " + err.Error()}
 	}
@@ -147,7 +148,7 @@ func writtenPathsExist(changes []hookpaths.Change) bool {
 // guardStop reports drift between the specs and the files sync writes.
 // A stop the agent is already continuing from a stop hook passes, so the
 // notice cannot loop.
-func guardStop(raw []byte, out runOutput) error {
+func guardStop(raw []byte, requirements requirementOptions, out runOutput) error {
 	var payload struct {
 		StopHookActive bool `json:"stop_hook_active"`
 	}
@@ -158,7 +159,7 @@ func guardStop(raw []byte, out runOutput) error {
 	if err != nil {
 		return nil
 	}
-	reports, err := collectDriftWithLedger(cfg.Targets, nil, "", readLedger("."), out)
+	reports, err := collectDriftWithLedgerOptions(cfg.Targets, nil, "", readLedger("."), driftOptions{requirements: requirements}, out)
 	if err != nil || !slices.ContainsFunc(reports, driftReport.specsChanged) {
 		return nil
 	}
@@ -193,8 +194,8 @@ func guardProjectRoot() string {
 
 // lintFindingsForFiles runs every project lint check and keeps the
 // findings on files. Cross-spec checks still see the whole spec set.
-func lintFindingsForFiles(files []string, output runOutput) ([]lintFinding, error) {
-	scope, err := loadCheckScope(false, output)
+func lintFindingsForFiles(files []string, requirements requirementOptions, output runOutput) ([]lintFinding, error) {
+	scope, err := loadCheckScopeWithRequirements(false, requirements, output)
 	if err != nil {
 		return nil, err
 	}

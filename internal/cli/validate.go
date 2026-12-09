@@ -45,7 +45,7 @@ func newValidateCmd() *cobra.Command {
 			if err := checkValidateJSONFlags(cmd, asJSON); err != nil {
 				return err
 			}
-			scope, err := loadCheckScope(userLevel, outputFor(cmd))
+			scope, err := loadCheckScopeWithRequirements(userLevel, requirementsFor(cmd), outputFor(cmd))
 			if err != nil {
 				return err
 			}
@@ -217,7 +217,7 @@ func issuesError(issues []validationIssue) error {
 // reportLoaded prints how many specs validate read, and the verdict when
 // none has an issue, so a clean run is one line. --quiet drops the line.
 func reportLoaded(cmd *cobra.Command, specs int, clean bool) {
-	if outputFor(cmd).verbosity < levelDefault {
+	if outputFor(cmd).Verbosity < levelDefault {
 		return
 	}
 	verdict := ""
@@ -372,7 +372,7 @@ const hookEventsFullList = "rerun with -v for the full list"
 // readable line it names the first few and how to see the rest, which
 // --verbose prints in full.
 func supportedEventsHint(events []string, outputs ...runOutput) string {
-	if len(events) <= hookEventsShown || selectOutput(outputs).verbosity >= levelVerbose {
+	if len(events) <= hookEventsShown || selectOutput(outputs).Verbosity >= levelVerbose {
 		return commaList(events)
 	}
 	return fmt.Sprintf("%s, +%d more (%s); or use on: for a portable event",

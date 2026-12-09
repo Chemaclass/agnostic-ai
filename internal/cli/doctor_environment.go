@@ -116,7 +116,7 @@ func newDoctorEnvironmentCmd() *cobra.Command {
 		Short: "Print the repository files and UI settings for cloud agents.",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, bundle, err := loadProject(".", outputFor(cmd))
+			cfg, bundle, err := loadProjectFor(cmd, ".")
 			if err != nil {
 				return err
 			}

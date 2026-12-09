@@ -63,7 +63,7 @@ func newMCPToolsCmd() *cobra.Command {
 			return checkProjectDirFlag(cmd, dir)
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			root, entries, err := mcpToolsScope(dir, userLevel, outputFor(cmd))
+			root, entries, err := mcpToolsScopeWithRequirements(dir, userLevel, requirementsFor(cmd), outputFor(cmd))
 			if err != nil {
 				return err
 			}
@@ -96,8 +96,12 @@ func newMCPToolsCmd() *cobra.Command {
 // user-level configuration, with the root the cache is keyed by: the
 // same root the overview reads.
 func mcpToolsScope(dir string, userLevel bool, outputs ...runOutput) (string, []spec.Entry, error) {
+	return mcpToolsScopeWithRequirements(dir, userLevel, requirementOptions{}, outputs...)
+}
+
+func mcpToolsScopeWithRequirements(dir string, userLevel bool, requirements requirementOptions, outputs ...runOutput) (string, []spec.Entry, error) {
 	if userLevel {
-		scope, err := loadCheckScope(true, outputs...)
+		scope, err := loadCheckScopeWithRequirements(true, requirements, outputs...)
 		if err != nil {
 			return "", nil, err
 		}
@@ -107,7 +111,7 @@ func mcpToolsScope(dir string, userLevel bool, outputs ...runOutput) (string, []
 	if err != nil {
 		return "", nil, err
 	}
-	src, err := openAuthoritySource(dir, false, outputs...)
+	src, err := openAuthoritySourceWithRequirements(dir, false, requirements, outputs...)
 	if err != nil {
 		return "", nil, err
 	}

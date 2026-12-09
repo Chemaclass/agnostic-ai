@@ -66,7 +66,7 @@ func noteKeptLocalSpecs(cfg *config.Config, b spec.Bundle, targets []string, out
 	for _, k := range kept {
 		parts = append(parts, k.String())
 	}
-	out.summaryf("  ~ kept local specs out of the files gitignore.commit keeps in Git: %s\n", strings.Join(parts, "; "))
+	out.Summaryf("  ~ kept local specs out of the files gitignore.commit keeps in Git: %s\n", strings.Join(parts, "; "))
 }
 
 func reportKeptLocalSpecs(cmd *cobra.Command, cfg *config.Config, b spec.Bundle) {

@@ -109,7 +109,7 @@ func newHookRunCmd() *cobra.Command {
 			if in.Edit != "" && in.Bash != "" {
 				return errs.Coded(errs.CodeFlagConflict, "--edit and --bash are mutually exclusive")
 			}
-			cfg, b, err := loadProject(".", outputFor(cmd))
+			cfg, b, err := loadProjectFor(cmd, ".")
 			if err != nil {
 				return err
 			}

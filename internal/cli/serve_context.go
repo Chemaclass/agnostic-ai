@@ -27,6 +27,10 @@ type contextView struct {
 // newContextHandler serves the explain --context report for one target.
 // It reads the project on every request, so a refresh sees edited specs.
 func newContextHandler(root string, userLevel bool, outputs ...runOutput) http.Handler {
+	return newContextHandlerWithRequirements(root, userLevel, requirementOptions{}, outputs...)
+}
+
+func newContextHandlerWithRequirements(root string, userLevel bool, requirements requirementOptions, outputs ...runOutput) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !allowGetOnly(w, r) {
 			return
@@ -37,7 +41,7 @@ func newContextHandler(root string, userLevel bool, outputs ...runOutput) http.H
 			writeEditJSON(w, http.StatusOK, view)
 			return
 		}
-		cfg, b, err := loadProject(".", outputs...)
+		cfg, b, err := loadProjectWithRequirements(".", requirements, outputs...)
 		if err != nil {
 			writeEditJSON(w, http.StatusInternalServerError, editError{Error: preview.RedactText(err.Error())})
 			return

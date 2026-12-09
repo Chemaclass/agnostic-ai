@@ -143,7 +143,7 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 		// The import's summary goes to the log withDiscardedStatus holds,
 		// which keeps its warnings.
 		output := outputFor(cmd)
-		output.out = logOut
+		output.Out = logOut
 		cmd.SetContext(withRunOutput(ctx, output))
 		defer cmd.SetContext(ctx)
 		var err error
@@ -177,7 +177,7 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 		return nil
 	}
 	out := outputFor(cmd)
-	cfg, b, err := loadPreviewProject(out)
+	cfg, b, err := loadPreviewProject(out, requirementsFor(cmd))
 	if err != nil {
 		return err
 	}
@@ -226,7 +226,7 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 	}
 	// What the sync does with a hand edit is asked of a session set up
 	// as the real pass sets up its own, so the emitter's checks decide.
-	renders := newTargetRenders(cfg, b, out.notes)
+	renders := newTargetRenders(cfg, b, out.Notes)
 	unledgered := unledgeredMCPFiles(renders, cfg, cfg.Targets, ledger.state.Outputs)
 	edits := editGuardFor(false, ledger.state).backingUpMCPFiles(unledgered).
 		trustingImportedMCPFiles(importedMCPBaselines(unledgered, renders, cfg, cfg.Targets, imported))
@@ -356,9 +356,8 @@ func readableInCopy(root string) (restore func() error, err error) {
 // with the same error. The copy holds the project's modes; it returns the
 // writes outside the project the pass left alone, for the plan to list.
 func trySyncInCopy(out runOutput, imported []string) ([]adapters.SkippedWrite, error) {
-	out.out, out.err, out.warn = io.Discard, io.Discard, io.Discard
-	out.notes = adapters.NewNotes(io.Discard)
-	out.requiresWarned = &sync.Map{}
+	out.Out, out.Err, out.Warn = io.Discard, io.Discard, io.Discard
+	out.Notes = adapters.NewNotes(io.Discard)
 	warner := adapters.Warner()
 	adapters.SetWarner(io.Discard)
 	defer adapters.SetWarner(warner)
@@ -367,7 +366,7 @@ func trySyncInCopy(out runOutput, imported []string) ([]adapters.SkippedWrite, e
 		os.Stdout, os.Stderr, logOut = devnull, devnull, io.Discard
 		defer func() { os.Stdout, os.Stderr, logOut = stdout, stderr, log; _ = devnull.Close() }()
 	}
-	err := runSyncPass(".", nil, syncRunOptions{output: out, imported: imported, skipWritesOutsideProject: true})
+	err := runSyncPass(".", nil, syncRunOptions{output: out, requirements: requirementOptions{warned: &sync.Map{}}, imported: imported, skipWritesOutsideProject: true})
 	return adapters.TakeSkippedWrites(), err
 }
 
@@ -390,8 +389,8 @@ func planLinePath(line string) string {
 // loadPreviewProject loads the project in the preview copy, the way the
 // sync loads it, with each absolute source folder read from its copy:
 // the import wrote there, and the real sync reads what it wrote.
-func loadPreviewProject(out runOutput) (*config.Config, spec.Bundle, error) {
-	cfg, _, err := loadValidConfig(".", out)
+func loadPreviewProject(out runOutput, requirements requirementOptions) (*config.Config, spec.Bundle, error) {
+	cfg, _, err := loadValidConfigWithRequirements(".", requirements, out)
 	if err != nil {
 		return nil, spec.Bundle{}, err
 	}
@@ -840,7 +839,7 @@ func (t previewTree) changes(after previewTree) []string {
 
 // refuseDryRunFlags stops flags a dry run cannot honor.
 func refuseDryRunFlags(outputs ...runOutput) error {
-	if selectOutput(outputs).verbosity < levelDefault {
+	if selectOutput(outputs).Verbosity < levelDefault {
 		return errs.Coded(errs.CodeFlagConflict, "--dry-run cannot be combined with --quiet: the plan is the output")
 	}
 	return nil

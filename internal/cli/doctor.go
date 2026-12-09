@@ -64,7 +64,7 @@ func reportSpecHealth(cmd *cobra.Command, scope checkScope) ([]lintFinding, erro
 	if err != nil {
 		return nil, err
 	}
-	if outputFor(cmd).verbosity >= levelDefault {
+	if outputFor(cmd).Verbosity >= levelDefault {
 		defer reportAcceptedCoverageNotes(cmd, scope.cfg, accepted)
 	}
 	section := newDoctorSection(cmd, "Spec health:")
@@ -150,7 +150,7 @@ func (in doctorNextStepInput) clean() bool {
 // something, in the order to act on them.
 func doctorNextStep(cmd *cobra.Command, in doctorNextStepInput) {
 	// --quiet prints findings only, and a clean run has none.
-	if in.configErr == nil && in.clean() && !in.requiresUnchecked && outputFor(cmd).verbosity < levelDefault {
+	if in.configErr == nil && in.clean() && !in.requiresUnchecked && outputFor(cmd).Verbosity < levelDefault {
 		return
 	}
 	cmd.Println()
@@ -240,7 +240,7 @@ func newDoctorMCPCmd() *cobra.Command {
 		Use:   "mcp",
 		Short: "Check that each MCP server's command is on PATH and its ${NAME} references are set.",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, b, err := loadProject(".", outputFor(cmd))
+			cfg, b, err := loadProjectFor(cmd, ".")
 			if err != nil {
 				return err
 			}
@@ -257,7 +257,7 @@ func newDoctorConfigCmd() *cobra.Command {
 		Use:   "config",
 		Short: "Validate agnostic-ai.yaml schema and report any issues.",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, _, err := loadValidConfig(".", outputFor(cmd))
+			cfg, _, err := loadValidConfigWithRequirements(".", requirementsFor(cmd), outputFor(cmd))
 			if err != nil {
 				return err
 			}

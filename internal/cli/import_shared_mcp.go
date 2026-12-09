@@ -809,11 +809,11 @@ func reportMCPLiteralRefsWithHint(refs []mcpLiteralRef, hint string) {
 	}
 	for _, r := range refs {
 		if r.leftOut {
-			importRunOutput().keptf("%s MCP server %s: left out; %s holds a credential import cannot rewrite\n", importRunOutput().bang(), r.server, r.field)
+			importRunOutput().Keptf("%s MCP server %s: left out; %s holds a credential import cannot rewrite\n", importRunOutput().Bang(), r.server, r.field)
 			continue
 		}
 		if r.defaulted {
-			importRunOutput().keptf("%s MCP server %s: %s %s now reads %s without its default; set %s\n", importRunOutput().bang(), r.server, r.field, r.key, r.value, r.variable)
+			importRunOutput().Keptf("%s MCP server %s: %s %s now reads %s without its default; set %s\n", importRunOutput().Bang(), r.server, r.field, r.key, r.value, r.variable)
 			continue
 		}
 		was := ""
@@ -823,9 +823,9 @@ func reportMCPLiteralRefsWithHint(refs []mcpLiteralRef, hint string) {
 		case r.prompted != "":
 			was = fmt.Sprintf(" (the value prompted for input %s)", r.prompted)
 		}
-		importRunOutput().keptf("%s MCP server %s: %s %s now reads %s; set %s%s\n", importRunOutput().bang(), r.server, r.field, r.key, r.value, r.variable, was)
+		importRunOutput().Keptf("%s MCP server %s: %s %s now reads %s; set %s%s\n", importRunOutput().Bang(), r.server, r.field, r.key, r.value, r.variable, was)
 	}
-	importRunOutput().keptf("  hint: %s\n", hint)
+	importRunOutput().Keptf("  hint: %s\n", hint)
 }
 
 // secondsTimeoutToMilliseconds scales a native MCP timeout in seconds

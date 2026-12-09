@@ -149,7 +149,7 @@ func warnOpencodeNestedMarkdown(root, dir string) error {
 			if err != nil {
 				return err
 			}
-			importRunOutput().keptf("warning: opencode: skipped %s because portable agent and command names cannot contain slashes\n", filepath.ToSlash(rel))
+			importRunOutput().Keptf("warning: opencode: skipped %s because portable agent and command names cannot contain slashes\n", filepath.ToSlash(rel))
 		}
 		return nil
 	})

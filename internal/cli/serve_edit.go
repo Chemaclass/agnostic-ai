@@ -37,12 +37,13 @@ const (
 // file when the edit introduced a problem. root is the project root, or
 // the user source root with user set.
 type editHandler struct {
-	output    runOutput
-	root      string
-	userLevel bool
-	mu        sync.Mutex
-	validate  func() ([]string, error)
-	baselines map[string]editBaseline
+	requirements requirementOptions
+	output       runOutput
+	root         string
+	userLevel    bool
+	mu           sync.Mutex
+	validate     func() ([]string, error)
+	baselines    map[string]editBaseline
 	// proven says whether a request carries the companion secret or the
 	// web session key. A user-level hook or MCP server runs commands as
 	// the user on their next sync, so writing one needs it.
@@ -70,6 +71,10 @@ func (h *editHandler) levelLabel() string {
 
 func newEditHandler(root string, userLevel bool) *editHandler {
 	return &editHandler{root: root, userLevel: userLevel}
+}
+
+func (h *editHandler) loadCheckScope() (checkScope, error) {
+	return loadCheckScopeWithRequirements(h.userLevel, h.requirements, h.output.OrDefault(defaultOutput))
 }
 
 type editError struct {
@@ -484,7 +489,7 @@ func (h *editHandler) settingsEdit(where editAudience, shown, key string, value 
 	if voiceEditField(key) && !h.userLevel {
 		return "", nil, errors.New("voice is editable in the user-level view only")
 	}
-	scope, err := loadCheckScope(h.userLevel, h.output.orDefault())
+	scope, err := h.loadCheckScope()
 	if err != nil {
 		return "", nil, err
 	}
@@ -537,7 +542,7 @@ func (h *editHandler) validationProblems() ([]string, error) {
 	if h.validate != nil {
 		return h.validate()
 	}
-	scope, err := loadCheckScope(h.userLevel, h.output.orDefault())
+	scope, err := h.loadCheckScope()
 	if err != nil {
 		return nil, err
 	}

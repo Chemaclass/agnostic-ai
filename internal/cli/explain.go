@@ -146,7 +146,7 @@ func newExplainCmd() *cobra.Command {
 			if context || file != "" {
 				defer cleanupFailedProjectCheck(&checkErr)
 				var err error
-				inspectCfg, inspectBundle, err = loadProject(".", outputFor(cmd))
+				inspectCfg, inspectBundle, err = loadProjectFor(cmd, ".")
 				if err != nil {
 					return err
 				}
@@ -181,7 +181,7 @@ func newExplainCmd() *cobra.Command {
 			if userLevel {
 				return runExplainUser(cmd, args[0], jsonOut)
 			}
-			cfg, bundle, err := loadProject(".", outputFor(cmd))
+			cfg, bundle, err := loadProjectFor(cmd, ".")
 			if err != nil {
 				return err
 			}
@@ -242,7 +242,7 @@ func newExplainCmd() *cobra.Command {
 // would also take the spec. The rows are listed under -v only: by
 // default they outnumber the answer several times over.
 func printWouldEmitIfEnabled(out io.Writer, extra []contribution, outputs ...runOutput) {
-	level := selectOutput(outputs).verbosity
+	level := selectOutput(outputs).Verbosity
 	if len(extra) == 0 || level < levelDefault {
 		return
 	}

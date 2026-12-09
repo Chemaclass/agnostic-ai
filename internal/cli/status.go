@@ -57,7 +57,7 @@ func newStatusCmd() *cobra.Command {
   # Output as JSON for editor extensions or dashboards
   agnostic-ai status --json`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			r, err := gatherStatus(".", outputFor(cmd))
+			r, err := gatherStatusWithRequirements(".", requirementsFor(cmd), outputFor(cmd))
 			if err != nil {
 				return err
 			}
@@ -75,14 +75,14 @@ func newStatusCmd() *cobra.Command {
 
 // gatherStatus reads the state file once and hands that read to the
 // drift count and the last sync line.
-func gatherStatus(projectRoot string, outputs ...runOutput) (*statusResult, error) {
+func gatherStatusWithRequirements(projectRoot string, requirements requirementOptions, outputs ...runOutput) (*statusResult, error) {
 	ledger := readLedger(projectRoot)
 	ledger.warnNewer()
 	abs, err := filepath.Abs(projectRoot)
 	if err != nil {
 		return nil, err
 	}
-	cfg, b, err := loadProject(projectRoot, outputs...)
+	cfg, b, err := loadProjectWithRequirements(projectRoot, requirements, outputs...)
 	if err != nil {
 		return nil, err
 	}
@@ -119,8 +119,8 @@ func statusDrift(cfg *config.Config, b spec.Bundle, ledger ledgerSnapshot, outpu
 		return 0, nil, nil
 	}
 	out := selectOutput(outputs)
-	if out.notes == adapters.DefaultNotes() {
-		out.notes = adapters.NewNotes(adapters.SharedWarner(adapters.Warner()))
+	if out.Notes == adapters.DefaultNotes() {
+		out.Notes = adapters.NewNotes(adapters.SharedWarner(adapters.Warner()))
 	}
 	reports, err := collectUncheckedDrift(ledger, cfg, b, nil, nil, "", nil, out)
 	if err != nil {

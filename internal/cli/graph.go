@@ -86,7 +86,7 @@ func newGraphCmd() *cobra.Command {
 				return nil
 			}
 			defer cleanupFailedProjectCheck(&checkErr)
-			cfg, bundle, err = loadProject(".", outputFor(cmd))
+			cfg, bundle, err = loadProjectFor(cmd, ".")
 			if err != nil {
 				return err
 			}
@@ -98,7 +98,7 @@ func newGraphCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if cfg == nil {
 				var err error
-				cfg, bundle, err = loadProject(".", outputFor(cmd))
+				cfg, bundle, err = loadProjectFor(cmd, ".")
 				if err != nil {
 					return err
 				}

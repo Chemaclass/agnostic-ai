@@ -74,7 +74,7 @@ Pair with --dry-run to preview the deletions without touching disk.`,
 					return err
 				}
 			}
-			return runCleanupBackups(".", dryRun, outputFor(cmd))
+			return runCleanupBackupsWithRequirements(".", dryRun, requirementsFor(cmd), outputFor(cmd))
 		},
 	}
 	cmd.Flags().BoolVar(&backups, "backups", false, "Explicit form of the default cleanup mode (.bak removal). Kept for scripts; a bare cleanup does the same thing today.")
@@ -88,9 +88,8 @@ Pair with --dry-run to preview the deletions without touching disk.`,
 // file. Scoping to the sync-owned set is the whole point: a blind `*.bak`
 // sweep destroys unrelated user backups (#390). Backups that are absent are
 // skipped silently.
-func runCleanupBackups(root string, dryRun bool, outputs ...runOutput) error {
-	out := selectOutput(outputs)
-	cfg, b, err := loadProject(root, out)
+func runCleanupBackupsWithRequirements(root string, dryRun bool, requirements requirementOptions, out runOutput) error {
+	cfg, b, err := loadProjectWithRequirements(root, requirements, out)
 	if err != nil {
 		return err
 	}
@@ -107,20 +106,20 @@ func runCleanupBackups(root string, dryRun bool, outputs ...runOutput) error {
 			return fmt.Errorf("stat %s: %w", bak, err)
 		}
 		if dryRun {
-			out.summaryf("  would remove %s\n", term.Printable(bak))
+			out.Summaryf("  would remove %s\n", term.Printable(bak))
 			listed++
 			continue
 		}
 		if err := os.Remove(bak); err != nil {
 			return fmt.Errorf("remove %s: %w", bak, err)
 		}
-		out.verbosef("  removed %s\n", term.Printable(bak))
+		out.Verbosef("  removed %s\n", term.Printable(bak))
 		removed++
 	}
 	if dryRun {
-		out.summaryf("cleanup: %d .bak file%s would be removed (dry-run)\n", listed, plural(listed))
+		out.Summaryf("cleanup: %d .bak file%s would be removed (dry-run)\n", listed, plural(listed))
 	} else {
-		out.summaryf("cleanup: removed %d .bak file%s\n", removed, plural(removed))
+		out.Summaryf("cleanup: removed %d .bak file%s\n", removed, plural(removed))
 	}
 	return nil
 }

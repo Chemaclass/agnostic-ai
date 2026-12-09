@@ -18,7 +18,7 @@ import (
 // source facts into its personal store when that store holds no Markdown
 // file yet, and notes the result.
 func runMemorySeeds(outputs ...runOutput) {
-	notes := selectOutput(outputs).notes
+	notes := selectOutput(outputs).Notes
 	for _, seed := range adapters.TakeMemorySeeds() {
 		if info, err := os.Stat(seed.From); err != nil || !info.IsDir() {
 			continue
@@ -51,7 +51,7 @@ func hasMarkdownFile(dir string) bool {
 }
 
 func preparePersonalMemorySync(root string, cfg *config.Config, outputs ...runOutput) {
-	notes := selectOutput(outputs).notes
+	notes := selectOutput(outputs).Notes
 	if !slices.Contains(cfg.Builtins, "memory") {
 		return
 	}

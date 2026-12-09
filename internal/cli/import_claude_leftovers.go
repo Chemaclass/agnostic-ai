@@ -34,7 +34,7 @@ func noteNestedClaudeEntryFile(root string) {
 	if entry == "" || filepath.Clean(filepath.FromSlash(entry)) == nestedClaudeMainFile {
 		return
 	}
-	importRunOutput().summaryf("  ! delete %s after the next sync: sync writes its text to %s, and Claude Code loads both files\n",
+	importRunOutput().Summaryf("  ! delete %s after the next sync: sync writes its text to %s, and Claude Code loads both files\n",
 		filepath.ToSlash(nestedClaudeMainFile), filepath.ToSlash(entry))
 }
 
@@ -51,7 +51,7 @@ func noteNestedClaudeMainFiles(root string, files []importedNestedClaudeFile) {
 		return
 	}
 	for _, f := range files {
-		importRunOutput().summaryf("  ! delete %s with `agnostic-ai doctor --fix`: rule %s holds its text, and after the next sync Claude Code would load it twice\n", f.path, f.rule)
+		importRunOutput().Summaryf("  ! delete %s with `agnostic-ai doctor --fix`: rule %s holds its text, and after the next sync Claude Code would load it twice\n", f.path, f.rule)
 	}
 }
 
@@ -172,12 +172,12 @@ func reportClaudeFilesNotImported(paths []string) {
 	if len(paths) == 0 {
 		return
 	}
-	importRunOutput().summaryf("  ! not imported, left in place (sync neither copies nor removes them):\n")
+	importRunOutput().Summaryf("  ! not imported, left in place (sync neither copies nor removes them):\n")
 	for i, p := range paths {
 		if i == claudeLeftoverListMax {
-			importRunOutput().summaryf("      and %d more\n", len(paths)-claudeLeftoverListMax)
+			importRunOutput().Summaryf("      and %d more\n", len(paths)-claudeLeftoverListMax)
 			break
 		}
-		importRunOutput().summaryf("      %s\n", filepath.ToSlash(p))
+		importRunOutput().Summaryf("      %s\n", filepath.ToSlash(p))
 	}
 }

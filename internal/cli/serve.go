@@ -113,7 +113,7 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
 			}
 			stuckShellAfter := servedShellThreshold(cmd.ErrOrStderr())
 			launch, _ := os.Getwd()
-			src, err := openAuthoritySource(dir, userLevel, outputFor(cmd))
+			src, err := openAuthoritySourceWithRequirements(dir, userLevel, requirementsFor(cmd), outputFor(cmd))
 			if err != nil {
 				return err
 			}
@@ -162,7 +162,7 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
 			out := cmd.OutOrStdout()
 			_, _ = fmt.Fprintf(out, "Serving agnostic-ai at %s\n", url)
 			// --quiet keeps the address: a caller that asked for port 0 reads it.
-			if outputFor(cmd).verbosity >= levelDefault {
+			if outputFor(cmd).Verbosity >= levelDefault {
 				_, _ = fmt.Fprintf(out, "API: %sapi/views/authority (schema at %sapi/views/authority/schema)\n", url, url)
 				if apiOnly {
 					_, _ = fmt.Fprintln(out, "API-only mode; no web interface is served.")
@@ -221,7 +221,7 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
 			if openCodeCatalog {
 				catalog = newOpenCodeCatalogCache(ctx)
 			}
-			err = serveUntilStopped(ctx, ln, newServeMux(src.load, opts, serveMuxOptions{output: outputFor(cmd), compareInstalled: !noInstalled, switches: switches, cloudSessions: cloudSessions, openCodeCatalog: catalog, stuckShellAfter: stuckShellAfter, companion: companion, session: session}))
+			err = serveUntilStopped(ctx, ln, newServeMux(src.load, opts, serveMuxOptions{output: outputFor(cmd), requirements: src.requirements, compareInstalled: !noInstalled, switches: switches, cloudSessions: cloudSessions, openCodeCatalog: catalog, stuckShellAfter: stuckShellAfter, companion: companion, session: session}))
 			if catalog != nil {
 				stop()
 				catalog.wait(2 * time.Second)
@@ -306,7 +306,8 @@ func resolveServeUIDir(dir string) (string, error) {
 // serveMuxOptions are the parts of a served configuration that only
 // serve itself turns on.
 type serveMuxOptions struct {
-	output runOutput
+	output       runOutput
+	requirements requirementOptions
 	// compareInstalled compares the generated files with disk in the
 	// overview.
 	compareInstalled bool

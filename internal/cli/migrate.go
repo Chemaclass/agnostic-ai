@@ -42,9 +42,10 @@ type specMigration struct {
 // migrationScope is the spec tree a migration reads and writes: the
 // project at root, or the user source at root that sync --scope user reads.
 type migrationScope struct {
-	output    runOutput
-	root      string
-	userLevel bool
+	output       runOutput
+	requirements requirementOptions
+	root         string
+	userLevel    bool
 	// project, when set, holds the project at root once loaded, so the
 	// migrations of one plan read it once instead of each loading it.
 	project *loadedProject
@@ -64,8 +65,8 @@ type loadedProject struct {
 }
 
 // projectMigrationScope is the project at root, loaded on first use.
-func projectMigrationScope(root string, outputs ...runOutput) migrationScope {
-	return migrationScope{root: root, project: &loadedProject{}, output: selectOutput(outputs)}
+func projectMigrationScopeWithRequirements(root string, requirements requirementOptions, outputs ...runOutput) migrationScope {
+	return migrationScope{root: root, project: &loadedProject{}, output: selectOutput(outputs), requirements: requirements}
 }
 
 // loadedMigrationScope is the project at root, already loaded as cfg and b.
@@ -80,9 +81,11 @@ func loadedMigrationScope(root string, cfg *config.Config, b spec.Bundle) migrat
 func (s migrationScope) loadProject() (*config.Config, spec.Bundle, error) {
 	p := s.project
 	if p == nil {
-		return loadProject(s.root, s.output.orDefault())
+		return loadProjectWithRequirements(s.root, s.requirements, s.output.OrDefault(defaultOutput))
 	}
-	p.once.Do(func() { p.cfg, p.bundle, p.err = loadProject(s.root, s.output.orDefault()) })
+	p.once.Do(func() {
+		p.cfg, p.bundle, p.err = loadProjectWithRequirements(s.root, s.requirements, s.output.OrDefault(defaultOutput))
+	})
 	return p.cfg, p.bundle, p.err
 }
 
@@ -248,7 +251,7 @@ func newMigrateCmd() *cobra.Command {
 			return err
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			scope, err := resolveMigrationScope(userLevel, outputFor(cmd))
+			scope, err := resolveMigrationScopeWithRequirements(userLevel, requirementsFor(cmd), outputFor(cmd))
 			if err != nil {
 				return err
 			}
@@ -265,7 +268,7 @@ func newMigrateCmd() *cobra.Command {
 				printMigrationList(out, selected, pending)
 				return nil
 			}
-			quiet := outputFor(cmd).verbosity < levelDefault
+			quiet := outputFor(cmd).Verbosity < levelDefault
 			if len(pending) == 0 {
 				if !quiet {
 					_, _ = fmt.Fprintln(out, "no migrations apply")
@@ -324,12 +327,16 @@ func newMigrateCmd() *cobra.Command {
 // resolveMigrationScope is the user source with --scope user, else the
 // project in the working directory.
 func resolveMigrationScope(userLevel bool, outputs ...runOutput) (migrationScope, error) {
+	return resolveMigrationScopeWithRequirements(userLevel, requirementOptions{}, outputs...)
+}
+
+func resolveMigrationScopeWithRequirements(userLevel bool, requirements requirementOptions, outputs ...runOutput) (migrationScope, error) {
 	if userLevel {
 		source, err := userSourceRoot()
 		if err != nil {
 			return migrationScope{}, err
 		}
-		return migrationScope{root: source, userLevel: true, output: selectOutput(outputs)}, nil
+		return migrationScope{root: source, userLevel: true, output: selectOutput(outputs), requirements: requirements}, nil
 	}
 	if err := refuseUserSource(".", userHomeMigrateRemedy); err != nil {
 		return migrationScope{}, err
@@ -337,7 +344,7 @@ func resolveMigrationScope(userLevel bool, outputs ...runOutput) (migrationScope
 	if _, _, err := config.ResolveConfigPath("."); err != nil {
 		return migrationScope{}, err
 	}
-	return projectMigrationScope(".", outputs...), nil
+	return projectMigrationScopeWithRequirements(".", requirements, outputs...), nil
 }
 
 func selectMigrations(set bool, only []string) ([]specMigration, error) {
@@ -384,7 +391,7 @@ func (s migrationScope) loadSpecs() (spec.Bundle, []spec.Layer, error) {
 // loadUserSpecs loads the user layers as sync --scope user reads them,
 // after the home config's requires holds.
 func (s migrationScope) loadUserSpecs() (spec.Bundle, []spec.Layer, error) {
-	if err := requireUserVersion(s.root, nil, s.output.orDefault()); err != nil {
+	if err := requireUserVersionWithOptions(s.root, nil, s.requirements, s.output.OrDefault(defaultOutput)); err != nil {
 		return spec.Bundle{}, nil, err
 	}
 	names, err := loadUserBuiltins(s.root, nil)

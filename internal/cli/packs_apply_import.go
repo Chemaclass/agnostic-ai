@@ -111,7 +111,7 @@ func (p *importAppliedPacks) note(name string) {
 	if strings.HasPrefix(name, "-") {
 		arg = "-- " + strings.Replace(arg, "./", "", 1)
 	}
-	importRunOutput().keptf("note: import skipped entries still owned by applied pack %q. Run `agnostic-ai packs apply --remove %s`, then `agnostic-ai packs add <source>` and `agnostic-ai sync`.\n", name, arg)
+	importRunOutput().Keptf("note: import skipped entries still owned by applied pack %q. Run `agnostic-ai packs apply --remove %s`, then `agnostic-ai packs add <source>` and `agnostic-ai sync`.\n", name, arg)
 }
 
 func skipAppliedPackMCPs(path, container string, data []byte) (map[string]bool, error) {

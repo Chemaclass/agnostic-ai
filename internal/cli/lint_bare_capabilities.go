@@ -114,10 +114,10 @@ func barePermissionOverridden(settings []spec.Entry, entry spec.Entry, target, n
 
 func warnBareCapabilitiesTo(out io.Writer, cfg *config.Config, b spec.Bundle, targets []string, outputs ...runOutput) {
 	settings := selectOutput(outputs)
-	if cfg.OnUnsupported == "silent" || settings.verbosity < levelDefault {
+	if cfg.OnUnsupported == "silent" || settings.Verbosity < levelDefault {
 		return
 	}
 	for _, finding := range lintBareCapabilities(b.Settings, targets) {
-		_, _ = fmt.Fprintf(out, "%s %s: %s (%s)\n", settings.bang(), finding.Path, finding.Message, finding.Code)
+		_, _ = fmt.Fprintf(out, "%s %s: %s (%s)\n", settings.Bang(), finding.Path, finding.Message, finding.Code)
 	}
 }
