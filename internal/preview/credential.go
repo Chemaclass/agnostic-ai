@@ -9,7 +9,7 @@ import (
 
 	"mvdan.cc/sh/v3/syntax"
 
-	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/envref"
 )
 
 var (
@@ -120,7 +120,7 @@ func SecretValue(text string, separate bool, strength CredentialStrength) bool {
 // optional scheme word such as `Bearer ${TOKEN}`.
 func RefOnly(value string) bool {
 	value = schemeWord.ReplaceAllString(strings.TrimSpace(value), "")
-	return spec.OnlyEnvRefs(value) || shellVariable.MatchString(value)
+	return envref.Only(value) || shellVariable.MatchString(value)
 }
 
 // bearerIn finds a literal `Bearer` token, as in `-H
