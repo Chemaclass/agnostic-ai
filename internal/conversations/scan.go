@@ -847,7 +847,7 @@ type sourceResult struct {
 }
 
 func missing(tool Tool, note string) sourceResult {
-	return sourceResult{source: Source{Tool: tool, Label: toolLabels[tool], Note: note}}
+	return sourceResult{source: Source{Tool: tool, Label: tool.Label(), Note: note}}
 }
 
 // needsSQLite is the result for a store only the sqlite3 command reads.
@@ -858,7 +858,7 @@ func needsSQLite(tool Tool, note string) sourceResult {
 }
 
 func found(tool Tool, conversations []Conversation) sourceResult {
-	return sourceResult{source: Source{Tool: tool, Label: toolLabels[tool], Found: true}, conversations: conversations}
+	return sourceResult{source: Source{Tool: tool, Label: tool.Label(), Found: true}, conversations: conversations}
 }
 
 func sortNewestFirst(list []Conversation) {

@@ -147,16 +147,16 @@ func send(ctx context.Context, c Conversation, text string, source sendSource, p
 	}
 	// The client was matched by its command line or first thread, and may have switched thread since.
 	if placed.process.PID != c.process.PID {
-		return hand(fmt.Sprintf("It shows in a %s terminal that may show another thread now, so nothing was typed.", toolLabels[c.Tool]))
+		return hand(fmt.Sprintf("It shows in a %s terminal that may show another thread now, so nothing was typed.", c.Tool.Label()))
 	}
 	if !typedInto[c.Tool] {
-		return hand(toolLabels[c.Tool] + " does not say when it waits for an answer, so nothing was typed.")
+		return hand(c.Tool.Label() + " does not say when it waits for an answer, so nothing was typed.")
 	}
 	if waiting(c) {
 		return hand("It waits for your answer, and typed text could answer its question, so nothing was typed.")
 	}
 	if working(c) && !queuesTypedInput[c.Tool] {
-		return hand(toolLabels[c.Tool] + " is working and may drop typed text, so nothing was typed.")
+		return hand(c.Tool.Label() + " is working and may drop typed text, so nothing was typed.")
 	}
 	if !working(c) && c.Activity != idleActivity[c.Tool] {
 		return hand("It does not say whether it is ready for text, so nothing was typed.")

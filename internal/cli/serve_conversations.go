@@ -277,17 +277,22 @@ func listTag(stamp string, r *http.Request) string {
 // maxConversationQuery bounds a search, which every row is matched against.
 const maxConversationQuery = 200
 
-func knownConversationTool(tool conversations.Tool) bool {
-	return tool == conversations.ToolClaude || tool == conversations.ToolCodex || tool == conversations.ToolCursor || tool == conversations.ToolChatGPT
-}
-
 // checkConversationTool answers 400 for a tool the conversations list
 // does not know.
 func checkConversationTool(w http.ResponseWriter, tool conversations.Tool) bool {
-	if knownConversationTool(tool) {
+	if tool.Known() {
 		return true
 	}
-	writeEditJSON(w, http.StatusBadRequest, editError{Error: "tool must be claude, codex, cursor or chatgpt"})
+	tools := conversations.Tools()
+	names := make([]string, 0, len(tools))
+	for _, name := range tools {
+		names = append(names, string(name))
+	}
+	choices := strings.Join(names, ", ")
+	if last := strings.LastIndex(choices, ", "); last >= 0 {
+		choices = choices[:last] + " or " + choices[last+2:]
+	}
+	writeEditJSON(w, http.StatusBadRequest, editError{Error: "tool must be " + choices})
 	return false
 }
 
