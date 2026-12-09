@@ -2,6 +2,8 @@ package cli
 
 import (
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 func TestCompileGlob_MatchesCommonShapes(t *testing.T) {
@@ -35,7 +37,7 @@ func TestCompileGlob_MatchesCommonShapes(t *testing.T) {
 }
 
 func TestSplitGlobPatterns(t *testing.T) {
-	got := splitGlobPatterns(" src/**, internal/**, **/*.go ")
+	got := spec.GlobList(" src/**, internal/**, **/*.go ")
 	want := []string{"src/**", "internal/**", "**/*.go"}
 	if len(got) != len(want) {
 		t.Fatalf("len(got)=%d want %d (%v)", len(got), len(want), got)

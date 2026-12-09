@@ -11,7 +11,9 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 type statusResult struct {
@@ -181,7 +183,7 @@ func buildLayerInfos(projectRoot string, cfg *config.Config) ([]layerInfo, error
 			continue
 		}
 		displayPath := filepath.Dir(filepath.Join(l.Root, l.Sources.Agents))
-		if rel, inside := pathBelow(projectRoot, displayPath); inside {
+		if rel, inside := filealias.PathBelow(projectRoot, displayPath); inside {
 			displayPath = rel
 		}
 		infos = append(infos, layerInfo{Name: l.Name, Path: displayPath + "/"})
@@ -217,7 +219,7 @@ func printStatus(cmd *cobra.Command, r *statusResult) {
 		if l.Builtin != nil {
 			parts[i] = l.Builtin.String()
 		} else {
-			parts[i] = fmt.Sprintf("%s (%s)", printableArg(l.Name), printableArg(l.Path))
+			parts[i] = fmt.Sprintf("%s (%s)", term.Printable(l.Name), term.Printable(l.Path))
 		}
 	}
 	line("Layers", strings.Join(parts, ", "))

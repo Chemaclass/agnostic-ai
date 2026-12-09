@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/authority"
+	"github.com/chemaclass/agnostic-ai/internal/shellquote"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -232,7 +233,7 @@ func TestSpecMove_UserServerCopiesToItsProject(t *testing.T) {
 	if reply.Destination != ".agnostic-ai/hooks/lint.yaml" && !strings.HasSuffix(reply.Destination, "/.agnostic-ai/hooks/lint.yaml") {
 		t.Errorf("destination = %q", reply.Destination)
 	}
-	if !slices.Equal(reply.SyncCommands, []string{"cd " + shellQuote(project) + " && agnostic-ai sync"}) {
+	if !slices.Equal(reply.SyncCommands, []string{"cd " + shellquote.POSIX(project) + " && agnostic-ai sync"}) {
 		t.Errorf("sync commands = %v", reply.SyncCommands)
 	}
 	if readOptional(t, filepath.Join(project, ".agnostic-ai", "hooks", "lint.yaml")) == "" {

@@ -307,12 +307,12 @@ func printDriftDiffs(cmd *cobra.Command, reports []driftReport) {
 	out := cmd.OutOrStdout()
 	for _, r := range foldSharedDrift(reports) {
 		for _, f := range r.Missing {
-			_, _ = fmt.Fprintf(out, "would create %s (%d bytes)\n", printableArg(filepath.ToSlash(f.Path)), len(f.Content))
+			_, _ = fmt.Fprintf(out, "would create %s (%d bytes)\n", term.Printable(filepath.ToSlash(f.Path)), len(f.Content))
 		}
 		for _, f := range r.changed() {
 			disk, err := readRegular(f.Path)
 			if err != nil {
-				_, _ = fmt.Fprintf(out, "%s: %v\n", printableArg(f.Path), err)
+				_, _ = fmt.Fprintf(out, "%s: %v\n", term.Printable(f.Path), err)
 				continue
 			}
 			_, _ = fmt.Fprint(out, unifiedDiff(f.Path, string(disk), f.Content))
@@ -329,7 +329,7 @@ func printDriftRemovals(cmd *cobra.Command, reports []driftReport) {
 			continue
 		}
 		for _, path := range r.Leftover {
-			_, _ = fmt.Fprintf(out, "would remove %s\n", printableArg(filepath.ToSlash(path)))
+			_, _ = fmt.Fprintf(out, "would remove %s\n", term.Printable(filepath.ToSlash(path)))
 		}
 	}
 }
@@ -341,7 +341,7 @@ func printDriftRemovals(cmd *cobra.Command, reports []driftReport) {
 // dropped with a summary so CI logs stay lean. A display helper over line
 // slices, not a general diff engine.
 func unifiedDiff(path, have, want string) string {
-	slash := printableArg(filepath.ToSlash(path))
+	slash := term.Printable(filepath.ToSlash(path))
 	return quotedDiff(path, slash+" (on disk)", slash+" (agnostic-ai sync)", have, want, false, diffBodyMax, term.SafeLines)
 }
 

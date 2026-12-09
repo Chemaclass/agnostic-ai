@@ -15,6 +15,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // compareCoverage states what `compare` inspects, so a clean report is
@@ -660,7 +661,7 @@ func writeCompareReport(w io.Writer, out compareOutput) {
 		if s.Builtin != nil {
 			source = s.Builtin.String()
 		}
-		_, _ = fmt.Fprintf(w, "\n%s %s  %s\n", s.Kind, printableArg(s.Name), printableArg(source))
+		_, _ = fmt.Fprintf(w, "\n%s %s  %s\n", s.Kind, term.Printable(s.Name), term.Printable(source))
 		for _, f := range s.Fields {
 			label := f.Field
 			if f.Differs {
@@ -672,14 +673,14 @@ func writeCompareReport(w io.Writer, out compareOutput) {
 				if r.Reason != "" {
 					detail = strings.TrimSpace(strings.Join([]string{detail, r.Reason}, " "))
 				}
-				_, _ = fmt.Fprintf(w, "    %-*s  %-11s  %s\n", width, r.Target, r.Status, printableArg(detail))
+				_, _ = fmt.Fprintf(w, "    %-*s  %-11s  %s\n", width, r.Target, r.Status, term.Printable(detail))
 				if r.Next != "" {
-					_, _ = fmt.Fprintf(w, "    %-*s  %-11s  next: %s\n", width, "", "", printableArg(r.Next))
+					_, _ = fmt.Fprintf(w, "    %-*s  %-11s  next: %s\n", width, "", "", term.Printable(r.Next))
 				}
 			}
 		}
 		for _, n := range s.Notes {
-			_, _ = fmt.Fprintf(w, "  note: %s: %s\n", n.Target, printableArg(n.Text))
+			_, _ = fmt.Fprintf(w, "  note: %s: %s\n", n.Target, term.Printable(n.Text))
 		}
 	}
 	verb := "differ"

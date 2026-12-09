@@ -20,6 +20,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/builtins"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/conversations"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 )
 
@@ -506,7 +507,7 @@ func (c *mailboxDeliveryChecks) claudeLocalAtRoot(root *os.Root) (atRoot, known 
 	if err != nil {
 		return false, false
 	}
-	if samePath(root.Name(), resolvedPath(home)) {
+	if samePath(root.Name(), filealias.ResolvedPath(home)) {
 		return false, true
 	}
 	for _, path := range []string{".", ".git", ".claude"} {

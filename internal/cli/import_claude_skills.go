@@ -14,6 +14,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claude"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -128,7 +129,7 @@ func importClaudeAgents(root, dstDir string, layout claudeLayout) (int, error) {
 			out = kept
 			if restored && !unchangedSinceSync(srcPath, string(data)) {
 				shown := dstPath
-				if rel, inside := pathBelow(root, dstPath); inside {
+				if rel, inside := filealias.PathBelow(root, dstPath); inside {
 					shown = rel
 				}
 				importRunOutput().keptf("note: %s keeps its scoped %s; Claude Code gets the plain tools. To widen it for every tool, edit the spec\n", shown, scopedToolsKey(meta))
@@ -389,7 +390,7 @@ func claudePortableSkillPaths(dstDir string) (map[string][]string, error) {
 		if !file.Type().IsRegular() || filepath.Ext(file.Name()) != ".md" || (!folderSpec && bundled[parent]) {
 			return nil
 		}
-		rel, inside := pathBelow(dstDir, path)
+		rel, inside := filealias.PathBelow(dstDir, path)
 		if !inside || !filepath.IsLocal(rel) {
 			return fmt.Errorf("%s is outside the portable skills directory %s", path, dstDir)
 		}

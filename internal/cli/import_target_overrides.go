@@ -13,6 +13,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -339,7 +340,7 @@ func noteUnseenScopedKeys(scoped, mapping, native *yaml.Node, dst, key string, k
 			}
 			return p
 		}
-		if rel, inside := pathBelow(real(wd), real(dst)); inside {
+		if rel, inside := filealias.PathBelow(real(wd), real(dst)); inside {
 			shown = rel
 		}
 	}

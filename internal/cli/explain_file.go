@@ -19,6 +19,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // Applicability of one configured instruction to one source file.
@@ -400,7 +401,7 @@ func classifyMDC(content, rel string) fileContextItem {
 func classifyGlobs(globs, rel string) fileContextItem {
 	selector := "globs: " + globs
 	unknown := false
-	for _, p := range splitGlobPatterns(globs) {
+	for _, p := range spec.GlobList(globs) {
 		if strings.ContainsAny(p, "{}[]!") {
 			unknown = true
 			continue
@@ -435,10 +436,10 @@ func runExplainForFile(cmd *cobra.Command, cfg *config.Config, bundle spec.Bundl
 		return writeEscapedJSON(cmd.OutOrStdout(), report)
 	}
 	out := cmd.OutOrStdout()
-	_, _ = fmt.Fprintf(out, "%s (%s)\n", printableArg(report.File), report.Target)
+	_, _ = fmt.Fprintf(out, "%s (%s)\n", term.Printable(report.File), report.Target)
 	_, _ = fmt.Fprintf(out, "%s\n", report.Note)
 	if report.FileNote != "" {
-		_, _ = fmt.Fprintf(out, "note: %s\n", printableArg(report.FileNote))
+		_, _ = fmt.Fprintf(out, "note: %s\n", term.Printable(report.FileNote))
 	}
 	_, _ = fmt.Fprintln(out)
 	if len(report.Instructions) == 0 {
@@ -449,12 +450,12 @@ func runExplainForFile(cmd *cobra.Command, cfg *config.Config, bundle spec.Bundl
 		if output == "" {
 			output = "(no " + report.Target + " output)"
 		}
-		_, _ = fmt.Fprintf(out, "  [%s] %s <- %s\n", it.Status, printableArg(output), printableArg(it.Source))
+		_, _ = fmt.Fprintf(out, "  [%s] %s <- %s\n", it.Status, term.Printable(output), term.Printable(it.Source))
 		detail := it.Reason
 		if it.Selector != "" {
 			detail = it.Selector + ": " + detail
 		}
-		_, _ = fmt.Fprintf(out, "      %s\n", printableArg(detail))
+		_, _ = fmt.Fprintf(out, "      %s\n", term.Printable(detail))
 	}
 	return nil
 }

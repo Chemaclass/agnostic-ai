@@ -10,6 +10,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -105,10 +106,10 @@ func newProjectWriteRoot(path string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", path, err)
 	}
-	if _, inside := pathBelow(project, path); inside {
+	if _, inside := filealias.PathBelow(project, path); inside {
 		return ".", nil
 	}
-	if _, inside := pathBelow(resolveSymlinks(project), path); inside {
+	if _, inside := filealias.PathBelow(resolveSymlinks(project), path); inside {
 		return ".", nil
 	}
 	return filepath.Dir(path), nil
@@ -124,9 +125,9 @@ func (p newPlace) checkedPath() (string, error) {
 		return "", fmt.Errorf("%s: %w", p.path, err)
 	}
 	realRoot := resolveSymlinks(root)
-	rel, inside := pathBelow(root, path)
+	rel, inside := filealias.PathBelow(root, path)
 	if !inside {
-		rel, inside = pathBelow(realRoot, path)
+		rel, inside = filealias.PathBelow(realRoot, path)
 	}
 	if !inside || config.UnsafeProjectPath(rel) {
 		return "", config.Refuse("refusing to write %s: use a path inside %s and outside Git folders", p.path, p.root)
@@ -140,7 +141,7 @@ func (p newPlace) checkedPath() (string, error) {
 		return "", fmt.Errorf("%s: %w", p.path, err)
 	}
 	// Root refuses absolute symlinks, even those pointing inside it.
-	parent, inside := pathBelow(realRoot, resolveSymlinks(filepath.Dir(path)))
+	parent, inside := filealias.PathBelow(realRoot, resolveSymlinks(filepath.Dir(path)))
 	if !inside || config.UnsafeProjectPath(parent) {
 		return "", config.Refuse("refusing to write %s: use a path inside %s and outside Git folders", p.path, p.root)
 	}

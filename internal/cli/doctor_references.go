@@ -12,6 +12,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/mdlink"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // referenceFinding is one relative Markdown link in an emitted skill
@@ -198,8 +199,8 @@ func reportBrokenReferences(cmd *cobra.Command, targets []string) (int, error) {
 	}
 	section.open()
 	for _, g := range groupReferenceFindings(findings) {
-		cmd.Printf("  ✗ %s:%d links to missing %s\n", printableArg(g.Label), g.Line, printableArg(g.Destination))
-		cmd.Printf("      targets: %s\n", printableArg(strings.Join(g.Targets, ", ")))
+		cmd.Printf("  ✗ %s:%d links to missing %s\n", term.Printable(g.Label), g.Line, term.Printable(g.Destination))
+		cmd.Printf("      targets: %s\n", term.Printable(strings.Join(g.Targets, ", ")))
 	}
 	cmd.Println("    fix: add the file to the skill folder under .agnostic-ai/ and run `agnostic-ai sync`, or correct the link in the source")
 	return len(findings), nil

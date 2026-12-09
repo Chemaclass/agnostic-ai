@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
@@ -50,7 +51,7 @@ func lintLinkedFiles(cfg *config.Config, targets []string, b spec.Bundle) []lint
 	for _, target := range targets {
 		// An external adapter is a program sync runs, not a reader of
 		// project files, so lint does not start it.
-		if !contains(builtin, target) {
+		if !slices.Contains(builtin, target) {
 			continue
 		}
 		adapter, err := adapters.Resolve(target)

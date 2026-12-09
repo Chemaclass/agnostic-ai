@@ -14,6 +14,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // newCleanupCmd builds `agnostic-ai cleanup`. With no flags it removes
@@ -106,14 +107,14 @@ func runCleanupBackups(root string, dryRun bool, outputs ...runOutput) error {
 			return fmt.Errorf("stat %s: %w", bak, err)
 		}
 		if dryRun {
-			out.summaryf("  would remove %s\n", printableArg(bak))
+			out.summaryf("  would remove %s\n", term.Printable(bak))
 			listed++
 			continue
 		}
 		if err := os.Remove(bak); err != nil {
 			return fmt.Errorf("remove %s: %w", bak, err)
 		}
-		out.verbosef("  removed %s\n", printableArg(bak))
+		out.verbosef("  removed %s\n", term.Printable(bak))
 		removed++
 	}
 	if dryRun {

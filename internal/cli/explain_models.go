@@ -6,6 +6,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // explainModel is the model and effort a spec resolves to on one target.
@@ -61,6 +62,6 @@ func printExplainModels(out io.Writer, tier string, models []explainModel) {
 		if m.Effort != nil {
 			model += fmt.Sprintf(", effort %v", m.Effort)
 		}
-		_, _ = fmt.Fprintf(out, "  [%s] %s\n", m.Target, printableArg(model))
+		_, _ = fmt.Fprintf(out, "  [%s] %s\n", m.Target, term.Printable(model))
 	}
 }

@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -358,8 +359,8 @@ func TestPrintableArg_QuotesWhatATerminalWouldActOn(t *testing.T) {
 		"/tmp/gone\U0000200B":   "\"/tmp/gone\\" + "u200b\"",
 		"/tmp/caf\U000000E9 et": "/tmp/caf\U000000E9 et",
 	} {
-		if got := printableArg(in); got != want {
-			t.Errorf("printableArg(%q) = %q, want %q", in, got, want)
+		if got := term.Printable(in); got != want {
+			t.Errorf("term.Printable(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

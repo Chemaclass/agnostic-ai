@@ -9,7 +9,3 @@ import (
 func newCompanionCmd() *cobra.Command {
 	return companionapp.NewCommand(companionUpdateStatusCommand(detectCompanionUpdate))
 }
-
-func requireLatestProvenance(latest string) error {
-	return companionapp.RequireLatestProvenance(latest)
-}

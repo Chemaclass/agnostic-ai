@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/x/term"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/suggest"
 )
 
@@ -356,7 +357,7 @@ func resolvedInside(root, resolved string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	rel, inside := pathBelow(base, resolved)
+	rel, inside := filealias.PathBelow(base, resolved)
 	if !inside {
 		return "", false
 	}

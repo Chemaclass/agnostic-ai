@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // errNotRegularEntry marks a pack entry that is neither a regular file,
@@ -108,7 +109,7 @@ func checkPackTree(pack string) error {
 		if err := checkPackEntry(path); err != nil {
 			rel, _ := filepath.Rel(pack, path)
 			if errors.Is(err, errNotRegularEntry) {
-				return fmt.Errorf("%s %w", printableArg(filepath.ToSlash(rel)), err)
+				return fmt.Errorf("%s %w", term.Printable(filepath.ToSlash(rel)), err)
 			}
 			return err
 		}
@@ -121,14 +122,14 @@ func checkPackTree(pack string) error {
 // failed call, which the system error repeats raw, never goes to the
 // terminal as it is.
 func packPathError(path string, err error) error {
-	return fmt.Errorf("%s: %w", printableArg(path), pathErrorCause(err))
+	return fmt.Errorf("%s: %w", term.Printable(path), pathErrorCause(err))
 }
 
 // quoteRefusalPath quotes the spec path a target's refusal names, since a
 // pack chooses its file names.
 func quoteRefusalPath(err error) error {
 	if refusal, ok := errors.AsType[*adapters.Refusal](err); ok {
-		refusal.Path = printableArg(refusal.Path)
+		refusal.Path = term.Printable(refusal.Path)
 	}
 	return err
 }

@@ -273,7 +273,7 @@ func claudeLocalSettingsRoot() (root, checkout string, ok bool) {
 		return "", "", false
 	}
 	root = filepath.Dir(layout.CommonDir)
-	if home, err := userHomeDir(); err == nil && samePath(resolvedPath(home), resolvedPath(root)) {
+	if home, err := userHomeDir(); err == nil && samePath(filealias.ResolvedPath(home), filealias.ResolvedPath(root)) {
 		return "", "", false
 	}
 	checkout = "git root"
@@ -301,11 +301,7 @@ func claudeUserSettingsPath() (string, bool) {
 }
 
 func sameSettingsFile(a, b string) bool {
-	return samePath(resolvedPath(a), resolvedPath(b)) || sameFile(a, b)
-}
-
-func resolvedPath(path string) string {
-	return filealias.ResolvedPath(path)
+	return samePath(filealias.ResolvedPath(a), filealias.ResolvedPath(b)) || sameFile(a, b)
 }
 
 // collectClaudeSkillOverrides returns one report per settings file that
@@ -870,7 +866,7 @@ func resetClaudeSkillOverrides(report *skillOverrideReport, backup bool, confirm
 			return 0, fmt.Errorf("%s: %w", backupPath, err)
 		}
 	}
-	if err := replaceSettingsFile(report.path, out, info.Mode().Perm()); err != nil {
+	if err := atomicfile.Replace(report.path, out, info.Mode().Perm()); err != nil {
 		return 0, err
 	}
 	return skills, nil
@@ -901,12 +897,6 @@ func skillOverridesEditBlock(report *skillOverrideReport, data []byte) error {
 		return fmt.Errorf("%s %w", report.display(), errSkillOverridesRepeated)
 	}
 	return nil
-}
-
-// replaceSettingsFile writes body beside path and renames it into place,
-// so a failed write never leaves the user's settings empty or cut short.
-func replaceSettingsFile(path string, body []byte, perm os.FileMode) error {
-	return atomicfile.Replace(path, body, perm)
 }
 
 func rootKeyCount(data []byte, key string) (int, error) {

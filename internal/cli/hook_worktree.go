@@ -209,14 +209,10 @@ func sameWorktreePath(a, b string) bool {
 
 func worktreeGit(repo string, args ...string) ([]byte, error) {
 	cmd := exec.Command("git", gitquery.Args(append([]string{"-C", repo}, args...)...)...)
-	cmd.Env = worktreeGitEnvironment(os.Environ())
+	cmd.Env = gitquery.IsolatedEnv(os.Environ())
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return nil, fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
 	}
 	return out, nil
-}
-
-func worktreeGitEnvironment(environ []string) []string {
-	return gitquery.IsolatedEnv(environ)
 }

@@ -550,12 +550,8 @@ func newApprovalsReader() *approvalsReader {
 		now:       time.Now,
 		routed:    approvalsRouted,
 		activated: approvalsActivated,
-		alive:     pidAlive,
+		alive:     ownedprocess.PIDAlive,
 	}
-}
-
-func pidAlive(pid int) bool {
-	return ownedprocess.PIDAlive(pid)
 }
 
 func approvalsActivated(tool, mode, home string) bool {

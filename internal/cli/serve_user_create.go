@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
 
 // userCreatePath makes the user setup folder from a project server.
@@ -199,7 +201,7 @@ func initUserGit(root string) string {
 	if err != nil {
 		return "skipped: git not found"
 	}
-	env := worktreeGitEnvironment(os.Environ())
+	env := gitquery.IsolatedEnv(os.Environ())
 	inside := exec.Command(git, "rev-parse", "--is-inside-work-tree")
 	inside.Dir, inside.Env = root, env
 	if inside.Run() == nil {

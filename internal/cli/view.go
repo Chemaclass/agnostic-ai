@@ -13,6 +13,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // authoritySource is what serve reads: a project, entered
@@ -79,11 +80,11 @@ func checkDirFlag(dir string) error {
 func dirFlagError(dir string, info fs.FileInfo, err error) error {
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return flagPathError(err, "--dir "+printableArg(dir)+": no such directory")
+		return flagPathError(err, "--dir "+term.Printable(dir)+": no such directory")
 	case errors.Is(err, syscall.ENOTDIR):
-		return flagPathError(err, "--dir "+printableArg(dir)+": not a directory")
+		return flagPathError(err, "--dir "+term.Printable(dir)+": not a directory")
 	case err == nil && !info.IsDir():
-		return flagPathError(syscall.ENOTDIR, "--dir "+printableArg(dir)+": not a directory")
+		return flagPathError(syscall.ENOTDIR, "--dir "+term.Printable(dir)+": not a directory")
 	}
 	return nil
 }
