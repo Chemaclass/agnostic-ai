@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/chemaclass/agnostic-ai/internal/envref"
 )
 
 const (
@@ -74,7 +76,7 @@ func readEnvironmentVariable(raw any) (EnvironmentVariable, string) {
 		return variable, "sets a value. Keep the name and any description or secret flag"
 	}
 	name, ok := m["name"].(string)
-	if !ok || !envRefPlainPattern.MatchString(name) {
+	if !ok || !envref.ValidName(name) {
 		return variable, "must have a name that starts with a letter or underscore and contains only letters, digits, and underscores"
 	}
 	variable.Name = name
