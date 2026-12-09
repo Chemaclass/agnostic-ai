@@ -298,6 +298,110 @@ export function compactAge(elapsed) {
   return { count: Math.floor(elapsed / WEEK), unit: 'week' }
 }
 
+/** @param {Wait | undefined} waiting */
+export function approvalLabelsOf(waiting) {
+  const parts = approvalParts(waiting)
+  if (!parts) return undefined
+  if (parts.kind === 'unknown') {
+    const label = 'Needs permission'
+    return { kind: parts.kind, label, text: label }
+  }
+  if (parts.kind === 'name') {
+    const label = 'Approve ' + parts.subject
+    return { kind: parts.kind, label, text: label }
+  }
+  const label = parts.verb ? 'Approve ' + parts.verb : 'Approve'
+  return { kind: parts.kind, label, code: parts.subject, text: label + ' ' + parts.subject }
+}
+
+/**
+ * @param {string | undefined} quietSince
+ * @param {number} now
+ */
+export function quietAgeOf(quietSince, now) {
+  const since = Date.parse(quietSince ?? '')
+  if (Number.isNaN(since)) return undefined
+  const { count, unit } = compactAge(now - since)
+  return { count, unit, text: count === 0 ? 'No activity' : `No activity for ${count}${unit[0]}` }
+}
+
+/**
+ * @template {SessionRef} Ref
+ * @typedef {{ path: string, requester: Ref, holder?: Ref, sender?: Ref }} ClaimConflict
+ */
+
+/**
+ * @template {SessionRef} Ref
+ * @param {SessionRef & { claimConflicts?: readonly ClaimConflict<Ref>[] }} row
+ * @param {(ref: Ref) => string | undefined} [nameOf]
+ */
+export function claimConflictOf(row, nameOf) {
+  const conflicts = row.claimConflicts ?? []
+  if (conflicts.length === 0) return undefined
+  const [first] = conflicts
+  const name = (/** @type {Ref} */ ref) => nameOf?.(ref) || sessionNameOf(ref)
+  const self = keyOf(row)
+  let text
+  if (keyOf(first.requester) !== self) text = `${name(first.requester)} wants ${first.path}, which this session claims`
+  else if (first.holder && keyOf(first.holder) !== self) text = `${first.path} is claimed by ${name(first.holder)}`
+  else if (first.sender) text = `${name(first.sender)} no longer holds ${first.path}`
+  else text = `No session holds ${first.path} any more`
+  const more = conflicts.length - 1
+  return more > 0 ? `${text}, and ${more} more conflict${more === 1 ? '' : 's'}` : text
+}
+
+/** @param {SessionRef} ref */
+function sessionNameOf(ref) {
+  const label = Object.hasOwn(TOOL_LABELS, ref.tool) ? TOOL_LABELS[/** @type {keyof typeof TOOL_LABELS} */ (ref.tool)] : ref.tool
+  return `${label} session ${ref.id.slice(0, 8)}`
+}
+
+/**
+ * @template {SessionRef} Ref
+ * @template Shell
+ * @typedef {SessionRef & Pick<SessionRow, 'state' | 'waiting'> & {
+ *   claimConflicts?: readonly ClaimConflict<Ref>[],
+ *   withheld?: readonly string[],
+ *   quietSince?: string,
+ *   live?: boolean,
+ *   stuckShells?: readonly Shell[],
+ * }} NeedsYouRow
+ */
+
+/**
+ * @template {SessionRef} Ref
+ * @template Shell
+ * @param {NeedsYouRow<Ref, Shell>} row
+ * @param {number} now
+ * @param {(ref: Ref) => string | undefined} [nameOf]
+ * @param {(shell: Shell) => boolean} [shellAsks]
+ */
+export function needsReason(row, now, nameOf, shellAsks) {
+  const kind = attentionKind(row)
+  switch (kind) {
+    case 'permission': {
+      const approval = approvalLabelsOf(row.waiting)
+      return approval && { kind, text: approval.text }
+    }
+    case 'conflict': {
+      const text = claimConflictOf(row, nameOf)
+      return text === undefined ? undefined : { kind, text }
+    }
+    case 'reply': return { kind, text: row.withheld?.includes('reply') ? 'New reply, hidden because it may hold a password or key' : 'New reply' }
+    case 'shell': {
+      const shells = row.live ? row.stuckShells ?? [] : []
+      const count = shellAsks ? shells.filter(shellAsks).length : shells.length
+      if (count === 0) return undefined
+      return { kind, text: count > 1 ? `Waiting on ${count} shells still running` : 'Waiting on a shell still running' }
+    }
+    case 'question': return { kind, text: 'Asks you a question' }
+    case 'waiting': {
+      const quiet = quietAgeOf(row.quietSince, now)
+      return quiet ? { kind: 'quiet', text: quiet.text } : { kind, text: 'Waiting for you' }
+    }
+  }
+}
+
 const CLAUDE_MODEL = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/
 const GPT_MODEL = /^gpt-(\d+(?:\.\d+)?)-(sol|terra|astra|luna)$/
 

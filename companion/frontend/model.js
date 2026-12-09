@@ -1,7 +1,7 @@
 // What the list shows, worked out from the rows the shell sends. No DOM here.
 
-export { runsOnOf, shortModelOf } from './session-list.mjs'
-import { approvalParts, attentionKind, attentionRows, compactAge, GROUP_ORDER, groupOf, groupRows, HELPER_WAITING_LABEL, HELPERS_SHOWN, keyOf, listedHelpersOf, needsPersonOf, pinnedOf, PLAIN_KINDS, runsOnOf, stateGroupOf, TOOL_LABELS } from './session-list.mjs'
+export { claimConflictOf, runsOnOf, shortModelOf } from './session-list.mjs'
+import { approvalLabelsOf, attentionRows, compactAge, GROUP_ORDER, groupOf, groupRows, HELPER_WAITING_LABEL, HELPERS_SHOWN, keyOf, listedHelpersOf, needsPersonOf, needsReason, pinnedOf, PLAIN_KINDS, quietAgeOf, runsOnOf, stateGroupOf, TOOL_LABELS } from './session-list.mjs'
 
 export { HELPERS_SHOWN, keyOf, needsPersonOf, pinnedOf, listedHelpersOf }
 
@@ -330,12 +330,9 @@ export function stillActive(view, shown) {
  * not that the agent asked. Undefined for any other row. The row's tooltip says it; the meta line's age already shows it.
  */
 export function quietNoteOf(conversation, now) {
-  if (conversation.state !== 'blocked' || Number.isNaN(Date.parse(conversation.quietSince))) return undefined
-  const quiet = ago(conversation.quietSince, now)
-  return quiet === 'now' ? 'No activity' : 'No activity for ' + quiet
+  if (conversation.state !== 'blocked') return undefined
+  return quietAgeOf(conversation.quietSince, now)?.text
 }
-
-const NEEDS_PERMISSION = { icon: 'lock', label: 'Needs permission', text: 'Needs permission' }
 
 /**
  * The pill a row shows in place of its reply while a tool call waits for the person's approval:
@@ -345,15 +342,10 @@ const NEEDS_PERMISSION = { icon: 'lock', label: 'Needs permission', text: 'Needs
  * Undefined for a question or a wait of unknown kind: the reply line shows as it is.
  */
 export function approvalOf(conversation) {
-  const parts = approvalParts(conversation.waiting)
-  if (!parts) return undefined
-  if (parts.kind === 'unknown') return NEEDS_PERMISSION
-  if (parts.kind === 'name') {
-    const label = 'Approve ' + parts.subject
-    return { icon: 'key', label, text: label }
-  }
-  const label = parts.verb ? 'Approve ' + parts.verb : 'Approve'
-  return { icon: 'key', label, code: parts.subject, text: label + ' ' + parts.subject }
+  const approval = approvalLabelsOf(conversation.waiting)
+  if (!approval) return undefined
+  const { kind, ...copy } = approval
+  return { icon: kind === 'unknown' ? 'lock' : 'key', ...copy }
 }
 
 /**
@@ -468,27 +460,15 @@ export function approvalsHeaderOf(view) {
  * Why a row sits under Needs you, as `{ kind, text }`: a permission (the row draws its approval pill), a path conflict,
  * shells still running, a question, no activity, a wait of unknown kind, or a new reply. Undefined outside Needs you.
  * `nameOf` names the other session of a conflict. Shells that are kept or `stopped` no longer count as a wait.
+ * @template {import('./session-list.mjs').SessionRef} Ref
+ * @template Shell
+ * @param {import('./session-list.mjs').NeedsYouRow<Ref, Shell>} conversation
+ * @param {number} now
+ * @param {(ref: Ref) => string | undefined} [nameOf]
+ * @param {(shell: Shell) => boolean} [stopped]
  */
 export function needsReasonOf(conversation, now, nameOf, stopped = () => false) {
-  switch (attentionKind(conversation)) {
-    case 'permission': return { kind: 'permission', text: approvalOf(conversation).text }
-    case 'conflict': return { kind: 'conflict', text: claimConflictOf(conversation, nameOf) }
-    case 'reply': {
-      const hidden = conversation.withheld?.includes('reply')
-      return { kind: 'reply', text: hidden ? 'New reply, hidden because it may hold a password or key' : 'New reply' }
-    }
-    case 'shell': {
-      const count = askingShellsOf(conversation, stopped).length
-      // Every shell just stopped: its line says so until the next list moves the row.
-      if (count === 0) return undefined
-      return { kind: 'shell', text: count > 1 ? `Waiting on ${count} shells still running` : 'Waiting on a shell still running' }
-    }
-    case 'question': return { kind: 'question', text: 'Asks you a question' }
-    case 'waiting': {
-      const quiet = quietNoteOf(conversation, now)
-      return quiet ? { kind: 'quiet', text: quiet } : { kind: 'waiting', text: 'Waiting for you' }
-    }
-  }
+  return needsReason(conversation, now, nameOf, shellAsks(stopped))
 }
 
 /**
@@ -757,27 +737,6 @@ export function claimsButtonOf(view) {
   return { shown: true, text: String(paths), label: `File claims: ${parts.join(', ')}`, warns }
 }
 
-const sessionNameOf = (ref) => `${TOOL_LABELS[ref.tool] ?? ref.tool} session ${ref.id.slice(0, 8)}`
-
-/**
- * A conflict row's reason: for the holder, who wants which of its paths; for the requester, who holds the path it wants.
- * Undefined without a conflict. `nameOf(ref)` names a session, or gives undefined for one the list does not hold.
- */
-export function claimConflictOf(conversation, nameOf = () => undefined) {
-  const conflicts = conversation.claimConflicts ?? []
-  if (conflicts.length === 0) return undefined
-  const [first] = conflicts
-  const name = (ref) => nameOf(ref) || sessionNameOf(ref)
-  const self = keyOf(conversation)
-  const asks = keyOf(first.requester) === self
-  let text
-  if (!asks) text = `${name(first.requester)} wants ${first.path}, which this session claims`
-  else if (first.holder && keyOf(first.holder) !== self) text = `${first.path} is claimed by ${name(first.holder)}`
-  else if (first.sender) text = `${name(first.sender)} no longer holds ${first.path}`
-  else text = `No session holds ${first.path} any more`
-  return conflicts.length > 1 ? `${text}, and ${plural(conflicts.length - 1, 'more conflict', 'more conflicts')}` : text
-}
-
 /** Who made a claim and when: "Claimed by you, 14:02", with the day when it is not today. */
 export function claimMetaOf(claim, now = Date.now()) {
   const who = claim.by === 'agent' ? 'the agent' : 'you'
@@ -964,9 +923,11 @@ export function stuckShellsOf(conversation) {
   return conversation?.live ? conversation.stuckShells ?? [] : []
 }
 
+const shellAsks = (stopped) => (shell) => !shell.keptUntil && !stopped(shell)
+
 /** The stuck shells still asking for an answer: not kept, and not `stopped` already. */
 function askingShellsOf(conversation, stopped) {
-  return stuckShellsOf(conversation).filter((shell) => !shell.keptUntil && !stopped(shell))
+  return stuckShellsOf(conversation).filter(shellAsks(stopped))
 }
 
 function shellAge(shell, now) {
