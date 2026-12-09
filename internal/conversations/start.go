@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/chemaclass/agnostic-ai/internal/conversations/terminal"
 )
 
 // BriefLimit bounds a brief, the new conversation's first prompt, in bytes.
@@ -171,7 +173,7 @@ func notOpened(opened tabOpening, line string) error {
 	switch {
 	case errors.Is(opened.err, errNotHere):
 		return errors.New("this system cannot open a terminal tab; " + byHand)
-	case errors.Is(opened.err, errKonsoleCommandsOff):
+	case errors.Is(opened.err, terminal.ErrKonsoleCommandsOff):
 		return errors.New("opened a Konsole tab in its folder, but " + opened.err.Error() + "; or run this line there: " + line)
 	case errors.Is(opened.err, errAutomationDenied):
 		return fmt.Errorf("macOS blocked opening %s; allow the terminal that runs this command to control %s in System Settings › Privacy & Security › Automation, or %s", opened.app, opened.app, byHand)

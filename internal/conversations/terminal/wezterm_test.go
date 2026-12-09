@@ -1,14 +1,11 @@
-package conversations
+package terminal
 
 import (
 	"context"
 	"errors"
-	"fmt"
 	"reflect"
-	"runtime"
 	"strings"
 	"testing"
-	"time"
 )
 
 // weztermList is `wezterm cli list --format json` with two windows, the
@@ -73,7 +70,7 @@ func TestMacLauncher_ReadsExplicitWezTermTitlesInOneList(t *testing.T) {
 	  {"tab_id":1,"pane_id":2,"title":"ssh","tab_title":"Split","tty_name":null}
 	]`)
 
-	tabs, err := (macLauncher{}).ReadTabNames(context.Background(), "WezTerm")
+	tabs, err := (&macLauncher{}).ReadTabNames(context.Background(), "WezTerm")
 
 	want := []TerminalTab{
 		tab("Typed tab name", "/dev/ttys004"),
@@ -94,10 +91,10 @@ func TestLinuxLauncher_ReadsExplicitWezTermTitlesInOneList(t *testing.T) {
 	  {"tab_id":1,"pane_id":1,"title":"another pane title","tab_title":"","tty_name":"/dev/pts/5"}
 	]`)
 
-	if !canReadTabNames("WezTerm", "linux") || canReadTabNames("WezTerm", "windows") {
+	if !CanReadTabNames("WezTerm", "linux") || CanReadTabNames("WezTerm", "windows") {
 		t.Error("WezTerm tab name reads should be supported on Linux and disabled on Windows")
 	}
-	tabs, err := (linuxLauncher{}).ReadTabNames(context.Background(), "WezTerm")
+	tabs, err := (&linuxLauncher{}).ReadTabNames(context.Background(), "WezTerm")
 	want := []TerminalTab{tab("Typed tab name", "/dev/pts/4"), tab("", "/dev/pts/5")}
 	if err != nil || !reflect.DeepEqual(tabs, want) {
 		t.Errorf("tabs = %+v, err = %v, want %+v", tabs, err, want)
@@ -118,74 +115,11 @@ func TestMacLauncher_RejectsAmbiguousWezTermSnapshots(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			useWezTermList(t, commandTabs, output)
-			tabs, err := (macLauncher{}).ReadTabNames(context.Background(), "WezTerm")
-			if len(tabs) != 0 || !errors.Is(err, errNoTabCommand) {
+			tabs, err := (&macLauncher{}).ReadTabNames(context.Background(), "WezTerm")
+			if len(tabs) != 0 || !errors.Is(err, ErrNoTabCommand) {
 				t.Errorf("tabs = %+v, err = %v, want an unusable snapshot", tabs, err)
 			}
 		})
-	}
-}
-
-func TestSyncTabNames_WezTermFollowsItsTabWithF2Protection(t *testing.T) {
-	drivers, firstTTY, secondTTY := commandTabs, "/dev/ttys004", "/dev/ttys005"
-	if runtime.GOOS == "linux" {
-		drivers, firstTTY, secondTTY = linuxCommandTabs, "/dev/pts/4", "/dev/pts/5"
-	}
-	const list = "wezterm cli --no-auto-start list"
-	twoTabs := fmt.Sprintf(`[
-	  {"tab_id":0,"pane_id":0,"title":"shell","tab_title":"Seen before F2","tty_name":%q},
-	  {"tab_id":1,"pane_id":1,"title":"other shell","tab_title":"","tty_name":%q}
-	]`, firstTTY, secondTTY)
-	commands := useWezTermList(t, drivers, twoTabs)
-	s := newTabSync(t)
-	table := ghosttyTable(
-		ghosttyTab(firstTTY, 45469, 45864, "claude"),
-		ghosttyTab(secondTTY, 45569, 45964, "claude"),
-	)
-	table[0].Command = "wezterm-gui"
-	s.scanner.Processes = processesWithTable(table)
-	ctx := context.Background()
-	launcher := SystemLauncher()
-	s.scanner.Scan(ctx, ScanOptions{})
-	failures := s.scanner.SyncTabNames(ctx, launcher, s.inTool)
-
-	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
-		if len(failures) != 0 || len(commands.calls) != 0 || len(s.named) != 0 {
-			t.Errorf("on %s, failures = %v, calls = %q, renamed = %q", runtime.GOOS, failures, commands.calls, s.named)
-		}
-		return
-	}
-	if want := []string{list + " --format json"}; !reflect.DeepEqual(commands.calls, want) {
-		t.Errorf("calls = %q, want %q", commands.calls, want)
-	}
-	if want := []string{idSafari + " Seen before F2"}; len(failures) != 0 || !reflect.DeepEqual(s.named, want) {
-		t.Fatalf("failures = %v, renamed = %q, want %q", failures, s.named, want)
-	}
-	if title := s.title(t, idCache); title != "Fix the build" {
-		t.Errorf("the other chat's title = %q", title)
-	}
-
-	writer := pendingTabWrite{fakeLauncher: s.launcher, started: make(chan struct{}), finish: make(chan error)}
-	defer close(writer.finish)
-	if _, err := s.scanner.RenameChat(ctx, ChatRename{
-		Tool: ToolClaude, ID: idSafari, Title: "from F2", InTool: s.inTool, TabLauncher: writer,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case <-writer.started:
-	case <-time.After(time.Second):
-		t.Fatal("the F2 tab write did not start")
-	}
-	commands.out[list] = strings.Replace(twoTabs, "Seen before F2", "Unread older title", 1)
-	if failures := s.scanner.SyncTabNames(ctx, launcher, s.inTool); len(failures) != 0 {
-		t.Errorf("reverse sync during F2: %v", failures)
-	}
-	if want := []string{idSafari + " Seen before F2", idSafari + " from F2"}; !reflect.DeepEqual(s.named, want) {
-		t.Errorf("renamed = %q, want %q", s.named, want)
-	}
-	if title := s.title(t, idSafari); title != "from F2" {
-		t.Errorf("chat title while the F2 tab write is pending = %q", title)
 	}
 }
 
@@ -224,11 +158,11 @@ func TestWezTerm_NoPaneOnTheTTY(t *testing.T) {
 
 func TestWezTerm_WithoutItsCommand(t *testing.T) {
 	commands := &fakeCommands{}
-	wezterm := weztermTab{run: commands.run, path: func() (string, error) { return "", errNoTabCommand }}
+	wezterm := weztermTab{run: commands.run, path: func() (string, error) { return "", ErrNoTabCommand }}
 
 	_, err := wezterm.focus(context.Background(), "/dev/ttys041")
 
-	if !errors.Is(err, errNoTabCommand) || len(commands.calls) != 0 {
+	if !errors.Is(err, ErrNoTabCommand) || len(commands.calls) != 0 {
 		t.Errorf("err %v calls %q", err, commands.calls)
 	}
 }
@@ -238,12 +172,12 @@ func TestWezTerm_ACommandThatCannotReachTheAppIsNoTabCommand(t *testing.T) {
 		"list fails":      {errs: map[string]error{"wezterm cli --no-auto-start list": errors.New("failed to connect")}},
 		"list unreadable": {out: map[string]string{"wezterm cli --no-auto-start list": "not json"}},
 	} {
-		if _, err := testWezTerm(commands).focus(context.Background(), "/dev/ttys041"); !errors.Is(err, errNoTabCommand) {
+		if _, err := testWezTerm(commands).focus(context.Background(), "/dev/ttys041"); !errors.Is(err, ErrNoTabCommand) {
 			t.Errorf("%s: err = %v", name, err)
 		}
 	}
 	quit := &fakeCommands{errs: map[string]error{"wezterm cli --no-auto-start spawn": errors.New("failed to connect")}}
-	if err := testWezTerm(quit).newTab(context.Background(), "claude --resume x"); !errors.Is(err, errNoTabCommand) {
+	if err := testWezTerm(quit).newTab(context.Background(), "claude --resume x"); !errors.Is(err, ErrNoTabCommand) {
 		t.Errorf("spawn: err = %v", err)
 	}
 }

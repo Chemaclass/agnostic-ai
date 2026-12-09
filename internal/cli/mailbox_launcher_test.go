@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/conversations"
+	"github.com/chemaclass/agnostic-ai/internal/conversations/terminal"
 )
 
 // TestMailboxCommands_NeverReachALauncher runs every agent command with a
@@ -15,7 +15,7 @@ import (
 func TestMailboxCommands_NeverReachALauncher(t *testing.T) {
 	spy := &recordingLauncher{}
 	previous := systemLauncher
-	systemLauncher = func() conversations.Launcher { return spy }
+	systemLauncher = func() terminal.Launcher { return spy }
 	t.Cleanup(func() { systemLauncher = previous })
 
 	f := newMailboxAgentFixture(t)

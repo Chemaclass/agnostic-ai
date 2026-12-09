@@ -13,6 +13,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/chemaclass/agnostic-ai/internal/conversations/terminal"
 )
 
 // Processes answers questions about running processes.
@@ -529,7 +531,7 @@ func keptEntries(entries []string) []string {
 	var kept []string
 	for _, entry := range entries {
 		name, _, _ := strings.Cut(entry, "=")
-		if name == claudeSessionVar || name == claudeChildVar || name == konsoleServiceVar || name == konsoleSessionVar {
+		if name == claudeSessionVar || name == claudeChildVar || name == terminal.KonsoleServiceVar || name == terminal.KonsoleSessionVar {
 			kept = append(kept, entry)
 		}
 	}

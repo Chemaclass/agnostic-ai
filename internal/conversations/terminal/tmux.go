@@ -1,4 +1,4 @@
-package conversations
+package terminal
 
 import (
 	"context"
@@ -30,7 +30,7 @@ func tmuxPath() (string, error) {
 	if path, err := exec.LookPath("tmux"); err == nil {
 		return path, nil
 	}
-	return "", errNoTabCommand
+	return "", ErrNoTabCommand
 }
 
 // tmuxSockets lists the sockets in the folder where tmux keeps them for

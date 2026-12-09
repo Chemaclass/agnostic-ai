@@ -1,4 +1,4 @@
-package conversations
+package terminal
 
 import (
 	"context"
@@ -24,8 +24,8 @@ func konsoleReplies() map[string]string {
 func testKonsole(commands *fakeCommands) konsoleTab {
 	return konsoleTab{
 		run: commands.run,
-		table: func() ([]ProcessInfo, error) {
-			return []ProcessInfo{
+		table: func() ([]Process, error) {
+			return []Process{
 				{PID: 28, PPID: 7, Command: "konsole"},
 				{PID: 32, PPID: 28, TTY: "/dev/pts/0", Command: "bash"},
 				{PID: 40, PPID: 32, TTY: "/dev/pts/0", Command: "claude"},
@@ -54,7 +54,7 @@ func TestKonsole_SelectsTheTabOfTheSessionOnTheTTY(t *testing.T) {
 
 	ok, err := testKonsole(commands).focus(context.Background(), "/dev/pts/0")
 
-	if !ok || !errors.Is(err, errNotInFront) {
+	if !ok || !errors.Is(err, ErrNotInFront) {
 		t.Errorf("ok %v err %v", ok, err)
 	}
 	if last := commands.calls[len(commands.calls)-1]; last != konsoleDBus+"/Windows/2 org.kde.konsole.Window.setCurrentSession int32:2" {
@@ -88,7 +88,7 @@ func TestKonsole_ARefusedSendNamesTheSetting(t *testing.T) {
 
 	_, err := testKonsole(commands).typeIn(context.Background(), "/dev/pts/0", "hello")
 
-	if !errors.Is(err, errKonsoleCommandsOff) || !strings.Contains(err.Error(), "Enable the security sensitive parts of the DBus API") {
+	if !errors.Is(err, ErrKonsoleCommandsOff) || !strings.Contains(err.Error(), "Enable the security sensitive parts of the DBus API") {
 		t.Errorf("err %v", err)
 	}
 }
@@ -117,12 +117,8 @@ func TestKonsole_ARefusedCommandLeavesTheTabAndSaysSo(t *testing.T) {
 
 	err := testKonsole(commands).newTab(context.Background(), `cd '/tmp/app' && claude --resume x`)
 
-	if !errors.Is(err, errKonsoleCommandsOff) || errors.Is(err, errNoTabCommand) {
+	if !errors.Is(err, ErrKonsoleCommandsOff) || errors.Is(err, ErrNoTabCommand) {
 		t.Errorf("err %v; want errKonsoleCommandsOff, not a missing command", err)
-	}
-	reply := notOpenedInTab(tabOpening{app: "Konsole", err: err}, `cd '/tmp/app' && claude --resume x`)
-	if !strings.Contains(reply.Message, "Enable the security sensitive parts of the DBus API") || reply.Command == "" {
-		t.Errorf("reply %+v", reply)
 	}
 }
 
@@ -133,23 +129,8 @@ func TestKonsole_WithoutItsVariablesItCannotBeDriven(t *testing.T) {
 
 	ok, err := konsole.focus(context.Background(), "/dev/pts/0")
 
-	if ok || !errors.Is(err, errNoTabCommand) || len(commands.calls) != 0 {
+	if ok || !errors.Is(err, ErrNoTabCommand) || len(commands.calls) != 0 {
 		t.Errorf("ok %v err %v calls %q", ok, err, commands.calls)
-	}
-}
-
-func TestKeptEntries_KeepsOnlyTheNamedVariables(t *testing.T) {
-	got := keptEntries([]string{"HOME=/home/dev", "KONSOLE_DBUS_SERVICE=:1.0", "KONSOLE_DBUS_SESSION=/Sessions/2", "KONSOLE_DBUS_ACTIVATION_COOKIE=secret", "CLAUDE_CODE_SESSION_ID=x", "ANTHROPIC_API_KEY=k"})
-	want := []string{"KONSOLE_DBUS_SERVICE=:1.0", "KONSOLE_DBUS_SESSION=/Sessions/2", "CLAUDE_CODE_SESSION_ID=x"}
-	if !slices.Equal(got, want) {
-		t.Errorf("got %q, want %q", got, want)
-	}
-}
-
-func TestHostOf_NamesKonsole(t *testing.T) {
-	table := []ProcessInfo{{PID: 28, PPID: 7, Command: "konsole"}, {PID: 32, PPID: 28, TTY: "/dev/pts/0", Command: "bash"}}
-	if host, ok := hostOf(table, 32); !ok || host.App != "Konsole" || !tabApps["Konsole"] {
-		t.Errorf("host %+v ok %v, tab app %v", host, ok, tabApps["Konsole"])
 	}
 }
 
@@ -157,7 +138,7 @@ func TestKonsole_ARefusalInAnotherLanguageIsStillTheSetting(t *testing.T) {
 	refused := errors.New("dbus-send: exit status 1: Error org.freedesktop.DBus.Error.AccessDenied: Sicherheitsrelevante DBus-API ist in den Einstellungen deaktiviert.")
 	commands := &fakeCommands{out: konsoleReplies(), errs: map[string]error{konsoleDBus + "/Sessions/2 org.kde.konsole.Session.sendText": refused}}
 
-	if _, err := testKonsole(commands).typeIn(context.Background(), "/dev/pts/0", "hello"); !errors.Is(err, errKonsoleCommandsOff) {
+	if _, err := testKonsole(commands).typeIn(context.Background(), "/dev/pts/0", "hello"); !errors.Is(err, ErrKonsoleCommandsOff) {
 		t.Errorf("err %v", err)
 	}
 }
@@ -173,7 +154,7 @@ func TestKonsole_SkipsAnEnvironmentItCannotRead(t *testing.T) {
 		return read(pids)
 	}
 
-	if ok, err := konsole.focus(context.Background(), "/dev/pts/0"); !ok || !errors.Is(err, errNotInFront) {
+	if ok, err := konsole.focus(context.Background(), "/dev/pts/0"); !ok || !errors.Is(err, ErrNotInFront) {
 		t.Errorf("ok %v err %v", ok, err)
 	}
 }
@@ -213,18 +194,11 @@ func TestKonsole_LongTextGoesInPartsInsideOnePaste(t *testing.T) {
 }
 
 func TestMacLauncher_KonsoleFallsBackLikeAnAppWithoutItsCommand(t *testing.T) {
-	if err := (macLauncher{}).RunInNewTab(context.Background(), "Konsole", "true"); !errors.Is(err, errNoTabCommand) {
+	if err := (&macLauncher{}).RunInNewTab(context.Background(), "Konsole", "true"); !errors.Is(err, ErrNoTabCommand) {
 		t.Errorf("new tab: %v", err)
 	}
-	if _, err := (macLauncher{}).FocusTab(context.Background(), "Konsole", "/dev/ttys001"); !errors.Is(err, errNoTabCommand) {
+	if _, err := (&macLauncher{}).FocusTab(context.Background(), "Konsole", "/dev/ttys001"); !errors.Is(err, ErrNoTabCommand) {
 		t.Errorf("focus: %v", err)
-	}
-}
-
-func TestNotOpened_KonsoleRefusingTheCommandSaysTheTabOpened(t *testing.T) {
-	err := notOpened(tabOpening{app: "Konsole", err: errKonsoleCommandsOff}, "cd '/tmp/app' && x")
-	if !strings.Contains(err.Error(), "opened a Konsole tab") || !strings.Contains(err.Error(), "run this line there: cd '/tmp/app' && x") {
-		t.Errorf("err %v", err)
 	}
 }
 

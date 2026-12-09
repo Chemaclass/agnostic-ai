@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/chemaclass/agnostic-ai/internal/conversations/terminal"
 	"github.com/chemaclass/agnostic-ai/internal/shellquote"
 )
 
@@ -962,11 +963,7 @@ func resumeLine(goos, folder, command string) string {
 	if ambiguousTerminalPath(goos, folder) {
 		return ""
 	}
-	line := posixResumeLine(folder, command)
-	if goos == "windows" && line != "" {
-		return powerShellLine(line)
-	}
-	return line
+	return terminal.CommandHere(goos, posixResumeLine(folder, command))
 }
 
 func posixResumeLine(folder, command string) string {

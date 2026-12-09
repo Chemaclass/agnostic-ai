@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/conversations/terminal"
 )
 
 const ambiguousTestFolder = `/tmp/O\'Neil`
@@ -52,7 +54,7 @@ func TestOpen_WithholdsAStaleResumeCommandForAnAmbiguousFolder(t *testing.T) {
 		if kind == RouteFocus {
 			c.process = &liveProcess{PID: 7}
 		}
-		reply := Open(context.Background(), c, fakeProcesses{readFails: true}, NoRun(launcher, "Cannot open a tab."))
+		reply := Open(context.Background(), c, fakeProcesses{readFails: true}, terminal.NoRun(launcher, "Cannot open a tab."))
 		if reply.Opened || reply.Command != "" || len(launcher.calls) != 0 || !strings.Contains(reply.Message, "backslash followed by a single quote") {
 			t.Errorf("the %s route should withhold an old resume command", kind)
 		}

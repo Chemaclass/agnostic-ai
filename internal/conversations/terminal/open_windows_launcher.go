@@ -1,4 +1,4 @@
-package conversations
+package terminal
 
 import (
 	"context"
@@ -11,28 +11,29 @@ import (
 // and runs resume lines in a new PowerShell window. It cannot find or
 // select a tab of a terminal on Windows.
 type windowsLauncher struct {
-	run func(ctx context.Context, name string, args ...string) (string, error)
+	webLink func(string) bool
+	run     func(ctx context.Context, name string, args ...string) (string, error)
 	// start starts a program in a console window of its own and returns
 	// without waiting for it.
 	start func(name string, args ...string) error
 }
 
-func (l windowsLauncher) OpenLink(ctx context.Context, link string) error {
-	if err := checkedLink(link); err != nil {
+func (l *windowsLauncher) OpenLink(ctx context.Context, link string) error {
+	if err := CheckLink(link, l.webLink); err != nil {
 		return err
 	}
 	_, err := l.run(ctx, "rundll32.exe", "url.dll,FileProtocolHandler", link)
 	return err
 }
 
-func (windowsLauncher) OpenFolder(context.Context, string, string) error { return errNotHere }
+func (*windowsLauncher) OpenFolder(context.Context, string, string) error { return ErrNotHere }
 
-func (windowsLauncher) ActivateApp(context.Context, string) error { return errNotHere }
+func (*windowsLauncher) ActivateApp(context.Context, string) error { return ErrNotHere }
 
 // RunInNewTerminal runs command in Windows PowerShell, which every
 // Windows ships, and keeps the window open after it. The command is
 // passed encoded, so no quoting of the Windows command line can change it.
-func (l windowsLauncher) RunInNewTerminal(_ context.Context, command string) error {
+func (l *windowsLauncher) RunInNewTerminal(_ context.Context, command string) error {
 	units := utf16.Encode([]rune(powerShellLine(command)))
 	raw := make([]byte, 0, 2*len(units))
 	for _, unit := range units {
@@ -43,26 +44,26 @@ func (l windowsLauncher) RunInNewTerminal(_ context.Context, command string) err
 	return l.start("powershell.exe", "-NoExit", "-NoLogo", "-ExecutionPolicy", "RemoteSigned", "-EncodedCommand", base64.StdEncoding.EncodeToString(raw))
 }
 
-func (windowsLauncher) FocusTab(context.Context, string, string) (bool, error) {
-	return false, errNotHere
+func (*windowsLauncher) FocusTab(context.Context, string, string) (bool, error) {
+	return false, ErrNotHere
 }
 
-func (windowsLauncher) RunInNewTab(context.Context, string, string) error { return errNotHere }
+func (*windowsLauncher) RunInNewTab(context.Context, string, string) error { return ErrNotHere }
 
-func (windowsLauncher) ShowTmuxPane(context.Context, int, string) (int, error) {
-	return 0, errNotHere
+func (*windowsLauncher) ShowTmuxPane(context.Context, int, string) (int, error) {
+	return 0, ErrNotHere
 }
 
-func (windowsLauncher) TitleTab(context.Context, string, string, string) (bool, error) {
-	return false, errNotHere
+func (*windowsLauncher) TitleTab(context.Context, string, string, string) (bool, error) {
+	return false, ErrNotHere
 }
 
-func (windowsLauncher) ReadTabNames(context.Context, string) ([]TerminalTab, error) {
-	return nil, errNotHere
+func (*windowsLauncher) ReadTabNames(context.Context, string) ([]TerminalTab, error) {
+	return nil, ErrNotHere
 }
 
-func (windowsLauncher) TypeInTab(context.Context, string, string, string, bool) (bool, error) {
-	return false, errNotHere
+func (*windowsLauncher) TypeInTab(context.Context, string, string, string, bool) (bool, error) {
+	return false, ErrNotHere
 }
 
 // powerShellLine rewrites a line resumeIn wrote for a POSIX shell, such
@@ -115,8 +116,8 @@ func powerShellQuote(s string) string {
 	return "'" + powerShellQuotes.Replace(s) + "'"
 }
 
-// commandHere is a resume line as a person on goos runs it by hand.
-func commandHere(goos, line string) string {
+// CommandHere is a resume line as a person on goos runs it by hand.
+func CommandHere(goos, line string) string {
 	if goos != "windows" || line == "" {
 		return line
 	}

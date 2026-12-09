@@ -1,4 +1,4 @@
-package conversations
+package terminal
 
 import (
 	"context"
@@ -22,8 +22,8 @@ const kittyLs = `[
 
 // kittyTable is kitty 900 with a shell on ttys041 under login, as kitty
 // starts it on macOS, and another on ttys042.
-func kittyTable() []ProcessInfo {
-	return []ProcessInfo{
+func kittyTable() []Process {
+	return []Process{
 		{PID: 900, PPID: 1, Command: "/Applications/kitty.app/Contents/MacOS/kitty"},
 		{PID: 920, PPID: 900, TTY: "/dev/ttys041", Command: "/usr/bin/login"},
 		{PID: 921, PPID: 920, TTY: "/dev/ttys041", Command: "-zsh"},
@@ -36,7 +36,7 @@ func testKitty(commands *fakeCommands, sockets ...string) kittyTab {
 	return kittyTab{
 		run:    commands.run,
 		path:   func() (string, error) { return "kitty", nil },
-		table:  func() ([]ProcessInfo, error) { return kittyTable(), nil },
+		table:  func() ([]Process, error) { return kittyTable(), nil },
 		socket: func(path string) bool { return len(sockets) == 0 || strings.Contains(strings.Join(sockets, " "), path) },
 	}
 }
@@ -59,8 +59,8 @@ func TestMacLauncher_ReadsKittyTabNamesWithVerifiedLoginParents(t *testing.T) {
 	kitty.run = commands.run
 	kitty.path = func() (string, error) { return "kitty", nil }
 	kitty.socket = func(path string) bool { return path == "/tmp/kitty-900" }
-	kitty.table = func() ([]ProcessInfo, error) {
-		return append(kittyTable(), []ProcessInfo{
+	kitty.table = func() ([]Process, error) {
+		return append(kittyTable(), []Process{
 			{PID: 901, PPID: 1, Command: "/Applications/kitty.app/Contents/MacOS/kitty"},
 			{PID: 912, PPID: 900, TTY: "/dev/ttys043", Command: "/usr/bin/login"},
 			{PID: 930, PPID: 900, TTY: "/dev/ttys044", Command: "/usr/bin/login"},
@@ -76,7 +76,7 @@ func TestMacLauncher_ReadsKittyTabNamesWithVerifiedLoginParents(t *testing.T) {
 	commandTabs["kitty"] = kitty
 	t.Cleanup(func() { commandTabs["kitty"] = driver })
 
-	tabs, err := (macLauncher{}).ReadTabNames(t.Context(), "kitty")
+	tabs, err := (&macLauncher{}).ReadTabNames(t.Context(), "kitty")
 
 	want := []TerminalTab{
 		tab("Shell reported through login", "/dev/ttys041"),
@@ -95,13 +95,13 @@ func TestMacLauncher_ReadsKittyTabNamesWithVerifiedLoginParents(t *testing.T) {
 	}
 
 	commands.out[to+"ls"] = kittyLs
-	if tabs, err := (macLauncher{}).ReadTabNames(t.Context(), "kitty"); len(tabs) != 0 || !errors.Is(err, errNoTabCommand) {
+	if tabs, err := (&macLauncher{}).ReadTabNames(t.Context(), "kitty"); len(tabs) != 0 || !errors.Is(err, ErrNoTabCommand) {
 		t.Errorf("reverse read = %+v, err = %v, want missing override metadata rejected", tabs, err)
 	}
 }
 
 func TestLinuxLauncher_ReadsKittyTabNamesFromEachOwnedInstance(t *testing.T) {
-	if !canReadTabNames("kitty", "linux") || !canReadTabNames("kitty", "darwin") || canReadTabNames("kitty", "windows") {
+	if !CanReadTabNames("kitty", "linux") || !CanReadTabNames("kitty", "darwin") || CanReadTabNames("kitty", "windows") {
 		t.Error("kitty tab name reads should be supported on Linux and macOS")
 	}
 	const prefix = "kitty @ --to unix:/tmp/kitty-"
@@ -118,9 +118,9 @@ func TestLinuxLauncher_ReadsKittyTabNamesFromEachOwnedInstance(t *testing.T) {
 	}
 	kitty := testKitty(commands, "/tmp/kitty-900", "/tmp/kitty-910", "/tmp/kitty-920", "/tmp/kitty-940")
 	tableReads := 0
-	kitty.table = func() ([]ProcessInfo, error) {
+	kitty.table = func() ([]Process, error) {
 		tableReads++
-		return []ProcessInfo{
+		return []Process{
 			{PID: 900, PPID: 1, Command: "/usr/bin/kitty"},
 			{PID: 910, PPID: 1, Command: "/usr/bin/kitty"},
 			{PID: 911, PPID: 910, TTY: "/dev/pts/1", Command: "sh"},
@@ -138,7 +138,7 @@ func TestLinuxLauncher_ReadsKittyTabNamesFromEachOwnedInstance(t *testing.T) {
 	t.Cleanup(func() { linuxCommandTabs["kitty"] = driver })
 	linuxCommandTabs["kitty"] = kitty
 
-	tabs, err := (linuxLauncher{}).ReadTabNames(context.Background(), "kitty")
+	tabs, err := (&linuxLauncher{}).ReadTabNames(context.Background(), "kitty")
 
 	want := []TerminalTab{tab("Manual title", "/dev/pts/2"), tab("Split tab", "/dev/pts/3", "", "", ""), tab("", "/dev/pts/4")}
 	if err != nil || !reflect.DeepEqual(tabs, want) {
@@ -153,14 +153,14 @@ func TestLinuxLauncher_ReadsKittyTabNamesFromEachOwnedInstance(t *testing.T) {
 }
 
 func TestLinuxKitty_AStalledSocketLeavesTimeForTheNextInstance(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), tabNameReadTimeout)
+	ctx, cancel := context.WithTimeout(t.Context(), TabNameReadTimeout)
 	defer cancel()
 	appDeadline, _ := ctx.Deadline()
 	var stalledDone <-chan struct{}
 	var calls []string
 	kitty := testKitty(&fakeCommands{}, "/tmp/kitty-900", "/tmp/kitty-910")
-	kitty.table = func() ([]ProcessInfo, error) {
-		return []ProcessInfo{
+	kitty.table = func() ([]Process, error) {
+		return []Process{
 			{PID: 900, PPID: 1, Command: "/usr/bin/kitty"},
 			{PID: 910, PPID: 1, Command: "/usr/bin/kitty"},
 			{PID: 911, PPID: 910, TTY: "/dev/pts/1", Command: "sh"},
@@ -226,10 +226,10 @@ func TestKitty_RemoteControlOffNamesTheTwoSettings(t *testing.T) {
 
 	_, err := kitty.focus(context.Background(), "/dev/ttys041")
 
-	if !errors.Is(err, errNoTabCommand) || !strings.Contains(err.Error(), "allow_remote_control socket-only") || !strings.Contains(err.Error(), "listen_on unix:/tmp/kitty-{kitty_pid}") || len(commands.calls) != 0 {
+	if !errors.Is(err, ErrNoTabCommand) || !strings.Contains(err.Error(), "allow_remote_control socket-only") || !strings.Contains(err.Error(), "listen_on unix:/tmp/kitty-{kitty_pid}") || len(commands.calls) != 0 {
 		t.Errorf("err %v calls %q", err, commands.calls)
 	}
-	if err := kitty.newTab(context.Background(), "claude --resume x"); !errors.Is(err, errNoTabCommand) {
+	if err := kitty.newTab(context.Background(), "claude --resume x"); !errors.Is(err, ErrNoTabCommand) {
 		t.Errorf("new tab: err %v", err)
 	}
 }
@@ -282,7 +282,7 @@ func TestKitty_TitlesATabWithUnusableReverseMetadata(t *testing.T) {
 	if want := []string{to + "ls", to + "set-tab-title --match window_id:3 -- Named from the list"}; !reflect.DeepEqual(commands.calls, want) {
 		t.Errorf("calls = %q, want %q", commands.calls, want)
 	}
-	if tabs, err := kitty.readTabNames(t.Context()); len(tabs) != 0 || !errors.Is(err, errNoTabCommand) {
+	if tabs, err := kitty.readTabNames(t.Context()); len(tabs) != 0 || !errors.Is(err, ErrNoTabCommand) {
 		t.Errorf("reverse read = %+v, err = %v, want malformed metadata rejected", tabs, err)
 	}
 }
@@ -290,7 +290,7 @@ func TestKitty_TitlesATabWithUnusableReverseMetadata(t *testing.T) {
 func TestKitty_ACommandThatCannotReachTheAppIsNoTabCommand(t *testing.T) {
 	commands := &fakeCommands{errs: map[string]error{"kitty @ --to unix:/tmp/kitty-900 ls": errors.New("connection refused")}}
 
-	if _, err := testKitty(commands).focus(context.Background(), "/dev/ttys041"); !errors.Is(err, errNoTabCommand) {
+	if _, err := testKitty(commands).focus(context.Background(), "/dev/ttys041"); !errors.Is(err, ErrNoTabCommand) {
 		t.Errorf("err = %v", err)
 	}
 }

@@ -1,4 +1,4 @@
-package conversations
+package terminal
 
 import (
 	"context"
@@ -16,14 +16,14 @@ import (
 // Konsole puts these in the environment of every shell it starts: the
 // D-Bus name of its process and the path of the tab's session object.
 const (
-	konsoleServiceVar = "KONSOLE_DBUS_SERVICE"
-	konsoleSessionVar = "KONSOLE_DBUS_SESSION"
+	KonsoleServiceVar = "KONSOLE_DBUS_SERVICE"
+	KonsoleSessionVar = "KONSOLE_DBUS_SESSION"
 )
 
-// errKonsoleCommandsOff is Konsole refusing text and commands sent over
+// ErrKonsoleCommandsOff is Konsole refusing text and commands sent over
 // D-Bus, which it does until the person turns the setting on. It does
-// not count as errNoTabCommand: the tab can still be selected and named.
-var errKonsoleCommandsOff = errors.New("Konsole refuses text and commands sent to it. Turn on Enable the security sensitive parts of the DBus API in Konsole's settings, under General") //nolint:staticcheck // the text is shown as a sentence
+// not count as ErrNoTabCommand: the tab can still be selected and named.
+var ErrKonsoleCommandsOff = errors.New("Konsole refuses text and commands sent to it. Turn on Enable the security sensitive parts of the DBus API in Konsole's settings, under General") //nolint:staticcheck // the text is shown as a sentence
 
 var (
 	konsoleServicePattern = regexp.MustCompile(`^(:[0-9]+\.[0-9]+|org\.kde\.konsole(-[0-9]+)?)$`)
@@ -37,7 +37,7 @@ var (
 // which ships with D-Bus itself. Konsole calls a tab a session.
 type konsoleTab struct {
 	run     func(ctx context.Context, name string, args ...string) (string, error)
-	table   func() ([]ProcessInfo, error)
+	table   func() ([]Process, error)
 	environ func(pids []int) (map[int][]string, error)
 }
 
@@ -45,10 +45,10 @@ func (k konsoleTab) call(ctx context.Context, service, path, method string, args
 	out, err := k.run(ctx, "dbus-send", append([]string{"--session", "--print-reply", "--dest=" + service, path, method}, args...)...)
 	switch {
 	case errors.Is(err, exec.ErrNotFound):
-		return "", fmt.Errorf("%w: %w", errNoTabCommand, err)
+		return "", fmt.Errorf("%w: %w", ErrNoTabCommand, err)
 	// Konsole translates its reason, so its error name tells the refusal.
 	case err != nil && strings.Contains(err.Error(), "org.freedesktop.DBus.Error.AccessDenied"):
-		return "", errKonsoleCommandsOff
+		return "", ErrKonsoleCommandsOff
 	}
 	return out, err
 }
@@ -58,15 +58,15 @@ func (k konsoleTab) call(ctx context.Context, service, path, method string, args
 func (k konsoleTab) address(tty string) (service, session string, err error) {
 	table, err := k.table()
 	if err != nil {
-		return "", "", fmt.Errorf("%w: %w", errNoTabCommand, err)
+		return "", "", fmt.Errorf("%w: %w", ErrNoTabCommand, err)
 	}
-	byPID := make(map[int]ProcessInfo, len(table))
+	byPID := make(map[int]Process, len(table))
 	for _, process := range table {
 		byPID[process.PID] = process
 	}
 	var pids []int
 	for _, process := range table {
-		if tty != "" && process.TTY == tty || tty == "" && programOf(byPID[process.PPID].Command) == "konsole" {
+		if tty != "" && process.TTY == tty || tty == "" && Program(byPID[process.PPID].Command) == "konsole" {
 			pids = append(pids, process.PID)
 		}
 	}
@@ -84,19 +84,19 @@ func (k konsoleTab) address(tty string) (service, session string, err error) {
 				values[name] = value
 			}
 		}
-		service, session := values[konsoleServiceVar], values[konsoleSessionVar]
+		service, session := values[KonsoleServiceVar], values[KonsoleSessionVar]
 		if konsoleServicePattern.MatchString(service) && konsoleSessionPattern.MatchString(session) {
 			return service, konsoleSessionPattern.FindStringSubmatch(session)[1], nil
 		}
 	}
 	// A Konsole built without D-Bus, or run from a Flatpak, sets neither.
-	return "", "", fmt.Errorf("%w: no Konsole session in the environment", errNoTabCommand)
+	return "", "", fmt.Errorf("%w: no Konsole session in the environment", ErrNoTabCommand)
 }
 
 func (k konsoleTab) windows(ctx context.Context, service string) ([]string, error) {
 	out, err := k.call(ctx, service, "/Windows", "org.freedesktop.DBus.Introspectable.Introspect")
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", errNoTabCommand, err)
+		return nil, fmt.Errorf("%w: %w", ErrNoTabCommand, err)
 	}
 	var windows []string
 	for _, match := range dbusNodePattern.FindAllStringSubmatch(out, -1) {
@@ -145,7 +145,7 @@ func (k konsoleTab) focus(ctx context.Context, tty string) (bool, error) {
 	if err != nil || !ok {
 		return false, err
 	}
-	return true, errNotInFront
+	return true, ErrNotInFront
 }
 
 // title sets the tab title, which Konsole calls role 1.
@@ -223,7 +223,7 @@ func (k konsoleTab) newTab(ctx context.Context, command string) error {
 		return err
 	}
 	if len(windows) == 0 {
-		return fmt.Errorf("%w: Konsole has no window", errNoTabCommand)
+		return fmt.Errorf("%w: Konsole has no window", ErrNoTabCommand)
 	}
 	folder, rest := "", command
 	if after, ok := strings.CutPrefix(command, "cd "); ok {
@@ -235,11 +235,11 @@ func (k konsoleTab) newTab(ctx context.Context, command string) error {
 	}
 	out, err := k.call(ctx, service, windows[0], "org.kde.konsole.Window.newSession", "string:", "string:"+folder)
 	if err != nil {
-		return fmt.Errorf("%w: %w", errNoTabCommand, err)
+		return fmt.Errorf("%w: %w", ErrNoTabCommand, err)
 	}
 	match := dbusInt32Pattern.FindStringSubmatch(out)
 	if match == nil {
-		return fmt.Errorf("%w: Konsole named no new session", errNoTabCommand)
+		return fmt.Errorf("%w: Konsole named no new session", ErrNoTabCommand)
 	}
 	if _, err := strconv.Atoi(match[1]); err != nil {
 		return err

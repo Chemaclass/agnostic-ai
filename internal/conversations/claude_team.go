@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/chemaclass/agnostic-ai/internal/conversations/terminal"
 )
 
 // Claude Code agent teams. A lead session spawns teammates with its
@@ -168,7 +170,7 @@ func teammatePane(table []ProcessInfo, args func([]int) map[int]string, member, 
 			if !found || process.PPID <= 1 {
 				return false
 			}
-			if programOf(parent.Command) == "tmux" && parent.TTY == "" {
+			if terminal.Program(parent.Command) == "tmux" && parent.TTY == "" {
 				return true
 			}
 			process = parent

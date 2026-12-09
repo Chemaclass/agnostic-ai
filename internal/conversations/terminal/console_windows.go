@@ -1,4 +1,4 @@
-package conversations
+package terminal
 
 import (
 	"os"

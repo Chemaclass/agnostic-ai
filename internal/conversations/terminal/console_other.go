@@ -1,6 +1,6 @@
 //go:build !windows
 
-package conversations
+package terminal
 
 // startInNewConsole has no console to open outside Windows.
-func startInNewConsole(string, ...string) error { return errNotHere }
+func startInNewConsole(string, ...string) error { return ErrNotHere }
