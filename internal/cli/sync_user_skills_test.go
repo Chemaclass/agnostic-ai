@@ -450,7 +450,7 @@ func TestSyncUser_JunieSkillNameLimit(t *testing.T) {
 	}
 	writeFile(t, filepath.Join(source, "skills", long, "SKILL.md"), "---\nname: "+long+"\ndescription: Check code.\n---\nCheck code.\n")
 	_, _, err := runUserAgentTest("--only", "junie")
-	if err == nil || !strings.Contains(err.Error(), "64 characters") || !strings.Contains(err.Error(), long+"/SKILL.md") {
+	if err == nil || !strings.Contains(err.Error(), "64 characters") || !strings.Contains(err.Error(), filepath.Join(long, "SKILL.md")) {
 		t.Errorf("expected a Junie size error naming the source, got %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(home, ".junie", "skills", long, "SKILL.md")); !os.IsNotExist(err) {

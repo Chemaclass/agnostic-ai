@@ -45,8 +45,11 @@ func TestSyncUser_AntigravityMergesOnlyExplicitHomeHooks(t *testing.T) {
 	group := groups[0].(map[string]any)
 	script := filepath.Join(home, ".gemini", "config", "hooks", "check.sh")
 	hook := group["hooks"].([]any)[0].(map[string]any)
+	command, ok := hook["command"].(string)
+	paths := map[string]bool{}
+	collectLegacyHookPaths(paths, command)
 	if group["matcher"] != "run_command" || hook["type"] != "command" || hook["timeout"] != float64(7) ||
-		!strings.Contains(hook["command"].(string), filepath.ToSlash(script)) {
+		!ok || !paths[script] {
 		t.Errorf("hook group = %v", group)
 	}
 	if got := readFile(t, script); !strings.Contains(got, "printf checked") {
