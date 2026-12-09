@@ -763,5 +763,9 @@ func crushDrift(body []byte, matcher string, handlers []Handler) ([]HandlerDrift
 var crushRules = targetRules{
 	name:    "crush",
 	payload: payloadRules{build: buildCrush, raw: crushRawPayload},
-	runtime: runtimeRules{timeout: crushDefaultTimeout},
+	runtime: runtimeRules{timeout: crushDefaultTimeout, decideHandler: crushHandlerDecision, addsContext: crushResultContext, notes: crushResultNotes},
+	native: nativeRules{
+		drift:    driftCrush,
+		contract: assumedContract{docs: crushSource},
+	},
 }

@@ -277,8 +277,9 @@ func windsurfAddsContext(event string, r Result) bool {
 var windsurfRules = targetRules{
 	name:    "windsurf",
 	payload: payloadRules{build: buildWindsurf, raw: windsurfRawPayload},
-	runtime: runtimeRules{
-		timeout: windsurfAssumedTimeout,
-		argv:    shArgv,
+	runtime: runtimeRules{timeout: windsurfAssumedTimeout, argv: shArgv, decideHandler: decisionForResult(windsurfDecision), addsContext: windsurfAddsContext, notes: windsurfResultNotes},
+	native: nativeRules{
+		parseHooks: topLevelNativeHooks,
+		contract:   assumedContract{name: "Devin CLI", docs: windsurfDocs, cwdReason: "Devin CLI does not document the directory a hook command runs in", timeoutReason: "Devin CLI documents no default timeout; set timeout in the spec"},
 	},
 }

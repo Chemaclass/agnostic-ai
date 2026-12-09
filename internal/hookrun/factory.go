@@ -347,8 +347,19 @@ func factoryAddsContext(event string, r Result) bool {
 var factoryRules = targetRules{
 	name:    "factory",
 	payload: payloadRules{build: buildFactory, rawFields: map[string]rawMatchField{"SessionStart": {name: "source"}}},
-	runtime: runtimeRules{
-		timeout: factoryDefaultTimeout,
-		argv:    shArgv,
+	runtime: runtimeRules{timeout: factoryDefaultTimeout, argv: shArgv, decideHandler: decideFactory, addsContext: factoryAddsContext, adjust: adjustFactoryDecision},
+	native: nativeRules{
+		parseHooks:      topLevelNativeHooks,
+		checksOnFailure: true,
+		readsOnFailure:  true,
+		contract: assumedContract{
+			name:          "Factory",
+			docs:          factoryDocs,
+			cwdReason:     "Factory runs hooks from \"Droid's current working directory, which can differ from your repository root\"",
+			rootVar:       factoryRootVar,
+			windowsReason: "hook run does not implement Factory hook execution on Windows",
+			shellRefusal:  "hook run cannot simulate this Factory shell command; use a script path",
+			shellReason:   "Factory documents /bin/sh -c outside per-command sandboxing; hook run retains a limited shell simulation",
+		},
 	},
 }

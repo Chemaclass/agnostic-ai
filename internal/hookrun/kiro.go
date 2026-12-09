@@ -385,8 +385,9 @@ func kiroTimeout(h Handler) string {
 var kiroRules = targetRules{
 	name:    "kiro",
 	payload: payloadRules{build: buildKiro, raw: kiroRawPayload, unbuilt: kiroUndocumented},
-	runtime: runtimeRules{
-		timeout: kiroDefaultTimeout,
-		argv:    shArgv,
+	runtime: runtimeRules{timeout: kiroDefaultTimeout, argv: shArgv, decideHandler: decisionForResult(kiroDecision), addsContext: kiroAddsContext, notes: kiroResultNotes},
+	native: nativeRules{
+		drift:    kiroDrift,
+		contract: assumedContract{name: "Kiro", docs: kiroDocs, assume: kiroAssumptions},
 	},
 }

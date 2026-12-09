@@ -4,6 +4,7 @@ type targetRules struct {
 	name    string
 	payload payloadRules
 	runtime runtimeRules
+	native  nativeRules
 }
 
 var orderedTargetRules = [...]*targetRules{

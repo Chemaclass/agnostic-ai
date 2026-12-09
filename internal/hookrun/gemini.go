@@ -131,8 +131,6 @@ var geminiRules = targetRules{
 		rawFields:   map[string]rawMatchField{"SessionStart": {name: "source", match: geminiSourceMatches}},
 		toolMatch:   geminiToolMatches,
 		trimMatcher: true},
-	runtime: runtimeRules{
-		timeout: 60 * time.Second,
-		argv:    geminiArgv,
-	},
+	runtime: runtimeRules{timeout: 60 * time.Second, argv: geminiArgv, decide: decideGemini, addsContext: geminiContext},
+	native:  nativeRules{timeoutUnit: time.Millisecond, checksEnv: true},
 }

@@ -21,6 +21,11 @@ type runtimeRules struct {
 	eventTimeout     func(event string) (fallback, limit time.Duration)
 	argv             func(goos string, h Handler) []string
 	gitBashOnWindows bool
+	decide           func(event string, r Result) Decision
+	decideHandler    func(event string, h Handler, r Result) Decision
+	addsContext      func(event string, r Result) bool
+	notes            func(event string, r Result) ([]string, string)
+	adjust           func(event string, body []byte, d Decision, r Result) (Decision, []string, bool)
 }
 
 // DefaultTimeout is how long the target waits when a command sets no timeout.
@@ -209,9 +214,17 @@ var nonBlockingEvents = []string{"SessionStart", "SessionEnd", "Notification", "
 // another non-zero exit is an error, and exit 0 may carry a JSON reply
 // that denies, blocks, or stops.
 func Decide(target, event string, r Result) Decision {
-	if target == "gemini" {
-		return decideGemini(event, r)
+	return rulesFor(target).runtime.decision(event, r)
+}
+
+func (rules runtimeRules) decision(event string, r Result) Decision {
+	if rules.decide != nil {
+		return rules.decide(event, r)
 	}
+	return decideDefault(event, r)
+}
+
+func decideDefault(event string, r Result) Decision {
 	switch {
 	case r.TimedOut:
 		return Timeout
@@ -237,7 +250,7 @@ func Decide(target, event string, r Result) Decision {
 // blocks the action instead of letting it through, on events that can
 // block at all.
 func decideClaude(event string, h Handler, r Result) Decision {
-	d := Decide("claude", event, r)
+	d := decideDefault(event, r)
 	if h.FailClosed && (d == Error || d == Timeout) && !slices.Contains(nonBlockingEvents, event) {
 		return Block
 	}
@@ -251,53 +264,41 @@ var contextEvents = []string{"SessionStart", "UserPromptSubmit"}
 // the model sees: plain stdout on a context event, or a JSON reply's
 // additionalContext.
 func AddsContext(target, event string, r Result) bool {
-	switch target {
-	case "gemini":
-		return geminiAddsContext(r)
-	case "goose":
-		return false
-	case "crush":
-		return crushAddsContext(r)
-	case "factory":
-		return factoryAddsContext(event, r)
-	case "copilot":
-		return copilotAddsContext(event, r)
-	case "antigravity":
-		return antigravityAddsContext(event, r)
-	case "cline":
-		return readCline(event, r).context
-	case "kiro":
-		return kiroAddsContext(event, r)
-	case "windsurf":
-		return windsurfAddsContext(event, r)
-	case "cursor":
-		var reply struct {
-			AdditionalContext string `json:"additional_context"`
-		}
-		return !r.TimedOut && r.Exit == 0 && json.Unmarshal([]byte(strings.TrimSpace(r.Stdout)), &reply) == nil && reply.AdditionalContext != ""
-	case "openhands":
-		// The SDK delivers additionalContext on UserPromptSubmit, Stop and
-		// SessionStart (queued, then sent after the system prompt); other
-		// events just log a HookExecutionEvent.
-		if event != "UserPromptSubmit" && event != "Stop" && event != "SessionStart" {
-			return false
-		}
-		var reply struct {
-			AdditionalContext string `json:"additionalContext"`
-		}
-		return !r.TimedOut && json.Unmarshal([]byte(strings.TrimSpace(r.Stdout)), &reply) == nil && reply.AdditionalContext != ""
-	case "trae":
-		if r.TimedOut || r.StartErr != nil || r.Exit != 0 {
-			return false
-		}
-		if !slices.Contains([]string{"SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse"}, event) {
-			return false
-		}
-		if reply, ok := readReply(r); ok {
-			return reply.HookSpecificOutput.AdditionalContext != ""
-		}
-		return slices.Contains(contextEvents, event) && strings.TrimSpace(r.Stdout) != ""
+	if add := rulesFor(target).runtime.addsContext; add != nil {
+		return add(event, r)
 	}
+	return defaultAddsContext(event, r)
+}
+
+func geminiContext(_ string, r Result) bool      { return geminiAddsContext(r) }
+func crushResultContext(_ string, r Result) bool { return crushAddsContext(r) }
+func noHookContext(string, Result) bool          { return false }
+
+func clineResultContext(event string, r Result) bool { return readCline(event, r).context }
+
+func cursorAddsContext(_ string, r Result) bool {
+	var reply struct {
+		AdditionalContext string `json:"additional_context"`
+	}
+	return !r.TimedOut && r.Exit == 0 && json.Unmarshal([]byte(strings.TrimSpace(r.Stdout)), &reply) == nil && reply.AdditionalContext != ""
+}
+
+func openHandsAddsContext(event string, r Result) bool {
+	// Other events only log a HookExecutionEvent.
+	if event != "UserPromptSubmit" && event != "Stop" && event != "SessionStart" {
+		return false
+	}
+	var reply struct {
+		AdditionalContext string `json:"additionalContext"`
+	}
+	return !r.TimedOut && json.Unmarshal([]byte(strings.TrimSpace(r.Stdout)), &reply) == nil && reply.AdditionalContext != ""
+}
+
+func traeAddsContext(event string, r Result) bool {
+	return slices.Contains([]string{"SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse"}, event) && defaultAddsContext(event, r)
+}
+
+func defaultAddsContext(event string, r Result) bool {
 	if r.TimedOut || r.StartErr != nil || r.Exit != 0 {
 		return false
 	}

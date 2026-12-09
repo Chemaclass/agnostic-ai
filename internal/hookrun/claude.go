@@ -9,8 +9,6 @@ var claudeRules = targetRules{
 			"SessionStart":  {name: "source"},
 			"SubagentStart": {name: "agent_type"},
 		}},
-	runtime: runtimeRules{
-		eventTimeout:     claudeEventTimeout,
-		gitBashOnWindows: true,
-	},
+	runtime: runtimeRules{eventTimeout: claudeEventTimeout, gitBashOnWindows: true, decideHandler: decideClaude},
+	native:  nativeRules{checksOnFailure: true},
 }

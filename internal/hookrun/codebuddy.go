@@ -8,8 +8,5 @@ var codeBuddyRules = targetRules{
 		prepare:   prepareClaudePayload,
 		tools:     payloadToolRules{edit: claudeEditPayload},
 		rawFields: map[string]rawMatchField{"SessionStart": {name: "source"}}},
-	runtime: runtimeRules{
-		timeout: 60 * time.Second,
-		argv:    codeBuddyArgv,
-	},
+	runtime: runtimeRules{timeout: 60 * time.Second, argv: codeBuddyArgv, decideHandler: decideCodeBuddy},
 }
