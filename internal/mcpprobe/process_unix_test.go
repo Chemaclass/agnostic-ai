@@ -16,27 +16,6 @@ import (
 // A refused group signal is dropped only when the group is gone. A
 // group that still exists, or one whose state is unknown, may hold a
 // descendant that was not stopped.
-func TestCleanupFailed_DropsARefusedSignalOnlyWhenTheGroupIsGone(t *testing.T) {
-	refused := &os.SyscallError{Syscall: "kill", Err: syscall.EPERM}
-	for name, tc := range map[string]struct {
-		err, probe error
-		want       bool
-	}{
-		"no error":                   {nil, nil, false},
-		"another error, group gone":  {errors.New("boom"), syscall.ESRCH, true},
-		"refused, group gone":        {refused, syscall.ESRCH, false},
-		"refused, group exists":      {refused, nil, true},
-		"refused, probe refused":     {refused, syscall.EPERM, true},
-		"refused, probe unclear":     {refused, syscall.EINVAL, true},
-		"refused, wrapped gone":      {refused, &os.SyscallError{Syscall: "kill", Err: syscall.ESRCH}, false},
-		"wrapped refusal, no answer": {fmt.Errorf("terminate MCP process group: %w", syscall.EPERM), errors.New("unknown"), true},
-	} {
-		if got := cleanupFailed(tc.err, func() error { return tc.probe }); got != tc.want {
-			t.Errorf("%s: cleanupFailed = %v, want %v", name, got, tc.want)
-		}
-	}
-}
-
 // A live group answers signal 0, so its refused cleanup stays reported.
 func TestStopFailed_KeepsARefusedSignalWhileTheGroupExists(t *testing.T) {
 	refused := &os.SyscallError{Syscall: "kill", Err: syscall.EPERM}

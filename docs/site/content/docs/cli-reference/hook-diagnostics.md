@@ -56,7 +56,7 @@ An `async: true` hook, or `asyncRewake: true` on Claude Code and Qoder, runs and
 
 ### Stop leftover background commands {#background-commands-replies}
 
-On macOS and Linux, a command the hook leaves running is killed once the hook exits.
+On macOS and Linux, a command the hook leaves running is killed once the hook exits. On Windows, `hook run` stops leftover subprocesses for command hooks outside Crush’s embedded shell when the hook exits or times out.
 
 ### Find stale generated hook files {#stale-tool-file-replies}
 
