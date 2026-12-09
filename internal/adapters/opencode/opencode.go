@@ -189,16 +189,16 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if err != nil {
 		return err
 	}
-	handoff, handoffKept, err := sess.HandoffAccess(cfg, path, configKinds, target, "permission.external_directory", dryRun)
+	handoff, handoffKept, err := sess.HandoffAccess(cfg, path, configKinds, target, "permission.external_directory", handoffGrantFormat, dryRun)
 	if err != nil {
 		return err
 	}
 	if handoff != "" {
-		directories = append(directories, handoff+"/**")
+		directories = append(directories, handoff+handoffGrantGlob)
 	}
 	kept := make([]string, len(handoffKept))
 	for i, dir := range handoffKept {
-		kept[i] = dir + "/**"
+		kept[i] = dir + handoffGrantGlob
 	}
 	commandsDir := emit.OutputCommandsDir(cfg, target, defaultCommandsDir)
 	if err := emitCommands(sess, b.Commands, commandsDir, dryRun); err != nil {

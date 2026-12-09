@@ -1,7 +1,6 @@
 package windsurf
 
 import (
-	"path/filepath"
 	"slices"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
@@ -32,18 +31,13 @@ func memoryWriteRules(sess *emit.Session, cfg *config.Config, path string, dryRu
 	if err != nil {
 		return nil, err
 	}
-	if !sess.Notes().PersonalMemoryGrantable(target, dir, "Devin will ask before it writes memory there") {
+	if !sess.Notes().PersonalMemoryGrantable(target, dir, "Devin will ask before it writes memory there", handoffGrantFormat.UnsafeCharacters) {
 		return nil, nil
 	}
 	if err := sess.CreateRepoMemoryStore(cfg, dir, dryRun); err != nil {
 		return nil, err
 	}
 	return []string{writeRule(dir)}, nil
-}
-
-// writeRule is the permissions.allow rule that lets Devin write under dir.
-func writeRule(dir string) string {
-	return "Write(" + filepath.ToSlash(dir) + "/**)"
 }
 
 // mergePermissionLists merges the lists settings produce into

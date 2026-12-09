@@ -12,12 +12,28 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/BurntSushi/toml"
-
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
+
+// HandoffStoreSuffix identifies generated handoff stores in native grants.
+const HandoffStoreSuffix = "/.agnostic-ai/local/handoffs"
+
+// HandoffGrantFormat describes how an adapter recognizes and displays its grants.
+// The zero value uses a plain list of directories.
+type HandoffGrantFormat struct {
+	UnsafeCharacters string
+	// SharedConfig leaves the file available for unrelated native settings.
+	SharedConfig bool
+	NativeEntry  func(dir string) string
+	// HasEntry finds an existing native entry that makes a manual-grant note unnecessary.
+	HasEntry   func(data []byte, dir string) bool
+	UserGrants func(sess *Session, path string, data []byte, except string) []string
+	// OwnsGrant recognizes a prior grant in a file managed as a whole.
+	OwnsGrant  func(sess *Session, path string, data []byte, unreadable bool, sum string) bool
+	OwnsConfig func(sess *Session, path string, data []byte) bool
+}
 
 // HandoffConfigFile reports whether the file at path, which only the
 // given gitignore.commit kinds write (nil for any kind), may name the
@@ -92,14 +108,14 @@ func safeIgnoredHandoffDirectory(root, path string) bool {
 	return gitquery.Ignored(root, canonical)
 }
 
-func (s *Session) HandoffConfigWritable(cfg *config.Config, path string, kinds []string, target string) bool {
+func (s *Session) HandoffConfigWritable(cfg *config.Config, path string, kinds []string, target string, format HandoffGrantFormat) bool {
 	if !HandoffConfigFile(cfg, path, kinds, target) || s.IsUnmanaged(path) {
 		return false
 	}
-	return s.handoffConfigPathWritable(path, target)
+	return s.handoffConfigPathWritable(path, format)
 }
 
-func (s *Session) handoffConfigPathWritable(path, target string) bool {
+func (s *Session) handoffConfigPathWritable(path string, format HandoffGrantFormat) bool {
 	if !handoffConfigAncestorsWritable(path) {
 		return false
 	}
@@ -116,23 +132,9 @@ func (s *Session) handoffConfigPathWritable(path, target string) bool {
 	if bytes.Contains(data, []byte(ProvenanceMarker)) {
 		return true
 	}
-	if target == "opencode" || target == "windsurf" {
-		// These files also hold MCP servers and permission specs, so a
-		// merged key says nothing about who wrote the file. A file sync
-		// created, or a grant it wrote itself, does.
-		if s.prior().MergedCreated(path) {
-			return true
-		}
-		if target == "opencode" {
-			// An edited grant is still the file's own claim.
-			for _, pattern := range s.PriorClaimedEntries(path, []string{"permission", "external_directory"}) {
-				if strings.HasSuffix(pattern, "/.agnostic-ai/local/handoffs/**") {
-					return true
-				}
-			}
-			return false
-		}
-		return s.priorOwnedHandoffRoot(path, target, data, false, "")
+	if format.SharedConfig {
+		// In a shared file, an unrelated merged key does not prove ownership.
+		return s.prior().MergedCreated(path) || format.OwnsConfig != nil && format.OwnsConfig(s, path, data)
 	}
 	return len(s.prior().MergedKeys(path)) > 0 ||
 		s.prior().OutputSum(path) != ""
@@ -192,8 +194,8 @@ func handoffConfigAncestorsWritable(path string) bool {
 // the handoff grant. OpenCode and Devin are not held: their file also
 // carries MCP servers and permission specs, and HandoffAccessRoot skips
 // just the grant.
-func (s *Session) PreserveHandoffConfig(cfg *config.Config, path string, kinds []string, target string) (bool, error) {
-	if target == "opencode" || target == "windsurf" {
+func (s *Session) PreserveHandoffConfig(cfg *config.Config, path string, kinds []string, target string, format HandoffGrantFormat) (bool, error) {
+	if format.SharedConfig {
 		return false, nil
 	}
 	claims := s.prior().MergedKeys(path)
@@ -219,14 +221,14 @@ func (s *Session) PreserveHandoffConfig(cfg *config.Config, path string, kinds [
 	if err == nil {
 		data, err = os.ReadFile(path)
 	}
-	priorHandoff := s.priorOwnedHandoffRoot(path, target, data, err != nil, sum)
+	priorHandoff := s.priorOwnedHandoffRoot(path, target, data, err != nil, sum, format)
 	if !HandoffConfigFile(cfg, path, kinds, target) && !priorHandoff {
 		return false, nil
 	}
 	if s.IsUnmanaged(path) {
 		return true, nil
 	}
-	if s.handoffConfigPathWritable(path, target) {
+	if s.handoffConfigPathWritable(path, format) {
 		return false, nil
 	}
 	s.Notes().Project(fmt.Sprintf("%s: %s stays as configured; its handoff permissions are not writable", target, filepath.ToSlash(path)))
@@ -251,70 +253,9 @@ func (s *Session) PreserveHandoffConfig(cfg *config.Config, path string, kinds [
 	return true, nil
 }
 
-func (s *Session) priorOwnedHandoffRoot(path, target string, data []byte, unreadable bool, sum string) bool {
-	if target == "codex" {
-		if sum == "" {
-			return false
-		}
-		if unreadable {
-			return true
-		}
-		var doc struct {
-			Sandbox struct {
-				WritableRoots []string `toml:"writable_roots"`
-			} `toml:"sandbox_workspace_write"`
-		}
-		if _, err := toml.Decode(string(data), &doc); err != nil {
-			return false
-		}
-		for _, dir := range doc.Sandbox.WritableRoots {
-			if strings.HasSuffix(filepath.ToSlash(dir), "/.agnostic-ai/local/handoffs") {
-				return true
-			}
-		}
-		return false
-	}
-	if target == "opencode" {
-		entries := s.PriorClaimedEntries(path, []string{"permission", "external_directory"})
-		if unreadable {
-			return len(entries) > 0
-		}
-		data, _ = StripJSONC(data)
-		var doc struct {
-			Permission struct {
-				ExternalDirectory map[string]string `json:"external_directory"`
-			} `json:"permission"`
-		}
-		if json.Unmarshal(data, &doc) != nil {
-			return false
-		}
-		for _, pattern := range entries {
-			if strings.HasSuffix(pattern, "/.agnostic-ai/local/handoffs/**") && doc.Permission.ExternalDirectory[pattern] == "allow" {
-				return true
-			}
-		}
-		return false
-	}
-	if target == "windsurf" {
-		items := s.PriorClaimedItems(path, []string{"permissions", "allow"})
-		if unreadable {
-			return len(items) > 0
-		}
-		data, _ = StripJSONC(data)
-		var doc struct {
-			Permissions struct {
-				Allow []string `json:"allow"`
-			} `json:"permissions"`
-		}
-		if json.Unmarshal(data, &doc) != nil {
-			return false
-		}
-		for _, rule := range doc.Permissions.Allow {
-			if strings.HasPrefix(rule, "Write(") && strings.HasSuffix(rule, "/.agnostic-ai/local/handoffs/**)") && slices.Contains(items, ContentSum(canonicalJSON(rule))) {
-				return true
-			}
-		}
-		return false
+func (s *Session) priorOwnedHandoffRoot(path, target string, data []byte, unreadable bool, sum string, format HandoffGrantFormat) bool {
+	if format.OwnsGrant != nil {
+		return format.OwnsGrant(s, path, data, unreadable, sum)
 	}
 	listPath := []string{"permissions", "additionalDirectories"}
 	if target == "factory" {
@@ -338,7 +279,7 @@ func (s *Session) priorOwnedHandoffRoot(path, target string, data []byte, unread
 		}
 	}
 	for _, dir := range StringSlice(doc[listPath[len(listPath)-1]]) {
-		if strings.HasSuffix(filepath.ToSlash(dir), "/.agnostic-ai/local/handoffs") && slices.Contains(items, ContentSum(canonicalJSON(dir))) {
+		if strings.HasSuffix(filepath.ToSlash(dir), HandoffStoreSuffix) && slices.Contains(items, ClaimedItemSum(dir)) {
 			return true
 		}
 	}
@@ -368,8 +309,8 @@ func (s *Session) CreateHandoffStore(dir string, dryRun bool) error {
 	return nil
 }
 
-func (s *Session) HandoffAccessRoot(cfg *config.Config, path string, kinds []string, target, key string, dryRun bool) (string, error) {
-	grant, _, err := s.HandoffAccess(cfg, path, kinds, target, key, dryRun)
+func (s *Session) HandoffAccessRoot(cfg *config.Config, path string, kinds []string, target, key string, format HandoffGrantFormat, dryRun bool) (string, error) {
+	grant, _, err := s.HandoffAccess(cfg, path, kinds, target, key, format, dryRun)
 	return grant, err
 }
 
@@ -379,22 +320,22 @@ func (s *Session) HandoffAccessRoot(cfg *config.Config, path string, kinds []str
 // without claiming them, and no note asks for what is already there. A
 // store sync did write stays in the second list only while a refused
 // config holds it.
-func (s *Session) HandoffAccess(cfg *config.Config, path string, kinds []string, target, key string, dryRun bool) (grant string, kept []string, err error) {
+func (s *Session) HandoffAccess(cfg *config.Config, path string, kinds []string, target, key string, format HandoffGrantFormat, dryRun bool) (grant string, kept []string, err error) {
 	dir := SharedHandoffWriteRoot(cfg)
 	if dir == "" {
 		if _, candidate := sharedHandoffCandidate(cfg); candidate != "" {
 			s.Notes().Project(fmt.Sprintf("%s: shared handoff store %s is unavailable or not private; use an ignored checkout store", target, filepath.ToSlash(candidate)))
 		}
-		return "", s.handoffGrantsOfTheUser(path, target, ""), nil
+		return "", s.handoffGrantsOfTheUser(path, "", format), nil
 	}
 	slash := filepath.ToSlash(dir)
-	if unsafe := patternCharacters(target); unsafe != "" && strings.ContainsAny(dir, unsafe) {
+	if unsafe := format.UnsafeCharacters; unsafe != "" && strings.ContainsAny(dir, unsafe) {
 		s.Notes().Project(fmt.Sprintf("%s: shared handoff store %s contains pattern characters (%s) and cannot be granted safely; use an ignored checkout store", target, slash, unsafe))
-		return "", s.handoffGrantsOfTheUser(path, target, ""), nil
+		return "", s.handoffGrantsOfTheUser(path, "", format), nil
 	}
-	if !s.HandoffConfigWritable(cfg, path, kinds, target) {
-		kept = s.handoffGrantsOfTheUser(path, target, "")
-		if handoffGrantOnDisk(path, target, slash) {
+	if !s.HandoffConfigWritable(cfg, path, kinds, target, format) {
+		kept = s.handoffGrantsOfTheUser(path, "", format)
+		if handoffEntryOnDisk(path, slash, format) {
 			if !slices.Contains(kept, slash) {
 				kept = append(kept, slash)
 			}
@@ -404,116 +345,43 @@ func (s *Session) HandoffAccess(cfg *config.Config, path string, kinds []string,
 			s.Notes().Project(fmt.Sprintf("%s: %s is tracked by Git, so sync leaves its handoff permission alone; run `git rm --cached %s` so sync can manage it, since the store path is local to this machine", target, filepath.ToSlash(path), filepath.ToSlash(path)))
 			return "", kept, nil
 		}
-		s.Notes().Project(fmt.Sprintf("%s: %s stays as configured; to save shared handoffs, add %s to %s, keeping its other entries", target, filepath.ToSlash(path), handoffNativeEntry(target, slash), key))
+		s.Notes().Project(fmt.Sprintf("%s: %s stays as configured; to save shared handoffs, add %s to %s, keeping its other entries", target, filepath.ToSlash(path), format.nativeEntry(slash), key))
 		return "", kept, nil
 	}
 	if err := s.CreateHandoffStore(dir, dryRun); err != nil {
 		if errors.Is(err, fs.ErrPermission) || errors.Is(err, fs.ErrExist) || errors.Is(err, syscall.ENOTDIR) || errors.Is(err, syscall.EROFS) {
 			s.Notes().Project(fmt.Sprintf("%s: shared handoff store is unavailable (%v); use an ignored checkout store", target, err))
-			return "", s.handoffGrantsOfTheUser(path, target, ""), nil
+			return "", s.handoffGrantsOfTheUser(path, "", format), nil
 		}
 		return "", nil, err
 	}
-	return slash, s.handoffGrantsOfTheUser(path, target, slash), nil
+	return slash, s.handoffGrantsOfTheUser(path, slash, format), nil
 }
 
 // handoffGrantsOfTheUser returns the stores a config grants that sync
 // did not write, or wrote and the user then changed, other than except.
-func (s *Session) handoffGrantsOfTheUser(path, target, except string) []string {
-	if target != "opencode" && target != "windsurf" {
+func (s *Session) handoffGrantsOfTheUser(path, except string, format HandoffGrantFormat) []string {
+	if format.UserGrants == nil {
 		return nil
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil
 	}
-	data, _ = StripJSONC(data)
-	var dirs []string
-	if target == "opencode" {
-		var doc struct {
-			Permission struct {
-				ExternalDirectory map[string]json.RawMessage `json:"external_directory"`
-			} `json:"permission"`
-		}
-		if json.Unmarshal(data, &doc) != nil {
-			return nil
-		}
-		claimed := s.PriorClaimedEntries(path, []string{"permission", "external_directory"})
-		for pattern, action := range doc.Permission.ExternalDirectory {
-			dir, ok := strings.CutSuffix(pattern, "/**")
-			if !ok || !strings.HasSuffix(dir, handoffStoreSuffix) || dir == except {
-				continue
-			}
-			if string(action) == `"allow"` && slices.Contains(claimed, pattern) {
-				continue
-			}
-			dirs = append(dirs, dir)
-		}
-		slices.Sort(dirs)
-		return dirs
-	}
-	var doc struct {
-		Permissions struct {
-			Allow []string `json:"allow"`
-		} `json:"permissions"`
-	}
-	if json.Unmarshal(data, &doc) != nil {
-		return nil
-	}
-	claimed := s.PriorClaimedItems(path, []string{"permissions", "allow"})
-	for _, rule := range doc.Permissions.Allow {
-		dir, ok := strings.CutPrefix(rule, "Write(")
-		if ok {
-			dir, ok = strings.CutSuffix(dir, "/**)")
-		}
-		if !ok || !strings.HasSuffix(dir, handoffStoreSuffix) || dir == except || slices.Contains(claimed, ContentSum(rule)) {
-			continue
-		}
-		dirs = append(dirs, dir)
-	}
-	return dirs
+	return format.UserGrants(s, path, data, except)
 }
 
-const handoffStoreSuffix = "/.agnostic-ai/local/handoffs"
-
-// handoffNativeEntry spells the grant the way the target's config holds it.
-func handoffNativeEntry(target, dir string) string {
-	switch target {
-	case "opencode":
-		return fmt.Sprintf("%q: \"allow\"", dir+"/**")
-	case "windsurf":
-		return "Write(" + dir + "/**)"
+func (format HandoffGrantFormat) nativeEntry(dir string) string {
+	if format.NativeEntry != nil {
+		return format.NativeEntry(dir)
 	}
 	return fmt.Sprintf("%q", dir)
 }
 
-// handoffGrantOnDisk reports whether the config at path already grants
-// dir in the target's native spelling.
-func handoffGrantOnDisk(path, target, dir string) bool {
-	data, err := os.ReadFile(path)
-	if err != nil {
+func handoffEntryOnDisk(path, dir string, format HandoffGrantFormat) bool {
+	if format.HasEntry == nil {
 		return false
 	}
-	data, _ = StripJSONC(data)
-	switch target {
-	case "opencode":
-		var doc struct {
-			Permission struct {
-				ExternalDirectory map[string]json.RawMessage `json:"external_directory"`
-			} `json:"permission"`
-		}
-		if json.Unmarshal(data, &doc) != nil {
-			return false
-		}
-		_, ok := doc.Permission.ExternalDirectory[dir+"/**"]
-		return ok
-	case "windsurf":
-		var doc struct {
-			Permissions struct {
-				Allow []string `json:"allow"`
-			} `json:"permissions"`
-		}
-		return json.Unmarshal(data, &doc) == nil && slices.Contains(doc.Permissions.Allow, "Write("+dir+"/**)")
-	}
-	return false
+	data, err := os.ReadFile(path)
+	return err == nil && format.HasEntry(data, dir)
 }

@@ -428,8 +428,7 @@ func StripMemoryBlock(body string) string {
 // target's config, such as a write grant or an OpenCode instructions
 // entry. A path with a pattern character would match more or less than
 // the folder, so it is left out and a note names consequence.
-func (notes *Notes) PersonalMemoryGrantable(target, dir, consequence string) bool {
-	unsafe := patternCharacters(target)
+func (notes *Notes) PersonalMemoryGrantable(target, dir, consequence, unsafe string) bool {
 	if unsafe == "" || !strings.ContainsAny(dir, unsafe) {
 		return true
 	}
@@ -437,21 +436,6 @@ func (notes *Notes) PersonalMemoryGrantable(target, dir, consequence string) boo
 	return false
 }
 
-func PersonalMemoryGrantable(target, dir, consequence string) bool {
-	return (*Notes)(nil).PersonalMemoryGrantable(target, dir, consequence)
-}
-
-// patternCharacters lists the characters that would turn a path into a
-// broader pattern in a target whose grant is a glob. OpenCode escapes
-// every regex character in a pattern and reads only `*` and `?` as
-// wildcards (util/wildcard.ts). Devin and Cursor also read `)` as the end
-// of their `Write(` rule.
-func patternCharacters(target string) string {
-	switch target {
-	case "opencode":
-		return "*?"
-	case "windsurf", "cursor":
-		return "*?[]{}()"
-	}
-	return ""
+func PersonalMemoryGrantable(target, dir, consequence, unsafe string) bool {
+	return (*Notes)(nil).PersonalMemoryGrantable(target, dir, consequence, unsafe)
 }
