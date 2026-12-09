@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { ago, grouped, helperRowsOf, helperTreeOf, needsReasonOf, quietNoteOf } from '../../../companion/frontend/model.js'
-import type { Conversation } from '../contract'
+import type { Conversation, ConversationTool, StuckShell } from '../contract'
 import { groupConversations, helperRows, liveBadge, needsYouReason } from './conversations'
 import { normalizeConversationsView } from './normalize'
 
@@ -21,6 +21,7 @@ it('gives both clients the same compact age after 21 days of silence', () => {
 
   const blocked: Conversation = { ...row, state: 'blocked' }
   expect(quietNoteOf(blocked, now.getTime())).toBe(companion)
+  expect(needsReasonOf(blocked, now.getTime(), undefined)).toEqual({ kind: 'quiet', text: companion })
   expect(needsYouReason(blocked, now)).toBe(companion)
 })
 
@@ -33,6 +34,41 @@ it('keeps quiet ages in days until the same two-week boundary', () => {
     expect(needsYouReason({ ...row, state: 'blocked' }, now)).toBe(label)
     expect(quietNoteOf({ ...row, state: 'blocked' }, now.getTime())).toBe(label)
   }
+})
+
+it.each([
+  { kind: 'permission', row: session('permission', { state: 'blocked', waiting: { for: 'permission' } }), text: 'Needs permission' },
+  { kind: 'reply', row: session('reply', { state: 'unread' }), text: 'New reply' },
+  { kind: 'reply', row: session('hidden-reply', { state: 'unread', withheld: ['reply'] }), text: 'New reply, hidden because it may hold a password or key' },
+  { kind: 'question', row: session('question', { state: 'blocked', waiting: { for: 'answer' } }), text: 'Asks you a question' },
+  { kind: 'waiting', row: session('waiting', { state: 'blocked' }), text: 'Waiting for you' },
+])('gives both clients the same reason for $row.id', ({ kind, row, text }) => {
+  expect(needsReasonOf(row, now.getTime(), undefined)).toEqual({ kind, text })
+  expect(needsYouReason(row, now)).toBe(text)
+})
+
+it('falls back to the unknown session tool in both clients’ conflict reasons', () => {
+  const row = session('requester', {
+    state: 'working',
+    claimConflicts: [{
+      id: 'claim', worktree: '/repo', path: 'app.ts',
+      requester: { tool: 'claude', id: 'requester' },
+      holder: { tool: 'future-tool' as ConversationTool, id: '123456789' },
+    }],
+  })
+  const text = 'app.ts is claimed by future-tool session 12345678'
+  expect(needsReasonOf(row, now.getTime(), undefined)).toEqual({ kind: 'conflict', text })
+  expect(needsYouReason(row, now)).toBe(text)
+})
+
+it('counts kept and locally stopped shells only on the web', () => {
+  const running: StuckShell = { pid: 23, procStart: '1', command: 'sleep 60', since: now.toISOString(), processCount: 1 }
+  const kept = { ...running, pid: 24, keptUntil: '2026-11-28T13:00:00Z' }
+  const row = session('shells', { state: 'blocked', live: true, waiting: { for: 'shell' }, stuckShells: [running, kept] })
+
+  expect(needsReasonOf(row, now.getTime(), undefined)).toEqual({ kind: 'shell', text: 'Waiting on a shell still running' })
+  expect(needsReasonOf(row, now.getTime(), undefined, (shell: StuckShell) => shell.pid === running.pid)).toBeUndefined()
+  expect(needsYouReason(row, now)).toBe('Waiting on 2 shells still running')
 })
 
 type RowRef = { tool: string; id: string }
