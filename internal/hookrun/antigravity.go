@@ -310,3 +310,12 @@ func antigravityHooks(body []byte) (map[string][]nativeGroup, error) {
 	}
 	return events, nil
 }
+
+var antigravityRules = targetRules{
+	name:    "antigravity",
+	payload: payloadRules{build: buildAntigravity, raw: antigravityRawPayload},
+	runtime: runtimeRules{
+		timeout: antigravityDefaultTimeout,
+		argv:    shArgv,
+	},
+}

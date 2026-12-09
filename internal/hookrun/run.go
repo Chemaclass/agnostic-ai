@@ -16,40 +16,59 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/ownedprocess"
 )
 
-// DefaultTimeout is how long target waits for a command hook on event
-// that sets no timeout: 600 seconds on Codex (1 on SessionEnd and
-// Interrupt), 60 on Gemini CLI
-// (gemini-cli c6bccb7 hookRunner.ts DEFAULT_HOOK_TIMEOUT), and on Claude
-// Code 600, lowered to 30 on UserPromptSubmit, PreModelSwitch, and
-// PostModelSwitch and to 10 on MessageDisplay (code.claude.com/docs/en/hooks).
+type runtimeRules struct {
+	timeout          time.Duration
+	eventTimeout     func(event string) (fallback, limit time.Duration)
+	argv             func(goos string, h Handler) []string
+	gitBashOnWindows bool
+}
+
+// DefaultTimeout is how long the target waits when a command sets no timeout.
 func DefaultTimeout(target, event string) time.Duration {
-	if d, ok := otherDefaultTimeouts[target]; ok {
-		return d
-	}
-	switch {
-	case target == "codex" && (event == "SessionEnd" || event == "Interrupt"):
-		return time.Second
-	case target == "gemini":
-		return 60 * time.Second
-	case target != "claude":
-		return 600 * time.Second
-	case event == "MessageDisplay":
-		return 10 * time.Second
-	case event == "UserPromptSubmit" || event == "PreModelSwitch" || event == "PostModelSwitch":
-		return 30 * time.Second
-	}
-	return 600 * time.Second
+	timeout, _ := rulesFor(target).runtime.timeouts(event)
+	return timeout
 }
 
 // CommandTimeout applies the native default and event limits to a command.
 func CommandTimeout(target, event string, timeout time.Duration) time.Duration {
+	fallback, limit := rulesFor(target).runtime.timeouts(event)
 	if timeout <= 0 {
-		timeout = DefaultTimeout(target, event)
+		timeout = fallback
 	}
-	if target == "codex" && (event == "SessionEnd" || event == "Interrupt") {
-		return min(timeout, 3*time.Second)
+	if limit > 0 {
+		return min(timeout, limit)
 	}
 	return timeout
+}
+
+func (r runtimeRules) timeouts(event string) (fallback, limit time.Duration) {
+	if r.eventTimeout != nil {
+		fallback, limit = r.eventTimeout(event)
+	}
+	if fallback == 0 {
+		fallback = r.timeout
+	}
+	if fallback == 0 {
+		fallback = 600 * time.Second
+	}
+	return fallback, limit
+}
+
+func claudeEventTimeout(event string) (time.Duration, time.Duration) {
+	switch event {
+	case "MessageDisplay":
+		return 10 * time.Second, 0
+	case "UserPromptSubmit", "PreModelSwitch", "PostModelSwitch":
+		return 30 * time.Second, 0
+	}
+	return 0, 0
+}
+
+func codexEventTimeout(event string) (time.Duration, time.Duration) {
+	if event == "SessionEnd" || event == "Interrupt" {
+		return time.Second, 3 * time.Second
+	}
+	return 0, 0
 }
 
 // Handler is one command a target runs for a hook, as sync writes it.
@@ -95,21 +114,11 @@ func Argv(target, goos string, h Handler) []string {
 		return argv
 	}
 	switch {
-	case target == "gemini" && goos == "windows":
-		// shell-utils.ts falls back to Windows PowerShell, and
-		// hookRunner.ts appends the exit code check.
-		return []string{"powershell.exe", "-NoProfile", "-NonInteractive", "-Command", h.Command + "; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }"}
-	case target == "gemini":
-		return []string{"bash", "-c", h.Command}
-	case target == "codex" && goos == "windows":
-		return []string{"powershell.exe", "-NoProfile", "-Command", h.CommandWindows}
-	case target == "codex":
-		return []string{"sh", "-c", h.Command}
 	case len(h.Args) > 0:
 		return append([]string{h.Command}, h.Args...)
 	case h.Shell == "powershell" && goos == "windows":
 		return []string{"powershell.exe", "-NoProfile", "-Command", h.Command}
-	case target == "claude" && goos == "windows":
+	case rulesFor(target).runtime.gitBashOnWindows && goos == "windows":
 		if bash := gitBash(); bash != "" {
 			return []string{bash, "-c", h.Command}
 		}

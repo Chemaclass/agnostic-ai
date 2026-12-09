@@ -760,7 +760,8 @@ func crushDrift(body []byte, matcher string, handlers []Handler) ([]HandlerDrift
 	return drift, nil
 }
 
-func init() {
-	otherBuilders["crush"] = buildCrush
-	otherDefaultTimeouts["crush"] = crushDefaultTimeout
+var crushRules = targetRules{
+	name:    "crush",
+	payload: payloadRules{build: buildCrush, raw: crushRawPayload},
+	runtime: runtimeRules{timeout: crushDefaultTimeout},
 }

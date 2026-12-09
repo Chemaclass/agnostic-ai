@@ -12,6 +12,13 @@ import (
 	"time"
 )
 
+func TestTargets_PreservesHookRunOrder(t *testing.T) {
+	want := []string{"codebuddy", "claude", "codex", "gemini", "trae", "openhands", "goose", "augment", "cursor", "crush", "copilot", "factory", "qoder", "antigravity", "kiro", "windsurf", "cline"}
+	if got := Targets(); !reflect.DeepEqual(got, want) {
+		t.Errorf("Targets() = %v, want %v", got, want)
+	}
+}
+
 func decode(t *testing.T, body []byte) map[string]any {
 	t.Helper()
 	var doc map[string]any

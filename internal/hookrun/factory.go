@@ -343,3 +343,12 @@ func factoryAddsContext(event string, r Result) bool {
 	}
 	return false
 }
+
+var factoryRules = targetRules{
+	name:    "factory",
+	payload: payloadRules{build: buildFactory, rawFields: map[string]rawMatchField{"SessionStart": {name: "source"}}},
+	runtime: runtimeRules{
+		timeout: factoryDefaultTimeout,
+		argv:    shArgv,
+	},
+}
