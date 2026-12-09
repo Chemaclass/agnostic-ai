@@ -150,7 +150,7 @@ func TestBuild_SelectivePatternNeedsItsField(t *testing.T) {
 // matcher like a built one: a mismatch skips the handler, and a missing
 // or malformed field is an input mistake for a selective matcher.
 func TestBuild_RawPayloadTestsTheSessionSourceAndSubagentType(t *testing.T) {
-	for _, target := range sourceTargets {
+	for _, target := range []string{"claude", "codebuddy", "codex", "gemini", "factory", "qoder"} {
 		p, err := rawPayload(target, "SessionStart", "compact", []byte(`{"source":"startup"}`))
 		if err != nil || p.Fires {
 			t.Errorf("%s compact on startup: fires %t, err %v, want skipped", target, p.Fires, err)

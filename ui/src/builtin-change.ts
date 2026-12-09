@@ -1,4 +1,5 @@
 import type { EditAudience } from './model/edit-audience'
+import { postJSON } from './settings-api'
 
 export const BUILTIN_CHANGE_PATH = '/api/changes/builtin'
 
@@ -78,17 +79,24 @@ export class BuiltinChangeError extends Error {
 export type BuiltinChangeAction = 'preview' | 'apply' | 'undo' | 'cancel'
 
 export async function builtinChange(action?: BuiltinChangeAction, body?: unknown): Promise<BuiltinChange> {
+  const failure = 'Connection lost. Reload to check the change before trying again.'
+  const refused = (status: number, error?: string) => new BuiltinChangeError(error ?? `The server answered ${status}. Reload before trying again.`, status === 409)
   let response: Response
-  try {
-    response = await fetch(BUILTIN_CHANGE_PATH + (action ? `/${action}` : ''), action ? {
-      method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body),
-    } : { headers: { Accept: 'application/json' } })
-  } catch {
-    throw new BuiltinChangeError('Connection lost. Reload to check the change before trying again.')
+  if (action) {
+    const result = await postJSON(`${BUILTIN_CHANGE_PATH}/${action}`, body, { failure })
+    if (result.kind === 'network') throw new BuiltinChangeError(result.message)
+    if (result.kind === 'http') throw refused(result.status, result.error)
+    response = result.response
+  } else {
+    try {
+      response = await fetch(BUILTIN_CHANGE_PATH, { headers: { Accept: 'application/json' } })
+    } catch {
+      throw new BuiltinChangeError(failure)
+    }
   }
   const value: unknown = await response.json().catch(() => null)
   if (!response.ok) {
-    throw new BuiltinChangeError(object(value) && typeof value.error === 'string' ? value.error : `The server answered ${response.status}. Reload before trying again.`, response.status === 409)
+    throw refused(response.status, object(value) && typeof value.error === 'string' ? value.error : undefined)
   }
   return parseBuiltinChange(value)
 }

@@ -13,8 +13,10 @@ import { normalizeContextView, normalizeConversationsView, normalizeOverviewView
 import { parsePermissionPreview } from './model/permission-edit'
 import { parseProtectedPreview } from './model/protected-edit'
 import { USER_SETUP_MISSING } from './model/spec-move'
-import { sessionHeaders } from './settings-api'
+import { postJSON } from './settings-api'
 import { staticOverviewUrl, type DataSource } from './model/url'
+
+export { postJSON } from './settings-api'
 
 export interface Loaded<T> {
   data: T
@@ -224,13 +226,10 @@ function parseOpenReply(raw: unknown): ConversationOpenReply | undefined {
 
 /** Asks the server to open one conversation where it lives. A failed request resolves with its reason, never throws. */
 export async function openConversation(request: ConversationOpenRequest): Promise<ConversationOpenOutcome> {
-  let res: Response
-  try {
-    res = await fetch(API.conversationOpen, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...sessionHeaders() }, body: JSON.stringify(request) })
-  } catch {
-    return { kind: 'failed', message: 'Could not reach the server to open the conversation.' }
-  }
-  if (!res.ok) return { kind: 'failed', message: `The server answered ${res.status}: ${await readError(res)}` }
+  const result = await postJSON(API.conversationOpen, request, { failure: 'Could not reach the server to open the conversation.' })
+  if (result.kind === 'network') return { kind: 'failed', message: result.message }
+  if (result.kind === 'http') return { kind: 'failed', message: `The server answered ${result.status}: ${result.detail}` }
+  const res = result.response
   let body: unknown
   try {
     body = await res.json()
@@ -243,13 +242,10 @@ export async function openConversation(request: ConversationOpenRequest): Promis
 }
 
 export async function stopConversationShell(request: ConversationStopShellRequest): Promise<ConversationStopShellReply> {
-  let res: Response
-  try {
-    res = await fetch(API.conversationStopShell, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...sessionHeaders() }, body: JSON.stringify(request) })
-  } catch {
-    throw new Error('Could not reach the server to stop the shell.')
-  }
-  if (!res.ok) throw new Error(await readError(res) || `The server answered ${res.status}.`)
+  const result = await postJSON(API.conversationStopShell, request, { failure: 'Could not reach the server to stop the shell.' })
+  if (result.kind === 'network') throw new Error(result.message)
+  if (result.kind === 'http') throw new Error(result.detail || `The server answered ${result.status}.`)
+  const res = result.response
   const body: unknown = await res.json().catch(() => undefined)
   if (body && typeof body === 'object' && !Array.isArray(body)) {
     const { stillRunning } = body as Record<string, unknown>
@@ -260,24 +256,16 @@ export async function stopConversationShell(request: ConversationStopShellReques
 }
 
 async function conversationMutation(path: string, request: unknown): Promise<Response> {
-  let response: Response
-  try {
-    response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...sessionHeaders() }, body: JSON.stringify(request) })
-  } catch {
-    throw new Error('Could not reach the server to change the conversation.')
-  }
-  if (!response.ok) {
-    const body: unknown = await response.json().catch(() => undefined)
-    let message = `The server answered ${response.status}.`
-    if (body && typeof body === 'object') {
-      const { error, removed, remaining } = body as Record<string, unknown>
-      if (typeof error === 'string') message = error
-      if (Array.isArray(removed) && removed.every((path) => typeof path === 'string') && removed.length) message += ` Removed: ${removed.join(', ')}.`
-      if (Array.isArray(remaining) && remaining.every((path) => typeof path === 'string') && remaining.length) message += ` Remaining: ${remaining.join(', ')}.`
-    }
+  const result = await postJSON(path, request, { failure: 'Could not reach the server to change the conversation.' })
+  if (result.kind === 'network') throw new Error(result.message)
+  if (result.kind === 'http') {
+    const { removed, remaining } = result.extra
+    let message = result.error ?? `The server answered ${result.status}.`
+    if (Array.isArray(removed) && removed.every((path) => typeof path === 'string') && removed.length) message += ` Removed: ${removed.join(', ')}.`
+    if (Array.isArray(remaining) && remaining.every((path) => typeof path === 'string') && remaining.length) message += ` Remaining: ${remaining.join(', ')}.`
     throw new Error(message)
   }
-  return response
+  return result.response
 }
 
 export async function markConversation(request: ConversationMarkRequest): Promise<void> {
@@ -325,105 +313,54 @@ export class EditError extends Error {
 
 /** POSTs one toggle edit; the server validates it and restores the file when it fails. */
 export async function postEdit(path: string, body: unknown): Promise<{ file?: string }> {
-  let res: Response
+  const result = await postJSON(path, body, { failure: 'Could not reach the server to save the change.' })
+  if (result.kind === 'network') throw new EditError(result.message)
+  if (result.kind === 'http') throw new EditError(result.error ?? `The server answered ${result.status}.`, result.problems, result.status)
   try {
-    res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...sessionHeaders() }, body: JSON.stringify(body) })
+    const reply = (await result.response.json()) as { file?: unknown }
+    return typeof reply.file === 'string' ? { file: reply.file } : {}
   } catch {
-    throw new EditError('Could not reach the server to save the change.')
+    return {}
   }
-  if (res.ok) {
-    try {
-      const reply = (await res.json()) as { file?: unknown }
-      return typeof reply.file === 'string' ? { file: reply.file } : {}
-    } catch {
-      return {}
-    }
-  }
-  let reply: { error?: string; problems?: string[] } = {}
-  try {
-    reply = (await res.json()) as typeof reply
-  } catch {
-    // Not JSON; fall back to the status.
-  }
-  throw new EditError(reply.error ?? `The server answered ${res.status}.`, reply.problems ?? [], res.status)
+}
+
+async function postEditPreview(path: string, body: unknown, failure: string): Promise<Response> {
+  const result = await postJSON(path, body, { failure })
+  if (result.kind === 'network') throw new EditError(result.message)
+  if (result.kind === 'http') throw new EditError(result.detail, [], result.status)
+  return result.response
 }
 
 export async function editPermissions(body: PermissionEditRequest) {
-  let res: Response
-  try {
-    res = await fetch(API.editPermissions, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...sessionHeaders() }, body: JSON.stringify(body),
-    })
-  } catch {
-    throw new EditError('Could not reach the server to save the rules.')
-  }
-  if (!res.ok) throw new EditError(await readError(res), [], res.status)
+  const res = await postEditPreview(API.editPermissions, body, 'Could not reach the server to save the rules.')
   return parsePermissionPreview(await res.json())
 }
 
 export async function editProtected(body: ProtectedEditRequest) {
-  let res: Response
-  try {
-    res = await fetch(API.editProtected, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body),
-    })
-  } catch {
-    throw new EditError('Could not reach the server to save the protected paths.')
-  }
-  if (!res.ok) throw new EditError(await readError(res), [], res.status)
+  const res = await postEditPreview(API.editProtected, body, 'Could not reach the server to save the protected paths.')
   return parseProtectedPreview(await res.json())
 }
 
 export async function importMCPSpec(action: 'preview' | 'apply', audience: 'shared' | 'personal', name: string, holder: NativeHolder, expected?: string): Promise<MCPSpecPreview> {
-  let res: Response
-  try {
-    res = await fetch(API.editMCP, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...sessionHeaders() },
-      body: JSON.stringify({ action, audience, name, target: holder.target, path: holder.path, scope: holder.scope, expected }),
-    })
-  } catch {
-    throw new EditError('Could not reach the server. Try again when it is running.')
-  }
-  if (!res.ok) throw new EditError(await readError(res), [], res.status)
+  const body = { action, audience, name, target: holder.target, path: holder.path, scope: holder.scope, expected }
+  const res = await postEditPreview(API.editMCP, body, 'Could not reach the server. Try again when it is running.')
   return await res.json() as MCPSpecPreview
 }
 
 export async function addHookSpec(request: HookSpecRequest): Promise<HookSpecPreview> {
-  let res: Response
-  try {
-    res = await fetch(API.editHook, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...sessionHeaders() }, body: JSON.stringify(request) })
-  } catch {
-    throw new EditError('Could not reach the server. Try again when it is running.')
-  }
-  if (!res.ok) {
-    let reply: { error?: string; problems?: string[] } = {}
-    try {
-      reply = (await res.json()) as typeof reply
-    } catch {
-      // Not JSON; fall back to the status.
-    }
-    throw new EditError(reply.error ?? `The server answered ${res.status}.`, reply.problems ?? [], res.status)
-  }
-  return await res.json() as HookSpecPreview
+  const result = await postJSON(API.editHook, request, { failure: 'Could not reach the server. Try again when it is running.' })
+  if (result.kind === 'network') throw new EditError(result.message)
+  if (result.kind === 'http') throw new EditError(result.error ?? `The server answered ${result.status}.`, result.problems, result.status)
+  return await result.response.json() as HookSpecPreview
 }
 
 /** Copies or moves one shared spec to the other level, after a preview. */
 export async function moveSpec(request: SpecMoveRequest): Promise<SpecMovePreview> {
-  let res: Response
-  try {
-    res = await fetch(API.editSpecMove, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(request) })
-  } catch {
-    throw new EditError('Could not reach the server. Try again when it is running.')
+  const result = await postJSON(API.editSpecMove, request, { failure: 'Could not reach the server. Try again when it is running.' })
+  if (result.kind === 'network') throw new EditError(result.message)
+  if (result.kind === 'http') {
+    const message = result.extra.missing === true ? USER_SETUP_MISSING : result.error ?? `The server answered ${result.status}.`
+    throw new EditError(message, [], result.status)
   }
-  if (!res.ok) {
-    let reply: { error?: string; missing?: boolean } = {}
-    try {
-      reply = (await res.json()) as typeof reply
-    } catch {
-      // Not JSON; fall back to the status.
-    }
-    throw new EditError(reply.missing === true ? USER_SETUP_MISSING : reply.error ?? `The server answered ${res.status}.`, [], res.status)
-  }
-  return await res.json() as SpecMovePreview
+  return await result.response.json() as SpecMovePreview
 }

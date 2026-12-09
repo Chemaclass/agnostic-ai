@@ -8,78 +8,75 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"time"
 )
 
-// otherDefaultTimeouts are the documented defaults: Trae 30 seconds,
-// OpenHands 60, Goose 30, Augment 60000 milliseconds, Factory 60, Qoder
-// CLI 600, Antigravity 30, Kiro 60, and Cline 120 from its source. Cursor's and Devin
-// CLI's are assumed.
-var otherDefaultTimeouts = map[string]time.Duration{
-	"codebuddy":   60 * time.Second,
-	"trae":        30 * time.Second,
-	"openhands":   60 * time.Second,
-	"goose":       30 * time.Second,
-	"augment":     60 * time.Second,
-	"cursor":      cursorAssumedTimeout,
-	"factory":     factoryDefaultTimeout,
-	"copilot":     copilotDefaultTimeout,
-	"qoder":       qoderDefaultTimeout,
-	"antigravity": antigravityDefaultTimeout,
-	"cline":       clineTimeout,
-	"kiro":        kiroDefaultTimeout,
-	"windsurf":    windsurfAssumedTimeout,
+func otherArgv(target, goos string, h Handler) ([]string, bool) {
+	argv := rulesFor(target).runtime.argv
+	if argv == nil {
+		return nil, false
+	}
+	return argv(goos, h), true
 }
 
-// otherArgv is how each target starts a command: Trae in Bash, or
-// PowerShell on Windows; OpenHands through Python's shell=True, which is
-// /bin/sh or cmd.exe; Goose with `sh -c` everywhere; Augment as Auggie
-// 1.x does: a command with args runs with no shell (by extension on
-// Windows), and one without args runs in the system shell.
-func otherArgv(target, goos string, h Handler) ([]string, bool) {
-	switch target {
-	case "codebuddy":
-		if goos == "windows" {
-			if bash := gitBash(); bash != "" {
-				return []string{bash, "-c", h.Command}, true
-			}
-			return []string{"bash", "-c", h.Command}, true
-		}
-		shell := os.Getenv("SHELL")
-		if shell == "" {
-			shell = "/bin/sh"
-		}
-		return []string{shell, "-c", h.Command}, true
-	case "trae":
-		if goos == "windows" {
-			return []string{"powershell.exe", "-NoProfile", "-Command", h.Command}, true
-		}
-		return []string{"bash", "-c", h.Command}, true
-	case "openhands":
-		if goos == "windows" {
-			return []string{"cmd.exe", "/c", h.Command}, true
-		}
-		return []string{"/bin/sh", "-c", h.Command}, true
-	case "goose":
-		return []string{"sh", "-c", h.Command}, true
-	case "cursor", "factory", "antigravity", "kiro", "windsurf":
-		// Assumed; see Assumptions.
-		return []string{"sh", "-c", h.Command}, true
-	case "copilot":
-		if h.Exec {
-			return append([]string{h.Command}, h.Args...), true
-		}
-		// Assumed; see Assumptions.
-		return []string{"sh", "-c", h.Command}, true
-	case "qoder":
-		return qoderArgv(h), true
-	case "cline":
-		// bash -c with $0 as the script path runs it as `bash <file>` does, minus BASH_SOURCE, and needs no temp file.
-		return []string{"bash", "-c", h.Script, h.Command}, true
-	case "augment":
-		return augmentArgv(goos, h), true
+func geminiArgv(goos string, h Handler) []string {
+	if goos == "windows" {
+		// shell-utils.ts falls back to Windows PowerShell, and hookRunner.ts appends the exit code check.
+		return []string{"powershell.exe", "-NoProfile", "-NonInteractive", "-Command", h.Command + "; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }"}
 	}
-	return nil, false
+	return []string{"bash", "-c", h.Command}
+}
+
+func codexArgv(goos string, h Handler) []string {
+	if goos == "windows" {
+		return []string{"powershell.exe", "-NoProfile", "-Command", h.CommandWindows}
+	}
+	return shArgv(goos, h)
+}
+
+func codeBuddyArgv(goos string, h Handler) []string {
+	if goos == "windows" {
+		if bash := gitBash(); bash != "" {
+			return []string{bash, "-c", h.Command}
+		}
+		return []string{"bash", "-c", h.Command}
+	}
+	shell := os.Getenv("SHELL")
+	if shell == "" {
+		shell = "/bin/sh"
+	}
+	return []string{shell, "-c", h.Command}
+}
+
+func traeArgv(goos string, h Handler) []string {
+	if goos == "windows" {
+		return []string{"powershell.exe", "-NoProfile", "-Command", h.Command}
+	}
+	return []string{"bash", "-c", h.Command}
+}
+
+func openHandsArgv(goos string, h Handler) []string {
+	if goos == "windows" {
+		return []string{"cmd.exe", "/c", h.Command}
+	}
+	return []string{"/bin/sh", "-c", h.Command}
+}
+
+func shArgv(_ string, h Handler) []string {
+	return []string{"sh", "-c", h.Command}
+}
+
+func copilotArgv(goos string, h Handler) []string {
+	if h.Exec {
+		return append([]string{h.Command}, h.Args...)
+	}
+	return shArgv(goos, h)
+}
+
+func qoderShellArgv(_ string, h Handler) []string { return qoderArgv(h) }
+
+func clineArgv(_ string, h Handler) []string {
+	// Use the script path as $0 without creating a temporary file.
+	return []string{"bash", "-c", h.Script, h.Command}
 }
 
 func augmentArgv(goos string, h Handler) []string {
@@ -217,41 +214,34 @@ func cmdEscapeArg(arg string) string {
 // DecideHandler is Decide for one handler, whose own failure policy can
 // turn a failed run into a block.
 func DecideHandler(target, event string, h Handler, r Result) Decision {
-	switch target {
-	case "openhands":
-		return decideOpenHands(event, r)
-	case "goose":
-		return decideGoose(event, h, r)
-	case "augment":
-		return decideAugment(event, r)
-	case "cursor":
-		return decideCursor(event, h, r)
-	case "codebuddy":
-		if event == "PreCompact" && r.Exit == 2 && !r.TimedOut && r.StartErr == nil {
-			return Block
-		}
-		return Decide(target, event, r)
-	case "claude":
-		return decideClaude(event, h, r)
-	case "crush":
-		return decideCrush(r)
-	case "factory":
-		return decideFactory(event, h, r)
-	case "copilot":
-		return decideCopilot(event, r)
-	case "qoder":
-		return decideQoder(event, r)
-	case "antigravity":
-		return readAntigravity(event, r).decision
-	case "cline":
-		return readCline(event, r).decision
-	case "kiro":
-		return readKiro(event, r).decision
-	case "windsurf":
-		return readWindsurf(event, r).decision
+	rules := rulesFor(target).runtime
+	if rules.decideHandler != nil {
+		return rules.decideHandler(event, h, r)
 	}
-	return Decide(target, event, r)
+	return rules.decision(event, r)
 }
+
+func decisionForResult(decide func(event string, r Result) Decision) func(string, Handler, Result) Decision {
+	return func(event string, _ Handler, r Result) Decision {
+		return decide(event, r)
+	}
+}
+
+func decideCodeBuddy(event string, _ Handler, r Result) Decision {
+	if event == "PreCompact" && r.Exit == 2 && !r.TimedOut && r.StartErr == nil {
+		return Block
+	}
+	return decideDefault(event, r)
+}
+
+func crushHandlerDecision(_ string, _ Handler, r Result) Decision {
+	return decideCrush(r)
+}
+
+func antigravityDecision(event string, r Result) Decision { return readAntigravity(event, r).decision }
+func clineDecision(event string, r Result) Decision       { return readCline(event, r).decision }
+func kiroDecision(event string, r Result) Decision        { return readKiro(event, r).decision }
+func windsurfDecision(event string, r Result) Decision    { return readWindsurf(event, r).decision }
 
 // decideOpenHands follows executor.py: exit 2 blocks, and so does a JSON
 // reply with decision deny or continue false, whatever the exit code.
@@ -388,29 +378,4 @@ func PayloadPrompt(body []byte) string {
 	}
 	_ = json.Unmarshal(body, &doc)
 	return doc.Prompt
-}
-
-// HandlersFromDoc reads the command handlers out of the hooks file sync
-// writes for one spec, in the `hooks` shape Trae, OpenHands, Goose, and
-// Augment share, or the top-level one of Factory and Devin CLI.
-func HandlersFromDoc(target string, body []byte) ([]Handler, error) {
-	if len(body) == 0 {
-		return nil, nil
-	}
-	events, err := nativeHooks(target, body)
-	if err != nil {
-		return nil, err
-	}
-	var out []Handler
-	for _, groups := range events {
-		for _, g := range groups {
-			for _, n := range g.Hooks {
-				if n.Type != "" && n.Type != "command" {
-					continue
-				}
-				out = append(out, Handler{Command: n.Command, Args: n.Args, Timeout: n.timeout(target), FailClosed: n.OnFailure == "block" || target == "factory" && n.ClaudeOnFailure == "block"})
-			}
-		}
-	}
-	return out, nil
 }
