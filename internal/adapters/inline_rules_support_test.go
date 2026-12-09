@@ -9,14 +9,9 @@ func (declaringInlineRulesAdapter) InlinesRulesIntoEntryPoint() bool { return tr
 
 func TestInlineRules_UseTheRegisteredAdapterDeclaration(t *testing.T) {
 	a := declaringInlineRulesAdapter{registry["junie"]}
-	registry[a.Name()] = a
-	t.Cleanup(func() { delete(registry, a.Name()) })
+	registerTestDeclarations(t, a)
 
 	if !InlinesRulesIntoEntryPoint(a.Name()) {
 		t.Errorf("registered adapter %s did not advertise inline rules", a.Name())
 	}
-}
-
-func TestInlineRulesSupportSnapshot(t *testing.T) {
-	assertAdapterFlagSnapshot(t, "inline_rules_support.txt", InlinesRulesIntoEntryPoint)
 }

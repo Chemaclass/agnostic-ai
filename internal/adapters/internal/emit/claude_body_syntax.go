@@ -35,8 +35,9 @@ func (s ClaudeSyntaxSupport) forKind(kind spec.Kind) []spec.ClaudeSyntax {
 	}
 }
 
-// ClaudeSyntaxFor looks up declarations in the adapter registry.
-var ClaudeSyntaxFor = func(string) ClaudeSyntaxSupport { return ClaudeSyntaxSupport{} }
+func ClaudeSyntaxFor(target string) ClaudeSyntaxSupport {
+	return declarationsFor(target).ClaudeSyntax
+}
 
 // ExpandsClaudeSyntax reports whether target expands syntax in a spec of
 // kind the way Claude Code does.

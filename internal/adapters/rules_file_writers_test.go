@@ -1,11 +1,8 @@
 package adapters
 
 import (
-	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
@@ -68,40 +65,12 @@ func (declaringRulesFileAdapter) WritesRulesFile() bool { return true }
 
 func TestRulesFileWriters_UseTheRegisteredAdapterDeclaration(t *testing.T) {
 	a := declaringRulesFileAdapter{registry["aider"]}
-	registry[a.Name()] = a
-	t.Cleanup(func() { delete(registry, a.Name()) })
+	registerTestDeclarations(t, a)
 
 	if !WritesRulesFile(a.Name()) || IgnoresRulesFile(a.Name()) {
 		t.Errorf("registered writer %s did not advertise rules-file support", a.Name())
 	}
 	if !slices.Contains(RulesFileWriters(), a.Name()) {
 		t.Errorf("rules-file writers omitted %s", a.Name())
-	}
-}
-
-func TestRulesFileSupportSnapshot(t *testing.T) {
-	assertAdapterFlagSnapshot(t, "rules_file_support.txt", WritesRulesFile)
-}
-
-func assertAdapterFlagSnapshot(t *testing.T, name string, value func(string) bool) {
-	t.Helper()
-	path := filepath.Join("internal", "emit", name)
-	var snapshot strings.Builder
-	snapshot.WriteString("# Generated from adapter declarations by " + t.Name() + ".\n")
-	for _, target := range Names() {
-		snapshot.WriteString(target + "\t" + strconv.FormatBool(value(target)) + "\n")
-	}
-	want := snapshot.String()
-	if os.Getenv("UPDATE_GOLDEN") == "1" {
-		if err := os.WriteFile(path, []byte(want), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	got, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(got) != want {
-		t.Errorf("%s differs from adapter declarations. Run UPDATE_GOLDEN=1 go test ./internal/adapters -run '^%s$' from the repository root", name, t.Name())
 	}
 }

@@ -11,9 +11,7 @@ type rulesFileOnlyAdapter struct{ Adapter }
 func (rulesFileOnlyAdapter) LoadsEntryPointRules(*config.Config) bool { return false }
 
 func TestEntryPointRuleInliner_UsesAdapterDeclaration(t *testing.T) {
-	original := registry["cline"]
-	registry["cline"] = rulesFileOnlyAdapter{original}
-	t.Cleanup(func() { registry["cline"] = original })
+	registerTestDeclarations(t, rulesFileOnlyAdapter{registry["cline"]})
 
 	cfg := &config.Config{Targets: []string{"codex", "cline"}}
 	if got := EntryPointRuleInliner(cfg, "cline"); got != "" {

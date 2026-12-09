@@ -63,9 +63,9 @@ type ScopeCapabilities struct {
 	ListSelectors bool
 }
 
-// ScopeCapabilitiesFor looks up scope declarations in the adapter registry.
-// The adapters package installs its lookup during initialization.
-var ScopeCapabilitiesFor = func(string) ScopeCapabilities { return ScopeCapabilities{} }
+func ScopeCapabilitiesFor(target string) ScopeCapabilities {
+	return declarationsFor(target).Scope
+}
 
 // trackedAgentFields maps each portable agent field with a native key on
 // only some targets to the reason used when a target has none.

@@ -28,8 +28,7 @@ func (a hookPathTestAdapter) Emit(sess *emit.Session, b spec.Bundle, _ *config.C
 func TestHookPaths_UseRegisteredAdapterPathsWhenEmitting(t *testing.T) {
 	t.Chdir(t.TempDir())
 	a := hookPathTestAdapter{registry["claude"]}
-	registry[a.Name()] = a
-	t.Cleanup(func() { delete(registry, a.Name()) })
+	registerTestDeclarations(t, a)
 
 	hook := spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{
 		"event":   "PreToolUse",

@@ -19,8 +19,7 @@ func (referenceTestAdapter) ReferenceForms() map[string]string {
 func TestReferences_UseTheRegisteredAdaptersForms(t *testing.T) {
 	base, _ := Get("claude")
 	adapter := referenceTestAdapter{base}
-	registry[adapter.Name()] = adapter
-	t.Cleanup(func() { delete(registry, adapter.Name()) })
+	registerTestDeclarations(t, adapter)
 	cfg := &config.Config{Targets: []string{adapter.Name()}}
 	const body = "Run {{$SKILL:format}} with {{$AGENT:reviewer}}."
 	const want = "Run invoke(format) with the reviewer agent."

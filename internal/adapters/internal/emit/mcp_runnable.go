@@ -8,7 +8,9 @@ import (
 )
 
 // MCPCommandListFor looks up whether the adapter accepts a list of command words.
-var MCPCommandListFor = func(string) bool { return false }
+func MCPCommandListFor(target string) bool {
+	return declarationsFor(target).MCPCommandList
+}
 
 // untypedURLReaders write the url of a spec that has a url and no `type`:
 // each reads it as a remote server. Every other target treats the spec as

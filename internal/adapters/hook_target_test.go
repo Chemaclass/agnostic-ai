@@ -20,8 +20,7 @@ func (declaringHookHandlerKeysAdapter) NativeHookHandlerKeys() []string {
 
 func TestTargetHook_UsesRegisteredNativeHandlerKeys(t *testing.T) {
 	a := declaringHookHandlerKeysAdapter{registry["claude"]}
-	registry[a.Name()] = a
-	t.Cleanup(func() { delete(registry, a.Name()) })
+	registerTestDeclarations(t, a)
 
 	hook := spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{
 		"x-" + a.Name(): map[string]any{"nativeOnly": "value"},

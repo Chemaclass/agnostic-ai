@@ -48,36 +48,11 @@ func EntryPointReaders(cfg *config.Config, target string) []string {
 func ConventionalEntryPointPaths() []string {
 	paths := make(map[string]struct{})
 	for target := range registry {
-		if path := defaultEntryPointPathFor(target); path != "" {
+		if path := emit.DefaultEntryPointPathFor(target); path != "" {
 			paths[path] = struct{}{}
 		}
 	}
 	return slices.Sorted(maps.Keys(paths))
-}
-
-func init() {
-	emit.RulesFileSupportFor = rulesFileSupportFor
-	emit.InlineRulesFor = inlineRulesFor
-	emit.LoadsEntryPointRulesFor = loadsEntryPointRules
-	emit.RulesImportDirFor = rulesImportDirFor
-	emit.FileImportSupportFor = fileImportSupportFor
-	emit.PathRuleEntryPointFor = pathRuleEntryPointFor
-	emit.DefaultEntryPointPathFor = defaultEntryPointPathFor
-}
-
-func defaultEntryPointPathFor(target string) string {
-	adapter, _ := Get(target)
-	declaration, ok := adapter.(entryPointPathDeclarer)
-	if !ok {
-		return ""
-	}
-	return declaration.DefaultEntryPointPath()
-}
-
-func rulesFileSupportFor(target string) (writes, builtin bool) {
-	adapter, builtin := Get(target)
-	writer, ok := adapter.(rulesFileWriter)
-	return ok && writer.WritesRulesFile(), builtin
 }
 
 // WritesRulesFile reports whether target's adapter writes
@@ -311,21 +286,6 @@ func InlinesRulesIntoEntryPoint(target string) bool {
 	return emit.InlinesRulesIntoEntryPoint(target)
 }
 
-func inlineRulesFor(target string) bool {
-	adapter, _ := Get(target)
-	inliner, ok := adapter.(entryPointRuleInliner)
-	return ok && inliner.InlinesRulesIntoEntryPoint()
-}
-
-func pathRuleEntryPointFor(target string) string {
-	adapter, _ := Get(target)
-	reader, ok := adapter.(pathRuleEntryPointDeclarer)
-	if !ok {
-		return ""
-	}
-	return reader.PathRuleEntryPoint()
-}
-
 // EntryPointRuleInliner returns the target whose inlined rules block
 // the entry point target reads carries in place of target's own
 // always-on rule files, or "" (re-exported from the emit layer).
@@ -343,13 +303,7 @@ func RootInstructionsPath(cfg *config.Config, target string) string {
 // TraeReadsEntryPoint reports whether the user declared that Trae reads
 // AGENTS.md.
 func TraeReadsEntryPoint(cfg *config.Config) bool {
-	return loadsEntryPointRules(cfg, "trae")
-}
-
-func loadsEntryPointRules(cfg *config.Config, target string) bool {
-	adapter, _ := Get(target)
-	reader, ok := adapter.(entryPointRuleReader)
-	return ok && reader.LoadsEntryPointRules(cfg)
+	return emit.LoadsEntryPointRulesFor(cfg, "trae")
 }
 
 // RuleInEntryPoint reports whether target skips its own file for rule r
@@ -365,9 +319,10 @@ func RuleInEntryPoint(cfg *config.Config, b spec.Bundle, target string, r spec.E
 func RulesInEntryPoint(cfg *config.Config, b spec.Bundle, target string) map[string]bool {
 	own := slices.Clone(b.For(target).Rules)
 	vals := emit.VarsFor(cfg, target)
+	forms := emit.ReferenceFormsFor(target)
 	for i := range own {
 		own[i].Body, _ = emit.ExpandVars(own[i].Body, vals)
-		own[i].Body, _ = emit.ExpandRefs(own[i].Body, referenceFormsFor(target))
+		own[i].Body, _ = emit.ExpandRefs(own[i].Body, forms)
 	}
 	skipped := entryPointRules(cfg, b, target, own)
 	names := make(map[string]bool, len(skipped))
@@ -436,15 +391,6 @@ func withoutEntryPointRules(sess *Session, cfg *config.Config, b spec.Bundle, ta
 // entry-point file (re-exported from the emit layer).
 func RenderRulesAppendix(b spec.Bundle) string {
 	return emit.RenderRulesAppendix(b)
-}
-
-func rulesImportDirFor(cfg *config.Config, target string) string {
-	adapter, _ := Get(target)
-	importer, ok := adapter.(entryPointRuleImporter)
-	if !ok {
-		return ""
-	}
-	return importer.RulesImportDir(cfg)
 }
 
 // ImportsRulesIntoEntryPoint reports whether target wires its per-rule
@@ -521,12 +467,6 @@ func StripBuiltinSkills(body string) string {
 // layer).
 func SupportsFileImports(target string) bool {
 	return emit.SupportsFileImports(target)
-}
-
-func fileImportSupportFor(target string) bool {
-	adapter, _ := Get(target)
-	reader, ok := adapter.(fileImportReader)
-	return ok && reader.SupportsFileImports()
 }
 
 type ImportSpan = emit.ImportSpan

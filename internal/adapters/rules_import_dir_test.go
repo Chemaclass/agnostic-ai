@@ -13,9 +13,7 @@ type rulesImportDirAdapter struct{ Adapter }
 func (rulesImportDirAdapter) RulesImportDir(*config.Config) string { return "instructions/rules" }
 
 func TestRenderRulesImportAppendix_UsesAdapterDirectory(t *testing.T) {
-	original := registry["claude"]
-	registry["claude"] = rulesImportDirAdapter{original}
-	t.Cleanup(func() { registry["claude"] = original })
+	registerTestDeclarations(t, rulesImportDirAdapter{registry["claude"]})
 
 	cfg := &config.Config{}
 	bundle := spec.Bundle{Rules: []spec.Entry{{Name: "review", Body: "Review code."}}}
