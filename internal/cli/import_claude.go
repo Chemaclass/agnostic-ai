@@ -104,7 +104,7 @@ func importFromClaude(root string, src config.Sources, layout claudeLayout) erro
 		if strings.Contains(mainSrc, " and ") {
 			verb = "say"
 		}
-		importRunOutput().summaryf("  → %s unchanged (it already holds what %s %s)\n", agnosticMainFile, mainSrc, verb)
+		importRunOutput().Summaryf("  → %s unchanged (it already holds what %s %s)\n", agnosticMainFile, mainSrc, verb)
 	}
 	noteRepeatedClaudeModels(filepath.Join(root, layout.agents))
 	if promotedNested {
@@ -112,19 +112,19 @@ func importFromClaude(root string, src config.Sources, layout claudeLayout) erro
 	}
 	noteNestedClaudeMainFiles(root, nestedLeftBehind)
 	if settingsImport.seeded {
-		importRunOutput().summaryf("  → %s seeded from %s/settings.json (carries non-hook settings across re-syncs)\n",
+		importRunOutput().Summaryf("  → %s seeded from %s/settings.json (carries non-hook settings across re-syncs)\n",
 			claudeOverlayRelPath(), claudeDir)
 	}
 	if settingsImport.effortMoved {
-		importRunOutput().summaryf("  → %s seeded with effortLevel from %s/settings.json\n",
+		importRunOutput().Summaryf("  → %s seeded with effortLevel from %s/settings.json\n",
 			filepath.Join(src.Settings, claudeSettingsSpec), claudeDir)
 	}
 	if settingsImport.permissionsMoved {
-		importRunOutput().summaryf("  → %s seeded with permissions from %s/settings.json\n",
+		importRunOutput().Summaryf("  → %s seeded with permissions from %s/settings.json\n",
 			filepath.Join(src.Settings, claudePermissionsSpec+".yaml"), claudeDir)
 	}
 	for _, h := range helpers {
-		importRunOutput().summaryf("  → %s seeded from %s/%s\n",
+		importRunOutput().Summaryf("  → %s seeded from %s/%s\n",
 			filepath.Join(agnosticOverlayDir, "claude", h), claudeDir, h)
 	}
 	leftovers, err := claudeFilesNotImported(root, layout, mainSrc, environments > 0)
@@ -397,7 +397,7 @@ func mirrorBodyAs(root, srcName, label, body string, alsoCaptured ...string) (mi
 		// A fenced source renders a view per tool, so an edit to one view
 		// cannot be placed without knowing which block it belongs to.
 		if hasTargetFences(current) {
-			importRunOutput().summaryf("  ! %s differs from what sync renders from the fenced %s; %s is unchanged, so merge the edit into it by hand\n", label, agnosticMainFile, agnosticMainFile)
+			importRunOutput().Summaryf("  ! %s differs from what sync renders from the fenced %s; %s is unchanged, so merge the edit into it by hand\n", label, agnosticMainFile, agnosticMainFile)
 			return mirrorKept, nil
 		}
 		merged, titles, twice := foldText(current, current, body)
@@ -419,7 +419,7 @@ func mirrorBodyAs(root, srcName, label, body string, alsoCaptured ...string) (mi
 	if err := importWriteFile(dst, []byte(body), 0o644); err != nil {
 		return mirrorAbsent, fmt.Errorf("write %s: %w", dst, err)
 	}
-	importRunOutput().summaryf("  → %s seeded from %s\n", agnosticMainFile, label)
+	importRunOutput().Summaryf("  → %s seeded from %s\n", agnosticMainFile, label)
 	warnUncapturedEntryPoints(root, body, append([]string{srcName}, alsoCaptured...)...)
 	return mirrorWritten, nil
 }
@@ -448,7 +448,7 @@ func matchesRenderedView(root, srcName, source, body string) bool {
 	}
 	// Inlined rules and code review sections decide whether CLAUDE.md
 	// imports AGENTS.md or repeats its text, so retry with the specs.
-	_, bundle, err := loadProject(root, importRunOutput())
+	_, bundle, err := loadProjectWithRequirements(root, importRunRequirements(), importRunOutput())
 	if err != nil {
 		return false
 	}

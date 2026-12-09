@@ -18,7 +18,7 @@ const permissionCreatedSpec = fieldCreatedMarker + "name: permissions\ndescripti
 // scaffold, the files the edit reads, and the loaded spec that reads the
 // file; nil when no spec is loaded yet.
 func (h *editHandler) permissionSource(where editAudience, shown, key string) (string, string, []string, *spec.Entry, error) {
-	scope, err := loadCheckScope(h.userLevel, h.output.orDefault())
+	scope, err := h.loadCheckScope()
 	if err != nil {
 		return "", "", nil, nil, err
 	}

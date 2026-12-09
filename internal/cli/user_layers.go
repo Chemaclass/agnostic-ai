@@ -103,20 +103,24 @@ func (s checkScope) migrationScope() migrationScope {
 	return migrationScope{root: ".", project: s.project}
 }
 
-// loadCheckScope loads the project in the working directory, or the
+// loadCheckScopeWithRequirements loads the project in the working directory, or the
 // user-level and user-local layers sync --scope user reads. The user scope
 // checks against the targets a default sync --scope user writes, from the
 // home config or else every supported one, and against what each writes
 // at user level.
-func loadCheckScope(userLevel bool, outputs ...runOutput) (checkScope, error) {
-	scope, _, err := loadCheckScopeAllHooks(userLevel, outputs...)
+func loadCheckScopeWithRequirements(userLevel bool, options requirementOptions, outputs ...runOutput) (checkScope, error) {
+	scope, _, err := loadCheckScopeAllHooksWithRequirements(userLevel, options, outputs...)
 	return scope, err
 }
 
 // loadCheckScopeAllHooks is loadCheckScope that also returns every loaded
 // hook, built-in hooks for tools the scope does not write included.
 func loadCheckScopeAllHooks(userLevel bool, outputs ...runOutput) (checkScope, []spec.Entry, error) {
-	scope, err := loadSpecScope(userLevel, nil, outputs...)
+	return loadCheckScopeAllHooksWithRequirements(userLevel, requirementOptions{}, outputs...)
+}
+
+func loadCheckScopeAllHooksWithRequirements(userLevel bool, options requirementOptions, outputs ...runOutput) (checkScope, []spec.Entry, error) {
+	scope, err := loadSpecScopeWithRequirements(userLevel, nil, options, outputs...)
 	if err != nil {
 		return scope, nil, err
 	}
@@ -144,11 +148,11 @@ func (s *checkScope) withoutUnwrittenBuiltinHooks() []spec.Entry {
 	return all
 }
 
-// loadProjectCheckScope is loadCheckScope for the project, with the
+// loadProjectCheckScopeWithRequirements is loadCheckScope for the project, with the
 // warning for a requires this build cannot check written to warn: doctor
 // reports that in its own layout.
-func loadProjectCheckScope(warn io.Writer, outputs ...runOutput) (checkScope, error) {
-	cfg, b, err := loadProjectWarning(".", loadSpecLayers, warn, outputs...)
+func loadProjectCheckScopeWithRequirements(warn io.Writer, options requirementOptions, outputs ...runOutput) (checkScope, error) {
+	cfg, b, err := loadProjectWarning(".", loadSpecLayers, warn, options, selectOutput(outputs))
 	if err != nil {
 		return checkScope{}, err
 	}
@@ -161,8 +165,12 @@ func loadProjectCheckScope(warn io.Writer, outputs ...runOutput) (checkScope, er
 // which reads only requires from the home config. With skipBroken set, a
 // home config that does not parse warns there instead of stopping.
 func loadSpecScope(userLevel bool, skipBroken io.Writer, outputs ...runOutput) (checkScope, error) {
+	return loadSpecScopeWithRequirements(userLevel, skipBroken, requirementOptions{}, outputs...)
+}
+
+func loadSpecScopeWithRequirements(userLevel bool, skipBroken io.Writer, options requirementOptions, outputs ...runOutput) (checkScope, error) {
 	if !userLevel {
-		cfg, b, err := loadProject(".", outputs...)
+		cfg, b, err := loadProjectWithRequirements(".", options, outputs...)
 		if err != nil {
 			return checkScope{}, err
 		}
@@ -172,7 +180,7 @@ func loadSpecScope(userLevel bool, skipBroken io.Writer, outputs ...runOutput) (
 	if err != nil {
 		return checkScope{}, err
 	}
-	if err := requireUserVersion(source, skipBroken, outputs...); err != nil {
+	if err := requireUserVersionWithOptions(source, skipBroken, options, outputs...); err != nil {
 		return checkScope{}, err
 	}
 	names, err := loadUserBuiltins(source, skipBroken)

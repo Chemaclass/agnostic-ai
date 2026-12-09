@@ -120,7 +120,7 @@ func noteRepeatedClaudeModels(dir string) {
 	}
 	slices.Sort(models)
 	for _, model := range models {
-		importRunOutput().summaryf("  → %d agents set model %s; to name it once, add models: {<tier>: {claude: %s}} to %s and write model: <tier> in each\n",
+		importRunOutput().Summaryf("  → %d agents set model %s; to name it once, add models: {<tier>: {claude: %s}} to %s and write model: <tier> in each\n",
 			counts[model], model, adapters.FlowScalar(model), config.ConfigFileName)
 	}
 }

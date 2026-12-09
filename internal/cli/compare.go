@@ -159,7 +159,7 @@ func newCompareCmd() *cobra.Command {
 			if err := checkCompareTargets(args); err != nil {
 				return err
 			}
-			cfg, bundle, err := loadProject(".", outputFor(cmd))
+			cfg, bundle, err := loadProjectFor(cmd, ".")
 			if err != nil {
 				return err
 			}

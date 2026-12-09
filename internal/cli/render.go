@@ -44,7 +44,7 @@ func newRenderCmd() *cobra.Command {
 			return fmt.Errorf("render takes one spec path, got %d, %s", len(args), example)
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, bundle, err := loadProject(".", outputFor(cmd))
+			cfg, bundle, err := loadProjectFor(cmd, ".")
 			if err != nil {
 				return err
 			}
@@ -75,7 +75,7 @@ func newRenderCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				captured, err := captureEmit(adapter, singleEntryBundle(flatCommandsAmong(bundle, []spec.Entry{entry}, t)[0]), cfg, outputFor(cmd).notes)
+				captured, err := captureEmit(adapter, singleEntryBundle(flatCommandsAmong(bundle, []spec.Entry{entry}, t)[0]), cfg, outputFor(cmd).Notes)
 				if err != nil {
 					return adapters.TargetError(t, err)
 				}

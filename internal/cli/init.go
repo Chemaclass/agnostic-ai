@@ -252,15 +252,15 @@ func (flags *initFlags) run(cmd *cobra.Command, args []string) error {
 	if err := scaffold(opts); err != nil {
 		return err
 	}
-	if gitignoreDefaulted && !flags.dryRun && outputFor(cmd).verbosity >= levelDefault {
+	if gitignoreDefaulted && !flags.dryRun && outputFor(cmd).Verbosity >= levelDefault {
 		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), gitignoreDefaultNote)
 	}
-	if gitignoreEnabled && !flags.dryRun && outputFor(cmd).verbosity >= levelDefault {
+	if gitignoreEnabled && !flags.dryRun && outputFor(cmd).Verbosity >= levelDefault {
 		for _, note := range ignoredOutputNotes(targets) {
 			_, _ = fmt.Fprintln(cmd.ErrOrStderr(), note)
 		}
 	}
-	if release, stable := companionapp.StableReleaseVersion(opts.Version); stable && !gitignoreEnabled && !flags.dryRun && outputFor(cmd).verbosity >= levelDefault {
+	if release, stable := companionapp.StableReleaseVersion(opts.Version); stable && !gitignoreEnabled && !flags.dryRun && outputFor(cmd).Verbosity >= levelDefault {
 		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), requiresExactPinNote(release))
 	}
 	if flags.fromCLI == "" {
@@ -276,7 +276,7 @@ func (flags *initFlags) run(cmd *cobra.Command, args []string) error {
 			defer func() { _ = lock.Close() }()
 			return scaffoldSilently(opts)
 		}
-		return dryRunImport([]string{flags.fromCLI}, prepare, false, outputFor(cmd))
+		return dryRunImport([]string{flags.fromCLI}, prepare, false, requirementsFor(cmd), outputFor(cmd))
 	}
 	cfg, err := config.Load(".")
 	if err != nil {
@@ -292,15 +292,15 @@ func (flags *initFlags) run(cmd *cobra.Command, args []string) error {
 		})
 	}
 	importNextStepsPrinted = false
-	if err := runGuardedImport(false, func([]string) string {
+	if err := runGuardedImportWithRequirements(false, func([]string) string {
 		return importOverwriteRemedy([]string{flags.fromCLI})
-	}, run, outputFor(cmd)); err != nil {
+	}, run, requirementsFor(cmd), outputFor(cmd)); err != nil {
 		return err
 	}
 	// The scaffold left its next steps to the import. An import
 	// that found no tool config prints none, so print them here:
 	// a successful init always ends with one block.
-	if !importNextStepsPrinted && outputFor(cmd).verbosity >= levelDefault {
+	if !importNextStepsPrinted && outputFor(cmd).Verbosity >= levelDefault {
 		printImportNextSteps(".")
 	}
 	return nil
@@ -354,7 +354,7 @@ func initDefaultTargets(root string) (targets []string, kind string) {
 // change it. A root AGENTS.md adds a hint to enable codex, which owns
 // that file.
 func fallbackInitTargets(stderr io.Writer, targets []string, kind string, outputs ...runOutput) []string {
-	if selectOutput(outputs).verbosity < levelDefault {
+	if selectOutput(outputs).Verbosity < levelDefault {
 		return targets // --quiet: errors only
 	}
 	noun := "targets"

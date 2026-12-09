@@ -309,7 +309,7 @@ func importCodebuddySettings(root, path string, src config.Sources) error {
 	for _, key := range codebuddyMapKeys(native) {
 		if key == "env" || key == "apiKeyHelper" || key == "awsAuthRefresh" || key == "awsCredentialExport" || preview.CredentialKey(key) {
 			delete(native, key)
-			importRunOutput().summaryf("  ! %s: %s stays in the native file; environment and credential settings are not imported\n", path, key)
+			importRunOutput().Summaryf("  ! %s: %s stays in the native file; environment and credential settings are not imported\n", path, key)
 		}
 	}
 	if err := guardCodebuddyValues(path, native, false); err != nil {

@@ -45,7 +45,7 @@ func (h *editHandler) checkBooleanExpected(path, key string, raw json.RawMessage
 	if err != nil {
 		return err
 	}
-	scope, err := loadCheckScope(h.userLevel, h.output.orDefault())
+	scope, err := h.loadCheckScope()
 	if err != nil {
 		return err
 	}
@@ -157,7 +157,7 @@ func watchEditSources(paths []string, destination, key string) (func() error, er
 }
 
 func (h *editHandler) booleanSourcePaths(shown string) ([]string, error) {
-	scope, err := loadCheckScope(h.userLevel, h.output.orDefault())
+	scope, err := h.loadCheckScope()
 	if err != nil {
 		return nil, err
 	}

@@ -64,7 +64,7 @@ func importInlinedEntryPointRules(root, source string, cfg *config.Config) error
 		count++
 	}
 	if count > 0 && importSandbox == "" {
-		importRunOutput().summaryf("imported %d rule%s from %s, where %s reads them\n", count, plural(count), name, source)
+		importRunOutput().Summaryf("imported %d rule%s from %s, where %s reads them\n", count, plural(count), name, source)
 	}
 	return nil
 }

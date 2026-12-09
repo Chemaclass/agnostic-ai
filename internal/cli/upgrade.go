@@ -192,7 +192,7 @@ accepted for compatibility.`,
 				if guided {
 					return runUpgradeRequiresGuided(outputFor(cmd))
 				}
-				return runUpgradeRequires(outputFor(cmd))
+				return runUpgradeRequiresWithOptions(requirementsFor(cmd), outputFor(cmd))
 			}
 			want := ""
 			if cmd.Flags().Changed("version") {
@@ -208,7 +208,7 @@ accepted for compatibility.`,
 			}
 			run := deps
 			run.expectedLatest = confirmedRelease
-			run.quiet = outputFor(cmd).verbosity < levelDefault
+			run.quiet = outputFor(cmd).Verbosity < levelDefault
 			var update *companionapp.UpdateResult
 			if confirmedRelease != "" {
 				update = companionapp.BeginUpdate("terminal", confirmedRelease, "upgrading")

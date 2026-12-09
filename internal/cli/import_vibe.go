@@ -100,10 +100,10 @@ func importFromVibe(root string, src config.Sources, cfg *config.Config) error {
 		}
 		name := strings.TrimSuffix(e.Name(), ".toml")
 		if vibe.IsReservedAgentName(name) {
-			importRunOutput().keptf("note: Vibe reserves the name main for hook matching and does not load %s; rename the agent before the next sync\n", filepath.ToSlash(filepath.Join(agents, e.Name())))
+			importRunOutput().Keptf("note: Vibe reserves the name main for hook matching and does not load %s; rename the agent before the next sync\n", filepath.ToSlash(filepath.Join(agents, e.Name())))
 		}
 		if vibe.IsApprovalPolicyName(name) {
-			importRunOutput().keptf("note: Vibe reads %s as an override of the %s approval policy, not as an agent; rename the agent before the next sync\n", filepath.ToSlash(filepath.Join(agents, e.Name())), name)
+			importRunOutput().Keptf("note: Vibe reads %s as an override of the %s approval policy, not as an agent; rename the agent before the next sync\n", filepath.ToSlash(filepath.Join(agents, e.Name())), name)
 		}
 		body, _ := doc["instructions"].(string)
 		if body == "" {

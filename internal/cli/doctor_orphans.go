@@ -62,8 +62,8 @@ func offerOrphanRemoval(cfg *config.Config, reports []driftReport, backup bool, 
 	}
 	bundle.ResolveMCPCommandCandidates(importProjectFilesRoot("."))
 	bundle.ApplyModelTiers(cfg.Models)
-	generated, unloaded, renderErr := orphanGeneratedPaths(cfg, newTargetRenders(cfg, bundle, out.notes), reports)
-	sess := newProjectSession(out.notes)
+	generated, unloaded, renderErr := orphanGeneratedPaths(cfg, newTargetRenders(cfg, bundle, out.Notes), reports)
+	sess := newProjectSession(out.Notes)
 	sess.SetUnmanaged(cfg.Sync.Unmanaged)
 	sess.SetBackup(backup)
 	removed, refused := 0, 0
@@ -207,5 +207,5 @@ func reportRefusedOrphans(refused int, unloaded []string, renderErr error, out r
 		causes = append(causes, "entry points could not be rendered")
 		fixes = append(fixes, "fix the render error")
 	}
-	out.keptf("  ~ kept %d orphaned file%s: %s, so what they generate is unknown (%s, then run `agnostic-ai doctor --fix` again)\n", refused, plural(refused), strings.Join(causes, " and "), strings.Join(fixes, " and "))
+	out.Keptf("  ~ kept %d orphaned file%s: %s, so what they generate is unknown (%s, then run `agnostic-ai doctor --fix` again)\n", refused, plural(refused), strings.Join(causes, " and "), strings.Join(fixes, " and "))
 }

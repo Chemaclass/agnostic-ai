@@ -155,7 +155,7 @@ func rewriteNativeRefs(root, path, text string, prefixes []nativeRefPrefix) stri
 				if relErr != nil {
 					rel = path
 				}
-				importRunOutput().summaryf("  ! %s names %s, which no imported spec replaces; left as is\n", filepath.ToSlash(rel), bare)
+				importRunOutput().Summaryf("  ! %s names %s, which no imported spec replaces; left as is\n", filepath.ToSlash(rel), bare)
 				return m
 			}
 			if filepath.IsAbs(filepath.FromSlash(mapped)) {

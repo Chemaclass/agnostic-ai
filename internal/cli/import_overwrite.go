@@ -564,8 +564,12 @@ func importOverwriteRemedy(args []string) string {
 // that worked wrote. A finished run records the sums of the spec
 // files it wrote.
 func runGuardedImport(overwrite bool, remedy func(sources []string) string, run func() error, outputs ...runOutput) error {
+	return runGuardedImportWithRequirements(overwrite, remedy, run, requirementOptions{}, outputs...)
+}
+
+func runGuardedImportWithRequirements(overwrite bool, remedy func(sources []string) string, run func() error, requirements requirementOptions, outputs ...runOutput) error {
 	rec := &importRecorder{}
-	txn := &importTransaction{files: map[string]*savedImportFile{}}
+	txn := &importTransaction{requirements: requirements, files: map[string]*savedImportFile{}}
 	specDirs := importSpecDirs(".")
 	sums := readStateFile(".").SpecFileSums
 	// A preview writes an outside source folder's specs into its copy.
@@ -795,19 +799,19 @@ func withHeldOutput(output runOutput, fn func(runOutput) (keep bool, err error))
 		return err
 	}
 	defer func() { _ = errOut.Close(); _ = os.Remove(errOut.Name()) }()
-	stdout, stderr, log := os.Stdout, os.Stderr, output.out
-	diagnostics := output.err
+	stdout, stderr, log := os.Stdout, os.Stderr, output.Out
+	diagnostics := output.Err
 	var logBuf, diagnosticsBuf bytes.Buffer
 	os.Stdout, os.Stderr = out, errOut
 	if log == io.Writer(stdout) {
-		output.out = out
+		output.Out = out
 	} else {
-		output.out = &logBuf
+		output.Out = &logBuf
 	}
 	if diagnostics == io.Writer(stderr) {
-		output.err = errOut
+		output.Err = errOut
 	} else {
-		output.err = &diagnosticsBuf
+		output.Err = &diagnosticsBuf
 	}
 	restore := func() { os.Stdout, os.Stderr = stdout, stderr }
 	// A signal exits without running the defers, so the handler restores

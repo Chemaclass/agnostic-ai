@@ -136,7 +136,7 @@ func newDoctorCmd() *cobra.Command {
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts.targets = onceEach(opts.targets)
-			if cmd.Flags().Changed(scopeFlagName) && outputFor(cmd).verbosity >= levelDefault {
+			if cmd.Flags().Changed(scopeFlagName) && outputFor(cmd).Verbosity >= levelDefault {
 				cmd.PrintErrf("warning: doctor --scope is deprecated; use --checks %s\n", opts.checks)
 			}
 			if opts.fix {
@@ -154,7 +154,7 @@ func newDoctorCmd() *cobra.Command {
 			}
 			// Advice, not a finding: it changes no exit code, and
 			// --checks project leaves personal files alone.
-			if opts.checks != "project" && outputFor(cmd).verbosity >= levelDefault {
+			if opts.checks != "project" && outputFor(cmd).Verbosity >= levelDefault {
 				if paths := personalPaths("."); len(paths) > 0 {
 					if warning := localIgnoreWarning(".", paths...); warning != "" {
 						cmd.PrintErrf("warning: %s\n", warning)
@@ -191,17 +191,17 @@ func runDoctorJSON(cmd *cobra.Command, opts doctorOptions) error {
 	if err := resolveRequestedTargets(targets); err != nil {
 		return err
 	}
-	reports, err := collectDriftWithLedger(targets, nil, "", readLedger("."), outputFor(cmd))
+	reports, err := collectDriftWithLedgerOptions(targets, nil, "", readLedger("."), driftOptions{requirements: requirementsFor(cmd)}, outputFor(cmd))
 	if err != nil {
 		return err
 	}
 	var refs []referenceFinding
 	if opts.checkRefs {
-		if refs, _, err = collectReferenceFindings(targets, outputFor(cmd)); err != nil {
+		if refs, _, err = collectReferenceFindings(cmd, targets); err != nil {
 			return err
 		}
 	}
-	scope, err := loadCheckScope(false, outputFor(cmd))
+	scope, err := loadCheckScopeWithRequirements(false, requirementsFor(cmd), outputFor(cmd))
 	if err != nil {
 		return err
 	}
@@ -260,7 +260,7 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 	configOK := doctorConfigOK()
 
 	// 1. Installed CLIs: an inventory, not a check, so --quiet skips it.
-	quiet := outputFor(cmd).verbosity < levelDefault
+	quiet := outputFor(cmd).Verbosity < levelDefault
 	if !quiet {
 		reportInstalledCLIs(cmd)
 	}
@@ -282,7 +282,7 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 	}
 	// The Config line below stands in for the stderr warning about a
 	// requires this build cannot check, so the load does not print it.
-	scope, err := loadProjectCheckScope(io.Discard, outputFor(cmd))
+	scope, err := loadProjectCheckScopeWithRequirements(io.Discard, requirementsFor(cmd), outputFor(cmd))
 	if err != nil {
 		configSection.findingf("  ✗ %s\n", term.PrintableLines(err.Error()))
 		doctorNextStep(cmd, doctorNextStepInput{configErr: err})
@@ -291,7 +291,7 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 	cfg := scope.cfg
 	configPath, _, _ := config.ResolveConfigPath(".")
 	// A check that could not run is said so here, --quiet included.
-	line, requiresUnchecked := uncheckedRequirement(cfg.Requires, outputFor(cmd))
+	line, requiresUnchecked := uncheckedRequirement(cfg.Requires)
 	if requiresUnchecked {
 		configSection.findingf("  ! %s: %s\n", filepath.Base(configPath), line)
 	}
@@ -480,7 +480,7 @@ func reportDoctorDrift(cmd *cobra.Command, opts doctorOptions, cfg *config.Confi
 	// A removed copy can itself be a spec, when rules are sourced
 	// from the project tree, so load the project again after one.
 	if removedCopies > 0 {
-		if _, bundle, err = loadProject(".", outputFor(cmd)); err != nil {
+		if _, bundle, err = loadProjectFor(cmd, "."); err != nil {
 			return doctorDrift{}, err
 		}
 	}
@@ -503,7 +503,7 @@ func reportDoctorDrift(cmd *cobra.Command, opts doctorOptions, cfg *config.Confi
 	// the next step stays on screen. -v and --json keep the full lists.
 	limit := doctorDriftListCap
 	out := outputFor(cmd)
-	if out.verbosity >= levelVerbose {
+	if out.Verbosity >= levelVerbose {
 		limit = 0
 	}
 	// Drift fails doctor, so --quiet still names the files. With --fix
@@ -514,7 +514,7 @@ func reportDoctorDrift(cmd *cobra.Command, opts doctorOptions, cfg *config.Confi
 				section.open()
 			}
 		}
-		out.verbosity = levelDefault
+		out.Verbosity = levelDefault
 	}
 	hasDrift := printDriftCapped(displayReports, limit, out)
 	// A target that did not resolve was warned about and skipped,
@@ -628,7 +628,7 @@ func finishDoctorText(cmd *cobra.Command, opts doctorOptions, cfg *config.Config
 		if err != nil {
 			return err
 		}
-		outputFor(cmd).summaryf("→ reconciled %d file%s\n", fixed+f.drift.removedCopies+removedOrphans, plural(fixed+f.drift.removedCopies+removedOrphans))
+		outputFor(cmd).Summaryf("→ reconciled %d file%s\n", fixed+f.drift.removedCopies+removedOrphans, plural(fixed+f.drift.removedCopies+removedOrphans))
 		hookTrust, _ = doctorTrustForScope(cfg, opts.targets, opts.checks)
 		reportCodexHookTrust(cmd, hookTrust)
 		if n := orphanedCount(reports); n > 0 {

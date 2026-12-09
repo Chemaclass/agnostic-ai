@@ -248,7 +248,7 @@ func scaffoldDryRun(opts scaffoldOptions, cfgPath string) error {
 // scaffoldWrite materializes the scaffold on disk and prints the
 // post-scaffold guidance.
 func scaffoldWrite(opts scaffoldOptions, cfgPath string) error {
-	out := opts.output.orDefault()
+	out := opts.output.OrDefault(defaultOutput)
 	// The local override is written only when it is missing, so the
 	// memory line names it only when this run created it.
 	localOverride := filepath.Join(opts.Root, config.LocalOverrideFileName)
@@ -259,22 +259,22 @@ func scaffoldWrite(opts scaffoldOptions, cfgPath string) error {
 	}
 	if opts.MemoryEnabled {
 		if !hadLocalOverride && fileExists(localOverride) {
-			out.summaryf("enabled shared memory (personal memory: repo mode, set in %s)\n", config.LocalOverrideFileName)
+			out.Summaryf("enabled shared memory (personal memory: repo mode, set in %s)\n", config.LocalOverrideFileName)
 		} else {
-			out.summaryf("enabled shared memory (builtins in %s)\n", config.ConfigFileName)
+			out.Summaryf("enabled shared memory (builtins in %s)\n", config.ConfigFileName)
 		}
 	}
 	if opts.Demo {
-		out.summaryf("seeded example specs, one per source folder plus the memory-curator skill. delete or edit to taste.\n")
+		out.Summaryf("seeded example specs, one per source folder plus the memory-curator skill. delete or edit to taste.\n")
 	}
 	if opts.Preset != "" {
-		out.summaryf("seeded preset %q. review and tune the rules to match your house style.\n", opts.Preset)
+		out.Summaryf("seeded preset %q. review and tune the rules to match your house style.\n", opts.Preset)
 	}
 	if opts.ImportFollows {
-		printInitialized(opts.Base, opts.Targets, opts.output.orDefault())
+		printInitialized(opts.Base, opts.Targets, opts.output.OrDefault(defaultOutput))
 		return nil
 	}
-	printNextSteps(opts.Root, opts.Base, opts.Targets, opts.Demo || opts.Preset != "", opts.output.orDefault())
+	printNextSteps(opts.Root, opts.Base, opts.Targets, opts.Demo || opts.Preset != "", opts.output.OrDefault(defaultOutput))
 	return nil
 }
 
@@ -564,8 +564,8 @@ func listPresetFiles(baseDir, preset string) error {
 func printNextSteps(root, base string, targets []string, seeded bool, outputs ...runOutput) {
 	out := selectOutput(outputs)
 	printInitialized(base, targets, out)
-	out.summaryf("\n")
-	out.summaryf("next steps:\n")
+	out.Summaryf("\n")
+	out.Summaryf("next steps:\n")
 	// Each step is a command and what it does; the notes share a column.
 	var steps [][2]string
 	if regularFileInside(root, filepath.Join(root, agnosticMainFile)) && !isUserSourceDir(filepath.Join(root, defaultBaseDir)) {
@@ -586,29 +586,29 @@ func printNextSteps(root, base string, targets []string, seeded bool, outputs ..
 		width = max(width, len(step[0]))
 	}
 	for _, step := range steps {
-		out.summaryf("  %-*s   # %s\n", width, step[0], step[1])
+		out.Summaryf("  %-*s   # %s\n", width, step[0], step[1])
 	}
 	if detected, _ := detectImportSources(root); len(detected) > 0 {
-		out.summaryf("\n")
-		out.summaryf("detected existing config:\n")
+		out.Summaryf("\n")
+		out.Summaryf("detected existing config:\n")
 		for i, d := range detected {
 			if i >= 3 {
-				out.summaryf("  (and %d more)\n", len(detected)-3)
+				out.Summaryf("  (and %d more)\n", len(detected)-3)
 				break
 			}
-			out.summaryf("  agnostic-ai import %s\n", d)
+			out.Summaryf("  agnostic-ai import %s\n", d)
 		}
 	}
-	out.summaryf("\n")
-	out.summaryf("tip: enable shell tab-completion with `agnostic-ai completion <shell>` (bash, zsh, fish, powershell).\n")
+	out.Summaryf("\n")
+	out.Summaryf("tip: enable shell tab-completion with `agnostic-ai completion <shell>` (bash, zsh, fish, powershell).\n")
 }
 
 // printInitialized confirms the scaffold and names the enabled targets.
 func printInitialized(base string, targets []string, outputs ...runOutput) {
 	out := selectOutput(outputs)
-	out.summaryf("✓ initialized agnostic-ai project at %s\n", baseLabel(base))
+	out.Summaryf("✓ initialized agnostic-ai project at %s\n", baseLabel(base))
 	if len(targets) > 0 {
-		out.summaryf("  enabled: %s\n", strings.Join(targets, ", "))
+		out.Summaryf("  enabled: %s\n", strings.Join(targets, ", "))
 	}
 }
 

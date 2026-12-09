@@ -125,7 +125,7 @@ func noteQwenRuleFiles(root string) error {
 		}
 		rel = filepath.ToSlash(rel)
 		if filepath.Dir(path) != dir {
-			importRunOutput().keptf("note: %s is in a subfolder, so import skipped it; move it into %s/ and import again\n", rel, qwenRulesDir)
+			importRunOutput().Keptf("note: %s is in a subfolder, so import skipped it; move it into %s/ and import again\n", rel, qwenRulesDir)
 			return nil
 		}
 		data, err := readRegular(path)
@@ -133,7 +133,7 @@ func noteQwenRuleFiles(root string) error {
 			return fmt.Errorf("read %s: %w", path, err)
 		}
 		if meta, _ := splitMdcFrontmatter([]byte(header.Strip(string(data)))); meta["paths"] == nil {
-			importRunOutput().keptf("note: %s has no paths, so sync puts it in %s; delete the file so Qwen does not load it twice\n", rel, qwenMainFile)
+			importRunOutput().Keptf("note: %s has no paths, so sync puts it in %s; delete the file so Qwen does not load it twice\n", rel, qwenMainFile)
 		}
 		return nil
 	})

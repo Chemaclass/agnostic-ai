@@ -69,7 +69,7 @@ type shadowedFieldError struct{ error }
 // spec that loads later sets the mode for any tool that applies it, since
 // user-level sync writes the last value for each tool.
 func (h *editHandler) checkPermissionModeShadow(file, key string) error {
-	scope, err := loadCheckScope(h.userLevel, h.output.orDefault())
+	scope, err := h.loadCheckScope()
 	if err != nil {
 		return err
 	}

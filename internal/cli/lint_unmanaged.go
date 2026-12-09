@@ -41,7 +41,7 @@ func doubleStarAdvice(entry string) string {
 
 // noteUnmanagedDoubleStar prints the LINT057 findings as sync notes.
 func noteUnmanagedDoubleStar(cfg *config.Config, root string, outputs ...runOutput) {
-	notes := selectOutput(outputs).notes
+	notes := selectOutput(outputs).Notes
 	for _, f := range lintUnmanagedDoubleStar(cfg, unmanagedSource(root)) {
 		notes.Project(f.Path + ": " + f.Message)
 	}

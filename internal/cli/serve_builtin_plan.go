@@ -82,7 +82,7 @@ type builtinPlanner struct {
 }
 
 func planProjectChangeLocked(root string, change projectChange, where editAudience, guard *gitexclude.Guard) (*builtinChangePlan, error) {
-	out := runOutput{verbosity: levelQuiet, out: io.Discard, err: io.Discard, notes: adapters.NewNotes(io.Discard)}
+	out := runOutput{Verbosity: levelQuiet, Out: io.Discard, Err: io.Discard, Notes: adapters.NewNotes(io.Discard)}
 	p := &builtinPlanner{root: root, change: change, where: where, guard: guard, output: out}
 	for _, step := range []func() error{
 		p.loadBaseline,
@@ -244,8 +244,8 @@ func (p *builtinPlanner) renderOutputs() error {
 	if issues := scopeValidationIssues(scope); len(issues) > 0 {
 		return fmt.Errorf("%s: %s", issues[0].Path, issues[0].Message)
 	}
-	p.output.notes.ResetCapabilityWarnings()
-	p.output.notes.ResetCoverageNotes()
+	p.output.Notes.ResetCapabilityWarnings()
+	p.output.Notes.ResetCoverageNotes()
 	if p.reports, err = collectLoadedDrift(cfg, p.bundle, cfg.Targets, "", p.output); err != nil {
 		return err
 	}
@@ -264,7 +264,7 @@ func (p *builtinPlanner) renderOutputs() error {
 			for _, files := range [][]adapters.CapturedFile{report.Current, report.Missing, report.Stale, report.Edited} {
 				for _, file := range files {
 					if file.Path == hooksPath {
-						codex.NoteHookTrust(hooksPath, []byte(file.Content), p.output.notes)
+						codex.NoteHookTrust(hooksPath, []byte(file.Content), p.output.Notes)
 					}
 				}
 			}
@@ -286,7 +286,7 @@ func (p *builtinPlanner) startView() {
 	if slices.ContainsFunc(p.baseline, func(r driftReport) bool { return r.hasDrift() }) {
 		p.plan.view.Findings = append(p.plan.view.Findings, "This preview also applies pending source changes.")
 	}
-	for _, drop := range append(p.output.notes.PendingCapabilityWarnings(), p.output.notes.PendingCoverageNotes()...) {
+	for _, drop := range append(p.output.Notes.PendingCapabilityWarnings(), p.output.Notes.PendingCoverageNotes()...) {
 		p.plan.view.Findings = append(p.plan.view.Findings, preview.RedactText(drop.Target+": "+drop.Message))
 	}
 }
@@ -473,11 +473,11 @@ func (p *builtinPlanner) planState() error {
 	next.SpecSums, next.SpecTargets = baselineSums.sums, baselineSums.targets
 	next.SpecFileSums = syncedSpecFileSumsFrom(".", previous.SpecFileSums, p.bundle, cfg.Targets, cfg, plannedRead(p.planned))
 	next.Orphans, next.Unledgered = nil, nil
-	p.output.notes.OrderBufferedDropsByTarget(cfg.Targets)
-	next.WarningsDigest = p.output.notes.CapabilityWarningsDigest()
-	next.NotesDigest = p.output.notes.CoverageNotesDigest()
-	next.WarningRecords = dropFingerprints(p.output.notes.PendingCapabilityWarnings())
-	next.NoteRecords = dropFingerprints(p.output.notes.PendingCoverageNotes())
+	p.output.Notes.OrderBufferedDropsByTarget(cfg.Targets)
+	next.WarningsDigest = p.output.Notes.CapabilityWarningsDigest()
+	next.NotesDigest = p.output.Notes.CoverageNotesDigest()
+	next.WarningRecords = dropFingerprints(p.output.Notes.PendingCapabilityWarnings())
+	next.NoteRecords = dropFingerprints(p.output.Notes.PendingCoverageNotes())
 	for path, data := range p.desired {
 		snap, err := filetxn.ReadSnapshot(filepath.Join(p.root, path), readRegular)
 		if err != nil {

@@ -57,10 +57,11 @@ type importPlannedWrite struct {
 // run, attributed to the source that made it.
 // order lists the sources in the sequence they ran.
 type importRecorder struct {
-	output   runOutput
-	order    []string
-	writes   []importPlannedWrite
-	specDirs []string
+	output       runOutput
+	requirements requirementOptions
+	order        []string
+	writes       []importPlannedWrite
+	specDirs     []string
 }
 
 // importRecording is the active recorder, or nil outside a dry-run.
@@ -339,7 +340,8 @@ func inImportSandbox(path string) bool {
 // run that would replace an existing spec can be undone whole. It costs
 // one read per written file, never a walk of the project.
 type importTransaction struct {
-	output runOutput
+	output       runOutput
+	requirements requirementOptions
 	// Each physical file is saved once, including writes through aliases.
 	files map[string]*savedImportFile
 	infos map[string]os.FileInfo
@@ -359,12 +361,22 @@ var importTxn *importTransaction
 
 func importRunOutput() runOutput {
 	if importTxn != nil {
-		return importTxn.output.orDefault()
+		return importTxn.output.OrDefault(defaultOutput)
 	}
 	if importRecording != nil {
-		return importRecording.output.orDefault()
+		return importRecording.output.OrDefault(defaultOutput)
 	}
 	return defaultOutput()
+}
+
+func importRunRequirements() requirementOptions {
+	if importTxn != nil {
+		return importTxn.requirements
+	}
+	if importRecording != nil {
+		return importRecording.requirements
+	}
+	return requirementOptions{}
 }
 
 func (t *importTransaction) saveFile(path string) error {

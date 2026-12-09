@@ -69,7 +69,7 @@ func newRevertCmd() *cobra.Command {
 			if err := refuseUserSource(".", userHomeSpecsRemedy); err != nil {
 				return err
 			}
-			cfg, b, err := loadProject(".", outputFor(cmd))
+			cfg, b, err := loadProjectFor(cmd, ".")
 			if err != nil {
 				return err
 			}
@@ -124,7 +124,7 @@ func newRevertCmd() *cobra.Command {
 			if jsonOut {
 				return runRevertJSON(cmd, cfg, b, opts)
 			}
-			records, failures := collectRevert(cfg, b, opts, outputFor(cmd).notes)
+			records, failures := collectRevert(cfg, b, opts, outputFor(cmd).Notes)
 			stopped := slices.ContainsFunc(failures, func(f revertFailure) bool { return !isLinkRefusal(f.err) })
 			printRevert(append(slices.Clone(effective), revertEntryPoints, revertRemovedOutputs), records, dryRun, stopped, outputFor(cmd))
 			errList := make([]error, len(failures))
@@ -341,12 +341,12 @@ func printRevert(groups []string, records []revertRecord, dryRun, stopped bool, 
 				tally.add(rec.action)
 			}
 		}
-		if tally == (revertTally{}) && (out.verbosity < levelVerbose || len(files) == 0) {
+		if tally == (revertTally{}) && (out.Verbosity < levelVerbose || len(files) == 0) {
 			continue
 		}
-		out.summaryf("\U00002190 revert %s\n", g)
+		out.Summaryf("\U00002190 revert %s\n", g)
 		for _, line := range files {
-			out.verbosef("%s", line)
+			out.Verbosef("%s", line)
 		}
 		tally.report(dryRun, out)
 		total.restored += tally.restored
@@ -356,10 +356,10 @@ func printRevert(groups []string, records []revertRecord, dryRun, stopped bool, 
 	}
 	if stopped {
 		// The walk ended at the error, so the counts cover only part of it.
-		out.summaryf("%s\n", total.stoppedLine())
+		out.Summaryf("%s\n", total.stoppedLine())
 		return
 	}
-	out.summaryf("%s\n", total.closingLine(dryRun))
+	out.Summaryf("%s\n", total.closingLine(dryRun))
 }
 
 // stoppedLine closes a revert that an error ended early.
@@ -551,16 +551,16 @@ func (t revertTally) report(dryRun bool, outputs ...runOutput) {
 		verb = "would be "
 	}
 	if t.restored > 0 {
-		out.summaryf("    %d file%s %srestored from .bak\n", t.restored, plural(t.restored), verb)
+		out.Summaryf("    %d file%s %srestored from .bak\n", t.restored, plural(t.restored), verb)
 	}
 	if t.removed > 0 {
-		out.summaryf("    %d file%s %sremoved\n", t.removed, plural(t.removed), verb)
+		out.Summaryf("    %d file%s %sremoved\n", t.removed, plural(t.removed), verb)
 	}
 	if t.preserved > 0 {
-		out.summaryf("    %d file%s preserved (no .bak; pass --force to delete)\n", t.preserved, plural(t.preserved))
+		out.Summaryf("    %d file%s preserved (no .bak; pass --force to delete)\n", t.preserved, plural(t.preserved))
 	}
 	if t.kept > 0 {
-		out.summaryf("    %d file%s kept in the source tree\n", t.kept, plural(t.kept))
+		out.Summaryf("    %d file%s kept in the source tree\n", t.kept, plural(t.kept))
 	}
 }
 
@@ -674,7 +674,7 @@ func revertOne(path string, dryRun, force bool) (string, error) {
 // file restored, removed, preserved, or skipped per target.
 func runRevertJSON(cmd *cobra.Command, cfg *config.Config, b spec.Bundle, opts revertOptions) error {
 	opts.keepGoing = true
-	records, failures := collectRevert(cfg, b, opts, outputFor(cmd).notes)
+	records, failures := collectRevert(cfg, b, opts, outputFor(cmd).Notes)
 
 	out := jsonOutput{Version: "1", Command: "revert", DryRun: opts.dryRun}
 	for _, rec := range records {

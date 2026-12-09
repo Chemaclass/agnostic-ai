@@ -636,16 +636,16 @@ func setImportDrops(path string, lost []string) {
 // preview reads source directories outside the project from their copies.
 func loadImportProject(root string) (*config.Config, spec.Bundle, error) {
 	if len(importSourceCopies) == 0 {
-		return loadProject(root, importRunOutput())
+		return loadProjectWithRequirements(root, importRunRequirements(), importRunOutput())
 	}
-	return loadProjectWithLoader(root, func(layers []spec.Layer) (spec.Bundle, error) {
+	return loadProjectWithLoaderOptions(root, func(layers []spec.Layer) (spec.Bundle, error) {
 		for i, layer := range layers {
 			if layer.Name == layerNameProject {
 				layers[i].Sources = importMappedSources(root, layer.Sources)
 			}
 		}
 		return spec.LoadLayered(layers)
-	}, importRunOutput())
+	}, importRunRequirements(), importRunOutput())
 }
 
 // importViewSpecDirs lists the spec directories the running import

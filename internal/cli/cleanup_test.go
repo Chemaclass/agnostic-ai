@@ -227,3 +227,7 @@ func TestCleanup_KeepsABackupListedUnderUnmanaged(t *testing.T) {
 		t.Errorf("cleanup removed a backup listed under sync.unmanaged: %v", err)
 	}
 }
+
+func runCleanupBackups(root string, dryRun bool, outputs ...runOutput) error {
+	return runCleanupBackupsWithRequirements(root, dryRun, requirementOptions{}, selectOutput(outputs))
+}

@@ -716,7 +716,7 @@ func warnOnHandAuthoredEntryPoint(path, captured string, out runOutput) {
 	if uncaptured, err := handWrittenUncaptured(path, held); err != nil || !uncaptured {
 		return
 	}
-	out.summaryf("  ! %s appears hand-authored (no agnostic-ai header) — overwriting with the canonical pointer body. Move custom content into %s first to keep it.\n",
+	out.Summaryf("  ! %s appears hand-authored (no agnostic-ai header) — overwriting with the canonical pointer body. Move custom content into %s first to keep it.\n",
 		path, adapters.AgnosticEntryPointPath)
 }
 

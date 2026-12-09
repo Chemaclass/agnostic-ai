@@ -71,7 +71,7 @@ func refreshHookWorktree(cmd *cobra.Command, repo, worktree string) error {
 		return fmt.Errorf("%s: %w", worktree, err)
 	}
 	defer func() { _ = os.Chdir(previous) }()
-	script, err := currentWorktreeSetup(outputFor(cmd))
+	script, err := currentWorktreeSetup(requirementsFor(cmd), outputFor(cmd))
 	if err != nil {
 		return err
 	}
@@ -144,8 +144,8 @@ func registeredRefreshWorktree(repo, worktree string) error {
 	return verifyWorktreeRepository(repo, worktree)
 }
 
-func currentWorktreeSetup(out runOutput) (string, error) {
-	cfg, bundle, err := loadProject(".", out)
+func currentWorktreeSetup(requirements requirementOptions, out runOutput) (string, error) {
+	cfg, bundle, err := loadProjectWithRequirements(".", requirements, out)
 	if err != nil {
 		return "", err
 	}

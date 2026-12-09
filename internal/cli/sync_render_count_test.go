@@ -214,3 +214,7 @@ func capturedPaths(files []adapters.CapturedFile) []string {
 	}
 	return out
 }
+
+func runSyncOnce(root string, targets []string, dryRun, backup bool, gitignoreFlag string, jobs int, outputs ...runOutput) error {
+	return runSyncOnceWithOptions(root, targets, syncRunOptions{output: selectOutput(outputs), dryRun: dryRun, backup: backup, gitignoreFlag: gitignoreFlag, jobs: jobs})
+}

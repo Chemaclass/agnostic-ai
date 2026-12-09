@@ -402,11 +402,11 @@ func projectMemoryReaders(cfg *config.Config, bundle spec.Bundle) memoryReaders 
 
 // memoryLintReaders returns the readers of the project at root, or none
 // when it has no config.
-func memoryLintReaders(root string, out runOutput) (memoryReaders, error) {
+func memoryLintReaders(root string, requirements requirementOptions, out runOutput) (memoryReaders, error) {
 	if _, _, missing := config.ResolveConfigPath(root); missing != nil {
 		return memoryReaders{}, nil
 	}
-	cfg, bundle, err := loadProject(root, out)
+	cfg, bundle, err := loadProjectWithRequirements(root, requirements, out)
 	if err != nil {
 		return memoryReaders{}, err
 	}
@@ -788,7 +788,7 @@ func newMemoryLintCmd() *cobra.Command {
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			root := memoryCommandRoot()
-			readers, err := memoryLintReaders(root, outputFor(cmd))
+			readers, err := memoryLintReaders(root, requirementsFor(cmd), outputFor(cmd))
 			if err != nil {
 				return err
 			}
@@ -840,14 +840,14 @@ func newMemoryIndexCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			readers, err := memoryLintReaders(root, outputFor(cmd))
+			readers, err := memoryLintReaders(root, requirementsFor(cmd), outputFor(cmd))
 			if err != nil {
 				return err
 			}
 			shown := memoryShownPath(root)
 			// status prints one routine line per index, which --quiet drops.
 			status := func(index, state string) {
-				if outputFor(cmd).verbosity != levelQuiet {
+				if outputFor(cmd).Verbosity != levelQuiet {
 					cmd.Printf("%s: %s\n", filepath.ToSlash(shown(index)), state)
 				}
 			}
@@ -862,7 +862,7 @@ func newMemoryIndexCmd() *cobra.Command {
 					status(s.indexPath(), state)
 				}
 			}
-			if !found && outputFor(cmd).verbosity != levelQuiet {
+			if !found && outputFor(cmd).Verbosity != levelQuiet {
 				cmd.Println(memoryNoStoreNotice(stores, shown))
 			}
 			return nil
@@ -944,7 +944,7 @@ func newMemoryListCmd() *cobra.Command {
 					_, _ = fmt.Fprintf(w, "%s\t%s\t%s\n", c.scope, typ, f.name)
 				}
 			}
-			if rows == 0 && outputFor(cmd).verbosity != levelQuiet {
+			if rows == 0 && outputFor(cmd).Verbosity != levelQuiet {
 				notice := "No facts."
 				if !found {
 					notice = memoryNoStoreNotice(stores, memoryShownPath(root))

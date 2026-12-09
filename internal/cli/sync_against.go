@@ -522,7 +522,7 @@ func (t *againstTree) previousRef() string {
 // A run narrowed to some targets skips the comparison, since the other
 // targets' outputs are not in reports. The note says what the check could
 // not compare, for the caller to print.
-func (t *againstTree) droppedOutputs(filtered bool, reports []driftReport, out runOutput) ([]string, string, error) {
+func (t *againstTree) droppedOutputs(filtered bool, reports []driftReport, requirements requirementOptions, out runOutput) ([]string, string, error) {
 	if filtered {
 		return nil, "", nil
 	}
@@ -538,7 +538,7 @@ func (t *againstTree) droppedOutputs(filtered bool, reports []driftReport, out r
 	skipped := func(err error) ([]string, string, error) {
 		return nil, fmt.Sprintf("the %s state could not be rendered (%v), so outputs of a deleted spec were not checked", prev, err), nil
 	}
-	cfg, _, err := loadProject(".", out)
+	cfg, _, err := loadProjectWithRequirements(".", requirements, out)
 	if err != nil {
 		return nil, "", err
 	}
@@ -786,11 +786,11 @@ func checkoutPaths(toplevel string, env []string, dir string, paths []string) er
 // state's render already reported what applies.
 func plannedOutputs(outputs ...runOutput) (map[string]string, error) {
 	out := quietOutput(selectOutput(outputs))
-	cfg, b, err := loadProject(".", out)
+	cfg, b, err := loadProjectWithRequirements(".", requirementOptions{skip: true}, out)
 	if err != nil {
 		return nil, err
 	}
-	sess := newProjectSession(out.notes)
+	sess := newProjectSession(out.Notes)
 	filesByPath := map[string]string{}
 	add := func(files []adapters.CapturedFile) {
 		for _, f := range files {
@@ -1097,14 +1097,13 @@ func (t *againstTree) recollect(reports []driftReport, targets []string, gitigno
 		return reports, err
 	}
 	quiet := quietOutput(*out)
-	out.notes = quiet.notes
-	return collectDriftWithLedger(targets, nil, gitignoreFlag, readLedger("."), quiet)
+	out.Notes = quiet.Notes
+	options := driftOptions{requirements: requirementOptions{skip: true}, quiet: true}
+	return collectDriftWithLedgerOptions(targets, nil, gitignoreFlag, readLedger("."), options, quiet)
 }
 
 func quietOutput(out runOutput) runOutput {
-	out.verbosity = levelQuiet
-	out.skipRequires = true
-	out.driftQuiet = true
-	out.notes = adapters.NewNotes(io.Discard)
+	out.Verbosity = levelQuiet
+	out.Notes = adapters.NewNotes(io.Discard)
 	return out
 }

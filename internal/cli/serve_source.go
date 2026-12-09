@@ -49,6 +49,10 @@ var errSourceNotFound = editError{Error: "path is not a file of the loaded confi
 // lists, read on every request. Any other path answers 404, as does a
 // listed file whose symlinks lead outside the configuration's folders.
 func newSourceHandler(userLevel bool, outputs ...runOutput) http.Handler {
+	return newSourceHandlerWithRequirements(userLevel, requirementOptions{}, outputs...)
+}
+
+func newSourceHandlerWithRequirements(userLevel bool, requirements requirementOptions, outputs ...runOutput) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !allowGetOnly(w, r) {
 			return
@@ -67,7 +71,7 @@ func newSourceHandler(userLevel bool, outputs ...runOutput) http.Handler {
 			writeEditJSON(w, http.StatusNotFound, errSourceNotFound)
 			return
 		}
-		files, roots, err := sourceFiles(userLevel, outputs...)
+		files, roots, err := sourceFilesWithRequirements(userLevel, requirements, outputs...)
 		if err != nil {
 			writeEditJSON(w, http.StatusInternalServerError, editError{Error: preview.RedactText(err.Error())})
 			return
@@ -92,10 +96,14 @@ func newSourceHandler(userLevel bool, outputs ...runOutput) http.Handler {
 // layer's source folder of a kind the rows list, and the folder of each
 // instructions file.
 func sourceFiles(userLevel bool, outputs ...runOutput) (map[string]string, []string, error) {
+	return sourceFilesWithRequirements(userLevel, requirementOptions{}, outputs...)
+}
+
+func sourceFilesWithRequirements(userLevel bool, requirements requirementOptions, outputs ...runOutput) (map[string]string, []string, error) {
 	var in overview.Inputs
 	var layers []spec.Layer
 	if userLevel {
-		scope, err := loadCheckScope(true, outputs...)
+		scope, err := loadCheckScopeWithRequirements(true, requirements, outputs...)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -104,7 +112,7 @@ func sourceFiles(userLevel bool, outputs ...runOutput) (map[string]string, []str
 			return nil, nil, err
 		}
 	} else {
-		cfg, b, err := loadProject(".", outputs...)
+		cfg, b, err := loadProjectWithRequirements(".", requirements, outputs...)
 		if err != nil {
 			return nil, nil, err
 		}

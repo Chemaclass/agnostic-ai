@@ -595,7 +595,7 @@ else. After --shared, also run git config --unset core.hooksPath.`,
 				if shared || postCheckout || force {
 					return errs.Coded(errs.CodeFlagConflict, "--scope user cannot be combined with --shared, --post-checkout or --force")
 				}
-				return installUserPreCommitHook(".", outputFor(cmd).statusWriter())
+				return installUserPreCommitHook(".", outputFor(cmd).StatusWriter())
 			}
 			if err := refuseUserSource(".", userHomeHookRemedy); err != nil {
 				return err
@@ -624,7 +624,7 @@ else. After --shared, also run git config --unset core.hooksPath.`,
 				}
 			}
 			for _, block := range blocks {
-				if err := installHook(".", block, shared, outputFor(cmd).statusWriter(), cmd.ErrOrStderr()); err != nil {
+				if err := installHook(".", block, shared, outputFor(cmd).StatusWriter(), cmd.ErrOrStderr()); err != nil {
 					return err
 				}
 			}

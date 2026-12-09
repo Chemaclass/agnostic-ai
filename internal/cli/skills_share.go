@@ -545,7 +545,7 @@ func (st *sharedSkillsState) apply(sess *adapters.Session, dryRun bool, outputs 
 			continue
 		}
 		if dryRun {
-			out.summaryf("  would link %s -> %s\n", l.path, rel)
+			out.Summaryf("  would link %s -> %s\n", l.path, rel)
 			continue
 		}
 		if err := config.CheckProjectLinks(".", l.path, "write", false); err != nil {
@@ -576,7 +576,7 @@ func (st *sharedSkillsState) apply(sess *adapters.Session, dryRun bool, outputs 
 		created++
 	}
 	if !dryRun && created > 0 {
-		out.summaryf("  linked %d shared skill folder%s\n", created, plural(created))
+		out.Summaryf("  linked %d shared skill folder%s\n", created, plural(created))
 	}
 	return applied
 }
