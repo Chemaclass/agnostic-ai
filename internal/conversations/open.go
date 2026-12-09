@@ -338,14 +338,6 @@ func openCloud(ctx context.Context, c Conversation, launcher Launcher) OpenReply
 	return OpenReply{Opened: true, Message: opening.opened}
 }
 
-// editorTerminals are the editors whose window on a folder holds the
-// terminal, by the name hostOf gives them, with their macOS name.
-var editorTerminals = map[string]string{
-	"Cursor":  "Cursor",
-	"VS Code": "Visual Studio Code",
-	"Zed":     "Zed",
-}
-
 func allowControl(verb, app, then string) string {
 	return fmt.Sprintf("macOS blocked %s %s. Allow Agnostic Companion, or the terminal that runs agnostic-ai serve, to control %s in System Settings › Privacy & Security › Automation, %s.", verb, app, app, then)
 }
@@ -564,7 +556,7 @@ func switchToHost(ctx context.Context, folder string, placed placement, processe
 			return OpenReply{Opened: true, Message: "Switched to " + tab + "." + confirmation}
 		}
 	}
-	if editor, ok := editorTerminals[app]; ok && folder != "" {
+	if editor, ok := terminal.EditorName(app); ok && folder != "" {
 		if err := launcher.OpenFolder(ctx, editor, folder); err != nil {
 			return switchThere(fmt.Sprintf("%s in %s's terminal on %s (process %d). Switch to it there.", where, app, tty, pid))
 		}
@@ -596,7 +588,7 @@ func TitleTab(ctx context.Context, c Conversation, processes Processes, launcher
 	return err
 }
 
-// tabOf is the tab of an app in tabApps that shows c's live session
+// tabOf is the tab of an app that supports tab control that shows c's live session
 // on one exact tty.
 func tabOf(c Conversation) (terminalHost, bool) {
 	if c.process == nil || c.placed == nil || len(c.placed.ttys) > 0 || !terminal.SupportsTabs(c.placed.host.App) {
