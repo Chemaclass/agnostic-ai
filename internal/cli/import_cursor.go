@@ -16,6 +16,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // cursorSkillsDirs lists every project skill path cursor.com/docs/skills'
@@ -514,7 +515,7 @@ func quoteLooseScalars(front []byte, options looseScalarOptions) []byte {
 		if !loose {
 			continue
 		}
-		quoted := encodeYAMLScalarStyled(m[2], options.style)
+		quoted := textedit.EncodeYAMLScalarStyled(m[2], options.style)
 		if strings.Contains(quoted, "\n") {
 			continue
 		}

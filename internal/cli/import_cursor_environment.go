@@ -12,6 +12,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // cursorEnvironmentFile is where Cursor Cloud reads its environment
@@ -54,7 +55,7 @@ func importCursorEnvironment(root string, src config.Sources) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("read %s: %w", path, err)
 	}
-	doc, err := jsoncObjectToYAML(data)
+	doc, err := textedit.JSONCObjectToYAML(data)
 	if err != nil {
 		return 0, fmt.Errorf("parse %s: %w", path, err)
 	}

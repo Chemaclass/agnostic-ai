@@ -1,4 +1,4 @@
-package cli
+package textedit
 
 import (
 	"strings"
@@ -17,7 +17,7 @@ func TestRewriteTopLevelYAMLKeys_KeepsEveryOtherByte(t *testing.T) {
 		"  event: not a key\n" +
 		"\n" +
 		"timeout: 10 # seconds\n"
-	got, err := rewriteTopLevelYAMLKeys(src, []yamlKeyRewrite{
+	got, err := RewriteTopLevelYAMLKeys(src, []YAMLKeyRewrite{
 		{Key: "event", NewKey: "on", Value: "before-tool"},
 		{Key: "matcher", NewKey: "match", Value: "shell"},
 	})
@@ -33,7 +33,7 @@ func TestRewriteTopLevelYAMLKeys_KeepsEveryOtherByte(t *testing.T) {
 }
 
 func TestRewriteTopLevelYAMLKeys_RefusesWhatItCannotEditInPlace(t *testing.T) {
-	rw := []yamlKeyRewrite{{Key: "event", NewKey: "on", Value: "stop"}}
+	rw := []YAMLKeyRewrite{{Key: "event", NewKey: "on", Value: "stop"}}
 	for name, src := range map[string]string{
 		"block scalar":    "event: |\n  Stop\n",
 		"folded plain":    "event: Sto\n  p\n",
@@ -45,7 +45,7 @@ func TestRewriteTopLevelYAMLKeys_RefusesWhatItCannotEditInPlace(t *testing.T) {
 		"quoted key":      "\"event\": Stop\n",
 		"value next line": "event:\n  Stop\n",
 	} {
-		if got, err := rewriteTopLevelYAMLKeys(src, rw); err == nil {
+		if got, err := RewriteTopLevelYAMLKeys(src, rw); err == nil {
 			t.Errorf("%s: rewrote %q to %q, want an error", name, src, got)
 		}
 	}
@@ -62,7 +62,7 @@ func TestRewriteFrontmatterKeys_KeepsCommentsKeyOrderAndTheBody(t *testing.T) {
 		"model: a body line, not a key\n" +
 		"---\n" +
 		"More body.\n"
-	got, err := rewriteFrontmatterKeys(src, []yamlKeyRewrite{{Key: "model", NewKey: "tier", Value: "small"}})
+	got, err := RewriteFrontmatterKeys(src, []YAMLKeyRewrite{{Key: "model", NewKey: "tier", Value: "small"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,13 +77,13 @@ func TestRewriteFrontmatterKeys_KeepsCommentsKeyOrderAndTheBody(t *testing.T) {
 }
 
 func TestRewriteFrontmatterKeys_RefusesAFileWithoutFrontmatter(t *testing.T) {
-	rw := []yamlKeyRewrite{{Key: "model", NewKey: "tier", Value: "small"}}
+	rw := []YAMLKeyRewrite{{Key: "model", NewKey: "tier", Value: "small"}}
 	for name, src := range map[string]string{
 		"no frontmatter": "model: fast\n",
 		"never closed":   "---\nmodel: fast\n",
 		"key in body":    "---\nname: x\n---\nmodel: fast\n",
 	} {
-		if got, err := rewriteFrontmatterKeys(src, rw); err == nil {
+		if got, err := RewriteFrontmatterKeys(src, rw); err == nil {
 			t.Errorf("%s: rewrote %q to %q, want an error", name, src, got)
 		}
 	}

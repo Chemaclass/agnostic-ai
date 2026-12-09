@@ -8,6 +8,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // secretsMCPLiteralsMigration marks each plain MCP `env` and `headers`
@@ -121,16 +122,16 @@ func planMCPLiterals(s migrationScope) (mcpLiteralsPlan, error) {
 	}
 	names := mcpLiteralNames(credentials, referenced)
 	for _, f := range files {
-		var edits []yamlValueEdit
+		var edits []textedit.YAMLValueEdit
 		var variables []string
 		var removed []string
 		for i, l := range f.literals {
 			c, isCredential := f.credential[i]
 			if !isCredential {
-				edits = append(edits, yamlValueEdit{Field: l.field, Key: l.key, Tag: spec.LiteralTag, Was: &l.value})
+				edits = append(edits, textedit.YAMLValueEdit{Field: l.field, Key: l.key, Tag: spec.LiteralTag, Was: &l.value})
 				continue
 			}
-			edits = append(edits, yamlValueEdit{Field: l.field, Key: l.key, Value: credentials[c].prefix + spec.EnvRef(names[c]), Was: &l.value})
+			edits = append(edits, textedit.YAMLValueEdit{Field: l.field, Key: l.key, Value: credentials[c].prefix + spec.EnvRef(names[c]), Was: &l.value})
 			variables = append(variables, names[c])
 			removed = append(removed, l.field+" "+l.key)
 		}
@@ -141,11 +142,11 @@ func planMCPLiterals(s migrationScope) (mcpLiteralsPlan, error) {
 		if err != nil {
 			return plan, err
 		}
-		after, err := editNestedYAMLValues(string(body), edits)
+		after, err := textedit.EditNestedYAMLValues(string(body), edits)
 		// The values were classified from the specs as loaded. A file
 		// edited since then, such as with a literal the user replaced by
 		// a reference, is left alone: the next run reads it fresh.
-		if errors.Is(err, errYAMLValueChanged) {
+		if errors.Is(err, textedit.ErrYAMLValueChanged) {
 			plan.skips = append(plan.skips, migrationSkip{Path: f.entry.Path, Reason: err.Error()})
 			continue
 		}

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // capabilitiesAgentToolsMigration rewrites an agent's `tools:` as `can:`,
@@ -88,8 +89,8 @@ func planCapabilitiesAgentTools(s migrationScope) ([]migrationChange, []migratio
 		if err != nil {
 			return nil, nil, err
 		}
-		after, err := rewriteFrontmatter(string(body), func(front string) (string, error) {
-			rewritten, err := rewriteTopLevelYAMLSequence(front, yamlSequenceRewrite{Key: "tools", NewKey: "can", Items: items})
+		after, err := textedit.RewriteFrontmatter(string(body), func(front string) (string, error) {
+			rewritten, err := textedit.RewriteTopLevelYAMLSequence(front, textedit.YAMLSequenceRewrite{Key: "tools", NewKey: "can", Items: items})
 			if err != nil {
 				return "", err
 			}

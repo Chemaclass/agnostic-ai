@@ -11,6 +11,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // hooksPortableEventsMigration rewrites a hook's native event: and
@@ -179,7 +180,7 @@ func planPortableHooks(s migrationScope, hs hookMigrationSpecs) ([]plannedPortab
 		if err != nil {
 			return nil, nil, err
 		}
-		after, err := rewriteTopLevelYAMLKeys(string(body), form.rewrites())
+		after, err := textedit.RewriteTopLevelYAMLKeys(string(body), form.rewrites())
 		if err != nil {
 			skip("cannot rewrite in place: " + err.Error())
 			continue
@@ -222,10 +223,10 @@ func portableFormOf(h spec.Entry, targets []string) (portableHookForm, string) {
 }
 
 // rewrites renames event: and matcher: to on: and match: in place.
-func (f portableHookForm) rewrites() []yamlKeyRewrite {
-	out := []yamlKeyRewrite{{Key: "event", NewKey: "on", Value: f.on}}
+func (f portableHookForm) rewrites() []textedit.YAMLKeyRewrite {
+	out := []textedit.YAMLKeyRewrite{{Key: "event", NewKey: "on", Value: f.on}}
 	if f.hasMatcher {
-		out = append(out, yamlKeyRewrite{Key: "matcher", NewKey: "match", Value: f.match})
+		out = append(out, textedit.YAMLKeyRewrite{Key: "matcher", NewKey: "match", Value: f.match})
 	}
 	return out
 }

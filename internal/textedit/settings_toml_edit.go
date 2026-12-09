@@ -1,4 +1,4 @@
-package cli
+package textedit
 
 import (
 	"errors"
@@ -13,19 +13,19 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 )
 
-// tomlRootKey is where one root-table key sits: its first and last line,
+// TOMLRootKey is where one root-table key sits: its first and last line,
 // and a trailing comment on a one-line value.
-type tomlRootKey struct {
-	start, end int
+type TOMLRootKey struct {
+	Start, End int
 	comment    string
 }
 
-// editTOMLRoot sets and removes keys of the root table line by line, so
+// EditTOMLRoot sets and removes keys of the root table line by line, so
 // comments, tables, and formatting elsewhere stay byte for byte. A set
 // key replaces its line, keeping a trailing comment; a new key goes
 // after the last root key, or at the top when there is none, which is
 // always before the first table header.
-func editTOMLRoot(path string, data []byte, order []string, set map[string]any, remove []string) ([]byte, error) {
+func EditTOMLRoot(path string, data []byte, order []string, set map[string]any, remove []string) ([]byte, error) {
 	// Each line keeps its own "\r", so mixed line endings survive; new
 	// lines follow the first line's ending. A BOM stays in front.
 	text, bom := strings.CutPrefix(string(data), "\xef\xbb\xbf")
@@ -39,13 +39,13 @@ func editTOMLRoot(path string, data []byte, order []string, set map[string]any, 
 	if text != "" {
 		lines = strings.Split(text, "\n")
 	}
-	keys, lastKey, err := scanTOMLRoot(lines)
+	keys, lastKey, err := ScanTOMLRoot(lines)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	values := map[string]string{}
 	for _, key := range order {
-		text, err := tomlValueText(set[key])
+		text, err := TOMLValueText(set[key])
 		if err != nil {
 			return nil, fmt.Errorf("%s: %s: %w", path, key, err)
 		}
@@ -60,7 +60,7 @@ func editTOMLRoot(path string, data []byte, order []string, set map[string]any, 
 			added = append(added, tomlKey(key)+" = "+values[key]+cr)
 			continue
 		}
-		start := lines[loc.start]
+		start := lines[loc.Start]
 		indent := start[:len(start)-len(strings.TrimLeft(start, " \t"))]
 		next := indent + tomlKey(key) + " = " + values[key]
 		if loc.comment != "" {
@@ -69,8 +69,8 @@ func editTOMLRoot(path string, data []byte, order []string, set map[string]any, 
 		if strings.HasSuffix(start, "\r") {
 			next += "\r"
 		}
-		replaced[loc.start] = []string{next}
-		for i := loc.start + 1; i <= loc.end; i++ {
+		replaced[loc.Start] = []string{next}
+		for i := loc.Start + 1; i <= loc.End; i++ {
 			dropped[i] = true
 		}
 	}
@@ -79,7 +79,7 @@ func editTOMLRoot(path string, data []byte, order []string, set map[string]any, 
 		if !ok {
 			continue
 		}
-		for i := loc.start; i <= loc.end; i++ {
+		for i := loc.Start; i <= loc.End; i++ {
 			dropped[i] = true
 		}
 	}
@@ -126,12 +126,12 @@ func editTOMLRoot(path string, data []byte, order []string, set map[string]any, 
 	return []byte(result), nil
 }
 
-// scanTOMLRoot finds the keys of the root table, the lines before the
+// ScanTOMLRoot finds the keys of the root table, the lines before the
 // first table header, and the last line of the last root key (-1 when
 // there is none). It tracks strings, comments, and nested arrays and
 // inline tables, so a bracket inside a value is not read as a header.
-func scanTOMLRoot(lines []string) (map[string]tomlRootKey, int, error) {
-	keys := map[string]tomlRootKey{}
+func ScanTOMLRoot(lines []string) (map[string]TOMLRootKey, int, error) {
+	keys := map[string]TOMLRootKey{}
 	lastKey := -1
 	var multi string // the open multi-line string delimiter, if any
 	depth := 0
@@ -151,13 +151,13 @@ func scanTOMLRoot(lines []string) (map[string]tomlRootKey, int, error) {
 				return nil, -1, fmt.Errorf("line %d: expected a key and value", i+1)
 			}
 			current = tomlRootKeyName(before)
-			keys[current] = tomlRootKey{start: i, end: i}
+			keys[current] = TOMLRootKey{Start: i, End: i}
 			rest = after
 		}
 		comment := scanTOMLLine(rest, &multi, &depth)
 		loc := keys[current]
-		loc.end = i
-		if loc.start == i && multi == "" && depth == 0 {
+		loc.End = i
+		if loc.Start == i && multi == "" && depth == 0 {
 			loc.comment = comment
 		}
 		keys[current] = loc
@@ -181,9 +181,9 @@ func tomlKey(key string) string {
 	return `"` + adapters.EscapeTOMLBasic(key) + `"`
 }
 
-// tomlValueText spells a scalar, or an array of scalars, as a TOML
+// TOMLValueText spells a scalar, or an array of scalars, as a TOML
 // value. A table is refused: the root-table editor writes one line.
-func tomlValueText(v any) (string, error) {
+func TOMLValueText(v any) (string, error) {
 	switch value := v.(type) {
 	case string:
 		return `"` + adapters.EscapeTOMLBasic(value) + `"`, nil
@@ -206,7 +206,7 @@ func tomlValueText(v any) (string, error) {
 			if _, table := item.(map[string]any); table {
 				return "", errors.New("an array of tables is not a root key")
 			}
-			text, err := tomlValueText(item)
+			text, err := TOMLValueText(item)
 			if err != nil {
 				return "", err
 			}
@@ -218,7 +218,7 @@ func tomlValueText(v any) (string, error) {
 		for i, item := range value {
 			items[i] = item
 		}
-		return tomlValueText(items)
+		return TOMLValueText(items)
 	}
 	return "", fmt.Errorf("%T is not a TOML scalar or array", v)
 }
@@ -261,17 +261,17 @@ func scanTOMLLine(rest string, multi *string, depth *int) string {
 	return ""
 }
 
-// tomlHeader is one table header line and the key path it names.
-type tomlHeader struct {
-	array bool
-	line  int
-	key   []string
+// TOMLHeader is one table header line and the key path it names.
+type TOMLHeader struct {
+	Array bool
+	Line  int
+	Key   []string
 }
 
-// scanTOMLHeaders lists every table header, skipping brackets inside
+// ScanTOMLHeaders lists every table header, skipping brackets inside
 // strings and values.
-func scanTOMLHeaders(lines []string) ([]tomlHeader, error) {
-	var out []tomlHeader
+func ScanTOMLHeaders(lines []string) ([]TOMLHeader, error) {
+	var out []TOMLHeader
 	var multi string
 	depth := 0
 	for i, raw := range lines {
@@ -283,7 +283,7 @@ func scanTOMLHeaders(lines []string) ([]tomlHeader, error) {
 				return nil, fmt.Errorf("line %d: %w", i+1, err)
 			}
 			if keys := md.Keys(); len(keys) > 0 {
-				out = append(out, tomlHeader{line: i, key: keys[len(keys)-1], array: strings.HasPrefix(trimmed, "[[")})
+				out = append(out, TOMLHeader{Line: i, Key: keys[len(keys)-1], Array: strings.HasPrefix(trimmed, "[[")})
 			}
 			continue
 		}
@@ -298,12 +298,12 @@ func scanTOMLHeaders(lines []string) ([]tomlHeader, error) {
 	return out, nil
 }
 
-// editTOMLTables replaces, appends, and removes whole tables under
+// EditTOMLTables replaces, appends, and removes whole tables under
 // parent, one per name with its subtables, such as [mcp_servers.docs]
 // and [mcp_servers.docs.env]. Every other line stays byte for byte. A
 // new table goes at the end after a blank line; removing one drops the
 // blank line before it too.
-func editTOMLTables(path string, data []byte, parent string, order []string, set map[string]string, remove []string) ([]byte, error) {
+func EditTOMLTables(path string, data []byte, parent string, order []string, set map[string]string, remove []string) ([]byte, error) {
 	text, bom := strings.CutPrefix(string(data), "\xef\xbb\xbf")
 	cr := ""
 	if first, _, _ := strings.Cut(text, "\n"); strings.HasSuffix(first, "\r") {
@@ -315,7 +315,7 @@ func editTOMLTables(path string, data []byte, parent string, order []string, set
 	if text != "" {
 		lines = strings.Split(text, "\n")
 	}
-	headers, err := scanTOMLHeaders(lines)
+	headers, err := ScanTOMLHeaders(lines)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
@@ -323,25 +323,25 @@ func editTOMLTables(path string, data []byte, parent string, order []string, set
 	// its last line of content before the next header.
 	blocks := map[string][]int{}
 	for h, header := range headers {
-		if len(header.key) < 2 || header.key[0] != parent {
+		if len(header.Key) < 2 || header.Key[0] != parent {
 			continue
 		}
 		next := len(lines)
 		if h+1 < len(headers) {
-			next = headers[h+1].line
+			next = headers[h+1].Line
 		}
 		// Of the blank and comment lines before the next header, a
 		// comment right under this table's last line is its own; one
 		// after a blank line introduces the next table.
 		end := next
-		for end > header.line+1 && (strings.TrimSpace(lines[end-1]) == "" || strings.HasPrefix(strings.TrimSpace(lines[end-1]), "#")) {
+		for end > header.Line+1 && (strings.TrimSpace(lines[end-1]) == "" || strings.HasPrefix(strings.TrimSpace(lines[end-1]), "#")) {
 			end--
 		}
 		for end < next && strings.HasPrefix(strings.TrimSpace(lines[end]), "#") {
 			end++
 		}
-		for i := header.line; i < end; i++ {
-			blocks[header.key[1]] = append(blocks[header.key[1]], i)
+		for i := header.Line; i < end; i++ {
+			blocks[header.Key[1]] = append(blocks[header.Key[1]], i)
 		}
 	}
 	// Blank lines between two tables of one name belong to it.

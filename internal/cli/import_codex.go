@@ -15,6 +15,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/markdown"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // importCodexOpts toggles non-default import behavior. Zero value keeps
@@ -475,15 +476,15 @@ func writeCodexRuleGlobs(dstDir, name, description, globs string, inlineGlobs []
 	var fm strings.Builder
 	fm.WriteString("---\nname: " + name + "\n")
 	if description != "" {
-		fm.WriteString(yamlFrontmatterLine("description", description))
+		fm.WriteString(textedit.YAMLFrontmatterLine("description", description))
 	}
 	if globs != "" {
-		fm.WriteString(yamlFrontmatterLine("globs", globs))
+		fm.WriteString(textedit.YAMLFrontmatterLine("globs", globs))
 		if before, ok := strings.CutSuffix(globs, "/**"); ok {
-			fm.WriteString(yamlFrontmatterLine("scope", before))
+			fm.WriteString(textedit.YAMLFrontmatterLine("scope", before))
 		}
 	} else if len(inlineGlobs) != 0 {
-		fm.WriteString(yamlInlineRuleGlobs(inlineGlobs))
+		fm.WriteString(textedit.YAMLInlineRuleGlobs(inlineGlobs))
 	}
 	fm.WriteString("---\n\n")
 	fm.WriteString(strings.TrimRight(body, "\n"))

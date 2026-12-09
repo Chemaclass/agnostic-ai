@@ -12,6 +12,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // hierarchicalFile pairs a discovered main markdown file with its
@@ -189,13 +190,13 @@ func writeScopedRuleGlobs(dstDir, name, globs string, inlineGlobs []string, desc
 	var fm strings.Builder
 	fm.WriteString("---\nname: " + name + "\n")
 	if description != "" {
-		fm.WriteString(yamlFrontmatterLine("description", description))
+		fm.WriteString(textedit.YAMLFrontmatterLine("description", description))
 	}
 	if globs != "" {
-		fm.WriteString(yamlFrontmatterLine("globs", globs))
-		fm.WriteString(yamlFrontmatterLine("scope", strings.TrimSuffix(globs, "/**")))
+		fm.WriteString(textedit.YAMLFrontmatterLine("globs", globs))
+		fm.WriteString(textedit.YAMLFrontmatterLine("scope", strings.TrimSuffix(globs, "/**")))
 	} else if len(inlineGlobs) != 0 {
-		fm.WriteString(yamlInlineRuleGlobs(inlineGlobs))
+		fm.WriteString(textedit.YAMLInlineRuleGlobs(inlineGlobs))
 	}
 	fm.WriteString("---\n\n")
 	fm.WriteString(strings.TrimRight(body, "\n"))

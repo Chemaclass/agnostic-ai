@@ -16,6 +16,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 const flatJSONFormat = "json-flat"
@@ -301,7 +302,7 @@ func customUserSettings(target string, f userSettingsFile, settings []spec.Entry
 				continue
 			}
 			if f.format == "toml" {
-				if _, err := tomlValueText(value); err != nil {
+				if _, err := textedit.TOMLValueText(value); err != nil {
 					adapters.NoteSettingsFieldNoOp(target, "x-"+target+"."+key, 1, "sync --scope user writes top-level scalars and arrays of config.toml, not tables", collectors...)
 					continue
 				}
@@ -514,7 +515,7 @@ func mergeUserSettingsKeeping(path, format string, base []byte, want []userSetti
 		return m, nil
 	}
 	if format == "toml" {
-		if m.data, err = editTOMLRoot(path, data, order, set, remove); err != nil {
+		if m.data, err = textedit.EditTOMLRoot(path, data, order, set, remove); err != nil {
 			return m, err
 		}
 		// A root key that is also a table name, such as features against

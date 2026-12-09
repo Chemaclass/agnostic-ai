@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 func hasWebPair(list []any) bool {
@@ -32,7 +34,7 @@ func collapseWebPairs(src string, path []string) (string, error) {
 		if node.Kind != yaml.MappingNode {
 			return "", errors.New("not a mapping")
 		}
-		_, node = topLevelPair(node, key)
+		_, node = textedit.TopLevelPair(node, key)
 		if node == nil {
 			return src, nil
 		}
@@ -41,7 +43,7 @@ func collapseWebPairs(src string, path []string) (string, error) {
 		return src, nil
 	}
 	lines := strings.SplitAfter(src, "\n")
-	var edits []yamlSplice
+	var edits []textedit.YAMLSplice
 	for i := 0; i+1 < len(node.Content); i++ {
 		first, second := node.Content[i], node.Content[i+1]
 		if first.Value != "WebFetch" || second.Value != "WebSearch" {
@@ -51,7 +53,7 @@ func collapseWebPairs(src string, path []string) (string, error) {
 			return "", errors.New("web pair has an anchor or comment; combine it by hand")
 		}
 		a := []rune(lines[first.Line-1])
-		end, ok := scalarEnd(a, first.Column-1, first)
+		end, ok := textedit.ScalarEnd(a, first.Column-1, first)
 		if !ok {
 			return "", errors.New("WebFetch is not a one-line scalar")
 		}
@@ -59,28 +61,28 @@ func collapseWebPairs(src string, path []string) (string, error) {
 			if first.Line != second.Line {
 				return "", errors.New("web pair spans flow lines; combine it by hand")
 			}
-			endSecond, ok := scalarEnd(a, second.Column-1, second)
+			endSecond, ok := textedit.ScalarEnd(a, second.Column-1, second)
 			if !ok {
 				return "", errors.New("WebSearch is not a one-line scalar")
 			}
-			edits = append(edits, yamlSplice{line: first.Line - 1, start: first.Column - 1, end: endSecond, text: quoteLike(first.Style, "web")})
+			edits = append(edits, textedit.YAMLSplice{Line: first.Line - 1, Start: first.Column - 1, End: endSecond, Text: textedit.QuoteLike(first.Style, "web")})
 		} else {
 			if second.LineComment != "" {
 				return "", errors.New("web pair has a comment; combine it by hand")
 			}
-			edits = append(edits, yamlSplice{line: first.Line - 1, start: first.Column - 1, end: end, text: quoteLike(first.Style, "web")}, yamlSplice{line: second.Line - 1, start: 0, end: len([]rune(lines[second.Line-1])), text: ""})
+			edits = append(edits, textedit.YAMLSplice{Line: first.Line - 1, Start: first.Column - 1, End: end, Text: textedit.QuoteLike(first.Style, "web")}, textedit.YAMLSplice{Line: second.Line - 1, Start: 0, End: len([]rune(lines[second.Line-1])), Text: ""})
 		}
 		i++
 	}
-	slices.SortFunc(edits, func(a, b yamlSplice) int {
-		if a.line != b.line {
-			return b.line - a.line
+	slices.SortFunc(edits, func(a, b textedit.YAMLSplice) int {
+		if a.Line != b.Line {
+			return b.Line - a.Line
 		}
-		return b.start - a.start
+		return b.Start - a.Start
 	})
 	for _, ed := range edits {
-		line := []rune(lines[ed.line])
-		lines[ed.line] = string(line[:ed.start]) + ed.text + string(line[ed.end:])
+		line := []rune(lines[ed.Line])
+		lines[ed.Line] = string(line[:ed.Start]) + ed.Text + string(line[ed.End:])
 	}
 	out := strings.Join(lines, "")
 	var check yaml.Node
