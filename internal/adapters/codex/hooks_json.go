@@ -14,6 +14,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
+func (Adapter) HookPaths() emit.HookPaths {
+	return emit.HookPaths{CommandForm: emit.HookCommandForm{CommandsOnly: true, Windows: emit.HookWindowsShell}}
+}
+
 const defaultHooksFile = ".codex/hooks.json"
 
 func HooksFilePath(cfg *config.Config) string {

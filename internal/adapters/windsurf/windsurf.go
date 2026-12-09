@@ -190,7 +190,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-var hookPaths = emit.HookPaths{ScriptsDir: ".devin/hooks"}
+var hookPaths = emit.HookPaths{
+	ScriptsDir:  ".devin/hooks",
+	CommandForm: emit.HookCommandForm{SkipPrompt: true},
+}
 
 func (Adapter) HookPaths() emit.HookPaths { return hookPaths }
 

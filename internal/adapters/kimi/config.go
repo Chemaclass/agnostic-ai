@@ -13,7 +13,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-var hookPaths = emit.HookPaths{ScriptsDir: ".kimi-code/hooks"}
+var hookPaths = emit.HookPaths{
+	ScriptsDir:  ".kimi-code/hooks",
+	CommandForm: emit.HookCommandForm{Windows: emit.HookWindowsLiteralWithArgs},
+}
 
 func (Adapter) HookPaths() emit.HookPaths { return hookPaths }
 

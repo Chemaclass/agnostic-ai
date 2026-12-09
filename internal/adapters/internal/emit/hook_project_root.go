@@ -177,17 +177,17 @@ func (notes *Notes) ReportHookProjectRoot(target string, hooks []spec.Entry, mod
 	if mode == OnUnsupportedSilent || target == "claude" {
 		return nil
 	}
-	nativeRoot := HookPathsFor(target).ProjectRootVariable
+	paths := HookPathsFor(target)
+	nativeRoot := paths.ProjectRootVariable
 	root := sync.OnceValue(projectHookRoot)
 	if userLevel {
 		root = func() string { return gitHookRoot }
 	}
 	for _, hook := range hooks {
 		metadata := []map[string]any{DiscardNotes.ResolveMeta(hook.Meta, target)}
-		if (target == "gemini" || target == "qwen") && !userLevel {
-			native, _ := hook.Meta["x-"+target].(map[string]any)
-			if raw, exists := native["hooks"]; exists {
-				metadata = HookCommandEntries(raw)
+		if !userLevel {
+			if handlers, exists := paths.CommandForm.nativeHandlers(hook, target); exists {
+				metadata = handlers
 			}
 		}
 		for _, meta := range metadata {
