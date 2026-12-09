@@ -13,6 +13,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // groupedHookEntry is the inner hook object every claude-style grouped
@@ -132,7 +133,7 @@ func marshalImportedHook(doc map[string]any) ([]byte, error) {
 	if reason != "" {
 		return raw, nil
 	}
-	portable, err := rewriteTopLevelYAMLKeys(string(raw), form.rewrites())
+	portable, err := textedit.RewriteTopLevelYAMLKeys(string(raw), form.rewrites())
 	if err != nil {
 		return raw, nil
 	}

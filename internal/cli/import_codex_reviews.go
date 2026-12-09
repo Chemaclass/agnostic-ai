@@ -10,6 +10,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // codexReviewHeadings are the H2 slugs Codex code review reads guidance
@@ -121,7 +122,7 @@ func writeReviewSpec(dstDir, name, scope, body string) (bool, error) {
 	var doc strings.Builder
 	doc.WriteString("---\nname: " + name + "\n")
 	if scope != "" {
-		doc.WriteString(yamlFrontmatterLine("scope", scope))
+		doc.WriteString(textedit.YAMLFrontmatterLine("scope", scope))
 	}
 	doc.WriteString("---\n\n" + strings.Trim(body, "\n") + "\n")
 	if err := importMkdirAll(dstDir, 0o755); err != nil {

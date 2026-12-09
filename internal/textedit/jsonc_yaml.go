@@ -1,4 +1,4 @@
-package cli
+package textedit
 
 import (
 	"bytes"
@@ -11,14 +11,14 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 )
 
-// jsoncObjectToYAML converts a JSON object with comments into a YAML
+// JSONCObjectToYAML converts a JSON object with comments into a YAML
 // mapping node that keeps key order and turns each `//` or `/* */`
 // comment into a YAML comment: a comment on its own lines heads the key
 // or list item after it, and one after a value on the same line trails
 // that value. A comment inside an empty object, or after the last key of
 // the file, becomes a foot comment of the last key; one in an empty
 // object is dropped.
-func jsoncObjectToYAML(data []byte) (*yaml.Node, error) {
+func JSONCObjectToYAML(data []byte) (*yaml.Node, error) {
 	stripped, _ := adapters.StripJSONC(data)
 	var doc map[string]any
 	if err := json.Unmarshal(stripped, &doc); err != nil {

@@ -1,4 +1,4 @@
-package cli
+package textedit
 
 import (
 	"errors"
@@ -11,20 +11,20 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// yamlSequenceRewrite renames the top-level key Key to NewKey, whose
+// YAMLSequenceRewrite renames the top-level key Key to NewKey, whose
 // value is a list, and replaces the items Items holds by index, each in
 // the quote style it had.
-type yamlSequenceRewrite struct {
+type YAMLSequenceRewrite struct {
 	Key, NewKey string
 	Items       map[int]string
 }
 
-// rewriteTopLevelYAMLSequence applies rw to the YAML document src at the
+// RewriteTopLevelYAMLSequence applies rw to the YAML document src at the
 // positions yaml.v3 reports, so comments, key order, quoting, flow or
 // block style, and every other byte stay as written. It fails, writing
 // nothing, on a list item that is not a one-line scalar, and when the
 // result would not decode to the same document apart from the rewrite.
-func rewriteTopLevelYAMLSequence(src string, rw yamlSequenceRewrite) (string, error) {
+func RewriteTopLevelYAMLSequence(src string, rw YAMLSequenceRewrite) (string, error) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal([]byte(src), &doc); err != nil {
 		return "", err
@@ -33,11 +33,11 @@ func rewriteTopLevelYAMLSequence(src string, rw yamlSequenceRewrite) (string, er
 		return "", errors.New("not a block mapping")
 	}
 	mapping := doc.Content[0]
-	key, value := topLevelPair(mapping, rw.Key)
+	key, value := TopLevelPair(mapping, rw.Key)
 	if key == nil {
 		return "", fmt.Errorf("no top-level key %q", rw.Key)
 	}
-	if newKey, _ := topLevelPair(mapping, rw.NewKey); newKey != nil && rw.NewKey != rw.Key {
+	if newKey, _ := TopLevelPair(mapping, rw.NewKey); newKey != nil && rw.NewKey != rw.Key {
 		return "", fmt.Errorf("%s: is already set", rw.NewKey)
 	}
 	if key.Style != 0 || value.Kind != yaml.SequenceNode || value.Anchor != "" || value.Tag != "!!seq" {
@@ -62,11 +62,11 @@ func rewriteTopLevelYAMLSequence(src string, rw yamlSequenceRewrite) (string, er
 		if item.Kind != yaml.ScalarNode || item.Anchor != "" || item.Style&(yaml.LiteralStyle|yaml.FoldedStyle|yaml.TaggedStyle) != 0 {
 			return "", fmt.Errorf("%s: item %d is not a one-line value", rw.Key, i+1)
 		}
-		end, ok := scalarEnd([]rune(lines[item.Line-1]), item.Column-1, item)
+		end, ok := ScalarEnd([]rune(lines[item.Line-1]), item.Column-1, item)
 		if !ok {
 			return "", fmt.Errorf("%s: item %d is not a one-line value", rw.Key, i+1)
 		}
-		edits = append(edits, edit{item.Line, item.Column - 1, end, quoteLike(item.Style, next)})
+		edits = append(edits, edit{item.Line, item.Column - 1, end, QuoteLike(item.Style, next)})
 	}
 	// Right to left, so an edit never moves the columns of the next one.
 	slices.SortFunc(edits, func(a, b edit) int {
@@ -88,7 +88,7 @@ func rewriteTopLevelYAMLSequence(src string, rw yamlSequenceRewrite) (string, er
 
 // sameSequenceApartFrom checks that after decodes to before with only
 // rw applied.
-func sameSequenceApartFrom(before, after string, rw yamlSequenceRewrite) error {
+func sameSequenceApartFrom(before, after string, rw YAMLSequenceRewrite) error {
 	var old, next map[string]any
 	if err := yaml.Unmarshal([]byte(before), &old); err != nil {
 		return err
@@ -114,10 +114,10 @@ func sameSequenceApartFrom(before, after string, rw yamlSequenceRewrite) error {
 	return nil
 }
 
-// rewriteFrontmatter applies rewrite to the YAML frontmatter of the
+// RewriteFrontmatter applies rewrite to the YAML frontmatter of the
 // Markdown document src, found the way the spec loader finds it, and
 // keeps the delimiters and the body byte for byte.
-func rewriteFrontmatter(src string, rewrite func(string) (string, error)) (string, error) {
+func RewriteFrontmatter(src string, rewrite func(string) (string, error)) (string, error) {
 	const delim = "---"
 	// The loader reads a file saved with Windows line endings too.
 	open := delim + "\n"
@@ -139,12 +139,12 @@ func rewriteFrontmatter(src string, rewrite func(string) (string, error)) (strin
 	return open + front + rest[end:], nil
 }
 
-// rewriteYAMLSequenceItems replaces the items of the list at path, a
+// RewriteYAMLSequenceItems replaces the items of the list at path, a
 // chain of block mapping keys from the top, that items holds by index,
 // each in the quote style it had, and leaves every other byte as
 // written. It fails, writing nothing, when the result would not decode
 // to the same document apart from those items.
-func rewriteYAMLSequenceItems(src string, path []string, items map[int]string) (string, error) {
+func RewriteYAMLSequenceItems(src string, path []string, items map[int]string) (string, error) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal([]byte(src), &doc); err != nil {
 		return "", err
@@ -157,7 +157,7 @@ func rewriteYAMLSequenceItems(src string, path []string, items map[int]string) (
 		if node.Kind != yaml.MappingNode || node.Style&yaml.FlowStyle != 0 || node.Anchor != "" {
 			return "", fmt.Errorf("%s: is not in a block mapping", strings.Join(path, "."))
 		}
-		_, value := topLevelPair(node, key)
+		_, value := TopLevelPair(node, key)
 		if value == nil {
 			return "", fmt.Errorf("no key %q", strings.Join(path, "."))
 		}
@@ -180,11 +180,11 @@ func rewriteYAMLSequenceItems(src string, path []string, items map[int]string) (
 		if item.Kind != yaml.ScalarNode || item.Anchor != "" || item.Style&(yaml.LiteralStyle|yaml.FoldedStyle|yaml.TaggedStyle) != 0 {
 			return "", fmt.Errorf("%s: item %d is not a one-line value", strings.Join(path, "."), i+1)
 		}
-		end, ok := scalarEnd([]rune(lines[item.Line-1]), item.Column-1, item)
+		end, ok := ScalarEnd([]rune(lines[item.Line-1]), item.Column-1, item)
 		if !ok {
 			return "", fmt.Errorf("%s: item %d is not a one-line value", strings.Join(path, "."), i+1)
 		}
-		edits = append(edits, edit{item.Line, item.Column - 1, end, quoteLike(item.Style, next)})
+		edits = append(edits, edit{item.Line, item.Column - 1, end, QuoteLike(item.Style, next)})
 	}
 	slices.SortFunc(edits, func(a, b edit) int {
 		if a.line != b.line {

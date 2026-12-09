@@ -3,6 +3,8 @@ package cli
 import (
 	"slices"
 	"strings"
+
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 type tomlPersonalTable struct {
@@ -32,15 +34,15 @@ func restoreTOMLTables(data []byte, table string, originals []tomlPersonalTable)
 				for j, line := range lines {
 					scan[j] = strings.TrimSuffix(line, "\n")
 				}
-				headers, err := scanTOMLHeaders(scan)
+				headers, err := textedit.ScanTOMLHeaders(scan)
 				if err != nil {
 					return nil, err
 				}
 				for _, h := range headers {
-					if h.array || !slices.Equal(h.key, []string{table}) {
+					if h.Array || !slices.Equal(h.Key, []string{table}) {
 						continue
 					}
-					originalHeader := lines[h.line]
+					originalHeader := lines[h.Line]
 					if header == "["+table+"]\n" {
 						header = originalHeader
 					}
@@ -54,7 +56,7 @@ func restoreTOMLTables(data []byte, table string, originals []tomlPersonalTable)
 					if body != "" && !strings.HasSuffix(body, "\n") {
 						body += ending
 					}
-					lines[h.line] = header + body
+					lines[h.Line] = header + body
 					originals[i].Text = strings.Join(lines, "")
 					merged = true
 					break
@@ -82,18 +84,18 @@ func restoreTOMLTables(data []byte, table string, originals []tomlPersonalTable)
 			for i, line := range lines {
 				scan[i] = strings.TrimSuffix(line, "\n")
 			}
-			headers, err := scanTOMLHeaders(scan)
+			headers, err := textedit.ScanTOMLHeaders(scan)
 			if err != nil {
 				return nil, err
 			}
 			occurrence := 0
 			for _, header := range headers {
-				if header.array != original.Array || !slices.Equal(header.key, original.Before) {
+				if header.Array != original.Array || !slices.Equal(header.Key, original.Before) {
 					continue
 				}
 				occurrence++
 				if occurrence == original.Occurrence {
-					position = len(strings.Join(lines[:header.line], ""))
+					position = len(strings.Join(lines[:header.Line], ""))
 					break
 				}
 			}
@@ -127,18 +129,18 @@ func tomlPersonalSpan(data []byte, key, format string) (int, int, bool) {
 			return 0, 0, false
 		}
 		table, member := key[:at], key[at+1:]
-		headers, err := scanTOMLHeaders(scan)
+		headers, err := textedit.ScanTOMLHeaders(scan)
 		if err != nil {
 			return 0, 0, false
 		}
 		found := false
 		for i, header := range headers {
-			if !slices.Equal(header.key, strings.Split(table, ".")) {
+			if !slices.Equal(header.Key, strings.Split(table, ".")) {
 				continue
 			}
-			start, found = header.line+1, true
+			start, found = header.Line+1, true
 			if i+1 < len(headers) {
-				end = headers[i+1].line
+				end = headers[i+1].Line
 			}
 			break
 		}
@@ -147,7 +149,7 @@ func tomlPersonalSpan(data []byte, key, format string) (int, int, bool) {
 		}
 		key = member
 	}
-	keys, _, err := scanTOMLRoot(scan[start:end])
+	keys, _, err := textedit.ScanTOMLRoot(scan[start:end])
 	if err != nil {
 		return 0, 0, false
 	}
@@ -155,8 +157,8 @@ func tomlPersonalSpan(data []byte, key, format string) (int, int, bool) {
 	if !found {
 		return 0, 0, false
 	}
-	end = start + location.end + 1
-	start += location.start
+	end = start + location.End + 1
+	start += location.Start
 	offset := 0
 	if bom {
 		offset = len("\xef\xbb\xbf")
@@ -168,7 +170,7 @@ func restoreTOMLAssignment(original, current, key string, previous any) string {
 	if at := strings.LastIndexByte(key, '.'); at >= 0 {
 		key = key[at+1:]
 	}
-	expected, err := editTOMLRoot("", []byte(original), []string{key}, map[string]any{key: previous}, nil)
+	expected, err := textedit.EditTOMLRoot("", []byte(original), []string{key}, map[string]any{key: previous}, nil)
 	if current == original || err == nil && current == string(expected) {
 		return original
 	}

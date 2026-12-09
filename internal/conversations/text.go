@@ -501,7 +501,7 @@ func matching(list []Conversation, words []string) []Conversation {
 // searchText is the text a search reads of a row: the given title,
 // prompt and reply, and the row's folder, branch, tool and app.
 func searchText(c Conversation, title, prompt, reply string) string {
-	return strings.Join([]string{title, c.Folder, c.Branch, prompt, reply, toolLabels[c.Tool], string(c.App)}, "\n")
+	return strings.Join([]string{title, c.Folder, c.Branch, prompt, reply, c.Tool.Label(), string(c.App)}, "\n")
 }
 
 // typedShell is a command typed with Claude Code's ! prefix, which the

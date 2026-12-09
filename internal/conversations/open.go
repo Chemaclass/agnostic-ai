@@ -251,7 +251,7 @@ func openRoute(ctx context.Context, c Conversation, processes Processes, launche
 		}
 		return resumeTerminal(ctx, c, launcher)
 	default:
-		return OpenReply{Message: fmt.Sprintf("No way to open a %s conversation here.", toolLabels[c.Tool])}
+		return OpenReply{Message: fmt.Sprintf("No way to open a %s conversation here.", c.Tool.Label())}
 	}
 }
 

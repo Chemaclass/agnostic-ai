@@ -12,6 +12,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // importedNestedClaudeFile is a nested CLAUDE.md whose text a rule now
@@ -247,10 +248,10 @@ func writeRuleMeta(path, name, description string, globs []string, body string) 
 	}
 	fm := "---\nname: " + name + "\n"
 	if description != "" {
-		fm += yamlFrontmatterLine("description", description)
+		fm += textedit.YAMLFrontmatterLine("description", description)
 	}
 	if len(globs) != 0 {
-		fm += yamlInlineRuleGlobs(globs)
+		fm += textedit.YAMLInlineRuleGlobs(globs)
 	}
 	fm += "---\n\n"
 	if err := importWriteMarkdownCarrying(path, []byte(fm+body+"\n"), 0o644, importCarrying([]string{"name", "description", "globs"})); err != nil {

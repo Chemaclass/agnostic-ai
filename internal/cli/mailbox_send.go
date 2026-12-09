@@ -102,7 +102,7 @@ func readMailboxPayload(in io.Reader) ([]byte, error) {
 	if stdinIsTerminal(in) {
 		return nil, errors.New("no message: pass one JSON object on standard input")
 	}
-	raw, err := io.ReadAll(io.LimitReader(in, maxMailboxRequestBytes+1))
+	raw, err := io.ReadAll(io.LimitReader(in, mailbox.MaxRequestBytes+1))
 	if err != nil {
 		return nil, fmt.Errorf("read the message: %w", err)
 	}
@@ -110,10 +110,10 @@ func readMailboxPayload(in io.Reader) ([]byte, error) {
 }
 
 func parseMailboxPayload(ctx context.Context, agent mailboxAgent, raw []byte) (mailbox.SendRequest, *mailbox.Refusal) {
-	if len(raw) > maxMailboxRequestBytes {
+	if len(raw) > mailbox.MaxRequestBytes {
 		return mailbox.SendRequest{}, mailbox.NewRefusal("size")
 	}
-	fields := mailboxFields(raw)
+	fields := mailbox.Fields(raw)
 	if fields == nil {
 		// Still a format refusal, so the audit counts it as before.
 		if len(bytes.TrimSpace(raw)) == 0 {
@@ -124,7 +124,7 @@ func parseMailboxPayload(ctx context.Context, agent mailboxAgent, raw []byte) (m
 			Next: `Pass one JSON object, such as {"to": "codex:<session ID>", "type": "question", "body": "..."}.`,
 		}
 	}
-	if !mailboxKeysAllowed(fields, "to", "thread", "type", "body", "refs", "gives", "model") {
+	if !mailbox.KeysAllowed(fields, "to", "thread", "type", "body", "refs", "gives", "model") {
 		return mailbox.SendRequest{}, &mailbox.Refusal{
 			Guard: "format", Reason: "A message takes one JSON object with to or thread, type, body, refs, gives and model, each once.",
 			Next: "Remove the other fields. The mailbox sets the sender, state, number and times.",
@@ -134,7 +134,7 @@ func parseMailboxPayload(ctx context.Context, agent mailboxAgent, raw []byte) (m
 		return mailbox.SendRequest{Type: mailbox.ReviewRequest}, mailbox.NewRefusal("echo")
 	}
 	var payload mailboxAgentPayload
-	if err := decodeStrictJSON(bytes.NewReader(raw), &payload); err != nil || malformedMailboxGives(fields) {
+	if err := decodeStrictJSON(bytes.NewReader(raw), &payload); err != nil || mailbox.MalformedGives(fields) {
 		return mailbox.SendRequest{}, mailbox.NewRefusal("format")
 	}
 	req := mailbox.SendRequest{Type: payload.Type, Body: payload.Body, Thread: payload.Thread, Gives: payload.Gives, Model: payload.Model}
@@ -164,28 +164,17 @@ func parseMailboxPayload(ctx context.Context, agent mailboxAgent, raw []byte) (m
 }
 
 // mailboxAgentEcho refuses text or unknown keys on a review request, which carries Git refs only.
-func mailboxAgentEcho(fields []mailboxField) bool {
-	if !hasMailboxKind(fields, mailbox.ReviewRequest) {
+func mailboxAgentEcho(fields []mailbox.Field) bool {
+	if !mailbox.HasKind(fields, mailbox.ReviewRequest) {
 		return false
 	}
 	for _, field := range fields {
-		switch field.key {
+		switch field.Key {
 		case "body":
 			return true
 		case "refs":
-			if nested := mailboxFields(field.raw); nested != nil &&
-				!mailboxKeysAllowed(nested, "worktree", "base", "commit", "paths", "branch", "uncommitted") {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func malformedMailboxGives(fields []mailboxField) bool {
-	for _, field := range fields {
-		if field.key == "gives" {
-			if nested := mailboxFields(field.raw); nested != nil && !mailboxKeysAllowed(nested, "worktree", "paths") {
+			if nested := mailbox.Fields(field.Raw); nested != nil &&
+				!mailbox.KeysAllowed(nested, "worktree", "base", "commit", "paths", "branch", "uncommitted") {
 				return true
 			}
 		}
@@ -202,7 +191,7 @@ func (a mailboxAgent) send(ctx context.Context, out io.Writer, req mailbox.SendR
 	if refused := mailbox.ValidateSend(a.me, req); refused != nil {
 		return a.refuse(ctx, req, refused)
 	}
-	_, to, refused := mailboxParticipants(ctx, a.scanner, conversations.ScanOptions{}, a.me, req.To, req.Thread)
+	_, to, refused := mailbox.Participants(ctx, a.scanner, conversations.ScanOptions{}, a.me, req.To, req.Thread)
 	if refused != nil {
 		return a.refuse(ctx, req, refused)
 	}

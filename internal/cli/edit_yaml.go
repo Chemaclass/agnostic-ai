@@ -11,6 +11,8 @@ import (
 	"unicode"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // yamlDocument parses data into a document whose root is a mapping and
@@ -85,7 +87,7 @@ func yamlScalarSpan(data []byte, node *yaml.Node) (int, int, error) {
 	if at := strings.IndexByte(line, '\n'); at >= 0 {
 		line = line[:at]
 	}
-	end, ok := scalarEnd([]rune(line), 0, node)
+	end, ok := textedit.ScalarEnd([]rune(line), 0, node)
 	if !ok {
 		return 0, 0, errors.New("the value is not a one-line scalar")
 	}
@@ -281,7 +283,7 @@ func boolAtYAML(node *yaml.Node, parts []string) (*yaml.Node, error) {
 			return nil, fmt.Errorf("%s is not a field of the file", strings.Join(parts, "."))
 		}
 		var err error
-		node, err = onlyValue(node, part)
+		node, err = textedit.OnlyValue(node, part)
 		if err != nil {
 			return nil, err
 		}
@@ -475,7 +477,7 @@ func setListMember(data []byte, key, name string, enabled bool) ([]byte, error) 
 	}
 	out := spliceEditYAML(data, lineStart, lineEnd, replacement)
 	if len(list.Content) == 1 {
-		keyNode, _ := topLevelPair(mapping, key)
+		keyNode, _ := textedit.TopLevelPair(mapping, key)
 		at, err := yamlNodeOffset(out, keyNode)
 		if err != nil {
 			return nil, err

@@ -1,4 +1,4 @@
-package cli
+package textedit
 
 import (
 	"errors"
@@ -12,31 +12,31 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// yamlValueEdit changes the value of Key in the top-level mapping Field.
+// YAMLValueEdit changes the value of Key in the top-level mapping Field.
 // A non-empty Tag goes in front of the value; otherwise Value replaces
 // it, in the quote style the old value used. Was, when set, is the value
 // the edit was planned for: a file that holds another one by now fails
 // with errYAMLValueChanged.
-type yamlValueEdit struct {
+type YAMLValueEdit struct {
 	Field, Key, Tag, Value string
 	Was                    *string
 }
 
-var errYAMLValueChanged = errors.New("changed since it was loaded; run migrate again")
+var ErrYAMLValueChanged = errors.New("changed since it was loaded; run migrate again")
 
-type yamlSplice struct {
-	line, start, end int
-	text             string
+type YAMLSplice struct {
+	Line, Start, End int
+	Text             string
 }
 
-// editNestedYAMLValues applies edits to the YAML document src at the
+// EditNestedYAMLValues applies edits to the YAML document src at the
 // positions yaml.v3 reports, so comments, key order, quoting, and every
 // other byte stay as written. It fails, writing nothing, on a value that
 // is not an untagged string of its own, a replaced value that is not on
 // one line, and a result that does not decode to the same document and
 // tags apart from the edits. Errors name the field and key, never the
 // value.
-func editNestedYAMLValues(src string, edits []yamlValueEdit) (string, error) {
+func EditNestedYAMLValues(src string, edits []YAMLValueEdit) (string, error) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal([]byte(src), &doc); err != nil {
 		return "", err
@@ -45,16 +45,16 @@ func editNestedYAMLValues(src string, edits []yamlValueEdit) (string, error) {
 		return "", errors.New("not a mapping")
 	}
 	lines := strings.SplitAfter(src, "\n")
-	var splices []yamlSplice
+	var splices []YAMLSplice
 	for _, ed := range edits {
-		values, err := onlyValue(doc.Content[0], ed.Field)
+		values, err := OnlyValue(doc.Content[0], ed.Field)
 		if err != nil {
 			return "", err
 		}
 		if values.Kind != yaml.MappingNode {
 			return "", fmt.Errorf("%s: is not a mapping", ed.Field)
 		}
-		value, err := onlyValue(values, ed.Key)
+		value, err := OnlyValue(values, ed.Key)
 		if err != nil {
 			return "", fmt.Errorf("%s %w", ed.Field, err)
 		}
@@ -62,7 +62,7 @@ func editNestedYAMLValues(src string, edits []yamlValueEdit) (string, error) {
 			return "", fmt.Errorf("%s %s: is not an untagged string", ed.Field, ed.Key)
 		}
 		if ed.Was != nil && value.Value != *ed.Was {
-			return "", fmt.Errorf("%s %s: %w", ed.Field, ed.Key, errYAMLValueChanged)
+			return "", fmt.Errorf("%s %s: %w", ed.Field, ed.Key, ErrYAMLValueChanged)
 		}
 		line := []rune(lines[value.Line-1])
 		start := value.Column - 1
@@ -70,29 +70,29 @@ func editNestedYAMLValues(src string, edits []yamlValueEdit) (string, error) {
 			return "", fmt.Errorf("%s %s: is not where the parser put it", ed.Field, ed.Key)
 		}
 		if ed.Tag != "" {
-			splices = append(splices, yamlSplice{line: value.Line - 1, start: start, end: start, text: ed.Tag + " "})
+			splices = append(splices, YAMLSplice{Line: value.Line - 1, Start: start, End: start, Text: ed.Tag + " "})
 			continue
 		}
-		end, ok := scalarEnd(line, start, value)
+		end, ok := ScalarEnd(line, start, value)
 		if !ok {
 			return "", fmt.Errorf("%s %s: is not a one-line value", ed.Field, ed.Key)
 		}
-		text := quoteLike(value.Style, ed.Value)
+		text := QuoteLike(value.Style, ed.Value)
 		// A plain scalar in a flow mapping cannot hold `{` or `}`.
 		if value.Style == 0 && values.Style&yaml.FlowStyle != 0 {
 			text = strconv.Quote(ed.Value)
 		}
-		splices = append(splices, yamlSplice{line: value.Line - 1, start: start, end: end, text: text})
+		splices = append(splices, YAMLSplice{Line: value.Line - 1, Start: start, End: end, Text: text})
 	}
-	slices.SortFunc(splices, func(a, b yamlSplice) int {
-		if a.line != b.line {
-			return b.line - a.line
+	slices.SortFunc(splices, func(a, b YAMLSplice) int {
+		if a.Line != b.Line {
+			return b.Line - a.Line
 		}
-		return b.start - a.start
+		return b.Start - a.Start
 	})
 	for _, s := range splices {
-		line := []rune(lines[s.line])
-		lines[s.line] = string(line[:s.start]) + s.text + string(line[s.end:])
+		line := []rune(lines[s.Line])
+		lines[s.Line] = string(line[:s.Start]) + s.Text + string(line[s.End:])
 	}
 	out := strings.Join(lines, "")
 	if err := sameApartFromValues(src, out, edits); err != nil {
@@ -101,9 +101,9 @@ func editNestedYAMLValues(src string, edits []yamlValueEdit) (string, error) {
 	return out, nil
 }
 
-// onlyValue returns the value of key in mapping, failing when key is
+// OnlyValue returns the value of key in mapping, failing when key is
 // missing or set more than once.
-func onlyValue(mapping *yaml.Node, key string) (*yaml.Node, error) {
+func OnlyValue(mapping *yaml.Node, key string) (*yaml.Node, error) {
 	var value *yaml.Node
 	for i := 0; i+1 < len(mapping.Content); i += 2 {
 		if mapping.Content[i].Value != key {
@@ -123,7 +123,7 @@ func onlyValue(mapping *yaml.Node, key string) (*yaml.Node, error) {
 // sameApartFromValues checks that after decodes to before with only the
 // edits applied, and that every nested value but the tagged ones keeps
 // its tag.
-func sameApartFromValues(before, after string, edits []yamlValueEdit) error {
+func sameApartFromValues(before, after string, edits []YAMLValueEdit) error {
 	var old, next map[string]any
 	if err := yaml.Unmarshal([]byte(before), &old); err != nil {
 		return err

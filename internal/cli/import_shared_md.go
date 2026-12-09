@@ -12,6 +12,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/markdown"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // reduceToGeneratedRules returns the inner content of the sync-generated
@@ -358,7 +359,7 @@ func writeAgentMD(path, name, description, body string) error {
 	var sb strings.Builder
 	sb.WriteString("---\nname: " + name + "\n")
 	if description != "" {
-		sb.WriteString(yamlFrontmatterLine("description", description))
+		sb.WriteString(textedit.YAMLFrontmatterLine("description", description))
 	}
 	sb.WriteString("---\n\n")
 	sb.WriteString(strings.TrimRight(body, "\n"))

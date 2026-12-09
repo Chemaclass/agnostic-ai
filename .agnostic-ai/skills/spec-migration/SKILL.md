@@ -29,7 +29,7 @@ While the project is 0.x, a breaking release is a minor release whose CHANGELOG 
 2. **Old form keeps working until its removal release.** That release replaces it with an error that names the migration to run with the last version that has it. The migration and its fixture stay until then.
 3. **Safe to run twice, and stateless.** A migration detects its own old form. Running it twice changes nothing. The release it records is metadata only.
 4. **Map one to one or skip.** Entries that do not map stay as written with a one-line reason that `migrate` reports. A spec that sets both the old and the new form is a skip, never a merge.
-5. **Touch only what you own.** Edit through the shared editor in `internal/cli/migrate_yaml.go`: `rewriteTopLevelYAMLKeys` for a YAML spec, `rewriteFrontmatterKeys` for Markdown frontmatter. Comments, key order, quoting, and bodies stay as written. The registry writes atomically and keeps the file mode.
+5. **Touch only what you own.** Use `textedit.RewriteTopLevelYAMLKeys` for a YAML spec or `textedit.RewriteFrontmatterKeys` for Markdown frontmatter. Both live in `internal/textedit/migrate_yaml.go`. Comments, key order, quoting, and bodies stay as written. The registry writes atomically and keeps the file mode.
 6. **Never expose a secret.** Diffs, skip reasons, and errors show values of `env`, `headers`, URLs, and args as references or `<redacted>`; `redactMigrationLines` does this for every migration. A migration never turns a reference into a literal and never moves a value into another file or into the user source.
 7. **Stay inside the spec roots.** The registry resolves each change's real path. A file outside the permitted roots becomes a skip. Packs are excluded even when stored inside the project; a pack entry or symlink into a pack becomes a skip naming that pack. Skip a pack layer's entry in `Plan` with `packSkip`.
 8. **Import writes the new form.** A project that starts after the change never needs the migration.
@@ -47,4 +47,4 @@ While the project is 0.x, a breaking release is a minor release whose CHANGELOG 
 
 ## When the editor falls short
 
-The shared editor renames a top-level key and sets a one-line scalar value. A migration that needs more, such as rewriting a list, extends the editor in `migrate_yaml.go` with a test that keeps every other byte, rather than editing text by hand in `Plan`.
+The shared editor renames a top-level key and sets a one-line scalar value. For a larger rewrite, such as a list, extend the editor in `internal/textedit/` and test that it keeps every other byte.

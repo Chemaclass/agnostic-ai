@@ -60,7 +60,7 @@ func (h *conversationsHandler) readMailboxClaims(w http.ResponseWriter, r *http.
 		claim.Stale = claimOwnerGone(read, claim.Owner)
 	}
 	worktree := ""
-	if row := read.Rows[ref]; canUseMailbox(row) {
+	if row := read.Rows[ref]; mailbox.CanUse(row) {
 		worktree, _ = mailbox.ResolveClaimWorktree(ctx, row.Folder)
 	}
 	writeEditJSON(w, http.StatusOK, struct {
@@ -98,7 +98,7 @@ func (h *conversationsHandler) mailboxClaimRoute(release bool) mailboxAction {
 			err = store.Release(ctx, req.Ref, req.Gives)
 		default:
 			row, found := h.scanner.Find(ctx, req.Tool, req.ID, h.scanOptions(""))
-			if !found || !canUseMailbox(row) {
+			if !found || !mailbox.CanUse(row) {
 				writeMailboxError(w, mailbox.NewRefusal("unknown-session"))
 				return
 			}
@@ -156,37 +156,28 @@ func (h *conversationsHandler) answerMailboxHandoff(w http.ResponseWriter, r *ht
 
 func readMailboxFields(w http.ResponseWriter, r *http.Request, dst any, keys ...string) *mailbox.Refusal {
 	var raw json.RawMessage
-	if err := decodeOneJSON(w, r, maxMailboxRequestBytes, &raw); err != nil {
+	if err := decodeOneJSON(w, r, mailbox.MaxRequestBytes, &raw); err != nil {
 		return mailboxBodyRefusal(err)
 	}
-	if !mailboxKeysAllowed(mailboxFields(raw), keys...) || decodeStrictJSON(bytes.NewReader(raw), dst) != nil {
+	if !mailbox.KeysAllowed(mailbox.Fields(raw), keys...) || decodeStrictJSON(bytes.NewReader(raw), dst) != nil {
 		return mailbox.NewRefusal("format")
 	}
 	return nil
 }
 
-func malformedMailboxHandoff(fields []mailboxField) bool {
-	if !hasMailboxKind(fields, mailbox.Handoff) {
+func malformedMailboxHandoff(fields []mailbox.Field) bool {
+	if !mailbox.HasKind(fields, mailbox.Handoff) {
 		return false
 	}
-	if !mailboxKeysAllowed(fields, "from", "to", "type", "body", "thread", "gives") {
+	if !mailbox.KeysAllowed(fields, "from", "to", "type", "body", "thread", "gives") {
 		return true
 	}
 	for _, field := range fields {
-		nested := mailboxFields(field.raw)
-		if nested == nil {
-			continue
-		}
-		switch field.key {
-		case "from", "to":
-			if !mailboxKeysAllowed(nested, "tool", "id") {
-				return true
-			}
-		case "gives":
-			if !mailboxKeysAllowed(nested, "worktree", "paths") {
+		if field.Key == "from" || field.Key == "to" {
+			if nested := mailbox.Fields(field.Raw); nested != nil && !mailbox.KeysAllowed(nested, "tool", "id") {
 				return true
 			}
 		}
 	}
-	return false
+	return mailbox.MalformedGives(fields)
 }

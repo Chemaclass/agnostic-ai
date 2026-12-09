@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // Only inserted separator bytes and a hash of their predecessor are recorded.
@@ -48,7 +50,7 @@ func scanTOMLArrayWithIdentity(path string, data []byte, parent string, want map
 	for i, line := range lines {
 		offset[i+1] = offset[i] + len(line)
 	}
-	headers, err := scanTOMLHeaders(lines)
+	headers, err := textedit.ScanTOMLHeaders(lines)
 	if err != nil {
 		return nil, false, fmt.Errorf("%s: %w", path, err)
 	}
@@ -63,11 +65,11 @@ func scanTOMLArrayWithIdentity(path string, data []byte, parent string, want map
 	}
 
 	for h, header := range headers {
-		if len(header.key) == 0 || header.key[0] != parent {
+		if len(header.Key) == 0 || header.Key[0] != parent {
 			continue
 		}
-		if len(header.key) == 1 {
-			if !header.array {
+		if len(header.Key) == 1 {
+			if !header.Array {
 				return nil, false, fmt.Errorf("%s: use [[%s]] for native entries", path, parent)
 			}
 			index++
@@ -80,10 +82,10 @@ func scanTOMLArrayWithIdentity(path string, data []byte, parent string, want map
 		}
 		next := len(lines)
 		if h+1 < len(headers) {
-			next = headers[h+1].line
+			next = headers[h+1].Line
 		}
 		end := next
-		for end > header.line+1 {
+		for end > header.Line+1 {
 			trim := strings.TrimSpace(lines[end-1])
 			if trim != "" && !strings.HasPrefix(trim, "#") {
 				break
@@ -95,7 +97,7 @@ func scanTOMLArrayWithIdentity(path string, data []byte, parent string, want map
 		}
 		name := names[index]
 		r := out[name]
-		r.spans = append(r.spans, tomlArraySpan{offset[header.line], offset[end]})
+		r.spans = append(r.spans, tomlArraySpan{offset[header.Line], offset[end]})
 		out[name] = r
 	}
 	return out, index+1 != len(records), nil
