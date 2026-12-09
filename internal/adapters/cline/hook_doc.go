@@ -6,6 +6,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/hookrun"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -31,4 +32,18 @@ func HookScript(h spec.Entry) string {
 		commands[i] = hookCommand{command: emit.WrapPortableHook(h, target, emit.ShellHookCommand(cmd, target, h.Meta)), tools: h.FilteredTools(target)}
 	}
 	return hookScript(commands)
+}
+
+func (Adapter) HooksFile(cfg *config.Config, _, event string) string {
+	return HookScriptPath(cfg, event)
+}
+
+func (Adapter) HookRunHandlers(cfg *config.Config, h spec.Entry, _ *emit.Notes) ([]hookrun.Handler, error) {
+	// The script for h alone. Sync joins every spec on this event.
+	event, _ := h.Meta["event"].(string)
+	path, script := HookScriptPath(cfg, event), HookScript(h)
+	if path == "" || script == "" {
+		return nil, nil
+	}
+	return []hookrun.Handler{{Command: filepath.ToSlash(path), Script: script}}, nil
 }

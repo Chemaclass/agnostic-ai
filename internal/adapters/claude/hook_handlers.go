@@ -3,10 +3,12 @@ package claude
 import (
 	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claudehooks"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/hookrun"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -136,4 +138,16 @@ func onFailure(meta map[string]any) string {
 	native, _ := emit.CustomTargetMeta(meta, target)
 	value, _ := native["onFailure"].(string)
 	return value
+}
+
+func (Adapter) HooksFile(cfg *config.Config, _, _ string) string {
+	return SettingsFilePath(cfg)
+}
+
+func (Adapter) HookRunHandlers(_ *config.Config, h spec.Entry, _ *emit.Notes) ([]hookrun.Handler, error) {
+	var out []hookrun.Handler
+	for _, c := range CommandHandlers(h) {
+		out = append(out, hookrun.Handler{Command: c.Command, Args: c.Args, Shell: c.Shell, If: c.If, Timeout: time.Duration(c.Timeout) * time.Second, FailClosed: c.OnFailure == "block"})
+	}
+	return out, nil
 }

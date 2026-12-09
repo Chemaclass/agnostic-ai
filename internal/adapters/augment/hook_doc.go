@@ -22,3 +22,11 @@ func HookDoc(h spec.Entry, notes *emit.Notes) ([]byte, error) {
 	}
 	return json.Marshal(map[string]any{hooksKey: block})
 }
+
+func (Adapter) HooksFile(cfg *config.Config, _, _ string) string {
+	return SettingsFilePath(cfg)
+}
+
+func (Adapter) HookRunDocument(_ *config.Config, h spec.Entry, notes *emit.Notes) ([]byte, error) {
+	return HookDoc(h, notes)
+}

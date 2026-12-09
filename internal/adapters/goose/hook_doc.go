@@ -60,3 +60,11 @@ func UserPluginManifest(root string) ([]byte, error) {
 	}
 	return append(body, '\n'), nil
 }
+
+func (Adapter) HooksFile(cfg *config.Config, _, _ string) string {
+	return HooksFilePath(cfg)
+}
+
+func (Adapter) HookRunDocument(cfg *config.Config, h spec.Entry, notes *emit.Notes) ([]byte, error) {
+	return HookDoc(cfg, h, notes)
+}

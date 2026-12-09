@@ -5,9 +5,11 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/hookrun"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -100,4 +102,16 @@ func validateHooks(hooks []spec.Entry, prompts bool) error {
 		}
 	}
 	return nil
+}
+
+func (Adapter) HooksFile(cfg *config.Config, _, _ string) string {
+	return settingsFilePath(cfg)
+}
+
+func (Adapter) HookRunHandlers(cfg *config.Config, h spec.Entry, _ *emit.Notes) ([]hookrun.Handler, error) {
+	var out []hookrun.Handler
+	for _, c := range HookCommands(cfg, h) {
+		out = append(out, hookrun.Handler{Command: c.Command, Timeout: time.Duration(c.Timeout) * time.Second})
+	}
+	return out, nil
 }
