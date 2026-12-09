@@ -98,12 +98,9 @@ func TestMergeTOMLFile_RemovesOldStampFromRecordedNativeFile(t *testing.T) {
 	if err := os.WriteFile(path, []byte(WithHeader("model = 'manual'\n", FormatTOML)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	previousRecorded, previousCreated := PriorMergedRecorded, PriorMergedCreated
-	PriorMergedRecorded = func(string) bool { return true }
-	PriorMergedCreated = func(string) bool { return false }
-	t.Cleanup(func() { PriorMergedRecorded, PriorMergedCreated = previousRecorded, previousCreated })
 	var warnings strings.Builder
 	sess := NewSession(NewNotes(&warnings))
+	sess.SetPriorLedger(PriorLedgerFuncs{Recorded: func(string) bool { return true }})
 	if err := sess.MergeTOMLFile(path, []TOMLValue{{Path: []string{"plugins", "enabled"}, Value: true}}, false); err != nil {
 		t.Fatal(err)
 	}
@@ -169,9 +166,8 @@ func TestMergeTOMLFile_ReturnsNativePermissionErrors(t *testing.T) {
 
 func mergeTOMLList(t *testing.T, items []string, prior []MergedKey) []MergedKey {
 	t.Helper()
-	PriorMergedKeys = func(string) []MergedKey { return prior }
-	t.Cleanup(func() { PriorMergedKeys = nil })
 	sess := NewSession()
+	sess.SetPriorLedger(PriorLedgerFuncs{Keys: func(string) []MergedKey { return prior }})
 	sess.StartDetailedRecording()
 	var values []TOMLValue
 	if len(items) > 0 {

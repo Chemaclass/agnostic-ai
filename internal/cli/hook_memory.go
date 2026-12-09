@@ -85,7 +85,7 @@ func memoryHookIndexesForTarget(root, target string) (indexes, scopes []memoryIn
 	if err == nil && target == "claude" {
 		cfg, configErr := config.Load(root)
 		if configErr == nil {
-			dir, nativeErr := adapters.NativePersonalMemoryDirFor("claude", cfg, root)
+			dir, nativeErr := adapters.NativePersonalMemoryDirFor(newProjectSession(), "claude", cfg, root)
 			if nativeErr != nil {
 				err = nativeErr
 			} else if dir != "" {

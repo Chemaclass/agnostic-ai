@@ -92,7 +92,7 @@ func captureBuiltinMergedRelease(path string, ownership mergedOutput) ([]byte, b
 	if ownership.Unrecorded {
 		return nil, false, fmt.Errorf("%s: merged ownership is unrecorded; use CLI sync", path)
 	}
-	sess := adapters.NewSession()
+	sess := newProjectSession()
 	sess.StartCapture()
 	result, _, err := sess.ReleaseMerged(path, ownership.Keys, ownership.Created, false, false)
 	writes := sess.StopCapture()

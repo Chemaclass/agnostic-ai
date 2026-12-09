@@ -190,7 +190,7 @@ func repoMemoryHome() (string, error) {
 // the checkout index, one in a repo store, or one an earlier sync
 // claimed there. It is the entry an earlier sync added before
 // memory.personal, the gitignore setup, or the home folder changed.
-func WithoutStalePersonalIndexes(path string, list, current []string) []string {
+func (s *Session) WithoutStalePersonalIndexes(path string, list, current []string) []string {
 	// An earlier sync may have written the store through the symlink.
 	var prefixes []string
 	if stores, err := repoMemoryStores(); err == nil {
@@ -205,7 +205,7 @@ func WithoutStalePersonalIndexes(path string, list, current []string) []string {
 	// A store under a home folder sync no longer uses matches no prefix,
 	// so the claim and the store folder named after this repository
 	// identify it. An older release left the latter unclaimed.
-	claimed := PriorClaimedItems(path, []string{"instructions"})
+	claimed := s.PriorClaimedItems(path, []string{"instructions"})
 	var ownStores []string
 	for _, entry := range current {
 		if inStores(entry) {

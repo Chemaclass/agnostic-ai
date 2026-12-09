@@ -126,7 +126,7 @@ func traceFile(input string, cfg *config.Config, b spec.Bundle, projectRoot stri
 	// Silence per-adapter capability warnings during the multi-adapter
 	// capture sweep below.
 
-	if err := adapters.ValidateScopedRules(cfg, b, cfg.Targets); err != nil {
+	if err := adapters.ValidateScopedRules(cfg, b, cfg.Targets, projectLedger{}); err != nil {
 		return whyOutput{}, err
 	}
 	target, hit, sameName, err := findEmittingAdapter(rel, resolved, b, cfg)

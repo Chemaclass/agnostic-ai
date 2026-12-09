@@ -36,7 +36,7 @@ type targetRender struct {
 func newTargetRenders(cfg *config.Config, b spec.Bundle, collectors ...*adapters.Notes) *targetRenders {
 	base := *cfg
 	base.Targets = nil
-	return &targetRenders{base: base, b: b, sess: adapters.NewSession(collectors...), renders: map[string]targetRender{}}
+	return &targetRenders{base: base, b: b, sess: newProjectSession(collectors...), renders: map[string]targetRender{}}
 }
 
 // capture returns the adapter's render under cfg and leaves its notes in
@@ -82,7 +82,7 @@ func (r *targetRenders) captureSession(quiet bool) *adapters.Session {
 	if quiet {
 		notes = adapters.NewNotes(io.Discard)
 	}
-	return adapters.NewSession(notes)
+	return newProjectSession(notes)
 }
 
 // runConfig reports whether cfg matches the run's config apart from its

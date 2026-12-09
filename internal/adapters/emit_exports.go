@@ -63,17 +63,11 @@ type MergedKey = emit.MergedKey
 // ParsesMerged mirrors emit.ParsesMerged.
 func ParsesMerged(path string) bool { return emit.ParsesMerged(path) }
 
-// SetPriorMergedKeys tells the merge writers where to find the values
-// the last sync recorded for a merged file.
-func SetPriorMergedKeys(prior func(path string) []MergedKey) { emit.PriorMergedKeys = prior }
+// PriorLedger supplies ownership recorded by the last sync.
+type PriorLedger = emit.PriorLedger
 
-// SetPriorMergedCreated tells the merge writers whether the last sync
-// created a merged file, rather than merging into one that was there.
-func SetPriorMergedCreated(prior func(path string) bool) { emit.PriorMergedCreated = prior }
-
-// SetPriorMergedRecorded tells the merge writers whether the last sync
-// recorded a file as a merged write.
-func SetPriorMergedRecorded(prior func(path string) bool) { emit.PriorMergedRecorded = prior }
+// PriorLedgerFuncs supplies the ownership lookups for a PriorLedger.
+type PriorLedgerFuncs = emit.PriorLedgerFuncs
 
 // Session mirrors emit.Session so the cli and cmd layers — which cannot
 // import the internal emit tree — can construct one emission session per
@@ -383,10 +377,6 @@ func PortableHookWrapperScript(hooks []spec.Entry, target, dir string) (HookScri
 func EntrySourcePath(e spec.Entry) string {
 	return emit.EntrySourcePath(e)
 }
-
-// SetPriorOutputSum tells the merge writers where to find the sum the
-// last sync recorded for a file it wrote whole.
-func SetPriorOutputSum(prior func(path string) string) { emit.PriorOutputSum = prior }
 
 // CommandFieldDroppers returns the targets whose command file has no
 // place for field, so sync writes the command there without it.

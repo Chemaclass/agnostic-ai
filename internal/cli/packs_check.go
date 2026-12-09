@@ -267,7 +267,7 @@ func renderPackCheck(pack spec.Bundle, missing []spec.MCPCommandCandidateIssue, 
 			case !slices.Contains(a.Capabilities(), entry.Kind):
 				item.Reason = fmt.Sprintf("%s has no native %s support", target, entry.Kind)
 			default:
-				files, notes, omitted, err := captureEntry(a, cfg, target, entry)
+				files, notes, omitted, err := captureEntry(a, cfg, target, entry, projectLedger{})
 				switch {
 				case err != nil:
 					item.Reason = show("cannot render: " + err.Error())

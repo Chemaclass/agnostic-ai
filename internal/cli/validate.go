@@ -455,7 +455,7 @@ func syncRejections(scope checkScope) map[kindName][]string {
 		if !builtin {
 			continue
 		}
-		handed, err := adapters.HandedBundle(a, scope.bundle, scope.cfg)
+		handed, err := adapters.HandedBundle(a, scope.bundle, scope.cfg, projectLedger{})
 		if err != nil {
 			// sync fails on this target anyway; judge what it scoped.
 			handed = scope.bundle.For(target)

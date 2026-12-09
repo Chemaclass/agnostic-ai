@@ -898,7 +898,7 @@ func (v *importToolView) render(a adapters.Adapter, b spec.Bundle) (map[string]s
 	if issues := b.ResolveMCPCommandCandidates(v.mcpRoot); len(issues) > 0 {
 		return nil, fmt.Errorf("%s: %s", issues[0].Path, issues[0].Message)
 	}
-	captured, err := captureAdapterFiles(adapters.NewPredictingSession(), a, b, v.cfg)
+	captured, err := captureAdapterFiles(newProjectPredictingSession(), a, b, v.cfg)
 	if err != nil {
 		return nil, err
 	}

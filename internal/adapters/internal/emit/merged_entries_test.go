@@ -50,9 +50,8 @@ func TestMergeJSONEntries_UsesPriorClaims(t *testing.T) {
 			if err := os.WriteFile(path, []byte(tc.before), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			PriorMergedKeys = func(string) []MergedKey { return tc.prior }
-			defer func() { PriorMergedKeys = nil }()
 			sess := NewSession()
+			sess.SetPriorLedger(PriorLedgerFuncs{Keys: func(string) []MergedKey { return tc.prior }})
 			sess.StartDetailedRecording()
 			err := sess.MergeJSONFile(path, map[string]any{"mcpServers": MergeJSONEntries(map[string]any{"gh": map[string]any{"command": "npx"}})}, false)
 			writes := sess.StopDetailedRecording()

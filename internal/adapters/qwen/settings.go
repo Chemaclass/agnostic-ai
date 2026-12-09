@@ -113,7 +113,7 @@ func mergeMCPExclusions(sess *emit.Session, keys map[string]any, path string, dr
 		return
 	}
 	existing, _ := sess.ExistingJSONObject(path, "mcp", dryRun)["excluded"].([]any)
-	merged, claims := emit.MergeOwnedLists(path, []string{"mcp"}, map[string][]any{"excluded": existing}, map[string][]any{"excluded": planned})
+	merged, claims := sess.MergeOwnedLists(path, []string{"mcp"}, map[string][]any{"excluded": existing}, map[string][]any{"excluded": planned})
 	switch {
 	case len(merged["excluded"]) == 0:
 		mcp["excluded"] = emit.RemoveJSONKey

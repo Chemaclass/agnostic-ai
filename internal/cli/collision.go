@@ -78,14 +78,14 @@ type renderedCollisions struct {
 
 func (found renderedCollisions) notePlannedReaders(renders *targetRenders, cfg *config.Config, targets []string) {
 	files := runWrittenFiles(targets, found.runFiles, found.written, found.winners)
-	noteRunReaders(renders.sess.Notes(), cfg.WithAdditionalTargets(targets...), renders.b, targets, files)
+	noteRunReaders(renders.sess, cfg.WithAdditionalTargets(targets...), renders.b, targets, files)
 }
 
 func findRenderedCollisions(renders *targetRenders, cfg *config.Config, targets []string, root string, backups map[string]string) (found renderedCollisions, err error) {
 	b := renders.b
 	notes := renders.sess.Notes()
 	cfg = cfg.WithAdditionalTargets(targets...)
-	if err := adapters.ValidateScopedRules(cfg, b, targets); err != nil {
+	if err := adapters.ValidateScopedRules(cfg, b, targets, projectLedger{}); err != nil {
 		return found, err
 	}
 	readers := append(append([]string(nil), cfg.Targets...), targets...)

@@ -139,7 +139,7 @@ func hookList(v any) []any {
 
 func mergeManagedList(sess *emit.Session, path, parent, event string, groups []any, dryRun bool) any {
 	existing := sess.ExistingJSONObject(path, parent, dryRun)
-	prior := emit.PriorClaimedItems(path, []string{parent, event})
+	prior := sess.PriorClaimedItems(path, []string{parent, event})
 	kept := []any{}
 	for _, g := range hookList(existing[event]) {
 		raw, _ := json.Marshal(g)

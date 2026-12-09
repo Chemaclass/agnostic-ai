@@ -46,7 +46,7 @@ func PluginRootOf(path string, components map[string]bool) string {
 func WritePluginManifests(sess *Session, roots []string, dryRun bool) error {
 	for _, root := range sortedPluginRoots(roots) {
 		path := filepath.Join(root, "plugin.json")
-		if PriorOutputSum == nil || PriorOutputSum(path) == "" {
+		if sess.prior().OutputSum(path) == "" {
 			if _, err := os.Lstat(path); err == nil {
 				sess.Notes().Project(filepath.ToSlash(path) + ": kept existing plugin manifest because sync did not write it")
 				continue

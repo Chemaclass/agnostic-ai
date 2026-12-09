@@ -790,7 +790,7 @@ func plannedOutputs(outputs ...runOutput) (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	sess := adapters.NewSession(out.notes)
+	sess := newProjectSession(out.notes)
 	filesByPath := map[string]string{}
 	add := func(files []adapters.CapturedFile) {
 		for _, f := range files {

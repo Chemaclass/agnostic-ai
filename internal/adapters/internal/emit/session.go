@@ -88,6 +88,7 @@ type Session struct {
 	// nil records into the package buffers. Set at construction only.
 	notes      *Notes
 	entryNotes *entryNotes
+	ledger     atomic.Pointer[PriorLedger]
 	mu         sync.Mutex
 	capturing  bool
 	// writesOnly skips tree sweeps during capture, for callers that

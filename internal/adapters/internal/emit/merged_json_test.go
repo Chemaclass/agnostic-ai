@@ -147,11 +147,10 @@ func TestMergeJSONFileNested_MovesAWholeClaimToTheChildren(t *testing.T) {
 			if err := os.WriteFile(path, []byte(tc.onDisk), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			PriorMergedKeys = func(string) []MergedKey {
-				return []MergedKey{{Path: []string{"permission"}, Sum: jsonValueSum(json.RawMessage(`{"read":"allow"}`))}}
-			}
-			defer func() { PriorMergedKeys = nil }()
 			sess := NewSession()
+			sess.SetPriorLedger(PriorLedgerFuncs{Keys: func(string) []MergedKey {
+				return []MergedKey{{Path: []string{"permission"}, Sum: jsonValueSum(json.RawMessage(`{"read":"allow"}`))}}
+			}})
 			if got := sess.ClaimsUnchangedValue(path, false, "permission"); got == tc.kept {
 				t.Errorf("ClaimsUnchangedValue = %v", got)
 			}
@@ -337,11 +336,10 @@ func TestMergeJSONFileNested_RemovingANestedEntryReleasesItAndEmptiedObjects(t *
 			if err := os.WriteFile(path, []byte(tc.onDisk), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			PriorMergedKeys = func(string) []MergedKey {
-				return []MergedKey{{Path: []string{"sandbox", "filesystem", "allowWrite"}, Items: []string{ContentSum(`"/store"`)}}}
-			}
-			defer func() { PriorMergedKeys = nil }()
 			sess := NewSession()
+			sess.SetPriorLedger(PriorLedgerFuncs{Keys: func(string) []MergedKey {
+				return []MergedKey{{Path: []string{"sandbox", "filesystem", "allowWrite"}, Items: []string{ContentSum(`"/store"`)}}}
+			}})
 			sess.StartDetailedRecording()
 			err := sess.MergeJSONFileNested(path, map[string]any{
 				"sandbox": map[string]any{"filesystem": NestedJSONObject(map[string]any{"allowWrite": RemoveJSONKey})},

@@ -16,7 +16,7 @@ import (
 // sync records them. Returns the number of files written or removed.
 func fixDrift(reports []driftReport, backup bool, outputs ...runOutput) (int, error) {
 	out := selectOutput(outputs)
-	sess := adapters.NewSession(out.notes)
+	sess := newProjectSession(out.notes)
 	if backup {
 		sess.SetBackup(true)
 		defer sess.SetBackup(false)
@@ -26,7 +26,7 @@ func fixDrift(reports []driftReport, backup bool, outputs ...runOutput) (int, er
 	// them up; they go through a session without the guard.
 	prior := readStateFile(".")
 	editGuardFor(false, prior).apply(sess)
-	merged := adapters.NewSession(out.notes)
+	merged := newProjectSession(out.notes)
 	if backup {
 		merged.SetBackup(true)
 		defer merged.SetBackup(false)

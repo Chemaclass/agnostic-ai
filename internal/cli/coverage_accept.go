@@ -109,7 +109,7 @@ func matchCoverageAccept(cfg *config.Config, b spec.Bundle, targets []string) co
 	notes := adapters.NewNotes(io.Discard)
 	view := *cfg
 	view.OnUnsupported = "warn"
-	sess := adapters.NewSession(notes)
+	sess := newProjectSession(notes)
 	for _, t := range targets {
 		adapter, err := adapters.Resolve(t)
 		if err == nil {

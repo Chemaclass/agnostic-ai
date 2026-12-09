@@ -145,7 +145,7 @@ func syncBackupPaths(cfg *config.Config, b spec.Bundle) ([]string, error) {
 		seen[bak] = true
 		out = append(out, bak)
 	}
-	sess := adapters.NewPredictingSession()
+	sess := newProjectPredictingSession()
 	for _, t := range cfg.Targets {
 		adapter, err := adapters.Resolve(t)
 		if err != nil {

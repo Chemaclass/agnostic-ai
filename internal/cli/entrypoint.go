@@ -723,7 +723,7 @@ func warnOnHandAuthoredEntryPoint(path, captured string, out runOutput) {
 // previewAgnosticBody is the body resolveAgnosticBody returns, without
 // seeding a missing AGNOSTIC_AI.md.
 func previewAgnosticBody() (string, error) {
-	preview := adapters.NewPredictingSession()
+	preview := newProjectPredictingSession()
 	preview.StartCapture()
 	defer preview.StopCapture()
 	return resolveAgnosticBody(preview, false)
@@ -766,7 +766,7 @@ func memoryBlockFor(cfg *config.Config, path string, readers []string) (string, 
 	if !slices.Contains(cfg.Builtins, memoryBuiltin) || len(readers) == 0 || !pathSupportsFileImports(readers) {
 		return "", nil
 	}
-	native, err := claude.AutoMemoryLoadsPersonalIndex(cfg)
+	native, err := claude.AutoMemoryLoadsPersonalIndex(newProjectSession(), cfg)
 	if err != nil {
 		return "", err
 	}
@@ -842,7 +842,8 @@ func renderContextInstructions(cfg *config.Config, readers []string, text string
 //
 // Both read files, not settings: a configured path the run renders
 // nothing for, such as a rules-file with no rules, is not written.
-func noteRunReaders(notes *adapters.Notes, cfg *config.Config, b spec.Bundle, run []string, files []entryPointFile) {
+func noteRunReaders(sess *adapters.Session, cfg *config.Config, b spec.Bundle, run []string, files []entryPointFile) {
+	notes := sess.Notes()
 	written := func(path string) int {
 		if path == "" || cfg.IsUnmanaged(path) {
 			return -1
@@ -862,7 +863,7 @@ func noteRunReaders(notes *adapters.Notes, cfg *config.Config, b spec.Bundle, ru
 		return err == nil
 	}
 	if (written(vscodeCopilotInstructions) >= 0 || written("AGENTS.md") >= 0) &&
-		existsAfter(vscodeCopilotInstructions) && existsAfter("AGENTS.md") && vscodeReadsRootAgents(cfg, run) {
+		existsAfter(vscodeCopilotInstructions) && existsAfter("AGENTS.md") && vscodeReadsRootAgents(sess, cfg, run) {
 		noteVSCodeReadsBoth(notes)
 	}
 }
@@ -904,9 +905,9 @@ func runWrittenFiles(run []string, runFiles []entryPointFile, written map[string
 
 // vscodeReadsRootAgents reports whether VS Code chat loads the root
 // AGENTS.md after a run of targets. Only a run with Copilot sets the key.
-func vscodeReadsRootAgents(cfg *config.Config, run []string) bool {
+func vscodeReadsRootAgents(sess *adapters.Session, cfg *config.Config, run []string) bool {
 	if slices.Contains(run, "copilot") {
-		return adapters.VSCodeReadsRootAgents(cfg)
+		return adapters.VSCodeReadsRootAgents(sess, cfg)
 	}
 	return adapters.VSCodeReadsRootAgentsNow(cfg)
 }

@@ -174,7 +174,7 @@ func lintBudgetFindings(scope checkScope) ([]lintFinding, error) {
 // projectSessionLoads measures each configured target from the
 // entry-point files sync writes, so the count is the file's own.
 func projectSessionLoads(cfg *config.Config, support kindSupport, b spec.Bundle) ([]sessionLoad, error) {
-	sess := adapters.NewPredictingSession()
+	sess := newProjectPredictingSession()
 	sess.StartCapture()
 	body, err := resolveAgnosticBody(sess, false)
 	sess.StopCapture()

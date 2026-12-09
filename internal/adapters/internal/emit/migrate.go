@@ -185,7 +185,7 @@ func (s *Session) mergeJSONFile(path string, keys map[string]any, nested map[str
 		if kind == claimRetire {
 			// A value no spec produces that sync wrote and the user has
 			// not edited since goes in this write, not a later one.
-			if claim, ok := priorClaim(priorMergedKeys(path), []string{k}); ok && claim.Items == nil && claim.Sum == follows {
+			if claim, ok := priorClaim(s.prior().MergedKeys(path), []string{k}); ok && claim.Items == nil && claim.Sum == follows {
 				doc.Delete(k)
 				released = append(released, []string{k})
 				continue
@@ -247,14 +247,14 @@ func (s *Session) mergeJSONFile(path string, keys map[string]any, nested map[str
 			// child, so the claims move to the children. The old value
 			// goes first while nobody has edited it, as it would if no
 			// spec wrote the key any more; an edited one stays.
-			if prior, ok := priorClaim(priorMergedKeys(path), []string{k}); ok && prior.Items == nil {
+			if prior, ok := priorClaim(s.prior().MergedKeys(path), []string{k}); ok && prior.Items == nil {
 				released = append(released, []string{k})
-				if raw, found := doc.Get(k); found && unchangedSince(priorMergedKeys(path), []string{k}, raw) {
+				if raw, found := doc.Get(k); found && unchangedSince(s.prior().MergedKeys(path), []string{k}, raw) {
 					doc.Delete(k)
 				}
 			}
 			children := make(map[string]any, len(incoming))
-			priorKeys := priorMergedKeys(path)
+			priorKeys := s.prior().MergedKeys(path)
 			_, wholeClaim := priorClaim(priorKeys, []string{k})
 			for child, raw := range incoming {
 				if inner, ok := raw.(nestedJSONObject); ok {

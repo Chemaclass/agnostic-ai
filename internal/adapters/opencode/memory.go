@@ -112,7 +112,7 @@ func mergeExternalDirectories(sess *emit.Session, keys map[string]any, settings 
 				if err := rules.Set(pattern, action); err != nil {
 					return false, err
 				}
-				if action == "allow" && slices.Contains(emit.PriorClaimedEntries(path, []string{permissionKey, externalDirectoryKey}), pattern) {
+				if action == "allow" && slices.Contains(sess.PriorClaimedEntries(path, []string{permissionKey, externalDirectoryKey}), pattern) {
 					carried = append(carried, pattern)
 				}
 			}
@@ -154,7 +154,7 @@ func mergeExternalDirectories(sess *emit.Session, keys map[string]any, settings 
 // reports false when there is no store entry to write.
 func userDirectoryRules(sess *emit.Session, path string, patterns, kept []string, dryRun bool) (any, bool, error) {
 	// A refused store entry sync wrote itself stays sync's while it is unchanged.
-	claimed := emit.PriorClaimedEntries(path, []string{permissionKey, externalDirectoryKey})
+	claimed := sess.PriorClaimedEntries(path, []string{permissionKey, externalDirectoryKey})
 	for _, pattern := range kept {
 		if slices.Contains(claimed, pattern) && !slices.Contains(patterns, pattern) {
 			patterns = append(slices.Clone(patterns), pattern)
@@ -178,7 +178,7 @@ func userDirectoryRules(sess *emit.Session, path string, patterns, kept []string
 			}
 		}
 	}
-	prior := emit.PriorClaimedEntries(path, keyPath)
+	prior := sess.PriorClaimedEntries(path, keyPath)
 	for _, pattern := range prior {
 		if isAllow(rules, pattern) && !slices.Contains(patterns, pattern) {
 			rules.Delete(pattern)

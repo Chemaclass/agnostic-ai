@@ -137,7 +137,7 @@ func explainFileScope(input, target string, cfg *config.Config, b spec.Bundle, p
 		return explainFileOutput{}, notATargetError(target, cfg.Targets)
 	}
 
-	if err := adapters.ValidateScopedRules(cfg, b, cfg.Targets); err != nil {
+	if err := adapters.ValidateScopedRules(cfg, b, cfg.Targets, projectLedger{}); err != nil {
 		return explainFileOutput{}, err
 	}
 	docs, err := plannedInstructionDocs(cfg, b, func(p string) bool {
@@ -249,7 +249,7 @@ func plannedInstructionDocs(cfg *config.Config, b spec.Bundle, accept func(strin
 		d.Writers = append(d.Writers, writer)
 	}
 
-	sess := adapters.NewPredictingSession()
+	sess := newProjectPredictingSession()
 	sess.StartCapture()
 	body, err := resolveAgnosticBody(sess, false)
 	sess.StopCapture()

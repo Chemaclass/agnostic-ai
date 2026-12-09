@@ -46,7 +46,7 @@ func collectReferenceFindings(targets []string, outputs ...runOutput) (findings 
 		targets = cfg.Targets
 	}
 
-	sess := adapters.NewPredictingSession()
+	sess := newProjectPredictingSession()
 	for _, t := range targets {
 		adapter, err := adapters.Resolve(t)
 		if err != nil {

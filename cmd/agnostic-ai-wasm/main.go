@@ -84,7 +84,7 @@ func render(_ js.Value, args []js.Value) any {
 		return jsError(fmt.Errorf("%s", issues[0].Message))
 	}
 	cfg := defaultPlaygroundConfig(targets)
-	if err := adapters.ValidateScopedRules(cfg, bundle, targets); err != nil {
+	if err := adapters.ValidateScopedRules(cfg, bundle, targets, nil); err != nil {
 		return jsError(err)
 	}
 

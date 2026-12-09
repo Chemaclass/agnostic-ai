@@ -103,7 +103,7 @@ func sharedOnlyKinds(cfg *config.Config, b spec.Bundle) map[string][]string {
 		return nil
 	}
 	shared := map[string][]string{}
-	sess := adapters.NewPredictingSession()
+	sess := newProjectPredictingSession()
 	for _, t := range cfg.Targets {
 		kinds := cfg.Gitignore.CommitKinds(t)
 		adapter, err := adapters.Resolve(t)
