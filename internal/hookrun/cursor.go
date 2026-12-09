@@ -444,3 +444,12 @@ func Assumptions(target, goos string, h Handler) ([]Assumption, string) {
 	}
 	return out, ""
 }
+
+var cursorRules = targetRules{
+	name:    "cursor",
+	payload: payloadRules{build: buildCursor, raw: cursorRawPayload},
+	runtime: runtimeRules{
+		timeout: cursorAssumedTimeout,
+		argv:    shArgv,
+	},
+}

@@ -26,21 +26,6 @@ import (
 
 type builder func(event, matcher, root string, in Input) (Payload, error)
 
-var otherBuilders = map[string]builder{
-	"trae":        buildTrae,
-	"openhands":   buildOpenHands,
-	"goose":       buildGoose,
-	"augment":     buildAugment,
-	"cursor":      buildCursor,
-	"factory":     buildFactory,
-	"copilot":     buildCopilot,
-	"qoder":       buildQoder,
-	"antigravity": buildAntigravity,
-	"cline":       buildCline,
-	"kiro":        buildKiro,
-	"windsurf":    buildWindsurf,
-}
-
 func absPath(root, path string) string {
 	if filepath.IsAbs(path) {
 		return path
@@ -134,6 +119,10 @@ func buildOpenHands(event, matcher, root string, in Input) (Payload, error) {
 		return Payload{}, err
 	}
 	return marshal(p, doc)
+}
+
+func openHandsToolMatches(matcher, value string) (bool, error) {
+	return openHandsMatches(matcher, value)
 }
 
 var regexMeta = "|.*+?[]()^$\\"

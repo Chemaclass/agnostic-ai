@@ -273,3 +273,12 @@ func windsurfAddsContext(event string, r Result) bool {
 	}
 	return windsurfEventOutput(event, r).AdditionalContext != ""
 }
+
+var windsurfRules = targetRules{
+	name:    "windsurf",
+	payload: payloadRules{build: buildWindsurf, raw: windsurfRawPayload},
+	runtime: runtimeRules{
+		timeout: windsurfAssumedTimeout,
+		argv:    shArgv,
+	},
+}

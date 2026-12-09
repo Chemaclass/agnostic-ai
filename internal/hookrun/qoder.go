@@ -300,3 +300,12 @@ func QoderHandlers(body []byte, event string) ([]Handler, error) {
 	}
 	return out, nil
 }
+
+var qoderRules = targetRules{
+	name:    "qoder",
+	payload: payloadRules{build: buildQoder, unbuilt: qoderUndecided, rawFields: map[string]rawMatchField{"SessionStart": {name: "source"}}},
+	runtime: runtimeRules{
+		timeout: qoderDefaultTimeout,
+		argv:    qoderShellArgv,
+	},
+}

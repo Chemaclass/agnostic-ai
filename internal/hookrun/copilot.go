@@ -532,3 +532,12 @@ func CopilotDir(root string, h Handler) string {
 	}
 	return absPath(root, h.Cwd)
 }
+
+var copilotRules = targetRules{
+	name:    "copilot",
+	payload: payloadRules{build: buildCopilot, raw: copilotRawPayload},
+	runtime: runtimeRules{
+		timeout: copilotDefaultTimeout,
+		argv:    copilotArgv,
+	},
+}

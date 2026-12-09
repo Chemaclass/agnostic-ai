@@ -8,78 +8,75 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"time"
 )
 
-// otherDefaultTimeouts are the documented defaults: Trae 30 seconds,
-// OpenHands 60, Goose 30, Augment 60000 milliseconds, Factory 60, Qoder
-// CLI 600, Antigravity 30, Kiro 60, and Cline 120 from its source. Cursor's and Devin
-// CLI's are assumed.
-var otherDefaultTimeouts = map[string]time.Duration{
-	"codebuddy":   60 * time.Second,
-	"trae":        30 * time.Second,
-	"openhands":   60 * time.Second,
-	"goose":       30 * time.Second,
-	"augment":     60 * time.Second,
-	"cursor":      cursorAssumedTimeout,
-	"factory":     factoryDefaultTimeout,
-	"copilot":     copilotDefaultTimeout,
-	"qoder":       qoderDefaultTimeout,
-	"antigravity": antigravityDefaultTimeout,
-	"cline":       clineTimeout,
-	"kiro":        kiroDefaultTimeout,
-	"windsurf":    windsurfAssumedTimeout,
+func otherArgv(target, goos string, h Handler) ([]string, bool) {
+	argv := rulesFor(target).runtime.argv
+	if argv == nil {
+		return nil, false
+	}
+	return argv(goos, h), true
 }
 
-// otherArgv is how each target starts a command: Trae in Bash, or
-// PowerShell on Windows; OpenHands through Python's shell=True, which is
-// /bin/sh or cmd.exe; Goose with `sh -c` everywhere; Augment as Auggie
-// 1.x does: a command with args runs with no shell (by extension on
-// Windows), and one without args runs in the system shell.
-func otherArgv(target, goos string, h Handler) ([]string, bool) {
-	switch target {
-	case "codebuddy":
-		if goos == "windows" {
-			if bash := gitBash(); bash != "" {
-				return []string{bash, "-c", h.Command}, true
-			}
-			return []string{"bash", "-c", h.Command}, true
-		}
-		shell := os.Getenv("SHELL")
-		if shell == "" {
-			shell = "/bin/sh"
-		}
-		return []string{shell, "-c", h.Command}, true
-	case "trae":
-		if goos == "windows" {
-			return []string{"powershell.exe", "-NoProfile", "-Command", h.Command}, true
-		}
-		return []string{"bash", "-c", h.Command}, true
-	case "openhands":
-		if goos == "windows" {
-			return []string{"cmd.exe", "/c", h.Command}, true
-		}
-		return []string{"/bin/sh", "-c", h.Command}, true
-	case "goose":
-		return []string{"sh", "-c", h.Command}, true
-	case "cursor", "factory", "antigravity", "kiro", "windsurf":
-		// Assumed; see Assumptions.
-		return []string{"sh", "-c", h.Command}, true
-	case "copilot":
-		if h.Exec {
-			return append([]string{h.Command}, h.Args...), true
-		}
-		// Assumed; see Assumptions.
-		return []string{"sh", "-c", h.Command}, true
-	case "qoder":
-		return qoderArgv(h), true
-	case "cline":
-		// bash -c with $0 as the script path runs it as `bash <file>` does, minus BASH_SOURCE, and needs no temp file.
-		return []string{"bash", "-c", h.Script, h.Command}, true
-	case "augment":
-		return augmentArgv(goos, h), true
+func geminiArgv(goos string, h Handler) []string {
+	if goos == "windows" {
+		// shell-utils.ts falls back to Windows PowerShell, and hookRunner.ts appends the exit code check.
+		return []string{"powershell.exe", "-NoProfile", "-NonInteractive", "-Command", h.Command + "; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }"}
 	}
-	return nil, false
+	return []string{"bash", "-c", h.Command}
+}
+
+func codexArgv(goos string, h Handler) []string {
+	if goos == "windows" {
+		return []string{"powershell.exe", "-NoProfile", "-Command", h.CommandWindows}
+	}
+	return shArgv(goos, h)
+}
+
+func codeBuddyArgv(goos string, h Handler) []string {
+	if goos == "windows" {
+		if bash := gitBash(); bash != "" {
+			return []string{bash, "-c", h.Command}
+		}
+		return []string{"bash", "-c", h.Command}
+	}
+	shell := os.Getenv("SHELL")
+	if shell == "" {
+		shell = "/bin/sh"
+	}
+	return []string{shell, "-c", h.Command}
+}
+
+func traeArgv(goos string, h Handler) []string {
+	if goos == "windows" {
+		return []string{"powershell.exe", "-NoProfile", "-Command", h.Command}
+	}
+	return []string{"bash", "-c", h.Command}
+}
+
+func openHandsArgv(goos string, h Handler) []string {
+	if goos == "windows" {
+		return []string{"cmd.exe", "/c", h.Command}
+	}
+	return []string{"/bin/sh", "-c", h.Command}
+}
+
+func shArgv(_ string, h Handler) []string {
+	return []string{"sh", "-c", h.Command}
+}
+
+func copilotArgv(goos string, h Handler) []string {
+	if h.Exec {
+		return append([]string{h.Command}, h.Args...)
+	}
+	return shArgv(goos, h)
+}
+
+func qoderShellArgv(_ string, h Handler) []string { return qoderArgv(h) }
+
+func clineArgv(_ string, h Handler) []string {
+	// Use the script path as $0 without creating a temporary file.
+	return []string{"bash", "-c", h.Script, h.Command}
 }
 
 func augmentArgv(goos string, h Handler) []string {

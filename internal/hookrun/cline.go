@@ -345,3 +345,12 @@ func clineDrift(body []byte, event string, handlers []Handler) []HandlerDrift {
 	}
 	return drift
 }
+
+var clineRules = targetRules{
+	name:    "cline",
+	payload: payloadRules{build: buildCline, raw: matchClineRawPayload, unbuilt: clineInert},
+	runtime: runtimeRules{
+		timeout: clineTimeout,
+		argv:    clineArgv,
+	},
+}
