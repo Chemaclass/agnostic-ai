@@ -197,7 +197,7 @@
     "src/styles/tokens.test.ts": "01f232165f87c9188925afcc37d808f0b36d4ed633e13ea7af3d1a66eda17a42",
     "src/styles/tools.css": "0b0cd82e4001fe35812dfe262a7468f43e54734354dbf86d1baf86735e61c647",
     "src/vite-env.d.ts": "fcd8a55282e43505f71ffc988bd13f76075931d341ae48581f765a60ed1346b5",
-    "tsconfig.json": "b47b3c0567744f2ca6e35ab10b4434ac0821b4dee4bb603356c52769534e07f4",
+    "tsconfig.json": "b3d66c0422702256c3099e5a1a28b9b563a06386a9ea3e1a4545f52303231575",
     "vite.config.ts": "13b79b3f5c516d369e706d5e9eb4edb90eaed93260f4bfeb8d46771b1e806bb2"
   },
   "files": {
