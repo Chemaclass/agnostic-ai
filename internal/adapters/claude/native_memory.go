@@ -11,7 +11,6 @@ import (
 	"unicode/utf16"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
-	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
 
 // NativeMemoryDir returns the auto memory store Claude Code uses for the
@@ -20,6 +19,10 @@ import (
 // <config>/projects/<key>/memory, which every worktree of a repository
 // shares (code.claude.com/docs/en/memory#storage-location).
 func (Adapter) NativeMemoryDir(root string) (string, error) {
+	return nativeMemoryDir(nil, root)
+}
+
+func nativeMemoryDir(sess *emit.Session, root string) (string, error) {
 	configDir := os.Getenv("CLAUDE_CONFIG_DIR")
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -37,7 +40,7 @@ func (Adapter) NativeMemoryDir(root string) (string, error) {
 		return dir, nil
 	}
 	if key == "" {
-		key = projectKey(memoryProjectRoot(root))
+		key = projectKey(memoryProjectRoot(sess, root))
 	}
 	return filepath.Join(configDir, "projects", key, "memory"), nil
 }
@@ -76,9 +79,9 @@ func projectDirName(name string) string {
 // memoryProjectRoot returns the folder Claude Code keys auto memory on:
 // the main worktree of the repository at root, the Git folder itself for a
 // bare repository, or root outside Git.
-func memoryProjectRoot(root string) string {
+func memoryProjectRoot(sess *emit.Session, root string) string {
 	abs := canonicalPath(root)
-	common, err := gitPath(abs, "--git-common-dir")
+	common, err := gitPath(sess, abs, "--git-common-dir")
 	if err != nil {
 		return abs
 	}
@@ -90,8 +93,8 @@ func memoryProjectRoot(root string) string {
 
 // gitPath returns the absolute path `git rev-parse` prints for flag in the
 // checkout at dir, with symlinks resolved.
-func gitPath(dir, flag string) (string, error) {
-	layout, err := gitquery.LayoutAt(dir)
+func gitPath(sess *emit.Session, dir, flag string) (string, error) {
+	layout, err := sess.ProjectFileAccess().Git.LayoutAt(dir)
 	if err != nil {
 		return "", err
 	}
@@ -104,12 +107,12 @@ func gitPath(dir, flag string) (string, error) {
 // inLinkedWorktree reports whether root is a worktree Git added beside the
 // main checkout. Claude Code reads the main checkout's settings there, so
 // its own store already follows the main checkout's personal store.
-func inLinkedWorktree(root string) bool {
-	gitDir, err := gitPath(root, "--git-dir")
+func inLinkedWorktree(sess *emit.Session, root string) bool {
+	gitDir, err := gitPath(sess, root, "--git-dir")
 	if err != nil {
 		return false
 	}
-	common, err := gitPath(root, "--git-common-dir")
+	common, err := gitPath(sess, root, "--git-common-dir")
 	return err == nil && gitDir != common
 }
 

@@ -168,7 +168,8 @@ type Session struct {
 	committedSum func(path string) string
 	// projectRoot, when set, bounds every absolute path the session
 	// writes or removes (see SetProjectRoot).
-	projectRoot string
+	projectRoot       string
+	projectFileAccess projectfs.Access
 }
 
 // SetProjectRoot makes the session refuse an absolute path outside root.
@@ -176,6 +177,15 @@ type Session struct {
 // cloned repository commits. User-level sync leaves it unset, since it writes
 // tool folders under the user's home.
 func (s *Session) SetProjectRoot(root string) { s.projectRoot = root }
+
+func (s *Session) SetProjectFileAccess(files projectfs.Access) { s.projectFileAccess = files }
+
+func (s *Session) ProjectFileAccess() projectfs.Access {
+	if s == nil {
+		return projectfs.Access{}
+	}
+	return s.projectFileAccess
+}
 
 // checkProjectPath refuses a path that climbs above the project, lies in
 // its .git folder, or, with a project root set, resolves outside it, and

@@ -306,8 +306,12 @@ func (p importPreview) overwrites() []importPreviewEntry {
 // working directory: the source base and every configured source
 // directory, each in both forms specPathForms gives.
 func importSpecDirs(root string) []string {
+	return importSpecDirsWithAccess(root, projectfs.Access{})
+}
+
+func importSpecDirsWithAccess(root string, files projectfs.Access) []string {
 	paths := []string{filepath.Join(root, config.SourceBaseDir)}
-	if cfg, err := config.Load(root); err == nil {
+	if cfg, _, err := config.LoadWithAccess(root, files); err == nil {
 		for _, d := range sourceDirsByKind(cfg.Sources) {
 			switch {
 			case d == "":
@@ -569,9 +573,13 @@ func runGuardedImport(overwrite bool, remedy func(sources []string) string, run 
 }
 
 func runGuardedImportWithRequirements(overwrite bool, remedy func(sources []string) string, run func() error, requirements requirementOptions, outputs ...runOutput) error {
+	return runGuardedImportWithAccess(overwrite, remedy, run, requirements, projectfs.Access{}, outputs...)
+}
+
+func runGuardedImportWithAccess(overwrite bool, remedy func(sources []string) string, run func() error, requirements requirementOptions, files projectfs.Access, outputs ...runOutput) error {
 	rec := &importRecorder{}
 	txn := &importTransaction{requirements: requirements, files: map[string]*savedImportFile{}}
-	specDirs := importSpecDirs(".")
+	specDirs := importSpecDirsWithAccess(".", files)
 	sums := readStateFile(".").SpecFileSums
 	// A preview writes an outside source folder's specs into its copy.
 	for path, sum := range maps.Clone(sums) {
@@ -613,7 +621,7 @@ func runGuardedImportWithRequirements(overwrite bool, remedy func(sources []stri
 		// an interrupt waits on it to roll the run back.
 		var toolFiles map[string]map[string]string
 		if runErr == nil {
-			toolFiles = importedToolFilesOf(".", rec.order)
+			toolFiles = importedToolFilesOf(".", rec.order, files)
 		}
 		txn.mu.Lock()
 		defer txn.mu.Unlock()

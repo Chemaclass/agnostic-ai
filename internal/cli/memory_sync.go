@@ -12,6 +12,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // runMemorySeeds copies, for each seed an adapter queued this sync, the
@@ -51,6 +52,10 @@ func hasMarkdownFile(dir string) bool {
 }
 
 func preparePersonalMemorySync(root string, cfg *config.Config, outputs ...runOutput) {
+	preparePersonalMemorySyncWithAccess(root, cfg, projectfs.Access{}, outputs...)
+}
+
+func preparePersonalMemorySyncWithAccess(root string, cfg *config.Config, files projectfs.Access, outputs ...runOutput) {
 	notes := selectOutput(outputs).Notes
 	if !slices.Contains(cfg.Builtins, "memory") {
 		return
@@ -69,7 +74,8 @@ func preparePersonalMemorySync(root string, cfg *config.Config, outputs ...runOu
 			}
 		}
 	}
-	repo, err := adapters.PersonalMemoryDir(&config.Config{Memory: config.MemoryConfig{Personal: config.PersonalMemoryRepo}}, root)
+	sess := newProjectSessionWithAccess(files)
+	repo, err := sess.PersonalMemoryDir(&config.Config{Memory: config.MemoryConfig{Personal: config.PersonalMemoryRepo}}, root)
 	if err != nil {
 		return
 	}

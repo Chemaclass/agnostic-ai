@@ -17,6 +17,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
@@ -75,6 +76,10 @@ const (
 // name declared by two files keeps only one of the two labels, since a
 // spec name is unique across the bundle.
 func importFromKiro(root string, cfg *config.Config) error {
+	return importFromKiroWithAccess(root, cfg, projectfs.Access{})
+}
+
+func importFromKiroWithAccess(root string, cfg *config.Config, files projectfs.Access) error {
 	src := cfg.Sources
 	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.MCPs, src.Commands); err != nil {
 		return err
@@ -113,7 +118,7 @@ func importFromKiro(root string, cfg *config.Config) error {
 	if err != nil {
 		return err
 	}
-	if _, err := mirrorMainFile(root, kiroMainFile); err != nil {
+	if _, err := mirrorMainFileWithAccess(root, kiroMainFile, files); err != nil {
 		return err
 	}
 	printImportSummary(importKindCounts{spec.KindRule: c.rules, spec.KindAgent: c.agents + agents, spec.KindSkill: c.skills + skills, spec.KindHook: hooks, spec.KindMCP: mcps, spec.KindCommand: commands, spec.KindIgnore: ignores}, "")

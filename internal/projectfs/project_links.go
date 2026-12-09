@@ -15,6 +15,12 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
 
+// Access checks project paths with the Git query for a run.
+// A zero Access reads ordinary repository metadata and ignore rules.
+type Access struct {
+	Git *gitquery.Query
+}
+
 // lstat is os.Lstat, swapped in tests to report a Windows junction.
 var lstat = os.Lstat
 
@@ -145,7 +151,11 @@ func checkProjectLinksAs(name, root, path, verb string, parentsOnly, bookkeeping
 // Each root is resolved first, so a root that is itself a link counts
 // at its target.
 func CheckLinkedRead(path string, roots ...string) error {
-	_, err := linkedReadTarget(path, roots)
+	return (Access{}).CheckLinkedRead(path, roots...)
+}
+
+func (access Access) CheckLinkedRead(path string, roots ...string) error {
+	_, err := access.linkedReadTarget(path, roots)
 	return err
 }
 
@@ -157,14 +167,22 @@ func CheckLinkedRead(path string, roots ...string) error {
 // be the one the check resolved, so a link swapped in between is refused
 // instead of read.
 func ReadLinkedFile(path string, roots ...string) ([]byte, error) {
-	return ReadLinkedFileMax(path, MaxFileBytes, roots...)
+	return (Access{}).ReadLinkedFile(path, roots...)
+}
+
+func (access Access) ReadLinkedFile(path string, roots ...string) ([]byte, error) {
+	return access.ReadLinkedFileMax(path, MaxFileBytes, roots...)
 }
 
 // ReadLinkedFileMax is ReadLinkedFile with a byte limit, as
 // ReadRegularFile reads it, and with path in the refusal of a pipe or of
 // a file over the limit. See ReadRegularFile for limit.
 func ReadLinkedFileMax(path string, limit int64, roots ...string) ([]byte, error) {
-	real, err := linkedReadTarget(path, roots)
+	return (Access{}).ReadLinkedFileMax(path, limit, roots...)
+}
+
+func (access Access) ReadLinkedFileMax(path string, limit int64, roots ...string) ([]byte, error) {
+	real, err := access.linkedReadTarget(path, roots)
 	if err != nil {
 		return nil, err
 	}
@@ -178,7 +196,7 @@ func ReadLinkedFileMax(path string, limit int64, roots ...string) ([]byte, error
 		return nil, err
 	}
 	defer func() { _ = file.Close() }()
-	if real, err = linkedReadTarget(path, roots); err != nil {
+	if real, err = access.linkedReadTarget(path, roots); err != nil {
 		return nil, err
 	}
 	opened, err := file.Stat()
@@ -194,16 +212,16 @@ func ReadLinkedFileMax(path string, limit int64, roots ...string) ([]byte, error
 
 // linkedReadTarget returns where path lands once its links are followed,
 // or the refusal CheckLinkedRead documents.
-func linkedReadTarget(path string, roots []string) (string, error) {
+func (access Access) linkedReadTarget(path string, roots []string) (string, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return "", fmt.Errorf("read %s: %w", path, err)
 	}
 	if original, ok := originalOf(abs); ok {
-		if err := checkOriginalRead(path, original, roots); err != nil {
+		if err := access.checkOriginalRead(path, original, roots); err != nil {
 			return "", err
 		}
-		real, err := linkedReadTargetAt(path, abs, roots)
+		real, err := access.linkedReadTargetAt(path, abs, roots)
 		if _, refused := errors.AsType[*LinkRefusal](err); refused {
 			if same, ok := sameFileAsOriginal(abs, original); ok {
 				return same, nil
@@ -211,11 +229,11 @@ func linkedReadTarget(path string, roots []string) (string, error) {
 		}
 		return real, err
 	}
-	return linkedReadTargetAt(path, abs, roots)
+	return access.linkedReadTargetAt(path, abs, roots)
 }
 
 // linkedReadTargetAt is linkedReadTarget for path, found at abs.
-func linkedReadTargetAt(path, abs string, roots []string) (string, error) {
+func (access Access) linkedReadTargetAt(path, abs string, roots []string) (string, error) {
 	real, _, err := resolvePath(abs, "")
 	if err != nil {
 		return "", refuseRead(path, "refusing to read %s: %v", path, err)
@@ -237,7 +255,7 @@ func linkedReadTargetAt(path, abs string, roots []string) (string, error) {
 			if inGitFolder(realRoot, real) {
 				return "", refuseRead(path, "refusing to read %s: it leads to %s, inside a Git folder", path, real)
 			}
-			if err := checkIgnoredTarget(path, abs, real); err != nil {
+			if err := access.checkIgnoredTarget(path, abs, real); err != nil {
 				return "", err
 			}
 			return real, nil
@@ -263,23 +281,23 @@ func linkedReadTargetAt(path, abs string, roots []string) (string, error) {
 // is refused (see gitquery.IgnoredOrFail). Git runs only when a link is
 // followed, once per path in a run, or once per repository for the
 // links PrimeLinkedReads was given.
-func checkIgnoredTarget(path, abs, real string) error {
+func (access Access) checkIgnoredTarget(path, abs, real string) error {
 	real, entry, ok := linkAndTarget(abs, real)
 	if !ok {
 		return nil
 	}
-	ignored, err := gitquery.IgnoredOrFail(filepath.Dir(real), real)
+	ignored, err := access.Git.IgnoredOrFail(filepath.Dir(real), real)
 	if err != nil {
 		return couldNotCheck(path, real, err)
 	}
 	if !ignored {
 		return nil
 	}
-	if ignored, err = gitquery.IgnoredOrFail(filepath.Dir(entry), entry); err != nil {
+	if ignored, err = access.Git.IgnoredOrFail(filepath.Dir(entry), entry); err != nil {
 		return couldNotCheck(path, entry, err)
 	}
 	if ignored {
-		tracked, err := gitquery.TrackedOnDisk(entry)
+		tracked, err := access.Git.TrackedOnDisk(entry)
 		if err != nil {
 			return couldNotCheck(path, entry, err)
 		}
@@ -313,6 +331,10 @@ func linkAndTarget(abs, real string) (target, link string, ok bool) {
 // checks that follow read the answers instead of starting one Git
 // process per link. A path that is no link costs no Git process.
 func PrimeLinkedReads(paths []string) {
+	(Access{}).PrimeLinkedReads(paths)
+}
+
+func (access Access) PrimeLinkedReads(paths []string) {
 	var ask []string
 	for _, path := range paths {
 		abs, err := filepath.Abs(path)
@@ -335,7 +357,7 @@ func PrimeLinkedReads(paths []string) {
 		}
 	}
 	if len(ask) > 0 {
-		gitquery.PrimeIgnored(ask)
+		access.Git.PrimeIgnored(ask)
 	}
 }
 
@@ -359,12 +381,16 @@ func couldNotCheck(path, asked string, err error) error {
 // per line's file, and once more when no committed rule ignores it and
 // the user has ignore rules of their own.
 func CheckIgnoredInclude(path string) error {
+	return (Access{}).CheckIgnoredInclude(path)
+}
+
+func (access Access) CheckIgnoredInclude(path string) error {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return nil // the read that follows reports it
 	}
 	if original, ok := originalOf(abs); ok {
-		if err := checkOriginalInclude(path, original); err != nil {
+		if err := access.checkOriginalInclude(path, original); err != nil {
 			return err
 		}
 	}
@@ -372,14 +398,14 @@ func CheckIgnoredInclude(path string) error {
 	if err != nil {
 		return nil // the read that follows reports it
 	}
-	return checkIgnoredFile(path, real)
+	return access.checkIgnoredFile(path, real)
 }
 
 // checkIgnoredFile is CheckIgnoredInclude for path, found at real once
 // its links are followed.
-func checkIgnoredFile(path, real string) error {
+func (access Access) checkIgnoredFile(path, real string) error {
 	real = diskSpelling(real)
-	ignored, err := gitquery.IgnoredOrFail(filepath.Dir(real), real)
+	ignored, err := access.Git.IgnoredOrFail(filepath.Dir(real), real)
 	if err != nil {
 		return couldNotCheck(path, real, err)
 	}

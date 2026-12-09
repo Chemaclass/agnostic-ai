@@ -67,7 +67,7 @@ func extendEntry(base, over Entry) Entry {
 		// The rule travels with the folder: a flat base has none, so the
 		// files stay the extending skill's own.
 		if out.AssetDir != "" {
-			out.readRoots = base.readRoots
+			out.assetPolicy = base.assetPolicy
 		}
 	}
 	return out

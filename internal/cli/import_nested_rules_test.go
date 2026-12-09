@@ -39,7 +39,7 @@ func TestImportFromCopilot_WalksNestedInstructionSubdirectories(t *testing.T) {
 	writeFile(t, filepath.Join(dir, ".github/instructions/backend/auth.instructions.md"), "---\nname: auth\n---\n\nbackend rule\n")
 	writeFile(t, filepath.Join(dir, ".github/instructions/top.instructions.md"), "---\nname: top\n---\n\ntop rule\n")
 
-	if err := importFromCopilot(dir, rootSources(), nil); err != nil {
+	if err := importFromCopilot(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "rules/backend/auth.md")); err != nil {

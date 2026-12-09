@@ -482,7 +482,7 @@ func emitLegacyRulesFile(sess *emit.Session, b spec.Bundle, cfg *config.Config, 
 	for _, r := range alwaysOn {
 		emit.WriteSection(&sb, r.Name, r)
 	}
-	content, err := emit.AppendLegacyEntryPointLocal(cfg, target, sb.String())
+	content, err := sess.AppendLegacyEntryPointLocal(cfg, target, sb.String())
 	if err != nil {
 		return err
 	}

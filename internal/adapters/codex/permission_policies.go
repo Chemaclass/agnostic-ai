@@ -121,8 +121,12 @@ func nativeExecPoliciesSource(cfg *config.Config) string {
 }
 
 func resolveExecPolicies(settings []spec.Entry, cfg *config.Config, collectors ...*emit.Notes) ([]config.CodexExecPolicy, bool, error) {
+	return resolveExecPoliciesWithSession(nil, settings, cfg, collectors...)
+}
+
+func resolveExecPoliciesWithSession(sess *emit.Session, settings []spec.Entry, cfg *config.Config, collectors ...*emit.Notes) ([]config.CodexExecPolicy, bool, error) {
 	notes := emit.FirstNotes(collectors)
-	policies, err := loadExecPolicies(cfg)
+	policies, err := loadExecPoliciesWithSession(sess, cfg)
 	if err != nil {
 		return nil, false, err
 	}

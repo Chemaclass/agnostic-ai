@@ -27,22 +27,30 @@ import (
 // when its `<path>.bak` is free. --keep-edits keeps only a file the ledger
 // or Git knows, so only those are exempt.
 func keepHandWrittenInstructions(cfg *config.Config, b spec.Bundle, targets, ledgered []string, backup, keepEdits bool) error {
+	return keepHandWrittenInstructionsWithAccess(cfg, b, targets, ledgered, backup, keepEdits, projectfs.Access{})
+}
+
+func keepHandWrittenInstructionsWithAccess(cfg *config.Config, b spec.Bundle, targets, ledgered []string, backup, keepEdits bool, files projectfs.Access) error {
+	var sess *adapters.Session
+	if files.Git != nil {
+		sess = newProjectSessionWithAccess(files)
+	}
 	captured := ""
-	if data, err := adapters.ReadInstructionsFile(".", adapters.AgnosticEntryPointPath); err == nil {
+	if data, err := sess.ReadInstructionsFile(".", adapters.AgnosticEntryPointPath); err == nil {
 		captured = header.Strip(string(data))
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	files, err := renderEntryPointFiles(cfg, b, targets, captured)
+	entries, err := renderEntryPointFilesWithSession(sess, cfg, b, targets, captured, adapters.DiscardNotes)
 	if err != nil {
 		return err
 	}
-	held, err := heldInstructions(captured)
+	held, err := heldInstructionsWithSession(sess, captured)
 	if err != nil {
 		return err
 	}
 	var stop handWrittenStop
-	for _, f := range files {
+	for _, f := range entries {
 		if cfg.IsUnmanaged(f.Path) || slices.Contains(ledgered, filepath.ToSlash(f.Path)) {
 			continue
 		}
@@ -52,7 +60,7 @@ func keepHandWrittenInstructions(cfg *config.Config, b spec.Bundle, targets, led
 				continue
 			}
 		}
-		uncaptured, err := handWrittenUncaptured(f.Path, held)
+		uncaptured, err := handWrittenUncapturedWithAccess(f.Path, held, files)
 		if err != nil {
 			return nothingWritten{err}
 		}
@@ -132,7 +140,11 @@ func withoutNothingWritten(err error) error {
 // layer: personal text there reaches the same files, so it is held too,
 // and import must not copy it into the shared body.
 func heldInstructions(captured string) (string, error) {
-	local, err := adapters.ReadLocalInstructions()
+	return heldInstructionsWithSession(nil, captured)
+}
+
+func heldInstructionsWithSession(sess *adapters.Session, captured string) (string, error) {
+	local, err := sess.ReadLocalInstructions()
 	if err != nil {
 		return "", err
 	}
@@ -160,6 +172,10 @@ func importSourceFor(f entryPointFile) string {
 // without the generated header, whose sections captured, the
 // AGNOSTIC_AI.md body, does not hold. A missing file holds none.
 func handWrittenUncaptured(path, captured string) (bool, error) {
+	return handWrittenUncapturedWithAccess(path, captured, projectfs.Access{})
+}
+
+func handWrittenUncapturedWithAccess(path, captured string, files projectfs.Access) (bool, error) {
 	data, err := readBounded(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
@@ -173,7 +189,7 @@ func handWrittenUncaptured(path, captured string) (bool, error) {
 	if strings.TrimSpace(string(data)) == "" || header.Has(string(data)) {
 		return false, nil
 	}
-	body := uncapturedEntryBody(".", path, captured, string(data))
+	body := uncapturedEntryBodyWithAccess(".", path, captured, string(data), files)
 	// A CLAUDE.md that pulls AGENTS.md in with @AGENTS.md adds only
 	// what follows that line.
 	if rest, ok := adapters.SplitAgentsCompanion(body); ok {

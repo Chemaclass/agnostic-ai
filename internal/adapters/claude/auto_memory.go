@@ -11,7 +11,6 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
-	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
 
 // Sync writes this checkout's absolute path in its local settings.
@@ -62,7 +61,7 @@ func emitAutoMemoryDirectory(sess *emit.Session, dir string, cfg *config.Config,
 	if sess.HasJSONKey(path, autoMemoryDirectoryKey, dryRun) && !owned {
 		return flush()
 	}
-	store, err := emit.PersonalMemoryDir(cfg, ".")
+	store, err := sess.PersonalMemoryDir(cfg, ".")
 	if err != nil {
 		return err
 	}
@@ -83,8 +82,8 @@ func emitAutoMemoryDirectory(sess *emit.Session, dir string, cfg *config.Config,
 			return err
 		}
 		// Linked worktrees share native memory until the main checkout redirects it.
-		if !owned && !mainWorktreeRedirectsAutoMemory(".", dir) {
-			if native, err := (Adapter{}).NativeMemoryDir("."); err == nil {
+		if !owned && !mainWorktreeRedirectsAutoMemory(sess, ".", dir) {
+			if native, err := nativeMemoryDir(sess, "."); err == nil {
 				emit.RequestMemorySeed(emit.MemorySeed{Target: target, From: native, To: store})
 			}
 		}
@@ -119,7 +118,7 @@ func (Adapter) NativePersonalMemoryDir(sess *emit.Session, cfg *config.Config, r
 	if !filepath.IsAbs(settingsPath) {
 		settingsPath = filepath.Join(root, path)
 	}
-	mainSettings, mainStore := mainCheckout(root, settingsPath)
+	mainSettings, mainStore := mainCheckout(sess, root, settingsPath)
 	projectPath := filepath.Join(dir, "settings.json")
 	if !filepath.IsAbs(projectPath) {
 		projectPath = filepath.Join(root, projectPath)
@@ -129,7 +128,7 @@ func (Adapter) NativePersonalMemoryDir(sess *emit.Session, cfg *config.Config, r
 	if !autoMemoryOn(scopes...) {
 		return "", nil
 	}
-	store, err := emit.PersonalMemoryDir(cfg, root)
+	store, err := sess.PersonalMemoryDir(cfg, root)
 	if err != nil {
 		return "", err
 	}
@@ -138,14 +137,14 @@ func (Adapter) NativePersonalMemoryDir(sess *emit.Session, cfg *config.Config, r
 	if value == nil {
 		directorySource = settingsPath
 		if !cfg.IsUnmanaged(path) && (own.directory == nil || sess.ClaimsKey(path, autoMemoryDirectoryKey)) {
-			if autoMemoryDirectoryBlocked(scopes, directorySource) {
+			if autoMemoryDirectoryBlocked(sess, scopes, directorySource) {
 				return "", nil
 			}
 			return store, nil
 		}
 		value = own.directory
 	}
-	if autoMemoryDirectoryBlocked(scopes, directorySource) {
+	if autoMemoryDirectoryBlocked(sess, scopes, directorySource) {
 		return "", nil
 	}
 	var named string
@@ -170,16 +169,16 @@ func (Adapter) NativePersonalMemoryDir(sess *emit.Session, cfg *config.Config, r
 	return "", nil
 }
 
-func autoMemoryDirectoryBlocked(scopes []autoMemorySettings, source string) bool {
+func autoMemoryDirectoryBlocked(sess *emit.Session, scopes []autoMemorySettings, source string) bool {
 	for _, scope := range scopes {
 		if scope.blockRepoDirectory != nil && *scope.blockRepoDirectory {
-			return repositorySuppliedLocalSettings(source)
+			return repositorySuppliedLocalSettings(sess, source)
 		}
 	}
 	return false
 }
 
-func repositorySuppliedLocalSettings(path string) bool {
+func repositorySuppliedLocalSettings(sess *emit.Session, path string) bool {
 	parent := filepath.Dir(path)
 	if info, err := os.Lstat(parent); err == nil && info.Mode()&os.ModeSymlink != 0 {
 		return true
@@ -203,12 +202,12 @@ func repositorySuppliedLocalSettings(path string) bool {
 	if err != nil {
 		return true
 	}
-	tracked, err := gitquery.TrackedAnyCase(parent, filepath.ToSlash(relative))
+	tracked, err := sess.ProjectFileAccess().Git.TrackedAnyCase(parent, filepath.ToSlash(relative))
 	return err != nil || tracked
 }
 
-func mainCheckout(rootPath, path string) (settings, store string) {
-	root, project, ok := emit.MainCheckoutAt(rootPath)
+func mainCheckout(sess *emit.Session, rootPath, path string) (settings, store string) {
+	root, project, ok := sess.MainCheckoutAt(rootPath)
 	if !ok {
 		return "", ""
 	}
@@ -314,12 +313,12 @@ func autoMemoryDirectoryPath(dir, home string) string {
 	return ""
 }
 
-func mainWorktreeRedirectsAutoMemory(root, dir string) bool {
-	if !inLinkedWorktree(root) {
+func mainWorktreeRedirectsAutoMemory(sess *emit.Session, root, dir string) bool {
+	if !inLinkedWorktree(sess, root) {
 		return false
 	}
-	main := memoryProjectRoot(root)
-	native, err := (Adapter{}).NativeMemoryDir(root)
+	main := memoryProjectRoot(sess, root)
+	native, err := nativeMemoryDir(sess, root)
 	if err != nil {
 		return false
 	}

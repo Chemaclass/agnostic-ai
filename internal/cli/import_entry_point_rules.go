@@ -9,6 +9,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -22,11 +23,15 @@ import (
 // untargeted: a rule reaching more targets than before beats a rule
 // dropped from every target by the next sync.
 func importInlinedEntryPointRules(root, source string, cfg *config.Config) error {
+	return importInlinedEntryPointRulesWithAccess(root, source, cfg, projectfs.Access{})
+}
+
+func importInlinedEntryPointRulesWithAccess(root, source string, cfg *config.Config, files projectfs.Access) error {
 	if adapters.EntryPointRuleInliner(cfg, source) == "" {
 		return nil
 	}
 	name := adapters.RootInstructionsPath(cfg, source)
-	data, err := readEntryFile(root, filepath.Join(root, name))
+	data, err := readEntryFileWithAccess(root, filepath.Join(root, name), files)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -43,7 +48,7 @@ func importInlinedEntryPointRules(root, source string, cfg *config.Config) error
 	if err != nil {
 		return err
 	}
-	if b, err := spec.LoadLayered(layers); err == nil {
+	if b, err := spec.LoadLayeredWithAccess(layers, files); err == nil {
 		for _, r := range b.Rules {
 			specs[r.Name] = true
 		}

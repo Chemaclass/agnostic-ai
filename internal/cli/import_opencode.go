@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -60,23 +61,27 @@ const (
 // `opencode.json`) under root and writes specs into the configured
 // source directories.
 func importFromOpencode(root string, src config.Sources) error {
+	return importFromOpencodeWithAccess(root, src, projectfs.Access{})
+}
+
+func importFromOpencodeWithAccess(root string, src config.Sources, files projectfs.Access) error {
 	for _, dir := range []string{opencodeLegacyAgentsDir, opencodeAgentsDir, opencodeLegacyCommandsDir, opencodeCommandsDir} {
 		if err := warnOpencodeNestedMarkdown(root, dir); err != nil {
 			return err
 		}
 	}
-	nativeMCP, err := planOpencodeV2MCP(root, src)
+	nativeMCP, err := planOpencodeV2MCPWithAccess(root, src, files)
 	if err != nil {
 		return err
 	}
-	provider, err := planOpencodeProvider(root, src)
+	provider, err := planOpencodeProviderWithAccess(root, src, files)
 	if err != nil {
 		return err
 	}
 	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.MCPs, src.Settings); err != nil {
 		return err
 	}
-	rules, err := importOpencodeRules(root, importSourcePath(root, src.Rules))
+	rules, err := importOpencodeRules(root, importSourcePath(root, src.Rules), files)
 	if err != nil {
 		return err
 	}
@@ -127,7 +132,7 @@ func importFromOpencode(root string, src config.Sources) error {
 		}
 		settings++
 	}
-	if _, err := mirrorMainFile(root, opencodeMainFile(root)); err != nil {
+	if _, err := mirrorMainFileWithAccess(root, opencodeMainFile(root), files); err != nil {
 		return err
 	}
 	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindCommand: commands, spec.KindMCP: mcps, spec.KindSettings: settings}, "")
@@ -159,8 +164,8 @@ func warnOpencodeNestedMarkdown(root, dir string) error {
 // entry-point file on `## ` headings; OpenCode has no dedicated rules
 // directory, and `.opencode/commands/*.md` is a slash-command surface,
 // not a rules one.
-func importOpencodeRules(root, dstDir string) (int, error) {
-	return sliceMirroredMainFile(root, opencodeMainFile(root), dstDir)
+func importOpencodeRules(root, dstDir string, files projectfs.Access) (int, error) {
+	return sliceMirroredMainFileWithAccess(root, opencodeMainFile(root), dstDir, files)
 }
 
 // importOpencodeMarkdownDir copies every top-level `*.md` in the named

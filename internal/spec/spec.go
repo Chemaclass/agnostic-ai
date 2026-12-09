@@ -124,11 +124,8 @@ type Entry struct {
 	// found them, so a skill emitted to many targets walks its folder
 	// once. Nil means a skill built without a listing, which walks it.
 	Assets *[]AssetFile
-	// readRoots are the folders a file read for this entry must resolve
-	// inside, as its layer set them for the load. Read it through
-	// ReadAsset. A pointer, because every word of Entry costs the binary
-	// several kilobytes.
-	readRoots *[]string
+	// Entries from the same source share the read policy to keep Entry small.
+	assetPolicy *assetReadPolicy
 	// ModelTier names the `models:` tier the spec's `model` resolved
 	// through, or "" for a literal model. See Bundle.ApplyModelTiers.
 	ModelTier string
@@ -140,6 +137,11 @@ type Entry struct {
 	// PortableDecision whether it set `decision: stdout`.
 	PortableMatch    string
 	PortableDecision bool
+}
+
+type assetReadPolicy struct {
+	roots []string
+	files projectfs.Access
 }
 
 // AssetFile is one file in a skill folder: its path relative to the
@@ -175,14 +177,22 @@ func (e Entry) SkillAssetDir() string {
 // built without a load, reads the file as it is. It is for a file an
 // adapter parses, so MaxFileBytes caps it; copied assets are not read here.
 func (e Entry) ReadAsset(path string) ([]byte, error) {
-	if e.readRoots == nil {
+	return e.ReadAssetWithAccess(path, projectfs.Access{})
+}
+
+// ReadAssetWithAccess uses the active render's Git queries when supplied.
+func (e Entry) ReadAssetWithAccess(path string, files projectfs.Access) ([]byte, error) {
+	if e.assetPolicy == nil {
 		data, err := ReadFile(path)
 		if _, big := errors.AsType[*projectfs.FileTooLargeError](err); big || errors.Is(err, projectfs.ErrNotRegularFile) {
 			return nil, fmt.Errorf("read %s: %w", path, err)
 		}
 		return data, err
 	}
-	return projectfs.ReadLinkedFileMax(path, MaxFileBytes, *e.readRoots...)
+	if files.Git == nil {
+		files = e.assetPolicy.files
+	}
+	return files.ReadLinkedFileMax(path, MaxFileBytes, e.assetPolicy.roots...)
 }
 
 // Description returns the entry's description from frontmatter, or "" if

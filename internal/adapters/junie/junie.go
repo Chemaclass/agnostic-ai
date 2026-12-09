@@ -306,7 +306,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 // instructions (.agnostic-ai/local/AGNOSTIC_AI.md) follow last, as in
 // every entry point the central renderer writes.
 func emitEntryPoint(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
-	body, err := entryPointBody(cfg)
+	body, err := entryPointBody(sess, cfg)
 	if err != nil {
 		return err
 	}
@@ -319,7 +319,7 @@ func emitEntryPoint(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 		}
 		body = emit.AppendRulesAppendix(body, emit.RenderRulesAppendix(b))
 	}
-	local, err := emit.LocalInstructionsView(cfg, []string{target})
+	local, err := sess.LocalInstructionsView(cfg, []string{target})
 	if err != nil {
 		return err
 	}
@@ -341,10 +341,10 @@ func emitEntryPoint(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 // not leak its paragraph, or its marker lines, into this file. Junie
 // cannot follow `@path` lines, so sync.resolve-imports applies here as
 // in every central entry point.
-func entryPointBody(cfg *config.Config) (string, error) {
-	data, err := emit.ReadInstructionsFile(".", emit.AgnosticEntryPointPath)
+func entryPointBody(sess *emit.Session, cfg *config.Config) (string, error) {
+	data, err := sess.ReadInstructionsFile(".", emit.AgnosticEntryPointPath)
 	if err == nil {
-		return emit.EntryPointView(cfg, []string{target}, emit.AgnosticEntryPointPath, emit.StripHeader(string(data)))
+		return sess.EntryPointView(cfg, []string{target}, emit.AgnosticEntryPointPath, emit.StripHeader(string(data)))
 	}
 	if !emit.IsAbsent(err) {
 		return "", err

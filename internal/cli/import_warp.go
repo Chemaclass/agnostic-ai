@@ -11,6 +11,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -33,10 +34,14 @@ var warpSkillsDirs = []string{
 // `.warp/workflows/`, `.warp/.mcp.json`, and compatible skill directories)
 // under root and writes specs into the configured source directories.
 func importFromWarp(root string, src config.Sources) error {
+	return importFromWarpWithAccess(root, src, projectfs.Access{})
+}
+
+func importFromWarpWithAccess(root string, src config.Sources, files projectfs.Access) error {
 	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.MCPs); err != nil {
 		return err
 	}
-	rules, err := sliceMirroredMainFile(root, warpMainFile, importSourcePath(root, src.Rules))
+	rules, err := sliceMirroredMainFileWithAccess(root, warpMainFile, importSourcePath(root, src.Rules), files)
 	if err != nil {
 		return err
 	}
@@ -52,7 +57,7 @@ func importFromWarp(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	if _, err := mirrorMainFile(root, warpMainFile); err != nil {
+	if _, err := mirrorMainFileWithAccess(root, warpMainFile, files); err != nil {
 		return err
 	}
 	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindMCP: mcps}, "")

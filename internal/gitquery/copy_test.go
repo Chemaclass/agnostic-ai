@@ -6,9 +6,7 @@ import (
 	"testing"
 )
 
-// A copy without a repository answers for the project it copies, and
-// stops when the copy is let go.
-func TestUseCopy_AnswersForTheProject(t *testing.T) {
+func TestQueryWithCopy_AnswersForTheProject(t *testing.T) {
 	Reset()
 	project := t.TempDir()
 	git(t, project, "init", "-q")
@@ -22,33 +20,31 @@ func TestUseCopy_AnswersForTheProject(t *testing.T) {
 	}
 	Reset()
 
-	clear := UseCopy(copyRoot, project)
-	top, err := Toplevel(copyRoot)
+	queries := (&Query{}).WithCopy(copyRoot, project)
+	top, err := queries.Toplevel(copyRoot)
 	if err != nil || top != copyRoot {
 		t.Errorf("Toplevel = %q, %v; want the copy root %q", top, err, copyRoot)
 	}
-	if tracked, err := Tracked(copyRoot, "tracked.txt"); err != nil || !tracked {
+	if tracked, err := queries.Tracked(copyRoot, "tracked.txt"); err != nil || !tracked {
 		t.Errorf("Tracked(tracked.txt) = %v, %v", tracked, err)
 	}
-	if tracked, err := Tracked(copyRoot, "ignored.txt"); err != nil || tracked {
+	if tracked, err := queries.Tracked(copyRoot, "ignored.txt"); err != nil || tracked {
 		t.Errorf("Tracked(ignored.txt) = %v, %v", tracked, err)
 	}
-	if !Ignored(copyRoot, filepath.Join(copyRoot, "ignored.txt")) {
+	if !queries.Ignored(copyRoot, filepath.Join(copyRoot, "ignored.txt")) {
 		t.Error("the copy does not ignore what the project ignores")
 	}
-	if top, err := Toplevel(project); err != nil || filepath.Base(top) != filepath.Base(project) {
+	if top, err := queries.Toplevel(project); err != nil || filepath.Base(top) != filepath.Base(project) {
 		t.Errorf("the project's own answer changed: %q, %v", top, err)
 	}
 
-	clear()
-	Reset()
 	if _, err := Toplevel(copyRoot); err == nil {
-		t.Error("the copy still answers for the project after it was let go")
+		t.Error("an ordinary lookup still answers for the copy")
 	}
 }
 
 // A project below the top of its repository has no top level in the copy.
-func TestUseCopy_RepositoryAboveTheProjectGivesNoToplevel(t *testing.T) {
+func TestQueryWithCopy_RepositoryAboveTheProjectGivesNoToplevel(t *testing.T) {
 	Reset()
 	repo := t.TempDir()
 	git(t, repo, "init", "-q")
@@ -56,8 +52,8 @@ func TestUseCopy_RepositoryAboveTheProjectGivesNoToplevel(t *testing.T) {
 	must(t, os.MkdirAll(project, 0o755))
 	copyRoot := t.TempDir()
 
-	defer UseCopy(copyRoot, project)()
-	if top, err := Toplevel(copyRoot); err == nil {
+	queries := (&Query{}).WithCopy(copyRoot, project)
+	if top, err := queries.Toplevel(copyRoot); err == nil {
 		t.Errorf("Toplevel = %q, want no answer", top)
 	}
 }

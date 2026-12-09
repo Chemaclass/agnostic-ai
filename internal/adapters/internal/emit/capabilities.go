@@ -140,7 +140,7 @@ func ReportUnsupported(c Capabilities, b spec.Bundle, mode string, sessions ...*
 	}
 	if c.supports(spec.KindSkill) {
 		sess.ReportEntryNotes(b.Skills, func(skills []spec.Entry) {
-			notes.NoteDroppedSkillFields(c.Target, skills, c.SkillFields)
+			notes.noteDroppedSkillFields(sess, c.Target, skills, c.SkillFields)
 		})
 		if err := sess.reportEntryCoverage(b.Skills, mode, func(skills []spec.Entry) error {
 			return notes.reportClaudeBodySyntax(c.Target, spec.KindSkill, skills, mode, c.ClaudeSyntax.Skills, false)

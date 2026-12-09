@@ -15,6 +15,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
@@ -100,6 +101,10 @@ func importRulesDirectory(root, srcDir string, src config.Sources) (rulesDirCoun
 // importRulesDirectoryWith is importRulesDirectory with the per-target
 // knobs in rulesDirImportOpts applied.
 func importRulesDirectoryWith(root, srcDir string, src config.Sources, opts rulesDirImportOpts) (rulesDirCounts, error) {
+	return importRulesDirectoryWithAccess(root, srcDir, src, opts, projectfs.Access{})
+}
+
+func importRulesDirectoryWithAccess(root, srcDir string, src config.Sources, opts rulesDirImportOpts, files projectfs.Access) (rulesDirCounts, error) {
 	var c rulesDirCounts
 	full := filepath.Join(root, srcDir)
 	if _, err := os.Stat(full); errors.Is(err, fs.ErrNotExist) {
@@ -139,7 +144,7 @@ func importRulesDirectoryWith(root, srcDir string, src config.Sources, opts rule
 				return nil
 			}
 			rel = opts.FileRuleName + ".md"
-			data, err = readEntryFile(root, path)
+			data, err = readEntryFileWithAccess(root, path, files)
 		} else {
 			if !strings.HasSuffix(d.Name(), ".md") {
 				return nil

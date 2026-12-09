@@ -17,6 +17,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -117,6 +118,7 @@ func newSyncCmd() *cobra.Command {
 // removals adds the files an empty targets list removes. keepEdits leaves
 // edited merged files out of the leftovers, as the sync would.
 type previewOptions struct {
+	files             projectfs.Access
 	output            runOutput
 	tree              *againstTree
 	removals          func([]driftReport) ([]driftReport, error)
@@ -135,7 +137,7 @@ func previewDrift(cfg *config.Config, bundle spec.Bundle, targets []string, back
 		if len(readers) == 0 {
 			readers = cfg.Targets
 		}
-		if err := keepHandWrittenInstructions(cfg, bundle, readers, ledger.state.Outputs, backup, false); err != nil {
+		if err := keepHandWrittenInstructionsWithAccess(cfg, bundle, readers, ledger.state.Outputs, backup, false, opts.files); err != nil {
 			return nil, syncDrops{}, nil, withoutNothingWritten(err)
 		}
 	}
@@ -153,7 +155,7 @@ func previewDrift(cfg *config.Config, bundle spec.Bundle, targets []string, back
 			return keepHandWrittenMCPOutputs(readerCfg, unledgered, backup, false)
 		}
 	}
-	reports, err := collectGuardedDrift(ledger, cfg, bundle, targets, nil, gitignoreFlag, guard, out)
+	reports, err := collectGuardedDriftWithWarnings(ledger, cfg, bundle, targets, nil, gitignoreFlag, guard, out.Err, out, opts.files)
 	if err != nil {
 		return nil, syncDrops{}, nil, withoutNothingWritten(err)
 	}

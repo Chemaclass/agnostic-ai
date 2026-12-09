@@ -49,11 +49,15 @@ var importInlineBlockRe = regexp.MustCompile(`(?s)<!-- agnostic-ai:import:start 
 // each with the referenced file's content wrapped in a sentinel block
 // that import restores to the original `@path` line.
 func ApplyImportMode(body, mode string) (string, error) {
+	return (*Session)(nil).applyImportMode(body, mode)
+}
+
+func (s *Session) applyImportMode(body, mode string) (string, error) {
 	switch mode {
 	case ImportModeStrip:
 		return stripImportLines(body), nil
 	case ImportModeInline:
-		return inlineImportLines(body)
+		return s.inlineImportLines(body)
 	default:
 		return body, nil
 	}
@@ -82,19 +86,23 @@ type ImportSpan struct {
 }
 
 func ApplyImportModeWithSpans(body, mode string) (string, []ImportSpan, error) {
-	if mode != ImportModeInline {
-		text, err := ApplyImportMode(body, mode)
-		return text, nil, err
-	}
-	return inlineImportLinesWithSpans(body)
+	return (*Session)(nil).ApplyImportModeWithSpans(body, mode)
 }
 
-func inlineImportLines(body string) (string, error) {
-	text, _, err := inlineImportLinesWithSpans(body)
+func (s *Session) ApplyImportModeWithSpans(body, mode string) (string, []ImportSpan, error) {
+	if mode != ImportModeInline {
+		text, err := s.applyImportMode(body, mode)
+		return text, nil, err
+	}
+	return s.inlineImportLinesWithSpans(body)
+}
+
+func (s *Session) inlineImportLines(body string) (string, error) {
+	text, _, err := s.inlineImportLinesWithSpans(body)
 	return text, err
 }
 
-func inlineImportLinesWithSpans(body string) (string, []ImportSpan, error) {
+func (s *Session) inlineImportLinesWithSpans(body string) (string, []ImportSpan, error) {
 	lines := strings.Split(body, "\n")
 	imports := spec.IncludeLines(lines)
 	byLine := make(map[int]string, len(imports))
@@ -109,7 +117,7 @@ func inlineImportLinesWithSpans(body string) (string, []ImportSpan, error) {
 	for _, imp := range imports {
 		opened = append(opened, filepath.FromSlash(imp.Ref))
 	}
-	defer projectfs.PrimeImportedFiles(opened, ".")()
+	defer s.ProjectFileAccess().PrimeImportedFiles(opened, ".")()
 	for i, line := range lines {
 		if i > 0 {
 			out.WriteByte('\n')
@@ -123,7 +131,7 @@ func inlineImportLinesWithSpans(body string) (string, []ImportSpan, error) {
 		data, again := read[ref]
 		if !again {
 			var err error
-			if data, err = projectfs.ReadImportedFile(opened, "."); err != nil {
+			if data, err = s.ProjectFileAccess().ReadImportedFile(opened, "."); err != nil {
 				return "", nil, asWritten(err, opened, ref)
 			}
 			read[ref] = data

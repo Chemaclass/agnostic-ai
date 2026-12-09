@@ -15,6 +15,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codebuddy"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -48,11 +49,11 @@ func writeEntryPointFiles(sess *adapters.Session, cfg *config.Config, b spec.Bun
 		if source, err := codebuddy.RootInstructionSource(b.For("codebuddy").Rules); err != nil {
 			return nil, err
 		} else if source != "" {
-			body, err := previewAgnosticBody()
+			body, err := previewAgnosticBodyWithAccess(sess.ProjectFileAccess())
 			if err != nil {
 				return nil, err
 			}
-			if _, err := renderEntryPointFiles(cfg, b, targets, body, sess.Notes()); err != nil {
+			if _, err := renderEntryPointFilesWithSession(sess, cfg, b, targets, body, sess.Notes()); err != nil {
 				return nil, err
 			}
 		}
@@ -62,7 +63,7 @@ func writeEntryPointFiles(sess *adapters.Session, cfg *config.Config, b spec.Bun
 	if err != nil {
 		return nil, err
 	}
-	files, err := renderEntryPointFiles(cfg, b, targets, body, sess.Notes())
+	files, err := renderEntryPointFilesWithSession(sess, cfg, b, targets, body, sess.Notes())
 	if err != nil {
 		return nil, err
 	}
@@ -70,7 +71,7 @@ func writeEntryPointFiles(sess *adapters.Session, cfg *config.Config, b spec.Bun
 		// A user-owned file is expected to be hand-authored. sess still
 		// receives the write so it records the skip for the summary.
 		if !cfg.IsUnmanaged(f.Path) {
-			warnOnHandAuthoredEntryPoint(f.Path, body, selectOutput(outputs))
+			warnOnHandAuthoredEntryPoint(sess, f.Path, body, selectOutput(outputs))
 		}
 		// On a failed write, the files before it are on disk; the caller
 		// may record them.
@@ -134,6 +135,10 @@ func renderEntryPointFiles(cfg *config.Config, b spec.Bundle, targets []string, 
 	if len(collectors) > 0 {
 		notes = collectors[0]
 	}
+	return renderEntryPointFilesWithSession(nil, cfg, b, targets, body, notes)
+}
+
+func renderEntryPointFilesWithSession(sess *adapters.Session, cfg *config.Config, b spec.Bundle, targets []string, body string, notes *adapters.Notes) ([]entryPointFile, error) {
 	cfg = cfg.WithAdditionalTargets(targets...)
 	noteUnterminatedMarkers(notes, adapters.AgnosticEntryPointPath, body)
 	body = adapters.StripAuthoredAppendices(body)
@@ -179,7 +184,7 @@ func renderEntryPointFiles(cfg *config.Config, b spec.Bundle, targets []string, 
 		consumers[path] = append(consumers[path], t)
 	}
 
-	local, err := adapters.ReadLocalInstructions()
+	local, err := sess.ReadLocalInstructions()
 	if err != nil {
 		return nil, err
 	}
@@ -193,7 +198,7 @@ func renderEntryPointFiles(cfg *config.Config, b spec.Bundle, targets []string, 
 		if committed {
 			pathBundle = b.WithoutLocal(config.GitignoreCommitKinds(), cfg.Models)
 		}
-		content, imports, err := entryPointViewWithImports(cfg, path, consumers[path], body)
+		content, imports, err := entryPointViewWithImports(sess, cfg, path, consumers[path], body)
 		if err != nil {
 			return nil, err
 		}
@@ -231,14 +236,14 @@ func renderEntryPointFiles(cfg *config.Config, b spec.Bundle, targets []string, 
 			}
 		}
 		if local != "" && !committed {
-			localView, imports, err := entryPointViewWithImports(cfg, path, consumers[path], local)
+			localView, imports, err := entryPointViewWithImports(sess, cfg, path, consumers[path], local)
 			if err != nil {
 				return nil, err
 			}
 			content = adapters.AppendLocalInstructions(content, localView)
 			layers = append(layers, instructionLayer{Name: "local/AGNOSTIC_AI.md", Text: localView, Sources: []instructionSource{{Path: adapters.ProjectLocalEntryPointPath, Text: localView, Imports: imports}}})
 		}
-		memory, err := memoryBlockFor(cfg, path, consumers[path])
+		memory, err := memoryBlockForWithAccess(cfg, path, consumers[path], sess.ProjectFileAccess())
 		if err != nil {
 			return nil, err
 		}
@@ -286,11 +291,11 @@ func renderEntryPointFiles(cfg *config.Config, b spec.Bundle, targets []string, 
 			plain:   plain,
 		})
 	}
-	agents, decide := agentsForClaudeImport(cfg, b, consumers, body)
+	agents, decide := agentsForClaudeImport(sess, cfg, b, consumers, body)
 	if decide {
 		files = append(files, agents)
 	}
-	files, err = importAgentsFromClaude(cfg, files, body, local)
+	files, err = importAgentsFromClaude(sess, cfg, files, body, local)
 	if err != nil || !decide {
 		return files, err
 	}
@@ -305,7 +310,7 @@ func renderEntryPointFiles(cfg *config.Config, b spec.Bundle, targets []string, 
 // missing or stale one, a failed render, keep the full text. A user-owned
 // AGENTS.md is never written, so a full run's decision stands. Its notes
 // belong to the run that writes it.
-func agentsForClaudeImport(cfg *config.Config, b spec.Bundle, consumers map[string][]string, body string) (entryPointFile, bool) {
+func agentsForClaudeImport(sess *adapters.Session, cfg *config.Config, b spec.Bundle, consumers map[string][]string, body string) (entryPointFile, bool) {
 	if _, ok := consumers["CLAUDE.md"]; !ok {
 		return entryPointFile{}, false
 	}
@@ -316,7 +321,7 @@ func agentsForClaudeImport(cfg *config.Config, b spec.Bundle, consumers map[stri
 		if t == "claude" || adapters.LegacyRulesFileOwnsEntryPoint(cfg, t) || adapters.EntryPointPath(cfg, t) != "AGENTS.md" {
 			continue
 		}
-		files, err := renderEntryPointFiles(cfg, b, []string{t}, body, adapters.DiscardNotes)
+		files, err := renderEntryPointFilesWithSession(sess, cfg, b, []string{t}, body, adapters.DiscardNotes)
 		if err != nil {
 			return entryPointFile{}, false
 		}
@@ -355,7 +360,7 @@ func withModelTiers(content string, layers []instructionLayer, tiers string) (st
 // the same text. It applies only when both files hold the instructions
 // alone and Claude Code would see exactly AGENTS.md's text around its own
 // `::target claude` blocks; otherwise both keep the full text.
-func importAgentsFromClaude(cfg *config.Config, files []entryPointFile, body, local string) ([]entryPointFile, error) {
+func importAgentsFromClaude(sess *adapters.Session, cfg *config.Config, files []entryPointFile, body, local string) ([]entryPointFile, error) {
 	claudeAt, agentsAt := -1, -1
 	for i, f := range files {
 		switch {
@@ -373,7 +378,7 @@ func importAgentsFromClaude(cfg *config.Config, files []entryPointFile, body, lo
 		// The project keeps its instructions in AGENTS.md, CLAUDE.md
 		// imports it, and no other target writes AGENTS.md: Claude Code's
 		// sync writes it, so an edit to AGENTS.md keeps reaching Claude.
-		return claudeWritesAgents(cfg, files, claudeAt, body, local)
+		return claudeWritesAgents(sess, cfg, files, claudeAt, body, local)
 	}
 	if claudeAt < 0 || agentsAt < 0 || !files[claudeAt].plain || !files[agentsAt].plain {
 		return files, nil
@@ -397,11 +402,11 @@ func importAgentsFromClaude(cfg *config.Config, files []entryPointFile, body, lo
 			continue
 		}
 		rest, only := spec.SplitReaderOnly(text, "claude", agents.Readers)
-		claudeRest, err := entryPointView(cfg, files[claudeAt].Path, []string{"claude"}, rest)
+		claudeRest, err := entryPointView(sess, cfg, files[claudeAt].Path, []string{"claude"}, rest)
 		if err != nil {
 			return nil, err
 		}
-		agentsView, err := entryPointView(cfg, agents.Path, agents.Readers, text)
+		agentsView, err := entryPointView(sess, cfg, agents.Path, agents.Readers, text)
 		if err != nil {
 			return nil, err
 		}
@@ -417,7 +422,7 @@ func importAgentsFromClaude(cfg *config.Config, files []entryPointFile, body, lo
 			companionLayers = append(companionLayers, instructionLayer{Name: name + " (Claude Code only)", Text: only, Sources: []instructionSource{{Path: source, Text: only}}})
 		}
 	}
-	parts, err := appendMemoryPart(cfg, parts, files[claudeAt].Path)
+	parts, err := appendMemoryPart(cfg, parts, files[claudeAt].Path, sess.ProjectFileAccess())
 	if err != nil {
 		return nil, err
 	}
@@ -430,7 +435,7 @@ func importAgentsFromClaude(cfg *config.Config, files []entryPointFile, body, lo
 // claudeWritesAgents writes the shared body to AGENTS.md and makes
 // CLAUDE.md `@AGENTS.md` plus the ::target claude blocks, the layout the
 // project already has, instead of one CLAUDE.md with the whole text.
-func claudeWritesAgents(cfg *config.Config, files []entryPointFile, claudeAt int, body, local string) ([]entryPointFile, error) {
+func claudeWritesAgents(sess *adapters.Session, cfg *config.Config, files []entryPointFile, claudeAt int, body, local string) ([]entryPointFile, error) {
 	parts := []string{"@AGENTS.md"}
 	var shared []string
 	var sharedSources []instructionSource
@@ -440,7 +445,7 @@ func claudeWritesAgents(cfg *config.Config, files []entryPointFile, claudeAt int
 			continue
 		}
 		rest, only := spec.SplitReaderOnly(text, "claude", nil)
-		view, imports, err := entryPointViewWithImports(cfg, "AGENTS.md", nil, rest)
+		view, imports, err := entryPointViewWithImports(sess, cfg, "AGENTS.md", nil, rest)
 		if err != nil {
 			return nil, err
 		}
@@ -465,7 +470,7 @@ func claudeWritesAgents(cfg *config.Config, files []entryPointFile, claudeAt int
 	sharedLayers := []instructionLayer{{Name: "AGNOSTIC_AI.md", Text: agentsText, Sources: sharedSources}}
 	agentsText, sharedLayers = withModelTiers(agentsText, sharedLayers, adapters.RenderModelTiers(cfg.Models))
 	rendered := strings.TrimRight(renderContextInstructions(cfg, []string{"claude"}, agentsText, sharedLayers), "\n") + "\n"
-	parts, err := appendMemoryPart(cfg, parts, files[claudeAt].Path)
+	parts, err := appendMemoryPart(cfg, parts, files[claudeAt].Path, sess.ProjectFileAccess())
 	if err != nil {
 		return nil, err
 	}
@@ -548,17 +553,17 @@ func claudeOwnsAgentsCompanion(cfg *config.Config) bool {
 // entryPointView returns text as the readers of path see it: ::target
 // fences resolved for those readers, and `@path` imports rewritten per
 // sync.resolve-imports when a reader cannot follow them.
-func entryPointView(cfg *config.Config, path string, readers []string, text string) (string, error) {
-	view, _, err := entryPointViewWithImports(cfg, path, readers, text)
+func entryPointView(sess *adapters.Session, cfg *config.Config, path string, readers []string, text string) (string, error) {
+	view, _, err := entryPointViewWithImports(sess, cfg, path, readers, text)
 	return view, err
 }
 
-func entryPointViewWithImports(cfg *config.Config, path string, readers []string, text string) (string, []adapters.ImportSpan, error) {
+func entryPointViewWithImports(sess *adapters.Session, cfg *config.Config, path string, readers []string, text string) (string, []adapters.ImportSpan, error) {
 	view := spec.FilterFences(text, readers)
 	if pathSupportsFileImports(readers) {
 		return view, nil, nil
 	}
-	resolved, spans, err := adapters.ApplyImportModeWithSpans(view, cfg.Sync.ResolveImports)
+	resolved, spans, err := sess.ApplyImportModeWithSpans(view, cfg.Sync.ResolveImports)
 	if err != nil {
 		return "", nil, fmt.Errorf("resolve imports for %s: %w", path, err)
 	}
@@ -706,14 +711,14 @@ func entryPointPaths(cfg *config.Config, targets []string) []string {
 // generated file. Read errors are swallowed: sync proceeds with the
 // overwrite either way (preserving the historic behavior) but a quiet
 // I/O failure does not block the user.
-func warnOnHandAuthoredEntryPoint(path, captured string, out runOutput) {
+func warnOnHandAuthoredEntryPoint(sess *adapters.Session, path, captured string, out runOutput) {
 	// Text AGNOSTIC_AI.md or the local layer holds is not lost, so there
 	// is nothing to warn about.
-	held, err := heldInstructions(captured)
+	held, err := heldInstructionsWithSession(sess, captured)
 	if err != nil {
 		return
 	}
-	if uncaptured, err := handWrittenUncaptured(path, held); err != nil || !uncaptured {
+	if uncaptured, err := handWrittenUncapturedWithAccess(path, held, sess.ProjectFileAccess()); err != nil || !uncaptured {
 		return
 	}
 	out.Summaryf("  ! %s appears hand-authored (no agnostic-ai header) — overwriting with the canonical pointer body. Move custom content into %s first to keep it.\n",
@@ -723,7 +728,12 @@ func warnOnHandAuthoredEntryPoint(path, captured string, out runOutput) {
 // previewAgnosticBody is the body resolveAgnosticBody returns, without
 // seeding a missing AGNOSTIC_AI.md.
 func previewAgnosticBody() (string, error) {
+	return previewAgnosticBodyWithAccess(projectfs.Access{})
+}
+
+func previewAgnosticBodyWithAccess(files projectfs.Access) (string, error) {
 	preview := newProjectPredictingSession()
+	preview.SetProjectFileAccess(files)
 	preview.StartCapture()
 	defer preview.StopCapture()
 	return resolveAgnosticBody(preview, false)
@@ -734,7 +744,7 @@ func previewAgnosticBody() (string, error) {
 // rewritten; when absent the template is written to AGNOSTIC_AI.md without
 // the provenance header, since it is the file the user edits.
 func resolveAgnosticBody(sess *adapters.Session, dryRun bool) (string, error) {
-	data, err := adapters.ReadInstructionsFile(".", adapters.AgnosticEntryPointPath)
+	data, err := sess.ReadInstructionsFile(".", adapters.AgnosticEntryPointPath)
 	if err == nil {
 		return header.Strip(string(data)), nil
 	}
@@ -763,17 +773,22 @@ const memoryBuiltin = "memory"
 // memory, cut at 200 lines, and cleaned of hidden characters. The block
 // then imports the project index alone.
 func memoryBlockFor(cfg *config.Config, path string, readers []string) (string, error) {
+	return memoryBlockForWithAccess(cfg, path, readers, projectfs.Access{})
+}
+
+func memoryBlockForWithAccess(cfg *config.Config, path string, readers []string, files projectfs.Access) (string, error) {
 	if !slices.Contains(cfg.Builtins, memoryBuiltin) || len(readers) == 0 || !pathSupportsFileImports(readers) {
 		return "", nil
 	}
-	native, err := claude.AutoMemoryLoadsPersonalIndex(newProjectSession(), cfg)
+	sess := newProjectSessionWithAccess(files)
+	native, err := claude.AutoMemoryLoadsPersonalIndex(sess, cfg)
 	if err != nil {
 		return "", err
 	}
 	if native {
 		return adapters.RenderMemoryBlock(path, ""), nil
 	}
-	dir, err := adapters.PersonalMemoryDirFor(cfg, path, readers...)
+	dir, err := sess.PersonalMemoryDirFor(cfg, path, readers...)
 	if err != nil {
 		return "", err
 	}
@@ -782,8 +797,8 @@ func memoryBlockFor(cfg *config.Config, path string, readers []string) (string, 
 
 // appendMemoryPart adds the shared memory import block to the parts of
 // the CLAUDE.md companion at path.
-func appendMemoryPart(cfg *config.Config, parts []string, path string) ([]string, error) {
-	memory, err := memoryBlockFor(cfg, path, []string{"claude"})
+func appendMemoryPart(cfg *config.Config, parts []string, path string, files projectfs.Access) ([]string, error) {
+	memory, err := memoryBlockForWithAccess(cfg, path, []string{"claude"}, files)
 	if err != nil || memory == "" {
 		return parts, err
 	}

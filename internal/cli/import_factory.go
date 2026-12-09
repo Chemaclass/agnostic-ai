@@ -72,11 +72,11 @@ var factoryCommandList = []struct{ native, portable string }{
 //     becomes hook specs.
 //   - `.factory/settings.json` `model` and command lists become one
 //     settings spec.
-func importFromFactory(root string, src config.Sources) error {
+func importFromFactory(root string, src config.Sources, access projectfs.Access) error {
 	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.Hooks, src.MCPs, src.Settings); err != nil {
 		return err
 	}
-	rules, err := sliceEntryPointRules(root, factoryMainFile, importSourcePath(root, src.Rules))
+	rules, err := sliceEntryPointRulesWithAccess(root, factoryMainFile, importSourcePath(root, src.Rules), access)
 	if err != nil {
 		return err
 	}
@@ -85,7 +85,7 @@ func importFromFactory(root string, src config.Sources) error {
 		return err
 	}
 	skillsDir := importSourcePath(root, src.Skills)
-	reviews, skip, err := importFactoryReview(root, src)
+	reviews, skip, err := importFactoryReview(root, src, access)
 	if err != nil {
 		return err
 	}
@@ -109,14 +109,14 @@ func importFromFactory(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	if _, err := mirrorMainFile(root, factoryMainFile); err != nil {
+	if _, err := mirrorMainFileWithAccess(root, factoryMainFile, access); err != nil {
 		return err
 	}
 	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindCommand: commands, spec.KindMCP: mcps, spec.KindHook: hooks, spec.KindSettings: settings, spec.KindReview: reviews}, "")
 	return nil
 }
 
-func importFactoryReview(root string, src config.Sources) (int, []string, error) {
+func importFactoryReview(root string, src config.Sources, access projectfs.Access) (int, []string, error) {
 	rel := factory.ReviewPath(importHookConfig)
 	path := filepath.Join(root, filepath.FromSlash(rel))
 	skillsDir := importSourcePath(root, src.Skills)
@@ -132,7 +132,7 @@ func importFactoryReview(root string, src config.Sources) (int, []string, error)
 	if src.Reviews == "" {
 		return 0, files, nil
 	}
-	data, err := projectfs.ReadLinkedFile(path, root)
+	data, err := access.ReadLinkedFile(path, root)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, files, nil
 	}
@@ -150,7 +150,7 @@ func importFactoryReview(root string, src config.Sources) (int, []string, error)
 	reviewsDir := importSourcePath(root, src.Reviews)
 	name := factory.ReviewSkillName
 	if stamped {
-		body, name, err = unsourcedFactoryReview(root, reviewsDir, body)
+		body, name, err = unsourcedFactoryReview(root, reviewsDir, body, access)
 		if err != nil || body == "" {
 			return 0, files, err
 		}
@@ -162,8 +162,8 @@ func importFactoryReview(root string, src config.Sources) (int, []string, error)
 	return 1, files, err
 }
 
-func unsourcedFactoryReview(root, reviewsDir, body string) (string, string, error) {
-	bundle, err := spec.LoadBundle(root, &config.Config{Sources: config.Sources{Reviews: reviewsDir}})
+func unsourcedFactoryReview(root, reviewsDir, body string, access projectfs.Access) (string, string, error) {
+	bundle, err := spec.LoadBundleWithAccess(root, &config.Config{Sources: config.Sources{Reviews: reviewsDir}}, access)
 	if err != nil {
 		return "", "", err
 	}

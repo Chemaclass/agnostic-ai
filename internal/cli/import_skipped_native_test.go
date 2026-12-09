@@ -37,7 +37,7 @@ func TestImportFromCopilot_ReadsPromptFiles(t *testing.T) {
 	writeFile(t, filepath.Join(dir, ".github", "prompts", "plan.prompt.md"),
 		"---\ndescription: Plan a feature\nmode: agent\n---\nPlan the feature step by step.\n")
 
-	if err := importFromCopilot(dir, rootSources(), nil); err != nil {
+	if err := importFromCopilot(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
 

@@ -62,10 +62,14 @@ func Overlay(target, name string) string {
 // repository or a folder the user allows (see
 // projectfs.CheckInsideRepository).
 func ReadOverlay(path string) ([]byte, error) {
-	if err := projectfs.CheckInsideRepository(".", path); err != nil {
+	return (*Session)(nil).ReadOverlay(path)
+}
+
+func (s *Session) ReadOverlay(path string) ([]byte, error) {
+	if err := s.ProjectFileAccess().CheckInsideRepository(".", path); err != nil {
 		return nil, err
 	}
-	return projectfs.ReadLinkedFile(path, ".", config.SourceBaseDir, agnosticOverlayDir)
+	return s.ProjectFileAccess().ReadLinkedFile(path, ".", config.SourceBaseDir, agnosticOverlayDir)
 }
 
 // ReadNamedFile is ReadOverlay for a file the config names by path,
@@ -76,15 +80,19 @@ func ReadOverlay(path string) ([]byte, error) {
 // projectfs.CheckInsideRepository). A full path inside the project is a
 // project file, link or not.
 func ReadNamedFile(path string) ([]byte, error) {
+	return (*Session)(nil).ReadNamedFile(path)
+}
+
+func (s *Session) ReadNamedFile(path string) ([]byte, error) {
 	path = filepath.Clean(path)
-	if err := projectfs.CheckInsideRepository(".", path); err != nil {
+	if err := s.ProjectFileAccess().CheckInsideRepository(".", path); err != nil {
 		return nil, err
 	}
 	if filepath.IsAbs(path) && !spelledInsideProject(path) {
 		data, err := projectfs.ReadRegularFile(path, projectfs.MaxFileBytes)
 		return data, projectfs.ReadError(path, err)
 	}
-	return projectfs.ReadLinkedFile(path, ".", config.SourceBaseDir, filepath.Join(config.SourceBaseDir, "local"), agnosticOverlayDir)
+	return s.ProjectFileAccess().ReadLinkedFile(path, ".", config.SourceBaseDir, filepath.Join(config.SourceBaseDir, "local"), agnosticOverlayDir)
 }
 
 // spelledInsideProject reports whether the absolute path p names a place

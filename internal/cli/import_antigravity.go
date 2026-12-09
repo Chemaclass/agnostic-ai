@@ -13,6 +13,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -246,6 +247,10 @@ func normalizeAntigravityRuleMeta(meta map[string]any) {
 //     `.agnostic-ai/AGNOSTIC_AI.md` when present so a hand-edit propagates
 //     back into the source body.
 func importFromAntigravity(root string, src config.Sources, cfg *config.Config) error {
+	return importFromAntigravityWithAccess(root, src, cfg, projectfs.Access{})
+}
+
+func importFromAntigravityWithAccess(root string, src config.Sources, cfg *config.Config, files projectfs.Access) error {
 	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.MCPs); err != nil {
 		return err
 	}
@@ -311,7 +316,7 @@ func importFromAntigravity(root string, src config.Sources, cfg *config.Config) 
 
 	rulesFileCount := 0
 	if rulesFile := antigravityRulesFileFromCfg(cfg); rulesFile != "" {
-		n, err := sliceMainFileByH2(root, rulesFile, importSourcePath(root, src.Rules))
+		n, err := sliceMainFileByH2WithAccess(root, rulesFile, importSourcePath(root, src.Rules), files)
 		if err != nil {
 			return err
 		}
@@ -323,7 +328,7 @@ func importFromAntigravity(root string, src config.Sources, cfg *config.Config) 
 		return err
 	}
 
-	if _, err := mirrorMainFile(root, antigravityImportMainFile(root)); err != nil {
+	if _, err := mirrorMainFileWithAccess(root, antigravityImportMainFile(root), files); err != nil {
 		return err
 	}
 	printImportSummary(importKindCounts{spec.KindRule: c.rules + rulesFileCount, spec.KindAgent: c.agents, spec.KindSkill: c.skills, spec.KindMCP: mcps}, "")

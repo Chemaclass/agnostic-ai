@@ -13,6 +13,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
@@ -50,6 +51,12 @@ func (projectLedger) OutputSum(path string) string {
 func newProjectSession(notes ...*adapters.Notes) *adapters.Session {
 	sess := adapters.NewSession(notes...)
 	sess.SetPriorLedger(projectLedger{})
+	return sess
+}
+
+func newProjectSessionWithAccess(files projectfs.Access, notes ...*adapters.Notes) *adapters.Session {
+	sess := newProjectSession(notes...)
+	sess.SetProjectFileAccess(files)
 	return sess
 }
 

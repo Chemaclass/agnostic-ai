@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -20,10 +21,14 @@ const (
 // `.amp/settings.json`) under
 // root and writes specs into the configured source directories.
 func importFromAmp(root string, src config.Sources) error {
+	return importFromAmpWithAccess(root, src, projectfs.Access{})
+}
+
+func importFromAmpWithAccess(root string, src config.Sources, files projectfs.Access) error {
 	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.MCPs); err != nil {
 		return err
 	}
-	rules, err := importAmpRules(root, importSourcePath(root, src.Rules))
+	rules, err := sliceMirroredMainFileWithAccess(root, ampMainFile, importSourcePath(root, src.Rules), files)
 	if err != nil {
 		return err
 	}
@@ -39,17 +44,11 @@ func importFromAmp(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	if _, err := mirrorMainFile(root, ampMainFile); err != nil {
+	if _, err := mirrorMainFileWithAccess(root, ampMainFile, files); err != nil {
 		return err
 	}
 	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindMCP: mcps}, "")
 	return nil
-}
-
-// importAmpRules slices AGENTS.md by `## ` headings. Amp has no native
-// rules directory, so the main file is always the source.
-func importAmpRules(root, dstDir string) (int, error) {
-	return sliceMirroredMainFile(root, ampMainFile, dstDir)
 }
 
 // importAmpCommands copies `.agents/commands/*.md` byte-for-byte into

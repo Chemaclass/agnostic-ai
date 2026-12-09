@@ -266,7 +266,7 @@ func mergeAdditionalDirectories(sess *emit.Session, keys map[string]any, cfg *co
 	planned, _ := permissions["additionalDirectories"].([]any)
 	existing, _ := sess.ExistingJSONObject(path, "permissions", dryRun)["additionalDirectories"].([]any)
 	if cfg != nil && slices.Contains(cfg.Builtins, emit.MemoryBuiltin) && emit.PersonalMemoryLeavesCheckoutIn(cfg, path, settingsKinds, target) {
-		dir, err := emit.PersonalMemoryDirForIn(cfg, path, settingsKinds, target)
+		dir, err := sess.PersonalMemoryDirForIn(cfg, path, settingsKinds, target)
 		if err != nil {
 			return false, err
 		}

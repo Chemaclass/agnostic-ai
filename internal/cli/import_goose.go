@@ -74,11 +74,11 @@ const (
 //
 // Only root rules and legacy review guidance are read back. Scoped files
 // remain available for manual reuse.
-func importFromGoose(root string, src config.Sources) error {
+func importFromGoose(root string, src config.Sources, access projectfs.Access) error {
 	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.Reviews, src.MCPs); err != nil {
 		return err
 	}
-	rules, err := importGooseRules(root, importSourcePath(root, src.Rules))
+	rules, err := importGooseRules(root, importSourcePath(root, src.Rules), access)
 	if err != nil {
 		return err
 	}
@@ -94,7 +94,7 @@ func importFromGoose(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	mcps, err := importGooseMCP(root, src)
+	mcps, err := importGooseMCP(root, src, access)
 	if err != nil {
 		return err
 	}
@@ -102,14 +102,14 @@ func importFromGoose(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	if _, err := mirrorMainFile(root, gooseMainFile); err != nil {
+	if _, err := mirrorMainFileWithAccess(root, gooseMainFile, access); err != nil {
 		return err
 	}
 	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills + pluginSkills, spec.KindHook: hooks, spec.KindReview: reviews, spec.KindMCP: mcps}, "")
 	return nil
 }
 
-func importGooseMCP(root string, src config.Sources) (int, error) {
+func importGooseMCP(root string, src config.Sources, access projectfs.Access) (int, error) {
 	path, plugin, err := goose.ProjectMCPPath(importHookConfig)
 	if err != nil || path == "" || src.MCPs == "" {
 		return 0, err
@@ -118,7 +118,7 @@ func importGooseMCP(root string, src config.Sources) (int, error) {
 		importRunOutput().Keptf("skipping MCP servers from disabled Goose plugin %s\n", plugin)
 		return 0, nil
 	}
-	manifest, err := goose.MCPExcludingManifest(root, plugin)
+	manifest, err := goose.MCPExcludingManifestWithAccess(root, plugin, access)
 	if err != nil {
 		return 0, err
 	}
@@ -127,7 +127,7 @@ func importGooseMCP(root string, src config.Sources) (int, error) {
 		return 0, nil
 	}
 	path = filepath.Join(root, path)
-	data, err := projectfs.ReadLinkedFile(path, root)
+	data, err := access.ReadLinkedFile(path, root)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
 	}
@@ -203,11 +203,11 @@ func validateGooseMCPFields(server map[string]any) error {
 // `outputs.goose.rules-file` opt-in set, sync writes the same rule
 // bodies to both files, so reading both would import every rule twice
 // and report a doubled count.
-func importGooseRules(root, dstDir string) (int, error) {
+func importGooseRules(root, dstDir string, access projectfs.Access) (int, error) {
 	// With the `outputs.goose.rules-file` opt-in set, sync writes the
 	// rule bodies to `.goosehints` and leaves AGENTS.md a pointer body
 	// with no sentinel, which imports nothing and falls through (#894).
-	rules, err := sliceEntryPointRules(root, gooseMainFile, dstDir)
+	rules, err := sliceEntryPointRulesWithAccess(root, gooseMainFile, dstDir, access)
 	if err != nil || rules > 0 {
 		return rules, err
 	}

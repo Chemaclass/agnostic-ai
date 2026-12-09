@@ -36,14 +36,15 @@ func plannedSplitBlock(root string, cfg *config.Config, renders *targetRenders, 
 	return splitBlockWith(root, cfg, renders, targets, recorded, noLedger, peekPreviousPersonal)
 }
 
-func splitBlockWith(root string, cfg *config.Config, renders *targetRenders, targets, recorded []string, noLedger bool, previous func(root string) ([]string, error)) (block, personal []string, err error) {
+func splitBlockWith(root string, cfg *config.Config, renders *targetRenders, targets, recorded []string, noLedger bool, previous func(root string, files projectfs.Access) ([]string, error)) (block, personal []string, err error) {
+	files := renders.sess.ProjectFileAccess()
 	team := cfg.Builtins
 	if fileExists(filepath.Join(root, config.LocalOverrideFileName)) {
-		if team, err = config.TeamBuiltins(root); err != nil {
+		if team, err = config.TeamBuiltinsWithAccess(root, files); err != nil {
 			return nil, nil, err
 		}
 	}
-	prev, err := previous(root)
+	prev, err := previous(root, files)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -51,8 +52,8 @@ func splitBlockWith(root string, cfg *config.Config, renders *targetRenders, tar
 }
 
 // peekPreviousPersonal is previousPersonal without the lock.
-func peekPreviousPersonal(root string) ([]string, error) {
-	ex, ok := personalExcludeFile(root)
+func peekPreviousPersonal(root string, files projectfs.Access) ([]string, error) {
+	ex, ok := personalExcludeFileWithAccess(root, files)
 	if !ok {
 		return nil, nil
 	}
@@ -67,12 +68,16 @@ func peekPreviousPersonal(root string) ([]string, error) {
 // previousPersonal returns the outputs the project's block in
 // info/exclude lists. A file it cannot read fails the sync, which would
 // otherwise move those outputs into the committed block.
-func previousPersonal(root string) ([]string, error) {
-	return previousPersonalLocked(root, nil)
+func previousPersonal(root string, files projectfs.Access) ([]string, error) {
+	return previousPersonalLockedWithAccess(root, nil, files)
 }
 
 func previousPersonalLocked(root string, guard *gitexclude.Guard) ([]string, error) {
-	ex, ok := personalExcludeFile(root)
+	return previousPersonalLockedWithAccess(root, guard, projectfs.Access{})
+}
+
+func previousPersonalLockedWithAccess(root string, guard *gitexclude.Guard, files projectfs.Access) ([]string, error) {
+	ex, ok := personalExcludeFileWithAccess(root, files)
 	if !ok {
 		return nil, nil
 	}
@@ -119,13 +124,13 @@ func splitManagedBlock(root string, cfg *config.Config, renders *targetRenders, 
 			return nil, nil, err
 		}
 		layers = slices.DeleteFunc(layers, func(l spec.Layer) bool { return l.Name == layerNameProjectUser })
-		teamBundle, err := spec.LoadLayered(layers)
+		teamBundle, err := spec.LoadLayeredWithAccess(layers, renders.sess.ProjectFileAccess())
 		if err != nil {
 			return nil, nil, err
 		}
 		teamBundle.ResolveMCPCommandCandidates(importProjectFilesRoot(root))
 		teamBundle.ApplyModelTiers(teamCfg.Models)
-		teamRenders = newTargetRenders(teamCfg, teamBundle)
+		teamRenders = newTargetRendersWithAccess(teamCfg, teamBundle, nil, renders.sess.ProjectFileAccess())
 	}
 	mine := ignoreCandidates(cfg, renders)
 	theirs := mine
@@ -227,7 +232,11 @@ type gitExclude struct {
 // personalExcludeFile returns the info/exclude for the project at root;
 // ok is false outside a work tree.
 func personalExcludeFile(root string) (gitExclude, bool) {
-	layout, err := gitquery.LayoutAt(root)
+	return personalExcludeFileWithAccess(root, projectfs.Access{})
+}
+
+func personalExcludeFileWithAccess(root string, files projectfs.Access) (gitExclude, bool) {
+	layout, err := files.Git.LayoutAt(root)
 	return personalExcludeLayout(layout, err)
 }
 
@@ -428,8 +437,12 @@ func lockProjectGitExclude(root string) (*gitexclude.Guard, error) {
 // Outside a work tree there is nothing to ignore. A linked worktree's
 // patterns would hide those paths in every checkout, so its personal
 // outputs stay untracked, sync says so, and the set goes to its state.
-func writePersonalExcludes(root string, patterns []string, outputs ...runOutput) error {
-	ex, ok := personalExcludeFile(root)
+func writePersonalExcludes(root string, patterns []string) error {
+	return writePersonalExcludesWithAccess(root, patterns, projectfs.Access{})
+}
+
+func writePersonalExcludesWithAccess(root string, patterns []string, files projectfs.Access, outputs ...runOutput) error {
+	ex, ok := personalExcludeFileWithAccess(root, files)
 	if !ok {
 		return nil
 	}
@@ -475,8 +488,8 @@ func writePersonalExcludes(root string, patterns []string, outputs ...runOutput)
 
 // priorPersonalExcludes saves the project's blocks so a failed sync puts
 // back those blocks alone, keeping what other projects wrote meanwhile.
-func priorPersonalExcludes(root string) []priorFile {
-	ex, ok := personalExcludeFile(root)
+func priorPersonalExcludes(root string, files projectfs.Access) []priorFile {
+	ex, ok := personalExcludeFileWithAccess(root, files)
 	if !ok || adapters.SkipsWriteOutside(ex.path) || adapters.SkipsWriteOutside(ex.state) {
 		return nil
 	}

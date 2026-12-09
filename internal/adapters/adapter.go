@@ -44,6 +44,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/zed"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/suggest"
 	"github.com/chemaclass/agnostic-ai/internal/term"
@@ -140,8 +141,13 @@ func EmitWithProvenance(sess *Session, a Adapter, b spec.Bundle, cfg *config.Con
 // that check without repeating its rules. The session drops the notes
 // those steps raise, so a prediction leaves nothing for a sync to print.
 func HandedBundle(a Adapter, b spec.Bundle, cfg *config.Config, prior PriorLedger) (spec.Bundle, error) {
+	return HandedBundleWithAccess(a, b, cfg, prior, projectfs.Access{})
+}
+
+func HandedBundleWithAccess(a Adapter, b spec.Bundle, cfg *config.Config, prior PriorLedger, files projectfs.Access) (spec.Bundle, error) {
 	sess := emit.NewPredictingSession()
 	sess.SetPriorLedger(prior)
+	sess.SetProjectFileAccess(files)
 	prepared, _, err := prepareEmit(sess, a, b, cfg)
 	return prepared, err
 }

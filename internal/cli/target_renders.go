@@ -8,6 +8,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -34,9 +35,18 @@ type targetRender struct {
 }
 
 func newTargetRenders(cfg *config.Config, b spec.Bundle, collectors ...*adapters.Notes) *targetRenders {
+	var notes *adapters.Notes
+	if len(collectors) > 0 {
+		notes = collectors[0]
+	}
+	return newTargetRendersWithAccess(cfg, b, notes, projectfs.Access{})
+}
+
+func newTargetRendersWithAccess(cfg *config.Config, b spec.Bundle, notes *adapters.Notes, files projectfs.Access) *targetRenders {
 	base := *cfg
 	base.Targets = nil
-	return &targetRenders{base: base, b: b, sess: newProjectSession(collectors...), renders: map[string]targetRender{}}
+	sess := newProjectSessionWithAccess(files, notes)
+	return &targetRenders{base: base, b: b, sess: sess, renders: map[string]targetRender{}}
 }
 
 // capture returns the adapter's render under cfg and leaves its notes in
@@ -82,7 +92,7 @@ func (r *targetRenders) captureSession(quiet bool) *adapters.Session {
 	if quiet {
 		notes = adapters.NewNotes(io.Discard)
 	}
-	return newProjectSession(notes)
+	return newProjectSessionWithAccess(r.sess.ProjectFileAccess(), notes)
 }
 
 // runConfig reports whether cfg matches the run's config apart from its

@@ -11,7 +11,7 @@ import (
 // real run wrote that file into the project: its lines come after the
 // project's own, a deeper .gitignore still wins, a tracked file is never
 // ignored, and the project's file is left as it was.
-func TestReadIgnoreFileFrom_AnswersWithTheCopysGitignore(t *testing.T) {
+func TestQueryWithPlannedIgnore_AnswersWithTheCopysGitignore(t *testing.T) {
 	for _, sub := range []string{"", "app"} {
 		name := "project at the top level"
 		if sub != "" {
@@ -45,21 +45,19 @@ func TestReadIgnoreFileFrom_AnswersWithTheCopysGitignore(t *testing.T) {
 				"plain.txt":          false,
 				"deep/sub/other.txt": false,
 			}
-			clear := ReadIgnoreFileFrom(copyRoot, project)
+			queries := (&Query{}).WithPlannedIgnore(copyRoot, project)
 			for rel, ignored := range want {
 				path := filepath.Join(project, filepath.FromSlash(rel))
 				if strings.HasSuffix(rel, "/") {
 					path += string(filepath.Separator)
 				}
-				got, err := IgnoredOrFail(project, path)
+				got, err := queries.IgnoredOrFail(project, path)
 				if err != nil || got != ignored {
 					t.Errorf("IgnoredOrFail(%s) = %v, %v; want %v", rel, got, err, ignored)
 				}
 			}
-			clear()
-			Reset()
 			if Ignored(project, filepath.Join(project, "local", "inc.md")) {
-				t.Error("the copy's .gitignore still answers after it was let go")
+				t.Error("the copy's .gitignore changed an ordinary lookup")
 			}
 			if data, err := os.ReadFile(filepath.Join(project, ".gitignore")); err != nil || string(data) != own {
 				t.Errorf("the project's .gitignore changed: %q, %v", data, err)
@@ -69,7 +67,7 @@ func TestReadIgnoreFileFrom_AnswersWithTheCopysGitignore(t *testing.T) {
 }
 
 // A copy whose .gitignore matches the project's asks Git as before.
-func TestReadIgnoreFileFrom_SameFileAsksTheProject(t *testing.T) {
+func TestQueryWithPlannedIgnore_SameFileAsksTheProject(t *testing.T) {
 	Reset()
 	project := t.TempDir()
 	git(t, project, "init", "-q")
@@ -77,18 +75,18 @@ func TestReadIgnoreFileFrom_SameFileAsksTheProject(t *testing.T) {
 	copyRoot := t.TempDir()
 	must(t, os.WriteFile(filepath.Join(copyRoot, ".gitignore"), []byte("x.md\n"), 0o644))
 
-	defer ReadIgnoreFileFrom(copyRoot, project)()
-	if _, _, ok := plannedFor(filepath.Join(project, "x.md")); ok {
+	queries := (&Query{}).WithPlannedIgnore(copyRoot, project)
+	if _, _, ok := queries.plannedFor(filepath.Join(project, "x.md")); ok {
 		t.Error("an unchanged .gitignore counts as planned")
 	}
-	if !Ignored(project, filepath.Join(project, "x.md")) {
+	if !queries.Ignored(project, filepath.Join(project, "x.md")) {
 		t.Error("x.md is not ignored")
 	}
 }
 
 // A relative core.excludesFile is read from the top level, as the real
 // run reads it, not from the scratch work tree.
-func TestReadIgnoreFileFrom_ReadsARelativeExcludesFileFromTheTop(t *testing.T) {
+func TestQueryWithPlannedIgnore_ReadsARelativeExcludesFileFromTheTop(t *testing.T) {
 	Reset()
 	project := t.TempDir()
 	git(t, project, "init", "-q")
@@ -97,8 +95,8 @@ func TestReadIgnoreFileFrom_ReadsARelativeExcludesFileFromTheTop(t *testing.T) {
 	copyRoot := t.TempDir()
 	must(t, os.WriteFile(filepath.Join(copyRoot, ".gitignore"), []byte("/local/\n"), 0o644))
 
-	defer ReadIgnoreFileFrom(copyRoot, project)()
-	if got, err := IgnoredOrFail(project, filepath.Join(project, "secret", "x.md")); err != nil || !got {
+	queries := (&Query{}).WithPlannedIgnore(copyRoot, project)
+	if got, err := queries.IgnoredOrFail(project, filepath.Join(project, "secret", "x.md")); err != nil || !got {
 		t.Errorf("IgnoredOrFail(secret/x.md) = %v, %v; want true", got, err)
 	}
 }
@@ -112,7 +110,7 @@ func TestPrimeIgnored_AnswersWithTheCopysGitignore(t *testing.T) {
 	must(t, os.WriteFile(filepath.Join(project, "deep", ".gitignore"), []byte("!open.md\n"), 0o644))
 	copyRoot := t.TempDir()
 	must(t, os.WriteFile(filepath.Join(copyRoot, ".gitignore"), []byte("*.md\n/local/\n"), 0o644))
-	defer ReadIgnoreFileFrom(copyRoot, project)()
+	queries := (&Query{}).WithPlannedIgnore(copyRoot, project)
 	real, err := filepath.EvalSymlinks(project)
 	must(t, err)
 	var paths []string
@@ -122,19 +120,19 @@ func TestPrimeIgnored_AnswersWithTheCopysGitignore(t *testing.T) {
 	want := map[string]bool{}
 	Reset()
 	for _, p := range paths {
-		got, err := IgnoredOrFail(filepath.Dir(p), p)
+		got, err := queries.IgnoredOrFail(filepath.Dir(p), p)
 		must(t, err)
 		want[p] = got
 	}
 	Reset()
-	PrimeIgnored(paths)
+	queries.PrimeIgnored(paths)
 	for _, p := range paths {
 		key := absKey(filepath.Dir(p)) + "\x00" + p
-		_, text, _ := plannedFor(p)
-		if !ignored.has(key + "\x00" + string(text)) {
+		project, text, _ := queries.plannedFor(p)
+		if !ignored.has(plannedIgnoreKey(key, project, text)) {
 			t.Errorf("PrimeIgnored left %s unanswered", p)
 		}
-		if got, err := IgnoredOrFail(filepath.Dir(p), p); err != nil || got != want[p] {
+		if got, err := queries.IgnoredOrFail(filepath.Dir(p), p); err != nil || got != want[p] {
 			t.Errorf("after PrimeIgnored, IgnoredOrFail(%s) = %v, %v; want %v", p, got, err, want[p])
 		}
 	}

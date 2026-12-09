@@ -12,6 +12,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/markdown"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
@@ -112,8 +113,12 @@ var mergedDocTitleRE = regexp.MustCompile(`(?m)\A#[ \t]+[^\n]*\n?`)
 // stripped from rule bodies so a sync -> import -> sync round-trip is
 // byte-stable instead of nesting the wrapper deeper on every cycle.
 func sliceMainFileByH2(root, srcName, dstDir string) (int, error) {
+	return sliceMainFileByH2WithAccess(root, srcName, dstDir, projectfs.Access{})
+}
+
+func sliceMainFileByH2WithAccess(root, srcName, dstDir string, files projectfs.Access) (int, error) {
 	src := filepath.Join(root, srcName)
-	data, err := readEntryFile(root, src)
+	data, err := readEntryFileWithAccess(root, src, files)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
 	}
@@ -121,7 +126,7 @@ func sliceMainFileByH2(root, srcName, dstDir string) (int, error) {
 		return 0, fmt.Errorf("read %s: %w", src, err)
 	}
 	// The shared body sync wrote is AGNOSTIC_AI.md's, not rules.
-	if synced, _ := syncedSharedBody(root, src, string(data)); synced {
+	if synced, _ := syncedSharedBodyWithAccess(root, src, string(data), files); synced {
 		return 0, nil
 	}
 
@@ -370,7 +375,7 @@ func writeAgentMD(path, name, description, body string) error {
 	return nil
 }
 
-// isGeneratedPointerBody reports whether root/name is an entry-point
+// isGeneratedPointerBodyWithAccess reports whether root/name is an entry-point
 // file agnostic-ai generated that carries no rules sentinel, so it holds
 // no rule bodies at all.
 //
@@ -380,8 +385,8 @@ func writeAgentMD(path, name, description, body string) error {
 // live") as rules. A generated legacy rules-file is byte-shaped the
 // same way and does hold the bodies, so the test cannot live inside
 // sliceMainFileByH2, which sees both.
-func isGeneratedPointerBody(root, name string) bool {
-	data, err := readEntryFile(root, filepath.Join(root, name))
+func isGeneratedPointerBodyWithAccess(root, name string, files projectfs.Access) bool {
+	data, err := readEntryFileWithAccess(root, filepath.Join(root, name), files)
 	if err != nil {
 		return false
 	}
@@ -389,24 +394,24 @@ func isGeneratedPointerBody(root, name string) bool {
 	return header.Has(raw) && !strings.Contains(raw, adapters.RulesStartMarker)
 }
 
-// sliceEntryPointRules slices rule bodies out of a shared entry point
+// sliceEntryPointRulesWithAccess slices rule bodies out of a shared entry point
 // such as AGENTS.md. A generated pointer body with no inlined rules
 // block holds only scaffolding headings, so it imports nothing (#894).
-func sliceEntryPointRules(root, name, dstDir string) (int, error) {
-	if isGeneratedPointerBody(root, name) {
+func sliceEntryPointRulesWithAccess(root, name, dstDir string, files projectfs.Access) (int, error) {
+	if isGeneratedPointerBodyWithAccess(root, name, files) {
 		return 0, nil
 	}
-	return sliceMirroredMainFile(root, name, dstDir)
+	return sliceMirroredMainFileWithAccess(root, name, dstDir, files)
 }
 
-// sliceMirroredMainFile slices rules out of an entry point the same
+// sliceMirroredMainFileWithAccess slices rules out of an entry point the same
 // import also mirrors whole into AGNOSTIC_AI.md. Only rules sync wrote,
 // in its sentinel block, a file under our header, or a legacy
 // `rules-file` document, become specs.
 // A hand-written file imports as the shared body alone: slicing it too
 // emitted every section twice, once in the body and once as a rule.
-func sliceMirroredMainFile(root, name, dstDir string) (int, error) {
-	data, err := readEntryFile(root, filepath.Join(root, name))
+func sliceMirroredMainFileWithAccess(root, name, dstDir string, files projectfs.Access) (int, error) {
+	data, err := readEntryFileWithAccess(root, filepath.Join(root, name), files)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
 	}
@@ -419,5 +424,5 @@ func sliceMirroredMainFile(root, name, dstDir string) (int, error) {
 	if !generated {
 		return 0, nil
 	}
-	return sliceMainFileByH2(root, name, dstDir)
+	return sliceMainFileByH2WithAccess(root, name, dstDir, files)
 }

@@ -149,7 +149,7 @@ func memoryWriteRules(sess *emit.Session, cfg *config.Config, dryRun bool) ([]st
 	if cfg == nil || !slices.Contains(cfg.Builtins, emit.MemoryBuiltin) || !emit.PersonalMemoryLeavesCheckoutIn(cfg, cliConfigFile, []string{"settings"}, target) {
 		return nil, nil
 	}
-	dir, err := emit.PersonalMemoryDir(cfg, ".")
+	dir, err := sess.PersonalMemoryDir(cfg, ".")
 	if err != nil {
 		return nil, err
 	}

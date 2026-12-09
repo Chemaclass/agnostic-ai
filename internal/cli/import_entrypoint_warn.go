@@ -11,9 +11,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/markdown"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
-// warnUncapturedEntryPoints prints a warning for every target root
+// warnUncapturedEntryPointsWithAccess prints a warning for every target root
 // entry-point file that exists in the project, is hand-authored (no
 // agnostic-ai header), and holds content different from the body just
 // captured into AGNOSTIC_AI.md from mirroredSrc.
@@ -30,7 +31,7 @@ import (
 // all` the root AGENTS.md is skipped too: foldRootAgentsMainFile merges
 // it once every importer has run. A run of several sources holds the
 // warning until all of them finished (see flushEntryPointWarnings).
-func warnUncapturedEntryPoints(root, capturedBody string, mirroredSrcs ...string) {
+func warnUncapturedEntryPointsWithAccess(root, capturedBody string, files projectfs.Access, mirroredSrcs ...string) {
 	for _, rel := range adapters.ConventionalEntryPointPaths() {
 		if slices.Contains(mirroredSrcs, rel) || rel == claudeAgentsMainFile && importingAll() {
 			continue
@@ -39,7 +40,7 @@ func warnUncapturedEntryPoints(root, capturedBody string, mirroredSrcs ...string
 		if err != nil {
 			continue
 		}
-		if uncapturedEntryBody(root, rel, capturedBody, string(data)) == "" {
+		if uncapturedEntryBodyWithAccess(root, rel, capturedBody, string(data), files) == "" {
 			continue
 		}
 		if heldEntryPointWarnings != nil {
@@ -66,13 +67,13 @@ var heldEntryPointWarnings *[]string
 // holdEntryPointWarnings starts collecting the warnings of a run of
 // several sources and returns the function that prints the ones still
 // true once every source has run.
-func holdEntryPointWarnings(root string) (flush func()) {
+func holdEntryPointWarnings(root string, files projectfs.Access) (flush func()) {
 	held := []string{}
 	heldEntryPointWarnings = &held
 	return func() {
 		heldEntryPointWarnings = nil
 		for _, rel := range held {
-			if !entryPointCaptured(root, rel) {
+			if !entryPointCaptured(root, rel, files) {
 				printUncapturedEntryPoint(rel)
 			}
 		}
@@ -83,17 +84,18 @@ func holdEntryPointWarnings(root string) (flush func()) {
 // holds every section of the entry point rel. It goes by the text on
 // disk, not by which source was meant to read rel, so a source that
 // failed before it merged the file does not silence the warning.
-func entryPointCaptured(root, rel string) bool {
+func entryPointCaptured(root, rel string, files projectfs.Access) bool {
 	data, err := readRegular(filepath.Join(root, rel))
 	if err != nil {
 		return errors.Is(err, fs.ErrNotExist)
 	}
-	main, err := adapters.ReadInstructionsFile(root, agnosticMainFile)
+	sess := newProjectSessionWithAccess(files, adapters.DiscardNotes)
+	main, err := sess.ReadInstructionsFile(root, agnosticMainFile)
 	if err != nil {
 		return false
 	}
 	captured := header.Strip(string(main))
-	body := uncapturedEntryBody(root, rel, captured, string(data))
+	body := uncapturedEntryBodyWithAccess(root, rel, captured, string(data), files)
 	if body == "" {
 		return true
 	}
@@ -104,7 +106,7 @@ func entryPointCaptured(root, rel string) bool {
 	return len(titles) == 0 && len(twice) == 0
 }
 
-func uncapturedEntryBody(root, rel, capturedBody, raw string) string {
+func uncapturedEntryBodyWithAccess(root, rel, capturedBody, raw string, files projectfs.Access) string {
 	if header.Has(raw) {
 		return ""
 	}
@@ -113,7 +115,7 @@ func uncapturedEntryBody(root, rel, capturedBody, raw string) string {
 	if body == "" || body == want || rel == claudeMainFile && adapters.IsAgentsCompanion(body) {
 		return ""
 	}
-	if strings.Contains(want, "::target") && matchesRenderedView(root, rel, capturedBody, body) {
+	if strings.Contains(want, "::target") && matchesRenderedViewWithAccess(root, rel, capturedBody, body, files) {
 		return ""
 	}
 	return body
@@ -129,8 +131,8 @@ func importingAll() bool {
 // all` never detects codex from AGENTS.md alone, since many tools read
 // that file, so without this its text would be left for sync to
 // overwrite.
-func foldRootAgentsMainFile(root string) (bool, error) {
-	data, err := readEntryFile(root, filepath.Join(root, claudeAgentsMainFile))
+func foldRootAgentsMainFile(root string, files projectfs.Access) (bool, error) {
+	data, err := readEntryFileWithAccess(root, filepath.Join(root, claudeAgentsMainFile), files)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
@@ -141,16 +143,17 @@ func foldRootAgentsMainFile(root string) (bool, error) {
 		return false, nil
 	}
 	dst := filepath.Join(root, agnosticMainFile)
-	existing, err := adapters.ReadInstructionsFile(root, agnosticMainFile)
+	sess := newProjectSessionWithAccess(files, adapters.DiscardNotes)
+	existing, err := sess.ReadInstructionsFile(root, agnosticMainFile)
 	if errors.Is(err, fs.ErrNotExist) || err == nil && isEntryPointSeed(header.Strip(string(existing))) {
-		result, err := mirrorMainFile(root, claudeAgentsMainFile)
+		result, err := mirrorMainFileWithAccess(root, claudeAgentsMainFile, files)
 		return result == mirrorWritten, err
 	}
 	if err != nil {
 		return false, err
 	}
 	captured := string(existing)
-	body := uncapturedEntryBody(root, claudeAgentsMainFile, captured, string(data))
+	body := uncapturedEntryBodyWithAccess(root, claudeAgentsMainFile, captured, string(data), files)
 	if body == "" {
 		return false, nil
 	}

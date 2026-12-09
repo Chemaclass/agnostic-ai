@@ -48,8 +48,8 @@ func verbosePattern(line string) (pattern string, ok bool) {
 // folders and no .gitignore, and without the index, which would hand it
 // the .gitignore a sparse checkout leaves out of the work tree; the index
 // then keeps a tracked path unignored.
-func userRulesIgnore(dir string, paths []string) (map[string]bool, error) {
-	layout, err := LayoutAt(dir)
+func (queries *Query) userRulesIgnore(dir string, paths []string) (map[string]bool, error) {
+	layout, err := queries.LayoutAt(dir)
 	if err != nil {
 		return nil, err
 	}

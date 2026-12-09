@@ -172,17 +172,21 @@ func runImportArgs(args []string, overwrite bool, requirements requirementOption
 // importArgs loads the project config from the working directory and
 // imports every named source in order.
 func importArgs(args []string) error {
-	cfg, err := config.Load(".")
+	return importArgsWithAccess(args, importPreviewAccess{})
+}
+
+func importArgsWithAccess(args []string, access importPreviewAccess) error {
+	cfg, _, err := config.LoadWithAccess(".", access.planned)
 	if err != nil {
 		return importConfigError(err)
 	}
 	return withImportTree(".", func() error {
-		return withImportViewGuard(".", func() error {
-			return withLocalImportGuard(".", cfg, func() error {
+		return withImportViewGuardAccess(".", access, func() error {
+			return withLocalImportGuardAccess(".", cfg, access.planned, func() error {
 				if len(args) == 1 {
-					return runImport(".", args[0], cfg)
+					return runImportWithAccess(".", args[0], cfg, access.planned)
 				}
-				return runImportMany(".", args, cfg)
+				return runImportManyWithAccess(".", args, cfg, access.planned)
 			})
 		})
 	})
@@ -191,18 +195,22 @@ func importArgs(args []string) error {
 // runImport imports source, then the rules source reads from a shared
 // entry point instead of its own rule files.
 func runImport(root, source string, cfg *config.Config) error {
+	return runImportWithAccess(root, source, cfg, projectfs.Access{})
+}
+
+func runImportWithAccess(root, source string, cfg *config.Config, files projectfs.Access) error {
 	release, err := restrictImportWrites(root, cfg.Sources)
 	if err != nil {
 		return err
 	}
 	defer release()
-	if err := runImportSource(root, source, cfg); err != nil {
+	if err := runImportSource(root, source, cfg, files); err != nil {
 		return err
 	}
 	if source != "all" {
 		endImportSummary(source, cfg)
 	}
-	if err := importInlinedEntryPointRules(root, source, cfg); err != nil {
+	if err := importInlinedEntryPointRulesWithAccess(root, source, cfg, files); err != nil {
 		return err
 	}
 	if source != "all" && len(importRunSources) == 0 {
@@ -212,7 +220,7 @@ func runImport(root, source string, cfg *config.Config) error {
 }
 
 // runImportSource dispatches to the per-source importer.
-func runImportSource(root, source string, cfg *config.Config) error {
+func runImportSource(root, source string, cfg *config.Config, files projectfs.Access) error {
 	if importRecording != nil && source != "all" {
 		importRecording.beginSource(source)
 	}
@@ -230,76 +238,76 @@ func runImportSource(root, source string, cfg *config.Config) error {
 	}
 	// A run of several sources checks them all first (see importEach).
 	if source != "all" && len(importRunSources) == 0 {
-		if err := checkImportNativeLinks(root, cfg); err != nil {
+		if err := checkImportNativeLinksWithAccess(root, cfg, files); err != nil {
 			return err
 		}
 	}
 	src := cfg.Sources
 	switch source {
 	case "all":
-		return importAll(root, cfg)
+		return importAllWithAccess(root, cfg, files)
 	case "codebuddy":
-		return importFromCodebuddy(root, cfg)
+		return importFromCodebuddyWithAccess(root, cfg, files)
 	case "claude":
-		return importFromClaude(root, src, claudeLayoutFor(cfg))
+		return importFromClaudeWithAccess(root, src, claudeLayoutFor(cfg), files)
 	case "codex":
-		return importFromCodexWithOpts(root, src, importCodexOpts{
+		return importFromCodexWithAccess(root, src, importCodexOpts{
 			Shred:     cfg.Import.Codex.Shred,
 			RulesFile: codexRulesFileFromCfg(cfg),
 			SyncRoots: importSyncRoots(root),
-		})
+		}, files)
 	case "cursor":
 		return importFromCursor(root, src)
 	case "cline":
-		return importFromCline(root, src)
+		return importFromClineWithAccess(root, src, files)
 	case "aider":
-		return importFromAider(root, src)
+		return importFromAiderWithAccess(root, src, files)
 	case "pi":
-		return importFromPi(root, cfg)
+		return importFromPiWithAccess(root, cfg, files)
 	case "amp":
-		return importFromAmp(root, src)
+		return importFromAmpWithAccess(root, src, files)
 	case "warp":
-		return importFromWarp(root, src)
+		return importFromWarpWithAccess(root, src, files)
 	case "qwen":
-		return importFromQwen(root, src)
+		return importFromQwenWithAccess(root, src, files)
 	case "gemini":
-		return importFromGemini(root, src)
+		return importFromGeminiWithAccess(root, src, files)
 	case "copilot":
-		return importFromCopilot(root, src, cfg)
+		return importFromCopilotWithAccess(root, src, cfg, files)
 	case "opencode":
-		return importFromOpencode(root, src)
+		return importFromOpencodeWithAccess(root, src, files)
 	case "zed":
-		return importFromZed(root, src)
+		return importFromZedWithAccess(root, src, files)
 	case "antigravity":
-		return importFromAntigravity(root, src, cfg)
+		return importFromAntigravityWithAccess(root, src, cfg, files)
 	case "augment":
 		return importFromAugment(root, src)
 	case "continue":
 		return importFromContinue(root, src)
 	case "kiro":
-		return importFromKiro(root, cfg)
+		return importFromKiroWithAccess(root, cfg, files)
 	case "kilo":
 		return importKiloIgnore(root, src)
 	case "crush":
-		return importFromCrush(root, src)
+		return importFromCrushWithAccess(root, src, files)
 	case "windsurf":
 		return importFromWindsurf(root, src, cfg)
 	case "trae":
 		return importFromTrae(root, src)
 	case "junie":
-		return importFromJunie(root, src)
+		return importFromJunieWithAccess(root, src, files)
 	case "kimi":
-		return importFromKimi(root, src, cfg)
+		return importFromKimiWithAccess(root, src, cfg, files)
 	case "vibe":
-		return importFromVibe(root, src, cfg)
+		return importFromVibeWithAccess(root, src, cfg, files)
 	case "qoder":
 		return importFromQoder(root, cfg)
 	case "goose":
-		return importFromGoose(root, src)
+		return importFromGoose(root, src, files)
 	case "openhands":
-		return importFromOpenhands(root, src)
+		return importFromOpenhandsWithAccess(root, src, files)
 	case "factory":
-		return importFromFactory(root, src)
+		return importFromFactory(root, src, files)
 	case "grok":
 		return importFromGrok(root, src, cfg)
 	case "ellipsis":
@@ -344,11 +352,15 @@ func checkImportSources(sources []string) ([]string, error) {
 // instructions file it lacks. Sources are validated up-front so a typo
 // on arg N fails before any writes happen.
 func runImportMany(root string, sources []string, cfg *config.Config) error {
+	return runImportManyWithAccess(root, sources, cfg, projectfs.Access{})
+}
+
+func runImportManyWithAccess(root string, sources []string, cfg *config.Config, files projectfs.Access) error {
 	sources, err := checkImportSources(sources)
 	if err != nil {
 		return err
 	}
-	imported, err := importEach(root, sources, cfg)
+	imported, err := importEach(root, sources, cfg, files)
 	if imported {
 		printImportNextSteps(root, sources...)
 	}
@@ -358,20 +370,20 @@ func runImportMany(root string, sources []string, cfg *config.Config) error {
 // importEach imports from each source in order as one run, reports
 // whether at least one succeeded, and returns importFailedError naming
 // the ones that failed.
-func importEach(root string, sources []string, cfg *config.Config) (imported bool, err error) {
+func importEach(root string, sources []string, cfg *config.Config, files projectfs.Access) (imported bool, err error) {
 	// A refused link stops the whole run before any source writes, so
 	// no other tool's specs land beside a half import.
-	if err := checkImportNativeLinks(root, cfg); err != nil {
+	if err := checkImportNativeLinksWithAccess(root, cfg, files); err != nil {
 		return false, err
 	}
 	setImportRunSources(sources)
 	defer setImportRunSources(nil)
-	flushWarnings := holdEntryPointWarnings(root)
+	flushWarnings := holdEntryPointWarnings(root, files)
 	var failed []string
 	var failures []error
 	for _, s := range sources {
 		_, _ = fmt.Fprintf(os.Stdout, "→ importing from %s\n", s)
-		if err := runImport(root, s, cfg); err != nil {
+		if err := runImportWithAccess(root, s, cfg, files); err != nil {
 			_, _ = fmt.Fprintf(os.Stderr, "! %s: %v\n", s, previewPathsInError(err))
 			failed = append(failed, s)
 			failures = append(failures, err)
@@ -423,6 +435,10 @@ func detectImportSources(root string) (importable, unsupported []string) {
 // importAll detects every AI CLI present in root and imports from each,
 // then folds a hand-written root AGENTS.md into AGNOSTIC_AI.md.
 func importAll(root string, cfg *config.Config) error {
+	return importAllWithAccess(root, cfg, projectfs.Access{})
+}
+
+func importAllWithAccess(root string, cfg *config.Config, files projectfs.Access) error {
 	detected, unsupported := detectImportSources(root)
 	for _, t := range unsupported {
 		_, _ = fmt.Fprintf(os.Stdout, "- skipping %s: detected, but there is no importer for it\n", t)
@@ -430,7 +446,7 @@ func importAll(root string, cfg *config.Config) error {
 	importAllSkippedEntryFiles, importAllRoot = map[string]bool{}, root
 	defer func() { importAllSkippedEntryFiles, importAllRoot = nil, "" }()
 	if len(detected) == 0 {
-		folded, err := foldRootAgentsMainFile(root)
+		folded, err := foldRootAgentsMainFile(root, files)
 		if err != nil {
 			return err
 		}
@@ -439,8 +455,8 @@ func importAll(root string, cfg *config.Config) error {
 		}
 		return nil
 	}
-	imported, importErr := importEach(root, detected, cfg)
-	if _, err := foldRootAgentsMainFile(root); err != nil {
+	imported, importErr := importEach(root, detected, cfg, files)
+	if _, err := foldRootAgentsMainFile(root, files); err != nil {
 		return err
 	}
 	if imported {

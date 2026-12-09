@@ -227,7 +227,7 @@ func modelCoverage(cfg *config.Config, overlayKeys map[string]bool) emit.Capabil
 // deprecated custom prompts and never reads a project-level tree). The
 // project-root AGENTS.md is written by `sync`, not here.
 func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
-	overlay, overlayKeys, err := loadConfigOverlay(sess.Notes())
+	overlay, overlayKeys, err := loadConfigOverlay(sess)
 	if err != nil {
 		return err
 	}
@@ -236,7 +236,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 		return err
 	}
 	b = emit.WithoutForeignClaudeModels(coverage, b)
-	policies, translatingPermissions, err := resolveExecPolicies(b.Settings, cfg, sess.Notes())
+	policies, translatingPermissions, err := resolveExecPoliciesWithSession(sess, b.Settings, cfg, sess.Notes())
 	if err != nil {
 		return err
 	}
@@ -432,7 +432,7 @@ func emitConfigTOML(sess *emit.Session, b spec.Bundle, cfg *config.Config, overl
 	}
 	body := renderConfigTOML(b.Settings, b.MCPs, codexCfg, roots, overlay, overlayKeys, sess.Notes())
 	if body == "" || sess.IsUnmanaged(path) {
-		if err := notePreservedMemoryRoot(cfg, path, sess.Notes()); err != nil {
+		if err := notePreservedMemoryRoot(sess, cfg, path, sess.Notes()); err != nil {
 			return err
 		}
 	}
@@ -450,9 +450,9 @@ func emitConfigTOML(sess *emit.Session, b spec.Bundle, cfg *config.Config, overl
 // keys it defines, without the keys Codex ignores in a project config.
 // Returns ("", nil, nil) when the overlay is absent. Dry-run reads it
 // too, so previews and notes match a real sync.
-func loadConfigOverlay(collectors ...*emit.Notes) (string, map[string]bool, error) {
-	notes := emit.FirstNotes(collectors)
-	data, err := emit.ReadOverlay(configOverlayPath)
+func loadConfigOverlay(sess *emit.Session) (string, map[string]bool, error) {
+	notes := sess.Notes()
+	data, err := sess.ReadOverlay(configOverlayPath)
 	if emit.IsAbsent(err) {
 		return "", nil, nil
 	}

@@ -335,7 +335,7 @@ func includeMemoryDirectory(sess *emit.Session, keys map[string]any, cfg *config
 	if !slices.Contains(cfg.Builtins, emit.MemoryBuiltin) || !emit.PersonalMemoryLeavesCheckoutIn(cfg, path, settingsKinds, target) {
 		return nil
 	}
-	dir, err := emit.PersonalMemoryDirForIn(cfg, path, settingsKinds, target)
+	dir, err := sess.PersonalMemoryDirForIn(cfg, path, settingsKinds, target)
 	if err != nil {
 		return err
 	}

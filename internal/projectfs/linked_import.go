@@ -6,8 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-
-	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
 
 // ReadImportedFile reads path, an `@path` line sync inlines in an
@@ -25,6 +23,10 @@ import (
 // a cloned repository can name before the user creates it (see
 // CheckIgnoredInclude).
 func ReadImportedFile(path, root string) ([]byte, error) {
+	return (Access{}).ReadImportedFile(path, root)
+}
+
+func (access Access) ReadImportedFile(path, root string) ([]byte, error) {
 	absRoot, err := filepath.Abs(root)
 	if err != nil {
 		return nil, err
@@ -47,8 +49,8 @@ func ReadImportedFile(path, root string) ([]byte, error) {
 		// A preview copy sits in a temp folder, so a relative path that
 		// climbs out of it reads where it leads from the project, and a
 		// path that comes back into the project reads the copy's file.
-		if projectRaw, ok := previewProjectRaw(path); ok {
-			project, isCopy := previewProjectPath(absRoot)
+		if projectRaw, ok := access.previewProjectRaw(path); ok {
+			project, isCopy := access.previewProjectPath(absRoot)
 			realProject, _, projectErr := resolvePath(project, "")
 			projectReal, projectLink, err := resolvePath(projectRaw, realProject)
 			if isCopy && projectErr == nil && err == nil {
@@ -68,11 +70,11 @@ func ReadImportedFile(path, root string) ([]byte, error) {
 		if !inside && inOuterGitFolder(realRoot, real) {
 			return nil, refuseRead(path, "refusing to read %s: it leads to %s, inside a Git folder", path, real)
 		}
-		if err := checkIgnoredFile(path, real); err != nil {
+		if err := access.checkIgnoredFile(path, real); err != nil {
 			return nil, err
 		}
 		if !inside {
-			if err := checkInWorkTree(path, absOrSelf(opened), absRoot, real); err != nil {
+			if err := access.checkInWorkTree(path, absOrSelf(opened), absRoot, real); err != nil {
 				return nil, err
 			}
 		}
@@ -83,7 +85,7 @@ func ReadImportedFile(path, root string) ([]byte, error) {
 			}
 			return data, ReadError(path, err)
 		}
-		return ReadLinkedFile(opened, root)
+		return access.ReadLinkedFile(opened, root)
 	}
 	name, _ := filepath.Rel(realRoot, link)
 	if !inside {
@@ -92,23 +94,23 @@ func ReadImportedFile(path, root string) ([]byte, error) {
 	if inGitFolder(realRoot, real) {
 		return nil, refuseRead(path, "refusing to read %s: %s is a link, and the path leads to %s, inside a Git folder", path, name, real)
 	}
-	if err := checkIgnoredFile(path, real); err != nil {
+	if err := access.checkIgnoredFile(path, real); err != nil {
 		return nil, err
 	}
 	// A path such as `link/../x` climbs from the link's target, which
 	// ReadLinkedFile, cleaning the path first, would not follow, so it
 	// reads where the path really leads.
-	return ReadLinkedFile(real, root)
+	return access.ReadLinkedFile(real, root)
 }
 
 // previewProjectRaw spells path, relative to the working folder of a
 // preview copy, as the project the copy stands for opens it.
-func previewProjectRaw(path string) (string, bool) {
+func (access Access) previewProjectRaw(path string) (string, bool) {
 	cwd, err := os.Getwd()
 	if err != nil {
 		return "", false
 	}
-	project, ok := previewProjectPath(cwd)
+	project, ok := access.previewProjectPath(cwd)
 	if !ok {
 		return "", false
 	}
@@ -123,17 +125,17 @@ func previewProjectRaw(path string) (string, bool) {
 // may neither ignore nor show, and sync would copy it into a generated
 // file. spelled is path made absolute as it is opened. A missing file is
 // left to the read.
-func checkInWorkTree(path, spelled, root, real string) error {
+func (access Access) checkInWorkTree(path, spelled, root, real string) error {
 	project := root
-	if original, ok := previewProjectPath(root); ok {
+	if original, ok := access.previewProjectPath(root); ok {
 		project = original
 	}
-	if _, found, _ := gitquery.RepositoryTop(project); !found {
+	if _, found, _ := access.Git.RepositoryTop(project); !found {
 		return checkUserAllows("read", path, spelled, real, filepath.Dir(real))
 	}
 	// A .git entry Git cannot read, such as a stale worktree file, holds
 	// no work tree: Git fails there and would ignore nothing.
-	top, found, gitErr := gitquery.RepositoryTop(filepath.Dir(real))
+	top, found, gitErr := access.Git.RepositoryTop(filepath.Dir(real))
 	inWorkTree := found && gitErr == nil && isWithin(top, real)
 	var untracked, holder string
 	var trackErr error
@@ -141,7 +143,7 @@ func checkInWorkTree(path, spelled, root, real string) error {
 		if _, err := os.Lstat(real); err != nil {
 			return nil
 		}
-		untracked, holder, trackErr = untrackedBelow(real, nil)
+		untracked, holder, trackErr = access.untrackedBelow(real, nil)
 		if trackErr == nil && holder != "" && untracked == "" {
 			return nil
 		}
@@ -268,6 +270,10 @@ func isDir(path string) bool {
 // caller does once the reads are done. A path that cannot be resolved is
 // left to its own read to report.
 func PrimeImportedFiles(paths []string, root string) (release func()) {
+	return (Access{}).PrimeImportedFiles(paths, root)
+}
+
+func (access Access) PrimeImportedFiles(paths []string, root string) (release func()) {
 	release = holdDirListings()
 	absRoot, err := filepath.Abs(root)
 	if err != nil {
@@ -287,13 +293,17 @@ func PrimeImportedFiles(paths []string, root string) (release func()) {
 			reals = append(reals, real)
 		}
 	}
-	primeIgnored(reals)
+	access.primeIgnored(reals)
 	return release
 }
 
 // PrimeIncludedFiles is PrimeImportedFiles for the files CheckIgnoredInclude
 // is asked about, found as it finds them.
 func PrimeIncludedFiles(paths []string) (release func()) {
+	return (Access{}).PrimeIncludedFiles(paths)
+}
+
+func (access Access) PrimeIncludedFiles(paths []string) (release func()) {
 	release = holdDirListings()
 	var reals []string
 	for _, path := range paths {
@@ -305,7 +315,7 @@ func PrimeIncludedFiles(paths []string) (release func()) {
 			reals = append(reals, real)
 		}
 	}
-	primeIgnored(reals)
+	access.primeIgnored(reals)
 	return release
 }
 
@@ -313,7 +323,7 @@ func PrimeIncludedFiles(paths []string) (release func()) {
 // per repository. A file below a folder Git reads as a repository is left
 // to its own check, which fails there where the work tree's answer would
 // not.
-func primeIgnored(reals []string) {
+func (access Access) primeIgnored(reals []string) {
 	memo := map[string]bool{}
 	var ask []string
 	for _, real := range reals {
@@ -322,7 +332,7 @@ func primeIgnored(reals []string) {
 		}
 	}
 	if len(ask) > 0 {
-		gitquery.PrimeIgnored(ask)
+		access.Git.PrimeIgnored(ask)
 	}
 }
 

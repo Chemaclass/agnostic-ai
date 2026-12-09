@@ -18,6 +18,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
 )
@@ -42,7 +43,7 @@ func resetSyncBuffers(outputs ...runOutput) {
 func prepareSyncTargets(out io.Writer, root string, prior ledgerSnapshot, cfg *config.Config, renders *targetRenders, targets []string, opts syncRunOptions) ([]string, map[string]string, error) {
 	b := renders.b
 	if !opts.dryRun {
-		preparePersonalMemorySync(root, cfg, opts.output.OrDefault(defaultOutput))
+		preparePersonalMemorySyncWithAccess(root, cfg, opts.files, opts.output.OrDefault(defaultOutput))
 	}
 	if len(targets) == 0 {
 		targets = cfg.Targets
@@ -57,7 +58,7 @@ func prepareSyncTargets(out io.Writer, root string, prior ledgerSnapshot, cfg *c
 	if err := outputsInSourceTree(cfg.WithAdditionalTargets(targets...)); err != nil {
 		return nil, nil, err
 	}
-	if err := keepHandWrittenInstructions(cfg, b, targets, prior.state.Outputs, opts.backup, opts.keepEdits); err != nil {
+	if err := keepHandWrittenInstructionsWithAccess(cfg, b, targets, prior.state.Outputs, opts.backup, opts.keepEdits, opts.files); err != nil {
 		return nil, nil, err
 	}
 	if err := keepHandWrittenMCPFiles(renders, cfg, targets, prior.state.Outputs, opts.backup, opts.keepEdits); err != nil {
@@ -77,6 +78,7 @@ func prepareSyncTargets(out io.Writer, root string, prior ledgerSnapshot, cfg *c
 
 // syncRunOptions are the flags one sync pass runs with.
 type syncRunOptions struct {
+	files                              projectfs.Access
 	requirements                       requirementOptions
 	output                             runOutput
 	dryRun, backup, keepEdits, untrack bool
@@ -143,7 +145,7 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 		defer func() { _, _ = fmt.Fprint(originalLog, earlyMessages.String()) }()
 	}
 	resetSyncBuffers(out)
-	cfg, b, err := project.orLoad(root, opts.requirements, out)
+	cfg, b, err := project.orLoad(root, opts.requirements, out, opts.files)
 	if err != nil {
 		return err
 	}
@@ -151,13 +153,13 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 	prev := prior.state
 	release := holdPriorState(root, prev)
 	defer release()
-	renders := newTargetRenders(cfg, b, out.Notes)
+	renders := newTargetRendersWithAccess(cfg, b, out.Notes, opts.files)
 	effectiveTargets, winners, err := prepareSyncTargets(out.Out, root, prior, cfg, renders, targets, opts)
 	if err != nil {
 		return err
 	}
 	warnOwnSpecs(cfg, b, effectiveTargets, out)
-	noteKeptLocalSpecs(cfg, b, effectiveTargets, out)
+	noteKeptLocalSpecs(renders.sess, cfg, b, effectiveTargets, out)
 	shared, err := planSharedSkills(cfg, renders, effectiveTargets)
 	if err != nil {
 		return err
@@ -171,6 +173,7 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 	// session with a rollback log in write order, so the deferred rollback
 	// undoes the latest phase first.
 	mainSess := newMainSession(cfg, opts.backup, edits, out)
+	mainSess.SetProjectFileAccess(opts.files)
 	var sessions []*adapters.Session
 	// No session logs the ignore files, so the rollback restores them.
 	var ignoreFiles []priorFile
@@ -205,7 +208,7 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 	// A dry run records its writes too, so it can tell which merged
 	// files the sweep it skips would release.
 	recordWrites := gitignoreOn || opts.dryRun
-	emits, targetSessions, emitErr := emitTargetsConcurrent(effectiveTargets, b, cfg, opts.dryRun, opts.backup, recordWrites, true, opts.jobs, edits, winners, out.Notes)
+	emits, targetSessions, emitErr := emitTargetsConcurrent(effectiveTargets, b, cfg, opts.dryRun, opts.backup, recordWrites, true, opts.jobs, edits, winners, opts.files, out.Notes)
 	for _, s := range targetSessions {
 		if s != nil {
 			sessions = append(sessions, s)
@@ -240,7 +243,7 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 		backups = syncBackups(prev.Backups, sessionPaths(sessions, (*adapters.Session).Backups))
 	}
 	if gitignoreOn {
-		ignores, err := writeSyncIgnores(root, cfg, b, effectiveTargets, w.gitignore, applied, ledger, sweepErr, w.emitted, w.covers(cfg.Targets), prior.missing(), backups, out)
+		ignores, err := writeSyncIgnores(root, cfg, b, effectiveTargets, w.gitignore, applied, ledger, sweepErr, w.emitted, w.covers(cfg.Targets), prior.missing(), backups, opts.files, out)
 		ignoreFiles = ignores.prior
 		if err != nil {
 			return err
@@ -303,7 +306,7 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 	w.recordSpecBaseline(&ledger, cfg, b, prev)
 	ledger.specFileSums = syncedSpecFileSums(root, prev.SpecFileSums, b, importProvenanceTargets(emits, targetSessions, mainSess), cfg)
 	ledger.importedFiles = prev.ImportedFiles
-	untrackErr := w.reportGitChanges(root, cfg, ledger.outputs, applied, opts.untrack, sweepErr, out)
+	untrackErr := w.reportGitChanges(root, cfg, ledger.outputs, applied, opts.untrack, sweepErr, opts.files.Git, out)
 	recordModelAliases(&ledger, prev.ModelAliases, w.emitted, printKept, out)
 	ledger.backups = backups
 	digest, notesDigest := drops.record(&ledger, w.emitted, !allTargets)
@@ -340,9 +343,14 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 
 // orLoad returns the project's config and bundle, and loads the project
 // under root when the caller has not.
-func (p *projectLoad) orLoad(root string, requirements requirementOptions, out runOutput) (*config.Config, spec.Bundle, error) {
+func (p *projectLoad) orLoad(root string, requirements requirementOptions, out runOutput, files projectfs.Access) (*config.Config, spec.Bundle, error) {
 	if p == nil {
-		return loadProjectWithRequirements(root, requirements, out)
+		if files.Git == nil {
+			return loadProjectWithRequirements(root, requirements, out)
+		}
+		return loadProjectWarningWithAccess(root, func(layers []spec.Layer) (spec.Bundle, error) {
+			return spec.LoadLayeredWithAccess(layers, files)
+		}, out.Err, requirements, out, files)
 	}
 	_, _ = fmt.Fprint(out.Out, p.log)
 	cfg, b := p.view()
@@ -524,7 +532,7 @@ const untrackSkippedNote = "--untrack skipped: this sync did not complete, so it
 // untrack takes them out of the index, once the pass completed and the
 // sweep did not fail. An incomplete pass can still carry old outputs in
 // the ledger, so it lists and untracks nothing.
-func (w *passWrites) untrackAfter(root string, cfg *config.Config, outputs []string, links []skillLink, untrack bool, sweepErr error) (stillTracked, removed []string, skipped bool, err error) {
+func (w *passWrites) untrackAfter(root string, cfg *config.Config, outputs []string, links []skillLink, untrack bool, sweepErr error, queries *gitquery.Query) (stillTracked, removed []string, skipped bool, err error) {
 	if !w.covers(cfg.Targets) || sweepErr != nil {
 		return nil, nil, untrack, nil
 	}
@@ -537,7 +545,7 @@ func (w *passWrites) untrackAfter(root string, cfg *config.Config, outputs []str
 			}
 		}
 	}
-	stillTracked = gitTrackedAndIgnored(root, candidates)
+	stillTracked = gitTrackedAndIgnoredWithQueries(root, candidates, queries)
 	if !untrack || len(stillTracked) == 0 {
 		return stillTracked, nil, false, nil
 	}
@@ -556,8 +564,8 @@ func (w *passWrites) recordSpecBaseline(ledger *syncLedger, cfg *config.Config, 
 	}
 }
 
-func (w *passWrites) reportGitChanges(root string, cfg *config.Config, outputs []string, links []skillLink, untrack bool, sweepErr error, out runOutput) error {
-	trackedIgnored, untracked, untrackSkipped, untrackErr := w.untrackAfter(root, cfg, outputs, links, untrack, sweepErr)
+func (w *passWrites) reportGitChanges(root string, cfg *config.Config, outputs []string, links []skillLink, untrack bool, sweepErr error, queries *gitquery.Query, out runOutput) error {
+	trackedIgnored, untracked, untrackSkipped, untrackErr := w.untrackAfter(root, cfg, outputs, links, untrack, sweepErr, queries)
 	if untrackSkipped {
 		out.Keptf("%s %s\n", out.Bang(), untrackSkippedNote)
 	}
@@ -570,7 +578,7 @@ func (w *passWrites) reportGitChanges(root string, cfg *config.Config, outputs [
 	}
 	w.report.trackedIgnored = trackedIgnored
 	if out.Verbosity >= levelDefault {
-		w.report.pending = removeMatching(gitPending(root, w.report.changedPaths()), w.report.trackedIgnored)
+		w.report.pending = removeMatching(gitPendingWithQueries(root, w.report.changedPaths(), queries), w.report.trackedIgnored)
 	}
 	return untrackErr
 }
@@ -868,7 +876,7 @@ type syncIgnores struct {
 // targets and entry points wrote; the links and the outputs the sweep
 // kept join it. complete says the run wrote every output (see
 // sweepAndFinalizeLedger); otherwise every ledgered output stays ignored.
-func writeSyncIgnores(root string, cfg *config.Config, b spec.Bundle, targets, recorded []string, links []skillLink, ledger syncLedger, sweepErr error, emitted []string, complete, noLedger bool, backups map[string]string, outputs ...runOutput) (syncIgnores, error) {
+func writeSyncIgnores(root string, cfg *config.Config, b spec.Bundle, targets, recorded []string, links []skillLink, ledger syncLedger, sweepErr error, emitted []string, complete, noLedger bool, backups map[string]string, files projectfs.Access, outputs ...runOutput) (syncIgnores, error) {
 	entries := recorded
 	for _, l := range links {
 		entries = append(entries, l.path)
@@ -885,19 +893,19 @@ func writeSyncIgnores(root string, cfg *config.Config, b spec.Bundle, targets, r
 	var w syncIgnores
 	// Some adapters choose output paths from what is on disk, so the
 	// planners render after the emit, never from the renders before it.
-	block, personal, err := personalSplitBlock(root, cfg, newTargetRenders(cfg, b), targets, entries, noLedger)
+	block, personal, err := personalSplitBlock(root, cfg, newTargetRendersWithAccess(cfg, b, nil, files), targets, entries, noLedger)
 	if err != nil {
 		return w, err
 	}
 	w.block = block
-	w.prior = priorIgnoreFiles(root, cfg)
+	w.prior = priorIgnoreFilesWithAccess(root, cfg, files)
 	w.step = ignoreGitignore
 	rel, changed, err := writeGitignoreBlock(root, cfg, block)
 	if err != nil {
 		return w, fmt.Errorf("gitignore: %w", err)
 	}
 	w.step = ignoreExcludes
-	if err := writePersonalExcludes(root, withLeftoverBackups(personal, block, backups), outputs...); err != nil {
+	if err := writePersonalExcludesWithAccess(root, withLeftoverBackups(personal, block, backups), files, outputs...); err != nil {
 		return w, fmt.Errorf("git exclude: %w", err)
 	}
 	if changed {
@@ -911,18 +919,18 @@ func writeSyncIgnores(root string, cfg *config.Config, b spec.Bundle, targets, r
 		w.changed = append(w.changed, worktreeIncludeFile)
 	}
 	if slices.Contains(emitted, "claude") {
-		noteIgnoredClaudeCloudInstall(root, cfg, recorded, outputs...)
+		noteIgnoredClaudeCloudInstall(root, cfg, recorded, files, outputs...)
 	}
 	return w, nil
 }
 
-func noteIgnoredClaudeCloudInstall(root string, cfg *config.Config, recorded []string, outputs ...runOutput) {
+func noteIgnoredClaudeCloudInstall(root string, cfg *config.Config, recorded []string, files projectfs.Access, outputs ...runOutput) {
 	script := claude.CloudInstallPath(cfg)
 	if !slices.ContainsFunc(recorded, func(path string) bool { return filepath.Clean(path) == script }) {
 		return
 	}
 	settings := filepath.Join(filepath.Dir(filepath.Dir(script)), "settings.json")
-	if gitquery.Ignored(root, filepath.ToSlash(script)) || gitquery.Ignored(root, filepath.ToSlash(settings)) {
+	if files.Git.Ignored(root, filepath.ToSlash(script)) || files.Git.Ignored(root, filepath.ToSlash(settings)) {
 		selectOutput(outputs).Notes.Project("Claude Code cloud install needs its script and hook in Git. Set gitignore.commit: [claude:environments, claude:hooks] and commit the generated files.")
 	}
 }
@@ -931,6 +939,10 @@ func noteIgnoredClaudeCloudInstall(root string, cfg *config.Config, recorded []s
 // ignore files the sync would change, with the content it would write.
 // The outputs the reports plan stand in for the paths a sync records.
 func planIgnoreFiles(root string, cfg *config.Config, b spec.Bundle, targets []string, reports []driftReport, ledger ledgerSnapshot) (driftReport, error) {
+	return planIgnoreFilesWithAccess(root, cfg, b, targets, reports, ledger, projectfs.Access{})
+}
+
+func planIgnoreFilesWithAccess(root string, cfg *config.Config, b spec.Bundle, targets []string, reports []driftReport, ledger ledgerSnapshot, access projectfs.Access) (driftReport, error) {
 	plan := driftReport{Target: "agnostic-ai"}
 	var recorded []string
 	for _, r := range reports {
@@ -949,7 +961,7 @@ func planIgnoreFiles(root string, cfg *config.Config, b spec.Bundle, targets []s
 			recorded = append(recorded, p)
 		}
 	}
-	renders := newTargetRenders(cfg, b, adapters.DiscardNotes)
+	renders := newTargetRendersWithAccess(cfg, b, adapters.DiscardNotes, access)
 	shared, err := planSharedSkills(cfg, renders, targets)
 	if err != nil {
 		return plan, err
@@ -1281,8 +1293,8 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledgerSnapshot, project 
 	prev := prior.state
 	release := holdPriorState(root, prev)
 	defer release()
-	renders := newTargetRenders(cfg, b, runner.Notes)
-	effectiveTargets, winners, err := prepareSyncTargets(cmd.ErrOrStderr(), root, prior, cfg, renders, targets, syncRunOptions{output: runner, backup: opts.backup, keepEdits: opts.keepEdits})
+	renders := newTargetRendersWithAccess(cfg, b, runner.Notes, opts.files)
+	effectiveTargets, winners, err := prepareSyncTargets(cmd.ErrOrStderr(), root, prior, cfg, renders, targets, syncRunOptions{files: opts.files, output: runner, backup: opts.backup, keepEdits: opts.keepEdits})
 	if err != nil {
 		return err
 	}
@@ -1295,6 +1307,7 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledgerSnapshot, project 
 
 	// JSON retains partial target output except when coverage acceptance rejects the run.
 	mainSess := newMainSession(cfg, opts.backup, edits, runner)
+	mainSess.SetProjectFileAccess(opts.files)
 	gitignoreOn := resolveGitignore(cfg, opts.gitignoreFlag)
 	reconciled, err := shared.reconcile(prev.Outputs, prior.workdir(root).state, false, runner.Notes)
 	if err != nil {
@@ -1305,7 +1318,7 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledgerSnapshot, project 
 
 	// Emit every target concurrently; failFast is off so all per-target
 	// errors ride along in the results and are reported in target order.
-	emits, sessions, _ := emitTargetsConcurrent(effectiveTargets, b, cfg, false, opts.backup, gitignoreOn, false, opts.jobs, edits, winners, runner.Notes)
+	emits, sessions, _ := emitTargetsConcurrent(effectiveTargets, b, cfg, false, opts.backup, gitignoreOn, false, opts.jobs, edits, winners, opts.files, runner.Notes)
 	sessions = append(sessions, mainSess)
 	normalizeSharedWriteAttribution(emits)
 	_, notesErr := applyCoverageAccept(cfg, effectiveTargets, runner)
@@ -1345,7 +1358,7 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledgerSnapshot, project 
 	}
 	var ignoresChanged []string
 	if gitignoreOn {
-		ignores, err := writeSyncIgnores(root, cfg, b, effectiveTargets, w.gitignore, applied, ledger, sweepErr, w.emitted, w.covers(cfg.Targets), prior.missing(), backups, runner)
+		ignores, err := writeSyncIgnores(root, cfg, b, effectiveTargets, w.gitignore, applied, ledger, sweepErr, w.emitted, w.covers(cfg.Targets), prior.missing(), backups, opts.files, runner)
 		if err != nil {
 			restore := ignores.prior
 			if ignores.step == ignoreWorktree {
@@ -1383,7 +1396,7 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledgerSnapshot, project 
 	for _, p := range unmanagedSkips(sessions) {
 		out.Skipped = append(out.Skipped, fileRecord{Target: "agnostic-ai", Path: p, Action: "unmanaged"})
 	}
-	trackedIgnored, removedFromIndex, untrackSkipped, untrackErr := w.untrackAfter(root, cfg, ledger.outputs, applied, opts.untrack, sweepErr)
+	trackedIgnored, removedFromIndex, untrackSkipped, untrackErr := w.untrackAfter(root, cfg, ledger.outputs, applied, opts.untrack, sweepErr, opts.files.Git)
 	if untrackSkipped {
 		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "! %s\n", untrackSkippedNote)
 	}

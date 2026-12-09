@@ -15,13 +15,17 @@ import (
 )
 
 func validateRulesVisible(rules []spec.Entry, cfg *config.Config, opts emit.RulesDirOpts) error {
+	return validateRulesVisibleWithSession(nil, rules, cfg, opts)
+}
+
+func validateRulesVisibleWithSession(sess *emit.Session, rules []spec.Entry, cfg *config.Config, opts emit.RulesDirOpts) error {
 	if len(rules) == 0 {
 		return nil
 	}
 	if err := refuseIgnoredRules(rules, cfg); err != nil {
 		return err
 	}
-	layout, err := gitquery.LayoutAt(".")
+	layout, err := sess.ProjectFileAccess().Git.LayoutAt(".")
 	if err != nil {
 		return nil
 	}

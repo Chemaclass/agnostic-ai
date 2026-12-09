@@ -332,7 +332,7 @@ func writeSettings(sess *emit.Session, hooks, settings, mcps []spec.Entry, dir s
 	if policy.active && (sess.IsUnmanaged(path) || sess.IsUnmanaged(policy.path)) {
 		return fmt.Errorf("claude: MCP rejection settings and ownership state must both be managed: %s", path)
 	}
-	overlay, overlayOK, err := loadSettingsOverlay()
+	overlay, overlayOK, err := loadSettingsOverlay(sess)
 	if err != nil {
 		return err
 	}
@@ -452,7 +452,7 @@ func writeSettings(sess *emit.Session, hooks, settings, mcps []spec.Entry, dir s
 		}
 		claimed = append(claimed, hookClaims...)
 	case hasHooks:
-		order := loadCapturedHookOrder()
+		order := loadCapturedHookOrderWithSession(sess)
 		if err := doc.SetAt(order.Index(doc.Keys()), "hooks", hookSettingsJSONWithOrder(hooks, order.Events, sess.Notes())); err != nil {
 			return fmt.Errorf("claude settings: marshal hooks: %w", err)
 		}
@@ -479,7 +479,7 @@ func writeSettings(sess *emit.Session, hooks, settings, mcps []spec.Entry, dir s
 	if err != nil {
 		return err
 	}
-	indent := detectSettingsIndent(path)
+	indent := detectSettingsIndent(sess, path)
 	if overlay != nil {
 		raw, err := emit.MarshalJSONIndentWith(doc, indent)
 		if err != nil {
@@ -645,7 +645,7 @@ func mergeCustomKey(doc *emit.OrderedJSON, key string, value any) any {
 // has a discoverable indent, in which case MarshalJSONIndentWith uses
 // its 2-space default. Lets a user with a 4-space settings.json keep
 // 4-space indent across a round-trip.
-func detectSettingsIndent(settingsPath string) string {
+func detectSettingsIndent(sess *emit.Session, settingsPath string) string {
 	candidates := []string{
 		settingsOverlayPath,
 		settingsPath,
@@ -653,7 +653,7 @@ func detectSettingsIndent(settingsPath string) string {
 	for _, p := range candidates {
 		read := os.ReadFile
 		if p == settingsOverlayPath {
-			read = emit.ReadOverlay
+			read = sess.ReadOverlay
 		}
 		data, err := read(p)
 		if err != nil {
@@ -672,7 +672,11 @@ func detectSettingsIndent(settingsPath string) string {
 // the caller then appends `hooks` and falls back to canonical lifecycle
 // order.
 func loadCapturedHookOrder() claudehooks.Order {
-	data, err := emit.ReadOverlay(hookEventsOverlayPath)
+	return loadCapturedHookOrderWithSession(nil)
+}
+
+func loadCapturedHookOrderWithSession(sess *emit.Session) claudehooks.Order {
+	data, err := sess.ReadOverlay(hookEventsOverlayPath)
 	if err != nil {
 		return claudehooks.Order{}
 	}
@@ -764,8 +768,8 @@ func orderedConfigKeys(m map[string]any) []string {
 // error. Dry-run and capture read it too: it is a project-source input
 // under `.agnostic-ai/`, not a previously emitted output, so skipping it
 // would make previews and `sync --check` diverge from a real sync.
-func loadSettingsOverlay() (*emit.OrderedJSON, bool, error) {
-	data, err := emit.ReadOverlay(settingsOverlayPath)
+func loadSettingsOverlay(sess *emit.Session) (*emit.OrderedJSON, bool, error) {
+	data, err := sess.ReadOverlay(settingsOverlayPath)
 	if emit.IsAbsent(err) {
 		return nil, false, nil
 	}
@@ -802,7 +806,7 @@ func writeRules(sess *emit.Session, rules []spec.Entry, cfg *config.Config, dryR
 			body += "\n\n"
 			sb.WriteString("## " + r.Name + "\n\n" + emit.BodySourceComment(r.Path, body, shift) + body)
 		}
-		content, err := emit.AppendLegacyEntryPointLocal(cfg, target, sb.String())
+		content, err := sess.AppendLegacyEntryPointLocal(cfg, target, sb.String())
 		if err != nil {
 			return err
 		}
@@ -1017,7 +1021,7 @@ const userMCPDisabledReason = "a disabled server is left out of ~/.claude.json, 
 // sync's own entries. A new event lands in the captured import order.
 func mergeHooksInto(sess *emit.Session, doc *emit.OrderedJSON, path string, hooks []spec.Entry) ([]emit.MergedKey, error) {
 	notes := sess.Notes()
-	order := loadCapturedHookOrder()
+	order := loadCapturedHookOrderWithSession(sess)
 	var planned map[string][]any
 	var plannedOrder []string
 	if rendered := hookSettingsJSONWithOrder(hooks, order.Events, notes); rendered != nil {

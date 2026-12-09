@@ -12,6 +12,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claudehooks"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -57,6 +58,10 @@ func claudeOverlayPath(root string) string {
 // importClaudeSettingsOverlay writes no overlay when settings.json is
 // missing or holds only hooks, so a fresh project gets no empty file.
 func importClaudeSettingsOverlay(root, settingsDir string) (claudeSettingsImport, error) {
+	return importClaudeSettingsOverlayWithAccess(root, settingsDir, projectfs.Access{})
+}
+
+func importClaudeSettingsOverlayWithAccess(root, settingsDir string, files projectfs.Access) (claudeSettingsImport, error) {
 	var out claudeSettingsImport
 	src := filepath.Join(root, claudeDir, "settings.json")
 	data, found, err := readNativeJSONBytes(src, false)
@@ -74,7 +79,7 @@ func importClaudeSettingsOverlay(root, settingsDir string) (claudeSettingsImport
 	if out.effortMoved, err = moveClaudeEffortLevel(doc, settingsDir); err != nil {
 		return out, err
 	}
-	if out.permissionsMoved, err = moveClaudePermissions(root, doc, settingsDir); err != nil {
+	if out.permissionsMoved, err = moveClaudePermissions(root, doc, settingsDir, files); err != nil {
 		return out, err
 	}
 	if err := excludeClaudeHookTargetEnv(doc); err != nil {
@@ -118,7 +123,7 @@ var claudePermissionLists = []string{"allow", "ask", "deny"}
 // see them. A rule another settings spec or the config already gives
 // Claude is dropped instead: sync wrote it into settings.json, and a
 // portable copy would widen a rule pinned to Claude to every target.
-func moveClaudePermissions(root string, doc *adapters.OrderedJSON, settingsDir string) (bool, error) {
+func moveClaudePermissions(root string, doc *adapters.OrderedJSON, settingsDir string, files projectfs.Access) (bool, error) {
 	raw, ok := doc.Get("permissions")
 	if !ok {
 		return false, nil
@@ -127,7 +132,7 @@ func moveClaudePermissions(root string, doc *adapters.OrderedJSON, settingsDir s
 	if err := json.Unmarshal(raw, perms); err != nil {
 		return false, nil
 	}
-	owned, err := claudeOwnedPermissionRules(root, settingsDir)
+	owned, err := claudeOwnedPermissionRules(root, settingsDir, files)
 	if err != nil {
 		return false, err
 	}
@@ -169,7 +174,7 @@ func moveClaudePermissions(root string, doc *adapters.OrderedJSON, settingsDir s
 // writes into settings.json from somewhere other than the spec this
 // import owns: other settings specs that reach Claude, portable, protected paths, or under x-claude, and
 // outputs.claude.settings.permissions.
-func claudeOwnedPermissionRules(root, settingsDir string) (map[string]map[string]bool, error) {
+func claudeOwnedPermissionRules(root, settingsDir string, files projectfs.Access) (map[string]map[string]bool, error) {
 	owned := map[string]map[string]bool{}
 	add := func(list string, rules []string) {
 		for _, rule := range rules {
@@ -218,7 +223,7 @@ func claudeOwnedPermissionRules(root, settingsDir string) (map[string]map[string
 			add(list, rules)
 		}
 	}
-	if cfg, err := config.Load(root); err == nil &&
+	if cfg, _, err := config.LoadWithAccess(root, files); err == nil &&
 		cfg.Outputs["claude"].Settings != nil && cfg.Outputs["claude"].Settings.Permissions != nil {
 		p := cfg.Outputs["claude"].Settings.Permissions
 		add("allow", p.Allow)

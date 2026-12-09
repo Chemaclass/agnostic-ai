@@ -11,6 +11,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -62,13 +63,13 @@ func opencodeV1MCPEntry(entry map[string]any) bool {
 	return commandString || commandArray || url || typeName == "local" || typeName == "remote"
 }
 
-func planOpencodeV2MCP(root string, sources config.Sources) (map[string]any, error) {
+func planOpencodeV2MCPWithAccess(root string, sources config.Sources, files projectfs.Access) (map[string]any, error) {
 	mcp, native, err := readOpencodeMCP(root)
 	if err != nil || !native {
 		return nil, err
 	}
 	path := filepath.Join(root, opencodeMCPFile)
-	bundle, err := loadOpencodeOwners(root, sources)
+	bundle, err := loadOpencodeOwners(root, sources, files)
 	if err != nil {
 		return nil, err
 	}
@@ -137,7 +138,7 @@ func planOpencodeV2MCP(root string, sources config.Sources) (map[string]any, err
 
 // loadOpencodeOwners loads the MCP and settings specs that already apply
 // to OpenCode, so an import can refuse to write a key another spec owns.
-func loadOpencodeOwners(root string, sources config.Sources) (spec.Bundle, error) {
+func loadOpencodeOwners(root string, sources config.Sources, files projectfs.Access) (spec.Bundle, error) {
 	path := filepath.Join(root, opencodeMCPFile)
 	ownerSources := config.Sources{
 		MCPs:     importSourcePath(root, sources.MCPs),
@@ -147,7 +148,7 @@ func loadOpencodeOwners(root string, sources config.Sources) (spec.Bundle, error
 	if err != nil {
 		return spec.Bundle{}, fmt.Errorf("import %s: resolve existing spec owners: %w", path, err)
 	}
-	bundle, err := spec.LoadLayered(layers)
+	bundle, err := spec.LoadLayeredWithAccess(layers, files)
 	if err != nil {
 		return spec.Bundle{}, fmt.Errorf("import %s: inspect existing specs: %w", path, err)
 	}
