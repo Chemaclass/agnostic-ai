@@ -1,11 +1,56 @@
-package integration
+package testutil
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
+	"os"
+	"reflect"
 	"regexp"
+	"slices"
 	"strings"
+	"testing"
 )
+
+// CheckTypeScriptJSONFields compares reply field names with objects in a TypeScript contract.
+func CheckTypeScriptJSONFields(t *testing.T, path string, pairs map[reflect.Type][]string, omissions map[reflect.Type]map[string]string) {
+	t.Helper()
+	source, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+	types := readTypeScriptContract(string(source))
+	for _, goType := range slices.SortedFunc(maps.Keys(pairs), func(a, b reflect.Type) int {
+		return cmp.Compare(a.String(), b.String())
+	}) {
+		for _, path := range pairs[goType] {
+			t.Run(goType.String()+"/"+path, func(t *testing.T) {
+				fields, err := types.fieldsAt(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				names := jsonContractNames(goType)
+				omitted := omissions[goType]
+				for _, field := range slices.Sorted(maps.Keys(omitted)) {
+					_, declared := fields[field]
+					if !names[field] || declared || omitted[field] == "" {
+						t.Errorf("stale or unexplained omission for %s.%s", goType, field)
+					}
+				}
+				for _, field := range slices.Sorted(maps.Keys(names)) {
+					if _, declared := fields[field]; !declared && omitted[field] == "" {
+						t.Errorf("Go JSON field %s.%s is missing from contract.ts %s", goType, field, path)
+					}
+				}
+				for _, field := range slices.Sorted(maps.Keys(fields)) {
+					if !names[field] {
+						t.Errorf("contract.ts field %s.%s is missing from Go JSON type %s", path, field, goType)
+					}
+				}
+			})
+		}
+	}
+}
 
 type typeScriptContract map[string]typeScriptObject
 
@@ -187,4 +232,59 @@ func (types typeScriptContract) fieldsAt(path string) (typeScriptFields, error) 
 		fields = next
 	}
 	return fields, nil
+}
+
+type jsonContractField struct {
+	depth     int
+	tagged    bool
+	ambiguous bool
+}
+
+func jsonContractNames(root reflect.Type) map[string]bool {
+	fields := map[string]jsonContractField{}
+	active := map[reflect.Type]bool{}
+	var visit func(reflect.Type, int)
+	visit = func(t reflect.Type, depth int) {
+		if active[t] {
+			return
+		}
+		active[t] = true
+		defer delete(active, t)
+		for f := range t.Fields() {
+			typ := f.Type
+			if typ.Kind() == reflect.Pointer {
+				typ = typ.Elem()
+			}
+			embeddedStruct := f.Anonymous && typ.Kind() == reflect.Struct
+			tag := f.Tag.Get("json")
+			if tag == "-" || !f.IsExported() && !embeddedStruct {
+				continue
+			}
+			name, _, _ := strings.Cut(tag, ",")
+			if name == "" && embeddedStruct {
+				visit(typ, depth+1)
+				continue
+			}
+			tagged := name != ""
+			if !tagged {
+				name = f.Name
+			}
+			prior, ok := fields[name]
+			switch {
+			case !ok, depth < prior.depth, depth == prior.depth && tagged && !prior.tagged:
+				fields[name] = jsonContractField{depth: depth, tagged: tagged}
+			case depth == prior.depth && tagged == prior.tagged:
+				prior.ambiguous = true
+				fields[name] = prior
+			}
+		}
+	}
+	visit(root, 0)
+	names := map[string]bool{}
+	for name, f := range fields {
+		if !f.ambiguous {
+			names[name] = true
+		}
+	}
+	return names
 }
