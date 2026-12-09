@@ -41,7 +41,7 @@ func memoryDirectoryRules(sess *emit.Session, cfg *config.Config, path string, d
 	if err != nil {
 		return nil, err
 	}
-	if !sess.Notes().PersonalMemoryGrantable(target, dir, "OpenCode will ask before it writes memory there") {
+	if !sess.Notes().PersonalMemoryGrantable(target, dir, "OpenCode will ask before it writes memory there", handoffGrantFormat.UnsafeCharacters) {
 		return nil, nil
 	}
 	if err := sess.CreateRepoMemoryStore(cfg, dir, dryRun); err != nil {

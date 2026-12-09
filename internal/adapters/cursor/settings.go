@@ -153,7 +153,7 @@ func memoryWriteRules(sess *emit.Session, cfg *config.Config, dryRun bool) ([]st
 	if err != nil {
 		return nil, err
 	}
-	if !sess.Notes().PersonalMemoryGrantable(target, dir, "Cursor will ask before it writes memory there") {
+	if !sess.Notes().PersonalMemoryGrantable(target, dir, "Cursor will ask before it writes memory there", "*?[]{}()") {
 		return nil, nil
 	}
 	if err := sess.CreateRepoMemoryStore(cfg, dir, dryRun); err != nil {

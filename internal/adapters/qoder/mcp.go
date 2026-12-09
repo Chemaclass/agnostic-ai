@@ -56,7 +56,7 @@ const mcpWebSocketGapReason = "WebSocket transport is not supported; Qoder's ws 
 //
 // No file is written when MCP, hook, and settings inputs all render empty.
 func emitSettings(sess *emit.Session, cfg *config.Config, mcps, hooks, settings []spec.Entry, path string, dryRun bool) error {
-	if preserved, err := sess.PreserveHandoffConfig(cfg, path, settingsKinds, target); preserved || err != nil {
+	if preserved, err := sess.PreserveHandoffConfig(cfg, path, settingsKinds, target, emit.HandoffGrantFormat{}); preserved || err != nil {
 		return err
 	}
 	keys := map[string]any{}
@@ -279,7 +279,7 @@ func mergeAdditionalDirectories(sess *emit.Session, keys map[string]any, cfg *co
 			planned = append(planned, store[0])
 		}
 	}
-	dir, err := sess.HandoffAccessRoot(cfg, path, settingsKinds, target, "permissions.additionalDirectories", dryRun)
+	dir, err := sess.HandoffAccessRoot(cfg, path, settingsKinds, target, "permissions.additionalDirectories", emit.HandoffGrantFormat{}, dryRun)
 	if err != nil {
 		return false, err
 	}

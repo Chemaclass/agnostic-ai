@@ -29,10 +29,10 @@ func (Adapter) GitignoreHints(*config.Config) []string {
 // adds a path: whether the sandbox is on stays the user's choice.
 func emitHandoffAccess(sess *emit.Session, cfg *config.Config, dryRun bool) error {
 	path := localSettingsFile
-	if preserved, err := sess.PreserveHandoffConfig(cfg, path, nil, target); preserved || err != nil {
+	if preserved, err := sess.PreserveHandoffConfig(cfg, path, nil, target, emit.HandoffGrantFormat{}); preserved || err != nil {
 		return err
 	}
-	handoff, err := sess.HandoffAccessRoot(cfg, path, nil, target, "sandbox.filesystem.allowWrite", dryRun)
+	handoff, err := sess.HandoffAccessRoot(cfg, path, nil, target, "sandbox.filesystem.allowWrite", emit.HandoffGrantFormat{}, dryRun)
 	// With no grant this sync, the file is not written, so the release of
 	// an earlier output takes out only what sync added there.
 	if err != nil || handoff == "" || sess.IsUnmanaged(path) {

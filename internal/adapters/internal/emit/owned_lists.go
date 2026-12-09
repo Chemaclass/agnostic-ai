@@ -111,6 +111,11 @@ func containsAll(set, items []string) bool {
 	return true
 }
 
+// ClaimedItemSum returns the checksum used to record an owned list item.
+func ClaimedItemSum(entry any) string {
+	return ContentSum(canonicalJSON(entry))
+}
+
 // canonicalJSON is entry as JSON with sorted keys, the form a claimed
 // item's sum is taken from.
 func canonicalJSON(entry any) string {
