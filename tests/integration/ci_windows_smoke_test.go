@@ -109,7 +109,7 @@ func TestWindowsSmoke_LocalAPIUsesSeparateJob(t *testing.T) {
 		}
 		for _, command := range []string{
 			"go test -timeout=2m -count=1 ./internal/authority ./internal/overview ./internal/preview ./internal/mcpprobe",
-			"go test -timeout=2m -count=1 ./internal/cli -run '^(TestServe|TestVerify|TestBuiltinChanges_|TestEdit|TestSetBool|TestMCPTools_|TestMCPServer_|TestHookWorktreeRefresh_CancelsReadyDescendant|TestHookWorktreeRefresh_KeepsSuccessfulBackgroundSetup)'",
+			"go test -timeout=4m -count=1 ./internal/cli -run '^(TestServe|TestVerify|TestBuiltinChanges_|TestEdit|TestSetBool|TestMCPTools_|TestMCPServer_|TestHookWorktreeRefresh_CancelsReadyDescendant|TestHookWorktreeRefresh_KeepsSuccessfulBackgroundSetup)'",
 		} {
 			if !slices.Contains(strings.Split(step.Run, "\n"), command) {
 				t.Errorf("local API step omits %q", command)
