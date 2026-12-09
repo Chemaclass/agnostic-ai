@@ -1,6 +1,10 @@
 package cli
 
-import "go.yaml.in/yaml/v3"
+import (
+	"go.yaml.in/yaml/v3"
+
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
+)
 
 func preserveOpencodeSkillPolicy(existing, imported *yaml.Node) {
 	index := mappingIndex(existing, "x-opencode")
@@ -23,7 +27,7 @@ func preserveOpencodeSkillPolicy(existing, imported *yaml.Node) {
 		metadata := custom.Content[metadataIndex+1]
 		if metadata.Kind == yaml.MappingNode {
 			removeMappingKey(metadata, "opencode/autoinvoke")
-			_, native := topLevelPair(imported, "metadata")
+			_, native := textedit.TopLevelPair(imported, "metadata")
 			if native != nil {
 				native = detachImportOverride(native)
 				if native.Kind == yaml.MappingNode {

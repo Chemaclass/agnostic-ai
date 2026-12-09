@@ -5,6 +5,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 const grokTOMLFormat = "grok-toml"
@@ -109,21 +111,21 @@ func editGrokTable(path string, data []byte, table string, order []string, set m
 		scan[i] = strings.TrimSuffix(line, "\n")
 	}
 	scan[0] = strings.TrimPrefix(scan[0], "\xef\xbb\xbf")
-	headers, err := scanTOMLHeaders(scan)
+	headers, err := textedit.ScanTOMLHeaders(scan)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	start, end := -1, len(lines)
 	nextTable := ""
 	for i, h := range headers {
-		if slices.Equal(h.key, strings.Split(table, ".")) {
-			start = h.line
+		if slices.Equal(h.Key, strings.Split(table, ".")) {
+			start = h.Line
 			for _, next := range headers[i+1:] {
-				if (replace || drop) && len(next.key) > 0 && next.key[0] == table {
+				if (replace || drop) && len(next.Key) > 0 && next.Key[0] == table {
 					continue
 				}
-				end = next.line
-				nextTable = strings.Join(next.key, ".")
+				end = next.Line
+				nextTable = strings.Join(next.Key, ".")
 				break
 			}
 			break
@@ -137,7 +139,7 @@ func editGrokTable(path string, data []byte, table string, order []string, set m
 			body = strings.TrimSuffix(body, separator)
 			following = separator
 		}
-		updated, err := editTOMLRoot(path, []byte(body), order, set, remove)
+		updated, err := textedit.EditTOMLRoot(path, []byte(body), order, set, remove)
 		if err != nil {
 			return nil, err
 		}
@@ -182,7 +184,7 @@ func editGrokTable(path string, data []byte, table string, order []string, set m
 	if _, ok := settingsLookup(values, table, "json"); ok {
 		return nil, fmt.Errorf("%s: %s uses a dotted or inline table; rewrite it as [%s] before syncing its settings", path, table, table)
 	}
-	body, err := editTOMLRoot(path, []byte{}, order, set, nil)
+	body, err := textedit.EditTOMLRoot(path, []byte{}, order, set, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -218,37 +220,37 @@ func grokTableSections(data []byte, table string) ([]grokTableSection, error) {
 		offset += len(line)
 	}
 	scan[0] = strings.TrimPrefix(scan[0], "\xef\xbb\xbf")
-	headers, err := scanTOMLHeaders(scan)
+	headers, err := textedit.ScanTOMLHeaders(scan)
 	if err != nil {
 		return nil, err
 	}
 	counts := map[string]int{}
 	occurrences := make([]int, len(headers))
 	for i, header := range headers {
-		identity := fmt.Sprintf("%t:%s", header.array, strings.Join(header.key, "\x00"))
+		identity := fmt.Sprintf("%t:%s", header.Array, strings.Join(header.Key, "\x00"))
 		counts[identity]++
 		occurrences[i] = counts[identity]
 	}
 	var sections []grokTableSection
 	for i := 0; i < len(headers); {
 		header := headers[i]
-		if len(header.key) == 0 || header.key[0] != table {
+		if len(header.Key) == 0 || header.Key[0] != table {
 			i++
 			continue
 		}
-		section := grokTableSection{start: offsets[header.line], end: len(data)}
-		if header.line == 0 && strings.HasPrefix(string(data), "\xef\xbb\xbf") {
+		section := grokTableSection{start: offsets[header.Line], end: len(data)}
+		if header.Line == 0 && strings.HasPrefix(string(data), "\xef\xbb\xbf") {
 			section.start += len("\xef\xbb\xbf")
 		}
 		j := i + 1
-		for j < len(headers) && len(headers[j].key) > 0 && headers[j].key[0] == table {
+		for j < len(headers) && len(headers[j].Key) > 0 && headers[j].Key[0] == table {
 			j++
 		}
 		if j < len(headers) {
 			next := headers[j]
-			section.end = offsets[next.line]
-			section.before = slices.Clone(next.key)
-			section.array = next.array
+			section.end = offsets[next.Line]
+			section.before = slices.Clone(next.Key)
+			section.array = next.Array
 			section.occurrence = occurrences[j]
 		}
 		sections = append(sections, section)

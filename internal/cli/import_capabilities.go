@@ -10,10 +10,11 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 func importNeutralToolNames(doc, field string, rename bool) string {
-	rewritten, err := rewriteFrontmatter(doc, func(front string) (string, error) {
+	rewritten, err := textedit.RewriteFrontmatter(doc, func(front string) (string, error) {
 		entry, err := spec.ParseMarkdownBytes(spec.KindSkill, []byte("---\n"+front+"\n---\n"))
 		if err != nil {
 			return "", err
@@ -40,7 +41,7 @@ func importNeutralToolNames(doc, field string, rename bool) string {
 		if rename {
 			key = "can"
 		}
-		return rewriteTopLevelYAMLSequence(front, yamlSequenceRewrite{Key: field, NewKey: key, Items: items})
+		return textedit.RewriteTopLevelYAMLSequence(front, textedit.YAMLSequenceRewrite{Key: field, NewKey: key, Items: items})
 	})
 	if err != nil {
 		return doc
@@ -151,7 +152,7 @@ func importNeutralSkillScalar(front, field, value string) (string, error) {
 	if err := yaml.Unmarshal([]byte(front), &doc); err != nil {
 		return "", err
 	}
-	node, err := onlyValue(doc.Content[0], field)
+	node, err := textedit.OnlyValue(doc.Content[0], field)
 	if err != nil {
 		return "", err
 	}

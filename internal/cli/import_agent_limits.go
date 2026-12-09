@@ -13,6 +13,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // nativeAgentMarkdown exposes frontmatter after a BOM or blank lines, as the
@@ -125,7 +126,7 @@ func importPortableAgentKey(data []byte, dst, target, native, portable string, m
 	default:
 		return data, nil
 	}
-	out, err := rewriteFrontmatterKeys(string(data), []yamlKeyRewrite{{Key: native, NewKey: portable, Value: raw}})
+	out, err := textedit.RewriteFrontmatterKeys(string(data), []textedit.YAMLKeyRewrite{{Key: native, NewKey: portable, Value: raw}})
 	if err != nil {
 		return data, nil
 	}

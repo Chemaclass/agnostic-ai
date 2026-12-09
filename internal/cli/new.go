@@ -16,6 +16,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/suggest"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // newSpecKinds is the canonical list shown in `new --help` and used for
@@ -168,7 +169,7 @@ func newNewCmd() *cobra.Command {
 				body = newOverrideTemplate(path, name)
 			}
 			if dir != "" {
-				body = strings.Replace(body, "globs: \"**/*\"\nalwaysApply: true\n", yamlFrontmatterLine("scope", dir), 1)
+				body = strings.Replace(body, "globs: \"**/*\"\nalwaysApply: true\n", textedit.YAMLFrontmatterLine("scope", dir), 1)
 			}
 			rel, err := place.checkedPath()
 			if err != nil {

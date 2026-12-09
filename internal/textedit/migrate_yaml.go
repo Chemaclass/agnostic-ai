@@ -1,4 +1,4 @@
-package cli
+package textedit
 
 import (
 	"errors"
@@ -10,19 +10,19 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// yamlKeyRewrite renames the top-level key Key to NewKey and sets its
+// YAMLKeyRewrite renames the top-level key Key to NewKey and sets its
 // value to Value, in the quote style the old value used. NewKey may be
 // Key, which sets the value alone.
-type yamlKeyRewrite struct {
+type YAMLKeyRewrite struct {
 	Key, NewKey, Value string
 }
 
-// rewriteTopLevelYAMLKeys applies rewrites to the YAML document src line
+// RewriteTopLevelYAMLKeys applies rewrites to the YAML document src line
 // by line, at the positions yaml.v3 reports, so comments, key order,
 // quoting, and every other byte stay as written. It fails, writing
 // nothing, on a key whose value is not a one-line scalar, and when the
 // result would not decode to the same document apart from the rewrites.
-func rewriteTopLevelYAMLKeys(src string, rewrites []yamlKeyRewrite) (string, error) {
+func RewriteTopLevelYAMLKeys(src string, rewrites []YAMLKeyRewrite) (string, error) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal([]byte(src), &doc); err != nil {
 		return "", err
@@ -33,11 +33,11 @@ func rewriteTopLevelYAMLKeys(src string, rewrites []yamlKeyRewrite) (string, err
 	mapping := doc.Content[0]
 	lines := strings.SplitAfter(src, "\n")
 	for _, rw := range rewrites {
-		key, value := topLevelPair(mapping, rw.Key)
+		key, value := TopLevelPair(mapping, rw.Key)
 		if key == nil {
 			return "", fmt.Errorf("no top-level key %q", rw.Key)
 		}
-		if newKey, _ := topLevelPair(mapping, rw.NewKey); newKey != nil && rw.NewKey != rw.Key {
+		if newKey, _ := TopLevelPair(mapping, rw.NewKey); newKey != nil && rw.NewKey != rw.Key {
 			return "", fmt.Errorf("%s: is already set", rw.NewKey)
 		}
 		if key.Style != 0 || value.Kind != yaml.ScalarNode || value.Line != key.Line || value.Anchor != "" ||
@@ -50,11 +50,11 @@ func rewriteTopLevelYAMLKeys(src string, rewrites []yamlKeyRewrite) (string, err
 		if keyEnd > len(line) || string(line[keyStart:keyEnd]) != key.Value {
 			return "", fmt.Errorf("%s: is not where the parser put it", rw.Key)
 		}
-		valueEnd, ok := scalarEnd(line, valueStart, value)
+		valueEnd, ok := ScalarEnd(line, valueStart, value)
 		if !ok {
 			return "", fmt.Errorf("%s: is not a one-line value", rw.Key)
 		}
-		lines[key.Line-1] = string(line[:keyStart]) + rw.NewKey + string(line[keyEnd:valueStart]) + quoteLike(value.Style, rw.Value) + string(line[valueEnd:])
+		lines[key.Line-1] = string(line[:keyStart]) + rw.NewKey + string(line[keyEnd:valueStart]) + QuoteLike(value.Style, rw.Value) + string(line[valueEnd:])
 	}
 	out := strings.Join(lines, "")
 	if err := sameApartFrom(src, out, rewrites); err != nil {
@@ -63,10 +63,10 @@ func rewriteTopLevelYAMLKeys(src string, rewrites []yamlKeyRewrite) (string, err
 	return out, nil
 }
 
-// rewriteFrontmatterKeys applies rewrites to the frontmatter of the
+// RewriteFrontmatterKeys applies rewrites to the frontmatter of the
 // Markdown spec src, which it finds as the spec loader does, and keeps
 // the body byte for byte.
-func rewriteFrontmatterKeys(src string, rewrites []yamlKeyRewrite) (string, error) {
+func RewriteFrontmatterKeys(src string, rewrites []YAMLKeyRewrite) (string, error) {
 	const delim = "---"
 	rest, ok := strings.CutPrefix(src, delim)
 	if !ok {
@@ -76,14 +76,14 @@ func rewriteFrontmatterKeys(src string, rewrites []yamlKeyRewrite) (string, erro
 	if end < 0 {
 		return "", fmt.Errorf("no closing %s", delim)
 	}
-	frontmatter, err := rewriteTopLevelYAMLKeys(rest[:end], rewrites)
+	frontmatter, err := RewriteTopLevelYAMLKeys(rest[:end], rewrites)
 	if err != nil {
 		return "", err
 	}
 	return delim + frontmatter + rest[end:], nil
 }
 
-func topLevelPair(mapping *yaml.Node, key string) (*yaml.Node, *yaml.Node) {
+func TopLevelPair(mapping *yaml.Node, key string) (*yaml.Node, *yaml.Node) {
 	for i := 0; i+1 < len(mapping.Content); i += 2 {
 		if mapping.Content[i].Value == key {
 			return mapping.Content[i], mapping.Content[i+1]
@@ -92,9 +92,9 @@ func topLevelPair(mapping *yaml.Node, key string) (*yaml.Node, *yaml.Node) {
 	return nil, nil
 }
 
-// scalarEnd returns the index just past the scalar that starts at start,
+// ScalarEnd returns the index just past the scalar that starts at start,
 // or false when its text on the line does not spell its whole value.
-func scalarEnd(line []rune, start int, value *yaml.Node) (int, bool) {
+func ScalarEnd(line []rune, start int, value *yaml.Node) (int, bool) {
 	var raw string
 	switch value.Style {
 	case 0:
@@ -121,7 +121,7 @@ func scalarEnd(line []rune, start int, value *yaml.Node) (int, bool) {
 	return end, true
 }
 
-func quoteLike(style yaml.Style, value string) string {
+func QuoteLike(style yaml.Style, value string) string {
 	switch style {
 	case yaml.SingleQuotedStyle:
 		return "'" + strings.ReplaceAll(value, "'", "''") + "'"
@@ -134,7 +134,7 @@ func quoteLike(style yaml.Style, value string) string {
 // sameApartFrom checks that after decodes to before with only the
 // rewrites applied. A rewrite that keeps a number or boolean value as
 // written decodes to that value, not to its text.
-func sameApartFrom(before, after string, rewrites []yamlKeyRewrite) error {
+func sameApartFrom(before, after string, rewrites []YAMLKeyRewrite) error {
 	var old, next map[string]any
 	if err := yaml.Unmarshal([]byte(before), &old); err != nil {
 		return err

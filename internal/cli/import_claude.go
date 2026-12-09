@@ -14,6 +14,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 const (
@@ -660,7 +661,7 @@ func mkdirAllSources(root string, dirs ...string) error {
 func withSpecName(data []byte, name string) []byte {
 	mapping, rest, ok := frontmatterNode(data)
 	if !ok {
-		return []byte("---\n" + yamlFrontmatterLine("name", name) + "---\n\n" + string(data))
+		return []byte("---\n" + textedit.YAMLFrontmatterLine("name", name) + "---\n\n" + string(data))
 	}
 	value := &yaml.Node{Kind: yaml.ScalarNode, Value: name}
 	set := false

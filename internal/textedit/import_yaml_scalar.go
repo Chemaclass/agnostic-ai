@@ -1,4 +1,4 @@
-package cli
+package textedit
 
 import (
 	"bytes"
@@ -10,7 +10,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-// yamlFrontmatterLine renders a `key: value` frontmatter line whose value
+// YAMLFrontmatterLine renders a `key: value` frontmatter line whose value
 // is YAML-safe. The value is encoded through yaml.v3 so scalars carrying a
 // `: ` mapping indicator, quotes, leading/trailing whitespace, or other
 // indicator characters come out quoted (or as a block scalar) instead of as
@@ -18,20 +18,20 @@ import (
 //
 // The returned line ends in a newline. Plain values that need no quoting
 // pass through unchanged, so simple slugs stay readable.
-func yamlFrontmatterLine(key, value string) string {
-	return key + ": " + encodeYAMLScalar(value) + "\n"
+func YAMLFrontmatterLine(key, value string) string {
+	return key + ": " + EncodeYAMLScalar(value) + "\n"
 }
 
-// encodeYAMLScalar returns value as a YAML scalar, quoting or block-folding
+// EncodeYAMLScalar returns value as a YAML scalar, quoting or block-folding
 // only when the raw form would be ambiguous. The yaml encoder decides the
 // representation; we strip the document's trailing newline so the caller can
 // place it after a `key: ` prefix. Encoding a plain string never fails, so
 // the error is intentionally discarded.
-func encodeYAMLScalar(value string) string {
-	return encodeYAMLScalarStyled(value, 0)
+func EncodeYAMLScalar(value string) string {
+	return EncodeYAMLScalarStyled(value, 0)
 }
 
-func encodeYAMLScalarStyled(value string, style yaml.Style) string {
+func EncodeYAMLScalarStyled(value string, style yaml.Style) string {
 	scalar := any(value)
 	if style != 0 {
 		scalar = &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: value, Style: style}
@@ -44,10 +44,10 @@ func encodeYAMLScalarStyled(value string, style yaml.Style) string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
-func yamlInlineRuleGlobs(globs []string) string {
+func YAMLInlineRuleGlobs(globs []string) string {
 	joined := strings.Join(globs, ", ")
 	if slices.Equal(spec.GlobList(joined), globs) {
-		return yamlFrontmatterLine("globs", joined)
+		return YAMLFrontmatterLine("globs", joined)
 	}
 	data, _ := yaml.Marshal(map[string][]string{"globs": globs})
 	return string(data)

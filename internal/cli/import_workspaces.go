@@ -11,6 +11,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // withWorkspaces returns the skill spec text with its top-level
@@ -80,7 +81,7 @@ func withWorkspaces(text string, scopes []string) (string, error) {
 func workspacesLine(scopes []string, comment string) string {
 	items := make([]string, len(scopes))
 	for i, scope := range scopes {
-		items[i] = encodeYAMLScalar(scope)
+		items[i] = textedit.EncodeYAMLScalar(scope)
 	}
 	line := "workspaces: [" + strings.Join(items, ", ") + "]"
 	if comment != "" {

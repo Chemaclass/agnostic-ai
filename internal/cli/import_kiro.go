@@ -18,6 +18,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 const (
@@ -152,7 +153,7 @@ func importKiroCommands(root, dstDir string, cfg *config.Config) (int, error) {
 		}
 		if strings.HasPrefix(body, "---") {
 			name := strings.TrimSuffix(entry.Name(), ".md")
-			body = "---\n" + yamlFrontmatterLine("name", name) + "---\n" + body
+			body = "---\n" + textedit.YAMLFrontmatterLine("name", name) + "---\n" + body
 		}
 		dst := filepath.Join(dstDir, entry.Name())
 		if err := importMkdirAll(filepath.Dir(dst), 0o755); err != nil {
@@ -550,7 +551,7 @@ func writeRuleWithGlobs(path, name, globs, body string) error {
 	var sb strings.Builder
 	sb.WriteString("---\nname: " + name + "\n")
 	if globs != "" {
-		sb.WriteString(yamlFrontmatterLine("globs", globs))
+		sb.WriteString(textedit.YAMLFrontmatterLine("globs", globs))
 	}
 	sb.WriteString("---\n\n")
 	sb.WriteString(strings.TrimRight(body, "\n"))

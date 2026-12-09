@@ -16,6 +16,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 type rulesDirCounts struct {
@@ -224,11 +225,11 @@ func rulesDirFileContent(name string, meta map[string]any, body string, opts rul
 	var sb strings.Builder
 	sb.WriteString("---\nname: " + name + "\n")
 	if desc, ok := meta["description"].(string); ok && desc != "" {
-		sb.WriteString(yamlFrontmatterLine("description", desc))
+		sb.WriteString(textedit.YAMLFrontmatterLine("description", desc))
 	}
 	if _, nativeGlobs := native["globs"]; !nativeGlobs {
 		if globs := spec.JoinGlobs(meta["globs"]); !spec.IsCatchAllGlobs(globs) {
-			sb.WriteString(yamlFrontmatterLine("globs", globs))
+			sb.WriteString(textedit.YAMLFrontmatterLine("globs", globs))
 		}
 	}
 	if always, ok := meta["alwaysApply"].(bool); ok {

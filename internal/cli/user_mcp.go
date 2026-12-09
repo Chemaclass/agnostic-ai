@@ -16,6 +16,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codebuddy"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codex"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // userMCPFile is the user file a target reads MCP servers from, and
@@ -303,7 +304,7 @@ func mergeUserMCPTables(path, target, parent string, base []byte, tables, source
 	if len(order) == 0 && len(remove) == 0 {
 		return m, nil
 	}
-	if m.data, err = editTOMLTables(path, data, parent, order, set, remove); err != nil {
+	if m.data, err = textedit.EditTOMLTables(path, data, parent, order, set, remove); err != nil {
 		return m, err
 	}
 	// A server written as dotted keys or an inline table has no header
