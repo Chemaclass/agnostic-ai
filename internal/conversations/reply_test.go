@@ -776,15 +776,15 @@ func TestScan_ForgetsTheTextsOfCursorChatsTheIndexNoLongerLists(t *testing.T) {
 	scanner, stores := testScanner(t, sqlite, fakeProcesses{})
 	write(t, stores.CursorDB, "")
 	scanner.Scan(context.Background(), ScanOptions{Query: "hi"})
-	if len(scanner.cursorPrompts) != 2 {
-		t.Fatalf("a search reads both chats, cached %d", len(scanner.cursorPrompts))
+	if len(scanner.cursor.prompts) != 2 {
+		t.Fatalf("a search reads both chats, cached %d", len(scanner.cursor.prompts))
 	}
 
 	headers = "[" + header(kept) + "]"
 	write(t, stores.CursorDB+"-wal", "the chat was deleted")
 	scanner.Scan(context.Background(), ScanOptions{})
 
-	if _, ok := scanner.cursorPrompts[gone]; ok || len(scanner.cursorPrompts) != 1 {
-		t.Errorf("a deleted chat's texts must be dropped, cached %d", len(scanner.cursorPrompts))
+	if _, ok := scanner.cursor.prompts[gone]; ok || len(scanner.cursor.prompts) != 1 {
+		t.Errorf("a deleted chat's texts must be dropped, cached %d", len(scanner.cursor.prompts))
 	}
 }

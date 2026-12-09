@@ -14,8 +14,21 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
+
+// cursorReader's caches are used under the scan lock. Stamp reads live transcripts separately.
+type cursorReader struct {
+	agents      map[string]cached[cursorAgentMeta]
+	transcripts map[string]cached[texts]
+	// Looking up folders from a project slug walks down from the filesystem root.
+	slugs   map[string][]string
+	prompts map[string]cached[texts]
+
+	liveMu          sync.Mutex
+	liveTranscripts []string
+}
 
 // Cursor indexes its editor chats in the composerHeaders table of its
 // global state database; the messages sit in the same database's
@@ -111,17 +124,17 @@ LEFT JOIN replies r ON r.composerId = c.composerId AND r.fromEnd = 1
 LEFT JOIN cursorDiskKV fb ON fb.key = 'bubbleId:' || c.composerId || ':' || p.firstBubble
 LEFT JOIN cursorDiskKV lb ON lb.key = 'bubbleId:' || c.composerId || ':' || p.lastBubble`
 
-// scanCursor lists Cursor's editor chats and cursor-agent chats. A
+// scan lists Cursor's editor chats and cursor-agent chats. A
 // machine may run cursor-agent with no editor, or with an editor whose
 // index predates the chat headers, so its chats are listed either way.
-func (s *Scanner) scanCursor(ctx context.Context, opts ScanOptions) sourceResult {
-	headers, note, err := s.cursorHeaders(ctx)
+func (r *cursorReader) scan(ctx context.Context, stores *Stores, sqlite SQLiteQuery, processes Processes, fill func(Conversation, texts) Conversation, opts ScanOptions) sourceResult {
+	headers, note, err := cursorHeaders(ctx, stores.CursorDB, sqlite)
 	if err != nil {
-		s.setCursorLiveTranscripts(nil)
+		r.setLiveTranscripts(nil)
 		return needsSQLite(ToolCursor, "Reading Cursor chats needs the sqlite3 command")
 	}
 
-	open := s.cursorOpenChats(ctx, headers)
+	open := cursorOpenChats(ctx, stores.CursorDB, sqlite, processes, headers)
 	folders := map[string]bool{}
 	listed := map[string]bool{}
 	var editorChats []Conversation
@@ -140,27 +153,27 @@ func (s *Scanner) scanCursor(ctx context.Context, opts ScanOptions) sourceResult
 		})
 	}
 	if note == "" {
-		forget(s.cursorPrompts, listed)
+		forget(r.prompts, listed)
 	}
-	agentChats, agentIDs := s.cursorAgentChats(ctx, folders, opts.Within)
+	agentChats, agentIDs := r.agentChats(ctx, stores.CursorDir, sqlite, processes, fill, folders, opts.Within)
 	if note != "" && len(agentChats) == 0 {
 		result := missing(ToolCursor, note)
-		result.inventories = provenBy(sourceCursorAgent, ToolCursor, filepath.Join(s.Stores.CursorDir, "chats"), agentIDs)
+		result.inventories = provenBy(sourceCursorAgent, ToolCursor, filepath.Join(stores.CursorDir, "chats"), agentIDs)
 		return result
 	}
 	result := found(ToolCursor, append(within(editorChats, opts.Within), within(agentChats, opts.Within)...))
 	result.source.Note = note
-	result.inventories = provenBy(sourceCursorAgent, ToolCursor, filepath.Join(s.Stores.CursorDir, "chats"), agentIDs)
+	result.inventories = provenBy(sourceCursorAgent, ToolCursor, filepath.Join(stores.CursorDir, "chats"), agentIDs)
 	return result
 }
 
 // cursorHeaders reads the editor's chat headers. The note says why
 // there are none; the error is errNoSQLite, which stops every read.
-func (s *Scanner) cursorHeaders(ctx context.Context) (headers []cursorHeader, note string, err error) {
-	if _, err := os.Stat(s.Stores.CursorDB); err != nil {
-		return nil, "No Cursor chat index at " + s.Stores.CursorDB, nil
+func cursorHeaders(ctx context.Context, db string, sqlite SQLiteQuery) (headers []cursorHeader, note string, err error) {
+	if _, err := os.Stat(db); err != nil {
+		return nil, "No Cursor chat index at " + db, nil
 	}
-	headers, err = queryRows[cursorHeader](ctx, s.SQLite, s.Stores.CursorDB, cursorHeadersQuery)
+	headers, err = queryRows[cursorHeader](ctx, sqlite, db, cursorHeadersQuery)
 	if errors.Is(err, errNoSQLite) {
 		return nil, "", err
 	}
@@ -170,11 +183,17 @@ func (s *Scanner) cursorHeaders(ctx context.Context) (headers []cursorHeader, no
 	return headers, "", nil
 }
 
+// Pass rows by value so the reader keeps their storage on the stack.
+func (s *Scanner) fillCursor(c Conversation, t texts) Conversation {
+	s.fill(&c, t)
+	return c
+}
+
 // fillPending reads the prompts of the page's Cursor editor chats, the
 // only rows whose prompts wait for a page: the store holds thousands.
 // It also checks the replies of the page's cursor-agent chats.
 func (s *Scanner) fillPending(ctx context.Context, page []Conversation) {
-	prompts := s.cursorEditorPrompts(ctx, pendingRows(page))
+	prompts := s.cursor.editorPrompts(ctx, s.Stores.CursorDB, s.SQLite, pendingRows(page))
 	for i := range page {
 		c := &page[i]
 		if c.pending != nil {
@@ -195,7 +214,7 @@ func (s *Scanner) fillPending(ctx context.Context, page []Conversation) {
 // what it shows, so only the chats that may match pay for the credential check;
 // the match is then made on the shown text, so withheld text never matches.
 func (s *Scanner) searchAll(ctx context.Context, all []Conversation, words []string) []Conversation {
-	prompts := s.cursorEditorPrompts(ctx, pendingRows(all))
+	prompts := s.cursor.editorPrompts(ctx, s.Stores.CursorDB, s.SQLite, pendingRows(all))
 	var maybe []Conversation
 	for _, c := range all {
 		if c.pending != nil {
@@ -271,13 +290,13 @@ var cursorWorkspacePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 // cursorOpenChats returns the editor chats open right now: Cursor runs,
 // a window shows the chat's folder, and that workspace has the chat
 // selected. Each workspace keeps its selection in its own database.
-func (s *Scanner) cursorOpenChats(ctx context.Context, headers []cursorHeader) map[string]bool {
+func cursorOpenChats(ctx context.Context, db string, sqlite SQLiteQuery, processes Processes, headers []cursorHeader) map[string]bool {
 	open := map[string]bool{}
-	if !s.Processes.AppRunning("Cursor") {
+	if !processes.AppRunning("Cursor") {
 		return open
 	}
-	userDir := filepath.Dir(filepath.Dir(s.Stores.CursorDB))
-	windows := openWindowFolders(filepath.Join(filepath.Dir(s.Stores.CursorDB), "storage.json"))
+	userDir := filepath.Dir(filepath.Dir(db))
+	windows := openWindowFolders(filepath.Join(filepath.Dir(db), "storage.json"))
 	workspaces := map[string]bool{}
 	for _, header := range headers {
 		if header.Folder != "" && windows[folderKey(header.Folder)] && cursorWorkspacePattern.MatchString(header.WorkspaceID) {
@@ -288,7 +307,7 @@ func (s *Scanner) cursorOpenChats(ctx context.Context, headers []cursorHeader) m
 		Value string `json:"value"`
 	}
 	for workspace := range workspaces {
-		rows, err := queryRows[selection](ctx, s.SQLite, filepath.Join(userDir, "workspaceStorage", workspace, "state.vscdb"), `SELECT value FROM ItemTable WHERE key = 'composer.composerData'`)
+		rows, err := queryRows[selection](ctx, sqlite, filepath.Join(userDir, "workspaceStorage", workspace, "state.vscdb"), `SELECT value FROM ItemTable WHERE key = 'composer.composerData'`)
 		if err != nil || len(rows) == 0 {
 			continue
 		}
@@ -308,15 +327,15 @@ func (s *Scanner) cursorOpenChats(ctx context.Context, headers []cursorHeader) m
 // cursorPromptBatch bounds how many chats one prompts query names.
 const cursorPromptBatch = 300
 
-// cursorEditorPrompts reads the first and last prompt and the latest
+// editorPrompts reads the first and last prompt and the latest
 // reply of the editor chats among list. A chat's texts are kept until
 // its last activity time changes, so a search over thousands of chats
 // queries only the ones that are new or changed. A chat open in Cursor
 // is read on every call, and once more after it closes: nothing shows
 // that Cursor moves that time when only the agent writes.
-func (s *Scanner) cursorEditorPrompts(ctx context.Context, list []Conversation) map[string]texts {
-	if s.cursorPrompts == nil {
-		s.cursorPrompts = map[string]cached[texts]{}
+func (r *cursorReader) editorPrompts(ctx context.Context, db string, sqlite SQLiteQuery, list []Conversation) map[string]texts {
+	if r.prompts == nil {
+		r.prompts = map[string]cached[texts]{}
 	}
 	prompts := map[string]texts{}
 	stamps := map[string]string{}
@@ -326,7 +345,7 @@ func (s *Scanner) cursorEditorPrompts(ctx context.Context, list []Conversation) 
 			continue
 		}
 		stamp, reusable := cursorPromptsStamp(c)
-		if hit, ok := s.cursorPrompts[c.ID]; ok && reusable && hit.stamp == stamp {
+		if hit, ok := r.prompts[c.ID]; ok && reusable && hit.stamp == stamp {
 			prompts[c.ID] = hit.value
 			continue
 		}
@@ -340,7 +359,7 @@ func (s *Scanner) cursorEditorPrompts(ctx context.Context, list []Conversation) 
 			// Ids match cursorIDPattern, so they need no escaping.
 			values[i] = "('" + id + "')"
 		}
-		rows, err := queryRows[cursorPrompts](ctx, s.SQLite, s.Stores.CursorDB, fmt.Sprintf(cursorPromptsQuery, strings.Join(values, ",")))
+		rows, err := queryRows[cursorPrompts](ctx, sqlite, db, fmt.Sprintf(cursorPromptsQuery, strings.Join(values, ",")))
 		if err != nil {
 			continue
 		}
@@ -351,7 +370,7 @@ func (s *Scanner) cursorEditorPrompts(ctx context.Context, list []Conversation) 
 		// A chat with no prompt rows is cached too, so it is not asked again.
 		for _, id := range batch {
 			prompts[id] = withPrompts(texts{}, found[id])
-			s.cursorPrompts[id] = cached[texts]{stamp: stamps[id], value: prompts[id]}
+			r.prompts[id] = cached[texts]{stamp: stamps[id], value: prompts[id]}
 		}
 	}
 	return prompts
@@ -377,19 +396,19 @@ type cursorAgentMeta struct {
 // cursorAgentDefaultName is the name cursor-agent gives every chat.
 const cursorAgentDefaultName = "New Agent"
 
-// cursorAgentChats lists cursor-agent CLI chats. They live under
+// agentChats lists cursor-agent CLI chats. They live under
 // chats/<md5 of the folder>/<chat id>, so the folder is found by
 // hashing the folders Cursor's editor chats and the project use. ids
 // maps every chat id the chats folder holds to its chat's folder, or is
 // nil when a folder or a chat's store could not be read.
-func (s *Scanner) cursorAgentChats(ctx context.Context, folders map[string]bool, roots []string) (chats []Conversation, ids map[string]string) {
-	root := filepath.Join(s.Stores.CursorDir, "chats")
+func (r *cursorReader) agentChats(ctx context.Context, dir string, sqlite SQLiteQuery, processes Processes, fill func(Conversation, texts) Conversation, folders map[string]bool, roots []string) (chats []Conversation, ids map[string]string) {
+	root := filepath.Join(dir, "chats")
 	stores, listedAll := listTree(root, 2, "store.db")
 	if listedAll {
 		ids = make(map[string]string, len(stores))
 	}
 	if len(stores) == 0 {
-		s.setCursorLiveTranscripts(nil)
+		r.setLiveTranscripts(nil)
 		return nil, ids
 	}
 	byHash := map[string]string{}
@@ -399,16 +418,16 @@ func (s *Scanner) cursorAgentChats(ctx context.Context, folders map[string]bool,
 	for _, root := range roots {
 		byHash[md5Hex(root)] = root
 	}
-	s.addCursorProjectFolders(byHash, stores)
-	if s.cursorAgents == nil {
-		s.cursorAgents = map[string]cached[cursorAgentMeta]{}
-		s.cursorTranscripts = map[string]cached[texts]{}
+	r.addProjectFolders(dir, byHash, stores)
+	if r.agents == nil {
+		r.agents = map[string]cached[cursorAgentMeta]{}
+		r.transcripts = map[string]cached[texts]{}
 	}
 	seen := map[string]bool{}
 	transcripts := map[string]string{}
 	for _, store := range stores {
 		seen[store] = true
-		meta, ok := s.cursorAgentMeta(ctx, store)
+		meta, ok := r.agentMeta(ctx, sqlite, store)
 		if ids != nil {
 			// A chat's folder is named after its id; a store whose
 			// metadata could not be read leaves the inventory unproven.
@@ -417,7 +436,7 @@ func (s *Scanner) cursorAgentChats(ctx context.Context, folders map[string]bool,
 			if ok {
 				ids[meta.AgentID] = folder
 			}
-			if _, read := s.cursorAgents[store]; !read {
+			if _, read := r.agents[store]; !read {
 				ids = nil
 			}
 		}
@@ -426,7 +445,7 @@ func (s *Scanner) cursorAgentChats(ctx context.Context, folders map[string]bool,
 		}
 		folder := byHash[filepath.Base(filepath.Dir(filepath.Dir(store)))]
 		updated := modTime(store)
-		transcript, path := s.cursorAgentTranscript(meta.AgentID, seen)
+		transcript, path := r.agentTranscript(dir, meta.AgentID, seen)
 		transcripts[store] = path
 		title := meta.Name
 		if title == cursorAgentDefaultName {
@@ -444,17 +463,17 @@ func (s *Scanner) cursorAgentChats(ctx context.Context, folders map[string]bool,
 			Open:  Route{Kind: RouteTerminal, Label: "Resume in Terminal", Command: resume},
 			store: store,
 		}
-		s.fill(&c, texts{title: title, firstPrompt: transcript.firstPrompt, lastPrompt: transcript.lastPrompt})
+		c = fill(c, texts{title: title, firstPrompt: transcript.firstPrompt, lastPrompt: transcript.lastPrompt})
 		if transcript.reply != "" || transcript.question != "" {
 			c.pendingReply = &texts{reply: transcript.reply, question: transcript.question}
 		}
 		chats = append(chats, c)
 	}
 	if ctx.Err() == nil {
-		forget(s.cursorAgents, seen)
-		forget(s.cursorTranscripts, seen)
+		forget(r.agents, seen)
+		forget(r.transcripts, seen)
 	}
-	s.markLiveCursorAgentChats(chats)
+	markLiveCursorAgentChats(dir, processes, chats)
 	// A running chat's reply may reach its transcript before its store,
 	// so the transcripts of running chats are among the files a Cursor
 	// read depends on.
@@ -464,17 +483,23 @@ func (s *Scanner) cursorAgentChats(ctx context.Context, folders map[string]bool,
 			live = append(live, transcripts[c.store])
 		}
 	}
-	s.setCursorLiveTranscripts(live)
+	r.setLiveTranscripts(live)
 	if ctx.Err() != nil {
 		ids = nil
 	}
 	return chats, ids
 }
 
-func (s *Scanner) setCursorLiveTranscripts(transcripts []string) {
-	s.rolloutsMu.Lock()
-	defer s.rolloutsMu.Unlock()
-	s.cursorLiveTranscripts = transcripts
+func (r *cursorReader) setLiveTranscripts(transcripts []string) {
+	r.liveMu.Lock()
+	defer r.liveMu.Unlock()
+	r.liveTranscripts = transcripts
+}
+
+func (r *cursorReader) appendLiveFiles(files []string) []string {
+	r.liveMu.Lock()
+	defer r.liveMu.Unlock()
+	return append(files, r.liveTranscripts...)
 }
 
 // markLiveCursorAgentChats marks the chats a running cursor-agent has
@@ -482,7 +507,7 @@ func (s *Scanner) setCursorLiveTranscripts(transcripts []string) {
 // file stays after it exits, so the test is whether a process still has
 // it open. A running chat switches to its terminal, since a second
 // resume would compete with it.
-func (s *Scanner) markLiveCursorAgentChats(chats []Conversation) {
+func markLiveCursorAgentChats(dir string, processes Processes, chats []Conversation) {
 	if len(chats) == 0 {
 		return
 	}
@@ -491,8 +516,8 @@ func (s *Scanner) markLiveCursorAgentChats(chats []Conversation) {
 		chatOf[c.store] = i
 	}
 	// One read of the chats folder, however many chats it keeps. See BenchmarkHolders.
-	chatsDir := filepath.Join(s.Stores.CursorDir, "chats")
-	held, err := s.Processes.HoldersUnder(chatsDir)
+	chatsDir := filepath.Join(dir, "chats")
+	held, err := processes.HoldersUnder(chatsDir)
 	var unseen map[string]bool
 	if err == nil {
 		stores := make([]string, 0, len(chatOf))
@@ -517,22 +542,22 @@ func (s *Scanner) markLiveCursorAgentChats(chats []Conversation) {
 	}
 }
 
-// cursorAgentMeta reads the chat's metadata from its store.db, or from
+// agentMeta reads the chat's metadata from its store.db, or from
 // the cache while the store and its WAL are unchanged. A store without
 // usable metadata is cached too, so it is not queried again; a failed
 // query is not, since sqlite3 may fail only for now.
-func (s *Scanner) cursorAgentMeta(ctx context.Context, store string) (cursorAgentMeta, bool) {
+func (r *cursorReader) agentMeta(ctx context.Context, sqlite SQLiteQuery, store string) (cursorAgentMeta, bool) {
 	stamp := fileStamp(store, store+"-wal")
-	if entry, ok := s.cursorAgents[store]; ok && entry.stamp == stamp {
+	if entry, ok := r.agents[store]; ok && entry.stamp == stamp {
 		return entry.value, entry.value.AgentID != ""
 	}
-	rows, err := queryRows[cursorAgentMetaRow](ctx, s.SQLite, store, `SELECT value FROM meta WHERE key = '0'`)
+	rows, err := queryRows[cursorAgentMetaRow](ctx, sqlite, store, `SELECT value FROM meta WHERE key = '0'`)
 	if err != nil {
-		delete(s.cursorAgents, store)
+		delete(r.agents, store)
 		return cursorAgentMeta{}, false
 	}
 	meta := decodeCursorAgentMeta(rows)
-	s.cursorAgents[store] = cached[cursorAgentMeta]{stamp: stamp, value: meta}
+	r.agents[store] = cached[cursorAgentMeta]{stamp: stamp, value: meta}
 	return meta, meta.AgentID != ""
 }
 
@@ -565,20 +590,20 @@ type cursorAgentLine struct {
 	} `json:"message"`
 }
 
-// cursorAgentTranscript reads the first and last prompt from the chat's
+// agentTranscript reads the first and last prompt from the chat's
 // transcript, where cursor-agent wraps what was typed in <user_query>,
 // and the agent's latest message after the last prompt, or all of them
 // from the cache while the transcript is unchanged. It adds the
 // transcript to seen and returns its path.
-func (s *Scanner) cursorAgentTranscript(id string, seen map[string]bool) (texts, string) {
-	matches, _ := filepath.Glob(filepath.Join(s.Stores.CursorDir, "projects", "*", "agent-transcripts", id, id+".jsonl"))
+func (r *cursorReader) agentTranscript(dir, id string, seen map[string]bool) (texts, string) {
+	matches, _ := filepath.Glob(filepath.Join(dir, "projects", "*", "agent-transcripts", id, id+".jsonl"))
 	if len(matches) == 0 {
 		return texts{}, ""
 	}
 	transcript := matches[0]
 	seen[transcript] = true
 	stamp := fileStamp(transcript)
-	if entry, ok := s.cursorTranscripts[transcript]; ok && entry.stamp == stamp {
+	if entry, ok := r.transcripts[transcript]; ok && entry.stamp == stamp {
 		return entry.value, transcript
 	}
 	info, err := os.Stat(transcript)
@@ -604,7 +629,7 @@ func (s *Scanner) cursorAgentTranscript(id string, seen map[string]bool) (texts,
 		kept.lastPrompt = prompts[len(prompts)-1]
 	}
 	kept.reply, kept.question = agentSaid(message, message, "")
-	s.cursorTranscripts[transcript] = cached[texts]{stamp: stamp, value: kept}
+	r.transcripts[transcript] = cached[texts]{stamp: stamp, value: kept}
 	return kept, transcript
 }
 
@@ -695,11 +720,11 @@ func cursorSlug(path string) string {
 // path, since a slug may match several.
 const cursorSlugReads = 64
 
-// addCursorProjectFolders adds to byHash the folders of the chats in
+// addProjectFolders adds to byHash the folders of the chats in
 // stores that it does not name yet. A slug cannot be turned back into a
 // path, so the folders that give it are found by walking down from the
 // root, and one is kept only when its hash names a chat's folder.
-func (s *Scanner) addCursorProjectFolders(byHash map[string]string, stores []string) {
+func (r *cursorReader) addProjectFolders(dir string, byHash map[string]string, stores []string) {
 	if runtime.GOOS == "windows" {
 		return
 	}
@@ -712,17 +737,17 @@ func (s *Scanner) addCursorProjectFolders(byHash map[string]string, stores []str
 	if len(unknown) == 0 {
 		return
 	}
-	projects, _ := os.ReadDir(filepath.Join(s.Stores.CursorDir, "projects"))
-	if s.cursorSlugs == nil {
-		s.cursorSlugs = map[string][]string{}
+	projects, _ := os.ReadDir(filepath.Join(dir, "projects"))
+	if r.slugs == nil {
+		r.slugs = map[string][]string{}
 	}
 	for _, project := range projects {
 		slug := project.Name()
-		folders, ok := s.cursorSlugs[slug]
+		folders, ok := r.slugs[slug]
 		if !ok {
 			reads := cursorSlugReads
 			folders = slugFolders(string(filepath.Separator), slug, &reads)
-			s.cursorSlugs[slug] = folders
+			r.slugs[slug] = folders
 		}
 		for _, folder := range folders {
 			if hash := md5Hex(folder); unknown[hash] {
