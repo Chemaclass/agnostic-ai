@@ -18,7 +18,7 @@ import (
 	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
-	"github.com/chemaclass/agnostic-ai/internal/preview"
+	"github.com/chemaclass/agnostic-ai/internal/localhttp"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -26,7 +26,7 @@ import (
 // every request, so an edited spec shows on the next refresh.
 type Loader func() (*config.Config, spec.Bundle, error)
 
-// HandlerOptions configures NewHandler.
+// HandlerOptions configures ServerRoutes.
 type HandlerOptions struct {
 	// Root is the project root, as Options.Root.
 	Root string
@@ -138,17 +138,6 @@ func (e endpoint) bind(h *handler) http.HandlerFunc {
 	}
 }
 
-// NewHandler serves the Authority view as JSON, and the built client
-// when HandlerOptions.UIDir or UIFiles is set.
-func NewHandler(load Loader, opts HandlerOptions) http.Handler {
-	h := newHandler(load, opts)
-	mux := h.fallbackMux()
-	for _, e := range endpoints() {
-		mux.Handle(e.Path, e.bind(h))
-	}
-	return CORS(mux, opts.AllowedOrigins...)
-}
-
 // ServerRoutes binds the API and its fallback to the same authority state.
 func ServerRoutes(load Loader, opts HandlerOptions) ([]Route, http.Handler) {
 	h := newHandler(load, opts)
@@ -156,10 +145,10 @@ func ServerRoutes(load Loader, opts HandlerOptions) ([]Route, http.Handler) {
 	routes := make([]Route, 0, len(definitions))
 	for _, e := range definitions {
 		routes = append(routes, Route{
-			Method: e.Method, Path: e.Path, Handler: CORS(e.bind(h), opts.AllowedOrigins...), Serialized: e.serialized,
+			Method: e.Method, Path: e.Path, Handler: localhttp.CORS(e.bind(h), opts.AllowedOrigins...), Serialized: e.serialized,
 		})
 	}
-	return routes, CORS(h.fallbackMux(), opts.AllowedOrigins...)
+	return routes, localhttp.CORS(h.fallbackMux(), opts.AllowedOrigins...)
 }
 
 func newHandler(load Loader, opts HandlerOptions) *handler {
@@ -173,7 +162,7 @@ func newHandler(load Loader, opts HandlerOptions) *handler {
 func (h *handler) fallbackMux() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
-		writeError(w, http.StatusNotFound, fmt.Errorf("no endpoint at %s", r.URL.Path))
+		localhttp.WriteError(w, http.StatusNotFound, fmt.Errorf("no endpoint at %s", r.URL.Path))
 	})
 	mux.HandleFunc("/", h.ui)
 	return mux
@@ -194,47 +183,47 @@ func (h *handler) view(w http.ResponseWriter, r *http.Request) {
 	defer h.mu.Unlock()
 	cfg, b, err := h.load()
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
+		localhttp.WriteError(w, http.StatusInternalServerError, err)
 		return
 	}
 	q := r.URL.Query()
 	v, err := Build(cfg, b, h.options(cfg, b, q.Get("agentId"), q.Get("target")))
 	if err != nil {
-		writeError(w, statusOf(err), err)
+		localhttp.WriteError(w, statusOf(err), err)
 		return
 	}
-	writeJSON(w, http.StatusOK, v)
+	localhttp.WriteJSON(w, http.StatusOK, v)
 }
 
 func (h *handler) impact(w http.ResponseWriter, r *http.Request) {
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || media != "application/json" {
-		writeError(w, http.StatusUnsupportedMediaType, errors.New("use Content-Type application/json"))
+		localhttp.WriteError(w, http.StatusUnsupportedMediaType, errors.New("use Content-Type application/json"))
 		return
 	}
 	var p Proposal
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxProposalBytes))
 	if err := dec.Decode(&p); err != nil {
-		writeError(w, http.StatusBadRequest, fmt.Errorf("invalid proposal: %w", err))
+		localhttp.WriteError(w, http.StatusBadRequest, fmt.Errorf("invalid proposal: %w", err))
 		return
 	}
 	if err := dec.Decode(new(any)); err != io.EOF {
-		writeError(w, http.StatusBadRequest, errors.New("proposal must contain one JSON object"))
+		localhttp.WriteError(w, http.StatusBadRequest, errors.New("proposal must contain one JSON object"))
 		return
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	cfg, b, err := h.load()
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
+		localhttp.WriteError(w, http.StatusInternalServerError, err)
 		return
 	}
 	res, err := Impact(cfg, b, h.options(cfg, b, p.AgentID, p.Target), p)
 	if err != nil {
-		writeError(w, statusOf(err), err)
+		localhttp.WriteError(w, statusOf(err), err)
 		return
 	}
-	writeJSON(w, http.StatusOK, res)
+	localhttp.WriteJSON(w, http.StatusOK, res)
 }
 
 func (h *handler) schema(w http.ResponseWriter, r *http.Request) {
@@ -242,7 +231,7 @@ func (h *handler) schema(w http.ResponseWriter, r *http.Request) {
 	for i := range documented {
 		documented[i].Path += documented[i].query
 	}
-	writeJSON(w, http.StatusOK, struct {
+	localhttp.WriteJSON(w, http.StatusOK, struct {
 		SchemaVersion string     `json:"schemaVersion"`
 		Endpoints     []endpoint `json:"endpoints"`
 	}{SchemaVersion: SchemaVersion, Endpoints: documented})
@@ -264,7 +253,7 @@ func (h *handler) health(w http.ResponseWriter, r *http.Request) {
 			identity.ScanningSince = since.UTC().Format(time.RFC3339)
 		}
 	}
-	writeJSON(w, http.StatusOK, identity)
+	localhttp.WriteJSON(w, http.StatusOK, identity)
 }
 
 func (h *handler) ui(w http.ResponseWriter, r *http.Request) {
@@ -273,12 +262,12 @@ func (h *handler) ui(w http.ResponseWriter, r *http.Request) {
 		files = os.DirFS(h.opts.UIDir)
 	}
 	if files == nil {
-		writeError(w, http.StatusNotFound, errors.New("no client is served here; the API lives under /api"))
+		localhttp.WriteError(w, http.StatusNotFound, errors.New("no client is served here; the API lives under /api"))
 		return
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
-		writeError(w, http.StatusMethodNotAllowed, errors.New("use GET or HEAD"))
+		localhttp.WriteError(w, http.StatusMethodNotAllowed, errors.New("use GET or HEAD"))
 		return
 	}
 	name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
@@ -295,7 +284,7 @@ func (h *handler) ui(w http.ResponseWriter, r *http.Request) {
 	}
 	index, err := fs.ReadFile(files, "index.html")
 	if err != nil {
-		writeError(w, http.StatusNotFound, errors.New("client index.html is missing"))
+		localhttp.WriteError(w, http.StatusNotFound, errors.New("client index.html is missing"))
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -349,20 +338,6 @@ func allowMethod(w http.ResponseWriter, r *http.Request, method string) bool {
 		return true
 	}
 	w.Header().Set("Allow", method)
-	writeError(w, http.StatusMethodNotAllowed, fmt.Errorf("method %s is not allowed here; use %s", r.Method, method))
+	localhttp.WriteError(w, http.StatusMethodNotAllowed, fmt.Errorf("method %s is not allowed here; use %s", r.Method, method))
 	return false
-}
-
-func writeError(w http.ResponseWriter, status int, err error) {
-	writeJSON(w, status, struct {
-		Error string `json:"error"`
-	}{Error: preview.RedactText(err.Error())})
-}
-
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(status)
-	enc := json.NewEncoder(w)
-	enc.SetEscapeHTML(false)
-	_ = enc.Encode(v)
 }

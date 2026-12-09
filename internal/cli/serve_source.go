@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/localhttp"
 	"github.com/chemaclass/agnostic-ai/internal/overview"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -57,7 +58,7 @@ func newSourceHandlerWithRequirements(userLevel bool, requirements requirementOp
 		if !allowGetOnly(w, r) {
 			return
 		}
-		switch requestOriginStatus(r) {
+		switch localhttp.RequestOriginStatus(r) {
 		case http.StatusMisdirectedRequest:
 			writeEditJSON(w, http.StatusMisdirectedRequest, editError{Error: "file content is served on loopback only"})
 			return

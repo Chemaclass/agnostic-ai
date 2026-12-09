@@ -1,13 +1,10 @@
-package authority
+package localhttp
 
 import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"github.com/chemaclass/agnostic-ai/internal/config"
-	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 func TestRequestAllowed_RequiresLoopbackHostAndExactOrigin(t *testing.T) {
@@ -42,22 +39,6 @@ func TestRequestAllowed_RequiresLoopbackHostAndExactOrigin(t *testing.T) {
 	}
 }
 
-func TestHandler_RejectsForeignHostsOnEveryRouteBeforeLoading(t *testing.T) {
-	loads := 0
-	h := NewHandler(func() (*config.Config, spec.Bundle, error) { loads++; return nil, spec.Bundle{}, nil }, HandlerOptions{})
-	for _, path := range []string{"/", "/assets/app.js", pathView, pathSchema, pathHealth, pathImpact, "/api/missing"} {
-		req := httptest.NewRequest(http.MethodGet, "http://attacker.example"+path, nil)
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, req)
-		if rec.Code != http.StatusMisdirectedRequest {
-			t.Errorf("%s status = %d", path, rec.Code)
-		}
-	}
-	if loads != 0 {
-		t.Errorf("loaded %d times for refused requests", loads)
-	}
-}
-
 func TestCORS_ExplainsRefusedBrowserNavigation(t *testing.T) {
 	h := CORS(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		t.Error("refusal called the application")
@@ -79,6 +60,9 @@ func TestCORS_ExplainsRefusedBrowserNavigation(t *testing.T) {
 		}
 		if tc.contentType == "text/html" && !strings.Contains(rec.Body.String(), "paste it into a new tab") {
 			t.Error("the page does not explain how to open the interface")
+		}
+		if tc.contentType == "application/json" && rec.Body.String() != "{\"error\":\"request host or origin is not allowed\"}\n" {
+			t.Errorf("%s %s: JSON error = %q", tc.path, tc.mode, rec.Body.String())
 		}
 	}
 }

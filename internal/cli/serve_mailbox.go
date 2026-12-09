@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/conversations"
+	"github.com/chemaclass/agnostic-ai/internal/localhttp"
 	"github.com/chemaclass/agnostic-ai/internal/mailbox"
 )
 
@@ -38,7 +39,7 @@ func (h *conversationsHandler) mailboxStore() (mailbox.Store, bool) {
 
 func mailboxOriginStatus(r *http.Request) int {
 	// A browser origin allowed to read other views cannot read local mail.
-	return requestOriginStatus(r.WithContext(context.Background()))
+	return localhttp.RequestOriginStatus(r.WithContext(context.Background()))
 }
 
 type mailboxAction func(http.ResponseWriter, *http.Request, mailbox.Store)

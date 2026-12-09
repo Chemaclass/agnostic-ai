@@ -1,4 +1,4 @@
-package authority
+package localhttp
 
 import (
 	"context"
@@ -56,12 +56,28 @@ func LoopbackHost(hostPort string) bool {
 
 // RequestAllowed shares the same local boundary across reads and edits.
 func RequestAllowed(r *http.Request, allowedOrigins ...string) bool {
+	return requestAllowed(r, r.Header.Get("Origin"), r.Header.Get("Sec-Fetch-Site"), allowedOrigins)
+}
+
+// RequestOriginStatus returns zero when the local boundary accepts the request.
+func RequestOriginStatus(r *http.Request) int {
+	origin, site := r.Header.Get("Origin"), r.Header.Get("Sec-Fetch-Site")
+	if requestAllowed(r, origin, site, nil) {
+		return 0
+	}
+	// Keep the status comparison case-sensitive. The allow check folds case.
+	if origin == "" && site != "cross-site" {
+		return http.StatusMisdirectedRequest
+	}
+	return http.StatusForbidden
+}
+
+func requestAllowed(r *http.Request, origin, site string, allowedOrigins []string) bool {
 	if !LoopbackHost(r.Host) {
 		return false
 	}
-	origin := r.Header.Get("Origin")
 	if origin == "" {
-		return !strings.EqualFold(r.Header.Get("Sec-Fetch-Site"), "cross-site")
+		return !strings.EqualFold(site, "cross-site")
 	}
 	normalized, err := ParseOrigin(origin)
 	if err != nil {
@@ -94,7 +110,7 @@ func CORS(next http.Handler, allowedOrigins ...string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Add("Vary", "Origin")
 		if !LoopbackHost(r.Host) {
-			writeError(w, http.StatusMisdirectedRequest, errors.New("request Host must name a loopback address"))
+			WriteError(w, http.StatusMisdirectedRequest, errors.New("request Host must name a loopback address"))
 			return
 		}
 		if !RequestAllowed(r, allowedOrigins...) {
@@ -107,7 +123,7 @@ func CORS(next http.Handler, allowedOrigins ...string) http.Handler {
 				_, _ = w.Write([]byte(deniedNavigation))
 				return
 			}
-			writeError(w, http.StatusForbidden, errors.New("request host or origin is not allowed"))
+			WriteError(w, http.StatusForbidden, errors.New("request host or origin is not allowed"))
 			return
 		}
 		if origin := r.Header.Get("Origin"); origin != "" {

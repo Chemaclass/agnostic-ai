@@ -26,6 +26,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/authority"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/localhttp"
 	"github.com/chemaclass/agnostic-ai/internal/shellquote"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
@@ -271,7 +272,7 @@ func validateSwitchBack(addr string) error {
 // the form the API compares a request's origin with.
 func normalizeAllowedOrigins(origins []string) error {
 	for i, origin := range origins {
-		parsed, err := authority.ParseOrigin(origin)
+		parsed, err := localhttp.ParseOrigin(origin)
 		if err != nil {
 			return errs.Coded(errs.CodeFlagConflict, "--allow-origin: %w", err)
 		}
@@ -329,7 +330,7 @@ func newServeMux(load authority.Loader, opts authority.HandlerOptions, muxOpts s
 	mux := http.NewServeMux()
 	mux.Handle("/", fallback)
 	registerServeRoutes(mux, routes)
-	guarded := authority.CORS(bufferAPIBody(serializeAPI(mux, routes)), opts.AllowedOrigins...)
+	guarded := localhttp.CORS(bufferAPIBody(serializeAPI(mux, routes)), opts.AllowedOrigins...)
 	if muxOpts.session == nil {
 		return guarded
 	}

@@ -15,8 +15,8 @@ import (
 	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/approvals"
-	"github.com/chemaclass/agnostic-ai/internal/authority"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/localhttp"
 )
 
 const sessionTestAddr = "127.0.0.1:4310"
@@ -223,7 +223,7 @@ func TestSettings_SessionKeyIsProof(t *testing.T) {
 
 func TestUnlockHop_ServesAPageWithoutDataToAFileNavigation(t *testing.T) {
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusTeapot) })
-	h := unlockHop(authority.CORS(inner))
+	h := unlockHop(localhttp.CORS(inner))
 	navigate := func(path, host string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodGet, "http://"+host+path, nil)
 		req.Header.Set("Sec-Fetch-Site", "cross-site")

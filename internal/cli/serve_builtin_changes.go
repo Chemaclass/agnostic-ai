@@ -16,11 +16,11 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/chemaclass/agnostic-ai/internal/authority"
 	"github.com/chemaclass/agnostic-ai/internal/builtins"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/filetxn"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/localhttp"
 )
 
 const (
@@ -91,7 +91,7 @@ func (h *builtinChangeHandler) readStatus(w http.ResponseWriter, r *http.Request
 		writeEditJSON(w, http.StatusMethodNotAllowed, editError{Error: "use POST"})
 		return
 	}
-	if !authority.RequestAllowed(r) {
+	if !localhttp.RequestAllowed(r) {
 		writeEditJSON(w, http.StatusForbidden, editError{Error: "changes are served on loopback only"})
 		return
 	}

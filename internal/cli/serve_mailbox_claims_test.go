@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/chemaclass/agnostic-ai/internal/authority"
 	"github.com/chemaclass/agnostic-ai/internal/conversations"
+	"github.com/chemaclass/agnostic-ai/internal/localhttp"
 	"github.com/chemaclass/agnostic-ai/internal/mailbox"
 )
 
@@ -203,7 +203,7 @@ func TestMailboxHTTP_ClaimsUseTheKnownSessionRootAndTrackStaleOwners(t *testing.
 	req = httptest.NewRequest(http.MethodGet, "http://127.0.0.1:4310/api/mailbox/claims", nil)
 	req.Header.Set("Origin", "https://allowed.example")
 	rec = httptest.NewRecorder()
-	authority.CORS(h, "https://allowed.example").ServeHTTP(rec, req)
+	localhttp.CORS(h, "https://allowed.example").ServeHTTP(rec, req)
 	if rec.Code != http.StatusForbidden {
 		t.Errorf("allowed foreign origin read private claims: %d %s", rec.Code, rec.Body)
 	}

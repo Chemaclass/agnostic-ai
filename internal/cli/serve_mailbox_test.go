@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/chemaclass/agnostic-ai/internal/authority"
 	"github.com/chemaclass/agnostic-ai/internal/conversations"
+	"github.com/chemaclass/agnostic-ai/internal/localhttp"
 	"github.com/chemaclass/agnostic-ai/internal/mailbox"
 )
 
@@ -203,7 +203,7 @@ func TestMailboxHTTP_RequiresLocalOriginAndJSON(t *testing.T) {
 		req = httptest.NewRequest(http.MethodGet, "http://127.0.0.1:4310"+path, nil)
 		req.Header.Set("Origin", "https://allowed.example")
 		rec = httptest.NewRecorder()
-		authority.CORS(h, "https://allowed.example").ServeHTTP(rec, req)
+		localhttp.CORS(h, "https://allowed.example").ServeHTTP(rec, req)
 		if path == conversationsViewPath {
 			if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), `"threads"`) {
 				t.Errorf("allowed website sees mailbox summaries = %d %s", rec.Code, rec.Body)

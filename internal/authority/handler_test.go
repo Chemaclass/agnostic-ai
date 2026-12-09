@@ -17,6 +17,16 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
+func authorityTestRoutes(load Loader, opts HandlerOptions) http.Handler {
+	routes, fallback := ServerRoutes(load, opts)
+	mux := http.NewServeMux()
+	for _, route := range routes {
+		mux.Handle(route.Path, route.Handler)
+	}
+	mux.Handle("/", fallback)
+	return mux
+}
+
 func demoServer(t *testing.T, opts HandlerOptions) *httptest.Server {
 	t.Helper()
 	load := func() (*config.Config, spec.Bundle, error) {
@@ -29,7 +39,7 @@ func demoServer(t *testing.T, opts HandlerOptions) *httptest.Server {
 	}
 	opts.Root = demoRoot
 	opts.Now = func() time.Time { return fixedNow }
-	srv := httptest.NewServer(NewHandler(load, opts))
+	srv := httptest.NewServer(authorityTestRoutes(load, opts))
 	t.Cleanup(srv.Close)
 	return srv
 }
@@ -160,7 +170,7 @@ func TestHandler_HealthAnswersWithoutLoadingSpecs(t *testing.T) {
 		loads++
 		return nil, spec.Bundle{}, errors.New("broken config")
 	}
-	srv := httptest.NewServer(NewHandler(broken, HandlerOptions{Root: demoRoot, UIFiles: fstest.MapFS{}}))
+	srv := httptest.NewServer(authorityTestRoutes(broken, HandlerOptions{Root: demoRoot, UIFiles: fstest.MapFS{}}))
 	t.Cleanup(srv.Close)
 	var health struct {
 		OK   bool
@@ -170,6 +180,22 @@ func TestHandler_HealthAnswersWithoutLoadingSpecs(t *testing.T) {
 	resp := getJSON(t, srv.URL+"/api/health", &health)
 	if resp.StatusCode != http.StatusOK || loads != 0 || !health.OK || !health.UI || health.Root != canonicalHealthRoot(t, demoRoot) {
 		t.Errorf("health = %d %+v after %d loads", resp.StatusCode, health, loads)
+	}
+}
+
+func TestHandler_RejectsForeignHostsOnEveryRouteBeforeLoading(t *testing.T) {
+	loads := 0
+	h := authorityTestRoutes(func() (*config.Config, spec.Bundle, error) { loads++; return nil, spec.Bundle{}, nil }, HandlerOptions{})
+	for _, path := range []string{"/", "/assets/app.js", pathView, pathSchema, pathHealth, pathImpact, "/api/missing"} {
+		req := httptest.NewRequest(http.MethodGet, "http://attacker.example"+path, nil)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusMisdirectedRequest {
+			t.Errorf("%s status = %d", path, rec.Code)
+		}
+	}
+	if loads != 0 {
+		t.Errorf("loaded %d times for refused requests", loads)
 	}
 }
 
