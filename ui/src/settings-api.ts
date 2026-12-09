@@ -69,19 +69,13 @@ let unlocking: Promise<void> = Promise.resolve()
 
 async function exchange(code: string): Promise<void> {
   try {
-    const res = await fetch(API.sessionUnlock, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ code }) })
-    if (!res.ok) return
-    const reply = (await res.json()) as { key?: unknown }
+    const result = await postJSON(API.sessionUnlock, { code }, { failure: 'Could not reach the server.' })
+    if (result.kind !== 'response') return
+    const reply = (await result.response.json()) as { key?: unknown }
     if (typeof reply.key === 'string') window.sessionStorage.setItem(SESSION_STORAGE, reply.key)
   } catch {
     // The page stays locked; tightening still works.
   }
-}
-
-/** The session key header, when this tab has the key; hook and MCP server saves at user level need it. */
-export function sessionHeaders(): Record<string, string> {
-  const key = sessionKey()
-  return key ? { [SESSION_HEADER]: key } : {}
 }
 
 function headers(): Record<string, string> {
@@ -89,22 +83,52 @@ function headers(): Record<string, string> {
   return { 'Content-Type': 'application/json', Accept: 'application/json', ...(key ? { [SESSION_HEADER]: key } : {}) }
 }
 
-async function call<T>(path: string, init: () => RequestInit): Promise<{ body: T; res: Response }> {
-  await unlocking
-  let res: Response
+type JSONPostResult =
+  | { kind: 'response'; response: Response }
+  | { kind: 'network'; message: string }
+  | { kind: 'http'; status: number; error: string | undefined; problems: string[]; extra: Record<string, unknown>; detail: string }
+
+function errorFields(text: string): Record<string, unknown> {
   try {
-    res = await fetch(path, init())
+    const body: unknown = JSON.parse(text)
+    if (body && typeof body === 'object' && !Array.isArray(body)) return body as Record<string, unknown>
   } catch {
-    throw new SettingsError('Could not reach the server.')
+    return {}
   }
-  if (res.ok) return { body: (await res.json()) as T, res }
-  let reply: { error?: string; settings?: SettingsView; plan?: SettingsSyncPlan; command?: string } = {}
+  return {}
+}
+
+export async function postJSON(path: string, body: unknown, { failure, fetcher = fetch }: { failure: string; fetcher?: typeof fetch }): Promise<JSONPostResult> {
+  // The key exchange resolves unlocking and only needs the status of a refusal.
+  const exchangesKey = path === API.sessionUnlock
+  if (!exchangesKey) await unlocking
+  let response: Response
   try {
-    reply = (await res.json()) as typeof reply
+    response = await fetcher(path, { method: 'POST', headers: headers(), body: JSON.stringify(body) })
   } catch {
-    // Not JSON; the status says enough.
+    return { kind: 'network', message: failure }
   }
-  throw new SettingsError(reply.error ?? `The server answered ${res.status}.`, { status: res.status, settings: reply.settings, plan: reply.plan, command: reply.command })
+  if (response.ok) return { kind: 'response', response }
+
+  const text = exchangesKey ? '' : await response.text().catch(() => '')
+  const { error, problems, ...extra } = errorFields(text)
+  const errorMessage = typeof error === 'string' ? error : undefined
+  return {
+    kind: 'http',
+    status: response.status,
+    error: errorMessage,
+    problems: Array.isArray(problems) ? problems.filter((item): item is string => typeof item === 'string') : [],
+    extra,
+    detail: errorMessage ?? (typeof extra.message === 'string' ? extra.message : text.trim().slice(0, 300) || response.statusText),
+  }
+}
+
+async function call<T>(path: string, body: unknown): Promise<T> {
+  const result = await postJSON(path, body, { failure: 'Could not reach the server.' })
+  if (result.kind === 'network') throw new SettingsError(result.message)
+  if (result.kind === 'response') return (await result.response.json()) as T
+  const { settings, plan, command } = result.extra as { settings?: SettingsView; plan?: SettingsSyncPlan; command?: string }
+  throw new SettingsError(result.error ?? `The server answered ${result.status}.`, { status: result.status, settings, plan, command })
 }
 
 /** Reads the settings document; undefined when it still matches tag. */
@@ -126,13 +150,13 @@ export async function readSettings(tag?: string, signal?: AbortSignal): Promise<
 /** Saves one setting; expected is the value the page showed. */
 export async function saveSetting(key: SettingKey, value: string | boolean, expected: string | boolean | undefined): Promise<SettingsWriteReply> {
   const body = expected === undefined ? { key, value } : { key, value, expected }
-  return (await call<SettingsWriteReply>(API.settingsWrite, () => ({ method: 'POST', headers: headers(), body: JSON.stringify(body) }))).body
+  return call<SettingsWriteReply>(API.settingsWrite, body)
 }
 
 export async function planSync(): Promise<SettingsSyncPlan> {
-  return (await call<SettingsSyncPlan>(API.settingsSync, () => ({ method: 'POST', headers: headers(), body: JSON.stringify({ action: 'plan' }) }))).body
+  return call<SettingsSyncPlan>(API.settingsSync, { action: 'plan' })
 }
 
 export async function applySync(id: string): Promise<SettingsSyncReply> {
-  return (await call<SettingsSyncReply>(API.settingsSync, () => ({ method: 'POST', headers: headers(), body: JSON.stringify({ action: 'apply', id }) }))).body
+  return call<SettingsSyncReply>(API.settingsSync, { action: 'apply', id })
 }
