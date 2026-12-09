@@ -16,6 +16,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/builtins"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filetxn"
 	"github.com/chemaclass/agnostic-ai/internal/gitexclude"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
@@ -189,11 +190,11 @@ func TestBuiltinChanges_EnableDisableMatchesOrdinarySync(t *testing.T) {
 					t.Errorf("enabled %v: ordinary sync changed planned native files", enabled)
 					for path, a := range before.files {
 						b := after.files[path]
-						if !bytes.Equal(a.data, b.data) {
-							t.Logf("content changed %s: before len %d after len %d", path, len(a.data), len(b.data))
+						if !bytes.Equal(a.Data(), b.Data()) {
+							t.Logf("content changed %s: before len %d after len %d", path, len(a.Data()), len(b.Data()))
 						}
-						if a.info != nil && b.info != nil && a.info.Mode() != b.info.Mode() {
-							t.Logf("mode changed %s: %v -> %v", path, a.info.Mode(), b.info.Mode())
+						if a.Info() != nil && b.Info() != nil && a.Info().Mode() != b.Info().Mode() {
+							t.Logf("mode changed %s: %v -> %v", path, a.Info().Mode(), b.Info().Mode())
 						}
 					}
 				}
@@ -757,18 +758,18 @@ func TestBuiltinChanges_DisableUndoKeepsReadOnlyAssets(t *testing.T) {
 	if err := os.Chmod(path, 0o444); err != nil {
 		t.Fatal(err)
 	}
-	before, err := snapshotEditFile(path)
+	before, err := filetxn.ReadSnapshot(path, readRegular)
 	if err != nil {
 		t.Fatal(err)
 	}
 	proposal = builtinProposal(t, h, false)
 	applied := builtinAction(t, h, builtinApplyPath, proposal.ID)
 	builtinAction(t, h, builtinUndoPath, applied.ID)
-	after, err := snapshotEditFile(path)
+	after, err := filetxn.ReadSnapshot(path, readRegular)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if after.info == nil || after.info.Mode() != before.info.Mode() || !bytes.Equal(after.data, before.data) {
+	if after.Info() == nil || after.Info().Mode() != before.Info().Mode() || !bytes.Equal(after.Data(), before.Data()) {
 		t.Error("undo did not restore read-only asset bytes and mode")
 	}
 }
@@ -836,12 +837,12 @@ func TestBuiltinChanges_NativePathsUseRecordedSnapshots(t *testing.T) {
 			t.Fatalf("planned path %q does not match snapshot key %q", change.Path, canonical)
 		}
 		recorded, ok := plan.inputs.files[change.Path]
-		if !ok || !sameBuiltinFile(change.before, recorded) {
+		if !ok || !filetxn.SameSnapshot(change.Before, recorded) {
 			t.Fatalf("planned path %q lost its recorded snapshot", change.Path)
 		}
 		if change.Path == filepath.ToSlash(stateFilePath(".")) {
 			ledgerFound = true
-			if change.Action != "update" || change.before.info == nil {
+			if change.Action != "update" || change.Before.Info() == nil {
 				t.Fatal("existing ledger planned as a new file")
 			}
 		}
@@ -867,7 +868,7 @@ func TestBuiltinChanges_AnchoredSnapshotRejectsIdenticalReplacement(t *testing.T
 	path := filepath.Join("nested", "file")
 	absolute := filepath.Join(root, path)
 	writeFile(t, absolute, "Keep this content.\n")
-	before, err := snapshotEditFile(absolute)
+	before, err := filetxn.ReadSnapshot(absolute, readRegular)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -876,20 +877,20 @@ func TestBuiltinChanges_AnchoredSnapshotRejectsIdenticalReplacement(t *testing.T
 		t.Fatal(err)
 	}
 	defer func() { _ = anchored.Close() }()
-	if err := checkBuiltinFile(anchored, path, before); err != nil {
+	if err := filetxn.CheckSnapshotAt(anchored, path, before); err != nil {
 		t.Fatalf("unchanged native path: %v", err)
 	}
 	replacement := filepath.Join(root, "replacement")
-	if err := os.WriteFile(replacement, before.data, before.info.Mode().Perm()); err != nil {
+	if err := os.WriteFile(replacement, before.Data(), before.Info().Mode().Perm()); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chtimes(replacement, before.info.ModTime(), before.info.ModTime()); err != nil {
+	if err := os.Chtimes(replacement, before.Info().ModTime(), before.Info().ModTime()); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Rename(replacement, absolute); err != nil {
 		t.Fatal(err)
 	}
-	if err := checkBuiltinFile(anchored, path, before); err == nil {
+	if err := filetxn.CheckSnapshotAt(anchored, path, before); err == nil {
 		t.Error("accepted replacement with different identity despite equal bytes, mode, and time")
 	}
 }
@@ -1192,7 +1193,7 @@ func TestBuiltinChanges_UnsyncedProjectPreviewsAndApplies(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(root, ".agnostic-ai", projectLockName)); !os.IsNotExist(err) {
 		t.Fatalf("preview created the project lock: %v", err)
 	}
-	var ignore *builtinFileChange
+	var ignore *filetxn.Change
 	for i := range proposal.Changes {
 		if proposal.Changes[i].Path == ".gitignore" {
 			ignore = &proposal.Changes[i]
@@ -1274,7 +1275,7 @@ func TestBuiltinChanges_PreviewAfterUndoKeepsLockIgnored(t *testing.T) {
 		t.Fatalf("undo removed the project lock: %v", err)
 	}
 	again := builtinProposal(t, h, true)
-	var ignore *builtinFileChange
+	var ignore *filetxn.Change
 	for i := range again.Changes {
 		if again.Changes[i].Path == ".gitignore" {
 			ignore = &again.Changes[i]

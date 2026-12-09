@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/filetxn"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -37,7 +38,7 @@ func TestPackApplyRemove_RefusesSyncOwnedFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = root.Close() }()
-	changes := []builtinFileChange{{Path: ".mcp.json", remove: true}}
+	changes := []filetxn.Change{{Path: ".mcp.json", Remove: true}}
 	if err := refuseSyncOwnedPackChanges(dir, root, changes); err != nil {
 		t.Fatalf("no sync ledger: %v", err)
 	}

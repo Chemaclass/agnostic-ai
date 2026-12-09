@@ -7,21 +7,22 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/chemaclass/agnostic-ai/internal/spec"
-
 	"go.yaml.in/yaml/v3"
+
+	"github.com/chemaclass/agnostic-ai/internal/filetxn"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 type importedVoiceUpdate struct {
-	before editFileSnapshot
+	before filetxn.Snapshot
 	data   []byte
 }
 
-func snapshotImportedUserSettings(source string) (*editFileSnapshot, error) {
+func snapshotImportedUserSettings(source string) (*filetxn.Snapshot, error) {
 	path := filepath.Join(source, userImportSettingsSpec)
 	info, err := os.Lstat(path)
 	if os.IsNotExist(err) {
-		return &editFileSnapshot{}, nil
+		return &filetxn.Snapshot{}, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
@@ -29,25 +30,25 @@ func snapshotImportedUserSettings(source string) (*editFileSnapshot, error) {
 	if !info.Mode().IsRegular() {
 		return nil, nil
 	}
-	before, err := snapshotEditFile(path)
+	before, err := filetxn.ReadSnapshot(path, readRegular)
 	if err != nil {
 		return nil, err
 	}
 	return &before, nil
 }
 
-func stageImportedUserVoice(source, stage string, doc map[string]any, before *editFileSnapshot, settings []spec.Entry) (*importedVoiceUpdate, error) {
+func stageImportedUserVoice(source, stage string, doc map[string]any, before *filetxn.Snapshot, settings []spec.Entry) (*importedVoiceUpdate, error) {
 	if _, present := doc[voiceField]; !present {
 		return nil, nil
 	}
 	path := filepath.Join(source, userImportSettingsSpec)
 	if before != nil {
-		if err := before.check(path); err != nil {
+		if err := before.Check(path, readRegular); err != nil {
 			return nil, err
 		}
 		name := "imported"
-		if before.info != nil {
-			entry, err := spec.ParseYAMLBytes(spec.KindSettings, before.data)
+		if before.Info() != nil {
+			entry, err := spec.ParseYAMLBytes(spec.KindSettings, before.Data())
 			if err != nil {
 				return nil, fmt.Errorf("parse %s: %w", path, err)
 			}
@@ -56,14 +57,14 @@ func stageImportedUserVoice(source, stage string, doc map[string]any, before *ed
 			}
 		}
 		compatible := importedVoiceLayerCompatible(settings, name, doc)
-		if !importedVoiceDestinationAvailable(settings, name, path, before.info != nil) {
+		if !importedVoiceDestinationAvailable(settings, name, path, before.Info() != nil) {
 			compatible = false
 		}
-		if before.info == nil && compatible {
+		if before.Info() == nil && compatible {
 			return nil, nil
 		}
-		if before.info != nil && compatible {
-			merged, added, err := appendImportedUserVoice(path, before.data, doc)
+		if before.Info() != nil && compatible {
+			merged, added, err := appendImportedUserVoice(path, before.Data(), doc)
 			if err != nil {
 				return nil, err
 			}

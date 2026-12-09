@@ -17,6 +17,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/chemaclass/agnostic-ai/internal/filetxn"
 	"github.com/chemaclass/agnostic-ai/internal/overview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -197,11 +198,11 @@ func (h *editHandler) protectedPlan(req protectedEditRequest, where editAudience
 	if err != nil {
 		return protectedEditView{}, none, err
 	}
-	original, err := snapshotEditFile(file)
+	original, err := filetxn.ReadSnapshot(file, readRegular)
 	if err != nil {
 		return protectedEditView{}, none, err
 	}
-	before, cleared, err := protectedBlockAt(original.data)
+	before, cleared, err := protectedBlockAt(original.Data())
 	if err != nil {
 		return protectedEditView{}, none, fmt.Errorf("%s: %w", overviewDisplay(h.root, file), err)
 	}
@@ -250,8 +251,8 @@ func (h *editHandler) protectedPlan(req protectedEditRequest, where editAudience
 			return protectedEditView{}, none, errors.New("these values match the protected paths this file inherits; there is nothing to save in Local")
 		}
 	}
-	data := original.data
-	if original.info == nil {
+	data := original.Data()
+	if original.Info() == nil {
 		data = []byte(scaffold)
 	}
 	after, err := setProtectedBlock(data, write)
@@ -260,7 +261,7 @@ func (h *editHandler) protectedPlan(req protectedEditRequest, where editAudience
 	}
 	after = permissionEditRest(after, data, write == nil)
 	view := protectedEditView{SchemaVersion: "protected-edit/v1", File: overviewDisplay(h.root, file), Audience: string(where), Before: before, Protected: block, Cleared: cleared, SyncCommand: "agnostic-ai sync"}
-	view.Diff = previewDiff(view.File, view.File+" (before)", view.File+" (proposed)", string(original.data), string(after), original.info == nil, 2048)
+	view.Diff = previewDiff(view.File, view.File+" (before)", view.File+" (proposed)", string(original.Data()), string(after), original.Info() == nil, 2048)
 	sum := sha256.New()
 	fingerprint, err := json.Marshal(struct {
 		File, Audience string

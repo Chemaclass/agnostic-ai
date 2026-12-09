@@ -25,15 +25,6 @@ func settingsFileShared(info os.FileInfo) string {
 	return ""
 }
 
-func sameSettingsFileMetadata(before, after os.FileInfo) bool {
-	a, aOK := before.Sys().(*syscall.Stat_t)
-	b, bOK := after.Sys().(*syscall.Stat_t)
-	if !aOK || !bOK {
-		return aOK == bOK
-	}
-	return a.Uid == b.Uid && a.Gid == b.Gid && a.Nlink == b.Nlink
-}
-
 func preserveSettingsFileGroup(before os.FileInfo) func(*os.File) error {
 	if before == nil {
 		return nil

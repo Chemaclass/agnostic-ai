@@ -66,7 +66,7 @@ func (plan *packApplyPlan) ownsMCP(entry appliedPackMCP) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	value, present, err := readPackApplyMCP(file.before.data, entry.native())
+	value, present, err := readPackApplyMCP(file.Before.Data(), entry.native())
 	return present && appliedPackHash(value) == entry.Hash, err
 }
 
@@ -75,6 +75,6 @@ func (plan *packApplyPlan) ownsAsset(asset appliedPackAsset) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	before := file.before
-	return before.info != nil && appliedPackHash(before.data) == asset.Hash && packApplyModeEqual(before.info.Mode(), asset.Mode), nil
+	before := file.Before
+	return before.Info() != nil && appliedPackHash(before.Data()) == asset.Hash && packApplyModeEqual(before.Info().Mode(), asset.Mode), nil
 }

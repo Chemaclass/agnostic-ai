@@ -13,6 +13,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claude"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filetxn"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 )
@@ -42,14 +43,14 @@ func validateBuiltinOutputs(root string, reports []driftReport, previous syncSta
 				if err != nil {
 					return err
 				}
-				current, err := snapshotEditFile(filepath.Join(root, rel))
+				current, err := filetxn.ReadSnapshot(filepath.Join(root, rel), readRegular)
 				if err != nil {
 					return err
 				}
-				if current.info == nil {
+				if current.Info() == nil {
 					continue
 				}
-				if bytes.Equal(current.data, []byte(file.Content)) && (file.Mode == 0 || current.info.Mode().Perm() == file.Mode) {
+				if bytes.Equal(current.Data(), []byte(file.Content)) && (file.Mode == 0 || current.Info().Mode().Perm() == file.Mode) {
 					continue
 				}
 				if err := proveBuiltinOutput(rel, file.Path, current, previous); err != nil {
@@ -62,11 +63,11 @@ func validateBuiltinOutputs(root string, reports []driftReport, previous syncSta
 			if err != nil {
 				return err
 			}
-			current, err := snapshotEditFile(filepath.Join(root, rel))
+			current, err := filetxn.ReadSnapshot(filepath.Join(root, rel), readRegular)
 			if err != nil {
 				return err
 			}
-			if current.info == nil {
+			if current.Info() == nil {
 				continue
 			}
 			if err := proveBuiltinOutput(rel, path, current, previous); err != nil {
@@ -80,8 +81,8 @@ func validateBuiltinOutputs(root string, reports []driftReport, previous syncSta
 	return nil
 }
 
-func proveBuiltinOutput(rel, path string, current editFileSnapshot, previous syncStateFile) error {
-	if sum := previous.OutputSums[path]; sum == "" || sum != adapters.ContentSum(string(current.data)) {
+func proveBuiltinOutput(rel, path string, current filetxn.Snapshot, previous syncStateFile) error {
+	if sum := previous.OutputSums[path]; sum == "" || sum != adapters.ContentSum(string(current.Data())) {
 		return fmt.Errorf("%s: sync cannot prove ownership of the current bytes; review with agnostic-ai doctor and CLI sync", rel)
 	}
 	return nil
@@ -249,11 +250,11 @@ func planBuiltinMemoryExclusion(root string, cfg *config.Config, desired, base m
 	}
 	current, ok := desired[rel]
 	if !ok {
-		snap, err := snapshotEditFile(filepath.Join(root, filepath.FromSlash(rel)))
+		snap, err := filetxn.ReadSnapshot(filepath.Join(root, filepath.FromSlash(rel)), readRegular)
 		if err != nil {
 			return "", nil, err
 		}
-		current = snap.data
+		current = snap.Data()
 	}
 	updated, changed := adapters.WithGitExclusion(current, claude.AutoMemoryGitExclusion(dir))
 	if !changed {
@@ -279,7 +280,7 @@ func builtinExcludeRel(root, exclude string) (string, bool) {
 		return "", false
 	}
 	rel = filepath.ToSlash(rel)
-	if err := builtinSafeParents(root, filepath.Join(root, filepath.FromSlash(rel))); err != nil {
+	if err := filetxn.CheckDirectories(root, filepath.Join(root, filepath.FromSlash(rel))); err != nil {
 		return "", false
 	}
 	return rel, true
@@ -302,14 +303,14 @@ func planPersonalExcludes(root string, personal, leftovers []string, desired, ba
 		}
 		return nil
 	}
-	snap, err := snapshotEditFile(filepath.Join(root, filepath.FromSlash(rel)))
+	snap, err := filetxn.ReadSnapshot(filepath.Join(root, filepath.FromSlash(rel)), readRegular)
 	if err != nil {
 		return err
 	}
 	patterns := slices.Compact(slices.Sorted(slices.Values(append(slices.Clone(personal), leftovers...))))
-	if updated := withPersonalExcludes(string(snap.data), personalExcludeKey(root), ex.prefix, patterns); updated != string(snap.data) {
+	if updated := withPersonalExcludes(string(snap.Data()), personalExcludeKey(root), ex.prefix, patterns); updated != string(snap.Data()) {
 		desired[rel] = []byte(updated)
-		base[rel] = snap.data
+		base[rel] = snap.Data()
 	}
 	return nil
 }

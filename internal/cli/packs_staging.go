@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/chemaclass/agnostic-ai/internal/filetxn"
 )
 
 const packStagePrefix = ".pack-"
@@ -100,8 +102,8 @@ func recoverPackStaging(parent string) error {
 }
 
 func recoverPackStage(parent, stage string) error {
-	owner, ownerErr := snapshotEditFile(filepath.Join(stage, packStageOwnerFile))
-	name := string(owner.data)
+	owner, ownerErr := filetxn.ReadSnapshot(filepath.Join(stage, packStageOwnerFile), readRegular)
+	name := string(owner.Data())
 	owned := ownerErr == nil && validatePackName(name) == nil && filepath.IsLocal(name)
 	if !owned {
 		legacy, err := isLegacyPackStage(stage)
@@ -113,7 +115,7 @@ func recoverPackStage(parent, stage string) error {
 	previous := filepath.Join(stage, "previous")
 	info, err := os.Lstat(previous)
 	if errors.Is(err, fs.ErrNotExist) {
-		if !owned && (owner.info != nil || ownerErr != nil) {
+		if !owned && (owner.Info() != nil || ownerErr != nil) {
 			return nil
 		}
 		return removePackStage(stage)

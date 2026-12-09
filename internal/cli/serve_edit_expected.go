@@ -9,6 +9,8 @@ import (
 	"os"
 	"slices"
 	"strings"
+
+	"github.com/chemaclass/agnostic-ai/internal/filetxn"
 )
 
 type personalGitError struct{ err error }
@@ -117,7 +119,7 @@ func watchEditSources(paths []string, destination, key string) (func() error, er
 	type watched struct {
 		path     string
 		resolved string
-		snapshot editFileSnapshot
+		snapshot filetxn.Snapshot
 	}
 	var sources []watched
 	for _, path := range paths {
@@ -135,7 +137,7 @@ func watchEditSources(paths []string, destination, key string) (func() error, er
 			continue
 		}
 		resolved := resolvedAbs(path)
-		snap, err := snapshotEditFile(resolved)
+		snap, err := filetxn.ReadSnapshot(resolved, readRegular)
 		if err != nil {
 			return nil, err
 		}
@@ -146,7 +148,7 @@ func watchEditSources(paths []string, destination, key string) (func() error, er
 			if resolvedAbs(source.path) != source.resolved {
 				return staleToggleError{key}
 			}
-			if err := source.snapshot.check(source.resolved); err != nil {
+			if err := source.snapshot.Check(source.resolved, readRegular); err != nil {
 				return staleToggleError{key}
 			}
 		}

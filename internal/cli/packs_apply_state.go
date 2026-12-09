@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filetxn"
 )
 
 const appliedPacksDir = ".agnostic-ai/applied"
@@ -53,7 +54,7 @@ type appliedPackAsset struct {
 
 type appliedPackSnapshot struct {
 	state  appliedPack
-	before editFileSnapshot
+	before filetxn.Snapshot
 }
 
 func appliedPackPath(name string) string {
@@ -77,7 +78,7 @@ func readAppliedPacks(root *os.Root) (map[string]appliedPackSnapshot, error) {
 	if !info.IsDir() {
 		return nil, fmt.Errorf("%s: expected a real directory", appliedPacksDir)
 	}
-	if _, err := captureBuiltinParents(root, []builtinFileChange{{Path: appliedPackPath("record")}}); err != nil {
+	if _, err := filetxn.CaptureParents(root, []filetxn.Change{{Path: appliedPackPath("record")}}); err != nil {
 		return nil, err
 	}
 	entries, err := fs.ReadDir(root.FS(), appliedPacksDir)
@@ -93,15 +94,15 @@ func readAppliedPacks(root *os.Root) (map[string]appliedPackSnapshot, error) {
 		if err := validatePackName(name); err != nil {
 			return nil, fmt.Errorf("%s: %w", path, err)
 		}
-		before, err := snapshotBuiltinFile(root, path)
+		before, err := filetxn.ReadSnapshotAt(root, path)
 		if err != nil {
 			return nil, err
 		}
-		if before.info == nil {
+		if before.Info() == nil {
 			continue
 		}
 		var record appliedPack
-		if err := json.Unmarshal(before.data, &record); err != nil {
+		if err := json.Unmarshal(before.Data(), &record); err != nil {
 			return nil, fmt.Errorf("parse %s: %w", path, err)
 		}
 		if err := record.validate(); err != nil {
