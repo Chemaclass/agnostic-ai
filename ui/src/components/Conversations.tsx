@@ -2,7 +2,8 @@ import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent, typ
 import { CONVERSATIONS_NEED_SERVER, loadConversations, findConversation, markConversation, renameConversation, deleteConversation, openConversation, stopConversationShell, type ConversationOpenOutcome, type LoadedConversations } from '../api'
 import type { Conversation, ConversationHelper, ConversationOpenRequest, ConversationMarkRequest, ConversationProcessRef, ConversationRoute, ConversationSource, ConversationsView, StuckShell } from '../contract'
 import { baseName } from '../model/config-switch'
-import { appLabel, CONVERSATION_PLACES, conversationCPU, conversationCPULoad, conversationCPULoadTooltip, conversationCPUTooltip, conversationGroupOf, conversationSearchStatus, chatText, conversationsVerdict, filterConversations, groupConversations, helperDetails, helperOpenRequest, helperRows, HELPERS_SHOWN, helperTitle, helperTooltip, liveBadge, needsYouReason, conversationToolLabel, conversationPlaceLabel, conversationTime, mergePages, missingToolNotes, nextWorkingMinute, replyCommand, rowCommand, runsOnOf, sameFirstPage, selectedStuckShell, shellWarning, shownPrompt, stateBadge, toggleTool, toolChoices, WITHHELD_NOTE, withheldLabel, type ConversationPlacement, type ToolFilter, type PlaceFilter } from '../model/conversations'
+import { appLabel, CONVERSATION_PLACES, conversationCPU, conversationCPULoad, conversationCPULoadTooltip, conversationCPUTooltip, conversationGroupOf, conversationSearchStatus, chatText, conversationsVerdict, filterConversations, groupConversations, helperDetails, helperOpenRequest, helperRows, HELPERS_SHOWN, helperTitle, helperTooltip, liveBadge, needsYouReason, conversationToolLabel, conversationPlaceLabel, conversationTime, mergePages, missingToolNotes, nextWorkingMinute, replyCommand, rowCommand, runsOnOf, selectedStuckShell, shellWarning, shownPrompt, stateBadge, toggleTool, toolChoices, WITHHELD_NOTE, withheldLabel, type ConversationPlacement, type ToolFilter, type PlaceFilter } from '../model/conversations'
+import { planFirstPageRefresh, rowKey, type FirstPageRefresh } from '../model/conversation-list'
 import type { DataSource } from '../model/url'
 import { effectiveEditor } from '../model/editor'
 import { formatTime, plural } from '../model/format'
@@ -61,7 +62,6 @@ export function ConversationsPage() {
     return cached ? [cached] : []
   })
   const cloudNote = pages.reduce<string | undefined>((note, page) => page.cloudNote ?? note, undefined)
-  const matchesCloudNote = useEffectEvent((note: string | undefined) => note === cloudNote)
   const [error, setError] = useState<Error>()
   const [refresh, setRefresh] = useState(0)
   const [firstPending, setFirstPending] = useState(true)
@@ -77,13 +77,6 @@ export function ConversationsPage() {
   const context = JSON.stringify([app.source, editor, app.state.q ?? '', app.state.place ?? 'all', app.state.tool ?? 'all'])
   const renaming = rename?.context === context ? rename : undefined
   const deferredRefresh = useRef<{ context: string; refresh: number }>(undefined)
-  const wouldDropOlderDraft = useEffectEvent((first: ConversationsView) => {
-    if (!renaming || pages.length < 2 || !first.next) return false
-    const edited = (row: Conversation) => rowKey(row) === renaming.key
-    if (pages[0].conversations.some(edited) || first.conversations.some(edited)) return false
-    deferredRefresh.current = { context, refresh }
-    return true
-  })
   useEffect(() => {
     const deferred = deferredRefresh.current
     if (renaming || !deferred) return
@@ -136,8 +129,9 @@ export function ConversationsPage() {
     setOpened(new Set(openedChats))
   }
   const olderRequest = useRef<AbortController | undefined>(undefined)
-  const keepLoadedWeeks = useEffectEvent((first: ConversationsView, latest: ConversationsView) =>
-    pages.length > 1 || olderRequest.current ? updateFirstPage(first, latest, renaming?.key) : undefined)
+  const decideFirstPage = useEffectEvent((latest: ConversationsView, refresh: FirstPageRefresh) =>
+    planFirstPageRefresh(pages, latest, { ...refresh, draft: renaming?.key, olderPending: olderRequest.current !== undefined }))
+  const deferFirstPage = useEffectEvent(() => { deferredRefresh.current = { context, refresh } })
   const sentinel = useRef<HTMLDivElement>(null)
   const olderButton = useRef<HTMLButtonElement>(null)
   const endNote = useRef<HTMLParagraphElement>(null)
@@ -156,23 +150,12 @@ export function ConversationsPage() {
     setFirstPending(true)
     setRefresh((count) => count + 1)
   }
-  const refreshOnReturn = useEffectEvent(() => {
-    if (document.visibilityState === 'visible') refreshList()
-  })
-  const refreshWhileWorking = useEffectEvent(() => {
+  const refreshWhileWorking = () => {
     if (document.visibilityState !== 'visible' || refreshBusy) return
     timedRefresh.current = { context, refresh: refresh + 1 }
     refreshList()
-  })
-  useEffect(() => {
-    if (app.source.kind !== 'api') return
-    document.addEventListener('visibilitychange', refreshOnReturn)
-    window.addEventListener('focus', refreshOnReturn)
-    return () => {
-      document.removeEventListener('visibilitychange', refreshOnReturn)
-      window.removeEventListener('focus', refreshOnReturn)
-    }
-  }, [app.source.kind])
+  }
+  useRefreshOnReturn(app.source.kind, refreshList)
 
   // The first page. A new editor or search changes every row, so it starts over.
   // A kept copy shows until a fresh one with different visible content lands.
@@ -183,10 +166,13 @@ export function ConversationsPage() {
     const focusForRefresh = feedbackFocus.take()
     const timed = timedRefresh.current?.context === context && timedRefresh.current.refresh === refresh
     timedRefresh.current = undefined
-    if (!timed) {
+    const resetOlder = () => {
       olderRequest.current?.abort()
       olderRequest.current = undefined
       setOlder({ state: 'idle' })
+    }
+    if (!timed) {
+      resetOlder()
       setError(undefined)
     }
     // Only the list without a search is kept for a quick return.
@@ -210,34 +196,20 @@ export function ConversationsPage() {
           if (conversation.live) openedChats.delete(rowKey(conversation))
         }
         setOpened(new Set(openedChats))
-        const first = timed ? pages[0] : cached
-        const unchanged = !forced && first && sameFirstPage(first, loaded.data) &&
-          first.matches === loaded.data.matches && (timed || matchesCloudNote(loaded.data.cloudNote))
-        const kept = !unchanged && !forced && timed && first ? keepLoadedWeeks(first, loaded.data) : undefined
-        if (!unchanged && !kept && wouldDropOlderDraft(loaded.data)) return
+        const decision = decideFirstPage(loaded.data, { timed, forced, cached })
+        if (decision.kind === 'deferred') { deferFirstPage(); return }
         lastFirstPage.current = loaded
-        if (unchanged) return
+        if (decision.kind === 'unchanged') return
         if (forced) forceFresh.current = false
         deferredRefresh.current = undefined
-        const page = kept ?? loaded.data
+        const [page] = decision.pages
         if (!searched) {
           const navigation = page.openCodeCatalog ? { ...page, openCodeCatalog: undefined } : page
           mountedCatalog.current = page.openCodeCatalog ? { navigation, full: page } : undefined
           firstPages.set(cacheKey, navigation)
         }
-        if (kept && first) {
-          const refreshed = new Set(first.conversations.map(rowKey))
-          setPages((current) => [kept, ...current.slice(1).map((week) => ({
-            ...week, conversations: week.conversations.filter((row) => !refreshed.has(rowKey(row))),
-          }))])
-          return
-        }
-        // A week loaded or loading after the kept page may leave a gap
-        // before the fresh one, so the list starts over from it.
-        olderRequest.current?.abort()
-        olderRequest.current = undefined
-        setOlder({ state: 'idle' })
-        setPages([page])
+        if (decision.kind === 'reset') resetOlder()
+        setPages(decision.kind === 'keep-weeks' ? decision.withOlderWeeks : decision.pages)
       },
       (failure: Error) => {
         if (controller.signal.aborted || failure.name === 'AbortError') return
@@ -341,30 +313,7 @@ export function ConversationsPage() {
   const now = new Date()
   // The server searched every week; place and tool narrow the loaded rows.
   const matching = filterConversations(rows, '', tool, place)
-  const nextMinute = nextWorkingMinute(matching, now)
-  const [, setClockTick] = useState(0)
-  useEffect(() => {
-    if (nextMinute === undefined) return
-    const timer = window.setTimeout(() => setClockTick((tick) => tick + 1), Math.max(0, nextMinute - Date.now()))
-    return () => window.clearTimeout(timer)
-  }, [nextMinute])
-  const liveLocal = matching.some(({ live, tool, app }) => live &&
-    (tool === 'claude' || tool === 'codex') && app !== 'cloud' && app !== 'chat' && app !== 'cowork')
-  const refreshWorking = app.source.kind === 'api' && (nextMinute !== undefined || liveLocal)
-  const cpuRefreshSeconds = app.source.kind === 'api' ? pages[0]?.cpuRefreshSeconds : undefined
-  const refreshInterval = cpuRefreshSeconds ? cpuRefreshSeconds * 1000 : refreshWorking ? WORKING_REFRESH_MS : undefined
-  const retryPending = cpuRefreshSeconds === 30 && firstPending
-  useEffect(() => {
-    if (refreshInterval === undefined || retryPending) return
-    const timer = window.setInterval(refreshWhileWorking, refreshInterval)
-    return () => window.clearInterval(timer)
-  }, [refreshInterval, retryPending])
-  const catalogLoading = app.source.kind === 'api' && pages[0]?.openCodeCatalog?.loading === true
-  useEffect(() => {
-    if (!catalogLoading) return
-    const timer = window.setInterval(refreshWhileWorking, CATALOG_RETRY_MS)
-    return () => window.clearInterval(timer)
-  }, [catalogLoading])
+  useConversationTimers(app.source.kind, pages[0], matching, now, firstPending, refreshWhileWorking)
 
   if (needsServer) {
     return (
@@ -476,17 +425,7 @@ export function ConversationsPage() {
           </section>
         )
       })}
-      {catalog && <section className="block conversation-group" aria-labelledby="opencode-catalog-title">
-        <h2 id="opencode-catalog-title">Saved OpenCode sessions <span className="muted kind-count">{catalogCount}</span></h2>
-        <p className="muted">OpenCode lists up to 100 sessions from its current project.</p>
-        {catalog.note ? <p>{catalog.note}</p> : catalogCount === 0 ? <p>No matching OpenCode sessions.</p> :
-          <ul className="conversation-list">{catalog.sessions.map((session) => <li key={session.sessionId}>
-            <strong>{session.title || session.sessionId}</strong>
-            <div className="muted">{session.cwd}{session.title && <> · <code>{session.sessionId}</code></>}
-              {session.updatedAt && <> · <time dateTime={session.updatedAt}>{formatTime(session.updatedAt)}</time></>}
-            </div>
-          </li>)}</ul>}
-      </section>}
+      {catalog && <OpenCodeCatalog catalog={catalog} />}
       {loaded && <div className="conversations-more">
         <div ref={sentinel} className="conversations-sentinel" aria-hidden="true" />
         {older.state === 'failed' && <Notice tone="error" title="Could not load the week before." details={older.error.message} />}
@@ -509,6 +448,69 @@ export function ConversationsPage() {
       </div>}
     </>
   )
+}
+
+function OpenCodeCatalog({ catalog }: { catalog: NonNullable<ConversationsView['openCodeCatalog']> }) {
+  const count = catalog.sessions.length
+  return (
+    <section className="block conversation-group" aria-labelledby="opencode-catalog-title">
+      <h2 id="opencode-catalog-title">Saved OpenCode sessions <span className="muted kind-count">{count}</span></h2>
+      <p className="muted">OpenCode lists up to 100 sessions from its current project.</p>
+      {catalog.note ? <p>{catalog.note}</p> : count === 0 ? <p>No matching OpenCode sessions.</p> :
+        <ul className="conversation-list">{catalog.sessions.map((session) => <li key={session.sessionId}>
+          <strong>{session.title || session.sessionId}</strong>
+          <div className="muted">{session.cwd}{session.title && <> · <code>{session.sessionId}</code></>}
+            {session.updatedAt && <> · <time dateTime={session.updatedAt}>{formatTime(session.updatedAt)}</time></>}
+          </div>
+        </li>)}</ul>}
+    </section>
+  )
+}
+
+function useRefreshOnReturn(sourceKind: DataSource['kind'], refresh: () => void) {
+  const refreshOnReturn = useEffectEvent(() => {
+    if (document.visibilityState === 'visible') refresh()
+  })
+  useEffect(() => {
+    if (sourceKind !== 'api') return
+    document.addEventListener('visibilitychange', refreshOnReturn)
+    window.addEventListener('focus', refreshOnReturn)
+    return () => {
+      document.removeEventListener('visibilitychange', refreshOnReturn)
+      window.removeEventListener('focus', refreshOnReturn)
+    }
+  }, [sourceKind])
+}
+
+function useConversationTimers(
+  sourceKind: DataSource['kind'], first: ConversationsView | undefined, matching: Conversation[],
+  now: Date, firstPending: boolean, refresh: () => void,
+) {
+  const refreshWhileWorking = useEffectEvent(refresh)
+  const nextMinute = nextWorkingMinute(matching, now)
+  const [, setClockTick] = useState(0)
+  useEffect(() => {
+    if (nextMinute === undefined) return
+    const timer = window.setTimeout(() => setClockTick((tick) => tick + 1), Math.max(0, nextMinute - Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [nextMinute])
+  const liveLocal = matching.some(({ live, tool, app }) => live &&
+    (tool === 'claude' || tool === 'codex') && app !== 'cloud' && app !== 'chat' && app !== 'cowork')
+  const refreshWorking = sourceKind === 'api' && (nextMinute !== undefined || liveLocal)
+  const cpuRefreshSeconds = sourceKind === 'api' ? first?.cpuRefreshSeconds : undefined
+  const refreshInterval = cpuRefreshSeconds ? cpuRefreshSeconds * 1000 : refreshWorking ? WORKING_REFRESH_MS : undefined
+  const retryPending = cpuRefreshSeconds === 30 && firstPending
+  useEffect(() => {
+    if (refreshInterval === undefined || retryPending) return
+    const timer = window.setInterval(refreshWhileWorking, refreshInterval)
+    return () => window.clearInterval(timer)
+  }, [refreshInterval, retryPending])
+  const catalogLoading = sourceKind === 'api' && first?.openCodeCatalog?.loading === true
+  useEffect(() => {
+    if (!catalogLoading) return
+    const timer = window.setInterval(refreshWhileWorking, CATALOG_RETRY_MS)
+    return () => window.clearInterval(timer)
+  }, [catalogLoading])
 }
 
 // The first load ever shows placeholder bars, each one line of the text
@@ -602,21 +604,6 @@ function openStatus(outcome: ConversationOpenOutcome, route: ConversationRoute, 
   if (outcome.kind === 'failed') return { tone: 'failed', message: outcome.message, subject }
   const { reply } = outcome
   return { tone: reply.opened ? 'opened' : 'not-opened', message: reply.message, command: replyCommand(reply, route), subject }
-}
-
-const rowKey = (conversation: Pick<Conversation, 'tool' | 'id'>) => `${conversation.tool}:${conversation.id}`
-
-function updateFirstPage(first: ConversationsView, latest: ConversationsView, draft?: string): ConversationsView {
-  const current = new Map(latest.conversations.map((row) => [rowKey(row), row]))
-  const conversations = first.conversations.flatMap((row) => {
-    const key = rowKey(row)
-    const updated = current.get(key)
-    if (updated) return [updated]
-    if (key !== draft && (row.live || row.helpers?.length)) return []
-    return [row]
-  })
-  // Hold the boundary used to load older weeks until a regular refresh.
-  return { ...latest, from: first.from, next: first.next, conversations }
 }
 
 interface ShellFeedback {
