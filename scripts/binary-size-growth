@@ -3,5 +3,5 @@
 # pull request edits this file; otherwise the allowance is 16384 bytes.
 # A pull request that needs more sets the bytes here and says why in a comment above them.
 # Each import run now passes its recorder, held output, and transaction to
-# its importers. The stripped Linux build grows by 36 KiB.
-36864
+# its importers. The stripped Linux build grows by 40 KiB.
+40960
