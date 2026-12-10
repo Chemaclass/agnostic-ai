@@ -249,7 +249,7 @@ func computeGraphEdges(b spec.Bundle, cfg *config.Config, f graphFilter) ([]grap
 			if !f.matches(e) {
 				continue
 			}
-			single := singleEntryBundle(e)
+			single := singleEntryBundle(e).WithSharedOnlyKindsFrom(b)
 			captured, err := captureEmit(adapter, single, cfg)
 			if err != nil {
 				if len(cfg.Targets) == 0 {

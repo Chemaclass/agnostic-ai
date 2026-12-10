@@ -53,7 +53,7 @@ func keptLocalSpecsWithSession(sess *adapters.Session, cfg *config.Config, b spe
 		if local != "" && adapters.CommitsKind(cfg, config.GitignoreInstructions, t) {
 			add(adapters.ProjectLocalEntryPointPath, t)
 		}
-		for _, e := range b.LocalEntries(cfg.SharedOnlyKinds(t)) {
+		for _, e := range b.LocalEntries(b.SharedOnlyKinds(cfg.Gitignore, t)) {
 			if e.EmitsTo(t) {
 				add(e.Path, t)
 			}
@@ -93,13 +93,13 @@ func reportKeptLocalSpecs(cmd *cobra.Command, cfg *config.Config, b spec.Bundle)
 // rule of another target writing a committed scoped AGENTS.md. Finding
 // them renders every target, so it waits for the first render. A render
 // that fails there fails the sync itself, which reports it.
-func keepLocalOutOfCommittedWithAccess(cfg *config.Config, b spec.Bundle, files projectfs.Access) {
-	cfg.SetSharedOnlyKinds(nil)
+func keepLocalOutOfCommittedWithAccess(cfg *config.Config, b spec.Bundle, files projectfs.Access) spec.Bundle {
+	b = b.WithSharedOnlyKinds(nil)
 	if len(cfg.Gitignore.Commit) == 0 || len(b.LocalEntries(config.GitignoreCommitKinds())) == 0 {
-		return
+		return b
 	}
 	plain := *cfg
-	cfg.SetSharedOnlyKinds(func() map[string][]string { return sharedOnlyKinds(&plain, b, files) })
+	return b.WithSharedOnlyKinds(func() map[string][]string { return sharedOnlyKinds(&plain, b, files) })
 }
 
 func sharedOnlyKinds(cfg *config.Config, b spec.Bundle, files projectfs.Access) map[string][]string {

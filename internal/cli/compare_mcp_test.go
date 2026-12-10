@@ -227,7 +227,7 @@ func TestCompare_MCPEmissionErrorsDoNotExposeValues(t *testing.T) {
 		"command": "mcp-test-command",
 		"x-warp":  map[string]any{"extra": privateMCPValue{}},
 	}}
-	_, _, err := classifyEntry(&config.Config{Targets: []string{"warp"}}, entry, []string{"command"}, "warp", projectLedger{})
+	_, _, err := classifyEntry(&config.Config{Targets: []string{"warp"}}, spec.Bundle{}, entry, []string{"command"}, "warp", projectLedger{})
 	if err == nil {
 		t.Fatal("invalid MCP JSON value must fail analysis")
 	}

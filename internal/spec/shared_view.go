@@ -2,6 +2,7 @@ package spec
 
 import (
 	"slices"
+	"sync"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 )
@@ -9,6 +10,41 @@ import (
 // LocalLayerName is the layer the git-ignored `.agnostic-ai/local/`
 // folder of a project loads as.
 const LocalLayerName = "local"
+
+type sharedOnlyKinds struct {
+	once    sync.Once
+	compute func() map[string][]string
+	kinds   map[string][]string
+}
+
+// WithSharedOnlyKinds copies the bundle with a lazy lookup for kinds
+// that reach committed files. A nil compute clears the lookup.
+func (b Bundle) WithSharedOnlyKinds(compute func() map[string][]string) Bundle {
+	b.sharedOnly = nil
+	if compute != nil {
+		b.sharedOnly = &sharedOnlyKinds{compute: compute}
+	}
+	return b
+}
+
+// WithSharedOnlyKindsFrom gives a derived bundle the loaded bundle's
+// lookup, so both share one computation.
+func (b Bundle) WithSharedOnlyKindsFrom(source Bundle) Bundle {
+	b.sharedOnly = source.sharedOnly
+	return b
+}
+
+// SharedOnlyKinds returns the kinds whose specs reach target's committed
+// files. Targets absent from the lookup use their plain commit kinds.
+func (b Bundle) SharedOnlyKinds(gitignore config.Gitignore, target string) []string {
+	if s := b.sharedOnly; s != nil {
+		s.once.Do(func() { s.kinds = s.compute() })
+		if kinds, ok := s.kinds[target]; ok {
+			return kinds
+		}
+	}
+	return gitignore.CommitKinds(target)
+}
 
 // WithoutLocal returns b with the entries of each gitignore.commit kind
 // in kinds as the shared layers define them: a local layer entry gives

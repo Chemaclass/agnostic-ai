@@ -151,7 +151,7 @@ func (g *importViewGuard) settle(root string, access importPreviewAccess) error 
 	// tool file is tracked or ignored. They get the project's answers, so
 	// the preview keeps the specs the real run keeps.
 	files := access.forRender()
-	keepLocalOutOfCommittedWithAccess(cfg, after, files)
+	after = keepLocalOutOfCommittedWithAccess(cfg, after, files)
 	state := readStateFileWithAccess(root, access.planned)
 	defer holdPriorState(root, state)()
 	v := &importToolView{cfg: cfg, files: files, mcpRoot: importProjectFilesRoot(root), after: after, sums: state.OutputSums, specSums: state.SpecFileSums, entries: entryIndex(after)}
@@ -899,7 +899,7 @@ func (v *importToolView) render(a adapters.Adapter, b spec.Bundle) (map[string]s
 	}
 	sess := newProjectPredictingSession()
 	sess.SetProjectFileAccess(v.files)
-	captured, err := captureAdapterFiles(sess, a, b, v.cfg)
+	captured, err := captureAdapterFiles(sess, a, b.WithSharedOnlyKindsFrom(v.after), v.cfg)
 	if err != nil {
 		return nil, err
 	}

@@ -438,7 +438,7 @@ func bundleWithout(b spec.Bundle, e spec.Entry) spec.Bundle {
 		Reviews:      filterEntries(b.Reviews, e.Path),
 		Environments: filterEntries(b.Environments, e.Path),
 		Ignores:      filterEntries(b.Ignores, e.Path),
-	}
+	}.WithSharedOnlyKindsFrom(b)
 }
 
 func filterEntries(entries []spec.Entry, excludePath string) []spec.Entry {

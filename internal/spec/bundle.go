@@ -22,6 +22,8 @@ type Bundle struct {
 	// declared the same name. They reach no target; `lint` reports them
 	// (#582). Cross-layer overrides are intentional and never listed here.
 	Shadowed []Entry
+
+	sharedOnly *sharedOnlyKinds
 }
 
 // NewBundle groups a flat slice of entries by kind. Useful in tests and
@@ -105,6 +107,7 @@ func (b Bundle) For(target string) Bundle {
 		Reviews:      filterEntriesFor(b.Reviews, target),
 		Environments: filterEntriesFor(b.Environments, target),
 		Ignores:      filterEntriesFor(b.Ignores, target),
+		sharedOnly:   b.sharedOnly,
 	}
 }
 

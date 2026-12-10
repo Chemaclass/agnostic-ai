@@ -532,7 +532,7 @@ func committedOutputs(cfg *config.Config, b spec.Bundle, targets []string, files
 		if err != nil {
 			continue // sync already reported the unknown target
 		}
-		baseline, err := captureAdapterFiles(sess, adapter, spec.Bundle{}, cfg)
+		baseline, err := captureAdapterFiles(sess, adapter, spec.Bundle{}.WithSharedOnlyKindsFrom(b), cfg)
 		if err != nil {
 			return nil, adapters.TargetError(t, err)
 		}
@@ -600,7 +600,7 @@ func bundleOfKind(b spec.Bundle, kind, target string) spec.Bundle {
 	case "ignores":
 		only.Ignores = b.Ignores
 	}
-	return only
+	return only.WithSharedOnlyKindsFrom(b)
 }
 
 // specScopes returns every directory a spec routes output into, as each
