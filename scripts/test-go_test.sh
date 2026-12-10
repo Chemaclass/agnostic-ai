@@ -38,7 +38,15 @@ if [[ "${BLOCK_TEST:-}" == 1 && "$kind" != build ]]; then
   printf '%s\n' "$!" > "$CALLS_DIR/$kind-child"
   wait "$!"
 fi
-if [[ "${FAIL_TEST:-}" == "$kind" ]]; then exit 1; fi
+if [[ "${FAIL_TEST:-}" == "$kind" ]]; then
+  if [[ "$kind" == build && "${BLOCK_TEST:-}" == 1 ]]; then
+    for _ in $(seq 50); do
+      [[ -s "$CALLS_DIR/other-child" ]] && break
+      sleep 0.1
+    done
+  fi
+  exit 1
+fi
 STUB
   chmod +x "$dir/bin/go"
 }
@@ -106,7 +114,8 @@ function test_build_failure_runs_no_shard_and_stops_other_packages() {
   assert_equals 1 "$result"
   assert_equals 'test-go: internal/cli tests did not build, so no shard ran' "$(cat "$dir/stderr")"
   assert_equals $'build\nother' "$(find "$dir/calls" -type f ! -name '*-child' -exec basename {} \; | sort)"
-  if [[ -f "$dir/calls/other-child" ]]; then
+  assert_file_exists "$dir/calls/other-child"
+  if [[ -s "$dir/calls/other-child" ]]; then
     pid=$(cat "$dir/calls/other-child")
     for _ in $(seq 50); do
       kill -0 "$pid" 2>/dev/null || break
