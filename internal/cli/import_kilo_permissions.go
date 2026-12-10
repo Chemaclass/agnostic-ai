@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/chemaclass/agnostic-ai/internal/permrule"
 )
 
 // kiloToolToPortable reverses the vocabulary the kilo adapter emits
@@ -65,7 +67,7 @@ func (im importer) importPermissionMap(src string, toolToPortable map[string]str
 			if !isPortablePermissionList(action) {
 				continue
 			}
-			lists[action] = appendUnique(lists[action], rule(scope, pattern))
+			lists[action] = permrule.AppendUnique(lists[action], rule(scope, pattern))
 		}
 	}
 	for list := range lists {

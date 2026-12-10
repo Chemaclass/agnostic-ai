@@ -15,6 +15,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
+	"github.com/chemaclass/agnostic-ai/internal/permrule"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -385,7 +386,7 @@ func (im importer) importFactorySettings(src, dstDir string) (int, error) {
 	permissions := map[string][]string{}
 	for _, list := range factoryCommandList {
 		for _, pattern := range jsonvalue.StringSlice(native[list.native]) {
-			permissions[list.portable] = appendUnique(permissions[list.portable], importNeutralPermissionRule(portableFactoryCommand(pattern)))
+			permissions[list.portable] = permrule.AppendUnique(permissions[list.portable], importNeutralPermissionRule(portableFactoryCommand(pattern)))
 		}
 	}
 	if len(permissions) > 0 {

@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"maps"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/permrule"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -85,7 +85,7 @@ func (im importer) importWindsurfPermissions(root, dstDir string, syncRoots adap
 				continue
 			}
 			if portable, ok := portableDevinRule(rule); ok {
-				lists[list] = appendUnique(lists[list], portable)
+				lists[list] = permrule.AppendUnique(lists[list], portable)
 			}
 		}
 	}
@@ -153,7 +153,7 @@ func (im importer) importAugmentPermissions(root, dstDir string) (int, error) {
 		if !ok {
 			continue
 		}
-		lists[list] = appendUnique(lists[list], portable)
+		lists[list] = permrule.AppendUnique(lists[list], portable)
 	}
 	own := augmentSettingsSpec + ".yaml"
 	others, err := im.otherSettingsSpecsFor("augment", dstDir, filepath.Join(dstDir, own))
@@ -253,13 +253,4 @@ func (im importer) writeSettingsSpecWith(dstDir, name string, lists map[string][
 		return 0, fmt.Errorf("write %s: %w", path, err)
 	}
 	return 1, nil
-}
-
-// appendUnique keeps source order and drops a repeat, so two native
-// rules that collapse onto one portable spelling write it once.
-func appendUnique(list []string, value string) []string {
-	if slices.Contains(list, value) {
-		return list
-	}
-	return append(list, value)
 }
