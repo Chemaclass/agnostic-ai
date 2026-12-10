@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"io/fs"
 	"maps"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -29,7 +30,7 @@ func TestWorkingDirectory_OnlyPinnedFilesChangeIt(t *testing.T) {
 	fset := token.NewFileSet()
 	found := map[string][]int{}
 	for _, top := range []string{"cmd", "internal"} {
-		err := filepath.WalkDir(filepath.Join(root, top), func(path string, d fs.DirEntry, err error) error {
+		err := filepath.WalkDir(filepath.Join(root, top), func(walked string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err
 			}
@@ -43,11 +44,11 @@ func TestWorkingDirectory_OnlyPinnedFilesChangeIt(t *testing.T) {
 			if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
 				return nil
 			}
-			rel, err := filepath.Rel(root, path)
+			rel, err := filepath.Rel(root, walked)
 			if err != nil {
 				return err
 			}
-			file, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
+			file, err := parser.ParseFile(fset, walked, nil, parser.SkipObjectResolution)
 			if err != nil {
 				return err
 			}
@@ -79,6 +80,8 @@ import (
 	sys "syscall"
 	files "os"
 	. "os"
+	"golang.org/x/sys/unix"
+	win "golang.org/x/sys/windows"
 )
 
 type holder struct{ os struct{ Chdir func(string) error } }
@@ -94,6 +97,13 @@ func probe(h holder) {
 	_ = h.os.Chdir("field")
 	_ = files.Getwd
 	_ = files.Chdir("nested").Error()
+	_ = sys.Fchdir(0)
+	_ = sys.SetCurrentDirectory(nil)
+	_ = unix.Chdir("unix")
+	_ = unix.Fchdir(0)
+	_ = win.SetCurrentDirectory(nil)
+	_ = files.Fchdir
+	_ = unix.Getwd
 }
 `
 	fset := token.NewFileSet()
@@ -101,20 +111,26 @@ func probe(h holder) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := workingDirectoryChanges(fset, file), []int{6, 14, 15, 17, 21}; !slices.Equal(got, want) {
+	if got, want := workingDirectoryChanges(fset, file), []int{6, 16, 17, 19, 23, 24, 25, 26, 27, 28}; !slices.Equal(got, want) {
 		t.Errorf("lines = %v, want %v", got, want)
 	}
 }
 
 func workingDirectoryChanges(fset *token.FileSet, file *ast.File) []int {
-	packages := map[string]bool{}
+	changers := map[string][]string{
+		"os":                       {"Chdir"},
+		"syscall":                  {"Chdir", "Fchdir", "SetCurrentDirectory"},
+		"golang.org/x/sys/unix":    {"Chdir", "Fchdir"},
+		"golang.org/x/sys/windows": {"SetCurrentDirectory"},
+	}
+	packages := map[string][]string{}
 	var lines []int
 	for _, spec := range file.Imports {
-		path, err := strconv.Unquote(spec.Path.Value)
-		if err != nil || (path != "os" && path != "syscall") {
+		importPath, err := strconv.Unquote(spec.Path.Value)
+		if err != nil || changers[importPath] == nil {
 			continue
 		}
-		name := path
+		name := path.Base(importPath)
 		if spec.Name != nil {
 			name = spec.Name.Name
 		}
@@ -124,15 +140,15 @@ func workingDirectoryChanges(fset *token.FileSet, file *ast.File) []int {
 			// A dot import hides the package at the call, so the import itself counts.
 			lines = append(lines, fset.Position(spec.Pos()).Line)
 		default:
-			packages[name] = true
+			packages[name] = changers[importPath]
 		}
 	}
 	ast.Inspect(file, func(node ast.Node) bool {
 		selector, ok := node.(*ast.SelectorExpr)
-		if !ok || selector.Sel.Name != "Chdir" {
+		if !ok {
 			return true
 		}
-		if pkg, ok := selector.X.(*ast.Ident); ok && packages[pkg.Name] {
+		if pkg, ok := selector.X.(*ast.Ident); ok && slices.Contains(packages[pkg.Name], selector.Sel.Name) {
 			lines = append(lines, fset.Position(selector.Pos()).Line)
 		}
 		return true
