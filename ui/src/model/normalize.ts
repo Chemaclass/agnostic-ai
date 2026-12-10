@@ -4,7 +4,7 @@
 // Normalizing never invents a decision: a missing effect stays missing
 // and renders as its raw value, a missing list becomes an empty list.
 
-import type { ContextLoad, ContextReport, ContextSize, ContextView, Conversation, ConversationHelper, ConversationRoute, ConversationSource, ConversationsView, Gap, Improvements, OverviewView, Section, Snapshot, StuckShell, ToolCatalog } from '../contract'
+import type { ContextLoad, ContextReport, ContextSize, ContextView, Conversation, ConversationHelper, ConversationRoute, ConversationSource, ConversationsView, Gap, Improvements, OverviewView, Section, Snapshot, StuckShell, TokenCounts, ToolCatalog } from '../contract'
 import { isConversationProcessRef, isConversationTool } from './conversations'
 
 type Loose = Record<string, unknown>
@@ -137,6 +137,19 @@ function positiveInteger(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined
 }
 
+function nonNegativeInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+}
+
+// A figure with a part that is not a whole count is dropped, not shown in part.
+function tokenCounts(raw: unknown): TokenCounts | undefined {
+  const t = obj(raw)
+  const { input, cacheRead, cacheWrite, output } = t
+  if (!nonNegativeInteger(input) || !nonNegativeInteger(cacheRead) || !nonNegativeInteger(cacheWrite) || !nonNegativeInteger(output)) return undefined
+  if (input + cacheRead + cacheWrite + output === 0) return undefined
+  return { input, cacheRead, cacheWrite, output }
+}
+
 function count(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0
 }
@@ -254,6 +267,7 @@ function normalizeConversation(raw: unknown): Conversation {
     activity: isActivity(c.activity) ? c.activity : undefined,
     cpuPercent: positiveInteger(c.cpuPercent),
     cpuAgentPercent: positiveInteger(c.cpuAgentPercent),
+    tokensToday: tokenCounts(c.tokensToday),
     model: named(c.model),
     effort: named(c.effort),
     // Anything but a time string reads as a wait the tool reported.
@@ -283,6 +297,7 @@ function normalizeConversationSource(raw: unknown): ConversationSource {
 export function normalizeConversationsView(raw: unknown): ConversationsView {
   const v = obj(raw)
   const catalog = obj(v.openCodeCatalog)
+  const tokensTodayTotal = tokenCounts(v.tokensTodayTotal)
   return {
     // Another version still renders; loadConversations reports it as a schema warning.
     schemaVersion: text(v.schemaVersion) as ConversationsView['schemaVersion'],
@@ -297,6 +312,7 @@ export function normalizeConversationsView(raw: unknown): ConversationsView {
     cpuRefreshSeconds: v.cpuRefreshSeconds === 5 || v.cpuRefreshSeconds === 30 ? v.cpuRefreshSeconds : undefined,
     cpuTotalPercent: positiveInteger(v.cpuTotalPercent),
     cpuCores: positiveInteger(v.cpuCores),
+    ...(tokensTodayTotal && typeof v.tokensSince === 'string' && Number.isFinite(Date.parse(v.tokensSince)) ? { tokensTodayTotal, tokensSince: v.tokensSince } : {}),
     ...(Array.isArray(catalog.sessions) ? { openCodeCatalog: {
       sessions: catalog.sessions.flatMap((rawRow) => {
         const row = obj(rawRow)

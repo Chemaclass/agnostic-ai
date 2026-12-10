@@ -23,6 +23,7 @@ The page the interface opens on. A static snapshot has no server to read chats, 
 | Mark a group read or complete | Use **Mark all as read** in expanded **Needs you** or **Mark all complete** in **Active**. This applies to eligible chats in the loaded list that match your filters. |
 | Find a chat | Search, or the tool filter beside it. |
 | See older chats | Scroll to the end, or **Load the week before**. |
+| See how many tokens a chat used today | Read the figure on its row, such as `12.4M tokens`. Hover it for new input, cache reads, cache writes and output. |
 
 {% <details summary="Details: order, loading, tabs, requirements"> %}
 - It lists recent Claude Code, Codex and Cursor chats from each tool's own store.
@@ -36,6 +37,7 @@ The page the interface opens on. A static snapshot has no server to read chats, 
 - If agnostic-ai cannot check whether a Claude Code terminal session is still running, it leaves the terminal alone and shows the command to run after the session ends.
 - The first time, macOS asks to let agnostic-ai control each terminal app.
 - Codex and Cursor chats need the `sqlite3` command. On Windows, `winget install SQLite.SQLite` installs it. The list says which chats are missing without it.
+- Claude Code and Codex rows show the tokens the chat used since midnight, from the tool's own records; a Claude Code row includes its subagents. The end of the list shows the total for today, such as `12.4M tokens today`. Cache reads are most of a long chat's tokens. Other tools record none, and search results show no figures. The page gives no price: on a subscription a price would not match your bill.
 - In `review` and `yolo`, a permission prompt the approvals hook approved is not listed as waiting. See [approvals in the companion](@/docs/cli-reference/companion.md#approvals), and [`GET /api/views/approvals`](@/docs/cli-reference/serve-api.md#get-api-views-approvals) and [`POST /api/approvals/ask`](@/docs/cli-reference/serve-api.md#post-api-approvals-ask) for the routes.
 - See [`/api/views/conversations`](@/docs/cli-reference/conversations-api.md#get-api-views-conversations).
 {% </details> %}

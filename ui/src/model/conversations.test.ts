@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Conversation, ConversationHelper, ConversationSource, ConversationsView, StuckShell } from '../contract'
 import fixture from '../fixtures/conversations.mock.json'
-import { appLabel, CONVERSATION_PLACES, conversationCPU, conversationCPULoad, conversationCPULoadTooltip, conversationCPUTooltip, conversationSearchStatus, conversationPlaceLabel, conversationTime, conversationToolLabel, needsYouReason, nextWorkingMinute, conversationsVerdict, helperDetails, helperOpenRequest, helperRows, helperTitle, helperTooltip, HELPERS_SHOWN, filterConversations, groupConversations, liveBadge, mergePages, missingToolNotes, relativeTime, replyCommand, rowCommand, runsOnOf, sameFirstPage, selectedStuckShell, shellWarning, shownPrompt, stateBadge, chatText, toggleTool, toolChoices, withheldLabel } from './conversations'
+import { appLabel, compactCount, CONVERSATION_PLACES, conversationCPU, conversationCPULoad, conversationCPULoadTooltip, conversationCPUTooltip, conversationSearchStatus, conversationPlaceLabel, conversationTime, conversationTokens, conversationTokensTooltip, conversationTokensTotal, conversationTokensTotalTooltip, conversationToolLabel, needsYouReason, nextWorkingMinute, conversationsVerdict, helperDetails, helperOpenRequest, helperRows, helperTitle, helperTooltip, HELPERS_SHOWN, filterConversations, groupConversations, liveBadge, mergePages, missingToolNotes, relativeTime, replyCommand, rowCommand, runsOnOf, sameFirstPage, selectedStuckShell, shellWarning, shownPrompt, stateBadge, chatText, toggleTool, toolChoices, withheldLabel } from './conversations'
 import { normalizeConversationsView } from './normalize'
 
 // Fixed local time for ages in the list.
@@ -241,6 +241,34 @@ describe('conversation CPU', () => {
     expect(conversationCPULoadTooltip(undefined)).toBeUndefined()
   })
 
+  it('writes a token count in a few characters', () => {
+    expect(compactCount(980)).toBe('980')
+    expect(compactCount(1000)).toBe('1K')
+    expect(compactCount(12_345)).toBe('12.3K')
+    expect(compactCount(458_100)).toBe('458K')
+    expect(compactCount(999_940)).toBe('1M')
+    expect(compactCount(12_400_000)).toBe('12.4M')
+    expect(compactCount(1_234_567_890)).toBe('1.2B')
+  })
+
+  it('shows the tokens a session used today, with the parts on hover', () => {
+    const tokensToday = { input: 5000, cacheRead: 11_200_000, cacheWrite: 1_100_000, output: 95_000 }
+    expect(conversationTokens(conversation({ tokensToday }))).toBe('12.4M tokens')
+    expect(conversationTokensTooltip(conversation({ tokensToday }))).toBe('Tokens since midnight: 5,000 new input, 11,200,000 read from cache, 1,100,000 written to cache, 95,000 output.')
+    expect(conversationTokens(conversation({}))).toBeUndefined()
+    expect(conversationTokensTooltip(conversation({}))).toBeUndefined()
+    expect(conversationTokens(conversation({ tokensToday: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 } }))).toBeUndefined()
+  })
+
+  it('shows the total tokens of today at the end of the list', () => {
+    const tokensTodayTotal = { input: 5000, cacheRead: 11_200_000, cacheWrite: 1_100_000, output: 95_000 }
+    expect(conversationTokensTotal({ tokensTodayTotal })).toBe('12.4M tokens today')
+    expect(conversationTokensTotalTooltip({ tokensTodayTotal })).toBe('All Claude Code and Codex sessions since midnight: 5,000 new input, 11,200,000 read from cache, 1,100,000 written to cache, 95,000 output. Other tools record no tokens.')
+    expect(conversationTokensTotal({})).toBeUndefined()
+    expect(conversationTokensTotal(undefined)).toBeUndefined()
+    expect(conversationTokensTotalTooltip(undefined)).toBeUndefined()
+  })
+
   it('normalizes positive integer CPU fields and supported refresh intervals', () => {
     const [row] = fixture.conversations
     const raw = { ...fixture, cpuRefreshSeconds: 5, cpuTotalPercent: 620, cpuCores: 10, conversations: [{ ...row, cpuPercent: 180, cpuAgentPercent: 12 }] }
@@ -274,6 +302,8 @@ describe('loaded weeks', () => {
     expect(sameFirstPage(kept, page({ cpuTotalPercent: 620 }))).toBe(false)
     expect(sameFirstPage(kept, page({ cpuCores: 10 }))).toBe(false)
     expect(sameFirstPage(kept, page({ conversations: [conversation({ id: 'a', cpuPercent: 180 })] }))).toBe(false)
+    expect(sameFirstPage(kept, page({ tokensTodayTotal: { input: 1, cacheRead: 0, cacheWrite: 0, output: 1 }, tokensSince: '2026-11-07T00:00:00Z' }))).toBe(false)
+    expect(sameFirstPage(kept, page({ conversations: [conversation({ id: 'a', tokensToday: { input: 1, cacheRead: 0, cacheWrite: 0, output: 1 } })] }))).toBe(false)
     expect(sameFirstPage(page({ needsYou: 2 }), page({ needsYou: 3 }))).toBe(false)
   })
 
