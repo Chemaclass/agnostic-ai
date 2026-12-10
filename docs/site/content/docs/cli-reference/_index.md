@@ -41,6 +41,7 @@ agnostic-ai doctor
 | Call the local JSON API | [local API](@/docs/cli-reference/serve-api.md), [conversations API](@/docs/cli-reference/conversations-api.md) |
 | See the conversations that need you | [companion](@/docs/cli-reference/companion.md#companion), [companion list](@/docs/cli-reference/companion-list.md), [conversations page](@/docs/cli-reference/serve-conversations.md) |
 | List OpenCode session metadata in this directory | [conversations catalog](@/docs/cli-reference/conversations.md#conversations-catalog) |
+| Count the tokens each session used today | [conversations stats](@/docs/cli-reference/conversations.md#conversations-stats) |
 | Start a linked conversation in a new tab | [conversations start](@/docs/cli-reference/conversations.md#conversations-start) |
 | Let an agent message another session | [mailbox send](@/docs/cli-reference/mailbox.md#mailbox-send), [done](@/docs/cli-reference/mailbox.md#mailbox-done), [list and show](@/docs/cli-reference/mailbox.md#mailbox-list-and-show), [claim and release](@/docs/cli-reference/mailbox.md#mailbox-claim-and-release), [accept and decline](@/docs/cli-reference/mailbox.md#mailbox-accept-and-decline) |
 | Preview the Git references for a code review | [mailbox refs](@/docs/cli-reference/mailbox.md#mailbox-refs) |

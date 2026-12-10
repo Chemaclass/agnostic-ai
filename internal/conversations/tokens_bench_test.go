@@ -144,12 +144,13 @@ const (
 // benchCodexShape is a Codex thread's subagent threads: today are
 // written in the last minute, old were last written yesterday. In a
 // chain each thread spawns the next; otherwise every second thread
-// spawns the one after it, two levels deep. unlinked adds first a
-// subagent thread whose index entry names no parent.
+// spawns the one after it, two levels deep. first adds a subagent
+// thread before them whose index entry has that source.
 type benchCodexShape struct {
-	today, old      int
-	bytes           int
-	chain, unlinked bool
+	today, old int
+	bytes      int
+	chain      bool
+	first      string
 }
 
 // benchCodexTokenStore is benchClaudeStoreApart's quiet Claude Code
@@ -180,8 +181,8 @@ func benchCodexTokenStore(b *testing.B, shape benchCodexShape) (*Scanner, string
 		"rollout_path": rollout(benchCodexParentID, benchCodexParentBytes, recent),
 	})
 	var workers []json.RawMessage
-	if shape.unlinked {
-		row, _ := json.Marshal(map[string]any{"id": "c0dec0de-ffff-4000-8000-000000000000", "source": `{"subagent":"review"}`, "updated_at_ms": yesterday.UnixMilli()})
+	if shape.first != "" {
+		row, _ := json.Marshal(map[string]any{"id": "c0dec0de-ffff-4000-8000-000000000000", "source": shape.first, "updated_at_ms": yesterday.UnixMilli()})
 		workers = append(workers, row)
 	}
 	var changed string
@@ -350,7 +351,8 @@ func BenchmarkTokensToday(b *testing.B) {
 	}{
 		{"codex", benchCodexShape{today: 50, old: 10, bytes: 1 << 20}},
 		{"codex-chain", benchCodexShape{today: 700, bytes: 4 << 10, chain: true}},
-		{"codex-unlinked", benchCodexShape{today: 700, bytes: 4 << 10, unlinked: true}},
+		{"codex-unlinked", benchCodexShape{today: 700, bytes: 4 << 10, first: `{"subagent":`}},
+		{"codex-review", benchCodexShape{today: 700, bytes: 4 << 10, first: `{"subagent":"review"}`}},
 	} {
 		for _, subject := range []struct {
 			name string

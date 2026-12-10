@@ -193,6 +193,57 @@ func TestCodexWorkingSubagents_AWorkerWithoutALockFileDoesNotHideTheCount(t *tes
 	}
 }
 
+func TestCodexWorkingSubagents_ASubagentWithNoParentDoesNotHideTheCount(t *testing.T) {
+	parent, live, finished := idSafari, idCache, idSide
+	for _, source := range []string{`{"subagent":"review"}`, `{"subagent":"compact"}`, `{"subagent":"memory_consolidation"}`, `{"subagent":{"other":"guardian"}}`} {
+		scanner, stores := testScanner(t, nil, fakeProcesses{})
+		rollout := filepath.Join(stores.CodexDir, "sessions", "live.jsonl")
+		write(t, rollout, "")
+		appendWorkerEvent(t, rollout, obj{"type": "event_msg", "payload": obj{"type": "task_started"}})
+		parentless, _ := json.Marshal(obj{"id": idSecret, "source": source, "rollout_path": rollout})
+		scanner.SQLite = func(context.Context, string, string) ([]json.RawMessage, error) {
+			return []json.RawMessage{parentless, codexWorkerRow(live, parent, rollout), codexWorkerRow(finished, parent, rollout)}, nil
+		}
+		writeWorkerLocks(t, stores.CodexDir, idSecret, live)
+		scanner.Processes = fakeProcesses{held: map[string]int{idSecret + ".lock": 11, live + ".lock": 10}}
+		rows := []Conversation{{ID: parent}, {ID: idSecret}}
+		_, helperRows := scanner.codexWorkingSubagents(context.Background(), "state.sqlite", rows, editorApps[0])
+		if rows[0].WorkingSubagents == nil || *rows[0].WorkingSubagents != 1 {
+			t.Fatalf("source %s: working = %v, want 1", source, rows[0].WorkingSubagents)
+		}
+		if len(rows[0].Helpers) != 1 || rows[0].Helpers[0].ID != live || len(helperRows) != 1 || helperRows[0].ID != live {
+			t.Fatalf("source %s: helpers = %v, rows = %v, want only the linked working subagent", source, rows[0].Helpers, helperRows)
+		}
+		if rows[1].WorkingSubagents == nil || *rows[1].WorkingSubagents != 0 || len(rows[1].Helpers) != 0 {
+			t.Fatalf("source %s: the parentless thread's own row counted %v with helpers %v", source, rows[1].WorkingSubagents, rows[1].Helpers)
+		}
+	}
+}
+
+func TestCodexWorkingSubagents_AnUnknownSourceStillHidesEveryCount(t *testing.T) {
+	parent, live := idSafari, idCache
+	for _, source := range []string{
+		`{"subagent":`, `{"subagent":{"thread_spawn":{"parent_thread_id":"not-a-thread"}}}`, `{"subagent":7}`, `{}`,
+		`{"subagent":{"thread_spawn":{}}}`, `{"subagent":{"thread_spawn":{"parent_thread_id":""}}}`, `{"subagent":{"thread_spawn":null}}`,
+		`{"subagent":null}`, `{"subagent":[]}`, `{"subagent":{}}`, `{"subagent":{"spawn":{"parent_thread_id":"` + idSafari + `"}}}`,
+	} {
+		scanner, stores := testScanner(t, nil, fakeProcesses{})
+		rollout := filepath.Join(stores.CodexDir, "sessions", "live.jsonl")
+		write(t, rollout, "")
+		appendWorkerEvent(t, rollout, obj{"type": "event_msg", "payload": obj{"type": "task_started"}})
+		odd, _ := json.Marshal(obj{"id": idSecret, "source": source, "rollout_path": rollout})
+		scanner.SQLite = func(context.Context, string, string) ([]json.RawMessage, error) {
+			return []json.RawMessage{codexWorkerRow(live, parent, rollout), odd}, nil
+		}
+		writeWorkerLocks(t, stores.CodexDir, live)
+		scanner.Processes = fakeProcesses{held: map[string]int{live + ".lock": 10}}
+		rows := []Conversation{{ID: parent}}
+		if _, helperRows := scanner.codexWorkingSubagents(context.Background(), "state.sqlite", rows, editorApps[0]); rows[0].WorkingSubagents != nil || helperRows != nil {
+			t.Fatalf("source %s: known count = %t, %d helper rows, want an unknown count and none", source, rows[0].WorkingSubagents != nil, len(helperRows))
+		}
+	}
+}
+
 func TestCodexWorkingSubagents_WatchesRolloutsInAStableOrder(t *testing.T) {
 	scanner, stores := testScanner(t, nil, fakeProcesses{})
 	parent := idSafari

@@ -554,8 +554,8 @@ func TestCodexTokensToday_AddsTheLinkedThreadsBesideASubagentWithNoParentLink(t 
 	view := filledView(t, scanner, ScanOptions{})
 
 	wantTokens(t, "the parent", byID(t, view, tokenCodexID).TokensToday, TokenCounts{Input: 1020, Output: 102})
-	if count := byID(t, view, tokenCodexID).WorkingSubagents; count != nil {
-		t.Errorf("an unrecognized parent link became a known count: %d", *count)
+	if count := byID(t, view, tokenCodexID).WorkingSubagents; count == nil || *count != 0 {
+		t.Errorf("a subagent with no parent link hid the working count: %v", count)
 	}
 }
 

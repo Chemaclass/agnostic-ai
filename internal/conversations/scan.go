@@ -99,6 +99,9 @@ type Scanner struct {
 	// MarksPath is the file that keeps the person's seen and completed
 	// marks. Empty keeps none.
 	MarksPath string
+	// ReadOnly reads the marks and remembered tabs, without their lock,
+	// and writes or creates neither file, for a one-shot reader.
+	ReadOnly bool
 	// Cloud lists the Claude Code sessions that run at claude.ai/code.
 	// Nil reads none, and nothing leaves this machine.
 	Cloud CloudSessions

@@ -571,7 +571,7 @@ func (s *Scanner) placeLive(results []sourceResult, readTable func() ([]ProcessI
 			for _, c := range liveHelpers {
 				placeAt(c, *c.process, table, s.Processes.Args)
 			}
-			if changed := tabs.rememberAll(seen, s.Now()); changed {
+			if changed := tabs.rememberAll(seen, s.Now()); changed && !s.ReadOnly {
 				tabs = s.saveTabs(seen)
 			}
 		}
