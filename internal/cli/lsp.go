@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -93,7 +94,13 @@ func lspLint(root string, searchAbove bool) (map[string][]lsp.Diagnostic, error)
 	findings := collectLintFindings(cfg.Targets, projectKindSupport(cfg), b)
 	findings = append(findings, lintCursorHookEvents(cfg, b.Hooks, cfg.Targets)...)
 	findings = append(findings, lintModels(cfg.Models, filepath.Join(root, config.ConfigFileName), cfg.Targets, targetsSupportingKind, b)...)
-	findings = append(findings, lintTargetRefusals(cfg, cfg.Targets, b, filepath.Join(root, config.ConfigFileName))...)
+	refusalTargets := cfg.Targets
+	if len(cfg.Gitignore.Commit) > 0 && len(b.LocalEntries([]string{"settings"})) > 0 &&
+		!slices.Contains(cfg.Gitignore.CommitKinds("claude"), "settings") {
+		// Indirect ownership needs a render in the project directory.
+		refusalTargets = slices.DeleteFunc(slices.Clone(refusalTargets), func(target string) bool { return target == "claude" })
+	}
+	findings = append(findings, lintTargetRefusals(cfg, refusalTargets, b, filepath.Join(root, config.ConfigFileName))...)
 	findings = withoutBuiltinFindings(findings, b)
 
 	out := map[string][]lsp.Diagnostic{}

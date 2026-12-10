@@ -158,6 +158,8 @@ With no `permissions.default-mode` in a home settings spec, `approvals` set to `
 
 Unset keys fall through to the layer below. `x-claude` merges: `x-claude.permissions.deny` adds to the translated deny list, and only single values such as `model` are replaced.
 
+Set `x-claude.env` to a mapping of variable names to values. `validate` and `sync` report the spec path if the value has another shape. If sync reports that `env` in an existing settings file must be an object, correct the value in the named file.
+
 Without a captured overlay, sync merges permission lists into the on-disk `settings.json` and records the rules it added in `.claude/.agnostic-ai-permissions.json`. The next sync removes those first, so a rule dropped from a spec, or moved from `allow` to `deny`, leaves the file. Hand-written and overlay rules stay. The first sync without a record keeps every rule and records the spec ones.
 
 ```yaml

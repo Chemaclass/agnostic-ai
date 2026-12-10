@@ -166,6 +166,11 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported, sess); err != nil {
 		return err
 	}
+	if !sess.ComparingCommittedContent() {
+		if err := (Adapter{}).RefuseSpecs(b, cfg); err != nil {
+			return err
+		}
+	}
 
 	dir := emit.OutputDir(cfg, target, defaultDir)
 	if err := emitAutoMemoryDirectory(sess, dir, cfg, dryRun); err != nil {
@@ -364,7 +369,9 @@ func writeSettings(sess *emit.Session, hooks, settings, mcps []spec.Entry, dir s
 		return nil
 	}
 	doc := overlay
+	settingsSource := settingsOverlayPath
 	if doc == nil {
+		settingsSource = path
 		// No overlay yet: fall back to the existing settings.json on
 		// disk so a user-edited statusLine survives until `import
 		// claude` captures it. Skipped only in dryRun; capture reads it
@@ -396,7 +403,7 @@ func writeSettings(sess *emit.Session, hooks, settings, mcps []spec.Entry, dir s
 		doc.Delete(k)
 	}
 	if err := dropStaleHookTargetEnv(doc, hooks); err != nil {
-		return err
+		return fmt.Errorf("%s: %w", settingsSource, err)
 	}
 	// `permissions` is a nested object whose allow/deny/ask lists are
 	// additive security rules. A wholesale key replace would drop rules a
@@ -464,7 +471,7 @@ func writeSettings(sess *emit.Session, hooks, settings, mcps []spec.Entry, dir s
 		doc.Delete("hooks")
 	}
 	if err := addHookTargetEnv(doc, hooks); err != nil {
-		return err
+		return fmt.Errorf("%s: %w", settingsSource, err)
 	}
 	for _, k := range orderedConfigKeys(custom) {
 		notes := emit.DiscardNotes

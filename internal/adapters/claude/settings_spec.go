@@ -2,10 +2,29 @@ package claude
 
 import (
 	"encoding/json"
+	"errors"
+	"slices"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
+	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
+
+// RefuseSpecs rejects an env value that would replace the settings object.
+func (Adapter) RefuseSpecs(b spec.Bundle, _ *config.Config) error {
+	for _, entry := range slices.Backward(b.Settings) {
+		custom, _ := entry.Meta[emit.XPrefix+target].(map[string]any)
+		env := custom["env"]
+		if env == nil {
+			continue
+		}
+		if _, ok := env.(map[string]any); !ok {
+			return &emit.Refusal{Path: entry.Path, Err: errors.New("x-claude.env must be a mapping")}
+		}
+		return nil
+	}
+	return nil
+}
 
 // buildSpecSettings renders the tool-neutral `settings` specs
 // (`.agnostic-ai/settings/*.yaml`) into the map shape `.claude/settings.json`

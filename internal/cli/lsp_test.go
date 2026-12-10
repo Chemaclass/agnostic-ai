@@ -238,6 +238,45 @@ func TestLSPLinter_ReportsTargetRefusal(t *testing.T) {
 	t.Errorf("editor must show LINT053 as lint does: %+v", diagnostics)
 }
 
+func TestLSPLinter_DefersClaudeEnvRefusalWhenCommitScopeNeedsARender(t *testing.T) {
+	dir := newProject(t)
+	path := filepath.Join(dir, config.ConfigFileName)
+	local := filepath.Join(dir, ".agnostic-ai", "local", "settings", "build.yaml")
+	writeFile(t, local, "x-claude:\n  env: local-value\n")
+	const cfg = "version: 1\ntargets: [claude]\n"
+	for _, scope := range []struct {
+		name, commit string
+		want         bool
+	}{
+		{name: "local", want: true},
+		{name: "direct", commit: "claude:settings"},
+		{name: "indirect", commit: "claude:hooks"},
+	} {
+		t.Run(scope.name, func(t *testing.T) {
+			configText := cfg
+			if scope.commit != "" {
+				configText += "gitignore:\n  enabled: true\n  commit: [" + scope.commit + "]\n"
+			}
+			writeFile(t, path, configText)
+			diagnostics, err := lspLinter(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			reported := false
+			for _, list := range diagnostics {
+				for _, d := range list {
+					if d.Code == "LINT053" && strings.Contains(d.Message, "x-claude.env must be a mapping") {
+						reported = true
+					}
+				}
+			}
+			if reported != scope.want {
+				t.Errorf("Claude env refusal reported = %t, want %t; diagnostics: %+v", reported, scope.want, diagnostics)
+			}
+		})
+	}
+}
+
 func mustEvalSymlinks(t *testing.T, path string) string {
 	t.Helper()
 	resolved, err := filepath.EvalSymlinks(path)
