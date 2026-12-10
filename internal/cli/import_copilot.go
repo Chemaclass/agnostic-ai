@@ -99,7 +99,7 @@ func (im importer) importFromCopilot(root string, src config.Sources, cfg *confi
 	if _, err := im.mirrorMainFile(root, copilotMainFile); err != nil {
 		return err
 	}
-	printImportSummary(importKindCounts{spec.KindRule: counts.rules, spec.KindAgent: counts.agents + agents + chatmodes, spec.KindSkill: counts.skills + skills, spec.KindCommand: commands, spec.KindHook: hooks, spec.KindMCP: mcps, spec.KindSettings: settings}, "")
+	im.printImportSummary(importKindCounts{spec.KindRule: counts.rules, spec.KindAgent: counts.agents + agents + chatmodes, spec.KindSkill: counts.skills + skills, spec.KindCommand: commands, spec.KindHook: hooks, spec.KindMCP: mcps, spec.KindSettings: settings}, "")
 	noteImportedOnceDuplicates(root, "copilot", importHookConfig)
 	return nil
 }

@@ -330,7 +330,7 @@ func (im importer) importFromAntigravity(root string, src config.Sources, cfg *c
 	if _, err := im.mirrorMainFile(root, antigravityImportMainFile(root)); err != nil {
 		return err
 	}
-	printImportSummary(importKindCounts{spec.KindRule: c.rules + rulesFileCount, spec.KindAgent: c.agents, spec.KindSkill: c.skills, spec.KindMCP: mcps}, "")
+	im.printImportSummary(importKindCounts{spec.KindRule: c.rules + rulesFileCount, spec.KindAgent: c.agents, spec.KindSkill: c.skills, spec.KindMCP: mcps}, "")
 	return nil
 }
 

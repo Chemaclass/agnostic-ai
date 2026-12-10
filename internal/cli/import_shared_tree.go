@@ -414,7 +414,7 @@ func (im importer) skillFolderSourceWithClaims(root, dir, dstDir string, e fs.Di
 	if err != nil {
 		return "", false
 	}
-	if copiedFromOutside(root, abs) {
+	if im.copiedFromOutside(root, abs) {
 		noteOutsideSkill(link, abs)
 		return "", false
 	}
@@ -470,8 +470,8 @@ func resolveExisting(abs string) string {
 
 // copiedFromOutside reports whether an import preview copied the
 // directory abs from a link that leaves the project.
-func copiedFromOutside(root, abs string) bool {
-	if importSandboxOutsideFiles == nil {
+func (im importer) copiedFromOutside(root, abs string) bool {
+	if !im.files.IsPreview() {
 		return false
 	}
 	absRoot, err := filepath.Abs(root)
@@ -479,7 +479,7 @@ func copiedFromOutside(root, abs string) bool {
 		return false
 	}
 	rel, err := filepath.Rel(absRoot, abs)
-	return err == nil && importSandboxOutsideFiles[rel]
+	return err == nil && im.files.CopiedFromOutside(rel)
 }
 
 // noteOutsideSkill names a skill folder link the import skips because it

@@ -35,17 +35,6 @@ func (im importer) readBounded(path string) ([]byte, error) {
 	return readBoundedWithAccess(path, im.files)
 }
 
-// importSandbox is the project copy a preview runs in. Only it and
-// the source copies may be written during the preview.
-// Sequential test use only.
-var importSandbox string
-
-// importSandboxOutsideFiles holds the files and directories of
-// importSandbox, relative to it, that the copy took from links leaving the
-// project. They still count as outside, so a preview skips what the real
-// import skips.
-var importSandboxOutsideFiles map[string]bool
-
 // importRunSources names every source of a multi-source `import` run
 // (`import claude codex`, `import all`). Empty for a single-source run.
 // An importer reads it to leave a file another source in the same run
@@ -82,7 +71,7 @@ type importRecorder struct {
 }
 
 // importRecording is the active recorder, or nil outside a dry-run.
-// Sequential use only, like importSandbox.
+// Sequential use only.
 var importRecording *importRecorder
 
 // beginSource marks source as the one now importing.
@@ -228,11 +217,12 @@ func importWriteFileWithAccess(path string, data []byte, mode fs.FileMode, acces
 	if namesDataStream(path) {
 		return errImportDataStream
 	}
+	allowed := access.AllowsPreviewWrite(path)
 	if importTxn != nil {
 		importTxn.mu.Lock()
 		defer importTxn.mu.Unlock()
 	}
-	if importLocal != nil && inImportSandbox(path) {
+	if importLocal != nil && allowed {
 		if importLocal.leavesBuiltinCommand(path, data) {
 			return nil
 		}
@@ -244,11 +234,11 @@ func importWriteFileWithAccess(path string, data []byte, mode fs.FileMode, acces
 		if err := importTxn.saveFile(path); err != nil {
 			return err
 		}
-	} else if importRecording != nil && inImportSandbox(path) && previewStandsForNotAFile(path, access) {
+	} else if importRecording != nil && allowed && previewStandsForNotAFile(path, access) {
 		// The real run's transaction reads the pipe this link to
 		// nothing stands for, and refuses it.
 		return projectfs.ReadError(path, projectfs.ErrNotRegularFile)
-	} else if importRecording != nil && inImportSandbox(path) && !previewLinkToNothing(path) {
+	} else if importRecording != nil && allowed && !previewLinkToNothing(path) {
 		// An import preview runs without the real run's transaction,
 		// which reads each file before it is written, so it reads it
 		// the same way and stops where the real run does.
@@ -256,7 +246,7 @@ func importWriteFileWithAccess(path string, data []byte, mode fs.FileMode, acces
 			return err
 		}
 	}
-	if inImportSandbox(path) {
+	if allowed {
 		importView.note(path)
 	}
 	if importRecording != nil {
@@ -265,7 +255,7 @@ func importWriteFileWithAccess(path string, data []byte, mode fs.FileMode, acces
 	if importWritten != nil {
 		importWritten[filepath.Clean(path)] = true
 	}
-	if !inImportSandbox(path) {
+	if !allowed {
 		return nil
 	}
 	current, err := readRegularWithAccess(path, access)
@@ -319,41 +309,23 @@ func (im importer) importMkdirAll(dir string) error {
 			return err
 		}
 	}
+	allowed := access.AllowsPreviewWrite(dir)
 	if importTxn != nil {
 		importTxn.mu.Lock()
 		defer importTxn.mu.Unlock()
 	}
-	if importLocal != nil && inImportSandbox(dir) {
+	if importLocal != nil && allowed {
 		if err := importLocal.track(dir, nil, true); err != nil {
 			return err
 		}
 	}
-	if !inImportSandbox(dir) {
+	if !allowed {
 		return nil
 	}
 	if importTxn != nil {
 		importTxn.saveDirs(dir)
 	}
 	return access.Writer.MkdirAll(dir, 0o755)
-}
-
-// inImportSandbox reports whether path may be written: always outside a
-// dry-run, and only under the project or source copies during one.
-func inImportSandbox(path string) bool {
-	if importSandbox == "" {
-		return true
-	}
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return false
-	}
-	if _, inside := filealias.PathBelow(importSandbox, abs); inside {
-		return true
-	}
-	return slices.ContainsFunc(importSourceCopies, func(copy importSourceCopy) bool {
-		_, inside := filealias.PathBelow(copy.shadow, abs)
-		return inside
-	})
 }
 
 // importTransaction keeps each file a real import writes as it was before
@@ -378,7 +350,7 @@ type importTransaction struct {
 }
 
 // importTxn is the active transaction, or nil outside a guarded import.
-// Sequential use only, like importSandbox.
+// Sequential use only.
 var importTxn *importTransaction
 
 func importRunOutput() runOutput {

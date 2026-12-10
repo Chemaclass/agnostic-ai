@@ -133,7 +133,7 @@ func (im importer) importFromCodex(root string, src config.Sources, opts importC
 	if err != nil {
 		return err
 	}
-	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindHook: hooks, spec.KindMCP: mcps, spec.KindCommand: commands, spec.KindReview: reviews, spec.KindEnvironment: environments}, "")
+	im.printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindHook: hooks, spec.KindMCP: mcps, spec.KindCommand: commands, spec.KindReview: reviews, spec.KindEnvironment: environments}, "")
 	if overlaySeeded {
 		importRunOutput().Summaryf("  → %s seeded from %s (carries model/sandbox/history/etc. across re-syncs)\n",
 			codexOverlayRelPath(), codexConfigTOML)

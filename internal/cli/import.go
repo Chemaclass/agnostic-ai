@@ -209,13 +209,13 @@ func (im importer) runImport(root, source string, cfg *config.Config) error {
 		return err
 	}
 	if source != "all" {
-		endImportSummary(source, cfg)
+		im.endImportSummary(source, cfg)
 	}
 	if err := im.importInlinedEntryPointRules(root, source, cfg); err != nil {
 		return err
 	}
 	if source != "all" && len(importRunSources) == 0 {
-		printImportNextSteps(root, source)
+		im.printImportNextSteps(root, source)
 	}
 	return nil
 }
@@ -364,7 +364,7 @@ func (im importer) runImportMany(root string, sources []string, cfg *config.Conf
 	}
 	imported, err := im.importEach(root, sources, cfg)
 	if imported {
-		printImportNextSteps(root, sources...)
+		im.printImportNextSteps(root, sources...)
 	}
 	return err
 }
@@ -468,7 +468,7 @@ func (im importer) importAll(root string, cfg *config.Config) error {
 		return err
 	}
 	if imported {
-		printImportNextSteps(root, detected...)
+		im.printImportNextSteps(root, detected...)
 	}
 	return importErr
 }

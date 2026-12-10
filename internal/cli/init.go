@@ -305,7 +305,7 @@ func (flags *initFlags) run(cmd *cobra.Command, args []string) error {
 	// that found no tool config prints none, so print them here:
 	// a successful init always ends with one block.
 	if !importNextStepsPrinted && outputFor(cmd).Verbosity >= levelDefault {
-		printImportNextSteps(".")
+		importer{}.printImportNextSteps(".")
 	}
 	return nil
 }

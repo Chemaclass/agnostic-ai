@@ -3,8 +3,10 @@ package projectfs
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
@@ -13,6 +15,48 @@ import (
 type previewCopy struct{ copy, original string }
 
 type previewMapping struct{ copies []previewCopy }
+
+type previewWriteScope struct {
+	shadow      string
+	sourceRoots []string
+	outside     map[string]bool
+}
+
+// WithPreviewWriteScope gives a preview the lexical roots it may write in.
+// Read mappings can include holders outside those roots.
+func (access Access) WithPreviewWriteScope(shadow string, sourceRoots []string, outside map[string]bool) Access {
+	access.previewWrites = nil
+	if shadow != "" {
+		access.previewWrites = &previewWriteScope{shadow: shadow, sourceRoots: slices.Clone(sourceRoots), outside: maps.Clone(outside)}
+	}
+	return access
+}
+
+func (access Access) IsPreview() bool { return access.previewWrites != nil }
+
+// AllowsPreviewWrite checks the path as written; Writer checks where it lands.
+func (access Access) AllowsPreviewWrite(path string) bool {
+	scope := access.previewWrites
+	if scope == nil {
+		return true
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return false
+	}
+	if _, inside := filealias.PathBelow(scope.shadow, abs); inside {
+		return true
+	}
+	return slices.ContainsFunc(scope.sourceRoots, func(root string) bool {
+		_, inside := filealias.PathBelow(root, abs)
+		return inside
+	})
+}
+
+// CopiedFromOutside reports whether a relative path was marked when copying an outside link.
+func (access Access) CopiedFromOutside(rel string) bool {
+	return access.previewWrites != nil && access.previewWrites.outside[rel]
+}
 
 // WithPreviewCopies returns access that checks each copy against its original
 // first. The map keys are copy roots and the values are their original folders.

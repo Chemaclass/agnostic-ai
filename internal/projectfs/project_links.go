@@ -20,10 +20,11 @@ import (
 // Access holds a run's project path checks and writer.
 // A zero Access uses the current project and ordinary file operations.
 type Access struct {
-	Git     *gitquery.Query
-	Writer  atomicfile.Writer
-	preview *previewMapping
-	render  renderPaths
+	Git           *gitquery.Query
+	Writer        atomicfile.Writer
+	preview       *previewMapping
+	previewWrites *previewWriteScope
+	render        renderPaths
 }
 
 // lstat is os.Lstat, swapped in tests to report a Windows junction.

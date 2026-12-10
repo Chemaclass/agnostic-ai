@@ -63,7 +63,7 @@ func (im importer) importFromCrush(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindSkill: skills, spec.KindHook: hooks, spec.KindMCP: mcps, spec.KindIgnore: ignores}, "")
+	im.printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindSkill: skills, spec.KindHook: hooks, spec.KindMCP: mcps, spec.KindIgnore: ignores}, "")
 	return nil
 }
 

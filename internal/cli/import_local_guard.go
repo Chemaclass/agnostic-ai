@@ -87,7 +87,7 @@ var mergedKinds = map[spec.Kind]string{
 	spec.KindEnvironment: "environments",
 }
 
-// importLocal is the active guard. Sequential use only, like importSandbox.
+// importLocal is the active guard. Sequential use only.
 var importLocal *localImportGuard
 
 // withLocalImportGuard runs fn with a guard built from the project local
@@ -409,7 +409,7 @@ func (g *localImportGuard) restore() error {
 	g.claimLocalSkills()
 	var errs []error
 	for path, prior := range g.saved {
-		if !inImportSandbox(path) {
+		if !g.access.AllowsPreviewWrite(path) {
 			continue
 		}
 		err := g.access.Writer.CheckGuarded(path, prior != nil)
@@ -431,7 +431,7 @@ func (g *localImportGuard) restore() error {
 	// file the run did not track stays.
 	slices.SortFunc(g.created, func(a, b string) int { return len(b) - len(a) })
 	for _, dir := range g.created {
-		if info, err := os.Lstat(dir); err == nil && info.IsDir() && inImportSandbox(dir) {
+		if info, err := os.Lstat(dir); err == nil && info.IsDir() && g.access.AllowsPreviewWrite(dir) {
 			_ = g.access.Writer.Remove(dir)
 		}
 	}

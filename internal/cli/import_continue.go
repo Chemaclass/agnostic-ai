@@ -61,7 +61,7 @@ func (im importer) importFromContinue(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	printImportSummary(importKindCounts{spec.KindRule: c.rules, spec.KindAgent: c.agents, spec.KindSkill: c.skills + skills, spec.KindMCP: mcps}, "")
+	im.printImportSummary(importKindCounts{spec.KindRule: c.rules, spec.KindAgent: c.agents, spec.KindSkill: c.skills + skills, spec.KindMCP: mcps}, "")
 	return nil
 }
 

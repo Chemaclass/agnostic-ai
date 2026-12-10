@@ -103,7 +103,7 @@ func (im importer) importFromClaude(root string, src config.Sources, layout clau
 	if err != nil {
 		return err
 	}
-	printImportSummary(importKindCounts{spec.KindRule: c.rules, spec.KindAgent: c.agents, spec.KindSkill: c.skills, spec.KindHook: c.hooks, spec.KindMCP: c.mcps, spec.KindCommand: c.commands, spec.KindEnvironment: environments}, "")
+	im.printImportSummary(importKindCounts{spec.KindRule: c.rules, spec.KindAgent: c.agents, spec.KindSkill: c.skills, spec.KindHook: c.hooks, spec.KindMCP: c.mcps, spec.KindCommand: c.commands, spec.KindEnvironment: environments}, "")
 	switch mainResult {
 	case mirrorUnchanged:
 		verb := "says"

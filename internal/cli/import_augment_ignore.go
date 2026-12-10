@@ -25,6 +25,6 @@ func (im importer) importFromAugment(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	printImportSummary(importKindCounts{spec.KindAgent: agents, spec.KindIgnore: ignores, spec.KindSettings: settings}, "other Augment configuration is not imported")
+	im.printImportSummary(importKindCounts{spec.KindAgent: agents, spec.KindIgnore: ignores, spec.KindSettings: settings}, "other Augment configuration is not imported")
 	return nil
 }

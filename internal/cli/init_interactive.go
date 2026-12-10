@@ -330,7 +330,7 @@ func regularFileInsideWithAccess(root, path string, files projectfs.Access) bool
 		return false
 	}
 	rel, inside := resolvedInside(root, resolved)
-	return inside && !importSandboxOutsideFiles[rel]
+	return inside && !files.CopiedFromOutside(rel)
 }
 
 // asInProject returns root and abs, an absolute path below it, as the

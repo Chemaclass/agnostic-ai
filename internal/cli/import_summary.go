@@ -85,8 +85,8 @@ func importSummaryLine(counts importKindCounts, unchanged int, source, note stri
 // source, specs, settings and the shared instructions file alike, so it
 // waits for the run to finish (see importSummaries); counts, what the
 // importer read, only stand in when the output cannot wait.
-func printImportSummary(counts importKindCounts, note string) {
-	if importSandbox != "" {
+func (im importer) printImportSummary(counts importKindCounts, note string) {
+	if im.files.IsPreview() {
 		return
 	}
 	// The importer's tally cannot tell new from unchanged, so this line
@@ -119,8 +119,8 @@ func holdImportSummary(source, note, line string, cfg *config.Config) {
 // its importer printed none, so every source of a run reports. Only a
 // held run can tell what the source wrote, so an unheld one prints no
 // such line.
-func endImportSummary(source string, cfg *config.Config) {
-	if importSandbox != "" || importSummaries == nil || importRecording == nil || importTxn == nil {
+func (im importer) endImportSummary(source string, cfg *config.Config) {
+	if im.files.IsPreview() || importSummaries == nil || importRecording == nil || importTxn == nil {
 		return
 	}
 	holdImportSummary(source, "", "", cfg)
@@ -144,7 +144,7 @@ type importSummaryHold struct {
 }
 
 // importSummaries is the active hold, or nil when output prints as it
-// comes. Sequential use only, like importSandbox.
+// comes. Sequential use only.
 var importSummaries *importSummaryHold
 
 // settle sets each held line from the entries the run leaves.

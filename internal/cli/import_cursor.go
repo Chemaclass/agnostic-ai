@@ -99,7 +99,7 @@ func (im importer) importFromCursor(root string, src config.Sources) error {
 		return err
 	}
 	environments := worktrees + cloud
-	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindCommand: commands, spec.KindMCP: mcps, spec.KindReview: reviews, spec.KindIgnore: ignores, spec.KindEnvironment: environments}, "")
+	im.printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindCommand: commands, spec.KindMCP: mcps, spec.KindReview: reviews, spec.KindIgnore: ignores, spec.KindEnvironment: environments}, "")
 	return nil
 }
 

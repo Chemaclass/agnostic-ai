@@ -421,22 +421,29 @@ func runImportInCopy(run func(importPreviewAccess) error, prepare func(atomicfil
 	for holder, rel := range copied.held {
 		originals[holder] = filepath.Join(project, filepath.FromSlash(rel))
 	}
+	sourceRoots := make([]string, 0, len(copies))
+	for _, copy := range copies {
+		sourceRoots = append(sourceRoots, copy.shadow)
+	}
 	// The real run writes its runtime lines into the root .gitignore
 	// before it loads, so Git answers with the one the copy holds.
 	var realGit *gitquery.Query
+	files := (projectfs.Access{Git: realGit.WithPlannedIgnore(shadow, project), Writer: writer}).
+		WithPreviewCopies(originals).
+		WithPreviewWriteScope(shadow, sourceRoots, copied.outsideFiles)
 	access := importPreviewAccess{
 		project:  project,
 		shadow:   shadow,
 		builtins: builtinLayers,
-		planned:  (projectfs.Access{Git: realGit.WithPlannedIgnore(shadow, project), Writer: writer}).WithPreviewCopies(originals),
+		planned:  files,
 	}
 	// The copy has no .git to ask and holds some folder links as plain
 	// folders, so the walks there leave out what they leave out in the
 	// project.
 	tree.root, tree.nested, tree.links = sandbox, copied.nested, copied.links
-	importRecording, importSandbox, importSandboxOutsideFiles, importRunTree = rec, sandbox, copied.outsideFiles, &tree
+	importRecording, importRunTree = rec, &tree
 	defer func() {
-		importRecording, importSandbox, importSandboxOutsideFiles, importRunTree = nil, "", nil, nil
+		importRecording, importRunTree = nil, nil
 	}()
 
 	runErr := previewPathsInError(run(access))

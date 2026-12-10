@@ -29,6 +29,6 @@ func (im importer) importFromAider(root string, src config.Sources) error {
 	if _, err := im.mirrorMainFile(root, aiderMainFile); err != nil {
 		return err
 	}
-	printImportSummary(importKindCounts{spec.KindRule: n, spec.KindIgnore: ignores}, "")
+	im.printImportSummary(importKindCounts{spec.KindRule: n, spec.KindIgnore: ignores}, "")
 	return nil
 }
