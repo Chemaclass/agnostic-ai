@@ -451,22 +451,6 @@ func TestEmit_MCP_CLIFileOverride(t *testing.T) {
 }
 
 // An empty bundle produces no files at all - no stub main file, no MCP file.
-func TestEmit_EmptyBundle_WritesNothing(t *testing.T) {
-	dir := testutil.TempCwd(t)
-
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{}, false); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, ".github/copilot-instructions.md")); !os.IsNotExist(err) {
-		t.Errorf("expected no main file for empty bundle, err=%v", err)
-	}
-	for _, mcpFile := range []string{".vscode/mcp.json", ".github/mcp.json"} {
-		if _, err := os.Stat(filepath.Join(dir, mcpFile)); !os.IsNotExist(err) {
-			t.Errorf("expected no %s for empty bundle, err=%v", mcpFile, err)
-		}
-	}
-}
-
 func TestEmit_ChatmodesDirEmitsAgentAsChatmode(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)

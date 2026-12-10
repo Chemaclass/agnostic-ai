@@ -166,7 +166,7 @@ func TestEmit_Conformance(t *testing.T) {
 }
 ```
 
-The suite emits the bundle and checks that each declared kind writes an expected path, that the bundle raises no unsupported-kind warning, that every file carries the provenance header, that each undeclared kind warns, and that an empty bundle writes nothing. A declared kind with no expected path fails the suite.
+The suite emits the bundle and checks that each declared kind writes an expected path, that the bundle raises no unsupported-kind warning in `warn` mode, that every file carries the provenance header, that each undeclared kind warns, and that an empty bundle writes nothing. A declared kind with no expected path fails the suite. Set `NoWarningsConfig` or `HeaderConfig` only when that check must run with a config other than `Config`.
 
 Extend `internal/adapters/adapter_test.go` so the registry test sees the new name.
 

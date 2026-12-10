@@ -1,82 +1,36 @@
 package copilot
 
 import (
-	"io/fs"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
-	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
-	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
-// TestEmit_ProvenanceHeaderOnEveryEmittedFile is the copilot adapter's
-// header-coverage contract: every Markdown file the adapter writes
-// must carry the agnostic-ai provenance marker. The .vscode/mcp.json
-// file is JSON-exempt.
-func TestEmit_ProvenanceHeaderOnEveryEmittedFile(t *testing.T) {
-	dir := testutil.TempCwd(t)
-	cfg := &config.Config{
-		Outputs: map[string]config.Output{
-			"copilot": {
-				RulesFile:    ".github/copilot-instructions.md",
-				ChatmodesDir: ".github/chatmodes",
+func TestEmit_Conformance(t *testing.T) {
+	adaptertest.RunConformance(t, adaptertest.Conformance{
+		Adapter: New(),
+		Bundle:  kitSinkBundle(),
+		HeaderConfig: &config.Config{
+			Outputs: map[string]config.Output{
+				"copilot": {
+					RulesFile:    ".github/copilot-instructions.md",
+					ChatmodesDir: ".github/chatmodes",
+				},
 			},
 		},
-	}
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), cfg, false); err != nil {
-		t.Fatalf("emit: %v", err)
-	}
-
-	jsonExempt := func(p string) bool { return strings.HasSuffix(p, ".json") }
-
-	var checked int
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if d.IsDir() {
-			return nil
-		}
-		rel, err := filepath.Rel(dir, path)
-		if err != nil {
-			return err
-		}
-		if strings.HasPrefix(rel, ".agnostic-ai/") {
-			return nil
-		}
-		if jsonExempt(rel) {
-			info, err := d.Info()
-			if err != nil {
-				return err
-			}
-			if info.Size() == 0 {
-				t.Errorf("expected non-empty JSON output %s", rel)
-			}
-			return nil
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		if !header.Has(string(data)) {
-			t.Errorf("missing provenance header in %s:\n%s", rel, adaptertest.HeadFor(t, data))
-			return nil
-		}
-		checked++
-		return nil
+		ExpectedPaths: map[spec.Kind][]string{
+			spec.KindRule:        {".github/instructions/r1.instructions.md", ".github/instructions/r2.instructions.md", ".github/instructions/r3.instructions.md"},
+			spec.KindAgent:       {".github/agents/alpha.agent.md", ".github/agents/beta.agent.md", ".github/agents/gamma.agent.md"},
+			spec.KindSkill:       {".github/skills/uno/SKILL.md", ".github/skills/dos/SKILL.md", ".github/skills/tres/SKILL.md"},
+			spec.KindMCP:         {".vscode/mcp.json"},
+			spec.KindHook:        {".github/hooks/agnostic-ai.json"},
+			spec.KindSettings:    {".github/copilot/settings.json"},
+			spec.KindEnvironment: {NativeSetupStepsPath},
+		},
+		HeaderlessSuffixes: []string{".json"},
 	})
-	if err != nil {
-		t.Fatalf("walk: %v", err)
-	}
-	if checked == 0 {
-		t.Fatalf("no header-bearing files inspected; kit-sink bundle likely emitted nothing")
-	}
 }
 
 // kitSinkBundle returns a Bundle exercising every kind the copilot

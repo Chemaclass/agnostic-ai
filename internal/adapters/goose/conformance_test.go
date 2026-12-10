@@ -1,13 +1,8 @@
 package goose
 
 import (
-	"io/fs"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
@@ -15,63 +10,44 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
-// TestEmit_ProvenanceHeaderOnEveryEmittedFile is the goose adapter's
-// header-coverage contract: every file the adapter writes must carry
-// the agnostic-ai provenance marker. The kit-sink bundle opts into the
-// legacy rules-file so the `.goosehints` document (rules' one file)
-// sits inside its emit footprint alongside the unconditional skill
-// folders; without the opt-in, Emit still writes the skill folders but
-// nothing for rules (see TestEmit_NoFilesByDefault in goose_test.go).
-func TestEmit_ProvenanceHeaderOnEveryEmittedFile(t *testing.T) {
-	dir := testutil.TempCwd(t)
-	cfg := &config.Config{
-		Outputs: map[string]config.Output{"goose": {RulesFile: ".goosehints"}},
+func TestEmit_Conformance(t *testing.T) {
+	adaptertest.RunConformance(t, adaptertest.Conformance{
+		Adapter: New(),
+		Bundle:  kitSinkBundle(),
+		Config: &config.Config{
+			Outputs: map[string]config.Output{"goose": {RulesFile: ".goosehints", MCPFile: ".agents/plugins/agnostic-ai/.mcp.json"}},
+		},
+		NoWarningsConfig: &config.Config{Outputs: map[string]config.Output{"goose": {MCPFile: ".agents/plugins/agnostic-ai/.mcp.json"}}},
+		HeaderConfig: &config.Config{
+			Outputs: map[string]config.Output{"goose": {RulesFile: ".goosehints"}},
+		},
+		ExpectedPaths: map[spec.Kind][]string{
+			spec.KindAgent: {".agents/agents/alpha.md", ".agents/agents/beta.md", ".agents/agents/gamma.md"},
+			spec.KindHook:  {".agents/plugins/agnostic-ai/hooks/hooks.json", ".agents/plugins/agnostic-ai/plugin.json"},
+			spec.KindRule:  {".goosehints"},
+			spec.KindSkill: {".agents/skills/uno/SKILL.md", ".agents/skills/dos/SKILL.md", ".agents/skills/tres/SKILL.md"},
+			spec.KindMCP:   {".agents/plugins/agnostic-ai/.mcp.json"},
+		},
+		HeaderlessSuffixes: []string{".json"},
+	})
+}
+
+// Goose declares MCP but writes it only with outputs.goose.mcp-file
+// set; without it an MCP entry warns like an undeclared kind.
+func TestEmit_MCPWithoutAnMCPFileWarns(t *testing.T) {
+	testutil.TempCwd(t)
+	emit.ResetCapabilityWarnings()
+	t.Cleanup(emit.ResetCapabilityWarnings)
+
+	entries := []spec.Entry{
+		{Kind: spec.KindMCP, Name: "stdio-server", Meta: map[string]any{"command": "npx"}},
+		{Kind: spec.KindReview, Name: "review", Body: "Check the change."},
 	}
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{OnUnsupported: "warn"}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-
-	var checked int
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if d.IsDir() {
-			return nil
-		}
-		rel, err := filepath.Rel(dir, path)
-		if err != nil {
-			return err
-		}
-		if strings.HasPrefix(rel, ".agnostic-ai/") {
-			return nil
-		}
-		if strings.HasSuffix(rel, ".json") {
-			info, err := d.Info()
-			if err != nil {
-				return err
-			}
-			if info.Size() == 0 {
-				t.Errorf("expected non-empty JSON output %s", rel)
-			}
-			return nil
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		if !header.Has(string(data)) {
-			t.Errorf("missing provenance header in %s:\n%s", rel, adaptertest.HeadFor(t, data))
-			return nil
-		}
-		checked++
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("walk: %v", err)
-	}
-	if checked == 0 {
-		t.Fatalf("no header-bearing files inspected; kit-sink bundle likely emitted nothing")
+	if got := emit.PendingCapabilityWarningsCount(); got != 2 {
+		t.Errorf("expected 2 capability warnings (mcp and review), got %d", got)
 	}
 }
 

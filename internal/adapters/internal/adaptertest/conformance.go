@@ -1,6 +1,7 @@
 package adaptertest
 
 import (
+	"cmp"
 	"io"
 	"maps"
 	"os"
@@ -31,6 +32,10 @@ type Conformance struct {
 	Bundle spec.Bundle
 	// Config is what Bundle is emitted with; nil means an empty config.
 	Config *config.Config
+	// NoWarningsConfig and HeaderConfig replace Config for one check
+	// when set.
+	NoWarningsConfig *config.Config
+	HeaderConfig     *config.Config
 	// ExpectedPaths lists, for each declared kind, emitted paths that
 	// prove the kind was written. One present path is enough.
 	ExpectedPaths map[spec.Kind][]string
@@ -55,14 +60,17 @@ func RunConformance(t *testing.T, c Conformance) {
 	})
 	t.Run("NoCapabilityWarningsForKitSinkBundle", func(t *testing.T) {
 		testutil.TempCwd(t)
-		notes := emitBundle(t, c.Adapter, c.Bundle, cfg)
+		warnCfg := *cmp.Or(c.NoWarningsConfig, cfg)
+		// An empty mode means warn too; setting it keeps the check off that default.
+		warnCfg.OnUnsupported = emit.OnUnsupportedWarn
+		notes := emitBundle(t, c.Adapter, c.Bundle, &warnCfg)
 		if got := notes.PendingCapabilityWarningsCount(); got != 0 {
 			t.Errorf("expected no capability warnings for the kit-sink bundle, got %d", got)
 		}
 	})
 	t.Run("ProvenanceHeaderOnEveryEmittedFile", func(t *testing.T) {
 		dir := testutil.TempCwd(t)
-		emitBundle(t, c.Adapter, c.Bundle, cfg)
+		emitBundle(t, c.Adapter, c.Bundle, cmp.Or(c.HeaderConfig, cfg))
 		assertProvenanceHeaders(t, dir, c.HeaderlessSuffixes)
 	})
 	t.Run("UnsupportedKindsWarn", func(t *testing.T) {
