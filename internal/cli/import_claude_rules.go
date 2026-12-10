@@ -12,7 +12,6 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
-	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
@@ -27,7 +26,7 @@ type importedNestedClaudeFile struct{ path, rule string }
 // becomes one rule scoped to its directory.
 func (im importer) importClaudeRules(root, dstDir string, src config.Sources, layout claudeLayout) (int, []importedNestedClaudeFile, error) {
 	rulesDir := filepath.Join(root, layout.rules)
-	if projectfs.DirExists(rulesDir) {
+	if im.dirExists(rulesDir) {
 		n, err := im.copyMarkdownTree(rulesDir, dstDir)
 		return n, nil, err
 	}

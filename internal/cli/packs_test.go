@@ -800,7 +800,7 @@ func TestResolvePacksLayers_SkipsInvalidLockfileNames(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(root, ".agnostic-ai", "other"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if layers := resolvePacksLayers(root); len(layers) != 0 {
+	if layers := resolvePacksLayers(root, os.Stderr); len(layers) != 0 {
 		t.Errorf("resolvePacksLayers loaded a layer outside the packs folder: %+v", layers)
 	}
 }

@@ -81,7 +81,7 @@ func importClaudeAgents(root, dstDir string, layout claudeLayout) (int, error) {
 
 func (im importer) importClaudeAgents(root, dstDir string, layout claudeLayout) (int, error) {
 	src := filepath.Join(root, layout.agents)
-	if !projectfs.DirExists(src) || im.skippedByImportAll(root, src, true) {
+	if !im.dirExists(src) || im.skippedByImportAll(root, src, true) {
 		return 0, nil
 	}
 	entries, err := os.ReadDir(src)

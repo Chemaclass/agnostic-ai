@@ -53,7 +53,7 @@ func importCodexAgents(root, dstDir string) (int, error) {
 func (im importer) importCodexAgents(root, dstDir string) (int, error) {
 	count := 0
 	seen := map[string]bool{}
-	claudePresent := claudeTreeExists(root)
+	claudePresent := im.claudeTreeExists(root)
 	tiers := im.importModelTiers(root)
 	for _, sub := range codexAgentDirs {
 		dir := filepath.Join(root, sub)
@@ -450,7 +450,7 @@ func importCodexSkills(root, dstDir string) (int, error) {
 func (im importer) importCodexSkills(root, dstDir string) (int, error) {
 	count := 0
 	seen := map[string]bool{}
-	claudePresent := claudeTreeExists(root)
+	claudePresent := im.claudeTreeExists(root)
 	locations, err := im.findScopedSkillDirs(root, codexSkillsDirs[0])
 	if err != nil {
 		return 0, err
@@ -513,7 +513,7 @@ func (im importer) importCodexSkills(root, dstDir string) (int, error) {
 				continue
 			}
 			skillDst := filepath.Dir(skillPath)
-			merged := projectfs.DirExists(skillDst)
+			merged := im.dirExists(skillDst)
 			if merged {
 				if err := im.merging().mergeCodexSkillIntoExisting(skillSrc, skillDst); err != nil {
 					return count, fmt.Errorf("merge skill %s: %w", e.Name(), err)

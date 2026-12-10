@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -106,7 +107,8 @@ func (im importer) withLocalImportGuard(root string, cfg *config.Config, fn func
 	if err := guard.restore(); err != nil {
 		return errors.Join(runErr, err)
 	}
-	guard.printNote()
+	stdout, _ := im.streams()
+	guard.printNote(stdout)
 	if guard.nextSteps != nil {
 		guard.nextSteps(im)
 	}
@@ -117,8 +119,9 @@ func (im importer) withLocalImportGuard(root string, cfg *config.Config, fn func
 // before import writes any source files.
 func (im importer) newLocalImportGuard(root string, cfg *config.Config) (*localImportGuard, error) {
 	files := im.files
+	_, stderr := im.streams()
 	var local spec.Bundle
-	if layer, ok := resolveProjectUserLayer(root); ok {
+	if layer, ok := resolveProjectUserLayer(root, stderr); ok {
 		var err error
 		if local, err = spec.LoadLayeredWithAccess([]spec.Layer{layer}, files); err != nil {
 			return nil, fmt.Errorf("load %s: %w", defaultProjectUser, err)
@@ -130,7 +133,7 @@ func (im importer) newLocalImportGuard(root string, cfg *config.Config) (*localI
 	if len(cfg.Builtins) > 0 {
 		mapped := *cfg
 		mapped.Sources = im.importMappedSources(root, cfg.Sources)
-		layers, err := resolveLayersWithBuiltins(root, &mapped, im.builtins)
+		layers, err := resolveLayersWithBuiltins(root, &mapped, im.builtins, stderr)
 		if err != nil {
 			return nil, err
 		}
@@ -561,7 +564,7 @@ func specNamesOf(kind spec.Kind, base string, data []byte) []string {
 // printNote lists the local specs the import left out, the shared hooks
 // whose native handlers it skipped, and the merged kinds it kept as they
 // were, if any.
-func (g *localImportGuard) printNote() {
+func (g *localImportGuard) printNote(w io.Writer) {
 	if len(g.skipped) > 0 {
 		var local, bundled []string
 		for _, label := range slices.Sorted(maps.Keys(g.skipped)) {
@@ -572,16 +575,16 @@ func (g *localImportGuard) printNote() {
 			}
 		}
 		if len(local) > 0 {
-			_, _ = fmt.Fprintf(os.Stdout,
+			_, _ = fmt.Fprintf(w,
 				"  note: left %d local spec%s out of the shared source; edit them under %s/: %s\n",
 				len(local), english.Plural(len(local)), defaultProjectUser, strings.Join(local, ", "))
 		}
 		if len(bundled) > 0 {
-			_, _ = fmt.Fprintf(os.Stdout, "  note: left built-in specs out of the shared source: %s; create a project spec with the same name to customize one\n", strings.Join(bundled, ", "))
+			_, _ = fmt.Fprintf(w, "  note: left built-in specs out of the shared source: %s; create a project spec with the same name to customize one\n", strings.Join(bundled, ", "))
 		}
 	}
 	if len(g.synced) > 0 {
-		_, _ = fmt.Fprintf(os.Stdout,
+		_, _ = fmt.Fprintf(w,
 			"  note: skipped native hooks the shared hook specs already sync: %s. A hand edit to those native hooks is not imported; edit the spec instead.\n",
 			strings.Join(slices.Sorted(maps.Keys(g.synced)), ", "))
 	}
@@ -590,7 +593,7 @@ func (g *localImportGuard) printNote() {
 		for k := range g.kept {
 			kinds[mergedKinds[k]] = true
 		}
-		_, _ = fmt.Fprintf(os.Stdout,
+		_, _ = fmt.Fprintf(w,
 			"  note: kept the shared %s as they were; %s/ feeds the same native files, so import cannot tell its specs apart\n",
 			strings.Join(slices.Sorted(maps.Keys(kinds)), ", "), defaultProjectUser)
 	}

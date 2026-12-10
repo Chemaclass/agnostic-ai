@@ -60,9 +60,9 @@ func (im importer) noteNestedClaudeMainFiles(root string, files []importedNested
 // claude` did not read, as slash paths relative to root: the files a
 // skill or script may still use but no other tool receives. Files sync
 // wrote, hidden files, and Claude Code's runtime state are left out.
-func claudeFilesNotImported(root string, layout claudeLayout, mainSrc string, launchImported bool, access projectfs.Access) ([]string, error) {
+func (im importer) claudeFilesNotImported(root string, layout claudeLayout, mainSrc string, launchImported bool, access projectfs.Access) ([]string, error) {
 	base := filepath.Join(root, claudeDir)
-	if !projectfs.DirExists(base) {
+	if !im.dirExists(base) {
 		return nil, nil
 	}
 	synced := map[string]bool{}

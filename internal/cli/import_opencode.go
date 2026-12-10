@@ -181,7 +181,7 @@ func (im importer) importOpencodeMarkdownDir(root, dir, dstDir string) (int, err
 // `maxTurns`.
 func (im importer) importOpencodeAgents(root, dir, dstDir string) (int, error) {
 	src := filepath.Join(root, dir)
-	if !projectfs.DirExists(src) {
+	if !im.dirExists(src) {
 		return 0, nil
 	}
 	return im.importFlatMarkdownFilesAt(src, dstDir, reconciledAllSpecFields, func(data []byte, dst string) ([]byte, error) {

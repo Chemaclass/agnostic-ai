@@ -3,6 +3,7 @@ package projectfs
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -16,10 +17,16 @@ func FileExists(path string) bool {
 }
 
 func DirExists(path string) bool {
+	return DirExistsWarning(path, os.Stderr)
+}
+
+// DirExistsWarning is DirExists with a stat failure other than a missing
+// path reported to warnings.
+func DirExistsWarning(path string, warnings io.Writer) bool {
 	info, err := os.Stat(path)
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
-			fmt.Fprintf(os.Stderr, "! stat %s: %v\n", path, err)
+			_, _ = fmt.Fprintf(warnings, "! stat %s: %v\n", path, err)
 		}
 		return false
 	}
