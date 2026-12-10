@@ -54,9 +54,19 @@ type importRun struct {
 	summaries    *importSummaryHold
 	out          runOutput
 	requirements requirementOptions
+	nextSteps    *importNextSteps
 	// stdout and stderr take what the importers print outside the run's
 	// log. A run that holds its output points them at its hold.
 	stdout, stderr io.Writer
+}
+
+// nextSteps is the run's next steps value. Without one it reads as all
+// false, and what it records is dropped.
+func (im importer) nextSteps() *importNextSteps {
+	if im.run == nil || im.run.nextSteps == nil {
+		return &importNextSteps{}
+	}
+	return im.run.nextSteps
 }
 
 // streams returns where the importers print outside the run's log: the

@@ -54,7 +54,7 @@ func (im importer) importCodexAgents(root, dstDir string) (int, error) {
 	count := 0
 	seen := map[string]bool{}
 	claudePresent := im.claudeTreeExists(root)
-	tiers := importModelTiers(root)
+	tiers := im.importModelTiers(root)
 	for _, sub := range codexAgentDirs {
 		dir := filepath.Join(root, sub)
 		entries, err := os.ReadDir(dir)

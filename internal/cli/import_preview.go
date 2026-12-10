@@ -302,6 +302,11 @@ type importPreviewAccess struct {
 	builtins *builtinLayerResolver
 	run      *importRun
 	tree     *importTree
+	// nextSteps goes on each run a guarded import builds from the access.
+	nextSteps *importNextSteps
+	// packModes are the project's file modes, by project path, which the
+	// preview copy does not keep.
+	packModes map[string]fs.FileMode
 }
 
 func (a importPreviewAccess) importer() importer {
@@ -367,7 +372,7 @@ func runImportInCopy(run func(importPreviewAccess) error, prepare func(atomicfil
 		}
 		return rec, fmt.Errorf("copy project for preview: %w", err)
 	}
-	defer holdAppliedImportPreviewFiles(shadow, copied.files)()
+	copyRoot := shadow
 	// From here on the real command runs in the copy: no write may leave
 	// the temporary folder, whatever link it follows, and the builtins
 	// cache in the user's folder stays as it is.
@@ -384,8 +389,9 @@ func runImportInCopy(run func(importPreviewAccess) error, prepare func(atomicfil
 	if err != nil {
 		return rec, err
 	}
+	var realGit *gitquery.Query
 	if hasGit {
-		defer config.UseProjectGit(shadow, git)()
+		realGit = realGit.WithProjectGit(shadow, git)
 	}
 	// The copy is filled, so it takes the project's modes: what follows
 	// is the real run's work, and fails where the real run cannot write.
@@ -404,7 +410,7 @@ func runImportInCopy(run func(importPreviewAccess) error, prepare func(atomicfil
 		return rec, fmt.Errorf("getwd: %w", err)
 	}
 	shadow = sandbox
-	copies, err := copyImportAbsoluteSources(project, shadow, previewRoot, copied)
+	copies, err := copyImportAbsoluteSources(project, shadow, previewRoot, copied, realGit)
 	if err != nil {
 		return rec, err
 	}
@@ -431,7 +437,6 @@ func runImportInCopy(run func(importPreviewAccess) error, prepare func(atomicfil
 	}
 	// The real run writes its runtime lines into the root .gitignore
 	// before it loads, so Git answers with the one the copy holds.
-	var realGit *gitquery.Query
 	files := (projectfs.Access{Git: realGit.WithPlannedIgnore(shadow, project), Writer: writer}).
 		WithPreviewCopies(originals).
 		WithPreviewSourceCopies(sourceCopies).
@@ -440,12 +445,13 @@ func runImportInCopy(run func(importPreviewAccess) error, prepare func(atomicfil
 	// the original ignore decisions and skip those copies in walks.
 	tree.root, tree.nested, tree.links = sandbox, copied.nested, copied.links
 	access := importPreviewAccess{
-		project:  project,
-		shadow:   shadow,
-		builtins: builtinLayers,
-		planned:  files,
-		run:      &importRun{recorder: rec},
-		tree:     &tree,
+		project:   project,
+		shadow:    shadow,
+		builtins:  builtinLayers,
+		planned:   files,
+		run:       &importRun{recorder: rec},
+		tree:      &tree,
+		packModes: copied.modesBelow(copyRoot),
 	}
 
 	im := access.importer()
@@ -808,6 +814,18 @@ type previewCopy struct {
 	held map[string]string
 	// modes holds the project's modes the copy takes once it is filled.
 	modes *previewModes
+}
+
+func (c previewCopy) modesBelow(root string) map[string]fs.FileMode {
+	modes := map[string]fs.FileMode{}
+	for _, copies := range c.files {
+		for _, copy := range copies {
+			if rel, err := filepath.Rel(root, copy.path); err == nil {
+				modes[filepath.ToSlash(rel)] = copy.info.Mode().Perm()
+			}
+		}
+	}
+	return modes
 }
 
 // previewModes are copy folders and files with the mode of the project's

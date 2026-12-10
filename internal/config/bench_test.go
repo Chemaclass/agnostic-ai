@@ -6,6 +6,9 @@ import (
 	"testing"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 const benchConfig = `version: 1
@@ -101,9 +104,9 @@ func writeBenchConfig(b *testing.B, local bool) string {
 	return root
 }
 
-// BenchmarkLoad measures one config.Load. A project without a local file
-// asks Git for an inherited one; the benchmark answers for Git so it
-// times the config work, not a git process.
+// BenchmarkLoad measures one LoadWithAccess. A project without a local
+// file asks Git for an inherited one; the access answers for Git as a
+// preview does, so it times the config work, not a git process.
 func BenchmarkLoad(b *testing.B) {
 	for _, tc := range []struct {
 		name  string
@@ -111,13 +114,13 @@ func BenchmarkLoad(b *testing.B) {
 	}{{"base", false}, {"base+local", true}} {
 		b.Run(tc.name, func(b *testing.B) {
 			root := writeBenchConfig(b, tc.local)
-			b.Cleanup(UseProjectGit(root, ProjectGit{}))
-			if _, err := Load(root); err != nil {
+			access := projectfs.Access{Git: (*gitquery.Query)(nil).WithProjectGit(root, gitquery.ProjectGit{})}
+			if _, _, err := LoadWithAccess(root, access); err != nil {
 				b.Fatal(err)
 			}
 			b.ReportAllocs()
 			for b.Loop() {
-				if _, err := Load(root); err != nil {
+				if _, _, err := LoadWithAccess(root, access); err != nil {
 					b.Fatal(err)
 				}
 			}

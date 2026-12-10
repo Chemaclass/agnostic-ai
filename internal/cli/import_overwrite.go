@@ -600,7 +600,7 @@ func runGuardedImport(overwrite bool, remedy func(sources []string) string, run 
 		}
 		access.run = &importRun{
 			recorder: rec, transaction: txn, summaries: held.summaries,
-			out: held.output, requirements: requirements,
+			out: held.output, requirements: requirements, nextSteps: access.nextSteps,
 			stdout: held.stdout, stderr: held.stderr,
 		}
 		stopOnSignal := txn.rollbackOnSignal(held.release, stderr)

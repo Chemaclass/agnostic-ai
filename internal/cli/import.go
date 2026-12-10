@@ -161,10 +161,9 @@ func newImportCmd() *cobra.Command {
 // replaces an existing spec with different content, unless overwrite is
 // set (see runGuardedImport).
 func runImportArgs(args []string, overwrite bool, requirements requirementOptions, outputs ...runOutput) error {
-	importReportsNoChange = true
-	defer func() { importReportsNoChange = false }()
 	run := func(access importPreviewAccess) error { return importArgsWithAccess(args, access) }
-	return runGuardedImport(overwrite, func([]string) string { return importOverwriteRemedy(args) }, run, requirements, importPreviewAccess{}, selectOutput(outputs))
+	access := importPreviewAccess{nextSteps: &importNextSteps{reportsNoChange: true}}
+	return runGuardedImport(overwrite, func([]string) string { return importOverwriteRemedy(args) }, run, requirements, access, selectOutput(outputs))
 }
 
 // importArgs loads the project config from the working directory and

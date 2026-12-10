@@ -90,7 +90,7 @@ func newUseCmd() *cobra.Command {
 				return err
 			}
 			defer func() { _ = lock.Close() }()
-			appliedPacks, err := liveAppliedPackNames(".")
+			appliedPacks, err := liveAppliedPackNames(".", nil)
 			if err != nil {
 				return errors.Join(err, undoLock())
 			}
@@ -618,8 +618,7 @@ func importToolConfig(cfg *config.Config, tools []string, access importPreviewAc
 	if len(sources) == 0 {
 		return nil, nil
 	}
-	importNextStepsOff = true
-	defer func() { importNextStepsOff = false }()
+	access.nextSteps = &importNextSteps{off: true}
 	run := func(access importPreviewAccess) error {
 		im := access.importer().withImportTree(".")
 		return im.withImportViewGuard(".", access, func(im importer) error {
