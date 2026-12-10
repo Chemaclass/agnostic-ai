@@ -58,10 +58,7 @@ func TestSyncUser_GeminiTimeoutRecordedInSecondsIsReplaced(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !strings.Contains(string(data), "30000") {
-				t.Fatalf("%s holds no 30000:\n%s", path, data)
-			}
-			if err := os.WriteFile(path, []byte(strings.ReplaceAll(string(data), "30000", "30")), 0o644); err != nil {
+			if err := os.WriteFile(path, []byte(geminiTimeoutInSeconds(t, string(data))), 0o644); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -81,7 +78,11 @@ func TestSyncUser_GeminiTimeoutRecordedInSecondsIsReplaced(t *testing.T) {
 // v0.69.0 wrote no handler env and a timeout in seconds. A user who fixed
 // the timeout by hand is accepted, and the entry gains the target env.
 func TestSyncUser_UnsignalledGeminiHookFixedByHandIsAccepted(t *testing.T) {
-	home, source := userAgentTestHome(t)
+	home, _ := userAgentTestHome(t)
+	home = filepath.Join(home, "fixture30000")
+	source := filepath.Join(home, "source")
+	t.Setenv("HOME", home)
+	t.Setenv(envUserRoot, source)
 	writeFile(t, filepath.Join(source, "hooks", "guard.yaml"), userGeminiHook)
 	if _, _, err := runUserAgentTest("--only", "gemini"); err != nil {
 		t.Fatal(err)
@@ -95,7 +96,7 @@ func TestSyncUser_UnsignalledGeminiHookFixedByHandIsAccepted(t *testing.T) {
 		}
 		old := stripGeminiTargetEnv(t, string(data))
 		if path == state {
-			old = strings.ReplaceAll(old, "30000", "30")
+			old = geminiTimeoutInSeconds(t, old)
 		}
 		if err := os.WriteFile(path, []byte(old), 0o644); err != nil {
 			t.Fatal(err)
@@ -104,7 +105,15 @@ func TestSyncUser_UnsignalledGeminiHookFixedByHandIsAccepted(t *testing.T) {
 	if _, warnings, err := runUserAgentTest("--only", "gemini"); err != nil || warnings != "" {
 		t.Fatalf("err %v, warnings %q", err, warnings)
 	}
-	handler := firstUserHandler(t, readUserJSON(t, settings), "BeforeTool")
+	groups := readUserJSON(t, settings)["hooks"].(map[string]any)["BeforeTool"].([]any)
+	if len(groups) != 1 {
+		t.Fatalf("want one BeforeTool group, got %v", groups)
+	}
+	handlers := groups[0].(map[string]any)["hooks"].([]any)
+	if len(handlers) != 1 {
+		t.Fatalf("want one BeforeTool handler, got %v", handlers)
+	}
+	handler := handlers[0].(map[string]any)
 	if env, _ := handler["env"].(map[string]any); handler["timeout"] != float64(30000) || env["AGNOSTIC_AI_TARGET"] != "gemini" {
 		t.Errorf("handler = %v", handler)
 	}
@@ -139,4 +148,14 @@ func stripGeminiTargetEnv(t *testing.T, data string) string {
 		t.Fatalf("no target env in:\n%s", data)
 	}
 	return re.ReplaceAllString(data, "")
+}
+
+func geminiTimeoutInSeconds(t *testing.T, data string) string {
+	t.Helper()
+	re := regexp.MustCompile(`("timeout"\s*:\s*)30000([,}\s])`)
+	legacy := re.ReplaceAllString(data, "${1}30${2}")
+	if legacy == data {
+		t.Fatalf("no Gemini timeout of 30000 in:\n%s", data)
+	}
+	return legacy
 }
