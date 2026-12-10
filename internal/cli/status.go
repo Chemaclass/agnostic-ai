@@ -75,19 +75,19 @@ func newStatusCmd() *cobra.Command {
 
 // gatherStatus reads the state file once and hands that read to the
 // drift count and the last sync line.
-func gatherStatusWithRequirements(projectRoot string, requirements requirementOptions, outputs ...runOutput) (*statusResult, error) {
+func gatherStatusWithRequirements(projectRoot string, requirements requirementOptions, out runOutput) (*statusResult, error) {
 	ledger := readLedger(projectRoot)
 	ledger.warnNewer()
 	abs, err := filepath.Abs(projectRoot)
 	if err != nil {
 		return nil, err
 	}
-	cfg, b, err := loadProjectWithRequirements(projectRoot, requirements, outputs...)
+	cfg, b, err := loadProjectWithRequirements(projectRoot, requirements, out)
 	if err != nil {
 		return nil, err
 	}
 
-	driftFiles, allPaths, err := statusDrift(cfg, b, ledger, outputs...)
+	driftFiles, allPaths, err := statusDrift(cfg, b, ledger, out)
 	if err != nil {
 		return nil, err
 	}
@@ -113,14 +113,10 @@ func gatherStatusWithRequirements(projectRoot string, requirements requirementOp
 // drift reports it builds, and returns every path sync would write (for
 // the mtime fallback). It skips the checks that stop a sync, so status
 // still reports where `sync --check` fails for another reason.
-func statusDrift(cfg *config.Config, b spec.Bundle, ledger ledgerSnapshot, outputs ...runOutput) (driftFiles int, allPaths []string, err error) {
+func statusDrift(cfg *config.Config, b spec.Bundle, ledger ledgerSnapshot, out runOutput) (driftFiles int, allPaths []string, err error) {
 	// With no targets kept, sync writes nothing, so nothing can drift.
 	if noTargetsKept(cfg) {
 		return 0, nil, nil
-	}
-	out := selectOutput(outputs)
-	if out.Notes == adapters.DefaultNotes() {
-		out.Notes = adapters.NewNotes(adapters.SharedWarner(adapters.Warner()))
 	}
 	reports, err := collectUncheckedDrift(ledger, cfg, b, nil, nil, "", nil, out)
 	if err != nil {

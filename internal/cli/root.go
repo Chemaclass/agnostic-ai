@@ -51,7 +51,7 @@ func NewRootCmd(version string) *cobra.Command {
 	}
 	// Cobra's cmd.Print* writes to stderr until an output is set, which hid
 	// every report from a pipe.
-	standardOut, standardErr := os.Stdout, os.Stderr
+	standardOut := os.Stdout
 	root.SetOut(standardOut)
 
 	var quiet bool
@@ -96,7 +96,7 @@ func NewRootCmd(version string) *cobra.Command {
 		if quiet {
 			v = levelQuiet
 		}
-		cmd.SetContext(withCommandOutput(cmd.Context(), newRunOutput(cmd, v, standardOut, standardErr)))
+		cmd.SetContext(withCommandOutput(cmd.Context(), newRunOutput(cmd, v, standardOut)))
 		return nil
 	}
 

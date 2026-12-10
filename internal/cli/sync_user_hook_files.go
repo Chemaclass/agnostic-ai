@@ -17,22 +17,22 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-func addUserHookFiles(home, source, target string, g userTarget, hooks []spec.Entry, onUnsupported string, add func(string, []byte, fs.FileMode) error, collectors ...*adapters.Notes) error {
+func addUserHookFiles(home, source, target string, g userTarget, hooks []spec.Entry, onUnsupported string, add func(string, []byte, fs.FileMode) error, notes *adapters.Notes) error {
 	if target == "grok" {
-		return addUserGrokHookFiles(home, source, g, hooks, add, collectors...)
+		return addUserGrokHookFiles(home, source, g, hooks, add, notes)
 	}
 	if target == "cline" {
-		return addUserClineHookFiles(home, source, g, hooks, onUnsupported, add, collectors...)
+		return addUserClineHookFiles(home, source, g, hooks, onUnsupported, add, notes)
 	}
 	if target == "goose" {
-		return addUserGooseHookFiles(home, source, g, hooks, onUnsupported, add, collectors...)
+		return addUserGooseHookFiles(home, source, g, hooks, onUnsupported, add, notes)
 	}
 	if target != "kiro" {
 		return fmt.Errorf("%s: native user-level hook directory rendering is unsupported", target)
 	}
 	dir := g.path(home, g.hooksDir)
 	scriptsDir := g.path(home, g.hookScriptsDir)
-	if err := adapters.ReportHookProjectRoot(target, hooks, onUnsupported, true, collectors...); err != nil {
+	if err := adapters.ReportHookProjectRoot(target, hooks, onUnsupported, true, notes); err != nil {
 		return err
 	}
 	if wrapper, ok := adapters.PortableHookWrapperScript(hooks, target, scriptsDir); ok {
@@ -112,12 +112,12 @@ func addUserHookFiles(home, source, target string, g userTarget, hooks []spec.En
 	return nil
 }
 
-func addUserGooseHookFiles(home, source string, g userTarget, hooks []spec.Entry, onUnsupported string, add func(string, []byte, fs.FileMode) error, collectors ...*adapters.Notes) error {
+func addUserGooseHookFiles(home, source string, g userTarget, hooks []spec.Entry, onUnsupported string, add func(string, []byte, fs.FileMode) error, notes *adapters.Notes) error {
 	dir, scriptsDir := g.path(home, g.hooksDir), g.path(home, g.hookScriptsDir)
-	if err := adapters.ReportHookProjectRoot("goose", hooks, onUnsupported, true, collectors...); err != nil {
+	if err := adapters.ReportHookProjectRoot("goose", hooks, onUnsupported, true, notes); err != nil {
 		return err
 	}
-	body, err := goose.UserHooksFile(hooks, filepath.ToSlash(scriptsDir), collectors...)
+	body, err := goose.UserHooksFile(hooks, filepath.ToSlash(scriptsDir), notes)
 	if err != nil || body == nil {
 		return err
 	}
@@ -149,10 +149,10 @@ func addUserGooseHookFiles(home, source string, g userTarget, hooks []spec.Entry
 	return add(filepath.Join(dir, "hooks.json"), body, 0o644)
 }
 
-func addUserClineHookFiles(home, source string, g userTarget, hooks []spec.Entry, onUnsupported string, add func(string, []byte, fs.FileMode) error, collectors ...*adapters.Notes) error {
+func addUserClineHookFiles(home, source string, g userTarget, hooks []spec.Entry, onUnsupported string, add func(string, []byte, fs.FileMode) error, notes *adapters.Notes) error {
 	hooks = cline.UserSDKHooks(hooks, adapters.DiscardNotes)
 	dir, scriptsDir := g.path(home, g.hooksDir), g.path(home, g.hookScriptsDir)
-	if err := adapters.ReportHookProjectRoot("cline", hooks, onUnsupported, true, collectors...); err != nil {
+	if err := adapters.ReportHookProjectRoot("cline", hooks, onUnsupported, true, notes); err != nil {
 		return err
 	}
 	if wrapper, ok := adapters.PortableHookWrapperScript(hooks, "cline", scriptsDir); ok {
@@ -181,12 +181,12 @@ func addUserClineHookFiles(home, source string, g userTarget, hooks []spec.Entry
 	return nil
 }
 
-func addUserGrokHookFiles(home, source string, g userTarget, hooks []spec.Entry, add func(string, []byte, fs.FileMode) error, collectors ...*adapters.Notes) error {
+func addUserGrokHookFiles(home, source string, g userTarget, hooks []spec.Entry, add func(string, []byte, fs.FileMode) error, notes *adapters.Notes) error {
 	for _, hook := range hooks {
 		if err := spec.ValidateName(spec.KindHook, hook.Name); err != nil {
 			return fmt.Errorf("grok hook %s: %w", hook.Name, err)
 		}
-		if _, err := grok.HookFileInto(firstUserPlanNotes(collectors), hook); err != nil {
+		if _, err := grok.HookFileInto(notes, hook); err != nil {
 			return err
 		}
 	}
@@ -216,7 +216,7 @@ func addUserGrokHookFiles(home, source string, g userTarget, hooks []spec.Entry,
 		if len(commands) > 0 {
 			prepared.Meta["command"] = commands
 		}
-		raw, err := grok.HookFileInto(firstUserPlanNotes(collectors), prepared, filepath.ToSlash(scriptsDir))
+		raw, err := grok.HookFileInto(notes, prepared, filepath.ToSlash(scriptsDir))
 		if err != nil {
 			return err
 		}

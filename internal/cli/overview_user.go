@@ -169,7 +169,7 @@ func userOverviewPath(source, path string) string {
 // sync does not support, or whose configuration root cannot be
 // resolved, is skipped, as a default sync skips it. Nothing is written:
 // the writes are planned in memory and compared.
-func userOverviewDriftFindings(scope checkScope, notes ...*adapters.Notes) (findings []overview.Finding, compared, skipped []string) {
+func userOverviewDriftFindings(scope checkScope, notes *adapters.Notes) (findings []overview.Finding, compared, skipped []string) {
 	home, err := userHomeDir()
 	if err != nil {
 		return nil, nil, scope.targets
@@ -178,7 +178,7 @@ func userOverviewDriftFindings(scope checkScope, notes ...*adapters.Notes) (find
 	if len(targets) == 0 {
 		return nil, nil, skipped
 	}
-	writes, err := planUserWrites(home, scope, targets, notes...)
+	writes, err := planUserWrites(home, scope, targets, notes)
 	if err != nil {
 		return nil, nil, append(skipped, targets...)
 	}
@@ -202,7 +202,7 @@ func userOverviewDriftFindings(scope checkScope, notes ...*adapters.Notes) (find
 // planUserWrites builds the files a default sync --scope user would write
 // for targets, as runUserSync does before it writes, without the sync
 // ledger. It reads the user files sync would edit and writes none.
-func planUserWrites(home string, scope checkScope, targets []string, notes ...*adapters.Notes) ([]userWrite, error) {
+func planUserWrites(home string, scope checkScope, targets []string, notes *adapters.Notes) ([]userWrite, error) {
 	instructions, err := userInstructions(scope.source, scope.models, scope.bundle.Rules)
 	if err != nil {
 		return nil, err
@@ -215,7 +215,7 @@ func planUserWrites(home string, scope checkScope, targets []string, notes ...*a
 	if err != nil {
 		return nil, err
 	}
-	writes, _, err := buildUserWrites(home, scope.source, targets, instructions, scope.bundle, old, agentFailure(false, io.Discard), io.Discard, onUnsupported, notes...)
+	writes, _, err := buildUserWrites(home, scope.source, targets, instructions, scope.bundle, old, agentFailure(false, io.Discard), io.Discard, onUnsupported, notes)
 	return writes, err
 }
 

@@ -30,11 +30,7 @@ type syncDrops struct {
 
 // pendingSyncDrops returns the buffered capability warnings and coverage
 // notes, ordered by target, without clearing them.
-func pendingSyncDrops(collectors ...*adapters.Notes) syncDrops {
-	notes := adapters.DefaultNotes()
-	if len(collectors) > 0 {
-		notes = collectors[0]
-	}
+func pendingSyncDrops(notes *adapters.Notes) syncDrops {
 	return syncDrops{
 		Warnings: dropRecords(notes.PendingCapabilityWarnings()),
 		Notes:    dropRecords(notes.PendingCoverageNotes()),

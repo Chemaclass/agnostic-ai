@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -244,7 +245,7 @@ func TestNewNativeUserMCP_RejectsChangesSinceReadingFile(t *testing.T) {
 			path := g.mcpPath(home)
 			writeFile(t, path, `{"mcpServers":{"mine":{"command":"before"}}}`)
 			bundle := spec.Bundle{MCPs: []spec.Entry{{Name: "docs", Meta: map[string]any{"command": "echo"}}}}
-			plan := newUserPlan(home, source, runtime.GOOS, []string{target}, nil, bundle, userState{}, nil, io.Discard, "silent")
+			plan := newUserPlan(home, source, runtime.GOOS, []string{target}, nil, bundle, userState{}, nil, io.Discard, "silent", adapters.DiscardNotes)
 			plan.current = target
 			if err := plan.planMCP(target, g); err != nil {
 				t.Fatal(err)

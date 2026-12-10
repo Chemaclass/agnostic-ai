@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -364,7 +365,7 @@ func TestSyncUser_HooksWriteStopsWhenFileChangedAfterRead(t *testing.T) {
 			original := "{\"model\": \"x\"}\n"
 			writeFile(t, native, original)
 			bundle := spec.Bundle{Hooks: []spec.Entry{{Kind: spec.KindHook, Name: "start", Meta: map[string]any{"event": "SessionStart", "command": "echo hi", "x-cursor": map[string]any{"event": "sessionStart"}}}}}
-			writes, _, err := buildUserWrites(home, source, []string{target.name}, nil, bundle, userState{Version: userStateVersion}, nil, io.Discard, "")
+			writes, _, err := buildUserWrites(home, source, []string{target.name}, nil, bundle, userState{Version: userStateVersion}, nil, io.Discard, "", adapters.DiscardNotes)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -20,6 +21,9 @@ import (
 func execCLI(t *testing.T, args ...string) {
 	t.Helper()
 	root := NewRootCmd("test")
+	if warn := adapters.Warner(); warn != initialTestWarner {
+		root.SetErr(adapters.SharedWarner(warn))
+	}
 	root.SetArgs(args)
 	if err := root.Execute(); err != nil {
 		t.Fatalf("%v: %v", args, err)

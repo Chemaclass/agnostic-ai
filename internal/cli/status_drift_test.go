@@ -27,7 +27,7 @@ func staleSharedInstructionsProject(t *testing.T) {
 func TestStatus_CountsAStaleSharedInstructionsFile(t *testing.T) {
 	staleSharedInstructionsProject(t)
 
-	r, err := gatherStatus(".")
+	r, err := gatherStatusWithRequirements(".", requirementOptions{}, defaultOutput())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func TestStatus_DriftMatchesSyncCheckJSON(t *testing.T) {
 				paths[w.Path] = true
 			}
 
-			r, err := gatherStatus(".")
+			r, err := gatherStatusWithRequirements(".", requirementOptions{}, defaultOutput())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -156,7 +156,7 @@ func TestStatus_EmptyTargetsNeverSyncedShowsNoDrift(t *testing.T) {
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: []\n")
 	writeFile(t, ".agnostic-ai/rules/first.md", "---\ndescription: First\n---\nFirst rule.\n")
 
-	r, err := gatherStatus(".")
+	r, err := gatherStatusWithRequirements(".", requirementOptions{}, defaultOutput())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +175,7 @@ func TestStatus_ReportsOnAProjectWhoseHookEventSyncRefuses(t *testing.T) {
 	if _, err := runCLI(t, "sync", "--check"); err == nil {
 		t.Fatal("sync --check accepted the misspelled hook event; the test needs a spec sync refuses")
 	}
-	if _, err := gatherStatus("."); err != nil {
+	if _, err := gatherStatusWithRequirements(".", requirementOptions{}, defaultOutput()); err != nil {
 		t.Errorf("status failed on a project sync refuses: %v", err)
 	}
 }

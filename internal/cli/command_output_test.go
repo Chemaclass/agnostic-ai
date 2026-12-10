@@ -123,7 +123,7 @@ func TestExecute_QuietServeAndVerboseSyncKeepTheirOutput(t *testing.T) {
 	}
 }
 
-func TestExecute_HonorsTheWarningDefaultAndExplicitWriter(t *testing.T) {
+func TestExecute_WarningsUseCommandStderr(t *testing.T) {
 	previous := adapters.Warner()
 	t.Cleanup(func() { adapters.SetWarner(previous) })
 	adapters.SetWarner(io.Discard)
@@ -143,8 +143,8 @@ func TestExecute_HonorsTheWarningDefaultAndExplicitWriter(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got := captureStderr(t, func() { run(nil) }); got != "" {
-		t.Errorf("default writer should discard the warning, got %q", got)
+	if got := captureStderr(t, func() { run(nil) }); got != "test warning\n" {
+		t.Errorf("default stderr = %q, want the warning", got)
 	}
 	var explicit bytes.Buffer
 	run(&explicit)
@@ -211,6 +211,8 @@ func TestUseDryRun_ReportsAdapterWarnings(t *testing.T) {
 	warningAdapterOnPath(t, "acme")
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [acme]\n")
 
+	var legacy, later bytes.Buffer
+	keepWarner(t, &legacy)
 	var warnings string
 	var err error
 	captureStdout(t, func() {
@@ -219,8 +221,14 @@ func TestUseDryRun_ReportsAdapterWarnings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(warnings, "! acme: heads up") {
-		t.Errorf("use --dry-run omitted the adapter warning: %q", warnings)
+	if got := strings.Count(warnings, "! acme: heads up"); got != 2 {
+		t.Errorf("use --dry-run reported %d adapter warnings, want two: %q", got, warnings)
+	}
+	if err := probeWarningRoot("later command warning", &later).Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if legacy.Len() != 0 || later.String() != "later command warning\n" {
+		t.Errorf("preview affected warning destinations: shared %q, later command %q", &legacy, &later)
 	}
 }
 

@@ -185,7 +185,7 @@ func TestSync_CodexGlobContextUnmanagedDestinationKeepsWholeRuleInline(t *testin
 	testutil.Chdir(t, t.TempDir())
 	silence(t)
 	captureLogOut(t)
-	notes := captureNotes(t)
+	var notes bytes.Buffer
 	for _, dir := range []string{".agnostic-ai/rules", "src/api"} {
 		if err := os.MkdirAll(dir, 0755); err != nil {
 			t.Fatal(err)
@@ -201,6 +201,7 @@ func TestSync_CodexGlobContextUnmanagedDestinationKeepsWholeRuleInline(t *testin
 		}
 	}
 	cmd := NewRootCmd("test")
+	cmd.SetErr(&notes)
 	cmd.SetArgs([]string{"sync"})
 	if err := cmd.Execute(); err != nil {
 		t.Fatal(err)
@@ -223,7 +224,7 @@ func TestSync_CodexGlobContextUnmanagedDestinationKeepsWholeRuleInline(t *testin
 		t.Errorf("mixed managed destinations were partially relocated: %v", err)
 	}
 	if !strings.Contains(notes.String(), "src/api/AGENTS.md is unmanaged") || !strings.Contains(notes.String(), "always loaded from AGENTS.md") {
-		t.Errorf("missing named unmanaged fallback note: %s", notes)
+		t.Errorf("missing named unmanaged fallback note: %s", &notes)
 	}
 	if err := os.WriteFile("agnostic-ai.yaml", []byte("version: 1\ntargets: [codex]\non-unsupported: error\nsync:\n  unmanaged: [src/api/AGENTS.md]\n"), 0644); err != nil {
 		t.Fatal(err)
