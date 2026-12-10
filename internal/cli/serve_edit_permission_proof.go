@@ -7,6 +7,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/overview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -162,7 +163,7 @@ func (h *editHandler) otherPermissionModes(file string) (map[string]string, erro
 		}
 		delete(modes, "")
 		modes[target] = "default"
-		if set := userPermissionSettings(target, f, others); len(set) > 0 {
+		if set := userPermissionSettings(target, f, others, adapters.DiscardNotes); len(set) > 0 {
 			modes[target], _ = set[0].value.(string)
 		}
 	}

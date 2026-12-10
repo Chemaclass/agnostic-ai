@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -79,7 +80,7 @@ func TestAddUserSkill_LinkedSourceCopiesNestedAsset(t *testing.T) {
 		func(path string, data []byte, _ fs.FileMode) error {
 			files[filepath.ToSlash(path)] = data
 			return nil
-		})
+		}, adapters.DiscardNotes)
 	if err != nil {
 		t.Fatal(err)
 	}

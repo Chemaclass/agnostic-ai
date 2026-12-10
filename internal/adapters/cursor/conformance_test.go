@@ -1,79 +1,36 @@
 package cursor
 
 import (
-	"io/fs"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
-	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
-	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
-// TestEmit_ProvenanceHeaderOnEveryEmittedFile is the cursor adapter's
-// header-coverage contract: every .mdc and .md file the adapter writes
-// must carry the agnostic-ai provenance marker. .cursor/mcp.json is
-// JSON-exempt.
-func TestEmit_ProvenanceHeaderOnEveryEmittedFile(t *testing.T) {
-	dir := testutil.TempCwd(t)
-	cfg := &config.Config{
-		Outputs: map[string]config.Output{
-			"cursor": {CommandsDir: ".cursor/commands"},
+func TestEmit_Conformance(t *testing.T) {
+	adaptertest.RunConformance(t, adaptertest.Conformance{
+		Adapter: New(),
+		Bundle:  kitSinkBundle(),
+		Config: &config.Config{
+			Outputs: map[string]config.Output{
+				"cursor": {CommandsDir: ".cursor/commands"},
+			},
 		},
-	}
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), cfg, false); err != nil {
-		t.Fatalf("emit: %v", err)
-	}
-
-	jsonExempt := func(p string) bool { return strings.HasSuffix(p, ".json") }
-
-	var checked int
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if d.IsDir() {
-			return nil
-		}
-		rel, err := filepath.Rel(dir, path)
-		if err != nil {
-			return err
-		}
-		if strings.HasPrefix(rel, ".agnostic-ai/") {
-			return nil
-		}
-		if jsonExempt(rel) {
-			info, err := d.Info()
-			if err != nil {
-				return err
-			}
-			if info.Size() == 0 {
-				t.Errorf("expected non-empty JSON output %s", rel)
-			}
-			return nil
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		if !header.Has(string(data)) {
-			t.Errorf("missing provenance header in %s:\n%s", rel, adaptertest.HeadFor(t, data))
-			return nil
-		}
-		checked++
-		return nil
+		ExpectedPaths: map[spec.Kind][]string{
+			spec.KindRule:        {".cursor/rules/r1.mdc", ".cursor/rules/r2.mdc", ".cursor/rules/r3.mdc"},
+			spec.KindAgent:       {".cursor/agents/alpha.md", ".cursor/agents/beta.md", ".cursor/agents/gamma.md"},
+			spec.KindCommand:     {".cursor/commands/deploy.md"},
+			spec.KindSkill:       {".cursor/skills/uno/SKILL.md", ".cursor/skills/dos/SKILL.md", ".cursor/skills/tres/SKILL.md"},
+			spec.KindHook:        {".cursor/hooks.json"},
+			spec.KindMCP:         {".cursor/mcp.json"},
+			spec.KindReview:      {"BUGBOT.md", "backend/BUGBOT.md"},
+			spec.KindEnvironment: {".cursor/environment.json"},
+			spec.KindIgnore:      {".cursorignore"},
+			spec.KindSettings:    {".cursor/cli.json"},
+		},
+		HeaderlessSuffixes: []string{".json"},
 	})
-	if err != nil {
-		t.Fatalf("walk: %v", err)
-	}
-	if checked == 0 {
-		t.Fatalf("no header-bearing files inspected; kit-sink bundle likely emitted nothing")
-	}
 }
 
 func kitSinkBundle() spec.Bundle {

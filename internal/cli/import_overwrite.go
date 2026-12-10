@@ -283,7 +283,9 @@ func (im importer) replacesSpec(e *importPreviewEntry, specDirs []string, sums m
 		key == agnosticMainFile || !inSpecDir(e.path, specDirs) {
 		return false
 	}
-	e.drops = importDrops[specPathKey(im.importOriginalSourcePath(e.path))]
+	if rec := im.recorder(); rec != nil {
+		e.drops = rec.drops[specPathKey(im.importOriginalSourcePath(e.path))]
+	}
 	if !e.replaced && len(e.drops) == 0 {
 		return false
 	}
@@ -591,6 +593,7 @@ func runGuardedImport(overwrite bool, remedy func(sources []string) string, run 
 			defer func() {
 				outer.order = append(outer.order, rec.order...)
 				outer.writes = append(outer.writes, rec.writes...)
+				outer.drops = rec.drops
 			}()
 		}
 		access.run = &importRun{
@@ -599,6 +602,7 @@ func runGuardedImport(overwrite bool, remedy func(sources []string) string, run 
 		}
 		stopOnSignal := txn.rollbackOnSignal(held.release)
 		defer stopOnSignal()
+		guarded := access.importer()
 		runErr := run(access)
 		entries, err := txn.entries(rec)
 		if err != nil {
@@ -610,7 +614,7 @@ func runGuardedImport(overwrite bool, remedy func(sources []string) string, run 
 		}
 		var overwrites []importPreviewEntry
 		for _, e := range entries {
-			if im.replacesSpec(&e, specDirs, sums) {
+			if guarded.replacesSpec(&e, specDirs, sums) {
 				overwrites = append(overwrites, e)
 			}
 		}

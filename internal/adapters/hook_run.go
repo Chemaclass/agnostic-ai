@@ -4,7 +4,6 @@ import (
 	"maps"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claude"
-	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/hookrun"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -16,11 +15,7 @@ import (
 // sources, when given, are the project's hook specs: the Claude Code
 // copy of a portable hook exits under Cursor only when Cursor's hooks
 // file holds its own copy, which needs the spec h came from.
-func HookHandlers(cfg *config.Config, target string, h spec.Entry, sources ...spec.Entry) ([]hookrun.Handler, error) {
-	return hookHandlers(nil, cfg, target, h, sources...)
-}
-
-func hookHandlers(notes *emit.Notes, cfg *config.Config, target string, h spec.Entry, sources ...spec.Entry) ([]hookrun.Handler, error) {
+func HookHandlers(notes *Notes, cfg *config.Config, target string, h spec.Entry, sources ...spec.Entry) ([]hookrun.Handler, error) {
 	h = notes.TargetHook(target, h)
 	adapter, _ := Get(target)
 	if runner, ok := adapter.(HookRunHandlerProvider); ok {
@@ -54,7 +49,7 @@ func SyncedHookCommands(cfg *config.Config, target string, h spec.Entry) ([]stri
 		h.Meta = maps.Clone(h.Meta)
 		delete(h.Meta, "disabled")
 	}
-	handlers, err := hookHandlers(emit.DiscardNotes, cfg, target, h)
+	handlers, err := HookHandlers(DiscardNotes, cfg, target, h)
 	if err != nil {
 		return nil, false
 	}

@@ -305,6 +305,8 @@ func (s *shell) runUpdate() {
 	case status.State == updateIdle || status.State == updateFailed:
 		if s.appCommands.begin(func() { s.appCommands.check(context.Background(), true) }) {
 			s.comeBackOpenedOn(eventPanelShown)
+		} else {
+			s.appCommands.inform("Check for updates", busyNotice)
 		}
 	}
 }
@@ -420,6 +422,10 @@ func (c *appCommands) setStatus(status updateStatus) {
 	}
 }
 
+// busyNotice answers a native entry that found the busy lock held. The
+// entries stay enabled while an automatic check or an install holds it.
+const busyNotice = "An update check or an install is running. Try again in a moment."
+
 // begin runs work in the background unless a check, an update or an install runs.
 func (c *appCommands) begin(work func()) bool {
 	if !c.busy.TryLock() {
@@ -434,6 +440,7 @@ func (c *appCommands) begin(work func()) bool {
 
 func (c *appCommands) installCommand() {
 	if !c.busy.TryLock() {
+		c.inform("Command line tool", busyNotice)
 		return
 	}
 	defer c.busy.Unlock()
@@ -680,18 +687,34 @@ func packageManagerPath(path string) string {
 	return strings.Join(folders, string(os.PathListSeparator))
 }
 
+// updateCheckEvery is wall-clock time. Go's timers run on a clock that
+// stops while a Mac sleeps, so a daily timer would wait for a day awake.
+const updateCheckEvery = 24 * time.Hour
+
 func (c *appCommands) watchUpdates(ctx context.Context) {
 	if c == nil {
 		return
 	}
-	c.checkUpdates(ctx)
-	ticker := time.NewTicker(24 * time.Hour)
+	ticker := time.NewTicker(time.Hour)
 	defer ticker.Stop()
+	c.watchUpdatesOn(ctx, ticker.C, time.Now)
+}
+
+// watchUpdatesOn checks at once and then on the first tick a day after the
+// last check. A clock set back counts as due.
+func (c *appCommands) watchUpdatesOn(ctx context.Context, ticks <-chan time.Time, now func() time.Time) {
+	last := now().Round(0)
+	c.checkUpdates(ctx)
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
+		case <-ticks:
+			at := now().Round(0)
+			if since := at.Sub(last); since >= 0 && since < updateCheckEvery {
+				continue
+			}
+			last = at
 			c.checkUpdates(ctx)
 		}
 	}

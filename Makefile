@@ -42,7 +42,7 @@ companion-run: companion build
 	AGNOSTIC_AI_BIN="$(CURDIR)/$(BIN)" ./bin/agnostic-companion
 
 companion-test:
-	cd companion && go vet . && go test . && node --test tests/*.test.js
+	cd companion && go vet . && go test -race . && node --test tests/*.test.js
 
 # The real companion pages in a browser, with fixture data and a reload on
 # each edit under companion/frontend. No Wails, server or credentials.
@@ -50,8 +50,10 @@ companion-preview:
 	node companion/dev/preview.mjs
 
 # The panel's interaction tests in headless Chromium, against the preview.
+# npm writes node_modules/.package-lock.json at each install; a newer lock
+# file means the modules are stale. E2E_ARGS='-g "name"' runs one test.
 companion-e2e:
-	cd ui && npm ci && { test -n "$$E2E_CHROMIUM_PATH" || npx playwright install chromium; } && npx playwright test --config playwright.companion.config.ts
+	cd ui && { { test -f node_modules/.package-lock.json && test ! package-lock.json -nt node_modules/.package-lock.json; } || npm ci; } && { test -n "$$E2E_CHROMIUM_PATH" || npx playwright install chromium; } && npx playwright test --config playwright.companion.config.ts $(E2E_ARGS)
 
 # The companion pages against the companion's own Go handlers and a real
 # agnostic-ai serve, in a throwaway home. Needs sqlite3, node and ui/node_modules.

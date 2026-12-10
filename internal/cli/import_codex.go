@@ -481,7 +481,7 @@ func (im importer) writeCodexRule(dstDir, name, description, globs, body, source
 // with no scope, since the rule was not read from a nested file.
 func (im importer) writeCodexRuleGlobs(dstDir, name, description, globs string, inlineGlobs []string, body, source string, handWritten bool) error {
 	path := filepath.Join(dstDir, name+".md")
-	if importLocal.leaves(path) {
+	if im.guardScope().local.leaves(path) {
 		return nil
 	}
 
