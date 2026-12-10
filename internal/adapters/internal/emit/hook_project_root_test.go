@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -69,19 +70,17 @@ func TestReportHookProjectRoot_NamesUnsupportedHookAndHonorsPolicy(t *testing.T)
 	hook := spec.Entry{Kind: spec.KindHook, Name: "guard", Path: ".agnostic-ai/hooks/guard.yaml", Meta: map[string]any{"command": `"${CLAUDE_PROJECT_DIR:-/tmp}/guard.sh"`}}
 	b := spec.NewBundle([]spec.Entry{hook})
 	c := Capabilities{Target: "codex", Supports: []spec.Kind{spec.KindHook}}
-	ResetCoverageNotes()
-	t.Cleanup(ResetCoverageNotes)
-	out := swapWarnerForNotes(t)
-	if err := ReportUnsupported(c, b, "warn"); err != nil {
+	notes, out := newTestNotes()
+	if err := ReportUnsupported(c, b, "warn", NewSession(notes)); err != nil {
 		t.Fatal(err)
 	}
-	FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	for _, want := range []string{"guard", "CLAUDE_PROJECT_DIR", "codex"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("note misses %s: %s", want, out.String())
 		}
 	}
-	if err := ReportUnsupported(c, b, "error"); err == nil || !strings.Contains(err.Error(), "guard") {
+	if err := ReportUnsupported(c, b, "error", NewSession(notes)); err == nil || !strings.Contains(err.Error(), "guard") {
 		t.Errorf("error=%v, want named unsupported hook", err)
 	}
 }
@@ -94,14 +93,15 @@ func TestReportHookProjectRoot_NoGitAndExecArgsHonorPolicy(t *testing.T) {
 		{"command": `"$(printf %s "$CLAUDE_PROJECT_DIR")/guard.sh"`},
 	} {
 		hook := spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: meta}
-		if err := ReportHookProjectRoot("codex", []spec.Entry{hook}, "error", false); err == nil || !strings.Contains(err.Error(), "guard") {
+		notes := NewNotes(io.Discard)
+		if err := notes.ReportHookProjectRoot("codex", []spec.Entry{hook}, "error", false); err == nil || !strings.Contains(err.Error(), "guard") {
 			t.Errorf("meta=%v error=%v, want named hook error", meta, err)
 		}
-		ResetCoverageNotes()
-		if err := ReportHookProjectRoot("codex", []spec.Entry{hook}, "silent", false); err != nil {
+		notes.ResetCoverageNotes()
+		if err := notes.ReportHookProjectRoot("codex", []spec.Entry{hook}, "silent", false); err != nil {
 			t.Error(err)
 		}
-		if PendingCoverageNotesCount() != 0 {
+		if notes.PendingCoverageNotesCount() != 0 {
 			t.Error("silent root check buffered a note")
 		}
 	}
@@ -138,21 +138,19 @@ func TestReportHookProjectRoot_WindowsOverrideAndLengthHonorPolicy(t *testing.T)
 	} {
 		hook := spec.Entry{Kind: spec.KindHook, Name: "guard", Path: "hooks/guard.yaml", Meta: meta}
 		for _, userLevel := range []bool{false, true} {
-			ResetCoverageNotes()
-			out := swapWarnerForNotes(t)
-			if err := ReportHookProjectRoot("codex", []spec.Entry{hook}, "warn", userLevel); err != nil {
+			notes, out := newTestNotes()
+			if err := notes.ReportHookProjectRoot("codex", []spec.Entry{hook}, "warn", userLevel); err != nil {
 				t.Error(err)
 			}
-			FlushCoverageNotes()
+			notes.FlushCoverageNotes()
 			if !strings.Contains(out.String(), "guard") || !strings.Contains(out.String(), "CLAUDE_PROJECT_DIR") {
 				t.Errorf("missing named warning: %s", out.String())
 			}
-			if err := ReportHookProjectRoot("codex", []spec.Entry{hook}, "error", userLevel); err == nil || !strings.Contains(err.Error(), "guard") {
+			if err := notes.ReportHookProjectRoot("codex", []spec.Entry{hook}, "error", userLevel); err == nil || !strings.Contains(err.Error(), "guard") {
 				t.Errorf("meta=%v global=%v error=%v", meta, userLevel, err)
 			}
 		}
 	}
-	t.Cleanup(ResetCoverageNotes)
 }
 
 func TestReportHookProjectRoot_OtherVariableNamesStayUnreported(t *testing.T) {
@@ -160,19 +158,18 @@ func TestReportHookProjectRoot_OtherVariableNamesStayUnreported(t *testing.T) {
 	for _, command := range []string{`echo ${#CLAUDE_PROJECT_DIR_EXTRA}`, `echo ${!CLAUDE_PROJECT_DIR_EXTRA}`, `$env:CLAUDE_PROJECT_DIR_EXTRA/guard.ps1`} {
 		hook := spec.Entry{Kind: spec.KindHook, Name: "other-variable", Meta: map[string]any{"command": command}}
 		for _, userLevel := range []bool{false, true} {
-			ResetCoverageNotes()
-			if err := ReportHookProjectRoot("codex", []spec.Entry{hook}, "warn", userLevel); err != nil {
+			notes := NewNotes(io.Discard)
+			if err := notes.ReportHookProjectRoot("codex", []spec.Entry{hook}, "warn", userLevel); err != nil {
 				t.Error(err)
 			}
-			if PendingCoverageNotesCount() != 0 {
+			if notes.PendingCoverageNotesCount() != 0 {
 				t.Errorf("wrong variable got warning: %s", command)
 			}
-			if err := ReportHookProjectRoot("codex", []spec.Entry{hook}, "error", userLevel); err != nil {
+			if err := notes.ReportHookProjectRoot("codex", []spec.Entry{hook}, "error", userLevel); err != nil {
 				t.Errorf("wrong variable got error: %s: %v", command, err)
 			}
 		}
 	}
-	t.Cleanup(ResetCoverageNotes)
 }
 
 func TestReportHookProjectRoot_UserGeminiChecksRenderedTopLevelCommand(t *testing.T) {

@@ -16,10 +16,7 @@ import (
 // two objects a shape conflict (#976).
 func TestMergeSettingsCustomValue_MergesAnOrderedDocument(t *testing.T) {
 	var buf bytes.Buffer
-	restore := Warner()
-	SetWarner(&buf)
-	defer func() { SetWarner(restore) }()
-	ResetCoverageNotes()
+	notes := NewNotes(&buf)
 
 	managed := NewOrderedJSON()
 	if err := managed.Set("PreToolUse", []any{map[string]any{"matcher": "Bash"}}); err != nil {
@@ -33,8 +30,8 @@ func TestMergeSettingsCustomValue_MergesAnOrderedDocument(t *testing.T) {
 		"Stop":         []any{map[string]any{"matcher": "authored"}},
 	}
 
-	merged := MergeSettingsCustomValue("qoder", "hooks", managed, custom)
-	FlushCoverageNotes()
+	merged := notes.MergeSettingsCustomValue("qoder", "hooks", managed, custom)
+	notes.FlushCoverageNotes()
 
 	doc, ok := merged.(*OrderedJSON)
 	if !ok {
@@ -82,17 +79,14 @@ func TestMergeSettingsCustomValue_OrderedDocumentKeepsShellOperators(t *testing.
 // still says so.
 func TestMergeSettingsCustomValue_OrderedDocumentAgainstAListStillNotes(t *testing.T) {
 	var buf bytes.Buffer
-	restore := Warner()
-	SetWarner(&buf)
-	defer func() { SetWarner(restore) }()
-	ResetCoverageNotes()
+	notes := NewNotes(&buf)
 
 	managed := NewOrderedJSON()
 	if err := managed.Set("Stop", []any{"a"}); err != nil {
 		t.Fatal(err)
 	}
-	merged := MergeSettingsCustomValue("qoder", "hooks", managed, []any{"b"})
-	FlushCoverageNotes()
+	merged := notes.MergeSettingsCustomValue("qoder", "hooks", managed, []any{"b"})
+	notes.FlushCoverageNotes()
 
 	if !reflect.DeepEqual(merged, []any{"b"}) {
 		t.Errorf("merged = %#v, want the hatch value", merged)
@@ -107,18 +101,15 @@ func TestMergeSettingsCustomValue_OrderedDocumentAgainstAListStillNotes(t *testi
 // said so. It still cannot be honored, but it is no longer silent.
 func TestSettingsCustomObject_NotesAWrongShapedValue(t *testing.T) {
 	var buf bytes.Buffer
-	restore := Warner()
-	SetWarner(&buf)
-	defer func() { SetWarner(restore) }()
-	ResetCoverageNotes()
+	notes := NewNotes(&buf)
 
 	entry := settingsEntry("base", map[string]any{
 		"x-kilo": map[string]any{"permission": []any{"bash"}},
 	})
-	if value, ok := SettingsCustomObject(entry, "kilo", "permission"); ok || value != nil {
+	if value, ok := notes.SettingsCustomObject(entry, "kilo", "permission"); ok || value != nil {
 		t.Errorf("SettingsCustomObject = %#v, %v, want nil, false", value, ok)
 	}
-	FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 
 	note := buf.String()
 	for _, want := range []string{"x-kilo.permission", "kilo", "a list", "an object"} {
@@ -130,18 +121,15 @@ func TestSettingsCustomObject_NotesAWrongShapedValue(t *testing.T) {
 
 func TestSettingsCustomList_NotesAWrongShapedValue(t *testing.T) {
 	var buf bytes.Buffer
-	restore := Warner()
-	SetWarner(&buf)
-	defer func() { SetWarner(restore) }()
-	ResetCoverageNotes()
+	notes := NewNotes(&buf)
 
 	entry := settingsEntry("base", map[string]any{
 		"x-augment": map[string]any{"toolPermissions": map[string]any{"toolName": "terminal"}},
 	})
-	if value := SettingsCustomList(entry, "augment", "toolPermissions"); value != nil {
+	if value := notes.SettingsCustomList(entry, "augment", "toolPermissions"); value != nil {
 		t.Errorf("SettingsCustomList = %#v, want nil", value)
 	}
-	FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 
 	note := buf.String()
 	for _, want := range []string{"x-augment.toolPermissions", "augment", "an object", "a list"} {
@@ -155,10 +143,7 @@ func TestSettingsCustomList_NotesAWrongShapedValue(t *testing.T) {
 // commented-out hatch is not a mistake to report.
 func TestSettingsCustomAccessors_StayQuietWhenTheKeyIsAbsent(t *testing.T) {
 	var buf bytes.Buffer
-	restore := Warner()
-	SetWarner(&buf)
-	defer func() { SetWarner(restore) }()
-	ResetCoverageNotes()
+	notes := NewNotes(&buf)
 
 	entries := []spec.Entry{
 		settingsEntry("none", map[string]any{"x-kilo": map[string]any{"sandbox": true}}),
@@ -166,14 +151,14 @@ func TestSettingsCustomAccessors_StayQuietWhenTheKeyIsAbsent(t *testing.T) {
 		settingsEntry("noblock", map[string]any{"model": "m"}),
 	}
 	for _, entry := range entries {
-		if _, ok := SettingsCustomObject(entry, "kilo", "permission"); ok {
+		if _, ok := notes.SettingsCustomObject(entry, "kilo", "permission"); ok {
 			t.Errorf("%s: want the hatch to read as absent", entry.Name)
 		}
-		if got := SettingsCustomList(entry, "kilo", "permission"); got != nil {
+		if got := notes.SettingsCustomList(entry, "kilo", "permission"); got != nil {
 			t.Errorf("%s: want the hatch to read as absent, got %#v", entry.Name, got)
 		}
 	}
-	FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if note := buf.String(); note != "" {
 		t.Errorf("an absent hatch must not note, got: %s", note)
 	}

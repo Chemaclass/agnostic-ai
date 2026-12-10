@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"io"
 	"os"
 	"testing"
 
@@ -12,7 +13,7 @@ import (
 func TestWriteMergedYAML_RecordsValueSums(t *testing.T) {
 	testutil.TempCwd(t)
 	const path = "conf.yml"
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.StartDetailedRecording()
 	err := sess.WriteMergedYAML(path, HeaderBlock(FormatYAML)+"model: x\nread:\n    - a\n", []MergedKey{{Path: []string{"model"}}, {Path: []string{"read"}, Items: []string{"a"}}}, nil, false)
 	writes := sess.StopDetailedRecording()
@@ -122,7 +123,7 @@ func TestReleaseMergedYAML(t *testing.T) {
 			if err := os.WriteFile(path, []byte(tc.seed), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			result, _, err := NewSession().ReleaseMergedYAML(path, tc.keys(t), tc.created, false, false)
+			result, _, err := NewSession(NewNotes(io.Discard)).ReleaseMergedYAML(path, tc.keys(t), tc.created, false, false)
 			if err != nil {
 				t.Fatal(err)
 			}

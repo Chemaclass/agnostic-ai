@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -25,7 +26,7 @@ func TestRollback_LeavesOutputUntouchedWhenItsBackupFails(t *testing.T) {
 			if err := os.Mkdir(path+".bak", 0o755); err != nil {
 				t.Fatal(err)
 			}
-			sess := NewSession()
+			sess := NewSession(NewNotes(io.Discard))
 			sess.SetBackup(true)
 			sess.StartTransaction()
 			if action == "detailed write" {
@@ -56,7 +57,7 @@ func TestRollback_LeavesOutputUntouchedWhenItsBackupFails(t *testing.T) {
 
 func TestWriteFile_BackupCreatesBakWhenContentDiffers(t *testing.T) {
 	t.Parallel()
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	dir := t.TempDir()
 	path := filepath.Join(dir, "CLAUDE.md")
 	if err := os.WriteFile(path, []byte("old"), 0o644); err != nil {
@@ -86,7 +87,7 @@ func TestWriteFile_BackupCreatesBakWhenContentDiffers(t *testing.T) {
 
 func TestWriteFile_BackupSkippedWhenContentEqual(t *testing.T) {
 	t.Parallel()
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	dir := t.TempDir()
 	path := filepath.Join(dir, "CLAUDE.md")
 	// File on disk already ends with normalized trailing newline so the
@@ -107,7 +108,7 @@ func TestWriteFile_BackupSkippedWhenContentEqual(t *testing.T) {
 
 func TestWriteFile_BackupSkippedForNewFile(t *testing.T) {
 	t.Parallel()
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	dir := t.TempDir()
 	path := filepath.Join(dir, "fresh.md")
 	sess.SetBackup(true)
@@ -123,7 +124,7 @@ func TestWriteFile_BackupSkippedForNewFile(t *testing.T) {
 
 func TestWriteFile_BackupOffByDefault(t *testing.T) {
 	t.Parallel()
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	dir := t.TempDir()
 	path := filepath.Join(dir, "CLAUDE.md")
 	if err := os.WriteFile(path, []byte("old"), 0o644); err != nil {
@@ -142,7 +143,7 @@ func TestWriteFile_BackupKeepsTheSourceMode(t *testing.T) {
 		t.Skip("Windows has no POSIX permission bits")
 	}
 	t.Parallel()
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	path := filepath.Join(t.TempDir(), ".mcp.json")
 	if err := os.WriteFile(path, []byte(`{"token":"secret"}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -160,7 +161,7 @@ func TestRemoveCopy_BackupKeepsTheSourceMode(t *testing.T) {
 		t.Skip("Windows has no POSIX permission bits")
 	}
 	t.Parallel()
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	path := filepath.Join(t.TempDir(), "notes.md")
 	if err := os.WriteFile(path, []byte("private"), 0o600); err != nil {
 		t.Fatal(err)
@@ -189,7 +190,7 @@ func TestWriteFile_BackupNarrowsAnEarlierWideBackup(t *testing.T) {
 		t.Skip("Windows has no POSIX permission bits")
 	}
 	t.Parallel()
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	path := filepath.Join(t.TempDir(), ".mcp.json")
 	if err := os.WriteFile(path, []byte(`{"token":"secret"}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -210,7 +211,7 @@ func TestWriteFile_BackupRefusesALinkedBackup(t *testing.T) {
 		t.Skip("symlinks need privileges on Windows")
 	}
 	t.Parallel()
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	dir := t.TempDir()
 	path := filepath.Join(dir, "CLAUDE.md")
 	outside := filepath.Join(dir, "outside.txt")
@@ -244,7 +245,7 @@ func TestWriteFile_BackupKeepsAnEarlierBackupOverAnUnchangedOutput(t *testing.T)
 		path := filepath.Join(dir, "rule.md")
 		testutil.WriteFile(t, path, "v2")
 		testutil.WriteFile(t, path+".bak", "v1\nhand edit\n")
-		sess := NewSession()
+		sess := NewSession(NewNotes(io.Discard))
 		sess.BackUpEditsSince(map[string]string{path: ContentSum("v2")})
 		sess.SetBackup(true)
 		if detailed {

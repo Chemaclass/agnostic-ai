@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"io"
 	"path/filepath"
 	"testing"
 )
@@ -8,7 +9,7 @@ import (
 // A caller may name the folder with slashes or a trailing separator while
 // an adapter asks with filepath.Join, which uses backslashes on Windows.
 func TestSkillsDirWrittenByOthers_MatchesAnySpellingOfTheFolder(t *testing.T) {
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.SetSkillsDirWriters(map[string][]string{".agents/skills/": {"codex", "crush"}})
 
 	if !sess.SkillsDirWrittenByOthers(filepath.Join(".agents", "skills"), "crush") {

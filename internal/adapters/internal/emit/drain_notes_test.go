@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"io"
 	"reflect"
 	"testing"
 
@@ -8,21 +9,19 @@ import (
 )
 
 func TestDrainNotes_ReturnsEveryBufferedShapeAndClears(t *testing.T) {
-	buf := swapWarnerForNotes(t)
-	ResetCapabilityWarnings()
-	t.Cleanup(ResetCapabilityWarnings)
+	notes, buf := newTestNotes()
 
 	caps := Capabilities{Target: "zed", Supports: []spec.Kind{spec.KindRule}}
 	b := spec.Bundle{Hooks: []spec.Entry{{Kind: spec.KindHook, Name: "h"}}}
-	if err := ReportUnsupported(caps, b, OnUnsupportedWarn); err != nil {
+	if err := ReportUnsupported(caps, b, OnUnsupportedWarn, NewSession(notes)); err != nil {
 		t.Fatal(err)
 	}
-	NoteCoverageGap("aider", spec.KindAgent, 1, "outputs.aider.rules-file")
-	NoteFieldNoOp("cursor", spec.KindAgent, "tools", 1, "no tools field")
-	NoteSurfaceGap("cline", spec.KindAgent, 1, "the Cline VS Code extension", "CLI only")
-	NoteProject("project-wide text")
+	notes.CoverageGap("aider", spec.KindAgent, 1, "outputs.aider.rules-file")
+	notes.FieldNoOp("cursor", spec.KindAgent, "tools", 1, "no tools field")
+	notes.SurfaceGap("cline", spec.KindAgent, 1, "the Cline VS Code extension", "CLI only")
+	notes.Project("project-wide text")
 
-	got := DrainNotes()
+	got := notes.DrainNotes()
 	want := []Note{
 		{Shape: NoteUnsupportedKind, Target: "zed", Kind: spec.KindHook},
 		{Shape: NoteGap, Target: "aider", Kind: spec.KindAgent, Reason: "outputs.aider.rules-file"},
@@ -32,11 +31,11 @@ func TestDrainNotes_ReturnsEveryBufferedShapeAndClears(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("DrainNotes() =\n%#v\nwant\n%#v", got, want)
 	}
-	if n := PendingCoverageNotesCount() + PendingCapabilityWarningsCount(); n != 0 {
+	if n := notes.PendingCoverageNotesCount() + notes.PendingCapabilityWarningsCount(); n != 0 {
 		t.Errorf("drain must clear every buffer, %d still pending", n)
 	}
-	FlushCoverageNotes()
-	FlushCapabilityWarnings()
+	notes.FlushCoverageNotes()
+	notes.FlushCapabilityWarnings()
 	if buf.Len() != 0 {
 		t.Errorf("drained notes must not print on a later flush: %q", buf)
 	}
@@ -64,41 +63,49 @@ func TestSetAsideNotes_DropsCaptureNotesAndRestoresTheRest(t *testing.T) {
 }
 
 func TestDrainNotes_EmptyBuffersReturnNil(t *testing.T) {
-	swapWarnerForNotes(t)
-	ResetCapabilityWarnings()
-	if got := DrainNotes(); got != nil {
+	notes := NewNotes(io.Discard)
+	if got := notes.DrainNotes(); got != nil {
 		t.Errorf("DrainNotes() = %#v, want nil", got)
 	}
 }
 
-func TestSkipNotes_RecordsNothingUntilRestored(t *testing.T) {
-	swapWarnerForNotes(t)
-	ResetCapabilityWarnings()
-	t.Cleanup(ResetCapabilityWarnings)
+func TestDiscardNotes_RecordNothing(t *testing.T) {
 	skill := spec.Entry{Kind: spec.KindSkill, Name: "s", Meta: map[string]any{"name": "s", "description": "d", "license": "MIT"}}
-	plain := SkillFieldCoverage{Markdown: func(spec.Entry) string { return "---\nname: s\ndescription: d\n---\nbody\n" }}
-	raise := func() {
-		NoteCoverageGap("aider", spec.KindAgent, 1, "outputs.aider.rules-file")
-		NoteFieldNoOp("cursor", spec.KindAgent, "tools", 1, "no tools field")
-		NoteSurfaceGap("cline", spec.KindAgent, 1, "the Cline VS Code extension", "CLI only")
-		NoteProject("project-wide text")
-		NoteDroppedSkillFields("cursor", []spec.Entry{skill}, plain)
-		NoteEntryOmitted("aider", spec.KindAgent, "a")
+	renders := 0
+	plain := SkillFieldCoverage{Markdown: func(spec.Entry) string {
+		renders++
+		return "---\nname: s\ndescription: d\n---\nbody\n"
+	}}
+	raise := func(notes *Notes) {
+		notes.CoverageGap("aider", spec.KindAgent, 1, "outputs.aider.rules-file")
+		notes.FieldNoOp("cursor", spec.KindAgent, "tools", 1, "no tools field")
+		notes.SurfaceGap("cline", spec.KindAgent, 1, "the Cline VS Code extension", "CLI only")
+		notes.Project("project-wide text")
+		notes.NoteDroppedSkillFields("cursor", []spec.Entry{skill}, plain)
+		notes.EntryOmitted("aider", spec.KindAgent, "a")
 	}
 
-	restore := SkipNotes()
-	raise()
-	if got := DrainNotes(); got != nil {
-		t.Errorf("skipped notes must not buffer, got %#v", got)
+	raise(DiscardNotes)
+	if renders != 0 {
+		t.Errorf("discarded notes rendered the skill %d times, want none", renders)
 	}
-	if !OmittedEntry("aider", spec.KindAgent, "a") {
-		t.Error("the record of omitted entries must still update while notes are skipped")
+	if got := DiscardNotes.DrainNotes(); got != nil {
+		t.Errorf("discarded notes must not buffer, got %#v", got)
+	}
+	if DiscardNotes.OmittedEntry("aider", spec.KindAgent, "a") {
+		t.Error("discarded notes must not record an omitted entry")
 	}
 
-	restore()
-	raise()
-	got := DrainNotes()
+	notes := NewNotes(io.Discard)
+	raise(notes)
+	if renders == 0 {
+		t.Error("recorded notes must render the skill to find dropped fields")
+	}
+	got := notes.DrainNotes()
 	if len(got) != 4 || got[2].Field != "license" {
-		t.Errorf("notes after restore = %#v, want the gap, both field no-ops, and the surface gap", got)
+		t.Errorf("recorded notes = %#v, want the gap, both field no-ops, and the surface gap", got)
+	}
+	if !notes.OmittedEntry("aider", spec.KindAgent, "a") {
+		t.Error("recorded notes must keep the omitted entry")
 	}
 }

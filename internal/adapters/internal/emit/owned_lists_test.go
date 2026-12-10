@@ -2,6 +2,7 @@ package emit
 
 import (
 	"encoding/json"
+	"io"
 	"reflect"
 	"testing"
 )
@@ -176,7 +177,7 @@ func TestMergeOwnedLists_KeepsASequentialGroupSyncRendersApart(t *testing.T) {
 }
 
 func TestWithoutUserItems_LeavesTheUserEntryAndKeepsSyncsOwn(t *testing.T) {
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.SetPriorLedger(PriorLedgerFuncs{Keys: func(string) []MergedKey {
 		return []MergedKey{{Path: []string{"permissions", "allow"}, Items: []string{ContentSum("Write(/ours/**)")}}}
 	}})
@@ -191,7 +192,7 @@ func TestWithoutUserItems_LeavesTheUserEntryAndKeepsSyncsOwn(t *testing.T) {
 func TestMergeOwnedLists_PriorClaimsStayWithTheirSession(t *testing.T) {
 	const path = "config.json"
 	keyPath := []string{"permissions"}
-	first, second := NewSession(), NewSession()
+	first, second := NewSession(NewNotes(io.Discard)), NewSession(NewNotes(io.Discard))
 	first.SetPriorLedger(PriorLedgerFuncs{Keys: func(string) []MergedKey {
 		return []MergedKey{{Path: []string{"permissions", "allow"}, Items: []string{ContentSum("first")}}}
 	}})
@@ -206,7 +207,7 @@ func TestMergeOwnedLists_PriorClaimsStayWithTheirSession(t *testing.T) {
 	}{
 		{name: "first claim", sess: first, want: []any{"second"}},
 		{name: "second claim", sess: second, want: []any{"first"}},
-		{name: "no ledger", sess: NewSession(), want: []any{"first", "second"}},
+		{name: "no ledger", sess: NewSession(NewNotes(io.Discard)), want: []any{"first", "second"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			merged, _ := tc.sess.MergeOwnedLists(path, keyPath, disk, nil)

@@ -438,6 +438,12 @@
   outline: none;
 }
 
+.conversations-usage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5em;
+}
+
 /* The first load: placeholder bars in the page's own boxes. */
 
 .conversations-skeleton-verdict {

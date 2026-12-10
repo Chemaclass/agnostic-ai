@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,9 +16,9 @@ func TestProjectAbs_KeepsRenderSessionsIndependent(t *testing.T) {
 	root := t.TempDir()
 	firstCopy, secondCopy := filepath.Join(root, "first-copy"), filepath.Join(root, "second-copy")
 	firstProject, secondProject := filepath.Join(root, "first-project"), filepath.Join(root, "second-project")
-	ordinary := NewSession()
-	first := NewSession()
-	second := NewSession()
+	ordinary := NewSession(NewNotes(io.Discard))
+	first := NewSession(NewNotes(io.Discard))
+	second := NewSession(NewNotes(io.Discard))
 	first.SetProjectFileAccess((projectfs.Access{}).WithRenderRoot(firstCopy, firstProject))
 	second.SetProjectFileAccess(first.ProjectFileAccess().WithRenderRoot(secondCopy, secondProject))
 
@@ -57,7 +58,7 @@ func TestProjectAbs_PreservesLexicalAndResolvedSpellings(t *testing.T) {
 		t.Fatal(err)
 	}
 	project := filepath.Join(root, "project-spelling")
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.SetProjectFileAccess((projectfs.Access{}).WithRenderRoot(copyAlias, project))
 
 	tail := filepath.Join("missing", "parent", "output.md")
@@ -75,7 +76,7 @@ func TestRewriteHookRoot_UsesThePreviewProjectsGitDirectory(t *testing.T) {
 	}
 	shadow := t.TempDir()
 	testutil.Chdir(t, shadow)
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.SetProjectFileAccess((projectfs.Access{}).WithRenderRoot(shadow, filepath.Join(worktree, "nested")))
 	command := `echo "${CLAUDE_PROJECT_DIR}/notes.md"`
 
@@ -86,7 +87,7 @@ func TestRewriteHookRoot_UsesThePreviewProjectsGitDirectory(t *testing.T) {
 	if got := sess.RewriteWindowsHookRoot(command, "codex"); got != want {
 		t.Errorf("PowerShell hook = %q, want %q", got, want)
 	}
-	if got := NewSession().RewriteHookPath(command, "codex"); strings.Contains(got, "/nested/") {
+	if got := NewSession(NewNotes(io.Discard)).RewriteHookPath(command, "codex"); strings.Contains(got, "/nested/") {
 		t.Errorf("ordinary hook names the other project's folder: %q", got)
 	}
 	hook := spec.Entry{Kind: spec.KindHook, Name: "preview", Meta: map[string]any{

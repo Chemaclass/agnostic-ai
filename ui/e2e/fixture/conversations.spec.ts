@@ -172,7 +172,7 @@ test.describe('conversations', () => {
     await expect(page.getByRole('region', { name: /^Needs you/ }).getByRole('heading', { level: 3 })).toHaveText(['Plan the sync --scope user dry run', 'Speed up the sqlite reader'])
 
     const working = row(page, 'Add a Conversations page to the local UI')
-    await expect(working.locator('.conversation-meta')).toHaveText('Claude Code, TerminalOpus 5.5 · highModel claude-opus-5-5, high effortagnostic-aimotechfr/conversations-tab6 min ago')
+    await expect(working.locator('.conversation-meta')).toHaveText('Claude Code, TerminalOpus 5.5 · highModel claude-opus-5-5, high effortagnostic-aimotechfr/conversations-tab6 min ago12.4M tokens. Tokens since midnight: 5,000 new input, 11,200,000 read from cache, 1,100,000 written to cache, 95,000 output.')
     await expect(working.locator('.conversation-model')).toHaveAttribute('title', 'Model claude-opus-5-5, high effort')
     await expect(working.locator('.conversation-model-label')).toHaveText('Opus 5.5')
     await expect(working.locator('.conversation-model > [aria-hidden="true"]')).toHaveText('Opus 5.5 · high')
@@ -1166,6 +1166,30 @@ test.describe('conversations by week', () => {
     await expect(row(page, chat.title)).not.toHaveClass(/is-live/)
     await page.clock.runFor(60_000)
     expect(mocks.views).toHaveLength(before + 3)
+  })
+
+  test('shows the tokens each session used today and the total, and none in a search', async ({ page }) => {
+    // The server sends no token figures for a search, as it sends no CPU figures.
+    const searched = structuredClone(conversations)
+    delete searched.tokensTodayTotal
+    delete searched.tokensSince
+    for (const chat of searched.conversations) delete chat.tokensToday
+    await mockServer(page, opened, (_before, params) => ({ json: params.get('q') ? searched : conversations }))
+    await page.goto('/')
+    const working = row(page, 'Add a Conversations page to the local UI')
+    await expect(working.locator('.conversation-tokens')).toHaveText('12.4M tokens. Tokens since midnight: 5,000 new input, 11,200,000 read from cache, 1,100,000 written to cache, 95,000 output.')
+    await expect(working.locator('.conversation-tokens .sr-only')).toHaveText('. Tokens since midnight: 5,000 new input, 11,200,000 read from cache, 1,100,000 written to cache, 95,000 output.')
+    await expect(working.locator('.conversation-tokens')).toHaveAttribute('title', 'Tokens since midnight: 5,000 new input, 11,200,000 read from cache, 1,100,000 written to cache, 95,000 output.')
+    await expect(row(page, 'Speed up the sqlite reader').locator('.conversation-tokens')).toHaveText('1.9M tokens. Tokens since midnight: 210,000 new input, 1,640,000 read from cache, 0 written to cache, 48,000 output.')
+    await expect(page.locator('.conversation-tokens')).toHaveCount(2)
+    const total = page.locator('.conversation-tokens-total')
+    await expect(total).toHaveText('15.5M tokens today. All Claude Code and Codex sessions since midnight: 220,000 new input, 13,900,000 read from cache, 1,180,000 written to cache, 160,000 output. Other tools record no tokens.')
+    await expect(total).toHaveAttribute('title', 'All Claude Code and Codex sessions since midnight: 220,000 new input, 13,900,000 read from cache, 1,180,000 written to cache, 160,000 output. Other tools record no tokens.')
+
+    await page.getByRole('searchbox', { name: 'Search conversations' }).fill('sqlite')
+    await expect(page.getByRole('heading', { level: 3 })).toHaveText(['Speed up the sqlite reader'])
+    await expect(page.locator('.conversation-tokens')).toHaveCount(0)
+    await expect(total).toHaveCount(0)
   })
 
   test('samples CPU every five seconds when offered and restores the ordinary refresh', async ({ page }) => {

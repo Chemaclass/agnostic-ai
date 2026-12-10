@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"sync"
@@ -125,7 +126,7 @@ func TestRemoveAgentsCompanion_WaitsForSiblingWrite(t *testing.T) {
 	// A parallel scoped writer has truncated AGENTS.md and started its header.
 	writeScoped(t, sibling, "<!-- ")
 	started, finished := make(chan struct{}), make(chan error, 1)
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.SetBackup(true)
 	go func() {
 		close(started)
@@ -206,7 +207,7 @@ func TestRemoveAgentsCompanion(t *testing.T) {
 			testutil.Chdir(t, t.TempDir())
 			writeScoped(t, "services/api/AGENTS.md", c.agents)
 			writeScoped(t, "services/api/CLAUDE.md", c.claude)
-			sess := NewSession()
+			sess := NewSession(NewNotes(io.Discard))
 			if c.before != nil {
 				c.before(sess)
 			}
@@ -240,7 +241,7 @@ func TestRemoveAgentsCompanionWithConcurrentOwnershipRead(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
 	writeScoped(t, "services/api/AGENTS.md", HeaderBlock(FormatMarkdown)+"\nUse integer minor units.\n")
 	writeScoped(t, "services/api/CLAUDE.md", "@AGENTS.md\n")
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.SetBackup(true)
 	ownershipReads.Lock()
 	done := make(chan error, 1)

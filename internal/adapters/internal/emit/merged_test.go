@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,7 +19,7 @@ func TestMergedDocument_InlinesBuiltinSkillsWithoutCachePaths(t *testing.T) {
 		{Kind: spec.KindSkill, Name: "handoff", Layer: "builtin", Path: cachePath, Body: "# Handoff\n\n## Resume\nRead the handoff when asked.\n"},
 		{Kind: spec.KindSkill, Name: "custom", Layer: "project", Path: "skills/custom.md", Body: "Custom source body.\n"},
 	}}
-	if err := NewSession().MergedDocument(b, MergedOpts{OutFile: "CONVENTIONS.md", Title: "Conventions"}, false); err != nil {
+	if err := NewSession(NewNotes(io.Discard)).MergedDocument(b, MergedOpts{OutFile: "CONVENTIONS.md", Title: "Conventions"}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile("CONVENTIONS.md")
@@ -42,7 +43,7 @@ func TestMergedDocument_InlinesBuiltinSkillsWithoutCachePaths(t *testing.T) {
 
 func TestMergedDocument_SkipsWhenEmpty(t *testing.T) {
 	t.Parallel()
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	dir := t.TempDir()
 	path := filepath.Join(dir, "OUT.md")
 	if err := sess.MergedDocument(spec.Bundle{}, MergedOpts{
@@ -124,7 +125,7 @@ func TestWriteSection_RuleHeadingsPreserveFencedCode(t *testing.T) {
 
 func TestMergedDocument_WritesWhenNonEmpty(t *testing.T) {
 	t.Parallel()
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	dir := t.TempDir()
 	path := filepath.Join(dir, "OUT.md")
 	b := spec.Bundle{

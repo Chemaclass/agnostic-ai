@@ -4,6 +4,7 @@ package emit
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -42,7 +43,7 @@ func TestSessionWriteFile_RefusesAnOutputThatIsAPipe(t *testing.T) {
 		}
 	})
 	done := make(chan error, 1)
-	go func() { done <- NewSession().WriteFile(out, "text\n", false) }()
+	go func() { done <- NewSession(NewNotes(io.Discard)).WriteFile(out, "text\n", false) }()
 	select {
 	case err := <-done:
 		if !errors.Is(err, projectfs.ErrNotRegularFile) || !strings.Contains(err.Error(), out) {
