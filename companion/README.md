@@ -491,6 +491,12 @@ make companion-e2e-live   # the same pages against the companion's own Go handle
 
 CI runs Go vet, the Go tests, the page tests and the browser tests. It does not run `make companion-e2e-live`.
 
+`make companion-e2e` runs `npm ci` only when `ui/node_modules` is missing or older than `ui/package-lock.json`. To run one test, pass Playwright's arguments in `E2E_ARGS`:
+
+```sh
+make companion-e2e E2E_ARGS='-g "pins an unread chat"'
+```
+
 `make companion-e2e-live` builds the CLI and `e2elive_harness.go` (build tag `e2elive`), seeds a throwaway home in a new folder under the system temporary folder, runs the specs in `ui/e2e/companion-live/` in headless Chromium and stops everything it started by recorded PID. It takes about 2.5 minutes. It needs Go, Node.js, `sqlite3` and `ui/node_modules` (`cd ui && npm ci`). It was run on macOS only.
 
 The harness builds the shell, inbox and server as `main` does, without the Wails windows, and serves the pages over HTTP. It stubs the two windows, global shortcuts, start at login, the clipboard, the info dialog and the browser: a page the companion would open is written to `state/record.jsonl` in the run folder. The seed writes Claude Code transcripts and session files and Codex stores in the tools' formats; `sleep` processes stand in for their live sessions.
