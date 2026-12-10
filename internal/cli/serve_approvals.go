@@ -546,8 +546,7 @@ func newApprovalsReader() *approvalsReader {
 
 func approvalsActivated(tool, mode, home string) bool {
 	if mode == config.ApprovalsYolo {
-		cwd, _ := os.Getwd()
-		return approvalsToolStatusFor(tool, config.ApprovalDecision{Mode: mode}, defaultApprovalRouteTable(), cwd, os.Getenv).Effective == mode
+		return approvalsToolStatusFor(tool, config.ApprovalDecision{Mode: mode}, defaultApprovalRouteTable(), processRunEnv()).Effective == mode
 	}
 	if home == "" {
 		return false
@@ -750,7 +749,7 @@ func (h approvalsHandler) view(w http.ResponseWriter, r *http.Request) {
 // status is approvals status for the server's working directory, with
 // a review mode whose reviewer is not active read as ask.
 func (a *approvalsReader) status() (approvalsStatusOutput, error) {
-	status, err := readApprovalsStatus(os.Getwd, os.Getenv, defaultApprovalRouteTable(), io.Discard)
+	status, err := readApprovalsStatus(processRunEnv(), defaultApprovalRouteTable(), io.Discard)
 	if err != nil {
 		return status, err
 	}

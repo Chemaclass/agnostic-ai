@@ -69,26 +69,47 @@ func UserHooksPath() (string, error) {
 	return filepath.Join(home, "hooks.json"), nil
 }
 
+// UserHooksPathIn locates hooks.json from the caller's Codex and user homes.
+// Absolute inputs work independently of the process working directory.
+func UserHooksPathIn(configured, userHome string) (string, error) {
+	if configured == "" {
+		path := filepath.Join(userHome, ".codex", "hooks.json")
+		if filepath.IsAbs(path) {
+			return path, nil
+		}
+		return filepath.Abs(path)
+	}
+	home, err := configuredCodexHome(configured)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, "hooks.json"), nil
+}
+
 func codexHome() (string, error) {
 	if configured := os.Getenv("CODEX_HOME"); configured != "" {
-		info, err := os.Stat(configured)
-		if err != nil {
-			return "", fmt.Errorf("CODEX_HOME %s: %w", configured, err)
-		}
-		if !info.IsDir() {
-			return "", fmt.Errorf("CODEX_HOME %s: must be a directory", configured)
-		}
-		resolved, err := filepath.EvalSymlinks(configured)
-		if err != nil {
-			return "", fmt.Errorf("CODEX_HOME %s: %w", configured, err)
-		}
-		return filepath.Abs(resolved)
+		return configuredCodexHome(configured)
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", fmt.Errorf("codex user home: %w", err)
 	}
 	return filepath.Abs(filepath.Join(home, ".codex"))
+}
+
+func configuredCodexHome(configured string) (string, error) {
+	info, err := os.Stat(configured)
+	if err != nil {
+		return "", fmt.Errorf("CODEX_HOME %s: %w", configured, err)
+	}
+	if !info.IsDir() {
+		return "", fmt.Errorf("CODEX_HOME %s: must be a directory", configured)
+	}
+	resolved, err := filepath.EvalSymlinks(configured)
+	if err != nil {
+		return "", fmt.Errorf("CODEX_HOME %s: %w", configured, err)
+	}
+	return filepath.Abs(resolved)
 }
 
 func HookTrustFindings(path string, body []byte) ([]HookTrustFinding, error) {
@@ -101,9 +122,9 @@ func hookTrustFindings(sess *emit.Session, path string, body []byte) ([]HookTrus
 		return nil, err
 	}
 	configPath := filepath.Join(home, "config.toml")
-	data, err := os.ReadFile(configPath)
-	if err != nil && !os.IsNotExist(err) {
-		return nil, fmt.Errorf("%s: %w", configPath, err)
+	data, err := readHookTrustConfig(configPath)
+	if err != nil {
+		return nil, err
 	}
 	// Codex keys trust by the project's path, even from a preview copy.
 	absolute, err := sess.ProjectAbs(path)
@@ -119,7 +140,30 @@ func hookTrustFindings(sess *emit.Session, path string, body []byte) ([]HookTrus
 			absolute = filepath.Join(home, "hooks.json")
 		}
 	}
-	findings, err := HookTrustFindingsWithConfig(absolute, body, data)
+	return inspectHookTrustConfig(configPath, absolute, body, data)
+}
+
+// UserHookTrustFindings reads trust records beside hooks.json, whose
+// absolute path comes from UserHooksPathIn.
+func UserHookTrustFindings(path string, body []byte) ([]HookTrustFinding, error) {
+	configPath := filepath.Join(filepath.Dir(path), "config.toml")
+	data, err := readHookTrustConfig(configPath)
+	if err != nil {
+		return nil, err
+	}
+	return inspectHookTrustConfig(configPath, path, body, data)
+}
+
+func readHookTrustConfig(path string) ([]byte, error) {
+	data, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return data, nil
+}
+
+func inspectHookTrustConfig(configPath, path string, body, data []byte) ([]HookTrustFinding, error) {
+	findings, err := HookTrustFindingsWithConfig(path, body, data)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", configPath, err)
 	}
