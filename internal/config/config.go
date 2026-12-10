@@ -1189,6 +1189,13 @@ func configForDecode() *Config {
 	}
 }
 
+// NewWithDefaults constructs a project config for the selected targets.
+func NewWithDefaults(targets []string) *Config {
+	cfg := &Config{Version: SupportedVersion, Targets: targets}
+	cfg.applyDefaults()
+	return cfg
+}
+
 func (c *Config) applyDefaults() {
 	c.Sources.Agents = cmp.Or(c.Sources.Agents, defaultSource("agents"))
 	c.Sources.Skills = cmp.Or(c.Sources.Skills, defaultSource("skills"))
