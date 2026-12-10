@@ -103,7 +103,7 @@ func (im importer) writeHookSpecFile(dstDir, name string, doc map[string]any) er
 	if err := spec.ValidateName(spec.KindHook, name); err != nil {
 		return fmt.Errorf("import hook: %w", err)
 	}
-	raw, err := marshalImportedHook(doc)
+	raw, err := marshalImportedHook(doc, im.sourceScope().config)
 	if err != nil {
 		return fmt.Errorf("marshal hook %s: %w", name, err)
 	}
@@ -114,26 +114,22 @@ func (im importer) writeHookSpecFile(dstDir, name string, doc map[string]any) er
 	return nil
 }
 
-// importHookConfig is the config of the project the running import
-// writes into, or nil. Sequential use only, like importLocal.
-var importHookConfig *config.Config
-
 // marshalImportedHook marshals an imported hook spec with on: and match:
 // in place of event: and matcher: where the hooks-portable-events
 // migration would rewrite it: the portable form gives every configured
 // target the hook reaches the same native event and matcher. Elsewhere
 // it keeps the native names. The keys stay where the native ones sort,
 // so the file reads as import and migrate in a row would leave it.
-func marshalImportedHook(doc map[string]any) ([]byte, error) {
+func marshalImportedHook(doc map[string]any, cfg *config.Config) ([]byte, error) {
 	raw, err := yaml.Marshal(doc)
-	if err != nil || importHookConfig == nil {
+	if err != nil || cfg == nil {
 		return raw, err
 	}
 	h, err := spec.ParseYAMLBytes(spec.KindHook, raw)
 	if err != nil {
 		return raw, nil
 	}
-	form, reason := portableFormOf(h, hookMigrationTargets(importHookConfig, h))
+	form, reason := portableFormOf(h, hookMigrationTargets(cfg, h))
 	if reason != "" {
 		return raw, nil
 	}

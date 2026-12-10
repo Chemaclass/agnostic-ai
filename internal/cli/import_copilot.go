@@ -100,7 +100,7 @@ func (im importer) importFromCopilot(root string, src config.Sources, cfg *confi
 		return err
 	}
 	im.printImportSummary(importKindCounts{spec.KindRule: counts.rules, spec.KindAgent: counts.agents + agents + chatmodes, spec.KindSkill: counts.skills + skills, spec.KindCommand: commands, spec.KindHook: hooks, spec.KindMCP: mcps, spec.KindSettings: settings}, "")
-	noteImportedOnceDuplicates(root, "copilot", importHookConfig, im.output())
+	noteImportedOnceDuplicates(root, "copilot", cfg, im.output())
 	return nil
 }
 

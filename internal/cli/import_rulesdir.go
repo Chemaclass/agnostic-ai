@@ -267,7 +267,8 @@ var ruleContentKeys = []string{"name", "description", "globs", "alwaysApply"}
 // x-<source> that the native file still holds, so they go back there:
 // the rule content keeps only rule fields, and would otherwise lose them.
 func (im importer) withScopedRuleKeys(opts rulesDirImportOpts, meta map[string]any, dst string) rulesDirImportOpts {
-	if opts.NativeTarget != "" && opts.NativeTarget != importScopeTarget || importScopeTarget == "" {
+	target := im.sourceScope().target
+	if target == "" || opts.NativeTarget != "" && opts.NativeTarget != target {
 		return opts
 	}
 	existing, err := im.readRegular(dst)
@@ -275,14 +276,14 @@ func (im importer) withScopedRuleKeys(opts rulesDirImportOpts, meta map[string]a
 		return opts
 	}
 	have, _, _ := markdownSpecFrontmatter(existing)
-	custom, _ := have["x-"+importScopeTarget].(map[string]any)
+	custom, _ := have["x-"+target].(map[string]any)
 	keys := slices.Clone(opts.NativeKeys)
 	for _, k := range slices.Sorted(maps.Keys(custom)) {
 		if _, native := meta[k]; native && !slices.Contains(keys, k) && !slices.Contains(ruleContentKeys, k) {
 			keys = append(keys, k)
 		}
 	}
-	opts.NativeTarget, opts.NativeKeys = importScopeTarget, keys
+	opts.NativeTarget, opts.NativeKeys = target, keys
 	return opts
 }
 

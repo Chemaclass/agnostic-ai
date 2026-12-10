@@ -91,12 +91,13 @@ func (im importer) printImportSummary(counts importKindCounts, note string) {
 	}
 	// The importer's tally cannot tell new from unchanged, so this line
 	// counts everything it read.
-	line := importSummaryLine(counts, 0, importScopeTarget, note)
+	scope := im.sourceScope()
+	line := importSummaryLine(counts, 0, scope.target, note)
 	if im.run == nil || im.run.summaries == nil {
 		im.output().Summaryf("%s", line)
 		return
 	}
-	im.holdImportSummary(importScopeTarget, note, line, importHookConfig)
+	im.holdImportSummary(scope.target, note, line, scope.config)
 }
 
 // holdImportSummary keeps a line for source in the held output, to be

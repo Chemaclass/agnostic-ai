@@ -97,10 +97,9 @@ func TestImportFromClaude_SkipsRootAgentsMDWhenAPeerOwnsIt(t *testing.T) {
 		[]byte("# House rules\n\nRun make preflight.\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	setImportRunSources([]string{"claude", "codex"})
-	t.Cleanup(func() { setImportRunSources(nil) })
+	im := (importer{}).withSourceScope(importSourceScope{sources: []string{"claude", "codex"}})
 
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := im.importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 

@@ -88,12 +88,10 @@ func TestImportClaudeHooks_RerunUpdatesItsPortableSpec(t *testing.T) {
 	if err := os.MkdirAll(dst, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	prior := importHookConfig
-	importHookConfig = &config.Config{Targets: []string{"claude"}}
-	t.Cleanup(func() { importHookConfig = prior })
+	im := (importer{}).withSourceScope(importSourceScope{config: &config.Config{Targets: []string{"claude"}}})
 
 	for run := 1; run <= 2; run++ {
-		if _, err := importClaudeHooks(root, dst); err != nil {
+		if _, err := im.importClaudeHooks(root, dst); err != nil {
 			t.Fatalf("import run %d: %v", run, err)
 		}
 	}

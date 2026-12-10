@@ -37,22 +37,22 @@ func importModelTargets(source string) []string {
 
 // portableModel reports whether model is `inherit` or a tier name, which
 // every tool reads the same way.
-func portableModel(model string) bool {
+func (im importer) portableModel(model string) bool {
 	if model == "inherit" {
 		return true
 	}
-	_, tier := configTiers()[model]
+	_, tier := im.configTiers()[model]
 	return tier
 }
 
 // scopableModel reports whether a model imported into a new spec is a
 // name only source can run, so it gets a per-target entry. Claude scopes
 // only Claude model names.
-func scopableModel(source, model string) bool {
+func (im importer) scopableModel(source, model string) bool {
 	if source == "claude" {
 		return adapters.ClaudeModel(model)
 	}
-	return !portableModel(model)
+	return !im.portableModel(model)
 }
 
 // reconcileImportedModel sets the model of an imported agent or command
@@ -65,8 +65,8 @@ func scopableModel(source, model string) bool {
 // `model: {<tool>: <name>}`. A shared scalar stays one when only the
 // importing tool reads it; otherwise it becomes the map's `default`.
 // Skills keep their model as written, since most tools write none.
-func reconcileImportedModel(existing, data []byte, path string, holdsModel bool) ([]byte, error) {
-	source := importScopeTarget
+func (im importer) reconcileImportedModel(existing, data []byte, path string, holdsModel bool) ([]byte, error) {
+	source := im.sourceScope().target
 	if source == "" || filepath.Base(path) == "SKILL.md" {
 		return data, nil
 	}
@@ -85,32 +85,32 @@ func reconcileImportedModel(existing, data []byte, path string, holdsModel bool)
 		}
 	}
 	targets := importModelTargets(source)
-	agent := agentSpecPath(path)
+	agent := im.agentSpecPath(path)
 	var unmark, mark []string
 	var result *yaml.Node
 	switch {
 	case current == nil && native == nil:
 	case current == nil:
 		result = native
-		if scopableModel(source, native.Value) {
+		if im.scopableModel(source, native.Value) {
 			result = perTargetModel(nil, targets, native)
 		}
 	case scopedModel(existingMap, source) != nil && !scopedModelDeleted(existingMap, source):
 		result = current
-	case native == nil && (!holdsModel || syncedModel(current, source, agent) == nil):
+	case native == nil && (!holdsModel || im.syncedModel(current, source, agent) == nil):
 		result = current
-	case native != nil && sameResolvedModel(current, source, native, agent) && !scopedModelDeleted(existingMap, source):
+	case native != nil && im.sameResolvedModel(current, source, native, agent) && !scopedModelDeleted(existingMap, source):
 		result = current
 	case current.Kind == yaml.ScalarNode && native == nil:
 		result = current
-		if onlyTargetsRead(targets) {
+		if im.onlyTargetsRead(targets) {
 			result = nil
 			break
 		}
 		mark = targets
 	case current.Kind == yaml.ScalarNode:
 		result = native
-		if !portableModel(native.Value) && !onlyTargetsRead(targets) {
+		if !im.portableModel(native.Value) && !im.onlyTargetsRead(targets) {
 			result = perTargetModel(current, targets, native)
 		}
 		for _, target := range targets {
@@ -128,7 +128,7 @@ func reconcileImportedModel(existing, data []byte, path string, holdsModel bool)
 				if mappingValue(result, target) != nil {
 					result = withoutMappingKey(result, target)
 				}
-				if syncedModel(result, target, agent) != nil {
+				if im.syncedModel(result, target, agent) != nil {
 					mark = append(mark, target)
 				}
 				continue
@@ -170,14 +170,14 @@ func reconcileImportedModel(existing, data []byte, path string, holdsModel bool)
 // syncedModel is the model sync writes into target's file from value, or
 // nil when it writes none: no value reaches target, or target's adapter
 // drops a shared Claude model name its agents cannot load.
-func syncedModel(value *yaml.Node, target string, agent bool) *yaml.Node {
-	given := resolvedTargetValue("model", value, target)
+func (im importer) syncedModel(value *yaml.Node, target string, agent bool) *yaml.Node {
+	given := im.resolvedTargetValue("model", value, target)
 	if given == nil {
 		return nil
 	}
 	own := value.Kind == yaml.MappingNode && mappingValue(value, target) != nil
 	shared := perTargetValue(value, target).Value
-	if tier, named := configTiers()[shared]; named && !own {
+	if tier, named := im.configTiers()[shared]; named && !own {
 		_, own = tier.Models[target]
 		shared = tier.Models["default"]
 	}
@@ -188,19 +188,20 @@ func syncedModel(value *yaml.Node, target string, agent bool) *yaml.Node {
 }
 
 // configTiers is the model tiers of the config being imported into.
-func configTiers() map[string]config.ModelTier {
-	if importHookConfig == nil {
+func (im importer) configTiers() map[string]config.ModelTier {
+	cfg := im.sourceScope().config
+	if cfg == nil {
 		return nil
 	}
-	return importHookConfig.Models
+	return cfg.Models
 }
 
 // agentSpecPath reports whether path is an agent spec, under the
 // configured agents source folder.
-func agentSpecPath(path string) bool {
+func (im importer) agentSpecPath(path string) bool {
 	dir := config.SourceBaseDir + "/agents"
-	if importHookConfig != nil && importHookConfig.Sources.Agents != "" {
-		dir = importHookConfig.Sources.Agents
+	if cfg := im.sourceScope().config; cfg != nil && cfg.Sources.Agents != "" {
+		dir = cfg.Sources.Agents
 	}
 	if filepath.IsAbs(path) != filepath.IsAbs(dir) {
 		var err error
@@ -217,8 +218,8 @@ func agentSpecPath(path string) bool {
 
 // sameResolvedModel reports whether value gives target the model native
 // names, after tiers and aliases.
-func sameResolvedModel(value *yaml.Node, target string, native *yaml.Node, agent bool) bool {
-	given := syncedModel(value, target, agent)
+func (im importer) sameResolvedModel(value *yaml.Node, target string, native *yaml.Node, agent bool) bool {
+	given := im.syncedModel(value, target, agent)
 	if given == nil {
 		return false
 	}
@@ -231,11 +232,12 @@ func sameResolvedModel(value *yaml.Node, target string, native *yaml.Node, agent
 
 // onlyTargetsRead reports whether every configured target is in targets,
 // so a shared value reaches no other tool.
-func onlyTargetsRead(targets []string) bool {
-	if importHookConfig == nil {
+func (im importer) onlyTargetsRead(targets []string) bool {
+	cfg := im.sourceScope().config
+	if cfg == nil {
 		return true
 	}
-	for _, target := range importHookConfig.Targets {
+	for _, target := range cfg.Targets {
 		if !slices.Contains(targets, target) {
 			return false
 		}

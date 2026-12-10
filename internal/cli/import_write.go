@@ -22,6 +22,7 @@ type importer struct {
 	files    projectfs.Access
 	builtins *builtinLayerResolver
 	run      *importRun
+	scope    *importSourceScope
 	merge    bool
 }
 
@@ -78,17 +79,25 @@ func (im importer) readBounded(path string) ([]byte, error) {
 	return readBoundedWithAccess(path, im.files)
 }
 
-// importRunSources names every source of a multi-source `import` run
-// (`import claude codex`, `import all`). Empty for a single-source run.
-// An importer reads it to leave a file another source in the same run
-// owns: the root AGENTS.md is claude's documented fallback and codex's
-// own main file, so only one of the two may claim it. Set before the
-// first importer call, cleared afterward. Sequential test use only.
-var importRunSources []string
+type importSourceScope struct {
+	target          string
+	config          *config.Config
+	sources         []string
+	all             *importAllEntryPoints
+	heldEntryPoints *[]string
+	claudeWrites    map[string]bool
+}
 
-// setImportRunSources records the sources of the current `import` run.
-func setImportRunSources(sources []string) {
-	importRunSources = append([]string(nil), sources...)
+func (im importer) sourceScope() importSourceScope {
+	if im.scope == nil {
+		return importSourceScope{}
+	}
+	return *im.scope
+}
+
+func (im importer) withSourceScope(scope importSourceScope) importer {
+	im.scope = &scope
+	return im
 }
 
 type importPlannedWrite struct {
@@ -274,8 +283,8 @@ func (im importer) writeImportAs(source, path string, data []byte, mode fs.FileM
 	if rec != nil {
 		rec.record(path, data, source, im.merge)
 	}
-	if importWritten != nil {
-		importWritten[filepath.Clean(path)] = true
+	if written := im.sourceScope().claudeWrites; written != nil {
+		written[filepath.Clean(path)] = true
 	}
 	if !allowed {
 		return nil

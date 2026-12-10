@@ -213,7 +213,7 @@ func (im importer) runImport(root, source string, cfg *config.Config) error {
 	if err := im.importInlinedEntryPointRules(root, source, cfg); err != nil {
 		return err
 	}
-	if source != "all" && len(importRunSources) == 0 {
+	if source != "all" && len(im.sourceScope().sources) == 0 {
 		im.printImportNextSteps(root, source)
 	}
 	return nil
@@ -229,16 +229,14 @@ func (im importer) runImportSource(root, source string, cfg *config.Config) erro
 		importLocal.beginSource(source)
 		importView.beginSource(source)
 	}
-	prior := importHookConfig
-	importHookConfig = cfg
-	defer func() { importHookConfig = prior }()
+	scope := im.sourceScope()
+	scope.config = cfg
 	if source != "all" {
-		priorTarget := importScopeTarget
-		importScopeTarget = source
-		defer func() { importScopeTarget = priorTarget }()
+		scope.target = source
 	}
+	im = im.withSourceScope(scope)
 	// A run of several sources checks them all first (see importEach).
-	if source != "all" && len(importRunSources) == 0 {
+	if source != "all" && len(scope.sources) == 0 {
 		if err := checkImportNativeLinksWithAccess(root, cfg, files); err != nil {
 			return err
 		}
@@ -378,9 +376,9 @@ func (im importer) importEach(root string, sources []string, cfg *config.Config)
 	if err := checkImportNativeLinksWithAccess(root, cfg, files); err != nil {
 		return false, err
 	}
-	setImportRunSources(sources)
-	defer setImportRunSources(nil)
-	flushWarnings := im.holdEntryPointWarnings(root)
+	scope := im.sourceScope()
+	scope.sources = slices.Clone(sources)
+	im, flushWarnings := im.withSourceScope(scope).holdEntryPointWarnings(root)
 	var failed []string
 	var failures []error
 	for _, s := range sources {
@@ -450,8 +448,7 @@ func (im importer) importAll(root string, cfg *config.Config) error {
 	for _, t := range unsupported {
 		_, _ = fmt.Fprintf(os.Stdout, "- skipping %s: detected, but there is no importer for it\n", t)
 	}
-	importAllSkippedEntryFiles, importAllRoot = map[string]bool{}, root
-	defer func() { importAllSkippedEntryFiles, importAllRoot = nil, "" }()
+	im = im.withImportAll(root)
 	if len(detected) == 0 {
 		folded, err := im.foldRootAgentsMainFile(root)
 		if err != nil {

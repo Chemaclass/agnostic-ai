@@ -51,8 +51,8 @@ func (im importer) importFromClaude(root string, src config.Sources, layout clau
 		return err
 	}
 
-	stopTracking := trackImportWrites()
-	defer stopTracking()
+	original := im
+	im = im.withClaudeWrites()
 	c := importCounts{}
 	var err error
 	var nestedLeftBehind []importedNestedClaudeFile
@@ -137,7 +137,7 @@ func (im importer) importFromClaude(root string, src config.Sources, layout clau
 		return err
 	}
 	im.reportClaudeFilesNotImported(leftovers)
-	if err := im.resolveClaudeNativeRefs(root, src, layout, stopTracking(), skillRefs); err != nil {
+	if err := original.resolveClaudeNativeRefs(root, src, layout, im.sourceScope().claudeWrites, skillRefs); err != nil {
 		return err
 	}
 	return nil
@@ -236,7 +236,7 @@ func (im importer) mirrorClaudeMainFile(root string) (result mirrorResult, srcNa
 		}
 		return result, label, false, err
 	}
-	claimed := rootAgentsMainFileClaimedByPeer()
+	claimed := im.rootAgentsMainFileClaimedByPeer()
 	for _, rung := range claudeMainFileChain {
 		if rung.sharedEntryPoint && claimed {
 			continue
@@ -252,8 +252,8 @@ func (im importer) mirrorClaudeMainFile(root string) (result mirrorResult, srcNa
 
 // rootAgentsMainFileClaimedByPeer reports whether another source in the
 // current `import` run owns the root AGENTS.md.
-func rootAgentsMainFileClaimedByPeer() bool {
-	for _, s := range importRunSources {
+func (im importer) rootAgentsMainFileClaimedByPeer() bool {
+	for _, s := range im.sourceScope().sources {
 		if agentsMainFileImporters[s] {
 			return true
 		}
@@ -416,7 +416,7 @@ func (im importer) mirrorBodyAs(root, srcName, label, body string, alsoCaptured 
 		merged, titles, twice := foldText(current, current, body)
 		// A multi-source run still writes, so the preview sees each
 		// source's proposal.
-		if merged == current && len(importRunSources) == 0 {
+		if merged == current && len(im.sourceScope().sources) == 0 {
 			return mirrorUnchanged, nil
 		}
 		if err := im.importWriteFile(dst, []byte(merged), 0o644); err != nil {
@@ -511,7 +511,7 @@ func (im importer) copyMarkdownDir(srcDir, dstDir string) (int, error) {
 // wrote. A native file with the flat name of a namespaced command spec
 // goes to that spec.
 func (im importer) copyMarkdownDirTo(srcDir, dstDir string) ([]string, error) {
-	if !dirExists(srcDir) || im.skippedByImportAll(importAllRoot, srcDir, true) {
+	if !dirExists(srcDir) || im.skippedByImportAll(im.importAllRoot(), srcDir, true) {
 		return nil, nil
 	}
 	entries, err := os.ReadDir(srcDir)
@@ -525,7 +525,7 @@ func (im importer) copyMarkdownDirTo(srcDir, dstDir string) ([]string, error) {
 			continue
 		}
 		src := filepath.Join(srcDir, e.Name())
-		if im.skippedByImportAll(importAllRoot, src, false) {
+		if im.skippedByImportAll(im.importAllRoot(), src, false) {
 			continue
 		}
 		dst := filepath.Join(dstDir, e.Name())
@@ -577,7 +577,7 @@ func (im importer) flatCommandSpecs(dir string) map[string]flatCommandSpec {
 		paths = append(paths, path)
 	}
 	out := map[string]flatCommandSpec{}
-	for i, c := range adapters.FlatCommandNames(spec.Bundle{Commands: commands}, importScopeTarget).Commands {
+	for i, c := range adapters.FlatCommandNames(spec.Bundle{Commands: commands}, im.sourceScope().target).Commands {
 		if c.Name != commands[i].Name || c.Name+".md" != filepath.Base(paths[i]) {
 			out[c.Name] = flatCommandSpec{path: paths[i], name: commands[i].Name}
 		}
@@ -593,7 +593,7 @@ func (im importer) flatCommandSpecs(dir string) map[string]flatCommandSpec {
 // provenance header is stripped per file. Caller ensures srcDir exists.
 func (im importer) copyMarkdownTree(srcDir, dstDir string) (int, error) {
 	count := 0
-	if im.skippedByImportAll(importAllRoot, srcDir, true) {
+	if im.skippedByImportAll(im.importAllRoot(), srcDir, true) {
 		return 0, nil
 	}
 	err := filepath.WalkDir(srcDir, func(path string, d fs.DirEntry, walkErr error) error {
@@ -610,7 +610,7 @@ func (im importer) copyMarkdownTree(srcDir, dstDir string) (int, error) {
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}
-		if im.syncedRuleHasSource(path, rel, dstDir) || im.skippedByImportAll(importAllRoot, path, false) {
+		if im.syncedRuleHasSource(path, rel, dstDir) || im.skippedByImportAll(im.importAllRoot(), path, false) {
 			return nil
 		}
 		if err := im.copyMarkdownFile(path, filepath.Join(dstDir, rel)); err != nil {
@@ -651,13 +651,14 @@ func (im importer) copyMarkdownFileNamed(src, dst, name string) error {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("read %s: %w", dst, err)
 	}
-	if out, err = reconcileImportedModel(existing, out, dst, importedHasKey(out, "model") || commandFormatsWithModel[importScopeTarget]); err != nil {
+	target := im.sourceScope().target
+	if out, err = im.reconcileImportedModel(existing, out, dst, importedHasKey(out, "model") || commandFormatsWithModel[target]); err != nil {
 		return fmt.Errorf("scope model in %s: %w", dst, err)
 	}
 	if err := im.importMkdirAll(filepath.Dir(dst)); err != nil {
 		return fmt.Errorf("mkdir %s: %w", filepath.Dir(dst), err)
 	}
-	if existing != nil && addsOnlyOwnModelEntries(existing, out, importModelTargets(importScopeTarget)) {
+	if existing != nil && addsOnlyOwnModelEntries(existing, out, importModelTargets(target)) {
 		im = im.merging()
 	}
 	if err := im.importWriteMarkdown(dst, out, 0o644); err != nil {

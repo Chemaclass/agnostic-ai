@@ -216,14 +216,12 @@ func TestImportFromClaude_LegacyCodexAgentTOML_AddsTargetClaude(t *testing.T) {
 // A Codex project may hold only `.agents/skills/`; with Codex as a
 // target, a Claude-only skill still gets pinned.
 func TestImportFromClaude_CodexTargetWithSharedSkillsFolder_AddsTargetClaude(t *testing.T) {
-	priorCfg := importHookConfig
-	t.Cleanup(func() { importHookConfig = priorCfg })
-	importHookConfig = &config.Config{Targets: []string{"claude", "codex"}}
+	im := (importer{}).withSourceScope(importSourceScope{config: &config.Config{Targets: []string{"claude", "codex"}}})
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, ".claude", "skills", "validator", "SKILL.md"), "---\nname: validator\n---\nbody\n")
 	writeFile(t, filepath.Join(dir, ".agents", "skills", "other", "SKILL.md"), "---\nname: other\n---\nx\n")
 
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := im.importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
 		t.Fatal(err)
 	}
 	if got := readFile(t, filepath.Join(dir, "skills", "validator", "SKILL.md")); !strings.Contains(got, "target: claude") {

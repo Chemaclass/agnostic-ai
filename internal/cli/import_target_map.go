@@ -4,7 +4,6 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
-	"github.com/chemaclass/agnostic-ai/internal/config"
 )
 
 // perTargetValue returns the value a spec's key gives target: the
@@ -22,18 +21,14 @@ func perTargetValue(value *yaml.Node, target string) *yaml.Node {
 // resolvedTargetValue is what sync writes for target from a spec's `key`
 // value. A `model` map whose `default` names a tier gives the tier's
 // model for target, the way ApplyModelTiers expands it.
-func resolvedTargetValue(key string, value *yaml.Node, target string) *yaml.Node {
+func (im importer) resolvedTargetValue(key string, value *yaml.Node, target string) *yaml.Node {
 	resolved := perTargetValue(value, target)
 	if key != "model" || resolved == nil || resolved.Kind != yaml.ScalarNode {
 		return resolved
 	}
 	model := resolved.Value
 	own := value.Kind == yaml.MappingNode && mappingValue(value, target) != nil
-	var tiers map[string]config.ModelTier
-	if importHookConfig != nil {
-		tiers = importHookConfig.Models
-	}
-	if tier, named := tiers[model]; named && !own {
+	if tier, named := im.configTiers()[model]; named && !own {
 		var ok bool
 		if model, ok = tier.Models[target]; !ok {
 			if model, ok = tier.Models["default"]; !ok {
@@ -79,7 +74,7 @@ func importedHasKey(data []byte, key string) bool {
 // a `null` there is a delete marker, which a value shown again replaces.
 // A `model` alias such as Codex's `sol` is compared by the id it resolves
 // to, since that is what the native file holds.
-func reconcileTargetMap(existing, data []byte, key string, targets []string, expresses bool) ([]byte, error) {
+func (im importer) reconcileTargetMap(existing, data []byte, key string, targets []string, expresses bool) ([]byte, error) {
 	if len(targets) == 0 || targets[0] == "" || !expresses {
 		return data, nil
 	}
@@ -111,7 +106,7 @@ func reconcileTargetMap(existing, data []byte, key string, targets []string, exp
 		if scoped != nil && !deleted {
 			continue
 		}
-		given := resolvedTargetValue(key, merged, target)
+		given := im.resolvedTargetValue(key, merged, target)
 		if deleted {
 			given = nil
 		}
@@ -126,7 +121,7 @@ func reconcileTargetMap(existing, data []byte, key string, targets []string, exp
 		if deleted && imported != nil {
 			unmark = append(unmark, target)
 		}
-		if imported == nil && resolvedTargetValue(key, merged, target) != nil {
+		if imported == nil && im.resolvedTargetValue(key, merged, target) != nil {
 			mark = append(mark, target)
 		}
 	}
