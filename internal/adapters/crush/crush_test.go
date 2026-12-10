@@ -422,13 +422,3 @@ func TestEmit_MCP_SkipsStdioWithoutCommand(t *testing.T) {
 		t.Errorf("expected no crush.json when entry has no command, err=%v", err)
 	}
 }
-
-func TestEmit_EmptyBundle_WritesNothing(t *testing.T) {
-	dir := testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{}, false); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "crush.json")); !os.IsNotExist(err) {
-		t.Errorf("expected no crush.json for empty bundle, err=%v", err)
-	}
-}

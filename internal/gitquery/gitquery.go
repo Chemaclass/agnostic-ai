@@ -6,6 +6,7 @@ package gitquery
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -281,22 +282,23 @@ func LayoutAt(dir string) (Layout, error) {
 func (queries *Query) LayoutAt(dir string) (Layout, error) {
 	key := queries.absKey(dir)
 	r := layouts.get(key, func() layoutResult {
-		layout, err := queries.LayoutAtFresh(key)
+		layout, err := queries.LayoutAtFresh(context.Background(), key)
 		return layoutResult{layout: layout, err: err}
 	})
 	return r.layout, r.err
 }
 
-// LayoutAtFresh reads the current repository layout without using the run cache.
-func LayoutAtFresh(dir string) (Layout, error) {
-	return (*Query)(nil).LayoutAtFresh(dir)
+// LayoutAtFresh reads the current repository layout without using the run
+// cache. Canceling ctx kills the git process.
+func LayoutAtFresh(ctx context.Context, dir string) (Layout, error) {
+	return (*Query)(nil).LayoutAtFresh(ctx, dir)
 }
 
-func (queries *Query) LayoutAtFresh(dir string) (Layout, error) {
+func (queries *Query) LayoutAtFresh(ctx context.Context, dir string) (Layout, error) {
 	key := queries.absKey(dir)
 	// With --show-toplevel last, a bare repository still prints the other
 	// three answers before rev-parse fails, so one process serves every case.
-	out, err := isolateGitCommand(exec.Command("git", "-C", key, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir", "--show-prefix", "--show-toplevel")).Output()
+	out, err := isolateGitCommand(exec.CommandContext(ctx, "git", "-C", key, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir", "--show-prefix", "--show-toplevel")).Output()
 	if err != nil && len(out) == 0 {
 		return Layout{}, err
 	}

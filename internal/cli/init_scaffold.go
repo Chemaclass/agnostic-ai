@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -208,7 +209,7 @@ func scaffoldDryRun(opts scaffoldOptions, cfgPath string) error {
 		fmt.Printf("update: %s\n", gitignore)
 	}
 	if opts.MemoryEnabled && opts.GitignoreEnabled {
-		if inside, err := gitRevParse(opts.Root, "--is-inside-work-tree"); err == nil && inside == "true" {
+		if inside, err := gitRevParse(context.TODO(), opts.Root, "--is-inside-work-tree"); err == nil && inside == "true" {
 			path := filepath.Join(opts.Root, config.LocalOverrideFileName)
 			if _, err := os.Lstat(path); os.IsNotExist(err) {
 				fmt.Printf("create: %s\n", path)

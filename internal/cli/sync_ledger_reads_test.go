@@ -98,7 +98,7 @@ func TestLint_ReadsLedgerOnceAndPreservesOutput(t *testing.T) {
 	root := NewRootCmd("test")
 	root.SetOut(&got)
 	root.SetErr(io.Discard)
-	_, gotErr := Execute(root, []string{"lint", "--json"})
+	_, gotErr := Execute(t.Context(), root, []string{"lint", "--json"})
 	if fmt.Sprint(gotErr) != fmt.Sprint(wantErr) {
 		t.Errorf("lint exit error = %v, want %v", gotErr, wantErr)
 	}

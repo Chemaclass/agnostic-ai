@@ -69,7 +69,7 @@ func TestSync_HookEventWarningSurvivesQuiet(t *testing.T) {
 	root.SetOut(io.Discard)
 	var stderr bytes.Buffer
 	root.SetErr(&stderr)
-	if _, err := Execute(root, []string{"sync", "--quiet"}); err != nil {
+	if _, err := Execute(t.Context(), root, []string{"sync", "--quiet"}); err != nil {
 		t.Fatalf("sync: %v\n%s", err, &stderr)
 	}
 	if !strings.Contains(stderr.String(), ".agnostic-ai/hooks/noevent.yaml: hook spec is missing required 'event:' field\n") {

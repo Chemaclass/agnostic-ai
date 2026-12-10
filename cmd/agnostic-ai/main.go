@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -11,7 +12,9 @@ import (
 var version = "0.103.0"
 
 func main() {
-	cmd, err := cli.Execute(cli.NewRootCmd(version), os.Args[1:])
+	ctx, stop := cli.SignalContext(context.Background())
+	cmd, err := cli.Execute(ctx, cli.NewRootCmd(version), os.Args[1:])
+	stop()
 	if err != nil {
 		if text := cli.ErrorText(err); text != "" {
 			fmt.Fprintln(os.Stderr, text)

@@ -13,7 +13,7 @@ func executeArgs(t *testing.T, args ...string) (string, error) {
 	root := NewRootCmd("test")
 	root.SetOut(&buf)
 	root.SetErr(&buf)
-	_, err := Execute(root, args)
+	_, err := Execute(t.Context(), root, args)
 	return buf.String(), err
 }
 

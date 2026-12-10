@@ -1,13 +1,14 @@
 package adapters
 
 import (
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -54,7 +55,7 @@ func TestEmitAgents_PortableTurnLimitAndBackground(t *testing.T) {
 			maps.Copy(meta, c.meta)
 			dir := t.TempDir()
 			agents := []spec.Entry{{Kind: spec.KindAgent, Name: "reviewer", Meta: meta, Body: "Find bugs."}}
-			if err := a.(AgentEmitter).EmitAgents(NewSession(), agents, dir, false); err != nil {
+			if err := a.(AgentEmitter).EmitAgents(NewSession(NewNotes(io.Discard)), agents, dir, false); err != nil {
 				t.Fatal(err)
 			}
 			data, err := os.ReadFile(filepath.Join(dir, "reviewer.md"))
@@ -79,30 +80,25 @@ func TestEmitAgents_PortableTurnLimitAndBackground(t *testing.T) {
 // An x-<target> override of the wrong type is not written, and sync says
 // the shared value applies instead of dropping it silently.
 func TestEmitAgents_InvalidTurnLimitOverrideNotes(t *testing.T) {
-	var buf strings.Builder
-	prev := emit.Warner()
-	emit.SetWarner(&buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes, buf := adaptertest.NewNotes()
 	a, _ := Get("gemini")
 	agents := []spec.Entry{{Kind: spec.KindAgent, Name: "reviewer", Meta: map[string]any{"description": "d", "maxTurns": 12, "x-gemini": map[string]any{"maxTurns": "lots"}}, Body: "b"}}
-	if err := a.(AgentEmitter).EmitAgents(NewSession(), agents, t.TempDir(), false); err != nil {
+	if err := a.(AgentEmitter).EmitAgents(NewSession(notes), agents, t.TempDir(), false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if want := "gemini: x-gemini.maxTurns on agent reviewer is not a whole number of 1 or more, so sync wrote the shared maxTurns"; !strings.Contains(buf.String(), want) {
 		t.Errorf("notes:\n%s\nwant:\n%s", buf.String(), want)
 	}
 	for _, target := range []string{"kilo", "claude"} {
 		buf.Reset()
-		emit.ResetCoverageNotes()
+		notes.ResetCoverageNotes()
 		a, _ := Get(target)
 		only := []spec.Entry{{Kind: spec.KindAgent, Name: "reviewer", Meta: map[string]any{"description": "d", "x-" + target: map[string]any{"maxTurns": 0}}, Body: "b"}}
-		if err := a.(AgentEmitter).EmitAgents(NewSession(), only, t.TempDir(), false); err != nil {
+		if err := a.(AgentEmitter).EmitAgents(NewSession(notes), only, t.TempDir(), false); err != nil {
 			t.Fatal(err)
 		}
-		emit.FlushCoverageNotes()
+		notes.FlushCoverageNotes()
 		if want := target + ": x-" + target + ".maxTurns on agent reviewer is not a whole number of 1 or more, so sync wrote no turn limit"; !strings.Contains(buf.String(), want) {
 			t.Errorf("notes:\n%s\nwant:\n%s", buf.String(), want)
 		}

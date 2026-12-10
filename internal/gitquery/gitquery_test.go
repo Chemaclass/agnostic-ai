@@ -135,7 +135,7 @@ func TestQueriesIgnoreHookRepositoryEnvironment(t *testing.T) {
 	t.Setenv("GIT_WORK_TREE", foreign)
 	t.Setenv("GIT_COMMON_DIR", filepath.Join(foreign, ".git"))
 	t.Setenv("GIT_INDEX_FILE", filepath.Join(foreign, ".git", "index"))
-	layout, err := LayoutAtFresh(filepath.Join(repo, "sub"))
+	layout, err := LayoutAtFresh(t.Context(), filepath.Join(repo, "sub"))
 	if err != nil {
 		t.Fatal(err)
 	}

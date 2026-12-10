@@ -122,16 +122,6 @@ func TestEmit_AgentToolsSurfaceCoverageNote(t *testing.T) {
 	}
 }
 
-func TestEmit_EmptyBundle_WritesNothing(t *testing.T) {
-	dir := testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{}, false); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, ".agents")); !os.IsNotExist(err) {
-		t.Errorf("expected no .agents dir for an empty bundle, err=%v", err)
-	}
-}
-
 // An environment spec's `install` field writes `.openhands/setup.sh`
 // with a shebang line and the provenance header, in that order, then
 // the install command verbatim (#662).

@@ -1,6 +1,7 @@
 package adapters
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -19,7 +20,7 @@ func TestEmitWithProvenance_SkipsUnmanagedPaths(t *testing.T) {
 	cfg := &config.Config{Targets: []string{"claude"}}
 	cfg.Sync.Unmanaged = []string{".claude/agents/hand.md"}
 	a, _ := Get("claude")
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.StartCapture()
 
 	if err := EmitWithProvenance(sess, a, b, cfg, false); err != nil {

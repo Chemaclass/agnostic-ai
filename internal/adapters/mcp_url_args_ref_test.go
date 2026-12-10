@@ -1,12 +1,11 @@
 package adapters
 
 import (
-	"bytes"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
@@ -37,21 +36,17 @@ func urlArgsRefMCPs() []spec.Entry {
 // servers by name plus the flushed coverage notes.
 func rewriteURLArgs(t *testing.T, target string, mcps []spec.Entry) (map[string]map[string]any, string) {
 	t.Helper()
-	var notes bytes.Buffer
-	old := emit.Warner()
-	emit.SetWarner(&notes)
-	ResetCoverageNotes()
-	t.Cleanup(func() { emit.SetWarner(old); ResetCoverageNotes() })
+	notes, buf := adaptertest.NewNotes()
 	kept := map[string]map[string]any{}
 	a, err := Resolve(target)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, e := range rewriteMCPRefs(a, mcps) {
+	for _, e := range rewriteMCPRefs(a, mcps, notes) {
 		kept[e.Name] = e.Meta
 	}
-	FlushCoverageNotes()
-	return kept, notes.String()
+	notes.FlushCoverageNotes()
+	return kept, buf.String()
 }
 
 func TestMCPURLArgsRefs_EachTargetWritesItsOwnForm(t *testing.T) {
@@ -225,16 +220,12 @@ func TestMCPURLArgsRefs_ReadKeepsTextATargetDoesNotExpand(t *testing.T) {
 func emitMCPEntries(t *testing.T, target string, mcps []spec.Entry) (string, string) {
 	t.Helper()
 	testutil.TempCwd(t)
-	var notes bytes.Buffer
-	old := emit.Warner()
-	emit.SetWarner(&notes)
-	ResetCoverageNotes()
-	t.Cleanup(func() { emit.SetWarner(old); ResetCoverageNotes() })
+	notes, buf := adaptertest.NewNotes()
 	a, err := Resolve(target)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sess := NewSession()
+	sess := NewSession(notes)
 	sess.StartCapture()
 	if err := EmitWithProvenance(sess, a, spec.NewBundle(mcps), &config.Config{Targets: []string{target}}, false); err != nil {
 		sess.StopCapture()
@@ -244,8 +235,8 @@ func emitMCPEntries(t *testing.T, target string, mcps []spec.Entry) (string, str
 	for _, f := range sess.StopCapture() {
 		out.WriteString(f.Content)
 	}
-	FlushCoverageNotes()
-	return out.String(), notes.String()
+	notes.FlushCoverageNotes()
+	return out.String(), buf.String()
 }
 
 func mcpEntry(name string, meta map[string]any) []spec.Entry {
@@ -381,15 +372,11 @@ func TestMCPURLArgsRefs_EditorVariableNamesRoundTrip(t *testing.T) {
 
 func rewriteURLArgsMeta(t *testing.T, a Adapter, meta map[string]any) (map[string]any, string) {
 	t.Helper()
-	var notes bytes.Buffer
-	old := emit.Warner()
-	emit.SetWarner(&notes)
-	ResetCoverageNotes()
-	t.Cleanup(func() { emit.SetWarner(old); ResetCoverageNotes() })
-	got := rewriteMCPRefs(a, mcpEntry("s", meta))
-	FlushCoverageNotes()
+	notes, buf := adaptertest.NewNotes()
+	got := rewriteMCPRefs(a, mcpEntry("s", meta), notes)
+	notes.FlushCoverageNotes()
 	if len(got) == 0 {
-		return nil, notes.String()
+		return nil, buf.String()
 	}
-	return got[0].Meta, notes.String()
+	return got[0].Meta, buf.String()
 }

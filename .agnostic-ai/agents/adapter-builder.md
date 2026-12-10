@@ -15,7 +15,7 @@ Work in the assigned checkout and file scope. Before editing, state one acceptan
 
 1. Establish the target name, current official documentation, native configuration paths, and supported spec kinds from the task or linked issue.
 2. Read and follow `docs/internal/adding-adapters.md` and `.agnostic-ai/rules/adapter-pattern.md`. Use an existing adapter for file shape. Complete the guide's registration, configuration, import, audit-source, documentation, and test work.
-3. Follow `.agnostic-ai/rules/capability-fixtures.md` for capability claims, parity tests, and saved expected output. Add a test that fails without each new behavior and read emitted files back to verify their content.
+3. Follow `.agnostic-ai/rules/capability-fixtures.md` for capability claims, conformance tests, and saved expected output. Add a test that fails without each new behavior and read emitted files back to verify their content.
 4. Add generated paths to `.gitignore` and include the target in this repository's `agnostic-ai.yaml` example when applicable.
 5. Select checks from `docs/internal/contributing.md#choose-checks-for-your-change`. Coordinate expensive checks with the caller; do not run a second gate concurrently. Follow its documentation checklist and `.agnostic-ai/agents/changelog-curator.md` for user-visible records.
 

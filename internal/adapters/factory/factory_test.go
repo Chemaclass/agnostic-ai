@@ -335,13 +335,3 @@ func TestEmit_NoMCPJSONWhenNoMCPs(t *testing.T) {
 		t.Errorf("expected no .factory/mcp.json when no MCP entries, err=%v", err)
 	}
 }
-
-func TestEmit_EmptyBundle_WritesNothing(t *testing.T) {
-	dir := testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{}, false); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, ".factory")); !os.IsNotExist(err) {
-		t.Errorf("expected no .factory/ for an empty bundle, err=%v", err)
-	}
-}

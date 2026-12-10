@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -477,15 +478,15 @@ func (p hookProject) folder() string {
 // folder dir when it holds a config, or else the worktree root, which
 // is where a hook starts and what a command run from a folder inside
 // the project means.
-func resolveHookProject(dir string) (hookProject, error) {
-	top, err := gitRevParse(dir, "--show-toplevel")
+func resolveHookProject(ctx context.Context, dir string) (hookProject, error) {
+	top, err := gitRevParse(ctx, dir, "--show-toplevel")
 	if err != nil {
 		// The install itself reports a folder outside a git work tree.
 		return hookProject{}, nil
 	}
 	project := hookProject{top: top}
 	if _, _, err := config.ResolveConfigPath(dir); err == nil {
-		if project.prefix, err = gitShowPrefix(dir); err != nil {
+		if project.prefix, err = gitShowPrefix(ctx, dir); err != nil {
 			return hookProject{}, err
 		}
 		if strings.ContainsAny(project.prefix, "\r\n") {
@@ -503,8 +504,11 @@ func resolveHookProject(dir string) (hookProject, error) {
 // prints it. It drops only the line ending: gitRevParse trims all
 // white space, which would turn a folder named " app" into its
 // sibling "app".
-func gitShowPrefix(dir string) (string, error) {
-	out, err := exec.Command("git", gitquery.Args("-C", dir, "rev-parse", "--show-prefix")...).Output()
+func gitShowPrefix(ctx context.Context, dir string) (string, error) {
+	out, err := exec.CommandContext(ctx, "git", gitquery.Args("-C", dir, "rev-parse", "--show-prefix")...).Output()
+	if err != nil && ctx.Err() != nil {
+		err = ctx.Err()
+	}
 	if err != nil {
 		return "", fmt.Errorf("git rev-parse --show-prefix in %s: %w", dir, err)
 	}
@@ -591,22 +595,26 @@ else. After --shared, also run git config --unset core.hooksPath.`,
   agnostic-ai install-hook --post-checkout --force`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			release := cancelOnSignal(cmd.Context())
+			// The section runs to the end of the command, whose result
+			// already carries the cancel.
+			defer func() { _ = release() }()
 			if userLevel {
 				// The flag groups below only see the deprecated --global.
 				if shared || postCheckout || force {
 					return errs.Coded(errs.CodeFlagConflict, "--scope user cannot be combined with --shared, --post-checkout or --force")
 				}
-				return installUserPreCommitHook(".", outputFor(cmd).StatusWriter())
+				return installUserPreCommitHook(cmd.Context(), ".", outputFor(cmd).StatusWriter())
 			}
 			if err := refuseUserSource(".", userHomeHookRemedy); err != nil {
 				return err
 			}
-			project, err := resolveHookProject(".")
+			project, err := resolveHookProject(cmd.Context(), ".")
 			if err != nil {
 				return err
 			}
 			if !force {
-				printed, err := printHookManagerSnippet(".", postCheckout, project.folder(), cmd.OutOrStdout())
+				printed, err := printHookManagerSnippet(cmd.Context(), ".", postCheckout, project.folder(), cmd.OutOrStdout())
 				if err != nil || printed {
 					return err
 				}
@@ -620,12 +628,12 @@ else. After --shared, also run git config --unset core.hooksPath.`,
 				return err
 			}
 			for _, block := range blocks {
-				if err := checkHookInstall(".", block, shared); err != nil {
+				if err := checkHookInstall(cmd.Context(), ".", block, shared); err != nil {
 					return err
 				}
 			}
 			for _, block := range blocks {
-				if err := installHook(".", block, shared, outputFor(cmd).StatusWriter(), cmd.ErrOrStderr()); err != nil {
+				if err := installHook(cmd.Context(), ".", block, shared, outputFor(cmd).StatusWriter(), cmd.ErrOrStderr()); err != nil {
 					return err
 				}
 			}
@@ -644,7 +652,7 @@ else. After --shared, also run git config --unset core.hooksPath.`,
 // installUserPreCommitHook writes the user source's pre-commit hook.
 // dir must be the home itself, at the root of its git repository, so
 // the hook's checks read the same home the commit is for.
-func installUserPreCommitHook(dir string, out io.Writer) error {
+func installUserPreCommitHook(ctx context.Context, dir string, out io.Writer) error {
 	source, err := userSourceRoot(os.Getenv)
 	if err != nil {
 		return err
@@ -659,14 +667,17 @@ func installUserPreCommitHook(dir string, out io.Writer) error {
 	if here, err := os.Stat(dir); err != nil || !os.SameFile(here, home) {
 		return fmt.Errorf("install-hook --scope user runs in the user source %s; cd there first, or set %s to this directory", source, envUserRoot)
 	}
-	top, err := gitRevParse(source, "--show-toplevel")
+	top, err := gitRevParse(ctx, source, "--show-toplevel")
 	if err != nil {
+		if ctx.Err() != nil {
+			return err
+		}
 		return fmt.Errorf("%s is not the root of a git repository; run `git init` there first", source)
 	}
 	if info, err := os.Stat(top); err != nil || !os.SameFile(info, home) {
 		return fmt.Errorf("%s is not the root of a git repository (it sits inside %s); keep the user source in its own repository", source, top)
 	}
-	hooksDir, err := gitHooksDir(source, userLevelHook)
+	hooksDir, err := gitHooksDir(ctx, source, userLevelHook)
 	if err != nil {
 		return err
 	}
@@ -690,18 +701,21 @@ func installUserPreCommitHook(dir string, out io.Writer) error {
 // `.git` is a file naming the common dir, not a directory (#1330
 // review): hooks always run from the common dir, shared by every
 // worktree, regardless of which one dir is.
-func gitHooksDir(dir string, block hookBlock) (string, error) {
-	commonDir, err := gitRevParse(dir, "--git-common-dir")
+func gitHooksDir(ctx context.Context, dir string, block hookBlock) (string, error) {
+	commonDir, err := gitRevParse(ctx, dir, "--git-common-dir")
 	if err != nil {
+		if ctx.Err() != nil {
+			return "", err
+		}
 		return "", fmt.Errorf("%s is not inside a git work tree; run `git init` first", dir)
 	}
 	hooksDir := absFrom(dir, filepath.Join(commonDir, "hooks"))
-	gitPath, err := gitRevParse(dir, "--git-path", "hooks")
+	gitPath, err := gitRevParse(ctx, dir, "--git-path", "hooks")
 	if err != nil {
 		return "", err
 	}
 	if active := absFrom(dir, gitPath); !sameHooksDir(active, hooksDir) {
-		value, origin := gitHooksPathSetting(dir)
+		value, origin := gitHooksPathSetting(ctx, dir)
 		return "", fmt.Errorf("core.hooksPath is %s (set in %s), so git runs hooks from %s, not %s; unset it, or add these lines to the %s hook there by hand:\n\n%s", value, origin, active, hooksDir, block.file, block.text())
 	}
 	return hooksDir, nil
@@ -709,8 +723,8 @@ func gitHooksDir(dir string, block hookBlock) (string, error) {
 
 // gitHooksPathSetting returns core.hooksPath and the config file that
 // sets it, or empty strings when it is unset.
-func gitHooksPathSetting(dir string) (string, string) {
-	out, err := exec.Command("git", gitquery.Args("-C", dir, "config", "--show-origin", "core.hooksPath")...).Output()
+func gitHooksPathSetting(ctx context.Context, dir string) (string, string) {
+	out, err := exec.CommandContext(ctx, "git", gitquery.Args("-C", dir, "config", "--show-origin", "core.hooksPath")...).Output()
 	if err != nil {
 		return "", ""
 	}
@@ -739,8 +753,11 @@ func hasProjectCheck(content string) bool {
 	return false
 }
 
-func gitRevParse(dir string, args ...string) (string, error) {
-	out, err := exec.Command("git", gitquery.Args(append([]string{"-C", dir, "rev-parse"}, args...)...)...).Output()
+func gitRevParse(ctx context.Context, dir string, args ...string) (string, error) {
+	out, err := exec.CommandContext(ctx, "git", gitquery.Args(append([]string{"-C", dir, "rev-parse"}, args...)...)...).Output()
+	if err != nil && ctx.Err() != nil {
+		err = ctx.Err()
+	}
 	if err != nil {
 		return "", fmt.Errorf("git rev-parse %s in %s: %w", strings.Join(args, " "), dir, err)
 	}
@@ -767,16 +784,16 @@ func sameHooksDir(a, b string) bool {
 // installHook writes block's hook file, locally or, with shared, into
 // the repo's shared hooks directory. Shared by the pre-commit and
 // regeneration hooks: each names its own file via block.file.
-func installHook(root string, block hookBlock, shared bool, out, warn io.Writer) error {
+func installHook(ctx context.Context, root string, block hookBlock, shared bool, out, warn io.Writer) error {
 	if shared {
-		return installSharedHook(root, block, out, warn)
+		return installSharedHook(ctx, root, block, out, warn)
 	}
-	return installLocalHook(root, block, out)
+	return installLocalHook(ctx, root, block, out)
 }
 
 // installPreCommitHook is installHook pinned to projectHook.
-func installPreCommitHook(root string, shared bool, out, warn io.Writer) error {
-	return installHook(root, projectHook, shared, out, warn)
+func installPreCommitHook(ctx context.Context, root string, shared bool, out, warn io.Writer) error {
+	return installHook(ctx, root, projectHook, shared, out, warn)
 }
 
 const sharedHooksPath = ".githooks"
@@ -785,9 +802,12 @@ const sharedHooksPath = ".githooks"
 // working tree, from dir, whether dir sits in the main worktree or a
 // linked one. The common dir (`--git-common-dir`) is always the main
 // worktree's own `.git`, in both cases, so its parent is the answer.
-func mainWorktreeToplevel(dir string) (string, error) {
-	commonDir, err := gitRevParse(dir, "--path-format=absolute", "--git-common-dir")
+func mainWorktreeToplevel(ctx context.Context, dir string) (string, error) {
+	commonDir, err := gitRevParse(ctx, dir, "--path-format=absolute", "--git-common-dir")
 	if err != nil {
+		if ctx.Err() != nil {
+			return "", err
+		}
 		return "", fmt.Errorf("%s is not inside a git work tree; run `git init` first", dir)
 	}
 	return filepath.Dir(commonDir), nil
@@ -796,11 +816,11 @@ func mainWorktreeToplevel(dir string) (string, error) {
 // sharedHooksTop returns the main worktree's root, where --shared keeps
 // its hooks folder, and the current core.hooksPath. It refuses when
 // that setting already names another folder.
-func sharedHooksTop(dir string, block hookBlock) (top, value string, err error) {
-	if top, err = mainWorktreeToplevel(dir); err != nil {
+func sharedHooksTop(ctx context.Context, dir string, block hookBlock) (top, value string, err error) {
+	if top, err = mainWorktreeToplevel(ctx, dir); err != nil {
 		return "", "", err
 	}
-	value, origin := gitHooksPathSetting(top)
+	value, origin := gitHooksPathSetting(ctx, top)
 	if value != "" && value != sharedHooksPath {
 		return "", "", fmt.Errorf("core.hooksPath is already %s (set in %s), and --shared would replace it; add these lines to the %s hook there by hand, or unset core.hooksPath:\n\n%s", value, origin, block.file, block.text())
 	}
@@ -816,11 +836,11 @@ func sharedHooksTop(dir string, block hookBlock) (top, value string, err error) 
 // install-hook's is left to the warning, and --force goes ahead. When
 // git already runs the shared folder nothing stops, and planHook reads
 // the one hook the install changes.
-func activeHookRefusal(top string, block hookBlock) error {
+func activeHookRefusal(ctx context.Context, top string, block hookBlock) error {
 	if block.rootLine == "" {
 		return nil
 	}
-	gitPath, err := gitRevParse(top, "--git-path", "hooks")
+	gitPath, err := gitRevParse(ctx, top, "--git-path", "hooks")
 	if err != nil {
 		return err
 	}
@@ -845,20 +865,20 @@ func activeHookRefusal(top string, block hookBlock) error {
 // checkHookInstall runs every check of an install of block and writes
 // nothing, so a command that installs several hooks refuses before it
 // has written the first.
-func checkHookInstall(dir string, block hookBlock, shared bool) error {
+func checkHookInstall(ctx context.Context, dir string, block hookBlock, shared bool) error {
 	var hooksDir string
 	if shared {
-		top, _, err := sharedHooksTop(dir, block)
+		top, _, err := sharedHooksTop(ctx, dir, block)
 		if err != nil {
 			return err
 		}
-		if err := activeHookRefusal(top, block); err != nil {
+		if err := activeHookRefusal(ctx, top, block); err != nil {
 			return err
 		}
 		hooksDir = filepath.Join(top, sharedHooksPath)
 	} else {
 		var err error
-		if hooksDir, err = gitHooksDir(dir, block); err != nil {
+		if hooksDir, err = gitHooksDir(ctx, dir, block); err != nil {
 			return err
 		}
 	}
@@ -873,17 +893,17 @@ func checkHookInstall(dir string, block hookBlock, shared bool) error {
 // worktree resolves against its own directory, so a copy written under
 // a linked worktree would leave every other worktree, main included,
 // pointed at a hooks directory with nothing in it (#1330 review).
-func installSharedHook(dir string, block hookBlock, out, warn io.Writer) error {
-	top, value, err := sharedHooksTop(dir, block)
+func installSharedHook(ctx context.Context, dir string, block hookBlock, out, warn io.Writer) error {
+	top, value, err := sharedHooksTop(ctx, dir, block)
 	if err != nil {
 		return err
 	}
-	if err := activeHookRefusal(top, block); err != nil {
+	if err := activeHookRefusal(ctx, top, block); err != nil {
 		return err
 	}
 	var stopped []string
 	if value == "" {
-		if stopped, err = activeHooks(top); err != nil {
+		if stopped, err = activeHooks(ctx, top); err != nil {
 			return err
 		}
 	}
@@ -891,7 +911,8 @@ func installSharedHook(dir string, block hookBlock, out, warn io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err := exec.Command("git", gitquery.Args("-C", top, "config", "core.hooksPath", sharedHooksPath)...).Run(); err != nil {
+	// The hook is written, so the setting that makes git run it must be too.
+	if err := exec.CommandContext(context.WithoutCancel(ctx), "git", gitquery.Args("-C", top, "config", "core.hooksPath", sharedHooksPath)...).Run(); err != nil {
 		return fmt.Errorf("git config core.hooksPath: %w", err)
 	}
 	reportHook(out, block, hookDisplayPath(dir, filepath.Join(top, sharedHooksPath, block.file)), written, " (core.hooksPath → "+sharedHooksPath+")")
@@ -960,8 +981,8 @@ func stoppedHooksWarning(dir, top string, block hookBlock, stopped []string) str
 
 // activeHooks lists the hooks in the repository's hooks directory that
 // git runs today, skipping the .sample files git init writes.
-func activeHooks(top string) ([]string, error) {
-	commonDir, err := gitRevParse(top, "--git-common-dir")
+func activeHooks(ctx context.Context, top string) ([]string, error) {
+	commonDir, err := gitRevParse(ctx, top, "--git-common-dir")
 	if err != nil {
 		return nil, err
 	}
@@ -984,8 +1005,8 @@ func activeHooks(top string) ([]string, error) {
 
 // installLocalHook writes to the repository's hooks directory: the
 // common dir's, shared by every worktree, not root's own (#1330 review).
-func installLocalHook(root string, block hookBlock, out io.Writer) error {
-	hooksDir, err := gitHooksDir(root, block)
+func installLocalHook(ctx context.Context, root string, block hookBlock, out io.Writer) error {
+	hooksDir, err := gitHooksDir(ctx, root, block)
 	if err != nil {
 		return err
 	}

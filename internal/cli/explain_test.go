@@ -464,7 +464,7 @@ func TestExecute_ReusedRootUsesEachRunsOutputFlags(t *testing.T) {
 	} {
 		t.Run(run.name, func(t *testing.T) {
 			out.Reset()
-			_, err := Execute(root, append([]string{"explain", "rules/no-console-log.md"}, run.flags...))
+			_, err := Execute(t.Context(), root, append([]string{"explain", "rules/no-console-log.md"}, run.flags...))
 			if run.name == "conflicting flags" {
 				if err == nil || !strings.Contains(err.Error(), run.want) {
 					t.Errorf("expected an output flag conflict, got %v", err)

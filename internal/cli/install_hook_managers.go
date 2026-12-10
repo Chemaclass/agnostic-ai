@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -207,8 +208,8 @@ func detectHookManager(root string) (hookManager, string, bool) {
 // replaces the hooks in .git/hooks on its next install, or runs only its
 // own, so install-hook leaves the hooks to it. folder is the project's
 // folder below the worktree root, empty for a project at the root.
-func printHookManagerSnippet(dir string, postCheckout bool, folder string, out io.Writer) (bool, error) {
-	top, err := gitRevParse(dir, "--show-toplevel")
+func printHookManagerSnippet(ctx context.Context, dir string, postCheckout bool, folder string, out io.Writer) (bool, error) {
+	top, err := gitRevParse(ctx, dir, "--show-toplevel")
 	if err != nil {
 		return false, nil
 	}

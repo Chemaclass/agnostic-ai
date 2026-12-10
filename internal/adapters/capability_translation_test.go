@@ -1,6 +1,7 @@
 package adapters_test
 
 import (
+	"io"
 	"strconv"
 	"strings"
 	"testing"
@@ -36,7 +37,7 @@ func TestCapabilityTranslation_QoderPermissions(t *testing.T) {
 func TestCapabilityTranslation_ErrorModeRejectsKiroWidening(t *testing.T) {
 	a, _ := adapters.Get("kiro")
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindAgent, Name: "editor", Path: "agents/editor.md", Meta: map[string]any{"tools": []any{"Edit"}}}})
-	err := a.Emit(adapters.NewSession(), b, &config.Config{OnUnsupported: "error"}, true)
+	err := a.Emit(adapters.NewSession(adapters.NewNotes(io.Discard)), b, &config.Config{OnUnsupported: "error"}, true)
 	if err == nil || !strings.Contains(err.Error(), "delete_file") {
 		t.Errorf("error = %v, want widening error", err)
 	}
@@ -45,7 +46,7 @@ func TestCapabilityTranslation_ErrorModeRejectsKiroWidening(t *testing.T) {
 func TestCapabilityTranslation_UnsupportedDeleteDoesNotLeak(t *testing.T) {
 	a, _ := adapters.Get("claude")
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindAgent, Name: "deleter", Path: "agents/deleter.md", Meta: map[string]any{"can": []any{"delete"}}, Body: "Delete files."}})
-	err := adapters.EmitWithProvenance(adapters.NewSession(), a, b, &config.Config{OnUnsupported: "error"}, true)
+	err := adapters.EmitWithProvenance(adapters.NewSession(adapters.NewNotes(io.Discard)), a, b, &config.Config{OnUnsupported: "error"}, true)
 	if err == nil || !strings.Contains(err.Error(), "can capability delete") {
 		t.Errorf("error = %v, want source delete failure", err)
 	}

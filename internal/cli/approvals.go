@@ -199,7 +199,7 @@ func readApprovalsStatus(workDir func() (string, error), getenv func(string) str
 	for _, tool := range targets {
 		decision := policy.Resolve(tool, dir)
 		status := approvalsToolStatusFor(tool, decision, routes, dir, getenv)
-		rs, native, err := readReviewerState(tool, userHome, state, getenv)
+		rs, native, err := readReviewerState(tool, userHome, dir, state, getenv)
 		if err != nil {
 			status.Notes = append(status.Notes, err.Error())
 		} else if native {
@@ -289,7 +289,7 @@ func approvalHookProblem(tool, cwd string, getenv func(string) string) string {
 	var path string
 	switch tool {
 	case "claude":
-		path, _ = claudeUserSettingsPath(getenv)
+		path, _ = claudeUserSettingsPath(cwd, getenv)
 	case "codex":
 		path, _ = codex.UserHooksPath()
 	case "qoder":

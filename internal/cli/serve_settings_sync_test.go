@@ -121,7 +121,7 @@ func TestSettingsSync_InstallsTheHookOnACleanHome(t *testing.T) {
 		t.Fatalf("plan = %d %s", rec.Code, rec.Body)
 	}
 	plan := decodeSyncReply[settingsSyncPlan](t, rec.Body.Bytes())
-	settings, ok := claudeUserSettingsPath(os.Getenv)
+	settings, ok := claudeUserSettingsPath("", os.Getenv)
 	if !ok {
 		t.Fatal("no Claude Code settings path")
 	}

@@ -27,8 +27,8 @@ import (
 //
 // Only header-bearing formats (markdown, TOML) are listed: every
 // agnostic-ai-generated file of these kinds carries the marker (enforced
-// by the per-adapter header-coverage tests), so a missing marker is a
-// reliable "unmanaged" signal. JSON config (settings.json, mcp.json,
+// by the adapter conformance suite for the adapters on it), so a missing
+// marker is a reliable "unmanaged" signal. JSON config (settings.json, mcp.json,
 // hooks.json) carries no marker and is partially merge-managed, so it is
 // covered by the drift section instead, not flagged here.
 var unmanagedConfigGlobs = []struct{ glob, target string }{
