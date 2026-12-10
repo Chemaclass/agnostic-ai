@@ -138,7 +138,7 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string, access importPrevie
 		return err
 	}
 	var added, imported []string
-	err = withDiscardedStatus(func() error {
+	err = withDiscardedStatus(access.run, func() error {
 		ctx := cmd.Context()
 		// The import's summary goes to the log withDiscardedStatus holds,
 		// which keeps its warnings.
@@ -683,32 +683,29 @@ func committedSumIn(project string) func(string) string {
 	}
 }
 
-// withDiscardedStatus runs fn with standard output and the summary log
+// withDiscardedStatus runs fn with the run's stdout and the summary log
 // held back in one file, so their lines keep their order, then prints the
 // held warnings (see warningLines) to the log: the flow says what it did,
 // and in a preview it did nothing, but its warnings hold for the real run
-// too. Standard error stays. Without a file to hold them in, standard
-// output is dropped and only the log is held.
-func withDiscardedStatus(fn func() error) error {
-	stdout, log := os.Stdout, logOut
+// too. Standard error stays. Without a file to hold them in, stdout is
+// dropped and only the log is held.
+func withDiscardedStatus(run *importRun, fn func() error) error {
+	log := logOut
+	prevOut, prevErr := run.stdout, run.stderr
+	_, stderr := importer{run: run}.streams()
 	var data []byte
 	runErr := func() error {
-		defer func() { os.Stdout, logOut = stdout, log }()
+		defer func() { run.stdout, run.stderr, logOut = prevOut, prevErr, log }()
 		held, err := os.CreateTemp("", "agnostic-ai-use-plan-")
 		if err != nil {
-			devnull, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
-			if err != nil {
-				return err
-			}
-			defer func() { _ = devnull.Close() }()
 			var heldLog bytes.Buffer
 			defer func() { data = heldLog.Bytes() }()
-			os.Stdout, logOut = devnull, &heldLog
+			run.stdout, run.stderr, logOut = io.Discard, stderr, &heldLog
 			return fn()
 		}
 		defer func() { _ = held.Close(); _ = os.Remove(held.Name()) }()
 		defer func() { data, _ = os.ReadFile(held.Name()) }()
-		os.Stdout, logOut = held, held
+		run.stdout, run.stderr, logOut = held, stderr, held
 		return fn()
 	}()
 	for _, line := range warningLines(string(data)) {

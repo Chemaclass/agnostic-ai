@@ -132,7 +132,7 @@ func (im importer) importFromClaude(root string, src config.Sources, layout clau
 		im.output().Summaryf("  → %s seeded from %s/%s\n",
 			filepath.Join(agnosticOverlayDir, "claude", h), claudeDir, h)
 	}
-	leftovers, err := claudeFilesNotImported(root, layout, mainSrc, environments > 0, im.files)
+	leftovers, err := im.claudeFilesNotImported(root, layout, mainSrc, environments > 0, im.files)
 	if err != nil {
 		return err
 	}
@@ -511,7 +511,7 @@ func (im importer) copyMarkdownDir(srcDir, dstDir string) (int, error) {
 // wrote. A native file with the flat name of a namespaced command spec
 // goes to that spec.
 func (im importer) copyMarkdownDirTo(srcDir, dstDir string) ([]string, error) {
-	if !projectfs.DirExists(srcDir) || im.skippedByImportAll(im.importAllRoot(), srcDir, true) {
+	if !im.dirExists(srcDir) || im.skippedByImportAll(im.importAllRoot(), srcDir, true) {
 		return nil, nil
 	}
 	entries, err := os.ReadDir(srcDir)

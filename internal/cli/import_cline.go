@@ -10,7 +10,6 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
-	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -108,7 +107,7 @@ func (im importer) importFromCline(root string, src config.Sources) error {
 	c.agents += nativeAgents
 	seenSkills := map[string]bool{}
 	for _, skillsDir := range clineSkillsDirs {
-		if !projectfs.DirExists(filepath.Join(root, filepath.Dir(skillsDir))) {
+		if !im.dirExists(filepath.Join(root, filepath.Dir(skillsDir))) {
 			continue
 		}
 		folderSkills, err := im.importSkillFoldersWith(root, filepath.Join(root, skillsDir), im.importSourcePath(root, src.Skills), skillFolderImportOpts{SkipNames: seenSkills})

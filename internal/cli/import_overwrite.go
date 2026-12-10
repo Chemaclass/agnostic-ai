@@ -589,7 +589,8 @@ func runGuardedImport(overwrite bool, remedy func(sources []string) string, run 
 			sums[filepath.ToSlash(copied)] = sum
 		}
 	}
-	return withHeldOutput(output, func(held heldImportOutput) (bool, error) {
+	stdout, stderr := im.streams()
+	return withHeldOutput(output, stdout, stderr, func(held heldImportOutput) (bool, error) {
 		if outer := im.recorder(); outer != nil {
 			defer func() {
 				outer.order = append(outer.order, rec.order...)
@@ -600,8 +601,9 @@ func runGuardedImport(overwrite bool, remedy func(sources []string) string, run 
 		access.run = &importRun{
 			recorder: rec, transaction: txn, summaries: held.summaries,
 			out: held.output, requirements: requirements,
+			stdout: held.stdout, stderr: held.stderr,
 		}
-		stopOnSignal := txn.rollbackOnSignal(held.release)
+		stopOnSignal := txn.rollbackOnSignal(held.release, stderr)
 		defer stopOnSignal()
 		guarded := access.importer()
 		runErr := run(access)
@@ -795,56 +797,50 @@ func recordImportedSpecFilesWithAccess(root string, entries []importPreviewEntry
 }
 
 type heldImportOutput struct {
-	output    runOutput
-	summaries *importSummaryHold
-	release   func()
+	output         runOutput
+	stdout, stderr io.Writer
+	summaries      *importSummaryHold
+	release        func()
 }
 
-// withHeldOutput runs fn with standard output, standard error, and the
-// summary log held back, then prints them when fn says to keep them.
-// Output it cannot hold prints as it comes.
-func withHeldOutput(output runOutput, fn func(heldImportOutput) (keep bool, err error)) error {
+// withHeldOutput runs fn with stdout, stderr, the streams the importers
+// print to outside the log, and the summary log held back, then prints
+// them when fn says to keep them.
+func withHeldOutput(output runOutput, stdout, stderr io.Writer, fn func(heldImportOutput) (keep bool, err error)) error {
 	out, err := os.CreateTemp("", "agnostic-ai-import-out-")
 	if err != nil {
-		_, err := fn(heldImportOutput{output: output})
+		_, err := fn(heldImportOutput{output: output, stdout: stdout, stderr: stderr})
 		return err
 	}
 	defer func() { _ = out.Close(); _ = os.Remove(out.Name()) }()
 	errOut, err := os.CreateTemp("", "agnostic-ai-import-err-")
 	if err != nil {
-		_, err := fn(heldImportOutput{output: output})
+		_, err := fn(heldImportOutput{output: output, stdout: stdout, stderr: stderr})
 		return err
 	}
 	defer func() { _ = errOut.Close(); _ = os.Remove(errOut.Name()) }()
-	stdout, stderr, log := os.Stdout, os.Stderr, output.Out
-	diagnostics := output.Err
+	log, diagnostics := output.Out, output.Err
 	var logBuf, diagnosticsBuf bytes.Buffer
-	os.Stdout, os.Stderr = out, errOut
-	if log == io.Writer(stdout) {
+	if log == stdout {
 		output.Out = out
 	} else {
 		output.Out = &logBuf
 	}
-	if diagnostics == io.Writer(stderr) {
+	if diagnostics == stderr {
 		output.Err = errOut
 	} else {
 		output.Err = &diagnosticsBuf
 	}
-	restore := func() { os.Stdout, os.Stderr = stdout, stderr }
-	// A signal exits without running the defers, so the handler restores
-	// the streams and removes the held files through this.
+	// A signal exits without running the defers, so the handler removes
+	// the held files through this.
 	release := func() {
-		restore()
 		_ = out.Close()
 		_ = os.Remove(out.Name())
 		_ = errOut.Close()
 		_ = os.Remove(errOut.Name())
 	}
 	summaries := &importSummaryHold{}
-	keep, runErr := func() (bool, error) {
-		defer restore()
-		return fn(heldImportOutput{output: output, summaries: summaries, release: release})
-	}()
+	keep, runErr := fn(heldImportOutput{output: output, stdout: out, stderr: errOut, summaries: summaries, release: release})
 	if keep {
 		for _, held := range []struct {
 			from *os.File

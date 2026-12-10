@@ -360,7 +360,7 @@ type copilotCounts struct{ rules, agents, skills int }
 func (im importer) importCopilotRules(root string, src config.Sources) (copilotCounts, error) {
 	var c copilotCounts
 	instrDir := filepath.Join(root, copilotInstructionsDir)
-	if projectfs.DirExists(instrDir) {
+	if im.dirExists(instrDir) {
 		return im.importCopilotInstructions(instrDir, root, src)
 	}
 	n, err := im.sliceMirroredMainFile(root, copilotMainFile, im.importSourcePath(root, src.Rules))

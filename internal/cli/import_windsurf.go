@@ -13,7 +13,6 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
-	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -82,12 +81,12 @@ func windsurfRulesDirFromCfg(cfg *config.Config) string {
 // at either conventional default (#1123). Unconfigured, it returns the
 // first existing candidate among windsurfRulesDirs, defaulting to the
 // preferred `.devin/rules` when neither exists yet.
-func windsurfImportDir(root string, cfg *config.Config) string {
+func (im importer) windsurfImportDir(root string, cfg *config.Config) string {
 	if dir := windsurfRulesDirFromCfg(cfg); dir != "" {
 		return dir
 	}
 	for _, d := range windsurfRulesDirs {
-		if projectfs.DirExists(filepath.Join(root, d)) {
+		if im.dirExists(filepath.Join(root, d)) {
 			return d
 		}
 	}
@@ -230,7 +229,7 @@ func (im importer) importFromWindsurf(root string, src config.Sources, cfg *conf
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.MCPs, src.Settings); err != nil {
 		return err
 	}
-	rulesDir := windsurfImportDir(root, cfg)
+	rulesDir := im.windsurfImportDir(root, cfg)
 	// Scoped discovery runs before any import write below: a genuine
 	// scopedRulesDirs failure (the project root itself unreadable, not
 	// a stray directory elsewhere in the tree, which the walker now

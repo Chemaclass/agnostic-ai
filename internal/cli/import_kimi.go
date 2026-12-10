@@ -339,7 +339,7 @@ func (im importer) normalizeKimiMarkdown(kind string, data []byte, fallback stri
 	return writeFrontmatter(out, body)
 }
 func (im importer) importKimiAgents(root, dir, dst string) error {
-	if !projectfs.DirExists(dir) {
+	if !im.dirExists(dir) {
 		return nil
 	}
 	seen := map[string]bool{}

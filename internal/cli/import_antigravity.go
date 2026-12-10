@@ -77,12 +77,12 @@ var antigravityMCPTopLevel = map[string]bool{
 // at either conventional default. Unconfigured, it returns the first
 // existing candidate among the conventional default and legacy paths,
 // defaulting to the preferred `.agents/rules` when neither exists yet.
-func antigravityImportDir(root string, cfg *config.Config) string {
+func (im importer) antigravityImportDir(root string, cfg *config.Config) string {
 	if dir := antigravityRulesDirFromCfg(cfg); dir != "" {
 		return dir
 	}
 	for _, d := range antigravityRulesDirs {
-		if projectfs.DirExists(filepath.Join(root, d)) {
+		if im.dirExists(filepath.Join(root, d)) {
 			return d
 		}
 	}
@@ -254,7 +254,7 @@ func (im importer) importFromAntigravity(root string, src config.Sources, cfg *c
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.MCPs); err != nil {
 		return err
 	}
-	rulesDir := antigravityImportDir(root, cfg)
+	rulesDir := im.antigravityImportDir(root, cfg)
 	// Scoped discovery runs before any import write below: a genuine
 	// antigravityScopedRulesDirs failure (the project root itself
 	// unreadable, not a stray directory elsewhere in the tree, which
@@ -305,7 +305,7 @@ func (im importer) importFromAntigravity(root string, src config.Sources, cfg *c
 	}
 	c.agents += nativeAgents
 	skillsDir := filepath.Join(root, ".agents", "skills")
-	if !projectfs.DirExists(skillsDir) {
+	if !im.dirExists(skillsDir) {
 		skillsDir = filepath.Join(root, ".agent", "skills")
 	}
 	nativeSkills, err := im.importSkillFolders(root, skillsDir, im.importSourcePath(root, src.Skills))
