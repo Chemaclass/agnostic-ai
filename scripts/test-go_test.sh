@@ -21,6 +21,7 @@ fi
 kind=other
 for arg in "$@"; do
   case "$arg" in
+    '^$') kind=build ;;
     '^Test[A-D]') kind=a-d ;;
     '^Test[E-HL]') kind=e-hl ;;
     '^TestImport_') kind=import-underscore ;;
@@ -32,7 +33,7 @@ for arg in "$@"; do
   esac
 done
 printf '%s\n' "$@" > "$CALLS_DIR/$kind"
-if [[ "${BLOCK_TEST:-}" == 1 ]]; then
+if [[ "${BLOCK_TEST:-}" == 1 && "$kind" != build ]]; then
   sleep 60 &
   printf '%s\n' "$!" > "$CALLS_DIR/$kind-child"
   wait "$!"
@@ -55,6 +56,7 @@ function test_runs_all_packages_and_complementary_cli_shards() {
   PATH="$dir/bin:$PATH" CALLS_DIR="$dir/calls" "$SCRIPT_DIR/test-go.sh"
   assert_successful_code "$?"
   assert_equals $'test\n-timeout=20m\nexample/cmd\nexample/tests/integration' "$(cat "$dir/calls/other")"
+  assert_equals $'test\n-timeout=20m\n./internal/cli\n-run\n^$' "$(cat "$dir/calls/build")"
   assert_equals $'test\n-timeout=20m\n./internal/cli\n-run\n^Test[A-D]' "$(cat "$dir/calls/a-d")"
   assert_equals $'test\n-timeout=20m\n./internal/cli\n-run\n^Test[E-HL]' "$(cat "$dir/calls/e-hl")"
   assert_equals $'test\n-timeout=20m\n./internal/cli\n-run\n^TestImport_' "$(cat "$dir/calls/import-underscore")"
@@ -69,6 +71,7 @@ function test_race_flag_adds_race_and_disables_the_cache() {
   PATH="$dir/bin:$PATH" CALLS_DIR="$dir/calls" "$SCRIPT_DIR/test-go.sh" --race
   assert_successful_code "$?"
   assert_equals $'test\n-count=1\n-race\n-timeout=20m\nexample/cmd\nexample/tests/integration' "$(cat "$dir/calls/other")"
+  assert_equals $'test\n-count=1\n-race\n-timeout=20m\n./internal/cli\n-run\n^$' "$(cat "$dir/calls/build")"
   assert_equals "$(printf 'test\n-count=1\n-race\n-timeout=20m\n./internal/cli\n-skip\n%s' "$rest_skip")" "$(cat "$dir/calls/rest")"
 }
 
@@ -76,6 +79,7 @@ function test_short_flag_skips_the_slow_tests() {
   PATH="$dir/bin:$PATH" CALLS_DIR="$dir/calls" "$SCRIPT_DIR/test-go.sh" --short
   assert_successful_code "$?"
   assert_equals $'test\n-short\n-timeout=20m\nexample/cmd\nexample/tests/integration' "$(cat "$dir/calls/other")"
+  assert_equals $'test\n-short\n-timeout=20m\n./internal/cli\n-run\n^$' "$(cat "$dir/calls/build")"
   assert_equals $'test\n-short\n-timeout=20m\n./internal/cli\n-run\n^Test[A-D]' "$(cat "$dir/calls/a-d")"
   assert_equals "$(printf 'test\n-short\n-timeout=20m\n./internal/cli\n-skip\n%s' "$rest_skip")" "$(cat "$dir/calls/rest")"
 }
@@ -94,6 +98,58 @@ function test_reports_failure_from_each_worker() {
     PATH="$dir/bin:$PATH" CALLS_DIR="$dir/calls" FAIL_TEST="$worker" "$SCRIPT_DIR/test-go.sh" || result=$?
     assert_equals 1 "$result"
   done
+}
+
+function test_build_failure_runs_no_shard_and_stops_other_packages() {
+  local result=0 pid running=0
+  PATH="$dir/bin:$PATH" CALLS_DIR="$dir/calls" BLOCK_TEST=1 FAIL_TEST=build "$SCRIPT_DIR/test-go.sh" 2>"$dir/stderr" || result=$?
+  assert_equals 1 "$result"
+  assert_equals 'test-go: internal/cli tests did not build, so no shard ran' "$(cat "$dir/stderr")"
+  assert_equals $'build\nother' "$(find "$dir/calls" -type f ! -name '*-child' -exec basename {} \; | sort)"
+  if [[ -f "$dir/calls/other-child" ]]; then
+    pid=$(cat "$dir/calls/other-child")
+    for _ in $(seq 50); do
+      kill -0 "$pid" 2>/dev/null || break
+      sleep 0.1
+    done
+    if kill -0 "$pid" 2>/dev/null; then
+      running=1
+      kill -TERM "$pid" 2>/dev/null || true
+    fi
+  fi
+  assert_equals 0 "$running"
+}
+
+function test_each_shard_pattern_claims_the_names_it_should() {
+  local cli_shards name expected i matches shard want
+  eval "$(sed -n '/^cli_shards=(/,/^)/p' "$SCRIPT_DIR/test-go.sh")"
+  assert_equals 7 "${#cli_shards[@]}"
+  while read -r name expected; do
+    matches=0
+    shard=rest
+    for i in "${!cli_shards[@]}"; do
+      if LC_ALL=C bash -c '[[ $1 =~ $2 ]]' _ "$name" "${cli_shards[$i]}"; then
+        matches=$((matches + 1))
+        shard=$i
+      fi
+    done
+    want=1
+    [[ "$expected" == rest ]] && want=0
+    assert_equals "$name $expected $want" "$name $shard $matches"
+  done <<'NAMES'
+TestA 0
+TestL 1
+TestImport_X 2
+TestImporter 3
+TestM 4
+TestSyncer 5
+TestSync_K 5
+TestSync_L 6
+TestSync rest
+TestImport rest
+TestZ rest
+Test_x rest
+NAMES
 }
 
 function test_fails_before_running_tests_if_package_listing_fails() {

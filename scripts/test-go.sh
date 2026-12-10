@@ -56,6 +56,15 @@ cli_shards=(
   '^TestSync_[L-Z]'
 )
 run "${other_packages[@]}"
+# Separate go test calls do not share a build, so the shards only link what
+# this call compiled.
+run ./internal/cli -run '^$'
+if ! wait "${pids[1]}"; then
+  printf 'test-go: internal/cli tests did not build, so no shard ran\n' >&2
+  stop_children
+  exit 1
+fi
+unset 'pids[1]'
 for pattern in "${cli_shards[@]}"; do
   run ./internal/cli -run "$pattern"
 done
