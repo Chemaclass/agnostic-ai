@@ -17,6 +17,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/openhands"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -228,7 +229,7 @@ func openhandsPaths(v any) []string {
 	if s, ok := v.(string); ok {
 		raw = strings.Split(s, ",")
 	} else {
-		raw = stringSliceFromAny(v)
+		raw = jsonvalue.StringSlice(v)
 	}
 	var out []string
 	for _, p := range raw {

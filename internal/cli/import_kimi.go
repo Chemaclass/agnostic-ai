@@ -412,7 +412,7 @@ func normalizeKimiMCP(server map[string]any) {
 }
 func guardKimiCredentials(path string, doc map[string]any) error {
 	field := ""
-	walkMCPStrings("", "", jsonvalue.JSONRoundTrip(doc), func(p, key, value string) {
+	jsonvalue.WalkStrings("", "", jsonvalue.JSONRoundTrip(doc), func(p, key, value string) {
 		if field != "" {
 			return
 		}

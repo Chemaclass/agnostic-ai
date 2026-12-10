@@ -97,14 +97,14 @@ func validateGrokMetadataKeys(value any) error {
 
 func validateRetainedCredentials(entries map[string]any) error {
 	unsafe := false
-	walkMCPStrings("", "", entries, func(_, key, value string) {
+	jsonvalue.WalkStrings("", "", entries, func(_, key, value string) {
 		if credentialSettingValue(key, value) {
 			unsafe = true
 		}
 	})
 	for _, raw := range entries {
 		entry, _ := raw.(map[string]any)
-		args := stringSliceFromAny(entry["args"])
+		args := jsonvalue.StringSlice(entry["args"])
 		for i, arg := range args {
 			flag, value, hasValue := preview.CredentialFlag(arg)
 			if flag == "" {

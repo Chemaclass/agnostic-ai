@@ -14,6 +14,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -140,7 +141,7 @@ func specOrNative(was, native *yaml.Node, key string) *yaml.Node {
 		if reflect.DeepEqual(a, b) {
 			return was
 		}
-		if text, ok := b.(string); ok && key == "tools" && reflect.DeepEqual(stringSliceFromAny(a), spec.SplitToolList(text)) && len(stringSliceFromAny(a)) > 0 {
+		if text, ok := b.(string); ok && key == "tools" && reflect.DeepEqual(jsonvalue.StringSlice(a), spec.SplitToolList(text)) && len(jsonvalue.StringSlice(a)) > 0 {
 			return was
 		}
 	}

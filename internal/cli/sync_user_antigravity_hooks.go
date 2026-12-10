@@ -19,7 +19,7 @@ func explicitAntigravityHomeHook(h spec.Entry) bool {
 	if targets, ok := h.Meta["targets"].([]string); ok {
 		return slices.Contains(targets, target)
 	}
-	return slices.Contains(stringSliceFromAny(h.Meta["targets"]), target)
+	return slices.Contains(jsonvalue.StringSlice(h.Meta["targets"]), target)
 }
 
 func (p *userPlan) planAntigravityHooks(path, scriptsDir string, hooks []spec.Entry) error {

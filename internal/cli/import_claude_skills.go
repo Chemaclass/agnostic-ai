@@ -15,6 +15,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claude"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
@@ -203,7 +204,7 @@ func claudeToolNames(raw any) []string {
 	if s, ok := raw.(string); ok {
 		return spec.SplitToolList(s)
 	}
-	return stringSliceFromAny(raw)
+	return jsonvalue.StringSlice(raw)
 }
 
 // dropClaudeIdentityFallback removes from an imported agent the

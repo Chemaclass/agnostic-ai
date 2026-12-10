@@ -76,12 +76,12 @@ func addUserHookFiles(home, source, target string, g userTarget, hooks []spec.En
 		if native, ok := hook.Meta["x-kiro"].(map[string]any); !ok || native["action"] == nil {
 			var commands []string
 			for _, command := range userHookCommands(hook.Meta["command"]) {
-				rewritten, err := rewrite(command, len(stringSliceFromAny(hook.Meta["args"])) > 0)
+				rewritten, err := rewrite(command, len(jsonvalue.StringSlice(hook.Meta["args"])) > 0)
 				if err != nil {
 					return err
 				}
 				if hook.WrapsCommand(target) {
-					rewritten = adapters.PortableHookCommand(hook, target, adapters.ExecFormCommand(rewritten, stringSliceFromAny(hook.Meta["args"])), func(command string) string {
+					rewritten = adapters.PortableHookCommand(hook, target, adapters.ExecFormCommand(rewritten, jsonvalue.StringSlice(hook.Meta["args"])), func(command string) string {
 						return adapters.RewriteUserHookPath(command, target, filepath.ToSlash(scriptsDir), hook.Meta)
 					})
 					delete(prepared.Meta, "args")
@@ -129,7 +129,7 @@ func addUserGooseHookFiles(home, source string, g userTarget, hooks []spec.Entry
 	}
 	for _, hook := range hooks {
 		for _, command := range userHookCommands(hook.Meta["command"]) {
-			scripts, err := adapters.NeutralHookScriptsFor(hook, command, "goose", filepath.Join(source, "scripts"), scriptsDir, len(stringSliceFromAny(hook.Meta["args"])) > 0)
+			scripts, err := adapters.NeutralHookScriptsFor(hook, command, "goose", filepath.Join(source, "scripts"), scriptsDir, len(jsonvalue.StringSlice(hook.Meta["args"])) > 0)
 			if err != nil {
 				return err
 			}
@@ -163,7 +163,7 @@ func addUserClineHookFiles(home, source string, g userTarget, hooks []spec.Entry
 	}
 	for _, hook := range hooks {
 		for _, command := range userHookCommands(hook.Meta["command"]) {
-			scripts, err := adapters.NeutralHookScripts(command, "cline", filepath.Join(source, "scripts"), scriptsDir, len(stringSliceFromAny(hook.Meta["args"])) > 0)
+			scripts, err := adapters.NeutralHookScripts(command, "cline", filepath.Join(source, "scripts"), scriptsDir, len(jsonvalue.StringSlice(hook.Meta["args"])) > 0)
 			if err != nil {
 				return err
 			}
@@ -197,7 +197,7 @@ func addUserGrokHookFiles(home, source string, g userTarget, hooks []spec.Entry,
 		prepared.Meta = maps.Clone(hook.Meta)
 		var commands []string
 		for _, command := range grok.NativeHookCommands(hook) {
-			scripts, err := adapters.NeutralHookScripts(command, "grok", filepath.Join(source, "scripts"), scriptsDir, len(stringSliceFromAny(hook.Meta["args"])) > 0)
+			scripts, err := adapters.NeutralHookScripts(command, "grok", filepath.Join(source, "scripts"), scriptsDir, len(jsonvalue.StringSlice(hook.Meta["args"])) > 0)
 			if err != nil {
 				return err
 			}

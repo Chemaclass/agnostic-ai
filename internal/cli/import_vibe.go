@@ -251,14 +251,14 @@ func vibeMCPDocs(records []map[string]any) (map[string]any, error) {
 		if cmd, ok := rest["command"].(string); ok {
 			meta["command"] = cmd
 			delete(rest, "command")
-		} else if argv := stringSliceFromAny(jsonvalue.JSONRoundTrip(rest["command"])); len(argv) > 0 {
+		} else if argv := jsonvalue.StringSlice(jsonvalue.JSONRoundTrip(rest["command"])); len(argv) > 0 {
 			meta["command"] = argv[0]
 			nativeArgs, ok := meta["args"]
 			if !ok {
 				nativeArgs = []any{}
 			}
 			portableArgs := append([]string(nil), argv[1:]...)
-			portableArgs = append(portableArgs, stringSliceFromAny(jsonvalue.JSONRoundTrip(nativeArgs))...)
+			portableArgs = append(portableArgs, jsonvalue.StringSlice(jsonvalue.JSONRoundTrip(nativeArgs))...)
 			if len(portableArgs) > 0 {
 				meta["args"] = portableArgs
 			}
@@ -295,7 +295,7 @@ func nativeTOMLRecords(path, key string, value any) ([]map[string]any, error) {
 
 func guardVibeCredentials(path string, doc map[string]any) error {
 	field := ""
-	walkMCPStrings("", "", jsonvalue.JSONRoundTrip(doc), func(p, key, value string) {
+	jsonvalue.WalkStrings("", "", jsonvalue.JSONRoundTrip(doc), func(p, key, value string) {
 		if field != "" {
 			return
 		}

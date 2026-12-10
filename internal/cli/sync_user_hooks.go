@@ -247,7 +247,7 @@ func (f *userHooksFile) plannedHooks(entries []spec.Entry) ([]plannedUserHook, e
 			planned = append(planned, items...)
 			continue
 		}
-		args := stringSliceFromAny(entry.Meta["args"])
+		args := jsonvalue.StringSlice(entry.Meta["args"])
 		wraps := entry.WrapsCommand(f.target.name)
 		commands := userHookCommands(entry.Meta["command"])
 		if f.target.name == "claude" && len(commands) > 0 {

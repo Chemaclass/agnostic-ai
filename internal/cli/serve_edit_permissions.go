@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/filetxn"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/overview"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
@@ -250,20 +251,20 @@ func (h *editHandler) permissionPlan(req permissionEditRequest, where editAudien
 	was, now := before, rules
 	if inherited, ok := inheritedPermission(loaded, file, req.Key); ok {
 		if !present {
-			was = stringSliceFromAny(inherited)
+			was = jsonvalue.StringSlice(inherited)
 		}
 		if rules == nil {
-			now = stringSliceFromAny(inherited)
+			now = jsonvalue.StringSlice(inherited)
 		}
 	}
 	if req.Key == "permissions.ask" {
 		// Dropping an ask rule that sync still denies lets nothing run.
 		deny, denySet, _ := permissionListAt(after, "permissions.deny")
 		if inherited, ok := inheritedPermission(loaded, file, "permissions.deny"); ok && !denySet {
-			deny = stringSliceFromAny(inherited)
+			deny = jsonvalue.StringSlice(inherited)
 		}
 		if overlaid, ok := overlaidPermission(loaded, file, "permissions.deny"); ok {
-			deny = stringSliceFromAny(overlaid)
+			deny = jsonvalue.StringSlice(overlaid)
 		}
 		was = slices.DeleteFunc(slices.Clone(was), func(rule string) bool { return slices.Contains(deny, rule) })
 	}

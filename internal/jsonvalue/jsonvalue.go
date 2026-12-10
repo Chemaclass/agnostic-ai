@@ -1,5 +1,5 @@
-// Package jsonvalue compares setting values the way JSON reads them, so a
-// number decoded from YAML, TOML or JSON compares equal.
+// Package jsonvalue reads and compares decoded setting values the way JSON
+// reads them, so a number decoded from YAML, TOML or JSON compares equal.
 package jsonvalue
 
 import (

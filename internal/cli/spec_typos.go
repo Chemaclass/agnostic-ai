@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/suggest"
 )
@@ -308,7 +309,7 @@ func agentSkills(v any) []string {
 		}
 		return out
 	case []any:
-		return stringSliceFromAny(v)
+		return jsonvalue.StringSlice(v)
 	}
 	return nil
 }

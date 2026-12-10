@@ -9,6 +9,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
@@ -112,7 +113,7 @@ func importNativeAgentCan(value any, target string) ([]string, bool) {
 	if !ok || len(list) == 0 {
 		return nil, false
 	}
-	native := stringSliceFromAny(value)
+	native := jsonvalue.StringSlice(value)
 	if len(native) != len(list) {
 		return nil, false
 	}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -51,7 +52,7 @@ func TestImportNativeAgentCapabilities_ExactMappingsRoundTrip(t *testing.T) {
 			}
 			entry.Name = "reader"
 			entry.Path = "agents/reader.md"
-			if got := stringSliceFromAny(entry.Meta["can"]); !reflect.DeepEqual(got, tc.can) {
+			if got := jsonvalue.StringSlice(entry.Meta["can"]); !reflect.DeepEqual(got, tc.can) {
 				t.Errorf("can=%v,want%v; imported:\n%s", got, tc.can, data)
 			}
 			adapter, err := adapters.Resolve(tc.target)
@@ -68,7 +69,7 @@ func TestImportNativeAgentCapabilities_ExactMappingsRoundTrip(t *testing.T) {
 					continue
 				}
 				meta, _ := splitMdcFrontmatter([]byte(file.Content))
-				if got := stringSliceFromAny(meta[tc.field]); !reflect.DeepEqual(got, tc.native) {
+				if got := jsonvalue.StringSlice(meta[tc.field]); !reflect.DeepEqual(got, tc.native) {
 					t.Errorf("emitted %s=%v,want%v", tc.field, got, tc.native)
 				}
 				found = true
@@ -117,7 +118,7 @@ func TestImportNativeAgentCapabilities_AmbiguousAndUnknownNamesStayNative(t *tes
 				t.Errorf("ambiguous names became can: %v", entry.Meta["can"])
 			}
 			custom, _ := entry.Meta["x-"+tc.target].(map[string]any)
-			if got := stringSliceFromAny(custom[tc.field]); !reflect.DeepEqual(got, tc.names) {
+			if got := jsonvalue.StringSlice(custom[tc.field]); !reflect.DeepEqual(got, tc.names) {
 				t.Errorf("native override=%v,want%v; imported:\n%s", got, tc.names, data)
 			}
 		})

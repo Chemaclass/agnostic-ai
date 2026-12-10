@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 )
 
 func TestSyncUser_AugmentMemoryIncludesItsExecutableBuiltinScript(t *testing.T) {
@@ -80,7 +82,7 @@ func TestSyncUser_NeutralHookExecFormKeepsLiteralFilename(t *testing.T) {
 		t.Fatal(err)
 	}
 	claude := firstUserHandler(t, readUserJSON(t, filepath.Join(home, ".claude", "settings.json")), "SessionStart")
-	args := stringSliceFromAny(claude["args"])
+	args := jsonvalue.StringSlice(claude["args"])
 	if got, err := exec.Command(claude["command"].(string), args...).CombinedOutput(); err != nil || string(got) != "argument with ; punctuation\n" {
 		t.Errorf("execute Claude exec form = %q, %v", got, err)
 	}

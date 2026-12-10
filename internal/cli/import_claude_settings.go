@@ -11,6 +11,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claudehooks"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -201,7 +202,7 @@ func claudeOwnedPermissionRules(root, settingsDir string, files projectfs.Access
 		for _, layer := range layers {
 			perms, _ := layer.(map[string]any)
 			for _, list := range claudePermissionLists {
-				add(list, stringSliceFromAny(perms[list]))
+				add(list, jsonvalue.StringSlice(perms[list]))
 			}
 		}
 		groups, _ := spec.ProtectedPaths([]spec.Entry{entry})
