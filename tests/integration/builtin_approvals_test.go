@@ -4,15 +4,48 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 const approvalsAllowReply = `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}`
+
+func TestApprovalsStatus_PreservesCodexTrustKeyWithLogicalWorkingDirectory(t *testing.T) {
+	t.Parallel()
+	skipEndToEndInShortMode(t)
+	if runtime.GOOS == "windows" {
+		t.Skip("the Windows working directory does not use PWD")
+	}
+	home, project := t.TempDir(), t.TempDir()
+	source := filepath.Join(home, ".agnostic-ai")
+	codexHome := filepath.Join(project, "codex")
+	logicalProject := filepath.Join(home, "linked-project")
+	testutil.DirectoryAlias(t, project, logicalProject)
+	for _, path := range []string{source, codexHome} {
+		must(t, os.MkdirAll(path, 0o755))
+	}
+	must(t, os.WriteFile(filepath.Join(source, "agnostic-ai.yaml"), []byte("version: 1\ntargets: [codex]\napprovals:\n  mode: yolo\n"), 0o644))
+	hook := `{"hooks":{"PermissionRequest":[{"hooks":[{"type":"command","command":"agnostic-ai hook approve --target codex"}]}]}}`
+	must(t, os.WriteFile(filepath.Join(codexHome, "hooks.json"), []byte(hook), 0o644))
+	key := filepath.Join(logicalProject, "codex", "hooks.json") + ":permission_request:0:0"
+	trust := fmt.Sprintf("[hooks.state.%q]\ntrusted_hash = \"sha256:0000\"\n", key)
+	must(t, os.WriteFile(filepath.Join(codexHome, "config.toml"), []byte(trust), 0o644))
+
+	cmd := exec.CommandContext(t.Context(), builtBinary(t), "approvals", "status")
+	cmd.Dir = project
+	cmd.Env = []string{"HOME=" + home, "AGNOSTIC_AI_HOME=" + source, "PWD=" + logicalProject, "CODEX_HOME=codex", "AGNOSTIC_AI_NO_UPDATE_CHECK=1"}
+	out, err := cmd.CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "changed since you trusted it") {
+		t.Errorf("approvals status = %v\n%s\nwant the trust record under the logical working directory", err, out)
+	}
+}
 
 // approvalsHookCommand reads the one PermissionRequest command in a
 // Claude-shaped hooks file, or "" when there is none.

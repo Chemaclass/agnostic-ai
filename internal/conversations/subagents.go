@@ -257,30 +257,34 @@ func (events *claudeWorkerEvents) visit(line []byte, startedAt int64) error {
 		default:
 			return errors.New("native task result has no activity metadata")
 		}
-		if wasAgent && result.Status == "teammate_spawned" && result.AgentID != "" {
-			events.tasks[result.AgentID] = nativeTaskEvent{working: true, at: when}
-			events.teammates[result.AgentID] = claudeTeammate{
-				at: when, name: result.Name, team: result.TeamName, member: result.TeammateID, kind: result.AgentType,
-				pane: result.PaneID != "" && result.PaneID != inProcessPane,
-			}
-		} else if wasAgent && result.Status == "async_launched" && result.AgentID != "" {
-			events.tasks[result.AgentID] = nativeTaskEvent{working: true, at: when}
-			events.startBackground(result.AgentID, true)
-		} else if wasAgent && result.AgentID != "" {
-			events.tasks[result.AgentID] = nativeTaskEvent{at: when}
+		events.recordTaskResult(called, wasAgent, result, when)
+	}
+	return nil
+}
+
+func (events *claudeWorkerEvents) recordTaskResult(called string, wasAgent bool, result nativeTaskResult, when time.Time) {
+	if wasAgent && result.Status == "teammate_spawned" && result.AgentID != "" {
+		events.tasks[result.AgentID] = nativeTaskEvent{working: true, at: when}
+		events.teammates[result.AgentID] = claudeTeammate{
+			at: when, name: result.Name, team: result.TeamName, member: result.TeammateID, kind: result.AgentType,
+			pane: result.PaneID != "" && result.PaneID != inProcessPane,
 		}
-		if called == "TaskStop" && result.TaskID != "" {
-			events.tasks[result.TaskID] = nativeTaskEvent{at: when}
-		}
-		if called == "SendMessage" && result.Success {
-			for _, id := range []string{result.ResumedAgentID, result.RevivedAgentID} {
-				if id != "" {
-					events.tasks[id] = nativeTaskEvent{working: true, resumed: true, at: when}
-				}
+	} else if wasAgent && result.Status == "async_launched" && result.AgentID != "" {
+		events.tasks[result.AgentID] = nativeTaskEvent{working: true, at: when}
+		events.startBackground(result.AgentID, true)
+	} else if wasAgent && result.AgentID != "" {
+		events.tasks[result.AgentID] = nativeTaskEvent{at: when}
+	}
+	if called == "TaskStop" && result.TaskID != "" {
+		events.tasks[result.TaskID] = nativeTaskEvent{at: when}
+	}
+	if called == "SendMessage" && result.Success {
+		for _, id := range []string{result.ResumedAgentID, result.RevivedAgentID} {
+			if id != "" {
+				events.tasks[id] = nativeTaskEvent{working: true, resumed: true, at: when}
 			}
 		}
 	}
-	return nil
 }
 
 type nativeTaskResult struct {

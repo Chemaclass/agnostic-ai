@@ -514,6 +514,10 @@ func blockingRemovals(removals []adapters.CapturedRemoval, missing []adapters.Ca
 // identify the same native output bytes.
 func captureAdapterFiles(sess *adapters.Session, adapter adapters.Adapter, b spec.Bundle, cfg *config.Config) ([]adapters.CapturedFile, error) {
 	sess.StartCapture()
+	return finishAdapterCapture(sess, adapter, b, cfg)
+}
+
+func finishAdapterCapture(sess *adapters.Session, adapter adapters.Adapter, b spec.Bundle, cfg *config.Config) ([]adapters.CapturedFile, error) {
 	err := emitAdapter(sess, adapter, b, cfg, false)
 	files := sess.StopCapture()
 	if err != nil {

@@ -242,6 +242,24 @@ func TestEmit_SettingsCustomTargetKeysReachTheFile(t *testing.T) {
 	}
 }
 
+func TestEmit_RejectsAnInvalidCustomEnv(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	entry := settingsEntry(map[string]any{"x-claude": map[string]any{"env": "BUILD=1"}})
+	blankEnv := settingsEntry(map[string]any{"x-claude": map[string]any{"env": nil}})
+	b := spec.NewBundle([]spec.Entry{entry, blankEnv})
+	cfg := &config.Config{Outputs: map[string]config.Output{
+		"claude": {Settings: &config.ClaudeSettings{Env: map[string]string{"BUILD": "base"}}},
+	}}
+
+	err := New().Emit(emit.NewSession(emit.DiscardNotes), b, cfg, false)
+	if want := entry.Path + ": x-claude.env must be a mapping"; err == nil || err.Error() != want {
+		t.Errorf("emit error = %v, want %q", err, want)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".claude")); !os.IsNotExist(err) {
+		t.Errorf("emit created .claude (stat: %v)", err)
+	}
+}
+
 func TestEmit_SettingsCustomShapeConflictNotesOnTheSession(t *testing.T) {
 	cases := []struct {
 		name string
@@ -275,16 +293,6 @@ func TestEmit_SettingsCustomShapeConflictNotesOnTheSession(t *testing.T) {
 				"x-claude": map[string]any{"model": map[string]any{"name": "claude-opus-4-8"}},
 			},
 			cfg: &config.Config{},
-		},
-		{
-			name: "env as a string",
-			key:  "env",
-			meta: map[string]any{
-				"x-claude": map[string]any{"env": "BUILD=1"},
-			},
-			cfg: &config.Config{Outputs: map[string]config.Output{
-				"claude": {Settings: &config.ClaudeSettings{Env: map[string]string{"BUILD": "base"}}},
-			}},
 		},
 	}
 	for _, tc := range cases {

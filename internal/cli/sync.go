@@ -239,6 +239,11 @@ func runSyncCommand(cmd *cobra.Command, f syncFlags) error {
 	// whole run. --against reads the trees it enters instead.
 	var read *ledger.LedgerSnapshot
 	if f.writes() {
+		if !f.watch {
+			if err := preflightClaudeSettings(f, requirementsFor(cmd)); err != nil {
+				return err
+			}
+		}
 		command := "sync"
 		if f.watch {
 			command += " --watch"

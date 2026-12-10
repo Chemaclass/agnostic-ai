@@ -85,7 +85,7 @@ Set up agnostic-ai in this repository. Follow https://agnostic-ai.org/agent-setu
 - [Answer permission prompts for you](https://agnostic-ai.org/docs/approvals/) with `approvals.mode: yolo` in your user setup. A hook approves every call, one at a time, for Claude Code, Codex, Kiro, Qwen Code, and Qoder. Only your own rules still ask. The web settings use the companion menu's section and setting names.
 - [Hand off to the cloud](https://agnostic-ai.org/docs/cloud-handoff/) by saying "send this to a remote agent" in Claude Code or Codex. The skill pushes the branch and starts a cloud session. For Claude Code, it launches from a clean clone of the pushed commit. Copy the Claude Code resume command from the companion or web interface.
 - [Trace a generated file](https://agnostic-ai.org/docs/cli-reference/inspect/#why) with `agnostic-ai why CLAUDE.md`.
-- [Keep personal settings](https://agnostic-ai.org/docs/global-configuration/) in `~/.agnostic-ai` and apply them with `agnostic-ai sync --scope user`.
+- [Keep personal settings](https://agnostic-ai.org/docs/global-configuration/) in `~/.agnostic-ai` and apply them with `agnostic-ai sync --scope user`. Sync notes when a target-specific setting of a different shape replaces a portable setting in a JSON user file.
 - [Find a missing file or a failed check](https://agnostic-ai.org/docs/troubleshooting/) with `agnostic-ai doctor`.
 
 ## Contribute

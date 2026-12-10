@@ -76,6 +76,7 @@ claude protectedPathsCoverage
 claude referenceFormDeclarer
 claude rulesFileWriter
 claude scopeCapabilityDeclarer
+claude specRefuser
 claude specVariablePathDeclarer
 cline AgentEmitter
 cline HookEventSource
