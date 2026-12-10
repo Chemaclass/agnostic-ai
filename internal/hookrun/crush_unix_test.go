@@ -107,11 +107,12 @@ func TestRunCrush_LeavesNoProcessBehind(t *testing.T) {
 
 // The interpreter does not wait for background jobs, so one can start a
 // program while hook run is ending the others; that program must not
-// escape.
+// escape. The hook ends only once a job has recorded its pid: on a busy
+// machine the first job can take longer to start than any fixed sleep.
 func TestRunCrush_BackgroundJobCannotStartAfterCleanupBegins(t *testing.T) {
 	dir := t.TempDir()
 	stuck := `sh -c 'trap "" INT; echo $$ >> pids; exec sleep 30'`
-	command := stuck + " & (sleep 0.2; " + stuck + ") & sleep 0.1"
+	command := stuck + " & (sleep 0.2; " + stuck + ") & until [ -s pids ]; do sleep 0.02; done; sleep 0.1"
 	RunCrush(command, dir, os.Environ(), nil, 5*time.Second, runtime.GOOS)
 	time.Sleep(500 * time.Millisecond)
 	raw, err := os.ReadFile(filepath.Join(dir, "pids"))
