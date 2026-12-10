@@ -132,6 +132,10 @@ The app starts a local [`agnostic-ai serve`](@/docs/cli-reference/serve.md) proc
 
 When the server knows a working chat's local process, its row shows the share of the whole machine it uses, such as `CPU 28%`. Tests and other processes the chat starts count toward its row, including work for its subagents. Hover the figure for the cores in use, split between the agent and the commands it started: `2.8 of 10 cores. Agent 0.1, commands it started 2.7.` The footer shows the total for all working chats in the same unit, such as `agents CPU 62%`. Other programs on the machine are not counted. Search results show no CPU figures, and the File claims button takes precedence in the footer.
 
+### Tokens used today {#tokens-today}
+
+A Claude Code or Codex row that ran a turn today shows the tokens it used since midnight, such as `12.4M tokens`. Hover the figure for new input, cache reads, cache writes and output. When a row has no room for the figure, such as a working row with CPU use and a file claim, the figure stays in the tooltip of the row's details line. A line above the footer shows the total for all of them, such as `15.1M tokens today`, and stays when the File claims button shows. Cursor, chat app and cloud rows record no tokens and show none. Search results show no token figures. The web interface shows the same figures; [the list API](@/docs/cli-reference/conversations-api.md) says what is counted. No price is shown.
+
 ## Cloud sessions {#claude-code-cloud-sessions}
 
 Companion includes Claude Code sessions from claude.ai/code and Codex cloud threads when you are signed in. For a standalone web dashboard, run `agnostic-ai serve --scope user --cloud-sessions`.
