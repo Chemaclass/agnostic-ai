@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -33,7 +34,7 @@ func TestUserSettings_SkipSpecsRoutedAwayFromTarget(t *testing.T) {
 	} {
 		got := map[string]string{}
 		sources := map[string]string{}
-		for _, s := range userSettingsFor(target, userTargets[target], entries) {
+		for _, s := range userSettingsFor(target, userTargets[target], entries, adapters.DiscardNotes) {
 			got[s.key] = s.value.(string)
 			sources[s.key] = s.source
 		}

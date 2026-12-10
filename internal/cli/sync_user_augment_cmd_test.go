@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -17,7 +18,7 @@ func TestSyncUser_AugmentWindowsHookQuotesForCmd(t *testing.T) {
 	home = filepath.Join(home, "user home")
 	writeFile(t, filepath.Join(source, "scripts", "guard.cmd"), "@echo off\n")
 	hook := spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"event": "SessionStart", "command": ".agnostic-ai/scripts/guard.cmd"}}
-	writes, _, err := buildUserWritesForPlatform(home, source, []string{"augment"}, nil, spec.Bundle{Hooks: []spec.Entry{hook}}, userState{Version: userStateVersion}, nil, io.Discard, "warn", "windows")
+	writes, _, err := buildUserWritesForPlatform(home, source, []string{"augment"}, nil, spec.Bundle{Hooks: []spec.Entry{hook}}, userState{Version: userStateVersion}, nil, io.Discard, "warn", "windows", adapters.DiscardNotes)
 	if err != nil {
 		t.Fatal(err)
 	}

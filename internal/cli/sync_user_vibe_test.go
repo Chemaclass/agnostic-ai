@@ -10,6 +10,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -180,7 +181,7 @@ func TestSyncUser_VibePlansOneConfigWriteAndRejectsConcurrentEdit(t *testing.T) 
 	original := "# personal\n"
 	writeFile(t, path, original)
 	bundle := spec.NewBundle([]spec.Entry{{Kind: spec.KindSettings, Name: "model", Meta: map[string]any{"model": "devstral"}}, {Kind: spec.KindMCP, Name: "docs", Meta: map[string]any{"command": "node"}}})
-	writes, _, err := buildUserWrites(home, source, []string{"vibe"}, nil, bundle, userState{Version: userStateVersion}, nil, io.Discard, "warn")
+	writes, _, err := buildUserWrites(home, source, []string{"vibe"}, nil, bundle, userState{Version: userStateVersion}, nil, io.Discard, "warn", adapters.DiscardNotes)
 	if err != nil {
 		t.Fatal(err)
 	}

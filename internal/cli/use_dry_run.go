@@ -350,10 +350,8 @@ func readableInCopy(root string) (restore func() error, err error) {
 // writes outside the project the pass left alone, for the plan to list.
 func trySyncInCopy(out runOutput, imported []string, files projectfs.Access, builtins *builtinLayerResolver) ([]adapters.SkippedWrite, error) {
 	out.Out, out.Err, out.Warn = io.Discard, io.Discard, io.Discard
+	// Coverage policy still needs the notes collected by this pass.
 	out.Notes = adapters.NewNotes(io.Discard)
-	warner := adapters.Warner()
-	adapters.SetWarner(io.Discard)
-	defer adapters.SetWarner(warner)
 	if devnull, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0); err == nil {
 		stdout, stderr, log := os.Stdout, os.Stderr, logOut
 		os.Stdout, os.Stderr, logOut = devnull, devnull, io.Discard

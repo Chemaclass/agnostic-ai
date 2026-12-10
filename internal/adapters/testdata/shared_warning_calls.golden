@@ -86,17 +86,7 @@ internal/adapters/internal/emit/var_tables.go	internal/adapters/internal/emit.No
 internal/adapters/skills.go	internal/adapters.probeSkillFieldKeepers	omitted Notes collector in internal/adapters.RenderSkillMarkdown	1
 internal/cli/import_copilot_skills.go	internal/cli.portableSkillGrant	omitted Notes collector in internal/adapters.RenderSkillMarkdown	1
 internal/cli/import_user_antigravity_hooks.go	internal/cli.importAntigravityHomeHook	omitted Notes collector in internal/adapters/antigravity.UserHookDefinitions	1
-internal/cli/log.go	internal/cli.defaultOutput	access internal/adapters.DefaultNotes	1
-internal/cli/log.go	internal/cli.initialWarner	access internal/adapters.Warner	1
-internal/cli/log.go	internal/cli.newRunOutput	access internal/adapters.Warner	1
 internal/cli/serve_edit_permission_proof.go	(*internal/cli.editHandler).otherPermissionModes	omitted Notes collector in internal/cli.userPermissionSettings	1
-internal/cli/status.go	internal/cli.statusDrift	access internal/adapters.DefaultNotes	1
-internal/cli/status.go	internal/cli.statusDrift	access internal/adapters.Warner	1
-internal/cli/sync_check_output.go	internal/cli.pendingSyncDrops	access internal/adapters.DefaultNotes	1
 internal/cli/sync_user_pin.go	(*internal/cli.userPlan).syncPermissions	omitted Notes collector in internal/cli.userPermissionRules	1
 internal/cli/sync_user_pin.go	(*internal/cli.userPlan).syncPermissions	omitted Notes collector in internal/cli.userPermissionSettings	1
-internal/cli/sync_user_plan.go	internal/cli.firstUserPlanNotes	access internal/adapters.DefaultNotes	1
-internal/cli/sync_user_plan.go	internal/cli.newUserPlan	access internal/adapters.DefaultNotes	1
-internal/cli/use_dry_run.go	internal/cli.trySyncInCopy	access internal/adapters.SetWarner	2
-internal/cli/use_dry_run.go	internal/cli.trySyncInCopy	access internal/adapters.Warner	1
 internal/cli/user_permissions.go	internal/cli.stageUserPermissions	omitted Notes collector in internal/cli.userPermissionRules	1

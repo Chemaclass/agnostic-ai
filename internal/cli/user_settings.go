@@ -96,7 +96,7 @@ type userSetting struct {
 // userSettingsFor resolves the settings specs for target into the
 // native keys its user settings file takes, from the specs that emit to
 // target. Unsupported fields raise a coverage note.
-func userSettingsFor(target string, g userTarget, settings []spec.Entry, collectors ...*adapters.Notes) []userSetting {
+func userSettingsFor(target string, g userTarget, settings []spec.Entry, notes *adapters.Notes) []userSetting {
 	f := g.settings
 	settings = slices.DeleteFunc(slices.Clone(settings), func(entry spec.Entry) bool { return !entry.EmitsTo(target) })
 	models, efforts, custom, protected := 0, 0, 0, 0
@@ -115,20 +115,20 @@ func userSettingsFor(target string, g userTarget, settings []spec.Entry, collect
 			custom++
 		}
 	}
-	adapters.NoteSettingsFieldNoOp(target, "protected", protected, "protected paths are relative to a project, so sync --scope user does not write them", collectors...)
-	permissions := userPermissionSettings(target, f, settings, collectors...)
-	personal := append(userRetentionSetting(target, f, settings, collectors...), userVoiceSetting(target, f, settings, collectors...)...)
+	adapters.NoteSettingsFieldNoOp(target, "protected", protected, "protected paths are relative to a project, so sync --scope user does not write them", notes)
+	permissions := userPermissionSettings(target, f, settings, notes)
+	personal := append(userRetentionSetting(target, f, settings, notes), userVoiceSetting(target, f, settings, notes)...)
 	if f.path == "" {
 		const reason = "sync --scope user does not write this target's user settings yet"
-		adapters.NoteSettingsFieldNoOp(target, "model", models, reason, collectors...)
-		adapters.NoteSettingsFieldNoOp(target, "effort", efforts, reason, collectors...)
-		adapters.NoteSettingsFieldNoOp(target, "x-"+target, custom, reason, collectors...)
+		adapters.NoteSettingsFieldNoOp(target, "model", models, reason, notes)
+		adapters.NoteSettingsFieldNoOp(target, "effort", efforts, reason, notes)
+		adapters.NoteSettingsFieldNoOp(target, "x-"+target, custom, reason, notes)
 		return nil
 	}
 	out := append(slices.Clip(permissions), personal...)
-	if model := firstUserPlanNotes(collectors).SettingsModel(settings, target); model != "" {
+	if model := notes.SettingsModel(settings, target); model != "" {
 		if f.model == "" {
-			adapters.NoteSettingsFieldNoOp(target, "model", models, cmp.Or(f.allowedReason, "its user settings file has no default model key"), collectors...)
+			adapters.NoteSettingsFieldNoOp(target, "model", models, cmp.Or(f.allowedReason, "its user settings file has no default model key"), notes)
 		} else {
 			out = append(out, userSetting{target: target, key: f.model, value: model, field: "model", source: lastSettingsSource(settings, "model", target)})
 		}
@@ -136,18 +136,18 @@ func userSettingsFor(target string, g userTarget, settings []spec.Entry, collect
 	if effort := adapters.SettingsEffort(settings, target); effort != nil {
 		switch {
 		case f.effort == "":
-			adapters.NoteSettingsFieldNoOp(target, "effort", efforts, cmp.Or(f.allowedReason, "its user settings file has no default effort key"), collectors...)
+			adapters.NoteSettingsFieldNoOp(target, "effort", efforts, cmp.Or(f.allowedReason, "its user settings file has no default effort key"), notes)
 		case f.accepts(effort):
 			out = append(out, userSetting{target: target, key: f.effort, value: effort, field: "effort", source: lastSettingsSource(settings, "effort", target)})
 			if f.effortGap.surface != "" {
-				adapters.NoteSettingsSurfaceGap(target, efforts, f.effortGap.surface, f.effortGap.reason, collectors...)
+				adapters.NoteSettingsSurfaceGap(target, efforts, f.effortGap.surface, f.effortGap.reason, notes)
 			}
 		default:
-			adapters.NoteSettingsFieldNoOp(target, "effort", 1, fmt.Sprintf("%s does not accept %v; it takes %s", f.effort, effort, f.levelsText()), collectors...)
+			adapters.NoteSettingsFieldNoOp(target, "effort", 1, fmt.Sprintf("%s does not accept %v; it takes %s", f.effort, effort, f.levelsText()), notes)
 		}
 	}
-	passthrough := customUserSettings(target, f, settings, collectors...)
-	noteIgnoredUserSettings(target, f, passthrough, collectors...)
+	passthrough := customUserSettings(target, f, settings, notes)
+	noteIgnoredUserSettings(target, f, passthrough, notes)
 	// An x-<target> key wins over the portable field it shares a key
 	// with, or sits above or below.
 	out = slices.DeleteFunc(out, func(s userSetting) bool {

@@ -27,11 +27,11 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-func buildUserWrites(home, source string, targets []string, intro []byte, b spec.Bundle, old userState, agentErr func(string, error) error, warn io.Writer, onUnsupported string, collectors ...*adapters.Notes) ([]userWrite, userState, error) {
-	return buildUserWritesForPlatform(home, source, targets, intro, b, old, agentErr, warn, onUnsupported, runtime.GOOS, collectors...)
+func buildUserWrites(home, source string, targets []string, intro []byte, b spec.Bundle, old userState, agentErr func(string, error) error, warn io.Writer, onUnsupported string, notes *adapters.Notes) ([]userWrite, userState, error) {
+	return buildUserWritesForPlatform(home, source, targets, intro, b, old, agentErr, warn, onUnsupported, runtime.GOOS, notes)
 }
-func buildUserWritesForPlatform(home, source string, targets []string, intro []byte, b spec.Bundle, old userState, agentErr func(string, error) error, warn io.Writer, onUnsupported, platform string, collectors ...*adapters.Notes) ([]userWrite, userState, error) {
-	p, err := runUserPlan(home, source, targets, nil, nil, intro, b, old, agentErr, warn, onUnsupported, platform, collectors...)
+func buildUserWritesForPlatform(home, source string, targets []string, intro []byte, b spec.Bundle, old userState, agentErr func(string, error) error, warn io.Writer, onUnsupported, platform string, notes *adapters.Notes) ([]userWrite, userState, error) {
+	p, err := runUserPlan(home, source, targets, nil, nil, intro, b, old, agentErr, warn, onUnsupported, platform, notes)
 	switch {
 	case p == nil:
 		return nil, userState{}, err
@@ -44,7 +44,7 @@ func buildUserWritesForPlatform(home, source string, targets []string, intro []b
 // runUserPlan runs the user planner and returns it, with its writes,
 // next state and the records the Apply confirm shows; nil when it could
 // not start.
-func runUserPlan(home, source string, targets, configured, dropped []string, intro []byte, b spec.Bundle, old userState, agentErr func(string, error) error, warn io.Writer, onUnsupported, platform string, collectors ...*adapters.Notes) (*userPlan, error) {
+func runUserPlan(home, source string, targets, configured, dropped []string, intro []byte, b spec.Bundle, old userState, agentErr func(string, error) error, warn io.Writer, onUnsupported, platform string, notes *adapters.Notes) (*userPlan, error) {
 	for _, target := range targets {
 		if err := userTargets[target].instructionsRootError(platform); err != nil {
 			return nil, adapters.TargetError(target, err)
@@ -55,10 +55,7 @@ func runUserPlan(home, source string, targets, configured, dropped []string, int
 			}
 		}
 	}
-	p := newUserPlan(home, source, platform, targets, intro, b, old, agentErr, warn, onUnsupported)
-	if len(collectors) > 0 && collectors[0] != nil {
-		p.notes = collectors[0]
-	}
+	p := newUserPlan(home, source, platform, targets, intro, b, old, agentErr, warn, onUnsupported, notes)
 	p.dropped = dropped
 	p.configured = configured
 	if configured == nil {
@@ -139,7 +136,7 @@ func (p *userPlan) showsHooks(target string) {
 	}
 }
 
-func newUserPlan(home, source, platform string, targets []string, intro []byte, b spec.Bundle, old userState, agentErr func(string, error) error, warn io.Writer, onUnsupported string) *userPlan {
+func newUserPlan(home, source, platform string, targets []string, intro []byte, b spec.Bundle, old userState, agentErr func(string, error) error, warn io.Writer, onUnsupported string, notes *adapters.Notes) *userPlan {
 	next := userState{TOMLArrays: maps.Clone(old.TOMLArrays), HookPaths: maps.Clone(old.HookPaths), Version: userStateVersion, Files: append([]string(nil), old.Files...), Hooks: map[string]map[string][]any{}, Agents: map[string][]string{}, Skills: map[string][]string{}, Commands: map[string][]string{}, HookFiles: map[string][]string{}, AgentEfforts: map[string]map[string]string{}, Settings: map[string]map[string]any{}, PermissionRules: map[string]map[string][]string{}, SettingsOriginals: map[string]map[string]userSettingOriginal{}, SettingsParents: map[string][]string{}, MCP: map[string]map[string]any{}, SettingsPaths: map[string]string{}, MCPPaths: map[string]string{}, ReviewPolicies: map[string]userReviewPolicy{}, Created: slices.Clone(old.Created)}
 	if next.TOMLArrays == nil {
 		next.TOMLArrays = map[string]map[string]tomlArrayLayout{}
@@ -151,7 +148,7 @@ func newUserPlan(home, source, platform string, targets []string, intro []byte, 
 	return &userPlan{
 		home: home, source: source, platform: platform, targets: targets, bundle: b, old: old, next: next,
 		seen: map[string]int{}, emptied: map[string]bool{}, initialTOML: map[string]*diskSnapshot{}, shown: map[string]map[string][]any{},
-		warn: warn, notes: adapters.DefaultNotes(), onUnsupported: onUnsupported, agentErr: agentErr,
+		warn: warn, notes: notes, onUnsupported: onUnsupported, agentErr: agentErr,
 		body: body, managed: userStart + "\n" + body + "\n" + userEnd,
 	}
 }
@@ -1279,11 +1276,4 @@ func (p *userPlan) finalize() {
 			next.Sums[w.path] = next.ownedFileSum(w.path, w.data)
 		}
 	}
-}
-
-func firstUserPlanNotes(collectors []*adapters.Notes) *adapters.Notes {
-	if len(collectors) > 0 {
-		return collectors[0]
-	}
-	return adapters.DefaultNotes()
 }

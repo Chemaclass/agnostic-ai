@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -250,7 +251,7 @@ func TestQwen_UserNativeMCPExclusionsShareOneGuardedSettingsWrite(t *testing.T) 
 		Hooks:    []spec.Entry{{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"event": "PreToolUse", "command": "exit 2"}}},
 		MCPs:     []spec.Entry{{Kind: spec.KindMCP, Name: "active", Meta: map[string]any{"command": "keep-active"}}},
 	}
-	writes, _, err := buildUserWrites(home, source, []string{"qwen"}, nil, bundle, userState{Version: userStateVersion}, nil, io.Discard, "")
+	writes, _, err := buildUserWrites(home, source, []string{"qwen"}, nil, bundle, userState{Version: userStateVersion}, nil, io.Discard, "", adapters.DiscardNotes)
 	if err != nil {
 		t.Fatal(err)
 	}
