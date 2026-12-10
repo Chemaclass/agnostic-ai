@@ -107,7 +107,7 @@ func (im importer) scopedRulesDirs(root, rulesDir string, ownOutputSubtrees map[
 // scope scopedRulesDirs already discovered -- can actually be read,
 // before any of them is imported. Shared by importFromWindsurf and
 // importFromAntigravity (#1124 review): discovery only Stats a
-// candidate directory to confirm it exists (dirExists), which
+// candidate directory to confirm it exists (projectfs.DirExists), which
 // succeeds even when the directory's own contents cannot actually be
 // read, so a scope can be recorded whose rules dir is unreadable.
 // Without this preflight, the root rules dir imports first,

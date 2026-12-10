@@ -268,7 +268,7 @@ func (im importer) importFromAntigravity(root string, src config.Sources, cfg *c
 	}
 	// Discovery only Stats each candidate rules dir; preflight actually
 	// reads every one of them, root included, before any is imported,
-	// so a directory that exists but cannot be read (dirExists passed,
+	// so a directory that exists but cannot be read (projectfs.DirExists passed,
 	// the real read fails) aborts before the root import can overwrite
 	// its destination out from under a scoped import that then fails
 	// (#1124 review).
