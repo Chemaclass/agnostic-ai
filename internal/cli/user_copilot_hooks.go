@@ -116,7 +116,7 @@ func stageUserCopilotHooks(managed, stage string, have []spec.Entry, warn io.Wri
 				}
 				preserved := false
 				if doc != nil {
-					rendered, err := copilot.HookEntries([]spec.Entry{{Meta: doc}})
+					rendered, err := copilot.HookEntriesInto(adapters.DiscardNotes, []spec.Entry{{Meta: doc}})
 					if err != nil {
 						return fmt.Errorf("render %s hook: %w", path, err)
 					}
@@ -211,5 +211,5 @@ func userCopilotHookEntries(entry spec.Entry, scriptsDir string) (map[string][]a
 	if windows, ok := entry.Meta["commandWindows"].(string); ok {
 		entry.Meta["commandWindows"] = adapters.RewriteUserWindowsHookPath(windows, filepath.ToSlash(scriptsDir))
 	}
-	return copilot.HookEntries([]spec.Entry{entry}, scriptsDir)
+	return copilot.HookEntriesInto(adapters.DiscardNotes, []spec.Entry{entry}, scriptsDir)
 }

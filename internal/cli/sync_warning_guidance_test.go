@@ -7,8 +7,82 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
+
+func TestSyncUser_NativeHookProjectionDoesNotQueueLegacyNotes(t *testing.T) {
+	home, source := userAgentTestHome(t)
+	legacy := adapters.DefaultNotes()
+	legacy.ResetCoverageNotes()
+	t.Cleanup(legacy.ResetCoverageNotes)
+	writeFile(t, filepath.Join(source, "hooks", "cline-review.yaml"), "name: cline-review\ntarget: cline\nevent: PreToolUse\nmatcher: Edit\ntimeout: 10\ncommand: echo cline-review\n")
+	writeFile(t, filepath.Join(source, "hooks", "copilot-review.yaml"), "name: copilot-review\ntarget: copilot\nevent: preToolUse\nmatcher: Bash\ncommand: echo copilot-review\n")
+
+	_, warnings, err := runUserAgentTest("--only", "cline,copilot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(warnings, "has no effect on cline") || strings.Contains(warnings, "has no effect on copilot") {
+		t.Errorf("user sync printed project renderer notes:\n%s", warnings)
+	}
+	if got := legacy.PendingCoverageNotes(); len(got) != 0 {
+		t.Errorf("user sync left renderer notes in the legacy collector: %+v", got)
+	}
+	if got := readFile(t, filepath.Join(home, ".cline", "hooks", "PreToolUse")); !strings.Contains(got, "echo cline-review") {
+		t.Errorf("Cline hook did not retain the command:\n%s", got)
+	}
+	if got := readFile(t, filepath.Join(home, ".copilot", "hooks", "agnostic-ai.json")); !strings.Contains(got, "echo copilot-review") {
+		t.Errorf("Copilot hook did not retain the command:\n%s", got)
+	}
+}
+
+func TestImportUser_VibeMCPComparisonDoesNotQueueLegacyNotes(t *testing.T) {
+	home, source := userAgentTestHome(t)
+	legacy := adapters.DefaultNotes()
+	legacy.ResetCoverageNotes()
+	t.Cleanup(legacy.ResetCoverageNotes)
+	portable := filepath.Join(source, "mcps", "docs.yaml")
+	native := filepath.Join(home, ".vibe", "config.toml")
+	const server = "name: docs\ncommand: node\ndescription: Docs server.\n"
+	const config = "[[mcp_servers]]\nname='docs'\ntransport='stdio'\ncommand='node'\n"
+	writeFile(t, portable, server)
+	writeFile(t, native, config)
+
+	if _, warnings, err := runImportUserTest("vibe"); err != nil {
+		t.Fatalf("import: %v\n%s", err, warnings)
+	}
+	if got := legacy.PendingCoverageNotes(); len(got) != 0 {
+		t.Errorf("Vibe MCP comparison left renderer notes in the legacy collector: %+v", got)
+	}
+	if readFile(t, portable) != server || readFile(t, native) != config {
+		t.Error("comparison changed the matching MCP server files")
+	}
+}
+
+func TestImportUser_CopilotMCPComparisonKeepsOnlyTheSkipWarning(t *testing.T) {
+	home, _ := userAgentTestHome(t)
+	legacy := adapters.DefaultNotes()
+	legacy.ResetCoverageNotes()
+	t.Cleanup(legacy.ResetCoverageNotes)
+	native := filepath.Join(home, ".copilot", "mcp-config.json")
+	const config = "{\"mcpServers\":{\"docs\":{\"command\":\"node\",\"disabled\":true}}}\n"
+	writeFile(t, native, config)
+
+	_, warnings, err := runImportUserTest("copilot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(warnings, "skipped MCP server docs: its spec would not write back the same server") {
+		t.Errorf("missing the import skip warning:\n%s", warnings)
+	}
+	if got := legacy.PendingCoverageNotes(); len(got) != 0 {
+		t.Errorf("Copilot MCP comparison left renderer notes in the legacy collector: %+v", got)
+	}
+	if readFile(t, native) != config {
+		t.Error("comparison changed the native MCP file")
+	}
+}
 
 func TestSyncUser_UnsupportedAgentsGiveOneHomeConfigFix(t *testing.T) {
 	_, source := userAgentTestHome(t)

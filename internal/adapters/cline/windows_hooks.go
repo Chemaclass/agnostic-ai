@@ -7,8 +7,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-func renderWindowsHookFiles(hooks []spec.Entry, collectors ...*emit.Notes) []emit.HookScript {
-	notes := emit.FirstNotes(collectors)
+func renderWindowsHookFiles(hooks []spec.Entry, notes *emit.Notes) []emit.HookScript {
 	commands := map[string][]string{}
 	var order []string
 	for _, hook := range hooks {

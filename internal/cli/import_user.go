@@ -376,7 +376,7 @@ func stageUserMCP(home, stage string, targets []string, have []spec.Entry, state
 		var native map[string]any
 		switch g.mcp.format {
 		case "toml-array":
-			homeRecords, err := adapters.UserMCPArrayRecords(target, have)
+			homeRecords, err := adapters.UserMCPArrayRecords(target, have, adapters.DiscardNotes)
 			if err != nil {
 				return err
 			}
@@ -398,13 +398,9 @@ func stageUserMCP(home, stage string, targets []string, have []spec.Entry, state
 			return err
 		}
 		rendered := map[string]any{}
-		var collectors []*adapters.Notes
-		if target == "claude" || target == "codex" {
-			collectors = []*adapters.Notes{adapters.DiscardNotes}
-		}
 		switch g.mcp.format {
 		case "toml-array":
-			records, err := adapters.UserMCPArrayRecords(target, staged.MCPs)
+			records, err := adapters.UserMCPArrayRecords(target, staged.MCPs, adapters.DiscardNotes)
 			if err != nil {
 				return err
 			}
@@ -413,7 +409,7 @@ func stageUserMCP(home, stage string, targets []string, have []spec.Entry, state
 				rendered[name] = r
 			}
 		case "toml":
-			tables, _ := adapters.UserMCPServerTables(target, staged.MCPs, collectors...)
+			tables, _ := adapters.UserMCPServerTables(target, staged.MCPs, adapters.DiscardNotes)
 			for name, table := range tables {
 				values, err := tomlTableValues(path, g.mcp.key, []byte(table))
 				if err != nil {
@@ -422,7 +418,7 @@ func stageUserMCP(home, stage string, targets []string, have []spec.Entry, state
 				rendered[name] = values[name]
 			}
 		default:
-			rendered, _, err = adapters.CheckedUserMCPServers(target, staged.MCPs, collectors...)
+			rendered, _, err = adapters.CheckedUserMCPServers(target, staged.MCPs, adapters.DiscardNotes)
 			if err != nil {
 				return fmt.Errorf("render %s user MCP servers: %w", target, err)
 			}

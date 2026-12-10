@@ -1,6 +1,7 @@
 package copilot
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -327,17 +328,18 @@ func hookNotes(t *testing.T, pairs ...[2]string) string {
 	t.Helper()
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := adaptertest.SwapNoteWarner(t)
+	var buf bytes.Buffer
+	notes := emit.NewNotes(&buf)
 	var entries []spec.Entry
 	for i, p := range pairs {
 		entries = append(entries, spec.Entry{Kind: spec.KindHook, Name: fmt.Sprintf("h%d", i), Meta: map[string]any{
 			"event": p[0], "matcher": p[1], "command": "echo hi",
 		}})
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	return buf.String()
 }
 

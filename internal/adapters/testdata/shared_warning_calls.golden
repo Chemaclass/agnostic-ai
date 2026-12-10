@@ -1,16 +1,9 @@
 # Existing statically recognizable shared warning uses. Update with UPDATE_GOLDEN=1.
-internal/adapters/augment/tool_capabilities.go	(internal/adapters/augment.Adapter).TranslatePermissionContext	omitted Notes collector in internal/adapters/augment.nativeRules	1
-internal/adapters/cline/hooks.go	internal/adapters/cline.UserHookFiles	omitted Notes collector in internal/adapters/cline.UserSDKHooks	1
-internal/adapters/cline/hooks.go	internal/adapters/cline.UserHookFiles	omitted Notes collector in internal/adapters/cline.renderHookFiles	1
 internal/adapters/commands_as_skills.go	internal/adapters.manualOnlyKeeper	omitted Notes collector in internal/adapters.RenderSkillMarkdown	1
-internal/adapters/copilot/hooks.go	internal/adapters/copilot.HookEntries	nil Notes collector in internal/adapters/copilot.HookEntriesInto	1
 internal/adapters/emit_exports.go	internal/adapters.DefaultNotes	access internal/adapters/internal/emit.DefaultNotes	1
 internal/adapters/emit_exports.go	internal/adapters.SetAsideNotes	access internal/adapters/internal/emit.SetAsideNotes	1
 internal/adapters/emit_exports.go	internal/adapters.SetWarner	access internal/adapters/internal/emit.SetWarner	1
 internal/adapters/emit_exports.go	internal/adapters.Warner	access internal/adapters/internal/emit.Warner	1
-internal/adapters/factory/hooks.go	internal/adapters/factory.UserHookGroups	nil Notes collector in internal/adapters/factory.buildHooksWith	1
-internal/adapters/grok/config.go	internal/adapters/grok.ValidateMCPs	omitted Notes collector in internal/adapters/grok.mcpEntry	1
-internal/adapters/grok/hooks.go	internal/adapters/grok.HookFile	nil Notes collector in internal/adapters/grok.HookFileInto	1
 internal/adapters/hook_run.go	internal/adapters.HookHandlers	nil Notes collector in internal/adapters.hookHandlers	1
 internal/adapters/internal/emit/agent_limits.go	(internal/adapters/internal/emit.AgentLimit).Value	nil Notes collector in (internal/adapters/internal/emit.AgentLimit).ValueInto	1
 internal/adapters/internal/emit/agent_limits.go	internal/adapters/internal/emit.WithValidAgentLimits	nil Notes collector in internal/adapters/internal/emit.WithValidAgentLimitsInto	1
@@ -90,11 +83,7 @@ internal/adapters/internal/emit/skill_folder.go	internal/adapters/internal/emit.
 internal/adapters/internal/emit/tool_capabilities.go	internal/adapters/internal/emit.NoteAgentToolsNoOp	nil Notes receiver in (*internal/adapters/internal/emit.Notes).NoteAgentToolsNoOp	1
 internal/adapters/internal/emit/tool_capabilities.go	internal/adapters/internal/emit.ReportWidening	nil Notes receiver in (*internal/adapters/internal/emit.Notes).ReportWidening	1
 internal/adapters/internal/emit/var_tables.go	internal/adapters/internal/emit.NoteSharedVars	nil Notes receiver in (*internal/adapters/internal/emit.Notes).SharedVars	1
-internal/adapters/kimi/hooks.go	(internal/adapters/kimi.Adapter).UserHookRecords	omitted Notes collector in (internal/adapters/kimi.Adapter).UserHookRecordsForPlatform	1
-internal/adapters/kimi/kimi.go	(internal/adapters/kimi.Adapter).Emit	omitted Notes collector in (internal/adapters/kimi.Adapter).CheckedUserMCPServers	1
 internal/adapters/skills.go	internal/adapters.probeSkillFieldKeepers	omitted Notes collector in internal/adapters.RenderSkillMarkdown	1
-internal/adapters/trae/hooks.go	internal/adapters/trae.UserHookGroups	nil Notes collector in internal/adapters/trae.buildHooksWith	1
-internal/adapters/vibe/hooks.go	(internal/adapters/vibe.Adapter).UserHookRecords	omitted Notes collector in (internal/adapters/vibe.Adapter).UserHookRecordsForPlatform	1
 internal/cli/collision.go	internal/cli.detectCollisions	omitted Notes collector in internal/cli.newTargetRenders	1
 internal/cli/compare_mcp.go	internal/cli.classifyMCPEntry	omitted Notes collector in internal/cli.captureEmit	1
 internal/cli/doctor_nested_claude.go	internal/cli.removeNestedClaudeCopies	omitted Notes collector in internal/cli.newProjectSession	1
@@ -111,7 +100,6 @@ internal/cli/graph.go	internal/cli.computeGraphEdges	omitted Notes collector in 
 internal/cli/hook_memory.go	internal/cli.memoryHookIndexesForTarget	omitted Notes collector in internal/cli.newProjectSession	1
 internal/cli/hook_worktree_refresh.go	internal/cli.currentWorktreeSetup	omitted Notes collector in internal/cli.captureEmit	1
 internal/cli/import_copilot_skills.go	internal/cli.portableSkillGrant	omitted Notes collector in internal/adapters.RenderSkillMarkdown	1
-internal/cli/import_user.go	internal/cli.stageUserMCP	omitted Notes collector in internal/adapters.UserMCPArrayRecords	2
 internal/cli/import_user_antigravity_hooks.go	internal/cli.importAntigravityHomeHook	omitted Notes collector in internal/adapters/antigravity.UserHookDefinitions	1
 internal/cli/lint_budget.go	internal/cli.projectSessionLoads	omitted Notes collector in internal/cli.renderEntryPointFiles	1
 internal/cli/lint_budget_vscode.go	internal/cli.projectedVSCodeFiles	omitted Notes collector in internal/cli.newProjectSession	1
@@ -130,7 +118,6 @@ internal/cli/status.go	internal/cli.statusDrift	access internal/adapters.Warner	
 internal/cli/sync_check_output.go	internal/cli.pendingSyncDrops	access internal/adapters.DefaultNotes	1
 internal/cli/sync_merged.go	internal/cli.mergedPreviewSession	omitted Notes collector in internal/cli.newProjectSession	1
 internal/cli/sync_run.go	internal/cli.writeSyncIgnores	nil Notes collector in internal/cli.newTargetRendersWithAccess	1
-internal/cli/sync_user_hook_files.go	internal/cli.addUserClineHookFiles	omitted Notes collector in internal/adapters/cline.UserSDKHooks	1
 internal/cli/sync_user_pin.go	(*internal/cli.userPlan).syncPermissions	omitted Notes collector in internal/cli.userPermissionRules	1
 internal/cli/sync_user_pin.go	(*internal/cli.userPlan).syncPermissions	omitted Notes collector in internal/cli.userPermissionSettings	1
 internal/cli/sync_user_plan.go	internal/cli.firstUserPlanNotes	access internal/adapters.DefaultNotes	1

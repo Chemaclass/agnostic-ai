@@ -65,7 +65,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if err := sess.EmitLegacyRulesFile(b, cfg, target, emit.MergedOpts{Title: "AGENTS.md"}, dryRun); err != nil {
 		return err
 	}
-	servers, err := (Adapter{}).CheckedUserMCPServers(b.MCPs)
+	servers, err := checkedMCPServers(b.MCPs)
 	if err != nil {
 		return err
 	}
