@@ -35,7 +35,7 @@ func (im importer) captureGrokHookScripts(src, dst string) error {
 			}
 			return nil
 		}
-		if entry.Type()&fs.ModeSymlink != 0 || importLocal.leavesHookScript(entry.Name()) {
+		if entry.Type()&fs.ModeSymlink != 0 || im.guardScope().local.leavesHookScript(entry.Name()) {
 			return nil
 		}
 		info, err := entry.Info()

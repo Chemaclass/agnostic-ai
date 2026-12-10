@@ -150,7 +150,7 @@ func (im importer) importGooseMCP(root string, src config.Sources) (int, error) 
 			return 0, fmt.Errorf("%s: Goose MCP server %q: %w", path, name, err)
 		}
 	}
-	skip, err := skipAppliedPackMCPs(path, "mcpServers", data)
+	skip, err := im.skipAppliedPackMCPs(path, "mcpServers", data)
 	if err != nil {
 		return 0, err
 	}
@@ -305,7 +305,7 @@ func (im importer) importGooseHooks(src, dstDir, warnRoot string) (int, error) {
 			var order []settings
 			bySettings := map[settings][]groupedHookEntry{}
 			for _, h := range g.Hooks {
-				if warnRoot != "" && usesPluginRoot(h.Command) && writtenGooseCommand(event, g.Matcher, h) {
+				if warnRoot != "" && usesPluginRoot(h.Command) && writtenGooseCommand(event, g.Matcher, h, im.guardScope().local) {
 					im.output().Keptf("Goose hook %q uses PLUGIN_ROOT: copy the plugin's scripts into %s or the command cannot run\n", h.Command, warnRoot)
 				}
 				k := settings{h.Timeout, h.OnFailure}
@@ -366,12 +366,12 @@ func usesPluginRoot(command string) bool {
 }
 
 // Keep warnings limited to commands the grouped writer will import.
-func writtenGooseCommand(event, matcher string, h gooseHookEntry) bool {
+func writtenGooseCommand(event, matcher string, h gooseHookEntry, local *localImportGuard) bool {
 	if h.Type != "" && h.Type != "command" {
 		return false
 	}
 	command := adapters.StripHookTargetExport(h.Command, "goose")
-	return command != "" && !importLocal.dropsHookCommand("goose", event, matcher, command)
+	return command != "" && !local.dropsHookCommand("goose", event, matcher, command)
 }
 
 // gooseSyncPluginRoot is the root-relative plugin directory sync writes

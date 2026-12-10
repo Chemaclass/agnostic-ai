@@ -58,7 +58,7 @@ func (im importer) writeGroupedHookSpecWithPrefix(dstDir, target, event, matcher
 			continue
 		}
 		h.Command = adapters.StripHookTargetExport(h.Command, target)
-		if h.Command == "" || importLocal.dropsHookCommandFiltered(target, event, matcher, h.Command, commandRegex) {
+		if h.Command == "" || im.guardScope().local.dropsHookCommandFiltered(target, event, matcher, h.Command, commandRegex) {
 			continue
 		}
 		commands = append(commands, h.Command)

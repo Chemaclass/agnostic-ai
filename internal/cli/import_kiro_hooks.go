@@ -246,7 +246,7 @@ func (im importer) readKiroHookAction(e *kiroHookEntry, action map[string]any, p
 // false when the group duplicates a spec an earlier file already wrote.
 func (im importer) writeKiroHookSpec(dstDir string, group []kiroHookEntry, used map[string]bool) (bool, error) {
 	group = slices.DeleteFunc(group, func(e kiroHookEntry) bool {
-		return e.command != "" && importLocal.dropsHookCommand("kiro", e.trigger, e.matcher, e.command)
+		return e.command != "" && im.guardScope().local.dropsHookCommand("kiro", e.trigger, e.matcher, e.command)
 	})
 	if len(group) == 0 {
 		return false, nil
