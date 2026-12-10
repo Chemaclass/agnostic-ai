@@ -181,7 +181,7 @@ func (im importer) importJunieAgents(root, dstDir string) (int, error) {
 			if err != nil {
 				return nil, err
 			}
-			name := mappingValue(mapping, "name")
+			name := textedit.MappingValue(mapping, "name")
 			if name != nil && name.ShortTag() == "!!str" && name.Value != strings.TrimSuffix(filepath.Base(dst), ".md") {
 				setScopedKey(mapping, "name", "junie", name)
 				textedit.RemoveMappingKey(mapping, "name")

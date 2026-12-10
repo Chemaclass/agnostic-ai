@@ -684,7 +684,7 @@ func (im importer) mkdirAllSources(root string, dirs ...string) error {
 // withSpecName sets the frontmatter `name` of a markdown spec, adding
 // frontmatter when it has none.
 func withSpecName(data []byte, name string) []byte {
-	mapping, rest, ok := frontmatterNode(data)
+	mapping, rest, ok := textedit.FrontmatterNode(data)
 	if !ok {
 		return []byte("---\n" + textedit.YAMLFrontmatterLine("name", name) + "---\n\n" + string(data))
 	}

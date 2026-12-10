@@ -70,7 +70,7 @@ func keepClaudeTierModel(doc string, existing map[string]any, tiers map[string]c
 	if !ok {
 		return doc
 	}
-	rest, end, imported := claudeFrontmatter(doc)
+	rest, end, imported := textedit.ClaudeFrontmatter(doc)
 	if imported == nil {
 		return doc
 	}
@@ -86,9 +86,9 @@ func keepClaudeTierModel(doc string, existing map[string]any, tiers map[string]c
 		return doc
 	}
 	mapping := node.Content[0]
-	setMappingValue(mapping, "model", existing["model"])
+	textedit.SetMappingValue(mapping, "model", existing["model"])
 	if value, set := existing["effort"]; set {
-		setMappingValue(mapping, "effort", value)
+		textedit.SetMappingValue(mapping, "effort", value)
 	} else {
 		textedit.RemoveMappingKey(mapping, "effort")
 	}

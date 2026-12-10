@@ -444,7 +444,7 @@ func (im importer) importKiroAgentDocument(data []byte, canonicalName string, pr
 	if err != nil {
 		return nil, err
 	}
-	mapping, rest, ok := frontmatterNode(data)
+	mapping, rest, ok := textedit.FrontmatterNode(data)
 	if !ok {
 		return data, nil
 	}
@@ -509,7 +509,7 @@ func (im importer) importKiroSteeringFile(root, path, filename string, src confi
 	if err != nil {
 		return fmt.Errorf("read %s: %w", path, err)
 	}
-	meta, body := splitMdcFrontmatter([]byte(header.Strip(string(data))))
+	meta, body := textedit.SplitMdcFrontmatter([]byte(header.Strip(string(data))))
 	kind, name := classifyRulesDirFile(filename, data)
 	switch kind {
 	case "agents":

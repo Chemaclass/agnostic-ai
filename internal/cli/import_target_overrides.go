@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -16,6 +15,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // importScopedTargetKeys returns a key the spec at dst sets under
@@ -61,15 +61,15 @@ func (im importer) importScopedTargetKeysKeeping(data []byte, dst, target string
 		return nil, fmt.Errorf("read %s: %w", dst, err)
 	}
 	key := "x-" + target
-	have, _, ok := specFrontmatterNode(nativeAgentMarkdown(existing))
+	have, _, ok := textedit.SpecFrontmatterNode(nativeAgentMarkdown(existing))
 	if !ok {
 		return data, nil
 	}
-	scoped := mappingValue(have, key)
+	scoped := textedit.MappingValue(have, key)
 	if scoped == nil || scoped.Kind != yaml.MappingNode {
 		return data, nil
 	}
-	doc, rest, ok := frontmatterNode(data)
+	doc, rest, ok := textedit.FrontmatterNode(data)
 	if !ok {
 		if strings.HasPrefix(string(data), "---") {
 			return data, nil
@@ -77,7 +77,7 @@ func (im importer) importScopedTargetKeysKeeping(data []byte, dst, target string
 		doc, rest = &yaml.Node{Kind: yaml.MappingNode}, "---\n\n"+string(data)
 	}
 	mapping := doc
-	native := mappingValue(mapping, key)
+	native := textedit.MappingValue(mapping, key)
 	if native != nil && native.Kind != yaml.MappingNode {
 		return data, nil
 	}
@@ -86,14 +86,14 @@ func (im importer) importScopedTargetKeysKeeping(data []byte, dst, target string
 	for i := 0; i+1 < len(scoped.Content); i += 2 {
 		k, was := scoped.Content[i].Value, scoped.Content[i+1]
 		// An empty block marks keys already deleted by an earlier import pass.
-		if native != nil && len(native.Content) > 0 && mappingValue(native, k) == nil && (slices.Contains(keep, k) || isNullNode(was) || (mappingValue(mapping, k) == nil && unwritten(k))) {
+		if native != nil && len(native.Content) > 0 && textedit.MappingValue(native, k) == nil && (slices.Contains(keep, k) || isNullNode(was) || (textedit.MappingValue(mapping, k) == nil && unwritten(k))) {
 			changed = true
 			continue
 		}
-		if slices.Contains(keep, k) || isNullNode(was) || mappingValue(native, k) != nil {
+		if slices.Contains(keep, k) || isNullNode(was) || textedit.MappingValue(native, k) != nil {
 			continue
 		}
-		if mappingValue(mapping, k) == nil && unwritten(k) && !overwrite {
+		if textedit.MappingValue(mapping, k) == nil && unwritten(k) && !overwrite {
 			continue
 		}
 		changed = true
@@ -104,7 +104,7 @@ func (im importer) importScopedTargetKeysKeeping(data []byte, dst, target string
 	block := &yaml.Node{Kind: yaml.MappingNode, Style: scoped.Style &^ yaml.FlowStyle, HeadComment: scoped.HeadComment, LineComment: scoped.LineComment, FootComment: scoped.FootComment}
 	for i := 0; i+1 < len(scoped.Content); i += 2 {
 		k, was := scoped.Content[i], scoped.Content[i+1]
-		switch top, inBlock := mappingValue(mapping, k.Value), mappingValue(native, k.Value); {
+		switch top, inBlock := textedit.MappingValue(mapping, k.Value), textedit.MappingValue(native, k.Value); {
 		case slices.Contains(keep, k.Value):
 			block.Content = append(block.Content, k, was)
 		case inBlock != nil:
@@ -118,7 +118,7 @@ func (im importer) importScopedTargetKeysKeeping(data []byte, dst, target string
 	}
 	if native != nil {
 		for i := 0; i+1 < len(native.Content); i += 2 {
-			if mappingValue(block, native.Content[i].Value) == nil {
+			if textedit.MappingValue(block, native.Content[i].Value) == nil {
 				block.Content = append(block.Content, native.Content[i], native.Content[i+1])
 			}
 		}
@@ -155,45 +155,13 @@ func specOrNative(was, native *yaml.Node, key string) *yaml.Node {
 	return &out
 }
 
-// frontmatterNode keeps the native importers' opening delimiter requirement.
-func frontmatterNode(data []byte) (*yaml.Node, string, bool) {
-	if !bytes.HasPrefix(data, []byte("---")) {
-		return nil, "", false
-	}
-	return specFrontmatterNode(data)
-}
-
-func specFrontmatterNode(data []byte) (*yaml.Node, string, bool) {
-	frontmatter, _, closing, ok := spec.SplitRawFrontmatter(data)
-	if !ok {
-		return nil, "", false
-	}
-	var doc yaml.Node
-	if err := yaml.Unmarshal(frontmatter, &doc); err != nil || doc.Kind != yaml.DocumentNode || len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {
-		return nil, "", false
-	}
-	return doc.Content[0], string(closing), true
-}
-
-func mappingValue(mapping *yaml.Node, key string) *yaml.Node {
-	if mapping == nil {
-		return nil
-	}
-	for i := 0; i+1 < len(mapping.Content); i += 2 {
-		if mapping.Content[i].Value == key {
-			return mapping.Content[i+1]
-		}
-	}
-	return nil
-}
-
 // removeOrShare puts the spec's shared value back for key, or removes
 // key when the spec shares none. A spec that shares `can` gets it back
 // for a scoped `tools`.
 func removeOrShare(mapping *yaml.Node, key string, have *yaml.Node) {
-	sharedKey, shared := key, mappingValue(have, key)
+	sharedKey, shared := key, textedit.MappingValue(have, key)
 	if shared == nil && key == "tools" {
-		sharedKey, shared = "can", mappingValue(have, "can")
+		sharedKey, shared = "can", textedit.MappingValue(have, "can")
 	}
 	for i := 0; i+1 < len(mapping.Content); i += 2 {
 		if mapping.Content[i].Value != key {
@@ -221,8 +189,8 @@ func (im importer) specScopesKey(dst, target, key string) bool {
 	if err != nil {
 		return false
 	}
-	have, _, ok := specFrontmatterNode(data)
-	return ok && mappingValue(mappingValue(have, "x-"+target), key) != nil
+	have, _, ok := textedit.SpecFrontmatterNode(data)
+	return ok && textedit.MappingValue(textedit.MappingValue(have, "x-"+target), key) != nil
 }
 
 // importScopedSpecKeys applies importScopedTargetKeys for the running
@@ -264,12 +232,12 @@ func (im importer) dropEmptyScopedBlock(data []byte, path, target string) ([]byt
 	if target == "" {
 		return data, nil
 	}
-	mapping, rest, ok := frontmatterNode(data)
+	mapping, rest, ok := textedit.FrontmatterNode(data)
 	if !ok {
 		return data, nil
 	}
 	key := "x-" + target
-	block := mappingValue(mapping, key)
+	block := textedit.MappingValue(mapping, key)
 	if block == nil || block.Kind != yaml.MappingNode || len(block.Content) > 0 {
 		return data, nil
 	}
@@ -277,11 +245,11 @@ func (im importer) dropEmptyScopedBlock(data []byte, path, target string) ([]byt
 	if err != nil {
 		return data, nil
 	}
-	have, _, ok := specFrontmatterNode(existing)
+	have, _, ok := textedit.SpecFrontmatterNode(existing)
 	if !ok {
 		return data, nil
 	}
-	if was := mappingValue(have, key); was == nil || was.Kind != yaml.MappingNode || len(was.Content) == 0 {
+	if was := textedit.MappingValue(have, key); was == nil || was.Kind != yaml.MappingNode || len(was.Content) == 0 {
 		return data, nil
 	}
 	for i := 0; i+1 < len(mapping.Content); i += 2 {
@@ -301,8 +269,8 @@ func (im importer) importScopedRename(data []byte, dst, target, native, specKey 
 	if !im.specScopesKey(dst, target, specKey) || im.specScopesKey(dst, target, native) {
 		return data, nil
 	}
-	mapping, rest, ok := frontmatterNode(data)
-	if !ok || mappingValue(mapping, specKey) != nil {
+	mapping, rest, ok := textedit.FrontmatterNode(data)
+	if !ok || textedit.MappingValue(mapping, specKey) != nil {
 		return data, nil
 	}
 	if renameMappingKey(mapping, native, specKey) {
@@ -330,7 +298,7 @@ func noteUnseenScopedKeys(scoped, mapping, native *yaml.Node, dst, key string, k
 	var unseen []string
 	for i := 0; i+1 < len(scoped.Content); i += 2 {
 		k := scoped.Content[i].Value
-		if slices.Contains(keep, k) || isNullNode(scoped.Content[i+1]) || mappingValue(mapping, k) != nil || mappingValue(native, k) != nil || !unwritten(k) {
+		if slices.Contains(keep, k) || isNullNode(scoped.Content[i+1]) || textedit.MappingValue(mapping, k) != nil || textedit.MappingValue(native, k) != nil || !unwritten(k) {
 			continue
 		}
 		unseen = append(unseen, key+"."+k)
@@ -401,7 +369,7 @@ func importCarrying(carryable []string) func(string) bool {
 }
 
 func importNativeAgentFields(data []byte, target string, fields ...string) ([]byte, error) {
-	mapping, rest, ok := frontmatterNode(data)
+	mapping, rest, ok := textedit.FrontmatterNode(data)
 	if !ok {
 		return data, nil
 	}
@@ -409,7 +377,7 @@ func importNativeAgentFields(data []byte, target string, fields ...string) ([]by
 		return nil, err
 	}
 	key := "x-" + target
-	block := mappingValue(mapping, key)
+	block := textedit.MappingValue(mapping, key)
 	if block == nil {
 		block = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
 	}
@@ -418,7 +386,7 @@ func importNativeAgentFields(data []byte, target string, fields ...string) ([]by
 	}
 	changed := false
 	for _, field := range fields {
-		if value := mappingValue(mapping, field); value != nil {
+		if value := textedit.MappingValue(mapping, field); value != nil {
 			setMappingKey(block, field, value)
 			removeOrShare(mapping, field, nil)
 			changed = true

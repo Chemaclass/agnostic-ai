@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -18,17 +19,6 @@ import (
 var claudeOnlySkillKeys = []string{"allowed-tools"}
 
 var xClaudeBlockRE = regexp.MustCompile(`^x-claude:[ \t]*(#.*)?$`)
-
-// isTopLevelKeyLine reports whether line opens the top-level key, plain
-// or quoted, as YAML allows.
-func isTopLevelKeyLine(line, key string) bool {
-	for _, spelled := range []string{key, "'" + key + "'", `"` + key + `"`} {
-		if rest, ok := strings.CutPrefix(line, spelled); ok && strings.HasPrefix(strings.TrimLeft(rest, " \t"), ":") {
-			return true
-		}
-	}
-	return false
-}
 
 // moveClaudeOnlyKeysInFile applies moveClaudeOnlyKeys to the file at path.
 func (im importer) moveClaudeOnlyKeysInFile(path string) error {
@@ -100,7 +90,7 @@ func moveClaudeOnlyFrontmatterKeys(frontmatter string) string {
 			continue
 		}
 		for i, line := range lines {
-			if !isTopLevelKeyLine(line, key) {
+			if !textedit.IsTopLevelKeyLine(line, key) {
 				continue
 			}
 			stop := frontmatterBlockEnd(lines, i)

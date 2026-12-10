@@ -18,6 +18,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/permrule"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 const (
@@ -216,7 +217,7 @@ func (im importer) importFactoryDroids(srcDir, dstDir string) (int, error) {
 		if err != nil {
 			return count, fmt.Errorf("read %s: %w", src, err)
 		}
-		meta, body := splitMdcFrontmatter([]byte(header.Strip(string(data))))
+		meta, body := textedit.SplitMdcFrontmatter([]byte(header.Strip(string(data))))
 		out, err := writeFrontmatter(factoryDroidSpecMeta(meta), body)
 		if err != nil {
 			return count, fmt.Errorf("render %s: %w", src, err)

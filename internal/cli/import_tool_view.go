@@ -17,6 +17,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // importViewGuard remembers each file an import run writes as it was
@@ -341,14 +342,14 @@ func (v *importToolView) keepsMCPLaunch(old spec.Entry, now []byte) bool {
 // shownMarkers lists the marker keys whose value now shows for tool: a
 // single value, or a map with an entry for tool.
 func shownMarkers(now []byte, markers map[string]any, tool string) []string {
-	top, _, ok := specFrontmatterNode(now)
+	top, _, ok := textedit.SpecFrontmatterNode(now)
 	if !ok {
 		return nil
 	}
 	var shown []string
 	for key := range markers {
-		value := mappingValue(top, key)
-		if value != nil && (value.Kind == yaml.ScalarNode || mappingValue(value, tool) != nil) {
+		value := textedit.MappingValue(top, key)
+		if value != nil && (value.Kind == yaml.ScalarNode || textedit.MappingValue(value, tool) != nil) {
 			shown = append(shown, key)
 		}
 	}
@@ -361,11 +362,11 @@ func withoutMarkers(path string, spec []byte, key string, shown []string) []byte
 	if len(shown) == 0 || filepath.Ext(path) != ".md" {
 		return spec
 	}
-	top, rest, ok := specFrontmatterNode(spec)
+	top, rest, ok := textedit.SpecFrontmatterNode(spec)
 	if !ok {
 		return spec
 	}
-	block := mappingValue(top, key)
+	block := textedit.MappingValue(top, key)
 	if block == nil || block.Kind != yaml.MappingNode {
 		return spec
 	}
@@ -502,21 +503,21 @@ func mergeKeptYAML(path string, before, now []byte, hidden []string, discard ...
 	}
 	changed := false
 	for _, key := range discard {
-		if j := mappingIndex(into, key); j >= 0 {
+		if j := textedit.MappingIndex(into, key); j >= 0 {
 			into.Content = slices.Delete(into.Content, j, j+2)
 			changed = true
 		}
 	}
 	for i := 0; i+1 < len(from.Content); i += 2 {
 		key, value := from.Content[i], from.Content[i+1]
-		j := mappingIndex(into, key.Value)
+		j := textedit.MappingIndex(into, key.Value)
 		if j < 0 {
 			if !slices.Contains(hidden, key.Value) {
 				continue
 			}
 			at := 0
 			if i > 0 {
-				if prev := mappingIndex(into, from.Content[i-2].Value); prev >= 0 {
+				if prev := textedit.MappingIndex(into, from.Content[i-2].Value); prev >= 0 {
 					at = prev + 2
 				} else {
 					at = len(into.Content)
@@ -549,15 +550,6 @@ func mergeKeptYAML(path string, before, now []byte, hidden []string, discard ...
 		out += "\n" + string(body)
 	}
 	return []byte(out), true
-}
-
-func mappingIndex(m *yaml.Node, key string) int {
-	for i := 0; i+1 < len(m.Content); i += 2 {
-		if m.Content[i].Value == key {
-			return i
-		}
-	}
-	return -1
 }
 
 // copyComments gives to each comment slot of from that to leaves empty,

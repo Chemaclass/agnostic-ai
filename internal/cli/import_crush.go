@@ -5,6 +5,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 const (
@@ -85,7 +86,7 @@ func (im importer) importCrushMCPs(srcPath, dstDir string) (int, error) {
 // back into the portable field. Either key alone, or a false one, means
 // something only Crush reads, so it moves under x-crush.
 func normalizeCrushSkill(data []byte) ([]byte, error) {
-	meta, body := splitMdcFrontmatter(data)
+	meta, body := textedit.SplitMdcFrontmatter(data)
 	manual, hasManual := meta["disable-model-invocation"]
 	invocable, hasInvocable := meta["user-invocable"]
 	switch {

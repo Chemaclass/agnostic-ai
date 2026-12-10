@@ -11,6 +11,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // fenceDivergent merges two same-name spec bodies, wrapping the parts
@@ -33,8 +34,8 @@ func fenceDivergent(claudeBody, codexBody, claudeName, codexName string) string 
 		return wrapInFence(claudeBody, claudeName)
 	}
 
-	cLines := splitLines(claudeBody)
-	xLines := splitLines(codexBody)
+	cLines := textedit.SplitLines(claudeBody)
+	xLines := textedit.SplitLines(codexBody)
 
 	prefix := 0
 	for prefix < len(cLines) && prefix < len(xLines) && cLines[prefix] == xLines[prefix] {
@@ -89,13 +90,6 @@ func fenceDivergent(claudeBody, codexBody, claudeName, codexName string) string 
 func wrapInFence(body, target string) string {
 	trimmed := strings.TrimRight(body, "\n")
 	return "::target " + target + "\n" + trimmed + "\n::end\n"
-}
-
-// splitLines splits body on '\n' without consuming the trailing newline.
-// A body ending in '\n' yields an empty final entry which the join step
-// converts back into a trailing newline, preserving line counts.
-func splitLines(s string) []string {
-	return strings.Split(strings.TrimRight(s, "\n"), "\n")
 }
 
 // mergeSkillBodies rewrites claudePath's SKILL.md so divergent body
@@ -212,7 +206,7 @@ func upsertXCodexInFrontmatter(front string, overrides map[string]any) (string, 
 	mapping := doc.Content[0]
 	xcodex := findOrAppendMapping(mapping, "x-codex")
 	for k, v := range overrides {
-		setMappingValue(xcodex, k, v)
+		textedit.SetMappingValue(xcodex, k, v)
 	}
 	raw, err := yaml.Marshal(&doc)
 	if err != nil {
@@ -238,28 +232,6 @@ func findOrAppendMapping(mapping *yaml.Node, key string) *yaml.Node {
 	valNode := &yaml.Node{Kind: yaml.MappingNode}
 	mapping.Content = append(mapping.Content, keyNode, valNode)
 	return valNode
-}
-
-// setMappingValue assigns or replaces the value under key in mapping.
-// A nil value emits as the YAML scalar `null`, which ResolveMeta treats
-// as a deletion marker for the per-target emit (#304).
-func setMappingValue(mapping *yaml.Node, key string, value any) {
-	valNode := &yaml.Node{}
-	if value == nil {
-		valNode.Kind = yaml.ScalarNode
-		valNode.Tag = "!!null"
-		valNode.Value = "null"
-	} else {
-		_ = valNode.Encode(value)
-	}
-	for i := 0; i < len(mapping.Content); i += 2 {
-		if mapping.Content[i].Value == key {
-			mapping.Content[i+1] = valNode
-			return
-		}
-	}
-	keyNode := &yaml.Node{Kind: yaml.ScalarNode, Value: key}
-	mapping.Content = append(mapping.Content, keyNode, valNode)
 }
 
 // divergentSkillTopLevelKeys lists the skill-frontmatter keys whose

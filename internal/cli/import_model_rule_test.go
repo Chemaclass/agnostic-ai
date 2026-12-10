@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 var nativeModelLine = regexp.MustCompile(`(?m)^(model\s*[:=]\s*"?)[^"\n]+`)
@@ -174,7 +175,7 @@ func checkModelRule(t *testing.T, c modelRuleCase) {
 
 func frontmatterOf(t *testing.T, doc string) map[string]any {
 	t.Helper()
-	_, _, meta := claudeFrontmatter(doc)
+	_, _, meta := textedit.ClaudeFrontmatter(doc)
 	return meta
 }
 

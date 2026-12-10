@@ -67,7 +67,7 @@ func (im importer) importFromVibe(root string, src config.Sources, cfg *config.C
 	if err != nil {
 		return err
 	}
-	records, err := nativeTOMLRecords(hookPath, "hooks", hd["hooks"])
+	records, err := textedit.NativeTOMLRecords(hookPath, "hooks", hd["hooks"])
 	if err != nil {
 		return err
 	}
@@ -153,7 +153,7 @@ func (im importer) importFromVibe(root string, src config.Sources, cfg *config.C
 		}
 		doc["mcp_servers"] = other["mcp_servers"]
 	}
-	servers, err := nativeTOMLRecords(filepath.Join(root, mcp), "mcp_servers", doc["mcp_servers"])
+	servers, err := textedit.NativeTOMLRecords(filepath.Join(root, mcp), "mcp_servers", doc["mcp_servers"])
 	if err != nil {
 		return err
 	}
@@ -272,27 +272,6 @@ func vibeMCPDocs(records []map[string]any) (map[string]any, error) {
 	return servers, nil
 }
 
-func nativeTOMLRecords(path, key string, value any) ([]map[string]any, error) {
-	if value == nil {
-		return nil, nil
-	}
-	switch records := value.(type) {
-	case []map[string]any:
-		return records, nil
-	case []any:
-		out := make([]map[string]any, 0, len(records))
-		for _, r := range records {
-			m, ok := r.(map[string]any)
-			if !ok {
-				return nil, fmt.Errorf("%s: %s must be an array of tables", path, key)
-			}
-			out = append(out, m)
-		}
-		return out, nil
-	}
-	return nil, fmt.Errorf("%s: %s must be an array of tables", path, key)
-}
-
 func guardVibeCredentials(path string, doc map[string]any) error {
 	field := ""
 	jsonvalue.WalkStrings("", "", jsonvalue.JSONRoundTrip(doc), func(p, key, value string) {
@@ -355,7 +334,7 @@ func (im importer) validateVibeImport(root string, cfg *config.Config) error {
 	if err != nil {
 		return err
 	}
-	records, err := nativeTOMLRecords(path, "hooks", doc["hooks"])
+	records, err := textedit.NativeTOMLRecords(path, "hooks", doc["hooks"])
 	if err != nil {
 		return err
 	}
@@ -380,7 +359,7 @@ func (im importer) validateVibeMCPImport(root string, cfg *config.Config) error 
 		if err != nil {
 			return err
 		}
-		records, err := nativeTOMLRecords(path, "mcp_servers", doc["mcp_servers"])
+		records, err := textedit.NativeTOMLRecords(path, "mcp_servers", doc["mcp_servers"])
 		if err != nil {
 			return err
 		}

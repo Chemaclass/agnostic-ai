@@ -238,7 +238,7 @@ func TestSyncUser_VibeCollectsWindowsHookVariant(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			records, err := nativeTOMLRecords(w.path, "hooks", doc["hooks"])
+			records, err := textedit.NativeTOMLRecords(w.path, "hooks", doc["hooks"])
 			if err != nil {
 				t.Fatal(err)
 			}

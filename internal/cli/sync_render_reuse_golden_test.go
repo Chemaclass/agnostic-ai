@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // renderReuseGolden holds what the commands below printed and wrote on
@@ -221,6 +222,6 @@ func TestSync_OutputMatchesBeforeRenderReuse(t *testing.T) {
 		t.Fatalf("read %s: %v (run with UPDATE_GOLDEN=1 to create it)", golden, err)
 	}
 	if text != string(want) {
-		t.Errorf("output differs from %s:\n%s", renderReuseGolden, labeledDiff(renderReuseGolden, "got", splitLines(string(want)), splitLines(text), 80))
+		t.Errorf("output differs from %s:\n%s", renderReuseGolden, labeledDiff(renderReuseGolden, "got", textedit.SplitLines(string(want)), textedit.SplitLines(text), 80))
 	}
 }

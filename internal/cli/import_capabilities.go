@@ -51,12 +51,12 @@ func importNeutralToolNames(doc, field string, rename bool) string {
 }
 
 func importNativeAgentTools(data []byte, target, field string) ([]byte, error) {
-	meta, _ := splitMdcFrontmatter(data)
+	meta, _ := textedit.SplitMdcFrontmatter(data)
 	value, set := meta[field]
 	if !set {
 		return data, nil
 	}
-	mapping, rest, ok := frontmatterNode(data)
+	mapping, rest, ok := textedit.FrontmatterNode(data)
 	if !ok {
 		return data, nil
 	}

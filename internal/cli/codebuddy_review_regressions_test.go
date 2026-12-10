@@ -10,6 +10,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 func TestCodebuddy_ImportRejectsNestedCredentialsBeforeWritingSpecs(t *testing.T) {
@@ -94,7 +95,7 @@ func TestCodebuddy_ScopedInactiveRulesNeverBecomePlainInstructions(t *testing.T)
 			mustSync(t)
 			data, err := os.ReadFile("backend/CODEBUDDY.md")
 			if err == nil && strings.Contains(string(data), "INACTIVE_POLICY_BODY") {
-				meta, _ := splitMdcFrontmatter(data)
+				meta, _ := textedit.SplitMdcFrontmatter(data)
 				if strings.HasPrefix(control, "enabled:") && meta["enabled"] != false || strings.HasPrefix(control, "alwaysApply:") && meta["alwaysApply"] != false {
 					t.Fatal("inactive body became plain scoped instructions")
 				}
@@ -121,7 +122,7 @@ func TestCodebuddy_ImportPreservesInstructionActivation(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				meta, body := splitMdcFrontmatter(data)
+				meta, body := textedit.SplitMdcFrontmatter(data)
 				if !strings.Contains(body, "CONTROLLED_POLICY_BODY") {
 					t.Fatal("controlled body lost")
 				}
@@ -143,7 +144,7 @@ func TestCodebuddy_ImportPreservesInstructionActivation(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				meta, _ = splitMdcFrontmatter(data)
+				meta, _ = textedit.SplitMdcFrontmatter(data)
 				if strings.Contains(control, "enabled:") && meta["enabled"] != false {
 					t.Fatal("fresh disabled activation lost")
 				}

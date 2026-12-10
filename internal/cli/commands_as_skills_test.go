@@ -10,6 +10,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 const reviewCommand = "---\nname: review\ndescription: Review the diff.\nargument-hint: \"[path]\"\n---\n\nReview $ARGUMENTS.\n"
@@ -445,7 +446,7 @@ func TestImport_ReadsTheToolsUserOnlyFieldBackAsDisableModelInvocation(t *testin
 			importCapturing(t, target)
 
 			got := readFile(t, filepath.Join(".agnostic-ai", "skills", "ship", "SKILL.md"))
-			meta, _ := splitMdcFrontmatter([]byte(got))
+			meta, _ := textedit.SplitMdcFrontmatter([]byte(got))
 			if meta["disable-model-invocation"] != true || meta["license"] != "MIT" {
 				t.Errorf("want disable-model-invocation and license back:\n%s", got)
 			}
@@ -640,7 +641,7 @@ func TestImport_LoosenedNativePolicyReplacesThePortableRestriction(t *testing.T)
 				t.Errorf("want the loosened policy kept, had:\n%s\ngot:\n%s", loosened, got)
 			}
 			spec := readFile(t, filepath.Join(".agnostic-ai", "skills", "ship", "SKILL.md"))
-			if meta, _ := splitMdcFrontmatter([]byte(spec)); meta["disable-model-invocation"] != true {
+			if meta, _ := textedit.SplitMdcFrontmatter([]byte(spec)); meta["disable-model-invocation"] != true {
 				t.Errorf("one tool's file must not lift the restriction for every tool:\n%s", spec)
 			}
 		})

@@ -31,13 +31,13 @@ func preserveDedicatedWindsurfSkillPolicy(existing, imported *yaml.Node) {
 	custom, _ := meta["x-windsurf"].(map[string]any)
 	restricted := meta["disable-model-invocation"] == true || custom["disable-model-invocation"] == true
 	removeScopedKeys(existing, "x-windsurf", "triggers", "disable-model-invocation")
-	if !restricted || mappingIndex(imported, "disable-model-invocation") >= 0 {
+	if !restricted || textedit.MappingIndex(imported, "disable-model-invocation") >= 0 {
 		return
 	}
-	index := mappingIndex(imported, "x-windsurf")
+	index := textedit.MappingIndex(imported, "x-windsurf")
 	if index >= 0 {
 		custom := imported.Content[index+1]
-		if mappingIndex(custom, "triggers") >= 0 || mappingIndex(custom, "disable-model-invocation") >= 0 {
+		if textedit.MappingIndex(custom, "triggers") >= 0 || textedit.MappingIndex(custom, "disable-model-invocation") >= 0 {
 			return
 		}
 		custom.Content = append(custom.Content,
@@ -63,11 +63,11 @@ func preserveDedicatedWindsurfSkillPolicy(existing, imported *yaml.Node) {
 // leaves the restriction alone.
 func preserveCrushSkillPolicy(existing, imported *yaml.Node) {
 	removeScopedKeys(existing, "x-crush", "disable-model-invocation", "user-invocable")
-	if !crushStatesModelInvocation(imported) || mappingIndex(existing, "disable-model-invocation") < 0 {
+	if !crushStatesModelInvocation(imported) || textedit.MappingIndex(existing, "disable-model-invocation") < 0 {
 		return
 	}
-	custom := imported.Content[mappingIndex(imported, "x-crush")+1]
-	if mappingIndex(custom, "disable-model-invocation") < 0 {
+	custom := imported.Content[textedit.MappingIndex(imported, "x-crush")+1]
+	if textedit.MappingIndex(custom, "disable-model-invocation") < 0 {
 		custom.Content = append(custom.Content,
 			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "disable-model-invocation"},
 			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: "false"})
@@ -78,18 +78,18 @@ func preserveCrushSkillPolicy(existing, imported *yaml.Node) {
 // carries user-invocable without disable-model-invocation: true, so the
 // native file lets the model start it.
 func crushStatesModelInvocation(imported *yaml.Node) bool {
-	if i := mappingIndex(imported, "disable-model-invocation"); i >= 0 && imported.Content[i+1].Value == "true" {
+	if i := textedit.MappingIndex(imported, "disable-model-invocation"); i >= 0 && imported.Content[i+1].Value == "true" {
 		return false
 	}
-	i := mappingIndex(imported, "x-crush")
+	i := textedit.MappingIndex(imported, "x-crush")
 	if i < 0 {
 		return false
 	}
 	custom := imported.Content[i+1]
-	if j := mappingIndex(custom, "disable-model-invocation"); j >= 0 && custom.Content[j+1].Value == "true" {
+	if j := textedit.MappingIndex(custom, "disable-model-invocation"); j >= 0 && custom.Content[j+1].Value == "true" {
 		return false
 	}
-	return mappingIndex(custom, "user-invocable") >= 0
+	return textedit.MappingIndex(custom, "user-invocable") >= 0
 }
 
 // removeScopedKeys removes keys from existing's scoped block, and the
@@ -97,7 +97,7 @@ func crushStatesModelInvocation(imported *yaml.Node) bool {
 // copy first, and an alias block is resolved to one, so the spec stays
 // readable and other aliases keep their values.
 func removeScopedKeys(existing *yaml.Node, block string, keys ...string) {
-	index := mappingIndex(existing, block)
+	index := textedit.MappingIndex(existing, block)
 	if index < 0 {
 		return
 	}

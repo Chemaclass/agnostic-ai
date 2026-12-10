@@ -16,6 +16,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/term"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // syncJSONOutput is the `sync --json` output: the shared schema plus the
@@ -356,9 +357,9 @@ func quotedDiff(path, haveLabel, wantLabel, have, want string, create bool, maxL
 	}
 	var haveLines []string
 	if !create {
-		haveLines = splitLines(before.Text)
+		haveLines = textedit.SplitLines(before.Text)
 	}
-	return quotedLabeledDiff(haveLabel, wantLabel, haveLines, splitLines(after.Text), maxLines, quote)
+	return quotedLabeledDiff(haveLabel, wantLabel, haveLines, textedit.SplitLines(after.Text), maxLines, quote)
 }
 
 // labeledDiff is unifiedDiff over line slices with caller-chosen `---` and
@@ -412,7 +413,7 @@ func firstChangedLine(path, want string) int {
 	if err != nil {
 		return 1
 	}
-	return commonPrefix(splitLines(string(disk)), splitLines(want)) + 1
+	return commonPrefix(textedit.SplitLines(string(disk)), textedit.SplitLines(want)) + 1
 }
 
 // commonPrefix returns the count of leading lines a and b share.

@@ -30,7 +30,7 @@ func nativeAgentMarkdown(data []byte) []byte {
 // agentImportFrontmatter resolves merge keys and aliased values before
 // import moves fields. Removing an anchor then leaves its other uses valid.
 func agentImportFrontmatter(data []byte) (*yaml.Node, string, error) {
-	mapping, rest, ok := frontmatterNode(nativeAgentMarkdown(data))
+	mapping, rest, ok := textedit.FrontmatterNode(nativeAgentMarkdown(data))
 	if !ok {
 		return nil, "", nil
 	}
@@ -93,7 +93,7 @@ func importPortableAgentKey(data []byte, dst, target, native, portable string, m
 }
 
 func (im importer) importPortableAgentKey(data []byte, dst, target, native, portable string, mergeExisting bool) ([]byte, error) {
-	meta, _ := splitMdcFrontmatter(data)
+	meta, _ := textedit.SplitMdcFrontmatter(data)
 	value, set := meta[native]
 	if _, both := meta[portable]; !set || both {
 		return data, nil

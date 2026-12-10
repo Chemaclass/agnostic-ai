@@ -19,6 +19,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 const (
@@ -147,7 +148,7 @@ func (im importer) importOpenhandsSkillDir(dir, root string, src config.Sources,
 		if err != nil {
 			return rules, skills, fmt.Errorf("read %s: %w", file, err)
 		}
-		meta, body := splitMdcFrontmatter([]byte(header.Strip(string(data))))
+		meta, body := textedit.SplitMdcFrontmatter([]byte(header.Strip(string(data))))
 		kind := openhandsSkillKind(meta, e.IsDir())
 		nativeName := name
 		if !e.IsDir() && kind == "rule" && len(openhandsPaths(meta["paths"])) > 0 {
@@ -188,7 +189,7 @@ func (im importer) importOpenhandsSkillDir(dir, root string, src config.Sources,
 // x-openhands, where the emitter writes it back; the key has no
 // portable spelling and the plain copy would drop it on the next sync.
 func moveOpenhandsTriggers(data []byte) ([]byte, error) {
-	meta, body := splitMdcFrontmatter(data)
+	meta, body := textedit.SplitMdcFrontmatter(data)
 	triggers, ok := meta["triggers"]
 	if !ok {
 		return data, nil

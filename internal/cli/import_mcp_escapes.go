@@ -9,6 +9,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // keepSyncedMCPEscapes returns now, an MCP spec import rewrote from
@@ -36,7 +37,7 @@ func keepSyncedMCPEscapes(before, now []byte, sources []string) ([]byte, bool) {
 	changed := keepMCPBlockEscapes(from, into, expands)
 	for i := 0; i+1 < len(from.Content); i += 2 {
 		if key := from.Content[i].Value; strings.HasPrefix(key, "x-") {
-			if j := mappingIndex(into, key); j >= 0 {
+			if j := textedit.MappingIndex(into, key); j >= 0 {
 				changed = keepMCPBlockEscapes(from.Content[i+1], into.Content[j+1], expands) || changed
 			}
 		}
@@ -62,12 +63,12 @@ func keepMCPBlockEscapes(from, into *yaml.Node, expands func(field string) bool)
 	changed := false
 	for _, field := range []string{"env", "headers", "url", "args"} {
 		if expands(field) {
-			changed = keepFieldEscapes(mappingValue(from, field), mappingValue(into, field)) || changed
+			changed = keepFieldEscapes(textedit.MappingValue(from, field), textedit.MappingValue(into, field)) || changed
 		}
 	}
-	options, intoOptions := mappingValue(from, "requestOptions"), mappingValue(into, "requestOptions")
+	options, intoOptions := textedit.MappingValue(from, "requestOptions"), textedit.MappingValue(into, "requestOptions")
 	if options != nil && intoOptions != nil && expands("headers") {
-		changed = keepFieldEscapes(mappingValue(options, "headers"), mappingValue(intoOptions, "headers")) || changed
+		changed = keepFieldEscapes(textedit.MappingValue(options, "headers"), textedit.MappingValue(intoOptions, "headers")) || changed
 	}
 	return changed
 }
@@ -101,7 +102,7 @@ func keepFieldEscapes(from, into *yaml.Node) bool {
 	case yaml.MappingNode:
 		changed := false
 		for i := 0; i+1 < len(from.Content); i += 2 {
-			if j := mappingIndex(into, from.Content[i].Value); j >= 0 {
+			if j := textedit.MappingIndex(into, from.Content[i].Value); j >= 0 {
 				changed = keepFieldEscapes(from.Content[i+1], into.Content[j+1]) || changed
 			}
 		}

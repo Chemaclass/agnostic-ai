@@ -7,13 +7,14 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 func importGrokAgentMetadata(data []byte) ([]byte, error) {
 	if !strings.HasPrefix(string(data), "---") {
 		return data, nil
 	}
-	mapping, _, ok := frontmatterNode(data)
+	mapping, _, ok := textedit.FrontmatterNode(data)
 	if !ok {
 		return nil, errors.New("invalid Grok agent frontmatter")
 	}

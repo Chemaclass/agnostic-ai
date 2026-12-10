@@ -43,7 +43,7 @@ func preserveClaudeReadonly(existing, imported *yaml.Node) {
 		if custom.Kind == yaml.MappingNode {
 			for _, key := range []string{"readonly", "disallowedTools"} {
 				if value, set := customMeta[key]; set && !mappingHasKey(custom, key) {
-					setMappingValue(custom, key, value)
+					textedit.SetMappingValue(custom, key, value)
 				}
 			}
 			for j := 0; j+1 < len(custom.Content); j += 2 {
@@ -65,7 +65,7 @@ func preserveClaudeReadonly(existing, imported *yaml.Node) {
 	if readonly && !hasTools {
 		custom := findOrAppendMapping(existing, "x-claude")
 		if !mappingHasKey(custom, "disallowedTools") {
-			setMappingValue(custom, "disallowedTools", nil)
+			textedit.SetMappingValue(custom, "disallowedTools", nil)
 		}
 	}
 }
@@ -166,11 +166,11 @@ func keepScopedClaudeTools(doc, native string, existing map[string]any) string {
 		return doc
 	}
 	written, widened := claude.WidenedAgentTools(spec.Entry{Kind: spec.KindAgent, Meta: existing})
-	_, _, nativeMeta := claudeFrontmatter(native)
+	_, _, nativeMeta := textedit.ClaudeFrontmatter(native)
 	if !widened || nativeMeta == nil || !slices.Equal(written, claudeToolNames(nativeMeta["tools"])) {
 		return doc
 	}
-	rest, end, imported := claudeFrontmatter(doc)
+	rest, end, imported := textedit.ClaudeFrontmatter(doc)
 	if imported == nil {
 		return doc
 	}
@@ -181,7 +181,7 @@ func keepScopedClaudeTools(doc, native string, existing map[string]any) string {
 	mapping := node.Content[0]
 	textedit.RemoveMappingKey(mapping, "can")
 	textedit.RemoveMappingKey(mapping, "tools")
-	setMappingValue(mapping, key, value)
+	textedit.SetMappingValue(mapping, key, value)
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
@@ -213,7 +213,7 @@ func claudeToolNames(raw any) []string {
 // description for every target. A `name` equal to the file stem stays,
 // since it is the default anyway.
 func dropClaudeIdentityFallback(doc string, existing map[string]any) string {
-	rest, end, imported := claudeFrontmatter(doc)
+	rest, end, imported := textedit.ClaudeFrontmatter(doc)
 	if imported == nil {
 		return doc
 	}
@@ -317,10 +317,10 @@ func (im importer) importClaudeSkills(root, dstDir string, layout claudeLayout, 
 
 func repairClaudeSkillFrontmatter(data []byte) ([]byte, error) {
 	return rewriteSpecFrontmatter(data, func(front string) string {
-		return string(repairLooseYAML([]byte(front), looseScalarOptions{
-			style:                yaml.DoubleQuotedStyle,
-			allowIndentedComment: true,
-			preserveLineEnding:   true,
+		return string(repairLooseYAML([]byte(front), textedit.LooseScalarOptions{
+			Style:                yaml.DoubleQuotedStyle,
+			AllowIndentedComment: true,
+			PreserveLineEnding:   true,
 		}))
 	}), nil
 }
@@ -362,17 +362,17 @@ func addClaudeSkillTarget(data []byte) []byte {
 	if bytes.HasPrefix(data, []byte("---\n")) {
 		return []byte(addTargetFrontmatter(string(data), "claude"))
 	}
-	mapping, _, found := specFrontmatterNode(data)
+	mapping, _, found := textedit.SpecFrontmatterNode(data)
 	if !found {
 		return []byte(addTargetFrontmatter(string(data), "claude"))
 	}
-	if mappingValue(mapping, "target") != nil || mappingValue(mapping, "targets") != nil {
+	if textedit.MappingValue(mapping, "target") != nil || textedit.MappingValue(mapping, "targets") != nil {
 		return data
 	}
 	out := rewriteSpecFrontmatter(data, func(front string) string {
 		return front + "\ntargets: [claude]"
 	})
-	if scoped, _, ok := specFrontmatterNode(out); ok && mappingValue(scoped, "targets") != nil {
+	if scoped, _, ok := textedit.SpecFrontmatterNode(out); ok && textedit.MappingValue(scoped, "targets") != nil {
 		return out
 	}
 	return data

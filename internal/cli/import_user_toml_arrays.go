@@ -22,7 +22,7 @@ func stageUserTOMLArrays(home, stage string, targets []string, b spec.Bundle, st
 			if err != nil {
 				return err
 			}
-			records, err := nativeTOMLRecords(path, "hooks", doc["hooks"])
+			records, err := textedit.NativeTOMLRecords(path, "hooks", doc["hooks"])
 			if err != nil {
 				return err
 			}
@@ -48,7 +48,7 @@ func stageUserTOMLArrays(home, stage string, targets []string, b spec.Bundle, st
 			if err != nil {
 				return err
 			}
-			records, err := nativeTOMLRecords(path, "hooks", doc["hooks"])
+			records, err := textedit.NativeTOMLRecords(path, "hooks", doc["hooks"])
 			if err != nil {
 				return err
 			}
@@ -99,7 +99,7 @@ func stageUserMCPArray(path, key, target, dir string, homeRecords []map[string]a
 	if err != nil {
 		return nil, err
 	}
-	records, err := nativeTOMLRecords(path, key, doc[key])
+	records, err := textedit.NativeTOMLRecords(path, key, doc[key])
 	if err != nil {
 		return nil, err
 	}
@@ -185,7 +185,7 @@ func validateUserTOMLNames(home string, targets []string) error {
 			if err != nil {
 				return err
 			}
-			records, err := nativeTOMLRecords(path, g.mcp.key, doc[g.mcp.key])
+			records, err := textedit.NativeTOMLRecords(path, g.mcp.key, doc[g.mcp.key])
 			if err != nil {
 				return err
 			}
@@ -201,7 +201,7 @@ func validateUserTOMLNames(home string, targets []string) error {
 		if err != nil {
 			return err
 		}
-		records, err := nativeTOMLRecords(path, "hooks", doc["hooks"])
+		records, err := textedit.NativeTOMLRecords(path, "hooks", doc["hooks"])
 		if err != nil {
 			return err
 		}

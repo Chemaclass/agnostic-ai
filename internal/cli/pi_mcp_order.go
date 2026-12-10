@@ -13,6 +13,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/pi"
 	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 type mcpSpecOrderHints map[string][]string
@@ -101,13 +102,13 @@ func marshalMCPSpec(doc map[string]any, name string, orders []mcpSpecOrderHints)
 	if err := node.Encode(doc); err != nil {
 		return nil, err
 	}
-	native := mappingValue(&node, "x-pi")
-	tools := mappingValue(native, "toolExposure")
+	native := textedit.MappingValue(&node, "x-pi")
+	tools := textedit.MappingValue(native, "toolExposure")
 	if tools != nil && tools.Kind == yaml.MappingNode {
 		reordered := []*yaml.Node{}
 		used := map[string]bool{}
 		for _, key := range orders[0][name] {
-			if i := mappingIndex(tools, key); i >= 0 && !used[key] {
+			if i := textedit.MappingIndex(tools, key); i >= 0 && !used[key] {
 				reordered = append(reordered, tools.Content[i], tools.Content[i+1])
 				used[key] = true
 			}

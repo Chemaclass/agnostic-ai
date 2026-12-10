@@ -8,6 +8,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 const ignoreRollbackConfig = "version: 1\ntargets: [codex]\ngitignore:\n  enabled: true\n"
@@ -54,7 +55,7 @@ func TestSync_FailedIgnoreWriteRestoresGitignoreOfSweptOrphan(t *testing.T) {
 			}
 			if got := readFile(t, ".gitignore"); got != before {
 				t.Errorf("failed sync left its .gitignore:\n%s",
-					labeledDiff("before", "after", splitLines(before), splitLines(got), diffBodyMax))
+					labeledDiff("before", "after", textedit.SplitLines(before), textedit.SplitLines(got), diffBodyMax))
 			}
 		})
 	}

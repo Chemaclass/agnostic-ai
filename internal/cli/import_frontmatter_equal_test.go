@@ -70,17 +70,6 @@ func TestSameSpecMarkdown_KeepsMarkdownBetweenDividersInTheBody(t *testing.T) {
 	}
 }
 
-func TestFrontmatterNode_PreservesNativeOpeningDelimiter(t *testing.T) {
-	data := []byte("\U0000FEFF---\nname: review\n---\nBody\n")
-	if _, _, ok := frontmatterNode(data); ok {
-		t.Error("the native reader accepted a header its metadata checks do not read")
-	}
-	mapping, _, ok := specFrontmatterNode(data)
-	if !ok || mappingValue(mapping, "name") == nil {
-		t.Error("the spec reader did not find the header")
-	}
-}
-
 func TestRewriteSpecFrontmatter_PreservesOpener(t *testing.T) {
 	for _, tc := range []struct{ name, input, want string }{
 		{"spaced opener", "---  \r\nname: build\r\n---\r\nBody\r\n", "---  \r\nname: test\r\n---\r\nBody\r\n"},

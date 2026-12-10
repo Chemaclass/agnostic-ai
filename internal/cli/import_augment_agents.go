@@ -8,6 +8,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/augment"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // augmentNativeAgentKeys are the Auggie agent keys with no portable
@@ -20,14 +21,14 @@ var augmentNativeAgentKeys = []string{"tools", "disabled_tools", "max_turns", "r
 // `x-augment`; any other `thinking` stays under `x-augment`.
 func (im importer) importAugmentAgents(root string, src config.Sources) (int, error) {
 	return im.importFlatMarkdownFilesAt(filepath.Join(root, ".augment", "agents"), im.importSourcePath(root, src.Agents), augmentAgentFields, func(data []byte, dst string) ([]byte, error) {
-		mapping, rest, ok := frontmatterNode(data)
+		mapping, rest, ok := textedit.FrontmatterNode(data)
 		if !ok {
 			return data, nil
 		}
 		natives := augmentNativeAgentKeys
-		if thinking := mappingValue(mapping, "thinking"); thinking != nil {
+		if thinking := textedit.MappingValue(mapping, "thinking"); thinking != nil {
 			portable := slices.Contains(augment.Adapter{}.SettingsEffortLevels(), thinking.Value) &&
-				mappingValue(mapping, "effort") == nil && !im.specScopesKey(dst, "augment", "thinking")
+				textedit.MappingValue(mapping, "effort") == nil && !im.specScopesKey(dst, "augment", "thinking")
 			if portable {
 				renameMappingKey(mapping, "thinking", "effort")
 				var err error
@@ -46,11 +47,11 @@ func (im importer) importAugmentAgents(root string, src config.Sources) (int, er
 // cannot show it: a value that is not one of the six levels, or a level
 // the spec overrides with `x-augment.thinking`.
 func preserveAugmentEffort(existing, imported *yaml.Node) {
-	effort := perTargetValue(mappingValue(existing, "effort"), "augment")
-	if effort == nil || effort.Kind != yaml.ScalarNode || mappingValue(imported, "effort") != nil {
+	effort := perTargetValue(textedit.MappingValue(existing, "effort"), "augment")
+	if effort == nil || effort.Kind != yaml.ScalarNode || textedit.MappingValue(imported, "effort") != nil {
 		return
 	}
-	overridden := mappingValue(mappingValue(existing, "x-augment"), "thinking") != nil
+	overridden := textedit.MappingValue(textedit.MappingValue(existing, "x-augment"), "thinking") != nil
 	if overridden || !slices.Contains(augment.Adapter{}.SettingsEffortLevels(), effort.Value) {
 		imported.Content = append(imported.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "effort"}, effort)
 	}

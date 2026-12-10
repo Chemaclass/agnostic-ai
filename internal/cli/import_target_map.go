@@ -4,6 +4,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // perTargetValue returns the value a spec's key gives target: the
@@ -12,10 +13,10 @@ func perTargetValue(value *yaml.Node, target string) *yaml.Node {
 	if value == nil || value.Kind != yaml.MappingNode {
 		return value
 	}
-	if entry := mappingValue(value, target); entry != nil {
+	if entry := textedit.MappingValue(value, target); entry != nil {
 		return entry
 	}
-	return mappingValue(value, "default")
+	return textedit.MappingValue(value, "default")
 }
 
 // resolvedTargetValue is what sync writes for target from a spec's `key`
@@ -27,7 +28,7 @@ func (im importer) resolvedTargetValue(key string, value *yaml.Node, target stri
 		return resolved
 	}
 	model := resolved.Value
-	own := value.Kind == yaml.MappingNode && mappingValue(value, target) != nil
+	own := value.Kind == yaml.MappingNode && textedit.MappingValue(value, target) != nil
 	if tier, named := im.configTiers()[model]; named && !own {
 		var ok bool
 		if model, ok = tier.Models[target]; !ok {
@@ -56,8 +57,8 @@ func importedTargetValue(imported *yaml.Node, target string) (*yaml.Node, bool) 
 // shows the native file holds it even when the target's field set does
 // not list it.
 func importedHasKey(data []byte, key string) bool {
-	imported, _, ok := frontmatterNode(data)
-	return ok && mappingValue(imported, key) != nil
+	imported, _, ok := textedit.FrontmatterNode(data)
+	return ok && textedit.MappingValue(imported, key) != nil
 }
 
 // reconcileTargetMap keeps the other targets' values when the spec's
@@ -78,19 +79,19 @@ func (im importer) reconcileTargetMap(existing, data []byte, key string, targets
 	if len(targets) == 0 || targets[0] == "" || !expresses {
 		return data, nil
 	}
-	existingMap, _, ok := specFrontmatterNode(existing)
+	existingMap, _, ok := textedit.SpecFrontmatterNode(existing)
 	if !ok {
 		return data, nil
 	}
-	current := mappingValue(existingMap, key)
+	current := textedit.MappingValue(existingMap, key)
 	if current == nil || current.Kind != yaml.MappingNode {
 		return data, nil
 	}
-	importedMap, rest, ok := frontmatterNode(data)
+	importedMap, rest, ok := textedit.FrontmatterNode(data)
 	if !ok {
 		return data, nil
 	}
-	imported, ok := importedTargetValue(mappingValue(importedMap, key), targets[0])
+	imported, ok := importedTargetValue(textedit.MappingValue(importedMap, key), targets[0])
 	if !ok {
 		return data, nil
 	}
@@ -101,7 +102,7 @@ func (im importer) reconcileTargetMap(existing, data []byte, key string, targets
 	merged := current
 	var unmark, mark []string
 	for _, target := range targets {
-		scoped := mappingValue(mappingValue(existingMap, "x-"+target), key)
+		scoped := textedit.MappingValue(textedit.MappingValue(existingMap, "x-"+target), key)
 		deleted := scoped != nil && scoped.Tag == "!!null"
 		if scoped != nil && !deleted {
 			continue
@@ -112,7 +113,7 @@ func (im importer) reconcileTargetMap(existing, data []byte, key string, targets
 		}
 		switch {
 		case imported == nil:
-			if mappingValue(merged, target) != nil {
+			if textedit.MappingValue(merged, target) != nil {
 				merged = withoutMappingKey(merged, target)
 			}
 		case given == nil || given.Value != imported.Value:
@@ -138,7 +139,7 @@ func (im importer) reconcileTargetMap(existing, data []byte, key string, targets
 // allScoped reports whether every target has a non-null x-<target>.<key>.
 func allScoped(existingMap *yaml.Node, key string, targets []string) bool {
 	for _, target := range targets {
-		scoped := mappingValue(mappingValue(existingMap, "x-"+target), key)
+		scoped := textedit.MappingValue(textedit.MappingValue(existingMap, "x-"+target), key)
 		if scoped == nil || scoped.Tag == "!!null" {
 			return false
 		}
@@ -150,7 +151,7 @@ func allScoped(existingMap *yaml.Node, key string, targets []string) bool {
 // stop one target from receiving a value the map's `default` gives.
 func markKeyDeleted(mapping *yaml.Node, key, target string) {
 	null := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!null", Value: "null"}
-	scoped := mappingValue(mapping, "x-"+target)
+	scoped := textedit.MappingValue(mapping, "x-"+target)
 	if scoped == nil || scoped.Kind != yaml.MappingNode {
 		scoped = &yaml.Node{Kind: yaml.MappingNode}
 		mapping.Content = append(mapping.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "x-" + target}, scoped)
@@ -166,7 +167,7 @@ func markKeyDeleted(mapping *yaml.Node, key, target string) {
 
 // dropScopedKey removes `x-<target>.<key>` from mapping.
 func dropScopedKey(mapping *yaml.Node, key, target string) {
-	scoped := mappingValue(mapping, "x-"+target)
+	scoped := textedit.MappingValue(mapping, "x-"+target)
 	if scoped == nil || scoped.Kind != yaml.MappingNode {
 		return
 	}

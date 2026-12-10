@@ -66,14 +66,14 @@ func (im importer) importCopilotSkills(root string, src config.Sources, cfg *con
 // other target writing that directory. Keep their exact names for each.
 func scopeCopilotSkillFields(data []byte, owners []string) ([]byte, error) {
 	const key = "allowed-tools"
-	mapping, rest, ok := frontmatterNode(data)
+	mapping, rest, ok := textedit.FrontmatterNode(data)
 	if !ok {
 		return data, nil
 	}
 	if err := expandYAMLAliases(mapping); err != nil {
 		return nil, err
 	}
-	value := mappingValue(mapping, key)
+	value := textedit.MappingValue(mapping, key)
 	if value == nil {
 		return data, nil
 	}
@@ -96,9 +96,9 @@ func preserveCopilotSkillOwners(existing, imported *yaml.Node, owners []string) 
 			continue
 		}
 		block := "x-" + owner
-		prior := mappingValue(existing, block)
-		hadGrant := mappingValue(prior, key) != nil
-		value := mappingValue(mappingValue(imported, block), key)
+		prior := textedit.MappingValue(existing, block)
+		hadGrant := textedit.MappingValue(prior, key) != nil
+		value := textedit.MappingValue(textedit.MappingValue(imported, block), key)
 		if value != nil {
 			if prior != nil {
 				removeScopedKeys(existing, block, key)
@@ -115,7 +115,7 @@ func preserveCopilotSkillOwners(existing, imported *yaml.Node, owners []string) 
 			// Copilot also reads this sole writer's native file.
 			preserveCopilotSkillTools(existing, imported)
 		}
-		if mappingValue(existing, key) != nil {
+		if textedit.MappingValue(existing, key) != nil {
 			markKeyDeleted(existing, key, owner)
 		}
 	}
@@ -129,12 +129,12 @@ func preserveCopilotSkillTools(existing, imported *yaml.Node) {
 	if want == nil {
 		return
 	}
-	native := mappingValue(mappingValue(imported, "x-copilot"), key)
+	native := textedit.MappingValue(textedit.MappingValue(imported, "x-copilot"), key)
 	if native == nil {
 		markKeyDeleted(imported, key, "copilot")
 		return
 	}
-	if mappingValue(mappingValue(existing, "x-copilot"), key) == nil && sameYAMLValue(want, native) {
+	if textedit.MappingValue(textedit.MappingValue(existing, "x-copilot"), key) == nil && sameYAMLValue(want, native) {
 		removeScopedKeys(imported, "x-copilot", key)
 	}
 }
@@ -143,7 +143,7 @@ func preserveCopilotSkillTools(existing, imported *yaml.Node) {
 // would have written the portable grant.
 func portableSkillGrant(existing *yaml.Node, target string) *yaml.Node {
 	const key = "allowed-tools"
-	portable := mappingValue(existing, key)
+	portable := textedit.MappingValue(existing, key)
 	var raw any
 	if portable == nil || portable.Decode(&raw) != nil {
 		return nil
@@ -157,6 +157,6 @@ func portableSkillGrant(existing *yaml.Node, target string) *yaml.Node {
 	if err != nil {
 		return nil
 	}
-	meta, _, _ := frontmatterNode([]byte(body))
-	return mappingValue(meta, key)
+	meta, _, _ := textedit.FrontmatterNode([]byte(body))
+	return textedit.MappingValue(meta, key)
 }

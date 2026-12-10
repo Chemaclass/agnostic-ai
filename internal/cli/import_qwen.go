@@ -44,7 +44,7 @@ func (im importer) importFromQwen(root string, src config.Sources) error {
 		return err
 	}
 	agents, err := im.importFlatMarkdownFilesAt(filepath.Join(root, ".qwen/agents"), im.importSourcePath(root, src.Agents), reconciledAllSpecFields, func(data []byte, dst string) ([]byte, error) {
-		native, _ := splitMdcFrontmatter([]byte(header.Strip(string(data))))
+		native, _ := textedit.SplitMdcFrontmatter([]byte(header.Strip(string(data))))
 		if err := guardQwenValues(dst, native, false); err != nil {
 			return nil, err
 		}
@@ -137,7 +137,7 @@ func (im importer) noteQwenRuleFiles(root string) error {
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}
-		if meta, _ := splitMdcFrontmatter([]byte(header.Strip(string(data)))); meta["paths"] == nil {
+		if meta, _ := textedit.SplitMdcFrontmatter([]byte(header.Strip(string(data)))); meta["paths"] == nil {
 			im.output().Keptf("note: %s has no paths, so sync puts it in %s; delete the file so Qwen does not load it twice\n", rel, qwenMainFile)
 		}
 		return nil
@@ -152,12 +152,12 @@ func (im importer) noteQwenRuleFiles(root string) error {
 // `readonly: true` back as that key. It runs after the scoped move, so
 // any other blocklist stays under x-qwen and so does a native `readonly`.
 func importQwenReadonly(data []byte) ([]byte, error) {
-	mapping, rest, ok := frontmatterNode(data)
-	if !ok || mappingValue(mapping, "readonly") != nil {
+	mapping, rest, ok := textedit.FrontmatterNode(data)
+	if !ok || textedit.MappingValue(mapping, "readonly") != nil {
 		return data, nil
 	}
-	native := mappingValue(mapping, "x-qwen")
-	blocklist := mappingValue(native, "disallowedTools")
+	native := textedit.MappingValue(mapping, "x-qwen")
+	blocklist := textedit.MappingValue(native, "disallowedTools")
 	if blocklist == nil {
 		return data, nil
 	}
@@ -175,7 +175,7 @@ func importQwenReadonly(data []byte) ([]byte, error) {
 	if len(native.Content) == 0 {
 		textedit.RemoveMappingKey(mapping, "x-qwen")
 	}
-	setMappingValue(mapping, "readonly", true)
+	textedit.SetMappingValue(mapping, "readonly", true)
 	return encodeFrontmatter(mapping, rest, "qwen")
 }
 
@@ -183,14 +183,14 @@ func scopeQwenAgentFields(data []byte) ([]byte, error) {
 	return scopeQwenFields(data, "name", "description", "model", "color", "maxTurns", "background", "can")
 }
 func scopeQwenSkillFields(data []byte) ([]byte, error) {
-	native, _ := splitMdcFrontmatter([]byte(header.Strip(string(data))))
+	native, _ := textedit.SplitMdcFrontmatter([]byte(header.Strip(string(data))))
 	if err := guardQwenValues("qwen skill frontmatter", native, false); err != nil {
 		return nil, err
 	}
 	return scopeQwenFields(data, "name", "description", "license", "paths", "disable-model-invocation", "user-invocable")
 }
 func scopeQwenFields(data []byte, keep ...string) ([]byte, error) {
-	mapping, rest, ok := frontmatterNode(data)
+	mapping, rest, ok := textedit.FrontmatterNode(data)
 	if !ok {
 		return data, nil
 	}
@@ -202,7 +202,7 @@ func scopeQwenFields(data []byte, keep ...string) ([]byte, error) {
 		if key == "x-qwen" || slices.Contains(keep, key) {
 			continue
 		}
-		value := mappingValue(mapping, key)
+		value := textedit.MappingValue(mapping, key)
 		if value == nil {
 			continue
 		}

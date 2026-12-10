@@ -1109,7 +1109,7 @@ func (p *userPlan) planArray(target, path, parent string, want map[string]map[st
 		if err != nil {
 			return userSettingsMerge{}, err
 		}
-		records, err := nativeTOMLRecords(path, parent, doc[parent])
+		records, err := textedit.NativeTOMLRecords(path, parent, doc[parent])
 		if err != nil {
 			return userSettingsMerge{}, err
 		}

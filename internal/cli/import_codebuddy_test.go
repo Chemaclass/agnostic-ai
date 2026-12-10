@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 func TestCodebuddy_DefaultSyncPreservesExistingNumericAgentNames(t *testing.T) {
@@ -249,7 +250,7 @@ func TestCodebuddy_ImportKeepsNativeSkillToolPatternsScoped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	meta, _ := splitMdcFrontmatter(data)
+	meta, _ := textedit.SplitMdcFrontmatter(data)
 	if meta["model"] != nil || meta["allowed-tools"] != nil {
 		t.Fatalf("native fields leaked to other targets: %s", data)
 	}
@@ -283,7 +284,7 @@ func TestCodebuddy_ImportPreservesSharedModelForOtherTargets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	meta, _ := splitMdcFrontmatter(data)
+	meta, _ := textedit.SplitMdcFrontmatter(data)
 	models, _ := meta["model"].(map[string]any)
 	if models["claude"] != "sonnet" {
 		t.Fatalf("other target model lost: %s", data)
@@ -415,7 +416,7 @@ func TestCodebuddy_EmptyAgentToolsRoundTripAsEmptyList(t *testing.T) {
 	if out, err := runRoot(t, "import", "codebuddy"); err != nil {
 		t.Fatalf("import: %v\n%s", err, out)
 	}
-	meta, _ := splitMdcFrontmatter([]byte(readFile(t, ".agnostic-ai/agents/locked.md")))
+	meta, _ := textedit.SplitMdcFrontmatter([]byte(readFile(t, ".agnostic-ai/agents/locked.md")))
 	custom, _ := meta["x-codebuddy"].(map[string]any)
 	if tools, ok := custom["tools"].([]any); !ok || len(tools) != 0 || meta["tools"] != nil {
 		t.Fatalf("imported tools = top %v, x-codebuddy %#v", meta["tools"], custom["tools"])

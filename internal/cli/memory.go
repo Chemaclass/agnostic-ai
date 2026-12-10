@@ -23,6 +23,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // memoryIndexLineCap matches the cap the shared-memory skill keeps the
@@ -321,7 +322,7 @@ func readMemoryFile(path string) (string, error) {
 
 func parseMemoryTopic(file, text string) memoryTopic {
 	t := memoryTopic{file: file}
-	_, _, meta := claudeFrontmatter(text)
+	_, _, meta := textedit.ClaudeFrontmatter(text)
 	t.name, _ = meta["name"].(string)
 	t.description, _ = meta["description"].(string)
 	if m, ok := meta["metadata"].(map[string]any); ok {

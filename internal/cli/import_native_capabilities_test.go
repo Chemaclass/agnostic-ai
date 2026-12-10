@@ -13,6 +13,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 func TestImportNativeAgentCapabilities_ExactMappingsRoundTrip(t *testing.T) {
@@ -68,7 +69,7 @@ func TestImportNativeAgentCapabilities_ExactMappingsRoundTrip(t *testing.T) {
 				if filepath.Base(file.Path) != "reader.md" {
 					continue
 				}
-				meta, _ := splitMdcFrontmatter([]byte(file.Content))
+				meta, _ := textedit.SplitMdcFrontmatter([]byte(file.Content))
 				if got := jsonvalue.StringSlice(meta[tc.field]); !reflect.DeepEqual(got, tc.native) {
 					t.Errorf("emitted %s=%v,want%v", tc.field, got, tc.native)
 				}

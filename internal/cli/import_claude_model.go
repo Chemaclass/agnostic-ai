@@ -14,6 +14,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 var topLevelModelLineRE = regexp.MustCompile(`^((?:model|'model'|"model")[ \t]*:)[ \t]*(\S.*?)([ \t]+#.*)?$`)
@@ -30,7 +31,7 @@ func scopeClaudeModel(doc string) string {
 // stays as written. The document comes back unchanged when scope rejects
 // the model or the edit does not parse to the same data.
 func scopeTopLevelModel(doc string, targets []string, scope func(model string) bool) string {
-	rest, end, before := claudeFrontmatter(doc)
+	rest, end, before := textedit.ClaudeFrontmatter(doc)
 	model, _ := before["model"].(string)
 	if model == "" || !scope(model) {
 		return doc
@@ -71,25 +72,6 @@ func scopeTopLevelModel(doc string, targets []string, scope func(model string) b
 	return doc
 }
 
-// claudeFrontmatter returns the text after the opening `---` line, the
-// offset where the frontmatter ends in it, and the parsed frontmatter.
-// The map is nil when doc has no frontmatter that parses.
-func claudeFrontmatter(doc string) (string, int, map[string]any) {
-	rest, ok := strings.CutPrefix(doc, "---\n")
-	if !ok {
-		return "", 0, nil
-	}
-	end := strings.Index(rest, "\n---")
-	if end < 0 {
-		return "", 0, nil
-	}
-	var meta map[string]any
-	if err := yaml.Unmarshal([]byte(rest[:end]), &meta); err != nil {
-		return "", 0, nil
-	}
-	return rest, end, meta
-}
-
 // noteRepeatedClaudeModels suggests a `models:` tier for each Claude model
 // name that two or more Claude agents in dir set, so the name lives in
 // one place once the project targets more tools.
@@ -107,7 +89,7 @@ func (im importer) noteRepeatedClaudeModels(dir string) {
 		if err != nil {
 			continue
 		}
-		_, _, meta := claudeFrontmatter(header.Strip(string(data)))
+		_, _, meta := textedit.ClaudeFrontmatter(header.Strip(string(data)))
 		if model, _ := meta["model"].(string); model != "inherit" && adapters.ClaudeModel(model) {
 			counts[model]++
 		}

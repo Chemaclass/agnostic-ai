@@ -12,6 +12,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 func TestImportAuditContinueNestedActivation(t *testing.T) {
@@ -31,8 +32,8 @@ func TestImportAuditContinueNestedActivation(t *testing.T) {
 			if err := adapter.Emit(adapters.NewSession(), bundle, cfg, false); err != nil {
 				t.Fatal(err)
 			}
-			want, _ := splitMdcFrontmatter([]byte("---\n" + fields + "\n---\n"))
-			got, _ := splitMdcFrontmatter([]byte(readFile(t, filepath.Join(root, ".continue/rules/backend/frontend.md"))))
+			want, _ := textedit.SplitMdcFrontmatter([]byte("---\n" + fields + "\n---\n"))
+			got, _ := textedit.SplitMdcFrontmatter([]byte(readFile(t, filepath.Join(root, ".continue/rules/backend/frontend.md"))))
 			if !reflect.DeepEqual(got["globs"], want["globs"]) {
 				t.Errorf("globs = %#v, want %#v", got["globs"], want["globs"])
 			}
@@ -81,8 +82,8 @@ func TestImportAuditNestedActivationThroughSync(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			got, _ := splitMdcFrontmatter([]byte(readFile(t, native)))
-			want, _ := splitMdcFrontmatter([]byte("---\n" + tc.fields + "\n---\n"))
+			got, _ := textedit.SplitMdcFrontmatter([]byte(readFile(t, native)))
+			want, _ := textedit.SplitMdcFrontmatter([]byte("---\n" + tc.fields + "\n---\n"))
 			for key, value := range want {
 				if !reflect.DeepEqual(got[key], value) {
 					t.Errorf("%s = %#v, want %#v", key, got[key], value)
@@ -104,7 +105,7 @@ func TestImportAuditNativeFolderPlacementWithoutProjectDirectory(t *testing.T) {
 	}
 	writeFile(t, filepath.Join(root, "agnostic-ai.yaml"), "version: 1\ntargets: [continue]\non-unsupported: error\nsources:\n  rules: rules\n")
 	execCLI(t, "sync")
-	got, _ := splitMdcFrontmatter([]byte(readFile(t, native)))
+	got, _ := textedit.SplitMdcFrontmatter([]byte(readFile(t, native)))
 	if !reflect.DeepEqual(got["globs"], []any{"src/**"}) {
 		t.Errorf("native activation = %#v, want src/**", got["globs"])
 	}
@@ -124,7 +125,7 @@ func TestImportAuditNativeFolderPlacementSurvivesLocalExtension(t *testing.T) {
 	writeFile(t, filepath.Join(root, ".agnostic-ai/local/rules/backend/frontend.md"), "---\nname: frontend\n---\nLocal guide.\n")
 	writeFile(t, filepath.Join(root, "agnostic-ai.yaml"), "version: 1\ntargets: [continue]\non-unsupported: error\nsources:\n  rules: rules\n")
 	execCLI(t, "sync")
-	got, body := splitMdcFrontmatter([]byte(readFile(t, native)))
+	got, body := textedit.SplitMdcFrontmatter([]byte(readFile(t, native)))
 	if !reflect.DeepEqual(got["globs"], []any{"src/**"}) || !strings.Contains(body, "Local guide.") {
 		t.Errorf("native placement or activation lost: %#v, %s", got, body)
 	}
@@ -177,8 +178,8 @@ func TestImportAuditRuleActivation(t *testing.T) {
 			if err := fn(root, rootSources()); err != nil {
 				t.Fatal(err)
 			}
-			got, _ := splitMdcFrontmatter([]byte(readFile(t, filepath.Join(root, "rules/frontend.md"))))
-			want, _ := splitMdcFrontmatter([]byte("---\n" + tc.fields + "\n---\n"))
+			got, _ := textedit.SplitMdcFrontmatter([]byte(readFile(t, filepath.Join(root, "rules/frontend.md"))))
+			want, _ := textedit.SplitMdcFrontmatter([]byte("---\n" + tc.fields + "\n---\n"))
 			if !reflect.DeepEqual(got["x-"+tc.target], want) {
 				t.Errorf("native activation = %#v, want %#v", got, want)
 			}
@@ -194,7 +195,7 @@ func TestImportAuditRuleActivation(t *testing.T) {
 			if err := adapter.Emit(adapters.NewSession(), bundle, cfg, false); err != nil {
 				t.Fatal(err)
 			}
-			emitted, _ := splitMdcFrontmatter([]byte(readFile(t, filepath.Join(root, tc.dir, "frontend.md"))))
+			emitted, _ := textedit.SplitMdcFrontmatter([]byte(readFile(t, filepath.Join(root, tc.dir, "frontend.md"))))
 			for key, value := range want {
 				if !reflect.DeepEqual(emitted[key], value) {
 					t.Errorf("round-trip %s = %#v, want %#v", key, emitted[key], value)

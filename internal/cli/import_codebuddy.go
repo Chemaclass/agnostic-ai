@@ -17,6 +17,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 func (im importer) importFromCodebuddy(root string, cfg *config.Config) error {
@@ -245,7 +246,7 @@ func (im importer) importCodebuddyCommand(data []byte, dst, name string) ([]byte
 
 func (im importer) importCodebuddyMarkdown(data []byte, dst string, kind spec.Kind) ([]byte, error) {
 	data = []byte(header.Strip(string(data)))
-	native, _ := splitMdcFrontmatter(data)
+	native, _ := textedit.SplitMdcFrontmatter(data)
 	if err := guardCodebuddyValues(dst, native, true); err != nil {
 		return nil, err
 	}
@@ -256,7 +257,7 @@ func (im importer) importCodebuddyMarkdown(data []byte, dst string, kind spec.Ki
 			return nil, err
 		}
 	}
-	meta, body := splitMdcFrontmatter(data)
+	meta, body := textedit.SplitMdcFrontmatter(data)
 	if name, _ := meta["name"].(string); name != "" && kind == spec.KindAgent {
 		if name != slugify(name) || strings.ContainsAny(name, "0123456789_") {
 			return nil, fmt.Errorf("codebuddy: invalid native agent name %q", name)
@@ -545,11 +546,11 @@ var codebuddyMarkdownFields = specFields{all: true, omitted: map[string]bool{"mo
 
 func preserveCodebuddySharedFields(existing, imported *yaml.Node) {
 	for _, key := range []string{"model", "allowed-tools"} {
-		if mappingValue(existing, key) == nil || mappingValue(imported, key) != nil {
+		if textedit.MappingValue(existing, key) == nil || textedit.MappingValue(imported, key) != nil {
 			continue
 		}
 		custom := xTargetMapping(imported, "x-codebuddy")
-		if mappingValue(custom, key) == nil {
+		if textedit.MappingValue(custom, key) == nil {
 			setMappingKey(custom, key, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!null", Value: "null"})
 		}
 	}

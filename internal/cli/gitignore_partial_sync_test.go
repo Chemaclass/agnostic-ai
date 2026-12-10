@@ -9,6 +9,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 const (
@@ -57,7 +58,7 @@ func partialSyncAssertUnchanged(t *testing.T, full map[string]string, args []str
 	for name, got := range partialSyncBlockFiles(t) {
 		if got != full[name] {
 			t.Errorf("%s rewrote %s:\n%s", run, name,
-				labeledDiff("full sync", run, splitLines(full[name]), splitLines(got), diffBodyMax))
+				labeledDiff("full sync", run, textedit.SplitLines(full[name]), textedit.SplitLines(got), diffBodyMax))
 		}
 	}
 }
@@ -141,7 +142,7 @@ func TestSync_FirstRunOfSomeTargetsWritesTheFullBlock(t *testing.T) {
 	for name, full := range partialSyncBlockFiles(t) {
 		if partial[name] != full {
 			t.Errorf("first sync %s wrote a narrower %s:\n%s", strings.Join(args, " "), name,
-				labeledDiff("full sync", "first sync", splitLines(full), splitLines(partial[name]), diffBodyMax))
+				labeledDiff("full sync", "first sync", textedit.SplitLines(full), textedit.SplitLines(partial[name]), diffBodyMax))
 		}
 	}
 }

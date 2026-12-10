@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"reflect"
 
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -136,6 +137,6 @@ func (im importer) specScopesKiroServers(path string) bool {
 	if err != nil {
 		return false
 	}
-	mapping, _, ok := frontmatterNode(data)
-	return ok && mappingValue(mappingValue(mapping, "x-kiro"), "mcpServers") != nil
+	mapping, _, ok := textedit.FrontmatterNode(data)
+	return ok && textedit.MappingValue(textedit.MappingValue(mapping, "x-kiro"), "mcpServers") != nil
 }

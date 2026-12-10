@@ -34,9 +34,9 @@ func (im importer) importOpencodeAgentMode(data []byte, dst string) ([]byte, err
 	if err != nil {
 		return nil, fmt.Errorf("parse %s: %w", dst, err)
 	}
-	shared := mappingValue(have, "mode")
-	scoped := mappingValue(mappingValue(have, "x-opencode"), "mode")
-	mode := mappingValue(mapping, "mode")
+	shared := textedit.MappingValue(have, "mode")
+	scoped := textedit.MappingValue(textedit.MappingValue(have, "x-opencode"), "mode")
+	mode := textedit.MappingValue(mapping, "mode")
 	switch {
 	case mode == nil:
 		markKeyDeleted(mapping, "mode", "opencode")

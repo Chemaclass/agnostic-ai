@@ -71,18 +71,18 @@ func (im importer) reconcileImportedModel(existing, data []byte, path string, ho
 	if source == "" || filepath.Base(path) == "SKILL.md" {
 		return data, nil
 	}
-	importedMap, rest, ok := frontmatterNode(data)
+	importedMap, rest, ok := textedit.FrontmatterNode(data)
 	if !ok {
 		return data, nil
 	}
-	native, ok := importedTargetValue(mappingValue(importedMap, "model"), source)
+	native, ok := importedTargetValue(textedit.MappingValue(importedMap, "model"), source)
 	if !ok {
 		return data, nil
 	}
 	var existingMap, current *yaml.Node
 	if existing != nil {
-		if m, _, ok := specFrontmatterNode(existing); ok {
-			existingMap, current = m, mappingValue(m, "model")
+		if m, _, ok := textedit.SpecFrontmatterNode(existing); ok {
+			existingMap, current = m, textedit.MappingValue(m, "model")
 		}
 	}
 	targets := importModelTargets(source)
@@ -126,7 +126,7 @@ func (im importer) reconcileImportedModel(existing, data []byte, path string, ho
 				continue
 			}
 			if native == nil {
-				if mappingValue(result, target) != nil {
+				if textedit.MappingValue(result, target) != nil {
 					result = withoutMappingKey(result, target)
 				}
 				if im.syncedModel(result, target, agent) != nil {
@@ -143,7 +143,7 @@ func (im importer) reconcileImportedModel(existing, data []byte, path string, ho
 		return data, nil
 	}
 	carried := otherScopedModels(existingMap, importedMap, targets)
-	if sameYAMLValue(result, mappingValue(importedMap, "model")) && len(mark)+len(unmark)+len(carried) == 0 && !hasEmptyScopedBlock(importedMap, targets) {
+	if sameYAMLValue(result, textedit.MappingValue(importedMap, "model")) && len(mark)+len(unmark)+len(carried) == 0 && !hasEmptyScopedBlock(importedMap, targets) {
 		return data, nil
 	}
 	for _, target := range carried {
@@ -161,7 +161,7 @@ func (im importer) reconcileImportedModel(existing, data []byte, path string, ho
 		markKeyDeleted(importedMap, "model", target)
 	}
 	for _, target := range targets {
-		if block := mappingValue(importedMap, "x-"+target); block != nil && block.Kind == yaml.MappingNode && len(block.Content) == 0 {
+		if block := textedit.MappingValue(importedMap, "x-"+target); block != nil && block.Kind == yaml.MappingNode && len(block.Content) == 0 {
 			textedit.RemoveMappingKey(importedMap, "x-"+target)
 		}
 	}
@@ -176,7 +176,7 @@ func (im importer) syncedModel(value *yaml.Node, target string, agent bool) *yam
 	if given == nil {
 		return nil
 	}
-	own := value.Kind == yaml.MappingNode && mappingValue(value, target) != nil
+	own := value.Kind == yaml.MappingNode && textedit.MappingValue(value, target) != nil
 	shared := perTargetValue(value, target).Value
 	if tier, named := im.configTiers()[shared]; named && !own {
 		_, own = tier.Models[target]
@@ -272,7 +272,7 @@ func setMappingKey(mapping *yaml.Node, key string, value *yaml.Node) {
 
 // scopedModel is target's `x-<target>.model` in spec, or nil.
 func scopedModel(spec *yaml.Node, target string) *yaml.Node {
-	return mappingValue(mappingValue(spec, "x-"+target), "model")
+	return textedit.MappingValue(textedit.MappingValue(spec, "x-"+target), "model")
 }
 
 // otherScopedModels lists the tools outside targets whose
@@ -292,7 +292,7 @@ func otherScopedModels(existing, imported *yaml.Node, targets []string) []string
 
 // setScopedKey sets `x-<target>.<key>` in mapping to value.
 func setScopedKey(mapping *yaml.Node, key, target string, value *yaml.Node) {
-	scoped := mappingValue(mapping, "x-"+target)
+	scoped := textedit.MappingValue(mapping, "x-"+target)
 	if scoped == nil || scoped.Kind != yaml.MappingNode {
 		scoped = &yaml.Node{Kind: yaml.MappingNode}
 		setMappingKey(mapping, "x-"+target, scoped)
@@ -313,7 +313,7 @@ func sameYAMLValue(a, b *yaml.Node) bool {
 // for one of targets.
 func hasEmptyScopedBlock(spec *yaml.Node, targets []string) bool {
 	for _, target := range targets {
-		if block := mappingValue(spec, "x-"+target); block != nil && block.Kind == yaml.MappingNode && len(block.Content) == 0 {
+		if block := textedit.MappingValue(spec, "x-"+target); block != nil && block.Kind == yaml.MappingNode && len(block.Content) == 0 {
 			return true
 		}
 	}
