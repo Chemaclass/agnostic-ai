@@ -36,7 +36,7 @@ func (im importer) findHierarchicalMainFiles(root, filename string, src config.S
 			skipDirs[firstSegment(im.importSourceRelativePath(root, p))] = true
 		}
 	}
-	tree := importTreeFor(root)
+	tree := im.importTreeFor(root)
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr

@@ -291,7 +291,7 @@ func (im importer) refuseImportLinksFirst(cfg *config.Config, targets, importing
 	}) {
 		return nil
 	}
-	return checkImportNativeLinksWithAccess(".", cfg, im.files)
+	return im.checkImportNativeLinks(".", cfg)
 }
 
 // uncapturedInstructions reports whether target's instructions file holds
@@ -415,7 +415,7 @@ func enclosingProject(dir string) (string, bool) {
 		top, _ = filepath.EvalSymlinks(strings.TrimSpace(string(out)))
 	}
 	var home os.FileInfo
-	if source, err := userSourceRoot(); err == nil {
+	if source, err := userSourceRoot(os.Getenv); err == nil {
 		home, _ = os.Stat(source)
 	}
 	for dir != top && filepath.Dir(dir) != dir {
@@ -621,37 +621,35 @@ func importToolConfig(cfg *config.Config, tools []string, access importPreviewAc
 	importNextStepsOff = true
 	defer func() { importNextStepsOff = false }()
 	run := func(access importPreviewAccess) error {
-		im := access.importer()
-		return withImportTree(".", func() error {
-			return im.withImportViewGuard(".", access, func(im importer) error {
-				return im.withLocalImportGuard(".", cfg, func(im importer) error {
-					// As importEach does, a refused link stops the run
-					// before any source writes.
-					if err := checkImportNativeLinksWithAccess(".", cfg, access.planned); err != nil {
-						return err
-					}
-					im = im.withSourceScope(importSourceScope{sources: slices.Clone(sources)})
-					var failures []error
+		im := access.importer().withImportTree(".")
+		return im.withImportViewGuard(".", access, func(im importer) error {
+			return im.withLocalImportGuard(".", cfg, func(im importer) error {
+				// As importEach does, a refused link stops the run
+				// before any source writes.
+				if err := im.checkImportNativeLinks(".", cfg); err != nil {
+					return err
+				}
+				im = im.withSourceScope(importSourceScope{sources: slices.Clone(sources)})
+				var failures []error
+				if len(sources) > 1 {
+					var flush func()
+					im, flush = im.holdEntryPointWarnings(".")
+					defer flush()
+				}
+				for _, s := range sources {
 					if len(sources) > 1 {
-						var flush func()
-						im, flush = im.holdEntryPointWarnings(".")
-						defer flush()
+						_, _ = fmt.Fprintf(os.Stdout, "→ importing from %s\n", s)
 					}
-					for _, s := range sources {
-						if len(sources) > 1 {
-							_, _ = fmt.Fprintf(os.Stdout, "→ importing from %s\n", s)
-						}
-						if err := im.runImport(".", s, cfg); err != nil {
-							_, _ = fmt.Fprintf(os.Stderr, "! %s: %v\n", s, im.previewPathsInError(err))
-							failed = append(failed, s)
-							failures = append(failures, err)
-						}
+					if err := im.runImport(".", s, cfg); err != nil {
+						_, _ = fmt.Fprintf(os.Stderr, "! %s: %v\n", s, im.previewPathsInError(err))
+						failed = append(failed, s)
+						failures = append(failures, err)
 					}
-					if len(failed) > 0 {
-						return importFailedError(failed, failures)
-					}
-					return nil
-				})
+				}
+				if len(failed) > 0 {
+					return importFailedError(failed, failures)
+				}
+				return nil
 			})
 		})
 	}

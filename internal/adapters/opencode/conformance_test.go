@@ -1,78 +1,36 @@
 package opencode
 
 import (
-	"io/fs"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
-	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
-	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
-func TestEmit_ProvenanceHeaderOnEveryEmittedFile(t *testing.T) {
-	dir := testutil.TempCwd(t)
-	cfg := &config.Config{
-		Outputs: map[string]config.Output{
-			"opencode": {
-				RulesFile:            "AGENTS-rules.md",
-				EmitSkillsAsCommands: true,
+func TestEmit_Conformance(t *testing.T) {
+	adaptertest.RunConformance(t, adaptertest.Conformance{
+		Adapter: New(),
+		Bundle:  kitSinkBundle(),
+		Config: &config.Config{
+			Outputs: map[string]config.Output{
+				"opencode": {
+					RulesFile:            "AGENTS-rules.md",
+					EmitSkillsAsCommands: true,
+				},
 			},
 		},
-	}
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), cfg, false); err != nil {
-		t.Fatalf("emit: %v", err)
-	}
-
-	jsonExempt := func(p string) bool { return strings.HasSuffix(p, ".json") }
-
-	var checked int
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if d.IsDir() {
-			return nil
-		}
-		rel, err := filepath.Rel(dir, path)
-		if err != nil {
-			return err
-		}
-		if strings.HasPrefix(rel, ".agnostic-ai/") {
-			return nil
-		}
-		if jsonExempt(rel) {
-			info, err := d.Info()
-			if err != nil {
-				return err
-			}
-			if info.Size() == 0 {
-				t.Errorf("expected non-empty JSON output %s", rel)
-			}
-			return nil
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		if !header.Has(string(data)) {
-			t.Errorf("missing provenance header in %s:\n%s", rel, adaptertest.HeadFor(t, data))
-			return nil
-		}
-		checked++
-		return nil
+		ExpectedPaths: map[spec.Kind][]string{
+			spec.KindAgent:    {".opencode/agents/alpha.md", ".opencode/agents/beta.md", ".opencode/agents/gamma.md"},
+			spec.KindCommand:  {".opencode/commands/deploy.md"},
+			spec.KindSkill:    {".opencode/skills/uno/SKILL.md", ".opencode/skills/dos/SKILL.md", ".opencode/skills/tres/SKILL.md"},
+			spec.KindRule:     {"AGENTS-rules.md"},
+			spec.KindHook:     {".opencode/plugins/fmt-go.ts", ".opencode/plugins/notify-idle.ts", ".opencode/plugins/guard-shell-v2.ts"},
+			spec.KindMCP:      {"opencode.json"},
+			spec.KindSettings: {"opencode.json"},
+		},
+		HeaderlessSuffixes: []string{".json"},
 	})
-	if err != nil {
-		t.Fatalf("walk: %v", err)
-	}
-	if checked == 0 {
-		t.Fatalf("no header-bearing files inspected; kit-sink bundle likely emitted nothing")
-	}
 }
 
 // kitSinkBundle returns a Bundle exercising every kind the opencode

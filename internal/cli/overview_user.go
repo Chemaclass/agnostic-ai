@@ -3,6 +3,7 @@ package cli
 import (
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -77,7 +78,7 @@ func userOverviewInputsWithRequirements(compareInstalled bool, options requireme
 // userNativeMCPServers lists the MCP servers the targets hold in their
 // own user files. Without a home it lists none.
 func userNativeMCPServers(source string, cfg *config.Config) []overview.NativeMCP {
-	home, err := userHomeDir()
+	home, err := userHomeDir(os.Getenv)
 	if err != nil {
 		return nil
 	}
@@ -170,7 +171,7 @@ func userOverviewPath(source, path string) string {
 // resolved, is skipped, as a default sync skips it. Nothing is written:
 // the writes are planned in memory and compared.
 func userOverviewDriftFindings(scope checkScope, notes *adapters.Notes) (findings []overview.Finding, compared, skipped []string) {
-	home, err := userHomeDir()
+	home, err := userHomeDir(os.Getenv)
 	if err != nil {
 		return nil, nil, scope.targets
 	}

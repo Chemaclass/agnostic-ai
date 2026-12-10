@@ -573,17 +573,6 @@ func TestEmit_MCP_NoFileWhenNoEntries(t *testing.T) {
 	}
 }
 
-func TestEmit_EmptyBundle_WritesNothing(t *testing.T) {
-	dir := testutil.TempCwd(t)
-
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{}, false); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, ".opencode/AGENTS.md")); !os.IsNotExist(err) {
-		t.Errorf("expected no AGENTS.md for empty bundle, err=%v", err)
-	}
-}
-
 // Skills emit natively as one folder per skill under .opencode/skills/,
 // without any opt-in; the command form stays opt-in on top.
 func TestEmit_Skill_WritesNativeSkillFolder(t *testing.T) {

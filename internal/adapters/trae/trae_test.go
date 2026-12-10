@@ -380,18 +380,6 @@ func TestEmit_NoRootAGENTSMd_ByDefault(t *testing.T) {
 	}
 }
 
-func TestEmit_EmptyBundle_WritesNothing(t *testing.T) {
-	dir := t.TempDir()
-	testutil.Chdir(t, dir)
-
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{}, false); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, ".trae")); !os.IsNotExist(err) {
-		t.Errorf("expected no .trae dir for an empty bundle, err=%v", err)
-	}
-}
-
 // Trae's `/ide/subagents` page documents a real project subagent file
 // at `{project_folder}/.trae/agents/{my_agent}.md` with `name` and
 // `description` required. Flattening an Agent spec into a rule-form

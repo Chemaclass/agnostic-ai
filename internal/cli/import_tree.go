@@ -26,17 +26,13 @@ type importTree struct {
 	// link. A walk of the project does not follow the link, so a walk of
 	// the copy leaves the folder out. An importer still opens a path
 	// through it by name.
-	links map[string]bool
+	links  map[string]bool
+	onWalk func()
 }
 
 // importTreeGitTimeout bounds the git call that lists ignored paths. It
 // runs once per import, so it gets far more room than a sync status call.
 const importTreeGitTimeout = 30 * time.Second
-
-// importRunTree is the tree of the project the running import reads,
-// loaded once so every walk shares one git call. Nil outside a run.
-// Sequential use only.
-var importRunTree *importTree
 
 // loadImportTree asks git which paths under root it ignores. Outside a
 // repository, or without git, nothing counts as ignored and only nested
@@ -61,28 +57,21 @@ func loadImportTree(root string) importTree {
 	return tree
 }
 
-// withImportTree runs fn with root's tree loaded for every walk it makes,
-// unless a caller (an import preview) already set one.
-func withImportTree(root string, fn func() error) error {
-	if importRunTree == nil {
+func (im importer) withImportTree(root string) importer {
+	if im.tree == nil {
 		tree := loadImportTree(root)
-		importRunTree = &tree
-		defer func() { importRunTree = nil }()
+		im.tree = &tree
 	}
-	return fn()
+	return im
 }
 
-// importTreeWalks counts importTreeFor calls. Each project-wide walk
-// makes exactly one, so BenchmarkImportWalks reads it as walks per run.
-var importTreeWalks int
-
-// importTreeFor returns the running import's tree when it covers root,
-// and loads one otherwise.
-func importTreeFor(root string) importTree {
-	importTreeWalks++
-	if importRunTree != nil {
-		if abs, err := filepath.Abs(root); err == nil && abs == importRunTree.root {
-			return *importRunTree
+func (im importer) importTreeFor(root string) importTree {
+	if tree := im.tree; tree != nil {
+		if tree.onWalk != nil {
+			tree.onWalk()
+		}
+		if abs, err := filepath.Abs(root); err == nil && abs == tree.root {
+			return *tree
 		}
 	}
 	return loadImportTree(root)

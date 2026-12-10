@@ -36,56 +36,60 @@ func newApprovalsLogCmd() *cobra.Command {
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			source, err := userSourceRoot()
-			if err != nil {
-				return err
-			}
-			entries, err := approvals.ReadLog(approvals.LogPath(source))
-			if err != nil {
-				return err
-			}
-			logged := len(entries)
-			if since > 0 {
-				cutoff := time.Now().Add(-since)
-				kept := entries[:0]
-				for _, e := range entries {
-					if !e.Time.Before(cutoff) {
-						kept = append(kept, e)
-					}
-				}
-				entries = kept
-			}
-			if asJSON {
-				if entries == nil {
-					entries = []approvals.Entry{}
-				}
-				return writeIndentedJSON(cmd, entries)
-			}
-			if len(entries) == 0 && logged > 0 {
-				cmd.Printf("No approvals decisions in the last %s (%d older).\n", sinceText(since), logged)
-				return nil
-			}
-			if len(entries) == 0 {
-				cmd.Println("No approvals decisions logged.")
-				return nil
-			}
-			decisions := make([]string, len(entries))
-			tool, decision, call := 7, 16, 10
-			for i, e := range entries {
-				decisions[i] = approvalsLogDecision(e)
-				tool = logColumnWidth(tool, e.Tool)
-				decision = logColumnWidth(decision, decisions[i])
-				call = logColumnWidth(call, e.Call)
-			}
-			for i, e := range entries {
-				cmd.Println(fmt.Sprintf("%s  %-*s %-*s %-*s %s", e.Time.Local().Format("2006-01-02 15:04:05"), tool, e.Tool, decision, decisions[i], call, e.Call, e.Detail))
-			}
-			return nil
+			return runApprovalsLog(newRunEnv(cmd), since, asJSON)
 		},
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Print the decisions as a JSON array")
 	cmd.Flags().DurationVar(&since, "since", 0, "Only decisions from this long ago on, in s, m or h, such as 30m or 48h")
 	return cmd
+}
+
+func runApprovalsLog(env runEnv, since time.Duration, asJSON bool) error {
+	source, err := userSourceRoot(env.getenv)
+	if err != nil {
+		return err
+	}
+	entries, err := approvals.ReadLog(approvals.LogPath(source))
+	if err != nil {
+		return err
+	}
+	logged := len(entries)
+	if since > 0 {
+		cutoff := time.Now().Add(-since)
+		kept := entries[:0]
+		for _, e := range entries {
+			if !e.Time.Before(cutoff) {
+				kept = append(kept, e)
+			}
+		}
+		entries = kept
+	}
+	if asJSON {
+		if entries == nil {
+			entries = []approvals.Entry{}
+		}
+		return writeEscapedJSON(env.Out, entries)
+	}
+	if len(entries) == 0 && logged > 0 {
+		_, _ = fmt.Fprintf(env.Out, "No approvals decisions in the last %s (%d older).\n", sinceText(since), logged)
+		return nil
+	}
+	if len(entries) == 0 {
+		_, _ = fmt.Fprintln(env.Out, "No approvals decisions logged.")
+		return nil
+	}
+	decisions := make([]string, len(entries))
+	tool, decision, call := 7, 16, 10
+	for i, e := range entries {
+		decisions[i] = approvalsLogDecision(e)
+		tool = logColumnWidth(tool, e.Tool)
+		decision = logColumnWidth(decision, decisions[i])
+		call = logColumnWidth(call, e.Call)
+	}
+	for i, e := range entries {
+		_, _ = fmt.Fprintf(env.Out, "%s  %-*s %-*s %-*s %s\n", e.Time.Local().Format("2006-01-02 15:04:05"), tool, e.Tool, decision, decisions[i], call, e.Call, e.Detail)
+	}
+	return nil
 }
 
 // maxLogColumnWidth bounds a column, so one damaged entry with a huge
