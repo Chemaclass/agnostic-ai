@@ -20,9 +20,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claude"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codebuddy"
-	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 const (
@@ -103,7 +104,7 @@ func runUserSync(cmd *cobra.Command, o userSyncOptions) error {
 	}
 	source := userSourceHome(home)
 	warn := cmd.ErrOrStderr()
-	if outputFor(cmd).verbosity < levelDefault || o.check {
+	if outputFor(cmd).Verbosity < levelDefault || o.check {
 		warn = io.Discard
 	}
 	// -t bypasses the home config, so one that does not parse only
@@ -112,7 +113,7 @@ func runUserSync(cmd *cobra.Command, o userSyncOptions) error {
 	if len(o.targets) > 0 {
 		skipBroken = warn
 	}
-	if err := requireUserVersion(source, skipBroken, outputFor(cmd)); err != nil {
+	if err := requireUserVersionWithOptions(source, skipBroken, requirementsFor(cmd), outputFor(cmd)); err != nil {
 		return err
 	}
 	targets, configured, explicit, err := resolveUserTargets(o, source, warn)
@@ -286,7 +287,7 @@ func resolveUserTargets(o userSyncOptions, source string, warn io.Writer) (targe
 		// where the list that narrows it lives. --json keeps stderr
 		// for its own diagnostics.
 		if !explicit && !o.jsonOut {
-			if _, err := fmt.Fprintf(warn, "note: no targets set in %s, so sync writes all %d supported tools; set targets there, or pass -t, to narrow it\n", printableArg(homeRelative(userConfigPaths(source)[0])), len(targets)); err != nil {
+			if _, err := fmt.Fprintf(warn, "note: no targets set in %s, so sync writes all %d supported tools; set targets there, or pass -t, to narrow it\n", term.Printable(homeRelative(userConfigPaths(source)[0])), len(targets)); err != nil {
 				return nil, nil, false, fmt.Errorf("write user-level targets note: %w", err)
 			}
 		}
@@ -467,17 +468,17 @@ func (r userRun) dryRun() error {
 		if data, err := os.ReadFile(w.path); err == nil && bytes.Equal(data, w.data) {
 			continue
 		}
-		if _, err := fmt.Fprintf(out, "dry-run: write %s\n", printableArg(w.path)); err != nil {
+		if _, err := fmt.Fprintf(out, "dry-run: write %s\n", term.Printable(w.path)); err != nil {
 			return fmt.Errorf("write dry-run output: %w", err)
 		}
 		for _, change := range w.changes {
-			if _, err := fmt.Fprintf(out, "dry-run:   %s\n", printableArg(change)); err != nil {
+			if _, err := fmt.Fprintf(out, "dry-run:   %s\n", term.Printable(change)); err != nil {
 				return fmt.Errorf("write dry-run output: %w", err)
 			}
 		}
 	}
 	for _, path := range r.existing {
-		if _, err := fmt.Fprintf(out, "dry-run: remove %s\n", printableArg(path)); err != nil {
+		if _, err := fmt.Fprintf(out, "dry-run: remove %s\n", term.Printable(path)); err != nil {
 			return fmt.Errorf("write dry-run output: %w", err)
 		}
 	}
@@ -507,7 +508,7 @@ func (r userRun) apply() error {
 		}
 	}
 	for _, path := range r.adopted {
-		if _, err := fmt.Fprintf(r.warn, "adopted %s: matches what sync writes\n", printableArg(path)); err != nil {
+		if _, err := fmt.Fprintf(r.warn, "adopted %s: matches what sync writes\n", term.Printable(path)); err != nil {
 			return fmt.Errorf("write adoption note: %w", err)
 		}
 	}
@@ -531,9 +532,9 @@ func (r userRun) summary(applied []userFileRecord) error {
 			continue
 		}
 		counts[rec.Action]++
-		if outputFor(r.cmd).verbosity >= levelVerbose {
+		if outputFor(r.cmd).Verbosity >= levelVerbose {
 			mark := map[string]string{"create": "+", "update": "~", "delete": "-"}[rec.Action]
-			if _, err := fmt.Fprintf(out, "  %s %s\n", mark, printableArg(homeRelative(filepath.FromSlash(rec.Path)))); err != nil {
+			if _, err := fmt.Fprintf(out, "  %s %s\n", mark, term.Printable(homeRelative(filepath.FromSlash(rec.Path)))); err != nil {
 				return fmt.Errorf("write sync summary: %w", err)
 			}
 		}
@@ -766,7 +767,7 @@ func addUserSkill(dst string, skill spec.Entry, target string, shared bool, over
 			}
 			return add(filepath.Join(dst, rel), []byte(overlay), 0o644)
 		}
-		data, err := config.ReadRegularFile(path, 0)
+		data, err := projectfs.ReadRegularFile(path, 0)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}

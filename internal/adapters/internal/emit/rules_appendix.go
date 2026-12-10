@@ -80,8 +80,10 @@ func StripGeneratedAppendices(body string) string {
 	return restoreImportInlines(StripBuiltinSkills(StripAgentsAppendix(StripRulesAppendix(StripReviewSection(StripLocalInstructions(StripMemoryBlock(StripTargetOverview(StripModelTiers(body)))))))))
 }
 
-// LoadsEntryPointRulesFor reads adapter declarations from the registry.
-var LoadsEntryPointRulesFor func(*config.Config, string) bool
+func LoadsEntryPointRulesFor(cfg *config.Config, target string) bool {
+	loads := declarationsFor(target).LoadsEntryPointRules
+	return loads != nil && loads(cfg)
+}
 
 // RootInstructionsPath returns the conventional root instructions file
 // target reads at session start, or "" when an output override moves it
@@ -105,7 +107,7 @@ func RootInstructionsPath(cfg *config.Config, target string) string {
 // rule files or there is no configured inliner for the managed root file
 // it reads. Mirrors the reader grouping in internal/cli/entrypoint.go.
 func EntryPointRuleInliner(cfg *config.Config, target string) string {
-	if cfg == nil || LoadsEntryPointRulesFor == nil || !LoadsEntryPointRulesFor(cfg, target) || HasLegacyRulesFile(cfg, target) {
+	if cfg == nil || !LoadsEntryPointRulesFor(cfg, target) || HasLegacyRulesFile(cfg, target) {
 		return ""
 	}
 	path := RootInstructionsPath(cfg, target)
@@ -121,7 +123,12 @@ func EntryPointRuleInliner(cfg *config.Config, target string) string {
 }
 
 // RulesImportDirFor looks up the rule directory a target can import into its entry point.
-var RulesImportDirFor = func(*config.Config, string) string { return "" }
+func RulesImportDirFor(cfg *config.Config, target string) string {
+	if resolve := declarationsFor(target).RulesImportDir; resolve != nil {
+		return resolve(cfg)
+	}
+	return ""
+}
 
 // ImportsRulesIntoEntryPoint reports whether target wires its per-rule
 // files into its entry-point file via `@`-import lines, opted in with

@@ -10,6 +10,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -29,12 +30,6 @@ var rulesFileSkillTargets = map[string]bool{"aider": true}
 var commandSkillFields = map[string]bool{
 	"name": true, "description": true, "disable-model-invocation": true,
 	"target": true, "targets": true, "target-exclude": true, "targets-exclude": true,
-}
-
-// specFileRenderer is implemented by adapters that render a spec only
-// under some config, such as Codex commands behind commands-dir.
-type specFileRenderer interface {
-	RendersSpecFile(spec.Entry, *config.Config, string) bool
 }
 
 // WrittenFromCommand reports whether a SKILL.md is a command sync wrote
@@ -125,7 +120,7 @@ func renders(cfg *config.Config, target string, kind spec.Kind) bool {
 	if !ok {
 		return false
 	}
-	if r, ok := a.(specFileRenderer); ok && cfg != nil {
+	if r, ok := a.(SpecFileRenderer); ok && cfg != nil {
 		return r.RendersSpecFile(spec.Entry{Kind: kind}, cfg, "")
 	}
 	return true
@@ -149,7 +144,7 @@ func skillsDirShared(cfg *config.Config, target string) bool {
 // withCommandsAsSkills returns b with its commands moved into its skills
 // when target writes commands as skills. A skill of the same name keeps
 // its folder.
-func withCommandsAsSkills(b spec.Bundle, cfg *config.Config, target string, n *emit.Notes) spec.Bundle {
+func withCommandsAsSkills(b spec.Bundle, cfg *config.Config, target string, n *emit.Notes, files projectfs.Access) spec.Bundle {
 	if len(b.Commands) == 0 || !WritesCommandsAsSkills(cfg, target) {
 		return b
 	}
@@ -169,7 +164,7 @@ func withCommandsAsSkills(b spec.Bundle, cfg *config.Config, target string, n *e
 			n.EntryOmitted(target, spec.KindCommand, c.Name)
 			continue
 		}
-		if handWrittenSkill(cfg, target, c.Name) {
+		if handWrittenSkill(cfg, target, c.Name, files) {
 			handWritten = append(handWritten, c.Name)
 			n.EntryOmitted(target, spec.KindCommand, c.Name)
 			continue
@@ -194,7 +189,7 @@ func withCommandsAsSkills(b spec.Bundle, cfg *config.Config, target string, n *e
 // handWrittenSkill reports whether a skill folder named name that sync
 // did not write sits in a skills directory target reads, which a
 // command written as a skill must not replace.
-func handWrittenSkill(cfg *config.Config, target, name string) bool {
+func handWrittenSkill(cfg *config.Config, target, name string, files projectfs.Access) bool {
 	dirs := []string{emit.VarsFor(cfg, target)[emit.VarSkillsDir]}
 	if agentsSkillsReaders[target] {
 		dirs = append(dirs, sharedAgentsSkillsDir)
@@ -206,7 +201,7 @@ func handWrittenSkill(cfg *config.Config, target, name string) bool {
 		if dir == "" {
 			continue
 		}
-		data, err := emit.ReadFile(filepath.Join(filepath.FromSlash(dir), name, "SKILL.md"))
+		data, err := emit.ReadFileWithAccess(filepath.Join(filepath.FromSlash(dir), name, "SKILL.md"), files)
 		if err == nil && !header.Has(string(data)) && !WrittenFromCommand(string(data)) {
 			return true
 		}

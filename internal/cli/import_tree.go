@@ -35,7 +35,7 @@ const importTreeGitTimeout = 30 * time.Second
 
 // importRunTree is the tree of the project the running import reads,
 // loaded once so every walk shares one git call. Nil outside a run.
-// Sequential use only, like importSandbox.
+// Sequential use only.
 var importRunTree *importTree
 
 // loadImportTree asks git which paths under root it ignores. Outside a

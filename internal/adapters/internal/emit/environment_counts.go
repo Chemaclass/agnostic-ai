@@ -18,9 +18,17 @@ func EnvironmentsWithSetup(target string, envs []spec.Entry) int {
 // EnvironmentsWithField counts the environment specs that set field to a
 // non-empty value for target.
 func EnvironmentsWithField(target string, envs []spec.Entry, field string) int {
+	return environmentsWithField(target, envs, field, ResolveMeta)
+}
+
+func (notes *Notes) EnvironmentsWithField(target string, envs []spec.Entry, field string) int {
+	return environmentsWithField(target, envs, field, notes.ResolveMeta)
+}
+
+func environmentsWithField(target string, envs []spec.Entry, field string, resolve func(map[string]any, string) map[string]any) int {
 	n := 0
 	for _, e := range envs {
-		if hasValue(ResolveMeta(e.Meta, target)[field]) {
+		if hasValue(resolve(e.Meta, target)[field]) {
 			n++
 		}
 	}

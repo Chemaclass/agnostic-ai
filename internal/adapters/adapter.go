@@ -44,6 +44,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/zed"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/suggest"
 	"github.com/chemaclass/agnostic-ai/internal/term"
@@ -139,8 +140,15 @@ func EmitWithProvenance(sess *Session, a Adapter, b spec.Bundle, cfg *config.Con
 // EmitWithProvenance runs on a throwaway session, so validate can predict
 // that check without repeating its rules. The session drops the notes
 // those steps raise, so a prediction leaves nothing for a sync to print.
-func HandedBundle(a Adapter, b spec.Bundle, cfg *config.Config) (spec.Bundle, error) {
-	prepared, _, err := prepareEmit(emit.NewPredictingSession(), a, b, cfg)
+func HandedBundle(a Adapter, b spec.Bundle, cfg *config.Config, prior PriorLedger) (spec.Bundle, error) {
+	return HandedBundleWithAccess(a, b, cfg, prior, projectfs.Access{})
+}
+
+func HandedBundleWithAccess(a Adapter, b spec.Bundle, cfg *config.Config, prior PriorLedger, files projectfs.Access) (spec.Bundle, error) {
+	sess := emit.NewPredictingSession()
+	sess.SetPriorLedger(prior)
+	sess.SetProjectFileAccess(files)
+	prepared, _, err := prepareEmit(sess, a, b, cfg)
 	return prepared, err
 }
 
@@ -158,7 +166,7 @@ func prepareEmit(sess *Session, a Adapter, b spec.Bundle, cfg *config.Config) (s
 		}
 		sess.SetCodexSkillsDir(codexSkills)
 		sess.SetSkillsDirWriters(SkillDirectoryWriters(cfg))
-		b = b.WithoutLocal(cfg.SharedOnlyKinds(a.Name()), cfg.Models)
+		b = b.WithoutLocal(b.SharedOnlyKinds(cfg.Gitignore, a.Name()), cfg.Models)
 	}
 	if a.Name() == "copilot" {
 		b.Environments = copilot.SharedSetupStepsSources(b.Environments)
@@ -169,7 +177,7 @@ func prepareEmit(sess *Session, a Adapter, b spec.Bundle, cfg *config.Config) (s
 	if a.Name() == "claude" {
 		sess.SetCursorHookCopy(cursorHookCopyBySource(cfg, b.Hooks))
 	}
-	own, err := targetSkills(b.For(a.Name()), cfg, a.Name(), notes)
+	own, err := targetSkills(b.For(a.Name()), cfg, a.Name(), notes, sess.ProjectFileAccess())
 	if err != nil {
 		return spec.Bundle{}, nil, err
 	}

@@ -1042,9 +1042,7 @@ func TestMaterialize_LoadsMailboxHooksAndSkill(t *testing.T) {
 // and writes a missing one only to a temporary folder its cleanup removes.
 func TestMaterialize_LeavesTheCacheAloneForAPreview(t *testing.T) {
 	cache := cacheForTest(t)
-	restore := builtins.LeaveCacheAlone()
-	root, cleanup, err := builtins.Materialize("handoff")
-	restore()
+	root, cleanup, err := builtins.MaterializeWithCachePolicy("handoff", builtins.CacheReadOnly)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1062,9 +1060,37 @@ func TestMaterialize_LeavesTheCacheAloneForAPreview(t *testing.T) {
 	}
 
 	cached := materializeHandoff(t)
-	restore = builtins.LeaveCacheAlone()
-	defer restore()
-	if again, _, err := builtins.Materialize("handoff"); err != nil || again != cached {
+	if again, _, err := builtins.MaterializeWithCachePolicy("handoff", builtins.CacheReadOnly); err != nil || again != cached {
 		t.Errorf("the preview built %q (%v), want the intact cache %q", again, err, cached)
+	}
+}
+
+func TestMaterialize_PreviewLeavesAStaleCacheForTheOrdinaryRunToRepair(t *testing.T) {
+	cacheForTest(t)
+	cached := materializeHandoff(t)
+	stale := filepath.Join(cached, "extra.md")
+	if err := os.WriteFile(stale, []byte("stale\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	preview, cleanup, err := builtins.MaterializeWithCachePolicy("handoff", builtins.CacheReadOnly)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := cleanup(); err != nil {
+			t.Error(err)
+		}
+	})
+	if preview == cached || !builtins.IsIntact("handoff", preview) {
+		t.Errorf("preview root = %q, want an intact disposable copy", preview)
+	}
+	if data, err := os.ReadFile(stale); err != nil || string(data) != "stale\n" {
+		t.Errorf("preview changed the stale cache file: %q, %v", data, err)
+	}
+	if repaired := materializeHandoff(t); repaired != cached || !builtins.IsIntact("handoff", repaired) {
+		t.Errorf("ordinary root = %q, want the repaired cache %q", repaired, cached)
+	}
+	if _, err := os.Stat(stale); !os.IsNotExist(err) {
+		t.Errorf("ordinary run kept the stale cache file: %v", err)
 	}
 }

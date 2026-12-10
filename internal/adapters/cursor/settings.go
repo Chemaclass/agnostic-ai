@@ -122,7 +122,7 @@ func emitCLIConfig(sess *emit.Session, cfg *config.Config, settings []spec.Entry
 		permissions[list] = emit.CarriedJSONValue(rules)
 		if len(owns[list]) > 0 {
 			permissions[list] = emit.ClaimedJSONItems(rules, owns[list])
-		} else if len(emit.StringSlice(rules)) == 0 && (onDisk[list] == nil || emit.ClaimsWholeValue(cliConfigFile, "permissions", list)) {
+		} else if len(emit.StringSlice(rules)) == 0 && (onDisk[list] == nil || sess.ClaimsWholeValue(cliConfigFile, "permissions", list)) {
 			// An empty list sync adds so Cursor loads the file stays sync's.
 			permissions[list] = rules
 		}
@@ -149,11 +149,11 @@ func memoryWriteRules(sess *emit.Session, cfg *config.Config, dryRun bool) ([]st
 	if cfg == nil || !slices.Contains(cfg.Builtins, emit.MemoryBuiltin) || !emit.PersonalMemoryLeavesCheckoutIn(cfg, cliConfigFile, []string{"settings"}, target) {
 		return nil, nil
 	}
-	dir, err := emit.PersonalMemoryDir(cfg, ".")
+	dir, err := sess.PersonalMemoryDir(cfg, ".")
 	if err != nil {
 		return nil, err
 	}
-	if !sess.Notes().PersonalMemoryGrantable(target, dir, "Cursor will ask before it writes memory there") {
+	if !sess.Notes().PersonalMemoryGrantable(target, dir, "Cursor will ask before it writes memory there", "*?[]{}()") {
 		return nil, nil
 	}
 	if err := sess.CreateRepoMemoryStore(cfg, dir, dryRun); err != nil {

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -9,11 +10,65 @@ import (
 	"regexp"
 	"runtime/debug"
 	"strings"
+	"sync"
+
+	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/companionapp"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
+
+type requirementOptions struct {
+	skip   bool
+	warned *sync.Map
+}
+
+var directRequiresWarnings sync.Map
+
+func (o requirementOptions) warnings() *sync.Map {
+	if o.warned != nil {
+		return o.warned
+	}
+	return &directRequiresWarnings
+}
+
+type requirementContextKey struct{}
+
+type commandRequirementContext struct {
+	context.Context
+	options requirementOptions
+}
+
+func (ctx commandRequirementContext) Value(key any) any {
+	if _, ok := key.(requirementContextKey); ok {
+		return ctx.options
+	}
+	return ctx.Context.Value(key)
+}
+
+func withCommandOutput(ctx context.Context, out runOutput) context.Context {
+	if previous, ok := ctx.(commandRequirementContext); ok {
+		ctx = previous.Context
+	}
+	return commandRequirementContext{
+		Context: withRunOutput(ctx, out),
+		options: requirementOptions{warned: &sync.Map{}},
+	}
+}
+
+func requirementsFor(cmd *cobra.Command) requirementOptions {
+	if cmd == nil {
+		return requirementOptions{}
+	}
+	if ctx := cmd.Context(); ctx != nil {
+		if options, ok := ctx.Value(requirementContextKey{}).(requirementOptions); ok {
+			return options
+		}
+	}
+	return requirementOptions{}
+}
 
 // runningVersion is what the requires check compares. main.version
 // cannot serve: a source build reports the last release. Go stamps a
@@ -54,11 +109,11 @@ func buildVersion(info *debug.BuildInfo, ok bool) string {
 	return info.Main.Version
 }
 
-// requireUserVersion is requireVersion for the home configs, where a
+// requireUserVersionWithOptions is requireVersion for the home configs, where a
 // requires in local/agnostic-ai.yaml replaces the shared one and a null
 // clears it. With skipBroken set, a config that does not parse warns
 // there and is skipped instead of stopping the run.
-func requireUserVersion(source string, skipBroken io.Writer, outputs ...runOutput) error {
+func requireUserVersionWithOptions(source string, skipBroken io.Writer, options requirementOptions, outputs ...runOutput) error {
 	var requires, path string
 	for _, p := range userConfigPaths(source) {
 		doc, err := readUserConfig(p)
@@ -83,7 +138,8 @@ func requireUserVersion(source string, skipBroken io.Writer, outputs ...runOutpu
 			return errs.Coded(errs.CodeConfigDecode, "%s: requires: %w", p, err)
 		}
 	}
-	return requireVersionInScope(path, requires, true, outputs...)
+	out := selectOutput(outputs)
+	return requireVersionWarning(out.Err, path, requires, true, options, out)
 }
 
 // servedRequiresOf reads servedRequires on each call, so the page sees
@@ -133,9 +189,9 @@ func requireVersion(source, requires string) error {
 // uncheckedRequirement says, for a build that is no release, that it
 // cannot check requires. It is the fact behind the warning
 // requireVersionInScope prints, for a caller with a layout of its own.
-func uncheckedRequirement(requires string, outputs ...runOutput) (string, bool) {
+func uncheckedRequirement(requires string) (string, bool) {
 	req, err := config.ParseRequirement(requires)
-	if requires == "" || err != nil || selectOutput(outputs).skipRequires {
+	if requires == "" || err != nil {
 		return "", false
 	}
 	if _, release := req.Allows(runningVersion); release {
@@ -150,13 +206,13 @@ func uncheckedRequirement(requires string, outputs ...runOutput) (string, bool) 
 
 func requireVersionInScope(source, requires string, userLevel bool, outputs ...runOutput) error {
 	out := selectOutput(outputs)
-	return requireVersionWarning(out.err, source, requires, userLevel, out)
+	return requireVersionWarning(out.Err, source, requires, userLevel, requirementOptions{}, out)
 }
 
 // requireVersionWarning is requireVersionInScope with the warning for a
 // build it cannot place written to warn, for a caller that reports the
 // unchecked requirement itself.
-func requireVersionWarning(warn io.Writer, source, requires string, userLevel bool, outputs ...runOutput) error {
+func requireVersionWarning(warn io.Writer, source, requires string, userLevel bool, options requirementOptions, out runOutput) error {
 	if requires == "" {
 		return nil
 	}
@@ -164,18 +220,17 @@ func requireVersionWarning(warn io.Writer, source, requires string, userLevel bo
 	if err != nil {
 		return errs.Coded(errs.CodeConfigDecode, "%s: requires: %w", source, err)
 	}
-	out := selectOutput(outputs)
-	if out.skipRequires {
+	if options.skip {
 		return nil
 	}
 	allowed, release := req.Allows(runningVersion)
 	running := strings.TrimPrefix(runningVersion, "v")
 	if !release {
 		key := source + "\x00" + requires
-		if out.verbosity < levelDefault {
+		if out.Verbosity < levelDefault {
 			return nil
 		}
-		if _, warned := out.requiresWarned.LoadOrStore(key, struct{}{}); warned {
+		if _, warned := options.warnings().LoadOrStore(key, struct{}{}); warned {
 			return nil
 		}
 		if running == "" {
@@ -285,16 +340,16 @@ func within(dir, path string) bool {
 	if err != nil {
 		return false
 	}
-	inside := func(dir, abs string) bool {
-		rel, err := filepath.Rel(dir, abs)
-		return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
-	}
-	if inside(dir, abs) {
+	if _, below := filealias.PathBelow(dir, abs); below {
 		return true
 	}
 	rdir, err1 := filepath.EvalSymlinks(dir)
 	rabs, err2 := filepath.EvalSymlinks(abs)
-	return err1 == nil && err2 == nil && inside(rdir, rabs)
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	_, below := filealias.PathBelow(rdir, rabs)
+	return below
 }
 
 // lockfileManager picks the manager from the nearest lockfile at or above

@@ -13,6 +13,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/gitexclude"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -35,14 +36,15 @@ func plannedSplitBlock(root string, cfg *config.Config, renders *targetRenders, 
 	return splitBlockWith(root, cfg, renders, targets, recorded, noLedger, peekPreviousPersonal)
 }
 
-func splitBlockWith(root string, cfg *config.Config, renders *targetRenders, targets, recorded []string, noLedger bool, previous func(root string) ([]string, error)) (block, personal []string, err error) {
+func splitBlockWith(root string, cfg *config.Config, renders *targetRenders, targets, recorded []string, noLedger bool, previous func(root string, files projectfs.Access) ([]string, error)) (block, personal []string, err error) {
+	files := renders.sess.ProjectFileAccess()
 	team := cfg.Builtins
 	if fileExists(filepath.Join(root, config.LocalOverrideFileName)) {
-		if team, err = config.TeamBuiltins(root); err != nil {
+		if team, err = config.TeamBuiltinsWithAccess(root, files); err != nil {
 			return nil, nil, err
 		}
 	}
-	prev, err := previous(root)
+	prev, err := previous(root, files)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -50,8 +52,8 @@ func splitBlockWith(root string, cfg *config.Config, renders *targetRenders, tar
 }
 
 // peekPreviousPersonal is previousPersonal without the lock.
-func peekPreviousPersonal(root string) ([]string, error) {
-	ex, ok := personalExcludeFile(root)
+func peekPreviousPersonal(root string, files projectfs.Access) ([]string, error) {
+	ex, ok := personalExcludeFileWithAccess(root, files)
 	if !ok {
 		return nil, nil
 	}
@@ -59,25 +61,29 @@ func peekPreviousPersonal(root string) ([]string, error) {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
-	prev := personalPatternsOf(string(data), personalExcludeKey(root), ex.prefix)
+	prev := personalPatternsOf(string(data), personalExcludeKeyWithAccess(root, files), ex.prefix)
 	return slices.DeleteFunc(prev, func(p string) bool { return strings.HasSuffix(p, backupSuffix) }), nil
 }
 
 // previousPersonal returns the outputs the project's block in
 // info/exclude lists. A file it cannot read fails the sync, which would
 // otherwise move those outputs into the committed block.
-func previousPersonal(root string) ([]string, error) {
-	return previousPersonalLocked(root, nil)
+func previousPersonal(root string, files projectfs.Access) ([]string, error) {
+	return previousPersonalLockedWithAccess(root, nil, files)
 }
 
 func previousPersonalLocked(root string, guard *gitexclude.Guard) ([]string, error) {
-	ex, ok := personalExcludeFile(root)
+	return previousPersonalLockedWithAccess(root, guard, projectfs.Access{})
+}
+
+func previousPersonalLockedWithAccess(root string, guard *gitexclude.Guard, files projectfs.Access) ([]string, error) {
+	ex, ok := personalExcludeFileWithAccess(root, files)
 	if !ok {
 		return nil, nil
 	}
 	var prev []string
 	edit := func(content string) string {
-		prev = personalPatternsOf(content, personalExcludeKey(root), ex.prefix)
+		prev = personalPatternsOf(content, personalExcludeKeyWithAccess(root, files), ex.prefix)
 		return content
 	}
 	var err error
@@ -88,7 +94,7 @@ func previousPersonalLocked(root string, guard *gitexclude.Guard) ([]string, err
 	case guard.Covers(ex.state):
 		err = guard.Update(ex.state, edit)
 	default:
-		err = gitexclude.Update(ex.state, edit)
+		err = gitexclude.UpdateWithWriter(ex.state, edit, files.Writer)
 	}
 	// Backups are listed again from the ledger; only outputs carry over.
 	prev = slices.DeleteFunc(prev, func(p string) bool { return strings.HasSuffix(p, backupSuffix) })
@@ -113,18 +119,20 @@ func splitManagedBlock(root string, cfg *config.Config, renders *targetRenders, 
 		copied := *cfg
 		teamCfg = &copied
 		teamCfg.Builtins = slices.Clone(team)
-		layers, err := resolveLayers(root, teamCfg)
+		layers, err := resolveLayersWithBuiltins(root, teamCfg, renders.builtins)
 		if err != nil {
 			return nil, nil, err
 		}
 		layers = slices.DeleteFunc(layers, func(l spec.Layer) bool { return l.Name == layerNameProjectUser })
-		teamBundle, err := spec.LoadLayered(layers)
+		files := renders.sess.ProjectFileAccess()
+		teamBundle, err := spec.LoadLayeredWithAccess(layers, files)
 		if err != nil {
 			return nil, nil, err
 		}
-		teamBundle.ResolveMCPCommandCandidates(importProjectFilesRoot(root))
+		im := importer{files: files}
+		teamBundle.ResolveMCPCommandCandidates(im.importProjectFilesRoot(root))
 		teamBundle.ApplyModelTiers(teamCfg.Models)
-		teamRenders = newTargetRenders(teamCfg, teamBundle)
+		teamRenders = newTargetRendersWithAccess(teamCfg, teamBundle, adapters.DiscardNotes, files)
 	}
 	mine := ignoreCandidates(cfg, renders)
 	theirs := mine
@@ -226,7 +234,11 @@ type gitExclude struct {
 // personalExcludeFile returns the info/exclude for the project at root;
 // ok is false outside a work tree.
 func personalExcludeFile(root string) (gitExclude, bool) {
-	layout, err := gitquery.LayoutAt(root)
+	return personalExcludeFileWithAccess(root, projectfs.Access{})
+}
+
+func personalExcludeFileWithAccess(root string, files projectfs.Access) (gitExclude, bool) {
+	layout, err := files.Git.LayoutAt(root)
 	return personalExcludeLayout(layout, err)
 }
 
@@ -249,12 +261,16 @@ func personalExcludeLayout(layout gitquery.Layout, err error) (gitExclude, bool)
 // personalExcludeKey names the project a personal block belongs to, so
 // projects sharing one info/exclude keep their own.
 func personalExcludeKey(root string) string {
+	return personalExcludeKeyWithAccess(root, projectfs.Access{})
+}
+
+func personalExcludeKeyWithAccess(root string, files projectfs.Access) string {
 	abs, err := filepath.Abs(root)
 	if err != nil {
 		abs = root
 	}
 	// A sync in a preview copy keeps the project's block.
-	if original, ok := config.PreviewPath(abs); ok {
+	if original, ok := files.PreviewPath(abs); ok {
 		abs = original
 	}
 	return filepath.ToSlash(canonicalDir(abs))
@@ -427,12 +443,16 @@ func lockProjectGitExclude(root string) (*gitexclude.Guard, error) {
 // Outside a work tree there is nothing to ignore. A linked worktree's
 // patterns would hide those paths in every checkout, so its personal
 // outputs stay untracked, sync says so, and the set goes to its state.
-func writePersonalExcludes(root string, patterns []string, outputs ...runOutput) error {
-	ex, ok := personalExcludeFile(root)
+func writePersonalExcludes(root string, patterns []string) error {
+	return writePersonalExcludesWithAccess(root, patterns, projectfs.Access{})
+}
+
+func writePersonalExcludesWithAccess(root string, patterns []string, files projectfs.Access, outputs ...runOutput) error {
+	ex, ok := personalExcludeFileWithAccess(root, files)
 	if !ok {
 		return nil
 	}
-	key := personalExcludeKey(root)
+	key := personalExcludeKeyWithAccess(root, files)
 	write := func(path string, patterns []string) error {
 		edit := func(content string) string {
 			return withPersonalExcludes(content, key, ex.prefix, patterns)
@@ -450,7 +470,7 @@ func writePersonalExcludes(root string, patterns []string, outputs ...runOutput)
 			}
 			return nil
 		}
-		return gitexclude.Update(path, edit)
+		return gitexclude.UpdateWithWriter(path, edit, files.Writer)
 	}
 	if !ex.linked {
 		return write(ex.path, patterns)
@@ -464,7 +484,7 @@ func writePersonalExcludes(root string, patterns []string, outputs ...runOutput)
 	}
 	if len(names) > 0 {
 		out := selectOutput(outputs)
-		out.summaryf("%s untracked in this linked worktree: %s. Its info/exclude is shared with every checkout, so sync ignores personal outputs only in the main checkout.\n", out.bang(), strings.Join(names, ", "))
+		out.Summaryf("%s untracked in this linked worktree: %s. Its info/exclude is shared with every checkout, so sync ignores personal outputs only in the main checkout.\n", out.Bang(), strings.Join(names, ", "))
 	}
 	if err := write(ex.state, patterns); err != nil {
 		return err
@@ -474,24 +494,24 @@ func writePersonalExcludes(root string, patterns []string, outputs ...runOutput)
 
 // priorPersonalExcludes saves the project's blocks so a failed sync puts
 // back those blocks alone, keeping what other projects wrote meanwhile.
-func priorPersonalExcludes(root string) []priorFile {
-	ex, ok := personalExcludeFile(root)
+func priorPersonalExcludes(root string, files projectfs.Access) []priorFile {
+	ex, ok := personalExcludeFileWithAccess(root, files)
 	if !ok || adapters.SkipsWriteOutside(ex.path) || adapters.SkipsWriteOutside(ex.state) {
 		return nil
 	}
-	key := personalExcludeKey(root)
+	key := personalExcludeKeyWithAccess(root, files)
 	var out []priorFile
 	for _, path := range slices.Compact([]string{ex.path, ex.state}) {
 		var saved []string
-		err := gitexclude.Update(path, func(content string) string {
+		err := gitexclude.UpdateWithWriter(path, func(content string) string {
 			saved = personalBlockOf(content, key)
 			return content
-		})
+		}, files.Writer)
 		if err != nil {
 			continue
 		}
 		out = append(out, priorFile{path: path, restore: func() error {
-			return gitexclude.Update(path, func(content string) string { return withPersonalBlock(content, key, saved) })
+			return gitexclude.UpdateWithWriter(path, func(content string) string { return withPersonalBlock(content, key, saved) }, files.Writer)
 		}})
 	}
 	return out

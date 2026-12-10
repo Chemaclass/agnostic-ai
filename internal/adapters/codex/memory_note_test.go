@@ -1,7 +1,6 @@
 package codex
 
 import (
-	"bytes"
 	"fmt"
 	"os"
 	"os/exec"
@@ -33,11 +32,11 @@ func TestEmit_RepoMemoryNamesMissingWritableRootInPreservedConfig(t *testing.T) 
 	if err := os.WriteFile(defaultConfigFile, []byte(original), 0600); err != nil {
 		t.Fatal(err)
 	}
-	notes := memoryNoteWarner(t)
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), cfg, false); err != nil {
+	collector, notes := captureNotes()
+	if err := New().Emit(emit.NewSession(collector), spec.NewBundle(nil), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	for _, want := range []string{defaultConfigFile, "sandbox_workspace_write.writable_roots", filepath.ToSlash(dir)} {
 		if !strings.Contains(notes.String(), want) {
 			t.Errorf("missing %q in note: %s", want, notes.String())
@@ -70,13 +69,13 @@ func TestEmit_RepoMemoryNamesMissingWritableRootInUnmanagedConfig(t *testing.T) 
 	if err := os.WriteFile(defaultConfigFile, []byte(original), 0600); err != nil {
 		t.Fatal(err)
 	}
-	notes := memoryNoteWarner(t)
-	sess := emit.NewSession()
+	collector, notes := captureNotes()
+	sess := emit.NewSession(collector)
 	sess.SetUnmanaged([]string{defaultConfigFile})
 	if err := New().Emit(sess, spec.NewBundle(nil), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	for _, want := range []string{defaultConfigFile, "sandbox_workspace_write.writable_roots", filepath.ToSlash(dir)} {
 		if !strings.Contains(notes.String(), want) {
 			t.Errorf("missing %q in note: %s", want, notes.String())
@@ -105,11 +104,11 @@ func TestEmit_RepoMemoryAlreadyWritableNeedsNoNote(t *testing.T) {
 	if err := os.WriteFile(defaultConfigFile, []byte(original), 0600); err != nil {
 		t.Fatal(err)
 	}
-	notes := memoryNoteWarner(t)
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), cfg, false); err != nil {
+	collector, notes := captureNotes()
+	if err := New().Emit(emit.NewSession(collector), spec.NewBundle(nil), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	if notes.Len() != 0 {
 		t.Errorf("unexpected note: %s", notes.String())
 	}
@@ -145,11 +144,11 @@ func TestEmit_PreservedMemoryRootNoteUsesConfigAndPreview(t *testing.T) {
 			if err := os.WriteFile(path, []byte(original), 0600); err != nil {
 				t.Fatal(err)
 			}
-			notes := memoryNoteWarner(t)
-			if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), cfg, tc.dryRun); err != nil {
+			collector, notes := captureNotes()
+			if err := New().Emit(emit.NewSession(collector), spec.NewBundle(nil), cfg, tc.dryRun); err != nil {
 				t.Fatal(err)
 			}
-			emit.FlushCoverageNotes()
+			collector.FlushCoverageNotes()
 			if got := strings.Contains(notes.String(), path); got != tc.wantNote {
 				t.Errorf("note = %q, want note: %v", notes.String(), tc.wantNote)
 			}
@@ -158,16 +157,6 @@ func TestEmit_PreservedMemoryRootNoteUsesConfigAndPreview(t *testing.T) {
 			}
 		})
 	}
-}
-
-func memoryNoteWarner(t *testing.T) *bytes.Buffer {
-	t.Helper()
-	var notes bytes.Buffer
-	prev := emit.Warner()
-	emit.SetWarner(&notes)
-	emit.ResetCoverageNotes()
-	t.Cleanup(func() { emit.SetWarner(prev); emit.ResetCoverageNotes() })
-	return &notes
 }
 
 func TestEmit_RepoMemoryWarnsWhenTheOverlayNamesTheStoreSyncGrants(t *testing.T) {
@@ -188,11 +177,11 @@ func TestEmit_RepoMemoryWarnsWhenTheOverlayNamesTheStoreSyncGrants(t *testing.T)
 	if err := os.WriteFile(configOverlayPath, []byte(overlay), 0644); err != nil {
 		t.Fatal(err)
 	}
-	notes := memoryNoteWarner(t)
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), cfg, false); err != nil {
+	collector, notes := captureNotes()
+	if err := New().Emit(emit.NewSession(collector), spec.NewBundle(nil), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	for _, want := range []string{configOverlayPath, filepath.ToSlash(dir), "sync grants by itself"} {
 		if !strings.Contains(notes.String(), want) {
 			t.Errorf("missing %q in note: %s", want, notes.String())

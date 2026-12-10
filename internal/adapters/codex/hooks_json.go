@@ -14,6 +14,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
+func (Adapter) HookPaths() emit.HookPaths {
+	return emit.HookPaths{CommandForm: emit.HookCommandForm{CommandsOnly: true, Windows: emit.HookWindowsShell}}
+}
+
 const defaultHooksFile = ".codex/hooks.json"
 
 func HooksFilePath(cfg *config.Config) string {
@@ -33,7 +37,7 @@ func emitHooksJSON(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, d
 	path := HooksFilePath(cfg)
 	var planned any
 	var body []byte
-	if doc := buildHooksJSON(hooks, sess.Notes()); doc != nil {
+	if doc := buildHooksJSON(sess, hooks, sess.Notes()); doc != nil {
 		var err error
 		if body, err = emit.MarshalJSONIndent(doc); err != nil {
 			return err
@@ -60,9 +64,9 @@ func emitHooksJSON(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, d
 		return nil
 	}
 	if dryRun {
-		NoteHookTrust(path, body, sess.Notes())
+		noteHookTrust(sess, sess.Notes(), path, body)
 	} else if merged, err := os.ReadFile(path); err == nil {
-		NoteHookTrust(path, merged, sess.Notes())
+		noteHookTrust(sess, sess.Notes(), path, merged)
 	}
 	return nil
 }
@@ -152,8 +156,7 @@ func (hookMCPToolEntry) isHookEntry() {}
 // for a command hook, or "server\x00tool" for an mcp_tool hook, so the
 // two shapes never collide even when both fields happen to be empty
 // (both are filtered out before a key is ever created).
-func buildHooksJSON(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
-	notes := emit.FirstNotes(collectors)
+func buildHooksJSON(sess *emit.Session, hooks []spec.Entry, notes *emit.Notes) *hooksDoc {
 	asyncFailClosed := 0
 	// handler tells a blocking command hook from an async one.
 	type key struct{ event, kind, identity, handler string }
@@ -231,10 +234,10 @@ func buildHooksJSON(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
 			continue
 		}
 
-		commandWindows := specCommandWindows(h)
+		commandWindows := specCommandWindowsWithSession(sess, h)
 		additionalContextLimit := hookIntMetaPtr(h.Meta, "additionalContextLimit")
 		for _, raw := range emit.HookCommands(h.Meta["command"]) {
-			cmd := specCommand(h, raw)
+			cmd := specCommandWithSession(sess, h, raw)
 			// A blocking spec and an async one never share a handler:
 			// merged, a guard took the `async` of a logging hook and
 			// stopped blocking.

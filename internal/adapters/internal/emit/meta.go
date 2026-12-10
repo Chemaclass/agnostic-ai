@@ -47,7 +47,7 @@ func TargetMapOmits(meta map[string]any, key, target string) bool {
 	if _, ok := meta[key].(map[string]any); !ok {
 		return false
 	}
-	_, kept := ResolveMeta(meta, target)[key]
+	_, kept := DiscardNotes.ResolveMeta(meta, target)[key]
 	return !kept
 }
 

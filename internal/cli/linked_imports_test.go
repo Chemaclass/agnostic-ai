@@ -11,6 +11,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -54,7 +55,7 @@ func TestSync_InlinesAnImportAboveTheProject(t *testing.T) {
 	// folder first.
 	t.Setenv("AGNOSTIC_AI_HOME", t.TempDir())
 	err := runSync(t, "--gitignore=off")
-	if err == nil || !strings.Contains(err.Error(), config.OutsideFoldersKey) {
+	if err == nil || !strings.Contains(err.Error(), projectfs.OutsideFoldersKey) {
 		t.Fatalf("want sync to stop on an import outside every repository, got %v", err)
 	}
 	testutil.AllowInUserConfig(t, shared)
@@ -129,7 +130,7 @@ func TestSync_StopsOnAnInlinedImportOfAFileGitIgnores(t *testing.T) {
 
 			err := runSync(t, "--gitignore=off")
 
-			if _, ok := errors.AsType[*config.LinkRefusal](err); !ok {
+			if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok {
 				t.Fatalf("want a refusal, got %v", err)
 			}
 			for _, want := range []string{"AGENTS.md", ".env", "Git ignores"} {
@@ -220,7 +221,7 @@ func TestSync_StopsOnAnInlinedImportInAGitFolderAboveTheProject(t *testing.T) {
 
 			err := runSync(t, "--gitignore=off")
 
-			refusal, ok := errors.AsType[*config.LinkRefusal](err)
+			refusal, ok := errors.AsType[*projectfs.LinkRefusal](err)
 			if !ok || refusal.Path != filepath.FromSlash(ref) || !strings.Contains(err.Error(), "Git folder") {
 				t.Fatalf("want a refusal naming %s inside a Git folder, got %v", ref, err)
 			}

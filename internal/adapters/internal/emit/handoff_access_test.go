@@ -1,9 +1,12 @@
 package emit
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
@@ -105,28 +108,23 @@ func TestCreateHandoffStore_PreviewsDoNotCreateDirectories(t *testing.T) {
 }
 
 func TestPreserveHandoffConfig_MissingOwnedFileCanBeGenerated(t *testing.T) {
-	for _, target := range []string{"codex", "qoder", "claude"} {
-		t.Run(target, func(t *testing.T) {
-			testutil.Chdir(t, t.TempDir())
-			path := filepath.Join("native", "settings")
-			root := "/project/.agnostic-ai/local/handoffs"
-			oldSum, oldKeys := PriorOutputSum, PriorMergedKeys
-			t.Cleanup(func() {
-				PriorOutputSum, PriorMergedKeys = oldSum, oldKeys
-			})
-			PriorOutputSum = func(string) string { return ContentSum(root) }
-			PriorMergedKeys = func(string) []MergedKey {
-				return []MergedKey{{Path: []string{"permissions", "additionalDirectories"}, Items: []string{ContentSum(root)}}}
-			}
-			sess := NewSession()
-			preserved, err := sess.PreserveHandoffConfig(&config.Config{}, path, nil, target)
-			if err != nil || preserved {
-				t.Errorf("missing native file should allow generation: preserved=%v, err=%v", preserved, err)
-			}
-			if _, err := os.Lstat(path); !os.IsNotExist(err) {
-				t.Errorf("preservation created a missing file: %v", err)
-			}
-		})
+	testutil.Chdir(t, t.TempDir())
+	path := filepath.Join("native", "settings")
+	root := "/project/.agnostic-ai/local/handoffs"
+	ledger := PriorLedgerFuncs{
+		Sum: func(string) string { return ContentSum(root) },
+		Keys: func(string) []MergedKey {
+			return []MergedKey{{Path: []string{"permissions", "additionalDirectories"}, Items: []string{ContentSum(root)}}}
+		},
+	}
+	sess := NewSession()
+	sess.SetPriorLedger(ledger)
+	preserved, err := sess.PreserveHandoffConfig(&config.Config{}, path, nil, "test-format", HandoffGrantFormat{})
+	if err != nil || preserved {
+		t.Errorf("missing native file should allow generation: preserved=%v, err=%v", preserved, err)
+	}
+	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+		t.Errorf("preservation created a missing file: %v", err)
 	}
 }
 
@@ -153,31 +151,28 @@ func TestPreserveHandoffConfig_MissingFileUnderLinkedParentStaysPrivate(t *testi
 				}
 				t.Fatal(err)
 			}
-			oldSum, oldKeys := PriorOutputSum, PriorMergedKeys
-			t.Cleanup(func() {
-				PriorOutputSum, PriorMergedKeys = oldSum, oldKeys
-			})
 			store := "/project/.agnostic-ai/local/handoffs"
-			PriorOutputSum = func(string) string { return ContentSum(store) }
-			PriorMergedKeys = func(string) []MergedKey {
-				return []MergedKey{{Path: []string{"permissions", "additionalDirectories"}, Items: []string{ContentSum(store)}}}
+			ledger := PriorLedgerFuncs{
+				Sum: func(string) string { return ContentSum(store) },
+				Keys: func(string) []MergedKey {
+					return []MergedKey{{Path: []string{"permissions", "additionalDirectories"}, Items: []string{ContentSum(store)}}}
+				},
 			}
-			for _, target := range []string{"codex", "qoder", "claude"} {
-				path := filepath.Join("native", "settings")
-				sess := NewSession()
-				sess.StartCapture()
-				sess.StartDetailedRecording()
-				preserved, err := sess.PreserveHandoffConfig(&config.Config{}, path, nil, target)
-				if err != nil || !preserved {
-					t.Errorf("%s missing config under linked parent was not preserved: %v, %v", target, preserved, err)
-				}
-				writes := sess.StopDetailedRecording()
-				if len(writes) != 1 || writes[0].Path != path || writes[0].Action != "skip" || len(writes[0].Keys) == 0 {
-					t.Errorf("%s prior output lost its unchanged ownership: %+v", target, writes)
-				}
-				if captured := sess.StopCapture(); len(captured) != 0 {
-					t.Errorf("%s planned a write through the linked parent: %+v", target, captured)
-				}
+			path := filepath.Join("native", "settings")
+			sess := NewSession()
+			sess.SetPriorLedger(ledger)
+			sess.StartCapture()
+			sess.StartDetailedRecording()
+			preserved, err := sess.PreserveHandoffConfig(&config.Config{}, path, nil, "test-format", HandoffGrantFormat{})
+			if err != nil || !preserved {
+				t.Errorf("missing config under linked parent was not preserved: %v, %v", preserved, err)
+			}
+			writes := sess.StopDetailedRecording()
+			if len(writes) != 1 || writes[0].Path != path || writes[0].Action != "skip" || len(writes[0].Keys) == 0 {
+				t.Errorf("prior output lost its unchanged ownership: %+v", writes)
+			}
+			if captured := sess.StopCapture(); len(captured) != 0 {
+				t.Errorf("planned a write through the linked parent: %+v", captured)
 			}
 			if _, err := os.Lstat(filepath.Join(destination, "settings")); !os.IsNotExist(err) {
 				t.Errorf("missing destination changed: %v", err)
@@ -196,7 +191,7 @@ func TestHandoffConfigWritable_RejectsNativeParentLinkedToCheckoutRoot(t *testin
 		}
 		t.Fatal(err)
 	}
-	if got := handoffConfigPathWritable(filepath.Join("native", "settings"), "codex"); got {
+	if got := NewSession().handoffConfigPathWritable(filepath.Join("native", "settings"), HandoffGrantFormat{}); got {
 		t.Error("native parent linked to checkout root became writable")
 	}
 	if _, err := os.Lstat(filepath.Join(root, "settings")); !os.IsNotExist(err) {
@@ -225,11 +220,10 @@ func TestPreserveHandoffConfig_MissingFileInAliasedCheckoutCanBeGenerated(t *tes
 		}
 		t.Fatalf("Getwd = %q, want PWD alias %q", cwd, alias)
 	}
-	oldSum := PriorOutputSum
-	t.Cleanup(func() { PriorOutputSum = oldSum })
-	PriorOutputSum = func(string) string { return ContentSum("owned native config") }
+	sess := NewSession()
+	sess.SetPriorLedger(PriorLedgerFuncs{Sum: func(string) string { return ContentSum("owned native config") }})
 	path := filepath.Join(".codex", "config.toml")
-	preserved, err := NewSession().PreserveHandoffConfig(&config.Config{}, path, nil, "codex")
+	preserved, err := sess.PreserveHandoffConfig(&config.Config{}, path, nil, "test-format", HandoffGrantFormat{})
 	if err != nil || preserved {
 		t.Errorf("missing config in aliased checkout should regenerate: preserved=%v, err=%v", preserved, err)
 	}
@@ -239,7 +233,7 @@ func TestPreserveHandoffConfig_MissingFileInAliasedCheckoutCanBeGenerated(t *tes
 	gitIn(t, root, "init", "-q")
 	cfg := &config.Config{Builtins: []string{"handoff"}}
 	cfg.Gitignore.Enabled = true
-	if got := NewSession().HandoffConfigWritable(cfg, path, nil, "codex"); !got {
+	if got := sess.HandoffConfigWritable(cfg, path, nil, "test-format", HandoffGrantFormat{}); !got {
 		t.Error("Git checkout root alias blocked native settings generation")
 	}
 }
@@ -255,16 +249,20 @@ func TestPreserveHandoffConfig_DirectoryReachedThroughParentLinkStaysPrivate(t *
 		t.Fatal(err)
 	}
 	path := filepath.Join("native", filepath.Base(root), "settings")
-	oldSum := PriorOutputSum
-	t.Cleanup(func() { PriorOutputSum = oldSum })
-	PriorOutputSum = func(string) string { return ContentSum("owned native config") }
-	preserved, err := NewSession().PreserveHandoffConfig(&config.Config{}, path, nil, "codex")
+	sess := NewSession()
+	sess.SetPriorLedger(PriorLedgerFuncs{Sum: func(string) string { return ContentSum("owned native config") }})
+	format := HandoffGrantFormat{
+		OwnsGrant: func(_ *Session, _ string, _ []byte, unreadable bool, sum string) bool {
+			return unreadable && sum == ContentSum("owned native config")
+		},
+	}
+	preserved, err := sess.PreserveHandoffConfig(&config.Config{}, path, nil, "test-format", format)
 	if err != nil || !preserved {
 		t.Errorf("directory reached through linked parent was not preserved: %v, %v", preserved, err)
 	}
 	cfg := &config.Config{Builtins: []string{"handoff"}}
 	cfg.Gitignore.Enabled = true
-	if got := NewSession().HandoffConfigWritable(cfg, path, nil, "codex"); got {
+	if got := sess.HandoffConfigWritable(cfg, path, nil, "test-format", HandoffGrantFormat{}); got {
 		t.Error("canonical checkout equality skipped a linked ancestor")
 	}
 	if _, err := os.Lstat(filepath.Join(root, "settings")); !os.IsNotExist(err) {
@@ -297,10 +295,74 @@ func TestHandoffConfigWritable_AliasedCheckoutSubprojectCanBeGenerated(t *testin
 	cfg := &config.Config{Builtins: []string{"handoff"}}
 	cfg.Gitignore.Enabled = true
 	path := filepath.Join(".codex", "config.toml")
-	if got := NewSession().HandoffConfigWritable(cfg, path, nil, "codex"); !got {
+	if got := NewSession().HandoffConfigWritable(cfg, path, nil, "test-format", HandoffGrantFormat{}); !got {
 		t.Error("checkout alias above the subproject blocked native generation")
 	}
 	if _, err := os.Lstat(path); !os.IsNotExist(err) {
 		t.Errorf("writability check created native settings: %v", err)
+	}
+}
+
+func TestHandoffAccess_UsesTheAdaptersGrantFormat(t *testing.T) {
+	main, linked := t.TempDir(), filepath.Join(t.TempDir(), "linked")
+	gitIn(t, main, "init", "-q")
+	gitIn(t, main, "-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "init")
+	gitIn(t, main, "worktree", "add", "-q", "-b", "handoff-format", linked)
+	if err := os.WriteFile(filepath.Join(main, ".gitignore"), []byte("**/.agnostic-ai/local/\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Chdir(t, linked)
+	const path = "native-settings.txt"
+	const userDir = "/user/old-handoff"
+	if err := os.WriteFile(path, []byte(userDir+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	format := HandoffGrantFormat{
+		SharedConfig: true,
+		NativeEntry:  func(dir string) string { return "grant <" + dir + ">" },
+		UserGrants: func(_ *Session, _ string, data []byte, except string) []string {
+			return slices.DeleteFunc(strings.Fields(string(data)), func(dir string) bool { return dir == except })
+		},
+		OwnsConfig: func(sess *Session, path string, _ []byte) bool {
+			return slices.Contains(sess.PriorClaimedEntries(path, []string{"handoff"}), "grant")
+		},
+	}
+	cfg := &config.Config{Builtins: []string{"handoff"}}
+	cfg.Gitignore.Enabled = true
+	store := filepath.ToSlash(SharedHandoffWriteRoot(cfg))
+	if store == "" {
+		t.Fatal("fixture did not find the shared handoff store")
+	}
+
+	var printed bytes.Buffer
+	notes := NewNotes(&printed)
+	sess := NewSession(notes)
+	grant, kept, err := sess.HandoffAccess(cfg, path, nil, "test-format", "native.grants", format, true)
+	if err != nil || grant != "" || !slices.Equal(kept, []string{userDir}) {
+		t.Errorf("unowned config returned grant=%q, kept=%v, err=%v", grant, kept, err)
+	}
+	notes.FlushCoverageNotes()
+	if !strings.Contains(printed.String(), "add grant <"+store+"> to native.grants") {
+		t.Errorf("note omitted custom grant spelling: %q", printed.String())
+	}
+
+	sess.SetPriorLedger(PriorLedgerFuncs{Keys: func(string) []MergedKey {
+		return []MergedKey{{Path: []string{"handoff", "grant"}, Sum: ContentSum("grant")}}
+	}})
+	grant, kept, err = sess.HandoffAccess(cfg, path, nil, "test-format", "native.grants", format, true)
+	if err != nil || grant != store || !slices.Equal(kept, []string{userDir}) {
+		t.Errorf("owned config returned grant=%q, kept=%v, err=%v", grant, kept, err)
+	}
+
+	printed.Reset()
+	format.UnsafeCharacters = "."
+	grant, kept, err = sess.HandoffAccess(cfg, path, nil, "test-format", "native.grants", format, true)
+	if err != nil || grant != "" || !slices.Equal(kept, []string{userDir}) {
+		t.Errorf("unsafe path returned grant=%q, kept=%v, err=%v", grant, kept, err)
+	}
+	notes.FlushCoverageNotes()
+	if !strings.Contains(printed.String(), "contains pattern characters (.)") {
+		t.Errorf("note omitted custom unsafe characters: %q", printed.String())
 	}
 }

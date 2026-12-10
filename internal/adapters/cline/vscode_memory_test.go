@@ -108,7 +108,7 @@ func TestRenderWindowsHooks_ActualBuiltinReadsNativeOverride(t *testing.T) {
 	override["commandWindows"] = "Write-Output native-windows-command"
 	hook.Meta["x-cline"] = override
 	hook = emit.TargetHook("cline", hook)
-	files := renderWindowsHookFiles([]spec.Entry{hook})
+	files := renderWindowsHookFiles([]spec.Entry{hook}, emit.DiscardNotes)
 	if len(files) != 1 || files[0].Path != "TaskStart.ps1" {
 		t.Fatalf("actual builtin must render one native Windows companion: %+v", files)
 	}

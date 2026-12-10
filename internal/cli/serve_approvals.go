@@ -122,13 +122,6 @@ const (
 	approvalsReasonUnsupportedFmt = "Approvals not supported for %s"
 )
 
-var approvalsToolLabels = map[conversations.Tool]string{
-	conversations.ToolClaude:  "Claude Code",
-	conversations.ToolCodex:   "Codex",
-	conversations.ToolCursor:  "Cursor",
-	conversations.ToolChatGPT: "ChatGPT",
-}
-
 func approvalsRuleReason(rule string) string {
 	if reason, ok := approvalsRuleReasons[rule]; ok {
 		return reason
@@ -206,9 +199,6 @@ type approvalsSnapshot struct {
 
 type approvalDisplayRoute struct{ tool, mode string }
 
-// approvalsListTools are the tools the conversations list shows.
-var approvalsListTools = []conversations.Tool{conversations.ToolClaude, conversations.ToolCodex, conversations.ToolCursor, conversations.ToolChatGPT}
-
 // carries reports whether the tool has an active route for mode.
 func (s approvalsSnapshot) carries(tool, mode string) bool {
 	if mode == config.ApprovalsAsk || !s.routed(tool, mode) {
@@ -265,7 +255,7 @@ func (s approvalsSnapshot) headerMode(folder string) string {
 	}
 	loosest := config.ApprovalsAsk
 	considerFolder := func(path string) {
-		for _, tool := range approvalsListTools {
+		for _, tool := range conversations.Tools() {
 			if mode, active := s.modeFor(tool, path); active {
 				loosest = looserApprovalsMode(loosest, mode)
 			}
@@ -282,7 +272,7 @@ func (s approvalsSnapshot) headerMode(folder string) string {
 		}
 	}
 	var unnamed []conversations.Tool
-	for _, tool := range approvalsListTools {
+	for _, tool := range conversations.Tools() {
 		if mode := home.Tools[string(tool)]; mode != "" {
 			consider(mode, tool)
 		} else {
@@ -327,7 +317,7 @@ func (s approvalsSnapshot) waitVerdict(c conversations.Conversation, since, now 
 	case c.App == conversations.AppCloud:
 		return approvalsReasonCloud, time.Time{}
 	case !routed:
-		return fmt.Sprintf(approvalsReasonUnsupportedFmt, cmp.Or(approvalsToolLabels[c.Tool], string(c.Tool))), time.Time{}
+		return fmt.Sprintf(approvalsReasonUnsupportedFmt, cmp.Or(c.Tool.Label(), string(c.Tool))), time.Time{}
 	case mode == config.ApprovalsReview:
 		// The approvals hook approves nothing in review, so no answer
 		// is coming: the wait is the person's.
@@ -550,12 +540,8 @@ func newApprovalsReader() *approvalsReader {
 		now:       time.Now,
 		routed:    approvalsRouted,
 		activated: approvalsActivated,
-		alive:     pidAlive,
+		alive:     ownedprocess.PIDAlive,
 	}
-}
-
-func pidAlive(pid int) bool {
-	return ownedprocess.PIDAlive(pid)
 }
 
 func approvalsActivated(tool, mode, home string) bool {
@@ -576,7 +562,7 @@ func approvalsActivated(tool, mode, home string) bool {
 // reviewers on.
 func reviewerFiles(userHome string) []string {
 	var paths []string
-	for _, tool := range approvalsListTools {
+	for _, tool := range conversations.Tools() {
 		if _, ok := nativeReviewers[string(tool)]; ok {
 			g := userTargets[string(tool)]
 			paths = append(paths, g.path(userHome, g.settings.path))

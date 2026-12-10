@@ -36,39 +36,39 @@ const (
 // Lossy field: rules reach Crush only through the inlined block, which
 // carries no `globs`/scope, so rule scoping does not round-trip (Crush's
 // output is unaffected either way).
-func importFromCrush(root string, src config.Sources) error {
-	if err := mkdirAllSources(root, src.Rules, src.Skills, src.Hooks, src.MCPs); err != nil {
+func (im importer) importFromCrush(root string, src config.Sources) error {
+	if err := im.mkdirAllSources(root, src.Rules, src.Skills, src.Hooks, src.MCPs); err != nil {
 		return err
 	}
-	rules, err := sliceMirroredMainFile(root, crushMainFile, importSourcePath(root, src.Rules))
+	rules, err := im.sliceMirroredMainFile(root, crushMainFile, im.importSourcePath(root, src.Rules))
 	if err != nil {
 		return err
 	}
-	skills, err := importSkillFoldersWith(root, filepath.Join(root, crushSkillsDir), importSourcePath(root, src.Skills), skillFolderImportOpts{TransformSkill: normalizeCrushSkill, Fields: &crushSkillFields})
+	skills, err := im.importSkillFoldersWith(root, filepath.Join(root, crushSkillsDir), im.importSourcePath(root, src.Skills), skillFolderImportOpts{TransformSkill: normalizeCrushSkill, Fields: &crushSkillFields})
 	if err != nil {
 		return err
 	}
-	hooks, err := importCrushHooks(root, importSourcePath(root, src.Hooks))
+	hooks, err := im.importCrushHooks(root, im.importSourcePath(root, src.Hooks))
 	if err != nil {
 		return err
 	}
-	mcps, err := importCrushMCPs(filepath.Join(root, crushMCPFile), importSourcePath(root, src.MCPs))
+	mcps, err := im.importCrushMCPs(filepath.Join(root, crushMCPFile), im.importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}
-	if _, err := mirrorMainFile(root, crushMainFile); err != nil {
+	if _, err := im.mirrorMainFile(root, crushMainFile); err != nil {
 		return err
 	}
-	ignores, err := importIgnoreFile(root, "crush", src)
+	ignores, err := im.importIgnoreFile(root, "crush", src)
 	if err != nil {
 		return err
 	}
-	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindSkill: skills, spec.KindHook: hooks, spec.KindMCP: mcps, spec.KindIgnore: ignores}, "")
+	im.printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindSkill: skills, spec.KindHook: hooks, spec.KindMCP: mcps, spec.KindIgnore: ignores}, "")
 	return nil
 }
 
-func importCrushMCPs(srcPath, dstDir string) (int, error) {
-	servers, err := readJSONMapAt(srcPath, crushMCPKey)
+func (im importer) importCrushMCPs(srcPath, dstDir string) (int, error) {
+	servers, err := im.readJSONMapAt(srcPath, crushMCPKey)
 	if err != nil || len(servers) == 0 {
 		return 0, err
 	}
@@ -77,7 +77,7 @@ func importCrushMCPs(srcPath, dstDir string) (int, error) {
 			secondsTimeoutToMilliseconds(server)
 		}
 	}
-	return writeMCPYAMLs("crush", servers, dstDir)
+	return im.writeMCPYAMLs("crush", servers, dstDir)
 }
 
 // normalizeCrushSkill turns `disable-model-invocation: true` with

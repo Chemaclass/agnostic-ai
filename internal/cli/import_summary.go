@@ -83,47 +83,49 @@ func importSummaryLine(counts importKindCounts, unchanged int, source, note stri
 // importing. A preview imported nothing, so it prints no such line. In a
 // guarded run the line counts what the run leaves on disk for the
 // source, specs, settings and the shared instructions file alike, so it
-// waits for the run to finish (see importSummaries); counts, what the
+// waits for the run to finish. Counts, what the
 // importer read, only stand in when the output cannot wait.
-func printImportSummary(counts importKindCounts, note string) {
-	if importSandbox != "" {
+func (im importer) printImportSummary(counts importKindCounts, note string) {
+	if im.files.IsPreview() {
 		return
 	}
 	// The importer's tally cannot tell new from unchanged, so this line
 	// counts everything it read.
-	line := importSummaryLine(counts, 0, importScopeTarget, note)
-	if importSummaries == nil || importRecording == nil || importTxn == nil {
-		importRunOutput().summaryf("%s", line)
+	scope := im.sourceScope()
+	line := importSummaryLine(counts, 0, scope.target, note)
+	if im.run == nil || im.run.summaries == nil {
+		im.output().Summaryf("%s", line)
 		return
 	}
-	holdImportSummary(importScopeTarget, note, line, importHookConfig)
+	im.holdImportSummary(scope.target, note, line, scope.config)
 }
 
 // holdImportSummary keeps a line for source in the held output, to be
 // set from what the run leaves (see importSummaryHold.settle). The first
 // line of a source covers all it writes, so an importer that reports
 // twice gets one line.
-func holdImportSummary(source, note, line string, cfg *config.Config) {
-	if slices.ContainsFunc(importSummaries.slots, func(s *importSummarySlot) bool { return s.source == source }) {
+func (im importer) holdImportSummary(source, note, line string, cfg *config.Config) {
+	hold := im.run.summaries
+	if slices.ContainsFunc(hold.slots, func(s *importSummarySlot) bool { return s.source == source }) {
 		return
 	}
 	slot := &importSummarySlot{source: source, note: note, line: line}
 	if cfg != nil {
 		slot.dirs = sourceDirsByKind(cfg.Sources)
 	}
-	importSummaries.slots = append(importSummaries.slots, slot)
-	importRunOutput().summaryf(importSummaryMark, len(importSummaries.slots)-1)
+	hold.slots = append(hold.slots, slot)
+	im.output().Summaryf(importSummaryMark, len(hold.slots)-1)
 }
 
 // endImportSummary gives source, which finished, its summary line when
 // its importer printed none, so every source of a run reports. Only a
 // held run can tell what the source wrote, so an unheld one prints no
 // such line.
-func endImportSummary(source string, cfg *config.Config) {
-	if importSandbox != "" || importSummaries == nil || importRecording == nil || importTxn == nil {
+func (im importer) endImportSummary(source string, cfg *config.Config) {
+	if im.files.IsPreview() || im.run == nil || im.run.summaries == nil {
 		return
 	}
-	holdImportSummary(source, "", "", cfg)
+	im.holdImportSummary(source, "", "", cfg)
 }
 
 // importSummaryMark stands in the held output for a summary line until
@@ -142,10 +144,6 @@ type importSummarySlot struct {
 type importSummaryHold struct {
 	slots []*importSummarySlot
 }
-
-// importSummaries is the active hold, or nil when output prints as it
-// comes. Sequential use only, like importSandbox.
-var importSummaries *importSummaryHold
 
 // settle sets each held line from the entries the run leaves.
 func (h *importSummaryHold) settle(entries []importPreviewEntry) {

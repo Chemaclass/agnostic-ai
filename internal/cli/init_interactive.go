@@ -12,7 +12,8 @@ import (
 	"github.com/charmbracelet/huh"
 	"github.com/charmbracelet/x/term"
 
-	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/suggest"
 )
 
@@ -247,14 +248,14 @@ var targetMarkers = map[string][]string{
 	"ellipsis":    {".ellipsis"},
 }
 
-func goosePluginPresent(root string) bool {
+func goosePluginPresent(root string, files projectfs.Access) bool {
 	dir := filepath.Join(root, goosePluginsDir)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return false
 	}
 	for _, entry := range entries {
-		if regularFileInside(root, filepath.Join(dir, entry.Name(), "hooks", "hooks.json")) {
+		if regularFileInsideWithAccess(root, filepath.Join(dir, entry.Name(), "hooks", "hooks.json"), files) {
 			return true
 		}
 	}
@@ -266,14 +267,18 @@ func goosePluginPresent(root string) bool {
 // pre-tick CLIs the user already has configured. Not every detected
 // target has an importer, so import paths read detectImportSources.
 func detectExistingTargets(root string) []string {
+	return detectExistingTargetsWithAccess(root, projectfs.Access{})
+}
+
+func detectExistingTargetsWithAccess(root string, files projectfs.Access) []string {
 	picked := map[string]bool{}
 	for _, t := range allTargets {
-		if t.Name == "goose" && goosePluginPresent(root) {
+		if t.Name == "goose" && goosePluginPresent(root, files) {
 			picked[t.Name] = true
 			continue
 		}
 		for _, marker := range targetMarkers[t.Name] {
-			if markerPresent(root, marker) {
+			if markerPresent(root, marker, files) {
 				picked[t.Name] = true
 				break
 			}
@@ -292,26 +297,30 @@ var rootFileMarkers = map[string]bool{"CLAUDE.md": true, "GEMINI.md": true, copi
 // markerPresent reports whether marker exists under root. A root entry
 // file must be a regular file, or a symlink that resolves to one inside
 // root.
-func markerPresent(root, marker string) bool {
+func markerPresent(root, marker string, files projectfs.Access) bool {
 	path := filepath.Join(root, marker)
 	if !rootFileMarkers[marker] {
 		_, err := os.Stat(path)
 		return err == nil
 	}
-	return regularFileInside(root, path)
+	return regularFileInsideWithAccess(root, path, files)
 }
 
 // regularFileInside reports whether path resolves, through any symlinks,
 // to a regular file inside root. Both sides are made absolute first:
 // callers pass root ".", and a link may be absolute.
 func regularFileInside(root, path string) bool {
+	return regularFileInsideWithAccess(root, path, projectfs.Access{})
+}
+
+func regularFileInsideWithAccess(root, path string, files projectfs.Access) bool {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return false
 	}
 	// A preview copy holds a link into .git as a link to nothing, so the
 	// project's file answers.
-	root, abs = asInProject(root, abs)
+	root, abs = asInProject(root, abs, files)
 	resolved, err := filepath.EvalSymlinks(abs)
 	if err != nil {
 		return false
@@ -321,7 +330,7 @@ func regularFileInside(root, path string) bool {
 		return false
 	}
 	rel, inside := resolvedInside(root, resolved)
-	return inside && !importSandboxOutsideFiles[rel]
+	return inside && !files.CopiedFromOutside(rel)
 }
 
 // asInProject returns root and abs, an absolute path below it, as the
@@ -329,8 +338,8 @@ func regularFileInside(root, path string) bool {
 // stands for exists: the copy holds some links as links to nothing, or
 // to the folder the project's link leads to, so only the project's file
 // says where a path lands. Outside a preview it returns them as given.
-func asInProject(root, abs string) (string, string) {
-	original, ok := config.PreviewOriginal(abs)
+func asInProject(root, abs string, files projectfs.Access) (string, string) {
+	original, ok := files.PreviewOriginal(abs)
 	if !ok {
 		return root, abs
 	}
@@ -338,7 +347,7 @@ func asInProject(root, abs string) (string, string) {
 	if err != nil {
 		return root, abs
 	}
-	originalRoot, ok := config.PreviewPath(base)
+	originalRoot, ok := files.PreviewPath(base)
 	if !ok {
 		return root, abs
 	}
@@ -356,7 +365,7 @@ func resolvedInside(root, resolved string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	rel, inside := pathBelow(base, resolved)
+	rel, inside := filealias.PathBelow(base, resolved)
 	if !inside {
 		return "", false
 	}

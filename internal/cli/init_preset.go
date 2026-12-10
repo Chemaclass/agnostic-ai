@@ -51,6 +51,10 @@ func validatePresetName(name string) error {
 // untouched, so layering --preset on top of --demo or an existing tree
 // never clobbers user content.
 func writePresetFiles(baseDir, name string) error {
+	return writePresetFilesWithWriter(baseDir, name, atomicfile.Writer{})
+}
+
+func writePresetFilesWithWriter(baseDir, name string, writer atomicfile.Writer) error {
 	root := presetRoot + "/" + name
 	return fs.WalkDir(presetFS, root, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -71,10 +75,10 @@ func writePresetFiles(baseDir, name string) error {
 		if err != nil {
 			return fmt.Errorf("read embedded %s: %w", path, err)
 		}
-		if err := atomicfile.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		if err := writer.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 			return err
 		}
-		if err := atomicfile.CheckGuarded(dst, true); err != nil {
+		if err := writer.CheckGuarded(dst, true); err != nil {
 			return err
 		}
 		if err := os.WriteFile(dst, data, 0o644); err != nil {

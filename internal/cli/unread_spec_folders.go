@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
 // unreadSpecFolder is a folder under `.agnostic-ai/` whose name is one
@@ -59,8 +60,8 @@ func unreadSpecFolders(root string, cfg *config.Config) []unreadSpecFolder {
 			// A source rooted at the base folder reads every folder in it.
 			return nil
 		}
-		if strings.HasPrefix(rel, "..") {
-			if inside, err := filepath.Rel(resolved, base); err == nil && !strings.HasPrefix(inside, "..") {
+		if !filealias.RelativePathBelow(rel) {
+			if _, below := filealias.PathBelow(resolved, base); below {
 				// So does a source rooted above it.
 				return nil
 			}
@@ -166,7 +167,7 @@ func countSpecFiles(dir, ext string) int {
 // noteUnreadSpecFolders prints one sync note per misnamed spec folder.
 func noteUnreadSpecFolders(root string, cfg *config.Config, outputs ...runOutput) {
 	for _, u := range unreadSpecFolders(root, cfg) {
-		selectOutput(outputs).notes.Project(u.Path + ": " + u.Message)
+		selectOutput(outputs).Notes.Project(u.Path + ": " + u.Message)
 	}
 }
 

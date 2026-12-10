@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // mcpsCodexEnvironmentIDMigration renames the Codex-only MCP field
@@ -66,7 +67,7 @@ func planMCPsCodexEnvironmentID(s migrationScope) ([]migrationChange, []migratio
 		if err != nil {
 			return nil, nil, fmt.Errorf("%s: %w", m.Path, err)
 		}
-		after, err := rewriteTopLevelYAMLKeys(string(body), []yamlKeyRewrite{{Key: "experimental_environment", NewKey: "environment_id", Value: "local"}})
+		after, err := textedit.RewriteTopLevelYAMLKeys(string(body), []textedit.YAMLKeyRewrite{{Key: "experimental_environment", NewKey: "environment_id", Value: "local"}})
 		if err != nil {
 			skip("cannot rewrite in place: " + err.Error())
 			continue

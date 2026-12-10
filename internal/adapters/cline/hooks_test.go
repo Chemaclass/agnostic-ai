@@ -1,6 +1,7 @@
 package cline
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -189,22 +190,23 @@ func TestEmit_Hook_UnknownEventNotesInsteadOfWriting(t *testing.T) {
 // never silent.
 func TestEmit_Hook_MatcherAndTimeoutNoteAsInert(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	var buf bytes.Buffer
+	notes := emit.NewNotes(&buf)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "h", Meta: map[string]any{
 			"event": "PreToolUse", "matcher": "Edit", "command": "echo hi", "timeout": 30,
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 
 	out := buf.String()
 	for _, want := range []string{"`matcher`", "`timeout`"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("expected a note for %s, got: %q", want, out)
+		if count := strings.Count(out, want); count != 1 {
+			t.Errorf("note count for %s = %d, want one, got: %q", want, count, out)
 		}
 	}
 }

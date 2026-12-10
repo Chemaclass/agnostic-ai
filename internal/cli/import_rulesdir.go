@@ -16,6 +16,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 type rulesDirCounts struct {
@@ -75,6 +76,10 @@ type rulesDirImportOpts struct {
 
 type importedRuleContent struct{ path, content string }
 
+func (im importer) importRulesDirectory(root, srcDir string, src config.Sources) (rulesDirCounts, error) {
+	return im.importRulesDirectoryWith(root, srcDir, src, rulesDirImportOpts{})
+}
+
 // importRulesDirectory walks srcDir for .md files and reclassifies each
 // as a rule, agent, or skill based on filename prefix:
 //
@@ -99,6 +104,10 @@ func importRulesDirectory(root, srcDir string, src config.Sources) (rulesDirCoun
 // importRulesDirectoryWith is importRulesDirectory with the per-target
 // knobs in rulesDirImportOpts applied.
 func importRulesDirectoryWith(root, srcDir string, src config.Sources, opts rulesDirImportOpts) (rulesDirCounts, error) {
+	return importer{}.importRulesDirectoryWith(root, srcDir, src, opts)
+}
+
+func (im importer) importRulesDirectoryWith(root, srcDir string, src config.Sources, opts rulesDirImportOpts) (rulesDirCounts, error) {
 	var c rulesDirCounts
 	full := filepath.Join(root, srcDir)
 	if _, err := os.Stat(full); errors.Is(err, fs.ErrNotExist) {
@@ -138,12 +147,12 @@ func importRulesDirectoryWith(root, srcDir string, src config.Sources, opts rule
 				return nil
 			}
 			rel = opts.FileRuleName + ".md"
-			data, err = readEntryFile(root, path)
+			data, err = im.readEntryFile(root, path)
 		} else {
 			if !strings.HasSuffix(d.Name(), ".md") {
 				return nil
 			}
-			data, err = readRegular(path)
+			data, err = im.readRegular(path)
 		}
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil
@@ -154,7 +163,7 @@ func importRulesDirectoryWith(root, srcDir string, src config.Sources, opts rule
 
 		importReadingNative(path)
 		kind, baseName := classifyRulesDirFile(rel, data)
-		if kind != "rules" && fileExists(filepath.Join(importSourcePath(root, src.Rules), opts.ScopePrefix, filepath.FromSlash(strings.TrimSuffix(rel, ".md"))+".md")) {
+		if kind != "rules" && fileExists(filepath.Join(im.importSourcePath(root, src.Rules), opts.ScopePrefix, filepath.FromSlash(strings.TrimSuffix(rel, ".md"))+".md")) {
 			// A rule spec of that name is where sync wrote this file from.
 			kind, baseName = "rules", strings.TrimSuffix(filepath.Base(rel), ".md")
 		}
@@ -164,11 +173,11 @@ func importRulesDirectoryWith(root, srcDir string, src config.Sources, opts rule
 			opts.NormalizeMeta(meta)
 		}
 		body := stripLeadingHeading(rest)
-		out := filepath.Join(importSourcePath(root, dstDir), opts.ScopePrefix, scopeDir(rel), baseName+".md")
-		if err := importMkdirAll(filepath.Dir(out), 0o755); err != nil {
+		out := filepath.Join(im.importSourcePath(root, dstDir), opts.ScopePrefix, scopeDir(rel), baseName+".md")
+		if err := im.importMkdirAll(filepath.Dir(out)); err != nil {
 			return fmt.Errorf("mkdir %s: %w", filepath.Dir(out), err)
 		}
-		ruleOpts := withScopedRuleKeys(opts, meta, out)
+		ruleOpts := im.withScopedRuleKeys(opts, meta, out)
 		content, err := rulesDirFileContent(baseName, meta, body, ruleOpts)
 		if err != nil {
 			return fmt.Errorf("parse %s: %w", path, err)
@@ -182,7 +191,7 @@ func importRulesDirectoryWith(root, srcDir string, src config.Sources, opts rule
 			return nil
 		}
 		carried := importCarrying(append(slices.Clone(ruleContentKeys), ruleOpts.NativeKeys...))
-		if err := importWriteSpecMarkdownCarrying(out, []byte(content), 0o644, flattenedKindFields(kind), carried, nil); err != nil {
+		if err := im.importWriteSpecMarkdownCarrying(out, []byte(content), 0o644, flattenedKindFields(kind), carried, nil); err != nil {
 			return fmt.Errorf("write %s: %w", out, err)
 		}
 		if opts.Seen != nil {
@@ -224,11 +233,11 @@ func rulesDirFileContent(name string, meta map[string]any, body string, opts rul
 	var sb strings.Builder
 	sb.WriteString("---\nname: " + name + "\n")
 	if desc, ok := meta["description"].(string); ok && desc != "" {
-		sb.WriteString(yamlFrontmatterLine("description", desc))
+		sb.WriteString(textedit.YAMLFrontmatterLine("description", desc))
 	}
 	if _, nativeGlobs := native["globs"]; !nativeGlobs {
 		if globs := spec.JoinGlobs(meta["globs"]); !spec.IsCatchAllGlobs(globs) {
-			sb.WriteString(yamlFrontmatterLine("globs", globs))
+			sb.WriteString(textedit.YAMLFrontmatterLine("globs", globs))
 		}
 	}
 	if always, ok := meta["alwaysApply"].(bool); ok {
@@ -257,23 +266,24 @@ var ruleContentKeys = []string{"name", "description", "globs", "alwaysApply"}
 // withScopedRuleKeys adds to opts the keys the spec at dst sets under
 // x-<source> that the native file still holds, so they go back there:
 // the rule content keeps only rule fields, and would otherwise lose them.
-func withScopedRuleKeys(opts rulesDirImportOpts, meta map[string]any, dst string) rulesDirImportOpts {
-	if opts.NativeTarget != "" && opts.NativeTarget != importScopeTarget || importScopeTarget == "" {
+func (im importer) withScopedRuleKeys(opts rulesDirImportOpts, meta map[string]any, dst string) rulesDirImportOpts {
+	target := im.sourceScope().target
+	if target == "" || opts.NativeTarget != "" && opts.NativeTarget != target {
 		return opts
 	}
-	existing, err := readRegular(dst)
+	existing, err := im.readRegular(dst)
 	if err != nil {
 		return opts
 	}
 	have, _, _ := markdownSpecFrontmatter(existing)
-	custom, _ := have["x-"+importScopeTarget].(map[string]any)
+	custom, _ := have["x-"+target].(map[string]any)
 	keys := slices.Clone(opts.NativeKeys)
 	for _, k := range slices.Sorted(maps.Keys(custom)) {
 		if _, native := meta[k]; native && !slices.Contains(keys, k) && !slices.Contains(ruleContentKeys, k) {
 			keys = append(keys, k)
 		}
 	}
-	opts.NativeTarget, opts.NativeKeys = importScopeTarget, keys
+	opts.NativeTarget, opts.NativeKeys = target, keys
 	return opts
 }
 

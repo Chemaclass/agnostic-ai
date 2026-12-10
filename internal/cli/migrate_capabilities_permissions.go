@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // capabilitiesSettingsPermissionsMigration rewrites each settings
@@ -88,7 +89,7 @@ func planCapabilitiesSettingsPermissions(s migrationScope) ([]migrationChange, [
 			if rewrites[list] == nil {
 				continue
 			}
-			if after, err = rewriteYAMLSequenceItems(after, []string{"permissions", list}, rewrites[list]); err == nil {
+			if after, err = textedit.RewriteYAMLSequenceItems(after, []string{"permissions", list}, rewrites[list]); err == nil {
 				after, err = collapseWebPairs(after, []string{"permissions", list})
 			}
 			if err != nil {

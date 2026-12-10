@@ -2,11 +2,13 @@ package cli
 
 import (
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -24,7 +26,7 @@ func lintLinkedFiles(cfg *config.Config, targets []string, b spec.Bundle) []lint
 	var out []lintFinding
 	seen := map[string]bool{}
 	add := func(err error) {
-		refusal, ok := errors.AsType[*config.LinkRefusal](err)
+		refusal, ok := errors.AsType[*projectfs.LinkRefusal](err)
 		if !ok || refusal.Path == "" {
 			return
 		}
@@ -43,21 +45,21 @@ func lintLinkedFiles(cfg *config.Config, targets []string, b spec.Bundle) []lint
 	// The instructions files sync renders inline their `@path` lines for
 	// readers that cannot follow them, through sync's own reader.
 	if data, err := adapters.ReadInstructionsFile(".", adapters.AgnosticEntryPointPath); err == nil {
-		_, err = renderEntryPointFiles(cfg, b, targets, header.Strip(string(data)))
+		_, err = renderEntryPointFiles(cfg, b, targets, header.Strip(string(data)), adapters.DiscardNotes)
 		add(err)
 	}
 	builtin := adapters.Names()
 	for _, target := range targets {
 		// An external adapter is a program sync runs, not a reader of
 		// project files, so lint does not start it.
-		if !contains(builtin, target) {
+		if !slices.Contains(builtin, target) {
 			continue
 		}
 		adapter, err := adapters.Resolve(target)
 		if err != nil {
 			continue
 		}
-		_, err = captureAdapterFiles(adapters.NewSession(adapters.DiscardNotes), adapter, b, cfg)
+		_, err = captureAdapterFiles(newProjectSession(adapters.DiscardNotes), adapter, b, cfg)
 		add(err)
 	}
 	return out
@@ -65,6 +67,6 @@ func lintLinkedFiles(cfg *config.Config, targets []string, b spec.Bundle) []lint
 
 // linkRefused reports whether err is a read lintLinkedFiles reports.
 func linkRefused(err error) bool {
-	refusal, ok := errors.AsType[*config.LinkRefusal](err)
+	refusal, ok := errors.AsType[*projectfs.LinkRefusal](err)
 	return ok && refusal.Path != ""
 }

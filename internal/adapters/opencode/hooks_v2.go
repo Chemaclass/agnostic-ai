@@ -100,9 +100,9 @@ func emitV2Hook(sess *emit.Session, hook spec.Entry, dir string, dryRun bool) er
 	}
 	var rendered []v2Command
 	for _, command := range commands {
-		entry := v2Command{Command: emit.RewriteHookPath(command, target, hook.Meta)}
+		entry := v2Command{Command: sess.RewriteHookPath(command, target, hook.Meta)}
 		if literal {
-			entry.Command = emit.RewriteHookRoot(emit.RewriteHookDirectories(command, target, true), target, hook.Meta)
+			entry.Command = sess.RewriteHookRoot(emit.RewriteHookDirectories(command, target, true), target, hook.Meta)
 			args := emit.HookArgs(target, hook.Meta)
 			if args == nil {
 				args = []string{}

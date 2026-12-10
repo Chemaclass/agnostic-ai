@@ -16,7 +16,7 @@ func contextRuleOutputs(cfg *config.Config, b spec.Bundle, target string, startu
 	if err != nil {
 		return outputs, nil
 	}
-	full, err := captureEmit(adapter, b, cfg)
+	full, err := captureEmit(adapter, b, cfg, adapters.DiscardNotes)
 	if err != nil {
 		return nil, fmt.Errorf("%s rule outputs: %w", target, err)
 	}
@@ -26,7 +26,7 @@ func contextRuleOutputs(cfg *config.Config, b spec.Bundle, target string, startu
 			paths[filepath.ToSlash(f.Path)] = true
 		}
 	}
-	empty, err := captureEmit(adapter, spec.Bundle{}, cfg)
+	empty, err := captureEmit(adapter, spec.Bundle{}, cfg, adapters.DiscardNotes)
 	if err != nil {
 		return nil, fmt.Errorf("%s rule outputs: %w", target, err)
 	}
@@ -39,7 +39,7 @@ func contextRuleOutputs(cfg *config.Config, b spec.Bundle, target string, startu
 		if startup[source] {
 			continue
 		}
-		files, err := captureEmit(adapter, singleEntryBundle(rule), cfg)
+		files, err := captureEmit(adapter, singleEntryBundle(rule).WithSharedOnlyKindsFrom(b), cfg, adapters.DiscardNotes)
 		if err != nil {
 			return nil, fmt.Errorf("%s rule %s: %w", target, source, err)
 		}

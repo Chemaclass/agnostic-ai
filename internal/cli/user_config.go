@@ -14,6 +14,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/suggest"
 )
@@ -28,12 +29,12 @@ func userConfigPaths(source string) []string {
 // readUserConfig parses one home config by top-level key. A missing
 // file reads as empty.
 func readUserConfig(path string) (map[string]yaml.Node, error) {
-	data, err := config.ReadRegularFile(path, config.MaxFileBytes)
+	data, err := projectfs.ReadRegularFile(path, projectfs.MaxFileBytes)
 	if os.IsNotExist(err) {
 		return nil, nil
 	}
-	if config.NamesFile(err) {
-		return nil, config.ReadError(path, err)
+	if projectfs.NamesFile(err) {
+		return nil, projectfs.ReadError(path, err)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", path, err)
@@ -68,7 +69,7 @@ func loadUserTargets(source string, warn io.Writer) ([]string, error) {
 		}
 		if len(ignored) > 0 {
 			slices.Sort(ignored)
-			if _, err := fmt.Fprintf(warn, "warning: %s: user scope reads only targets, builtins, requires, lint, on-unsupported, models, approvals, conversations, and %s; ignoring %s\n", path, config.OutsideFoldersKey, strings.Join(ignored, ", ")); err != nil {
+			if _, err := fmt.Fprintf(warn, "warning: %s: user scope reads only targets, builtins, requires, lint, on-unsupported, models, approvals, conversations, and %s; ignoring %s\n", path, projectfs.OutsideFoldersKey, strings.Join(ignored, ", ")); err != nil {
 				return nil, fmt.Errorf("write user-level config warning: %w", err)
 			}
 		}
@@ -355,10 +356,10 @@ func ignoredUserSyncKeys(node yaml.Node) []string {
 	var ignored []string
 	for key, value := range sync {
 		switch {
-		case "sync."+key != config.OutsideFoldersKey:
+		case "sync."+key != projectfs.OutsideFoldersKey:
 			ignored = append(ignored, "sync."+key)
 		case value.Kind != yaml.SequenceNode:
-			ignored = append(ignored, config.OutsideFoldersKey+" (not a list)")
+			ignored = append(ignored, projectfs.OutsideFoldersKey+" (not a list)")
 		}
 	}
 	return ignored

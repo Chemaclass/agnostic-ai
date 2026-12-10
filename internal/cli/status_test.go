@@ -235,3 +235,7 @@ func TestFormatSpecCounts_UsesTheSingularForOne(t *testing.T) {
 		t.Errorf("formatSpecCounts = %q", got)
 	}
 }
+
+func gatherStatus(projectRoot string, outputs ...runOutput) (*statusResult, error) {
+	return gatherStatusWithRequirements(projectRoot, requirementOptions{}, outputs...)
+}

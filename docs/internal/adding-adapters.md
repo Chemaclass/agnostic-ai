@@ -50,6 +50,20 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 
 To write one file per rule instead of one combined document, replace `sess.MergedDocument` with `sess.RulesDirectory` (see Cursor / Cline / Windsurf). Both use `spec.Entry.Scope` to place folder-specific rules.
 
+### Optional adapter interfaces
+
+Implement an optional interface when the tool supports the feature it describes. The method signatures and defaults are in [`internal/adapters/optional.go`](../../internal/adapters/optional.go).
+
+| Concern | Interfaces |
+|---|---|
+| Entry points and rules | `alwaysOnRuler`, `entryPointPathDeclarer`, `entryPointRuleImporter`, `entryPointRuleInliner`, `entryPointRuleReader`, `fileImportReader`, `gitignoreHinter`, `nativeOverviewer`, `pathRuleEntryPointDeclarer`, `referenceFormDeclarer`, `rulesFileWriter`, `scopeCapabilityDeclarer`, `specVariablePathDeclarer` |
+| Skills and commands | `commandCoverage`, `CommandEmitter`, `commandNamespacer`, `ManualOnlySkillReader`, `skillNotesRenderer`, `SkillRenderer`, `skillRestrictionValidator`, `SkillSidecarRenderer`, `skillToolTranslator`, `skillValidator` |
+| Agents | `agentCapabilityTranslator`, `agentCoverage`, `AgentEffortSettings`, `AgentEmitter`, `agentWideningReporter`, `capabilityWidener`, `foreignClaudeModelDeclarer` |
+| MCP | `agentMCPInliner`, `CheckedUserMCPRenderer`, `mcpCommandListAccepter`, `mcpEnvRefDeclarer`, `mcpLaunchViewer`, `mcpReferenceRewriter`, `userArrayCanonicalizer`, `userMCPArrayIdentityValidator`, `UserMCPArrayRenderer`, `UserMCPRenderer`, `UserMCPTableRenderer` |
+| Hooks | `HookAccepter`, `HookEventSource`, `HookFileProvider`, `hookHandlerKeyDeclarer`, `HookMatcherCoverer`, `hookPathDeclarer`, `HookRunDocumentProvider`, `HookRunHandlerProvider`, `UserHookArrayRenderer`, `userHookPlatformRenderer` |
+| Settings and permissions | `claudeSyntaxDeclarer`, `permissionCapabilityTranslator`, `permissionContextTranslator`, `protectedPathsCoverage`, `SettingsEffortAccepter`, `SpecFileRenderer`, `specRefuser`, `toolCapabilityProvider` |
+| Memory | `NativeMemoryStorer`, `nativePersonalMemory`, `RepoMemoryFiler` |
+
 ## 2. Register
 
 `internal/adapters/adapter.go`:
@@ -64,7 +78,7 @@ var registry = map[string]Adapter{
 
 Add the target to `allTargets` in `internal/cli/init_interactive.go`. Include it in `DefaultTargets()` in `internal/config/config.go` only if its native restrictions need no explicit policy. Otherwise, keep it opt-in.
 
-- Add native per-kind defaults to `emit.TargetVarPaths` in `internal/adapters/internal/emit/var_tables.go`, plus `dirRelativeVars` when a `dir` override moves them. Use an empty entry when the target has no dedicated paths. `TestTargetVarPaths_CoverEveryRegisteredTarget` and the emission parity tests check this table.
+- Implement `SpecVariablePaths` for a target with native per-kind paths. The `Relative` map defines which paths move with a `dir` override. Run `UPDATE_GOLDEN=1 go test ./internal/adapters -run '^TestAdapterDeclarationSnapshot$'` after adding a target or changing its declarations.
 - If settings merge `x-<target>` fields, register the target in `settingsPassThroughTargets` in `internal/cli/unread_overlays.go`. `TestSettingsPassThroughTargets_MatchAdapters` checks this registration.
 
 ## 3. Document

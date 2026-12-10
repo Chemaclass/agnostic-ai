@@ -1,6 +1,52 @@
+// @ts-check
+
 // Lists for the companion preview, in the shape GET /api/inbox answers. Each
 // conversation was written some minutes before `now`; a test passes a fixed now
 // to the preview and fixes the page clock to the same time.
+
+/** @typedef {import('../../ui/src/contract').Conversation} Conversation */
+/** @typedef {NonNullable<Conversation['helpers']>[number]} ConversationHelper */
+/**
+ * The inbox preview also covers helper navigation and a finished helper from an older response.
+ * @typedef {Omit<ConversationHelper, 'state'> & {
+ *   state: ConversationHelper['state'] | 'finished',
+ *   reach?: 'pane' | 'rows' | 'nested' | 'codex-threads',
+ *   parentId?: string,
+ *   parentName?: string,
+ * }} PreviewHelper
+ */
+/**
+ * @typedef {{
+ *   id: string,
+ *   digest: string,
+ *   call: string,
+ *   input: {command?: string, file_path?: string, old?: string, new?: string, patch?: string, background?: boolean, timeout?: number},
+ *   cwd?: string,
+ *   expires: string,
+ * }} PendingRequest
+ */
+/**
+ * The Companion inbox adds helper navigation and pending approvals to its rows.
+ * @typedef {Omit<Conversation, 'helpers' | 'approvals'> & {
+ *   helpers?: PreviewHelper[],
+ *   approvals?: NonNullable<Conversation['approvals']> & {pending?: PendingRequest[]},
+ * }} InboxConversation
+ */
+/**
+ * @typedef {{
+ *   label: string,
+ *   conversations: (now: number) => InboxConversation[],
+ *   mailbox?: (now: number) => unknown,
+ *   mailboxClaims?: (now: number) => unknown,
+ *   [key: string]: unknown,
+ * }} PreviewFixture
+ */
+/**
+ * @typedef {Partial<Pick<Conversation, 'app' | 'folder' | 'branch' | 'deleteUnsupported' | 'reply' | 'parent' | 'pinnedAt' | 'cloudResumeCommand' | 'live'>> & {
+ *   minutesAgo?: number,
+ *   shared?: string,
+ * }} ConversationOptions
+ */
 
 const MINUTE = 60 * 1000
 const LONG_WORKING_FOLDER = '/Users/you/Code/search-index-with-background-tokenization-and-document-normalization-and-retry-handling'
@@ -11,7 +57,15 @@ const LIVE_STATES = new Set(['blocked', 'working'])
 /** The command that resumes a local chat, as internal/conversations writes it. */
 const RESUME = { claude: 'claude --resume', codex: 'codex resume', cursor: 'cursor-agent --resume' }
 
-/** How the server reopens a chat (internal/conversations, Route): a link for a cloud one, the running tab for a live one, a new tab otherwise. */
+/**
+ * How the server reopens a chat (internal/conversations, Route): a link for a cloud one, the running tab for a live one, a new tab otherwise.
+ * @param {keyof typeof RESUME} tool
+ * @param {Conversation['app']} app
+ * @param {string} id
+ * @param {string} folder
+ * @param {boolean} live
+ * @returns {Conversation['open']}
+ */
 function openOf(tool, app, id, folder, live) {
   if (app === 'cloud') {
     return tool === 'codex'
@@ -22,19 +76,33 @@ function openOf(tool, app, id, folder, live) {
   return live ? { kind: 'focus', label: 'Open in Terminal', command } : { kind: 'terminal', label: 'Resume in Terminal', command }
 }
 
+/**
+ * @param {number} now
+ * @param {keyof typeof RESUME} tool
+ * @param {string} id
+ * @param {string} title
+ * @param {NonNullable<Conversation['state']>} state
+ * @param {ConversationOptions} [options]
+ * @returns {import('../../ui/src/contract').Conversation}
+ */
 function conversation(now, tool, id, title, state, { folder = '/Users/you/Code/agnostic-ai', app = 'cli', minutesAgo = 5, branch = 'main', deleteUnsupported, reply, parent, pinnedAt, cloudResumeCommand, shared, live = LIVE_STATES.has(state) || shared !== undefined } = {}) {
   const cloud = app === 'cloud'
+  /** @type {Partial<Conversation>} */
+  const details = {}
+  if (deleteUnsupported) details.deleteUnsupported = deleteUnsupported
+  if (reply) details.reply = reply
+  if (parent) details.parent = parent
+  if (pinnedAt) details.pinnedAt = pinnedAt
+  if (live) details.live = true
+  if (state === 'completed') details.completedAt = new Date(now).toISOString()
+  // Like the server: a live Claude Code session in a terminal can be stopped.
+  if (live && tool === 'claude' && app === 'cli') {
+    details.stoppable = { pid: 4000 + id.length, procStart: 'Fri Nov 20 09:00:00 2026' }
+  }
+  if (shared) details.cloud = { id: shared, link: 'https://claude.ai/code/' + shared.replace(/^cse_/, 'session_') }
+  if (cloudResumeCommand) details.cloudResumeCommand = cloudResumeCommand
   return {
-    ...(deleteUnsupported ? { deleteUnsupported } : {}),
-    ...(reply ? { reply } : {}),
-    ...(parent ? { parent } : {}),
-    ...(pinnedAt ? { pinnedAt } : {}),
-    ...(live ? { live: true } : {}),
-    ...(state === 'completed' ? { completedAt: new Date(now).toISOString() } : {}),
-    // Like the server: a live Claude Code session in a terminal can be stopped.
-    ...(live && tool === 'claude' && app === 'cli' ? { stoppable: { pid: 4000 + id.length, procStart: 'Fri Nov 20 09:00:00 2026' } } : {}),
-    ...(shared ? { cloud: { id: shared, link: 'https://claude.ai/code/' + shared.replace(/^cse_/, 'session_') } } : {}),
-    ...(cloudResumeCommand ? { cloudResumeCommand } : {}),
+    ...details,
     tool,
     app,
     id,
@@ -47,6 +115,7 @@ function conversation(now, tool, id, title, state, { folder = '/Users/you/Code/a
   }
 }
 
+/** @param {number} now @returns {InboxConversation[]} */
 function mixed(now) {
   return [
     conversation(now, 'claude', 'waits-1', 'Approve the database migration', 'blocked', {
@@ -65,7 +134,11 @@ function mixed(now) {
   ]
 }
 
-/** Archived chats: Claude Code sessions that can be deleted, archived by hand or quiet for days, and others that cannot. */
+/**
+ * Archived chats: Claude Code sessions that can be deleted, archived by hand or quiet for days, and others that cannot.
+ * @param {number} now
+ * @returns {InboxConversation[]}
+ */
 function archived(now) {
   return [
     conversation(now, 'claude', 'active-3', 'Write the migration guide', 'active', { minutesAgo: 30 }),
@@ -82,7 +155,11 @@ function archived(now) {
   ]
 }
 
-/** A local session that Remote Control also shows on claude.ai, beside a plain cloud row and a plain local one. */
+/**
+ * A local session that Remote Control also shows on claude.ai, beside a plain cloud row and a plain local one.
+ * @param {number} now
+ * @returns {InboxConversation[]}
+ */
 function shared(now) {
   return [
     conversation(now, 'claude', 'rc-1', 'Review the payment retries', 'blocked', { minutesAgo: 3, shared: 'cse_rc1' }),
@@ -91,7 +168,11 @@ function shared(now) {
   ]
 }
 
-/** Four chats that need the person, three here and one in the cloud, two of them about the parser. */
+/**
+ * Four chats that need the person, three here and one in the cloud, two of them about the parser.
+ * @param {number} now
+ * @returns {InboxConversation[]}
+ */
 function needsYou(now) {
   return [
     conversation(now, 'claude', 'wait-2', 'Approve the schema change', 'blocked', { minutesAgo: 3, reply: 'Should I add the new column as nullable first?' }),
@@ -102,9 +183,12 @@ function needsYou(now) {
   ]
 }
 
+/** @type {NonNullable<Conversation['state']>[]} */
 const STATES = ['blocked', 'unread', 'working', 'active', 'active', 'completed', 'dormant']
+/** @type {(keyof typeof RESUME)[]} */
 const TOOLS = ['claude', 'codex', 'cursor']
 
+/** @param {number} now @returns {InboxConversation[]} */
 function many(now) {
   return Array.from({ length: 60 }, (_, at) =>
     conversation(now, TOOLS[at % TOOLS.length], 'many-' + at, `Conversation number ${at + 1}`, STATES[at % STATES.length], {
@@ -114,6 +198,7 @@ function many(now) {
   )
 }
 
+/** @param {number} now @returns {InboxConversation[]} */
 function longNames(now) {
   return [
     conversation(now, 'claude', 'long-1', 'Investigate why the nightly integration run fails only on the second Tuesday of each month when the cache is cold and the network is slow', 'blocked', {
@@ -124,6 +209,7 @@ function longNames(now) {
   ]
 }
 
+/** @param {number} now @returns {InboxConversation[]} */
 function duplicateProjects(now) {
   return [
     conversation(now, 'claude', 'api-1', 'Add rate limits', 'unread', { folder: '/Users/you/Code/shop/api' }),
@@ -135,8 +221,11 @@ function duplicateProjects(now) {
 /**
  * Conversations started from others: a child under its parent in Needs you and in Active, a waiting child
  * whose parent is in Active, a local child of a cloud parent, and a child whose parent is not in the list.
+ * @param {number} now
+ * @returns {InboxConversation[]}
  */
 function nested(now) {
+  /** @param {string} id @returns {NonNullable<Conversation['parent']>} */
   const from = (id) => ({ tool: 'claude', id })
   return [
     conversation(now, 'claude', 'nest-blocked', 'Check the docs links', 'blocked', { minutesAgo: 4, parent: from('nest-active') }),
@@ -153,9 +242,13 @@ function nested(now) {
 /**
  * Chats that wait on the person, as the server says what for: a command, an edit and an MCP tool to approve,
  * a question, and a Codex cloud thread whose approval names no call. Two have working subagents.
+ * @param {number} now
+ * @returns {InboxConversation[]}
  */
 function approvals(now) {
+  /** @type {(id: string, title: string, minutesAgo: number) => PreviewHelper} */
   const helper = (id, title, minutesAgo) => ({ tool: 'claude', id, title, kind: 'Explore', state: 'working', updatedAt: new Date(now - minutesAgo * MINUTE).toISOString() })
+  /** @type {(tool?: string, detail?: string) => Pick<Conversation, 'activity' | 'live' | 'waiting'>} */
   const permission = (tool, detail) => ({ activity: 'waiting', live: true, waiting: { for: 'permission', ...(tool ? { tool } : {}), ...(detail ? { detail } : {}) } })
   return [
     {
@@ -184,9 +277,12 @@ function approvals(now) {
 /**
  * Requests the approvals hook holds for the companion (issue #3906): a command and an edit to approve or deny, the
  * second with one more request behind it. Each names its folder; the command has a time limit.
+ * @param {number} now
+ * @returns {InboxConversation[]}
  */
 function companionApprove(now) {
   const expires = new Date(now + 5 * MINUTE).toISOString()
+  /** @type {(id: string, call: string, input: PendingRequest['input'], cwd: string) => PendingRequest} */
   const held = (id, call, input, cwd) => ({ id, digest: 'digest-' + id, call, input, cwd, expires })
   return [
     {
@@ -222,9 +318,13 @@ function companionApprove(now) {
  * Rows as the server shapes them while approvals answer prompts (issue #3700): a chat whose requests the hook
  * approved, so it works on with no row under Needs you, a request the gate left to the person with its rule, and a
  * tool approvals do not reach.
+ * @param {number} now
+ * @returns {InboxConversation[]}
  */
 function autoApprovals(now) {
+  /** @type {(detail: string, reason: string) => Pick<Conversation, 'activity' | 'live' | 'waiting' | 'approvals'>} */
   const permission = (detail, reason) => ({ activity: 'waiting', live: true, waiting: { for: 'permission', tool: 'Bash', detail }, approvals: { reason } })
+  /** @type {(minutesAgo: number, detail?: string) => import('../../ui/src/contract').ApprovedCall} */
   const approved = (minutesAgo, detail) => ({ time: new Date(now - minutesAgo * MINUTE).toISOString(), call: 'Bash', detail })
   return [
     {
@@ -241,7 +341,9 @@ function autoApprovals(now) {
   ]
 }
 
+/** @param {number} now @returns {InboxConversation[]} */
 function stuckShells(now) {
+  /** @type {(pid: number, minutes: number, command: string, processCount: number) => import('../../ui/src/contract').StuckShell} */
   const makeShell = (pid, minutes, command, processCount) => {
     const since = new Date(now - minutes * MINUTE).toISOString()
     return { pid, procStart: since, since, command, processCount }
@@ -267,9 +369,15 @@ function stuckShells(now) {
   ]
 }
 
-/** Every reason a row can sit under Needs you, and two shells whose commands share their first 250 characters. */
+/**
+ * Every reason a row can sit under Needs you, and two shells whose commands share their first 250 characters.
+ * @param {number} now
+ * @returns {InboxConversation[]}
+ */
 function needsReasons(now) {
+  /** @param {number} minutes */
   const since = (minutes) => new Date(now - minutes * MINUTE).toISOString()
+  /** @type {(pid: number, minutes: number, command: string, processCount?: number) => import('../../ui/src/contract').StuckShell} */
   const shellOf = (pid, minutes, command, processCount = 2) => ({ pid, procStart: since(minutes), since: since(minutes), command, processCount })
   const shared = 'npm run preview -- --watch src/reports --config preview.config.json --port-range 4300-4399 --open-browser false ' +
     '--log-level info --cache-dir .cache/preview --public-dir public --env-file .env.preview --strict-port false --clear-screen false --base /reports/'
@@ -310,10 +418,14 @@ function needsReasons(now) {
  * clipboard (the copied text; three lines when unset) and clipboardMarkdown (it came as HTML that goes as Markdown),
  * approvalsMode (the loosest approvals mode the home config sets, until Ask me).
  */
+/** @satisfies {NonNullable<Conversation['parent']>} */
 const MAILBOX_SOURCE = { tool: 'claude', id: '84fc6d21-820c-4c88-9729-ff8ee40de1f3' }
+/** @satisfies {NonNullable<Conversation['parent']>} */
 const MAILBOX_TARGET = { tool: 'codex', id: '0199a2b4-5c1e-7d30-9f2a-3b6c8d1e4f50' }
+/** @satisfies {NonNullable<Conversation['parent']>} */
 const MAILBOX_THIRD = { tool: 'codex', id: 'e50eac57-0dcd-4089-bd24-6c95d4171790' }
 
+/** @param {number} now @returns {InboxConversation[]} */
 function mailboxSessions(now) {
   return [
     conversation(now, MAILBOX_SOURCE.tool, MAILBOX_SOURCE.id, 'Review the parser', 'unread'),
@@ -330,6 +442,10 @@ const reviewRefs = {
   uncommitted: 2,
 }
 
+/**
+ * @param {number} now
+ * @param {{count: number, status: string, state: string, id: string}} thread
+ */
 function mailboxThread(now, { count, status, state, id }) {
   const at = new Date(now).toISOString()
   return {
@@ -343,11 +459,13 @@ function mailboxThread(now, { count, status, state, id }) {
 
 const CPU_USAGE = { cpuRefreshSeconds: 5, cpuTotalPercent: 620, cpuCores: 10 }
 
+/** @param {number} now @returns {InboxConversation[]} */
 function cpuSessions(now) {
   const workingSince = new Date(now - MINUTE).toISOString()
+  /** @type {(row: InboxConversation, cpuPercent: number, cpuAgentPercent: number) => InboxConversation} */
   const working = (row, cpuPercent, cpuAgentPercent) => ({ ...row, activity: 'working', workingSince, cpuPercent, cpuAgentPercent })
   return [
-    ...mixed(now).map(row => row.id === 'work-1' ? {
+    ...mixed(now).map(/** @returns {InboxConversation} */ row => row.id === 'work-1' ? {
       ...working(row, 180, 12),
       helpers: [{ tool: 'claude', id: 'cpu-helper', title: 'Find tokenizer call sites', state: 'working', updatedAt: row.updatedAt }],
     } : row),
@@ -356,6 +474,7 @@ function cpuSessions(now) {
   ]
 }
 
+/** @type {Record<string, PreviewFixture>} */
 export const FIXTURES = {
   mailbox: { label: 'Mailbox sessions', conversations: mailboxSessions, mailboxTypingRefused: true },
   'mailbox-handoff': {
@@ -480,6 +599,7 @@ export const FIXTURES = {
     label: 'Held, delivered, rejected and staged messages', conversations: mailboxSessions,
     mailbox: (now) => {
       const at = new Date(now).toISOString()
+      /** @type {(n: number, state: string, by: string, body: string) => unknown} */
       const message = (n, state, by, body) => ({
         n, type: 'question', from: { ...MAILBOX_SOURCE, by }, to: MAILBOX_TARGET, body, state, at,
         ...(state === 'held' ? {} : { queuedAt: at }), ...(state === 'delivered' ? { deliveredAt: at } : {}),
@@ -641,6 +761,7 @@ export const FIXTURES = {
   helpers: {
     label: 'Working subagents under their chat, Claude Code and Codex; a chat whose subagents all finished shows none',
     conversations: (now) => {
+      /** @type {(tool: PreviewHelper['tool'], id: string, title: string, minutesAgo: number, kind?: string, state?: PreviewHelper['state']) => PreviewHelper} */
       const helper = (tool, id, title, minutesAgo, kind, state = 'working') => ({ tool, id, title, ...(kind ? { kind } : {}), state, updatedAt: new Date(now - minutesAgo * MINUTE).toISOString() })
       return [
         {
@@ -668,6 +789,7 @@ export const FIXTURES = {
   'helper-waiting': {
     label: 'A subagent that ended its turn and waits on its own background shell, beside one that works',
     conversations: (now) => {
+      /** @type {(id: string, title: string, minutesAgo: number, state: PreviewHelper['state'], extra?: Pick<PreviewHelper, 'kind' | 'reply'>) => PreviewHelper} */
       const helper = (id, title, minutesAgo, state, extra = {}) => ({ tool: 'claude', id, title, state, updatedAt: new Date(now - minutesAgo * MINUTE).toISOString(), ...extra })
       return [
         {
@@ -691,6 +813,7 @@ export const FIXTURES = {
   'subagent-tree': {
     label: 'Teammates and subagents as a tree: a pane teammate, a teammate with three levels under it, and a lost parent',
     conversations: (now) => {
+      /** @type {(id: string, title: string, minutesAgo: number, extra?: Pick<PreviewHelper, 'kind' | 'reach' | 'parentId' | 'parentName'>) => PreviewHelper} */
       const helper = (id, title, minutesAgo, extra = {}) => ({ tool: 'claude', id, title, state: 'working', updatedAt: new Date(now - minutesAgo * MINUTE).toISOString(), ...extra })
       return [
         {
@@ -748,7 +871,7 @@ export const FIXTURES = {
   },
   'one-terminal': {
     label: 'One chat runs in a Ghostty tab, so pick mode starts on it',
-    conversations: (now) => mixed(now).map((row) => (row.id === 'active-2' ? { ...row, live: true, open: { ...row.open, kind: 'focus', label: 'Switch to Ghostty' } } : row)),
+    conversations: (now) => mixed(now).map(/** @returns {InboxConversation} */ (row) => (row.id === 'active-2' ? { ...row, live: true, open: { ...row.open, kind: 'focus', label: 'Switch to Ghostty' } } : row)),
   },
   'one-terminal-markdown': {
     label: 'A copied web page and one chat in a Ghostty tab, so the send shortcut sends Markdown straight there',
@@ -759,7 +882,7 @@ export const FIXTURES = {
   'two-terminals': {
     label: 'Two chats run in Ghostty tabs, so the send shortcut asks which',
     conversations: (now) =>
-      mixed(now).map((row) => (row.id === 'active-2' || row.id === 'work-1' ? { ...row, live: true, open: { ...row.open, kind: 'focus', label: 'Switch to Ghostty' } } : row)),
+      mixed(now).map(/** @returns {InboxConversation} */ (row) => (row.id === 'active-2' || row.id === 'work-1' ? { ...row, live: true, open: { ...row.open, kind: 'focus', label: 'Switch to Ghostty' } } : row)),
   },
   'empty-clipboard': { label: 'Nothing copied, so pick mode does not open', conversations: mixed, clipboard: '' },
   'markdown-clipboard': {
@@ -889,7 +1012,10 @@ export const FIXTURES = {
   },
 }
 
-/** A conversation that arrives while the list shows, for refresh tests. */
+/**
+ * A conversation that arrives while the list shows, for refresh tests.
+ * @param {number} now
+ */
 export function arrival(now) {
   return conversation(now, 'claude', 'arrived-1', 'Answer the review comments', 'unread', { minutesAgo: 0 })
 }

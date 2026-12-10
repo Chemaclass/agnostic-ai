@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/hookpaths"
 )
@@ -81,8 +82,8 @@ func removeHookWorktree(repo, allowedRoot, candidate string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("resolve allowed cleanup root: %w", err)
 	}
-	rel, err := filepath.Rel(root, candidate)
-	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	rel, below := filealias.PathBelow(root, candidate)
+	if !below || rel == "." {
 		return "", fmt.Errorf("%s: worktree must be below allowed cleanup root %s", candidate, root)
 	}
 	root, err = filepath.EvalSymlinks(root)
@@ -209,14 +210,10 @@ func sameWorktreePath(a, b string) bool {
 
 func worktreeGit(repo string, args ...string) ([]byte, error) {
 	cmd := exec.Command("git", gitquery.Args(append([]string{"-C", repo}, args...)...)...)
-	cmd.Env = worktreeGitEnvironment(os.Environ())
+	cmd.Env = gitquery.IsolatedEnv(os.Environ())
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return nil, fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
 	}
 	return out, nil
-}
-
-func worktreeGitEnvironment(environ []string) []string {
-	return gitquery.IsolatedEnv(environ)
 }

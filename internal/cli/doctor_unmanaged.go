@@ -139,7 +139,7 @@ var unmanagedScopedFiles = []struct{ nativeDir, file, target string }{
 // whose spec sync writes for it, to delete after the next sync: the tool
 // loads both, and a later spec edit reaches only the copy. Import never
 // removes a file it did not write.
-func noteImportedOnceDuplicates(root, target string, cfg *config.Config) {
+func noteImportedOnceDuplicates(root, target string, cfg *config.Config, out runOutput) {
 	for _, c := range unmanagedImportedOnce {
 		if c.target != target {
 			continue
@@ -158,7 +158,7 @@ func noteImportedOnceDuplicates(root, target string, cfg *config.Config) {
 			if err != nil {
 				rel = m
 			}
-			importRunOutput().summaryf("  ! delete %s after the next sync: sync writes it to %s, and %s loads both\n", filepath.ToSlash(rel), dest, c.tool)
+			out.Summaryf("  ! delete %s after the next sync: sync writes it to %s, and %s loads both\n", filepath.ToSlash(rel), dest, c.tool)
 		}
 	}
 }

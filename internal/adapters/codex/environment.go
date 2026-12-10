@@ -97,8 +97,7 @@ func emitEnvironment(sess *emit.Session, envs []spec.Entry, cfg *config.Config, 
 	return sess.WriteFile(path, emit.WithHeader(sb.String(), emit.FormatTOML), dryRun)
 }
 
-func mergeEnvironments(envs []spec.Entry, collectors ...*emit.Notes) environmentDoc {
-	notes := emit.FirstNotes(collectors)
+func mergeEnvironments(envs []spec.Entry, notes *emit.Notes) environmentDoc {
 	var doc environmentDoc
 	for _, e := range envs {
 		m := notes.ResolveMeta(e.Meta, target)
@@ -189,11 +188,10 @@ func commandInDir(cwd, command string) string {
 }
 
 // noteEnvironmentNoOps notes each environment field Codex has no place for.
-func noteEnvironmentNoOps(envs []spec.Entry, collectors ...*emit.Notes) {
-	notes := emit.FirstNotes(collectors)
-	notes.FieldNoOp(target, spec.KindEnvironment, "install", emit.EnvironmentsWithField(target, envs, "install"),
+func noteEnvironmentNoOps(envs []spec.Entry, notes *emit.Notes) {
+	notes.FieldNoOp(target, spec.KindEnvironment, "install", notes.EnvironmentsWithField(target, envs, "install"),
 		"Codex has no install step; put the commands in setup")
-	notes.FieldNoOp(target, spec.KindEnvironment, "terminals", emit.EnvironmentsWithField(target, envs, "terminals"),
+	notes.FieldNoOp(target, spec.KindEnvironment, "terminals", notes.EnvironmentsWithField(target, envs, "terminals"),
 		"Codex has no terminal list; use dev-commands for actions")
 
 	counts := map[string]int{}

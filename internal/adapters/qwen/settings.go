@@ -9,7 +9,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-var hookPaths = emit.DeclareHookPaths(target, emit.HookPaths{ProjectRootVariable: "QWEN_PROJECT_DIR"})
+var hookPaths = emit.HookPaths{
+	ProjectRootVariable: "QWEN_PROJECT_DIR",
+	CommandForm:         emit.HookCommandForm{HandlerListKey: "hooks"},
+}
 
 func (Adapter) HookPaths() emit.HookPaths { return hookPaths }
 
@@ -48,7 +51,7 @@ func emitSettings(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun 
 	if files[hooksPath] == nil {
 		files[hooksPath] = map[string]any{}
 	}
-	if block := buildHooks(hooks, sess.Notes()); len(block) > 0 {
+	if block := buildHooks(sess, hooks, sess.Notes()); len(block) > 0 {
 		files[hooksPath]["hooks"] = block
 	}
 	if native, ok := emit.SettingsCustomKeys(b.Settings, target)["hooks"]; ok {
@@ -82,7 +85,7 @@ func emitSettings(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun 
 		commands, _ := emit.HookSourceCommands(h, target)
 		for _, command := range commands {
 			source, _ := emit.SourceToolFromHookCommand(command)
-			if err := sess.MaterializeHookScript(emit.RewriteHookPath(command, target, h.Meta), target, source, dryRun); err != nil {
+			if err := sess.MaterializeHookScript(sess.RewriteHookPath(command, target, h.Meta), target, source, dryRun); err != nil {
 				return err
 			}
 		}
@@ -113,7 +116,7 @@ func mergeMCPExclusions(sess *emit.Session, keys map[string]any, path string, dr
 		return
 	}
 	existing, _ := sess.ExistingJSONObject(path, "mcp", dryRun)["excluded"].([]any)
-	merged, claims := emit.MergeOwnedLists(path, []string{"mcp"}, map[string][]any{"excluded": existing}, map[string][]any{"excluded": planned})
+	merged, claims := sess.MergeOwnedLists(path, []string{"mcp"}, map[string][]any{"excluded": existing}, map[string][]any{"excluded": planned})
 	switch {
 	case len(merged["excluded"]) == 0:
 		mcp["excluded"] = emit.RemoveJSONKey

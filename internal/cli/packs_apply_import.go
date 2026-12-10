@@ -10,9 +10,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/chemaclass/agnostic-ai/internal/filetxn"
 )
 
 type importAppliedPacks struct {
+	out     runOutput
 	project string
 	plan    packApplyPlan
 	records map[string]appliedPackSnapshot
@@ -73,7 +76,7 @@ func openImportAppliedPacks(project string) (*importAppliedPacks, error) {
 	}
 	return &importAppliedPacks{
 		project: base,
-		plan:    packApplyPlan{root: root, files: map[string]*builtinFileChange{}},
+		plan:    packApplyPlan{root: root, files: map[string]*filetxn.Change{}},
 		records: records,
 		names:   slices.Sorted(maps.Keys(records)),
 		noted:   map[string]bool{},
@@ -109,7 +112,7 @@ func (p *importAppliedPacks) note(name string) {
 	if strings.HasPrefix(name, "-") {
 		arg = "-- " + strings.Replace(arg, "./", "", 1)
 	}
-	importRunOutput().keptf("note: import skipped entries still owned by applied pack %q. Run `agnostic-ai packs apply --remove %s`, then `agnostic-ai packs add <source>` and `agnostic-ai sync`.\n", name, arg)
+	p.out.OrDefault(defaultOutput).Keptf("note: import skipped entries still owned by applied pack %q. Run `agnostic-ai packs apply --remove %s`, then `agnostic-ai packs add <source>` and `agnostic-ai sync`.\n", name, arg)
 }
 
 func skipAppliedPackMCPs(path, container string, data []byte) (map[string]bool, error) {
@@ -131,7 +134,7 @@ func skipAppliedPackMCPs(path, container string, data []byte) (map[string]bool, 
 			if err != nil {
 				return nil, err
 			}
-			if !bytes.Equal(file.before.data, data) {
+			if !bytes.Equal(file.Before.Data(), data) {
 				return nil, nil
 			}
 			owned, err := p.plan.ownsMCP(entry)
@@ -218,5 +221,5 @@ func (p *importAppliedPacks) ownsAsset(asset appliedPackAsset) (bool, error) {
 		return false, err
 	}
 	// The preview copy adds owner-write even to read-only pack assets.
-	return file.before.info != nil && packApplyModeEqual(mode, asset.Mode) && appliedPackHash(file.before.data) == asset.Hash, nil
+	return file.Before.Info() != nil && packApplyModeEqual(mode, asset.Mode) && appliedPackHash(file.Before.Data()) == asset.Hash, nil
 }

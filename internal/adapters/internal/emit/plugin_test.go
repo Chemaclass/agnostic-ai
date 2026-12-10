@@ -14,11 +14,10 @@ func TestWritePluginManifests_KeepsUnownedAcrossModes(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			testutil.TempCwd(t)
 			ResetCoverageNotes()
-			oldWarner, oldSum := Warner(), PriorOutputSum
+			oldWarner := Warner()
 			var notes strings.Builder
 			SetWarner(&notes)
-			PriorOutputSum = nil
-			t.Cleanup(func() { SetWarner(oldWarner); PriorOutputSum = oldSum; ResetCoverageNotes() })
+			t.Cleanup(func() { SetWarner(oldWarner); ResetCoverageNotes() })
 			root := ".agents/plugins/team"
 			path := filepath.Join(root, "plugin.json")
 			if err := os.MkdirAll(root, 0o755); err != nil {
@@ -70,15 +69,14 @@ func TestWritePluginManifests_UpdatesOwnedManifest(t *testing.T) {
 	if err := os.WriteFile(path, []byte(old), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	prev := PriorOutputSum
-	PriorOutputSum = func(p string) string {
+	sess := NewSession()
+	sess.SetPriorLedger(PriorLedgerFuncs{Sum: func(p string) string {
 		if p == path {
 			return ContentSum(old)
 		}
 		return ""
-	}
-	t.Cleanup(func() { PriorOutputSum = prev })
-	if err := WritePluginManifests(NewSession(), []string{root}, false); err != nil {
+	}})
+	if err := WritePluginManifests(sess, []string{root}, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(path)

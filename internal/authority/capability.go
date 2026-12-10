@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/chemaclass/agnostic-ai/internal/permrule"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -91,11 +92,12 @@ func parseNeutral(c string) capability {
 		server, tool, _ := strings.Cut(rest, "/")
 		return capability{kind: capMCP, server: server, tool: tool}
 	}
-	name, arg, scoped := strings.Cut(c, "(")
-	if !scoped {
+	rule, _ := permrule.Parse(c)
+	name := rule.Tool()
+	if !rule.Scoped() {
 		return capability{kind: name}
 	}
-	arg = strings.TrimSuffix(arg, ")")
+	arg := rule.Pattern()
 	switch name {
 	case capShell:
 		p := parseShellPattern(arg)

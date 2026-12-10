@@ -10,7 +10,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // parentMarker is the body line an extending spec uses to place the
@@ -24,6 +24,10 @@ const parentMarker = "::parent"
 // A skill keeps base's assets unless over ships assets of its own. Path
 // and Scope stay over's: they come from the file the author edits.
 func extendEntry(base, over Entry) Entry {
+	return extendEntryWithAccess(base, over, projectfs.Access{})
+}
+
+func extendEntryWithAccess(base, over Entry, files projectfs.Access) Entry {
 	out := over
 	shared := base
 	out.Base, out.LocalMeta = &shared, over.Meta
@@ -61,13 +65,13 @@ func extendEntry(base, over Entry) Entry {
 			out.Scope = out.ruleFolder
 		}
 	}
-	if over.Kind == KindSkill && !skillShipsAssets(over.Path) {
+	if over.Kind == KindSkill && !skillShipsAssets(over.Path, files) {
 		out.AssetDir = base.SkillAssetDir()
 		out.Assets = base.Assets
 		// The rule travels with the folder: a flat base has none, so the
 		// files stay the extending skill's own.
 		if out.AssetDir != "" {
-			out.readRoots = base.readRoots
+			out.assetPolicy = base.assetPolicy
 		}
 	}
 	return out
@@ -184,7 +188,7 @@ func expandParent(body, parent string) string {
 
 // skillShipsAssets reports whether a folder skill holds a regular file besides
 // its SKILL.md.
-func skillShipsAssets(path string) bool {
+func skillShipsAssets(path string, files projectfs.Access) bool {
 	if filepath.Base(path) != "SKILL.md" {
 		return false
 	}
@@ -196,7 +200,7 @@ func skillShipsAssets(path string) bool {
 		}
 		// A link is no asset of the skill's own, and the preview copy holds
 		// a plain file or folder where the project has one.
-		if p != root && config.ReadsAsLink(p) {
+		if p != root && files.ReadsAsLink(p) {
 			if d.IsDir() {
 				return fs.SkipDir
 			}

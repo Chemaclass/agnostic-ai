@@ -5,7 +5,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-var hookPaths = emit.DeclareHookPaths(target, emit.HookPaths{ProjectRootVariable: "GEMINI_PROJECT_DIR"})
+var hookPaths = emit.HookPaths{
+	ProjectRootVariable: "GEMINI_PROJECT_DIR",
+	CommandForm:         emit.HookCommandForm{HandlerListKey: "hooks"},
+}
 
 func (Adapter) HookPaths() emit.HookPaths { return hookPaths }
 
@@ -18,12 +21,12 @@ func (Adapter) HookEvents() []string {
 
 // Gemini discards definitions without a nested hooks array. Keep a command
 // list together so sequential execution applies to the whole group.
-func buildHooks(hooks []spec.Entry) map[string]any {
+func buildHooks(sess *emit.Session, hooks []spec.Entry) map[string]any {
 	byEvent := map[string][]map[string]any{}
 	for _, h := range hooks {
 		meta := emit.ResolveMeta(h.Meta, target)
 		event, _ := meta["event"].(string)
-		handlers := hookHandlers(h)
+		handlers := hookHandlersWithSession(sess, h)
 		if event == "" || len(handlers) == 0 {
 			continue
 		}
@@ -50,16 +53,20 @@ func buildHooks(hooks []spec.Entry) map[string]any {
 }
 
 func hookHandlers(h spec.Entry) []map[string]any {
+	return hookHandlersWithSession(nil, h)
+}
+
+func hookHandlersWithSession(sess *emit.Session, h spec.Entry) []map[string]any {
 	native, _ := h.Meta["x-gemini"].(map[string]any)
 	if raw, exists := native["hooks"]; exists {
-		return nativeHookHandlers(h, raw)
+		return nativeHookHandlers(sess, h, raw)
 	}
 	meta := emit.ResolveMeta(h.Meta, target)
 	var handlers []map[string]any
 	for _, command := range emit.HookCommands(meta["command"]) {
 		// No args field: the args fold into the command, quoted for bash,
 		// which PowerShell on Windows also reads for args without `'`.
-		handler := map[string]any{"type": "command", "command": emit.WrapPortableHook(h, target, emit.ShellHookCommand(command, target, meta))}
+		handler := map[string]any{"type": "command", "command": emit.WrapPortableHook(h, target, sess.ShellHookCommand(command, target, meta))}
 		if description, _ := meta["description"].(string); description != "" {
 			handler["description"] = description
 		}
@@ -78,10 +85,10 @@ func hookHandlers(h spec.Entry) []map[string]any {
 	return handlers
 }
 
-func nativeHookHandlers(h spec.Entry, raw any) []map[string]any {
+func nativeHookHandlers(sess *emit.Session, h spec.Entry, raw any) []map[string]any {
 	var handlers []map[string]any
 	for _, meta := range emit.HookCommandEntries(raw) {
-		handler := map[string]any{"type": "command", "command": emit.WrapPortableHook(h, target, emit.RewriteHookPath(meta["command"].(string), target, meta))}
+		handler := map[string]any{"type": "command", "command": emit.WrapPortableHook(h, target, sess.RewriteHookPath(meta["command"].(string), target, meta))}
 		for _, key := range []string{"name", "description", "timeout", "env"} {
 			if value, exists := meta[key]; exists {
 				handler[key] = value

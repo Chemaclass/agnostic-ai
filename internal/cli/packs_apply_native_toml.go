@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 func parsePackApplyTOML(data []byte) (map[string]any, error) {
@@ -23,7 +25,7 @@ func packApplyTOMLSpans(text string, entry packApplyMCP) ([]packApplyTOMLSpan, e
 		offset = len(text) - len(body)
 	}
 	lines := strings.SplitAfter(body, "\n")
-	headers, err := scanTOMLHeaders(lines)
+	headers, err := textedit.ScanTOMLHeaders(lines)
 	if err != nil {
 		return nil, err
 	}
@@ -35,24 +37,24 @@ func packApplyTOMLSpans(text string, entry packApplyMCP) ([]packApplyTOMLSpan, e
 	starts = append(starts, offset)
 	var spans []packApplyTOMLSpan
 	for i, header := range headers {
-		if len(header.key) < 2 || header.key[0] != entry.container || header.key[1] != entry.name {
+		if len(header.Key) < 2 || header.Key[0] != entry.container || header.Key[1] != entry.name {
 			continue
 		}
-		if header.array && len(header.key) == 2 {
+		if header.Array && len(header.Key) == 2 {
 			return nil, fmt.Errorf("MCP server %q is an array of tables", entry.name)
 		}
 		end := len(lines)
 		if i+1 < len(headers) {
-			end = headers[i+1].line
+			end = headers[i+1].Line
 		}
-		for end > header.line+1 {
+		for end > header.Line+1 {
 			tail := strings.TrimSpace(lines[end-1])
 			if tail != "" && !strings.HasPrefix(tail, "#") {
 				break
 			}
 			end--
 		}
-		span := packApplyTOMLSpan{start: starts[header.line], end: starts[end]}
+		span := packApplyTOMLSpan{start: starts[header.Line], end: starts[end]}
 		if len(spans) > 0 {
 			prior := &spans[len(spans)-1]
 			if strings.TrimSpace(text[prior.end:span.start]) == "" {

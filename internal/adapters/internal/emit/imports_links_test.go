@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -69,7 +69,7 @@ func TestApplyImportMode_InlineRefusesAnImportLinkedOutOfTheProject(t *testing.T
 			tc.make(t, root, secret)
 
 			got, err := ApplyImportMode("# Project\n\n@"+tc.ref+"\n", ImportModeInline)
-			if _, ok := errors.AsType[*config.LinkRefusal](err); !ok {
+			if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok {
 				t.Fatalf("want a link refusal, got %v\n%s", err, got)
 			}
 			if !strings.Contains(err.Error(), "refusing to read "+tc.ref) || strings.Contains(err.Error(), "changed while") {
@@ -92,7 +92,7 @@ func TestApplyImportMode_InlineRefusesALinkReachedByAnotherSpellingOfTheProject(
 	testutil.SymlinkOrSkip(t, filepath.Dir(secret), filepath.Join(root, "docs", "out"))
 
 	got, err := ApplyImportMode("@../PROJECT/docs/out/creds\n", ImportModeInline)
-	if _, ok := errors.AsType[*config.LinkRefusal](err); !ok {
+	if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok {
 		t.Fatalf("want a link refusal, got %v\n%s", err, got)
 	}
 }

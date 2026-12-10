@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/authority"
+	"github.com/chemaclass/agnostic-ai/internal/localhttp"
 )
 
 func TestEditBuiltinRoundTripKeepsUnrelatedBytes(t *testing.T) {
@@ -407,7 +407,7 @@ func TestEditInheritedFalseRemainsAfterSharedValueChanges(t *testing.T) {
 
 func TestEditUsesExplicitOuterOriginAllowance(t *testing.T) {
 	source := editHome(t)
-	h := authority.CORS(newEditHandler(source, true), "http://localhost:5173")
+	h := localhttp.CORS(newEditHandler(source, true), "http://localhost:5173")
 	w := postEdit(t, h, editBuiltinPath, `{"audience":"shared","name":"memory","enabled":true}`, func(r *http.Request) { r.Header.Set("Origin", "http://localhost:5173") })
 	if w.Code != http.StatusOK {
 		t.Fatalf("%d %s", w.Code, w.Body)

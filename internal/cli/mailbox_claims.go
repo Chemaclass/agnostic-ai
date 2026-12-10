@@ -74,7 +74,7 @@ func newMailboxReleaseCmd() *cobra.Command {
 // listed applies the companion's unknown-session rule to the sender:
 // it must be a local terminal session the conversation list shows.
 func (a mailboxAgent) listed(ctx context.Context) error {
-	if row, found := a.scanner.Find(ctx, a.me.Tool, a.me.ID, conversations.ScanOptions{}); !found || !canUseMailbox(row) {
+	if row, found := a.scanner.Find(ctx, a.me.Tool, a.me.ID, conversations.ScanOptions{}); !found || !mailbox.CanUse(row) {
 		return mailbox.NewRefusal("unknown-session")
 	}
 	return nil

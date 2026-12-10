@@ -20,8 +20,7 @@ import (
 // empty map when no spec contributes a value, so the caller can layer it
 // unconditionally. Claude-specific `outputs.claude.settings` config is
 // layered on top by the caller and therefore overrides these values.
-func buildSpecSettings(entries []spec.Entry, collectors ...*emit.Notes) map[string]any {
-	notes := emit.FirstNotes(collectors)
+func buildSpecSettings(entries []spec.Entry, notes *emit.Notes) map[string]any {
 	out := map[string]any{}
 	var permLayers []map[string]any
 	for _, e := range entries {

@@ -7,8 +7,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-
-	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 )
 
 // txEntry records the pre-write state of one file for transaction rollback.
@@ -66,7 +64,7 @@ func (s *Session) Rollback() error {
 	var links []txEntry
 	restoreLinks := func() {
 		for _, l := range links {
-			errs = append(errs, l.undo()...)
+			errs = append(errs, l.undo(s)...)
 		}
 		links = nil
 	}
@@ -78,15 +76,15 @@ func (s *Session) Rollback() error {
 		if slices.ContainsFunc(links, func(l txEntry) bool { return pathsOverlap(l.path, e.path) }) {
 			restoreLinks()
 		}
-		errs = append(errs, e.undo()...)
+		errs = append(errs, e.undo(s)...)
 	}
 	restoreLinks()
 	return errors.Join(errs...)
 }
 
 // undo puts back the state e recorded before a write or removal.
-func (e txEntry) undo() []error {
-	if err := RefuseRemoveOutsideCopy(e.path); err != nil {
+func (e txEntry) undo(s *Session) []error {
+	if err := s.refuseRemoveOutsideCopy(e.path); err != nil {
 		return []error{fmt.Errorf("rollback %s: %w", e.path, err)}
 	}
 	if e.content == nil && e.link == "" {
@@ -105,20 +103,20 @@ func (e txEntry) undo() []error {
 	// files written under it are undone by now, so prune the
 	// empty tree before the file comes back.
 	if info, err := os.Lstat(e.path); err == nil && info.IsDir() {
-		if err := removeEmptyDirs(e.path); err != nil {
+		if err := s.removeEmptyDirs(e.path); err != nil {
 			errs = append(errs, fmt.Errorf("rollback %s: %w", e.path, err))
 		}
 	}
 	// A sweep that removed the path may have pruned the folders it emptied.
-	if err := mkdirAll(filepath.Dir(e.path), dirPerm); err != nil {
+	if err := s.mkdirAll(filepath.Dir(e.path), dirPerm); err != nil {
 		errs = append(errs, fmt.Errorf("rollback %s: %w", e.path, err))
 	} else if e.link != "" {
 		if err := restoreLink(e.link, e.path); err != nil {
 			errs = append(errs, fmt.Errorf("rollback %s: %w", e.path, err))
 		}
-	} else if err := RefuseWriteOutsideCopy(e.path); err != nil {
+	} else if err := s.refuseWriteOutsideCopy(e.path); err != nil {
 		errs = append(errs, fmt.Errorf("rollback %s: %w", e.path, err))
-	} else if err := atomicfile.WritePreparedUnflushed(e.path, e.content, mode, true, preserveOutputOwner(e.prior)); err != nil {
+	} else if err := s.ProjectFileAccess().Writer.WritePreparedUnflushed(e.path, e.content, mode, true, preserveOutputOwner(e.prior)); err != nil {
 		errs = append(errs, fmt.Errorf("rollback %s: %w", e.path, err))
 	}
 	return errs

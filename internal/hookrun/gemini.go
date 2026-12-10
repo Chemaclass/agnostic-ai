@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/shellquote"
 )
@@ -115,4 +116,21 @@ func plainWord(s, extra string) bool {
 		}
 	}
 	return true
+}
+
+var geminiRules = targetRules{
+	name: "gemini",
+	payload: payloadRules{vocabulary: vocabulary{pre: "BeforeTool", post: "AfterTool", prompt: "BeforeAgent", sources: []string{"startup", "resume", "clear"}},
+		prepare: prepareGeminiPayload,
+		tools: payloadToolRules{
+			shellTool:  "run_shell_command",
+			shellReply: map[string]any{"llmContent": "", "returnDisplay": ""},
+			edit:       geminiEditPayload,
+			omitUseID:  true,
+		},
+		rawFields:   map[string]rawMatchField{"SessionStart": {name: "source", match: geminiSourceMatches}},
+		toolMatch:   geminiToolMatches,
+		trimMatcher: true},
+	runtime: runtimeRules{timeout: 60 * time.Second, argv: geminiArgv, decide: decideGemini, addsContext: geminiContext},
+	native:  nativeRules{timeoutUnit: time.Millisecond, checksEnv: true},
 }

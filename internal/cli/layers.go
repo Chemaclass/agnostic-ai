@@ -47,10 +47,14 @@ func defaultLayerSources() config.Sources {
 // high-precedence. Optional layers are skipped when their root does
 // not exist.
 func resolveLayers(projectRoot string, cfg *config.Config) ([]spec.Layer, error) {
+	return resolveLayersWithBuiltins(projectRoot, cfg, nil)
+}
+
+func resolveLayersWithBuiltins(projectRoot string, cfg *config.Config, resolver *builtinLayerResolver) ([]spec.Layer, error) {
 	// Only sync --scope user writes the approvals hooks, into user-level files:
 	// a committed project file must not hand them to a teammate.
 	names := slices.DeleteFunc(slices.Clone(cfg.Builtins), func(name string) bool { return name == config.ApprovalsBuiltin })
-	layers, err := resolveBuiltinLayers(names, projectRoot)
+	layers, err := resolver.resolve(names, projectRoot)
 	if err != nil {
 		return nil, err
 	}

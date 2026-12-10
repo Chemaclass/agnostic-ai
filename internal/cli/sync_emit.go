@@ -14,6 +14,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -134,7 +135,7 @@ func provenanceBatches(cfg *config.Config, targets []string) []provenanceBatch {
 // it, every target runs to completion and all errors ride along in the
 // results — the JSON path, which reports per-target errors rather than
 // aborting the whole sync. edits sets how each session treats a hand edit.
-func emitTargetsConcurrent(targets []string, b spec.Bundle, cfg *config.Config, dryRun, backup, gitignoreOn, failFast bool, jobs int, edits editGuard, winners map[string]string, collectors ...*adapters.Notes) ([]targetEmit, []*adapters.Session, error) {
+func emitTargetsConcurrent(targets []string, b spec.Bundle, cfg *config.Config, dryRun, backup, gitignoreOn, failFast bool, jobs int, edits editGuard, winners map[string]string, files projectfs.Access, notes *adapters.Notes) ([]targetEmit, []*adapters.Session, error) {
 	cfg = cfg.WithAdditionalTargets(targets...)
 	results := make([]targetEmit, len(targets))
 	sessions := make([]*adapters.Session, len(targets))
@@ -164,7 +165,7 @@ func emitTargetsConcurrent(targets []string, b spec.Bundle, cfg *config.Config, 
 				if failFast && ctx.Err() != nil {
 					return nil // group already failing; do not start new work
 				}
-				sess := adapters.NewSession(collectors...)
+				sess := newProjectSessionWithAccess(files, notes)
 				sess.SetProjectRoot(".")
 				sessions[idx] = sess
 				if backup {
@@ -238,7 +239,7 @@ func rollbackSessions(sessions []*adapters.Session) error {
 // sweep keeps every orphan its unchanged ledger still names, and the
 // ignores that list them.
 func undoSweep(sess *adapters.Session, prior []priorFile, err error) error {
-	if rbErr := errors.Join(sess.Rollback(), restoreFiles(prior)); rbErr != nil {
+	if rbErr := errors.Join(sess.Rollback(), restoreFilesWithAccess(prior, sess.ProjectFileAccess())); rbErr != nil {
 		fmt.Fprintf(os.Stderr, "! rollback: %v\n", rbErr)
 	}
 	return err

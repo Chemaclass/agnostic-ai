@@ -17,8 +17,12 @@ func HookEvents() []string {
 
 func (Adapter) HookEvents() []string { return HookEvents() }
 
+func settingsFilePath(cfg *config.Config) string {
+	return emit.OutputConfFile(cfg, target, emit.OutputSubDir(cfg, target, "settings.json", ".codebuddy/settings.json"))
+}
+
 func writeSettings(sess *emit.Session, hooks, settings []spec.Entry, cfg *config.Config, dryRun bool) error {
-	path := emit.OutputConfFile(cfg, target, emit.OutputSubDir(cfg, target, "settings.json", ".codebuddy/settings.json"))
+	path := settingsFilePath(cfg)
 	scripts := emit.OutputSubDir(cfg, target, "hooks", ".codebuddy/hooks")
 	if err := ValidateHooks(hooks, sess.Notes()); err != nil {
 		return err
@@ -73,7 +77,7 @@ func writeSettings(sess *emit.Session, hooks, settings []spec.Entry, cfg *config
 		if prompt := PromptHandler(h); prompt != nil {
 			handlers = append(handlers, prompt)
 		}
-		for _, c := range HookCommands(cfg, h) {
+		for _, c := range hookCommandsWithSession(sess, cfg, h) {
 			handler := map[string]any{"type": "command", "command": c.Command}
 			if c.Timeout > 0 {
 				handler["timeout"] = c.Timeout
@@ -123,7 +127,7 @@ func writeSettings(sess *emit.Session, hooks, settings []spec.Entry, cfg *config
 	for _, h := range hooks {
 		for _, command := range emit.HookCommands(emit.ResolveMeta(h.Meta, target)["command"]) {
 			source, _ := emit.SourceToolFromHookCommand(command)
-			if err := sess.MaterializeHookScript(emit.RewriteHookPath(command, target, h.Meta), target, source, dryRun); err != nil {
+			if err := sess.MaterializeHookScript(sess.RewriteHookPath(command, target, h.Meta), target, source, dryRun); err != nil {
 				return err
 			}
 		}
@@ -139,7 +143,7 @@ func hookList(v any) []any {
 
 func mergeManagedList(sess *emit.Session, path, parent, event string, groups []any, dryRun bool) any {
 	existing := sess.ExistingJSONObject(path, parent, dryRun)
-	prior := emit.PriorClaimedItems(path, []string{parent, event})
+	prior := sess.PriorClaimedItems(path, []string{parent, event})
 	kept := []any{}
 	for _, g := range hookList(existing[event]) {
 		raw, _ := json.Marshal(g)

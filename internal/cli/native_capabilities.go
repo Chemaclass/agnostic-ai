@@ -16,7 +16,7 @@ func registeredHookEventSets() map[string]map[string]struct{} {
 	out := map[string]map[string]struct{}{}
 	for _, target := range adapters.Names() {
 		adapter, _ := adapters.Get(target)
-		if source, ok := adapter.(interface{ HookEvents() []string }); ok {
+		if source, ok := adapter.(adapters.HookEventSource); ok {
 			out[target] = setOf(source.HookEvents()...)
 		}
 	}

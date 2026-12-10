@@ -105,18 +105,18 @@ func buildFactory(event, matcher, root string, in Input) (Payload, error) {
 		p.Trigger = "prompt"
 		doc["prompt"], doc["has_images"] = in.Prompt, false
 	case "SessionStart":
-		p.Trigger, p.Fires, err = firstMatch(matches, matcher, factorySources)
+		p.Trigger, p.Fires, err = firstMatch(Matches, matcher, factorySources)
 		doc["source"] = p.Trigger
 	default:
 		var input map[string]any
 		if in.Bash != "" {
 			p.Trigger = "Execute"
-			p.Fires, err = matches(matcher, p.Trigger)
+			p.Fires, err = Matches(matcher, p.Trigger)
 			input = map[string]any{"command": in.Bash}
 		} else {
-			p.Trigger, p.Fires, err = firstMatch(matches, matcher, []string{"Create", "Edit", "ApplyPatch"})
+			p.Trigger, p.Fires, err = firstMatch(Matches, matcher, []string{"Create", "Edit", "ApplyPatch"})
 			if err == nil && p.Fires && p.Trigger != "Create" {
-				return Payload{}, Unbuilt{"Factory documents no tool_input for its Edit and ApplyPatch tools; pass --payload <file>"}
+				return Payload{}, Unbuilt{Reason: "Factory documents no tool_input for its Edit and ApplyPatch tools; pass --payload <file>"}
 			}
 			input = map[string]any{"file_path": absPath(root, in.Edit), "content": ""}
 		}
@@ -342,4 +342,24 @@ func factoryAddsContext(event string, r Result) bool {
 		return r.Exit == 0 && slices.Contains(contextEvents, event) && strings.TrimSpace(r.Stdout) != ""
 	}
 	return false
+}
+
+var factoryRules = targetRules{
+	name:    "factory",
+	payload: payloadRules{build: buildFactory, rawFields: map[string]rawMatchField{"SessionStart": {name: "source"}}},
+	runtime: runtimeRules{timeout: factoryDefaultTimeout, argv: shArgv, decideHandler: decideFactory, addsContext: factoryAddsContext, adjust: adjustFactoryDecision},
+	native: nativeRules{
+		parseHooks:      topLevelNativeHooks,
+		checksOnFailure: true,
+		readsOnFailure:  true,
+		contract: assumedContract{
+			name:          "Factory",
+			docs:          factoryDocs,
+			cwdReason:     "Factory runs hooks from \"Droid's current working directory, which can differ from your repository root\"",
+			rootVar:       factoryRootVar,
+			windowsReason: "hook run does not implement Factory hook execution on Windows",
+			shellRefusal:  "hook run cannot simulate this Factory shell command; use a script path",
+			shellReason:   "Factory documents /bin/sh -c outside per-command sandboxing; hook run retains a limited shell simulation",
+		},
+	},
 }

@@ -8,7 +8,6 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -39,17 +38,17 @@ func decodeTopLevel(t *testing.T, body string) map[string]any {
 // says where they work instead (#1511).
 func TestEmit_CodexConfigSkipsKeysCodexIgnoresInProject(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	notes := adaptertest.SwapNoteWarner(t)
+	collector, notes := captureNotes()
 	cfg := &config.Config{Outputs: map[string]config.Output{target: {Config: &config.CodexConfig{
 		Model:          "gpt-5",
 		Notify:         []string{"python3", "/etc/codex/notify.py"},
 		Profiles:       map[string]config.CodexProfile{"oss": {Model: "gpt-oss-20b", ModelProvider: "ollama"}},
 		ModelProviders: map[string]config.CodexModelProvider{"ollama": {Name: "Ollama", BaseURL: "http://localhost:11434/v1"}},
 	}}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), spec.NewBundle(nil), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 
 	got := readFile(t, filepath.Join(dir, defaultConfigFile))
 	doc := decodeTopLevel(t, got)
@@ -79,12 +78,11 @@ func TestEmit_CodexConfigSkipsKeysCodexIgnoresInProject(t *testing.T) {
 // project config.toml is written.
 func TestEmit_CodexConfigWithOnlyIgnoredKeysWritesNoFile(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	adaptertest.SwapNoteWarner(t)
 	cfg := &config.Config{Outputs: map[string]config.Output{target: {Config: &config.CodexConfig{
 		Notify:   []string{"notify-send"},
 		Profiles: map[string]config.CodexProfile{"work": {Model: "o4-mini"}},
 	}}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.DiscardNotes), spec.NewBundle(nil), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, defaultConfigFile)); !os.IsNotExist(err) {
@@ -97,7 +95,7 @@ func TestEmit_CodexConfigWithOnlyIgnoredKeysWritesNoFile(t *testing.T) {
 // comments included, still does.
 func TestEmit_CodexOverlayDropsKeysCodexIgnoresInProject(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	notes := adaptertest.SwapNoteWarner(t)
+	collector, notes := captureNotes()
 	overlay := `# project defaults
 sandbox_mode = "workspace-write"
 profile = "work"
@@ -124,10 +122,10 @@ endpoint = "https://otel.example"
 notifications = true
 `
 	writeConfigOverlay(t, overlay)
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), spec.NewBundle(nil), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 
 	got := readFile(t, filepath.Join(dir, defaultConfigFile))
 	doc := decodeTopLevel(t, got)
@@ -161,9 +159,8 @@ notifications = true
 // filtered table is re-encoded instead.
 func TestEmit_CodexOverlayReencodesWhenLinesCannotBeCut(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	adaptertest.SwapNoteWarner(t)
 	writeConfigOverlay(t, "model = \"gpt-5\"\nnotify = [\"\"\"\n]\n\"\"\", \"b\"]\n")
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.DiscardNotes), spec.NewBundle(nil), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, defaultConfigFile))
@@ -180,9 +177,8 @@ func TestEmit_CodexOverlayReencodesWhenLinesCannotBeCut(t *testing.T) {
 // read, so no project config.toml is written.
 func TestEmit_CodexOverlayWithOnlyIgnoredKeysWritesNoFile(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	adaptertest.SwapNoteWarner(t)
 	writeConfigOverlay(t, "[profiles.review]\nmodel_reasoning_effort = \"xhigh\"\n")
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.DiscardNotes), spec.NewBundle(nil), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, defaultConfigFile)); !os.IsNotExist(err) {

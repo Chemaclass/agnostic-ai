@@ -141,7 +141,7 @@ func TestSync_FailedReconcileRestoresRemovedLink(t *testing.T) {
 	if err := os.Symlink(filepath.Join("..", "..", ".agents", "skills", "missing"), dangling); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeStateFile(".", 0, "", "", syncLedger{outputs: []string{stale, dangling}}); err != nil {
+	if err := writeStateFile(".", 0, syncLedger{outputs: []string{stale, dangling}}); err != nil {
 		t.Fatal(err)
 	}
 

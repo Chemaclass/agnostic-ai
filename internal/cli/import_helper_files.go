@@ -53,6 +53,10 @@ func helperOverlayPath(root, tool, basename string) string {
 // overlay when it was promoted to the shared `AGNOSTIC_AI.md` body
 // (project keeps its instructions nested, with no root CLAUDE.md).
 func captureHelperFiles(root, tool string, exclude ...string) ([]string, error) {
+	return importer{}.captureHelperFiles(root, tool, exclude...)
+}
+
+func (im importer) captureHelperFiles(root, tool string, exclude ...string) ([]string, error) {
 	skip := make(map[string]bool, len(exclude))
 	for _, name := range exclude {
 		skip[name] = true
@@ -73,7 +77,7 @@ func captureHelperFiles(root, tool string, exclude ...string) ([]string, error) 
 		if !info.Mode().IsRegular() {
 			continue
 		}
-		body, err := readEntryFile(root, src)
+		body, err := im.readEntryFile(root, src)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
@@ -81,10 +85,10 @@ func captureHelperFiles(root, tool string, exclude ...string) ([]string, error) 
 			return captured, fmt.Errorf("read %s: %w", src, err)
 		}
 		dst := helperOverlayPath(root, h.tool, h.basename)
-		if err := importMkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		if err := im.importMkdirAll(filepath.Dir(dst)); err != nil {
 			return captured, fmt.Errorf("mkdir %s: %w", filepath.Dir(dst), err)
 		}
-		if err := importWriteFile(dst, body, info.Mode().Perm()); err != nil {
+		if err := im.importWriteFile(dst, body, info.Mode().Perm()); err != nil {
 			return captured, fmt.Errorf("write %s: %w", dst, err)
 		}
 		captured = append(captured, h.basename)

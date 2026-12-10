@@ -23,19 +23,14 @@ func TestEmit_NotesUnscopedReviewsOnlyWhenRulesFileOwnsAgentsMD(t *testing.T) {
 	} {
 		t.Run(tc.rulesFile, func(t *testing.T) {
 			testutil.TempCwd(t)
-			emit.ResetCoverageNotes()
-			t.Cleanup(emit.ResetCoverageNotes)
-			buf := &strings.Builder{}
-			prev := emit.Warner()
-			emit.SetWarner(buf)
-			t.Cleanup(func() { emit.SetWarner(prev) })
+			collector, buf := captureNotes()
 
 			cfg := &config.Config{Targets: []string{"codex"}, Outputs: map[string]config.Output{"codex": {RulesFile: tc.rulesFile}}}
 			b := spec.NewBundle([]spec.Entry{{Kind: spec.KindReview, Name: "review", Body: "Check it."}})
-			if err := New().Emit(emit.NewSession(), b, cfg, false); err != nil {
+			if err := New().Emit(emit.NewSession(collector), b, cfg, false); err != nil {
 				t.Fatal(err)
 			}
-			emit.FlushCoverageNotes()
+			collector.FlushCoverageNotes()
 			if got := strings.Contains(buf.String(), "review"); got != tc.wantNote {
 				t.Errorf("note printed = %v, want %v:\n%s", got, tc.wantNote, buf.String())
 			}

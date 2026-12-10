@@ -34,44 +34,48 @@ const (
 // configured source directories. Every directory is read on its own, so
 // a project carrying both a subagent and a slash command imports both.
 func importFromGemini(root string, src config.Sources) error {
-	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.MCPs, src.Commands); err != nil {
+	return importer{}.importFromGemini(root, src)
+}
+
+func (im importer) importFromGemini(root string, src config.Sources) error {
+	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.MCPs, src.Commands); err != nil {
 		return err
 	}
-	rules, err := importGeminiRules(root, importSourcePath(root, src.Rules), src)
+	rules, err := im.importGeminiRules(root, im.importSourcePath(root, src.Rules), src)
 	if err != nil {
 		return err
 	}
-	agents, err := importGeminiAgents(root, importSourcePath(root, src.Agents))
+	agents, err := im.importGeminiAgents(root, im.importSourcePath(root, src.Agents))
 	if err != nil {
 		return err
 	}
-	commands, err := importGeminiCommands(root, importSourcePath(root, src.Commands))
+	commands, err := im.importGeminiCommands(root, im.importSourcePath(root, src.Commands))
 	if err != nil {
 		return err
 	}
-	skills, err := importSkillFolders(root, filepath.Join(root, ".gemini", "skills"), importSourcePath(root, src.Skills))
+	skills, err := im.importSkillFolders(root, filepath.Join(root, ".gemini", "skills"), im.importSourcePath(root, src.Skills))
 	if err != nil {
 		return err
 	}
-	mcps, hooks, err := importGeminiSettings(root, importSourcePath(root, src.MCPs), importSourcePath(root, src.Hooks))
+	mcps, hooks, err := im.importGeminiSettings(root, im.importSourcePath(root, src.MCPs), im.importSourcePath(root, src.Hooks))
 	if err != nil {
 		return err
 	}
-	if err := captureHookScripts(root, "gemini"); err != nil {
+	if err := im.captureHookScripts(root, "gemini"); err != nil {
 		return err
 	}
-	settings, err := importPortableSettings(root, geminiSettings, importSourcePath(root, src.Settings), portableSettingsShape{target: "gemini", nestedModel: true})
+	settings, err := im.importPortableSettings(root, geminiSettings, im.importSourcePath(root, src.Settings), portableSettingsShape{target: "gemini", nestedModel: true})
 	if err != nil {
 		return err
 	}
-	ignores, err := importIgnoreFile(root, "gemini", src)
+	ignores, err := im.importIgnoreFile(root, "gemini", src)
 	if err != nil {
 		return err
 	}
-	if _, err := mirrorMainFile(root, geminiMainFile); err != nil {
+	if _, err := im.mirrorMainFile(root, geminiMainFile); err != nil {
 		return err
 	}
-	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindMCP: mcps, spec.KindHook: hooks, spec.KindCommand: commands, spec.KindIgnore: ignores, spec.KindSettings: settings}, "")
+	im.printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindMCP: mcps, spec.KindHook: hooks, spec.KindCommand: commands, spec.KindIgnore: ignores, spec.KindSettings: settings}, "")
 	return nil
 }
 
@@ -79,8 +83,8 @@ func importFromGemini(root string, src config.Sources) error {
 // one rule per ## section into dstDir. Rules from <dir>/GEMINI.md
 // inherit `globs: <dir>/**`, mirroring the codex importer. Slug
 // collisions across files are deduplicated.
-func importGeminiRules(root, dstDir string, src config.Sources) (int, error) {
-	return importHierarchicalInstructionRules(root, dstDir, src, geminiMainFile)
+func (im importer) importGeminiRules(root, dstDir string, src config.Sources) (int, error) {
+	return im.importHierarchicalInstructionRules(root, dstDir, src, geminiMainFile)
 }
 
 // importGeminiAgents reads Gemini's native subagent directory,
@@ -90,22 +94,26 @@ func importGeminiRules(root, dstDir string, src config.Sources) (int, error) {
 // qoder agent readers handle their own native directories. A missing
 // directory imports nothing.
 func importGeminiAgents(root, dstDir string) (int, error) {
+	return importer{}.importGeminiAgents(root, dstDir)
+}
+
+func (im importer) importGeminiAgents(root, dstDir string) (int, error) {
 	src := filepath.Join(root, geminiAgentsDir)
 	if !dirExists(src) {
 		return 0, nil
 	}
-	return importFlatMarkdownFilesAt(src, dstDir, reconciledAllSpecFields, func(data []byte, dst string) ([]byte, error) {
-		data, err := importPortableAgentKey(data, dst, "gemini", "max_turns", "maxTurns", false)
+	return im.importFlatMarkdownFilesAt(src, dstDir, reconciledAllSpecFields, func(data []byte, dst string) ([]byte, error) {
+		data, err := im.importPortableAgentKey(data, dst, "gemini", "max_turns", "maxTurns", false)
 		if err != nil {
 			return nil, err
 		}
-		if data, err = importScopedRename(data, dst, "gemini", "mcp_servers", "mcpServers"); err != nil {
+		if data, err = im.importScopedRename(data, dst, "gemini", "mcp_servers", "mcpServers"); err != nil {
 			return nil, err
 		}
-		if data, err = importScopedTargetKeys(data, dst, "gemini"); err != nil {
+		if data, err = im.importScopedTargetKeys(data, dst, "gemini"); err != nil {
 			return nil, err
 		}
-		if specScopesKey(dst, "gemini", "tools") {
+		if im.specScopesKey(dst, "gemini", "tools") {
 			return data, nil
 		}
 		return importNativeAgentTools(data, "gemini", "tools")
@@ -129,7 +137,7 @@ func importGeminiAgents(root, dstDir string) (int, error) {
 // (local): Located in `<your-project-root>/.gemini/commands/`",
 // geminicli.com/docs/cli/custom-commands), so that is the kind the file
 // reads back as, and a re-sync writes it to the same path either way.
-func importGeminiCommands(root, dstDir string) (int, error) {
+func (im importer) importGeminiCommands(root, dstDir string) (int, error) {
 	src := filepath.Join(root, geminiCommandsDir)
 	count := 0
 	used := map[string]int{}
@@ -146,7 +154,7 @@ func importGeminiCommands(root, dstDir string) (int, error) {
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".toml") {
 			return nil
 		}
-		data, err := readRegular(full)
+		data, err := im.readRegular(full)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", full, err)
 		}
@@ -157,7 +165,7 @@ func importGeminiCommands(root, dstDir string) (int, error) {
 		desc, extra, body := parseGeminiCommandTOML(string(data))
 		name := strings.ReplaceAll(strings.TrimSuffix(filepath.ToSlash(rel), ".toml"), "/", ":")
 		out := filepath.Join(dstDir, dedupSlug(used, strings.ReplaceAll(name, ":", "-"))+".md")
-		if err := writeGeminiCommandMD(out, name, desc, extra, body); err != nil {
+		if err := im.writeGeminiCommandMD(out, name, desc, extra, body); err != nil {
 			return err
 		}
 		count++
@@ -205,9 +213,9 @@ func parseGeminiCommandTOML(s string) (description string, extra map[string]any,
 
 // writeGeminiCommandMD writes one command spec, with extra under
 // `x-gemini` so the keys reach the same TOML on sync.
-func writeGeminiCommandMD(path, name, description string, extra map[string]any, body string) error {
+func (im importer) writeGeminiCommandMD(path, name, description string, extra map[string]any, body string) error {
 	if len(extra) == 0 {
-		return writeAgentMD(path, name, description, body)
+		return im.writeAgentMD(path, name, description, body)
 	}
 	front := map[string]any{"name": name, "x-gemini": extra}
 	if description != "" {
@@ -218,7 +226,7 @@ func writeGeminiCommandMD(path, name, description string, extra map[string]any, 
 		return fmt.Errorf("render %s: %w", path, err)
 	}
 	doc := "---\n" + string(raw) + "---\n\n" + strings.TrimRight(body, "\n") + "\n"
-	if err := importWriteSpecMarkdown(path, []byte(doc), 0o644, slicedAgentFields); err != nil {
+	if err := im.importWriteSpecMarkdown(path, []byte(doc), 0o644, slicedAgentFields); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil
@@ -272,9 +280,9 @@ func extractTOMLMultiline(s, key string) string {
 // importGeminiSettings reads `.gemini/settings.json` and writes one
 // yaml per `mcpServers` entry and one yaml per `hooks.<event>` entry.
 // Returns (mcps, hooks, err).
-func importGeminiSettings(root, mcpDst, hooksDst string) (int, int, error) {
+func (im importer) importGeminiSettings(root, mcpDst, hooksDst string) (int, int, error) {
 	src := filepath.Join(root, geminiSettings)
-	doc, found, err := readNativeJSON[map[string]any](src, false)
+	doc, found, err := readNativeJSONWithImporter[map[string]any](im, src, false)
 	if err != nil || !found {
 		return 0, 0, err
 	}
@@ -292,16 +300,16 @@ func importGeminiSettings(root, mcpDst, hooksDst string) (int, int, error) {
 				clean[k] = sub
 			}
 		}
-		n, err := writeMCPYAMLs("gemini", clean, mcpDst)
+		n, err := im.writeMCPYAMLs("gemini", clean, mcpDst)
 		if err != nil {
 			return n, 0, err
 		}
-		reportMCPLiteralRefs(skipped)
+		reportMCPLiteralRefs(skipped, im.output())
 		mcps = n
 	}
 	hooks := 0
 	if hooksMap, ok := doc["hooks"].(map[string]any); ok {
-		n, err := writeGeminiHooks(hooksMap, hooksDst)
+		n, err := im.writeGeminiHooks(hooksMap, hooksDst)
 		if err != nil {
 			return mcps, n, err
 		}
@@ -351,7 +359,7 @@ func normalizeGeminiMCP(server map[string]any) {
 // writeGeminiHooks writes one yaml per `hooks.<event>[i]` entry into
 // dstDir. Filenames come from hookSpecName so the same hook lands at
 // the same path across re-imports.
-func writeGeminiHooks(hooks map[string]any, dstDir string) (int, error) {
+func (im importer) writeGeminiHooks(hooks map[string]any, dstDir string) (int, error) {
 	events := slices.Sorted(maps.Keys(hooks))
 	count := 0
 	usedNames := map[string]bool{}
@@ -376,7 +384,7 @@ func writeGeminiHooks(hooks map[string]any, dstDir string) (int, error) {
 			}
 			usedNames[name] = true
 			doc["name"] = name
-			if err := writeHookSpecFile(dstDir, name, doc); err != nil {
+			if err := im.writeHookSpecFile(dstDir, name, doc); err != nil {
 				return count, err
 			}
 			count++

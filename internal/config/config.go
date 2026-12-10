@@ -15,6 +15,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // OnUnsupportedModes are the values on-unsupported accepts.
@@ -39,15 +40,15 @@ var RulesModes = map[string]string{"claude": "import", "trae": "entry-point"}
 
 // File names recognized by Load.
 const (
-	ConfigFileName        = "agnostic-ai.yaml"
+	ConfigFileName        = projectfs.ConfigFileName
 	LegacyConfigFileName  = "agnostic.config.yaml"
-	LocalOverrideFileName = "agnostic-ai.local.yaml"
+	LocalOverrideFileName = projectfs.LocalOverrideFileName
 
 	// SourceBaseDir is the conventional parent directory for the project
 	// layer's source specs. When `sources:` (or any of its fields) is
 	// omitted, each kind defaults to `<SourceBaseDir>/<kind>` relative to
 	// the config file, e.g. `.agnostic-ai/agents`.
-	SourceBaseDir = ".agnostic-ai"
+	SourceBaseDir = projectfs.SourceBaseDir
 )
 
 // defaultSource returns the conventional project-layer source path for a
@@ -78,40 +79,6 @@ type Config struct {
 	Memory        MemoryConfig         `yaml:"memory,omitempty"         json:"memory,omitempty"`
 	Conversations ConversationsConfig  `yaml:"conversations,omitempty" json:"conversations,omitzero"`
 	Approvals     ApprovalsConfig      `yaml:"approvals,omitempty"      json:"approvals,omitzero"`
-
-	sharedOnly *sharedOnlyKinds
-}
-
-// sharedOnlyKinds is shared by pointer, so copies of a Config compute
-// the kinds once.
-type sharedOnlyKinds struct {
-	once    sync.Once
-	compute func() map[string][]string
-	kinds   map[string][]string
-}
-
-// SharedOnlyKinds returns the gitignore.commit kinds whose specs reach
-// target's outputs from the shared layers alone: the kinds committed for
-// it, plus any kind SetSharedOnlyKinds found writing into a committed
-// file.
-func (c *Config) SharedOnlyKinds(target string) []string {
-	if s := c.sharedOnly; s != nil {
-		s.once.Do(func() { s.kinds = s.compute() })
-		if kinds, ok := s.kinds[target]; ok {
-			return kinds
-		}
-	}
-	return c.Gitignore.CommitKinds(target)
-}
-
-// SetSharedOnlyKinds sets compute to find SharedOnlyKinds per target on
-// first use, since it renders every target. A nil compute clears it.
-func (c *Config) SetSharedOnlyKinds(compute func() map[string][]string) {
-	if compute == nil {
-		c.sharedOnly = nil
-		return
-	}
-	c.sharedOnly = &sharedOnlyKinds{compute: compute}
 }
 
 // VerifyConfig defines the external command that re-clears generated AI
@@ -578,6 +545,11 @@ func Load(root string) (*Config, error) {
 // load order (base first, local last). Callers that want to surface
 // which files were merged (e.g. `sync` summary) use this variant.
 func LoadWithSources(root string) (*Config, []string, error) {
+	return LoadWithAccess(root, projectfs.Access{})
+}
+
+// LoadWithAccess reports the config and its sources using the given project file access.
+func LoadWithAccess(root string, access projectfs.Access) (*Config, []string, error) {
 	basePath, legacy, err := ResolveConfigPath(root)
 	if err != nil {
 		return nil, nil, err
@@ -585,32 +557,37 @@ func LoadWithSources(root string) (*Config, []string, error) {
 	if legacy {
 		warnLegacyOnce(basePath)
 	}
-	files, err := readConfigFiles(root, basePath, filepath.Join(root, LocalOverrideFileName))
+	files, err := readConfigFiles(root, basePath, filepath.Join(root, LocalOverrideFileName), access)
 	if err != nil {
 		return nil, nil, err
 	}
-	return loadFiles(root, files)
+	return loadFiles(root, files, access)
 }
 
 // LoadPlanned returns what Load would return once base is root's
 // agnostic-ai.yaml, without writing it, so a command that starts a
 // project can refuse the personal config before its first write.
 func LoadPlanned(root string, base []byte) (*Config, error) {
+	return LoadPlannedWithAccess(root, base, projectfs.Access{})
+}
+
+// LoadPlannedWithAccess reads planned config using the given project file access.
+func LoadPlannedWithAccess(root string, base []byte, access projectfs.Access) (*Config, error) {
 	files := []*configFile{{path: filepath.Join(root, ConfigFileName), data: base}}
-	local, err := readPersonalConfigFile(root, filepath.Join(root, LocalOverrideFileName))
+	local, err := readPersonalConfigFile(root, filepath.Join(root, LocalOverrideFileName), access)
 	if err != nil {
 		return nil, err
 	}
 	if local != nil {
 		files = append(files, local)
 	}
-	cfg, _, err := loadFiles(root, files)
+	cfg, _, err := loadFiles(root, files, access)
 	return cfg, err
 }
 
 // loadFiles checks, merges and validates the config files of the project
 // at root, base first.
-func loadFiles(root string, files []*configFile) (*Config, []string, error) {
+func loadFiles(root string, files []*configFile, access projectfs.Access) (*Config, []string, error) {
 	var wrong []string
 	for _, f := range files {
 		wrong = append(wrong, typeErrors(f)...)
@@ -634,7 +611,7 @@ func loadFiles(root string, files []*configFile) (*Config, []string, error) {
 	}
 	cfg.applyDefaults()
 	cfg.Targets = withoutRepeats(cfg.Targets)
-	cfg.outputsIntoPreviewCopy(root)
+	cfg.outputsIntoPreviewCopy(root, access)
 
 	sources := make([]string, 0, len(files)+1)
 	for _, f := range files {
@@ -644,7 +621,7 @@ func loadFiles(root string, files []*configFile) (*Config, []string, error) {
 		return nil, nil, err
 	}
 	if len(files) == 1 {
-		inherited, err := inheritPersonalMemory(cfg, root)
+		inherited, err := inheritPersonalMemory(cfg, root, access.Git)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -741,6 +718,11 @@ func (c *Config) validate(root string, files []*configFile) error {
 // TeamBuiltins returns the built-ins the shared config in root turns
 // on, without agnostic-ai.local.yaml.
 func TeamBuiltins(root string) ([]string, error) {
+	return TeamBuiltinsWithAccess(root, projectfs.Access{})
+}
+
+// TeamBuiltinsWithAccess uses the given project access to read shared config.
+func TeamBuiltinsWithAccess(root string, files projectfs.Access) ([]string, error) {
 	path, _, err := ResolveConfigPath(root)
 	if err != nil {
 		return nil, err
@@ -748,7 +730,7 @@ func TeamBuiltins(root string) ([]string, error) {
 	var team struct {
 		Builtins []string `yaml:"builtins"`
 	}
-	data, err := ReadConfigFile(root, path)
+	data, err := ReadConfigFileWithAccess(root, path, files)
 	if err != nil {
 		return nil, err
 	}
@@ -794,13 +776,13 @@ type configFile struct {
 
 // readConfigFiles reads basePath and, when it exists, localPath, both
 // config files of the project at root.
-func readConfigFiles(root, basePath, localPath string) ([]*configFile, error) {
-	data, err := ReadConfigFile(root, basePath)
+func readConfigFiles(root, basePath, localPath string, access projectfs.Access) ([]*configFile, error) {
+	data, err := ReadConfigFileWithAccess(root, basePath, access)
 	if err != nil {
 		return nil, err
 	}
 	files := []*configFile{{path: basePath, data: data}}
-	local, err := readPersonalConfigFile(root, localPath)
+	local, err := readPersonalConfigFile(root, localPath, access)
 	if err != nil {
 		return nil, err
 	}
@@ -812,11 +794,11 @@ func readConfigFiles(root, basePath, localPath string) ([]*configFile, error) {
 
 // readPersonalConfigFile reads localPath, or returns nil when the
 // project has no personal config there.
-func readPersonalConfigFile(root, localPath string) (*configFile, error) {
-	if !PersonalConfigPresent(localPath) {
+func readPersonalConfigFile(root, localPath string, access projectfs.Access) (*configFile, error) {
+	if !PersonalConfigPresentWithAccess(localPath, access) {
 		return nil, nil
 	}
-	data, err := ReadConfigFile(root, localPath)
+	data, err := ReadConfigFileWithAccess(root, localPath, access)
 	if err != nil {
 		return nil, err
 	}
@@ -1101,7 +1083,12 @@ func deepMerge(dst, src map[string]any) {
 // error would quote. A link that leads outside root or into a Git folder
 // is refused before the file is parsed; a link inside root still reads.
 func ReadConfigFile(root, path string) ([]byte, error) {
-	data, err := ReadLinkedFile(path, root)
+	return ReadConfigFileWithAccess(root, path, projectfs.Access{})
+}
+
+// ReadConfigFileWithAccess applies the given project file access to the config read.
+func ReadConfigFileWithAccess(root, path string, access projectfs.Access) ([]byte, error) {
+	data, err := access.ReadLinkedFile(path, root)
 	if _, opening := errors.AsType[*fs.PathError](err); opening {
 		return nil, fmt.Errorf("read %s: %w", path, err)
 	}
@@ -1113,7 +1100,11 @@ func ReadConfigFile(root, path string) ([]byte, error) {
 // nothing that stands for a pipe or device, which the read refuses as
 // the real run refuses the project's file.
 func PersonalConfigPresent(path string) bool {
-	_, standIn := previewStandIn(path)
+	return PersonalConfigPresentWithAccess(path, projectfs.Access{})
+}
+
+func PersonalConfigPresentWithAccess(path string, access projectfs.Access) bool {
+	_, standIn := access.PreviewStandIn(path)
 	return fileExists(path) || standIn
 }
 
@@ -1166,6 +1157,13 @@ func configForDecode() *Config {
 		Version: SupportedVersion,
 		Targets: DefaultTargets(),
 	}
+}
+
+// NewWithDefaults constructs a project config for the selected targets.
+func NewWithDefaults(targets []string) *Config {
+	cfg := &Config{Version: SupportedVersion, Targets: targets}
+	cfg.applyDefaults()
+	return cfg
 }
 
 func (c *Config) applyDefaults() {

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/conversations"
+	"github.com/chemaclass/agnostic-ai/internal/localhttp"
 	"github.com/chemaclass/agnostic-ai/internal/mailbox"
 )
 
@@ -27,8 +28,6 @@ const (
 	mailboxApprovePath  = "/api/mailbox/approve"
 	mailboxQueuePath    = "/api/mailbox/queue"
 	mailboxSettingsPath = "/api/mailbox/settings"
-	// JSON escaping can grow a message well past the limit on its text.
-	maxMailboxRequestBytes = 64 << 10
 )
 
 func (h *conversationsHandler) mailboxStore() (mailbox.Store, bool) {
@@ -40,7 +39,7 @@ func (h *conversationsHandler) mailboxStore() (mailbox.Store, bool) {
 
 func mailboxOriginStatus(r *http.Request) int {
 	// A browser origin allowed to read other views cannot read local mail.
-	return requestOriginStatus(r.WithContext(context.Background()))
+	return localhttp.RequestOriginStatus(r.WithContext(context.Background()))
 }
 
 type mailboxAction func(http.ResponseWriter, *http.Request, mailbox.Store)
@@ -120,11 +119,11 @@ func (h *conversationsHandler) sendMailboxMessage(w http.ResponseWriter, r *http
 	}
 
 	var raw json.RawMessage
-	if err := decodeOneJSON(w, r, maxMailboxRequestBytes, &raw); err != nil {
+	if err := decodeOneJSON(w, r, mailbox.MaxRequestBytes, &raw); err != nil {
 		refuse(mailboxSendRequest{}, mailboxBodyRefusal(err))
 		return
 	}
-	fields := mailboxFields(raw)
+	fields := mailbox.Fields(raw)
 	if mailboxReviewEcho(fields) {
 		var audit struct {
 			From   conversations.Ref `json:"from"`
@@ -147,7 +146,7 @@ func (h *conversationsHandler) sendMailboxMessage(w http.ResponseWriter, r *http
 		refuse(req, refusal)
 		return
 	}
-	source, to, refusal := mailboxParticipants(ctx, h.scanner, h.scanOptions(""), req.From, req.To, req.Thread)
+	source, to, refusal := mailbox.Participants(ctx, h.scanner, h.scanOptions(""), req.From, req.To, req.Thread)
 	if refusal != nil {
 		refuse(req, refusal)
 		return
@@ -178,52 +177,15 @@ func (h *conversationsHandler) sendMailboxMessage(w http.ResponseWriter, r *http
 	writeEditJSON(w, http.StatusOK, receipt)
 }
 
-// mailboxParticipants is the unknown-session guard the server and the
-// command line share: both sessions must be local terminal sessions the
-// scanner lists. A bare target ID resolves to the one tool that has it.
-func mailboxParticipants(ctx context.Context, scanner *conversations.Scanner, opts conversations.ScanOptions, from, to conversations.Ref, thread string) (conversations.Conversation, conversations.Ref, *mailbox.Refusal) {
-	candidates := []conversations.Ref{to}
-	if to.Tool == "" {
-		candidates = []conversations.Ref{{Tool: conversations.ToolClaude, ID: to.ID}, {Tool: conversations.ToolCodex, ID: to.ID}}
-	}
-	found := scanner.FindRefs(ctx, opts, append(candidates, from)...)
-	source := found[from]
-	if !canUseMailbox(source) || thread == "" && source.Parent != nil {
-		return conversations.Conversation{}, conversations.Ref{}, mailbox.NewRefusal("unknown-session")
-	}
-	var destination conversations.Ref
-	for _, candidate := range candidates {
-		if !canUseMailbox(found[candidate]) {
-			continue
-		}
-		if destination.ID != "" {
-			refusal := mailbox.NewRefusal("unknown-session")
-			refusal.Reason = "Two local sessions use that ID."
-			refusal.Next = "Choose a session row to specify its tool."
-			return conversations.Conversation{}, conversations.Ref{}, refusal
-		}
-		destination = candidate
-	}
-	if destination.ID == "" {
-		return conversations.Conversation{}, conversations.Ref{}, mailbox.NewRefusal("unknown-session")
-	}
-	return source, destination, nil
-}
-
 // claimOwnerGone reports whether a claim's owner is known to be gone:
 // its row cannot use the mailbox, or a complete read of its tool did not
 // list its files. An owner whose store could not be read in full, or
 // whose files were listed without a row, is not gone.
 func claimOwnerGone(read conversations.RefsRead, owner conversations.Ref) bool {
 	if row, found := read.Rows[owner]; found {
-		return !canUseMailbox(row)
+		return !mailbox.CanUse(row)
 	}
 	return read.Complete[owner.Tool] && !read.Listed[owner]
-}
-
-func canUseMailbox(c conversations.Conversation) bool {
-	return (c.Tool == conversations.ToolClaude || c.Tool == conversations.ToolCodex) &&
-		c.App != conversations.AppCloud && c.App != conversations.AppChat && c.App != conversations.AppCowork
 }
 
 func (h *conversationsHandler) readMailboxThreads(w http.ResponseWriter, r *http.Request, store mailbox.Store) {
@@ -249,7 +211,7 @@ func (h *conversationsHandler) changeMailboxThread(w http.ResponseWriter, r *htt
 		Thread string `json:"thread"`
 		Action string `json:"action"`
 	}
-	if err := decodeOneJSON(w, r, maxMailboxRequestBytes, &req); err != nil {
+	if err := decodeOneJSON(w, r, mailbox.MaxRequestBytes, &req); err != nil {
 		writeMailboxError(w, mailboxBodyRefusal(err))
 		return
 	}
@@ -277,7 +239,7 @@ type mailboxStageReply struct {
 func (h *conversationsHandler) stageMailboxMessage(w http.ResponseWriter, r *http.Request, store mailbox.Store) {
 	ctx := r.Context()
 	var req mailboxStageRequest
-	if err := decodeOneJSON(w, r, maxMailboxRequestBytes, &req); err != nil {
+	if err := decodeOneJSON(w, r, mailbox.MaxRequestBytes, &req); err != nil {
 		writeMailboxError(w, mailboxBodyRefusal(err))
 		return
 	}
@@ -302,7 +264,7 @@ func (h *conversationsHandler) stageMailboxMessage(w http.ResponseWriter, r *htt
 	defer cancel()
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(h.openReplyWait))
 	recipient, found := h.scanner.Find(ctx, stage.To.Tool, stage.To.ID, h.scanOptions(""))
-	if !found || !canUseMailbox(recipient) || !recipient.Live {
+	if !found || !mailbox.CanUse(recipient) || !recipient.Live {
 		writeEditJSON(w, http.StatusOK, mailboxStageReply{Message: "The recipient has no live terminal here. Copy the message instead."})
 		return
 	}
@@ -371,7 +333,7 @@ func (h *conversationsHandler) addMailboxSummaries(mail mailboxSnapshot, view *c
 	}
 	page := make(map[conversations.Ref]int, len(view.Conversations))
 	for i, row := range view.Conversations {
-		if canUseMailbox(row) {
+		if mailbox.CanUse(row) {
 			page[conversations.Ref{Tool: row.Tool, ID: row.ID}] = i
 		}
 	}
@@ -437,7 +399,7 @@ func (h *conversationsHandler) addMailboxSummaries(mail mailboxSnapshot, view *c
 	for i := range view.Conversations {
 		for j := range view.Conversations[i].Threads {
 			summary := &view.Conversations[i].Threads[j]
-			if peer, found := peers[summary.With]; summary.WithTitle == "" && found && canUseMailbox(peer) {
+			if peer, found := peers[summary.With]; summary.WithTitle == "" && found && mailbox.CanUse(peer) {
 				summary.WithTitle = peer.Title
 			}
 			if waiting := summary.WaitingMessage; waiting != nil {

@@ -92,12 +92,10 @@ func TestEmit_SettingsMergesMemoryWithCustomAndNativeDirectories(t *testing.T) {
 			"includeDirectories": []any{"custom"}, "discoveryMaxDirs": 25,
 		}},
 	}}})
-	prior := emit.PriorMergedKeys
-	t.Cleanup(func() { emit.PriorMergedKeys = prior })
 	var claims []emit.MergedKey
-	emit.PriorMergedKeys = func(string) []emit.MergedKey { return claims }
 	for range 2 {
 		sess := emit.NewSession()
+		sess.SetPriorLedger(emit.PriorLedgerFuncs{Keys: func(string) []emit.MergedKey { return claims }})
 		sess.StartDetailedRecording()
 		if err := emitSettings(sess, b, cfg, nil, defaultSettingsFile, false); err != nil {
 			t.Fatal(err)

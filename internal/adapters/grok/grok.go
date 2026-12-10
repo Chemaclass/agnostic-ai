@@ -66,11 +66,11 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported, sess); err != nil {
 		return err
 	}
-	if err := validateBundle(b, sess.Notes()); err != nil {
+	if err := validateBundle(sess, b); err != nil {
 		return err
 	}
 	opts := rulesOpts(cfg)
-	if err := validateRulesVisible(b.Rules, cfg, opts); err != nil {
+	if err := validateRulesVisibleWithSession(sess, b.Rules, cfg, opts); err != nil {
 		return err
 	}
 	if err := sess.RulesDirectory(b, opts, dryRun); err != nil {
@@ -104,8 +104,8 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	}
 	return emitConfig(sess, nil, b.Settings, settingsPath, dryRun)
 }
-func validateBundle(b spec.Bundle, collectors ...*emit.Notes) error {
-	notes := emit.FirstNotes(collectors)
+func validateBundle(sess *emit.Session, b spec.Bundle) error {
+	notes := sess.Notes()
 	for _, group := range []struct {
 		kind    spec.Kind
 		entries []spec.Entry
@@ -127,7 +127,7 @@ func validateBundle(b spec.Bundle, collectors ...*emit.Notes) error {
 		}
 	}
 	for _, e := range b.Hooks {
-		if _, err := HookFileInto(notes, e); err != nil {
+		if _, err := hookFileWithSession(sess, notes, e); err != nil {
 			return err
 		}
 	}

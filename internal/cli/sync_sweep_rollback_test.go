@@ -19,7 +19,7 @@ func TestSync_FailedGitignoreWriteRestoresSweptOrphan(t *testing.T) {
 			const orphan = ".codex/skills/gone/SKILL.md"
 			const body = "---\nname: gone\n---\nold\n"
 			writeFile(t, orphan, body)
-			if err := writeStateFile(".", 0, "", "", syncLedger{outputs: []string{orphan}, sums: map[string]string{orphan: adapters.ContentSum(body)}}); err != nil {
+			if err := writeStateFile(".", 0, syncLedger{outputs: []string{orphan}, sums: map[string]string{orphan: adapters.ContentSum(body)}}); err != nil {
 				t.Fatal(err)
 			}
 			// A directory fails the write on every OS, even for root.

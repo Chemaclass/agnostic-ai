@@ -17,6 +17,8 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/filetxn"
 	"github.com/chemaclass/agnostic-ai/internal/gitexclude"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/overview"
@@ -337,11 +339,11 @@ func (h *editHandler) checkPersonalTarget(file string) error {
 	refuse := func(why string) error {
 		return fmt.Errorf("%s %s; local files must stay in %s", overviewDisplay(h.root, file), why, overviewDisplay(h.root, localRoot))
 	}
-	if _, inside := pathBelow(resolvedAbs(localRoot), target); !inside {
+	if _, inside := filealias.PathBelow(resolvedAbs(localRoot), target); !inside {
 		return refuse("resolves outside the local folder")
 	}
 	for _, path := range team {
-		if _, inside := pathBelow(resolvedAbs(path), target); inside {
+		if _, inside := filealias.PathBelow(resolvedAbs(path), target); inside {
 			return refuse("resolves to the " + h.level() + " source " + overviewDisplay(h.root, path))
 		}
 	}
@@ -384,20 +386,20 @@ func (h *editHandler) preparePersonalOutOfGit(file string) (func(bool) error, er
 		return nil, err
 	}
 	unlock := func() { guard.Release(); personalGitMu.Unlock() }
-	before, err := snapshotEditFile(ex.path)
+	before, err := filetxn.ReadSnapshot(ex.path, readRegular)
 	if err != nil {
 		unlock()
 		return nil, err
 	}
 	keepErr := h.keepPersonalOutOfGitLocked(file, guard)
-	after, err := snapshotEditFile(ex.path)
+	after, err := filetxn.ReadSnapshot(ex.path, readRegular)
 	if err != nil {
 		unlock()
 		return nil, err
 	}
 	finish := func(rollback bool) error {
 		defer unlock()
-		if !rollback || (before.info == nil) == (after.info == nil) && bytes.Equal(before.data, after.data) {
+		if !rollback || (before.Info() == nil) == (after.Info() == nil) && bytes.Equal(before.Data(), after.Data()) {
 			return nil
 		}
 		return fmt.Errorf("%s: kept the new Git exclusion to protect local files", ex.path)

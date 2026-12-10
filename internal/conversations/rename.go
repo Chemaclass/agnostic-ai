@@ -95,12 +95,12 @@ type RenameError struct {
 func (e *RenameError) Error() string {
 	text, known := renameReasonTexts[e.Reason]
 	if !known {
-		return toolLabels[e.Tool] + ": an unknown problem"
+		return e.Tool.Label() + ": an unknown problem"
 	}
 	if e.Reason == RenameNotSupported {
 		return fmt.Sprintf(text, e.Kind)
 	}
-	return fmt.Sprintf(text, toolLabels[e.Tool])
+	return fmt.Sprintf(text, e.Tool.Label())
 }
 
 func (e *RenameError) Unwrap() error { return e.Cause }
@@ -108,7 +108,7 @@ func (e *RenameError) Unwrap() error { return e.Cause }
 // Message says, for the person, why the name was not saved and what to
 // do. It never holds what the tool said.
 func (e *RenameError) Message() string {
-	tool := toolLabels[e.Tool]
+	tool := e.Tool.Label()
 	switch e.Reason {
 	case RenameNotSupported:
 		return fmt.Sprintf("Renaming %s is not supported yet. The name was not changed.", e.Kind)
@@ -235,7 +235,7 @@ func (r *Renamer) Rename(ctx context.Context, c Conversation, title string) erro
 			return r.chatGPT.SetTitle(ctx, c.ID, title)
 		}
 	}
-	return &RenameError{Tool: c.Tool, Reason: RenameNotSupported, Kind: fmt.Sprintf("%s %s conversations", toolLabels[c.Tool], c.App)}
+	return &RenameError{Tool: c.Tool, Reason: RenameNotSupported, Kind: fmt.Sprintf("%s %s conversations", c.Tool.Label(), c.App)}
 }
 
 // RenameReachesCloud reports whether Rename sends c's name to an online

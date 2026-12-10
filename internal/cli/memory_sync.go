@@ -12,13 +12,14 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // runMemorySeeds copies, for each seed an adapter queued this sync, the
 // source facts into its personal store when that store holds no Markdown
 // file yet, and notes the result.
 func runMemorySeeds(outputs ...runOutput) {
-	notes := selectOutput(outputs).notes
+	notes := selectOutput(outputs).Notes
 	for _, seed := range adapters.TakeMemorySeeds() {
 		if info, err := os.Stat(seed.From); err != nil || !info.IsDir() {
 			continue
@@ -51,7 +52,11 @@ func hasMarkdownFile(dir string) bool {
 }
 
 func preparePersonalMemorySync(root string, cfg *config.Config, outputs ...runOutput) {
-	notes := selectOutput(outputs).notes
+	preparePersonalMemorySyncWithAccess(root, cfg, projectfs.Access{}, outputs...)
+}
+
+func preparePersonalMemorySyncWithAccess(root string, cfg *config.Config, files projectfs.Access, outputs ...runOutput) {
+	notes := selectOutput(outputs).Notes
 	if !slices.Contains(cfg.Builtins, "memory") {
 		return
 	}
@@ -69,7 +74,8 @@ func preparePersonalMemorySync(root string, cfg *config.Config, outputs ...runOu
 			}
 		}
 	}
-	repo, err := adapters.PersonalMemoryDir(&config.Config{Memory: config.MemoryConfig{Personal: config.PersonalMemoryRepo}}, root)
+	sess := newProjectSessionWithAccess(files, adapters.DiscardNotes)
+	repo, err := sess.PersonalMemoryDir(&config.Config{Memory: config.MemoryConfig{Personal: config.PersonalMemoryRepo}}, root)
 	if err != nil {
 		return
 	}

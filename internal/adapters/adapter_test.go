@@ -111,6 +111,9 @@ func TestTargetQueries_LeaveModelAliasesOutOfSharedNotes(t *testing.T) {
 	}{
 		{"metadata", model, func() any { return ResolveMeta(entry.Meta, "codex")["model"] }},
 		{"settings", model, func() any { return SettingsModel([]spec.Entry{entry}, "codex") }},
+		{"target model map", false, func() any {
+			return TargetMapOmits(map[string]any{"model": map[string]any{"codex": "luna"}}, "model", "codex")
+		}},
 		{"hook", "echo ready", func() any { return TargetHook("codex", entry).Meta["command"] }},
 		{"hooks", "echo ready", func() any { return TargetHooks("codex", []spec.Entry{entry})[0].Meta["command"] }},
 	} {

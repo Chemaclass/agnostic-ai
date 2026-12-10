@@ -22,9 +22,7 @@ func TestPathRuleEntryPoint_UsesRegisteredAdapterDeclaration(t *testing.T) {
 		t.Errorf("default QWEN.md kept %d path rules, want 0", len(got))
 	}
 
-	original := registry[target]
-	registry[target] = declaringPathRuleAdapter{original}
-	t.Cleanup(func() { registry[target] = original })
+	registerTestDeclarations(t, declaringPathRuleAdapter{registry[target]})
 
 	if got := EntryPointRules(bundle, target, cfg).Rules; len(got) != 1 || got[0].Name != "react" {
 		t.Errorf("QWEN.md kept rules %v after the declaration changed, want react", got)

@@ -1,6 +1,6 @@
 // The Conversations page groups and nests rows by what needs attention.
 
-import { approvalParts, attentionKind, compactAge, groupOf, groupRows, HELPER_WAITING_LABEL, HELPERS_SHOWN, keyOf as conversationKey, listedHelpersOf, PLAIN_KINDS, runsOnOf, TOOL_LABELS } from '../../../companion/frontend/session-list.mjs'
+import { groupOf, groupRows, HELPER_WAITING_LABEL, HELPERS_SHOWN, keyOf as conversationKey, listedHelpersOf, needsReason, PLAIN_KINDS, quietAgeOf, runsOnOf, TOOL_LABELS } from '../../../companion/frontend/session-list.mjs'
 import type { GroupId, Placement, StateGroupId } from '../../../companion/frontend/session-list.mjs'
 import type { Conversation, ConversationActivity, ConversationApp, ConversationHelper, ConversationOpenReply, ConversationOpenRequest, ConversationProcessRef, ConversationRoute, ConversationSource, ConversationState, ConversationTool, ConversationsView, StuckShell, TokenCounts } from '../contract'
 import { plural } from './format'
@@ -298,15 +298,13 @@ export function liveBadge(conversation: Conversation, now: Date): LiveBadge | un
 function quietBadge(conversation: Conversation, now: Date): LiveBadge | undefined {
   const quiet = quietFor(conversation, now)
   if (!quiet) return undefined
-  const { count, unit } = quiet
-  if (count === 0) return { label: 'No activity', tone: 'approval', description: 'Open now: nothing written lately, so it may be waiting for you' }
-  return { label: `No activity for ${count}${unit[0]}`, tone: 'approval', description: `Open now: nothing written for ${plural(count, unit)}, so it may be waiting for you` }
+  const { count, unit, text: label } = quiet
+  if (count === 0) return { label, tone: 'approval', description: 'Open now: nothing written lately, so it may be waiting for you' }
+  return { label, tone: 'approval', description: `Open now: nothing written for ${plural(count, unit)}, so it may be waiting for you` }
 }
 
 function quietFor(conversation: Conversation, now: Date) {
-  const since = Date.parse(conversation.quietSince ?? '')
-  if (Number.isNaN(since)) return undefined
-  return compactAge(now.getTime() - since)
+  return quietAgeOf(conversation.quietSince, now.getTime())
 }
 
 const STATE_BADGES = {
@@ -444,42 +442,8 @@ export function conversationPlaceLabel(conversation: Conversation): string | und
 type ConversationRef = Pick<Conversation, 'tool' | 'id'>
 type ConversationName = (ref: ConversationRef) => string | undefined
 
-function claimConflictReason(conversation: Conversation, nameOf: ConversationName = () => undefined): string | undefined {
-  const conflicts = conversation.claimConflicts ?? []
-  if (conflicts.length === 0) return undefined
-  const [first] = conflicts
-  const name = (ref: ConversationRef) => nameOf(ref) || `${TOOL_LABELS[ref.tool]} session ${ref.id.slice(0, 8)}`
-  const self = conversationKey(conversation)
-  let text: string
-  if (`${first.requester.tool}:${first.requester.id}` !== self) text = `${name(first.requester)} wants ${first.path}, which this session claims`
-  else if (first.holder && `${first.holder.tool}:${first.holder.id}` !== self) text = `${first.path} is claimed by ${name(first.holder)}`
-  else if (first.sender) text = `${name(first.sender)} no longer holds ${first.path}`
-  else text = `No session holds ${first.path} any more`
-  return conflicts.length > 1 ? `${text}, and ${plural(conflicts.length - 1, 'more conflict')}` : text
-}
-
 export function needsYouReason(conversation: Conversation, now: Date, nameOf?: ConversationName): string | undefined {
-  switch (attentionKind(conversation)) {
-    case 'permission': {
-      const parts = approvalParts(conversation.waiting)
-      if (!parts || parts.kind === 'unknown') return 'Needs permission'
-      if (parts.kind === 'name') return `Approve ${parts.subject}`
-      return `${parts.verb ? `Approve ${parts.verb}` : 'Approve'} ${parts.subject}`
-    }
-    case 'conflict': return claimConflictReason(conversation, nameOf)
-    case 'reply': return conversation.withheld?.includes('reply') ? 'New reply, hidden because it may hold a password or key' : 'New reply'
-    case 'shell': {
-      const count = conversation.live ? conversation.stuckShells?.length ?? 0 : 0
-      return count > 1 ? `Waiting on ${count} shells still running` : count === 1 ? 'Waiting on a shell still running' : undefined
-    }
-    case 'question': return 'Asks you a question'
-    case 'waiting': {
-      const quiet = quietFor(conversation, now)
-      if (!quiet) return 'Waiting for you'
-      const { count, unit } = quiet
-      return count === 0 ? 'No activity' : `No activity for ${count}${unit[0]}`
-    }
-  }
+  return needsReason(conversation, now.getTime(), nameOf)?.text
 }
 
 /** The subagents a chat shows, those that work and those that wait on their own background work, newest first, and how many more a "Show N more" button hides: HELPERS_SHOWN at most, or every one once the person asked for all. */

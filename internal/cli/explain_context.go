@@ -12,6 +12,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 type contextSize struct {
@@ -267,13 +268,13 @@ func runExplainContext(cmd *cobra.Command, cfg *config.Config, b spec.Bundle, ta
 	out := cmd.OutOrStdout()
 	_, _ = fmt.Fprintf(out, "%s estimated context\n%s\n\nStartup: %d words, %d bytes\nFile scope (additional): %d words, %d bytes\nOn demand: %d words, %d bytes\n", target, report.Note, report.Startup.Words, report.Startup.Bytes, report.FileScope.Words, report.FileScope.Bytes, report.OnDemand.Words, report.OnDemand.Bytes)
 	if report.File != "" {
-		_, _ = fmt.Fprintf(out, "File: %s\n", printableArg(report.File))
+		_, _ = fmt.Fprintf(out, "File: %s\n", term.Printable(report.File))
 		if report.FileNote != "" {
-			_, _ = fmt.Fprintf(out, "note: %s\n", printableArg(report.FileNote))
+			_, _ = fmt.Fprintf(out, "note: %s\n", term.Printable(report.FileNote))
 		}
 	}
 	for _, c := range report.Contributions {
-		_, _ = fmt.Fprintf(out, "  [%s] %d words, %d bytes: %s (%s)\n", c.Load, c.Words, c.Bytes, printableArg(c.Source), c.Category)
+		_, _ = fmt.Fprintf(out, "  [%s] %d words, %d bytes: %s (%s)\n", c.Load, c.Words, c.Bytes, term.Printable(c.Source), c.Category)
 	}
 	if len(report.Opportunities) == 0 {
 		_, _ = fmt.Fprintln(out, "\nOpportunities: none found.")
@@ -281,7 +282,7 @@ func runExplainContext(cmd *cobra.Command, cfg *config.Config, b spec.Bundle, ta
 	}
 	_, _ = fmt.Fprintln(out, "\nOpportunities:")
 	for _, o := range report.Opportunities {
-		_, _ = fmt.Fprintf(out, "  [%s] duplicate passage, %d copies of %d words, %d bytes, could drop %d words, %d bytes: %s\n", o.Load, o.Copies, o.Size.Words, o.Size.Bytes, o.Reduction.Words, o.Reduction.Bytes, printableArg(opportunitySources(o)))
+		_, _ = fmt.Fprintf(out, "  [%s] duplicate passage, %d copies of %d words, %d bytes, could drop %d words, %d bytes: %s\n", o.Load, o.Copies, o.Size.Words, o.Size.Bytes, o.Reduction.Words, o.Reduction.Bytes, term.Printable(opportunitySources(o)))
 		_, _ = fmt.Fprintf(out, "    %s\n    %s\n", strings.ReplaceAll(o.Passage, "\n", "\n    "), o.Suggestion)
 	}
 	return nil

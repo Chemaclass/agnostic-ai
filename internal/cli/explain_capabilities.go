@@ -9,6 +9,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 type explainCapability struct {
@@ -100,12 +101,12 @@ func printExplainCapabilities(out io.Writer, capabilities []explainCapability) {
 				native = "unsupported"
 			}
 		}
-		_, _ = fmt.Fprintf(out, "  [%s] %s: %s → %s\n", capability.Target, capability.Field, printableArg(capability.Capability), printableArg(native))
+		_, _ = fmt.Fprintf(out, "  [%s] %s: %s → %s\n", capability.Target, capability.Field, term.Printable(capability.Capability), term.Printable(native))
 		if capability.Override != "" {
-			_, _ = fmt.Fprintf(out, "    override: %s\n", printableArg(capability.Override))
+			_, _ = fmt.Fprintf(out, "    override: %s\n", term.Printable(capability.Override))
 		}
 		for _, widening := range capability.Widening {
-			_, _ = fmt.Fprintf(out, "    widening: %s\n", printableArg(widening))
+			_, _ = fmt.Fprintf(out, "    widening: %s\n", term.Printable(widening))
 		}
 	}
 }

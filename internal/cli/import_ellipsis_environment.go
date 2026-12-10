@@ -63,21 +63,21 @@ type ellipsisEnvironmentImport struct {
 // schema does not list, is left as written with a note, because sync would
 // drop what the specs cannot hold. A file with the provenance header
 // imports nothing, since its specs are the source.
-func importEllipsisEnvironment(root string, src config.Sources, cfg *config.Config, plan ellipsisEnvironmentPlan) error {
+func (im importer) importEllipsisEnvironment(root string, src config.Sources, cfg *config.Config, plan ellipsisEnvironmentPlan) error {
 	if plan.leave != "" {
-		importRunOutput().summaryf("%s", plan.leave)
+		im.output().Summaryf("%s", plan.leave)
 		return nil
 	}
 	if plan.imported == nil {
 		return nil
 	}
 	rel, imported := plan.rel, plan.imported
-	if err := mkdirAllSources(root, src.Environments, src.Settings, src.MCPs); err != nil {
+	if err := im.mkdirAllSources(root, src.Environments, src.Settings, src.MCPs); err != nil {
 		return err
 	}
 	envs, mcps := 0, 0
 	if imported.install != "" || imported.setup != "" {
-		wrote, err := writeEllipsisEnvironmentSpec(importSourcePath(root, src.Environments), imported)
+		wrote, err := im.writeEllipsisEnvironmentSpec(im.importSourcePath(root, src.Environments), imported)
 		if err != nil {
 			return err
 		}
@@ -87,25 +87,25 @@ func importEllipsisEnvironment(root string, src config.Sources, cfg *config.Conf
 	if err != nil {
 		return fmt.Errorf("marshal settings from %s: %w", rel, err)
 	}
-	dst := filepath.Join(importSourcePath(root, src.Settings), "ellipsis-environment.yaml")
-	if err := importWriteFile(dst, raw, 0o644); err != nil {
+	dst := filepath.Join(im.importSourcePath(root, src.Settings), "ellipsis-environment.yaml")
+	if err := im.importWriteFile(dst, raw, 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", dst, err)
 	}
 	settings := 1
 	if len(imported.servers) > 0 {
-		mcps, err = writeEllipsisMCPSpecs(imported.servers, importSourcePath(root, src.MCPs))
+		mcps, err = im.writeEllipsisMCPSpecs(imported.servers, im.importSourcePath(root, src.MCPs))
 		if err != nil {
 			return err
 		}
 	}
 	if name, _ := imported.block["name"].(string); name != "" && !pathIsConfigured(cfg) && path.Base(rel) != name+".yaml" {
-		importRunOutput().summaryf("  ! sync writes this environment to %s/%s.yaml; delete %s after import, or set outputs.ellipsis.environment-file to it, so Ellipsis does not see two files named %s\n",
+		im.output().Summaryf("  ! sync writes this environment to %s/%s.yaml; delete %s after import, or set outputs.ellipsis.environment-file to it, so Ellipsis does not see two files named %s\n",
 			ellipsisEnvironmentDir, name, rel, name)
 	}
 	// The review import above already ended with a summary, so this one
 	// speaks only when the environment file held something.
 	if envs+settings+mcps > 0 {
-		printImportSummary(importKindCounts{spec.KindEnvironment: envs, spec.KindSettings: settings, spec.KindMCP: mcps}, "")
+		im.printImportSummary(importKindCounts{spec.KindEnvironment: envs, spec.KindSettings: settings, spec.KindMCP: mcps}, "")
 	}
 	return nil
 }
@@ -120,8 +120,8 @@ type ellipsisEnvironmentPlan struct {
 
 // planEllipsisEnvironment reads the hand-written environment file before
 // anything is written, so the review import knows whether it selects one.
-func planEllipsisEnvironment(root string, cfg *config.Config) (ellipsisEnvironmentPlan, error) {
-	candidates, err := ellipsisEnvironmentFiles(root, cfg)
+func (im importer) planEllipsisEnvironment(root string, cfg *config.Config) (ellipsisEnvironmentPlan, error) {
+	candidates, err := im.ellipsisEnvironmentFiles(root, cfg)
 	if err != nil {
 		return ellipsisEnvironmentPlan{}, err
 	}
@@ -159,7 +159,7 @@ type nativeEllipsisEnvironment struct {
 // ellipsisEnvironmentFiles returns the hand-written environment files:
 // the configured one, or every YAML file in the environments folder. A
 // file sync wrote, or one of another kind, is not a candidate.
-func ellipsisEnvironmentFiles(root string, cfg *config.Config) ([]nativeEllipsisEnvironment, error) {
+func (im importer) ellipsisEnvironmentFiles(root string, cfg *config.Config) ([]nativeEllipsisEnvironment, error) {
 	var rels []string
 	if o, ok := cfg.Outputs["ellipsis"]; ok && o.EnvironmentFile != "" {
 		rels = []string{filepath.ToSlash(o.EnvironmentFile)}
@@ -181,7 +181,7 @@ func ellipsisEnvironmentFiles(root string, cfg *config.Config) ([]nativeEllipsis
 	slices.Sort(rels)
 	var out []nativeEllipsisEnvironment
 	for _, rel := range rels {
-		data, err := readRegular(filepath.Join(root, filepath.FromSlash(rel)))
+		data, err := im.readRegular(filepath.Join(root, filepath.FromSlash(rel)))
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
@@ -204,7 +204,7 @@ func ellipsisEnvironmentFiles(root string, cfg *config.Config) ([]nativeEllipsis
 	return out, nil
 }
 
-func writeEllipsisEnvironmentSpec(dir string, imported *ellipsisEnvironmentImport) (int, error) {
+func (im importer) writeEllipsisEnvironmentSpec(dir string, imported *ellipsisEnvironmentImport) (int, error) {
 	spec := yaml.Node{Kind: yaml.MappingNode}
 	addYAMLField(&spec, "name", ellipsisEnvironmentSpecName)
 	addYAMLField(&spec, "targets", importedTargetsNode("ellipsis"))
@@ -218,11 +218,11 @@ func writeEllipsisEnvironmentSpec(dir string, imported *ellipsisEnvironmentImpor
 	if err != nil {
 		return 0, fmt.Errorf("marshal environment spec: %w", err)
 	}
-	if err := importMkdirAll(dir, 0o755); err != nil {
+	if err := im.importMkdirAll(dir); err != nil {
 		return 0, fmt.Errorf("mkdir %s: %w", dir, err)
 	}
 	out := filepath.Join(dir, ellipsisEnvironmentSpecName+".yaml")
-	if err := importWriteFile(out, raw, 0o644); err != nil {
+	if err := im.importWriteFile(out, raw, 0o644); err != nil {
 		return 0, fmt.Errorf("write %s: %w", out, err)
 	}
 	return 1, nil
@@ -503,7 +503,7 @@ func ellipsisLaunchCredential(servers map[string]any) string {
 // plain setting stays as written and is marked `!literal`, because Ellipsis
 // reads every `${NAME}` as a stored secret and "a missing secret fails the
 // session".
-func writeEllipsisMCPSpecs(servers map[string]any, dstDir string) (int, error) {
+func (im importer) writeEllipsisMCPSpecs(servers map[string]any, dstDir string) (int, error) {
 	for _, raw := range servers {
 		if server, ok := raw.(map[string]any); ok {
 			adapters.EscapeMCPLiterals("ellipsis", server)
@@ -526,11 +526,11 @@ func writeEllipsisMCPSpecs(servers map[string]any, dstDir string) (int, error) {
 			maps.Copy(held, values)
 		}
 	}
-	count, err := writeMCPSpecs(servers, dstDir)
+	count, err := im.writeMCPSpecs(servers, dstDir)
 	if err != nil {
 		return count, err
 	}
-	reportMCPLiteralRefsWithHint(refs, "import does not copy a credential into a spec; store each secret above in Ellipsis under that name, since Ellipsis reads ${NAME} from its stored secrets")
+	reportMCPLiteralRefsWithHint(refs, "import does not copy a credential into a spec; store each secret above in Ellipsis under that name, since Ellipsis reads ${NAME} from its stored secrets", im.output())
 	return count, nil
 }
 

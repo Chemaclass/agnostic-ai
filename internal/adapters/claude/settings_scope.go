@@ -154,8 +154,7 @@ func projectIgnoredSettings(entries []spec.Entry, custom map[string]any) []proje
 	return out
 }
 
-func noteProjectSettingsScope(entries []spec.Entry, custom map[string]any, collectors ...*emit.Notes) {
-	notes := emit.FirstNotes(collectors)
+func noteProjectSettingsScope(entries []spec.Entry, custom map[string]any, notes *emit.Notes) {
 	for _, s := range projectIgnoredSettings(entries, custom) {
 		notes.FieldNoOp(target, spec.KindSettings, s.field, s.count, s.reason)
 	}

@@ -29,7 +29,7 @@ var copilotPromptPortableKeys = map[string]bool{"description": true, "argument-h
 // `.github/prompts/<name>.prompt.md` that has none yet. Sync never
 // rewrites a prompt file, so reading one again would put its old text
 // over an edited spec. No-op when the folder is absent.
-func importCopilotPrompts(root, dstDir string) (int, error) {
+func (im importer) importCopilotPrompts(root, dstDir string) (int, error) {
 	src := filepath.Join(root, copilotPromptsDir)
 	entries, err := os.ReadDir(src)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -48,7 +48,7 @@ func importCopilotPrompts(root, dstDir string) (int, error) {
 			continue
 		}
 		path := filepath.Join(src, e.Name())
-		data, err := readRegular(path)
+		data, err := im.readRegular(path)
 		if err != nil {
 			return count, fmt.Errorf("read %s: %w", path, err)
 		}
@@ -57,7 +57,7 @@ func importCopilotPrompts(root, dstDir string) (int, error) {
 		if err != nil {
 			return count, fmt.Errorf("%s: %w", path, err)
 		}
-		if err := importWriteSpecMarkdown(dst, out, 0o644, allSpecFields); err != nil {
+		if err := im.importWriteSpecMarkdown(dst, out, 0o644, allSpecFields); err != nil {
 			return count, fmt.Errorf("write %s: %w", dst, err)
 		}
 		count++

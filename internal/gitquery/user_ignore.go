@@ -12,6 +12,8 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
 // verboseRule matches the source, line and pattern that
@@ -48,8 +50,8 @@ func verbosePattern(line string) (pattern string, ok bool) {
 // folders and no .gitignore, and without the index, which would hand it
 // the .gitignore a sparse checkout leaves out of the work tree; the index
 // then keeps a tracked path unignored.
-func userRulesIgnore(dir string, paths []string) (map[string]bool, error) {
-	layout, err := LayoutAt(dir)
+func (queries *Query) userRulesIgnore(dir string, paths []string) (map[string]bool, error) {
+	layout, err := queries.LayoutAt(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -173,8 +175,7 @@ func relBelow(top, clean string) (string, bool) {
 	paths := []string{clean, filepath.Join(realOrSelf(filepath.Dir(clean)), filepath.Base(clean)), realOrSelf(clean), realBelowExisting(clean)}
 	for _, t := range tops {
 		for _, p := range paths {
-			rel, err := filepath.Rel(t, p)
-			if err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel) {
+			if rel, ok := filealias.PathBelow(t, p); ok && rel != "." && !filepath.IsAbs(rel) {
 				return rel, true
 			}
 		}

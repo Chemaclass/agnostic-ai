@@ -47,7 +47,7 @@ func TestValidateScopedRules_UnmanagedSharedPathSkipsReaderConflicts(t *testing.
 	cfg := &config.Config{Targets: []string{"codex", "amp"}}
 	cfg.Sync.Unmanaged = []string{"payments/AGENTS.md"}
 
-	if err := ValidateScopedRules(cfg, b, cfg.Targets); err != nil {
+	if err := ValidateScopedRules(cfg, b, cfg.Targets, nil); err != nil {
 		t.Fatalf("user-owned shared path must not raise a reader conflict: %v", err)
 	}
 }
@@ -69,7 +69,7 @@ func TestValidateScopedRules_IgnoresUnmanagedDestination(t *testing.T) {
 			cfg := &config.Config{Targets: []string{tc.target}}
 			cfg.Sync.Unmanaged = []string{tc.destination}
 
-			if err := ValidateScopedRules(cfg, b, cfg.Targets); err != nil {
+			if err := ValidateScopedRules(cfg, b, cfg.Targets, nil); err != nil {
 				t.Fatalf("user-owned destination must not fail preflight: %v", err)
 			}
 		})

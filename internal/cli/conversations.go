@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"syscall"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/conversations"
+	"github.com/chemaclass/agnostic-ai/internal/conversations/terminal"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 )
 
@@ -25,7 +27,7 @@ const briefReadLimit = 1 << 20
 // startConversation and runBrief reach the process table, the tools'
 // stores and the terminal; tests replace them, and systemLauncher.
 var (
-	systemLauncher    = conversations.SystemLauncher
+	systemLauncher    = func() terminal.Launcher { return terminal.System(runtime.GOOS, conversations.LauncherHost()) }
 	startConversation = func(ctx context.Context, req conversations.StartRequest) (conversations.StartReply, error) {
 		starter := conversations.Starter{
 			Stores:    conversations.DefaultStores(),

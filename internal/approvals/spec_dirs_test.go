@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/approvals"
-	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -79,7 +79,7 @@ func TestProjectProtected_RefusesASettingsSpecLinkedOutOfItsLayer(t *testing.T) 
 			}
 
 			_, err := approvals.ProjectProtected(root, []string{pack})
-			if _, ok := errors.AsType[*config.LinkRefusal](err); !ok || !strings.Contains(err.Error(), outside) {
+			if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok || !strings.Contains(err.Error(), outside) {
 				t.Errorf("want a link refusal that names %s, got %v", outside, err)
 			}
 		})

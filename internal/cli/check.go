@@ -17,6 +17,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -195,12 +196,6 @@ func orphanedCount(reports []driftReport) int {
 	return n
 }
 
-func (out runOutput) driftWarnf(format string, args ...any) {
-	if !out.driftQuiet {
-		_, _ = fmt.Fprintf(out.err, format, args...)
-	}
-}
-
 // collectDrift runs each target adapter in capture mode and compares each
 // would-be file against disk. Also checks entry-point files (CLAUDE.md,
 // AGENTS.md, AGNOSTIC_AI.md). No files are written.
@@ -229,11 +224,25 @@ func collectDrift(targets []string) ([]driftReport, error) {
 // preserves the normal check/doctor behavior by using targets for both
 // concerns.
 func collectDriftWithLedger(targets, entryPointTargets []string, gitignoreFlag string, ledger ledgerSnapshot, outputs ...runOutput) ([]driftReport, error) {
-	cfg, b, err := loadProject(".", outputs...)
+	return collectDriftWithLedgerOptions(targets, entryPointTargets, gitignoreFlag, ledger, driftOptions{}, outputs...)
+}
+
+type driftOptions struct {
+	requirements requirementOptions
+	quiet        bool
+}
+
+func collectDriftWithLedgerOptions(targets, entryPointTargets []string, gitignoreFlag string, ledger ledgerSnapshot, opts driftOptions, outputs ...runOutput) ([]driftReport, error) {
+	out := selectOutput(outputs)
+	cfg, b, err := loadProjectWithRequirements(".", opts.requirements, out)
 	if err != nil {
 		return nil, err
 	}
-	return collectLoadedDriftWith(ledger, cfg, b, targets, entryPointTargets, gitignoreFlag, outputs...)
+	warn := out.Err
+	if opts.quiet {
+		warn = io.Discard
+	}
+	return collectGuardedDriftWithWarnings(ledger, cfg, b, targets, entryPointTargets, gitignoreFlag, nil, warn, out, projectfs.Access{})
 }
 
 // collectLoadedDrift is collectDriftWithLedger for a project the
@@ -255,12 +264,17 @@ func guardRenders(ledger ledgerSnapshot, loaded *config.Config, b spec.Bundle, t
 	release := holdCaptureState(ledger.state)
 	defer release()
 	readerCfg := loaded.WithAdditionalTargets(targets...)
-	return guard(newTargetRenders(readerCfg, b, selectOutput(outputs).notes), readerCfg)
+	return guard(newTargetRenders(readerCfg, b, selectOutput(outputs).Notes), readerCfg)
 }
 
 // collectGuardedDrift is collectLoadedDriftWith with a guard that sees
 // the run's renders first and can stop the preview.
 func collectGuardedDrift(ledger ledgerSnapshot, loaded *config.Config, b spec.Bundle, targets, entryPointTargets []string, gitignoreFlag string, guard func(*targetRenders, *config.Config) error, outputs ...runOutput) ([]driftReport, error) {
+	out := selectOutput(outputs)
+	return collectGuardedDriftWithWarnings(ledger, loaded, b, targets, entryPointTargets, gitignoreFlag, guard, out.Err, out, projectfs.Access{})
+}
+
+func collectGuardedDriftWithWarnings(ledger ledgerSnapshot, loaded *config.Config, b spec.Bundle, targets, entryPointTargets []string, gitignoreFlag string, guard func(*targetRenders, *config.Config) error, warn io.Writer, out runOutput, files projectfs.Access) ([]driftReport, error) {
 	checked := targets
 	if len(checked) == 0 {
 		checked = loaded.Targets
@@ -268,7 +282,7 @@ func collectGuardedDrift(ledger ledgerSnapshot, loaded *config.Config, b spec.Bu
 	if err := stopOnSpecTypos(b, append(slices.Clone(loaded.Targets), checked...)); err != nil {
 		return nil, err
 	}
-	return collectUncheckedDrift(ledger, loaded, b, targets, entryPointTargets, gitignoreFlag, guard, outputs...)
+	return collectUncheckedDriftWithWarnings(ledger, loaded, b, targets, entryPointTargets, gitignoreFlag, guard, warn, out, files)
 }
 
 // collectUncheckedDrift is collectGuardedDrift without the spec checks
@@ -276,6 +290,10 @@ func collectGuardedDrift(ledger ledgerSnapshot, loaded *config.Config, b spec.Bu
 // refuses, such as status.
 func collectUncheckedDrift(ledger ledgerSnapshot, loaded *config.Config, b spec.Bundle, targets, entryPointTargets []string, gitignoreFlag string, guard func(*targetRenders, *config.Config) error, outputs ...runOutput) ([]driftReport, error) {
 	out := selectOutput(outputs)
+	return collectUncheckedDriftWithWarnings(ledger, loaded, b, targets, entryPointTargets, gitignoreFlag, guard, out.Err, out, projectfs.Access{})
+}
+
+func collectUncheckedDriftWithWarnings(ledger ledgerSnapshot, loaded *config.Config, b spec.Bundle, targets, entryPointTargets []string, gitignoreFlag string, guard func(*targetRenders, *config.Config) error, warn io.Writer, out runOutput, files projectfs.Access) ([]driftReport, error) {
 	reports := make([]driftReport, 0, len(targets))
 	view := *loaded
 	cfg := &view
@@ -290,7 +308,7 @@ func collectUncheckedDrift(ledger ledgerSnapshot, loaded *config.Config, b spec.
 	release := holdCaptureState(state)
 	defer release()
 	readerCfg := cfg.WithAdditionalTargets(append(append([]string{}, targets...), entryPointTargets...)...)
-	renders := newTargetRenders(readerCfg, b, out.notes)
+	renders := newTargetRendersWithAccess(readerCfg, b, out.Notes, files)
 	if guard != nil {
 		if err := guard(renders, readerCfg); err != nil {
 			return nil, err
@@ -302,11 +320,11 @@ func collectUncheckedDrift(ledger ledgerSnapshot, loaded *config.Config, b spec.
 	}
 	found.notePlannedReaders(renders, readerCfg, targets)
 	winners := found.winners
-	sess := adapters.NewSession(out.notes)
+	sess := newProjectSessionWithAccess(files, out.Notes)
 	sess.SetCollisionWinners(winners)
 	runFiles := found.runFiles
 	if !slices.Equal(entryPointTargets, targets) {
-		runFiles, _ = renderEntryPointFiles(readerCfg, b, entryPointTargets, "", out.notes)
+		runFiles, _ = renderEntryPointFilesWithSession(sess, readerCfg, b, entryPointTargets, "", out.Notes)
 	}
 	replaced := replacedRulesFiles(found.shared, runFiles)
 	sums := state.OutputSums
@@ -316,7 +334,7 @@ func collectUncheckedDrift(ledger ledgerSnapshot, loaded *config.Config, b spec.
 	for _, t := range targets {
 		adapter, err := adapters.Resolve(t)
 		if err != nil {
-			out.driftWarnf("! %v\n", err)
+			_, _ = fmt.Fprintf(warn, "! %v\n", err)
 			resolvedAll = false
 			continue
 		}
@@ -362,7 +380,7 @@ func collectUncheckedDrift(ledger ledgerSnapshot, loaded *config.Config, b spec.
 		rep.Blocking = blockingRemovals(render.removals, rep.Missing)
 		reports = append(reports, rep)
 	}
-	epRep, err := collectEntryPointDriftIn(readerCfg, b, entryPointTargets, state, out)
+	epRep, err := collectEntryPointDriftWithSession(sess, readerCfg, b, entryPointTargets, state)
 	if err != nil {
 		return nil, err
 	}
@@ -382,11 +400,11 @@ func collectUncheckedDrift(ledger ledgerSnapshot, loaded *config.Config, b spec.
 	for _, target := range unloaded {
 		// A requested target that failed to resolve was reported above.
 		if !slices.Contains(targets, target) {
-			out.driftWarnf("! could not load %s to check orphans; orphans it may still generate stay listed\n", target)
+			_, _ = fmt.Fprintf(warn, "! could not load %s to check orphans; orphans it may still generate stay listed\n", target)
 		}
 	}
 	if renderErr != nil {
-		out.driftWarnf("! could not render entry points to check orphans, so orphans they may still generate stay listed: %v\n", renderErr)
+		_, _ = fmt.Fprintf(warn, "! could not render entry points to check orphans, so orphans they may still generate stay listed: %v\n", renderErr)
 	}
 	for i := range reports {
 		reports[i].Orphaned = slices.DeleteFunc(reports[i].Orphaned, func(path string) bool {
@@ -515,10 +533,14 @@ func collectEntryPointDrift(cfg *config.Config, b spec.Bundle, targets []string,
 const entryPointReportTarget = "agnostic-ai"
 
 func collectEntryPointDriftIn(cfg *config.Config, b spec.Bundle, targets []string, state syncStateFile, outputs ...runOutput) (driftReport, error) {
+	return collectEntryPointDriftWithSession(newProjectSession(selectOutput(outputs).Notes), cfg, b, targets, state)
+}
+
+func collectEntryPointDriftWithSession(sess *adapters.Session, cfg *config.Config, b spec.Bundle, targets []string, state syncStateFile) (driftReport, error) {
 	rep := driftReport{Target: entryPointReportTarget}
 	sums := state.OutputSums
 
-	data, err := adapters.ReadInstructionsFile(".", adapters.AgnosticEntryPointPath)
+	data, err := sess.ReadInstructionsFile(".", adapters.AgnosticEntryPointPath)
 	var body string
 	if err == nil {
 		body = header.Strip(string(data))
@@ -533,7 +555,7 @@ func collectEntryPointDriftIn(cfg *config.Config, b spec.Bundle, targets []strin
 		return rep, err
 	}
 
-	files, err := renderEntryPointFiles(cfg, b, targets, body, selectOutput(outputs).notes)
+	files, err := renderEntryPointFilesWithSession(sess, cfg, b, targets, body, sess.Notes())
 	if err != nil {
 		return rep, err
 	}
@@ -646,7 +668,7 @@ func orphanGeneratedPaths(cfg *config.Config, renders *targetRenders, reports []
 			generated = append(generated, file.Path)
 		}
 	}
-	entryPoints, err := collectEntryPointDrift(cfg, renders.b, cfg.Targets, runOutput{notes: adapters.NewNotes(io.Discard)})
+	entryPoints, err := collectEntryPointDriftWithSession(renders.captureSession(true), cfg, renders.b, cfg.Targets, readStateFile("."))
 	if err != nil {
 		return generated, unloaded, err
 	}
@@ -698,73 +720,73 @@ func printDriftCapped(reports []driftReport, limit int, outputs ...runOutput) bo
 		for i, f := range files {
 			switch {
 			case r.against == "" && r.releasedMerged[f.Path]:
-				out.summaryf("      - %s (sync removes unchanged managed keys and keeps your keys and edits)\n", r.label(f.Path))
+				out.Summaryf("      - %s (sync removes unchanged managed keys and keeps your keys and edits)\n", r.label(f.Path))
 			case limit > 0 && i >= limit:
 				hidden++
 			default:
-				out.summaryf("      - %s\n", r.label(f.Path))
+				out.Summaryf("      - %s\n", r.label(f.Path))
 			}
 		}
 		if hidden > 0 {
-			out.summaryf("      ... and %d more (-v lists all)\n", hidden)
+			out.Summaryf("      ... and %d more (-v lists all)\n", hidden)
 		}
 	}
 	any := false
 	for _, r := range foldSharedDrift(leftoversByOwner(reports)) {
 		if !r.hasDrift() {
-			out.verbosef("%s %s: in sync\n", out.tick(), r.Target)
+			out.Verbosef("%s %s: in sync\n", out.Tick(), r.Target)
 			continue
 		}
 		any = true
-		out.summaryf("%s %s: drift\n", out.cross(), r.Target)
+		out.Summaryf("%s %s: drift\n", out.Cross(), r.Target)
 		if r.against != "" {
 			where, step := againstPlace(r.against)
 			if n := len(r.Missing) + len(r.Stale); n > 0 {
-				out.summaryf("    %d file%s %s do not match the specs there (%s):\n", n, plural(n), where, step)
+				out.Summaryf("    %d file%s %s do not match the specs there (%s):\n", n, plural(n), where, step)
 				list(r, append(append([]adapters.CapturedFile(nil), r.Missing...), r.Stale...))
 			}
 		} else if len(r.Missing) > 0 {
-			out.summaryf("    %d file%s missing (run `agnostic-ai sync` to create):\n", len(r.Missing), plural(len(r.Missing)))
+			out.Summaryf("    %d file%s missing (run `agnostic-ai sync` to create):\n", len(r.Missing), plural(len(r.Missing)))
 			list(r, r.Missing)
 		}
 		if len(r.Stale) > 0 && r.against == "" {
-			out.summaryf("    %d file%s out of date (run `agnostic-ai sync` to update):\n", len(r.Stale), plural(len(r.Stale)))
+			out.Summaryf("    %d file%s out of date (run `agnostic-ai sync` to update):\n", len(r.Stale), plural(len(r.Stale)))
 			list(r, r.Stale)
 		}
 		plain, merged := splitMerged(r.Edited)
 		if len(plain) > 0 {
-			out.summaryf("    %d file%s edited locally since last sync (sync saves each as <path>.bak, then writes the spec version; move the edits into .agnostic-ai/):\n", len(plain), plural(len(plain)))
+			out.Summaryf("    %d file%s edited locally since last sync (sync saves each as <path>.bak, then writes the spec version; move the edits into .agnostic-ai/):\n", len(plain), plural(len(plain)))
 			for _, f := range plain {
-				out.summaryf("      - %s\n", r.label(f.Path))
+				out.Summaryf("      - %s\n", r.label(f.Path))
 			}
 		}
 		if len(merged) > 0 {
-			out.summaryf("    %d merged file%s edited since last sync (sync keeps the keys it did not write and resets the ones it writes, with no .bak; move those edits into .agnostic-ai/):\n", len(merged), plural(len(merged)))
+			out.Summaryf("    %d merged file%s edited since last sync (sync keeps the keys it did not write and resets the ones it writes, with no .bak; move those edits into .agnostic-ai/):\n", len(merged), plural(len(merged)))
 			for _, f := range merged {
-				out.summaryf("      - %s\n", r.label(f.Path))
+				out.Summaryf("      - %s\n", r.label(f.Path))
 			}
 		}
 		if len(r.Orphaned) > 0 && r.Unledgered {
-			out.summaryf("    %d file%s that may be generated, with no ledger to prove sync wrote them (delete them by hand if stale, or list them under sync.unmanaged):\n", len(r.Orphaned), plural(len(r.Orphaned)))
+			out.Summaryf("    %d file%s that may be generated, with no ledger to prove sync wrote them (delete them by hand if stale, or list them under sync.unmanaged):\n", len(r.Orphaned), plural(len(r.Orphaned)))
 			for _, p := range r.Orphaned {
-				out.summaryf("      - %s\n", r.label(p))
+				out.Summaryf("      - %s\n", r.label(p))
 			}
 		} else if len(r.Orphaned) > 0 {
-			out.summaryf("    %d orphaned file%s no longer generated whose ownership could not be proven (run `agnostic-ai doctor --fix` to choose removal, or list them under sync.unmanaged):\n", len(r.Orphaned), plural(len(r.Orphaned)))
+			out.Summaryf("    %d orphaned file%s no longer generated whose ownership could not be proven (run `agnostic-ai doctor --fix` to choose removal, or list them under sync.unmanaged):\n", len(r.Orphaned), plural(len(r.Orphaned)))
 			for _, p := range r.Orphaned {
-				out.summaryf("      - %s\n", r.label(p))
+				out.Summaryf("      - %s\n", r.label(p))
 			}
 		}
 		if len(r.Leftover) > 0 {
-			out.summaryf("    %d file%s no longer generated and still loaded (run `agnostic-ai %s` to remove):\n", len(r.Leftover), plural(len(r.Leftover)), r.leftoverFix())
+			out.Summaryf("    %d file%s no longer generated and still loaded (run `agnostic-ai %s` to remove):\n", len(r.Leftover), plural(len(r.Leftover)), r.leftoverFix())
 			for _, p := range r.Leftover {
-				out.summaryf("      - %s\n", r.label(p))
+				out.Summaryf("      - %s\n", r.label(p))
 			}
 		}
 		if len(r.Unmanaged) > 0 {
-			out.summaryf("    %d hand-written file%s tracked in a generated folder, read by one tool only (adopt into .agnostic-ai/, then untrack):\n", len(r.Unmanaged), plural(len(r.Unmanaged)))
+			out.Summaryf("    %d hand-written file%s tracked in a generated folder, read by one tool only (adopt into .agnostic-ai/, then untrack):\n", len(r.Unmanaged), plural(len(r.Unmanaged)))
 			for _, f := range r.Unmanaged {
-				out.summaryf("      - %s  (agnostic-ai import %s)\n", r.label(f.Path), f.Target)
+				out.Summaryf("      - %s  (agnostic-ai import %s)\n", r.label(f.Path), f.Target)
 			}
 		}
 	}

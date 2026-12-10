@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 type explainLayerSource struct {
@@ -24,11 +25,11 @@ type explainLayersOutput struct {
 
 func runExplainLayers(cmd *cobra.Command, input string, jsonOut bool) error {
 	var history spec.LayerHistory
-	_, bundle, err := loadProjectWithLoader(".", func(layers []spec.Layer) (spec.Bundle, error) {
+	_, bundle, err := loadProjectWithLoaderOptions(".", func(layers []spec.Layer) (spec.Bundle, error) {
 		b, h, err := spec.LoadLayeredWithHistory(layers)
 		history = h
 		return b, err
-	}, outputFor(cmd))
+	}, requirementsFor(cmd), outputFor(cmd))
 	if err != nil {
 		return err
 	}
@@ -57,15 +58,15 @@ func runExplainLayers(cmd *cobra.Command, input string, jsonOut bool) error {
 		return writeEscapedJSON(cmd.OutOrStdout(), report)
 	}
 	out := cmd.OutOrStdout()
-	_, _ = fmt.Fprintf(out, "%s %s\n", selected.Kind, printableArg(selected.Name))
+	_, _ = fmt.Fprintf(out, "%s %s\n", selected.Kind, term.Printable(selected.Name))
 	for _, candidate := range history {
 		if candidate.Entry.Kind == selected.Kind && candidate.Entry.Name == selected.Name {
-			_, _ = fmt.Fprintf(out, "  %s [%s] %s (%s)\n", printableArg(entrySourceText(candidate.Entry)), printableArg(candidate.Entry.Layer), candidate.Operation, candidate.Role)
+			_, _ = fmt.Fprintf(out, "  %s [%s] %s (%s)\n", term.Printable(entrySourceText(candidate.Entry)), term.Printable(candidate.Entry.Layer), candidate.Operation, candidate.Role)
 		}
 	}
 	for _, e := range bundle.All() {
 		if e.Kind == selected.Kind && e.Name == selected.Name {
-			_, _ = fmt.Fprintf(out, "effective source: %s\n", printableArg(entrySourceText(e)))
+			_, _ = fmt.Fprintf(out, "effective source: %s\n", term.Printable(entrySourceText(e)))
 			break
 		}
 	}

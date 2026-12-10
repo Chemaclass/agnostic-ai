@@ -16,6 +16,29 @@ const (
 	writableRootsKey = "writable_roots"
 )
 
+var handoffGrantFormat = emit.HandoffGrantFormat{
+	OwnsGrant: ownsHandoffGrant,
+}
+
+func ownsHandoffGrant(_ *emit.Session, _ string, data []byte, unreadable bool, sum string) bool {
+	if sum == "" {
+		return false
+	}
+	if unreadable {
+		return true
+	}
+	var doc writableRootsDoc
+	if _, err := toml.Decode(string(data), &doc); err != nil {
+		return false
+	}
+	for _, dir := range doc.Sandbox.WritableRoots {
+		if strings.HasSuffix(filepath.ToSlash(dir), emit.HandoffStoreSuffix) {
+			return true
+		}
+	}
+	return false
+}
+
 // RemoveWritableRoots drops each root that drop accepts from the writable_roots of
 // the [sandbox_workspace_write] table in raw, and leaves every other byte
 // as it was. A table left empty goes too. It reports false when the roots
@@ -50,8 +73,7 @@ func addWritableRoots(raw string, add []string) (string, bool) {
 // noteOverlayGrants warns about each root of the overlay that sync grants
 // by itself: it names one machine, and a project that shares the overlay
 // should not carry it.
-func noteOverlayGrants(overlay string, grants []string, collectors ...*emit.Notes) {
-	notes := emit.FirstNotes(collectors)
+func noteOverlayGrants(overlay string, grants []string, notes *emit.Notes) {
 	var doc writableRootsDoc
 	if _, err := toml.Decode(overlay, &doc); err != nil {
 		return

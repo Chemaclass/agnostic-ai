@@ -318,7 +318,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 		return err
 	}
 	path := emit.OutputMCPFile(cfg, target, defaultMCPFile)
-	memory, err := emit.MemoryIndexPaths(cfg, path, nil, target)
+	memory, err := sess.MemoryIndexPaths(cfg, path, nil, target)
 	if err != nil {
 		return err
 	}
@@ -502,8 +502,8 @@ func emitKiloJSONC(sess *emit.Session, b spec.Bundle, rulesDir, skillsDir string
 	} else if len(memory) > 0 {
 		// The rules reach Kilo through AGENTS.md, so the user's entries
 		// ride along and sync claims only the indexes it adds.
-		list := emit.WithoutStalePersonalIndexes(path, kept, memory)
-		addedMemory = emit.StillClaimedItems(path, []string{"instructions"}, memory)
+		list := sess.WithoutStalePersonalIndexes(path, kept, memory)
+		addedMemory = sess.StillClaimedItems(path, []string{"instructions"}, memory)
 		for _, index := range memory {
 			if !slices.Contains(list, index) {
 				list = append(list, index)

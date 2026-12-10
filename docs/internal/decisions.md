@@ -367,7 +367,7 @@ Codex with `approvals_reviewer = "auto_review"` (set with `-c`):
 
 **Context:** The companion switches to, names, opens tabs in and types into WezTerm sessions on macOS ([#3844](https://github.com/Chemaclass/agnostic-ai/issues/3844)). WezTerm has no AppleScript dictionary. Its own command, `wezterm cli`, talks to the running app over a local socket.
 
-**Decision:** A second kind of tab driver runs a command instead of a script (`commandTabs` in `internal/conversations/wezterm.go`); kitty and tmux can use it too. For WezTerm, `list --format json` finds the pane whose `tty_name` is the session's terminal. Focus runs `activate-pane` and then `open -a WezTerm`. A name goes in with `set-tab-title`. Sent text goes on standard input to one `send-text` call, a paste, so it has no argument size limit and another send to the pane cannot land inside it. A new tab is `spawn`, which prints the new pane's id, then `send-text --no-paste` with the command and a carriage return. Every call passes `--no-auto-start`. The name and the new-tab command are each their own argument after `--`, so no shell reads them and no value reads as an option. The command comes from `/Applications/WezTerm.app` or `~/Applications/WezTerm.app`, else from PATH, since the companion started from Finder has no shell PATH. When the command is missing or cannot reach the app, a switch brings the app forward and says where the session runs, and a resume opens a Terminal window instead. Sent text goes in only after the pane is in front.
+**Decision:** A second kind of tab driver runs a command instead of a script (`commandTabs` in `internal/conversations/terminal/command_tab.go`); kitty and tmux can use it too. For WezTerm, `list --format json` finds the pane whose `tty_name` is the session's terminal. Focus runs `activate-pane` and then `open -a WezTerm`. A name goes in with `set-tab-title`. Sent text goes on standard input to one `send-text` call, a paste, so it has no argument size limit and another send to the pane cannot land inside it. A new tab is `spawn`, which prints the new pane's id, then `send-text --no-paste` with the command and a carriage return. Every call passes `--no-auto-start`. The name and the new-tab command are each their own argument after `--`, so no shell reads them and no value reads as an option. The command comes from `/Applications/WezTerm.app` or `~/Applications/WezTerm.app`, else from PATH, since the companion started from Finder has no shell PATH. When the command is missing or cannot reach the app, a switch brings the app forward and says where the session runs, and a resume opens a Terminal window instead. Sent text goes in only after the pane is in front.
 
 **Why:** In WezTerm 20240203 source, `activate-pane` makes the mux set the pane's tab active in its window and the pane active in its tab (`wezterm-mux-server-impl/src/sessionhandler.rs`, `SetFocusedPane`), so no separate `activate-tab` is needed. `send-text` without `--no-paste` sends a paste, which WezTerm brackets when the program asks for it, so several lines never submit one by one, as with Ghostty (017). `--no-auto-start` keeps `wezterm cli` from starting a hidden mux server that shows no window. Focus, naming and sending pass `--pane-id`, so `WEZTERM_PANE` in the server's own environment never picks their pane. `spawn` does read it, so `conversations start` run inside WezTerm opens its tab in that window; elsewhere `spawn` picks the window of the pane last in focus. WezTerm needs no macOS Automation consent.
 
@@ -546,6 +546,20 @@ This replaces these limits of decision 022: the `bypassPermissions` mode is now 
 - Not measured: `dontAsk` and accept-edits modes, the dangerous rm check outside bypass mode, Linux, and question calls in Codex, Kiro, Qwen Code and Qoder.
 
 **Revisit when:** a vendor documents how a hook answers its question tool, Claude Code stops honoring a hook allow for its own safety checks, or people ask for a middle mode between `review` and `yolo`.
+
+## 033: Approving reads only is the tool's own allow list, not a hook mode
+
+2026-12-08. Issue [#4949](https://github.com/Chemaclass/agnostic-ai/issues/4949) asked for a mode that approves read-only calls and asks for the rest.
+
+**Decision:** no `read-only` approvals mode. The docs show a home settings spec with `permissions.allow` instead.
+
+**Why:**
+
+- A hook approval skips the tool's own ask rules and safety checks (decisions 022 and 032). A native allow rule keeps them.
+- Approving needs a matcher where every command of a list matches, with no redirects, no unsafe flags and no outside paths. The matcher in the hook is built to ask, so it treats text it cannot read as a match. #4642 removed the table that approve-by-program needed, because agents stalled on it.
+- The hook exists for 5 tools and never on Windows. All 5 have an allow list of their own.
+
+**Revisit when:** a user needs this on a hook-route tool whose allow list sync cannot write and names the tool, or a vendor's hook allow starts to honor the tool's own checks.
 
 ## 034: A session's tokens are counted for today, from the tool's own records, with no price
 

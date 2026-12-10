@@ -136,3 +136,7 @@ func TestSyncUser_SharedHomeWithoutLocalLayer(t *testing.T) {
 		t.Errorf("sync created a local layer: %v", err)
 	}
 }
+
+func loadCheckScope(userLevel bool, outputs ...runOutput) (checkScope, error) {
+	return loadCheckScopeWithRequirements(userLevel, requirementOptions{}, outputs...)
+}

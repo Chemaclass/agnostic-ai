@@ -9,11 +9,12 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 func TestEditTOMLRoot_SkipsBracketsInsideValues(t *testing.T) {
 	in := "notify = [\n  \"say\",\n  \"[done]\",\n]\nbanner = '''\n[not a table]\n'''\n\n[tui]\nmodel = \"keep\"\n"
-	got, err := editTOMLRoot("config.toml", []byte(in), []string{"model"}, map[string]any{"model": "gpt-6-luna"}, nil)
+	got, err := textedit.EditTOMLRoot("config.toml", []byte(in), []string{"model"}, map[string]any{"model": "gpt-6-luna"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -25,7 +26,7 @@ func TestEditTOMLRoot_SkipsBracketsInsideValues(t *testing.T) {
 
 func TestEditTOMLRoot_TopWhenNoRootKeys(t *testing.T) {
 	in := "# header\n[projects.x]\ntrust_level = \"trusted\"\n"
-	got, err := editTOMLRoot("config.toml", []byte(in), []string{"model"}, map[string]any{"model": "m"}, nil)
+	got, err := textedit.EditTOMLRoot("config.toml", []byte(in), []string{"model"}, map[string]any{"model": "m"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +166,7 @@ func TestEditJSONRoot_ReviewEdgeCases(t *testing.T) {
 
 func TestEditTOMLRoot_KeepsBOMAndMixedLineEndings(t *testing.T) {
 	in := "\xef\xbb\xbfmodel = \"a\"\r\nb = 2\n[t]\r\nx = 1\r\n"
-	got, err := editTOMLRoot("config.toml", []byte(in), []string{"model"}, map[string]any{"model": "b"}, nil)
+	got, err := textedit.EditTOMLRoot("config.toml", []byte(in), []string{"model"}, map[string]any{"model": "b"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +174,7 @@ func TestEditTOMLRoot_KeepsBOMAndMixedLineEndings(t *testing.T) {
 	if string(got) != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
-	got, err = editTOMLRoot("config.toml", []byte("a = 1\r\n"), []string{"model"}, map[string]any{"model": "m"}, []string{"missing"})
+	got, err = textedit.EditTOMLRoot("config.toml", []byte("a = 1\r\n"), []string{"model"}, map[string]any{"model": "m"}, []string{"missing"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,7 +254,7 @@ func TestEditJSONRoot_NestedPathRoundTrips(t *testing.T) {
 
 func TestEditTOMLRoot_DottedRootKeyIsNotAPlainKey(t *testing.T) {
 	in := "sandbox_workspace_write.network_access = false\n"
-	got, err := editTOMLRoot("c.toml", []byte(in), []string{"sandbox_workspace_write"}, map[string]any{"sandbox_workspace_write": "x"}, nil)
+	got, err := textedit.EditTOMLRoot("c.toml", []byte(in), []string{"sandbox_workspace_write"}, map[string]any{"sandbox_workspace_write": "x"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -313,7 +314,7 @@ func TestMergeUserSettings_RefusesInvalidTOML(t *testing.T) {
 
 func TestEditTOMLTables_KeepsCommentsAndNewlineAroundOthers(t *testing.T) {
 	in := "[mcp_servers.ours]\ncommand = \"x\"\n\n# notes on theirs\n[mcp_servers.theirs]\ncommand = \"y\""
-	got, err := editTOMLTables("c.toml", []byte(in), "mcp_servers", nil, nil, []string{"ours"})
+	got, err := textedit.EditTOMLTables("c.toml", []byte(in), "mcp_servers", nil, nil, []string{"ours"})
 	if err != nil {
 		t.Fatal(err)
 	}

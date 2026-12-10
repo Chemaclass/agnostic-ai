@@ -384,11 +384,15 @@ func TestMailboxSend_ReviewRequestFromRefsOutput(t *testing.T) {
 	f := newMailboxAgentFixture(t)
 	dir := realDir(t)
 	base, commit := makeReviewRepo(t, dir)
+	git(t, dir, "checkout", "-b", "review-topic")
 	testutil.Chdir(t, dir)
 	f.as(agentClaude)
 	refs, err := runRoot(t, "mailbox", "refs")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if branch := parseReviewRefsReply(t, []byte(refs)).Branch; branch != "review-topic" {
+		t.Fatalf("refs branch = %q, want review-topic", branch)
 	}
 	out := f.mustSend(`{"to":"codex:` + mailboxCodexID + `","type":"review_request","model":"claude-opus-5-5","refs":` + strings.TrimSpace(refs) + `}`)
 	thread := f.thread(threadOf(t, out))

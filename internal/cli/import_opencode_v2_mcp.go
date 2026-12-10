@@ -14,9 +14,9 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-func readOpencodeMCP(root string) (map[string]any, bool, error) {
+func (im importer) readOpencodeMCP(root string) (map[string]any, bool, error) {
 	path := filepath.Join(root, opencodeMCPFile)
-	doc, found, err := readNativeJSON[map[string]any](path, true)
+	doc, found, err := readNativeJSONWithImporter[map[string]any](im, path, true)
 	if err != nil || !found {
 		return nil, false, err
 	}
@@ -62,20 +62,20 @@ func opencodeV1MCPEntry(entry map[string]any) bool {
 	return commandString || commandArray || url || typeName == "local" || typeName == "remote"
 }
 
-func planOpencodeV2MCP(root string, sources config.Sources) (map[string]any, error) {
-	mcp, native, err := readOpencodeMCP(root)
+func (im importer) planOpencodeV2MCP(root string, sources config.Sources) (map[string]any, error) {
+	mcp, native, err := im.readOpencodeMCP(root)
 	if err != nil || !native {
 		return nil, err
 	}
 	path := filepath.Join(root, opencodeMCPFile)
-	bundle, err := loadOpencodeOwners(root, sources)
+	bundle, err := im.loadOpencodeOwners(root, sources)
 	if err != nil {
 		return nil, err
 	}
 	if entries := bundle.MCPs; len(entries) > 0 {
 		return nil, fmt.Errorf("import %s: native V2 MCP settings conflict with portable MCP spec %s", path, entries[0].Path)
 	}
-	if owner, _ := opencodeSettingsOwner(bundle, root, sources, opencodeMCPKey, "opencode-mcp.yaml"); owner != "" {
+	if owner, _ := im.opencodeSettingsOwner(bundle, root, sources, opencodeMCPKey, "opencode-mcp.yaml"); owner != "" {
 		return nil, fmt.Errorf("import %s: native V2 MCP settings conflict with settings spec %s", path, owner)
 	}
 	servers := mcp["servers"].(map[string]any)
@@ -131,23 +131,23 @@ func planOpencodeV2MCP(root string, sources config.Sources) (map[string]any, err
 			}
 		}
 	}
-	reportMCPLiteralRefs(refs)
+	reportMCPLiteralRefs(refs, im.output())
 	return mcp, nil
 }
 
 // loadOpencodeOwners loads the MCP and settings specs that already apply
 // to OpenCode, so an import can refuse to write a key another spec owns.
-func loadOpencodeOwners(root string, sources config.Sources) (spec.Bundle, error) {
+func (im importer) loadOpencodeOwners(root string, sources config.Sources) (spec.Bundle, error) {
 	path := filepath.Join(root, opencodeMCPFile)
 	ownerSources := config.Sources{
-		MCPs:     importSourcePath(root, sources.MCPs),
-		Settings: importSourcePath(root, sources.Settings),
+		MCPs:     im.importSourcePath(root, sources.MCPs),
+		Settings: im.importSourcePath(root, sources.Settings),
 	}
 	layers, err := resolveLayers(root, &config.Config{Sources: ownerSources})
 	if err != nil {
 		return spec.Bundle{}, fmt.Errorf("import %s: resolve existing spec owners: %w", path, err)
 	}
-	bundle, err := spec.LoadLayered(layers)
+	bundle, err := spec.LoadLayeredWithAccess(layers, im.files)
 	if err != nil {
 		return spec.Bundle{}, fmt.Errorf("import %s: inspect existing specs: %w", path, err)
 	}
@@ -158,8 +158,8 @@ func loadOpencodeOwners(root string, sources config.Sources) (spec.Bundle, error
 // spec other than file that sets `x-opencode.<key>`, or "". Sync writes
 // the last spec's value for such a key, so a second owner would silently
 // replace the first.
-func opencodeSettingsOwner(bundle spec.Bundle, root string, sources config.Sources, key, file string) (string, any) {
-	own := filepath.Clean(filepath.Join(importSourcePath(root, sources.Settings), file))
+func (im importer) opencodeSettingsOwner(bundle spec.Bundle, root string, sources config.Sources, key, file string) (string, any) {
+	own := filepath.Clean(filepath.Join(im.importSourcePath(root, sources.Settings), file))
 	path, value := "", any(nil)
 	for _, entry := range bundle.Settings {
 		x, _ := entry.Meta["x-opencode"].(map[string]any)
@@ -195,14 +195,14 @@ func opencodeNativeCredentialView(value any) any {
 	}
 }
 
-func writeOpencodeV2MCP(mcp map[string]any, dstDir string) error {
+func (im importer) writeOpencodeV2MCP(mcp map[string]any, dstDir string) error {
 	doc := map[string]any{"target": "opencode", "x-opencode": map[string]any{"mcp": mcp}}
 	raw, err := yaml.Marshal(doc)
 	if err != nil {
 		return fmt.Errorf("marshal native OpenCode MCP settings: %w", err)
 	}
 	path := filepath.Join(dstDir, "opencode-mcp.yaml")
-	if err := importWriteFile(path, raw, 0o644); err != nil {
+	if err := im.importWriteFile(path, raw, 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil

@@ -13,6 +13,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // nativeAgentMarkdown exposes frontmatter after a BOM or blank lines, as the
@@ -88,12 +89,16 @@ func copyAgentValue(node *yaml.Node) (*yaml.Node, error) {
 // spec's other `x-<target>` keys are kept too; otherwise the native file
 // holds every key, so only the scoped one is written back.
 func importPortableAgentKey(data []byte, dst, target, native, portable string, mergeExisting bool) ([]byte, error) {
+	return importer{}.importPortableAgentKey(data, dst, target, native, portable, mergeExisting)
+}
+
+func (im importer) importPortableAgentKey(data []byte, dst, target, native, portable string, mergeExisting bool) ([]byte, error) {
 	meta, _ := splitMdcFrontmatter(data)
 	value, set := meta[native]
 	if _, both := meta[portable]; !set || both {
 		return data, nil
 	}
-	existing, err := readRegular(dst)
+	existing, err := im.readRegular(dst)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("read %s: %w", dst, err)
 	}
@@ -125,7 +130,7 @@ func importPortableAgentKey(data []byte, dst, target, native, portable string, m
 	default:
 		return data, nil
 	}
-	out, err := rewriteFrontmatterKeys(string(data), []yamlKeyRewrite{{Key: native, NewKey: portable, Value: raw}})
+	out, err := textedit.RewriteFrontmatterKeys(string(data), []textedit.YAMLKeyRewrite{{Key: native, NewKey: portable, Value: raw}})
 	if err != nil {
 		return data, nil
 	}

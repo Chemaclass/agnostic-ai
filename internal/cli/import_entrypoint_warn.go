@@ -10,6 +10,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
+	"github.com/chemaclass/agnostic-ai/internal/markdown"
 )
 
 // warnUncapturedEntryPoints prints a warning for every target root
@@ -28,51 +29,45 @@ import (
 // rewrites them with the same body, so nothing is lost. Under `import
 // all` the root AGENTS.md is skipped too: foldRootAgentsMainFile merges
 // it once every importer has run. A run of several sources holds the
-// warning until all of them finished (see flushEntryPointWarnings).
-func warnUncapturedEntryPoints(root, capturedBody string, mirroredSrcs ...string) {
+// warning until all of them finish.
+func (im importer) warnUncapturedEntryPoints(root, capturedBody string, mirroredSrcs ...string) {
+	scope := im.sourceScope()
 	for _, rel := range adapters.ConventionalEntryPointPaths() {
-		if slices.Contains(mirroredSrcs, rel) || rel == claudeAgentsMainFile && importingAll() {
+		if slices.Contains(mirroredSrcs, rel) || rel == claudeAgentsMainFile && scope.all != nil {
 			continue
 		}
-		data, err := readRegular(filepath.Join(root, rel))
+		data, err := im.readRegular(filepath.Join(root, rel))
 		if err != nil {
 			continue
 		}
-		if uncapturedEntryBody(root, rel, capturedBody, string(data)) == "" {
+		if im.uncapturedEntryBody(root, rel, capturedBody, string(data)) == "" {
 			continue
 		}
-		if heldEntryPointWarnings != nil {
-			if !slices.Contains(*heldEntryPointWarnings, rel) {
-				*heldEntryPointWarnings = append(*heldEntryPointWarnings, rel)
+		if held := scope.heldEntryPoints; held != nil {
+			if !slices.Contains(*held, rel) {
+				*held = append(*held, rel)
 			}
 			continue
 		}
-		printUncapturedEntryPoint(rel)
+		im.printUncapturedEntryPoint(rel)
 	}
 }
 
-func printUncapturedEntryPoint(rel string) {
-	importRunOutput().summaryf("  ! %s has unique content not captured by this import — sync will overwrite it with the shared body. Merge it into %s first to keep it.\n",
+func (im importer) printUncapturedEntryPoint(rel string) {
+	im.output().Summaryf("  ! %s has unique content not captured by this import — sync will overwrite it with the shared body. Merge it into %s first to keep it.\n",
 		rel, agnosticMainFile)
 }
 
-// heldEntryPointWarnings collects, while a run of several sources is in
-// progress, the entry points the source that seeded AGNOSTIC_AI.md did
-// not capture. A later source may still merge one. Sequential use only,
-// like importRunSources.
-var heldEntryPointWarnings *[]string
-
-// holdEntryPointWarnings starts collecting the warnings of a run of
-// several sources and returns the function that prints the ones still
-// true once every source has run.
-func holdEntryPointWarnings(root string) (flush func()) {
-	held := []string{}
-	heldEntryPointWarnings = &held
-	return func() {
-		heldEntryPointWarnings = nil
+// holdEntryPointWarnings returns an importer that queues warnings and a
+// function that prints the ones still true after every source has run.
+func (im importer) holdEntryPointWarnings(root string) (importer, func()) {
+	var held []string
+	scope := im.sourceScope()
+	scope.heldEntryPoints = &held
+	return im.withSourceScope(scope), func() {
 		for _, rel := range held {
-			if !entryPointCaptured(root, rel) {
-				printUncapturedEntryPoint(rel)
+			if !im.entryPointCaptured(root, rel) {
+				im.printUncapturedEntryPoint(rel)
 			}
 		}
 	}
@@ -82,17 +77,19 @@ func holdEntryPointWarnings(root string) (flush func()) {
 // holds every section of the entry point rel. It goes by the text on
 // disk, not by which source was meant to read rel, so a source that
 // failed before it merged the file does not silence the warning.
-func entryPointCaptured(root, rel string) bool {
-	data, err := readRegular(filepath.Join(root, rel))
+func (im importer) entryPointCaptured(root, rel string) bool {
+	files := im.files
+	data, err := im.readRegular(filepath.Join(root, rel))
 	if err != nil {
 		return errors.Is(err, fs.ErrNotExist)
 	}
-	main, err := adapters.ReadInstructionsFile(root, agnosticMainFile)
+	sess := newProjectSessionWithAccess(files, adapters.DiscardNotes)
+	main, err := sess.ReadInstructionsFile(root, agnosticMainFile)
 	if err != nil {
 		return false
 	}
 	captured := header.Strip(string(main))
-	body := uncapturedEntryBody(root, rel, captured, string(data))
+	body := im.uncapturedEntryBody(root, rel, captured, string(data))
 	if body == "" {
 		return true
 	}
@@ -103,7 +100,7 @@ func entryPointCaptured(root, rel string) bool {
 	return len(titles) == 0 && len(twice) == 0
 }
 
-func uncapturedEntryBody(root, rel, capturedBody, raw string) string {
+func (im importer) uncapturedEntryBody(root, rel, capturedBody, raw string) string {
 	if header.Has(raw) {
 		return ""
 	}
@@ -112,14 +109,10 @@ func uncapturedEntryBody(root, rel, capturedBody, raw string) string {
 	if body == "" || body == want || rel == claudeMainFile && adapters.IsAgentsCompanion(body) {
 		return ""
 	}
-	if strings.Contains(want, "::target") && matchesRenderedView(root, rel, capturedBody, body) {
+	if strings.Contains(want, "::target") && im.matchesRenderedView(root, rel, capturedBody, body) {
 		return ""
 	}
 	return body
-}
-
-func importingAll() bool {
-	return importAllSkippedEntryFiles != nil
 }
 
 // foldRootAgentsMainFile appends to AGNOSTIC_AI.md the sections of a
@@ -128,8 +121,9 @@ func importingAll() bool {
 // all` never detects codex from AGENTS.md alone, since many tools read
 // that file, so without this its text would be left for sync to
 // overwrite.
-func foldRootAgentsMainFile(root string) (bool, error) {
-	data, err := readEntryFile(root, filepath.Join(root, claudeAgentsMainFile))
+func (im importer) foldRootAgentsMainFile(root string) (bool, error) {
+	files := im.files
+	data, err := im.readEntryFile(root, filepath.Join(root, claudeAgentsMainFile))
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
@@ -140,38 +134,39 @@ func foldRootAgentsMainFile(root string) (bool, error) {
 		return false, nil
 	}
 	dst := filepath.Join(root, agnosticMainFile)
-	existing, err := adapters.ReadInstructionsFile(root, agnosticMainFile)
+	sess := newProjectSessionWithAccess(files, adapters.DiscardNotes)
+	existing, err := sess.ReadInstructionsFile(root, agnosticMainFile)
 	if errors.Is(err, fs.ErrNotExist) || err == nil && isEntryPointSeed(header.Strip(string(existing))) {
-		result, err := mirrorMainFile(root, claudeAgentsMainFile)
+		result, err := im.mirrorMainFile(root, claudeAgentsMainFile)
 		return result == mirrorWritten, err
 	}
 	if err != nil {
 		return false, err
 	}
 	captured := string(existing)
-	body := uncapturedEntryBody(root, claudeAgentsMainFile, captured, string(data))
+	body := im.uncapturedEntryBody(root, claudeAgentsMainFile, captured, string(data))
 	if body == "" {
 		return false, nil
 	}
 	if hasTargetFences(captured) {
-		importRunOutput().summaryf("  ! %s differs from what sync renders from the fenced %s; %s is unchanged, so merge the edit into it by hand\n", claudeAgentsMainFile, agnosticMainFile, agnosticMainFile)
+		im.output().Summaryf("  ! %s differs from what sync renders from the fenced %s; %s is unchanged, so merge the edit into it by hand\n", claudeAgentsMainFile, agnosticMainFile, agnosticMainFile)
 		return false, nil
 	}
-	result, err := foldSections(dst, captured, body, claudeAgentsMainFile)
+	result, err := im.foldSections(dst, captured, body, claudeAgentsMainFile)
 	return result == mirrorMerged, err
 }
 
 // foldSections appends to dst, which holds captured, each section of body
 // it does not hold yet, and names them.
-func foldSections(dst, captured, body, srcName string) (mirrorResult, error) {
+func (im importer) foldSections(dst, captured, body, srcName string) (mirrorResult, error) {
 	merged, titles, twice := foldText(captured, captured, body)
 	if len(titles) == 0 {
 		return mirrorUnchanged, nil
 	}
-	if err := importWriteFile(dst, []byte(merged), 0o644); err != nil {
+	if err := im.importWriteFile(dst, []byte(merged), 0o644); err != nil {
 		return mirrorAbsent, fmt.Errorf("write %s: %w", dst, err)
 	}
-	reportMerged(titles, twice, srcName)
+	im.reportMerged(titles, twice, srcName)
 	return mirrorMerged, nil
 }
 
@@ -211,23 +206,20 @@ func foldText(captured, heldText, body string) (string, []string, []string) {
 
 // withoutCodeFences returns text with every fenced code block removed.
 func withoutCodeFences(text string) string {
+	lines := strings.Split(text, "\n")
+	fenced := markdown.FencedLines(lines)
 	var kept []string
-	inFence := false
-	for _, line := range strings.Split(text, "\n") {
-		if fenceRE.MatchString(line) {
-			inFence = !inFence
-			continue
-		}
-		if !inFence {
+	for i, line := range lines {
+		if !fenced[i] {
 			kept = append(kept, line)
 		}
 	}
 	return strings.Join(kept, "\n")
 }
 
-func reportMerged(titles, twice []string, srcName string) {
+func (im importer) reportMerged(titles, twice []string, srcName string) {
 	if len(twice) > 0 {
-		importRunOutput().summaryf("  ! %s now holds two versions of %s; keep the one you want\n", agnosticMainFile, strings.Join(twice, ", "))
+		im.output().Summaryf("  ! %s now holds two versions of %s; keep the one you want\n", agnosticMainFile, strings.Join(twice, ", "))
 	}
 	if len(titles) == 0 {
 		return
@@ -236,7 +228,7 @@ func reportMerged(titles, twice []string, srcName string) {
 	if len(titles) == 1 {
 		noun = "section"
 	}
-	importRunOutput().summaryf("  → merged %d %s from %s into %s: %s\n",
+	im.output().Summaryf("  → merged %d %s from %s into %s: %s\n",
 		len(titles), noun, srcName, agnosticMainFile, strings.Join(titles, ", "))
 }
 
@@ -258,11 +250,10 @@ func markdownH2Sections(body string) []string {
 		}
 		current = nil
 	}
-	inFence := false
-	for _, line := range strings.Split(body, "\n") {
-		if fenceRE.MatchString(line) {
-			inFence = !inFence
-		} else if !inFence && h2HeadingRE.MatchString(line) {
+	lines := strings.Split(body, "\n")
+	fenced := markdown.FencedLines(lines)
+	for i, line := range lines {
+		if !fenced[i] && h2HeadingRE.MatchString(line) {
 			flush()
 		}
 		current = append(current, line)

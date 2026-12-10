@@ -185,7 +185,7 @@ func (s *Session) mergeJSONFile(path string, keys map[string]any, nested map[str
 		if kind == claimRetire {
 			// A value no spec produces that sync wrote and the user has
 			// not edited since goes in this write, not a later one.
-			if claim, ok := priorClaim(priorMergedKeys(path), []string{k}); ok && claim.Items == nil && claim.Sum == follows {
+			if claim, ok := priorClaim(s.prior().MergedKeys(path), []string{k}); ok && claim.Items == nil && claim.Sum == follows {
 				doc.Delete(k)
 				released = append(released, []string{k})
 				continue
@@ -247,14 +247,14 @@ func (s *Session) mergeJSONFile(path string, keys map[string]any, nested map[str
 			// child, so the claims move to the children. The old value
 			// goes first while nobody has edited it, as it would if no
 			// spec wrote the key any more; an edited one stays.
-			if prior, ok := priorClaim(priorMergedKeys(path), []string{k}); ok && prior.Items == nil {
+			if prior, ok := priorClaim(s.prior().MergedKeys(path), []string{k}); ok && prior.Items == nil {
 				released = append(released, []string{k})
-				if raw, found := doc.Get(k); found && unchangedSince(priorMergedKeys(path), []string{k}, raw) {
+				if raw, found := doc.Get(k); found && unchangedSince(s.prior().MergedKeys(path), []string{k}, raw) {
 					doc.Delete(k)
 				}
 			}
 			children := make(map[string]any, len(incoming))
-			priorKeys := priorMergedKeys(path)
+			priorKeys := s.prior().MergedKeys(path)
 			_, wholeClaim := priorClaim(priorKeys, []string{k})
 			for child, raw := range incoming {
 				if inner, ok := raw.(nestedJSONObject); ok {
@@ -385,9 +385,9 @@ func (s *Session) saveReplacedHandValue(path string, dryRun bool) error {
 		}
 		return nil
 	}
-	cur := &onDisk{path: path}
+	cur := &onDisk{path: path, files: s.ProjectFileAccess()}
 	backup := path + ".bak"
-	switch err := backUpEdit(cur, backup); {
+	switch err := s.backUpEdit(cur, backup); {
 	case errors.Is(err, fs.ErrExist):
 		s.Notes().Warnf("%s: a spec now sets a value you wrote there and replaces it; %s.bak already exists, so the value is not saved\n", path, path)
 		return nil

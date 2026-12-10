@@ -56,7 +56,7 @@ const mcpWebSocketGapReason = "WebSocket transport is not supported; Qoder's ws 
 //
 // No file is written when MCP, hook, and settings inputs all render empty.
 func emitSettings(sess *emit.Session, cfg *config.Config, mcps, hooks, settings []spec.Entry, path string, dryRun bool) error {
-	if preserved, err := sess.PreserveHandoffConfig(cfg, path, settingsKinds, target); preserved || err != nil {
+	if preserved, err := sess.PreserveHandoffConfig(cfg, path, settingsKinds, target, emit.HandoffGrantFormat{}); preserved || err != nil {
 		return err
 	}
 	keys := map[string]any{}
@@ -64,7 +64,7 @@ func emitSettings(sess *emit.Session, cfg *config.Config, mcps, hooks, settings 
 	if servers := buildMCPMap(mcps); len(servers) > 0 {
 		keys[qoderMCPKey] = servers
 	}
-	if block := buildHooksBlock(hooks, sess.Notes()); block != nil {
+	if block := buildHooksBlockWithSession(sess, hooks, sess.Notes()); block != nil {
 		keys[qoderHooksKey] = block
 	}
 	if model := sess.Notes().SettingsModel(settings, target); model != "" {
@@ -266,7 +266,7 @@ func mergeAdditionalDirectories(sess *emit.Session, keys map[string]any, cfg *co
 	planned, _ := permissions["additionalDirectories"].([]any)
 	existing, _ := sess.ExistingJSONObject(path, "permissions", dryRun)["additionalDirectories"].([]any)
 	if cfg != nil && slices.Contains(cfg.Builtins, emit.MemoryBuiltin) && emit.PersonalMemoryLeavesCheckoutIn(cfg, path, settingsKinds, target) {
-		dir, err := emit.PersonalMemoryDirForIn(cfg, path, settingsKinds, target)
+		dir, err := sess.PersonalMemoryDirForIn(cfg, path, settingsKinds, target)
 		if err != nil {
 			return false, err
 		}
@@ -274,29 +274,29 @@ func mergeAdditionalDirectories(sess *emit.Session, keys map[string]any, cfg *co
 			return false, err
 		}
 		// A folder the user listed first stays theirs.
-		store := emit.WithoutUserItems(path, []string{"permissions", "additionalDirectories"}, existing, []any{filepath.ToSlash(dir)})
+		store := sess.WithoutUserItems(path, []string{"permissions", "additionalDirectories"}, existing, []any{filepath.ToSlash(dir)})
 		if len(store) > 0 && !slices.Contains(planned, store[0]) {
 			planned = append(planned, store[0])
 		}
 	}
-	dir, err := sess.HandoffAccessRoot(cfg, path, settingsKinds, target, "permissions.additionalDirectories", dryRun)
+	dir, err := sess.HandoffAccessRoot(cfg, path, settingsKinds, target, "permissions.additionalDirectories", emit.HandoffGrantFormat{}, dryRun)
 	if err != nil {
 		return false, err
 	}
 	if dir != "" {
-		store := emit.WithoutUserItems(path, []string{"permissions", "additionalDirectories"}, existing, []any{dir})
+		store := sess.WithoutUserItems(path, []string{"permissions", "additionalDirectories"}, existing, []any{dir})
 		if len(store) > 0 && !slices.Contains(planned, store[0]) {
 			planned = append(planned, store[0])
 		}
 	}
-	if len(planned) == 0 && len(emit.PriorClaimedItems(path, []string{"permissions", "additionalDirectories"})) == 0 {
+	if len(planned) == 0 && len(sess.PriorClaimedItems(path, []string{"permissions", "additionalDirectories"})) == 0 {
 		return false, nil
 	}
 	if len(planned) == 0 && len(existing) == 0 {
 		return false, nil
 	}
 	grantOnly := len(planned) == 0 && permissions == nil
-	merged, claims := emit.MergeOwnedLists(path, []string{"permissions"},
+	merged, claims := sess.MergeOwnedLists(path, []string{"permissions"},
 		map[string][]any{"additionalDirectories": existing},
 		map[string][]any{"additionalDirectories": planned})
 	if permissions == nil {

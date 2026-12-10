@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -122,5 +123,45 @@ func TestExtendEntry_LinkedSourceSkillUsesOwnAssets(t *testing.T) {
 	got := extendEntry(base, over)
 	if got.SkillAssetDir() != alias || got.Path != over.Path || got.Body != over.Body {
 		t.Errorf("extension with assets = %#v, want local lexical asset folder %q", got, alias)
+	}
+}
+
+func TestLoadLayered_PreviewKeepsSharedSkillAssets(t *testing.T) {
+	original, copyRoot := t.TempDir(), t.TempDir()
+	shared := filepath.Join("shared", "helper")
+	local := filepath.Join("local", "helper")
+	for _, root := range []string{original, copyRoot} {
+		testutil.WriteFile(t, filepath.Join(root, shared, "SKILL.md"), "Shared skill.\n")
+		testutil.WriteFile(t, filepath.Join(root, shared, "guide.txt"), "Shared guide.\n")
+		testutil.WriteFile(t, filepath.Join(root, local, "SKILL.md"), "Local skill.\n")
+	}
+	testutil.SymlinkOrSkip(t, filepath.Join(original, shared, "guide.txt"), filepath.Join(original, local, "guide.txt"))
+	testutil.WriteFile(t, filepath.Join(copyRoot, local, "guide.txt"), "Shared guide.\n")
+
+	files := (projectfs.Access{}).WithPreviewCopies(map[string]string{copyRoot: original})
+	layers := []Layer{
+		{Name: "shared", Root: copyRoot, Sources: config.Sources{Skills: "shared"}},
+		{Name: "local", Root: copyRoot, Sources: config.Sources{Skills: "local"}, Extends: true},
+	}
+	localOnly, err := LoadLayeredWithAccess(layers[1:], files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(localOnly.Skills) != 1 || localOnly.Skills[0].Assets == nil {
+		t.Fatalf("local skill has no asset listing: %#v", localOnly.Skills)
+	}
+	if assets := *localOnly.Skills[0].Assets; len(assets) != 1 || assets[0].Rel != "SKILL.md" {
+		t.Errorf("local assets = %#v, want only SKILL.md", assets)
+	}
+
+	merged, err := LoadLayeredWithAccess(layers, files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(merged.Skills) != 1 {
+		t.Fatalf("merged skills = %#v, want one skill", merged.Skills)
+	}
+	if got, want := merged.Skills[0].SkillAssetDir(), filepath.Join(copyRoot, shared); got != want {
+		t.Errorf("merged skill asset folder = %q, want %q", got, want)
 	}
 }

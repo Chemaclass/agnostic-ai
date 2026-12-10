@@ -136,7 +136,7 @@ func TestExecute_HonorsTheWarningDefaultAndExplicitWriter(t *testing.T) {
 		root.AddCommand(&cobra.Command{
 			Use: "emit-warning",
 			Run: func(cmd *cobra.Command, _ []string) {
-				outputFor(cmd).notes.Warnf("test warning\n")
+				outputFor(cmd).Notes.Warnf("test warning\n")
 			},
 		})
 		if _, err := Execute(root, []string{"emit-warning"}); err != nil {

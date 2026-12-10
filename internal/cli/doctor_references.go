@@ -12,6 +12,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/mdlink"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // referenceFinding is one relative Markdown link in an emitted skill
@@ -36,8 +37,8 @@ type referenceFinding struct {
 // the project root (a skill commonly links a project file by its
 // repo-relative path), or when doctor.check-references.ignore names its
 // destination (#1342).
-func collectReferenceFindings(targets []string, outputs ...runOutput) (findings []referenceFinding, docs int, err error) {
-	cfg, b, err := loadProject(".", outputs...)
+func collectReferenceFindings(cmd *cobra.Command, targets []string) (findings []referenceFinding, docs int, err error) {
+	cfg, b, err := loadProjectFor(cmd, ".")
 	if err != nil {
 		return nil, 0, err
 	}
@@ -45,7 +46,7 @@ func collectReferenceFindings(targets []string, outputs ...runOutput) (findings 
 		targets = cfg.Targets
 	}
 
-	sess := adapters.NewPredictingSession()
+	sess := newProjectPredictingSession()
 	for _, t := range targets {
 		adapter, err := adapters.Resolve(t)
 		if err != nil {
@@ -188,7 +189,7 @@ func skillSourceByRender(sess *adapters.Session, adapter adapters.Adapter, b spe
 // --check-references and returns the number of broken links.
 func reportBrokenReferences(cmd *cobra.Command, targets []string) (int, error) {
 	section := newDoctorSection(cmd, "Skill references:")
-	findings, docs, err := collectReferenceFindings(targets, outputFor(cmd))
+	findings, docs, err := collectReferenceFindings(cmd, targets)
 	if err != nil {
 		return 0, err
 	}
@@ -198,8 +199,8 @@ func reportBrokenReferences(cmd *cobra.Command, targets []string) (int, error) {
 	}
 	section.open()
 	for _, g := range groupReferenceFindings(findings) {
-		cmd.Printf("  ✗ %s:%d links to missing %s\n", printableArg(g.Label), g.Line, printableArg(g.Destination))
-		cmd.Printf("      targets: %s\n", printableArg(strings.Join(g.Targets, ", ")))
+		cmd.Printf("  ✗ %s:%d links to missing %s\n", term.Printable(g.Label), g.Line, term.Printable(g.Destination))
+		cmd.Printf("      targets: %s\n", term.Printable(strings.Join(g.Targets, ", ")))
 	}
 	cmd.Println("    fix: add the file to the skill folder under .agnostic-ai/ and run `agnostic-ai sync`, or correct the link in the source")
 	return len(findings), nil

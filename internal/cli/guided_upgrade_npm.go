@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
 func guidedNPMUpgradeHint(root, latest string) string {
@@ -51,7 +52,7 @@ func npmUpgradeHint(exe, root, latest string, globalRoot func() (string, error))
 		if resolved, err := config.ResolveSourceAlias(dir); err == nil {
 			dir = resolved
 		}
-		if _, inside := pathBelow(dir, exe); inside {
+		if _, inside := filealias.PathBelow(dir, exe); inside {
 			return ""
 		}
 	}

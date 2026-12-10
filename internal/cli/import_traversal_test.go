@@ -64,12 +64,12 @@ func TestImportWriteFileRestrictsDestinations(t *testing.T) {
 	}
 	defer release()
 	for _, path := range []string{filepath.Join(root, "inside.md"), filepath.Join(source, "agent.md")} {
-		if err := importWriteFile(path, []byte("allowed"), 0644); err != nil {
+		if err := importWriteFile(path, []byte("allowed")); err != nil {
 			t.Fatal(err)
 		}
 	}
 	outside := filepath.Join(parent, "outside.md")
-	if err := importWriteFile(outside, []byte("blocked"), 0644); err == nil {
+	if err := importWriteFile(outside, []byte("blocked")); err == nil {
 		t.Fatal("outside write succeeded")
 	}
 	if _, err := os.Stat(outside); !os.IsNotExist(err) {
@@ -79,7 +79,7 @@ func TestImportWriteFileRestrictsDestinations(t *testing.T) {
 	if err := os.Symlink(parent, link); err != nil {
 		t.Skipf("symlink unavailable: %v", err)
 	}
-	if err := importWriteFile(filepath.Join(link, "outside.md"), []byte("blocked"), 0644); err == nil {
+	if err := importWriteFile(filepath.Join(link, "outside.md"), []byte("blocked")); err == nil {
 		t.Fatal("write through outside link succeeded")
 	}
 }

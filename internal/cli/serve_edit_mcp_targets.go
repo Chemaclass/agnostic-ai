@@ -50,7 +50,7 @@ func mcpPreviewTargets(cfg *config.Config, userLevel bool, data []byte) ([]strin
 				continue
 			}
 			render := func(bundle spec.Bundle) ([]adapters.CapturedFile, error) {
-				sess := adapters.NewSession(notes)
+				sess := newProjectSession(notes)
 				sess.StartWritesOnlyCapture()
 				err := emitAdapter(sess, adapter, bundle, cfg, false)
 				return sess.StopCapture(), err

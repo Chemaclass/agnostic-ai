@@ -12,6 +12,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // cursorEnvironmentFile is where Cursor Cloud reads its environment
@@ -37,24 +38,24 @@ var cursorEnvironmentReservedKeys = []string{
 // into an environment spec that passes every key through, the reverse of
 // the cursor emit. `//` comments become YAML comments. A file sync wrote,
 // or a spec already at the destination, is left alone.
-func importCursorEnvironment(root string, src config.Sources) (int, error) {
+func (im importer) importCursorEnvironment(root string, src config.Sources) (int, error) {
 	if src.Environments == "" {
 		return 0, nil
 	}
-	for _, p := range readStateFile(root).Outputs {
+	for _, p := range readStateFileWithAccess(root, im.files).Outputs {
 		if filepath.Clean(filepath.FromSlash(p)) == cursorEnvironmentFile {
 			return 0, nil
 		}
 	}
 	path := filepath.Join(root, cursorEnvironmentFile)
-	data, err := readRegular(path)
+	data, err := im.readRegular(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
 	}
 	if err != nil {
 		return 0, fmt.Errorf("read %s: %w", path, err)
 	}
-	doc, err := jsoncObjectToYAML(data)
+	doc, err := textedit.JSONCObjectToYAML(data)
 	if err != nil {
 		return 0, fmt.Errorf("parse %s: %w", path, err)
 	}
@@ -64,26 +65,26 @@ func importCursorEnvironment(root string, src config.Sources) (int, error) {
 	for i := 0; i < len(doc.Content); i += 2 {
 		key := doc.Content[i].Value
 		if strings.HasPrefix(key, "x-") || slices.Contains(cursorEnvironmentReservedKeys, key) {
-			importRunOutput().summaryf("  ! left %s as written: it sets %q, which an environment spec reads for itself, so sync would drop it\n",
+			im.output().Summaryf("  ! left %s as written: it sets %q, which an environment spec reads for itself, so sync would drop it\n",
 				filepath.ToSlash(cursorEnvironmentFile), key)
 			return 0, nil
 		}
 	}
 
-	dstDir := importSourcePath(root, src.Environments)
+	dstDir := im.importSourcePath(root, src.Environments)
 	out := filepath.Join(dstDir, cursorEnvironmentSpecName+".yaml")
 	if fileExists(out) {
-		importRunOutput().summaryf("  ! skipped %s: %s already exists; move its keys there by hand\n",
+		im.output().Summaryf("  ! skipped %s: %s already exists; move its keys there by hand\n",
 			filepath.ToSlash(cursorEnvironmentFile), filepath.ToSlash(src.Environments)+"/"+cursorEnvironmentSpecName+".yaml")
 		return 0, nil
 	}
-	dropGeneratedCursorAllowlist(root, doc)
+	im.dropGeneratedCursorAllowlist(root, doc)
 	if len(doc.Content) == 0 {
 		return 0, nil
 	}
 	name := yaml.Node{Kind: yaml.ScalarNode, Value: cursorEnvironmentSpecName}
 	head := []*yaml.Node{{Kind: yaml.ScalarNode, Value: "name"}, &name}
-	if scopeImportedEnvironment(root, "cursor") {
+	if im.scopeImportedEnvironment(root, "cursor") {
 		head = append(head, &yaml.Node{Kind: yaml.ScalarNode, Value: "targets"}, importedTargetsNode("cursor"))
 	}
 	doc.Content = append(head, doc.Content...)
@@ -91,16 +92,16 @@ func importCursorEnvironment(root string, src config.Sources) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("marshal %s: %w", out, err)
 	}
-	if err := importMkdirAll(dstDir, 0o755); err != nil {
+	if err := im.importMkdirAll(dstDir); err != nil {
 		return 0, fmt.Errorf("mkdir %s: %w", dstDir, err)
 	}
-	if err := importWriteFile(out, raw, 0o644); err != nil {
+	if err := im.importWriteFile(out, raw, 0o644); err != nil {
 		return 0, fmt.Errorf("write %s: %w", out, err)
 	}
 	return 1, nil
 }
 
-func dropGeneratedCursorAllowlist(root string, doc *yaml.Node) {
+func (im importer) dropGeneratedCursorAllowlist(root string, doc *yaml.Node) {
 	for i := 0; i < len(doc.Content); i += 2 {
 		if doc.Content[i].Value != "egressAllowlist" {
 			continue
@@ -109,7 +110,7 @@ func dropGeneratedCursorAllowlist(root string, doc *yaml.Node) {
 		if err := doc.Content[i+1].Decode(&native); err != nil {
 			return
 		}
-		_, bundle, err := loadProject(root, importRunOutput())
+		_, bundle, err := im.loadProjectForComparison(root)
 		if err != nil {
 			return
 		}

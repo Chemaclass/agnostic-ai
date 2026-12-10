@@ -17,13 +17,13 @@ func TestMkdirAll_CreatesAndIsIdempotent(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	target := filepath.Join("a", "b", "c")
 
-	if err := mkdirAll(target, dirPerm); err != nil {
+	if err := (*Session)(nil).mkdirAll(target, dirPerm); err != nil {
 		t.Fatalf("first call: %v", err)
 	}
 	if fi, err := os.Stat(filepath.Join(dir, target)); err != nil || !fi.IsDir() {
 		t.Fatalf("directory not created: stat err %v", err)
 	}
-	if err := mkdirAll(target, dirPerm); err != nil {
+	if err := (*Session)(nil).mkdirAll(target, dirPerm); err != nil {
 		t.Fatalf("second call on an existing directory: %v", err)
 	}
 }
@@ -68,7 +68,7 @@ func TestMkdirAll_ConcurrentUnderSharedParent(t *testing.T) {
 				defer done.Done()
 				ready.Done()
 				<-start
-				errs[i] = mkdirAll(filepath.Join(parent, fmt.Sprintf("child-%d", i)), dirPerm)
+				errs[i] = (*Session)(nil).mkdirAll(filepath.Join(parent, fmt.Sprintf("child-%d", i)), dirPerm)
 			}()
 		}
 

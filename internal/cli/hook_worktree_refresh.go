@@ -19,6 +19,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claudehooks"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/hookrun"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -70,7 +71,7 @@ func refreshHookWorktree(cmd *cobra.Command, repo, worktree string) error {
 		return fmt.Errorf("%s: %w", worktree, err)
 	}
 	defer func() { _ = os.Chdir(previous) }()
-	script, err := currentWorktreeSetup(outputFor(cmd))
+	script, err := currentWorktreeSetup(requirementsFor(cmd), outputFor(cmd))
 	if err != nil {
 		return err
 	}
@@ -100,7 +101,7 @@ func refreshHookWorktree(cmd *cobra.Command, repo, worktree string) error {
 	setup.Stdin = bytes.NewReader(payload)
 	setup.Stdout, setup.Stderr = cmd.OutOrStdout(), cmd.ErrOrStderr()
 	setup.WaitDelay = 250 * time.Millisecond
-	setup.Env = worktreeGitEnvironment(os.Environ())
+	setup.Env = gitquery.IsolatedEnv(os.Environ())
 	setup.Env = append(setup.Env, adapters.HookTargetEnv+"=claude")
 	if err := runOwnedCommand(ctx, setup); err != nil {
 		if ctx.Err() != nil {
@@ -143,8 +144,8 @@ func registeredRefreshWorktree(repo, worktree string) error {
 	return verifyWorktreeRepository(repo, worktree)
 }
 
-func currentWorktreeSetup(out runOutput) (string, error) {
-	cfg, bundle, err := loadProject(".", out)
+func currentWorktreeSetup(requirements requirementOptions, out runOutput) (string, error) {
+	cfg, bundle, err := loadProjectWithRequirements(".", requirements, out)
 	if err != nil {
 		return "", err
 	}
@@ -155,7 +156,8 @@ func currentWorktreeSetup(out runOutput) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	files, err := captureEmit(adapter, spec.Bundle{Environments: bundle.For("claude").Environments}, cfg)
+	view := spec.Bundle{Environments: bundle.For("claude").Environments}.WithSharedOnlyKindsFrom(bundle)
+	files, err := captureEmit(adapter, view, cfg, adapters.DiscardNotes)
 	if err != nil {
 		return "", err
 	}

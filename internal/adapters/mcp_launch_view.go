@@ -5,14 +5,8 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-// mcpLaunchViewer is an adapter whose MCP writer reads `url` or `args`
-// from `x-<target>` too. Every other adapter writes the top-level ones.
-type mcpLaunchViewer interface {
-	MCPLaunchView() emit.MCPLaunchView
-}
-
 func mcpEnvRefForms(a Adapter) emit.MCPEnvRefForms {
-	if provider, ok := a.(interface{ MCPEnvRefForms() emit.MCPEnvRefForms }); ok {
+	if provider, ok := a.(mcpEnvRefDeclarer); ok {
 		return provider.MCPEnvRefForms()
 	}
 	return emit.MCPEnvRefForms{}
@@ -22,9 +16,7 @@ func mcpEnvRefForms(a Adapter) emit.MCPEnvRefForms {
 // the url and args a's MCP writer emits.
 func rewriteMCPRefs(a Adapter, mcps []spec.Entry, collectors ...*Notes) []spec.Entry {
 	notes := emit.FirstNotes(collectors)
-	if rewriter, ok := a.(interface {
-		RewriteMCPReferences([]spec.Entry, ...*emit.Notes) []spec.Entry
-	}); ok {
+	if rewriter, ok := a.(mcpReferenceRewriter); ok {
 		return rewriter.RewriteMCPReferences(mcps, notes)
 	}
 	var view emit.MCPLaunchView

@@ -12,6 +12,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 func renderPackApply(cfg *config.Config, pack spec.Bundle, targets []string) ([]packApplyMCP, []packApplySkill, []packApplySkip, error) {
@@ -96,7 +97,7 @@ func packApplySkillRoots(cfg *config.Config) map[string]string {
 }
 
 func capturePackApply(cfg *config.Config, a adapters.Adapter, b spec.Bundle) ([]adapters.CapturedFile, error) {
-	sess := adapters.NewSession(adapters.NewNotes(io.Discard))
+	sess := newProjectSession(adapters.NewNotes(io.Discard))
 	sess.StartWritesOnlyCapture()
 	err := emitAdapter(sess, a, b, cfg, true)
 	files := sess.StopCapture()
@@ -188,21 +189,21 @@ func packApplyCodexMCP(path, content string) (map[string]json.RawMessage, map[st
 		return nil, nil, fmt.Errorf("parse %s: %w", path, err)
 	}
 	lines := strings.SplitAfter(content, "\n")
-	headers, err := scanTOMLHeaders(lines)
+	headers, err := textedit.ScanTOMLHeaders(lines)
 	if err != nil {
 		return nil, nil, fmt.Errorf("scan %s: %w", path, err)
 	}
 	tables := map[string][]byte{}
 	for i, header := range headers {
-		if len(header.key) < 2 || header.key[0] != "mcp_servers" {
+		if len(header.Key) < 2 || header.Key[0] != "mcp_servers" {
 			continue
 		}
 		end := len(lines)
 		if i+1 < len(headers) {
-			end = headers[i+1].line
+			end = headers[i+1].Line
 		}
-		name := header.key[1]
-		tables[name] = append(tables[name], strings.Join(lines[header.line:end], "")...)
+		name := header.Key[1]
+		tables[name] = append(tables[name], strings.Join(lines[header.Line:end], "")...)
 	}
 	values, err := packApplyMCPValues(path, doc["mcp_servers"])
 	return values, tables, err

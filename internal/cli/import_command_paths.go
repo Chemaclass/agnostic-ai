@@ -17,10 +17,15 @@ type nativeMarkdownCommand struct {
 }
 
 func importNamespacedMarkdownCommands(src, dst, target string, fields specFields, transform func(data []byte, dst, name string) ([]byte, error)) (int, error) {
-	if skippedByImportAll(importAllRoot, src, true) {
+	return importer{}.importNamespacedMarkdownCommands(src, dst, target, fields, transform)
+}
+
+func (im importer) importNamespacedMarkdownCommands(src, dst, target string, fields specFields, transform func(data []byte, dst, name string) ([]byte, error)) (int, error) {
+	root := im.importAllRoot()
+	if im.skippedByImportAll(root, src, true) {
 		return 0, nil
 	}
-	existing := existingCommandPaths(dst)
+	existing := im.existingCommandPaths(dst)
 	var commands []nativeMarkdownCommand
 	destinations := map[string]string{}
 	bundles := map[string]bool{}
@@ -42,12 +47,12 @@ func importNamespacedMarkdownCommands(src, dst, target string, fields specFields
 			}
 			return nil
 		}
-		if filepath.Ext(path) != ".md" || skippedByImportAll(importAllRoot, path, false) {
+		if filepath.Ext(path) != ".md" || im.skippedByImportAll(root, path, false) {
 			return nil
 		}
 		if bundles[filepath.Dir(path)] {
 			if entry.Name() == "SKILL.md" {
-				importRunOutput().keptf("warning: qoder: skipped bundled command %s, which requires its native SKILL.md folder\n", path)
+				im.output().Keptf("warning: qoder: skipped bundled command %s, which requires its native SKILL.md folder\n", path)
 			}
 			return nil
 		}
@@ -79,7 +84,7 @@ func importNamespacedMarkdownCommands(src, dst, target string, fields specFields
 		return 0, err
 	}
 	for i, command := range commands {
-		data, err := readRegular(command.source)
+		data, err := im.readRegular(command.source)
 		if err != nil {
 			return i, fmt.Errorf("read %s: %w", command.source, err)
 		}
@@ -88,23 +93,23 @@ func importNamespacedMarkdownCommands(src, dst, target string, fields specFields
 		if err != nil {
 			return i, fmt.Errorf("transform %s: %w", command.source, err)
 		}
-		if err := importMkdirAll(filepath.Dir(command.destination), 0o755); err != nil {
+		if err := im.importMkdirAll(filepath.Dir(command.destination)); err != nil {
 			return i, fmt.Errorf("mkdir %s: %w", filepath.Dir(command.destination), err)
 		}
-		if err := importWriteSpecMarkdown(command.destination, out, 0o644, fields); err != nil {
+		if err := im.importWriteSpecMarkdown(command.destination, out, 0o644, fields); err != nil {
 			return i, fmt.Errorf("write %s: %w", command.destination, err)
 		}
 	}
 	return len(commands), nil
 }
 
-func existingCommandPaths(dir string) map[string]string {
+func (im importer) existingCommandPaths(dir string) map[string]string {
 	paths := map[string]string{}
 	_ = spec.WalkSourceRoot(dir, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() || filepath.Ext(path) != ".md" {
 			return nil
 		}
-		data, err := readRegular(path)
+		data, err := im.readRegular(path)
 		if err != nil {
 			return nil
 		}

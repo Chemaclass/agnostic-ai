@@ -12,6 +12,13 @@ import (
 	"time"
 )
 
+func TestTargets_PreservesHookRunOrder(t *testing.T) {
+	want := []string{"codebuddy", "claude", "codex", "gemini", "trae", "openhands", "goose", "augment", "cursor", "crush", "copilot", "factory", "qoder", "antigravity", "kiro", "windsurf", "cline"}
+	if got := Targets(); !reflect.DeepEqual(got, want) {
+		t.Errorf("Targets() = %v, want %v", got, want)
+	}
+}
+
 func decode(t *testing.T, body []byte) map[string]any {
 	t.Helper()
 	var doc map[string]any
@@ -48,6 +55,7 @@ func TestBuild_CodexEditSendsAnApplyPatchThatAddsOrUpdates(t *testing.T) {
 	for _, tc := range []struct{ path, header string }{
 		{"old.txt", "*** Update File: old.txt\n"},
 		{filepath.Join("src", "new.txt"), "*** Add File: src/new.txt\n"},
+		{filepath.Join(root, "..cache", "new.txt"), "*** Add File: ..cache/new.txt\n"},
 	} {
 		p, err := Build("codex", "PostToolUse", "Write", root, Input{Edit: tc.path})
 		if err != nil {

@@ -9,7 +9,9 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/markdown"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // codexReviewHeadings are the H2 slugs Codex code review reads guidance
@@ -27,11 +29,11 @@ var codexReviewHeadings = map[string]bool{
 // a nested AGENTS.md only: the root file is mirrored whole to
 // AGNOSTIC_AI.md, which would keep a second copy of the section.
 // files are the AGENTS.md files the rules import found.
-func importCodexReviews(root string, files []hierarchicalFile, src config.Sources) (int, error) {
+func (im importer) importCodexReviews(root string, files []hierarchicalFile, src config.Sources) (int, error) {
 	if src.Reviews == "" {
 		return 0, nil
 	}
-	dstDir := importSourcePath(root, src.Reviews)
+	dstDir := im.importSourcePath(root, src.Reviews)
 	used := map[string]int{}
 	count := 0
 	for _, f := range files {
@@ -39,7 +41,7 @@ func importCodexReviews(root string, files []hierarchicalFile, src config.Source
 		// as absent to readEntryFile, but its review section can still be
 		// the only copy of a review spec. writeReviewSpec skips a section
 		// whose spec exists, so a round trip stays stable.
-		raw, err := readProjectEntryFile(root, f.path)
+		raw, err := im.readProjectEntryFile(root, f.path)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
@@ -55,7 +57,7 @@ func importCodexReviews(root string, files []hierarchicalFile, src config.Source
 			continue
 		}
 		scope := strings.TrimSuffix(f.globs, "/**")
-		wrote, err := writeReviewSpec(dstDir, cursorReviewSpecName(used, scope), scope, body)
+		wrote, err := im.writeReviewSpec(dstDir, cursorReviewSpecName(used, scope), scope, body)
 		if err != nil {
 			return count, err
 		}
@@ -86,13 +88,11 @@ func firstLine(s string) string {
 // Headings inside fenced code blocks do not count.
 func splitCodexReviewSections(text string) (rest, review string) {
 	lines := strings.Split(text, "\n")
+	fenced := markdown.FencedLines(lines)
 	var kept, reviews []string
-	inFence, inReview := false, false
-	for _, line := range lines {
-		if fenceRE.MatchString(line) {
-			inFence = !inFence
-		}
-		if !inFence {
+	inReview := false
+	for i, line := range lines {
+		if !fenced[i] {
 			if m := h2HeadingRE.FindStringSubmatch(line); m != nil {
 				inReview = codexReviewHeadings[slugify(m[1])]
 				if inReview {
@@ -113,22 +113,22 @@ func splitCodexReviewSections(text string) (rest, review string) {
 // when it is not the root. It writes nothing when a spec under dstDir
 // already carries the same scope and body: sync wrote the native file
 // from that spec, and a second copy would render the text twice.
-func writeReviewSpec(dstDir, name, scope, body string) (bool, error) {
-	exists, err := reviewSpecExists(dstDir, scope, body)
+func (im importer) writeReviewSpec(dstDir, name, scope, body string) (bool, error) {
+	exists, err := im.reviewSpecExists(dstDir, scope, body)
 	if err != nil || exists {
 		return false, err
 	}
 	var doc strings.Builder
 	doc.WriteString("---\nname: " + name + "\n")
 	if scope != "" {
-		doc.WriteString(yamlFrontmatterLine("scope", scope))
+		doc.WriteString(textedit.YAMLFrontmatterLine("scope", scope))
 	}
 	doc.WriteString("---\n\n" + strings.Trim(body, "\n") + "\n")
-	if err := importMkdirAll(dstDir, 0o755); err != nil {
+	if err := im.importMkdirAll(dstDir); err != nil {
 		return false, fmt.Errorf("mkdir %s: %w", dstDir, err)
 	}
 	out := filepath.Join(dstDir, name+".md")
-	if err := importWriteFile(out, []byte(doc.String()), 0o644); err != nil {
+	if err := im.importWriteFile(out, []byte(doc.String()), 0o644); err != nil {
 		return false, fmt.Errorf("write %s: %w", out, err)
 	}
 	return true, nil
@@ -137,7 +137,7 @@ func writeReviewSpec(dstDir, name, scope, body string) (bool, error) {
 // reviewSpecExists reports whether a review spec under dir has scope and
 // body. A spec's scope is its folder under dir, or else its frontmatter
 // `scope`, the order the loader uses.
-func reviewSpecExists(dir, scope, body string) (bool, error) {
+func (im importer) reviewSpecExists(dir, scope, body string) (bool, error) {
 	want := strings.TrimSpace(body)
 	found := false
 	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, walkErr error) error {
@@ -153,7 +153,7 @@ func reviewSpecExists(dir, scope, body string) (bool, error) {
 		if d.IsDir() || filepath.Ext(p) != ".md" {
 			return nil
 		}
-		data, err := readRegular(p)
+		data, err := im.readRegular(p)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", p, err)
 		}

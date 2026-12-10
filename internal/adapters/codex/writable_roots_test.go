@@ -2,6 +2,36 @@ package codex
 
 import "testing"
 
+func TestHandoffGrantFormat_RecognizesPriorWritableRoots(t *testing.T) {
+	const grant = `[sandbox_workspace_write]
+writable_roots = ["/project/data", "/project/.agnostic-ai/local/handoffs"]`
+	const otherRoot = `[sandbox_workspace_write]
+writable_roots = ["/project/.agnostic-ai/local/memory"]`
+	const malformed = `[sandbox_workspace_write`
+
+	for _, tc := range []struct {
+		name       string
+		contents   string
+		unreadable bool
+		sum        string
+		want       bool
+	}{
+		{name: "recorded grant", contents: grant, sum: "recorded", want: true},
+		{name: "unrecorded grant", contents: grant},
+		{name: "recorded unreadable config", unreadable: true, sum: "recorded", want: true},
+		{name: "unrecorded unreadable config", unreadable: true},
+		{name: "malformed config", contents: malformed, sum: "recorded"},
+		{name: "different writable root", contents: otherRoot, sum: "recorded"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := handoffGrantFormat.OwnsGrant(nil, ".codex/config.toml", []byte(tc.contents), tc.unreadable, tc.sum)
+			if got != tc.want {
+				t.Errorf("OwnsGrant = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestRemoveWritableRoots(t *testing.T) {
 	drop := func(root string) bool { return root == "/home/me/store" }
 	for _, tc := range []struct {

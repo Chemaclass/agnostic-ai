@@ -30,6 +30,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -45,13 +46,17 @@ type HookScript struct {
 }
 
 func NeutralHookScripts(command, target, sourceDir, outputDir string, literal ...bool) ([]HookScript, error) {
+	return (*Session)(nil).NeutralHookScripts(command, target, sourceDir, outputDir, literal...)
+}
+
+func (s *Session) NeutralHookScripts(command, target, sourceDir, outputDir string, literal ...bool) ([]HookScript, error) {
 	var scripts []HookScript
 	for _, ref := range neutralHookReferences(command, len(literal) > 0 && literal[0]) {
 		name := ref.name
 		if !fs.ValidPath(name) || strings.Contains(name, "\\") {
 			return nil, fmt.Errorf("%s/%s: shared hook script path must stay inside the scripts directory", sourceDir, name)
 		}
-		body, mode, ok, err := findHookScriptBodyIn(sourceDir, name, target, "", true)
+		body, mode, ok, err := s.findHookScriptBodyIn(sourceDir, name, target, "", true)
 		if err != nil {
 			return nil, err
 		}
@@ -64,11 +69,15 @@ func NeutralHookScripts(command, target, sourceDir, outputDir string, literal ..
 }
 
 func NeutralHookScriptsFor(hook spec.Entry, command, target, sourceDir, outputDir string, literal ...bool) ([]HookScript, error) {
+	return (*Session)(nil).NeutralHookScriptsFor(hook, command, target, sourceDir, outputDir, literal...)
+}
+
+func (s *Session) NeutralHookScriptsFor(hook spec.Entry, command, target, sourceDir, outputDir string, literal ...bool) ([]HookScript, error) {
 	if hook.HookAssetDir(command, target) == "" {
-		return NeutralHookScripts(command, target, sourceDir, outputDir, literal...)
+		return s.NeutralHookScripts(command, target, sourceDir, outputDir, literal...)
 	}
 	sourceDir = hook.HookAssetDir(command, target)
-	scripts, err := NeutralHookScripts(command, target, sourceDir, outputDir, literal...)
+	scripts, err := s.NeutralHookScripts(command, target, sourceDir, outputDir, literal...)
 	if err != nil {
 		return nil, err
 	}
@@ -85,18 +94,19 @@ func (s *Session) MaterializeNeutralHookScripts(hooks []spec.Entry, target, outp
 			return err
 		}
 	}
+	form := HookPathsFor(target).CommandForm
 	for _, hook := range hooks {
 		if event, _ := hook.Meta["event"].(string); event == "" {
 			continue
 		}
 		kind, _ := hook.Meta["type"].(string)
-		if (target == "claude" || target == "codex" || target == "qoder" || target == "copilot") && kind != "" && kind != "command" {
+		if form.CommandsOnly && kind != "" && kind != "command" {
 			continue
 		}
-		if (target == "cursor" || target == "windsurf") && kind == "prompt" {
+		if form.SkipPrompt && kind == "prompt" {
 			continue
 		}
-		commands, literal := HookSourceCommands(hook, target)
+		commands, literal := form.sourceCommands(hook, target)
 		type sourceCommand struct {
 			value   string
 			literal bool
@@ -105,17 +115,14 @@ func (s *Session) MaterializeNeutralHookScripts(hooks []spec.Entry, target, outp
 		for _, command := range commands {
 			references = append(references, sourceCommand{command, literal})
 		}
-		if target == "codex" || target == "vibe" || target == "kimi" {
+		if form.Windows != "" {
 			if windows, _ := hook.Meta["commandWindows"].(string); windows != "" {
-				windowsLiteral := false
-				if target == "vibe" || target == "kimi" {
-					windowsLiteral = literal
-				}
+				windowsLiteral := form.Windows == HookWindowsLiteralWithArgs && literal
 				references = append(references, sourceCommand{windows, windowsLiteral})
 			}
 		}
 		for _, command := range references {
-			scripts, err := NeutralHookScriptsFor(hook, command.value, target, agnosticScriptsDir, outputDir, command.literal)
+			scripts, err := s.NeutralHookScriptsFor(hook, command.value, target, agnosticScriptsDir, outputDir, command.literal)
 			if err != nil {
 				path := hook.Path
 				if path == "" {
@@ -148,7 +155,7 @@ func (s *Session) MaterializeHookScripts(hooks []spec.Entry, target string, dryR
 		for _, raw := range commands {
 			raw = RewriteNeutralHookPath(raw, ".")
 			sourceTool, _ := SourceToolFromHookCommand(raw)
-			rewritten := RewriteHookPath(raw, target, h.Meta)
+			rewritten := s.RewriteHookPath(raw, target, h.Meta)
 			if err := s.MaterializeHookScript(rewritten, target, sourceTool, dryRun); err != nil {
 				return err
 			}
@@ -263,31 +270,43 @@ func neutralHookFilename(path string, quote byte, literal bool) (int, string) {
 // the stash. The second value reports whether the commands are literal
 // argv paths rather than shell text.
 func HookSourceCommands(hook spec.Entry, target string) ([]string, bool) {
+	return HookPathsFor(target).CommandForm.sourceCommands(hook, target)
+}
+
+func (form HookCommandForm) sourceCommands(hook spec.Entry, target string) ([]string, bool) {
 	meta := DiscardNotes.ResolveMeta(hook.Meta, target)
 	literal := len(StringSlice(meta["args"])) > 0
-	if target == "gemini" || target == "qwen" {
-		if native, ok := hook.Meta["x-"+target].(map[string]any); ok {
-			if handlers, exists := native["hooks"]; exists {
-				var commands []string
-				for _, handler := range HookCommandEntries(handlers) {
-					commands = append(commands, handler["command"].(string))
-				}
-				return commands, false
+	if form.HandlerListKey != "" {
+		if handlers, exists := form.nativeHandlers(hook, target); exists {
+			var commands []string
+			for _, handler := range handlers {
+				commands = append(commands, handler["command"].(string))
 			}
+			return commands, false
 		}
 		return HookCommands(meta["command"]), literal
 	}
-	if target == "kiro" {
-		if native, ok := hook.Meta["x-kiro"].(map[string]any); ok {
-			if action, exists := native["action"]; exists {
-				if fields, ok := action.(map[string]any); ok && fields["type"] == "command" {
-					return HookCommands(fields["command"]), false
-				}
-				return nil, false
+	if form.ActionKey != "" {
+		native, _ := hook.Meta[XPrefix+target].(map[string]any)
+		if action, exists := native[form.ActionKey]; exists {
+			if fields, ok := action.(map[string]any); ok && fields["type"] == "command" {
+				return HookCommands(fields["command"]), false
 			}
+			return nil, false
 		}
 	}
 	return HookCommands(hook.Meta["command"]), literal
+}
+
+func (form HookCommandForm) nativeHandlers(hook spec.Entry, target string) ([]map[string]any, bool) {
+	if form.HandlerListKey == "" {
+		return nil, false
+	}
+	native, _ := hook.Meta[XPrefix+target].(map[string]any)
+	if raw, exists := native[form.HandlerListKey]; exists {
+		return HookCommandEntries(raw), true
+	}
+	return nil, false
 }
 
 // MaterializeHookScript copies the script body that backs cmd into the
@@ -311,7 +330,7 @@ func (s *Session) MaterializeHookScript(cmd, target, sourceTool string, dryRun b
 	if !ok {
 		return nil
 	}
-	body, mode, ok, err := findHookScriptBody(basename, target, sourceTool)
+	body, mode, ok, err := s.findHookScriptBody(basename, target, sourceTool)
 	if err != nil {
 		return err
 	}
@@ -326,14 +345,14 @@ func (s *Session) MaterializedHookScriptBody(cmd, target, sourceTool string) ([]
 	if !ok || s.IsUnmanaged("."+target+"/hooks/"+basename) {
 		return nil, false, nil
 	}
-	body, _, found, err := findHookScriptBody(basename, target, sourceTool)
+	body, _, found, err := s.findHookScriptBody(basename, target, sourceTool)
 	return body, found, err
 }
 
 func (s *Session) MaterializedHookScriptBodies(cmd, target, sourceTool string, metadata ...map[string]any) ([][]byte, error) {
 	meta := hookRootMeta(target, metadata)
 	literal := len(StringSlice(meta["args"])) > 0
-	scripts, err := NeutralHookScripts(cmd, target, agnosticScriptsDir, HookScriptsDir(target), literal)
+	scripts, err := s.NeutralHookScripts(cmd, target, agnosticScriptsDir, HookScriptsDir(target), literal)
 	if err != nil {
 		return nil, err
 	}
@@ -344,7 +363,7 @@ func (s *Session) MaterializedHookScriptBodies(cmd, target, sourceTool string, m
 		}
 	}
 	cmd = RewriteNeutralHookPath(cmd, ".", literal)
-	body, found, err := s.MaterializedHookScriptBody(RewriteHookPath(cmd, target, metadata...), target, sourceTool)
+	body, found, err := s.MaterializedHookScriptBody(s.RewriteHookPath(cmd, target, metadata...), target, sourceTool)
 	if err != nil {
 		return nil, err
 	}
@@ -432,11 +451,11 @@ func indexHookSegment(cmd, segment string) int {
 // whether anything was loaded; the error channel surfaces real I/O
 // failures while a plain "no script stashed" is communicated via the
 // (nil, 0, false, nil) return.
-func findHookScriptBody(basename, target, sourceTool string) ([]byte, os.FileMode, bool, error) {
-	return findHookScriptBodyIn(agnosticScriptsDir, basename, target, sourceTool)
+func (s *Session) findHookScriptBody(basename, target, sourceTool string) ([]byte, os.FileMode, bool, error) {
+	return s.findHookScriptBodyIn(agnosticScriptsDir, basename, target, sourceTool)
 }
 
-func findHookScriptBodyIn(dir, basename, target, sourceTool string, confined ...bool) ([]byte, os.FileMode, bool, error) {
+func (s *Session) findHookScriptBodyIn(dir, basename, target, sourceTool string, confined ...bool) ([]byte, os.FileMode, bool, error) {
 	candidates := []string{
 		filepath.Join(dir, target, basename),
 	}
@@ -455,16 +474,17 @@ func findHookScriptBodyIn(dir, basename, target, sourceTool string, confined ...
 	if dir == agnosticScriptsDir {
 		roots = []string{".", config.SourceBaseDir}
 	}
+	files := s.ProjectFileAccess()
 	for _, path := range candidates {
 		candidate := path
 		if len(confined) > 0 && confined[0] {
 			// A preview copy holds a plain file where a link leads into
 			// a folder it leaves out, so the project's script is asked
 			// first, as the real run asks it.
-			if original, ok := config.PreviewOriginal(path); ok {
-				if originalDir, ok := config.PreviewOriginal(dir); ok {
+			if original, ok := files.PreviewOriginal(path); ok {
+				if originalDir, ok := files.PreviewOriginal(dir); ok {
 					_, err := confinedHookScript(path, original, originalDir)
-					if _, refused := errors.AsType[*config.LinkRefusal](err); refused {
+					if _, refused := errors.AsType[*projectfs.LinkRefusal](err); refused {
 						return nil, 0, false, err
 					}
 				}
@@ -478,7 +498,7 @@ func findHookScriptBodyIn(dir, basename, target, sourceTool string, confined ...
 			}
 			path = resolved
 		}
-		body, mode, ok, err := readHookCandidate(path, candidate, roots)
+		body, mode, ok, err := s.readHookCandidate(path, candidate, roots)
 		if err != nil {
 			return nil, 0, false, err
 		}
@@ -506,7 +526,7 @@ func confinedHookScript(path, file, dir string) (string, error) {
 	}
 	relative, err := filepath.Rel(root, resolved)
 	if err != nil || !fs.ValidPath(filepath.ToSlash(relative)) {
-		return "", config.RefuseRead(path, "refusing to read %s: the shared hook script resolves outside the scripts directory, to %s; replace it with a copy of the file", path, resolved)
+		return "", projectfs.RefuseRead(path, "refusing to read %s: the shared hook script resolves outside the scripts directory, to %s; replace it with a copy of the file", path, resolved)
 	}
 	return resolved, nil
 }
@@ -525,6 +545,10 @@ func canonicalHookPath(path string) (string, error) {
 // the next candidate without special-casing fs.ErrNotExist in every
 // loop. A script that resolves outside roots is a link refusal.
 func readHookCandidate(path, named string, roots []string) ([]byte, os.FileMode, bool, error) {
+	return (*Session)(nil).readHookCandidate(path, named, roots)
+}
+
+func (s *Session) readHookCandidate(path, named string, roots []string) ([]byte, os.FileMode, bool, error) {
 	info, err := os.Stat(path)
 	if IsAbsent(err) {
 		return nil, 0, false, nil
@@ -532,17 +556,17 @@ func readHookCandidate(path, named string, roots []string) ([]byte, os.FileMode,
 	if err != nil {
 		return nil, 0, false, fmt.Errorf("stat %s: %w", path, err)
 	}
-	if config.IsPipeOrDevice(info.Mode()) {
-		return nil, 0, false, fmt.Errorf("read %s: %w", path, config.ErrNotRegularFile)
+	if projectfs.IsPipeOrDevice(info.Mode()) {
+		return nil, 0, false, fmt.Errorf("read %s: %w", path, projectfs.ErrNotRegularFile)
 	}
 	if !info.Mode().IsRegular() {
 		return nil, 0, false, nil
 	}
-	body, err := config.ReadLinkedFile(named, roots...)
-	if _, refused := errors.AsType[*config.LinkRefusal](err); refused {
+	body, err := s.ProjectFileAccess().ReadLinkedFile(named, roots...)
+	if _, refused := errors.AsType[*projectfs.LinkRefusal](err); refused {
 		return nil, 0, false, err
 	}
-	if config.NamesFile(err) {
+	if projectfs.NamesFile(err) {
 		return nil, 0, false, err
 	}
 	if err != nil {

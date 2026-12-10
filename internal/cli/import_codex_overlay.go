@@ -76,9 +76,9 @@ func codexOverlayRelPath() string {
 // `hooks` and/or `mcp_servers`, so a fresh project does not get a
 // surprise empty overlay file. Returns (true, nil) when the overlay
 // was actually written.
-func importCodexConfigOverlay(root, settingsDir string, syncRoots adapters.GrantedRoots) (seeded, promoted bool, err error) {
+func (im importer) importCodexConfigOverlay(root, settingsDir string, syncRoots adapters.GrantedRoots) (seeded, promoted bool, err error) {
 	src := filepath.Join(root, codexConfigTOML)
-	data, err := readRegular(src)
+	data, err := im.readRegular(src)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, false, nil
 	}
@@ -96,16 +96,16 @@ func importCodexConfigOverlay(root, settingsDir string, syncRoots adapters.Grant
 	}
 	delete(doc, "hooks")
 	delete(doc, "mcp_servers")
-	raw, dropped, err := dropSyncWritableRoots(raw, doc, syncRoots)
+	raw, dropped, err := im.dropSyncWritableRoots(raw, doc, syncRoots)
 	if err != nil {
 		return false, false, err
 	}
-	if raw, promoted, err = promoteCodexEffort(raw, doc, settingsDir); err != nil {
+	if raw, promoted, err = im.promoteCodexEffort(raw, doc, settingsDir); err != nil {
 		return false, false, err
 	}
 	if len(doc) == 0 {
 		if dropped {
-			return false, promoted, emptyCodexOverlay(root)
+			return false, promoted, im.emptyCodexOverlay(root)
 		}
 		return false, promoted, nil
 	}
@@ -127,22 +127,22 @@ func importCodexConfigOverlay(root, settingsDir string, syncRoots adapters.Grant
 		filtered = buf.String()
 	}
 
-	if filtered, err = withoutCodexCredentials(filtered); err != nil {
+	if filtered, err = im.withoutCodexCredentials(filtered); err != nil {
 		return false, promoted, err
 	}
 	dst := codexOverlayPath(root)
 	if strings.TrimSpace(filtered) == "" {
 		if _, err := os.Stat(dst); err == nil {
-			if err := importWriteFile(dst, nil, 0o644); err != nil {
+			if err := im.importWriteFile(dst, nil, 0o644); err != nil {
 				return false, promoted, fmt.Errorf("write %s: %w", dst, err)
 			}
 		}
 		return false, promoted, nil
 	}
-	if err := importMkdirAll(filepath.Dir(dst), 0o755); err != nil {
+	if err := im.importMkdirAll(filepath.Dir(dst)); err != nil {
 		return false, promoted, fmt.Errorf("mkdir %s: %w", filepath.Dir(dst), err)
 	}
-	if err := importWriteFile(dst, []byte(filtered), 0o644); err != nil {
+	if err := im.importWriteFile(dst, []byte(filtered), 0o644); err != nil {
 		return false, promoted, fmt.Errorf("write %s: %w", dst, err)
 	}
 	return true, promoted, nil
@@ -153,7 +153,7 @@ func importCodexConfigOverlay(root, settingsDir string, syncRoots adapters.Grant
 // overlay is committed (#2669). A key under an `env_` name holds variable
 // names, not values. Text with no credential comes back as written;
 // otherwise it is encoded again and loses its comments and layout.
-func withoutCodexCredentials(text string) (string, error) {
+func (im importer) withoutCodexCredentials(text string) (string, error) {
 	doc := map[string]any{}
 	if _, err := toml.Decode(text, &doc); err != nil {
 		return text, fmt.Errorf("parse overlay: %w", err)
@@ -164,13 +164,13 @@ func withoutCodexCredentials(text string) (string, error) {
 	}
 	for _, path := range paths {
 		deleteCodexPath(doc, path)
-		importRunOutput().keptf("warning: codex: left out %s in %s: it holds a credential, and the next sync removes it from that file; keep it in ~/.codex/config.toml\n", strings.Join(path, "."), codexConfigTOML)
+		im.output().Keptf("warning: codex: left out %s in %s: it holds a credential, and the next sync removes it from that file; keep it in ~/.codex/config.toml\n", strings.Join(path, "."), codexConfigTOML)
 	}
 	var buf bytes.Buffer
 	if err := toml.NewEncoder(&buf).Encode(doc); err != nil {
 		return text, fmt.Errorf("encode overlay: %w", err)
 	}
-	importRunOutput().keptf("note: %s lost its comments and layout in the overlay, which import wrote again without those values\n", codexConfigTOML)
+	im.output().Keptf("note: %s lost its comments and layout in the overlay, which import wrote again without those values\n", codexConfigTOML)
 	return buf.String(), nil
 }
 
@@ -239,13 +239,13 @@ func codexCredentialIn(key string, value any, names bool) bool {
 // withoutOverlayCredentials removes credentials from the Claude or Codex
 // overlay at path, which an import restores as an earlier import wrote it
 // when the tool file still matches the last sync.
-func withoutOverlayCredentials(path string, data []byte, root string) ([]byte, error) {
+func (im importer) withoutOverlayCredentials(path string, data []byte, root string) ([]byte, error) {
 	if len(data) == 0 {
 		return data, nil
 	}
 	switch filepath.Clean(path) {
 	case filepath.Clean(codexOverlayPath(root)):
-		text, err := withoutCodexCredentials(string(data))
+		text, err := im.withoutCodexCredentials(string(data))
 		if err != nil || text == string(data) {
 			return data, err
 		}
@@ -254,12 +254,12 @@ func withoutOverlayCredentials(path string, data []byte, root string) ([]byte, e
 		}
 		return []byte(text), nil
 	case filepath.Clean(claudeOverlayPath(root)):
-		return withoutClaudeOverlayCredentials(data)
+		return im.withoutClaudeOverlayCredentials(data)
 	}
 	return data, nil
 }
 
-func withoutClaudeOverlayCredentials(data []byte) ([]byte, error) {
+func (im importer) withoutClaudeOverlayCredentials(data []byte) ([]byte, error) {
 	doc := adapters.NewOrderedJSON()
 	if json.Unmarshal(data, doc) != nil {
 		return data, nil
@@ -269,7 +269,7 @@ func withoutClaudeOverlayCredentials(data []byte) ([]byte, error) {
 	if err != nil {
 		return data, nil
 	}
-	if err := excludeClaudeCredentials(doc); err != nil {
+	if err := im.excludeClaudeCredentials(doc); err != nil {
 		return data, err
 	}
 	after, err := adapters.MarshalJSONIndentWith(doc, indent)
@@ -301,22 +301,22 @@ func deleteCodexPath(table map[string]any, path []string) {
 
 // emptyCodexOverlay empties an overlay a past import filled with roots sync
 // grants, which nothing else of config.toml remains to replace.
-func emptyCodexOverlay(root string) error {
+func (im importer) emptyCodexOverlay(root string) error {
 	dst := codexOverlayPath(root)
 	if _, err := os.Stat(dst); err != nil {
 		return nil
 	}
-	if err := importWriteFile(dst, nil, 0o644); err != nil {
+	if err := im.importWriteFile(dst, nil, 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", dst, err)
 	}
-	importRunOutput().keptf("note: %s held only roots sync grants, so it is now empty; delete it\n", codexOverlayRelPath())
+	im.output().Keptf("note: %s held only roots sync grants, so it is now empty; delete it\n", codexOverlayRelPath())
 	return nil
 }
 
 // dropSyncWritableRoots removes the roots sync grants from the sandbox
 // table of doc and from raw. It edits raw in place when it can, and
 // otherwise encodes doc, which loses comments but never a root.
-func dropSyncWritableRoots(raw string, doc map[string]any, granted adapters.GrantedRoots) (string, bool, error) {
+func (im importer) dropSyncWritableRoots(raw string, doc map[string]any, granted adapters.GrantedRoots) (string, bool, error) {
 	table, _ := doc["sandbox_workspace_write"].(map[string]any)
 	held, _ := table["writable_roots"].([]any)
 	var kept []any
@@ -338,7 +338,7 @@ func dropSyncWritableRoots(raw string, doc map[string]any, granted adapters.Gran
 	}
 	if edited, lost, ok := codex.RemoveWritableRoots(raw, granted.Has); ok {
 		if lost {
-			importRunOutput().keptf("note: %s lists sandbox roots with comments on lines import shares, so the overlay lost those comments\n", codexConfigTOML)
+			im.output().Keptf("note: %s lists sandbox roots with comments on lines import shares, so the overlay lost those comments\n", codexConfigTOML)
 		}
 		return edited, true, nil
 	}
@@ -346,7 +346,7 @@ func dropSyncWritableRoots(raw string, doc map[string]any, granted adapters.Gran
 	if err := toml.NewEncoder(&buf).Encode(doc); err != nil {
 		return raw, false, fmt.Errorf("encode overlay: %w", err)
 	}
-	importRunOutput().keptf("note: %s keeps its sandbox roots in a form import does not edit, so the overlay lost its comments and layout\n", codexConfigTOML)
+	im.output().Keptf("note: %s keeps its sandbox roots in a form import does not edit, so the overlay lost its comments and layout\n", codexConfigTOML)
 	return buf.String(), true, nil
 }
 
@@ -355,9 +355,9 @@ func dropSyncWritableRoots(raw string, doc map[string]any, granted adapters.Gran
 // spec shadows stays, since the overlay outranks portable settings. The
 // text edit is kept only when raw still decodes to doc without the key,
 // so an unusual layout stays in the overlay untouched.
-func promoteCodexEffort(raw string, doc map[string]any, settingsDir string) (string, bool, error) {
+func (im importer) promoteCodexEffort(raw string, doc map[string]any, settingsDir string) (string, bool, error) {
 	const key = "model_reasoning_effort"
-	plan, level, err := planSettingsEffort("codex", doc[key], settingsDir, codexSettingsSpec)
+	plan, level, err := im.planSettingsEffort("codex", doc[key], settingsDir, codexSettingsSpec)
 	if err != nil || plan != effortPromote {
 		return raw, false, err
 	}
@@ -373,7 +373,7 @@ func promoteCodexEffort(raw string, doc map[string]any, settingsDir string) (str
 	if !reflect.DeepEqual(got, want) {
 		return raw, false, nil
 	}
-	if err := writeSettingsSpec(settingsDir, codexSettingsSpec, settingsEffortSpec(plan, "codex", key, level)); err != nil {
+	if err := im.writeSettingsSpec(settingsDir, codexSettingsSpec, settingsEffortSpec(plan, "codex", key, level)); err != nil {
 		return raw, false, err
 	}
 	delete(doc, key)

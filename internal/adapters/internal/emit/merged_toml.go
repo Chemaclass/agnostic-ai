@@ -36,7 +36,7 @@ func (s *Session) MergeTOMLFile(path string, values []TOMLValue, dryRun bool) er
 		return err
 	}
 	var released [][]string
-	prior := priorMergedKeys(path)
+	prior := s.prior().MergedKeys(path)
 	for _, key := range prior {
 		releaseTOMLKey(doc, key, false)
 		released = append(released, key.Path)
@@ -50,7 +50,7 @@ func (s *Session) MergeTOMLFile(path string, values []TOMLValue, dryRun bool) er
 		if value.MergeList {
 			current, _ := tomlMapValue(doc, value.Path)
 			list := tomlList(current)
-			claimed := PriorClaimedItems(path, value.Path)
+			claimed := s.PriorClaimedItems(path, value.Path)
 			present := make(map[string]bool, len(list))
 			for _, item := range list {
 				present[canonicalValueSum(item, "")] = true
@@ -90,9 +90,9 @@ func (s *Session) MergeTOMLFile(path string, values []TOMLValue, dryRun bool) er
 	}
 	body, stamped := splitTOMLProvenance(data)
 	provenance := absent || stamped
-	if PriorMergedRecorded != nil && PriorMergedRecorded(path) {
+	if s.prior().MergedRecorded(path) {
 		// Earlier versions also stamped files the user created.
-		provenance = absent || PriorMergedCreated != nil && PriorMergedCreated(path)
+		provenance = absent || s.prior().MergedCreated(path)
 	}
 	content, err := renderTOMLMap(path, doc, provenance)
 	if err != nil {

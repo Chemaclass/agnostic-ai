@@ -23,10 +23,14 @@ type crushHookEntry struct {
 }
 
 func importCrushHooks(root, dstDir string) (int, error) {
+	return importer{}.importCrushHooks(root, dstDir)
+}
+
+func (im importer) importCrushHooks(root, dstDir string) (int, error) {
 	src := filepath.Join(root, crushMCPFile)
-	doc, found, err := readNativeJSON[struct {
+	doc, found, err := readNativeJSONWithImporter[struct {
 		Hooks map[string][]crushHookEntry `json:"hooks"`
-	}](src, false)
+	}](im, src, false)
 	if err != nil || !found {
 		return 0, err
 	}
@@ -61,14 +65,14 @@ func importCrushHooks(root, dstDir string) (int, error) {
 			name := h.Name
 			fileName := hookSpecName(event, h.Matcher, []string{h.Command})
 			safeName := spec.ValidateName(spec.KindHook, name) == nil
-			if !matchingCrushHook(filepath.Join(dstDir, fileName+".yaml"), event, h) {
+			if !im.matchingCrushHook(filepath.Join(dstDir, fileName+".yaml"), event, h) {
 				nameAvailable := false
 				personalName := importLocal != nil && importLocal.names[spec.KindHook][name]
 				if safeName && !personalName {
 					_, err := os.Stat(filepath.Join(dstDir, name+".yaml"))
 					nameAvailable = errors.Is(err, fs.ErrNotExist)
 				}
-				if safeName && !personalName && (names[name] == 1 && nameAvailable || matchingCrushHook(filepath.Join(dstDir, name+".yaml"), event, h)) {
+				if safeName && !personalName && (names[name] == 1 && nameAvailable || im.matchingCrushHook(filepath.Join(dstDir, name+".yaml"), event, h)) {
 					fileName = name
 				} else if _, err := os.Stat(filepath.Join(dstDir, fileName+".yaml")); err == nil {
 					identity, err := json.Marshal(h)
@@ -80,7 +84,7 @@ func importCrushHooks(root, dstDir string) (int, error) {
 			}
 			path := filepath.Join(dstDir, fileName+".yaml")
 			if _, err := os.Stat(path); err == nil {
-				if !matchingCrushHook(path, event, h) {
+				if !im.matchingCrushHook(path, event, h) {
 					return count, fmt.Errorf("%s: native hook identity conflicts with an existing spec; rename the native hook", path)
 				}
 			} else if !errors.Is(err, fs.ErrNotExist) {
@@ -106,7 +110,7 @@ func importCrushHooks(root, dstDir string) (int, error) {
 			if h.Timeout != 0 {
 				docMap["timeout"] = h.Timeout
 			}
-			if err := writeHookSpecFile(dstDir, fileName, docMap); err != nil {
+			if err := im.writeHookSpecFile(dstDir, fileName, docMap); err != nil {
 				return count, err
 			}
 			count++
@@ -116,7 +120,11 @@ func importCrushHooks(root, dstDir string) (int, error) {
 }
 
 func matchingCrushHook(path, event string, hook crushHookEntry) bool {
-	raw, err := readRegular(path)
+	return importer{}.matchingCrushHook(path, event, hook)
+}
+
+func (im importer) matchingCrushHook(path, event string, hook crushHookEntry) bool {
+	raw, err := im.readRegular(path)
 	if err != nil {
 		return false
 	}

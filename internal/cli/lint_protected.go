@@ -75,7 +75,7 @@ type renderFailure struct {
 // fails to render is reported and skipped, so one broken target does
 // not hide what the others write.
 func syncWrittenPaths(scope checkScope) ([]string, []renderFailure) {
-	sess := adapters.NewPredictingSession()
+	sess := newProjectPredictingSession()
 	seen := map[string]bool{}
 	add := func(path string) {
 		seen[filepath.ToSlash(filepath.Clean(path))] = true
@@ -95,7 +95,7 @@ func syncWrittenPaths(scope checkScope) ([]string, []renderFailure) {
 			add(f.Path)
 		}
 	}
-	entryPoints, err := collectEntryPointDrift(scope.cfg, scope.bundle, scope.targets, runOutput{notes: adapters.DiscardNotes})
+	entryPoints, err := collectEntryPointDrift(scope.cfg, scope.bundle, scope.targets, runOutput{Notes: adapters.DiscardNotes})
 	if err != nil {
 		failures = append(failures, renderFailure{target: "the entry points", err: err})
 	}

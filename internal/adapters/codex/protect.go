@@ -21,7 +21,11 @@ func (Adapter) ProtectedPaths() (enforcement, reason string) { return "hook", ""
 // cwd outside a repository. Windows runs it through the sh on PATH, such
 // as Git for Windows provides.
 func protectHook() spec.Entry {
-	script := protectScriptCommand(emit.ProjectHookPrefix())
+	return protectHookWithSession(nil)
+}
+
+func protectHookWithSession(sess *emit.Session) spec.Entry {
+	script := protectScriptCommand(sess.ProjectHookPrefix())
 	return spec.Entry{
 		Kind: spec.KindHook,
 		Name: "agnostic-ai-protect",

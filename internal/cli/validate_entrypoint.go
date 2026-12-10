@@ -6,11 +6,13 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -38,11 +40,11 @@ func lintEntryPointFences(root string, cfg *config.Config) []validationIssue {
 	for _, name := range spec.FenceTargets(body) {
 		var msg string
 		switch {
-		case contains(builtin, name):
+		case slices.Contains(builtin, name):
 			if adapters.EntryPointPath(cfg, name) == "" || adapters.LegacyRulesFileOwnsEntryPoint(cfg, name) {
 				msg = fmt.Sprintf("target %q reads no entry-point file; the ::target block reaches no file", name)
 			}
-		case !contains(cfg.Targets, name):
+		case !slices.Contains(cfg.Targets, name):
 			msg = fmt.Sprintf("unknown target %q in ::target fence; the block reaches no file", name)
 		}
 		if msg == "" {
@@ -58,7 +60,7 @@ func lintEntryPointFences(root string, cfg *config.Config) []validationIssue {
 }
 
 // lintOverlaySizes flags each overlay a target reads that sync refuses
-// because it is over config.MaxFileBytes, as the check of the
+// because it is over projectfs.MaxFileBytes, as the check of the
 // instructions files does. It follows a link as sync does and reads sizes
 // only, so it opens no file.
 func lintOverlaySizes(root string) []validationIssue {
@@ -85,10 +87,10 @@ func lintOverlaySizes(root string) []validationIssue {
 		if err != nil || !overlayKnown(filepath.ToSlash(rel)) {
 			return nil
 		}
-		if info, err := os.Stat(p); err == nil && config.IsPipeOrDevice(info.Mode()) {
-			out = append(out, validationIssue{Path: filepath.Join(dir, rel), Message: config.ErrNotRegularFile.Error()})
-		} else if err == nil && info.Mode().IsRegular() && info.Size() > config.MaxFileBytes {
-			err := &config.FileTooLargeError{Size: info.Size(), Limit: config.MaxFileBytes, Exact: true}
+		if info, err := os.Stat(p); err == nil && projectfs.IsPipeOrDevice(info.Mode()) {
+			out = append(out, validationIssue{Path: filepath.Join(dir, rel), Message: projectfs.ErrNotRegularFile.Error()})
+		} else if err == nil && info.Mode().IsRegular() && info.Size() > projectfs.MaxFileBytes {
+			err := &projectfs.FileTooLargeError{Size: info.Size(), Limit: projectfs.MaxFileBytes, Exact: true}
 			out = append(out, validationIssue{Path: filepath.Join(dir, rel), Message: err.Error()})
 		}
 		return nil
@@ -103,10 +105,10 @@ func lintOverlaySizes(root string) []validationIssue {
 func refusedInstructions(root string) (string, error) {
 	for _, rel := range []string{adapters.AgnosticEntryPointPath, adapters.ProjectLocalEntryPointPath} {
 		_, err := adapters.ReadInstructionsFile(root, rel)
-		if _, refused := errors.AsType[*config.LinkRefusal](err); refused {
+		if _, refused := errors.AsType[*projectfs.LinkRefusal](err); refused {
 			return rel, err
 		}
-		if _, big := errors.AsType[*config.FileTooLargeError](err); big || errors.Is(err, config.ErrNotRegularFile) {
+		if _, big := errors.AsType[*projectfs.FileTooLargeError](err); big || errors.Is(err, projectfs.ErrNotRegularFile) {
 			return rel, err
 		}
 	}

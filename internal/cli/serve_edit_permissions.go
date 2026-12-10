@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/chemaclass/agnostic-ai/internal/filetxn"
 	"github.com/chemaclass/agnostic-ai/internal/overview"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -46,7 +47,7 @@ type permissionEditView struct {
 type permissionEditPlan struct {
 	view   permissionEditView
 	file   string
-	before editFileSnapshot
+	before filetxn.Snapshot
 	after  []byte
 	// loosens says whether the new list adds an allow rule or drops an
 	// ask or deny rule, counting a list the file inherits.
@@ -116,7 +117,7 @@ func (p *permissionEditPlan) preview() previewedEdit {
 // content then, the content to write, and the hash the page sends back.
 type previewedEdit struct {
 	file     string
-	before   editFileSnapshot
+	before   filetxn.Snapshot
 	after    []byte
 	expected string
 }
@@ -149,7 +150,7 @@ func (h *editHandler) applyPreviewedEdit(w http.ResponseWriter, where editAudien
 		prepare = func() (func(bool) error, error) { return h.preparePersonalOutOfGit(plan.file) }
 	}
 	problems, err := h.applyValidatedWithPrepare(plan.file, func(data []byte) ([]byte, error) {
-		if !bytes.Equal(data, plan.before.data) {
+		if !bytes.Equal(data, plan.before.Data()) {
 			return nil, errStalePreview
 		}
 		return plan.after, nil
@@ -190,11 +191,11 @@ func (h *editHandler) permissionPlan(req permissionEditRequest, where editAudien
 	if err != nil {
 		return nil, err
 	}
-	original, err := snapshotEditFile(file)
+	original, err := filetxn.ReadSnapshot(file, readRegular)
 	if err != nil {
 		return nil, err
 	}
-	before, present, err := permissionListAt(original.data, req.Key)
+	before, present, err := permissionListAt(original.Data(), req.Key)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", file, err)
 	}
@@ -210,8 +211,8 @@ func (h *editHandler) permissionPlan(req permissionEditRequest, where editAudien
 	if rules == nil && !present {
 		return nil, fmt.Errorf("%s: no %s list is set for %s", overviewDisplay(h.root, file), req.Key, where)
 	}
-	data := original.data
-	if original.info == nil {
+	data := original.Data()
+	if original.Info() == nil {
 		data = []byte(scaffold)
 	}
 	after, err := setPermissionList(data, req.Key, rules)
@@ -219,14 +220,14 @@ func (h *editHandler) permissionPlan(req permissionEditRequest, where editAudien
 		return nil, fmt.Errorf("%s: %w", file, err)
 	}
 	after = permissionEditRest(after, data, rules == nil)
-	if baseline, ok := h.baselines[file]; ok && bytes.Equal(original.data, baseline.last) && sameEditValues(baseline.original, after, true, nil) {
+	if baseline, ok := h.baselines[file]; ok && bytes.Equal(original.Data(), baseline.last) && sameEditValues(baseline.original, after, true, nil) {
 		after = slices.Clone(baseline.original)
 	}
 	view := permissionEditView{SchemaVersion: "permission-edit/v1", File: overviewDisplay(h.root, file), Key: req.Key, Audience: string(where), Before: before, Rules: rules, SyncCommand: "agnostic-ai sync"}
 	if h.userLevel {
 		view.SyncCommand += " --scope user"
 	}
-	view.Diff = previewDiff(view.File, view.File+" (before)", view.File+" (proposed)", string(original.data), string(after), original.info == nil, 2048)
+	view.Diff = previewDiff(view.File, view.File+" (before)", view.File+" (proposed)", string(original.Data()), string(after), original.Info() == nil, 2048)
 	if shared := sharedSettingsSpec(loaded); where == audiencePersonal && shared != nil && rules != nil && (req.Key == "permissions.deny" || req.Key == "permissions.ask") {
 		view.Dropped = droppedProjectRules(shared.Meta, req.Key, rules)
 	}
@@ -286,12 +287,12 @@ func droppedProjectRules(meta map[string]any, key string, rules []string) []stri
 // to sum, so a preview goes stale when any of them changes.
 func hashEditSources(sum hash.Hash, paths []string) error {
 	for _, path := range slices.Compact(paths) {
-		snap, err := snapshotEditFile(path)
+		snap, err := filetxn.ReadSnapshot(path, readRegular)
 		if err != nil {
 			return err
 		}
-		_, _ = fmt.Fprintf(sum, "\x00%s\x00%t\x00%d\x00", resolvedAbs(path), snap.info != nil, len(snap.data))
-		_, _ = sum.Write(snap.data)
+		_, _ = fmt.Fprintf(sum, "\x00%s\x00%t\x00%d\x00", resolvedAbs(path), snap.Info() != nil, len(snap.Data()))
+		_, _ = sum.Write(snap.Data())
 	}
 	return nil
 }

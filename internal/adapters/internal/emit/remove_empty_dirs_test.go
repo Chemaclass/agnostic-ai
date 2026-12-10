@@ -85,7 +85,7 @@ func TestRemoveEmptyDirs_SurvivesAConcurrentWrite(t *testing.T) {
 			}
 		})
 
-		err := removeEmptyDirs(root)
+		err := (*Session)(nil).removeEmptyDirs(root)
 		// Wait before asserting: a t.Fatalf here would otherwise leave
 		// the writer running into the next iteration's TempDir.
 		wg.Wait()

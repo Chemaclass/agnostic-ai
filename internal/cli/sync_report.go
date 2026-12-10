@@ -223,7 +223,7 @@ func (r *syncReport) renderPaths(w io.Writer, mark string, paths []string, verbo
 	}
 	if verbose {
 		for _, p := range paths {
-			_, _ = fmt.Fprintf(w, "  %s %s\n", mark, printableArg(p))
+			_, _ = fmt.Fprintf(w, "  %s %s\n", mark, term.Printable(p))
 		}
 		return
 	}
@@ -234,7 +234,7 @@ func (r *syncReport) renderPaths(w io.Writer, mark string, paths []string, verbo
 func capPaths(paths []string, verbose bool) string {
 	paths = slices.Clone(paths)
 	for i, p := range paths {
-		paths[i] = printableArg(p)
+		paths[i] = term.Printable(p)
 	}
 	if verbose || len(paths) <= reportPathsShown {
 		return strings.Join(paths, "  ")
@@ -391,12 +391,16 @@ func diffSpecSums(prev, cur specBaseline, existing map[string]bool) []specChange
 // what the user has to commit. Outside a git work tree, or when git is
 // missing or slow, it returns nothing: the hint is a convenience.
 func gitPending(root string, changed []string) []string {
+	return gitPendingWithQueries(root, changed, nil)
+}
+
+func gitPendingWithQueries(root string, changed []string, queries *gitquery.Query) []string {
 	if len(changed) == 0 {
 		return nil
 	}
 	// Porcelain paths are relative to the repository root; strip the
 	// project's own prefix so they match the lists above.
-	prefix, ok := runGit(root, "rev-parse", "--show-prefix")
+	prefix, ok := runGitWithQueries(root, queries, "rev-parse", "--show-prefix")
 	if !ok {
 		return nil
 	}
@@ -404,7 +408,7 @@ func gitPending(root string, changed []string) []string {
 	var pending []string
 	for start := 0; start < len(changed); start += gitPathsPerCall {
 		end := min(start+gitPathsPerCall, len(changed))
-		got, ok := gitStatusPaths(root, prefix, changed[start:end])
+		got, ok := gitStatusPaths(root, prefix, changed[start:end], queries)
 		if !ok {
 			return nil
 		}
@@ -451,6 +455,10 @@ const gitPathsPerCall = 500
 // keeps one scan and keeps git out of unrelated trees such as vendor
 // folders, where matching every file against every ignore rule is slow.
 func gitTrackedAndIgnored(root string, candidates []string) []string {
+	return gitTrackedAndIgnoredWithQueries(root, candidates, nil)
+}
+
+func gitTrackedAndIgnoredWithQueries(root string, candidates []string, queries *gitquery.Query) []string {
 	want := make(map[string]struct{}, len(candidates))
 	tops := map[string]struct{}{}
 	for _, c := range candidates {
@@ -470,7 +478,7 @@ func gitTrackedAndIgnored(root string, candidates []string) []string {
 	pathspecs := slices.Sorted(maps.Keys(tops))
 	for start := 0; start < len(pathspecs); start += gitPathsPerCall {
 		end := min(start+gitPathsPerCall, len(pathspecs))
-		got, ok := runGit(root, append([]string{"ls-files", "-ci", "--exclude-standard", "-z", "--"}, pathspecs[start:end]...)...)
+		got, ok := runGitWithQueries(root, queries, append([]string{"ls-files", "-ci", "--exclude-standard", "-z", "--"}, pathspecs[start:end]...)...)
 		if !ok {
 			return nil
 		}
@@ -552,8 +560,8 @@ func trackedFiles(root string) ([]string, bool) {
 	return files, true
 }
 
-func gitStatusPaths(root, prefix string, paths []string) ([]string, bool) {
-	out, ok := runGit(root, append([]string{"status", "--porcelain=v1", "-z", "--untracked-files=all", "--"}, paths...)...)
+func gitStatusPaths(root, prefix string, paths []string, queries *gitquery.Query) ([]string, bool) {
+	out, ok := runGitWithQueries(root, queries, append([]string{"status", "--porcelain=v1", "-z", "--untracked-files=all", "--"}, paths...)...)
 	if !ok {
 		return nil, false
 	}
@@ -583,7 +591,11 @@ func gitStatusPaths(root, prefix string, paths []string) ([]string, bool) {
 // status from rewriting the index, so a sync (or --watch loop) never makes
 // a concurrent git add or commit fail on index.lock.
 func runGit(root string, args ...string) (string, bool) {
-	return runGitWithin(root, 2*time.Second, args...)
+	return runGitWithQueries(root, nil, args...)
+}
+
+func runGitWithQueries(root string, queries *gitquery.Query, args ...string) (string, bool) {
+	return runGitWithinWithQueries(root, 2*time.Second, queries, args...)
 }
 
 // skipGitOutsideRepository is off only in the benchmark that measures the
@@ -594,16 +606,20 @@ var skipGitOutsideRepository = true
 // there is no repository at root, it starts no Git, unless the environment
 // points Git at one.
 func runGitWithin(root string, timeout time.Duration, args ...string) (string, bool) {
+	return runGitWithinWithQueries(root, timeout, nil, args...)
+}
+
+func runGitWithinWithQueries(root string, timeout time.Duration, queries *gitquery.Query, args ...string) (string, bool) {
 	if skipGitOutsideRepository && !gitEnvNamesRepository() {
 		var exit *exec.ExitError
-		if _, err := gitquery.LayoutAt(root); errors.As(err, &exit) {
+		if _, err := queries.LayoutAt(root); errors.As(err, &exit) {
 			return "", false
 		}
 	}
 	// Git reads the ignore files itself and waits on a pipe there. Only the
 	// commands that read ignore rules ask, and not where the environment
 	// names the repository, which the check does not see.
-	if len(args) > 0 && (args[0] == "ls-files" || args[0] == "status") && !gitEnvNamesRepository() && gitquery.ExcludeFileProblem(root) != nil {
+	if len(args) > 0 && (args[0] == "ls-files" || args[0] == "status") && !gitEnvNamesRepository() && queries.ExcludeFileProblem(root) != nil {
 		return "", false
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)

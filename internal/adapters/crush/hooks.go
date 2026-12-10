@@ -46,6 +46,10 @@ var crushClaudeToolNames = map[string]bool{
 }
 
 func buildHooksBlock(hooks []spec.Entry, collectors ...*emit.Notes) (map[string]any, error) {
+	return buildHooksBlockWithSession(nil, hooks, collectors...)
+}
+
+func buildHooksBlockWithSession(sess *emit.Session, hooks []spec.Entry, collectors ...*emit.Notes) (map[string]any, error) {
 	notes := emit.FirstNotes(collectors)
 	byEvent := map[string]any{}
 	var otherEvents, claudeMatchers int
@@ -79,9 +83,9 @@ func buildHooksBlock(hooks []spec.Entry, collectors ...*emit.Notes) (map[string]
 		for _, command := range commands {
 			// Crush's embedded POSIX shell runs hooks on every platform.
 			// The ./ goes on before the args fold may quote the path.
-			rewritten := emit.ExecFormCommand(emit.DotSlashSyncedHookScript(command, emit.RewriteHookPath(command, target, h.Meta), target), emit.HookArgs(target, h.Meta))
+			rewritten := emit.ExecFormCommand(emit.DotSlashSyncedHookScript(command, sess.RewriteHookPath(command, target, h.Meta), target), emit.HookArgs(target, h.Meta))
 			rewritten = emit.PortableHookCommand(h, target, rewritten, func(path string) string {
-				return emit.DotSlashSyncedHookScript(path, emit.RewriteHookPath(path, target), target)
+				return emit.DotSlashSyncedHookScript(path, sess.RewriteHookPath(path, target), target)
 			})
 			entry := map[string]any{"command": emit.ExportHookTarget(rewritten, target)}
 			name := h.Name

@@ -11,44 +11,69 @@ import (
 	"runtime"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"time"
+
+	"github.com/chemaclass/agnostic-ai/internal/ownedprocess"
 )
 
-// DefaultTimeout is how long target waits for a command hook on event
-// that sets no timeout: 600 seconds on Codex (1 on SessionEnd and
-// Interrupt), 60 on Gemini CLI
-// (gemini-cli c6bccb7 hookRunner.ts DEFAULT_HOOK_TIMEOUT), and on Claude
-// Code 600, lowered to 30 on UserPromptSubmit, PreModelSwitch, and
-// PostModelSwitch and to 10 on MessageDisplay (code.claude.com/docs/en/hooks).
+type runtimeRules struct {
+	timeout          time.Duration
+	eventTimeout     func(event string) (fallback, limit time.Duration)
+	argv             func(goos string, h Handler) []string
+	gitBashOnWindows bool
+	decide           func(event string, r Result) Decision
+	decideHandler    func(event string, h Handler, r Result) Decision
+	addsContext      func(event string, r Result) bool
+	notes            func(event string, r Result) ([]string, string)
+	adjust           func(event string, body []byte, d Decision, r Result) (Decision, []string, bool)
+}
+
+// DefaultTimeout is how long the target waits when a command sets no timeout.
 func DefaultTimeout(target, event string) time.Duration {
-	if d, ok := otherDefaultTimeouts[target]; ok {
-		return d
-	}
-	switch {
-	case target == "codex" && (event == "SessionEnd" || event == "Interrupt"):
-		return time.Second
-	case target == "gemini":
-		return 60 * time.Second
-	case target != "claude":
-		return 600 * time.Second
-	case event == "MessageDisplay":
-		return 10 * time.Second
-	case event == "UserPromptSubmit" || event == "PreModelSwitch" || event == "PostModelSwitch":
-		return 30 * time.Second
-	}
-	return 600 * time.Second
+	timeout, _ := rulesFor(target).runtime.timeouts(event)
+	return timeout
 }
 
 // CommandTimeout applies the native default and event limits to a command.
 func CommandTimeout(target, event string, timeout time.Duration) time.Duration {
+	fallback, limit := rulesFor(target).runtime.timeouts(event)
 	if timeout <= 0 {
-		timeout = DefaultTimeout(target, event)
+		timeout = fallback
 	}
-	if target == "codex" && (event == "SessionEnd" || event == "Interrupt") {
-		return min(timeout, 3*time.Second)
+	if limit > 0 {
+		return min(timeout, limit)
 	}
 	return timeout
+}
+
+func (r runtimeRules) timeouts(event string) (fallback, limit time.Duration) {
+	if r.eventTimeout != nil {
+		fallback, limit = r.eventTimeout(event)
+	}
+	if fallback == 0 {
+		fallback = r.timeout
+	}
+	if fallback == 0 {
+		fallback = 600 * time.Second
+	}
+	return fallback, limit
+}
+
+func claudeEventTimeout(event string) (time.Duration, time.Duration) {
+	switch event {
+	case "MessageDisplay":
+		return 10 * time.Second, 0
+	case "UserPromptSubmit", "PreModelSwitch", "PostModelSwitch":
+		return 30 * time.Second, 0
+	}
+	return 0, 0
+}
+
+func codexEventTimeout(event string) (time.Duration, time.Duration) {
+	if event == "SessionEnd" || event == "Interrupt" {
+		return time.Second, 3 * time.Second
+	}
+	return 0, 0
 }
 
 // Handler is one command a target runs for a hook, as sync writes it.
@@ -94,21 +119,11 @@ func Argv(target, goos string, h Handler) []string {
 		return argv
 	}
 	switch {
-	case target == "gemini" && goos == "windows":
-		// shell-utils.ts falls back to Windows PowerShell, and
-		// hookRunner.ts appends the exit code check.
-		return []string{"powershell.exe", "-NoProfile", "-NonInteractive", "-Command", h.Command + "; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }"}
-	case target == "gemini":
-		return []string{"bash", "-c", h.Command}
-	case target == "codex" && goos == "windows":
-		return []string{"powershell.exe", "-NoProfile", "-Command", h.CommandWindows}
-	case target == "codex":
-		return []string{"sh", "-c", h.Command}
 	case len(h.Args) > 0:
 		return append([]string{h.Command}, h.Args...)
 	case h.Shell == "powershell" && goos == "windows":
 		return []string{"powershell.exe", "-NoProfile", "-Command", h.Command}
-	case target == "claude" && goos == "windows":
+	case rulesFor(target).runtime.gitBashOnWindows && goos == "windows":
 		if bash := gitBash(); bash != "" {
 			return []string{bash, "-c", h.Command}
 		}
@@ -151,28 +166,23 @@ func Run(argv []string, dir string, env []string, stdin []byte, timeout time.Dur
 	cmd.Stdin = bytes.NewReader(stdin)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	killTree(cmd)
-	cancelProcess := cmd.Cancel
-	var killed atomic.Bool
-	cmd.Cancel = func() error {
-		err := cancelProcess()
-		if err == nil {
-			killed.Store(true)
-		}
-		return err
-	}
 	// A grandchild that outlives the kill still holds the output pipes.
 	cmd.WaitDelay = time.Second
 	start := time.Now()
-	err = cmd.Run()
+	tree, err := ownedprocess.Start(ctx, cmd, ownedprocess.KeepNaturalExit)
+	if err == nil {
+		err = cmd.Wait()
+	}
 	r := Result{Stdout: stdout.String(), Stderr: stderr.String(), Elapsed: time.Since(start)}
-	reapTree(cmd)
+	if tree != nil {
+		_ = tree.Reap()
+	}
 	switch {
-	case cmd.ProcessState == nil:
+	case tree == nil || cmd.ProcessState == nil:
 		r.StartErr = err
 	// A hook that exited on its own before the deadline is no timeout,
 	// even when a child it left in the background held the pipes past it.
-	case hookTimedOut(ctx.Err(), cmd.ProcessState.Exited(), killed.Load(), runtime.GOOS):
+	case hookTimedOut(ctx.Err(), cmd.ProcessState.Exited(), tree.CanceledLeader(), runtime.GOOS):
 		r.TimedOut = true
 	default:
 		r.Exit = cmd.ProcessState.ExitCode()
@@ -204,9 +214,17 @@ var nonBlockingEvents = []string{"SessionStart", "SessionEnd", "Notification", "
 // another non-zero exit is an error, and exit 0 may carry a JSON reply
 // that denies, blocks, or stops.
 func Decide(target, event string, r Result) Decision {
-	if target == "gemini" {
-		return decideGemini(event, r)
+	return rulesFor(target).runtime.decision(event, r)
+}
+
+func (rules runtimeRules) decision(event string, r Result) Decision {
+	if rules.decide != nil {
+		return rules.decide(event, r)
 	}
+	return decideDefault(event, r)
+}
+
+func decideDefault(event string, r Result) Decision {
 	switch {
 	case r.TimedOut:
 		return Timeout
@@ -232,7 +250,7 @@ func Decide(target, event string, r Result) Decision {
 // blocks the action instead of letting it through, on events that can
 // block at all.
 func decideClaude(event string, h Handler, r Result) Decision {
-	d := Decide("claude", event, r)
+	d := decideDefault(event, r)
 	if h.FailClosed && (d == Error || d == Timeout) && !slices.Contains(nonBlockingEvents, event) {
 		return Block
 	}
@@ -246,53 +264,41 @@ var contextEvents = []string{"SessionStart", "UserPromptSubmit"}
 // the model sees: plain stdout on a context event, or a JSON reply's
 // additionalContext.
 func AddsContext(target, event string, r Result) bool {
-	switch target {
-	case "gemini":
-		return geminiAddsContext(r)
-	case "goose":
-		return false
-	case "crush":
-		return crushAddsContext(r)
-	case "factory":
-		return factoryAddsContext(event, r)
-	case "copilot":
-		return copilotAddsContext(event, r)
-	case "antigravity":
-		return antigravityAddsContext(event, r)
-	case "cline":
-		return readCline(event, r).context
-	case "kiro":
-		return kiroAddsContext(event, r)
-	case "windsurf":
-		return windsurfAddsContext(event, r)
-	case "cursor":
-		var reply struct {
-			AdditionalContext string `json:"additional_context"`
-		}
-		return !r.TimedOut && r.Exit == 0 && json.Unmarshal([]byte(strings.TrimSpace(r.Stdout)), &reply) == nil && reply.AdditionalContext != ""
-	case "openhands":
-		// The SDK delivers additionalContext on UserPromptSubmit, Stop and
-		// SessionStart (queued, then sent after the system prompt); other
-		// events just log a HookExecutionEvent.
-		if event != "UserPromptSubmit" && event != "Stop" && event != "SessionStart" {
-			return false
-		}
-		var reply struct {
-			AdditionalContext string `json:"additionalContext"`
-		}
-		return !r.TimedOut && json.Unmarshal([]byte(strings.TrimSpace(r.Stdout)), &reply) == nil && reply.AdditionalContext != ""
-	case "trae":
-		if r.TimedOut || r.StartErr != nil || r.Exit != 0 {
-			return false
-		}
-		if !slices.Contains([]string{"SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse"}, event) {
-			return false
-		}
-		if reply, ok := readReply(r); ok {
-			return reply.HookSpecificOutput.AdditionalContext != ""
-		}
-		return slices.Contains(contextEvents, event) && strings.TrimSpace(r.Stdout) != ""
+	if add := rulesFor(target).runtime.addsContext; add != nil {
+		return add(event, r)
 	}
+	return defaultAddsContext(event, r)
+}
+
+func geminiContext(_ string, r Result) bool      { return geminiAddsContext(r) }
+func crushResultContext(_ string, r Result) bool { return crushAddsContext(r) }
+func noHookContext(string, Result) bool          { return false }
+
+func clineResultContext(event string, r Result) bool { return readCline(event, r).context }
+
+func cursorAddsContext(_ string, r Result) bool {
+	var reply struct {
+		AdditionalContext string `json:"additional_context"`
+	}
+	return !r.TimedOut && r.Exit == 0 && json.Unmarshal([]byte(strings.TrimSpace(r.Stdout)), &reply) == nil && reply.AdditionalContext != ""
+}
+
+func openHandsAddsContext(event string, r Result) bool {
+	// Other events only log a HookExecutionEvent.
+	if event != "UserPromptSubmit" && event != "Stop" && event != "SessionStart" {
+		return false
+	}
+	var reply struct {
+		AdditionalContext string `json:"additionalContext"`
+	}
+	return !r.TimedOut && json.Unmarshal([]byte(strings.TrimSpace(r.Stdout)), &reply) == nil && reply.AdditionalContext != ""
+}
+
+func traeAddsContext(event string, r Result) bool {
+	return slices.Contains([]string{"SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse"}, event) && defaultAddsContext(event, r)
+}
+
+func defaultAddsContext(event string, r Result) bool {
 	if r.TimedOut || r.StartErr != nil || r.Exit != 0 {
 		return false
 	}

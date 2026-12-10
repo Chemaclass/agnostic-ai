@@ -63,9 +63,9 @@ type ScopeCapabilities struct {
 	ListSelectors bool
 }
 
-// ScopeCapabilitiesFor looks up scope declarations in the adapter registry.
-// The adapters package installs its lookup during initialization.
-var ScopeCapabilitiesFor = func(string) ScopeCapabilities { return ScopeCapabilities{} }
+func ScopeCapabilitiesFor(target string) ScopeCapabilities {
+	return declarationsFor(target).Scope
+}
 
 // trackedAgentFields maps each portable agent field with a native key on
 // only some targets to the reason used when a target has none.
@@ -131,7 +131,7 @@ func ReportUnsupported(c Capabilities, b spec.Bundle, mode string, sessions ...*
 		}
 	}
 	if c.supports(spec.KindHook) {
-		if err := notes.ReportHookProjectRoot(c.Target, b.HooksFor(c.Target), mode, false); err != nil {
+		if err := notes.reportHookProjectRoot(c.Target, b.HooksFor(c.Target), mode, false, sess.projectHookRoot); err != nil {
 			return err
 		}
 	}
@@ -140,7 +140,7 @@ func ReportUnsupported(c Capabilities, b spec.Bundle, mode string, sessions ...*
 	}
 	if c.supports(spec.KindSkill) {
 		sess.ReportEntryNotes(b.Skills, func(skills []spec.Entry) {
-			notes.NoteDroppedSkillFields(c.Target, skills, c.SkillFields)
+			notes.noteDroppedSkillFields(sess, c.Target, skills, c.SkillFields)
 		})
 		if err := sess.reportEntryCoverage(b.Skills, mode, func(skills []spec.Entry) error {
 			return notes.reportClaudeBodySyntax(c.Target, spec.KindSkill, skills, mode, c.ClaudeSyntax.Skills, false)

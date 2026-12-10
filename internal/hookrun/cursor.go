@@ -20,32 +20,19 @@ import (
 // ContractDocs is the page a target's assumptions cite, "" for a target
 // hook run assumes nothing for.
 func ContractDocs(target string) string {
-	// Crush's contract is read from source; only the Go programs it
-	// carries and hook run does not are assumed, at run time.
-	if target == "crush" {
-		return crushSource
-	}
-	return assumedContracts[target].docs
+	return rulesFor(target).native.contract.docs
 }
 
-// assumedContract is a target whose docs leave out part of how it runs a
-// hook command. cwdReason and timeoutReason are why its working directory
-// and default timeout are assumed too, "" when the docs give them. assume,
-// when set, replaces the shared rules for a target with its own.
 type assumedContract struct {
-	name, docs, cwdReason, timeoutReason string
-	assume                               func(goos string, h Handler) ([]Assumption, string)
-}
-
-var assumedContracts = map[string]assumedContract{
-	"cursor":      {name: "Cursor", docs: "https://cursor.com/docs/hooks", timeoutReason: "Cursor documents its default timeout as \"platform default\"; set timeout in the spec"},
-	"copilot":     {name: "Copilot", docs: copilotDocs, assume: copilotAssumptions},
-	"factory":     {name: "Factory", docs: factoryDocs, cwdReason: "Factory runs hooks from \"Droid's current working directory, which can differ from your repository root\""},
-	"qoder":       {name: "Qoder", docs: qoderDocs, assume: qoderAssumptions},
-	"antigravity": {name: "Antigravity", docs: antigravityDocs, cwdReason: "Antigravity does not document the directory a hook command runs in"},
-	"cline":       {name: "Cline", docs: clineSource, assume: clineAssumptions},
-	"kiro":        {name: "Kiro", docs: kiroDocs, assume: kiroAssumptions},
-	"windsurf":    {name: "Devin CLI", docs: windsurfDocs, cwdReason: "Devin CLI does not document the directory a hook command runs in", timeoutReason: "Devin CLI documents no default timeout; set timeout in the spec"},
+	name          string
+	docs          string
+	cwdReason     string
+	timeoutReason string
+	rootVar       string
+	windowsReason string
+	shellRefusal  string
+	shellReason   string
+	assume        func(goos string, h Handler) ([]Assumption, string)
 }
 
 // cursorAssumedTimeout is the default hook run uses when a Cursor hook
@@ -96,15 +83,8 @@ func cursorMatchField(event string) string {
 // as fire-and-forget, and Copilot notification: "Fire-and-forget: never
 // blocks the session". Cline waits only on its tool events.
 func FireAndForget(target, event string) bool {
-	switch target {
-	case "cursor":
-		return event == "sessionStart" || event == "sessionEnd"
-	case "copilot":
-		return copilotEvent(event) == "notification"
-	case "cline":
-		return !slices.Contains(clineBlockingEvents, event)
-	}
-	return false
+	startsWithoutWaiting := rulesFor(target).native.fireAndForget
+	return startsWithoutWaiting != nil && startsWithoutWaiting(event)
 }
 
 // cursorMatches treats the matcher as an unanchored regular expression,
@@ -165,7 +145,7 @@ func buildCursor(event, matcher, root string, in Input) (Payload, error) {
 		p.Trigger = in.Bash
 	case "preToolUse", "postToolUse":
 		if in.Edit != "" {
-			return Payload{}, Unbuilt{"Cursor documents no tool_input for its Write tool; pass --payload <file>"}
+			return Payload{}, Unbuilt{Reason: "Cursor documents no tool_input for its Write tool; pass --payload <file>"}
 		}
 		if in.Bash == "" {
 			return Payload{}, inputErrorf("%s needs --bash <command> or --payload <file>", event)
@@ -408,32 +388,32 @@ func ShellNeutral(command string) bool {
 
 // Assumptions reports local execution assumptions or why a handler cannot run.
 func Assumptions(target, goos string, h Handler) ([]Assumption, string) {
-	c, ok := assumedContracts[target]
-	if !ok {
-		return nil, ""
-	}
+	c := rulesFor(target).native.contract
 	if c.assume != nil {
 		return c.assume(goos, h)
 	}
+	if c.name == "" {
+		return nil, ""
+	}
 	if goos == "windows" {
-		if target == "factory" {
-			return nil, "hook run does not implement Factory hook execution on Windows"
+		if c.windowsReason != "" {
+			return nil, c.windowsReason
 		}
 		return nil, c.name + " does not document how it runs a hook command on Windows"
 	}
 	command := h.Command
-	if target == "factory" {
-		command = expandRootVar(command, factoryRootVar, "root")
+	if c.rootVar != "" {
+		command = expandRootVar(command, c.rootVar, "root")
 	}
 	if !ShellNeutral(command) {
-		if target == "factory" {
-			return nil, "hook run cannot simulate this Factory shell command; use a script path"
+		if c.shellRefusal != "" {
+			return nil, c.shellRefusal
 		}
 		return nil, c.name + " does not document its shell; use a script path"
 	}
-	shellReason := c.name + " does not document the shell that runs a hook command"
-	if target == "factory" {
-		shellReason = "Factory documents /bin/sh -c outside per-command sandboxing; hook run retains a limited shell simulation"
+	shellReason := c.shellReason
+	if shellReason == "" {
+		shellReason = c.name + " does not document the shell that runs a hook command"
 	}
 	out := []Assumption{{Item: "shell", Value: "sh -c", Reason: shellReason}}
 	if c.cwdReason != "" {
@@ -443,4 +423,13 @@ func Assumptions(target, goos string, h Handler) ([]Assumption, string) {
 		out = append(out, Assumption{Item: "timeout", Value: DefaultTimeout(target, "").String(), Reason: c.timeoutReason})
 	}
 	return out, ""
+}
+
+var cursorRules = targetRules{
+	name:    "cursor",
+	payload: payloadRules{build: buildCursor, raw: cursorRawPayload},
+	runtime: runtimeRules{timeout: cursorAssumedTimeout, argv: shArgv, decideHandler: decideCursor, addsContext: cursorAddsContext, notes: cursorResultNotes},
+	native: nativeRules{drift: driftWithoutCoverage(cursorDrift),
+		fireAndForget: func(event string) bool { return event == "sessionStart" || event == "sessionEnd" },
+		contract:      assumedContract{name: "Cursor", docs: "https://cursor.com/docs/hooks", timeoutReason: "Cursor documents its default timeout as \"platform default\"; set timeout in the spec"}},
 }

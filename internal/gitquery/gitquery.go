@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"unicode/utf8"
+
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
 func isolateGitCommand(cmd *exec.Cmd) *exec.Cmd {
@@ -205,11 +207,15 @@ func Reset() {
 }
 
 func absKey(dir string) string {
+	return (*Query)(nil).absKey(dir)
+}
+
+func (queries *Query) absKey(dir string) string {
 	if dir == "" {
 		dir = "."
 	}
 	if abs, err := filepath.Abs(dir); err == nil {
-		if mapped, ok := inProject(abs); ok {
+		if mapped, ok := queries.inProject(abs); ok {
 			return mapped
 		}
 		return abs
@@ -217,39 +223,11 @@ func absKey(dir string) string {
 	return dir
 }
 
-// projectCopy is a copy of a project that has no repository of its own,
-// such as the one an import preview runs in, and the project it copies.
-var projectCopy struct {
-	mu      sync.RWMutex
-	copies  []string // the copy as given and with its links resolved
-	project string
-}
-
-// UseCopy makes every question about a folder in copyRoot answer for
-// the same path in projectRoot, until the returned func runs. The copy
-// has no .git, so without it a preview is told there is no repository
-// where the real run is told the file is ignored or tracked. One copy at
-// a time.
-func UseCopy(copyRoot, projectRoot string) (clear func()) {
-	copies := []string{filepath.Clean(copyRoot)}
-	if real, err := filepath.EvalSymlinks(copyRoot); err == nil && real != copies[0] {
-		copies = append(copies, real)
-	}
-	projectCopy.mu.Lock()
-	projectCopy.copies, projectCopy.project = copies, filepath.Clean(projectRoot)
-	projectCopy.mu.Unlock()
-	return func() {
-		projectCopy.mu.Lock()
-		projectCopy.copies, projectCopy.project = nil, ""
-		projectCopy.mu.Unlock()
-	}
-}
-
 // below reports whether path is root or lies under it, with its path
 // from root.
 func below(root, path string) (string, bool) {
-	rel, err := filepath.Rel(root, path)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	rel, ok := filealias.PathBelow(root, path)
+	if !ok {
 		return "", false
 	}
 	return rel, true
@@ -257,12 +235,13 @@ func below(root, path string) (string, bool) {
 
 // inProject returns the project path the absolute path abs stands for
 // when it lies in the active copy.
-func inProject(abs string) (string, bool) {
-	projectCopy.mu.RLock()
-	defer projectCopy.mu.RUnlock()
-	for _, root := range projectCopy.copies {
+func (queries *Query) inProject(abs string) (string, bool) {
+	if queries == nil {
+		return "", false
+	}
+	for _, root := range queries.copies {
 		if rel, ok := below(root, abs); ok {
-			return filepath.Join(projectCopy.project, rel), true
+			return filepath.Join(queries.project, rel), true
 		}
 	}
 	return "", false
@@ -271,10 +250,11 @@ func inProject(abs string) (string, bool) {
 // copyRootFor returns the root of the active copy, spelled as asked
 // spells it, when top is the project the copy stands for. A repository
 // whose top level is above the project has no folder in the copy.
-func copyRootFor(top, asked string) (string, bool) {
-	projectCopy.mu.RLock()
-	defer projectCopy.mu.RUnlock()
-	project := projectCopy.project
+func (queries *Query) copyRootFor(top, asked string) (string, bool) {
+	if queries == nil {
+		return "", false
+	}
+	project := queries.project
 	if real, err := filepath.EvalSymlinks(project); err == nil {
 		project = real
 	}
@@ -284,7 +264,7 @@ func copyRootFor(top, asked string) (string, bool) {
 	if top != project {
 		return "", false
 	}
-	for _, root := range projectCopy.copies {
+	for _, root := range queries.copies {
 		if _, ok := below(root, asked); ok {
 			return root, true
 		}
@@ -295,9 +275,13 @@ func copyRootFor(top, asked string) (string, bool) {
 // LayoutAt returns the repository layout around dir, one Git process per
 // folder per run. It fails outside a repository.
 func LayoutAt(dir string) (Layout, error) {
-	key := absKey(dir)
+	return (*Query)(nil).LayoutAt(dir)
+}
+
+func (queries *Query) LayoutAt(dir string) (Layout, error) {
+	key := queries.absKey(dir)
 	r := layouts.get(key, func() layoutResult {
-		layout, err := LayoutAtFresh(key)
+		layout, err := queries.LayoutAtFresh(key)
 		return layoutResult{layout: layout, err: err}
 	})
 	return r.layout, r.err
@@ -305,7 +289,11 @@ func LayoutAt(dir string) (Layout, error) {
 
 // LayoutAtFresh reads the current repository layout without using the run cache.
 func LayoutAtFresh(dir string) (Layout, error) {
-	key := absKey(dir)
+	return (*Query)(nil).LayoutAtFresh(dir)
+}
+
+func (queries *Query) LayoutAtFresh(dir string) (Layout, error) {
+	key := queries.absKey(dir)
 	// With --show-toplevel last, a bare repository still prints the other
 	// three answers before rev-parse fails, so one process serves every case.
 	out, err := isolateGitCommand(exec.Command("git", "-C", key, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir", "--show-prefix", "--show-toplevel")).Output()
@@ -327,7 +315,11 @@ func LayoutAtFresh(dir string) (Layout, error) {
 
 // Toplevel returns the work tree root around dir.
 func Toplevel(dir string) (string, error) {
-	l, err := LayoutAt(dir)
+	return (*Query)(nil).Toplevel(dir)
+}
+
+func (queries *Query) Toplevel(dir string) (string, error) {
+	l, err := queries.LayoutAt(dir)
 	if err != nil {
 		return "", err
 	}
@@ -335,10 +327,10 @@ func Toplevel(dir string) (string, error) {
 		return "", errNoAnswer
 	}
 	if asked, err := filepath.Abs(dir); err == nil {
-		if _, mapped := inProject(asked); mapped {
+		if _, mapped := queries.inProject(asked); mapped {
 			// The caller compares its own paths with the answer, so it gets
 			// the root of the copy, or no answer when Git's is above it.
-			top, ok := copyRootFor(l.Toplevel, asked)
+			top, ok := queries.copyRootFor(l.Toplevel, asked)
 			if !ok {
 				return "", errNoAnswer
 			}
@@ -352,7 +344,11 @@ func Toplevel(dir string) (string, error) {
 // folder of the project itself, not of a preview copy. found is false
 // when no folder at or above dir could hold a repository; err is set when
 // one could and Git names no top folder, as in a bare or broken one.
-func RepositoryTop(dir string) (top string, found bool, err error) {
+func RepositoryTop(dir string) (string, bool, error) {
+	return (*Query)(nil).RepositoryTop(dir)
+}
+
+func (queries *Query) RepositoryTop(dir string) (top string, found bool, err error) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return "", true, err
@@ -360,7 +356,7 @@ func RepositoryTop(dir string) (top string, found bool, err error) {
 	if noGitAbove(abs) {
 		return "", false, nil
 	}
-	l, err := LayoutAt(abs)
+	l, err := queries.LayoutAt(abs)
 	if err != nil {
 		// Git's message holds the remedy, such as the safe.directory line.
 		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
@@ -376,18 +372,21 @@ func RepositoryTop(dir string) (top string, found bool, err error) {
 	return l.Toplevel, true, nil
 }
 
-// ProjectPath returns the project path that abs, an absolute path in the
-// copy UseCopy registered, stands for. ok is false outside that copy.
-func ProjectPath(abs string) (string, bool) {
-	return inProject(abs)
+// ProjectPath returns the original path for abs when it is inside this query's copy.
+func (queries *Query) ProjectPath(abs string) (string, bool) {
+	return queries.inProject(abs)
 }
 
 // Tracked reports whether the index of the repository at root holds a
 // file at rel (a slash path). The error is set when Git could not answer.
 func Tracked(root, rel string) (bool, error) {
-	key := absKey(root) + "\x00" + rel
+	return (*Query)(nil).Tracked(root, rel)
+}
+
+func (queries *Query) Tracked(root, rel string) (bool, error) {
+	key := queries.absKey(root) + "\x00" + rel
 	r := tracked.get(key, func() listResult {
-		out, err := isolateGitCommand(exec.Command("git", "-C", absKey(root), "ls-files", "--", rel)).Output()
+		out, err := isolateGitCommand(exec.Command("git", "-C", queries.absKey(root), "ls-files", "--", rel)).Output()
 		return listResult{nonEmpty: len(out) != 0, err: err}
 	})
 	return r.nonEmpty, r.err
@@ -401,10 +400,14 @@ func Tracked(root, rel string) (bool, error) {
 // holds at the file's depth and asks the disk whether any entry is the
 // file. On a case-sensitive disk it is Tracked.
 func TrackedAnyCase(root, rel string) (bool, error) {
-	if !diskIgnoresCase(root) {
-		return Tracked(root, rel)
+	return (*Query)(nil).TrackedAnyCase(root, rel)
+}
+
+func (queries *Query) TrackedAnyCase(root, rel string) (bool, error) {
+	if !queries.diskIgnoresCase(root) {
+		return queries.Tracked(root, rel)
 	}
-	layout, err := LayoutAt(root)
+	layout, err := queries.LayoutAt(root)
 	if err != nil {
 		return false, err
 	}
@@ -414,10 +417,10 @@ func TrackedAnyCase(root, rel string) (bool, error) {
 	// From the top level: Git compares the folders above the starting one
 	// letter for letter, so .CLAUDE/ in the index would not match .claude/.
 	full := layout.Prefix + rel
-	if same, err := Tracked(root, ":(top,literal,icase)"+full); err != nil || same {
+	if same, err := queries.Tracked(root, ":(top,literal,icase)"+full); err != nil || same {
 		return same, err
 	}
-	target, err := os.Stat(filepath.Join(absKey(root), filepath.FromSlash(rel)))
+	target, err := os.Stat(filepath.Join(queries.absKey(root), filepath.FromSlash(rel)))
 	if err != nil {
 		return false, nil
 	}
@@ -469,23 +472,27 @@ func indexAtDepth(top string, depth int) (filesResult, error) {
 // counts only under the name as written. It fails outside a work tree.
 // Each path is answered once per run.
 func TrackedOnDisk(path string) (bool, error) {
-	r := trackedOnDisk.get(absKey(filepath.Dir(path))+"\x00"+path, func() listResult {
-		yes, err := trackedOnDiskFresh(path)
+	return (*Query)(nil).TrackedOnDisk(path)
+}
+
+func (queries *Query) TrackedOnDisk(path string) (bool, error) {
+	r := trackedOnDisk.get(queries.absKey(filepath.Dir(path))+"\x00"+path, func() listResult {
+		yes, err := queries.trackedOnDiskFresh(path)
 		return listResult{nonEmpty: yes, err: err}
 	})
 	return r.nonEmpty, r.err
 }
 
-func trackedOnDiskFresh(path string) (bool, error) {
+func (queries *Query) trackedOnDiskFresh(path string) (bool, error) {
 	dir := filepath.Dir(path)
-	layout, err := LayoutAt(dir)
+	layout, err := queries.LayoutAt(dir)
 	if err != nil {
 		return false, fmt.Errorf("find the repository around %s: %w", dir, err)
 	}
 	if !layout.HasToplevel {
 		return false, fmt.Errorf("find the work tree around %s: %w", dir, errNoAnswer)
 	}
-	if mapped, ok := inProject(filepath.Clean(path)); ok {
+	if mapped, ok := queries.inProject(filepath.Clean(path)); ok {
 		path = mapped
 	}
 	rel := layout.Prefix + filepath.Base(path)
@@ -522,8 +529,8 @@ func isASCII(s string) bool {
 // diskIgnoresCase reports whether dir answers to its own name in another
 // letter case. A name without letters cannot tell, so it counts as yes:
 // the extra match only blocks more.
-func diskIgnoresCase(dir string) bool {
-	abs := absKey(dir)
+func (queries *Query) diskIgnoresCase(dir string) bool {
+	abs := queries.absKey(dir)
 	base := filepath.Base(abs)
 	swapped := strings.ToUpper(base)
 	if swapped == base {
@@ -544,7 +551,11 @@ func diskIgnoresCase(dir string) bool {
 // with a trailing separator, in the repository at root. A Git that
 // cannot answer counts as not ignoring it (see IgnoredOrFail).
 func Ignored(root, path string) bool {
-	return ignoredAnswer(root, path).ignored
+	return (*Query)(nil).Ignored(root, path)
+}
+
+func (queries *Query) Ignored(root, path string) bool {
+	return queries.ignoredAnswer(root, path).ignored
 }
 
 // IgnoredOrFail is Ignored for a check that must not let a file through
@@ -556,37 +567,46 @@ func Ignored(root, path string) bool {
 // user's own rules ignore when a committed `!` line re-includes it,
 // since the readers that ask it guard files that may hold secrets.
 func IgnoredOrFail(root, path string) (bool, error) {
-	r := ignoredAnswer(root, path)
+	return (*Query)(nil).IgnoredOrFail(root, path)
+}
+
+func (queries *Query) IgnoredOrFail(root, path string) (bool, error) {
+	r := queries.ignoredAnswer(root, path)
 	return r.ignored || r.user, r.err
 }
 
-func ignoredAnswer(root, path string) ignoredResult {
+func (queries *Query) ignoredAnswer(root, path string) ignoredResult {
 	if filepath.IsAbs(path) {
-		if mapped, ok := inProject(filepath.Clean(path)); ok {
+		if mapped, ok := queries.inProject(filepath.Clean(path)); ok {
 			if strings.HasSuffix(path, string(filepath.Separator)) {
 				mapped += string(filepath.Separator)
 			}
 			path = mapped
 		}
 	}
-	dir := absKey(root)
+	dir := queries.absKey(root)
 	abs := path
 	if !filepath.IsAbs(abs) {
 		abs = filepath.Join(dir, filepath.FromSlash(path))
 	}
-	if project, text, ok := plannedFor(filepath.Clean(abs)); ok {
+	key := dir + "\x00" + path
+	if project, text, ok := queries.plannedFor(filepath.Clean(abs)); ok {
 		folder := strings.HasSuffix(path, "/") || strings.HasSuffix(path, string(filepath.Separator))
-		return ignored.get(dir+"\x00"+path+"\x00"+string(text), func() ignoredResult {
-			return ignoredWithPlan(dir, path, filepath.Clean(abs), folder, project, text)
+		return ignored.get(plannedIgnoreKey(key, project, text), func() ignoredResult {
+			return queries.ignoredWithPlan(dir, path, filepath.Clean(abs), folder, project, text)
 		})
 	}
-	return ignored.get(dir+"\x00"+path, func() ignoredResult {
-		return ignoredFresh(dir, path)
+	return ignored.get(key, func() ignoredResult {
+		return queries.ignoredFresh(dir, path)
 	})
 }
 
 func ignoredFresh(dir, path string) ignoredResult {
-	if err := ExcludeFileProblem(dir); err != nil {
+	return (*Query)(nil).ignoredFresh(dir, path)
+}
+
+func (queries *Query) ignoredFresh(dir, path string) ignoredResult {
+	if err := queries.ExcludeFileProblem(dir); err != nil {
 		return ignoredResult{err: err}
 	}
 	// -v -n names the rule that decides, so an ignoring rule is told
@@ -614,7 +634,7 @@ func ignoredFresh(dir, path string) ignoredResult {
 				abs += string(filepath.Separator)
 			}
 		}
-		yes, err := userRulesIgnore(dir, []string{abs})
+		yes, err := queries.userRulesIgnore(dir, []string{abs})
 		if err != nil {
 			return ignoredResult{err: fmt.Errorf("git check-ignore in %s: %w", dir, err)}
 		}
@@ -670,6 +690,10 @@ func inWorkTree(dir string) bool {
 // below a mount point or a GIT_CEILING_DIRECTORIES entry, Ignored says
 // no and the work tree answers instead, which can only refuse more.
 func PrimeIgnored(paths []string) {
+	(*Query)(nil).PrimeIgnored(paths)
+}
+
+func (queries *Query) PrimeIgnored(paths []string) {
 	var plans []plannedPrime
 	byRepo := map[string][]string{}
 	keyOf := map[string]string{}
@@ -678,18 +702,21 @@ func PrimeIgnored(paths []string) {
 			continue
 		}
 		asked := path
-		if mapped, ok := inProject(filepath.Clean(path)); ok {
+		if mapped, ok := queries.inProject(filepath.Clean(path)); ok {
 			asked = mapped
 		}
-		key := absKey(filepath.Dir(path)) + "\x00" + asked
-		if _, dup := keyOf[asked]; dup || ignored.has(key) {
+		key := queries.absKey(filepath.Dir(path)) + "\x00" + asked
+		if _, dup := keyOf[asked]; dup {
 			continue
 		}
-		if project, text, planned := plannedFor(filepath.Clean(asked)); planned {
-			key += "\x00" + string(text)
+		if project, text, planned := queries.plannedFor(filepath.Clean(asked)); planned {
+			key = plannedIgnoreKey(key, project, text)
 			if !ignored.has(key) {
 				plans = append(plans, plannedPrime{key: key, asked: filepath.Clean(asked), project: project, text: text})
 			}
+			continue
+		}
+		if ignored.has(key) {
 			continue
 		}
 		repo, ok := workTreeHolding(filepath.Dir(asked))
@@ -711,9 +738,9 @@ func PrimeIgnored(paths []string) {
 		keyOf[asked] = key
 		byRepo[repo] = append(byRepo[repo], asked)
 	}
-	primePlanned(plans)
+	queries.primePlanned(plans)
 	for repo, asked := range byRepo {
-		yes, user, err := ignoredIn(repo, asked)
+		yes, user, err := queries.ignoredIn(repo, asked)
 		if err != nil {
 			continue
 		}
@@ -784,8 +811,8 @@ func workTreeHolding(dir string) (string, bool) {
 
 // ignoredIn asks the repository at repo, in one Git process, which of
 // paths, absolute paths inside its work tree, it ignores.
-func ignoredIn(repo string, paths []string) (yes, user map[string]bool, err error) {
-	if err := ExcludeFileProblem(repo); err != nil {
+func (queries *Query) ignoredIn(repo string, paths []string) (yes, user map[string]bool, err error) {
+	if err := queries.ExcludeFileProblem(repo); err != nil {
 		return nil, nil, err
 	}
 	cmd := isolateGitCommand(exec.Command("git", "-C", repo, "check-ignore", "-v", "-n", "-z", "--stdin"))
@@ -812,7 +839,7 @@ func ignoredIn(repo string, paths []string) (yes, user map[string]bool, err erro
 		}
 	}
 	if len(open) > 0 {
-		if user, err = userRulesIgnore(repo, open); err != nil {
+		if user, err = queries.userRulesIgnore(repo, open); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -909,6 +936,10 @@ func (r IgnoreRule) Excludes() bool {
 // `git check-ignore -v` reports it. Paths no line matches are absent. A
 // path inside an ignored folder reports the line that ignores the folder.
 func IgnoreRules(root string, paths []string) (map[string]IgnoreRule, error) {
+	return (*Query)(nil).IgnoreRules(root, paths)
+}
+
+func (queries *Query) IgnoreRules(root string, paths []string) (map[string]IgnoreRule, error) {
 	rules := map[string]IgnoreRule{}
 	if len(paths) == 0 {
 		return rules, nil
@@ -918,7 +949,7 @@ func IgnoreRules(root string, paths []string) (map[string]IgnoreRule, error) {
 		stdin.WriteString(p)
 		stdin.WriteByte(0)
 	}
-	cmd := isolateGitCommand(exec.Command("git", "-C", absKey(root), "check-ignore", "--no-index", "-v", "-n", "-z", "--stdin"))
+	cmd := isolateGitCommand(exec.Command("git", "-C", queries.absKey(root), "check-ignore", "--no-index", "-v", "-n", "-z", "--stdin"))
 	cmd.Stdin = &stdin
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -981,7 +1012,11 @@ func OriginURL(dir string) string {
 // first and do not start Git. The null device is a file that holds no
 // rules. A folder outside a work tree has none.
 func ExcludeFileProblem(dir string) error {
-	layout, err := LayoutAt(dir)
+	return (*Query)(nil).ExcludeFileProblem(dir)
+}
+
+func (queries *Query) ExcludeFileProblem(dir string) error {
+	layout, err := queries.LayoutAt(dir)
 	if err != nil {
 		return nil
 	}
@@ -1046,8 +1081,8 @@ func noGitAbove(dir string) bool {
 // leaves out a path below dir, and everything under a folder it names:
 // a file the caller never reads. An empty folder holds nothing to read.
 func FirstUntracked(top, dir string, skip func(path string, isDir bool) bool) (string, error) {
-	rel, err := filepath.Rel(top, dir)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	rel, ok := filealias.PathBelow(top, dir)
+	if !ok {
 		return "", fmt.Errorf("%s is not below the work tree at %s", dir, top)
 	}
 	spec := filepath.ToSlash(rel)

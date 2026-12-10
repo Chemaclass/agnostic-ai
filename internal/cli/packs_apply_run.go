@@ -15,6 +15,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/filetxn"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
@@ -40,7 +41,7 @@ func runPackApply(cmd *cobra.Command, request packApplyRequest) error {
 		return err
 	}
 	plan := packApplyPlan{
-		root: anchored, otherPacks: records, files: map[string]*builtinFileChange{}, removeDirs: map[string]os.FileInfo{},
+		root: anchored, otherPacks: records, files: map[string]*filetxn.Change{}, removeDirs: map[string]os.FileInfo{},
 	}
 	var targets []string
 	if request.remove {
@@ -72,7 +73,7 @@ func runPackApply(cmd *cobra.Command, request packApplyRequest) error {
 			return err
 		}
 	}
-	if !request.json && !request.dryRun && outputFor(cmd).verbosity < levelDefault {
+	if !request.json && !request.dryRun && outputFor(cmd).Verbosity < levelDefault {
 		return nil
 	}
 	return printPackApply(cmd.OutOrStdout(), request, plan, targets)
@@ -94,13 +95,13 @@ func (plan *packApplyPlan) selectPack(name, sourceID string) error {
 	plan.name = name
 	plan.current = plan.otherPacks[name]
 	delete(plan.otherPacks, name)
-	if plan.current.before.info != nil && sourceID != plan.current.state.SourceID {
+	if plan.current.before.Info() != nil && sourceID != plan.current.state.SourceID {
 		return fmt.Errorf("pack %s is already applied from a different source", name)
 	}
 	plan.record = plan.current.state
 	plan.record.MCPs = slices.Clone(plan.record.MCPs)
 	plan.record.Skills = slices.Clone(plan.record.Skills)
-	if plan.current.before.info == nil {
+	if plan.current.before.Info() == nil {
 		plan.record = appliedPack{Version: appliedPackVersion, SourceID: sourceID}
 	}
 	return nil
@@ -191,16 +192,16 @@ func checkPackApplyLint(pack spec.Bundle, targets []string) error {
 	return errors.Join(problems...)
 }
 
-func refuseSyncOwnedPackChanges(root string, anchored *os.Root, changes []builtinFileChange) error {
+func refuseSyncOwnedPackChanges(root string, anchored *os.Root, changes []filetxn.Change) error {
 	path := stateFilePath(".")
-	if _, err := captureBuiltinParents(anchored, []builtinFileChange{{Path: path}}); err != nil {
+	if _, err := filetxn.CaptureParents(anchored, []filetxn.Change{{Path: path}}); err != nil {
 		return err
 	}
-	snapshot, err := snapshotBuiltinFile(anchored, path)
-	if err != nil || snapshot.info == nil {
+	snapshot, err := filetxn.ReadSnapshotAt(anchored, path)
+	if err != nil || snapshot.Info() == nil {
 		return err
 	}
-	state, err := decodeLedger(root, path, snapshot.data)
+	state, err := decodeLedger(root, path, snapshot.Data())
 	if err != nil {
 		return fmt.Errorf("%s: cannot check ownership before removing pack files: %w", path, err)
 	}
@@ -219,7 +220,7 @@ func refuseSyncOwnedPackChanges(root string, anchored *os.Root, changes []builti
 	return nil
 }
 
-func publishPackApply(cmd *cobra.Command, root string, plan *packApplyPlan, changes []builtinFileChange, removing bool) error {
+func publishPackApply(cmd *cobra.Command, root string, plan *packApplyPlan, changes []filetxn.Change, removing bool) error {
 	lock, err := openPackApplyLock(plan.root)
 	if err != nil {
 		return err
@@ -230,7 +231,7 @@ func publishPackApply(cmd *cobra.Command, root string, plan *packApplyPlan, chan
 			return err
 		}
 	}
-	journal, err := applyBuiltinFilesAt(root, plan.root, changes, func(path string) error {
+	journal, err := filetxn.ApplyAt(root, plan.root, changes, func(path string) error {
 		if err := cmd.Context().Err(); err != nil {
 			return err
 		}
@@ -239,17 +240,17 @@ func publishPackApply(cmd *cobra.Command, root string, plan *packApplyPlan, chan
 				return err
 			}
 		}
-		snapshot, err := snapshotBuiltinFile(plan.root, path)
+		snapshot, err := filetxn.ReadSnapshotAt(plan.root, path)
 		if err != nil {
 			return err
 		}
 		return checkPackApplyWritable(path, snapshot)
 	})
 	if err != nil {
-		if len(journal.writes) == 0 && len(journal.createdDirs) == 0 {
+		if journal.Empty() {
 			return err
 		}
-		_, rollbackErr := journal.rollback(root)
+		_, rollbackErr := journal.Rollback(root)
 		return errors.Join(err, rollbackErr)
 	}
 	if err := removeEmptyPackSkillDirs(plan.root, plan.removeDirs); err != nil {
@@ -461,7 +462,7 @@ func printPackApplyTarget(out io.Writer, target packApplyTargetReport) error {
 		parts := []string{entry.Action}
 		for _, value := range []string{entry.Path, entry.Name, entry.Reason} {
 			if value != "" {
-				parts = append(parts, printableArg(value))
+				parts = append(parts, term.Printable(value))
 			}
 		}
 		if entry.Command != "" {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -45,7 +46,7 @@ func emitExecPolicies(sess *emit.Session, cfg *config.Config, policies []config.
 			return err
 		}
 	}
-	header, err := loadExecPoliciesHeader(cfg)
+	header, err := loadExecPoliciesHeader(sess, cfg)
 	if err != nil {
 		return err
 	}
@@ -59,15 +60,15 @@ func emitExecPolicies(sess *emit.Session, cfg *config.Config, policies []config.
 // `agnostic-ai import codex` (sidecar to the YAML overlay). Returns ""
 // when absent or when the user opted into inline / explicit-file
 // policies (the overlay path is not used in those cases).
-func loadExecPoliciesHeader(cfg *config.Config) (string, error) {
+func loadExecPoliciesHeader(sess *emit.Session, cfg *config.Config) (string, error) {
 	if !shouldUseExecPoliciesOverlay(cfg) {
 		return "", nil
 	}
-	data, err := emit.ReadOverlay(execPoliciesHeaderOverlayPath)
+	data, err := sess.ReadOverlay(execPoliciesHeaderOverlayPath)
 	if emit.IsAbsent(err) {
 		return "", nil
 	}
-	if _, refused := errors.AsType[*config.LinkRefusal](err); refused {
+	if _, refused := errors.AsType[*projectfs.LinkRefusal](err); refused {
 		return "", err
 	}
 	if err != nil {
@@ -100,17 +101,21 @@ func shouldUseExecPoliciesOverlay(cfg *config.Config) bool {
 //
 // Codex applies the strictest decision across matching rules.
 func loadExecPolicies(cfg *config.Config) ([]config.CodexExecPolicy, error) {
+	return loadExecPoliciesWithSession(nil, cfg)
+}
+
+func loadExecPoliciesWithSession(sess *emit.Session, cfg *config.Config) ([]config.CodexExecPolicy, error) {
 	policies := slices.Clone(cfg.Outputs[target].ExecPolicies)
 	filePath := execPoliciesSourceFile(cfg)
 	if filePath == "" {
 		return policies, nil
 	}
-	read := emit.ReadNamedFile
+	read := sess.ReadNamedFile
 	if filePath == execPoliciesOverlayPath {
-		read = emit.ReadOverlay
+		read = sess.ReadOverlay
 	}
 	data, err := read(filePath)
-	if _, refused := errors.AsType[*config.LinkRefusal](err); refused {
+	if _, refused := errors.AsType[*projectfs.LinkRefusal](err); refused {
 		return nil, err
 	}
 	if err != nil {

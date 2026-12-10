@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 const userDocsMCP = "name: docs\ncommand: docs-mcp\nargs: [--stdio]\n"
@@ -242,7 +244,7 @@ func TestSyncUser_CodexHandEditInOwnedTableConflictsOnSpecChange(t *testing.T) {
 
 func TestEditTOMLTables_ReplacesSubtablesInPlace(t *testing.T) {
 	in := "[mcp_servers.docs]\ncommand = \"old\"\n\n[mcp_servers.docs.env]\nA = \"1\"\n\n[tui]\ntheme = \"dark\"\n"
-	got, err := editTOMLTables("c.toml", []byte(in), "mcp_servers", []string{"docs"}, map[string]string{"docs": "[mcp_servers.docs]\ncommand = \"new\"\n"}, nil)
+	got, err := textedit.EditTOMLTables("c.toml", []byte(in), "mcp_servers", []string{"docs"}, map[string]string{"docs": "[mcp_servers.docs]\ncommand = \"new\"\n"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

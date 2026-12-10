@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -221,7 +222,7 @@ func TestUseDryRun_EndsAsTheRealRunOnARelativeSourceOutsideTheProject(t *testing
 		}
 		// Outside the repository and not allowed, both stop on the folder.
 		for i, err := range errs {
-			if !allowed && (err == nil || !strings.Contains(err.Error(), config.OutsideFoldersKey)) {
+			if !allowed && (err == nil || !strings.Contains(err.Error(), projectfs.OutsideFoldersKey)) {
 				t.Fatalf("run %d without the folder allowed: %v\n%s", i, err, outs[i])
 			}
 		}

@@ -9,6 +9,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/authority"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/mcpprobe"
 	"github.com/chemaclass/agnostic-ai/internal/overview"
 )
@@ -17,9 +18,9 @@ import (
 // user-level configuration sync --scope user reads, built afresh on every
 // request. Unlike the project handler it runs from any working
 // directory: every path comes from $HOME and the user source root.
-func newUserOverviewHandler(compareInstalled bool, outputs ...runOutput) http.Handler {
+func newUserOverviewHandler(compareInstalled bool, options requirementOptions, outputs ...runOutput) http.Handler {
 	return overview.NewHandler(func() (overview.Inputs, error) {
-		return userOverviewInputsWith(compareInstalled, outputs...)
+		return userOverviewInputsWithRequirements(compareInstalled, options, outputs...)
 	})
 }
 
@@ -29,14 +30,14 @@ func newUserOverviewHandler(compareInstalled bool, outputs ...runOutput) http.Ha
 // the served Authority view uses for --scope user, so both report one
 // revision for the same sources.
 func userOverviewInputs() (overview.Inputs, error) {
-	return userOverviewInputsWith(true)
+	return userOverviewInputsWithRequirements(true, requirementOptions{})
 }
 
-// userOverviewInputsWith is userOverviewInputs that skips comparing
+// userOverviewInputsWithRequirements is userOverviewInputs that skips comparing
 // the files sync --scope user would write with disk when compareInstalled is
 // false.
-func userOverviewInputsWith(compareInstalled bool, outputs ...runOutput) (overview.Inputs, error) {
-	scope, err := loadCheckScope(true, outputs...)
+func userOverviewInputsWithRequirements(compareInstalled bool, options requirementOptions, outputs ...runOutput) (overview.Inputs, error) {
+	scope, err := loadCheckScopeWithRequirements(true, options, outputs...)
 	if err != nil {
 		return overview.Inputs{}, err
 	}
@@ -154,8 +155,7 @@ func userSyncedTargets(all []string) (targets, skipped []string) {
 // it, as the Authority view lists the specs, and any other path, such
 // as a generated file under $HOME, as it is.
 func userOverviewPath(source, path string) string {
-	rel, err := filepath.Rel(source, path)
-	if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	if rel, below := filealias.PathBelow(source, path); below {
 		return filepath.ToSlash(rel)
 	}
 	return filepath.ToSlash(path)

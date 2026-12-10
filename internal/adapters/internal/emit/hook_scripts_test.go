@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -8,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 func TestSourceToolFromHookCommand(t *testing.T) {
@@ -375,4 +377,64 @@ func TestHookSourceCommands_MatchesNativeHookLookup(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestHookScripts_UseDeclaredCommandsAndWindowsForm(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const target = "example-command-tool"
+	declareTestHookForm(t, target, HookCommandForm{
+		CommandsOnly: true, HandlerListKey: "handlers", Windows: HookWindowsLiteralWithArgs,
+	})
+	testutil.WriteFile(t, ".agnostic-ai/scripts/native.sh", "native\n")
+	testutil.WriteFile(t, ".agnostic-ai/scripts/windows probe.sh", "windows\n")
+	native := spec.Entry{Meta: map[string]any{
+		"event": "PreToolUse", "command": "sh .agnostic-ai/scripts/absent.sh",
+		"x-" + target: map[string]any{"handlers": []any{
+			map[string]any{"type": "prompt", "prompt": "Review the example"},
+			map[string]any{"type": "command", "command": "sh .agnostic-ai/scripts/native.sh"},
+		}},
+	}}
+	if got, literal := HookSourceCommands(native, target); literal || !reflect.DeepEqual(got, []string{"sh .agnostic-ai/scripts/native.sh"}) {
+		t.Errorf("native commands = %q, literal = %v", got, literal)
+	}
+	hooks := []spec.Entry{native,
+		{Meta: map[string]any{"event": "PreToolUse", "type": "agent", "command": "sh .agnostic-ai/scripts/absent.sh"}},
+		{Meta: map[string]any{"event": "PreToolUse", "args": []any{"--check"}, "commandWindows": ".agnostic-ai/scripts/windows probe.sh"}},
+	}
+	if err := NewSession().MaterializeNeutralHookScripts(hooks, target, "output/hooks", false); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"native.sh": "native\n", "windows probe.sh": "windows\n"} {
+		body, err := os.ReadFile(filepath.Join("output/hooks", name))
+		if err != nil || string(body) != want {
+			t.Errorf("%s = %q, %v, want %q", name, body, err, want)
+		}
+	}
+}
+
+func TestHookScripts_UseDeclaredPromptFilter(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const target = "example-prompt-tool"
+	declareTestHookForm(t, target, HookCommandForm{SkipPrompt: true})
+	testutil.WriteFile(t, ".agnostic-ai/scripts/agent.sh", "agent\n")
+	hooks := []spec.Entry{
+		{Meta: map[string]any{"event": "PreToolUse", "type": "prompt", "command": "sh .agnostic-ai/scripts/absent.sh"}},
+		{Meta: map[string]any{"event": "PreToolUse", "type": "agent", "command": "sh .agnostic-ai/scripts/agent.sh"}},
+	}
+	if err := NewSession().MaterializeNeutralHookScripts(hooks, target, "output/hooks", false); err != nil {
+		t.Fatal(err)
+	}
+	if body, err := os.ReadFile("output/hooks/agent.sh"); err != nil || string(body) != "agent\n" {
+		t.Errorf("agent.sh = %q, %v", body, err)
+	}
+}
+
+func declareTestHookForm(t *testing.T, target string, form HookCommandForm) {
+	t.Helper()
+	previous := TargetDeclarations
+	table := *previous()
+	table.Targets = maps.Clone(table.Targets)
+	table.Targets[target] = &Declarations{HookPaths: HookPaths{CommandForm: form}}
+	TargetDeclarations = func() *DeclarationTable { return &table }
+	t.Cleanup(func() { TargetDeclarations = previous })
 }

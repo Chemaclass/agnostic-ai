@@ -13,6 +13,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
@@ -25,27 +26,44 @@ const (
 	mergedYAMLLedgerVersion = 7
 )
 
-// The merge writers read what the last sync claimed in a merged file
-// from the ledger, so an entry a spec no longer sets leaves and the
-// user's own entries stay. Capture reads the same ledger, so check
-// renders what sync writes.
-func init() {
-	adapters.SetPriorMergedKeys(func(path string) []adapters.MergedKey {
-		return slices.Clone(priorStateFile().Merged[path].Keys)
-	})
-	adapters.SetPriorMergedCreated(func(path string) bool {
-		prev := priorStateFile()
-		last, recorded := prev.Merged[path]
-		// An older ledger lists a file it created without a record, as ledgerMerged reads it.
-		return last.Created || !recorded && slices.Contains(prev.Outputs, path)
-	})
-	adapters.SetPriorMergedRecorded(func(path string) bool {
-		_, recorded := priorStateFile().Merged[path]
-		return recorded
-	})
-	adapters.SetPriorOutputSum(func(path string) string {
-		return priorStateFile().OutputSums[path]
-	})
+type projectLedger struct{}
+
+func (projectLedger) MergedKeys(path string) []adapters.MergedKey {
+	return slices.Clone(priorStateFile().Merged[path].Keys)
+}
+
+func (projectLedger) MergedCreated(path string) bool {
+	prev := priorStateFile()
+	last, recorded := prev.Merged[path]
+	// An older ledger lists a file it created without a record.
+	return last.Created || !recorded && slices.Contains(prev.Outputs, path)
+}
+
+func (projectLedger) MergedRecorded(path string) bool {
+	_, recorded := priorStateFile().Merged[path]
+	return recorded
+}
+
+func (projectLedger) OutputSum(path string) string {
+	return priorStateFile().OutputSums[path]
+}
+
+func newProjectSession(notes *adapters.Notes) *adapters.Session {
+	sess := adapters.NewSession(notes)
+	sess.SetPriorLedger(projectLedger{})
+	return sess
+}
+
+func newProjectSessionWithAccess(files projectfs.Access, notes *adapters.Notes) *adapters.Session {
+	sess := newProjectSession(notes)
+	sess.SetProjectFileAccess(files)
+	return sess
+}
+
+func newProjectPredictingSession() *adapters.Session {
+	sess := adapters.NewPredictingSession()
+	sess.SetPriorLedger(projectLedger{})
+	return sess
 }
 
 // mergedOutput is what the ledger keeps about a JSON file sync merges
@@ -267,7 +285,7 @@ func releaseMergedOrphans(sess *adapters.Session, prev syncStateFile, current []
 		switch result {
 		case adapters.MergedRemoved:
 			removed = append(removed, p)
-			pruneAncestorDirs(p, pruned)
+			pruneAncestorDirsWithWriter(p, pruned, sess.ProjectFileAccess().Writer)
 		case adapters.MergedStripped:
 			stripped = append(stripped, p)
 		case adapters.MergedEdited:
@@ -433,7 +451,7 @@ func previewMergedFate(sess *adapters.Session, state syncStateFile, path string,
 }
 
 func mergedPreviewSession(unmanaged []string) *adapters.Session {
-	sess := adapters.NewSession()
+	sess := newProjectPredictingSession()
 	sess.SetProjectRoot(".")
 	sess.SetUnmanaged(unmanaged)
 	return sess
@@ -494,7 +512,7 @@ func printMergedRewrites(prev syncStateFile, written []string, keepEdits bool, u
 			if err := sess.PreviewSharedOutput(adapters.CapturedFile{Path: p, Content: content}); err != nil {
 				return err
 			}
-			fmt.Printf("--- %s ---\n%s\n", printableArg(p), term.SafeLines(preview.Display(p, content).Text))
+			fmt.Printf("--- %s ---\n%s\n", term.Printable(p), term.SafeLines(preview.Display(p, content).Text))
 		}
 	}
 	return nil

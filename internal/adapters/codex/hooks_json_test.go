@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/hookrun"
@@ -829,14 +828,14 @@ func TestEmit_HooksJSON_FailClosedKeepsGuardApartFromSameCommand(t *testing.T) {
 // out and says so.
 func TestEmit_HooksJSON_FailClosedOnAsyncHookIsNoted(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	collector, buf := captureNotes()
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "bg", Meta: map[string]any{"event": "PreToolUse", "command": "./bg.sh", "async": true, "failClosed": true}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	raw, _ := os.ReadFile(".codex/hooks.json")
 	if strings.Contains(string(raw), "onFailure") {
 		t.Errorf("async hook must not carry onFailure:\n%s", raw)
@@ -851,15 +850,15 @@ func TestEmit_HooksJSON_FailClosedOnAsyncHookIsNoted(t *testing.T) {
 func TestEmit_HooksJSON_FailClosedLeftOutWhereCodexSkipsTheHook(t *testing.T) {
 	for _, event := range []string{"SessionEnd", "PreModelRequest", "PostModelRequest"} {
 		testutil.TempCwd(t)
-		buf := adaptertest.SwapNoteWarner(t)
+		collector, buf := captureNotes()
 		entries := []spec.Entry{
 			{Kind: spec.KindHook, Name: "g", Meta: map[string]any{"event": event, "command": "./g.sh", "failClosed": true}},
 			{Kind: spec.KindHook, Name: "m", Meta: map[string]any{"event": event, "type": "mcp_tool", "server": "s", "tool": "t", "failClosed": true}},
 		}
-		if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+		if err := New().Emit(emit.NewSession(collector), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 			t.Fatal(err)
 		}
-		emit.FlushCoverageNotes()
+		collector.FlushCoverageNotes()
 		raw, _ := os.ReadFile(".codex/hooks.json")
 		if !strings.Contains(string(raw), event) || strings.Contains(string(raw), "onFailure") {
 			t.Errorf("%s: want the hook without onFailure:\n%s", event, raw)

@@ -11,8 +11,8 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-// agentTOML renders a Codex CLI custom-agent TOML document for a single
-// agent spec. The schema follows
+// agentTOMLWithSkips renders a Codex custom agent and returns the x-codex
+// key paths it could not encode as TOML. The schema follows
 // https://learn.chatgpt.com/docs/agent-configuration/subagents:
 //
 //	name                   (required, from spec.Name)
@@ -32,15 +32,7 @@ import (
 // so they round-trip. A table of plain values (`[features]`) comes back
 // as an inline table with the same values. See writeXCodexExtras for the
 // scalar-vs-table emission order.
-func agentTOML(a spec.Entry) string {
-	body, _ := agentTOMLWithSkips(a)
-	return body
-}
-
-// agentTOMLWithSkips is agentTOML plus the `x-codex` key paths it could
-// not encode as TOML.
-func agentTOMLWithSkips(a spec.Entry, collectors ...*emit.Notes) (string, tomlSkips) {
-	notes := emit.FirstNotes(collectors)
+func agentTOMLWithSkips(a spec.Entry, notes *emit.Notes) (string, tomlSkips) {
 	meta := notes.ResolveMeta(a.Meta, target)
 
 	description := stringOr(meta, "description", a.Name)
@@ -86,8 +78,7 @@ func agentTOMLWithSkips(a spec.Entry, collectors ...*emit.Notes) (string, tomlSk
 
 // agentSandboxMode is the sandbox_mode an agent file carries: an
 // explicit x-codex value, or read-only from `readonly: true`.
-func agentSandboxMode(a spec.Entry, collectors ...*emit.Notes) string {
-	notes := emit.FirstNotes(collectors)
+func agentSandboxMode(a spec.Entry, notes *emit.Notes) string {
 	meta := notes.ResolveMeta(a.Meta, target)
 	sandboxMode := stringOr(meta, "sandbox_mode", "")
 	custom, _ := a.Meta["x-codex"].(map[string]any)
@@ -97,7 +88,7 @@ func agentSandboxMode(a spec.Entry, collectors ...*emit.Notes) string {
 	return sandboxMode
 }
 
-// codexAgentEmittedKeys are the TOML keys agentTOML writes above. Any
+// codexAgentEmittedKeys are the TOML keys agentTOMLWithSkips writes. Any
 // extra key carried in `x-codex` that is not in this set passes through
 // so future / unknown Codex fields round-trip without data loss.
 var codexAgentEmittedKeys = map[string]bool{

@@ -189,16 +189,16 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if err != nil {
 		return err
 	}
-	handoff, handoffKept, err := sess.HandoffAccess(cfg, path, configKinds, target, "permission.external_directory", dryRun)
+	handoff, handoffKept, err := sess.HandoffAccess(cfg, path, configKinds, target, "permission.external_directory", handoffGrantFormat, dryRun)
 	if err != nil {
 		return err
 	}
 	if handoff != "" {
-		directories = append(directories, handoff+"/**")
+		directories = append(directories, handoff+handoffGrantGlob)
 	}
 	kept := make([]string, len(handoffKept))
 	for i, dir := range handoffKept {
-		kept[i] = dir + "/**"
+		kept[i] = dir + handoffGrantGlob
 	}
 	commandsDir := emit.OutputCommandsDir(cfg, target, defaultCommandsDir)
 	if err := emitCommands(sess, b.Commands, commandsDir, dryRun); err != nil {
@@ -219,7 +219,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if err := sess.EmitLegacyRulesFile(b, cfg, target, emit.MergedOpts{Title: "AGENTS.md"}, dryRun); err != nil {
 		return err
 	}
-	memory, err := emit.MemoryIndexPaths(cfg, path, configKinds, target)
+	memory, err := sess.MemoryIndexPaths(cfg, path, configKinds, target)
 	if err != nil {
 		return err
 	}
@@ -292,7 +292,7 @@ func emitProjectConfig(sess *emit.Session, mcps, settings []spec.Entry, memory, 
 		// The merge replaces the whole array, so the user's entries and
 		// any x-opencode instructions ride along, and sync claims only
 		// the indexes it adds. Ownership wraps last, after that merge.
-		list := emit.WithoutStalePersonalIndexes(path, sess.ExistingStrings(path, "instructions", dryRun), memory)
+		list := sess.WithoutStalePersonalIndexes(path, sess.ExistingStrings(path, "instructions", dryRun), memory)
 		if custom, ok := keys["instructions"].([]any); ok {
 			for _, v := range custom {
 				if s, ok := v.(string); ok && !slices.Contains(list, s) {
@@ -300,7 +300,7 @@ func emitProjectConfig(sess *emit.Session, mcps, settings []spec.Entry, memory, 
 				}
 			}
 		}
-		added := emit.StillClaimedItems(path, []string{"instructions"}, memory)
+		added := sess.StillClaimedItems(path, []string{"instructions"}, memory)
 		for _, index := range memory {
 			if !slices.Contains(list, index) {
 				list = append(list, index)

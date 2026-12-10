@@ -330,7 +330,7 @@ func TestCompare_PermissionWebhookCredentialsHiddenInTextAndJSON(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			captured, err := capturePermissions(cfg, bundle.Settings, "augment")
+			captured, err := capturePermissions(cfg, bundle, "augment", projectLedger{})
 			if err != nil {
 				t.Fatal(err)
 			}

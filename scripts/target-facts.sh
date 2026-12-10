@@ -237,6 +237,7 @@ BUILTIN_SHARED_PATHS="internal/builtins/
 internal/cli/builtin
 internal/spec/
 internal/config/
+internal/projectfs/
 internal/adapters/internal/
 internal/markdown/
 internal/mdlink/

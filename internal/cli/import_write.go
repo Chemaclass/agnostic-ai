@@ -13,38 +13,93 @@ import (
 	"sync"
 	"syscall"
 
-	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
-// importSandbox is the project copy a preview runs in. Only it and
-// the source copies may be written during the preview.
-// Sequential test use only.
-var importSandbox string
-
-// importSandboxOutsideFiles holds the files and directories of
-// importSandbox, relative to it, that the copy took from links leaving the
-// project. They still count as outside, so a preview skips what the real
-// import skips.
-var importSandboxOutsideFiles map[string]bool
-
-// importRunSources names every source of a multi-source `import` run
-// (`import claude codex`, `import all`). Empty for a single-source run.
-// An importer reads it to leave a file another source in the same run
-// owns: the root AGENTS.md is claude's documented fallback and codex's
-// own main file, so only one of the two may claim it. Set before the
-// first importer call, cleared afterward. Sequential test use only.
-var importRunSources []string
-
-// setImportRunSources records the sources of the current `import` run.
-func setImportRunSources(sources []string) {
-	importRunSources = append([]string(nil), sources...)
+type importer struct {
+	files    projectfs.Access
+	builtins *builtinLayerResolver
+	run      *importRun
+	scope    *importSourceScope
+	merge    bool
 }
 
-// importPlannedWrite is one importer write seen by an import preview:
-// the destination, the source being imported, and the bytes proposed.
-// merge marks a write that layers onto the file already there instead
-// of replacing it (see withImportMerge).
+type importRun struct {
+	recorder     *importRecorder
+	transaction  *importTransaction
+	summaries    *importSummaryHold
+	out          runOutput
+	requirements requirementOptions
+}
+
+func (im importer) recorder() *importRecorder {
+	if im.run == nil {
+		return nil
+	}
+	return im.run.recorder
+}
+
+func (im importer) transaction() *importTransaction {
+	if im.run == nil {
+		return nil
+	}
+	return im.run.transaction
+}
+
+func (im *importer) output() runOutput {
+	if im.run != nil && im.run.out.Out != nil {
+		return im.run.out
+	}
+	return defaultOutput()
+}
+
+func (im importer) requirements() requirementOptions {
+	if im.run == nil {
+		return requirementOptions{}
+	}
+	return im.run.requirements
+}
+
+func (im importer) merging() importer {
+	im.merge = true
+	return im
+}
+
+func (im importer) importWriteFile(path string, data []byte, mode fs.FileMode) error {
+	return im.writeImportAs(im.recorder().currentSource(), path, data, mode)
+}
+
+func (im importer) readRegular(path string) ([]byte, error) {
+	return readRegularWithAccess(path, im.files)
+}
+
+func (im importer) readBounded(path string) ([]byte, error) {
+	return readBoundedWithAccess(path, im.files)
+}
+
+type importSourceScope struct {
+	target          string
+	config          *config.Config
+	sources         []string
+	all             *importAllEntryPoints
+	heldEntryPoints *[]string
+	claudeWrites    map[string]bool
+}
+
+func (im importer) sourceScope() importSourceScope {
+	if im.scope == nil {
+		return importSourceScope{}
+	}
+	return *im.scope
+}
+
+func (im importer) withSourceScope(scope importSourceScope) importer {
+	im.scope = &scope
+	return im
+}
+
 type importPlannedWrite struct {
 	path   string
 	source string
@@ -52,52 +107,30 @@ type importPlannedWrite struct {
 	merge  bool
 }
 
-// importRecorder collects every importer write of an `import --dry-run`
-// run, attributed to the source that made it.
-// order lists the sources in the sequence they ran.
 type importRecorder struct {
-	output   runOutput
 	order    []string
 	writes   []importPlannedWrite
 	specDirs []string
 }
 
-// importRecording is the active recorder, or nil outside a dry-run.
-// Sequential use only, like importSandbox.
-var importRecording *importRecorder
-
-// beginSource marks source as the one now importing.
 func (r *importRecorder) beginSource(source string) {
 	r.order = append(r.order, source)
 }
 
-// record keeps a copy of data proposed for path by the current source.
-func (r *importRecorder) record(path string, data []byte) {
-	var source string
-	if len(r.order) > 0 {
-		source = r.order[len(r.order)-1]
+func (r *importRecorder) currentSource() string {
+	if r == nil || len(r.order) == 0 {
+		return ""
 	}
+	return r.order[len(r.order)-1]
+}
+
+func (r *importRecorder) record(path string, data []byte, source string, merge bool) {
 	r.writes = append(r.writes, importPlannedWrite{
 		path:   filepath.ToSlash(filepath.Clean(path)),
 		source: source,
 		data:   bytes.Clone(data),
-		merge:  importMerging,
+		merge:  merge,
 	})
-}
-
-// importMerging is set while an importer layers a source onto a spec
-// that is already there, keeping what it holds, such as codex onto a
-// claude skill or agent of the same name. Sequential use only.
-var importMerging bool
-
-// withImportMerge runs fn with its writes marked as merges, which do not
-// count as replacing an existing spec unless they lose what the spec
-// held for other tools (see replacesSpec).
-func withImportMerge(fn func() error) error {
-	prior := importMerging
-	importMerging = true
-	defer func() { importMerging = prior }()
-	return fn()
 }
 
 var errImportDataStream = errors.New("refusing a file name with a colon, which Windows stores as a hidden stream of the file before it")
@@ -107,9 +140,9 @@ var errImportDataStream = errors.New("refusing a file name with a colon, which W
 // the message.
 var errImportKeepsOthers = errors.New("")
 
-// namesDataStream is config.NamesDataStream, which tests replace to run
+// namesDataStream is projectfs.NamesDataStream, which tests replace to run
 // the Windows refusal on any system.
-var namesDataStream = config.NamesDataStream
+var namesDataStream = projectfs.NamesDataStream
 
 // importFailedError reports the sources that failed, whose errors were
 // already printed. It keeps errImportDataStream reachable through
@@ -134,10 +167,14 @@ func refuseDataStreamMCP(name, path string) error {
 var importWriteRoots []string
 
 func restrictImportWrites(root string, sources config.Sources) (func(), error) {
+	return importer{}.restrictImportWrites(root, sources)
+}
+
+func (im importer) restrictImportWrites(root string, sources config.Sources) (func(), error) {
 	paths := []string{root}
 	for _, source := range sourceDirsByKind(sources) {
 		if source != "" {
-			paths = append(paths, importSourcePath(root, source))
+			paths = append(paths, im.importSourcePath(root, source))
 		}
 	}
 	var roots []string
@@ -156,7 +193,7 @@ func restrictImportWrites(root string, sources config.Sources) (func(), error) {
 	return func() { importWriteRoots = prior }, nil
 }
 
-func checkImportWritePath(path string) error {
+func checkImportWritePath(path string, access projectfs.Access) error {
 	if importWriteRoots == nil {
 		return nil
 	}
@@ -164,10 +201,10 @@ func checkImportWritePath(path string) error {
 	if err != nil {
 		return fmt.Errorf("resolve %s: %w", path, err)
 	}
-	resolved := importWriteTarget(abs)
+	resolved := importWriteTarget(abs, access)
 	for _, root := range importWriteRoots {
-		if _, ok := pathBelow(importWriteTarget(root), resolved); ok {
-			return checkImportGitWrite(path, resolved)
+		if _, ok := filealias.PathBelow(importWriteTarget(root, access), resolved); ok {
+			return checkImportGitWrite(path, resolved, access)
 		}
 	}
 	return fmt.Errorf("%s: import destination is outside the project and source directories", path)
@@ -176,11 +213,11 @@ func checkImportWritePath(path string) error {
 // checkImportGitWrite refuses a write to path, landing at target, inside
 // a Git folder, as the read checks refuse a link into one: a spec folder
 // linked into .git would plant files Git runs or reads.
-func checkImportGitWrite(path, target string) error {
-	if !config.InGitFolder(importWriteTarget(importWriteRoots[0]), target) {
+func checkImportGitWrite(path, target string, access projectfs.Access) error {
+	if !projectfs.InGitFolder(importWriteTarget(importWriteRoots[0], access), target) {
 		return nil
 	}
-	return config.Refuse("refusing to write %s: it leads to %s, inside a Git folder", path, target)
+	return projectfs.Refuse("refusing to write %s: it leads to %s, inside a Git folder", path, target)
 }
 
 // importWriteTarget returns where a write to abs lands, its links
@@ -188,19 +225,22 @@ func checkImportGitWrite(path, target string) error {
 // project: the copy holds a plain file or folder where a link leaves the
 // project or leads into a folder the copy leaves out, and the real import
 // follows that link.
-func importWriteTarget(abs string) string {
-	if original, ok := config.PreviewPath(abs); ok {
+func importWriteTarget(abs string, access projectfs.Access) string {
+	if original, ok := access.PreviewPath(abs); ok {
 		abs = original
 	}
 	return resolveImportSourceExisting(abs)
 }
 
-// importWriteFile writes data to path with the given mode, recording it
-// for a dry-run report. Replaces os.WriteFile across all importers. A
-// write that stores a project local spec in the shared source is undone
-// when the run ends (see localImportGuard).
-func importWriteFile(path string, data []byte, mode fs.FileMode) error {
-	if err := checkImportWritePath(path); err != nil {
+func importWriteFile(path string, data []byte) error {
+	return importer{}.importWriteFile(path, data, 0o644)
+}
+
+// A project local spec stored in the shared source is undone when the run ends.
+func (im importer) writeImportAs(source, path string, data []byte, mode fs.FileMode) error {
+	access := im.files
+	txn, rec := im.transaction(), im.recorder()
+	if err := checkImportWritePath(path, access); err != nil {
 		return err
 	}
 	// Refused before the dry-run record, so a preview reports what import
@@ -208,11 +248,12 @@ func importWriteFile(path string, data []byte, mode fs.FileMode) error {
 	if namesDataStream(path) {
 		return errImportDataStream
 	}
-	if importTxn != nil {
-		importTxn.mu.Lock()
-		defer importTxn.mu.Unlock()
+	allowed := access.AllowsPreviewWrite(path)
+	if txn != nil {
+		txn.mu.Lock()
+		defer txn.mu.Unlock()
 	}
-	if importLocal != nil && inImportSandbox(path) {
+	if importLocal != nil && allowed {
 		if importLocal.leavesBuiltinCommand(path, data) {
 			return nil
 		}
@@ -220,42 +261,42 @@ func importWriteFile(path string, data []byte, mode fs.FileMode) error {
 			return err
 		}
 	}
-	if importTxn != nil {
-		if err := importTxn.saveFile(path); err != nil {
+	if txn != nil {
+		if err := txn.saveFile(path); err != nil {
 			return err
 		}
-	} else if importRecording != nil && inImportSandbox(path) && previewStandsForNotAFile(path) {
+	} else if rec != nil && allowed && previewStandsForNotAFile(path, access) {
 		// The real run's transaction reads the pipe this link to
 		// nothing stands for, and refuses it.
-		return config.ReadError(path, config.ErrNotRegularFile)
-	} else if importRecording != nil && inImportSandbox(path) && !previewLinkToNothing(path) {
+		return projectfs.ReadError(path, projectfs.ErrNotRegularFile)
+	} else if rec != nil && allowed && !previewLinkToNothing(path) {
 		// An import preview runs without the real run's transaction,
 		// which reads each file before it is written, so it reads it
 		// the same way and stops where the real run does.
-		if err := (&importTransaction{files: map[string]*savedImportFile{}}).saveFile(path); err != nil {
+		if err := (&importTransaction{access: access, files: map[string]*savedImportFile{}}).saveFile(path); err != nil {
 			return err
 		}
 	}
-	if inImportSandbox(path) {
+	if allowed {
 		importView.note(path)
 	}
-	if importRecording != nil {
-		importRecording.record(path, data)
+	if rec != nil {
+		rec.record(path, data, source, im.merge)
 	}
-	if importWritten != nil {
-		importWritten[filepath.Clean(path)] = true
+	if written := im.sourceScope().claudeWrites; written != nil {
+		written[filepath.Clean(path)] = true
 	}
-	if !inImportSandbox(path) {
+	if !allowed {
 		return nil
 	}
-	current, err := readRegular(path)
-	if config.NamesFile(err) {
-		return config.ReadError(path, err)
+	current, err := readRegularWithAccess(path, access)
+	if projectfs.NamesFile(err) {
+		return projectfs.ReadError(path, err)
 	}
 	if err == nil && bytes.Equal(current, data) {
 		return nil
 	}
-	if err := atomicfile.CheckGuarded(path, true); err != nil {
+	if err := access.Writer.CheckGuarded(path, true); err != nil {
 		return err
 	}
 	return os.WriteFile(path, data, mode)
@@ -282,9 +323,12 @@ func (t *importTransaction) changed() bool {
 	return false
 }
 
-// importMkdirAll creates dir and its parents, unless a dry-run is active
-// and dir resolves outside its sandbox.
-func importMkdirAll(dir string, perm fs.FileMode) error { //nolint:unparam // perm names the mode at each call, like os.MkdirAll
+func importMkdirAll(dir string) error {
+	return importer{}.importMkdirAll(dir)
+}
+
+func (im importer) importMkdirAll(dir string) error {
+	access, txn := im.files, im.transaction()
 	// A preview copy holds a folder link into .git as a link to nothing,
 	// so the folder is checked before it is created.
 	if importWriteRoots != nil {
@@ -292,45 +336,27 @@ func importMkdirAll(dir string, perm fs.FileMode) error { //nolint:unparam // pe
 		if err != nil {
 			return fmt.Errorf("resolve %s: %w", dir, err)
 		}
-		if err := checkImportGitWrite(dir, importWriteTarget(abs)); err != nil {
+		if err := checkImportGitWrite(dir, importWriteTarget(abs, access), access); err != nil {
 			return err
 		}
 	}
-	if importTxn != nil {
-		importTxn.mu.Lock()
-		defer importTxn.mu.Unlock()
+	allowed := access.AllowsPreviewWrite(dir)
+	if txn != nil {
+		txn.mu.Lock()
+		defer txn.mu.Unlock()
 	}
-	if importLocal != nil && inImportSandbox(dir) {
+	if importLocal != nil && allowed {
 		if err := importLocal.track(dir, nil, true); err != nil {
 			return err
 		}
 	}
-	if !inImportSandbox(dir) {
+	if !allowed {
 		return nil
 	}
-	if importTxn != nil {
-		importTxn.saveDirs(dir)
+	if txn != nil {
+		txn.saveDirs(dir)
 	}
-	return atomicfile.MkdirAll(dir, perm)
-}
-
-// inImportSandbox reports whether path may be written: always outside a
-// dry-run, and only under the project or source copies during one.
-func inImportSandbox(path string) bool {
-	if importSandbox == "" {
-		return true
-	}
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return false
-	}
-	if _, inside := pathBelow(importSandbox, abs); inside {
-		return true
-	}
-	return slices.ContainsFunc(importSourceCopies, func(copy importSourceCopy) bool {
-		_, inside := pathBelow(copy.shadow, abs)
-		return inside
-	})
+	return access.Writer.MkdirAll(dir, 0o755)
 }
 
 // importTransaction keeps each file a real import writes as it was before
@@ -338,7 +364,7 @@ func inImportSandbox(path string) bool {
 // run that would replace an existing spec can be undone whole. It costs
 // one read per written file, never a walk of the project.
 type importTransaction struct {
-	output runOutput
+	access projectfs.Access
 	// Each physical file is saved once, including writes through aliases.
 	files map[string]*savedImportFile
 	infos map[string]os.FileInfo
@@ -350,20 +376,6 @@ type importTransaction struct {
 	// runs between saving a file and writing it.
 	mu       sync.Mutex
 	finished bool
-}
-
-// importTxn is the active transaction, or nil outside a guarded import.
-// Sequential use only, like importSandbox.
-var importTxn *importTransaction
-
-func importRunOutput() runOutput {
-	if importTxn != nil {
-		return importTxn.output.orDefault()
-	}
-	if importRecording != nil {
-		return importRecording.output.orDefault()
-	}
-	return defaultOutput()
 }
 
 func (t *importTransaction) saveFile(path string) error {
@@ -407,9 +419,9 @@ func (t *importTransaction) saveFile(path string) error {
 			return nil
 		}
 	}
-	prior, err := readRegular(path)
-	if config.NamesFile(err) {
-		return config.ReadError(original, err)
+	prior, err := readRegularWithAccess(path, t.access)
+	if projectfs.NamesFile(err) {
+		return projectfs.ReadError(original, err)
 	}
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
@@ -444,7 +456,7 @@ func (t *importTransaction) saveDirs(dir string) {
 // process gets an interrupt or a termination signal, until the returned
 // func stops it. A kill that cannot be caught, or a crash, still leaves
 // the files the run wrote in place.
-func (t *importTransaction) rollbackOnSignal() (stop func()) {
+func (t *importTransaction) rollbackOnSignal(release func()) (stop func()) {
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
 	done := make(chan struct{})
@@ -459,8 +471,8 @@ func (t *importTransaction) rollbackOnSignal() (stop func()) {
 				return
 			}
 			err := t.rollback()
-			if releaseHeldOutput != nil {
-				releaseHeldOutput()
+			if release != nil {
+				release()
 			}
 			_, _ = fmt.Fprintf(os.Stderr, "! import interrupted; undid %d write%s\n", len(t.files), plural(len(t.files)))
 			if err != nil {
@@ -482,7 +494,7 @@ func (t *importTransaction) rollbackOnSignal() (stop func()) {
 func (t *importTransaction) rollback() error {
 	var errs []error
 	for path, prior := range t.files {
-		err := atomicfile.CheckGuarded(path, prior != nil)
+		err := t.access.Writer.CheckGuarded(path, prior != nil)
 		switch {
 		case err != nil:
 		case prior == nil:
@@ -506,7 +518,7 @@ func (t *importTransaction) rollback() error {
 	slices.SortFunc(dirs, func(a, b string) int { return len(b) - len(a) })
 	for _, dir := range dirs {
 		if info, err := os.Lstat(dir); err == nil && info.IsDir() {
-			_ = atomicfile.Remove(dir)
+			_ = t.access.Writer.Remove(dir)
 		}
 	}
 	return errors.Join(errs...)

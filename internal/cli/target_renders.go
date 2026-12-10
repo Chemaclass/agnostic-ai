@@ -8,6 +8,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -17,10 +18,11 @@ import (
 // the target and the config's target list. A config that differs from
 // the run's in anything but its targets renders on its own, uncached.
 type targetRenders struct {
-	base    config.Config
-	b       spec.Bundle
-	sess    *adapters.Session
-	renders map[string]targetRender
+	builtins *builtinLayerResolver
+	base     config.Config
+	b        spec.Bundle
+	sess     *adapters.Session
+	renders  map[string]targetRender
 }
 
 // targetRender is one target's captured files and removals, or the error
@@ -33,10 +35,15 @@ type targetRender struct {
 	quiet bool
 }
 
-func newTargetRenders(cfg *config.Config, b spec.Bundle, collectors ...*adapters.Notes) *targetRenders {
+func newTargetRenders(cfg *config.Config, b spec.Bundle, notes *adapters.Notes) *targetRenders {
+	return newTargetRendersWithAccess(cfg, b, notes, projectfs.Access{})
+}
+
+func newTargetRendersWithAccess(cfg *config.Config, b spec.Bundle, notes *adapters.Notes, files projectfs.Access) *targetRenders {
 	base := *cfg
 	base.Targets = nil
-	return &targetRenders{base: base, b: b, sess: adapters.NewSession(collectors...), renders: map[string]targetRender{}}
+	sess := newProjectSessionWithAccess(files, notes)
+	return &targetRenders{base: base, b: b, sess: sess, renders: map[string]targetRender{}}
 }
 
 // capture returns the adapter's render under cfg and leaves its notes in
@@ -82,7 +89,7 @@ func (r *targetRenders) captureSession(quiet bool) *adapters.Session {
 	if quiet {
 		notes = adapters.NewNotes(io.Discard)
 	}
-	return adapters.NewSession(notes)
+	return newProjectSessionWithAccess(r.sess.ProjectFileAccess(), notes)
 }
 
 // runConfig reports whether cfg matches the run's config apart from its

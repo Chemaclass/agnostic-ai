@@ -27,7 +27,11 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/filetxn"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 const (
@@ -161,7 +165,7 @@ installed reinstalls it.`,
 			}
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
-			return runPacksAdd(ctx, ".", args[0], name, outputFor(cmd).statusWriter())
+			return runPacksAdd(ctx, ".", args[0], name, outputFor(cmd).StatusWriter())
 		},
 	}
 	cmd.Flags().StringVar(&name, "name", "", "Override the install directory name (default: derived from source)")
@@ -192,7 +196,7 @@ generated for your tools.`,
 					return err
 				}
 			}
-			return runPacksRemove(".", args[0], outputFor(cmd).statusWriter())
+			return runPacksRemove(".", args[0], outputFor(cmd).StatusWriter())
 		},
 	}
 }
@@ -248,7 +252,7 @@ version are printed: install your dependencies first.`,
 			}
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
-			return runPacksUpdate(ctx, ".", only, latest, outputFor(cmd).statusWriter())
+			return runPacksUpdate(ctx, ".", only, latest, outputFor(cmd).StatusWriter())
 		},
 	}
 	cmd.Flags().BoolVar(&latest, "latest", false, "Move each pack to the newest commit of its recorded tag or branch and record it; it does not switch to a newer tag")
@@ -365,7 +369,7 @@ func addPack(ctx context.Context, root, source, nameOverride string, origin pack
 	if err := ensureManagedGitignore(root); err != nil {
 		return fmt.Errorf("packs add: gitignore: %w", err)
 	}
-	packsStatusf(out, "✓ %s %s; run agnostic-ai sync to write its specs to your tools\n", verb, printableArg(name))
+	packsStatusf(out, "✓ %s %s; run agnostic-ai sync to write its specs to your tools\n", verb, term.Printable(name))
 	return nil
 }
 
@@ -403,7 +407,7 @@ func runPacksRemove(root, name string, out io.Writer) error {
 	if err := writePacksLock(context.Background(), root, lock); err != nil {
 		return err
 	}
-	packsStatusf(out, "✓ removed %s; run agnostic-ai sync to remove its files\n", printableArg(name))
+	packsStatusf(out, "✓ removed %s; run agnostic-ai sync to remove its files\n", term.Printable(name))
 	return nil
 }
 
@@ -422,12 +426,12 @@ func runPacksList(root string, out io.Writer) error {
 			ref = "HEAD"
 		}
 		if isLocalSource(p.Source) {
-			_, _ = fmt.Fprintf(out, "%s\t%s", printableArg(p.Name), printableArg(p.Source))
+			_, _ = fmt.Fprintf(out, "%s\t%s", term.Printable(p.Name), term.Printable(p.Source))
 		} else {
-			_, _ = fmt.Fprintf(out, "%s\t%s@%s", printableArg(p.Name), printableArg(maskSourcePassword(p.Source)), printableArg(maskRef(ref)))
+			_, _ = fmt.Fprintf(out, "%s\t%s@%s", term.Printable(p.Name), term.Printable(maskSourcePassword(p.Source)), term.Printable(maskRef(ref)))
 		}
 		if p.Sha != "" {
-			_, _ = fmt.Fprintf(out, " (%s)", printableArg(short(p.Sha)))
+			_, _ = fmt.Fprintf(out, " (%s)", term.Printable(short(p.Sha)))
 		}
 		_, _ = fmt.Fprintln(out, dependencyLabel(p))
 	}
@@ -619,7 +623,7 @@ func checkPacksDirInsideProject(root string) error {
 		if err != nil {
 			return err
 		}
-		if _, inside := pathBelow(realRoot, real); !inside {
+		if _, inside := filealias.PathBelow(realRoot, real); !inside {
 			return fmt.Errorf("%s links outside the project; remove the link and try again", dir)
 		}
 		return nil
@@ -693,14 +697,14 @@ func checkLocalSource(root, source string) error {
 	if err != nil {
 		return fmt.Errorf("local source %q: %w", source, err)
 	}
-	if _, inside := pathBelow(realRoot, realPath); !inside {
+	if _, inside := filealias.PathBelow(realRoot, realPath); !inside {
 		return errLocalSourceOutsideProject
 	}
 	// Lowercase so a case-insensitive disk cannot spell the packs folder differently.
 	packs := strings.ToLower(filepath.Join(realRoot, packsDir))
 	lowerPath := strings.ToLower(realPath)
-	_, holdsPacks := pathBelow(lowerPath, packs)
-	_, insidePacks := pathBelow(packs, lowerPath)
+	_, holdsPacks := filealias.PathBelow(lowerPath, packs)
+	_, insidePacks := filealias.PathBelow(packs, lowerPath)
 	if holdsPacks || insidePacks {
 		return fmt.Errorf("local source %q must not hold or sit inside %s", source, packsDir)
 	}
@@ -761,11 +765,11 @@ func packsStatusf(out io.Writer, format string, a ...any) {
 func reportPackUpdate(out io.Writer, p packEntry, sha string) {
 	switch {
 	case isCommitHash(p.Sha) && sha != "" && p.Sha != sha:
-		packsStatusf(out, "✓ updated %s from %s to %s\n", printableArg(p.Name), printableArg(short(p.Sha)), short(sha))
+		packsStatusf(out, "✓ updated %s from %s to %s\n", term.Printable(p.Name), term.Printable(short(p.Sha)), short(sha))
 	case sha != "":
-		packsStatusf(out, "✓ updated %s at %s\n", printableArg(p.Name), short(sha))
+		packsStatusf(out, "✓ updated %s at %s\n", term.Printable(p.Name), short(sha))
 	default:
-		packsStatusf(out, "✓ updated %s\n", printableArg(p.Name))
+		packsStatusf(out, "✓ updated %s\n", term.Printable(p.Name))
 	}
 }
 
@@ -875,18 +879,18 @@ func copyTree(ctx context.Context, src, dst string) error {
 // it leads outside root or into a Git folder. name and pack spell the
 // link and the pack for the message.
 func checkPackLink(root, path, name, pack string) error {
-	err := config.CheckProjectLinks(root, path, "copy", false)
+	err := projectfs.CheckProjectLinks(root, path, "copy", false)
 	if err == nil {
 		return nil
 	}
-	if _, refused := errors.AsType[*config.LinkRefusal](err); !refused {
+	if _, refused := errors.AsType[*projectfs.LinkRefusal](err); !refused {
 		return packPathError(name, err)
 	}
 	return packLinkRefusal(name, pack, err)
 }
 
 func packLinkRefusal(name, pack string, err error) error {
-	return &plainError{msg: fmt.Sprintf("%s is a link that leads outside the pack folder %s or into its Git folder; a pack is copied only from the files it holds", printableArg(name), printableArg(pack)), err: err}
+	return &plainError{msg: fmt.Sprintf("%s is a link that leads outside the pack folder %s or into its Git folder; a pack is copied only from the files it holds", term.Printable(name), term.Printable(pack)), err: err}
 }
 
 // checkClonedPackLinks walks a pack fetched from source into dest and
@@ -900,7 +904,7 @@ func checkClonedPackLinks(source, dest string) error {
 		// The folder listing says what is a link even when the entry's
 		// own path is too long to open, which IsLink reads as no link.
 		listed := d.Type()&fs.ModeSymlink != 0
-		if !listed && !config.IsLink(path) {
+		if !listed && !projectfs.IsLink(path) {
 			return nil
 		}
 		rel, err := filepath.Rel(dest, path)
@@ -913,7 +917,7 @@ func checkClonedPackLinks(source, dest string) error {
 			if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
 				reason = pathErr.Err
 			}
-			return &plainError{msg: fmt.Sprintf("%s is a link that cannot be read (%v), so it cannot be checked", printableArg(filepath.ToSlash(rel)), reason), err: err}
+			return &plainError{msg: fmt.Sprintf("%s is a link that cannot be read (%v), so it cannot be checked", term.Printable(filepath.ToSlash(rel)), reason), err: err}
 		}
 		// The pack is moved after this check, so a link that climbs out
 		// and comes back by the folder's own name would point elsewhere
@@ -960,7 +964,7 @@ func checkPackLinkTarget(root, path, rel, pack string) error {
 		if err != nil {
 			continue
 		}
-		inside, ok := pathBelow(top, real)
+		inside, ok := filealias.PathBelow(top, real)
 		if !ok || inside == "" || filepath.Ext(real) != ext {
 			continue
 		}
@@ -975,7 +979,7 @@ func checkPackLinkTarget(root, path, rel, pack string) error {
 				}
 			}
 		}
-		return &plainError{msg: fmt.Sprintf("%s is a link whose target is missing or cannot be read in the pack %s; sync would fail reading it, so the pack is not installed", printableArg(rel), printableArg(pack))}
+		return &plainError{msg: fmt.Sprintf("%s is a link whose target is missing or cannot be read in the pack %s; sync would fail reading it, so the pack is not installed", term.Printable(rel), term.Printable(pack))}
 	}
 	return nil
 }
@@ -990,7 +994,7 @@ const packLinkMaxHops = 40
 // where that folder points, which the link's text alone does not show.
 // Only names below root are read, so the answer holds wherever the pack
 // is moved. A part the pack lacks counts as a plain name, as it does
-// when sync checks the link (config.CheckLinkedRead), so a link past a
+// when sync checks the link (projectfs.CheckLinkedRead), so a link past a
 // missing folder is judged by where it would lead.
 func packLinkLeaves(root, rel string) bool {
 	var at []string
@@ -1705,14 +1709,14 @@ func writePacksLock(ctx context.Context, root string, lock *packsLock) error {
 	if err != nil {
 		return fmt.Errorf("marshal %s: %w", packsLockfile, err)
 	}
-	snapshot, err := snapshotEditFile(path)
+	snapshot, err := filetxn.ReadSnapshot(path, readRegular)
 	if err != nil {
 		return err
 	}
-	if snapshot.info == nil {
-		_, err = snapshot.replaceGuarded(path, data, ctx.Err, 0o644)
+	if snapshot.Info() == nil {
+		_, err = snapshot.ReplaceGuarded(path, readRegular, data, ctx.Err, 0o644)
 	} else {
-		_, err = snapshot.replaceGuarded(path, data, ctx.Err)
+		_, err = snapshot.ReplaceGuarded(path, readRegular, data, ctx.Err)
 	}
 	return err
 }

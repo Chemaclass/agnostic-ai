@@ -42,9 +42,10 @@ type specMigration struct {
 // migrationScope is the spec tree a migration reads and writes: the
 // project at root, or the user source at root that sync --scope user reads.
 type migrationScope struct {
-	output    runOutput
-	root      string
-	userLevel bool
+	output       runOutput
+	requirements requirementOptions
+	root         string
+	userLevel    bool
 	// project, when set, holds the project at root once loaded, so the
 	// migrations of one plan read it once instead of each loading it.
 	project *loadedProject
@@ -64,8 +65,8 @@ type loadedProject struct {
 }
 
 // projectMigrationScope is the project at root, loaded on first use.
-func projectMigrationScope(root string, outputs ...runOutput) migrationScope {
-	return migrationScope{root: root, project: &loadedProject{}, output: selectOutput(outputs)}
+func projectMigrationScopeWithRequirements(root string, requirements requirementOptions, outputs ...runOutput) migrationScope {
+	return migrationScope{root: root, project: &loadedProject{}, output: selectOutput(outputs), requirements: requirements}
 }
 
 // loadedMigrationScope is the project at root, already loaded as cfg and b.
@@ -80,9 +81,11 @@ func loadedMigrationScope(root string, cfg *config.Config, b spec.Bundle) migrat
 func (s migrationScope) loadProject() (*config.Config, spec.Bundle, error) {
 	p := s.project
 	if p == nil {
-		return loadProject(s.root, s.output.orDefault())
+		return loadProjectWithRequirements(s.root, s.requirements, s.output.OrDefault(defaultOutput))
 	}
-	p.once.Do(func() { p.cfg, p.bundle, p.err = loadProject(s.root, s.output.orDefault()) })
+	p.once.Do(func() {
+		p.cfg, p.bundle, p.err = loadProjectWithRequirements(s.root, s.requirements, s.output.OrDefault(defaultOutput))
+	})
 	return p.cfg, p.bundle, p.err
 }
 
@@ -173,16 +176,16 @@ func (p pendingMigration) warningLine(dryRun bool) string {
 			continue
 		}
 		for _, what := range c.removedLiterals {
-			names = append(names, what+" in "+printableArg(filepath.ToSlash(c.Path)))
+			names = append(names, what+" in "+term.Printable(filepath.ToSlash(c.Path)))
 		}
 	}
 	switch {
 	case len(names) == 0:
 		return ""
 	case dryRun:
-		return "applying this removes the literal value of " + andList(names) + " and keeps no copy; save each value first"
+		return "applying this removes the literal value of " + preview.AndList(names) + " and keeps no copy; save each value first"
 	}
-	return "removed the literal value of " + andList(names) + " and kept no copy; if you did not save it, recover it from version control or issue a new one"
+	return "removed the literal value of " + preview.AndList(names) + " and kept no copy; if you did not save it, recover it from version control or issue a new one"
 }
 
 // printWrittenWarnings prints, after a run that failed part way, the
@@ -248,7 +251,7 @@ func newMigrateCmd() *cobra.Command {
 			return err
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			scope, err := resolveMigrationScope(userLevel, outputFor(cmd))
+			scope, err := resolveMigrationScopeWithRequirements(userLevel, requirementsFor(cmd), outputFor(cmd))
 			if err != nil {
 				return err
 			}
@@ -265,7 +268,7 @@ func newMigrateCmd() *cobra.Command {
 				printMigrationList(out, selected, pending)
 				return nil
 			}
-			quiet := outputFor(cmd).verbosity < levelDefault
+			quiet := outputFor(cmd).Verbosity < levelDefault
 			if len(pending) == 0 {
 				if !quiet {
 					_, _ = fmt.Fprintln(out, "no migrations apply")
@@ -324,12 +327,16 @@ func newMigrateCmd() *cobra.Command {
 // resolveMigrationScope is the user source with --scope user, else the
 // project in the working directory.
 func resolveMigrationScope(userLevel bool, outputs ...runOutput) (migrationScope, error) {
+	return resolveMigrationScopeWithRequirements(userLevel, requirementOptions{}, outputs...)
+}
+
+func resolveMigrationScopeWithRequirements(userLevel bool, requirements requirementOptions, outputs ...runOutput) (migrationScope, error) {
 	if userLevel {
 		source, err := userSourceRoot()
 		if err != nil {
 			return migrationScope{}, err
 		}
-		return migrationScope{root: source, userLevel: true, output: selectOutput(outputs)}, nil
+		return migrationScope{root: source, userLevel: true, output: selectOutput(outputs), requirements: requirements}, nil
 	}
 	if err := refuseUserSource(".", userHomeMigrateRemedy); err != nil {
 		return migrationScope{}, err
@@ -337,7 +344,7 @@ func resolveMigrationScope(userLevel bool, outputs ...runOutput) (migrationScope
 	if _, _, err := config.ResolveConfigPath("."); err != nil {
 		return migrationScope{}, err
 	}
-	return projectMigrationScope(".", outputs...), nil
+	return projectMigrationScopeWithRequirements(".", requirements, outputs...), nil
 }
 
 func selectMigrations(set bool, only []string) ([]specMigration, error) {
@@ -384,7 +391,7 @@ func (s migrationScope) loadSpecs() (spec.Bundle, []spec.Layer, error) {
 // loadUserSpecs loads the user layers as sync --scope user reads them,
 // after the home config's requires holds.
 func (s migrationScope) loadUserSpecs() (spec.Bundle, []spec.Layer, error) {
-	if err := requireUserVersion(s.root, nil, s.output.orDefault()); err != nil {
+	if err := requireUserVersionWithOptions(s.root, nil, s.requirements, s.output.OrDefault(defaultOutput)); err != nil {
 		return spec.Bundle{}, nil, err
 	}
 	names, err := loadUserBuiltins(s.root, nil)
@@ -601,11 +608,11 @@ func printMigrationPlan(out io.Writer, pending []pendingMigration, dryRun, quiet
 		if quiet {
 			for _, c := range p.changes {
 				for _, reason := range kept[c.Path] {
-					_, _ = fmt.Fprintf(out, "%s: %s %s, %s\n", p.ID, verb, printableArg(filepath.ToSlash(c.target())), migrationLine(reason))
+					_, _ = fmt.Fprintf(out, "%s: %s %s, %s\n", p.ID, verb, term.Printable(filepath.ToSlash(c.target())), migrationLine(reason))
 				}
 			}
 			for _, s := range skips {
-				_, _ = fmt.Fprintf(out, "%s: skipped %s: %s\n", p.ID, printableArg(filepath.ToSlash(s.Path)), migrationLine(s.Reason))
+				_, _ = fmt.Fprintf(out, "%s: skipped %s: %s\n", p.ID, term.Printable(filepath.ToSlash(s.Path)), migrationLine(s.Reason))
 			}
 			if warning != "" {
 				_, _ = fmt.Fprintf(out, "%s: note: %s\n", p.ID, warning)
@@ -618,20 +625,20 @@ func printMigrationPlan(out io.Writer, pending []pendingMigration, dryRun, quiet
 			case c.Remove:
 				_, _ = fmt.Fprintf(out, "  %s %s\n", remove, filepath.ToSlash(c.Path))
 			case c.NewPath != "" && c.Before == c.After:
-				_, _ = fmt.Fprintf(out, "  %s %s -> %s\n", rename, printableArg(filepath.ToSlash(c.Path)), printableArg(filepath.ToSlash(c.NewPath)))
+				_, _ = fmt.Fprintf(out, "  %s %s -> %s\n", rename, term.Printable(filepath.ToSlash(c.Path)), term.Printable(filepath.ToSlash(c.NewPath)))
 			default:
-				_, _ = fmt.Fprintf(out, "  %s %s\n", verb, printableArg(filepath.ToSlash(c.target())))
+				_, _ = fmt.Fprintf(out, "  %s %s\n", verb, term.Printable(filepath.ToSlash(c.target())))
 				for _, reason := range kept[c.Path] {
 					_, _ = fmt.Fprintf(out, "    %s\n", migrationLine(reason))
 				}
 				if dryRun {
-					_, _ = fmt.Fprint(out, indent(quotedLabeledDiff(printableArg(filepath.ToSlash(c.Path)), printableArg(filepath.ToSlash(c.target())),
+					_, _ = fmt.Fprint(out, indent(quotedLabeledDiff(term.Printable(filepath.ToSlash(c.Path)), term.Printable(filepath.ToSlash(c.target())),
 						redactMigrationLines(splitLines(c.Before)), redactMigrationLines(splitLines(c.After)), 200, term.SafeLines)))
 				}
 			}
 		}
 		for _, s := range skips {
-			_, _ = fmt.Fprintf(out, "  skipped %s: %s\n", printableArg(filepath.ToSlash(s.Path)), migrationLine(s.Reason))
+			_, _ = fmt.Fprintf(out, "  skipped %s: %s\n", term.Printable(filepath.ToSlash(s.Path)), migrationLine(s.Reason))
 		}
 		if warning != "" {
 			_, _ = fmt.Fprintf(out, "  note: %s\n", warning)
@@ -769,7 +776,7 @@ func redactMigrationLines(lines []string) []string {
 				// The value, or the rest of a flow value, may sit on the
 				// lines below.
 				valuesIndent = strings.Index(line, m[2])
-				if value != "" && !migrationRefOnly(value) {
+				if value != "" && !preview.PureReference(value) {
 					out[i] = m[1] + tag + "<redacted>"
 				}
 			case preview.CredentialKey(m[2]) && (value == "" || strings.HasPrefix(value, "|") || strings.HasPrefix(value, ">")):
@@ -777,7 +784,7 @@ func redactMigrationLines(lines []string) []string {
 				if value != "" {
 					out[i] = m[1] + tag + "<redacted>"
 				}
-			case value == "" || migrationRefOnly(value):
+			case value == "" || preview.PureReference(value):
 			case preview.CredentialKey(m[2]) || migrationSecretText(value) || migrationURLText(value):
 				out[i] = m[1] + tag + "<redacted>"
 			}
@@ -788,7 +795,7 @@ func redactMigrationLines(lines []string) []string {
 			_, _, flagHasValue := preview.CredentialFlag(item)
 			isFlag := strings.HasPrefix(item, "--") && preview.CredentialName(strings.SplitN(strings.TrimPrefix(item, "--"), "=", 2)[0])
 			switch {
-			case migrationRefOnly(item):
+			case preview.PureReference(item):
 			case afterFlag || migrationSecretText(item) || migrationURLText(item) || isFlag && flagHasValue:
 				out[i] = m[1] + "<redacted>"
 			}
@@ -815,12 +822,6 @@ func migrationLineValue(text string) (tag, value string) {
 	return tag, strings.Trim(raw, `"'`)
 }
 
-// migrationRefOnly reports a ${NAME} reference, alone or after `Bearer `,
-// with no default that could hold a value.
-func migrationRefOnly(value string) bool {
-	return preview.PureReference(value)
-}
-
 // redactedValueLine is a line under env:, headers:, or args: with its
 // value hidden unless it is a reference.
 func redactedValueLine(line string, indentWidth int) string {
@@ -829,13 +830,13 @@ func redactedValueLine(line string, indentWidth int) string {
 	}
 	if m := migrationValueLine.FindStringSubmatch(line); m != nil {
 		tag, value := migrationLineValue(m[3])
-		if value == "" || migrationRefOnly(value) {
+		if value == "" || preview.PureReference(value) {
 			return line
 		}
 		return m[1] + tag + "<redacted>"
 	}
 	if m := migrationListItem.FindStringSubmatch(line); m != nil {
-		if migrationRefOnly(strings.Trim(strings.TrimSpace(m[2]), `"'`)) {
+		if preview.PureReference(strings.Trim(strings.TrimSpace(m[2]), `"'`)) {
 			return line
 		}
 		return m[1] + "<redacted>"

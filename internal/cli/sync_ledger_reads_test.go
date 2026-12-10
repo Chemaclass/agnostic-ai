@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -17,11 +18,11 @@ func countLedgerReads(t *testing.T) *int {
 	reads := 0
 	want := filepath.Clean(stateFilePath("."))
 	original := readStateBytes
-	readStateBytes = func(path string) ([]byte, error) {
+	readStateBytes = func(path string, files projectfs.Access) ([]byte, error) {
 		if filepath.Clean(path) == want {
 			reads++
 		}
-		return original(path)
+		return original(path, files)
 	}
 	t.Cleanup(func() { readStateBytes = original })
 	return &reads

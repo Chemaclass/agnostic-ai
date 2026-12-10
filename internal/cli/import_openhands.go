@@ -66,49 +66,49 @@ var openhandsLegacyKeys = map[string]bool{"name": true, "type": true, "version":
 // Lossy fields: an `[mcp]` sse or shttp entry has no name, so import
 // derives one from its URL host; a rule's source-layout scope comes
 // back as the `paths` glob it was widened to.
-func importFromOpenhands(root string, src config.Sources) error {
-	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.MCPs, src.Environments); err != nil {
+func (im importer) importFromOpenhands(root string, src config.Sources) error {
+	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.MCPs, src.Environments); err != nil {
 		return err
 	}
-	rules, err := sliceEntryPointRules(root, openhandsMainFile, importSourcePath(root, src.Rules))
+	rules, err := im.sliceEntryPointRules(root, openhandsMainFile, im.importSourcePath(root, src.Rules))
 	if err != nil {
 		return err
 	}
-	skillRules, skills, err := importOpenhandsSkillTrees(root, src)
+	skillRules, skills, err := im.importOpenhandsSkillTrees(root, src)
 	if err != nil {
 		return err
 	}
-	agents, err := importFlatMarkdownFilesWith(filepath.Join(root, openhandsAgentsDir), importSourcePath(root, src.Agents), openhandsAgentFields, openhandsNativeAgentFields)
+	agents, err := im.importFlatMarkdownFilesWith(filepath.Join(root, openhandsAgentsDir), im.importSourcePath(root, src.Agents), openhandsAgentFields, openhandsNativeAgentFields)
 	if err != nil {
 		return err
 	}
-	hooks, err := importOpenhandsHooks(filepath.Join(root, openhandsHooksFile), importSourcePath(root, src.Hooks))
+	hooks, err := im.importOpenhandsHooks(filepath.Join(root, openhandsHooksFile), im.importSourcePath(root, src.Hooks))
 	if err != nil {
 		return err
 	}
-	mcps, err := importOpenhandsMCP(filepath.Join(root, openhandsMCPFile), importSourcePath(root, src.MCPs))
+	mcps, err := im.importOpenhandsMCP(filepath.Join(root, openhandsMCPFile), im.importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}
-	envs, err := importOpenhandsSetup(filepath.Join(root, openhandsSetupFile), importSourcePath(root, src.Environments))
+	envs, err := im.importOpenhandsSetup(filepath.Join(root, openhandsSetupFile), im.importSourcePath(root, src.Environments))
 	if err != nil {
 		return err
 	}
-	if _, err := mirrorMainFile(root, openhandsMainFile); err != nil {
+	if _, err := im.mirrorMainFile(root, openhandsMainFile); err != nil {
 		return err
 	}
-	printImportSummary(importKindCounts{spec.KindRule: rules + skillRules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindHook: hooks, spec.KindMCP: mcps, spec.KindEnvironment: envs}, "")
+	im.printImportSummary(importKindCounts{spec.KindRule: rules + skillRules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindHook: hooks, spec.KindMCP: mcps, spec.KindEnvironment: envs}, "")
 	return nil
 }
 
 // importOpenhandsSkillTrees walks the three skill directories in
 // precedence order. A name taken by an earlier directory is skipped in
 // later ones, whatever kind it imported as.
-func importOpenhandsSkillTrees(root string, src config.Sources) (rules, skills int, err error) {
+func (im importer) importOpenhandsSkillTrees(root string, src config.Sources) (rules, skills int, err error) {
 	seen := map[string]bool{}
 	seenRules := map[string]bool{}
 	for _, dir := range append([]string{openhandsSkillsDir}, openhandsLegacySkillDirs...) {
-		r, s, err := importOpenhandsSkillDir(filepath.Join(root, filepath.FromSlash(dir)), root, src, seen, seenRules)
+		r, s, err := im.importOpenhandsSkillDir(filepath.Join(root, filepath.FromSlash(dir)), root, src, seen, seenRules)
 		if err != nil {
 			return rules, skills, err
 		}
@@ -121,7 +121,7 @@ func importOpenhandsSkillTrees(root string, src config.Sources) (rules, skills i
 // importOpenhandsSkillDir imports one skill directory. Flat files and
 // path-triggered skill folders are classified first; the remaining
 // folders then copy as ordinary skills.
-func importOpenhandsSkillDir(dir, root string, src config.Sources, seen, seenRules map[string]bool) (rules, skills int, err error) {
+func (im importer) importOpenhandsSkillDir(dir, root string, src config.Sources, seen, seenRules map[string]bool) (rules, skills int, err error) {
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, 0, nil
@@ -139,7 +139,7 @@ func importOpenhandsSkillDir(dir, root string, src config.Sources, seen, seenRul
 		if e.IsDir() && seen[name] {
 			continue
 		}
-		data, err := readRegular(file)
+		data, err := im.readRegular(file)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
@@ -165,13 +165,13 @@ func importOpenhandsSkillDir(dir, root string, src config.Sources, seen, seenRul
 			if seenRules[name] {
 				continue
 			}
-			err = writeOpenhandsRule(filepath.Join(importSourcePath(root, src.Rules), name+".md"), name, meta, body)
+			err = im.writeOpenhandsRule(filepath.Join(im.importSourcePath(root, src.Rules), name+".md"), name, meta, body)
 			seenRules[name] = true
 			rules++
 		default:
 			// `triggers` has no portable spelling, so it stays under
 			// x-openhands with any other native key.
-			err = writeOpenhandsSpec(filepath.Join(importSourcePath(root, src.Skills), name, "SKILL.md"), openhandsSpecMeta(name, meta), body)
+			err = im.writeOpenhandsSpec(filepath.Join(im.importSourcePath(root, src.Skills), name, "SKILL.md"), openhandsSpecMeta(name, meta), body)
 			skills++
 		}
 		if err != nil {
@@ -179,7 +179,7 @@ func importOpenhandsSkillDir(dir, root string, src config.Sources, seen, seenRul
 		}
 		seen[nativeName] = true
 	}
-	n, err := importSkillFoldersWith(root, dir, importSourcePath(root, src.Skills), skillFolderImportOpts{SkipNames: seen, TransformSkill: moveOpenhandsTriggers, Fields: &openhandsSkillFields})
+	n, err := im.importSkillFoldersWith(root, dir, im.importSourcePath(root, src.Skills), skillFolderImportOpts{SkipNames: seen, TransformSkill: moveOpenhandsTriggers, Fields: &openhandsSkillFields})
 	return rules, skills + n, err
 }
 
@@ -265,25 +265,25 @@ func openhandsSpecMeta(name string, meta map[string]any, portable ...string) map
 // the emitter merges back into the Markdown file. An always-on rule reaches
 // OpenHands through AGENTS.md, which has no frontmatter, so its native
 // keys are dropped.
-func writeOpenhandsRule(path, name string, meta map[string]any, body string) error {
+func (im importer) writeOpenhandsRule(path, name string, meta map[string]any, body string) error {
 	doc := openhandsSpecMeta(name, meta, "paths")
 	if paths := openhandsPaths(meta["paths"]); len(paths) > 0 {
 		doc["paths"] = paths
 	} else {
 		delete(doc, openhandsNativeMetaKey)
 	}
-	return writeOpenhandsSpec(path, doc, body)
+	return im.writeOpenhandsSpec(path, doc, body)
 }
 
-func writeOpenhandsSpec(path string, meta map[string]any, body string) error {
+func (im importer) writeOpenhandsSpec(path string, meta map[string]any, body string) error {
 	out, err := writeFrontmatter(meta, strings.TrimSpace(body))
 	if err != nil {
 		return fmt.Errorf("render %s: %w", path, err)
 	}
-	if err := importMkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := im.importMkdirAll(filepath.Dir(path)); err != nil {
 		return fmt.Errorf("mkdir %s: %w", filepath.Dir(path), err)
 	}
-	if err := importWriteFile(path, out, 0o644); err != nil {
+	if err := im.importWriteFile(path, out, 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil
@@ -304,8 +304,8 @@ type openhandsHookGroup struct {
 // importOpenhandsHooks writes one spec per consecutive run with the
 // same timeout and async setting. Native snake_case events become
 // PascalCase, which both sync and OpenHands accept.
-func importOpenhandsHooks(src, dstDir string) (int, error) {
-	byEvent, err := readEventKeyedHooks[openhandsHookGroup](src)
+func (im importer) importOpenhandsHooks(src, dstDir string) (int, error) {
+	byEvent, err := readEventKeyedHooks[openhandsHookGroup](im, src)
 	if err != nil {
 		return 0, err
 	}
@@ -333,7 +333,7 @@ func importOpenhandsHooks(src, dstDir string) (int, error) {
 				}
 				prefix := fmt.Sprintf("openhands-%09d-%09d-", groupIndex, runIndex)
 				salt := fmt.Sprintf("timeout=%d async=%t", run.timeout, run.async)
-				n, err := writeGroupedHookSpecWithPrefix(dstDir, "openhands", event, g.Matcher, prefix, salt, run.entries, extra)
+				n, err := im.writeGroupedHookSpecWithPrefix(dstDir, "openhands", event, g.Matcher, prefix, salt, run.entries, extra)
 				if err != nil {
 					return count, err
 				}
@@ -362,8 +362,8 @@ func pascalHookEvent(key string) string {
 // read. A stdio server carries its own `name`; an sse or shttp element
 // is a URL string or a `{ url, api_key, timeout, auth }` table with no name,
 // so the name comes from the URL host.
-func importOpenhandsMCP(src, dstDir string) (int, error) {
-	data, err := readRegular(src)
+func (im importer) importOpenhandsMCP(src, dstDir string) (int, error) {
+	data, err := im.readRegular(src)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
 	}
@@ -408,7 +408,7 @@ func importOpenhandsMCP(src, dstDir string) (int, error) {
 			servers[uniqueMCPName(servers, mcpNameFromURL(rawURL))] = entry
 		}
 	}
-	return writeMCPYAMLs("openhands", servers, dstDir)
+	return im.writeMCPYAMLs("openhands", servers, dstDir)
 }
 
 // openhandsRemoteEntry reads one sse/shttp element in either documented
@@ -456,8 +456,8 @@ func uniqueMCPName(servers map[string]any, name string) string {
 // importOpenhandsSetup reads `.openhands/setup.sh` into one environment
 // spec whose `install` is the script body. The shebang and provenance
 // header are dropped because sync writes both back.
-func importOpenhandsSetup(src, dstDir string) (int, error) {
-	data, err := readRegular(src)
+func (im importer) importOpenhandsSetup(src, dstDir string) (int, error) {
+	data, err := im.readRegular(src)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
 	}
@@ -477,7 +477,7 @@ func importOpenhandsSetup(src, dstDir string) (int, error) {
 		return 0, fmt.Errorf("marshal %s: %w", src, err)
 	}
 	dst := filepath.Join(dstDir, openhandsSetupSpecName+".yaml")
-	if err := importWriteFile(dst, raw, 0o644); err != nil {
+	if err := im.importWriteFile(dst, raw, 0o644); err != nil {
 		return 0, fmt.Errorf("write %s: %w", dst, err)
 	}
 	return 1, nil

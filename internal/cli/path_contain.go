@@ -2,13 +2,7 @@ package cli
 
 import (
 	"path/filepath"
-
-	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
-
-func pathBelow(base, path string) (string, bool) {
-	return filealias.PathBelow(base, path)
-}
 
 // pathUnder joins name onto dir, or reports false when name is not a
 // local path that stays under dir, such as one holding "..".

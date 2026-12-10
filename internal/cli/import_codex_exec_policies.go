@@ -56,9 +56,9 @@ func codexExecPoliciesHeaderOverlayPath(root string) string {
 // the first rule's justification. A file sync generated is skipped, since
 // its policies already have a source. Returns true when the rules overlay
 // was written (used by the import summary printer).
-func importCodexExecPolicies(root string) (bool, error) {
+func (im importer) importCodexExecPolicies(root string) (bool, error) {
 	src := filepath.Join(root, codexExecPoliciesFile)
-	data, err := readRegular(src)
+	data, err := im.readRegular(src)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
@@ -81,15 +81,15 @@ func importCodexExecPolicies(root string) (bool, error) {
 		return false, fmt.Errorf("marshal exec-policies overlay: %w", err)
 	}
 	dst := codexExecPoliciesOverlayPath(root)
-	if err := importMkdirAll(filepath.Dir(dst), 0o755); err != nil {
+	if err := im.importMkdirAll(filepath.Dir(dst)); err != nil {
 		return false, fmt.Errorf("mkdir %s: %w", filepath.Dir(dst), err)
 	}
-	if err := importWriteFile(dst, out, 0o644); err != nil {
+	if err := im.importWriteFile(dst, out, 0o644); err != nil {
 		return false, fmt.Errorf("write %s: %w", dst, err)
 	}
 	if fileHeader != "" {
 		hdst := codexExecPoliciesHeaderOverlayPath(root)
-		if err := importWriteFile(hdst, []byte(fileHeader), 0o644); err != nil {
+		if err := im.importWriteFile(hdst, []byte(fileHeader), 0o644); err != nil {
 			return false, fmt.Errorf("write %s: %w", hdst, err)
 		}
 	}

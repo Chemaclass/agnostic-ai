@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -35,7 +36,7 @@ func TestSync_StopsOnASpecLinkedToAFileGitIgnores(t *testing.T) {
 			git(t, root, "add", "-f", file)
 
 			err := runSync(t, "--gitignore=off")
-			if _, ok := errors.AsType[*config.LinkRefusal](err); !ok || !strings.Contains(err.Error(), "Git ignores") {
+			if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok || !strings.Contains(err.Error(), "Git ignores") {
 				t.Fatalf("want a refusal saying Git ignores the target, got %v", err)
 			}
 			if strings.Contains(err.Error(), linkedMarker) {
@@ -67,7 +68,7 @@ func TestSync_StopsOnALinkToAnIgnoredFileSpelledWithALookAlikeLetter(t *testing.
 	testutil.SymlinkOrSkip(t, filepath.Join("..", "ſecrets"), link)
 
 	err := runSync(t, "--gitignore=off")
-	if _, ok := errors.AsType[*config.LinkRefusal](err); !ok || !strings.Contains(err.Error(), "Git ignores") {
+	if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok || !strings.Contains(err.Error(), "Git ignores") {
 		t.Fatalf("want a refusal saying Git ignores the target, got %v", err)
 	}
 	for _, want := range []string{filepath.FromSlash(instructionsFiles[0]), "secrets"} {
@@ -110,7 +111,7 @@ func TestSync_StopsOnATrackedLinkGitReportsAsIgnored(t *testing.T) {
 			}
 
 			err := runSync(t, "--gitignore=off")
-			if _, ok := errors.AsType[*config.LinkRefusal](err); !ok || !strings.Contains(err.Error(), "Git ignores") {
+			if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok || !strings.Contains(err.Error(), "Git ignores") {
 				t.Fatalf("want a refusal saying Git ignores the target, got %v", err)
 			}
 			if data, _ := os.ReadFile(filepath.Join(root, "AGENTS.md")); strings.Contains(string(data), linkedMarker) {
@@ -165,7 +166,7 @@ func TestUseDryRun_StopsOnASpecLinkTheRealRunRefuses(t *testing.T) {
 
 				out, err := useOutput(t, "use", "claude", "--dry-run")
 
-				if _, ok := errors.AsType[*config.LinkRefusal](err); !ok || !strings.Contains(err.Error(), tc.want) {
+				if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok || !strings.Contains(err.Error(), tc.want) {
 					t.Fatalf("want a refusal saying %q, got %v\n%s", tc.want, err, out)
 				}
 				if strings.Contains(out+err.Error(), linkedMarker) {
@@ -279,7 +280,7 @@ func TestUseDryRun_StopsOnAReviewIncludeOfAFileGitIgnores(t *testing.T) {
 
 			out, err := useOutput(t, "use", "claude", "--dry-run")
 
-			if _, ok := errors.AsType[*config.LinkRefusal](err); !ok || !strings.Contains(err.Error(), "Git ignores") {
+			if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok || !strings.Contains(err.Error(), "Git ignores") {
 				t.Fatalf("want a refusal saying Git ignores the file, got %v\n%s", err, out)
 			}
 			if strings.Contains(out+err.Error(), linkedMarker) {
@@ -366,7 +367,7 @@ func TestUseDryRun_RefusesAHookScriptOutsideTheScriptsFolderAsTheRealRun(t *test
 
 			out, err := useOutput(t, "use", "claude", "--dry-run")
 
-			if _, ok := errors.AsType[*config.LinkRefusal](err); !ok || !strings.Contains(err.Error(), "outside the scripts directory") {
+			if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok || !strings.Contains(err.Error(), "outside the scripts directory") {
 				t.Fatalf("want a refusal saying the script is outside the scripts folder, got %v\n%s", err, out)
 			}
 			if strings.Contains(out+err.Error(), linkedMarker) {

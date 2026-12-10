@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // foldSharedDrift lists each drifted path under the first report that holds
@@ -89,7 +90,7 @@ func (r driftReport) sharedNote(path string) string {
 // label is path in slash form, followed by the other targets that read it
 // and whether only its line endings differ.
 func (r driftReport) label(path string) string {
-	label := printableArg(filepath.ToSlash(path)) + r.sharedNote(path)
+	label := term.Printable(filepath.ToSlash(path)) + r.sharedNote(path)
 	if r.lineEndings[path] {
 		label += " (line endings only)"
 	}

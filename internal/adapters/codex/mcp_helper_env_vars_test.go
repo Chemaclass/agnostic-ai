@@ -14,18 +14,13 @@ import (
 func emitHelperEnvVars(t *testing.T, meta map[string]any) (toml, notes string) {
 	t.Helper()
 	dir := testutil.TempCwd(t)
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	collector, buf := captureNotes()
 
 	entries := []spec.Entry{{Kind: spec.KindMCP, Name: "hh", Meta: meta}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	return readFile(t, filepath.Join(dir, ".codex/config.toml")), buf.String()
 }
 
@@ -74,18 +69,13 @@ func TestEmit_MCP_StdioLeavesOutHeadersHelperEnvVars(t *testing.T) {
 }
 
 func TestUserMCPServerTables_HeadersHelperEnvVarsHasNoProjectNote(t *testing.T) {
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	collector, buf := captureNotes()
 
-	tables := New().UserMCPServerTables([]spec.Entry{{Kind: spec.KindMCP, Name: "hh", Meta: helperEnvVarsMeta([]any{"API_TOKEN"}, "/usr/local/bin/mcp-headers")}})
+	tables := New().UserMCPServerTables([]spec.Entry{{Kind: spec.KindMCP, Name: "hh", Meta: helperEnvVarsMeta([]any{"API_TOKEN"}, "/usr/local/bin/mcp-headers")}}, collector)
 	if !strings.Contains(tables["hh"], `http_headers_helper_env_vars = ["API_TOKEN"]`) {
 		t.Errorf("user table lacks the key: %s", tables["hh"])
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	if strings.Contains(buf.String(), "user or administrator") {
 		t.Errorf("a user entry needs no scope note:\n%s", buf.String())
 	}

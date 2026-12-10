@@ -18,7 +18,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // specFileSum is the raw-bytes sum of one spec file and what put those
@@ -45,10 +48,6 @@ const (
 	specSumByImport = "import"
 )
 
-type importSpecFileFilter interface {
-	RendersSpecFile(spec.Entry, *config.Config, string) bool
-}
-
 // syncedSpecFileSums records only files a target rendered, retaining
 // unchanged provenance for targets this sync did not cover.
 func syncedSpecFileSums(root string, prev map[string]specFileSum, b spec.Bundle, targets []string, cfg *config.Config) map[string]specFileSum {
@@ -61,27 +60,31 @@ func syncedSpecFileSums(root string, prev map[string]specFileSum, b spec.Bundle,
 // a skill asset larger than the limit of readBounded. A link to the null
 // device, which turns a tool's file off, reads as empty.
 func readRegular(path string) ([]byte, error) {
-	if previewStandsForNotAFile(path) {
-		return nil, config.ErrNotRegularFile
+	return readRegularWithAccess(path, projectfs.Access{})
+}
+
+func readRegularWithAccess(path string, access projectfs.Access) ([]byte, error) {
+	if previewStandsForNotAFile(path, access) {
+		return nil, projectfs.ErrNotRegularFile
 	}
-	data, err := config.ReadRegularFile(path, 0)
-	if errors.Is(err, config.ErrNotRegularFile) && isNullDevice(path) {
+	data, err := access.ReadRegularFile(path, 0)
+	if errors.Is(err, projectfs.ErrNotRegularFile) && isNullDevice(path) {
 		return nil, nil
 	}
 	return data, err
 }
 
-func isNullDevice(path string) bool { return config.IsNullDevice(path) }
+func isNullDevice(path string) bool { return projectfs.IsNullDevice(path) }
 
 // previewStandsForNotAFile reports whether path, in an import preview's
 // copy, is the link to nothing that stands for a pipe, socket or device
 // of the project, so a read of it refuses the file as the import's read
 // of the project's file does, without opening it.
-func previewStandsForNotAFile(path string) bool {
+func previewStandsForNotAFile(path string, access projectfs.Access) bool {
 	if !previewLinkToNothing(path) {
 		return false
 	}
-	original, ok := config.PreviewPath(path)
+	original, ok := access.PreviewPath(path)
 	if !ok {
 		return false
 	}
@@ -99,7 +102,7 @@ func syncedSpecFileSumsFrom(root string, prev map[string]specFileSum, b spec.Bun
 		if err != nil {
 			continue
 		}
-		filter, filtered := adapter.(importSpecFileFilter)
+		filter, filtered := adapter.(adapters.SpecFileRenderer)
 		for _, e := range b.For(target).All() {
 			// Built-in specs live in a materialized copy outside the project,
 			// at a path that changes between syncs; import never replaces them.
@@ -274,13 +277,13 @@ func alreadyRead(rec specFileSum, ok bool, before []byte, sources []string) bool
 // what those tools never show (see keepHidden). A merge stops only for
 // the latter. It sets e.heldBy to the tools the current bytes came from
 // or went to, and e.drops to what the new bytes lose, for the message.
-func replacesSpec(e *importPreviewEntry, specDirs []string, sums map[string]specFileSum) bool {
+func (im importer) replacesSpec(e *importPreviewEntry, specDirs []string, sums map[string]specFileSum) bool {
 	key := specPathKey(e.path)
 	if !e.existed || bytes.Equal(e.before, e.after) ||
 		key == agnosticMainFile || !inSpecDir(e.path, specDirs) {
 		return false
 	}
-	e.drops = importDrops[specPathKey(importOriginalSourcePath(e.path))]
+	e.drops = importDrops[specPathKey(im.importOriginalSourcePath(e.path))]
 	if !e.replaced && len(e.drops) == 0 {
 		return false
 	}
@@ -307,14 +310,19 @@ func (p importPreview) overwrites() []importPreviewEntry {
 // working directory: the source base and every configured source
 // directory, each in both forms specPathForms gives.
 func importSpecDirs(root string) []string {
+	return importSpecDirsWithAccess(root, projectfs.Access{})
+}
+
+func importSpecDirsWithAccess(root string, files projectfs.Access) []string {
+	im := importer{files: files}
 	paths := []string{filepath.Join(root, config.SourceBaseDir)}
-	if cfg, err := config.Load(root); err == nil {
+	if cfg, _, err := config.LoadWithAccess(root, files); err == nil {
 		for _, d := range sourceDirsByKind(cfg.Sources) {
 			switch {
 			case d == "":
 			case filepath.IsAbs(d):
 				// A preview writes such a folder's specs into its copy.
-				paths = append(paths, d, importPreviewSourcePath(d))
+				paths = append(paths, d, im.importPreviewSourcePath(d))
 			default:
 				paths = append(paths, physicalJoin(root, d))
 			}
@@ -398,7 +406,7 @@ func leavingPathBase(root string) string {
 // it is joined to.
 func leavesFolder(path string) bool {
 	clean := filepath.Clean(path)
-	return clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator))
+	return !filealias.RelativePathBelow(clean)
 }
 
 // specSumOf finds path's sum under its key, or under the key an older
@@ -469,7 +477,7 @@ func specPathForms(path string) []string {
 
 // relativeKey is abs in slash form, relative to wd when inside it.
 func relativeKey(wd, abs string) string {
-	if rel, inside := pathBelow(wd, abs); inside {
+	if rel, inside := filealias.PathBelow(wd, abs); inside {
 		return filepath.ToSlash(rel)
 	}
 	return filepath.ToSlash(abs)
@@ -486,7 +494,7 @@ func underAny(path string, dirs []string) bool {
 		if err != nil {
 			return false
 		}
-		rel, inside := pathBelow(base, abs)
+		rel, inside := filealias.PathBelow(base, abs)
 		return inside && rel != "."
 	})
 }
@@ -495,7 +503,7 @@ func underAny(path string, dirs []string) bool {
 // an import with --overwrite replaces.
 func printImportOverwrites(w io.Writer, entries []importPreviewEntry) {
 	for _, e := range entries {
-		_, _ = fmt.Fprintf(w, "  ! replaces %s, which holds different content (%s)\n", printableArg(e.path), strings.Join(e.sources, ", "))
+		_, _ = fmt.Fprintf(w, "  ! replaces %s, which holds different content (%s)\n", term.Printable(e.path), strings.Join(e.sources, ", "))
 	}
 }
 
@@ -565,33 +573,33 @@ func importOverwriteRemedy(args []string) string {
 // passes for a whole one; a run of several sources keeps what the ones
 // that worked wrote. A finished run records the sums of the spec
 // files it wrote.
-func runGuardedImport(overwrite bool, remedy func(sources []string) string, run func() error, outputs ...runOutput) error {
+func runGuardedImport(overwrite bool, remedy func(sources []string) string, run func(importPreviewAccess) error, requirements requirementOptions, access importPreviewAccess, output runOutput) error {
+	im := access.importer()
+	files := im.files
 	rec := &importRecorder{}
-	txn := &importTransaction{files: map[string]*savedImportFile{}}
-	specDirs := importSpecDirs(".")
-	sums := readStateFile(".").SpecFileSums
+	txn := &importTransaction{access: files, files: map[string]*savedImportFile{}}
+	specDirs := importSpecDirsWithAccess(".", files)
+	sums := readStateFileWithAccess(".", files).SpecFileSums
 	// A preview writes an outside source folder's specs into its copy.
 	for path, sum := range maps.Clone(sums) {
-		if copied := importSourceCopyPath(filepath.FromSlash(path)); copied != "" {
+		if copied := im.importSourceCopyPath(filepath.FromSlash(path)); copied != "" {
 			sums[filepath.ToSlash(copied)] = sum
 		}
 	}
-	return withHeldOutput(selectOutput(outputs), func(out runOutput) (bool, error) {
-		txn.output = out
-		// A preview of `use` runs this guarded import in its copy, and
-		// its recorder gets the writes, as an import preview's would.
-		outer := importRecording
-		importRecording, importTxn = rec, txn
-		defer func() {
-			importRecording, importTxn = outer, nil
-			if outer != nil {
+	return withHeldOutput(output, func(held heldImportOutput) (bool, error) {
+		if outer := im.recorder(); outer != nil {
+			defer func() {
 				outer.order = append(outer.order, rec.order...)
 				outer.writes = append(outer.writes, rec.writes...)
-			}
-		}()
-		stopOnSignal := txn.rollbackOnSignal()
+			}()
+		}
+		access.run = &importRun{
+			recorder: rec, transaction: txn, summaries: held.summaries,
+			out: held.output, requirements: requirements,
+		}
+		stopOnSignal := txn.rollbackOnSignal(held.release)
 		defer stopOnSignal()
-		runErr := run()
+		runErr := run(access)
 		entries, err := txn.entries(rec)
 		if err != nil {
 			txn.mu.Lock()
@@ -602,7 +610,7 @@ func runGuardedImport(overwrite bool, remedy func(sources []string) string, run 
 		}
 		var overwrites []importPreviewEntry
 		for _, e := range entries {
-			if replacesSpec(&e, specDirs, sums) {
+			if im.replacesSpec(&e, specDirs, sums) {
 				overwrites = append(overwrites, e)
 			}
 		}
@@ -610,7 +618,7 @@ func runGuardedImport(overwrite bool, remedy func(sources []string) string, run 
 		// an interrupt waits on it to roll the run back.
 		var toolFiles map[string]map[string]string
 		if runErr == nil {
-			toolFiles = importedToolFilesOf(".", rec.order)
+			toolFiles = importedToolFilesOf(".", rec.order, files)
 		}
 		txn.mu.Lock()
 		defer txn.mu.Unlock()
@@ -626,8 +634,8 @@ func runGuardedImport(overwrite bool, remedy func(sources []string) string, run 
 		}
 		// A run with a failed source keeps the old file records: the
 		// failed tool's files were not read.
-		recordErr := recordImportedSpecFiles(".", entries, specDirs, toolFiles)
-		importSummaries.settle(entries)
+		recordErr := recordImportedSpecFilesWithAccess(".", entries, specDirs, toolFiles, files)
+		held.summaries.settle(entries)
 		txn.finished = true
 		return true, errors.Join(runErr, recordErr)
 	})
@@ -701,9 +709,13 @@ func (t *importTransaction) entries(rec *importRecorder) ([]importPreviewEntry, 
 // files of each tool the run read as it found them (see
 // importedToolFilesOf); a nil set drops the tool's record.
 func recordImportedSpecFiles(root string, entries []importPreviewEntry, specDirs []string, toolFiles map[string]map[string]string) error {
+	return recordImportedSpecFilesWithAccess(root, entries, specDirs, toolFiles, projectfs.Access{})
+}
+
+func recordImportedSpecFilesWithAccess(root string, entries []importPreviewEntry, specDirs []string, toolFiles map[string]map[string]string, access projectfs.Access) error {
 	// A stub written over a ledger that does not parse would hide it from
 	// sync's warning and the check, so the records wait for the next sync.
-	state, err := readStateFileStrict(root)
+	state, err := readStateFileStrictWithAccess(root, access)
 	if newer := new(newerLedgerError); errors.As(err, &newer) {
 		return err
 	}
@@ -774,61 +786,59 @@ func recordImportedSpecFiles(root string, entries []importPreviewEntry, specDirs
 	if !changed {
 		return nil
 	}
-	return replaceStateFile(root, state)
+	return replaceStateFileWithAccess(root, state, access)
 }
 
-// releaseHeldOutput gives back the streams withHeldOutput holds and
-// removes its files, or is nil outside it. Sequential use only.
-var releaseHeldOutput func()
+type heldImportOutput struct {
+	output    runOutput
+	summaries *importSummaryHold
+	release   func()
+}
 
 // withHeldOutput runs fn with standard output, standard error, and the
 // summary log held back, then prints them when fn says to keep them.
 // Output it cannot hold prints as it comes.
-func withHeldOutput(output runOutput, fn func(runOutput) (keep bool, err error)) error {
+func withHeldOutput(output runOutput, fn func(heldImportOutput) (keep bool, err error)) error {
 	out, err := os.CreateTemp("", "agnostic-ai-import-out-")
 	if err != nil {
-		_, err := fn(output)
+		_, err := fn(heldImportOutput{output: output})
 		return err
 	}
 	defer func() { _ = out.Close(); _ = os.Remove(out.Name()) }()
 	errOut, err := os.CreateTemp("", "agnostic-ai-import-err-")
 	if err != nil {
-		_, err := fn(output)
+		_, err := fn(heldImportOutput{output: output})
 		return err
 	}
 	defer func() { _ = errOut.Close(); _ = os.Remove(errOut.Name()) }()
-	stdout, stderr, log := os.Stdout, os.Stderr, output.out
-	diagnostics := output.err
+	stdout, stderr, log := os.Stdout, os.Stderr, output.Out
+	diagnostics := output.Err
 	var logBuf, diagnosticsBuf bytes.Buffer
 	os.Stdout, os.Stderr = out, errOut
 	if log == io.Writer(stdout) {
-		output.out = out
+		output.Out = out
 	} else {
-		output.out = &logBuf
+		output.Out = &logBuf
 	}
 	if diagnostics == io.Writer(stderr) {
-		output.err = errOut
+		output.Err = errOut
 	} else {
-		output.err = &diagnosticsBuf
+		output.Err = &diagnosticsBuf
 	}
 	restore := func() { os.Stdout, os.Stderr = stdout, stderr }
 	// A signal exits without running the defers, so the handler restores
 	// the streams and removes the held files through this.
-	releaseHeldOutput = func() {
+	release := func() {
 		restore()
 		_ = out.Close()
 		_ = os.Remove(out.Name())
 		_ = errOut.Close()
 		_ = os.Remove(errOut.Name())
 	}
-	defer func() { releaseHeldOutput = nil }()
-	priorSummaries := importSummaries
 	summaries := &importSummaryHold{}
-	importSummaries = summaries
-	defer func() { importSummaries = priorSummaries }()
 	keep, runErr := func() (bool, error) {
 		defer restore()
-		return fn(output)
+		return fn(heldImportOutput{output: output, summaries: summaries, release: release})
 	}()
 	if keep {
 		for _, held := range []struct {
@@ -848,11 +858,15 @@ func withHeldOutput(output runOutput, fn func(runOutput) (keep bool, err error))
 }
 
 // readBounded reads a project file that is not a spec: at most
-// config.MaxFileBytes, and never a pipe or a device. Its errors do not
+// projectfs.MaxFileBytes, and never a pipe or a device. Its errors do not
 // name the file; callers add the path.
 func readBounded(path string) ([]byte, error) {
-	data, err := config.ReadRegularFile(path, config.MaxFileBytes)
-	if errors.Is(err, config.ErrNotRegularFile) && isNullDevice(path) {
+	return readBoundedWithAccess(path, projectfs.Access{})
+}
+
+func readBoundedWithAccess(path string, access projectfs.Access) ([]byte, error) {
+	data, err := access.ReadRegularFile(path, projectfs.MaxFileBytes)
+	if errors.Is(err, projectfs.ErrNotRegularFile) && isNullDevice(path) {
 		return nil, nil
 	}
 	return data, err

@@ -17,7 +17,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-var hookPaths = emit.DeclareHookPaths(target, emit.HookPaths{ScriptsDir: ".grok/hook-scripts", ProjectRootVariable: "CLAUDE_PROJECT_DIR"})
+var hookPaths = emit.HookPaths{ScriptsDir: ".grok/hook-scripts", ProjectRootVariable: "CLAUDE_PROJECT_DIR"}
 
 func (Adapter) HookPaths() emit.HookPaths { return hookPaths }
 
@@ -36,10 +36,14 @@ func (Adapter) HookEvents() []string { return HookEvents() }
 var failClosedEvents = []string{"PreToolUse", "UserPromptSubmit"}
 
 func HookFile(e spec.Entry, scriptDirs ...string) ([]byte, error) {
-	return HookFileInto(nil, e, scriptDirs...)
+	return HookFileInto(emit.DiscardNotes, e, scriptDirs...)
 }
 
 func HookFileInto(notes *emit.Notes, e spec.Entry, scriptDirs ...string) ([]byte, error) {
+	return hookFileWithSession(nil, notes, e, scriptDirs...)
+}
+
+func hookFileWithSession(sess *emit.Session, notes *emit.Notes, e spec.Entry, scriptDirs ...string) ([]byte, error) {
 	scriptDir := emit.HookScriptsDir(target)
 	if len(scriptDirs) > 0 {
 		scriptDir = scriptDirs[0]
@@ -74,7 +78,7 @@ func HookFileInto(notes *emit.Notes, e spec.Entry, scriptDirs ...string) ([]byte
 			return nil, fmt.Errorf("grok hook %s: args cannot be preserved in Windows PowerShell; use a native wrapper script", e.Name)
 		}
 		rewritten := emit.RewriteGrokHookPath(command, scriptDir, len(args) > 0)
-		rewritten = emit.RewriteHookPath(rewritten, target, meta)
+		rewritten = sess.RewriteHookPath(rewritten, target, meta)
 		if runtime.GOOS == "windows" {
 			if err := ValidateWindowsScriptRewrite(command, rewritten, scriptDir); err != nil {
 				return nil, fmt.Errorf("grok hook %s: %w", e.Name, err)
@@ -199,7 +203,7 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 		return err
 	}
 	for _, e := range hooks {
-		data, err := HookFileInto(sess.Notes(), e, emit.OutputSubDir(cfg, target, "hook-scripts", ".grok/hook-scripts"))
+		data, err := hookFileWithSession(sess, sess.Notes(), e, emit.OutputSubDir(cfg, target, "hook-scripts", ".grok/hook-scripts"))
 		if err != nil {
 			return err
 		}

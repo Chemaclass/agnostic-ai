@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -98,10 +99,10 @@ func TestSync_StopsOnAFolderOutsideTheRepository(t *testing.T) {
 			form(t, root, outside)
 
 			err := runSync(t, "--gitignore=off")
-			if _, ok := errors.AsType[*config.LinkRefusal](err); !ok {
+			if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok {
 				t.Fatalf("want a refusal, got %v", err)
 			}
-			for _, want := range []string{config.OutsideFoldersKey, config.UserOutsideFoldersFile(), "outside the Git repository"} {
+			for _, want := range []string{projectfs.OutsideFoldersKey, projectfs.UserOutsideFoldersFile(), "outside the Git repository"} {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("the refusal does not name %q: %v", want, err)
 				}
@@ -183,7 +184,7 @@ func TestUseDryRun_StopsOnAFullExecPoliciesPathOutsideTheRepository(t *testing.T
 	writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [claude]\noutputs:\n  codex:\n    exec-policies-file: "+filepath.Join(outside, "policies", "exec-policies.yaml")+"\n")
 
 	out, err := useOutput(t, "use", "codex", "--dry-run")
-	if err == nil || !strings.Contains(err.Error(), config.OutsideFoldersKey) {
+	if err == nil || !strings.Contains(err.Error(), projectfs.OutsideFoldersKey) {
 		t.Fatalf("want the preview to stop on the outside file, got %v\n%s", err, out)
 	}
 	if strings.Contains(out, linkedMarker) {

@@ -8,48 +8,20 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 )
 
-// plannedIgnore is a project folder whose root .gitignore a preview copy
-// holds as the real run would write it.
-var plannedIgnore struct {
-	mu       sync.RWMutex
-	projects []string // the project as given and with its links resolved
-	from     string   // the copy's .gitignore
-}
-
-// ReadIgnoreFileFrom makes each ignore question about a path in project
-// read project's root .gitignore from copyRoot, until the returned func
-// runs. The real run writes its fixed runtime lines there before it
-// loads anything, while a preview writes them only in its copy, so
-// without it the preview lets through a file the real run refuses. One
-// copy at a time.
-func ReadIgnoreFileFrom(copyRoot, project string) (clear func()) {
-	projects := []string{filepath.Clean(project)}
-	if real, err := filepath.EvalSymlinks(project); err == nil && real != projects[0] {
-		projects = append(projects, real)
-	}
-	plannedIgnore.mu.Lock()
-	plannedIgnore.projects, plannedIgnore.from = projects, filepath.Join(copyRoot, ".gitignore")
-	plannedIgnore.mu.Unlock()
-	return func() {
-		plannedIgnore.mu.Lock()
-		plannedIgnore.projects, plannedIgnore.from = nil, ""
-		plannedIgnore.mu.Unlock()
-	}
+func plannedIgnoreKey(key, project string, text []byte) string {
+	return key + "\x00" + project + "\x00" + string(text)
 }
 
 // plannedFor returns the project folder and the .gitignore text the copy
 // holds for it when abs lies in that project and the text differs from
 // the project's own file.
-func plannedFor(abs string) (project string, text []byte, ok bool) {
-	plannedIgnore.mu.RLock()
-	projects, from := plannedIgnore.projects, plannedIgnore.from
-	plannedIgnore.mu.RUnlock()
-	if from == "" {
+func (queries *Query) plannedFor(abs string) (project string, text []byte, ok bool) {
+	if queries == nil || queries.plannedFrom == "" {
 		return "", nil, false
 	}
+	projects, from := queries.plannedProjects, queries.plannedFrom
 	in := false
 	for _, p := range projects {
 		if _, below := below(p, abs); below {
@@ -84,22 +56,22 @@ func plannedFor(abs string) (project string, text []byte, ok bool) {
 
 // ignoredWithPlan asks Git whether it ignores abs with the project's
 // root .gitignore read as text (see plannedIgnoredIn).
-func ignoredWithPlan(dir, path, abs string, folder bool, project string, text []byte) ignoredResult {
-	if err := ExcludeFileProblem(dir); err != nil {
+func (queries *Query) ignoredWithPlan(dir, path, abs string, folder bool, project string, text []byte) ignoredResult {
+	if err := queries.ExcludeFileProblem(dir); err != nil {
 		return ignoredResult{err: err}
 	}
 	// The folder asked from may not exist yet; the work tree holding it does.
 	repo, ok := workTreeHolding(resolvedFolder(filepath.Dir(abs)))
 	if !ok {
-		return ignoredFresh(dir, path)
+		return queries.ignoredFresh(dir, path)
 	}
-	layout, err := LayoutAt(repo)
+	layout, err := queries.LayoutAt(repo)
 	if err != nil || !layout.HasToplevel {
-		return ignoredFresh(dir, path)
+		return queries.ignoredFresh(dir, path)
 	}
 	ask, ok := plannedAskFor(layout.Toplevel, project, abs, folder)
 	if !ok {
-		return ignoredFresh(dir, path)
+		return queries.ignoredFresh(dir, path)
 	}
 	yes, err := plannedIgnoredIn(layout, project, text, []plannedAsk{ask})
 	if err != nil {
@@ -112,7 +84,7 @@ func ignoredWithPlan(dir, path, abs string, folder bool, project string, text []
 	if folder {
 		asked += string(filepath.Separator)
 	}
-	user, err := userRulesIgnore(repo, []string{asked})
+	user, err := queries.userRulesIgnore(repo, []string{asked})
 	if err != nil {
 		return ignoredResult{err: fmt.Errorf("git check-ignore in %s: %w", dir, err)}
 	}
@@ -232,7 +204,7 @@ type plannedPrime struct {
 
 // primePlanned answers plans with one Git process per repository, where
 // PrimeIgnored would batch them, and leaves the rest to IgnoredOrFail.
-func primePlanned(plans []plannedPrime) {
+func (queries *Query) primePlanned(plans []plannedPrime) {
 	type batch struct {
 		layout        Layout
 		project, text string
@@ -242,10 +214,10 @@ func primePlanned(plans []plannedPrime) {
 	batches := map[string]*batch{}
 	for _, p := range plans {
 		repo, ok := workTreeHolding(filepath.Dir(p.asked))
-		if !ok || !asciiBelow(repo, p.asked) || gitDirBelow(repo, filepath.Dir(p.asked)) || ExcludeFileProblem(repo) != nil {
+		if !ok || !asciiBelow(repo, p.asked) || gitDirBelow(repo, filepath.Dir(p.asked)) || queries.ExcludeFileProblem(repo) != nil {
 			continue
 		}
-		layout, err := LayoutAt(repo)
+		layout, err := queries.LayoutAt(repo)
 		if err != nil || !layout.HasToplevel {
 			continue
 		}
@@ -272,7 +244,7 @@ func primePlanned(plans []plannedPrime) {
 				open = append(open, ask.real)
 			}
 		}
-		user, err := userRulesIgnore(b.layout.Toplevel, open)
+		user, err := queries.userRulesIgnore(b.layout.Toplevel, open)
 		if err != nil {
 			continue
 		}

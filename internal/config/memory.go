@@ -49,8 +49,8 @@ func validateMemory(m MemoryConfig, base map[string]any, basePath, source string
 // gitLayout is what Git says about a project's repository.
 type gitLayout struct{ gitDir, commonDir, prefix string }
 
-func readGitLayout(root string) (gitLayout, bool) {
-	layout, err := gitquery.LayoutAt(root)
+func readGitLayout(root string, queries *gitquery.Query) (gitLayout, bool) {
+	layout, err := queries.LayoutAt(root)
 	if err != nil {
 		return gitLayout{}, false
 	}
@@ -69,7 +69,7 @@ type ProjectGit struct {
 // ReadProjectGit asks Git once about the project at root. ok is false
 // outside a repository; an inherited config that does not load is an error.
 func ReadProjectGit(root string) (git ProjectGit, ok bool, err error) {
-	layout, ok := readGitLayout(root)
+	layout, ok := readGitLayout(root, nil)
 	if !ok {
 		return ProjectGit{}, false, nil
 	}
@@ -115,14 +115,14 @@ func ProjectGitFor(root string) (ProjectGit, bool) {
 	return projectGitCopy.git, true
 }
 
-func inheritPersonalMemory(cfg *Config, root string) (string, error) {
+func inheritPersonalMemory(cfg *Config, root string, queries *gitquery.Query) (string, error) {
 	if git, ok := ProjectGitFor(root); ok {
 		if git.Personal != "" {
 			cfg.Memory.Personal = git.Personal
 		}
 		return git.PersonalFrom, nil
 	}
-	layout, ok := readGitLayout(root)
+	layout, ok := readGitLayout(root, queries)
 	if !ok {
 		return "", nil
 	}

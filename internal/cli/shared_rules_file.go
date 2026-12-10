@@ -113,7 +113,7 @@ func sharedRulesFileConflicts(cfg *config.Config, b spec.Bundle, targets []strin
 
 func projectSharedRulesFiles(cfg *config.Config, b spec.Bundle, targets []string) []sharedRulesFile {
 	cfg = cfg.WithAdditionalTargets(targets...)
-	files, err := renderEntryPointFiles(cfg, b, cfg.Targets, "")
+	files, err := renderEntryPointFiles(cfg, b, cfg.Targets, "", adapters.DiscardNotes)
 	if err != nil {
 		return nil
 	}

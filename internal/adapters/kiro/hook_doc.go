@@ -7,6 +7,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/hookrun"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -26,4 +27,20 @@ func HookDoc(h spec.Entry) ([]byte, error) {
 		return nil, nil
 	}
 	return json.Marshal(hooksFile{Version: "v1", Hooks: entries})
+}
+
+func (Adapter) HooksFile(cfg *config.Config, hook, _ string) string {
+	return HookFilePath(cfg, hook)
+}
+
+func (Adapter) HookRunHandlers(_ *config.Config, h spec.Entry, _ *emit.Notes) ([]hookrun.Handler, error) {
+	doc, err := HookDoc(h)
+	if err != nil {
+		return nil, err
+	}
+	handlers, err := hookrun.KiroHandlers(doc)
+	if err != nil {
+		return nil, fmt.Errorf("parse %s: %w", h.Path, err)
+	}
+	return handlers, nil
 }

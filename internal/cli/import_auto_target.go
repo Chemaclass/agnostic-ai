@@ -15,11 +15,11 @@ import (
 // anyway. Goose, OpenHands and other tools share `.agents/agents/` and
 // `.agents/skills/`, so only `.codex/`, a TOML agent, or `.agents/skills/`
 // with Codex as a target marks Codex.
-func codexTreeExists(root string) bool {
+func (im importer) codexTreeExists(root string) bool {
 	if dirExists(filepath.Join(root, codexDir)) {
 		return true
 	}
-	if importHookConfig != nil && slices.Contains(importHookConfig.Targets, "codex") && dirExists(filepath.Join(root, codexSkillsDirs[0])) {
+	if cfg := im.sourceScope().config; cfg != nil && slices.Contains(cfg.Targets, "codex") && dirExists(filepath.Join(root, codexSkillsDirs[0])) {
 		return true
 	}
 	for _, d := range codexAgentDirs {
@@ -130,8 +130,8 @@ func addTargetFrontmatter(body, target string) string {
 // `target: <name>`. No-op when the file already declares any target.
 // Callers invoke this immediately after a successful copy, so a missing
 // SKILL.md indicates a real I/O problem worth surfacing.
-func injectTargetInSkillMD(path, target string) error {
-	data, err := readRegular(path)
+func (im importer) injectTargetInSkillMD(path, target string) error {
+	data, err := im.readRegular(path)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", path, err)
 	}
@@ -139,5 +139,5 @@ func injectTargetInSkillMD(path, target string) error {
 	if out == string(data) {
 		return nil
 	}
-	return importWriteFile(path, []byte(out), 0o644)
+	return im.importWriteFile(path, []byte(out), 0o644)
 }

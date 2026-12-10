@@ -6,7 +6,9 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
+	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // RenderMemoryBlock returns the block importing the shared memory index
@@ -48,6 +50,12 @@ type GrantedRoots struct {
 // repo memory store whatever memory.personal says now, since sync may have
 // written it before the mode changed.
 func SyncGrantedRoots(root string) GrantedRoots {
+	return SyncGrantedRootsWithAccess(root, projectfs.Access{})
+}
+
+func SyncGrantedRootsWithAccess(root string, files projectfs.Access) GrantedRoots {
+	sess := emit.NewPredictingSession()
+	sess.SetProjectFileAccess(files)
 	var granted GrantedRoots
 	add := func(list *[]string, dir string) {
 		*list = append(*list, filepath.ToSlash(dir))
@@ -56,13 +64,13 @@ func SyncGrantedRoots(root string) GrantedRoots {
 		}
 	}
 	repo := &config.Config{Memory: config.MemoryConfig{Personal: config.PersonalMemoryRepo}}
-	if dir, err := emit.PersonalMemoryDir(repo, root); err == nil {
+	if dir, err := sess.PersonalMemoryDir(repo, root); err == nil {
 		add(&granted.Dirs, dir)
 	}
 	if stores, err := emit.RepoMemoryStores(); err == nil {
 		add(&granted.Stores, stores)
 	}
-	if dir := emit.HandoffStoreOf(root); dir != "" {
+	if dir := sess.HandoffStoreOf(root); dir != "" {
 		add(&granted.Dirs, dir)
 	}
 	return granted
@@ -83,29 +91,18 @@ func (g GrantedRoots) Has(dir string) bool {
 	return false
 }
 
-type nativePersonalMemory interface {
-	NativePersonalMemoryDir(cfg *config.Config, root string) (string, error)
-}
-
-func NativePersonalMemoryDirFor(name string, cfg *config.Config, root string) (string, error) {
+func NativePersonalMemoryDirFor(sess *Session, name string, cfg *config.Config, root string) (string, error) {
 	adapter, ok := registry[name].(nativePersonalMemory)
 	if !ok {
 		return "", nil
 	}
-	return adapter.NativePersonalMemoryDir(cfg, root)
+	return adapter.NativePersonalMemoryDir(sess, cfg, root)
 }
 
 // PersonalMemoryDirFor returns the personal store the project files of
 // targets may name (re-exported from the emit layer).
 func PersonalMemoryDirFor(cfg *config.Config, path string, targets ...string) (string, error) {
 	return emit.PersonalMemoryDirFor(cfg, path, targets...)
-}
-
-// RepoMemoryFiler is an adapter whose project files can hold the repo
-// store of personal memory, an absolute path on one machine.
-type RepoMemoryFiler interface {
-	// RepoMemoryFiles names those files, from the shared config alone.
-	RepoMemoryFiles(cfg *config.Config) []string
 }
 
 // RepoMemoryFiles returns the files of target that can hold the repo
@@ -120,14 +117,6 @@ func RepoMemoryFiles(cfg *config.Config, target string) []string {
 		return nil
 	}
 	return filer.RepoMemoryFiles(cfg)
-}
-
-// NativeMemoryStorer is an adapter whose tool keeps its own memory store
-// on this machine, as a MEMORY.md index beside one file per fact.
-type NativeMemoryStorer interface {
-	// NativeMemoryDir returns the store the tool uses for the project at
-	// root when no setting moves it.
-	NativeMemoryDir(root string) (string, error)
 }
 
 // NativeMemoryDir returns the native memory store of target for the
@@ -163,6 +152,10 @@ func MemoryFactFiles(dir string) ([]string, error) { return emit.MemoryFactFiles
 // ExcludeFromGit adds pattern to the repository's info/exclude
 // (re-exported from the emit layer).
 func ExcludeFromGit(pattern string) error { return emit.ExcludeFromGit(pattern) }
+
+func ExcludeFromGitWithWriter(pattern string, writer atomicfile.Writer) error {
+	return emit.ExcludeFromGitWithWriter(pattern, writer)
+}
 
 // GitExcludePath finds the info/exclude file ExcludeFromGit writes
 // (re-exported from the emit layer).
@@ -226,8 +219,16 @@ func SkipsWriteOutside(path string) bool { return emit.SkipsWriteOutside(path) }
 // RefuseWriteOutsideCopy re-exports emit.RefuseWriteOutsideCopy.
 func RefuseWriteOutsideCopy(path string) error { return emit.RefuseWriteOutsideCopy(path) }
 
+func RefuseWriteOutsideCopyWithWriter(path string, writer atomicfile.Writer) error {
+	return emit.RefuseWriteOutsideCopyWithWriter(path, writer)
+}
+
 // RefuseRemoveOutsideCopy re-exports emit.RefuseRemoveOutsideCopy.
 func RefuseRemoveOutsideCopy(path string) error { return emit.RefuseRemoveOutsideCopy(path) }
+
+func RefuseRemoveOutsideCopyWithWriter(path string, writer atomicfile.Writer) error {
+	return emit.RefuseRemoveOutsideCopyWithWriter(path, writer)
+}
 
 // SkippedWrite re-exports emit.SkippedWrite.
 type SkippedWrite = emit.SkippedWrite

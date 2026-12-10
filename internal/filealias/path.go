@@ -25,5 +25,11 @@ func ResolvedPath(path string) string {
 // inside base or names base itself.
 func PathBelow(base, path string) (string, bool) {
 	rel, err := filepath.Rel(base, path)
-	return rel, err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	return rel, err == nil && RelativePathBelow(rel)
+}
+
+// RelativePathBelow reports whether a cleaned relative path, such as a
+// successful filepath.Rel result, stays at or below its base.
+func RelativePathBelow(rel string) bool {
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }

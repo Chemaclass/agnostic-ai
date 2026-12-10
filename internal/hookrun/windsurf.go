@@ -70,7 +70,7 @@ func windsurfMatches(matcher, value string) (bool, error) {
 	}
 	re, err := regexp.Compile(matcher)
 	if err != nil {
-		return false, Unbuilt{fmt.Sprintf("Devin CLI does not document how it reads matcher %q, which hook run cannot compile: %v", matcher, err)}
+		return false, Unbuilt{Reason: fmt.Sprintf("Devin CLI does not document how it reads matcher %q, which hook run cannot compile: %v", matcher, err)}
 	}
 	return re.MatchString(value), nil
 }
@@ -86,9 +86,9 @@ func windsurfEventMatcher(event, matcher string) error {
 		if matcher == "manual" || matcher == "auto" {
 			return nil
 		}
-		return Unbuilt{fmt.Sprintf("Devin CLI documents only the matchers manual and auto on %s, not %q", event, matcher)}
+		return Unbuilt{Reason: fmt.Sprintf("Devin CLI documents only the matchers manual and auto on %s, not %q", event, matcher)}
 	}
-	return Unbuilt{fmt.Sprintf("Devin CLI does not document what matcher %q does on %s, which has no tool_name; drop it from the spec", matcher, event)}
+	return Unbuilt{Reason: fmt.Sprintf("Devin CLI does not document what matcher %q does on %s, which has no tool_name; drop it from the spec", matcher, event)}
 }
 
 // buildWindsurf writes Devin CLI's payload. --bash calls exec on the tool
@@ -105,7 +105,7 @@ func buildWindsurf(event, matcher, _ string, in Input) (Payload, error) {
 	case in.HasPrompt() && event != "UserPromptSubmit":
 		return Payload{}, inputErrorf("--prompt builds UserPromptSubmit, not %s", event)
 	case in.Edit != "":
-		return Payload{}, Unbuilt{"Devin CLI documents no tool_input for its edit, write, or apply_patch tools; pass --payload <file>"}
+		return Payload{}, Unbuilt{Reason: "Devin CLI documents no tool_input for its edit, write, or apply_patch tools; pass --payload <file>"}
 	}
 	if err := windsurfEventMatcher(event, matcher); err != nil {
 		return Payload{}, err
@@ -139,11 +139,11 @@ func buildWindsurf(event, matcher, _ string, in Input) (Payload, error) {
 		p.Trigger = "compaction"
 		doc["summary"] = nil
 	case "PreCompact", "PostCompact":
-		return Payload{}, Unbuilt{fmt.Sprintf("Devin CLI documents no payload for %s; pass --payload <file>", event)}
+		return Payload{}, Unbuilt{Reason: fmt.Sprintf("Devin CLI documents no payload for %s; pass --payload <file>", event)}
 	case "SessionStart":
-		return Payload{}, Unbuilt{"Devin CLI documents no values for SessionStart's source; pass --payload <file>"}
+		return Payload{}, Unbuilt{Reason: "Devin CLI documents no values for SessionStart's source; pass --payload <file>"}
 	case "SessionEnd":
-		return Payload{}, Unbuilt{"Devin CLI documents no values for SessionEnd's reason; pass --payload <file>"}
+		return Payload{}, Unbuilt{Reason: "Devin CLI documents no values for SessionEnd's reason; pass --payload <file>"}
 	default:
 		return Payload{}, inputErrorf("hook run builds no windsurf %s payload; pass --payload <file>", event)
 	}
@@ -272,4 +272,14 @@ func windsurfAddsContext(event string, r Result) bool {
 		return false
 	}
 	return windsurfEventOutput(event, r).AdditionalContext != ""
+}
+
+var windsurfRules = targetRules{
+	name:    "windsurf",
+	payload: payloadRules{build: buildWindsurf, raw: windsurfRawPayload},
+	runtime: runtimeRules{timeout: windsurfAssumedTimeout, argv: shArgv, decideHandler: decisionForResult(windsurfDecision), addsContext: windsurfAddsContext, notes: windsurfResultNotes},
+	native: nativeRules{
+		parseHooks: topLevelNativeHooks,
+		contract:   assumedContract{name: "Devin CLI", docs: windsurfDocs, cwdReason: "Devin CLI does not document the directory a hook command runs in", timeoutReason: "Devin CLI documents no default timeout; set timeout in the spec"},
+	},
 }

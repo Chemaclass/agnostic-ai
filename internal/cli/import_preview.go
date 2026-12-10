@@ -18,9 +18,10 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
-	"github.com/chemaclass/agnostic-ai/internal/builtins"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
 )
@@ -66,8 +67,8 @@ type importPreview struct {
 }
 
 // previewImport prints the plan of `import --dry-run --diff` for args.
-func previewImport(args []string, overwrite bool, outputs ...runOutput) error {
-	return reportImportPlan(args, nil, overwrite, true, outputs...)
+func previewImport(args []string, overwrite bool, requirements requirementOptions, outputs ...runOutput) error {
+	return reportImportPlan(args, nil, overwrite, true, requirements, outputs...)
 }
 
 // dryRunImport prints the plan of `import --dry-run` for args: one line
@@ -75,8 +76,8 @@ func previewImport(args []string, overwrite bool, outputs ...runOutput) error {
 // stages write it, ending with a count. Equivalent in shape to
 // `sync --plan`. prepare, when set, runs in the copy before the import,
 // as the scaffold of `init --from` does.
-func dryRunImport(args []string, prepare func() error, overwrite bool, outputs ...runOutput) error {
-	return reportImportPlan(args, prepare, overwrite, false, outputs...)
+func dryRunImport(args []string, prepare func(atomicfile.Writer) error, overwrite bool, requirements requirementOptions, outputs ...runOutput) error {
+	return reportImportPlan(args, prepare, overwrite, false, requirements, outputs...)
 }
 
 // reportImportPlan computes the plan of an import once and prints it in
@@ -87,8 +88,8 @@ func dryRunImport(args []string, prepare func() error, overwrite bool, outputs .
 // several still prints what the others planned, then returns the error,
 // as a real multi-source import does. Existing specs the import would replace
 // fail the preview as they fail a real run without overwrite.
-func reportImportPlan(args []string, prepare func() error, overwrite, diff bool, outputs ...runOutput) error {
-	preview, err := planImport(args, prepare, outputs...)
+func reportImportPlan(args []string, prepare func(atomicfile.Writer) error, overwrite, diff bool, requirements requirementOptions, outputs ...runOutput) error {
+	preview, err := planImport(args, prepare, requirements, outputs...)
 	preview.overwrite = overwrite
 	if prepare == nil {
 		// The command that writes this plan. `init --from` previews through
@@ -151,9 +152,9 @@ func printImportPlan(w io.Writer, p importPreview) {
 		switch {
 		case e.status() == "unchanged":
 		case e.overwrites && !p.overwrite:
-			_, _ = fmt.Fprintf(w, "  would replace %s (needs --overwrite)\n", printableArg(filepath.FromSlash(e.path)))
+			_, _ = fmt.Fprintf(w, "  would replace %s (needs --overwrite)\n", term.Printable(filepath.FromSlash(e.path)))
 		default:
-			_, _ = fmt.Fprintf(w, "  would write %s\n", printableArg(filepath.FromSlash(e.path)))
+			_, _ = fmt.Fprintf(w, "  would write %s\n", term.Printable(filepath.FromSlash(e.path)))
 		}
 	}
 	if len(blocked) > 0 {
@@ -189,36 +190,36 @@ func (p importPreview) writes() int {
 // planImportPreview runs the import in a copy of the project and
 // compares the result with the project.
 func planImportPreview(args []string) (importPreview, error) {
-	return planImport(args, nil)
+	return planImport(args, nil, requirementOptions{})
 }
 
 // planImport is planImportPreview with prepare run in the copy first.
 // The importers print as they do in a real run, which reads as a
 // finished import, so their output is held and only the lines a plan
 // needs are printed (see withPlanOutput).
-func planImport(args []string, prepare func() error, outputs ...runOutput) (importPreview, error) {
+func planImport(args []string, prepare func(atomicfile.Writer) error, requirements requirementOptions, outputs ...runOutput) (importPreview, error) {
 	var preview importPreview
-	run := func() error {
+	run := func(access importPreviewAccess) error {
 		// An import takes the project lock first, which writes the lock
 		// file and the fixed runtime entries of the root .gitignore, so a
 		// project where it cannot stops there. `init --from` takes its own
 		// in prepare.
 		if prepare == nil {
-			lock, err := acquireLedgerLock(".", "import")
+			lock, err := acquireLedgerLockWithAccess(".", "import", access.planned)
 			if err != nil {
 				return err
 			}
 			defer func() { _ = lock.Close() }()
-		} else if _, err := config.Load("."); err != nil {
+		} else if _, _, err := config.LoadWithAccess(".", access.planned); err != nil {
 			// `init --from` loads the project it made before it imports,
 			// here with the read checks on the project's files in place.
 			return fmt.Errorf("load config after init: %w", err)
 		}
-		return withPlanOutput(selectOutput(outputs), func() error { return importArgs(args) })
+		return withPlanOutput(access.run, selectOutput(outputs), requirements, func() error { return importArgsWithAccess(args, access) })
 	}
-	rec, err := runImportInCopy(run, prepare, func(project, shadow string, rec *importRecorder) error {
+	rec, err := runImportInCopy(run, prepare, func(access importPreviewAccess, rec *importRecorder) error {
 		var err error
-		preview, err = buildImportPreview(project, shadow, rec)
+		preview, err = buildImportPreview(access, rec)
 		return err
 	})
 	if preview.order == nil {
@@ -233,8 +234,9 @@ func planImport(args []string, prepare func() error, outputs ...runOutput) (impo
 // as "→ importing from claude" and "→ AGNOSTIC_AI.md seeded from
 // CLAUDE.md". Those say what an import did, and a preview did nothing.
 // Warnings and notes stay. Output it cannot hold prints as it comes.
-func withPlanOutput(output runOutput, fn func() error) error {
-	importRecording.output = output
+func withPlanOutput(run *importRun, output runOutput, requirements requirementOptions, fn func() error) error {
+	run.out = output
+	run.requirements = requirements
 	held, err := os.CreateTemp("", "agnostic-ai-import-plan-")
 	if err != nil {
 		return fn()
@@ -245,20 +247,20 @@ func withPlanOutput(output runOutput, fn func() error) error {
 		return fn()
 	}
 	defer func() { _ = heldErr.Close(); _ = os.Remove(heldErr.Name()) }()
-	stdout, stderr, log, diagnostics := os.Stdout, os.Stderr, output.out, output.err
+	stdout, stderr, log, diagnostics := os.Stdout, os.Stderr, output.Out, output.Err
 	var logBuf, diagnosticsBuf bytes.Buffer
 	os.Stdout, os.Stderr = held, heldErr
 	if log == io.Writer(stdout) {
-		output.out = held
+		output.Out = held
 	} else {
-		output.out = &logBuf
+		output.Out = &logBuf
 	}
 	if diagnostics == io.Writer(stderr) {
-		output.err = heldErr
+		output.Err = heldErr
 	} else {
-		output.err = &diagnosticsBuf
+		output.Err = &diagnosticsBuf
 	}
-	importRecording.output = output
+	run.out = output
 	runErr := func() error {
 		defer func() { os.Stdout, os.Stderr = stdout, stderr }()
 		return fn()
@@ -290,6 +292,27 @@ func writePlanLines(w io.Writer, data []byte) {
 	}
 }
 
+type importPreviewAccess struct {
+	project  string
+	shadow   string
+	planned  projectfs.Access
+	builtins *builtinLayerResolver
+	run      *importRun
+}
+
+func (a importPreviewAccess) importer() importer {
+	return importer{files: a.planned, builtins: a.builtins, run: a.run}
+}
+
+func (a importPreviewAccess) forRender() projectfs.Access {
+	if a.shadow == "" {
+		return a.planned
+	}
+	files := a.planned
+	files.Git = files.Git.WithCopy(a.shadow, a.project)
+	return files
+}
+
 // runImportInCopy copies the working directory (without .git) into a
 // temporary directory, runs the import there with every write
 // recorded, and calls inspect, when set, before the copy is removed. Running the
@@ -299,8 +322,14 @@ func writePlanLines(w io.Writer, data []byte) {
 // over an importer error, unless it is a file missing from the copy after
 // the run stopped. prepare, when set, runs in the copy first,
 // such as the scaffold `init --from` writes before it imports.
-func runImportInCopy(run func() error, prepare func() error, inspect func(project, shadow string, rec *importRecorder) error) (*importRecorder, error) {
-	rec := &importRecorder{}
+func runImportInCopy(run func(importPreviewAccess) error, prepare func(atomicfile.Writer) error, inspect func(importPreviewAccess, *importRecorder) error) (rec *importRecorder, resultErr error) {
+	rec = &importRecorder{}
+	builtinLayers := newPreviewBuiltinLayerResolver()
+	defer func() {
+		if err := builtinLayers.Close(); err != nil {
+			resultErr = errors.Join(resultErr, err)
+		}
+	}()
 	project, err := os.Getwd()
 	if err != nil {
 		return rec, fmt.Errorf("getwd: %w", err)
@@ -329,7 +358,7 @@ func runImportInCopy(run func() error, prepare func() error, inspect func(projec
 	tree := loadImportTree(project)
 	copied, err := copyImportPreviewTree(project, shadow, tree, importPreviewKeeps(project))
 	if err != nil {
-		if _, refused := errors.AsType[*config.LinkRefusal](err); refused {
+		if _, refused := errors.AsType[*projectfs.LinkRefusal](err); refused {
 			return rec, err
 		}
 		return rec, fmt.Errorf("copy project for preview: %w", err)
@@ -338,8 +367,7 @@ func runImportInCopy(run func() error, prepare func() error, inspect func(projec
 	// From here on the real command runs in the copy: no write may leave
 	// the temporary folder, whatever link it follows, and the builtins
 	// cache in the user's folder stays as it is.
-	defer atomicfile.GuardWritesOutside(previewRoot)()
-	defer builtins.LeaveCacheAlone()()
+	writer := atomicfile.NewWriter(previewRoot)
 
 	// Deferred after the cleanup above, so it runs first: the copy is
 	// left before it is removed.
@@ -361,7 +389,7 @@ func runImportInCopy(run func() error, prepare func() error, inspect func(projec
 		return rec, fmt.Errorf("copy project for preview: %w", err)
 	}
 	if prepare != nil {
-		if err := prepare(); err != nil {
+		if err := prepare(writer); err != nil {
 			return rec, err
 		}
 	}
@@ -379,46 +407,58 @@ func runImportInCopy(run func() error, prepare func() error, inspect func(projec
 	if err := copied.modes.apply(); err != nil {
 		return rec, fmt.Errorf("copy source for preview: %w", err)
 	}
-	importSourceCopies = append(slices.Clip(copies), importSourceCopy{original: project, shadow: shadow, physical: resolveImportSourceExisting(project), project: true})
-	defer func() { importSourceCopies = nil }()
+	sourceCopies := append(slices.Clip(copies), projectfs.PreviewSourceCopy{Original: project, Shadow: shadow, Physical: resolveImportSourceExisting(project), Project: true})
 	// The copy has no .git, so Git ignores nothing there, and it holds a
 	// plain file where a link leaves the project or leads into a folder
 	// it leaves out. Each read check there runs on the project's file
 	// first, so the run refuses what the real run refuses, in its words.
 	originals := map[string]string{}
-	for _, c := range importSourceCopies {
-		originals[c.shadow] = c.original
+	for _, c := range sourceCopies {
+		originals[c.Shadow] = c.Original
 	}
 	// A held copy of a linked folder stands for the project's link, so a
 	// read root there is taken at the folder the link leads to.
 	for holder, rel := range copied.held {
 		originals[holder] = filepath.Join(project, filepath.FromSlash(rel))
 	}
-	defer config.CheckLinksInOriginals(originals)()
+	sourceRoots := make([]string, 0, len(copies))
+	for _, copy := range copies {
+		sourceRoots = append(sourceRoots, copy.Shadow)
+	}
 	// The real run writes its runtime lines into the root .gitignore
 	// before it loads, so Git answers with the one the copy holds.
-	defer gitquery.ReadIgnoreFileFrom(shadow, project)()
+	var realGit *gitquery.Query
+	files := (projectfs.Access{Git: realGit.WithPlannedIgnore(shadow, project), Writer: writer}).
+		WithPreviewCopies(originals).
+		WithPreviewSourceCopies(sourceCopies).
+		WithPreviewWriteScope(shadow, sourceRoots, copied.outsideFiles)
+	access := importPreviewAccess{
+		project:  project,
+		shadow:   shadow,
+		builtins: builtinLayers,
+		planned:  files,
+		run:      &importRun{recorder: rec},
+	}
 	// The copy has no .git to ask and holds some folder links as plain
 	// folders, so the walks there leave out what they leave out in the
 	// project.
 	tree.root, tree.nested, tree.links = sandbox, copied.nested, copied.links
-	importRecording, importSandbox, importSandboxOutsideFiles, importRunTree = rec, sandbox, copied.outsideFiles, &tree
-	defer func() {
-		importRecording, importSandbox, importSandboxOutsideFiles, importRunTree = nil, "", nil, nil
-	}()
+	importRunTree = &tree
+	defer func() { importRunTree = nil }()
 
-	runErr := previewPathsInError(run())
+	im := access.importer()
+	runErr := im.previewPathsInError(run(access))
 	for i := range rec.writes {
-		rec.writes[i].path = filepath.ToSlash(importOriginalSourcePath(rec.writes[i].path))
+		rec.writes[i].path = filepath.ToSlash(im.importOriginalSourcePath(rec.writes[i].path))
 	}
 	if inspect != nil {
-		if err := inspect(project, shadow, rec); err != nil {
+		if err := inspect(access, rec); err != nil {
 			// A file the stopped run meant to write is missing from the
 			// copy: the run's own error says why, as the import's does.
 			if runErr != nil && errors.Is(err, fs.ErrNotExist) {
 				return rec, runErr
 			}
-			return rec, previewPathsInError(err)
+			return rec, im.previewPathsInError(err)
 		}
 	}
 	return rec, runErr
@@ -429,25 +469,26 @@ func runImportInCopy(run func() error, prepare func() error, inspect func(projec
 // source folder outside the project is copied on its own, so a message
 // with its absolute path would name the copy. Outside a preview it
 // returns err.
-func previewPathsInError(err error) error {
-	if err == nil || len(importSourceCopies) == 0 {
+func (im importer) previewPathsInError(err error) error {
+	if err == nil || im.files.PreviewSourceCopyCount() == 0 {
 		return err
 	}
 	if _, renamed := errors.AsType[previewPathError](err); renamed {
 		return err
 	}
 	msg := err.Error()
-	for _, c := range importSourceCopies {
-		spellings := []string{c.shadow}
-		if real, evalErr := filepath.EvalSymlinks(c.shadow); evalErr == nil && real != c.shadow {
+	for index := range im.files.PreviewSourceCopyCount() {
+		c := im.files.PreviewSourceCopyAt(index)
+		spellings := []string{c.Shadow}
+		if real, evalErr := filepath.EvalSymlinks(c.Shadow); evalErr == nil && real != c.Shadow {
 			spellings = append(spellings, real)
 		}
 		for _, shadow := range spellings {
-			msg = replacePathPrefix(msg, shadow, c.original)
+			msg = replacePathPrefix(msg, shadow, c.Original)
 			// Some messages list paths in slash form, which differs on
 			// Windows.
 			if slash := filepath.ToSlash(shadow); slash != shadow {
-				msg = replacePathPrefix(msg, slash, filepath.ToSlash(c.original))
+				msg = replacePathPrefix(msg, slash, filepath.ToSlash(c.Original))
 			}
 		}
 	}
@@ -496,7 +537,9 @@ func (e previewPathError) Unwrap() error { return e.err }
 // buildImportPreview folds the recorded writes into one entry per
 // destination. The final bytes come from the preview copy, the current
 // bytes from the project.
-func buildImportPreview(project, shadow string, rec *importRecorder) (importPreview, error) {
+func buildImportPreview(access importPreviewAccess, rec *importRecorder) (importPreview, error) {
+	im := access.importer()
+	project, shadow := access.project, access.shadow
 	preview := importPreview{order: rec.order}
 	byPath := map[string]*importPreviewEntry{}
 	proposals := map[string]map[string][]byte{} // path -> source -> last bytes
@@ -525,41 +568,42 @@ func buildImportPreview(project, shadow string, rec *importRecorder) (importPrev
 		if !filepath.IsAbs(filepath.FromSlash(path)) {
 			path = filepath.ToSlash(importPreviewProjectFile(project, filepath.FromSlash(path)))
 			sums[path] = sum
-		} else if copied, shadow, inside := importProjectSourcePath(project, filepath.FromSlash(path)); inside {
+		} else if copied, shadow, inside := im.importProjectSourcePath(project, filepath.FromSlash(path)); inside {
 			// An import through a link keys a file of the project it reaches
 			// by an absolute path, which the real run finds by its folder,
 			// and from a path it is not below, before the relative key.
 			sums[filepath.ToSlash(copied)] = sum
-			if rel, ok := pathBelow(shadow, copied); ok && !isBelow(project, filepath.FromSlash(path)) {
+			if rel, ok := filealias.PathBelow(shadow, copied); ok && !isBelow(project, filepath.FromSlash(path)) {
 				sums[filepath.ToSlash(rel)] = sum
 			}
 		}
-		if copied := importSourceCopyPath(filepath.FromSlash(path)); copied != "" {
+		if copied := im.importSourceCopyPath(filepath.FromSlash(path)); copied != "" {
 			sums[filepath.ToSlash(copied)] = sum
 		}
 	}
 	// A relative source outside the project keeps its relative path in
 	// the copy, where it names the source's copy.
-	for _, c := range importSourceCopies {
-		if !c.project {
-			specDirs = append(specDirs, specPathForms(c.shadow)...)
+	for index := range im.files.PreviewSourceCopyCount() {
+		c := im.files.PreviewSourceCopyAt(index)
+		if !c.Project {
+			specDirs = append(specDirs, specPathForms(c.Shadow)...)
 		}
 	}
 	for path, e := range byPath {
 		native := filepath.FromSlash(path)
-		after, afterErr := readRegular(importPreviewSourcePath(config.ResolveSourcePath(shadow, native)))
+		after, afterErr := im.readRegular(im.importPreviewSourcePath(config.ResolveSourcePath(shadow, native)))
 		projectFile := importPreviewProjectFile(project, native)
-		before, err := readImportPreviewBefore(project, projectFile, specDirs)
-		if _, refused := errors.AsType[*config.LinkRefusal](err); refused || (err == nil && linksOutOf(project, projectFile)) {
+		before, err := readImportPreviewBefore(project, projectFile, specDirs, access.planned)
+		if _, refused := errors.AsType[*projectfs.LinkRefusal](err); refused || (err == nil && linksOutOf(project, projectFile, access.planned)) {
 			// The import reads such a file only to compare it, as
 			// importTransaction.saveFile does.
 			e.linked = true
-			if before, err = readRegular(projectFile); config.NamesFile(err) {
-				return importPreview{}, config.ReadError(native, err)
+			if before, err = im.readRegular(projectFile); projectfs.NamesFile(err) {
+				return importPreview{}, projectfs.ReadError(native, err)
 			}
 		}
-		if errors.Is(err, config.ErrNotRegularFile) && !isNullDevice(projectFile) {
-			return importPreview{}, config.ReadError(native, config.ErrNotRegularFile)
+		if errors.Is(err, projectfs.ErrNotRegularFile) && !isNullDevice(projectFile) {
+			return importPreview{}, projectfs.ReadError(native, projectfs.ErrNotRegularFile)
 		}
 		if afterErr != nil {
 			// The copy holds a link to a pipe, socket or device as a link
@@ -582,7 +626,7 @@ func buildImportPreview(project, shadow string, rec *importRecorder) (importPrev
 		}
 		e.conflict = distinctProposals(proposals[path]) > 1
 		e.holders = importContentHolders(e.sources, proposals[path], e.after)
-		e.overwrites = replacesSpec(e, specDirs, sums)
+		e.overwrites = im.replacesSpec(e, specDirs, sums)
 		preview.entries = append(preview.entries, *e)
 	}
 	sort.Slice(preview.entries, func(i, j int) bool {
@@ -593,7 +637,7 @@ func buildImportPreview(project, shadow string, rec *importRecorder) (importPrev
 
 // linksOutOf reports whether file, a path inside project, leads through
 // a link to a place outside project or to a file Git ignores.
-func linksOutOf(project, file string) bool {
+func linksOutOf(project, file string, files projectfs.Access) bool {
 	abs, err := filepath.Abs(file)
 	if err != nil {
 		return false
@@ -602,7 +646,7 @@ func linksOutOf(project, file string) bool {
 	if err != nil {
 		return false
 	}
-	if _, inside := pathBelow(projectAbs, abs); !inside {
+	if _, inside := filealias.PathBelow(projectAbs, abs); !inside {
 		return false
 	}
 	real, err := filepath.EvalSymlinks(abs)
@@ -613,12 +657,12 @@ func linksOutOf(project, file string) bool {
 	if err != nil {
 		return false
 	}
-	realRel, inside := pathBelow(realProject, real)
+	realRel, inside := filealias.PathBelow(realProject, real)
 	if !inside {
 		return true
 	}
-	rel, _ := pathBelow(projectAbs, abs)
-	return realRel != rel && config.CheckIgnoredInclude(file) != nil
+	rel, _ := filealias.PathBelow(projectAbs, abs)
+	return realRel != rel && files.CheckIgnoredInclude(file) != nil
 }
 
 // readImportPreviewBefore reads the current bytes of the destination
@@ -627,7 +671,7 @@ func linksOutOf(project, file string) bool {
 // as sync refuses it and a real import refuses to write through it: the
 // copy may hold it as a plain file, as when a spec folder links to
 // another folder of the project, so only this read sees the link.
-func readImportPreviewBefore(project, file string, specDirs []string) ([]byte, error) {
+func readImportPreviewBefore(project, file string, specDirs []string, files projectfs.Access) ([]byte, error) {
 	if !inSpecDir(file, specDirs) {
 		return os.ReadFile(file)
 	}
@@ -637,7 +681,7 @@ func readImportPreviewBefore(project, file string, specDirs []string) ([]byte, e
 			roots = append(roots, dir)
 		}
 	}
-	return config.ReadLinkedFile(file, roots...)
+	return files.ReadLinkedFile(file, roots...)
 }
 
 func importContentHolders(sources []string, proposals map[string][]byte, content []byte) []string {
@@ -693,7 +737,7 @@ func printImportPreview(w io.Writer, p importPreview) {
 			// A real run stops on this one instead of changing it.
 			status = "replace"
 		}
-		_, _ = fmt.Fprintf(w, "  %-9s %s  (%s)\n", status, printableArg(e.path), strings.Join(e.sources, ", "))
+		_, _ = fmt.Fprintf(w, "  %-9s %s  (%s)\n", status, term.Printable(e.path), strings.Join(e.sources, ", "))
 	}
 	for _, e := range p.entries {
 		if !e.conflict {
@@ -701,7 +745,7 @@ func printImportPreview(w io.Writer, p importPreview) {
 		}
 		conflicts++
 		_, _ = fmt.Fprintf(w, "  ! conflict %s: %s propose different content; %s (last) is kept\n",
-			printableArg(e.path), strings.Join(e.sources, ", "), e.winner)
+			term.Printable(e.path), strings.Join(e.sources, ", "), e.winner)
 	}
 	if p.overwrite {
 		printImportOverwrites(w, p.overwrites())
@@ -725,7 +769,7 @@ func printImportPreview(w io.Writer, p importPreview) {
 // importPreviewDiff renders one destination's change. Binary content
 // gets a size line instead of a diff.
 func importPreviewDiff(e importPreviewEntry) string {
-	name := printableArg(e.path)
+	name := term.Printable(e.path)
 	if !e.linked && (isBinary(e.before) || isBinary(e.after)) {
 		return fmt.Sprintf("binary %s: %d -> %d bytes\n", name, len(e.before), len(e.after))
 	}
@@ -833,7 +877,7 @@ func (m *previewModes) apply() error {
 
 // copyImportPreviewTree keeps linked directories in the same shadow tree.
 func copyImportPreviewTree(src, dst string, tree importTree, keep previewKeep) (previewCopy, error) {
-	root, err := resolveImportSource(src)
+	root, err := config.ResolveSourceAlias(src)
 	if err != nil {
 		return previewCopy{}, fmt.Errorf("%s: %w", src, err)
 	}
@@ -880,9 +924,9 @@ func importPreviewKeeps(project string) previewKeep {
 			return ""
 		}
 		if filepath.IsAbs(p) {
-			rel, inside := pathBelow(projectAbs, p)
+			rel, inside := filealias.PathBelow(projectAbs, p)
 			if !inside {
-				rel, inside = pathBelow(resolveImportSourceExisting(projectAbs), resolveImportSourceExisting(p))
+				rel, inside = filealias.PathBelow(resolveImportSourceExisting(projectAbs), resolveImportSourceExisting(p))
 			}
 			if !inside {
 				return ""
@@ -981,7 +1025,7 @@ func ruleScopeDirs(project string, cfg *config.Config) []string {
 			if !d.Type().IsRegular() || !strings.HasSuffix(d.Name(), ".md") {
 				return nil
 			}
-			data, err := config.ReadRegularFile(path, 1<<20)
+			data, err := projectfs.ReadRegularFile(path, 1<<20)
 			if err != nil {
 				return nil //nolint:nilerr // an unreadable rule names no scope
 			}
@@ -1157,7 +1201,7 @@ func newImportSourceAlias(parent, target string) (string, error) {
 func (dirs previewDirectoryCopies) shadow(path string) (string, bool) {
 	for root := path; ; root = filepath.Dir(root) {
 		if copied, ok := dirs[root]; ok {
-			rel, inside := pathBelow(root, path)
+			rel, inside := filealias.PathBelow(root, path)
 			return filepath.Join(copied, rel), inside
 		}
 		if filepath.Dir(root) == root {
@@ -1557,7 +1601,7 @@ func (c previewCopier) noteOutside(target string) {
 
 // copySymlink rebases links into the shadow tree and shares copied directories.
 func (c previewCopier) copySymlink(link, target string, original fs.FileInfo) error {
-	resolved, err := resolveImportSource(link)
+	resolved, err := config.ResolveSourceAlias(link)
 	if err != nil {
 		return c.copyDanglingLink(link, target)
 	}
@@ -1571,8 +1615,8 @@ func (c previewCopier) copySymlink(link, target string, original fs.FileInfo) er
 		}
 		return fmt.Errorf("%s: %w", link, err)
 	}
-	inside, err := filepath.Rel(c.root, resolved)
-	outside := err != nil || inside == ".." || strings.HasPrefix(inside, ".."+string(filepath.Separator))
+	inside, below := filealias.PathBelow(c.root, resolved)
+	outside := !below
 	if !outside && !c.targetLeftOut(filepath.ToSlash(inside), info.IsDir()) {
 		shadowTarget := filepath.Join(c.dstRoot, inside)
 		if info.IsDir() {
@@ -1677,7 +1721,7 @@ func (c previewCopier) copyDanglingLink(link, target string) error {
 		raw = into
 	} else if filepath.IsAbs(raw) {
 		return c.linkToNothing(link, target)
-	} else if _, inside := pathBelow(c.dstRoot, filepath.Join(filepath.Dir(target), raw)); !inside {
+	} else if _, inside := filealias.PathBelow(c.dstRoot, filepath.Join(filepath.Dir(target), raw)); !inside {
 		return c.linkToNothing(link, target)
 	}
 	if err := os.Symlink(raw, target); err != nil {
@@ -1699,7 +1743,7 @@ func (c previewCopier) danglingEndInCopy(link, target string) (string, bool) {
 	if real, err := filepath.EvalSymlinks(root); err == nil {
 		root = real
 	}
-	rel, inside := pathBelow(root, end)
+	rel, inside := filealias.PathBelow(root, end)
 	if !inside || rel == "." {
 		return "", false
 	}
@@ -1735,7 +1779,7 @@ func (c previewCopier) linkToNothingIn(missing, from, target string) error {
 // waitsOnOpen reports whether a file of mode is a pipe, a socket or a
 // device: opening a pipe waits for a writer, a socket does not open, and
 // a device such as /dev/zero reads without end. The copy holds none of
-// them, as config.ReadLinkedFile reads none. A Windows reparse point
+// them, as projectfs.ReadLinkedFile reads none. A Windows reparse point
 // that is no link reports as irregular, yet it reads, so only these
 // kinds count.
 func waitsOnOpen(mode fs.FileMode) bool {
@@ -1822,7 +1866,7 @@ func removeImportPreviewDir(dir string) {
 
 func (c previewCopier) excludes(path string) bool {
 	return slices.ContainsFunc(c.excluded, func(base string) bool {
-		_, inside := pathBelow(base, path)
+		_, inside := filealias.PathBelow(base, path)
 		return inside
 	})
 }
@@ -1870,13 +1914,13 @@ const previewLinkedFoldersDir = ".agnostic-ai-preview-linked-folders"
 // project. The copy
 // holds such a link as a link to a copy of its folder, which the run may
 // write. Any other folder link leads to the folder itself, which no
-// write in the copy may reach (see atomicfile.GuardWritesOutside).
+// write in the copy may reach (see atomicfile.NewWriter).
 func (c previewCopier) writtenThrough(rel, resolved string) bool {
 	for _, source := range c.keep.outsideSources {
-		if _, in := pathBelow(source, resolved); in {
+		if _, in := filealias.PathBelow(source, resolved); in {
 			return true
 		}
-		if _, in := pathBelow(resolved, source); in {
+		if _, in := filealias.PathBelow(resolved, source); in {
 			return true
 		}
 	}

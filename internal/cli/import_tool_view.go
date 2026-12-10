@@ -14,13 +14,15 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
-	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 // importViewGuard remembers each file an import run writes as it was
 // before the run, with the sources that wrote it.
 type importViewGuard struct {
+	access       projectfs.Access
+	run          *importRun
 	source       string
 	files        map[string]*importViewFile
 	appliedPacks *importAppliedPacks
@@ -47,7 +49,7 @@ func (f *importViewFile) currentInfo(path string) os.FileInfo {
 }
 
 // importView is the active guard, or nil outside an import run.
-// Sequential use only, like importSandbox.
+// Sequential use only.
 var importView *importViewGuard
 
 // importDrops maps each spec the last import run rewrote, by
@@ -66,6 +68,7 @@ func (g *importViewGuard) note(path string) {
 	if g == nil {
 		return
 	}
+	im := importer{files: g.access}
 	path = filepath.Clean(path)
 	f, ok := g.files[path]
 	if !ok {
@@ -78,7 +81,7 @@ func (g *importViewGuard) note(path string) {
 		}
 		if f == nil {
 			f = &importViewFile{info: info}
-			if data, err := readRegular(path); err == nil {
+			if data, err := im.readRegular(path); err == nil {
 				f.before, f.existed = data, true
 			}
 		}
@@ -89,28 +92,32 @@ func (g *importViewGuard) note(path string) {
 	}
 }
 
-// withImportViewGuard runs fn, then settles each existing spec the run
+// withImportViewGuardAccess runs fn, then settles each existing spec the run
 // rewrote. When the tool files the spec gives each importing tool still
 // hold what the last sync wrote there, nobody edited them, so the spec
 // goes back byte for byte: it keeps what only other tools read, such as
 // ::target blocks, workspaces, comments, and a format an older release
 // wrote. When one was edited, the edit stays, and keys the tool never
 // shows and comments go back into it (see carryBack).
-func withImportViewGuard(root string, fn func() error) error {
+func withImportViewGuardAccess(root string, access importPreviewAccess, fn func() error) error {
 	appliedPacks, err := openImportAppliedPacks(root)
 	if err != nil {
 		return err
 	}
 	defer appliedPacks.close()
+	if appliedPacks != nil {
+		im := access.importer()
+		appliedPacks.out = im.output()
+	}
 	prior := importView
-	guard := &importViewGuard{files: map[string]*importViewFile{}, appliedPacks: appliedPacks}
+	guard := &importViewGuard{access: access.planned, run: access.run, files: map[string]*importViewFile{}, appliedPacks: appliedPacks}
 	importView = guard
 	importDrops = map[string][]string{}
 	runErr := func() error {
 		defer func() { importView = prior }()
 		return fn()
 	}()
-	settleErr := guard.settle(root)
+	settleErr := guard.settle(root, access)
 	if guard.nextSteps != nil {
 		guard.nextSteps()
 	}
@@ -121,32 +128,34 @@ func withImportViewGuard(root string, fn func() error) error {
 // project show otherwise, a spec counts as losing every ::target block,
 // key, and comment the run left out, so a project that does not load,
 // or a tool file sync never recorded, stops the import instead.
-func (g *importViewGuard) settle(root string) error {
-	paths := g.rewrittenSpecs(root)
+func (g *importViewGuard) settle(root string, access importPreviewAccess) error {
+	im := access.importer()
+	paths := g.rewrittenSpecs(root, access.planned)
 	if len(paths) == 0 {
 		return nil
 	}
 	nows := map[string][]byte{}
 	for _, path := range paths {
-		now, err := readRegular(path)
+		now, err := im.readRegular(path)
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}
 		nows[path] = now
 		before := g.files[path].before
-		setImportDrops(path, carriedLosses(path, before, now, missingKeys(path, before, now), nil))
+		im.setImportDrops(path, carriedLosses(path, before, now, missingKeys(path, before, now), nil))
 	}
-	cfg, after, err := loadImportProject(root)
+	cfg, after, err := loadImportProject(root, access)
 	if err != nil {
 		return nil
 	}
 	// A preview copy has no .git, and the renders below ask Git whether a
 	// tool file is tracked or ignored. They get the project's answers, so
 	// the preview keeps the specs the real run keeps.
-	defer importPreviewGit()()
-	state := readStateFile(root)
+	files := access.forRender()
+	after = keepLocalOutOfCommittedWithAccess(cfg, after, files)
+	state := readStateFileWithAccess(root, access.planned)
 	defer holdPriorState(root, state)()
-	v := &importToolView{cfg: cfg, mcpRoot: importProjectFilesRoot(root), after: after, sums: state.OutputSums, specSums: state.SpecFileSums, entries: entryIndex(after)}
+	v := &importToolView{cfg: cfg, files: files, mcpRoot: im.importProjectFilesRoot(root), after: after, sums: state.OutputSums, specSums: state.SpecFileSums, entries: entryIndex(after)}
 	type candidate struct {
 		path  string
 		tools []adapters.Adapter
@@ -178,14 +187,14 @@ func (g *importViewGuard) settle(root string) error {
 	v.before = withEntries(after, olds)
 	for _, path := range overlays {
 		if v.toolsUnedited(importingTools(g.files[path].sources)) {
-			restored, err := withoutOverlayCredentials(path, withoutGrantedRoots(path, g.files[path].before, importSyncRoots(root), root), root)
+			restored, err := im.withoutOverlayCredentials(path, withoutGrantedRoots(path, g.files[path].before, importSyncRoots(root), root), root)
 			if err != nil {
 				return err
 			}
 			if err := g.rewrite(path, restored); err != nil {
 				return err
 			}
-			setImportDrops(path, nil)
+			im.setImportDrops(path, nil)
 		}
 	}
 	// A spec is kept when every file its old bytes gave each tool that
@@ -228,60 +237,33 @@ func (g *importViewGuard) settle(root string) error {
 			if err := g.rewrite(c.path, g.files[c.path].before); err != nil {
 				return err
 			}
-			setImportDrops(c.path, nil)
+			im.setImportDrops(c.path, nil)
 			continue
 		}
 		lost, err := g.carryBack(v, c.path, c.tools, c.old, nows[c.path])
 		if err != nil {
 			return err
 		}
-		setImportDrops(c.path, lost)
+		im.setImportDrops(c.path, lost)
 	}
 	return nil
-}
-
-// importPreviewGit points Git questions about a preview copy at the
-// project it copies, until the returned func runs. It does nothing in a
-// real import.
-func importPreviewGit() (clear func()) {
-	if importSandbox != "" {
-		for _, c := range importSourceCopies {
-			if c.project {
-				return gitquery.UseCopy(c.shadow, c.original)
-			}
-		}
-	}
-	return func() {}
 }
 
 // rewrite writes data to path as a merge by each source that wrote it in
 // the run, so the import records and the stop check name only those
 // sources and a merge stays one.
 func (g *importViewGuard) rewrite(path string, data []byte) error {
+	im := (importer{files: g.access, run: g.run}).merging()
 	info, err := os.Stat(path)
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
-	return withImportMerge(func() error {
-		for _, s := range g.files[path].sources {
-			if err := writeImportAs(s, path, data, info.Mode().Perm()); err != nil {
-				return err
-			}
+	for _, source := range g.files[path].sources {
+		if err := im.writeImportAs(source, path, data, info.Mode().Perm()); err != nil {
+			return err
 		}
-		return nil
-	})
-}
-
-// writeImportAs writes through importWriteFile with source recorded as
-// the writer.
-func writeImportAs(source, path string, data []byte, mode os.FileMode) error {
-	if importRecording == nil {
-		return importWriteFile(path, data, mode)
 	}
-	order := importRecording.order
-	importRecording.order = append(slices.Clone(order), source)
-	defer func() { importRecording.order = order }()
-	return importWriteFile(path, data, mode)
+	return nil
 }
 
 // carryBack puts into the run's bytes at path what the old spec holds
@@ -606,14 +588,15 @@ func copyComments(to, from *yaml.Node) bool {
 }
 
 // rewrittenSpecs lists existing spec files changed by the run, except AGNOSTIC_AI.md.
-func (g *importViewGuard) rewrittenSpecs(root string) []string {
-	specDirs := importViewSpecDirs(root)
+func (g *importViewGuard) rewrittenSpecs(root string, files projectfs.Access) []string {
+	im := importer{files: files}
+	specDirs := importViewSpecDirs(root, files)
 	var paths []string
 	for path, f := range g.files {
 		if !f.existed || specPathKey(path) == agnosticMainFile || !inSpecDir(path, specDirs) {
 			continue
 		}
-		if now, err := readRegular(path); err == nil && !bytes.Equal(now, f.before) {
+		if now, err := im.readRegular(path); err == nil && !bytes.Equal(now, f.before) {
 			paths = append(paths, path)
 		}
 	}
@@ -623,8 +606,8 @@ func (g *importViewGuard) rewrittenSpecs(root string) []string {
 
 // setImportDrops records what the run's bytes at path lose, keyed as
 // replacesSpec looks it up, also in a preview of an outside source.
-func setImportDrops(path string, lost []string) {
-	key := specPathKey(importOriginalSourcePath(path))
+func (im importer) setImportDrops(path string, lost []string) {
+	key := specPathKey(im.importOriginalSourcePath(path))
 	if len(lost) == 0 {
 		delete(importDrops, key)
 		return
@@ -634,29 +617,33 @@ func setImportDrops(path string, lost []string) {
 
 // loadImportProject loads the project as the running import sees it: a
 // preview reads source directories outside the project from their copies.
-func loadImportProject(root string) (*config.Config, spec.Bundle, error) {
-	if len(importSourceCopies) == 0 {
-		return loadProject(root, importRunOutput())
+func loadImportProject(root string, access importPreviewAccess) (*config.Config, spec.Bundle, error) {
+	im := access.importer()
+	files := im.files
+	if files.Git == nil && access.builtins == nil {
+		return loadProjectWithRequirements(root, im.requirements(), im.output())
 	}
-	return loadProjectWithLoader(root, func(layers []spec.Layer) (spec.Bundle, error) {
+	out := im.output()
+	return loadProjectWarningWithAccess(root, func(layers []spec.Layer) (spec.Bundle, error) {
 		for i, layer := range layers {
 			if layer.Name == layerNameProject {
-				layers[i].Sources = importMappedSources(root, layer.Sources)
+				layers[i].Sources = im.importMappedSources(root, layer.Sources)
 			}
 		}
-		return spec.LoadLayered(layers)
-	}, importRunOutput())
+		return spec.LoadLayeredWithAccess(layers, files)
+	}, out.Err, im.requirements(), out, files, access.builtins)
 }
 
 // importViewSpecDirs lists the spec directories the running import
 // writes, a preview's copies of outside source directories included.
-func importViewSpecDirs(root string) []string {
-	dirs := importSpecDirs(root)
-	cfg, err := config.Load(root)
+func importViewSpecDirs(root string, files projectfs.Access) []string {
+	im := importer{files: files}
+	dirs := importSpecDirsWithAccess(root, files)
+	cfg, _, err := config.LoadWithAccess(root, files)
 	if err != nil {
 		return dirs
 	}
-	for _, d := range sourceDirsByKind(importMappedSources(root, cfg.Sources)) {
+	for _, d := range sourceDirsByKind(im.importMappedSources(root, cfg.Sources)) {
 		if d == "" {
 			continue
 		}
@@ -672,6 +659,7 @@ func importViewSpecDirs(root string) []string {
 // importToolView answers, from the ledger the last sync wrote, whether a
 // tool's files still hold what sync put there.
 type importToolView struct {
+	files    projectfs.Access
 	cfg      *config.Config
 	mcpRoot  string
 	after    spec.Bundle
@@ -714,7 +702,8 @@ func (v *importToolView) entryAt(path string) (spec.Entry, bool) {
 // syncedAsIs reports whether the last sync rendered the spec's old bytes
 // for every tool that wrote it, so the tools' files came from them.
 func (v *importToolView) syncedAsIs(path string, f *importViewFile) bool {
-	rec, _, ok := specSumOf(v.specSums, importOriginalSourcePath(path))
+	im := importer{files: v.files}
+	rec, _, ok := specSumOf(v.specSums, im.importOriginalSourcePath(path))
 	if !ok || rec.By != specSumBySync || rec.Sum != sha256Hex(f.before) {
 		return false
 	}
@@ -827,6 +816,7 @@ func (v *importToolView) toolsUnedited(tools []adapters.Adapter) bool {
 // records for it, with at least one recorded. With all set, a path the
 // ledger lacks fails.
 func (v *importToolView) recorded(paths []string, all bool) bool {
+	im := importer{files: v.files}
 	matched := 0
 	for _, p := range paths {
 		sum, ok := v.sums[p]
@@ -836,7 +826,7 @@ func (v *importToolView) recorded(paths []string, all bool) bool {
 			}
 			continue
 		}
-		data, err := readRegular(filepath.FromSlash(p))
+		data, err := im.readRegular(filepath.FromSlash(p))
 		if err != nil || adapters.ContentSum(string(data)) != sum {
 			return false
 		}
@@ -898,7 +888,9 @@ func (v *importToolView) render(a adapters.Adapter, b spec.Bundle) (map[string]s
 	if issues := b.ResolveMCPCommandCandidates(v.mcpRoot); len(issues) > 0 {
 		return nil, fmt.Errorf("%s: %s", issues[0].Path, issues[0].Message)
 	}
-	captured, err := captureAdapterFiles(adapters.NewPredictingSession(), a, b, v.cfg)
+	sess := newProjectPredictingSession()
+	sess.SetProjectFileAccess(v.files)
+	captured, err := captureAdapterFiles(sess, a, b.WithSharedOnlyKindsFrom(v.after), v.cfg)
 	if err != nil {
 		return nil, err
 	}

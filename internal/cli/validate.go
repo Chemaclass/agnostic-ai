@@ -45,7 +45,7 @@ func newValidateCmd() *cobra.Command {
 			if err := checkValidateJSONFlags(cmd, asJSON); err != nil {
 				return err
 			}
-			scope, err := loadCheckScope(userLevel, outputFor(cmd))
+			scope, err := loadCheckScopeWithRequirements(userLevel, requirementsFor(cmd), outputFor(cmd))
 			if err != nil {
 				return err
 			}
@@ -109,12 +109,12 @@ func scopeValidationIssues(scope checkScope, outputs ...runOutput) []validationI
 			scopeIssues = append(scopeIssues, validationIssue{Path: config.ConfigFileName, Field: "rules-file", Message: conflict})
 		}
 		cfg := scope.cfg.WithAdditionalTargets(scope.targets...)
-		entryFiles, _ := renderEntryPointFiles(cfg, b, cfg.Targets, "")
+		entryFiles, _ := renderEntryPointFiles(cfg, b, cfg.Targets, "", adapters.DiscardNotes)
 		var owners map[string][]string
 		// Only a filesystem where case does not count stores two such
 		// spellings as one file, so a case-sensitive one skips the render.
 		if caseInsensitiveFS(".") {
-			owners = renderedOwners(cfg, newTargetRenders(cfg, b), cfg.Targets)
+			owners = renderedOwners(cfg, newTargetRenders(cfg, b, adapters.DiscardNotes), cfg.Targets)
 		}
 		if err := outputPathCollisions(".", cfg, owners, entryFiles, nil); err != nil {
 			scopeIssues = append(scopeIssues, validationIssue{Path: config.ConfigFileName, Field: "outputs", Message: err.Error()})
@@ -217,7 +217,7 @@ func issuesError(issues []validationIssue) error {
 // reportLoaded prints how many specs validate read, and the verdict when
 // none has an issue, so a clean run is one line. --quiet drops the line.
 func reportLoaded(cmd *cobra.Command, specs int, clean bool) {
-	if outputFor(cmd).verbosity < levelDefault {
+	if outputFor(cmd).Verbosity < levelDefault {
 		return
 	}
 	verdict := ""
@@ -236,17 +236,17 @@ func reportIssues(cmd *cobra.Command, issues []validationIssue) {
 	cmd.Printf("%d issue%s found:\n", len(issues), plural(len(issues)))
 	for _, i := range issues {
 		if i.Code != "" {
-			cmd.Printf("    %s %s: %s\n", i.Code, printableArg(i.Path), term.PrintableLines(i.Message))
+			cmd.Printf("    %s %s: %s\n", i.Code, term.Printable(i.Path), term.PrintableLines(i.Message))
 			continue
 		}
-		cmd.Printf("    %s: %s\n", printableArg(i.Path), term.PrintableLines(i.Message))
+		cmd.Printf("    %s: %s\n", term.Printable(i.Path), term.PrintableLines(i.Message))
 	}
 }
 
 // warnShadowedSpecs prints one warning per spec a same-layer peer replaced.
 func warnShadowedSpecs(w io.Writer, b spec.Bundle) {
 	for _, issue := range shadowedSpecIssues(b) {
-		_, _ = fmt.Fprintf(w, "warning: %s: %s\n", printableArg(issue.Path), term.PrintableLines(issue.Message))
+		_, _ = fmt.Fprintf(w, "warning: %s: %s\n", term.Printable(issue.Path), term.PrintableLines(issue.Message))
 	}
 }
 
@@ -280,10 +280,10 @@ func shadowedSpecMessage(e spec.Entry) string {
 func reportNotes(cmd *cobra.Command, notes []validationIssue) {
 	for _, n := range notes {
 		if n.Code != "" {
-			cmd.PrintErrf("note: %s %s: %s\n", n.Code, printableArg(n.Path), term.PrintableLines(n.Message))
+			cmd.PrintErrf("note: %s %s: %s\n", n.Code, term.Printable(n.Path), term.PrintableLines(n.Message))
 			continue
 		}
-		cmd.PrintErrf("note: %s: %s\n", printableArg(n.Path), term.PrintableLines(n.Message))
+		cmd.PrintErrf("note: %s: %s\n", term.Printable(n.Path), term.PrintableLines(n.Message))
 	}
 }
 
@@ -372,7 +372,7 @@ const hookEventsFullList = "rerun with -v for the full list"
 // readable line it names the first few and how to see the rest, which
 // --verbose prints in full.
 func supportedEventsHint(events []string, outputs ...runOutput) string {
-	if len(events) <= hookEventsShown || selectOutput(outputs).verbosity >= levelVerbose {
+	if len(events) <= hookEventsShown || selectOutput(outputs).Verbosity >= levelVerbose {
 		return commaList(events)
 	}
 	return fmt.Sprintf("%s, +%d more (%s); or use on: for a portable event",
@@ -455,7 +455,7 @@ func syncRejections(scope checkScope) map[kindName][]string {
 		if !builtin {
 			continue
 		}
-		handed, err := adapters.HandedBundle(a, scope.bundle, scope.cfg)
+		handed, err := adapters.HandedBundle(a, scope.bundle, scope.cfg, projectLedger{})
 		if err != nil {
 			// sync fails on this target anyway; judge what it scoped.
 			handed = scope.bundle.For(target)

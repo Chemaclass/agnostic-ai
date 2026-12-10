@@ -9,7 +9,11 @@ import (
 )
 
 func readCodebuddyMCPMap(path string) (map[string]any, error) {
-	data, err := readRegular(path)
+	return importer{}.readCodebuddyMCPMap(path)
+}
+
+func (im importer) readCodebuddyMCPMap(path string) (map[string]any, error) {
+	data, err := im.readRegular(path)
 	if os.IsNotExist(err) {
 		return nil, nil
 	}

@@ -108,7 +108,7 @@ verify.command and any other error exit 1.
 			return validateVerifyRecording(record, evaluation, overwrite)
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, b, err := loadProject(".", outputFor(cmd))
+			cfg, b, err := loadProjectFor(cmd, ".")
 			if err != nil {
 				return err
 			}
@@ -132,7 +132,7 @@ verify.command and any other error exit 1.
 				return false
 			})
 			entryPointTargets := configuredEntryPointConsumers(cfg, effective)
-			reports, err := collectDriftWithLedger(effective, entryPointTargets, "", readLedger("."), outputFor(cmd))
+			reports, err := collectDriftWithLedgerOptions(effective, entryPointTargets, "", readLedger("."), driftOptions{requirements: requirementsFor(cmd)}, outputFor(cmd))
 			if err != nil {
 				return err
 			}
@@ -347,7 +347,7 @@ func discoverCLIIdentity(target string) *verifyCLIIdentity {
 
 func captureVerifyFiles(cfg *config.Config, b spec.Bundle, target string, adapter adapters.Adapter) ([]adapters.CapturedFile, error) {
 	// The drift check already reported adapter warnings for this target.
-	sess := adapters.NewPredictingSession()
+	sess := newProjectPredictingSession()
 	files, err := captureAdapterFiles(sess, adapter, b, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("verify %s: %w", target, err)
@@ -358,7 +358,7 @@ func captureVerifyFiles(cfg *config.Config, b spec.Bundle, target string, adapte
 		return nil, err
 	}
 	entryPointTargets := configuredEntryPointConsumers(cfg, []string{target})
-	entryPoints, err := renderEntryPointFiles(cfg, b, entryPointTargets, header.Strip(string(agnosticBody)))
+	entryPoints, err := renderEntryPointFiles(cfg, b, entryPointTargets, header.Strip(string(agnosticBody)), adapters.DiscardNotes)
 	if err != nil {
 		return nil, err
 	}

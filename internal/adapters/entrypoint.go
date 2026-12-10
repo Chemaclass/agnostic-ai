@@ -7,6 +7,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/junie"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -48,36 +49,11 @@ func EntryPointReaders(cfg *config.Config, target string) []string {
 func ConventionalEntryPointPaths() []string {
 	paths := make(map[string]struct{})
 	for target := range registry {
-		if path := defaultEntryPointPathFor(target); path != "" {
+		if path := emit.DefaultEntryPointPathFor(target); path != "" {
 			paths[path] = struct{}{}
 		}
 	}
 	return slices.Sorted(maps.Keys(paths))
-}
-
-func init() {
-	emit.RulesFileSupportFor = rulesFileSupportFor
-	emit.InlineRulesFor = inlineRulesFor
-	emit.LoadsEntryPointRulesFor = loadsEntryPointRules
-	emit.RulesImportDirFor = rulesImportDirFor
-	emit.FileImportSupportFor = fileImportSupportFor
-	emit.PathRuleEntryPointFor = pathRuleEntryPointFor
-	emit.DefaultEntryPointPathFor = defaultEntryPointPathFor
-}
-
-func defaultEntryPointPathFor(target string) string {
-	adapter, _ := Get(target)
-	declaration, ok := adapter.(interface{ DefaultEntryPointPath() string })
-	if !ok {
-		return ""
-	}
-	return declaration.DefaultEntryPointPath()
-}
-
-func rulesFileSupportFor(target string) (writes, builtin bool) {
-	adapter, builtin := Get(target)
-	writer, ok := adapter.(interface{ WritesRulesFile() bool })
-	return ok && writer.WritesRulesFile(), builtin
 }
 
 // WritesRulesFile reports whether target's adapter writes
@@ -146,14 +122,6 @@ type TargetArtifacts = emit.TargetArtifacts
 // tests) outside the internal emit tree can detect the appendix block.
 const OverviewStartMarker = emit.OverviewStartMarker
 
-// nativeOverviewer is the optional interface an adapter implements to
-// describe where its generated artifacts live for a given config. The
-// sync layer renders the result into the target-overview appendix of
-// the adapter's entry-point file when sync.target-overview is enabled.
-type nativeOverviewer interface {
-	NativeArtifacts(cfg *config.Config) []NativeArtifact
-}
-
 // NativeArtifactsFor returns the native artifacts the named target
 // declares, nil when the adapter does not implement nativeOverviewer.
 // Lookup is in-tree only: external adapters have no native-artifacts
@@ -171,14 +139,6 @@ func NativeArtifactsFor(name string, cfg *config.Config) []NativeArtifact {
 	return o.NativeArtifacts(cfg)
 }
 
-// alwaysOnRuler is the optional interface an adapter implements when it
-// writes rules to files its tool loads by itself. AlwaysOnRule reports
-// whether the tool loads rule r in every session, before any file
-// matches, and comes from the code that renders the rule's activation.
-type alwaysOnRuler interface {
-	AlwaysOnRule(r spec.Entry) bool
-}
-
 // AlwaysOnRule reports whether the named target loads rule r from its
 // own rule files in every session. It is false for a target that
 // writes no rule files of its own, such as one that only inlines rules
@@ -186,22 +146,6 @@ type alwaysOnRuler interface {
 func AlwaysOnRule(name string, r spec.Entry) bool {
 	a, ok := registry[name].(alwaysOnRuler)
 	return ok && a.AlwaysOnRule(r)
-}
-
-// gitignoreHinter is the optional interface an adapter implements to
-// declare local artifacts the tool creates but agnostic-ai never emits
-// (e.g. a memory store, a per-user local settings file). The sync layer
-// folds the result into the managed `.gitignore` block so those paths
-// stay ignored without hand maintenance.
-type gitignoreHinter interface {
-	GitignoreHints(cfg *config.Config) []string
-}
-
-// specRefuser is the optional interface an adapter implements when its
-// Emit refuses some specs or settings before writing anything. Lint calls
-// it, so the refusal shows before sync stops for every target.
-type specRefuser interface {
-	RefuseSpecs(b spec.Bundle, cfg *config.Config) error
 }
 
 // Refusal is the error RefuseSpecs returns, naming the refused spec.
@@ -215,7 +159,7 @@ func RefuseSpecs(name string, b spec.Bundle, cfg *config.Config) error {
 		return nil
 	}
 	// A bundle sync cannot prepare fails there with its own error first.
-	own, err := targetSkills(b.For(name), cfg, name, emit.DiscardNotes)
+	own, err := targetSkills(b.For(name), cfg, name, emit.DiscardNotes, projectfs.Access{})
 	if err != nil {
 		return nil
 	}
@@ -227,12 +171,12 @@ func RefuseSpecs(name string, b spec.Bundle, cfg *config.Config) error {
 }
 
 // targetSkills adds the agents and commands target writes as skills.
-func targetSkills(b spec.Bundle, cfg *config.Config, target string, n *emit.Notes) (spec.Bundle, error) {
+func targetSkills(b spec.Bundle, cfg *config.Config, target string, n *emit.Notes, files projectfs.Access) (spec.Bundle, error) {
 	own, err := withAgentsAsSkills(FlatCommandNames(b, target), cfg, target, n)
 	if err != nil {
 		return spec.Bundle{}, err
 	}
-	return withCommandsAsSkills(own, cfg, target, n), nil
+	return withCommandsAsSkills(own, cfg, target, n, files), nil
 }
 
 // GitignoreHintsFor returns the ignore-only paths the named target
@@ -343,21 +287,6 @@ func InlinesRulesIntoEntryPoint(target string) bool {
 	return emit.InlinesRulesIntoEntryPoint(target)
 }
 
-func inlineRulesFor(target string) bool {
-	adapter, _ := Get(target)
-	inliner, ok := adapter.(interface{ InlinesRulesIntoEntryPoint() bool })
-	return ok && inliner.InlinesRulesIntoEntryPoint()
-}
-
-func pathRuleEntryPointFor(target string) string {
-	adapter, _ := Get(target)
-	reader, ok := adapter.(interface{ PathRuleEntryPoint() string })
-	if !ok {
-		return ""
-	}
-	return reader.PathRuleEntryPoint()
-}
-
 // EntryPointRuleInliner returns the target whose inlined rules block
 // the entry point target reads carries in place of target's own
 // always-on rule files, or "" (re-exported from the emit layer).
@@ -375,13 +304,7 @@ func RootInstructionsPath(cfg *config.Config, target string) string {
 // TraeReadsEntryPoint reports whether the user declared that Trae reads
 // AGENTS.md.
 func TraeReadsEntryPoint(cfg *config.Config) bool {
-	return loadsEntryPointRules(cfg, "trae")
-}
-
-func loadsEntryPointRules(cfg *config.Config, target string) bool {
-	adapter, _ := Get(target)
-	reader, ok := adapter.(interface{ LoadsEntryPointRules(*config.Config) bool })
-	return ok && reader.LoadsEntryPointRules(cfg)
+	return emit.LoadsEntryPointRulesFor(cfg, "trae")
 }
 
 // RuleInEntryPoint reports whether target skips its own file for rule r
@@ -397,9 +320,10 @@ func RuleInEntryPoint(cfg *config.Config, b spec.Bundle, target string, r spec.E
 func RulesInEntryPoint(cfg *config.Config, b spec.Bundle, target string) map[string]bool {
 	own := slices.Clone(b.For(target).Rules)
 	vals := emit.VarsFor(cfg, target)
+	forms := emit.ReferenceFormsFor(target)
 	for i := range own {
 		own[i].Body, _ = emit.ExpandVars(own[i].Body, vals)
-		own[i].Body, _ = emit.ExpandRefs(own[i].Body, referenceFormsFor(target))
+		own[i].Body, _ = emit.ExpandRefs(own[i].Body, forms)
 	}
 	skipped := entryPointRules(cfg, b, target, own)
 	names := make(map[string]bool, len(skipped))
@@ -468,15 +392,6 @@ func withoutEntryPointRules(sess *Session, cfg *config.Config, b spec.Bundle, ta
 // entry-point file (re-exported from the emit layer).
 func RenderRulesAppendix(b spec.Bundle) string {
 	return emit.RenderRulesAppendix(b)
-}
-
-func rulesImportDirFor(cfg *config.Config, target string) string {
-	adapter, _ := Get(target)
-	importer, ok := adapter.(interface{ RulesImportDir(*config.Config) string })
-	if !ok {
-		return ""
-	}
-	return importer.RulesImportDir(cfg)
 }
 
 // ImportsRulesIntoEntryPoint reports whether target wires its per-rule
@@ -555,12 +470,6 @@ func SupportsFileImports(target string) bool {
 	return emit.SupportsFileImports(target)
 }
 
-func fileImportSupportFor(target string) bool {
-	adapter, _ := Get(target)
-	reader, ok := adapter.(interface{ SupportsFileImports() bool })
-	return ok && reader.SupportsFileImports()
-}
-
 type ImportSpan = emit.ImportSpan
 
 func ApplyImportModeWithSpans(body, mode string) (string, []ImportSpan, error) {
@@ -576,7 +485,9 @@ func IsNativeInstructionsFile(path, native string) bool {
 func IsCopilotInstructionsFile(path string) bool { return emit.IsCopilotInstructionsFile(path) }
 
 // VSCodeReadsRootAgents re-exports emit.VSCodeReadsRootAgents.
-func VSCodeReadsRootAgents(cfg *config.Config) bool { return emit.VSCodeReadsRootAgents(cfg) }
+func VSCodeReadsRootAgents(sess *Session, cfg *config.Config) bool {
+	return sess.VSCodeReadsRootAgents(cfg)
+}
 
 // VSCodeReadsRootAgentsNow re-exports emit.VSCodeReadsRootAgentsNow.
 func VSCodeReadsRootAgentsNow(cfg *config.Config) bool { return emit.VSCodeReadsRootAgentsNow(cfg) }

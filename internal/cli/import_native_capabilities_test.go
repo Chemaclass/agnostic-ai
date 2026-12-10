@@ -58,7 +58,7 @@ func TestImportNativeAgentCapabilities_ExactMappingsRoundTrip(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			files, err := captureEmit(adapter, spec.Bundle{Agents: []spec.Entry{entry}}, &config.Config{Targets: []string{tc.target}, OnUnsupported: "silent"})
+			files, err := captureEmit(adapter, spec.Bundle{Agents: []spec.Entry{entry}}, &config.Config{Targets: []string{tc.target}, OnUnsupported: "silent"}, adapters.DiscardNotes)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -133,7 +133,7 @@ func importNativeAgentFixture(root, target string) error {
 		_, err := importGeminiAgents(root, filepath.Join(root, "agents"))
 		return err
 	case "kiro":
-		_, err := importKiroAgents(root, filepath.Join(root, "agents"), nil)
+		_, err := (importer{}).importKiroAgents(root, filepath.Join(root, "agents"), nil)
 		return err
 	case "factory":
 		_, err := importFactoryDroids(filepath.Join(root, ".factory/droids"), filepath.Join(root, "agents"))

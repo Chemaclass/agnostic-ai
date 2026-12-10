@@ -35,7 +35,7 @@ func syncedWithKeptOrphan(t *testing.T) *config.Config {
 	}
 	writeFile(t, keptReference, "edited\n")
 	ledger := syncLedger{outputs: []string{keptReference}, orphans: []string{keptReference}}
-	if err := writeStateFile(".", 0, "", "", ledger); err != nil {
+	if err := writeStateFile(".", 0, ledger); err != nil {
 		t.Fatal(err)
 	}
 	return cfg
@@ -356,7 +356,7 @@ func TestDoctorFix_RestoredSpecIsNotOfferedAsOrphan(t *testing.T) {
 			const genuine = ".claude/skills/removed/reference.md"
 			writeFile(t, genuine, "legacy\n")
 			prev := readStateFile(".")
-			if err := writeStateFile(".", 0, "", "", syncLedger{outputs: append(prev.Outputs, genuine), orphans: []string{keptReference, genuine}}); err != nil {
+			if err := writeStateFile(".", 0, syncLedger{outputs: append(prev.Outputs, genuine), orphans: []string{keptReference, genuine}}); err != nil {
 				t.Fatal(err)
 			}
 			switch state {
@@ -426,7 +426,7 @@ func TestDoctorFix_PartialTargetKeepsOtherTargetRestoredOutput(t *testing.T) {
 	writeFile(t, other, "edited other target\n")
 	writeFile(t, genuine, "legacy\n")
 	prev := readStateFile(".")
-	if err := writeStateFile(".", 0, "", "", syncLedger{outputs: append(prev.Outputs, genuine), orphans: []string{keptReference, genuine}}); err != nil {
+	if err := writeStateFile(".", 0, syncLedger{outputs: append(prev.Outputs, genuine), orphans: []string{keptReference, genuine}}); err != nil {
 		t.Fatal(err)
 	}
 	reports, err := collectDrift([]string{"codex"})
@@ -489,7 +489,7 @@ func TestDoctorFix_RestoredOutputPathAliasesAreNotOfferedAsOrphans(t *testing.T)
 			silence(t)
 			syncProject(t)
 			previous := readStateFile(".")
-			if err := writeStateFile(".", 0, "", "", syncLedger{outputs: previous.Outputs, orphans: []string{alias}}); err != nil {
+			if err := writeStateFile(".", 0, syncLedger{outputs: previous.Outputs, orphans: []string{alias}}); err != nil {
 				t.Fatal(err)
 			}
 			reports, err := collectDrift(nil)
@@ -585,7 +585,7 @@ func TestCollectDrift_UnloadedTargetDoesNotHideOtherProducers(t *testing.T) {
 	const genuine = ".claude/skills/removed/reference.md"
 	writeFile(t, genuine, "legacy\n")
 	prev := readStateFile(".")
-	if err := writeStateFile(".", 0, "", "", syncLedger{outputs: append(prev.Outputs, genuine), orphans: []string{keptReference, genuine}}); err != nil {
+	if err := writeStateFile(".", 0, syncLedger{outputs: append(prev.Outputs, genuine), orphans: []string{keptReference, genuine}}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -629,7 +629,7 @@ func TestDoctorFix_KeepsOrphansWhileAProducerIsUnloaded(t *testing.T) {
 			cfg.Targets = append(cfg.Targets, unloaded...)
 			writeFile(t, second, "edited\n")
 			ledger := syncLedger{outputs: []string{keptReference, second}, orphans: []string{keptReference, second}}
-			if err := writeStateFile(".", 0, "", "", ledger); err != nil {
+			if err := writeStateFile(".", 0, ledger); err != nil {
 				t.Fatal(err)
 			}
 			reports := []driftReport{{Target: "agnostic-ai", Orphaned: []string{keptReference, second}}}

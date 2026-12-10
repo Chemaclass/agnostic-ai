@@ -3,6 +3,8 @@ package emit
 import (
 	"slices"
 	"strings"
+
+	"github.com/chemaclass/agnostic-ai/internal/markdown"
 )
 
 // generatedBlockMarkers pairs the start and end marker of every block
@@ -152,12 +154,12 @@ func newMarkedBlock(start markedLine, startMarker string, innerEnd, end int) mar
 // at line i, or -1 when line i opens none or the fence never closes.
 // Authored text treats every marker inside a closed fence as code.
 func closedFenceEnd(lines []markedLine, i int) int {
-	_, fence := openingCodeFence(fenceContent(lines[i].text))
-	if fence == "" {
+	var fences markdown.Fences
+	if fences.Scan(fenceContent(lines[i].text)).Kind != markdown.FenceOpen {
 		return -1
 	}
 	for j := i + 1; j < len(lines); j++ {
-		if closesCodeFence(fenceContent(lines[j].text), fence) {
+		if fences.Scan(fenceContent(lines[j].text)).Kind == markdown.FenceClose {
 			return j
 		}
 	}
@@ -170,17 +172,7 @@ func closedFenceEnd(lines []markedLine, i int) int {
 // the fence with no other start between: that marker begins a real
 // block, and the fence closer came from inside it.
 func hidingFenceEnd(lines []markedLine, i int) int {
-	_, fence := openingCodeFence(fenceContent(lines[i].text))
-	if fence == "" {
-		return -1
-	}
-	closer := -1
-	for j := i + 1; j < len(lines); j++ {
-		if closesCodeFence(fenceContent(lines[j].text), fence) {
-			closer = j
-			break
-		}
-	}
+	closer := closedFenceEnd(lines, i)
 	if closer < 0 {
 		return -1
 	}

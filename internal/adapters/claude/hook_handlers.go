@@ -3,10 +3,12 @@ package claude
 import (
 	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claudehooks"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/hookrun"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -16,8 +18,11 @@ func (Adapter) NativeHookHandlerKeys() []string { return nativeHookHandlerKeys }
 
 // Claude's non-command handlers share filters and timeout fields, but
 // never inherit command-only options such as args, shell, or async.
-func hookHandlers(h spec.Entry, collectors ...*emit.Notes) []claudehooks.CommandEntry {
-	notes := emit.FirstNotes(collectors)
+func hookHandlers(h spec.Entry) []claudehooks.CommandEntry {
+	return hookHandlersWithSession(nil, h, emit.DiscardNotes)
+}
+
+func hookHandlersWithSession(sess *emit.Session, h spec.Entry, notes *emit.Notes) []claudehooks.CommandEntry {
 	meta := h.Meta
 	kind, _ := meta["type"].(string)
 	if kind == "" {
@@ -36,10 +41,10 @@ func hookHandlers(h spec.Entry, collectors ...*emit.Notes) []claudehooks.Command
 		var handlers []claudehooks.CommandEntry
 		for _, command := range emit.HookCommands(meta["command"]) {
 			handler := base
-			handler.Command = emit.RewriteHookPath(command, target, meta)
+			handler.Command = sess.RewriteHookPath(command, target, meta)
 			// The wrapper runs a command line, so args fold in.
 			if h.WrapsCommand(target) {
-				handler.Command, handler.Args = emit.WrapPortableHook(h, target, emit.ShellHookCommand(command, target, meta)), nil
+				handler.Command, handler.Args = emit.WrapPortableHook(h, target, sess.ShellHookCommand(command, target, meta)), nil
 			}
 			handlers = append(handlers, handler)
 		}
@@ -99,8 +104,7 @@ func SettingsFilePath(cfg *config.Config) string {
 }
 
 // NoteFailClosedNoOps reports ignored failClosed options on hooks that reach Claude settings.
-func NoteFailClosedNoOps(hooks []spec.Entry, collectors ...*emit.Notes) {
-	notes := emit.FirstNotes(collectors)
+func NoteFailClosedNoOps(hooks []spec.Entry, notes *emit.Notes) {
 	count := 0
 	for _, h := range hooks {
 		if !emit.HookBoolMeta(h.Meta, "failClosed") {
@@ -136,4 +140,16 @@ func onFailure(meta map[string]any) string {
 	native, _ := emit.CustomTargetMeta(meta, target)
 	value, _ := native["onFailure"].(string)
 	return value
+}
+
+func (Adapter) HooksFile(cfg *config.Config, _, _ string) string {
+	return SettingsFilePath(cfg)
+}
+
+func (Adapter) HookRunHandlers(_ *config.Config, h spec.Entry, _ *emit.Notes) ([]hookrun.Handler, error) {
+	var out []hookrun.Handler
+	for _, c := range CommandHandlers(h) {
+		out = append(out, hookrun.Handler{Command: c.Command, Args: c.Args, Shell: c.Shell, If: c.If, Timeout: time.Duration(c.Timeout) * time.Second, FailClosed: c.OnFailure == "block"})
+	}
+	return out, nil
 }

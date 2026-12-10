@@ -12,7 +12,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-func importCopilotSkills(root string, src config.Sources, cfg *config.Config) (int, error) {
+func (im importer) importCopilotSkills(root string, src config.Sources, cfg *config.Config) (int, error) {
 	dirs := copilotSkillsDirs
 	if cfg != nil && cfg.Outputs["copilot"].SkillsDir != "" {
 		dirs = append([]string{cfg.Outputs["copilot"].SkillsDir}, dirs...)
@@ -21,7 +21,7 @@ func importCopilotSkills(root string, src config.Sources, cfg *config.Config) (i
 	if err != nil {
 		return 0, fmt.Errorf("resolve %s: %w", root, err)
 	}
-	original := importOriginalSourcePath(absRoot)
+	original := im.importOriginalSourcePath(absRoot)
 	writers := map[string][]string{}
 	for dir, owners := range adapters.SkillDirectoryWriters(cfg) {
 		key := config.ProjectPathKey(original, dir)
@@ -33,7 +33,7 @@ func importCopilotSkills(root string, src config.Sources, cfg *config.Config) (i
 		path := filepath.Join(root, dir)
 		if filepath.IsAbs(dir) {
 			var inside bool
-			path, _, inside = importProjectSourcePath(root, dir)
+			path, _, inside = im.importProjectSourcePath(root, dir)
 			if !inside {
 				return 0, fmt.Errorf("refusing to import skills folder outside the project or inside .git: %s", dir)
 			}
@@ -48,7 +48,7 @@ func importCopilotSkills(root string, src config.Sources, cfg *config.Config) (i
 				preserveCopilotSkillOwners(existing, imported, owners)
 			}
 		}
-		n, err := importSkillFoldersWith(root, path, importSourcePath(root, src.Skills), skillFolderImportOpts{
+		n, err := im.importSkillFoldersWith(root, path, im.importSourcePath(root, src.Skills), skillFolderImportOpts{
 			SkipNames: seen, Fields: &fields, TransformSkill: func(data []byte) ([]byte, error) {
 				return scopeCopilotSkillFields(data, owners)
 			},

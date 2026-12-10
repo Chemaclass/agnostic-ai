@@ -5,13 +5,15 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/hookrun"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-var hookPaths = emit.DeclareHookPaths(target, emit.HookPaths{ProjectRootVariable: "CODEBUDDY_PROJECT_DIR"})
+var hookPaths = emit.HookPaths{ProjectRootVariable: "CODEBUDDY_PROJECT_DIR"}
 
 func (Adapter) HookPaths() emit.HookPaths { return hookPaths }
 
@@ -21,11 +23,15 @@ type HookCommand struct {
 }
 
 func HookCommands(cfg *config.Config, h spec.Entry) []HookCommand {
+	return hookCommandsWithSession(nil, cfg, h)
+}
+
+func hookCommandsWithSession(sess *emit.Session, cfg *config.Config, h spec.Entry) []HookCommand {
 	m := emit.ResolveMeta(h.Meta, target)
 	scripts := emit.OutputSubDir(cfg, target, "hooks", ".codebuddy/hooks")
 	var out []HookCommand
 	for _, command := range emit.HookCommands(m["command"]) {
-		command = emit.ShellHookCommand(command, target, m)
+		command = sess.ShellHookCommand(command, target, m)
 		command = emit.WrapPortableHook(h, target, command)
 		command = strings.ReplaceAll(command, emit.HookScriptsDir(target)+"/", filepath.ToSlash(scripts)+"/")
 		out = append(out, HookCommand{Command: command, Timeout: emit.HookIntMeta(m, "timeout")})
@@ -100,4 +106,16 @@ func validateHooks(hooks []spec.Entry, prompts bool) error {
 		}
 	}
 	return nil
+}
+
+func (Adapter) HooksFile(cfg *config.Config, _, _ string) string {
+	return settingsFilePath(cfg)
+}
+
+func (Adapter) HookRunHandlers(cfg *config.Config, h spec.Entry, _ *emit.Notes) ([]hookrun.Handler, error) {
+	var out []hookrun.Handler
+	for _, c := range HookCommands(cfg, h) {
+		out = append(out, hookrun.Handler{Command: c.Command, Timeout: time.Duration(c.Timeout) * time.Second})
+	}
+	return out, nil
 }

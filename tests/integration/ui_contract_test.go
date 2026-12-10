@@ -1,12 +1,10 @@
 package integration
 
 import (
-	"cmp"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"maps"
-	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -16,46 +14,20 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/authority"
 	"github.com/chemaclass/agnostic-ai/internal/conversations"
 	"github.com/chemaclass/agnostic-ai/internal/overview"
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 func TestUIContract_MatchesGoJSONFields(t *testing.T) {
 	path := filepath.Join(repoRoot(t), "ui", "src", "contract.ts")
-	source, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	types := readTypeScriptContract(string(source))
 	pairs := uiContractPairs()
-	for _, goType := range slices.SortedFunc(maps.Keys(pairs), func(a, b reflect.Type) int {
-		return cmp.Compare(a.String(), b.String())
-	}) {
-		for _, path := range pairs[goType] {
-			t.Run(goType.String()+"/"+path, func(t *testing.T) {
-				fields, err := types.fieldsAt(path)
-				if err != nil {
-					t.Fatal(err)
-				}
-				names := jsonContractNames(goType)
-				omitted := uiContractOmissions[goType]
-				for _, field := range slices.Sorted(maps.Keys(omitted)) {
-					_, declared := fields[field]
-					if !names[field] || declared || omitted[field] == "" {
-						t.Errorf("stale or unexplained omission for %s.%s", goType, field)
-					}
-				}
-				for _, field := range slices.Sorted(maps.Keys(names)) {
-					if _, declared := fields[field]; !declared && omitted[field] == "" {
-						t.Errorf("Go JSON field %s.%s is missing from contract.ts %s", goType, field, path)
-					}
-				}
-				for _, field := range slices.Sorted(maps.Keys(fields)) {
-					if !names[field] {
-						t.Errorf("contract.ts field %s.%s is missing from Go JSON type %s", path, field, goType)
-					}
-				}
-			})
-		}
-	}
+	maps.Copy(pairs, map[reflect.Type][]string{
+		reflect.TypeFor[conversations.DeleteReply]():      {"ConversationDeleteReply"},
+		reflect.TypeFor[conversations.ProcessRef]():       {"ConversationProcessRef"},
+		reflect.TypeFor[conversations.SendReply]():        {"ConversationSendReply"},
+		reflect.TypeFor[conversations.StopSessionReply](): {"ConversationStopSessionReply"},
+		reflect.TypeFor[conversations.StopShellReply]():   {"ConversationStopShellReply"},
+	})
+	testutil.CheckTypeScriptJSONFields(t, path, pairs, uiContractOmissions)
 }
 
 func TestUIContract_AccountsForEveryExportedGoStruct(t *testing.T) {
@@ -221,95 +193,4 @@ var uiContractOmissions = map[reflect.Type]map[string]string{
 	reflect.TypeFor[conversations.ThreadSummary](): {
 		"waitingMessage": "The companion shows delivery status for the queued message.",
 	},
-}
-
-type jsonContractField struct {
-	depth     int
-	tagged    bool
-	ambiguous bool
-}
-
-func jsonContractNames(root reflect.Type) map[string]bool {
-	fields := map[string]jsonContractField{}
-	active := map[reflect.Type]bool{}
-	var visit func(reflect.Type, int)
-	visit = func(t reflect.Type, depth int) {
-		if active[t] {
-			return
-		}
-		active[t] = true
-		defer delete(active, t)
-		for f := range t.Fields() {
-			typ := f.Type
-			if typ.Kind() == reflect.Pointer {
-				typ = typ.Elem()
-			}
-			embeddedStruct := f.Anonymous && typ.Kind() == reflect.Struct
-			tag := f.Tag.Get("json")
-			if tag == "-" || !f.IsExported() && !embeddedStruct {
-				continue
-			}
-			name, _, _ := strings.Cut(tag, ",")
-			if name == "" && embeddedStruct {
-				visit(typ, depth+1)
-				continue
-			}
-			tagged := name != ""
-			if !tagged {
-				name = f.Name
-			}
-			prior, ok := fields[name]
-			switch {
-			case !ok, depth < prior.depth, depth == prior.depth && tagged && !prior.tagged:
-				fields[name] = jsonContractField{depth: depth, tagged: tagged}
-			case depth == prior.depth && tagged == prior.tagged:
-				prior.ambiguous = true
-				fields[name] = prior
-			}
-		}
-	}
-	visit(root, 0)
-	names := map[string]bool{}
-	for name, f := range fields {
-		if !f.ambiguous {
-			names[name] = true
-		}
-	}
-	return names
-}
-
-func TestUIContract_ReadsEmbeddedGoAndNestedTypeScriptFields(t *testing.T) {
-	type summary struct {
-		Promoted string `json:"promoted"`
-		Skipped  string `json:"-"`
-	}
-	type reply struct {
-		summary `json:",inline"`
-		Child   summary `json:"child"`
-		Default string
-	}
-	source := `
-		export type Common = { promoted: string }
-		export interface Reply extends Common {
-		  readonly child?: { promoted: Record<string, { ignored: string }>; marker?: '}' }
-		  /* Property-looking text inside a comment: ignored */
-		  Default: string
-		}
-	`
-	types := readTypeScriptContract(source)
-	got, err := types.fieldsAt("Reply")
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := slices.Sorted(maps.Keys(jsonContractNames(reflect.TypeFor[reply]())))
-	if names := slices.Sorted(maps.Keys(got)); !slices.Equal(names, want) {
-		t.Errorf("Reply fields = %v, want %v", names, want)
-	}
-	nested, err := types.fieldsAt("Reply.child")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := slices.Sorted(maps.Keys(nested)); !slices.Equal(got, []string{"marker", "promoted"}) {
-		t.Errorf("Reply.child fields = %v, want marker and promoted", got)
-	}
 }

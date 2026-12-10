@@ -5,16 +5,6 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-func init() { emit.NativeHookHandlerKeysFor = nativeHookHandlerKeysFor }
-
-func nativeHookHandlerKeysFor(target string) []string {
-	adapter, ok := registry[target].(interface{ NativeHookHandlerKeys() []string })
-	if !ok {
-		return nil
-	}
-	return adapter.NativeHookHandlerKeys()
-}
-
 // HookTargetEnv names the variable a synced hook reads to learn which
 // target ran it.
 const HookTargetEnv = emit.HookTargetEnv

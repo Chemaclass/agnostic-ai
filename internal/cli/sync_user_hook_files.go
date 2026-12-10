@@ -150,7 +150,7 @@ func addUserGooseHookFiles(home, source string, g userTarget, hooks []spec.Entry
 }
 
 func addUserClineHookFiles(home, source string, g userTarget, hooks []spec.Entry, onUnsupported string, add func(string, []byte, fs.FileMode) error, collectors ...*adapters.Notes) error {
-	hooks = cline.UserSDKHooks(hooks)
+	hooks = cline.UserSDKHooks(hooks, adapters.DiscardNotes)
 	dir, scriptsDir := g.path(home, g.hooksDir), g.path(home, g.hookScriptsDir)
 	if err := adapters.ReportHookProjectRoot("cline", hooks, onUnsupported, true, collectors...); err != nil {
 		return err

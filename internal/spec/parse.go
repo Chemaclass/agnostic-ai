@@ -9,8 +9,8 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // ParseMarkdownBytes parses an in-memory spec document and returns the
@@ -51,7 +51,11 @@ func ParseYAMLBytes(kind Kind, data []byte) (Entry, error) {
 }
 
 func parseMarkdown(path string) (Entry, error) {
-	data, err := ReadFile(path)
+	return parseMarkdownWithAccess(path, projectfs.Access{})
+}
+
+func parseMarkdownWithAccess(path string, files projectfs.Access) (Entry, error) {
+	data, err := readFile(path, files)
 	if err != nil {
 		return Entry{}, fmt.Errorf("read: %w", err)
 	}
@@ -78,7 +82,11 @@ func parseMarkdown(path string) (Entry, error) {
 }
 
 func parseYAML(path string) (Entry, error) {
-	data, err := ReadFile(path)
+	return parseYAMLWithAccess(path, projectfs.Access{})
+}
+
+func parseYAMLWithAccess(path string, files projectfs.Access) (Entry, error) {
+	data, err := readFile(path, files)
 	if err != nil {
 		return Entry{}, fmt.Errorf("read: %w", err)
 	}
@@ -424,12 +432,16 @@ func normalizeLineEndings(b []byte) []byte {
 // small YAML file: the largest in this repository is 9 KB, and the
 // largest file a skill bundles is 80 KB. Skill assets are copied, not
 // parsed, so the limit does not apply to them.
-const MaxFileBytes = config.MaxFileBytes
+const MaxFileBytes = projectfs.MaxFileBytes
 
 // ReadFile reads a spec file, which must be a regular file, or a link to
 // one, of at most MaxFileBytes. Every spec file the loader parses is read
 // here, so a pipe is refused instead of waited on, and a huge file is
 // refused instead of held in memory.
 func ReadFile(path string) ([]byte, error) {
-	return config.ReadRegularFile(path, MaxFileBytes)
+	return readFile(path, projectfs.Access{})
+}
+
+func readFile(path string, files projectfs.Access) ([]byte, error) {
+	return files.ReadRegularFile(path, MaxFileBytes)
 }

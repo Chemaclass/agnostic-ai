@@ -42,8 +42,7 @@ func (Adapter) TranslateAgentCapability(rule string) ([]string, bool) {
 	return nativePermissionName(agentRule(rule))
 }
 
-func reportPermissionWidening(settings []spec.Entry, mode string, collectors ...*emit.Notes) error {
-	notes := emit.FirstNotes(collectors)
+func reportPermissionWidening(settings []spec.Entry, mode string, notes *emit.Notes) error {
 	for _, entry := range settings {
 		if _, overridden := nativePermission(entry, notes)["edit"]; overridden {
 			return nil

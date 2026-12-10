@@ -176,14 +176,43 @@ func TestMergeOwnedLists_KeepsASequentialGroupSyncRendersApart(t *testing.T) {
 }
 
 func TestWithoutUserItems_LeavesTheUserEntryAndKeepsSyncsOwn(t *testing.T) {
-	PriorMergedKeys = func(string) []MergedKey {
+	sess := NewSession()
+	sess.SetPriorLedger(PriorLedgerFuncs{Keys: func(string) []MergedKey {
 		return []MergedKey{{Path: []string{"permissions", "allow"}, Items: []string{ContentSum("Write(/ours/**)")}}}
-	}
-	defer func() { PriorMergedKeys = nil }()
+	}})
 	onDisk := []any{"Write(/mine/**)", "Write(/ours/**)"}
 	planned := []any{"Write(/mine/**)", "Write(/ours/**)", "Write(/new/**)"}
-	got := WithoutUserItems("config.json", []string{"permissions", "allow"}, onDisk, planned)
+	got := sess.WithoutUserItems("config.json", []string{"permissions", "allow"}, onDisk, planned)
 	if want := []any{"Write(/ours/**)", "Write(/new/**)"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("planned = %v, want %v", got, want)
+	}
+}
+
+func TestMergeOwnedLists_PriorClaimsStayWithTheirSession(t *testing.T) {
+	const path = "config.json"
+	keyPath := []string{"permissions"}
+	first, second := NewSession(), NewSession()
+	first.SetPriorLedger(PriorLedgerFuncs{Keys: func(string) []MergedKey {
+		return []MergedKey{{Path: []string{"permissions", "allow"}, Items: []string{ContentSum("first")}}}
+	}})
+	second.SetPriorLedger(PriorLedgerFuncs{Keys: func(string) []MergedKey {
+		return []MergedKey{{Path: []string{"permissions", "allow"}, Items: []string{ContentSum("second")}}}
+	}})
+	disk := map[string][]any{"allow": {"first", "second"}}
+	for _, tc := range []struct {
+		name string
+		sess *Session
+		want []any
+	}{
+		{name: "first claim", sess: first, want: []any{"second"}},
+		{name: "second claim", sess: second, want: []any{"first"}},
+		{name: "no ledger", sess: NewSession(), want: []any{"first", "second"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			merged, _ := tc.sess.MergeOwnedLists(path, keyPath, disk, nil)
+			if got := merged["allow"]; !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("merged entries = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }

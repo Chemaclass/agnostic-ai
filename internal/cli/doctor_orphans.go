@@ -15,6 +15,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -60,10 +61,10 @@ func offerOrphanRemoval(cfg *config.Config, reports []driftReport, backup bool, 
 	if err != nil {
 		return 0, err
 	}
-	bundle.ResolveMCPCommandCandidates(importProjectFilesRoot("."))
+	bundle.ResolveMCPCommandCandidates(".")
 	bundle.ApplyModelTiers(cfg.Models)
-	generated, unloaded, renderErr := orphanGeneratedPaths(cfg, newTargetRenders(cfg, bundle, out.notes), reports)
-	sess := adapters.NewSession(out.notes)
+	generated, unloaded, renderErr := orphanGeneratedPaths(cfg, newTargetRenders(cfg, bundle, adapters.DiscardNotes), reports)
+	sess := newProjectSession(out.Notes)
 	sess.SetUnmanaged(cfg.Sync.Unmanaged)
 	sess.SetBackup(backup)
 	removed, refused := 0, 0
@@ -84,7 +85,7 @@ func offerOrphanRemoval(cfg *config.Config, reports []driftReport, backup bool, 
 				continue
 			}
 			clean := filepath.Clean(path)
-			if !slices.Contains(recorded, path) || cfg.IsUnmanaged(path) || filepath.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) || underSymlinkedDir(path) {
+			if !slices.Contains(recorded, path) || cfg.IsUnmanaged(path) || filepath.IsAbs(clean) || !filealias.RelativePathBelow(clean) || underSymlinkedDir(path) {
 				remaining = append(remaining, path)
 				continue
 			}
@@ -207,5 +208,5 @@ func reportRefusedOrphans(refused int, unloaded []string, renderErr error, out r
 		causes = append(causes, "entry points could not be rendered")
 		fixes = append(fixes, "fix the render error")
 	}
-	out.keptf("  ~ kept %d orphaned file%s: %s, so what they generate is unknown (%s, then run `agnostic-ai doctor --fix` again)\n", refused, plural(refused), strings.Join(causes, " and "), strings.Join(fixes, " and "))
+	out.Keptf("  ~ kept %d orphaned file%s: %s, so what they generate is unknown (%s, then run `agnostic-ai doctor --fix` again)\n", refused, plural(refused), strings.Join(causes, " and "), strings.Join(fixes, " and "))
 }

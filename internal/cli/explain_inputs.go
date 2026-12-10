@@ -12,6 +12,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/builtins"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -30,7 +31,7 @@ type explainInputsOutput struct {
 // `sync --check --against` compares. Paths are relative to the repository
 // root, as a hook manager's glob is, and to the project outside Git.
 func runExplainInputs(cmd *cobra.Command, jsonOut bool) error {
-	cfg, _, err := loadProject(".", outputFor(cmd))
+	cfg, _, err := loadProjectFor(cmd, ".")
 	if err != nil {
 		return err
 	}
@@ -98,9 +99,9 @@ func projectInputs(cfg *config.Config) ([]string, error) {
 				// Sync refuses an import that leaves the project through
 				// a link, or names a file Git ignores, so it is no input.
 				refs := spec.IncludeRefs(string(data))
-				release := config.PrimeIncludedFiles(refs)
+				release := projectfs.PrimeIncludedFiles(refs)
 				add(slices.DeleteFunc(refs, func(ref string) bool {
-					return config.CheckLinkedRead(ref, ".") != nil || config.CheckIgnoredInclude(ref) != nil
+					return projectfs.CheckLinkedRead(ref, ".") != nil || projectfs.CheckIgnoredInclude(ref) != nil
 				}))
 				release()
 			}

@@ -22,11 +22,16 @@ import (
 // untargeted: a rule reaching more targets than before beats a rule
 // dropped from every target by the next sync.
 func importInlinedEntryPointRules(root, source string, cfg *config.Config) error {
+	return importer{}.importInlinedEntryPointRules(root, source, cfg)
+}
+
+func (im importer) importInlinedEntryPointRules(root, source string, cfg *config.Config) error {
+	files := im.files
 	if adapters.EntryPointRuleInliner(cfg, source) == "" {
 		return nil
 	}
 	name := adapters.RootInstructionsPath(cfg, source)
-	data, err := readEntryFile(root, filepath.Join(root, name))
+	data, err := im.readEntryFile(root, filepath.Join(root, name))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -38,33 +43,33 @@ func importInlinedEntryPointRules(root, source string, cfg *config.Config) error
 	}
 	specs := map[string]bool{}
 	mapped := *cfg
-	mapped.Sources = importMappedSources(root, cfg.Sources)
-	layers, err := resolveLayers(root, &mapped)
+	mapped.Sources = im.importMappedSources(root, cfg.Sources)
+	layers, err := resolveLayersWithBuiltins(root, &mapped, im.builtins)
 	if err != nil {
 		return err
 	}
-	if b, err := spec.LoadLayered(layers); err == nil {
+	if b, err := spec.LoadLayeredWithAccess(layers, files); err == nil {
 		for _, r := range b.Rules {
 			specs[r.Name] = true
 		}
 	}
-	dstDir := importSourcePath(root, cfg.Sources.Rules)
+	dstDir := im.importSourcePath(root, cfg.Sources.Rules)
 	count := 0
 	for _, c := range generatedBlockRules(reduceToGeneratedRules(string(data))) {
 		path := filepath.Join(dstDir, c.slug+".md")
 		if specs[c.slug] || fileExists(path) {
 			continue
 		}
-		if err := importMkdirAll(filepath.Dir(path), 0o755); err != nil {
+		if err := im.importMkdirAll(filepath.Dir(path)); err != nil {
 			return fmt.Errorf("%s: %w", filepath.Dir(path), err)
 		}
-		if err := writeRuleMeta(path, c.slug, c.description, c.globs, c.body); err != nil {
+		if err := im.writeRuleMeta(path, c.slug, c.description, c.globs, c.body); err != nil {
 			return err
 		}
 		count++
 	}
-	if count > 0 && importSandbox == "" {
-		importRunOutput().summaryf("imported %d rule%s from %s, where %s reads them\n", count, plural(count), name, source)
+	if count > 0 && !files.IsPreview() {
+		im.output().Summaryf("imported %d rule%s from %s, where %s reads them\n", count, plural(count), name, source)
 	}
 	return nil
 }

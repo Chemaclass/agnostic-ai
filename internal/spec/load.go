@@ -11,15 +11,18 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // Layer is one tier in a layered spec load. Layers stack low-precedence
 // to high-precedence; later layers override earlier layers by
 // (Kind, Name).
 type Layer struct {
-	Name    string
-	Root    string
-	Sources config.Sources
+	Name        string
+	Root        string
+	Sources     config.Sources
+	BuiltinName string `json:"-"`
 	// Extends merges a spec into the same-name spec of a lower layer
 	// instead of replacing it: the personal `local` layers.
 	Extends bool
@@ -39,7 +42,7 @@ type Layer struct {
 	// RepoRoot is the project whose Git top folder each source folder,
 	// and each folder a linked spec file may resolve in, must resolve
 	// inside, unless the user-level config lists the folder (see
-	// config.CheckInsideRepository). Empty skips the check, as the user
+	// projectfs.CheckInsideRepository). Empty skips the check, as the user
 	// level and a pack read from where it is installed from do.
 	RepoRoot string
 	// Files stands in for YAML spec files, keyed by the path the walk
@@ -52,7 +55,12 @@ type Layer struct {
 // pre-bucketed Bundle. Single-layer convenience wrapper around
 // LoadLayered.
 func LoadBundle(root string, cfg *config.Config) (Bundle, error) {
-	return LoadLayered([]Layer{{Name: "project", Root: root, Sources: cfg.Sources, RuleRoot: root, ReadRoot: root, LinkedSources: true, RepoRoot: root}})
+	return LoadBundleWithAccess(root, cfg, projectfs.Access{})
+}
+
+// LoadBundleWithAccess loads the project's spec files through the given access.
+func LoadBundleWithAccess(root string, cfg *config.Config, files projectfs.Access) (Bundle, error) {
+	return LoadLayeredWithAccess([]Layer{{Name: "project", Root: root, Sources: cfg.Sources, RuleRoot: root, ReadRoot: root, LinkedSources: true, RepoRoot: root}}, files)
 }
 
 // LoadLayered walks each layer's source directories in order and merges
@@ -60,15 +68,21 @@ func LoadBundle(root string, cfg *config.Config) (Bundle, error) {
 // layer replace earlier ones; new names append. Each Entry is tagged
 // with its source Layer.Name for provenance.
 func LoadLayered(layers []Layer) (Bundle, error) {
-	return loadLayered(layers, nil)
+	return LoadLayeredWithAccess(layers, projectfs.Access{})
 }
 
-func loadLayered(layers []Layer, history *layerHistoryRecorder) (Bundle, error) {
-	config.PrimeLinkedReads(linkedFiles(layers))
+// LoadLayeredWithAccess loads layers using the given project file access.
+func LoadLayeredWithAccess(layers []Layer, files projectfs.Access) (Bundle, error) {
+	return loadLayered(layers, nil, files)
+}
+
+func loadLayered(layers []Layer, history *layerHistoryRecorder, files projectfs.Access) (Bundle, error) {
+	files.PrimeLinkedReads(linkedFiles(layers))
 	var b Bundle
 	includes := newIncludeBudget()
+	includes.files = files
 	for _, layer := range layers {
-		lb, err := loadLayer(layer, includes)
+		lb, err := loadLayer(layer, includes, files)
 		if err != nil {
 			return Bundle{}, err
 		}
@@ -82,7 +96,7 @@ func loadLayered(layers []Layer, history *layerHistoryRecorder) (Bundle, error) 
 			{&b.Settings, lb.Settings}, {&b.Reviews, lb.Reviews},
 			{&b.Environments, lb.Environments}, {&b.Ignores, lb.Ignores},
 		} {
-			merged, shadowed := mergeEntries(*m.into, m.from, layer.Extends, history)
+			merged, shadowed := mergeEntries(*m.into, m.from, layer.Extends, history, files)
 			*m.into = merged
 			b.Shadowed = append(b.Shadowed, shadowed...)
 		}
@@ -118,7 +132,7 @@ func linkedFiles(layers []Layer) []string {
 			return
 		}
 		for _, done := range walked {
-			if rel, err := filepath.Rel(done, real); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			if _, inside := filealias.PathBelow(done, real); inside {
 				return
 			}
 		}
@@ -144,12 +158,14 @@ func linkedFiles(layers []Layer) []string {
 	return links
 }
 
-func loadLayer(layer Layer, includes *includeBudget) (Bundle, error) {
+func loadLayer(layer Layer, includes *includeBudget, files projectfs.Access) (Bundle, error) {
 	var b Bundle
 	ruleRoot := layer.RuleRoot
 	if ruleRoot == "" {
 		ruleRoot = layer.IncludeRoot
 	}
+	markdown := func(path string) (Entry, error) { return parseMarkdownWithAccess(path, files) }
+	yaml := func(path string) (Entry, error) { return parseYAMLWithAccess(path, files) }
 	loaders := []struct {
 		src   string
 		ext   string
@@ -157,16 +173,16 @@ func loadLayer(layer Layer, includes *includeBudget) (Bundle, error) {
 		parse func(string) (Entry, error)
 		into  *[]Entry
 	}{
-		{layer.Sources.Agents, ".md", KindAgent, parseMarkdown, &b.Agents},
-		{layer.Sources.Skills, ".md", KindSkill, parseMarkdown, &b.Skills},
-		{layer.Sources.Rules, ".md", KindRule, parseMarkdown, &b.Rules},
-		{layer.Sources.Hooks, ".yaml", KindHook, parseYAML, &b.Hooks},
-		{layer.Sources.MCPs, ".yaml", KindMCP, parseYAML, &b.MCPs},
-		{layer.Sources.Commands, ".md", KindCommand, parseMarkdown, &b.Commands},
-		{layer.Sources.Settings, ".yaml", KindSettings, parseYAML, &b.Settings},
-		{layer.Sources.Reviews, ".md", KindReview, parseMarkdown, &b.Reviews},
-		{layer.Sources.Environments, ".yaml", KindEnvironment, parseYAML, &b.Environments},
-		{layer.Sources.Ignore, ".md", KindIgnore, parseMarkdown, &b.Ignores},
+		{layer.Sources.Agents, ".md", KindAgent, markdown, &b.Agents},
+		{layer.Sources.Skills, ".md", KindSkill, markdown, &b.Skills},
+		{layer.Sources.Rules, ".md", KindRule, markdown, &b.Rules},
+		{layer.Sources.Hooks, ".yaml", KindHook, yaml, &b.Hooks},
+		{layer.Sources.MCPs, ".yaml", KindMCP, yaml, &b.MCPs},
+		{layer.Sources.Commands, ".md", KindCommand, markdown, &b.Commands},
+		{layer.Sources.Settings, ".yaml", KindSettings, yaml, &b.Settings},
+		{layer.Sources.Reviews, ".md", KindReview, markdown, &b.Reviews},
+		{layer.Sources.Environments, ".yaml", KindEnvironment, yaml, &b.Environments},
+		{layer.Sources.Ignore, ".md", KindIgnore, markdown, &b.Ignores},
 	}
 	for _, l := range loaders {
 		if l.src == "" {
@@ -179,7 +195,7 @@ func loadLayer(layer Layer, includes *includeBudget) (Bundle, error) {
 		}
 		reads := readsOfKind(l.kind, l.ext)
 		if layer.RepoRoot != "" {
-			if err := config.CheckFolderInsideRepository(layer.RepoRoot, dir, reads); err != nil {
+			if err := files.CheckFolderInsideRepository(layer.RepoRoot, dir, reads); err != nil {
 				return Bundle{}, fmt.Errorf("load %s [%s]: %w", l.kind, layer.Name, err)
 			}
 		}
@@ -188,15 +204,19 @@ func loadLayer(layer Layer, includes *includeBudget) (Bundle, error) {
 			readRoots = []string{layer.ReadRoot}
 			if layer.LinkedSources {
 				for _, root := range []string{dir, layer.Root, filepath.Join(layer.ReadRoot, config.SourceBaseDir)} {
-					if layer.RepoRoot == "" || config.CheckFolderInsideRepository(layer.RepoRoot, root, reads) == nil {
+					if layer.RepoRoot == "" || files.CheckFolderInsideRepository(layer.RepoRoot, root, reads) == nil {
 						readRoots = append(readRoots, root)
 					}
 				}
-			} else if err := config.CheckLinkedRead(dir, layer.ReadRoot); err != nil {
+			} else if err := files.CheckLinkedRead(dir, layer.ReadRoot); err != nil {
 				return Bundle{}, fmt.Errorf("load %s [%s]: %w", l.kind, layer.Name, err)
 			}
 		}
-		entries, err := walkDir(dir, l.ext, l.kind, parse, readRoots)
+		var assetPolicy *assetReadPolicy
+		if readRoots != nil {
+			assetPolicy = &assetReadPolicy{roots: readRoots, files: files}
+		}
+		entries, err := walkDir(dir, l.ext, l.kind, parse, assetPolicy, files)
 		if err == nil && len(layer.Files) > 0 && l.ext == ".yaml" {
 			entries, err = layer.addPlannedFiles(entries, dir, l.kind)
 		}
@@ -219,10 +239,9 @@ func loadLayer(layer Layer, includes *includeBudget) (Bundle, error) {
 		}
 		for i := range entries {
 			entries[i].Layer = layer.Name
+			entries[i].BuiltinName = layer.BuiltinName
 			entries[i].bodyLayer = layer.Name
-			if readRoots != nil {
-				entries[i].readRoots = &readRoots
-			}
+			entries[i].assetPolicy = assetPolicy
 		}
 		*l.into = entries
 	}
@@ -241,7 +260,7 @@ func loadLayer(layer Layer, includes *includeBudget) (Bundle, error) {
 //
 // In an extending layer, an entry from a lower layer is merged into
 // instead (see extendEntry).
-func mergeEntries(base, src []Entry, extends bool, history *layerHistoryRecorder) ([]Entry, []Entry) {
+func mergeEntries(base, src []Entry, extends bool, history *layerHistoryRecorder, files projectfs.Access) ([]Entry, []Entry) {
 	if len(src) == 0 {
 		return base, nil
 	}
@@ -256,7 +275,7 @@ func mergeEntries(base, src []Entry, extends bool, history *layerHistoryRecorder
 				if history != nil {
 					history.record(e, "extend")
 				}
-				base[i] = extendEntry(base[i], e)
+				base[i] = extendEntryWithAccess(base[i], e, files)
 			} else {
 				if history != nil {
 					history.record(e, "replace")
@@ -377,7 +396,7 @@ func ValidateName(kind Kind, name string) error {
 		if name == "" || hasDotPathSegment(name) || strings.ContainsRune(name, '\\') || strings.ContainsRune(name, '\x00') {
 			return fmt.Errorf("invalid MCP name %q: must not be empty, contain dot path segments, a backslash, or a NUL byte", name)
 		}
-		if slices.ContainsFunc(strings.Split(name, "/"), config.DotGitName) {
+		if slices.ContainsFunc(strings.Split(name, "/"), projectfs.DotGitName) {
 			return fmt.Errorf("invalid MCP name %q: names the Git folder", name)
 		}
 		return nil
@@ -387,7 +406,7 @@ func ValidateName(kind Kind, name string) error {
 		strings.ContainsRune(name, '\x00') {
 		return fmt.Errorf("invalid spec name %q: must be a single path segment (no %q, %q, path separators, or a NUL byte)", name, "/", "..")
 	}
-	if config.GitDirName(name) {
+	if projectfs.GitDirName(name) {
 		return fmt.Errorf("invalid spec name %q: names the Git folder", name)
 	}
 	return nil
@@ -412,7 +431,7 @@ func readsOfKind(kind Kind, ext string) func(string) bool {
 	return func(path string) bool { return filepath.Ext(path) == ext }
 }
 
-func walkDir(dir, ext string, kind Kind, parse func(string) (Entry, error), readRoots []string) ([]Entry, error) {
+func walkDir(dir, ext string, kind Kind, parse func(string) (Entry, error), assetPolicy *assetReadPolicy, access projectfs.Access) ([]Entry, error) {
 	var entries []Entry
 	var files []string
 	modes := map[string]fs.FileMode{}
@@ -427,7 +446,7 @@ func walkDir(dir, ext string, kind Kind, parse func(string) (Entry, error), read
 		// an asset. A preview copy holds a plain folder or file where the
 		// link leads into a folder the copy leaves out, so ask the
 		// project's entry.
-		linked := path != dir && config.ReadsAsLink(path)
+		linked := path != dir && access.ReadsAsLink(path)
 		if linked && d.IsDir() {
 			return fs.SkipDir
 		}
@@ -453,8 +472,8 @@ func walkDir(dir, ext string, kind Kind, parse func(string) (Entry, error), read
 			// to its own skill spawns a phantom skill (#431).
 			return nil
 		}
-		if readRoots != nil && linked {
-			if err := config.CheckLinkedRead(path, readRoots...); err != nil {
+		if assetPolicy != nil && linked {
+			if err := assetPolicy.files.CheckLinkedRead(path, assetPolicy.roots...); err != nil {
 				return err
 			}
 		}

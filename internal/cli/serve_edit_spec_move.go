@@ -19,6 +19,8 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codebuddy"
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
+	"github.com/chemaclass/agnostic-ai/internal/shellquote"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -97,15 +99,16 @@ func moveRefusal(status int, format string, args ...any) specMoveError {
 }
 
 type specMoveHandler struct {
-	output    runOutput
-	root      string
-	userLevel bool
+	requirements requirementOptions
+	output       runOutput
+	root         string
+	userLevel    bool
 	// peer is the other level, fixed when the server starts; nil when a
 	// user-level server knows no project.
 	peer *switchPeer
 }
 
-func newSpecMoveHandler(root string, userLevel bool, peer *switchPeer, outputs ...runOutput) http.Handler {
+func newSpecMoveHandler(root string, userLevel bool, peer *switchPeer, outputs ...runOutput) *specMoveHandler {
 	return &specMoveHandler{root: root, userLevel: userLevel, peer: peer, output: selectOutput(outputs)}
 }
 
@@ -371,7 +374,7 @@ func (h *specMoveHandler) destination() (string, config.Sources, error) {
 	if !h.userLevel {
 		return h.peer.root, userSources, nil
 	}
-	cfg, _, err := loadValidConfig(h.peer.root, h.output.orDefault())
+	cfg, _, err := loadValidConfigWithRequirements(h.peer.root, h.requirements, h.output.OrDefault(defaultOutput))
 	if err != nil {
 		return "", config.Sources{}, err
 	}
@@ -403,7 +406,7 @@ func (h *specMoveHandler) refuseOtherDestinationSpec(root string, sources config
 func (h *specMoveHandler) syncCommands(mode string) []string {
 	project := "agnostic-ai sync"
 	if h.userLevel {
-		project = "cd " + shellQuote(h.peer.root) + " && agnostic-ai sync"
+		project = "cd " + shellquote.POSIX(h.peer.root) + " && agnostic-ai sync"
 	}
 	userCommand := "agnostic-ai sync --scope user"
 	if mode == "copy" {
@@ -458,7 +461,7 @@ func readMoveUnit(path string, folder bool) ([]specMoveFile, error) {
 			return specMoveFile{}, moveRefusal(http.StatusUnprocessableEntity, "%s is not a regular file; move it by hand", full)
 		}
 		data, err := readRegular(full)
-		if errors.Is(err, config.ErrNotRegularFile) {
+		if errors.Is(err, projectfs.ErrNotRegularFile) {
 			return specMoveFile{}, moveRefusal(http.StatusUnprocessableEntity, "%s is not a regular file; move it by hand", full)
 		}
 		if err != nil {

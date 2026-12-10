@@ -10,7 +10,9 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -30,7 +32,7 @@ type newPlace struct {
 // resolveNewPlace returns the file new creates for kind and name at
 // scope. A project or local spec needs a project; a user spec goes to
 // the home sync --scope user reads, from any directory.
-func resolveNewPlace(scope, kind, name string, outputs ...runOutput) (newPlace, error) {
+func resolveNewPlace(scope, kind, name string, requirements requirementOptions, out runOutput) (newPlace, error) {
 	if scope == specScopeUser {
 		source, err := userSourceRoot()
 		if err != nil {
@@ -70,7 +72,7 @@ func resolveNewPlace(scope, kind, name string, outputs ...runOutput) (newPlace, 
 	if err := stopOnMissingPacks("."); err != nil {
 		return newPlace{}, err
 	}
-	cfg, bundle, err := loadProject(".", outputs...)
+	cfg, bundle, err := loadProjectWithRequirements(".", requirements, out)
 	if err != nil {
 		return newPlace{}, fmt.Errorf("new --scope %s reads the project's specs to tell a new one from a change to a shared one: %w", specScopeLocal, err)
 	}
@@ -105,10 +107,10 @@ func newProjectWriteRoot(path string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", path, err)
 	}
-	if _, inside := pathBelow(project, path); inside {
+	if _, inside := filealias.PathBelow(project, path); inside {
 		return ".", nil
 	}
-	if _, inside := pathBelow(resolveSymlinks(project), path); inside {
+	if _, inside := filealias.PathBelow(resolveSymlinks(project), path); inside {
 		return ".", nil
 	}
 	return filepath.Dir(path), nil
@@ -124,14 +126,14 @@ func (p newPlace) checkedPath() (string, error) {
 		return "", fmt.Errorf("%s: %w", p.path, err)
 	}
 	realRoot := resolveSymlinks(root)
-	rel, inside := pathBelow(root, path)
+	rel, inside := filealias.PathBelow(root, path)
 	if !inside {
-		rel, inside = pathBelow(realRoot, path)
+		rel, inside = filealias.PathBelow(realRoot, path)
 	}
 	if !inside || config.UnsafeProjectPath(rel) {
-		return "", config.Refuse("refusing to write %s: use a path inside %s and outside Git folders", p.path, p.root)
+		return "", projectfs.Refuse("refusing to write %s: use a path inside %s and outside Git folders", p.path, p.root)
 	}
-	if err := config.CheckProjectLinks(root, filepath.Join(root, rel), "write", true); err != nil {
+	if err := projectfs.CheckProjectLinks(root, filepath.Join(root, rel), "write", true); err != nil {
 		return "", err
 	}
 	if _, err := os.Lstat(path); err == nil {
@@ -140,9 +142,9 @@ func (p newPlace) checkedPath() (string, error) {
 		return "", fmt.Errorf("%s: %w", p.path, err)
 	}
 	// Root refuses absolute symlinks, even those pointing inside it.
-	parent, inside := pathBelow(realRoot, resolveSymlinks(filepath.Dir(path)))
+	parent, inside := filealias.PathBelow(realRoot, resolveSymlinks(filepath.Dir(path)))
 	if !inside || config.UnsafeProjectPath(parent) {
-		return "", config.Refuse("refusing to write %s: use a path inside %s and outside Git folders", p.path, p.root)
+		return "", projectfs.Refuse("refusing to write %s: use a path inside %s and outside Git folders", p.path, p.root)
 	}
 	return filepath.Join(parent, filepath.Base(path)), nil
 }

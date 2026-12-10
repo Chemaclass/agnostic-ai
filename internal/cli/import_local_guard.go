@@ -11,8 +11,9 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
-	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -28,6 +29,8 @@ import (
 // earlier one's file, codex re-reads a skill to fix quoting), so the
 // writes go through and the guard puts the files back once the run ends.
 type localImportGuard struct {
+	recorder *importRecorder
+	access   projectfs.Access
 	// dirs maps each kind's shared source directory, absolute, to the
 	// kind stored there.
 	dirs map[string]spec.Kind
@@ -85,14 +88,14 @@ var mergedKinds = map[spec.Kind]string{
 	spec.KindEnvironment: "environments",
 }
 
-// importLocal is the active guard. Sequential use only, like importSandbox.
+// importLocal is the active guard. Sequential use only.
 var importLocal *localImportGuard
 
 // withLocalImportGuard runs fn with a guard built from the project local
 // layer under root, puts back every shared file the run wrote for a
 // local spec, and prints which local specs it left out.
-func withLocalImportGuard(root string, cfg *config.Config, fn func() error) error {
-	guard, err := newLocalImportGuard(root, cfg)
+func (im importer) withLocalImportGuard(root string, cfg *config.Config, fn func() error) error {
+	guard, err := im.newLocalImportGuard(root, cfg)
 	if err != nil {
 		return err
 	}
@@ -114,11 +117,12 @@ func withLocalImportGuard(root string, cfg *config.Config, fn func() error) erro
 
 // newLocalImportGuard loads local and effective built-in specs and shared hooks
 // before import writes any source files.
-func newLocalImportGuard(root string, cfg *config.Config) (*localImportGuard, error) {
+func (im importer) newLocalImportGuard(root string, cfg *config.Config) (*localImportGuard, error) {
+	files := im.files
 	var local spec.Bundle
 	if layer, ok := resolveProjectUserLayer(root); ok {
 		var err error
-		if local, err = spec.LoadLayered([]spec.Layer{layer}); err != nil {
+		if local, err = spec.LoadLayeredWithAccess([]spec.Layer{layer}, files); err != nil {
 			return nil, fmt.Errorf("load %s: %w", defaultProjectUser, err)
 		}
 	}
@@ -127,12 +131,12 @@ func newLocalImportGuard(root string, cfg *config.Config) (*localImportGuard, er
 	builtinCommands := map[string]map[string]bool{}
 	if len(cfg.Builtins) > 0 {
 		mapped := *cfg
-		mapped.Sources = importMappedSources(root, cfg.Sources)
-		layers, err := resolveLayers(root, &mapped)
+		mapped.Sources = im.importMappedSources(root, cfg.Sources)
+		layers, err := resolveLayersWithBuiltins(root, &mapped, im.builtins)
 		if err != nil {
 			return nil, err
 		}
-		bundle, err := spec.LoadLayered(layers)
+		bundle, err := spec.LoadLayeredWithAccess(layers, files)
 		if err != nil {
 			return nil, fmt.Errorf("load built-ins for import: %w", err)
 		}
@@ -161,7 +165,7 @@ func newLocalImportGuard(root string, cfg *config.Config) (*localImportGuard, er
 			}
 		}
 	}
-	shared, err := loadSharedHooks(root, cfg)
+	shared, err := loadSharedHooks(root, cfg, files)
 	if err != nil {
 		return nil, err
 	}
@@ -169,6 +173,8 @@ func newLocalImportGuard(root string, cfg *config.Config) (*localImportGuard, er
 		return nil, nil
 	}
 	g := &localImportGuard{
+		access:          files,
+		recorder:        im.recorder(),
 		dirs:            map[string]spec.Kind{},
 		names:           map[spec.Kind]map[string]bool{},
 		hooks:           newHookOwners(local.Hooks, cfg),
@@ -193,7 +199,7 @@ func newLocalImportGuard(root string, cfg *config.Config) (*localImportGuard, er
 		if dir == "" {
 			continue
 		}
-		abs, err := filepath.Abs(importSourcePath(root, dir))
+		abs, err := filepath.Abs(im.importSourcePath(root, dir))
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", dir, err)
 		}
@@ -216,11 +222,11 @@ func newLocalImportGuard(root string, cfg *config.Config) (*localImportGuard, er
 
 // loadSharedHooks returns the shared hook specs. Without them import
 // cannot tell which native hooks sync wrote, so a load error stops it.
-func loadSharedHooks(root string, cfg *config.Config) ([]spec.Entry, error) {
+func loadSharedHooks(root string, cfg *config.Config, files projectfs.Access) ([]spec.Entry, error) {
 	if cfg.Sources.Hooks == "" {
 		return nil, nil
 	}
-	bundle, err := spec.LoadLayered([]spec.Layer{{Name: "project", Root: root, Sources: config.Sources{Hooks: cfg.Sources.Hooks}}})
+	bundle, err := spec.LoadLayeredWithAccess([]spec.Layer{{Name: "project", Root: root, Sources: config.Sources{Hooks: cfg.Sources.Hooks}}}, files)
 	if err != nil {
 		return nil, fmt.Errorf("load shared hooks: %w", err)
 	}
@@ -318,18 +324,18 @@ func (g *localImportGuard) save(abs string, files map[string]*savedImportFile, d
 		return fmt.Errorf("%s: %w", abs, err)
 	}
 	read := func(path string) ([]byte, error) {
-		data, err := readRegular(path)
-		return data, config.ReadError(path, err)
+		data, err := readRegularWithAccess(path, g.access)
+		return data, projectfs.ReadError(path, err)
 	}
 	if _, overlay := g.overlays[abs]; overlay {
 		// Import runs from the project, or from its preview copy.
-		read = adapters.ReadOverlay
+		read = newProjectSessionWithAccess(g.access, adapters.DiscardNotes).ReadOverlay
 	}
 	prior, err := read(abs)
-	if _, refused := errors.AsType[*config.LinkRefusal](err); refused {
+	if _, refused := errors.AsType[*projectfs.LinkRefusal](err); refused {
 		return err
 	}
-	if config.NamesFile(err) {
+	if projectfs.NamesFile(err) {
 		return err
 	}
 	if err != nil {
@@ -401,10 +407,10 @@ func (g *localImportGuard) restore() error {
 	g.claimLocalSkills()
 	var errs []error
 	for path, prior := range g.saved {
-		if !inImportSandbox(path) {
+		if !g.access.AllowsPreviewWrite(path) {
 			continue
 		}
-		err := atomicfile.CheckGuarded(path, prior != nil)
+		err := g.access.Writer.CheckGuarded(path, prior != nil)
 		switch {
 		case err != nil:
 		case prior == nil:
@@ -423,12 +429,12 @@ func (g *localImportGuard) restore() error {
 	// file the run did not track stays.
 	slices.SortFunc(g.created, func(a, b string) int { return len(b) - len(a) })
 	for _, dir := range g.created {
-		if info, err := os.Lstat(dir); err == nil && info.IsDir() && inImportSandbox(dir) {
-			_ = atomicfile.Remove(dir)
+		if info, err := os.Lstat(dir); err == nil && info.IsDir() && g.access.AllowsPreviewWrite(dir) {
+			_ = g.access.Writer.Remove(dir)
 		}
 	}
-	if importRecording != nil {
-		importRecording.writes = slices.DeleteFunc(importRecording.writes, func(w importPlannedWrite) bool {
+	if rec := g.recorder; rec != nil {
+		rec.writes = slices.DeleteFunc(rec.writes, func(w importPlannedWrite) bool {
 			abs, err := filepath.Abs(filepath.FromSlash(w.path))
 			_, local := g.saved[abs]
 			return err == nil && local
@@ -482,7 +488,7 @@ func (g *localImportGuard) skillOwner(path string) (string, string) {
 	if filepath.Ext(path) != ".md" {
 		return "", ""
 	}
-	data, err := readRegular(path)
+	data, err := readRegularWithAccess(path, g.access)
 	if err != nil {
 		return "", ""
 	}
@@ -506,8 +512,8 @@ func (g *localImportGuard) locate(path string) (spec.Kind, string, string, bool)
 	var kind spec.Kind
 	var rel, base string
 	for dir, k := range g.dirs {
-		r, err := filepath.Rel(dir, abs)
-		if err != nil || r == "." || r == ".." || strings.HasPrefix(r, ".."+string(filepath.Separator)) {
+		r, below := filealias.PathBelow(dir, abs)
+		if !below || r == "." {
 			continue
 		}
 		if rel == "" || len(r) < len(rel) {

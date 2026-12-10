@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // hookScriptVariant records one body of a same-named hook script captured
@@ -119,11 +120,11 @@ func collectHookScriptVariants(project, root string) (map[string][]hookScriptVar
 				continue
 			}
 			path := filepath.Join(toolDir, f.Name())
-			data, err := config.ReadLinkedFile(path, project, filepath.Join(project, config.SourceBaseDir))
-			if _, refused := errors.AsType[*config.LinkRefusal](err); refused {
+			data, err := projectfs.ReadLinkedFile(path, project, filepath.Join(project, config.SourceBaseDir))
+			if _, refused := errors.AsType[*projectfs.LinkRefusal](err); refused {
 				continue
 			}
-			if config.NamesFile(err) {
+			if projectfs.NamesFile(err) {
 				return nil, err
 			}
 			if err != nil {

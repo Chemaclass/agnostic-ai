@@ -181,7 +181,7 @@ func TestTargetRenders_RendersAgainForAConfigThatDiffersBeyondTargets(t *testing
 	}
 	b := spec.Bundle{Rules: []spec.Entry{{Kind: spec.KindRule, Name: "r1", Body: "rule body"}}}
 	run := &config.Config{Version: 1, Targets: []string{"claude"}}
-	renders := newTargetRenders(run, b)
+	renders := newTargetRenders(run, b, adapters.DiscardNotes)
 	first := renders.capture(adapter, run)
 
 	renders.capture(adapter, run.WithAdditionalTargets("codex"))
@@ -213,4 +213,8 @@ func capturedPaths(files []adapters.CapturedFile) []string {
 		out = append(out, filepath.ToSlash(f.Path))
 	}
 	return out
+}
+
+func runSyncOnce(root string, targets []string, dryRun, backup bool, gitignoreFlag string, jobs int, outputs ...runOutput) error {
+	return runSyncOnceWithOptions(root, targets, syncRunOptions{output: selectOutput(outputs), dryRun: dryRun, backup: backup, gitignoreFlag: gitignoreFlag, jobs: jobs})
 }

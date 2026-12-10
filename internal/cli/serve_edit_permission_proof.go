@@ -148,7 +148,7 @@ func (h *editHandler) permissionModeLoosens(where editAudience, shown string) (f
 // reaches, the mode the loaded settings specs other than file give it,
 // or default. A file not loaded yet may reach every tool.
 func (h *editHandler) otherPermissionModes(file string) (map[string]string, error) {
-	scope, err := loadCheckScope(h.userLevel, h.output.orDefault())
+	scope, err := h.loadCheckScope()
 	if err != nil {
 		return nil, err
 	}
@@ -205,7 +205,7 @@ func (h *editHandler) targetsLoosen(where editAudience) (func(before, after []by
 		if len(added) == 0 {
 			return false
 		}
-		scope, err := loadCheckScope(h.userLevel, h.output.orDefault())
+		scope, err := h.loadCheckScope()
 		if err != nil {
 			return true
 		}

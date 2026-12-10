@@ -26,7 +26,7 @@ const cursorReviewFile = "BUGBOT.md"
 // A file carrying the provenance header imports nothing: specs sharing a
 // scope concatenate into one BUGBOT.md, so reading it back would emit
 // them twice on the next sync.
-func importCursorReviews(root string, src config.Sources) (int, error) {
+func (im importer) importCursorReviews(root string, src config.Sources) (int, error) {
 	if src.Reviews == "" {
 		return 0, nil
 	}
@@ -35,12 +35,12 @@ func importCursorReviews(root string, src config.Sources) (int, error) {
 		return 0, err
 	}
 	sort.Slice(dirs, func(i, j int) bool { return dirs[i].scope < dirs[j].scope })
-	dstDir := importSourcePath(root, src.Reviews)
+	dstDir := im.importSourcePath(root, src.Reviews)
 	used := map[string]int{}
 	count := 0
 	for _, dir := range dirs {
 		path := filepath.Join(dir.path, cursorReviewFile)
-		data, err := readRegular(path)
+		data, err := im.readRegular(path)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
@@ -55,7 +55,7 @@ func importCursorReviews(root string, src config.Sources) (int, error) {
 		if strings.TrimSpace(body) == "" {
 			continue
 		}
-		wrote, err := writeReviewSpec(dstDir, cursorReviewSpecName(used, dir.scope), dir.scope, body)
+		wrote, err := im.writeReviewSpec(dstDir, cursorReviewSpecName(used, dir.scope), dir.scope, body)
 		if err != nil {
 			return count, err
 		}

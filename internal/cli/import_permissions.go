@@ -67,10 +67,14 @@ func portableDevinRule(rule string) (string, bool) {
 // Sync grants Write on the stores in syncRoots, each a path on one
 // machine, so those rules stay out of the spec.
 func importWindsurfPermissions(root, dstDir string, syncRoots adapters.GrantedRoots) (int, error) {
+	return importer{}.importWindsurfPermissions(root, dstDir, syncRoots)
+}
+
+func (im importer) importWindsurfPermissions(root, dstDir string, syncRoots adapters.GrantedRoots) (int, error) {
 	src := filepath.Join(root, ".devin", "config.json")
-	doc, found, err := readNativeJSON[struct {
+	doc, found, err := readNativeJSONWithImporter[struct {
 		Permissions map[string][]string `json:"permissions"`
-	}](src, false)
+	}](im, src, false)
 	if err != nil || !found {
 		return 0, err
 	}
@@ -85,7 +89,7 @@ func importWindsurfPermissions(root, dstDir string, syncRoots adapters.GrantedRo
 			}
 		}
 	}
-	return writePermissionsSpec(dstDir, "permissions", lists)
+	return im.writePermissionsSpec(dstDir, "permissions", lists)
 }
 
 // syncGrantedWrite reports whether rule is the Write grant sync writes for
@@ -116,8 +120,12 @@ var augmentBareTool = map[string]string{
 // Entries carrying a `shellInputRegex` are skipped: reversing a regex
 // into a command rule would invent a boundary the project never wrote.
 func importAugmentPermissions(root, dstDir string) (int, error) {
+	return importer{}.importAugmentPermissions(root, dstDir)
+}
+
+func (im importer) importAugmentPermissions(root, dstDir string) (int, error) {
 	src := filepath.Join(root, ".augment", "settings.json")
-	doc, found, err := readNativeJSON[struct {
+	doc, found, err := readNativeJSONWithImporter[struct {
 		ToolPermissions []struct {
 			ToolName   string          `json:"toolName"`
 			Permission json.RawMessage `json:"permission"`
@@ -125,7 +133,7 @@ func importAugmentPermissions(root, dstDir string) (int, error) {
 		} `json:"toolPermissions"`
 		DefaultModel         string `json:"defaultModel"`
 		DefaultThinkingLevel string `json:"defaultThinkingLevel"`
-	}](src, true)
+	}](im, src, true)
 	if err != nil || !found {
 		return 0, err
 	}
@@ -148,7 +156,7 @@ func importAugmentPermissions(root, dstDir string) (int, error) {
 		lists[list] = appendUnique(lists[list], portable)
 	}
 	own := augmentSettingsSpec + ".yaml"
-	others, err := otherSettingsSpecsFor("augment", dstDir, filepath.Join(dstDir, own))
+	others, err := im.otherSettingsSpecsFor("augment", dstDir, filepath.Join(dstDir, own))
 	if err != nil {
 		return 0, err
 	}
@@ -161,7 +169,7 @@ func importAugmentPermissions(root, dstDir string) (int, error) {
 	default:
 		native["defaultModel"] = doc.DefaultModel
 	}
-	plan, level, err := planSettingsEffort("augment", doc.DefaultThinkingLevel, dstDir, own)
+	plan, level, err := im.planSettingsEffort("augment", doc.DefaultThinkingLevel, dstDir, own)
 	if err != nil {
 		return 0, err
 	}
@@ -174,7 +182,7 @@ func importAugmentPermissions(root, dstDir string) (int, error) {
 	if len(native) > 0 {
 		extra["x-augment"] = native
 	}
-	return writeSettingsSpecWith(dstDir, augmentSettingsSpec, lists, extra)
+	return im.writeSettingsSpecWith(dstDir, augmentSettingsSpec, lists, extra)
 }
 
 // augmentSettingsSpec is the settings spec `import augment` writes.
@@ -203,12 +211,16 @@ func augmentPermissionList(raw json.RawMessage) (string, bool) {
 // writePermissionsSpec writes one Settings spec holding the three
 // lists, or nothing when every list is empty.
 func writePermissionsSpec(dstDir, name string, lists map[string][]string) (int, error) {
-	return writeSettingsSpecWith(dstDir, name, lists, nil)
+	return importer{}.writePermissionsSpec(dstDir, name, lists)
+}
+
+func (im importer) writePermissionsSpec(dstDir, name string, lists map[string][]string) (int, error) {
+	return im.writeSettingsSpecWith(dstDir, name, lists, nil)
 }
 
 // writeSettingsSpecWith writes one Settings spec holding the three lists
 // and the extra keys, or nothing when both are empty.
-func writeSettingsSpecWith(dstDir, name string, lists map[string][]string, extra map[string]any) (int, error) {
+func (im importer) writeSettingsSpecWith(dstDir, name string, lists map[string][]string, extra map[string]any) (int, error) {
 	permissions := map[string][]string{}
 	for list, rules := range lists {
 		if len(rules) > 0 {
@@ -233,11 +245,11 @@ func writeSettingsSpecWith(dstDir, name string, lists map[string][]string, extra
 	if err != nil {
 		return 0, err
 	}
-	if err := importMkdirAll(dstDir, 0o755); err != nil {
+	if err := im.importMkdirAll(dstDir); err != nil {
 		return 0, err
 	}
 	path := filepath.Join(dstDir, name+".yaml")
-	if err := importWriteFile(path, body, 0o644); err != nil {
+	if err := im.importWriteFile(path, body, 0o644); err != nil {
 		return 0, fmt.Errorf("write %s: %w", path, err)
 	}
 	return 1, nil

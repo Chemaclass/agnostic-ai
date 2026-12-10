@@ -2,13 +2,10 @@ package conversations
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"syscall"
 
 	"golang.org/x/sys/windows"
@@ -26,78 +23,17 @@ func startConversationProcess(ctx context.Context, cmd *exec.Cmd) (func() error,
 	if err := wrapConversationBatch(cmd); err != nil {
 		return rejectConversationStart(cmd, err)
 	}
-	job, err := windows.CreateJobObject(nil, nil)
+	tree, err := ownedprocess.Start(ctx, cmd)
 	if err != nil {
-		return rejectConversationStart(cmd, fmt.Errorf("create conversation job: %w", err))
-	}
-	if err := ownedprocess.SetJobLimit(job, windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE); err != nil {
-		_ = windows.CloseHandle(job)
-		return rejectConversationStart(cmd, err)
-	}
-	// No child can start before its launcher belongs to the job.
-	cmd.SysProcAttr.CreationFlags |= windows.CREATE_SUSPENDED
-	var ownership sync.Mutex
-	assigned := false
-	reapJob := func() error { return ownedprocess.CloseJob(job) }
-	stop := sync.OnceValue(func() error {
-		ownership.Lock()
-		defer ownership.Unlock()
-		var jobErr error
-		if assigned {
-			reapJob, jobErr = ownedprocess.BeginJobExit(job)
-			if jobErr == nil {
-				return nil
-			}
-			jobErr = fmt.Errorf("stop conversation job: %w", jobErr)
-		}
-		processErr := cmd.Process.Kill()
-		if errors.Is(processErr, os.ErrProcessDone) {
-			processErr = nil
-		}
-		return errors.Join(jobErr, processErr)
-	})
-	cmd.Cancel = stop
-	ownership.Lock()
-	if err := cmd.Start(); err != nil {
-		ownership.Unlock()
-		_ = windows.CloseHandle(job)
 		return nil, err
 	}
-	err = assignConversationJob(job, cmd.Process)
-	if err == nil {
-		assigned = true
-		err = ctx.Err()
-	}
-	if err == nil {
-		err = ownedprocess.ResumeOwnedProcess(cmd.Process)
-	}
-	ownership.Unlock()
-
-	if err != nil {
-		stopErr := stop()
-		return nil, errors.Join(err, stopErr, cmd.Wait(), reapJob())
-	}
-	return func() error {
-		stopErr := stop()
-		return errors.Join(stopErr, reapJob())
-	}, nil
+	return tree.Stop, nil
 }
 
 func rejectConversationStart(cmd *exec.Cmd, err error) (func() error, error) {
 	// A refused Start closes the child ends of the pipes allocated by exec.
 	cmd.Err = err
 	return nil, cmd.Start()
-}
-
-func assignConversationJob(job windows.Handle, process *os.Process) error {
-	var assignErr error
-	err := process.WithHandle(func(handle uintptr) {
-		assignErr = windows.AssignProcessToJobObject(job, windows.Handle(handle))
-	})
-	if err != nil || assignErr != nil {
-		return fmt.Errorf("assign suspended conversation process: %w", errors.Join(err, assignErr))
-	}
-	return nil
 }
 
 func wrapConversationBatch(cmd *exec.Cmd) error {

@@ -12,31 +12,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 )
 
-// importWritten collects the paths importWriteFile writes while non-nil.
-// Sequential use only, like importRunSources.
-var importWritten map[string]bool
-
-// trackImportWrites starts collecting written paths and returns the stop
-// function, which hands back what was written. Calls after the first
-// return nil, so a deferred call is safe.
-func trackImportWrites() func() map[string]bool {
-	prior := importWritten
-	importWritten = map[string]bool{}
-	stopped := false
-	return func() map[string]bool {
-		if stopped {
-			return nil
-		}
-		stopped = true
-		written := importWritten
-		importWritten = prior
-		for p := range written {
-			if prior != nil {
-				prior[p] = true
-			}
-		}
-		return written
-	}
+func (im importer) withClaudeWrites() importer {
+	scope := im.sourceScope()
+	scope.claudeWrites = map[string]bool{}
+	return im.withSourceScope(scope)
 }
 
 // nativeRefPrefix is one Claude-native spec directory and the source
@@ -73,7 +52,7 @@ var nativeRefRE = regexp.MustCompile(`(^|[^\w./-])((?:\./)?\.?[\w-][\w./-]*)`)
 // the entry file that imports an imported rule is dropped, since sync
 // delivers that rule to every target. A native path with no imported
 // spec behind it is reported and left as is.
-func resolveClaudeNativeRefs(root string, src config.Sources, layout claudeLayout, written map[string]bool, flatSkills map[string]string) error {
+func (im importer) resolveClaudeNativeRefs(root string, src config.Sources, layout claudeLayout, written map[string]bool, flatSkills map[string]string) error {
 	prefixes := claudeRefPrefixes(src, layout, flatSkills)
 	entry := filepath.Clean(filepath.Join(root, agnosticMainFile))
 	rulesPrefix := filepath.ToSlash(filepath.Clean(layout.rules)) + "/"
@@ -82,24 +61,24 @@ func resolveClaudeNativeRefs(root string, src config.Sources, layout claudeLayou
 		if !strings.HasSuffix(path, ".md") {
 			continue
 		}
-		data, err := readRegular(path)
+		data, err := im.readRegular(path)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}
 		text := string(data)
 		if path == entry {
-			text = dropImportedRuleLines(root, text, rulesPrefix, filepath.ToSlash(filepath.Clean(src.Rules)), written)
+			text = im.dropImportedRuleLines(root, text, rulesPrefix, filepath.ToSlash(filepath.Clean(src.Rules)), written)
 		}
 		for _, p := range prefixes {
 			if strings.Contains(text, p.native+"/") {
-				text = rewriteNativeRefs(root, path, text, prefixes)
+				text = im.rewriteNativeRefs(root, path, text, prefixes)
 				break
 			}
 		}
 		if text == string(data) {
 			continue
 		}
-		if err := importWriteFile(path, []byte(text), 0o644); err != nil {
+		if err := im.importWriteFile(path, []byte(text), 0o644); err != nil {
 			return err
 		}
 	}
@@ -108,13 +87,13 @@ func resolveClaudeNativeRefs(root string, src config.Sources, layout claudeLayou
 
 // dropImportedRuleLines removes each `@<rules dir>/<rule>` line whose rule
 // this import wrote to the sources.
-func dropImportedRuleLines(root, text, rulesPrefix, rulesSource string, written map[string]bool) string {
+func (im importer) dropImportedRuleLines(root, text, rulesPrefix, rulesSource string, written map[string]bool) string {
 	lines := strings.Split(text, "\n")
 	out := make([]string, 0, len(lines))
 	for _, line := range lines {
 		ref := strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(line), "@"), "./")
 		if strings.HasPrefix(strings.TrimSpace(line), "@") && strings.HasPrefix(ref, rulesPrefix) {
-			rule := filepath.Clean(filepath.Join(importSourcePath(root, rulesSource), strings.TrimPrefix(ref, rulesPrefix)))
+			rule := filepath.Clean(filepath.Join(im.importSourcePath(root, rulesSource), strings.TrimPrefix(ref, rulesPrefix)))
 			if written[rule] {
 				if n := len(out); n > 0 && strings.TrimSpace(out[n-1]) == "" {
 					out = out[:n-1]
@@ -129,7 +108,7 @@ func dropImportedRuleLines(root, text, rulesPrefix, rulesSource string, written 
 
 // rewriteNativeRefs swaps the native directory of each reference whose
 // source counterpart exists, and reports the rest.
-func rewriteNativeRefs(root, path, text string, prefixes []nativeRefPrefix) string {
+func (im importer) rewriteNativeRefs(root, path, text string, prefixes []nativeRefPrefix) string {
 	return nativeRefRE.ReplaceAllStringFunc(text, func(m string) string {
 		sub := nativeRefRE.FindStringSubmatch(m)
 		lead, ref := sub[1], sub[2]
@@ -150,12 +129,12 @@ func rewriteNativeRefs(root, path, text string, prefixes []nativeRefPrefix) stri
 				}
 			}
 			mapped := p.source + "/" + suffix
-			if _, err := os.Stat(importSourcePath(root, filepath.FromSlash(mapped))); err != nil {
+			if _, err := os.Stat(im.importSourcePath(root, filepath.FromSlash(mapped))); err != nil {
 				rel, relErr := filepath.Rel(root, path)
 				if relErr != nil {
 					rel = path
 				}
-				importRunOutput().summaryf("  ! %s names %s, which no imported spec replaces; left as is\n", filepath.ToSlash(rel), bare)
+				im.output().Summaryf("  ! %s names %s, which no imported spec replaces; left as is\n", filepath.ToSlash(rel), bare)
 				return m
 			}
 			if filepath.IsAbs(filepath.FromSlash(mapped)) {

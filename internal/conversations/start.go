@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/chemaclass/agnostic-ai/internal/conversations/terminal"
 )
 
 // BriefLimit bounds a brief, the new conversation's first prompt, in bytes.
@@ -139,7 +141,7 @@ func (s Starter) Start(ctx context.Context, req StartRequest) (StartReply, error
 		return StartReply{}, fmt.Errorf("a conversation cannot start in %s", tool)
 	}
 	if _, err := s.LookPath(command); err != nil {
-		return StartReply{}, fmt.Errorf("%s is not installed: no %s command on PATH", toolLabels[tool], command)
+		return StartReply{}, fmt.Errorf("%s is not installed: no %s command on PATH", tool.Label(), command)
 	}
 	s.sweepBriefs()
 	id, err := s.writeBrief(storedBrief{Tool: tool, Prompt: linkLine(parent) + "\n\n" + brief})
@@ -162,7 +164,7 @@ func (s Starter) Start(ctx context.Context, req StartRequest) (StartReply, error
 	return StartReply{
 		Parent:  parent,
 		Tool:    tool,
-		Message: fmt.Sprintf("Started %s in %s%s, linked to %s:%s.", toolLabels[tool], where, in, parent.Tool, parent.ID),
+		Message: fmt.Sprintf("Started %s in %s%s, linked to %s:%s.", tool.Label(), where, in, parent.Tool, parent.ID),
 	}, nil
 }
 
@@ -171,7 +173,7 @@ func notOpened(opened tabOpening, line string) error {
 	switch {
 	case errors.Is(opened.err, errNotHere):
 		return errors.New("this system cannot open a terminal tab; " + byHand)
-	case errors.Is(opened.err, errKonsoleCommandsOff):
+	case errors.Is(opened.err, terminal.ErrKonsoleCommandsOff):
 		return errors.New("opened a Konsole tab in its folder, but " + opened.err.Error() + "; or run this line there: " + line)
 	case errors.Is(opened.err, errAutomationDenied):
 		return fmt.Errorf("macOS blocked opening %s; allow the terminal that runs this command to control %s in System Settings › Privacy & Security › Automation, or %s", opened.app, opened.app, byHand)
@@ -324,7 +326,7 @@ func (r BriefRunner) Run(id string) error {
 	}
 	found, err := r.LookPath(command)
 	if err != nil {
-		return fmt.Errorf("%s is not installed: no %s command on PATH; the brief is kept for a day", toolLabels[brief.Tool], command)
+		return fmt.Errorf("%s is not installed: no %s command on PATH; the brief is kept for a day", brief.Tool.Label(), command)
 	}
 	if err := os.Remove(path); err != nil {
 		return err

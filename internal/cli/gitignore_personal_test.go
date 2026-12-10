@@ -10,6 +10,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filetxn"
 	"github.com/chemaclass/agnostic-ai/internal/gitexclude"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
@@ -68,7 +69,7 @@ func splitWithLocal(t *testing.T, team, local string, recorded []string) (block,
 	if err != nil {
 		t.Fatal(err)
 	}
-	block, personal, err = personalSplitBlock(".", cfg, newTargetRenders(cfg, b), cfg.Targets, recorded, ledgerMissing("."))
+	block, personal, err = personalSplitBlock(".", cfg, newTargetRenders(cfg, b, adapters.DiscardNotes), cfg.Targets, recorded, ledgerMissing("."))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +292,7 @@ func TestPersonalSplitBlock_FailsWhenThePreviousSetCannotBeRead(t *testing.T) {
 	shortenExcludeLockWait(t)
 	held := holdExcludeLock(t, filepath.Join(root, ".git", "info", "exclude"))
 	defer func() { _ = held.Close() }()
-	if _, _, err := personalSplitBlock(".", cfg, newTargetRenders(cfg, b), cfg.Targets, nil, ledgerMissing(".")); err == nil {
+	if _, _, err := personalSplitBlock(".", cfg, newTargetRenders(cfg, b, adapters.DiscardNotes), cfg.Targets, nil, ledgerMissing(".")); err == nil {
 		t.Fatal("split succeeded without reading the previous personal set")
 	}
 }
@@ -315,14 +316,14 @@ func TestBuiltinChanges_ApplyRefusesAnExcludeChangedDuringPreview(t *testing.T) 
 	}
 	// The nested sync wrote after the preview read the file but before
 	// its final snapshot, so the snapshot already holds the new bytes.
-	snap, err := snapshotEditFile(exclude)
+	snap, err := filetxn.ReadSnapshot(exclude, readRegular)
 	if err != nil {
 		t.Fatal(err)
 	}
 	h.plan.inputs.files[".git/info/exclude"] = snap
 	for i := range h.plan.changes {
 		if h.plan.changes[i].Path == ".git/info/exclude" {
-			h.plan.changes[i].before = snap
+			h.plan.changes[i].Before = snap
 		}
 	}
 	if _, err := h.apply(proposal.ID); err == nil {

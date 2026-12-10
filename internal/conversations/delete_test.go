@@ -562,6 +562,16 @@ func TestDelete_StopsAtTheFirstFailureAndSaysWhatRemains(t *testing.T) {
 	assertFiles(t, target, false)
 }
 
+func TestClaudeSessionPaths_AcceptsADotPrefixedProjectFolder(t *testing.T) {
+	scanner, stores := testScanner(t, noSQLite, nil)
+	transcript := filepath.Join(stores.ClaudeDir, "projects", "..cache", idSafari+".jsonl")
+	write(t, transcript, "")
+	paths, err := scanner.claudeSessionPaths(Conversation{ID: idSafari, file: transcript})
+	if err != nil || len(paths) != 1 || paths[0] != transcript {
+		t.Errorf("session paths = %v, %v, want [%s]", paths, err, transcript)
+	}
+}
+
 func TestDelete_RefusesAnIDFoundInTwoProjectFolders(t *testing.T) {
 	scanner, stores, target, _ := deleteScanner(t, fakeProcesses{})
 	copyPath := filepath.Join(stores.ClaudeDir, "projects", "-tmp-copy", idSafari+".jsonl")

@@ -33,8 +33,12 @@ type portableSettingsShape struct {
 // target and writes one settings spec. Other native keys stay in place and
 // are not promoted into a cross-target source.
 func importPortableSettings(root, nativePath, dstDir string, shape portableSettingsShape) (int, error) {
+	return importer{}.importPortableSettings(root, nativePath, dstDir, shape)
+}
+
+func (im importer) importPortableSettings(root, nativePath, dstDir string, shape portableSettingsShape) (int, error) {
 	path := filepath.Join(root, nativePath)
-	native, found, err := readNativeJSON[map[string]any](path, true)
+	native, found, err := readNativeJSONWithImporter[map[string]any](im, path, true)
 	if err != nil || !found {
 		return 0, err
 	}
@@ -70,14 +74,14 @@ func importPortableSettings(root, nativePath, dstDir string, shape portableSetti
 		}
 	}
 	if shape.effortKey != "" {
-		plan, level, err := planSettingsEffort(shape.target, native[shape.effortKey], dstDir, shape.target+".yaml")
+		plan, level, err := im.planSettingsEffort(shape.target, native[shape.effortKey], dstDir, shape.target+".yaml")
 		if err != nil {
 			return 0, err
 		}
 		maps.Copy(doc, settingsEffortSpec(plan, shape.target, shape.effortKey, level))
 	}
 	if len(shape.hatchKeys) > 0 || shape.effortKey != "" {
-		if err := importSettingsHatch(doc, native, dstDir, shape); err != nil {
+		if err := im.importSettingsHatch(doc, native, dstDir, shape); err != nil {
 			return 0, err
 		}
 	}
@@ -88,11 +92,11 @@ func importPortableSettings(root, nativePath, dstDir string, shape portableSetti
 	if err != nil {
 		return 0, fmt.Errorf("marshal settings from %s: %w", path, err)
 	}
-	if err := importMkdirAll(dstDir, 0o755); err != nil {
+	if err := im.importMkdirAll(dstDir); err != nil {
 		return 0, fmt.Errorf("create %s: %w", dstDir, err)
 	}
 	dst := filepath.Join(dstDir, shape.target+".yaml")
-	if err := importWriteFile(dst, raw, 0o644); err != nil {
+	if err := im.importWriteFile(dst, raw, 0o644); err != nil {
 		return 0, fmt.Errorf("write %s: %w", dst, err)
 	}
 	return 1, nil
@@ -111,11 +115,11 @@ func targetModel(target, name string) map[string]any {
 // A key another settings spec for the target sets is left alone: sync
 // lets the last spec win the whole key, so copying the merged native value
 // here would duplicate that spec's entries.
-func importSettingsHatch(doc, native map[string]any, dstDir string, shape portableSettingsShape) error {
+func (im importer) importSettingsHatch(doc, native map[string]any, dstDir string, shape portableSettingsShape) error {
 	hatchName := "x-" + shape.target
 	own := filepath.Join(dstDir, shape.target+".yaml")
 	hatch := map[string]any{}
-	data, err := readRegular(own)
+	data, err := im.readRegular(own)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("read %s: %w", own, err)
 	}
@@ -137,7 +141,7 @@ func importSettingsHatch(doc, native map[string]any, dstDir string, shape portab
 	if imported, ok := doc[hatchName].(map[string]any); ok {
 		maps.Copy(hatch, imported)
 	}
-	others, err := otherSettingsSpecsFor(shape.target, dstDir, own)
+	others, err := im.otherSettingsSpecsFor(shape.target, dstDir, own)
 	if err != nil {
 		return err
 	}

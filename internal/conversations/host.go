@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
+	"github.com/chemaclass/agnostic-ai/internal/conversations/terminal"
 )
 
 // ProcessInfo is one row of the process table.
@@ -81,62 +82,6 @@ type terminalHost struct {
 	tmuxServer int
 }
 
-// terminalApps maps a fragment of an ancestor's command path to the app
-// that shows the terminal.
-var terminalApps = []struct{ fragment, app string }{
-	{"/Terminal.app/", "Terminal"},
-	{"/iTerm.app/", "iTerm"},
-	// iTerm2 keeps its shells under a session server outside the app.
-	{"/iTerm2/iTermServer-", "iTerm"},
-	{"/Ghostty.app/", "Ghostty"},
-	{"/WezTerm.app/", "WezTerm"},
-	{"/kitty.app/", "kitty"},
-	{"/Warp.app/", "Warp"},
-	{"/Cursor.app/", "Cursor"},
-	{"/Visual Studio Code.app/", "VS Code"},
-	{"/Zed.app/", "Zed"},
-}
-
-// terminalPrograms names the terminals outside a macOS app bundle, as
-// on Linux, by the program that holds the shell.
-var terminalPrograms = map[string]string{
-	"wezterm-gui":           "WezTerm",
-	"kitty":                 "kitty",
-	"konsole":               "Konsole",
-	"gnome-terminal-server": "GNOME Terminal",
-	"ptyxis-agent":          "Ptyxis",
-	"alacritty":             "Alacritty",
-	"foot":                  "foot",
-	"xterm":                 "xterm",
-	"tilix":                 "Tilix",
-	"xfce4-terminal":        "Xfce Terminal",
-}
-
-// programOf is the name of the program ps names, or "" for one inside a
-// macOS app bundle, whose path may hold spaces. Linux keeps the first 15
-// characters of a name, so a longer one comes back whole; tmux renames
-// its server "tmux: server".
-func programOf(command string) string {
-	if strings.Contains(command, ".app/") {
-		return ""
-	}
-	if filepath.Base(command) == "tmux" {
-		return "tmux"
-	}
-	first, _, _ := strings.Cut(command, " ")
-	program := strings.TrimSuffix(filepath.Base(first), ":")
-	if len(program) == linuxNameLength {
-		for name := range terminalPrograms {
-			if strings.HasPrefix(name, program) {
-				return name
-			}
-		}
-	}
-	return program
-}
-
-const linuxNameLength = 15
-
 const maxAncestors = 12
 
 // hostOf walks up from pid to the app that shows its terminal. ok is
@@ -158,19 +103,17 @@ func hostOf(table []ProcessInfo, pid int) (host terminalHost, ok bool) {
 		if !found || child.PPID <= 1 {
 			return host, false
 		}
-		for _, known := range terminalApps {
-			if strings.Contains(parent.Command, known.fragment) {
-				host.App = known.app
-				return host, true
-			}
+		if app, ok := terminal.BundleApp(parent.Command); ok {
+			host.App = app
+			return host, true
 		}
-		if app, ok := terminalPrograms[programOf(parent.Command)]; ok {
+		if app, ok := terminal.ProgramApp(parent.Command); ok {
 			host.App = app
 			return host, true
 		}
 		// The tmux server leaves the terminal that started it, so its
 		// panes have no app above them; a tmux client shows them.
-		if programOf(parent.Command) == "tmux" && parent.TTY == "" {
+		if terminal.Program(parent.Command) == "tmux" && parent.TTY == "" {
 			host.App, host.tmuxServer = "tmux", parent.PID
 			return host, true
 		}
@@ -657,12 +600,11 @@ func (s *Scanner) placeLive(results []sourceResult, readTable func() ([]ProcessI
 }
 
 func isTabApp(app string) bool {
-	_, ok := tabApps[app]
-	return ok
+	return terminal.SupportsTabs(app)
 }
 
 // place sets where c shows. ok is true when it shows in a tab of an app
-// in tabApps, which is worth remembering.
+// that supports tab control, which is worth remembering.
 func place(c *Conversation, clients *codexClients, table []ProcessInfo, args func(pids []int) map[int]string) (ok bool) {
 	process := *c.process
 	host, _ := hostOf(table, process.PID)
@@ -700,7 +642,7 @@ func codexClientTTYs(clients []ProcessInfo) []string {
 }
 
 // placeAt sets where c shows: the terminal of process, when it has one.
-// ok is true when that is a tab of an app in tabApps.
+// ok is true when that is a tab in an app that supports tab control.
 func placeAt(c *Conversation, process liveProcess, table []ProcessInfo, args func(pids []int) map[int]string) (ok bool) {
 	host, _ := hostOf(table, process.PID)
 	if host.TTY == "" {

@@ -130,7 +130,7 @@ func registerScopeFlag(cmd *cobra.Command, state *scopeFlag, help string) {
 	})
 	before := cmd.PreRunE
 	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
-		if flags.Changed(legacyGlobalFlagName) && outputFor(cmd).verbosity >= levelDefault {
+		if flags.Changed(legacyGlobalFlagName) && outputFor(cmd).Verbosity >= levelDefault {
 			instead := specScopeProject
 			if *state.user {
 				instead = specScopeUser

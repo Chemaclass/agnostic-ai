@@ -28,17 +28,21 @@ const claudeLaunchSpecName = "dev"
 // with a note. So is a file sync wrote, or one whose destination spec
 // already exists.
 func importClaudeLaunch(root string, src config.Sources, layout claudeLayout) (int, error) {
+	return importer{}.importClaudeLaunch(root, src, layout)
+}
+
+func (im importer) importClaudeLaunch(root string, src config.Sources, layout claudeLayout) (int, error) {
 	if src.Environments == "" {
 		return 0, nil
 	}
 	claudeLaunchFile := filepath.Join(layout.dir, claudeLaunchFileName)
-	for _, p := range readStateFile(root).Outputs {
+	for _, p := range readStateFileWithAccess(root, im.files).Outputs {
 		if filepath.Clean(filepath.FromSlash(p)) == claudeLaunchFile {
 			return 0, nil
 		}
 	}
 	path := filepath.Join(root, claudeLaunchFile)
-	raw, found, err := readNativeJSON[map[string]any](path, true)
+	raw, found, err := readNativeJSONWithImporter[map[string]any](im, path, true)
 	if err != nil || !found {
 		return 0, err
 	}
@@ -46,7 +50,7 @@ func importClaudeLaunch(root string, src config.Sources, layout claudeLayout) (i
 	// Sync rebuilds launch.json from the spec alone, so anything the spec
 	// cannot express would be dropped. Import all or nothing.
 	leave := func(reason string) (int, error) {
-		importRunOutput().summaryf("  ! left %s as written: %s, which a dev-commands spec cannot hold, so sync would drop it\n",
+		im.output().Summaryf("  ! left %s as written: %s, which a dev-commands spec cannot hold, so sync would drop it\n",
 			filepath.ToSlash(claudeLaunchFile), reason)
 		return 0, nil
 	}
@@ -104,16 +108,16 @@ func importClaudeLaunch(root string, src config.Sources, layout claudeLayout) (i
 		return 0, nil
 	}
 
-	dstDir := importSourcePath(root, src.Environments)
+	dstDir := im.importSourcePath(root, src.Environments)
 	out := filepath.Join(dstDir, claudeLaunchSpecName+".yaml")
 	if fileExists(out) {
-		importRunOutput().summaryf("  ! skipped %s: %s already exists; move its dev-commands there by hand\n",
+		im.output().Summaryf("  ! skipped %s: %s already exists; move its dev-commands there by hand\n",
 			filepath.ToSlash(claudeLaunchFile), filepath.ToSlash(src.Environments)+"/"+claudeLaunchSpecName+".yaml")
 		return 0, nil
 	}
 	spec := yaml.Node{Kind: yaml.MappingNode}
 	addYAMLField(&spec, "name", claudeLaunchSpecName)
-	if scopeImportedEnvironment(root, "claude") {
+	if im.scopeImportedEnvironment(root, "claude") {
 		addYAMLField(&spec, "targets", importedTargetsNode("claude"))
 	}
 	addYAMLField(&spec, "dev-commands", commands)
@@ -124,10 +128,10 @@ func importClaudeLaunch(root string, src config.Sources, layout claudeLayout) (i
 	if err != nil {
 		return 0, fmt.Errorf("marshal %s: %w", out, err)
 	}
-	if err := importMkdirAll(dstDir, 0o755); err != nil {
+	if err := im.importMkdirAll(dstDir); err != nil {
 		return 0, fmt.Errorf("mkdir %s: %w", dstDir, err)
 	}
-	if err := importWriteFile(out, body, 0o644); err != nil {
+	if err := im.importWriteFile(out, body, 0o644); err != nil {
 		return 0, fmt.Errorf("write %s: %w", out, err)
 	}
 	return 1, nil
@@ -293,9 +297,9 @@ var environmentSourceFiles = []struct{ tool, path string }{
 // environment file must carry `targets: [<tool>]`: another tool keeps a
 // hand-written environment file, not one sync wrote, whose spec would
 // otherwise merge with this one.
-func scopeImportedEnvironment(root, tool string) bool {
+func (im importer) scopeImportedEnvironment(root, tool string) bool {
 	written := map[string]bool{}
-	for _, p := range readStateFile(root).Outputs {
+	for _, p := range readStateFileWithAccess(root, im.files).Outputs {
 		written[filepath.Clean(filepath.FromSlash(p))] = true
 	}
 	for _, f := range environmentSourceFiles {

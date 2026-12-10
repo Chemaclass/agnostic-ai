@@ -14,7 +14,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
-	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
 // ProjectMemoryIndexPath is the project-relative index of the shared
@@ -33,11 +33,11 @@ const MemoryBuiltin = "memory"
 // lists its context files, personal first, or nil when the memory
 // built-in is off. kinds are the gitignore.commit kinds that write the
 // file at path, nil for any kind.
-func MemoryIndexPaths(cfg *config.Config, path string, kinds []string, target string) ([]string, error) {
+func (s *Session) MemoryIndexPaths(cfg *config.Config, path string, kinds []string, target string) ([]string, error) {
 	if cfg == nil || !slices.Contains(cfg.Builtins, MemoryBuiltin) {
 		return nil, nil
 	}
-	dir, err := PersonalMemoryDirForIn(cfg, path, kinds, target)
+	dir, err := s.PersonalMemoryDirForIn(cfg, path, kinds, target)
 	if err != nil {
 		return nil, err
 	}
@@ -49,6 +49,10 @@ func MemoryIndexPaths(cfg *config.Config, path string, kinds []string, target st
 // $AGNOSTIC_AI_HOME/local/memory/<repo-slug>, one store for every
 // worktree of the repository.
 func PersonalMemoryDir(cfg *config.Config, root string) (string, error) {
+	return (*Session)(nil).PersonalMemoryDir(cfg, root)
+}
+
+func (s *Session) PersonalMemoryDir(cfg *config.Config, root string) (string, error) {
 	if !cfg.RepoPersonalMemory() {
 		return filepath.Join(root, filepath.Dir(filepath.FromSlash(PersonalMemoryIndexPath))), nil
 	}
@@ -56,7 +60,7 @@ func PersonalMemoryDir(cfg *config.Config, root string) (string, error) {
 	if git, ok := config.ProjectGitFor(root); ok {
 		common = git.CommonDir
 	} else {
-		layout, err := gitquery.LayoutAt(root)
+		layout, err := s.ProjectFileAccess().Git.LayoutAt(root)
 		if err != nil {
 			return "", fmt.Errorf("memory.personal: repo needs a Git repository at %s: %w", root, err)
 		}
@@ -69,16 +73,17 @@ func PersonalMemoryDir(cfg *config.Config, root string) (string, error) {
 	return filepath.Join(stores, RepoSlug(common)), nil
 }
 
-// MainCheckout returns the root of the repository's main checkout and
+// MainCheckoutAt returns the root of the repository's main checkout and
 // the working directory's folder in it, the folder a linked worktree has
 // at the same place under its own root. ok is false outside Git and in a
 // repository with no main checkout, such as a bare one.
-func MainCheckout() (root, project string, ok bool) {
-	return MainCheckoutAt(".")
-}
 
 func MainCheckoutAt(projectRoot string) (root, project string, ok bool) {
-	layout, err := gitquery.LayoutAt(projectRoot)
+	return (*Session)(nil).MainCheckoutAt(projectRoot)
+}
+
+func (s *Session) MainCheckoutAt(projectRoot string) (root, project string, ok bool) {
+	layout, err := s.ProjectFileAccess().Git.LayoutAt(projectRoot)
 	if err != nil || filepath.Base(layout.CommonDir) != ".git" {
 		return "", "", false
 	}
@@ -148,7 +153,7 @@ func (s *Session) CreateRepoMemoryStore(cfg *config.Config, dir string, dryRun b
 		}
 		return nil
 	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := s.ProjectFileAccess().Writer.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("%s: %w", dir, err)
 	}
 	return nil
@@ -190,7 +195,7 @@ func repoMemoryHome() (string, error) {
 // the checkout index, one in a repo store, or one an earlier sync
 // claimed there. It is the entry an earlier sync added before
 // memory.personal, the gitignore setup, or the home folder changed.
-func WithoutStalePersonalIndexes(path string, list, current []string) []string {
+func (s *Session) WithoutStalePersonalIndexes(path string, list, current []string) []string {
 	// An earlier sync may have written the store through the symlink.
 	var prefixes []string
 	if stores, err := repoMemoryStores(); err == nil {
@@ -205,7 +210,7 @@ func WithoutStalePersonalIndexes(path string, list, current []string) []string {
 	// A store under a home folder sync no longer uses matches no prefix,
 	// so the claim and the store folder named after this repository
 	// identify it. An older release left the latter unclaimed.
-	claimed := PriorClaimedItems(path, []string{"instructions"})
+	claimed := s.PriorClaimedItems(path, []string{"instructions"})
 	var ownStores []string
 	for _, entry := range current {
 		if inStores(entry) {
@@ -234,16 +239,20 @@ func WithoutStalePersonalIndexes(path string, list, current []string) []string {
 // in files the managed .gitignore block keeps out of Git; otherwise the
 // files keep the checkout store, as a project without repo mode has.
 func PersonalMemoryDirFor(cfg *config.Config, path string, targets ...string) (string, error) {
-	return PersonalMemoryDirForIn(cfg, path, nil, targets...)
+	return (*Session)(nil).PersonalMemoryDirFor(cfg, path, targets...)
+}
+
+func (s *Session) PersonalMemoryDirFor(cfg *config.Config, path string, targets ...string) (string, error) {
+	return s.PersonalMemoryDirForIn(cfg, path, nil, targets...)
 }
 
 // PersonalMemoryDirForIn is PersonalMemoryDirFor for a file that only
 // the given gitignore.commit kinds write.
-func PersonalMemoryDirForIn(cfg *config.Config, path string, kinds []string, targets ...string) (string, error) {
+func (s *Session) PersonalMemoryDirForIn(cfg *config.Config, path string, kinds []string, targets ...string) (string, error) {
 	if !PersonalMemoryLeavesCheckoutIn(cfg, path, kinds, targets...) {
-		return PersonalMemoryDir(nil, ".")
+		return s.PersonalMemoryDir(nil, ".")
 	}
-	return PersonalMemoryDir(cfg, ".")
+	return s.PersonalMemoryDir(cfg, ".")
 }
 
 // PersonalMemoryLeavesCheckout reports whether the project files of
@@ -289,8 +298,8 @@ func mayNameRepoStore(cfg *config.Config, path string, kinds, targets []string) 
 	if err != nil {
 		return false
 	}
-	rel, err := filepath.Rel(root, abs)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || cfg.Gitignore.AllowsPath(rel) {
+	rel, inside := filealias.PathBelow(root, abs)
+	if !inside || cfg.Gitignore.AllowsPath(rel) {
 		return false
 	}
 	for _, t := range targets {
@@ -428,8 +437,7 @@ func StripMemoryBlock(body string) string {
 // target's config, such as a write grant or an OpenCode instructions
 // entry. A path with a pattern character would match more or less than
 // the folder, so it is left out and a note names consequence.
-func (notes *Notes) PersonalMemoryGrantable(target, dir, consequence string) bool {
-	unsafe := patternCharacters(target)
+func (notes *Notes) PersonalMemoryGrantable(target, dir, consequence, unsafe string) bool {
 	if unsafe == "" || !strings.ContainsAny(dir, unsafe) {
 		return true
 	}
@@ -437,21 +445,6 @@ func (notes *Notes) PersonalMemoryGrantable(target, dir, consequence string) boo
 	return false
 }
 
-func PersonalMemoryGrantable(target, dir, consequence string) bool {
-	return (*Notes)(nil).PersonalMemoryGrantable(target, dir, consequence)
-}
-
-// patternCharacters lists the characters that would turn a path into a
-// broader pattern in a target whose grant is a glob. OpenCode escapes
-// every regex character in a pattern and reads only `*` and `?` as
-// wildcards (util/wildcard.ts). Devin and Cursor also read `)` as the end
-// of their `Write(` rule.
-func patternCharacters(target string) string {
-	switch target {
-	case "opencode":
-		return "*?"
-	case "windsurf", "cursor":
-		return "*?[]{}()"
-	}
-	return ""
+func PersonalMemoryGrantable(target, dir, consequence, unsafe string) bool {
+	return (*Notes)(nil).PersonalMemoryGrantable(target, dir, consequence, unsafe)
 }

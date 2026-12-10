@@ -17,6 +17,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filetxn"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -117,7 +118,7 @@ func runImportUser(cmd *cobra.Command, args []string, dryRun bool) error {
 		existing, readErr := readRegular(dst)
 		switch {
 		case filepath.ToSlash(rel) == userImportSettingsSpec && voiceUpdate != nil:
-			if err := voiceUpdate.before.check(dst); err != nil {
+			if err := voiceUpdate.before.Check(dst, readRegular); err != nil {
 				return err
 			}
 			updated++
@@ -125,7 +126,7 @@ func runImportUser(cmd *cobra.Command, args []string, dryRun bool) error {
 				_, err := fmt.Fprintf(out, "dry-run: update %s: add voice\n", dst)
 				return err
 			}
-			if _, err := voiceUpdate.before.replace(dst, voiceUpdate.data); err != nil {
+			if _, err := voiceUpdate.before.Replace(dst, readRegular, voiceUpdate.data); err != nil {
 				return err
 			}
 			_, err := fmt.Fprintf(out, "updated %s: added voice\n", dst)
@@ -147,7 +148,7 @@ func runImportUser(cmd *cobra.Command, args []string, dryRun bool) error {
 				_, err := fmt.Fprintf(out, "dry-run: update %s: add %d permission rule%s\n", dst, added, plural(added))
 				return err
 			}
-			if err := importWriteFile(dst, merged, 0o644); err != nil {
+			if err := importWriteFile(dst, merged); err != nil {
 				return fmt.Errorf("write %s: %w", dst, err)
 			}
 			_, err = fmt.Fprintf(out, "updated %s: added %d permission rule%s\n", dst, added, plural(added))
@@ -164,10 +165,10 @@ func runImportUser(cmd *cobra.Command, args []string, dryRun bool) error {
 			_, err := fmt.Fprintf(out, "dry-run: write %s\n", dst)
 			return err
 		}
-		if err := importMkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		if err := importMkdirAll(filepath.Dir(dst)); err != nil {
 			return fmt.Errorf("create directory for %s: %w", dst, err)
 		}
-		if err := importWriteFile(dst, data, 0o644); err != nil {
+		if err := importWriteFile(dst, data); err != nil {
 			return fmt.Errorf("write %s: %w", dst, err)
 		}
 		_, err = fmt.Fprintf(out, "wrote %s\n", dst)
@@ -243,7 +244,7 @@ func userImportTargets(args []string) ([]string, error) {
 	return out, nil
 }
 
-func stageUserSettings(home, source, stage string, targets []string, have []spec.Entry, warn io.Writer, priorSettings *editFileSnapshot) (*importedVoiceUpdate, error) {
+func stageUserSettings(home, source, stage string, targets []string, have []spec.Entry, warn io.Writer, priorSettings *filetxn.Snapshot) (*importedVoiceUpdate, error) {
 	model, effort := map[string]any{}, map[string]any{}
 	voice, voiceSources := map[string]any{}, map[string]string{}
 	for _, target := range targets {
@@ -332,10 +333,10 @@ func stageUserSettingsDoc(stage, name string, doc map[string]any) error {
 		return fmt.Errorf("marshal %s: %w", name, err)
 	}
 	dst := filepath.Join(stage, filepath.FromSlash(name))
-	if err := importMkdirAll(filepath.Dir(dst), 0o755); err != nil {
+	if err := importMkdirAll(filepath.Dir(dst)); err != nil {
 		return fmt.Errorf("create directory for %s: %w", dst, err)
 	}
-	return importWriteFile(dst, raw, 0o644)
+	return importWriteFile(dst, raw)
 }
 
 // stageUserMCP writes one MCP spec per user server, with each
@@ -375,7 +376,7 @@ func stageUserMCP(home, stage string, targets []string, have []spec.Entry, state
 		var native map[string]any
 		switch g.mcp.format {
 		case "toml-array":
-			homeRecords, err := adapters.UserMCPArrayRecords(target, have)
+			homeRecords, err := adapters.UserMCPArrayRecords(target, have, adapters.DiscardNotes)
 			if err != nil {
 				return err
 			}
@@ -399,7 +400,7 @@ func stageUserMCP(home, stage string, targets []string, have []spec.Entry, state
 		rendered := map[string]any{}
 		switch g.mcp.format {
 		case "toml-array":
-			records, err := adapters.UserMCPArrayRecords(target, staged.MCPs)
+			records, err := adapters.UserMCPArrayRecords(target, staged.MCPs, adapters.DiscardNotes)
 			if err != nil {
 				return err
 			}
@@ -408,7 +409,7 @@ func stageUserMCP(home, stage string, targets []string, have []spec.Entry, state
 				rendered[name] = r
 			}
 		case "toml":
-			tables, _ := adapters.UserMCPServerTables(target, staged.MCPs)
+			tables, _ := adapters.UserMCPServerTables(target, staged.MCPs, adapters.DiscardNotes)
 			for name, table := range tables {
 				values, err := tomlTableValues(path, g.mcp.key, []byte(table))
 				if err != nil {
@@ -417,7 +418,7 @@ func stageUserMCP(home, stage string, targets []string, have []spec.Entry, state
 				rendered[name] = values[name]
 			}
 		default:
-			rendered, _, err = adapters.CheckedUserMCPServers(target, staged.MCPs)
+			rendered, _, err = adapters.CheckedUserMCPServers(target, staged.MCPs, adapters.DiscardNotes)
 			if err != nil {
 				return fmt.Errorf("render %s user MCP servers: %w", target, err)
 			}
@@ -468,10 +469,10 @@ func stageUserMCP(home, stage string, targets []string, have []spec.Entry, state
 			if err != nil {
 				return fmt.Errorf("read %s: %w", m.Path, err)
 			}
-			if err := importMkdirAll(dst, 0o755); err != nil {
+			if err := importMkdirAll(dst); err != nil {
 				return fmt.Errorf("create directory for %s: %w", out, err)
 			}
-			if err := importWriteFile(out, data, 0o644); err != nil {
+			if err := importWriteFile(out, data); err != nil {
 				return fmt.Errorf("write %s: %w", out, err)
 			}
 		}

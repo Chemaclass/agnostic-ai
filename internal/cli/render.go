@@ -11,6 +11,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
@@ -44,7 +45,7 @@ func newRenderCmd() *cobra.Command {
 			return fmt.Errorf("render takes one spec path, got %d, %s", len(args), example)
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, bundle, err := loadProject(".", outputFor(cmd))
+			cfg, bundle, err := loadProjectFor(cmd, ".")
 			if err != nil {
 				return err
 			}
@@ -64,7 +65,7 @@ func newRenderCmd() *cobra.Command {
 				return fmt.Errorf("the config lists no targets; add one under `targets` in %s, or pass -t <target>", config.ConfigFileName)
 			}
 			cfg = cfg.WithAdditionalTargets(targets...)
-			if err := adapters.ValidateScopedRules(cfg, bundle, targets); err != nil {
+			if err := adapters.ValidateScopedRules(cfg, bundle, targets, projectLedger{}); err != nil {
 				return err
 			}
 			single := singleEntryBundle(entry)
@@ -75,7 +76,9 @@ func newRenderCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				captured, err := captureEmit(adapter, singleEntryBundle(flatCommandsAmong(bundle, []spec.Entry{entry}, t)[0]), cfg, outputFor(cmd).notes)
+				targetEntry := flatCommandsAmong(bundle, []spec.Entry{entry}, t)[0]
+				view := singleEntryBundle(targetEntry).WithSharedOnlyKindsFrom(bundle)
+				captured, err := captureEmit(adapter, view, cfg, outputFor(cmd).Notes)
 				if err != nil {
 					return adapters.TargetError(t, err)
 				}
@@ -91,7 +94,7 @@ func newRenderCmd() *cobra.Command {
 				}
 				anyOutput = true
 				for _, f := range captured {
-					_, _ = fmt.Fprintf(out, "# target: %s — %s\n", t, printableArg(filepath.ToSlash(f.Path)))
+					_, _ = fmt.Fprintf(out, "# target: %s — %s\n", t, term.Printable(filepath.ToSlash(f.Path)))
 					content := term.SafeLines(preview.Display(f.Path, f.Content).Text)
 					_, _ = fmt.Fprint(out, content)
 					if !strings.HasSuffix(content, "\n") {
@@ -211,7 +214,7 @@ func findSpecEntry(input string, b spec.Bundle) (spec.Entry, error) {
 // wins. A bare file name resolves to none.
 func entryUnderSpecRoot(input string, all []spec.Entry) (spec.Entry, bool) {
 	rel := filepath.ToSlash(filepath.Clean(input))
-	if filepath.IsAbs(input) || !strings.Contains(rel, "/") || strings.HasPrefix(rel, "../") {
+	if filepath.IsAbs(input) || !strings.Contains(rel, "/") || !filealias.RelativePathBelow(filepath.FromSlash(rel)) {
 		return spec.Entry{}, false
 	}
 	var found []spec.Entry
@@ -269,44 +272,22 @@ func entryPointRuleFile(cfg *config.Config, target string, entry spec.Entry, sin
 	return adapters.CapturedFile{Path: path, Content: appendix}, true
 }
 
-// singleEntryBundle returns a Bundle that contains only the given entry,
-// dispatched into the correct kind bucket.
 func singleEntryBundle(e spec.Entry) spec.Bundle {
-	var b spec.Bundle
-	switch e.Kind {
-	case spec.KindAgent:
-		b.Agents = []spec.Entry{e}
-	case spec.KindSkill:
-		b.Skills = []spec.Entry{e}
-	case spec.KindRule:
-		b.Rules = []spec.Entry{e}
-	case spec.KindHook:
-		b.Hooks = []spec.Entry{e}
-	case spec.KindMCP:
-		b.MCPs = []spec.Entry{e}
-	case spec.KindCommand:
-		b.Commands = []spec.Entry{e}
-	case spec.KindSettings:
-		b.Settings = []spec.Entry{e}
-	case spec.KindReview:
-		b.Reviews = []spec.Entry{e}
-	case spec.KindEnvironment:
-		b.Environments = []spec.Entry{e}
-	case spec.KindIgnore:
-		b.Ignores = []spec.Entry{e}
-	}
-	return b
+	return spec.NewBundle([]spec.Entry{e})
 }
 
 // captureEmit runs an adapter's Emit under capture mode so output stays
 // in memory instead of writing to disk. dryRun is false because dryRun
 // prints to stdout, which would defeat the purpose of capturing. Every
 // caller reads the written files only, so legacy tree sweeps are skipped.
-func captureEmit(a adapters.Adapter, b spec.Bundle, cfg *config.Config, notes ...*adapters.Notes) ([]adapters.CapturedFile, error) {
-	sess := adapters.NewPredictingSession()
-	if len(notes) > 0 {
-		sess = adapters.NewSession(notes[0])
+func captureEmit(a adapters.Adapter, b spec.Bundle, cfg *config.Config, notes *adapters.Notes) ([]adapters.CapturedFile, error) {
+	if notes == adapters.DiscardNotes {
+		return captureEmitSession(newProjectPredictingSession(), a, b, cfg)
 	}
+	return captureEmitSession(newProjectSession(notes), a, b, cfg)
+}
+
+func captureEmitSession(sess *adapters.Session, a adapters.Adapter, b spec.Bundle, cfg *config.Config) ([]adapters.CapturedFile, error) {
 	sess.StartWritesOnlyCapture()
 	err := emitAdapter(sess, a, b, cfg, false)
 	captured := sess.StopCapture()

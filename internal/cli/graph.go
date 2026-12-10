@@ -16,6 +16,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/suggest"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // graphEdge is one spec → target → file relationship.
@@ -85,7 +86,7 @@ func newGraphCmd() *cobra.Command {
 				return nil
 			}
 			defer cleanupFailedProjectCheck(&checkErr)
-			cfg, bundle, err = loadProject(".", outputFor(cmd))
+			cfg, bundle, err = loadProjectFor(cmd, ".")
 			if err != nil {
 				return err
 			}
@@ -97,7 +98,7 @@ func newGraphCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if cfg == nil {
 				var err error
-				cfg, bundle, err = loadProject(".", outputFor(cmd))
+				cfg, bundle, err = loadProjectFor(cmd, ".")
 				if err != nil {
 					return err
 				}
@@ -229,7 +230,7 @@ func computeGraphEdges(b spec.Bundle, cfg *config.Config, f graphFilter) ([]grap
 	defer holdStateFile(".")()
 
 	targets := graphTargets(cfg)
-	if err := adapters.ValidateScopedRules(cfg, b, targets); err != nil {
+	if err := adapters.ValidateScopedRules(cfg, b, targets, projectLedger{}); err != nil {
 		return nil, err
 	}
 	var edges []graphEdge
@@ -248,8 +249,8 @@ func computeGraphEdges(b spec.Bundle, cfg *config.Config, f graphFilter) ([]grap
 			if !f.matches(e) {
 				continue
 			}
-			single := singleEntryBundle(e)
-			captured, err := captureEmit(adapter, single, cfg)
+			single := singleEntryBundle(e).WithSharedOnlyKindsFrom(b)
+			captured, err := captureEmit(adapter, single, cfg, adapters.DiscardNotes)
 			if err != nil {
 				if len(cfg.Targets) == 0 {
 					edges = slices.DeleteFunc(edges, func(e graphEdge) bool { return e.Target == t })
@@ -480,7 +481,7 @@ func renderGraphText(w io.Writer, g graphData) error {
 	}
 	labels := graphRowLabels(rows)
 	for i, l := range labels {
-		labels[i] = printableArg(l)
+		labels[i] = term.Printable(l)
 	}
 
 	specCol := "spec"

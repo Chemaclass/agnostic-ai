@@ -15,7 +15,9 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
+	"github.com/chemaclass/agnostic-ai/internal/companionapp"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // renderConfig builds agnostic-ai.yaml for the given targets list, in
@@ -29,7 +31,7 @@ func renderConfig(base string, targets []string, gitignoreEnabled bool, version 
 	var sb strings.Builder
 	sb.WriteString("# yaml-language-server: $schema=" + schemaURL(version) + "\n")
 	sb.WriteString("version: 1\n")
-	if release, ok := stableReleaseVersion(version); ok {
+	if release, ok := companionapp.StableReleaseVersion(version); ok {
 		sb.WriteString("requires: \"" + config.AdoptRequirement("", release) + "\"\n")
 	}
 	if memoryEnabled {
@@ -107,6 +109,7 @@ func isDefaultBase(base string) bool {
 // list of bools.
 type scaffoldOptions struct {
 	output runOutput
+	Files  projectfs.Access
 	// Root is the project directory that receives agnostic-ai.yaml and
 	// the .gitignore lines. Almost always ".".
 	Root string
@@ -247,7 +250,7 @@ func scaffoldDryRun(opts scaffoldOptions, cfgPath string) error {
 // scaffoldWrite materializes the scaffold on disk and prints the
 // post-scaffold guidance.
 func scaffoldWrite(opts scaffoldOptions, cfgPath string) error {
-	out := opts.output.orDefault()
+	out := opts.output.OrDefault(defaultOutput)
 	// The local override is written only when it is missing, so the
 	// memory line names it only when this run created it.
 	localOverride := filepath.Join(opts.Root, config.LocalOverrideFileName)
@@ -258,22 +261,22 @@ func scaffoldWrite(opts scaffoldOptions, cfgPath string) error {
 	}
 	if opts.MemoryEnabled {
 		if !hadLocalOverride && fileExists(localOverride) {
-			out.summaryf("enabled shared memory (personal memory: repo mode, set in %s)\n", config.LocalOverrideFileName)
+			out.Summaryf("enabled shared memory (personal memory: repo mode, set in %s)\n", config.LocalOverrideFileName)
 		} else {
-			out.summaryf("enabled shared memory (builtins in %s)\n", config.ConfigFileName)
+			out.Summaryf("enabled shared memory (builtins in %s)\n", config.ConfigFileName)
 		}
 	}
 	if opts.Demo {
-		out.summaryf("seeded example specs, one per source folder plus the memory-curator skill. delete or edit to taste.\n")
+		out.Summaryf("seeded example specs, one per source folder plus the memory-curator skill. delete or edit to taste.\n")
 	}
 	if opts.Preset != "" {
-		out.summaryf("seeded preset %q. review and tune the rules to match your house style.\n", opts.Preset)
+		out.Summaryf("seeded preset %q. review and tune the rules to match your house style.\n", opts.Preset)
 	}
 	if opts.ImportFollows {
-		printInitialized(opts.Base, opts.Targets, opts.output.orDefault())
+		printInitialized(opts.Base, opts.Targets, opts.output.OrDefault(defaultOutput))
 		return nil
 	}
-	printNextSteps(opts.Root, opts.Base, opts.Targets, opts.Demo || opts.Preset != "", opts.output.orDefault())
+	printNextSteps(opts.Root, opts.Base, opts.Targets, opts.Demo || opts.Preset != "", opts.output.OrDefault(defaultOutput))
 	return nil
 }
 
@@ -304,7 +307,7 @@ func checkScaffoldLinks(root, base, preset string, demo, memory bool) error {
 	// may be a link to specs shared between projects, as the lock allows.
 	note := filepath.Join(root, agnosticMainFile)
 	if _, err := os.Lstat(note); errors.Is(err, fs.ErrNotExist) && !isUserSourceDir(filepath.Dir(note)) {
-		if err := config.CheckBookkeepingPath(root, note); err != nil {
+		if err := projectfs.CheckBookkeepingPath(root, note); err != nil {
 			return err
 		}
 	}
@@ -353,7 +356,7 @@ func checkScaffoldLinks(root, base, preset string, demo, memory bool) error {
 		}
 	}
 	for _, p := range paths {
-		if err := config.CheckProjectLinks(root, p, "write", false); err != nil {
+		if err := projectfs.CheckProjectLinks(root, p, "write", false); err != nil {
 			return err
 		}
 	}
@@ -372,9 +375,10 @@ func scaffoldSilently(opts scaffoldOptions) error {
 // writeScaffold writes the config, the source folders, the managed
 // .gitignore block, and any demo or preset specs.
 func writeScaffold(opts scaffoldOptions, cfgPath string) error {
+	writer := opts.Files.Writer
 	baseDir := filepath.Join(opts.Root, opts.Base)
 	for _, k := range declaredSourceDirs(opts.Base) {
-		if err := atomicfile.MkdirAll(filepath.Join(baseDir, k), 0o755); err != nil {
+		if err := writer.MkdirAll(filepath.Join(baseDir, k), 0o755); err != nil {
 			return err
 		}
 	}
@@ -383,7 +387,7 @@ func writeScaffold(opts scaffoldOptions, cfgPath string) error {
 	// up at this path since the check stops the init.
 	// Opened with O_EXCL, not through a temporary file, so the mode is
 	// 0644 under the caller's umask as it was with WriteFile.
-	if err := atomicfile.CheckGuarded(cfgPath, false); err != nil {
+	if err := writer.CheckGuarded(cfgPath, false); err != nil {
 		return err
 	}
 	f, err := os.OpenFile(cfgPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
@@ -398,7 +402,7 @@ func writeScaffold(opts scaffoldOptions, cfgPath string) error {
 		err = closeErr
 	}
 	if err != nil {
-		_ = os.Remove(cfgPath)
+		_ = writer.Remove(cfgPath)
 		return fmt.Errorf("write %s: %w", cfgPath, err)
 	}
 	// Seed the managed block with the fixed agnostic-ai ignores
@@ -407,29 +411,29 @@ func writeScaffold(opts scaffoldOptions, cfgPath string) error {
 	// even when sync will not manage the generated-output lines. sync
 	// later refreshes the same block with the emitted artifact paths.
 	gicfg := &config.Config{}
-	if err := updateGitignore(opts.Root, gicfg, buildManagedBlock(gicfg, nil, nil)); err != nil {
+	if err := updateGitignoreWithAccess(opts.Root, gicfg, buildManagedBlock(gicfg, nil, nil), opts.Files); err != nil {
 		return err
 	}
-	if err := writeStarterNote(opts.Root); err != nil {
+	if err := writeStarterNote(opts.Root, writer); err != nil {
 		return err
 	}
 	if opts.MemoryEnabled {
-		if err := writeProjectMemoryIndex(opts.Root); err != nil {
+		if err := writeProjectMemoryIndex(opts.Root, writer); err != nil {
 			return err
 		}
 	}
 	if opts.MemoryEnabled && opts.GitignoreEnabled && gitIgnores(opts.Root, config.LocalOverrideFileName) {
-		if _, err := writeNewFile(filepath.Join(opts.Root, config.LocalOverrideFileName), []byte("memory:\n  personal: repo\n")); err != nil {
+		if _, err := writeNewFileWithWriter(filepath.Join(opts.Root, config.LocalOverrideFileName), []byte("memory:\n  personal: repo\n"), writer); err != nil {
 			return err
 		}
 	}
 	if opts.Demo {
-		if err := writeDemoFiles(opts.Root, baseDir); err != nil {
+		if err := writeDemoFiles(opts.Root, baseDir, writer); err != nil {
 			return err
 		}
 	}
 	if opts.Preset != "" {
-		if err := writePresetFiles(baseDir, opts.Preset); err != nil {
+		if err := writePresetFilesWithWriter(baseDir, opts.Preset, writer); err != nil {
 			return err
 		}
 	}
@@ -441,15 +445,15 @@ func writeScaffold(opts scaffoldOptions, cfgPath string) error {
 // note is kept, and an import later replaces the seed. In the home folder
 // the file would be the user-level instructions `sync --scope user` shares, so it
 // is left alone there.
-func writeStarterNote(root string) error {
+func writeStarterNote(root string, writer atomicfile.Writer) error {
 	path := filepath.Join(root, agnosticMainFile)
 	if isUserSourceDir(filepath.Dir(path)) {
 		return nil
 	}
-	if err := atomicfile.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := writer.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	_, err := writeNewFile(path, []byte(adapters.EntryPointBody()))
+	_, err := writeNewFileWithWriter(path, []byte(adapters.EntryPointBody()), writer)
 	return err
 }
 
@@ -467,15 +471,15 @@ func projectMemoryIndexFor(root string) string {
 // writeProjectMemoryIndex starts an empty project memory index, keeping
 // an existing one. The generated CLAUDE.md imports it, and the import
 // loads nothing until the file exists (LINT067).
-func writeProjectMemoryIndex(root string) error {
+func writeProjectMemoryIndex(root string, writer atomicfile.Writer) error {
 	index := projectMemoryIndexFor(root)
 	if index == "" {
 		return nil
 	}
-	if err := atomicfile.MkdirAll(filepath.Dir(index), 0o755); err != nil {
+	if err := writer.MkdirAll(filepath.Dir(index), 0o755); err != nil {
 		return err
 	}
-	_, err := writeNewFile(index, nil)
+	_, err := writeNewFileWithWriter(index, nil, writer)
 	return err
 }
 
@@ -563,8 +567,8 @@ func listPresetFiles(baseDir, preset string) error {
 func printNextSteps(root, base string, targets []string, seeded bool, outputs ...runOutput) {
 	out := selectOutput(outputs)
 	printInitialized(base, targets, out)
-	out.summaryf("\n")
-	out.summaryf("next steps:\n")
+	out.Summaryf("\n")
+	out.Summaryf("next steps:\n")
 	// Each step is a command and what it does; the notes share a column.
 	var steps [][2]string
 	if regularFileInside(root, filepath.Join(root, agnosticMainFile)) && !isUserSourceDir(filepath.Join(root, defaultBaseDir)) {
@@ -585,29 +589,29 @@ func printNextSteps(root, base string, targets []string, seeded bool, outputs ..
 		width = max(width, len(step[0]))
 	}
 	for _, step := range steps {
-		out.summaryf("  %-*s   # %s\n", width, step[0], step[1])
+		out.Summaryf("  %-*s   # %s\n", width, step[0], step[1])
 	}
 	if detected, _ := detectImportSources(root); len(detected) > 0 {
-		out.summaryf("\n")
-		out.summaryf("detected existing config:\n")
+		out.Summaryf("\n")
+		out.Summaryf("detected existing config:\n")
 		for i, d := range detected {
 			if i >= 3 {
-				out.summaryf("  (and %d more)\n", len(detected)-3)
+				out.Summaryf("  (and %d more)\n", len(detected)-3)
 				break
 			}
-			out.summaryf("  agnostic-ai import %s\n", d)
+			out.Summaryf("  agnostic-ai import %s\n", d)
 		}
 	}
-	out.summaryf("\n")
-	out.summaryf("tip: enable shell tab-completion with `agnostic-ai completion <shell>` (bash, zsh, fish, powershell).\n")
+	out.Summaryf("\n")
+	out.Summaryf("tip: enable shell tab-completion with `agnostic-ai completion <shell>` (bash, zsh, fish, powershell).\n")
 }
 
 // printInitialized confirms the scaffold and names the enabled targets.
 func printInitialized(base string, targets []string, outputs ...runOutput) {
 	out := selectOutput(outputs)
-	out.summaryf("✓ initialized agnostic-ai project at %s\n", baseLabel(base))
+	out.Summaryf("✓ initialized agnostic-ai project at %s\n", baseLabel(base))
 	if len(targets) > 0 {
-		out.summaryf("  enabled: %s\n", strings.Join(targets, ", "))
+		out.Summaryf("  enabled: %s\n", strings.Join(targets, ", "))
 	}
 }
 
@@ -625,7 +629,7 @@ func baseLabel(base string) string {
 // preserving the kind subfolder, and hook scripts into root's
 // .agnostic-ai/scripts/. Existing files are left untouched so a rerun
 // against a partially populated tree never clobbers user content.
-func writeDemoFiles(root, baseDir string) error {
+func writeDemoFiles(root, baseDir string, writer atomicfile.Writer) error {
 	return fs.WalkDir(demoFS, "initdata", func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -641,10 +645,10 @@ func writeDemoFiles(root, baseDir string) error {
 		if err != nil {
 			return fmt.Errorf("read embedded %s: %w", path, err)
 		}
-		if err := atomicfile.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		if err := writer.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 			return err
 		}
-		if err := atomicfile.CheckGuarded(dst, true); err != nil {
+		if err := writer.CheckGuarded(dst, true); err != nil {
 			return err
 		}
 		if err := os.WriteFile(dst, data, mode); err != nil {

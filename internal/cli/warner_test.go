@@ -32,7 +32,7 @@ func TestQuietOutput_LeavesTheDefaultWriter(t *testing.T) {
 	keepWarner(t, &buf)
 
 	out := quietOutput(defaultOutput())
-	out.notes.Warnf("quiet warning\n")
+	out.Notes.Warnf("quiet warning\n")
 	if buf.Len() != 0 || adapters.Warner() != io.Writer(&buf) {
 		t.Errorf("quiet output changed the default writer, output %q", &buf)
 	}
@@ -97,7 +97,7 @@ func TestQuietFlag_KeepsTheCommandQuietAfterAPreview(t *testing.T) {
 		Use: "probe",
 		Run: func(cmd *cobra.Command, _ []string) {
 			adapters.NewNotes(&preview).Warnf("preview warning\n")
-			outputFor(cmd).notes.Warnf("quiet warning\n")
+			outputFor(cmd).Notes.Warnf("quiet warning\n")
 		},
 	})
 	if _, err := Execute(root, []string{"probe", "-q"}); err != nil {
@@ -116,8 +116,8 @@ func TestQuietFlag_KeepsTheCommandQuietAfterAPreview(t *testing.T) {
 func TestWithHeldOutput_WarningsReachStderrAfterward(t *testing.T) {
 	const marker = "held-import-marker-warning"
 	if os.Getenv("AGNOSTIC_AI_TEST_HELD_WARNER") == "1" {
-		err := withHeldOutput(defaultOutput(), func(out runOutput) (bool, error) {
-			quietOutput(out).notes.Warnf("quiet warning\n")
+		err := withHeldOutput(defaultOutput(), func(out heldImportOutput) (bool, error) {
+			quietOutput(out.output).Notes.Warnf("quiet warning\n")
 			return false, nil
 		})
 		if err != nil {
@@ -146,7 +146,7 @@ func probeWarningRoot(marker string) *cobra.Command {
 	root.AddCommand(&cobra.Command{
 		Use: "probe",
 		Run: func(cmd *cobra.Command, _ []string) {
-			outputFor(cmd).notes.Warnf("%s\n", marker)
+			outputFor(cmd).Notes.Warnf("%s\n", marker)
 		},
 	})
 	root.SetArgs([]string{"probe"})
@@ -208,7 +208,7 @@ func TestRunInProcess_KeepsTheCallingCommandQuiet(t *testing.T) {
 					t.Errorf("validate: %v\n%s", err, body)
 					return err
 				}
-				outputFor(cmd).notes.Warnf("quiet warning\n")
+				outputFor(cmd).Notes.Warnf("quiet warning\n")
 			}
 			return nil
 		},
@@ -233,7 +233,7 @@ func TestQuietFlag_ANestedRunKeepsItsDestination(t *testing.T) {
 			if _, err := Execute(child, []string{"probe"}); err != nil {
 				return err
 			}
-			outputFor(cmd).notes.Warnf("quiet warning\n")
+			outputFor(cmd).Notes.Warnf("quiet warning\n")
 			return nil
 		},
 	})

@@ -480,14 +480,14 @@ func TestSharedSkillsReconcile_PreservesNativeFileSymlinks(t *testing.T) {
 					}
 					t.Fatal(err)
 				}
-				if err := writeStateFile(".", 0, "", "", syncLedger{outputs: []string{path}, sums: map[string]string{path: adapters.ContentSum(original)}}); err != nil {
+				if err := writeStateFile(".", 0, syncLedger{outputs: []string{path}, sums: map[string]string{path: adapters.ContentSum(original)}}); err != nil {
 					t.Fatal(err)
 				}
 				state := &sharedSkillsState{enabled: mode != "disabled", coversAll: true}
 				if mode == "unmanaged" {
 					state.unmanaged = []string{path}
 				}
-				sess, err := state.reconcile([]string{path}, readStateFile("."), false)
+				sess, err := state.reconcile([]string{path}, readStateFile("."), false, adapters.DiscardNotes)
 				if err != nil {
 					t.Fatalf("reconcile native settings: %v", err)
 				}
@@ -521,11 +521,11 @@ func TestSharedSkillsReconcile_RemovesOwnedFolderLinks(t *testing.T) {
 				}
 				t.Fatal(err)
 			}
-			if err := writeStateFile(".", 0, "", "", syncLedger{outputs: []string{path}}); err != nil {
+			if err := writeStateFile(".", 0, syncLedger{outputs: []string{path}}); err != nil {
 				t.Fatal(err)
 			}
 			state := &sharedSkillsState{coversAll: true}
-			sess, err := state.reconcile([]string{path}, readStateFile("."), false)
+			sess, err := state.reconcile([]string{path}, readStateFile("."), false, adapters.DiscardNotes)
 			if err != nil {
 				t.Fatal(err)
 			}

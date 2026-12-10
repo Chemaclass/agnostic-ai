@@ -10,6 +10,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/chemaclass/agnostic-ai/internal/conversations/terminal"
 )
 
 // ClaudeJob is one Claude Code background session, started with
@@ -123,7 +125,7 @@ func listClaudeJobs(ctx context.Context, locate func() (string, error), runComma
 // runClaudeCommand runs a command with the launch timeout and no stdin;
 // claude agents --json answers without a terminal.
 func runClaudeCommand(ctx context.Context, name string, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, launchTimeout)
+	ctx, cancel := context.WithTimeout(ctx, terminal.LaunchTimeout)
 	defer cancel()
 	var stdout, stderr bytes.Buffer
 	cmd := exec.CommandContext(ctx, name, args...)

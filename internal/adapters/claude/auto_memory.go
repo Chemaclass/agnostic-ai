@@ -11,7 +11,6 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
-	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
 
 // Sync writes this checkout's absolute path in its local settings.
@@ -19,11 +18,11 @@ const autoMemoryDirectoryKey = "autoMemoryDirectory"
 
 func emitAutoMemoryDirectory(sess *emit.Session, dir string, cfg *config.Config, dryRun bool) error {
 	path := filepath.Join(dir, "settings.local.json")
-	if preserved, err := sess.PreserveHandoffConfig(cfg, path, nil, target); preserved || err != nil {
+	if preserved, err := sess.PreserveHandoffConfig(cfg, path, nil, target, emit.HandoffGrantFormat{}); preserved || err != nil {
 		return err
 	}
 	keys := map[string]any{}
-	handoff, err := sess.HandoffAccessRoot(cfg, path, nil, target, "permissions.additionalDirectories", dryRun)
+	handoff, err := sess.HandoffAccessRoot(cfg, path, nil, target, "permissions.additionalDirectories", emit.HandoffGrantFormat{}, dryRun)
 	if err != nil {
 		return err
 	}
@@ -33,10 +32,10 @@ func emitAutoMemoryDirectory(sess *emit.Session, dir string, cfg *config.Config,
 	existing, _ := sess.ExistingJSONObject(path, "permissions", dryRun)["additionalDirectories"].([]any)
 	var planned []any
 	if handoff != "" {
-		planned = emit.WithoutUserItems(path, []string{"permissions", "additionalDirectories"}, existing, []any{handoff})
+		planned = sess.WithoutUserItems(path, []string{"permissions", "additionalDirectories"}, existing, []any{handoff})
 	}
-	if handoff != "" || len(emit.PriorClaimedItems(path, []string{"permissions", "additionalDirectories"})) > 0 {
-		merged, claims := emit.MergeOwnedLists(path, []string{"permissions"}, map[string][]any{"additionalDirectories": existing}, map[string][]any{"additionalDirectories": planned})
+	if handoff != "" || len(sess.PriorClaimedItems(path, []string{"permissions", "additionalDirectories"})) > 0 {
+		merged, claims := sess.MergeOwnedLists(path, []string{"permissions"}, map[string][]any{"additionalDirectories": existing}, map[string][]any{"additionalDirectories": planned})
 		list := merged["additionalDirectories"]
 		value := emit.CarriedJSONValue(list)
 		if len(claims["additionalDirectories"]) > 0 {
@@ -55,14 +54,14 @@ func emitAutoMemoryDirectory(sess *emit.Session, dir string, cfg *config.Config,
 		return sess.MergeJSONFileNested(path, keys, []string{"permissions"}, dryRun)
 	}
 	if !slices.Contains(cfg.Builtins, emit.MemoryBuiltin) {
-		noteDroppedAutoMemory(path, sess.Notes())
+		noteDroppedAutoMemory(sess, path)
 		return flush()
 	}
-	owned := emit.ClaimsKey(path, autoMemoryDirectoryKey)
+	owned := sess.ClaimsKey(path, autoMemoryDirectoryKey)
 	if sess.HasJSONKey(path, autoMemoryDirectoryKey, dryRun) && !owned {
 		return flush()
 	}
-	store, err := emit.PersonalMemoryDir(cfg, ".")
+	store, err := sess.PersonalMemoryDir(cfg, ".")
 	if err != nil {
 		return err
 	}
@@ -70,7 +69,7 @@ func emitAutoMemoryDirectory(sess *emit.Session, dir string, cfg *config.Config,
 		return err
 	}
 	// The value names the project's folder, even in a preview copy.
-	if store, err = emit.ProjectAbs(store); err != nil {
+	if store, err = sess.ProjectAbs(store); err != nil {
 		return fmt.Errorf("resolve %s: %w", emit.PersonalMemoryIndexPath, err)
 	}
 	// The file holds this checkout's absolute path, so it must never be
@@ -79,12 +78,12 @@ func emitAutoMemoryDirectory(sess *emit.Session, dir string, cfg *config.Config,
 		emit.PlanGitExclusion(AutoMemoryGitExclusion(dir))
 	}
 	if !dryRun && !sess.IsCapturing() {
-		if err := emit.ExcludeFromGit(AutoMemoryGitExclusion(dir)); err != nil {
+		if err := sess.ExcludeFromGit(AutoMemoryGitExclusion(dir)); err != nil {
 			return err
 		}
 		// Linked worktrees share native memory until the main checkout redirects it.
-		if !owned && !mainWorktreeRedirectsAutoMemory(".", dir) {
-			if native, err := (Adapter{}).NativeMemoryDir("."); err == nil {
+		if !owned && !mainWorktreeRedirectsAutoMemory(sess, ".", dir) {
+			if native, err := nativeMemoryDir(sess, "."); err == nil {
 				emit.RequestMemorySeed(emit.MemorySeed{Target: target, From: native, To: store})
 			}
 		}
@@ -99,12 +98,12 @@ func AutoMemoryGitExclusion(dir string) string {
 	return "**/" + filepath.ToSlash(filepath.Join(dir, "settings.local.json"))
 }
 
-func AutoMemoryLoadsPersonalIndex(cfg *config.Config) (bool, error) {
-	dir, err := New().NativePersonalMemoryDir(cfg, ".")
+func AutoMemoryLoadsPersonalIndex(sess *emit.Session, cfg *config.Config) (bool, error) {
+	dir, err := New().NativePersonalMemoryDir(sess, cfg, ".")
 	return dir != "", err
 }
 
-func (Adapter) NativePersonalMemoryDir(cfg *config.Config, root string) (string, error) {
+func (Adapter) NativePersonalMemoryDir(sess *emit.Session, cfg *config.Config, root string) (string, error) {
 	if !slices.Contains(cfg.Builtins, emit.MemoryBuiltin) {
 		return "", nil
 	}
@@ -119,7 +118,7 @@ func (Adapter) NativePersonalMemoryDir(cfg *config.Config, root string) (string,
 	if !filepath.IsAbs(settingsPath) {
 		settingsPath = filepath.Join(root, path)
 	}
-	mainSettings, mainStore := mainCheckout(root, settingsPath)
+	mainSettings, mainStore := mainCheckout(sess, root, settingsPath)
 	projectPath := filepath.Join(dir, "settings.json")
 	if !filepath.IsAbs(projectPath) {
 		projectPath = filepath.Join(root, projectPath)
@@ -129,7 +128,7 @@ func (Adapter) NativePersonalMemoryDir(cfg *config.Config, root string) (string,
 	if !autoMemoryOn(scopes...) {
 		return "", nil
 	}
-	store, err := emit.PersonalMemoryDir(cfg, root)
+	store, err := sess.PersonalMemoryDir(cfg, root)
 	if err != nil {
 		return "", err
 	}
@@ -137,15 +136,15 @@ func (Adapter) NativePersonalMemoryDir(cfg *config.Config, root string) (string,
 	directorySource := mainSettings
 	if value == nil {
 		directorySource = settingsPath
-		if !cfg.IsUnmanaged(path) && (own.directory == nil || emit.ClaimsKey(path, autoMemoryDirectoryKey)) {
-			if autoMemoryDirectoryBlocked(scopes, directorySource) {
+		if !cfg.IsUnmanaged(path) && (own.directory == nil || sess.ClaimsKey(path, autoMemoryDirectoryKey)) {
+			if autoMemoryDirectoryBlocked(sess, scopes, directorySource) {
 				return "", nil
 			}
 			return store, nil
 		}
 		value = own.directory
 	}
-	if autoMemoryDirectoryBlocked(scopes, directorySource) {
+	if autoMemoryDirectoryBlocked(sess, scopes, directorySource) {
 		return "", nil
 	}
 	var named string
@@ -157,7 +156,7 @@ func (Adapter) NativePersonalMemoryDir(cfg *config.Config, root string) (string,
 	if named == "" {
 		return "", nil
 	}
-	absStore, err := emit.ProjectAbs(store)
+	absStore, err := sess.ProjectAbs(store)
 	if err != nil {
 		return "", fmt.Errorf("resolve %s: %w", emit.PersonalMemoryIndexPath, err)
 	}
@@ -170,16 +169,16 @@ func (Adapter) NativePersonalMemoryDir(cfg *config.Config, root string) (string,
 	return "", nil
 }
 
-func autoMemoryDirectoryBlocked(scopes []autoMemorySettings, source string) bool {
+func autoMemoryDirectoryBlocked(sess *emit.Session, scopes []autoMemorySettings, source string) bool {
 	for _, scope := range scopes {
 		if scope.blockRepoDirectory != nil && *scope.blockRepoDirectory {
-			return repositorySuppliedLocalSettings(source)
+			return repositorySuppliedLocalSettings(sess, source)
 		}
 	}
 	return false
 }
 
-func repositorySuppliedLocalSettings(path string) bool {
+func repositorySuppliedLocalSettings(sess *emit.Session, path string) bool {
 	parent := filepath.Dir(path)
 	if info, err := os.Lstat(parent); err == nil && info.Mode()&os.ModeSymlink != 0 {
 		return true
@@ -203,12 +202,12 @@ func repositorySuppliedLocalSettings(path string) bool {
 	if err != nil {
 		return true
 	}
-	tracked, err := gitquery.TrackedAnyCase(parent, filepath.ToSlash(relative))
+	tracked, err := sess.ProjectFileAccess().Git.TrackedAnyCase(parent, filepath.ToSlash(relative))
 	return err != nil || tracked
 }
 
-func mainCheckout(rootPath, path string) (settings, store string) {
-	root, project, ok := emit.MainCheckoutAt(rootPath)
+func mainCheckout(sess *emit.Session, rootPath, path string) (settings, store string) {
+	root, project, ok := sess.MainCheckoutAt(rootPath)
 	if !ok {
 		return "", ""
 	}
@@ -314,12 +313,12 @@ func autoMemoryDirectoryPath(dir, home string) string {
 	return ""
 }
 
-func mainWorktreeRedirectsAutoMemory(root, dir string) bool {
-	if !inLinkedWorktree(root) {
+func mainWorktreeRedirectsAutoMemory(sess *emit.Session, root, dir string) bool {
+	if !inLinkedWorktree(sess, root) {
 		return false
 	}
-	main := memoryProjectRoot(root)
-	native, err := (Adapter{}).NativeMemoryDir(root)
+	main := memoryProjectRoot(sess, root)
+	native, err := nativeMemoryDir(sess, root)
 	if err != nil {
 		return false
 	}
@@ -341,7 +340,7 @@ func mainWorktreeRedirectsAutoMemory(root, dir string) bool {
 		}
 		store, _ := doc[autoMemoryDirectoryKey].(string)
 		if store = autoMemoryDirectoryPath(store, home); store != "" {
-			return canonicalPath(store) != canonicalPath(native)
+			return canonicalPathWithSession(sess, store) != canonicalPathWithSession(sess, native)
 		}
 	}
 	return false
@@ -350,9 +349,9 @@ func mainWorktreeRedirectsAutoMemory(root, dir string) bool {
 // noteDroppedAutoMemory names, on the sync that drops the key with the
 // memory built-in, the facts Claude Code stops reading from the store the
 // key named. A later sync no longer claims the key and stays quiet.
-func noteDroppedAutoMemory(path string, collectors ...*emit.Notes) {
-	notes := emit.FirstNotes(collectors)
-	if !emit.ClaimsKey(path, autoMemoryDirectoryKey) {
+func noteDroppedAutoMemory(sess *emit.Session, path string) {
+	notes := sess.Notes()
+	if !sess.ClaimsKey(path, autoMemoryDirectoryKey) {
 		return
 	}
 	data, err := os.ReadFile(path)

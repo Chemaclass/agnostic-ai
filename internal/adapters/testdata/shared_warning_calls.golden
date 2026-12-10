@@ -1,0 +1,102 @@
+# Existing statically recognizable shared warning uses. Update with UPDATE_GOLDEN=1.
+internal/adapters/commands_as_skills.go	internal/adapters.manualOnlyKeeper	omitted Notes collector in internal/adapters.RenderSkillMarkdown	1
+internal/adapters/emit_exports.go	internal/adapters.DefaultNotes	access internal/adapters/internal/emit.DefaultNotes	1
+internal/adapters/emit_exports.go	internal/adapters.SetAsideNotes	access internal/adapters/internal/emit.SetAsideNotes	1
+internal/adapters/emit_exports.go	internal/adapters.SetWarner	access internal/adapters/internal/emit.SetWarner	1
+internal/adapters/emit_exports.go	internal/adapters.Warner	access internal/adapters/internal/emit.Warner	1
+internal/adapters/hook_run.go	internal/adapters.HookHandlers	nil Notes collector in internal/adapters.hookHandlers	1
+internal/adapters/internal/emit/agent_limits.go	(internal/adapters/internal/emit.AgentLimit).Value	nil Notes collector in (internal/adapters/internal/emit.AgentLimit).ValueInto	1
+internal/adapters/internal/emit/agent_limits.go	internal/adapters/internal/emit.WithValidAgentLimits	nil Notes collector in internal/adapters/internal/emit.WithValidAgentLimitsInto	1
+internal/adapters/internal/emit/capabilities.go	internal/adapters/internal/emit.CapabilityWarningsDigest	nil Notes receiver in (*internal/adapters/internal/emit.Notes).CapabilityWarningsDigest	1
+internal/adapters/internal/emit/capabilities.go	internal/adapters/internal/emit.FlushCapabilityWarnings	nil Notes receiver in (*internal/adapters/internal/emit.Notes).FlushCapabilityWarnings	1
+internal/adapters/internal/emit/capabilities.go	internal/adapters/internal/emit.NoteDroppedAgentFields	nil Notes receiver in (*internal/adapters/internal/emit.Notes).NoteDroppedAgentFields	1
+internal/adapters/internal/emit/capabilities.go	internal/adapters/internal/emit.PendingCapabilityWarningsCount	nil Notes receiver in (*internal/adapters/internal/emit.Notes).PendingCapabilityWarningsCount	1
+internal/adapters/internal/emit/capabilities.go	internal/adapters/internal/emit.ResetCapabilityWarnings	nil Notes receiver in (*internal/adapters/internal/emit.Notes).ResetCapabilityWarnings	1
+internal/adapters/internal/emit/capabilities.go	internal/adapters/internal/emit.noteDroppedAgentFields	nil Notes receiver in (*internal/adapters/internal/emit.Notes).noteDroppedAgentFields	1
+internal/adapters/internal/emit/claude_body_syntax.go	internal/adapters/internal/emit.ReportClaudeBodySyntax	nil Notes receiver in (*internal/adapters/internal/emit.Notes).ReportClaudeBodySyntax	1
+internal/adapters/internal/emit/claude_body_syntax.go	internal/adapters/internal/emit.ReportUserSkillSyntax	nil Notes receiver in (*internal/adapters/internal/emit.Notes).ReportUserSkillSyntax	1
+internal/adapters/internal/emit/coverage_accept.go	internal/adapters/internal/emit.AcceptCoverageNotes	nil Notes receiver in (*internal/adapters/internal/emit.Notes).AcceptCoverageNotes	1
+internal/adapters/internal/emit/coverage_accept.go	internal/adapters/internal/emit.PendingTargetCoverageNotesCount	nil Notes receiver in (*internal/adapters/internal/emit.Notes).PendingTargetCoverageNotesCount	1
+internal/adapters/internal/emit/coverage_accept.go	internal/adapters/internal/emit.PrintAcceptedNotes	nil Notes receiver in (*internal/adapters/internal/emit.Notes).PrintAcceptedNotes	1
+internal/adapters/internal/emit/coverage_notes.go	internal/adapters/internal/emit.CoverageNotesDigest	nil Notes receiver in (*internal/adapters/internal/emit.Notes).CoverageNotesDigest	1
+internal/adapters/internal/emit/coverage_notes.go	internal/adapters/internal/emit.DiscardCoverageNotes	nil Notes receiver in (*internal/adapters/internal/emit.Notes).DiscardCoverageNotes	1
+internal/adapters/internal/emit/coverage_notes.go	internal/adapters/internal/emit.FlushCoverageNotes	nil Notes receiver in (*internal/adapters/internal/emit.Notes).FlushCoverageNotes	1
+internal/adapters/internal/emit/coverage_notes.go	internal/adapters/internal/emit.NoteCoverageGap	nil Notes receiver in (*internal/adapters/internal/emit.Notes).CoverageGap	1
+internal/adapters/internal/emit/coverage_notes.go	internal/adapters/internal/emit.NoteEntryOmitted	nil Notes receiver in (*internal/adapters/internal/emit.Notes).EntryOmitted	1
+internal/adapters/internal/emit/coverage_notes.go	internal/adapters/internal/emit.NoteFieldNoOp	nil Notes receiver in (*internal/adapters/internal/emit.Notes).FieldNoOp	1
+internal/adapters/internal/emit/coverage_notes.go	internal/adapters/internal/emit.NoteProject	nil Notes receiver in (*internal/adapters/internal/emit.Notes).Project	1
+internal/adapters/internal/emit/coverage_notes.go	internal/adapters/internal/emit.NoteSkillFieldNoOp	nil Notes receiver in (*internal/adapters/internal/emit.Notes).NoteSkillFieldNoOp	1
+internal/adapters/internal/emit/coverage_notes.go	internal/adapters/internal/emit.NoteSurfaceGap	nil Notes receiver in (*internal/adapters/internal/emit.Notes).SurfaceGap	1
+internal/adapters/internal/emit/coverage_notes.go	internal/adapters/internal/emit.NoteTargetText	nil Notes receiver in (*internal/adapters/internal/emit.Notes).NoteTargetText	1
+internal/adapters/internal/emit/coverage_notes.go	internal/adapters/internal/emit.OmittedEntry	nil Notes receiver in (*internal/adapters/internal/emit.Notes).OmittedEntry	1
+internal/adapters/internal/emit/coverage_notes.go	internal/adapters/internal/emit.PendingCoverageNotesCount	nil Notes receiver in (*internal/adapters/internal/emit.Notes).PendingCoverageNotesCount	1
+internal/adapters/internal/emit/coverage_notes.go	internal/adapters/internal/emit.RecordEnvironmentFields	nil Notes receiver in (*internal/adapters/internal/emit.Notes).RecordEnvironmentFields	1
+internal/adapters/internal/emit/coverage_notes.go	internal/adapters/internal/emit.ResetCoverageNotes	nil Notes receiver in (*internal/adapters/internal/emit.Notes).ResetCoverageNotes	1
+internal/adapters/internal/emit/drain_notes.go	internal/adapters/internal/emit.DrainNotes	nil Notes receiver in (*internal/adapters/internal/emit.Notes).DrainNotes	1
+internal/adapters/internal/emit/drain_notes.go	internal/adapters/internal/emit.SetAsideNotes	access internal/adapters/internal/emit.SetWarner	2
+internal/adapters/internal/emit/drain_notes.go	internal/adapters/internal/emit.SetAsideNotes	access internal/adapters/internal/emit.Warner	1
+internal/adapters/internal/emit/drain_notes.go	internal/adapters/internal/emit.SetAsideNotes	access internal/adapters/internal/emit.capabilityWarnState	7
+internal/adapters/internal/emit/drain_notes.go	internal/adapters/internal/emit.SetAsideNotes	access internal/adapters/internal/emit.coverageNoteState	22
+internal/adapters/internal/emit/drop_records.go	internal/adapters/internal/emit.PendingCapabilityWarnings	nil Notes receiver in (*internal/adapters/internal/emit.Notes).PendingCapabilityWarnings	1
+internal/adapters/internal/emit/drop_records.go	internal/adapters/internal/emit.PendingCoverageNotes	nil Notes receiver in (*internal/adapters/internal/emit.Notes).PendingCoverageNotes	1
+internal/adapters/internal/emit/drop_suppression.go	internal/adapters/internal/emit.SuppressKnownCapabilityWarnings	nil Notes receiver in (*internal/adapters/internal/emit.Notes).SuppressKnownCapabilityWarnings	1
+internal/adapters/internal/emit/drop_suppression.go	internal/adapters/internal/emit.SuppressKnownCoverageNotes	nil Notes receiver in (*internal/adapters/internal/emit.Notes).SuppressKnownCoverageNotes	1
+internal/adapters/internal/emit/dropped_summary.go	internal/adapters/internal/emit.DroppedByTarget	nil Notes receiver in (*internal/adapters/internal/emit.Notes).DroppedByTarget	1
+internal/adapters/internal/emit/dropped_summary.go	internal/adapters/internal/emit.RenderDroppedSummary	nil Notes receiver in (*internal/adapters/internal/emit.Notes).RenderDroppedSummary	1
+internal/adapters/internal/emit/drops_order.go	internal/adapters/internal/emit.OrderBufferedDropsByTarget	nil Notes receiver in (*internal/adapters/internal/emit.Notes).OrderBufferedDropsByTarget	1
+internal/adapters/internal/emit/emit.go	internal/adapters/internal/emit.SetWarner	access internal/adapters/internal/emit.warner	1
+internal/adapters/internal/emit/emit.go	internal/adapters/internal/emit.Warner	access internal/adapters/internal/emit.warner	1
+internal/adapters/internal/emit/emit.go	internal/adapters/internal/emit.init	access internal/adapters/internal/emit.SetWarner	1
+internal/adapters/internal/emit/hook_project_root.go	internal/adapters/internal/emit.ReportHookProjectRoot	nil Notes receiver in (*internal/adapters/internal/emit.Notes).ReportHookProjectRoot	1
+internal/adapters/internal/emit/hook_target.go	internal/adapters/internal/emit.TargetHooksForEmit	nil Notes receiver in (*internal/adapters/internal/emit.Notes).TargetHooksForEmit	1
+internal/adapters/internal/emit/mcp.go	internal/adapters/internal/emit.BuildMCPServersMap	nil Notes receiver in (*internal/adapters/internal/emit.Notes).BuildMCPServersMap	1
+internal/adapters/internal/emit/mcp.go	internal/adapters/internal/emit.DropMCPDisabled	nil Notes receiver in (*internal/adapters/internal/emit.Notes).DropMCPDisabled	1
+internal/adapters/internal/emit/mcp.go	internal/adapters/internal/emit.DropMCPWebSocket	nil Notes receiver in (*internal/adapters/internal/emit.Notes).DropMCPWebSocket	1
+internal/adapters/internal/emit/mcp.go	internal/adapters/internal/emit.MCPDocument	nil Notes receiver in (*internal/adapters/internal/emit.Notes).MCPDocument	1
+internal/adapters/internal/emit/mcp.go	internal/adapters/internal/emit.StripMCPDescription	nil Notes receiver in (*internal/adapters/internal/emit.Notes).StripMCPDescription	1
+internal/adapters/internal/emit/mcp.go	internal/adapters/internal/emit.StripMCPDisabled	nil Notes receiver in (*internal/adapters/internal/emit.Notes).StripMCPDisabled	1
+internal/adapters/internal/emit/mcp_timeout.go	internal/adapters/internal/emit.MCPTimeoutSeconds	nil Notes receiver in (*internal/adapters/internal/emit.Notes).MCPTimeoutSeconds	1
+internal/adapters/internal/emit/memory.go	internal/adapters/internal/emit.PersonalMemoryGrantable	nil Notes receiver in (*internal/adapters/internal/emit.Notes).PersonalMemoryGrantable	1
+internal/adapters/internal/emit/meta.go	internal/adapters/internal/emit.ResolveMeta	nil Notes receiver in (*internal/adapters/internal/emit.Notes).ResolveMeta	1
+internal/adapters/internal/emit/meta.go	internal/adapters/internal/emit.ResolveMetaOrdered	nil Notes receiver in (*internal/adapters/internal/emit.Notes).ResolveMetaOrdered	1
+internal/adapters/internal/emit/model_alias.go	internal/adapters/internal/emit.TakeResolvedAliases	nil Notes receiver in (*internal/adapters/internal/emit.Notes).TakeResolvedAliases	1
+internal/adapters/internal/emit/notes_sink.go	(*internal/adapters/internal/emit.Notes).buffer	access internal/adapters/internal/emit.legacyNotes	1
+internal/adapters/internal/emit/notes_sink.go	(*internal/adapters/internal/emit.Notes).skipsCoverage	access internal/adapters/internal/emit.legacyNotes	1
+internal/adapters/internal/emit/notes_sink.go	(*internal/adapters/internal/emit.Notes).warner	access internal/adapters/internal/emit.Warner	1
+internal/adapters/internal/emit/notes_sink.go	(*internal/adapters/internal/emit.Notes).warner	access internal/adapters/internal/emit.legacyNotes	1
+internal/adapters/internal/emit/notes_sink.go	(internal/adapters/internal/emit.sharedWarner).Write	access internal/adapters/internal/emit.legacyNotes	2
+internal/adapters/internal/emit/notes_sink.go	internal/adapters/internal/emit.DefaultNotes	access internal/adapters/internal/emit.legacyNotes	1
+internal/adapters/internal/emit/notes_sink.go	internal/adapters/internal/emit.capabilityWarnState	access internal/adapters/internal/emit.legacyNotes	1
+internal/adapters/internal/emit/notes_sink.go	internal/adapters/internal/emit.coverageNoteState	access internal/adapters/internal/emit.legacyNotes	1
+internal/adapters/internal/emit/scoped_rules.go	internal/adapters/internal/emit.PrepareScopedDocuments	nil Notes collector in internal/adapters/internal/emit.PrepareScopedDocumentsInto	1
+internal/adapters/internal/emit/settings.go	internal/adapters/internal/emit.SettingsEffort	nil Notes receiver in (*internal/adapters/internal/emit.Notes).SettingsEffort	1
+internal/adapters/internal/emit/settings.go	internal/adapters/internal/emit.SettingsEffortLevel	nil Notes receiver in (*internal/adapters/internal/emit.Notes).SettingsEffortLevel	1
+internal/adapters/internal/emit/settings.go	internal/adapters/internal/emit.SettingsModel	nil Notes receiver in (*internal/adapters/internal/emit.Notes).SettingsModel	1
+internal/adapters/internal/emit/settings_custom.go	internal/adapters/internal/emit.MergeSettingsCustomKeys	nil Notes receiver in (*internal/adapters/internal/emit.Notes).MergeSettingsCustomKeys	1
+internal/adapters/internal/emit/settings_custom.go	internal/adapters/internal/emit.MergeSettingsCustomRecordMap	nil Notes receiver in (*internal/adapters/internal/emit.Notes).MergeSettingsCustomRecordMap	1
+internal/adapters/internal/emit/settings_custom.go	internal/adapters/internal/emit.MergeSettingsCustomValue	nil Notes receiver in (*internal/adapters/internal/emit.Notes).MergeSettingsCustomValue	1
+internal/adapters/internal/emit/settings_custom.go	internal/adapters/internal/emit.SettingsCustomList	nil Notes receiver in (*internal/adapters/internal/emit.Notes).SettingsCustomList	1
+internal/adapters/internal/emit/settings_custom.go	internal/adapters/internal/emit.SettingsCustomObject	nil Notes receiver in (*internal/adapters/internal/emit.Notes).SettingsCustomObject	1
+internal/adapters/internal/emit/skill_folder.go	internal/adapters/internal/emit.NoteDroppedSkillFields	nil Notes receiver in (*internal/adapters/internal/emit.Notes).NoteDroppedSkillFields	1
+internal/adapters/internal/emit/skill_folder.go	internal/adapters/internal/emit.SkillMarkdown	nil Notes receiver in (*internal/adapters/internal/emit.Notes).SkillMarkdown	1
+internal/adapters/internal/emit/skill_folder.go	internal/adapters/internal/emit.SkillMarkdownWith	nil Notes receiver in (*internal/adapters/internal/emit.Notes).skillMarkdownWith	1
+internal/adapters/internal/emit/tool_capabilities.go	internal/adapters/internal/emit.NoteAgentToolsNoOp	nil Notes receiver in (*internal/adapters/internal/emit.Notes).NoteAgentToolsNoOp	1
+internal/adapters/internal/emit/tool_capabilities.go	internal/adapters/internal/emit.ReportWidening	nil Notes receiver in (*internal/adapters/internal/emit.Notes).ReportWidening	1
+internal/adapters/internal/emit/var_tables.go	internal/adapters/internal/emit.NoteSharedVars	nil Notes receiver in (*internal/adapters/internal/emit.Notes).SharedVars	1
+internal/adapters/skills.go	internal/adapters.probeSkillFieldKeepers	omitted Notes collector in internal/adapters.RenderSkillMarkdown	1
+internal/cli/import_copilot_skills.go	internal/cli.portableSkillGrant	omitted Notes collector in internal/adapters.RenderSkillMarkdown	1
+internal/cli/import_user_antigravity_hooks.go	internal/cli.importAntigravityHomeHook	omitted Notes collector in internal/adapters/antigravity.UserHookDefinitions	1
+internal/cli/log.go	internal/cli.defaultOutput	access internal/adapters.DefaultNotes	1
+internal/cli/log.go	internal/cli.initialWarner	access internal/adapters.Warner	1
+internal/cli/log.go	internal/cli.newRunOutput	access internal/adapters.Warner	1
+internal/cli/serve_edit_permission_proof.go	(*internal/cli.editHandler).otherPermissionModes	omitted Notes collector in internal/cli.userPermissionSettings	1
+internal/cli/status.go	internal/cli.statusDrift	access internal/adapters.DefaultNotes	1
+internal/cli/status.go	internal/cli.statusDrift	access internal/adapters.Warner	1
+internal/cli/sync_check_output.go	internal/cli.pendingSyncDrops	access internal/adapters.DefaultNotes	1
+internal/cli/sync_user_pin.go	(*internal/cli.userPlan).syncPermissions	omitted Notes collector in internal/cli.userPermissionRules	1
+internal/cli/sync_user_pin.go	(*internal/cli.userPlan).syncPermissions	omitted Notes collector in internal/cli.userPermissionSettings	1
+internal/cli/sync_user_plan.go	internal/cli.firstUserPlanNotes	access internal/adapters.DefaultNotes	1
+internal/cli/sync_user_plan.go	internal/cli.newUserPlan	access internal/adapters.DefaultNotes	1
+internal/cli/use_dry_run.go	internal/cli.trySyncInCopy	access internal/adapters.SetWarner	2
+internal/cli/use_dry_run.go	internal/cli.trySyncInCopy	access internal/adapters.Warner	1
+internal/cli/user_permissions.go	internal/cli.stageUserPermissions	omitted Notes collector in internal/cli.userPermissionRules	1

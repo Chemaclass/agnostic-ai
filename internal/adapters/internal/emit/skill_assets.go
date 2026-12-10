@@ -5,9 +5,8 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"strings"
 
-	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/mdlink"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -37,7 +36,7 @@ func (s *Session) PropagateSkillAssets(sk spec.Entry, dstDir string, skip func(r
 	if (skip != nil && skip(OpenAIYAMLRel)) || !s.codexScansSkillFolder(dstDir) || !bundlesOpenAIYAML(sk) {
 		return s.copySkillFiles(sk, dstDir, skip, dryRun)
 	}
-	merged, err := OpenAIYAML(sk)
+	merged, err := s.OpenAIYAML(sk)
 	if err != nil {
 		return err
 	}
@@ -73,7 +72,7 @@ func RelinkBundledAssets(sk spec.Entry, body, fromDir, folder string) string {
 	root := sk.SkillAssetDir()
 	return mdlink.RewriteLocal(body, func(l mdlink.Link) (string, bool) {
 		rel := filepath.Clean(filepath.FromSlash(l.Dest))
-		if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		if !filealias.RelativePathBelow(rel) {
 			return "", false
 		}
 		if _, err := os.Stat(filepath.Join(root, rel)); err != nil {
@@ -100,6 +99,7 @@ func (s *Session) copySkillFiles(sk spec.Entry, dstDir string, skip func(rel str
 		return s.CopyTree(sk.SkillAssetDir(), dstDir, skip, dryRun)
 	}
 	src := sk.SkillAssetDir()
+	files := s.ProjectFileAccess()
 	for _, f := range *sk.Assets {
 		if skip != nil && skip(f.Rel) {
 			continue
@@ -109,13 +109,13 @@ func (s *Session) copySkillFiles(sk spec.Entry, dstDir string, skip func(rel str
 		// while it is still a regular file, with its current mode, as
 		// CopyTree would.
 		info, err := os.Lstat(path)
-		if IsAbsent(err) || err == nil && (!info.Mode().IsRegular() || config.ReadsAsLink(path)) {
+		if IsAbsent(err) || err == nil && (!info.Mode().IsRegular() || files.ReadsAsLink(path)) {
 			continue
 		}
 		if err != nil {
 			return fmt.Errorf("stat %s: %w", path, err)
 		}
-		data, err := config.ReadRegularFile(path, 0)
+		data, err := files.ReadRegularFile(path, 0)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}

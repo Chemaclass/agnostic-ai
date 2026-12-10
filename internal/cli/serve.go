@@ -26,6 +26,8 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/authority"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/localhttp"
+	"github.com/chemaclass/agnostic-ai/internal/shellquote"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
 	webui "github.com/chemaclass/agnostic-ai/ui"
@@ -112,7 +114,7 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
 			}
 			stuckShellAfter := servedShellThreshold(cmd.ErrOrStderr())
 			launch, _ := os.Getwd()
-			src, err := openAuthoritySource(dir, userLevel, outputFor(cmd))
+			src, err := openAuthoritySourceWithRequirements(dir, userLevel, requirementsFor(cmd), outputFor(cmd))
 			if err != nil {
 				return err
 			}
@@ -153,7 +155,7 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
 				if userLevel {
 					view += " --scope " + specScopeUser
 				} else if cmd.Flags().Changed("dir") {
-					view += " --dir " + shellQuote(dir)
+					view += " --dir " + shellquote.POSIX(dir)
 				}
 				return serveListenError(addr, err, src, view)
 			}
@@ -161,7 +163,7 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
 			out := cmd.OutOrStdout()
 			_, _ = fmt.Fprintf(out, "Serving agnostic-ai at %s\n", url)
 			// --quiet keeps the address: a caller that asked for port 0 reads it.
-			if outputFor(cmd).verbosity >= levelDefault {
+			if outputFor(cmd).Verbosity >= levelDefault {
 				_, _ = fmt.Fprintf(out, "API: %sapi/views/authority (schema at %sapi/views/authority/schema)\n", url, url)
 				if apiOnly {
 					_, _ = fmt.Fprintln(out, "API-only mode; no web interface is served.")
@@ -220,7 +222,7 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
 			if openCodeCatalog {
 				catalog = newOpenCodeCatalogCache(ctx)
 			}
-			err = serveUntilStopped(ctx, ln, newServeMux(src.load, opts, serveMuxOptions{output: outputFor(cmd), compareInstalled: !noInstalled, switches: switches, cloudSessions: cloudSessions, openCodeCatalog: catalog, stuckShellAfter: stuckShellAfter, companion: companion, session: session}))
+			err = serveUntilStopped(ctx, ln, newServeMux(src.load, opts, serveMuxOptions{output: outputFor(cmd), requirements: src.requirements, compareInstalled: !noInstalled, switches: switches, cloudSessions: cloudSessions, openCodeCatalog: catalog, stuckShellAfter: stuckShellAfter, companion: companion, session: session}))
 			if catalog != nil {
 				stop()
 				catalog.wait(2 * time.Second)
@@ -270,7 +272,7 @@ func validateSwitchBack(addr string) error {
 // the form the API compares a request's origin with.
 func normalizeAllowedOrigins(origins []string) error {
 	for i, origin := range origins {
-		parsed, err := authority.ParseOrigin(origin)
+		parsed, err := localhttp.ParseOrigin(origin)
 		if err != nil {
 			return errs.Coded(errs.CodeFlagConflict, "--allow-origin: %w", err)
 		}
@@ -305,7 +307,8 @@ func resolveServeUIDir(dir string) (string, error) {
 // serveMuxOptions are the parts of a served configuration that only
 // serve itself turns on.
 type serveMuxOptions struct {
-	output runOutput
+	output       runOutput
+	requirements requirementOptions
 	// compareInstalled compares the generated files with disk in the
 	// overview.
 	compareInstalled bool
@@ -327,7 +330,7 @@ func newServeMux(load authority.Loader, opts authority.HandlerOptions, muxOpts s
 	mux := http.NewServeMux()
 	mux.Handle("/", fallback)
 	registerServeRoutes(mux, routes)
-	guarded := authority.CORS(bufferAPIBody(serializeAPI(mux, routes)), opts.AllowedOrigins...)
+	guarded := localhttp.CORS(bufferAPIBody(serializeAPI(mux, routes)), opts.AllowedOrigins...)
 	if muxOpts.session == nil {
 		return guarded
 	}
@@ -503,20 +506,14 @@ func validateAddrFlag(flag, addr string) error {
 	} else if port != "" {
 		n, err := lookupServePort("tcp", port)
 		if err != nil {
-			return errs.Coded(errs.CodeFlagConflict, "%s: unknown port %s; use a number from 1 to 65535", flag, printableArg(port))
+			return errs.Coded(errs.CodeFlagConflict, "%s: unknown port %s; use a number from 1 to 65535", flag, term.Printable(port))
 		}
 		number = n
 	}
 	if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
-		return errs.Coded(errs.CodeFlagConflict, "%s %s must use a loopback IP, for example %s", flag, printableArg(addr), net.JoinHostPort("127.0.0.1", strconv.Itoa(number)))
+		return errs.Coded(errs.CodeFlagConflict, "%s %s must use a loopback IP, for example %s", flag, term.Printable(addr), net.JoinHostPort("127.0.0.1", strconv.Itoa(number)))
 	}
 	return nil
-}
-
-// printableArg returns s as typed, or quoted when it holds a character
-// a terminal would act on instead of print.
-func printableArg(s string) string {
-	return term.Printable(s)
 }
 
 // Read bodies before serializing work that touches process-wide adapter state.

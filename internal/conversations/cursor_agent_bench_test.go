@@ -129,8 +129,8 @@ func BenchmarkStamp_CursorAgentChats(b *testing.B) {
 	}
 	scanner := &Scanner{Stores: stores, SQLite: benchCursorAgentSQLite, Processes: fakeProcesses{held: held}, Now: time.Now}
 	scanner.Scan(context.Background(), ScanOptions{Within: []string{"/tmp/app"}})
-	if len(scanner.cursorLiveTranscripts) != 2 {
-		b.Fatalf("running transcripts = %v", scanner.cursorLiveTranscripts)
+	if live := scanner.cursor.appendLiveFiles(nil); len(live) != 2 {
+		b.Fatalf("running transcripts = %v", live)
 	}
 	for _, subject := range []struct {
 		name  string

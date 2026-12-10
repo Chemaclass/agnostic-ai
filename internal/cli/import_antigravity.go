@@ -161,8 +161,8 @@ var antigravityOwnOutputSubtrees = map[string]bool{
 // one level deeper, `.agents/pkg/.agents/rules/<name>.md` (#1114
 // review); walking them like any other directory, and pruning only
 // their known output subtrees, finds a scope at any depth underneath.
-func antigravityScopedRulesDirs(root, rulesDir string, src config.Sources) ([]string, error) {
-	return scopedRulesDirs(root, rulesDir, antigravityOwnOutputSubtrees, src)
+func (im importer) antigravityScopedRulesDirs(root, rulesDir string, src config.Sources) ([]string, error) {
+	return im.scopedRulesDirs(root, rulesDir, antigravityOwnOutputSubtrees, src)
 }
 
 // normalizeAntigravityRuleMeta turns Antigravity's `trigger` frontmatter
@@ -187,7 +187,7 @@ func antigravityScopedRulesDirs(root, rulesDir string, src config.Sources) ([]st
 // An unrecognized trigger value gets no generic `alwaysApply` mapping
 // and a warning, so it round-trips inert (native override present,
 // generic fields silent) rather than silently landing on some default.
-func normalizeAntigravityRuleMeta(meta map[string]any) {
+func (im importer) normalizeAntigravityRuleMeta(meta map[string]any) {
 	if _, hasGlobs := meta["globs"]; !hasGlobs {
 		if g, ok := meta["glob"]; ok {
 			meta["globs"] = g
@@ -205,7 +205,7 @@ func normalizeAntigravityRuleMeta(meta map[string]any) {
 	case "glob", "model_decision", "manual":
 		meta["alwaysApply"] = false
 	default:
-		importRunOutput().summaryf("  ! antigravity rule trigger %q is not always_on/glob/model_decision/manual; kept verbatim under x-antigravity.trigger\n", trigger)
+		im.output().Summaryf("  ! antigravity rule trigger %q is not always_on/glob/model_decision/manual; kept verbatim under x-antigravity.trigger\n", trigger)
 	}
 }
 
@@ -246,7 +246,11 @@ func normalizeAntigravityRuleMeta(meta map[string]any) {
 //     `.agnostic-ai/AGNOSTIC_AI.md` when present so a hand-edit propagates
 //     back into the source body.
 func importFromAntigravity(root string, src config.Sources, cfg *config.Config) error {
-	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.MCPs); err != nil {
+	return importer{}.importFromAntigravity(root, src, cfg)
+}
+
+func (im importer) importFromAntigravity(root string, src config.Sources, cfg *config.Config) error {
+	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.MCPs); err != nil {
 		return err
 	}
 	rulesDir := antigravityImportDir(root, cfg)
@@ -257,7 +261,7 @@ func importFromAntigravity(root string, src config.Sources, cfg *config.Config) 
 	// aborts with nothing imported yet, rather than leaving the
 	// root-level rules already written and everything else missing
 	// (#1124 review).
-	scopes, err := antigravityScopedRulesDirs(root, rulesDir, src)
+	scopes, err := im.antigravityScopedRulesDirs(root, rulesDir, src)
 	if err != nil {
 		return err
 	}
@@ -267,11 +271,11 @@ func importFromAntigravity(root string, src config.Sources, cfg *config.Config) 
 	// the real read fails) aborts before the root import can overwrite
 	// its destination out from under a scoped import that then fails
 	// (#1124 review).
-	if err := preflightRulesDirs(root, rulesDir, scopes); err != nil {
+	if err := im.preflightRulesDirs(root, rulesDir, scopes); err != nil {
 		return err
 	}
-	c, err := importRulesDirectoryWith(root, rulesDir, src, rulesDirImportOpts{
-		NormalizeMeta: normalizeAntigravityRuleMeta,
+	c, err := im.importRulesDirectoryWith(root, rulesDir, src, rulesDirImportOpts{
+		NormalizeMeta: im.normalizeAntigravityRuleMeta,
 		NativeTarget:  "antigravity",
 		NativeKeys:    []string{"trigger"},
 		FlatOnly:      true,
@@ -280,9 +284,9 @@ func importFromAntigravity(root string, src config.Sources, cfg *config.Config) 
 		return err
 	}
 	for _, scope := range scopes {
-		scoped, err := importRulesDirectoryWith(root, filepath.Join(scope, rulesDir), src, rulesDirImportOpts{
+		scoped, err := im.importRulesDirectoryWith(root, filepath.Join(scope, rulesDir), src, rulesDirImportOpts{
 			ScopePrefix:   scope,
-			NormalizeMeta: normalizeAntigravityRuleMeta,
+			NormalizeMeta: im.normalizeAntigravityRuleMeta,
 			NativeTarget:  "antigravity",
 			NativeKeys:    []string{"trigger"},
 			FlatOnly:      true,
@@ -294,7 +298,7 @@ func importFromAntigravity(root string, src config.Sources, cfg *config.Config) 
 	}
 
 	agentsDir := filepath.Join(root, antigravityAgentsDirFromCfg(cfg))
-	nativeAgents, err := importAntigravityAgents(agentsDir, importSourcePath(root, src.Agents))
+	nativeAgents, err := im.importAntigravityAgents(agentsDir, im.importSourcePath(root, src.Agents))
 	if err != nil {
 		return err
 	}
@@ -303,7 +307,7 @@ func importFromAntigravity(root string, src config.Sources, cfg *config.Config) 
 	if !dirExists(skillsDir) {
 		skillsDir = filepath.Join(root, ".agent", "skills")
 	}
-	nativeSkills, err := importSkillFolders(root, skillsDir, importSourcePath(root, src.Skills))
+	nativeSkills, err := im.importSkillFolders(root, skillsDir, im.importSourcePath(root, src.Skills))
 	if err != nil {
 		return err
 	}
@@ -311,22 +315,22 @@ func importFromAntigravity(root string, src config.Sources, cfg *config.Config) 
 
 	rulesFileCount := 0
 	if rulesFile := antigravityRulesFileFromCfg(cfg); rulesFile != "" {
-		n, err := sliceMainFileByH2(root, rulesFile, importSourcePath(root, src.Rules))
+		n, err := im.sliceMainFileByH2(root, rulesFile, im.importSourcePath(root, src.Rules))
 		if err != nil {
 			return err
 		}
 		rulesFileCount = n
 	}
 
-	mcps, err := importAntigravityMCP(root, antigravityMCPFileFromCfg(cfg), importSourcePath(root, src.MCPs))
+	mcps, err := im.importAntigravityMCP(root, antigravityMCPFileFromCfg(cfg), im.importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}
 
-	if _, err := mirrorMainFile(root, antigravityImportMainFile(root)); err != nil {
+	if _, err := im.mirrorMainFile(root, antigravityImportMainFile(root)); err != nil {
 		return err
 	}
-	printImportSummary(importKindCounts{spec.KindRule: c.rules + rulesFileCount, spec.KindAgent: c.agents, spec.KindSkill: c.skills, spec.KindMCP: mcps}, "")
+	im.printImportSummary(importKindCounts{spec.KindRule: c.rules + rulesFileCount, spec.KindAgent: c.agents, spec.KindSkill: c.skills, spec.KindMCP: mcps}, "")
 	return nil
 }
 
@@ -342,7 +346,7 @@ func antigravityAgentsDirFromCfg(cfg *config.Config) string {
 
 // importAntigravityAgents imports the nested profile form first. When
 // none exist it accepts the vendor's older flat form for compatibility.
-func importAntigravityAgents(srcDir, dstDir string) (int, error) {
+func (im importer) importAntigravityAgents(srcDir, dstDir string) (int, error) {
 	entries, err := os.ReadDir(srcDir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
@@ -357,7 +361,7 @@ func importAntigravityAgents(srcDir, dstDir string) (int, error) {
 			continue
 		}
 		srcPath := filepath.Join(srcDir, entry.Name(), "agent.md")
-		data, err := readRegular(srcPath)
+		data, err := im.readRegular(srcPath)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
@@ -365,11 +369,11 @@ func importAntigravityAgents(srcDir, dstDir string) (int, error) {
 			return count, fmt.Errorf("read %s: %w", srcPath, err)
 		}
 		dstPath := filepath.Join(dstDir, entry.Name()+".md")
-		moved, err := antigravityNativeAgentFields([]byte(header.Strip(string(data))))
+		moved, err := im.antigravityNativeAgentFields([]byte(header.Strip(string(data))))
 		if err != nil {
 			return count, fmt.Errorf("read %s: %w", srcPath, err)
 		}
-		if err := importWriteSpecMarkdown(dstPath, moved, 0o644, antigravityAgentFields); err != nil {
+		if err := im.importWriteSpecMarkdown(dstPath, moved, 0o644, antigravityAgentFields); err != nil {
 			return count, fmt.Errorf("write %s: %w", dstPath, err)
 		}
 		count++
@@ -377,14 +381,14 @@ func importAntigravityAgents(srcDir, dstDir string) (int, error) {
 	if count > 0 {
 		return count, nil
 	}
-	return importFlatMarkdownFilesWith(srcDir, dstDir, antigravityAgentFields, antigravityNativeAgentFields)
+	return im.importFlatMarkdownFilesWith(srcDir, dstDir, antigravityAgentFields, im.antigravityNativeAgentFields)
 }
 
 // antigravityNativeAgentFields moves the documented subagent keys that
 // have no shared spec field under x-antigravity, where sync reads them.
 // Inline `mcpServers` can hold credentials, so a server with a literal
 // one is left out.
-func antigravityNativeAgentFields(data []byte) ([]byte, error) {
+func (im importer) antigravityNativeAgentFields(data []byte) ([]byte, error) {
 	moved, err := importNativeAgentFields(data, "antigravity", "tools", "commandExecutionPolicy", "mainAgent", "subagent", "mcpServers", "skills", "plugins")
 	if err != nil {
 		return nil, err
@@ -398,7 +402,7 @@ func antigravityNativeAgentFields(data []byte) ([]byte, error) {
 		return moved, nil
 	}
 	block := mappingValue(mapping, "x-antigravity")
-	clean := withoutAntigravityAgentCredentials(servers)
+	clean := im.withoutAntigravityAgentCredentials(servers)
 	switch clean {
 	case servers:
 		return moved, nil
@@ -418,7 +422,8 @@ func antigravityNativeAgentFields(data []byte) ([]byte, error) {
 // written. The list and name-keyed map shapes are both read; a server is
 // tracked by position, and its name is only for the warning. It returns
 // nil when the field is neither a list nor a map.
-func withoutAntigravityAgentCredentials(inline *yaml.Node) *yaml.Node {
+func (im importer) withoutAntigravityAgentCredentials(inline *yaml.Node) *yaml.Node {
+	out := im.output()
 	var nodes []*yaml.Node
 	var names []string
 	switch inline.Kind {
@@ -435,14 +440,14 @@ func withoutAntigravityAgentCredentials(inline *yaml.Node) *yaml.Node {
 			names, nodes = append(names, inline.Content[i].Value), append(nodes, inline.Content[i+1])
 		}
 	default:
-		importRunOutput().keptf("%s Antigravity agent mcpServers: left out; the field is neither a list nor a map\n", importRunOutput().bang())
+		out.Keptf("%s Antigravity agent mcpServers: left out; the field is neither a list nor a map\n", out.Bang())
 		return nil
 	}
 	var kept []*yaml.Node
 	changed := false
 	for i, node := range nodes {
 		if field := antigravityServerCredential(node); field != "" {
-			importRunOutput().keptf("%s MCP server %s: left out; %s holds a credential import cannot rewrite\n", importRunOutput().bang(), names[i], field)
+			out.Keptf("%s MCP server %s: left out; %s holds a credential import cannot rewrite\n", out.Bang(), names[i], field)
 			changed = true
 			continue
 		}
@@ -544,12 +549,12 @@ func antigravityMCPFileFromCfg(cfg *config.Config) string {
 // importAntigravityMCP reads mcpFile and writes one yaml per
 // `mcpServers.<name>` entry into dstDir. No-op when the file is absent
 // (#589).
-func importAntigravityMCP(root, mcpFile, dstDir string) (int, error) {
+func (im importer) importAntigravityMCP(root, mcpFile, dstDir string) (int, error) {
 	mcpPath := mcpFile
 	checkRoot := root
 	if filepath.IsAbs(mcpPath) {
 		var inside bool
-		mcpPath, checkRoot, inside = importProjectSourcePath(root, mcpPath)
+		mcpPath, checkRoot, inside = im.importProjectSourcePath(root, mcpPath)
 		if !inside {
 			return 0, fmt.Errorf("refusing to import MCP file outside the project or inside .git: %s", mcpFile)
 		}
@@ -557,7 +562,7 @@ func importAntigravityMCP(root, mcpFile, dstDir string) (int, error) {
 	if config.UnsafeProjectPathIn(checkRoot, mcpPath) {
 		return 0, fmt.Errorf("refusing to import MCP file outside the project or inside .git: %s", mcpFile)
 	}
-	servers, err := readJSONMapAt(config.ResolveSourcePath(root, mcpPath), antigravityMCPKey)
+	servers, err := im.readJSONMapAt(config.ResolveSourcePath(root, mcpPath), antigravityMCPKey)
 	if err != nil || len(servers) == 0 {
 		return 0, err
 	}
@@ -569,7 +574,7 @@ func importAntigravityMCP(root, mcpFile, dstDir string) (int, error) {
 		}
 		normalized[name] = normalizeAntigravityMCPEntry(entry)
 	}
-	return writeMCPYAMLs("antigravity", normalized, dstDir)
+	return im.writeMCPYAMLs("antigravity", normalized, dstDir)
 }
 
 // normalizeAntigravityMCPEntry maps one mcp_config.json server object

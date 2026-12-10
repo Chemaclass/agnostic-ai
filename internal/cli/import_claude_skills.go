@@ -14,6 +14,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claude"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -73,15 +74,19 @@ func preserveClaudeReadonly(existing, imported *yaml.Node) {
 // frontmatter so the next sync does not cross-emit a claude-only agent
 // into `.codex/`.
 func importClaudeAgents(root, dstDir string, layout claudeLayout) (int, error) {
+	return importer{}.importClaudeAgents(root, dstDir, layout)
+}
+
+func (im importer) importClaudeAgents(root, dstDir string, layout claudeLayout) (int, error) {
 	src := filepath.Join(root, layout.agents)
-	if !dirExists(src) || skippedByImportAll(root, src, true) {
+	if !dirExists(src) || im.skippedByImportAll(root, src, true) {
 		return 0, nil
 	}
 	entries, err := os.ReadDir(src)
 	if err != nil {
 		return 0, fmt.Errorf("read %s: %w", src, err)
 	}
-	codexPresent := codexTreeExists(root)
+	codexPresent := im.codexTreeExists(root)
 	tiers := importModelTiers(root)
 	count := 0
 	for _, e := range entries {
@@ -89,31 +94,31 @@ func importClaudeAgents(root, dstDir string, layout claudeLayout) (int, error) {
 			continue
 		}
 		srcPath := filepath.Join(src, e.Name())
-		if skippedByImportAll(root, srcPath, false) {
+		if im.skippedByImportAll(root, srcPath, false) {
 			continue
 		}
-		data, err := readRegular(srcPath)
+		data, err := im.readRegular(srcPath)
 		if err != nil {
 			return count, fmt.Errorf("read %s: %w", srcPath, err)
 		}
 		importReadingNative(srcPath)
 		dstPath := filepath.Join(dstDir, e.Name())
-		scoped, err := importScopedTargetKeys(repairLooseFrontmatter([]byte(header.Strip(string(data)))), dstPath, "claude", scopedKeysOwned("claude", dstPath)...)
+		scoped, err := im.importScopedTargetKeys(repairLooseFrontmatter([]byte(header.Strip(string(data)))), dstPath, "claude", scopedKeysOwned("claude", dstPath)...)
 		if err != nil {
 			return count, err
 		}
 		out := string(scoped)
-		if !specScopesKey(dstPath, "claude", "model") {
+		if !im.specScopesKey(dstPath, "claude", "model") {
 			out = scopeClaudeModel(out)
 		}
-		if !specScopesKey(dstPath, "claude", "tools") {
+		if !im.specScopesKey(dstPath, "claude", "tools") {
 			out = importNeutralToolNames(out, "tools", true)
 		}
 		name := strings.TrimSuffix(e.Name(), ".md")
 		if codexPresent && !codexHasAgent(root, canonicalSpecSlug(name)) {
 			out = addTargetFrontmatter(out, "claude")
 		}
-		if source, err := readRegular(dstPath); err == nil {
+		if source, err := im.readRegular(dstPath); err == nil {
 			meta, _, hasFrontmatter := markdownSpecFrontmatter(source)
 			if meta != nil {
 				out = keepClaudeTierModel(out, meta, tiers)
@@ -126,18 +131,18 @@ func importClaudeAgents(root, dstDir string, layout claudeLayout) (int, error) {
 			kept := keepScopedClaudeTools(out, header.Strip(string(data)), meta)
 			restored := kept != out
 			out = kept
-			if restored && !unchangedSinceSync(srcPath, string(data)) {
+			if restored && !im.unchangedSinceSync(srcPath, string(data)) {
 				shown := dstPath
-				if rel, inside := pathBelow(root, dstPath); inside {
+				if rel, inside := filealias.PathBelow(root, dstPath); inside {
 					shown = rel
 				}
-				importRunOutput().keptf("note: %s keeps its scoped %s; Claude Code gets the plain tools. To widen it for every tool, edit the spec\n", shown, scopedToolsKey(meta))
+				im.output().Keptf("note: %s keeps its scoped %s; Claude Code gets the plain tools. To widen it for every tool, edit the spec\n", shown, scopedToolsKey(meta))
 			}
 		}
-		if err := importMkdirAll(filepath.Dir(dstPath), 0o755); err != nil {
+		if err := im.importMkdirAll(filepath.Dir(dstPath)); err != nil {
 			return count, fmt.Errorf("mkdir %s: %w", filepath.Dir(dstPath), err)
 		}
-		if err := importWriteSpecMarkdown(dstPath, []byte(out), 0o644, claudeAgentFields); err != nil {
+		if err := im.importWriteSpecMarkdown(dstPath, []byte(out), 0o644, claudeAgentFields); err != nil {
 			return count, fmt.Errorf("write %s: %w", dstPath, err)
 		}
 		count++
@@ -235,7 +240,7 @@ func dropClaudeIdentityFallback(doc string, existing map[string]any) string {
 // modules, fixtures, etc.) is mirrored verbatim so a roundtrip
 // preserves the full skill payload. SKILL.md is scoped to Claude when
 // the project has a Codex tree but no matching Codex skill.
-func importClaudeSkills(root, dstDir string, layout claudeLayout, skillRefs map[string]string) (int, error) {
+func (im importer) importClaudeSkills(root, dstDir string, layout claudeLayout, skillRefs map[string]string) (int, error) {
 	src := filepath.Join(root, layout.skills)
 	entries, err := os.ReadDir(src)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -244,14 +249,14 @@ func importClaudeSkills(root, dstDir string, layout claudeLayout, skillRefs map[
 	if err != nil {
 		return 0, fmt.Errorf("read %s: %w", src, err)
 	}
-	portableSkills, err := claudePortableSkillPaths(dstDir)
+	portableSkills, err := im.claudePortableSkillPaths(dstDir)
 	if err != nil {
 		return 0, err
 	}
-	codexPresent := codexTreeExists(root)
+	codexPresent := im.codexTreeExists(root)
 	count := 0
 	for _, e := range entries {
-		skillSrc, ok := skillFolderSource(root, src, dstDir, e)
+		skillSrc, ok := im.skillFolderSource(root, src, dstDir, e)
 		if !ok {
 			continue
 		}
@@ -280,22 +285,22 @@ func importClaudeSkills(root, dstDir string, layout claudeLayout, skillRefs map[
 				flatRef = filepath.ToSlash(matches[0])
 			}
 		}
-		if err := copyDirTreeWith(skillSrc, skillPath, repairClaudeSkillFrontmatter, allSpecFields); err != nil {
+		if err := im.copyDirTreeWith(skillSrc, skillPath, repairClaudeSkillFrontmatter, allSpecFields); err != nil {
 			return count, fmt.Errorf("copy skill %s: %w", e.Name(), err)
 		}
-		skillData, err := readRegular(skillPath)
+		skillData, err := im.readRegular(skillPath)
 		if err != nil {
 			return count, fmt.Errorf("read %s: %w", skillPath, err)
 		}
 		neutral := importNeutralToolNames(string(skillData), "allowed-tools", false)
 		if neutral != string(skillData) {
 			skillData = []byte(neutral)
-			if err := importWriteFile(skillPath, skillData, 0o644); err != nil {
+			if err := im.importWriteFile(skillPath, skillData, 0o644); err != nil {
 				return count, err
 			}
 		}
 		if filepath.Base(skillPath) == "SKILL.md" && codexPresent && !codexHasSkill(root, e.Name()) {
-			if err := scopeClaudeSkill(skillPath, skillData); err != nil {
+			if err := im.scopeClaudeSkill(skillPath, skillData); err != nil {
 				return count, fmt.Errorf("scope skill %s: %w", e.Name(), err)
 			}
 		}
@@ -342,12 +347,12 @@ func normalizeRepairedClaudeSkillOpener(data []byte) ([]byte, func([]byte) []byt
 	}
 }
 
-func scopeClaudeSkill(path string, data []byte) error {
+func (im importer) scopeClaudeSkill(path string, data []byte) error {
 	out := addClaudeSkillTarget(data)
 	if bytes.Equal(out, data) {
 		return nil
 	}
-	return importWriteFile(path, out, 0o644)
+	return im.importWriteFile(path, out, 0o644)
 }
 
 func addClaudeSkillTarget(data []byte) []byte {
@@ -370,7 +375,7 @@ func addClaudeSkillTarget(data []byte) []byte {
 	return data
 }
 
-func claudePortableSkillPaths(dstDir string) (map[string][]string, error) {
+func (im importer) claudePortableSkillPaths(dstDir string) (map[string][]string, error) {
 	paths := map[string][]string{}
 	bundled := map[string]bool{}
 	err := spec.WalkSourceRoot(dstDir, func(path string, file fs.DirEntry, err error) error {
@@ -389,11 +394,11 @@ func claudePortableSkillPaths(dstDir string) (map[string][]string, error) {
 		if !file.Type().IsRegular() || filepath.Ext(file.Name()) != ".md" || (!folderSpec && bundled[parent]) {
 			return nil
 		}
-		rel, inside := pathBelow(dstDir, path)
+		rel, inside := filealias.PathBelow(dstDir, path)
 		if !inside || !filepath.IsLocal(rel) {
 			return fmt.Errorf("%s is outside the portable skills directory %s", path, dstDir)
 		}
-		data, err := readRegular(path)
+		data, err := im.readRegular(path)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}

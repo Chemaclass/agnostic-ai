@@ -103,7 +103,7 @@ func claudeFileItems(cfg *config.Config, b spec.Bundle, adapter adapters.Adapter
 	}
 
 	for _, r := range b.For("claude").Rules {
-		files, err := captureEmit(adapter, singleEntryBundle(r), cfg)
+		files, err := captureEmitSession(newProjectPredictingSession(), adapter, singleEntryBundle(r).WithSharedOnlyKindsFrom(b), cfg)
 		if err != nil {
 			return nil, fmt.Errorf("claude rule %s: %w", adapters.EntrySourcePath(r), err)
 		}

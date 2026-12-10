@@ -8,8 +8,10 @@ import (
 	"slices"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // recordLedgerWrites appends every create/update/skip path from writes
@@ -313,7 +315,7 @@ func sweepLedgerOrphans(sess *adapters.Session, prior []string, priorSums map[st
 		if err == nil && fi.Mode()&os.ModeSymlink != 0 {
 			if ok, err := sess.RemoveLink(p, false); err == nil && ok {
 				removed = append(removed, p)
-				pruneAncestorDirs(p, prunedDirs)
+				pruneAncestorDirsWithWriter(p, prunedDirs, sess.ProjectFileAccess().Writer)
 			}
 			continue
 		}
@@ -334,7 +336,7 @@ func sweepLedgerOrphans(sess *adapters.Session, prior []string, priorSums map[st
 		switch {
 		case ok:
 			removed = append(removed, p)
-			pruneAncestorDirs(p, prunedDirs)
+			pruneAncestorDirsWithWriter(p, prunedDirs, sess.ProjectFileAccess().Writer)
 		case fileExists(p) && !sess.IsUnmanaged(p):
 			kept = append(kept, p)
 		}
@@ -356,7 +358,7 @@ func editedSince(path, sum string) bool {
 // working directory is a link or a Windows junction.
 func underSymlinkedDir(path string) bool {
 	for dir := filepath.Dir(path); dir != "." && dir != "/" && dir != ""; dir = filepath.Dir(dir) {
-		if config.IsLink(dir) {
+		if projectfs.IsLink(dir) {
 			return true
 		}
 	}
@@ -375,6 +377,10 @@ func fileExists(path string) bool {
 // once the sweep removes its last sibling, so it must be scanned again
 // (a skill folder with bundled references, #785).
 func pruneAncestorDirs(path string, removed map[string]bool) {
+	pruneAncestorDirsWithWriter(path, removed, atomicfile.Writer{})
+}
+
+func pruneAncestorDirsWithWriter(path string, removed map[string]bool, writer atomicfile.Writer) {
 	dir := filepath.Dir(path)
 	for {
 		if dir == "." || dir == "/" || dir == "" {
@@ -394,10 +400,10 @@ func pruneAncestorDirs(path string, removed map[string]bool) {
 		if len(entries) > 0 {
 			return
 		}
-		if adapters.RefuseRemoveOutsideCopy(dir) != nil {
+		if adapters.RefuseRemoveOutsideCopyWithWriter(dir, writer) != nil {
 			return
 		}
-		if err := os.Remove(dir); err != nil {
+		if err := writer.Remove(dir); err != nil {
 			return
 		}
 		removed[dir] = true

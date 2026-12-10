@@ -8,15 +8,6 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-// commandNamespacer is the optional interface an adapter implements when
-// its tool turns a `group:name` command into a `group/name` file, as
-// Gemini CLI and Qwen Code do. Every other tool reads the name from the
-// filename, where a colon breaks a Windows checkout and the skill name
-// rule.
-type commandNamespacer interface {
-	NamespacedCommands() bool
-}
-
 // FlatCommandNames renames each `group:name` command to `group-name` for
 // a target without command namespaces, the name sync writes it under. A
 // name another command already holds gets the first free `-2`, `-3`

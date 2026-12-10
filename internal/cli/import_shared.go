@@ -11,6 +11,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // importNextStepsOff hides the post-import guidance while a command such
@@ -35,29 +36,30 @@ var importReportsNoChange bool
 // justImported, the ones this run imported, are never suggested, and
 // neither is a tool whose files are already in the specs (see
 // sourcesInSpecs).
-func printImportNextSteps(root string, justImported ...string) {
+func (im importer) printImportNextSteps(root string, justImported ...string) {
 	// A preview wrote nothing, so neither sync nor another import is next.
-	if importNextStepsOff || importSandbox != "" {
+	if importNextStepsOff || im.files.IsPreview() {
 		return
 	}
 	if importLocal != nil {
-		importLocal.nextSteps = func() { printImportNextSteps(root, justImported...) }
+		importLocal.nextSteps = func() { im.printImportNextSteps(root, justImported...) }
 		return
 	}
 	// The view guard may still put a rewritten spec back, so the block
 	// waits for it: only then is "no spec changed" known.
 	if importView != nil {
-		importView.nextSteps = func() { printImportNextSteps(root, justImported...) }
+		importView.nextSteps = func() { im.printImportNextSteps(root, justImported...) }
 		return
 	}
 	importNextStepsPrinted = true
-	importRunOutput().summaryf("\n")
-	if importReportsNoChange && importSandbox == "" && importTxn != nil && !importTxn.changed() {
-		importRunOutput().summaryf("no spec changed, so sync has nothing new to write\n")
+	out := im.output()
+	out.Summaryf("\n")
+	if txn := im.transaction(); importReportsNoChange && txn != nil && !txn.changed() {
+		out.Summaryf("no spec changed, so sync has nothing new to write\n")
 	} else {
-		importRunOutput().summaryf("next steps:\n")
-		importRunOutput().summaryf("  agnostic-ai sync --plan    # preview what changes\n")
-		importRunOutput().summaryf("  agnostic-ai sync           # write to configured targets\n")
+		out.Summaryf("next steps:\n")
+		out.Summaryf("  agnostic-ai sync --plan    # preview what changes\n")
+		out.Summaryf("  agnostic-ai sync           # write to configured targets\n")
 	}
 
 	detected, _ := detectImportSources(root)
@@ -72,7 +74,7 @@ func printImportNextSteps(root string, justImported ...string) {
 	if len(hints) == 0 {
 		return
 	}
-	importRunOutput().summaryf("\n")
+	out.Summaryf("\n")
 	shown := hints
 	extra := 0
 	if len(hints) > 3 {
@@ -80,10 +82,10 @@ func printImportNextSteps(root string, justImported ...string) {
 		extra = len(hints) - 3
 	}
 	for _, h := range shown {
-		importRunOutput().summaryf("  also detected %s: run 'agnostic-ai import %s' to import it\n", h, h)
+		out.Summaryf("  also detected %s: run 'agnostic-ai import %s' to import it\n", h, h)
 	}
 	if extra > 0 {
-		importRunOutput().summaryf("  (and %d more detected targets)\n", extra)
+		out.Summaryf("  (and %d more detected targets)\n", extra)
 	}
 }
 
@@ -134,7 +136,7 @@ const markerWalkLimit = 2000
 // holding something new.
 func holdsNothingNew(root, tool string, outputs, imports map[string]string, trustOwn bool) bool {
 	nothingNew := true
-	complete := walkToolFiles(root, tool, func(rel string, data func() ([]byte, error)) bool {
+	complete := walkToolFiles(root, tool, projectfs.Access{}, func(rel string, data func() ([]byte, error)) bool {
 		synced, isOutput := outputs[rel]
 		found, isImported := imports[rel]
 		if !isOutput && !isImported {
@@ -154,10 +156,10 @@ func holdsNothingNew(root, tool string, outputs, imports map[string]string, trus
 
 // importedToolFilesOf sums the files of each of tools (see
 // importedToolFiles), with nil for a tool whose files it cannot sum.
-func importedToolFilesOf(root string, tools []string) map[string]map[string]string {
+func importedToolFilesOf(root string, tools []string, access projectfs.Access) map[string]map[string]string {
 	out := map[string]map[string]string{}
 	for _, tool := range tools {
-		files, ok := importedToolFiles(root, tool)
+		files, ok := importedToolFiles(root, tool, access)
 		if !ok {
 			files = nil
 		}
@@ -169,10 +171,10 @@ func importedToolFilesOf(root string, tools []string) map[string]map[string]stri
 // importedToolFiles returns the sum of every file under the marker paths
 // of tool, by its slash path from root, or false when the folders are
 // too large to read whole or a file cannot be read.
-func importedToolFiles(root, tool string) (map[string]string, bool) {
+func importedToolFiles(root, tool string, access projectfs.Access) (map[string]string, bool) {
 	files := map[string]string{}
 	ok := true
-	complete := walkToolFiles(root, tool, func(rel string, data func() ([]byte, error)) bool {
+	complete := walkToolFiles(root, tool, access, func(rel string, data func() ([]byte, error)) bool {
 		content, err := data()
 		if err != nil {
 			ok = false
@@ -191,10 +193,11 @@ func importedToolFiles(root, tool string) (map[string]string, bool) {
 // the importers, it reads only regular files inside the project, so a
 // pipe, socket, device, or link leading out is never opened, and it
 // leaves out the runtime trees an importer skips.
-func walkToolFiles(root, tool string, visit func(rel string, data func() ([]byte, error)) bool) bool {
+func walkToolFiles(root, tool string, access projectfs.Access, visit func(rel string, data func() ([]byte, error)) bool) bool {
+	im := importer{files: access}
 	seen := 0
 	stopped := false
-	cfg, _ := config.Load(root)
+	cfg, _, _ := config.LoadWithAccess(root, access)
 	for _, marker := range toolInputPaths(cfg, tool) {
 		err := filepath.WalkDir(filepath.Join(root, marker), func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
@@ -214,13 +217,13 @@ func walkToolFiles(root, tool string, visit func(rel string, data func() ([]byte
 				}
 				return nil
 			}
-			if !regularFileInside(root, path) {
+			if !regularFileInsideWithAccess(root, path, access) {
 				return nil
 			}
 			if seen++; seen > markerWalkLimit {
 				return fs.ErrExist
 			}
-			if !visit(rel, func() ([]byte, error) { return readRegular(path) }) {
+			if !visit(rel, func() ([]byte, error) { return im.readRegular(path) }) {
 				stopped = true
 				return fs.SkipAll
 			}

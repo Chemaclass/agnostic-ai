@@ -12,6 +12,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -64,7 +65,7 @@ func emitProjectMCP(sess *emit.Session, entries []spec.Entry, path string, dryRu
 	if len(servers) == 0 {
 		return false, nil
 	}
-	manifest, err := MCPExcludingManifest(".", filepath.Dir(path))
+	manifest, err := MCPExcludingManifestWithAccess(".", filepath.Dir(path), sess.ProjectFileAccess())
 	if err != nil {
 		return false, err
 	}
@@ -91,9 +92,13 @@ func emitProjectMCP(sess *emit.Session, entries []spec.Entry, path string, dryRu
 
 // MCPExcludingManifest finds the active manifest when exclusive paths omit the default MCP file.
 func MCPExcludingManifest(root, plugin string) (string, error) {
+	return MCPExcludingManifestWithAccess(root, plugin, projectfs.Access{})
+}
+
+func MCPExcludingManifestWithAccess(root, plugin string, files projectfs.Access) (string, error) {
 	for _, filename := range []string{".goose-plugin/plugin.json", ".plugin/plugin.json", "plugin.json"} {
 		path := filepath.Join(root, plugin, filename)
-		data, err := config.ReadLinkedFile(path, root)
+		data, err := files.ReadLinkedFile(path, root)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}

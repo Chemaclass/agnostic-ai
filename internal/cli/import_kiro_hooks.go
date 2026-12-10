@@ -63,6 +63,10 @@ type kiroHookEntry struct {
 // the emit side writes that constant, so a spec field would have
 // nothing to vary.
 func importKiroHooks(root, dstDir string) (int, error) {
+	return importer{}.importKiroHooks(root, dstDir)
+}
+
+func (im importer) importKiroHooks(root, dstDir string) (int, error) {
 	dir := filepath.Join(root, filepath.FromSlash(kiroHooksDir))
 	files, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -77,7 +81,7 @@ func importKiroHooks(root, dstDir string) (int, error) {
 		if f.IsDir() || !strings.HasSuffix(f.Name(), ".json") {
 			continue
 		}
-		n, err := importKiroHookFile(filepath.Join(dir, f.Name()), dstDir, used)
+		n, err := im.importKiroHookFile(filepath.Join(dir, f.Name()), dstDir, used)
 		if err != nil {
 			return count, err
 		}
@@ -90,7 +94,11 @@ func importKiroHooks(root, dstDir string) (int, error) {
 // writes one spec per group. used carries the spec names already taken
 // by earlier files so a name declared twice keeps both hooks.
 func importKiroHookFile(path, dstDir string, used map[string]bool) (int, error) {
-	data, err := readRegular(path)
+	return importer{}.importKiroHookFile(path, dstDir, used)
+}
+
+func (im importer) importKiroHookFile(path, dstDir string, used map[string]bool) (int, error) {
+	data, err := im.readRegular(path)
 	if err != nil {
 		return 0, fmt.Errorf("read %s: %w", path, err)
 	}
@@ -101,8 +109,8 @@ func importKiroHookFile(path, dstDir string, used map[string]bool) (int, error) 
 		return 0, fmt.Errorf("parse %s: %w", path, err)
 	}
 	count := 0
-	for _, group := range groupKiroHookEntries(doc.Hooks, path) {
-		written, err := writeKiroHookSpec(dstDir, group, used)
+	for _, group := range im.groupKiroHookEntries(doc.Hooks, path) {
+		written, err := im.writeKiroHookSpec(dstDir, group, used)
 		if err != nil {
 			return count, err
 		}
@@ -123,11 +131,11 @@ func importKiroHookFile(path, dstDir string, used map[string]bool) (int, error) 
 // The name comes from the group's first entry, which drops the `-2`,
 // `-3`, ... suffixes the emit side appends to keep entries in one file
 // unique.
-func groupKiroHookEntries(raw []map[string]any, path string) [][]kiroHookEntry {
+func (im importer) groupKiroHookEntries(raw []map[string]any, path string) [][]kiroHookEntry {
 	var order []string
 	groups := map[string][]kiroHookEntry{}
 	for _, item := range raw {
-		e, ok := readKiroHookEntry(item, path)
+		e, ok := im.readKiroHookEntry(item, path)
 		if !ok {
 			continue
 		}
@@ -159,7 +167,7 @@ func kiroHookGroupKey(e kiroHookEntry) string {
 // the shapes the vendor table marks required or conditional and this
 // file leaves unset: writing a spec from one of those would fail the
 // next sync instead of the import the user is watching.
-func readKiroHookEntry(raw map[string]any, path string) (kiroHookEntry, bool) {
+func (im importer) readKiroHookEntry(raw map[string]any, path string) (kiroHookEntry, bool) {
 	e := kiroHookEntry{
 		name:   strings.TrimSpace(stringField(raw, "name")),
 		native: map[string]any{},
@@ -170,7 +178,7 @@ func readKiroHookEntry(raw map[string]any, path string) (kiroHookEntry, bool) {
 	}
 	e.trigger = strings.TrimSpace(stringField(raw, "trigger"))
 	if e.trigger == "" {
-		warnKiroHookSkipped(path, label, "no trigger")
+		im.warnKiroHookSkipped(path, label, "no trigger")
 		return kiroHookEntry{}, false
 	}
 	e.matcher = stringField(raw, "matcher")
@@ -183,10 +191,10 @@ func readKiroHookEntry(raw map[string]any, path string) (kiroHookEntry, bool) {
 	}
 	action, ok := raw["action"].(map[string]any)
 	if !ok {
-		warnKiroHookSkipped(path, label, "no action object")
+		im.warnKiroHookSkipped(path, label, "no action object")
 		return kiroHookEntry{}, false
 	}
-	if !readKiroHookAction(&e, action, path, label) {
+	if !im.readKiroHookAction(&e, action, path, label) {
 		return kiroHookEntry{}, false
 	}
 	for k, v := range raw {
@@ -207,12 +215,12 @@ func readKiroHookEntry(raw map[string]any, path string) (kiroHookEntry, bool) {
 // side already reads, so the action round-trips byte-identically. A
 // command action carrying keys beyond `type` and `command` goes native
 // too, since the portable field has nowhere to keep them.
-func readKiroHookAction(e *kiroHookEntry, action map[string]any, path, label string) bool {
+func (im importer) readKiroHookAction(e *kiroHookEntry, action map[string]any, path, label string) bool {
 	switch stringField(action, "type") {
 	case "command":
 		command := stringField(action, "command")
 		if strings.TrimSpace(command) == "" {
-			warnKiroHookSkipped(path, label, `action.type "command" with no command`)
+			im.warnKiroHookSkipped(path, label, `action.type "command" with no command`)
 			return false
 		}
 		if len(action) > 2 {
@@ -223,20 +231,20 @@ func readKiroHookAction(e *kiroHookEntry, action map[string]any, path, label str
 		return true
 	case "agent":
 		if strings.TrimSpace(stringField(action, "prompt")) == "" {
-			warnKiroHookSkipped(path, label, `action.type "agent" with no prompt`)
+			im.warnKiroHookSkipped(path, label, `action.type "agent" with no prompt`)
 			return false
 		}
 		e.native["action"] = action
 		return true
 	default:
-		warnKiroHookSkipped(path, label, "action.type is neither command nor agent")
+		im.warnKiroHookSkipped(path, label, "action.type is neither command nor agent")
 		return false
 	}
 }
 
 // writeKiroHookSpec renders one group as a single hook spec. Reports
 // false when the group duplicates a spec an earlier file already wrote.
-func writeKiroHookSpec(dstDir string, group []kiroHookEntry, used map[string]bool) (bool, error) {
+func (im importer) writeKiroHookSpec(dstDir string, group []kiroHookEntry, used map[string]bool) (bool, error) {
 	group = slices.DeleteFunc(group, func(e kiroHookEntry) bool {
 		return e.command != "" && importLocal.dropsHookCommand("kiro", e.trigger, e.matcher, e.command)
 	})
@@ -250,7 +258,7 @@ func writeKiroHookSpec(dstDir string, group []kiroHookEntry, used map[string]boo
 			commands = append(commands, e.command)
 		}
 	}
-	specName, fileName, ok := resolveKiroHookName(first, commands, used)
+	specName, fileName, ok := im.resolveKiroHookName(first, commands, used)
 	if !ok {
 		return false, nil
 	}
@@ -280,7 +288,7 @@ func writeKiroHookSpec(dstDir string, group []kiroHookEntry, used map[string]boo
 	if len(first.native) > 0 {
 		doc["x-kiro"] = first.native
 	}
-	if err := writeHookSpecFile(dstDir, fileName, doc); err != nil {
+	if err := im.writeHookSpecFile(dstDir, fileName, doc); err != nil {
 		return false, err
 	}
 	return true, nil
@@ -297,7 +305,7 @@ func writeKiroHookSpec(dstDir string, group []kiroHookEntry, used map[string]boo
 // files may declare the same hook name, and a spec name is unique
 // across the bundle, so one of the two has to be renamed for both
 // hooks to survive.
-func resolveKiroHookName(e kiroHookEntry, commands []string, used map[string]bool) (specName, fileName string, ok bool) {
+func (im importer) resolveKiroHookName(e kiroHookEntry, commands []string, used map[string]bool) (specName, fileName string, ok bool) {
 	fallback := hookSpecName(e.trigger, e.matcher, kiroHookNameSeed(e, commands))
 	specName = e.name
 	if specName == "" || spec.ValidateName(spec.KindHook, specName) != nil {
@@ -309,10 +317,10 @@ func resolveKiroHookName(e kiroHookEntry, commands []string, used map[string]boo
 	}
 	if used[fileName] {
 		if used[fallback] {
-			importRunOutput().summaryf("  ! skipping the kiro hook %q: an earlier file declares the same hook\n", e.name)
+			im.output().Summaryf("  ! skipping the kiro hook %q: an earlier file declares the same hook\n", e.name)
 			return "", "", false
 		}
-		importRunOutput().summaryf("  ! two kiro hook files declare the hook %q; importing the second as %q\n", e.name, fallback)
+		im.output().Summaryf("  ! two kiro hook files declare the hook %q; importing the second as %q\n", e.name, fallback)
 		specName, fileName = fallback, fallback
 	}
 	used[fileName] = true
@@ -349,6 +357,6 @@ func stringField(m map[string]any, key string) string {
 	return s
 }
 
-func warnKiroHookSkipped(path, label, reason string) {
-	importRunOutput().summaryf("  ! skipping kiro hook %q in %s: %s\n", label, path, reason)
+func (im importer) warnKiroHookSkipped(path, label, reason string) {
+	im.output().Summaryf("  ! skipping kiro hook %q in %s: %s\n", label, path, reason)
 }

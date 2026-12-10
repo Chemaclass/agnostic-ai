@@ -216,3 +216,31 @@ func TestEmit_Hook_NoNoteForHandlersTheirEventRuns(t *testing.T) {
 		t.Errorf("unexpected note: %q", buf.String())
 	}
 }
+
+func TestEmit_SettingsNotesStayWithTheirSessions(t *testing.T) {
+	testutil.TempCwd(t)
+	var firstWarnings, secondWarnings strings.Builder
+	first := emit.NewNotes(&firstWarnings)
+	second := emit.NewNotes(&secondWarnings)
+	render := func(notes *emit.Notes, effort int) {
+		t.Helper()
+		sess := emit.NewSession(notes)
+		sess.StartWritesOnlyCapture()
+		bundle := spec.NewBundle([]spec.Entry{settingsEntry(map[string]any{"model": "sonnet", "effort": effort})})
+		if err := New().Emit(sess, bundle, &config.Config{}, false); err != nil {
+			t.Fatal(err)
+		}
+		sess.StopCapture()
+	}
+
+	render(first, 919283)
+	render(second, 712843)
+	first.FlushCoverageNotes()
+	second.FlushCoverageNotes()
+	if got := firstWarnings.String(); !strings.Contains(got, "919283") || strings.Contains(got, "712843") {
+		t.Errorf("first render's notes = %q, want only its own rejected effort", got)
+	}
+	if got := secondWarnings.String(); !strings.Contains(got, "712843") || strings.Contains(got, "919283") {
+		t.Errorf("second render's notes = %q, want only its own rejected effort", got)
+	}
+}

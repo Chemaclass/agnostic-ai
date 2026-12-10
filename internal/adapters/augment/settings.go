@@ -103,8 +103,7 @@ func buildToolPermissions(settings []spec.Entry, collectors ...*emit.Notes) ([]a
 // nativeRules returns one settings spec's x-augment.toolPermissions
 // entries: rules an author wrote in Augment's own shape, passed through
 // untouched, the same deal x-augment.tools gets on an agent.
-func nativeRules(entry spec.Entry, collectors ...*emit.Notes) []any {
-	notes := emit.FirstNotes(collectors)
+func nativeRules(entry spec.Entry, notes *emit.Notes) []any {
 	return notes.SettingsCustomList(entry, target, toolPermissionsKey)
 }
 

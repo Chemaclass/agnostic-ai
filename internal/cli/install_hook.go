@@ -19,6 +19,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // hookBlock is the part of a git hook install-hook owns. Its sentinel
@@ -595,7 +596,7 @@ else. After --shared, also run git config --unset core.hooksPath.`,
 				if shared || postCheckout || force {
 					return errs.Coded(errs.CodeFlagConflict, "--scope user cannot be combined with --shared, --post-checkout or --force")
 				}
-				return installUserPreCommitHook(".", outputFor(cmd).statusWriter())
+				return installUserPreCommitHook(".", outputFor(cmd).StatusWriter())
 			}
 			if err := refuseUserSource(".", userHomeHookRemedy); err != nil {
 				return err
@@ -624,7 +625,7 @@ else. After --shared, also run git config --unset core.hooksPath.`,
 				}
 			}
 			for _, block := range blocks {
-				if err := installHook(".", block, shared, outputFor(cmd).statusWriter(), cmd.ErrOrStderr()); err != nil {
+				if err := installHook(".", block, shared, outputFor(cmd).StatusWriter(), cmd.ErrOrStderr()); err != nil {
 					return err
 				}
 			}
@@ -1080,12 +1081,12 @@ func makeHookExecutable(path string) error {
 // the worktree beside that .git, a common way to track a hook.
 func checkHookLinks(dir, path string) error {
 	holder := filepath.Dir(dir)
-	err := config.CheckProjectLinks(holder, path, "write", false)
-	var refusal *config.LinkRefusal
-	if !errors.As(err, &refusal) || !config.GitDirName(filepath.Base(holder)) {
+	err := projectfs.CheckProjectLinks(holder, path, "write", false)
+	var refusal *projectfs.LinkRefusal
+	if !errors.As(err, &refusal) || !projectfs.GitDirName(filepath.Base(holder)) {
 		return err
 	}
-	if config.CheckProjectLinks(filepath.Dir(holder), path, "write", false) == nil {
+	if projectfs.CheckProjectLinks(filepath.Dir(holder), path, "write", false) == nil {
 		return nil
 	}
 	return err

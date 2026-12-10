@@ -122,6 +122,26 @@ func TestStamp_ChangesWhenAStoreOrTheMarksChange(t *testing.T) {
 	}
 }
 
+func TestStamp_ReadsLiveCursorFilesWhileScanIsLocked(t *testing.T) {
+	scanner, stores := testScanner(t, noSQLite, fakeProcesses{})
+	transcript := filepath.Join(stores.CursorDir, "running-chat.jsonl")
+	write(t, transcript, "{}\n")
+	scanner.cursor.setLiveTranscripts([]string{transcript})
+
+	scanner.mu.Lock()
+	defer scanner.mu.Unlock()
+	done := make(chan string, 1)
+	go func() { done <- scanner.Stamp() }()
+	select {
+	case stamp := <-done:
+		if !strings.Contains(stamp, transcript) {
+			t.Errorf("the stamp omitted live Cursor transcript %s", transcript)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("stamping waited for the scan lock")
+	}
+}
+
 func TestStamp_ChangesWhenANewSpanBegins(t *testing.T) {
 	scanner, _ := testScanner(t, noSQLite, fakeProcesses{})
 	now := time.Date(2026, 11, 7, 12, 0, 0, 0, time.UTC)

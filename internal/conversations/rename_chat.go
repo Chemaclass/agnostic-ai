@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"runtime"
+
+	"github.com/chemaclass/agnostic-ai/internal/conversations/terminal"
 )
 
 // RenameInTool writes a name into the tool that keeps a conversation.
@@ -55,7 +57,7 @@ func (s *Scanner) RenameChat(ctx context.Context, r ChatRename) (Conversation, e
 	}
 	if host, ok := tabOf(c); ok && r.TabLauncher != nil {
 		tabCtx := context.WithoutCancel(ctx)
-		if !canReadTabNames(host.App, runtime.GOOS) {
+		if !terminal.CanReadTabNames(host.App, runtime.GOOS) {
 			go func() { _ = TitleTab(tabCtx, c, s.Processes, r.TabLauncher, r.Title) }()
 		} else {
 			// A tab read must not copy the old name back while this write is pending.

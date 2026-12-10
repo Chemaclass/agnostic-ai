@@ -28,8 +28,12 @@ const OpenAIYAMLRel = "agents/openai.yaml"
 // A bundled openai.yaml is the base, x-codex keys layer over it, and a
 // manual-only skill gets `allow_implicit_invocation: false` unless one
 // of the two sets it. Codex reads no disable-model-invocation key.
-func OpenAIYAML(s spec.Entry) (string, error) {
-	out, err := OpenAIYAMLFields(s)
+func OpenAIYAML(skill spec.Entry) (string, error) {
+	return (*Session)(nil).OpenAIYAML(skill)
+}
+
+func (s *Session) OpenAIYAML(skill spec.Entry) (string, error) {
+	out, err := s.OpenAIYAMLFields(skill)
 	if err != nil || out == nil {
 		return "", err
 	}
@@ -43,11 +47,15 @@ func OpenAIYAML(s spec.Entry) (string, error) {
 // OpenAIYAMLFields returns the merged openai.yaml document OpenAIYAML
 // renders, or nil when there is nothing to render. A bundled file is
 // parsed only when the spec has something to merge into it.
-func OpenAIYAMLFields(s spec.Entry) (map[string]any, error) {
-	if !specSetsOpenAIYAML(s) {
+func OpenAIYAMLFields(skill spec.Entry) (map[string]any, error) {
+	return (*Session)(nil).OpenAIYAMLFields(skill)
+}
+
+func (s *Session) OpenAIYAMLFields(skill spec.Entry) (map[string]any, error) {
+	if !specSetsOpenAIYAML(skill) {
 		return nil, nil
 	}
-	bundled, err := bundledOpenAIYAML(s)
+	bundled, err := s.bundledOpenAIYAML(skill)
 	if err != nil {
 		return nil, err
 	}
@@ -56,7 +64,7 @@ func OpenAIYAMLFields(s spec.Entry) (map[string]any, error) {
 		out = map[string]any{}
 	}
 	changed := false
-	x, _ := s.Meta["x-codex"].(map[string]any)
+	x, _ := skill.Meta["x-codex"].(map[string]any)
 	for _, k := range OpenAIYAMLKeys {
 		v, ok := x[k]
 		if !ok {
@@ -72,7 +80,7 @@ func OpenAIYAMLFields(s spec.Entry) (map[string]any, error) {
 		out[k] = v
 		changed = true
 	}
-	if manualOnlyForCodex(s) {
+	if manualOnlyForCodex(skill) {
 		policy, isMap := out["policy"].(map[string]any)
 		_, set := policy["allow_implicit_invocation"].(bool)
 		if (isMap || out["policy"] == nil) && !set {
@@ -93,13 +101,17 @@ func OpenAIYAMLFields(s spec.Entry) (map[string]any, error) {
 
 // SkillOpenAIYAMLPolicySet reports whether the skill's openai.yaml, as
 // Codex will read it, sets allow_implicit_invocation.
-func SkillOpenAIYAMLPolicySet(s spec.Entry) bool {
-	out, err := OpenAIYAMLFields(s)
+func SkillOpenAIYAMLPolicySet(skill spec.Entry) bool {
+	return (*Session)(nil).SkillOpenAIYAMLPolicySet(skill)
+}
+
+func (s *Session) SkillOpenAIYAMLPolicySet(skill spec.Entry) bool {
+	out, err := s.OpenAIYAMLFields(skill)
 	if err != nil {
 		return false
 	}
 	if out == nil {
-		out, _ = bundledOpenAIYAML(s)
+		out, _ = s.bundledOpenAIYAML(skill)
 	}
 	policy, _ := out["policy"].(map[string]any)
 	_, ok := policy["allow_implicit_invocation"].(bool)
@@ -117,7 +129,7 @@ func specSetsOpenAIYAML(s spec.Entry) bool {
 }
 
 func manualOnlyForCodex(s spec.Entry) bool {
-	manual, _ := ResolveMeta(s.Meta, "codex")["disable-model-invocation"].(bool)
+	manual, _ := DiscardNotes.ResolveMeta(s.Meta, "codex")["disable-model-invocation"].(bool)
 	return manual
 }
 
@@ -149,12 +161,12 @@ func bundlesOpenAIYAML(s spec.Entry) bool {
 	return err == nil
 }
 
-func bundledOpenAIYAML(s spec.Entry) (map[string]any, error) {
-	if !FolderBasedSkill(s) {
+func (s *Session) bundledOpenAIYAML(skill spec.Entry) (map[string]any, error) {
+	if !FolderBasedSkill(skill) {
 		return nil, nil
 	}
-	path := filepath.Join(s.SkillAssetDir(), filepath.FromSlash(OpenAIYAMLRel))
-	data, err := s.ReadAsset(path)
+	path := filepath.Join(skill.SkillAssetDir(), filepath.FromSlash(OpenAIYAMLRel))
+	data, err := skill.ReadAssetWithAccess(path, s.ProjectFileAccess())
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}

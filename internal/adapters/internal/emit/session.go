@@ -6,12 +6,12 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 	"sync/atomic"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -88,6 +88,7 @@ type Session struct {
 	// nil records into the package buffers. Set at construction only.
 	notes      *Notes
 	entryNotes *entryNotes
+	ledger     atomic.Pointer[PriorLedger]
 	mu         sync.Mutex
 	capturing  bool
 	// writesOnly skips tree sweeps during capture, for callers that
@@ -166,7 +167,8 @@ type Session struct {
 	committedSum func(path string) string
 	// projectRoot, when set, bounds every absolute path the session
 	// writes or removes (see SetProjectRoot).
-	projectRoot string
+	projectRoot       string
+	projectFileAccess projectfs.Access
 }
 
 // SetProjectRoot makes the session refuse an absolute path outside root.
@@ -175,13 +177,22 @@ type Session struct {
 // tool folders under the user's home.
 func (s *Session) SetProjectRoot(root string) { s.projectRoot = root }
 
+func (s *Session) SetProjectFileAccess(files projectfs.Access) { s.projectFileAccess = files }
+
+func (s *Session) ProjectFileAccess() projectfs.Access {
+	if s == nil {
+		return projectfs.Access{}
+	}
+	return s.projectFileAccess
+}
+
 // checkProjectPath refuses a path that climbs above the project, lies in
 // its .git folder, or, with a project root set, resolves outside it, and
 // on Windows a write to a name with a colon. Removing such a name stays
 // allowed, so an older sync's output can still be cleaned up. It
 // then follows the links along path, inside the working directory, the
 // project root, and refuses one that leads outside it or into a Git
-// folder (see config.CheckProjectLinks), with a *config.LinkRefusal.
+// folder (see projectfs.CheckProjectLinks), with a *projectfs.LinkRefusal.
 // parentsOnly follows only the folders above path, for a removal or an
 // exclusive create.
 func (s *Session) checkProjectPath(path, verb string, parentsOnly bool) error {
@@ -191,10 +202,10 @@ func (s *Session) checkProjectPath(path, verb string, parentsOnly bool) error {
 	case !filepath.IsAbs(path) && config.UnsafeProjectPath(path),
 		filepath.IsAbs(path) && s.projectRoot != "" && config.UnsafeProjectPathIn(s.projectRoot, path):
 		return fmt.Errorf("refusing a path outside the project or inside .git: %s", path)
-	case verb == "write" && config.NamesDataStream(path):
+	case verb == "write" && projectfs.NamesDataStream(path):
 		return dataStreamRefusal(path)
 	}
-	return config.CheckProjectLinks(".", path, verb, parentsOnly)
+	return s.ProjectFileAccess().CheckProjectLinks(".", path, verb, parentsOnly)
 }
 
 func dataStreamRefusal(path string) error {
@@ -514,7 +525,7 @@ func projectLinkTarget(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	if !filealias.RelativePathBelow(rel) {
 		return "", fmt.Errorf("%s links outside the project", path)
 	}
 	return rel, nil
@@ -583,7 +594,7 @@ func (s *Session) keepsEdit(path, content string) (string, bool) {
 	if !keeping {
 		return "", false
 	}
-	existing, err := readFile(path)
+	existing, err := readFile(path, s.ProjectFileAccess())
 	if err != nil || string(existing) == content {
 		return "", false
 	}

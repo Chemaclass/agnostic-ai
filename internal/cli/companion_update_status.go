@@ -40,7 +40,7 @@ func companionUpdateStatusOf(info upgradeInfo, image companionImage) (companionU
 		}
 		return companionUpdateStatus{}, errors.New("check latest release: no published release")
 	}
-	latest, ok := stableReleaseVersion(info.Latest)
+	latest, ok := companionapp.StableReleaseVersion(info.Latest)
 	if !ok {
 		return companionUpdateStatus{}, fmt.Errorf("check latest release: %q is not a stable release", info.Latest)
 	}
@@ -151,7 +151,7 @@ failed, it names the release the last successful check found instead.`,
 				guidance += "\n" + kept
 			case kept != "":
 				guidance = kept
-			case !unverified && stableRelease(status.Installed) && !newerStableRelease(status.Latest, status.Installed):
+			case !unverified && companionapp.StableRelease(status.Installed) && !companionapp.NewerStableRelease(status.Latest, status.Installed):
 				guidance = "Up to date."
 			}
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Installed: %s\nLatest: %s\nInstalled with: %s\n%s\n", status.Installed, status.Latest, status.Method, guidance)

@@ -96,7 +96,7 @@ func (d *hooksDoc) MarshalJSON() ([]byte, error) {
 // emitHooks writes `.trae/hooks.json` (override via
 // outputs.trae.hooks-file). No-op when no hook spec produces an entry.
 func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRun bool) error {
-	doc := buildHooks(hooks, sess.Notes())
+	doc := buildHooksWithSession(sess, hooks, sess.Notes())
 	if doc == nil {
 		return nil
 	}
@@ -114,8 +114,12 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 // 30). The shared CommandEntry struct carries several more; none of
 // them is documented here, so nothing sets them and they stay absent.
 func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
-	return buildHooksWith(emit.FirstNotes(collectors), hooks, func(command string, meta map[string]any) string {
-		return emit.ShellHookCommand(command, target, meta)
+	return buildHooksWithSession(nil, hooks, collectors...)
+}
+
+func buildHooksWithSession(sess *emit.Session, hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
+	return buildHooksWithWithSession(sess, emit.FirstNotes(collectors), hooks, func(command string, meta map[string]any) string {
+		return sess.ShellHookCommand(command, target, meta)
 	})
 }
 
@@ -130,7 +134,7 @@ func NoteUserHookGaps(hooks []spec.Entry, notes *emit.Notes) {
 // It returns nil when h produces no handler, and reports no notes: see
 // NoteUserHookGaps.
 func UserHookGroups(h spec.Entry, scriptsDir string) (map[string][]any, error) {
-	doc := buildHooksWith(nil, []spec.Entry{h}, func(command string, meta map[string]any) string {
+	doc := buildHooksWith(emit.DiscardNotes, []spec.Entry{h}, func(command string, meta map[string]any) string {
 		return emit.ExecFormCommand(emit.RewriteUserHookPath(command, target, scriptsDir, meta), emit.HookArgs(target, meta))
 	})
 	if doc == nil {
@@ -140,6 +144,10 @@ func UserHookGroups(h spec.Entry, scriptsDir string) (map[string][]any, error) {
 }
 
 func buildHooksWith(notes *emit.Notes, hooks []spec.Entry, rewrite func(string, map[string]any) string) *hooksDoc {
+	return buildHooksWithWithSession(nil, notes, hooks, rewrite)
+}
+
+func buildHooksWithWithSession(sess *emit.Session, notes *emit.Notes, hooks []spec.Entry, rewrite func(string, map[string]any) string) *hooksDoc {
 	type matcherKey struct{ event, matcher string }
 	var groups emit.HookGroups[matcherKey, claudehooks.CommandEntry]
 	loopLimits := map[matcherKey]int{}
@@ -163,7 +171,7 @@ func buildHooksWith(notes *emit.Notes, hooks []spec.Entry, rewrite func(string, 
 			loopLimits[key] = limit
 		}
 		args := emit.HookArgs(target, h.Meta)
-		if slices.ContainsFunc(commands, func(c string) bool { return !emit.PowerShellReadsFold(emit.RewriteHookPath(c, target, h.Meta), args) }) {
+		if slices.ContainsFunc(commands, func(c string) bool { return !emit.PowerShellReadsFold(sess.RewriteHookPath(c, target, h.Meta), args) }) {
 			windowsFolds++
 		}
 		for _, command := range commands {

@@ -281,11 +281,7 @@ func TestEmit_ExecPolicies_InlineSuppressesOverlay(t *testing.T) {
 // note has to send the reader there rather than deny the feature.
 func TestEmit_NotesPermissionsPointAtExecPolicies(t *testing.T) {
 	testutil.TempCwd(t)
-	t.Cleanup(emit.ResetCoverageNotes)
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
+	collector, buf := captureNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindSettings, Name: "base", Meta: map[string]any{"permissions": map[string]any{
@@ -293,10 +289,10 @@ func TestEmit_NotesPermissionsPointAtExecPolicies(t *testing.T) {
 			"deny":  []any{"Read(secrets/**)"},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 
 	note := buf.String()
 	for _, want := range []string{"`permissions`", "codex", "outputs.codex.exec-policies-from-permissions: true", "outputs.codex.exec-policies for"} {
@@ -344,12 +340,7 @@ func TestEmit_PermissionsNoteStopsOnceExecPoliciesAreConfigured(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := testutil.TempCwd(t)
-			emit.ResetCoverageNotes()
-			t.Cleanup(emit.ResetCoverageNotes)
-			buf := &strings.Builder{}
-			prev := emit.Warner()
-			emit.SetWarner(buf)
-			t.Cleanup(func() { emit.SetWarner(prev) })
+			collector, buf := captureNotes()
 			for rel, body := range tc.files {
 				path := filepath.Join(dir, rel)
 				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -365,10 +356,10 @@ func TestEmit_PermissionsNoteStopsOnceExecPoliciesAreConfigured(t *testing.T) {
 					"allow": []any{"Bash(composer *)"},
 				}}},
 			}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), tc.cfg, false); err != nil {
+			if err := New().Emit(emit.NewSession(collector), spec.NewBundle(entries), tc.cfg, false); err != nil {
 				t.Fatal(err)
 			}
-			emit.FlushCoverageNotes()
+			collector.FlushCoverageNotes()
 
 			if got := strings.Contains(buf.String(), "`permissions`"); got != tc.wantNote {
 				t.Errorf("permissions note present = %v, want %v\n%s", got, tc.wantNote, buf.String())
@@ -384,20 +375,15 @@ func TestEmit_PermissionsNoteStopsOnceExecPoliciesAreConfigured(t *testing.T) {
 // silent, which is the whole point of #949.
 func TestEmit_SettingsCustomTargetKeysRaiseACoverageNote(t *testing.T) {
 	testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
+	collector, buf := captureNotes()
 
 	entries := []spec.Entry{{Kind: spec.KindSettings, Name: "defaults", Meta: map[string]any{
 		"x-codex": map[string]any{"hide_agent_reasoning": true},
 	}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	note := buf.String()
 	for _, want := range []string{"x-codex", "codex", "outputs.codex.config"} {
 		if !strings.Contains(note, want) {

@@ -13,7 +13,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-var hookPaths = emit.DeclareHookPaths(target, emit.HookPaths{ScriptsDir: ".agents/plugins/agnostic-ai/hooks"})
+var hookPaths = emit.HookPaths{ScriptsDir: ".agents/plugins/agnostic-ai/hooks"}
 
 func (Adapter) HookPaths() emit.HookPaths { return hookPaths }
 
@@ -74,7 +74,7 @@ func (d hooksDoc) MarshalJSON() ([]byte, error) {
 func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRun bool) (string, error) {
 	hooksPath := emit.OutputHooksFile(cfg, target, defaultHooksFile)
 	scriptsDir := filepath.ToSlash(filepath.Dir(hooksPath))
-	doc := buildHooksInto(sess.Notes(), hooks, scriptsDir)
+	doc := buildHooksIntoWithSession(sess, sess.Notes(), hooks, scriptsDir)
 	if doc == nil {
 		return "", nil
 	}
@@ -95,14 +95,18 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 }
 
 func buildHooksInto(notes *emit.Notes, hooks []spec.Entry, scriptDirs ...string) *hooksDoc {
+	return buildHooksIntoWithSession(nil, notes, hooks, scriptDirs...)
+}
+
+func buildHooksIntoWithSession(sess *emit.Session, notes *emit.Notes, hooks []spec.Entry, scriptDirs ...string) *hooksDoc {
 	scriptsDir := emit.HookScriptsDir(target)
 	if len(scriptDirs) > 0 {
 		scriptsDir = scriptDirs[0]
 	}
 	return buildHooksWith(notes, hooks, func(command string, meta map[string]any) string {
-		return emit.RewriteNeutralHookPath(emit.RewriteHookRoot(command, target, meta), scriptsDir, len(emit.HookArgs(target, meta)) > 0)
+		return emit.RewriteNeutralHookPath(sess.RewriteHookRoot(command, target, meta), scriptsDir, len(emit.HookArgs(target, meta)) > 0)
 	}, func(path string) string {
-		return emit.RewriteNeutralHookPath(emit.RewriteHookRoot(path, target), scriptsDir)
+		return emit.RewriteNeutralHookPath(sess.RewriteHookRoot(path, target), scriptsDir)
 	})
 }
 

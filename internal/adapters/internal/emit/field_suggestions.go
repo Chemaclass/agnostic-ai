@@ -6,9 +6,13 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-// SkillFieldKeepers lists the targets whose own skill file keeps a field.
-// The adapters package sets it, since only it can render every target.
-var SkillFieldKeepers = func(string) []string { return nil }
+func SkillFieldKeepers(field string) []string {
+	table := TargetDeclarations()
+	if table.SkillFieldKeepers != nil {
+		return table.SkillFieldKeepers(field)
+	}
+	return table.SkillFields[field]
+}
 
 // overridesFor names the x-<target> blocks of the targets that keep field,
 // as "`x-a`, `x-b`, and `x-c`", or "" when none does.

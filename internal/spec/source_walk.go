@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // MoveStagingPrefix names the folder a spec move builds in; no walk reads it.
@@ -46,7 +47,7 @@ func WalkSourceRoot(root string, fn fs.WalkDirFunc) error {
 		}
 		if walkErr != nil {
 			walkErr = sourceWalkError(lexical, walkErr)
-		} else if path != resolved && config.GitDirName(d.Name()) {
+		} else if path != resolved && projectfs.GitDirName(d.Name()) {
 			// A spec folder that is its own clone keeps its history out
 			// of the specs and their copies, as the import does.
 			if d.IsDir() {

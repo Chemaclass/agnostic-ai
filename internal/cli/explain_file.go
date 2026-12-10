@@ -18,7 +18,9 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // Applicability of one configured instruction to one source file.
@@ -136,7 +138,7 @@ func explainFileScope(input, target string, cfg *config.Config, b spec.Bundle, p
 		return explainFileOutput{}, notATargetError(target, cfg.Targets)
 	}
 
-	if err := adapters.ValidateScopedRules(cfg, b, cfg.Targets); err != nil {
+	if err := adapters.ValidateScopedRules(cfg, b, cfg.Targets, projectLedger{}); err != nil {
 		return explainFileOutput{}, err
 	}
 	docs, err := plannedInstructionDocs(cfg, b, func(p string) bool {
@@ -196,7 +198,7 @@ func explainFileScope(input, target string, cfg *config.Config, b spec.Bundle, p
 }
 
 func cursorFileItems(cfg *config.Config, b spec.Bundle, adapter adapters.Adapter, docs []instructionDoc, rel string, reached map[string]bool) ([]fileContextItem, error) {
-	files, err := captureEmit(adapter, b, cfg)
+	files, err := captureEmit(adapter, b, cfg, adapters.DiscardNotes)
 	if err != nil {
 		return nil, fmt.Errorf("cursor: %w", err)
 	}
@@ -248,7 +250,7 @@ func plannedInstructionDocs(cfg *config.Config, b spec.Bundle, accept func(strin
 		d.Writers = append(d.Writers, writer)
 	}
 
-	sess := adapters.NewPredictingSession()
+	sess := newProjectPredictingSession()
 	sess.StartCapture()
 	body, err := resolveAgnosticBody(sess, false)
 	sess.StopCapture()
@@ -274,7 +276,7 @@ func plannedInstructionDocs(cfg *config.Config, b spec.Bundle, accept func(strin
 		if err != nil {
 			continue
 		}
-		captured, err := captureEmit(a, b, cfg)
+		captured, err := captureEmit(a, b, cfg, adapters.DiscardNotes)
 		if err != nil {
 			return nil, adapters.TargetError(t, err)
 		}
@@ -400,7 +402,7 @@ func classifyMDC(content, rel string) fileContextItem {
 func classifyGlobs(globs, rel string) fileContextItem {
 	selector := "globs: " + globs
 	unknown := false
-	for _, p := range splitGlobPatterns(globs) {
+	for _, p := range spec.GlobList(globs) {
 		if strings.ContainsAny(p, "{}[]!") {
 			unknown = true
 			continue
@@ -435,10 +437,10 @@ func runExplainForFile(cmd *cobra.Command, cfg *config.Config, bundle spec.Bundl
 		return writeEscapedJSON(cmd.OutOrStdout(), report)
 	}
 	out := cmd.OutOrStdout()
-	_, _ = fmt.Fprintf(out, "%s (%s)\n", printableArg(report.File), report.Target)
+	_, _ = fmt.Fprintf(out, "%s (%s)\n", term.Printable(report.File), report.Target)
 	_, _ = fmt.Fprintf(out, "%s\n", report.Note)
 	if report.FileNote != "" {
-		_, _ = fmt.Fprintf(out, "note: %s\n", printableArg(report.FileNote))
+		_, _ = fmt.Fprintf(out, "note: %s\n", term.Printable(report.FileNote))
 	}
 	_, _ = fmt.Fprintln(out)
 	if len(report.Instructions) == 0 {
@@ -449,12 +451,12 @@ func runExplainForFile(cmd *cobra.Command, cfg *config.Config, bundle spec.Bundl
 		if output == "" {
 			output = "(no " + report.Target + " output)"
 		}
-		_, _ = fmt.Fprintf(out, "  [%s] %s <- %s\n", it.Status, printableArg(output), printableArg(it.Source))
+		_, _ = fmt.Fprintf(out, "  [%s] %s <- %s\n", it.Status, term.Printable(output), term.Printable(it.Source))
 		detail := it.Reason
 		if it.Selector != "" {
 			detail = it.Selector + ": " + detail
 		}
-		_, _ = fmt.Fprintf(out, "      %s\n", printableArg(detail))
+		_, _ = fmt.Fprintf(out, "      %s\n", term.Printable(detail))
 	}
 	return nil
 }
@@ -473,7 +475,7 @@ func explainFilePath(input, target, projectRoot string, notesOnly bool) (rel, fi
 		return "", "", err
 	}
 	rel = filepath.ToSlash(rel)
-	if rel == ".." || strings.HasPrefix(rel, "../") || filepath.IsAbs(rel) {
+	if !filealias.RelativePathBelow(filepath.FromSlash(rel)) || filepath.IsAbs(rel) {
 		return "", "", outsideProjectError{input: input}
 	}
 	// A planned file is a fair question, so a missing path still gets an

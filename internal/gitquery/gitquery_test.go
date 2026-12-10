@@ -289,11 +289,11 @@ func TestPrimeIgnored_AnswersForAProjectCopy(t *testing.T) {
 	git(t, project, "init", "-q")
 	must(t, os.WriteFile(filepath.Join(project, ".gitignore"), []byte(".env\n"), 0o644))
 	copyRoot := t.TempDir()
-	defer UseCopy(copyRoot, project)()
+	queries := (&Query{}).WithCopy(copyRoot, project)
 	secret := filepath.Join(copyRoot, ".env")
-	PrimeIgnored([]string{secret})
+	queries.PrimeIgnored([]string{secret})
 	t.Setenv("PATH", t.TempDir()) // no Git: only a primed answer says ignored
-	if !Ignored(filepath.Dir(secret), secret) {
+	if !queries.Ignored(filepath.Dir(secret), secret) {
 		t.Error("the copy's .env was not answered from the primed project")
 	}
 }

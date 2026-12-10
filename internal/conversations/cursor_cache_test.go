@@ -17,9 +17,9 @@ func TestCursorEditorPrompts_RereadsAChatWhoseRecencyMovesWithinASecond(t *testi
 		return []json.RawMessage{json.RawMessage(`{"id":"aaaaaaaa","first_text":"First","last_text":"` + prompt + `"}`)}, nil
 	}}
 	row := Conversation{ID: "aaaaaaaa", App: AppIDE, UpdatedAt: timeFromMillis(1762500000100), recency: 1762500000100}
-	before := s.cursorEditorPrompts(context.Background(), []Conversation{row})[row.ID]
+	before := s.cursor.editorPrompts(context.Background(), s.Stores.CursorDB, s.SQLite, []Conversation{row})[row.ID]
 	row.UpdatedAt, row.recency = timeFromMillis(1762500000900), 1762500000900
-	after := s.cursorEditorPrompts(context.Background(), []Conversation{row})[row.ID]
+	after := s.cursor.editorPrompts(context.Background(), s.Stores.CursorDB, s.SQLite, []Conversation{row})[row.ID]
 	if after.lastPrompt != "After" {
 		t.Fatalf("before=%q after=%q queries=%d updatedAt=%q; a new recency in the same second must be read again", before.lastPrompt, after.lastPrompt, calls, row.UpdatedAt)
 	}

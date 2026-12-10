@@ -18,7 +18,9 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // whySource describes one source spec that contributes to the emitted file.
@@ -88,7 +90,7 @@ func newWhyCmd() *cobra.Command {
 			ledger := readLedger(".")
 			ledger.warnNewer()
 			defer holdCaptureState(ledger.state)()
-			cfg, bundle, err := loadProject(".", outputFor(cmd))
+			cfg, bundle, err := loadProjectFor(cmd, ".")
 			if err != nil {
 				return err
 			}
@@ -125,7 +127,7 @@ func traceFile(input string, cfg *config.Config, b spec.Bundle, projectRoot stri
 	// Silence per-adapter capability warnings during the multi-adapter
 	// capture sweep below.
 
-	if err := adapters.ValidateScopedRules(cfg, b, cfg.Targets); err != nil {
+	if err := adapters.ValidateScopedRules(cfg, b, cfg.Targets, projectLedger{}); err != nil {
 		return whyOutput{}, err
 	}
 	target, hit, sameName, err := findEmittingAdapter(rel, resolved, b, cfg)
@@ -459,7 +461,7 @@ func findEmittingAdapter(rel, abs string, b spec.Bundle, cfg *config.Config) (ta
 			continue
 		}
 		configured := slices.Contains(cfg.Targets, name)
-		captured, err := captureEmit(adapter, b, cfg)
+		captured, err := captureEmit(adapter, b, cfg, adapters.DiscardNotes)
 		if err != nil {
 			if !configured {
 				continue
@@ -543,7 +545,7 @@ func scoreCapturedMatch(capturedPath, rel, abs string) int {
 		// Another spelling of an unwritten file keeps the file name, so
 		// only a path with the input's name pays for that lookup.
 		same := sameFileOnDisk(capturedPath, rel) || sameName && sameUnwrittenFile(capturedPath, rel)
-		if same && config.CheckProjectLinks(".", capturedPath, "write", false) == nil {
+		if same && projectfs.CheckProjectLinks(".", capturedPath, "write", false) == nil {
 			return 2
 		}
 	}
@@ -580,7 +582,7 @@ func sameUnwrittenFile(a, b string) bool {
 func tracedSources(adapter adapters.Adapter, hit adapters.CapturedFile, b spec.Bundle, cfg *config.Config) ([]whySource, error) {
 	var sources []whySource
 	for _, e := range b.All() {
-		minus, err := captureEmit(adapter, bundleWithout(b, e), cfg)
+		minus, err := captureEmit(adapter, bundleWithout(b, e), cfg, adapters.DiscardNotes)
 		if err != nil {
 			return nil, err
 		}
@@ -686,7 +688,7 @@ func whyNotAFileError(input, rel string, b spec.Bundle, cfg *config.Config) erro
 	for _, name := range cfg.Targets {
 		paths := []string{managedEntryPoint(cfg, name)}
 		if adapter, err := adapters.Resolve(name); err == nil {
-			captured, _ := captureEmit(adapter, b, cfg)
+			captured, _ := captureEmit(adapter, b, cfg, adapters.DiscardNotes)
 			for _, f := range captured {
 				paths = append(paths, f.Path)
 			}
@@ -777,7 +779,7 @@ func emitWhyJSON(cmd *cobra.Command, v whyOutput) error {
 
 func printWhyText(cmd *cobra.Command, r whyOutput) {
 	out := cmd.OutOrStdout()
-	_, _ = fmt.Fprintf(out, "%s\n", printableArg(r.File))
+	_, _ = fmt.Fprintf(out, "%s\n", term.Printable(r.File))
 	if others := slices.DeleteFunc(slices.Clone(r.Readers), func(t string) bool { return t == r.Target }); len(others) > 0 {
 		_, _ = fmt.Fprintf(out, "  adapter: %s (also read by: %s)\n", r.Target, strings.Join(others, ", "))
 	} else if r.Configured {
@@ -797,7 +799,7 @@ func printWhyText(cmd *cobra.Command, r whyOutput) {
 	}
 	switch {
 	case r.Exists == nil:
-		_, _ = fmt.Fprintf(out, "  status: could not check the file on disk (%s)\n", printableArg(r.existsErr.Error()))
+		_, _ = fmt.Fprintf(out, "  status: could not check the file on disk (%s)\n", term.Printable(r.existsErr.Error()))
 	case *r.Exists:
 	case r.BlockedBy != "":
 		_, _ = fmt.Fprintln(out, "  status: not written; a folder is at this path, move or remove it first")
@@ -822,6 +824,6 @@ func printWhyText(cmd *cobra.Command, r whyOutput) {
 		if s.Builtin != nil {
 			path = s.Builtin.String()
 		}
-		_, _ = fmt.Fprintf(out, "    [%s] %s (%s): %s\n", s.Kind, printableArg(s.Name), printableArg(path), mode)
+		_, _ = fmt.Fprintf(out, "    [%s] %s (%s): %s\n", s.Kind, term.Printable(s.Name), term.Printable(path), mode)
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/markdown"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // reduceToGeneratedRules returns the inner content of the sync-generated
@@ -111,8 +112,12 @@ var mergedDocTitleRE = regexp.MustCompile(`(?m)\A#[ \t]+[^\n]*\n?`)
 // stripped from rule bodies so a sync -> import -> sync round-trip is
 // byte-stable instead of nesting the wrapper deeper on every cycle.
 func sliceMainFileByH2(root, srcName, dstDir string) (int, error) {
+	return importer{}.sliceMainFileByH2(root, srcName, dstDir)
+}
+
+func (im importer) sliceMainFileByH2(root, srcName, dstDir string) (int, error) {
 	src := filepath.Join(root, srcName)
-	data, err := readEntryFile(root, src)
+	data, err := im.readEntryFile(root, src)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
 	}
@@ -120,7 +125,7 @@ func sliceMainFileByH2(root, srcName, dstDir string) (int, error) {
 		return 0, fmt.Errorf("read %s: %w", src, err)
 	}
 	// The shared body sync wrote is AGNOSTIC_AI.md's, not rules.
-	if synced, _ := syncedSharedBody(root, src, string(data)); synced {
+	if synced, _ := im.syncedSharedBody(root, src, string(data)); synced {
 		return 0, nil
 	}
 
@@ -139,7 +144,7 @@ func sliceMainFileByH2(root, srcName, dstDir string) (int, error) {
 		}
 		name := projectSlug(root)
 		path := filepath.Join(dstDir, name+".md")
-		if err := writeRule(path, name, flat); err != nil {
+		if err := im.writeRule(path, name, flat); err != nil {
 			return 0, err
 		}
 		return 1, nil
@@ -153,7 +158,7 @@ func sliceMainFileByH2(root, srcName, dstDir string) (int, error) {
 	if preamble != "" {
 		slug := preambleSlug(preamble, used)
 		path := filepath.Join(dstDir, slug+".md")
-		if err := writeRule(path, slug, preamble); err != nil {
+		if err := im.writeRule(path, slug, preamble); err != nil {
 			return 0, err
 		}
 		count++
@@ -164,7 +169,7 @@ func sliceMainFileByH2(root, srcName, dstDir string) (int, error) {
 			if ok {
 				for _, c := range children {
 					path := filepath.Join(dstDir, c.slug+".md")
-					if err := writeRuleMeta(path, c.slug, c.description, c.globs, c.body); err != nil {
+					if err := im.writeRuleMeta(path, c.slug, c.description, c.globs, c.body); err != nil {
 						return count, err
 					}
 					count++
@@ -175,7 +180,7 @@ func sliceMainFileByH2(root, srcName, dstDir string) (int, error) {
 		body, shift, globs := splitSectionSource(s.body)
 		body = markdown.ShiftHeadings(strings.TrimSpace(body), -shift)
 		path := filepath.Join(dstDir, s.slug+".md")
-		if err := writeRuleMeta(path, s.slug, "", globs, body); err != nil {
+		if err := im.writeRuleMeta(path, s.slug, "", globs, body); err != nil {
 			return count, err
 		}
 		count++
@@ -355,15 +360,19 @@ func sectionBodyEnd(lines []string, i int) int {
 // writeAgentMD writes an agent spec to path with a name + optional
 // description frontmatter, followed by body.
 func writeAgentMD(path, name, description, body string) error {
+	return importer{}.writeAgentMD(path, name, description, body)
+}
+
+func (im importer) writeAgentMD(path, name, description, body string) error {
 	var sb strings.Builder
 	sb.WriteString("---\nname: " + name + "\n")
 	if description != "" {
-		sb.WriteString(yamlFrontmatterLine("description", description))
+		sb.WriteString(textedit.YAMLFrontmatterLine("description", description))
 	}
 	sb.WriteString("---\n\n")
 	sb.WriteString(strings.TrimRight(body, "\n"))
 	sb.WriteString("\n")
-	if err := importWriteSpecMarkdown(path, []byte(sb.String()), 0o644, slicedAgentFields); err != nil {
+	if err := im.importWriteSpecMarkdown(path, []byte(sb.String()), 0o644, slicedAgentFields); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil
@@ -379,8 +388,8 @@ func writeAgentMD(path, name, description, body string) error {
 // live") as rules. A generated legacy rules-file is byte-shaped the
 // same way and does hold the bodies, so the test cannot live inside
 // sliceMainFileByH2, which sees both.
-func isGeneratedPointerBody(root, name string) bool {
-	data, err := readEntryFile(root, filepath.Join(root, name))
+func (im importer) isGeneratedPointerBody(root, name string) bool {
+	data, err := im.readEntryFile(root, filepath.Join(root, name))
 	if err != nil {
 		return false
 	}
@@ -391,11 +400,11 @@ func isGeneratedPointerBody(root, name string) bool {
 // sliceEntryPointRules slices rule bodies out of a shared entry point
 // such as AGENTS.md. A generated pointer body with no inlined rules
 // block holds only scaffolding headings, so it imports nothing (#894).
-func sliceEntryPointRules(root, name, dstDir string) (int, error) {
-	if isGeneratedPointerBody(root, name) {
+func (im importer) sliceEntryPointRules(root, name, dstDir string) (int, error) {
+	if im.isGeneratedPointerBody(root, name) {
 		return 0, nil
 	}
-	return sliceMirroredMainFile(root, name, dstDir)
+	return im.sliceMirroredMainFile(root, name, dstDir)
 }
 
 // sliceMirroredMainFile slices rules out of an entry point the same
@@ -404,8 +413,8 @@ func sliceEntryPointRules(root, name, dstDir string) (int, error) {
 // `rules-file` document, become specs.
 // A hand-written file imports as the shared body alone: slicing it too
 // emitted every section twice, once in the body and once as a rule.
-func sliceMirroredMainFile(root, name, dstDir string) (int, error) {
-	data, err := readEntryFile(root, filepath.Join(root, name))
+func (im importer) sliceMirroredMainFile(root, name, dstDir string) (int, error) {
+	data, err := im.readEntryFile(root, filepath.Join(root, name))
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
 	}
@@ -418,5 +427,5 @@ func sliceMirroredMainFile(root, name, dstDir string) (int, error) {
 	if !generated {
 		return 0, nil
 	}
-	return sliceMainFileByH2(root, name, dstDir)
+	return im.sliceMainFileByH2(root, name, dstDir)
 }

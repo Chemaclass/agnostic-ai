@@ -10,24 +10,24 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-func importFromPi(root string, cfg *config.Config) error {
+func (im importer) importFromPi(root string, cfg *config.Config) error {
 	src := cfg.Sources
 	native := map[string]string{}
 	for _, artifact := range adapters.NativeArtifactsFor("pi", cfg) {
 		native[artifact.Label] = config.ResolveSourcePath(root, strings.TrimSuffix(artifact.Location, "/"))
 	}
-	if err := mkdirAllSources(root, src.Rules, src.Skills, src.Commands, src.MCPs, src.Settings); err != nil {
+	if err := im.mkdirAllSources(root, src.Rules, src.Skills, src.Commands, src.MCPs, src.Settings); err != nil {
 		return err
 	}
-	rules, err := importCodexRules(root, importSourcePath(root, src.Rules), src, importCodexOpts{})
+	rules, err := im.importCodexRules(root, im.importSourcePath(root, src.Rules), src, importCodexOpts{})
 	if err != nil {
 		return err
 	}
-	skills, err := importSkillFoldersWith(root, native["Skills"], importSourcePath(root, src.Skills), skillFolderImportOpts{Fields: &piSkillFields})
+	skills, err := im.importSkillFoldersWith(root, native["Skills"], im.importSourcePath(root, src.Skills), skillFolderImportOpts{Fields: &piSkillFields})
 	if err != nil {
 		return err
 	}
-	commands, err := importFlatMarkdownFiles(native["Commands"], importSourcePath(root, src.Commands), factoryCommandFields)
+	commands, err := im.importFlatMarkdownFiles(native["Commands"], im.importSourcePath(root, src.Commands), factoryCommandFields)
 	if err != nil {
 		return err
 	}
@@ -40,18 +40,18 @@ func importFromPi(root string, cfg *config.Config) error {
 			normalizePiMCPEntry(server)
 		}
 	}
-	mcps, err := writeMCPYAMLs("pi", servers, importSourcePath(root, src.MCPs), orders)
+	mcps, err := im.writeMCPYAMLs("pi", servers, im.importSourcePath(root, src.MCPs), orders)
 	if err != nil {
 		return err
 	}
-	settings, err := importPiSettings(native["Settings"], importSourcePath(root, src.Settings))
+	settings, err := im.importPiSettings(native["Settings"], im.importSourcePath(root, src.Settings))
 	if err != nil {
 		return err
 	}
-	if _, err := mirrorMainFile(root, "AGENTS.md"); err != nil {
+	if _, err := im.mirrorMainFile(root, "AGENTS.md"); err != nil {
 		return err
 	}
-	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindSkill: skills, spec.KindCommand: commands, spec.KindMCP: mcps, spec.KindSettings: settings}, "")
+	im.printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindSkill: skills, spec.KindCommand: commands, spec.KindMCP: mcps, spec.KindSettings: settings}, "")
 	return nil
 }
 
@@ -92,8 +92,8 @@ func normalizePiMCPEntry(server map[string]any) {
 	}
 }
 
-func importPiSettings(path, dst string) (int, error) {
-	native, found, err := readNativeJSON[map[string]any](path, true)
+func (im importer) importPiSettings(path, dst string) (int, error) {
+	native, found, err := readNativeJSONWithImporter[map[string]any](im, path, true)
 	if err != nil || !found {
 		return 0, err
 	}
@@ -101,7 +101,7 @@ func importPiSettings(path, dst string) (int, error) {
 	if model, ok := native["defaultModel"].(string); ok && model != "" {
 		doc["model"] = targetModel("pi", model)
 	}
-	plan, level, err := planSettingsEffort("pi", native["defaultThinkingLevel"], dst, "pi.yaml")
+	plan, level, err := im.planSettingsEffort("pi", native["defaultThinkingLevel"], dst, "pi.yaml")
 	if err != nil {
 		return 0, err
 	}
@@ -117,7 +117,7 @@ func importPiSettings(path, dst string) (int, error) {
 	if len(doc) == 0 {
 		return 0, nil
 	}
-	if err := writeSettingsSpec(dst, "pi.yaml", doc); err != nil {
+	if err := im.writeSettingsSpec(dst, "pi.yaml", doc); err != nil {
 		return 0, err
 	}
 	return 1, nil

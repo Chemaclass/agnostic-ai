@@ -37,11 +37,11 @@ func memoryDirectoryRules(sess *emit.Session, cfg *config.Config, path string, d
 	if cfg == nil || !slices.Contains(cfg.Builtins, emit.MemoryBuiltin) || !emit.PersonalMemoryLeavesCheckoutIn(cfg, path, configKinds, target) {
 		return nil, nil
 	}
-	dir, err := emit.PersonalMemoryDirForIn(cfg, path, configKinds, target)
+	dir, err := sess.PersonalMemoryDirForIn(cfg, path, configKinds, target)
 	if err != nil {
 		return nil, err
 	}
-	if !sess.Notes().PersonalMemoryGrantable(target, dir, "OpenCode will ask before it writes memory there") {
+	if !sess.Notes().PersonalMemoryGrantable(target, dir, "OpenCode will ask before it writes memory there", handoffGrantFormat.UnsafeCharacters) {
 		return nil, nil
 	}
 	if err := sess.CreateRepoMemoryStore(cfg, dir, dryRun); err != nil {
@@ -112,7 +112,7 @@ func mergeExternalDirectories(sess *emit.Session, keys map[string]any, settings 
 				if err := rules.Set(pattern, action); err != nil {
 					return false, err
 				}
-				if action == "allow" && slices.Contains(emit.PriorClaimedEntries(path, []string{permissionKey, externalDirectoryKey}), pattern) {
+				if action == "allow" && slices.Contains(sess.PriorClaimedEntries(path, []string{permissionKey, externalDirectoryKey}), pattern) {
 					carried = append(carried, pattern)
 				}
 			}
@@ -154,7 +154,7 @@ func mergeExternalDirectories(sess *emit.Session, keys map[string]any, settings 
 // reports false when there is no store entry to write.
 func userDirectoryRules(sess *emit.Session, path string, patterns, kept []string, dryRun bool) (any, bool, error) {
 	// A refused store entry sync wrote itself stays sync's while it is unchanged.
-	claimed := emit.PriorClaimedEntries(path, []string{permissionKey, externalDirectoryKey})
+	claimed := sess.PriorClaimedEntries(path, []string{permissionKey, externalDirectoryKey})
 	for _, pattern := range kept {
 		if slices.Contains(claimed, pattern) && !slices.Contains(patterns, pattern) {
 			patterns = append(slices.Clone(patterns), pattern)
@@ -178,7 +178,7 @@ func userDirectoryRules(sess *emit.Session, path string, patterns, kept []string
 			}
 		}
 	}
-	prior := emit.PriorClaimedEntries(path, keyPath)
+	prior := sess.PriorClaimedEntries(path, keyPath)
 	for _, pattern := range prior {
 		if isAllow(rules, pattern) && !slices.Contains(patterns, pattern) {
 			rules.Delete(pattern)
@@ -226,7 +226,7 @@ func existingAction(sess *emit.Session, path string, dryRun bool) (string, bool)
 // specRules returns the external_directory value settings produced as an
 // ordered pattern object: a pattern map in the order the last spec that
 // sets it writes it, or a bare action as the catch-all pattern.
-func specRules(value any, settings []spec.Entry, collectors ...*emit.Notes) (*emit.OrderedJSON, error) {
+func specRules(value any, settings []spec.Entry, notes *emit.Notes) (*emit.OrderedJSON, error) {
 	switch v := value.(type) {
 	case string:
 		rules := emit.NewOrderedJSON()
@@ -234,7 +234,7 @@ func specRules(value any, settings []spec.Entry, collectors ...*emit.Notes) (*em
 	case map[string]any:
 		var order []string
 		for _, entry := range settings {
-			if _, ok := nativePermission(entry, collectors...)[externalDirectoryKey]; ok {
+			if _, ok := nativePermission(entry, notes)[externalDirectoryKey]; ok {
 				order = entry.KeyOrder("x-"+target, permissionKey, externalDirectoryKey)
 			}
 		}

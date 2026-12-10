@@ -1,7 +1,6 @@
 package windsurf
 
 import (
-	"path/filepath"
 	"slices"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
@@ -28,22 +27,17 @@ func memoryWriteRules(sess *emit.Session, cfg *config.Config, path string, dryRu
 	if cfg == nil || !slices.Contains(cfg.Builtins, emit.MemoryBuiltin) || !emit.PersonalMemoryLeavesCheckoutIn(cfg, path, []string{"settings"}, target) {
 		return nil, nil
 	}
-	dir, err := emit.PersonalMemoryDir(cfg, ".")
+	dir, err := sess.PersonalMemoryDir(cfg, ".")
 	if err != nil {
 		return nil, err
 	}
-	if !sess.Notes().PersonalMemoryGrantable(target, dir, "Devin will ask before it writes memory there") {
+	if !sess.Notes().PersonalMemoryGrantable(target, dir, "Devin will ask before it writes memory there", handoffGrantFormat.UnsafeCharacters) {
 		return nil, nil
 	}
 	if err := sess.CreateRepoMemoryStore(cfg, dir, dryRun); err != nil {
 		return nil, err
 	}
 	return []string{writeRule(dir)}, nil
-}
-
-// writeRule is the permissions.allow rule that lets Devin write under dir.
-func writeRule(dir string) string {
-	return "Write(" + filepath.ToSlash(dir) + "/**)"
 }
 
 // mergePermissionLists merges the lists settings produce into
@@ -85,7 +79,7 @@ func mergePermissionLists(sess *emit.Session, keys map[string]any, path string, 
 func mergePermissionList(sess *emit.Session, path, list string, planned, kept []string, dryRun bool) (any, bool) {
 	keyPath := []string{permissionsKey, list}
 	// A refused rule sync wrote itself stays sync's while it is unchanged.
-	planned = append(planned, emit.StillClaimedItems(path, keyPath, kept)...)
+	planned = append(planned, sess.StillClaimedItems(path, keyPath, kept)...)
 	if len(planned) == 0 {
 		return nil, false
 	}
@@ -107,13 +101,13 @@ func mergePermissionList(sess *emit.Session, path, list string, planned, kept []
 	// An edited list an earlier version claimed whole holds sync's rules
 	// among the user's, and a rule the specs still plan is sync's: the
 	// claims move to one per rule.
-	if !emit.ClaimsWholeValue(path, keyPath...) {
-		wanted = emit.WithoutUserItems(path, keyPath, existing, wanted)
+	if !sess.ClaimsWholeValue(path, keyPath...) {
+		wanted = sess.WithoutUserItems(path, keyPath, existing, wanted)
 	}
-	merged, claims := emit.MergeOwnedLists(path, []string{permissionsKey},
+	merged, claims := sess.MergeOwnedLists(path, []string{permissionsKey},
 		map[string][]any{list: existing},
 		map[string][]any{list: wanted})
-	rest := withSurplusCopies(existing, merged[list], wanted, emit.PriorClaimedItems(path, keyPath))
+	rest := withSurplusCopies(existing, merged[list], wanted, sess.PriorClaimedItems(path, keyPath))
 	for _, rule := range kept {
 		if !slices.Contains(rest, any(rule)) && !slices.Contains(planned, rule) {
 			rest = append(rest, rule)

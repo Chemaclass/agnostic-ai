@@ -19,13 +19,13 @@ import (
 //
 // A file an earlier version claimed whole at keyPath counts as all
 // sync's while it is unchanged, so upgrading does not keep stale entries.
-func MergeOwnedLists(path string, keyPath []string, onDisk, planned map[string][]any) (merged map[string][]any, claims map[string][]string) {
-	prior := priorMergedKeys(path)
+func (s *Session) MergeOwnedLists(path string, keyPath []string, onDisk, planned map[string][]any) (merged map[string][]any, claims map[string][]string) {
+	prior := s.prior().MergedKeys(path)
 	priorItems := map[string][]string{}
 	for key := range onDisk {
 		// An item sync recorded within a list it claimed whole is sync's
 		// too, so it leaves once no longer planned.
-		priorItems[key] = PriorClaimedItems(path, append(slices.Clone(keyPath), key))
+		priorItems[key] = s.PriorClaimedItems(path, append(slices.Clone(keyPath), key))
 	}
 	var wholeOwned bool
 	if whole, err := json.Marshal(onDisk); err == nil {
@@ -33,8 +33,8 @@ func MergeOwnedLists(path string, keyPath []string, onDisk, planned map[string][
 	}
 	// A file an older version wrote whole, unchanged since, is all sync's.
 	// A merged write recorded with nothing claimed is not that.
-	if len(prior) == 0 && PriorOutputSum != nil && (PriorMergedRecorded == nil || !PriorMergedRecorded(path)) {
-		if sum := PriorOutputSum(path); sum != "" {
+	if len(prior) == 0 && !s.prior().MergedRecorded(path) {
+		if sum := s.prior().OutputSum(path); sum != "" {
 			if existing, err := os.ReadFile(path); err == nil && ContentSum(string(existing)) == sum {
 				wholeOwned = true
 			}
@@ -48,8 +48,8 @@ func MergeOwnedLists(path string, keyPath []string, onDisk, planned map[string][
 // sync did not claim. MergeOwnedLists adopts an entry equal to a planned
 // one, so without this a rule the user wrote first would become sync's
 // and leave with sync's claims.
-func WithoutUserItems(path string, keyPath []string, onDisk, planned []any) []any {
-	prior := PriorClaimedItems(path, keyPath)
+func (s *Session) WithoutUserItems(path string, keyPath []string, onDisk, planned []any) []any {
+	prior := s.PriorClaimedItems(path, keyPath)
 	var user []string
 	for _, entry := range onDisk {
 		if sum := ContentSum(canonicalJSON(entry)); !slices.Contains(prior, sum) {
@@ -109,6 +109,11 @@ func containsAll(set, items []string) bool {
 		}
 	}
 	return true
+}
+
+// ClaimedItemSum returns the checksum used to record an owned list item.
+func ClaimedItemSum(entry any) string {
+	return ContentSum(canonicalJSON(entry))
 }
 
 // canonicalJSON is entry as JSON with sorted keys, the form a claimed
@@ -203,7 +208,7 @@ func (s *Session) ownedLists(path string, keyPath []string, planned any, dryRun 
 		// Releasing the claims takes out only sync's entries.
 		return orderedChildren{}, false, nil
 	}
-	merged, claims := MergeOwnedLists(path, keyPath, onDisk, plannedLists)
+	merged, claims := s.MergeOwnedLists(path, keyPath, onDisk, plannedLists)
 	out := orderedChildren{values: map[string]any{}}
 	maps.Copy(out.values, plannedFields)
 	var diskOrder []string
@@ -308,31 +313,27 @@ func ObjectAt(raw []byte, key string) (*OrderedJSON, error) {
 // ClaimsItemsUnder reports whether the last sync claimed entries one by
 // one in the lists under key in the merged file at path, as
 // OwnedEventLists does, rather than the whole key as older versions did.
-func ClaimsItemsUnder(path, key string) bool {
-	return slices.ContainsFunc(priorMergedKeys(path), func(k MergedKey) bool {
+func (s *Session) ClaimsItemsUnder(path, key string) bool {
+	return slices.ContainsFunc(s.prior().MergedKeys(path), func(k MergedKey) bool {
 		return len(k.Path) == 2 && k.Path[0] == key && k.Items != nil
 	})
 }
 
 // ClaimsWholeValue reports whether the last sync claimed the whole value
 // at keyPath in the merged file at path, not only items of a list there.
-func ClaimsWholeValue(path string, keyPath ...string) bool {
-	return slices.ContainsFunc(priorMergedKeys(path), func(k MergedKey) bool {
+func (s *Session) ClaimsWholeValue(path string, keyPath ...string) bool {
+	return slices.ContainsFunc(s.prior().MergedKeys(path), func(k MergedKey) bool {
 		return slices.Equal(k.Path, keyPath) && k.Items == nil
 	})
 }
 
 // ClaimsKey reports whether the last sync claimed the top-level key in
 // the merged file at path.
-func ClaimsKey(path, key string) bool {
-	return slices.ContainsFunc(priorMergedKeys(path), func(k MergedKey) bool {
+func (s *Session) ClaimsKey(path, key string) bool {
+	return slices.ContainsFunc(s.prior().MergedKeys(path), func(k MergedKey) bool {
 		return len(k.Path) == 1 && k.Path[0] == key
 	})
 }
-
-// PriorOutputSum returns the sum the last sync recorded for a file it
-// wrote whole, or "". The CLI sets it from the ledger.
-var PriorOutputSum func(path string) string
 
 // hookHandlers returns a hook entry's matcher, empty when unset, and
 // each handler as canonical JSON without the fields sync adds when it
@@ -466,7 +467,7 @@ func (s *Session) HoldsUnclaimedEntries(path, key string, dryRun bool) bool {
 	if err != nil {
 		return true
 	}
-	prior := priorMergedKeys(path)
+	prior := s.prior().MergedKeys(path)
 	for event, entries := range lists {
 		claim, ok := priorClaim(prior, []string{key, event})
 		if !ok || len(entries) > len(claim.Items) {

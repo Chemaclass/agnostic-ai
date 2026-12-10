@@ -20,10 +20,11 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
-	"github.com/chemaclass/agnostic-ai/internal/builtins"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
 )
@@ -65,7 +66,6 @@ var useGitignorePrompt = promptGitignoreEnable
 // the config change, the import plan as `import --dry-run` prints it,
 // and the sync plan, the files `sync --dry-run` would write.
 func previewUse(cmd *cobra.Command, tools []string) error {
-	defer builtins.LeaveCacheAlone()()
 	out := os.Stdout
 	command := "agnostic-ai use " + strings.Join(tools, " ")
 	// A new project asks its one question here, where the prompt shows.
@@ -85,8 +85,8 @@ func previewUse(cmd *cobra.Command, tools []string) error {
 	}
 	var p usePreview
 	ran := false
-	_, err := runImportInCopy(func() error {
-		err := p.run(cmd, tools)
+	_, err := runImportInCopy(func(access importPreviewAccess) error {
+		err := p.run(cmd, tools, access)
 		ran = err == nil
 		// The real run would stop. What it undoes on the way out is not
 		// part of a run that never started.
@@ -94,14 +94,14 @@ func previewUse(cmd *cobra.Command, tools []string) error {
 			err = note.err
 		}
 		return err
-	}, nil, func(project, shadow string, rec *importRecorder) error {
+	}, nil, func(access importPreviewAccess, rec *importRecorder) error {
 		if !ran {
 			return nil
 		}
 		var err error
-		p.imports, err = buildImportPreview(project, shadow, rec)
+		p.imports, err = buildImportPreview(access, rec)
 		p.imported = p.imported || p.imports.writes() > 0
-		p.importWrites = importWriteNames(shadow, p.imports)
+		p.importWrites = importWriteNames(access.shadow, p.imports)
 		return err
 	})
 	if err != nil {
@@ -118,7 +118,7 @@ func previewUse(cmd *cobra.Command, tools []string) error {
 
 // run is the dry run inside the preview copy: the real config change and
 // import, then the plan of the sync that follows them.
-func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
+func (p *usePreview) run(cmd *cobra.Command, tools []string, access importPreviewAccess) error {
 	_, _, cfgErr := config.ResolveConfigPath(".")
 	p.created = cfgErr != nil
 	before, err := snapshotPreviewTree(".")
@@ -127,7 +127,7 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 	}
 	// The real run takes the lock first, which checks the root .gitignore
 	// and adds the fixed runtime entries to it.
-	lock, err := acquireLedgerLock(".", "use")
+	lock, err := acquireLedgerLockWithAccess(".", "use", access.planned)
 	if err != nil {
 		return err
 	}
@@ -142,11 +142,11 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 		// The import's summary goes to the log withDiscardedStatus holds,
 		// which keeps its warnings.
 		output := outputFor(cmd)
-		output.out = logOut
+		output.Out = logOut
 		cmd.SetContext(withRunOutput(ctx, output))
 		defer cmd.SetContext(ctx)
 		var err error
-		added, imported, err = useTools(cmd, tools)
+		added, imported, err = useTools(cmd, tools, access)
 		return err
 	})
 	if err != nil {
@@ -168,7 +168,7 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 		return path == configFile
 	})
 	if len(p.appliedPacks) > 0 {
-		cfg, err := config.Load(".")
+		cfg, _, err := config.LoadWithAccess(".", access.planned)
 		if err != nil {
 			return err
 		}
@@ -176,25 +176,18 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 		return nil
 	}
 	out := outputFor(cmd)
-	cfg, b, err := loadPreviewProject(out)
+	cfg, b, err := loadPreviewProject(out, requirementsFor(cmd), access)
 	if err != nil {
 		return err
 	}
 	p.targets = cfg.Targets
-	// The copy has no .git; Git questions about it answer for the project.
-	project := ""
-	for _, c := range importSourceCopies {
-		if c.project {
-			project = c.original
-			gitquery.Reset()
-			defer gitquery.UseCopy(c.shadow, c.original)()
-			// Absolute paths a render writes name the project, not the copy.
-			defer adapters.RenderInProject(c.shadow, c.original)()
-			defer gitquery.Reset()
-			break
-		}
+	project, files := access.project, access.forRender()
+	if project != "" {
+		files = files.WithRenderRoot(access.shadow, project)
+		gitquery.Reset()
+		defer gitquery.Reset()
 	}
-	ledger := readLedger(".")
+	ledger := readLedgerWithAccess(".", files)
 	// A real sync makes writes capture skips, such as moving a generated
 	// file at a legacy path to a backup. The emitter notes each one it
 	// would make.
@@ -206,7 +199,7 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 	if err != nil {
 		return err
 	}
-	reports, _, notesErr, err := previewDrift(cfg, b, nil, false, "", ledger, previewOptions{output: out})
+	reports, _, notesErr, err := previewDrift(cfg, b, nil, false, "", ledger, previewOptions{output: out, files: files, builtins: access.builtins})
 	side := stopSideWrites()
 	if restoreErr := restoreModes(); err == nil {
 		err = restoreErr
@@ -217,7 +210,7 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 	if resolveGitignore(cfg, "") {
 		ignoreCfg := *cfg
 		ignoreCfg.Gitignore.Enabled = true
-		ignores, err := planIgnoreFiles(".", &ignoreCfg, b, nil, reports, ledger)
+		ignores, err := planIgnoreFilesWithAccess(".", &ignoreCfg, b, nil, reports, ledger, files, access.builtins)
 		if err != nil {
 			return err
 		}
@@ -225,11 +218,12 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 	}
 	// What the sync does with a hand edit is asked of a session set up
 	// as the real pass sets up its own, so the emitter's checks decide.
-	renders := newTargetRenders(cfg, b, out.notes)
+	renders := newTargetRendersWithAccess(cfg, b, out.Notes, files)
 	unledgered := unledgeredMCPFiles(renders, cfg, cfg.Targets, ledger.state.Outputs)
 	edits := editGuardFor(false, ledger.state).backingUpMCPFiles(unledgered).
 		trustingImportedMCPFiles(importedMCPBaselines(unledgered, renders, cfg, cfg.Targets, imported))
 	sess := newMainSession(cfg, false, edits, out)
+	sess.SetProjectFileAccess(files)
 	if project != "" {
 		// The copy has no .git, so the version Git holds comes from the
 		// project.
@@ -242,7 +236,7 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 		return err
 	}
 	held := holdsAnEdit(reports)
-	p.sync = syncPlanLines(withoutFilesIn(reports, shared.pendingLinkFolders(held)), sess.PlanEditBackup)
+	p.sync = syncPlanLinesWithAccess(withoutFilesIn(reports, shared.pendingLinkFolders(held)), sess.PlanEditBackup, files)
 	p.sync = append(p.sync, shared.planLinkChanges(ledger.state.Outputs, ledger.state, held)...)
 	for _, m := range side.Moves {
 		if m.Backup == "" {
@@ -253,7 +247,7 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 		p.sync = append(p.sync, fmt.Sprintf("move %s to %s", from, filepath.Clean(m.Backup)))
 	}
 	for _, v := range side.ValueBackups {
-		_, name, _ := writtenFile(v.Path)
+		_, name, _ := writtenFile(v.Path, files)
 		path := filepath.FromSlash(name)
 		if v.Backup == "" {
 			p.sync = append(p.sync, fmt.Sprintf("replace the value you wrote in %s without a backup: %s.bak already exists", path, path))
@@ -270,7 +264,7 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 	if notesErr != nil {
 		return notesErr
 	}
-	skipped, err := trySyncInCopy(outputFor(cmd), imported)
+	skipped, err := trySyncInCopy(outputFor(cmd), imported, files, access.builtins)
 	if err != nil {
 		return err
 	}
@@ -354,10 +348,9 @@ func readableInCopy(root string) (restore func() error, err error) {
 // preview copy, so a write the real sync cannot make stops the preview
 // with the same error. The copy holds the project's modes; it returns the
 // writes outside the project the pass left alone, for the plan to list.
-func trySyncInCopy(out runOutput, imported []string) ([]adapters.SkippedWrite, error) {
-	out.out, out.err, out.warn = io.Discard, io.Discard, io.Discard
-	out.notes = adapters.NewNotes(io.Discard)
-	out.requiresWarned = &sync.Map{}
+func trySyncInCopy(out runOutput, imported []string, files projectfs.Access, builtins *builtinLayerResolver) ([]adapters.SkippedWrite, error) {
+	out.Out, out.Err, out.Warn = io.Discard, io.Discard, io.Discard
+	out.Notes = adapters.NewNotes(io.Discard)
 	warner := adapters.Warner()
 	adapters.SetWarner(io.Discard)
 	defer adapters.SetWarner(warner)
@@ -366,7 +359,7 @@ func trySyncInCopy(out runOutput, imported []string) ([]adapters.SkippedWrite, e
 		os.Stdout, os.Stderr, logOut = devnull, devnull, io.Discard
 		defer func() { os.Stdout, os.Stderr, logOut = stdout, stderr, log; _ = devnull.Close() }()
 	}
-	err := runSyncPass(".", nil, syncRunOptions{output: out, imported: imported, skipWritesOutsideProject: true})
+	err := runSyncPass(".", nil, syncRunOptions{output: out, files: files, builtins: builtins, requirements: requirementOptions{warned: &sync.Map{}}, imported: imported, skipWritesOutsideProject: true})
 	return adapters.TakeSkippedWrites(), err
 }
 
@@ -389,8 +382,10 @@ func planLinePath(line string) string {
 // loadPreviewProject loads the project in the preview copy, the way the
 // sync loads it, with each absolute source folder read from its copy:
 // the import wrote there, and the real sync reads what it wrote.
-func loadPreviewProject(out runOutput) (*config.Config, spec.Bundle, error) {
-	cfg, _, err := loadValidConfig(".", out)
+func loadPreviewProject(out runOutput, requirements requirementOptions, access importPreviewAccess) (*config.Config, spec.Bundle, error) {
+	im := access.importer()
+	files := im.files
+	cfg, _, err := loadValidConfigWarningWithAccess(".", out.Err, requirements, out, files)
 	if err != nil {
 		return nil, spec.Bundle{}, err
 	}
@@ -401,18 +396,18 @@ func loadPreviewProject(out runOutput) (*config.Config, spec.Bundle, error) {
 		&mapped.Sources.Environments, &mapped.Sources.Ignore,
 	} {
 		if filepath.IsAbs(*field) {
-			*field = importPreviewSourcePath(*field)
+			*field = im.importPreviewSourcePath(*field)
 		}
 	}
-	layers, err := resolveLayers(".", &mapped)
+	layers, err := resolveLayersWithBuiltins(".", &mapped, access.builtins)
 	if err != nil {
 		return nil, spec.Bundle{}, err
 	}
-	b, err := loadSpecLayers(layers)
+	b, err := spec.LoadLayeredWithAccess(layers, files)
 	if err != nil {
 		return nil, spec.Bundle{}, err
 	}
-	resolveProjectMCPCommands(".", &b, out)
+	resolveProjectMCPCommands(im.importProjectFilesRoot("."), &b, out)
 	b.ApplyModelTiers(mapped.Models)
 	return &mapped, b, nil
 }
@@ -458,7 +453,7 @@ func (p *usePreview) print(w io.Writer, command string) error {
 // character a terminal acts on, such as a control in a file name. A name
 // it cannot find leaves the whole text after the verb quoted.
 func printablePlanLine(line string) string {
-	if printableArg(line) == line {
+	if term.Printable(line) == line {
 		return line
 	}
 	var names []string
@@ -480,15 +475,15 @@ func printablePlanLine(line string) string {
 	slices.SortFunc(names, func(a, b string) int { return len(b) - len(a) })
 	pairs := make([]string, 0, 2*len(names))
 	for _, name := range names {
-		if quoted := printableArg(name); name != "" && quoted != name {
+		if quoted := term.Printable(name); name != "" && quoted != name {
 			pairs = append(pairs, name, quoted)
 		}
 	}
-	if quoted := strings.NewReplacer(pairs...).Replace(line); printableArg(quoted) == quoted {
+	if quoted := strings.NewReplacer(pairs...).Replace(line); term.Printable(quoted) == quoted {
 		return quoted
 	}
 	verb, rest, _ := strings.Cut(line, " ")
-	return verb + " " + printableArg(rest)
+	return verb + " " + term.Printable(rest)
 }
 
 // importWriteNames returns the names of the files the import plan
@@ -522,7 +517,7 @@ func withoutFilesIn(reports []driftReport, folders []string) []driftReport {
 	}
 	inLink := func(f adapters.CapturedFile) bool {
 		return slices.ContainsFunc(folders, func(dir string) bool {
-			rel, inside := pathBelow(dir, f.Path)
+			rel, inside := filealias.PathBelow(dir, f.Path)
 			return inside && rel != "."
 		})
 	}
@@ -541,7 +536,7 @@ func holdsAnEdit(reports []driftReport) func(folder string) bool {
 	return func(folder string) bool {
 		for _, r := range reports {
 			for _, f := range r.Edited {
-				if rel, inside := pathBelow(folder, f.Path); inside && rel != "." {
+				if rel, inside := filealias.PathBelow(folder, f.Path); inside && rel != "." {
 					return true
 				}
 			}
@@ -556,6 +551,10 @@ func holdsAnEdit(reports []driftReport) func(folder string) bool {
 // saves first is followed by that copy's line, and one it leaves as it
 // is, since its backup holds an earlier edit, is listed as kept.
 func syncPlanLines(reports []driftReport, plan func(path, content string) (string, bool)) []string {
+	return syncPlanLinesWithAccess(reports, plan, projectfs.Access{})
+}
+
+func syncPlanLinesWithAccess(reports []driftReport, plan func(path, content string) (string, bool), access projectfs.Access) []string {
 	verbs := map[string]string{}
 	names := map[string]string{}
 	backups := map[string][]string{}
@@ -565,7 +564,7 @@ func syncPlanLines(reports []driftReport, plan func(path, content string) (strin
 	// file a write changes, named by a write that reaches it without a
 	// link of its own when there is one.
 	set := func(path, verb string) string {
-		key, name, linked := writtenFile(path)
+		key, name, linked := writtenFile(path, access)
 		if _, seen := verbs[key]; !seen {
 			verbs[key] = verb
 		}
@@ -637,11 +636,11 @@ func syncPlanLines(reports []driftReport, plan func(path, content string) (strin
 // through the link and leaves it as it is. Links are followed as the write
 // follows them, in the project, since the preview copy holds some links
 // differently. A file outside the project keeps path.
-func writtenFile(path string) (key, name string, linked bool) {
+func writtenFile(path string, access projectfs.Access) (key, name string, linked bool) {
 	name = filepath.ToSlash(filepath.Clean(path))
 	at, root := path, "."
-	if original, ok := config.PreviewPath(path); ok {
-		if projectRoot, ok := config.PreviewPath("."); ok {
+	if original, ok := access.PreviewPath(path); ok {
+		if projectRoot, ok := access.PreviewPath("."); ok {
 			at, root = original, projectRoot
 		}
 	}
@@ -664,7 +663,7 @@ func writtenFile(path string) (key, name string, linked bool) {
 		return name, name, false
 	}
 	key = filepath.ToSlash(rel)
-	if config.IsLink(at) {
+	if projectfs.IsLink(at) {
 		return key, key, true
 	}
 	return key, name, false
@@ -839,7 +838,7 @@ func (t previewTree) changes(after previewTree) []string {
 
 // refuseDryRunFlags stops flags a dry run cannot honor.
 func refuseDryRunFlags(outputs ...runOutput) error {
-	if selectOutput(outputs).verbosity < levelDefault {
+	if selectOutput(outputs).Verbosity < levelDefault {
 		return errs.Coded(errs.CodeFlagConflict, "--dry-run cannot be combined with --quiet: the plan is the output")
 	}
 	return nil

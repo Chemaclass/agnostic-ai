@@ -18,8 +18,8 @@ var augmentNativeAgentKeys = []string{"tools", "disabled_tools", "max_turns", "r
 // `thinking` key becomes `effort` when it holds one of the six levels
 // sync writes it from, unless the spec scopes `thinking` under
 // `x-augment`; any other `thinking` stays under `x-augment`.
-func importAugmentAgents(root string, src config.Sources) (int, error) {
-	return importFlatMarkdownFilesAt(filepath.Join(root, ".augment", "agents"), importSourcePath(root, src.Agents), augmentAgentFields, func(data []byte, dst string) ([]byte, error) {
+func (im importer) importAugmentAgents(root string, src config.Sources) (int, error) {
+	return im.importFlatMarkdownFilesAt(filepath.Join(root, ".augment", "agents"), im.importSourcePath(root, src.Agents), augmentAgentFields, func(data []byte, dst string) ([]byte, error) {
 		mapping, rest, ok := frontmatterNode(data)
 		if !ok {
 			return data, nil
@@ -27,7 +27,7 @@ func importAugmentAgents(root string, src config.Sources) (int, error) {
 		natives := augmentNativeAgentKeys
 		if thinking := mappingValue(mapping, "thinking"); thinking != nil {
 			portable := slices.Contains(augment.Adapter{}.SettingsEffortLevels(), thinking.Value) &&
-				mappingValue(mapping, "effort") == nil && !specScopesKey(dst, "augment", "thinking")
+				mappingValue(mapping, "effort") == nil && !im.specScopesKey(dst, "augment", "thinking")
 			if portable {
 				renameMappingKey(mapping, "thinking", "effort")
 				var err error

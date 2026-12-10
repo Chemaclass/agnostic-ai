@@ -54,55 +54,55 @@ const (
 //     Trae's schema has no `type` key, so a `url`-only entry infers
 //     `type: http` on the way in (see importJSONMCPMap) the same way a
 //     freshly emitted file would round-trip.
-func importFromTrae(root string, src config.Sources) error {
-	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.Hooks, src.MCPs); err != nil {
+func (im importer) importFromTrae(root string, src config.Sources) error {
+	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.Hooks, src.MCPs); err != nil {
 		return err
 	}
-	c, err := importRulesDirectory(root, traeRulesDir, src)
+	c, err := im.importRulesDirectory(root, traeRulesDir, src)
 	if err != nil {
 		return err
 	}
-	nativeAgents, err := importFlatMarkdownFiles(filepath.Join(root, traeAgentsDir), importSourcePath(root, src.Agents), traeAgentFields)
+	nativeAgents, err := im.importFlatMarkdownFiles(filepath.Join(root, traeAgentsDir), im.importSourcePath(root, src.Agents), traeAgentFields)
 	if err != nil {
 		return err
 	}
 	c.agents += nativeAgents
 	seenSkills := map[string]bool{}
 	for _, dir := range []string{traeSkillsDir, ".agents/skills"} {
-		folderSkills, err := importSkillFoldersWith(root, filepath.Join(root, dir), importSourcePath(root, src.Skills), skillFolderImportOpts{SkipNames: seenSkills, ReserveSourceNames: dir == traeSkillsDir})
+		folderSkills, err := im.importSkillFoldersWith(root, filepath.Join(root, dir), im.importSourcePath(root, src.Skills), skillFolderImportOpts{SkipNames: seenSkills, ReserveSourceNames: dir == traeSkillsDir})
 		if err != nil {
 			return err
 		}
 		c.skills += folderSkills
 	}
-	commands, err := importTraeCommands(root, importSourcePath(root, src.Commands))
+	commands, err := im.importTraeCommands(root, im.importSourcePath(root, src.Commands))
 	if err != nil {
 		return err
 	}
-	hooks, err := importTraeHooks(root, importSourcePath(root, src.Hooks))
+	hooks, err := im.importTraeHooks(root, im.importSourcePath(root, src.Hooks))
 	if err != nil {
 		return err
 	}
-	mcps, err := importTraeMCP(root, importSourcePath(root, src.MCPs))
+	mcps, err := im.importTraeMCP(root, im.importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}
-	ignores, err := importIgnoreFile(root, "trae", src)
+	ignores, err := im.importIgnoreFile(root, "trae", src)
 	if err != nil {
 		return err
 	}
-	printImportSummary(importKindCounts{spec.KindRule: c.rules, spec.KindAgent: c.agents, spec.KindSkill: c.skills, spec.KindCommand: commands, spec.KindHook: hooks, spec.KindMCP: mcps, spec.KindIgnore: ignores}, "")
+	im.printImportSummary(importKindCounts{spec.KindRule: c.rules, spec.KindAgent: c.agents, spec.KindSkill: c.skills, spec.KindCommand: commands, spec.KindHook: hooks, spec.KindMCP: mcps, spec.KindIgnore: ignores}, "")
 	return nil
 }
 
 // importTraeCommands copies `.trae/commands/*.md` byte-for-byte into the
 // commands source dir. Each command file becomes one command spec.
-func importTraeCommands(root, dstDir string) (int, error) {
-	return copyMarkdownDir(filepath.Join(root, traeCommandsDir), dstDir)
+func (im importer) importTraeCommands(root, dstDir string) (int, error) {
+	return im.copyMarkdownDir(filepath.Join(root, traeCommandsDir), dstDir)
 }
 
 // importTraeMCP reads `.trae/mcp.json` and writes one yaml per
 // `mcpServers.<name>` entry into dstDir. No-op when the file is absent.
-func importTraeMCP(root, dstDir string) (int, error) {
-	return importJSONMCPMap("trae", filepath.Join(root, traeMCPFile), traeMCPKey, dstDir)
+func (im importer) importTraeMCP(root, dstDir string) (int, error) {
+	return im.importJSONMCPMap("trae", filepath.Join(root, traeMCPFile), traeMCPKey, dstDir)
 }

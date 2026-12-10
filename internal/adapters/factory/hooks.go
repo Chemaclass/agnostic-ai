@@ -11,7 +11,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-var hookPaths = emit.DeclareHookPaths(target, emit.HookPaths{ProjectRootVariable: "FACTORY_PROJECT_DIR"})
+var hookPaths = emit.HookPaths{ProjectRootVariable: "FACTORY_PROJECT_DIR"}
 
 func (Adapter) HookPaths() emit.HookPaths { return hookPaths }
 
@@ -110,7 +110,7 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 	path := emit.OutputHooksFile(cfg, target, defaultHooksFile)
 	var planned any
 	var order []string
-	if doc := buildHooks(hooks, sess.Notes()); doc != nil {
+	if doc := buildHooksWithSession(sess, hooks, sess.Notes()); doc != nil {
 		order = doc.order
 		body, err := emit.MarshalJSONCompact(doc)
 		if err != nil {
@@ -143,8 +143,12 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 // command" choice qoder.go's buildHooksBlock already makes for the
 // identical reason.
 func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
+	return buildHooksWithSession(nil, hooks, collectors...)
+}
+
+func buildHooksWithSession(sess *emit.Session, hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
 	return buildHooksWith(emit.FirstNotes(collectors), hooks, func(command string, meta map[string]any) string {
-		return emit.ShellHookCommand(command, target, meta)
+		return sess.ShellHookCommand(command, target, meta)
 	}, nil)
 }
 
@@ -159,7 +163,7 @@ func NoteUserHookGaps(hooks []spec.Entry, notes *emit.Notes) {
 // It returns nil when h produces no handler, and reports no notes: see
 // NoteUserHookGaps.
 func UserHookGroups(h spec.Entry, scriptsDir string) (map[string][]any, error) {
-	doc := buildHooksWith(nil, []spec.Entry{h}, func(command string, meta map[string]any) string {
+	doc := buildHooksWith(emit.DiscardNotes, []spec.Entry{h}, func(command string, meta map[string]any) string {
 		return emit.ExecFormCommand(emit.RewriteUserHookPath(command, target, scriptsDir, meta), emit.HookArgs(target, meta))
 	}, func(path string) string {
 		return emit.RewriteUserHookPath(path, target, scriptsDir)

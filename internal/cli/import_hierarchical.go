@@ -12,6 +12,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // hierarchicalFile pairs a discovered main markdown file with its
@@ -27,12 +28,12 @@ type hierarchicalFile struct {
 // copies (vendored projects, clones, worktrees) do not slip in. Used by
 // codex / gemini and any other importer with subtree-scoped main files.
 // Callers read each match through readEntryFile.
-func findHierarchicalMainFiles(root, filename string, src config.Sources) ([]hierarchicalFile, error) {
+func (im importer) findHierarchicalMainFiles(root, filename string, src config.Sources) ([]hierarchicalFile, error) {
 	var out []hierarchicalFile
 	skipDirs := map[string]bool{"vendor": true}
 	for _, p := range []string{src.Agents, src.Skills, src.Rules, src.Hooks, src.MCPs} {
 		if p != "" {
-			skipDirs[firstSegment(importSourceRelativePath(root, p))] = true
+			skipDirs[firstSegment(im.importSourceRelativePath(root, p))] = true
 		}
 	}
 	tree := importTreeFor(root)
@@ -165,61 +166,61 @@ func sectionRuleName(wholeFileNames map[string]string, globs, section string) st
 // writeScopedRule writes a rule spec with optional `globs:` frontmatter
 // into dstDir/name.md. Used by importers that infer scope from a
 // hierarchical source layout.
-func writeScopedRule(dstDir, name, globs, body string) error {
-	return writeScopedRuleWithDescription(dstDir, name, globs, "", body)
+func (im importer) writeScopedRule(dstDir, name, globs, body string) error {
+	return im.writeScopedRuleWithDescription(dstDir, name, globs, "", body)
 }
 
 // writeScopedRuleWithDescription is writeScopedRule with a description,
 // the one a single-rule scoped file carries as its italic first line.
-func writeScopedRuleWithDescription(dstDir, name, globs, description, body string) error {
-	return writeScopedRuleGlobs(dstDir, name, globs, nil, description, body)
+func (im importer) writeScopedRuleWithDescription(dstDir, name, globs, description, body string) error {
+	return im.writeScopedRuleGlobs(dstDir, name, globs, nil, description, body)
 }
 
 // writeSectionRule writes one rule sync inlined into the main file of
 // scope globs. Its description and "Applies to:" globs come back as
 // frontmatter; a nested file's scope takes the place of those globs.
-func writeSectionRule(dstDir, name, globs string, s mergedH3Child) error {
-	return writeScopedRuleGlobs(dstDir, name, globs, s.globs, s.description, s.body)
+func (im importer) writeSectionRule(dstDir, name, globs string, s mergedH3Child) error {
+	return im.writeScopedRuleGlobs(dstDir, name, globs, s.globs, s.description, s.body)
 }
 
 // writeScopedRuleGlobs is writeScopedRuleWithDescription for a rule that
 // may also carry inlineGlobs, written as globs with no scope when the
 // rule comes from the root file.
-func writeScopedRuleGlobs(dstDir, name, globs string, inlineGlobs []string, description, body string) error {
+func (im importer) writeScopedRuleGlobs(dstDir, name, globs string, inlineGlobs []string, description, body string) error {
 	var fm strings.Builder
 	fm.WriteString("---\nname: " + name + "\n")
 	if description != "" {
-		fm.WriteString(yamlFrontmatterLine("description", description))
+		fm.WriteString(textedit.YAMLFrontmatterLine("description", description))
 	}
 	if globs != "" {
-		fm.WriteString(yamlFrontmatterLine("globs", globs))
-		fm.WriteString(yamlFrontmatterLine("scope", strings.TrimSuffix(globs, "/**")))
+		fm.WriteString(textedit.YAMLFrontmatterLine("globs", globs))
+		fm.WriteString(textedit.YAMLFrontmatterLine("scope", strings.TrimSuffix(globs, "/**")))
 	} else if len(inlineGlobs) != 0 {
-		fm.WriteString(yamlInlineRuleGlobs(inlineGlobs))
+		fm.WriteString(textedit.YAMLInlineRuleGlobs(inlineGlobs))
 	}
 	fm.WriteString("---\n\n")
 	fm.WriteString(strings.TrimRight(body, "\n"))
 	fm.WriteString("\n")
 	path := filepath.Join(dstDir, name+".md")
-	if err := importWriteFile(path, []byte(fm.String()), 0o644); err != nil {
+	if err := im.importWriteFile(path, []byte(fm.String()), 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil
 }
 
-func importHierarchicalInstructionRules(root, dstDir string, src config.Sources, filename string) (int, error) {
-	return importHierarchicalInstructionRulesSeen(root, dstDir, src, filename, nil)
+func (im importer) importHierarchicalInstructionRules(root, dstDir string, src config.Sources, filename string) (int, error) {
+	return im.importHierarchicalInstructionRulesSeen(root, dstDir, src, filename, nil)
 }
 
-// importHierarchicalInstructionRulesSeen records each rule it writes in seen,
+// importHierarchicalInstructionRulesSeenWithAccess records each rule it writes in seen,
 // so a later rules-folder import fails instead of overwriting one.
-func importHierarchicalInstructionRulesSeen(root, dstDir string, src config.Sources, filename string, seen map[string]importedRuleContent) (int, error) {
+func (im importer) importHierarchicalInstructionRulesSeen(root, dstDir string, src config.Sources, filename string, seen map[string]importedRuleContent) (int, error) {
 	record := func(source, name, body string) {
 		if seen != nil {
 			seen[strings.ToLower(filepath.Join(dstDir, name+".md"))] = importedRuleContent{path: source, content: body}
 		}
 	}
-	files, err := findHierarchicalMainFiles(root, filename, src)
+	files, err := im.findHierarchicalMainFiles(root, filename, src)
 	if err != nil {
 		return 0, err
 	}
@@ -230,7 +231,7 @@ func importHierarchicalInstructionRulesSeen(root, dstDir string, src config.Sour
 	used := map[string]int{}
 	count := 0
 	for _, f := range files {
-		data, err := readEntryFile(root, f.path)
+		data, err := im.readEntryFile(root, f.path)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
@@ -243,7 +244,7 @@ func importHierarchicalInstructionRulesSeen(root, dstDir string, src config.Sour
 		}
 		if name, desc, body, ok := singleGeneratedRule(text); ok && strings.Contains(string(data), adapters.RulesStartMarker) {
 			name = dedupSlug(used, name)
-			if err := writeScopedRuleWithDescription(dstDir, name, f.globs, desc, body); err != nil {
+			if err := im.writeScopedRuleWithDescription(dstDir, name, f.globs, desc, body); err != nil {
 				return count, err
 			}
 			record(f.path, name, body)
@@ -257,7 +258,7 @@ func importHierarchicalInstructionRulesSeen(root, dstDir string, src config.Sour
 				continue
 			}
 			name := dedupSlug(used, wholeFileNames[f.globs])
-			if err := writeScopedRule(dstDir, name, f.globs, body); err != nil {
+			if err := im.writeScopedRule(dstDir, name, f.globs, body); err != nil {
 				return count, err
 			}
 			record(f.path, name, body)
@@ -266,7 +267,7 @@ func importHierarchicalInstructionRulesSeen(root, dstDir string, src config.Sour
 		}
 		if preamble := sectionsPreamble(text); preamble != "" {
 			name := dedupSlug(used, wholeFileNames[f.globs])
-			if err := writeScopedRule(dstDir, name, f.globs, preamble); err != nil {
+			if err := im.writeScopedRule(dstDir, name, f.globs, preamble); err != nil {
 				return count, err
 			}
 			record(f.path, name, preamble)
@@ -274,7 +275,7 @@ func importHierarchicalInstructionRulesSeen(root, dstDir string, src config.Sour
 		}
 		for _, s := range sections {
 			name := dedupSlug(used, sectionRuleName(wholeFileNames, f.globs, s.slug))
-			if err := writeSectionRule(dstDir, name, f.globs, s); err != nil {
+			if err := im.writeSectionRule(dstDir, name, f.globs, s); err != nil {
 				return count, err
 			}
 			record(f.path, name, s.body)

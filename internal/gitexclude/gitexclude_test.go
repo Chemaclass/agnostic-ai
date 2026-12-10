@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/filelock"
 )
 
@@ -99,5 +100,32 @@ func TestUpdateReplacesTheFileWhole(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(held); string(got) != "old\n" {
 		t.Errorf("file was rewritten in place: %q", got)
+	}
+}
+
+func TestGuard_UpdatesWithWritersForDistinctRoots(t *testing.T) {
+	if !filelock.NativeSupported {
+		t.Skip("requires native file locking")
+	}
+	firstRoot, secondRoot := t.TempDir(), t.TempDir()
+	firstPath := filepath.Join(firstRoot, "info", "exclude")
+	secondPath := filepath.Join(secondRoot, "info", "exclude")
+	first, err := AcquireWithWriter(firstPath, atomicfile.NewWriter(firstRoot))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Release()
+
+	if err := UpdateWithWriter(secondPath, func(string) string { return "second/\n" }, atomicfile.NewWriter(secondRoot)); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Update(firstPath, func(string) string { return "first/\n" }); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(firstPath); err != nil || string(data) != "first/\n" {
+		t.Errorf("first exclude = %q, %v", data, err)
+	}
+	if data, err := os.ReadFile(secondPath); err != nil || string(data) != "second/\n" {
+		t.Errorf("second exclude = %q, %v", data, err)
 	}
 }

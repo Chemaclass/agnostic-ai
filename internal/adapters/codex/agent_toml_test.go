@@ -286,12 +286,7 @@ func TestAgentTOML_NicknameCandidatesIgnoresNonStringSlice(t *testing.T) {
 // carries sandbox_mode, from readonly or x-codex, and the key stays.
 func TestEmit_NotesAgentSandboxModeHasNoEffect(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
+	collector, buf := captureNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindAgent, Name: "reviewer", Body: "b", Meta: map[string]any{"readonly": true}},
@@ -301,10 +296,10 @@ func TestEmit_NotesAgentSandboxModeHasNoEffect(t *testing.T) {
 			"readonly": true, "x-codex": map[string]any{"sandbox_mode": nil}}},
 		{Kind: spec.KindAgent, Name: "writer", Body: "b", Meta: map[string]any{"readonly": false}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 
 	want := "note: `sandbox_mode` on 2 agents has no effect on codex (`readonly: true` also writes it;"
 	if got := buf.String(); strings.Count(got, want) != 1 {
@@ -321,12 +316,7 @@ func TestEmit_NotesAgentSandboxModeHasNoEffect(t *testing.T) {
 
 func TestEmit_NotesAgentSessionSettingsHaveNoEffect(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
+	collector, buf := captureNotes()
 	entries := []spec.Entry{
 		{Kind: spec.KindAgent, Name: "reviewer", Body: "b", Meta: map[string]any{"x-codex": map[string]any{
 			"approval_policy": "never", "model_provider": "custom", "mcp_servers": map[string]any{"fs": map[string]any{"command": "npx"}}, "service_tier": "fast",
@@ -341,10 +331,10 @@ func TestEmit_NotesAgentSessionSettingsHaveNoEffect(t *testing.T) {
 			"model": "gpt-6.1-sol", "features": map[string]any{"shell_tool": false}, "skills": map[string]any{"config": []any{map[string]any{"path": "skills/review", "enabled": false}}},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	for _, key := range []string{"approval_policy", "model_provider", "mcp_servers", "service_tier"} {
 		want := "note: `" + key + "` on 2 agents has no effect on codex ("
 		if got := buf.String(); strings.Count(got, want) != 1 {
@@ -372,4 +362,9 @@ func TestEmit_NotesAgentSessionSettingsHaveNoEffect(t *testing.T) {
 			t.Errorf("null key %s was written: %s", key, omitted)
 		}
 	}
+}
+
+func agentTOML(a spec.Entry) string {
+	body, _ := agentTOMLWithSkips(a, emit.DiscardNotes)
+	return body
 }

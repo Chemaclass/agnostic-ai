@@ -16,6 +16,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codebuddy"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codex"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // userMCPFile is the user file a target reads MCP servers from, and
@@ -138,7 +139,11 @@ func mergeUserMCP(path string, f userMCPFile, base []byte, target string, mcps [
 	if f.format == "toml" {
 		if target == "codex" {
 			shared, _ := spec.SplitAgentOnly((spec.Bundle{MCPs: mcps}).For(target).MCPs)
-			codex.NoteDroppedMCPFields(shared, collectors...)
+			notes := adapters.DiscardNotes
+			if len(collectors) > 0 && collectors[0] != nil {
+				notes = collectors[0]
+			}
+			codex.NoteDroppedMCPFields(shared, notes)
 		}
 		tables, _ := adapters.UserMCPServerTables(target, mcps, collectors...)
 		if target == "grok" {
@@ -303,7 +308,7 @@ func mergeUserMCPTables(path, target, parent string, base []byte, tables, source
 	if len(order) == 0 && len(remove) == 0 {
 		return m, nil
 	}
-	if m.data, err = editTOMLTables(path, data, parent, order, set, remove); err != nil {
+	if m.data, err = textedit.EditTOMLTables(path, data, parent, order, set, remove); err != nil {
 		return m, err
 	}
 	// A server written as dotted keys or an inline table has no header

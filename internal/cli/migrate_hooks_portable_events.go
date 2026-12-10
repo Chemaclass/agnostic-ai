@@ -11,6 +11,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // hooksPortableEventsMigration rewrites a hook's native event: and
@@ -91,7 +92,7 @@ func (hs hookMigrationSpecs) reach(h spec.Entry) []string {
 // portableHookTargetsNote names the targets that run hooks but skip a
 // portable one until their mapping lands.
 func portableHookTargetsNote(s migrationScope) string {
-	reach := andList(spec.PortableHookTargets())
+	reach := preview.AndList(spec.PortableHookTargets())
 	var missing []string
 	if hs, err := loadHookMigrationSpecs(s); err == nil {
 		for _, t := range hs.targets {
@@ -106,11 +107,7 @@ func portableHookTargetsNote(s migrationScope) string {
 	case 1:
 		return "portable hooks reach " + reach + " today; " + missing[0] + " skips them until its mapping lands"
 	}
-	return "portable hooks reach " + reach + " today; " + andList(missing) + " skip them until their mapping lands"
-}
-
-func andList(names []string) string {
-	return preview.AndList(names)
+	return "portable hooks reach " + reach + " today; " + preview.AndList(missing) + " skip them until their mapping lands"
 }
 
 func planHooksPortableEvents(s migrationScope) ([]migrationChange, []migrationSkip, error) {
@@ -179,7 +176,7 @@ func planPortableHooks(s migrationScope, hs hookMigrationSpecs) ([]plannedPortab
 		if err != nil {
 			return nil, nil, err
 		}
-		after, err := rewriteTopLevelYAMLKeys(string(body), form.rewrites())
+		after, err := textedit.RewriteTopLevelYAMLKeys(string(body), form.rewrites())
 		if err != nil {
 			skip("cannot rewrite in place: " + err.Error())
 			continue
@@ -222,10 +219,10 @@ func portableFormOf(h spec.Entry, targets []string) (portableHookForm, string) {
 }
 
 // rewrites renames event: and matcher: to on: and match: in place.
-func (f portableHookForm) rewrites() []yamlKeyRewrite {
-	out := []yamlKeyRewrite{{Key: "event", NewKey: "on", Value: f.on}}
+func (f portableHookForm) rewrites() []textedit.YAMLKeyRewrite {
+	out := []textedit.YAMLKeyRewrite{{Key: "event", NewKey: "on", Value: f.on}}
 	if f.hasMatcher {
-		out = append(out, yamlKeyRewrite{Key: "matcher", NewKey: "match", Value: f.match})
+		out = append(out, textedit.YAMLKeyRewrite{Key: "matcher", NewKey: "match", Value: f.match})
 	}
 	return out
 }

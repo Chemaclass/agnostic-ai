@@ -16,6 +16,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/suggest"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // newSpecKinds is the canonical list shown in `new --help` and used for
@@ -108,7 +109,7 @@ func newNewCmd() *cobra.Command {
 					if dirSet {
 						return errs.Coded(errs.CodeFlagConflict, "--scope %s is the older spelling of --dir and cannot be combined with it", scope)
 					}
-					if outputFor(cmd).verbosity >= levelDefault {
+					if outputFor(cmd).Verbosity >= levelDefault {
 						cmd.PrintErrf("warning: --scope for a rule directory is deprecated; use --dir %s\n", scope)
 					}
 					dir, dirSet, scope = scope, true, specScopeProject
@@ -138,7 +139,7 @@ func newNewCmd() *cobra.Command {
 			if dirSet && scope == specScopeLocal {
 				defer cleanupFailedProjectCheck(&checkErr)
 				var err error
-				place, err = resolveNewPlace(scope, kind, name, outputFor(cmd))
+				place, err = resolveNewPlace(scope, kind, name, requirementsFor(cmd), outputFor(cmd))
 				if err != nil {
 					return err
 				}
@@ -152,7 +153,7 @@ func newNewCmd() *cobra.Command {
 			kind, name := strings.ToLower(args[0]), args[1]
 			if place.path == "" {
 				var err error
-				place, err = resolveNewPlace(scope, kind, name, outputFor(cmd))
+				place, err = resolveNewPlace(scope, kind, name, requirementsFor(cmd), outputFor(cmd))
 				if err != nil {
 					return err
 				}
@@ -168,7 +169,7 @@ func newNewCmd() *cobra.Command {
 				body = newOverrideTemplate(path, name)
 			}
 			if dir != "" {
-				body = strings.Replace(body, "globs: \"**/*\"\nalwaysApply: true\n", yamlFrontmatterLine("scope", dir), 1)
+				body = strings.Replace(body, "globs: \"**/*\"\nalwaysApply: true\n", textedit.YAMLFrontmatterLine("scope", dir), 1)
 			}
 			rel, err := place.checkedPath()
 			if err != nil {
@@ -176,7 +177,7 @@ func newNewCmd() *cobra.Command {
 			}
 			if dryRun {
 				// The preview is the result, so --quiet keeps it.
-				if _, err := fmt.Fprintf(outputFor(cmd).out, "would create %s\n\n%s", path, body); err != nil {
+				if _, err := fmt.Fprintf(outputFor(cmd).Out, "would create %s\n\n%s", path, body); err != nil {
 					return fmt.Errorf("print the dry-run preview: %w", err)
 				}
 				return nil
@@ -184,7 +185,7 @@ func newNewCmd() *cobra.Command {
 			if err := place.writeTemplate(rel, body); err != nil {
 				return err
 			}
-			outputFor(cmd).summaryf("wrote %s\n", path)
+			outputFor(cmd).Summaryf("wrote %s\n", path)
 			printNewSpecHints(cmd, place, kind, path)
 			return nil
 		},
@@ -220,17 +221,17 @@ func dirErrorReason(err error) string {
 func printNewSpecHints(cmd *cobra.Command, place newPlace, kind, path string) {
 	switch {
 	case place.scope == specScopeUser:
-		outputFor(cmd).summaryf("→ edit it, then run `agnostic-ai sync --scope user --dry-run` to preview, or `agnostic-ai sync --scope user` to install it.\n")
+		outputFor(cmd).Summaryf("→ edit it, then run `agnostic-ai sync --scope user --dry-run` to preview, or `agnostic-ai sync --scope user` to install it.\n")
 	case place.override:
-		outputFor(cmd).summaryf("→ add the fields you want to change, then run `agnostic-ai sync`. The shared %s keeps the rest.\n", kind)
+		outputFor(cmd).Summaryf("→ add the fields you want to change, then run `agnostic-ai sync`. The shared %s keeps the rest.\n", kind)
 	default:
-		outputFor(cmd).summaryf("→ edit it, then run `agnostic-ai render %s --target <name>` to preview, or `agnostic-ai sync` to fan out.\n", newRenderPathArg(path))
+		outputFor(cmd).Summaryf("→ edit it, then run `agnostic-ai render %s --target <name>` to preview, or `agnostic-ai sync` to fan out.\n", newRenderPathArg(path))
 	}
 	if kind == string(spec.KindMCP) && !place.override {
-		outputFor(cmd).summaryf("→ real servers to copy: https://agnostic-ai.org/docs/spec-format/mcp-recipes/\n")
+		outputFor(cmd).Summaryf("→ real servers to copy: https://agnostic-ai.org/docs/spec-format/mcp-recipes/\n")
 	}
 	if place.scope == specScopeLocal {
-		if warning := localIgnoreWarning(".", defaultProjectUser+"/"); warning != "" && outputFor(cmd).verbosity >= levelDefault {
+		if warning := localIgnoreWarning(".", defaultProjectUser+"/"); warning != "" && outputFor(cmd).Verbosity >= levelDefault {
 			cmd.PrintErrf("warning: %s\n", warning)
 		}
 	}
@@ -240,7 +241,7 @@ func printNewSpecHints(cmd *cobra.Command, place newPlace, kind, path string) {
 	}
 	support := projectKindSupport(cfg)
 	if readers := support[spec.Kind(kind)]; len(readers) > 0 && len(cfg.Targets) > 0 && !anyTargetSupports(spec.Kind(kind), setOf(cfg.Targets...), support) {
-		outputFor(cmd).summaryf("→ no enabled target reads %s specs; enable one of: %s\n", kind, commaList(sortedKeys(readers)))
+		outputFor(cmd).Summaryf("→ no enabled target reads %s specs; enable one of: %s\n", kind, commaList(sortedKeys(readers)))
 	}
 }
 

@@ -109,7 +109,7 @@ func ValidateRef(ref conversations.Ref) *Refusal {
 }
 
 func supportedRef(ref conversations.Ref) bool {
-	return (ref.Tool == conversations.ToolClaude || ref.Tool == conversations.ToolCodex) && conversations.ValidSessionRef(ref)
+	return Serves(ref.Tool) && conversations.ValidSessionRef(ref)
 }
 
 // ValidateSend allows a bare target ID so the server can resolve the tool
@@ -285,8 +285,13 @@ func validTarget(ref conversations.Ref) bool {
 	if ref.Tool != "" {
 		return supportedRef(ref)
 	}
-	return supportedRef(conversations.Ref{Tool: conversations.ToolClaude, ID: ref.ID}) ||
-		supportedRef(conversations.Ref{Tool: conversations.ToolCodex, ID: ref.ID})
+	for _, tool := range sessionTools {
+		ref.Tool = tool
+		if supportedRef(ref) {
+			return true
+		}
+	}
+	return false
 }
 
 func checkStrings(values ...string) *Refusal {
@@ -302,12 +307,10 @@ func checkStrings(values ...string) *Refusal {
 }
 
 func knownTool(tool conversations.Tool) conversations.Tool {
-	switch tool {
-	case conversations.ToolClaude, conversations.ToolCodex:
+	if Serves(tool) {
 		return tool
-	default:
-		return ""
 	}
+	return ""
 }
 
 func knownType(kind string) string {

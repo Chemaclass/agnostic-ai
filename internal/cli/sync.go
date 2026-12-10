@@ -17,6 +17,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -117,6 +118,8 @@ func newSyncCmd() *cobra.Command {
 // removals adds the files an empty targets list removes. keepEdits leaves
 // edited merged files out of the leftovers, as the sync would.
 type previewOptions struct {
+	builtins          *builtinLayerResolver
+	files             projectfs.Access
 	output            runOutput
 	tree              *againstTree
 	removals          func([]driftReport) ([]driftReport, error)
@@ -128,14 +131,14 @@ type previewOptions struct {
 // the drops, check hand-written instructions, capture the drift, add the
 // merged leftovers, and read the coverage notes of this capture.
 func previewDrift(cfg *config.Config, bundle spec.Bundle, targets []string, backup bool, gitignoreFlag string, ledger ledgerSnapshot, opts previewOptions) ([]driftReport, syncDrops, error, error) {
-	out := opts.output.orDefault()
+	out := opts.output.OrDefault(defaultOutput)
 	resetDrops(out)
 	if opts.tree == nil {
 		readers := targets
 		if len(readers) == 0 {
 			readers = cfg.Targets
 		}
-		if err := keepHandWrittenInstructions(cfg, bundle, readers, ledger.state.Outputs, backup, false); err != nil {
+		if err := keepHandWrittenInstructionsWithAccess(cfg, bundle, readers, ledger.state.Outputs, backup, false, opts.files, opts.builtins); err != nil {
 			return nil, syncDrops{}, nil, withoutNothingWritten(err)
 		}
 	}
@@ -153,7 +156,7 @@ func previewDrift(cfg *config.Config, bundle spec.Bundle, targets []string, back
 			return keepHandWrittenMCPOutputs(readerCfg, unledgered, backup, false)
 		}
 	}
-	reports, err := collectGuardedDrift(ledger, cfg, bundle, targets, nil, gitignoreFlag, guard, out)
+	reports, err := collectGuardedDriftWithWarnings(ledger, cfg, bundle, targets, nil, gitignoreFlag, guard, out.Err, out, opts.files)
 	if err != nil {
 		return nil, syncDrops{}, nil, withoutNothingWritten(err)
 	}
@@ -199,7 +202,7 @@ func (f syncFlags) filtered() bool {
 func runSyncCommand(cmd *cobra.Command, f syncFlags) error {
 	out := outputFor(cmd)
 	if f.jsonOut {
-		out.out = io.Discard
+		out.Out = io.Discard
 	}
 	f.formatSet = cmd.Flags().Changed("format")
 	if err := validateSyncFlags(f); err != nil {
@@ -265,14 +268,14 @@ func runSyncCommand(cmd *cobra.Command, f syncFlags) error {
 	}
 	// Under -v the write pass prints its load lines after its
 	// report, so they wait for it.
-	holdLoadLines := out.verbosity == levelVerbose && f.writes() && !f.jsonOut
+	holdLoadLines := out.Verbosity == levelVerbose && f.writes() && !f.jsonOut
 	load := func() (projectLoad, error) {
 		var held strings.Builder
 		loadOut := out
 		if holdLoadLines {
-			loadOut.out = &held
+			loadOut.Out = &held
 		}
-		cfg, bundle, err := loadProject(".", loadOut)
+		cfg, bundle, err := loadProjectWithRequirements(".", requirementsFor(cmd), loadOut)
 		return projectLoad{cfg: cfg, bundle: bundle, log: held.String()}, err
 	}
 	project, err := load()
@@ -435,7 +438,7 @@ func runEmptyTargets(cmd *cobra.Command, f syncFlags, cfg *config.Config, tree *
 			kept = true
 		}
 		if tree != nil {
-			dropped, _, err := tree.droppedOutputs(false, nil, outputFor(cmd))
+			dropped, _, err := tree.droppedOutputs(false, nil, requirementsFor(cmd), outputFor(cmd))
 			if err != nil {
 				return err
 			}
@@ -538,7 +541,7 @@ func (r syncRun) dispatch() error {
 	if f.watch {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		return watchSync(ctx, 200*time.Millisecond, ".", watchTargets(f.targets, f.only, f.except, r.effective), watchOptions{output: r.output, dryRun: f.dryRun, backup: f.backup, gitignoreFlag: f.gitignoreFlag, jobs: f.jobs}, f.watchPoll)
+		return watchSync(ctx, 200*time.Millisecond, ".", watchTargets(f.targets, f.only, f.except, r.effective), watchOptions{output: r.output, requirements: requirementsFor(r.cmd), dryRun: f.dryRun, backup: f.backup, gitignoreFlag: f.gitignoreFlag, jobs: f.jobs}, f.watchPoll)
 	}
 	if f.dryRun && f.diff {
 		reports, _, notesErr, err := r.preview(previewOptions{removals: r.withEmptyTargetsRemovals})
@@ -556,7 +559,7 @@ func (r syncRun) dispatch() error {
 		}
 		return printSyncPlanJSON(r.cmd, "sync --dry-run", reports, true, drops, notesErr)
 	}
-	opts := syncRunOptions{output: r.output, dryRun: f.dryRun, backup: f.backup, keepEdits: f.keepEdits, untrack: f.untrack, gitignoreFlag: f.gitignoreFlag, jobs: f.jobs}
+	opts := syncRunOptions{output: r.output, requirements: requirementsFor(r.cmd), dryRun: f.dryRun, backup: f.backup, keepEdits: f.keepEdits, untrack: f.untrack, gitignoreFlag: f.gitignoreFlag, jobs: f.jobs}
 	if f.jsonOut {
 		return runSyncJSON(r.cmd, ".", r.ledger(), r.project, r.effective, opts)
 	}
@@ -643,11 +646,11 @@ func (r syncRun) checkDrift() error {
 	}
 	var linkFailures []againstSkillLinkFailure
 	if tree != nil {
-		dropped, note, err := tree.droppedOutputs(f.filtered(), reports, r.output.orDefault())
+		dropped, note, err := tree.droppedOutputs(f.filtered(), reports, requirementsFor(cmd), r.output.OrDefault(defaultOutput))
 		if err != nil {
 			return err
 		}
-		if note != "" && r.output.orDefault().verbosity >= levelDefault {
+		if note != "" && r.output.OrDefault(defaultOutput).Verbosity >= levelDefault {
 			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "note: %s\n", note)
 		}
 		linkFailures, err = tree.diagnoseSkillLinks(cfg, reports)
@@ -721,7 +724,7 @@ func (r syncRun) previewEmptyTargets(opts syncRunOptions) error {
 	if err := runSyncPassWith(".", r.ledger(), &r.project, r.effective, opts); err != nil {
 		return err
 	}
-	out := r.output.orDefault()
+	out := r.output.OrDefault(defaultOutput)
 	resetDrops(out)
 	reports, err := collectLoadedDriftWith(r.ledger(), r.cfg, r.bundle, r.effective, nil, r.f.gitignoreFlag, out)
 	resetDrops(out)

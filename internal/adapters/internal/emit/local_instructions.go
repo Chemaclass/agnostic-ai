@@ -33,13 +33,17 @@ const (
 // path must resolve inside the project, the file's own folder or the
 // spec folder, where a folder that is itself a link counts at its
 // target, inside the Git repository or a folder the user allows (see
-// config.CheckInsideRepository). A missing file is fs.ErrNotExist.
+// projectfs.CheckInsideRepository). A missing file is fs.ErrNotExist.
 func ReadInstructionsFile(root, rel string) ([]byte, error) {
+	return (*Session)(nil).ReadInstructionsFile(root, rel)
+}
+
+func (s *Session) ReadInstructionsFile(root, rel string) ([]byte, error) {
 	path := filepath.Join(root, filepath.FromSlash(rel))
-	if err := config.CheckInsideRepository(root, path); err != nil {
+	if err := s.ProjectFileAccess().CheckInsideRepository(root, path); err != nil {
 		return nil, err
 	}
-	return config.ReadLinkedFile(path, root, filepath.Dir(path), filepath.Join(root, config.SourceBaseDir))
+	return s.ProjectFileAccess().ReadLinkedFile(path, root, filepath.Dir(path), filepath.Join(root, config.SourceBaseDir))
 }
 
 // ReadLocalInstructions returns the trimmed text of
@@ -47,7 +51,11 @@ func ReadInstructionsFile(root, rel string) ([]byte, error) {
 // Any generated block pasted into it is dropped so the markers never
 // nest.
 func ReadLocalInstructions() (string, error) {
-	data, err := ReadInstructionsFile(".", ProjectLocalEntryPointPath)
+	return (*Session)(nil).ReadLocalInstructions()
+}
+
+func (s *Session) ReadLocalInstructions() (string, error) {
+	data, err := s.ReadInstructionsFile(".", ProjectLocalEntryPointPath)
 	if IsAbsent(err) {
 		return "", nil
 	}
@@ -84,7 +92,7 @@ func StripLocalInstructions(body string) string {
 // ::target fences resolved for readers, and `@path` lines rewritten per
 // sync.resolve-imports unless every reader follows them. source names
 // the file text came from, so an unresolvable import points at it.
-func EntryPointView(cfg *config.Config, readers []string, source, text string) (string, error) {
+func (s *Session) EntryPointView(cfg *config.Config, readers []string, source, text string) (string, error) {
 	view := spec.FilterFences(text, readers)
 	if allSupportFileImports(readers) {
 		return view, nil
@@ -93,7 +101,7 @@ func EntryPointView(cfg *config.Config, readers []string, source, text string) (
 	if cfg != nil {
 		mode = cfg.Sync.ResolveImports
 	}
-	resolved, err := ApplyImportMode(view, mode)
+	resolved, err := s.applyImportMode(view, mode)
 	if err != nil {
 		return "", fmt.Errorf("resolve imports in %s: %w", source, err)
 	}
@@ -103,15 +111,15 @@ func EntryPointView(cfg *config.Config, readers []string, source, text string) (
 // LocalInstructionsView returns ProjectLocalEntryPointPath as readers see
 // it (see EntryPointView), or "" when the file is absent or blank, or
 // when gitignore.commit keeps the instructions of a reader in Git.
-func LocalInstructionsView(cfg *config.Config, readers []string) (string, error) {
+func (s *Session) LocalInstructionsView(cfg *config.Config, readers []string) (string, error) {
 	if CommitsKind(cfg, config.GitignoreInstructions, readers...) {
 		return "", nil
 	}
-	local, err := ReadLocalInstructions()
+	local, err := s.ReadLocalInstructions()
 	if err != nil || local == "" {
 		return "", err
 	}
-	return EntryPointView(cfg, readers, ProjectLocalEntryPointPath, local)
+	return s.EntryPointView(cfg, readers, ProjectLocalEntryPointPath, local)
 }
 
 // AppendLegacyEntryPointLocal appends the model tiers and the
@@ -120,11 +128,11 @@ func LocalInstructionsView(cfg *config.Config, readers []string) (string, error)
 // writer skips such a file (see LegacyRulesFileOwnsEntryPoint), so the
 // adapter write is the only one that can carry the blocks. Returns
 // content unchanged in any other layout.
-func AppendLegacyEntryPointLocal(cfg *config.Config, target, content string) (string, error) {
+func (s *Session) AppendLegacyEntryPointLocal(cfg *config.Config, target, content string) (string, error) {
 	if !LegacyRulesFileOwnsEntryPoint(cfg, target) {
 		return content, nil
 	}
-	local, err := legacyEntryPointLocal(cfg, target)
+	local, err := s.legacyEntryPointLocal(cfg, target)
 	if err != nil {
 		return "", err
 	}
@@ -136,11 +144,11 @@ func AppendLegacyEntryPointLocal(cfg *config.Config, target, content string) (st
 // another layout. The readers are every configured target sharing that
 // document, as the central writer filters a shared file, so two
 // identical merged documents stay identical.
-func legacyEntryPointLocal(cfg *config.Config, target string) (string, error) {
+func (s *Session) legacyEntryPointLocal(cfg *config.Config, target string) (string, error) {
 	if !LegacyRulesFileOwnsEntryPoint(cfg, target) {
 		return "", nil
 	}
-	return LocalInstructionsView(cfg, legacyEntryPointReaders(cfg, target))
+	return s.LocalInstructionsView(cfg, legacyEntryPointReaders(cfg, target))
 }
 
 // legacyEntryPointReaders returns target plus every other configured

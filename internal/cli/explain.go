@@ -17,6 +17,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // contribution describes one downstream output that a single source
@@ -145,7 +146,7 @@ func newExplainCmd() *cobra.Command {
 			if context || file != "" {
 				defer cleanupFailedProjectCheck(&checkErr)
 				var err error
-				inspectCfg, inspectBundle, err = loadProject(".", outputFor(cmd))
+				inspectCfg, inspectBundle, err = loadProjectFor(cmd, ".")
 				if err != nil {
 					return err
 				}
@@ -180,7 +181,7 @@ func newExplainCmd() *cobra.Command {
 			if userLevel {
 				return runExplainUser(cmd, args[0], jsonOut)
 			}
-			cfg, bundle, err := loadProject(".", outputFor(cmd))
+			cfg, bundle, err := loadProjectFor(cmd, ".")
 			if err != nil {
 				return err
 			}
@@ -213,7 +214,7 @@ func newExplainCmd() *cobra.Command {
 				})
 			}
 			out := cmd.OutOrStdout()
-			_, _ = fmt.Fprintf(out, "%s →\n", printableArg(entrySourceText(entry)))
+			_, _ = fmt.Fprintf(out, "%s →\n", term.Printable(entrySourceText(entry)))
 			if len(configured) == 0 {
 				_, _ = fmt.Fprintln(out, "  (no configured target emits output for this spec)")
 			}
@@ -241,7 +242,7 @@ func newExplainCmd() *cobra.Command {
 // would also take the spec. The rows are listed under -v only: by
 // default they outnumber the answer several times over.
 func printWouldEmitIfEnabled(out io.Writer, extra []contribution, outputs ...runOutput) {
-	level := selectOutput(outputs).verbosity
+	level := selectOutput(outputs).Verbosity
 	if len(extra) == 0 || level < levelDefault {
 		return
 	}
@@ -265,7 +266,7 @@ func printWouldEmitIfEnabled(out io.Writer, extra []contribution, outputs ...run
 }
 
 func formatContribution(c contribution) string {
-	path := printableArg(filepath.ToSlash(c.Path))
+	path := term.Printable(filepath.ToSlash(c.Path))
 	if c.Mode == "full" {
 		return fmt.Sprintf("[%s] %s (full file)", c.Target, path)
 	}
@@ -437,7 +438,7 @@ func bundleWithout(b spec.Bundle, e spec.Entry) spec.Bundle {
 		Reviews:      filterEntries(b.Reviews, e.Path),
 		Environments: filterEntries(b.Environments, e.Path),
 		Ignores:      filterEntries(b.Ignores, e.Path),
-	}
+	}.WithSharedOnlyKindsFrom(b)
 }
 
 func filterEntries(entries []spec.Entry, excludePath string) []spec.Entry {
@@ -510,11 +511,11 @@ func specContributions(target string, e spec.Entry, b, withoutSpec spec.Bundle, 
 	if err != nil {
 		return nil, nil
 	}
-	full, err := captureEmit(adapter, b, cfg)
+	full, err := captureEmit(adapter, b, cfg, adapters.DiscardNotes)
 	if err != nil {
 		return nil, err
 	}
-	minus, err := captureEmit(adapter, withoutSpec, cfg)
+	minus, err := captureEmit(adapter, withoutSpec, cfg, adapters.DiscardNotes)
 	if err != nil {
 		return nil, err
 	}

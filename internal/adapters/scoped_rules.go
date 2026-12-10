@@ -10,18 +10,9 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
-
-func init() { emit.ScopeCapabilitiesFor = scopeCapabilitiesFor }
-
-func scopeCapabilitiesFor(target string) emit.ScopeCapabilities {
-	adapter, ok := registry[target].(interface{ ScopeCapabilities() emit.ScopeCapabilities })
-	if !ok {
-		return emit.ScopeCapabilities{}
-	}
-	return adapter.ScopeCapabilities()
-}
 
 // EntryPointRules is the root-context projection of the shared scope
 // contract, with each path variable expanded where every tool reading
@@ -67,7 +58,11 @@ func ScopedDocuments(cfg *config.Config, target string) []string {
 
 // ValidateScopedRules preflights scope output against all configured readers.
 // Unlike byte collision policy, semantic scope conflicts cannot use last-wins.
-func ValidateScopedRules(cfg *config.Config, b spec.Bundle, requested []string) error {
+func ValidateScopedRules(cfg *config.Config, b spec.Bundle, requested []string, prior PriorLedger) error {
+	return ValidateScopedRulesWithAccess(cfg, b, requested, prior, projectfs.Access{})
+}
+
+func ValidateScopedRulesWithAccess(cfg *config.Config, b spec.Bundle, requested []string, prior PriorLedger, files projectfs.Access) error {
 	hasScope := false
 	for _, r := range b.Reviews {
 		if r.EffectiveScope() != "" {
@@ -160,6 +155,8 @@ func ValidateScopedRules(cfg *config.Config, b spec.Bundle, requested []string) 
 			continue
 		}
 		sess := NewPredictingSession()
+		sess.SetPriorLedger(prior)
+		sess.SetProjectFileAccess(files)
 		// User-owned destinations drop out of the capture, so sync never
 		// writes them and the ownership check below never sees them.
 		sess.SetUnmanaged(cfg.Sync.Unmanaged)

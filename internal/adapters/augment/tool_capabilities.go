@@ -33,7 +33,7 @@ func (Adapter) TranslatePermissionContext(list, rule string, _ spec.Entry, setti
 	}
 	result := emit.CapabilityTranslation{Supported: true}
 	for _, entry := range settings {
-		for _, raw := range nativeRules(entry) {
+		for _, raw := range nativeRules(entry, emit.DiscardNotes) {
 			native, valid := raw.(map[string]any)
 			if !valid || native["toolName"] != translated["toolName"] {
 				continue

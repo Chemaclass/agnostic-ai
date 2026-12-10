@@ -18,6 +18,10 @@ type goosePluginSettings struct {
 // (`crates/goose/src/plugins/discovery.rs`, `is_enabled`). An absent or
 // unreadable file is skipped, as Goose skips it with a warning.
 func gooseSettingsLayers(root string) []goosePluginSettings {
+	return importer{}.gooseSettingsLayers(root)
+}
+
+func (im importer) gooseSettingsLayers(root string) []goosePluginSettings {
 	paths := []string{
 		filepath.Join(root, ".config", "goose", "settings.local.json"),
 		filepath.Join(root, ".config", "goose", "settings.json"),
@@ -27,9 +31,9 @@ func gooseSettingsLayers(root string) []goosePluginSettings {
 	}
 	var layers []goosePluginSettings
 	for _, p := range paths {
-		s, found, err := readNativeJSON[goosePluginSettings](p, false)
+		s, found, err := readNativeJSONWithImporter[goosePluginSettings](im, p, false)
 		if err != nil {
-			importRunOutput().keptf("skipping unreadable Goose settings %s\n", p)
+			im.output().Keptf("skipping unreadable Goose settings %s\n", p)
 			continue
 		}
 		if found {

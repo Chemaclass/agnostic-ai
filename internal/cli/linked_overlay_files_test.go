@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -321,7 +322,7 @@ func TestSync_StopsOnAnOverlayFileLinkedIntoAGitFolder(t *testing.T) {
 	testutil.SymlinkOrSkip(t, relativeTo(t, link, gitConfig), link)
 
 	err := runSync(t, "--gitignore=off")
-	if _, ok := errors.AsType[*config.LinkRefusal](err); !ok || !strings.Contains(err.Error(), "Git folder") {
+	if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok || !strings.Contains(err.Error(), "Git folder") {
 		t.Fatalf("want a refusal that names the Git folder, got %v", err)
 	}
 	if data, _ := os.ReadFile(filepath.Join(root, filepath.FromSlash(overlay.output))); strings.Contains(string(data), linkedMarker) {

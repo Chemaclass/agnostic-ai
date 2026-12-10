@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -35,6 +36,48 @@ func writeSharedSkill(t *testing.T, dir string) {
 		"---\nname: review\ndescription: Review code\n---\n\nClaude review steps.\n")
 	writeFile(t, filepath.Join(dir, ".agents", "skills", "review", "SKILL.md"),
 		"---\nname: review\ndescription: Review code\n---\n\nCodex review steps.\n")
+}
+
+func TestImportPreview_CarriesWriteBoundaryFromPreparationThroughRender(t *testing.T) {
+	testutil.TempCwd(t)
+	outside := filepath.Join(t.TempDir(), "outside.txt")
+	writeFile(t, outside, "original")
+	checkOutside := func(writer atomicfile.Writer) {
+		t.Helper()
+		if err := writer.Write(outside, []byte("outside"), 0o644); err == nil || !strings.Contains(err.Error(), "outside the preview copy") {
+			t.Errorf("write outside preview: got %v, want a boundary refusal", err)
+		}
+		data, err := os.ReadFile(outside)
+		if err != nil || string(data) != "original" {
+			t.Errorf("file outside preview = %q, %v, want original content", data, err)
+		}
+	}
+	_, err := runImportInCopy(func(access importPreviewAccess) error {
+		if data, err := os.ReadFile("prepared.txt"); err != nil || string(data) != "prepared" {
+			t.Errorf("prepared file in preview = %q, %v", data, err)
+		}
+		checkOutside(access.planned.Writer)
+		render := access.forRender()
+		checkOutside(render.Writer)
+		if shadow, project := render.RenderRoot(); shadow != "" || project != "" {
+			t.Errorf("import render mapped absolute paths from %q to %q", shadow, project)
+		}
+		if original, ok := render.PreviewPath("prepared.txt"); !ok || original != filepath.Join(access.project, "prepared.txt") {
+			t.Errorf("render preview path = %q, %v", original, ok)
+		}
+		return render.Writer.Write("rendered.txt", []byte("rendered"), 0o644)
+	}, func(writer atomicfile.Writer) error {
+		checkOutside(writer)
+		return writer.Write("prepared.txt", []byte("prepared"), 0o644)
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"prepared.txt", "rendered.txt"} {
+		if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s exists outside preview: %v", path, err)
+		}
+	}
 }
 
 func TestImport_DiffRequiresDryRun(t *testing.T) {
@@ -352,7 +395,10 @@ func TestRunImportInCopy_CopiesOnlyWhatAnImportCanRead(t *testing.T) {
 	}
 
 	var missing, copied []string
-	_, err := runImportInCopy(func() error { return importArgs([]string{"claude"}) }, nil, func(_, shadow string, _ *importRecorder) error {
+	_, err := runImportInCopy(func(access importPreviewAccess) error {
+		return importArgsWithAccess([]string{"claude"}, access)
+	}, nil, func(access importPreviewAccess, _ *importRecorder) error {
+		shadow := access.shadow
 		for _, p := range kept {
 			if _, err := os.Stat(filepath.Join(shadow, p)); err != nil {
 				missing = append(missing, p)

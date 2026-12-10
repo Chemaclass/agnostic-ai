@@ -37,8 +37,7 @@ func reservedSkillNames(e spec.Entry) []string {
 // Each note lists the specs by name. Sync hides a note whose text has not
 // changed since the last run, so a count alone would hide a second spec
 // that takes the place of a fixed one.
-func noteReservedNames(skills, commands, mcps []spec.Entry, collectors ...*emit.Notes) {
-	notes := emit.FirstNotes(collectors)
+func noteReservedNames(skills, commands, mcps []spec.Entry, notes *emit.Notes) {
 	var namespace, computerUse, servers []string
 	for _, e := range append(append([]spec.Entry(nil), skills...), commands...) {
 		names := reservedSkillNames(e)

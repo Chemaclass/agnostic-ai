@@ -40,24 +40,28 @@ const (
 //   - `.continue/mcpServers/*.json` accepts JSONC with a named
 //     `mcpServers` map or a single server named after its source file.
 func importFromContinue(root string, src config.Sources) error {
-	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.MCPs); err != nil {
+	return importer{}.importFromContinue(root, src)
+}
+
+func (im importer) importFromContinue(root string, src config.Sources) error {
+	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.MCPs); err != nil {
 		return err
 	}
-	c, err := importRulesDirectoryWith(root, continueRulesDir, src, rulesDirImportOpts{
+	c, err := im.importRulesDirectoryWith(root, continueRulesDir, src, rulesDirImportOpts{
 		NativeTarget: "continue", NativeKeys: []string{"globs", "regex"},
 	})
 	if err != nil {
 		return err
 	}
-	skills, err := importSkillFolders(root, filepath.Join(root, continueSkillsDir), importSourcePath(root, src.Skills))
+	skills, err := im.importSkillFolders(root, filepath.Join(root, continueSkillsDir), im.importSourcePath(root, src.Skills))
 	if err != nil {
 		return err
 	}
-	mcps, err := importContinueMCPs(root, importSourcePath(root, src.MCPs))
+	mcps, err := im.importContinueMCPs(root, im.importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}
-	printImportSummary(importKindCounts{spec.KindRule: c.rules, spec.KindAgent: c.agents, spec.KindSkill: c.skills + skills, spec.KindMCP: mcps}, "")
+	im.printImportSummary(importKindCounts{spec.KindRule: c.rules, spec.KindAgent: c.agents, spec.KindSkill: c.skills + skills, spec.KindMCP: mcps}, "")
 	return nil
 }
 
@@ -71,6 +75,10 @@ type continueMCPFile struct {
 // cannot overwrite another imported server, even on case-insensitive
 // filesystems.
 func importContinueMCPs(root, dstDir string) (int, error) {
+	return importer{}.importContinueMCPs(root, dstDir)
+}
+
+func (im importer) importContinueMCPs(root, dstDir string) (int, error) {
 	srcDir := filepath.Join(root, continueMCPServersDir)
 	var files []continueMCPFile
 	err := spec.WalkSourceRoot(srcDir, func(src string, e fs.DirEntry, err error) error {
@@ -85,7 +93,7 @@ func importContinueMCPs(root, dstDir string) (int, error) {
 		if e.IsDir() || (ext != ".yaml" && ext != ".yml" && !topLevelJSON) {
 			return nil
 		}
-		data, err := readRegular(src)
+		data, err := im.readRegular(src)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", src, err)
 		}
@@ -163,7 +171,7 @@ func importContinueMCPs(root, dstDir string) (int, error) {
 			return 0, err
 		}
 	}
-	if err := importMkdirAll(dstDir, 0o755); err != nil {
+	if err := im.importMkdirAll(dstDir); err != nil {
 		return 0, fmt.Errorf("mkdir %s: %w", dstDir, err)
 	}
 	count := 0
@@ -177,12 +185,12 @@ func importContinueMCPs(root, dstDir string) (int, error) {
 			return count, fmt.Errorf("marshal MCP %s: %w", file.name, err)
 		}
 		dst := filepath.Join(dstDir, file.name)
-		if err := importWriteFile(dst, raw, 0o644); err != nil {
+		if err := im.importWriteFile(dst, raw, 0o644); err != nil {
 			return count, fmt.Errorf("write %s: %w", dst, err)
 		}
 		count++
 	}
-	reportMCPLiteralRefsWithHint(refs, "Continue IDE reads secrets from .env files; set these variables in .continue/.env or ~/.continue/.env")
+	reportMCPLiteralRefsWithHint(refs, "Continue IDE reads secrets from .env files; set these variables in .continue/.env or ~/.continue/.env", im.output())
 	return count, nil
 }
 

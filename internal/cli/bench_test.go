@@ -91,7 +91,7 @@ func BenchmarkSyncEmit(b *testing.B) {
 			b.ReportAllocs()
 			b.ResetTimer()
 			for range b.N {
-				out, err := captureRenders(cfg, newTargetRenders(cfg, bundle), cfg.Targets)
+				out, err := captureRenders(cfg, newTargetRenders(cfg, bundle, adapters.DiscardNotes), cfg.Targets)
 				if err != nil {
 					b.Fatal(err)
 				}
@@ -265,7 +265,7 @@ func BenchmarkEntryPointRender(b *testing.B) {
 			b.ReportAllocs()
 			b.ResetTimer()
 			for range b.N {
-				out, err := renderEntryPointFiles(cfg, bundle, cfg.Targets, body)
+				out, err := renderEntryPointFiles(cfg, bundle, cfg.Targets, body, adapters.DiscardNotes)
 				if err != nil {
 					b.Fatal(err)
 				}
@@ -406,7 +406,7 @@ func benchExplainBaselines(b *testing.B, n int, target string) {
 		cfg, bundle := benchSyncedProject(b, n)
 		adapter := benchAdapter(b, target)
 		benchExplainLoop(b, bundle, target, func() int {
-			files, err := captureEmit(adapter, bundle, cfg)
+			files, err := captureEmit(adapter, bundle, cfg, adapters.DiscardNotes)
 			if err != nil {
 				b.Fatal(err)
 			}
@@ -421,7 +421,7 @@ func benchExplainBaselines(b *testing.B, n int, target string) {
 		b.ReportAllocs()
 		b.ResetTimer()
 		for range b.N {
-			files, err := captureEmit(adapter, one, cfg)
+			files, err := captureEmit(adapter, one, cfg, adapters.DiscardNotes)
 			if err != nil {
 				b.Fatal(err)
 			}
@@ -510,7 +510,7 @@ func BenchmarkValidate(b *testing.B) {
 			b.Run("render", func(b *testing.B) {
 				b.ReportAllocs()
 				for range b.N {
-					benchIntSink = len(renderedOwners(scope.cfg, newTargetRenders(scope.cfg, scope.bundle), scope.cfg.Targets))
+					benchIntSink = len(renderedOwners(scope.cfg, newTargetRenders(scope.cfg, scope.bundle, adapters.DiscardNotes), scope.cfg.Targets))
 				}
 			})
 		})

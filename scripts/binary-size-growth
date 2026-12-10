@@ -2,6 +2,6 @@
 # checked by `make size-growth-check` in CI. The number counts only while the
 # pull request edits this file; otherwise the allowance is 16384 bytes.
 # A pull request that needs more sets the bytes here and says why in a comment above them.
-# The December 8 adapter fixes add home MCP and hook planners, Factory review
-# import and output, Goose plugin MCP, and native command path handling.
-102400
+# Importers carry their source configuration, peer sources, and entry-file
+# tracking. The stripped Linux build grows by 28 KiB.
+28672

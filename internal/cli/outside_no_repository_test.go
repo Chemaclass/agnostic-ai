@@ -9,6 +9,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -81,7 +82,7 @@ func TestNoRepository_RefusesWhatTheProjectListAllows(t *testing.T) {
 				if err == nil {
 					t.Fatalf("want a refusal, got success\n%s", out)
 				}
-				for _, want := range []string{config.OutsideFoldersKey, filepath.Join(userHome, config.ConfigFileName)} {
+				for _, want := range []string{projectfs.OutsideFoldersKey, filepath.Join(userHome, config.ConfigFileName)} {
 					if !strings.Contains(err.Error(), want) {
 						t.Errorf("the refusal does not name %q: %v", want, err)
 					}

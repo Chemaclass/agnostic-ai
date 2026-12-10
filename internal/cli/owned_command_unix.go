@@ -5,61 +5,18 @@ package cli
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os/exec"
-	"strconv"
-	"strings"
-	"syscall"
-	"time"
+
+	"github.com/chemaclass/agnostic-ai/internal/ownedprocess"
 )
 
-func runOwnedCommand(_ context.Context, cmd *exec.Cmd) error {
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	stop := func() error {
-		_ = cmd.Process.Kill()
-		if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
-			return fmt.Errorf("terminate process group: %w", err)
-		}
-		return nil
-	}
-	cmd.Cancel = stop
-	if err := cmd.Start(); err != nil {
+func runOwnedCommand(ctx context.Context, cmd *exec.Cmd) error {
+	tree, err := ownedprocess.Start(ctx, cmd)
+	if err != nil {
 		return err
 	}
-	err := cmd.Wait()
-	if err == nil {
-		return nil
+	if err := cmd.Wait(); err != nil {
+		return errors.Join(err, tree.Reap(), ownedprocess.WaitGroup(cmd.Process.Pid))
 	}
-	return errors.Join(err, stop(), awaitCommandGroup(cmd.Process.Pid))
-}
-
-func awaitCommandGroup(group int) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	for {
-		out, err := exec.CommandContext(ctx, "ps", "-axo", "pgid=,stat=").Output()
-		if err != nil {
-			return fmt.Errorf("check process group %d: %w", group, err)
-		}
-		alive := false
-		for _, line := range strings.Split(string(out), "\n") {
-			fields := strings.Fields(line)
-			if len(fields) != 2 {
-				continue
-			}
-			pid, err := strconv.Atoi(fields[0])
-			if err == nil && pid == group && !strings.HasPrefix(fields[1], "Z") {
-				alive = true
-				break
-			}
-		}
-		if !alive {
-			return nil
-		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("process group %d did not stop: %w", group, ctx.Err())
-		case <-time.After(10 * time.Millisecond):
-		}
-	}
+	return tree.Release()
 }

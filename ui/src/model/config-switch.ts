@@ -1,4 +1,5 @@
 import { API, type UserCreateReply, type SwitchReply } from '../contract'
+import { postJSON } from '../settings-api'
 
 /** What `/api/health` says this server reads. */
 export interface ServedConfig {
@@ -101,38 +102,29 @@ async function readJSON(res: Response): Promise<unknown> {
   }
 }
 
-function errorText(body: unknown, status: number): string {
-  const error = (body as { error?: unknown } | undefined)?.error
-  return typeof error === 'string' ? error : `The server answered ${status}.`
+function errorText(error: string | undefined, status: number): string {
+  return error ?? `The server answered ${status}.`
 }
 
 export async function requestSwitch(fetcher: typeof fetch = fetch): Promise<SwitchReply> {
-  let res: Response
-  try {
-    res = await fetcher(API.switch, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: '{}' })
-  } catch {
-    throw new Error('Could not reach the server to open the other configuration.')
-  }
-  const body = await readJSON(res)
-  if (!res.ok) {
-    const missing = body as { missing?: unknown; root?: unknown } | undefined
-    if (res.status === 409 && missing?.missing === true && typeof missing.root === 'string') {
-      throw new UserSetupError(missing.root, errorText(body, res.status))
+  const result = await postJSON(API.switch, {}, { failure: 'Could not reach the server to open the other configuration.', fetcher })
+  if (result.kind === 'network') throw new Error(result.message)
+  if (result.kind === 'http') {
+    const { status, error, extra } = result
+    const message = errorText(error, status)
+    if (status === 409 && extra.missing === true && typeof extra.root === 'string') {
+      throw new UserSetupError(extra.root, message)
     }
-    throw new Error(errorText(body, res.status))
+    throw new Error(message)
   }
-  return parseSwitchReply(body)
+  return parseSwitchReply(await readJSON(result.response))
 }
 
 export async function createUserSetup(git: boolean, fetcher: typeof fetch = fetch): Promise<UserCreateReply> {
-  let res: Response
-  try {
-    res = await fetcher(API.globalCreate, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ git }) })
-  } catch {
-    throw new Error('Could not reach the server to create the user setup.')
-  }
-  const body = await readJSON(res)
-  if (!res.ok) throw new Error(errorText(body, res.status))
+  const result = await postJSON(API.globalCreate, { git }, { failure: 'Could not reach the server to create the user setup.', fetcher })
+  if (result.kind === 'network') throw new Error(result.message)
+  if (result.kind === 'http') throw new Error(errorText(result.error, result.status))
+  const body = await readJSON(result.response)
   const reply = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
   if (typeof reply.root !== 'string') throw new Error('invalid create reply')
   const created = Array.isArray(reply.created) ? reply.created.filter((c): c is string => typeof c === 'string') : []

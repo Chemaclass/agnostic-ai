@@ -123,12 +123,14 @@ func TestTrackedOnDisk_AnswersForAProjectCopy(t *testing.T) {
 	git(t, project, "add", "docs/kept.md")
 	copyRoot := t.TempDir()
 	must(t, os.MkdirAll(filepath.Join(copyRoot, "docs"), 0o755))
-	defer UseCopy(copyRoot, project)()
-	if !isTrackedOnDisk(t, filepath.Join(copyRoot, "docs", "kept.md")) {
-		t.Error("the copy does not track what the project tracks")
+	queries := (&Query{}).WithCopy(copyRoot, project)
+	kept, err := queries.TrackedOnDisk(filepath.Join(copyRoot, "docs", "kept.md"))
+	if err != nil || !kept {
+		t.Errorf("tracked copy file = %v, %v; want true", kept, err)
 	}
-	if isTrackedOnDisk(t, filepath.Join(copyRoot, "docs", "new.md")) {
-		t.Error("the copy tracks a file the project does not hold")
+	added, err := queries.TrackedOnDisk(filepath.Join(copyRoot, "docs", "new.md"))
+	if err != nil || added {
+		t.Errorf("untracked copy file = %v, %v; want false", added, err)
 	}
 }
 

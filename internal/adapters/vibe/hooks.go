@@ -12,6 +12,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
+func (Adapter) HookPaths() emit.HookPaths {
+	return emit.HookPaths{CommandForm: emit.HookCommandForm{Windows: emit.HookWindowsLiteralWithArgs}}
+}
+
 var hookAllowsStrict = map[string]bool{
 	"pre_tool":      true,
 	"post_tool":     true,
@@ -31,7 +35,7 @@ func HookEvents() []string {
 func (Adapter) HookEvents() []string { return HookEvents() }
 
 func (Adapter) UserHookRecords(hooks []spec.Entry, scriptsDir string) ([]map[string]any, error) {
-	return (Adapter{}).UserHookRecordsForPlatform(hooks, scriptsDir, runtime.GOOS)
+	return (Adapter{}).UserHookRecordsForPlatform(hooks, scriptsDir, runtime.GOOS, emit.DiscardNotes)
 }
 func (Adapter) UserHookRecordsForPlatform(hooks []spec.Entry, scriptsDir, platform string, collectors ...*emit.Notes) ([]map[string]any, error) {
 	notes := emit.FirstNotes(collectors)

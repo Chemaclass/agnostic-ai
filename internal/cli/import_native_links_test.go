@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -106,7 +107,7 @@ func TestImport_StopsOnANativeFileLinkedWhereSyncRefuses(t *testing.T) {
 				var out string
 				var err error
 				printed := captureStdout(t, func() { out, err = runCLI(t, args...) })
-				if _, ok := errors.AsType[*config.LinkRefusal](err); !ok {
+				if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok {
 					t.Fatalf("want a link refusal, got %v\n%s%s", err, out, printed)
 				}
 				named := tc.named
@@ -206,7 +207,7 @@ func TestImportAll_RefusedLinkStopsEveryTool(t *testing.T) {
 
 	var err error
 	captureStdout(t, func() { _, err = runCLI(t, "import", "all") })
-	if _, ok := errors.AsType[*config.LinkRefusal](err); !ok {
+	if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok {
 		t.Fatalf("want a link refusal, got %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(root, config.SourceBaseDir, "rules", "c.md")); !os.IsNotExist(err) {
@@ -229,7 +230,7 @@ func TestImport_StopsOnAToolFolderLinkedIntoGitOrAnIgnoredFolder(t *testing.T) {
 			testutil.SymlinkOrSkip(t, filepath.Join("..", target), filepath.Join(root, ".claude", "commands"))
 
 			_, err := runCLI(t, "import", "claude")
-			if _, ok := errors.AsType[*config.LinkRefusal](err); !ok {
+			if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok {
 				t.Fatalf("want a link refusal, got %v", err)
 			}
 			if specs := filepath.Join(root, config.SourceBaseDir); dirExists(specs) {
@@ -257,7 +258,7 @@ func TestImport_ChecksAToolFolderSpelledInAnotherCase(t *testing.T) {
 	}
 
 	_, err := runCLI(t, "import", "claude")
-	if _, ok := errors.AsType[*config.LinkRefusal](err); !ok {
+	if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok {
 		t.Fatalf("want a link refusal, got %v", err)
 	}
 }

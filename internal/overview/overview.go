@@ -11,6 +11,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/authority"
 	"github.com/chemaclass/agnostic-ai/internal/builtins"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/mcpprobe"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -1008,7 +1009,7 @@ func displayPath(root, path string) string {
 	}
 	if root != "" && filepath.IsAbs(path) {
 		if base, err := filepath.Abs(root); err == nil {
-			if rel, err := filepath.Rel(base, path); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			if rel, ok := filealias.PathBelow(base, path); ok {
 				path = rel
 			}
 		}

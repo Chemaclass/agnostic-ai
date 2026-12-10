@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"unicode"
+
+	"github.com/chemaclass/agnostic-ai/internal/conversations/terminal"
 )
 
 // SendReply is the answer to a send request. Sent is true only when the
@@ -17,19 +19,9 @@ type SendReply struct {
 }
 
 // MaxSendBytes bounds the text one send types.
-const MaxSendBytes = 256 << 10
+const MaxSendBytes = terminal.MaxSendBytes
 
-// errAccessibilityDenied means macOS refused to let the server press
-// keys, which pasting into Terminal needs.
-var errAccessibilityDenied = errors.New("macOS blocked pressing keys")
-
-// errNotInFront means the tab was found but its window did not come to
-// the front, so a paste would land somewhere else.
-var errNotInFront = errors.New("the tab did not come to the front")
-
-// errClipboardChanged means the clipboard Terminal would paste no longer
-// holds the text the send checked.
-var errClipboardChanged = errors.New("the clipboard changed")
+var errClipboardChanged = terminal.ErrClipboardChanged
 
 // idleActivity is how each tool typed into reports a session ready for
 // text: Codex reports nothing between turns.
@@ -142,21 +134,21 @@ func send(ctx context.Context, c Conversation, text string, source sendSource, p
 		return SendReply{Message: "It ended since the list was read, so nothing was typed." + resumeTip}
 	}
 	placed := c.placed
-	if placed == nil || placed.claudeBackground || len(placed.ttys) > 0 || !tabApps[placed.host.App] || placed.host.TTY == "" {
+	if placed == nil || placed.claudeBackground || len(placed.ttys) > 0 || !terminal.SupportsTabs(placed.host.App) || placed.host.TTY == "" {
 		return hand("")
 	}
 	// The client was matched by its command line or first thread, and may have switched thread since.
 	if placed.process.PID != c.process.PID {
-		return hand(fmt.Sprintf("It shows in a %s terminal that may show another thread now, so nothing was typed.", toolLabels[c.Tool]))
+		return hand(fmt.Sprintf("It shows in a %s terminal that may show another thread now, so nothing was typed.", c.Tool.Label()))
 	}
 	if !typedInto[c.Tool] {
-		return hand(toolLabels[c.Tool] + " does not say when it waits for an answer, so nothing was typed.")
+		return hand(c.Tool.Label() + " does not say when it waits for an answer, so nothing was typed.")
 	}
 	if waiting(c) {
 		return hand("It waits for your answer, and typed text could answer its question, so nothing was typed.")
 	}
 	if working(c) && !queuesTypedInput[c.Tool] {
-		return hand(toolLabels[c.Tool] + " is working and may drop typed text, so nothing was typed.")
+		return hand(c.Tool.Label() + " is working and may drop typed text, so nothing was typed.")
 	}
 	if !working(c) && c.Activity != idleActivity[c.Tool] {
 		return hand("It does not say whether it is ready for text, so nothing was typed.")
@@ -167,7 +159,7 @@ func send(ctx context.Context, c Conversation, text string, source sendSource, p
 		if composed {
 			next = copyTip
 		}
-		return SendReply{Message: fmt.Sprintf("Its terminal on %s does not show it right now, so nothing was typed.", shortTTY(tty)) + next}
+		return SendReply{Message: fmt.Sprintf("Its terminal on %s does not show it right now, so nothing was typed.", terminal.ShortTTY(tty)) + next}
 	}
 	setsClipboard := source != copiedText && app == "Terminal"
 	if app == "Terminal" && source == copiedText && copied != text {
@@ -205,7 +197,7 @@ func send(ctx context.Context, c Conversation, text string, source sendSource, p
 	case err != nil:
 		return SendReply{Message: fmt.Sprintf("Could not type into %s: %v.", app, err) + unknownSet}
 	case !ok:
-		return SendReply{Message: fmt.Sprintf("It runs in %s on %s, but no tab shows that terminal, so nothing was typed.", app, shortTTY(tty)) + byHand}
+		return SendReply{Message: fmt.Sprintf("It runs in %s on %s, but no tab shows that terminal, so nothing was typed.", app, terminal.ShortTTY(tty)) + byHand}
 	}
 	verb := "Typed"
 	if app == "Terminal" {

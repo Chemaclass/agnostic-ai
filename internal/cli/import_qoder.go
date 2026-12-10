@@ -32,21 +32,25 @@ const (
 )
 
 func importFromQoder(root string, cfg *config.Config) error {
+	return importer{}.importFromQoder(root, cfg)
+}
+
+func (im importer) importFromQoder(root string, cfg *config.Config) error {
 	src := cfg.Sources
-	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.Settings, src.MCPs); err != nil {
+	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.Settings, src.MCPs); err != nil {
 		return err
 	}
-	c, err := importRulesDirectoryWith(root, qoderRulesDir, src, rulesDirImportOpts{
+	c, err := im.importRulesDirectoryWith(root, qoderRulesDir, src, rulesDirImportOpts{
 		NativeTarget: "qoder", NativeKeys: []string{"trigger", "glob", "paths"},
 	})
 	if err != nil {
 		return err
 	}
-	agents, err := importQoderAgents(root, importSourcePath(root, src.Agents))
+	agents, err := im.importQoderAgents(root, im.importSourcePath(root, src.Agents))
 	if err != nil {
 		return err
 	}
-	skills, err := importSkillFolders(root, filepath.Join(root, qoderSkillsDir), importSourcePath(root, src.Skills))
+	skills, err := im.importSkillFolders(root, filepath.Join(root, qoderSkillsDir), im.importSourcePath(root, src.Skills))
 	if err != nil {
 		return err
 	}
@@ -54,30 +58,30 @@ func importFromQoder(root string, cfg *config.Config) error {
 	if commandsDir == "" {
 		commandsDir = qoderCommandsDir
 	}
-	commands, err := importNamespacedMarkdownCommands(filepath.Join(root, commandsDir), importSourcePath(root, src.Commands), "qoder", qoderCommandFields, importQoderCommand)
+	commands, err := im.importNamespacedMarkdownCommands(filepath.Join(root, commandsDir), im.importSourcePath(root, src.Commands), "qoder", qoderCommandFields, im.importQoderCommand)
 	if err != nil {
 		return err
 	}
-	mcps, err := importQoderMCP(root, importSourcePath(root, src.MCPs))
+	mcps, err := im.importQoderMCP(root, im.importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}
-	settings, err := importPortableSettings(root, qoderSettingsFile, importSourcePath(root, src.Settings), portableSettingsShape{target: "qoder", nestedModel: true, permissions: true})
+	settings, err := im.importPortableSettings(root, qoderSettingsFile, im.importSourcePath(root, src.Settings), portableSettingsShape{target: "qoder", nestedModel: true, permissions: true})
 	if err != nil {
 		return err
 	}
-	printImportSummary(importKindCounts{spec.KindRule: c.rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindCommand: commands, spec.KindMCP: mcps, spec.KindSettings: settings}, "")
+	im.printImportSummary(importKindCounts{spec.KindRule: c.rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindCommand: commands, spec.KindMCP: mcps, spec.KindSettings: settings}, "")
 	return nil
 }
 
 var qoderCommandFields = specFields{all: true, scopedReconciled: true, omitted: map[string]bool{"model": true}}
 
-func importQoderCommand(data []byte, dst, name string) ([]byte, error) {
+func (im importer) importQoderCommand(data []byte, dst, name string) ([]byte, error) {
 	out, err := importScopedAgentValue(repairLooseFrontmatter(data), "qoder", "name", "name", "name", nil, nil)
 	if err != nil {
 		return nil, err
 	}
-	out, err = importScopedTargetKeys(out, dst, "qoder", "name")
+	out, err = im.importScopedTargetKeys(out, dst, "qoder", "name")
 	if err != nil {
 		return nil, err
 	}
@@ -98,9 +102,9 @@ func importQoderCommand(data []byte, dst, name string) ([]byte, error) {
 // The rewrite matters: without it, a re-synced spec's `tools` would be
 // a single string everywhere, not just qoder, silently breaking every
 // other target's generic tools passthrough on the very next sync.
-func importQoderAgents(root, dstDir string) (int, error) {
-	return importFlatMarkdownFilesAt(filepath.Join(root, qoderAgentsDir), dstDir, qoderAgentFields, func(data []byte, dst string) ([]byte, error) {
-		scoped, err := importScopedTargetKeys(data, dst, "qoder")
+func (im importer) importQoderAgents(root, dstDir string) (int, error) {
+	return im.importFlatMarkdownFilesAt(filepath.Join(root, qoderAgentsDir), dstDir, qoderAgentFields, func(data []byte, dst string) ([]byte, error) {
+		scoped, err := im.importScopedTargetKeys(data, dst, "qoder")
 		if err != nil {
 			return nil, err
 		}
@@ -164,8 +168,12 @@ func splitAndTrimQoderTools(value string) []string {
 }
 
 func importQoderMCP(root, dstDir string) (int, error) {
+	return importer{}.importQoderMCP(root, dstDir)
+}
+
+func (im importer) importQoderMCP(root, dstDir string) (int, error) {
 	path := filepath.Join(root, qoderSettingsFile)
-	native, found, err := readNativeJSON[map[string]any](path, true)
+	native, found, err := readNativeJSONWithImporter[map[string]any](im, path, true)
 	if err != nil || !found {
 		return 0, err
 	}
@@ -178,11 +186,11 @@ func importQoderMCP(root, dstDir string) (int, error) {
 		server, _ := raw.(map[string]any)
 		normalizeQoderMCP(server)
 	}
-	count, err := writeMCPYAMLs("qoder", clean, dstDir)
+	count, err := im.writeMCPYAMLs("qoder", clean, dstDir)
 	if err != nil {
 		return count, err
 	}
-	reportMCPLiteralRefs(skipped)
+	reportMCPLiteralRefs(skipped, im.output())
 	return count, nil
 }
 

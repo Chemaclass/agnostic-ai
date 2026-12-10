@@ -184,7 +184,7 @@ func noteUnreadOverlays(root string, outputs ...runOutput) error {
 		return err
 	}
 	for _, u := range unread {
-		selectOutput(outputs).notes.Project(u.Path + ": " + u.Message)
+		selectOutput(outputs).Notes.Project(u.Path + ": " + u.Message)
 	}
 	return nil
 }

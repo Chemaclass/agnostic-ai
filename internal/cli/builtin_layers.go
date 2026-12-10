@@ -65,8 +65,17 @@ type builtinMaterialization struct {
 	cleanup func() error
 }
 
-var builtinLayersMu sync.Mutex
-var builtinMaterializations = map[string]builtinMaterialization{}
+type builtinLayerResolver struct {
+	mu     sync.Mutex
+	cache  map[string]builtinMaterialization
+	policy builtins.CachePolicy
+}
+
+var ordinaryBuiltinLayers builtinLayerResolver
+
+func newPreviewBuiltinLayerResolver() *builtinLayerResolver {
+	return &builtinLayerResolver{policy: builtins.CacheReadOnly}
+}
 
 func validateBuiltinNames(names []string, source string) error {
 	for _, name := range names {
@@ -77,40 +86,50 @@ func validateBuiltinNames(names []string, source string) error {
 	return nil
 }
 
-func resolveBuiltinLayers(names []string, projectRoot string) ([]spec.Layer, error) {
+func (r *builtinLayerResolver) resolve(names []string, projectRoot string) ([]spec.Layer, error) {
+	if r == nil {
+		r = &ordinaryBuiltinLayers
+	}
 	if err := validateBuiltinNames(names, "builtins"); err != nil {
 		return nil, err
 	}
 	var layers []spec.Layer
 	for _, name := range slices.Compact(slices.Sorted(slices.Values(names))) {
-		root, err := materializeBuiltin(name)
+		root, err := r.materialize(name)
 		if err != nil {
 			return nil, err
 		}
-		layers = append(layers, spec.Layer{Name: layerNameBuiltin, Root: root, Sources: defaultLayerSources(), IncludeRoot: projectRoot, RuleRoot: projectRoot})
+		layers = append(layers, spec.Layer{Name: layerNameBuiltin, BuiltinName: name, Root: root, Sources: defaultLayerSources(), IncludeRoot: projectRoot, RuleRoot: projectRoot})
 	}
 	return layers, nil
 }
 
 func materializeBuiltin(name string) (string, error) {
-	builtinLayersMu.Lock()
-	defer builtinLayersMu.Unlock()
+	return ordinaryBuiltinLayers.materialize(name)
+}
+
+func (r *builtinLayerResolver) materialize(name string) (string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	cacheDir, _ := os.UserCacheDir()
 	key := cacheDir + "\x00" + name
-	if m, ok := builtinMaterializations[key]; ok {
+	if m, ok := r.cache[key]; ok {
 		if builtins.IsIntact(name, m.root) {
 			return m.root, nil
 		}
 		if err := m.cleanup(); err != nil {
 			return "", fmt.Errorf("replace builtin %s: %w", name, err)
 		}
-		delete(builtinMaterializations, key)
+		delete(r.cache, key)
 	}
-	root, cleanup, err := builtins.Materialize(name)
+	root, cleanup, err := builtins.MaterializeWithCachePolicy(name, r.policy)
 	if err != nil {
 		return "", fmt.Errorf("materialize builtin %s: %w", name, err)
 	}
-	builtinMaterializations[key] = builtinMaterialization{name: name, root: root, cleanup: cleanup}
+	if r.cache == nil {
+		r.cache = make(map[string]builtinMaterialization)
+	}
+	r.cache[key] = builtinMaterialization{name: name, root: root, cleanup: cleanup}
 	return root, nil
 }
 
@@ -122,13 +141,20 @@ func cleanupFailedProjectCheck(err *error) {
 }
 
 func cleanupBuiltinLayers() error {
-	builtinLayersMu.Lock()
-	defer builtinLayersMu.Unlock()
+	return ordinaryBuiltinLayers.Close()
+}
+
+func (r *builtinLayerResolver) Close() error {
+	if r == nil {
+		return nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	var err error
-	for _, m := range builtinMaterializations {
+	for _, m := range r.cache {
 		err = errors.Join(err, m.cleanup())
 	}
-	builtinMaterializations = map[string]builtinMaterialization{}
+	r.cache = nil
 	return err
 }
 
@@ -143,9 +169,12 @@ func builtinForEntry(e spec.Entry) *builtinRef {
 	if e.Layer != layerNameBuiltin {
 		return nil
 	}
-	builtinLayersMu.Lock()
-	defer builtinLayersMu.Unlock()
-	for _, m := range builtinMaterializations {
+	if e.BuiltinName != "" {
+		return &builtinRef{Name: e.BuiltinName, Version: builtinVersion()}
+	}
+	ordinaryBuiltinLayers.mu.Lock()
+	defer ordinaryBuiltinLayers.mu.Unlock()
+	for _, m := range ordinaryBuiltinLayers.cache {
 		if pathWithin(m.root, e.Path) {
 			return &builtinRef{Name: m.name, Version: builtinVersion()}
 		}

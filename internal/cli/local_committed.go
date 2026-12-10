@@ -10,6 +10,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -28,6 +29,10 @@ func (k keptLocalSpec) String() string {
 // keptLocalSpecs lists the local layer specs, and the local
 // AGNOSTIC_AI.md, that a committed output of targets leaves out.
 func keptLocalSpecs(cfg *config.Config, b spec.Bundle, targets []string) []keptLocalSpec {
+	return keptLocalSpecsWithSession(nil, cfg, b, targets)
+}
+
+func keptLocalSpecsWithSession(sess *adapters.Session, cfg *config.Config, b spec.Bundle, targets []string) []keptLocalSpec {
 	var out []keptLocalSpec
 	add := func(path, target string) {
 		path = filepath.ToSlash(path)
@@ -40,7 +45,7 @@ func keptLocalSpecs(cfg *config.Config, b spec.Bundle, targets []string) []keptL
 			out[at].Targets = append(out[at].Targets, target)
 		}
 	}
-	local, err := adapters.ReadLocalInstructions()
+	local, err := sess.ReadLocalInstructions()
 	if err != nil {
 		local = ""
 	}
@@ -48,7 +53,7 @@ func keptLocalSpecs(cfg *config.Config, b spec.Bundle, targets []string) []keptL
 		if local != "" && adapters.CommitsKind(cfg, config.GitignoreInstructions, t) {
 			add(adapters.ProjectLocalEntryPointPath, t)
 		}
-		for _, e := range b.LocalEntries(cfg.SharedOnlyKinds(t)) {
+		for _, e := range b.LocalEntries(b.SharedOnlyKinds(cfg.Gitignore, t)) {
 			if e.EmitsTo(t) {
 				add(e.Path, t)
 			}
@@ -57,8 +62,8 @@ func keptLocalSpecs(cfg *config.Config, b spec.Bundle, targets []string) []keptL
 	return out
 }
 
-func noteKeptLocalSpecs(cfg *config.Config, b spec.Bundle, targets []string, out runOutput) {
-	kept := keptLocalSpecs(cfg, b, targets)
+func noteKeptLocalSpecs(sess *adapters.Session, cfg *config.Config, b spec.Bundle, targets []string, out runOutput) {
+	kept := keptLocalSpecsWithSession(sess, cfg, b, targets)
 	if len(kept) == 0 {
 		return
 	}
@@ -66,7 +71,7 @@ func noteKeptLocalSpecs(cfg *config.Config, b spec.Bundle, targets []string, out
 	for _, k := range kept {
 		parts = append(parts, k.String())
 	}
-	out.summaryf("  ~ kept local specs out of the files gitignore.commit keeps in Git: %s\n", strings.Join(parts, "; "))
+	out.Summaryf("  ~ kept local specs out of the files gitignore.commit keeps in Git: %s\n", strings.Join(parts, "; "))
 }
 
 func reportKeptLocalSpecs(cmd *cobra.Command, cfg *config.Config, b spec.Bundle) {
@@ -81,29 +86,30 @@ func reportKeptLocalSpecs(cmd *cobra.Command, cfg *config.Config, b spec.Bundle)
 	}
 }
 
-// keepLocalOutOfCommitted records, per configured target, the kinds
+// keepLocalOutOfCommittedWithAccess records, per configured target, the kinds
 // whose local specs stay out of its outputs: the kinds gitignore.commit
 // lists for it, and each other kind whose output shares a file with a
 // committed one, such as a settings spec writing the hooks file, or a
 // rule of another target writing a committed scoped AGENTS.md. Finding
 // them renders every target, so it waits for the first render. A render
 // that fails there fails the sync itself, which reports it.
-func keepLocalOutOfCommitted(cfg *config.Config, b spec.Bundle) {
-	cfg.SetSharedOnlyKinds(nil)
+func keepLocalOutOfCommittedWithAccess(cfg *config.Config, b spec.Bundle, files projectfs.Access) spec.Bundle {
+	b = b.WithSharedOnlyKinds(nil)
 	if len(cfg.Gitignore.Commit) == 0 || len(b.LocalEntries(config.GitignoreCommitKinds())) == 0 {
-		return
+		return b
 	}
 	plain := *cfg
-	cfg.SetSharedOnlyKinds(func() map[string][]string { return sharedOnlyKinds(&plain, b) })
+	return b.WithSharedOnlyKinds(func() map[string][]string { return sharedOnlyKinds(&plain, b, files) })
 }
 
-func sharedOnlyKinds(cfg *config.Config, b spec.Bundle) map[string][]string {
-	committed, err := committedOutputs(cfg, b, cfg.Targets)
+func sharedOnlyKinds(cfg *config.Config, b spec.Bundle, files projectfs.Access) map[string][]string {
+	committed, err := committedOutputs(cfg, b, cfg.Targets, files)
 	if err != nil {
 		return nil
 	}
 	shared := map[string][]string{}
-	sess := adapters.NewPredictingSession()
+	sess := newProjectPredictingSession()
+	sess.SetProjectFileAccess(files)
 	for _, t := range cfg.Targets {
 		kinds := cfg.Gitignore.CommitKinds(t)
 		adapter, err := adapters.Resolve(t)

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -115,7 +115,7 @@ func TestAsWritten_KeepsAnyOtherError(t *testing.T) {
 	const opened, ref = `docs\x.md`, "docs/x.md"
 	system := &fs.PathError{Op: "open", Path: opened, Err: fs.ErrPermission}
 	for name, err := range map[string]error{
-		"a refusal":                        config.RefuseRead(opened, "refusing to read %s: it is a link", opened),
+		"a refusal":                        projectfs.RefuseRead(opened, "refusing to read %s: it is a link", opened),
 		"a failure at another path":        &fs.PathError{Op: "open", Path: `C:\real\x.md`, Err: fs.ErrNotExist},
 		"an error that wraps the system's": fmt.Errorf("read %s: %w", opened, system),
 	} {

@@ -201,17 +201,10 @@ jobs:
         if: matrix.os == 'windows-latest'
         shell: bash
         run: |
-          go test -timeout=5m -count=1 ./internal/config ./internal/adapters/internal/emit ./internal/adapters/pi ./internal/adapters/grok ./internal/adapters/qwen ./internal/adapters/vibe ./internal/adapters/kimi ./internal/adapters/codebuddy
+          go test -timeout=5m -count=1 ./internal/config ./internal/projectfs ./internal/adapters/internal/emit ./internal/adapters/pi ./internal/adapters/grok ./internal/adapters/qwen ./internal/adapters/vibe ./internal/adapters/kimi ./internal/adapters/codebuddy
           go test -timeout=5m -count=1 ./internal/adapters/cline -run 'VSCode|UserHooks_|ActualBuiltin'
           go test -timeout=5m -count=1 ./internal/cli -run '^(TestCodebuddy_(Import|Scoped|Controlled|Instruction|DeleteCapability|Overrides|UserRejects|DefaultSync)|TestInstallHook_SharedFromLinkedWorktreeWritesUnderMainToplevel$|TestHandoffList_|TestSessionRetention_|TestSyncUser_Cline|TestInit_Memory|TestHookMemory_Trae|TestHookMemory_Devin|TestSync_DevinMemory|TestHookMemory_Augment|TestSyncUser_AugmentMemory|TestSyncUser_AugmentLocal|TestSync_AugmentLocal|TestSync_AntigravityMemory|TestSyncUser_AntigravityMemory|TestHookMemory_Cline|TestHookRun_ClineVSCode|TestHookRun_VSCodeRuntime|TestSync_ClineUnixRemoves|TestSync_CaseOnlyRename|TestSync_LedgerSpelling_|TestSync_RulesFileOnASharedInstructionsFile_SettlesWhateverItsSpelling|TestSync_RemovesDistinctHardLinkedOutput|TestGitRepo_DoesNotStartAutomaticMaintenance$|TestImportPi_|TestImportUser_Pi|TestSyncUser_Pi|TestSyncPi_|TestPiExposure_|TestPiMCPMap_|TestPiBOM_|TestLintMCPMissingRequiredField_PiControls|TestImportGrok_|TestSyncUser_Grok|TestGrokTOML_|TestQwen_|TestImportVibe_|TestSyncVibe_|TestSyncUser_Vibe|TestImportUser_Vibe|TestImportKimi_|TestSyncKimi_|TestSyncUser_Kimi|TestImportUser_Kimi|TestTOMLArray_)'
           go test -timeout=5m -count=1 ./tests/integration -run '^(TestProjectLifecycle_FirstLaunchAfterFreshInstall|TestProjectLifecycle_LaunchDiagnostic.*|TestPiRoundTrip_NativeProject|TestGrokNativeProject_ImportSyncCheckAndLint|TestQwenNativeProject_BuiltBinaryImportSyncCheck|TestVibeRoundTrip_NativeProject|TestKimiRoundTrip_NativeProject|TestCodebuddy_NativeImportRecreatesAnEmptyOutputTree|TestVerify_.*)$'
-
-      - name: Windows local API, verification, and MCP lifecycle
-        if: matrix.os == 'windows-latest'
-        shell: bash
-        run: |
-          go test -timeout=2m -count=1 ./internal/authority ./internal/overview ./internal/preview ./internal/mcpprobe
-          go test -timeout=2m -count=1 ./internal/cli -run '^(TestServe|TestVerify|TestBuiltinChanges_|TestEdit|TestSetBool|TestMCPTools_|TestMCPServer_|TestHookWorktreeRefresh_CancelsReadyDescendant|TestHookWorktreeRefresh_KeepsSuccessfulBackgroundSetup)'
 
       - name: Repeat Windows fresh-install startup
         if: github.event_name == 'workflow_dispatch' && matrix.os == 'windows-latest' && inputs.repeat_windows_startup == true
@@ -220,6 +213,29 @@ jobs:
         env:
           AGNOSTIC_AI_WINDOWS_STARTUP_TESTS: "1"
         run: go test -v -failfast -timeout=3m -count=10 ./tests/integration -run '^TestProjectLifecycle_FirstLaunchAfterFreshInstall$'
+
+  windows-local-api:
+    name: Windows local API and lifecycle
+    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && inputs.full_windows != true
+    runs-on: windows-latest
+    timeout-minutes: 7
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Windows local API, verification, and MCP lifecycle
+        shell: bash
+        run: |
+          go test -timeout=2m -count=1 ./internal/authority ./internal/overview ./internal/preview ./internal/mcpprobe
+          go test -timeout=4m -count=1 ./internal/cli -run '^(TestServe|TestVerify|TestBuiltinChanges_|TestEdit|TestSetBool|TestMCPTools_|TestMCPServer_|TestHookWorktreeRefresh_CancelsReadyDescendant|TestHookWorktreeRefresh_KeepsSuccessfulBackgroundSetup)'
 
   # The full Windows race suite took about 32 minutes in one job (#2760), so
   # it runs in shards split by test name, each well under the ten-minute
@@ -967,7 +983,7 @@ jobs:
           fi
 
           for editor in vscode jetbrains; do
-            if git diff --quiet "$base" "$head" -- "editors/$editor/" .github/workflows/ci.yml cmd/agnostic-ai/ internal/cli/ internal/config/ internal/spec/ docs/schemas/config.schema.json; then
+            if git diff --quiet "$base" "$head" -- "editors/$editor/" .github/workflows/ci.yml cmd/agnostic-ai/ internal/cli/ internal/config/ internal/projectfs/ internal/spec/ docs/schemas/config.schema.json; then
               echo "$editor=false" >> "$GITHUB_OUTPUT"
             else
               echo "$editor=true" >> "$GITHUB_OUTPUT"

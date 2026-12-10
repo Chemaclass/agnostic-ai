@@ -11,20 +11,24 @@ const aiderMainFile = "CONVENTIONS.md"
 // optional .aider.conf.yml and a hand-authored .aiderignore) under root
 // and writes specs into the configured source directories.
 func importFromAider(root string, src config.Sources) error {
-	if err := mkdirAllSources(root, src.Rules); err != nil {
+	return importer{}.importFromAider(root, src)
+}
+
+func (im importer) importFromAider(root string, src config.Sources) error {
+	if err := im.mkdirAllSources(root, src.Rules); err != nil {
 		return err
 	}
-	n, err := sliceMirroredMainFile(root, aiderMainFile, importSourcePath(root, src.Rules))
+	n, err := im.sliceMirroredMainFile(root, aiderMainFile, im.importSourcePath(root, src.Rules))
 	if err != nil {
 		return err
 	}
-	ignores, err := importIgnoreFile(root, "aider", src)
+	ignores, err := im.importIgnoreFile(root, "aider", src)
 	if err != nil {
 		return err
 	}
-	if _, err := mirrorMainFile(root, aiderMainFile); err != nil {
+	if _, err := im.mirrorMainFile(root, aiderMainFile); err != nil {
 		return err
 	}
-	printImportSummary(importKindCounts{spec.KindRule: n, spec.KindIgnore: ignores}, "")
+	im.printImportSummary(importKindCounts{spec.KindRule: n, spec.KindIgnore: ignores}, "")
 	return nil
 }

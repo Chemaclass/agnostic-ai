@@ -93,7 +93,7 @@ func claudeFrontmatter(doc string) (string, int, map[string]any) {
 // noteRepeatedClaudeModels suggests a `models:` tier for each Claude model
 // name that two or more Claude agents in dir set, so the name lives in
 // one place once the project targets more tools.
-func noteRepeatedClaudeModels(dir string) {
+func (im importer) noteRepeatedClaudeModels(dir string) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return
@@ -103,7 +103,7 @@ func noteRepeatedClaudeModels(dir string) {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".md") {
 			continue
 		}
-		data, err := readRegular(filepath.Join(dir, e.Name()))
+		data, err := im.readRegular(filepath.Join(dir, e.Name()))
 		if err != nil {
 			continue
 		}
@@ -120,7 +120,7 @@ func noteRepeatedClaudeModels(dir string) {
 	}
 	slices.Sort(models)
 	for _, model := range models {
-		importRunOutput().summaryf("  → %d agents set model %s; to name it once, add models: {<tier>: {claude: %s}} to %s and write model: <tier> in each\n",
+		im.output().Summaryf("  → %d agents set model %s; to name it once, add models: {<tier>: {claude: %s}} to %s and write model: <tier> in each\n",
 			counts[model], model, adapters.FlowScalar(model), config.ConfigFileName)
 	}
 }

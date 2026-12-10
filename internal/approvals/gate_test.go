@@ -640,3 +640,20 @@ func TestDecide_ToolAskRulesNameTheirSource(t *testing.T) {
 		})
 	}
 }
+
+func TestAskRuleForms_KeepTheToolAndPattern(t *testing.T) {
+	for _, tc := range []struct {
+		rule, tool, pattern string
+		bash                bool
+	}{
+		{rule: "Bash", tool: "Bash", bash: true},
+		{rule: "Bash()", tool: "Bash", bash: true},
+		{rule: " Bash( x ) ", tool: "Bash", pattern: " x ", bash: true},
+		{rule: "Bash(x", tool: "Bash", pattern: "x", bash: true},
+		{rule: "mcp__a__b", tool: "mcp__a__b"},
+	} {
+		if tool, pattern, bash := ruleTool(tc.rule), rulePattern(tc.rule), isBashRule(tc.rule); tool != tc.tool || pattern != tc.pattern || bash != tc.bash {
+			t.Errorf("%q names %q with pattern %q and Bash %t, want %q, %q, %t", tc.rule, tool, pattern, bash, tc.tool, tc.pattern, tc.bash)
+		}
+	}
+}

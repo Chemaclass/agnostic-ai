@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
-	"slices"
 	"strings"
 	"testing"
 
@@ -496,22 +495,24 @@ func TestCompare_ServesEveryPriorStateLookupFromOneHeldCopy(t *testing.T) {
 			fromDisk++
 		}
 	}
-	adapters.SetPriorMergedKeys(func(path string) []adapters.MergedKey {
-		count()
-		return slices.Clone(priorStateFile().Merged[path].Keys)
-	})
-	adapters.SetPriorOutputSum(func(path string) string {
-		count()
-		return priorStateFile().OutputSums[path]
-	})
-	t.Cleanup(func() {
-		adapters.SetPriorMergedKeys(func(path string) []adapters.MergedKey {
-			return slices.Clone(priorStateFile().Merged[path].Keys)
-		})
-		adapters.SetPriorOutputSum(func(path string) string { return priorStateFile().OutputSums[path] })
-	})
-
-	if _, err := runCompare(t, "claude", "codex"); err != nil {
+	prior := projectLedger{}
+	counted := adapters.PriorLedgerFuncs{
+		Keys: func(path string) []adapters.MergedKey {
+			count()
+			return prior.MergedKeys(path)
+		},
+		Created:  prior.MergedCreated,
+		Recorded: prior.MergedRecorded,
+		Sum: func(path string) string {
+			count()
+			return prior.OutputSum(path)
+		},
+	}
+	cfg, bundle, err := loadProject(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := compareTargetsWithLedger(cfg, bundle, []string{"claude", "codex"}, counted); err != nil {
 		t.Fatal(err)
 	}
 	if lookups == 0 {
@@ -548,26 +549,27 @@ timeout: 15
 		t.Fatal(err)
 	}
 	targets := []string{"claude", "codex"}
-	want, err := compareEntriesAcross(cfg, bundle, targets)
+	want, err := compareEntriesAcross(cfg, bundle, targets, projectLedger{})
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	var asked, unheld int
-	adapters.SetPriorOutputSum(func(path string) string {
-		heldState.Lock()
-		held := heldState.frame != nil && heldState.frame.state != nil
-		heldState.Unlock()
-		asked++
-		if !held {
-			unheld++
-		}
-		return priorStateFile().OutputSums[path]
-	})
-	t.Cleanup(func() {
-		adapters.SetPriorOutputSum(func(path string) string { return priorStateFile().OutputSums[path] })
-	})
-	got, err := compareTargets(cfg, bundle, targets)
+	prior := projectLedger{}
+	counted := adapters.PriorLedgerFuncs{
+		Keys: prior.MergedKeys, Created: prior.MergedCreated, Recorded: prior.MergedRecorded,
+		Sum: func(path string) string {
+			heldState.Lock()
+			held := heldState.frame != nil && heldState.frame.state != nil
+			heldState.Unlock()
+			asked++
+			if !held {
+				unheld++
+			}
+			return prior.OutputSum(path)
+		},
+	}
+	got, err := compareTargetsWithLedger(cfg, bundle, targets, counted)
 	if err != nil {
 		t.Fatal(err)
 	}

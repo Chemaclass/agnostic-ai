@@ -17,10 +17,11 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
-	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
+	"github.com/chemaclass/agnostic-ai/internal/companionapp"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/suggest"
 	"github.com/chemaclass/agnostic-ai/internal/term"
@@ -99,7 +100,7 @@ func newUseCmd() *cobra.Command {
 			if cfg, err := config.Load("."); err == nil {
 				before = cfg.Targets
 			}
-			added, imported, err := useTools(cmd, tools)
+			added, imported, err := useTools(cmd, tools, importPreviewAccess{})
 			if err != nil {
 				// A start refused before it wrote the project takes back
 				// what the lock wrote, as its dry run writes nothing.
@@ -109,13 +110,13 @@ func newUseCmd() *cobra.Command {
 				return err
 			}
 			if len(appliedPacks) > 0 {
-				outputFor(cmd).keptf("%s\n", appliedPackSyncDeferred(appliedPacks))
+				outputFor(cmd).Keptf("%s\n", appliedPackSyncDeferred(appliedPacks))
 				return nil
 			}
 			listedBefore := readStateFile(".").Listed
 			// Always sync, a no-op when nothing changed, so a run that
 			// stopped halfway finishes on the next try.
-			if err := runSyncPass(".", nil, syncRunOptions{output: outputFor(cmd), imported: imported}); err != nil {
+			if err := runSyncPass(".", nil, syncRunOptions{output: outputFor(cmd), requirements: requirementsFor(cmd), imported: imported}); err != nil {
 				return err
 			}
 			if len(added) == 0 {
@@ -123,7 +124,7 @@ func newUseCmd() *cobra.Command {
 				if len(tools) > 1 {
 					reads = "they read"
 				}
-				outputFor(cmd).summaryf("%s %s already in use; edit .agnostic-ai/ and run agnostic-ai sync to change what %s\n", outputFor(cmd).tick(), strings.Join(tools, ", "), reads)
+				outputFor(cmd).Summaryf("%s %s already in use; edit .agnostic-ai/ and run agnostic-ai sync to change what %s\n", outputFor(cmd).Tick(), strings.Join(tools, ", "), reads)
 				return nil
 			}
 			// The sync lists a tool the first time it writes for it, so use
@@ -132,7 +133,7 @@ func newUseCmd() *cobra.Command {
 			added = slices.DeleteFunc(added, func(t string) bool {
 				return slices.Contains(listedNow, t) && !slices.Contains(listedBefore, t)
 			})
-			if outputFor(cmd).verbosity < levelDefault {
+			if outputFor(cmd).Verbosity < levelDefault {
 				// A quiet sync leaves the list for the next sync to show.
 				// The user asked this run to stay quiet about the tools
 				// it added, so a later run about another tool must not
@@ -143,11 +144,11 @@ func newUseCmd() *cobra.Command {
 				return nil
 			}
 			out := outputFor(cmd)
-			cfg, b, err := loadProject(".", out)
+			cfg, b, err := loadProjectWithRequirements(".", requirementsFor(cmd), out)
 			if err != nil {
 				return err
 			}
-			printToolReads(out.out, cfg, b, added, out.notes)
+			printToolReads(out.Out, cfg, b, added, out.Notes)
 			return nil
 		},
 	}
@@ -193,7 +194,8 @@ func knownTools(args []string) ([]string, error) {
 // A new project enables the tools it detects too and imports what they
 // already have. An existing one imports each added tool's own config
 // before the sync would write over it.
-func useTools(cmd *cobra.Command, tools []string) (added, imported []string, err error) {
+func useTools(cmd *cobra.Command, tools []string, access importPreviewAccess) (added, imported []string, err error) {
+	im := access.importer()
 	path, _, err := config.ResolveConfigPath(".")
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) && errs.CodeOf(err) != errs.CodeConfigMissing {
@@ -202,13 +204,13 @@ func useTools(cmd *cobra.Command, tools []string) (added, imported []string, err
 		if err := refuseNestedProject("use"); err != nil {
 			return nil, nil, err
 		}
-		imported, err = startProject(cmd, tools)
+		imported, err = startProject(cmd, tools, access)
 		return tools, imported, err
 	}
-	if err := readLedger(".").refuseNewer(); err != nil {
+	if err := readLedgerWithAccess(".", access.planned).refuseNewer(); err != nil {
 		return nil, nil, err
 	}
-	cfg, err := config.Load(".")
+	cfg, _, err := config.LoadWithAccess(".", access.planned)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -218,7 +220,7 @@ func useTools(cmd *cobra.Command, tools []string) (added, imported []string, err
 		}
 	}
 	// Tools an interrupted run added before importing them count as new.
-	pending := readStateFile(".").PendingImports
+	pending := readStateFileWithAccess(".", access.planned).PendingImports
 	importing := slices.Clone(added)
 	for _, t := range pending {
 		if slices.Contains(cfg.Targets, t) && !slices.Contains(importing, t) {
@@ -228,24 +230,24 @@ func useTools(cmd *cobra.Command, tools []string) (added, imported []string, err
 	if len(added) > 0 {
 		// The local file's targets win over the committed list, so a
 		// tool added to the committed list would never sync.
-		if sets, err := localSetsTargets(); err != nil {
+		if sets, err := localSetsTargets(access.planned); err != nil {
 			return nil, nil, err
 		} else if sets {
 			return nil, nil, fmt.Errorf("%s sets targets, which win over %s; add %s there", config.LocalOverrideFileName, filepath.Base(path), strings.Join(added, ", "))
 		}
-		if err := refuseUnmanagedImport(cfg, added, false); err != nil {
+		if err := refuseUnmanagedImport(cfg, added, false, access.planned); err != nil {
 			return nil, nil, err
 		}
-		if err := refuseImportLinksFirst(cfg, append(slices.Clone(cfg.Targets), added...), importing); err != nil {
+		if err := im.refuseImportLinksFirst(cfg, append(slices.Clone(cfg.Targets), added...), importing); err != nil {
 			return nil, nil, err
 		}
-		if err := setPendingImports(importing); err != nil {
+		if err := setPendingImports(importing, access.planned); err != nil {
 			return nil, nil, err
 		}
-		if err := config.PersistTargets(".", append(slices.Clone(cfg.Targets), added...)); err != nil {
+		if err := config.PersistTargetsWithAccess(".", append(slices.Clone(cfg.Targets), added...), access.planned); err != nil {
 			return nil, nil, fmt.Errorf("add %s to targets: %w", strings.Join(added, ", "), err)
 		}
-		if cfg, err = config.Load("."); err != nil {
+		if cfg, _, err = config.LoadWithAccess(".", access.planned); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -255,23 +257,23 @@ func useTools(cmd *cobra.Command, tools []string) (added, imported []string, err
 	// is imported too.
 	var sources []string
 	for _, t := range cfg.Targets {
-		if slices.Contains(importing, t) && hasOwnConfig(cfg, t) || uncapturedInstructions(cfg, t) {
+		if slices.Contains(importing, t) && im.hasOwnConfig(cfg, t) || im.uncapturedInstructions(cfg, t) {
 			sources = append(sources, t)
 		}
 	}
-	failed, err := importToolConfig(cfg, sources, outputFor(cmd))
+	failed, err := importToolConfig(cfg, sources, access, requirementsFor(cmd), outputFor(cmd))
 	failedNew := intersect(failed, importing)
 	if err != nil {
-		err = leaveOut(cfg, failedNew, err)
+		err = leaveOut(cfg, failedNew, err, access.planned)
 	}
 	// Said only now, so a tool whose import failed and was taken out
 	// again is never reported as added. On a failure it names the
 	// added tools that stay in targets.
 	stays := slices.DeleteFunc(slices.Clone(added), func(t string) bool { return slices.Contains(failedNew, t) })
 	if len(stays) > 0 {
-		outputFor(cmd).summaryf("→ added %s to targets in %s\n", strings.Join(stays, ", "), filepath.Base(path))
+		outputFor(cmd).Summaryf("→ added %s to targets in %s\n", strings.Join(stays, ", "), filepath.Base(path))
 	}
-	if perr := setPendingImports(stillConfigured(failedNew)); perr != nil {
+	if perr := setPendingImports(stillConfiguredWithAccess(failedNew, access.planned), access.planned); perr != nil {
 		return nil, nil, errors.Join(err, perr)
 	}
 	if err != nil {
@@ -283,37 +285,43 @@ func useTools(cmd *cobra.Command, tools []string) (added, imported []string, err
 // refuseImportLinksFirst runs the link check import runs, before use
 // changes the project, when the run imports one of targets, picked as
 // useTools picks them. A run that imports nothing reads no tool file.
-func refuseImportLinksFirst(cfg *config.Config, targets, importing []string) error {
+func (im importer) refuseImportLinksFirst(cfg *config.Config, targets, importing []string) error {
 	if !slices.ContainsFunc(targets, func(t string) bool {
-		return slices.Contains(importSourceNames, t) && (slices.Contains(importing, t) && hasOwnConfig(cfg, t) || uncapturedInstructions(cfg, t))
+		return slices.Contains(importSourceNames, t) && (slices.Contains(importing, t) && im.hasOwnConfig(cfg, t) || im.uncapturedInstructions(cfg, t))
 	}) {
 		return nil
 	}
-	return checkImportNativeLinks(".", cfg)
+	return checkImportNativeLinksWithAccess(".", cfg, im.files)
 }
 
 // uncapturedInstructions reports whether target's instructions file holds
 // hand-written text AGNOSTIC_AI.md does not have, which sync stops on. An
 // unmanaged file stays its tool's own, so it is never imported.
 func uncapturedInstructions(cfg *config.Config, target string) bool {
+	return importer{}.uncapturedInstructions(cfg, target)
+}
+
+func (im importer) uncapturedInstructions(cfg *config.Config, target string) bool {
+	files := im.files
 	path := adapters.EntryPointPath(cfg, target)
 	if path == "" || cfg.IsUnmanaged(path) {
 		return false
 	}
 	captured := ""
-	if data, err := adapters.ReadInstructionsFile(".", adapters.AgnosticEntryPointPath); err == nil {
+	sess := newProjectSessionWithAccess(files, adapters.DiscardNotes)
+	if data, err := sess.ReadInstructionsFile(".", adapters.AgnosticEntryPointPath); err == nil {
 		captured = header.Strip(string(data))
 	}
-	held, err := heldInstructions(captured)
+	held, err := heldInstructionsWithSession(sess, captured)
 	if err != nil {
 		return false
 	}
 	// A preview copy holds a link into .git as a link to nothing, so the
 	// project's file answers.
-	if original, ok := config.PreviewOriginal(path); ok {
+	if original, ok := files.PreviewOriginal(path); ok {
 		path = original
 	}
-	uncaptured, err := handWrittenUncaptured(path, held)
+	uncaptured, err := im.handWrittenUncaptured(path, held)
 	return err == nil && uncaptured
 }
 
@@ -323,8 +331,8 @@ func uncapturedInstructions(cfg *config.Config, target string) bool {
 // the sync write over the tool's other files.
 // A new project has no config for `import` to run against yet, so its
 // remedy starts with `init`.
-func refuseUnmanagedImport(cfg *config.Config, added []string, newProject bool) error {
-	detected := detectExistingTargets(".")
+func refuseUnmanagedImport(cfg *config.Config, added []string, newProject bool, files projectfs.Access) error {
+	detected := detectExistingTargetsWithAccess(".", files)
 	first := ""
 	if newProject {
 		first = "run agnostic-ai init, then "
@@ -341,13 +349,13 @@ func refuseUnmanagedImport(cfg *config.Config, added []string, newProject bool) 
 }
 
 // localSetsTargets reports whether agnostic-ai.local.yaml sets targets.
-func localSetsTargets() (bool, error) {
+func localSetsTargets(files projectfs.Access) (bool, error) {
 	// The loader's read, on the loader's terms, so a pipe is refused in
 	// its words, not waited on.
-	if !config.PersonalConfigPresent(config.LocalOverrideFileName) {
+	if !config.PersonalConfigPresentWithAccess(config.LocalOverrideFileName, files) {
 		return false, nil
 	}
-	data, err := config.ReadConfigFile(".", config.LocalOverrideFileName)
+	data, err := config.ReadConfigFileWithAccess(".", config.LocalOverrideFileName, files)
 	if err != nil {
 		return false, fmt.Errorf("load config: %w", err)
 	}
@@ -427,8 +435,9 @@ func enclosingProject(dir string) (string, bool) {
 // startProject writes agnostic-ai.yaml for the detected tools plus
 // tools, then imports everything the project already has. It returns
 // the tools it imported.
-func startProject(cmd *cobra.Command, tools []string) (imported []string, err error) {
-	if sets, err := localSetsTargets(); err != nil {
+func startProject(cmd *cobra.Command, tools []string, access importPreviewAccess) (imported []string, err error) {
+	im := access.importer()
+	if sets, err := localSetsTargets(access.planned); err != nil {
 		return nil, err
 	} else if sets {
 		return nil, fmt.Errorf("%s sets targets, which win over %s; add %s there", config.LocalOverrideFileName, config.ConfigFileName, strings.Join(tools, ", "))
@@ -438,11 +447,11 @@ func startProject(cmd *cobra.Command, tools []string) (imported []string, err er
 	if _, serr := os.Stat(stateFilePath(".")); errors.Is(serr, os.ErrNotExist) {
 		defer func() {
 			if _, cerr := os.Stat(config.ConfigFileName); err != nil && errors.Is(cerr, os.ErrNotExist) {
-				_ = atomicfile.Remove(stateFilePath("."))
+				_ = access.planned.Writer.Remove(stateFilePath("."))
 			}
 		}()
 	}
-	detected := detectExistingTargets(".")
+	detected := detectExistingTargetsWithAccess(".", access.planned)
 	targets := slices.Clone(detected)
 	for _, t := range tools {
 		if !slices.Contains(targets, t) {
@@ -453,10 +462,11 @@ func startProject(cmd *cobra.Command, tools []string) (imported []string, err er
 	if err != nil {
 		return nil, err
 	}
-	if err := refuseImportLinksFirst(&config.Config{Targets: targets}, targets, targets); err != nil {
+	if err := im.refuseImportLinksFirst(&config.Config{Targets: targets}, targets, targets); err != nil {
 		return nil, err
 	}
 	opts := scaffoldOptions{
+		Files:            access.planned,
 		Root:             ".",
 		Base:             defaultBaseDir,
 		Targets:          targets,
@@ -466,43 +476,43 @@ func startProject(cmd *cobra.Command, tools []string) (imported []string, err er
 	// The load after the scaffold, run first, so a personal config it
 	// refuses stops use before it writes the project.
 	planned := renderConfig(opts.Base, opts.Targets, opts.GitignoreEnabled, opts.Version, opts.MemoryEnabled)
-	plannedCfg, err := config.LoadPlanned(".", []byte(planned))
+	plannedCfg, err := config.LoadPlannedWithAccess(".", []byte(planned), access.planned)
 	if err != nil {
 		return nil, fmt.Errorf("load config: %w", err)
 	}
 	// agnostic-ai.local.yaml can list an instructions file as unmanaged
 	// before the project exists.
-	if err := refuseUnmanagedImport(plannedCfg, targets, true); err != nil {
+	if err := refuseUnmanagedImport(plannedCfg, targets, true, access.planned); err != nil {
 		return nil, err
 	}
-	if err := setPendingImports(targets); err != nil {
+	if err := setPendingImports(targets, access.planned); err != nil {
 		return nil, err
 	}
 	if err := scaffoldSilently(opts); err != nil {
 		return nil, err
 	}
-	outputFor(cmd).summaryf("→ created %s with targets: %s\n", config.ConfigFileName, strings.Join(targets, ", "))
+	outputFor(cmd).Summaryf("→ created %s with targets: %s\n", config.ConfigFileName, strings.Join(targets, ", "))
 	if !stdinIsTerminal(cmd.InOrStdin()) {
-		outputFor(cmd).summaryf("  generated files are git-ignored, so each clone needs agnostic-ai sync (set gitignore.enabled: false in %s to commit them)\n", config.ConfigFileName)
+		outputFor(cmd).Summaryf("  generated files are git-ignored, so each clone needs agnostic-ai sync (set gitignore.enabled: false in %s to commit them)\n", config.ConfigFileName)
 	}
-	cfg, err := config.Load(".")
+	cfg, _, err := config.LoadWithAccess(".", access.planned)
 	if err != nil {
 		return nil, fmt.Errorf("load config: %w", err)
 	}
-	if release, stable := stableReleaseVersion(cmd.Root().Version); stable && !gitignoreOn && outputFor(cmd).verbosity >= levelDefault {
+	if release, stable := companionapp.StableReleaseVersion(cmd.Root().Version); stable && !gitignoreOn && outputFor(cmd).Verbosity >= levelDefault {
 		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), requiresExactPinNote(release))
 	}
 	var sources []string
 	for _, t := range targets {
-		if hasOwnConfig(cfg, t) {
+		if im.hasOwnConfig(cfg, t) {
 			sources = append(sources, t)
 		}
 	}
-	failed, err := importToolConfig(cfg, sources, outputFor(cmd))
+	failed, err := importToolConfig(cfg, sources, access, requirementsFor(cmd), outputFor(cmd))
 	if err != nil {
-		err = leaveOut(cfg, failed, err)
+		err = leaveOut(cfg, failed, err, access.planned)
 	}
-	if perr := setPendingImports(stillConfigured(failed)); perr != nil {
+	if perr := setPendingImports(stillConfiguredWithAccess(failed, access.planned), access.planned); perr != nil {
 		return nil, errors.Join(err, perr)
 	}
 	if err != nil {
@@ -516,7 +526,7 @@ func startProject(cmd *cobra.Command, tools []string) (imported []string, err er
 // stay and are not imported over later spec edits. With no target left,
 // it removes the config, so a retry starts the project again. What it
 // undid is the last line of the error, on its own.
-func leaveOut(cfg *config.Config, failed []string, err error) error {
+func leaveOut(cfg *config.Config, failed []string, err error, files projectfs.Access) error {
 	if len(failed) == 0 {
 		return err
 	}
@@ -524,12 +534,12 @@ func leaveOut(cfg *config.Config, failed []string, err error) error {
 		return slices.Contains(failed, t)
 	})
 	if len(kept) == 0 {
-		if rerr := atomicfile.Remove(config.ConfigFileName); rerr != nil {
+		if rerr := files.Writer.Remove(config.ConfigFileName); rerr != nil {
 			return errors.Join(err, rerr)
 		}
 		return &useRollbackNote{err: err, note: fmt.Sprintf("removed %s; fix this and run agnostic-ai use again", config.ConfigFileName)}
 	}
-	if rerr := config.PersistTargets(".", kept); rerr != nil {
+	if rerr := config.PersistTargetsWithAccess(".", kept, files); rerr != nil {
 		return errors.Join(err, rerr)
 	}
 	names := strings.Join(failed, " ")
@@ -562,20 +572,24 @@ func intersect(a, b []string) []string {
 // its instructions file written by hand. A tool whose instructions file
 // is in sync.unmanaged has none.
 func hasOwnConfig(cfg *config.Config, target string) bool {
+	return importer{}.hasOwnConfig(cfg, target)
+}
+
+func (im importer) hasOwnConfig(cfg *config.Config, target string) bool {
 	path := adapters.EntryPointPath(cfg, target)
 	// The importer reads the instructions file even when unmanaged, so a
 	// tool whose file stays its own is not imported at all.
 	if path != "" && cfg.IsUnmanaged(path) {
 		return false
 	}
-	if slices.Contains(detectExistingTargets("."), target) {
+	if slices.Contains(detectExistingTargetsWithAccess(".", im.files), target) {
 		return true
 	}
 	if path == "" {
 		return false
 	}
-	data, err := readBounded(path)
-	if _, big := errors.AsType[*config.FileTooLargeError](err); big {
+	data, err := im.readBounded(path)
+	if _, big := errors.AsType[*projectfs.FileTooLargeError](err); big {
 		return true
 	}
 	return err == nil && strings.TrimSpace(string(data)) != "" && !header.Has(string(data))
@@ -584,7 +598,8 @@ func hasOwnConfig(cfg *config.Config, target string) bool {
 // importToolConfig imports each tool that has an importer, one at a
 // time, and returns the ones that failed. A tool without one, such as
 // jules, reads the root AGENTS.md, which is folded in for every run.
-func importToolConfig(cfg *config.Config, tools []string, outputs ...runOutput) (failed []string, err error) {
+func importToolConfig(cfg *config.Config, tools []string, access importPreviewAccess, requirements requirementOptions, outputs ...runOutput) (failed []string, err error) {
+	im := access.importer()
 	var sources []string
 	for _, t := range tools {
 		if slices.Contains(importSourceNames, t) {
@@ -597,7 +612,7 @@ func importToolConfig(cfg *config.Config, tools []string, outputs ...runOutput) 
 	// its tool's own.
 	defer func() {
 		if err == nil && !cfg.IsUnmanaged(claudeAgentsMainFile) {
-			_, err = foldRootAgentsMainFile(".")
+			_, err = im.foldRootAgentsMainFile(".")
 		}
 	}()
 	if len(sources) == 0 {
@@ -605,42 +620,42 @@ func importToolConfig(cfg *config.Config, tools []string, outputs ...runOutput) 
 	}
 	importNextStepsOff = true
 	defer func() { importNextStepsOff = false }()
-	setImportRunSources(sources)
-	defer setImportRunSources(nil)
-	run := func(failed *[]string) error {
+	run := func(access importPreviewAccess) error {
+		im := access.importer()
 		return withImportTree(".", func() error {
-			return withImportViewGuard(".", func() error {
-				return withLocalImportGuard(".", cfg, func() error {
+			return withImportViewGuardAccess(".", access, func() error {
+				return im.withLocalImportGuard(".", cfg, func() error {
 					// As importEach does, a refused link stops the run
 					// before any source writes.
-					if err := checkImportNativeLinks(".", cfg); err != nil {
+					if err := checkImportNativeLinksWithAccess(".", cfg, access.planned); err != nil {
 						return err
 					}
+					im := im.withSourceScope(importSourceScope{sources: slices.Clone(sources)})
 					var failures []error
-					// Like import, a run of several sources settles the
-					// entry point warnings once every source has run.
 					if len(sources) > 1 {
-						defer holdEntryPointWarnings(".")()
+						var flush func()
+						im, flush = im.holdEntryPointWarnings(".")
+						defer flush()
 					}
 					for _, s := range sources {
 						if len(sources) > 1 {
 							_, _ = fmt.Fprintf(os.Stdout, "→ importing from %s\n", s)
 						}
-						if err := runImport(".", s, cfg); err != nil {
-							_, _ = fmt.Fprintf(os.Stderr, "! %s: %v\n", s, previewPathsInError(err))
-							*failed = append(*failed, s)
+						if err := im.runImport(".", s, cfg); err != nil {
+							_, _ = fmt.Fprintf(os.Stderr, "! %s: %v\n", s, im.previewPathsInError(err))
+							failed = append(failed, s)
 							failures = append(failures, err)
 						}
 					}
-					if len(*failed) > 0 {
-						return importFailedError(*failed, failures)
+					if len(failed) > 0 {
+						return importFailedError(failed, failures)
 					}
 					return nil
 				})
 			})
 		})
 	}
-	err = runGuardedImport(false, importOverwriteRemedy, func() error { return run(&failed) }, outputs...)
+	err = runGuardedImport(false, importOverwriteRemedy, run, requirements, access, selectOutput(outputs))
 	if errs.CodeOf(err) == errs.CodeImportWouldReplace {
 		return sources, err
 	}
@@ -703,7 +718,7 @@ func printToolReads(w io.Writer, cfg *config.Config, b spec.Bundle, tools []stri
 					location = landed
 				}
 			}
-			location = printableArg(location)
+			location = term.Printable(location)
 			width = max(width, utf8.RuneCountInString(location))
 			blk.rows = append(blk.rows, [3]string{fmt.Sprintf("%d %s", len(entries), countLabel(kind, len(entries))), location, entryNames(entries)})
 		}
@@ -793,7 +808,7 @@ func entryNames(entries []spec.Entry) string {
 		if i == shown {
 			return strings.Join(names, ", ") + fmt.Sprintf(", +%d", len(entries)-shown)
 		}
-		names = append(names, printableArg(e.Name))
+		names = append(names, term.Printable(e.Name))
 	}
 	return strings.Join(names, ", ")
 }
@@ -819,10 +834,14 @@ func stopOnPendingImports(state syncStateFile, cfg *config.Config) error {
 // of targets, which stay pending so sync keeps off their native files.
 // With the config gone, none are.
 func stillConfigured(failed []string) []string {
+	return stillConfiguredWithAccess(failed, projectfs.Access{})
+}
+
+func stillConfiguredWithAccess(failed []string, files projectfs.Access) []string {
 	if len(failed) == 0 {
 		return nil
 	}
-	cfg, err := config.Load(".")
+	cfg, _, err := config.LoadWithAccess(".", files)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) || errs.CodeOf(err) == errs.CodeConfigMissing {
 			return nil
@@ -856,10 +875,10 @@ func markTargetsListed(before []string) error {
 
 // setPendingImports records the tools whose import has not finished in
 // the state file, which keeps every other field.
-func setPendingImports(tools []string) error {
+func setPendingImports(tools []string, access projectfs.Access) error {
 	// Writing over a ledger that does not parse would lose it, and the
 	// marker this writes is what keeps a sync off unimported config.
-	state, err := readStateFileStrict(".")
+	state, err := readStateFileStrictWithAccess(".", access)
 	if newer := new(newerLedgerError); errors.As(err, &newer) {
 		return err
 	}
@@ -870,19 +889,23 @@ func setPendingImports(tools []string) error {
 		return nil
 	}
 	state.PendingImports = tools
-	return replaceStateFile(".", state)
+	return replaceStateFileWithAccess(".", state, access)
 }
 
 // replaceStateFile writes state as the state file under root whole.
 func replaceStateFile(root string, state syncStateFile) error {
+	return replaceStateFileWithAccess(root, state, projectfs.Access{})
+}
+
+func replaceStateFileWithAccess(root string, state syncStateFile, access projectfs.Access) error {
 	p := stateFilePath(root)
-	if err := config.CheckBookkeepingPath(root, p); err != nil {
+	if err := access.CheckBookkeepingPath(root, p); err != nil {
 		return err
 	}
-	if err := adapters.RefuseWriteOutsideCopy(p); err != nil {
+	if err := adapters.RefuseWriteOutsideCopyWithWriter(p, access.Writer); err != nil {
 		return err
 	}
-	if err := atomicfile.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+	if err := access.Writer.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return fmt.Errorf("%s: %w", filepath.Dir(p), err)
 	}
 	data, err := json.Marshal(state)
@@ -891,7 +914,7 @@ func replaceStateFile(root string, state syncStateFile) error {
 	}
 	// A rename replaces the file whole, so a stop mid-write never leaves
 	// a state that reads as nothing pending.
-	if err := atomicfile.Replace(p, data, 0o644); err != nil {
+	if err := access.Writer.Replace(p, data, 0o644); err != nil {
 		return fmt.Errorf("replace %w", err)
 	}
 	return nil

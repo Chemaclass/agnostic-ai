@@ -14,6 +14,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/factory"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -71,56 +72,58 @@ var factoryCommandList = []struct{ native, portable string }{
 //     becomes hook specs.
 //   - `.factory/settings.json` `model` and command lists become one
 //     settings spec.
-func importFromFactory(root string, src config.Sources) error {
-	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.Hooks, src.MCPs, src.Settings); err != nil {
+func (im importer) importFromFactory(root string, src config.Sources) error {
+	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.Hooks, src.MCPs, src.Settings); err != nil {
 		return err
 	}
-	rules, err := sliceEntryPointRules(root, factoryMainFile, importSourcePath(root, src.Rules))
+	rules, err := im.sliceEntryPointRules(root, factoryMainFile, im.importSourcePath(root, src.Rules))
 	if err != nil {
 		return err
 	}
-	agents, err := importFactoryDroids(filepath.Join(root, factoryDroidsDir), importSourcePath(root, src.Agents))
+	agents, err := im.importFactoryDroids(filepath.Join(root, factoryDroidsDir), im.importSourcePath(root, src.Agents))
 	if err != nil {
 		return err
 	}
-	skillsDir := importSourcePath(root, src.Skills)
-	reviews, skip, err := importFactoryReview(root, src)
+	skillsDir := im.importSourcePath(root, src.Skills)
+	reviews, skip, err := im.importFactoryReview(root, src)
 	if err != nil {
 		return err
 	}
-	skills, err := importScopedSkillFoldersTransformed(root, factorySkillDirs, skillsDir, nil, nil, nil, skip...)
+	skills, err := im.importScopedSkillFoldersTransformed(root, factorySkillDirs, skillsDir, nil, nil, nil, skip...)
 	if err != nil {
 		return err
 	}
-	commands, err := importFlatMarkdownFiles(filepath.Join(root, factoryCommandsDir), importSourcePath(root, src.Commands), factoryCommandFields)
+	commands, err := im.importFlatMarkdownFiles(filepath.Join(root, factoryCommandsDir), im.importSourcePath(root, src.Commands), factoryCommandFields)
 	if err != nil {
 		return err
 	}
-	mcps, err := importJSONMCPMap("factory", filepath.Join(root, factoryMCPFile), factoryMCPKey, importSourcePath(root, src.MCPs))
+	mcps, err := im.importJSONMCPMap("factory", filepath.Join(root, factoryMCPFile), factoryMCPKey, im.importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}
-	hooks, err := importFactoryHooks(root, importSourcePath(root, src.Hooks))
+	hooks, err := im.importFactoryHooks(root, im.importSourcePath(root, src.Hooks))
 	if err != nil {
 		return err
 	}
-	settings, err := importFactorySettings(filepath.Join(root, factorySettingsFile), importSourcePath(root, src.Settings))
+	settings, err := im.importFactorySettings(filepath.Join(root, factorySettingsFile), im.importSourcePath(root, src.Settings))
 	if err != nil {
 		return err
 	}
-	if _, err := mirrorMainFile(root, factoryMainFile); err != nil {
+	if _, err := im.mirrorMainFile(root, factoryMainFile); err != nil {
 		return err
 	}
-	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindCommand: commands, spec.KindMCP: mcps, spec.KindHook: hooks, spec.KindSettings: settings, spec.KindReview: reviews}, "")
+	im.printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindCommand: commands, spec.KindMCP: mcps, spec.KindHook: hooks, spec.KindSettings: settings, spec.KindReview: reviews}, "")
 	return nil
 }
 
-func importFactoryReview(root string, src config.Sources) (int, []string, error) {
-	rel := factory.ReviewPath(importHookConfig)
+func (im importer) importFactoryReview(root string, src config.Sources) (int, []string, error) {
+	access := im.files
+	cfg := im.sourceScope().config
+	rel := factory.ReviewPath(cfg)
 	path := filepath.Join(root, filepath.FromSlash(rel))
-	skillsDir := importSourcePath(root, src.Skills)
-	if rel == factory.ReviewFile && importHookConfig != nil && filepath.Clean(importHookConfig.Outputs["factory"].SkillsDir) == filepath.Dir(filepath.Dir(filepath.FromSlash(factory.ReviewFile))) {
-		if fileExists(skillImportPath(skillsDir, factory.ReviewSkillName, flatSkillPaths(skillsDir, ""))) {
+	skillsDir := im.importSourcePath(root, src.Skills)
+	if rel == factory.ReviewFile && cfg != nil && filepath.Clean(cfg.Outputs["factory"].SkillsDir) == filepath.Dir(filepath.Dir(filepath.FromSlash(factory.ReviewFile))) {
+		if fileExists(skillImportPath(skillsDir, factory.ReviewSkillName, im.flatSkillPaths(skillsDir, ""))) {
 			return 0, nil, nil
 		}
 	}
@@ -131,7 +134,7 @@ func importFactoryReview(root string, src config.Sources) (int, []string, error)
 	if src.Reviews == "" {
 		return 0, files, nil
 	}
-	data, err := config.ReadLinkedFile(path, root)
+	data, err := access.ReadLinkedFile(path, root)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, files, nil
 	}
@@ -146,23 +149,23 @@ func importFactoryReview(root string, src config.Sources) (int, []string, error)
 	if strings.TrimSpace(body) == "" {
 		return 0, files, nil
 	}
-	reviewsDir := importSourcePath(root, src.Reviews)
+	reviewsDir := im.importSourcePath(root, src.Reviews)
 	name := factory.ReviewSkillName
 	if stamped {
-		body, name, err = unsourcedFactoryReview(root, reviewsDir, body)
+		body, name, err = unsourcedFactoryReview(root, reviewsDir, body, access)
 		if err != nil || body == "" {
 			return 0, files, err
 		}
 	}
-	wrote, err := writeReviewSpec(reviewsDir, name, "", body)
+	wrote, err := im.writeReviewSpec(reviewsDir, name, "", body)
 	if !wrote {
 		return 0, files, err
 	}
 	return 1, files, err
 }
 
-func unsourcedFactoryReview(root, reviewsDir, body string) (string, string, error) {
-	bundle, err := spec.LoadBundle(root, &config.Config{Sources: config.Sources{Reviews: reviewsDir}})
+func unsourcedFactoryReview(root, reviewsDir, body string, access projectfs.Access) (string, string, error) {
+	bundle, err := spec.LoadBundleWithAccess(root, &config.Config{Sources: config.Sources{Reviews: reviewsDir}}, access)
 	if err != nil {
 		return "", "", err
 	}
@@ -190,6 +193,10 @@ func unsourcedFactoryReview(root, reviewsDir, body string) (string, string, erro
 
 // importFactoryDroids writes one agent spec per `.factory/droids/*.md`.
 func importFactoryDroids(srcDir, dstDir string) (int, error) {
+	return importer{}.importFactoryDroids(srcDir, dstDir)
+}
+
+func (im importer) importFactoryDroids(srcDir, dstDir string) (int, error) {
 	entries, err := os.ReadDir(srcDir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
@@ -203,7 +210,7 @@ func importFactoryDroids(srcDir, dstDir string) (int, error) {
 			continue
 		}
 		src := filepath.Join(srcDir, e.Name())
-		data, err := readRegular(src)
+		data, err := im.readRegular(src)
 		if err != nil {
 			return count, fmt.Errorf("read %s: %w", src, err)
 		}
@@ -213,7 +220,7 @@ func importFactoryDroids(srcDir, dstDir string) (int, error) {
 			return count, fmt.Errorf("render %s: %w", src, err)
 		}
 		dst := filepath.Join(dstDir, e.Name())
-		if err := importWriteSpecMarkdown(dst, out, 0o644, factoryAgentFields); err != nil {
+		if err := im.importWriteSpecMarkdown(dst, out, 0o644, factoryAgentFields); err != nil {
 			return count, fmt.Errorf("write %s: %w", dst, err)
 		}
 		count++
@@ -284,11 +291,15 @@ type factoryEntrySettings struct {
 // another `onFailure` value and `preserveRiskLevel` stay under
 // `x-factory`, which sync writes back.
 func importFactoryHooks(root, dstDir string) (int, error) {
+	return importer{}.importFactoryHooks(root, dstDir)
+}
+
+func (im importer) importFactoryHooks(root, dstDir string) (int, error) {
 	src := filepath.Join(root, factoryHooksFile)
 	if _, err := os.Stat(src); errors.Is(err, fs.ErrNotExist) {
 		src = filepath.Join(root, factoryLegacyHooksFile)
 	}
-	byEvent, err := readEventKeyedHooks[factoryHookGroup](src)
+	byEvent, err := readEventKeyedHooks[factoryHookGroup](im, src)
 	if err != nil {
 		return 0, err
 	}
@@ -314,7 +325,7 @@ func importFactoryHooks(root, dstDir string) (int, error) {
 			for runIndex, run := range runs {
 				extra, salt := factoryHookExtra(regex, run.settings)
 				prefix := fmt.Sprintf("factory-%09d-%09d-", groupIndex, runIndex)
-				n, err := writeGroupedHookSpecWithPrefix(dstDir, "factory", event, g.Matcher, prefix, salt, run.entries, extra)
+				n, err := im.writeGroupedHookSpecWithPrefix(dstDir, "factory", event, g.Matcher, prefix, salt, run.entries, extra)
 				if err != nil {
 					return count, err
 				}
@@ -361,8 +372,8 @@ func factoryHookExtra(regex string, k factoryEntrySettings) (map[string]any, str
 // importFactorySettings reads `model`, `reasoningEffort`, and the three
 // command lists from `.factory/settings.json` into one settings spec. Other keys stay in
 // the file, which sync merges into rather than replaces.
-func importFactorySettings(src, dstDir string) (int, error) {
-	native, found, err := readNativeJSON[map[string]any](src, true)
+func (im importer) importFactorySettings(src, dstDir string) (int, error) {
+	native, found, err := readNativeJSONWithImporter[map[string]any](im, src, true)
 	if err != nil || !found {
 		return 0, err
 	}
@@ -379,7 +390,7 @@ func importFactorySettings(src, dstDir string) (int, error) {
 	if len(permissions) > 0 {
 		doc["permissions"] = permissions
 	}
-	plan, level, err := planSettingsEffort("factory", native["reasoningEffort"], dstDir, factorySettingsSpec+".yaml")
+	plan, level, err := im.planSettingsEffort("factory", native["reasoningEffort"], dstDir, factorySettingsSpec+".yaml")
 	if err != nil {
 		return 0, err
 	}
@@ -392,7 +403,7 @@ func importFactorySettings(src, dstDir string) (int, error) {
 		return 0, fmt.Errorf("marshal settings from %s: %w", src, err)
 	}
 	dst := filepath.Join(dstDir, factorySettingsSpec+".yaml")
-	if err := importWriteFile(dst, raw, 0o644); err != nil {
+	if err := im.importWriteFile(dst, raw, 0o644); err != nil {
 		return 0, fmt.Errorf("write %s: %w", dst, err)
 	}
 	return 1, nil

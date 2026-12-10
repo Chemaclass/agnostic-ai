@@ -68,7 +68,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-var hookPaths = emit.DeclareHookPaths(target, emit.HookPaths{ProjectRootVariable: "CLAUDE_PROJECT_DIR"})
+var hookPaths = emit.HookPaths{
+	ProjectRootVariable: "CLAUDE_PROJECT_DIR",
+	CommandForm:         emit.HookCommandForm{SkipPrompt: true},
+}
 
 func (Adapter) HookPaths() emit.HookPaths { return hookPaths }
 
@@ -278,13 +281,13 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 	if err := ReportDroppedHookEvents(cfg.OnUnsupported, path, hooks, sess.Notes()); err != nil {
 		return err
 	}
-	byEvent := buildHooks(hooks, slices.ContainsFunc(hooks, func(h spec.Entry) bool {
+	byEvent := buildHooksWithSession(sess, hooks, slices.ContainsFunc(hooks, func(h spec.Entry) bool {
 		return DroppedHookEvent(h) != "" && sess.ClaudeHookCopy(h)
 	}))
 	if len(byEvent) == 0 {
 		// Releasing the file takes out only sync's entries. Cursor needs
 		// `version` beside any hook the user wrote, so it stays theirs.
-		if emit.ClaimsKey(path, "version") && sess.HoldsUnclaimedEntries(path, "hooks", dryRun) {
+		if sess.ClaimsKey(path, "version") && sess.HoldsUnclaimedEntries(path, "hooks", dryRun) {
 			keys := map[string]any{"version": emit.CarriedJSONValue(1)}
 			if err := sess.MergeJSONFileOrdered(path, keys, nil, []string{"version", "hooks"}, dryRun); err != nil {
 				return fmt.Errorf("cursor hooks: %w", err)
@@ -301,7 +304,7 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 		return nil
 	}
 	keys := map[string]any{"hooks": value, "version": 1}
-	if sess.HasJSONKey(path, "version", dryRun) && (!emit.ClaimsKey(path, "version") || sess.HoldsUnclaimedEntries(path, "hooks", dryRun)) {
+	if sess.HasJSONKey(path, "version", dryRun) && (!sess.ClaimsKey(path, "version") || sess.HoldsUnclaimedEntries(path, "hooks", dryRun)) {
 		// The user's own version key stays theirs when sync lets go.
 		keys["version"] = emit.CarriedJSONValue(1)
 	}
@@ -325,6 +328,10 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 // when no command survives, because Cursor runs the Claude Code copy of
 // a hook left out here and that copy reads the variable.
 func buildHooks(hooks []spec.Entry, keepTarget bool) map[string]any {
+	return buildHooksWithSession(nil, hooks, keepTarget)
+}
+
+func buildHooksWithSession(sess *emit.Session, hooks []spec.Entry, keepTarget bool) map[string]any {
 	byEvent := map[string][]map[string]any{}
 	commands := 0
 	for _, h := range hooks {
@@ -357,7 +364,7 @@ func buildHooks(hooks []spec.Entry, keepTarget bool) map[string]any {
 		// args without `'`.
 		args := emit.StringSlice(h.Meta["args"])
 		for _, cmd := range cmds {
-			command := emit.PortableHookCommand(h, target, emit.ExecFormCommand(emit.RewriteHookPath(cmd, target, h.Meta), args), rewriteHookPath)
+			command := emit.PortableHookCommand(h, target, emit.ExecFormCommand(sess.RewriteHookPath(cmd, target, h.Meta), args), rewriteHookPath)
 			entry := map[string]any{"command": command}
 			if matcher != "" {
 				entry["matcher"] = matcher

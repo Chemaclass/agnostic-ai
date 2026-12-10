@@ -18,6 +18,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 type packCheckFinding struct {
@@ -81,7 +82,7 @@ func newPacksCheckCmd() *cobra.Command {
 				if err := writeIndentedJSON(cmd, report); err != nil {
 					return err
 				}
-			} else if outputFor(cmd).verbosity >= levelDefault || report.errorCount() > 0 {
+			} else if outputFor(cmd).Verbosity >= levelDefault || report.errorCount() > 0 {
 				printPackCheck(cmd.OutOrStdout(), report)
 			}
 			if n := report.errorCount(); n > 0 {
@@ -190,7 +191,7 @@ func checkPackFilesAreReadable(folder string) error {
 		if relErr != nil {
 			rel = path
 		}
-		return fmt.Errorf("%s %w, so the pack cannot be read", printableArg(filepath.ToSlash(rel)), err)
+		return fmt.Errorf("%s %w, so the pack cannot be read", term.Printable(filepath.ToSlash(rel)), err)
 	})
 }
 
@@ -266,7 +267,7 @@ func renderPackCheck(pack spec.Bundle, missing []spec.MCPCommandCandidateIssue, 
 			case !slices.Contains(a.Capabilities(), entry.Kind):
 				item.Reason = fmt.Sprintf("%s has no native %s support", target, entry.Kind)
 			default:
-				files, notes, omitted, err := captureEntry(a, cfg, target, entry)
+				files, notes, omitted, err := captureEntry(a, cfg, pack, target, entry, projectLedger{})
 				switch {
 				case err != nil:
 					item.Reason = show("cannot render: " + err.Error())

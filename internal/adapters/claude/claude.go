@@ -63,7 +63,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-var hookPaths = emit.DeclareHookPaths(target, emit.HookPaths{ProjectRootVariable: "CLAUDE_PROJECT_DIR"})
+var hookPaths = emit.HookPaths{
+	ProjectRootVariable: "CLAUDE_PROJECT_DIR",
+	CommandForm:         emit.HookCommandForm{CommandsOnly: true},
+}
 
 func (Adapter) HookPaths() emit.HookPaths { return hookPaths }
 
@@ -235,7 +238,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 func (*Adapter) RendersSpecFile(e spec.Entry, _ *config.Config, asset string) bool {
 	if e.Kind == spec.KindSettings {
 		settings := []spec.Entry{e}
-		return len(buildSpecSettings(settings)) > 0 || len(emit.SettingsCustomKeys(settings, target)) > 0
+		return len(buildSpecSettings(settings, emit.DiscardNotes)) > 0 || len(emit.SettingsCustomKeys(settings, target)) > 0
 	}
 	return asset == "" || !claudeSkillSkipFor(e)(asset)
 }
@@ -332,7 +335,7 @@ func writeSettings(sess *emit.Session, hooks, settings, mcps []spec.Entry, dir s
 	if policy.active && (sess.IsUnmanaged(path) || sess.IsUnmanaged(policy.path)) {
 		return fmt.Errorf("claude: MCP rejection settings and ownership state must both be managed: %s", path)
 	}
-	overlay, overlayOK, err := loadSettingsOverlay()
+	overlay, overlayOK, err := loadSettingsOverlay(sess)
 	if err != nil {
 		return err
 	}
@@ -446,14 +449,14 @@ func writeSettings(sess *emit.Session, hooks, settings, mcps []spec.Entry, dir s
 	case overlay == nil:
 		// Merging into the file on disk: keep the hook entries sync did
 		// not write, and claim only its own (#1858).
-		hookClaims, err := mergeHooksInto(doc, path, hooks, sess.Notes())
+		hookClaims, err := mergeHooksInto(sess, doc, path, hooks)
 		if err != nil {
 			return err
 		}
 		claimed = append(claimed, hookClaims...)
 	case hasHooks:
-		order := loadCapturedHookOrder()
-		if err := doc.SetAt(order.Index(doc.Keys()), "hooks", hookSettingsJSONWithOrder(hooks, order.Events, sess.Notes())); err != nil {
+		order := loadCapturedHookOrderWithSession(sess)
+		if err := doc.SetAt(order.Index(doc.Keys()), "hooks", hookSettingsJSONWithOrder(sess, hooks, order.Events, sess.Notes())); err != nil {
 			return fmt.Errorf("claude settings: marshal hooks: %w", err)
 		}
 	default:
@@ -479,7 +482,7 @@ func writeSettings(sess *emit.Session, hooks, settings, mcps []spec.Entry, dir s
 	if err != nil {
 		return err
 	}
-	indent := detectSettingsIndent(path)
+	indent := detectSettingsIndent(sess, path)
 	if overlay != nil {
 		raw, err := emit.MarshalJSONIndentWith(doc, indent)
 		if err != nil {
@@ -645,7 +648,7 @@ func mergeCustomKey(doc *emit.OrderedJSON, key string, value any) any {
 // has a discoverable indent, in which case MarshalJSONIndentWith uses
 // its 2-space default. Lets a user with a 4-space settings.json keep
 // 4-space indent across a round-trip.
-func detectSettingsIndent(settingsPath string) string {
+func detectSettingsIndent(sess *emit.Session, settingsPath string) string {
 	candidates := []string{
 		settingsOverlayPath,
 		settingsPath,
@@ -653,7 +656,7 @@ func detectSettingsIndent(settingsPath string) string {
 	for _, p := range candidates {
 		read := os.ReadFile
 		if p == settingsOverlayPath {
-			read = emit.ReadOverlay
+			read = sess.ReadOverlay
 		}
 		data, err := read(p)
 		if err != nil {
@@ -672,7 +675,11 @@ func detectSettingsIndent(settingsPath string) string {
 // the caller then appends `hooks` and falls back to canonical lifecycle
 // order.
 func loadCapturedHookOrder() claudehooks.Order {
-	data, err := emit.ReadOverlay(hookEventsOverlayPath)
+	return loadCapturedHookOrderWithSession(nil)
+}
+
+func loadCapturedHookOrderWithSession(sess *emit.Session) claudehooks.Order {
+	data, err := sess.ReadOverlay(hookEventsOverlayPath)
 	if err != nil {
 		return claudehooks.Order{}
 	}
@@ -764,8 +771,8 @@ func orderedConfigKeys(m map[string]any) []string {
 // error. Dry-run and capture read it too: it is a project-source input
 // under `.agnostic-ai/`, not a previously emitted output, so skipping it
 // would make previews and `sync --check` diverge from a real sync.
-func loadSettingsOverlay() (*emit.OrderedJSON, bool, error) {
-	data, err := emit.ReadOverlay(settingsOverlayPath)
+func loadSettingsOverlay(sess *emit.Session) (*emit.OrderedJSON, bool, error) {
+	data, err := sess.ReadOverlay(settingsOverlayPath)
 	if emit.IsAbsent(err) {
 		return nil, false, nil
 	}
@@ -802,7 +809,7 @@ func writeRules(sess *emit.Session, rules []spec.Entry, cfg *config.Config, dryR
 			body += "\n\n"
 			sb.WriteString("## " + r.Name + "\n\n" + emit.BodySourceComment(r.Path, body, shift) + body)
 		}
-		content, err := emit.AppendLegacyEntryPointLocal(cfg, target, sb.String())
+		content, err := sess.AppendLegacyEntryPointLocal(cfg, target, sb.String())
 		if err != nil {
 			return err
 		}
@@ -896,8 +903,7 @@ func ruleMetaWithPaths(meta map[string]any, keys []string) (map[string]any, []st
 // preferred come first in that order; the remainder follow canonical
 // lifecycle order; new events not in either land at the tail in
 // first-seen order.
-func hookSettingsJSONWithOrder(hooks []spec.Entry, preferred []string, collectors ...*emit.Notes) *emit.OrderedJSON {
-	notes := emit.FirstNotes(collectors)
+func hookSettingsJSONWithOrder(sess *emit.Session, hooks []spec.Entry, preferred []string, notes *emit.Notes) *emit.OrderedJSON {
 	var groups emit.HookGroups[string, claudehooks.CommandEntry]
 	onceNoOp := 0
 	var emittedHooks []spec.Entry
@@ -907,7 +913,7 @@ func hookSettingsJSONWithOrder(hooks []spec.Entry, preferred []string, collector
 		if event == "" {
 			continue
 		}
-		handlers := hookHandlers(h, notes)
+		handlers := hookHandlersWithSession(sess, h, notes)
 		if len(handlers) == 0 {
 			continue
 		}
@@ -1015,12 +1021,12 @@ const userMCPDisabledReason = "a disabled server is left out of ~/.claude.json, 
 // mergeHooksInto sets doc's `hooks` to the entries on disk sync did not
 // write plus the ones hooks plan, per event, and returns the claims on
 // sync's own entries. A new event lands in the captured import order.
-func mergeHooksInto(doc *emit.OrderedJSON, path string, hooks []spec.Entry, collectors ...*emit.Notes) ([]emit.MergedKey, error) {
-	notes := emit.FirstNotes(collectors)
-	order := loadCapturedHookOrder()
+func mergeHooksInto(sess *emit.Session, doc *emit.OrderedJSON, path string, hooks []spec.Entry) ([]emit.MergedKey, error) {
+	notes := sess.Notes()
+	order := loadCapturedHookOrderWithSession(sess)
 	var planned map[string][]any
 	var plannedOrder []string
-	if rendered := hookSettingsJSONWithOrder(hooks, order.Events, notes); rendered != nil {
+	if rendered := hookSettingsJSONWithOrder(sess, hooks, order.Events, notes); rendered != nil {
 		raw, err := emit.MarshalJSONCompact(rendered)
 		if err != nil {
 			return nil, fmt.Errorf("claude settings: marshal hooks: %w", err)
@@ -1039,7 +1045,7 @@ func mergeHooksInto(doc *emit.OrderedJSON, path string, hooks []spec.Entry, coll
 			return nil, nil
 		}
 	}
-	merged, claims := emit.MergeOwnedLists(path, []string{"hooks"}, onDisk, planned)
+	merged, claims := sess.MergeOwnedLists(path, []string{"hooks"}, onDisk, planned)
 	if len(merged) == 0 {
 		doc.Delete("hooks")
 		return nil, nil

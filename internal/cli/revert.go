@@ -14,6 +14,8 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -69,7 +71,7 @@ func newRevertCmd() *cobra.Command {
 			if err := refuseUserSource(".", userHomeSpecsRemedy); err != nil {
 				return err
 			}
-			cfg, b, err := loadProject(".", outputFor(cmd))
+			cfg, b, err := loadProjectFor(cmd, ".")
 			if err != nil {
 				return err
 			}
@@ -124,7 +126,7 @@ func newRevertCmd() *cobra.Command {
 			if jsonOut {
 				return runRevertJSON(cmd, cfg, b, opts)
 			}
-			records, failures := collectRevert(cfg, b, opts, outputFor(cmd).notes)
+			records, failures := collectRevert(cfg, b, opts, outputFor(cmd).Notes)
 			stopped := slices.ContainsFunc(failures, func(f revertFailure) bool { return !isLinkRefusal(f.err) })
 			printRevert(append(slices.Clone(effective), revertEntryPoints, revertRemovedOutputs), records, dryRun, stopped, outputFor(cmd))
 			errList := make([]error, len(failures))
@@ -182,7 +184,7 @@ type revertRecord struct {
 }
 
 func isLinkRefusal(err error) bool {
-	_, ok := errors.AsType[*config.LinkRefusal](err)
+	_, ok := errors.AsType[*projectfs.LinkRefusal](err)
 	return ok
 }
 
@@ -227,7 +229,7 @@ func collectRevert(cfg *config.Config, b spec.Bundle, opts revertOptions, notes 
 		return true
 	}
 
-	sess := adapters.NewSession(notes)
+	sess := newProjectSession(notes)
 	for _, t := range opts.targets {
 		inTarget := func(err error) error { return adapters.TargetError(t, err) }
 		adapter, err := adapters.Resolve(t)
@@ -341,12 +343,12 @@ func printRevert(groups []string, records []revertRecord, dryRun, stopped bool, 
 				tally.add(rec.action)
 			}
 		}
-		if tally == (revertTally{}) && (out.verbosity < levelVerbose || len(files) == 0) {
+		if tally == (revertTally{}) && (out.Verbosity < levelVerbose || len(files) == 0) {
 			continue
 		}
-		out.summaryf("\U00002190 revert %s\n", g)
+		out.Summaryf("\U00002190 revert %s\n", g)
 		for _, line := range files {
-			out.verbosef("%s", line)
+			out.Verbosef("%s", line)
 		}
 		tally.report(dryRun, out)
 		total.restored += tally.restored
@@ -356,10 +358,10 @@ func printRevert(groups []string, records []revertRecord, dryRun, stopped bool, 
 	}
 	if stopped {
 		// The walk ended at the error, so the counts cover only part of it.
-		out.summaryf("%s\n", total.stoppedLine())
+		out.Summaryf("%s\n", total.stoppedLine())
 		return
 	}
-	out.summaryf("%s\n", total.closingLine(dryRun))
+	out.Summaryf("%s\n", total.closingLine(dryRun))
 }
 
 // stoppedLine closes a revert that an error ended early.
@@ -480,8 +482,8 @@ func resolveRaw(path string) string {
 
 // underOrAt reports whether path is root or lies under it.
 func underOrAt(root, path string) bool {
-	rel, err := filepath.Rel(root, path)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	_, below := filealias.PathBelow(root, path)
+	return below
 }
 
 // generatedEntryPoints is entryPointPaths without the note, which sync
@@ -551,16 +553,16 @@ func (t revertTally) report(dryRun bool, outputs ...runOutput) {
 		verb = "would be "
 	}
 	if t.restored > 0 {
-		out.summaryf("    %d file%s %srestored from .bak\n", t.restored, plural(t.restored), verb)
+		out.Summaryf("    %d file%s %srestored from .bak\n", t.restored, plural(t.restored), verb)
 	}
 	if t.removed > 0 {
-		out.summaryf("    %d file%s %sremoved\n", t.removed, plural(t.removed), verb)
+		out.Summaryf("    %d file%s %sremoved\n", t.removed, plural(t.removed), verb)
 	}
 	if t.preserved > 0 {
-		out.summaryf("    %d file%s preserved (no .bak; pass --force to delete)\n", t.preserved, plural(t.preserved))
+		out.Summaryf("    %d file%s preserved (no .bak; pass --force to delete)\n", t.preserved, plural(t.preserved))
 	}
 	if t.kept > 0 {
-		out.summaryf("    %d file%s kept in the source tree\n", t.kept, plural(t.kept))
+		out.Summaryf("    %d file%s kept in the source tree\n", t.kept, plural(t.kept))
 	}
 }
 
@@ -597,17 +599,17 @@ func revertOne(path string, dryRun, force bool) (string, error) {
 	var data []byte
 	_, err := os.Lstat(bak)
 	if !errors.Is(err, fs.ErrNotExist) {
-		if err := config.CheckProjectLinks(".", bak, "read", false); err != nil {
+		if err := projectfs.CheckProjectLinks(".", bak, "read", false); err != nil {
 			return "", err
 		}
 		if info, err := os.Stat(bak); err == nil && !info.Mode().IsRegular() {
-			return "", config.Refuse("refusing to read %s: it is not a regular file", bak)
+			return "", projectfs.Refuse("refusing to read %s: it is not a regular file", bak)
 		}
 		data, err = os.ReadFile(bak)
 	}
 	switch {
 	case err == nil:
-		if err := config.CheckProjectLinks(".", path, "restore", false); err != nil {
+		if err := projectfs.CheckProjectLinks(".", path, "restore", false); err != nil {
 			return "", err
 		}
 		if dryRun {
@@ -652,7 +654,7 @@ func revertOne(path string, dryRun, force bool) (string, error) {
 		return "preserve", nil
 	}
 
-	if err := config.CheckProjectLinks(".", path, "remove", true); err != nil {
+	if err := projectfs.CheckProjectLinks(".", path, "remove", true); err != nil {
 		return "", err
 	}
 	if dryRun {
@@ -674,7 +676,7 @@ func revertOne(path string, dryRun, force bool) (string, error) {
 // file restored, removed, preserved, or skipped per target.
 func runRevertJSON(cmd *cobra.Command, cfg *config.Config, b spec.Bundle, opts revertOptions) error {
 	opts.keepGoing = true
-	records, failures := collectRevert(cfg, b, opts, outputFor(cmd).notes)
+	records, failures := collectRevert(cfg, b, opts, outputFor(cmd).Notes)
 
 	out := jsonOutput{Version: "1", Command: "revert", DryRun: opts.dryRun}
 	for _, rec := range records {
@@ -730,7 +732,7 @@ func missingRecordedBackups(cfg *config.Config) []string {
 		}
 		p := strings.TrimSuffix(bak, ".bak")
 		clean := filepath.Clean(p)
-		if clean == "." || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) || cfg.IsUnmanaged(p) || underSymlinkedDir(p) {
+		if clean == "." || !filealias.RelativePathBelow(clean) || cfg.IsUnmanaged(p) || underSymlinkedDir(p) {
 			continue
 		}
 		if _, err := os.Lstat(p); !errors.Is(err, fs.ErrNotExist) {

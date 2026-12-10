@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // scopedRulesDirs returns every project sub-directory under root
@@ -29,14 +30,14 @@ import (
 // `node_modules`/`vendor` list plus any hidden directory), so a
 // legitimate scope that happened to share one of those names, or that
 // sat inside one, never imported back (#1114, #1123).
-func scopedRulesDirs(root, rulesDir string, ownOutputSubtrees map[string]bool, src config.Sources) ([]string, error) {
+func (im importer) scopedRulesDirs(root, rulesDir string, ownOutputSubtrees map[string]bool, src config.Sources) ([]string, error) {
 	skipDirs := map[string]bool{".git": true}
 	for k := range ownOutputSubtrees {
 		skipDirs[k] = true
 	}
 	for _, p := range []string{src.Agents, src.Skills, src.Rules, src.Hooks, src.MCPs} {
 		if p != "" {
-			skipDirs[importSourceRelativePath(root, p)] = true
+			skipDirs[im.importSourceRelativePath(root, p)] = true
 		}
 	}
 	tree := importTreeFor(root)
@@ -68,7 +69,7 @@ func scopedRulesDirs(root, rulesDir string, ownOutputSubtrees map[string]bool, s
 			// by the time this ran, so import completed with source
 			// specs only partly reconstructed (#1124 review). Warn
 			// and skip past the one directory instead.
-			importRunOutput().summaryf("  ! skipping unreadable %s while scanning for scoped rules: %v\n", path, walkErr)
+			im.output().Summaryf("  ! skipping unreadable %s while scanning for scoped rules: %v\n", path, walkErr)
 			if d != nil && d.IsDir() {
 				return fs.SkipDir
 			}
@@ -125,7 +126,7 @@ func scopedRulesDirs(root, rulesDir string, ownOutputSubtrees map[string]bool, s
 // import's own walk still surfaces that case as an ordinary import
 // error, just not necessarily before another destination has already
 // been written.
-func preflightRulesDirs(root, rulesDir string, scopes []string) error {
+func (im importer) preflightRulesDirs(root, rulesDir string, scopes []string) error {
 	dirs := make([]string, 0, len(scopes)+1)
 	dirs = append(dirs, rulesDir)
 	for _, scope := range scopes {
@@ -145,8 +146,8 @@ func preflightRulesDirs(root, rulesDir string, scopes []string) error {
 				continue
 			}
 			p := filepath.Join(full, entry.Name())
-			if _, err := readRegular(p); config.NamesFile(err) {
-				return config.ReadError(p, err)
+			if _, err := im.readRegular(p); projectfs.NamesFile(err) {
+				return projectfs.ReadError(p, err)
 			} else if err != nil {
 				return fmt.Errorf("preflight %s: %w", p, err)
 			}

@@ -6,52 +6,31 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sync"
 )
 
-var guard struct {
-	mu   sync.Mutex
+// A Writer can restrict file mutations to one directory. Its zero value
+// uses the ordinary file operations without a preview boundary.
+type Writer struct {
 	root string
 }
 
-// GuardWritesOutside makes every write of this package, and every change
-// a caller checks with CheckGuarded, fail when it lands outside root once
-// links are followed, until restore runs. A preview that runs the real
-// command in a temporary copy sets it with the copy's temporary folder,
-// so a link the copy holds to a real folder never takes a write out.
-func GuardWritesOutside(root string) (restore func()) {
+// NewWriter restricts mutations to root and the paths it contains.
+func NewWriter(root string) Writer {
 	if abs, err := filepath.Abs(root); err == nil {
 		root = ResolveExisting(abs)
 	}
-	guard.mu.Lock()
-	prev := guard.root
-	guard.root = root
-	guard.mu.Unlock()
-	return func() {
-		guard.mu.Lock()
-		guard.root = prev
-		guard.mu.Unlock()
-	}
+	return Writer{root: root}
 }
 
-// GuardedRoot returns the root GuardWritesOutside holds, empty when none.
-func GuardedRoot() string {
-	guard.mu.Lock()
-	defer guard.mu.Unlock()
-	return guard.root
-}
-
-// CheckGuarded refuses a change at path that lands outside the root
-// GuardWritesOutside holds. follow tells whether the change follows a
-// link at path, as a write does, or changes the entry itself, as a
-// remove, a chmod of a link or a new link does.
-func CheckGuarded(path string, follow bool) error {
-	root := GuardedRoot()
-	if root == "" {
+// CheckGuarded refuses a change at path that lands outside the writer's
+// root. follow tells whether to resolve a link at path or change that
+// directory entry itself.
+func (w Writer) CheckGuarded(path string, follow bool) error {
+	if w.root == "" {
 		return nil
 	}
-	if target, outside := LeadsOutside(root, path, follow); outside {
-		return fmt.Errorf("refusing to write %s: it leads to %s, outside the preview copy %s", path, target, root)
+	if target, outside := LeadsOutside(w.root, path, follow); outside {
+		return fmt.Errorf("refusing to write %s: it leads to %s, outside the preview copy %s", path, target, w.root)
 	}
 	return nil
 }
@@ -111,7 +90,11 @@ func resolveExistingHops(path string, hops int) string {
 
 // MkdirAll is os.MkdirAll that CheckGuarded allows first.
 func MkdirAll(dir string, perm fs.FileMode) error {
-	if err := CheckGuarded(dir, true); err != nil {
+	return (Writer{}).MkdirAll(dir, perm)
+}
+
+func (w Writer) MkdirAll(dir string, perm fs.FileMode) error {
+	if err := w.CheckGuarded(dir, true); err != nil {
 		return err
 	}
 	return os.MkdirAll(dir, perm)
@@ -120,7 +103,11 @@ func MkdirAll(dir string, perm fs.FileMode) error {
 // Remove is os.Remove that CheckGuarded allows first. A link at path is
 // removed, not followed.
 func Remove(path string) error {
-	if err := CheckGuarded(path, false); err != nil {
+	return (Writer{}).Remove(path)
+}
+
+func (w Writer) Remove(path string) error {
+	if err := w.CheckGuarded(path, false); err != nil {
 		return err
 	}
 	return os.Remove(path)
@@ -128,7 +115,11 @@ func Remove(path string) error {
 
 // RemoveAll is os.RemoveAll that CheckGuarded allows first.
 func RemoveAll(path string) error {
-	if err := CheckGuarded(path, false); err != nil {
+	return (Writer{}).RemoveAll(path)
+}
+
+func (w Writer) RemoveAll(path string) error {
+	if err := w.CheckGuarded(path, false); err != nil {
 		return err
 	}
 	return os.RemoveAll(path)

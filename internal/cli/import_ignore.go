@@ -55,7 +55,7 @@ var fallbackIgnoreFiles = map[string][]string{
 // The imported spec targets the tool it came from: an ignore file
 // describes that tool's indexing, and an unscoped spec made every sync
 // report it as unsupported by the other configured targets (#1274).
-func importIgnoreFile(root, target string, src config.Sources) (int, error) {
+func (im importer) importIgnoreFile(root, target string, src config.Sources) (int, error) {
 	name, ok := ignoreFileByTarget[target]
 	if !ok || src.Ignore == "" {
 		return 0, nil
@@ -66,7 +66,7 @@ func importIgnoreFile(root, target string, src config.Sources) (int, error) {
 	)
 	for _, candidate := range append([]string{name}, fallbackIgnoreFiles[target]...) {
 		path := filepath.Join(root, filepath.FromSlash(candidate))
-		data, err = readRegular(path)
+		data, err = im.readRegular(path)
 		if err == nil {
 			name = candidate
 			break
@@ -87,13 +87,13 @@ func importIgnoreFile(root, target string, src config.Sources) (int, error) {
 	if strings.Trim(body, " \n") == "" {
 		return 0, nil
 	}
-	if err := importMkdirAll(importSourcePath(root, src.Ignore), 0o755); err != nil {
+	if err := im.importMkdirAll(im.importSourcePath(root, src.Ignore)); err != nil {
 		return 0, fmt.Errorf("mkdir %s: %w", src.Ignore, err)
 	}
-	out := filepath.Join(importSourcePath(root, src.Ignore), target+".md")
+	out := filepath.Join(im.importSourcePath(root, src.Ignore), target+".md")
 	fence := ignoreSpecFence(body)
 	specFile := fmt.Sprintf("---\nname: %s\ndescription: Imported from %s.\ntarget: %s\n---\n\n%sgitignore\n%s\n%s\n", target, name, target, fence, body, fence)
-	if err := importWriteFile(out, []byte(specFile), 0o644); err != nil {
+	if err := im.importWriteFile(out, []byte(specFile), 0o644); err != nil {
 		return 0, fmt.Errorf("write %s: %w", out, err)
 	}
 	return 1, nil

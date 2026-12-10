@@ -48,8 +48,7 @@ var hookIfEvents = map[string]bool{
 
 // NoteHookEventNoOps reports hooks on a known event that cannot run
 // their handler type or `if` filter. The hook is still written.
-func NoteHookEventNoOps(hooks []spec.Entry, collectors ...*emit.Notes) {
-	notes := emit.FirstNotes(collectors)
+func NoteHookEventNoOps(hooks []spec.Entry, notes *emit.Notes) {
 	var prompt, skillPrompt, http, mcpTool, ifs int
 	for _, h := range hooks {
 		event, _ := h.Meta["event"].(string)

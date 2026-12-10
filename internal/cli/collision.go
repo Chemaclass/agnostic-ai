@@ -41,7 +41,7 @@ import (
 // overrides diverge), which would otherwise cause silent last-writer-wins
 // and perpetual drift in `sync --check`.
 func detectCollisions(cfg *config.Config, b spec.Bundle, targets []string) (winners map[string]string, err error) {
-	renders := newTargetRenders(cfg, b)
+	renders := newTargetRenders(cfg, b, adapters.DiscardNotes)
 	found, err := findRenderedCollisions(renders, cfg, targets, ".", readStateFile(".").Backups)
 	if err == nil {
 		found.notePlannedReaders(renders, cfg, targets)
@@ -78,20 +78,20 @@ type renderedCollisions struct {
 
 func (found renderedCollisions) notePlannedReaders(renders *targetRenders, cfg *config.Config, targets []string) {
 	files := runWrittenFiles(targets, found.runFiles, found.written, found.winners)
-	noteRunReaders(renders.sess.Notes(), cfg.WithAdditionalTargets(targets...), renders.b, targets, files)
+	noteRunReaders(renders.sess, cfg.WithAdditionalTargets(targets...), renders.b, targets, files)
 }
 
 func findRenderedCollisions(renders *targetRenders, cfg *config.Config, targets []string, root string, backups map[string]string) (found renderedCollisions, err error) {
 	b := renders.b
 	notes := renders.sess.Notes()
 	cfg = cfg.WithAdditionalTargets(targets...)
-	if err := adapters.ValidateScopedRules(cfg, b, targets); err != nil {
+	if err := adapters.ValidateScopedRulesWithAccess(cfg, b, targets, projectLedger{}, renders.sess.ProjectFileAccess()); err != nil {
 		return found, err
 	}
 	readers := append(append([]string(nil), cfg.Targets...), targets...)
 	// Every reader's instructions file is rendered to find collisions, but
 	// only the run's own files, rendered below, report their notes.
-	entryFiles, err := renderEntryPointFiles(cfg, b, readers, "", adapters.DiscardNotes)
+	entryFiles, err := renderEntryPointFilesWithSession(renders.sess, cfg, b, readers, "", adapters.DiscardNotes)
 	if err != nil {
 		return found, err
 	}
@@ -148,7 +148,7 @@ func findRenderedCollisions(renders *targetRenders, cfg *config.Config, targets 
 			written[f.Path][t] = f.Content
 		}
 	}
-	runFiles, err := renderEntryPointFiles(cfg, b, targets, "", notes)
+	runFiles, err := renderEntryPointFilesWithSession(renders.sess, cfg, b, targets, "", notes)
 	if err != nil {
 		return found, err
 	}
@@ -175,7 +175,7 @@ func findRenderedCollisions(renders *targetRenders, cfg *config.Config, targets 
 	// Only a file the run renders or a run target's adapter writes counts:
 	// a configured path the target leaves empty, such as a rules-file with
 	// no rules, is not written.
-	replaced, err := replacedRulesFileWinners(notes, cfg, b, shared, func(path string) bool {
+	replaced, err := replacedRulesFileWinners(renders.sess, cfg, b, shared, func(path string) bool {
 		if slices.ContainsFunc(runFiles, func(f entryPointFile) bool { return samePath(f.Path, path) }) {
 			return true
 		}
@@ -346,7 +346,7 @@ func collisionPolicyRank(policy string) int {
 // alone leaves the file as the full run wrote it, and a later sync finds
 // no change there and no hand edit to back up. Only those readers are
 // rendered, so another target's instructions file cannot stop the run.
-func replacedRulesFileWinners(notes *adapters.Notes, cfg *config.Config, b spec.Bundle, shared []sharedRulesFile, runWrites func(path string) bool) (map[string]string, error) {
+func replacedRulesFileWinners(sess *adapters.Session, cfg *config.Config, b spec.Bundle, shared []sharedRulesFile, runWrites func(path string) bool) (map[string]string, error) {
 	var out map[string]string
 	var body *string
 	for _, s := range shared {
@@ -354,7 +354,7 @@ func replacedRulesFileWinners(notes *adapters.Notes, cfg *config.Config, b spec.
 			continue
 		}
 		if body == nil {
-			resolved, err := previewAgnosticBody()
+			resolved, err := previewAgnosticBodyWithAccess(sess.ProjectFileAccess())
 			if err != nil {
 				return nil, err
 			}
@@ -363,14 +363,14 @@ func replacedRulesFileWinners(notes *adapters.Notes, cfg *config.Config, b spec.
 		// The render also covers the owner's own instructions file, so it
 		// keeps no notes. Only s.path's notes count, and only when the run
 		// writes it: its readers alone render that one file again for them.
-		files, err := renderEntryPointFiles(cfg, b, append(slices.Clone(s.readers), s.owner), *body, adapters.DiscardNotes)
+		files, err := renderEntryPointFilesWithSession(sess, cfg, b, append(slices.Clone(s.readers), s.owner), *body, adapters.DiscardNotes)
 		if err != nil {
 			return nil, err
 		}
 		if runWrites(s.path) && len(s.readers) > 0 {
 			// The render above already succeeded with these inputs, so an
 			// error here adds nothing.
-			_, _ = renderEntryPointFiles(cfg, b, slices.Clone(s.readers), *body, notes)
+			_, _ = renderEntryPointFilesWithSession(sess, cfg, b, slices.Clone(s.readers), *body, sess.Notes())
 		}
 		for _, f := range files {
 			if samePath(f.Path, s.path) {

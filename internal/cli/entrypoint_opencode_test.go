@@ -56,7 +56,7 @@ func TestWriteAgnosticEntryPoints_OpencodeSharesOneAgentsMDWithCodex(t *testing.
 
 	b := opencodeRuleBundle()
 	cfg := &config.Config{Targets: []string{"opencode", "codex"}}
-	files, err := renderEntryPointFiles(cfg, b, cfg.Targets, "# Pointer body\n")
+	files, err := renderEntryPointFiles(cfg, b, cfg.Targets, "# Pointer body\n", adapters.DiscardNotes)
 	if err != nil {
 		t.Fatal(err)
 	}

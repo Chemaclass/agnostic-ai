@@ -2,7 +2,6 @@ package cli
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,117 +9,13 @@ import (
 	"slices"
 
 	"go.yaml.in/yaml/v3"
-)
 
-type editFileSnapshot struct {
-	data []byte
-	info os.FileInfo
-}
+	"github.com/chemaclass/agnostic-ai/internal/filetxn"
+)
 
 type editBaseline struct {
 	original, last []byte
 	existed        bool
-}
-
-func snapshotEditFile(path string) (editFileSnapshot, error) {
-	info, err := os.Lstat(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return editFileSnapshot{}, nil
-	}
-	if err != nil {
-		return editFileSnapshot{}, fmt.Errorf("%s: %w", path, err)
-	}
-	if !info.Mode().IsRegular() {
-		return editFileSnapshot{}, fmt.Errorf("%s: is not a regular file", path)
-	}
-	data, err := readRegular(path)
-	if err != nil {
-		return editFileSnapshot{}, fmt.Errorf("%s: %w", path, err)
-	}
-	after, err := os.Lstat(path)
-	if err != nil {
-		return editFileSnapshot{}, fmt.Errorf("%s: reread metadata: %w", path, err)
-	}
-	if !os.SameFile(info, after) || info.Size() != after.Size() || !info.ModTime().Equal(after.ModTime()) {
-		return editFileSnapshot{}, fmt.Errorf("%s: changed while reading", path)
-	}
-	return editFileSnapshot{data: data, info: after}, nil
-}
-
-func (s editFileSnapshot) check(path string) error {
-	now, err := snapshotEditFile(path)
-	if err != nil {
-		return err
-	}
-	same := s.info == nil && now.info == nil
-	if s.info != nil && now.info != nil {
-		same = os.SameFile(s.info, now.info) && s.info.Mode() == now.info.Mode() && s.info.ModTime().Equal(now.info.ModTime()) && bytes.Equal(s.data, now.data)
-	}
-	if !same {
-		return fmt.Errorf("%s: changed since it was read; keeping the current file", path)
-	}
-	return nil
-}
-
-func (s editFileSnapshot) replace(path string, data []byte, modes ...os.FileMode) (editFileSnapshot, error) {
-	return s.replaceGuarded(path, data, nil, modes...)
-}
-
-func (s editFileSnapshot) replaceGuarded(path string, data []byte, guard func() error, modes ...os.FileMode) (editFileSnapshot, error) {
-	if err := s.check(path); err != nil {
-		return editFileSnapshot{}, err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return editFileSnapshot{}, fmt.Errorf("%s: %w", path, err)
-	}
-	f, err := os.CreateTemp(filepath.Dir(path), ".agnostic-ai-edit-*")
-	if err != nil {
-		return editFileSnapshot{}, fmt.Errorf("%s: %w", path, err)
-	}
-	defer func() { _ = os.Remove(f.Name()) }()
-	mode := os.FileMode(0o600)
-	if s.info != nil {
-		mode = s.info.Mode().Perm()
-	}
-	if len(modes) > 0 {
-		mode = modes[0]
-	}
-	if err := f.Chmod(mode); err != nil {
-		_ = f.Close()
-		return editFileSnapshot{}, fmt.Errorf("%s: %w", path, err)
-	}
-	if _, err := f.Write(data); err != nil {
-		_ = f.Close()
-		return editFileSnapshot{}, fmt.Errorf("%s: %w", path, err)
-	}
-	identity, err := f.Stat()
-	if err != nil {
-		_ = f.Close()
-		return editFileSnapshot{}, fmt.Errorf("%s: inspect pending edit identity: %w", path, err)
-	}
-	if err := f.Close(); err != nil {
-		return editFileSnapshot{}, fmt.Errorf("%s: %w", path, err)
-	}
-	info, err := os.Lstat(f.Name())
-	if err != nil {
-		return editFileSnapshot{}, fmt.Errorf("%s: inspect pending edit: %w", path, err)
-	}
-	// Windows Lstat resolves identity lazily, so compare while the temp path exists.
-	if !os.SameFile(identity, info) {
-		return editFileSnapshot{}, fmt.Errorf("%s: pending edit changed before replacement", path)
-	}
-	if err := s.check(path); err != nil {
-		return editFileSnapshot{}, err
-	}
-	if guard != nil {
-		if err := guard(); err != nil {
-			return editFileSnapshot{}, err
-		}
-	}
-	if err := os.Rename(f.Name(), path); err != nil {
-		return editFileSnapshot{}, fmt.Errorf("%s: %w", path, err)
-	}
-	return editFileSnapshot{data: slices.Clone(data), info: info}, nil
 }
 
 // sameEditValues compares two config or spec texts by value. Outside the
@@ -180,17 +75,17 @@ func (h *editHandler) applyValidatedWithPrepare(file string, edit func([]byte) (
 	if beforeErr != nil {
 		return nil, fmt.Errorf("%s: cannot validate configuration before the edit: %w", file, beforeErr)
 	}
-	original, err := snapshotEditFile(file)
+	original, err := filetxn.ReadSnapshot(file, readRegular)
 	if err != nil {
 		return nil, err
 	}
-	edited, err := edit(original.data)
+	edited, err := edit(original.Data())
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", file, err)
 	}
 	baseline, tracked := h.baselines[file]
-	if !tracked || !bytes.Equal(original.data, baseline.last) {
-		baseline = editBaseline{original: slices.Clone(original.data), existed: original.info != nil}
+	if !tracked || !bytes.Equal(original.Data(), baseline.last) {
+		baseline = editBaseline{original: slices.Clone(original.Data()), existed: original.Info() != nil}
 	}
 	_, localConfig := h.builtinsConfigFiles()
 	restoreBaseline := sameEditValues(baseline.original, edited, file != localConfig, h.defaultTargets())
@@ -208,7 +103,7 @@ func (h *editHandler) applyValidatedWithPrepare(file string, edit func([]byte) (
 	if err := checkSources(); err != nil {
 		return nil, err
 	}
-	if err := original.check(file); err != nil {
+	if err := original.Check(file, readRegular); err != nil {
 		return nil, err
 	}
 	var finish func(bool) error
@@ -222,7 +117,7 @@ func (h *editHandler) applyValidatedWithPrepare(file string, edit func([]byte) (
 		if finish == nil {
 			return err
 		}
-		if checkErr := original.check(file); checkErr != nil {
+		if checkErr := original.Check(file, readRegular); checkErr != nil {
 			_ = finish(false)
 			finish = nil
 			return fmt.Errorf("%w; %s: kept the Git exclusion because the local file changed: %w", err, file, checkErr)
@@ -239,24 +134,24 @@ func (h *editHandler) applyValidatedWithPrepare(file string, edit func([]byte) (
 			_ = finish(false)
 		}
 	}()
-	if bytes.Equal(original.data, edited) {
+	if bytes.Equal(original.Data(), edited) {
 		if err := checkSources(); err != nil {
 			return nil, rollback(err)
 		}
-		if err := original.check(file); err != nil {
+		if err := original.Check(file, readRegular); err != nil {
 			return nil, rollback(err)
 		}
 		return nil, nil
 	}
-	var written editFileSnapshot
+	var written filetxn.Snapshot
 	if (restoreBaseline && !baseline.existed) || len(edited) == 0 {
-		if err = original.check(file); err == nil {
+		if err = original.Check(file, readRegular); err == nil {
 			if err = checkSources(); err == nil {
 				err = os.Remove(file)
 			}
 		}
 	} else {
-		written, err = original.replaceGuarded(file, edited, checkSources)
+		written, err = original.ReplaceGuarded(file, readRegular, edited, checkSources)
 	}
 	if err != nil {
 		return nil, rollback(err)
@@ -272,7 +167,7 @@ func (h *editHandler) applyValidatedWithPrepare(file string, edit func([]byte) (
 		}
 	}
 	if len(added) == 0 {
-		if err := written.check(file); err != nil {
+		if err := written.Check(file, readRegular); err != nil {
 			return nil, err
 		}
 		if h.baselines == nil {
@@ -282,20 +177,20 @@ func (h *editHandler) applyValidatedWithPrepare(file string, edit func([]byte) (
 		h.baselines[file] = baseline
 		return nil, nil
 	}
-	if err := written.check(file); err != nil {
+	if err := written.Check(file, readRegular); err != nil {
 		return added, fmt.Errorf("the edit did not validate; could not restore the file: %w", err)
 	}
-	var restored editFileSnapshot
-	if original.info == nil {
+	var restored filetxn.Snapshot
+	if original.Info() == nil {
 		err = os.Remove(file)
 	} else {
-		restored, err = written.replace(file, original.data, original.info.Mode().Perm())
+		restored, err = written.Replace(file, readRegular, original.Data(), original.Info().Mode().Perm())
 	}
 	if err != nil {
 		return added, fmt.Errorf("the edit did not validate; could not restore the file: %w", err)
 	}
 	if finish != nil {
-		if err := restored.check(file); err != nil {
+		if err := restored.Check(file, readRegular); err != nil {
 			return added, fmt.Errorf("the edit did not validate; kept the Git exclusion because the restored file changed: %w", err)
 		}
 		finishErr := finish(true)

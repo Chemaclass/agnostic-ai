@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/applypatch"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
 // Action is what an edit did to one path.
@@ -173,12 +174,12 @@ func relative(root, base, path string) string {
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(base, path)
 	}
-	if rel, ok := within(root, path); ok {
+	if rel, ok := filealias.PathBelow(root, path); ok {
 		return rel
 	}
 	// The tool may name the project through a symlink the working
 	// directory resolves, such as macOS /var and /private/var.
-	if rel, ok := within(resolveExisting(root), resolveExisting(path)); ok {
+	if rel, ok := filealias.PathBelow(resolveExisting(root), resolveExisting(path)); ok {
 		return rel
 	}
 	return filepath.Clean(path)
@@ -197,14 +198,6 @@ func resolveExisting(path string) string {
 		}
 		rest = filepath.Join(filepath.Base(dir), rest)
 	}
-}
-
-func within(root, path string) (string, bool) {
-	rel, err := filepath.Rel(root, path)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", false
-	}
-	return rel, true
 }
 
 // toolPayload is the shape most targets share: the tool name, its

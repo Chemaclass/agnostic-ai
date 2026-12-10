@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 // LoadPlanned gives the verdict and the words Load gives once the
@@ -26,13 +28,13 @@ func TestLoadPlanned_GivesLoadsVerdict(t *testing.T) {
 			root := t.TempDir()
 			t.Chdir(root)
 			if local != "-" {
-				writeFile(t, filepath.Join(root, LocalOverrideFileName), local)
+				testutil.WriteFile(t, filepath.Join(root, LocalOverrideFileName), local)
 			}
 			_, planned := LoadPlanned(".", []byte(base))
 			if _, err := os.Stat(ConfigFileName); err == nil {
 				t.Fatalf("the check wrote %s", ConfigFileName)
 			}
-			writeFile(t, filepath.Join(root, ConfigFileName), base)
+			testutil.WriteFile(t, filepath.Join(root, ConfigFileName), base)
 			_, loaded := Load(".")
 			if (planned == nil) != (loaded == nil) || planned != nil && planned.Error() != loaded.Error() {
 				t.Fatalf("the check says %v, Load says %v", planned, loaded)

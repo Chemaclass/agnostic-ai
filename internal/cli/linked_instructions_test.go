@@ -9,6 +9,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -37,7 +38,7 @@ func relativeTo(t *testing.T, link, target string) string {
 
 func assertInstructionsRefused(t *testing.T, err error, root, file, target string) {
 	t.Helper()
-	if _, ok := errors.AsType[*config.LinkRefusal](err); !ok {
+	if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok {
 		t.Fatalf("want a link refusal, got %v", err)
 	}
 	for _, want := range []string{filepath.FromSlash(file), target} {
@@ -95,7 +96,7 @@ func TestSync_StopsOnAnInstructionsFileLinkedIntoAGitFolder(t *testing.T) {
 			testutil.SymlinkOrSkip(t, relativeTo(t, link, gitConfig), link)
 
 			err := runSync(t, "--gitignore=off")
-			if _, ok := errors.AsType[*config.LinkRefusal](err); !ok || !strings.Contains(err.Error(), "Git folder") {
+			if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok || !strings.Contains(err.Error(), "Git folder") {
 				t.Fatalf("want a refusal that names the Git folder, got %v", err)
 			}
 			for _, out := range []string{"AGENTS.md", "CLAUDE.md"} {
@@ -185,12 +186,12 @@ func TestInstructionsReaders_RefuseAFileLinkedOutOfTheProject(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if _, err := renderEntryPointFiles(cfg, spec.Bundle{}, cfg.Targets, body); file != adapters.AgnosticEntryPointPath {
+			if _, err := renderEntryPointFiles(cfg, spec.Bundle{}, cfg.Targets, body, adapters.DiscardNotes); file != adapters.AgnosticEntryPointPath {
 				assertInstructionsRefused(t, err, root, file, secret)
 			}
 			_, err = collectEntryPointDrift(cfg, spec.Bundle{}, cfg.Targets)
 			assertInstructionsRefused(t, err, root, file, secret)
-			if files := overviewEntryPoints(cfg, spec.Bundle{}); len(files) != 0 {
+			if files := overviewEntryPoints(cfg, spec.Bundle{}, adapters.DiscardNotes); len(files) != 0 {
 				t.Errorf("the overview rendered %d entry points from the link", len(files))
 			}
 			if held, err := heldInstructions(""); file != adapters.AgnosticEntryPointPath && (err == nil || held != "") {

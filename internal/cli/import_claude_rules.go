@@ -12,6 +12,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // importedNestedClaudeFile is a nested CLAUDE.md whose text a rule now
@@ -23,45 +24,46 @@ type importedNestedClaudeFile struct{ path, rule string }
 // copy). Without that directory, only a rules block sync wrote into the
 // root CLAUDE.md becomes rules, and each nested `<dir>/CLAUDE.md`
 // becomes one rule scoped to its directory.
-func importClaudeRules(root, dstDir string, src config.Sources, layout claudeLayout) (int, []importedNestedClaudeFile, error) {
+func (im importer) importClaudeRules(root, dstDir string, src config.Sources, layout claudeLayout) (int, []importedNestedClaudeFile, error) {
 	rulesDir := filepath.Join(root, layout.rules)
 	if dirExists(rulesDir) {
-		n, err := copyMarkdownTree(rulesDir, dstDir)
+		n, err := im.copyMarkdownTree(rulesDir, dstDir)
 		return n, nil, err
 	}
-	count, err := importRootClaudeRules(root, dstDir)
+	count, err := im.importRootClaudeRules(root, dstDir)
 	if err != nil {
 		return count, nil, err
 	}
-	nested, leftBehind, err := importNestedClaudeRules(root, dstDir, src)
+	nested, leftBehind, err := im.importNestedClaudeRules(root, dstDir, src)
 	return count + nested, leftBehind, err
 }
 
-func importRootClaudeRules(root, dstDir string) (int, error) {
+func (im importer) importRootClaudeRules(root, dstDir string) (int, error) {
 	// A CLAUDE.md that imports AGENTS.md feeds AGNOSTIC_AI.md instead: its
 	// own text is for Claude only, so it must not become a rule for all.
-	if _, companion, err := claudeCompanionBody(root); err != nil || companion {
+	if _, companion, err := im.claudeCompanionBody(root); err != nil || companion {
 		return 0, err
 	}
-	return sliceMirroredMainFile(root, claudeMainFile, dstDir)
+	return im.sliceMirroredMainFile(root, claudeMainFile, dstDir)
 }
 
 // importNestedClaudeRules writes each nested CLAUDE.md as one rule with
 // the whole file, scoped to its directory and named after that scope.
-func importNestedClaudeRules(root, dstDir string, src config.Sources) (int, []importedNestedClaudeFile, error) {
-	files, err := findHierarchicalMainFiles(root, claudeMainFile, src)
+func (im importer) importNestedClaudeRules(root, dstDir string, src config.Sources) (int, []importedNestedClaudeFile, error) {
+	files, err := im.findHierarchicalMainFiles(root, claudeMainFile, src)
 	if err != nil {
 		return 0, nil, err
 	}
 	names := wholeFileRuleNames(root, files)
 	used := map[string]int{}
+	written := im.sourceScope().claudeWrites
 	var leftBehind []importedNestedClaudeFile
 	count := 0
 	for _, f := range files {
 		if f.globs == "" {
 			continue
 		}
-		body, companionOnly, besideCodexRule, err := nestedClaudeRuleBody(root, f.path)
+		body, companionOnly, besideCodexRule, err := im.nestedClaudeRuleBody(root, f.path)
 		if err != nil {
 			return count, leftBehind, err
 		}
@@ -74,10 +76,10 @@ func importNestedClaudeRules(root, dstDir string, src config.Sources) (int, []im
 		}
 		name := dedupSlug(used, base)
 		// A rule sliced from the root CLAUDE.md in this run may hold the name.
-		for importWritten[filepath.Join(dstDir, name+".md")] {
+		for written[filepath.Join(dstDir, name+".md")] {
 			name = dedupSlug(used, base)
 		}
-		if err := writeScopedRule(dstDir, name, f.globs, body); err != nil {
+		if err := im.writeScopedRule(dstDir, name, f.globs, body); err != nil {
 			return count, leftBehind, err
 		}
 		count++
@@ -94,8 +96,8 @@ func importNestedClaudeRules(root, dstDir string, src config.Sources) (int, []im
 // beside it reads as that file, the way Claude Code loads it, with its
 // own text in a claude fence. When codex imports that AGENTS.md in the
 // same run, only the fenced text is left, and besideCodexRule is true.
-func nestedClaudeRuleBody(root, path string) (body string, companionOnly, besideCodexRule bool, err error) {
-	raw, err := readEntryFile(root, path)
+func (im importer) nestedClaudeRuleBody(root, path string) (body string, companionOnly, besideCodexRule bool, err error) {
+	raw, err := im.readEntryFile(root, path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", false, false, nil
 	}
@@ -111,9 +113,9 @@ func nestedClaudeRuleBody(root, path string) (body string, companionOnly, beside
 		return strings.TrimSpace(text), false, false, nil
 	}
 	var parts []string
-	peerOwnsAgents := slices.Contains(importRunSources, "codex")
+	peerOwnsAgents := slices.Contains(im.sourceScope().sources, "codex")
 	if !peerOwnsAgents {
-		agents, err := nestedAgentsText(root, filepath.Join(filepath.Dir(path), claudeAgentsMainFile))
+		agents, err := im.nestedAgentsText(root, filepath.Join(filepath.Dir(path), claudeAgentsMainFile))
 		if err != nil {
 			return "", false, false, err
 		}
@@ -129,8 +131,8 @@ func nestedClaudeRuleBody(root, path string) (body string, companionOnly, beside
 
 // nestedAgentsText returns a hand-written AGENTS.md, "" when it is absent
 // or sync wrote it from specs the project already has.
-func nestedAgentsText(root, path string) (string, error) {
-	raw, err := readEntryFile(root, path)
+func (im importer) nestedAgentsText(root, path string) (string, error) {
+	raw, err := im.readEntryFile(root, path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", nil
 	}
@@ -165,10 +167,7 @@ func preambleSlug(preamble string, used map[string]int) string {
 
 type h2Section struct{ slug, body string }
 
-var (
-	h2HeadingRE = regexp.MustCompile(`^##[ \t]+(.+?)[ \t]*$`)
-	fenceRE     = regexp.MustCompile("^[ \\t]*(```|~~~)")
-)
+var h2HeadingRE = regexp.MustCompile(`^##[ \t]+(.+?)[ \t]*$`)
 
 // splitH2Sections returns the preamble (content before the first `## heading`)
 // and one section per `## heading`. Slug collisions are deduplicated with
@@ -241,27 +240,27 @@ func projectSlug(root string) string {
 
 // writeRuleMeta is writeRule for a rule that also has a description or
 // globs, as a rule sync inlined into a shared instructions file does.
-func writeRuleMeta(path, name, description string, globs []string, body string) error {
+func (im importer) writeRuleMeta(path, name, description string, globs []string, body string) error {
 	if description == "" && len(globs) == 0 {
-		return writeRule(path, name, body)
+		return im.writeRule(path, name, body)
 	}
 	fm := "---\nname: " + name + "\n"
 	if description != "" {
-		fm += yamlFrontmatterLine("description", description)
+		fm += textedit.YAMLFrontmatterLine("description", description)
 	}
 	if len(globs) != 0 {
-		fm += yamlInlineRuleGlobs(globs)
+		fm += textedit.YAMLInlineRuleGlobs(globs)
 	}
 	fm += "---\n\n"
-	if err := importWriteMarkdownCarrying(path, []byte(fm+body+"\n"), 0o644, importCarrying([]string{"name", "description", "globs"})); err != nil {
+	if err := im.importWriteMarkdownCarrying(path, []byte(fm+body+"\n"), 0o644, importCarrying([]string{"name", "description", "globs"})); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil
 }
 
-func writeRule(path, name, body string) error {
+func (im importer) writeRule(path, name, body string) error {
 	fm := fmt.Sprintf("---\nname: %s\n---\n\n", name)
-	if err := importWriteMarkdownCarrying(path, []byte(fm+body+"\n"), 0o644, importCarrying([]string{"name"})); err != nil {
+	if err := im.importWriteMarkdownCarrying(path, []byte(fm+body+"\n"), 0o644, importCarrying([]string{"name"})); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil

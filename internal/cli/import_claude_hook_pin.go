@@ -6,6 +6,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // claudeHookPin decides whether an imported Claude hook keeps
@@ -20,8 +21,8 @@ type claudeHookPin struct {
 	judged bool
 }
 
-func newClaudeHookPin(root string) claudeHookPin {
-	cfg, err := config.Load(root)
+func newClaudeHookPin(root string, files projectfs.Access) claudeHookPin {
+	cfg, _, err := config.LoadWithAccess(root, files)
 	if err != nil {
 		return claudeHookPin{}
 	}
@@ -38,7 +39,7 @@ func newClaudeHookPin(root string) claudeHookPin {
 
 // apply sets doc's target, printing why a pin stays when another target
 // could have shared the hook. path is where the spec lands under root.
-func (p claudeHookPin) apply(doc map[string]any, root, path string) {
+func (p claudeHookPin) apply(doc map[string]any, root, path string, out runOutput) {
 	if !p.judged {
 		doc["target"] = "claude"
 		return
@@ -49,7 +50,7 @@ func (p claudeHookPin) apply(doc map[string]any, root, path string) {
 			if rel, err := filepath.Rel(root, path); err == nil {
 				path = rel
 			}
-			importRunOutput().summaryf("  → %s keeps target: claude (%s)\n", filepath.ToSlash(path), reason)
+			out.Summaryf("  → %s keeps target: claude (%s)\n", filepath.ToSlash(path), reason)
 			return
 		}
 	}

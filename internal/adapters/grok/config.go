@@ -11,8 +11,7 @@ import (
 
 var mcpKeys = []string{"command", "args", "env", "cwd", "url", "type", "headers", "headers_helper", "bearer_token_env_var", "bearer_token_file", "oauth_client_id", "oauth_client_secret_env_var", "oauth_scopes", "startup_timeout_sec", "tool_timeout_sec", "tool_timeouts", "enabled", "expose_image_base64", "oauth", "setup"}
 
-func mcpEntry(e spec.Entry, collectors ...*emit.Notes) (map[string]any, error) {
-	notes := emit.FirstNotes(collectors)
+func mcpEntry(e spec.Entry, notes *emit.Notes) (map[string]any, error) {
 	meta := emit.ResolveMeta(e.Meta, target)
 	out := selected(meta, mcpKeys)
 	if helper, exists := out["headers_helper"]; exists {
@@ -147,7 +146,7 @@ func projectPermissionRules(path string, value any) (emit.TOMLValue, error) {
 
 func ValidateMCPs(mcps []spec.Entry) error {
 	for _, entry := range mcps {
-		if _, err := mcpEntry(entry); err != nil {
+		if _, err := mcpEntry(entry, emit.DiscardNotes); err != nil {
 			return err
 		}
 	}

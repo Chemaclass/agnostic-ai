@@ -42,7 +42,7 @@ func newDoctorRTKCmd() *cobra.Command {
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			report, err := collectRTKReport(command, outputFor(cmd))
+			report, err := collectRTKReportWithRequirements(command, requirementsFor(cmd), outputFor(cmd))
 			if err != nil {
 				return err
 			}
@@ -107,8 +107,12 @@ func (rules *rtkPermissionRules) UnmarshalJSON(body []byte) error {
 }
 
 func collectRTKReport(command string, outputs ...runOutput) (rtkReport, error) {
+	return collectRTKReportWithRequirements(command, requirementOptions{}, outputs...)
+}
+
+func collectRTKReportWithRequirements(command string, requirements requirementOptions, outputs ...runOutput) (rtkReport, error) {
 	report := rtkReport{Command: command, Status: "missing", Runtime: "unknown", Hooks: []string{}, Warnings: []string{}, Original: rtkDecision{Decision: "unknown", Rules: []string{}}, Rewritten: rtkDecision{Decision: "unknown", Rules: []string{}}}
-	cfg, bundle, err := loadProject(".", outputs...)
+	cfg, bundle, err := loadProjectWithRequirements(".", requirements, outputs...)
 	if err != nil {
 		return report, err
 	}
@@ -116,7 +120,7 @@ func collectRTKReport(command string, outputs ...runOutput) (rtkReport, error) {
 	if err != nil {
 		return report, err
 	}
-	files, err := captureEmit(adapter, bundle.For("claude"), cfg)
+	files, err := captureEmit(adapter, bundle.For("claude"), cfg, adapters.DiscardNotes)
 	if err != nil {
 		return report, err
 	}

@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -16,6 +15,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/approvals"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/conversations"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/hookrun"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -288,8 +288,8 @@ func qwenUserDir(userHome string) (string, bool) {
 func approveProtected(cwd, root string) ([]spec.ProtectGroup, error) {
 	var groups []spec.ProtectGroup
 	for dir := filepath.Clean(cwd); ; dir = filepath.Dir(dir) {
-		rel, err := filepath.Rel(root, dir)
-		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		rel, below := filealias.PathBelow(root, dir)
+		if !below {
 			return groups, nil
 		}
 		lock, err := readPacksLock(dir)

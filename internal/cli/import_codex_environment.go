@@ -31,17 +31,17 @@ const codexEnvironmentSpecName = "codex"
 // a `[setup.darwin]` script or an action's `platform`, is left whole with
 // a note, since sync would drop it. So is a file sync wrote, or one whose
 // destination spec already exists.
-func importCodexEnvironment(root string, src config.Sources) (int, error) {
+func (im importer) importCodexEnvironment(root string, src config.Sources) (int, error) {
 	if src.Environments == "" {
 		return 0, nil
 	}
-	for _, p := range readStateFile(root).Outputs {
+	for _, p := range readStateFileWithAccess(root, im.files).Outputs {
 		if filepath.Clean(filepath.FromSlash(p)) == codexEnvironmentFile {
 			return 0, nil
 		}
 	}
 	path := filepath.Join(root, codexEnvironmentFile)
-	data, err := readRegular(path)
+	data, err := im.readRegular(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
 	}
@@ -54,7 +54,7 @@ func importCodexEnvironment(root string, src config.Sources) (int, error) {
 	}
 
 	leave := func(reason string) (int, error) {
-		importRunOutput().summaryf("  ! left %s as written: %s, which an environment spec cannot hold, so sync would drop it\n",
+		im.output().Summaryf("  ! left %s as written: %s, which an environment spec cannot hold, so sync would drop it\n",
 			filepath.ToSlash(codexEnvironmentFile), reason)
 		return 0, nil
 	}
@@ -68,7 +68,7 @@ func importCodexEnvironment(root string, src config.Sources) (int, error) {
 		name = codexEnvironmentSpecName
 	}
 	addYAMLField(&spec, "name", name)
-	if scopeImportedEnvironment(root, "codex") {
+	if im.scopeImportedEnvironment(root, "codex") {
 		addYAMLField(&spec, "targets", importedTargetsNode("codex"))
 	}
 	setup, _ := doc["setup"].(map[string]any)
@@ -104,10 +104,10 @@ func importCodexEnvironment(root string, src config.Sources) (int, error) {
 		return 0, nil
 	}
 
-	dstDir := importSourcePath(root, src.Environments)
+	dstDir := im.importSourcePath(root, src.Environments)
 	out := filepath.Join(dstDir, codexEnvironmentSpecName+".yaml")
 	if fileExists(out) {
-		importRunOutput().summaryf("  ! skipped %s: %s already exists; move its scripts and actions there by hand\n",
+		im.output().Summaryf("  ! skipped %s: %s already exists; move its scripts and actions there by hand\n",
 			filepath.ToSlash(codexEnvironmentFile), filepath.ToSlash(src.Environments)+"/"+codexEnvironmentSpecName+".yaml")
 		return 0, nil
 	}
@@ -115,10 +115,10 @@ func importCodexEnvironment(root string, src config.Sources) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("marshal %s: %w", out, err)
 	}
-	if err := importMkdirAll(dstDir, 0o755); err != nil {
+	if err := im.importMkdirAll(dstDir); err != nil {
 		return 0, fmt.Errorf("mkdir %s: %w", dstDir, err)
 	}
-	if err := importWriteFile(out, raw, 0o644); err != nil {
+	if err := im.importWriteFile(out, raw, 0o644); err != nil {
 		return 0, fmt.Errorf("write %s: %w", out, err)
 	}
 	return 1, nil

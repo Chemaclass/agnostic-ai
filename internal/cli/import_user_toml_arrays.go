@@ -80,7 +80,7 @@ func stageUserTOMLArrays(home, stage string, targets []string, b spec.Bundle, st
 				if len(rest) > 0 {
 					meta["x-"+target] = rest
 				}
-				if err := importMkdirAll(filepath.Join(stage, "hooks"), 0o755); err != nil {
+				if err := importMkdirAll(filepath.Join(stage, "hooks")); err != nil {
 					return fmt.Errorf("create hook source directory: %w", err)
 				}
 				if err := writeHookSpecFile(filepath.Join(stage, "hooks"), name, meta); err != nil {

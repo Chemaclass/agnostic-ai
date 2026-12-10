@@ -156,7 +156,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-var hookPaths = emit.DeclareHookPaths(target, emit.HookPaths{ScriptsDir: ".github/hooks/scripts"})
+var hookPaths = emit.HookPaths{
+	ScriptsDir:  ".github/hooks/scripts",
+	CommandForm: emit.HookCommandForm{CommandsOnly: true},
+}
 
 func (Adapter) HookPaths() emit.HookPaths { return hookPaths }
 
@@ -278,7 +281,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if err := emitSettings(sess, b.Settings, b.MCPs, dryRun); err != nil {
 		return err
 	}
-	if emit.SyncSetsVSCodeAgentsMd(cfg) {
+	if sess.SyncSetsVSCodeAgentsMd(cfg) {
 		// copilot-instructions.md carries the AGENTS.md body, so VS Code
 		// chat would load it twice.
 		if err := sess.MergeJSONFile(emit.VSCodeSettingsFile, map[string]any{emit.VSCodeAgentsMdKey: false}, dryRun); err != nil {
@@ -482,7 +485,7 @@ func emitLegacyRulesFile(sess *emit.Session, b spec.Bundle, cfg *config.Config, 
 	for _, r := range alwaysOn {
 		emit.WriteSection(&sb, r.Name, r)
 	}
-	content, err := emit.AppendLegacyEntryPointLocal(cfg, target, sb.String())
+	content, err := sess.AppendLegacyEntryPointLocal(cfg, target, sb.String())
 	if err != nil {
 		return err
 	}

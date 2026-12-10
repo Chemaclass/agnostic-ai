@@ -14,11 +14,10 @@ import (
 	"strings"
 	"sync"
 
-	"go.yaml.in/yaml/v3"
-
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
-	"github.com/chemaclass/agnostic-ai/internal/authority"
 	"github.com/chemaclass/agnostic-ai/internal/builtins"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/localhttp"
 	"github.com/chemaclass/agnostic-ai/internal/overview"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -38,12 +37,13 @@ const (
 // file when the edit introduced a problem. root is the project root, or
 // the user source root with user set.
 type editHandler struct {
-	output    runOutput
-	root      string
-	userLevel bool
-	mu        sync.Mutex
-	validate  func() ([]string, error)
-	baselines map[string]editBaseline
+	requirements requirementOptions
+	output       runOutput
+	root         string
+	userLevel    bool
+	mu           sync.Mutex
+	validate     func() ([]string, error)
+	baselines    map[string]editBaseline
 	// proven says whether a request carries the companion secret or the
 	// web session key. A user-level hook or MCP server runs commands as
 	// the user on their next sync, so writing one needs it.
@@ -71,6 +71,10 @@ func (h *editHandler) levelLabel() string {
 
 func newEditHandler(root string, userLevel bool) *editHandler {
 	return &editHandler{root: root, userLevel: userLevel}
+}
+
+func (h *editHandler) loadCheckScope() (checkScope, error) {
+	return loadCheckScopeWithRequirements(h.userLevel, h.requirements, h.output.OrDefault(defaultOutput))
 }
 
 type editError struct {
@@ -456,26 +460,13 @@ func editRequestGuard(r *http.Request) (int, string) {
 	if mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mediaType != "application/json" {
 		return http.StatusUnsupportedMediaType, "send Content-Type: application/json"
 	}
-	switch requestOriginStatus(r) {
+	switch localhttp.RequestOriginStatus(r) {
 	case http.StatusMisdirectedRequest:
 		return http.StatusMisdirectedRequest, "edits are served on loopback only"
 	case http.StatusForbidden:
 		return http.StatusForbidden, "edits are accepted from the server origin only"
 	}
 	return 0, ""
-}
-
-// requestOriginStatus is 0 for a request from the server's own origin,
-// 421 for one that names no browser origin and came off loopback, and
-// 403 for one from another origin.
-func requestOriginStatus(r *http.Request) int {
-	if authority.RequestAllowed(r) {
-		return 0
-	}
-	if r.Header.Get("Origin") == "" && r.Header.Get("Sec-Fetch-Site") != "cross-site" {
-		return http.StatusMisdirectedRequest
-	}
-	return http.StatusForbidden
 }
 
 // Only a boolean present in the loaded settings can gain a local override.
@@ -485,7 +476,7 @@ func (h *editHandler) settingsEdit(where editAudience, shown, key string, value 
 	if voiceEditField(key) && !h.userLevel {
 		return "", nil, errors.New("voice is editable in the user-level view only")
 	}
-	scope, err := loadCheckScope(h.userLevel, h.output.orDefault())
+	scope, err := h.loadCheckScope()
 	if err != nil {
 		return "", nil, err
 	}
@@ -538,7 +529,7 @@ func (h *editHandler) validationProblems() ([]string, error) {
 	if h.validate != nil {
 		return h.validate()
 	}
-	scope, err := loadCheckScope(h.userLevel, h.output.orDefault())
+	scope, err := h.loadCheckScope()
 	if err != nil {
 		return nil, err
 	}
@@ -550,50 +541,10 @@ func (h *editHandler) validationProblems() ([]string, error) {
 }
 
 func overviewDisplay(root, path string) string {
-	if rel, inside := pathBelow(root, path); inside {
+	if rel, inside := filealias.PathBelow(root, path); inside {
 		return filepath.ToSlash(rel)
 	}
 	return filepath.ToSlash(path)
-}
-
-// yamlDocument parses data into a document whose root is a mapping and
-// returns that mapping; an empty file becomes an empty mapping.
-func yamlDocument(data []byte) (*yaml.Node, error) {
-	var doc yaml.Node
-	if len(bytes.TrimSpace(data)) > 0 {
-		if err := yaml.Unmarshal(data, &doc); err != nil {
-			return nil, fmt.Errorf("parse: %w", err)
-		}
-	}
-	if doc.Kind == 0 {
-		doc = yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{{Kind: yaml.MappingNode, Tag: "!!map"}}}
-	}
-	if doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
-		return nil, errors.New("the file is not a YAML mapping")
-	}
-	return doc.Content[0], nil
-}
-
-func encodeYAML(doc *yaml.Node) ([]byte, error) {
-	var buf bytes.Buffer
-	enc := yaml.NewEncoder(&buf)
-	enc.SetIndent(2)
-	if err := enc.Encode(doc); err != nil {
-		return nil, err
-	}
-	if err := enc.Close(); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
-}
-
-func yamlMapValue(m *yaml.Node, key string) (int, *yaml.Node) {
-	for i := 0; i+1 < len(m.Content); i += 2 {
-		if m.Content[i].Value == key {
-			return i, m.Content[i+1]
-		}
-	}
-	return -1, nil
 }
 
 func yamlHasKey(data []byte, key string) bool {

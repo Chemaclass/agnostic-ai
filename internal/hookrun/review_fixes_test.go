@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/permrule"
 )
 
 func TestDrift_NamesDifferingEnvKeysWithoutValues(t *testing.T) {
@@ -47,7 +49,7 @@ func TestClaudeIfRuns_SingleDirectoryIsAnchoredAtTheWorkingDirectory(t *testing.
 		{"/p/src/x/a.ts", true},
 		{"/p/vendor/pkg/src/lib.js", false},
 	} {
-		got, err := ClaudeIfRuns("Edit(src/**)", "PreToolUse", toolBody(t, "Edit", map[string]any{"file_path": filepath.FromSlash(tc.file)}), filepath.FromSlash("/p"))
+		got, err := permrule.ClaudeIfRuns("Edit(src/**)", "PreToolUse", toolBody(t, "Edit", map[string]any{"file_path": filepath.FromSlash(tc.file)}), filepath.FromSlash("/p"))
 		if err != nil || got != tc.want {
 			t.Errorf("Edit(src/**) on %s = %v, %v, want %v", tc.file, got, err, tc.want)
 		}
@@ -167,9 +169,18 @@ func TestMatches_ClaudeExactListsTakeCommasSpacesAndDashes(t *testing.T) {
 		{"code-reviewer", "code-reviewerx", false},
 		{"Edit,Write", "MultiEdit", false},
 	} {
-		got, err := matches(tc.matcher, tc.value)
+		got, err := Matches(tc.matcher, tc.value)
 		if err != nil || got != tc.want {
 			t.Errorf("matches(%q, %q) = %v, %v, want %v", tc.matcher, tc.value, got, err, tc.want)
 		}
 	}
+}
+
+func toolBody(t *testing.T, tool string, input map[string]any) []byte {
+	t.Helper()
+	body, err := json.Marshal(map[string]any{"tool_name": tool, "tool_input": input})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return body
 }

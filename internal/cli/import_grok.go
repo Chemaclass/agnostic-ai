@@ -20,8 +20,8 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-func importFromGrok(root string, src config.Sources, cfg *config.Config) error {
-	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.Hooks, src.MCPs, src.Settings); err != nil {
+func (im importer) importFromGrok(root string, src config.Sources, cfg *config.Config) error {
+	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.Hooks, src.MCPs, src.Settings); err != nil {
 		return err
 	}
 	paths := grok.OutputPaths(cfg)
@@ -36,10 +36,10 @@ func importFromGrok(root string, src config.Sources, cfg *config.Config) error {
 			return err
 		}
 		for _, dir := range dirs {
-			if err := importMkdirAll(filepath.Join(importSourcePath(root, kind.dst), dir.scope), 0755); err != nil {
+			if err := im.importMkdirAll(filepath.Join(im.importSourcePath(root, kind.dst), dir.scope)); err != nil {
 				return err
 			}
-			if _, err := importFlatMarkdownFilesWith(dir.path, filepath.Join(importSourcePath(root, kind.dst), dir.scope), kind.fields, func(data []byte) ([]byte, error) {
+			if _, err := im.importFlatMarkdownFilesWith(dir.path, filepath.Join(im.importSourcePath(root, kind.dst), dir.scope), kind.fields, func(data []byte) ([]byte, error) {
 				if kind.agents {
 					return importGrokAgentMetadata(data)
 				}
@@ -49,24 +49,24 @@ func importFromGrok(root string, src config.Sources, cfg *config.Config) error {
 			}
 		}
 	}
-	if _, err := importScopedSkillFoldersTransformed(root, []string{paths["SKILLS_DIR"]}, importSourcePath(root, src.Skills), &allSpecFields, importGrokSkillName, nil); err != nil {
+	if _, err := im.importScopedSkillFoldersTransformed(root, []string{paths["SKILLS_DIR"]}, im.importSourcePath(root, src.Skills), &allSpecFields, importGrokSkillName, nil); err != nil {
 		return err
 	}
 	configPath := filepath.Join(root, paths["MCP_FILE"])
-	nativeConfig, err := readGrokConfigDocument(configPath)
+	nativeConfig, err := im.readGrokConfigDocument(configPath)
 	if err != nil {
 		return err
 	}
 	servers, _ := nativeConfig["mcp_servers"].(map[string]any)
 	for _, note := range droppedGrokMCPDescriptionNotes(servers) {
-		importRunOutput().keptf("note: %s\n", note)
+		im.output().Keptf("note: %s\n", note)
 	}
-	if _, err := writeMCPYAMLs("grok", grokMCPDocs(servers), importSourcePath(root, src.MCPs)); err != nil {
+	if _, err := im.writeMCPYAMLs("grok", grokMCPDocs(servers), im.importSourcePath(root, src.MCPs)); err != nil {
 		return err
 	}
 	if path := cfg.Outputs["grok"].ConfFile; path != "" && path != paths["MCP_FILE"] {
 		configPath = filepath.Join(root, path)
-		separate, err := readGrokConfigDocument(configPath)
+		separate, err := im.readGrokConfigDocument(configPath)
 		if err != nil {
 			return err
 		}
@@ -93,7 +93,7 @@ func importFromGrok(root string, src config.Sources, cfg *config.Config) error {
 		if err != nil {
 			return fmt.Errorf("%s: encode Grok settings: %w", configPath, err)
 		}
-		if err := importWriteFile(filepath.Join(importSourcePath(root, src.Settings), "grok.yaml"), raw, 0644); err != nil {
+		if err := im.importWriteFile(filepath.Join(im.importSourcePath(root, src.Settings), "grok.yaml"), raw, 0644); err != nil {
 			return err
 		}
 	}
@@ -107,7 +107,7 @@ func importFromGrok(root string, src config.Sources, cfg *config.Config) error {
 	if out := cfg.Outputs["grok"]; out.Dir != "" {
 		scriptsDir = filepath.Join(out.Dir, "hook-scripts")
 	}
-	if err := captureGrokHookScripts(filepath.Join(root, scriptsDir), filepath.Join(root, agnosticScriptsDir, "grok")); err != nil {
+	if err := im.captureGrokHookScripts(filepath.Join(root, scriptsDir), filepath.Join(root, agnosticScriptsDir, "grok")); err != nil {
 		return err
 	}
 	files, err := filepath.Glob(filepath.Join(root, hooksDir, "*.json"))
@@ -115,7 +115,7 @@ func importFromGrok(root string, src config.Sources, cfg *config.Config) error {
 		return fmt.Errorf("%s: %w", hooksDir, err)
 	}
 	for _, path := range files {
-		if err := importGrokHookFile(path, importSourcePath(root, src.Hooks), scriptsDir); err != nil {
+		if err := im.importGrokHookFile(path, im.importSourcePath(root, src.Hooks), scriptsDir); err != nil {
 			return err
 		}
 	}
@@ -147,8 +147,8 @@ func importGrokSkillName(data []byte) ([]byte, error) {
 	}
 	return encodeFrontmatter(mapping, rest, "grok")
 }
-func readGrokConfigDocument(path string) (map[string]any, error) {
-	data, err := readRegular(path)
+func (im importer) readGrokConfigDocument(path string) (map[string]any, error) {
+	data, err := im.readRegular(path)
 	if os.IsNotExist(err) {
 		return nil, nil
 	}
@@ -167,7 +167,11 @@ func parseGrokConfig(path string, data []byte) (map[string]any, error) {
 	return doc, nil
 }
 func readGrokConfig(path string) (map[string]any, error) {
-	doc, err := readGrokConfigDocument(path)
+	return importer{}.readGrokConfig(path)
+}
+
+func (im importer) readGrokConfig(path string) (map[string]any, error) {
+	doc, err := im.readGrokConfigDocument(path)
 	if err != nil {
 		return nil, err
 	}
@@ -212,11 +216,15 @@ func droppedGrokMCPDescriptionNotes(servers map[string]any) []string {
 }
 
 func importGrokHookFile(path, dst string, scriptDirs ...string) error {
+	return importer{}.importGrokHookFile(path, dst, scriptDirs...)
+}
+
+func (im importer) importGrokHookFile(path, dst string, scriptDirs ...string) error {
 	name := strings.TrimSuffix(filepath.Base(path), ".json")
 	if err := spec.ValidateName(spec.KindHook, name); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
-	data, err := readRegular(path)
+	data, err := im.readRegular(path)
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
@@ -224,7 +232,7 @@ func importGrokHookFile(path, dst string, scriptDirs ...string) error {
 	if err := json.Unmarshal(data, &doc); err != nil {
 		return fmt.Errorf("parse %s: %w", path, err)
 	}
-	probe, err := grokHookEnvironment(path)
+	probe, err := im.grokHookEnvironment(path)
 	if err != nil {
 		return err
 	}
@@ -255,10 +263,10 @@ func importGrokHookFile(path, dst string, scriptDirs ...string) error {
 	if _, err := grok.HookFile(spec.Entry{Kind: spec.KindHook, Name: name, Meta: meta}); err != nil {
 		return err
 	}
-	if err := importMkdirAll(dst, 0755); err != nil {
+	if err := im.importMkdirAll(dst); err != nil {
 		return fmt.Errorf("%s: %w", dst, err)
 	}
-	if err := writeHookSpecFile(dst, name, meta); err != nil {
+	if err := im.writeHookSpecFile(dst, name, meta); err != nil {
 		return err
 	}
 	return nil

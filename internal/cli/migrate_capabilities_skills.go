@@ -11,6 +11,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 var capabilitiesSkillToolsMigration = specMigration{ID: "capabilities-skill-tools", Group: "capabilities", Release: "0.79.0", Summary: "rewrite skill allowed-tools with neutral capability names", Plan: planCapabilitiesSkillTools}
@@ -94,7 +95,7 @@ func planCapabilitiesSkillTools(s migrationScope) ([]migrationChange, []migratio
 		if err != nil {
 			return nil, nil, fmt.Errorf("%s: %w", a.Path, err)
 		}
-		after, err := rewriteFrontmatter(string(body), func(front string) (string, error) {
+		after, err := textedit.RewriteFrontmatter(string(body), func(front string) (string, error) {
 			// The new value was built from the skill as loaded, string
 			// or list. A file edited since then, such as with a tool
 			// taken out, must not get that older list written back.
@@ -106,9 +107,9 @@ func planCapabilitiesSkillTools(s migrationScope) ([]migrationChange, []migratio
 				return "", errors.New("allowed-tools: changed since the skill was loaded; run migrate again")
 			}
 			if scalar {
-				return rewriteTopLevelYAMLKeys(front, []yamlKeyRewrite{{Key: "allowed-tools", NewKey: "allowed-tools", Value: strings.Join(can, ", ")}})
+				return textedit.RewriteTopLevelYAMLKeys(front, []textedit.YAMLKeyRewrite{{Key: "allowed-tools", NewKey: "allowed-tools", Value: strings.Join(can, ", ")}})
 			}
-			rewritten, err := rewriteTopLevelYAMLSequence(front, yamlSequenceRewrite{Key: "allowed-tools", NewKey: "allowed-tools", Items: items})
+			rewritten, err := textedit.RewriteTopLevelYAMLSequence(front, textedit.YAMLSequenceRewrite{Key: "allowed-tools", NewKey: "allowed-tools", Items: items})
 			if err != nil {
 				return "", err
 			}

@@ -60,82 +60,86 @@ const (
 // `opencode.json`) under root and writes specs into the configured
 // source directories.
 func importFromOpencode(root string, src config.Sources) error {
+	return importer{}.importFromOpencode(root, src)
+}
+
+func (im importer) importFromOpencode(root string, src config.Sources) error {
 	for _, dir := range []string{opencodeLegacyAgentsDir, opencodeAgentsDir, opencodeLegacyCommandsDir, opencodeCommandsDir} {
-		if err := warnOpencodeNestedMarkdown(root, dir); err != nil {
+		if err := im.warnOpencodeNestedMarkdown(root, dir); err != nil {
 			return err
 		}
 	}
-	nativeMCP, err := planOpencodeV2MCP(root, src)
+	nativeMCP, err := im.planOpencodeV2MCP(root, src)
 	if err != nil {
 		return err
 	}
-	provider, err := planOpencodeProvider(root, src)
+	provider, err := im.planOpencodeProvider(root, src)
 	if err != nil {
 		return err
 	}
-	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.MCPs, src.Settings); err != nil {
+	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.MCPs, src.Settings); err != nil {
 		return err
 	}
-	rules, err := importOpencodeRules(root, importSourcePath(root, src.Rules))
+	rules, err := im.importOpencodeRules(root, im.importSourcePath(root, src.Rules))
 	if err != nil {
 		return err
 	}
 	agents := 0
 	for _, dir := range []string{opencodeLegacyAgentsDir, opencodeAgentsDir} {
-		n, err := importOpencodeAgents(root, dir, importSourcePath(root, src.Agents))
+		n, err := im.importOpencodeAgents(root, dir, im.importSourcePath(root, src.Agents))
 		if err != nil {
 			return err
 		}
 		agents += n
 	}
 	agents -= sharedMarkdownNames(filepath.Join(root, opencodeLegacyAgentsDir), filepath.Join(root, opencodeAgentsDir))
-	skills, err := importScopedSkillFoldersWith(root, []string{opencodeSkillsDir, ".agents/skills", ".claude/skills"}, importSourcePath(root, src.Skills), &opencodeSkillFields)
+	skills, err := im.importScopedSkillFoldersWith(root, []string{opencodeSkillsDir, ".agents/skills", ".claude/skills"}, im.importSourcePath(root, src.Skills), &opencodeSkillFields)
 	if err != nil {
 		return err
 	}
 	commands := 0
 	for _, dir := range []string{opencodeLegacyCommandsDir, opencodeCommandsDir} {
-		n, err := importOpencodeMarkdownDir(root, dir, importSourcePath(root, src.Commands))
+		n, err := im.importOpencodeMarkdownDir(root, dir, im.importSourcePath(root, src.Commands))
 		if err != nil {
 			return err
 		}
 		commands += n
 	}
 	commands -= sharedMarkdownNames(filepath.Join(root, opencodeLegacyCommandsDir), filepath.Join(root, opencodeCommandsDir))
-	mcps, err := importOpencodeMCP(root, importSourcePath(root, src.MCPs))
+	mcps, err := im.importOpencodeMCP(root, im.importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}
-	settings, err := importPortableSettings(root, opencodeMCPFile, importSourcePath(root, src.Settings), portableSettingsShape{target: "opencode"})
+	settings, err := im.importPortableSettings(root, opencodeMCPFile, im.importSourcePath(root, src.Settings), portableSettingsShape{target: "opencode"})
 	if err != nil {
 		return err
 	}
-	permissions, err := importOpencodePermissions(root, importSourcePath(root, src.Settings))
+	permissions, err := im.importOpencodePermissions(root, im.importSourcePath(root, src.Settings))
 	if err != nil {
 		return err
 	}
 	settings += permissions
 	if provider != nil {
-		if err := writeOpencodeProvider(provider, importSourcePath(root, src.Settings)); err != nil {
+		if err := im.writeOpencodeProvider(provider, im.importSourcePath(root, src.Settings)); err != nil {
 			return err
 		}
 		settings++
 	}
 	if nativeMCP != nil {
-		if err := writeOpencodeV2MCP(nativeMCP, importSourcePath(root, src.Settings)); err != nil {
+		if err := im.writeOpencodeV2MCP(nativeMCP, im.importSourcePath(root, src.Settings)); err != nil {
 			return err
 		}
 		settings++
 	}
-	if _, err := mirrorMainFile(root, opencodeMainFile(root)); err != nil {
+	if _, err := im.mirrorMainFile(root, opencodeMainFile(root)); err != nil {
 		return err
 	}
-	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindCommand: commands, spec.KindMCP: mcps, spec.KindSettings: settings}, "")
-	noteImportedOnceDuplicates(root, "opencode", importHookConfig)
+	im.printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindCommand: commands, spec.KindMCP: mcps, spec.KindSettings: settings}, "")
+	noteImportedOnceDuplicates(root, "opencode", im.sourceScope().config, im.output())
 	return nil
 }
 
-func warnOpencodeNestedMarkdown(root, dir string) error {
+func (im importer) warnOpencodeNestedMarkdown(root, dir string) error {
 	src := filepath.Join(root, dir)
 	return spec.WalkSourceRoot(src, func(path string, d fs.DirEntry, err error) error {
 		if errors.Is(err, fs.ErrNotExist) && path == src {
@@ -149,7 +153,7 @@ func warnOpencodeNestedMarkdown(root, dir string) error {
 			if err != nil {
 				return err
 			}
-			importRunOutput().keptf("warning: opencode: skipped %s because portable agent and command names cannot contain slashes\n", filepath.ToSlash(rel))
+			im.output().Keptf("warning: opencode: skipped %s because portable agent and command names cannot contain slashes\n", filepath.ToSlash(rel))
 		}
 		return nil
 	})
@@ -159,28 +163,28 @@ func warnOpencodeNestedMarkdown(root, dir string) error {
 // entry-point file on `## ` headings; OpenCode has no dedicated rules
 // directory, and `.opencode/commands/*.md` is a slash-command surface,
 // not a rules one.
-func importOpencodeRules(root, dstDir string) (int, error) {
-	return sliceMirroredMainFile(root, opencodeMainFile(root), dstDir)
+func (im importer) importOpencodeRules(root, dstDir string) (int, error) {
+	return im.sliceMirroredMainFile(root, opencodeMainFile(root), dstDir)
 }
 
 // importOpencodeMarkdownDir copies every top-level `*.md` in the named
 // OpenCode dir byte-for-byte (header stripped) into dstDir. Covers the
 // flat per-file surfaces `.opencode/agents/` (native subagents) and
 // `.opencode/commands/` (slash commands).
-func importOpencodeMarkdownDir(root, dir, dstDir string) (int, error) {
-	return copyMarkdownDir(filepath.Join(root, dir), dstDir)
+func (im importer) importOpencodeMarkdownDir(root, dir, dstDir string) (int, error) {
+	return im.copyMarkdownDir(filepath.Join(root, dir), dstDir)
 }
 
 // importOpencodeAgents copies the `*.md` agents in dir like
 // importOpencodeMarkdownDir, with `steps` imported as the portable
 // `maxTurns`.
-func importOpencodeAgents(root, dir, dstDir string) (int, error) {
+func (im importer) importOpencodeAgents(root, dir, dstDir string) (int, error) {
 	src := filepath.Join(root, dir)
 	if !dirExists(src) {
 		return 0, nil
 	}
-	return importFlatMarkdownFilesAt(src, dstDir, reconciledAllSpecFields, func(data []byte, dst string) ([]byte, error) {
-		data, err := importPortableAgentKey(nativeAgentMarkdown(data), dst, "opencode", "steps", "maxTurns", false)
+	return im.importFlatMarkdownFilesAt(src, dstDir, reconciledAllSpecFields, func(data []byte, dst string) ([]byte, error) {
+		data, err := im.importPortableAgentKey(nativeAgentMarkdown(data), dst, "opencode", "steps", "maxTurns", false)
 		if err != nil {
 			return nil, err
 		}
@@ -190,11 +194,11 @@ func importOpencodeAgents(root, dir, dstDir string) (int, error) {
 				return nil, err
 			}
 		}
-		data, err = importOpencodeAgentMode(data, dst)
+		data, err = im.importOpencodeAgentMode(data, dst)
 		if err != nil {
 			return nil, err
 		}
-		return importScopedTargetKeys(data, dst, "opencode")
+		return im.importScopedTargetKeys(data, dst, "opencode")
 	})
 }
 
@@ -206,11 +210,15 @@ func importOpencodeAgents(root, dir, dstDir string) (int, error) {
 // agnostic MCP shape (`command:` string + `args:` slice, `env:` map)
 // before writing so the YAML re-emits cleanly.
 func importOpencodeMCP(root, dstDir string) (int, error) {
-	_, native, err := readOpencodeMCP(root)
+	return importer{}.importOpencodeMCP(root, dstDir)
+}
+
+func (im importer) importOpencodeMCP(root, dstDir string) (int, error) {
+	_, native, err := im.readOpencodeMCP(root)
 	if err != nil || native {
 		return 0, err
 	}
-	servers, err := readJSONCMapAt(filepath.Join(root, opencodeMCPFile), opencodeMCPKey)
+	servers, err := im.readJSONCMapAt(filepath.Join(root, opencodeMCPFile), opencodeMCPKey)
 	if err != nil || len(servers) == 0 {
 		return 0, err
 	}
@@ -222,7 +230,7 @@ func importOpencodeMCP(root, dstDir string) (int, error) {
 		}
 		normalized[name] = opencodeMCPSpec(entry)
 	}
-	return writeMCPYAMLs("opencode", normalized, dstDir)
+	return im.writeMCPYAMLs("opencode", normalized, dstDir)
 }
 
 // opencodeMCPSpec maps one `mcp.<name>` entry to spec meta. An explicit

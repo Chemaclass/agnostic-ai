@@ -86,13 +86,12 @@ func TestEmit_CapabilityMatrixCoversEveryDeclaredKind(t *testing.T) {
 // checking the warning buffer.
 func TestEmit_NoCapabilityWarningsForKitSinkBundle(t *testing.T) {
 	testutil.TempCwd(t)
-	emit.ResetCapabilityWarnings()
-	t.Cleanup(emit.ResetCapabilityWarnings)
+	collector, _ := captureNotes()
 
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), kitSinkBundle(), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-	if got := emit.PendingCapabilityWarningsCount(); got != 0 {
+	if got := collector.PendingCapabilityWarningsCount(); got != 0 {
 		t.Errorf("expected no capability warnings for a kit-sink bundle, got %d", got)
 	}
 }

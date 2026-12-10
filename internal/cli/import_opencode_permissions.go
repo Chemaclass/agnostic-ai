@@ -40,7 +40,11 @@ var opencodeToolToPortable = map[string]string{
 // tool already merges `mcp` and `model` into, so a team that wrote a
 // policy before adopting agnostic-ai keeps it (#922).
 func importOpencodePermissions(root, dstDir string) (int, error) {
-	return importPermissionMap(filepath.Join(root, opencodeMCPFile), opencodeToolToPortable, portableOpencodeRule, "permissions-opencode", dstDir)
+	return importer{}.importOpencodePermissions(root, dstDir)
+}
+
+func (im importer) importOpencodePermissions(root, dstDir string) (int, error) {
+	return im.importPermissionMap(filepath.Join(root, opencodeMCPFile), opencodeToolToPortable, portableOpencodeRule, "permissions-opencode", dstDir)
 }
 
 // portableOpencodeRule composes the portable spelling for one tool and
