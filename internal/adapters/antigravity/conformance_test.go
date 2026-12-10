@@ -1,82 +1,32 @@
 package antigravity
 
 import (
-	"io/fs"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
-	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
-	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
-// TestEmit_ProvenanceHeaderOnEveryEmittedFile is the antigravity
-// adapter's header-coverage contract: every file the adapter writes
-// must carry the agnostic-ai provenance marker. `.agents/mcp_config.json`
-// legitimately skips the header (JSON has no comment syntax). The
-// kit-sink bundle exercises every supported kind (agents, rules,
-// skills, MCP) and opts into the legacy rules-file so all observable
-// outputs sit inside the adapter's emit footprint.
-func TestEmit_ProvenanceHeaderOnEveryEmittedFile(t *testing.T) {
-	dir := testutil.TempCwd(t)
-	cfg := &config.Config{
-		Outputs: map[string]config.Output{
-			"antigravity": {RulesFile: ".agent/AGENTS-rules.md"},
+func TestEmit_Conformance(t *testing.T) {
+	adaptertest.RunConformance(t, adaptertest.Conformance{
+		Adapter: New(),
+		Bundle:  kitSinkBundle(),
+		Config: &config.Config{
+			Outputs: map[string]config.Output{
+				"antigravity": {RulesFile: ".agent/AGENTS-rules.md"},
+			},
 		},
-	}
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), cfg, false); err != nil {
-		t.Fatalf("emit: %v", err)
-	}
-
-	jsonExempt := func(p string) bool { return strings.HasSuffix(p, ".json") }
-
-	var checked int
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if d.IsDir() {
-			return nil
-		}
-		rel, err := filepath.Rel(dir, path)
-		if err != nil {
-			return err
-		}
-		if strings.HasPrefix(rel, ".agnostic-ai/") {
-			return nil
-		}
-		if jsonExempt(rel) {
-			info, err := d.Info()
-			if err != nil {
-				return err
-			}
-			if info.Size() == 0 {
-				t.Errorf("expected non-empty exempt output %s", rel)
-			}
-			return nil
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		if !header.Has(string(data)) {
-			t.Errorf("missing provenance header in %s:\n%s", rel, adaptertest.HeadFor(t, data))
-			return nil
-		}
-		checked++
-		return nil
+		NoWarningsConfig: &config.Config{},
+		ExpectedPaths: map[spec.Kind][]string{
+			spec.KindRule:  {".agents/rules/r1.md", ".agents/rules/r2.md", ".agents/rules/r3.md"},
+			spec.KindAgent: {".agents/agents/alpha/agent.md", ".agents/agents/beta/agent.md", ".agents/agents/gamma/agent.md"},
+			spec.KindSkill: {".agents/skills/s1/SKILL.md", ".agents/skills/s2/SKILL.md", ".agents/skills/s3/SKILL.md"},
+			spec.KindMCP:   {".agents/mcp_config.json"},
+			spec.KindHook:  {".agents/hooks.json"},
+		},
+		HeaderlessSuffixes: []string{".json"},
 	})
-	if err != nil {
-		t.Fatalf("walk: %v", err)
-	}
-	if checked == 0 {
-		t.Fatalf("no header-bearing files inspected; kit-sink bundle likely emitted nothing")
-	}
 }
 
 // kitSinkBundle returns a Bundle that exercises every kind the

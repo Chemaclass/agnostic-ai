@@ -148,20 +148,6 @@ func TestEmit_StaleAgentRuleFileIsSwept(t *testing.T) {
 	}
 }
 
-func TestEmit_EmptyBundle_WritesNothing(t *testing.T) {
-	dir := testutil.TempCwd(t)
-
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{}, false); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, ".agents")); !os.IsNotExist(err) {
-		t.Errorf("expected no .agents/ dir for empty bundle, err=%v", err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, ".agent")); !os.IsNotExist(err) {
-		t.Errorf("expected no legacy .agent/ dir for empty bundle, err=%v", err)
-	}
-}
-
 func TestEmit_RulesDirOverride_WritesRulesToCustomDir(t *testing.T) {
 	dir := testutil.TempCwd(t)
 
