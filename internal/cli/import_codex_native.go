@@ -474,7 +474,7 @@ func (im importer) importCodexSkills(root, dstDir string) (int, error) {
 	count := 0
 	seen := map[string]bool{}
 	claudePresent := claudeTreeExists(root)
-	locations, err := findScopedSkillDirs(root, codexSkillsDirs[0])
+	locations, err := im.findScopedSkillDirs(root, codexSkillsDirs[0])
 	if err != nil {
 		return 0, err
 	}

@@ -114,19 +114,18 @@ func TestFindScopedSkillDirsAllMatchesOneWalkPerDir(t *testing.T) {
 		}
 	}
 	writeFile(t, filepath.Join(root, "nested", ".git"), "gitdir: elsewhere\n")
-	importRunTree = &importTree{root: root, ignored: map[string]bool{"build": true, ".cursor": true}}
-	t.Cleanup(func() { importRunTree = nil })
+	im := importer{tree: &importTree{root: root, ignored: map[string]bool{"build": true, ".cursor": true}}}
 
 	nativeDirs := []string{".cursor/skills", ".agents/skills", ".claude/skills", ".cursor/skills"}
 	var want []scopedSkillDir
 	for _, d := range nativeDirs {
-		found, err := findScopedSkillDirs(root, d)
+		found, err := im.findScopedSkillDirs(root, d)
 		if err != nil {
 			t.Fatal(err)
 		}
 		want = append(want, found...)
 	}
-	got, err := findScopedSkillDirsAll(root, nativeDirs)
+	got, err := im.findScopedSkillDirsAll(root, nativeDirs)
 	if err != nil {
 		t.Fatal(err)
 	}
