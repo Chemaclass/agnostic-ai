@@ -1,7 +1,9 @@
 package adapters
 
 import (
+	"bytes"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
@@ -37,7 +39,7 @@ func TestHookRun_UsesRegisteredHandlersAndFile(t *testing.T) {
 		"event": "SessionStart", "command": "echo portable",
 		"x-" + a.Name(): map[string]any{"command": "echo declared"},
 	}}
-	handlers, err := HookHandlers(&config.Config{}, a.Name(), hook)
+	handlers, err := HookHandlers(DiscardNotes, &config.Config{}, a.Name(), hook)
 	if err != nil || len(handlers) != 1 || handlers[0].Command != "echo declared" {
 		t.Errorf("handlers = %+v, error = %v, want the declared handler", handlers, err)
 	}
@@ -54,7 +56,7 @@ func TestHookRun_ParsesRegisteredNativeDocumentWithoutDirectHandlers(t *testing.
 	hook := spec.Entry{Kind: spec.KindHook, Name: "ready", Meta: map[string]any{
 		"event": "SessionStart", "command": "echo portable",
 	}}
-	handlers, err := HookHandlers(&config.Config{}, target, hook)
+	handlers, err := HookHandlers(DiscardNotes, &config.Config{}, target, hook)
 	if err != nil || len(handlers) != 1 || handlers[0].Command != "echo declared" {
 		t.Errorf("handlers = %+v, error = %v, want the handler from the native document", handlers, err)
 	}
@@ -80,11 +82,17 @@ func TestSyncedHookCommands_LeavesExistingNotes(t *testing.T) {
 		t.Errorf("pending notes = %d, want the existing note alone", got)
 	}
 
-	if _, err := HookHandlers(&config.Config{}, "crush", hook); err != nil {
+	var warnings bytes.Buffer
+	runNotes := NewNotes(&warnings)
+	if _, err := HookHandlers(runNotes, &config.Config{}, "crush", hook); err != nil {
 		t.Fatal(err)
 	}
-	if got := notes.PendingCoverageNotesCount(); got != 2 {
-		t.Errorf("pending notes = %d, want the existing note and the matcher note", got)
+	runNotes.FlushCoverageNotes()
+	if !strings.Contains(warnings.String(), "matcher") {
+		t.Errorf("hook matcher note did not reach its writer: %q", &warnings)
+	}
+	if got := notes.PendingCoverageNotesCount(); got != 1 {
+		t.Errorf("shared pending notes = %d, want the existing note alone", got)
 	}
 }
 

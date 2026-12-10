@@ -1,10 +1,8 @@
 # Existing statically recognizable shared warning uses. Update with UPDATE_GOLDEN=1.
-internal/adapters/commands_as_skills.go	internal/adapters.manualOnlyKeeper	omitted Notes collector in internal/adapters.RenderSkillMarkdown	1
 internal/adapters/emit_exports.go	internal/adapters.DefaultNotes	access internal/adapters/internal/emit.DefaultNotes	1
 internal/adapters/emit_exports.go	internal/adapters.SetAsideNotes	access internal/adapters/internal/emit.SetAsideNotes	1
 internal/adapters/emit_exports.go	internal/adapters.SetWarner	access internal/adapters/internal/emit.SetWarner	1
 internal/adapters/emit_exports.go	internal/adapters.Warner	access internal/adapters/internal/emit.Warner	1
-internal/adapters/hook_run.go	internal/adapters.HookHandlers	nil Notes collector in internal/adapters.hookHandlers	1
 internal/adapters/internal/emit/agent_limits.go	(internal/adapters/internal/emit.AgentLimit).Value	nil Notes collector in (internal/adapters/internal/emit.AgentLimit).ValueInto	1
 internal/adapters/internal/emit/agent_limits.go	internal/adapters/internal/emit.WithValidAgentLimits	nil Notes collector in internal/adapters/internal/emit.WithValidAgentLimitsInto	1
 internal/adapters/internal/emit/capabilities.go	internal/adapters/internal/emit.CapabilityWarningsDigest	nil Notes receiver in (*internal/adapters/internal/emit.Notes).CapabilityWarningsDigest	1
@@ -83,10 +81,3 @@ internal/adapters/internal/emit/skill_folder.go	internal/adapters/internal/emit.
 internal/adapters/internal/emit/tool_capabilities.go	internal/adapters/internal/emit.NoteAgentToolsNoOp	nil Notes receiver in (*internal/adapters/internal/emit.Notes).NoteAgentToolsNoOp	1
 internal/adapters/internal/emit/tool_capabilities.go	internal/adapters/internal/emit.ReportWidening	nil Notes receiver in (*internal/adapters/internal/emit.Notes).ReportWidening	1
 internal/adapters/internal/emit/var_tables.go	internal/adapters/internal/emit.NoteSharedVars	nil Notes receiver in (*internal/adapters/internal/emit.Notes).SharedVars	1
-internal/adapters/skills.go	internal/adapters.probeSkillFieldKeepers	omitted Notes collector in internal/adapters.RenderSkillMarkdown	1
-internal/cli/import_copilot_skills.go	internal/cli.portableSkillGrant	omitted Notes collector in internal/adapters.RenderSkillMarkdown	1
-internal/cli/import_user_antigravity_hooks.go	internal/cli.importAntigravityHomeHook	omitted Notes collector in internal/adapters/antigravity.UserHookDefinitions	1
-internal/cli/serve_edit_permission_proof.go	(*internal/cli.editHandler).otherPermissionModes	omitted Notes collector in internal/cli.userPermissionSettings	1
-internal/cli/sync_user_pin.go	(*internal/cli.userPlan).syncPermissions	omitted Notes collector in internal/cli.userPermissionRules	1
-internal/cli/sync_user_pin.go	(*internal/cli.userPlan).syncPermissions	omitted Notes collector in internal/cli.userPermissionSettings	1
-internal/cli/user_permissions.go	internal/cli.stageUserPermissions	omitted Notes collector in internal/cli.userPermissionRules	1

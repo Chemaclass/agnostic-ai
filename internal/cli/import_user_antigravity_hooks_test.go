@@ -1,10 +1,16 @@
 package cli
 
 import (
+	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/antigravity"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 func TestImportUser_AntigravityNamedHooksRoundTrip(t *testing.T) {
@@ -54,5 +60,29 @@ func TestImportUser_AntigravityNamedHooksRoundTrip(t *testing.T) {
 		if out, _, err := runUserCheck(cmd); err != nil {
 			t.Errorf("%s: %v\n%s", cmd, err, out)
 		}
+	}
+}
+
+func TestImportUser_AntigravityComparisonDoesNotBufferMatcherNote(t *testing.T) {
+	defer adapters.SetAsideNotes()()
+
+	var definition map[string]any
+	if err := json.Unmarshal([]byte(`{"PreToolUse":[{"matcher":"Bash","hooks":[{"command":"echo check"}]}]}`), &definition); err != nil {
+		t.Fatal(err)
+	}
+	scriptsDir := t.TempDir()
+	meta, reason := importAntigravityHomeHook("check", definition, scriptsDir)
+	if reason != "" || meta["matcher"] != "Bash" {
+		t.Fatalf("imported hook = %v, reason = %q", meta, reason)
+	}
+	if got := adapters.PendingCoverageNotesCount(); got != 0 {
+		t.Errorf("import comparison queued %d shared notes, want 0", got)
+	}
+
+	notes := adapters.NewNotes(io.Discard)
+	entry := spec.Entry{Kind: spec.KindHook, Name: "check", Meta: meta}
+	antigravity.UserHookDefinitions([]spec.Entry{entry}, scriptsDir, notes)
+	if got := notes.PendingCoverageNotesCount(); got != 1 {
+		t.Errorf("user render queued %d scoped notes, want 1 matcher note", got)
 	}
 }

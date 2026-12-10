@@ -9,7 +9,7 @@ import (
 func TestOpenCodeSkillRendererKeepsInvocationPolicyWithoutChangingSibling(t *testing.T) {
 	skill := spec.Entry{Kind: spec.KindSkill, Name: "release", Body: "Release only when asked.", Meta: map[string]any{"disable-model-invocation": true}}
 	for _, target := range []string{"opencode", "amp"} {
-		rendered, err := RenderSkillMarkdown(target, skill, false)
+		rendered, err := RenderSkillMarkdown(target, skill, false, DiscardNotes)
 		if err != nil {
 			t.Fatal(err)
 		}
