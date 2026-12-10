@@ -5,6 +5,8 @@ import (
 	"maps"
 	"os"
 	"slices"
+
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 )
 
 func mergeUserSettingsWithLists(path, format string, base []byte, want []userSetting, previous map[string]any, parents *jsonParents, lists []string) (userSettingsMerge, error) {
@@ -73,7 +75,7 @@ func mergeUserSettingsWithLists(path, format string, base []byte, want []userSet
 }
 
 func userSettingsList(path, key string, value any) ([]string, error) {
-	items, ok := jsonRoundTrip(value).([]any)
+	items, ok := jsonvalue.JSONRoundTrip(value).([]any)
 	if !ok {
 		return nil, fmt.Errorf("%s: %s must be a list of strings", path, key)
 	}

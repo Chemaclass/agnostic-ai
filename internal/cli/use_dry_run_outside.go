@@ -8,6 +8,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
@@ -65,7 +66,7 @@ func planSeedLines(project string, seed adapters.MemorySeed) []string {
 		lines = append(lines, fmt.Sprintf("add %s to .git/info/exclude", pattern))
 	}
 	if err == nil && ok && len(plan.copies) > 0 {
-		lines = append(lines, fmt.Sprintf("seed personal memory in %s with %d fact%s", projectName(project, seed.To), len(plan.copies), plural(len(plan.copies))))
+		lines = append(lines, fmt.Sprintf("seed personal memory in %s with %d fact%s", projectName(project, seed.To), len(plan.copies), english.Plural(len(plan.copies))))
 	}
 	return lines
 }

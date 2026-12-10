@@ -20,6 +20,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/filetxn"
 	"github.com/chemaclass/agnostic-ai/internal/gitexclude"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -317,7 +318,7 @@ func (p *builtinPlanner) collectOutputs() error {
 			}
 		}
 	}
-	if fileExists(adapters.AgnosticEntryPointPath) {
+	if projectfs.FileExists(adapters.AgnosticEntryPointPath) {
 		p.outputs = append(p.outputs, adapters.AgnosticEntryPointPath)
 	}
 	p.outputs = finalizeLedger(p.outputs)

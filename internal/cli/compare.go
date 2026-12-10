@@ -14,6 +14,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
 )
@@ -693,5 +694,5 @@ func writeCompareReport(w io.Writer, out compareOutput) {
 	if out.Differences == 1 {
 		verb = "differs"
 	}
-	_, _ = fmt.Fprintf(w, "\n%d of %d field%s %s between %s and %s\n", out.Differences, out.Fields, plural(out.Fields), verb, a, b)
+	_, _ = fmt.Fprintf(w, "\n%d of %d field%s %s between %s and %s\n", out.Differences, out.Fields, english.Plural(out.Fields), verb, a, b)
 }

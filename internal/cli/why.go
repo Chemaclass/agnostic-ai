@@ -18,6 +18,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
@@ -401,38 +402,18 @@ func normalizeInputPath(input, projectRoot string) (absolute, relative string, e
 	if err != nil {
 		return "", "", fmt.Errorf("%s: %w", input, err)
 	}
-	abs = resolveSymlinks(abs)
+	abs = filealias.ResolveSymlinks(abs)
 	rootAbs, err := filepath.Abs(projectRoot)
 	if err != nil {
 		return "", "", fmt.Errorf("%s: %w", projectRoot, err)
 	}
-	rootAbs = resolveSymlinks(rootAbs)
+	rootAbs = filealias.ResolveSymlinks(rootAbs)
 	rel, err := filepath.Rel(rootAbs, abs)
 	if err != nil {
 		// Fall back to the user-supplied form when Rel fails (different drives).
 		rel = input
 	}
 	return abs, rel, nil
-}
-
-// resolveSymlinks follows every symlink in the absolute path p. When p
-// does not exist, it resolves the deepest existing ancestor and re-appends
-// the missing tail, so an unsynced file under a linked directory resolves
-// the same way as the directory.
-func resolveSymlinks(p string) string {
-	var tail []string
-	for dir := p; ; dir = filepath.Dir(dir) {
-		if resolved, err := filepath.EvalSymlinks(dir); err == nil {
-			for _, t := range slices.Backward(tail) {
-				resolved = filepath.Join(resolved, t)
-			}
-			return resolved
-		}
-		if filepath.Dir(dir) == dir {
-			return p
-		}
-		tail = append(tail, filepath.Base(dir))
-	}
 }
 
 // whyHintLimit caps how many paths the "did you mean" hint lists.

@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/overview"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -184,13 +185,13 @@ func vibeMCPPreviewRecord(record any) any {
 	if !ok {
 		return record
 	}
-	argv := stringSliceFromAny(jsonRoundTrip(native["command"]))
+	argv := stringSliceFromAny(jsonvalue.JSONRoundTrip(native["command"]))
 	if len(argv) == 0 {
 		return record
 	}
 	native = maps.Clone(native)
 	args := argv[1:]
-	args = append(args, stringSliceFromAny(jsonRoundTrip(native["args"]))...)
+	args = append(args, stringSliceFromAny(jsonvalue.JSONRoundTrip(native["args"]))...)
 	command := shownWord(argv[0])
 	if len(args) > 0 {
 		command = adapters.ExecFormCommand(argv[0], args)
@@ -262,7 +263,7 @@ func nativeLines(records []any) []string {
 		}
 	}
 	for _, record := range records {
-		walk(jsonRoundTrip(record))
+		walk(jsonvalue.JSONRoundTrip(record))
 	}
 	return lines
 }

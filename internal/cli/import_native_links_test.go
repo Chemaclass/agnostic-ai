@@ -122,7 +122,7 @@ func TestImport_StopsOnANativeFileLinkedWhereSyncRefuses(t *testing.T) {
 				if strings.Contains(out+printed+err.Error(), linkedMarker) {
 					t.Errorf("the import printed the linked text:\n%s%s%v", out, printed, err)
 				}
-				if specs := filepath.Join(root, config.SourceBaseDir); dirExists(specs) {
+				if specs := filepath.Join(root, config.SourceBaseDir); projectfs.DirExists(specs) {
 					assertNoMarker(t, specs)
 				}
 			})
@@ -233,7 +233,7 @@ func TestImport_StopsOnAToolFolderLinkedIntoGitOrAnIgnoredFolder(t *testing.T) {
 			if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok {
 				t.Fatalf("want a link refusal, got %v", err)
 			}
-			if specs := filepath.Join(root, config.SourceBaseDir); dirExists(specs) {
+			if specs := filepath.Join(root, config.SourceBaseDir); projectfs.DirExists(specs) {
 				assertNoMarker(t, specs)
 			}
 		})

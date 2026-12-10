@@ -8,7 +8,9 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/vibe"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 func stageUserTOMLArrays(home, stage string, targets []string, b spec.Bundle, state userState) error {
@@ -30,7 +32,7 @@ func stageUserTOMLArrays(home, stage string, targets []string, b spec.Bundle, st
 			}
 			var user []map[string]any
 			for id, r := range kimiHookRecordsByID(records) {
-				if !sameSetting(r, previous[id]) {
+				if !jsonvalue.SameSetting(r, previous[id]) {
 					user = append(user, r)
 				}
 			}
@@ -53,13 +55,13 @@ func stageUserTOMLArrays(home, stage string, targets []string, b spec.Bundle, st
 			if err := validateImportedVibeHookNames(path, records); err != nil {
 				return err
 			}
-			owned, err := namedTOMLAnyRecords(path, state.Hooks[target]["records"])
+			owned, err := textedit.NamedTOMLAnyRecords(path, state.Hooks[target]["records"])
 			if err != nil {
 				return err
 			}
 			for _, r := range records {
 				name, _ := r["name"].(string)
-				if sameSetting(r, owned[name]) {
+				if jsonvalue.SameSetting(r, owned[name]) {
 					continue
 				}
 				covered := false
@@ -108,7 +110,7 @@ func stageUserMCPArray(path, key, target, dir string, homeRecords []map[string]a
 	if err != nil {
 		return nil, err
 	}
-	homeByName, err := namedTOMLRecords(path, homeRecords)
+	homeByName, err := textedit.NamedTOMLRecords(path, homeRecords)
 	if err != nil {
 		return nil, err
 	}
@@ -123,7 +125,7 @@ func stageUserMCPArray(path, key, target, dir string, homeRecords []map[string]a
 	native := map[string]any{}
 	for _, r := range records {
 		name, _ := r["name"].(string)
-		if sameSetting(r, previous[name]) {
+		if jsonvalue.SameSetting(r, previous[name]) {
 			continue
 		}
 		ids, err := adapters.UserMCPArrayIdentities(target, []map[string]any{r})
@@ -132,7 +134,7 @@ func stageUserMCPArray(path, key, target, dir string, homeRecords []map[string]a
 		}
 		for id := range ids {
 			if sourceName, covered := homeIDs[id]; covered {
-				if !sameSetting(adapters.CanonicalUserArrayRecord(target, key, r), adapters.CanonicalUserArrayRecord(target, key, homeByName[sourceName])) {
+				if !jsonvalue.SameSetting(adapters.CanonicalUserArrayRecord(target, key, r), adapters.CanonicalUserArrayRecord(target, key, homeByName[sourceName])) {
 					return nil, fmt.Errorf("%s: MCP %q conflicts with existing home spec %q (native identity %q)", path, name, sourceName, id)
 				}
 				name = ""
@@ -142,7 +144,7 @@ func stageUserMCPArray(path, key, target, dir string, homeRecords []map[string]a
 			continue
 		}
 		user = append(user, r)
-		native[name] = jsonRoundTrip(r)
+		native[name] = jsonvalue.JSONRoundTrip(r)
 	}
 	safe := map[string]any{}
 	for _, r := range user {

@@ -13,6 +13,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
@@ -118,9 +119,9 @@ func runCleanupBackupsWithRequirements(root string, dryRun bool, requirements re
 		removed++
 	}
 	if dryRun {
-		out.Summaryf("cleanup: %d .bak file%s would be removed (dry-run)\n", listed, plural(listed))
+		out.Summaryf("cleanup: %d .bak file%s would be removed (dry-run)\n", listed, english.Plural(listed))
 	} else {
-		out.Summaryf("cleanup: removed %d .bak file%s\n", removed, plural(removed))
+		out.Summaryf("cleanup: removed %d .bak file%s\n", removed, english.Plural(removed))
 	}
 	return nil
 }

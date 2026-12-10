@@ -14,6 +14,7 @@ import (
 	"syscall"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
@@ -490,7 +491,7 @@ func (t *importTransaction) rollbackOnSignal(release func()) (stop func()) {
 			if release != nil {
 				release()
 			}
-			_, _ = fmt.Fprintf(os.Stderr, "! import interrupted; undid %d write%s\n", len(t.files), plural(len(t.files)))
+			_, _ = fmt.Fprintf(os.Stderr, "! import interrupted; undid %d write%s\n", len(t.files), english.Plural(len(t.files)))
 			if err != nil {
 				_, _ = fmt.Fprintf(os.Stderr, "! %v\n", err)
 			}

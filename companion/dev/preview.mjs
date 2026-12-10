@@ -142,6 +142,8 @@ function viewOf(state, conversations, query, all = conversations) {
   const view = { conversations: mailboxRows(state, conversations), needsYou: all.filter((row) => NEEDS_PERSON[row.state] || conflicted(row)).length }
   if (query !== undefined) view.matches = conversations.length
   if (state.fixture.cpu) Object.assign(view, state.fixture.cpu)
+  // Like the server: a search counts no tokens.
+  if (state.fixture.tokens && query === undefined) Object.assign(view, state.fixture.tokens)
   if (state.fixture.cloudNote) view.cloudNote = state.fixture.cloudNote
   if (state.fixture.marksNote) view.marksNote = state.fixture.marksNote
   if (state.fixture.mailboxWarning) view.mailboxWarning = state.fixture.mailboxWarning

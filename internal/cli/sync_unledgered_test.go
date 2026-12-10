@@ -9,6 +9,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -42,7 +43,7 @@ func lostLedgerProjectFor(t *testing.T, targets string) {
 	if err := runSyncOnce(".", nil, false, false, "off", 1); err != nil {
 		t.Fatal(err)
 	}
-	if !fileExists(unledgeredScopedDoc) {
+	if !projectfs.FileExists(unledgeredScopedDoc) {
 		t.Fatalf("sync did not write %s", unledgeredScopedDoc)
 	}
 	writeFile(t, unledgeredToolFile, header.With("name = \"old\"\n", header.FormatTOML))
@@ -61,7 +62,7 @@ func lostLedgerProjectFor(t *testing.T, targets string) {
 func assertOnDisk(t *testing.T, paths ...string) {
 	t.Helper()
 	for _, p := range paths {
-		if !fileExists(p) {
+		if !projectfs.FileExists(p) {
 			t.Errorf("%s was deleted", p)
 		}
 	}
@@ -122,7 +123,7 @@ func TestDoctorFix_AfterSyncWithoutLedgerRemovesToolDirLeftover(t *testing.T) {
 
 	_, _ = runCLI(t, "doctor", "--fix")
 
-	if fileExists(unledgeredToolFile) {
+	if projectfs.FileExists(unledgeredToolFile) {
 		t.Errorf("doctor --fix kept %s", unledgeredToolFile)
 	}
 	assertOnDisk(t, unledgeredScopedDoc, headerlessToolFile, mentionScopedDoc)

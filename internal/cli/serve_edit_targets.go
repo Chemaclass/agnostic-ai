@@ -10,6 +10,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 const editTargetsPath = "/api/edit/targets"
@@ -111,11 +112,11 @@ func (h *editHandler) targetsEdit(where editAudience, req targetsRequest) (strin
 				if slices.Contains(defaults, req.name) == req.enabled {
 					return data, nil
 				}
-				mapping, err := yamlDocument(data)
+				mapping, err := textedit.YAMLDocument(data)
 				if err != nil {
 					return nil, err
 				}
-				if data, err = editYAMLPair(data, mapping, "targets", slices.Clone(defaults)); err != nil {
+				if data, err = textedit.EditYAMLPair(data, mapping, "targets", slices.Clone(defaults)); err != nil {
 					return nil, err
 				}
 			}

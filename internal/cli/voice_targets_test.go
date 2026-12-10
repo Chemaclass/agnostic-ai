@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 )
 
 const targetVoiceSpec = "voice:\n  enabled: true\n  mode: tap\n  language: es\n"
@@ -59,7 +60,7 @@ func TestVoiceTargets_WriteCheckAndRestore(t *testing.T) {
 					t.Fatal(err)
 				}
 				for key, want := range tc.want {
-					if got, found := settingsLookup(values, key, tc.format); !found || !sameSetting(got, want) {
+					if got, found := settingsLookup(values, key, tc.format); !found || !jsonvalue.SameSetting(got, want) {
 						t.Errorf("%s = %v (present %t), want %v", key, got, found, want)
 					}
 				}
@@ -190,7 +191,7 @@ func TestVoiceTargets_NativeParentOverridesPortableValues(t *testing.T) {
 				t.Fatal(err)
 			}
 			for key, want := range tc.want {
-				if got, found := settingsLookup(values, key, tc.format); !found || !sameSetting(got, want) {
+				if got, found := settingsLookup(values, key, tc.format); !found || !jsonvalue.SameSetting(got, want) {
 					t.Errorf("%s = %v (present %t), want %v", key, got, found, want)
 				}
 			}
@@ -300,7 +301,7 @@ func TestVoiceTargets_RemovalKeepsUserEdits(t *testing.T) {
 			if tc.target == "grok" {
 				want = "hold"
 			}
-			if got, found := settingsLookup(values, key, format); !found || !sameSetting(got, want) {
+			if got, found := settingsLookup(values, key, format); !found || !jsonvalue.SameSetting(got, want) {
 				t.Errorf("user value = %v, want %v", got, want)
 			}
 		})

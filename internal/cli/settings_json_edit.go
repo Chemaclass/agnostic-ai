@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 )
 
 // editJSONRoot sets and removes keys in the text itself, so formatting,
@@ -348,7 +349,7 @@ func editJSONArray(path string, data []byte, key string, items []any) ([]byte, e
 	if start < 0 || text[start] != '[' {
 		return editJSONRootIndent(path, data, "  ", []string{key}, map[string]any{key: items}, nil)
 	}
-	want, _ := jsonRoundTrip(items).([]any)
+	want, _ := jsonvalue.JSONRoundTrip(items).([]any)
 	elements, _, err := scanJSONArray(text, start)
 	if err != nil {
 		return nil, fmt.Errorf("parse %s: %w", path, err)

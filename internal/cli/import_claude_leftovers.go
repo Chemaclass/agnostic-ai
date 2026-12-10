@@ -62,7 +62,7 @@ func (im importer) noteNestedClaudeMainFiles(root string, files []importedNested
 // wrote, hidden files, and Claude Code's runtime state are left out.
 func claudeFilesNotImported(root string, layout claudeLayout, mainSrc string, launchImported bool, access projectfs.Access) ([]string, error) {
 	base := filepath.Join(root, claudeDir)
-	if !dirExists(base) {
+	if !projectfs.DirExists(base) {
 		return nil, nil
 	}
 	synced := map[string]bool{}
@@ -102,7 +102,7 @@ func claudeFilesNotImported(root string, layout claudeLayout, mainSrc string, la
 		if d.Type()&(fs.ModeNamedPipe|fs.ModeSocket|fs.ModeDevice|fs.ModeIrregular) != 0 {
 			return nil
 		}
-		if d.IsDir() || imported.file(rel, inClaude) || synced[rel] || regularFileInsideWithAccess(root, p, access) && ownedWithoutLedger(p) {
+		if d.IsDir() || imported.file(rel, inClaude) || synced[rel] || projectfs.RegularFileInsideWithAccess(root, p, access) && ownedWithoutLedger(p) {
 			return nil
 		}
 		out = append(out, rel)
@@ -133,7 +133,7 @@ func (c claudeImportedPaths) skill(rel string) bool {
 	if !strings.HasPrefix(rel, skills) || name == "" {
 		return false
 	}
-	return fileExists(filepath.Join(c.root, c.layout.skills, name, "SKILL.md"))
+	return projectfs.FileExists(filepath.Join(c.root, c.layout.skills, name, "SKILL.md"))
 }
 
 // file reports whether the import reads the file at rel, which is

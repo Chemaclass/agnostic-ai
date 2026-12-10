@@ -11,8 +11,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/vibe"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 func readVibeTOML(path string) (map[string]any, error) {
@@ -27,7 +29,7 @@ func (im importer) readVibeTOML(path string) (map[string]any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", path, err)
 	}
-	return decodeTOMLDocument(path, data)
+	return textedit.DecodeTOMLDocument(path, data)
 }
 func (im importer) importFromVibe(root string, src config.Sources, cfg *config.Config) error {
 	agents := ".vibe/agents"
@@ -210,7 +212,7 @@ func (im importer) importVibeMCPRecords(records []map[string]any, dst string) er
 	if err != nil {
 		return err
 	}
-	normalized, _ := jsonRoundTrip(servers).(map[string]any)
+	normalized, _ := jsonvalue.JSONRoundTrip(servers).(map[string]any)
 	for name, raw := range normalized {
 		server, _ := raw.(map[string]any)
 		if err := guardVibeCredentials("vibe MCP "+name, server); err != nil {
@@ -249,14 +251,14 @@ func vibeMCPDocs(records []map[string]any) (map[string]any, error) {
 		if cmd, ok := rest["command"].(string); ok {
 			meta["command"] = cmd
 			delete(rest, "command")
-		} else if argv := stringSliceFromAny(jsonRoundTrip(rest["command"])); len(argv) > 0 {
+		} else if argv := stringSliceFromAny(jsonvalue.JSONRoundTrip(rest["command"])); len(argv) > 0 {
 			meta["command"] = argv[0]
 			nativeArgs, ok := meta["args"]
 			if !ok {
 				nativeArgs = []any{}
 			}
 			portableArgs := append([]string(nil), argv[1:]...)
-			portableArgs = append(portableArgs, stringSliceFromAny(jsonRoundTrip(nativeArgs))...)
+			portableArgs = append(portableArgs, stringSliceFromAny(jsonvalue.JSONRoundTrip(nativeArgs))...)
 			if len(portableArgs) > 0 {
 				meta["args"] = portableArgs
 			}
@@ -293,7 +295,7 @@ func nativeTOMLRecords(path, key string, value any) ([]map[string]any, error) {
 
 func guardVibeCredentials(path string, doc map[string]any) error {
 	field := ""
-	walkMCPStrings("", "", jsonRoundTrip(doc), func(p, key, value string) {
+	walkMCPStrings("", "", jsonvalue.JSONRoundTrip(doc), func(p, key, value string) {
 		if field != "" {
 			return
 		}
@@ -309,7 +311,7 @@ func guardVibeCredentials(path string, doc map[string]any) error {
 }
 
 func validateImportedVibeHookNames(path string, records []map[string]any) error {
-	if _, err := namedTOMLRecords(path, records); err != nil {
+	if _, err := textedit.NamedTOMLRecords(path, records); err != nil {
 		return err
 	}
 	for _, record := range records {

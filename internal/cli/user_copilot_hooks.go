@@ -13,6 +13,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/copilot"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -57,7 +58,9 @@ func adoptUserCopilotHook(managed, event string, item, plain any, meta map[strin
 			return false, err
 		}
 		if err == nil {
-			matches := slices.ContainsFunc(sourceHooks[event], func(existing any) bool { return sameSetting(existing, item) || sameSetting(existing, plain) })
+			matches := slices.ContainsFunc(sourceHooks[event], func(existing any) bool {
+				return jsonvalue.SameSetting(existing, item) || jsonvalue.SameSetting(existing, plain)
+			})
 			if !matches {
 				return false, fmt.Errorf("%s: imported %s hook differs from its source file; update the native entry to match the spec, or move this file outside the hooks directory before syncing", originPath, event)
 			}
@@ -74,7 +77,7 @@ func adoptUserCopilotHook(managed, event string, item, plain any, meta map[strin
 			return false, err
 		}
 		for _, existing := range hooks[event] {
-			if sameSetting(existing, item) || sameSetting(existing, plain) {
+			if jsonvalue.SameSetting(existing, item) || jsonvalue.SameSetting(existing, plain) {
 				adopted = true
 				continue
 			}
@@ -112,7 +115,7 @@ func stageUserCopilotHooks(managed, stage string, have []spec.Entry, warn io.Wri
 				}
 				doc := normalizeCopilotHook(event, maps.Clone(handler))
 				if doc != nil {
-					doc = jsonRoundTrip(doc).(map[string]any)
+					doc = jsonvalue.JSONRoundTrip(doc).(map[string]any)
 				}
 				preserved := false
 				if doc != nil {
@@ -121,9 +124,9 @@ func stageUserCopilotHooks(managed, stage string, have []spec.Entry, warn io.Wri
 						return fmt.Errorf("render %s hook: %w", path, err)
 					}
 					for _, candidate := range rendered[event] {
-						plain := jsonRoundTrip(candidate).(map[string]any)
+						plain := jsonvalue.JSONRoundTrip(candidate).(map[string]any)
 						dropHookTargetEnv(plain, "copilot")
-						if sameSetting(handler, candidate) || sameSetting(handler, plain) {
+						if jsonvalue.SameSetting(handler, candidate) || jsonvalue.SameSetting(handler, plain) {
 							preserved = true
 						}
 					}
@@ -144,9 +147,9 @@ func stageUserCopilotHooks(managed, stage string, have []spec.Entry, warn io.Wri
 						return fmt.Errorf("render existing Copilot hooks: %w", err)
 					}
 					for _, candidate := range rendered[event] {
-						plain := jsonRoundTrip(candidate).(map[string]any)
+						plain := jsonvalue.JSONRoundTrip(candidate).(map[string]any)
 						dropHookTargetEnv(plain, "copilot")
-						if sameSetting(handler, candidate) || sameSetting(handler, plain) {
+						if jsonvalue.SameSetting(handler, candidate) || jsonvalue.SameSetting(handler, plain) {
 							covered = true
 						}
 					}
@@ -183,7 +186,7 @@ func sameUserCopilotHandler(a, b any) bool {
 		return false
 	}
 	right, ok := b.(map[string]any)
-	if !ok || !sameSetting(left["matcher"], right["matcher"]) {
+	if !ok || !jsonvalue.SameSetting(left["matcher"], right["matcher"]) {
 		return false
 	}
 	for _, key := range []string{"command", "bash", "powershell", "exec", "url", "prompt"} {

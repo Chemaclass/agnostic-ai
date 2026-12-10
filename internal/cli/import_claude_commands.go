@@ -2,6 +2,8 @@ package cli
 
 import (
 	"path/filepath"
+
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // importClaudeCommands copies `.claude/commands/*.md` into the commands
@@ -12,7 +14,7 @@ import (
 // a round-trip through emit produces an identical file.
 func (im importer) importClaudeCommands(root, dstDir string, layout claudeLayout) (int, error) {
 	src := filepath.Join(root, layout.commands)
-	if !dirExists(src) {
+	if !projectfs.DirExists(src) {
 		return 0, nil
 	}
 	written, err := im.copyMarkdownDirTo(src, dstDir)

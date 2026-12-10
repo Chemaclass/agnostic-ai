@@ -13,6 +13,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
@@ -553,16 +554,16 @@ func (t revertTally) report(dryRun bool, outputs ...runOutput) {
 		verb = "would be "
 	}
 	if t.restored > 0 {
-		out.Summaryf("    %d file%s %srestored from .bak\n", t.restored, plural(t.restored), verb)
+		out.Summaryf("    %d file%s %srestored from .bak\n", t.restored, english.Plural(t.restored), verb)
 	}
 	if t.removed > 0 {
-		out.Summaryf("    %d file%s %sremoved\n", t.removed, plural(t.removed), verb)
+		out.Summaryf("    %d file%s %sremoved\n", t.removed, english.Plural(t.removed), verb)
 	}
 	if t.preserved > 0 {
-		out.Summaryf("    %d file%s preserved (no .bak; pass --force to delete)\n", t.preserved, plural(t.preserved))
+		out.Summaryf("    %d file%s preserved (no .bak; pass --force to delete)\n", t.preserved, english.Plural(t.preserved))
 	}
 	if t.kept > 0 {
-		out.Summaryf("    %d file%s kept in the source tree\n", t.kept, plural(t.kept))
+		out.Summaryf("    %d file%s kept in the source tree\n", t.kept, english.Plural(t.kept))
 	}
 }
 

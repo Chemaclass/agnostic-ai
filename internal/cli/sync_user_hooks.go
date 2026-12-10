@@ -21,6 +21,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/factory"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/qwen"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/trae"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -292,7 +293,7 @@ func (f *userHooksFile) plannedCopilotHooks(entry spec.Entry, event string, from
 	}
 	var planned []plannedUserHook
 	for _, item := range native[event] {
-		plain := jsonRoundTrip(item)
+		plain := jsonvalue.JSONRoundTrip(item)
 		dropHookTargetEnv(plain.(map[string]any), "copilot")
 		f.target.show(fromSpec, entry, item)
 		adopted, err := adoptUserCopilotHook(f.path, event, item, plain, entry.Meta)
@@ -416,8 +417,8 @@ func (f *userHooksFile) reconcilePrevious(previous map[string][]any, planned []p
 			if p.event != event {
 				return false
 			}
-			return reflect.DeepEqual(existing, jsonRoundTrip(p.item)) ||
-				(!carriesHookTarget(recorded) && reflect.DeepEqual(existing, jsonRoundTrip(p.plain)))
+			return reflect.DeepEqual(existing, jsonvalue.JSONRoundTrip(p.item)) ||
+				(!carriesHookTarget(recorded) && reflect.DeepEqual(existing, jsonvalue.JSONRoundTrip(p.plain)))
 		})
 	}
 	hooks := f.hooks
@@ -496,7 +497,7 @@ func (f *userHooksFile) placeHooks(planned []plannedUserHook) (told bool, err er
 		}
 		for _, want := range []any{item, plain} {
 			var satisfied bool
-			if unrecorded[event], satisfied = removeEqual(unrecorded[event], jsonRoundTrip(want)); satisfied {
+			if unrecorded[event], satisfied = removeEqual(unrecorded[event], jsonvalue.JSONRoundTrip(want)); satisfied {
 				return nil
 			}
 		}
@@ -930,7 +931,7 @@ func orderedHooksRaw(original json.RawMessage, hooks map[string]any) (json.RawMe
 		if !isList {
 			if raw, ok := orig.Get(event); ok {
 				var have any
-				if json.Unmarshal(raw, &have) == nil && reflect.DeepEqual(have, jsonRoundTrip(hooks[event])) {
+				if json.Unmarshal(raw, &have) == nil && reflect.DeepEqual(have, jsonvalue.JSONRoundTrip(hooks[event])) {
 					out.SetRaw(event, raw)
 					continue
 				}
@@ -947,7 +948,7 @@ func orderedHooksRaw(original json.RawMessage, hooks map[string]any) (json.RawMe
 		used := make([]bool, len(existing))
 		parts := make([]string, 0, len(items))
 		for _, item := range items {
-			want := jsonRoundTrip(item)
+			want := jsonvalue.JSONRoundTrip(item)
 			kept := false
 			for i, raw := range existing {
 				var have any
@@ -971,20 +972,6 @@ func orderedHooksRaw(original json.RawMessage, hooks map[string]any) (json.RawMe
 	}
 	text, err := encode(out)
 	return json.RawMessage(text), err
-}
-
-// jsonRoundTrip returns v as JSON decodes it, so a spec integer compares
-// equal to the number read back from a native file.
-func jsonRoundTrip(v any) any {
-	raw, err := json.Marshal(v)
-	if err != nil {
-		return v
-	}
-	var out any
-	if json.Unmarshal(raw, &out) != nil {
-		return v
-	}
-	return out
 }
 
 func removeEqual(items []any, want any) ([]any, bool) {

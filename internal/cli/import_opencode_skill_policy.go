@@ -21,12 +21,12 @@ func preserveOpencodeSkillPolicy(existing, imported *yaml.Node) {
 		return
 	}
 	detachDependents(existing, original)
-	removeMappingKey(custom, "disable-model-invocation")
+	textedit.RemoveMappingKey(custom, "disable-model-invocation")
 	metadataIndex := mappingIndex(custom, "metadata")
 	if metadataIndex >= 0 {
 		metadata := custom.Content[metadataIndex+1]
 		if metadata.Kind == yaml.MappingNode {
-			removeMappingKey(metadata, "opencode/autoinvoke")
+			textedit.RemoveMappingKey(metadata, "opencode/autoinvoke")
 			_, native := textedit.TopLevelPair(imported, "metadata")
 			if native != nil {
 				native = detachImportOverride(native)
@@ -43,14 +43,14 @@ func preserveOpencodeSkillPolicy(existing, imported *yaml.Node) {
 				}
 			}
 			if len(metadata.Content) == 0 {
-				removeMappingKey(custom, "metadata")
+				textedit.RemoveMappingKey(custom, "metadata")
 			}
 		} else {
-			removeMappingKey(custom, "metadata")
+			textedit.RemoveMappingKey(custom, "metadata")
 		}
 	}
 	if len(custom.Content) == 0 {
-		removeMappingKey(existing, "x-opencode")
+		textedit.RemoveMappingKey(existing, "x-opencode")
 	} else {
 		existing.Content[index+1] = custom
 	}

@@ -22,6 +22,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claude"
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -764,14 +765,14 @@ func applySkillOverrideReset(cmd *cobra.Command, report *skillOverrideReport, ba
 	}
 	lower, uncertain := report.stillSet(report.removed)
 	if reenabled := removed - len(lower); reenabled > 0 {
-		cmd.Printf("  ✓ re-enabled %d synced skill%s in %s\n", reenabled, plural(reenabled), report.display())
+		cmd.Printf("  ✓ re-enabled %d synced skill%s in %s\n", reenabled, english.Plural(reenabled), report.display())
 	}
 	if len(lower) > 0 {
 		sets := "still sets"
 		if uncertain {
 			sets = "may still set"
 		}
-		cmd.Printf("  ✓ removed the entries for %d synced skill%s in %s; a lower file %s: %s\n", len(lower), plural(len(lower)), report.display(), sets, strings.Join(lower, ", "))
+		cmd.Printf("  ✓ removed the entries for %d synced skill%s in %s; a lower file %s: %s\n", len(lower), english.Plural(len(lower)), report.display(), sets, strings.Join(lower, ", "))
 	}
 	return nil
 }

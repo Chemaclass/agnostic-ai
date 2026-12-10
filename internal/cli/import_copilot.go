@@ -18,6 +18,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/copilot"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -359,7 +360,7 @@ type copilotCounts struct{ rules, agents, skills int }
 func (im importer) importCopilotRules(root string, src config.Sources) (copilotCounts, error) {
 	var c copilotCounts
 	instrDir := filepath.Join(root, copilotInstructionsDir)
-	if dirExists(instrDir) {
+	if projectfs.DirExists(instrDir) {
 		return im.importCopilotInstructions(instrDir, root, src)
 	}
 	n, err := im.sliceMirroredMainFile(root, copilotMainFile, im.importSourcePath(root, src.Rules))
@@ -556,7 +557,7 @@ func (im importer) importCopilotMCP(root, dstDir string) (int, error) {
 	}
 	servers := map[string]any{}
 	cliPath := filepath.Join(root, copilotCLIMCPFile)
-	if regularFileInsideWithAccess(root, cliPath, im.files) {
+	if projectfs.RegularFileInsideWithAccess(root, cliPath, im.files) {
 		cli, err := im.readJSONMapAt(cliPath, "mcpServers")
 		if err != nil {
 			return 0, err

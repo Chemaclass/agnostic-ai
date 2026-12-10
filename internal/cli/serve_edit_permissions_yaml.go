@@ -10,6 +10,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/preview"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 func permissionListAt(data []byte, key string) ([]string, bool, error) {
@@ -50,7 +51,7 @@ func setPermissionList(data []byte, key string, rules []string) ([]byte, error) 
 // setPermissionValue writes one member of the permissions mapping: a rule
 // list, or the default mode name.
 func setPermissionValue(data []byte, key string, value any) ([]byte, error) {
-	root, err := yamlDocument(data)
+	root, err := textedit.YAMLDocument(data)
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +63,7 @@ func setPermissionValue(data []byte, key string, value any) ([]byte, error) {
 	_, mapping := yamlMapValue(root, "permissions")
 	var out []byte
 	if mapping == nil {
-		out, err = editYAMLPair(data, root, "permissions", map[string]any{member: value})
+		out, err = textedit.EditYAMLPair(data, root, "permissions", map[string]any{member: value})
 	} else {
 		if mapping.Kind != yaml.MappingNode || mapping.Anchor != "" {
 			return nil, fmt.Errorf("%s is not in a plain permissions mapping", key)
@@ -70,12 +71,12 @@ func setPermissionValue(data []byte, key string, value any) ([]byte, error) {
 		at, node := yamlMapValue(mapping, member)
 		switch {
 		case node == nil:
-			out, err = editYAMLPair(data, mapping, member, value)
+			out, err = textedit.EditYAMLPair(data, mapping, member, value)
 		case scalar:
 			if node.Anchor != "" || node.Kind != yaml.ScalarNode || node.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0 {
 				return nil, fmt.Errorf("%s is not a plain one-line value", key)
 			}
-			start, end, e := yamlScalarSpan(data, node)
+			start, end, e := textedit.YAMLScalarSpan(data, node)
 			if e != nil {
 				return nil, fmt.Errorf("%s is not safely editable: %w", key, e)
 			}
@@ -83,16 +84,16 @@ func setPermissionValue(data []byte, key string, value any) ([]byte, error) {
 			if e != nil {
 				return nil, e
 			}
-			out = spliceEditYAML(data, start, end, strings.TrimSpace(string(encoded)))
+			out = textedit.SpliceEditYAML(data, start, end, strings.TrimSpace(string(encoded)))
 		default:
 			if node.Anchor != "" || node.Kind != yaml.SequenceNode && (node.Kind != yaml.ScalarNode || node.Tag != "!!null") {
 				return nil, fmt.Errorf("%s is not a plain permission list", key)
 			}
-			start, e := yamlNodeOffset(data, node)
+			start, e := textedit.YAMLNodeOffset(data, node)
 			if e != nil {
 				return nil, e
 			}
-			end, e := yamlCollectionEnd(data, node)
+			end, e := textedit.YAMLCollectionEnd(data, node)
 			if e != nil {
 				return nil, e
 			}
@@ -107,7 +108,7 @@ func setPermissionValue(data []byte, key string, value any) ([]byte, error) {
 				}
 				start, encoded = keyEnd, " "+encoded
 			}
-			out = spliceEditYAML(data, start, end, encoded)
+			out = textedit.SpliceEditYAML(data, start, end, encoded)
 		}
 	}
 	if err != nil {
@@ -167,7 +168,7 @@ func permissionListText(value any, node *yaml.Node, newline string) (string, err
 // keyColonEnd is the offset just past a key's colon, where an emptied
 // block list's `[]` parses whatever the list's indent was.
 func keyColonEnd(data []byte, keyNode *yaml.Node) (int, error) {
-	_, end, err := yamlScalarSpan(data, keyNode)
+	_, end, err := textedit.YAMLScalarSpan(data, keyNode)
 	if err != nil {
 		return 0, err
 	}

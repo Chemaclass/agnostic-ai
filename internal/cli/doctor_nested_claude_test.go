@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -28,7 +29,7 @@ func TestDoctor_ListsNestedClaudeMDARuleHolds(t *testing.T) {
 	if !strings.Contains(out, "src/a/CLAUDE.md") || !strings.Contains(out, "doctor --fix") {
 		t.Errorf("doctor should list src/a/CLAUDE.md with the fix, got:\n%s", out)
 	}
-	if !fileExists(nested) {
+	if !projectfs.FileExists(nested) {
 		t.Error("doctor without --fix must not remove the file")
 	}
 }
@@ -51,7 +52,7 @@ func TestDoctorFix_RemovesImportedNestedClaudeMDSoSyncPasses(t *testing.T) {
 		t.Fatalf("doctor --fix: %v\n%s", err, out)
 	}
 
-	if fileExists(nested) {
+	if projectfs.FileExists(nested) {
 		t.Fatal("doctor --fix should remove the nested CLAUDE.md a rule holds")
 	}
 	if out, err := runCLI(t, "sync"); err != nil {
@@ -79,7 +80,7 @@ func TestDoctorFix_KeepsNestedClaudeMDThatDiffersFromEveryRule(t *testing.T) {
 	if got, err := os.ReadFile(nested); err != nil || string(got) != edited {
 		t.Errorf("doctor --fix must keep a nested CLAUDE.md whose text differs, got %q, err %v", got, err)
 	}
-	if !fileExists(elsewhere) {
+	if !projectfs.FileExists(elsewhere) {
 		t.Error("doctor --fix must keep a CLAUDE.md in a directory no rule scopes")
 	}
 	if strings.Contains(out, "src/a/CLAUDE.md") || strings.Contains(out, "src/c/CLAUDE.md") {
@@ -102,10 +103,10 @@ func TestDoctorFix_DoesNotRenderANestedCopyItRemovedFromTheRulesSource(t *testin
 		t.Logf("doctor --fix: %v\n%s", err, out)
 	}
 
-	if fileExists(filepath.Join(dir, "rules", "sub", "CLAUDE.md")) {
+	if projectfs.FileExists(filepath.Join(dir, "rules", "sub", "CLAUDE.md")) {
 		t.Fatal("doctor --fix should remove the nested copy")
 	}
-	if fileExists(filepath.Join(dir, ".claude", "rules", "CLAUDE.md")) {
+	if projectfs.FileExists(filepath.Join(dir, ".claude", "rules", "CLAUDE.md")) {
 		t.Error("doctor --fix rendered the removed copy as a rule")
 	}
 }

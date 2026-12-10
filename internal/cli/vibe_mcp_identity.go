@@ -5,10 +5,12 @@ import (
 	"maps"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 func validateVibeMCPDocument(path string, data []byte) error {
-	doc, err := decodeTOMLDocument(path, data)
+	doc, err := textedit.DecodeTOMLDocument(path, data)
 	if err != nil {
 		return err
 	}
@@ -77,9 +79,9 @@ func reconcileVibeMCPNames(path string, want map[string]map[string]any, current 
 			aliases[name] = actual
 		}
 		have := current[actual].value
-		if sameSetting(adapters.CanonicalUserArrayRecord("vibe", "mcp_servers", have), adapters.CanonicalUserArrayRecord("vibe", "mcp_servers", desired)) {
+		if jsonvalue.SameSetting(adapters.CanonicalUserArrayRecord("vibe", "mcp_servers", have), adapters.CanonicalUserArrayRecord("vibe", "mcp_servers", desired)) {
 			reconciled[actual] = have
-		} else if old, ok := previous[actual]; ok && sameSetting(have, old) {
+		} else if old, ok := previous[actual]; ok && jsonvalue.SameSetting(have, old) {
 			update := maps.Clone(desired)
 			update["name"] = actual
 			reconciled[actual] = update

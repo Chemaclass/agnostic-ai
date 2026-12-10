@@ -10,6 +10,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/kiro"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -141,7 +142,7 @@ func stageUserKiroHook(path, name, stage string, warn io.Writer) error {
 		return err
 	}
 	var want, got any
-	if json.Unmarshal(raw, &want) != nil || json.Unmarshal(rendered, &got) != nil || !sameSetting(want, got) {
+	if json.Unmarshal(raw, &want) != nil || json.Unmarshal(rendered, &got) != nil || !jsonvalue.SameSetting(want, got) {
 		return skip()
 	}
 	dst := filepath.Join(stage, "hooks")

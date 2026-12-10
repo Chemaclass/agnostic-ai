@@ -12,6 +12,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/overview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 func voiceEditField(key string) bool {
@@ -60,7 +61,7 @@ func setVoiceFieldAt(data []byte, root *yaml.Node, key string, value any) ([]byt
 		if _, inherited := before["voice"]; inherited {
 			return nil, errors.New("inherited settings are not safely editable")
 		}
-		out, err = editYAMLPair(data, root, "voice", map[string]any{member: value})
+		out, err = textedit.EditYAMLPair(data, root, "voice", map[string]any{member: value})
 	case parent.Kind != yaml.MappingNode || parent.Anchor != "" || parent.Style&yaml.FlowStyle != 0:
 		return nil, errors.New("voice must be a plain mapping to edit it")
 	case value == nil:
@@ -71,12 +72,12 @@ func setVoiceFieldAt(data []byte, root *yaml.Node, key string, value any) ([]byt
 			if present {
 				return nil, errors.New("inherited settings are not safely editable")
 			}
-			out, err = editYAMLPair(data, parent, member, value)
+			out, err = textedit.EditYAMLPair(data, parent, member, value)
 		} else {
 			if node.Kind != yaml.ScalarNode || node.Anchor != "" || node.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0 {
 				return nil, errors.New("multi-line, anchored, or non-scalar settings are not safely editable")
 			}
-			start, end, spanErr := yamlScalarSpan(data, node)
+			start, end, spanErr := textedit.YAMLScalarSpan(data, node)
 			if spanErr != nil {
 				return nil, spanErr
 			}
@@ -84,7 +85,7 @@ func setVoiceFieldAt(data []byte, root *yaml.Node, key string, value any) ([]byt
 			if encodeErr != nil {
 				return nil, encodeErr
 			}
-			out = spliceEditYAML(data, start, end, strings.TrimSpace(string(raw)))
+			out = textedit.SpliceEditYAML(data, start, end, strings.TrimSpace(string(raw)))
 		}
 	}
 	if err != nil {

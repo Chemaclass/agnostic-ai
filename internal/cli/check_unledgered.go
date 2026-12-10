@@ -11,6 +11,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // headerProbeBytes bounds how much of a tracked file the ledger-less scan
@@ -236,9 +237,9 @@ func (l *outputLocations) inNestedProject(p string) bool {
 	for dir := path.Dir(p); dir != "." && dir != "/"; dir = path.Dir(dir) {
 		nested, seen := l.nested[dir]
 		if !seen {
-			nested = fileExists(filepath.Join(filepath.FromSlash(dir), config.ConfigFileName)) ||
-				fileExists(filepath.Join(filepath.FromSlash(dir), config.LegacyConfigFileName)) ||
-				fileExists(filepath.Join(filepath.FromSlash(dir), defaultBaseDir))
+			nested = projectfs.FileExists(filepath.Join(filepath.FromSlash(dir), config.ConfigFileName)) ||
+				projectfs.FileExists(filepath.Join(filepath.FromSlash(dir), config.LegacyConfigFileName)) ||
+				projectfs.FileExists(filepath.Join(filepath.FromSlash(dir), defaultBaseDir))
 			l.nested[dir] = nested
 		}
 		if nested {

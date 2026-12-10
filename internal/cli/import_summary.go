@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -50,7 +51,7 @@ func importSummaryLine(counts importKindCounts, unchanged int, source, note stri
 	var parts []string
 	for _, k := range importSummaryKinds {
 		if n := counts[k.kind]; n > 0 {
-			parts = append(parts, fmt.Sprintf("%d %s%s", n, k.noun, plural(n)))
+			parts = append(parts, fmt.Sprintf("%d %s%s", n, k.noun, english.Plural(n)))
 		}
 	}
 	from := ""

@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -33,7 +34,7 @@ func qwenPrivateField(value any, path string, sensitive, resolveRefs bool) strin
 				next = path + "." + key
 			}
 			if key == "mcpServers" {
-				if servers, ok := jsonRoundTrip(value[key]).(map[string]any); ok {
+				if servers, ok := jsonvalue.JSONRoundTrip(value[key]).(map[string]any); ok {
 					if refs := referenceMCPLiterals(servers); len(refs) > 0 {
 						field := next + "." + refs[0].server + "." + refs[0].field
 						if refs[0].key != "" {

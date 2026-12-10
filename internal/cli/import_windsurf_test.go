@@ -669,7 +669,7 @@ func TestImportFromWindsurf_UnreadableRootAbortsBeforeAnyWrite(t *testing.T) {
 
 // TestImportFromWindsurf_UnreadableScopedRulesDirLeavesRootDestinationUntouched
 // pins the third #1124 review regression: discovery only Stats a
-// candidate scope's rules dir to confirm it exists (dirExists), which
+// candidate scope's rules dir to confirm it exists (projectfs.DirExists), which
 // succeeds even when the directory itself cannot actually be read, so
 // `scopedRulesDirs` can legitimately record a scope whose rules dir is
 // unreadable. Without a preflight, the root rules dir imports first,

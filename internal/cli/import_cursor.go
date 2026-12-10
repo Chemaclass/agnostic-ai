@@ -56,7 +56,7 @@ func (im importer) importFromCursor(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	if legacy > 0 && fileExists(filepath.Join(root, ".cursor", "rules", cursorLegacyRuleName+".mdc")) {
+	if legacy > 0 && projectfs.FileExists(filepath.Join(root, ".cursor", "rules", cursorLegacyRuleName+".mdc")) {
 		legacy = 0
 	}
 	rules += legacy
@@ -175,7 +175,7 @@ func (im importer) cursorWorkspaceCopies(root, dstDir string) map[string]flatWor
 				continue
 			}
 			target := filepath.Join(dstDir, scope)
-			if im.flatSkillPaths(target, filepath.ToSlash(scope))[name] != "" || fileExists(filepath.Join(target, name, "SKILL.md")) {
+			if im.flatSkillPaths(target, filepath.ToSlash(scope))[name] != "" || projectfs.FileExists(filepath.Join(target, name, "SKILL.md")) {
 				continue
 			}
 			copies[filepath.Join(root, filepath.Dir(copyPath))] = flatWorkspaceCopy{source: source, sum: sum, owner: owner}
@@ -284,7 +284,7 @@ func (im importer) importCursorRules(root, dstDir string) (int, error) {
 		}
 		importReadingNative(path)
 		name := strings.TrimSuffix(d.Name(), ".mdc")
-		folderScoped := filepath.Dir(rel) != "." && dirExists(filepath.Join(root, filepath.Dir(rel)))
+		folderScoped := filepath.Dir(rel) != "." && projectfs.DirExists(filepath.Join(root, filepath.Dir(rel)))
 		translated, err := translateCursorRule(name, data, folderScoped)
 		if err != nil {
 			return fmt.Errorf("translate %s: %w", rel, err)

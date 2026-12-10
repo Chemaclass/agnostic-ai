@@ -12,6 +12,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -503,7 +504,7 @@ func warnSharedAgentsTreeReaders(owners map[string][]string, targets []string, c
 		verb = "is"
 	}
 	notes.Project(fmt.Sprintf("%d agent file%s in %s written by %s %s also read by Devin; shared profiles may lack allowed-tools restrictions (check discovered profiles for duplicate names)",
-		files, plural(files), sharedAgentsTree, strings.Join(names, ", "), verb))
+		files, english.Plural(files), sharedAgentsTree, strings.Join(names, ", "), verb))
 }
 
 // entryPointOverwrites stops a run in which a target's adapter writes a

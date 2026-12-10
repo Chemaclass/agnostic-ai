@@ -11,6 +11,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/builtins"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -175,7 +176,7 @@ func builtinForEntry(e spec.Entry) *builtinRef {
 	ordinaryBuiltinLayers.mu.Lock()
 	defer ordinaryBuiltinLayers.mu.Unlock()
 	for _, m := range ordinaryBuiltinLayers.cache {
-		if pathWithin(m.root, e.Path) {
+		if filealias.PathWithin(m.root, e.Path) {
 			return &builtinRef{Name: m.name, Version: builtinVersion()}
 		}
 	}

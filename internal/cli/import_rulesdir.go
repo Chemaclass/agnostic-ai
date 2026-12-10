@@ -15,6 +15,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
@@ -163,7 +164,7 @@ func (im importer) importRulesDirectoryWith(root, srcDir string, src config.Sour
 
 		importReadingNative(path)
 		kind, baseName := classifyRulesDirFile(rel, data)
-		if kind != "rules" && fileExists(filepath.Join(im.importSourcePath(root, src.Rules), opts.ScopePrefix, filepath.FromSlash(strings.TrimSuffix(rel, ".md"))+".md")) {
+		if kind != "rules" && projectfs.FileExists(filepath.Join(im.importSourcePath(root, src.Rules), opts.ScopePrefix, filepath.FromSlash(strings.TrimSuffix(rel, ".md"))+".md")) {
 			// A rule spec of that name is where sync wrote this file from.
 			kind, baseName = "rules", strings.TrimSuffix(filepath.Base(rel), ".md")
 		}

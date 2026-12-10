@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -240,7 +241,7 @@ outputs:
 	if out, err := runCLI(t, "sync", "-t", "codex,amp", "--json"); err == nil || !strings.Contains(err.Error(), "output collision") {
 		t.Errorf("sync --json: %v, want output collision: %s", err, out)
 	}
-	if fileExists("AGENTS.md") {
+	if projectfs.FileExists("AGENTS.md") {
 		t.Error("collision wrote AGENTS.md")
 	}
 }
@@ -319,7 +320,7 @@ outputs:
 	if strings.Contains(err.Error(), "resolve by") {
 		t.Errorf("fail policy should give no hint, got: %v", err)
 	}
-	if fileExists("AGENTS.md") {
+	if projectfs.FileExists("AGENTS.md") {
 		t.Error("collision wrote AGENTS.md")
 	}
 }

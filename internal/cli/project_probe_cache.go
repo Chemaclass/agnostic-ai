@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"unicode"
+
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
 const projectProbeCacheMax = 4096
@@ -30,11 +32,11 @@ func newProjectProbeCache(root string, binary projectBinary, selected string) pr
 	}
 	dir := projectProbeCachePath(filepath.Join(base, "agnostic-ai", "project-probes-v1"))
 	project := canonicalDir(root)
-	if dir == "" || pathWithin(project, dir) {
+	if dir == "" || filealias.PathWithin(project, dir) {
 		return projectProbeCache{}
 	}
 	for parent := filepath.Dir(project); parent != project; parent = filepath.Dir(parent) {
-		if pathWithin(parent, dir) {
+		if filealias.PathWithin(parent, dir) {
 			if _, err := os.Lstat(filepath.Join(parent, ".git")); !os.IsNotExist(err) {
 				return projectProbeCache{}
 			}

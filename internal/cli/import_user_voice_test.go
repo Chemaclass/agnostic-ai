@@ -12,6 +12,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -488,7 +489,7 @@ func TestImportUser_PriorSettingsScopeDoesNotNarrowNewVoice(t *testing.T) {
 	if err := yaml.Unmarshal([]byte(readFile(t, voicePath)), &doc); err != nil {
 		t.Fatal(err)
 	}
-	if voice, present := doc[voiceField]; !present || !sameSetting(voice, map[string]any{"enabled": true, "mode": "tap"}) {
+	if voice, present := doc[voiceField]; !present || !jsonvalue.SameSetting(voice, map[string]any{"enabled": true, "mode": "tap"}) {
 		t.Errorf("shared voice = %v, present %t", voice, present)
 	}
 	for _, selector := range []string{"target", "targets", "target-exclude", "targets-exclude"} {
@@ -536,7 +537,7 @@ func TestImportUser_PriorVoiceImportHandlesUnusualYAML(t *testing.T) {
 			if err := yaml.Unmarshal([]byte(readFile(t, voicePath)), &doc); err != nil {
 				t.Fatal(err)
 			}
-			if voice, present := doc[voiceField]; !present || !sameSetting(voice, map[string]any{"enabled": true, "mode": "tap"}) {
+			if voice, present := doc[voiceField]; !present || !jsonvalue.SameSetting(voice, map[string]any{"enabled": true, "mode": "tap"}) {
 				t.Errorf("voice = %v, present %t", voice, present)
 			}
 			if _, warnings, err := runUserAgentTest("--only", "claude", "--check"); err != nil {
@@ -656,7 +657,7 @@ func TestImportUser_LayeredDestinationDoesNotNarrowOrDeleteVoice(t *testing.T) {
 				t.Fatal(err)
 			}
 			for key, want := range map[string]any{"general.voice.enabled": true, "general.voice.mode": "tap"} {
-				if got, ok := settingsLookup(values, key, "json"); !ok || !sameSetting(got, want) {
+				if got, ok := settingsLookup(values, key, "json"); !ok || !jsonvalue.SameSetting(got, want) {
 					t.Errorf("%s = %v, present %t, want %v", key, got, ok, want)
 				}
 			}

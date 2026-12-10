@@ -142,7 +142,7 @@ func checkImportOutputFolderLinks(root, project string, cfg *config.Config, inpu
 		}
 		if !slices.ContainsFunc(roots, func(r string) bool {
 			resolved, err := filepath.EvalSymlinks(r)
-			return err == nil && pathWithin(resolved, real)
+			return err == nil && filealias.PathWithin(resolved, real)
 		}) {
 			roots = append(slices.Clip(roots), real)
 		}
@@ -363,7 +363,7 @@ func insideRepository(project, real string, access projectfs.Access) bool {
 	if err != nil {
 		return false
 	}
-	abs, err := realAbs(real)
+	abs, err := filealias.RealAbs(real)
 	if err != nil {
 		return false
 	}

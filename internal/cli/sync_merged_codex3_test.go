@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -49,7 +50,7 @@ func TestDoctorFix_BackupKeepsConfirmedMergedRelease(t *testing.T) {
 	if _, err := offerOrphanRemoval(cfg, reports, true, func(string) (bool, error) { return true, nil }); err != nil {
 		t.Fatal(err)
 	}
-	if fileExists(settings) {
+	if projectfs.FileExists(settings) {
 		t.Errorf("%s stayed after a confirmed release emptied it", settings)
 	}
 	backup, err := os.ReadFile(settings + ".bak")

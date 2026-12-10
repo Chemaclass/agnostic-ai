@@ -12,6 +12,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -573,7 +574,7 @@ func (g *localImportGuard) printNote() {
 		if len(local) > 0 {
 			_, _ = fmt.Fprintf(os.Stdout,
 				"  note: left %d local spec%s out of the shared source; edit them under %s/: %s\n",
-				len(local), plural(len(local)), defaultProjectUser, strings.Join(local, ", "))
+				len(local), english.Plural(len(local)), defaultProjectUser, strings.Join(local, ", "))
 		}
 		if len(bundled) > 0 {
 			_, _ = fmt.Fprintf(os.Stdout, "  note: left built-in specs out of the shared source: %s; create a project spec with the same name to customize one\n", strings.Join(bundled, ", "))

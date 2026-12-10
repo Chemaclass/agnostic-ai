@@ -1,6 +1,10 @@
 package cli
 
-import "go.yaml.in/yaml/v3"
+import (
+	"go.yaml.in/yaml/v3"
+
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
+)
 
 // windsurfSkillFields is the Agent Skills baseline plus Devin's triggers,
 // whose absence can also mean the folder is shared with another target.
@@ -109,9 +113,9 @@ func removeScopedKeys(existing *yaml.Node, block string, keys ...string) {
 	}
 	existing.Content[index+1] = custom
 	for _, key := range keys {
-		removeMappingKey(custom, key)
+		textedit.RemoveMappingKey(custom, key)
 	}
 	if len(custom.Content) == 0 {
-		removeMappingKey(existing, block)
+		textedit.RemoveMappingKey(existing, block)
 	}
 }

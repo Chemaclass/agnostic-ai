@@ -16,6 +16,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -266,7 +267,7 @@ func scanUnmanagedTree(root string, cfg *config.Config) (out []unmanagedFinding,
 			return nil, nil, err
 		}
 		for _, m := range matches {
-			if !fileExists(filepath.Join(unmanagedSourceDir(root, cfg, c.kind), c.nameOf(m)+".md")) {
+			if !projectfs.FileExists(filepath.Join(unmanagedSourceDir(root, cfg, c.kind), c.nameOf(m)+".md")) {
 				add(m, c.target)
 				continue
 			}
@@ -462,10 +463,10 @@ func unmanagedSourceDir(root string, cfg *config.Config, kind string) string {
 func mcpServersWithoutSpecs(path, key, specDir string) bool {
 	servers, err := readJSONCMapAt(path, key)
 	if err != nil || len(servers) == 0 {
-		return err != nil && fileExists(path)
+		return err != nil && projectfs.FileExists(path)
 	}
 	for name := range servers {
-		if !fileExists(filepath.Join(specDir, spec.MCPFileName(name))) {
+		if !projectfs.FileExists(filepath.Join(specDir, spec.MCPFileName(name))) {
 			return true
 		}
 	}

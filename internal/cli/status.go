@@ -11,6 +11,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
@@ -227,7 +228,7 @@ func printStatus(cmd *cobra.Command, r *statusResult) {
 		line("Last sync", "unknown")
 	case r.FilesChanged != nil:
 		line("Last sync", fmt.Sprintf("%s (%d file%s changed)",
-			r.LastSync.Local().Format("2006-01-02 15:04"), *r.FilesChanged, plural(*r.FilesChanged)))
+			r.LastSync.Local().Format("2006-01-02 15:04"), *r.FilesChanged, english.Plural(*r.FilesChanged)))
 	default:
 		line("Last sync", r.LastSync.Local().Format("2006-01-02 15:04"))
 	}
@@ -236,7 +237,7 @@ func printStatus(cmd *cobra.Command, r *statusResult) {
 		line("Drift", "in sync")
 	} else {
 		line("Drift", fmt.Sprintf("%d file%s out of date (run `agnostic-ai sync` or `agnostic-ai doctor --fix`)",
-			r.DriftFiles, plural(r.DriftFiles)))
+			r.DriftFiles, english.Plural(r.DriftFiles)))
 	}
 	if len(r.Targets) == 0 {
 		warnEmptyTargets(cmd.OutOrStdout())

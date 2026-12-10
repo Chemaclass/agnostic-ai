@@ -11,6 +11,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // claudeLaunchFileName is the file under the Claude directory where
@@ -110,7 +111,7 @@ func (im importer) importClaudeLaunch(root string, src config.Sources, layout cl
 
 	dstDir := im.importSourcePath(root, src.Environments)
 	out := filepath.Join(dstDir, claudeLaunchSpecName+".yaml")
-	if fileExists(out) {
+	if projectfs.FileExists(out) {
 		im.output().Summaryf("  ! skipped %s: %s already exists; move its dev-commands there by hand\n",
 			filepath.ToSlash(claudeLaunchFile), filepath.ToSlash(src.Environments)+"/"+claudeLaunchSpecName+".yaml")
 		return 0, nil
@@ -303,7 +304,7 @@ func (im importer) scopeImportedEnvironment(root, tool string) bool {
 		written[filepath.Clean(filepath.FromSlash(p))] = true
 	}
 	for _, f := range environmentSourceFiles {
-		if f.tool != tool && !written[f.path] && fileExists(filepath.Join(root, f.path)) {
+		if f.tool != tool && !written[f.path] && projectfs.FileExists(filepath.Join(root, f.path)) {
 			return true
 		}
 	}

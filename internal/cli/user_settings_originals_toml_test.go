@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 )
 
 func TestVoiceTargets_RestoreTOMLAssignmentsExactly(t *testing.T) {
@@ -85,14 +87,14 @@ func TestVoiceTargets_GrokParentOverrideRestoresSeparatedChildTables(t *testing.
 			if err != nil {
 				t.Fatal(err)
 			}
-			if ui, found := settingsLookup(values, "ui", grokTOMLFormat); !found || !sameSetting(ui, map[string]any{}) {
+			if ui, found := settingsLookup(values, "ui", grokTOMLFormat); !found || !jsonvalue.SameSetting(ui, map[string]any{}) {
 				t.Errorf("native ui = %v, want empty table", ui)
 			}
 			originalValues, err := settingsValues(path, grokTOMLFormat, []byte(original))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !sameSetting(values["plugins"], originalValues["plugins"]) {
+			if !jsonvalue.SameSetting(values["plugins"], originalValues["plugins"]) {
 				t.Errorf("unrelated plugins = %v, want %v", values["plugins"], originalValues["plugins"])
 			}
 			if _, warnings, err := runUserAgentTest("--only", "grok", "--check"); err != nil {

@@ -39,9 +39,11 @@ const maxTokenLine = 8 << 20
 type tokenSource struct {
 	codex bool
 	path  string
-	// written is when the row was last written; a row written before
-	// midnight used no tokens today.
+	// written is when the row, or a Codex thread below it, was last
+	// written; a row written before midnight used no tokens today.
 	written time.Time
+	// below are a Codex thread's subagent threads, each rollout once.
+	below []tokenSource
 }
 
 func tokenSourceOf(c Conversation) (tokenSource, bool) {
@@ -49,7 +51,19 @@ func tokenSourceOf(c Conversation) (tokenSource, bool) {
 	case c.Tool == ToolClaude && c.file != "":
 		return tokenSource{path: c.file, written: lastWritten(c)}, true
 	case c.Tool == ToolCodex && c.rollout != "":
-		return tokenSource{codex: true, path: c.rollout, written: lastWritten(c)}, true
+		source := tokenSource{codex: true, path: c.rollout, written: lastWritten(c)}
+		named := map[string]bool{c.rollout: true}
+		for _, thread := range c.threadsBelow {
+			if named[thread.path] {
+				continue
+			}
+			named[thread.path] = true
+			source.below = append(source.below, thread)
+			if thread.written.After(source.written) {
+				source.written = thread.written
+			}
+		}
+		return source, true
 	}
 	return tokenSource{}, false
 }
@@ -132,17 +146,24 @@ func (s *Scanner) FillTokens(view *View) {
 		}
 		var counts TokenCounts
 		hot, quiet := s.tokens.sourceFiles(source, now, listed)
-		for _, path := range hot {
-			read[path] = true
-			counts.add(s.tokens.read(path, source.codex, midnight))
-		}
-		for _, path := range quiet {
-			read[path] = true
-			counts.add(s.tokens.kept(path, source.codex, midnight))
+		// A file another row already read this fill, such as a Codex
+		// subagent thread listed as its own row, keeps its count and
+		// joins the total once.
+		for i, path := range append(hot, quiet...) {
+			var file TokenCounts
+			if i < len(hot) && !read[path] {
+				file = s.tokens.read(path, source.codex, midnight)
+			} else {
+				file = s.tokens.kept(path, source.codex, midnight)
+			}
+			if !read[path] {
+				read[path] = true
+				total.add(file)
+			}
+			counts.add(file)
 		}
 		if !counts.zero() {
 			rows[ref] = counts
-			total.add(counts)
 		}
 	}
 	for path := range s.tokens.files {
@@ -171,12 +192,17 @@ func startOfDay(at time.Time) time.Time {
 	return time.Date(at.Year(), at.Month(), at.Day(), 0, 0, 0, 0, at.Location())
 }
 
-// sourceFiles are the source's transcript and, for Claude Code, the
-// files its subagents wrote today. hot are to be read; quiet were not
-// written lately and keep their counts unread.
+// sourceFiles are the source's transcript and the files its subagents
+// wrote today. hot are to be read; quiet were not written lately and
+// keep their counts unread.
 func (cache *tokenCache) sourceFiles(source tokenSource, now time.Time, listed map[string]bool) (hot, quiet []string) {
 	hot = []string{source.path}
 	if source.codex {
+		for _, thread := range source.below {
+			if !thread.written.Before(cache.midnight) {
+				hot = append(hot, thread.path)
+			}
+		}
 		return hot, nil
 	}
 	dir := filepath.Join(strings.TrimSuffix(source.path, ".jsonl"), "subagents")

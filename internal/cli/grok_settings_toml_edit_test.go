@@ -3,6 +3,8 @@ package cli
 import (
 	"bytes"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 )
 
 func TestGrokTOML_ModelAddRemoveRestoresBytes(t *testing.T) {
@@ -101,7 +103,7 @@ func TestGrokTOML_EmptyUIOverrideWinsOverExistingValues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, found := settingsLookup(values, "ui", grokTOMLFormat); !found || !sameSetting(got, map[string]any{}) {
+	if got, found := settingsLookup(values, "ui", grokTOMLFormat); !found || !jsonvalue.SameSetting(got, map[string]any{}) {
 		t.Errorf("ui = %v, want empty table", got)
 	}
 	if !bytes.Contains(result.data, []byte("# keep\n")) || !bytes.Contains(result.data, []byte("[plugins]\nenabled = true\n")) {

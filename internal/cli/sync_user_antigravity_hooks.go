@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/antigravity"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -69,7 +70,7 @@ func (p *userPlan) planAntigravityHooks(path, scriptsDir string, hooks []spec.En
 
 func sameAntigravityHomeHook(a, b any) bool {
 	canonical := func(raw any) any {
-		definition, ok := jsonRoundTrip(raw).(map[string]any)
+		definition, ok := jsonvalue.JSONRoundTrip(raw).(map[string]any)
 		if !ok {
 			return raw
 		}
@@ -94,7 +95,7 @@ func sameAntigravityHomeHook(a, b any) bool {
 		}
 		return definition
 	}
-	return sameSetting(canonical(a), canonical(b))
+	return jsonvalue.SameSetting(canonical(a), canonical(b))
 }
 
 func antigravityHomeHookParts(definition map[string]any) (string, map[string]any, []any) {
