@@ -2,11 +2,12 @@ package cli
 
 import (
 	"fmt"
+	"io/fs"
 	"strings"
 )
 
-func liveAppliedPackNames(project string) ([]string, error) {
-	applied, err := openImportAppliedPacks(project)
+func liveAppliedPackNames(project string, modes map[string]fs.FileMode) ([]string, error) {
+	applied, err := openImportAppliedPacks(project, modes)
 	if err != nil || applied == nil {
 		return nil, err
 	}

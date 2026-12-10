@@ -300,6 +300,11 @@ type importPreviewAccess struct {
 	builtins *builtinLayerResolver
 	run      *importRun
 	tree     *importTree
+	// nextSteps goes on each run a guarded import builds from the access.
+	nextSteps *importNextSteps
+	// packModes are the project's file modes, by project path, which the
+	// preview copy does not keep.
+	packModes map[string]fs.FileMode
 }
 
 func (a importPreviewAccess) importer() importer {
@@ -365,7 +370,7 @@ func runImportInCopy(run func(importPreviewAccess) error, prepare func(atomicfil
 		}
 		return rec, fmt.Errorf("copy project for preview: %w", err)
 	}
-	defer holdAppliedImportPreviewFiles(shadow, copied.files)()
+	copyRoot := shadow
 	// From here on the real command runs in the copy: no write may leave
 	// the temporary folder, whatever link it follows, and the builtins
 	// cache in the user's folder stays as it is.
@@ -438,12 +443,13 @@ func runImportInCopy(run func(importPreviewAccess) error, prepare func(atomicfil
 	// the original ignore decisions and skip those copies in walks.
 	tree.root, tree.nested, tree.links = sandbox, copied.nested, copied.links
 	access := importPreviewAccess{
-		project:  project,
-		shadow:   shadow,
-		builtins: builtinLayers,
-		planned:  files,
-		run:      &importRun{recorder: rec},
-		tree:     &tree,
+		project:   project,
+		shadow:    shadow,
+		builtins:  builtinLayers,
+		planned:   files,
+		run:       &importRun{recorder: rec},
+		tree:      &tree,
+		packModes: copied.modesBelow(copyRoot),
 	}
 
 	im := access.importer()
@@ -806,6 +812,18 @@ type previewCopy struct {
 	held map[string]string
 	// modes holds the project's modes the copy takes once it is filled.
 	modes *previewModes
+}
+
+func (c previewCopy) modesBelow(root string) map[string]fs.FileMode {
+	modes := map[string]fs.FileMode{}
+	for _, copies := range c.files {
+		for _, copy := range copies {
+			if rel, err := filepath.Rel(root, copy.path); err == nil {
+				modes[filepath.ToSlash(rel)] = copy.info.Mode().Perm()
+			}
+		}
+	}
+	return modes
 }
 
 // previewModes are copy folders and files with the mode of the project's
