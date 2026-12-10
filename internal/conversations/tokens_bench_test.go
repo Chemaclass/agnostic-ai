@@ -137,17 +137,26 @@ func appendBenchCall(b *testing.B, path string, i int, at time.Time) {
 }
 
 const (
-	benchCodexSubagents     = 50
-	benchCodexParentBytes   = 20 << 20
-	benchCodexSubagentBytes = 1 << 20
-	benchCodexParentID      = "c0dec0de-0000-4000-8000-000000000000"
+	benchCodexParentBytes = 20 << 20
+	benchCodexParentID    = "c0dec0de-0000-4000-8000-000000000000"
 )
 
+// benchCodexShape is a Codex thread's subagent threads: today are
+// written in the last minute, old were last written yesterday. In a
+// chain each thread spawns the next; otherwise every second thread
+// spawns the one after it, two levels deep. unlinked adds first a
+// subagent thread whose index entry names no parent.
+type benchCodexShape struct {
+	today, old      int
+	bytes           int
+	chain, unlinked bool
+}
+
 // benchCodexTokenStore is benchClaudeStoreApart's quiet Claude Code
-// sessions plus a Codex thread written today with benchCodexSubagents
-// subagent threads, all written in the last minute. It returns the
-// scanner and the subagent rollout a refresh appends to.
-func benchCodexTokenStore(b *testing.B) (*Scanner, string) {
+// sessions plus a Codex thread written today with the subagent threads
+// shape asks for. It returns the scanner and the subagent rollout a
+// refresh appends to.
+func benchCodexTokenStore(b *testing.B, shape benchCodexShape) (*Scanner, string) {
 	b.Helper()
 	scanner, _ := benchClaudeStoreApart(b, 24*time.Hour)
 	now := scanner.Now()
@@ -158,29 +167,40 @@ func benchCodexTokenStore(b *testing.B) (*Scanner, string) {
 	if err := os.WriteFile(filepath.Join(scanner.Stores.CodexDir, "state_5.sqlite"), nil, 0o644); err != nil {
 		b.Fatal(err)
 	}
-	recent := now.Add(-30 * time.Second)
-	rollout := func(id string, size int) string {
+	recent, yesterday := now.Add(-30*time.Second), now.Add(-24*time.Hour)
+	rollout := func(id string, size int, written time.Time) string {
 		path := filepath.Join(dir, "rollout-"+id+".jsonl")
-		writeBenchRollout(b, path, size, now.Add(-time.Hour))
-		benchModTime(b, path, recent)
+		writeBenchRollout(b, path, size, written.Add(-time.Hour))
+		benchModTime(b, path, written)
 		return path
 	}
 	parent, _ := json.Marshal(map[string]any{
 		"id": benchCodexParentID, "cwd": "/tmp/app", "originator": "codex-tui", "source": "cli", "name": "Parser fix",
 		"created_at_ms": now.Add(-3 * time.Hour).UnixMilli(), "updated_at_ms": recent.UnixMilli(),
-		"rollout_path": rollout(benchCodexParentID, benchCodexParentBytes),
+		"rollout_path": rollout(benchCodexParentID, benchCodexParentBytes, recent),
 	})
 	var workers []json.RawMessage
+	if shape.unlinked {
+		row, _ := json.Marshal(map[string]any{"id": "c0dec0de-ffff-4000-8000-000000000000", "source": `{"subagent":"review"}`, "updated_at_ms": yesterday.UnixMilli()})
+		workers = append(workers, row)
+	}
 	var changed string
-	for agent := range benchCodexSubagents {
+	for agent := range shape.today + shape.old {
 		id := fmt.Sprintf("c0dec0de-%04x-4000-8000-000000000000", agent+1)
 		parentID := benchCodexParentID
-		if agent%2 == 1 {
+		if shape.chain && agent > 0 || !shape.chain && agent%2 == 1 {
 			parentID = fmt.Sprintf("c0dec0de-%04x-4000-8000-000000000000", agent)
 		}
-		changed = rollout(id, benchCodexSubagentBytes)
+		written := recent
+		if agent >= shape.today {
+			written = yesterday
+		}
+		path := rollout(id, shape.bytes, written)
+		if agent < shape.today {
+			changed = path
+		}
 		source, _ := json.Marshal(map[string]any{"subagent": map[string]any{"thread_spawn": map[string]any{"parent_thread_id": parentID}}})
-		row, _ := json.Marshal(map[string]any{"id": id, "source": string(source), "rollout_path": changed, "updated_at_ms": recent.UnixMilli()})
+		row, _ := json.Marshal(map[string]any{"id": id, "source": string(source), "rollout_path": path, "updated_at_ms": written.UnixMilli()})
 		workers = append(workers, row)
 	}
 	scanner.SQLite = func(_ context.Context, path, query string) ([]json.RawMessage, error) {
@@ -252,10 +272,12 @@ func appendBenchCodexTotal(b *testing.B, path string, i int) {
 // listings; walk adds FillTokens with a full listing, as once a minute;
 // direct adds a full read of today's files; cold is the first
 // FillTokens of a new server, per byte of today's files. The codex
-// subjects refresh a Codex thread with subagent threads below it while
+// fixtures refresh a Codex thread with subagent threads below it while
 // one of them is written to: scan with no token figures, status-quo
 // counting the thread's own rollout, proposed adding the threads below,
-// and direct with nothing kept.
+// and direct with nothing kept. Their reread subjects read the Codex
+// thread index again on each refresh, as after it changed, so they
+// also time finding the threads below.
 func BenchmarkTokensToday(b *testing.B) {
 	refresh := func(b *testing.B, idle time.Duration, fill func(*Scanner, *View)) {
 		b.Helper()
@@ -294,40 +316,56 @@ func BenchmarkTokensToday(b *testing.B) {
 			})
 		})
 	}
-	codex := func(b *testing.B, fill func(*Scanner, *View)) {
+	codex := func(b *testing.B, shape benchCodexShape, reread bool, fill func(*Scanner, *View)) {
 		b.Helper()
-		scanner, changed := benchCodexTokenStore(b)
+		scanner, changed := benchCodexTokenStore(b, shape)
 		view := scanner.Scan(context.Background(), ScanOptions{})
 		fill(scanner, &view)
 		for i := 0; b.Loop(); i++ {
 			b.StopTimer()
 			appendBenchCodexTotal(b, changed, i)
 			b.StartTimer()
+			if reread {
+				scanner.keptSources = nil
+			}
 			view := scanner.Scan(context.Background(), ScanOptions{})
 			fill(scanner, &view)
 		}
 	}
-	b.Run("codex/scan", func(b *testing.B) {
-		codex(b, func(*Scanner, *View) {})
-	})
-	b.Run("codex/status-quo", func(b *testing.B) {
-		codex(b, func(s *Scanner, view *View) {
-			for ref, source := range view.tokenSources {
-				source.below = nil
-				view.tokenSources[ref] = source
+	statusQuo := func(s *Scanner, view *View) {
+		for ref, source := range view.tokenSources {
+			source.below = nil
+			view.tokenSources[ref] = source
+		}
+		s.FillTokens(view)
+	}
+	proposed := func(s *Scanner, view *View) { s.FillTokens(view) }
+	direct := func(s *Scanner, view *View) {
+		s.tokens = tokenCache{}
+		s.FillTokens(view)
+	}
+	for _, fixture := range []struct {
+		name  string
+		shape benchCodexShape
+	}{
+		{"codex", benchCodexShape{today: 50, old: 10, bytes: 1 << 20}},
+		{"codex-chain", benchCodexShape{today: 700, bytes: 4 << 10, chain: true}},
+		{"codex-unlinked", benchCodexShape{today: 700, bytes: 4 << 10, unlinked: true}},
+	} {
+		for _, subject := range []struct {
+			name string
+			fill func(*Scanner, *View)
+		}{{"scan", func(*Scanner, *View) {}}, {"status-quo", statusQuo}, {"proposed", proposed}, {"direct", direct}} {
+			b.Run(fixture.name+"/"+subject.name, func(b *testing.B) {
+				codex(b, fixture.shape, false, subject.fill)
+			})
+			if subject.name != "direct" {
+				b.Run(fixture.name+"/reread/"+subject.name, func(b *testing.B) {
+					codex(b, fixture.shape, true, subject.fill)
+				})
 			}
-			s.FillTokens(view)
-		})
-	})
-	b.Run("codex/proposed", func(b *testing.B) {
-		codex(b, func(s *Scanner, view *View) { s.FillTokens(view) })
-	})
-	b.Run("codex/direct", func(b *testing.B) {
-		codex(b, func(s *Scanner, view *View) {
-			s.tokens = tokenCache{}
-			s.FillTokens(view)
-		})
-	})
+		}
+	}
 	b.Run("cold", func(b *testing.B) {
 		scanner, _, size := benchTokenStore(b, 24*time.Hour)
 		view := scanner.Scan(context.Background(), ScanOptions{})

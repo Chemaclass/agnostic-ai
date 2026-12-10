@@ -423,9 +423,15 @@ type codexSpawnThread struct {
 	id, parent string
 	listed     bool
 	// source replaces the thread_spawn source a subagent thread has.
-	source  string
-	updated time.Time
-	events  []any
+	source string
+	// rolloutOf names the thread whose rollout this one shares.
+	rolloutOf string
+	updated   time.Time
+	events    []any
+}
+
+func codexSpawnRollout(stores Stores, id string) string {
+	return filepath.Join(stores.CodexDir, "sessions", "2026", "12", "08", "rollout-"+id+".jsonl")
 }
 
 func codexSpawnScanner(t *testing.T, threads ...codexSpawnThread) *Scanner {
@@ -444,11 +450,18 @@ func codexSpawnScanner(t *testing.T, threads ...codexSpawnThread) *Scanner {
 	scanner, stores := tokenScanner(t, sqlite)
 	write(t, filepath.Join(stores.CodexDir, "state_5.sqlite"), "")
 	for _, thread := range threads {
-		rollout := filepath.Join(stores.CodexDir, "sessions", "2026", "12", "08", "rollout-"+thread.id+".jsonl")
-		write(t, rollout, lines(thread.events...))
+		rollout := codexSpawnRollout(stores, thread.id)
+		if thread.rolloutOf != "" {
+			rollout = codexSpawnRollout(stores, thread.rolloutOf)
+		} else {
+			write(t, rollout, lines(thread.events...))
+		}
 		updated := thread.updated
 		if updated.IsZero() {
 			updated = tokenNow.Add(-time.Hour)
+		}
+		if updated.Before(tokenNow.Add(-12 * time.Hour)) {
+			setModTime(t, updated, rollout)
 		}
 		if thread.parent == "" || thread.listed {
 			row, _ := json.Marshal(obj{
@@ -527,9 +540,6 @@ func TestCodexTokensToday_CountsASubagentThatWorksWhileItsParentIsQuiet(t *testi
 		codexSpawnThread{id: tokenCodexID, updated: yesterday, events: []any{codexTotalLine(beforeMidnight, 1000, 0, 100)}},
 		codexSpawnThread{id: tokenChildID, parent: tokenCodexID, events: []any{codexTotalLine(beforeMidnight, 10, 0, 1), codexTotalLine(todayStamp, 30, 0, 3)}},
 	)
-	if err := os.Chtimes(filepath.Join(scanner.Stores.CodexDir, "sessions", "2026", "12", "08", "rollout-"+tokenCodexID+".jsonl"), yesterday, yesterday); err != nil {
-		t.Fatal(err)
-	}
 
 	wantTokens(t, "the quiet parent", rowTokens(t, scanner, tokenCodexID), TokenCounts{Input: 20, Output: 2})
 }
@@ -547,4 +557,70 @@ func TestCodexTokensToday_AddsTheLinkedThreadsBesideASubagentWithNoParentLink(t 
 	if count := byID(t, view, tokenCodexID).WorkingSubagents; count != nil {
 		t.Errorf("an unrecognized parent link became a known count: %d", *count)
 	}
+}
+
+func TestFillTokens_NeverOpensASubagentRolloutNotWrittenToday(t *testing.T) {
+	yesterday := tokenNow.Add(-24 * time.Hour)
+	scanner := codexSpawnScanner(t,
+		codexSpawnThread{id: tokenCodexID, events: []any{codexTotalLine(todayStamp, 1000, 0, 100)}},
+		codexSpawnThread{id: tokenChildID, parent: tokenCodexID, updated: yesterday, events: []any{codexTotalLine(beforeMidnight, 500, 0, 50)}},
+	)
+
+	wantTokens(t, "the parent", rowTokens(t, scanner, tokenCodexID), TokenCounts{Input: 1000, Output: 100})
+	if cursor := scanner.tokens.files[codexSpawnRollout(scanner.Stores, tokenChildID)]; cursor != nil {
+		t.Errorf("a subagent rollout last written yesterday was read to offset %d", cursor.offset)
+	}
+}
+
+func TestCodexTokensToday_CountsARolloutNamedTwiceOnce(t *testing.T) {
+	scanner := codexSpawnScanner(t,
+		codexSpawnThread{id: tokenCodexID, events: []any{codexTotalLine(todayStamp, 1000, 0, 100)}},
+		codexSpawnThread{id: tokenChildID, parent: tokenCodexID, events: []any{codexTotalLine(todayStamp, 20, 0, 2)}},
+		codexSpawnThread{id: tokenGrandchildID, parent: tokenCodexID, rolloutOf: tokenChildID},
+		codexSpawnThread{id: tokenRestartedID, parent: tokenChildID, rolloutOf: tokenCodexID},
+	)
+
+	view := filledView(t, scanner, ScanOptions{})
+
+	wantTokens(t, "the parent", byID(t, view, tokenCodexID).TokensToday, TokenCounts{Input: 1020, Output: 102})
+	wantTokens(t, "the total", view.TokensTodayTotal, TokenCounts{Input: 1020, Output: 102})
+}
+
+func TestCodexTokensToday_AddsEveryThreadOfADeepChain(t *testing.T) {
+	const depth = 700
+	threads := []codexSpawnThread{{id: tokenCodexID, events: []any{codexTotalLine(todayStamp, 1000, 0, 100)}}}
+	parent := tokenCodexID
+	for level := range depth {
+		id := fmt.Sprintf("c0dec0de-%04x-4000-8000-000000000000", level+1)
+		threads = append(threads, codexSpawnThread{id: id, parent: parent, events: []any{codexTotalLine(todayStamp, 1, 0, 1)}})
+		parent = id
+	}
+	scanner := codexSpawnScanner(t, threads...)
+
+	wantTokens(t, "the top of the chain", rowTokens(t, scanner, tokenCodexID), TokenCounts{Input: 1000 + depth, Output: 100 + depth})
+}
+
+func TestFillTokens_RunsAlongsideAnotherRefreshOverACodexChain(t *testing.T) {
+	scanner := codexSpawnScanner(t,
+		codexSpawnThread{id: tokenCodexID, events: []any{codexTotalLine(todayStamp, 1000, 0, 100)}},
+		codexSpawnThread{id: tokenChildID, parent: tokenCodexID, events: []any{codexTotalLine(todayStamp, 1, 0, 1)}},
+		codexSpawnThread{id: tokenGrandchildID, parent: tokenChildID, events: []any{codexTotalLine(todayStamp, 1, 0, 1)}},
+	)
+	child, grandchild := codexSpawnRollout(scanner.Stores, tokenChildID), codexSpawnRollout(scanner.Stores, tokenGrandchildID)
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			for range 30 {
+				view := scanner.Scan(context.Background(), ScanOptions{})
+				scanner.FillTokens(&view)
+			}
+		})
+	}
+	for i := range 30 {
+		appendLines(t, child, codexTotalLine(todayStamp, int64(i+2), 0, int64(i+2)))
+		appendLines(t, grandchild, codexTotalLine(todayStamp, int64(i+2), 0, int64(i+2)))
+	}
+	wg.Wait()
+
+	wantTokens(t, "the chain after refreshes side by side", rowTokens(t, scanner, tokenCodexID), TokenCounts{Input: 1062, Output: 162})
 }

@@ -891,6 +891,9 @@ func (s *Scanner) codexWorkingSubagents(ctx context.Context, statePath string, c
 		parents[worker.ID] = source.Subagent.Spawn.ParentID
 		spawns[worker.ID] = source.Subagent.Spawn
 		byID[worker.ID] = worker
+		if !recognized {
+			continue
+		}
 		// A worker whose lock file is gone has no process holding it, and
 		// lsof fails the whole call on a missing file, so it is not asked.
 		lock := filepath.Join(s.Stores.CodexDir, "thread-writer-locks", worker.ID+".lock")
@@ -900,24 +903,7 @@ func (s *Scanner) codexWorkingSubagents(ctx context.Context, statePath string, c
 		locks[lock] = worker.ID
 		paths = append(paths, lock)
 	}
-	listedAt := make(map[string]int, len(conversations))
-	for i := range conversations {
-		listedAt[conversations[i].ID] = i
-	}
-	for _, worker := range workers {
-		rollout, valid := s.codexRollout(worker.Rollout)
-		if _, linked := parents[worker.ID]; !linked || !valid {
-			continue
-		}
-		below := tokenSource{codex: true, path: rollout, written: time.UnixMilli(worker.UpdatedAtMs)}
-		seen := map[string]bool{worker.ID: true}
-		for parent := parents[worker.ID]; parent != "" && !seen[parent]; parent = parents[parent] {
-			seen[parent] = true
-			if i, isRow := listedAt[parent]; isRow {
-				conversations[i].threadsBelow = append(conversations[i].threadsBelow, below)
-			}
-		}
-	}
+	s.codexThreadsBelow(conversations, workers, parents)
 	if !recognized {
 		return nil, nil // An unrecognized relationship must not become a zero count.
 	}
@@ -1000,6 +986,45 @@ func (s *Scanner) codexWorkingSubagents(ctx context.Context, statePath string, c
 	// order, so they are sorted to keep an unchanged set's stamp stable.
 	slices.Sort(watched)
 	return watched, rows
+}
+
+// codexThreadsBelow sets, on each Codex row, the rollouts of every
+// thread below it in the spawn chain. Each row walks down its own
+// chain once, so a deep chain costs its length, and a thread seen
+// before ends the walk, so a cycle does too.
+func (s *Scanner) codexThreadsBelow(conversations []Conversation, workers []codexWorker, parents map[string]string) {
+	children := map[string][]string{}
+	threads := map[string]tokenSource{}
+	for _, worker := range workers {
+		parent, linked := parents[worker.ID]
+		if !linked {
+			continue
+		}
+		children[parent] = append(children[parent], worker.ID)
+		if rollout, valid := s.codexRollout(worker.Rollout); valid {
+			threads[worker.ID] = tokenSource{codex: true, path: rollout, written: time.UnixMilli(worker.UpdatedAtMs)}
+		}
+	}
+	for i := range conversations {
+		row := &conversations[i]
+		queue := slices.Clone(children[row.ID])
+		if len(queue) == 0 {
+			continue
+		}
+		seen := map[string]bool{row.ID: true}
+		for len(queue) > 0 {
+			id := queue[0]
+			queue = queue[1:]
+			if seen[id] {
+				continue
+			}
+			seen[id] = true
+			if thread, ok := threads[id]; ok {
+				row.threadsBelow = append(row.threadsBelow, thread)
+			}
+			queue = append(queue, children[id]...)
+		}
+	}
 }
 
 // codexRootOf is the thread at the top of a subagent's spawn chain: the

@@ -42,8 +42,8 @@ type tokenSource struct {
 	// written is when the row, or a Codex thread below it, was last
 	// written; a row written before midnight used no tokens today.
 	written time.Time
-	// below are a Codex thread's subagent rollouts.
-	below []string
+	// below are a Codex thread's subagent threads, each rollout once.
+	below []tokenSource
 }
 
 func tokenSourceOf(c Conversation) (tokenSource, bool) {
@@ -52,8 +52,13 @@ func tokenSourceOf(c Conversation) (tokenSource, bool) {
 		return tokenSource{path: c.file, written: lastWritten(c)}, true
 	case c.Tool == ToolCodex && c.rollout != "":
 		source := tokenSource{codex: true, path: c.rollout, written: lastWritten(c)}
+		named := map[string]bool{c.rollout: true}
 		for _, thread := range c.threadsBelow {
-			source.below = append(source.below, thread.path)
+			if named[thread.path] {
+				continue
+			}
+			named[thread.path] = true
+			source.below = append(source.below, thread)
 			if thread.written.After(source.written) {
 				source.written = thread.written
 			}
@@ -188,13 +193,17 @@ func startOfDay(at time.Time) time.Time {
 }
 
 // sourceFiles are the source's transcript and the files its subagents
-// wrote: for Claude Code those written today, for Codex the rollouts of
-// the threads below it. hot are to be read; quiet were not written
-// lately and keep their counts unread.
+// wrote today. hot are to be read; quiet were not written lately and
+// keep their counts unread.
 func (cache *tokenCache) sourceFiles(source tokenSource, now time.Time, listed map[string]bool) (hot, quiet []string) {
 	hot = []string{source.path}
 	if source.codex {
-		return append(hot, source.below...), nil
+		for _, thread := range source.below {
+			if !thread.written.Before(cache.midnight) {
+				hot = append(hot, thread.path)
+			}
+		}
+		return hot, nil
 	}
 	dir := filepath.Join(strings.TrimSuffix(source.path, ".jsonl"), "subagents")
 	info, err := os.Stat(dir)

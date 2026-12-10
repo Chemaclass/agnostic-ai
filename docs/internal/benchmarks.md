@@ -469,20 +469,32 @@ Crossover: the first fill costs the same cold read, about 90 ms, with or without
 
 ### Codex subagent threads
 
-Since [#5094](https://github.com/Chemaclass/agnostic-ai/issues/5094) a Codex row adds the rollouts of every subagent thread below it. The `codex` subjects of the same benchmark refresh the 150 quiet Claude Code sessions plus a Codex thread with a 20 MB rollout and 50 subagent threads of 1 MB each, in two levels, all written in the last minute, while one subagent rollout is written to:
+Since [#5094](https://github.com/Chemaclass/agnostic-ai/issues/5094) a Codex row adds the rollouts of every subagent thread below it that was written today. The `codex*` fixtures of the same benchmark add, beside the 150 quiet Claude Code sessions, a Codex thread with a 20 MB rollout and subagent threads below it, while one subagent rollout written today is appended to:
 
-- `codex/scan`: `Scan` with no token figures.
-- `codex/status-quo`: `FillTokens` counting the thread's own rollout, as before #5094.
-- `codex/proposed`: `FillTokens` adding the 50 rollouts below it, with read positions kept.
-- `codex/direct`: `codex/proposed` with nothing kept, a full read of all 51 rollouts.
+- `codex`: 50 threads of 1 MB written in the last minute, two levels deep, and 10 of 1 MB last written yesterday.
+- `codex-chain`: 700 threads of 4 KB in one chain, each spawned by the one before.
+- `codex-unlinked`: 700 threads of 4 KB under the row, after one entry that names no parent, as a review thread does. The working count is then unknown.
+
+Subjects:
+
+- `scan`: `Scan` with no token figures.
+- `status-quo`: `FillTokens` counting the row's own rollout only, as before #5094.
+- `proposed`: `FillTokens` adding the threads below, read positions kept.
+- `direct`: `proposed` with nothing kept, a full read of today's rollouts.
+
+These four reuse the kept Codex read, so they time the fill alone. The `reread/` subjects read the Codex thread index again on every refresh, as after it changed, so they also time finding the threads below and the working count.
 
 Measured 2026-12-10 on an Apple M4 Pro, `-benchtime 30x -count 6`, other builds running, medians in milliseconds per refresh:
 
-| scan | status-quo | proposed | direct |
-|---:|---:|---:|---:|
-| 0.90 | 0.94 | 1.05 | 32.6 |
+| Fixture | scan | status-quo | proposed | direct | reread/scan | reread/proposed |
+|---|---:|---:|---:|---:|---:|---:|
+| `codex` | 0.92 | 0.92 | 1.04 | 32.1 | 1.22 | 1.33 |
+| `codex-chain` | 0.95 | 0.97 | 2.00 | 27.7 | 3.33 | 4.38 |
+| `codex-unlinked` | 0.94 | 0.97 | 2.00 | 27.8 | 2.44 | 3.73 |
 
-The 50 subagent rollouts add 0.11 ms over `status-quo`, one file check each, and a refresh stays 0.15 ms above the scan it follows, under the 2 ms limit. Kept positions save about 31.5 ms against a full read on every refresh, so they pay for themselves from the second refresh.
+A refresh between index reads stays within 2 ms of the scan it follows: +0.12 ms for 50 threads, +1.05 ms for 700, one file check each. A refresh that reads the index again adds the same fill on top of its own scan: +0.11 ms and +1.05 ms. The 10 rollouts not written today are never opened. Kept positions save 26 to 31 ms against a full read on every refresh, so they pay for themselves from the second refresh.
+
+The first version of #5094 walked each thread up its chain, so a 700-deep chain took 17.6 ms per index read (`codex-chain/reread/scan`); walking down from each row once takes 3.33 ms. It also checked every lock file after an entry with no parent, for a count it then dropped: 3.12 ms against 2.44 ms now (`codex-unlinked/reread/scan`). It opened rollouts not written today on a cold fill: `codex/direct` took 36.6 ms against 32.1 ms now.
 
 ## Time a contributor task in a hosted agent
 
