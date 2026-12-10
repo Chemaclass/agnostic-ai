@@ -81,19 +81,19 @@ func withoutPermission(settings []spec.Entry, entry spec.Entry, field string) []
 	return result
 }
 
-func capturePermissions(cfg *config.Config, settings []spec.Entry, target string, prior adapters.PriorLedger) (permissionCapture, error) {
+func capturePermissions(cfg *config.Config, b spec.Bundle, target string, prior adapters.PriorLedger) (permissionCapture, error) {
 	adapter, _ := adapters.Get(target)
 	notes := adapters.NewNotes(io.Discard)
 	sess := adapters.NewSession(notes)
 	sess.SetPriorLedger(prior)
-	files, err := captureEmitSession(sess, adapter, spec.Bundle{Settings: settings}, cfg)
+	files, err := captureEmitSession(sess, adapter, spec.Bundle{Settings: b.Settings}.WithSharedOnlyKindsFrom(b), cfg)
 	if err != nil {
 		return permissionCapture{}, fmt.Errorf("compare settings permissions: %w", err)
 	}
 	return permissionCapture{files: files, notes: notes.DrainNotes()}, nil
 }
 
-func classifyPermissions(cfg *config.Config, settings []spec.Entry, e spec.Entry, fields []string, target string, cache map[string]permissionCapture, prior adapters.PriorLedger) (map[string]compareResult, error) {
+func classifyPermissions(cfg *config.Config, b spec.Bundle, e spec.Entry, fields []string, target string, cache map[string]permissionCapture, prior adapters.PriorLedger) (map[string]compareResult, error) {
 	results := make(map[string]compareResult, len(fields))
 	if !e.EmitsTo(target) {
 		for _, field := range fields {
@@ -104,7 +104,7 @@ func classifyPermissions(cfg *config.Config, settings []spec.Entry, e spec.Entry
 	base, ok := cache[target]
 	if !ok {
 		var err error
-		base, err = capturePermissions(cfg, settings, target, prior)
+		base, err = capturePermissions(cfg, b, target, prior)
 		if err != nil {
 			return nil, err
 		}
@@ -120,8 +120,10 @@ func classifyPermissions(cfg *config.Config, settings []spec.Entry, e spec.Entry
 		}
 		list, rule, _ := permissionFieldSource(e, field)
 		shown := preview.RedactRule(rule)
-		translated := adapters.TranslatePermissionCapabilityIn(target, list, rule, e, settings, cfg)
-		variant, err := capturePermissions(cfg, withoutPermission(settings, e, field), target, prior)
+		translated := adapters.TranslatePermissionCapabilityIn(target, list, rule, e, b.Settings, cfg)
+		view := b
+		view.Settings = withoutPermission(b.Settings, e, field)
+		variant, err := capturePermissions(cfg, view, target, prior)
 		if err != nil {
 			r.Status, r.Reason = statusUnknown, shown+": the adapter cannot emit a valid comparison for this permission"
 			results[field] = r

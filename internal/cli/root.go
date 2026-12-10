@@ -284,8 +284,7 @@ func loadProjectWarningWithAccess(root string, load func([]spec.Layer) (spec.Bun
 	}
 	resolveProjectMCPCommands(root, &b, out)
 	b.ApplyModelTiers(cfg.Models)
-	keepLocalOutOfCommittedWithAccess(cfg, b, files)
-	return cfg, b, nil
+	return cfg, keepLocalOutOfCommittedWithAccess(cfg, b, files), nil
 }
 
 func resolveProjectMCPCommands(root string, b *spec.Bundle, out runOutput) {

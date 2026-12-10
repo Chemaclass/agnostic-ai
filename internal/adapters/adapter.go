@@ -166,7 +166,7 @@ func prepareEmit(sess *Session, a Adapter, b spec.Bundle, cfg *config.Config) (s
 		}
 		sess.SetCodexSkillsDir(codexSkills)
 		sess.SetSkillsDirWriters(SkillDirectoryWriters(cfg))
-		b = b.WithoutLocal(cfg.SharedOnlyKinds(a.Name()), cfg.Models)
+		b = b.WithoutLocal(b.SharedOnlyKinds(cfg.Gitignore, a.Name()), cfg.Models)
 	}
 	if a.Name() == "copilot" {
 		b.Environments = copilot.SharedSetupStepsSources(b.Environments)

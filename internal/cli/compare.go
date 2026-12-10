@@ -240,9 +240,9 @@ func compareEntriesAcross(cfg *config.Config, b spec.Bundle, targets []string, p
 			var notes []compareNote
 			var err error
 			if e.Kind == spec.KindSettings {
-				results, err = classifyPermissions(&view, b.Settings, e, fields, t, permissionBaselines, prior)
+				results, err = classifyPermissions(&view, b, e, fields, t, permissionBaselines, prior)
 			} else {
-				results, notes, err = classifyEntry(&view, e, fields, t, prior)
+				results, notes, err = classifyEntry(&view, b, e, fields, t, prior)
 			}
 			if err != nil {
 				return compareOutput{}, adapters.TargetError(t, err)
@@ -359,7 +359,7 @@ func comparedFields(e spec.Entry, targets []string) []string {
 // e. It emits e alone, then e minus one field at a time, and reads the
 // difference together with the coverage notes the adapter raised. The
 // adapters stay the only source of truth: no capability table here.
-func classifyEntry(cfg *config.Config, e spec.Entry, fields []string, target string, prior adapters.PriorLedger) (map[string]compareResult, []compareNote, error) {
+func classifyEntry(cfg *config.Config, b spec.Bundle, e spec.Entry, fields []string, target string, prior adapters.PriorLedger) (map[string]compareResult, []compareNote, error) {
 	results := make(map[string]compareResult, len(fields))
 	fill := func(r compareResult) {
 		r.Target = target
@@ -381,7 +381,7 @@ func classifyEntry(cfg *config.Config, e spec.Entry, fields []string, target str
 		return results, nil, nil
 	}
 	adapter, _ := adapters.Get(target)
-	base, notes, omitted, err := captureEntry(adapter, cfg, target, e, prior)
+	base, notes, omitted, err := captureEntry(adapter, cfg, b, target, e, prior)
 	if err != nil {
 		if e.Kind == spec.KindMCP {
 			return nil, nil, compareMCPError{path: src, err: err}
@@ -389,7 +389,7 @@ func classifyEntry(cfg *config.Config, e spec.Entry, fields []string, target str
 		return nil, nil, err
 	}
 	if e.Kind == spec.KindMCP {
-		return classifyMCPEntry(cfg, e, fields, target, adapter, base, notes, omitted, prior)
+		return classifyMCPEntry(cfg, b, e, fields, target, adapter, base, notes, omitted, prior)
 	}
 	if e.Kind == spec.KindHook {
 		if _, reason := e.NativeHook(target); reason != "" {
@@ -431,7 +431,7 @@ func classifyEntry(cfg *config.Config, e spec.Entry, fields []string, target str
 		if e.Kind == spec.KindHook && f == "command" {
 			projection = compareHookCommandVariant(e, target)
 		}
-		variant, _, _, err := captureEntry(adapter, cfg, target, projection, prior)
+		variant, _, _, err := captureEntry(adapter, cfg, b, target, projection, prior)
 		if err != nil {
 			r.Status = statusUnknown
 			r.Reason = "cannot emit the spec without this field: " + err.Error()
@@ -488,8 +488,8 @@ func noOutputResult(notes []adapters.Note, kind spec.Kind, target string) compar
 
 // captureEntry emits e alone the way `render` does, adapter output plus
 // any entry-point rule block, and returns the notes raised meanwhile.
-func captureEntry(a adapters.Adapter, cfg *config.Config, target string, e spec.Entry, prior adapters.PriorLedger) ([]adapters.CapturedFile, []adapters.Note, bool, error) {
-	single := singleEntryBundle(e)
+func captureEntry(a adapters.Adapter, cfg *config.Config, b spec.Bundle, target string, e spec.Entry, prior adapters.PriorLedger) ([]adapters.CapturedFile, []adapters.Note, bool, error) {
+	single := singleEntryBundle(e).WithSharedOnlyKindsFrom(b)
 	notes := adapters.NewNotes(io.Discard)
 	sess := adapters.NewSession(notes)
 	sess.SetPriorLedger(prior)

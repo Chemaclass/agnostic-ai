@@ -39,7 +39,7 @@ func contextRuleOutputs(cfg *config.Config, b spec.Bundle, target string, startu
 		if startup[source] {
 			continue
 		}
-		files, err := captureEmit(adapter, singleEntryBundle(rule), cfg)
+		files, err := captureEmit(adapter, singleEntryBundle(rule).WithSharedOnlyKindsFrom(b), cfg)
 		if err != nil {
 			return nil, fmt.Errorf("%s rule %s: %w", target, source, err)
 		}

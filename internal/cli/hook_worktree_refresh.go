@@ -156,7 +156,8 @@ func currentWorktreeSetup(requirements requirementOptions, out runOutput) (strin
 	if err != nil {
 		return "", err
 	}
-	files, err := captureEmit(adapter, spec.Bundle{Environments: bundle.For("claude").Environments}, cfg)
+	view := spec.Bundle{Environments: bundle.For("claude").Environments}.WithSharedOnlyKindsFrom(bundle)
+	files, err := captureEmit(adapter, view, cfg)
 	if err != nil {
 		return "", err
 	}
