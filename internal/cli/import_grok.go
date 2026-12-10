@@ -125,7 +125,7 @@ func (im importer) importFromGrok(root string, src config.Sources, cfg *config.C
 
 func importGrokSkillName(data []byte) ([]byte, error) {
 	document := strings.TrimLeftFunc(string(data), unicode.IsSpace)
-	mapping, rest, ok := frontmatterNode([]byte(document))
+	mapping, rest, ok := textedit.FrontmatterNode([]byte(document))
 	if !ok {
 		if strings.HasPrefix(document, "---") {
 			return nil, errors.New("invalid Grok skill frontmatter")
@@ -142,7 +142,7 @@ func importGrokSkillName(data []byte) ([]byte, error) {
 	if err := validateRetainedCredentials(map[string]any{"inline": meta}); err != nil {
 		return nil, err
 	}
-	if name := mappingValue(mapping, "name"); name != nil {
+	if name := textedit.MappingValue(mapping, "name"); name != nil {
 		setMappingKey(xTargetMapping(mapping, "x-grok"), "name", name)
 		textedit.RemoveMappingKey(mapping, "name")
 	}

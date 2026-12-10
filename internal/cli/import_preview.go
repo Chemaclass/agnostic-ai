@@ -355,7 +355,7 @@ func runImportInCopy(run func(importPreviewAccess) error, prepare func(atomicfil
 	// The copy is spelled as the source folders it is compared with are:
 	// resolved, so a Windows temp folder named in short 8.3 form names
 	// one folder with them.
-	previewRoot := resolveImportSourceExisting(tmp)
+	previewRoot := config.ResolveSourceExisting(tmp)
 	// The copy keeps the project's directory name: codex names the rule
 	// it shreds from a root AGENTS.md after it.
 	shadow := importPreviewProjectPath(project, previewRoot)
@@ -417,7 +417,7 @@ func runImportInCopy(run func(importPreviewAccess) error, prepare func(atomicfil
 	if err := copied.modes.apply(); err != nil {
 		return rec, fmt.Errorf("copy source for preview: %w", err)
 	}
-	sourceCopies := append(slices.Clip(copies), projectfs.PreviewSourceCopy{Original: project, Shadow: shadow, Physical: resolveImportSourceExisting(project), Project: true})
+	sourceCopies := append(slices.Clip(copies), projectfs.PreviewSourceCopy{Original: project, Shadow: shadow, Physical: config.ResolveSourceExisting(project), Project: true})
 	// The copy has no .git, so Git ignores nothing there, and it holds a
 	// plain file where a link leaves the project or leads into a folder
 	// it leaves out. Each read check there runs on the project's file
@@ -581,7 +581,7 @@ func buildImportPreview(access importPreviewAccess, rec *importRecorder) (import
 			// by an absolute path, which the real run finds by its folder,
 			// and from a path it is not below, before the relative key.
 			sums[filepath.ToSlash(copied)] = sum
-			if rel, ok := filealias.PathBelow(shadow, copied); ok && !isBelow(project, filepath.FromSlash(path)) {
+			if rel, ok := filealias.PathBelow(shadow, copied); ok && !filealias.IsBelow(project, filepath.FromSlash(path)) {
 				sums[filepath.ToSlash(rel)] = sum
 			}
 		}
@@ -610,7 +610,7 @@ func buildImportPreview(access importPreviewAccess, rec *importRecorder) (import
 				return importPreview{}, projectfs.ReadError(native, err)
 			}
 		}
-		if errors.Is(err, projectfs.ErrNotRegularFile) && !isNullDevice(projectFile) {
+		if errors.Is(err, projectfs.ErrNotRegularFile) && !projectfs.IsNullDevice(projectFile) {
 			return importPreview{}, projectfs.ReadError(native, projectfs.ErrNotRegularFile)
 		}
 		if afterErr != nil {
@@ -905,7 +905,7 @@ func copyImportPreviewTree(src, dst string, tree importTree, keep previewKeep) (
 		root: root, dstRoot: dst, tree: tree, keep: keep,
 		visited: map[string]bool{}, outsideFiles: map[string]bool{}, nested: map[string]bool{}, links: map[string]bool{}, lockedDirs: map[string]bool{}, held: map[string]string{},
 		files: map[previewFileKey][]previewCopiedFile{}, dirs: previewDirectoryCopies{root: dst},
-		excluded: []string{resolveImportSourceExisting(dst)}, modes: &previewModes{},
+		excluded: []string{config.ResolveSourceExisting(dst)}, modes: &previewModes{},
 	}
 	return previewCopy{outsideFiles: c.outsideFiles, nested: c.nested, links: c.links, held: c.held, files: c.files, dirs: c.dirs, modes: c.modes}, c.copyDir(root, dst)
 }
@@ -946,7 +946,7 @@ func importPreviewKeeps(project string) previewKeep {
 		if filepath.IsAbs(p) {
 			rel, inside := filealias.PathBelow(projectAbs, p)
 			if !inside {
-				rel, inside = filealias.PathBelow(resolveImportSourceExisting(projectAbs), resolveImportSourceExisting(p))
+				rel, inside = filealias.PathBelow(config.ResolveSourceExisting(projectAbs), config.ResolveSourceExisting(p))
 			}
 			if !inside {
 				return ""
@@ -987,7 +987,7 @@ func importPreviewKeeps(project string) previewKeep {
 			if !filepath.IsAbs(dir) {
 				dir = filepath.Join(projectAbs, dir)
 			}
-			keep.outsideSources = append(keep.outsideSources, resolveImportSourceExisting(dir))
+			keep.outsideSources = append(keep.outsideSources, config.ResolveSourceExisting(dir))
 		}
 	}
 	for _, t := range allTargets {
@@ -1201,7 +1201,7 @@ type previewCopier struct {
 type previewDirectoryCopies map[string]string
 
 func newImportSourceAlias(parent, target string) (string, error) {
-	target = resolveImportSourceExisting(target)
+	target = config.ResolveSourceExisting(target)
 	if err := os.MkdirAll(target, 0o700); err != nil {
 		return "", adapters.TargetError(target, err)
 	}
@@ -1294,7 +1294,7 @@ func (c previewCopier) copyDir(from, to string) error {
 			return fmt.Errorf("%s: %w", path, err)
 		}
 		switch {
-		case d.Type()&fs.ModeSymlink != 0 || importSourceDirectoryLink(info):
+		case d.Type()&fs.ModeSymlink != 0 || config.SourceDirectoryLink(info):
 			return c.copySymlink(path, target, info)
 		case d.IsDir():
 			if rel == "." {
@@ -1325,13 +1325,13 @@ func (c previewCopier) copyDir(from, to string) error {
 				c.noteOutside(target)
 			}
 			return c.copyFile(path, target, info)
-		case waitsOnOpen(d.Type()):
+		case projectfs.WaitsOnOpen(d.Type()):
 			// A pipe outside the project stands as a link to nothing, which
 			// a read refuses as the import refuses the pipe, and which no
 			// open waits on.
 			if c.outside {
 				c.noteOutside(target)
-				return c.linkToNothingIn(previewNotAFileDir, path, target)
+				return c.linkToNothingIn(projectfs.PreviewNotAFileDir, path, target)
 			}
 			return makePreviewPipe(target)
 		}
@@ -1351,7 +1351,7 @@ func (c previewCopier) copyFile(from, to string, info os.FileInfo) error {
 	}
 	if err := copyPreviewFile(from, to, info.Mode().Perm()); err != nil {
 		if errors.Is(err, errPreviewNotAFile) {
-			return c.linkToNothingIn(previewNotAFileDir, from, to)
+			return c.linkToNothingIn(projectfs.PreviewNotAFileDir, from, to)
 		}
 		if c.skipsSourceReadError(from, err) {
 			return nil
@@ -1461,7 +1461,7 @@ func (c previewCopier) copyNamedEntries(dir, to, rel string) error {
 			err = c.copySymlink(path, target, info)
 		case info.Mode().IsRegular():
 			err = c.copyFile(path, target, info)
-		case waitsOnOpen(info.Mode()) && !c.outside:
+		case projectfs.WaitsOnOpen(info.Mode()) && !c.outside:
 			err = makePreviewPipe(target)
 		case info.IsDir():
 			err = c.copyNamedDir(path, target, filepath.Join(rel, name), info)
@@ -1660,8 +1660,8 @@ func (c previewCopier) copySymlink(link, target string, original fs.FileInfo) er
 		if outside {
 			c.noteOutside(target)
 		}
-		if waitsOnOpen(info.Mode()) {
-			return c.linkToNothingIn(previewNotAFileDir, link, target)
+		if projectfs.WaitsOnOpen(info.Mode()) {
+			return c.linkToNothingIn(projectfs.PreviewNotAFileDir, link, target)
 		}
 		return c.copyFile(resolved, target, info)
 	}
@@ -1775,12 +1775,6 @@ func (c previewCopier) danglingEndInCopy(link, target string) (string, bool) {
 // link to a name in the copy that holds nothing. No write through it
 // leaves the copy, and a read of it finds nothing, so the copy never
 // opens what from leads to.
-// previewNotAFileDir is the missing folder a link to nothing in the copy
-// points into when it stands for a pipe, socket or device the copy does
-// not hold. The other links to nothing point into the folder
-// linkToNothing names.
-const previewNotAFileDir = ".agnostic-ai-preview-not-a-file"
-
 func (c previewCopier) linkToNothing(from, target string) error {
 	return c.linkToNothingIn(".agnostic-ai-preview-dangling", from, target)
 }
@@ -1794,16 +1788,6 @@ func (c previewCopier) linkToNothingIn(missing, from, target string) error {
 		return fmt.Errorf("%s: %w", target, err)
 	}
 	return nil
-}
-
-// waitsOnOpen reports whether a file of mode is a pipe, a socket or a
-// device: opening a pipe waits for a writer, a socket does not open, and
-// a device such as /dev/zero reads without end. The copy holds none of
-// them, as projectfs.ReadLinkedFile reads none. A Windows reparse point
-// that is no link reports as irregular, yet it reads, so only these
-// kinds count.
-func waitsOnOpen(mode fs.FileMode) bool {
-	return mode&(fs.ModeNamedPipe|fs.ModeSocket|fs.ModeDevice|fs.ModeCharDevice) != 0
 }
 
 // targetLeftOut reports whether the copy leaves out the project path rel
@@ -1837,7 +1821,7 @@ var errPreviewNotAFile = errors.New("it is a pipe or a device, not a file")
 func copyPreviewFile(from, to string, perm fs.FileMode) error {
 	f, err := os.OpenFile(from, previewReadFlags, 0)
 	if err != nil {
-		if info, statErr := os.Stat(from); statErr == nil && waitsOnOpen(info.Mode()) {
+		if info, statErr := os.Stat(from); statErr == nil && projectfs.WaitsOnOpen(info.Mode()) {
 			return fmt.Errorf("%s: %w", from, errPreviewNotAFile)
 		}
 		return fmt.Errorf("%s: %w", from, err)
@@ -1847,7 +1831,7 @@ func copyPreviewFile(from, to string, perm fs.FileMode) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", from, err)
 	}
-	if waitsOnOpen(info.Mode()) {
+	if projectfs.WaitsOnOpen(info.Mode()) {
 		return fmt.Errorf("%s: %w", from, errPreviewNotAFile)
 	}
 	// Fd puts the file back in blocking mode, so a file system that

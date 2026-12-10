@@ -11,6 +11,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/kiro"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -129,7 +130,7 @@ func stageUserKiroHook(path, name, stage string, warn io.Writer) error {
 	if len(bundle.Hooks) != 1 {
 		return skip()
 	}
-	raw, err := readRegular(path)
+	raw, err := projectfs.ReadWhole(path)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", path, err)
 	}

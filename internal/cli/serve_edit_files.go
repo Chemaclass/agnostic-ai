@@ -11,6 +11,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/filetxn"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 type editBaseline struct {
@@ -75,7 +76,7 @@ func (h *editHandler) applyValidatedWithPrepare(file string, edit func([]byte) (
 	if beforeErr != nil {
 		return nil, fmt.Errorf("%s: cannot validate configuration before the edit: %w", file, beforeErr)
 	}
-	original, err := filetxn.ReadSnapshot(file, readRegular)
+	original, err := filetxn.ReadSnapshot(file, projectfs.ReadWhole)
 	if err != nil {
 		return nil, err
 	}
@@ -103,7 +104,7 @@ func (h *editHandler) applyValidatedWithPrepare(file string, edit func([]byte) (
 	if err := checkSources(); err != nil {
 		return nil, err
 	}
-	if err := original.Check(file, readRegular); err != nil {
+	if err := original.Check(file, projectfs.ReadWhole); err != nil {
 		return nil, err
 	}
 	var finish func(bool) error
@@ -117,7 +118,7 @@ func (h *editHandler) applyValidatedWithPrepare(file string, edit func([]byte) (
 		if finish == nil {
 			return err
 		}
-		if checkErr := original.Check(file, readRegular); checkErr != nil {
+		if checkErr := original.Check(file, projectfs.ReadWhole); checkErr != nil {
 			_ = finish(false)
 			finish = nil
 			return fmt.Errorf("%w; %s: kept the Git exclusion because the local file changed: %w", err, file, checkErr)
@@ -138,20 +139,20 @@ func (h *editHandler) applyValidatedWithPrepare(file string, edit func([]byte) (
 		if err := checkSources(); err != nil {
 			return nil, rollback(err)
 		}
-		if err := original.Check(file, readRegular); err != nil {
+		if err := original.Check(file, projectfs.ReadWhole); err != nil {
 			return nil, rollback(err)
 		}
 		return nil, nil
 	}
 	var written filetxn.Snapshot
 	if (restoreBaseline && !baseline.existed) || len(edited) == 0 {
-		if err = original.Check(file, readRegular); err == nil {
+		if err = original.Check(file, projectfs.ReadWhole); err == nil {
 			if err = checkSources(); err == nil {
 				err = os.Remove(file)
 			}
 		}
 	} else {
-		written, err = original.ReplaceGuarded(file, readRegular, edited, checkSources)
+		written, err = original.ReplaceGuarded(file, projectfs.ReadWhole, edited, checkSources)
 	}
 	if err != nil {
 		return nil, rollback(err)
@@ -167,7 +168,7 @@ func (h *editHandler) applyValidatedWithPrepare(file string, edit func([]byte) (
 		}
 	}
 	if len(added) == 0 {
-		if err := written.Check(file, readRegular); err != nil {
+		if err := written.Check(file, projectfs.ReadWhole); err != nil {
 			return nil, err
 		}
 		if h.baselines == nil {
@@ -177,20 +178,20 @@ func (h *editHandler) applyValidatedWithPrepare(file string, edit func([]byte) (
 		h.baselines[file] = baseline
 		return nil, nil
 	}
-	if err := written.Check(file, readRegular); err != nil {
+	if err := written.Check(file, projectfs.ReadWhole); err != nil {
 		return added, fmt.Errorf("the edit did not validate; could not restore the file: %w", err)
 	}
 	var restored filetxn.Snapshot
 	if original.Info() == nil {
 		err = os.Remove(file)
 	} else {
-		restored, err = written.Replace(file, readRegular, original.Data(), original.Info().Mode().Perm())
+		restored, err = written.Replace(file, projectfs.ReadWhole, original.Data(), original.Info().Mode().Perm())
 	}
 	if err != nil {
 		return added, fmt.Errorf("the edit did not validate; could not restore the file: %w", err)
 	}
 	if finish != nil {
-		if err := restored.Check(file, readRegular); err != nil {
+		if err := restored.Check(file, projectfs.ReadWhole); err != nil {
 			return added, fmt.Errorf("the edit did not validate; kept the Git exclusion because the restored file changed: %w", err)
 		}
 		finishErr := finish(true)

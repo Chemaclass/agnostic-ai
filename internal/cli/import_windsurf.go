@@ -14,6 +14,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // windsurfRulesDirs lists the rules directories Devin Desktop (the
@@ -147,7 +148,7 @@ func normalizeWindsurfRuleMeta(meta map[string]any) {
 // skill renderer resolves it back to top-level `triggers` for Windsurf
 // without leaking that native key to other targets.
 func normalizeWindsurfSkill(data []byte) ([]byte, error) {
-	meta, body := splitMdcFrontmatter(data)
+	meta, body := textedit.SplitMdcFrontmatter(data)
 	triggers, ok := meta["triggers"]
 	if !ok {
 		return data, nil

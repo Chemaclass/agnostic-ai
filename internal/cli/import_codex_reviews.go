@@ -72,7 +72,7 @@ func (im importer) importCodexReviews(root string, files []hierarchicalFile, src
 // without its heading.
 func codexGeneratedReview(text string) string {
 	inner := strings.TrimSpace(extractMarkedBlock(text, adapters.ReviewsStartMarker, adapters.ReviewsEndMarker))
-	if m := h2HeadingRE.FindString(firstLine(inner)); m != "" {
+	if m := markdown.H2Heading.FindString(firstLine(inner)); m != "" {
 		inner = strings.TrimSpace(strings.TrimPrefix(inner, m))
 	}
 	return inner
@@ -93,7 +93,7 @@ func splitCodexReviewSections(text string) (rest, review string) {
 	inReview := false
 	for i, line := range lines {
 		if !fenced[i] {
-			if m := h2HeadingRE.FindStringSubmatch(line); m != nil {
+			if m := markdown.H2Heading.FindStringSubmatch(line); m != nil {
 				inReview = codexReviewHeadings[slugify(m[1])]
 				if inReview {
 					continue

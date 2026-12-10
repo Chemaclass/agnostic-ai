@@ -9,6 +9,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 func TestReconcileImportedModel(t *testing.T) {
@@ -49,8 +50,8 @@ func TestReconcileImportedModel(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, _, gotMeta := claudeFrontmatter(string(got))
-			_, _, wantMeta := claudeFrontmatter("---\nname: rev\n" + c.want + "---\n")
+			_, _, gotMeta := textedit.ClaudeFrontmatter(string(got))
+			_, _, wantMeta := textedit.ClaudeFrontmatter("---\nname: rev\n" + c.want + "---\n")
 			if !reflect.DeepEqual(gotMeta, wantMeta) {
 				t.Errorf("got:\n%s\nwant:\n%s", got, c.want)
 			}
@@ -79,8 +80,8 @@ func TestImportSourceScope_KeepsParallelSourceDecisionsSeparate(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, _, gotMeta := claudeFrontmatter(string(got))
-		_, _, wantMeta := claudeFrontmatter("---\nname: reviewer\nmodel: " + wantModel + "\n---\n")
+		_, _, gotMeta := textedit.ClaudeFrontmatter(string(got))
+		_, _, wantMeta := textedit.ClaudeFrontmatter("---\nname: reviewer\nmodel: " + wantModel + "\n---\n")
 		if !reflect.DeepEqual(gotMeta["model"], wantMeta["model"]) {
 			t.Errorf("model = %#v, want %#v", gotMeta["model"], wantMeta["model"])
 		}

@@ -20,6 +20,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claude"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codebuddy"
+	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
@@ -823,7 +824,7 @@ func mergeUserBlockData(path, managed string, data []byte) (string, error) {
 }
 
 func aliasedUserInstructions(a, b string) bool {
-	return resolveImportSourceExisting(a) == resolveImportSourceExisting(b)
+	return config.ResolveSourceExisting(a) == config.ResolveSourceExisting(b)
 }
 
 func insertUserBlock(body, managed string, removing bool) string {

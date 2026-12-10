@@ -20,6 +20,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // specMigration rewrites one old spec form into its replacement without
@@ -634,7 +635,7 @@ func printMigrationPlan(out io.Writer, pending []pendingMigration, dryRun, quiet
 				}
 				if dryRun {
 					_, _ = fmt.Fprint(out, indent(quotedLabeledDiff(term.Printable(filepath.ToSlash(c.Path)), term.Printable(filepath.ToSlash(c.target())),
-						redactMigrationLines(splitLines(c.Before)), redactMigrationLines(splitLines(c.After)), 200, term.SafeLines)))
+						redactMigrationLines(textedit.SplitLines(c.Before)), redactMigrationLines(textedit.SplitLines(c.After)), 200, term.SafeLines)))
 				}
 			}
 		}

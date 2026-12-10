@@ -18,6 +18,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claude"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -184,11 +185,11 @@ func compareSkillAssets(p, g spec.Entry) contentMatch {
 		}
 	}
 	for rel, pf := range pa {
-		pb, err := readRegular(pf.path)
+		pb, err := projectfs.ReadWhole(pf.path)
 		if err != nil {
 			return contentUnknown
 		}
-		gb, err := readRegular(ga[rel].path)
+		gb, err := projectfs.ReadWhole(ga[rel].path)
 		if err != nil {
 			return contentUnknown
 		}

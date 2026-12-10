@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/filetxn"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 type personalGitError struct{ err error }
@@ -76,7 +77,7 @@ func (h *editHandler) checkBuiltinExpected(name string, reset bool, raw json.Raw
 		return err
 	}
 	_, local := h.builtinsConfigFiles()
-	data, err := readRegular(local)
+	data, err := projectfs.ReadWhole(local)
 	if err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("%s: %w", local, err)
 	}
@@ -137,7 +138,7 @@ func watchEditSources(paths []string, destination, key string) (func() error, er
 			continue
 		}
 		resolved := resolvedAbs(path)
-		snap, err := filetxn.ReadSnapshot(resolved, readRegular)
+		snap, err := filetxn.ReadSnapshot(resolved, projectfs.ReadWhole)
 		if err != nil {
 			return nil, err
 		}
@@ -148,7 +149,7 @@ func watchEditSources(paths []string, destination, key string) (func() error, er
 			if resolvedAbs(source.path) != source.resolved {
 				return staleToggleError{key}
 			}
-			if err := source.snapshot.Check(source.resolved, readRegular); err != nil {
+			if err := source.snapshot.Check(source.resolved, projectfs.ReadWhole); err != nil {
 				return staleToggleError{key}
 			}
 		}

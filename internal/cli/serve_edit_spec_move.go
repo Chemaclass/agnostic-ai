@@ -19,6 +19,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codebuddy"
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/shellquote"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -460,7 +461,7 @@ func readMoveUnit(path string, folder bool) ([]specMoveFile, error) {
 		if !info.Mode().IsRegular() {
 			return specMoveFile{}, moveRefusal(http.StatusUnprocessableEntity, "%s is not a regular file; move it by hand", full)
 		}
-		data, err := readRegular(full)
+		data, err := projectfs.ReadWhole(full)
 		if errors.Is(err, projectfs.ErrNotRegularFile) {
 			return specMoveFile{}, moveRefusal(http.StatusUnprocessableEntity, "%s is not a regular file; move it by hand", full)
 		}
@@ -590,13 +591,13 @@ func hookMoveCommands(meta map[string]any) []hookMoveCommand {
 			commands = append(commands, hookMoveCommand{windows, false})
 		}
 	}
-	add(meta, len(stringSliceFromAny(meta["args"])) > 0)
+	add(meta, len(jsonvalue.StringSlice(meta["args"])) > 0)
 	for key, value := range meta {
 		override, ok := value.(map[string]any)
 		if !ok || !strings.HasPrefix(key, "x-") {
 			continue
 		}
-		literal := len(stringSliceFromAny(override["args"])) > 0 || len(stringSliceFromAny(meta["args"])) > 0
+		literal := len(jsonvalue.StringSlice(override["args"])) > 0 || len(jsonvalue.StringSlice(meta["args"])) > 0
 		add(override, literal)
 		// As sync reads them: Kiro nests a command action under action,
 		// Gemini and Qwen their handlers under a hooks list.

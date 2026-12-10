@@ -9,6 +9,7 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 func TestImportVibe_HandwrittenNativeRoundTrip(t *testing.T) {
@@ -176,11 +177,11 @@ func TestImportVibe_NativeSkillToolsPreserveSharedCapabilities(t *testing.T) {
 			writeFile(t, ".vibe/skills/probe/SKILL.md", "---\nname: probe\ndescription: Inspect files.\nallowed-tools: [ask_user_question]\n---\nInspect files.\n")
 			execCLI(t, "import", "vibe", "--overwrite")
 			imported := readFile(t, filepath.Join(dir, source))
-			mapping, _, ok := frontmatterNode([]byte(imported))
+			mapping, _, ok := textedit.FrontmatterNode([]byte(imported))
 			if !ok {
 				t.Fatalf("invalid imported spec: %s", imported)
 			}
-			shared := mappingValue(mapping, tc.field)
+			shared := textedit.MappingValue(mapping, tc.field)
 			if shared == nil {
 				t.Errorf("shared %s lost: %s", tc.field, imported)
 			} else {
@@ -189,7 +190,7 @@ func TestImportVibe_NativeSkillToolsPreserveSharedCapabilities(t *testing.T) {
 					t.Errorf("shared %s changed: %s", tc.field, imported)
 				}
 			}
-			native := mappingValue(mappingValue(mapping, "x-vibe"), "allowed-tools")
+			native := textedit.MappingValue(textedit.MappingValue(mapping, "x-vibe"), "allowed-tools")
 			var tools []string
 			if native == nil {
 				t.Errorf("native tools lost: %s", imported)
@@ -213,11 +214,11 @@ func TestImportVibe_UnchangedNativeSkillToolsPreserveSharedCapabilities(t *testi
 	writeFile(t, ".vibe/skills/probe/SKILL.md", "---\nname: probe\ndescription: Inspect files.\nallowed-tools: [read_file]\n---\nInspect files.\n")
 	execCLI(t, "import", "vibe")
 	imported := readFile(t, filepath.Join(dir, source))
-	mapping, _, ok := frontmatterNode([]byte(imported))
+	mapping, _, ok := textedit.FrontmatterNode([]byte(imported))
 	if !ok {
 		t.Fatalf("invalid imported spec: %s", imported)
 	}
-	shared := mappingValue(mapping, "allowed-tools")
+	shared := textedit.MappingValue(mapping, "allowed-tools")
 	var got []string
 	if shared == nil {
 		t.Errorf("shared tools lost: %s", imported)
@@ -242,11 +243,11 @@ func TestImportVibe_NativeSkillBodyEditPreservesSharedTools(t *testing.T) {
 	writeFile(t, nativePath, strings.Replace(native, "\nInspect files.\n", "\nInspect updated files.\n", 1))
 	execCLI(t, "import", "vibe", "--overwrite")
 	imported := readFile(t, filepath.Join(dir, source))
-	mapping, _, ok := frontmatterNode([]byte(imported))
+	mapping, _, ok := textedit.FrontmatterNode([]byte(imported))
 	if !ok {
 		t.Fatalf("invalid imported spec: %s", imported)
 	}
-	shared := mappingValue(mapping, "allowed-tools")
+	shared := textedit.MappingValue(mapping, "allowed-tools")
 	var got []string
 	if shared == nil {
 		t.Errorf("shared tools lost after native body edit: %s", imported)

@@ -12,6 +12,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/markdown"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -177,7 +178,7 @@ func handWrittenUncaptured(path, captured string) (bool, error) {
 }
 
 func (im importer) handWrittenUncaptured(path, captured string) (bool, error) {
-	data, err := readBounded(path)
+	data, err := projectfs.ReadBounded(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
@@ -199,6 +200,6 @@ func (im importer) handWrittenUncaptured(path, captured string) (bool, error) {
 	if strings.TrimSpace(body) == "" {
 		return false, nil
 	}
-	_, missing, _ := foldText(captured, captured, body)
+	_, missing, _ := markdown.FoldText(captured, captured, body)
 	return len(missing) > 0, nil
 }

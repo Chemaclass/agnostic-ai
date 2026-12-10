@@ -1,8 +1,10 @@
 package filealias
 
 import (
+	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -48,5 +50,34 @@ func TestLexicallyUnder_MatchesOnlyPathsStrictlyInsideTheFolder(t *testing.T) {
 	}
 	if LexicallyUnder(dir, dir) || LexicallyUnder(dir+"-other", dir) {
 		t.Fatal("the folder itself and a sibling sharing its prefix should not be under it")
+	}
+}
+
+func TestResolveSymlinks_ResolvesTheNearestExistingParent(t *testing.T) {
+	t.Parallel()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	real := filepath.Join(root, "real")
+	if err := os.Mkdir(real, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(root, "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skipf("no symlinks here: %v", err)
+	}
+	uncleanPath := strings.Join([]string{link, "missing", "..", "other"}, string(filepath.Separator))
+	cases := map[string]string{
+		link:                           real,
+		filepath.Join(link, "missing"): filepath.Join(real, "missing"),
+		filepath.Join(link, "missing", "deeper", "x"): filepath.Join(real, "missing", "deeper", "x"),
+		uncleanPath:                        filepath.Join(real, "other"),
+		filepath.Join(root, "absent", "x"): filepath.Join(root, "absent", "x"),
+	}
+	for in, want := range cases {
+		if got := ResolveSymlinks(in); got != want {
+			t.Errorf("ResolveSymlinks(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
@@ -18,13 +19,13 @@ func TestImportSourceCopies_KeepMappingsSeparate(t *testing.T) {
 	firstSource := filepath.Join(firstShadow, "source-copy")
 	secondSource := filepath.Join(secondShadow, "source-copy")
 	firstCopies := []projectfs.PreviewSourceCopy{
-		{Original: source, Shadow: firstSource, Physical: resolveImportSourceExisting(source)},
-		{Original: project, Shadow: firstShadow, Physical: resolveImportSourceExisting(project), Project: true},
+		{Original: source, Shadow: firstSource, Physical: config.ResolveSourceExisting(source)},
+		{Original: project, Shadow: firstShadow, Physical: config.ResolveSourceExisting(project), Project: true},
 	}
 	first := (projectfs.Access{}).WithPreviewSourceCopies(firstCopies)
 	second := first.WithPreviewSourceCopies([]projectfs.PreviewSourceCopy{
-		{Original: source, Shadow: secondSource, Physical: resolveImportSourceExisting(source)},
-		{Original: project, Shadow: secondShadow, Physical: resolveImportSourceExisting(project), Project: true},
+		{Original: source, Shadow: secondSource, Physical: config.ResolveSourceExisting(source)},
+		{Original: project, Shadow: secondShadow, Physical: config.ResolveSourceExisting(project), Project: true},
 	})
 	firstCopies[0].Shadow = secondSource
 
@@ -82,9 +83,9 @@ func TestImportSourceCopyPath_KeepsRecordOrderForPhysicalAliases(t *testing.T) {
 	aliasCopy := filepath.Join(preview, "alias")
 	lexicalCopy := filepath.Join(preview, "lexical")
 	im := importer{files: (projectfs.Access{}).WithPreviewSourceCopies([]projectfs.PreviewSourceCopy{
-		{Original: filepath.Join(filepath.Dir(original), "project"), Shadow: filepath.Join(preview, "project"), Physical: resolveImportSourceExisting(original), Project: true},
-		{Original: filepath.Join(filepath.Dir(original), "alias"), Shadow: aliasCopy, Physical: resolveImportSourceExisting(original)},
-		{Original: original, Shadow: lexicalCopy, Physical: resolveImportSourceExisting(original)},
+		{Original: filepath.Join(filepath.Dir(original), "project"), Shadow: filepath.Join(preview, "project"), Physical: config.ResolveSourceExisting(original), Project: true},
+		{Original: filepath.Join(filepath.Dir(original), "alias"), Shadow: aliasCopy, Physical: config.ResolveSourceExisting(original)},
+		{Original: original, Shadow: lexicalCopy, Physical: config.ResolveSourceExisting(original)},
 	})}
 	path := filepath.Join(original, "missing.md")
 	if got, want := im.importSourceCopyPath(path), filepath.Join(aliasCopy, "missing.md"); got != want {

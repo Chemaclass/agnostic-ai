@@ -11,6 +11,8 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claudehooks"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
+	"github.com/chemaclass/agnostic-ai/internal/permrule"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -154,7 +156,7 @@ func (im importer) moveClaudePermissions(root string, doc *adapters.OrderedJSON,
 				im.output().Keptf("warning: claude: left out a permissions.%s rule in %s: it holds a credential or cannot be checked safely; add it under local/settings by hand; the next sync removes it from that file\n", list, claudeSettingsRelPath())
 				continue
 			}
-			lists[list] = appendUnique(lists[list], rule)
+			lists[list] = permrule.AppendUnique(lists[list], rule)
 		}
 		perms.Delete(list)
 	}
@@ -201,7 +203,7 @@ func claudeOwnedPermissionRules(root, settingsDir string, files projectfs.Access
 		for _, layer := range layers {
 			perms, _ := layer.(map[string]any)
 			for _, list := range claudePermissionLists {
-				add(list, stringSliceFromAny(perms[list]))
+				add(list, jsonvalue.StringSlice(perms[list]))
 			}
 		}
 		groups, _ := spec.ProtectedPaths([]spec.Entry{entry})

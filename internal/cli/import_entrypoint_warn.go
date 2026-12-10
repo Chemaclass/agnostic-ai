@@ -96,7 +96,7 @@ func (im importer) entryPointCaptured(root, rel string) bool {
 	if hasTargetFences(captured) {
 		return false
 	}
-	_, titles, twice := foldText(captured, captured, body)
+	_, titles, twice := markdown.FoldText(captured, captured, body)
 	return len(titles) == 0 && len(twice) == 0
 }
 
@@ -159,7 +159,7 @@ func (im importer) foldRootAgentsMainFile(root string) (bool, error) {
 // foldSections appends to dst, which holds captured, each section of body
 // it does not hold yet, and names them.
 func (im importer) foldSections(dst, captured, body, srcName string) (mirrorResult, error) {
-	merged, titles, twice := foldText(captured, captured, body)
+	merged, titles, twice := markdown.FoldText(captured, captured, body)
 	if len(titles) == 0 {
 		return mirrorUnchanged, nil
 	}
@@ -168,53 +168,6 @@ func (im importer) foldSections(dst, captured, body, srcName string) (mirrorResu
 	}
 	im.reportMerged(titles, twice, srcName)
 	return mirrorMerged, nil
-}
-
-// foldText returns captured with each section of body that held lacks
-// appended, the titles of those sections, and the titles held already
-// has: an edited section comes back as a second copy. held is captured,
-// plus any view rendered from it.
-func foldText(captured, heldText, body string) (string, []string, []string) {
-	var added, titles, twice []string
-	// A code example that quotes a section does not capture it, so a
-	// section without a fence is looked for outside code examples.
-	have := collapseSpace(heldText)
-	prose := collapseSpace(withoutCodeFences(heldText))
-	held := map[string]bool{}
-	for _, section := range markdownH2Sections(heldText) {
-		held[sectionTitle(section)] = true
-	}
-	for _, section := range markdownH2Sections(body) {
-		in := prose
-		if withoutCodeFences(section) != section {
-			in = have
-		}
-		if strings.Contains(in, collapseSpace(section)) {
-			continue
-		}
-		added = append(added, section)
-		titles = append(titles, fmt.Sprintf("%q", sectionTitle(section)))
-		if held[sectionTitle(section)] {
-			twice = append(twice, fmt.Sprintf("%q", sectionTitle(section)))
-		}
-	}
-	if len(added) == 0 {
-		return captured, nil, nil
-	}
-	return strings.TrimRight(captured, "\n") + "\n\n" + strings.Join(added, "\n\n") + "\n", titles, twice
-}
-
-// withoutCodeFences returns text with every fenced code block removed.
-func withoutCodeFences(text string) string {
-	lines := strings.Split(text, "\n")
-	fenced := markdown.FencedLines(lines)
-	var kept []string
-	for i, line := range lines {
-		if !fenced[i] {
-			kept = append(kept, line)
-		}
-	}
-	return strings.Join(kept, "\n")
 }
 
 func (im importer) reportMerged(titles, twice []string, srcName string) {
@@ -239,36 +192,4 @@ func (im importer) reportMerged(titles, twice []string, srcName string) {
 func isEntryPointSeed(body string) bool {
 	b := strings.TrimSpace(body)
 	return b == "" || b == strings.TrimSpace(adapters.EntryPointBody())
-}
-
-func markdownH2Sections(body string) []string {
-	var sections []string
-	var current []string
-	flush := func() {
-		if s := strings.TrimSpace(strings.Join(current, "\n")); s != "" {
-			sections = append(sections, s)
-		}
-		current = nil
-	}
-	lines := strings.Split(body, "\n")
-	fenced := markdown.FencedLines(lines)
-	for i, line := range lines {
-		if !fenced[i] && h2HeadingRE.MatchString(line) {
-			flush()
-		}
-		current = append(current, line)
-	}
-	flush()
-	return sections
-}
-
-func sectionTitle(section string) string {
-	first, _, _ := strings.Cut(section, "\n")
-	return strings.TrimSpace(strings.TrimLeft(first, "#"))
-}
-
-// collapseSpace reduces every run of whitespace to one space, so a section
-// that differs from the body only in line wrapping still counts as held.
-func collapseSpace(s string) string {
-	return strings.Join(strings.Fields(s), " ")
 }

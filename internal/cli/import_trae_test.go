@@ -89,7 +89,7 @@ func TestImportTrae_RoundTripFixedPoint(t *testing.T) {
 // TestImportTrae_PreservesActivationFrontmatter proves the round trip
 // keeps a non-default activation setting, not just that it does not
 // corrupt a default one (TestImportTrae_RoundTripFixedPoint only
-// exercises defaults). Without splitMdcFrontmatter in
+// exercises defaults). Without textedit.SplitMdcFrontmatter in
 // importRulesDirectory, `globs` and `alwaysApply: false` had nowhere to
 // go and a resync would have silently reverted to alwaysApply: true.
 func TestImportTrae_PreservesActivationFrontmatter(t *testing.T) {

@@ -32,7 +32,7 @@ func scanTOMLArrayWithIdentity(path string, data []byte, parent string, want map
 	if err != nil {
 		return nil, false, err
 	}
-	records, err := nativeTOMLRecords(path, parent, doc[parent])
+	records, err := textedit.NativeTOMLRecords(path, parent, doc[parent])
 	if err != nil {
 		return nil, false, err
 	}
@@ -289,7 +289,7 @@ func verifyTOMLArrayEdit(path, parent string, result []byte, original map[string
 	if err != nil {
 		return err
 	}
-	beforeRecords, err := nativeTOMLRecords(path, parent, original[parent])
+	beforeRecords, err := textedit.NativeTOMLRecords(path, parent, original[parent])
 	if err != nil {
 		return err
 	}

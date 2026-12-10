@@ -91,7 +91,7 @@ func (im importer) importRulesDirectory(root, srcDir string, src config.Sources)
 // Subdirectories under srcDir are preserved as scope. A leading YAML
 // frontmatter block, when present (Trae's rule and agent files carry
 // `description` / `globs` / `alwaysApply`; Cline, Windsurf, and
-// Continue's plain files carry none), is parsed with splitMdcFrontmatter
+// Continue's plain files carry none), is parsed with textedit.SplitMdcFrontmatter
 // and its recognized fields captured back into the imported spec via
 // rulesDirFileContent rather than left stuck in the body (#607: without
 // this, importing a Trae file whose body now starts with its own
@@ -169,7 +169,7 @@ func (im importer) importRulesDirectoryWith(root, srcDir string, src config.Sour
 			kind, baseName = "rules", strings.TrimSuffix(filepath.Base(rel), ".md")
 		}
 		dstDir := pickKindDir(kind, src)
-		meta, rest := splitMdcFrontmatter([]byte(header.Strip(string(data))))
+		meta, rest := textedit.SplitMdcFrontmatter([]byte(header.Strip(string(data))))
 		if opts.NormalizeMeta != nil {
 			opts.NormalizeMeta(meta)
 		}

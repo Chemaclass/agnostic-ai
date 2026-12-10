@@ -11,6 +11,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/suggest"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // hookCommandAliases are keys people write for `command:` that no
@@ -139,7 +140,7 @@ func topLevelKeyLine(path, key string) int {
 		if markdown && strings.TrimRight(lines[i], " \t\r") == "---" {
 			return 0
 		}
-		if isTopLevelKeyLine(lines[i], key) {
+		if textedit.IsTopLevelKeyLine(lines[i], key) {
 			return i + 1
 		}
 	}

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // scopedKindTargets are the importers checked for an x-<target> key on a
@@ -64,7 +65,7 @@ func TestImport_ScopedKeysStayScopedForEveryKind(t *testing.T) {
 				if err != nil {
 					t.Skipf("import wrote no %s at %s", k.kind, k.path)
 				}
-				meta, _ := splitMdcFrontmatter(got)
+				meta, _ := textedit.SplitMdcFrontmatter(got)
 				if _, leaked := meta["foo"]; leaked {
 					t.Errorf("foo moved to the shared spec (%v):\n%s", natives, got)
 				}
@@ -158,7 +159,7 @@ func TestImport_ClaudeReadonlyScopedDisallowedToolsStaysScoped(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			spec := "---\nname: rev\ndescription: Reviews\nreadonly: true\nx-claude:\n  disallowedTools: Bash\n" + extra + "---\n\nReview the diff.\n"
 			got := importRoundTrip(t, "claude, cursor", "claude", "agents/rev.md", spec, ".claude/agents/rev.md", editBody)
-			meta, _ := splitMdcFrontmatter([]byte(got))
+			meta, _ := textedit.SplitMdcFrontmatter([]byte(got))
 			custom, _ := meta["x-claude"].(map[string]any)
 			if _, top := meta["disallowedTools"]; top || custom["disallowedTools"] != "Bash" || meta["readonly"] != true {
 				t.Errorf("spec after import:\n%s", got)
@@ -189,7 +190,7 @@ func TestImport_RuleScopedKeysTheFormatCannotHoldStay(t *testing.T) {
 			t.Run(tc.target+"/"+name, func(t *testing.T) {
 				spec := "---\nname: rev\ndescription: Reviews\nglobs: '**/*.go'\nx-" + tc.target + ":\n" + block + "---\n\nReview the diff.\n"
 				got := importRoundTrip(t, tc.target+", claude", tc.target, "rules/rev.md", spec, tc.native, editBody)
-				meta, _ := splitMdcFrontmatter([]byte(got))
+				meta, _ := textedit.SplitMdcFrontmatter([]byte(got))
 				custom, _ := meta["x-"+tc.target].(map[string]any)
 				if custom["foo"] != "bar" {
 					t.Errorf("x-%s.foo lost:\n%s", tc.target, got)

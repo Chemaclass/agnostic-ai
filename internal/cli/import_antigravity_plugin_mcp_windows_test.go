@@ -8,6 +8,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -21,7 +22,7 @@ func TestImportAntigravity_PreviewMatchesWindowsShortPaths(t *testing.T) {
 		{"short project and short file", true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			physical := resolveImportSourceExisting(t.TempDir())
+			physical := config.ResolveSourceExisting(t.TempDir())
 			mcp := filepath.Join(".agents", "plugins", "team", "mcp.json")
 			const native = `{"mcpServers":{"docs":{"serverUrl":"https://example.com/mcp"}}}`
 			writeFile(t, filepath.Join(physical, mcp), native)

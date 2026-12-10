@@ -19,6 +19,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/filetxn"
 	"github.com/chemaclass/agnostic-ai/internal/gitexclude"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 func builtinChangeProject(t *testing.T) string {
@@ -758,14 +759,14 @@ func TestBuiltinChanges_DisableUndoKeepsReadOnlyAssets(t *testing.T) {
 	if err := os.Chmod(path, 0o444); err != nil {
 		t.Fatal(err)
 	}
-	before, err := filetxn.ReadSnapshot(path, readRegular)
+	before, err := filetxn.ReadSnapshot(path, projectfs.ReadWhole)
 	if err != nil {
 		t.Fatal(err)
 	}
 	proposal = builtinProposal(t, h, false)
 	applied := builtinAction(t, h, builtinApplyPath, proposal.ID)
 	builtinAction(t, h, builtinUndoPath, applied.ID)
-	after, err := filetxn.ReadSnapshot(path, readRegular)
+	after, err := filetxn.ReadSnapshot(path, projectfs.ReadWhole)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -860,38 +861,6 @@ func TestBuiltinChanges_NativePathsUseRecordedSnapshots(t *testing.T) {
 	}
 	if !before.sameContent(after) {
 		t.Error("native-path apply/undo changed original bytes or modes")
-	}
-}
-
-func TestBuiltinChanges_AnchoredSnapshotRejectsIdenticalReplacement(t *testing.T) {
-	root := t.TempDir()
-	path := filepath.Join("nested", "file")
-	absolute := filepath.Join(root, path)
-	writeFile(t, absolute, "Keep this content.\n")
-	before, err := filetxn.ReadSnapshot(absolute, readRegular)
-	if err != nil {
-		t.Fatal(err)
-	}
-	anchored, err := os.OpenRoot(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = anchored.Close() }()
-	if err := filetxn.CheckSnapshotAt(anchored, path, before); err != nil {
-		t.Fatalf("unchanged native path: %v", err)
-	}
-	replacement := filepath.Join(root, "replacement")
-	if err := os.WriteFile(replacement, before.Data(), before.Info().Mode().Perm()); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chtimes(replacement, before.Info().ModTime(), before.Info().ModTime()); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Rename(replacement, absolute); err != nil {
-		t.Fatal(err)
-	}
-	if err := filetxn.CheckSnapshotAt(anchored, path, before); err == nil {
-		t.Error("accepted replacement with different identity despite equal bytes, mode, and time")
 	}
 }
 

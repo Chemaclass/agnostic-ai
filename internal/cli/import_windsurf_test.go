@@ -14,6 +14,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // TestImportWindsurf_RoundTripFixedPoint emits a bundle to windsurf,
@@ -170,7 +171,7 @@ func TestImportWindsurf_PreservesSkillTriggersUnderTargetMeta(t *testing.T) {
 
 			execCLI(t, "import", "windsurf")
 			source := readFile(t, filepath.Join(".agnostic-ai", "skills", name, "SKILL.md"))
-			meta, _ := splitMdcFrontmatter([]byte(source))
+			meta, _ := textedit.SplitMdcFrontmatter([]byte(source))
 			if _, exists := meta["triggers"]; exists {
 				t.Fatalf("native triggers must not stay portable at top level:\n%s", source)
 			}
@@ -181,7 +182,7 @@ func TestImportWindsurf_PreservesSkillTriggersUnderTargetMeta(t *testing.T) {
 
 			execCLI(t, "sync", "-t", "windsurf")
 			emitted := readFile(t, filepath.Join(".devin", "skills", name, "SKILL.md"))
-			emittedMeta, _ := splitMdcFrontmatter([]byte(emitted))
+			emittedMeta, _ := textedit.SplitMdcFrontmatter([]byte(emitted))
 			if !reflect.DeepEqual(emittedMeta["triggers"], triggers) {
 				t.Errorf("emitted triggers = %#v, want %#v\n%s", emittedMeta["triggers"], triggers, emitted)
 			}
@@ -330,7 +331,7 @@ func TestImportWindsurf_NestedNativeGlobsKeepPlacement(t *testing.T) {
 	writeFile(t, nativePath, "---\ntrigger: glob\nglobs: ['*.go']\n---\n\nGo style.\n")
 	execCLI(t, "import", "windsurf")
 	imported := readFile(t, filepath.Join(dir, ".agnostic-ai", "rules", "backend", "style.md"))
-	meta, _ := splitMdcFrontmatter([]byte(imported))
+	meta, _ := textedit.SplitMdcFrontmatter([]byte(imported))
 	if _, portable := meta["globs"]; portable {
 		t.Errorf("native selector became portable: %s", imported)
 	}
@@ -343,7 +344,7 @@ func TestImportWindsurf_NestedNativeGlobsKeepPlacement(t *testing.T) {
 		t.Errorf("unexpected root rule: %v", err)
 	}
 	emitted := readFile(t, nativePath)
-	meta, _ = splitMdcFrontmatter([]byte(emitted))
+	meta, _ = textedit.SplitMdcFrontmatter([]byte(emitted))
 	if !reflect.DeepEqual(meta["globs"], []any{"*.go"}) {
 		t.Errorf("emitted globs = %#v, want [*.go]", meta["globs"])
 	}
@@ -755,7 +756,7 @@ func TestImportWindsurf_RemovedTriggersRespectFolderWriters(t *testing.T) {
 			body := readFile(t, native)
 			writeFile(t, native, strings.Replace(body, "triggers:\n  - user\n", "", 1))
 			execCLI(t, "import", "windsurf", "--overwrite")
-			meta, _ := splitMdcFrontmatter([]byte(readFile(t, source)))
+			meta, _ := textedit.SplitMdcFrontmatter([]byte(readFile(t, source)))
 			if meta["disable-model-invocation"] != true {
 				t.Errorf("portable restriction lost: %#v", meta)
 			}

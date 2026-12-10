@@ -3,6 +3,8 @@ package cli
 import (
 	"fmt"
 	"strconv"
+
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // openhandsNativeAgentFields moves the agent keys that have no shared spec
@@ -10,7 +12,7 @@ import (
 // committed with the spec, so one that holds a literal credential stops the
 // import, as for Grok. A `${VAR}` or `$VAR` reference stays as written.
 func openhandsNativeAgentFields(data []byte) ([]byte, error) {
-	if mapping, _, ok := frontmatterNode(data); ok {
+	if mapping, _, ok := textedit.FrontmatterNode(data); ok {
 		var meta map[string]any
 		if err := mapping.Decode(&meta); err == nil {
 			for _, key := range []string{"mcp_servers", "mcp_config"} {

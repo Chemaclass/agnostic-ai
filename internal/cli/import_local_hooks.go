@@ -10,6 +10,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -127,7 +128,7 @@ func writtenHookKeys(meta map[string]any) []string {
 		// stand alone.
 		var args []string
 		if _, ok := meta["command"]; ok {
-			args = stringSliceFromAny(meta["args"])
+			args = jsonvalue.StringSlice(meta["args"])
 		}
 		var keys []string
 		for _, c := range hookCommands(meta) {
@@ -151,7 +152,7 @@ func syncedHookKeys(cfg *config.Config, target string, h spec.Entry) []string {
 	commands, ok := adapters.SyncedHookCommands(cfg, target, h)
 	if !ok {
 		meta := adapters.DiscardNotes.ResolveMeta(h.Meta, target)
-		args := stringSliceFromAny(meta["args"])
+		args := jsonvalue.StringSlice(meta["args"])
 		for _, c := range hookCommands(meta) {
 			commands = append(commands, adapters.ExecFormCommand(adapters.RewriteHookPath(c, target, meta), args))
 		}

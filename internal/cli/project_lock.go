@@ -323,7 +323,7 @@ func noteLockBookkeeping(root string, dirMissing, lockCreated bool) lockBookkeep
 	case errors.Is(err, fs.ErrNotExist):
 		b.ignorePath, b.ignoreMissing = target, true
 	case err == nil && info.Mode().IsRegular():
-		if data, err := readBounded(target); err == nil {
+		if data, err := projectfs.ReadBounded(target); err == nil {
 			b.ignorePath, b.ignore, b.ignoreMode = target, string(data), info.Mode().Perm()
 		}
 	}
@@ -350,7 +350,7 @@ func (b lockBookkeeping) undo(lock *os.File, writer atomicfile.Writer) error {
 	dir := filepath.Join(b.root, defaultBaseDir)
 	lockPath := filepath.Join(dir, projectLockName)
 	if b.ignorePath != "" {
-		current, err := readBounded(b.ignorePath)
+		current, err := projectfs.ReadBounded(b.ignorePath)
 		if err == nil && string(current) != b.ignore && string(current) == withRuntimeIgnores(b.ignore) {
 			if b.ignoreMissing {
 				err = writer.Remove(b.ignorePath)

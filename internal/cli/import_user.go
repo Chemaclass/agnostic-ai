@@ -21,6 +21,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/filetxn"
 	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
@@ -113,15 +114,15 @@ func runImportUser(cmd *cobra.Command, args []string, dryRun bool) error {
 		if err != nil {
 			return err
 		}
-		data, err := readRegular(path)
+		data, err := projectfs.ReadWhole(path)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}
 		dst := filepath.Join(source, rel)
-		existing, readErr := readRegular(dst)
+		existing, readErr := projectfs.ReadWhole(dst)
 		switch {
 		case filepath.ToSlash(rel) == userImportSettingsSpec && voiceUpdate != nil:
-			if err := voiceUpdate.before.Check(dst, readRegular); err != nil {
+			if err := voiceUpdate.before.Check(dst, projectfs.ReadWhole); err != nil {
 				return err
 			}
 			updated++
@@ -129,7 +130,7 @@ func runImportUser(cmd *cobra.Command, args []string, dryRun bool) error {
 				_, err := fmt.Fprintf(out, "dry-run: update %s: add voice\n", dst)
 				return err
 			}
-			if _, err := voiceUpdate.before.Replace(dst, readRegular, voiceUpdate.data); err != nil {
+			if _, err := voiceUpdate.before.Replace(dst, projectfs.ReadWhole, voiceUpdate.data); err != nil {
 				return err
 			}
 			_, err := fmt.Fprintf(out, "updated %s: added voice\n", dst)
@@ -257,7 +258,7 @@ func stageUserSettings(home, source, stage string, targets []string, have []spec
 			continue
 		}
 		path := g.path(home, f.path)
-		data, err := readRegular(path)
+		data, err := projectfs.ReadWhole(path)
 		if os.IsNotExist(err) {
 			continue
 		}
@@ -468,7 +469,7 @@ func stageUserMCP(home, stage string, targets []string, have []spec.Entry, state
 				}
 			}
 			first[key] = supplied{target: target, name: m.Name, out: out, server: native[m.Name]}
-			data, err := readRegular(m.Path)
+			data, err := projectfs.ReadWhole(m.Path)
 			if err != nil {
 				return fmt.Errorf("read %s: %w", m.Path, err)
 			}
@@ -490,7 +491,7 @@ func stageUserMCP(home, stage string, targets []string, have []spec.Entry, state
 // servers are tables under key, leaving out covered names, and returns
 // the native value of each table for the write-back check.
 func stageUserMCPTOML(path, key, target, dir string, covered map[string]bool, skip func(string, string, string) error, warn io.Writer) (map[string]any, error) {
-	data, err := readRegular(path)
+	data, err := projectfs.ReadWhole(path)
 	if err != nil && !os.IsNotExist(err) {
 		return nil, fmt.Errorf("read %s: %w", path, err)
 	}

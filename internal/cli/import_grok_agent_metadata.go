@@ -7,13 +7,14 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 func importGrokAgentMetadata(data []byte) ([]byte, error) {
 	if !strings.HasPrefix(string(data), "---") {
 		return data, nil
 	}
-	mapping, _, ok := frontmatterNode(data)
+	mapping, _, ok := textedit.FrontmatterNode(data)
 	if !ok {
 		return nil, errors.New("invalid Grok agent frontmatter")
 	}
@@ -97,14 +98,14 @@ func validateGrokMetadataKeys(value any) error {
 
 func validateRetainedCredentials(entries map[string]any) error {
 	unsafe := false
-	walkMCPStrings("", "", entries, func(_, key, value string) {
+	jsonvalue.WalkStrings("", "", entries, func(_, key, value string) {
 		if credentialSettingValue(key, value) {
 			unsafe = true
 		}
 	})
 	for _, raw := range entries {
 		entry, _ := raw.(map[string]any)
-		args := stringSliceFromAny(entry["args"])
+		args := jsonvalue.StringSlice(entry["args"])
 		for i, arg := range args {
 			flag, value, hasValue := preview.CredentialFlag(arg)
 			if flag == "" {

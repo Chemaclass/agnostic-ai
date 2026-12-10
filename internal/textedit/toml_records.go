@@ -59,3 +59,24 @@ func TOMLTableValues(path, parent string, data []byte) (map[string]any, error) {
 	}
 	return out, nil
 }
+
+func NativeTOMLRecords(path, key string, value any) ([]map[string]any, error) {
+	if value == nil {
+		return nil, nil
+	}
+	switch records := value.(type) {
+	case []map[string]any:
+		return records, nil
+	case []any:
+		out := make([]map[string]any, 0, len(records))
+		for _, r := range records {
+			m, ok := r.(map[string]any)
+			if !ok {
+				return nil, fmt.Errorf("%s: %s must be an array of tables", path, key)
+			}
+			out = append(out, m)
+		}
+		return out, nil
+	}
+	return nil, fmt.Errorf("%s: %s must be an array of tables", path, key)
+}

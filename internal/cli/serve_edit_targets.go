@@ -10,6 +10,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
@@ -38,7 +39,7 @@ func (h *editHandler) defaultTargets() []string {
 // list when it sets none; listed says which.
 func (h *editHandler) teamTargets() (list []string, listed bool, err error) {
 	team, _ := h.builtinsConfigFiles()
-	data, err := readRegular(team)
+	data, err := projectfs.ReadWhole(team)
 	if os.IsNotExist(err) {
 		return h.defaultTargets(), false, nil
 	}
@@ -86,7 +87,7 @@ type targetsRequest struct {
 // it matches.
 func (h *editHandler) targetsEdit(where editAudience, req targetsRequest) (string, func([]byte) ([]byte, error), error) {
 	team, local := h.builtinsConfigFiles()
-	localData, err := readRegular(local)
+	localData, err := projectfs.ReadWhole(local)
 	localMissing := os.IsNotExist(err)
 	if err != nil && !localMissing {
 		return "", nil, fmt.Errorf("%s: %w", local, err)
@@ -183,7 +184,7 @@ func (h *editHandler) checkTargetsExpected(name string, reset bool, raw json.Raw
 		return err
 	}
 	_, local := h.builtinsConfigFiles()
-	data, err := readRegular(local)
+	data, err := projectfs.ReadWhole(local)
 	if err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("%s: %w", local, err)
 	}

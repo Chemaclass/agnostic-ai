@@ -185,13 +185,13 @@ func vibeMCPPreviewRecord(record any) any {
 	if !ok {
 		return record
 	}
-	argv := stringSliceFromAny(jsonvalue.JSONRoundTrip(native["command"]))
+	argv := jsonvalue.StringSlice(jsonvalue.JSONRoundTrip(native["command"]))
 	if len(argv) == 0 {
 		return record
 	}
 	native = maps.Clone(native)
 	args := argv[1:]
-	args = append(args, stringSliceFromAny(jsonvalue.JSONRoundTrip(native["args"]))...)
+	args = append(args, jsonvalue.StringSlice(jsonvalue.JSONRoundTrip(native["args"]))...)
 	command := shownWord(argv[0])
 	if len(args) > 0 {
 		command = adapters.ExecFormCommand(argv[0], args)
@@ -225,7 +225,7 @@ func targetLines(targets []string, linesFor func(target string) []string) (map[s
 // after the target's override.
 func userHookTargetLines(target string, hook spec.Entry) []string {
 	resolved := adapters.TargetHook(target, hook).Meta
-	args := stringSliceFromAny(resolved["args"])
+	args := jsonvalue.StringSlice(resolved["args"])
 	var lines []string
 	for _, command := range userHookCommands(resolved["command"]) {
 		lines = append(lines, shownCommand(adapters.ExecFormCommand(command, args)))
@@ -271,7 +271,7 @@ func nativeLines(records []any) []string {
 // recordLines renders one record that holds runKeys.
 func recordLines(record map[string]any) []string {
 	var lines []string
-	args := stringSliceFromAny(record["args"])
+	args := jsonvalue.StringSlice(record["args"])
 	for _, key := range []string{"command", "exec"} {
 		for _, command := range userHookCommands(record[key]) {
 			lines = append(lines, withEnvAndCwd(adapters.ExecFormCommand(command, args), record))
@@ -295,7 +295,7 @@ func recordLines(record map[string]any) []string {
 // along, without the header values.
 func httpHookSends(meta map[string]any) string {
 	var parts []string
-	if vars := stringSliceFromAny(meta["allowedEnvVars"]); len(vars) > 0 {
+	if vars := jsonvalue.StringSlice(meta["allowedEnvVars"]); len(vars) > 0 {
 		parts = append(parts, "env "+strings.Join(slices.Sorted(slices.Values(vars)), ", "))
 	}
 	if headers, ok := meta["headers"].(map[string]any); ok && len(headers) > 0 {

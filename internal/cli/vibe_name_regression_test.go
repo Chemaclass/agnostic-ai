@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 func TestSyncUser_VibeNativeAliasIdentity(t *testing.T) {
@@ -62,7 +64,7 @@ func TestSyncUser_VibeNativeAliasIdentity(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			records, err := nativeTOMLRecords(path, "mcp_servers", doc["mcp_servers"])
+			records, err := textedit.NativeTOMLRecords(path, "mcp_servers", doc["mcp_servers"])
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -323,7 +325,7 @@ func TestImportVibe_NoncanonicalNativeNameRoundTripsFresh(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			records, err := nativeTOMLRecords(path, "mcp_servers", doc["mcp_servers"])
+			records, err := textedit.NativeTOMLRecords(path, "mcp_servers", doc["mcp_servers"])
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -346,7 +348,7 @@ func TestSyncUser_VibeExcludedNativeAliasDoesNotCollide(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	records, err := nativeTOMLRecords(path, "mcp_servers", doc["mcp_servers"])
+	records, err := textedit.NativeTOMLRecords(path, "mcp_servers", doc["mcp_servers"])
 	if err != nil {
 		t.Fatal(err)
 	}

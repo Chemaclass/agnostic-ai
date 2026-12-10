@@ -12,6 +12,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claude"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claudehooks"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -24,7 +25,7 @@ func mergedClaudeHookSpecs(cfg *config.Config, b spec.Bundle) []string {
 	if !slices.Contains(cfg.Targets, "claude") {
 		return nil
 	}
-	data, err := readBounded(claude.SettingsFilePath(cfg))
+	data, err := projectfs.ReadBounded(claude.SettingsFilePath(cfg))
 	if err != nil {
 		return nil
 	}

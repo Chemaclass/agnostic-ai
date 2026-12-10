@@ -15,6 +15,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // antigravityRulesDirs lists the rules directories Antigravity reads,
@@ -394,15 +395,15 @@ func (im importer) antigravityNativeAgentFields(data []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	mapping, rest, ok := frontmatterNode(moved)
+	mapping, rest, ok := textedit.FrontmatterNode(moved)
 	if !ok {
 		return moved, nil
 	}
-	servers := mappingValue(mappingValue(mapping, "x-antigravity"), "mcpServers")
+	servers := textedit.MappingValue(textedit.MappingValue(mapping, "x-antigravity"), "mcpServers")
 	if servers == nil {
 		return moved, nil
 	}
-	block := mappingValue(mapping, "x-antigravity")
+	block := textedit.MappingValue(mapping, "x-antigravity")
 	clean := im.withoutAntigravityAgentCredentials(servers)
 	switch clean {
 	case servers:
@@ -431,7 +432,7 @@ func (im importer) withoutAntigravityAgentCredentials(inline *yaml.Node) *yaml.N
 	case yaml.SequenceNode:
 		for i, item := range inline.Content {
 			name := fmt.Sprintf("#%d", i+1)
-			if v := mappingValue(item, "name"); v != nil && v.Kind == yaml.ScalarNode && v.Value != "" {
+			if v := textedit.MappingValue(item, "name"); v != nil && v.Kind == yaml.ScalarNode && v.Value != "" {
 				name = v.Value
 			}
 			names, nodes = append(names, name), append(nodes, item)

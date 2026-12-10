@@ -23,6 +23,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/gitexclude"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/overview"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
@@ -113,7 +114,7 @@ type builtinRequest struct {
 // matches the team list.
 func (h *editHandler) builtinsEdit(where editAudience, req builtinRequest) (string, func([]byte) ([]byte, error), error) {
 	team, local := h.builtinsConfigFiles()
-	localData, err := readRegular(local)
+	localData, err := projectfs.ReadWhole(local)
 	localMissing := os.IsNotExist(err)
 	if err != nil && !localMissing {
 		return "", nil, fmt.Errorf("%s: %w", local, err)
@@ -278,7 +279,7 @@ func overviewBuiltins(root string, userLevel bool) ([]string, bool) {
 	if err != nil {
 		return nil, false
 	}
-	data, err := readRegular(local)
+	data, err := projectfs.ReadWhole(local)
 	if err != nil {
 		return list, false
 	}
@@ -385,13 +386,13 @@ func (h *editHandler) preparePersonalOutOfGit(file string) (func(bool) error, er
 		return nil, err
 	}
 	unlock := func() { guard.Release(); personalGitMu.Unlock() }
-	before, err := filetxn.ReadSnapshot(ex.path, readRegular)
+	before, err := filetxn.ReadSnapshot(ex.path, projectfs.ReadWhole)
 	if err != nil {
 		unlock()
 		return nil, err
 	}
 	keepErr := h.keepPersonalOutOfGitLocked(file, guard)
-	after, err := filetxn.ReadSnapshot(ex.path, readRegular)
+	after, err := filetxn.ReadSnapshot(ex.path, projectfs.ReadWhole)
 	if err != nil {
 		unlock()
 		return nil, err
@@ -502,7 +503,7 @@ func resolvedAbs(path string) string {
 	if err != nil {
 		return path
 	}
-	return resolveExisting(abs)
+	return filealias.ResolveSymlinks(abs)
 }
 
 // gitTracks reports whether the Git repository around path tracks it, in

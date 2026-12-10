@@ -1709,14 +1709,14 @@ func writePacksLock(ctx context.Context, root string, lock *packsLock) error {
 	if err != nil {
 		return fmt.Errorf("marshal %s: %w", packsLockfile, err)
 	}
-	snapshot, err := filetxn.ReadSnapshot(path, readRegular)
+	snapshot, err := filetxn.ReadSnapshot(path, projectfs.ReadWhole)
 	if err != nil {
 		return err
 	}
 	if snapshot.Info() == nil {
-		_, err = snapshot.ReplaceGuarded(path, readRegular, data, ctx.Err, 0o644)
+		_, err = snapshot.ReplaceGuarded(path, projectfs.ReadWhole, data, ctx.Err, 0o644)
 	} else {
-		_, err = snapshot.ReplaceGuarded(path, readRegular, data, ctx.Err)
+		_, err = snapshot.ReplaceGuarded(path, projectfs.ReadWhole, data, ctx.Err)
 	}
 	return err
 }

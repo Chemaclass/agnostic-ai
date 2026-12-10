@@ -14,8 +14,11 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/factory"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
+	"github.com/chemaclass/agnostic-ai/internal/permrule"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 const (
@@ -214,7 +217,7 @@ func (im importer) importFactoryDroids(srcDir, dstDir string) (int, error) {
 		if err != nil {
 			return count, fmt.Errorf("read %s: %w", src, err)
 		}
-		meta, body := splitMdcFrontmatter([]byte(header.Strip(string(data))))
+		meta, body := textedit.SplitMdcFrontmatter([]byte(header.Strip(string(data))))
 		out, err := writeFrontmatter(factoryDroidSpecMeta(meta), body)
 		if err != nil {
 			return count, fmt.Errorf("render %s: %w", src, err)
@@ -383,8 +386,8 @@ func (im importer) importFactorySettings(src, dstDir string) (int, error) {
 	}
 	permissions := map[string][]string{}
 	for _, list := range factoryCommandList {
-		for _, pattern := range stringSliceFromAny(native[list.native]) {
-			permissions[list.portable] = appendUnique(permissions[list.portable], importNeutralPermissionRule(portableFactoryCommand(pattern)))
+		for _, pattern := range jsonvalue.StringSlice(native[list.native]) {
+			permissions[list.portable] = permrule.AppendUnique(permissions[list.portable], importNeutralPermissionRule(portableFactoryCommand(pattern)))
 		}
 	}
 	if len(permissions) > 0 {

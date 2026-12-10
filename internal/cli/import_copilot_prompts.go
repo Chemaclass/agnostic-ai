@@ -13,6 +13,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // copilotPromptsDir holds VS Code prompt files, which Copilot runs from
@@ -68,7 +69,7 @@ func (im importer) importCopilotPrompts(root, dstDir string) (int, error) {
 
 // copilotPromptCommand rewrites a prompt file as a command spec.
 func copilotPromptCommand(data []byte) ([]byte, error) {
-	meta, body := splitMdcFrontmatter([]byte(header.Strip(string(data))))
+	meta, body := textedit.SplitMdcFrontmatter([]byte(header.Strip(string(data))))
 	native := map[string]any{}
 	for k, v := range meta {
 		if !copilotPromptPortableKeys[k] {

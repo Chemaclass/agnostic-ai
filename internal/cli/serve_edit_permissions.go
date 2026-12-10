@@ -14,8 +14,10 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/filetxn"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/overview"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -191,7 +193,7 @@ func (h *editHandler) permissionPlan(req permissionEditRequest, where editAudien
 	if err != nil {
 		return nil, err
 	}
-	original, err := filetxn.ReadSnapshot(file, readRegular)
+	original, err := filetxn.ReadSnapshot(file, projectfs.ReadWhole)
 	if err != nil {
 		return nil, err
 	}
@@ -249,20 +251,20 @@ func (h *editHandler) permissionPlan(req permissionEditRequest, where editAudien
 	was, now := before, rules
 	if inherited, ok := inheritedPermission(loaded, file, req.Key); ok {
 		if !present {
-			was = stringSliceFromAny(inherited)
+			was = jsonvalue.StringSlice(inherited)
 		}
 		if rules == nil {
-			now = stringSliceFromAny(inherited)
+			now = jsonvalue.StringSlice(inherited)
 		}
 	}
 	if req.Key == "permissions.ask" {
 		// Dropping an ask rule that sync still denies lets nothing run.
 		deny, denySet, _ := permissionListAt(after, "permissions.deny")
 		if inherited, ok := inheritedPermission(loaded, file, "permissions.deny"); ok && !denySet {
-			deny = stringSliceFromAny(inherited)
+			deny = jsonvalue.StringSlice(inherited)
 		}
 		if overlaid, ok := overlaidPermission(loaded, file, "permissions.deny"); ok {
-			deny = stringSliceFromAny(overlaid)
+			deny = jsonvalue.StringSlice(overlaid)
 		}
 		was = slices.DeleteFunc(slices.Clone(was), func(rule string) bool { return slices.Contains(deny, rule) })
 	}
@@ -287,7 +289,7 @@ func droppedProjectRules(meta map[string]any, key string, rules []string) []stri
 // to sum, so a preview goes stale when any of them changes.
 func hashEditSources(sum hash.Hash, paths []string) error {
 	for _, path := range slices.Compact(paths) {
-		snap, err := filetxn.ReadSnapshot(path, readRegular)
+		snap, err := filetxn.ReadSnapshot(path, projectfs.ReadWhole)
 		if err != nil {
 			return err
 		}

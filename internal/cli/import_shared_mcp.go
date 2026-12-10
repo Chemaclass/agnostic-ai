@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -698,7 +699,7 @@ func mcpURLLiterals(target, name string, server map[string]any, referenced map[s
 	}
 	for _, field := range slices.Sorted(maps.Keys(server)) {
 		if field == "command" || field == "cwd" || field == "requestOptions" || strings.HasPrefix(field, "x-") {
-			walkMCPStrings(field, field, server[field], func(path, key, value string) {
+			jsonvalue.WalkStrings(field, field, server[field], func(path, key, value string) {
 				if unreadable != "" || opencodeMCPEnvReference(target, path, value) {
 					return
 				}
@@ -710,28 +711,6 @@ func mcpURLLiterals(target, name string, server map[string]any, referenced map[s
 		}
 	}
 	return literals, refs, unreadable
-}
-
-// walkMCPStrings calls visit with each string in value, its path such
-// as `x-claude.env.TOKEN` or `requestOptions.proxy`, and the map key it
-// sits under.
-func walkMCPStrings(path, key string, value any, visit func(path, key, value string)) {
-	switch v := value.(type) {
-	case string:
-		visit(path, key, v)
-	case map[string]any:
-		for _, k := range slices.Sorted(maps.Keys(v)) {
-			walkMCPStrings(path+"."+k, k, v[k], visit)
-		}
-	case []any:
-		for i, item := range v {
-			walkMCPStrings(path+"["+strconv.Itoa(i)+"]", key, item, visit)
-		}
-	case []string:
-		for i, item := range v {
-			walkMCPStrings(path+"["+strconv.Itoa(i)+"]", key, item, visit)
-		}
-	}
 }
 
 // withoutMCPOAuthCredentials returns servers without each one whose
@@ -756,7 +735,7 @@ func withoutMCPOAuthCredentials(servers map[string]any) (map[string]any, []mcpLi
 
 func mcpOAuthCredential(oauth any) string {
 	field := ""
-	walkMCPStrings("oauth", "oauth", oauth, func(path, key, value string) {
+	jsonvalue.WalkStrings("oauth", "oauth", oauth, func(path, key, value string) {
 		if field != "" {
 			return
 		}

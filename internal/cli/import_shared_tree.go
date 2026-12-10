@@ -432,7 +432,7 @@ func (im importer) skillFolderSourceWithClaims(root, dir, dstDir string, e fs.Di
 		return "", false
 	}
 	if dst, err := filepath.Abs(dstDir); err == nil {
-		dst = resolveExisting(dst)
+		dst = filealias.ResolveSymlinks(dst)
 		if _, overlaps := filealias.ResolvedInside(resolved, dst); overlaps {
 			return "", false
 		}
@@ -447,21 +447,6 @@ func (im importer) skillFolderSourceWithClaims(root, dir, dstDir string, e fs.Di
 		}
 	}
 	return resolved, true
-}
-
-// resolveExisting resolves the symlinks of abs, an absolute path whose
-// last parts may not exist yet, through its nearest existing parent.
-func resolveExisting(abs string) string {
-	rest := ""
-	for p := abs; ; p = filepath.Dir(p) {
-		if real, err := filepath.EvalSymlinks(p); err == nil {
-			return filepath.Join(real, rest)
-		}
-		if filepath.Dir(p) == p {
-			return abs
-		}
-		rest = filepath.Join(filepath.Base(p), rest)
-	}
 }
 
 // copiedFromOutside reports whether an import preview copied the

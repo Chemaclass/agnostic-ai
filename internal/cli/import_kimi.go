@@ -17,6 +17,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 func importFromKimi(root string, src config.Sources, cfg *config.Config) error {
@@ -100,7 +101,7 @@ func (im importer) importFromKimi(root string, src config.Sources, cfg *config.C
 		if err := guardKimiCredentials(o.ConfFile, doc); err != nil {
 			return err
 		}
-		records, err := nativeTOMLRecords(o.ConfFile, "hooks", doc["hooks"])
+		records, err := textedit.NativeTOMLRecords(o.ConfFile, "hooks", doc["hooks"])
 		if err != nil {
 			return err
 		}
@@ -256,7 +257,7 @@ func normalizeKimiMarkdown(kind string, data []byte, fallback string) ([]byte, e
 
 func (im importer) normalizeKimiMarkdown(kind string, data []byte, fallback string) ([]byte, error) {
 	clean := strings.ReplaceAll(header.Strip(string(data)), "\r\n", "\n")
-	rest, end, m := claudeFrontmatter(clean)
+	rest, end, m := textedit.ClaudeFrontmatter(clean)
 	body := clean
 	if m != nil {
 		body = strings.TrimSpace(rest[end+4:])
@@ -271,7 +272,7 @@ func (im importer) normalizeKimiMarkdown(kind string, data []byte, fallback stri
 	}
 	if kind == "skill" {
 		raw := maps.Clone(m)
-		if node, _, ok := frontmatterNode([]byte(clean)); ok {
+		if node, _, ok := textedit.FrontmatterNode([]byte(clean)); ok {
 			for i := 0; i+1 < len(node.Content); i += 2 {
 				key := node.Content[i].Value
 				normalized := key
@@ -412,7 +413,7 @@ func normalizeKimiMCP(server map[string]any) {
 }
 func guardKimiCredentials(path string, doc map[string]any) error {
 	field := ""
-	walkMCPStrings("", "", jsonvalue.JSONRoundTrip(doc), func(p, key, value string) {
+	jsonvalue.WalkStrings("", "", jsonvalue.JSONRoundTrip(doc), func(p, key, value string) {
 		if field != "" {
 			return
 		}

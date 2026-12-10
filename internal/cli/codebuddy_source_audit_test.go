@@ -11,6 +11,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 func TestCodebuddy_SourceAuditMCPJSONCAndInferenceRecreateNativeFields(t *testing.T) {
@@ -72,7 +73,7 @@ func TestCodebuddy_SourceAuditManualOnlyAgentSurvivesFreshImport(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			meta, _ := splitMdcFrontmatter(data)
+			meta, _ := textedit.SplitMdcFrontmatter(data)
 			if got, ok := meta["disable-model-invocation"]; !ok || got != (flag == "true") {
 				t.Fatalf("manual-only flag lost: %s", data)
 			}
@@ -93,7 +94,7 @@ func TestCodebuddy_SourceAuditSkillPatternsRemainRestrictive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	meta, _ := splitMdcFrontmatter(data)
+	meta, _ := textedit.SplitMdcFrontmatter(data)
 	if meta["allowed-tools"] != "Read, Bash(git:*), Edit(src/**/*.go)" {
 		t.Fatalf("scope changed: %s", data)
 	}

@@ -287,23 +287,6 @@ func importRuntimeDir(tool, rel string) bool {
 	return tool == "claude" && path.Clean(dir) == claudeDir && slices.Contains(claudeRuntimeDirs, name)
 }
 
-// stringSliceFromAny coerces a YAML-unmarshaled `any` value into a
-// []string, dropping non-string elements. Returns nil for missing or
-// non-list values.
-func stringSliceFromAny(v any) []string {
-	list, ok := v.([]any)
-	if !ok {
-		return nil
-	}
-	out := make([]string, 0, len(list))
-	for _, x := range list {
-		if s, ok := x.(string); ok {
-			out = append(out, s)
-		}
-	}
-	return out
-}
-
 // nonStringKeyPath names the first field of value, in sorted key order,
 // that holds a map with non-string keys, or rootLabel when value itself
 // is one. It returns "" when every key is a string.

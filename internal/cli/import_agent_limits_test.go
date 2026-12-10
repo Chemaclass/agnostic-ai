@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // A native turn limit or background flag imports as the portable field
@@ -40,7 +41,7 @@ func TestImport_AgentTurnLimitAndBackgroundRoundTrip(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			meta, _ := splitMdcFrontmatter(data)
+			meta, _ := textedit.SplitMdcFrontmatter(data)
 			for k, want := range tc.portable {
 				if !reflect.DeepEqual(meta[k], want) {
 					t.Errorf("%s=%v, want %v; imported:\n%s", k, meta[k], want, data)
@@ -111,7 +112,7 @@ func TestImport_AgentLimitOverrideStaysTargetScoped(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			meta, _ := splitMdcFrontmatter(data)
+			meta, _ := textedit.SplitMdcFrontmatter(data)
 			for k, want := range tc.shared {
 				if !reflect.DeepEqual(meta[k], want) {
 					t.Errorf("shared %s=%v, want %v:\n%s", k, meta[k], want, data)

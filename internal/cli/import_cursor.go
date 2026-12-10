@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -361,7 +360,7 @@ var cursorRuleKeys = []string{"name", "description", "globs", "alwaysApply"}
 // roundtrip back into the source spec.
 func translateCursorRule(name string, data []byte, folderScoped bool) ([]byte, error) {
 	data = []byte(header.Strip(string(data)))
-	meta, body := splitMdcFrontmatter(data)
+	meta, body := textedit.SplitMdcFrontmatter(data)
 	if _, ok := meta["name"]; !ok {
 		meta["name"] = name
 	}
@@ -421,34 +420,6 @@ func normalizeCursorRuleMeta(meta map[string]any, folderScoped bool) {
 	}
 }
 
-// splitMdcFrontmatter mirrors spec.splitFrontmatter for the import path.
-// Returns an empty map (never nil) when no valid frontmatter is present so
-// callers can always inject keys.
-func splitMdcFrontmatter(data []byte) (map[string]any, string) {
-	const delim = "---"
-	empty := map[string]any{}
-
-	if !bytes.HasPrefix(data, []byte(delim)) {
-		return empty, string(data)
-	}
-	rest := data[len(delim):]
-	before, after, ok := bytes.Cut(rest, []byte("\n"+delim))
-	if !ok {
-		return empty, string(data)
-	}
-	yamlPart := before
-	body := bytes.TrimLeft(after, "\n")
-
-	var meta map[string]any
-	if err := yaml.Unmarshal(quoteLooseScalars(yamlPart, looseScalarOptions{}), &meta); err != nil {
-		return empty, string(data)
-	}
-	if meta == nil {
-		meta = empty
-	}
-	return meta, string(body)
-}
-
 // repairLooseFrontmatter returns a Markdown file whose frontmatter YAML
 // refuses with the offending one-line values quoted, and any other file
 // unchanged. A tool that reads its frontmatter by its own rules accepts
@@ -463,77 +434,21 @@ func repairLooseFrontmatter(data []byte) []byte {
 	if !ok {
 		return data
 	}
-	repaired := repairLooseYAML(front, looseScalarOptions{})
+	repaired := repairLooseYAML(front, textedit.LooseScalarOptions{})
 	if bytes.Equal(repaired, front) {
 		return data
 	}
 	return slices.Concat([]byte(delim), repaired, []byte("\n"+delim), after)
 }
 
-func repairLooseYAML(front []byte, options looseScalarOptions) []byte {
+func repairLooseYAML(front []byte, options textedit.LooseScalarOptions) []byte {
 	var meta map[string]any
 	if yaml.Unmarshal(front, &meta) == nil {
 		return front
 	}
-	repaired := quoteLooseScalars(front, options)
+	repaired := textedit.QuoteLooseScalars(front, options)
 	if yaml.Unmarshal(repaired, &meta) != nil {
 		return front
 	}
 	return repaired
-}
-
-type looseScalarOptions struct {
-	style                yaml.Style
-	allowIndentedComment bool
-	preserveLineEnding   bool
-}
-
-// looseScalarLine matches a top-level `key: value` line.
-var looseScalarLine = regexp.MustCompile(`^([A-Za-z_][\w-]*):[ \t]+(\S.*)$`)
-
-// quoteLooseScalars quotes the one-line values of frontmatter that YAML
-// refuses or reads as something else, and returns the rest unchanged.
-// Tools write these by rules of their own: Cursor saves
-// `globs: *.ts, *.tsx`, and a description may hold `: ` or start with
-// `@`. Without it one such line cost the rule all of its frontmatter.
-func quoteLooseScalars(front []byte, options looseScalarOptions) []byte {
-	lines := strings.Split(string(front), "\n")
-	changed := false
-	for i, line := range lines {
-		text := strings.TrimRight(line, " \t\r")
-		m := looseScalarLine.FindStringSubmatch(text)
-		if m == nil || strings.ContainsAny(m[2][:1], `"'|>`) {
-			continue
-		}
-		if i+1 < len(lines) {
-			next := lines[i+1]
-			trimmed := strings.TrimSpace(next)
-			if strings.TrimLeft(next, " \t") != next && trimmed != "" &&
-				(!options.allowIndentedComment || !strings.HasPrefix(trimmed, "#")) {
-				continue // the value runs on to the next line
-			}
-		}
-		var one map[string]any
-		err := yaml.Unmarshal([]byte(text), &one)
-		value, read := one[m[1]]
-		_, isText := value.(string)
-		_, isList := value.([]any)
-		loose := err != nil || !read || m[1] == "globs" && (!isText && !isList || strings.HasPrefix(m[2], "!"))
-		if !loose {
-			continue
-		}
-		quoted := textedit.EncodeYAMLScalarStyled(m[2], options.style)
-		if strings.Contains(quoted, "\n") {
-			continue
-		}
-		lines[i] = m[1] + ": " + quoted
-		if options.preserveLineEnding && strings.HasSuffix(line, "\r") {
-			lines[i] += "\r"
-		}
-		changed = true
-	}
-	if !changed {
-		return front
-	}
-	return []byte(strings.Join(lines, "\n"))
 }

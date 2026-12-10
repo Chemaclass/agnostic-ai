@@ -12,6 +12,8 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
+	"github.com/chemaclass/agnostic-ai/internal/permrule"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -53,7 +55,7 @@ func userPermissionRules(target string, settings []spec.Entry, mode string, note
 		entry = entry.NativePermissionsFor(target)
 		perms, _ := entry.Meta["permissions"].(map[string]any)
 		for _, list := range spec.PermissionLists {
-			for _, rule := range stringSliceFromAny(perms[list]) {
+			for _, rule := range jsonvalue.StringSlice(perms[list]) {
 				if rule == "" {
 					continue
 				}
@@ -69,12 +71,12 @@ func userPermissionRules(target string, settings []spec.Entry, mode string, note
 					continue
 				}
 				for _, value := range translated.Native {
-					out[list] = appendUnique(out[list], value)
+					out[list] = permrule.AppendUnique(out[list], value)
 				}
 			}
 			for _, value := range native[list] {
 				if value != "" {
-					out[list] = appendUnique(out[list], value)
+					out[list] = permrule.AppendUnique(out[list], value)
 				}
 			}
 		}
@@ -294,7 +296,7 @@ func stageUserPermissions(home, stage string, targets []string, have []spec.Entr
 				}
 				continue
 			}
-			lists[list] = appendUnique(lists[list], rule)
+			lists[list] = permrule.AppendUnique(lists[list], rule)
 		}
 	}
 	_, err = writePermissionsSpec(filepath.Join(stage, "settings"), claudePermissionsSpec, lists)

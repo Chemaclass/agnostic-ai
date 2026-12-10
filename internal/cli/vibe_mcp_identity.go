@@ -14,7 +14,7 @@ func validateVibeMCPDocument(path string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	records, err := nativeTOMLRecords(path, "mcp_servers", doc["mcp_servers"])
+	records, err := textedit.NativeTOMLRecords(path, "mcp_servers", doc["mcp_servers"])
 	if err != nil {
 		return err
 	}

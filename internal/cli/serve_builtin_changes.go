@@ -21,6 +21,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/filetxn"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/localhttp"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 const (
@@ -384,7 +385,7 @@ func (h *builtinChangeHandler) restore(id string) (builtinChangeView, error) {
 	if err := h.after.check(h.root); err != nil {
 		return builtinChangeView{}, builtinChanged(err)
 	}
-	if err := h.undo.Check(h.root, readRegular); err != nil {
+	if err := h.undo.Check(h.root, projectfs.ReadWhole); err != nil {
 		return builtinChangeView{}, builtinChanged(err)
 	}
 	journal, err := filetxn.Apply(h.root, h.undo.Reverse(), h.beforeWrite)

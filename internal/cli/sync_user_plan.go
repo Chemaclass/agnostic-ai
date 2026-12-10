@@ -756,7 +756,7 @@ func (p *userPlan) planHookScripts(target string, g userTarget, hooks []spec.Ent
 			literal bool
 		}
 		var commands []sourceCommand
-		literal := len(stringSliceFromAny(hook.Meta["args"])) > 0
+		literal := len(jsonvalue.StringSlice(hook.Meta["args"])) > 0
 		for _, command := range userHookCommands(hook.Meta["command"]) {
 			commands = append(commands, sourceCommand{command, literal})
 		}
@@ -1109,7 +1109,7 @@ func (p *userPlan) planArray(target, path, parent string, want map[string]map[st
 		if err != nil {
 			return userSettingsMerge{}, err
 		}
-		records, err := nativeTOMLRecords(path, parent, doc[parent])
+		records, err := textedit.NativeTOMLRecords(path, parent, doc[parent])
 		if err != nil {
 			return userSettingsMerge{}, err
 		}

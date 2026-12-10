@@ -11,6 +11,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -103,7 +104,7 @@ func (im importer) importWarpWorkflows(root, dstDir string) (int, error) {
 		}
 		body, _ := doc["command"].(string)
 		desc, _ := doc["description"].(string)
-		tags := stringSliceFromAny(doc["tags"])
+		tags := jsonvalue.StringSlice(doc["tags"])
 		out := filepath.Join(dstDir, agentName+".md")
 		if err := im.writeWarpAgentMD(out, agentName, desc, tags, body, doc); err != nil {
 			return count, err

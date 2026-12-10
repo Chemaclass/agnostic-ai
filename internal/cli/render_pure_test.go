@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // A run shares one render per target among its readers and writes with
@@ -70,7 +71,7 @@ func TestRender_LeavesTheBundleAsItFound(t *testing.T) {
 				}
 				for i := range min(len(first), len(second)) {
 					if first[i].Path != second[i].Path || first[i].Content != second[i].Content {
-						t.Errorf("%s: %s changed on the second render:\n%s", name, first[i].Path, labeledDiff("first", "second", splitLines(first[i].Content), splitLines(second[i].Content), 20))
+						t.Errorf("%s: %s changed on the second render:\n%s", name, first[i].Path, labeledDiff("first", "second", textedit.SplitLines(first[i].Content), textedit.SplitLines(second[i].Content), 20))
 						break
 					}
 				}

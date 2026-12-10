@@ -190,7 +190,7 @@ func (p *builtinPlanner) editSource() error {
 	if p.configPath, err = builtinRelativePath(p.root, file); err != nil {
 		return err
 	}
-	original, err := filetxn.ReadSnapshot(filepath.Join(p.root, p.configPath), readRegular)
+	original, err := filetxn.ReadSnapshot(filepath.Join(p.root, p.configPath), projectfs.ReadWhole)
 	if err != nil {
 		return err
 	}
@@ -363,7 +363,7 @@ func (p *builtinPlanner) addRendered(file adapters.CapturedFile) error {
 	sum := adapters.ContentSum(file.Content)
 	p.sums[file.Path] = sum
 	p.outputs = append(p.outputs, file.Path)
-	snap, err := filetxn.ReadSnapshot(filepath.Join(p.root, path), readRegular)
+	snap, err := filetxn.ReadSnapshot(filepath.Join(p.root, path), projectfs.ReadWhole)
 	if err != nil {
 		return err
 	}
@@ -382,7 +382,7 @@ func (p *builtinPlanner) addLeftover(path string) error {
 	if err != nil {
 		return err
 	}
-	current, err := filetxn.ReadSnapshot(filepath.Join(p.root, rel), readRegular)
+	current, err := filetxn.ReadSnapshot(filepath.Join(p.root, rel), projectfs.ReadWhole)
 	if err != nil {
 		return err
 	}
@@ -406,7 +406,7 @@ func (p *builtinPlanner) addLeftover(path string) error {
 
 func (p *builtinPlanner) planIgnores() error {
 	cfg := p.cfg
-	rootIgnore, err := filetxn.ReadSnapshot(".gitignore", readRegular)
+	rootIgnore, err := filetxn.ReadSnapshot(".gitignore", projectfs.ReadWhole)
 	if err != nil {
 		return err
 	}
@@ -435,7 +435,7 @@ func (p *builtinPlanner) planIgnores() error {
 	if err != nil {
 		return err
 	}
-	existing, err := filetxn.ReadSnapshot(ignore, readRegular)
+	existing, err := filetxn.ReadSnapshot(ignore, projectfs.ReadWhole)
 	if err != nil {
 		return err
 	}
@@ -444,7 +444,7 @@ func (p *builtinPlanner) planIgnores() error {
 		base = planned
 	}
 	p.desired[ignore] = []byte(replaceManagedBlock(stripLooseFixedDuplicates(string(base)), block))
-	existing, err = filetxn.ReadSnapshot(worktreeIncludeFile, readRegular)
+	existing, err = filetxn.ReadSnapshot(worktreeIncludeFile, projectfs.ReadWhole)
 	if err != nil {
 		return err
 	}
@@ -481,7 +481,7 @@ func (p *builtinPlanner) planState() error {
 	next.WarningRecords = dropFingerprints(p.output.Notes.PendingCapabilityWarnings())
 	next.NoteRecords = dropFingerprints(p.output.Notes.PendingCoverageNotes())
 	for path, data := range p.desired {
-		snap, err := filetxn.ReadSnapshot(filepath.Join(p.root, path), readRegular)
+		snap, err := filetxn.ReadSnapshot(filepath.Join(p.root, path), projectfs.ReadWhole)
 		if err != nil {
 			return err
 		}

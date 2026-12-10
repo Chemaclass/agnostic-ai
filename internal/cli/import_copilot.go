@@ -20,6 +20,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 var (
@@ -282,7 +283,7 @@ func copilotAgentIdentity(doc, stem string) string {
 // portable field (`user-invocable`, `disable-model-invocation`, `hooks`,
 // ...) under `x-copilot`, the only place the emitter reads them from.
 func copilotAgentNativeKeys(doc string, specExists bool) (string, error) {
-	meta, body := splitMdcFrontmatter([]byte(doc))
+	meta, body := textedit.SplitMdcFrontmatter([]byte(doc))
 	scoped, _ := meta["x-copilot"].(map[string]any)
 	moved := false
 	for key, value := range meta {
@@ -441,7 +442,7 @@ func (im importer) importCopilotInstructions(src, root string, sources config.So
 // `description:` frontmatter so a round-trip is loss-free.
 func translateCopilotInstruction(name string, data []byte) ([]byte, error) {
 	data = []byte(header.Strip(string(data)))
-	meta, body := splitMdcFrontmatter(data)
+	meta, body := textedit.SplitMdcFrontmatter(data)
 	if _, ok := meta["name"]; !ok {
 		meta["name"] = name
 	}
@@ -506,7 +507,7 @@ func (im importer) importCopilotChatmodes(root, dstDir string) (int, error) {
 		}
 		name := strings.TrimSuffix(e.Name(), copilotChatmodeSuffix)
 		data = []byte(header.Strip(string(data)))
-		meta, body := splitMdcFrontmatter(data)
+		meta, body := textedit.SplitMdcFrontmatter(data)
 		if _, ok := meta["name"]; !ok {
 			meta["name"] = name
 		}

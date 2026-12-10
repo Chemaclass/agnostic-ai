@@ -7,7 +7,7 @@ import (
 )
 
 func preserveOpencodeSkillPolicy(existing, imported *yaml.Node) {
-	index := mappingIndex(existing, "x-opencode")
+	index := textedit.MappingIndex(existing, "x-opencode")
 	if index < 0 {
 		return
 	}
@@ -22,7 +22,7 @@ func preserveOpencodeSkillPolicy(existing, imported *yaml.Node) {
 	}
 	detachDependents(existing, original)
 	textedit.RemoveMappingKey(custom, "disable-model-invocation")
-	metadataIndex := mappingIndex(custom, "metadata")
+	metadataIndex := textedit.MappingIndex(custom, "metadata")
 	if metadataIndex >= 0 {
 		metadata := custom.Content[metadataIndex+1]
 		if metadata.Kind == yaml.MappingNode {
@@ -33,7 +33,7 @@ func preserveOpencodeSkillPolicy(existing, imported *yaml.Node) {
 				if native.Kind == yaml.MappingNode {
 					for i := 0; i+1 < len(native.Content); i += 2 {
 						key, value := native.Content[i], native.Content[i+1]
-						prior := mappingIndex(metadata, key.Value)
+						prior := textedit.MappingIndex(metadata, key.Value)
 						if prior < 0 {
 							metadata.Content = append(metadata.Content, key, value)
 						} else {

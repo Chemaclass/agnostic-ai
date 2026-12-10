@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/chemaclass/agnostic-ai/internal/config"
 )
 
 func createImportSourceAlias(target, alias string) error {
-	rel, err := filepath.Rel(resolveImportSourceExisting(filepath.Dir(alias)), target)
+	rel, err := filepath.Rel(config.ResolveSourceExisting(filepath.Dir(alias)), target)
 	if err != nil {
 		return fmt.Errorf("resolve source preview alias %s: %w", alias, err)
 	}

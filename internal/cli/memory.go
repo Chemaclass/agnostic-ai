@@ -21,7 +21,9 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // memoryIndexLineCap matches the cap the shared-memory skill keeps the
@@ -311,7 +313,7 @@ func memoryLinkDestination(text string) (string, bool) {
 }
 
 func readMemoryFile(path string) (string, error) {
-	data, err := readBounded(path)
+	data, err := projectfs.ReadBounded(path)
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", path, err)
 	}
@@ -320,7 +322,7 @@ func readMemoryFile(path string) (string, error) {
 
 func parseMemoryTopic(file, text string) memoryTopic {
 	t := memoryTopic{file: file}
-	_, _, meta := claudeFrontmatter(text)
+	_, _, meta := textedit.ClaudeFrontmatter(text)
 	t.name, _ = meta["name"].(string)
 	t.description, _ = meta["description"].(string)
 	if m, ok := meta["metadata"].(map[string]any); ok {
