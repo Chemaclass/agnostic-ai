@@ -58,7 +58,7 @@ func TestImportNativeAgentCapabilities_ExactMappingsRoundTrip(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			files, err := captureEmit(adapter, spec.Bundle{Agents: []spec.Entry{entry}}, &config.Config{Targets: []string{tc.target}, OnUnsupported: "silent"})
+			files, err := captureEmit(adapter, spec.Bundle{Agents: []spec.Entry{entry}}, &config.Config{Targets: []string{tc.target}, OnUnsupported: "silent"}, adapters.DiscardNotes)
 			if err != nil {
 				t.Fatal(err)
 			}

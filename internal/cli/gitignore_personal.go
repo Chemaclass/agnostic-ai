@@ -132,7 +132,7 @@ func splitManagedBlock(root string, cfg *config.Config, renders *targetRenders, 
 		im := importer{files: files}
 		teamBundle.ResolveMCPCommandCandidates(im.importProjectFilesRoot(root))
 		teamBundle.ApplyModelTiers(teamCfg.Models)
-		teamRenders = newTargetRendersWithAccess(teamCfg, teamBundle, nil, files)
+		teamRenders = newTargetRendersWithAccess(teamCfg, teamBundle, adapters.DiscardNotes, files)
 	}
 	mine := ignoreCandidates(cfg, renders)
 	theirs := mine

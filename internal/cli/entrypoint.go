@@ -130,11 +130,7 @@ type entryPointFile struct {
 // extends the shared body in a sentinel-marked block after the rules
 // block, so personal text has the last word and import can drop it.
 // Fences and imports resolve in it exactly as in the shared body.
-func renderEntryPointFiles(cfg *config.Config, b spec.Bundle, targets []string, body string, collectors ...*adapters.Notes) ([]entryPointFile, error) {
-	notes := adapters.DiscardNotes
-	if len(collectors) > 0 {
-		notes = collectors[0]
-	}
+func renderEntryPointFiles(cfg *config.Config, b spec.Bundle, targets []string, body string, notes *adapters.Notes) ([]entryPointFile, error) {
 	return renderEntryPointFilesWithSession(nil, cfg, b, targets, body, notes)
 }
 
@@ -781,7 +777,7 @@ func memoryBlockForWithAccess(cfg *config.Config, path string, readers []string,
 	if !slices.Contains(cfg.Builtins, memoryBuiltin) || len(readers) == 0 || !pathSupportsFileImports(readers) {
 		return "", nil
 	}
-	sess := newProjectSessionWithAccess(files)
+	sess := newProjectSessionWithAccess(files, adapters.DiscardNotes)
 	native, err := claude.AutoMemoryLoadsPersonalIndex(sess, cfg)
 	if err != nil {
 		return "", err

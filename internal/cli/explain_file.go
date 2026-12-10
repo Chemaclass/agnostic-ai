@@ -198,7 +198,7 @@ func explainFileScope(input, target string, cfg *config.Config, b spec.Bundle, p
 }
 
 func cursorFileItems(cfg *config.Config, b spec.Bundle, adapter adapters.Adapter, docs []instructionDoc, rel string, reached map[string]bool) ([]fileContextItem, error) {
-	files, err := captureEmit(adapter, b, cfg)
+	files, err := captureEmit(adapter, b, cfg, adapters.DiscardNotes)
 	if err != nil {
 		return nil, fmt.Errorf("cursor: %w", err)
 	}
@@ -276,7 +276,7 @@ func plannedInstructionDocs(cfg *config.Config, b spec.Bundle, accept func(strin
 		if err != nil {
 			continue
 		}
-		captured, err := captureEmit(a, b, cfg)
+		captured, err := captureEmit(a, b, cfg, adapters.DiscardNotes)
 		if err != nil {
 			return nil, adapters.TargetError(t, err)
 		}

@@ -120,7 +120,7 @@ func collectRTKReportWithRequirements(command string, requirements requirementOp
 	if err != nil {
 		return report, err
 	}
-	files, err := captureEmit(adapter, bundle.For("claude"), cfg)
+	files, err := captureEmit(adapter, bundle.For("claude"), cfg, adapters.DiscardNotes)
 	if err != nil {
 		return report, err
 	}

@@ -181,7 +181,7 @@ func TestTargetRenders_RendersAgainForAConfigThatDiffersBeyondTargets(t *testing
 	}
 	b := spec.Bundle{Rules: []spec.Entry{{Kind: spec.KindRule, Name: "r1", Body: "rule body"}}}
 	run := &config.Config{Version: 1, Targets: []string{"claude"}}
-	renders := newTargetRenders(run, b)
+	renders := newTargetRenders(run, b, adapters.DiscardNotes)
 	first := renders.capture(adapter, run)
 
 	renders.capture(adapter, run.WithAdditionalTargets("codex"))

@@ -70,7 +70,7 @@ func codexFileItems(cfg *config.Config, b spec.Bundle, adapter adapters.Adapter,
 		}
 	}
 	for _, r := range b.For("codex").Rules {
-		files, err := captureEmit(adapter, singleEntryBundle(r).WithSharedOnlyKindsFrom(b), cfg)
+		files, err := captureEmit(adapter, singleEntryBundle(r).WithSharedOnlyKindsFrom(b), cfg, adapters.DiscardNotes)
 		if err != nil {
 			return nil, fmt.Errorf("codex rule %s: %w", adapters.EntrySourcePath(r), err)
 		}

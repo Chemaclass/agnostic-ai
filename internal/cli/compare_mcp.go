@@ -98,7 +98,7 @@ func classifyMCPEntry(cfg *config.Config, b spec.Bundle, e spec.Entry, fields []
 		_, noted := fieldNote(notes, field)
 		value := mcpCompareValue(e, field, target)
 		if field == "type" {
-			absent, err := captureEmit(adapter, spec.Bundle{}.WithSharedOnlyKindsFrom(b), cfg)
+			absent, err := captureEmit(adapter, spec.Bundle{}.WithSharedOnlyKindsFrom(b), cfg, adapters.DiscardNotes)
 			if err != nil {
 				r.Status, r.Reason = statusUnknown, "the adapter cannot isolate this server's transport"
 				results[field] = r

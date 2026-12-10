@@ -33,7 +33,7 @@ func projectedVSCodeFiles(cfg *config.Config, b spec.Bundle, files []entryPointF
 		planned = runWrittenFiles(builtins.Targets, files, found.written, found.winners)
 	}
 	inputs := []string{vscodeCopilotInstructions}
-	if adapters.VSCodeReadsRootAgents(newProjectSession(), cfg) {
+	if adapters.VSCodeReadsRootAgents(newProjectPredictingSession(), cfg) {
 		inputs = append(inputs, "AGENTS.md")
 	}
 	for _, path := range inputs {

@@ -280,11 +280,11 @@ func singleEntryBundle(e spec.Entry) spec.Bundle {
 // in memory instead of writing to disk. dryRun is false because dryRun
 // prints to stdout, which would defeat the purpose of capturing. Every
 // caller reads the written files only, so legacy tree sweeps are skipped.
-func captureEmit(a adapters.Adapter, b spec.Bundle, cfg *config.Config, notes ...*adapters.Notes) ([]adapters.CapturedFile, error) {
-	if len(notes) > 0 {
-		return captureEmitSession(newProjectSession(notes[0]), a, b, cfg)
+func captureEmit(a adapters.Adapter, b spec.Bundle, cfg *config.Config, notes *adapters.Notes) ([]adapters.CapturedFile, error) {
+	if notes == adapters.DiscardNotes {
+		return captureEmitSession(newProjectPredictingSession(), a, b, cfg)
 	}
-	return captureEmitSession(newProjectPredictingSession(), a, b, cfg)
+	return captureEmitSession(newProjectSession(notes), a, b, cfg)
 }
 
 func captureEmitSession(sess *adapters.Session, a adapters.Adapter, b spec.Bundle, cfg *config.Config) ([]adapters.CapturedFile, error) {

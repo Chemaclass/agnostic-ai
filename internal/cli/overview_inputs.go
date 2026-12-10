@@ -221,7 +221,7 @@ func overviewScopeLintFindings(scope checkScope, configPath string, display func
 // file is "not generated" and a differing one is "stale". An external
 // adapter is skipped, because rendering it runs a program outside
 // agnostic-ai.
-func overviewDriftFindings(cfg *config.Config, b spec.Bundle, notes ...*adapters.Notes) (findings []overview.Finding, compared, skipped []string) {
+func overviewDriftFindings(cfg *config.Config, b spec.Bundle, notes *adapters.Notes) (findings []overview.Finding, compared, skipped []string) {
 	seen := map[string]bool{}
 	add := func(target, path, state string) {
 		path = filepath.ToSlash(path)
@@ -236,7 +236,7 @@ func overviewDriftFindings(cfg *config.Config, b spec.Bundle, notes ...*adapters
 			skipped = append(skipped, target)
 			continue
 		}
-		files, err := captureEmit(adapter, b, cfg, notes...)
+		files, err := captureEmit(adapter, b, cfg, notes)
 		if err != nil {
 			skipped = append(skipped, target)
 			continue
@@ -248,7 +248,7 @@ func overviewDriftFindings(cfg *config.Config, b spec.Bundle, notes ...*adapters
 			}
 		}
 	}
-	for _, f := range overviewEntryPoints(cfg, b, notes...) {
+	for _, f := range overviewEntryPoints(cfg, b, notes) {
 		state := onDiskState(f.Path, f.Content)
 		if state == "" {
 			continue
@@ -265,7 +265,7 @@ func overviewDriftFindings(cfg *config.Config, b spec.Bundle, notes ...*adapters
 // overviewEntryPoints renders the entry points sync writes, from
 // AGNOSTIC_AI.md or the template when it is missing, as `sync --check`
 // does. A render that fails yields none; lint reports why.
-func overviewEntryPoints(cfg *config.Config, b spec.Bundle, notes ...*adapters.Notes) []entryPointFile {
+func overviewEntryPoints(cfg *config.Config, b spec.Bundle, notes *adapters.Notes) []entryPointFile {
 	body := adapters.EntryPointBody()
 	data, err := adapters.ReadInstructionsFile(".", adapters.AgnosticEntryPointPath)
 	switch {
@@ -274,7 +274,7 @@ func overviewEntryPoints(cfg *config.Config, b spec.Bundle, notes ...*adapters.N
 	case !errors.Is(err, fs.ErrNotExist):
 		return nil
 	}
-	files, err := renderEntryPointFiles(cfg, b, cfg.Targets, body, notes...)
+	files, err := renderEntryPointFiles(cfg, b, cfg.Targets, body, notes)
 	if err != nil {
 		return nil
 	}

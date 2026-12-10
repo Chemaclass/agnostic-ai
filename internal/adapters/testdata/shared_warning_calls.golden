@@ -84,40 +84,15 @@ internal/adapters/internal/emit/tool_capabilities.go	internal/adapters/internal/
 internal/adapters/internal/emit/tool_capabilities.go	internal/adapters/internal/emit.ReportWidening	nil Notes receiver in (*internal/adapters/internal/emit.Notes).ReportWidening	1
 internal/adapters/internal/emit/var_tables.go	internal/adapters/internal/emit.NoteSharedVars	nil Notes receiver in (*internal/adapters/internal/emit.Notes).SharedVars	1
 internal/adapters/skills.go	internal/adapters.probeSkillFieldKeepers	omitted Notes collector in internal/adapters.RenderSkillMarkdown	1
-internal/cli/collision.go	internal/cli.detectCollisions	omitted Notes collector in internal/cli.newTargetRenders	1
-internal/cli/compare_mcp.go	internal/cli.classifyMCPEntry	omitted Notes collector in internal/cli.captureEmit	1
-internal/cli/doctor_nested_claude.go	internal/cli.removeNestedClaudeCopies	omitted Notes collector in internal/cli.newProjectSession	1
-internal/cli/doctor_rtk.go	internal/cli.collectRTKReportWithRequirements	omitted Notes collector in internal/cli.captureEmit	1
-internal/cli/entrypoint.go	internal/cli.memoryBlockForWithAccess	omitted Notes collector in internal/cli.newProjectSessionWithAccess	1
-internal/cli/entrypoint_keep.go	internal/cli.keepHandWrittenInstructionsWithAccess	omitted Notes collector in internal/cli.newProjectSessionWithAccess	1
-internal/cli/explain.go	internal/cli.specContributions	omitted Notes collector in internal/cli.captureEmit	2
-internal/cli/explain_context_rule_outputs.go	internal/cli.contextRuleOutputs	omitted Notes collector in internal/cli.captureEmit	3
-internal/cli/explain_file.go	internal/cli.cursorFileItems	omitted Notes collector in internal/cli.captureEmit	1
-internal/cli/explain_file.go	internal/cli.plannedInstructionDocs	omitted Notes collector in internal/cli.captureEmit	1
-internal/cli/explain_file_codex.go	internal/cli.codexFileItems	omitted Notes collector in internal/cli.captureEmit	1
-internal/cli/gitignore_personal.go	internal/cli.splitManagedBlock	nil Notes collector in internal/cli.newTargetRendersWithAccess	1
-internal/cli/graph.go	internal/cli.computeGraphEdges	omitted Notes collector in internal/cli.captureEmit	1
-internal/cli/hook_memory.go	internal/cli.memoryHookIndexesForTarget	omitted Notes collector in internal/cli.newProjectSession	1
-internal/cli/hook_worktree_refresh.go	internal/cli.currentWorktreeSetup	omitted Notes collector in internal/cli.captureEmit	1
 internal/cli/import_copilot_skills.go	internal/cli.portableSkillGrant	omitted Notes collector in internal/adapters.RenderSkillMarkdown	1
 internal/cli/import_user_antigravity_hooks.go	internal/cli.importAntigravityHomeHook	omitted Notes collector in internal/adapters/antigravity.UserHookDefinitions	1
-internal/cli/lint_budget.go	internal/cli.projectSessionLoads	omitted Notes collector in internal/cli.renderEntryPointFiles	1
-internal/cli/lint_budget_vscode.go	internal/cli.projectedVSCodeFiles	omitted Notes collector in internal/cli.newProjectSession	1
-internal/cli/lint_linked_files.go	internal/cli.lintLinkedFiles	omitted Notes collector in internal/cli.renderEntryPointFiles	1
 internal/cli/log.go	internal/cli.defaultOutput	access internal/adapters.DefaultNotes	1
 internal/cli/log.go	internal/cli.initialWarner	access internal/adapters.Warner	1
 internal/cli/log.go	internal/cli.newRunOutput	access internal/adapters.Warner	1
-internal/cli/memory_sync.go	internal/cli.preparePersonalMemorySyncWithAccess	omitted Notes collector in internal/cli.newProjectSessionWithAccess	1
-internal/cli/serve_builtin_ownership.go	internal/cli.captureBuiltinMergedRelease	omitted Notes collector in internal/cli.newProjectSession	1
-internal/cli/serve_builtin_plan.go	(*internal/cli.builtinPlanner).planIgnores	omitted Notes collector in internal/cli.newTargetRenders	1
-internal/cli/serve_builtin_plan.go	(*internal/cli.builtinPlanner).recordWriters	omitted Notes collector in internal/cli.renderEntryPointFiles	1
 internal/cli/serve_edit_permission_proof.go	(*internal/cli.editHandler).otherPermissionModes	omitted Notes collector in internal/cli.userPermissionSettings	1
-internal/cli/shared_rules_file.go	internal/cli.projectSharedRulesFiles	omitted Notes collector in internal/cli.renderEntryPointFiles	1
 internal/cli/status.go	internal/cli.statusDrift	access internal/adapters.DefaultNotes	1
 internal/cli/status.go	internal/cli.statusDrift	access internal/adapters.Warner	1
 internal/cli/sync_check_output.go	internal/cli.pendingSyncDrops	access internal/adapters.DefaultNotes	1
-internal/cli/sync_merged.go	internal/cli.mergedPreviewSession	omitted Notes collector in internal/cli.newProjectSession	1
-internal/cli/sync_run.go	internal/cli.writeSyncIgnores	nil Notes collector in internal/cli.newTargetRendersWithAccess	1
 internal/cli/sync_user_pin.go	(*internal/cli.userPlan).syncPermissions	omitted Notes collector in internal/cli.userPermissionRules	1
 internal/cli/sync_user_pin.go	(*internal/cli.userPlan).syncPermissions	omitted Notes collector in internal/cli.userPermissionSettings	1
 internal/cli/sync_user_plan.go	internal/cli.firstUserPlanNotes	access internal/adapters.DefaultNotes	1
@@ -125,10 +100,3 @@ internal/cli/sync_user_plan.go	internal/cli.newUserPlan	access internal/adapters
 internal/cli/use_dry_run.go	internal/cli.trySyncInCopy	access internal/adapters.SetWarner	2
 internal/cli/use_dry_run.go	internal/cli.trySyncInCopy	access internal/adapters.Warner	1
 internal/cli/user_permissions.go	internal/cli.stageUserPermissions	omitted Notes collector in internal/cli.userPermissionRules	1
-internal/cli/validate.go	internal/cli.scopeValidationIssues	omitted Notes collector in internal/cli.newTargetRenders	1
-internal/cli/validate.go	internal/cli.scopeValidationIssues	omitted Notes collector in internal/cli.renderEntryPointFiles	1
-internal/cli/verify.go	internal/cli.captureVerifyFiles	omitted Notes collector in internal/cli.renderEntryPointFiles	1
-internal/cli/view_installed.go	internal/cli.installedState	omitted Notes collector in internal/cli.captureEmit	1
-internal/cli/why.go	internal/cli.findEmittingAdapter	omitted Notes collector in internal/cli.captureEmit	1
-internal/cli/why.go	internal/cli.tracedSources	omitted Notes collector in internal/cli.captureEmit	1
-internal/cli/why.go	internal/cli.whyNotAFileError	omitted Notes collector in internal/cli.captureEmit	1

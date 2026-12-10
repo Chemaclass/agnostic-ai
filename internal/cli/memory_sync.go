@@ -74,7 +74,7 @@ func preparePersonalMemorySyncWithAccess(root string, cfg *config.Config, files 
 			}
 		}
 	}
-	sess := newProjectSessionWithAccess(files)
+	sess := newProjectSessionWithAccess(files, adapters.DiscardNotes)
 	repo, err := sess.PersonalMemoryDir(&config.Config{Memory: config.MemoryConfig{Personal: config.PersonalMemoryRepo}}, root)
 	if err != nil {
 		return

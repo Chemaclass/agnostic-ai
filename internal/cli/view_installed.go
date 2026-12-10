@@ -34,7 +34,7 @@ func installedState(target string, cfg *config.Config, b spec.Bundle, root strin
 	var state authority.InstalledState
 	err := inDir(root, func() error {
 		defer holdStateFile(".")()
-		captured, err := captureEmit(adapter, b, cfg)
+		captured, err := captureEmit(adapter, b, cfg, adapters.DiscardNotes)
 		if err != nil {
 			return fmt.Errorf("render %s: %w", target, err)
 		}

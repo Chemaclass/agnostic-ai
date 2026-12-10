@@ -893,7 +893,7 @@ func writeSyncIgnores(root string, cfg *config.Config, b spec.Bundle, targets, r
 	var w syncIgnores
 	// Some adapters choose output paths from what is on disk, so the
 	// planners render after the emit, never from the renders before it.
-	renders := newTargetRendersWithAccess(cfg, b, nil, files)
+	renders := newTargetRendersWithAccess(cfg, b, adapters.DiscardNotes, files)
 	renders.builtins = builtins
 	block, personal, err := personalSplitBlock(root, cfg, renders, targets, entries, noLedger)
 	if err != nil {

@@ -64,7 +64,7 @@ func TestExplainContext_OmitsRulesWithoutNativeOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	captured, err := captureEmit(adapter, bundle, cfg)
+	captured, err := captureEmit(adapter, bundle, cfg, adapters.DiscardNotes)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func TestExplainContext_LocalWhitespaceAndMultipleImportsKeepDisjointCounts(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err := renderEntryPointFiles(cfg, bundle, cfg.Targets, body)
+	files, err := renderEntryPointFiles(cfg, bundle, cfg.Targets, body, adapters.DiscardNotes)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +213,7 @@ func TestExplainContext_RootFrontmatterKeepsSourceAndImportAttributed(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err := renderEntryPointFiles(cfg, bundle, cfg.Targets, body)
+	files, err := renderEntryPointFiles(cfg, bundle, cfg.Targets, body, adapters.DiscardNotes)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,7 +278,7 @@ func TestExplainContext_AuthoredSourceMarkerCannotInventRuleEmission(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err := captureEmit(adapter, singleEntryBundle(bundle.Rules[0]), cfg)
+	files, err := captureEmit(adapter, singleEntryBundle(bundle.Rules[0]), cfg, adapters.DiscardNotes)
 	if err != nil {
 		t.Fatal(err)
 	}

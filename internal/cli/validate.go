@@ -109,12 +109,12 @@ func scopeValidationIssues(scope checkScope, outputs ...runOutput) []validationI
 			scopeIssues = append(scopeIssues, validationIssue{Path: config.ConfigFileName, Field: "rules-file", Message: conflict})
 		}
 		cfg := scope.cfg.WithAdditionalTargets(scope.targets...)
-		entryFiles, _ := renderEntryPointFiles(cfg, b, cfg.Targets, "")
+		entryFiles, _ := renderEntryPointFiles(cfg, b, cfg.Targets, "", adapters.DiscardNotes)
 		var owners map[string][]string
 		// Only a filesystem where case does not count stores two such
 		// spellings as one file, so a case-sensitive one skips the render.
 		if caseInsensitiveFS(".") {
-			owners = renderedOwners(cfg, newTargetRenders(cfg, b), cfg.Targets)
+			owners = renderedOwners(cfg, newTargetRenders(cfg, b, adapters.DiscardNotes), cfg.Targets)
 		}
 		if err := outputPathCollisions(".", cfg, owners, entryFiles, nil); err != nil {
 			scopeIssues = append(scopeIssues, validationIssue{Path: config.ConfigFileName, Field: "outputs", Message: err.Error()})

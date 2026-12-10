@@ -73,8 +73,8 @@ func reportNestedClaudeCopies(cmd *cobra.Command, copies []nestedClaudeCopy) {
 
 // removeNestedClaudeCopies deletes each copy whose bytes have not changed
 // since doctor compared them, and returns how many it removed.
-func removeNestedClaudeCopies(copies []nestedClaudeCopy, backup bool) (int, error) {
-	sess := newProjectSession()
+func removeNestedClaudeCopies(copies []nestedClaudeCopy, backup bool, notes *adapters.Notes) (int, error) {
+	sess := newProjectSession(notes)
 	sess.SetBackup(backup)
 	removed := 0
 	for _, c := range copies {

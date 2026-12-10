@@ -461,7 +461,7 @@ func findEmittingAdapter(rel, abs string, b spec.Bundle, cfg *config.Config) (ta
 			continue
 		}
 		configured := slices.Contains(cfg.Targets, name)
-		captured, err := captureEmit(adapter, b, cfg)
+		captured, err := captureEmit(adapter, b, cfg, adapters.DiscardNotes)
 		if err != nil {
 			if !configured {
 				continue
@@ -582,7 +582,7 @@ func sameUnwrittenFile(a, b string) bool {
 func tracedSources(adapter adapters.Adapter, hit adapters.CapturedFile, b spec.Bundle, cfg *config.Config) ([]whySource, error) {
 	var sources []whySource
 	for _, e := range b.All() {
-		minus, err := captureEmit(adapter, bundleWithout(b, e), cfg)
+		minus, err := captureEmit(adapter, bundleWithout(b, e), cfg, adapters.DiscardNotes)
 		if err != nil {
 			return nil, err
 		}
@@ -688,7 +688,7 @@ func whyNotAFileError(input, rel string, b spec.Bundle, cfg *config.Config) erro
 	for _, name := range cfg.Targets {
 		paths := []string{managedEntryPoint(cfg, name)}
 		if adapter, err := adapters.Resolve(name); err == nil {
-			captured, _ := captureEmit(adapter, b, cfg)
+			captured, _ := captureEmit(adapter, b, cfg, adapters.DiscardNotes)
 			for _, f := range captured {
 				paths = append(paths, f.Path)
 			}

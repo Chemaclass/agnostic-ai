@@ -31,7 +31,7 @@ func TestLocalSharedOnlyKinds_AddedTargetUsesCommitKinds(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		files, err := captureEmit(adapter, bundle, cfg)
+		files, err := captureEmit(adapter, bundle, cfg, adapters.DiscardNotes)
 		if err != nil {
 			t.Fatal(err)
 		}

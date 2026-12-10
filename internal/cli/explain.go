@@ -511,11 +511,11 @@ func specContributions(target string, e spec.Entry, b, withoutSpec spec.Bundle, 
 	if err != nil {
 		return nil, nil
 	}
-	full, err := captureEmit(adapter, b, cfg)
+	full, err := captureEmit(adapter, b, cfg, adapters.DiscardNotes)
 	if err != nil {
 		return nil, err
 	}
-	minus, err := captureEmit(adapter, withoutSpec, cfg)
+	minus, err := captureEmit(adapter, withoutSpec, cfg, adapters.DiscardNotes)
 	if err != nil {
 		return nil, err
 	}
