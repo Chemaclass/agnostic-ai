@@ -10,9 +10,10 @@ Each adapter writes configuration for one coding tool.
 agnostic-ai/
 ├── cmd/agnostic-ai/main.go         # entry point
 ├── internal/
-│   ├── cli/                        # command definitions; gitignore helper; watch loop
+│   ├── cli/                        # command tree and command wiring
 │   ├── config/                     # agnostic-ai.yaml loader
 │   ├── spec/                       # loads Markdown/YAML specs and folder-specific rules
+│   ├── ...                         # more packages, listed under Boundaries
 │   └── adapters/
 │       ├── adapter.go              # Adapter interface + registry
 │       ├── internal/emit/          # shared write helpers (capture/recording/backup, MCP, output paths)
@@ -121,10 +122,43 @@ Mirrors `agnostic-ai.yaml`. See [internal/config/config.go](../../internal/confi
 | Package | Responsibility |
 |---------|---------------|
 | `cmd/` | entry point, no logic |
-| `internal/cli/` | read flags and coordinate commands |
-| `internal/spec/`, `internal/config/` | parsing, no adapter knowledge |
+| `internal/adapters/` | the adapter interface, the target registry, and one package per target; shared write helpers live in `internal/adapters/internal/emit/` |
+| `internal/applypatch/` | reads the file operations out of a Codex `apply_patch` body |
+| `internal/approvals/` | decides whether a tool call may be approved without the person |
+| `internal/atomicfile/` | replaces a file whole, so a stop mid-write never leaves it short |
+| `internal/authority/` | builds the view of which subject may perform which action on which target |
+| `internal/builtins/` | the built-in specs embedded in the binary, and their cached copies |
+| `internal/chromeidb/` | reads one record from a Chromium app's IndexedDB folder |
+| `internal/cli/` | reads flags and coordinates commands |
+| `internal/companionapp/` | finds, installs and updates the companion app and the CLI it bundles |
+| `internal/config/` | loads `agnostic-ai.yaml`, with no adapter knowledge |
+| `internal/conversations/` | lists, reopens and deletes chats from the coding tools' own stores |
+| `internal/envref/` | reads `${NAME}` references in a tool's config values |
+| `internal/errs/` | stable, user-facing error codes |
+| `internal/filealias/` | resolves paths and tells when two names reach the same file |
+| `internal/filelock/` | exclusive locks on open files |
+| `internal/filetxn/` | applies a set of file changes together, with a journal and checks that the files did not change meanwhile |
+| `internal/gitexclude/` | serializes reads and writes of a repository's `info/exclude` |
+| `internal/gitquery/` | answers the Git questions sync asks: repository location, tracked files, ignored paths |
+| `internal/hookpaths/` | reads the files an edit touches out of a hook payload |
+| `internal/hookrun/` | runs one hook command the way a target would and reads the result |
+| `internal/localhttp/` | JSON replies and browser-origin checks for the local HTTP servers |
+| `internal/lsp/` | a minimal language server for spec files |
+| `internal/mailbox/` | stores and stages messages between local conversations |
+| `internal/markdown/` | scans Markdown code fences and headings, and turns HTML into text |
+| `internal/mcpprobe/` | asks an MCP server which tools it offers |
+| `internal/mdlink/` | finds and rewrites relative file links in Markdown |
+| `internal/overview/` | builds the harness overview document |
+| `internal/ownedprocess/` | starts a command as an owned process tree and cleans it up |
+| `internal/permrule/` | parses permission rules written in each tool's spelling and reads credentials in them |
+| `internal/preview/` | decides which text is safe to show in a preview, and masks credentials |
 | `internal/projectfs/` | project file reads, link checks, and preview path mapping |
-| `internal/adapters/<target>/` | write files without parsing source specs |
-| `internal/adapters/internal/emit/` | shared write helpers |
+| `internal/runout/` | carries a command's output writers and verbosity through its context |
+| `internal/shellquote/` | quotes text for POSIX shells |
+| `internal/spec/` | loads and parses source specs, with no adapter knowledge |
+| `internal/suggest/` | suggests the closest name to a mistyped one |
+| `internal/term/` | terminal color detection and symbols |
+| `internal/testutil/` | helpers shared across test files |
+| `internal/textedit/` | edits YAML, JSONC and TOML text in place and renders YAML values |
 
 Adapter packages do not import each other.
