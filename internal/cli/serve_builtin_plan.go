@@ -16,6 +16,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codex"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/filetxn"
 	"github.com/chemaclass/agnostic-ai/internal/gitexclude"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
@@ -576,8 +577,8 @@ func builtinRelativePath(root, path string) (string, error) {
 	if !filepath.IsAbs(path) {
 		absolute = filepath.Join(root, path)
 	}
-	rel, err := filepath.Rel(root, absolute)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	rel, below := filealias.PathBelow(root, absolute)
+	if !below {
 		return "", fmt.Errorf("%s: web changes require paths inside this project; use the CLI", path)
 	}
 	return filepath.ToSlash(rel), nil

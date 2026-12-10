@@ -55,6 +55,7 @@ func TestBuild_CodexEditSendsAnApplyPatchThatAddsOrUpdates(t *testing.T) {
 	for _, tc := range []struct{ path, header string }{
 		{"old.txt", "*** Update File: old.txt\n"},
 		{filepath.Join("src", "new.txt"), "*** Add File: src/new.txt\n"},
+		{filepath.Join(root, "..cache", "new.txt"), "*** Add File: ..cache/new.txt\n"},
 	} {
 		p, err := Build("codex", "PostToolUse", "Write", root, Input{Edit: tc.path})
 		if err != nil {

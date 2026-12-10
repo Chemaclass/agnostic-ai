@@ -375,7 +375,7 @@ func importPreviewProjectPath(project, previewRoot string) string {
 // leadingClimbs counts the ".." a relative path starts with once clean.
 func leadingClimbs(path string) int {
 	n := 0
-	for rest := filepath.Clean(path); rest == ".." || strings.HasPrefix(rest, ".."+string(filepath.Separator)); rest = strings.TrimPrefix(rest[2:], string(filepath.Separator)) {
+	for rest := filepath.Clean(path); !filealias.RelativePathBelow(rest); rest = strings.TrimPrefix(rest[2:], string(filepath.Separator)) {
 		n++
 	}
 	return n

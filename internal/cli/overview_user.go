@@ -9,6 +9,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/authority"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/mcpprobe"
 	"github.com/chemaclass/agnostic-ai/internal/overview"
 )
@@ -154,8 +155,7 @@ func userSyncedTargets(all []string) (targets, skipped []string) {
 // it, as the Authority view lists the specs, and any other path, such
 // as a generated file under $HOME, as it is.
 func userOverviewPath(source, path string) string {
-	rel, err := filepath.Rel(source, path)
-	if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	if rel, below := filealias.PathBelow(source, path); below {
 		return filepath.ToSlash(rel)
 	}
 	return filepath.ToSlash(path)

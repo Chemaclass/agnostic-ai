@@ -1593,8 +1593,8 @@ func (c previewCopier) copySymlink(link, target string, original fs.FileInfo) er
 		}
 		return fmt.Errorf("%s: %w", link, err)
 	}
-	inside, err := filepath.Rel(c.root, resolved)
-	outside := err != nil || inside == ".." || strings.HasPrefix(inside, ".."+string(filepath.Separator))
+	inside, below := filealias.PathBelow(c.root, resolved)
+	outside := !below
 	if !outside && !c.targetLeftOut(filepath.ToSlash(inside), info.IsDir()) {
 		shadowTarget := filepath.Join(c.dstRoot, inside)
 		if info.IsDir() {

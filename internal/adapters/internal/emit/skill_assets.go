@@ -5,8 +5,8 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"strings"
 
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/mdlink"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -73,7 +73,7 @@ func RelinkBundledAssets(sk spec.Entry, body, fromDir, folder string) string {
 	root := sk.SkillAssetDir()
 	return mdlink.RewriteLocal(body, func(l mdlink.Link) (string, bool) {
 		rel := filepath.Clean(filepath.FromSlash(l.Dest))
-		if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		if !filealias.RelativePathBelow(rel) {
 			return "", false
 		}
 		if _, err := os.Stat(filepath.Join(root, rel)); err != nil {

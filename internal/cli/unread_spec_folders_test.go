@@ -151,6 +151,19 @@ func TestUnreadSpecFolders_CountsOnlyFilesTheRenameWouldLoad(t *testing.T) {
 }
 
 // A source rooted at the base folder reads every folder under it.
+func TestUnreadSpecFolders_ASourceAboveADotPrefixedProjectReadsEverything(t *testing.T) {
+	parent := t.TempDir()
+	root := filepath.Join(parent, "..cache")
+	cfg := &config.Config{Sources: config.Sources{
+		Agents: parent,
+		Rules:  filepath.Join(config.SourceBaseDir, "rules"),
+	}}
+	writeSpecFolderFile(t, root, "rule/a.md")
+	if got := unreadSpecFolders(root, cfg); len(got) != 0 {
+		t.Errorf("the parent source already reads this folder: %+v", got)
+	}
+}
+
 func TestUnreadSpecFolders_ASourceRootedAtTheBaseReadsEverything(t *testing.T) {
 	root := t.TempDir()
 	cfg := loadSpecFolderConfig(t, root, "sources:\n  commands: .agnostic-ai\n")

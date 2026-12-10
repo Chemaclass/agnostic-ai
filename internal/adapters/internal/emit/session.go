@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -526,7 +525,7 @@ func projectLinkTarget(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	if !filealias.RelativePathBelow(rel) {
 		return "", fmt.Errorf("%s links outside the project", path)
 	}
 	return rel, nil

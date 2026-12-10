@@ -18,6 +18,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
 )
@@ -474,7 +475,7 @@ func explainFilePath(input, target, projectRoot string, notesOnly bool) (rel, fi
 		return "", "", err
 	}
 	rel = filepath.ToSlash(rel)
-	if rel == ".." || strings.HasPrefix(rel, "../") || filepath.IsAbs(rel) {
+	if !filealias.RelativePathBelow(filepath.FromSlash(rel)) || filepath.IsAbs(rel) {
 		return "", "", outsideProjectError{input: input}
 	}
 	// A planned file is a fair question, so a missing path still gets an

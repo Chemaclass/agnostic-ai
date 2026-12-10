@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/conversations/terminal"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
 // Processes answers questions about running processes.
@@ -353,8 +354,8 @@ func (lsofProcessFiles) holdersUnder(dir string) (map[string]int, error) {
 		return map[string]int{}, err
 	}
 	named := func(open string) (string, bool) {
-		rel, err := filepath.Rel(resolved, open)
-		if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		rel, ok := filealias.PathBelow(resolved, open)
+		if !ok || rel == "." {
 			return "", false
 		}
 		return filepath.Join(dir, rel), true

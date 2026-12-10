@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/conversations/terminal"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/shellquote"
 )
 
@@ -878,8 +879,7 @@ func inAnyRoot(folder string, roots []string) bool {
 		return false
 	}
 	for _, root := range roots {
-		rel, err := filepath.Rel(root, folder)
-		if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		if _, ok := filealias.PathBelow(root, folder); ok {
 			return true
 		}
 	}

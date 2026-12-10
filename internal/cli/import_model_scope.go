@@ -10,6 +10,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
 // sharedAgentFileTargets names the target that writes the same native
@@ -210,8 +211,8 @@ func agentSpecPath(path string) bool {
 			return false
 		}
 	}
-	rel, err := filepath.Rel(dir, path)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	_, below := filealias.PathBelow(dir, path)
+	return below
 }
 
 // sameResolvedModel reports whether value gives target the model native

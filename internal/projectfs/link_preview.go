@@ -5,8 +5,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
+
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
 // previewCopies holds the preview copies whose link checks also run on
@@ -55,8 +56,8 @@ func originalOf(abs string) (string, bool) {
 	defer previewCopies.mu.RUnlock()
 	best, original := "", ""
 	for _, p := range previewCopies.pairs {
-		rel, err := filepath.Rel(p.copy, abs)
-		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		rel, inside := filealias.PathBelow(p.copy, abs)
+		if !inside {
 			continue
 		}
 		if best == "" || len(p.copy) > len(best) {

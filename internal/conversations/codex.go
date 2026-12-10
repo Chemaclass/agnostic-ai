@@ -16,6 +16,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
 // Codex indexes its threads in state_<n>.sqlite and keeps each prompt in
@@ -387,8 +389,8 @@ func (s *Scanner) codexRollout(path string) (string, bool) {
 	if path == "" || filepath.Ext(path) != ".jsonl" {
 		return "", false
 	}
-	inside, err := filepath.Rel(s.Stores.CodexDir, path)
-	if err != nil || inside == ".." || strings.HasPrefix(inside, ".."+string(filepath.Separator)) || filepath.IsAbs(inside) {
+	inside, ok := filealias.PathBelow(s.Stores.CodexDir, path)
+	if !ok || filepath.IsAbs(inside) {
 		return "", false
 	}
 	return path, true

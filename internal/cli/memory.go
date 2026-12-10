@@ -17,6 +17,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -707,7 +708,7 @@ func (c memoryContents) rebuildIndex() string {
 	seen := map[string]bool{}
 	for i, line := range c.index {
 		if e, ok := entryAt[i+1]; ok {
-			outside := filepath.IsAbs(e.target) || e.target == ".." || strings.HasPrefix(e.target, ".."+string(filepath.Separator))
+			outside := filepath.IsAbs(e.target) || !filealias.RelativePathBelow(e.target)
 			if outside {
 				lines = append(lines, e.text)
 				continue

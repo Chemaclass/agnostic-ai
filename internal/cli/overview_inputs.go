@@ -19,6 +19,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/authority"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/mcpprobe"
 	"github.com/chemaclass/agnostic-ai/internal/overview"
@@ -164,8 +165,7 @@ func findingOpenPath(base, path string) string {
 	if !filepath.IsAbs(full) {
 		full = filepath.Join(absBase, full)
 	}
-	rel, err := filepath.Rel(absBase, full)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	if _, below := filealias.PathBelow(absBase, full); !below {
 		return ""
 	}
 	if info, err := os.Stat(full); err != nil || !info.Mode().IsRegular() {

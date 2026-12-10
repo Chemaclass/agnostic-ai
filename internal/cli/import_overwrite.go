@@ -401,7 +401,7 @@ func leavingPathBase(root string) string {
 // it is joined to.
 func leavesFolder(path string) bool {
 	clean := filepath.Clean(path)
-	return clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator))
+	return !filealias.RelativePathBelow(clean)
 }
 
 // specSumOf finds path's sum under its key, or under the key an older

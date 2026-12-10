@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"unicode/utf8"
+
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
 func isolateGitCommand(cmd *exec.Cmd) *exec.Cmd {
@@ -224,8 +226,8 @@ func (queries *Query) absKey(dir string) string {
 // below reports whether path is root or lies under it, with its path
 // from root.
 func below(root, path string) (string, bool) {
-	rel, err := filepath.Rel(root, path)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	rel, ok := filealias.PathBelow(root, path)
+	if !ok {
 		return "", false
 	}
 	return rel, true
@@ -1079,8 +1081,8 @@ func noGitAbove(dir string) bool {
 // leaves out a path below dir, and everything under a folder it names:
 // a file the caller never reads. An empty folder holds nothing to read.
 func FirstUntracked(top, dir string, skip func(path string, isDir bool) bool) (string, error) {
-	rel, err := filepath.Rel(top, dir)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	rel, ok := filealias.PathBelow(top, dir)
+	if !ok {
 		return "", fmt.Errorf("%s is not below the work tree at %s", dir, top)
 	}
 	spec := filepath.ToSlash(rel)

@@ -1003,12 +1003,6 @@ func pathWithin(dir, cp string) bool {
 	if err != nil {
 		return false
 	}
-	if dir == cp {
-		return true
-	}
-	rel, err := filepath.Rel(dir, cp)
-	if err != nil {
-		return false
-	}
-	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	_, below := filealias.PathBelow(dir, cp)
+	return below
 }

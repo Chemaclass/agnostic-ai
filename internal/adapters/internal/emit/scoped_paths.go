@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -37,7 +38,7 @@ func CheckScopePath(path string) error {
 			if err != nil {
 				return fmt.Errorf("%s: %w", path, err)
 			}
-			if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			if !filealias.RelativePathBelow(rel) {
 				return fmt.Errorf("%s: scoped output escapes the project", path)
 			}
 			return nil
