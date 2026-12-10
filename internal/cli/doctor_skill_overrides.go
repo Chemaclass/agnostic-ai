@@ -243,7 +243,7 @@ func claudeSettingsFiles(cfg *config.Config, projectOnly bool) []skillOverrideFi
 		files = append(files, skillOverrideFile{path: filepath.Join(root, ".claude", "settings.local.json"), scope: skillOverrideLocal, rootLocal: true, checkout: checkout})
 	}
 	files = append(files, skillOverrideFile{path: filepath.Join(claudeLayoutFor(cfg).dir, "settings.local.json"), scope: skillOverrideLocal, editable: true}, shared)
-	if path, ok := claudeUserSettingsPath(os.Getenv); ok {
+	if path, ok := claudeUserSettingsPath("", os.Getenv); ok {
 		files = append(files, skillOverrideFile{path: path, scope: skillOverrideUser})
 	}
 	var out []skillOverrideFile
@@ -285,7 +285,7 @@ func claudeLocalSettingsRoot() (root, checkout string, ok bool) {
 
 // claudeUserSettingsPath honors CLAUDE_CONFIG_DIR. Without it and with no
 // home folder, there is no user file to read.
-func claudeUserSettingsPath(getenv func(string) string) (string, bool) {
+func claudeUserSettingsPath(cwd string, getenv func(string) string) (string, bool) {
 	dir := getenv("CLAUDE_CONFIG_DIR")
 	if dir == "" {
 		home, err := userHomeDir(getenv)
@@ -294,6 +294,7 @@ func claudeUserSettingsPath(getenv func(string) string) (string, bool) {
 		}
 		dir = filepath.Join(home, ".claude")
 	}
+	dir = pathFromRunDir(cwd, dir)
 	if abs, err := filepath.Abs(dir); err == nil {
 		dir = abs
 	}

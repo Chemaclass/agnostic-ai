@@ -447,7 +447,7 @@ func parseMailboxNativeHooks(body []byte) (mailboxNativeHooks, bool) {
 }
 
 func (c *mailboxDeliveryChecks) claudeSetup(root *os.Root, folder string) string {
-	user, ok := claudeUserSettingsPath(os.Getenv)
+	user, ok := claudeUserSettingsPath("", os.Getenv)
 	if !ok {
 		return mailboxSetupUnknown
 	}

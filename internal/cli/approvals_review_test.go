@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -38,6 +39,38 @@ func TestApprovalsStatus_NamesTheNativeReviewers(t *testing.T) {
 	}
 	if codex.Effective != config.ApprovalsReview || codex.Route != "Codex Auto-review" || len(codex.Notes) != 0 {
 		t.Errorf("codex: %+v", codex)
+	}
+}
+
+func TestApprovalsStatus_ClaudeReviewerUsesRunDirectory(t *testing.T) {
+	t.Parallel()
+	a := newApprovalsRun(t, "targets: [claude]\napprovals:\n  mode: review\n")
+	a.env["CLAUDE_CONFIG_DIR"] = "custom-claude"
+	writeFile(t, filepath.Join(a.dir, "custom-claude", "settings.json"), `{"permissions":{"disableAutoMode":"disable"}}`)
+
+	claude := toolStatus(t, a.statusJSON(), "claude")
+	if claude.Effective != config.ApprovalsAsk || !strings.Contains(claude.Reason, "disableAutoMode") {
+		t.Errorf("claude: %+v", claude)
+	}
+}
+
+func TestApprovalsStatus_ClaudeReviewerReadsRelativeToSymlinkTarget(t *testing.T) {
+	t.Parallel()
+	a := newApprovalsRun(t, "targets: [claude]\napprovals:\n  mode: review\n")
+	target := filepath.Join(t.TempDir(), "project")
+	if err := os.Mkdir(target, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	a.dir = filepath.Join(t.TempDir(), "project")
+	if err := os.Symlink(target, a.dir); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	a.env["CLAUDE_CONFIG_DIR"] = filepath.Join("..", "custom-claude")
+	writeFile(t, filepath.Join(filepath.Dir(target), "custom-claude", "settings.json"), `{"permissions":{"disableAutoMode":"disable"}}`)
+
+	claude := toolStatus(t, a.statusJSON(), "claude")
+	if claude.Effective != config.ApprovalsAsk || !strings.Contains(claude.Reason, "disableAutoMode") {
+		t.Errorf("claude: %+v", claude)
 	}
 }
 
