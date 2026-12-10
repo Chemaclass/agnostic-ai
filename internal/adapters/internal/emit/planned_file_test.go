@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -12,7 +13,7 @@ func TestPlannedFile_RecordsOnlyWatchedPaths(t *testing.T) {
 	dir := t.TempDir()
 	watched := filepath.Join(dir, "opencode.json")
 	other := filepath.Join(dir, "other.json")
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.WatchPlannedFile(watched)
 	for _, p := range []string{watched, other} {
 		if err := sess.WriteFile(p, "{}\n", false); err != nil {
@@ -29,7 +30,7 @@ func TestPlannedFile_RecordsOnlyWatchedPaths(t *testing.T) {
 
 func TestPlannedFile_DryRunRecordsThePreview(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opencode.json")
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.WatchPlannedFile(path)
 	stdout := os.Stdout
 	devnull, _ := os.Open(os.DevNull)
@@ -52,7 +53,7 @@ func TestPlannedFile_KeptHandEditFallsBackToDisk(t *testing.T) {
 	if err := os.WriteFile(path, []byte("hand edit\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.WatchPlannedFile(path)
 	sess.KeepEditsSince(map[string]string{path: ContentSum("synced\n")})
 	if err := sess.WriteFile(path, "new\n", false); err != nil {
@@ -66,7 +67,7 @@ func TestPlannedFile_KeptHandEditFallsBackToDisk(t *testing.T) {
 func TestPlannedFile_UnmanagedPathIsNotRecorded(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
 	path := "opencode.json"
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.SetUnmanaged([]string{path})
 	sess.WatchPlannedFile(path)
 	if err := sess.WriteFile(path, "{}\n", false); err != nil {

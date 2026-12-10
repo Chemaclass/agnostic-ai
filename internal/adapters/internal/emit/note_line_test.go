@@ -12,17 +12,13 @@ import (
 // whichever kind of note it rides in.
 func TestNotes_ControlCharactersAreEscapedOnOutput(t *testing.T) {
 	buf := &strings.Builder{}
-	prev := Warner()
-	SetWarner(buf)
-	t.Cleanup(func() { SetWarner(prev) })
-	ResetCoverageNotes()
-	t.Cleanup(ResetCoverageNotes)
+	notes := NewNotes(buf)
 
-	NoteProject("factory: rename bad\nnote: forged\x1b[2K")
-	NoteProject("zed: line\U00002028separator")
-	NoteFieldNoOp("claude", spec.KindMCP, "na\rme", 1, "rename evil\rserver")
-	NoteCoverageGap("claude", spec.KindAgent, 1, "agent x\ny has no tools")
-	FlushCoverageNotes()
+	notes.Project("factory: rename bad\nnote: forged\x1b[2K")
+	notes.Project("zed: line\U00002028separator")
+	notes.FieldNoOp("claude", spec.KindMCP, "na\rme", 1, "rename evil\rserver")
+	notes.CoverageGap("claude", spec.KindAgent, 1, "agent x\ny has no tools")
+	notes.FlushCoverageNotes()
 	got := strings.TrimRight(buf.String(), "\n")
 	if lines := strings.Count(got, "\n") + 1; lines != 4 {
 		t.Errorf("want 4 one-line notes, got %d: %q", lines, got)
@@ -41,15 +37,11 @@ func TestNotes_ControlCharactersAreEscapedOnOutput(t *testing.T) {
 // literal backslash-n are different notes and must both be printed.
 func TestNotes_EscapingDoesNotMergeDistinctNotes(t *testing.T) {
 	buf := &strings.Builder{}
-	prev := Warner()
-	SetWarner(buf)
-	t.Cleanup(func() { SetWarner(prev) })
-	ResetCoverageNotes()
-	t.Cleanup(ResetCoverageNotes)
+	notes := NewNotes(buf)
 
-	NoteProject("codex: a\nb is skipped")
-	NoteProject(`codex: a\nb is skipped`)
-	FlushCoverageNotes()
+	notes.Project("codex: a\nb is skipped")
+	notes.Project(`codex: a\nb is skipped`)
+	notes.FlushCoverageNotes()
 	if got := strings.Count(buf.String(), "is skipped"); got != 2 {
 		t.Errorf("want both notes printed, got %d: %q", got, buf.String())
 	}
@@ -59,20 +51,16 @@ func TestNotes_EscapingDoesNotMergeDistinctNotes(t *testing.T) {
 // the notes do, so they escape it the same way.
 func TestNotes_SummaryAndAcceptedListAreEscaped(t *testing.T) {
 	buf := &strings.Builder{}
-	prev := Warner()
-	SetWarner(buf)
-	t.Cleanup(func() { SetWarner(prev) })
-	ResetCoverageNotes()
-	t.Cleanup(ResetCoverageNotes)
+	notes := NewNotes(buf)
 
-	NoteCoverageGap("claude", spec.KindAgent, 1, "agent x\ny has no tools")
+	notes.CoverageGap("claude", spec.KindAgent, 1, "agent x\ny has no tools")
 	var summary strings.Builder
-	RenderDroppedSummary(&summary)
+	notes.RenderDroppedSummary(&summary)
 	if got := strings.TrimRight(summary.String(), "\n"); strings.Count(got, "\n") != 1 || !strings.Contains(got, `x\ny`) {
 		t.Errorf("want a header and one escaped row, got: %q", got)
 	}
 
-	PrintAcceptedNotes([]AcceptedNote{{Text: "a note", Reason: "first line\nsecond line"}})
+	notes.PrintAcceptedNotes([]AcceptedNote{{Text: "a note", Reason: "first line\nsecond line"}})
 	if got := strings.TrimRight(buf.String(), "\n"); strings.Count(got, "\n") != 1 || !strings.Contains(got, `first line\nsecond line`) {
 		t.Errorf("want the note and its reason on two lines, got: %q", got)
 	}

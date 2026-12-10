@@ -32,39 +32,35 @@ func TestSettingsEffort_ResolvesPerTargetThenDefaultAndLastWins(t *testing.T) {
 }
 
 func TestSettingsEffortLevel_NotesAValueTheTargetRejects(t *testing.T) {
-	buf := swapWarner(t)
-	ResetCoverageNotes()
-	t.Cleanup(ResetCoverageNotes)
+	notes, buf := newTestNotes()
 	levels := []string{"low", "medium", "high", "xhigh"}
-	if got := SettingsEffortLevel(settingsWithEffort("high"), "claude", levels); got != "high" {
+	if got := notes.SettingsEffortLevel(settingsWithEffort("high"), "claude", levels); got != "high" {
 		t.Errorf("accepted level = %q, want high", got)
 	}
-	if got := SettingsEffortLevel(settingsWithEffort("max"), "claude", levels); got != "" {
+	if got := notes.SettingsEffortLevel(settingsWithEffort("max"), "claude", levels); got != "" {
 		t.Errorf("rejected level = %q, want empty", got)
 	}
-	if got := SettingsEffortLevel(settingsWithEffort("anything"), "codex", nil); got != "anything" {
+	if got := notes.SettingsEffortLevel(settingsWithEffort("anything"), "codex", nil); got != "anything" {
 		t.Errorf("an open value set accepts any string, got %q", got)
 	}
-	FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if !strings.Contains(buf.String(), "`effort` on 1 settings has no effect on claude") || !strings.Contains(buf.String(), "max") {
 		t.Errorf("expected one note naming max for claude, got:\n%s", buf.String())
 	}
 }
 
 func TestReportUnsupported_NotesSettingsEffortWithoutRepoKey(t *testing.T) {
-	buf := swapWarner(t)
-	ResetCoverageNotes()
-	t.Cleanup(ResetCoverageNotes)
+	notes, buf := newTestNotes()
 	b := spec.Bundle{Settings: settingsWithEffort("high")}
 	for _, c := range []Capabilities{
 		{Target: "gemini", Supports: []spec.Kind{spec.KindSettings}},
 		{Target: "claude", Supports: []spec.Kind{spec.KindSettings}, SettingsFields: []string{"effort"}},
 	} {
-		if err := ReportUnsupported(c, b, OnUnsupportedWarn); err != nil {
+		if err := ReportUnsupported(c, b, OnUnsupportedWarn, NewSession(notes)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	got := buf.String()
 	if !strings.Contains(got, "has no effect on gemini (the settings file has no repository effort key)") {
 		t.Errorf("gemini must report the dropped effort, got:\n%s", got)

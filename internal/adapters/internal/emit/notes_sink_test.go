@@ -63,3 +63,8 @@ func TestNotes_SessionsKeepOperationDiagnosticsSeparate(t *testing.T) {
 		t.Errorf("visible output = %q", got)
 	}
 }
+
+func newTestNotes() (*Notes, *bytes.Buffer) {
+	buf := &bytes.Buffer{}
+	return NewNotes(buf), buf
+}

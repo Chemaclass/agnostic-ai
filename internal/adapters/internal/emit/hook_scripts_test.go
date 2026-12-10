@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -48,7 +49,7 @@ func TestMaterializeHookScript_CopiesSourceToolStashIntoTargetHooks(t *testing.T
 		t.Fatal(err)
 	}
 
-	if err := NewSession().MaterializeHookScript(".codex/hooks/protect-files.sh", "codex", "claude", false); err != nil {
+	if err := NewSession(NewNotes(io.Discard)).MaterializeHookScript(".codex/hooks/protect-files.sh", "codex", "claude", false); err != nil {
 		t.Fatalf("materialize: %v", err)
 	}
 
@@ -89,7 +90,7 @@ func TestMaterializeHookScript_TargetVariantWinsOverSourceTool(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := NewSession().MaterializeHookScript(".codex/hooks/protect-files.sh", "codex", "claude", false); err != nil {
+	if err := NewSession(NewNotes(io.Discard)).MaterializeHookScript(".codex/hooks/protect-files.sh", "codex", "claude", false); err != nil {
 		t.Fatal(err)
 	}
 	out, err := os.ReadFile(filepath.Join(dir, ".codex/hooks/protect-files.sh"))
@@ -113,7 +114,7 @@ func TestMaterializeHookScript_FallsBackToUnifiedScript(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := NewSession().MaterializeHookScript(".codex/hooks/protect-files.sh", "codex", "claude", false); err != nil {
+	if err := NewSession(NewNotes(io.Discard)).MaterializeHookScript(".codex/hooks/protect-files.sh", "codex", "claude", false); err != nil {
 		t.Fatal(err)
 	}
 	out, err := os.ReadFile(filepath.Join(dir, ".codex/hooks/protect-files.sh"))
@@ -129,7 +130,7 @@ func TestMaterializeHookScript_NoStashIsNoOp(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
 
-	if err := NewSession().MaterializeHookScript(".codex/hooks/missing.sh", "codex", "claude", false); err != nil {
+	if err := NewSession(NewNotes(io.Discard)).MaterializeHookScript(".codex/hooks/missing.sh", "codex", "claude", false); err != nil {
 		t.Errorf("missing stash should be a no-op, got error: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".codex/hooks/missing.sh")); !os.IsNotExist(err) {
@@ -140,7 +141,7 @@ func TestMaterializeHookScript_NoStashIsNoOp(t *testing.T) {
 func TestMaterializeHookScript_IgnoresNonHookCommand(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
-	if err := NewSession().MaterializeHookScript("gofmt", "codex", "", false); err != nil {
+	if err := NewSession(NewNotes(io.Discard)).MaterializeHookScript("gofmt", "codex", "", false); err != nil {
 		t.Errorf("expected no-op for non-hook command, got %v", err)
 	}
 }
@@ -163,7 +164,7 @@ func TestMaterializeHookScript_HandlesShellExpansionWrappedPath(t *testing.T) {
 	}
 
 	cmd := `"$(git rev-parse --show-toplevel)/.codex/hooks/protect-files.sh"`
-	if err := NewSession().MaterializeHookScript(cmd, "codex", "codex", false); err != nil {
+	if err := NewSession(NewNotes(io.Discard)).MaterializeHookScript(cmd, "codex", "codex", false); err != nil {
 		t.Fatalf("materialize: %v", err)
 	}
 
@@ -198,7 +199,7 @@ func TestMaterializeHookScript_SkipsUnmanagedScript(t *testing.T) {
 	if err := os.WriteFile(dst, []byte("hand-edited\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.SetUnmanaged([]string{dst})
 
 	if err := sess.MaterializeHookScript(dst, "codex", "claude", false); err != nil {
@@ -219,7 +220,7 @@ func TestMaterializeHookScript_RecordsWriteWithSum(t *testing.T) {
 	t.Chdir(t.TempDir())
 	body := "#!/bin/sh\necho stash\n"
 	stashHookScript(t, body)
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.StartDetailedRecording()
 
 	if err := sess.MaterializeHookScript(".codex/hooks/protect-files.sh", "codex", "claude", false); err != nil {
@@ -243,7 +244,7 @@ func TestMaterializeHookScript_RollbackRestoresPriorScript(t *testing.T) {
 	if err := os.WriteFile(dst, []byte("old\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.StartTransaction()
 
 	if err := sess.MaterializeHookScript(dst, "codex", "claude", false); err != nil {
@@ -285,7 +286,7 @@ func TestMaterializeHookScripts_WritesNeutralThenStashedScriptsInHookOrder(t *te
 	}
 	for _, target := range []string{"claude", "codex", "cline", "cursor", "gemini"} {
 		t.Run(target, func(t *testing.T) {
-			sess := NewSession()
+			sess := NewSession(NewNotes(io.Discard))
 			sess.StartCapture()
 			if err := sess.MaterializeHookScripts(hooks, target, false); err != nil {
 				t.Fatal(err)
@@ -401,7 +402,7 @@ func TestHookScripts_UseDeclaredCommandsAndWindowsForm(t *testing.T) {
 		{Meta: map[string]any{"event": "PreToolUse", "type": "agent", "command": "sh .agnostic-ai/scripts/absent.sh"}},
 		{Meta: map[string]any{"event": "PreToolUse", "args": []any{"--check"}, "commandWindows": ".agnostic-ai/scripts/windows probe.sh"}},
 	}
-	if err := NewSession().MaterializeNeutralHookScripts(hooks, target, "output/hooks", false); err != nil {
+	if err := NewSession(NewNotes(io.Discard)).MaterializeNeutralHookScripts(hooks, target, "output/hooks", false); err != nil {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]string{"native.sh": "native\n", "windows probe.sh": "windows\n"} {
@@ -421,7 +422,7 @@ func TestHookScripts_UseDeclaredPromptFilter(t *testing.T) {
 		{Meta: map[string]any{"event": "PreToolUse", "type": "prompt", "command": "sh .agnostic-ai/scripts/absent.sh"}},
 		{Meta: map[string]any{"event": "PreToolUse", "type": "agent", "command": "sh .agnostic-ai/scripts/agent.sh"}},
 	}
-	if err := NewSession().MaterializeNeutralHookScripts(hooks, target, "output/hooks", false); err != nil {
+	if err := NewSession(NewNotes(io.Discard)).MaterializeNeutralHookScripts(hooks, target, "output/hooks", false); err != nil {
 		t.Fatal(err)
 	}
 	if body, err := os.ReadFile("output/hooks/agent.sh"); err != nil || string(body) != "agent\n" {

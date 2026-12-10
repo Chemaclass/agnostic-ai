@@ -22,7 +22,7 @@ func execCLI(t *testing.T, args ...string) {
 	t.Helper()
 	root := NewRootCmd("test")
 	if warn := adapters.Warner(); warn != initialTestWarner {
-		root.SetErr(adapters.SharedWarner(warn))
+		root.SetErr(warn)
 	}
 	root.SetArgs(args)
 	if err := root.Execute(); err != nil {

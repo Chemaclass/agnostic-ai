@@ -2,6 +2,7 @@ package emit
 
 import (
 	"errors"
+	"io"
 	"os"
 	"slices"
 	"strings"
@@ -120,7 +121,7 @@ func TestReleaseMergedTOML_KeepsNativeKeysInAnOldStampedFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	keys := []MergedKey{{Path: []string{"mcp_servers", "docs"}, Sum: canonicalValueSum(map[string]any{"command": "tool"}, "")}}
-	result, edited, err := NewSession().ReleaseMergedTOML(path, keys, false, false, false)
+	result, edited, err := NewSession(NewNotes(io.Discard)).ReleaseMergedTOML(path, keys, false, false, false)
 	if err != nil || result != MergedStripped || len(edited) != 0 {
 		t.Fatalf("release = %v, %v, %v", result, edited, err)
 	}
@@ -134,7 +135,7 @@ func TestMergeTOMLFile_RejectsMalformedNativeInput(t *testing.T) {
 	if err := os.WriteFile("config.toml", []byte("broken = ["), 0600); err != nil {
 		t.Fatal(err)
 	}
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.StartCapture()
 	if err := sess.MergeTOMLFile("config.toml", []TOMLValue{{Path: []string{"model"}, Value: "fast"}}, false); err == nil || !strings.Contains(err.Error(), "parse config.toml") {
 		t.Errorf("malformed TOML was not refused with its path: %v", err)
@@ -153,7 +154,7 @@ func TestMergeTOMLFile_ReturnsNativePermissionErrors(t *testing.T) {
 	if _, err := os.ReadFile("config.toml"); !errors.Is(err, os.ErrPermission) {
 		t.Skip("filesystem does not enforce the unreadable file mode")
 	}
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.StartCapture()
 	err := sess.MergeTOMLFile("config.toml", []TOMLValue{{Path: []string{"model"}, Value: "fast"}}, false)
 	if !errors.Is(err, os.ErrPermission) || !strings.Contains(err.Error(), "config.toml") {
@@ -166,7 +167,7 @@ func TestMergeTOMLFile_ReturnsNativePermissionErrors(t *testing.T) {
 
 func mergeTOMLList(t *testing.T, items []string, prior []MergedKey) []MergedKey {
 	t.Helper()
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.SetPriorLedger(PriorLedgerFuncs{Keys: func(string) []MergedKey { return prior }})
 	sess.StartDetailedRecording()
 	var values []TOMLValue
@@ -252,7 +253,7 @@ func TestReleaseMergedTOML_KeepsRuleTheUserWroteFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	keys := mergeTOMLList(t, []string{"Bash(ls)", "Bash(pwd)"}, nil)
-	if _, _, err := NewSession().ReleaseMergedTOML("config.toml", keys, false, false, false); err != nil {
+	if _, _, err := NewSession(NewNotes(io.Discard)).ReleaseMergedTOML("config.toml", keys, false, false, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := allowList(t); !slices.Equal(got, []string{"Bash(ls)", "Bash(git status)"}) {

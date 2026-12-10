@@ -23,6 +23,13 @@ func SwapNoteWarner(t *testing.T) *strings.Builder {
 	return buf
 }
 
+// NewNotes returns a notes value of the test's own and the buffer its
+// warnings and flushed notes are written to, so the test shares no state.
+func NewNotes() (*emit.Notes, *strings.Builder) {
+	buf := &strings.Builder{}
+	return emit.NewNotes(buf), buf
+}
+
 // PathSetContains reports whether any of paths contains needle, read with
 // forward slashes.
 func PathSetContains(paths []string, needle string) bool {
