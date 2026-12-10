@@ -835,3 +835,190 @@ func secondsTimeoutToMilliseconds(server map[string]any) {
 	}
 	server["timeout"] = ms
 }
+
+// withoutMCPCredentials leaves out each server with a literal
+// credential, since the home is meant to be committed and a reference
+// would not write the user's file back unchanged. That is every
+// credential project import finds in a URL, argument, or other field,
+// and an `env` or header value whose key preview.CredentialKey names or
+// that holds one by its shape. A plain setting such as `NODE_ENV:
+// production`, a path, a number, and `Bearer ${TOKEN}` stay. The warning names the field, never the
+// value.
+func withoutMCPCredentials(target string, servers map[string]any, skip func(target, name, reason string) error) error {
+	probe, _ := jsonvalue.JSONRoundTrip(servers).(map[string]any)
+	held := map[string]string{}
+	for _, r := range referenceMCPLiterals(probe) {
+		if _, seen := held[r.server]; seen {
+			continue
+		}
+		if r.field != "env" && r.field != "headers" {
+			held[r.server] = r.field
+			continue
+		}
+		server, _ := servers[r.server].(map[string]any)
+		values, _ := server[r.field].(map[string]any)
+		value, _ := values[r.key].(string)
+		if preview.RefOnly(value) {
+			continue
+		}
+		if mcpCredentialSetting(r.key, value) {
+			held[r.server] = r.field + "." + r.key
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(held)) {
+		delete(servers, name)
+		if err := skip(target, name, "left out; "+held[name]+" holds a credential import cannot rewrite; add it under local/mcps or write a ${NAME} reference by hand"); err != nil {
+			return fmt.Errorf("write import warning: %w", err)
+		}
+	}
+	return nil
+}
+
+// normalizeImportedMCP spells each server's transport the portable
+// way, so the spec renders back to the same entry: Gemini's `httpUrl`
+// is streamable HTTP and a bare `url` is SSE, Copilot's `local` is the
+// stdio default, and OpenHands' `transport` becomes `type` once its
+// saved defaults are dropped. target's own environment references read
+// back as `${NAME}`.
+func normalizeImportedMCP(target string, servers map[string]any) {
+	if target == "codebuddy" {
+		normalizeCodebuddyMCP(servers)
+	}
+	for name, raw := range servers {
+		server, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		if target == "antigravity" {
+			server = normalizeAntigravityMCPEntry(server)
+			servers[name] = server
+		}
+		if target == "pi" {
+			normalizePiMCPEntry(server)
+		}
+		if target == "kimi" {
+			normalizeKimiMCP(server)
+		}
+		if target == "warp" {
+			server = normalizeWarpMCPEntry(server)
+			servers[name] = server
+		}
+		// Gemini's httpUrl becomes url first, so the literal escaping
+		// below sees it.
+		switch target {
+		case "gemini":
+			normalizeGeminiMCP(server)
+		case "qwen":
+			normalizeGeminiTransport(server)
+		case "qoder":
+			normalizeQoderMCP(server)
+		case "cline":
+			normalizeClineMCPEntry(server)
+			if seconds, ok := server["timeout"].(float64); ok {
+				secondsTimeoutToMilliseconds(server)
+				if ms, ok := server["timeout"].(int); ok && float64(ms)/1000 != seconds {
+					server["x-cline"] = map[string]any{"timeout": seconds}
+				}
+			}
+		case "windsurf":
+			normalizeWindsurfMCPEntry(server)
+		}
+		adapters.EscapeMCPLiterals(target, server)
+		adapters.ReadMCPEnvRefs(target, server)
+		if target == "copilot" {
+			if server["type"] == "local" || server["type"] == "stdio" {
+				delete(server, "type")
+			}
+			// "*" is the default Copilot gets back when a spec sets none.
+			if tools, ok := server["tools"].([]any); ok && len(tools) == 1 && tools[0] == "*" {
+				delete(server, "tools")
+			}
+			continue
+		}
+		if target == "openhands" {
+			canonicalOpenHandsServer(server)
+			if transport, _ := server["transport"].(string); transport != "" {
+				server["type"] = transport
+			}
+			delete(server, "transport")
+			continue
+		}
+	}
+}
+
+func normalizeClineMCPEntry(server map[string]any) {
+	if transport, _ := server["transport"].(map[string]any); transport != nil {
+		for _, field := range []string{"type", "command", "args", "cwd", "env", "url", "headers"} {
+			delete(server, field)
+			if value, ok := transport[field]; ok {
+				server[field] = value
+			}
+		}
+	}
+	delete(server, "transport")
+	if server["type"] == nil {
+		server["type"] = server["transportType"]
+	}
+	delete(server, "transportType")
+	switch server["type"] {
+	case "streamableHttp":
+		server["type"] = "http"
+	case nil:
+		delete(server, "type")
+		if _, ok := server["url"]; ok {
+			server["type"] = "sse"
+		}
+	}
+}
+
+// normalizeGeminiTransport spells a Gemini server's transport the
+// portable way: `httpUrl` is streamable HTTP and a bare `url` is SSE.
+func normalizeGeminiTransport(server map[string]any) {
+	// Gemini ignores an empty httpUrl and connects through url.
+	if url, _ := server["httpUrl"].(string); url != "" {
+		delete(server, "httpUrl")
+		server["url"] = url
+		server["type"] = "http"
+		return
+	}
+	delete(server, "httpUrl")
+	if _, ok := server["url"]; ok && server["type"] == nil {
+		server["type"] = "sse"
+	}
+}
+
+// canonicalOpenHandsServer spells an ~/.openhands/mcp.json entry the way
+// fastmcp reads it. OpenHands saves the whole file with every model field,
+// nulls included, plus `enabled`, whenever `openhands mcp add` or its
+// siblings run, so those defaults must not count as a different server.
+func canonicalOpenHandsServer(server map[string]any) map[string]any {
+	for key, value := range server {
+		if value == nil {
+			delete(server, key)
+		}
+	}
+	if server["enabled"] == true {
+		delete(server, "enabled")
+	}
+	transport, _ := server["transport"].(string)
+	url, hasURL := server["url"].(string)
+	switch {
+	case !hasURL && transport == "stdio":
+		delete(server, "transport")
+	case hasURL && transport == "streamable-http":
+		server["transport"] = "http"
+	case hasURL && transport == "":
+		server["transport"] = openHandsURLTransport(url)
+	}
+	return server
+}
+
+// openHandsURLTransport is the transport fastmcp infers for a remote
+// server that names none: SSE for a path ending in /sse, else HTTP.
+func openHandsURLTransport(url string) string {
+	path, _, _ := strings.Cut(url, "?")
+	if strings.HasSuffix(strings.TrimRight(path, "/"), "/sse") {
+		return "sse"
+	}
+	return "http"
+}

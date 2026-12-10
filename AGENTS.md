@@ -155,7 +155,7 @@ _Go test conventions for agnostic-ai._
 ### user-file-edits
 
 <!-- source: .agnostic-ai/rules/user-file-edits.md scope: 1 -->
-Applies to: `internal/cli/{sync_user,user_,settings_,grok_settings_,import_user}*.go`
+Applies to: `internal/cli/{sync_user,user_,settings_,grok_settings_}*.go`
 
 _Safety rules for code that edits files in the user's home under sync --scope user._
 
