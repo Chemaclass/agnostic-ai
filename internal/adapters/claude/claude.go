@@ -415,6 +415,7 @@ func writeSettings(sess *emit.Session, hooks, settings, mcps []spec.Entry, dir s
 			keep = base
 		}
 	}
+	translated := translatedSettingsKeys(specSettings, configSettings, hasHooks)
 	generated := []map[string]any{mapOf(specSettings["permissions"]), mapOf(configSettings["permissions"]), mapOf(mapOf(custom)["permissions"])}
 	mergedPerms := mergePermissions(base, mapOf(specSettings["permissions"]), mapOf(configSettings["permissions"]))
 	delete(specSettings, "permissions")
@@ -438,7 +439,7 @@ func writeSettings(sess *emit.Session, hooks, settings, mcps []spec.Entry, dir s
 					return err
 				}
 			} else {
-				value = mergeCustomKey(doc, k, value)
+				value = mergeCustomKey(emit.DiscardNotes, doc, k, value)
 			}
 		}
 		if err := doc.Set(k, value); err != nil {
@@ -466,7 +467,11 @@ func writeSettings(sess *emit.Session, hooks, settings, mcps []spec.Entry, dir s
 		return err
 	}
 	for _, k := range orderedConfigKeys(custom) {
-		if err := doc.Set(k, mergeCustomKey(doc, k, custom[k])); err != nil {
+		notes := emit.DiscardNotes
+		if translated[k] {
+			notes = sess.Notes()
+		}
+		if err := doc.Set(k, mergeCustomKey(notes, doc, k, custom[k])); err != nil {
 			return fmt.Errorf("claude settings: marshal %s: %w", k, err)
 		}
 	}
@@ -620,6 +625,20 @@ func claimedSettingsKeys(hooks []spec.Entry, custom map[string]any, layers ...ma
 	return claimed
 }
 
+// translatedSettingsKeys names the keys the spec or config layer wrote,
+// so a hatch value replacing one of them is noted, while one replacing
+// only the user's own overlay or file stays silent.
+func translatedSettingsKeys(specSettings, configSettings map[string]any, hasHooks bool) map[string]bool {
+	keys := map[string]bool{"hooks": hasHooks}
+	for k := range specSettings {
+		keys[k] = true
+	}
+	for k := range configSettings {
+		keys[k] = true
+	}
+	return keys
+}
+
 // mergeCustomKey merges one `x-claude` value onto whatever the layers
 // below already put under that key instead of replacing it: a list
 // unions, an object merges key by key, and a scalar is replaced
@@ -630,7 +649,7 @@ func claimedSettingsKeys(hooks []spec.Entry, custom map[string]any, layers ...ma
 //
 // A value the document holds in a form this cannot parse falls back to
 // the hatch alone, which is what the write did before either way.
-func mergeCustomKey(doc *emit.OrderedJSON, key string, value any) any {
+func mergeCustomKey(notes *emit.Notes, doc *emit.OrderedJSON, key string, value any) any {
 	raw, ok := doc.Get(key)
 	if !ok {
 		return value
@@ -639,7 +658,7 @@ func mergeCustomKey(doc *emit.OrderedJSON, key string, value any) any {
 	if err := json.Unmarshal(raw, &existing); err != nil {
 		return value
 	}
-	return emit.MergeSettingsCustomValue(target, key, existing, value)
+	return notes.MergeSettingsCustomValue(target, key, existing, value)
 }
 
 // detectSettingsIndent sniffs the indent style of the overlay (preferred,
