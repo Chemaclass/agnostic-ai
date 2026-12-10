@@ -167,33 +167,67 @@ test('the total tokens of today stay on their own line beside the CPU total and 
   await expect(total).toHaveText('15.1M tokens today. ' + parts)
   expect(await fitsAboveTheFoot()).toBe(true)
 
-  // A working row with a model, effort, working time, CPU, tokens and a claim: the text gives way, the chip stays in the row.
+  // A working row with a model, effort, working time, CPU, tokens and a claim. Which parts fit depends on the
+  // fonts, so the checks hold for any outcome; the second half sets the room so the figure must drop, or must fit.
   const busy = row(page, 'Refactor the search index')
   await expect(busy.locator('.meta-cpu')).toHaveText(' · CPU 18%')
   await expect(busy.locator('.meta-time')).toHaveText(' · working 1m')
   await expect(busy.locator('.meta-tokens')).toHaveAttribute('title', /^Tokens since midnight: 5,000 new input/)
   await expect(busy).toHaveAccessibleName(/12\.4M tokens \. Tokens since midnight: 5,000 new input/)
   const chip = busy.locator('.claim-chip')
-  await expect(chip).toBeVisible()
-  const [rowBox, chipBox, metaHeight] = await busy.evaluate(node => [
-    node.getBoundingClientRect().toJSON(), node.querySelector('.claim-chip')!.getBoundingClientRect().toJSON(), node.querySelector('.meta')!.getBoundingClientRect().height,
-  ])
-  expect(chipBox.left).toBeGreaterThanOrEqual(rowBox.left)
-  expect(chipBox.right).toBeLessThanOrEqual(rowBox.right)
-  expect(metaHeight).toBeLessThan(20)
-  // Every part shows readable or not at all: no clipped stub, and no separator left doubled by a dropped part.
-  const shown = await busy.locator('.meta').evaluate(meta => [...meta.children]
-    .filter(part => !part.classList.contains('is-dropped') && part.getBoundingClientRect().width > 0)
-    .map(part => ({ width: part.getBoundingClientRect().width, text: part.classList.contains('meta-tokens') ? part.firstChild!.textContent! : part.textContent! })))
-  expect(shown.map(part => part.text).join('')).toBe('Claude Code · working 1m · CPU 18%1 path claimed')
-  for (const part of shown) expect(part.width, part.text).toBeGreaterThanOrEqual(16)
-  expect(shown.map(part => part.text).join('')).not.toMatch(/·\s*·/)
-  await expect(busy.locator('.meta-tokens')).toHaveClass(/is-dropped/)
-  await expect(busy.locator('.meta')).toHaveAttribute('title', /^Tokens since midnight: 5,000 new input/)
+  const tokenParts = /^Tokens since midnight: 5,000 new input, 11,200,000 read from cache, 1,100,000 written to cache, 95,000 output\.$/
+  const readableOrDropped = async () => {
+    await expect(chip).toBeVisible()
+    const meta = await busy.locator('.meta').evaluate(node => {
+      const box = (part: Element | null) => part ? part.getBoundingClientRect().toJSON() as DOMRect : undefined
+      const visible = [...node.children].filter(part => !part.classList.contains('is-dropped') && part.getBoundingClientRect().width > 0)
+      const whole = (selector: string) => {
+        const part = node.querySelector(selector) as HTMLElement
+        return part.classList.contains('is-dropped') ? 'dropped' : part.clientWidth >= part.scrollWidth - 1 ? 'whole' : 'cut'
+      }
+      return {
+        meta: box(node)!, chip: box(node.querySelector('.claim-chip'))!, height: node.getBoundingClientRect().height,
+        visible: visible.map(part => ({ width: part.getBoundingClientRect().width, text: part.classList.contains('meta-tokens') ? part.firstChild!.textContent! : part.textContent!, kind: part.className })),
+        tokens: whole('.meta-tokens'), effort: whole('.meta-effort'), title: node.getAttribute('title'),
+      }
+    })
+    expect(meta.chip.left).toBeGreaterThanOrEqual(meta.meta.left - 0.5)
+    expect(meta.chip.right).toBeLessThanOrEqual(meta.meta.right + 0.5)
+    expect(meta.height).toBeLessThan(20)
+    for (const part of meta.visible) expect(part.width, part.text).toBeGreaterThanOrEqual(16)
+    expect(meta.visible.map(part => part.text).join('')).not.toMatch(/·\s*·/)
+    expect(meta.visible.map(part => part.kind)).toEqual(expect.arrayContaining(['meta-tool', 'meta-time', 'meta-cpu']))
+    expect(meta.tokens).not.toBe('cut')
+    expect(meta.effort).not.toBe('cut')
+    if (meta.tokens === 'dropped') expect(meta.title).toMatch(tokenParts)
+    else expect(meta.title).toBeNull()
+    return meta.tokens
+  }
+  await readableOrDropped()
   await expect(row(page, 'Draft the release notes').locator('.meta')).not.toHaveAttribute('title')
   for (const meta of await page.locator('.row .meta').all()) {
     expect(await meta.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
   }
+
+  // The room the parts that never give way take, measured in this browser's fonts.
+  const { fixed, figure } = await busy.locator('.meta').evaluate(node => {
+    const width = (selector: string) => (node.querySelector(selector) as HTMLElement).getBoundingClientRect().width
+    const chipBox = node.querySelector('.claim-chip')!
+    return {
+      fixed: width('.meta-tool') + width('.meta-time') + width('.meta-cpu') + chipBox.getBoundingClientRect().width + parseFloat(getComputedStyle(chipBox).marginLeft),
+      figure: (node.querySelector('.meta-tokens') as HTMLElement).scrollWidth,
+    }
+  })
+  const roomFor = async (width: number) => {
+    await busy.locator('.meta').evaluate((node, px) => { (node as HTMLElement).style.width = `${px}px` }, width)
+    await page.evaluate(() => window.dispatchEvent(new Event('resize')))
+  }
+  await roomFor(fixed + figure / 2)
+  expect(await readableOrDropped()).toBe('dropped')
+  await roomFor(fixed + figure + 2)
+  expect(await readableOrDropped()).toBe('whole')
+  await roomFor(fixed + figure / 2)
+  expect(await readableOrDropped()).toBe('dropped')
   await chip.click()
   await expect(page.locator('#mailbox-claims')).toBeVisible()
 
