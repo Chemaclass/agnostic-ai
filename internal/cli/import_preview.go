@@ -382,8 +382,9 @@ func runImportInCopy(run func(importPreviewAccess) error, prepare func(atomicfil
 	if err != nil {
 		return rec, err
 	}
+	var realGit *gitquery.Query
 	if hasGit {
-		defer config.UseProjectGit(shadow, git)()
+		realGit = realGit.WithProjectGit(shadow, git)
 	}
 	// The copy is filled, so it takes the project's modes: what follows
 	// is the real run's work, and fails where the real run cannot write.
@@ -402,7 +403,7 @@ func runImportInCopy(run func(importPreviewAccess) error, prepare func(atomicfil
 		return rec, fmt.Errorf("getwd: %w", err)
 	}
 	shadow = sandbox
-	copies, err := copyImportAbsoluteSources(project, shadow, previewRoot, copied)
+	copies, err := copyImportAbsoluteSources(project, shadow, previewRoot, copied, realGit)
 	if err != nil {
 		return rec, err
 	}
@@ -429,7 +430,6 @@ func runImportInCopy(run func(importPreviewAccess) error, prepare func(atomicfil
 	}
 	// The real run writes its runtime lines into the root .gitignore
 	// before it loads, so Git answers with the one the copy holds.
-	var realGit *gitquery.Query
 	files := (projectfs.Access{Git: realGit.WithPlannedIgnore(shadow, project), Writer: writer}).
 		WithPreviewCopies(originals).
 		WithPreviewSourceCopies(sourceCopies).

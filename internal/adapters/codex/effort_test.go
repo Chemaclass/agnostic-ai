@@ -113,3 +113,20 @@ func TestEmit_NotesIntegerEffortBudgetAsUnsupported(t *testing.T) {
 		}
 	}
 }
+
+func TestEmit_SettingsModelAliasIsRecordedOnTheRunOnly(t *testing.T) {
+	testutil.TempCwd(t)
+	emit.DefaultNotes().TakeResolvedAliases()
+	notes := emit.NewNotes(io.Discard)
+	entries := []spec.Entry{{Kind: spec.KindSettings, Name: "base", Path: "settings/base.yaml", Meta: map[string]any{"model": "sol"}}}
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := emit.DefaultNotes().TakeResolvedAliases(); len(got) != 0 {
+		t.Errorf("emit recorded aliases on the shared collector: %v", got)
+	}
+	model, _ := emit.ModelAlias("codex", "sol")
+	if got := notes.TakeResolvedAliases(); len(got) != 1 || len(got["codex"]) != 1 || got["codex"]["sol"] != model {
+		t.Errorf("run aliases = %v, want codex sol -> %s", got, model)
+	}
+}

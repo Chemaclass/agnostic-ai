@@ -6,8 +6,10 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -237,6 +239,163 @@ func TestEmit_SettingsCustomTargetKeysReachTheFile(t *testing.T) {
 	}
 	if _, hasX := got["x-claude"]; hasX {
 		t.Errorf("the x-claude wrapper must not be written: %s", raw)
+	}
+}
+
+func TestEmit_SettingsCustomShapeConflictNotesOnTheSession(t *testing.T) {
+	cases := []struct {
+		name string
+		key  string
+		meta map[string]any
+		cfg  *config.Config
+	}{
+		{
+			name: "permissions as a string",
+			key:  "permissions",
+			meta: map[string]any{
+				"permissions": map[string]any{"deny": []any{"Bash(rm -rf /)"}},
+				"x-claude":    map[string]any{"permissions": "oops"},
+			},
+			cfg: &config.Config{},
+		},
+		{
+			name: "permissions as a list",
+			key:  "permissions",
+			meta: map[string]any{
+				"permissions": map[string]any{"deny": []any{"Bash(rm -rf /)"}},
+				"x-claude":    map[string]any{"permissions": []any{"bash"}},
+			},
+			cfg: &config.Config{},
+		},
+		{
+			name: "model as an object",
+			key:  "model",
+			meta: map[string]any{
+				"model":    "claude-opus-4-8",
+				"x-claude": map[string]any{"model": map[string]any{"name": "claude-opus-4-8"}},
+			},
+			cfg: &config.Config{},
+		},
+		{
+			name: "env as a string",
+			key:  "env",
+			meta: map[string]any{
+				"x-claude": map[string]any{"env": "BUILD=1"},
+			},
+			cfg: &config.Config{Outputs: map[string]config.Output{
+				"claude": {Settings: &config.ClaudeSettings{Env: map[string]string{"BUILD": "base"}}},
+			}},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			testutil.TempCwd(t)
+			emit.DefaultNotes().ResetCoverageNotes()
+			notes, buf := adaptertest.NewNotes()
+			if err := New().Emit(emit.NewSession(notes), spec.NewBundle([]spec.Entry{settingsEntry(tc.meta)}), tc.cfg, false); err != nil {
+				t.Fatal(err)
+			}
+			if shared := emit.DefaultNotes().PendingCoverageNotesCount(); shared != 0 {
+				t.Errorf("emit recorded %d coverage notes on the shared collector", shared)
+			}
+			notes.FlushCoverageNotes()
+			want := "`translated " + tc.key + "` on 1 settings has no effect on claude (x-claude." + tc.key + " holds a different shape, so the hatch value replaces it instead of merging with it)"
+			if got := strings.Count(buf.String(), want); got != 1 {
+				t.Errorf("note printed %d times, want once:\n%s", got, buf.String())
+			}
+		})
+	}
+}
+
+func TestEmit_SettingsCustomShapeNoteSkipsValuesNoTranslationWrote(t *testing.T) {
+	statusLine := map[string]any{"type": "command", "command": "echo status"}
+	cases := []struct {
+		name    string
+		file    string
+		content string
+		meta    map[string]any
+		cfg     *config.Config
+	}{
+		{
+			name:    "config object over an overlay string",
+			file:    ".agnostic-ai/overlays/claude.settings.json",
+			content: `{"statusLine": "x"}`,
+			cfg: &config.Config{Outputs: map[string]config.Output{
+				"claude": {Settings: &config.ClaudeSettings{StatusLine: &config.ClaudeStatusLine{Type: "command", Command: "echo status"}}},
+			}},
+		},
+		{
+			name:    "hatch object over a hand-written string",
+			file:    ".claude/settings.json",
+			content: `{"statusLine": "mine"}`,
+			meta:    map[string]any{"x-claude": map[string]any{"statusLine": statusLine}},
+			cfg:     &config.Config{},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := testutil.TempCwd(t)
+			if err := os.MkdirAll(filepath.Dir(tc.file), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(tc.file, []byte(tc.content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			var entries []spec.Entry
+			if tc.meta != nil {
+				entries = []spec.Entry{settingsEntry(tc.meta)}
+			}
+			notes, buf := adaptertest.NewNotes()
+			if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), tc.cfg, false); err != nil {
+				t.Fatal(err)
+			}
+			notes.FlushCoverageNotes()
+			if strings.Contains(buf.String(), "holds a different shape") {
+				t.Errorf("no translated value was replaced, yet a note printed:\n%s", buf.String())
+			}
+			raw, err := os.ReadFile(filepath.Join(dir, ".claude", "settings.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got map[string]any
+			if err := json.Unmarshal(raw, &got); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got["statusLine"], statusLine) {
+				t.Errorf("statusLine = %#v, want the object %#v", got["statusLine"], statusLine)
+			}
+		})
+	}
+}
+
+func TestEmit_SettingsCustomDenyListMergesWithoutANote(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	notes, buf := adaptertest.NewNotes()
+	entries := []spec.Entry{settingsEntry(map[string]any{
+		"permissions": map[string]any{"deny": []any{"Bash(rm -rf /)"}},
+		"x-claude":    map[string]any{"permissions": map[string]any{"deny": []any{"Bash(curl:*)"}}},
+	})}
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+		t.Fatal(err)
+	}
+	notes.FlushCoverageNotes()
+	if strings.Contains(buf.String(), "translated permissions") {
+		t.Errorf("same-shaped hatch raised a conflict note:\n%s", buf.String())
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, ".claude", "settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Permissions struct {
+			Deny []string `json:"deny"`
+		} `json:"permissions"`
+	}
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"Bash(rm -rf /)", "Bash(curl:*)"}; !reflect.DeepEqual(got.Permissions.Deny, want) {
+		t.Errorf("deny = %v, want both lists merged %v", got.Permissions.Deny, want)
 	}
 }
 

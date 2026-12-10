@@ -254,9 +254,6 @@ func personalConfigRest(out []byte, inherited string) []byte {
 }
 
 func inheritedPersonalMemory(root string) (string, error) {
-	if git, ok := config.ProjectGitFor(root); ok {
-		return git.Personal, nil
-	}
 	git, _, err := config.ReadProjectGit(root)
 	return git.Personal, err
 }

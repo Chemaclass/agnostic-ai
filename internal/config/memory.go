@@ -57,66 +57,23 @@ func readGitLayout(root string, queries *gitquery.Query) (gitLayout, bool) {
 	return gitLayout{strings.TrimSpace(layout.GitDir), strings.TrimSpace(layout.CommonDir), strings.TrimSpace(layout.Prefix)}, true
 }
 
-// ProjectGit is what Git answers for a project whose copy has no .git:
-// the shared Git dir that names the repo store, and the memory.personal
-// a linked worktree inherits from the main checkout's local config.
-type ProjectGit struct {
-	CommonDir string
-	// Personal and PersonalFrom are empty when nothing is inherited.
-	Personal, PersonalFrom string
-}
-
 // ReadProjectGit asks Git once about the project at root. ok is false
 // outside a repository; an inherited config that does not load is an error.
-func ReadProjectGit(root string) (git ProjectGit, ok bool, err error) {
+func ReadProjectGit(root string) (git gitquery.ProjectGit, ok bool, err error) {
 	layout, ok := readGitLayout(root, nil)
 	if !ok {
-		return ProjectGit{}, false, nil
+		return gitquery.ProjectGit{}, false, nil
 	}
 	var inherited Config
 	from, err := inheritFromMainCheckout(layout, &inherited)
 	if err != nil {
-		return ProjectGit{}, false, err
+		return gitquery.ProjectGit{}, false, err
 	}
-	return ProjectGit{CommonDir: layout.commonDir, Personal: inherited.Memory.Personal, PersonalFrom: from}, true, nil
-}
-
-type projectGitOverride struct {
-	root string
-	git  ProjectGit
-	set  bool
-}
-
-var projectGitCopy projectGitOverride
-
-// UseProjectGit makes the copy at copyRoot answer as git until the returned function runs; one preview at a time.
-func UseProjectGit(copyRoot string, git ProjectGit) (clear func()) {
-	projectGitCopy = projectGitOverride{root: copyRoot, git: git, set: true}
-	return func() { projectGitCopy = projectGitOverride{} }
-}
-
-// ProjectGitFor returns the answer set for the project at root.
-func ProjectGitFor(root string) (ProjectGit, bool) {
-	if !projectGitCopy.set {
-		return ProjectGit{}, false
-	}
-	a, errA := filepath.Abs(root)
-	b, errB := filepath.Abs(projectGitCopy.root)
-	if errA != nil || errB != nil {
-		return ProjectGit{}, false
-	}
-	if a != b {
-		ra, errA := filepath.EvalSymlinks(a)
-		rb, errB := filepath.EvalSymlinks(b)
-		if errA != nil || errB != nil || ra != rb {
-			return ProjectGit{}, false
-		}
-	}
-	return projectGitCopy.git, true
+	return gitquery.ProjectGit{CommonDir: layout.commonDir, Personal: inherited.Memory.Personal, PersonalFrom: from}, true, nil
 }
 
 func inheritPersonalMemory(cfg *Config, root string, queries *gitquery.Query) (string, error) {
-	if git, ok := ProjectGitFor(root); ok {
+	if git, ok := queries.ProjectGitFor(root); ok {
 		if git.Personal != "" {
 			cfg.Memory.Personal = git.Personal
 		}
