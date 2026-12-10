@@ -3,6 +3,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"syscall/js"
 	"testing"
@@ -28,6 +29,18 @@ func TestRender_EmitsOneEntryOfEachKind(t *testing.T) {
 		{spec.KindEnvironment, "copilot", "name: example\ninstall: npm ci\nx-copilot:\n  setup-steps: true\n", ".github/workflows/copilot-setup-steps.yml", "npm ci"},
 		{spec.KindIgnore, "cursor", "---\nname: example\n---\n\nextras/\n", ".cursorignore", "extras/"},
 	}
+	wantPaths := map[spec.Kind][]string{
+		spec.KindAgent:       {".claude/agents/example.md", "CLAUDE.md"},
+		spec.KindSkill:       {".claude/skills/example/SKILL.md", "CLAUDE.md"},
+		spec.KindRule:        {"AGENTS.md"},
+		spec.KindHook:        {".claude/settings.json", "CLAUDE.md"},
+		spec.KindMCP:         {".mcp.json", "CLAUDE.md"},
+		spec.KindCommand:     {".claude/commands/example.md", "CLAUDE.md"},
+		spec.KindSettings:    {".claude/settings.json", "CLAUDE.md"},
+		spec.KindReview:      {"AGENTS.md"},
+		spec.KindEnvironment: {".github/copilot-instructions.md", ".github/workflows/copilot-setup-steps.yml"},
+		spec.KindIgnore:      {".cursorignore"},
+	}
 	for _, tc := range cases {
 		t.Run(string(tc.kind), func(t *testing.T) {
 			result := render(js.Undefined(), []js.Value{
@@ -37,16 +50,23 @@ func TestRender_EmitsOneEntryOfEachKind(t *testing.T) {
 				t.Fatalf("render %s: %s", tc.kind, errs.Index(0).Get("message").String())
 			}
 			var paths []string
+			matchedContent := false
 			files := result.Get("files")
 			for i := 0; i < files.Length(); i++ {
 				file := files.Index(i)
 				path := file.Get("path").String()
 				paths = append(paths, path)
 				if path == tc.path && strings.Contains(file.Get("content").String(), tc.content) {
-					return
+					matchedContent = true
 				}
 			}
-			t.Errorf("wanted %s containing %q, got files %v", tc.path, tc.content, paths)
+			slices.Sort(paths)
+			if want := wantPaths[tc.kind]; !slices.Equal(paths, want) {
+				t.Errorf("rendered files = %v, want %v", paths, want)
+			}
+			if !matchedContent {
+				t.Errorf("no %s containing %q", tc.path, tc.content)
+			}
 		})
 	}
 }
