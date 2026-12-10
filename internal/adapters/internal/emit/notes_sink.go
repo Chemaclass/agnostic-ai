@@ -19,24 +19,6 @@ type Notes struct {
 
 var legacyNotes Notes
 
-type sharedWarner struct{ writer io.Writer }
-
-func (w sharedWarner) Write(data []byte) (int, error) {
-	legacyNotes.writeMu.Lock()
-	defer legacyNotes.writeMu.Unlock()
-	return w.writer.Write(data)
-}
-
-func SharedWarner(w io.Writer) io.Writer {
-	if w == nil || w == io.Discard {
-		return w
-	}
-	if _, ok := w.(*os.File); ok {
-		return w
-	}
-	return sharedWarner{writer: w}
-}
-
 func DefaultNotes() *Notes { return &legacyNotes }
 
 var (
@@ -88,12 +70,7 @@ func (n *Notes) Warnf(format string, args ...any) {
 	_, _ = fmt.Fprintf(n.warner(), format, args...)
 }
 
-func (n *Notes) skipsCoverage() bool {
-	if n == nil || n == &legacyNotes {
-		return notesSkipped.Load()
-	}
-	return n.discard
-}
+func (n *Notes) skipsCoverage() bool { return n != nil && n.discard }
 
 // Records reports whether n keeps what it is handed.
 func (n *Notes) Records() bool { return n == nil || !n.discard }

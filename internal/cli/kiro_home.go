@@ -1,14 +1,13 @@
 package cli
 
 import (
-	"os"
 	"path/filepath"
 
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
-func (g userTarget) overrideRoot(home string) string {
-	root := os.Getenv(g.rootEnv)
+func (g userTarget) overrideRoot(home string, getenv func(string) string) string {
+	root := getenv(g.rootEnv)
 	if g.rootEnv != "KIRO_HOME" {
 		return root
 	}

@@ -27,20 +27,20 @@ type scopedSkillDir struct {
 	scope string
 }
 
-func findScopedSkillDirs(root, nativeDir string) ([]scopedSkillDir, error) {
-	return findScopedSkillDirsAll(root, []string{nativeDir})
+func (im importer) findScopedSkillDirs(root, nativeDir string) ([]scopedSkillDir, error) {
+	return im.findScopedSkillDirsAll(root, []string{nativeDir})
 }
 
 // findScopedSkillDirsAll finds every directory in nativeDirs in one walk
 // of root. It returns the matches of each native directory in the order
 // given, each prunes the walk as its own walk would, and a match stops
 // the search for that native directory only.
-func findScopedSkillDirsAll(root string, nativeDirs []string) ([]scopedSkillDir, error) {
+func (im importer) findScopedSkillDirsAll(root string, nativeDirs []string) ([]scopedSkillDir, error) {
 	dirs := make([]string, len(nativeDirs))
 	for i, d := range nativeDirs {
 		dirs[i] = filepath.ToSlash(filepath.Clean(d))
 	}
-	tree := importTreeFor(root)
+	tree := im.importTreeFor(root)
 	found := make([][]scopedSkillDir, len(dirs))
 	// searching maps each directory the walk entered to the native
 	// directories still looked for below it.
@@ -131,16 +131,12 @@ func (im importer) importScopedSkillFoldersFrom(root string, nativeDirs []string
 
 // importScopedSkillFoldersWith is importScopedSkillFoldersFrom with the
 // target's own SKILL.md field set.
-func importScopedSkillFoldersWith(root string, nativeDirs []string, dstDir string, fields *specFields) (int, error) {
-	return importer{}.importScopedSkillFoldersWith(root, nativeDirs, dstDir, fields)
-}
-
 func (im importer) importScopedSkillFoldersWith(root string, nativeDirs []string, dstDir string, fields *specFields) (int, error) {
 	return im.importScopedSkillFoldersTransformed(root, nativeDirs, dstDir, fields, nil, nil)
 }
 
 func (im importer) importScopedSkillFoldersTransformed(root string, nativeDirs []string, dstDir string, fields *specFields, transform func([]byte) ([]byte, error), copies map[string]flatWorkspaceCopy, skipFolders ...string) (int, error) {
-	dirs, err := findScopedSkillDirsAll(root, nativeDirs)
+	dirs, err := im.findScopedSkillDirsAll(root, nativeDirs)
 	if err != nil {
 		return 0, err
 	}

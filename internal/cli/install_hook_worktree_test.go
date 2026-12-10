@@ -27,7 +27,7 @@ func linkedWorktree(t *testing.T) (main, linked string) {
 func TestInstallHook_SharedFromLinkedWorktreeWritesUnderMainToplevel(t *testing.T) {
 	main, linked := linkedWorktree(t)
 
-	if err := installHook(linked, projectHook, true, io.Discard, io.Discard); err != nil {
+	if err := installHook(t.Context(), linked, projectHook, true, io.Discard, io.Discard); err != nil {
 		t.Fatalf("install-hook --shared from a linked worktree: %v", err)
 	}
 
@@ -51,12 +51,12 @@ func TestInstallHook_SharedFromLinkedWorktreeWritesUnderMainToplevel(t *testing.
 // writing a second, scattered copy.
 func TestInstallHook_SharedIsIdempotentAcrossWorktrees(t *testing.T) {
 	main, linked := linkedWorktree(t)
-	if err := installHook(linked, projectHook, true, io.Discard, io.Discard); err != nil {
+	if err := installHook(t.Context(), linked, projectHook, true, io.Discard, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 
 	var out strings.Builder
-	if err := installHook(main, projectHook, true, &out, io.Discard); err != nil {
+	if err := installHook(t.Context(), main, projectHook, true, &out, io.Discard); err != nil {
 		t.Fatalf("install-hook --shared from the main worktree: %v", err)
 	}
 	if !strings.Contains(out.String(), "already runs the checks") {
@@ -72,7 +72,7 @@ func TestInstallHook_SharedIsIdempotentAcrossWorktrees(t *testing.T) {
 func TestInstallHook_LocalFromLinkedWorktreeWritesToTheCommonHooksDir(t *testing.T) {
 	main, linked := linkedWorktree(t)
 
-	if err := installPreCommitHook(linked, false, io.Discard, io.Discard); err != nil {
+	if err := installPreCommitHook(t.Context(), linked, false, io.Discard, io.Discard); err != nil {
 		t.Fatalf("install-hook from a linked worktree: %v", err)
 	}
 
@@ -86,7 +86,7 @@ func TestInstallHook_LocalFromLinkedWorktreeWritesToTheCommonHooksDir(t *testing
 func TestInstallHookPostCheckout_LocalFromLinkedWorktreeWritesToTheCommonHooksDir(t *testing.T) {
 	main, linked := linkedWorktree(t)
 
-	if err := installHook(linked, postCheckoutHook, false, io.Discard, io.Discard); err != nil {
+	if err := installHook(t.Context(), linked, postCheckoutHook, false, io.Discard, io.Discard); err != nil {
 		t.Fatalf("install-hook --post-checkout from a linked worktree: %v", err)
 	}
 

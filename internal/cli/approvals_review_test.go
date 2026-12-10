@@ -23,12 +23,14 @@ func approvalsUserHome(t *testing.T) string {
 }
 
 func TestApprovalsStatus_NamesTheNativeReviewers(t *testing.T) {
-	home := approvalsUserHome(t)
+	t.Parallel()
+	a := newApprovalsRun(t, "")
+	home := a.home
 	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [claude, codex]\napprovals:\n  mode: review\n")
 	writeFile(t, filepath.Join(home, ".codex", "config.toml"), "approvals_reviewer = \"auto_review\"\n")
 	writeFile(t, filepath.Join(home, ".claude", "settings.json"), `{"permissions": {"defaultMode": "auto"}}`)
 
-	got := approvalsStatusJSON(t)
+	got := a.statusJSON()
 
 	claude, codex := toolStatus(t, got, "claude"), toolStatus(t, got, "codex")
 	if claude.Effective != config.ApprovalsReview || claude.Route != "Claude Code auto mode" || len(claude.Notes) != 0 {
@@ -40,10 +42,12 @@ func TestApprovalsStatus_NamesTheNativeReviewers(t *testing.T) {
 }
 
 func TestApprovalsStatus_ReviewerKeyMissingAsksForSync(t *testing.T) {
-	home := approvalsUserHome(t)
+	t.Parallel()
+	a := newApprovalsRun(t, "")
+	home := a.home
 	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [codex]\napprovals:\n  tools:\n    codex: review\n")
 
-	codex := toolStatus(t, approvalsStatusJSON(t), "codex")
+	codex := toolStatus(t, a.statusJSON(), "codex")
 
 	if len(codex.Notes) != 1 || !strings.Contains(codex.Notes[0], "approvals_reviewer") || !strings.Contains(codex.Notes[0], "sync --scope user") {
 		t.Errorf("codex notes: %q", codex.Notes)
@@ -51,16 +55,18 @@ func TestApprovalsStatus_ReviewerKeyMissingAsksForSync(t *testing.T) {
 }
 
 func TestApprovalsStatus_CodexApprovalPolicyNeverStopsTheReviewer(t *testing.T) {
-	home := approvalsUserHome(t)
+	t.Parallel()
+	a := newApprovalsRun(t, "")
+	home := a.home
 	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [codex]\napprovals:\n  tools:\n    codex: review\n")
 	writeFile(t, filepath.Join(home, ".codex", "config.toml"), "approval_policy = \"never\"\napprovals_reviewer = \"auto_review\"\n")
 
-	codex := toolStatus(t, approvalsStatusJSON(t), "codex")
+	codex := toolStatus(t, a.statusJSON(), "codex")
 
 	if len(codex.Notes) != 1 || !strings.Contains(codex.Notes[0], `approval_policy = "never"`) {
 		t.Errorf("codex notes: %q", codex.Notes)
 	}
-	out, err := runCLI(t, "approvals", "status")
+	out, err := a.status(false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,11 +96,13 @@ func TestApprovalsStatus_ReviewerStaysOnWhereTheModeAsks(t *testing.T) {
 }
 
 func TestApprovalsStatus_HandSetClaudeAutoIsNotFlaggedUnderAsk(t *testing.T) {
-	home := approvalsUserHome(t)
+	t.Parallel()
+	a := newApprovalsRun(t, "")
+	home := a.home
 	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [claude]\n")
 	writeFile(t, filepath.Join(home, ".claude", "settings.json"), `{"permissions": {"defaultMode": "auto"}}`)
 
-	claude := toolStatus(t, approvalsStatusJSON(t), "claude")
+	claude := toolStatus(t, a.statusJSON(), "claude")
 
 	if len(claude.Notes) != 0 {
 		t.Errorf("claude notes: %q", claude.Notes)
@@ -102,11 +110,13 @@ func TestApprovalsStatus_HandSetClaudeAutoIsNotFlaggedUnderAsk(t *testing.T) {
 }
 
 func TestApprovalsStatus_HandSetCodexReviewerIsNamedAsOutside(t *testing.T) {
-	home := approvalsUserHome(t)
+	t.Parallel()
+	a := newApprovalsRun(t, "")
+	home := a.home
 	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [codex]\n")
 	writeFile(t, filepath.Join(home, ".codex", "config.toml"), "approvals_reviewer = \"auto_review\"\n")
 
-	codex := toolStatus(t, approvalsStatusJSON(t), "codex")
+	codex := toolStatus(t, a.statusJSON(), "codex")
 
 	if len(codex.Notes) != 1 || !strings.Contains(codex.Notes[0], "outside agnostic-ai") || strings.Contains(codex.Notes[0], "sync --scope user") {
 		t.Errorf("codex notes: %q", codex.Notes)
@@ -114,11 +124,13 @@ func TestApprovalsStatus_HandSetCodexReviewerIsNamedAsOutside(t *testing.T) {
 }
 
 func TestApprovalsStatus_ReviewWithTheKeyOffIsAsk(t *testing.T) {
-	home := approvalsUserHome(t)
+	t.Parallel()
+	a := newApprovalsRun(t, "")
+	home := a.home
 	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [codex]\napprovals:\n  mode: review\n")
 	writeFile(t, filepath.Join(home, ".codex", "config.toml"), "approvals_reviewer = \"user\"\n")
 
-	codex := toolStatus(t, approvalsStatusJSON(t), "codex")
+	codex := toolStatus(t, a.statusJSON(), "codex")
 
 	if codex.Mode != config.ApprovalsReview || codex.Effective != config.ApprovalsAsk || len(codex.Notes) != 1 {
 		t.Errorf("codex: %+v", codex)
@@ -129,30 +141,30 @@ func TestApprovalsStatus_ReviewWithTheKeyOffIsAsk(t *testing.T) {
 // the home that holds source.
 func writeCodexReviewerOn(t *testing.T, source string) {
 	t.Helper()
-	t.Setenv("CODEX_HOME", "")
 	writeFile(t, filepath.Join(filepath.Dir(source), ".codex", "config.toml"), "approvals_reviewer = \"auto_review\"\n")
 }
 
 // Claude Code 2.1.283 and later start in auto mode when no settings file
 // sets permissions.defaultMode, so an unset key is the reviewer on.
 func TestApprovalsStatus_ClaudeAutoModeIsItsOwnDefault(t *testing.T) {
-	home := approvalsUserHome(t)
-	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Parallel()
+	a := newApprovalsRun(t, "")
+	home := a.home
 	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [claude]\napprovals:\n  mode: ask\n")
 
-	claude := toolStatus(t, approvalsStatusJSON(t), "claude")
+	claude := toolStatus(t, a.statusJSON(), "claude")
 	if len(claude.Notes) != 0 {
 		t.Errorf("claude notes with no ~/.claude folder: %q", claude.Notes)
 	}
 
 	writeFile(t, filepath.Join(home, ".claude", "settings.json"), `{"model": "opus"}`)
-	claude = toolStatus(t, approvalsStatusJSON(t), "claude")
+	claude = toolStatus(t, a.statusJSON(), "claude")
 	if len(claude.Notes) != 1 || !strings.Contains(claude.Notes[0], "2.1.283") || !strings.Contains(claude.Notes[0], `run sync --scope user to write "default"`) {
 		t.Errorf("claude notes under ask: %q", claude.Notes)
 	}
 
 	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [claude]\napprovals:\n  mode: review\n")
-	claude = toolStatus(t, approvalsStatusJSON(t), "claude")
+	claude = toolStatus(t, a.statusJSON(), "claude")
 	if claude.Effective != config.ApprovalsReview || claude.Route != "Claude Code auto mode" {
 		t.Errorf("an unset key reads as off under review: %+v", claude)
 	}
@@ -162,18 +174,19 @@ func TestApprovalsStatus_ClaudeAutoModeIsItsOwnDefault(t *testing.T) {
 }
 
 func TestApprovalsStatus_ClaudeDisableAutoModeStopsTheReviewer(t *testing.T) {
-	home := approvalsUserHome(t)
-	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Parallel()
+	a := newApprovalsRun(t, "")
+	home := a.home
 	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [claude]\napprovals:\n  mode: review\n")
 	writeFile(t, filepath.Join(home, ".claude", "settings.json"), `{"permissions": {"disableAutoMode": "disable"}}`)
 
-	claude := toolStatus(t, approvalsStatusJSON(t), "claude")
+	claude := toolStatus(t, a.statusJSON(), "claude")
 	if claude.Effective != config.ApprovalsAsk || !slices.ContainsFunc(claude.Notes, func(note string) bool { return strings.Contains(note, "permissions.disableAutoMode") }) {
 		t.Errorf("claude with auto mode disabled and no key: %+v", claude)
 	}
 
 	writeFile(t, filepath.Join(home, ".claude", "settings.json"), `{"permissions": {"defaultMode": "auto", "disableAutoMode": "disable"}}`)
-	claude = toolStatus(t, approvalsStatusJSON(t), "claude")
+	claude = toolStatus(t, a.statusJSON(), "claude")
 	if len(claude.Notes) != 1 || !strings.Contains(claude.Notes[0], "permissions.disableAutoMode") || !strings.Contains(claude.Notes[0], "Manual") {
 		t.Errorf("claude notes with auto mode disabled: %q", claude.Notes)
 	}
@@ -190,11 +203,13 @@ func TestApprovalsStatus_ClaudeDisableAutoModeStopsTheReviewer(t *testing.T) {
 // A value that keeps the reviewer from running makes every tool ask,
 // whatever the reviewer key holds.
 func TestApprovalsStatus_OffValueMakesReviewAsk(t *testing.T) {
-	home := approvalsUserHome(t)
+	t.Parallel()
+	a := newApprovalsRun(t, "")
+	home := a.home
 	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [codex]\napprovals:\n  mode: review\n")
 	writeFile(t, filepath.Join(home, ".codex", "config.toml"), "approval_policy = \"never\"\napprovals_reviewer = \"auto_review\"\n")
 
-	codex := toolStatus(t, approvalsStatusJSON(t), "codex")
+	codex := toolStatus(t, a.statusJSON(), "codex")
 	if codex.Effective != config.ApprovalsAsk || !strings.Contains(codex.Reason, "approval_policy") || len(codex.Notes) != 1 {
 		t.Errorf("codex: %+v", codex)
 	}

@@ -136,7 +136,7 @@ func (h *editHandler) mcpPreview(req mcpSpecRequest, where editAudience) (mcpSpe
 	if h.userLevel {
 		cfg = &config.Config{Targets: scope.targets}
 	}
-	home, err := userHomeDir()
+	home, err := userHomeDir(os.Getenv)
 	if err != nil {
 		return mcpSpecPreview{}, "", err
 	}

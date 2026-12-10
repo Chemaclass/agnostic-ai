@@ -560,3 +560,43 @@ This replaces these limits of decision 022: the `bypassPermissions` mode is now 
 - The hook exists for 5 tools and never on Windows. All 5 have an allow list of their own.
 
 **Revisit when:** a user needs this on a hook-route tool whose allow list sync cannot write and names the tool, or a vendor's hook allow starts to honor the tool's own checks.
+
+## 034: A session's tokens are counted for today, from the tool's own records, with no price
+
+2026-12-08 · [#4950](https://github.com/Chemaclass/agnostic-ai/issues/4950)
+
+The conversations list gives each Claude Code and Codex row the tokens it used since the server's local midnight, split into new input, cache reads, cache writes and output, and one total for today. It gives no price and no lifetime count.
+
+- Claude Code writes the usage of one model call on each line of that call, one line per content block. Counting every line doubled the figure in a real transcript (1,724 usage lines for 884 calls), so each `message.id` counts once, the line with the larger output winning.
+- A Claude Code session's subagents write their own files, and they held more than half its tokens in a measured session. A row counts the subagent files written today, picked by modification time before they are opened. A long session keeps hundreds of them, so the full listing runs once a minute or when the subagents folder changes; between listings a refresh checks only the files written in the last two minutes.
+- Codex writes the thread's running total on each `token_count` event, and its `input_tokens` includes cached input. Today is the last total minus the last one before midnight, with cached input taken out of `input`.
+- The fill keeps a read position per file and reads only the lines written since, outside the scan lock. Reading only today's files was 336 MB on the measured store, against 1.5 GB for the whole files of the same four sessions. See [Counting today's tokens](benchmarks.md#counting-todays-tokens).
+
+**Why:** today is the one unit both the rows and the total can share at a bounded cost: a lifetime count per Claude Code row needs a full read of every listed transcript. For a session started today, the runaway case the issue describes, the two are the same number. No price, because most local users pay a flat subscription, where list prices read as a bill they never get; a correct price also needs counts per model, the service tier, the cache write split and a maintained price source.
+
+**Accepted limits:** a Codex row leaves out its subagent threads; runs a program started are not listed and not counted; a call written in two subagent files of one session counts twice (0.17% of lines measured); a subagent that works past midnight while its parent writes nothing shows on the parent's next write. A subagent file that was quiet and is written again, or a new file in a nested workflow folder, is counted at the next full listing, up to a minute late. A list is kept only when it was taken over 2 seconds after the folder last changed, comparing the server's clock with the folder's time; a file system clock running ahead makes every refresh a full listing, which costs time but keeps the counts right. Calls are not deduplicated across top-level transcripts: over the 7 days to 2026-12-10, no model call appeared in two of them (9,305 calls in 31 files), so a resumed or forked session did not copy earlier usage lines.
+
+**Revisit when:** someone maintains a price source and the list can tell API billing from a subscription, or a third tool records usage locally.
+
+## 035: Ctrl-C cancels the root context only while code that reads it runs, and a canceled command exits 130
+
+2026-12-10 · [#5065](https://github.com/Chemaclass/agnostic-ai/issues/5065)
+
+`main` makes the root context with `cli.SignalContext`, and `cli.Execute` runs the command with it. A command reads the context from `cmd.Context()` and passes it as the first argument to what it calls. Nothing keeps a context in a struct field or a package variable.
+
+The context does not listen for signals at first. A command listens only while it runs code that reads the context: it calls `release := cancelOnSignal(cmd.Context())` right before the first blocking call that reads the context, after any wait that does not (stdin, a prompt), and calls `release()` when that section ends. Release returns the context's error, so a signal that lands as the section ends, after its last call read the context, still stops a command with more work after it. While armed, the context listens for `os.Interrupt` and `syscall.SIGTERM`; the first signal cancels it and stops listening, so a second one ends the process at once. Release with no signal stops listening and gives the default action back. Arming an armed context returns a release that only reports the context's error, since the outer section owns it, and after a signal the context stays canceled and arming does nothing. Outside an armed section, and in a command that never arms, the first signal ends the process as before. A context `SignalContext` did not make, such as a test's or the one `serve` passes to an in-process run, has nothing to arm. On Windows, Ctrl-C and Ctrl-Break arrive as `os.Interrupt`, and closing the console, logging off or shutting down as `SIGTERM`, after which Windows ends the process anyway.
+
+Armed today: `install-hook` for its whole run; `import reconcile` while it plans, so the guided upgrade prompt that may follow keeps the default; `hook worktree-remove` after it has read its payload; `hook worktree-refresh` around its registration check and around its setup run, not while it loads the project; and `sync --watch` from the start of its watch path, which includes the first sync pass, as its own handler did before. When every command arms, `main` listens from the start and `cancelOnSignal` goes.
+
+A command that returns an error once the context is canceled has been interrupted, and exits with status 130, the status a shell reports for a job stopped by Ctrl-C and the one an interrupted `import` already uses. When the error is the cancel itself (it wraps the context's error, as the `git` helpers make it), it prints `interrupted`. Any other error, such as a write that runs to its end and then fails or a completion marker the cleanup could not remove, prints `interrupted: <error>`, so its cause is not lost. The interrupted error does not unwrap: the run prints its text and exits 130, with no fix hint and no recovery offer. A command that returns no error, such as `sync --watch` after it stops watching, still exits 0.
+
+A child process started with `exec.CommandContext` is killed when the context is canceled. A process that starts a tree of its own goes through `internal/ownedprocess` instead, which stops the whole tree. A write is never canceled halfway: a `git` call that writes, such as `git config` or `git worktree remove`, runs with `context.WithoutCancel`, and a `git status` run to check runs with `--no-optional-locks`, so a kill cannot leave `index.lock` behind.
+
+**Why:** before this, a Ctrl-C sent to agnostic-ai alone, as a tool or a timeout does, ended it and left its `git` child running. One context from the top lets each command stop its children and return through its normal error path. Listening only once a command arms keeps one signal, such as `timeout` without `-k` or an editor stopping its child, able to end a command whose calls do not read the context yet; a caught signal would pass unnoticed there.
+
+**Accepted limits:**
+
+- In a terminal, Ctrl-C also reaches the children. A child can die of it before the signal cancels the context, and its command then fails with the child's error: the run prints `interrupted: <the child's error>` and exits 130, or, when the command returns before the cancel, the child's error alone and exits 1.
+- `serve`, `packs`, `conversations` and the `import` rollback still register the signals themselves, apart from the root context. While one of them holds its handler, a second Ctrl-C does not end the process, as before.
+
+**Revisit when:** every command arms, a command needs to finish work after Ctrl-C that takes more than a moment, or `noctx` and `contextcheck` are turned on.

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -44,9 +45,13 @@ func newImportReconcileCmd() *cobra.Command {
 		Args:    cobra.NoArgs,
 		// Flag checks run in PreRunE, before the guided upgrade can ask
 		// anything in RunE.
-		PreRunE: func(*cobra.Command, []string) error {
+		PreRunE: func(cmd *cobra.Command, _ []string) error {
+			release := cancelOnSignal(cmd.Context())
 			var err error
-			plan, err = planSkillReconciliation(base, migrated, upstream, mappings)
+			plan, err = planSkillReconciliation(cmd.Context(), base, migrated, upstream, mappings)
+			if canceled := release(); err == nil {
+				err = canceled
+			}
 			return err
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -98,7 +103,7 @@ func checkReconcileMappings(mappings []string) error {
 	return nil
 }
 
-func planSkillReconciliation(base, migrated, upstream string, mappings []string) (reconciliationPlan, error) {
+func planSkillReconciliation(ctx context.Context, base, migrated, upstream string, mappings []string) (reconciliationPlan, error) {
 	plan := reconciliationPlan{Entries: []reconciliationEntry{}}
 	if err := checkReconcileMappings(mappings); err != nil {
 		return plan, err
@@ -119,14 +124,14 @@ func planSkillReconciliation(base, migrated, upstream string, mappings []string)
 	}{
 		{base, "--base", &plan.Base}, {migrated, "--migrated", &plan.Migrated}, {upstream, "--upstream", &plan.Upstream}, {"HEAD", "the current commit", &plan.Current},
 	} {
-		commit, err := resolveReconciliationRevision(revision.input, revision.flag)
+		commit, err := resolveReconciliationRevision(ctx, revision.input, revision.flag)
 		if err != nil {
 			return plan, err
 		}
 		*revision.output = commit
 	}
 	for _, pair := range [][2]string{{plan.Base, plan.Migrated}, {plan.Base, plan.Upstream}, {plan.Migrated, plan.Current}} {
-		if _, err := reconciliationGit("merge-base", "--is-ancestor", pair[0], pair[1]); err != nil {
+		if _, err := reconciliationGit(ctx, "merge-base", "--is-ancestor", pair[0], pair[1]); err != nil {
 			return plan, fmt.Errorf("reconciliation requires %s to be an ancestor of %s: %w", pair[0], pair[1], err)
 		}
 	}
@@ -134,7 +139,7 @@ func planSkillReconciliation(base, migrated, upstream string, mappings []string)
 	owners := map[string]int{}
 	for _, mapping := range mappings {
 		old, canonical, _ := strings.Cut(mapping, "=")
-		status, err := reconciliationGit("status", "--porcelain=v1", "-z", "--untracked-files=all", "--", ":(literal)"+old, ":(literal)"+canonical)
+		status, err := reconciliationGit(ctx, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--", ":(literal)"+old, ":(literal)"+canonical)
 		if err != nil {
 			return plan, fmt.Errorf("check mapped trees: %w", err)
 		}
@@ -143,7 +148,7 @@ func planSkillReconciliation(base, migrated, upstream string, mappings []string)
 		}
 		trees := make([]map[string]string, 4)
 		for i, tree := range []struct{ revision, dir string }{{plan.Base, old}, {plan.Upstream, old}, {plan.Migrated, canonical}, {plan.Current, canonical}} {
-			trees[i], err = reconciliationTree(tree.revision, tree.dir, i < 2)
+			trees[i], err = reconciliationTree(ctx, tree.revision, tree.dir, i < 2)
 			if err != nil {
 				return plan, err
 			}
@@ -228,8 +233,8 @@ func reconciliationPath(value string) bool {
 }
 
 // Blob IDs include content; the mode also detects changes to executable assets.
-func reconciliationTree(revision, dir string, skillsOnly bool) (map[string]string, error) {
-	data, err := reconciliationGit("ls-tree", "-rz", revision, "--", ":(literal)"+dir)
+func reconciliationTree(ctx context.Context, revision, dir string, skillsOnly bool) (map[string]string, error) {
+	data, err := reconciliationGit(ctx, "ls-tree", "-rz", revision, "--", ":(literal)"+dir)
 	if err != nil {
 		return nil, fmt.Errorf("read tree %s:%s: %w", revision, dir, err)
 	}
@@ -278,8 +283,8 @@ func reconciliationTree(revision, dir string, skillsOnly bool) (map[string]strin
 // repository in, and any other failure keep their cause, Git's own
 // message included. No error wraps the exit status of Git, which must
 // not become the exit status of the CLI.
-func resolveReconciliationRevision(rev, flag string) (string, error) {
-	cmd := exec.Command("git", gitquery.Args("--no-optional-locks", "rev-parse", "--verify", "--quiet", "--end-of-options", rev+"^{commit}")...)
+func resolveReconciliationRevision(ctx context.Context, rev, flag string) (string, error) {
+	cmd := exec.CommandContext(ctx, "git", gitquery.Args("--no-optional-locks", "rev-parse", "--verify", "--quiet", "--end-of-options", rev+"^{commit}")...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
@@ -289,6 +294,8 @@ func resolveReconciliationRevision(rev, flag string) (string, error) {
 	gitSays := strings.TrimSpace(stderr.String())
 	var exit *exec.ExitError
 	switch {
+	case ctx.Err() != nil:
+		return "", fmt.Errorf("resolve revision %q (%s): %w", rev, flag, ctx.Err())
 	case !errors.As(err, &exit):
 		return "", fmt.Errorf("resolve revision %q (%s): cannot run git: %s", rev, flag, err.Error())
 	case exit.ExitCode() == 1 && stdout.Len() == 0 && gitSays == "":
@@ -296,7 +303,11 @@ func resolveReconciliationRevision(rev, flag string) (string, error) {
 	}
 	// Like gitquery, a folder whose layout Git cannot report is one it
 	// finds no repository in, whatever the reason Git gives.
-	if _, layoutErr := gitquery.LayoutAtFresh("."); layoutErr != nil {
+	_, layoutErr := gitquery.LayoutAtFresh(ctx, ".")
+	if ctx.Err() != nil {
+		return "", fmt.Errorf("resolve revision %q (%s): %w", rev, flag, ctx.Err())
+	}
+	if layoutErr != nil {
 		return "", fmt.Errorf("resolve revision %q (%s): git finds no repository here: %s", rev, flag, gitSays)
 	}
 	return "", fmt.Errorf("resolve revision %q (%s): git rev-parse: %s: %s", rev, flag, exit.Error(), gitSays)
@@ -305,11 +316,14 @@ func resolveReconciliationRevision(rev, flag string) (string, error) {
 // reconciliationGit runs git and returns its output. A failure is
 // reported as text, not wrapped: the exit status of git, such as 128 for
 // an unknown revision, must not become the exit status of the CLI.
-func reconciliationGit(args ...string) ([]byte, error) {
-	cmd := exec.Command("git", gitquery.Args(append([]string{"--no-optional-locks"}, args...)...)...)
+func reconciliationGit(ctx context.Context, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, "git", gitquery.Args(append([]string{"--no-optional-locks"}, args...)...)...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	data, err := cmd.Output()
+	if err != nil && ctx.Err() != nil {
+		return nil, fmt.Errorf("git %s: %w", args[0], ctx.Err())
+	}
 	if err != nil {
 		return nil, fmt.Errorf("git %s: %s: %s", args[0], err.Error(), strings.TrimSpace(stderr.String()))
 	}

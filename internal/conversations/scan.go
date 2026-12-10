@@ -140,6 +140,9 @@ type Scanner struct {
 	cpuReads   uint64
 	cpuApplied uint64
 
+	tokensMu sync.Mutex
+	tokens   tokenCache
+
 	// lastReadMu guards lastRead apart from mu: an open reads it without
 	// waiting for a scan to end.
 	lastReadMu sync.Mutex
@@ -289,8 +292,9 @@ func (s *Scanner) scan(ctx context.Context, opts ScanOptions, stamp *StoreStamp)
 		SchemaVersion: SchemaVersion, GeneratedAt: s.Now().UTC().Format(time.RFC3339),
 		From: from.UTC().Format(time.RFC3339), To: to.UTC().Format(time.RFC3339),
 		Tools: []Source{}, Conversations: page,
-		cpuRoots: maps.Clone(read.cpuRoots),
-		cpuRead:  s.cpuReads,
+		cpuRoots:     maps.Clone(read.cpuRoots),
+		cpuRead:      s.cpuReads,
+		tokenSources: maps.Clone(read.tokenSources),
 	}
 	view.NeedsYou, view.PermissionWaits = read.needsYou, read.waits
 	view.Pinned = pinned
@@ -339,6 +343,9 @@ type keptSearch struct {
 	marksErr  error
 	cloudNote string
 	cpuRoots  map[Ref]cpuRoot
+	// tokenSources holds the record of tokens of every row, before the
+	// tool filter, so today's total covers each one.
+	tokenSources map[Ref]tokenSource
 }
 
 // searchRead reads every store and keeps the rows opts asks for. A
@@ -390,6 +397,12 @@ func (s *Scanner) searchRead(ctx context.Context, opts ScanOptions, words []stri
 					}
 				}
 				read.cpuRoots[Ref{Tool: c.Tool, ID: c.ID}] = root
+			}
+			if source, ok := tokenSourceOf(c); ok {
+				if read.tokenSources == nil {
+					read.tokenSources = make(map[Ref]tokenSource)
+				}
+				read.tokenSources[Ref{Tool: c.Tool, ID: c.ID}] = source
 			}
 			if !needsPerson(c.State) {
 				read.calm[Ref{Tool: c.Tool, ID: c.ID}] = true

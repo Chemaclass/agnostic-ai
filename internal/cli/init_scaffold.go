@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -208,7 +209,7 @@ func scaffoldDryRun(opts scaffoldOptions, cfgPath string) error {
 		fmt.Printf("update: %s\n", gitignore)
 	}
 	if opts.MemoryEnabled && opts.GitignoreEnabled {
-		if inside, err := gitRevParse(opts.Root, "--is-inside-work-tree"); err == nil && inside == "true" {
+		if inside, err := gitRevParse(context.TODO(), opts.Root, "--is-inside-work-tree"); err == nil && inside == "true" {
 			path := filepath.Join(opts.Root, config.LocalOverrideFileName)
 			if _, err := os.Lstat(path); os.IsNotExist(err) {
 				fmt.Printf("create: %s\n", path)
@@ -486,7 +487,7 @@ func writeProjectMemoryIndex(root string, writer atomicfile.Writer) error {
 // isUserSourceDir reports whether dir is the user source folder,
 // which a project in the home folder shares with `sync --scope user`.
 func isUserSourceDir(dir string) bool {
-	source, err := userSourceRoot()
+	source, err := userSourceRoot(os.Getenv)
 	if err != nil {
 		return false
 	}

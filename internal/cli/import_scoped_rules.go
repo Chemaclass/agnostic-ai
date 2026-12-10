@@ -40,7 +40,7 @@ func (im importer) scopedRulesDirs(root, rulesDir string, ownOutputSubtrees map[
 			skipDirs[im.importSourceRelativePath(root, p)] = true
 		}
 	}
-	tree := importTreeFor(root)
+	tree := im.importTreeFor(root)
 	var scopes []string
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {

@@ -29,7 +29,7 @@ func runCLI(t *testing.T, args ...string) (string, error) {
 	}
 	root.SetOut(out)
 	root.SetErr(errOut)
-	_, err := Execute(root, args)
+	_, err := Execute(t.Context(), root, args)
 	return buf.String(), err
 }
 

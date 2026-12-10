@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -16,7 +17,7 @@ func TestRollback_RemovesAHandEditBackupTheRunMade(t *testing.T) {
 	if err := os.WriteFile(path, []byte("hand edit\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	s := NewSession()
+	s := NewSession(NewNotes(io.Discard))
 	s.BackUpEditsSince(map[string]string{path: ContentSum("generated\n")})
 	s.StartTransaction()
 	if err := s.WriteFile(path, "generated twice\n", false); err != nil {
@@ -50,7 +51,7 @@ func TestBackUpEdits_NeverCopiesALinkTarget(t *testing.T) {
 	if err := os.Symlink(outside, path); err != nil {
 		t.Skip(err)
 	}
-	s := NewSession()
+	s := NewSession(NewNotes(io.Discard))
 	s.BackUpEditsSince(map[string]string{path: ContentSum("generated\n")})
 
 	_ = s.WriteFile(path, "generated twice\n", false)
@@ -70,7 +71,7 @@ func TestRemoveGenerated_ProtectsEditsAcrossModes(t *testing.T) {
 			if err := os.WriteFile(path, []byte(edited), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			s := NewSession()
+			s := NewSession(NewNotes(io.Discard))
 			s.BackUpEditsSince(map[string]string{path: ContentSum(generated)})
 			switch mode {
 			case "capture":
@@ -114,7 +115,7 @@ func TestRemoveGenerated_KeepsEditBehindSymlinkedDirectory(t *testing.T) {
 	if err := os.Symlink(outside, "linked"); err != nil {
 		t.Skip(err)
 	}
-	s := NewSession()
+	s := NewSession(NewNotes(io.Discard))
 	s.BackUpEditsSince(map[string]string{path: ContentSum(generated)})
 	s.StartDetailedRecording()
 	if err := s.RemoveGenerated(path, false); err != nil {
@@ -160,7 +161,7 @@ func TestBackUpEdits_SavesAnEditMadeThroughALinkInsideTheProject(t *testing.T) {
 	if err := os.Symlink(filepath.Join("notes", "SKILL.md"), "SKILL.md"); err != nil {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
-	s := NewSession()
+	s := NewSession(NewNotes(io.Discard))
 	s.SetProjectRoot(".")
 	s.BackUpEditsSince(map[string]string{"SKILL.md": ContentSum("generated\n")})
 
@@ -189,7 +190,7 @@ func TestBackUpEdits_KeepsAnEditMadeThroughALinkOutsideTheProject(t *testing.T) 
 	if err := os.Symlink(outside, path); err != nil {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
-	s := NewSession()
+	s := NewSession(NewNotes(io.Discard))
 	s.BackUpEditsSince(map[string]string{path: ContentSum("generated\n")})
 
 	if err := s.WriteFile(path, "generated twice\n", false); err == nil {
@@ -214,7 +215,7 @@ func TestBackUpEdits_LinkToAnotherUnchangedOutputIsNoEdit(t *testing.T) {
 	if err := os.Symlink("AGENTS.md", "CLAUDE.md"); err != nil {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
-	s := NewSession()
+	s := NewSession(NewNotes(io.Discard))
 	s.SetProjectRoot(".")
 	s.BackUpEditsSince(map[string]string{"AGENTS.md": ContentSum("agents\n"), "CLAUDE.md": ContentSum("claude\n")})
 

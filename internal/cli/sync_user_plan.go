@@ -279,7 +279,7 @@ func (p *userPlan) othersKeep(target string, ownLegacyScripts, otherLegacyScript
 			continue
 		}
 		if g.rootEnv != "" && g.instructions != "" {
-			path := g.pathForOS(p.home, g.instructions, p.platform)
+			path := g.pathForOS(p.home, g.instructions, p.platform, os.Getenv)
 			if path != "" {
 				movedInstructions = append(movedInstructions, filepath.Base(path))
 			}
@@ -499,7 +499,7 @@ func (p *userPlan) planInstructions(_ string, g userTarget) error {
 	if g.instructions == "" {
 		return nil
 	}
-	path := g.pathForOS(p.home, g.instructions, p.platform)
+	path := g.pathForOS(p.home, g.instructions, p.platform, os.Getenv)
 	legacy := g.legacyInstructionsPath(p.home, p.platform)
 	legacyOwned := legacy != "" && slices.Contains(p.old.Files, legacy)
 	aliased := legacyOwned && aliasedUserInstructions(legacy, path)

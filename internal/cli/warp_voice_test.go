@@ -133,12 +133,12 @@ func TestWarpVoice_UsesPlatformSettingsPaths(t *testing.T) {
 		{"linux", filepath.Join(xdg, "warp-terminal", "settings.toml")},
 		{"windows", filepath.Join(local, "warp", "Warp", "config", "settings.toml")},
 	} {
-		if got := userLevelPath(home, userTargets["warp"].settings.platformPath(tc.goos)); got != tc.want {
+		if got := userLevelPath(home, userTargets["warp"].settings.platformPath(tc.goos), os.Getenv); got != tc.want {
 			t.Errorf("%s path %q, want %q", tc.goos, got, tc.want)
 		}
 	}
 	t.Setenv("LOCALAPPDATA", "")
-	if got, want := userLevelPath(home, userTargets["warp"].settings.windowsPath), filepath.Join(home, "AppData", "Local", "warp", "Warp", "config", "settings.toml"); got != want {
+	if got, want := userLevelPath(home, userTargets["warp"].settings.windowsPath, os.Getenv), filepath.Join(home, "AppData", "Local", "warp", "Warp", "config", "settings.toml"); got != want {
 		t.Errorf("Windows fallback %q, want %q", got, want)
 	}
 }

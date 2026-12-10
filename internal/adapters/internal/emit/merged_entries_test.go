@@ -2,6 +2,7 @@ package emit
 
 import (
 	"encoding/json"
+	"io"
 	"math"
 	"os"
 	"reflect"
@@ -50,7 +51,7 @@ func TestMergeJSONEntries_UsesPriorClaims(t *testing.T) {
 			if err := os.WriteFile(path, []byte(tc.before), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			sess := NewSession()
+			sess := NewSession(NewNotes(io.Discard))
 			sess.SetPriorLedger(PriorLedgerFuncs{Keys: func(string) []MergedKey { return tc.prior }})
 			sess.StartDetailedRecording()
 			err := sess.MergeJSONFile(path, map[string]any{"mcpServers": MergeJSONEntries(map[string]any{"gh": map[string]any{"command": "npx"}})}, false)
@@ -92,7 +93,7 @@ func TestMergeJSONEntries_FailsOnAServerJSONCannotHold(t *testing.T) {
 		t.Fatal(err)
 	}
 	servers := map[string]any{"gh": map[string]any{"command": "npx", "timeout": math.NaN()}}
-	err := NewSession().MergeJSONFile(path, map[string]any{"mcpServers": MergeJSONEntries(servers)}, false)
+	err := NewSession(NewNotes(io.Discard)).MergeJSONFile(path, map[string]any{"mcpServers": MergeJSONEntries(servers)}, false)
 	if err == nil {
 		t.Fatal("want an error for a server JSON cannot hold")
 	}

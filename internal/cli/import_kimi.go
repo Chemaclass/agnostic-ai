@@ -121,7 +121,7 @@ func (im importer) importFromKimi(root string, src config.Sources, cfg *config.C
 	} else if !os.IsNotExist(err) {
 		return projectfs.ReadError(main, err)
 	}
-	tree := importTreeFor(root)
+	tree := im.importTreeFor(root)
 	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr

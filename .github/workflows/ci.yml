@@ -619,7 +619,7 @@ jobs:
       - name: Vet and test
         working-directory: companion
         shell: bash
-        run: go vet . && go test -count=1 .
+        run: go vet . && go test -race -count=1 .
 
       # Each system lints the files behind its own build tags.
       - name: golangci-lint

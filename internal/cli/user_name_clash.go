@@ -239,7 +239,7 @@ func loaders(targets []string) string {
 }
 
 func homeRelative(path string) string {
-	if home, err := userHomeDir(); err == nil {
+	if home, err := userHomeDir(os.Getenv); err == nil {
 		if rel, err := filepath.Rel(home, path); err == nil && filepath.IsLocal(rel) {
 			return "~/" + filepath.ToSlash(rel)
 		}
@@ -315,7 +315,7 @@ func userNameClashes(b spec.Bundle, targets []string) []userNameClash {
 }
 
 func userNameClashesWithBuiltins(b spec.Bundle, targets []string, builtins *builtinLayerResolver) []userNameClash {
-	source, err := userSourceRoot()
+	source, err := userSourceRoot(os.Getenv)
 	if err != nil {
 		return nil
 	}

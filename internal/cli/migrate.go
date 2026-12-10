@@ -333,7 +333,7 @@ func resolveMigrationScope(userLevel bool, outputs ...runOutput) (migrationScope
 
 func resolveMigrationScopeWithRequirements(userLevel bool, requirements requirementOptions, outputs ...runOutput) (migrationScope, error) {
 	if userLevel {
-		source, err := userSourceRoot()
+		source, err := userSourceRoot(os.Getenv)
 		if err != nil {
 			return migrationScope{}, err
 		}

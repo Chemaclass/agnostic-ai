@@ -820,21 +820,6 @@ func TestEmit_MCP_NoFileWhenNoEntries(t *testing.T) {
 	}
 }
 
-func TestEmit_EmptyBundle_WritesNothing(t *testing.T) {
-	dir := testutil.TempCwd(t)
-
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{}, false); err != nil {
-		t.Fatal(err)
-	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(entries) != 0 {
-		t.Errorf("expected an empty directory, got %v", entries)
-	}
-}
-
 // The rules-file opt-in is itself a no-op when the bundle carries no
 // rules, agents, or skills: MergedDocument short-circuits before
 // writing.

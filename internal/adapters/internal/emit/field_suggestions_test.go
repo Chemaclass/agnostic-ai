@@ -8,26 +8,24 @@ import (
 )
 
 func TestFieldSuggestions_KeepGroupedNotesAndCounts(t *testing.T) {
-	buf := swapWarner(t)
-	ResetCoverageNotes()
-	t.Cleanup(ResetCoverageNotes)
+	notes, buf := newTestNotes()
 	for _, target := range []string{"codex", "gemini", "codex"} {
-		NoteFieldNoOp(target, spec.KindSkill, "argument-hint", 2, "the skill file has no argument-hint field")
+		notes.FieldNoOp(target, spec.KindSkill, "argument-hint", 2, "the skill file has no argument-hint field")
 	}
-	digest := CoverageNotesDigest()
-	if records := PendingCoverageNotes(); len(records) != 2 || records[0].Count != 2 || records[0].Suggestion == "" {
+	digest := notes.CoverageNotesDigest()
+	if records := notes.PendingCoverageNotes(); len(records) != 2 || records[0].Count != 2 || records[0].Suggestion == "" {
 		t.Errorf("suggestions must preserve records and spec counts: %+v", records)
 	}
-	if PendingCoverageNotesCount() != 2 || CoverageNotesDigest() != digest {
+	if notes.PendingCoverageNotesCount() != 2 || notes.CoverageNotesDigest() != digest {
 		t.Error("reading suggestions changed the note count or digest")
 	}
-	FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if strings.Count(buf.String(), "`argument-hint` on 2 skills has no effect on codex, gemini") != 1 || strings.Count(buf.String(), "fix:") != 1 {
 		t.Errorf("want one grouped note and fix: %s", buf.String())
 	}
 	before := buf.String()
-	FlushCoverageNotes()
-	if buf.String() != before || PendingCoverageNotesCount() != 0 {
+	notes.FlushCoverageNotes()
+	if buf.String() != before || notes.PendingCoverageNotesCount() != 0 {
 		t.Error("flush did not clear suggestions with their notes")
 	}
 }

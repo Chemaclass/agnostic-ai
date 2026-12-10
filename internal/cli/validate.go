@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -105,7 +106,7 @@ func scopeValidationIssues(scope checkScope, outputs ...runOutput) []validationI
 	} else {
 		scopeIssues = lintEntryPointFences(".", scope.cfg)
 		scopeIssues = append(scopeIssues, lintOverlaySizes(".")...)
-		scopeIssues = append(scopeIssues, approvalsValidationIssues(".")...)
+		scopeIssues = append(scopeIssues, approvalsValidationIssues(".", os.Getenv)...)
 		for _, conflict := range sharedRulesFileConflicts(scope.cfg, scope.bundle, scope.targets) {
 			scopeIssues = append(scopeIssues, validationIssue{Path: config.ConfigFileName, Field: "rules-file", Message: conflict})
 		}

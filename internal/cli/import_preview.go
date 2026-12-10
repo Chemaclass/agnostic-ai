@@ -299,10 +299,11 @@ type importPreviewAccess struct {
 	planned  projectfs.Access
 	builtins *builtinLayerResolver
 	run      *importRun
+	tree     *importTree
 }
 
 func (a importPreviewAccess) importer() importer {
-	return importer{files: a.planned, builtins: a.builtins, run: a.run}
+	return importer{files: a.planned, builtins: a.builtins, run: a.run, tree: a.tree}
 }
 
 func (a importPreviewAccess) forRender() projectfs.Access {
@@ -433,19 +434,17 @@ func runImportInCopy(run func(importPreviewAccess) error, prepare func(atomicfil
 		WithPreviewCopies(originals).
 		WithPreviewSourceCopies(sourceCopies).
 		WithPreviewWriteScope(shadow, sourceRoots, copied.outsideFiles)
+	// The copy holds some linked directories as ordinary folders. Use
+	// the original ignore decisions and skip those copies in walks.
+	tree.root, tree.nested, tree.links = sandbox, copied.nested, copied.links
 	access := importPreviewAccess{
 		project:  project,
 		shadow:   shadow,
 		builtins: builtinLayers,
 		planned:  files,
 		run:      &importRun{recorder: rec},
+		tree:     &tree,
 	}
-	// The copy has no .git to ask and holds some folder links as plain
-	// folders, so the walks there leave out what they leave out in the
-	// project.
-	tree.root, tree.nested, tree.links = sandbox, copied.nested, copied.links
-	importRunTree = &tree
-	defer func() { importRunTree = nil }()
 
 	im := access.importer()
 	runErr := im.previewPathsInError(run(access))

@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -372,7 +373,7 @@ var personalGitMu sync.Mutex
 
 func (h *editHandler) preparePersonalOutOfGit(file string) (func(bool) error, error) {
 	personalGitMu.Lock()
-	layout, layoutErr := gitquery.LayoutAtFresh(h.root)
+	layout, layoutErr := gitquery.LayoutAtFresh(context.TODO(), h.root)
 	ex, ok := personalExcludeLayout(layout, layoutErr)
 	if !ok {
 		if err := h.keepPersonalOutOfGit(file); err != nil {
@@ -421,7 +422,7 @@ func (h *editHandler) keepPersonalOutOfGit(file string) error {
 func (h *editHandler) keepPersonalOutOfGitLocked(file string, guard *gitexclude.Guard) error {
 	target := resolvedAbs(file)
 	dir := existingAncestor(filepath.Dir(target))
-	layout, err := gitquery.LayoutAtFresh(dir)
+	layout, err := gitquery.LayoutAtFresh(context.TODO(), dir)
 	if err != nil {
 		if outsideGit(dir) {
 			return nil
@@ -434,7 +435,7 @@ func (h *editHandler) keepPersonalOutOfGitLocked(file string, guard *gitexclude.
 	display := overviewDisplay(h.root, file)
 	personal, folder := h.personalRoot(file)
 	rel, err := filepath.Rel(h.root, personal)
-	rootLayout, layoutErr := gitquery.LayoutAtFresh(h.root)
+	rootLayout, layoutErr := gitquery.LayoutAtFresh(context.TODO(), h.root)
 	ex, ok := personalExcludeLayout(rootLayout, layoutErr)
 	if err != nil || !ok {
 		return fmt.Errorf("%s: Git would track this local file; ignore %s in .gitignore", display, overviewDisplay(h.root, personal))

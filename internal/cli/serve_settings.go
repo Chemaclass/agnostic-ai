@@ -277,9 +277,10 @@ var syncFixedReasons = []string{
 
 func companionApprovalProblems(tools []approvalsToolStatus) map[string]string {
 	problems := make(map[string]string)
+	cwd, _ := os.Getwd()
 	for _, tool := range tools {
 		if tool.Tool == "claude" || tool.Tool == "codex" {
-			problems[tool.Tool] = approvalHookProblem(tool.Tool)
+			problems[tool.Tool] = approvalHookProblem(tool.Tool, cwd, os.Getenv)
 		}
 	}
 	return problems
@@ -789,11 +790,10 @@ func (h *settingsHandler) logChange(source, by, call, detail string) {
 func (h *settingsHandler) runInProcess(ctx context.Context, args ...string) ([]byte, error) {
 	var out, errOut bytes.Buffer
 	root := NewRootCmd(h.version)
-	root.SetContext(ctx)
 	root.SetIn(strings.NewReader(""))
 	root.SetOut(&out)
 	root.SetErr(&errOut)
-	if _, err := Execute(root, args); err != nil {
+	if _, err := Execute(ctx, root, args); err != nil {
 		if text := strings.TrimSpace(errOut.String()); text != "" {
 			return out.Bytes(), fmt.Errorf("%w\n%s", err, text)
 		}

@@ -30,7 +30,7 @@ func (im importer) importCursorReviews(root string, src config.Sources) (int, er
 	if src.Reviews == "" {
 		return 0, nil
 	}
-	dirs, err := findScopedSkillDirs(root, ".cursor")
+	dirs, err := im.findScopedSkillDirs(root, ".cursor")
 	if err != nil {
 		return 0, err
 	}

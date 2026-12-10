@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -17,7 +18,7 @@ func TestRemoveGeneratedTreeExt_LeavesADirectoryItDidNotEmpty(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := NewSession().RemoveGeneratedTreeExt(shared, ".toml", false); err != nil {
+	if err := NewSession(NewNotes(io.Discard)).RemoveGeneratedTreeExt(shared, ".toml", false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(other); err != nil {
@@ -41,7 +42,7 @@ func TestRemoveGeneratedTree_PrunesARootEmptiedThroughSiblingDirs(t *testing.T) 
 		}
 	}
 
-	if err := NewSession().RemoveGeneratedTree(root, false); err != nil {
+	if err := NewSession(NewNotes(io.Discard)).RemoveGeneratedTree(root, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(root); !os.IsNotExist(err) {
@@ -63,7 +64,7 @@ func TestRemoveGeneratedTreeExt_PrunesOnlyWhereItRemovedFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := NewSession().RemoveGeneratedTreeExt(shared, ".toml", false); err != nil {
+	if err := NewSession(NewNotes(io.Discard)).RemoveGeneratedTreeExt(shared, ".toml", false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Dir(legacy)); !os.IsNotExist(err) {

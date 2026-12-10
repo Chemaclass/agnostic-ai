@@ -287,12 +287,10 @@ func (flags *initFlags) run(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("load config after init: %w", err)
 	}
 	run := func(access importPreviewAccess) error {
-		im := access.importer()
-		return withImportTree(".", func() error {
-			return im.withImportViewGuard(".", access, func(im importer) error {
-				return im.withLocalImportGuard(".", cfg, func(im importer) error {
-					return im.runImport(".", flags.fromCLI, cfg)
-				})
+		im := access.importer().withImportTree(".")
+		return im.withImportViewGuard(".", access, func(im importer) error {
+			return im.withLocalImportGuard(".", cfg, func(im importer) error {
+				return im.runImport(".", flags.fromCLI, cfg)
 			})
 		})
 	}

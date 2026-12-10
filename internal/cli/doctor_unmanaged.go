@@ -297,7 +297,7 @@ func scanUnmanagedTree(root string, cfg *config.Config) (out []unmanagedFinding,
 		})
 	}
 	for _, f := range unmanagedScopedFiles {
-		dirs, err := findScopedSkillDirs(root, f.nativeDir)
+		dirs, err := importer{}.findScopedSkillDirs(root, f.nativeDir)
 		if err != nil {
 			failed(err)
 			continue

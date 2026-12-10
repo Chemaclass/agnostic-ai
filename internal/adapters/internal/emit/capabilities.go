@@ -219,10 +219,6 @@ func (notes *Notes) noteDroppedAgentFields(c Capabilities, agents []spec.Entry) 
 	}
 }
 
-func noteDroppedAgentFields(c Capabilities, agents []spec.Entry) {
-	(*Notes)(nil).noteDroppedAgentFields(c, agents)
-}
-
 func hasToolName(value any) bool {
 	names := StringSlice(value)
 	if text, ok := value.(string); ok {

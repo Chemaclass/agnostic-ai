@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -202,13 +203,13 @@ type reviewerState struct {
 	noFolder bool
 }
 
-func readReviewerState(tool, userHome string, state userState) (reviewerState, bool, error) {
+func readReviewerState(tool, userHome string, state userState, getenv func(string) string) (reviewerState, bool, error) {
 	reviewer, ok := nativeReviewers[tool]
 	if !ok {
 		return reviewerState{}, false, nil
 	}
 	g := userTargets[tool]
-	rs := reviewerState{reviewer: reviewer, path: g.path(userHome, g.settings.path)}
+	rs := reviewerState{reviewer: reviewer, path: g.pathForOS(userHome, g.settings.path, runtime.GOOS, getenv)}
 	data, err := os.ReadFile(rs.path)
 	switch {
 	case os.IsNotExist(err):
@@ -267,8 +268,9 @@ func askSettingKey(tool, key string) string {
 
 // notes say what keeps the reviewer from matching mode: the key missing
 // or changed under review, the key still on where the mode is not review,
-// a value that switches the reviewer off, or a variable that overrides the key.
-func (rs reviewerState) notes(tool, mode, homeMode string) []string {
+// a value that switches the reviewer off, or a variable getenv reads that
+// overrides the key.
+func (rs reviewerState) notes(tool, mode, homeMode string, getenv func(string) string) []string {
 	r := rs.reviewer
 	want := settingsValueText(r.key, r.value)
 	var notes []string
@@ -312,7 +314,7 @@ func (rs reviewerState) notes(tool, mode, homeMode string) []string {
 		}
 	}
 	for _, env := range r.overrideEnvs {
-		if strings.TrimSpace(os.Getenv(env)) != "" {
+		if strings.TrimSpace(getenv(env)) != "" {
 			notes = append(notes, fmt.Sprintf("%s is set, so %s does not take %s from %s", env, tool, r.key, rs.path))
 		}
 	}

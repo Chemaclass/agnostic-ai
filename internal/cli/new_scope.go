@@ -34,7 +34,7 @@ type newPlace struct {
 // the home sync --scope user reads, from any directory.
 func resolveNewPlace(scope, kind, name string, requirements requirementOptions, out runOutput) (newPlace, error) {
 	if scope == specScopeUser {
-		source, err := userSourceRoot()
+		source, err := userSourceRoot(os.Getenv)
 		if err != nil {
 			return newPlace{}, err
 		}

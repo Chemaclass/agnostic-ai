@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -24,7 +25,7 @@ func TestMaterializeNeutralHookScripts_WindowsOverrideHasSeparateArguments(t *te
 		"args":           []any{"--posix-only"},
 		"commandWindows": `pwsh -File ".agnostic-ai/scripts/guard.ps1" --strict`,
 	}}
-	if err := NewSession().MaterializeNeutralHookScripts([]spec.Entry{hook}, "codex", ".codex/hooks", false); err != nil {
+	if err := NewSession(NewNotes(io.Discard)).MaterializeNeutralHookScripts([]spec.Entry{hook}, "codex", ".codex/hooks", false); err != nil {
 		t.Fatal(err)
 	}
 	copied, err := os.ReadFile(filepath.Join(dir, ".codex/hooks/guard.ps1"))

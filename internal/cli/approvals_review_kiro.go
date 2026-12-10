@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"os"
+	"runtime"
 
 	"github.com/chemaclass/agnostic-ai/internal/approvals"
 	"github.com/chemaclass/agnostic-ai/internal/config"
@@ -24,8 +25,8 @@ type userReviewPolicy struct {
 	approvals.KiroPolicyOwned
 }
 
-func kiroPermissionsPath(home string) string {
-	return userTargets["kiro"].path(home, kiroPermissionsFile)
+func kiroPermissionsPath(home string, getenv func(string) string) string {
+	return userTargets["kiro"].pathForOS(home, kiroPermissionsFile, runtime.GOOS, getenv)
 }
 
 // planKiroReview lists approve-for-me in Kiro's user permissions file
@@ -36,7 +37,7 @@ func (p *userPlan) planKiroReview(target string, _ userTarget) error {
 	if target != "kiro" {
 		return nil
 	}
-	path := kiroPermissionsPath(p.home)
+	path := userTargets["kiro"].path(p.home, kiroPermissionsFile)
 	recorded, owned := p.old.ReviewPolicies[target]
 	mode, from := homeToolMode(p.approvals, target)
 	if owned && (mode != config.ApprovalsReview || recorded.Path != path) {
@@ -97,8 +98,8 @@ func (p *userPlan) kiroReviewWarning(target, from string, cause error) error {
 
 // kiroReviewerOn reports whether Kiro's user permissions file lists
 // approve-for-me, the only place a user-wide choice can live.
-func kiroReviewerOn(home string) (bool, string, error) {
-	path := kiroPermissionsPath(home)
+func kiroReviewerOn(home string, getenv func(string) string) (bool, string, error) {
+	path := kiroPermissionsPath(home, getenv)
 	data, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
 		return false, path, nil
@@ -113,11 +114,11 @@ func kiroReviewerOn(home string) (bool, string, error) {
 // kiroReviewStatus notes whether Kiro's user permissions file matches
 // mode, and falls back to ask when review finds the preset missing. It
 // reports whether a preset sync listed is still there.
-func kiroReviewStatus(status *approvalsToolStatus, home, mode string, state userState) bool {
+func kiroReviewStatus(status *approvalsToolStatus, home, mode string, state userState, getenv func(string) string) bool {
 	if mode == config.ApprovalsReview {
 		status.MinVersion = "2.36.0"
 	}
-	on, path, err := kiroReviewerOn(home)
+	on, path, err := kiroReviewerOn(home, getenv)
 	if err != nil {
 		status.Notes = append(status.Notes, err.Error())
 	}

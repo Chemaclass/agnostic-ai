@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -35,7 +36,7 @@ func TestFolderBasedSkill(t *testing.T) {
 // into this skill's folder (#387).
 func TestPropagateSkillAssets_FlatFileSkipsSiblings(t *testing.T) {
 	t.Parallel()
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	dir := t.TempDir()
 	skillsDir := filepath.Join(dir, "skills")
 	if err := os.MkdirAll(skillsDir, 0o755); err != nil {
@@ -62,7 +63,7 @@ func TestPropagateSkillAssets_FlatFileSkipsSiblings(t *testing.T) {
 // re-rendered SKILL.md) propagates into the emitted folder.
 func TestPropagateSkillAssets_FolderCopiesSiblings(t *testing.T) {
 	t.Parallel()
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	dir := t.TempDir()
 	srcSkill := filepath.Join(dir, "skills", "alpha")
 	if err := os.MkdirAll(filepath.Join(srcSkill, "scripts"), 0o755); err != nil {
@@ -115,7 +116,7 @@ func TestPropagateSkillAssets_LinkedSourceRootCopiesRegularAssets(t *testing.T) 
 	testutil.DirectoryAlias(t, source, alias)
 	sk := spec.Entry{Kind: spec.KindSkill, Name: "shared", Path: filepath.Join(alias, "SKILL.md")}
 	dst := filepath.Join(root, "out")
-	if err := NewSession().PropagateSkillAssets(sk, dst, SkipSKILLMd, false); err != nil {
+	if err := NewSession(NewNotes(io.Discard)).PropagateSkillAssets(sk, dst, SkipSKILLMd, false); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dst, "scripts", "run.sh")
@@ -136,7 +137,7 @@ func TestPropagateSkillAssets_LinkedSourceRootCopiesRegularAssets(t *testing.T) 
 
 func TestPropagateSkillAssets_CopiesTheListedFilesWithoutWalkingTheFolder(t *testing.T) {
 	t.Parallel()
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	dir := t.TempDir()
 	srcSkill := filepath.Join(dir, "skills", "alpha")
 	for rel, body := range map[string]string{"SKILL.md": "---\nname: alpha\n---\nbody\n", "listed.txt": "listed\n", "added-later.txt": "late\n"} {
@@ -188,7 +189,7 @@ func TestPropagateSkillAssets_SkipsAListedFileThatBecameASymlink(t *testing.T) {
 	}
 	dst := filepath.Join(dir, "out", "alpha")
 
-	if err := NewSession().PropagateSkillAssets(s, dst, SkipSKILLMd, false); err != nil {
+	if err := NewSession(NewNotes(io.Discard)).PropagateSkillAssets(s, dst, SkipSKILLMd, false); err != nil {
 		t.Fatal(err)
 	}
 
