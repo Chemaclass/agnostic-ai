@@ -55,6 +55,22 @@ describe('normalizeConversationsView', () => {
     }
   })
 
+  it('keeps token counts only when every part is a whole count', () => {
+    const tokens = { input: 3, cacheRead: 1000, cacheWrite: 30, output: 40 }
+    const raw = { tokensTodayTotal: tokens, tokensSince: '2026-11-07T00:00:00+01:00', conversations: [{ ...row, tokensToday: tokens }] }
+    const known = normalizeConversationsView(raw)
+    expect(known.tokensTodayTotal).toEqual(tokens)
+    expect(known.tokensSince).toBe('2026-11-07T00:00:00+01:00')
+    expect(known.conversations[0].tokensToday).toEqual(tokens)
+    for (const odd of [{ ...tokens, input: -1 }, { ...tokens, output: 1.5 }, { input: 3, cacheRead: 1000, cacheWrite: 30 }, { ...tokens, cacheRead: '1000' }, 'many', { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 }]) {
+      const view = normalizeConversationsView({ ...raw, tokensTodayTotal: odd, conversations: [{ ...row, tokensToday: odd }] })
+      expect(view.tokensTodayTotal).toBeUndefined()
+      expect(view.tokensSince).toBeUndefined()
+      expect(view.conversations[0].tokensToday).toBeUndefined()
+    }
+    expect(normalizeConversationsView({ ...raw, tokensSince: 'today' }).tokensTodayTotal).toBeUndefined()
+  })
+
   it('carries wait and conflict fields through the real input boundary into grouping and reasons', () => {
     const conflict = { id: 'claim', worktree: '/repo', path: 'app.ts', requester: { tool: 'codex', id: 'requester' } }
     const view = normalizeConversationsView({ conversations: [

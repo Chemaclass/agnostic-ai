@@ -546,3 +546,20 @@ This replaces these limits of decision 022: the `bypassPermissions` mode is now 
 - Not measured: `dontAsk` and accept-edits modes, the dangerous rm check outside bypass mode, Linux, and question calls in Codex, Kiro, Qwen Code and Qoder.
 
 **Revisit when:** a vendor documents how a hook answers its question tool, Claude Code stops honoring a hook allow for its own safety checks, or people ask for a middle mode between `review` and `yolo`.
+
+## 034: A session's tokens are counted for today, from the tool's own records, with no price
+
+2026-12-08 · [#4950](https://github.com/Chemaclass/agnostic-ai/issues/4950)
+
+The conversations list gives each Claude Code and Codex row the tokens it used since the server's local midnight, split into new input, cache reads, cache writes and output, and one total for today. It gives no price and no lifetime count.
+
+- Claude Code writes the usage of one model call on each line of that call, one line per content block. Counting every line doubled the figure in a real transcript (1,724 usage lines for 884 calls), so each `message.id` counts once, the line with the larger output winning.
+- A Claude Code session's subagents write their own files, and they held more than half its tokens in a measured session. A row counts the subagent files written today, picked by modification time before they are opened.
+- Codex writes the thread's running total on each `token_count` event, and its `input_tokens` includes cached input. Today is the last total minus the last one before midnight, with cached input taken out of `input`.
+- The fill keeps a read position per file and reads only the lines written since, outside the scan lock. Reading only today's files was 336 MB on the measured store, against 1.5 GB for the whole files of the same four sessions. See [Counting today's tokens](benchmarks.md#counting-todays-tokens).
+
+**Why:** today is the one unit both the rows and the total can share at a bounded cost: a lifetime count per Claude Code row needs a full read of every listed transcript. For a session started today, the runaway case the issue describes, the two are the same number. No price, because most local users pay a flat subscription, where list prices read as a bill they never get; a correct price also needs counts per model, the service tier, the cache write split and a maintained price source.
+
+**Accepted limits:** a Codex row leaves out its subagent threads; runs a program started are not listed and not counted; a call written in two subagent files of one session counts twice (0.17% of lines measured); a subagent that works past midnight while its parent writes nothing shows on the parent's next write.
+
+**Revisit when:** someone maintains a price source and the list can tell API billing from a subscription, or a third tool records usage locally.

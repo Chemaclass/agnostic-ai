@@ -428,6 +428,23 @@ Measured 2026-11-19 on an Apple M4 Pro, `-benchtime 20x -count 6`, on a busy mac
 
 The search still stamps the store files once after its read, to catch a write made during it. A new scanner per request reads every store cold, about 14 seconds here, which `BenchmarkScan_CursorAgentChats/uncached` already times.
 
+## Counting today's tokens
+
+`BenchmarkTokensToday` in `internal/conversations/tokens_bench_test.go` times a refresh of the first page while one session is written to, as the list does every five seconds while a session works. The store holds 150 quiet sessions and 4 sessions written today, each with a 20 MB transcript and 10 subagent files of 2 MB, about 168 MB in all:
+
+- `status-quo`: `Scan` with no token figures.
+- `proposed`: the same, then `FillTokens` with its read positions kept from the last refresh. This is what the server runs since [#4950](https://github.com/Chemaclass/agnostic-ai/issues/4950).
+- `direct`: the same, then `FillTokens` with no kept positions, a full read of today's files.
+- `cold`: `FillTokens` alone on a new server, per byte of today's files.
+
+Measured 2026-12-08 on an Apple M4 Pro, Go 1.27.4, `-count 6`, on a busy machine (load 9), medians in milliseconds per refresh:
+
+| status-quo | proposed | direct | cold |
+|---:|---:|---:|---:|
+| 1.32 | 1.65 | 89.7 | 88.7 (1.9 GB/s) |
+
+The kept positions add 0.3 ms to a refresh, under the 2 ms limit set before the change. A full read on each refresh would add 88 ms. The first fill reads about 1.9 GB a second, about 0.16 s for the 336 MB a real store wrote on one busy day, under the limit of 1 s per 300 MB. Lines without `"usage"` (Claude Code) or `"token_count"` (Codex) are skipped before they are decoded; a probe on the real store took twice as long without that check.
+
 ## Time a contributor task in a hosted agent
 
 Use a disposable clone of this repository. Start one session in a fresh hosted Linux environment and a second with its prepared environment reused. Give each session its own branch at the same starting commit. Record the provider, environment, tool versions and how you established the cache state. Keep the model, prompt, permissions and test command the same.
