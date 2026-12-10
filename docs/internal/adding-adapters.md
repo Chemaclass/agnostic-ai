@@ -150,6 +150,24 @@ func TestEmit_WritesExpectedFile(t *testing.T) {
 }
 ```
 
+Call the shared contract checks from `internal/adapters/foo/conformance_test.go`. Pass a `kitSinkBundle()` with every kind the adapter declares and no other kind, the config it is emitted with, at least one expected path for each declared kind, and the file endings that carry no provenance header:
+
+```go
+func TestEmit_Conformance(t *testing.T) {
+    adaptertest.RunConformance(t, adaptertest.Conformance{
+        Adapter: New(),
+        Bundle:  kitSinkBundle(),
+        ExpectedPaths: map[spec.Kind][]string{
+            spec.KindRule: {"FOO.md"},
+            spec.KindMCP:  {".foo/mcp.json"},
+        },
+        HeaderlessSuffixes: []string{".json"},
+    })
+}
+```
+
+The suite emits the bundle and checks that each declared kind writes an expected path, that the bundle raises no unsupported-kind warning, that every file carries the provenance header, that each undeclared kind warns, and that an empty bundle writes nothing. A declared kind with no expected path fails the suite.
+
 Extend `internal/adapters/adapter_test.go` so the registry test sees the new name.
 
 Run `TestOutputKeys_DocumentedKeysMoveTheirOutput` in `tests/integration/output_key_parity_test.go` for documented output paths. Add a target-specific `probeKinds` entry when a shared field writes another kind, such as settings through `conf-file`. Shared root instruction files are emitted centrally: test those overrides through the CLI, or link to the shared entry-point documentation from the target page.
