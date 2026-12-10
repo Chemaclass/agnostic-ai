@@ -130,8 +130,8 @@ func addTargetFrontmatter(body, target string) string {
 // `target: <name>`. No-op when the file already declares any target.
 // Callers invoke this immediately after a successful copy, so a missing
 // SKILL.md indicates a real I/O problem worth surfacing.
-func injectTargetInSkillMD(path, target string) error {
-	data, err := readRegular(path)
+func (im importer) injectTargetInSkillMD(path, target string) error {
+	data, err := im.readRegular(path)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", path, err)
 	}
@@ -139,5 +139,5 @@ func injectTargetInSkillMD(path, target string) error {
 	if out == string(data) {
 		return nil
 	}
-	return importWriteFile(path, []byte(out), 0o644)
+	return im.importWriteFile(path, []byte(out), 0o644)
 }

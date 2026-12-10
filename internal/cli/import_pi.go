@@ -12,23 +12,24 @@ import (
 )
 
 func importFromPiWithAccess(root string, cfg *config.Config, files projectfs.Access) error {
+	im := importer{files: files}
 	src := cfg.Sources
 	native := map[string]string{}
 	for _, artifact := range adapters.NativeArtifactsFor("pi", cfg) {
 		native[artifact.Label] = config.ResolveSourcePath(root, strings.TrimSuffix(artifact.Location, "/"))
 	}
-	if err := mkdirAllSources(root, src.Rules, src.Skills, src.Commands, src.MCPs, src.Settings); err != nil {
+	if err := im.mkdirAllSources(root, src.Rules, src.Skills, src.Commands, src.MCPs, src.Settings); err != nil {
 		return err
 	}
 	rules, err := importCodexRulesWithAccess(root, importSourcePath(root, src.Rules), src, importCodexOpts{}, files)
 	if err != nil {
 		return err
 	}
-	skills, err := importSkillFoldersWith(root, native["Skills"], importSourcePath(root, src.Skills), skillFolderImportOpts{Fields: &piSkillFields})
+	skills, err := im.importSkillFoldersWith(root, native["Skills"], importSourcePath(root, src.Skills), skillFolderImportOpts{Fields: &piSkillFields})
 	if err != nil {
 		return err
 	}
-	commands, err := importFlatMarkdownFiles(native["Commands"], importSourcePath(root, src.Commands), factoryCommandFields)
+	commands, err := im.importFlatMarkdownFiles(native["Commands"], importSourcePath(root, src.Commands), factoryCommandFields)
 	if err != nil {
 		return err
 	}
@@ -41,11 +42,11 @@ func importFromPiWithAccess(root string, cfg *config.Config, files projectfs.Acc
 			normalizePiMCPEntry(server)
 		}
 	}
-	mcps, err := writeMCPYAMLs("pi", servers, importSourcePath(root, src.MCPs), orders)
+	mcps, err := im.writeMCPYAMLs("pi", servers, importSourcePath(root, src.MCPs), orders)
 	if err != nil {
 		return err
 	}
-	settings, err := importPiSettings(native["Settings"], importSourcePath(root, src.Settings))
+	settings, err := im.importPiSettings(native["Settings"], importSourcePath(root, src.Settings))
 	if err != nil {
 		return err
 	}
@@ -93,8 +94,8 @@ func normalizePiMCPEntry(server map[string]any) {
 	}
 }
 
-func importPiSettings(path, dst string) (int, error) {
-	native, found, err := readNativeJSON[map[string]any](path, true)
+func (im importer) importPiSettings(path, dst string) (int, error) {
+	native, found, err := readNativeJSONWithImporter[map[string]any](im, path, true)
 	if err != nil || !found {
 		return 0, err
 	}
@@ -102,7 +103,7 @@ func importPiSettings(path, dst string) (int, error) {
 	if model, ok := native["defaultModel"].(string); ok && model != "" {
 		doc["model"] = targetModel("pi", model)
 	}
-	plan, level, err := planSettingsEffort("pi", native["defaultThinkingLevel"], dst, "pi.yaml")
+	plan, level, err := im.planSettingsEffort("pi", native["defaultThinkingLevel"], dst, "pi.yaml")
 	if err != nil {
 		return 0, err
 	}
@@ -118,7 +119,7 @@ func importPiSettings(path, dst string) (int, error) {
 	if len(doc) == 0 {
 		return 0, nil
 	}
-	if err := writeSettingsSpec(dst, "pi.yaml", doc); err != nil {
+	if err := im.writeSettingsSpec(dst, "pi.yaml", doc); err != nil {
 		return 0, err
 	}
 	return 1, nil

@@ -183,14 +183,19 @@ func (e Entry) ReadAsset(path string) ([]byte, error) {
 // ReadAssetWithAccess uses the active render's Git queries when supplied.
 func (e Entry) ReadAssetWithAccess(path string, files projectfs.Access) ([]byte, error) {
 	if e.assetPolicy == nil {
-		data, err := ReadFile(path)
+		data, err := readFile(path, files)
 		if _, big := errors.AsType[*projectfs.FileTooLargeError](err); big || errors.Is(err, projectfs.ErrNotRegularFile) {
 			return nil, fmt.Errorf("read %s: %w", path, err)
 		}
 		return data, err
 	}
 	if files.Git == nil {
-		files = e.assetPolicy.files
+		files.Git = e.assetPolicy.files.Git
+	}
+	if _, ok := files.PreviewPath(path); !ok {
+		loaded := e.assetPolicy.files
+		loaded.Git = files.Git
+		files = loaded
 	}
 	return files.ReadLinkedFileMax(path, MaxFileBytes, e.assetPolicy.roots...)
 }

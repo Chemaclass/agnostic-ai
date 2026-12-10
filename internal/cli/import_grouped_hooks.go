@@ -42,11 +42,11 @@ func sortedHookEvents[T any](byEvent map[string][]T) []string {
 }
 
 // Salt keeps specs with identical commands but different settings distinct.
-func writeGroupedHookSpecSalted(dstDir, target, event, matcher, salt string, entries []groupedHookEntry, extra map[string]any) (int, error) {
-	return writeGroupedHookSpecWithPrefix(dstDir, target, event, matcher, "", salt, entries, extra)
+func (im importer) writeGroupedHookSpecSalted(dstDir, target, event, matcher, salt string, entries []groupedHookEntry, extra map[string]any) (int, error) {
+	return im.writeGroupedHookSpecWithPrefix(dstDir, target, event, matcher, "", salt, entries, extra)
 }
 
-func writeGroupedHookSpecWithPrefix(dstDir, target, event, matcher, prefix, salt string, entries []groupedHookEntry, extra map[string]any) (int, error) {
+func (im importer) writeGroupedHookSpecWithPrefix(dstDir, target, event, matcher, prefix, salt string, entries []groupedHookEntry, extra map[string]any) (int, error) {
 	var commands []string
 	timeout := 0
 	commandRegex := ""
@@ -89,13 +89,17 @@ func writeGroupedHookSpecWithPrefix(dstDir, target, event, matcher, prefix, salt
 		doc["timeout"] = timeout
 	}
 	maps.Copy(doc, extra)
-	if err := writeHookSpecFile(dstDir, name, doc); err != nil {
+	if err := im.writeHookSpecFile(dstDir, name, doc); err != nil {
 		return 0, err
 	}
 	return 1, nil
 }
 
 func writeHookSpecFile(dstDir, name string, doc map[string]any) error {
+	return importer{}.writeHookSpecFile(dstDir, name, doc)
+}
+
+func (im importer) writeHookSpecFile(dstDir, name string, doc map[string]any) error {
 	if err := spec.ValidateName(spec.KindHook, name); err != nil {
 		return fmt.Errorf("import hook: %w", err)
 	}
@@ -104,7 +108,7 @@ func writeHookSpecFile(dstDir, name string, doc map[string]any) error {
 		return fmt.Errorf("marshal hook %s: %w", name, err)
 	}
 	path := filepath.Join(dstDir, name+".yaml")
-	if err := importWriteFile(path, raw, 0o644); err != nil {
+	if err := im.importWriteFile(path, raw, 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil
@@ -144,8 +148,8 @@ func marshalImportedHook(doc map[string]any) ([]byte, error) {
 // map. Factory keys the file directly by event name, OpenHands accepts
 // that and the Claude `{"hooks": {...}}` wrapper, so both shapes read
 // here. A missing file returns nil.
-func readEventKeyedHooks[T any](path string) (map[string][]T, error) {
-	data, found, err := readNativeJSONBytes(path, false)
+func readEventKeyedHooks[T any](im importer, path string) (map[string][]T, error) {
+	data, found, err := im.readNativeJSONBytes(path, false)
 	if err != nil || !found {
 		return nil, err
 	}

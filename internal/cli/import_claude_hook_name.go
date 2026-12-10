@@ -10,6 +10,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -26,12 +27,13 @@ const hookDescriptionCommandMax = 60
 // A spec already at the readable name for another hook, such as one a
 // person wrote, keeps its file and the hook takes the hash name.
 type claudeHookNamer struct {
+	access projectfs.Access
 	dstDir string
 	used   map[string]bool
 }
 
-func newClaudeHookNamer(dstDir string) *claudeHookNamer {
-	return &claudeHookNamer{dstDir: dstDir, used: map[string]bool{}}
+func newClaudeHookNamer(dstDir string, files projectfs.Access) *claudeHookNamer {
+	return &claudeHookNamer{access: files, dstDir: dstDir, used: map[string]bool{}}
 }
 
 // name returns the spec name for a hook. label says what the hook runs,
@@ -68,7 +70,8 @@ func (n *claudeHookNamer) name(event, matcher, label string, seed []string, fiel
 }
 
 func (n *claudeHookNamer) heldByOtherHook(name, event, matcher string, fields map[string]any) bool {
-	raw, err := readRegular(filepath.Join(n.dstDir, name+".yaml"))
+	im := importer{files: n.access}
+	raw, err := im.readRegular(filepath.Join(n.dstDir, name+".yaml"))
 	if err != nil {
 		return false
 	}

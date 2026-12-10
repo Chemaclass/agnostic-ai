@@ -221,6 +221,7 @@ func runImportWithAccess(root, source string, cfg *config.Config, files projectf
 
 // runImportSource dispatches to the per-source importer.
 func runImportSource(root, source string, cfg *config.Config, files projectfs.Access) error {
+	im := importer{files: files}
 	if importRecording != nil && source != "all" {
 		importRecording.beginSource(source)
 	}
@@ -257,7 +258,7 @@ func runImportSource(root, source string, cfg *config.Config, files projectfs.Ac
 			SyncRoots: importSyncRoots(root),
 		}, files)
 	case "cursor":
-		return importFromCursor(root, src)
+		return im.importFromCursor(root, src)
 	case "cline":
 		return importFromClineWithAccess(root, src, files)
 	case "aider":
@@ -281,19 +282,19 @@ func runImportSource(root, source string, cfg *config.Config, files projectfs.Ac
 	case "antigravity":
 		return importFromAntigravityWithAccess(root, src, cfg, files)
 	case "augment":
-		return importFromAugment(root, src)
+		return im.importFromAugment(root, src)
 	case "continue":
-		return importFromContinue(root, src)
+		return im.importFromContinue(root, src)
 	case "kiro":
 		return importFromKiroWithAccess(root, cfg, files)
 	case "kilo":
-		return importKiloIgnore(root, src)
+		return im.importKiloIgnore(root, src)
 	case "crush":
 		return importFromCrushWithAccess(root, src, files)
 	case "windsurf":
-		return importFromWindsurf(root, src, cfg)
+		return im.importFromWindsurf(root, src, cfg)
 	case "trae":
-		return importFromTrae(root, src)
+		return im.importFromTrae(root, src)
 	case "junie":
 		return importFromJunieWithAccess(root, src, files)
 	case "kimi":
@@ -301,7 +302,7 @@ func runImportSource(root, source string, cfg *config.Config, files projectfs.Ac
 	case "vibe":
 		return importFromVibeWithAccess(root, src, cfg, files)
 	case "qoder":
-		return importFromQoder(root, cfg)
+		return im.importFromQoder(root, cfg)
 	case "goose":
 		return importFromGoose(root, src, files)
 	case "openhands":
@@ -309,9 +310,9 @@ func runImportSource(root, source string, cfg *config.Config, files projectfs.Ac
 	case "factory":
 		return importFromFactory(root, src, files)
 	case "grok":
-		return importFromGrok(root, src, cfg)
+		return im.importFromGrok(root, src, cfg)
 	case "ellipsis":
-		return importFromEllipsis(root, src, cfg)
+		return im.importFromEllipsis(root, src, cfg)
 	}
 	return errs.Coded(errs.CodeImportFileUnknown,
 		"unknown source: %q (supported: %s, all)", source, importSources())
@@ -422,7 +423,11 @@ func isKnownImportSource(source string) bool {
 // it too, so every import path filters through here: `import all` once
 // tried openhands and factory and failed on each (#1052).
 func detectImportSources(root string) (importable, unsupported []string) {
-	for _, t := range detectExistingTargets(root) {
+	return detectImportSourcesWithAccess(root, projectfs.Access{})
+}
+
+func detectImportSourcesWithAccess(root string, files projectfs.Access) (importable, unsupported []string) {
+	for _, t := range detectExistingTargetsWithAccess(root, files) {
 		if isKnownImportSource(t) {
 			importable = append(importable, t)
 		} else {
@@ -439,7 +444,7 @@ func importAll(root string, cfg *config.Config) error {
 }
 
 func importAllWithAccess(root string, cfg *config.Config, files projectfs.Access) error {
-	detected, unsupported := detectImportSources(root)
+	detected, unsupported := detectImportSourcesWithAccess(root, files)
 	for _, t := range unsupported {
 		_, _ = fmt.Fprintf(os.Stdout, "- skipping %s: detected, but there is no importer for it\n", t)
 	}

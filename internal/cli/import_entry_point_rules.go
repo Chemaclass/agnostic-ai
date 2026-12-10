@@ -27,6 +27,7 @@ func importInlinedEntryPointRules(root, source string, cfg *config.Config) error
 }
 
 func importInlinedEntryPointRulesWithAccess(root, source string, cfg *config.Config, files projectfs.Access) error {
+	im := importer{files: files}
 	if adapters.EntryPointRuleInliner(cfg, source) == "" {
 		return nil
 	}
@@ -60,10 +61,10 @@ func importInlinedEntryPointRulesWithAccess(root, source string, cfg *config.Con
 		if specs[c.slug] || fileExists(path) {
 			continue
 		}
-		if err := importMkdirAll(filepath.Dir(path), 0o755); err != nil {
+		if err := im.importMkdirAll(filepath.Dir(path)); err != nil {
 			return fmt.Errorf("%s: %w", filepath.Dir(path), err)
 		}
-		if err := writeRuleMeta(path, c.slug, c.description, c.globs, c.body); err != nil {
+		if err := im.writeRuleMeta(path, c.slug, c.description, c.globs, c.body); err != nil {
 			return err
 		}
 		count++

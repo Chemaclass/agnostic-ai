@@ -27,8 +27,9 @@ func importClaudeHooks(root, dstDir string) (int, error) {
 }
 
 func importClaudeHooksWithAccess(root, dstDir string, files projectfs.Access) (int, error) {
+	im := importer{files: files}
 	src := filepath.Join(root, claudeDir, "settings.json")
-	s, found, err := readNativeJSON[claudehooks.Settings](src, false)
+	s, found, err := readNativeJSONWithImporter[claudehooks.Settings](im, src, false)
 	if err != nil || !found {
 		return 0, err
 	}
@@ -38,7 +39,7 @@ func importClaudeHooksWithAccess(root, dstDir string, files projectfs.Access) (i
 	events := slices.Sorted(maps.Keys(s.Hooks))
 
 	pin := newClaudeHookPin(root, files)
-	namer := newClaudeHookNamer(dstDir)
+	namer := newClaudeHookNamer(dstDir, files)
 	count := 0
 	for _, event := range events {
 		for _, g := range s.Hooks[event] {
@@ -55,7 +56,7 @@ func importClaudeHooksWithAccess(root, dstDir string, files projectfs.Access) (i
 			for _, h := range g.Hooks {
 				h.Command = adapters.StripCursorGuard(h.Command)
 				if h.Type != "" && h.Type != "command" {
-					n, err := importClaudeNonCommandHook(root, dstDir, event, g.Matcher, h, pin, namer)
+					n, err := im.importClaudeNonCommandHook(root, dstDir, event, g.Matcher, h, pin, namer)
 					if err != nil {
 						return count, err
 					}
@@ -68,7 +69,7 @@ func importClaudeHooksWithAccess(root, dstDir string, files projectfs.Access) (i
 				groups = addClaudeCommand(groups, h)
 			}
 			for _, cg := range groups {
-				if err := writeClaudeCommandGroup(root, dstDir, event, g.Matcher, cg, pin, namer); err != nil {
+				if err := im.writeClaudeCommandGroup(root, dstDir, event, g.Matcher, cg, pin, namer); err != nil {
 					return count, err
 				}
 				count++
@@ -184,7 +185,7 @@ func addClaudeCommand(groups []*claudeCommandGroup, h claudehooks.CommandEntry) 
 	return append(groups, &claudeCommandGroup{settings: settings, args: h.Args, cmds: []string{h.Command}})
 }
 
-func writeClaudeCommandGroup(root, dstDir, event, matcher string, g *claudeCommandGroup, pin claudeHookPin, namer *claudeHookNamer) error {
+func (im importer) writeClaudeCommandGroup(root, dstDir, event, matcher string, g *claudeCommandGroup, pin claudeHookPin, namer *claudeHookNamer) error {
 	cmds, set := g.cmds, g.settings
 	name := namer.name(event, matcher, hookRunLabel(cmds[0]), cmds, map[string]any{"command": cmds})
 	doc := map[string]any{
@@ -224,7 +225,7 @@ func writeClaudeCommandGroup(root, dstDir, event, matcher string, g *claudeComma
 	}
 	setClaudeOnFailure(doc, set.onFailure, true)
 	pin.apply(doc, root, filepath.Join(dstDir, name+".yaml"))
-	return writeHookSpecFile(dstDir, name, doc)
+	return im.writeHookSpecFile(dstDir, name, doc)
 }
 
 // Claude Code documents onFailure for command and HTTP hooks only
@@ -242,7 +243,7 @@ func setClaudeOnFailure(doc map[string]any, value string, documented bool) {
 
 // Non-command handlers need separate specs because each has a distinct
 // payload. Command groups retain their existing command-list format.
-func importClaudeNonCommandHook(root, dstDir, event, matcher string, h claudehooks.CommandEntry, pin claudeHookPin, namer *claudeHookNamer) (int, error) {
+func (im importer) importClaudeNonCommandHook(root, dstDir, event, matcher string, h claudehooks.CommandEntry, pin claudeHookPin, namer *claudeHookNamer) (int, error) {
 	var target string
 	switch h.Type {
 	case "http":
@@ -277,7 +278,7 @@ func importClaudeNonCommandHook(root, dstDir, event, matcher string, h claudehoo
 	doc["name"], doc["event"], doc["matcher"] = name, event, matcher
 	doc["description"] = hookHandlerDescription(h.Type, target, event, matcher)
 	pin.apply(doc, root, filepath.Join(dstDir, name+".yaml"))
-	if err := writeHookSpecFile(dstDir, name, doc); err != nil {
+	if err := im.writeHookSpecFile(dstDir, name, doc); err != nil {
 		return 0, err
 	}
 	return 1, nil

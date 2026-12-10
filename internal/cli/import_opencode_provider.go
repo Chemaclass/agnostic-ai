@@ -32,8 +32,9 @@ func planOpencodeProvider(root string, sources config.Sources) (map[string]any, 
 }
 
 func planOpencodeProviderWithAccess(root string, sources config.Sources, files projectfs.Access) (map[string]any, error) {
+	im := importer{files: files}
 	path := filepath.Join(root, opencodeMCPFile)
-	data, found, err := readNativeJSONBytes(path, true)
+	data, found, err := im.readNativeJSONBytes(path, true)
 	if err != nil || !found {
 		return nil, err
 	}
@@ -89,8 +90,8 @@ func sameJSON(a, b any) bool {
 	return err == nil && bytes.Equal(left, right)
 }
 
-func writeOpencodeProvider(provider map[string]any, dstDir string) error {
-	return writeSettingsSpec(dstDir, opencodeProviderSpecFile, map[string]any{
+func (im importer) writeOpencodeProvider(provider map[string]any, dstDir string) error {
+	return im.writeSettingsSpec(dstDir, opencodeProviderSpecFile, map[string]any{
 		"target":     "opencode",
 		"x-opencode": map[string]any{opencodeProviderKey: provider},
 	})

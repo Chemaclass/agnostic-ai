@@ -95,7 +95,7 @@ func loadLayered(layers []Layer, history *layerHistoryRecorder, files projectfs.
 			{&b.Settings, lb.Settings}, {&b.Reviews, lb.Reviews},
 			{&b.Environments, lb.Environments}, {&b.Ignores, lb.Ignores},
 		} {
-			merged, shadowed := mergeEntries(*m.into, m.from, layer.Extends, history)
+			merged, shadowed := mergeEntries(*m.into, m.from, layer.Extends, history, files)
 			*m.into = merged
 			b.Shadowed = append(b.Shadowed, shadowed...)
 		}
@@ -163,6 +163,8 @@ func loadLayer(layer Layer, includes *includeBudget, files projectfs.Access) (Bu
 	if ruleRoot == "" {
 		ruleRoot = layer.IncludeRoot
 	}
+	markdown := func(path string) (Entry, error) { return parseMarkdownWithAccess(path, files) }
+	yaml := func(path string) (Entry, error) { return parseYAMLWithAccess(path, files) }
 	loaders := []struct {
 		src   string
 		ext   string
@@ -170,16 +172,16 @@ func loadLayer(layer Layer, includes *includeBudget, files projectfs.Access) (Bu
 		parse func(string) (Entry, error)
 		into  *[]Entry
 	}{
-		{layer.Sources.Agents, ".md", KindAgent, parseMarkdown, &b.Agents},
-		{layer.Sources.Skills, ".md", KindSkill, parseMarkdown, &b.Skills},
-		{layer.Sources.Rules, ".md", KindRule, parseMarkdown, &b.Rules},
-		{layer.Sources.Hooks, ".yaml", KindHook, parseYAML, &b.Hooks},
-		{layer.Sources.MCPs, ".yaml", KindMCP, parseYAML, &b.MCPs},
-		{layer.Sources.Commands, ".md", KindCommand, parseMarkdown, &b.Commands},
-		{layer.Sources.Settings, ".yaml", KindSettings, parseYAML, &b.Settings},
-		{layer.Sources.Reviews, ".md", KindReview, parseMarkdown, &b.Reviews},
-		{layer.Sources.Environments, ".yaml", KindEnvironment, parseYAML, &b.Environments},
-		{layer.Sources.Ignore, ".md", KindIgnore, parseMarkdown, &b.Ignores},
+		{layer.Sources.Agents, ".md", KindAgent, markdown, &b.Agents},
+		{layer.Sources.Skills, ".md", KindSkill, markdown, &b.Skills},
+		{layer.Sources.Rules, ".md", KindRule, markdown, &b.Rules},
+		{layer.Sources.Hooks, ".yaml", KindHook, yaml, &b.Hooks},
+		{layer.Sources.MCPs, ".yaml", KindMCP, yaml, &b.MCPs},
+		{layer.Sources.Commands, ".md", KindCommand, markdown, &b.Commands},
+		{layer.Sources.Settings, ".yaml", KindSettings, yaml, &b.Settings},
+		{layer.Sources.Reviews, ".md", KindReview, markdown, &b.Reviews},
+		{layer.Sources.Environments, ".yaml", KindEnvironment, yaml, &b.Environments},
+		{layer.Sources.Ignore, ".md", KindIgnore, markdown, &b.Ignores},
 	}
 	for _, l := range loaders {
 		if l.src == "" {
@@ -213,7 +215,7 @@ func loadLayer(layer Layer, includes *includeBudget, files projectfs.Access) (Bu
 		if readRoots != nil {
 			assetPolicy = &assetReadPolicy{roots: readRoots, files: files}
 		}
-		entries, err := walkDir(dir, l.ext, l.kind, parse, assetPolicy)
+		entries, err := walkDir(dir, l.ext, l.kind, parse, assetPolicy, files)
 		if err == nil && len(layer.Files) > 0 && l.ext == ".yaml" {
 			entries, err = layer.addPlannedFiles(entries, dir, l.kind)
 		}
@@ -256,7 +258,7 @@ func loadLayer(layer Layer, includes *includeBudget, files projectfs.Access) (Bu
 //
 // In an extending layer, an entry from a lower layer is merged into
 // instead (see extendEntry).
-func mergeEntries(base, src []Entry, extends bool, history *layerHistoryRecorder) ([]Entry, []Entry) {
+func mergeEntries(base, src []Entry, extends bool, history *layerHistoryRecorder, files projectfs.Access) ([]Entry, []Entry) {
 	if len(src) == 0 {
 		return base, nil
 	}
@@ -271,7 +273,7 @@ func mergeEntries(base, src []Entry, extends bool, history *layerHistoryRecorder
 				if history != nil {
 					history.record(e, "extend")
 				}
-				base[i] = extendEntry(base[i], e)
+				base[i] = extendEntryWithAccess(base[i], e, files)
 			} else {
 				if history != nil {
 					history.record(e, "replace")
@@ -427,7 +429,7 @@ func readsOfKind(kind Kind, ext string) func(string) bool {
 	return func(path string) bool { return filepath.Ext(path) == ext }
 }
 
-func walkDir(dir, ext string, kind Kind, parse func(string) (Entry, error), assetPolicy *assetReadPolicy) ([]Entry, error) {
+func walkDir(dir, ext string, kind Kind, parse func(string) (Entry, error), assetPolicy *assetReadPolicy, access projectfs.Access) ([]Entry, error) {
 	var entries []Entry
 	var files []string
 	modes := map[string]fs.FileMode{}
@@ -442,7 +444,7 @@ func walkDir(dir, ext string, kind Kind, parse func(string) (Entry, error), asse
 		// an asset. A preview copy holds a plain folder or file where the
 		// link leads into a folder the copy leaves out, so ask the
 		// project's entry.
-		linked := path != dir && projectfs.ReadsAsLink(path)
+		linked := path != dir && access.ReadsAsLink(path)
 		if linked && d.IsDir() {
 			return fs.SkipDir
 		}

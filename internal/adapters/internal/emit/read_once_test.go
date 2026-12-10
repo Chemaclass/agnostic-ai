@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -15,11 +16,11 @@ func countReads(t *testing.T, path string) *int {
 	t.Helper()
 	reads := 0
 	prev := readFile
-	readFile = func(name string) ([]byte, error) {
+	readFile = func(name string, files projectfs.Access) ([]byte, error) {
 		if name == path {
 			reads++
 		}
-		return prev(name)
+		return prev(name, files)
 	}
 	t.Cleanup(func() { readFile = prev })
 	return &reads
@@ -77,9 +78,9 @@ func countParentMakes(t *testing.T) *int {
 	t.Helper()
 	calls := 0
 	prev := makeParent
-	makeParent = func(path string) error {
+	makeParent = func(s *Session, path string) error {
 		calls++
-		return prev(path)
+		return prev(s, path)
 	}
 	t.Cleanup(func() { makeParent = prev })
 	return &calls

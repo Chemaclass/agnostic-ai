@@ -34,10 +34,14 @@ type traeHookGroup struct {
 // key and a value "less than or equal to 0" identically, both falling
 // back to its default of 5.
 func importTraeHooks(root, dstDir string) (int, error) {
+	return importer{}.importTraeHooks(root, dstDir)
+}
+
+func (im importer) importTraeHooks(root, dstDir string) (int, error) {
 	src := filepath.Join(root, filepath.FromSlash(traeHooksFile))
-	doc, found, err := readNativeJSON[struct {
+	doc, found, err := readNativeJSONWithImporter[struct {
 		Hooks map[string][]traeHookGroup `json:"hooks"`
-	}](src, false)
+	}](im, src, false)
 	if err != nil || !found {
 		return 0, err
 	}
@@ -63,7 +67,7 @@ func importTraeHooks(root, dstDir string) (int, error) {
 			for runIndex, run := range runs {
 				prefix := fmt.Sprintf("trae-%09d-%09d-", groupIndex, runIndex)
 				salt := fmt.Sprintf("timeout=%d", run.timeout)
-				n, err := writeGroupedHookSpecWithPrefix(dstDir, "trae", event, g.Matcher, prefix, salt, run.entries, extra)
+				n, err := im.writeGroupedHookSpecWithPrefix(dstDir, "trae", event, g.Matcher, prefix, salt, run.entries, extra)
 				if err != nil {
 					return count, err
 				}

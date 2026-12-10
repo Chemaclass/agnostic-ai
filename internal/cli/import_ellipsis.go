@@ -38,21 +38,21 @@ var ellipsisEngines = []string{"claude_code", "codex", "gemini"}
 // does not list, or a reviewer without a prompt. A file carrying the
 // provenance header imports nothing, since its specs are the source.
 // Comments and key order in the hand-written file are not kept.
-func importFromEllipsis(root string, src config.Sources, cfg *config.Config) error {
+func (im importer) importFromEllipsis(root string, src config.Sources, cfg *config.Config) error {
 	path := ellipsisReviewFile
 	if o, ok := cfg.Outputs["ellipsis"]; ok && o.ReviewFile != "" {
 		path = o.ReviewFile
 	}
-	environment, err := planEllipsisEnvironment(root, cfg)
+	environment, err := im.planEllipsisEnvironment(root, cfg)
 	if err != nil {
 		return err
 	}
-	reviews, settings, err := importEllipsisFile(root, path, src, environment.imported != nil)
+	reviews, settings, err := im.importEllipsisFile(root, path, src, environment.imported != nil)
 	if err != nil {
 		return err
 	}
 	printImportSummary(importKindCounts{spec.KindReview: reviews, spec.KindSettings: settings}, "")
-	if err := importEllipsisEnvironment(root, src, cfg, environment); err != nil {
+	if err := im.importEllipsisEnvironment(root, src, cfg, environment); err != nil {
 		return err
 	}
 	return nil
@@ -61,9 +61,9 @@ func importFromEllipsis(root string, src config.Sources, cfg *config.Config) err
 // environmentSelected is true when the import also selects an environment.
 // A reviewer without one then gets a null environment, so sync keeps it in
 // Ellipsis' basic sandbox instead of linking it to the selection.
-func importEllipsisFile(root, rel string, src config.Sources, environmentSelected bool) (reviews, settings int, err error) {
+func (im importer) importEllipsisFile(root, rel string, src config.Sources, environmentSelected bool) (reviews, settings int, err error) {
 	native := filepath.Join(root, filepath.FromSlash(rel))
-	data, err := readRegular(native)
+	data, err := im.readRegular(native)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, 0, nil
 	}
@@ -83,10 +83,10 @@ func importEllipsisFile(root, rel string, src config.Sources, environmentSelecte
 			reviewer["environment"] = nil
 		}
 	}
-	if err := mkdirAllSources(root, src.Reviews, src.Settings); err != nil {
+	if err := im.mkdirAllSources(root, src.Reviews, src.Settings); err != nil {
 		return 0, 0, err
 	}
-	wrote, err := writeReviewSpec(importSourcePath(root, src.Reviews), rootReviewSpecName, "", prompt)
+	wrote, err := im.writeReviewSpec(importSourcePath(root, src.Reviews), rootReviewSpecName, "", prompt)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -98,7 +98,7 @@ func importEllipsisFile(root, rel string, src config.Sources, environmentSelecte
 		return reviews, 0, fmt.Errorf("marshal settings from %s: %w", rel, err)
 	}
 	dst := filepath.Join(importSourcePath(root, src.Settings), "ellipsis.yaml")
-	if err := importWriteFile(dst, raw, 0o644); err != nil {
+	if err := im.importWriteFile(dst, raw, 0o644); err != nil {
 		return reviews, 0, fmt.Errorf("write %s: %w", dst, err)
 	}
 	return reviews, 1, nil

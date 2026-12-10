@@ -60,13 +60,13 @@ func noteNestedClaudeMainFiles(root string, files []importedNestedClaudeFile, ac
 // claude` did not read, as slash paths relative to root: the files a
 // skill or script may still use but no other tool receives. Files sync
 // wrote, hidden files, and Claude Code's runtime state are left out.
-func claudeFilesNotImported(root string, layout claudeLayout, mainSrc string, launchImported bool) ([]string, error) {
+func claudeFilesNotImported(root string, layout claudeLayout, mainSrc string, launchImported bool, access projectfs.Access) ([]string, error) {
 	base := filepath.Join(root, claudeDir)
 	if !dirExists(base) {
 		return nil, nil
 	}
 	synced := map[string]bool{}
-	for _, p := range readStateFile(root).Outputs {
+	for _, p := range readStateFileWithAccess(root, access).Outputs {
 		synced[filepath.ToSlash(p)] = true
 	}
 	imported := claudeImportedPaths{root: root, layout: layout, mainSrc: filepath.ToSlash(mainSrc), launch: launchImported}
@@ -102,7 +102,7 @@ func claudeFilesNotImported(root string, layout claudeLayout, mainSrc string, la
 		if d.Type()&(fs.ModeNamedPipe|fs.ModeSocket|fs.ModeDevice|fs.ModeIrregular) != 0 {
 			return nil
 		}
-		if d.IsDir() || imported.file(rel, inClaude) || synced[rel] || regularFileInside(root, p) && ownedWithoutLedger(p) {
+		if d.IsDir() || imported.file(rel, inClaude) || synced[rel] || regularFileInsideWithAccess(root, p, access) && ownedWithoutLedger(p) {
 			return nil
 		}
 		out = append(out, rel)

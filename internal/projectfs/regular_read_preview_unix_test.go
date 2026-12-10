@@ -38,8 +38,8 @@ func TestReadRegularFile_ReadsALinkToNothingAsMissingOutsideAPreview(t *testing.
 // refuses as the read of the pipe does, without opening it (#4806).
 func TestReadRegularFile_RefusesALinkToNothingThatStandsForAPipe(t *testing.T) {
 	project, copyRoot := pipeAndDanglingLink(t)
-	t.Cleanup(CheckLinksInOriginals(map[string]string{copyRoot: project}))
-	if _, err := ReadRegularFile(filepath.Join(copyRoot, "x.md"), 0); !errors.Is(err, ErrNotRegularFile) {
+	access := (Access{}).WithPreviewCopies(map[string]string{copyRoot: project})
+	if _, err := access.ReadRegularFile(filepath.Join(copyRoot, "x.md"), 0); !errors.Is(err, ErrNotRegularFile) {
 		t.Fatalf("got %v, want ErrNotRegularFile", err)
 	}
 }
@@ -50,8 +50,8 @@ func TestReadRegularFile_ReadsALinkToNothingAsMissingWhenTheProjectHasNoFile(t *
 	if err := os.Symlink(filepath.Join(copyRoot, "missing"), filepath.Join(copyRoot, "x.md")); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(CheckLinksInOriginals(map[string]string{copyRoot: project}))
-	if _, err := ReadRegularFile(filepath.Join(copyRoot, "x.md"), 0); !errors.Is(err, fs.ErrNotExist) {
+	access := (Access{}).WithPreviewCopies(map[string]string{copyRoot: project})
+	if _, err := access.ReadRegularFile(filepath.Join(copyRoot, "x.md"), 0); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("got %v, want a missing file", err)
 	}
 }

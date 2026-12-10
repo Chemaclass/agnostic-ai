@@ -85,14 +85,15 @@ func ReadNamedFile(path string) ([]byte, error) {
 
 func (s *Session) ReadNamedFile(path string) ([]byte, error) {
 	path = filepath.Clean(path)
-	if err := s.ProjectFileAccess().CheckInsideRepository(".", path); err != nil {
+	files := s.ProjectFileAccess()
+	if err := files.CheckInsideRepository(".", path); err != nil {
 		return nil, err
 	}
 	if filepath.IsAbs(path) && !spelledInsideProject(path) {
-		data, err := projectfs.ReadRegularFile(path, projectfs.MaxFileBytes)
+		data, err := files.ReadRegularFile(path, projectfs.MaxFileBytes)
 		return data, projectfs.ReadError(path, err)
 	}
-	return s.ProjectFileAccess().ReadLinkedFile(path, ".", config.SourceBaseDir, filepath.Join(config.SourceBaseDir, "local"), agnosticOverlayDir)
+	return files.ReadLinkedFile(path, ".", config.SourceBaseDir, filepath.Join(config.SourceBaseDir, "local"), agnosticOverlayDir)
 }
 
 // spelledInsideProject reports whether the absolute path p names a place

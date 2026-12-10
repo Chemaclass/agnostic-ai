@@ -40,7 +40,7 @@ func stageUserAntigravityHooks(path, stage string, have []spec.Entry, warn io.Wr
 			}
 			continue
 		}
-		if err := importMkdirAll(dst, 0o755); err != nil {
+		if err := importMkdirAll(dst); err != nil {
 			return fmt.Errorf("create %s: %w", dst, err)
 		}
 		if err := writeHookSpecFile(dst, name, meta); err != nil {

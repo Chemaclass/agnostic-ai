@@ -12,14 +12,17 @@ import (
 	"sync"
 	"syscall"
 
+	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
 
-// Access checks project paths with the Git query for a run.
-// A zero Access reads ordinary repository metadata and ignore rules.
+// Access holds a run's project path checks and writer.
+// A zero Access uses the current project and ordinary file operations.
 type Access struct {
-	Git *gitquery.Query
+	Git     *gitquery.Query
+	Writer  atomicfile.Writer
+	preview *previewMapping
 }
 
 // lstat is os.Lstat, swapped in tests to report a Windows junction.
@@ -67,7 +70,11 @@ func Refuse(format string, args ...any) error { return refuse(format, args...) }
 // never follow a link at path itself. A path that lies outside root
 // before any link is followed is left to UnsafeProjectPathIn.
 func CheckProjectLinks(root, path, verb string, parentsOnly bool) error {
-	return checkProjectLinks(root, path, verb, parentsOnly, false)
+	return (Access{}).CheckProjectLinks(root, path, verb, parentsOnly)
+}
+
+func (access Access) CheckProjectLinks(root, path, verb string, parentsOnly bool) error {
+	return access.checkProjectLinksAs(path, root, path, verb, parentsOnly, false)
 }
 
 // CheckBookkeepingPath is CheckProjectLinks for a file sync keeps for
@@ -77,17 +84,17 @@ func CheckProjectLinks(root, path, verb string, parentsOnly bool) error {
 // holdsSpecs). The file itself must not be a link, and it never lands in
 // a Git folder.
 func CheckBookkeepingPath(root, path string) error {
-	return checkProjectLinks(root, path, "write", false, true)
+	return (Access{}).CheckBookkeepingPath(root, path)
 }
 
-func checkProjectLinks(root, path, verb string, parentsOnly, bookkeeping bool) error {
-	return checkProjectLinksAs(path, root, path, verb, parentsOnly, bookkeeping)
+func (access Access) CheckBookkeepingPath(root, path string) error {
+	return access.checkProjectLinksAs(path, root, path, "write", false, true)
 }
 
-// checkProjectLinksAs is checkProjectLinks for path, named name in an
+// checkProjectLinksAs is CheckProjectLinks for path, named name in an
 // error. In a preview copy the project's file is checked first, since the
 // copy holds some links differently (see checkOriginalWrite).
-func checkProjectLinksAs(name, root, path, verb string, parentsOnly, bookkeeping bool) error {
+func (access Access) checkProjectLinksAs(name, root, path, verb string, parentsOnly, bookkeeping bool) error {
 	absRoot, err := filepath.Abs(root)
 	if err != nil {
 		return fmt.Errorf("%s %s: %w", verb, name, err)
@@ -100,8 +107,8 @@ func checkProjectLinksAs(name, root, path, verb string, parentsOnly, bookkeeping
 	if !inside || rel == "." {
 		return nil
 	}
-	if original, ok := originalOf(clean); ok {
-		if err := checkOriginalWrite(name, absRoot, original, verb, parentsOnly, bookkeeping); err != nil {
+	if original, ok := access.originalOf(clean); ok {
+		if err := access.checkOriginalWrite(name, absRoot, original, verb, parentsOnly, bookkeeping); err != nil {
 			return err
 		}
 	}
@@ -189,7 +196,7 @@ func (access Access) ReadLinkedFileMax(path string, limit int64, roots ...string
 	}
 	if info, err := os.Stat(real); err == nil && info.Mode()&irregularMode != 0 {
 		return nil, fmt.Errorf("read %s: %w", path, ErrNotRegularFile)
-	} else if errors.Is(err, fs.ErrNotExist) && previewStandsForIrregular(path) {
+	} else if errors.Is(err, fs.ErrNotExist) && access.previewStandsForIrregular(path) {
 		return nil, fmt.Errorf("read %s: %w", path, ErrNotRegularFile)
 	}
 	file, err := os.OpenFile(path, os.O_RDONLY|openNoWait, 0)
@@ -218,7 +225,7 @@ func (access Access) linkedReadTarget(path string, roots []string) (string, erro
 	if err != nil {
 		return "", fmt.Errorf("read %s: %w", path, err)
 	}
-	if original, ok := originalOf(abs); ok {
+	if original, ok := access.originalOf(abs); ok {
 		if err := access.checkOriginalRead(path, original, roots); err != nil {
 			return "", err
 		}
@@ -344,7 +351,7 @@ func (access Access) PrimeLinkedReads(paths []string) {
 		}
 		all := []string{abs}
 		// A file in a preview copy is checked at its original first.
-		if original, ok := originalOf(abs); ok {
+		if original, ok := access.originalOf(abs); ok {
 			all = append(all, original)
 		}
 		for _, abs := range all {
@@ -390,7 +397,7 @@ func (access Access) CheckIgnoredInclude(path string) error {
 	if err != nil {
 		return nil // the read that follows reports it
 	}
-	if original, ok := originalOf(abs); ok {
+	if original, ok := access.originalOf(abs); ok {
 		if err := access.checkOriginalInclude(path, original); err != nil {
 			return err
 		}

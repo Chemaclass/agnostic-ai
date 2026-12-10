@@ -362,7 +362,7 @@ func (s *Session) ReleaseMergedJSON(path string, keys []MergedKey, created, forc
 	if s.skipUnmanaged(path) {
 		return MergedKept, nil, nil
 	}
-	existing, err := readFile(path)
+	existing, err := readFile(path, s.ProjectFileAccess())
 	if IsAbsent(err) {
 		return MergedUnchanged, nil, nil
 	}

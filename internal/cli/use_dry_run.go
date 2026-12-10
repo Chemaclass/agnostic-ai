@@ -129,7 +129,7 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string, access importPrevie
 	}
 	// The real run takes the lock first, which checks the root .gitignore
 	// and adds the fixed runtime entries to it.
-	lock, err := acquireLedgerLock(".", "use")
+	lock, err := acquireLedgerLockWithAccess(".", "use", access.planned)
 	if err != nil {
 		return err
 	}
@@ -190,7 +190,7 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string, access importPrevie
 		// Absolute paths a render writes name the project, not the copy.
 		defer adapters.RenderInProject(access.shadow, project)()
 	}
-	ledger := readLedger(".")
+	ledger := readLedgerWithAccess(".", files)
 	// A real sync makes writes capture skips, such as moving a generated
 	// file at a legacy path to a backup. The emitter notes each one it
 	// would make.
@@ -239,7 +239,7 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string, access importPrevie
 		return err
 	}
 	held := holdsAnEdit(reports)
-	p.sync = syncPlanLines(withoutFilesIn(reports, shared.pendingLinkFolders(held)), sess.PlanEditBackup)
+	p.sync = syncPlanLinesWithAccess(withoutFilesIn(reports, shared.pendingLinkFolders(held)), sess.PlanEditBackup, files)
 	p.sync = append(p.sync, shared.planLinkChanges(ledger.state.Outputs, ledger.state, held)...)
 	for _, m := range side.Moves {
 		if m.Backup == "" {
@@ -250,7 +250,7 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string, access importPrevie
 		p.sync = append(p.sync, fmt.Sprintf("move %s to %s", from, filepath.Clean(m.Backup)))
 	}
 	for _, v := range side.ValueBackups {
-		_, name, _ := writtenFile(v.Path)
+		_, name, _ := writtenFile(v.Path, files)
 		path := filepath.FromSlash(name)
 		if v.Backup == "" {
 			p.sync = append(p.sync, fmt.Sprintf("replace the value you wrote in %s without a backup: %s.bak already exists", path, path))
@@ -552,6 +552,10 @@ func holdsAnEdit(reports []driftReport) func(folder string) bool {
 // saves first is followed by that copy's line, and one it leaves as it
 // is, since its backup holds an earlier edit, is listed as kept.
 func syncPlanLines(reports []driftReport, plan func(path, content string) (string, bool)) []string {
+	return syncPlanLinesWithAccess(reports, plan, projectfs.Access{})
+}
+
+func syncPlanLinesWithAccess(reports []driftReport, plan func(path, content string) (string, bool), access projectfs.Access) []string {
 	verbs := map[string]string{}
 	names := map[string]string{}
 	backups := map[string][]string{}
@@ -561,7 +565,7 @@ func syncPlanLines(reports []driftReport, plan func(path, content string) (strin
 	// file a write changes, named by a write that reaches it without a
 	// link of its own when there is one.
 	set := func(path, verb string) string {
-		key, name, linked := writtenFile(path)
+		key, name, linked := writtenFile(path, access)
 		if _, seen := verbs[key]; !seen {
 			verbs[key] = verb
 		}
@@ -633,11 +637,11 @@ func syncPlanLines(reports []driftReport, plan func(path, content string) (strin
 // through the link and leaves it as it is. Links are followed as the write
 // follows them, in the project, since the preview copy holds some links
 // differently. A file outside the project keeps path.
-func writtenFile(path string) (key, name string, linked bool) {
+func writtenFile(path string, access projectfs.Access) (key, name string, linked bool) {
 	name = filepath.ToSlash(filepath.Clean(path))
 	at, root := path, "."
-	if original, ok := projectfs.PreviewPath(path); ok {
-		if projectRoot, ok := projectfs.PreviewPath("."); ok {
+	if original, ok := access.PreviewPath(path); ok {
+		if projectRoot, ok := access.PreviewPath("."); ok {
 			at, root = original, projectRoot
 		}
 	}

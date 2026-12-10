@@ -80,41 +80,42 @@ func importFromKiro(root string, cfg *config.Config) error {
 }
 
 func importFromKiroWithAccess(root string, cfg *config.Config, files projectfs.Access) error {
+	im := importer{files: files}
 	src := cfg.Sources
-	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.MCPs, src.Commands); err != nil {
+	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.MCPs, src.Commands); err != nil {
 		return err
 	}
-	c, err := importKiroSteering(root, src)
+	c, err := im.importKiroSteering(root, src)
 	if err != nil {
 		return err
 	}
-	projectServers, err := readJSONMapAt(filepath.Join(root, kiroMCPFile), kiroMCPKey)
+	projectServers, err := im.readJSONMapAt(filepath.Join(root, kiroMCPFile), kiroMCPKey)
 	if err != nil {
 		return err
 	}
 	projectServers, oauthSkipped := withoutMCPOAuthCredentials(projectServers)
-	agents, err := importKiroAgents(root, importSourcePath(root, src.Agents), projectServers)
+	agents, err := im.importKiroAgents(root, importSourcePath(root, src.Agents), projectServers)
 	if err != nil {
 		return err
 	}
-	skills, err := importSkillFolders(root, filepath.Join(root, kiroSkillsDir), importSourcePath(root, src.Skills))
+	skills, err := im.importSkillFolders(root, filepath.Join(root, kiroSkillsDir), importSourcePath(root, src.Skills))
 	if err != nil {
 		return err
 	}
-	hooks, err := importKiroHooks(root, importSourcePath(root, src.Hooks))
+	hooks, err := im.importKiroHooks(root, importSourcePath(root, src.Hooks))
 	if err != nil {
 		return err
 	}
-	commands, err := importKiroCommands(root, importSourcePath(root, src.Commands), cfg)
+	commands, err := im.importKiroCommands(root, importSourcePath(root, src.Commands), cfg)
 	if err != nil {
 		return err
 	}
-	mcps, err := writeMCPYAMLs("kiro", projectServers, importSourcePath(root, src.MCPs))
+	mcps, err := im.writeMCPYAMLs("kiro", projectServers, importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}
 	reportMCPLiteralRefs(oauthSkipped)
-	ignores, err := importIgnoreFile(root, "kiro", src)
+	ignores, err := im.importIgnoreFile(root, "kiro", src)
 	if err != nil {
 		return err
 	}
@@ -125,7 +126,7 @@ func importFromKiroWithAccess(root string, cfg *config.Config, files projectfs.A
 	return nil
 }
 
-func importKiroCommands(root, dstDir string, cfg *config.Config) (int, error) {
+func (im importer) importKiroCommands(root, dstDir string, cfg *config.Config) (int, error) {
 	dir := kiroCommandsDir
 	for _, artifact := range adapters.NativeArtifactsFor("kiro", cfg) {
 		if artifact.Label == "Commands" {
@@ -147,7 +148,7 @@ func importKiroCommands(root, dstDir string, cfg *config.Config) (int, error) {
 			continue
 		}
 		path := filepath.Join(src, entry.Name())
-		data, err := readRegular(path)
+		data, err := im.readRegular(path)
 		if err != nil {
 			return count, fmt.Errorf("read %s: %w", path, err)
 		}
@@ -161,11 +162,11 @@ func importKiroCommands(root, dstDir string, cfg *config.Config) (int, error) {
 			body = "---\n" + textedit.YAMLFrontmatterLine("name", name) + "---\n" + body
 		}
 		dst := filepath.Join(dstDir, entry.Name())
-		if err := importMkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		if err := im.importMkdirAll(filepath.Dir(dst)); err != nil {
 			return count, fmt.Errorf("mkdir %s: %w", filepath.Dir(dst), err)
 		}
 		// A Kiro prompt is only a body, so it carries no spec key.
-		if err := importWriteMarkdownCarrying(dst, []byte(body), 0o644, importCarrying(nil)); err != nil {
+		if err := im.importWriteMarkdownCarrying(dst, []byte(body), 0o644, importCarrying(nil)); err != nil {
 			return count, fmt.Errorf("write %s: %w", dst, err)
 		}
 		count++
@@ -186,7 +187,7 @@ func importKiroCommands(root, dstDir string, cfg *config.Config) (int, error) {
 // wins and the rest are reported: top-level `.md`, top-level `.json`,
 // subfolder `.md`, then subfolder `.json`. A missing directory imports
 // nothing.
-func importKiroAgents(root, dstDir string, projectServers map[string]any) (int, error) {
+func (im importer) importKiroAgents(root, dstDir string, projectServers map[string]any) (int, error) {
 	src := filepath.Join(root, kiroAgentsDir)
 	if _, err := os.Stat(src); errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
@@ -212,13 +213,13 @@ func importKiroAgents(root, dstDir string, projectServers map[string]any) (int, 
 			}
 			continue
 		}
-		data, err := readRegular(f.path)
+		data, err := im.readRegular(f.path)
 		if err != nil {
 			return count, fmt.Errorf("read %s: %w", f.path, err)
 		}
 		generated := header.Has(string(data))
 		if f.json {
-			data, err = kiroJSONAgentToMarkdown(data, filepath.Dir(f.path), root)
+			data, err = im.kiroJSONAgentToMarkdown(data, filepath.Dir(f.path), root)
 			if err != nil {
 				importRunOutput().Keptf("note: skipped %s: %v\n", rel, err)
 				continue
@@ -228,14 +229,14 @@ func importKiroAgents(root, dstDir string, projectServers map[string]any) (int, 
 		shared := projectServers
 		// A spec that scopes its servers to Kiro keeps them as a map: a
 		// list of names there would bypass sync's server expansion.
-		if specScopesKiroServers(dst) {
+		if im.specScopesKiroServers(dst) {
 			shared = nil
 		}
 		translated, err := importKiroAgentDocument([]byte(header.Strip(string(data))), f.name, shared)
 		if err != nil {
 			return count, fmt.Errorf("translate %s: %w", f.path, err)
 		}
-		if err := importWriteSpecMarkdown(dst, translated, 0o644, kiroAgentFields); err != nil {
+		if err := im.importWriteSpecMarkdown(dst, translated, 0o644, kiroAgentFields); err != nil {
 			return count, fmt.Errorf("write %s: %w", dst, err)
 		}
 		imported[f.name] = winner{rel: rel, topMD: !f.json && !f.nested, generated: generated}
@@ -315,7 +316,7 @@ func kiroAgentFiles(dir string) ([]kiroAgentFile, error) {
 // frontmatter and `prompt` becomes the body. Keys keep their order.
 // `prompt` is a string, null (empty), or a `file://` URI read relative
 // to the profile's folder; the file must sit inside the project.
-func kiroJSONAgentToMarkdown(data []byte, dir, root string) ([]byte, error) {
+func (im importer) kiroJSONAgentToMarkdown(data []byte, dir, root string) ([]byte, error) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
 		if err == nil {
@@ -340,7 +341,7 @@ func kiroJSONAgentToMarkdown(data []byte, dir, root string) ([]byte, error) {
 			return nil, fmt.Errorf("invalid JSON: %w", err)
 		}
 		if key == "prompt" {
-			if prompt, err = kiroPromptText(value, dir, root); err != nil {
+			if prompt, err = im.kiroPromptText(value, dir, root); err != nil {
 				return nil, err
 			}
 			continue
@@ -396,7 +397,7 @@ func plainJSONNumbers(v any) any {
 	return v
 }
 
-func kiroPromptText(value any, dir, root string) (string, error) {
+func (im importer) kiroPromptText(value any, dir, root string) (string, error) {
 	switch p := value.(type) {
 	case nil:
 		return "", nil
@@ -417,11 +418,11 @@ func kiroPromptText(value any, dir, root string) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("prompt file %s is outside the project", uri)
 		}
-		inRoot, inPath := asInProject(absRoot, absPath)
+		inRoot, inPath := asInProject(absRoot, absPath, im.files)
 		if _, inside := filealias.PathBelow(resolveSymlinks(inRoot), resolveSymlinks(inPath)); !inside {
 			return "", fmt.Errorf("prompt file %s is outside the project", uri)
 		}
-		text, err := readRegular(absPath)
+		text, err := im.readRegular(absPath)
 		if err != nil {
 			return "", fmt.Errorf("prompt file %s cannot be read", uri)
 		}
@@ -472,7 +473,7 @@ func importKiroAgentDocument(data []byte, canonicalName string, projectServers m
 // importKiroSteering walks the flat `.kiro/steering/` directory and
 // reconstructs one spec per `*.md` steering file. A missing directory
 // imports nothing.
-func importKiroSteering(root string, src config.Sources) (rulesDirCounts, error) {
+func (im importer) importKiroSteering(root string, src config.Sources) (rulesDirCounts, error) {
 	var c rulesDirCounts
 	dir := filepath.Join(root, kiroSteeringDir)
 	entries, err := os.ReadDir(dir)
@@ -486,7 +487,7 @@ func importKiroSteering(root string, src config.Sources) (rulesDirCounts, error)
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".md") {
 			continue
 		}
-		if err := importKiroSteeringFile(root, filepath.Join(dir, e.Name()), e.Name(), src, &c); err != nil {
+		if err := im.importKiroSteeringFile(root, filepath.Join(dir, e.Name()), e.Name(), src, &c); err != nil {
 			return c, err
 		}
 	}
@@ -500,8 +501,8 @@ func importKiroSteering(root string, src config.Sources) (rulesDirCounts, error)
 // adapter no longer writes (see importFromKiro); the native
 // `.kiro/agents/` and `.kiro/skills/` trees import separately and win
 // on a name collision.
-func importKiroSteeringFile(root, path, filename string, src config.Sources, c *rulesDirCounts) error {
-	data, err := readRegular(path)
+func (im importer) importKiroSteeringFile(root, path, filename string, src config.Sources, c *rulesDirCounts) error {
+	data, err := im.readRegular(path)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", path, err)
 	}
@@ -510,17 +511,17 @@ func importKiroSteeringFile(root, path, filename string, src config.Sources, c *
 	switch kind {
 	case "agents":
 		out := filepath.Join(importSourcePath(root, src.Agents), name+".md")
-		if err := writeAgentMD(out, name, "", body); err != nil {
+		if err := im.writeAgentMD(out, name, "", body); err != nil {
 			return err
 		}
 		c.agents++
 	case "skills":
 		out := filepath.Join(importSourcePath(root, src.Skills), name, "SKILL.md")
-		if err := importMkdirAll(filepath.Dir(out), 0o755); err != nil {
+		if err := im.importMkdirAll(filepath.Dir(out)); err != nil {
 			return fmt.Errorf("mkdir %s: %w", filepath.Dir(out), err)
 		}
 		desc, _ := meta["description"].(string)
-		if err := writeAgentMD(out, name, desc, body); err != nil {
+		if err := im.writeAgentMD(out, name, desc, body); err != nil {
 			return err
 		}
 		c.skills++
@@ -540,7 +541,7 @@ func importKiroSteeringFile(root, path, filename string, src config.Sources, c *
 		}
 		// A list fileMatchPattern reads back as the comma form sync splits.
 		globs := spec.JoinGlobs(meta["fileMatchPattern"])
-		if err := writeRuleWithGlobs(out, name, globs, body); err != nil {
+		if err := im.writeRuleWithGlobs(out, name, globs, body); err != nil {
 			return err
 		}
 		c.rules++
@@ -552,7 +553,7 @@ func importKiroSteeringFile(root, path, filename string, src config.Sources, c *
 // `globs:` frontmatter followed by body. Mirrors writeRule but carries
 // the glob a kiro `fileMatchPattern` reconstructs, encoded YAML-safely so
 // a leading-`*` glob is quoted rather than read back as an alias.
-func writeRuleWithGlobs(path, name, globs, body string) error {
+func (im importer) writeRuleWithGlobs(path, name, globs, body string) error {
 	var sb strings.Builder
 	sb.WriteString("---\nname: " + name + "\n")
 	if globs != "" {
@@ -561,7 +562,7 @@ func writeRuleWithGlobs(path, name, globs, body string) error {
 	sb.WriteString("---\n\n")
 	sb.WriteString(strings.TrimRight(body, "\n"))
 	sb.WriteString("\n")
-	if err := importWriteFile(path, []byte(sb.String()), 0o644); err != nil {
+	if err := im.importWriteFile(path, []byte(sb.String()), 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil

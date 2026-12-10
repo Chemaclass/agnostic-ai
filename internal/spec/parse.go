@@ -51,7 +51,11 @@ func ParseYAMLBytes(kind Kind, data []byte) (Entry, error) {
 }
 
 func parseMarkdown(path string) (Entry, error) {
-	data, err := ReadFile(path)
+	return parseMarkdownWithAccess(path, projectfs.Access{})
+}
+
+func parseMarkdownWithAccess(path string, files projectfs.Access) (Entry, error) {
+	data, err := readFile(path, files)
 	if err != nil {
 		return Entry{}, fmt.Errorf("read: %w", err)
 	}
@@ -78,7 +82,11 @@ func parseMarkdown(path string) (Entry, error) {
 }
 
 func parseYAML(path string) (Entry, error) {
-	data, err := ReadFile(path)
+	return parseYAMLWithAccess(path, projectfs.Access{})
+}
+
+func parseYAMLWithAccess(path string, files projectfs.Access) (Entry, error) {
+	data, err := readFile(path, files)
 	if err != nil {
 		return Entry{}, fmt.Errorf("read: %w", err)
 	}
@@ -431,5 +439,9 @@ const MaxFileBytes = projectfs.MaxFileBytes
 // here, so a pipe is refused instead of waited on, and a huge file is
 // refused instead of held in memory.
 func ReadFile(path string) ([]byte, error) {
-	return projectfs.ReadRegularFile(path, MaxFileBytes)
+	return readFile(path, projectfs.Access{})
+}
+
+func readFile(path string, files projectfs.Access) ([]byte, error) {
+	return files.ReadRegularFile(path, MaxFileBytes)
 }

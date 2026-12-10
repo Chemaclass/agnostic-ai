@@ -10,7 +10,11 @@ import (
 )
 
 func grokHookEnvironment(path string) (map[string]any, error) {
-	data, err := readRegular(path)
+	return importer{}.grokHookEnvironment(path)
+}
+
+func (im importer) grokHookEnvironment(path string) (map[string]any, error) {
+	data, err := im.readRegular(path)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
@@ -45,12 +49,16 @@ func grokHookEntries(hooks map[string]any) map[string]any {
 	return probe
 }
 func validateUserGrokImport(home string, targets []string) error {
+	return importer{}.validateUserGrokImport(home, targets)
+}
+
+func (im importer) validateUserGrokImport(home string, targets []string) error {
 	for _, target := range targets {
 		if target != "grok" {
 			continue
 		}
 		g := userTargets[target]
-		servers, err := readGrokConfig(g.mcpPath(home))
+		servers, err := im.readGrokConfig(g.mcpPath(home))
 		if err != nil {
 			return err
 		}

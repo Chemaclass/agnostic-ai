@@ -239,7 +239,7 @@ func rollbackSessions(sessions []*adapters.Session) error {
 // sweep keeps every orphan its unchanged ledger still names, and the
 // ignores that list them.
 func undoSweep(sess *adapters.Session, prior []priorFile, err error) error {
-	if rbErr := errors.Join(sess.Rollback(), restoreFiles(prior)); rbErr != nil {
+	if rbErr := errors.Join(sess.Rollback(), restoreFilesWithAccess(prior, sess.ProjectFileAccess())); rbErr != nil {
 		fmt.Fprintf(os.Stderr, "! rollback: %v\n", rbErr)
 	}
 	return err

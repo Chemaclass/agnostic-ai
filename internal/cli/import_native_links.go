@@ -452,7 +452,7 @@ func refuseTrackedOutsideLink(project, name, link, real string, access projectfs
 // Code falls back to. The folder holding the file counts at its target,
 // so a file in a tool folder linked from elsewhere still reads. In a
 // preview the check runs on the file in the project first, under the
-// name the run gives it (see projectfs.CheckLinksInOriginals).
+// name the run gives it (see projectfs.Access.WithPreviewCopies).
 func checkImportEntryReadWithAccess(root, file string, access projectfs.Access) error {
 	roots := []string{root}
 	if dir, err := filepath.EvalSymlinks(filepath.Dir(file)); err == nil {

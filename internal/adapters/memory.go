@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
+	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
@@ -152,6 +153,10 @@ func MemoryFactFiles(dir string) ([]string, error) { return emit.MemoryFactFiles
 // (re-exported from the emit layer).
 func ExcludeFromGit(pattern string) error { return emit.ExcludeFromGit(pattern) }
 
+func ExcludeFromGitWithWriter(pattern string, writer atomicfile.Writer) error {
+	return emit.ExcludeFromGitWithWriter(pattern, writer)
+}
+
 // GitExcludePath finds the info/exclude file ExcludeFromGit writes
 // (re-exported from the emit layer).
 func GitExcludePath() (string, bool) { return emit.GitExcludePath() }
@@ -214,8 +219,16 @@ func SkipsWriteOutside(path string) bool { return emit.SkipsWriteOutside(path) }
 // RefuseWriteOutsideCopy re-exports emit.RefuseWriteOutsideCopy.
 func RefuseWriteOutsideCopy(path string) error { return emit.RefuseWriteOutsideCopy(path) }
 
+func RefuseWriteOutsideCopyWithWriter(path string, writer atomicfile.Writer) error {
+	return emit.RefuseWriteOutsideCopyWithWriter(path, writer)
+}
+
 // RefuseRemoveOutsideCopy re-exports emit.RefuseRemoveOutsideCopy.
 func RefuseRemoveOutsideCopy(path string) error { return emit.RefuseRemoveOutsideCopy(path) }
+
+func RefuseRemoveOutsideCopyWithWriter(path string, writer atomicfile.Writer) error {
+	return emit.RefuseRemoveOutsideCopyWithWriter(path, writer)
+}
 
 // SkippedWrite re-exports emit.SkippedWrite.
 type SkippedWrite = emit.SkippedWrite

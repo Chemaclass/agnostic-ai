@@ -17,7 +17,6 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
-	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/companionapp"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
@@ -196,6 +195,7 @@ func knownTools(args []string) ([]string, error) {
 // already have. An existing one imports each added tool's own config
 // before the sync would write over it.
 func useTools(cmd *cobra.Command, tools []string, access importPreviewAccess) (added, imported []string, err error) {
+	im := importer{files: access.planned}
 	path, _, err := config.ResolveConfigPath(".")
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) && errs.CodeOf(err) != errs.CodeConfigMissing {
@@ -207,7 +207,7 @@ func useTools(cmd *cobra.Command, tools []string, access importPreviewAccess) (a
 		imported, err = startProject(cmd, tools, access)
 		return tools, imported, err
 	}
-	if err := readLedger(".").refuseNewer(); err != nil {
+	if err := readLedgerWithAccess(".", access.planned).refuseNewer(); err != nil {
 		return nil, nil, err
 	}
 	cfg, _, err := config.LoadWithAccess(".", access.planned)
@@ -220,7 +220,7 @@ func useTools(cmd *cobra.Command, tools []string, access importPreviewAccess) (a
 		}
 	}
 	// Tools an interrupted run added before importing them count as new.
-	pending := readStateFile(".").PendingImports
+	pending := readStateFileWithAccess(".", access.planned).PendingImports
 	importing := slices.Clone(added)
 	for _, t := range pending {
 		if slices.Contains(cfg.Targets, t) && !slices.Contains(importing, t) {
@@ -235,13 +235,13 @@ func useTools(cmd *cobra.Command, tools []string, access importPreviewAccess) (a
 		} else if sets {
 			return nil, nil, fmt.Errorf("%s sets targets, which win over %s; add %s there", config.LocalOverrideFileName, filepath.Base(path), strings.Join(added, ", "))
 		}
-		if err := refuseUnmanagedImport(cfg, added, false); err != nil {
+		if err := refuseUnmanagedImport(cfg, added, false, access.planned); err != nil {
 			return nil, nil, err
 		}
 		if err := refuseImportLinksFirst(cfg, append(slices.Clone(cfg.Targets), added...), importing, access.planned); err != nil {
 			return nil, nil, err
 		}
-		if err := setPendingImports(importing); err != nil {
+		if err := setPendingImports(importing, access.planned); err != nil {
 			return nil, nil, err
 		}
 		if err := config.PersistTargetsWithAccess(".", append(slices.Clone(cfg.Targets), added...), access.planned); err != nil {
@@ -257,7 +257,7 @@ func useTools(cmd *cobra.Command, tools []string, access importPreviewAccess) (a
 	// is imported too.
 	var sources []string
 	for _, t := range cfg.Targets {
-		if slices.Contains(importing, t) && hasOwnConfig(cfg, t) || uncapturedInstructionsWithAccess(cfg, t, access.planned) {
+		if slices.Contains(importing, t) && im.hasOwnConfig(cfg, t) || uncapturedInstructionsWithAccess(cfg, t, access.planned) {
 			sources = append(sources, t)
 		}
 	}
@@ -273,7 +273,7 @@ func useTools(cmd *cobra.Command, tools []string, access importPreviewAccess) (a
 	if len(stays) > 0 {
 		outputFor(cmd).Summaryf("→ added %s to targets in %s\n", strings.Join(stays, ", "), filepath.Base(path))
 	}
-	if perr := setPendingImports(stillConfiguredWithAccess(failedNew, access.planned)); perr != nil {
+	if perr := setPendingImports(stillConfiguredWithAccess(failedNew, access.planned), access.planned); perr != nil {
 		return nil, nil, errors.Join(err, perr)
 	}
 	if err != nil {
@@ -286,8 +286,9 @@ func useTools(cmd *cobra.Command, tools []string, access importPreviewAccess) (a
 // changes the project, when the run imports one of targets, picked as
 // useTools picks them. A run that imports nothing reads no tool file.
 func refuseImportLinksFirst(cfg *config.Config, targets, importing []string, files projectfs.Access) error {
+	im := importer{files: files}
 	if !slices.ContainsFunc(targets, func(t string) bool {
-		return slices.Contains(importSourceNames, t) && (slices.Contains(importing, t) && hasOwnConfig(cfg, t) || uncapturedInstructionsWithAccess(cfg, t, files))
+		return slices.Contains(importSourceNames, t) && (slices.Contains(importing, t) && im.hasOwnConfig(cfg, t) || uncapturedInstructionsWithAccess(cfg, t, files))
 	}) {
 		return nil
 	}
@@ -317,7 +318,7 @@ func uncapturedInstructionsWithAccess(cfg *config.Config, target string, files p
 	}
 	// A preview copy holds a link into .git as a link to nothing, so the
 	// project's file answers.
-	if original, ok := projectfs.PreviewOriginal(path); ok {
+	if original, ok := files.PreviewOriginal(path); ok {
 		path = original
 	}
 	uncaptured, err := handWrittenUncapturedWithAccess(path, held, files)
@@ -330,8 +331,8 @@ func uncapturedInstructionsWithAccess(cfg *config.Config, target string, files p
 // the sync write over the tool's other files.
 // A new project has no config for `import` to run against yet, so its
 // remedy starts with `init`.
-func refuseUnmanagedImport(cfg *config.Config, added []string, newProject bool) error {
-	detected := detectExistingTargets(".")
+func refuseUnmanagedImport(cfg *config.Config, added []string, newProject bool, files projectfs.Access) error {
+	detected := detectExistingTargetsWithAccess(".", files)
 	first := ""
 	if newProject {
 		first = "run agnostic-ai init, then "
@@ -351,7 +352,7 @@ func refuseUnmanagedImport(cfg *config.Config, added []string, newProject bool) 
 func localSetsTargets(files projectfs.Access) (bool, error) {
 	// The loader's read, on the loader's terms, so a pipe is refused in
 	// its words, not waited on.
-	if !config.PersonalConfigPresent(config.LocalOverrideFileName) {
+	if !config.PersonalConfigPresentWithAccess(config.LocalOverrideFileName, files) {
 		return false, nil
 	}
 	data, err := config.ReadConfigFileWithAccess(".", config.LocalOverrideFileName, files)
@@ -435,6 +436,7 @@ func enclosingProject(dir string) (string, bool) {
 // tools, then imports everything the project already has. It returns
 // the tools it imported.
 func startProject(cmd *cobra.Command, tools []string, access importPreviewAccess) (imported []string, err error) {
+	im := importer{files: access.planned}
 	if sets, err := localSetsTargets(access.planned); err != nil {
 		return nil, err
 	} else if sets {
@@ -445,11 +447,11 @@ func startProject(cmd *cobra.Command, tools []string, access importPreviewAccess
 	if _, serr := os.Stat(stateFilePath(".")); errors.Is(serr, os.ErrNotExist) {
 		defer func() {
 			if _, cerr := os.Stat(config.ConfigFileName); err != nil && errors.Is(cerr, os.ErrNotExist) {
-				_ = atomicfile.Remove(stateFilePath("."))
+				_ = access.planned.Writer.Remove(stateFilePath("."))
 			}
 		}()
 	}
-	detected := detectExistingTargets(".")
+	detected := detectExistingTargetsWithAccess(".", access.planned)
 	targets := slices.Clone(detected)
 	for _, t := range tools {
 		if !slices.Contains(targets, t) {
@@ -464,6 +466,7 @@ func startProject(cmd *cobra.Command, tools []string, access importPreviewAccess
 		return nil, err
 	}
 	opts := scaffoldOptions{
+		Files:            access.planned,
 		Root:             ".",
 		Base:             defaultBaseDir,
 		Targets:          targets,
@@ -479,10 +482,10 @@ func startProject(cmd *cobra.Command, tools []string, access importPreviewAccess
 	}
 	// agnostic-ai.local.yaml can list an instructions file as unmanaged
 	// before the project exists.
-	if err := refuseUnmanagedImport(plannedCfg, targets, true); err != nil {
+	if err := refuseUnmanagedImport(plannedCfg, targets, true, access.planned); err != nil {
 		return nil, err
 	}
-	if err := setPendingImports(targets); err != nil {
+	if err := setPendingImports(targets, access.planned); err != nil {
 		return nil, err
 	}
 	if err := scaffoldSilently(opts); err != nil {
@@ -501,7 +504,7 @@ func startProject(cmd *cobra.Command, tools []string, access importPreviewAccess
 	}
 	var sources []string
 	for _, t := range targets {
-		if hasOwnConfig(cfg, t) {
+		if im.hasOwnConfig(cfg, t) {
 			sources = append(sources, t)
 		}
 	}
@@ -509,7 +512,7 @@ func startProject(cmd *cobra.Command, tools []string, access importPreviewAccess
 	if err != nil {
 		err = leaveOut(cfg, failed, err, access.planned)
 	}
-	if perr := setPendingImports(stillConfiguredWithAccess(failed, access.planned)); perr != nil {
+	if perr := setPendingImports(stillConfiguredWithAccess(failed, access.planned), access.planned); perr != nil {
 		return nil, errors.Join(err, perr)
 	}
 	if err != nil {
@@ -531,7 +534,7 @@ func leaveOut(cfg *config.Config, failed []string, err error, files projectfs.Ac
 		return slices.Contains(failed, t)
 	})
 	if len(kept) == 0 {
-		if rerr := atomicfile.Remove(config.ConfigFileName); rerr != nil {
+		if rerr := files.Writer.Remove(config.ConfigFileName); rerr != nil {
 			return errors.Join(err, rerr)
 		}
 		return &useRollbackNote{err: err, note: fmt.Sprintf("removed %s; fix this and run agnostic-ai use again", config.ConfigFileName)}
@@ -569,19 +572,23 @@ func intersect(a, b []string) []string {
 // its instructions file written by hand. A tool whose instructions file
 // is in sync.unmanaged has none.
 func hasOwnConfig(cfg *config.Config, target string) bool {
+	return importer{}.hasOwnConfig(cfg, target)
+}
+
+func (im importer) hasOwnConfig(cfg *config.Config, target string) bool {
 	path := adapters.EntryPointPath(cfg, target)
 	// The importer reads the instructions file even when unmanaged, so a
 	// tool whose file stays its own is not imported at all.
 	if path != "" && cfg.IsUnmanaged(path) {
 		return false
 	}
-	if slices.Contains(detectExistingTargets("."), target) {
+	if slices.Contains(detectExistingTargetsWithAccess(".", im.files), target) {
 		return true
 	}
 	if path == "" {
 		return false
 	}
-	data, err := readBounded(path)
+	data, err := im.readBounded(path)
 	if _, big := errors.AsType[*projectfs.FileTooLargeError](err); big {
 		return true
 	}
@@ -867,10 +874,10 @@ func markTargetsListed(before []string) error {
 
 // setPendingImports records the tools whose import has not finished in
 // the state file, which keeps every other field.
-func setPendingImports(tools []string) error {
+func setPendingImports(tools []string, access projectfs.Access) error {
 	// Writing over a ledger that does not parse would lose it, and the
 	// marker this writes is what keeps a sync off unimported config.
-	state, err := readStateFileStrict(".")
+	state, err := readStateFileStrictWithAccess(".", access)
 	if newer := new(newerLedgerError); errors.As(err, &newer) {
 		return err
 	}
@@ -881,19 +888,23 @@ func setPendingImports(tools []string) error {
 		return nil
 	}
 	state.PendingImports = tools
-	return replaceStateFile(".", state)
+	return replaceStateFileWithAccess(".", state, access)
 }
 
 // replaceStateFile writes state as the state file under root whole.
 func replaceStateFile(root string, state syncStateFile) error {
+	return replaceStateFileWithAccess(root, state, projectfs.Access{})
+}
+
+func replaceStateFileWithAccess(root string, state syncStateFile, access projectfs.Access) error {
 	p := stateFilePath(root)
-	if err := projectfs.CheckBookkeepingPath(root, p); err != nil {
+	if err := access.CheckBookkeepingPath(root, p); err != nil {
 		return err
 	}
-	if err := adapters.RefuseWriteOutsideCopy(p); err != nil {
+	if err := adapters.RefuseWriteOutsideCopyWithWriter(p, access.Writer); err != nil {
 		return err
 	}
-	if err := atomicfile.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+	if err := access.Writer.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return fmt.Errorf("%s: %w", filepath.Dir(p), err)
 	}
 	data, err := json.Marshal(state)
@@ -902,7 +913,7 @@ func replaceStateFile(root string, state syncStateFile) error {
 	}
 	// A rename replaces the file whole, so a stop mid-write never leaves
 	// a state that reads as nothing pending.
-	if err := atomicfile.Replace(p, data, 0o644); err != nil {
+	if err := access.Writer.Replace(p, data, 0o644); err != nil {
 		return fmt.Errorf("replace %w", err)
 	}
 	return nil

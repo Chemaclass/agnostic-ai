@@ -16,14 +16,15 @@ func importFromAider(root string, src config.Sources) error {
 }
 
 func importFromAiderWithAccess(root string, src config.Sources, files projectfs.Access) error {
-	if err := mkdirAllSources(root, src.Rules); err != nil {
+	im := importer{files: files}
+	if err := im.mkdirAllSources(root, src.Rules); err != nil {
 		return err
 	}
 	n, err := sliceMirroredMainFileWithAccess(root, aiderMainFile, importSourcePath(root, src.Rules), files)
 	if err != nil {
 		return err
 	}
-	ignores, err := importIgnoreFile(root, "aider", src)
+	ignores, err := im.importIgnoreFile(root, "aider", src)
 	if err != nil {
 		return err
 	}

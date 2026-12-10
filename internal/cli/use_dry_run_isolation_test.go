@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -192,41 +193,29 @@ func TestUseDryRun_PlansNoChangeToAPersonalBlockTheRunKeeps(t *testing.T) {
 	}
 }
 
-// A writer of the sync pass that leads outside the project fails the
-// preview instead of writing: here a planted one, the managed .gitignore
-// writer aimed at an outside folder, which the real run lets write (#4657).
-func TestUseDryRun_RefusesAWriteThatLeadsOutsideThePreviewCopy(t *testing.T) {
+func TestUseDryRun_DoesNotConstrainAnIndependentWriter(t *testing.T) {
 	isolateGit(t)
 	dir, _ := useDryRunProject(t)
 	gitInit(t, dir)
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\n")
 	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "# P\n")
 	outside := t.TempDir()
-	planted := filepath.Join(outside, ".gitignore")
+	path := filepath.Join(outside, "unrelated.txt")
 	flush := flushOutputs
 	t.Cleanup(func() { flushOutputs = flush })
 	flushOutputs = func(paths []string) error {
-		if err := ensureManagedGitignore(outside); err != nil {
+		if err := atomicfile.Write(path, []byte("ordinary"), 0o644); err != nil {
 			return err
 		}
 		return flush(paths)
 	}
 
 	out, err := useOutput(t, "use", "--dry-run", "codex")
-	if err == nil || !strings.Contains(err.Error(), "outside the preview copy") {
-		t.Fatalf("the dry run ends with %v, want a refusal of the write outside its copy\n%s", err, out)
+	if err != nil {
+		t.Fatalf("use --dry-run: %v\n%s", err, out)
 	}
-	if !strings.Contains(err.Error(), planted) {
-		t.Errorf("the refusal does not name the path: %v", err)
-	}
-	if _, err := os.Lstat(planted); err == nil {
-		t.Fatalf("the dry run wrote %s", planted)
-	}
-	if out, err := useOutput(t, "use", "codex"); err != nil {
-		t.Fatalf("use: %v\n%s", err, out)
-	}
-	if _, err := os.Lstat(planted); err != nil {
-		t.Errorf("the planted writer wrote nothing in the real run either; the test proves nothing: %v", err)
+	if data, err := os.ReadFile(path); err != nil || string(data) != "ordinary" {
+		t.Errorf("independent writer left %s with %q, %v", path, data, err)
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -130,9 +131,9 @@ func TestStatus_ReadsTheStateFileOnce(t *testing.T) {
 	staleSharedInstructionsProject(t)
 	reads := 0
 	read := readStateBytes
-	readStateBytes = func(path string) ([]byte, error) {
+	readStateBytes = func(path string, files projectfs.Access) ([]byte, error) {
 		reads++
-		return read(path)
+		return read(path, files)
 	}
 	t.Cleanup(func() { readStateBytes = read })
 

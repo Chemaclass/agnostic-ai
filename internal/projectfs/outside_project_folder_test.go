@@ -285,9 +285,9 @@ func TestCheckInsideRepository_RefusesAFolderAPreviewPlansOutsideTheProject(t *t
 	testutil.SymlinkOrSkip(t, specs, filepath.Join(project, SourceBaseDir))
 	copied := realTempDir(t)
 	testutil.WriteFile(t, filepath.Join(copied, SourceBaseDir, "rules", "r.md"), "R.\n")
-	defer CheckLinksInOriginals(map[string]string{copied: project})()
+	access := (Access{}).WithPreviewCopies(map[string]string{copied: project})
 
-	err := CheckInsideRepository(copied, filepath.Join(copied, SourceBaseDir, "rules"))
+	err := access.CheckInsideRepository(copied, filepath.Join(copied, SourceBaseDir, "rules"))
 	if err == nil || !strings.Contains(err.Error(), "does not track") {
 		t.Fatalf("want the planned folder refused as untracked, got %v", err)
 	}

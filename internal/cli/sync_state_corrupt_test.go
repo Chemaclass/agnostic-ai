@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -66,7 +67,7 @@ func TestSyncCheck_ReportsATruncatedLedger(t *testing.T) {
 func TestStateFileWriters_ReplaceTheLedgerWhole(t *testing.T) {
 	writers := map[string]func() error{
 		"writeStateFile": func() error {
-			return writeStateFile(".", 1, "", "", syncLedger{outputs: []string{"CLAUDE.md"}})
+			return writeStateFile(".", 1, syncLedger{outputs: []string{"CLAUDE.md"}})
 		},
 		"recordOutputSums": func() error {
 			return recordOutputSums(".", map[string]string{"CLAUDE.md": "sum"})
@@ -176,4 +177,8 @@ func TestSyncCheckAgainst_WarnsAboutATruncatedLedger(t *testing.T) {
 	if !strings.Contains(out, "does not parse") {
 		t.Errorf("check against HEAD did not warn about the truncated ledger:\n%s", out)
 	}
+}
+
+func writeStateFile(projectRoot string, filesChanged int, ledger syncLedger) error {
+	return writeStateFileWithAccess(projectRoot, filesChanged, "", "", ledger, projectfs.Access{})
 }

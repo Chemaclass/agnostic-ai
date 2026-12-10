@@ -117,6 +117,7 @@ func sliceMainFileByH2(root, srcName, dstDir string) (int, error) {
 }
 
 func sliceMainFileByH2WithAccess(root, srcName, dstDir string, files projectfs.Access) (int, error) {
+	im := importer{files: files}
 	src := filepath.Join(root, srcName)
 	data, err := readEntryFileWithAccess(root, src, files)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -145,7 +146,7 @@ func sliceMainFileByH2WithAccess(root, srcName, dstDir string, files projectfs.A
 		}
 		name := projectSlug(root)
 		path := filepath.Join(dstDir, name+".md")
-		if err := writeRule(path, name, flat); err != nil {
+		if err := im.writeRule(path, name, flat); err != nil {
 			return 0, err
 		}
 		return 1, nil
@@ -159,7 +160,7 @@ func sliceMainFileByH2WithAccess(root, srcName, dstDir string, files projectfs.A
 	if preamble != "" {
 		slug := preambleSlug(preamble, used)
 		path := filepath.Join(dstDir, slug+".md")
-		if err := writeRule(path, slug, preamble); err != nil {
+		if err := im.writeRule(path, slug, preamble); err != nil {
 			return 0, err
 		}
 		count++
@@ -170,7 +171,7 @@ func sliceMainFileByH2WithAccess(root, srcName, dstDir string, files projectfs.A
 			if ok {
 				for _, c := range children {
 					path := filepath.Join(dstDir, c.slug+".md")
-					if err := writeRuleMeta(path, c.slug, c.description, c.globs, c.body); err != nil {
+					if err := im.writeRuleMeta(path, c.slug, c.description, c.globs, c.body); err != nil {
 						return count, err
 					}
 					count++
@@ -181,7 +182,7 @@ func sliceMainFileByH2WithAccess(root, srcName, dstDir string, files projectfs.A
 		body, shift, globs := splitSectionSource(s.body)
 		body = markdown.ShiftHeadings(strings.TrimSpace(body), -shift)
 		path := filepath.Join(dstDir, s.slug+".md")
-		if err := writeRuleMeta(path, s.slug, "", globs, body); err != nil {
+		if err := im.writeRuleMeta(path, s.slug, "", globs, body); err != nil {
 			return count, err
 		}
 		count++
@@ -361,6 +362,10 @@ func sectionBodyEnd(lines []string, i int) int {
 // writeAgentMD writes an agent spec to path with a name + optional
 // description frontmatter, followed by body.
 func writeAgentMD(path, name, description, body string) error {
+	return importer{}.writeAgentMD(path, name, description, body)
+}
+
+func (im importer) writeAgentMD(path, name, description, body string) error {
 	var sb strings.Builder
 	sb.WriteString("---\nname: " + name + "\n")
 	if description != "" {
@@ -369,7 +374,7 @@ func writeAgentMD(path, name, description, body string) error {
 	sb.WriteString("---\n\n")
 	sb.WriteString(strings.TrimRight(body, "\n"))
 	sb.WriteString("\n")
-	if err := importWriteSpecMarkdown(path, []byte(sb.String()), 0o644, slicedAgentFields); err != nil {
+	if err := im.importWriteSpecMarkdown(path, []byte(sb.String()), 0o644, slicedAgentFields); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil

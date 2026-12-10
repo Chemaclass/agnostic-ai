@@ -36,7 +36,11 @@ var kiloToolToPortable = map[string]string{
 // (kilo.ai/docs/getting-started/settings/auto-approving-actions), so a
 // team that wrote one before adopting agnostic-ai keeps it (#890).
 func importKiloPermissions(root, dstDir string) (int, error) {
-	return importPermissionMap(filepath.Join(root, "kilo.jsonc"), kiloToolToPortable, portableKiloRule, "permissions-kilo", dstDir)
+	return importer{}.importKiloPermissions(root, dstDir)
+}
+
+func (im importer) importKiloPermissions(root, dstDir string) (int, error) {
+	return im.importPermissionMap(filepath.Join(root, "kilo.jsonc"), kiloToolToPortable, portableKiloRule, "permissions-kilo", dstDir)
 }
 
 // importPermissionMap reads the `permission` map of the JSON or JSONC
@@ -44,10 +48,10 @@ func importKiloPermissions(root, dstDir string) (int, error) {
 // that name a portable list, spells each pattern with rule, and writes
 // the lists as the Settings spec specName. A missing file writes
 // nothing.
-func importPermissionMap(src string, toolToPortable map[string]string, rule func(scope, pattern string) string, specName, dstDir string) (int, error) {
-	doc, found, err := readNativeJSON[struct {
+func (im importer) importPermissionMap(src string, toolToPortable map[string]string, rule func(scope, pattern string) string, specName, dstDir string) (int, error) {
+	doc, found, err := readNativeJSONWithImporter[struct {
 		Permission map[string]json.RawMessage `json:"permission"`
-	}](src, true)
+	}](im, src, true)
 	if err != nil || !found {
 		return 0, err
 	}
@@ -67,7 +71,7 @@ func importPermissionMap(src string, toolToPortable map[string]string, rule func
 	for list := range lists {
 		slices.Sort(lists[list])
 	}
-	return writePermissionsSpec(dstDir, specName, lists)
+	return im.writePermissionsSpec(dstDir, specName, lists)
 }
 
 // permissionToolRules normalizes one tool's value into pattern-to-action

@@ -213,14 +213,14 @@ func TestImportWriteFile_SkipsPathsOutsideSandbox(t *testing.T) {
 	t.Cleanup(func() { importSandbox = "" })
 
 	for _, p := range []string{outside, filepath.Join("..", "escape.md")} {
-		if err := importWriteFile(p, []byte("x"), 0o644); err != nil {
+		if err := importWriteFile(p, []byte("x")); err != nil {
 			t.Fatalf("write %s: %v", p, err)
 		}
 		if _, err := os.Stat(p); !os.IsNotExist(err) {
 			t.Errorf("%s reached disk outside the sandbox: %v", p, err)
 		}
 	}
-	if err := importWriteFile("inside.md", []byte("x"), 0o644); err != nil {
+	if err := importWriteFile("inside.md", []byte("x")); err != nil {
 		t.Fatalf("write inside: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(sandbox, "inside.md")); err != nil {

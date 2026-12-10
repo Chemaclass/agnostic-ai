@@ -7,7 +7,39 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
+
+func TestTransaction_RollbackKeepsEachWriterBoundary(t *testing.T) {
+	t.Parallel()
+	var sessions [2]*Session
+	var paths [2]string
+	for i := range sessions {
+		root := t.TempDir()
+		sess := NewSession()
+		sess.SetProjectFileAccess(projectfs.Access{Writer: atomicfile.NewWriter(root)})
+		sess.StartTransaction()
+		paths[i] = filepath.Join(root, "AGENTS.md")
+		if err := sess.WriteFile(paths[i], "sample\n", false); err != nil {
+			t.Fatal(err)
+		}
+		sessions[i] = sess
+	}
+	if err := sessions[0].Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(paths[0]); !os.IsNotExist(err) {
+		t.Errorf("first write still present after rollback: %v", err)
+	}
+	if content, err := os.ReadFile(paths[1]); err != nil || string(content) != "sample\n" {
+		t.Errorf("second write = %q, %v, want the sample", content, err)
+	}
+	if err := sessions[1].Rollback(); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestTransaction_RollbackRestoresOverwrittenFile(t *testing.T) {
 	t.Parallel()

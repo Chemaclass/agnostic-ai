@@ -106,11 +106,15 @@ func splitLines(s string) []string {
 // frontmatter and body are byte-identical, or when either file lacks
 // frontmatter.
 func mergeSkillBodies(claudePath, codexPath string) error {
-	claudeData, err := readRegular(claudePath)
+	return importer{}.mergeSkillBodies(claudePath, codexPath)
+}
+
+func (im importer) mergeSkillBodies(claudePath, codexPath string) error {
+	claudeData, err := im.readRegular(claudePath)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", claudePath, err)
 	}
-	codexData, err := readRegular(codexPath)
+	codexData, err := im.readRegular(codexPath)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", codexPath, err)
 	}
@@ -147,7 +151,7 @@ func mergeSkillBodies(claudePath, codexPath string) error {
 		body := fenceDivergent(claudeComparable, codexComparable, "claude", "codex")
 		out = rewriteCodexMergeBody(out, claudeBody, body)
 	}
-	return importWriteFile(claudePath, out, 0o644)
+	return im.importWriteFile(claudePath, out, 0o644)
 }
 
 // mergeSkillFrontmatter parses the claude + codex frontmatters and, for

@@ -1097,11 +1097,11 @@ func TestGuardedImport_InterruptDuringVerificationRestoresWrites(t *testing.T) {
 	if os.Getenv("AGNOSTIC_AI_TEST_IMPORT_SIGNAL") == "1" {
 		err := runGuardedImport(false, importOverwriteRemedy, func() error {
 			importRecording.beginSource("claude")
-			if err := importWriteFile(".agnostic-ai/rules/keep.md", []byte("Native\n"), 0o644); err != nil {
+			if err := importWriteFile(".agnostic-ai/rules/keep.md", []byte("Native\n")); err != nil {
 				return err
 			}
 			blocked := ".agnostic-ai/rules/blocked.md"
-			if err := importWriteFile(blocked, []byte("Native\n"), 0o644); err != nil {
+			if err := importWriteFile(blocked, []byte("Native\n")); err != nil {
 				return err
 			}
 			if err := os.Remove(blocked); err != nil {

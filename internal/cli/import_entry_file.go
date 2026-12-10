@@ -25,17 +25,17 @@ var importAllRoot string
 // first (see checkImportNativeLinks), so what is left is a file that is
 // not a regular one, such as a pipe, or an outside folder holding no
 // file.
-func skippedByImportAll(root, path string, dir bool) bool {
+func (im importer) skippedByImportAll(root, path string, dir bool) bool {
 	if importAllSkippedEntryFiles == nil {
 		return false
 	}
 	kind := "file"
 	if dir {
-		if dirInside(root, path) {
+		if dirInsideWithAccess(root, path, im.files) {
 			return false
 		}
 		kind = "folder"
-	} else if regularFileInside(root, path) {
+	} else if regularFileInsideWithAccess(root, path, im.files) {
 		return false
 	}
 	if _, err := os.Lstat(path); err == nil && !importAllSkippedEntryFiles[path] {
@@ -47,12 +47,12 @@ func skippedByImportAll(root, path string, dir bool) bool {
 
 // dirInside reports whether path resolves, through any links, to a
 // folder inside root.
-func dirInside(root, path string) bool {
+func dirInsideWithAccess(root, path string, files projectfs.Access) bool {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return false
 	}
-	root, abs = asInProject(root, abs)
+	root, abs = asInProject(root, abs, files)
 	resolved, err := filepath.EvalSymlinks(abs)
 	if err != nil {
 		return false
@@ -98,11 +98,12 @@ func readEntryFileWithAccess(root, path string, files projectfs.Access) ([]byte,
 // such as the code review section, whose source may be gone even when
 // the body is not.
 func readProjectEntryFileWithAccess(root, path string, files projectfs.Access) ([]byte, error) {
+	im := importer{files: files}
 	if err := checkImportEntryReadWithAccess(root, path, files); err != nil {
 		return nil, err
 	}
-	if !skippedByImportAll(root, path, false) {
-		data, err := readRegular(path)
+	if !im.skippedByImportAll(root, path, false) {
+		data, err := im.readRegular(path)
 		if err != nil {
 			return nil, err
 		}
