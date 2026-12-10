@@ -36,7 +36,8 @@ func newApprovalsLogCmd() *cobra.Command {
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			source, err := userSourceRoot()
+			env := newRunEnv(cmd)
+			source, err := userSourceRoot(env.getenv)
 			if err != nil {
 				return err
 			}
@@ -59,14 +60,14 @@ func newApprovalsLogCmd() *cobra.Command {
 				if entries == nil {
 					entries = []approvals.Entry{}
 				}
-				return writeIndentedJSON(cmd, entries)
+				return writeEscapedJSON(env.Out, entries)
 			}
 			if len(entries) == 0 && logged > 0 {
-				cmd.Printf("No approvals decisions in the last %s (%d older).\n", sinceText(since), logged)
+				_, _ = fmt.Fprintf(env.Out, "No approvals decisions in the last %s (%d older).\n", sinceText(since), logged)
 				return nil
 			}
 			if len(entries) == 0 {
-				cmd.Println("No approvals decisions logged.")
+				_, _ = fmt.Fprintln(env.Out, "No approvals decisions logged.")
 				return nil
 			}
 			decisions := make([]string, len(entries))
@@ -78,7 +79,7 @@ func newApprovalsLogCmd() *cobra.Command {
 				call = logColumnWidth(call, e.Call)
 			}
 			for i, e := range entries {
-				cmd.Println(fmt.Sprintf("%s  %-*s %-*s %-*s %s", e.Time.Local().Format("2006-01-02 15:04:05"), tool, e.Tool, decision, decisions[i], call, e.Call, e.Detail))
+				_, _ = fmt.Fprintf(env.Out, "%s  %-*s %-*s %-*s %s\n", e.Time.Local().Format("2006-01-02 15:04:05"), tool, e.Tool, decision, decisions[i], call, e.Call, e.Detail)
 			}
 			return nil
 		},

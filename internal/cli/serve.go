@@ -206,7 +206,7 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
 			if stopWithStdin && userLevel && companion != "" {
 				// Only a companion starts a user-level server this way, and
 				// only one that passed its secret can answer a held request.
-				if source, err := userSourceRoot(); err == nil {
+				if source, err := userSourceRoot(os.Getenv); err == nil {
 					live, stopLive := context.WithCancel(ctx)
 					wait := keepCompanionLive(live, source)
 					defer wait()

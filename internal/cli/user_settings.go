@@ -28,7 +28,7 @@ type userSettingsFile struct {
 	linuxPath, windowsPath string
 	// resolve replaces path for a file whose folder follows the tool's own
 	// variables rather than the target's root.
-	resolve func(home string) string
+	resolve func(home string, getenv func(string) string) string
 	// absEnv are the variables resolve reads, each of which must be an
 	// absolute path when set.
 	absEnv []string

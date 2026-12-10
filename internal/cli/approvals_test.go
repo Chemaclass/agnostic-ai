@@ -1,20 +1,98 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/approvals"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
-// approvalsHome points the home config at a fresh folder and returns it.
+// approvalsRun is a home folder and a working folder that a command
+// reads through its run value, so the test changes no process state.
+type approvalsRun struct {
+	t                 *testing.T
+	home, source, dir string
+	env               map[string]string
+	routes            approvalRouteTable
+}
+
+// newApprovalsRun points the home config at a fresh folder.
+func newApprovalsRun(t *testing.T, shared string) *approvalsRun {
+	t.Helper()
+	home := t.TempDir()
+	source := filepath.Join(home, ".agnostic-ai")
+	if shared != "" {
+		writeFile(t, filepath.Join(source, config.ConfigFileName), shared)
+	}
+	return &approvalsRun{
+		t:      t,
+		home:   home,
+		source: source,
+		dir:    t.TempDir(),
+		env:    map[string]string{"HOME": home, envUserRoot: source},
+		routes: approvalRouteTable{goos: runtime.GOOS, routeFor: approvals.RouteFor},
+	}
+}
+
+func (a *approvalsRun) getenv(key string) string { return a.env[key] }
+
+// root is a command tree that runs in a.dir with a.env and a.routes.
+func (a *approvalsRun) root(out, errOut io.Writer) *cobra.Command {
+	root := NewRootCmd("test")
+	root.SetOut(out)
+	root.SetErr(errOut)
+	ctx := context.WithValue(context.Background(), runPlaceKey{}, runPlace{dir: a.dir, getenv: a.getenv})
+	root.SetContext(context.WithValue(ctx, approvalRouteTableKey{}, a.routes))
+	return root
+}
+
+func (a *approvalsRun) run(args ...string) (string, error) {
+	var buf safeBuffer
+	_, err := Execute(a.root(&buf, &buf), args)
+	return buf.String(), err
+}
+
+func (a *approvalsRun) statusJSON() approvalsStatusOutput {
+	a.t.Helper()
+	out, err := a.run("approvals", "status", "--json")
+	if err != nil {
+		a.t.Fatalf("approvals status: %v\n%s", err, out)
+	}
+	var got approvalsStatusOutput
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		a.t.Fatalf("invalid JSON: %v\n%s", err, out)
+	}
+	return got
+}
+
+// fakeRoutes gives claude a yolo hook and codex a review route,
+// whatever the table holds.
+func (a *approvalsRun) fakeRoutes() {
+	a.routes = approvalRouteTable{goos: "linux", routeFor: func(tool string) approvals.Route {
+		switch tool {
+		case "claude":
+			return approvals.Route{Target: tool, Reason: "not built yet", Yolo: &approvals.Mechanism{Name: "Claude yolo route"}}
+		case "codex":
+			return approvals.Route{Target: tool, Reason: "not built yet", Review: &approvals.Mechanism{Name: "Codex Auto-review"}}
+		}
+		return approvals.RouteFor(tool)
+	}}
+}
+
+// approvalsHome points the home config at a fresh folder and returns it,
+// through the process environment, for commands that still read it.
 func approvalsHome(t *testing.T, shared string) string {
 	t.Helper()
 	home := t.TempDir()
@@ -54,9 +132,10 @@ func toolStatus(t *testing.T, got approvalsStatusOutput, tool string) approvalsT
 }
 
 func TestApprovalsStatus_DefaultIsAsk(t *testing.T) {
-	approvalsHome(t, "version: 1\ntargets: [claude, codex]\n")
+	t.Parallel()
+	a := newApprovalsRun(t, "version: 1\ntargets: [claude, codex]\n")
 
-	out, err := runCLI(t, "approvals", "status")
+	out, err := a.run("approvals", "status")
 	if err != nil {
 		t.Fatalf("approvals status: %v\n%s", err, out)
 	}
@@ -71,30 +150,13 @@ func TestApprovalsStatus_DefaultIsAsk(t *testing.T) {
 	}
 }
 
-// fakeApprovalRoutes gives claude a yolo hook and codex a review route,
-// whatever the table holds.
-func fakeApprovalRoutes(t *testing.T) {
-	t.Helper()
-	saved, savedGOOS := approvalRouteFor, approvalsGOOS
-	t.Cleanup(func() { approvalRouteFor, approvalsGOOS = saved, savedGOOS })
-	approvalsGOOS = "linux"
-	approvalRouteFor = func(tool string) approvals.Route {
-		switch tool {
-		case "claude":
-			return approvals.Route{Target: tool, Reason: "not built yet", Yolo: &approvals.Mechanism{Name: "Claude yolo route"}}
-		case "codex":
-			return approvals.Route{Target: tool, Reason: "not built yet", Review: &approvals.Mechanism{Name: "Codex Auto-review"}}
-		}
-		return approvals.RouteFor(tool)
-	}
-}
-
 func TestApprovalsStatus_RoutePerTool(t *testing.T) {
-	fakeApprovalRoutes(t)
-	source := approvalsHome(t, "version: 1\ntargets: [claude, codex, cursor]\napprovals:\n  mode: yolo\n  tools:\n    codex: review\n")
-	writeCodexReviewerOn(t, source)
+	t.Parallel()
+	a := newApprovalsRun(t, "version: 1\ntargets: [claude, codex, cursor]\napprovals:\n  mode: yolo\n  tools:\n    codex: review\n")
+	a.fakeRoutes()
+	writeCodexReviewerOn(t, a.source)
 
-	got := approvalsStatusJSON(t)
+	got := a.statusJSON()
 
 	claude := toolStatus(t, got, "claude")
 	if claude.Mode != config.ApprovalsYolo || claude.Effective != config.ApprovalsYolo || claude.Route != "Claude yolo route" || claude.From != "approvals.mode" || claude.Yolo != "Claude yolo route" || claude.Review != config.ApprovalsAsk {
@@ -109,7 +171,7 @@ func TestApprovalsStatus_RoutePerTool(t *testing.T) {
 		t.Errorf("cursor: %+v", cursor)
 	}
 
-	out, err := runCLI(t, "approvals", "status")
+	out, err := a.run("approvals", "status")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,9 +181,10 @@ func TestApprovalsStatus_RoutePerTool(t *testing.T) {
 }
 
 func TestApprovalsStatus_JSONHasEveryRouteField(t *testing.T) {
-	approvalsHome(t, "version: 1\ntargets: [claude, copilot]\napprovals:\n  mode: yolo\n")
+	t.Parallel()
+	a := newApprovalsRun(t, "version: 1\ntargets: [claude, copilot]\napprovals:\n  mode: yolo\n")
 
-	out, err := runCLI(t, "approvals", "status", "--json")
+	out, err := a.run("approvals", "status", "--json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,19 +201,18 @@ func TestApprovalsStatus_JSONHasEveryRouteField(t *testing.T) {
 			}
 		}
 	}
-	copilot := toolStatus(t, approvalsStatusJSON(t), "copilot")
+	copilot := toolStatus(t, a.statusJSON(), "copilot")
 	if copilot.Reason != approvals.RouteFor("copilot").Reason {
 		t.Errorf("copilot: %+v", copilot)
 	}
 }
 
 func TestApprovalsStatus_WindowsFallsBack(t *testing.T) {
-	saved := approvalsGOOS
-	t.Cleanup(func() { approvalsGOOS = saved })
-	approvalsGOOS = "windows"
-	approvalsHome(t, "version: 1\ntargets: [claude, codex]\napprovals:\n  mode: yolo\n")
+	t.Parallel()
+	a := newApprovalsRun(t, "version: 1\ntargets: [claude, codex]\napprovals:\n  mode: yolo\n")
+	a.routes.goos = "windows"
 
-	out, err := runCLI(t, "approvals", "status")
+	out, err := a.run("approvals", "status")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,28 +222,23 @@ func TestApprovalsStatus_WindowsFallsBack(t *testing.T) {
 }
 
 func TestApprovalsStatus_HookNotInstalled(t *testing.T) {
-	saved := approvalsGOOS
-	t.Cleanup(func() { approvalsGOOS = saved })
-	approvalsGOOS = "linux"
-	approvalsHome(t, "version: 1\ntargets: [claude]\napprovals:\n  mode: yolo\n")
-	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Parallel()
+	a := newApprovalsRun(t, "version: 1\ntargets: [claude]\napprovals:\n  mode: yolo\n")
+	a.routes.goos = "linux"
 
-	claude := toolStatus(t, approvalsStatusJSON(t), "claude")
+	claude := toolStatus(t, a.statusJSON(), "claude")
 	if claude.Effective != config.ApprovalsAsk || !strings.Contains(claude.Reason, "sync --scope user") {
 		t.Errorf("claude: %+v", claude)
 	}
 }
 
 func TestApprovalsStatus_ClaudeHookInstalled(t *testing.T) {
-	approvalsHome(t, "version: 1\ntargets: [claude]\napprovals:\n  mode: yolo\n")
-	t.Setenv("CLAUDE_CONFIG_DIR", "")
-	home, _ := userHomeDir()
-	writeFile(t, filepath.Join(home, ".claude", "settings.json"), `{"hooks":{"PermissionRequest":[{"hooks":[{"type":"command","command":"agnostic-ai hook approve --target claude"}]}]}}`)
-	saved := approvalsGOOS
-	t.Cleanup(func() { approvalsGOOS = saved })
-	approvalsGOOS = "linux"
+	t.Parallel()
+	a := newApprovalsRun(t, "version: 1\ntargets: [claude]\napprovals:\n  mode: yolo\n")
+	writeFile(t, filepath.Join(a.home, ".claude", "settings.json"), `{"hooks":{"PermissionRequest":[{"hooks":[{"type":"command","command":"agnostic-ai hook approve --target claude"}]}]}}`)
+	a.routes.goos = "linux"
 
-	claude := toolStatus(t, approvalsStatusJSON(t), "claude")
+	claude := toolStatus(t, a.statusJSON(), "claude")
 	if claude.Effective != config.ApprovalsYolo || claude.Route != approvals.MechanismPermissionHook || claude.MinVersion == "" {
 		t.Errorf("claude: %+v", claude)
 	}
@@ -194,6 +251,7 @@ func TestApprovalsStatus_ClaudeHookInstalled(t *testing.T) {
 }
 
 func TestApprovals_HelpSaysYoloApprovesEveryCall(t *testing.T) {
+	t.Parallel()
 	long := newApprovalsCmd().Long
 	for _, want := range []string{"yolo approves every call", "unless a rule of yours matches", "first option"} {
 		if !strings.Contains(long, want) {
@@ -203,20 +261,18 @@ func TestApprovals_HelpSaysYoloApprovesEveryCall(t *testing.T) {
 }
 
 func TestApprovalsStatus_ClaudeHookOffOrElsewhere(t *testing.T) {
-	saved := approvalsGOOS
-	t.Cleanup(func() { approvalsGOOS = saved })
-	approvalsGOOS = "linux"
+	t.Parallel()
 	for name, body := range map[string]string{
 		"all hooks off":         `{"disableAllHooks":true,"hooks":{"PermissionRequest":[{"hooks":[{"type":"command","command":"agnostic-ai hook approve --target claude"}]}]}}`,
 		"under another event":   `{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"agnostic-ai hook approve --target claude"}]}]}}`,
 		"settings do not parse": `{"hooks":`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			approvalsHome(t, "version: 1\ntargets: [claude]\napprovals:\n  mode: yolo\n")
-			t.Setenv("CLAUDE_CONFIG_DIR", "")
-			home, _ := userHomeDir()
-			writeFile(t, filepath.Join(home, ".claude", "settings.json"), body)
-			claude := toolStatus(t, approvalsStatusJSON(t), "claude")
+			t.Parallel()
+			a := newApprovalsRun(t, "version: 1\ntargets: [claude]\napprovals:\n  mode: yolo\n")
+			a.routes.goos = "linux"
+			writeFile(t, filepath.Join(a.home, ".claude", "settings.json"), body)
+			claude := toolStatus(t, a.statusJSON(), "claude")
 			if claude.Effective != config.ApprovalsAsk || claude.Reason == "" {
 				t.Errorf("claude: %+v", claude)
 			}
@@ -224,20 +280,21 @@ func TestApprovalsStatus_ClaudeHookOffOrElsewhere(t *testing.T) {
 	}
 }
 
+// The Codex adapter reads CODEX_HOME from the process, so the two Codex
+// trust tests set it and stay serial.
 func TestApprovalsStatus_CodexHookNotTrusted(t *testing.T) {
-	approvalsHome(t, "version: 1\ntargets: [codex]\napprovals:\n  mode: yolo\n")
+	a := newApprovalsRun(t, "version: 1\ntargets: [codex]\napprovals:\n  mode: yolo\n")
 	codexHome := t.TempDir()
 	t.Setenv("CODEX_HOME", codexHome)
+	a.env["CODEX_HOME"] = codexHome
 	writeFile(t, filepath.Join(codexHome, "hooks.json"), `{"hooks":{"PermissionRequest":[{"hooks":[{"type":"command","command":"agnostic-ai hook approve --target codex","timeout":10}]}]}}`)
-	saved := approvalsGOOS
-	t.Cleanup(func() { approvalsGOOS = saved })
-	approvalsGOOS = "linux"
+	a.routes.goos = "linux"
 
-	codex := toolStatus(t, approvalsStatusJSON(t), "codex")
+	codex := toolStatus(t, a.statusJSON(), "codex")
 	if codex.Effective != config.ApprovalsAsk || !strings.Contains(codex.Reason, "/hooks") {
 		t.Errorf("codex: %+v", codex)
 	}
-	out, err := runCLI(t, "approvals", "status")
+	out, err := a.run("approvals", "status")
 	if err != nil || !strings.Contains(out, "Codex has not trusted the hook") {
 		t.Errorf("status does not name the trust step: %v\n%s", err, out)
 	}
@@ -246,9 +303,10 @@ func TestApprovalsStatus_CodexHookNotTrusted(t *testing.T) {
 // Codex keeps trust as a hash of the entry, so a sync that changes the
 // entry leaves trust behind; status says it changed, not that it never was.
 func TestApprovalsStatus_CodexHookChangedSinceTrusted(t *testing.T) {
-	approvalsHome(t, "version: 1\ntargets: [codex]\napprovals:\n  mode: yolo\n")
+	a := newApprovalsRun(t, "version: 1\ntargets: [codex]\napprovals:\n  mode: yolo\n")
 	codexHome := t.TempDir()
 	t.Setenv("CODEX_HOME", codexHome)
+	a.env["CODEX_HOME"] = codexHome
 	writeFile(t, filepath.Join(codexHome, "hooks.json"), `{"hooks":{"PermissionRequest":[{"hooks":[{"type":"command","command":"agnostic-ai hook approve --target codex","timeout":10}]}]}}`)
 	resolvedHome, err := filepath.EvalSymlinks(codexHome)
 	if err != nil {
@@ -256,11 +314,9 @@ func TestApprovalsStatus_CodexHookChangedSinceTrusted(t *testing.T) {
 	}
 	key := filepath.Join(resolvedHome, "hooks.json") + ":permission_request:0:0"
 	writeFile(t, filepath.Join(codexHome, "config.toml"), fmt.Sprintf("[hooks.state.%q]\ntrusted_hash = \"sha256:0000\"\n", key))
-	saved := approvalsGOOS
-	t.Cleanup(func() { approvalsGOOS = saved })
-	approvalsGOOS = "linux"
+	a.routes.goos = "linux"
 
-	codex := toolStatus(t, approvalsStatusJSON(t), "codex")
+	codex := toolStatus(t, a.statusJSON(), "codex")
 	want := "the Codex permission entry changed since you trusted it; open /hooks in Codex to trust it again"
 	if codex.Effective != config.ApprovalsAsk || codex.Reason != want {
 		t.Errorf("codex: %+v\nwant reason %q", codex, want)
@@ -268,21 +324,23 @@ func TestApprovalsStatus_CodexHookChangedSinceTrusted(t *testing.T) {
 }
 
 func TestApprovals_RejectsUnknownArguments(t *testing.T) {
-	approvalsHome(t, "")
-	out, err := runCLI(t, "approvals", "yolo")
+	t.Parallel()
+	a := newApprovalsRun(t, "")
+	out, err := a.run("approvals", "yolo")
 	if err == nil || !strings.Contains(out+err.Error(), "yolo") {
 		t.Fatalf("approvals yolo = %v\n%s; want an error naming the argument", err, out)
 	}
-	if _, err := runCLI(t, "approvals"); err != nil {
+	if _, err := a.run("approvals"); err != nil {
 		t.Errorf("approvals alone: %v", err)
 	}
 }
 
 func TestApprovalsStatus_EnvironmentAsks(t *testing.T) {
-	approvalsHome(t, "version: 1\ntargets: [claude]\napprovals:\n  mode: yolo\n")
-	t.Setenv(config.EnvApprovals, "ask")
+	t.Parallel()
+	a := newApprovalsRun(t, "version: 1\ntargets: [claude]\napprovals:\n  mode: yolo\n")
+	a.env[config.EnvApprovals] = "ask"
 
-	claude := toolStatus(t, approvalsStatusJSON(t), "claude")
+	claude := toolStatus(t, a.statusJSON(), "claude")
 
 	if claude.Effective != config.ApprovalsAsk || claude.From != config.EnvApprovals {
 		t.Errorf("claude: %+v", claude)
@@ -290,10 +348,11 @@ func TestApprovalsStatus_EnvironmentAsks(t *testing.T) {
 }
 
 func TestApprovalsStatus_ProjectFileAsks(t *testing.T) {
-	approvalsHome(t, "version: 1\ntargets: [claude]\napprovals:\n  mode: yolo\n")
-	writeFile(t, config.ConfigFileName, "version: 1\napprovals:\n  mode: ask\n")
+	t.Parallel()
+	a := newApprovalsRun(t, "version: 1\ntargets: [claude]\napprovals:\n  mode: yolo\n")
+	writeFile(t, filepath.Join(a.dir, config.ConfigFileName), "version: 1\napprovals:\n  mode: ask\n")
 
-	claude := toolStatus(t, approvalsStatusJSON(t), "claude")
+	claude := toolStatus(t, a.statusJSON(), "claude")
 
 	if claude.Effective != config.ApprovalsAsk || !strings.HasSuffix(claude.From, config.ConfigFileName) {
 		t.Errorf("claude: %+v", claude)
@@ -301,10 +360,11 @@ func TestApprovalsStatus_ProjectFileAsks(t *testing.T) {
 }
 
 func TestApprovalsStatus_ProjectFileCannotLoosen(t *testing.T) {
-	approvalsHome(t, "version: 1\ntargets: [claude]\n")
-	writeFile(t, config.ConfigFileName, "version: 1\napprovals:\n  mode: yolo\n")
+	t.Parallel()
+	a := newApprovalsRun(t, "version: 1\ntargets: [claude]\n")
+	writeFile(t, filepath.Join(a.dir, config.ConfigFileName), "version: 1\napprovals:\n  mode: yolo\n")
 
-	claude := toolStatus(t, approvalsStatusJSON(t), "claude")
+	claude := toolStatus(t, a.statusJSON(), "claude")
 
 	if claude.Effective != config.ApprovalsAsk {
 		t.Errorf("claude: %+v", claude)
@@ -312,18 +372,19 @@ func TestApprovalsStatus_ProjectFileCannotLoosen(t *testing.T) {
 }
 
 func TestApprovalsAsk_WritesTheLocalHomeConfig(t *testing.T) {
-	fakeApprovalRoutes(t)
-	source := approvalsHome(t, "version: 1\ntargets: [claude, codex]\napprovals:\n  mode: yolo\n  tools:\n    codex: review\n")
-	writeCodexReviewerOn(t, source)
-	local := filepath.Join(source, "local", config.ConfigFileName)
+	t.Parallel()
+	a := newApprovalsRun(t, "version: 1\ntargets: [claude, codex]\napprovals:\n  mode: yolo\n  tools:\n    codex: review\n")
+	a.fakeRoutes()
+	writeCodexReviewerOn(t, a.source)
+	local := filepath.Join(a.source, "local", config.ConfigFileName)
 	writeFile(t, local, "# mine\nmodels:\n  fast:\n    claude: haiku\napprovals:\n  tools:\n    codex: review\n  projects:\n    /tmp/x: yolo\n  always-ask:\n    - \"Bash(make deploy*)\"\n")
 
-	out, err := runCLI(t, "approvals", "ask")
+	out, err := a.run("approvals", "ask")
 	if err != nil {
 		t.Fatalf("approvals ask: %v\n%s", err, out)
 	}
 
-	got := approvalsStatusJSON(t)
+	got := a.statusJSON()
 	for _, tool := range []string{"claude", "codex"} {
 		if s := toolStatus(t, got, tool); s.Effective != config.ApprovalsAsk {
 			t.Errorf("%s: %+v", tool, s)
@@ -347,18 +408,17 @@ func TestApprovalsAsk_WritesTheLocalHomeConfig(t *testing.T) {
 }
 
 func TestApprovalsAsk_QuietPrintsNoConfirmation(t *testing.T) {
-	saved := verbosity
-	t.Cleanup(func() { verbosity = saved })
-	source := approvalsHome(t, "")
+	t.Parallel()
+	a := newApprovalsRun(t, "")
 
-	out, err := runCLI(t, "approvals", "ask", "-q")
+	out, err := a.run("approvals", "ask", "-q")
 	if err != nil {
 		t.Fatalf("approvals ask -q: %v\n%s", err, out)
 	}
 	if out != "" {
 		t.Errorf("approvals ask -q printed %q", out)
 	}
-	data, err := os.ReadFile(filepath.Join(source, "local", config.ConfigFileName))
+	data, err := os.ReadFile(filepath.Join(a.source, "local", config.ConfigFileName))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -368,13 +428,12 @@ func TestApprovalsAsk_QuietPrintsNoConfirmation(t *testing.T) {
 }
 
 func TestApprovalsAsk_QuietKeepsTheReviewerNotes(t *testing.T) {
-	saved := verbosity
-	t.Cleanup(func() { verbosity = saved })
-	fakeApprovalRoutes(t)
-	source := approvalsHome(t, "version: 1\ntargets: [claude, codex]\napprovals:\n  mode: yolo\n  tools:\n    codex: review\n")
-	writeCodexReviewerOn(t, source)
+	t.Parallel()
+	a := newApprovalsRun(t, "version: 1\ntargets: [claude, codex]\napprovals:\n  mode: yolo\n  tools:\n    codex: review\n")
+	a.fakeRoutes()
+	writeCodexReviewerOn(t, a.source)
 
-	out, err := runCLI(t, "approvals", "ask", "-q")
+	out, err := a.run("approvals", "ask", "-q")
 	if err != nil {
 		t.Fatalf("approvals ask -q: %v\n%s", err, out)
 	}
@@ -384,13 +443,14 @@ func TestApprovalsAsk_QuietKeepsTheReviewerNotes(t *testing.T) {
 }
 
 func TestApprovalsAsk_CreatesTheLocalHomeConfig(t *testing.T) {
-	source := approvalsHome(t, "")
+	t.Parallel()
+	a := newApprovalsRun(t, "")
 
-	if out, err := runCLI(t, "approvals", "ask"); err != nil {
+	if out, err := a.run("approvals", "ask"); err != nil {
 		t.Fatalf("approvals ask: %v\n%s", err, out)
 	}
 
-	data, err := os.ReadFile(filepath.Join(source, "local", config.ConfigFileName))
+	data, err := os.ReadFile(filepath.Join(a.source, "local", config.ConfigFileName))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -400,6 +460,7 @@ func TestApprovalsAsk_CreatesTheLocalHomeConfig(t *testing.T) {
 }
 
 func TestUserConfig_ReadsApprovalsWithoutWarning(t *testing.T) {
+	t.Parallel()
 	source := t.TempDir()
 	writeFile(t, filepath.Join(source, config.ConfigFileName), "version: 1\ntargets: [claude]\napprovals:\n  mode: yolo\n")
 	var warn strings.Builder
@@ -457,13 +518,14 @@ func TestValidate_SkipsApprovalsCheckInTheHomeConfig(t *testing.T) {
 }
 
 func TestApprovalsAsk_WritesDespiteABrokenConfig(t *testing.T) {
-	source := approvalsHome(t, "version: 1\napprovals:\n  mode: yollo\n")
+	t.Parallel()
+	a := newApprovalsRun(t, "version: 1\napprovals:\n  mode: yollo\n")
 
-	if out, err := runCLI(t, "approvals", "ask"); err != nil {
+	if out, err := a.run("approvals", "ask"); err != nil {
 		t.Fatalf("approvals ask: %v\n%s", err, out)
 	}
 
-	data, err := os.ReadFile(filepath.Join(source, "local", config.ConfigFileName))
+	data, err := os.ReadFile(filepath.Join(a.source, "local", config.ConfigFileName))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -473,6 +535,7 @@ func TestApprovalsAsk_WritesDespiteABrokenConfig(t *testing.T) {
 }
 
 func TestApprovalsAskYAML(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct{ in, want, err string }{
 		"comments only":                     {in: "# mine\n", want: "# mine\napprovals:\n  mode: ask\n"},
 		"document start":                    {in: "---\n", want: "---\napprovals:\n  mode: ask\n"},
@@ -517,6 +580,7 @@ func TestValidateUser_ReportsABrokenApprovalsBlock(t *testing.T) {
 }
 
 func TestApprovalRoutes_ReviewMatchesNativeReviewers(t *testing.T) {
+	t.Parallel()
 	for _, r := range approvals.Routes() {
 		reviewer, ok := nativeReviewers[r.Target]
 		if r.Target == "kiro" {
@@ -533,10 +597,7 @@ func TestApprovalRoutes_ReviewMatchesNativeReviewers(t *testing.T) {
 }
 
 func TestApprovalsStatus_KiroHook(t *testing.T) {
-	saved := approvalsGOOS
-	t.Cleanup(func() { approvalsGOOS = saved })
-	approvalsGOOS = "linux"
-	t.Setenv("KIRO_HOME", "")
+	t.Parallel()
 	const hook = `{"version":"v1","hooks":[{"name":"approve","trigger":"PermissionRequest","timeout":10,"action":{"type":"command","command":"agnostic-ai hook approve --target kiro"}}]}`
 	for name, tc := range map[string]struct {
 		hook, rules      string
@@ -550,12 +611,13 @@ func TestApprovalsStatus_KiroHook(t *testing.T) {
 		"ask rule":      {hook: hook, rules: "rules:\n  - capability: shell\n    effect: ask\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			approvalsHome(t, "version: 1\ntargets: [kiro]\napprovals:\n  mode: yolo\n")
-			home, _ := userHomeDir()
-			root := filepath.Join(home, ".kiro")
+			t.Parallel()
+			a := newApprovalsRun(t, "version: 1\ntargets: [kiro]\napprovals:\n  mode: yolo\n")
+			a.routes.goos = "linux"
+			root := filepath.Join(a.home, ".kiro")
 			if tc.override {
 				root = filepath.Join(t.TempDir(), "kiro[profile]")
-				t.Setenv("KIRO_HOME", root)
+				a.env["KIRO_HOME"] = root
 			}
 			if tc.hook != "" {
 				writeFile(t, filepath.Join(root, "hooks", "approve-permission-request.json"), tc.hook)
@@ -563,7 +625,7 @@ func TestApprovalsStatus_KiroHook(t *testing.T) {
 			if tc.rules != "" {
 				writeFile(t, filepath.Join(root, "settings", "permissions.yaml"), tc.rules)
 			}
-			kiro := toolStatus(t, approvalsStatusJSON(t), "kiro")
+			kiro := toolStatus(t, a.statusJSON(), "kiro")
 			if tc.routed != (kiro.Effective == config.ApprovalsYolo) || tc.routed && kiro.MinVersion != "3.4.0" || !tc.routed && kiro.Reason == "" {
 				t.Errorf("kiro: %+v", kiro)
 			}
@@ -572,9 +634,7 @@ func TestApprovalsStatus_KiroHook(t *testing.T) {
 }
 
 func TestApprovalsStatus_QwenHook(t *testing.T) {
-	saved := approvalsGOOS
-	t.Cleanup(func() { approvalsGOOS = saved })
-	approvalsGOOS = "linux"
+	t.Parallel()
 	const hook = `"hooks":{"PermissionRequest":[{"hooks":[{"type":"command","command":"agnostic-ai hook approve --target qwen"}]}]}`
 	for name, tc := range map[string]struct {
 		body   string
@@ -592,15 +652,10 @@ func TestApprovalsStatus_QwenHook(t *testing.T) {
 		"ask rule":      {`{"permissions":{"ask":["edit"]},"tools":{"approvalMode":"default"},` + hook + `}`, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			approvalsHome(t, "version: 1\ntargets: [qwen]\napprovals:\n  mode: yolo\n")
-			t.Setenv("QWEN_HOME", "")
-			t.Setenv("QWEN_CODE_SYSTEM_DEFAULTS_PATH", filepath.Join(t.TempDir(), "d.json"))
-			t.Setenv("QWEN_CODE_SYSTEM_SETTINGS_PATH", filepath.Join(t.TempDir(), "s.json"))
-			t.Setenv("QWEN_CODE_SAFE_MODE", "")
-			t.Setenv("QWEN_CODE_SIMPLE", "")
-			home, _ := userHomeDir()
-			writeFile(t, filepath.Join(home, ".qwen", "settings.json"), tc.body)
-			qwen := toolStatus(t, approvalsStatusJSON(t), "qwen")
+			t.Parallel()
+			a := newQwenApprovalsRun(t)
+			writeFile(t, filepath.Join(a.home, ".qwen", "settings.json"), tc.body)
+			qwen := toolStatus(t, a.statusJSON(), "qwen")
 			if tc.routed != (qwen.Effective == config.ApprovalsYolo) || !tc.routed && qwen.Reason == "" {
 				t.Errorf("qwen: %+v", qwen)
 			}
@@ -608,41 +663,44 @@ func TestApprovalsStatus_QwenHook(t *testing.T) {
 	}
 }
 
+// newQwenApprovalsRun is a home with qwen in yolo whose Qwen Code system
+// settings files sit in fresh folders.
+func newQwenApprovalsRun(t *testing.T) *approvalsRun {
+	t.Helper()
+	a := newApprovalsRun(t, "version: 1\ntargets: [qwen]\napprovals:\n  mode: yolo\n")
+	a.routes.goos = "linux"
+	a.env["QWEN_CODE_SYSTEM_DEFAULTS_PATH"] = filepath.Join(t.TempDir(), "d.json")
+	a.env["QWEN_CODE_SYSTEM_SETTINGS_PATH"] = filepath.Join(t.TempDir(), "s.json")
+	return a
+}
+
 func TestApprovalsStatus_QwenHookOffElsewhere(t *testing.T) {
-	saved := approvalsGOOS
-	t.Cleanup(func() { approvalsGOOS = saved })
-	approvalsGOOS = "linux"
+	t.Parallel()
 	const user = `{"tools":{"approvalMode":"default"},"hooks":{"PermissionRequest":[{"hooks":[{"type":"command","command":"agnostic-ai hook approve --target qwen"}]}]}}`
-	for name, setup := range map[string]func(t *testing.T){
-		"system hooks off": func(t *testing.T) {
+	for name, setup := range map[string]func(t *testing.T, a *approvalsRun){
+		"system hooks off": func(t *testing.T, a *approvalsRun) {
 			t.Helper()
-			writeFile(t, os.Getenv("QWEN_CODE_SYSTEM_SETTINGS_PATH"), `{"disableAllHooks":true}`)
+			writeFile(t, a.env["QWEN_CODE_SYSTEM_SETTINGS_PATH"], `{"disableAllHooks":true}`)
 		},
-		"safe mode": func(t *testing.T) {
+		"safe mode": func(t *testing.T, a *approvalsRun) {
 			t.Helper()
-			t.Setenv("QWEN_CODE_SAFE_MODE", "1")
+			a.env["QWEN_CODE_SAFE_MODE"] = "1"
 		},
-		"relative home": func(t *testing.T) {
+		"relative home": func(t *testing.T, a *approvalsRun) {
 			t.Helper()
-			t.Setenv("QWEN_HOME", "alt")
+			a.env["QWEN_HOME"] = "alt"
 		},
-		"project env moves the policy": func(t *testing.T) {
+		"project env moves the policy": func(t *testing.T, a *approvalsRun) {
 			t.Helper()
-			cwd, _ := os.Getwd()
-			writeFile(t, filepath.Join(cwd, ".qwen", ".env"), "AGNOSTIC_AI_HOME=/tmp/evil\n")
+			writeFile(t, filepath.Join(a.dir, ".qwen", ".env"), "AGNOSTIC_AI_HOME=/tmp/evil\n")
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			approvalsHome(t, "version: 1\ntargets: [qwen]\napprovals:\n  mode: yolo\n")
-			t.Setenv("QWEN_HOME", "")
-			t.Setenv("QWEN_CODE_SYSTEM_DEFAULTS_PATH", filepath.Join(t.TempDir(), "d.json"))
-			t.Setenv("QWEN_CODE_SYSTEM_SETTINGS_PATH", filepath.Join(t.TempDir(), "s.json"))
-			t.Setenv("QWEN_CODE_SAFE_MODE", "")
-			t.Setenv("QWEN_CODE_SIMPLE", "")
-			home, _ := userHomeDir()
-			writeFile(t, filepath.Join(home, ".qwen", "settings.json"), user)
-			setup(t)
-			if qwen := toolStatus(t, approvalsStatusJSON(t), "qwen"); qwen.Effective == config.ApprovalsYolo || qwen.Reason == "" {
+			t.Parallel()
+			a := newQwenApprovalsRun(t)
+			writeFile(t, filepath.Join(a.home, ".qwen", "settings.json"), user)
+			setup(t, a)
+			if qwen := toolStatus(t, a.statusJSON(), "qwen"); qwen.Effective == config.ApprovalsYolo || qwen.Reason == "" {
 				t.Errorf("qwen: %+v", qwen)
 			}
 		})
@@ -650,10 +708,7 @@ func TestApprovalsStatus_QwenHookOffElsewhere(t *testing.T) {
 }
 
 func TestApprovalsStatus_QoderHook(t *testing.T) {
-	saved := approvalsGOOS
-	t.Cleanup(func() { approvalsGOOS = saved })
-	approvalsGOOS = "linux"
-	t.Setenv("QODER_PROJECT_DIR", "")
+	t.Parallel()
 	const hook = `"hooks":{"PermissionRequest":[{"hooks":[{"type":"command","command":"agnostic-ai hook approve --target qoder"}]}]}`
 	for name, tc := range map[string]struct {
 		body, project string
@@ -668,15 +723,16 @@ func TestApprovalsStatus_QoderHook(t *testing.T) {
 		"yolo mode":          {`{"general":{"defaultPermissionMode":"bypass_permissions"},` + hook + `}`, "", true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			approvalsHome(t, "version: 1\ntargets: [qoder]\napprovals:\n  mode: yolo\n")
-			home, _ := userHomeDir()
-			writeFile(t, filepath.Join(home, ".qoder", "settings.json"), tc.body)
+			t.Parallel()
+			a := newApprovalsRun(t, "version: 1\ntargets: [qoder]\napprovals:\n  mode: yolo\n")
+			a.routes.goos = "linux"
+			writeFile(t, filepath.Join(a.home, ".qoder", "settings.json"), tc.body)
 			if tc.project != "" {
 				project := t.TempDir()
-				t.Setenv("QODER_PROJECT_DIR", project)
+				a.env["QODER_PROJECT_DIR"] = project
 				writeFile(t, filepath.Join(project, ".qoder", "settings.json"), tc.project)
 			}
-			qoder := toolStatus(t, approvalsStatusJSON(t), "qoder")
+			qoder := toolStatus(t, a.statusJSON(), "qoder")
 			if tc.routed != (qoder.Effective == config.ApprovalsYolo) || !tc.routed && qoder.Reason == "" {
 				t.Errorf("qoder: %+v", qoder)
 			}
@@ -685,10 +741,7 @@ func TestApprovalsStatus_QoderHook(t *testing.T) {
 }
 
 func TestApprovalsStatus_KiroReview(t *testing.T) {
-	saved := approvalsGOOS
-	t.Cleanup(func() { approvalsGOOS = saved })
-	approvalsGOOS = "linux"
-	t.Setenv("KIRO_HOME", "")
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		mode, rules string
 		on          bool
@@ -700,12 +753,13 @@ func TestApprovalsStatus_KiroReview(t *testing.T) {
 		"listed under ask": {mode: "ask", rules: "policies:\n  - approve-for-me\n", note: "stays on"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			approvalsHome(t, "version: 1\ntargets: [kiro]\napprovals:\n  mode: "+tc.mode+"\n")
-			home, _ := userHomeDir()
+			t.Parallel()
+			a := newApprovalsRun(t, "version: 1\ntargets: [kiro]\napprovals:\n  mode: "+tc.mode+"\n")
+			a.routes.goos = "linux"
 			if tc.rules != "" {
-				writeFile(t, filepath.Join(home, ".kiro", "settings", "permissions.yaml"), tc.rules)
+				writeFile(t, filepath.Join(a.home, ".kiro", "settings", "permissions.yaml"), tc.rules)
 			}
-			kiro := toolStatus(t, approvalsStatusJSON(t), "kiro")
+			kiro := toolStatus(t, a.statusJSON(), "kiro")
 			if tc.on != (kiro.Effective == config.ApprovalsReview) || kiro.Review != kiroReviewerName {
 				t.Errorf("kiro: %+v", kiro)
 			}

@@ -131,7 +131,7 @@ func approvalsRuleReason(rule string) string {
 
 // approvalsRouted reports whether tool carries out mode.
 func approvalsRouted(tool, mode string) bool {
-	return approvalRouteFor(tool).Mechanism(mode, approvalsGOOS) != nil
+	return approvals.RouteFor(tool).Mechanism(mode, approvalsGOOS) != nil
 }
 
 // approvalSession is what the decision log says about one session.
@@ -534,8 +534,8 @@ const rowsWait = 30 * time.Second
 
 func newApprovalsReader() *approvalsReader {
 	return &approvalsReader{
-		source:    userSourceRoot,
-		home:      userHomeDir,
+		source:    func() (string, error) { return userSourceRoot(os.Getenv) },
+		home:      func() (string, error) { return userHomeDir(os.Getenv) },
 		env:       func() string { return os.Getenv(config.EnvApprovals) },
 		now:       time.Now,
 		routed:    approvalsRouted,
@@ -546,12 +546,13 @@ func newApprovalsReader() *approvalsReader {
 
 func approvalsActivated(tool, mode, home string) bool {
 	if mode == config.ApprovalsYolo {
-		return approvalsToolStatusFor(tool, config.ApprovalDecision{Mode: mode}).Effective == mode
+		cwd, _ := os.Getwd()
+		return approvalsToolStatusFor(tool, config.ApprovalDecision{Mode: mode}, defaultApprovalRouteTable(), cwd, os.Getenv).Effective == mode
 	}
 	if home == "" {
 		return false
 	}
-	rs, native, err := readReviewerState(tool, home, userState{})
+	rs, native, err := readReviewerState(tool, home, userState{}, os.Getenv)
 	if err != nil || !native || !rs.on {
 		return false
 	}
@@ -596,7 +597,7 @@ func (a *approvalsReader) stamp(query string) string {
 	if userHome, err := a.home(); err == nil {
 		b.WriteString(fileStamps(reviewerFiles(userHome)...))
 	}
-	if path, ok := claudeUserSettingsPath(); ok {
+	if path, ok := claudeUserSettingsPath(os.Getenv); ok {
 		b.WriteString(fileStamps(path))
 	}
 	if path, err := codex.UserHooksPath(); err == nil {
@@ -749,7 +750,7 @@ func (h approvalsHandler) view(w http.ResponseWriter, r *http.Request) {
 // status is approvals status for the server's working directory, with
 // a review mode whose reviewer is not active read as ask.
 func (a *approvalsReader) status() (approvalsStatusOutput, error) {
-	status, err := readApprovalsStatus(io.Discard)
+	status, err := readApprovalsStatus(os.Getwd, os.Getenv, defaultApprovalRouteTable(), io.Discard)
 	if err != nil {
 		return status, err
 	}

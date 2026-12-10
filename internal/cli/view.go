@@ -36,7 +36,7 @@ func openAuthoritySource(dir string, userLevel bool) (*authoritySource, error) {
 
 func openAuthoritySourceWithRequirements(dir string, userLevel bool, options requirementOptions, outputs ...runOutput) (*authoritySource, error) {
 	if userLevel {
-		root, err := userSourceRoot()
+		root, err := userSourceRoot(os.Getenv)
 		if err != nil {
 			return nil, err
 		}

@@ -121,7 +121,7 @@ func TestSettingsSync_InstallsTheHookOnACleanHome(t *testing.T) {
 		t.Fatalf("plan = %d %s", rec.Code, rec.Body)
 	}
 	plan := decodeSyncReply[settingsSyncPlan](t, rec.Body.Bytes())
-	settings, ok := claudeUserSettingsPath()
+	settings, ok := claudeUserSettingsPath(os.Getenv)
 	if !ok {
 		t.Fatal("no Claude Code settings path")
 	}
@@ -177,7 +177,7 @@ func TestSettingsSync_RefusesAContentChangeAfterThePlan(t *testing.T) {
 	if len(refusal.Plan.Files) != len(plan.Files) {
 		t.Errorf("the file list changed too, so this does not test content: %v vs %v", refusal.Plan.Files, plan.Files)
 	}
-	home, err := userHomeDir()
+	home, err := userHomeDir(os.Getenv)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +196,7 @@ func TestSettingsSync_PinStopsAMovedApply(t *testing.T) {
 	if !errors.Is(err, errUserSyncMoved) {
 		t.Fatalf("pinned apply = %v; want errUserSyncMoved", err)
 	}
-	home, _ := userHomeDir()
+	home, _ := userHomeDir(os.Getenv)
 	if _, err := os.Stat(filepath.Join(home, ".claude", "CLAUDE.md")); !os.IsNotExist(err) {
 		t.Errorf("the refused apply wrote CLAUDE.md: %v", err)
 	}
@@ -341,7 +341,7 @@ func TestSettingsSync_PlanLinesMatchTheWrittenHooks(t *testing.T) {
 	writeFile(t, filepath.Join(source, "hooks", "kiro.yaml"), "name: kiro\non: before-tool\ncommand: echo portable\nx-kiro:\n  action:\n    type: command\n    command: kiro-native.sh\ntargets: [kiro]\n")
 	plan := syncPlanOf(t, h)
 	applySyncPlan(t, h, plan)
-	home, _ := userHomeDir()
+	home, _ := userHomeDir(os.Getenv)
 	var kiroFile struct {
 		Hooks []struct {
 			Action struct{ Command string }
@@ -413,7 +413,7 @@ x-grok:
 		t.Errorf("plan commands = %q, want the native Grok command", plan.Commands)
 	}
 	applySyncPlan(t, h, plan)
-	home, _ := userHomeDir()
+	home, _ := userHomeDir(os.Getenv)
 	if file := readFile(t, filepath.Join(home, ".grok", "hooks", "guard.json")); !strings.Contains(file, "echo native-hook") {
 		t.Errorf("Grok hook = %s", file)
 	}
@@ -435,7 +435,7 @@ func TestSettingsSync_PlanShowsKimiWindowsHookWithArgs(t *testing.T) {
 
 func TestSettingsSync_PlanShowsVibeMCPArgsUnderNativeAlias(t *testing.T) {
 	h, source := settingsFixture(t, "version: 1\ntargets: [vibe]\n")
-	home, _ := userHomeDir()
+	home, _ := userHomeDir(os.Getenv)
 	path := filepath.Join(home, ".vibe", "config.toml")
 	writeFile(t, path, "[[mcp_servers]]\nname='docs.api'\ntransport='stdio'\ncommand=['node', 'server.js']\nargs=['--local']\n")
 	writeFile(t, filepath.Join(source, "mcps", "docs_api.yaml"), `name: docs_api

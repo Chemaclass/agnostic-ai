@@ -92,7 +92,7 @@ func switchPeerFor(root string, userLevel bool) *switchPeer {
 		}
 		return &switchPeer{root: project}
 	}
-	home, err := userSourceRoot()
+	home, err := userSourceRoot(os.Getenv)
 	if err != nil {
 		return nil
 	}

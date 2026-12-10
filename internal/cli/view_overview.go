@@ -188,7 +188,7 @@ func newViewCmdWithPorts(browser func(string) error, probe func(string, time.Dur
 			}
 			wantRoot := root
 			if useUser {
-				wantRoot, err = userSourceRoot()
+				wantRoot, err = userSourceRoot(os.Getenv)
 				if err != nil {
 					return err
 				}
@@ -351,7 +351,7 @@ func findViewSource(dir string, userLevel, explicitDir, wantProject bool) (strin
 func viewSourceAbove(root string) (project, user string, err error) {
 	root = canonicalDir(root)
 	var userRoots []os.FileInfo
-	if source, err := userSourceRoot(); err == nil {
+	if source, err := userSourceRoot(os.Getenv); err == nil {
 		for _, path := range userConfigPaths(source) {
 			if info, err := os.Stat(filepath.Dir(path)); err == nil {
 				userRoots = append(userRoots, info)
