@@ -76,7 +76,7 @@ func TestSend_ForwardsTheCopiedHTMLBesideTheText(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Errorf("send = %d %s", rec.Code, rec.Body)
 	}
-	if sent := fake.posts[serverSendPath]; len(sent) != 1 || sent[0] != `application/json {"tool":"claude","id":"a","text":"Notes","html":"<h1>Notes</h1>"}` {
+	if sent := fake.posted(serverSendPath); len(sent) != 1 || sent[0] != `application/json {"tool":"claude","id":"a","text":"Notes","html":"<h1>Notes</h1>"}` {
 		t.Errorf("the server received %q", sent)
 	}
 }
@@ -93,7 +93,7 @@ func TestSend_LeavesOutHTMLTooLargeForTheServer(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Errorf("send = %d %s", rec.Code, rec.Body)
 	}
-	if sent := fake.posts[serverSendPath]; len(sent) != 1 || sent[0] != `application/json {"tool":"claude","id":"a","text":"Notes"}` {
+	if sent := fake.posted(serverSendPath); len(sent) != 1 || sent[0] != `application/json {"tool":"claude","id":"a","text":"Notes"}` {
 		t.Errorf("the server received %.200q", sent)
 	}
 }
@@ -107,8 +107,8 @@ func TestSend_RefusesHTMLFromAnotherCopy(t *testing.T) {
 
 	rec := sendFrom(t, in, `{"tool":"claude","id":"a","hash":"`+shown+`"}`)
 
-	if rec.Code != http.StatusConflict || len(fake.posts[serverSendPath]) != 0 {
-		t.Errorf("send = %d %s, server asked %q", rec.Code, rec.Body, fake.posts[serverSendPath])
+	if rec.Code != http.StatusConflict || len(fake.posted(serverSendPath)) != 0 {
+		t.Errorf("send = %d %s, server asked %q", rec.Code, rec.Body, fake.posted(serverSendPath))
 	}
 }
 
@@ -123,7 +123,7 @@ func TestSend_ForwardsTheClipboardTheBannerShowed(t *testing.T) {
 	if rec.Code != http.StatusOK || rec.Body.String() != `{"sent":true,"message":"Typed into the Ghostty tab that runs it. Press Enter there to send it."}` {
 		t.Errorf("send = %d %s", rec.Code, rec.Body)
 	}
-	if sent := fake.posts[serverSendPath]; len(sent) != 1 || sent[0] != `application/json {"tool":"claude","id":"a","text":"one\ntwo <b>&</b>\nthree"}` {
+	if sent := fake.posted(serverSendPath); len(sent) != 1 || sent[0] != `application/json {"tool":"claude","id":"a","text":"one\ntwo <b>&</b>\nthree"}` {
 		t.Errorf("the server received %q", sent)
 	}
 	select {
@@ -168,8 +168,8 @@ func TestSend_RefusesWithoutAskingTheServer(t *testing.T) {
 			}
 		})
 	}
-	if len(fake.posts[serverSendPath]) != 0 {
-		t.Errorf("the server was asked: %q", fake.posts[serverSendPath])
+	if len(fake.posted(serverSendPath)) != 0 {
+		t.Errorf("the server was asked: %q", fake.posted(serverSendPath))
 	}
 }
 
