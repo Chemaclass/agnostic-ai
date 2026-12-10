@@ -122,7 +122,7 @@ func (im importer) writeMCPYAMLsReading(target string, servers map[string]any, d
 	if err != nil {
 		return count, err
 	}
-	reportMCPLiteralRefs(refs)
+	reportMCPLiteralRefs(refs, im.output())
 	return count, nil
 }
 
@@ -811,21 +811,21 @@ func mcpLiteralNames(literals []mcpLiteral, referenced map[string]bool) []string
 	return names
 }
 
-func reportMCPLiteralRefs(refs []mcpLiteralRef) {
-	reportMCPLiteralRefsWithHint(refs, "import does not copy env or header values or URL credentials into specs; export each variable above in the shell that starts your tool")
+func reportMCPLiteralRefs(refs []mcpLiteralRef, out runOutput) {
+	reportMCPLiteralRefsWithHint(refs, "import does not copy env or header values or URL credentials into specs; export each variable above in the shell that starts your tool", out)
 }
 
-func reportMCPLiteralRefsWithHint(refs []mcpLiteralRef, hint string) {
+func reportMCPLiteralRefsWithHint(refs []mcpLiteralRef, hint string, out runOutput) {
 	if len(refs) == 0 {
 		return
 	}
 	for _, r := range refs {
 		if r.leftOut {
-			importRunOutput().Keptf("%s MCP server %s: left out; %s holds a credential import cannot rewrite\n", importRunOutput().Bang(), r.server, r.field)
+			out.Keptf("%s MCP server %s: left out; %s holds a credential import cannot rewrite\n", out.Bang(), r.server, r.field)
 			continue
 		}
 		if r.defaulted {
-			importRunOutput().Keptf("%s MCP server %s: %s %s now reads %s without its default; set %s\n", importRunOutput().Bang(), r.server, r.field, r.key, r.value, r.variable)
+			out.Keptf("%s MCP server %s: %s %s now reads %s without its default; set %s\n", out.Bang(), r.server, r.field, r.key, r.value, r.variable)
 			continue
 		}
 		was := ""
@@ -835,9 +835,9 @@ func reportMCPLiteralRefsWithHint(refs []mcpLiteralRef, hint string) {
 		case r.prompted != "":
 			was = fmt.Sprintf(" (the value prompted for input %s)", r.prompted)
 		}
-		importRunOutput().Keptf("%s MCP server %s: %s %s now reads %s; set %s%s\n", importRunOutput().Bang(), r.server, r.field, r.key, r.value, r.variable, was)
+		out.Keptf("%s MCP server %s: %s %s now reads %s; set %s%s\n", out.Bang(), r.server, r.field, r.key, r.value, r.variable, was)
 	}
-	importRunOutput().Keptf("  hint: %s\n", hint)
+	out.Keptf("  hint: %s\n", hint)
 }
 
 // secondsTimeoutToMilliseconds scales a native MCP timeout in seconds

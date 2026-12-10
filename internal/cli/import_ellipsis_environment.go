@@ -65,7 +65,7 @@ type ellipsisEnvironmentImport struct {
 // imports nothing, since its specs are the source.
 func (im importer) importEllipsisEnvironment(root string, src config.Sources, cfg *config.Config, plan ellipsisEnvironmentPlan) error {
 	if plan.leave != "" {
-		importRunOutput().Summaryf("%s", plan.leave)
+		im.output().Summaryf("%s", plan.leave)
 		return nil
 	}
 	if plan.imported == nil {
@@ -99,7 +99,7 @@ func (im importer) importEllipsisEnvironment(root string, src config.Sources, cf
 		}
 	}
 	if name, _ := imported.block["name"].(string); name != "" && !pathIsConfigured(cfg) && path.Base(rel) != name+".yaml" {
-		importRunOutput().Summaryf("  ! sync writes this environment to %s/%s.yaml; delete %s after import, or set outputs.ellipsis.environment-file to it, so Ellipsis does not see two files named %s\n",
+		im.output().Summaryf("  ! sync writes this environment to %s/%s.yaml; delete %s after import, or set outputs.ellipsis.environment-file to it, so Ellipsis does not see two files named %s\n",
 			ellipsisEnvironmentDir, name, rel, name)
 	}
 	// The review import above already ended with a summary, so this one
@@ -530,7 +530,7 @@ func (im importer) writeEllipsisMCPSpecs(servers map[string]any, dstDir string) 
 	if err != nil {
 		return count, err
 	}
-	reportMCPLiteralRefsWithHint(refs, "import does not copy a credential into a spec; store each secret above in Ellipsis under that name, since Ellipsis reads ${NAME} from its stored secrets")
+	reportMCPLiteralRefsWithHint(refs, "import does not copy a credential into a spec; store each secret above in Ellipsis under that name, since Ellipsis reads ${NAME} from its stored secrets", im.output())
 	return count, nil
 }
 

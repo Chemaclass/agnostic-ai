@@ -209,13 +209,10 @@ func TestImportWriteFile_RecordsAndSkipsPathsOutsideSandbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	outside := filepath.Join(t.TempDir(), "SKILL.md")
-	previous := importRecording
 	rec := &importRecorder{}
-	importRecording = rec
-	t.Cleanup(func() { importRecording = previous })
 
 	files := (projectfs.Access{Writer: atomicfile.NewWriter(sandbox)}).WithPreviewWriteScope(sandbox, nil, nil)
-	im := importer{files: files}
+	im := importer{files: files, run: &importRun{recorder: rec}}
 	paths := []string{outside, filepath.Join("..", "escape.md")}
 	for _, path := range paths {
 		if err := im.importWriteFile(path, []byte("x"), 0o644); err != nil {

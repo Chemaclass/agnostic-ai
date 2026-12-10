@@ -33,7 +33,7 @@ func (im importer) gooseSettingsLayers(root string) []goosePluginSettings {
 	for _, p := range paths {
 		s, found, err := readNativeJSONWithImporter[goosePluginSettings](im, p, false)
 		if err != nil {
-			importRunOutput().Keptf("skipping unreadable Goose settings %s\n", p)
+			im.output().Keptf("skipping unreadable Goose settings %s\n", p)
 			continue
 		}
 		if found {

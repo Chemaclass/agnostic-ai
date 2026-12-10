@@ -22,6 +22,7 @@ import (
 // before the run, with the sources that wrote it.
 type importViewGuard struct {
 	access       projectfs.Access
+	run          *importRun
 	source       string
 	files        map[string]*importViewFile
 	appliedPacks *importAppliedPacks
@@ -91,25 +92,25 @@ func (g *importViewGuard) note(path string) {
 	}
 }
 
-// withImportViewGuard runs fn, then settles each existing spec the run
+// withImportViewGuardAccess runs fn, then settles each existing spec the run
 // rewrote. When the tool files the spec gives each importing tool still
 // hold what the last sync wrote there, nobody edited them, so the spec
 // goes back byte for byte: it keeps what only other tools read, such as
 // ::target blocks, workspaces, comments, and a format an older release
 // wrote. When one was edited, the edit stays, and keys the tool never
 // shows and comments go back into it (see carryBack).
-func withImportViewGuard(root string, fn func() error) error {
-	return withImportViewGuardAccess(root, importPreviewAccess{}, fn)
-}
-
 func withImportViewGuardAccess(root string, access importPreviewAccess, fn func() error) error {
 	appliedPacks, err := openImportAppliedPacks(root)
 	if err != nil {
 		return err
 	}
 	defer appliedPacks.close()
+	if appliedPacks != nil {
+		im := access.importer()
+		appliedPacks.out = im.output()
+	}
 	prior := importView
-	guard := &importViewGuard{access: access.planned, files: map[string]*importViewFile{}, appliedPacks: appliedPacks}
+	guard := &importViewGuard{access: access.planned, run: access.run, files: map[string]*importViewFile{}, appliedPacks: appliedPacks}
 	importView = guard
 	importDrops = map[string][]string{}
 	runErr := func() error {
@@ -128,7 +129,7 @@ func withImportViewGuardAccess(root string, access importPreviewAccess, fn func(
 // key, and comment the run left out, so a project that does not load,
 // or a tool file sync never recorded, stops the import instead.
 func (g *importViewGuard) settle(root string, access importPreviewAccess) error {
-	im := importer{files: access.planned}
+	im := access.importer()
 	paths := g.rewrittenSpecs(root, access.planned)
 	if len(paths) == 0 {
 		return nil
@@ -186,7 +187,7 @@ func (g *importViewGuard) settle(root string, access importPreviewAccess) error 
 	v.before = withEntries(after, olds)
 	for _, path := range overlays {
 		if v.toolsUnedited(importingTools(g.files[path].sources)) {
-			restored, err := withoutOverlayCredentials(path, withoutGrantedRoots(path, g.files[path].before, importSyncRoots(root), root), root)
+			restored, err := im.withoutOverlayCredentials(path, withoutGrantedRoots(path, g.files[path].before, importSyncRoots(root), root), root)
 			if err != nil {
 				return err
 			}
@@ -252,31 +253,17 @@ func (g *importViewGuard) settle(root string, access importPreviewAccess) error 
 // the run, so the import records and the stop check name only those
 // sources and a merge stays one.
 func (g *importViewGuard) rewrite(path string, data []byte) error {
-	im := importer{files: g.access}
+	im := (importer{files: g.access, run: g.run}).merging()
 	info, err := os.Stat(path)
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
-	return withImportMerge(func() error {
-		for _, s := range g.files[path].sources {
-			if err := im.writeImportAs(s, path, data, info.Mode().Perm()); err != nil {
-				return err
-			}
+	for _, source := range g.files[path].sources {
+		if err := im.writeImportAs(source, path, data, info.Mode().Perm()); err != nil {
+			return err
 		}
-		return nil
-	})
-}
-
-// writeImportAs writes through importWriteFile with source recorded as
-// the writer.
-func (im importer) writeImportAs(source, path string, data []byte, mode os.FileMode) error {
-	if importRecording == nil {
-		return im.importWriteFile(path, data, mode)
 	}
-	order := importRecording.order
-	importRecording.order = append(slices.Clone(order), source)
-	defer func() { importRecording.order = order }()
-	return im.importWriteFile(path, data, mode)
+	return nil
 }
 
 // carryBack puts into the run's bytes at path what the old spec holds
@@ -634,9 +621,9 @@ func loadImportProject(root string, access importPreviewAccess) (*config.Config,
 	im := access.importer()
 	files := im.files
 	if files.Git == nil && access.builtins == nil {
-		return loadProjectWithRequirements(root, importRunRequirements(), importRunOutput())
+		return loadProjectWithRequirements(root, im.requirements(), im.output())
 	}
-	out := importRunOutput()
+	out := im.output()
 	return loadProjectWarningWithAccess(root, func(layers []spec.Layer) (spec.Bundle, error) {
 		for i, layer := range layers {
 			if layer.Name == layerNameProject {
@@ -644,7 +631,7 @@ func loadImportProject(root string, access importPreviewAccess) (*config.Config,
 			}
 		}
 		return spec.LoadLayeredWithAccess(layers, files)
-	}, out.Err, importRunRequirements(), out, files, access.builtins)
+	}, out.Err, im.requirements(), out, files, access.builtins)
 }
 
 // importViewSpecDirs lists the spec directories the running import

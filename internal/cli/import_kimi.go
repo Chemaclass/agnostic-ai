@@ -46,7 +46,7 @@ func (im importer) importFromKimi(root string, src config.Sources, cfg *config.C
 	fields := fieldsOf("name", "description", "disable-model-invocation", "x-kimi")
 	seen := map[string]bool{}
 	transform := func(data []byte) ([]byte, error) {
-		out, err := normalizeKimiMarkdown("skill", data, "")
+		out, err := im.normalizeKimiMarkdown("skill", data, "")
 		if err == nil {
 			meta, _, _ := markdownSpecFrontmatter(out)
 			name, _ := meta["name"].(string)
@@ -204,7 +204,7 @@ func (im importer) importKimiFlatSkills(root, skills, dst string, fields specFie
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}
-		data, err = normalizeKimiMarkdown("skill", data, name)
+		data, err = im.normalizeKimiMarkdown("skill", data, name)
 		if err != nil {
 			return err
 		}
@@ -250,6 +250,10 @@ func (im importer) writeKimiRuleSection(dst string, rule mergedH3Child, scope st
 	return nil
 }
 func normalizeKimiMarkdown(kind string, data []byte, fallback string) ([]byte, error) {
+	return importer{}.normalizeKimiMarkdown(kind, data, fallback)
+}
+
+func (im importer) normalizeKimiMarkdown(kind string, data []byte, fallback string) ([]byte, error) {
 	clean := strings.ReplaceAll(header.Strip(string(data)), "\r\n", "\n")
 	rest, end, m := claudeFrontmatter(clean)
 	body := clean
@@ -323,7 +327,7 @@ func normalizeKimiMarkdown(kind string, data []byte, fallback string) ([]byte, e
 	} else {
 		for _, key := range []string{"model", "effort", "maxTurns"} {
 			if _, ok := custom[key]; ok {
-				importRunOutput().Summaryf("  ! Kimi agent %s ignores native field %s\n", name, key)
+				im.output().Summaryf("  ! Kimi agent %s ignores native field %s\n", name, key)
 				delete(custom, key)
 			}
 		}
@@ -362,7 +366,7 @@ func (im importer) importKimiAgents(root, dir, dst string) error {
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}
-		out, err := normalizeKimiMarkdown("agent", data, strings.TrimSuffix(filepath.Base(path), ".md"))
+		out, err := im.normalizeKimiMarkdown("agent", data, strings.TrimSuffix(filepath.Base(path), ".md"))
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}

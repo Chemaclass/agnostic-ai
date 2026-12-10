@@ -187,7 +187,7 @@ func (im importer) antigravityScopedRulesDirs(root, rulesDir string, src config.
 // An unrecognized trigger value gets no generic `alwaysApply` mapping
 // and a warning, so it round-trips inert (native override present,
 // generic fields silent) rather than silently landing on some default.
-func normalizeAntigravityRuleMeta(meta map[string]any) {
+func (im importer) normalizeAntigravityRuleMeta(meta map[string]any) {
 	if _, hasGlobs := meta["globs"]; !hasGlobs {
 		if g, ok := meta["glob"]; ok {
 			meta["globs"] = g
@@ -205,7 +205,7 @@ func normalizeAntigravityRuleMeta(meta map[string]any) {
 	case "glob", "model_decision", "manual":
 		meta["alwaysApply"] = false
 	default:
-		importRunOutput().Summaryf("  ! antigravity rule trigger %q is not always_on/glob/model_decision/manual; kept verbatim under x-antigravity.trigger\n", trigger)
+		im.output().Summaryf("  ! antigravity rule trigger %q is not always_on/glob/model_decision/manual; kept verbatim under x-antigravity.trigger\n", trigger)
 	}
 }
 
@@ -275,7 +275,7 @@ func (im importer) importFromAntigravity(root string, src config.Sources, cfg *c
 		return err
 	}
 	c, err := im.importRulesDirectoryWith(root, rulesDir, src, rulesDirImportOpts{
-		NormalizeMeta: normalizeAntigravityRuleMeta,
+		NormalizeMeta: im.normalizeAntigravityRuleMeta,
 		NativeTarget:  "antigravity",
 		NativeKeys:    []string{"trigger"},
 		FlatOnly:      true,
@@ -286,7 +286,7 @@ func (im importer) importFromAntigravity(root string, src config.Sources, cfg *c
 	for _, scope := range scopes {
 		scoped, err := im.importRulesDirectoryWith(root, filepath.Join(scope, rulesDir), src, rulesDirImportOpts{
 			ScopePrefix:   scope,
-			NormalizeMeta: normalizeAntigravityRuleMeta,
+			NormalizeMeta: im.normalizeAntigravityRuleMeta,
 			NativeTarget:  "antigravity",
 			NativeKeys:    []string{"trigger"},
 			FlatOnly:      true,
@@ -369,7 +369,7 @@ func (im importer) importAntigravityAgents(srcDir, dstDir string) (int, error) {
 			return count, fmt.Errorf("read %s: %w", srcPath, err)
 		}
 		dstPath := filepath.Join(dstDir, entry.Name()+".md")
-		moved, err := antigravityNativeAgentFields([]byte(header.Strip(string(data))))
+		moved, err := im.antigravityNativeAgentFields([]byte(header.Strip(string(data))))
 		if err != nil {
 			return count, fmt.Errorf("read %s: %w", srcPath, err)
 		}
@@ -381,14 +381,14 @@ func (im importer) importAntigravityAgents(srcDir, dstDir string) (int, error) {
 	if count > 0 {
 		return count, nil
 	}
-	return im.importFlatMarkdownFilesWith(srcDir, dstDir, antigravityAgentFields, antigravityNativeAgentFields)
+	return im.importFlatMarkdownFilesWith(srcDir, dstDir, antigravityAgentFields, im.antigravityNativeAgentFields)
 }
 
 // antigravityNativeAgentFields moves the documented subagent keys that
 // have no shared spec field under x-antigravity, where sync reads them.
 // Inline `mcpServers` can hold credentials, so a server with a literal
 // one is left out.
-func antigravityNativeAgentFields(data []byte) ([]byte, error) {
+func (im importer) antigravityNativeAgentFields(data []byte) ([]byte, error) {
 	moved, err := importNativeAgentFields(data, "antigravity", "tools", "commandExecutionPolicy", "mainAgent", "subagent", "mcpServers", "skills", "plugins")
 	if err != nil {
 		return nil, err
@@ -402,7 +402,7 @@ func antigravityNativeAgentFields(data []byte) ([]byte, error) {
 		return moved, nil
 	}
 	block := mappingValue(mapping, "x-antigravity")
-	clean := withoutAntigravityAgentCredentials(servers)
+	clean := im.withoutAntigravityAgentCredentials(servers)
 	switch clean {
 	case servers:
 		return moved, nil
@@ -422,7 +422,8 @@ func antigravityNativeAgentFields(data []byte) ([]byte, error) {
 // written. The list and name-keyed map shapes are both read; a server is
 // tracked by position, and its name is only for the warning. It returns
 // nil when the field is neither a list nor a map.
-func withoutAntigravityAgentCredentials(inline *yaml.Node) *yaml.Node {
+func (im importer) withoutAntigravityAgentCredentials(inline *yaml.Node) *yaml.Node {
+	out := im.output()
 	var nodes []*yaml.Node
 	var names []string
 	switch inline.Kind {
@@ -439,14 +440,14 @@ func withoutAntigravityAgentCredentials(inline *yaml.Node) *yaml.Node {
 			names, nodes = append(names, inline.Content[i].Value), append(nodes, inline.Content[i+1])
 		}
 	default:
-		importRunOutput().Keptf("%s Antigravity agent mcpServers: left out; the field is neither a list nor a map\n", importRunOutput().Bang())
+		out.Keptf("%s Antigravity agent mcpServers: left out; the field is neither a list nor a map\n", out.Bang())
 		return nil
 	}
 	var kept []*yaml.Node
 	changed := false
 	for i, node := range nodes {
 		if field := antigravityServerCredential(node); field != "" {
-			importRunOutput().Keptf("%s MCP server %s: left out; %s holds a credential import cannot rewrite\n", importRunOutput().Bang(), names[i], field)
+			out.Keptf("%s MCP server %s: left out; %s holds a credential import cannot rewrite\n", out.Bang(), names[i], field)
 			changed = true
 			continue
 		}

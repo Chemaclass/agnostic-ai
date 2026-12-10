@@ -47,7 +47,6 @@ func importFromClaude(root string, src config.Sources, layout claudeLayout) erro
 }
 
 func (im importer) importFromClaude(root string, src config.Sources, layout claudeLayout) error {
-	files := im.files
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.MCPs, src.Commands); err != nil {
 		return err
 	}
@@ -68,7 +67,7 @@ func (im importer) importFromClaude(root string, src config.Sources, layout clau
 	if c.skills, err = im.importClaudeSkills(root, im.importSourcePath(root, src.Skills), layout, skillRefs); err != nil {
 		return err
 	}
-	if c.hooks, err = importClaudeHooksWithAccess(root, im.importSourcePath(root, src.Hooks), files); err != nil {
+	if c.hooks, err = im.importClaudeHooks(root, im.importSourcePath(root, src.Hooks)); err != nil {
 		return err
 	}
 	if err := im.captureHookScripts(root, "claude"); err != nil {
@@ -95,7 +94,7 @@ func (im importer) importFromClaude(root string, src config.Sources, layout clau
 	if c.commands, err = im.importClaudeCommands(root, im.importSourcePath(root, src.Commands), layout); err != nil {
 		return err
 	}
-	settingsImport, err := importClaudeSettingsOverlayWithAccess(root, im.importSourcePath(root, src.Settings), files)
+	settingsImport, err := im.importClaudeSettingsOverlay(root, im.importSourcePath(root, src.Settings))
 	if err != nil {
 		return err
 	}
@@ -110,34 +109,34 @@ func (im importer) importFromClaude(root string, src config.Sources, layout clau
 		if strings.Contains(mainSrc, " and ") {
 			verb = "say"
 		}
-		importRunOutput().Summaryf("  → %s unchanged (it already holds what %s %s)\n", agnosticMainFile, mainSrc, verb)
+		im.output().Summaryf("  → %s unchanged (it already holds what %s %s)\n", agnosticMainFile, mainSrc, verb)
 	}
 	im.noteRepeatedClaudeModels(filepath.Join(root, layout.agents))
 	if promotedNested {
-		noteNestedClaudeEntryFile(root, files)
+		im.noteNestedClaudeEntryFile(root)
 	}
-	noteNestedClaudeMainFiles(root, nestedLeftBehind, files)
+	im.noteNestedClaudeMainFiles(root, nestedLeftBehind)
 	if settingsImport.seeded {
-		importRunOutput().Summaryf("  → %s seeded from %s/settings.json (carries non-hook settings across re-syncs)\n",
+		im.output().Summaryf("  → %s seeded from %s/settings.json (carries non-hook settings across re-syncs)\n",
 			claudeOverlayRelPath(), claudeDir)
 	}
 	if settingsImport.effortMoved {
-		importRunOutput().Summaryf("  → %s seeded with effortLevel from %s/settings.json\n",
+		im.output().Summaryf("  → %s seeded with effortLevel from %s/settings.json\n",
 			filepath.Join(src.Settings, claudeSettingsSpec), claudeDir)
 	}
 	if settingsImport.permissionsMoved {
-		importRunOutput().Summaryf("  → %s seeded with permissions from %s/settings.json\n",
+		im.output().Summaryf("  → %s seeded with permissions from %s/settings.json\n",
 			filepath.Join(src.Settings, claudePermissionsSpec+".yaml"), claudeDir)
 	}
 	for _, h := range helpers {
-		importRunOutput().Summaryf("  → %s seeded from %s/%s\n",
+		im.output().Summaryf("  → %s seeded from %s/%s\n",
 			filepath.Join(agnosticOverlayDir, "claude", h), claudeDir, h)
 	}
-	leftovers, err := claudeFilesNotImported(root, layout, mainSrc, environments > 0, files)
+	leftovers, err := claudeFilesNotImported(root, layout, mainSrc, environments > 0, im.files)
 	if err != nil {
 		return err
 	}
-	reportClaudeFilesNotImported(leftovers)
+	im.reportClaudeFilesNotImported(leftovers)
 	if err := im.resolveClaudeNativeRefs(root, src, layout, stopTracking(), skillRefs); err != nil {
 		return err
 	}
@@ -411,7 +410,7 @@ func (im importer) mirrorBodyAs(root, srcName, label, body string, alsoCaptured 
 		// A fenced source renders a view per tool, so an edit to one view
 		// cannot be placed without knowing which block it belongs to.
 		if hasTargetFences(current) {
-			importRunOutput().Summaryf("  ! %s differs from what sync renders from the fenced %s; %s is unchanged, so merge the edit into it by hand\n", label, agnosticMainFile, agnosticMainFile)
+			im.output().Summaryf("  ! %s differs from what sync renders from the fenced %s; %s is unchanged, so merge the edit into it by hand\n", label, agnosticMainFile, agnosticMainFile)
 			return mirrorKept, nil
 		}
 		merged, titles, twice := foldText(current, current, body)
@@ -423,7 +422,7 @@ func (im importer) mirrorBodyAs(root, srcName, label, body string, alsoCaptured 
 		if err := im.importWriteFile(dst, []byte(merged), 0o644); err != nil {
 			return mirrorAbsent, fmt.Errorf("write %s: %w", dst, err)
 		}
-		reportMerged(titles, twice, label)
+		im.reportMerged(titles, twice, label)
 		return mirrorMerged, nil
 	}
 
@@ -433,7 +432,7 @@ func (im importer) mirrorBodyAs(root, srcName, label, body string, alsoCaptured 
 	if err := im.importWriteFile(dst, []byte(body), 0o644); err != nil {
 		return mirrorAbsent, fmt.Errorf("write %s: %w", dst, err)
 	}
-	importRunOutput().Summaryf("  → %s seeded from %s\n", agnosticMainFile, label)
+	im.output().Summaryf("  → %s seeded from %s\n", agnosticMainFile, label)
 	im.warnUncapturedEntryPoints(root, body, append([]string{srcName}, alsoCaptured...)...)
 	return mirrorWritten, nil
 }
@@ -471,14 +470,14 @@ func (im importer) matchesRenderedView(root, srcName, source, body string) bool 
 }
 
 func (im importer) loadProjectForComparison(root string) (*config.Config, spec.Bundle, error) {
-	out := importRunOutput()
+	out := im.output()
 	load := loadSpecLayers
 	if im.files.Git != nil {
 		load = func(layers []spec.Layer) (spec.Bundle, error) {
 			return spec.LoadLayeredWithAccess(layers, im.files)
 		}
 	}
-	return loadProjectWarningWithAccess(root, load, out.Err, importRunRequirements(), out, im.files, im.builtins)
+	return loadProjectWarningWithAccess(root, load, out.Err, im.requirements(), out, im.files, im.builtins)
 }
 
 func renderedViewIsWithAccess(cfg *config.Config, bundle spec.Bundle, srcName, source, body string, access projectfs.Access) bool {
@@ -658,13 +657,10 @@ func (im importer) copyMarkdownFileNamed(src, dst, name string) error {
 	if err := im.importMkdirAll(filepath.Dir(dst)); err != nil {
 		return fmt.Errorf("mkdir %s: %w", filepath.Dir(dst), err)
 	}
-	write := func() error { return im.importWriteMarkdown(dst, out, 0o644) }
 	if existing != nil && addsOnlyOwnModelEntries(existing, out, importModelTargets(importScopeTarget)) {
-		err = withImportMerge(write)
-	} else {
-		err = write()
+		im = im.merging()
 	}
-	if err != nil {
+	if err := im.importWriteMarkdown(dst, out, 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", dst, err)
 	}
 	return nil

@@ -40,7 +40,7 @@ func (im importer) skippedByImportAll(root, path string, dir bool) bool {
 	}
 	if _, err := os.Lstat(path); err == nil && !importAllSkippedEntryFiles[path] {
 		importAllSkippedEntryFiles[path] = true
-		importRunOutput().Summaryf("  ! skipped %s: not a %s inside the project\n", path, kind)
+		im.output().Summaryf("  ! skipped %s: not a %s inside the project\n", path, kind)
 	}
 	return true
 }
@@ -83,8 +83,7 @@ func readEntryFile(root, path string) ([]byte, error) {
 }
 
 func (im importer) readEntryFile(root, path string) ([]byte, error) {
-	files := im.files
-	data, err := readProjectEntryFileWithAccess(root, path, files)
+	data, err := im.readProjectEntryFile(root, path)
 	if err != nil {
 		return nil, err
 	}
@@ -94,13 +93,12 @@ func (im importer) readEntryFile(root, path string) ([]byte, error) {
 	return data, nil
 }
 
-// readProjectEntryFileWithAccess is readEntryFile without the synced-body check.
+// readProjectEntryFile is readEntryFile without the synced-body check.
 // It serves a reader of a generated block the shared body leaves out,
 // such as the code review section, whose source may be gone even when
 // the body is not.
-func readProjectEntryFileWithAccess(root, path string, files projectfs.Access) ([]byte, error) {
-	im := importer{files: files}
-	if err := checkImportEntryReadWithAccess(root, path, files); err != nil {
+func (im importer) readProjectEntryFile(root, path string) ([]byte, error) {
+	if err := checkImportEntryReadWithAccess(root, path, im.files); err != nil {
 		return nil, err
 	}
 	if !im.skippedByImportAll(root, path, false) {
@@ -109,10 +107,10 @@ func readProjectEntryFileWithAccess(root, path string, files projectfs.Access) (
 			return nil, err
 		}
 		for _, marker := range adapters.UnterminatedNativeMarkers(string(data)) {
-			importRunOutput().Summaryf("  ! %s: %s has no end marker; import drops the text after it\n", path, marker)
+			im.output().Summaryf("  ! %s: %s has no end marker; import drops the text after it\n", path, marker)
 		}
 		if adapters.LocalBlockInCodeFence(string(data)) {
-			importRunOutput().Summaryf("  ! %s: a local block inside a code example was dropped so private text stays out of the shared files; to keep the example, write the marker in inline code\n", path)
+			im.output().Summaryf("  ! %s: a local block inside a code example was dropped so private text stays out of the shared files; to keep the example, write the marker in inline code\n", path)
 		}
 		return []byte(adapters.StripModelTiers(adapters.StripLocalInstructions(string(data)))), nil
 	}

@@ -164,9 +164,8 @@ func newImportCmd() *cobra.Command {
 func runImportArgs(args []string, overwrite bool, requirements requirementOptions, outputs ...runOutput) error {
 	importReportsNoChange = true
 	defer func() { importReportsNoChange = false }()
-	return runGuardedImportWithRequirements(overwrite, func([]string) string { return importOverwriteRemedy(args) }, func() error {
-		return importArgs(args)
-	}, requirements, outputs...)
+	run := func(access importPreviewAccess) error { return importArgsWithAccess(args, access) }
+	return runGuardedImport(overwrite, func([]string) string { return importOverwriteRemedy(args) }, run, requirements, importPreviewAccess{}, selectOutput(outputs))
 }
 
 // importArgs loads the project config from the working directory and
@@ -223,8 +222,8 @@ func (im importer) runImport(root, source string, cfg *config.Config) error {
 // runImportSource dispatches to the per-source importer.
 func (im importer) runImportSource(root, source string, cfg *config.Config) error {
 	files := im.files
-	if importRecording != nil && source != "all" {
-		importRecording.beginSource(source)
+	if rec := im.recorder(); rec != nil && source != "all" {
+		rec.beginSource(source)
 	}
 	if source != "all" {
 		importLocal.beginSource(source)

@@ -69,7 +69,7 @@ func (im importer) importInlinedEntryPointRules(root, source string, cfg *config
 		count++
 	}
 	if count > 0 && !files.IsPreview() {
-		importRunOutput().Summaryf("imported %d rule%s from %s, where %s reads them\n", count, plural(count), name, source)
+		im.output().Summaryf("imported %d rule%s from %s, where %s reads them\n", count, plural(count), name, source)
 	}
 	return nil
 }

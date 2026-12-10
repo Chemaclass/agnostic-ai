@@ -622,7 +622,8 @@ func importToolConfig(cfg *config.Config, tools []string, access importPreviewAc
 	defer func() { importNextStepsOff = false }()
 	setImportRunSources(sources)
 	defer setImportRunSources(nil)
-	run := func(failed *[]string) error {
+	run := func(access importPreviewAccess) error {
+		im := access.importer()
 		return withImportTree(".", func() error {
 			return withImportViewGuardAccess(".", access, func() error {
 				return im.withLocalImportGuard(".", cfg, func() error {
@@ -643,19 +644,19 @@ func importToolConfig(cfg *config.Config, tools []string, access importPreviewAc
 						}
 						if err := im.runImport(".", s, cfg); err != nil {
 							_, _ = fmt.Fprintf(os.Stderr, "! %s: %v\n", s, im.previewPathsInError(err))
-							*failed = append(*failed, s)
+							failed = append(failed, s)
 							failures = append(failures, err)
 						}
 					}
-					if len(*failed) > 0 {
-						return importFailedError(*failed, failures)
+					if len(failed) > 0 {
+						return importFailedError(failed, failures)
 					}
 					return nil
 				})
 			})
 		})
 	}
-	err = runGuardedImportWithAccess(false, importOverwriteRemedy, func() error { return run(&failed) }, requirements, access.planned, outputs...)
+	err = runGuardedImport(false, importOverwriteRemedy, run, requirements, access, selectOutput(outputs))
 	if errs.CodeOf(err) == errs.CodeImportWouldReplace {
 		return sources, err
 	}

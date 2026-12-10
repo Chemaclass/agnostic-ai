@@ -39,7 +39,7 @@ func newClaudeHookPin(root string, files projectfs.Access) claudeHookPin {
 
 // apply sets doc's target, printing why a pin stays when another target
 // could have shared the hook. path is where the spec lands under root.
-func (p claudeHookPin) apply(doc map[string]any, root, path string) {
+func (p claudeHookPin) apply(doc map[string]any, root, path string, out runOutput) {
 	if !p.judged {
 		doc["target"] = "claude"
 		return
@@ -50,7 +50,7 @@ func (p claudeHookPin) apply(doc map[string]any, root, path string) {
 			if rel, err := filepath.Rel(root, path); err == nil {
 				path = rel
 			}
-			importRunOutput().Summaryf("  → %s keeps target: claude (%s)\n", filepath.ToSlash(path), reason)
+			out.Summaryf("  → %s keeps target: claude (%s)\n", filepath.ToSlash(path), reason)
 			return
 		}
 	}

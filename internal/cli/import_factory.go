@@ -73,7 +73,6 @@ var factoryCommandList = []struct{ native, portable string }{
 //   - `.factory/settings.json` `model` and command lists become one
 //     settings spec.
 func (im importer) importFromFactory(root string, src config.Sources) error {
-	access := im.files
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.Hooks, src.MCPs, src.Settings); err != nil {
 		return err
 	}
@@ -86,7 +85,7 @@ func (im importer) importFromFactory(root string, src config.Sources) error {
 		return err
 	}
 	skillsDir := im.importSourcePath(root, src.Skills)
-	reviews, skip, err := importFactoryReview(root, src, access)
+	reviews, skip, err := im.importFactoryReview(root, src)
 	if err != nil {
 		return err
 	}
@@ -117,8 +116,8 @@ func (im importer) importFromFactory(root string, src config.Sources) error {
 	return nil
 }
 
-func importFactoryReview(root string, src config.Sources, access projectfs.Access) (int, []string, error) {
-	im := importer{files: access}
+func (im importer) importFactoryReview(root string, src config.Sources) (int, []string, error) {
+	access := im.files
 	rel := factory.ReviewPath(importHookConfig)
 	path := filepath.Join(root, filepath.FromSlash(rel))
 	skillsDir := im.importSourcePath(root, src.Skills)

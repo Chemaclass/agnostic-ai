@@ -52,13 +52,14 @@ func (im importer) printImportNextSteps(root string, justImported ...string) {
 		return
 	}
 	importNextStepsPrinted = true
-	importRunOutput().Summaryf("\n")
-	if importReportsNoChange && importTxn != nil && !importTxn.changed() {
-		importRunOutput().Summaryf("no spec changed, so sync has nothing new to write\n")
+	out := im.output()
+	out.Summaryf("\n")
+	if txn := im.transaction(); importReportsNoChange && txn != nil && !txn.changed() {
+		out.Summaryf("no spec changed, so sync has nothing new to write\n")
 	} else {
-		importRunOutput().Summaryf("next steps:\n")
-		importRunOutput().Summaryf("  agnostic-ai sync --plan    # preview what changes\n")
-		importRunOutput().Summaryf("  agnostic-ai sync           # write to configured targets\n")
+		out.Summaryf("next steps:\n")
+		out.Summaryf("  agnostic-ai sync --plan    # preview what changes\n")
+		out.Summaryf("  agnostic-ai sync           # write to configured targets\n")
 	}
 
 	detected, _ := detectImportSources(root)
@@ -73,7 +74,7 @@ func (im importer) printImportNextSteps(root string, justImported ...string) {
 	if len(hints) == 0 {
 		return
 	}
-	importRunOutput().Summaryf("\n")
+	out.Summaryf("\n")
 	shown := hints
 	extra := 0
 	if len(hints) > 3 {
@@ -81,10 +82,10 @@ func (im importer) printImportNextSteps(root string, justImported ...string) {
 		extra = len(hints) - 3
 	}
 	for _, h := range shown {
-		importRunOutput().Summaryf("  also detected %s: run 'agnostic-ai import %s' to import it\n", h, h)
+		out.Summaryf("  also detected %s: run 'agnostic-ai import %s' to import it\n", h, h)
 	}
 	if extra > 0 {
-		importRunOutput().Summaryf("  (and %d more detected targets)\n", extra)
+		out.Summaryf("  (and %d more detected targets)\n", extra)
 	}
 }
 

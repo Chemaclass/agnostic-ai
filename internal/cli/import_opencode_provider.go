@@ -12,7 +12,6 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
-	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 const (
@@ -28,11 +27,10 @@ var opencodeReference = regexp.MustCompile(`\{env:[A-Za-z_][A-Za-z0-9_]*\}|\{fil
 // keep as `x-opencode.provider`, or nil to leave it in that file, which
 // sync keeps when no spec owns the key. It runs before import writes.
 func planOpencodeProvider(root string, sources config.Sources) (map[string]any, error) {
-	return planOpencodeProviderWithAccess(root, sources, projectfs.Access{})
+	return importer{}.planOpencodeProvider(root, sources)
 }
 
-func planOpencodeProviderWithAccess(root string, sources config.Sources, files projectfs.Access) (map[string]any, error) {
-	im := importer{files: files}
+func (im importer) planOpencodeProvider(root string, sources config.Sources) (map[string]any, error) {
 	path := filepath.Join(root, opencodeMCPFile)
 	data, found, err := im.readNativeJSONBytes(path, true)
 	if err != nil || !found {
@@ -50,7 +48,7 @@ func planOpencodeProviderWithAccess(root string, sources config.Sources, files p
 	}
 	provider, ok := raw.(map[string]any)
 	if !ok {
-		importRunOutput().Keptf("warning: opencode: left out provider in %s: it is not an object\n", opencodeMCPFile)
+		im.output().Keptf("warning: opencode: left out provider in %s: it is not an object\n", opencodeMCPFile)
 		return nil, nil
 	}
 	if len(provider) == 0 {
@@ -75,7 +73,7 @@ func planOpencodeProviderWithAccess(root string, sources config.Sources, files p
 	if _, err := os.Stat(existing); err == nil {
 		return nil, fmt.Errorf("import %s: %s holds a credential import cannot copy, and sync would write the older %s over it; remove that spec or use an {env:NAME} reference", path, credential, existing)
 	}
-	importRunOutput().Keptf("warning: opencode: left out provider in %s: %s holds a credential; sync keeps the block in that file as written\n", opencodeMCPFile, credential)
+	im.output().Keptf("warning: opencode: left out provider in %s: %s holds a credential; sync keeps the block in that file as written\n", opencodeMCPFile, credential)
 	return nil, nil
 }
 

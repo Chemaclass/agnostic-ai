@@ -169,7 +169,7 @@ func (im importer) importZedContextServers(root, dstDir string) (int, error) {
 		return 0, nil
 	}
 	servers, skipped := withoutMCPOAuthCredentials(servers)
-	reportMCPLiteralRefs(skipped)
+	reportMCPLiteralRefs(skipped, im.output())
 	flat := zedMCPDocs(servers)
 	if len(flat) == 0 {
 		return 0, nil

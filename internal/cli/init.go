@@ -286,19 +286,20 @@ func (flags *initFlags) run(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return fmt.Errorf("load config after init: %w", err)
 	}
-	run := func() error {
+	run := func(access importPreviewAccess) error {
+		im := access.importer()
 		return withImportTree(".", func() error {
-			return withImportViewGuard(".", func() error {
-				return withLocalImportGuard(".", cfg, func() error {
-					return runImport(".", flags.fromCLI, cfg)
+			return withImportViewGuardAccess(".", access, func() error {
+				return im.withLocalImportGuard(".", cfg, func() error {
+					return im.runImport(".", flags.fromCLI, cfg)
 				})
 			})
 		})
 	}
 	importNextStepsPrinted = false
-	if err := runGuardedImportWithRequirements(false, func([]string) string {
+	if err := runGuardedImport(false, func([]string) string {
 		return importOverwriteRemedy([]string{flags.fromCLI})
-	}, run, requirementsFor(cmd), outputFor(cmd)); err != nil {
+	}, run, requirementsFor(cmd), importPreviewAccess{}, outputFor(cmd)); err != nil {
 		return err
 	}
 	// The scaffold left its next steps to the import. An import

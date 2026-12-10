@@ -11,7 +11,6 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
-	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -63,8 +62,7 @@ func opencodeV1MCPEntry(entry map[string]any) bool {
 	return commandString || commandArray || url || typeName == "local" || typeName == "remote"
 }
 
-func planOpencodeV2MCPWithAccess(root string, sources config.Sources, files projectfs.Access) (map[string]any, error) {
-	im := importer{files: files}
+func (im importer) planOpencodeV2MCP(root string, sources config.Sources) (map[string]any, error) {
 	mcp, native, err := im.readOpencodeMCP(root)
 	if err != nil || !native {
 		return nil, err
@@ -133,7 +131,7 @@ func planOpencodeV2MCPWithAccess(root string, sources config.Sources, files proj
 			}
 		}
 	}
-	reportMCPLiteralRefs(refs)
+	reportMCPLiteralRefs(refs, im.output())
 	return mcp, nil
 }
 

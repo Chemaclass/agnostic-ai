@@ -64,17 +64,16 @@ func importFromOpencode(root string, src config.Sources) error {
 }
 
 func (im importer) importFromOpencode(root string, src config.Sources) error {
-	files := im.files
 	for _, dir := range []string{opencodeLegacyAgentsDir, opencodeAgentsDir, opencodeLegacyCommandsDir, opencodeCommandsDir} {
-		if err := warnOpencodeNestedMarkdown(root, dir); err != nil {
+		if err := im.warnOpencodeNestedMarkdown(root, dir); err != nil {
 			return err
 		}
 	}
-	nativeMCP, err := planOpencodeV2MCPWithAccess(root, src, files)
+	nativeMCP, err := im.planOpencodeV2MCP(root, src)
 	if err != nil {
 		return err
 	}
-	provider, err := planOpencodeProviderWithAccess(root, src, files)
+	provider, err := im.planOpencodeProvider(root, src)
 	if err != nil {
 		return err
 	}
@@ -136,11 +135,11 @@ func (im importer) importFromOpencode(root string, src config.Sources) error {
 		return err
 	}
 	im.printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindCommand: commands, spec.KindMCP: mcps, spec.KindSettings: settings}, "")
-	noteImportedOnceDuplicates(root, "opencode", importHookConfig)
+	noteImportedOnceDuplicates(root, "opencode", importHookConfig, im.output())
 	return nil
 }
 
-func warnOpencodeNestedMarkdown(root, dir string) error {
+func (im importer) warnOpencodeNestedMarkdown(root, dir string) error {
 	src := filepath.Join(root, dir)
 	return spec.WalkSourceRoot(src, func(path string, d fs.DirEntry, err error) error {
 		if errors.Is(err, fs.ErrNotExist) && path == src {
@@ -154,7 +153,7 @@ func warnOpencodeNestedMarkdown(root, dir string) error {
 			if err != nil {
 				return err
 			}
-			importRunOutput().Keptf("warning: opencode: skipped %s because portable agent and command names cannot contain slashes\n", filepath.ToSlash(rel))
+			im.output().Keptf("warning: opencode: skipped %s because portable agent and command names cannot contain slashes\n", filepath.ToSlash(rel))
 		}
 		return nil
 	})

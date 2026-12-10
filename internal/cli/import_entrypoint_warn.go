@@ -48,12 +48,12 @@ func (im importer) warnUncapturedEntryPoints(root, capturedBody string, mirrored
 			}
 			continue
 		}
-		printUncapturedEntryPoint(rel)
+		im.printUncapturedEntryPoint(rel)
 	}
 }
 
-func printUncapturedEntryPoint(rel string) {
-	importRunOutput().Summaryf("  ! %s has unique content not captured by this import — sync will overwrite it with the shared body. Merge it into %s first to keep it.\n",
+func (im importer) printUncapturedEntryPoint(rel string) {
+	im.output().Summaryf("  ! %s has unique content not captured by this import — sync will overwrite it with the shared body. Merge it into %s first to keep it.\n",
 		rel, agnosticMainFile)
 }
 
@@ -73,7 +73,7 @@ func (im importer) holdEntryPointWarnings(root string) (flush func()) {
 		heldEntryPointWarnings = nil
 		for _, rel := range held {
 			if !im.entryPointCaptured(root, rel) {
-				printUncapturedEntryPoint(rel)
+				im.printUncapturedEntryPoint(rel)
 			}
 		}
 	}
@@ -159,7 +159,7 @@ func (im importer) foldRootAgentsMainFile(root string) (bool, error) {
 		return false, nil
 	}
 	if hasTargetFences(captured) {
-		importRunOutput().Summaryf("  ! %s differs from what sync renders from the fenced %s; %s is unchanged, so merge the edit into it by hand\n", claudeAgentsMainFile, agnosticMainFile, agnosticMainFile)
+		im.output().Summaryf("  ! %s differs from what sync renders from the fenced %s; %s is unchanged, so merge the edit into it by hand\n", claudeAgentsMainFile, agnosticMainFile, agnosticMainFile)
 		return false, nil
 	}
 	result, err := im.foldSections(dst, captured, body, claudeAgentsMainFile)
@@ -176,7 +176,7 @@ func (im importer) foldSections(dst, captured, body, srcName string) (mirrorResu
 	if err := im.importWriteFile(dst, []byte(merged), 0o644); err != nil {
 		return mirrorAbsent, fmt.Errorf("write %s: %w", dst, err)
 	}
-	reportMerged(titles, twice, srcName)
+	im.reportMerged(titles, twice, srcName)
 	return mirrorMerged, nil
 }
 
@@ -227,9 +227,9 @@ func withoutCodeFences(text string) string {
 	return strings.Join(kept, "\n")
 }
 
-func reportMerged(titles, twice []string, srcName string) {
+func (im importer) reportMerged(titles, twice []string, srcName string) {
 	if len(twice) > 0 {
-		importRunOutput().Summaryf("  ! %s now holds two versions of %s; keep the one you want\n", agnosticMainFile, strings.Join(twice, ", "))
+		im.output().Summaryf("  ! %s now holds two versions of %s; keep the one you want\n", agnosticMainFile, strings.Join(twice, ", "))
 	}
 	if len(titles) == 0 {
 		return
@@ -238,7 +238,7 @@ func reportMerged(titles, twice []string, srcName string) {
 	if len(titles) == 1 {
 		noun = "section"
 	}
-	importRunOutput().Summaryf("  → merged %d %s from %s into %s: %s\n",
+	im.output().Summaryf("  → merged %d %s from %s into %s: %s\n",
 		len(titles), noun, srcName, agnosticMainFile, strings.Join(titles, ", "))
 }
 

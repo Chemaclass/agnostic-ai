@@ -69,7 +69,7 @@ func (im importer) scopedRulesDirs(root, rulesDir string, ownOutputSubtrees map[
 			// by the time this ran, so import completed with source
 			// specs only partly reconstructed (#1124 review). Warn
 			// and skip past the one directory instead.
-			importRunOutput().Summaryf("  ! skipping unreadable %s while scanning for scoped rules: %v\n", path, walkErr)
+			im.output().Summaryf("  ! skipping unreadable %s while scanning for scoped rules: %v\n", path, walkErr)
 			if d != nil && d.IsDir() {
 				return fs.SkipDir
 			}

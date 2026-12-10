@@ -17,7 +17,6 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
-	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -75,7 +74,6 @@ const (
 // Only root rules and legacy review guidance are read back. Scoped files
 // remain available for manual reuse.
 func (im importer) importFromGoose(root string, src config.Sources) error {
-	access := im.files
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.Reviews, src.MCPs); err != nil {
 		return err
 	}
@@ -95,7 +93,7 @@ func (im importer) importFromGoose(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	mcps, err := importGooseMCP(root, src, access)
+	mcps, err := im.importGooseMCP(root, src)
 	if err != nil {
 		return err
 	}
@@ -110,14 +108,14 @@ func (im importer) importFromGoose(root string, src config.Sources) error {
 	return nil
 }
 
-func importGooseMCP(root string, src config.Sources, access projectfs.Access) (int, error) {
-	im := importer{files: access}
+func (im importer) importGooseMCP(root string, src config.Sources) (int, error) {
+	access := im.files
 	path, plugin, err := goose.ProjectMCPPath(importHookConfig)
 	if err != nil || path == "" || src.MCPs == "" {
 		return 0, err
 	}
 	if !gooseEnabled(im.gooseSettingsLayers(root), filepath.Base(plugin)) {
-		importRunOutput().Keptf("skipping MCP servers from disabled Goose plugin %s\n", plugin)
+		im.output().Keptf("skipping MCP servers from disabled Goose plugin %s\n", plugin)
 		return 0, nil
 	}
 	manifest, err := goose.MCPExcludingManifestWithAccess(root, plugin, access)
@@ -125,7 +123,7 @@ func importGooseMCP(root string, src config.Sources, access projectfs.Access) (i
 		return 0, err
 	}
 	if manifest != "" {
-		importRunOutput().Keptf("skipping Goose MCP servers in %s because %s sets exclusive paths that omit it\n", path, manifest)
+		im.output().Keptf("skipping Goose MCP servers in %s because %s sets exclusive paths that omit it\n", path, manifest)
 		return 0, nil
 	}
 	path = filepath.Join(root, path)
@@ -242,7 +240,7 @@ func (im importer) importGoosePlugins(root string, src config.Sources) (skills, 
 			continue
 		}
 		if !gooseEnabled(layers, e.Name()) {
-			importRunOutput().Keptf("skipping disabled Goose plugin %s\n", e.Name())
+			im.output().Keptf("skipping disabled Goose plugin %s\n", e.Name())
 			continue
 		}
 		plugin := filepath.Join(dir, e.Name())
@@ -308,7 +306,7 @@ func (im importer) importGooseHooks(src, dstDir, warnRoot string) (int, error) {
 			bySettings := map[settings][]groupedHookEntry{}
 			for _, h := range g.Hooks {
 				if warnRoot != "" && usesPluginRoot(h.Command) && writtenGooseCommand(event, g.Matcher, h) {
-					importRunOutput().Keptf("Goose hook %q uses PLUGIN_ROOT: copy the plugin's scripts into %s or the command cannot run\n", h.Command, warnRoot)
+					im.output().Keptf("Goose hook %q uses PLUGIN_ROOT: copy the plugin's scripts into %s or the command cannot run\n", h.Command, warnRoot)
 				}
 				k := settings{h.Timeout, h.OnFailure}
 				if _, seen := bySettings[k]; !seen {

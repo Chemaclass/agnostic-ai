@@ -308,7 +308,7 @@ func (im importer) importGeminiSettings(root, mcpDst, hooksDst string) (int, int
 		if err != nil {
 			return n, 0, err
 		}
-		reportMCPLiteralRefs(skipped)
+		reportMCPLiteralRefs(skipped, im.output())
 		mcps = n
 	}
 	hooks := 0
