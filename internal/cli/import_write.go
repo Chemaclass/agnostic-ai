@@ -24,6 +24,7 @@ type importer struct {
 	run      *importRun
 	scope    *importSourceScope
 	guards   *importGuardScope
+	tree     *importTree
 	merge    bool
 }
 

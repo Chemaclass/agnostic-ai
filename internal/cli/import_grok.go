@@ -31,7 +31,7 @@ func (im importer) importFromGrok(root string, src config.Sources, cfg *config.C
 		agents      bool
 	}{
 		{paths["RULES_DIR"], src.Rules, allSpecFields, false}, {paths["AGENTS_DIR"], src.Agents, allSpecFields, true}, {paths["COMMANDS_DIR"], src.Commands, allSpecFields, false}} {
-		dirs, err := findScopedSkillDirs(root, kind.native)
+		dirs, err := im.findScopedSkillDirs(root, kind.native)
 		if err != nil {
 			return err
 		}
