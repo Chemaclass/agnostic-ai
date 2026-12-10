@@ -2,6 +2,7 @@ package kilo
 
 import (
 	"encoding/json"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -23,7 +24,7 @@ func TestEmit_SettingsWritesProjectModelAndPreservesKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	entries := []spec.Entry{{Kind: spec.KindSettings, Name: "defaults", Meta: map[string]any{"model": "openai/example"}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	var got map[string]any
@@ -49,7 +50,7 @@ func TestEmit_SettingsWritesPermissionMap(t *testing.T) {
 			"ask":   []any{"WebSearch"},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	var got map[string]any
@@ -83,7 +84,7 @@ func TestEmit_SettingsPermissionPutsStricterActionsLast(t *testing.T) {
 			"deny":  []any{"Bash(rm -rf:*)"},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw := adaptertest.ReadFile(t, filepath.Join(dir, "kilo.jsonc"))
@@ -104,22 +105,18 @@ func TestEmit_SettingsPermissionPutsStricterActionsLast(t *testing.T) {
 // match no URL and the rule would be inert.
 func TestEmit_SettingsUntranslatableRuleSurfacesCoverageNote(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
 	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
+	notes := emit.NewNotes(buf)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindSettings, Name: "base", Meta: map[string]any{"permissions": map[string]any{
 			"allow": []any{"Read(docs/*)", "WebFetch(domain:example.test)", "NotebookEdit"},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	note := buf.String()
 	for _, want := range []string{"`permissions`", "kilo", "x-kilo.permission"} {
 		if !strings.Contains(note, want) {
@@ -146,7 +143,7 @@ func TestEmit_SettingsPermissionTranslatesMCPRule(t *testing.T) {
 			"deny": []any{"mcp__github__list_issues"},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	var got map[string]any
@@ -169,7 +166,7 @@ func TestEmit_SettingsPermissionPrefersTheStricterAction(t *testing.T) {
 			"deny":  []any{"Bash(rm:*)"},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	var got map[string]any
@@ -195,7 +192,7 @@ func TestEmit_SettingsNativePermissionWins(t *testing.T) {
 			}},
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	var got map[string]any
@@ -224,7 +221,7 @@ func TestEmit_SettingsPermissionPreservesForeignTools(t *testing.T) {
 			"deny": []any{"Bash(rm:*)"},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	var got map[string]any
@@ -252,7 +249,7 @@ func TestEmit_AgentToolsBecomePermissionFrontmatter(t *testing.T) {
 			"tools":       []any{"Read", "Grep", "Glob"},
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".kilo/agents/reviewer.md"))
@@ -284,7 +281,7 @@ func TestEmit_AgentAllToolsUnmappedWritesNoPermission(t *testing.T) {
 			"tools": []any{"NotebookEdit"},
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := adaptertest.ReadFile(t, filepath.Join(dir, ".kilo/agents/odd.md")); strings.Contains(got, "permission:") {
@@ -314,7 +311,7 @@ func TestEmit_SettingsCustomTargetKeysReachTheFile(t *testing.T) {
 			"writable_paths": []any{"build"},
 		}},
 	}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, "kilo.jsonc"))
@@ -353,7 +350,7 @@ func TestEmit_SettingsCustomPermissionKeepsPerToolMerge(t *testing.T) {
 			"x-kilo": map[string]any{"permission": map[string]any{"browser": "deny"}},
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, "kilo.jsonc"))

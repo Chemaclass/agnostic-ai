@@ -2,6 +2,7 @@ package kilo
 
 import (
 	"encoding/json"
+	"io"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -26,7 +27,7 @@ func TestEmit_EditDenyAlsoBlocksWrite(t *testing.T) {
 			"deny":  []any{"Edit(.env)"},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	var got map[string]any
@@ -59,7 +60,7 @@ func TestEmit_DenyAndAskComeAfterOverlappingAllows(t *testing.T) {
 			"deny":  []any{"Edit(secrets/**)", "Bash(git push:*)"},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw := adaptertest.ReadFile(t, filepath.Join(dir, "kilo.jsonc"))

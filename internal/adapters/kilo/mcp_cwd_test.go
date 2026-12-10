@@ -15,16 +15,12 @@ import (
 func emitKiloMCPs(t *testing.T, entries ...spec.Entry) (servers map[string]map[string]any, notes string) {
 	t.Helper()
 	testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
 	var out strings.Builder
-	previous := emit.Warner()
-	emit.SetWarner(&out)
-	t.Cleanup(func() { emit.SetWarner(previous) })
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	collector := emit.NewNotes(&out)
+	if err := New().Emit(emit.NewSession(collector), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	var got struct {
 		Servers map[string]map[string]any `json:"mcp"`
 	}

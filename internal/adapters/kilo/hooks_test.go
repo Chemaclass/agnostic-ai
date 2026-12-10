@@ -1,6 +1,7 @@
 package kilo
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,7 +17,7 @@ import (
 func emitHookSpec(t *testing.T, e spec.Entry) (dir string) {
 	t.Helper()
 	dir = testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{e}), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{e}), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	return dir
@@ -177,9 +178,9 @@ func TestEmit_Hook_WildcardMatcherEmitsNoGuard(t *testing.T) {
 // to, so it writes nothing and says so.
 func TestEmit_Hook_UnmappableEventNotesTheGap(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindHook, Name: "on-start", Meta: map[string]any{"event": "SessionStart", "command": "echo hi"}},
 	}), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
@@ -187,7 +188,7 @@ func TestEmit_Hook_UnmappableEventNotesTheGap(t *testing.T) {
 	if _, err := os.Stat(".kilo/plugin/on-start.ts"); !os.IsNotExist(err) {
 		t.Errorf("an unmappable event must write no plugin, stat err = %v", err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if !strings.Contains(buf.String(), "no plugin hook to attach to") {
 		t.Errorf("expected a coverage note, got: %s", buf.String())
 	}
@@ -198,9 +199,9 @@ func TestEmit_Hook_UnmappableEventNotesTheGap(t *testing.T) {
 // generic shape.
 func TestEmit_Hook_MutationOnlyEventNotesTheGap(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindHook, Name: "inject", Meta: map[string]any{"event": "shell.env", "command": "echo hi"}},
 	}), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
@@ -208,7 +209,7 @@ func TestEmit_Hook_MutationOnlyEventNotesTheGap(t *testing.T) {
 	if _, err := os.Stat(".kilo/plugin/inject.ts"); !os.IsNotExist(err) {
 		t.Errorf("a mutation-only hook must write no plugin, stat err = %v", err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if !strings.Contains(buf.String(), "cannot express") {
 		t.Errorf("expected a coverage note, got: %s", buf.String())
 	}
@@ -219,9 +220,9 @@ func TestEmit_Hook_MutationOnlyEventNotesTheGap(t *testing.T) {
 // for, and name the trap.
 func TestEmit_Hook_ClaudeCasedMatcherNotesTheNoOp(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindHook, Name: "fmt", Meta: map[string]any{"event": "PostToolUse", "matcher": "Edit", "command": "echo hi"}},
 	}), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
@@ -230,7 +231,7 @@ func TestEmit_Hook_ClaudeCasedMatcherNotesTheNoOp(t *testing.T) {
 	if !strings.Contains(got, `new RegExp("^(?:Edit)$")`) {
 		t.Errorf("the authored matcher must still emit:\n%s", got)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if !strings.Contains(buf.String(), "lowercase") {
 		t.Errorf("expected a matcher no-op note, got: %s", buf.String())
 	}
@@ -240,9 +241,9 @@ func TestEmit_Hook_ClaudeCasedMatcherNotesTheNoOp(t *testing.T) {
 // there has nowhere to go.
 func TestEmit_Hook_MatcherOnBusEventNotesTheNoOp(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindHook, Name: "idle", Meta: map[string]any{"event": "session.idle", "matcher": "bash", "command": "echo hi"}},
 	}), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
@@ -251,7 +252,7 @@ func TestEmit_Hook_MatcherOnBusEventNotesTheNoOp(t *testing.T) {
 	if strings.Contains(got, "new RegExp") {
 		t.Errorf("a bus event must carry no tool guard:\n%s", got)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if !strings.Contains(buf.String(), "carries no tool name") {
 		t.Errorf("expected a matcher no-op note, got: %s", buf.String())
 	}
@@ -261,9 +262,9 @@ func TestEmit_Hook_MatcherOnBusEventNotesTheNoOp(t *testing.T) {
 // Kilo loading the plugin at all, so the guard is dropped instead.
 func TestEmit_Hook_InvalidMatcherDropsGuardAndNotes(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindHook, Name: "broken", Meta: map[string]any{"event": "PreToolUse", "matcher": "bash(", "command": "echo hi"}},
 	}), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
@@ -272,7 +273,7 @@ func TestEmit_Hook_InvalidMatcherDropsGuardAndNotes(t *testing.T) {
 	if strings.Contains(got, "new RegExp") {
 		t.Errorf("an uncompilable matcher must not reach the module:\n%s", got)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if !strings.Contains(buf.String(), "JavaScript reads the same way") {
 		t.Errorf("expected an invalid-matcher note, got: %s", buf.String())
 	}
@@ -282,14 +283,14 @@ func TestEmit_Hook_InvalidMatcherDropsGuardAndNotes(t *testing.T) {
 // deadline.
 func TestEmit_Hook_TimeoutNotesTheNoOp(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindHook, Name: "slow", Meta: map[string]any{"event": "PreToolUse", "command": "echo hi", "timeout": 30}},
 	}), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if !strings.Contains(buf.String(), "no deadline") {
 		t.Errorf("expected a timeout no-op note, got: %s", buf.String())
 	}
@@ -301,7 +302,7 @@ func TestEmit_Hook_HooksDirOverride(t *testing.T) {
 	cfg := &config.Config{Outputs: map[string]config.Output{
 		"kilo": {HooksDir: "custom/plugins"},
 	}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindHook, Name: "moved", Meta: map[string]any{"event": "PreToolUse", "command": "echo hi"}},
 	}), cfg, false); err != nil {
 		t.Fatalf("emit: %v", err)
@@ -318,7 +319,7 @@ func TestEmit_Hook_HooksDirOverride(t *testing.T) {
 // one that runs nothing.
 func TestEmit_Hook_IncompleteSpecWritesNothing(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindHook, Name: "no-command", Meta: map[string]any{"event": "PreToolUse"}},
 		{Kind: spec.KindHook, Name: "no-event", Meta: map[string]any{"command": "echo hi"}},
 	}), &config.Config{}, false); err != nil {
