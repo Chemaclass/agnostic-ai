@@ -152,7 +152,7 @@ func portableSkillGrant(existing *yaml.Node, target string) *yaml.Node {
 	if problem != "" {
 		return nil
 	}
-	body, err := adapters.RenderSkillMarkdown(target, skill, false)
+	body, err := adapters.RenderSkillMarkdown(target, skill, false, adapters.DiscardNotes)
 	if err != nil {
 		return nil
 	}

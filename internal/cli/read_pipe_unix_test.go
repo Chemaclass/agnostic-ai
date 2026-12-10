@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -94,7 +95,7 @@ func TestAddUserSkill_AnAssetSwappedForAPipeNeverWaits(t *testing.T) {
 	for range 300 {
 		done := make(chan struct{})
 		go func() {
-			_ = addUserSkill(t.TempDir(), entry, "claude", false, nil, func(string, []byte, fs.FileMode) error { return nil })
+			_ = addUserSkill(t.TempDir(), entry, "claude", false, nil, func(string, []byte, fs.FileMode) error { return nil }, adapters.DiscardNotes)
 			close(done)
 		}()
 		select {

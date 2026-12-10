@@ -141,11 +141,12 @@ func newHookRunCmd() *cobra.Command {
 			if format == "json" {
 				show = func(hookTargetRun) {}
 			}
+			notes := outputFor(cmd).Notes
 			var runs []hookTargetRun
 			if hookRuntime == "vscode" {
-				runs, err = runClineVSCodeTaskStart(cfg, hook, b.Hooks, root, in, show)
+				runs, err = runClineVSCodeTaskStart(notes, cfg, hook, b.Hooks, root, in, show)
 			} else {
-				runs, err = runHookTargets(cfg, hook, b.Hooks, targets, root, in, show)
+				runs, err = runHookTargets(notes, cfg, hook, b.Hooks, targets, root, in, show)
 			}
 			err = codeHookRunFlagError(err)
 			if err != nil {
@@ -268,7 +269,7 @@ type hookCommandRun struct {
 
 // runHookTargets runs hook on each target. hooks is every hook spec in
 // the project, which a target that joins specs in one file needs.
-func runHookTargets(cfg *config.Config, source spec.Entry, hooks []spec.Entry, targets []string, root string, in hookrun.Input, show func(hookTargetRun)) ([]hookTargetRun, error) {
+func runHookTargets(notes *adapters.Notes, cfg *config.Config, source spec.Entry, hooks []spec.Entry, targets []string, root string, in hookrun.Input, show func(hookTargetRun)) ([]hookTargetRun, error) {
 	// Every target's payload is built and checked before any handler
 	// starts, so an input one target refuses runs nothing on the others.
 	type prepared struct {
@@ -323,7 +324,7 @@ func runHookTargets(cfg *config.Config, source spec.Entry, hooks []spec.Entry, t
 			add(run)
 			continue
 		}
-		handlers, err := adapters.HookHandlers(cfg, target, hook, hooks...)
+		handlers, err := adapters.HookHandlers(notes, cfg, target, hook, hooks...)
 		if err != nil {
 			return fail(adapters.TargetError(target, err))
 		}

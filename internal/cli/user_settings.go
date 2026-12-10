@@ -187,7 +187,7 @@ func acceptsUserPermissionMode(value any) bool {
 	return ok && slices.Contains(spec.PermissionModes, mode)
 }
 
-func userPermissionSettings(target string, f userSettingsFile, settings []spec.Entry, collectors ...*adapters.Notes) []userSetting {
+func userPermissionSettings(target string, f userSettingsFile, settings []spec.Entry, notes *adapters.Notes) []userSetting {
 	var mode userSetting
 	present := false
 	for _, entry := range settings {
@@ -197,7 +197,7 @@ func userPermissionSettings(target string, f userSettingsFile, settings []spec.E
 		permissions, ok := entry.Meta["permissions"].(map[string]any)
 		if !ok {
 			if _, exists := entry.Meta["permissions"]; exists {
-				adapters.NoteSettingsFieldNoOp(target, "permissions", 1, "sync --scope user takes a permissions mapping", collectors...)
+				adapters.NoteSettingsFieldNoOp(target, "permissions", 1, "sync --scope user takes a permissions mapping", notes)
 			}
 			continue
 		}
@@ -208,7 +208,7 @@ func userPermissionSettings(target string, f userSettingsFile, settings []spec.E
 				continue
 			}
 			if key != "default-mode" || f.permissionMode == "" {
-				adapters.NoteSettingsFieldNoOp(target, field, 1, "sync --scope user has no user-level mapping for this permission field", collectors...)
+				adapters.NoteSettingsFieldNoOp(target, field, 1, "sync --scope user has no user-level mapping for this permission field", notes)
 				continue
 			}
 			present = true
@@ -219,7 +219,7 @@ func userPermissionSettings(target string, f userSettingsFile, settings []spec.E
 		return nil
 	}
 	if !acceptsUserPermissionMode(mode.value) {
-		adapters.NoteSettingsFieldNoOp(target, mode.field, 1, fmt.Sprintf("%s does not accept %v; it takes %s", mode.key, mode.value, strings.Join(spec.PermissionModes, ", ")), collectors...)
+		adapters.NoteSettingsFieldNoOp(target, mode.field, 1, fmt.Sprintf("%s does not accept %v; it takes %s", mode.key, mode.value, strings.Join(spec.PermissionModes, ", ")), notes)
 		return nil
 	}
 	return []userSetting{mode}

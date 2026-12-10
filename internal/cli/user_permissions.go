@@ -25,7 +25,7 @@ const userImportPermissionsSpec = "settings/" + claudePermissionsSpec + ".yaml"
 // give target at user level, in the spelling the target reads: each
 // spec's portable permissions, then its x-<target>.permissions, in spec
 // order, each rule once.
-func userPermissionRules(target string, settings []spec.Entry, mode string, collectors ...*adapters.Notes) (map[string][]string, error) {
+func userPermissionRules(target string, settings []spec.Entry, mode string, notes *adapters.Notes) (map[string][]string, error) {
 	out := map[string][]string{}
 	for _, entry := range settings {
 		if !entry.EmitsTo(target) {
@@ -64,7 +64,7 @@ func userPermissionRules(target string, settings []spec.Entry, mode string, coll
 						return nil, fmt.Errorf("%s", message)
 					}
 					if mode != "silent" {
-						adapters.NoteSettingsFieldNoOp(target, "permissions."+list, 1, "capability has no native rule", collectors...)
+						adapters.NoteSettingsFieldNoOp(target, "permissions."+list, 1, "capability has no native rule", notes)
 					}
 					continue
 				}
@@ -267,7 +267,7 @@ func stageUserPermissions(home, stage string, targets []string, have []spec.Entr
 	if err != nil {
 		return err
 	}
-	provided, err := userPermissionRules(target, have, "silent")
+	provided, err := userPermissionRules(target, have, "silent", adapters.DiscardNotes)
 	if err != nil {
 		return err
 	}
