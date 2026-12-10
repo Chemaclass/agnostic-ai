@@ -21,7 +21,8 @@ func importNamespacedMarkdownCommands(src, dst, target string, fields specFields
 }
 
 func (im importer) importNamespacedMarkdownCommands(src, dst, target string, fields specFields, transform func(data []byte, dst, name string) ([]byte, error)) (int, error) {
-	if im.skippedByImportAll(importAllRoot, src, true) {
+	root := im.importAllRoot()
+	if im.skippedByImportAll(root, src, true) {
 		return 0, nil
 	}
 	existing := im.existingCommandPaths(dst)
@@ -46,7 +47,7 @@ func (im importer) importNamespacedMarkdownCommands(src, dst, target string, fie
 			}
 			return nil
 		}
-		if filepath.Ext(path) != ".md" || im.skippedByImportAll(importAllRoot, path, false) {
+		if filepath.Ext(path) != ".md" || im.skippedByImportAll(root, path, false) {
 			return nil
 		}
 		if bundles[filepath.Dir(path)] {

@@ -110,7 +110,7 @@ func (im importer) importFromGoose(root string, src config.Sources) error {
 
 func (im importer) importGooseMCP(root string, src config.Sources) (int, error) {
 	access := im.files
-	path, plugin, err := goose.ProjectMCPPath(importHookConfig)
+	path, plugin, err := goose.ProjectMCPPath(im.sourceScope().config)
 	if err != nil || path == "" || src.MCPs == "" {
 		return 0, err
 	}
@@ -249,7 +249,7 @@ func (im importer) importGoosePlugins(root string, src config.Sources) (skills, 
 			return skills, hooks, err
 		}
 		skills += n
-		warnRoot := gooseSyncPluginRoot()
+		warnRoot := im.gooseSyncPluginRoot()
 		if filepath.Clean(plugin) == filepath.Clean(filepath.Join(root, filepath.FromSlash(warnRoot))) {
 			warnRoot = ""
 		}
@@ -376,8 +376,8 @@ func writtenGooseCommand(event, matcher string, h gooseHookEntry) bool {
 
 // gooseSyncPluginRoot is the root-relative plugin directory sync writes
 // to, which follows `outputs.goose.hooks-file`.
-func gooseSyncPluginRoot() string {
-	cfg := importHookConfig
+func (im importer) gooseSyncPluginRoot() string {
+	cfg := im.sourceScope().config
 	if cfg == nil {
 		cfg = &config.Config{}
 	}

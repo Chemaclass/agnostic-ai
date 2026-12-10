@@ -12,31 +12,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 )
 
-// importWritten collects the paths importWriteFile writes while non-nil.
-// Sequential use only, like importRunSources.
-var importWritten map[string]bool
-
-// trackImportWrites starts collecting written paths and returns the stop
-// function, which hands back what was written. Calls after the first
-// return nil, so a deferred call is safe.
-func trackImportWrites() func() map[string]bool {
-	prior := importWritten
-	importWritten = map[string]bool{}
-	stopped := false
-	return func() map[string]bool {
-		if stopped {
-			return nil
-		}
-		stopped = true
-		written := importWritten
-		importWritten = prior
-		for p := range written {
-			if prior != nil {
-				prior[p] = true
-			}
-		}
-		return written
-	}
+func (im importer) withClaudeWrites() importer {
+	scope := im.sourceScope()
+	scope.claudeWrites = map[string]bool{}
+	return im.withSourceScope(scope)
 }
 
 // nativeRefPrefix is one Claude-native spec directory and the source

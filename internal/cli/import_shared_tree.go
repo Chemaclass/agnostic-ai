@@ -629,7 +629,7 @@ func (im importer) importSkillMarkdown(src, dst string, data []byte, mode fs.Fil
 		if err != nil {
 			return fmt.Errorf("transform %s: %w", src, err)
 		}
-		if importScopeTarget == "claude" && !bytes.Equal(transformed, data) {
+		if im.sourceScope().target == "claude" && !bytes.Equal(transformed, data) {
 			transformed, restoreOpener = normalizeRepairedClaudeSkillOpener(transformed)
 		}
 		data = transformed

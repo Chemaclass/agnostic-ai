@@ -56,6 +56,7 @@ func (im importer) importNestedClaudeRules(root, dstDir string, src config.Sourc
 	}
 	names := wholeFileRuleNames(root, files)
 	used := map[string]int{}
+	written := im.sourceScope().claudeWrites
 	var leftBehind []importedNestedClaudeFile
 	count := 0
 	for _, f := range files {
@@ -75,7 +76,7 @@ func (im importer) importNestedClaudeRules(root, dstDir string, src config.Sourc
 		}
 		name := dedupSlug(used, base)
 		// A rule sliced from the root CLAUDE.md in this run may hold the name.
-		for importWritten[filepath.Join(dstDir, name+".md")] {
+		for written[filepath.Join(dstDir, name+".md")] {
 			name = dedupSlug(used, base)
 		}
 		if err := im.writeScopedRule(dstDir, name, f.globs, body); err != nil {
@@ -112,7 +113,7 @@ func (im importer) nestedClaudeRuleBody(root, path string) (body string, compani
 		return strings.TrimSpace(text), false, false, nil
 	}
 	var parts []string
-	peerOwnsAgents := slices.Contains(importRunSources, "codex")
+	peerOwnsAgents := slices.Contains(im.sourceScope().sources, "codex")
 	if !peerOwnsAgents {
 		agents, err := im.nestedAgentsText(root, filepath.Join(filepath.Dir(path), claudeAgentsMainFile))
 		if err != nil {

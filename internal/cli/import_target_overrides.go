@@ -224,10 +224,6 @@ func (im importer) specScopesKey(dst, target, key string) bool {
 	return ok && mappingValue(mappingValue(have, "x-"+target), key) != nil
 }
 
-// importScopeTarget is the source the running importer reads, such as
-// cursor. Set per source by runImportSource. Sequential use only.
-var importScopeTarget string
-
 // importScopedSpecKeys applies importScopedTargetKeys for the running
 // source to a spec an importer writes at path, so a skill, rule,
 // command, or agent keeps the keys its spec scopes under x-<source>.
@@ -236,10 +232,11 @@ var importScopeTarget string
 // importer's field set, so a scoped one missing there is not taken as
 // deleted. Nil treats every key as written.
 func (im importer) importScopedSpecKeys(data []byte, path string, unwritten func(string) bool, overwrite bool) ([]byte, error) {
-	if importScopeTarget == "" {
+	target := im.sourceScope().target
+	if target == "" {
 		return data, nil
 	}
-	return im.importScopedTargetKeysKeeping(data, path, importScopeTarget, scopedKeysOwned(importScopeTarget, path), unwritten, overwrite)
+	return im.importScopedTargetKeysKeeping(data, path, target, scopedKeysOwned(target, path), unwritten, overwrite)
 }
 
 // scopedKeysOwned lists the x-<target> keys of the spec at path that an

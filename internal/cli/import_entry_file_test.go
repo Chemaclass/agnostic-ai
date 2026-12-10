@@ -24,19 +24,44 @@ func TestReadEntryFile_ImportAllRefusesALinkOutsideTheProject(t *testing.T) {
 		t.Skipf("symlinks unsupported: %v", err)
 	}
 	var out bytes.Buffer
-	prevOut := logOut
-	logOut = &out
-	importAllSkippedEntryFiles = map[string]bool{}
-	t.Cleanup(func() {
-		logOut = prevOut
-		importAllSkippedEntryFiles = nil
-	})
-
-	_, err := readEntryFile(root, link)
+	im := importer{run: &importRun{out: runOutput{Verbosity: levelDefault, Out: &out}}}
+	im = im.withImportAll(root)
+	_, err := im.readEntryFile(root, link)
 	if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok {
 		t.Fatalf("want a link refusal for a link outside the project, got %v", err)
 	}
 	if strings.Contains(out.String(), "skipped") {
 		t.Errorf("noted a refused file as skipped:\n%s", out.String())
+	}
+}
+
+func TestImportAll_NotesASkippedEntryOncePerScope(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "AGENTS.md")
+	if err := os.Mkdir(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	ordinary := importer{run: &importRun{out: runOutput{Verbosity: levelDefault, Out: &out}}}
+	first := ordinary.withImportAll(root)
+	second := ordinary.withImportAll(root)
+
+	if ordinary.skippedByImportAll(root, path, false) {
+		t.Error("named import inherited the import all skip")
+	}
+	for attempt := range 2 {
+		if !first.skippedByImportAll(root, path, false) {
+			t.Errorf("import all did not skip the directory on attempt %d", attempt+1)
+		}
+	}
+	if got := strings.Count(out.String(), "not a file inside the project"); got != 1 {
+		t.Errorf("first import all printed %d skip notes, want 1. Output: %s", got, &out)
+	}
+	out.Reset()
+	if !second.skippedByImportAll(root, path, false) {
+		t.Error("second import all did not skip the directory")
+	}
+	if got := strings.Count(out.String(), "not a file inside the project"); got != 1 {
+		t.Errorf("second import all printed %d skip notes, want 1. Output: %s", got, &out)
 	}
 }

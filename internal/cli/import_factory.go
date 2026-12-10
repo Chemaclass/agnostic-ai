@@ -118,10 +118,11 @@ func (im importer) importFromFactory(root string, src config.Sources) error {
 
 func (im importer) importFactoryReview(root string, src config.Sources) (int, []string, error) {
 	access := im.files
-	rel := factory.ReviewPath(importHookConfig)
+	cfg := im.sourceScope().config
+	rel := factory.ReviewPath(cfg)
 	path := filepath.Join(root, filepath.FromSlash(rel))
 	skillsDir := im.importSourcePath(root, src.Skills)
-	if rel == factory.ReviewFile && importHookConfig != nil && filepath.Clean(importHookConfig.Outputs["factory"].SkillsDir) == filepath.Dir(filepath.Dir(filepath.FromSlash(factory.ReviewFile))) {
+	if rel == factory.ReviewFile && cfg != nil && filepath.Clean(cfg.Outputs["factory"].SkillsDir) == filepath.Dir(filepath.Dir(filepath.FromSlash(factory.ReviewFile))) {
 		if fileExists(skillImportPath(skillsDir, factory.ReviewSkillName, im.flatSkillPaths(skillsDir, ""))) {
 			return 0, nil, nil
 		}

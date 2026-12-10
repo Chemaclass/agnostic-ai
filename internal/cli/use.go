@@ -620,8 +620,6 @@ func importToolConfig(cfg *config.Config, tools []string, access importPreviewAc
 	}
 	importNextStepsOff = true
 	defer func() { importNextStepsOff = false }()
-	setImportRunSources(sources)
-	defer setImportRunSources(nil)
 	run := func(access importPreviewAccess) error {
 		im := access.importer()
 		return withImportTree(".", func() error {
@@ -632,11 +630,12 @@ func importToolConfig(cfg *config.Config, tools []string, access importPreviewAc
 					if err := checkImportNativeLinksWithAccess(".", cfg, access.planned); err != nil {
 						return err
 					}
+					im := im.withSourceScope(importSourceScope{sources: slices.Clone(sources)})
 					var failures []error
-					// Like import, a run of several sources settles the
-					// entry point warnings once every source has run.
 					if len(sources) > 1 {
-						defer im.holdEntryPointWarnings(".")()
+						var flush func()
+						im, flush = im.holdEntryPointWarnings(".")
+						defer flush()
 					}
 					for _, s := range sources {
 						if len(sources) > 1 {

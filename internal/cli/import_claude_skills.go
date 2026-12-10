@@ -86,7 +86,7 @@ func (im importer) importClaudeAgents(root, dstDir string, layout claudeLayout) 
 	if err != nil {
 		return 0, fmt.Errorf("read %s: %w", src, err)
 	}
-	codexPresent := codexTreeExists(root)
+	codexPresent := im.codexTreeExists(root)
 	tiers := importModelTiers(root)
 	count := 0
 	for _, e := range entries {
@@ -253,7 +253,7 @@ func (im importer) importClaudeSkills(root, dstDir string, layout claudeLayout, 
 	if err != nil {
 		return 0, err
 	}
-	codexPresent := codexTreeExists(root)
+	codexPresent := im.codexTreeExists(root)
 	count := 0
 	for _, e := range entries {
 		skillSrc, ok := im.skillFolderSource(root, src, dstDir, e)

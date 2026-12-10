@@ -33,21 +33,19 @@ func TestReconcileImportedModel(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			priorTarget, priorCfg := importScopeTarget, importHookConfig
-			t.Cleanup(func() { importScopeTarget, importHookConfig = priorTarget, priorCfg })
-			importScopeTarget = c.source
-			importHookConfig = &config.Config{
+			cfg := &config.Config{
 				Targets: []string{"claude", c.source},
 				Models:  map[string]config.ModelTier{"fast": {Models: map[string]string{"opencode": "gpt-5-mini", "default": "sonnet"}}},
 			}
 			if c.name == "scalar only this tool reads" {
-				importHookConfig.Targets = []string{c.source}
+				cfg.Targets = []string{c.source}
 			}
 			var existing []byte
 			if c.existing != "" {
 				existing = []byte(c.existing)
 			}
-			got, err := reconcileImportedModel(existing, []byte("---\nname: rev\n"+c.native+"---\n"), filepath.Join("x", c.file), c.holds)
+			im := (importer{}).withSourceScope(importSourceScope{target: c.source, config: cfg})
+			got, err := im.reconcileImportedModel(existing, []byte("---\nname: rev\n"+c.native+"---\n"), filepath.Join("x", c.file), c.holds)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -58,6 +56,47 @@ func TestReconcileImportedModel(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestImportSourceScope_KeepsParallelSourceDecisionsSeparate(t *testing.T) {
+	importerForProject := func(target, model, hooksRoot string) importer {
+		targets := []string{"claude", target}
+		cfg := &config.Config{
+			Targets: targets,
+			Models:  map[string]config.ModelTier{"fast": {Models: map[string]string{target: model}}},
+			Outputs: map[string]config.Output{"goose": {HooksFile: hooksRoot + "/hooks/hooks.json"}},
+		}
+		return (importer{}).withSourceScope(importSourceScope{target: target, config: cfg, sources: targets})
+	}
+	matching := importerForProject("opencode", "gpt-5-mini", "custom/first")
+	different := importerForProject("copilot", "gpt-5", "custom/second")
+	checkScope := func(t *testing.T, im importer, wantModel, wantHooksRoot string, wantPeer bool) {
+		t.Helper()
+		t.Parallel()
+		existing := []byte("---\nname: reviewer\nmodel: fast\n---\n")
+		native := []byte("---\nname: reviewer\nmodel: gpt-5-mini\n---\n")
+		got, err := im.reconcileImportedModel(existing, native, filepath.Join(config.SourceBaseDir, "agents", "reviewer.md"), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _, gotMeta := claudeFrontmatter(string(got))
+		_, _, wantMeta := claudeFrontmatter("---\nname: reviewer\nmodel: " + wantModel + "\n---\n")
+		if !reflect.DeepEqual(gotMeta["model"], wantMeta["model"]) {
+			t.Errorf("model = %#v, want %#v", gotMeta["model"], wantMeta["model"])
+		}
+		if got := im.gooseSyncPluginRoot(); got != wantHooksRoot {
+			t.Errorf("Goose plugin root = %q, want %q", got, wantHooksRoot)
+		}
+		if got := im.rootAgentsMainFileClaimedByPeer(); got != wantPeer {
+			t.Errorf("peer owns root instructions = %t, want %t", got, wantPeer)
+		}
+	}
+	t.Run("tier resolves to the native model", func(t *testing.T) {
+		checkScope(t, matching, "fast", "custom/first", true)
+	})
+	t.Run("tier resolves to a different model", func(t *testing.T) {
+		checkScope(t, different, "{default: fast, copilot: gpt-5-mini}", "custom/second", false)
+	})
 }
 
 func TestImportThenUseClaude_KeepsAnotherToolsModelOutOfClaude(t *testing.T) {

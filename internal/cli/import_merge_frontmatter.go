@@ -45,6 +45,7 @@ func (im importer) importWriteSpecMarkdownRestoringOpener(path string, data []by
 // native format that holds fewer keys than fields expresses: unwritten
 // reports the ones it cannot hold, which the scoped write-back keeps.
 func (im importer) importWriteSpecMarkdownCarrying(path string, data []byte, mode fs.FileMode, fields specFields, unwritten func(string) bool, restoreOpener func([]byte) []byte) error {
+	target := im.sourceScope().target
 	overwrite := fields.all && len(fields.omitted) == 0 && fields.preserve == nil
 	var err error
 	if !fields.scopedReconciled {
@@ -57,7 +58,7 @@ func (im importer) importWriteSpecMarkdownCarrying(path string, data []byte, mod
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		importPendingKeptNote, importNativeSource = "", ""
-		if data, err = reconcileImportedModel(nil, data, path, importedHasKey(data, "model")); err != nil {
+		if data, err = im.reconcileImportedModel(nil, data, path, importedHasKey(data, "model")); err != nil {
 			return fmt.Errorf("merge %s: %w", path, err)
 		}
 		if restoreOpener != nil {
@@ -69,8 +70,8 @@ func (im importer) importWriteSpecMarkdownCarrying(path string, data []byte, mod
 	}
 	// An import that reconciles its own x-<target> block, as Claude's
 	// does, drops an emptied one before the merge so it can.
-	if fields.omitted["x-"+importScopeTarget] {
-		if data, err = im.dropEmptyScopedBlock(data, path, importScopeTarget); err != nil {
+	if fields.omitted["x-"+target] {
+		if data, err = im.dropEmptyScopedBlock(data, path, target); err != nil {
 			return err
 		}
 	}
@@ -80,13 +81,13 @@ func (im importer) importWriteSpecMarkdownCarrying(path string, data []byte, mod
 			return fmt.Errorf("merge %s: %w", path, err)
 		}
 	}
-	if data, err = reconcileTargetMap(existing, data, "effort", importModelTargets(importScopeTarget), fields.expresses("effort")); err != nil {
+	if data, err = im.reconcileTargetMap(existing, data, "effort", importModelTargets(target), fields.expresses("effort")); err != nil {
 		return fmt.Errorf("merge %s: %w", path, err)
 	}
-	if data, err = reconcileImportedModel(existing, data, path, fields.expresses("model") || importedHasKey(data, "model")); err != nil {
+	if data, err = im.reconcileImportedModel(existing, data, path, fields.expresses("model") || importedHasKey(data, "model")); err != nil {
 		return fmt.Errorf("merge %s: %w", path, err)
 	}
-	if data, err = im.dropEmptyScopedBlock(data, path, importScopeTarget); err != nil {
+	if data, err = im.dropEmptyScopedBlock(data, path, target); err != nil {
 		return err
 	}
 	if restoreOpener != nil {
@@ -94,7 +95,7 @@ func (im importer) importWriteSpecMarkdownCarrying(path string, data []byte, mod
 	}
 	im.flushKeptNote(path, data)
 	data = keepEqualMarkdown(existing, data)
-	if addsOnlyOwnModelEntries(existing, data, importModelTargets(importScopeTarget)) {
+	if addsOnlyOwnModelEntries(existing, data, importModelTargets(target)) {
 		return im.merging().importWriteFile(path, data, mode)
 	}
 	return im.importWriteFile(path, data, mode)
@@ -115,7 +116,7 @@ func (im importer) importWriteMarkdownCarrying(path string, data []byte, mode fs
 	if err != nil {
 		return err
 	}
-	if data, err = im.dropEmptyScopedBlock(data, path, importScopeTarget); err != nil {
+	if data, err = im.dropEmptyScopedBlock(data, path, im.sourceScope().target); err != nil {
 		return err
 	}
 	im.flushKeptNote(path, data)

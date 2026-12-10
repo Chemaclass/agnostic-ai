@@ -186,7 +186,7 @@ func TestImportCrush_KeepsAnExistingHashedHookIdentity(t *testing.T) {
 	raw, err := marshalImportedHook(map[string]any{
 		"name": name, "event": "SessionStart", "command": "echo start", "target": "crush",
 		"x-crush": map[string]any{"name": "audit"},
-	})
+	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

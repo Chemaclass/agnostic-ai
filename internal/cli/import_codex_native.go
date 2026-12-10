@@ -161,7 +161,7 @@ func (im importer) mergeOrWriteCodexAgentSpec(dstDir, canonical, codexName strin
 	if err != nil {
 		return false, fmt.Errorf("read %s: %w", path, err)
 	}
-	merged, err := mergeCodexAgentIntoExisting(string(existing), path, codexName, doc, tiers)
+	merged, err := im.mergeCodexAgentIntoExisting(string(existing), path, codexName, doc, tiers)
 	if err != nil {
 		return false, err
 	}
@@ -226,7 +226,7 @@ func (im importer) writeCodexAgentSpec(path, canonical, codexName string, doc ma
 // value (#304). Claude's richer body survives via mergeAgentBody. A Codex
 // model and effort that equal what the spec's tier gives Codex are the
 // tier's, so they add nothing.
-func mergeCodexAgentIntoExisting(existing, path, codexName string, doc map[string]any, tiers map[string]config.ModelTier) (string, error) {
+func (im importer) mergeCodexAgentIntoExisting(existing, path, codexName string, doc map[string]any, tiers map[string]config.ModelTier) (string, error) {
 	data := []byte(existing)
 	front, _, closing, ok := spec.SplitRawFrontmatter(data)
 	if !ok || hasMarkdownOpeningBlock(spec.KindAgent, data) {
@@ -302,7 +302,7 @@ func mergeCodexAgentIntoExisting(existing, path, codexName string, doc map[strin
 	}
 	if reconcileModel {
 		staged := []byte("---\n" + string(raw) + "---\n")
-		reconciled, err := reconcileImportedModel(data, staged, path, true)
+		reconciled, err := im.reconcileImportedModel(data, staged, path, true)
 		if err != nil {
 			return "", fmt.Errorf("merge %s: %w", path, err)
 		}

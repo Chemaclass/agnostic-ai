@@ -29,10 +29,11 @@ import (
 // rewrites them with the same body, so nothing is lost. Under `import
 // all` the root AGENTS.md is skipped too: foldRootAgentsMainFile merges
 // it once every importer has run. A run of several sources holds the
-// warning until all of them finished (see flushEntryPointWarnings).
+// warning until all of them finish.
 func (im importer) warnUncapturedEntryPoints(root, capturedBody string, mirroredSrcs ...string) {
+	scope := im.sourceScope()
 	for _, rel := range adapters.ConventionalEntryPointPaths() {
-		if slices.Contains(mirroredSrcs, rel) || rel == claudeAgentsMainFile && importingAll() {
+		if slices.Contains(mirroredSrcs, rel) || rel == claudeAgentsMainFile && scope.all != nil {
 			continue
 		}
 		data, err := im.readRegular(filepath.Join(root, rel))
@@ -42,9 +43,9 @@ func (im importer) warnUncapturedEntryPoints(root, capturedBody string, mirrored
 		if im.uncapturedEntryBody(root, rel, capturedBody, string(data)) == "" {
 			continue
 		}
-		if heldEntryPointWarnings != nil {
-			if !slices.Contains(*heldEntryPointWarnings, rel) {
-				*heldEntryPointWarnings = append(*heldEntryPointWarnings, rel)
+		if held := scope.heldEntryPoints; held != nil {
+			if !slices.Contains(*held, rel) {
+				*held = append(*held, rel)
 			}
 			continue
 		}
@@ -57,20 +58,13 @@ func (im importer) printUncapturedEntryPoint(rel string) {
 		rel, agnosticMainFile)
 }
 
-// heldEntryPointWarnings collects, while a run of several sources is in
-// progress, the entry points the source that seeded AGNOSTIC_AI.md did
-// not capture. A later source may still merge one. Sequential use only,
-// like importRunSources.
-var heldEntryPointWarnings *[]string
-
-// holdEntryPointWarnings starts collecting the warnings of a run of
-// several sources and returns the function that prints the ones still
-// true once every source has run.
-func (im importer) holdEntryPointWarnings(root string) (flush func()) {
-	held := []string{}
-	heldEntryPointWarnings = &held
-	return func() {
-		heldEntryPointWarnings = nil
+// holdEntryPointWarnings returns an importer that queues warnings and a
+// function that prints the ones still true after every source has run.
+func (im importer) holdEntryPointWarnings(root string) (importer, func()) {
+	var held []string
+	scope := im.sourceScope()
+	scope.heldEntryPoints = &held
+	return im.withSourceScope(scope), func() {
 		for _, rel := range held {
 			if !im.entryPointCaptured(root, rel) {
 				im.printUncapturedEntryPoint(rel)
@@ -119,10 +113,6 @@ func (im importer) uncapturedEntryBody(root, rel, capturedBody, raw string) stri
 		return ""
 	}
 	return body
-}
-
-func importingAll() bool {
-	return importAllSkippedEntryFiles != nil
 }
 
 // foldRootAgentsMainFile appends to AGNOSTIC_AI.md the sections of a

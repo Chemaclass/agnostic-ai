@@ -61,20 +61,19 @@ func rulesHolding(t *testing.T, dir, substr string) bool {
 func TestImportGeminiRules_StopsOnALinkOutsideTheProject(t *testing.T) {
 	for _, all := range []bool{true, false} {
 		root := hierarchicalGeminiWithOutsideLink(t)
+		im := importer{}
 		if all {
-			importAllSkippedEntryFiles = map[string]bool{}
-			t.Cleanup(func() { importAllSkippedEntryFiles = nil })
+			im = im.withImportAll(root)
 		}
 		silence(t)
 
 		dst := t.TempDir()
-		_, err := importGeminiRules(root, dst, config.Sources{})
+		_, err := im.importGeminiRules(root, dst, config.Sources{})
 		if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok {
 			t.Fatalf("import all %v: want a link refusal, got %v", all, err)
 		}
 		if rulesHolding(t, dst, "token=abc") {
 			t.Errorf("import all %v: a rule holds the outside text", all)
 		}
-		importAllSkippedEntryFiles = nil
 	}
 }

@@ -83,10 +83,6 @@ func (im importer) importFromGemini(root string, src config.Sources) error {
 // one rule per ## section into dstDir. Rules from <dir>/GEMINI.md
 // inherit `globs: <dir>/**`, mirroring the codex importer. Slug
 // collisions across files are deduplicated.
-func importGeminiRules(root, dstDir string, src config.Sources) (int, error) {
-	return importer{}.importGeminiRules(root, dstDir, src)
-}
-
 func (im importer) importGeminiRules(root, dstDir string, src config.Sources) (int, error) {
 	return im.importHierarchicalInstructionRules(root, dstDir, src, geminiMainFile)
 }

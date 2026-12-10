@@ -15,11 +15,11 @@ import (
 // anyway. Goose, OpenHands and other tools share `.agents/agents/` and
 // `.agents/skills/`, so only `.codex/`, a TOML agent, or `.agents/skills/`
 // with Codex as a target marks Codex.
-func codexTreeExists(root string) bool {
+func (im importer) codexTreeExists(root string) bool {
 	if dirExists(filepath.Join(root, codexDir)) {
 		return true
 	}
-	if importHookConfig != nil && slices.Contains(importHookConfig.Targets, "codex") && dirExists(filepath.Join(root, codexSkillsDirs[0])) {
+	if cfg := im.sourceScope().config; cfg != nil && slices.Contains(cfg.Targets, "codex") && dirExists(filepath.Join(root, codexSkillsDirs[0])) {
 		return true
 	}
 	for _, d := range codexAgentDirs {

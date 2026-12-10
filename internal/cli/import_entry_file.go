@@ -9,14 +9,23 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
-// importAllSkippedEntryFiles is non-nil while `import all` runs, and
-// holds the entry files it already skipped so each is noted once.
-// Sequential use only, like importRunSources.
-var importAllSkippedEntryFiles map[string]bool
+type importAllEntryPoints struct {
+	root    string
+	skipped map[string]bool
+}
 
-// importAllRoot is the project `import all` runs in, set with
-// importAllSkippedEntryFiles.
-var importAllRoot string
+func (im importer) withImportAll(root string) importer {
+	scope := im.sourceScope()
+	scope.all = &importAllEntryPoints{root: root, skipped: map[string]bool{}}
+	return im.withSourceScope(scope)
+}
+
+func (im importer) importAllRoot() string {
+	if all := im.sourceScope().all; all != nil {
+		return all.root
+	}
+	return ""
+}
 
 // skippedByImportAll reports whether `import all` skips path, a native
 // file or, with dir, a folder: one that does not resolve inside root.
@@ -26,7 +35,8 @@ var importAllRoot string
 // not a regular one, such as a pipe, or an outside folder holding no
 // file.
 func (im importer) skippedByImportAll(root, path string, dir bool) bool {
-	if importAllSkippedEntryFiles == nil {
+	all := im.sourceScope().all
+	if all == nil {
 		return false
 	}
 	kind := "file"
@@ -38,8 +48,8 @@ func (im importer) skippedByImportAll(root, path string, dir bool) bool {
 	} else if regularFileInsideWithAccess(root, path, im.files) {
 		return false
 	}
-	if _, err := os.Lstat(path); err == nil && !importAllSkippedEntryFiles[path] {
-		importAllSkippedEntryFiles[path] = true
+	if _, err := os.Lstat(path); err == nil && !all.skipped[path] {
+		all.skipped[path] = true
 		im.output().Summaryf("  ! skipped %s: not a %s inside the project\n", path, kind)
 	}
 	return true
@@ -78,10 +88,6 @@ func dirInsideWithAccess(root, path string, files projectfs.Access) bool {
 // An entry point sync wrote from the current unfenced AGNOSTIC_AI.md
 // alone reads as fs.ErrNotExist too: it holds nothing the sources lack.
 // For a fenced source, mirrorMainFile keeps it and reports it unchanged.
-func readEntryFile(root, path string) ([]byte, error) {
-	return importer{}.readEntryFile(root, path)
-}
-
 func (im importer) readEntryFile(root, path string) ([]byte, error) {
 	data, err := im.readProjectEntryFile(root, path)
 	if err != nil {
