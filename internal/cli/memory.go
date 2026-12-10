@@ -17,6 +17,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
@@ -909,7 +910,7 @@ func rebuildMemoryStoreIndex(s memoryStore, createMissing bool) (string, error) 
 	if err := atomicfile.Write(s.indexPath(), []byte(index), 0o644); err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("%s, %d fact%s", state, len(c.topics), plural(len(c.topics))), nil
+	return fmt.Sprintf("%s, %d fact%s", state, len(c.topics), english.Plural(len(c.topics))), nil
 }
 
 func newMemoryListCmd() *cobra.Command {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codex"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/english"
 )
 
 func collectCodexHookTrust(cfg *config.Config, targets []string) []codex.HookTrustFinding {
@@ -87,5 +88,5 @@ func codexHookTrustErr(findings []codex.HookTrustFinding) error {
 	if count == 0 {
 		return nil
 	}
-	return fmt.Errorf("%d Codex hook trust finding%s; open /hooks in Codex to review hook status", count, plural(count))
+	return fmt.Errorf("%d Codex hook trust finding%s; open /hooks in Codex to review hook status", count, english.Plural(count))
 }

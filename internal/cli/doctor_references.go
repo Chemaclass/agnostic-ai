@@ -10,6 +10,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/mdlink"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
@@ -194,7 +195,7 @@ func reportBrokenReferences(cmd *cobra.Command, targets []string) (int, error) {
 		return 0, err
 	}
 	if len(findings) == 0 {
-		section.passf("  ✓ every local link in %d emitted skill document%s resolves\n", docs, plural(docs))
+		section.passf("  ✓ every local link in %d emitted skill document%s resolves\n", docs, english.Plural(docs))
 		return 0, nil
 	}
 	section.open()

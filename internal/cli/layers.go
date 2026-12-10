@@ -1,14 +1,11 @@
 package cli
 
 import (
-	"errors"
-	"fmt"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -84,7 +81,7 @@ func resolveProjectLayer(projectRoot string, cfg *config.Config) spec.Layer {
 // `<projectRoot>/.agnostic-ai/local` exists.
 func resolveProjectUserLayer(projectRoot string) (spec.Layer, bool) {
 	layer := projectUserLayer(projectRoot)
-	if !dirExists(layer.Root) {
+	if !projectfs.DirExists(layer.Root) {
 		return spec.Layer{}, false
 	}
 	return layer, true
@@ -104,15 +101,4 @@ func projectUserLayer(projectRoot string) spec.Layer {
 		LinkedSources: true,
 		RepoRoot:      projectRoot,
 	}
-}
-
-func dirExists(path string) bool {
-	info, err := os.Stat(path)
-	if err != nil {
-		if !errors.Is(err, fs.ErrNotExist) {
-			fmt.Fprintf(os.Stderr, "! stat %s: %v\n", path, err)
-		}
-		return false
-	}
-	return info.IsDir()
 }

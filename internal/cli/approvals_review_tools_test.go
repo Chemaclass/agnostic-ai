@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 )
 
 func TestSyncUser_ApprovalsReviewEveryNativeReviewer(t *testing.T) {
@@ -28,7 +29,7 @@ func TestSyncUser_ApprovalsReviewEveryNativeReviewer(t *testing.T) {
 				t.Fatalf("sync: %v\n%s", err, warnings)
 			}
 
-			if have, ok := reviewerKey(t, path, g.settings.format, reviewer.key); !ok || !sameSetting(have, reviewer.value) {
+			if have, ok := reviewerKey(t, path, g.settings.format, reviewer.key); !ok || !jsonvalue.SameSetting(have, reviewer.value) {
 				t.Errorf("%s in %s = %v, want %v", reviewer.key, path, have, reviewer.value)
 			}
 			s := toolStatus(t, approvalsStatusJSON(t), tool)
@@ -71,7 +72,7 @@ func TestSyncUser_ApprovalsReviewYieldsToTargetKeys(t *testing.T) {
 			}
 
 			key := nativeReviewers[c.tool].key
-			if have, _ := reviewerKey(t, g.path(home, g.settings.path), g.settings.format, key); sameSetting(have, nativeReviewers[c.tool].value) {
+			if have, _ := reviewerKey(t, g.path(home, g.settings.path), g.settings.format, key); jsonvalue.SameSetting(have, nativeReviewers[c.tool].value) {
 				t.Errorf("review replaced the spec's %s", key)
 			}
 		})

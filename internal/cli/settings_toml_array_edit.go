@@ -9,6 +9,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
@@ -26,15 +27,8 @@ type tomlArrayRecord struct {
 
 type tomlArrayEdits struct{ remove, replace, add []string }
 
-func decodeTOMLDocument(path string, data []byte) (map[string]any, error) {
-	doc := map[string]any{}
-	if _, err := toml.Decode(strings.TrimPrefix(string(data), "\xef\xbb\xbf"), &doc); err != nil {
-		return nil, fmt.Errorf("parse %s: %w", path, err)
-	}
-	return doc, nil
-}
 func scanTOMLArrayWithIdentity(path string, data []byte, parent string, want map[string]map[string]any, previous map[string]any, unnamed bool) (map[string]tomlArrayRecord, bool, error) {
-	doc, err := decodeTOMLDocument(path, data)
+	doc, err := textedit.DecodeTOMLDocument(path, data)
 	if err != nil {
 		return nil, false, err
 	}
@@ -122,7 +116,7 @@ func mergeTOMLArrayRecords(path string, data []byte, parent string, want map[str
 	scan := func(data []byte) (map[string]tomlArrayRecord, bool, error) {
 		return scanTOMLArrayWithIdentity(path, data, parent, want, transitioned, unnamed)
 	}
-	original, err := decodeTOMLDocument(path, data)
+	original, err := textedit.DecodeTOMLDocument(path, data)
 	if err != nil {
 		return userSettingsMerge{}, nil, err
 	}
@@ -155,23 +149,23 @@ func mergeTOMLArrayRecords(path string, data []byte, parent string, want map[str
 		switch {
 		case !present:
 			edits.add = append(edits.add, name)
-		case sameSetting(have.value, value):
+		case jsonvalue.SameSetting(have.value, value):
 			if !owned {
 				m.adopted = append(m.adopted, parent+"."+name)
 			}
-		case owned && sameSetting(have.value, old):
+		case owned && jsonvalue.SameSetting(have.value, old):
 			edits.replace = append(edits.replace, name)
 		default:
 			return m, nil, fmt.Errorf("%s: %s.%s differs from the managed value; import it or make the spec match before syncing", path, parent, name)
 		}
-		m.owned[name] = jsonRoundTrip(value)
+		m.owned[name] = jsonvalue.JSONRoundTrip(value)
 	}
 	for name, old := range previous {
 		if _, ok := want[name]; ok {
 			continue
 		}
 		if have, ok := current[name]; ok {
-			if !sameSetting(have.value, old) {
+			if !jsonvalue.SameSetting(have.value, old) {
 				return m, nil, fmt.Errorf("%s: %s.%s was edited outside agnostic-ai; import or remove it before syncing", path, parent, name)
 			}
 			edits.remove = append(edits.remove, name)
@@ -235,7 +229,7 @@ func mergeTOMLArrayRecords(path string, data []byte, parent string, want map[str
 		if err := splice(name, fragment, false); err != nil {
 			return m, nil, err
 		}
-		transitioned[name] = jsonRoundTrip(want[name])
+		transitioned[name] = jsonvalue.JSONRoundTrip(want[name])
 		m.changes = append(m.changes, "replace [["+parent+"]] "+name)
 	}
 	for _, name := range edits.add {
@@ -258,7 +252,7 @@ func mergeTOMLArrayRecords(path string, data []byte, parent string, want map[str
 		nextLayouts[name] = tomlArrayLayout{Prefix: prefix, Before: tomlArrayAnchor(result)}
 		result = append(result, []byte(prefix)...)
 		result = append(result, fragment...)
-		transitioned[name] = jsonRoundTrip(want[name])
+		transitioned[name] = jsonvalue.JSONRoundTrip(want[name])
 		m.changes = append(m.changes, "add [["+parent+"]] "+name)
 	}
 	if err := verifyTOMLArrayEdit(path, parent, result, original, current, want, edits); err != nil {
@@ -291,7 +285,7 @@ func mergeTOMLArrayRecords(path string, data []byte, parent string, want map[str
 }
 
 func verifyTOMLArrayEdit(path, parent string, result []byte, original map[string]any, current map[string]tomlArrayRecord, want map[string]map[string]any, edits tomlArrayEdits) error {
-	after, err := decodeTOMLDocument(path, result)
+	after, err := textedit.DecodeTOMLDocument(path, result)
 	if err != nil {
 		return err
 	}
@@ -324,40 +318,10 @@ func verifyTOMLArrayEdit(path, parent string, result []byte, original map[string
 	} else {
 		delete(original, parent)
 	}
-	if !sameSetting(original, after) {
+	if !jsonvalue.SameSetting(original, after) {
 		return fmt.Errorf("%s: editing [[%s]] changed unrelated TOML values; move entries to separate native tables first", path, parent)
 	}
 	return nil
-}
-
-func namedTOMLRecords(path string, records []map[string]any) (map[string]map[string]any, error) {
-	out := map[string]map[string]any{}
-	for _, r := range records {
-		name, _ := r["name"].(string)
-		if name == "" {
-			return nil, fmt.Errorf("%s: native record requires a name", path)
-		}
-		if _, ok := out[name]; ok {
-			return nil, fmt.Errorf("%s: duplicate native record %q", path, name)
-		}
-		out[name] = r
-	}
-	return out, nil
-}
-func namedTOMLAnyRecords(path string, records []any) (map[string]any, error) {
-	out := map[string]any{}
-	for _, r := range records {
-		m, ok := r.(map[string]any)
-		if !ok {
-			return nil, fmt.Errorf("%s: invalid native record in ownership state", path)
-		}
-		name, _ := m["name"].(string)
-		if name == "" {
-			return nil, fmt.Errorf("%s: native ownership record requires name", path)
-		}
-		out[name] = m
-	}
-	return out, nil
 }
 
 func tomlArrayAnchor(data []byte) string {
@@ -388,12 +352,12 @@ func tomlArrayIdentities(path, parent string, records []map[string]any, want map
 	for _, id := range slices.Sorted(maps.Keys(previous)) {
 		var matches []int
 		for i, r := range records {
-			if names[i] == "" && sameSetting(r, previous[id]) {
+			if names[i] == "" && jsonvalue.SameSetting(r, previous[id]) {
 				matches = append(matches, i)
 			}
 		}
 		if len(matches) > 1 {
-			if desired, present := want[id]; !present || !sameSetting(desired, previous[id]) {
+			if desired, present := want[id]; !present || !jsonvalue.SameSetting(desired, previous[id]) {
 				return nil, fmt.Errorf("%s: %s entry %s has duplicate managed matches; remove the ambiguity before changing it", path, parent, id)
 			}
 		}
@@ -413,7 +377,7 @@ func tomlArrayIdentities(path, parent string, records []map[string]any, want map
 			a, b := maps.Clone(old), maps.Clone(r)
 			delete(a, "timeout")
 			delete(b, "timeout")
-			if sameSetting(a, b) {
+			if jsonvalue.SameSetting(a, b) {
 				return nil, fmt.Errorf("%s: %s entry %s was edited outside agnostic-ai; import it before syncing", path, parent, id)
 			}
 		}
@@ -426,7 +390,7 @@ func tomlArrayIdentities(path, parent string, records []map[string]any, want map
 			continue
 		}
 		for i, r := range records {
-			if names[i] == "" && sameSetting(r, want[id]) {
+			if names[i] == "" && jsonvalue.SameSetting(r, want[id]) {
 				names[i] = id
 				used[id] = true
 				break

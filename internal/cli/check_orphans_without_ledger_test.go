@@ -12,6 +12,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -158,7 +159,7 @@ func TestLeftoverReport_WithoutLedgerTrustsOnlyRealOutputHeaders(t *testing.T) {
 
 	_, _ = runCLI(t, "doctor", "--fix")
 	for p := range notOutputs {
-		if !fileExists(filepath.FromSlash(p)) {
+		if !projectfs.FileExists(filepath.FromSlash(p)) {
 			t.Errorf("doctor --fix deleted %s", p)
 		}
 	}
@@ -196,10 +197,10 @@ func TestFixDrift_WithoutLedgerKeepsFileWithoutLeadingHeader(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if !fileExists(mention) {
+	if !projectfs.FileExists(mention) {
 		t.Errorf("fixDrift deleted %s, which only mentions the marker", mention)
 	}
-	if fileExists(generated) {
+	if projectfs.FileExists(generated) {
 		t.Errorf("fixDrift kept %s, which opens with the header", generated)
 	}
 }
@@ -290,7 +291,7 @@ func TestDoctorFix_WithoutLedgerLeavesScopedDocumentForManualRemoval(t *testing.
 	if !strings.Contains(all, filepath.ToSlash(copied)) || !strings.Contains(all, "delete them by hand if stale") {
 		t.Errorf("output does not name %s with the manual hint:\n%s", copied, all)
 	}
-	if !fileExists(copied) {
+	if !projectfs.FileExists(copied) {
 		t.Errorf("doctor --fix deleted %s", copied)
 	}
 	if fixErr == nil {

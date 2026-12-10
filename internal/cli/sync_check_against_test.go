@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -441,11 +442,11 @@ func TestEnterAgainstTree_ExportsOnlyWhatTheCheckReads(t *testing.T) {
 	}
 	defer tree.leave()
 
-	if fileExists(filepath.Join("src", "app", "main.go")) {
+	if projectfs.FileExists(filepath.Join("src", "app", "main.go")) {
 		t.Error("a tracked file the check never reads should stay out of the export")
 	}
 	for _, p := range []string{"CLAUDE.md", "agnostic-ai.yaml", ".gitignore", filepath.Join(".agnostic-ai", "rules", "r1.md")} {
-		if !fileExists(p) {
+		if !projectfs.FileExists(p) {
 			t.Errorf("%s should be exported", p)
 		}
 	}
@@ -509,10 +510,10 @@ func TestAgainstTreeExportMissing_ChecksOutATrackedOutputTheGuessLeftOut(t *test
 	if err != nil || !late {
 		t.Fatalf("exportMissing = %v, %v, want true", late, err)
 	}
-	if !fileExists(guide) {
+	if !projectfs.FileExists(guide) {
 		t.Error("the tracked output should now be in the export")
 	}
-	if fileExists(untracked) {
+	if projectfs.FileExists(untracked) {
 		t.Error("a path Git does not track has nothing to check out")
 	}
 	if late, _ := tree.exportMissing(reports); late {
@@ -601,7 +602,7 @@ func TestSyncCheckAgainst_ComparesAScopedOutputWithoutItsDirectoryExported(t *te
 	if err := root.Execute(); err != nil {
 		t.Fatalf("sync: %v", err)
 	}
-	if !fileExists(filepath.Join(dir, "src", "api", "AGENTS.md")) {
+	if !projectfs.FileExists(filepath.Join(dir, "src", "api", "AGENTS.md")) {
 		t.Fatal("sync should write the scoped AGENTS.md")
 	}
 	git(t, dir, "add", "-A")

@@ -21,6 +21,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/overview"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // Source-only edit endpoints.
@@ -548,7 +549,7 @@ func overviewDisplay(root, path string) string {
 }
 
 func yamlHasKey(data []byte, key string) bool {
-	m, err := yamlDocument(data)
+	m, err := textedit.YAMLDocument(data)
 	if err != nil {
 		return false
 	}

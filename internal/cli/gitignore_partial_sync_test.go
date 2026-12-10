@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -79,7 +80,7 @@ func TestSync_ManagedBlockDoesNotDependOnTheTargetsRun(t *testing.T) {
 		t.Run(run.name, func(t *testing.T) {
 			full := partialSyncProject(t, partialSyncManifestConfig, partialSyncStyleRule)
 			block := full[".gitignore"]
-			if !fileExists(outputManifestPath) {
+			if !projectfs.FileExists(outputManifestPath) {
 				t.Fatalf("full sync wrote no %s", outputManifestPath)
 			}
 			if strings.Contains(block, "outputs.lock") {

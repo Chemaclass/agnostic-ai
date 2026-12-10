@@ -8,6 +8,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // OpenCode's own default differs between V1 and V2. Preserve a missing
@@ -47,7 +48,7 @@ func (im importer) importOpencodeAgentMode(data []byte, dst string) ([]byte, err
 		removeOrShare(mapping, "mode", have)
 	case existing != nil && shared == nil && mode.Value == "subagent":
 		// Sync supplied this default. Keep it out of the shared spec.
-		removeMappingKey(mapping, "mode")
+		textedit.RemoveMappingKey(mapping, "mode")
 	default:
 		return data, nil
 	}

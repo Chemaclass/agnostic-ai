@@ -12,11 +12,3 @@ func pathUnder(dir, name string) (string, bool) {
 	}
 	return filepath.Join(dir, name), true
 }
-
-func realAbs(path string) (string, error) {
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return "", err
-	}
-	return filepath.EvalSymlinks(abs)
-}

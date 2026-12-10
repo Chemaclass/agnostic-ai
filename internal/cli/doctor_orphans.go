@@ -15,6 +15,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -200,7 +201,7 @@ func checkBackupDestination(backupPath string) error {
 func reportRefusedOrphans(refused int, unloaded []string, renderErr error, out runOutput) {
 	var causes, fixes []string
 	if len(unloaded) > 0 {
-		causes = append(causes, "target"+plural(len(unloaded))+" "+strings.Join(unloaded, ", ")+" could not be loaded")
+		causes = append(causes, "target"+english.Plural(len(unloaded))+" "+strings.Join(unloaded, ", ")+" could not be loaded")
 		fixes = append(fixes, "install or fix them")
 	}
 	// The drift check already printed renderErr itself.
@@ -208,5 +209,5 @@ func reportRefusedOrphans(refused int, unloaded []string, renderErr error, out r
 		causes = append(causes, "entry points could not be rendered")
 		fixes = append(fixes, "fix the render error")
 	}
-	out.Keptf("  ~ kept %d orphaned file%s: %s, so what they generate is unknown (%s, then run `agnostic-ai doctor --fix` again)\n", refused, plural(refused), strings.Join(causes, " and "), strings.Join(fixes, " and "))
+	out.Keptf("  ~ kept %d orphaned file%s: %s, so what they generate is unknown (%s, then run `agnostic-ai doctor --fix` again)\n", refused, english.Plural(refused), strings.Join(causes, " and "), strings.Join(fixes, " and "))
 }

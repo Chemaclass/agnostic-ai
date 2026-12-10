@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -38,7 +39,7 @@ func TestSync_OpenhandsMovesOwnedScopedRuleOutOfSharedSkillFolder(t *testing.T) 
 			}
 		}
 		sums := state["output_sums"].(map[string]any)
-		sums[filepath.FromSlash(old)] = sha256Hex([]byte(legacyRule))
+		sums[filepath.FromSlash(old)] = adapters.ContentSum(legacyRule)
 		delete(sums, flat)
 		delete(sums, filepath.FromSlash(flat))
 	})

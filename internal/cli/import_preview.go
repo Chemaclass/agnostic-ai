@@ -19,6 +19,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
@@ -138,7 +139,7 @@ func printImportStop(w io.Writer, blocked int) {
 		verb = "needs"
 	}
 	_, _ = fmt.Fprintf(w, "dry-run: the import would stop: %d existing spec%s %s --overwrite to be replaced; nothing was written\n",
-		blocked, plural(blocked), verb)
+		blocked, english.Plural(blocked), verb)
 }
 
 // printImportPlan writes the short report: the paths the import would
@@ -167,9 +168,9 @@ func printImportPlan(w io.Writer, p importPreview) {
 	case writes == 0 && unchanged > 0:
 		_, _ = fmt.Fprintf(w, "dry-run: no file would change (%d unchanged)\n", unchanged)
 	case unchanged > 0:
-		_, _ = fmt.Fprintf(w, "dry-run: %d file%s would be written (%d unchanged)\n", writes, plural(writes), unchanged)
+		_, _ = fmt.Fprintf(w, "dry-run: %d file%s would be written (%d unchanged)\n", writes, english.Plural(writes), unchanged)
 	default:
-		_, _ = fmt.Fprintf(w, "dry-run: %d file%s would be written\n", writes, plural(writes))
+		_, _ = fmt.Fprintf(w, "dry-run: %d file%s would be written\n", writes, english.Plural(writes))
 	}
 	if p.command != "" && writes > 0 {
 		_, _ = fmt.Fprintf(w, "nothing was written; run %s to write this plan\n", p.command)
@@ -756,7 +757,7 @@ func printImportPreview(w io.Writer, p importPreview) {
 		}
 	}
 	_, _ = fmt.Fprintf(w, "dry-run: %d file%s checked (%d created, %d changed, %d unchanged), %d source conflict%s; nothing was written\n",
-		len(p.entries), plural(len(p.entries)), counts["create"], counts["change"], counts["unchanged"], conflicts, plural(conflicts))
+		len(p.entries), english.Plural(len(p.entries)), counts["create"], counts["change"], counts["unchanged"], conflicts, english.Plural(conflicts))
 	if blocked := p.blocked(); len(blocked) > 0 {
 		printImportStop(w, len(blocked))
 		return

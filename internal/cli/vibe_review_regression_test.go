@@ -15,6 +15,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/vibe"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 func TestImportVibe_UnsafeNativeHookNameWritesNothing(t *testing.T) {
@@ -233,7 +234,7 @@ func TestSyncUser_VibeCollectsWindowsHookVariant(t *testing.T) {
 	}
 	for _, w := range writes {
 		if w.path == filepath.Join(home, ".vibe/hooks.toml") {
-			doc, err := decodeTOMLDocument(w.path, w.data)
+			doc, err := textedit.DecodeTOMLDocument(w.path, w.data)
 			if err != nil {
 				t.Fatal(err)
 			}

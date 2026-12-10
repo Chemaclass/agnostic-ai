@@ -9,6 +9,8 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/english"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -57,7 +59,7 @@ func (im importer) importInlinedEntryPointRules(root, source string, cfg *config
 	count := 0
 	for _, c := range generatedBlockRules(reduceToGeneratedRules(string(data))) {
 		path := filepath.Join(dstDir, c.slug+".md")
-		if specs[c.slug] || fileExists(path) {
+		if specs[c.slug] || projectfs.FileExists(path) {
 			continue
 		}
 		if err := im.importMkdirAll(filepath.Dir(path)); err != nil {
@@ -69,7 +71,7 @@ func (im importer) importInlinedEntryPointRules(root, source string, cfg *config
 		count++
 	}
 	if count > 0 && !files.IsPreview() {
-		im.output().Summaryf("imported %d rule%s from %s, where %s reads them\n", count, plural(count), name, source)
+		im.output().Summaryf("imported %d rule%s from %s, where %s reads them\n", count, english.Plural(count), name, source)
 	}
 	return nil
 }

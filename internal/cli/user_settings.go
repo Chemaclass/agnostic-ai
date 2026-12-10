@@ -7,13 +7,13 @@ import (
 	"io/fs"
 	"maps"
 	"os"
-	"reflect"
 	"slices"
 	"strings"
 
 	"github.com/BurntSushi/toml"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
@@ -415,7 +415,7 @@ func mergeUserSettingsKeeping(path, format string, base []byte, want []userSetti
 	}
 	var current map[string]any
 	var err error
-	equal := sameSetting
+	equal := jsonvalue.SameSetting
 	if len(comparison) > 0 {
 		current, equal = comparison[0].current, comparison[0].equal
 	} else {
@@ -609,12 +609,6 @@ func settingsLookup(values map[string]any, key, format string) (any, bool) {
 		}
 	}
 	return current, true
-}
-
-// sameSetting compares two values as JSON sees them, so a TOML int64,
-// a YAML int, and a recorded float64 of one number are equal.
-func sameSetting(a, b any) bool {
-	return reflect.DeepEqual(jsonRoundTrip(a), jsonRoundTrip(b))
 }
 
 // settingsKeepHint is the spec edit that keeps have as the value.

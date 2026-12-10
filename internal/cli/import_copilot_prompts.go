@@ -12,6 +12,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // copilotPromptsDir holds VS Code prompt files, which Copilot runs from
@@ -44,7 +45,7 @@ func (im importer) importCopilotPrompts(root, dstDir string) (int, error) {
 			continue
 		}
 		dst := filepath.Join(dstDir, strings.TrimSuffix(e.Name(), copilotPromptSuffix)+".md")
-		if fileExists(dst) {
+		if projectfs.FileExists(dst) {
 			continue
 		}
 		path := filepath.Join(src, e.Name())

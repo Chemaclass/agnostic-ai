@@ -13,6 +13,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // unledgeredMCPFile is a whole MCP file a run writes that the ledger
@@ -39,7 +40,7 @@ func unledgeredMCPFiles(renders *targetRenders, cfg *config.Config, targets, led
 				continue
 			}
 			key, written, ok := wholeMCPDocument(f.Content)
-			if !ok || !fileExists(f.Path) {
+			if !ok || !projectfs.FileExists(f.Path) {
 				continue
 			}
 			seen[slash] = true

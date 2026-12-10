@@ -20,6 +20,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claude"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codebuddy"
+	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -549,7 +550,7 @@ func (r userRun) summary(applied []userFileRecord) error {
 	if len(parts) > 0 {
 		changed = strings.Join(parts, ", ") + "."
 	}
-	if _, err := fmt.Fprintf(out, "Synced user configuration to %d target%s. %s\n", r.targets, plural(r.targets), changed); err != nil {
+	if _, err := fmt.Fprintf(out, "Synced user configuration to %d target%s. %s\n", r.targets, english.Plural(r.targets), changed); err != nil {
 		return fmt.Errorf("write sync summary: %w", err)
 	}
 	if !r.empty {

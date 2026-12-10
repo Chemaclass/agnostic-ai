@@ -21,6 +21,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
@@ -440,7 +441,7 @@ func (p *usePreview) print(w io.Writer, command string) error {
 		for _, line := range p.sync {
 			fmt.Fprintf(&buf, "  would %s\n", printablePlanLine(line))
 		}
-		fmt.Fprintf(&buf, "%s would sync %d target%s\n", term.Tick(w), len(p.targets), plural(len(p.targets)))
+		fmt.Fprintf(&buf, "%s would sync %d target%s\n", term.Tick(w), len(p.targets), english.Plural(len(p.targets)))
 	}
 	fmt.Fprintf(&buf, "nothing was written; run %s to write this plan\n", command)
 	_, err := w.Write(buf.Bytes())

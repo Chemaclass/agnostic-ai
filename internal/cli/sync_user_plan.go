@@ -24,7 +24,9 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codex"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/junie"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 func buildUserWrites(home, source string, targets []string, intro []byte, b spec.Bundle, old userState, agentErr func(string, error) error, warn io.Writer, onUnsupported string, notes *adapters.Notes) ([]userWrite, userState, error) {
@@ -1013,7 +1015,7 @@ func (p *userPlan) planMCPArray(target string, g userTarget) error {
 	if err != nil {
 		return err
 	}
-	want, err := namedTOMLRecords(path, records)
+	want, err := textedit.NamedTOMLRecords(path, records)
 	if err != nil {
 		return err
 	}
@@ -1031,7 +1033,7 @@ func (p *userPlan) planMCPArray(target string, g userTarget) error {
 func (p *userPlan) planHookArray(target string, g userTarget) error {
 	old, next := p.old, &p.next
 	path := g.path(p.home, g.hooks)
-	previous, err := namedTOMLAnyRecords(path, old.Hooks[target]["records"])
+	previous, err := textedit.NamedTOMLAnyRecords(path, old.Hooks[target]["records"])
 	if target == "kimi" {
 		previous, err = kimiHookPrevious(path, old.Hooks[target]["records"])
 	}
@@ -1056,7 +1058,7 @@ func (p *userPlan) planHookArray(target string, g userTarget) error {
 			p.showHook(target, hook.Name, adapters.CanonicalUserArrayRecord(target, "hooks", record))
 		}
 	}
-	want, err := namedTOMLRecords(path, records)
+	want, err := textedit.NamedTOMLRecords(path, records)
 	if target == "kimi" {
 		want, err = kimiHookRecordsByID(records), nil
 	}
@@ -1103,7 +1105,7 @@ func (p *userPlan) planArray(target, path, parent string, want map[string]map[st
 	key := path + "\x00" + parent
 	unnamed := target == "kimi" && parent == "hooks"
 	if unnamed {
-		doc, err := decodeTOMLDocument(path, base)
+		doc, err := textedit.DecodeTOMLDocument(path, base)
 		if err != nil {
 			return userSettingsMerge{}, err
 		}
@@ -1113,7 +1115,7 @@ func (p *userPlan) planArray(target, path, parent string, want map[string]map[st
 		}
 		for id, desired := range want {
 			for _, have := range records {
-				if sameSetting(adapters.CanonicalUserArrayRecord(target, parent, have), adapters.CanonicalUserArrayRecord(target, parent, desired)) {
+				if jsonvalue.SameSetting(adapters.CanonicalUserArrayRecord(target, parent, have), adapters.CanonicalUserArrayRecord(target, parent, desired)) {
 					want[id] = have
 					break
 				}
@@ -1134,7 +1136,7 @@ func (p *userPlan) planArray(target, path, parent string, want map[string]map[st
 		}
 	}
 	for id, desired := range want {
-		if have, ok := existing[id]; ok && sameSetting(adapters.CanonicalUserArrayRecord(target, parent, have.value), adapters.CanonicalUserArrayRecord(target, parent, desired)) {
+		if have, ok := existing[id]; ok && jsonvalue.SameSetting(adapters.CanonicalUserArrayRecord(target, parent, have.value), adapters.CanonicalUserArrayRecord(target, parent, desired)) {
 			want[id] = have.value
 		}
 	}

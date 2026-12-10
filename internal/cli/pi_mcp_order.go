@@ -12,6 +12,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/pi"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 )
 
 type mcpSpecOrderHints map[string][]string
@@ -88,7 +89,7 @@ func readPiMCPMap(path string) (map[string]any, mcpSpecOrderHints, map[string]an
 			orders[name] = tools.Keys()
 		}
 	}
-	plain, _ := jsonRoundTrip(ordered).(map[string]any)
+	plain, _ := jsonvalue.JSONRoundTrip(ordered).(map[string]any)
 	return plain, orders, ordered, nil
 }
 
@@ -137,7 +138,7 @@ func canonicalPiToolExposure(value any) any {
 	switch object := value.(type) {
 	case *adapters.OrderedJSON:
 		keys = object.Keys()
-		tools, _ = jsonRoundTrip(object).(map[string]any)
+		tools, _ = jsonvalue.JSONRoundTrip(object).(map[string]any)
 	case map[string]any:
 		tools = object
 		keys = slices.Sorted(maps.Keys(object))

@@ -13,6 +13,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -86,7 +87,7 @@ func windsurfImportDir(root string, cfg *config.Config) string {
 		return dir
 	}
 	for _, d := range windsurfRulesDirs {
-		if dirExists(filepath.Join(root, d)) {
+		if projectfs.DirExists(filepath.Join(root, d)) {
 			return d
 		}
 	}

@@ -16,6 +16,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claude"
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
@@ -296,7 +297,7 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 			drops.flush(out)
 		}
 		if !opts.quietWhenClean {
-			out.Summaryf("%s would sync %d target%s · %s\n", out.Tick(), len(w.emitted), plural(len(w.emitted)), shortDuration(time.Since(start)))
+			out.Summaryf("%s would sync %d target%s · %s\n", out.Tick(), len(w.emitted), english.Plural(len(w.emitted)), shortDuration(time.Since(start)))
 		}
 		return nil
 	}
@@ -498,7 +499,7 @@ func (w *passWrites) noteWrittenReaders(cfg *config.Config, b spec.Bundle) {
 		}
 	}
 	if (w.touched("AGENTS.md") || w.touched(vscodeCopilotInstructions)) &&
-		fileExists("AGENTS.md") && fileExists(vscodeCopilotInstructions) && adapters.VSCodeReadsRootAgentsNow(cfg) {
+		projectfs.FileExists("AGENTS.md") && projectfs.FileExists(vscodeCopilotInstructions) && adapters.VSCodeReadsRootAgentsNow(cfg) {
 		noteVSCodeReadsBoth(w.output.Notes)
 	}
 }
@@ -780,22 +781,22 @@ func (d passDrops) flush(outputs ...runOutput) {
 	var hidden []string
 	if out.Verbosity == levelVerbose && !d.warningsUnchanged && len(d.prev.WarningRecords) > 0 {
 		if n := out.Notes.SuppressKnownCapabilityWarnings(fingerprintSet(d.prev.WarningRecords)); n > 0 {
-			hidden = append(hidden, fmt.Sprintf("%d capability warning%s", n, plural(n)))
+			hidden = append(hidden, fmt.Sprintf("%d capability warning%s", n, english.Plural(n)))
 		}
 	}
 	if out.Verbosity == levelVerbose && !d.notesUnchanged && len(d.prev.NoteRecords) > 0 {
 		if n := out.Notes.SuppressKnownCoverageNotes(fingerprintSet(d.prev.NoteRecords)); n > 0 {
-			hidden = append(hidden, fmt.Sprintf("%d coverage note%s", n, plural(n)))
+			hidden = append(hidden, fmt.Sprintf("%d coverage note%s", n, english.Plural(n)))
 		}
 	}
 	if d.warningsUnchanged {
 		n := out.Notes.PendingCapabilityWarningsCount()
-		hidden = append(hidden, fmt.Sprintf("%d capability warning%s", n, plural(n)))
+		hidden = append(hidden, fmt.Sprintf("%d capability warning%s", n, english.Plural(n)))
 		out.Notes.ResetCapabilityWarnings()
 	}
 	if d.notesUnchanged {
 		n := out.Notes.PendingCoverageNotesCount()
-		hidden = append(hidden, fmt.Sprintf("%d coverage note%s", n, plural(n)))
+		hidden = append(hidden, fmt.Sprintf("%d coverage note%s", n, english.Plural(n)))
 		out.Notes.DiscardCoverageNotes()
 	}
 	if d.cfg.Sync.DroppedSummary && out.Verbosity >= levelDefault {
@@ -996,7 +997,7 @@ func planIgnoreFilesWithAccess(root string, cfg *config.Config, b spec.Bundle, t
 		case updated == existing:
 		case strings.TrimSpace(updated) == "" && f.rel == worktreeIncludeFile:
 			plan.Leftover = append(plan.Leftover, f.rel)
-		case existing == "" && !fileExists(filepath.Join(root, f.rel)):
+		case existing == "" && !projectfs.FileExists(filepath.Join(root, f.rel)):
 			plan.Missing = append(plan.Missing, adapters.CapturedFile{Path: f.rel, Content: updated})
 		default:
 			plan.Stale = append(plan.Stale, adapters.CapturedFile{Path: f.rel, Content: updated})
@@ -1249,13 +1250,6 @@ func classifyDetailedWrites(files []adapters.WrittenFile) (created, updated, ski
 		}
 	}
 	return
-}
-
-func plural(n int) string {
-	if n == 1 {
-		return ""
-	}
-	return "s"
 }
 
 func shortDuration(d time.Duration) string {

@@ -14,6 +14,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -352,7 +353,7 @@ func flatSkillPaths(dir, scope string) map[string]string {
 
 func (im importer) flatSkillPaths(dir, scope string) map[string]string {
 	for ancestor := dir; ; ancestor = filepath.Dir(ancestor) {
-		if fileExists(filepath.Join(ancestor, "SKILL.md")) {
+		if projectfs.FileExists(filepath.Join(ancestor, "SKILL.md")) {
 			return nil
 		}
 		if scope == "" || scope == "." {
@@ -389,7 +390,7 @@ func (im importer) flatSkillPaths(dir, scope string) map[string]string {
 
 func skillImportPath(dir, name string, flat map[string]string) string {
 	folder := filepath.Join(dir, name, "SKILL.md")
-	if path := flat[name]; path != "" && !fileExists(folder) {
+	if path := flat[name]; path != "" && !projectfs.FileExists(folder) {
 		return path
 	}
 	return folder
@@ -430,16 +431,16 @@ func (im importer) skillFolderSourceWithClaims(root, dir, dstDir string, e fs.Di
 	if info, err := os.Stat(resolved); err != nil || !info.IsDir() {
 		return "", false
 	}
-	if _, inside := resolvedInside(root, resolved); !inside {
+	if _, inside := filealias.ResolvedInside(root, resolved); !inside {
 		im.noteOutsideSkill(link, resolved)
 		return "", false
 	}
 	if dst, err := filepath.Abs(dstDir); err == nil {
 		dst = resolveExisting(dst)
-		if _, overlaps := resolvedInside(resolved, dst); overlaps {
+		if _, overlaps := filealias.ResolvedInside(resolved, dst); overlaps {
 			return "", false
 		}
-		if _, overlaps := resolvedInside(dst, resolved); overlaps {
+		if _, overlaps := filealias.ResolvedInside(dst, resolved); overlaps {
 			if sourceNames != nil {
 				skillMD, err := im.readRegular(filepath.Join(resolved, "SKILL.md"))
 				if err == nil && !adapters.WrittenFromAgent(string(skillMD)) && !adapters.WrittenFromCommand(string(skillMD)) {
@@ -484,7 +485,7 @@ func (im importer) copiedFromOutside(root, abs string) bool {
 // noteOutsideSkill names a skill folder link the import skips because it
 // leaves the project. A linked folder without a SKILL.md is no skill.
 func (im importer) noteOutsideSkill(link, target string) {
-	if fileExists(filepath.Join(target, "SKILL.md")) {
+	if projectfs.FileExists(filepath.Join(target, "SKILL.md")) {
 		im.output().Summaryf("  ! skipped %s: the skill folder links outside the project\n", link)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -14,7 +15,7 @@ func previewMCPSpec(target, name, path, format string, server map[string]any) ([
 	if err := spec.ValidateMCPNames([]string{name}); err != nil {
 		return nil, nil, err
 	}
-	copy, ok := jsonRoundTrip(server).(map[string]any)
+	copy, ok := jsonvalue.JSONRoundTrip(server).(map[string]any)
 	if !ok {
 		return nil, nil, fmt.Errorf("%s: MCP server %s is not an object", path, name)
 	}
@@ -70,7 +71,7 @@ func previewMCPSpec(target, name, path, format string, server map[string]any) ([
 	}
 	variables := map[string]bool{}
 	unsafe := ""
-	walkMCPStrings("", "", jsonRoundTrip(entry), func(field, key, value string) {
+	walkMCPStrings("", "", jsonvalue.JSONRoundTrip(entry), func(field, key, value string) {
 		if unsafe == "" && !opencodeMCPEnvReference(target, field, value) && (preview.CredentialDetected(value) || preview.CredentialKey(key) && !preview.RefOnly(value) && preview.SecretValue(preview.DetectorText(value), false, preview.WeakCredential)) {
 			unsafe = strings.TrimPrefix(field, ".")
 		}

@@ -123,7 +123,7 @@ func (im importer) importFactoryReview(root string, src config.Sources) (int, []
 	path := filepath.Join(root, filepath.FromSlash(rel))
 	skillsDir := im.importSourcePath(root, src.Skills)
 	if rel == factory.ReviewFile && cfg != nil && filepath.Clean(cfg.Outputs["factory"].SkillsDir) == filepath.Dir(filepath.Dir(filepath.FromSlash(factory.ReviewFile))) {
-		if fileExists(skillImportPath(skillsDir, factory.ReviewSkillName, im.flatSkillPaths(skillsDir, ""))) {
+		if projectfs.FileExists(skillImportPath(skillsDir, factory.ReviewSkillName, im.flatSkillPaths(skillsDir, ""))) {
 			return 0, nil, nil
 		}
 	}
@@ -185,7 +185,7 @@ func unsourcedFactoryReview(root, reviewsDir, body string, access projectfs.Acce
 		body = strings.Replace(body, "\n\n"+text+"\n\n", "\n\n", 1)
 	}
 	name := factory.ReviewSkillName
-	for suffix := 2; fileExists(filepath.Join(reviewsDir, name+".md")); suffix++ {
+	for suffix := 2; projectfs.FileExists(filepath.Join(reviewsDir, name+".md")); suffix++ {
 		name = fmt.Sprintf("%s-%d", factory.ReviewSkillName, suffix)
 	}
 	return strings.TrimSpace(body), name, nil

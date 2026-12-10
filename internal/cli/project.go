@@ -23,6 +23,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 const projectBootstrapEnv = "AGNOSTIC_AI_PROJECT_BOOTSTRAP"
@@ -558,9 +559,9 @@ func projectInstallCommand(root string, pkg projectPackage) (*exec.Cmd, error) {
 		return nil, err
 	}
 	locks := map[string]bool{
-		"pnpm": fileExists(filepath.Join(root, "pnpm-lock.yaml")),
-		"npm":  fileExists(filepath.Join(root, "package-lock.json")),
-		"bun":  fileExists(filepath.Join(root, "bun.lock")) || fileExists(filepath.Join(root, "bun.lockb")),
+		"pnpm": projectfs.FileExists(filepath.Join(root, "pnpm-lock.yaml")),
+		"npm":  projectfs.FileExists(filepath.Join(root, "package-lock.json")),
+		"bun":  projectfs.FileExists(filepath.Join(root, "bun.lock")) || projectfs.FileExists(filepath.Join(root, "bun.lockb")),
 	}
 	manager, _, _ := strings.Cut(strings.TrimSpace(pkg.PackageManager), "@")
 	if manager != "" && len(engines) > 0 && !slices.Contains(engines, manager) {

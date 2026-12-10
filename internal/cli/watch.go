@@ -17,6 +17,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -237,7 +238,7 @@ func watchSyncFsnotify(ctx context.Context, root string, targets []string, opts 
 
 // Directory writes can report child changes without naming the files.
 func localWatchChanges(root, localRoot string, ev fsnotify.Event, snapshot map[string]time.Time) ([]string, bool) {
-	if !pathWithin(localRoot, ev.Name) {
+	if !filealias.PathWithin(localRoot, ev.Name) {
 		return nil, false
 	}
 	path, err := filepath.Abs(ev.Name)
@@ -265,7 +266,7 @@ func localWatchChanges(root, localRoot string, ev fsnotify.Event, snapshot map[s
 		snapshot[path] = info.ModTime()
 	} else {
 		for prior := range snapshot {
-			if pathWithin(path, prior) {
+			if filealias.PathWithin(path, prior) {
 				delete(snapshot, prior)
 			}
 		}
@@ -338,7 +339,7 @@ func watchSyncPoll(ctx context.Context, interval time.Duration, root string, tar
 // printWatchBanner shows a one-line header at watch start. Mode is
 // "fsnotify" or "poll" so users can tell which backend is active.
 func printWatchBanner(dirs int, mode string, outputs ...runOutput) {
-	selectOutput(outputs).Summaryf("→ watching %d path%s (%s) · Ctrl+C to exit\n", dirs, plural(dirs), mode)
+	selectOutput(outputs).Summaryf("→ watching %d path%s (%s) · Ctrl+C to exit\n", dirs, english.Plural(dirs), mode)
 }
 
 // printWatchEvent prints a timestamped one-liner per debounced change
@@ -546,7 +547,7 @@ func addWatchAnchors(w *fsnotify.Watcher, root string, watched []string) (bool, 
 // so a tree recreated there would be skipped as already watched.
 func dropWatchesUnder(w *fsnotify.Watcher, path string) {
 	for _, p := range w.WatchList() {
-		if pathWithin(path, p) {
+		if filealias.PathWithin(path, p) {
 			_ = w.Remove(p)
 			watchedDirs.Delete(watchedDir{w, filepath.Clean(p)})
 		}
@@ -562,14 +563,14 @@ func watchAnchor(root, p string) (string, bool) {
 	dir := filepath.Dir(filepath.Clean(p))
 	absDir, errDir := filepath.Abs(dir)
 	absRoot, errRoot := filepath.Abs(root)
-	if errDir != nil || errRoot != nil || (!pathWithin(absRoot, absDir) && pathWithin(absDir, absRoot)) {
+	if errDir != nil || errRoot != nil || (!filealias.PathWithin(absRoot, absDir) && filealias.PathWithin(absDir, absRoot)) {
 		return "", false
 	}
 	for {
 		if info, err := os.Stat(dir); err == nil && info.IsDir() {
 			realDir, errDir := config.ResolveSourceAlias(absDir)
 			realRoot, errRoot := config.ResolveSourceAlias(absRoot)
-			if errDir != nil || errRoot != nil || (realDir != realRoot && pathWithin(realDir, realRoot)) {
+			if errDir != nil || errRoot != nil || (realDir != realRoot && filealias.PathWithin(realDir, realRoot)) {
 				return "", false
 			}
 			if realDir == realRoot {
@@ -582,7 +583,7 @@ func watchAnchor(root, p string) (string, bool) {
 		}
 		parent := filepath.Dir(dir)
 		absParent, err := filepath.Abs(parent)
-		if err != nil || parent == dir || !pathWithin(absRoot, absParent) {
+		if err != nil || parent == dir || !filealias.PathWithin(absRoot, absParent) {
 			return "", false
 		}
 		dir = parent
@@ -597,10 +598,10 @@ func watchAnchor(root, p string) (string, bool) {
 func isWatchNoise(ev fsnotify.Event, watched []string) bool {
 	leadsToInput := false
 	for _, p := range watched {
-		if pathWithin(p, ev.Name) {
+		if filealias.PathWithin(p, ev.Name) {
 			return false
 		}
-		if pathWithin(ev.Name, p) {
+		if filealias.PathWithin(ev.Name, p) {
 			leadsToInput = true
 		}
 	}
@@ -617,9 +618,9 @@ func inputsUnder(dir string, watched []string) []string {
 	var out []string
 	for _, p := range watched {
 		switch {
-		case pathWithin(p, dir):
+		case filealias.PathWithin(p, dir):
 			return []string{dir}
-		case pathWithin(dir, p):
+		case filealias.PathWithin(dir, p):
 			out = append(out, p)
 		}
 	}
@@ -679,7 +680,7 @@ func isPersonalMemoryPath(root, path string) bool {
 		return false
 	}
 	store, err := filepath.Abs(filepath.Join(root, filepath.Dir(adapters.PersonalMemoryIndexPath)))
-	return err == nil && pathWithin(store, absPath)
+	return err == nil && filealias.PathWithin(store, absPath)
 }
 
 func isHandoffPath(root, path string) bool {
@@ -813,7 +814,7 @@ func resyncForChanges(root string, configured, changed []string, opts watchOptio
 		return nil
 	}
 	out.Summaryf("  ↳ %s change · re-syncing %d target%s: %s\n",
-		plan.reason, len(plan.targets), plural(len(plan.targets)), strings.Join(plan.targets, ", "))
+		plan.reason, len(plan.targets), english.Plural(len(plan.targets)), strings.Join(plan.targets, ", "))
 	return opts.sync(root, plan.targets)
 }
 
@@ -906,7 +907,7 @@ func isFullSyncPath(root, cp string) bool {
 			return true
 		}
 	}
-	return pathWithin(filepath.Join(root, agnosticOverlayDir), cp)
+	return filealias.PathWithin(filepath.Join(root, agnosticOverlayDir), cp)
 }
 
 // watchKindForPath attributes cp to the spec kind whose source directory
@@ -932,7 +933,7 @@ func watchKindForPath(root string, cfg *config.Config, cp string) (spec.Kind, bo
 		if sk.src == "" {
 			continue
 		}
-		if pathWithin(config.ResolveSourcePath(root, sk.src), cp) {
+		if filealias.PathWithin(config.ResolveSourcePath(root, sk.src), cp) {
 			return sk.kind, true
 		}
 	}
@@ -954,7 +955,7 @@ func findSpecOwner(b spec.Bundle, cp string) (spec.Entry, bool) {
 			return e, true
 		}
 		if e.Kind == spec.KindSkill && filepath.Base(ep) == "SKILL.md" &&
-			pathWithin(filepath.Dir(ep), cp) {
+			filealias.PathWithin(filepath.Dir(ep), cp) {
 			return e, true
 		}
 	}
@@ -989,20 +990,4 @@ func kindList(kinds map[spec.Kind]struct{}) string {
 	}
 	slices.Sort(names)
 	return strings.Join(names, ", ")
-}
-
-// pathWithin reports whether cp is dir itself or a descendant of it. Both
-// operands are cleaned so a relative watched root ("./.agnostic-ai/rules")
-// and an absolute event path compare on equal footing.
-func pathWithin(dir, cp string) bool {
-	dir, err := filepath.Abs(dir)
-	if err != nil {
-		return false
-	}
-	cp, err = filepath.Abs(cp)
-	if err != nil {
-		return false
-	}
-	_, below := filealias.PathBelow(dir, cp)
-	return below
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 func (im importer) importCopilotSkills(root string, src config.Sources, cfg *config.Config) (int, error) {
@@ -76,7 +77,7 @@ func scopeCopilotSkillFields(data []byte, owners []string) ([]byte, error) {
 	if value == nil {
 		return data, nil
 	}
-	removeMappingKey(mapping, key)
+	textedit.RemoveMappingKey(mapping, key)
 	setScopedKey(mapping, key, "copilot", value)
 	for _, owner := range owners {
 		if owner != "copilot" {
@@ -102,7 +103,7 @@ func preserveCopilotSkillOwners(existing, imported *yaml.Node, owners []string) 
 			if prior != nil {
 				removeScopedKeys(existing, block, key)
 				setScopedKey(existing, key, owner, value)
-				removeMappingKey(imported, block)
+				textedit.RemoveMappingKey(imported, block)
 			}
 			continue
 		}

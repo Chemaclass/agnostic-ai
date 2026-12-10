@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -49,7 +50,7 @@ func TestSync_KeepsLegacyOrphanIgnored(t *testing.T) {
 			if err != nil {
 				t.Fatalf("sync: %v\n%s", err, printed)
 			}
-			if !fileExists(orphan) {
+			if !projectfs.FileExists(orphan) {
 				t.Error("legacy orphan was deleted")
 			}
 			if output, err := exec.Command("git", "check-ignore", "--no-index", orphan).CombinedOutput(); err != nil {

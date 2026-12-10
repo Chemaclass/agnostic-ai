@@ -574,7 +574,7 @@ func bareLocalFolder(candidates ...string) (string, bool) {
 		if strings.ContainsAny(first, ".:") {
 			continue
 		}
-		if dirExists(c) {
+		if projectfs.DirExists(c) {
 			return c, true
 		}
 	}
@@ -607,13 +607,13 @@ func checkLockedEntry(root string, p packEntry) error {
 }
 
 func checkPacksDirInsideProject(root string) error {
-	realRoot, err := realAbs(root)
+	realRoot, err := filealias.RealAbs(root)
 	if err != nil {
 		return err
 	}
 	for _, dir := range []string{packsDir, filepath.Dir(packsDir)} {
 		path := filepath.Join(root, dir)
-		real, err := realAbs(path)
+		real, err := filealias.RealAbs(path)
 		if errors.Is(err, fs.ErrNotExist) {
 			if _, lerr := os.Lstat(path); lerr == nil {
 				return fmt.Errorf("%s is a broken link; remove it and try again", dir)
@@ -1768,7 +1768,7 @@ func missingPacks(projectRoot string, lock *packsLock) error {
 	var missing, outside, installs []string
 	updatable := false
 	for _, p := range lock.Packs {
-		if dirExists(filepath.Join(projectRoot, packsDir, p.Name)) {
+		if projectfs.DirExists(filepath.Join(projectRoot, packsDir, p.Name)) {
 			continue
 		}
 		missing = append(missing, strconv.Quote(p.Name))
@@ -1839,7 +1839,7 @@ func resolvePacksLayers(projectRoot string) []spec.Layer {
 			continue
 		}
 		root := filepath.Join(projectRoot, packsDir, p.Name)
-		if !dirExists(root) {
+		if !projectfs.DirExists(root) {
 			missing = true
 			continue
 		}

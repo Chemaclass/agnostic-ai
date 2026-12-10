@@ -15,7 +15,9 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claude"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 func preserveClaudeReadonly(existing, imported *yaml.Node) {
@@ -79,7 +81,7 @@ func importClaudeAgents(root, dstDir string, layout claudeLayout) (int, error) {
 
 func (im importer) importClaudeAgents(root, dstDir string, layout claudeLayout) (int, error) {
 	src := filepath.Join(root, layout.agents)
-	if !dirExists(src) || im.skippedByImportAll(root, src, true) {
+	if !projectfs.DirExists(src) || im.skippedByImportAll(root, src, true) {
 		return 0, nil
 	}
 	entries, err := os.ReadDir(src)
@@ -176,8 +178,8 @@ func keepScopedClaudeTools(doc, native string, existing map[string]any) string {
 		return doc
 	}
 	mapping := node.Content[0]
-	removeMappingKey(mapping, "can")
-	removeMappingKey(mapping, "tools")
+	textedit.RemoveMappingKey(mapping, "can")
+	textedit.RemoveMappingKey(mapping, "tools")
 	setMappingValue(mapping, key, value)
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
@@ -223,7 +225,7 @@ func dropClaudeIdentityFallback(doc string, existing map[string]any) string {
 		return doc
 	}
 	mapping := node.Content[0]
-	removeMappingKey(mapping, "description")
+	textedit.RemoveMappingKey(mapping, "description")
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
@@ -274,7 +276,7 @@ func (im importer) importClaudeSkills(root, dstDir string, layout claudeLayout, 
 		}
 		skillPath := filepath.Join(dstDir, e.Name(), "SKILL.md")
 		var flatRef string
-		if !fileExists(skillPath) {
+		if !projectfs.FileExists(skillPath) {
 			matches := portableSkills[e.Name()]
 			hasFlat := slices.ContainsFunc(matches, func(path string) bool { return filepath.Base(path) != "SKILL.md" })
 			if hasFlat {
@@ -387,7 +389,7 @@ func (im importer) claudePortableSkillPaths(dstDir string) (map[string][]string,
 		}
 		parent := filepath.Dir(path)
 		if file.IsDir() {
-			bundled[path] = bundled[parent] || fileExists(filepath.Join(path, "SKILL.md"))
+			bundled[path] = bundled[parent] || projectfs.FileExists(filepath.Join(path, "SKILL.md"))
 			return nil
 		}
 		folderSpec := file.Name() == "SKILL.md"

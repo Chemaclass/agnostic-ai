@@ -17,9 +17,12 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/filetxn"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // userImportSettingsSpec is where import --scope user puts the default
@@ -145,13 +148,13 @@ func runImportUser(cmd *cobra.Command, args []string, dryRun bool) error {
 			}
 			updated++
 			if dryRun {
-				_, err := fmt.Fprintf(out, "dry-run: update %s: add %d permission rule%s\n", dst, added, plural(added))
+				_, err := fmt.Fprintf(out, "dry-run: update %s: add %d permission rule%s\n", dst, added, english.Plural(added))
 				return err
 			}
 			if err := importWriteFile(dst, merged); err != nil {
 				return fmt.Errorf("write %s: %w", dst, err)
 			}
-			_, err = fmt.Fprintf(out, "updated %s: added %d permission rule%s\n", dst, added, plural(added))
+			_, err = fmt.Fprintf(out, "updated %s: added %d permission rule%s\n", dst, added, english.Plural(added))
 			return err
 		case readErr == nil:
 			differ++
@@ -411,7 +414,7 @@ func stageUserMCP(home, stage string, targets []string, have []spec.Entry, state
 		case "toml":
 			tables, _ := adapters.UserMCPServerTables(target, staged.MCPs, adapters.DiscardNotes)
 			for name, table := range tables {
-				values, err := tomlTableValues(path, g.mcp.key, []byte(table))
+				values, err := textedit.TOMLTableValues(path, g.mcp.key, []byte(table))
 				if err != nil {
 					return err
 				}
@@ -425,11 +428,11 @@ func stageUserMCP(home, stage string, targets []string, have []spec.Entry, state
 		}
 		var kept []spec.Entry
 		for _, m := range staged.MCPs {
-			same := sameSetting(rendered[m.Name], native[m.Name])
+			same := jsonvalue.SameSetting(rendered[m.Name], native[m.Name])
 			if g.mcp.format == "toml-array" {
 				a, _ := rendered[m.Name].(map[string]any)
 				b, _ := native[m.Name].(map[string]any)
-				same = sameSetting(adapters.CanonicalUserArrayRecord(target, g.mcp.key, a), adapters.CanonicalUserArrayRecord(target, g.mcp.key, b))
+				same = jsonvalue.SameSetting(adapters.CanonicalUserArrayRecord(target, g.mcp.key, a), adapters.CanonicalUserArrayRecord(target, g.mcp.key, b))
 			}
 			if g.mcp.format == "json" || target == "grok" || target == "codex" {
 				same = sameMCPServer(target, rendered[m.Name], native[m.Name])
@@ -500,7 +503,7 @@ func stageUserMCPTOML(path, key, target, dir string, covered map[string]bool, sk
 		native = map[string]any{}
 		tables, _ := doc[key].(map[string]any)
 		for name, value := range tables {
-			native[name] = jsonRoundTrip(value)
+			native[name] = jsonvalue.JSONRoundTrip(value)
 		}
 		servers, _ := doc["mcp_servers"].(map[string]any)
 		for name := range servers {
@@ -533,7 +536,7 @@ func stageUserMCPTOML(path, key, target, dir string, covered map[string]bool, sk
 				}
 			}
 		}
-		if native, err = tomlTableValues(path, key, data); err != nil {
+		if native, err = textedit.TOMLTableValues(path, key, data); err != nil {
 			return nil, err
 		}
 	}
@@ -587,7 +590,7 @@ func stageUserMCPJSON(path, key, target, dir string, covered map[string]bool, sk
 		if target == "pi" {
 			native[name] = piNative[name]
 		} else {
-			native[name] = jsonRoundTrip(server)
+			native[name] = jsonvalue.JSONRoundTrip(server)
 		}
 	}
 	normalizeImportedMCP(target, servers)
@@ -632,7 +635,7 @@ func nativeUserMCPCredential(target string, server map[string]any) string {
 // production`, a path, a number, and `Bearer ${TOKEN}` stay. The warning names the field, never the
 // value.
 func withoutMCPCredentials(target string, servers map[string]any, skip func(target, name, reason string) error) error {
-	probe, _ := jsonRoundTrip(servers).(map[string]any)
+	probe, _ := jsonvalue.JSONRoundTrip(servers).(map[string]any)
 	held := map[string]string{}
 	for _, r := range referenceMCPLiterals(probe) {
 		if _, seen := held[r.server]; seen {
@@ -806,7 +809,7 @@ func sameImportedMCPServer(targetA string, a any, targetB string, b any) bool {
 	} else if targetA == "grok" || targetB == "grok" {
 		ignored = []string{"description"}
 	}
-	return sameSetting(withoutImportedMCPKeys(ca, ignored), withoutImportedMCPKeys(cb, ignored))
+	return jsonvalue.SameSetting(withoutImportedMCPKeys(ca, ignored), withoutImportedMCPKeys(cb, ignored))
 }
 
 func withoutImportedMCPKeys(v any, keys []string) any {

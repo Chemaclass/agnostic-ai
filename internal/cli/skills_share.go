@@ -10,11 +10,12 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
-	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/english"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
@@ -133,7 +134,7 @@ func planSkillLinks(captures []targetCapture, unmanaged []string) []skillLink {
 		roots := skillFolderRoots(tc.files)
 		for _, f := range tc.files {
 			for _, r := range roots {
-				if !underDir(f.Path, r) || config.MatchUnmanagedDir(unmanaged, r) {
+				if !filealias.LexicallyUnder(f.Path, r) || config.MatchUnmanagedDir(unmanaged, r) {
 					continue
 				}
 				fo := folders[r]
@@ -202,7 +203,7 @@ func skillFolderRoots(files []adapters.CapturedFile) []string {
 	for r := range set {
 		nested := false
 		for other := range set {
-			if other != r && underDir(r, other) {
+			if other != r && filealias.LexicallyUnder(r, other) {
 				nested = true
 				break
 			}
@@ -213,11 +214,6 @@ func skillFolderRoots(files []adapters.CapturedFile) []string {
 	}
 	slices.Sort(roots)
 	return roots
-}
-
-// underDir reports whether path lies strictly inside dir.
-func underDir(path, dir string) bool {
-	return strings.HasPrefix(path, dir+string(filepath.Separator))
 }
 
 // folderFingerprint hashes the rel-path -> content map so byte-identical
@@ -500,7 +496,7 @@ func copyRegularTree(src, dst string, files projectfs.Access) error {
 // the canonical copy, so the caller must unlink first.
 func (st *sharedSkillsState) capturedDiffersUnder(p string) bool {
 	for path, contents := range st.captured {
-		if !underDir(path, p) {
+		if !filealias.LexicallyUnder(path, p) {
 			continue
 		}
 		disk, err := os.ReadFile(path)
@@ -580,7 +576,7 @@ func (st *sharedSkillsState) apply(sess *adapters.Session, dryRun bool, outputs 
 		created++
 	}
 	if !dryRun && created > 0 {
-		out.Summaryf("  linked %d shared skill folder%s\n", created, plural(created))
+		out.Summaryf("  linked %d shared skill folder%s\n", created, english.Plural(created))
 	}
 	return applied
 }
@@ -665,7 +661,7 @@ func adjustLedgerForLinks(session []string, applied []skillLink) []string {
 	for _, p := range session {
 		under := false
 		for _, l := range applied {
-			if underDir(p, l.path) {
+			if filealias.LexicallyUnder(p, l.path) {
 				under = true
 				break
 			}

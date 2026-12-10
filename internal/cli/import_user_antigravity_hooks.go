@@ -10,6 +10,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/antigravity"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -35,7 +36,7 @@ func stageUserAntigravityHooks(path, stage string, have []spec.Entry, warn io.Wr
 			}
 			continue
 		}
-		if fileExists(filepath.Join(dst, name+".yaml")) {
+		if projectfs.FileExists(filepath.Join(dst, name+".yaml")) {
 			if _, err := fmt.Fprintf(warn, "warning: %s: skipped hook %q; another target's hook already uses that name\n", path, name); err != nil {
 				return err
 			}

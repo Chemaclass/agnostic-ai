@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -87,7 +88,7 @@ func TestSyncState_UpgradeDropsMaterializedPathKeys(t *testing.T) {
 	writeFile(t, oldSpec, "name: memory-subagent-start\n")
 	state := readStateFile(dir)
 	state.SpecFileSums = map[string]specFileSum{
-		filepath.ToSlash(oldSpec): {Sum: sha256Hex([]byte("name: memory-subagent-start\n")), By: specSumBySync, Targets: []string{"claude", "codex"}},
+		filepath.ToSlash(oldSpec): {Sum: adapters.ContentSum("name: memory-subagent-start\n"), By: specSumBySync, Targets: []string{"claude", "codex"}},
 	}
 	state.Outputs = append(state.Outputs, "AGENTS.md")
 	cfgPath := filepath.Join(dir, config.ConfigFileName)

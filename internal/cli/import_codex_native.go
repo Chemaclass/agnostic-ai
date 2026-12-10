@@ -19,6 +19,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codex"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -261,7 +262,7 @@ func (im importer) mergeCodexAgentIntoExisting(existing, path, codexName string,
 	case named && codexModel == tierModel:
 		doc = maps.Clone(doc)
 		delete(doc, "model")
-		if sameScalar(doc["model_reasoning_effort"], tierEffort) {
+		if jsonvalue.SameScalar(doc["model_reasoning_effort"], tierEffort) {
 			delete(doc, "model_reasoning_effort")
 		}
 	// `x-codex.model` already says what Codex gets; a delete marker stays
@@ -353,35 +354,11 @@ func mergeDivergentMetaKey(fm, xcodex, doc map[string]any, key string) {
 		fm[key] = docVal
 		return
 	}
-	if !equalScalar(claudeVal, docVal) {
+	if !jsonvalue.EqualScalar(claudeVal, docVal) {
 		if _, present := xcodex[key]; !present {
 			xcodex[key] = docVal
 		}
 	}
-}
-
-// equalScalar compares two scalar `any` values without bringing in
-// reflect.DeepEqual for the hot import path. Handles the string / bool
-// / numeric shapes the codex merger walks.
-func equalScalar(a, b any) bool {
-	switch av := a.(type) {
-	case string:
-		bv, ok := b.(string)
-		return ok && av == bv
-	case bool:
-		bv, ok := b.(bool)
-		return ok && av == bv
-	case int:
-		bv, ok := b.(int)
-		return ok && av == bv
-	case int64:
-		bv, ok := b.(int64)
-		return ok && av == bv
-	case float64:
-		bv, ok := b.(float64)
-		return ok && av == bv
-	}
-	return false
 }
 
 // agentFrontmatterOrder is the canonical claude-conventional key order
@@ -536,7 +513,7 @@ func (im importer) importCodexSkills(root, dstDir string) (int, error) {
 				continue
 			}
 			skillDst := filepath.Dir(skillPath)
-			merged := dirExists(skillDst)
+			merged := projectfs.DirExists(skillDst)
 			if merged {
 				if err := im.merging().mergeCodexSkillIntoExisting(skillSrc, skillDst); err != nil {
 					return count, fmt.Errorf("merge skill %s: %w", e.Name(), err)

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -82,7 +83,7 @@ func TestPacksAdd_ALocalPathKeepsItsAtSign(t *testing.T) {
 	if err := runPacksAdd(t.Context(), root, "./plain@v1", "", &out); err != nil {
 		t.Fatalf("add ./plain@v1: %v", err)
 	}
-	if !dirExists(filepath.Join(root, packsDir, "plain")) {
+	if !projectfs.DirExists(filepath.Join(root, packsDir, "plain")) {
 		t.Error("./plain@v1 did not install ./plain")
 	}
 }
@@ -168,7 +169,7 @@ func TestPacks_QuietPrintsNothingOnSuccess(t *testing.T) {
 			t.Errorf("%v: err = %v, output = %q, want none", args, err, out)
 		}
 	}
-	if dirExists(filepath.Join(root, packsDir, "pk")) {
+	if projectfs.DirExists(filepath.Join(root, packsDir, "pk")) {
 		t.Error("the quiet remove left the pack installed")
 	}
 }

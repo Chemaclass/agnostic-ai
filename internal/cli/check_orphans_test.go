@@ -16,6 +16,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -140,7 +141,7 @@ func TestDoctorFix_OffersRecordedOrphanRemoval(t *testing.T) {
 	if calls != 1 || removed != 1 || orphanedCount(reports) != 0 {
 		t.Errorf("calls=%d removed=%d remaining=%d", calls, removed, orphanedCount(reports))
 	}
-	if fileExists(keptReference) {
+	if projectfs.FileExists(keptReference) {
 		t.Error("confirmed orphan remains")
 	}
 	backup, err := os.ReadFile(keptReference + ".bak")
@@ -156,8 +157,8 @@ func TestDoctorFix_DeclinedOrphanStays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if removed != 0 || orphanedCount(reports) != 1 || !fileExists(keptReference) {
-		t.Errorf("removed=%d remaining=%d exists=%v", removed, orphanedCount(reports), fileExists(keptReference))
+	if removed != 0 || orphanedCount(reports) != 1 || !projectfs.FileExists(keptReference) {
+		t.Errorf("removed=%d remaining=%d exists=%v", removed, orphanedCount(reports), projectfs.FileExists(keptReference))
 	}
 }
 
@@ -185,8 +186,8 @@ func TestDoctorFix_OffersOnlyRecordedManagedFiles(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if removed != 0 || !fileExists(keptReference) {
-				t.Errorf("removed=%d exists=%v", removed, fileExists(keptReference))
+			if removed != 0 || !projectfs.FileExists(keptReference) {
+				t.Errorf("removed=%d exists=%v", removed, projectfs.FileExists(keptReference))
 			}
 		})
 	}
@@ -205,7 +206,7 @@ func TestDoctorFix_NoninteractiveKeepsRecordedOrphan(t *testing.T) {
 	if err == nil {
 		t.Error("doctor passed while an orphan remains")
 	}
-	if !fileExists(keptReference) {
+	if !projectfs.FileExists(keptReference) {
 		t.Error("noninteractive doctor deleted orphan")
 	}
 	if !strings.Contains(out.String(), "run `agnostic-ai doctor --fix` in a terminal") {
@@ -335,8 +336,8 @@ func TestDoctorFix_RefusesSymlinkBackupDestination(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), keptReference+".bak") {
 		t.Errorf("error=%v, want unsafe backup path", err)
 	}
-	if removed != 0 || !fileExists(keptReference) {
-		t.Errorf("removed=%d exists=%v", removed, fileExists(keptReference))
+	if removed != 0 || !projectfs.FileExists(keptReference) {
+		t.Errorf("removed=%d exists=%v", removed, projectfs.FileExists(keptReference))
 	}
 	data, readErr := os.ReadFile(external)
 	if readErr != nil || string(data) != "outside data\n" {
@@ -407,8 +408,8 @@ func TestDoctorFix_RestoredSpecIsNotOfferedAsOrphan(t *testing.T) {
 			if err != nil || string(data) != "restored\n" {
 				t.Errorf("restored output=%q err=%v", data, err)
 			}
-			if removed != 1 || fileExists(genuine) {
-				t.Errorf("genuine orphan removal: count=%d exists=%v", removed, fileExists(genuine))
+			if removed != 1 || projectfs.FileExists(genuine) {
+				t.Errorf("genuine orphan removal: count=%d exists=%v", removed, projectfs.FileExists(genuine))
 			}
 		})
 	}
@@ -474,8 +475,8 @@ func TestDoctorFix_PartialTargetKeepsOtherTargetRestoredOutput(t *testing.T) {
 			t.Errorf("other target output %s=%q err=%v want=%q", path, data, err, want)
 		}
 	}
-	if removed != 1 || fileExists(genuine) {
-		t.Errorf("genuine orphan count=%d exists=%v", removed, fileExists(genuine))
+	if removed != 1 || projectfs.FileExists(genuine) {
+		t.Errorf("genuine orphan count=%d exists=%v", removed, projectfs.FileExists(genuine))
 	}
 }
 
@@ -646,7 +647,7 @@ func TestDoctorFix_KeepsOrphansWhileAProducerIsUnloaded(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if removed != 0 || orphanedCount(reports) != 2 || !fileExists(keptReference) || !fileExists(second) {
+			if removed != 0 || orphanedCount(reports) != 2 || !projectfs.FileExists(keptReference) || !projectfs.FileExists(second) {
 				t.Errorf("removed=%d remaining=%d", removed, orphanedCount(reports))
 			}
 			got := logged.String()
@@ -697,7 +698,7 @@ func TestOrphanCheck_KeepsCheckingWhenAnUnrunEntryPointFailsToRender(t *testing.
 			if !strings.Contains(out, keptReference) {
 				t.Errorf("recorded orphan not reported:\n%s", out)
 			}
-			if !fileExists(keptReference) {
+			if !projectfs.FileExists(keptReference) {
 				t.Error("orphan removed while codex's entry point cannot render")
 			}
 			if strings.Contains(stderr, "could not load") || strings.Contains(out, "could not be loaded") {
@@ -742,7 +743,7 @@ func TestDoctorFix_KeepsOrphansWhileAnUnrunEntryPointCannotRender(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if removed != 0 || orphanedCount(reports) != 1 || !fileExists(keptReference) {
+	if removed != 0 || orphanedCount(reports) != 1 || !projectfs.FileExists(keptReference) {
 		t.Errorf("removed=%d remaining=%d", removed, orphanedCount(reports))
 	}
 	got := logged.String()
@@ -769,8 +770,8 @@ func TestDoctorFix_NamesEachReasonItKeepsOrphans(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if removed != 0 || !fileExists(keptReference) {
-		t.Errorf("removed=%d exists=%v", removed, fileExists(keptReference))
+	if removed != 0 || !projectfs.FileExists(keptReference) {
+		t.Errorf("removed=%d exists=%v", removed, projectfs.FileExists(keptReference))
 	}
 	got := logged.String()
 	if strings.Count(got, "\n") != 1 || !strings.Contains(got, "target flaky could not be loaded") || !strings.Contains(got, "entry points could not be rendered") {

@@ -202,7 +202,7 @@ func scaffoldDryRun(opts scaffoldOptions, cfgPath string) error {
 	switch {
 	case err != nil:
 		return err
-	case !fileExists(gitignore):
+	case !projectfs.FileExists(gitignore):
 		fmt.Printf("create: %s\n", gitignore)
 	case updated != existing:
 		fmt.Printf("update: %s\n", gitignore)
@@ -260,7 +260,7 @@ func scaffoldWrite(opts scaffoldOptions, cfgPath string) error {
 		return err
 	}
 	if opts.MemoryEnabled {
-		if !hadLocalOverride && fileExists(localOverride) {
+		if !hadLocalOverride && projectfs.FileExists(localOverride) {
 			out.Summaryf("enabled shared memory (personal memory: repo mode, set in %s)\n", config.LocalOverrideFileName)
 		} else {
 			out.Summaryf("enabled shared memory (builtins in %s)\n", config.ConfigFileName)

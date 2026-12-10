@@ -11,6 +11,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
@@ -31,10 +32,10 @@ func runMemorySeeds(outputs ...runOutput) {
 			continue
 		}
 		if done && len(plan.copies) > 0 {
-			notes.Project(fmt.Sprintf("%s: copied %d fact%s from %s into personal memory, which was empty; every tool reads them now, so review them with `agnostic-ai memory list`; the source is unchanged", seed.Target, len(plan.copies), plural(len(plan.copies)), from))
+			notes.Project(fmt.Sprintf("%s: copied %d fact%s from %s into personal memory, which was empty; every tool reads them now, so review them with `agnostic-ai memory list`; the source is unchanged", seed.Target, len(plan.copies), english.Plural(len(plan.copies)), from))
 		}
 		if done && len(plan.skipped) > 0 {
-			notes.Project(fmt.Sprintf("%s: skipped %d fact%s in %s; `agnostic-ai memory import --from %s --dry-run` says why", seed.Target, len(plan.skipped), plural(len(plan.skipped)), from, seed.Target))
+			notes.Project(fmt.Sprintf("%s: skipped %d fact%s in %s; `agnostic-ai memory import --from %s --dry-run` says why", seed.Target, len(plan.skipped), english.Plural(len(plan.skipped)), from, seed.Target))
 		}
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 )
 
@@ -46,7 +47,7 @@ func importGrokAgentMetadata(data []byte) ([]byte, error) {
 			if !ok {
 				return nil, errors.New("invalid Grok agent MCP metadata")
 			}
-			probe, _ := jsonRoundTrip(entry).(map[string]any)
+			probe, _ := jsonvalue.JSONRoundTrip(entry).(map[string]any)
 			if probe == nil {
 				return nil, errors.New("invalid Grok agent MCP metadata")
 			}
@@ -130,7 +131,7 @@ func validateRetainedCredentials(entries map[string]any) error {
 // emptied, so the MCP filter, which reads `$NAME` as literal, checks the
 // rest by the same rule.
 func withoutReferenceSettings(entries map[string]any) map[string]any {
-	probe, _ := jsonRoundTrip(entries).(map[string]any)
+	probe, _ := jsonvalue.JSONRoundTrip(entries).(map[string]any)
 	for _, raw := range probe {
 		entry, _ := raw.(map[string]any)
 		for _, field := range []string{"env", "headers"} {

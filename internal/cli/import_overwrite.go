@@ -17,6 +17,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
@@ -120,7 +121,7 @@ func syncedSpecFileSumsFrom(root string, prev map[string]specFileSum, b spec.Bun
 					if err != nil {
 						continue
 					}
-					rec = specFileSum{Sum: sha256Hex(data), By: specSumBySync}
+					rec = specFileSum{Sum: adapters.ContentSum(string(data)), By: specSumBySync}
 				}
 				if !slices.Contains(rec.Targets, target) {
 					rec.Targets = append(rec.Targets, target)
@@ -148,7 +149,7 @@ func syncedSpecFileSumsFrom(root string, prev map[string]specFileSum, b spec.Bun
 		case !ok && old.By == specSumBySync:
 			kept := uncovered(old)
 			data, err := read(config.ResolveSourcePath(root, filepath.FromSlash(path)))
-			if len(kept) > 0 && err == nil && sha256Hex(data) == old.Sum {
+			if len(kept) > 0 && err == nil && adapters.ContentSum(string(data)) == old.Sum {
 				old.Targets = kept
 				next[path] = old
 			}
@@ -263,7 +264,7 @@ func (l *specFileLister) skillAssets(dir string) []skillAssetFile {
 // brings back an edit made in the tool. A spec another tool's import
 // wrote is that tool's, so a different source stops.
 func alreadyRead(rec specFileSum, ok bool, before []byte, sources []string) bool {
-	if !ok || rec.Sum != sha256Hex(before) || len(sources) == 0 {
+	if !ok || rec.Sum != adapters.ContentSum(string(before)) || len(sources) == 0 {
 		return false
 	}
 	held := rec.holders()
@@ -290,7 +291,7 @@ func (im importer) replacesSpec(e *importPreviewEntry, specDirs []string, sums m
 		return false
 	}
 	rec, _, ok := specSumOf(sums, e.path)
-	if ok && rec.Sum == sha256Hex(e.before) {
+	if ok && rec.Sum == adapters.ContentSum(string(e.before)) {
 		e.heldBy = rec.By + ":" + strings.Join(rec.holders(), ", ")
 	}
 	return len(e.drops) > 0 || !alreadyRead(rec, ok, e.before, e.sources)
@@ -521,7 +522,7 @@ func importOverwriteErrorf(entries []importPreviewEntry, remedy func(sources []s
 	var b strings.Builder
 	var sources []string
 	drops := false
-	fmt.Fprintf(&b, "import would replace %d existing spec%s with different content, %s:\n", len(entries), plural(len(entries)), outcome)
+	fmt.Fprintf(&b, "import would replace %d existing spec%s with different content, %s:\n", len(entries), english.Plural(len(entries)), outcome)
 	for _, e := range entries {
 		fmt.Fprintf(&b, "  %s (from %s%s%s)\n", e.path, strings.Join(e.sources, ", "), heldByNote(e.heldBy), dropsNote(e))
 		drops = drops || len(e.drops) > 0
@@ -740,7 +741,7 @@ func recordImportedSpecFilesWithAccess(root string, entries []importPreviewEntry
 			changed = true
 			continue
 		}
-		sum := sha256Hex(e.after)
+		sum := adapters.ContentSum(string(e.after))
 		rec, legacy, ok := specSumOf(state.SpecFileSums, e.path)
 		if legacy != "" {
 			delete(state.SpecFileSums, legacy)

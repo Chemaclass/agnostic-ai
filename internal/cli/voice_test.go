@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 )
 
 const voiceHomeSpec = "voice:\n  enabled: true\n  mode: tap\n  language: es\n"
@@ -40,7 +42,7 @@ func TestVoice_UserWritesAndRestoresOwnedKeys(t *testing.T) {
 				t.Fatal(err)
 			}
 			for key, want := range map[string]any{"voice.enabled": true, "voice.mode": "tap"} {
-				if have, present := settingsLookup(values, key, "json"); !present || !sameSetting(have, want) {
+				if have, present := settingsLookup(values, key, "json"); !present || !jsonvalue.SameSetting(have, want) {
 					t.Errorf("%s = %v, want %v", key, have, want)
 				}
 			}
@@ -140,7 +142,7 @@ func TestVoice_ClaudeOverrideWins(t *testing.T) {
 				t.Fatal(err)
 			}
 			for key, want := range tc.want {
-				if have, present := settingsLookup(values, key, "json"); !present || !sameSetting(have, want) {
+				if have, present := settingsLookup(values, key, "json"); !present || !jsonvalue.SameSetting(have, want) {
 					t.Errorf("%s = %v, want %v", key, have, want)
 				}
 			}

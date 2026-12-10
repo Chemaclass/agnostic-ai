@@ -174,7 +174,7 @@ func (flags *initFlags) run(cmd *cobra.Command, args []string) error {
 	// and a refused init must leave the project as it found it. With a
 	// lock file present another command may be running, and the lock
 	// names it.
-	if !fileExists(filepath.Join(defaultBaseDir, projectLockName)) {
+	if !projectfs.FileExists(filepath.Join(defaultBaseDir, projectLockName)) {
 		if err := ensureNoExistingConfig(".", config.ConfigFileName); err != nil {
 			return err
 		}

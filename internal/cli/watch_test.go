@@ -20,6 +20,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -1612,7 +1613,7 @@ func TestWatchSync_LocalDirectoryWritesTrackFiles(t *testing.T) {
 		case watcherReady <- w:
 		default:
 		}
-		if directoryOnly.Load() && pathWithin(rules, p) {
+		if directoryOnly.Load() && filealias.PathWithin(rules, p) {
 			return nil
 		}
 		return prev(w, p)
@@ -1626,7 +1627,7 @@ func TestWatchSync_LocalDirectoryWritesTrackFiles(t *testing.T) {
 	watcher := <-watcherReady
 	localWatch := ""
 	for _, path := range watcher.WatchList() {
-		if pathWithin(local, path) && pathWithin(path, local) {
+		if filealias.PathWithin(local, path) && filealias.PathWithin(path, local) {
 			localWatch = path
 			break
 		}
@@ -1710,7 +1711,7 @@ func TestWatchSync_LocalRuleEditedWhileArmingIsReconciled(t *testing.T) {
 	writeFile(t, rule, "---\nname: registration-rule\n---\nBefore registration.\n")
 	prevAdd := watchAdd
 	watchAdd = func(w *fsnotify.Watcher, p string) error {
-		if pathWithin(rules, p) {
+		if filealias.PathWithin(rules, p) {
 			return nil
 		}
 		return prevAdd(w, p)

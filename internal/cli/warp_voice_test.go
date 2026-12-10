@@ -6,6 +6,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 )
 
 func warpVoiceTestPath(t *testing.T, home string) string {
@@ -65,7 +67,7 @@ func TestWarpVoice_WriteCheckAndRestore(t *testing.T) {
 					t.Fatal(err)
 				}
 				for key, want := range map[string]any{"agents.voice.voice_input_enabled": enabled, "agents.voice.voice_input_language": "es"} {
-					if got, ok := settingsLookup(values, key, "json"); !ok || !sameSetting(got, want) {
+					if got, ok := settingsLookup(values, key, "json"); !ok || !jsonvalue.SameSetting(got, want) {
 						t.Errorf("%s = %v, present %t, want %v", key, got, ok, want)
 					}
 				}
@@ -355,7 +357,7 @@ func TestWarpVoice_NativeNullClearsEarlierOverrides(t *testing.T) {
 				}
 				for key, want := range map[string]any{"agents.voice.voice_input_enabled": true, "agents.voice.voice_input_language": "es"} {
 					got, found := settingsLookup(values, key, "json")
-					if found != portable || found && !sameSetting(got, want) {
+					if found != portable || found && !jsonvalue.SameSetting(got, want) {
 						t.Errorf("%s = %v, present %t; portable=%t", key, got, found, portable)
 					}
 				}
@@ -403,7 +405,7 @@ func TestWarpVoice_NativeNullClearsOnlySelectedOverride(t *testing.T) {
 			t.Fatal(err)
 		}
 		for key, want := range map[string]any{"agents.voice.voice_input_enabled": tc.enabled, "agents.voice.voice_input_language": tc.language} {
-			if got, ok := settingsLookup(values, key, "json"); !ok || !sameSetting(got, want) {
+			if got, ok := settingsLookup(values, key, "json"); !ok || !jsonvalue.SameSetting(got, want) {
 				t.Errorf("%s = %v, present %t, want %v", key, got, ok, want)
 			}
 		}

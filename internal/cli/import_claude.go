@@ -511,7 +511,7 @@ func (im importer) copyMarkdownDir(srcDir, dstDir string) (int, error) {
 // wrote. A native file with the flat name of a namespaced command spec
 // goes to that spec.
 func (im importer) copyMarkdownDirTo(srcDir, dstDir string) ([]string, error) {
-	if !dirExists(srcDir) || im.skippedByImportAll(im.importAllRoot(), srcDir, true) {
+	if !projectfs.DirExists(srcDir) || im.skippedByImportAll(im.importAllRoot(), srcDir, true) {
 		return nil, nil
 	}
 	entries, err := os.ReadDir(srcDir)

@@ -14,6 +14,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -163,7 +164,7 @@ func (g *importViewGuard) settle(im importer, root string, access importPreviewA
 			if err == nil {
 				specs = append(specs, candidate{path: path, tools: tools, old: old})
 			}
-		case underDir(path, filepath.Join(root, agnosticOverlayDir)):
+		case filealias.LexicallyUnder(path, filepath.Join(root, agnosticOverlayDir)):
 			overlays = append(overlays, path)
 		}
 	}
@@ -694,7 +695,7 @@ func (v *importToolView) entryAt(path string) (spec.Entry, bool) {
 func (v *importToolView) syncedAsIs(path string, f *importViewFile) bool {
 	im := importer{files: v.files}
 	rec, _, ok := specSumOf(v.specSums, im.importOriginalSourcePath(path))
-	if !ok || rec.By != specSumBySync || rec.Sum != sha256Hex(f.before) {
+	if !ok || rec.By != specSumBySync || rec.Sum != adapters.ContentSum(string(f.before)) {
 		return false
 	}
 	return !slices.ContainsFunc(f.sources, func(s string) bool { return !slices.Contains(rec.Targets, s) })

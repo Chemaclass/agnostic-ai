@@ -10,6 +10,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/overview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 const permissionCreatedSpec = fieldCreatedMarker + "name: permissions\ndescription: Permission rules.\n"
@@ -89,7 +90,7 @@ func permissionEditRest(data, original []byte, clearing bool) []byte {
 		return nil
 	}
 	var name string
-	mapping, err := yamlDocument(data)
+	mapping, err := textedit.YAMLDocument(data)
 	if err == nil && len(mapping.Content) == 2 && mapping.Content[0].Value == "name" {
 		name = mapping.Content[1].Value
 	}

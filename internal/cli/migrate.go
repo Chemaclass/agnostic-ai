@@ -16,6 +16,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
@@ -447,7 +448,7 @@ func (s migrationScope) keepInSpecRoots(changes []migrationChange) ([]migrationC
 			continue
 		}
 		if c.NewPath == "" {
-			c.realPath, _ = realAbs(c.Path)
+			c.realPath, _ = filealias.RealAbs(c.Path)
 		}
 		kept = append(kept, c)
 	}
@@ -467,7 +468,7 @@ func (s migrationScope) specRoots() ([]string, map[string]string) {
 	}
 	var roots []string
 	for _, dir := range []string{s.root, local} {
-		if real, err := realAbs(dir); err == nil {
+		if real, err := filealias.RealAbs(dir); err == nil {
 			roots = append(roots, real)
 		}
 	}
@@ -475,7 +476,7 @@ func (s migrationScope) specRoots() ([]string, map[string]string) {
 	for _, dir := range packDirs {
 		entries, _ := os.ReadDir(dir)
 		for _, e := range entries {
-			if real, err := realAbs(filepath.Join(dir, e.Name())); err == nil {
+			if real, err := filealias.RealAbs(filepath.Join(dir, e.Name())); err == nil {
 				packs[e.Name()] = real
 			}
 		}
@@ -495,16 +496,16 @@ func (s migrationScope) outsideSpecRoots(c migrationChange, roots []string, pack
 		where = "the user source"
 	}
 	for _, path := range paths {
-		real, err := realAbs(path)
+		real, err := filealias.RealAbs(path)
 		if err != nil {
 			return migrationSkip{Path: c.Path, Reason: "cannot resolve its real path: " + err.Error()}, true
 		}
 		for _, name := range slices.Sorted(maps.Keys(packs)) {
-			if pathWithin(packs[name], real) {
+			if filealias.PathWithin(packs[name], real) {
 				return packSkip(c.Path, name), true
 			}
 		}
-		if !slices.ContainsFunc(roots, func(root string) bool { return pathWithin(root, real) }) {
+		if !slices.ContainsFunc(roots, func(root string) bool { return filealias.PathWithin(root, real) }) {
 			return migrationSkip{Path: c.Path, Reason: "resolves outside " + where}, true
 		}
 	}
@@ -991,7 +992,7 @@ func writeMigrationChange(c migrationChange) error {
 	target := c.target()
 	if c.NewPath == "" {
 		// Writing the file a symlink resolves to keeps the symlink.
-		if target, err = realAbs(c.Path); err != nil {
+		if target, err = filealias.RealAbs(c.Path); err != nil {
 			return err
 		}
 		if c.realPath != "" && target != c.realPath {

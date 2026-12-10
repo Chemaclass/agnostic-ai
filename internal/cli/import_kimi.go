@@ -13,6 +13,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/kimi"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -197,7 +198,7 @@ func (im importer) importKimiFlatSkills(root, skills, dst string, fields specFie
 			continue
 		}
 		path := filepath.Join(root, skills, f.Name())
-		if !regularFileInsideWithAccess(root, path, im.files) {
+		if !projectfs.RegularFileInsideWithAccess(root, path, im.files) {
 			return fmt.Errorf("%s: skill must be a regular file inside the project", path)
 		}
 		data, err := im.readRegular(path)
@@ -338,7 +339,7 @@ func (im importer) normalizeKimiMarkdown(kind string, data []byte, fallback stri
 	return writeFrontmatter(out, body)
 }
 func (im importer) importKimiAgents(root, dir, dst string) error {
-	if !dirExists(dir) {
+	if !projectfs.DirExists(dir) {
 		return nil
 	}
 	seen := map[string]bool{}
@@ -359,7 +360,7 @@ func (im importer) importKimiAgents(root, dir, dst string) error {
 		if filepath.Ext(path) != ".md" {
 			return nil
 		}
-		if !regularFileInsideWithAccess(root, path, im.files) {
+		if !projectfs.RegularFileInsideWithAccess(root, path, im.files) {
 			return fmt.Errorf("%s: agent must be a regular file inside the project", path)
 		}
 		data, err := im.readRegular(path)
@@ -411,7 +412,7 @@ func normalizeKimiMCP(server map[string]any) {
 }
 func guardKimiCredentials(path string, doc map[string]any) error {
 	field := ""
-	walkMCPStrings("", "", jsonRoundTrip(doc), func(p, key, value string) {
+	walkMCPStrings("", "", jsonvalue.JSONRoundTrip(doc), func(p, key, value string) {
 		if field != "" {
 			return
 		}

@@ -13,6 +13,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // fieldTargetAll is the target of an edit that sets a field for every tool.
@@ -131,7 +132,7 @@ func (a fieldAddress) next(own any, ownSet bool, base, value any) (next any, kee
 // setFieldAt writes value at addr through byte splices, keeping every
 // other line. base is the team value a personal file merges over.
 func setFieldAt(data []byte, addr fieldAddress, value, base any) ([]byte, error) {
-	mapping, err := yamlDocument(data)
+	mapping, err := textedit.YAMLDocument(data)
 	if err != nil {
 		return nil, err
 	}
@@ -174,7 +175,7 @@ func setFieldAt(data []byte, addr fieldAddress, value, base any) ([]byte, error)
 	case ownMap != nil:
 		out, next, err = collapseYAMLField(data, addr.key, ownMap, next)
 	case node == nil:
-		out, err = editYAMLPair(data, mapping, addr.key, orderedFieldMap(nextMap))
+		out, err = textedit.EditYAMLPair(data, mapping, addr.key, orderedFieldMap(nextMap))
 	default:
 		out, err = expandYAMLScalar(data, mapping.Content[at], node, nextMap)
 	}
@@ -236,7 +237,7 @@ func setYAMLMapEntries(data []byte, key string, from, to map[string]any) ([]byte
 		if old, ok := from[entry]; ok && reflect.DeepEqual(old, to[entry]) {
 			continue
 		}
-		mapping, err := yamlDocument(data)
+		mapping, err := textedit.YAMLDocument(data)
 		if err != nil {
 			return nil, err
 		}
@@ -246,7 +247,7 @@ func setYAMLMapEntries(data []byte, key string, from, to map[string]any) ([]byte
 		}
 		_, child := yamlMapValue(parent, entry)
 		if child == nil {
-			if data, err = editYAMLPair(data, parent, entry, to[entry]); err != nil {
+			if data, err = textedit.EditYAMLPair(data, parent, entry, to[entry]); err != nil {
 				return nil, err
 			}
 			continue
@@ -254,7 +255,7 @@ func setYAMLMapEntries(data []byte, key string, from, to map[string]any) ([]byte
 		if child.Kind != yaml.ScalarNode || child.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0 {
 			return nil, fmt.Errorf("%s.%s is not a one-line value", key, entry)
 		}
-		start, end, err := yamlScalarSpan(data, child)
+		start, end, err := textedit.YAMLScalarSpan(data, child)
 		if err != nil {
 			return nil, fmt.Errorf("%s.%s is not safely editable: %w", key, entry, err)
 		}
@@ -262,7 +263,7 @@ func setYAMLMapEntries(data []byte, key string, from, to map[string]any) ([]byte
 		if err != nil {
 			return nil, err
 		}
-		data = spliceEditYAML(data, start, end, strings.TrimSpace(string(raw)))
+		data = textedit.SpliceEditYAML(data, start, end, strings.TrimSpace(string(raw)))
 	}
 	return data, nil
 }
@@ -274,11 +275,11 @@ func expandYAMLScalar(data []byte, keyNode, value *yaml.Node, m map[string]any) 
 	if value.Kind != yaml.ScalarNode || value.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0 {
 		return nil, errors.New("multi-line, anchored, or non-scalar settings are not safely editable")
 	}
-	_, keyEnd, err := yamlScalarSpan(data, keyNode)
+	_, keyEnd, err := textedit.YAMLScalarSpan(data, keyNode)
 	if err != nil {
 		return nil, fmt.Errorf("field is not safely editable: %w", err)
 	}
-	start, end, err := yamlScalarSpan(data, value)
+	start, end, err := textedit.YAMLScalarSpan(data, value)
 	if err != nil {
 		return nil, fmt.Errorf("field is not safely editable: %w", err)
 	}
@@ -286,7 +287,7 @@ func expandYAMLScalar(data []byte, keyNode, value *yaml.Node, m map[string]any) 
 		return nil, errors.New("field is not safely editable")
 	}
 	doc := &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{orderedFieldMap(m)}}
-	raw, err := encodeYAML(doc)
+	raw, err := textedit.EncodeYAML(doc)
 	if err != nil {
 		return nil, err
 	}
@@ -313,7 +314,7 @@ func expandYAMLScalar(data []byte, keyNode, value *yaml.Node, m map[string]any) 
 	} else {
 		head += tail
 	}
-	return spliceEditYAML(data, keyEnd, lineEnd, head+newline+strings.Join(lines, newline)), nil
+	return textedit.SpliceEditYAML(data, keyEnd, lineEnd, head+newline+strings.Join(lines, newline)), nil
 }
 
 // collapseYAMLField turns the per-tool map under key into the single
@@ -325,7 +326,7 @@ func collapseYAMLField(data []byte, key string, own map[string]any, v any) (out 
 	if data, err = setYAMLMapEntries(data, key, own, only); err != nil {
 		return nil, nil, err
 	}
-	mapping, err := yamlDocument(data)
+	mapping, err := textedit.YAMLDocument(data)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -342,11 +343,11 @@ func collapseYAMLField(data []byte, key string, own map[string]any, v any) (out 
 // collapseYAMLMap replaces the mapping under keyNode with the scalar v,
 // unless a comment inside it would be lost.
 func collapseYAMLMap(data []byte, keyNode, value *yaml.Node, v any) ([]byte, error) {
-	_, keyEnd, err := yamlScalarSpan(data, keyNode)
+	_, keyEnd, err := textedit.YAMLScalarSpan(data, keyNode)
 	if err != nil {
 		return nil, err
 	}
-	end, err := yamlCollectionEnd(data, value)
+	end, err := textedit.YAMLCollectionEnd(data, value)
 	if err != nil {
 		return nil, err
 	}
@@ -357,5 +358,5 @@ func collapseYAMLMap(data []byte, keyNode, value *yaml.Node, v any) ([]byte, err
 	if err != nil {
 		return nil, err
 	}
-	return spliceEditYAML(data, keyEnd, end, ": "+strings.TrimSpace(string(raw))), nil
+	return textedit.SpliceEditYAML(data, keyEnd, end, ": "+strings.TrimSpace(string(raw))), nil
 }
