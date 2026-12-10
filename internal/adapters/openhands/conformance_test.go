@@ -1,66 +1,28 @@
 package openhands
 
 import (
-	"io/fs"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
-	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
-	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
-	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
-// TestEmit_ProvenanceHeaderOnEveryEmittedFile is the openhands
-// adapter's header-coverage contract: every file this adapter emits
-// directly (skills) must carry the agnostic-ai provenance marker.
-func TestEmit_ProvenanceHeaderOnEveryEmittedFile(t *testing.T) {
-	dir := testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), &config.Config{}, false); err != nil {
-		t.Fatalf("emit: %v", err)
-	}
-
-	var checked int
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if d.IsDir() {
-			return nil
-		}
-		rel, err := filepath.Rel(dir, path)
-		if err != nil {
-			return err
-		}
-		if strings.HasPrefix(rel, ".agnostic-ai/") {
-			return nil
-		}
-		// JSON has no comment syntax, so .openhands/hooks.json carries
-		// no provenance header. Same exemption codex's hooks.json takes.
-		if strings.HasSuffix(rel, ".json") {
-			return nil
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		if !header.Has(string(data)) {
-			t.Errorf("missing provenance header in %s:\n%s", rel, adaptertest.HeadFor(t, data))
-			return nil
-		}
-		checked++
-		return nil
+func TestEmit_Conformance(t *testing.T) {
+	adaptertest.RunConformance(t, adaptertest.Conformance{
+		Adapter: New(),
+		Bundle:  kitSinkBundle(),
+		ExpectedPaths: map[spec.Kind][]string{
+			spec.KindAgent:       {".agents/agents/alpha.md", ".agents/agents/beta.md", ".agents/agents/gamma.md"},
+			spec.KindRule:        {".agents/skills/r4.md"},
+			spec.KindSkill:       {".agents/skills/uno/SKILL.md", ".agents/skills/dos/SKILL.md", ".agents/skills/tres/SKILL.md"},
+			spec.KindEnvironment: {".openhands/setup.sh"},
+			spec.KindHook:        {".openhands/hooks.json"},
+		},
+		// MCP has no project file: it reaches only an agent's mcp_servers,
+		// and mcp_legacy_test.go covers the note project sync prints.
+		UnwrittenKinds:     []spec.Kind{spec.KindMCP},
+		HeaderlessSuffixes: []string{".json"},
 	})
-	if err != nil {
-		t.Fatalf("walk: %v", err)
-	}
-	if checked == 0 {
-		t.Fatalf("no header-bearing files inspected; kit-sink bundle likely emitted nothing")
-	}
 }
 
 // kitSinkBundle returns a Bundle exercising every kind the openhands

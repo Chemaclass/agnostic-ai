@@ -63,24 +63,33 @@ func TestRunConformance_PassesForAConformingAdapter(t *testing.T) {
 const conformanceChildEnv = "AGNOSTIC_AI_ADAPTERTEST_CONFORMANCE_CHILD"
 
 func TestRunConformance_FailsNamingADeclaredKindWithoutExpectedPaths(t *testing.T) {
-	if os.Getenv(conformanceChildEnv) == "1" {
-		c := fakeConformance()
-		delete(c.ExpectedPaths, spec.KindHook)
-		RunConformance(t, c)
-		return
-	}
-	got := failingChildOutput(t, "TestRunConformance_FailsNamingADeclaredKindWithoutExpectedPaths")
-	for _, want := range []string{
+	c := fakeConformance()
+	delete(c.ExpectedPaths, spec.KindHook)
+	got := expectConformanceFailure(t, c,
 		"--- FAIL: TestRunConformance_FailsNamingADeclaredKindWithoutExpectedPaths/CapabilityMatrixCoversEveryDeclaredKind",
 		`declared kind "hook" has no expected path in ExpectedPaths`,
-	} {
+	)
+	if strings.Contains(got, `declared kind "rule"`) {
+		t.Errorf("the suite blamed a kind with an expected path:\n%s", got)
+	}
+}
+
+// expectConformanceFailure runs c in a child process, because a failing
+// suite fails the test that runs it, and returns the child's output once
+// it holds every want.
+func expectConformanceFailure(t *testing.T, c Conformance, wants ...string) string {
+	t.Helper()
+	if os.Getenv(conformanceChildEnv) == "1" {
+		RunConformance(t, c)
+		return ""
+	}
+	got := failingChildOutput(t, t.Name())
+	for _, want := range wants {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in the suite's output:\n%s", want, got)
 		}
 	}
-	if strings.Contains(got, `declared kind "rule"`) {
-		t.Errorf("the suite blamed a kind with an expected path:\n%s", got)
-	}
+	return got
 }
 
 func failingChildOutput(t *testing.T, name string) string {
@@ -146,17 +155,76 @@ func TestRunConformance_PerCheckConfigsReachTheirChecks(t *testing.T) {
 }
 
 func TestRunConformance_NoWarningsCheckRunsInWarnMode(t *testing.T) {
-	if os.Getenv(conformanceChildEnv) == "1" {
-		c := fakeConformance()
-		c.Adapter = configFakeAdapter{}
-		c.Config = &config.Config{OnUnsupported: emit.OnUnsupportedSilent}
-		c.HeaderConfig = fakeOutput(config.Output{RulesFile: "on"})
-		RunConformance(t, c)
-		return
-	}
-	got := failingChildOutput(t, "TestRunConformance_NoWarningsCheckRunsInWarnMode")
-	want := "--- FAIL: TestRunConformance_NoWarningsCheckRunsInWarnMode/NoCapabilityWarningsForKitSinkBundle"
-	if !strings.Contains(got, want) {
-		t.Errorf("missing %q in the suite's output:\n%s", want, got)
-	}
+	c := fakeConformance()
+	c.Adapter = configFakeAdapter{}
+	c.Config = &config.Config{OnUnsupported: emit.OnUnsupportedSilent}
+	c.HeaderConfig = fakeOutput(config.Output{RulesFile: "on"})
+	expectConformanceFailure(t, c, "--- FAIL: TestRunConformance_NoWarningsCheckRunsInWarnMode/NoCapabilityWarningsForKitSinkBundle")
+}
+
+func TestRunConformance_SkipsAnUnwrittenKind(t *testing.T) {
+	c := fakeConformance()
+	delete(c.ExpectedPaths, spec.KindHook)
+	c.UnwrittenKinds = []spec.Kind{spec.KindHook}
+	RunConformance(t, c)
+}
+
+func TestRunConformance_FailsOnAnUndeclaredUnwrittenKind(t *testing.T) {
+	c := fakeConformance()
+	c.UnwrittenKinds = []spec.Kind{spec.KindAgent}
+	expectConformanceFailure(t, c,
+		"--- FAIL: TestRunConformance_FailsOnAnUndeclaredUnwrittenKind/CapabilityMatrixCoversEveryDeclaredKind",
+		`UnwrittenKinds names kind "agent", which the adapter does not declare`,
+	)
+}
+
+func TestRunConformance_FailsOnAKindBothUnwrittenAndExpected(t *testing.T) {
+	c := fakeConformance()
+	c.UnwrittenKinds = []spec.Kind{spec.KindHook}
+	expectConformanceFailure(t, c,
+		"--- FAIL: TestRunConformance_FailsOnAKindBothUnwrittenAndExpected/CapabilityMatrixCoversEveryDeclaredKind",
+		`kind "hook" is in both UnwrittenKinds and ExpectedPaths`,
+	)
+}
+
+type writesNothingAdapter struct{}
+
+func (writesNothingAdapter) Capabilities() []spec.Kind { return []spec.Kind{spec.KindRule} }
+
+func (a writesNothingAdapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, _ bool) error {
+	return emit.ReportUnsupported(emit.Capabilities{Target: "fake", Supports: a.Capabilities()}, b, cfg.OnUnsupported, sess)
+}
+
+func TestRunConformance_PassesForAnAdapterThatWritesNoFile(t *testing.T) {
+	RunConformance(t, Conformance{
+		Adapter:        writesNothingAdapter{},
+		Bundle:         spec.NewBundle([]spec.Entry{{Kind: spec.KindRule, Name: "r1", Path: "rules/r1.md", Body: "rule body"}}),
+		UnwrittenKinds: []spec.Kind{spec.KindRule},
+	})
+}
+
+func TestRunConformance_FailsWhenEveryKindIsUnwrittenButAFileIsWritten(t *testing.T) {
+	c := fakeConformance()
+	c.ExpectedPaths = nil
+	c.UnwrittenKinds = fakeKinds
+	expectConformanceFailure(t, c,
+		"--- FAIL: TestRunConformance_FailsWhenEveryKindIsUnwrittenButAFileIsWritten/ProvenanceHeaderOnEveryEmittedFile",
+		"expected no file, since every declared kind is in UnwrittenKinds",
+	)
+}
+
+func TestRunConformance_ExactPathsAcceptWholePaths(t *testing.T) {
+	c := fakeConformance()
+	c.ExactPaths = true
+	RunConformance(t, c)
+}
+
+func TestRunConformance_ExactPathsRejectAPathFragment(t *testing.T) {
+	c := fakeConformance()
+	c.ExactPaths = true
+	c.ExpectedPaths[spec.KindRule] = []string{"r1.md"}
+	expectConformanceFailure(t, c,
+		"--- FAIL: TestRunConformance_ExactPathsRejectAPathFragment/CapabilityMatrixCoversEveryDeclaredKind",
+		`declared kind "rule" has no observable output`,
+	)
 }

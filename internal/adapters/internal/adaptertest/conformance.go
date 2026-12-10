@@ -39,6 +39,13 @@ type Conformance struct {
 	// ExpectedPaths lists, for each declared kind, emitted paths that
 	// prove the kind was written. One present path is enough.
 	ExpectedPaths map[spec.Kind][]string
+	// ExactPaths makes each expected path a whole path that must hold
+	// content, instead of a fragment of any emitted path.
+	ExactPaths bool
+	// UnwrittenKinds names declared kinds the adapter writes no file for,
+	// because sync delivers them through a shared file. When it holds
+	// every declared kind, the kit-sink bundle must write no file at all.
+	UnwrittenKinds []spec.Kind
 	// HeaderlessSuffixes names the file endings of formats with no
 	// comment syntax. Those files carry no provenance header, but must
 	// not be empty.
@@ -56,7 +63,7 @@ func RunConformance(t *testing.T, c Conformance) {
 	t.Run("CapabilityMatrixCoversEveryDeclaredKind", func(t *testing.T) {
 		dir := testutil.TempCwd(t)
 		emitBundle(t, c.Adapter, c.Bundle, cfg)
-		assertDeclaredKindsEmitted(t, c.Adapter.Capabilities(), c.ExpectedPaths, testutil.WalkRel(t, dir))
+		assertDeclaredKindsEmitted(t, c, dir)
 	})
 	t.Run("NoCapabilityWarningsForKitSinkBundle", func(t *testing.T) {
 		testutil.TempCwd(t)
@@ -71,6 +78,12 @@ func RunConformance(t *testing.T, c Conformance) {
 	t.Run("ProvenanceHeaderOnEveryEmittedFile", func(t *testing.T) {
 		dir := testutil.TempCwd(t)
 		emitBundle(t, c.Adapter, c.Bundle, cmp.Or(c.HeaderConfig, cfg))
+		if writesNoFile(c) {
+			if paths := testutil.WalkRel(t, dir); len(paths) != 0 {
+				t.Errorf("expected no file, since every declared kind is in UnwrittenKinds, got %v", paths)
+			}
+			return
+		}
 		assertProvenanceHeaders(t, dir, c.HeaderlessSuffixes)
 	})
 	t.Run("UnsupportedKindsWarn", func(t *testing.T) {
@@ -108,23 +121,49 @@ func emitBundle(t *testing.T, a Adapter, b spec.Bundle, cfg *config.Config) *emi
 	return notes
 }
 
-func assertDeclaredKindsEmitted(t *testing.T, declared []spec.Kind, expected map[spec.Kind][]string, paths []string) {
+func assertDeclaredKindsEmitted(t *testing.T, c Conformance, dir string) {
 	t.Helper()
+	declared := c.Adapter.Capabilities()
+	paths := testutil.WalkRel(t, dir)
+	emitted := func(m string) bool { return PathSetContains(paths, m) }
+	if c.ExactPaths {
+		emitted = func(m string) bool {
+			info, err := os.Stat(filepath.Join(dir, filepath.FromSlash(m)))
+			return err == nil && info.Mode().IsRegular() && info.Size() > 0
+		}
+	}
 	for _, k := range declared {
-		matchers := expected[k]
+		if slices.Contains(c.UnwrittenKinds, k) {
+			continue
+		}
+		matchers := c.ExpectedPaths[k]
 		if len(matchers) == 0 {
 			t.Errorf("declared kind %q has no expected path in ExpectedPaths", k)
 			continue
 		}
-		if !slices.ContainsFunc(matchers, func(m string) bool { return PathSetContains(paths, m) }) {
+		if !slices.ContainsFunc(matchers, emitted) {
 			t.Errorf("declared kind %q has no observable output: none of %v in paths %v", k, matchers, paths)
 		}
 	}
-	for _, k := range slices.Sorted(maps.Keys(expected)) {
+	for _, k := range slices.Sorted(maps.Keys(c.ExpectedPaths)) {
 		if !slices.Contains(declared, k) {
 			t.Errorf("ExpectedPaths names kind %q, which the adapter does not declare", k)
 		}
 	}
+	for _, k := range c.UnwrittenKinds {
+		if !slices.Contains(declared, k) {
+			t.Errorf("UnwrittenKinds names kind %q, which the adapter does not declare", k)
+		}
+		if _, ok := c.ExpectedPaths[k]; ok {
+			t.Errorf("kind %q is in both UnwrittenKinds and ExpectedPaths", k)
+		}
+	}
+}
+
+func writesNoFile(c Conformance) bool {
+	return !slices.ContainsFunc(c.Adapter.Capabilities(), func(k spec.Kind) bool {
+		return !slices.Contains(c.UnwrittenKinds, k)
+	})
 }
 
 func assertProvenanceHeaders(t *testing.T, dir string, headerless []string) {
