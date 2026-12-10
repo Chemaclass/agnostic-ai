@@ -2,6 +2,6 @@
 # checked by `make size-growth-check` in CI. The number counts only while the
 # pull request edits this file; otherwise the allowance is 16384 bytes.
 # A pull request that needs more sets the bytes here and says why in a comment above them.
-# Loaded bundles carry the lazy lookup of shared-only kinds through render
-# and comparisons. The stripped Linux binary grows by 20 KiB.
-20480
+# Per-preview file checks and writes pass through import, rendering, sync,
+# and rollback. The stripped Linux binary grows by 172 KiB.
+176128

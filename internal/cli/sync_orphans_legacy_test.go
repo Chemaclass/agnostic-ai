@@ -36,7 +36,7 @@ func TestSync_KeepsLegacyOrphanIgnored(t *testing.T) {
 			writeFile(t, orphan, "copied before checksums\n")
 			writeFile(t, ".agnostic-ai/.sync-state", `{"version":2,"outputs":["`+orphan+`","`+unmanaged+`"]}`)
 			if tc.partial {
-				if err := writeStateFile(".", 0, "", "", syncLedger{outputs: []string{orphan, unmanaged}, orphans: []string{orphan}}); err != nil {
+				if err := writeStateFile(".", 0, syncLedger{outputs: []string{orphan, unmanaged}, orphans: []string{orphan}}); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -82,7 +82,7 @@ func TestSync_KeptEditedOrphanSaysEdited(t *testing.T) {
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codex]\n")
 	const orphan = ".codex/skills/gone/reference.md"
 	writeFile(t, orphan, "edited\n")
-	if err := writeStateFile(".", 0, "", "", syncLedger{outputs: []string{orphan}, sums: map[string]string{orphan: adapters.ContentSum("original\n")}}); err != nil {
+	if err := writeStateFile(".", 0, syncLedger{outputs: []string{orphan}, sums: map[string]string{orphan: adapters.ContentSum("original\n")}}); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
@@ -121,7 +121,7 @@ func TestSync_SweepErrorKeepsUnsweptPathsIgnored(t *testing.T) {
 			if _, err := os.ReadFile(blocked); err == nil {
 				t.Skip("filesystem permits reading mode-000 file")
 			}
-			if err := writeStateFile(".", 0, "", "", syncLedger{outputs: []string{swept, blocked, unswept}, orphans: []string{swept, unswept}}); err != nil {
+			if err := writeStateFile(".", 0, syncLedger{outputs: []string{swept, blocked, unswept}, orphans: []string{swept, unswept}}); err != nil {
 				t.Fatal(err)
 			}
 			var out bytes.Buffer

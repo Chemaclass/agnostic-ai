@@ -10,6 +10,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -143,7 +144,7 @@ func skillsDirShared(cfg *config.Config, target string) bool {
 // withCommandsAsSkills returns b with its commands moved into its skills
 // when target writes commands as skills. A skill of the same name keeps
 // its folder.
-func withCommandsAsSkills(b spec.Bundle, cfg *config.Config, target string, n *emit.Notes) spec.Bundle {
+func withCommandsAsSkills(b spec.Bundle, cfg *config.Config, target string, n *emit.Notes, files projectfs.Access) spec.Bundle {
 	if len(b.Commands) == 0 || !WritesCommandsAsSkills(cfg, target) {
 		return b
 	}
@@ -163,7 +164,7 @@ func withCommandsAsSkills(b spec.Bundle, cfg *config.Config, target string, n *e
 			n.EntryOmitted(target, spec.KindCommand, c.Name)
 			continue
 		}
-		if handWrittenSkill(cfg, target, c.Name) {
+		if handWrittenSkill(cfg, target, c.Name, files) {
 			handWritten = append(handWritten, c.Name)
 			n.EntryOmitted(target, spec.KindCommand, c.Name)
 			continue
@@ -188,7 +189,7 @@ func withCommandsAsSkills(b spec.Bundle, cfg *config.Config, target string, n *e
 // handWrittenSkill reports whether a skill folder named name that sync
 // did not write sits in a skills directory target reads, which a
 // command written as a skill must not replace.
-func handWrittenSkill(cfg *config.Config, target, name string) bool {
+func handWrittenSkill(cfg *config.Config, target, name string, files projectfs.Access) bool {
 	dirs := []string{emit.VarsFor(cfg, target)[emit.VarSkillsDir]}
 	if agentsSkillsReaders[target] {
 		dirs = append(dirs, sharedAgentsSkillsDir)
@@ -200,7 +201,7 @@ func handWrittenSkill(cfg *config.Config, target, name string) bool {
 		if dir == "" {
 			continue
 		}
-		data, err := emit.ReadFile(filepath.Join(filepath.FromSlash(dir), name, "SKILL.md"))
+		data, err := emit.ReadFileWithAccess(filepath.Join(filepath.FromSlash(dir), name, "SKILL.md"), files)
 		if err == nil && !header.Has(string(data)) && !WrittenFromCommand(string(data)) {
 			return true
 		}

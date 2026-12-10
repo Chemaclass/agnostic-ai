@@ -28,8 +28,8 @@ func folderLinkLayout(t *testing.T) (project, ignored, outside string) {
 
 // readAnswer is what ReadLinkedFile gives for path: its text, or the
 // kind of its error with the project's paths left out.
-func readAnswer(path string, roots ...string) string {
-	data, err := ReadLinkedFile(path, roots...)
+func readAnswer(access Access, path string, roots ...string) string {
+	data, err := access.ReadLinkedFile(path, roots...)
 	if err == nil {
 		return "read: " + string(data)
 	}
@@ -46,10 +46,10 @@ func TestReadLinkedFile_ReadsThroughFolderLinksAsBeforeOutsideAPreview(t *testin
 	project, _, _ := folderLinkLayout(t)
 	gitquery.Reset()
 	t.Cleanup(gitquery.Reset)
-	if got := readAnswer(filepath.Join(project, "prompts", "notes.md"), project); got != "read: API_KEY=abc\n" {
+	if got := readAnswer(Access{}, filepath.Join(project, "prompts", "notes.md"), project); got != "read: API_KEY=abc\n" {
 		t.Errorf("through the link to an ignored folder: %s", got)
 	}
-	if got := readAnswer(filepath.Join(project, "out", "notes.md"), project); got != "refused" {
+	if got := readAnswer(Access{}, filepath.Join(project, "out", "notes.md"), project); got != "refused" {
 		t.Errorf("through the link out of the project: %s", got)
 	}
 }
@@ -63,14 +63,14 @@ func TestReadLinkedFile_ReadsThroughACopyLinkToTheRealFolderAsTheProject(t *test
 	copyRoot := t.TempDir()
 	testutil.SymlinkOrSkip(t, ignored, filepath.Join(copyRoot, "prompts"))
 	testutil.SymlinkOrSkip(t, outside, filepath.Join(copyRoot, "out"))
-	t.Cleanup(CheckLinksInOriginals(map[string]string{copyRoot: project}))
+	access := (Access{}).WithPreviewCopies(map[string]string{copyRoot: project})
 	gitquery.Reset()
 	t.Cleanup(gitquery.Reset)
 
-	if got := readAnswer(filepath.Join(copyRoot, "prompts", "notes.md"), copyRoot); got != "read: API_KEY=abc\n" {
+	if got := readAnswer(access, filepath.Join(copyRoot, "prompts", "notes.md"), copyRoot); got != "read: API_KEY=abc\n" {
 		t.Errorf("through the copy's link to the ignored folder: %s", got)
 	}
-	_, err := ReadLinkedFile(filepath.Join(copyRoot, "out", "notes.md"), copyRoot)
+	_, err := access.ReadLinkedFile(filepath.Join(copyRoot, "out", "notes.md"), copyRoot)
 	if _, refused := errors.AsType[*LinkRefusal](err); !refused || !strings.Contains(err.Error(), project) {
 		t.Errorf("through the copy's link out of the project: %v, want the project's refusal", err)
 	}
@@ -87,11 +87,11 @@ func TestReadLinkedFile_KeepsTheCopyAnswerForAFileThatLandsElsewhere(t *testing.
 		t.Fatal(err)
 	}
 	testutil.SymlinkOrSkip(t, other, filepath.Join(copyRoot, "prompts"))
-	t.Cleanup(CheckLinksInOriginals(map[string]string{copyRoot: project}))
+	access := (Access{}).WithPreviewCopies(map[string]string{copyRoot: project})
 	gitquery.Reset()
 	t.Cleanup(gitquery.Reset)
 
-	if got := readAnswer(filepath.Join(copyRoot, "prompts", "notes.md"), copyRoot); got != "refused" {
+	if got := readAnswer(access, filepath.Join(copyRoot, "prompts", "notes.md"), copyRoot); got != "refused" {
 		t.Errorf("a copy link that lands elsewhere: %s, want refused", got)
 	}
 }

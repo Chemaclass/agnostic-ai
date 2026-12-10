@@ -9,19 +9,19 @@ import (
 // the agents, the workspace indexing exclusions, the committed tool
 // permission policy, and the default model and effort. The rest of
 // Augment's configuration has no native importer.
-func importFromAugment(root string, src config.Sources) error {
-	if err := mkdirAllSources(root, src.Settings, src.Agents); err != nil {
+func (im importer) importFromAugment(root string, src config.Sources) error {
+	if err := im.mkdirAllSources(root, src.Settings, src.Agents); err != nil {
 		return err
 	}
-	agents, err := importAugmentAgents(root, src)
+	agents, err := im.importAugmentAgents(root, src)
 	if err != nil {
 		return err
 	}
-	ignores, err := importIgnoreFile(root, "augment", src)
+	ignores, err := im.importIgnoreFile(root, "augment", src)
 	if err != nil {
 		return err
 	}
-	settings, err := importAugmentPermissions(root, importSourcePath(root, src.Settings))
+	settings, err := im.importAugmentPermissions(root, importSourcePath(root, src.Settings))
 	if err != nil {
 		return err
 	}

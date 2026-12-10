@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/gitexclude"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
@@ -16,6 +17,10 @@ import (
 // personal ignore list Git never commits, unless a line already holds it.
 // It does nothing outside a Git checkout.
 func ExcludeFromGit(pattern string) error {
+	return ExcludeFromGitWithWriter(pattern, atomicfile.Writer{})
+}
+
+func ExcludeFromGitWithWriter(pattern string, writer atomicfile.Writer) error {
 	path, ok := GitExcludePath()
 	if !ok {
 		return nil
@@ -37,7 +42,7 @@ func ExcludeFromGit(pattern string) error {
 		}
 		return nil
 	}
-	return gitexclude.Update(path, edit)
+	return gitexclude.UpdateWithWriter(path, edit, writer)
 }
 
 // WithGitExclusion returns info/exclude content holding pattern, and

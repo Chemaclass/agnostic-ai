@@ -11,9 +11,11 @@ import (
 	"github.com/charmbracelet/huh"
 	"github.com/spf13/cobra"
 
+	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/companionapp"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // defaultBaseDir is the default parent directory for scaffolded source
@@ -268,12 +270,14 @@ func (flags *initFlags) run(cmd *cobra.Command, args []string) error {
 	}
 	if flags.dryRun {
 		opts.DryRun = false
-		prepare := func() error {
-			lock, err := acquireProjectLock(".", "init")
+		prepare := func(writer atomicfile.Writer) error {
+			files := projectfs.Access{Writer: writer}
+			lock, err := acquireProjectLockWithAccess(".", "init", files)
 			if err != nil {
 				return err
 			}
 			defer func() { _ = lock.Close() }()
+			opts.Files = files
 			return scaffoldSilently(opts)
 		}
 		return dryRunImport([]string{flags.fromCLI}, prepare, false, requirementsFor(cmd), outputFor(cmd))

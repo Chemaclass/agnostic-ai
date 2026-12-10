@@ -64,7 +64,11 @@ func quoteHashInPlainScalars(front string) string {
 // agnostic source survives a strict-YAML round-trip without losing the
 // half-string after '#' (#317).
 func quoteHashInSkillFrontmatter(path string) error {
-	data, err := readRegular(path)
+	return importer{}.quoteHashInSkillFrontmatter(path)
+}
+
+func (im importer) quoteHashInSkillFrontmatter(path string) error {
+	data, err := im.readRegular(path)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", path, err)
 	}
@@ -72,5 +76,5 @@ func quoteHashInSkillFrontmatter(path string) error {
 	if bytes.Equal(out, data) {
 		return nil
 	}
-	return importWriteFile(path, out, 0o644)
+	return im.importWriteFile(path, out, 0o644)
 }

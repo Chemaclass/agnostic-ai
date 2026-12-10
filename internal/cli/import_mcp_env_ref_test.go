@@ -171,7 +171,7 @@ func importMCPServers(t *testing.T, target string, servers map[string]any) (map[
 	t.Helper()
 	dir := t.TempDir()
 	log := captureLog(t)
-	if _, err := writeMCPYAMLs(target, servers, dir); err != nil {
+	if _, err := (importer{}).writeMCPYAMLs(target, servers, dir); err != nil {
 		t.Fatal(err)
 	}
 	specs := map[string]string{}

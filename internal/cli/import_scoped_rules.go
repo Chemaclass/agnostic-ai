@@ -126,7 +126,7 @@ func scopedRulesDirs(root, rulesDir string, ownOutputSubtrees map[string]bool, s
 // import's own walk still surfaces that case as an ordinary import
 // error, just not necessarily before another destination has already
 // been written.
-func preflightRulesDirs(root, rulesDir string, scopes []string) error {
+func (im importer) preflightRulesDirs(root, rulesDir string, scopes []string) error {
 	dirs := make([]string, 0, len(scopes)+1)
 	dirs = append(dirs, rulesDir)
 	for _, scope := range scopes {
@@ -146,7 +146,7 @@ func preflightRulesDirs(root, rulesDir string, scopes []string) error {
 				continue
 			}
 			p := filepath.Join(full, entry.Name())
-			if _, err := readRegular(p); projectfs.NamesFile(err) {
+			if _, err := im.readRegular(p); projectfs.NamesFile(err) {
 				return projectfs.ReadError(p, err)
 			} else if err != nil {
 				return fmt.Errorf("preflight %s: %w", p, err)

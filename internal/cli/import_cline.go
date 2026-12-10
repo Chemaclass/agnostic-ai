@@ -84,7 +84,8 @@ func importFromCline(root string, src config.Sources) error {
 }
 
 func importFromClineWithAccess(root string, src config.Sources, files projectfs.Access) error {
-	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills); err != nil {
+	im := importer{files: files}
+	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills); err != nil {
 		return err
 	}
 	var c rulesDirCounts
@@ -101,7 +102,7 @@ func importFromClineWithAccess(root string, src config.Sources, files projectfs.
 		}
 		c.add(imported)
 	}
-	nativeAgents, err := importClineAgents(filepath.Join(root, clineAgentsDir), importSourcePath(root, src.Agents))
+	nativeAgents, err := im.importClineAgents(filepath.Join(root, clineAgentsDir), importSourcePath(root, src.Agents))
 	if err != nil {
 		return err
 	}
@@ -111,7 +112,7 @@ func importFromClineWithAccess(root string, src config.Sources, files projectfs.
 		if !dirExists(filepath.Join(root, filepath.Dir(skillsDir))) {
 			continue
 		}
-		folderSkills, err := importSkillFoldersWith(root, filepath.Join(root, skillsDir), importSourcePath(root, src.Skills), skillFolderImportOpts{SkipNames: seenSkills})
+		folderSkills, err := im.importSkillFoldersWith(root, filepath.Join(root, skillsDir), importSourcePath(root, src.Skills), skillFolderImportOpts{SkipNames: seenSkills})
 		if err != nil {
 			return err
 		}
@@ -129,7 +130,7 @@ func importFromClineWithAccess(root string, src config.Sources, files projectfs.
 // the first file to claim a name wins, so a `.yml` written by the
 // current release beats a `.md` left by an older one. A missing
 // directory is a no-op.
-func importClineAgents(src, dstDir string) (int, error) {
+func (im importer) importClineAgents(src, dstDir string) (int, error) {
 	entries, err := os.ReadDir(src)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
@@ -150,7 +151,7 @@ func importClineAgents(src, dstDir string) (int, error) {
 			}
 			seen[name] = true
 			srcPath := filepath.Join(src, e.Name())
-			data, err := readRegular(srcPath)
+			data, err := im.readRegular(srcPath)
 			if err != nil {
 				return count, fmt.Errorf("read %s: %w", srcPath, err)
 			}
@@ -159,7 +160,7 @@ func importClineAgents(src, dstDir string) (int, error) {
 			if err != nil {
 				return count, fmt.Errorf("parse %s: %w", srcPath, err)
 			}
-			if err := importWriteSpecMarkdown(dstPath, translated, 0o644, clineAgentFields); err != nil {
+			if err := im.importWriteSpecMarkdown(dstPath, translated, 0o644, clineAgentFields); err != nil {
 				return count, fmt.Errorf("write %s: %w", dstPath, err)
 			}
 			count++

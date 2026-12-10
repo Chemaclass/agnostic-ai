@@ -222,7 +222,11 @@ func skillMarkdownOf(meta map[string]any, body string) ([]byte, error) {
 //     falling back to `.windsurfignore`, the second file sync writes
 //     from the same spec, when `.devinignore` is absent (#863).
 func importFromWindsurf(root string, src config.Sources, cfg *config.Config) error {
-	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.MCPs, src.Settings); err != nil {
+	return importer{}.importFromWindsurf(root, src, cfg)
+}
+
+func (im importer) importFromWindsurf(root string, src config.Sources, cfg *config.Config) error {
+	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.MCPs, src.Settings); err != nil {
 		return err
 	}
 	rulesDir := windsurfImportDir(root, cfg)
@@ -242,17 +246,17 @@ func importFromWindsurf(root string, src config.Sources, cfg *config.Config) err
 	// the real read fails) aborts before the root import can overwrite
 	// its destination out from under a scoped import that then fails
 	// (#1124 review).
-	if err := preflightRulesDirs(root, rulesDir, scopes); err != nil {
+	if err := im.preflightRulesDirs(root, rulesDir, scopes); err != nil {
 		return err
 	}
-	c, err := importRulesDirectoryWith(root, rulesDir, src, rulesDirImportOpts{
+	c, err := im.importRulesDirectoryWith(root, rulesDir, src, rulesDirImportOpts{
 		NormalizeMeta: normalizeWindsurfRuleMeta,
 	})
 	if err != nil {
 		return err
 	}
 	for _, scope := range scopes {
-		scoped, err := importRulesDirectoryWith(root, filepath.Join(scope, rulesDir), src, rulesDirImportOpts{
+		scoped, err := im.importRulesDirectoryWith(root, filepath.Join(scope, rulesDir), src, rulesDirImportOpts{
 			ScopePrefix:   scope,
 			NormalizeMeta: normalizeWindsurfRuleMeta,
 			NativeTarget:  "windsurf",
@@ -263,7 +267,7 @@ func importFromWindsurf(root string, src config.Sources, cfg *config.Config) err
 		}
 		c.add(scoped)
 	}
-	nativeAgents, err := importFlatMarkdownFilesWith(filepath.Join(root, windsurfAgentsDir), importSourcePath(root, src.Agents), windsurfAgentFields, func(data []byte) ([]byte, error) {
+	nativeAgents, err := im.importFlatMarkdownFilesWith(filepath.Join(root, windsurfAgentsDir), importSourcePath(root, src.Agents), windsurfAgentFields, func(data []byte) ([]byte, error) {
 		data, err := importNativeAgentTools(data, "windsurf", "allowed-tools")
 		if err != nil {
 			return nil, err
@@ -291,7 +295,7 @@ func importFromWindsurf(root string, src config.Sources, cfg *config.Config) err
 		if dedicated {
 			fields.preserve = preserveDedicatedWindsurfSkillPolicy
 		}
-		folderSkills, err := importSkillFoldersWith(root, filepath.Join(root, skillsDir), importSourcePath(root, src.Skills), skillFolderImportOpts{
+		folderSkills, err := im.importSkillFoldersWith(root, filepath.Join(root, skillsDir), importSourcePath(root, src.Skills), skillFolderImportOpts{
 			SkipNames:      seenSkills,
 			TransformSkill: normalizeWindsurfSkill,
 			Fields:         &fields,
@@ -301,24 +305,24 @@ func importFromWindsurf(root string, src config.Sources, cfg *config.Config) err
 		}
 		c.skills += folderSkills
 	}
-	mcps, err := importWindsurfMCP(root, importSourcePath(root, src.MCPs))
+	mcps, err := im.importWindsurfMCP(root, importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}
-	hooks, err := importWindsurfHooks(root, importSourcePath(root, src.Hooks))
+	hooks, err := im.importWindsurfHooks(root, importSourcePath(root, src.Hooks))
 	if err != nil {
 		return err
 	}
-	ignores, err := importIgnoreFile(root, "windsurf", src)
+	ignores, err := im.importIgnoreFile(root, "windsurf", src)
 	if err != nil {
 		return err
 	}
-	settings, err := importWindsurfPermissions(root, importSourcePath(root, src.Settings), importSyncRoots(root))
+	settings, err := im.importWindsurfPermissions(root, importSourcePath(root, src.Settings), importSyncRoots(root))
 	if err != nil {
 		return err
 	}
 	printImportSummary(importKindCounts{spec.KindRule: c.rules, spec.KindAgent: c.agents, spec.KindSkill: c.skills, spec.KindHook: hooks, spec.KindMCP: mcps, spec.KindIgnore: ignores, spec.KindSettings: settings}, "")
-	return noteWindsurfLegacyRules(root, scopes, cfg)
+	return im.noteWindsurfLegacyRules(root, scopes, cfg)
 }
 
 // noteWindsurfLegacyRules tells the user to delete each hand-written rule
@@ -326,7 +330,7 @@ func importFromWindsurf(root string, src config.Sources, cfg *config.Config) err
 // rule to `.devin/rules/`, Devin loads both folders, and sync leaves a
 // file it did not write in place, so every rule would load twice. Import
 // never removes a file it did not write.
-func noteWindsurfLegacyRules(root string, scopes []string, cfg *config.Config) error {
+func (im importer) noteWindsurfLegacyRules(root string, scopes []string, cfg *config.Config) error {
 	if cfg == nil || !slices.Contains(cfg.Targets, "windsurf") || windsurfRulesDirFromCfg(cfg) != "" {
 		return nil
 	}
@@ -339,7 +343,7 @@ func noteWindsurfLegacyRules(root string, scopes []string, cfg *config.Config) e
 			if err != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".md") {
 				return err
 			}
-			data, err := readRegular(path)
+			data, err := im.readRegular(path)
 			if err != nil {
 				return fmt.Errorf("read %s: %w", path, err)
 			}
@@ -370,7 +374,11 @@ func noteWindsurfLegacyRules(root string, scopes []string, cfg *config.Config) e
 // infers `type: http` via writeMCPYAMLs, the same way every other
 // JSON-map importer does. No-op when the file is absent.
 func importWindsurfMCP(root, dstDir string) (int, error) {
-	servers, err := readJSONMapAt(filepath.Join(root, windsurfMCPFile), windsurfMCPKey)
+	return importer{}.importWindsurfMCP(root, dstDir)
+}
+
+func (im importer) importWindsurfMCP(root, dstDir string) (int, error) {
+	servers, err := im.readJSONMapAt(filepath.Join(root, windsurfMCPFile), windsurfMCPKey)
 	if err != nil || len(servers) == 0 {
 		return 0, err
 	}
@@ -381,7 +389,7 @@ func importWindsurfMCP(root, dstDir string) (int, error) {
 		}
 		normalizeWindsurfMCPEntry(entry)
 	}
-	return writeMCPYAMLs("windsurf", servers, dstDir)
+	return im.writeMCPYAMLs("windsurf", servers, dstDir)
 }
 
 func normalizeWindsurfMCPEntry(entry map[string]any) {

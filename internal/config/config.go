@@ -611,7 +611,7 @@ func loadFiles(root string, files []*configFile, access projectfs.Access) (*Conf
 	}
 	cfg.applyDefaults()
 	cfg.Targets = withoutRepeats(cfg.Targets)
-	cfg.outputsIntoPreviewCopy(root)
+	cfg.outputsIntoPreviewCopy(root, access)
 
 	sources := make([]string, 0, len(files)+1)
 	for _, f := range files {
@@ -795,7 +795,7 @@ func readConfigFiles(root, basePath, localPath string, access projectfs.Access) 
 // readPersonalConfigFile reads localPath, or returns nil when the
 // project has no personal config there.
 func readPersonalConfigFile(root, localPath string, access projectfs.Access) (*configFile, error) {
-	if !PersonalConfigPresent(localPath) {
+	if !PersonalConfigPresentWithAccess(localPath, access) {
 		return nil, nil
 	}
 	data, err := ReadConfigFileWithAccess(root, localPath, access)
@@ -1100,7 +1100,11 @@ func ReadConfigFileWithAccess(root, path string, access projectfs.Access) ([]byt
 // nothing that stands for a pipe or device, which the read refuses as
 // the real run refuses the project's file.
 func PersonalConfigPresent(path string) bool {
-	_, standIn := projectfs.PreviewStandIn(path)
+	return PersonalConfigPresentWithAccess(path, projectfs.Access{})
+}
+
+func PersonalConfigPresentWithAccess(path string, access projectfs.Access) bool {
+	_, standIn := access.PreviewStandIn(path)
 	return fileExists(path) || standIn
 }
 

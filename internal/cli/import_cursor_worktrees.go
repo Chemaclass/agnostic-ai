@@ -23,16 +23,20 @@ const cursorWorktreeSpecName = "worktree"
 // fills whichever OS key the file leaves unset. A file sync wrote, or a
 // spec already at the destination, is left alone.
 func importCursorWorktrees(root string, src config.Sources) (int, error) {
+	return importer{}.importCursorWorktrees(root, src)
+}
+
+func (im importer) importCursorWorktrees(root string, src config.Sources) (int, error) {
 	if src.Environments == "" {
 		return 0, nil
 	}
-	for _, p := range readStateFile(root).Outputs {
+	for _, p := range readStateFileWithAccess(root, im.files).Outputs {
 		if filepath.Clean(filepath.FromSlash(p)) == cursorWorktreesFile {
 			return 0, nil
 		}
 	}
 	path := filepath.Join(root, cursorWorktreesFile)
-	doc, found, err := readNativeJSON[map[string]any](path, false)
+	doc, found, err := readNativeJSONWithImporter[map[string]any](im, path, false)
 	if err != nil || !found {
 		return 0, err
 	}
@@ -85,7 +89,7 @@ func importCursorWorktrees(root string, src config.Sources) (int, error) {
 		spec.Content = append(spec.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: key}, &v)
 	}
 	add("name", cursorWorktreeSpecName)
-	if scopeImportedEnvironment(root, "cursor") {
+	if im.scopeImportedEnvironment(root, "cursor") {
 		spec.Content = append(spec.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "targets"}, importedTargetsNode("cursor"))
 	}
 	if setup != nil {
@@ -101,10 +105,10 @@ func importCursorWorktrees(root string, src config.Sources) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("marshal %s: %w", out, err)
 	}
-	if err := importMkdirAll(dstDir, 0o755); err != nil {
+	if err := im.importMkdirAll(dstDir); err != nil {
 		return 0, fmt.Errorf("mkdir %s: %w", dstDir, err)
 	}
-	if err := importWriteFile(out, raw, 0o644); err != nil {
+	if err := im.importWriteFile(out, raw, 0o644); err != nil {
 		return 0, fmt.Errorf("write %s: %w", out, err)
 	}
 	return 1, nil

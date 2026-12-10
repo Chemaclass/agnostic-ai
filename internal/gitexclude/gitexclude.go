@@ -32,12 +32,17 @@ type pathLock struct {
 
 type Guard struct {
 	path        string
+	writer      atomicfile.Writer
 	releaseFile func()
 	releasePath func()
 }
 
 // Acquire holds the process and file locks for path until Release.
 func Acquire(path string) (*Guard, error) {
+	return AcquireWithWriter(path, atomicfile.Writer{})
+}
+
+func AcquireWithWriter(path string, writer atomicfile.Writer) (*Guard, error) {
 	dir := filepath.Dir(path)
 	lockPath, err := filepath.Abs(filepath.Join(dir, "agnostic-ai-exclude.lock"))
 	if err != nil {
@@ -70,7 +75,7 @@ func Acquire(path string) (*Guard, error) {
 		return nil, fmt.Errorf("lock %s: timed out waiting for another update", lockPath)
 	}
 	releasePath := func() { entry.available <- struct{}{}; dropRef() }
-	if err := atomicfile.CheckGuarded(lockPath, true); err != nil {
+	if err := writer.CheckGuarded(lockPath, true); err != nil {
 		releasePath()
 		return nil, err
 	}
@@ -94,7 +99,7 @@ func Acquire(path string) (*Guard, error) {
 		releasePath()
 		return nil, fmt.Errorf("lock %s: %w", lockPath, err)
 	}
-	return &Guard{path: lockPath, releaseFile: releaseFile, releasePath: releasePath}, nil
+	return &Guard{path: lockPath, writer: writer, releaseFile: releaseFile, releasePath: releasePath}, nil
 }
 
 func (g *Guard) Release() {
@@ -129,21 +134,25 @@ func (g *Guard) Update(path string, edit func(string) string) error {
 	if lockPath != g.path {
 		return fmt.Errorf("%s: lock does not cover this file", path)
 	}
-	return update(path, edit)
+	return update(path, edit, g.writer)
 }
 
 // Update reads and rewrites the file at path with edit under
 // its lock. Every read goes through it, so none sees a half-written file.
 func Update(path string, edit func(string) string) error {
-	release, err := Lock(path)
+	return UpdateWithWriter(path, edit, atomicfile.Writer{})
+}
+
+func UpdateWithWriter(path string, edit func(string) string, writer atomicfile.Writer) error {
+	guard, err := AcquireWithWriter(path, writer)
 	if err != nil {
 		return err
 	}
-	defer release()
-	return update(path, edit)
+	defer guard.Release()
+	return update(path, edit, writer)
 }
 
-func update(path string, edit func(string) string) error {
+func update(path string, edit func(string) string, writer atomicfile.Writer) error {
 	existing, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("read %s: %w", path, err)
@@ -152,7 +161,7 @@ func update(path string, edit func(string) string) error {
 	if updated == string(existing) {
 		return nil
 	}
-	if err := atomicfile.Write(path, []byte(updated), 0o644); err != nil {
+	if err := writer.Write(path, []byte(updated), 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil

@@ -187,8 +187,8 @@ func TestOutputMutationsWaitForOwnershipRead(t *testing.T) {
 		name string
 		run  func() error
 	}{
-		{"write", func() error { return writeFileAt(path, "generated", 0o644, false, nil) }},
-		{"backup", func() error { return writeBackup(path+".bak", []byte("old"), 0o644) }},
+		{"write", func() error { return (*Session)(nil).writeFileAt(path, "generated", 0o644, false, nil) }},
+		{"backup", func() error { return (*Session)(nil).writeBackup(path+".bak", []byte("old"), 0o644) }},
 		{"remove", func() error { _, err := sess.remove(path, "", []byte("generated"), false, false); return err }},
 		{"rollback", sess.Rollback},
 	}
@@ -222,7 +222,7 @@ func TestMutationsCanRunTogether(t *testing.T) {
 	defer ownershipReads.RUnlock()
 	path := filepath.Join(t.TempDir(), "other.md")
 	done := make(chan error, 1)
-	go func() { done <- writeFileAt(path, "data", 0o644, false, nil) }()
+	go func() { done <- (*Session)(nil).writeFileAt(path, "data", 0o644, false, nil) }()
 	select {
 	case err := <-done:
 		if err != nil {

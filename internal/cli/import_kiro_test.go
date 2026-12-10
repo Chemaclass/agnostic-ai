@@ -196,7 +196,7 @@ func TestImportKiroAgent_PreservesDisplayNameSeparatelyFromPath(t *testing.T) {
 	if err := os.MkdirAll(dst, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	count, err := importKiroAgents(dir, dst, nil)
+	count, err := (importer{}).importKiroAgents(dir, dst, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -489,7 +489,7 @@ func TestImportKiroAgents_ImportsNestedAgentUnderHyphenatedName(t *testing.T) {
 	writeFile(t, filepath.Join(dir, kiroAgentsDir, "a", "b", "c.md"), "---\ndescription: Deep.\n---\n\nDeep body.\n")
 	dst := kiroAgentsDst(t, dir)
 	log := captureLog(t)
-	count, err := importKiroAgents(dir, dst, nil)
+	count, err := (importer{}).importKiroAgents(dir, dst, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -521,7 +521,7 @@ func TestImportKiroAgents_ImportsJSONProfile(t *testing.T) {
 `)
 	dst := kiroAgentsDst(t, dir)
 	log := captureLog(t)
-	count, err := importKiroAgents(dir, dst, nil)
+	count, err := (importer{}).importKiroAgents(dir, dst, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -547,7 +547,7 @@ func TestImportKiroAgents_JSONMatchesMarkdownMapping(t *testing.T) {
 	writeFile(t, filepath.Join(dir, kiroAgentsDir, "viajson.json"), `{"name":"X","description":"D.","tools":["read"],"prompt":"Body."}`)
 	writeFile(t, filepath.Join(dir, kiroAgentsDir, "viamd.md"), "---\nname: X\ndescription: D.\ntools:\n  - read\n---\n\nBody.\n")
 	dst := kiroAgentsDst(t, dir)
-	if _, err := importKiroAgents(dir, dst, nil); err != nil {
+	if _, err := (importer{}).importKiroAgents(dir, dst, nil); err != nil {
 		t.Fatal(err)
 	}
 	if a, b := readFile(t, filepath.Join(dst, "viajson.md")), readFile(t, filepath.Join(dst, "viamd.md")); a != b {
@@ -559,7 +559,7 @@ func TestImportKiroAgents_NonObjectJSONIsSkippedWithANote(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, kiroAgentsDir, "bad.json"), "[1, 2]\n")
 	log := captureLog(t)
-	count, err := importKiroAgents(dir, kiroAgentsDst(t, dir), nil)
+	count, err := (importer{}).importKiroAgents(dir, kiroAgentsDst(t, dir), nil)
 	if err != nil || count != 0 {
 		t.Fatalf("count = %d, err = %v, want a skip", count, err)
 	}
@@ -576,7 +576,7 @@ func TestImportKiroAgents_ReportsNameClashesWithoutOverwriting(t *testing.T) {
 	writeFile(t, filepath.Join(dir, kiroAgentsDir, "a.json"), `{"description":"JSON.","prompt":"JSON body."}`)
 	dst := kiroAgentsDst(t, dir)
 	log := captureLog(t)
-	count, err := importKiroAgents(dir, dst, nil)
+	count, err := (importer{}).importKiroAgents(dir, dst, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -637,7 +637,7 @@ func TestImportKiroAgents_ReadsFileURIPrompt(t *testing.T) {
 	writeFile(t, filepath.Join(dir, kiroAgentsDir, "top.json"), `{"description":"Top.","prompt":"file://../../shared/top.md"}`)
 	writeFile(t, filepath.Join(dir, "shared", "top.md"), "Shared prompt.\n")
 	dst := kiroAgentsDst(t, dir)
-	if _, err := importKiroAgents(dir, dst, nil); err != nil {
+	if _, err := (importer{}).importKiroAgents(dir, dst, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := readFile(t, filepath.Join(dst, "team-aws.md")); !strings.Contains(got, "You know AWS.") || strings.Contains(got, "file://") {
@@ -659,7 +659,7 @@ func TestImportKiroAgents_SkipsProfileWithUnusablePrompt(t *testing.T) {
 	writeFile(t, filepath.Join(dir, kiroAgentsDir, "good.md"), "---\ndescription: G.\n---\n\nBody.\n")
 	dst := kiroAgentsDst(t, dir)
 	log := captureLog(t)
-	count, err := importKiroAgents(dir, dst, nil)
+	count, err := (importer{}).importKiroAgents(dir, dst, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -680,7 +680,7 @@ func TestImportKiroAgents_NullPromptIsEmptyBody(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, kiroAgentsDir, "n.json"), `{"description":"N.","prompt":null}`)
 	dst := kiroAgentsDst(t, dir)
-	if _, err := importKiroAgents(dir, dst, nil); err != nil {
+	if _, err := (importer{}).importKiroAgents(dir, dst, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := readFile(t, filepath.Join(dst, "n.md")); strings.Contains(got, "null") {
@@ -695,7 +695,7 @@ func TestImportKiroAgents_EscapedSlashAndBrokenJSON(t *testing.T) {
 	writeFile(t, filepath.Join(dir, kiroAgentsDir, "broken.json"), `{"description": `)
 	dst := kiroAgentsDst(t, dir)
 	log := captureLog(t)
-	count, err := importKiroAgents(dir, dst, nil)
+	count, err := (importer{}).importKiroAgents(dir, dst, nil)
 	if err != nil {
 		t.Fatalf("one bad profile aborted import: %v", err)
 	}
@@ -715,7 +715,7 @@ func TestImportKiroAgents_NestedMarkdownBeatsNestedJSON(t *testing.T) {
 	writeFile(t, filepath.Join(dir, kiroAgentsDir, "team", "planner.json"), `{"prompt":"JSON body."}`)
 	writeFile(t, filepath.Join(dir, kiroAgentsDir, "team", "planner.md"), "---\ndescription: M.\n---\n\nMD body.\n")
 	dst := kiroAgentsDst(t, dir)
-	if _, err := importKiroAgents(dir, dst, nil); err != nil {
+	if _, err := (importer{}).importKiroAgents(dir, dst, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := readFile(t, filepath.Join(dst, "team-planner.md")); !strings.Contains(got, "MD body.") {

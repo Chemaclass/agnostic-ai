@@ -10,8 +10,8 @@ import (
 // outputsIntoPreviewCopy points each absolute output path of a config
 // loaded in a preview copy that names a place in the project at the same
 // place in the copy, so the preview writes where the real run writes.
-func (c *Config) outputsIntoPreviewCopy(root string) {
-	if _, ok := projectfs.PreviewPath(root); !ok {
+func (c *Config) outputsIntoPreviewCopy(root string, access projectfs.Access) {
+	if _, ok := access.PreviewPath(root); !ok {
 		return
 	}
 	for name, o := range c.Outputs {
@@ -19,7 +19,7 @@ func (c *Config) outputsIntoPreviewCopy(root string) {
 			if f.Kind() != reflect.String || !filepath.IsAbs(f.String()) {
 				continue
 			}
-			if copied, ok := projectfs.PreviewCopy(f.String()); ok {
+			if copied, ok := access.PreviewCopy(f.String()); ok {
 				f.SetString(copied)
 			}
 		}

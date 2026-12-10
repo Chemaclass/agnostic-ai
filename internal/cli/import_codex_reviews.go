@@ -31,6 +31,7 @@ var codexReviewHeadings = map[string]bool{
 // AGNOSTIC_AI.md, which would keep a second copy of the section.
 // files are the AGENTS.md files the rules import found.
 func importCodexReviewsWithAccess(root string, files []hierarchicalFile, src config.Sources, access projectfs.Access) (int, error) {
+	im := importer{files: access}
 	if src.Reviews == "" {
 		return 0, nil
 	}
@@ -58,7 +59,7 @@ func importCodexReviewsWithAccess(root string, files []hierarchicalFile, src con
 			continue
 		}
 		scope := strings.TrimSuffix(f.globs, "/**")
-		wrote, err := writeReviewSpec(dstDir, cursorReviewSpecName(used, scope), scope, body)
+		wrote, err := im.writeReviewSpec(dstDir, cursorReviewSpecName(used, scope), scope, body)
 		if err != nil {
 			return count, err
 		}
@@ -114,8 +115,8 @@ func splitCodexReviewSections(text string) (rest, review string) {
 // when it is not the root. It writes nothing when a spec under dstDir
 // already carries the same scope and body: sync wrote the native file
 // from that spec, and a second copy would render the text twice.
-func writeReviewSpec(dstDir, name, scope, body string) (bool, error) {
-	exists, err := reviewSpecExists(dstDir, scope, body)
+func (im importer) writeReviewSpec(dstDir, name, scope, body string) (bool, error) {
+	exists, err := im.reviewSpecExists(dstDir, scope, body)
 	if err != nil || exists {
 		return false, err
 	}
@@ -125,11 +126,11 @@ func writeReviewSpec(dstDir, name, scope, body string) (bool, error) {
 		doc.WriteString(textedit.YAMLFrontmatterLine("scope", scope))
 	}
 	doc.WriteString("---\n\n" + strings.Trim(body, "\n") + "\n")
-	if err := importMkdirAll(dstDir, 0o755); err != nil {
+	if err := im.importMkdirAll(dstDir); err != nil {
 		return false, fmt.Errorf("mkdir %s: %w", dstDir, err)
 	}
 	out := filepath.Join(dstDir, name+".md")
-	if err := importWriteFile(out, []byte(doc.String()), 0o644); err != nil {
+	if err := im.importWriteFile(out, []byte(doc.String()), 0o644); err != nil {
 		return false, fmt.Errorf("write %s: %w", out, err)
 	}
 	return true, nil
@@ -138,7 +139,7 @@ func writeReviewSpec(dstDir, name, scope, body string) (bool, error) {
 // reviewSpecExists reports whether a review spec under dir has scope and
 // body. A spec's scope is its folder under dir, or else its frontmatter
 // `scope`, the order the loader uses.
-func reviewSpecExists(dir, scope, body string) (bool, error) {
+func (im importer) reviewSpecExists(dir, scope, body string) (bool, error) {
 	want := strings.TrimSpace(body)
 	found := false
 	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, walkErr error) error {
@@ -154,7 +155,7 @@ func reviewSpecExists(dir, scope, body string) (bool, error) {
 		if d.IsDir() || filepath.Ext(p) != ".md" {
 			return nil
 		}
-		data, err := readRegular(p)
+		data, err := im.readRegular(p)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", p, err)
 		}

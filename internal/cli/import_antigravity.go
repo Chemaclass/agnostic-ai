@@ -251,7 +251,8 @@ func importFromAntigravity(root string, src config.Sources, cfg *config.Config) 
 }
 
 func importFromAntigravityWithAccess(root string, src config.Sources, cfg *config.Config, files projectfs.Access) error {
-	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.MCPs); err != nil {
+	im := importer{files: files}
+	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.MCPs); err != nil {
 		return err
 	}
 	rulesDir := antigravityImportDir(root, cfg)
@@ -272,10 +273,10 @@ func importFromAntigravityWithAccess(root string, src config.Sources, cfg *confi
 	// the real read fails) aborts before the root import can overwrite
 	// its destination out from under a scoped import that then fails
 	// (#1124 review).
-	if err := preflightRulesDirs(root, rulesDir, scopes); err != nil {
+	if err := im.preflightRulesDirs(root, rulesDir, scopes); err != nil {
 		return err
 	}
-	c, err := importRulesDirectoryWith(root, rulesDir, src, rulesDirImportOpts{
+	c, err := im.importRulesDirectoryWith(root, rulesDir, src, rulesDirImportOpts{
 		NormalizeMeta: normalizeAntigravityRuleMeta,
 		NativeTarget:  "antigravity",
 		NativeKeys:    []string{"trigger"},
@@ -285,7 +286,7 @@ func importFromAntigravityWithAccess(root string, src config.Sources, cfg *confi
 		return err
 	}
 	for _, scope := range scopes {
-		scoped, err := importRulesDirectoryWith(root, filepath.Join(scope, rulesDir), src, rulesDirImportOpts{
+		scoped, err := im.importRulesDirectoryWith(root, filepath.Join(scope, rulesDir), src, rulesDirImportOpts{
 			ScopePrefix:   scope,
 			NormalizeMeta: normalizeAntigravityRuleMeta,
 			NativeTarget:  "antigravity",
@@ -299,7 +300,7 @@ func importFromAntigravityWithAccess(root string, src config.Sources, cfg *confi
 	}
 
 	agentsDir := filepath.Join(root, antigravityAgentsDirFromCfg(cfg))
-	nativeAgents, err := importAntigravityAgents(agentsDir, importSourcePath(root, src.Agents))
+	nativeAgents, err := im.importAntigravityAgents(agentsDir, importSourcePath(root, src.Agents))
 	if err != nil {
 		return err
 	}
@@ -308,7 +309,7 @@ func importFromAntigravityWithAccess(root string, src config.Sources, cfg *confi
 	if !dirExists(skillsDir) {
 		skillsDir = filepath.Join(root, ".agent", "skills")
 	}
-	nativeSkills, err := importSkillFolders(root, skillsDir, importSourcePath(root, src.Skills))
+	nativeSkills, err := im.importSkillFolders(root, skillsDir, importSourcePath(root, src.Skills))
 	if err != nil {
 		return err
 	}
@@ -323,7 +324,7 @@ func importFromAntigravityWithAccess(root string, src config.Sources, cfg *confi
 		rulesFileCount = n
 	}
 
-	mcps, err := importAntigravityMCP(root, antigravityMCPFileFromCfg(cfg), importSourcePath(root, src.MCPs))
+	mcps, err := im.importAntigravityMCP(root, antigravityMCPFileFromCfg(cfg), importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}
@@ -347,7 +348,7 @@ func antigravityAgentsDirFromCfg(cfg *config.Config) string {
 
 // importAntigravityAgents imports the nested profile form first. When
 // none exist it accepts the vendor's older flat form for compatibility.
-func importAntigravityAgents(srcDir, dstDir string) (int, error) {
+func (im importer) importAntigravityAgents(srcDir, dstDir string) (int, error) {
 	entries, err := os.ReadDir(srcDir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
@@ -362,7 +363,7 @@ func importAntigravityAgents(srcDir, dstDir string) (int, error) {
 			continue
 		}
 		srcPath := filepath.Join(srcDir, entry.Name(), "agent.md")
-		data, err := readRegular(srcPath)
+		data, err := im.readRegular(srcPath)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
@@ -374,7 +375,7 @@ func importAntigravityAgents(srcDir, dstDir string) (int, error) {
 		if err != nil {
 			return count, fmt.Errorf("read %s: %w", srcPath, err)
 		}
-		if err := importWriteSpecMarkdown(dstPath, moved, 0o644, antigravityAgentFields); err != nil {
+		if err := im.importWriteSpecMarkdown(dstPath, moved, 0o644, antigravityAgentFields); err != nil {
 			return count, fmt.Errorf("write %s: %w", dstPath, err)
 		}
 		count++
@@ -382,7 +383,7 @@ func importAntigravityAgents(srcDir, dstDir string) (int, error) {
 	if count > 0 {
 		return count, nil
 	}
-	return importFlatMarkdownFilesWith(srcDir, dstDir, antigravityAgentFields, antigravityNativeAgentFields)
+	return im.importFlatMarkdownFilesWith(srcDir, dstDir, antigravityAgentFields, antigravityNativeAgentFields)
 }
 
 // antigravityNativeAgentFields moves the documented subagent keys that
@@ -549,12 +550,12 @@ func antigravityMCPFileFromCfg(cfg *config.Config) string {
 // importAntigravityMCP reads mcpFile and writes one yaml per
 // `mcpServers.<name>` entry into dstDir. No-op when the file is absent
 // (#589).
-func importAntigravityMCP(root, mcpFile, dstDir string) (int, error) {
+func (im importer) importAntigravityMCP(root, mcpFile, dstDir string) (int, error) {
 	mcpPath := mcpFile
 	checkRoot := root
 	if filepath.IsAbs(mcpPath) {
 		var inside bool
-		mcpPath, checkRoot, inside = importProjectSourcePath(root, mcpPath)
+		mcpPath, checkRoot, inside = im.importProjectSourcePath(root, mcpPath)
 		if !inside {
 			return 0, fmt.Errorf("refusing to import MCP file outside the project or inside .git: %s", mcpFile)
 		}
@@ -562,7 +563,7 @@ func importAntigravityMCP(root, mcpFile, dstDir string) (int, error) {
 	if config.UnsafeProjectPathIn(checkRoot, mcpPath) {
 		return 0, fmt.Errorf("refusing to import MCP file outside the project or inside .git: %s", mcpFile)
 	}
-	servers, err := readJSONMapAt(config.ResolveSourcePath(root, mcpPath), antigravityMCPKey)
+	servers, err := im.readJSONMapAt(config.ResolveSourcePath(root, mcpPath), antigravityMCPKey)
 	if err != nil || len(servers) == 0 {
 		return 0, err
 	}
@@ -574,7 +575,7 @@ func importAntigravityMCP(root, mcpFile, dstDir string) (int, error) {
 		}
 		normalized[name] = normalizeAntigravityMCPEntry(entry)
 	}
-	return writeMCPYAMLs("antigravity", normalized, dstDir)
+	return im.writeMCPYAMLs("antigravity", normalized, dstDir)
 }
 
 // normalizeAntigravityMCPEntry maps one mcp_config.json server object

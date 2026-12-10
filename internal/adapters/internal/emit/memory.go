@@ -153,7 +153,7 @@ func (s *Session) CreateRepoMemoryStore(cfg *config.Config, dir string, dryRun b
 		}
 		return nil
 	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := s.ProjectFileAccess().Writer.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("%s: %w", dir, err)
 	}
 	return nil

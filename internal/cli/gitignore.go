@@ -12,7 +12,6 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/copilot"
-	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -674,8 +673,12 @@ func normalizeAllowEntries(patterns []string) []string {
 }
 
 func ensureManagedGitignore(root string) error {
+	return ensureManagedGitignoreWithAccess(root, projectfs.Access{})
+}
+
+func ensureManagedGitignoreWithAccess(root string, files projectfs.Access) error {
 	path := filepath.Join(root, ".gitignore")
-	data, err := readBounded(path)
+	data, err := readBoundedWithAccess(path, files)
 	if projectfs.NamesFile(err) {
 		return projectfs.ReadError(path, err)
 	}
@@ -689,13 +692,13 @@ func ensureManagedGitignore(root string) error {
 	if content == string(data) {
 		return nil
 	}
-	if err := projectfs.CheckProjectLinks(root, path, "write", false); err != nil {
+	if err := files.CheckProjectLinks(root, path, "write", false); err != nil {
 		return err
 	}
-	if err := adapters.RefuseWriteOutsideCopy(path); err != nil {
+	if err := adapters.RefuseWriteOutsideCopyWithWriter(path, files.Writer); err != nil {
 		return err
 	}
-	if err := atomicfile.Write(path, []byte(content), 0o644); err != nil {
+	if err := files.Writer.Write(path, []byte(content), 0o644); err != nil {
 		return fmt.Errorf("write runtime ignores: %w", err)
 	}
 	return nil
@@ -737,7 +740,11 @@ func withRuntimeIgnores(content string) string {
 // home. The file is created if missing. An empty entries list removes
 // the block.
 func updateGitignore(root string, cfg *config.Config, entries []string) error {
-	_, _, err := writeGitignoreBlock(root, cfg, entries)
+	return updateGitignoreWithAccess(root, cfg, entries, projectfs.Access{})
+}
+
+func updateGitignoreWithAccess(root string, cfg *config.Config, entries []string, files projectfs.Access) error {
+	_, _, err := writeGitignoreBlockWithAccess(root, cfg, entries, files)
 	return err
 }
 
@@ -750,24 +757,24 @@ func gitignoreRel(cfg *config.Config) string {
 	return ".gitignore"
 }
 
-// writeGitignoreBlock is updateGitignore that also returns the file's
+// writeGitignoreBlockWithAccess is updateGitignore that also returns the file's
 // project-relative path and whether its bytes changed.
-func writeGitignoreBlock(root string, cfg *config.Config, entries []string) (rel string, changed bool, err error) {
+func writeGitignoreBlockWithAccess(root string, cfg *config.Config, entries []string, files projectfs.Access) (rel string, changed bool, err error) {
 	rel = gitignoreRel(cfg)
 	path := filepath.Join(root, rel)
-	existing, updated, err := plannedIgnoreFile(path, func(existing string) string {
+	existing, updated, err := plannedIgnoreFileWithAccess(path, func(existing string) string {
 		return replaceManagedBlock(stripLooseFixedDuplicates(existing), entries)
-	})
+	}, files)
 	if err != nil || updated == existing {
 		return rel, false, err
 	}
-	if err := projectfs.CheckProjectLinks(root, path, "write", false); err != nil {
+	if err := files.CheckProjectLinks(root, path, "write", false); err != nil {
 		return rel, false, err
 	}
-	if err := adapters.RefuseWriteOutsideCopy(path); err != nil {
+	if err := adapters.RefuseWriteOutsideCopyWithWriter(path, files.Writer); err != nil {
 		return rel, false, err
 	}
-	if err := atomicfile.Write(path, []byte(updated), 0o644); err != nil {
+	if err := files.Writer.Write(path, []byte(updated), 0o644); err != nil {
 		return rel, false, err
 	}
 	return rel, true, nil
@@ -790,23 +797,27 @@ const (
 // Otherwise it removes a block an earlier sync wrote and never creates
 // the file.
 func writeWorktreeInclude(root string, cfg *config.Config, block []string) (changed bool, err error) {
+	return writeWorktreeIncludeWithAccess(root, cfg, block, projectfs.Access{})
+}
+
+func writeWorktreeIncludeWithAccess(root string, cfg *config.Config, block []string, files projectfs.Access) (changed bool, err error) {
 	path := filepath.Join(root, worktreeIncludeFile)
-	existing, updated, err := plannedIgnoreFile(path, func(existing string) string {
+	existing, updated, err := plannedIgnoreFileWithAccess(path, func(existing string) string {
 		return renderWorktreeInclude(existing, cfg, block)
-	})
+	}, files)
 	if err != nil || updated == existing {
 		return false, err
 	}
-	if err := projectfs.CheckProjectLinks(root, path, "write", false); err != nil {
+	if err := files.CheckProjectLinks(root, path, "write", false); err != nil {
 		return false, err
 	}
-	if err := adapters.RefuseWriteOutsideCopy(path); err != nil {
+	if err := adapters.RefuseWriteOutsideCopyWithWriter(path, files.Writer); err != nil {
 		return false, err
 	}
 	if strings.TrimSpace(updated) == "" {
-		return true, os.Remove(path)
+		return true, files.Writer.Remove(path)
 	}
-	if err := atomicfile.Write(path, []byte(updated), 0o644); err != nil {
+	if err := files.Writer.Write(path, []byte(updated), 0o644); err != nil {
 		return false, err
 	}
 	return true, nil
@@ -815,7 +826,11 @@ func writeWorktreeInclude(root string, cfg *config.Config, block []string) (chan
 // plannedIgnoreFile returns the managed ignore file at path as it is and
 // as render would leave it, writing nothing.
 func plannedIgnoreFile(path string, render func(existing string) string) (existing, updated string, err error) {
-	data, err := readBounded(path)
+	return plannedIgnoreFileWithAccess(path, render, projectfs.Access{})
+}
+
+func plannedIgnoreFileWithAccess(path string, render func(existing string) string, files projectfs.Access) (existing, updated string, err error) {
+	data, err := readBoundedWithAccess(path, files)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", "", err
 	}
@@ -879,7 +894,7 @@ func priorIgnoreFilesWithAccess(root string, cfg *config.Config, files projectfs
 	out := priorPersonalExcludes(root, files)
 	for _, rel := range []string{gitignoreRel(cfg), worktreeIncludeFile} {
 		path := filepath.Join(root, rel)
-		data, err := readBounded(path)
+		data, err := readBoundedWithAccess(path, files)
 		switch {
 		case err == nil:
 			out = append(out, priorFile{path: path, content: data})
@@ -927,6 +942,10 @@ func widenIgnores(files []priorFile, path string, block []string) []priorFile {
 // restoreFiles writes back the bytes each file held and removes the ones
 // that did not exist. A file that still holds its bytes is left alone.
 func restoreFiles(files []priorFile) error {
+	return restoreFilesWithAccess(files, projectfs.Access{})
+}
+
+func restoreFilesWithAccess(files []priorFile, access projectfs.Access) error {
 	var errs []error
 	for _, f := range files {
 		if f.restore != nil {
@@ -935,20 +954,20 @@ func restoreFiles(files []priorFile) error {
 			}
 			continue
 		}
-		if err := adapters.RefuseWriteOutsideCopy(f.path); err != nil {
+		if err := adapters.RefuseWriteOutsideCopyWithWriter(f.path, access.Writer); err != nil {
 			errs = append(errs, err)
 			continue
 		}
 		if f.absent {
-			if err := os.Remove(f.path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			if err := access.Writer.Remove(f.path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				errs = append(errs, err)
 			}
 			continue
 		}
-		if data, err := readBounded(f.path); err == nil && bytes.Equal(data, f.content) {
+		if data, err := readBoundedWithAccess(f.path, access); err == nil && bytes.Equal(data, f.content) {
 			continue
 		}
-		if err := atomicfile.Write(f.path, f.content, 0o644); err != nil {
+		if err := access.Writer.Write(f.path, f.content, 0o644); err != nil {
 			errs = append(errs, err)
 		}
 	}

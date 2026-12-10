@@ -10,17 +10,17 @@ import (
 // `description`, etc.) is kept as written, except the Claude-only keys
 // moveClaudeOnlyKeys puts under `x-claude:`. Sync flattens those back, so
 // a round-trip through emit produces an identical file.
-func importClaudeCommands(root, dstDir string, layout claudeLayout) (int, error) {
+func (im importer) importClaudeCommands(root, dstDir string, layout claudeLayout) (int, error) {
 	src := filepath.Join(root, layout.commands)
 	if !dirExists(src) {
 		return 0, nil
 	}
-	written, err := copyMarkdownDirTo(src, dstDir)
+	written, err := im.copyMarkdownDirTo(src, dstDir)
 	if err != nil {
 		return len(written), err
 	}
 	for _, path := range written {
-		if err := moveClaudeOnlyKeysInFile(path); err != nil {
+		if err := im.moveClaudeOnlyKeysInFile(path); err != nil {
 			return len(written), err
 		}
 	}

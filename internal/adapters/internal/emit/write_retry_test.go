@@ -12,7 +12,7 @@ import (
 func TestWriteFileAt_RecreatesAMissingParent(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "gone", "nested", "agent.md")
-	if err := writeFileAt(path, "generated", 0o644, false, nil); err != nil {
+	if err := (*Session)(nil).writeFileAt(path, "generated", 0o644, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(path)
@@ -31,7 +31,7 @@ func TestWriteFileAt_EnforcesTheModeAfterRecreatingTheParent(t *testing.T) {
 	}
 	path := filepath.Join(t.TempDir(), "gone", "hook.sh")
 	const mode os.FileMode = 0o777
-	if err := writeFileAt(path, "#!/bin/sh\n", mode, true, nil); err != nil {
+	if err := (*Session)(nil).writeFileAt(path, "#!/bin/sh\n", mode, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	info, err := os.Stat(path)
@@ -50,7 +50,7 @@ func TestWriteFileAt_RefusesAPathThatIsAFolder(t *testing.T) {
 	if err := os.Mkdir(path, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeFileAt(path, "generated", 0o644, false, nil); err == nil {
+	if err := (*Session)(nil).writeFileAt(path, "generated", 0o644, false, nil); err == nil {
 		t.Fatal("writing over a folder succeeded")
 	}
 	if names := entryNames(t, parent); len(names) != 1 || names[0] != "agents" {
@@ -85,7 +85,7 @@ func TestWriteFileAt_ReturnsTheWriteErrorWhenTheParentCannotBeRecreated(t *testi
 	}
 	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
 	path := filepath.Join(locked, "gone", "agent.md")
-	err := writeFileAt(path, "generated", 0o644, false, nil)
+	err := (*Session)(nil).writeFileAt(path, "generated", 0o644, false, nil)
 	if !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("err = %v, want the first write's not-exist error", err)
 	}

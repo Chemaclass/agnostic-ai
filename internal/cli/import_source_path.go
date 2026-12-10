@@ -45,8 +45,12 @@ func importPreviewSourcePath(path string) string {
 }
 
 func importProjectSourcePath(root, path string) (string, string, bool) {
+	return importer{}.importProjectSourcePath(root, path)
+}
+
+func (im importer) importProjectSourcePath(root, path string) (string, string, bool) {
 	// A config loaded in a preview copy already names the copy.
-	if original, ok := projectfs.PreviewPath(path); ok {
+	if original, ok := im.files.PreviewPath(path); ok {
 		path = original
 	}
 	base, err := filepath.Abs(root)

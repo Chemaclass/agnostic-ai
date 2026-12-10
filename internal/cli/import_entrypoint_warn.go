@@ -32,11 +32,12 @@ import (
 // it once every importer has run. A run of several sources holds the
 // warning until all of them finished (see flushEntryPointWarnings).
 func warnUncapturedEntryPointsWithAccess(root, capturedBody string, files projectfs.Access, mirroredSrcs ...string) {
+	im := importer{files: files}
 	for _, rel := range adapters.ConventionalEntryPointPaths() {
 		if slices.Contains(mirroredSrcs, rel) || rel == claudeAgentsMainFile && importingAll() {
 			continue
 		}
-		data, err := readRegular(filepath.Join(root, rel))
+		data, err := im.readRegular(filepath.Join(root, rel))
 		if err != nil {
 			continue
 		}
@@ -85,7 +86,8 @@ func holdEntryPointWarnings(root string, files projectfs.Access) (flush func()) 
 // disk, not by which source was meant to read rel, so a source that
 // failed before it merged the file does not silence the warning.
 func entryPointCaptured(root, rel string, files projectfs.Access) bool {
-	data, err := readRegular(filepath.Join(root, rel))
+	im := importer{files: files}
+	data, err := im.readRegular(filepath.Join(root, rel))
 	if err != nil {
 		return errors.Is(err, fs.ErrNotExist)
 	}
@@ -132,6 +134,7 @@ func importingAll() bool {
 // that file, so without this its text would be left for sync to
 // overwrite.
 func foldRootAgentsMainFile(root string, files projectfs.Access) (bool, error) {
+	im := importer{files: files}
 	data, err := readEntryFileWithAccess(root, filepath.Join(root, claudeAgentsMainFile), files)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
@@ -161,18 +164,18 @@ func foldRootAgentsMainFile(root string, files projectfs.Access) (bool, error) {
 		importRunOutput().Summaryf("  ! %s differs from what sync renders from the fenced %s; %s is unchanged, so merge the edit into it by hand\n", claudeAgentsMainFile, agnosticMainFile, agnosticMainFile)
 		return false, nil
 	}
-	result, err := foldSections(dst, captured, body, claudeAgentsMainFile)
+	result, err := im.foldSections(dst, captured, body, claudeAgentsMainFile)
 	return result == mirrorMerged, err
 }
 
 // foldSections appends to dst, which holds captured, each section of body
 // it does not hold yet, and names them.
-func foldSections(dst, captured, body, srcName string) (mirrorResult, error) {
+func (im importer) foldSections(dst, captured, body, srcName string) (mirrorResult, error) {
 	merged, titles, twice := foldText(captured, captured, body)
 	if len(titles) == 0 {
 		return mirrorUnchanged, nil
 	}
-	if err := importWriteFile(dst, []byte(merged), 0o644); err != nil {
+	if err := im.importWriteFile(dst, []byte(merged), 0o644); err != nil {
 		return mirrorAbsent, fmt.Errorf("write %s: %w", dst, err)
 	}
 	reportMerged(titles, twice, srcName)

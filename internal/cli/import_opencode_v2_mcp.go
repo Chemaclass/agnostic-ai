@@ -15,9 +15,9 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-func readOpencodeMCP(root string) (map[string]any, bool, error) {
+func (im importer) readOpencodeMCP(root string) (map[string]any, bool, error) {
 	path := filepath.Join(root, opencodeMCPFile)
-	doc, found, err := readNativeJSON[map[string]any](path, true)
+	doc, found, err := readNativeJSONWithImporter[map[string]any](im, path, true)
 	if err != nil || !found {
 		return nil, false, err
 	}
@@ -64,7 +64,8 @@ func opencodeV1MCPEntry(entry map[string]any) bool {
 }
 
 func planOpencodeV2MCPWithAccess(root string, sources config.Sources, files projectfs.Access) (map[string]any, error) {
-	mcp, native, err := readOpencodeMCP(root)
+	im := importer{files: files}
+	mcp, native, err := im.readOpencodeMCP(root)
 	if err != nil || !native {
 		return nil, err
 	}
@@ -196,14 +197,14 @@ func opencodeNativeCredentialView(value any) any {
 	}
 }
 
-func writeOpencodeV2MCP(mcp map[string]any, dstDir string) error {
+func (im importer) writeOpencodeV2MCP(mcp map[string]any, dstDir string) error {
 	doc := map[string]any{"target": "opencode", "x-opencode": map[string]any{"mcp": mcp}}
 	raw, err := yaml.Marshal(doc)
 	if err != nil {
 		return fmt.Errorf("marshal native OpenCode MCP settings: %w", err)
 	}
 	path := filepath.Join(dstDir, "opencode-mcp.yaml")
-	if err := importWriteFile(path, raw, 0o644); err != nil {
+	if err := im.importWriteFile(path, raw, 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil

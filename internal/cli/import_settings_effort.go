@@ -29,12 +29,12 @@ const (
 // planSettingsEffort decides where target's native repository effort
 // value goes. own is the settings file this importer writes, which a
 // re-import replaces, so it never counts as another spec.
-func planSettingsEffort(target string, value any, settingsDir, own string) (settingsEffortPlan, string, error) {
+func (im importer) planSettingsEffort(target string, value any, settingsDir, own string) (settingsEffortPlan, string, error) {
 	level, ok := value.(string)
 	if !ok || level == "" {
 		return effortStays, "", nil
 	}
-	others, err := otherSettingsSpecsFor(target, settingsDir, filepath.Join(settingsDir, own))
+	others, err := im.otherSettingsSpecsFor(target, settingsDir, filepath.Join(settingsDir, own))
 	if err != nil {
 		return effortStays, "", err
 	}
@@ -55,8 +55,8 @@ func planSettingsEffort(target string, value any, settingsDir, own string) (sett
 
 // otherSettingsSpecsFor reads the settings specs under dir, except own,
 // that sync sends to target.
-func otherSettingsSpecsFor(target, dir, own string) ([]spec.Entry, error) {
-	others, err := otherSettingsSpecs(dir, own)
+func (im importer) otherSettingsSpecsFor(target, dir, own string) ([]spec.Entry, error) {
+	others, err := im.otherSettingsSpecs(dir, own)
 	if err != nil {
 		return nil, err
 	}
@@ -71,7 +71,7 @@ func otherSettingsSpecsFor(target, dir, own string) ([]spec.Entry, error) {
 
 // otherSettingsSpecs reads every settings spec under dir except own, in
 // the order sync loads them.
-func otherSettingsSpecs(dir, own string) ([]spec.Entry, error) {
+func (im importer) otherSettingsSpecs(dir, own string) ([]spec.Entry, error) {
 	var out []spec.Entry
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -86,7 +86,7 @@ func otherSettingsSpecs(dir, own string) ([]spec.Entry, error) {
 		if d.IsDir() || filepath.Ext(path) != ".yaml" || path == own {
 			return nil
 		}
-		data, err := readRegular(path)
+		data, err := im.readRegular(path)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}
@@ -113,16 +113,16 @@ func settingsEffortSpec(plan settingsEffortPlan, target, nativeKey, level string
 }
 
 // writeSettingsSpec writes doc as the settings spec file in settingsDir.
-func writeSettingsSpec(settingsDir, file string, doc map[string]any) error {
+func (im importer) writeSettingsSpec(settingsDir, file string, doc map[string]any) error {
 	raw, err := yaml.Marshal(doc)
 	if err != nil {
 		return fmt.Errorf("marshal settings %s: %w", file, err)
 	}
-	if err := importMkdirAll(settingsDir, 0o755); err != nil {
+	if err := im.importMkdirAll(settingsDir); err != nil {
 		return fmt.Errorf("create %s: %w", settingsDir, err)
 	}
 	dst := filepath.Join(settingsDir, file)
-	if err := importWriteFile(dst, raw, 0o644); err != nil {
+	if err := im.importWriteFile(dst, raw, 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", dst, err)
 	}
 	return nil

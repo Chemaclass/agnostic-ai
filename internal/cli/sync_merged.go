@@ -285,7 +285,7 @@ func releaseMergedOrphans(sess *adapters.Session, prev syncStateFile, current []
 		switch result {
 		case adapters.MergedRemoved:
 			removed = append(removed, p)
-			pruneAncestorDirs(p, pruned)
+			pruneAncestorDirsWithWriter(p, pruned, sess.ProjectFileAccess().Writer)
 		case adapters.MergedStripped:
 			stripped = append(stripped, p)
 		case adapters.MergedEdited:

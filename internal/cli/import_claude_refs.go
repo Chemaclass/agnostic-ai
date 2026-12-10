@@ -73,7 +73,7 @@ var nativeRefRE = regexp.MustCompile(`(^|[^\w./-])((?:\./)?\.?[\w-][\w./-]*)`)
 // the entry file that imports an imported rule is dropped, since sync
 // delivers that rule to every target. A native path with no imported
 // spec behind it is reported and left as is.
-func resolveClaudeNativeRefs(root string, src config.Sources, layout claudeLayout, written map[string]bool, flatSkills map[string]string) error {
+func (im importer) resolveClaudeNativeRefs(root string, src config.Sources, layout claudeLayout, written map[string]bool, flatSkills map[string]string) error {
 	prefixes := claudeRefPrefixes(src, layout, flatSkills)
 	entry := filepath.Clean(filepath.Join(root, agnosticMainFile))
 	rulesPrefix := filepath.ToSlash(filepath.Clean(layout.rules)) + "/"
@@ -82,7 +82,7 @@ func resolveClaudeNativeRefs(root string, src config.Sources, layout claudeLayou
 		if !strings.HasSuffix(path, ".md") {
 			continue
 		}
-		data, err := readRegular(path)
+		data, err := im.readRegular(path)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}
@@ -99,7 +99,7 @@ func resolveClaudeNativeRefs(root string, src config.Sources, layout claudeLayou
 		if text == string(data) {
 			continue
 		}
-		if err := importWriteFile(path, []byte(text), 0o644); err != nil {
+		if err := im.importWriteFile(path, []byte(text), 0o644); err != nil {
 			return err
 		}
 	}

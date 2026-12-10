@@ -26,9 +26,10 @@ type importedNestedClaudeFile struct{ path, rule string }
 // root CLAUDE.md becomes rules, and each nested `<dir>/CLAUDE.md`
 // becomes one rule scoped to its directory.
 func importClaudeRules(root, dstDir string, src config.Sources, layout claudeLayout, access projectfs.Access) (int, []importedNestedClaudeFile, error) {
+	im := importer{files: access}
 	rulesDir := filepath.Join(root, layout.rules)
 	if dirExists(rulesDir) {
-		n, err := copyMarkdownTree(rulesDir, dstDir)
+		n, err := im.copyMarkdownTree(rulesDir, dstDir)
 		return n, nil, err
 	}
 	count, err := importRootClaudeRules(root, dstDir, access)
@@ -51,6 +52,7 @@ func importRootClaudeRules(root, dstDir string, access projectfs.Access) (int, e
 // importNestedClaudeRules writes each nested CLAUDE.md as one rule with
 // the whole file, scoped to its directory and named after that scope.
 func importNestedClaudeRules(root, dstDir string, src config.Sources, access projectfs.Access) (int, []importedNestedClaudeFile, error) {
+	im := importer{files: access}
 	files, err := findHierarchicalMainFiles(root, claudeMainFile, src)
 	if err != nil {
 		return 0, nil, err
@@ -79,7 +81,7 @@ func importNestedClaudeRules(root, dstDir string, src config.Sources, access pro
 		for importWritten[filepath.Join(dstDir, name+".md")] {
 			name = dedupSlug(used, base)
 		}
-		if err := writeScopedRule(dstDir, name, f.globs, body); err != nil {
+		if err := im.writeScopedRule(dstDir, name, f.globs, body); err != nil {
 			return count, leftBehind, err
 		}
 		count++
@@ -240,9 +242,9 @@ func projectSlug(root string) string {
 
 // writeRuleMeta is writeRule for a rule that also has a description or
 // globs, as a rule sync inlined into a shared instructions file does.
-func writeRuleMeta(path, name, description string, globs []string, body string) error {
+func (im importer) writeRuleMeta(path, name, description string, globs []string, body string) error {
 	if description == "" && len(globs) == 0 {
-		return writeRule(path, name, body)
+		return im.writeRule(path, name, body)
 	}
 	fm := "---\nname: " + name + "\n"
 	if description != "" {
@@ -252,15 +254,15 @@ func writeRuleMeta(path, name, description string, globs []string, body string) 
 		fm += textedit.YAMLInlineRuleGlobs(globs)
 	}
 	fm += "---\n\n"
-	if err := importWriteMarkdownCarrying(path, []byte(fm+body+"\n"), 0o644, importCarrying([]string{"name", "description", "globs"})); err != nil {
+	if err := im.importWriteMarkdownCarrying(path, []byte(fm+body+"\n"), 0o644, importCarrying([]string{"name", "description", "globs"})); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil
 }
 
-func writeRule(path, name, body string) error {
+func (im importer) writeRule(path, name, body string) error {
 	fm := fmt.Sprintf("---\nname: %s\n---\n\n", name)
-	if err := importWriteMarkdownCarrying(path, []byte(fm+body+"\n"), 0o644, importCarrying([]string{"name"})); err != nil {
+	if err := im.importWriteMarkdownCarrying(path, []byte(fm+body+"\n"), 0o644, importCarrying([]string{"name"})); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil

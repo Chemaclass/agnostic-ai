@@ -5,7 +5,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-var hookPaths = emit.HookPaths{ProjectRootVariable: "GEMINI_PROJECT_DIR"}
+var hookPaths = emit.HookPaths{
+	ProjectRootVariable: "GEMINI_PROJECT_DIR",
+	CommandForm:         emit.HookCommandForm{HandlerListKey: "hooks"},
+}
 
 func (Adapter) HookPaths() emit.HookPaths { return hookPaths }
 

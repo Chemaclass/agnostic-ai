@@ -31,8 +31,12 @@ type windsurfHookEntry struct {
 // agnostic-ai's generic hook spec has no dedicated prompt field.
 // No-op when the file is absent.
 func importWindsurfHooks(root, dstDir string) (int, error) {
+	return importer{}.importWindsurfHooks(root, dstDir)
+}
+
+func (im importer) importWindsurfHooks(root, dstDir string) (int, error) {
 	src := filepath.Join(root, windsurfHooksFile)
-	doc, found, err := readNativeJSON[map[string][]windsurfHookGroup](src, false)
+	doc, found, err := readNativeJSONWithImporter[map[string][]windsurfHookGroup](im, src, false)
 	if err != nil || !found {
 		return 0, err
 	}
@@ -44,7 +48,7 @@ func importWindsurfHooks(root, dstDir string) (int, error) {
 	count := 0
 	for _, event := range events {
 		for _, g := range doc[event] {
-			n, err := writeWindsurfHookGroup(dstDir, event, g)
+			n, err := im.writeWindsurfHookGroup(dstDir, event, g)
 			if err != nil {
 				return count, err
 			}
@@ -59,7 +63,7 @@ func importWindsurfHooks(root, dstDir string) (int, error) {
 // `command:` list spec (same collapsing rule claude/codex apply), and
 // every prompt-type entry writes its own spec, since two prompts
 // sharing a matcher are not one logical hook.
-func writeWindsurfHookGroup(dstDir, event string, g windsurfHookGroup) (int, error) {
+func (im importer) writeWindsurfHookGroup(dstDir, event string, g windsurfHookGroup) (int, error) {
 	count := 0
 	var commands []string
 	var timeout int
@@ -81,7 +85,7 @@ func writeWindsurfHookGroup(dstDir, event string, g windsurfHookGroup) (int, err
 			if h.Timeout != 0 {
 				docMap["timeout"] = h.Timeout
 			}
-			if err := writeHookSpecFile(dstDir, name, docMap); err != nil {
+			if err := im.writeHookSpecFile(dstDir, name, docMap); err != nil {
 				return count, err
 			}
 			count++
@@ -113,7 +117,7 @@ func writeWindsurfHookGroup(dstDir, event string, g windsurfHookGroup) (int, err
 	if timeout != 0 {
 		docMap["timeout"] = timeout
 	}
-	if err := writeHookSpecFile(dstDir, name, docMap); err != nil {
+	if err := im.writeHookSpecFile(dstDir, name, docMap); err != nil {
 		return count, err
 	}
 	return count + 1, nil

@@ -10,7 +10,6 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	terminal "github.com/chemaclass/agnostic-ai/internal/term"
 )
@@ -55,7 +54,7 @@ func PersistTargetsWithAccess(root string, targets []string, files projectfs.Acc
 	if bytes.Equal(data, out) {
 		return nil
 	}
-	return atomicfile.Write(path, out, 0o644)
+	return files.Writer.Write(path, out, 0o644)
 }
 
 func rewriteTargetsBlock(data []byte, targets []string) ([]byte, error) {

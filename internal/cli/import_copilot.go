@@ -62,38 +62,39 @@ func importFromCopilot(root string, src config.Sources) error {
 }
 
 func importFromCopilotWithAccess(root string, src config.Sources, cfg *config.Config, files projectfs.Access) error {
-	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.Hooks, src.MCPs, src.Settings); err != nil {
+	im := importer{files: files}
+	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.Hooks, src.MCPs, src.Settings); err != nil {
 		return err
 	}
 	counts, err := importCopilotRules(root, src, files)
 	if err != nil {
 		return err
 	}
-	agents, err := importCopilotAgents(root, importSourcePath(root, src.Agents))
+	agents, err := im.importCopilotAgents(root, importSourcePath(root, src.Agents))
 	if err != nil {
 		return err
 	}
-	skills, err := importCopilotSkills(root, src, cfg)
+	skills, err := im.importCopilotSkills(root, src, cfg)
 	if err != nil {
 		return err
 	}
-	chatmodes, err := importCopilotChatmodes(root, importSourcePath(root, src.Agents))
+	chatmodes, err := im.importCopilotChatmodes(root, importSourcePath(root, src.Agents))
 	if err != nil {
 		return err
 	}
-	commands, err := importCopilotPrompts(root, importSourcePath(root, src.Commands))
+	commands, err := im.importCopilotPrompts(root, importSourcePath(root, src.Commands))
 	if err != nil {
 		return err
 	}
-	mcps, err := importCopilotMCP(root, importSourcePath(root, src.MCPs))
+	mcps, err := im.importCopilotMCP(root, importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}
-	hooks, err := importCopilotHooks(root, importSourcePath(root, src.Hooks))
+	hooks, err := im.importCopilotHooks(root, importSourcePath(root, src.Hooks))
 	if err != nil {
 		return err
 	}
-	settings, err := importPortableSettings(root, copilotSettingsFile, importSourcePath(root, src.Settings), portableSettingsShape{target: "copilot", effortKey: "effortLevel", hatchKeys: copilotPluginKeys})
+	settings, err := im.importPortableSettings(root, copilotSettingsFile, importSourcePath(root, src.Settings), portableSettingsShape{target: "copilot", effortKey: "effortLevel", hatchKeys: copilotPluginKeys})
 	if err != nil {
 		return err
 	}
@@ -109,6 +110,10 @@ func importFromCopilotWithAccess(root string, src config.Sources, cfg *config.Co
 // target-scoped spec per native handler. Copilot's event arrays do not group
 // handlers, so separate specs preserve HTTP, prompt, and command payloads.
 func importCopilotHooks(root, dstDir string) (int, error) {
+	return importer{}.importCopilotHooks(root, dstDir)
+}
+
+func (im importer) importCopilotHooks(root, dstDir string) (int, error) {
 	dir := filepath.Join(root, copilotHooksDir)
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -123,7 +128,7 @@ func importCopilotHooks(root, dstDir string) (int, error) {
 			continue
 		}
 		path := filepath.Join(dir, entry.Name())
-		data, err := readRegular(path)
+		data, err := im.readRegular(path)
 		if err != nil {
 			return count, fmt.Errorf("read %s: %w", path, err)
 		}
@@ -147,7 +152,7 @@ func importCopilotHooks(root, dstDir string) (int, error) {
 				matcher, _ := handler["matcher"].(string)
 				name := hookSpecName(event, matcher, []string{string(payload)})
 				doc["name"], doc["target"] = name, "copilot"
-				if err := writeHookSpecFile(dstDir, name, doc); err != nil {
+				if err := im.writeHookSpecFile(dstDir, name, doc); err != nil {
 					return count, err
 				}
 				count++
@@ -311,7 +316,7 @@ func copilotAgentNativeKeys(doc string, specExists bool) (string, error) {
 // filename forms are accepted (`<name>.agent.md` and `<name>.md`); the
 // `.agent` infix is dropped so the spec lands at `<agents>/<name>.md`.
 // The agnostic-ai provenance header is stripped when present.
-func importCopilotAgents(root, dstDir string) (int, error) {
+func (im importer) importCopilotAgents(root, dstDir string) (int, error) {
 	src := filepath.Join(root, copilotAgentsDir)
 	entries, err := os.ReadDir(src)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -327,7 +332,7 @@ func importCopilotAgents(root, dstDir string) (int, error) {
 		}
 		name := strings.TrimSuffix(strings.TrimSuffix(e.Name(), ".md"), ".agent")
 		srcPath := filepath.Join(src, e.Name())
-		data, err := readRegular(srcPath)
+		data, err := im.readRegular(srcPath)
 		if err != nil {
 			return count, fmt.Errorf("read %s: %w", srcPath, err)
 		}
@@ -338,7 +343,7 @@ func importCopilotAgents(root, dstDir string) (int, error) {
 		if err != nil {
 			return count, fmt.Errorf("translate %s: %w", srcPath, err)
 		}
-		if err := importWriteSpecMarkdown(dst, []byte(body), 0o644, copilotAgentFields); err != nil {
+		if err := im.importWriteSpecMarkdown(dst, []byte(body), 0o644, copilotAgentFields); err != nil {
 			return count, fmt.Errorf("write %s: %w", dst, err)
 		}
 		count++
@@ -354,10 +359,11 @@ type copilotCounts struct{ rules, agents, skills int }
 // to slicing `.github/copilot-instructions.md` on `## ` headings when
 // no instructions dir exists.
 func importCopilotRules(root string, src config.Sources, files projectfs.Access) (copilotCounts, error) {
+	im := importer{files: files}
 	var c copilotCounts
 	instrDir := filepath.Join(root, copilotInstructionsDir)
 	if dirExists(instrDir) {
-		return importCopilotInstructions(instrDir, root, src)
+		return im.importCopilotInstructions(instrDir, root, src)
 	}
 	n, err := sliceMirroredMainFileWithAccess(root, copilotMainFile, importSourcePath(root, src.Rules), files)
 	if err != nil {
@@ -375,7 +381,7 @@ func importCopilotRules(root string, src config.Sources, files projectfs.Access)
 //
 // `applyTo` (Copilot's path glob) translates to `globs`. The catch-all
 // `**` is dropped since it carries no scope.
-func importCopilotInstructions(src, root string, sources config.Sources) (copilotCounts, error) {
+func (im importer) importCopilotInstructions(src, root string, sources config.Sources) (copilotCounts, error) {
 	var c copilotCounts
 	walkErr := filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -391,7 +397,7 @@ func importCopilotInstructions(src, root string, sources config.Sources) (copilo
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}
-		data, err := readRegular(path)
+		data, err := im.readRegular(path)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}
@@ -403,10 +409,10 @@ func importCopilotInstructions(src, root string, sources config.Sources) (copilo
 			return fmt.Errorf("translate %s: %w", rel, err)
 		}
 		out := filepath.Join(importSourcePath(root, dstDir), scopeDir(rel), name+".md")
-		if err := importMkdirAll(filepath.Dir(out), 0o755); err != nil {
+		if err := im.importMkdirAll(filepath.Dir(out)); err != nil {
 			return fmt.Errorf("%s: %w", filepath.Dir(out), err)
 		}
-		if err := importWriteSpecMarkdown(out, translated, 0o644, flattenedKindFields(kind)); err != nil {
+		if err := im.importWriteSpecMarkdown(out, translated, 0o644, flattenedKindFields(kind)); err != nil {
 			return fmt.Errorf("write %s: %w", out, err)
 		}
 		switch kind {
@@ -481,7 +487,7 @@ func translateCopilotInstruction(name string, data []byte) ([]byte, error) {
 
 // importCopilotChatmodes reads `.github/chatmodes/*.chatmode.md` and
 // writes one agent spec per chatmode into dstDir.
-func importCopilotChatmodes(root, dstDir string) (int, error) {
+func (im importer) importCopilotChatmodes(root, dstDir string) (int, error) {
 	src := filepath.Join(root, copilotChatmodesDir)
 	entries, err := os.ReadDir(src)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -496,7 +502,7 @@ func importCopilotChatmodes(root, dstDir string) (int, error) {
 			continue
 		}
 		full := filepath.Join(src, e.Name())
-		data, err := readRegular(full)
+		data, err := im.readRegular(full)
 		if err != nil {
 			return count, fmt.Errorf("read %s: %w", full, err)
 		}
@@ -511,7 +517,7 @@ func importCopilotChatmodes(root, dstDir string) (int, error) {
 			return count, fmt.Errorf("translate %s: %w", e.Name(), err)
 		}
 		out := filepath.Join(dstDir, name+".md")
-		if err := importWriteSpecMarkdown(out, translated, 0o644, copilotAgentFields); err != nil {
+		if err := im.importWriteSpecMarkdown(out, translated, 0o644, copilotAgentFields); err != nil {
 			return count, fmt.Errorf("write %s: %w", out, err)
 		}
 		count++
@@ -546,15 +552,15 @@ func writeFrontmatter(meta map[string]any, body string) ([]byte, error) {
 // importCopilotMCP reads both project files, each in its own reference
 // form, and writes the union in one batch so the name checks cover both.
 // A VS Code entry of the same name keeps its existing import precedence.
-func importCopilotMCP(root, dstDir string) (int, error) {
-	vscode, err := readJSONMapAt(filepath.Join(root, copilotMCPFile), "servers")
+func (im importer) importCopilotMCP(root, dstDir string) (int, error) {
+	vscode, err := im.readJSONMapAt(filepath.Join(root, copilotMCPFile), "servers")
 	if err != nil {
 		return 0, err
 	}
 	servers := map[string]any{}
 	cliPath := filepath.Join(root, copilotCLIMCPFile)
-	if regularFileInside(root, cliPath) {
-		cli, err := readJSONMapAt(cliPath, "mcpServers")
+	if regularFileInsideWithAccess(root, cliPath, im.files) {
+		cli, err := im.readJSONMapAt(cliPath, "mcpServers")
 		if err != nil {
 			return 0, err
 		}
@@ -578,5 +584,5 @@ func importCopilotMCP(root, dstDir string) (int, error) {
 	if len(servers) == 0 {
 		return 0, nil
 	}
-	return writeMCPYAMLsReading("copilot", servers, dstDir, func(map[string]any) {})
+	return im.writeMCPYAMLsReading("copilot", servers, dstDir, func(map[string]any) {})
 }

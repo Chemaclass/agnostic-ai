@@ -12,7 +12,7 @@ import (
 
 // OpenCode's own default differs between V1 and V2. Preserve a missing
 // native mode through import with the existing per-target delete marker.
-func importOpencodeAgentMode(data []byte, dst string) ([]byte, error) {
+func (im importer) importOpencodeAgentMode(data []byte, dst string) ([]byte, error) {
 	mapping, rest, err := agentImportFrontmatter(data)
 	if err != nil {
 		return nil, fmt.Errorf("parse OpenCode agent: %w", err)
@@ -25,7 +25,7 @@ func importOpencodeAgentMode(data []byte, dst string) ([]byte, error) {
 		mapping = &yaml.Node{Kind: yaml.MappingNode}
 		rest = "---\n\n" + entry.Body
 	}
-	existing, err := readRegular(dst)
+	existing, err := im.readRegular(dst)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("read %s: %w", dst, err)
 	}

@@ -6,7 +6,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"path/filepath"
 )
 
 // MaxFileBytes is the most one text file sync reads whole may hold: a
@@ -50,11 +49,15 @@ const irregularMode = fs.ModeNamedPipe | fs.ModeSocket | fs.ModeDevice
 // whatever the file grows to. Errors do not name path, except the
 // ones the open itself gives.
 func ReadRegularFile(path string, limit int64) ([]byte, error) {
+	return (Access{}).ReadRegularFile(path, limit)
+}
+
+func (access Access) ReadRegularFile(path string, limit int64) ([]byte, error) {
 	info, err := os.Stat(path)
 	if err == nil && info.Mode()&irregularMode != 0 {
 		return nil, ErrNotRegularFile
 	}
-	if errors.Is(err, fs.ErrNotExist) && previewStandsForIrregular(path) {
+	if errors.Is(err, fs.ErrNotExist) && access.previewStandsForIrregular(path) {
 		return nil, ErrNotRegularFile
 	}
 	file, err := os.OpenFile(path, os.O_RDONLY|openNoWait, 0)
@@ -69,23 +72,22 @@ func ReadRegularFile(path string, limit int64) ([]byte, error) {
 // a preview copy that stands for a pipe, socket or device of the project:
 // the copy holds one so that no open waits on it, and a read refuses it
 // as the read of the project's file does. Outside a preview it is false.
-func previewStandsForIrregular(path string) bool {
-	original, ok := PreviewStandIn(path)
+func (access Access) previewStandsForIrregular(path string) bool {
+	original, ok := access.PreviewStandIn(path)
 	return ok && !IsNullDevice(original)
 }
 
 // PreviewStandIn returns the project file that path, a link to nothing
 // in a preview copy, stands for, when that file is a pipe, socket or
 // device, the null device included.
-func PreviewStandIn(path string) (string, bool) {
+func (access Access) PreviewStandIn(path string) (string, bool) {
+	if access.preview == nil {
+		return "", false
+	}
 	if info, err := os.Lstat(path); err != nil || info.Mode()&fs.ModeSymlink == 0 {
 		return "", false
 	}
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return "", false
-	}
-	original, ok := originalOf(abs)
+	original, ok := access.PreviewPath(path)
 	if !ok {
 		return "", false
 	}

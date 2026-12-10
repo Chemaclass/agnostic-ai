@@ -79,7 +79,7 @@ func (access Access) ReadImportedFile(path, root string) ([]byte, error) {
 			}
 		}
 		if !inside {
-			data, err := ReadRegularFile(opened, MaxFileBytes)
+			data, err := access.ReadRegularFile(opened, MaxFileBytes)
 			if pathErr, ok := errors.AsType[*fs.PathError](err); ok && pathErr.Path == opened {
 				pathErr.Path = path
 			}
@@ -131,7 +131,7 @@ func (access Access) checkInWorkTree(path, spelled, root, real string) error {
 		project = original
 	}
 	if _, found, _ := access.Git.RepositoryTop(project); !found {
-		return checkUserAllows("read", path, spelled, real, filepath.Dir(real))
+		return access.checkUserAllows("read", path, spelled, real, filepath.Dir(real))
 	}
 	// A .git entry Git cannot read, such as a stale worktree file, holds
 	// no work tree: Git fails there and would ignore nothing.
@@ -148,7 +148,7 @@ func (access Access) checkInWorkTree(path, spelled, root, real string) error {
 			return nil
 		}
 	}
-	allowed, file, note := userOutsideFolders()
+	allowed, file, note := access.userOutsideFolders()
 	for _, folder := range allowed {
 		if isWithin(folder, real) {
 			return nil

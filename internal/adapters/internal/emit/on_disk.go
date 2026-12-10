@@ -14,8 +14,8 @@ import (
 // reads as a file that differs and sync rewrites it, so a limit would
 // replace a large hand edit without the backup. Tests swap it to count
 // reads.
-var readFile = func(path string) ([]byte, error) {
-	data, err := projectfs.ReadRegularFile(path, 0)
+var readFile = func(path string, files projectfs.Access) ([]byte, error) {
+	data, err := files.ReadRegularFile(path, 0)
 	if errors.Is(err, projectfs.ErrNotRegularFile) && projectfs.IsNullDevice(path) {
 		return nil, nil
 	}
@@ -24,14 +24,15 @@ var readFile = func(path string) ([]byte, error) {
 
 // makeParent creates the folder a write lands in. Tests swap it to count
 // calls.
-var makeParent = func(path string) error { return mkdirAll(filepath.Dir(path), dirPerm) }
+var makeParent = func(s *Session, path string) error { return s.mkdirAll(filepath.Dir(path), dirPerm) }
 
 // onDisk is the file at path as one write finds it, read and stat-ed at
 // most once. The checks before a write (hand edit, backup, rollback,
 // up to date) all look at the same bytes. Use it only under the path
 // lock, and read the file only through it, or a write reads it twice.
 type onDisk struct {
-	path string
+	path  string
+	files projectfs.Access
 
 	readDone bool
 	data     []byte
@@ -44,7 +45,7 @@ type onDisk struct {
 
 func (f *onDisk) bytes() ([]byte, error) {
 	if !f.readDone {
-		f.data, f.readErr = readFile(f.path)
+		f.data, f.readErr = readFile(f.path, f.files)
 		f.readDone = true
 	}
 	return f.data, f.readErr

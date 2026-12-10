@@ -75,22 +75,23 @@ const (
 // Only root rules and legacy review guidance are read back. Scoped files
 // remain available for manual reuse.
 func importFromGoose(root string, src config.Sources, access projectfs.Access) error {
-	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.Reviews, src.MCPs); err != nil {
+	im := importer{files: access}
+	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.Reviews, src.MCPs); err != nil {
 		return err
 	}
 	rules, err := importGooseRules(root, importSourcePath(root, src.Rules), access)
 	if err != nil {
 		return err
 	}
-	agents, err := importFlatMarkdownFiles(filepath.Join(root, gooseAgentsDir), importSourcePath(root, src.Agents), gooseAgentFields)
+	agents, err := im.importFlatMarkdownFiles(filepath.Join(root, gooseAgentsDir), importSourcePath(root, src.Agents), gooseAgentFields)
 	if err != nil {
 		return err
 	}
-	skills, err := importSkillFolders(root, filepath.Join(root, gooseSkillsDir), importSourcePath(root, src.Skills))
+	skills, err := im.importSkillFolders(root, filepath.Join(root, gooseSkillsDir), importSourcePath(root, src.Skills))
 	if err != nil {
 		return err
 	}
-	pluginSkills, hooks, err := importGoosePlugins(root, src)
+	pluginSkills, hooks, err := im.importGoosePlugins(root, src)
 	if err != nil {
 		return err
 	}
@@ -98,7 +99,7 @@ func importFromGoose(root string, src config.Sources, access projectfs.Access) e
 	if err != nil {
 		return err
 	}
-	reviews, err := importGooseReview(root, importSourcePath(root, src.Reviews))
+	reviews, err := im.importGooseReview(root, importSourcePath(root, src.Reviews))
 	if err != nil {
 		return err
 	}
@@ -110,11 +111,12 @@ func importFromGoose(root string, src config.Sources, access projectfs.Access) e
 }
 
 func importGooseMCP(root string, src config.Sources, access projectfs.Access) (int, error) {
+	im := importer{files: access}
 	path, plugin, err := goose.ProjectMCPPath(importHookConfig)
 	if err != nil || path == "" || src.MCPs == "" {
 		return 0, err
 	}
-	if !gooseEnabled(gooseSettingsLayers(root), filepath.Base(plugin)) {
+	if !gooseEnabled(im.gooseSettingsLayers(root), filepath.Base(plugin)) {
 		importRunOutput().Keptf("skipping MCP servers from disabled Goose plugin %s\n", plugin)
 		return 0, nil
 	}
@@ -155,7 +157,7 @@ func importGooseMCP(root string, src config.Sources, access projectfs.Access) (i
 		return 0, err
 	}
 	maps.DeleteFunc(doc.Servers, func(name string, _ any) bool { return skip[name] })
-	return writeMCPYAMLs("goose", doc.Servers, importSourcePath(root, src.MCPs))
+	return im.writeMCPYAMLs("goose", doc.Servers, importSourcePath(root, src.MCPs))
 }
 
 var goosePluginRootPath = regexp.MustCompile(`^\$\$\{PLUGIN_ROOT\}/[A-Za-z0-9._/-]*$`)
@@ -211,7 +213,7 @@ func importGooseRules(root, dstDir string, access projectfs.Access) (int, error)
 	if err != nil || rules > 0 {
 		return rules, err
 	}
-	return sliceMainFileByH2(root, gooseHintsFile, dstDir)
+	return sliceMainFileByH2WithAccess(root, gooseHintsFile, dstDir, access)
 }
 
 // importGoosePlugins walks `.agents/plugins/` and imports each package's
@@ -225,7 +227,7 @@ func importGooseRules(root, dstDir string, access projectfs.Access) (int, error)
 // point the emit side at any plugin root already. A plugin listed in
 // `disabledPlugins` is skipped, because Goose loads neither its skills
 // nor its hooks and importing them would switch them on.
-func importGoosePlugins(root string, src config.Sources) (skills, hooks int, err error) {
+func (im importer) importGoosePlugins(root string, src config.Sources) (skills, hooks int, err error) {
 	dir := filepath.Join(root, filepath.FromSlash(goosePluginsDir))
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -234,7 +236,7 @@ func importGoosePlugins(root string, src config.Sources) (skills, hooks int, err
 	if err != nil {
 		return 0, 0, fmt.Errorf("read %s: %w", dir, err)
 	}
-	layers := gooseSettingsLayers(root)
+	layers := im.gooseSettingsLayers(root)
 	for _, e := range entries {
 		if !e.IsDir() || isPackagesDir(e.Name()) {
 			continue
@@ -244,7 +246,7 @@ func importGoosePlugins(root string, src config.Sources) (skills, hooks int, err
 			continue
 		}
 		plugin := filepath.Join(dir, e.Name())
-		n, err := importSkillFolders(root, filepath.Join(plugin, "skills"), importSourcePath(root, src.Skills))
+		n, err := im.importSkillFolders(root, filepath.Join(plugin, "skills"), importSourcePath(root, src.Skills))
 		if err != nil {
 			return skills, hooks, err
 		}
@@ -253,7 +255,7 @@ func importGoosePlugins(root string, src config.Sources) (skills, hooks int, err
 		if filepath.Clean(plugin) == filepath.Clean(filepath.Join(root, filepath.FromSlash(warnRoot))) {
 			warnRoot = ""
 		}
-		n, err = importGooseHooks(filepath.Join(plugin, "hooks", "hooks.json"), importSourcePath(root, src.Hooks), warnRoot)
+		n, err = im.importGooseHooks(filepath.Join(plugin, "hooks", "hooks.json"), importSourcePath(root, src.Hooks), warnRoot)
 		if err != nil {
 			return skills, hooks, err
 		}
@@ -288,10 +290,10 @@ type gooseHookGroup struct {
 // uses `$PLUGIN_ROOT` or `${PLUGIN_ROOT}` warns when it is written
 // anywhere but the plugin that sync emits to (warnRoot is empty then):
 // the emitted plugin has no `scripts/`.
-func importGooseHooks(src, dstDir, warnRoot string) (int, error) {
-	doc, found, err := readNativeJSON[struct {
+func (im importer) importGooseHooks(src, dstDir, warnRoot string) (int, error) {
+	doc, found, err := readNativeJSONWithImporter[struct {
 		Hooks map[string][]gooseHookGroup `json:"hooks"`
-	}](src, false)
+	}](im, src, false)
 	if err != nil || !found {
 		return 0, err
 	}
@@ -323,7 +325,7 @@ func importGooseHooks(src, dstDir, warnRoot string) (int, error) {
 				if k.onFailure != "" {
 					extra = map[string]any{"x-goose": map[string]any{"on_failure": k.onFailure}}
 				}
-				n, err := writeGroupedHookSpecSalted(dstDir, "goose", event, g.Matcher, salt, bySettings[k], extra)
+				n, err := im.writeGroupedHookSpecSalted(dstDir, "goose", event, g.Matcher, salt, bySettings[k], extra)
 				if err != nil {
 					return count, err
 				}
@@ -339,9 +341,9 @@ func importGooseHooks(src, dstDir, warnRoot string) (int, error) {
 // so the spec carries only a name.
 // No-op when the file is absent or holds nothing but the provenance
 // header.
-func importGooseReview(root, dstDir string) (int, error) {
+func (im importer) importGooseReview(root, dstDir string) (int, error) {
 	src := filepath.Join(root, filepath.FromSlash(gooseReviewFile))
-	data, err := readRegular(src)
+	data, err := im.readRegular(src)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
 	}
@@ -353,7 +355,7 @@ func importGooseReview(root, dstDir string) (int, error) {
 		return 0, nil
 	}
 	out := filepath.Join(dstDir, rootReviewSpecName+".md")
-	if err := writeRule(out, rootReviewSpecName, body); err != nil {
+	if err := im.writeRule(out, rootReviewSpecName, body); err != nil {
 		return 0, err
 	}
 	return 1, nil

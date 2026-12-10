@@ -148,7 +148,7 @@ func runImportUser(cmd *cobra.Command, args []string, dryRun bool) error {
 				_, err := fmt.Fprintf(out, "dry-run: update %s: add %d permission rule%s\n", dst, added, plural(added))
 				return err
 			}
-			if err := importWriteFile(dst, merged, 0o644); err != nil {
+			if err := importWriteFile(dst, merged); err != nil {
 				return fmt.Errorf("write %s: %w", dst, err)
 			}
 			_, err = fmt.Fprintf(out, "updated %s: added %d permission rule%s\n", dst, added, plural(added))
@@ -165,10 +165,10 @@ func runImportUser(cmd *cobra.Command, args []string, dryRun bool) error {
 			_, err := fmt.Fprintf(out, "dry-run: write %s\n", dst)
 			return err
 		}
-		if err := importMkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		if err := importMkdirAll(filepath.Dir(dst)); err != nil {
 			return fmt.Errorf("create directory for %s: %w", dst, err)
 		}
-		if err := importWriteFile(dst, data, 0o644); err != nil {
+		if err := importWriteFile(dst, data); err != nil {
 			return fmt.Errorf("write %s: %w", dst, err)
 		}
 		_, err = fmt.Fprintf(out, "wrote %s\n", dst)
@@ -333,10 +333,10 @@ func stageUserSettingsDoc(stage, name string, doc map[string]any) error {
 		return fmt.Errorf("marshal %s: %w", name, err)
 	}
 	dst := filepath.Join(stage, filepath.FromSlash(name))
-	if err := importMkdirAll(filepath.Dir(dst), 0o755); err != nil {
+	if err := importMkdirAll(filepath.Dir(dst)); err != nil {
 		return fmt.Errorf("create directory for %s: %w", dst, err)
 	}
-	return importWriteFile(dst, raw, 0o644)
+	return importWriteFile(dst, raw)
 }
 
 // stageUserMCP writes one MCP spec per user server, with each
@@ -469,10 +469,10 @@ func stageUserMCP(home, stage string, targets []string, have []spec.Entry, state
 			if err != nil {
 				return fmt.Errorf("read %s: %w", m.Path, err)
 			}
-			if err := importMkdirAll(dst, 0o755); err != nil {
+			if err := importMkdirAll(dst); err != nil {
 				return fmt.Errorf("create directory for %s: %w", out, err)
 			}
-			if err := importWriteFile(out, data, 0o644); err != nil {
+			if err := importWriteFile(out, data); err != nil {
 				return fmt.Errorf("write %s: %w", out, err)
 			}
 		}

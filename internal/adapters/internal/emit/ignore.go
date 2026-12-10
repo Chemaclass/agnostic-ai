@@ -91,7 +91,7 @@ func (s *Session) WriteIgnoreFile(ignores []spec.Entry, target, path string, dry
 		return nil
 	}
 	if !dryRun && ProvenanceEnabled() {
-		if err := refuseIgnoreOverwrite(target, path, body); err != nil {
+		if err := s.refuseIgnoreOverwrite(target, path, body); err != nil {
 			return err
 		}
 	}
@@ -106,8 +106,8 @@ const maxNamedIgnorePatterns = 5
 // refuseIgnoreOverwrite returns an error when path holds hand-authored
 // patterns whose exclusions body cannot be shown to preserve. A missing,
 // empty, or agnostic-ai-generated file returns nil.
-func refuseIgnoreOverwrite(target, path, body string) error {
-	data, err := readFile(path)
+func (s *Session) refuseIgnoreOverwrite(target, path, body string) error {
+	data, err := readFile(path, s.ProjectFileAccess())
 	if err != nil || len(data) == 0 {
 		return nil
 	}

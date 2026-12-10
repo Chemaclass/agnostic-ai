@@ -7,6 +7,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/junie"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -158,7 +159,7 @@ func RefuseSpecs(name string, b spec.Bundle, cfg *config.Config) error {
 		return nil
 	}
 	// A bundle sync cannot prepare fails there with its own error first.
-	own, err := targetSkills(b.For(name), cfg, name, emit.DiscardNotes)
+	own, err := targetSkills(b.For(name), cfg, name, emit.DiscardNotes, projectfs.Access{})
 	if err != nil {
 		return nil
 	}
@@ -170,12 +171,12 @@ func RefuseSpecs(name string, b spec.Bundle, cfg *config.Config) error {
 }
 
 // targetSkills adds the agents and commands target writes as skills.
-func targetSkills(b spec.Bundle, cfg *config.Config, target string, n *emit.Notes) (spec.Bundle, error) {
+func targetSkills(b spec.Bundle, cfg *config.Config, target string, n *emit.Notes, files projectfs.Access) (spec.Bundle, error) {
 	own, err := withAgentsAsSkills(FlatCommandNames(b, target), cfg, target, n)
 	if err != nil {
 		return spec.Bundle{}, err
 	}
-	return withCommandsAsSkills(own, cfg, target, n), nil
+	return withCommandsAsSkills(own, cfg, target, n, files), nil
 }
 
 // GitignoreHintsFor returns the ignore-only paths the named target

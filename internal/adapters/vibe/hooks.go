@@ -12,6 +12,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
+func (Adapter) HookPaths() emit.HookPaths {
+	return emit.HookPaths{CommandForm: emit.HookCommandForm{Windows: emit.HookWindowsLiteralWithArgs}}
+}
+
 var hookAllowsStrict = map[string]bool{
 	"pre_tool":      true,
 	"post_tool":     true,

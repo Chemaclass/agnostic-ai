@@ -157,7 +157,11 @@ func readStateFile(projectRoot string) syncStateFile {
 	return readLedger(projectRoot).state
 }
 
-var readStateBytes = readRegular
+func readStateFileWithAccess(projectRoot string, files projectfs.Access) syncStateFile {
+	return readLedgerWithAccess(projectRoot, files).state
+}
+
+var readStateBytes = readRegularWithAccess
 
 // emitAdapter is the entry point every render and write here takes, so a
 // test can count renders per target. A refusal names the spec file a
@@ -178,12 +182,16 @@ type ledgerSnapshot struct {
 }
 
 func readLedger(root string) ledgerSnapshot {
+	return readLedgerWithAccess(root, projectfs.Access{})
+}
+
+func readLedgerWithAccess(root string, files projectfs.Access) ledgerSnapshot {
 	l := ledgerSnapshot{path: stateFilePath(root)}
 	if _, err := os.Lstat(l.path); errors.Is(err, fs.ErrNotExist) {
 		l.absent = true
 		return l
 	}
-	data, err := readStateBytes(l.path)
+	data, err := readStateBytes(l.path, files)
 	if err != nil {
 		l.readErr = projectfs.ReadError(l.path, err)
 		return l
@@ -233,11 +241,11 @@ func (l ledgerSnapshot) missing() bool {
 
 // workdir is the working directory's ledger, which the leftover scan
 // and the shared-skills cleanup read whatever root a pass syncs.
-func (l ledgerSnapshot) workdir(root string) ledgerSnapshot {
+func (l ledgerSnapshot) workdir(root string, files projectfs.Access) ledgerSnapshot {
 	if filepath.Clean(root) == "." {
 		return l
 	}
-	return readLedger(".")
+	return readLedgerWithAccess(".", files)
 }
 
 // unparsable is unparsableLedger for this read.
@@ -349,8 +357,12 @@ func priorStateFile() syncStateFile {
 // readStateFileStrict is readStateFile that reports a state file that
 // exists but cannot be read or parsed, for a caller about to write it.
 func readStateFileStrict(projectRoot string) (syncStateFile, error) {
+	return readStateFileStrictWithAccess(projectRoot, projectfs.Access{})
+}
+
+func readStateFileStrictWithAccess(projectRoot string, files projectfs.Access) (syncStateFile, error) {
 	p := stateFilePath(projectRoot)
-	data, err := readRegular(p)
+	data, err := readRegularWithAccess(p, files)
 	if errors.Is(err, fs.ErrNotExist) {
 		return syncStateFile{}, nil
 	}
@@ -367,8 +379,8 @@ func readStateFileStrict(projectRoot string) (syncStateFile, error) {
 	return s, nil
 }
 
-func writeStateFile(projectRoot string, filesChanged int, warningsDigest, notesDigest string, ledger syncLedger) error {
-	return replaceStateFile(projectRoot, syncStateFile{
+func writeStateFileWithAccess(projectRoot string, filesChanged int, warningsDigest, notesDigest string, ledger syncLedger, files projectfs.Access) error {
+	return replaceStateFileWithAccess(projectRoot, syncStateFile{
 		Version:        syncStateVersion,
 		SyncedAt:       time.Now().UTC(),
 		FilesChanged:   filesChanged,
@@ -389,7 +401,7 @@ func writeStateFile(projectRoot string, filesChanged int, warningsDigest, notesD
 		ModelAliases:   ledger.modelAliases,
 		Backups:        ledger.backups,
 		Listed:         ledger.listed,
-	})
+	}, files)
 }
 
 // recordOutputSums merges sums of files written outside a sync, such as

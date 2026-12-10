@@ -78,7 +78,7 @@ func emitAutoMemoryDirectory(sess *emit.Session, dir string, cfg *config.Config,
 		emit.PlanGitExclusion(AutoMemoryGitExclusion(dir))
 	}
 	if !dryRun && !sess.IsCapturing() {
-		if err := emit.ExcludeFromGit(AutoMemoryGitExclusion(dir)); err != nil {
+		if err := emit.ExcludeFromGitWithWriter(AutoMemoryGitExclusion(dir), sess.ProjectFileAccess().Writer); err != nil {
 			return err
 		}
 		// Linked worktrees share native memory until the main checkout redirects it.

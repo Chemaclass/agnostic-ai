@@ -98,7 +98,7 @@ func TestImportMCP_CredentialShapesLeaveServerOut(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			log := captureLog(t)
-			if _, err := writeMCPYAMLs("claude", map[string]any{"gh": tc.server, "good": map[string]any{"command": "y"}}, dir); err != nil {
+			if _, err := (importer{}).writeMCPYAMLs("claude", map[string]any{"gh": tc.server, "good": map[string]any{"command": "y"}}, dir); err != nil {
 				t.Fatal(err)
 			}
 			out := log.String()
@@ -228,7 +228,7 @@ func TestImportMCP_ReviewedCredentialShapesLeaveServerOut(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			log := captureLog(t)
-			if _, err := writeMCPYAMLs("claude", map[string]any{"gh": tc.server}, dir); err != nil {
+			if _, err := (importer{}).writeMCPYAMLs("claude", map[string]any{"gh": tc.server}, dir); err != nil {
 				t.Fatal(err)
 			}
 			out := log.String()
@@ -385,7 +385,7 @@ func TestImportMCP_FinalCredentialShapesLeaveServerOut(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			log := captureLog(t)
-			if _, err := writeMCPYAMLs("claude", map[string]any{"gh": tc.server}, dir); err != nil {
+			if _, err := (importer{}).writeMCPYAMLs("claude", map[string]any{"gh": tc.server}, dir); err != nil {
 				t.Fatal(err)
 			}
 			out := log.String()

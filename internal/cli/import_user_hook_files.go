@@ -145,7 +145,7 @@ func stageUserKiroHook(path, name, stage string, warn io.Writer) error {
 		return skip()
 	}
 	dst := filepath.Join(stage, "hooks")
-	if err := importMkdirAll(dst, 0o755); err != nil {
+	if err := importMkdirAll(dst); err != nil {
 		return fmt.Errorf("create %s: %w", dst, err)
 	}
 	return writeHookSpecFile(dst, name, hook.Meta)
