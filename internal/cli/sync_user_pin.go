@@ -137,7 +137,7 @@ func (p *userPlan) syncPermissions() []string {
 			return nil
 		}
 		var modes []string
-		for _, mode := range userPermissionSettings(target, f, p.bundle.Settings) {
+		for _, mode := range userPermissionSettings(target, f, p.bundle.Settings, adapters.DiscardNotes) {
 			modes = append(modes, fmt.Sprint(mode.value))
 		}
 		return modes
@@ -148,7 +148,7 @@ func (p *userPlan) syncPermissions() []string {
 			if !userTargets[target].settings.permissionLists {
 				return nil
 			}
-			rules, err := userPermissionRules(target, p.bundle.Settings, "silent")
+			rules, err := userPermissionRules(target, p.bundle.Settings, "silent", adapters.DiscardNotes)
 			if err != nil {
 				return nil
 			}

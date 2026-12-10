@@ -84,7 +84,7 @@ func manualOnlyKeeper(target string) manualOnlyPlace {
 			if rulesFileSkillTargets[name] || !slices.Contains(registry[name].Capabilities(), spec.KindSkill) {
 				continue
 			}
-			md, err := RenderSkillMarkdown(name, manual, false)
+			md, err := RenderSkillMarkdown(name, manual, false, DiscardNotes)
 			if err != nil {
 				continue
 			}

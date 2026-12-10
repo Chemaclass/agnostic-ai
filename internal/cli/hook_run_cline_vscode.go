@@ -15,7 +15,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-func runClineVSCodeTaskStart(cfg *config.Config, source spec.Entry, hooks []spec.Entry, root string, in hookrun.Input, show func(hookTargetRun)) ([]hookTargetRun, error) {
+func runClineVSCodeTaskStart(collector *adapters.Notes, cfg *config.Config, source spec.Entry, hooks []spec.Entry, root string, in hookrun.Input, show func(hookTargetRun)) ([]hookTargetRun, error) {
 	hook, reason := source.NativeHook("cline")
 	hook = adapters.TargetHook("cline", hook)
 	event, _ := hook.Meta["event"].(string)
@@ -57,7 +57,7 @@ func runClineVSCodeTaskStart(cfg *config.Config, source spec.Entry, hooks []spec
 		run.Reason = "Cline VS Code discovers only an executable regular TaskStart file on this platform"
 		return finish()
 	}
-	handlers, err := adapters.HookHandlers(cfg, "cline", hook)
+	handlers, err := adapters.HookHandlers(collector, cfg, "cline", hook)
 	if err != nil {
 		return nil, fmt.Errorf("cline vscode TaskStart: %w", err)
 	}

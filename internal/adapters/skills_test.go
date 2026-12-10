@@ -41,7 +41,7 @@ func TestSkillRenderers_MatchProjectMetadataAndReportDroppedFields(t *testing.T)
 				t.Fatal(err)
 			}
 			got := string(data)
-			rendered, err := RenderSkillMarkdown(tc.target, skill, false)
+			rendered, err := RenderSkillMarkdown(tc.target, skill, false, DiscardNotes)
 			if err != nil {
 				t.Fatal(err)
 			}

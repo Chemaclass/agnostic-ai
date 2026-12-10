@@ -31,7 +31,7 @@ func lintGeminiHookVariables(cfg *config.Config, targets []string, b spec.Bundle
 	}
 	var out []lintFinding
 	for _, hook := range b.For("gemini").Hooks {
-		handlers, err := adapters.HookHandlers(cfg, "gemini", hook)
+		handlers, err := adapters.HookHandlers(adapters.DiscardNotes, cfg, "gemini", hook)
 		if err != nil {
 			continue
 		}
