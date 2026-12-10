@@ -17,16 +17,16 @@ import (
 // the translated rules shipped in its place (#976).
 func TestEmit_SettingsCustomPermissionWrongShapeNotes(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 	entries := []spec.Entry{{Kind: spec.KindSettings, Name: "base", Meta: map[string]any{
 		"permissions": map[string]any{"deny": []any{"Bash(rm:*)"}},
 		// OpenCode's own key takes a map of tool name to rule.
 		"x-opencode": map[string]any{"permission": []any{"bash"}},
 	}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	note := buf.String()
 	for _, want := range []string{"x-opencode.permission", "opencode", "an object"} {
 		if !strings.Contains(note, want) {

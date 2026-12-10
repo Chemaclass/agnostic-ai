@@ -2,6 +2,7 @@ package claude
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"strings"
 	"testing"
@@ -41,7 +42,7 @@ func TestEmit_CommandHooksSetTheTargetInSettingsEnv(t *testing.T) {
 		{Kind: spec.KindHook, Name: "exec", Meta: map[string]any{"event": "PreToolUse", "command": "node", "args": []any{"guard.js"}}},
 	}
 	cfg := &config.Config{Outputs: map[string]config.Output{"claude": {Settings: &config.ClaudeSettings{Env: map[string]string{"FOO": "bar"}}}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	doc := readClaudeTargetDoc(t)
@@ -58,7 +59,7 @@ func TestEmit_ConfigEnvCanPinTheTargetVariable(t *testing.T) {
 	testutil.TempCwd(t)
 	entries := []spec.Entry{{Kind: spec.KindHook, Name: "shell", Meta: map[string]any{"event": "PreToolUse", "command": "guard.sh"}}}
 	cfg := &config.Config{Outputs: map[string]config.Output{"claude": {Settings: &config.ClaudeSettings{Env: map[string]string{emit.HookTargetEnv: "mine"}}}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := readClaudeTargetDoc(t).Env[emit.HookTargetEnv]; got != "mine" {
@@ -76,7 +77,7 @@ func TestEmit_DropsTheTargetVariableWithTheLastCommandHook(t *testing.T) {
 		t.Fatal(err)
 	}
 	entries := []spec.Entry{{Kind: spec.KindHook, Name: "http", Meta: map[string]any{"event": "Stop", "type": "http", "url": "https://example.test/stop"}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if env := readClaudeTargetDoc(t).Env; env != nil {
@@ -87,7 +88,7 @@ func TestEmit_DropsTheTargetVariableWithTheLastCommandHook(t *testing.T) {
 func TestEmit_ConfigPinnedTargetSurvivesWithoutCommandHooks(t *testing.T) {
 	testutil.TempCwd(t)
 	cfg := &config.Config{Outputs: map[string]config.Output{"claude": {Settings: &config.ClaudeSettings{Env: map[string]string{emit.HookTargetEnv: "claude", "OTHER": "1"}}}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if env := readClaudeTargetDoc(t).Env; env[emit.HookTargetEnv] != "claude" || env["OTHER"] != "1" {
@@ -104,7 +105,7 @@ func TestEmit_TargetEnvKeepsTheUsersKeyOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	entries := []spec.Entry{{Kind: spec.KindHook, Name: "stop", Meta: map[string]any{"event": "Stop", "command": "done.sh"}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(".claude/settings.json")

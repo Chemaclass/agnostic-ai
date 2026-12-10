@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,7 +31,7 @@ func TestEmit_WritesWholeServerWildcardForDoubleUnderscoreServer(t *testing.T) {
 			Meta: map[string]any{"permissions": map[string]any{"allow": []any{"mcp:reports__v2", "mcp:github"}}},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries).For("claude"), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries).For("claude"), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	agent, err := os.ReadFile(filepath.Join(dir, ".claude", "agents", "rep.md"))

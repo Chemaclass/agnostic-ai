@@ -1,6 +1,7 @@
 package opencode
 
 import (
+	"io"
 	"slices"
 	"testing"
 
@@ -20,7 +21,7 @@ func TestHandoffGrantFormat_KeepsUserAndEditedGrants(t *testing.T) {
 			"/unrelated/**": "allow",
 		}},
 	}`)
-	sess := emit.NewSession()
+	sess := emit.NewSession(emit.NewNotes(io.Discard))
 	sess.SetPriorLedger(emit.PriorLedgerFuncs{Keys: func(string) []emit.MergedKey {
 		return []emit.MergedKey{
 			{Path: []string{"permission", "external_directory", "/unchanged/.agnostic-ai/local/handoffs/**"}},

@@ -1,6 +1,7 @@
 package kilo
 
 import (
+	"io"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -36,7 +37,7 @@ func TestEmit_Conformance(t *testing.T) {
 // gitignore syntax, so its header is a comment on line 1.
 func TestEmit_MarkdownSurfacesStartWithFrontmatter(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle(), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 

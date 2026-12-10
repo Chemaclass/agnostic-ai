@@ -2,6 +2,7 @@ package opencode
 
 import (
 	"encoding/json"
+	"io"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -240,7 +241,7 @@ func TestEmit_WritesPermissionIntoProjectConfig(t *testing.T) {
 		"allow": []any{"Read"},
 		"deny":  []any{"Bash(rm:*)"},
 	})}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	doc := projectConfig(t, dir)
@@ -268,7 +269,7 @@ func TestEmit_WritesMCPDenyIntoProjectConfig(t *testing.T) {
 		"allow": []any{"Read"},
 		"deny":  []any{"mcp__github__create_issue"},
 	})}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	perms, ok := projectConfig(t, dir)["permission"].(map[string]any)
@@ -302,19 +303,16 @@ func TestPermissionNote_DoesNotClaimOpenCodeLacksAnMCPKey(t *testing.T) {
 // filed for.
 func TestEmit_NotesRulesWithNoOpenCodeKey(t *testing.T) {
 	testutil.TempCwd(t)
-	t.Cleanup(emit.ResetCoverageNotes)
 	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
+	notes := emit.NewNotes(buf)
 
 	entries := []spec.Entry{settingsEntry("base", map[string]any{
 		"deny": []any{"WebSearch(kittens)"},
 	})}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 
 	note := buf.String()
 	for _, want := range []string{"`permissions`", "opencode", "x-opencode"} {

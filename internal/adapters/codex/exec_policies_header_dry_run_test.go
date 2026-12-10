@@ -1,6 +1,7 @@
 package codex
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -24,7 +25,7 @@ func writeExecPoliciesOverlay(t *testing.T) {
 
 func dryRunExecPolicies(t *testing.T) (string, error) {
 	t.Helper()
-	sess := emit.NewSession()
+	sess := emit.NewSession(emit.NewNotes(io.Discard))
 	sess.StartCapture()
 	err := New().Emit(sess, spec.NewBundle(nil), &config.Config{}, true)
 	for _, f := range sess.StopCapture() {
@@ -46,7 +47,7 @@ func TestEmit_DryRunReadsExecPoliciesHeaderOverlay(t *testing.T) {
 	if err != nil {
 		t.Fatalf("dry run: %v", err)
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), &config.Config{}, false); err != nil {
 		t.Fatalf("sync: %v", err)
 	}
 	written := readFile(t, defaultExecPoliciesFile)
@@ -66,7 +67,7 @@ func TestEmit_DryRunRejectsUnreadableExecPoliciesHeaderOverlay(t *testing.T) {
 	}
 
 	_, dryErr := dryRunExecPolicies(t)
-	syncErr := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{}, false)
+	syncErr := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), &config.Config{}, false)
 	for name, err := range map[string]error{"dry run": dryErr, "sync": syncErr} {
 		if err == nil || !strings.Contains(err.Error(), execPoliciesHeaderOverlayPath) {
 			t.Errorf("%s: want error naming %q, got %v", name, execPoliciesHeaderOverlayPath, err)

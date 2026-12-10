@@ -2,6 +2,7 @@ package codex
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,7 +22,7 @@ func TestEmit_HookCommandCarriesTheTarget(t *testing.T) {
 		{Kind: spec.KindHook, Name: "plain", Meta: map[string]any{"event": "PreToolUse", "command": "guard.sh"}},
 		{Kind: spec.KindHook, Name: "windows", Meta: map[string]any{"event": "Stop", "command": "done.sh", "commandWindows": "done.ps1"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".codex/hooks.json"))
@@ -58,7 +59,7 @@ func TestEmit_ExecFormHookFoldsQuotedArgs(t *testing.T) {
 		{Kind: spec.KindHook, Name: "a", Meta: map[string]any{"event": "PreToolUse", "command": "bash", "args": []any{"guard.sh"}}},
 		{Kind: spec.KindHook, Name: "b", Meta: map[string]any{"event": "PreToolUse", "command": "bash", "args": []any{"audit.sh"}, "commandWindows": "audit.ps1"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".codex/hooks.json"))
@@ -95,7 +96,7 @@ func TestEmit_FoldedArgsRunVerbatimInSh(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	args := []any{"%s|%s|%s", "it's", "a b", "$HOME `x`"}
 	entries := []spec.Entry{{Kind: spec.KindHook, Name: "p", Meta: map[string]any{"event": "Stop", "command": "printf", "args": args}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".codex/hooks.json"))

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -28,10 +29,9 @@ func TestEmit_SkillInvocationPolicy(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := testutil.TempCwd(t)
-			emit.DrainNotes()
-			t.Cleanup(func() { emit.DrainNotes() })
+			notes, _ := adaptertest.NewNotes()
 			skill := spec.Entry{Kind: spec.KindSkill, Name: "release", Scope: "services/api", Body: "Release only when asked.", Meta: tc.meta}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{skill}), &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(notes), spec.NewBundle([]spec.Entry{skill}), &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
 			data, err := os.ReadFile(filepath.Join(dir, "services/api/.opencode/skills/release/SKILL.md"))
@@ -56,7 +56,7 @@ func TestEmit_SkillInvocationPolicy(t *testing.T) {
 					t.Errorf("native alias lost: %#v", metadata)
 				}
 			}
-			for _, note := range emit.DrainNotes() {
+			for _, note := range notes.DrainNotes() {
 				if note.Field == "disable-model-invocation" {
 					t.Errorf("retained policy reported dropped: %#v", note)
 				}

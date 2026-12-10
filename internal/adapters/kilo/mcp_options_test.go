@@ -14,12 +14,8 @@ import (
 
 func TestEmit_MCPUsesOnlyPositiveWholeTimeouts(t *testing.T) {
 	testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
 	var notes strings.Builder
-	previousWarner := emit.Warner()
-	emit.SetWarner(&notes)
-	t.Cleanup(func() { emit.SetWarner(previousWarner) })
+	collector := emit.NewNotes(&notes)
 	b := spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindMCP, Name: "local", Meta: map[string]any{"command": "server", "timeout": 0, "oauth": false}},
 		{Kind: spec.KindMCP, Name: "remote", Meta: map[string]any{"type": "http", "url": "https://example.test/mcp", "timeout": 45000, "oauth": false}},
@@ -30,7 +26,7 @@ func TestEmit_MCPUsesOnlyPositiveWholeTimeouts(t *testing.T) {
 		{Kind: spec.KindMCP, Name: "too-large", Meta: map[string]any{"command": "server", "timeout": int64(9007199254740992)}},
 		{Kind: spec.KindMCP, Name: "default", Meta: map[string]any{"command": "server"}},
 	})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), b, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	var got struct {
@@ -62,7 +58,7 @@ func TestEmit_MCPUsesOnlyPositiveWholeTimeouts(t *testing.T) {
 			t.Errorf("%s OAuth disablement lost: %#v", name, got.Servers[name])
 		}
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	for _, name := range []string{"local", "custom", "negative", "fractional", "too-large"} {
 		if !strings.Contains(notes.String(), "MCP "+name+" timeout") {
 			t.Errorf("note did not identify the invalid timeout on %s: %s", name, &notes)

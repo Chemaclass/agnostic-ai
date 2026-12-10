@@ -1,6 +1,7 @@
 package codex
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -32,7 +33,7 @@ func TestEmit_EnvironmentWritesSetupCleanupAndActions(t *testing.T) {
 			},
 		},
 	}})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".codex", "environments", "environment.toml"))
@@ -87,7 +88,7 @@ func TestEmit_EnvironmentLastSpecWinsAndPathOverrides(t *testing.T) {
 		{Kind: spec.KindEnvironment, Name: "a", Meta: map[string]any{"name": "a", "setup": "make a", "cleanup": "make clean"}},
 		{Kind: spec.KindEnvironment, Name: "b", Meta: map[string]any{"name": "b", "setup": "make b"}},
 	})
-	if err := New().Emit(emit.NewSession(), b, cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, cfg, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, "env", "local.toml"))
@@ -110,7 +111,7 @@ func TestEmit_EnvironmentWithoutScriptsOrActionsWritesNoFile(t *testing.T) {
 	b := spec.NewBundle([]spec.Entry{{
 		Kind: spec.KindEnvironment, Name: "cloud", Meta: map[string]any{"name": "cloud", "install": "npm ci"},
 	}})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".codex", "environments")); !os.IsNotExist(err) {
@@ -161,7 +162,7 @@ func TestEmit_EnvironmentActionRunsFromCwd(t *testing.T) {
 			map[string]any{"name": "Seed", "command": "npm ci\nnpm run seed", "cwd": "api"},
 		}},
 	}})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".codex", "environments", "environment.toml"))

@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,7 +15,7 @@ import (
 
 func emitSettingsWith(t *testing.T, cfg *config.Config, entries ...spec.Entry) {
 	t.Helper()
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 }

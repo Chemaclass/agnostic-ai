@@ -2,6 +2,7 @@ package opencode
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"slices"
 	"testing"
@@ -35,7 +36,7 @@ func TestEmit_ListsTheMemoryIndexesAndKeepsUserInstructions(t *testing.T) {
 	cfg := &config.Config{Builtins: []string{"memory"}}
 
 	for range 2 {
-		if err := New().Emit(emit.NewSession(), spec.Bundle{}, cfg, false); err != nil {
+		if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.Bundle{}, cfg, false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -48,7 +49,7 @@ func TestEmit_ListsTheMemoryIndexesAndKeepsUserInstructions(t *testing.T) {
 func TestEmit_NoMemoryInstructionsWithoutTheBuiltin(t *testing.T) {
 	testutil.TempCwd(t)
 
-	if err := New().Emit(emit.NewSession(), spec.Bundle{}, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.Bundle{}, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat("opencode.json"); !os.IsNotExist(err) {
@@ -60,7 +61,7 @@ func TestEmit_KeepsSettingsInstructionsBesideTheMemoryIndexes(t *testing.T) {
 	testutil.TempCwd(t)
 	settings := spec.Entry{Kind: spec.KindSettings, Name: "s", Meta: map[string]any{"x-opencode": map[string]any{"instructions": []any{"docs/custom.md"}}}}
 
-	if err := New().Emit(emit.NewSession(), spec.Bundle{Settings: []spec.Entry{settings}}, &config.Config{Builtins: []string{"memory"}}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.Bundle{Settings: []spec.Entry{settings}}, &config.Config{Builtins: []string{"memory"}}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readInstructions(t)

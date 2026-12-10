@@ -1,6 +1,7 @@
 package codex
 
 import (
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -28,7 +29,7 @@ func TestEmit_AgentPreservesFeatureAndSkillSettings(t *testing.T) {
 			"future_strings": map[string]any{"beta": "two", "alpha": "one"},
 		},
 	}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, ".codex", "agents", "limited.toml")

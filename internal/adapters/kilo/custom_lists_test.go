@@ -1,6 +1,7 @@
 package kilo
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -49,7 +50,7 @@ func TestEmit_XKiloListsMergeWithKeptAndGeneratedEntries(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			sess := emit.NewSession()
+			sess := emit.NewSession(emit.NewNotes(io.Discard))
 			if tc.inlined {
 				sess.SetInlinedRules([]spec.Entry{{Kind: spec.KindRule, Name: "r1"}})
 			}

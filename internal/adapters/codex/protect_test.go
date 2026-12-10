@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -32,7 +33,7 @@ func protectSettings(groups ...map[string]any) []spec.Entry {
 func emitProtect(t *testing.T, entries []spec.Entry) string {
 	t.Helper()
 	dir := testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	return dir
@@ -253,7 +254,7 @@ func TestProtectHook_CommandFindsTheScriptBelowTheGitRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	testutil.Chdir(t, root)
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(protectSettings(map[string]any{"paths": []any{"composer.lock"}})), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(protectSettings(map[string]any{"paths": []any{"composer.lock"}})), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	command := protectHook().Meta["command"].(string)

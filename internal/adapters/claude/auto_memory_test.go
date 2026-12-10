@@ -2,6 +2,7 @@ package claude
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -36,7 +37,7 @@ func TestEmit_PointsAutoMemoryAtThePersonalStore(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{Builtins: []string{"memory"}}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), &config.Config{Builtins: []string{"memory"}}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -49,7 +50,7 @@ func TestEmit_PointsAutoMemoryAtThePersonalStore(t *testing.T) {
 func TestEmit_LeavesAutoMemoryAloneWithoutTheMemoryBuiltin(t *testing.T) {
 	testutil.TempCwd(t)
 
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -67,7 +68,7 @@ func TestEmit_KeepsTheUsersOwnAutoMemoryDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{Builtins: []string{"memory"}}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), &config.Config{Builtins: []string{"memory"}}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -85,7 +86,7 @@ func TestEmit_ExcludesLocalSettingsFromGit(t *testing.T) {
 		t.Skipf("git init: %v %s", err, out)
 	}
 
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{Builtins: []string{"memory"}}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), &config.Config{Builtins: []string{"memory"}}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -152,7 +153,7 @@ func TestAutoMemoryLoadsPersonalIndex_FollowsWhatClaudeCodeReads(t *testing.T) {
 				writeClaudeSettings(t, path, body)
 			}
 
-			got, err := AutoMemoryLoadsPersonalIndex(emit.NewSession(), &config.Config{Builtins: []string{"memory"}})
+			got, err := AutoMemoryLoadsPersonalIndex(emit.NewSession(emit.NewNotes(io.Discard)), &config.Config{Builtins: []string{"memory"}})
 			if err != nil || got != c.want {
 				t.Errorf("got %v, %v; want %v", got, err, c.want)
 			}
@@ -168,7 +169,7 @@ func TestAutoMemoryLoadsPersonalIndex_ReadsTheUserSettingsUnderHome(t *testing.T
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	writeClaudeSettings(t, filepath.Join(home, ".claude", "settings.json"), `{"autoMemoryEnabled": false}`)
 
-	if got, err := AutoMemoryLoadsPersonalIndex(emit.NewSession(), &config.Config{Builtins: []string{"memory"}}); err != nil || got {
+	if got, err := AutoMemoryLoadsPersonalIndex(emit.NewSession(emit.NewNotes(io.Discard)), &config.Config{Builtins: []string{"memory"}}); err != nil || got {
 		t.Errorf("got %v, %v; want auto memory off", got, err)
 	}
 }
@@ -176,11 +177,11 @@ func TestAutoMemoryLoadsPersonalIndex_ReadsTheUserSettingsUnderHome(t *testing.T
 func TestAutoMemoryLoadsPersonalIndex_AfterSyncWritesTheFolder(t *testing.T) {
 	autoMemoryProject(t)
 	cfg := &config.Config{Builtins: []string{"memory"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 
-	if got, err := AutoMemoryLoadsPersonalIndex(emit.NewSession(), cfg); err != nil || !got {
+	if got, err := AutoMemoryLoadsPersonalIndex(emit.NewSession(emit.NewNotes(io.Discard)), cfg); err != nil || !got {
 		t.Errorf("got %v, %v; want the folder sync wrote to count", got, err)
 	}
 }
@@ -197,7 +198,7 @@ func TestAutoMemoryLoadsPersonalIndex_WhenTheUsersFolderIsThePersonalStore(t *te
 	}
 	writeClaudeSettings(t, filepath.Join(".claude", "settings.local.json"), string(value))
 
-	if got, err := AutoMemoryLoadsPersonalIndex(emit.NewSession(), &config.Config{Builtins: []string{"memory"}}); err != nil || !got {
+	if got, err := AutoMemoryLoadsPersonalIndex(emit.NewSession(emit.NewNotes(io.Discard)), &config.Config{Builtins: []string{"memory"}}); err != nil || !got {
 		t.Errorf("got %v, %v; want the personal store to count", got, err)
 	}
 }
@@ -209,7 +210,7 @@ func TestAutoMemoryLoadsPersonalIndex_WhenSyncClaimedAnotherFolder(t *testing.T)
 	path := filepath.Join(".claude", "settings.local.json")
 	writeClaudeSettings(t, path, `{"autoMemoryDirectory": "/old/store"}`)
 
-	if got, err := AutoMemoryLoadsPersonalIndex(sessionClaimingAutoMemoryDirectory(), &config.Config{Builtins: []string{"memory"}}); err != nil || !got {
+	if got, err := AutoMemoryLoadsPersonalIndex(sessionClaimingAutoMemoryDirectory(emit.NewNotes(io.Discard)), &config.Config{Builtins: []string{"memory"}}); err != nil || !got {
 		t.Errorf("got %v, %v; want sync's claim to count", got, err)
 	}
 }
@@ -249,7 +250,7 @@ func TestAutoMemoryLoadsPersonalIndex_InAWorktreeWithTheMainCheckoutsStore(t *te
 	writeClaudeSettings(t, filepath.Join(worktree, ".claude", "settings.local.json"), string(value))
 	testutil.Chdir(t, worktree)
 
-	if got, err := AutoMemoryLoadsPersonalIndex(emit.NewSession(), &config.Config{Builtins: []string{"memory"}}); err != nil || !got {
+	if got, err := AutoMemoryLoadsPersonalIndex(emit.NewSession(emit.NewNotes(io.Discard)), &config.Config{Builtins: []string{"memory"}}); err != nil || !got {
 		t.Errorf("got %v, %v; want the main checkout's store to count", got, err)
 	}
 }
@@ -274,7 +275,7 @@ func TestAutoMemoryLoadsPersonalIndex_InAWorktreeFollowsTheMainCheckoutsSettings
 			writeClaudeSettings(t, filepath.Join(main, ".claude", "settings.local.json"), c.settings)
 			testutil.Chdir(t, worktree)
 
-			if got, err := AutoMemoryLoadsPersonalIndex(emit.NewSession(), &config.Config{Builtins: []string{"memory"}}); err != nil || got != c.want {
+			if got, err := AutoMemoryLoadsPersonalIndex(emit.NewSession(emit.NewNotes(io.Discard)), &config.Config{Builtins: []string{"memory"}}); err != nil || got != c.want {
 				t.Errorf("got %v, %v; want %v", got, err, c.want)
 			}
 		})
@@ -284,7 +285,7 @@ func TestAutoMemoryLoadsPersonalIndex_InAWorktreeFollowsTheMainCheckoutsSettings
 func TestAutoMemoryLoadsPersonalIndex_FalseWithoutTheMemoryBuiltin(t *testing.T) {
 	autoMemoryProject(t)
 
-	if got, err := AutoMemoryLoadsPersonalIndex(emit.NewSession(), &config.Config{}); err != nil || got {
+	if got, err := AutoMemoryLoadsPersonalIndex(emit.NewSession(emit.NewNotes(io.Discard)), &config.Config{}); err != nil || got {
 		t.Errorf("got %v, %v; want false", got, err)
 	}
 }
@@ -292,7 +293,7 @@ func TestAutoMemoryLoadsPersonalIndex_FalseWithoutTheMemoryBuiltin(t *testing.T)
 func TestAutoMemoryLoadsPersonalIndex_UnmanagedMissingSettingsKeepTheImport(t *testing.T) {
 	autoMemoryProject(t)
 	cfg := &config.Config{Builtins: []string{"memory"}, Sync: config.SyncConfig{Unmanaged: []string{".claude/settings.local.json"}}}
-	if got, err := AutoMemoryLoadsPersonalIndex(emit.NewSession(), cfg); err != nil || got {
+	if got, err := AutoMemoryLoadsPersonalIndex(emit.NewSession(emit.NewNotes(io.Discard)), cfg); err != nil || got {
 		t.Errorf("got %v, %v; want missing unmanaged settings to keep the import", got, err)
 	}
 }
@@ -336,7 +337,7 @@ func TestAutoMemoryLoadsPersonalIndex_PermissionsBlockOnlyRepositorySuppliedDire
 					t.Fatalf("git add: %v %s", err, out)
 				}
 			}
-			got, err := AutoMemoryLoadsPersonalIndex(emit.NewSession(), &config.Config{Builtins: []string{"memory"}})
+			got, err := AutoMemoryLoadsPersonalIndex(emit.NewSession(emit.NewNotes(io.Discard)), &config.Config{Builtins: []string{"memory"}})
 			if err != nil || got != c.want {
 				t.Errorf("got %v, %v; want %v", got, err, c.want)
 			}
@@ -380,7 +381,7 @@ func TestAutoMemoryLoadsPersonalIndex_PermissionsFollowGitUnderAnotherRootSpelli
 					t.Fatalf("git add: %v %s", err, out)
 				}
 			}
-			dir, err := New().NativePersonalMemoryDir(emit.NewSession(), &config.Config{Builtins: []string{"memory"}}, root)
+			dir, err := New().NativePersonalMemoryDir(emit.NewSession(emit.NewNotes(io.Discard)), &config.Config{Builtins: []string{"memory"}}, root)
 			if err != nil || (dir != "") == c.tracked {
 				t.Errorf("got %q, %v; want the personal store only for untracked settings", dir, err)
 			}
@@ -431,7 +432,7 @@ func TestAutoMemoryLoadsPersonalIndex_PermissionsBlockLocalSettingsTrackedUnderA
 				t.Fatal(err)
 			}
 			writeClaudeSettings(t, filepath.FromSlash(c.tracked), string(value))
-			if dir, err := New().NativePersonalMemoryDir(emit.NewSession(), &config.Config{Builtins: []string{"memory"}}, wd); err != nil || dir == "" {
+			if dir, err := New().NativePersonalMemoryDir(emit.NewSession(emit.NewNotes(io.Discard)), &config.Config{Builtins: []string{"memory"}}, wd); err != nil || dir == "" {
 				t.Fatalf("untracked: got %q, %v; want the repository's directory trusted", dir, err)
 			}
 			gitquery.Reset()
@@ -441,7 +442,7 @@ func TestAutoMemoryLoadsPersonalIndex_PermissionsBlockLocalSettingsTrackedUnderA
 			if out, err := exec.Command("git", "ls-files", "-z").Output(); err != nil || !strings.Contains(string(out), c.tracked) {
 				t.Fatalf("the index holds %q, want %s (%v)", out, c.tracked, err)
 			}
-			dir, err := New().NativePersonalMemoryDir(emit.NewSession(), &config.Config{Builtins: []string{"memory"}}, wd)
+			dir, err := New().NativePersonalMemoryDir(emit.NewSession(emit.NewNotes(io.Discard)), &config.Config{Builtins: []string{"memory"}}, wd)
 			if err != nil || dir != "" {
 				t.Errorf("got %q, %v; want the repository's directory blocked", dir, err)
 			}
@@ -474,7 +475,7 @@ func TestAutoMemoryLoadsPersonalIndex_PermissionsBlockLocalSettingsUnderTrackedL
 	local := filepath.Join(project, ".claude", "settings.local.json")
 	writeClaudeSettings(t, local, string(value))
 	cfg := &config.Config{Builtins: []string{"memory"}}
-	if dir, err := New().NativePersonalMemoryDir(emit.NewSession(), cfg, project); err != nil || dir == "" {
+	if dir, err := New().NativePersonalMemoryDir(emit.NewSession(emit.NewNotes(io.Discard)), cfg, project); err != nil || dir == "" {
 		t.Fatalf("untracked local settings: got %q, %v; want the repository's directory trusted", dir, err)
 	}
 	blob, err := exec.Command("git", "hash-object", "-w", local).Output()
@@ -487,7 +488,7 @@ func TestAutoMemoryLoadsPersonalIndex_PermissionsBlockLocalSettingsUnderTrackedL
 		t.Fatalf("git update-index: %v %s", err, out)
 	}
 	gitquery.Reset()
-	if dir, err := New().NativePersonalMemoryDir(emit.NewSession(), cfg, project); err != nil || dir != "" {
+	if dir, err := New().NativePersonalMemoryDir(emit.NewSession(emit.NewNotes(io.Discard)), cfg, project); err != nil || dir != "" {
 		t.Errorf("got %q, %v; want the repository's directory blocked", dir, err)
 	}
 }
@@ -512,7 +513,7 @@ func TestAutoMemoryLoadsPersonalIndex_WorktreeBlockFollowsTheDirectorySource(t *
 				}
 			}
 			testutil.Chdir(t, worktree)
-			got, err := AutoMemoryLoadsPersonalIndex(emit.NewSession(), &config.Config{Builtins: []string{"memory"}})
+			got, err := AutoMemoryLoadsPersonalIndex(emit.NewSession(emit.NewNotes(io.Discard)), &config.Config{Builtins: []string{"memory"}})
 			if err != nil || got == tracked {
 				t.Errorf("got %v, %v; want %v", got, err, !tracked)
 			}
@@ -520,8 +521,8 @@ func TestAutoMemoryLoadsPersonalIndex_WorktreeBlockFollowsTheDirectorySource(t *
 	}
 }
 
-func sessionClaimingAutoMemoryDirectory() *emit.Session {
-	sess := emit.NewSession()
+func sessionClaimingAutoMemoryDirectory(notes *emit.Notes) *emit.Session {
+	sess := emit.NewSession(notes)
 	sess.SetPriorLedger(emit.PriorLedgerFuncs{Keys: func(string) []emit.MergedKey {
 		return []emit.MergedKey{{Path: []string{autoMemoryDirectoryKey}}}
 	}})
@@ -534,7 +535,7 @@ func TestEmit_QueuesASeedFromClaudesOwnStoreTheFirstTimeItPointsClaudeAway(t *te
 	testutil.TempCwd(t)
 	emit.TakeMemorySeeds()
 
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{Builtins: []string{"memory"}}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), &config.Config{Builtins: []string{"memory"}}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -553,7 +554,7 @@ func TestEmit_QueuesNoSeedInADryRun(t *testing.T) {
 	testutil.TempCwd(t)
 	emit.TakeMemorySeeds()
 
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{Builtins: []string{"memory"}}, true); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), &config.Config{Builtins: []string{"memory"}}, true); err != nil {
 		t.Fatal(err)
 	}
 
@@ -566,7 +567,7 @@ func TestEmit_QueuesNoSeedOnceSyncOwnsTheKey(t *testing.T) {
 	testutil.TempCwd(t)
 	emit.TakeMemorySeeds()
 
-	if err := New().Emit(sessionClaimingAutoMemoryDirectory(), spec.NewBundle(nil), &config.Config{Builtins: []string{"memory"}}, false); err != nil {
+	if err := New().Emit(sessionClaimingAutoMemoryDirectory(emit.NewNotes(io.Discard)), spec.NewBundle(nil), &config.Config{Builtins: []string{"memory"}}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -593,18 +594,13 @@ func TestEmit_NamesTheFactsClaudeStopsReadingWhenTheBuiltinGoesAway(t *testing.T
 	if err := os.WriteFile(filepath.Join(".claude", "settings.local.json"), []byte(settings), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-
-	if err := New().Emit(sessionClaimingAutoMemoryDirectory(), spec.NewBundle(nil), &config.Config{}, false); err != nil {
-		t.Fatal(err)
-	}
 
 	var log strings.Builder
-	prev := emit.Warner()
-	emit.SetWarner(&log)
-	t.Cleanup(func() { emit.SetWarner(prev) })
-	emit.FlushCoverageNotes()
+	notes := emit.NewNotes(&log)
+	if err := New().Emit(sessionClaimingAutoMemoryDirectory(notes), spec.NewBundle(nil), &config.Config{}, false); err != nil {
+		t.Fatal(err)
+	}
+	notes.FlushCoverageNotes()
 	if !strings.Contains(log.String(), "no longer reads the 2 fact(s) in "+filepath.ToSlash(store)) {
 		t.Errorf("notes:\n%s", log.String())
 	}
@@ -633,7 +629,7 @@ func TestEmit_QueuesNoSeedWhenTheMainWorktreeRedirectsAutoMemory(t *testing.T) {
 	testutil.Chdir(t, linked)
 	emit.TakeMemorySeeds()
 
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{Builtins: []string{"memory"}}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), &config.Config{Builtins: []string{"memory"}}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -651,7 +647,7 @@ func TestEmit_QueuesASeedWhenTheMainWorktreeStillUsesNativeMemory(t *testing.T) 
 	gitIn(t, repo, "worktree", "add", "-q", linked)
 	testutil.Chdir(t, linked)
 	emit.TakeMemorySeeds()
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{Builtins: []string{"memory"}}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), &config.Config{Builtins: []string{"memory"}}, false); err != nil {
 		t.Fatal(err)
 	}
 	native, err := Adapter{}.NativeMemoryDir(".")
@@ -693,7 +689,7 @@ func TestEmit_QueuesNoSeedWhenTheMainWorktreeRedirectsToAHomeRelativeStore(t *te
 			gitIn(t, repo, "worktree", "add", "-q", linked)
 			testutil.Chdir(t, linked)
 			emit.TakeMemorySeeds()
-			if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{Builtins: []string{"memory"}}, false); err != nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), &config.Config{Builtins: []string{"memory"}}, false); err != nil {
 				t.Fatal(err)
 			}
 			if seeds := emit.TakeMemorySeeds(); len(seeds) != 0 {
@@ -712,7 +708,7 @@ func TestAutoMemoryLoadsPersonalIndex_HomeRelativePersonalStoreUsesNativeMemory(
 	t.Setenv("HOME", root)
 	t.Setenv("USERPROFILE", root)
 	writeClaudeSettings(t, filepath.Join(".claude", "settings.local.json"), `{"autoMemoryDirectory":"~/.agnostic-ai/local/memory"}`)
-	if got, err := AutoMemoryLoadsPersonalIndex(emit.NewSession(), &config.Config{Builtins: []string{"memory"}}); err != nil || !got {
+	if got, err := AutoMemoryLoadsPersonalIndex(emit.NewSession(emit.NewNotes(io.Discard)), &config.Config{Builtins: []string{"memory"}}); err != nil || !got {
 		t.Errorf("got %v, %v; want home-relative personal store to use native memory", got, err)
 	}
 }

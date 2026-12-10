@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"io"
 	"os"
 	"strings"
 	"testing"
@@ -17,11 +18,11 @@ func TestEmitAgents_RejectsNamesClaudeCodeSkips(t *testing.T) {
 			dir := testutil.TempCwd(t)
 			agents := []spec.Entry{{Kind: spec.KindAgent, Name: name, Body: "body"}}
 
-			err := New().Emit(emit.NewSession(), spec.NewBundle(agents), &config.Config{}, false)
+			err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(agents), &config.Config{}, false)
 			if err == nil || !strings.Contains(err.Error(), `claude agent "`+name+`": name must `) {
 				t.Fatalf("project emit error = %v", err)
 			}
-			err = New().EmitAgents(emit.NewSession(), agents, dir+"/global/agents", false)
+			err = New().EmitAgents(emit.NewSession(emit.NewNotes(io.Discard)), agents, dir+"/global/agents", false)
 			if err == nil || !strings.Contains(err.Error(), name) {
 				t.Fatalf("user-level emit error = %v", err)
 			}
@@ -35,7 +36,7 @@ func TestEmitAgents_RejectsNamesClaudeCodeSkips(t *testing.T) {
 func TestEmitAgents_AcceptsOrdinaryNames(t *testing.T) {
 	testutil.TempCwd(t)
 	agents := []spec.Entry{{Kind: spec.KindAgent, Name: "code_reviewer-2", Body: "body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(agents), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(agents), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -50,7 +51,7 @@ func agentWithOverride(name, override string) spec.Entry {
 func TestEmitAgents_ValidatesTheFrontmatterNameAfterOverrides(t *testing.T) {
 	testutil.TempCwd(t)
 	fixed := agentWithOverride("-reviewer", "reviewer")
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{fixed}), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{fixed}), &config.Config{}, false); err != nil {
 		t.Fatalf("an override that fixes the name must sync: %v", err)
 	}
 	got, err := os.ReadFile(".claude/agents/-reviewer.md")
@@ -63,7 +64,7 @@ func TestEmitAgents_RejectsAnOverrideThatBreaksTheName(t *testing.T) {
 	testutil.TempCwd(t)
 	ok := spec.Entry{Kind: spec.KindAgent, Name: "fine", Body: "body"}
 	bad := agentWithOverride("reviewer", "team:reviewer")
-	err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{ok, bad}), &config.Config{}, false)
+	err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{ok, bad}), &config.Config{}, false)
 	if err == nil || !strings.Contains(err.Error(), `"team:reviewer"`) {
 		t.Fatalf("error = %v", err)
 	}

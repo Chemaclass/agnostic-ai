@@ -1,6 +1,7 @@
 package codex
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -37,7 +38,7 @@ func TestEmit_PermissionPoliciesTranslateConfigAndPortableLists(t *testing.T) {
         ask: ["Bash(git push:*)"]
 `)
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindSettings, Name: "portable", Meta: map[string]any{"permissions": map[string]any{"allow": []any{"Bash(go test:*)", "Bash(npm run check:*)"}}}}})
-	if err := New().Emit(emit.NewSession(), b, cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(defaultExecPoliciesFile)
@@ -81,7 +82,7 @@ func TestEmit_PermissionPoliciesRejectUnsupportedRuleWithItsSource(t *testing.T)
 			testutil.TempCwd(t)
 			cfg := permissionPolicyConfig(t, "on-unsupported: error\noutputs:\n  codex:\n    exec-policies-from-permissions: true\n")
 			b := spec.NewBundle([]spec.Entry{{Kind: spec.KindSettings, Name: "portable", Path: "settings/security.yaml", Meta: map[string]any{"permissions": map[string]any{"allow": []any{rule}}}}})
-			err := New().Emit(emit.NewSession(), b, cfg, false)
+			err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, cfg, false)
 			if err == nil || !strings.Contains(err.Error(), rule) || !strings.HasPrefix(err.Error(), "settings/security.yaml: ") {
 				t.Errorf("unsupported rule should lead with its source and name the exact rule, got %v", err)
 			}
@@ -126,7 +127,7 @@ func TestEmit_PermissionPoliciesNativeSourcesWin(t *testing.T) {
 				}
 			}
 			cfg := permissionPolicyConfig(t, "outputs:\n  codex:\n    exec-policies-from-permissions: true\n    "+tc.field+"\n  claude:\n    settings:\n      permissions:\n        allow: [\"Bash(git diff:*)\", \"Bash(npm run check)\"]\n")
-			if err := New().Emit(emit.NewSession(), spec.Bundle{}, cfg, false); err != nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.Bundle{}, cfg, false); err != nil {
 				t.Fatal(err)
 			}
 			data, err := os.ReadFile(defaultExecPoliciesFile)
@@ -204,7 +205,7 @@ func TestEmit_PermissionPoliciesCoverageHonorsWarnSilentAndDryRun(t *testing.T) 
 func TestEmit_PermissionPoliciesStayOptIn(t *testing.T) {
 	testutil.TempCwd(t)
 	cfg := permissionPolicyConfig(t, "outputs:\n  claude:\n    settings:\n      permissions:\n        allow: [\"Bash(git diff:*)\"]\n")
-	if err := New().Emit(emit.NewSession(), spec.Bundle{}, cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.Bundle{}, cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(defaultExecPoliciesFile); !os.IsNotExist(err) {
@@ -244,7 +245,7 @@ func TestEmit_PermissionPoliciesEmptyInlineListIsAuthoritativeAfterConfigLoad(t 
 			if policies == nil || len(policies) != 0 {
 				t.Fatalf("loaded explicit empty policies = %#v", policies)
 			}
-			if err := New().Emit(emit.NewSession(), spec.Bundle{}, cfg, false); err != nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.Bundle{}, cfg, false); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := os.Stat(defaultExecPoliciesFile); !os.IsNotExist(err) {

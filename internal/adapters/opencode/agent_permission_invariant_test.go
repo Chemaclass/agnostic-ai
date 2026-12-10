@@ -1,6 +1,7 @@
 package opencode
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -146,7 +147,7 @@ func simEmit(t *testing.T, handWritten string, project map[string]any, mcps, too
 		toolList[i] = tool
 	}
 	entries = append(entries, spec.Entry{Kind: spec.KindAgent, Name: "a", Meta: map[string]any{"description": "d", "tools": toolList}, Body: "x"})
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	return simJSONPermission(t, filepath.Join(dir, "opencode.json")), simAgentPermission(t, filepath.Join(dir, ".opencode/agents/a.md"))

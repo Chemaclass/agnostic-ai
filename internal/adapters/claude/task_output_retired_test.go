@@ -2,6 +2,7 @@ package claude
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,20 +27,16 @@ func TestEmit_DropsRetiredTaskOutputMaxChars(t *testing.T) {
 		t.Fatal(err)
 	}
 	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes := emit.NewNotes(buf)
 
 	n := 128000
 	cfg := &config.Config{Outputs: map[string]config.Output{
 		"claude": {Settings: &config.ClaudeSettings{TaskOutputMaxChars: &n}},
 	}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(nil), cfg, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 
 	raw, err := os.ReadFile(filepath.Join(".claude", "settings.json"))
 	if err != nil {
@@ -69,7 +66,7 @@ func TestEmit_RetiredKeyAloneWritesNoSettingsFile(t *testing.T) {
 	cfg := &config.Config{Outputs: map[string]config.Output{
 		"claude": {Settings: &config.ClaudeSettings{TaskOutputMaxChars: &n}},
 	}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), cfg, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(".claude", "settings.json")); !os.IsNotExist(err) {
@@ -92,7 +89,7 @@ func TestEmit_RetiredKeyWithUnparsableSettingsFails(t *testing.T) {
 	cfg := &config.Config{Outputs: map[string]config.Output{
 		"claude": {Settings: &config.ClaudeSettings{TaskOutputMaxChars: &n}},
 	}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), cfg, false); err == nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), cfg, false); err == nil {
 		t.Error("emit succeeded over an unparsable settings.json")
 	}
 }
@@ -109,16 +106,12 @@ func TestEmit_NotesARetiredKeyInTheOverlay(t *testing.T) {
 		t.Fatal(err)
 	}
 	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes := emit.NewNotes(buf)
 
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(nil), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if !strings.Contains(buf.String(), settingsOverlayPath+" sets taskOutputMaxChars") {
 		t.Errorf("no overlay note:\n%s", buf.String())
 	}

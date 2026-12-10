@@ -1,6 +1,7 @@
 package opencode
 
 import (
+	"io"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -22,7 +23,7 @@ func TestEmit_DenyAndAskComeAfterOverlappingAllows(t *testing.T) {
 		"ask":   []any{"Bash(git:*)"},
 		"deny":  []any{"Bash(git push:*)", "Bash(npm:*)", "Edit(secrets/**)"},
 	})}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw := adaptertest.ReadFile(t, filepath.Join(dir, "opencode.json"))

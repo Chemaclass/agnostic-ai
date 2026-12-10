@@ -1,6 +1,7 @@
 package opencode
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -25,7 +26,7 @@ func TestEmit_Agent_V2TriggersPreserveRestrictions(t *testing.T) {
 				t.Fatal(err)
 			}
 			agent := spec.Entry{Kind: spec.KindAgent, Name: "reviewer", Meta: map[string]any{"tools": []any{"Read", "Bash", "Task"}, "x-opencode": map[string]any{trigger.key: trigger.value}}, Body: "Review."}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{agent}), &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{agent}), &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
 			rules := readNativeAgentRules(t, filepath.Join(dir, ".opencode/agents/reviewer.md"))
@@ -43,7 +44,7 @@ func TestEmit_Agent_V2KeepsNativePermissionOrder(t *testing.T) {
 	agent := spec.Entry{Kind: spec.KindAgent, Name: "reviewer", Meta: map[string]any{"tools": []any{"Read"}, "x-opencode": map[string]any{"disabled": false, "permission": map[string]any{"read": map[string]any{"secrets/public/*": "allow", "secrets/*": "deny"}}, "permissions": []any{
 		map[string]any{"action": "read", "resource": "secrets/*", "effect": "ask"}, map[string]any{"action": "read", "resource": "secrets/public/*", "effect": "deny"},
 	}}}, NestedKeys: map[string][]string{"x-opencode\x00permission": {"read"}, "x-opencode\x00permission\x00read": {"secrets/public/*", "secrets/*"}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{agent}), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{agent}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	rules := readNativeAgentRules(t, filepath.Join(dir, ".opencode/agents/reviewer.md"))
@@ -97,7 +98,7 @@ func TestEmit_Agent_V2NativeOverridesKeepScalarAndAliases(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := testutil.TempCwd(t)
 			agent := spec.Entry{Kind: spec.KindAgent, Name: "reviewer", Meta: map[string]any{"tools": []any{"Read"}, "x-opencode": map[string]any{"disabled": false, "permission": tc.permission}}}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{agent}), &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{agent}), &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
 			rules := readNativeAgentRules(t, filepath.Join(dir, ".opencode/agents/reviewer.md"))
@@ -137,7 +138,7 @@ func TestEmit_Agent_V2MovesTemperatureIntoRequestBody(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := testutil.TempCwd(t)
 			agent := spec.Entry{Kind: spec.KindAgent, Name: "reviewer", Meta: tc.meta, Body: "Review."}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{agent}), &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{agent}), &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
 			meta, data := readAgentMeta(t, filepath.Join(dir, ".opencode/agents/reviewer.md"))
@@ -154,7 +155,7 @@ func TestEmit_Agent_V2MovesTemperatureIntoRequestBody(t *testing.T) {
 func TestEmit_Agent_V2RejectsNonObjectRequestWithTemperature(t *testing.T) {
 	testutil.TempCwd(t)
 	agent := spec.Entry{Kind: spec.KindAgent, Name: "reviewer", Meta: map[string]any{"temperature": 0.2, "x-opencode": map[string]any{"request": "fast"}}, Body: "Review."}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{agent}), &config.Config{}, false); err == nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{agent}), &config.Config{}, false); err == nil {
 		t.Error("want an error for a request that is not an object")
 	}
 }
@@ -162,7 +163,7 @@ func TestEmit_Agent_V2RejectsNonObjectRequestWithTemperature(t *testing.T) {
 func TestEmit_Agent_V1KeepsTopLevelTemperature(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	agent := spec.Entry{Kind: spec.KindAgent, Name: "reviewer", Meta: map[string]any{"temperature": 0.4, "tools": []any{"Read"}}, Body: "Review."}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{agent}), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{agent}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	meta, data := readAgentMeta(t, filepath.Join(dir, ".opencode/agents/reviewer.md"))

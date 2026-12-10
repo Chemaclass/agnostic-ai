@@ -2,6 +2,7 @@ package claude
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"reflect"
 	"testing"
@@ -28,7 +29,7 @@ func TestEmit_MCPReenablePreservesManualRejections(t *testing.T) {
 		for i := range entries {
 			entries[i].Meta["disabled"] = disable
 		}
-		if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+		if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 			t.Fatal(err)
 		}
 		raw, err := os.ReadFile(".claude/settings.json")
@@ -56,7 +57,7 @@ func TestEmit_MCPDisableRefusesUnmanagedPolicyAndCustomMCPFile(t *testing.T) {
 	for _, scenario := range []string{"settings", "state", "custom", "corrupt"} {
 		t.Run(scenario, func(t *testing.T) {
 			testutil.TempCwd(t)
-			sess := emit.NewSession()
+			sess := emit.NewSession(emit.NewNotes(io.Discard))
 			cfg := &config.Config{}
 			switch scenario {
 			case "settings":

@@ -1,6 +1,7 @@
 package kilo
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,7 +23,7 @@ func TestEmit_SkillsDirOutsideScannedTrees_ListsSkillsPaths(t *testing.T) {
 
 	cfg := &config.Config{Outputs: map[string]config.Output{"kilo": {SkillsDir: "docs/team-skills"}}}
 	entries := []spec.Entry{{Kind: spec.KindSkill, Name: "demo", Body: "skill body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "docs/team-skills/demo/SKILL.md")); err != nil {
@@ -45,7 +46,7 @@ func TestEmit_SkillsDirInsideScannedTrees_NoSkillsKey(t *testing.T) {
 
 			cfg := &config.Config{Outputs: map[string]config.Output{"kilo": {SkillsDir: skillsDir}}}
 			entries := []spec.Entry{{Kind: spec.KindSkill, Name: "demo", Body: "skill body"}}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 				t.Fatal(err)
 			}
 			data, err := os.ReadFile(filepath.Join(dir, "kilo.jsonc"))
@@ -77,7 +78,7 @@ func TestEmit_SkillsPaths_PreservesUserEntries(t *testing.T) {
 	}
 	cfg := &config.Config{Outputs: map[string]config.Output{"kilo": {SkillsDir: "docs/team-skills"}}}
 	entries := []spec.Entry{{Kind: spec.KindSkill, Name: "demo", Body: "skill body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, "kilo.jsonc"))
@@ -95,7 +96,7 @@ func TestEmit_SkillsPaths_IdempotentAcrossSyncs(t *testing.T) {
 	cfg := &config.Config{Outputs: map[string]config.Output{"kilo": {SkillsDir: "docs/team-skills"}}}
 	entries := []spec.Entry{{Kind: spec.KindSkill, Name: "demo", Body: "skill body"}}
 	for range 2 {
-		if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+		if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -112,7 +113,7 @@ func TestEmit_SkillsDirOverrideWithoutSkills_NoSkillsKey(t *testing.T) {
 
 	cfg := &config.Config{Outputs: map[string]config.Output{"kilo": {SkillsDir: "docs/team-skills"}}}
 	entries := []spec.Entry{{Kind: spec.KindRule, Name: "r1", Body: "rule body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(adaptertest.ReadFile(t, filepath.Join(dir, "kilo.jsonc")), `"skills"`) {

@@ -1,6 +1,7 @@
 package opencode
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -50,7 +51,7 @@ func TestEmit_AgentPreservesNativePermissionOrder(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := New().Emit(emit.NewSession(), bundle, cfg, false); err != nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), bundle, cfg, false); err != nil {
 				t.Fatal(err)
 			}
 			output := filepath.Join(dir, ".opencode/agents/reviewer.md")

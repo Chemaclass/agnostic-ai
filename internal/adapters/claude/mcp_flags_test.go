@@ -2,6 +2,7 @@ package claude
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"testing"
 
@@ -17,7 +18,7 @@ func TestEmit_MCP_PreservesBooleanFlags(t *testing.T) {
 		{Kind: spec.KindMCP, Name: "loaded", Meta: map[string]any{"command": "example-server", "alwaysLoad": true, "bareElicitationCapability": false}},
 		{Kind: spec.KindMCP, Name: "deferred", Meta: map[string]any{"type": "http", "url": "https://example.invalid/mcp", "alwaysLoad": false, "bareElicitationCapability": true}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(".mcp.json")

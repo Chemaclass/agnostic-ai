@@ -22,16 +22,13 @@ func TestEmit_NotesCursorRunsExecFormHooksWithoutArgs(t *testing.T) {
 	} {
 		testutil.TempCwd(t)
 		warnings := &strings.Builder{}
-		prev := emit.Warner()
-		emit.SetWarner(warnings)
-		emit.ResetCoverageNotes()
+		notes := emit.NewNotes(warnings)
 		entries := []spec.Entry{
 			{Kind: spec.KindHook, Name: "a", Meta: map[string]any{"event": "PreToolUse", "command": "node", "args": []any{"a.js"}}},
 			{Kind: spec.KindHook, Name: "b", Meta: map[string]any{"event": "Stop", "command": "node", "args": []any{"b.js"}}},
 		}
-		err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{Targets: tc.targets}, false)
-		emit.FlushCoverageNotes()
-		emit.SetWarner(prev)
+		err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{Targets: tc.targets}, false)
+		notes.FlushCoverageNotes()
 		if err != nil {
 			t.Fatal(err)
 		}

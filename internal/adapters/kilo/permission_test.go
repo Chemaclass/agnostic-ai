@@ -1,6 +1,7 @@
 package kilo
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -97,7 +98,7 @@ func (c agentCase) write(t *testing.T) spec.Bundle {
 func emitCase(t *testing.T, c agentCase) (jsonc, md string) {
 	t.Helper()
 	testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), c.write(t), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), c.write(t), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, _ := os.ReadFile("kilo.jsonc")
@@ -126,7 +127,7 @@ func TestAgent_DryRunAndCheckSeeHandWrittenRules(t *testing.T) {
 
 	testutil.TempCwd(t)
 	bundle := c.write(t)
-	sess := emit.NewSession()
+	sess := emit.NewSession(emit.NewNotes(io.Discard))
 	sess.StartCapture()
 	if err := New().Emit(sess, bundle, &config.Config{}, false); err != nil {
 		t.Fatal(err)
@@ -144,7 +145,7 @@ func TestAgent_DryRunAndCheckSeeHandWrittenRules(t *testing.T) {
 	testutil.TempCwd(t)
 	bundle = c.write(t)
 	agentPath := filepath.Join(".kilo", "agents", "a.md")
-	sess = emit.NewSession()
+	sess = emit.NewSession(emit.NewNotes(io.Discard))
 	sess.WatchPlannedFile(agentPath)
 	if err := New().Emit(sess, bundle, &config.Config{}, true); err != nil {
 		t.Fatal(err)
