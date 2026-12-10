@@ -355,6 +355,9 @@ type Conversation struct {
 	file string
 	// rollout is a Codex thread's rollout, which holds its turn contexts.
 	rollout string
+	// threadsBelow are the rollouts of a Codex thread's subagent threads,
+	// every level of its spawn chain.
+	threadsBelow []tokenSource
 	// indexRan is the model and effort Codex's thread index keeps.
 	indexRan runsOn
 	// renamed is the name the person chose, shown over the tool's title.

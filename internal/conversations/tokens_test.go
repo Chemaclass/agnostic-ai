@@ -415,3 +415,136 @@ func TestFillTokens_GivesNoFigureToACursorChat(t *testing.T) {
 	}
 	wantTokens(t, "the total", view.TokensTodayTotal, TokenCounts{Input: 1, Output: 1})
 }
+
+// codexSpawnThread is a Codex thread in a store with subagents: a row
+// when it has no parent, or when listed is set, and a subagent thread
+// of its parent when it has one.
+type codexSpawnThread struct {
+	id, parent string
+	listed     bool
+	// source replaces the thread_spawn source a subagent thread has.
+	source  string
+	updated time.Time
+	events  []any
+}
+
+func codexSpawnScanner(t *testing.T, threads ...codexSpawnThread) *Scanner {
+	t.Helper()
+	var users, workers []json.RawMessage
+	sqlite := func(_ context.Context, path, query string) ([]json.RawMessage, error) {
+		switch {
+		case filepath.Base(path) != "state_5.sqlite":
+		case strings.Contains(query, "thread_source = 'subagent'"):
+			return workers, nil
+		case strings.Contains(query, "thread_source = 'user'"):
+			return users, nil
+		}
+		return nil, errNoSQLite
+	}
+	scanner, stores := tokenScanner(t, sqlite)
+	write(t, filepath.Join(stores.CodexDir, "state_5.sqlite"), "")
+	for _, thread := range threads {
+		rollout := filepath.Join(stores.CodexDir, "sessions", "2026", "12", "08", "rollout-"+thread.id+".jsonl")
+		write(t, rollout, lines(thread.events...))
+		updated := thread.updated
+		if updated.IsZero() {
+			updated = tokenNow.Add(-time.Hour)
+		}
+		if thread.parent == "" || thread.listed {
+			row, _ := json.Marshal(obj{
+				"id": thread.id, "cwd": "/tmp/app", "originator": "codex-tui", "source": "cli", "name": "Parser fix",
+				"created_at_ms": tokenNow.Add(-48 * time.Hour).UnixMilli(), "updated_at_ms": updated.UnixMilli(), "rollout_path": rollout,
+			})
+			users = append(users, row)
+		}
+		if thread.parent != "" {
+			source, _ := json.Marshal(obj{"subagent": obj{"thread_spawn": obj{"parent_thread_id": thread.parent}}})
+			if thread.source != "" {
+				source = []byte(thread.source)
+			}
+			row, _ := json.Marshal(obj{"id": thread.id, "source": string(source), "rollout_path": rollout, "updated_at_ms": updated.UnixMilli()})
+			workers = append(workers, row)
+		}
+	}
+	return scanner
+}
+
+const (
+	tokenChildID      = "66666666-6666-4666-8666-666666666666"
+	tokenGrandchildID = "77777777-7777-4777-8777-777777777777"
+	tokenRestartedID  = "88888888-8888-4888-8888-888888888888"
+	tokenLoneID       = "99999999-9999-4999-8999-999999999999"
+)
+
+func TestCodexTokensToday_AddsEveryThreadBelowInTheSpawnChain(t *testing.T) {
+	scanner := codexSpawnScanner(t,
+		codexSpawnThread{id: tokenCodexID, events: []any{codexTotalLine(beforeMidnight, 1000, 600, 100), codexTotalLine(todayStamp, 1500, 900, 150)}},
+		codexSpawnThread{id: tokenChildID, parent: tokenCodexID, events: []any{codexTotalLine(todayStamp, 100, 0, 10)}},
+		codexSpawnThread{id: tokenGrandchildID, parent: tokenChildID, events: []any{codexTotalLine(beforeMidnight, 50, 0, 5), codexTotalLine(todayStamp, 80, 20, 9)}},
+		codexSpawnThread{id: tokenRestartedID, parent: tokenCodexID, events: []any{codexTotalLine(beforeMidnight, 500, 0, 50), codexTotalLine(todayStamp, 100, 0, 10)}},
+		codexSpawnThread{id: tokenLoneID, events: []any{codexTotalLine(todayStamp, 7, 0, 7)}},
+	)
+
+	view := filledView(t, scanner, ScanOptions{})
+
+	wantTokens(t, "the parent with two levels of subagents", byID(t, view, tokenCodexID).TokensToday, TokenCounts{Input: 310, CacheRead: 320, Output: 64})
+	wantTokens(t, "a thread with no subagents", byID(t, view, tokenLoneID).TokensToday, TokenCounts{Input: 7, Output: 7})
+	wantTokens(t, "the total", view.TokensTodayTotal, TokenCounts{Input: 317, CacheRead: 320, Output: 71})
+}
+
+func TestFillTokens_CountsASubagentThreadListedAsItsOwnRowOnce(t *testing.T) {
+	scanner := codexSpawnScanner(t,
+		codexSpawnThread{id: tokenCodexID, events: []any{codexTotalLine(todayStamp, 1000, 0, 100)}},
+		codexSpawnThread{id: tokenChildID, parent: tokenCodexID, listed: true, events: []any{codexTotalLine(todayStamp, 20, 0, 2)}},
+	)
+
+	for range 2 {
+		view := filledView(t, scanner, ScanOptions{})
+
+		wantTokens(t, "the parent", byID(t, view, tokenCodexID).TokensToday, TokenCounts{Input: 1020, Output: 102})
+		wantTokens(t, "the subagent's own row", byID(t, view, tokenChildID).TokensToday, TokenCounts{Input: 20, Output: 2})
+		wantTokens(t, "the total", view.TokensTodayTotal, TokenCounts{Input: 1020, Output: 102})
+	}
+}
+
+func TestCodexTokensToday_StopsOnACycleInTheParentLinks(t *testing.T) {
+	scanner := codexSpawnScanner(t,
+		codexSpawnThread{id: tokenCodexID, events: []any{codexTotalLine(todayStamp, 1000, 0, 100)}},
+		codexSpawnThread{id: tokenChildID, parent: tokenCodexID, events: []any{codexTotalLine(todayStamp, 20, 0, 2)}},
+		codexSpawnThread{id: tokenGrandchildID, parent: tokenRestartedID, events: []any{codexTotalLine(todayStamp, 300, 0, 30)}},
+		codexSpawnThread{id: tokenRestartedID, parent: tokenGrandchildID, events: []any{codexTotalLine(todayStamp, 400, 0, 40)}},
+	)
+
+	view := filledView(t, scanner, ScanOptions{})
+
+	wantTokens(t, "the parent", byID(t, view, tokenCodexID).TokensToday, TokenCounts{Input: 1020, Output: 102})
+	wantTokens(t, "the total", view.TokensTodayTotal, TokenCounts{Input: 1020, Output: 102})
+}
+
+func TestCodexTokensToday_CountsASubagentThatWorksWhileItsParentIsQuiet(t *testing.T) {
+	yesterday := tokenNow.Add(-24 * time.Hour)
+	scanner := codexSpawnScanner(t,
+		codexSpawnThread{id: tokenCodexID, updated: yesterday, events: []any{codexTotalLine(beforeMidnight, 1000, 0, 100)}},
+		codexSpawnThread{id: tokenChildID, parent: tokenCodexID, events: []any{codexTotalLine(beforeMidnight, 10, 0, 1), codexTotalLine(todayStamp, 30, 0, 3)}},
+	)
+	if err := os.Chtimes(filepath.Join(scanner.Stores.CodexDir, "sessions", "2026", "12", "08", "rollout-"+tokenCodexID+".jsonl"), yesterday, yesterday); err != nil {
+		t.Fatal(err)
+	}
+
+	wantTokens(t, "the quiet parent", rowTokens(t, scanner, tokenCodexID), TokenCounts{Input: 20, Output: 2})
+}
+
+func TestCodexTokensToday_AddsTheLinkedThreadsBesideASubagentWithNoParentLink(t *testing.T) {
+	scanner := codexSpawnScanner(t,
+		codexSpawnThread{id: tokenCodexID, events: []any{codexTotalLine(todayStamp, 1000, 0, 100)}},
+		codexSpawnThread{id: tokenChildID, parent: tokenCodexID, events: []any{codexTotalLine(todayStamp, 20, 0, 2)}},
+		codexSpawnThread{id: tokenGrandchildID, parent: tokenCodexID, source: `{"subagent":"review"}`, events: []any{codexTotalLine(todayStamp, 300, 0, 30)}},
+	)
+
+	view := filledView(t, scanner, ScanOptions{})
+
+	wantTokens(t, "the parent", byID(t, view, tokenCodexID).TokensToday, TokenCounts{Input: 1020, Output: 102})
+	if count := byID(t, view, tokenCodexID).WorkingSubagents; count != nil {
+		t.Errorf("an unrecognized parent link became a known count: %d", *count)
+	}
+}

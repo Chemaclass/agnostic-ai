@@ -467,6 +467,23 @@ At 5 seconds both fixtures stay under 2 ms. At 30 seconds `idle` averages above 
 
 Crossover: the first fill costs the same cold read, about 90 ms, with or without the kept positions, and every later refresh saves 88 to 118 ms against a full read, so the cache pays for itself from the second refresh. A full read on each refresh would add 90 to 120 ms. The first fill reads about 1.9 GB a second, about 0.18 s for the 336 MB a real store wrote on one busy day, under the limit of 1 s per 300 MB. Lines without `"usage"` (Claude Code) or `"token_count"` (Codex) are skipped before they are decoded; a probe on the real store took twice as long without that check.
 
+### Codex subagent threads
+
+Since [#5094](https://github.com/Chemaclass/agnostic-ai/issues/5094) a Codex row adds the rollouts of every subagent thread below it. The `codex` subjects of the same benchmark refresh the 150 quiet Claude Code sessions plus a Codex thread with a 20 MB rollout and 50 subagent threads of 1 MB each, in two levels, all written in the last minute, while one subagent rollout is written to:
+
+- `codex/scan`: `Scan` with no token figures.
+- `codex/status-quo`: `FillTokens` counting the thread's own rollout, as before #5094.
+- `codex/proposed`: `FillTokens` adding the 50 rollouts below it, with read positions kept.
+- `codex/direct`: `codex/proposed` with nothing kept, a full read of all 51 rollouts.
+
+Measured 2026-12-10 on an Apple M4 Pro, `-benchtime 30x -count 6`, other builds running, medians in milliseconds per refresh:
+
+| scan | status-quo | proposed | direct |
+|---:|---:|---:|---:|
+| 0.90 | 0.94 | 1.05 | 32.6 |
+
+The 50 subagent rollouts add 0.11 ms over `status-quo`, one file check each, and a refresh stays 0.15 ms above the scan it follows, under the 2 ms limit. Kept positions save about 31.5 ms against a full read on every refresh, so they pay for themselves from the second refresh.
+
 ## Time a contributor task in a hosted agent
 
 Use a disposable clone of this repository. Start one session in a fresh hosted Linux environment and a second with its prepared environment reused. Give each session its own branch at the same starting commit. Record the provider, environment, tool versions and how you established the cache state. Keep the model, prompt, permissions and test command the same.

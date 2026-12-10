@@ -860,12 +860,13 @@ type codexSpawn struct {
 	Role     string `json:"agent_role"`
 }
 
-// codexWorkingSubagents sets, on each Codex row, how many native
-// subagents under it work, and lists its direct subagents that work as
-// helpers. A subagent works while a process holds its thread and its
-// rollout says a turn runs. It returns the rollouts it read, and the
-// rows that open each working subagent the way a Codex thread opens:
-// one in a terminal switches to the process that holds it.
+// codexWorkingSubagents sets, on each Codex row, the rollouts of the
+// threads below it and how many native subagents under it work, and
+// lists its direct subagents that work as helpers. A subagent works
+// while a process holds its thread and its rollout says a turn runs. It
+// returns the rollouts it read, and the rows that open each working
+// subagent the way a Codex thread opens: one in a terminal switches to
+// the process that holds it.
 func (s *Scanner) codexWorkingSubagents(ctx context.Context, statePath string, conversations []Conversation, editor editorApp) ([]string, []Conversation) {
 	workers, err := queryRows[codexWorker](ctx, s.SQLite, statePath, codexWorkersQuery)
 	if err != nil {
@@ -876,6 +877,7 @@ func (s *Scanner) codexWorkingSubagents(ctx context.Context, statePath string, c
 	byID := map[string]codexWorker{}
 	locks := map[string]string{}
 	var paths []string
+	recognized := true
 	for _, worker := range workers {
 		var source struct {
 			Subagent struct {
@@ -883,7 +885,8 @@ func (s *Scanner) codexWorkingSubagents(ctx context.Context, statePath string, c
 			} `json:"subagent"`
 		}
 		if json.Unmarshal([]byte(worker.Source), &source) != nil || !sessionIDPattern.MatchString(worker.ID) || !sessionIDPattern.MatchString(source.Subagent.Spawn.ParentID) {
-			return nil, nil // An unrecognized relationship must not become a zero count.
+			recognized = false
+			continue
 		}
 		parents[worker.ID] = source.Subagent.Spawn.ParentID
 		spawns[worker.ID] = source.Subagent.Spawn
@@ -896,6 +899,27 @@ func (s *Scanner) codexWorkingSubagents(ctx context.Context, statePath string, c
 		}
 		locks[lock] = worker.ID
 		paths = append(paths, lock)
+	}
+	listedAt := make(map[string]int, len(conversations))
+	for i := range conversations {
+		listedAt[conversations[i].ID] = i
+	}
+	for _, worker := range workers {
+		rollout, valid := s.codexRollout(worker.Rollout)
+		if _, linked := parents[worker.ID]; !linked || !valid {
+			continue
+		}
+		below := tokenSource{codex: true, path: rollout, written: time.UnixMilli(worker.UpdatedAtMs)}
+		seen := map[string]bool{worker.ID: true}
+		for parent := parents[worker.ID]; parent != "" && !seen[parent]; parent = parents[parent] {
+			seen[parent] = true
+			if i, isRow := listedAt[parent]; isRow {
+				conversations[i].threadsBelow = append(conversations[i].threadsBelow, below)
+			}
+		}
+	}
+	if !recognized {
+		return nil, nil // An unrecognized relationship must not become a zero count.
 	}
 	counts := map[string]int{}
 	unknown := map[string]bool{}

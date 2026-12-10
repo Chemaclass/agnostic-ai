@@ -136,13 +136,126 @@ func appendBenchCall(b *testing.B, path string, i int, at time.Time) {
 	}
 }
 
+const (
+	benchCodexSubagents     = 50
+	benchCodexParentBytes   = 20 << 20
+	benchCodexSubagentBytes = 1 << 20
+	benchCodexParentID      = "c0dec0de-0000-4000-8000-000000000000"
+)
+
+// benchCodexTokenStore is benchClaudeStoreApart's quiet Claude Code
+// sessions plus a Codex thread written today with benchCodexSubagents
+// subagent threads, all written in the last minute. It returns the
+// scanner and the subagent rollout a refresh appends to.
+func benchCodexTokenStore(b *testing.B) (*Scanner, string) {
+	b.Helper()
+	scanner, _ := benchClaudeStoreApart(b, 24*time.Hour)
+	now := scanner.Now()
+	dir := filepath.Join(scanner.Stores.CodexDir, "sessions", "2026", "11", "07")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		b.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(scanner.Stores.CodexDir, "state_5.sqlite"), nil, 0o644); err != nil {
+		b.Fatal(err)
+	}
+	recent := now.Add(-30 * time.Second)
+	rollout := func(id string, size int) string {
+		path := filepath.Join(dir, "rollout-"+id+".jsonl")
+		writeBenchRollout(b, path, size, now.Add(-time.Hour))
+		benchModTime(b, path, recent)
+		return path
+	}
+	parent, _ := json.Marshal(map[string]any{
+		"id": benchCodexParentID, "cwd": "/tmp/app", "originator": "codex-tui", "source": "cli", "name": "Parser fix",
+		"created_at_ms": now.Add(-3 * time.Hour).UnixMilli(), "updated_at_ms": recent.UnixMilli(),
+		"rollout_path": rollout(benchCodexParentID, benchCodexParentBytes),
+	})
+	var workers []json.RawMessage
+	var changed string
+	for agent := range benchCodexSubagents {
+		id := fmt.Sprintf("c0dec0de-%04x-4000-8000-000000000000", agent+1)
+		parentID := benchCodexParentID
+		if agent%2 == 1 {
+			parentID = fmt.Sprintf("c0dec0de-%04x-4000-8000-000000000000", agent)
+		}
+		changed = rollout(id, benchCodexSubagentBytes)
+		source, _ := json.Marshal(map[string]any{"subagent": map[string]any{"thread_spawn": map[string]any{"parent_thread_id": parentID}}})
+		row, _ := json.Marshal(map[string]any{"id": id, "source": string(source), "rollout_path": changed, "updated_at_ms": recent.UnixMilli()})
+		workers = append(workers, row)
+	}
+	scanner.SQLite = func(_ context.Context, path, query string) ([]json.RawMessage, error) {
+		switch {
+		case filepath.Base(path) != "state_5.sqlite":
+		case strings.Contains(query, "thread_source = 'subagent'"):
+			return workers, nil
+		case strings.Contains(query, "thread_source = 'user'"):
+			return []json.RawMessage{parent}, nil
+		}
+		return nil, errNoSQLite
+	}
+	return scanner, changed
+}
+
+// writeBenchRollout writes about size bytes of lines shaped like a Codex
+// rollout: a reply, then the thread's running total.
+func writeBenchRollout(b *testing.B, path string, size int, at time.Time) {
+	b.Helper()
+	f, err := os.Create(path)
+	if err != nil {
+		b.Fatal(err)
+	}
+	w := bufio.NewWriter(f)
+	stamp := at.UTC().Format(time.RFC3339Nano)
+	written := 0
+	for call := int64(1); written < size; call++ {
+		for _, line := range []any{
+			map[string]any{"timestamp": stamp, "type": "response_item", "payload": map[string]any{"type": "message", "role": "assistant", "content": []map[string]any{{"type": "output_text", "text": benchToolResult}}}},
+			benchCodexTotal(stamp, call),
+		} {
+			data, _ := json.Marshal(line)
+			_, _ = w.Write(append(data, '\n'))
+			written += len(data) + 1
+		}
+	}
+	if err := w.Flush(); err != nil {
+		b.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		b.Fatal(err)
+	}
+}
+
+func benchCodexTotal(stamp string, call int64) map[string]any {
+	usage := map[string]any{"input_tokens": call * 120000, "cached_input_tokens": call * 110000, "output_tokens": call * 240, "reasoning_output_tokens": 0, "total_tokens": call * 120240}
+	return map[string]any{"timestamp": stamp, "type": "event_msg", "payload": map[string]any{"type": "token_count", "info": map[string]any{"total_token_usage": usage, "last_token_usage": usage}}}
+}
+
+func appendBenchCodexTotal(b *testing.B, path string, i int) {
+	b.Helper()
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		b.Fatal(err)
+	}
+	data, _ := json.Marshal(benchCodexTotal(time.Date(2026, 11, 7, 11, 0, 0, 0, time.UTC).Format(time.RFC3339Nano), int64(1_000_000+i)))
+	if _, err := f.Write(append(data, '\n')); err != nil {
+		b.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		b.Fatal(err)
+	}
+}
+
 // BenchmarkTokensToday times a refresh of the first page while one
 // session is written to, with the first session's quiet subagent files
 // written yesterday (old) or an hour ago (idle). status-quo scans with no
 // token figures; proposed adds FillTokens between full subagent
 // listings; walk adds FillTokens with a full listing, as once a minute;
 // direct adds a full read of today's files; cold is the first
-// FillTokens of a new server, per byte of today's files.
+// FillTokens of a new server, per byte of today's files. The codex
+// subjects refresh a Codex thread with subagent threads below it while
+// one of them is written to: scan with no token figures, status-quo
+// counting the thread's own rollout, proposed adding the threads below,
+// and direct with nothing kept.
 func BenchmarkTokensToday(b *testing.B) {
 	refresh := func(b *testing.B, idle time.Duration, fill func(*Scanner, *View)) {
 		b.Helper()
@@ -181,6 +294,40 @@ func BenchmarkTokensToday(b *testing.B) {
 			})
 		})
 	}
+	codex := func(b *testing.B, fill func(*Scanner, *View)) {
+		b.Helper()
+		scanner, changed := benchCodexTokenStore(b)
+		view := scanner.Scan(context.Background(), ScanOptions{})
+		fill(scanner, &view)
+		for i := 0; b.Loop(); i++ {
+			b.StopTimer()
+			appendBenchCodexTotal(b, changed, i)
+			b.StartTimer()
+			view := scanner.Scan(context.Background(), ScanOptions{})
+			fill(scanner, &view)
+		}
+	}
+	b.Run("codex/scan", func(b *testing.B) {
+		codex(b, func(*Scanner, *View) {})
+	})
+	b.Run("codex/status-quo", func(b *testing.B) {
+		codex(b, func(s *Scanner, view *View) {
+			for ref, source := range view.tokenSources {
+				source.below = nil
+				view.tokenSources[ref] = source
+			}
+			s.FillTokens(view)
+		})
+	})
+	b.Run("codex/proposed", func(b *testing.B) {
+		codex(b, func(s *Scanner, view *View) { s.FillTokens(view) })
+	})
+	b.Run("codex/direct", func(b *testing.B) {
+		codex(b, func(s *Scanner, view *View) {
+			s.tokens = tokenCache{}
+			s.FillTokens(view)
+		})
+	})
 	b.Run("cold", func(b *testing.B) {
 		scanner, _, size := benchTokenStore(b, 24*time.Hour)
 		view := scanner.Scan(context.Background(), ScanOptions{})
