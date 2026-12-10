@@ -117,6 +117,170 @@ test('a new reading updates the session CPU and the footer together', async ({ p
   await expect(page.locator('#companion-version-text')).toBeVisible()
 })
 
+test('Claude Code and Codex rows show the tokens they used today, other rows and search results show none', async ({ page }) => {
+  await openPanel(page, 'tokens-today')
+  const tokens = (title: string) => row(page, title).locator('.meta-tokens')
+  const parts = 'Tokens since midnight: 5,000 new input, 11,200,000 read from cache, 1,100,000 written to cache, 95,000 output.'
+  await expect(tokens('Refactor the search index')).toHaveText(' · 12.4M tokens' + '. ' + parts)
+  await expect(tokens('Refactor the search index')).toHaveAttribute('title', parts)
+  await expect(row(page, 'Refactor the search index')).toHaveAccessibleName(new RegExp('12\\.4M tokens \\. ' + parts.replace(/[.]/g, '\\.')))
+  await expect(tokens('Draft the release notes')).toHaveAttribute('title', /^Tokens since midnight: 42,000 new input/)
+  await expect(tokens('Plan the sync dry run')).toBeVisible()
+  await expect(page.locator('.meta-tokens')).toHaveCount(3)
+  for (const title of ['Fix the login redirect', 'Write the onboarding guide']) {
+    await expect(tokens(title)).toHaveCount(0)
+    const meta = row(page, title).locator('.meta')
+    await expect(meta).not.toHaveClass(/has-parts/)
+    expect(await meta.evaluate(node => node.getBoundingClientRect().height)).toBeLessThan(20)
+  }
+  for (const meta of await page.locator('.row .meta').all()) {
+    expect(await meta.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
+  }
+
+  await page.getByLabel('Search every conversation').fill('Refactor')
+  await expect(page.locator('#summary')).toHaveText('1 conversation matches')
+  await expect(row(page, 'Refactor the search index')).toBeVisible()
+  await expect(page.locator('.meta-tokens')).toHaveCount(0)
+  await expect(page.locator('#tokens-total')).toBeHidden()
+})
+
+test('the total tokens of today stay on their own line beside the CPU total and the File claims button', async ({ page }) => {
+  const parts = 'All Claude Code and Codex sessions since midnight: 47,900 new input, 13,810,000 read from cache, 1,145,000 written to cache, 117,600 output. Other tools record no tokens.'
+  const total = page.locator('#tokens-total')
+  const fitsAboveTheFoot = () => total.evaluate(node => {
+    const foot = document.querySelector('.foot')!.getBoundingClientRect()
+    const box = node.getBoundingClientRect()
+    return node.scrollWidth <= node.clientWidth && box.bottom <= foot.top + 0.5 && box.height < 24
+  })
+
+  await openPanel(page, 'tokens-today')
+  await expect(total).toBeVisible()
+  await expect(total).toHaveText('15.1M tokens today. ' + parts)
+  await expect(total).toHaveAttribute('title', parts)
+  await expect(page.locator('#summary')).toBeEmpty()
+  expect(await fitsAboveTheFoot()).toBe(true)
+
+  await openPanel(page, 'tokens-today-claims')
+  await expect(page.locator('#mailbox-open-claims')).toBeVisible()
+  await expect(page.locator('#summary')).toBeEmpty()
+  await expect(total).toBeVisible()
+  await expect(total).toHaveText('15.1M tokens today. ' + parts)
+  expect(await fitsAboveTheFoot()).toBe(true)
+
+  // A working row with a model, effort, working time, CPU, tokens and a claim. Which parts fit depends on the
+  // fonts, so the checks hold for any outcome; the second half sets the room so the figure must drop, or must fit.
+  const busy = row(page, 'Refactor the search index')
+  await expect(busy.locator('.meta-cpu')).toHaveText(' · CPU 18%')
+  await expect(busy.locator('.meta-time')).toHaveText(' · working 1m')
+  await expect(busy.locator('.meta-tokens')).toHaveAttribute('title', /^Tokens since midnight: 5,000 new input/)
+  await expect(busy).toHaveAccessibleName(/12\.4M tokens \. Tokens since midnight: 5,000 new input/)
+  const chip = busy.locator('.claim-chip')
+  const tokenParts = /^Tokens since midnight: 5,000 new input, 11,200,000 read from cache, 1,100,000 written to cache, 95,000 output\.$/
+  const readableOrDropped = async () => {
+    await expect(chip).toBeVisible()
+    const meta = await busy.locator('.meta').evaluate(node => {
+      const box = (part: Element | null) => part ? part.getBoundingClientRect().toJSON() as DOMRect : undefined
+      const visible = [...node.children].filter(part => !part.classList.contains('is-dropped') && part.getBoundingClientRect().width > 0)
+      const whole = (selector: string) => {
+        const part = node.querySelector(selector) as HTMLElement
+        return part.classList.contains('is-dropped') ? 'dropped' : part.clientWidth >= part.scrollWidth - 1 ? 'whole' : 'cut'
+      }
+      return {
+        meta: box(node)!, chip: box(node.querySelector('.claim-chip'))!, height: node.getBoundingClientRect().height,
+        visible: visible.map(part => ({ width: part.getBoundingClientRect().width, text: part.classList.contains('meta-tokens') ? part.firstChild!.textContent! : part.textContent!, kind: part.className })),
+        tokens: whole('.meta-tokens'), effort: whole('.meta-effort'), title: node.getAttribute('title'),
+      }
+    })
+    expect(meta.chip.left).toBeGreaterThanOrEqual(meta.meta.left - 0.5)
+    expect(meta.chip.right).toBeLessThanOrEqual(meta.meta.right + 0.5)
+    expect(meta.height).toBeLessThan(20)
+    for (const part of meta.visible) expect(part.width, part.text).toBeGreaterThanOrEqual(16)
+    expect(meta.visible.map(part => part.text).join('')).not.toMatch(/·\s*·/)
+    expect(meta.visible.map(part => part.kind)).toEqual(expect.arrayContaining(['meta-tool', 'meta-time', 'meta-cpu']))
+    expect(meta.tokens).not.toBe('cut')
+    expect(meta.effort).not.toBe('cut')
+    if (meta.tokens === 'dropped') expect(meta.title).toMatch(tokenParts)
+    else expect(meta.title).toBeNull()
+    return meta.tokens
+  }
+  await readableOrDropped()
+  await expect(row(page, 'Draft the release notes').locator('.meta')).not.toHaveAttribute('title')
+  for (const meta of await page.locator('.row .meta').all()) {
+    expect(await meta.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
+  }
+
+  // The room the parts that never give way take, measured in this browser's fonts.
+  const { fixed, figure } = await busy.locator('.meta').evaluate(node => {
+    const width = (selector: string) => (node.querySelector(selector) as HTMLElement).getBoundingClientRect().width
+    const chipBox = node.querySelector('.claim-chip')!
+    return {
+      fixed: width('.meta-tool') + width('.meta-time') + width('.meta-cpu') + chipBox.getBoundingClientRect().width + parseFloat(getComputedStyle(chipBox).marginLeft),
+      figure: (node.querySelector('.meta-tokens') as HTMLElement).scrollWidth,
+    }
+  })
+  const roomFor = async (width: number) => {
+    await busy.locator('.meta').evaluate((node, px) => { (node as HTMLElement).style.width = `${px}px` }, width)
+    await page.evaluate(() => window.dispatchEvent(new Event('resize')))
+  }
+  await roomFor(fixed + figure / 2)
+  expect(await readableOrDropped()).toBe('dropped')
+  await roomFor(fixed + figure + 2)
+  expect(await readableOrDropped()).toBe('whole')
+  await roomFor(fixed + figure / 2)
+  expect(await readableOrDropped()).toBe('dropped')
+  await chip.click()
+  await expect(page.locator('#mailbox-claims')).toBeVisible()
+
+  // The widest figure the count gives still fits on one line.
+  await total.evaluate(node => { node.firstChild!.textContent = '1,234.5M tokens today' })
+  expect(await fitsAboveTheFoot()).toBe(true)
+
+  await openPanel(page, 'mixed')
+  await expect(page.locator('.row').first()).toBeVisible()
+  await expect(total).toBeHidden()
+  await expect(page.locator('.meta-tokens')).toHaveCount(0)
+})
+
+test('a new reading updates the tokens of a row and the total', async ({ page }) => {
+  await openPanel(page, 'tokens-today')
+  const tokens = row(page, 'Plan the sync dry run').locator('.meta-tokens')
+  const total = page.locator('#tokens-total')
+  await expect(tokens).toContainText(' · 360K tokens')
+  await expect(total).toContainText('15.1M tokens today')
+
+  const reading = { tokensToday: { input: 900, cacheRead: 2_310_000, cacheWrite: 45_000, output: 4_100 }, extra: 2_000_000 }
+  await page.route('**/api/inbox', async (route) => {
+    const response = await route.fetch()
+    const body = await response.json()
+    const view: ConversationsView = body.view
+    for (const chat of view.conversations) {
+      if (chat.id === 'active-2') chat.tokensToday = reading.tokensToday
+    }
+    if (view.tokensTodayTotal) view.tokensTodayTotal = { ...view.tokensTodayTotal, cacheRead: view.tokensTodayTotal.cacheRead + reading.extra }
+    await route.fulfill({ response, json: body })
+  })
+  expect((await page.request.post('/dev/arrive')).ok()).toBe(true)
+  await expect(tokens).toContainText(' · 2.4M tokens')
+  await expect(tokens).toHaveAttribute('title', 'Tokens since midnight: 900 new input, 2,310,000 read from cache, 45,000 written to cache, 4,100 output.')
+  await expect(total).toContainText('17.1M tokens today')
+  await expect(total).toHaveAttribute('title', /15,810,000 read from cache/)
+
+  // Only the total changes: the line follows and the rows stay as drawn.
+  reading.extra = 5_000_000
+  const before = await page.locator('.row').first().elementHandle()
+  expect((await page.request.post('/dev/arrive')).ok()).toBe(true)
+  await expect(total).toContainText('20.1M tokens today')
+  await expect(total).toHaveAttribute('title', /18,810,000 read from cache/)
+  await expect(tokens).toContainText(' · 2.4M tokens')
+  expect(await page.locator('.row').first().evaluate((node, earlier) => node === earlier, before)).toBe(true)
+
+  // The same reading again draws nothing new.
+  const drawn = await page.locator('.row').first().elementHandle()
+  expect((await page.request.post('/dev/arrive')).ok()).toBe(true)
+  await expect(tokens).toContainText(' · 2.4M tokens')
+  expect(await page.locator('.row').first().evaluate((node, before) => node === before, drawn)).toBe(true)
+})
+
 test('the footer names the installed Companion version before a check and after reopening', async ({ page }) => {
   let current = '0.101.0'
   await page.route('**/api/update', (route) => route.fulfill({ json: { state: 'idle', current } }))

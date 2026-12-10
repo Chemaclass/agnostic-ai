@@ -467,6 +467,35 @@ At 5 seconds both fixtures stay under 2 ms. At 30 seconds `idle` averages above 
 
 Crossover: the first fill costs the same cold read, about 90 ms, with or without the kept positions, and every later refresh saves 88 to 118 ms against a full read, so the cache pays for itself from the second refresh. A full read on each refresh would add 90 to 120 ms. The first fill reads about 1.9 GB a second, about 0.18 s for the 336 MB a real store wrote on one busy day, under the limit of 1 s per 300 MB. Lines without `"usage"` (Claude Code) or `"token_count"` (Codex) are skipped before they are decoded; a probe on the real store took twice as long without that check.
 
+### Codex subagent threads
+
+Since [#5094](https://github.com/Chemaclass/agnostic-ai/issues/5094) a Codex row adds the rollouts of every subagent thread below it that was written today. The `codex*` fixtures of the same benchmark add, beside the 150 quiet Claude Code sessions, a Codex thread with a 20 MB rollout and subagent threads below it, while one subagent rollout written today is appended to:
+
+- `codex`: 50 threads of 1 MB written in the last minute, two levels deep, and 10 of 1 MB last written yesterday.
+- `codex-chain`: 700 threads of 4 KB in one chain, each spawned by the one before.
+- `codex-unlinked`: 700 threads of 4 KB under the row, after one entry that names no parent, as a review thread does. The working count is then unknown.
+
+Subjects:
+
+- `scan`: `Scan` with no token figures.
+- `status-quo`: `FillTokens` counting the row's own rollout only, as before #5094.
+- `proposed`: `FillTokens` adding the threads below, read positions kept.
+- `direct`: `proposed` with nothing kept, a full read of today's rollouts.
+
+These four reuse the kept Codex read, so they time the fill alone. The `reread/` subjects read the Codex thread index again on every refresh, as after it changed, so they also time finding the threads below and the working count.
+
+Measured 2026-12-10 on an Apple M4 Pro, `-benchtime 30x -count 6`, other builds running, medians in milliseconds per refresh:
+
+| Fixture | scan | status-quo | proposed | direct | reread/scan | reread/proposed |
+|---|---:|---:|---:|---:|---:|---:|
+| `codex` | 0.92 | 0.92 | 1.04 | 32.1 | 1.22 | 1.33 |
+| `codex-chain` | 0.95 | 0.97 | 2.00 | 27.7 | 3.33 | 4.38 |
+| `codex-unlinked` | 0.94 | 0.97 | 2.00 | 27.8 | 2.44 | 3.73 |
+
+A refresh between index reads stays within 2 ms of the scan it follows: +0.12 ms for 50 threads, +1.05 ms for 700, one file check each. A refresh that reads the index again adds the same fill on top of its own scan: +0.11 ms and +1.05 ms. The 10 rollouts not written today are never opened. Kept positions save 26 to 31 ms against a full read on every refresh, so they pay for themselves from the second refresh.
+
+The first version of #5094 walked each thread up its chain, so a 700-deep chain took 17.6 ms per index read (`codex-chain/reread/scan`); walking down from each row once takes 3.33 ms. It also checked every lock file after an entry with no parent, for a count it then dropped: 3.12 ms against 2.44 ms now (`codex-unlinked/reread/scan`). It opened rollouts not written today on a cold fill: `codex/direct` took 36.6 ms against 32.1 ms now.
+
 ## Time a contributor task in a hosted agent
 
 Use a disposable clone of this repository. Start one session in a fresh hosted Linux environment and a second with its prepared environment reused. Give each session its own branch at the same starting commit. Record the provider, environment, tool versions and how you established the cache state. Keep the model, prompt, permissions and test command the same.

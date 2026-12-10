@@ -474,6 +474,37 @@ function cpuSessions(now) {
   ]
 }
 
+/** @param {number} input @param {number} cacheRead @param {number} cacheWrite @param {number} output */
+const tokenCounts = (input, cacheRead, cacheWrite, output) => ({ input, cacheRead, cacheWrite, output })
+
+/**
+ * Like the server: Claude Code and Codex rows that ran a turn today carry their tokens; Cursor and cloud rows do not.
+ * @type {Record<string, NonNullable<Conversation['tokensToday']>>}
+ */
+const TOKENS_TODAY = {
+  'work-1': tokenCounts(5000, 11_200_000, 1_100_000, 95_000),
+  'reply-1': tokenCounts(42_000, 2_300_000, 0, 18_500),
+  'active-2': tokenCounts(900, 310_000, 45_000, 4_100),
+}
+
+/** @param {number} now @returns {InboxConversation[]} */
+function tokenSessions(now) {
+  return mixed(now).map((row) => TOKENS_TODAY[row.id] ? { ...row, tokensToday: TOKENS_TODAY[row.id] } : row)
+}
+
+const TOKENS_TOTAL = {
+  tokensTodayTotal: Object.values(TOKENS_TODAY).reduce((total, counts) => tokenCounts(
+    total.input + counts.input, total.cacheRead + counts.cacheRead, total.cacheWrite + counts.cacheWrite, total.output + counts.output,
+  ), tokenCounts(0, 0, 0, 0)),
+  tokensSince: '2026-11-07T00:00:00Z',
+}
+
+/** @param {number} now */
+const workClaim = (now) => [{
+  owner: { tool: 'claude', id: 'work-1' }, worktree: '/Users/you/Code/agnostic-ai', paths: ['src/index.go'],
+  since: new Date(now).toISOString(), by: 'human',
+}]
+
 /** @type {Record<string, PreviewFixture>} */
 export const FIXTURES = {
   mailbox: { label: 'Mailbox sessions', conversations: mailboxSessions, mailboxTypingRefused: true },
@@ -718,10 +749,17 @@ export const FIXTURES = {
     label: 'CPU use while file claims are visible',
     conversations: cpuSessions,
     cpu: CPU_USAGE,
-    mailboxClaims: (now) => [{
-      owner: { tool: 'claude', id: 'work-1' }, worktree: '/Users/you/Code/agnostic-ai', paths: ['src/index.go'],
-      since: new Date(now).toISOString(), by: 'human',
-    }],
+    mailboxClaims: workClaim,
+  },
+  'tokens-today': { label: 'Tokens used today on three sessions, with no CPU reading', conversations: tokenSessions, tokens: TOKENS_TOTAL },
+  'tokens-today-claims': {
+    label: 'Tokens used today on a working row that also shows CPU, a working time and a file claim',
+    conversations: (now) => tokenSessions(now).map((row) => row.id === 'work-1'
+      ? { ...row, activity: 'working', workingSince: new Date(now - MINUTE).toISOString(), cpuPercent: 180, cpuAgentPercent: 12 }
+      : row),
+    cpu: CPU_USAGE,
+    tokens: TOKENS_TOTAL,
+    mailboxClaims: workClaim,
   },
   'working-times': {
     label: 'Working sessions with and without a known turn start',

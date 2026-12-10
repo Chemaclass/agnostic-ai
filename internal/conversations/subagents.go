@@ -860,12 +860,13 @@ type codexSpawn struct {
 	Role     string `json:"agent_role"`
 }
 
-// codexWorkingSubagents sets, on each Codex row, how many native
-// subagents under it work, and lists its direct subagents that work as
-// helpers. A subagent works while a process holds its thread and its
-// rollout says a turn runs. It returns the rollouts it read, and the
-// rows that open each working subagent the way a Codex thread opens:
-// one in a terminal switches to the process that holds it.
+// codexWorkingSubagents sets, on each Codex row, the rollouts of the
+// threads below it and how many native subagents under it work, and
+// lists its direct subagents that work as helpers. A subagent works
+// while a process holds its thread and its rollout says a turn runs. It
+// returns the rollouts it read, and the rows that open each working
+// subagent the way a Codex thread opens: one in a terminal switches to
+// the process that holds it.
 func (s *Scanner) codexWorkingSubagents(ctx context.Context, statePath string, conversations []Conversation, editor editorApp) ([]string, []Conversation) {
 	workers, err := queryRows[codexWorker](ctx, s.SQLite, statePath, codexWorkersQuery)
 	if err != nil {
@@ -876,6 +877,7 @@ func (s *Scanner) codexWorkingSubagents(ctx context.Context, statePath string, c
 	byID := map[string]codexWorker{}
 	locks := map[string]string{}
 	var paths []string
+	recognized := true
 	for _, worker := range workers {
 		var source struct {
 			Subagent struct {
@@ -883,11 +885,15 @@ func (s *Scanner) codexWorkingSubagents(ctx context.Context, statePath string, c
 			} `json:"subagent"`
 		}
 		if json.Unmarshal([]byte(worker.Source), &source) != nil || !sessionIDPattern.MatchString(worker.ID) || !sessionIDPattern.MatchString(source.Subagent.Spawn.ParentID) {
-			return nil, nil // An unrecognized relationship must not become a zero count.
+			recognized = false
+			continue
 		}
 		parents[worker.ID] = source.Subagent.Spawn.ParentID
 		spawns[worker.ID] = source.Subagent.Spawn
 		byID[worker.ID] = worker
+		if !recognized {
+			continue
+		}
 		// A worker whose lock file is gone has no process holding it, and
 		// lsof fails the whole call on a missing file, so it is not asked.
 		lock := filepath.Join(s.Stores.CodexDir, "thread-writer-locks", worker.ID+".lock")
@@ -896,6 +902,10 @@ func (s *Scanner) codexWorkingSubagents(ctx context.Context, statePath string, c
 		}
 		locks[lock] = worker.ID
 		paths = append(paths, lock)
+	}
+	s.codexThreadsBelow(conversations, workers, parents)
+	if !recognized {
+		return nil, nil // An unrecognized relationship must not become a zero count.
 	}
 	counts := map[string]int{}
 	unknown := map[string]bool{}
@@ -976,6 +986,45 @@ func (s *Scanner) codexWorkingSubagents(ctx context.Context, statePath string, c
 	// order, so they are sorted to keep an unchanged set's stamp stable.
 	slices.Sort(watched)
 	return watched, rows
+}
+
+// codexThreadsBelow sets, on each Codex row, the rollouts of every
+// thread below it in the spawn chain. Each row walks down its own
+// chain once, so a deep chain costs its length, and a thread seen
+// before ends the walk, so a cycle does too.
+func (s *Scanner) codexThreadsBelow(conversations []Conversation, workers []codexWorker, parents map[string]string) {
+	children := map[string][]string{}
+	threads := map[string]tokenSource{}
+	for _, worker := range workers {
+		parent, linked := parents[worker.ID]
+		if !linked {
+			continue
+		}
+		children[parent] = append(children[parent], worker.ID)
+		if rollout, valid := s.codexRollout(worker.Rollout); valid {
+			threads[worker.ID] = tokenSource{codex: true, path: rollout, written: time.UnixMilli(worker.UpdatedAtMs)}
+		}
+	}
+	for i := range conversations {
+		row := &conversations[i]
+		queue := slices.Clone(children[row.ID])
+		if len(queue) == 0 {
+			continue
+		}
+		seen := map[string]bool{row.ID: true}
+		for len(queue) > 0 {
+			id := queue[0]
+			queue = queue[1:]
+			if seen[id] {
+				continue
+			}
+			seen[id] = true
+			if thread, ok := threads[id]; ok {
+				row.threadsBelow = append(row.threadsBelow, thread)
+			}
+			queue = append(queue, children[id]...)
+		}
+	}
 }
 
 // codexRootOf is the thread at the top of a subagent's spawn chain: the

@@ -233,7 +233,8 @@ body {
 }
 
 /* Accessible text that stays out of the visual layout. */
-.unseen {
+.unseen,
+.meta .is-dropped {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -1408,6 +1409,25 @@ body {
   color: var(--paper-faint);
 }
 
+/* Its own line: the foot has no room left once the File claims button shows. */
+.tokens-total {
+  flex: none;
+  margin: 0;
+  padding: 3px 16px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: right;
+  border-top: 1px solid var(--hairline);
+  color: var(--paper-faint);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tokens-total[hidden] {
+  display: none;
+}
+
 /* Beside the search: opens the full web interface. */
 
 .dashboard {
@@ -2499,7 +2519,7 @@ button:focus-visible {
   font-weight: 700;
 }
 
-/* A long folder gives way to the working time, CPU use and claim chip. */
+/* A long folder gives way to the working time, CPU use, tokens and claim chip. */
 .meta.has-parts {
   display: flex;
   align-items: center;
@@ -2515,22 +2535,35 @@ button:focus-visible {
 
 .meta-time,
 .meta-cpu,
-.meta-tool,
-.meta-effort {
+.meta-tool {
   flex: none;
   white-space: pre;
 }
 
-/* The model name gives way before the folder in a narrow panel. */
+/*
+ * In a narrow row the model name gives way first, then the folder, the effort and the token figure, so the
+ * claim chip stays in the row. Flex shortens every part at once in proportion to these factors, so each one
+ * is 10,000 times the next: a part shortens by less than a pixel until the one before it is gone.
+ */
 .meta-model {
-  flex-shrink: 10000;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: pre;
+  flex-shrink: 1000000000000;
 }
 
 .meta.has-parts .meta-text {
+  flex-shrink: 100000000;
+  white-space: pre;
+}
+
+.meta-effort {
+  flex-shrink: 10000;
+}
+
+.meta-model,
+.meta-tokens,
+.meta-effort {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: pre;
 }
 
