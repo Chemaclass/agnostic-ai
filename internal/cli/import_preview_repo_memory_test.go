@@ -145,16 +145,25 @@ func TestImport_DryRunFailsLikeImportWhenTheMainCheckoutConfigDoesNotLoad(t *tes
 	}
 }
 
-// The preview of a new tool also renders what each tool reads, then
-// drops it. That render asks Git about the copy without the project's
-// answer; the plan, the streams and the exit stay those of the real run,
-// also with the temporary folder inside another repository.
+// The plan names the repository memory store the real run creates, the
+// one store every worktree of the repository shares. The preview of a
+// new tool also renders what each tool reads, then drops it. That render
+// asks Git about the copy without the project's answer; the plan, the
+// streams and the exit stay those of the real run, also with the
+// temporary folder inside another repository.
 func TestUseDryRun_MatchesTheRealRunWithRepoMemory(t *testing.T) {
 	for _, layout := range []string{"repo", "worktree"} {
 		for _, tool := range []string{"codex", "gemini"} {
 			for _, tmp := range []string{"plain", "tmp-in-repo"} {
 				t.Run(layout+"/"+tool+"/"+tmp, func(t *testing.T) {
 					previewProject(t, layout)
+					stores := filepath.Join(os.Getenv("AGNOSTIC_AI_HOME"), "local", "memory")
+					if entries, err := os.ReadDir(stores); err != nil || len(entries) != 1 {
+						t.Fatalf("the sync made stores %v, %v; want one", entries, err)
+					}
+					if err := os.RemoveAll(stores); err != nil {
+						t.Fatal(err)
+					}
 					if tmp == "tmp-in-repo" {
 						outer := filepath.Join(t.TempDir(), "outer")
 						if err := os.MkdirAll(filepath.Join(outer, "tmp"), 0o755); err != nil {
@@ -168,8 +177,9 @@ func TestUseDryRun_MatchesTheRealRunWithRepoMemory(t *testing.T) {
 						t.Fatal(err)
 					}
 					var runErr error
+					var stdout string
 					stderr := captureStderr(t, func() {
-						_ = captureStdout(t, func() {
+						stdout = captureStdout(t, func() {
 							root := NewRootCmd("test")
 							root.SetIn(strings.NewReader(""))
 							root.SetOut(os.Stdout)
@@ -182,6 +192,34 @@ func TestUseDryRun_MatchesTheRealRunWithRepoMemory(t *testing.T) {
 						t.Fatalf("use --dry-run %s: %v\nstderr:\n%s", tool, runErr, stderr)
 					}
 					assertDryRunMatchesRealRun(t, dir, tool)
+
+					realStores, err := filepath.EvalSymlinks(stores)
+					if err != nil {
+						t.Fatalf("the real run made no store: %v", err)
+					}
+					var planned []string
+					for _, path := range slices.DeleteFunc(plannedPaths(stdout), func(path string) bool { return !filepath.IsAbs(filepath.FromSlash(path)) }) {
+						real, err := filepath.EvalSymlinks(filepath.FromSlash(path))
+						if err != nil {
+							t.Fatalf("the plan names %s, which the real run did not make: %v", path, err)
+						}
+						rel, err := filepath.Rel(realStores, real)
+						if err != nil {
+							t.Fatal(err)
+						}
+						planned = append(planned, filepath.ToSlash(rel))
+					}
+					var made []string
+					entries, err := os.ReadDir(realStores)
+					if err != nil {
+						t.Fatal(err)
+					}
+					for _, e := range entries {
+						made = append(made, e.Name())
+					}
+					if len(made) != 1 || !slices.Equal(planned, made) {
+						t.Errorf("the plan names stores %v, the real run made %v:\n%s", planned, made, stdout)
+					}
 				})
 			}
 		}

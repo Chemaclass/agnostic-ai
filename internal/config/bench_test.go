@@ -104,9 +104,9 @@ func writeBenchConfig(b *testing.B, local bool) string {
 	return root
 }
 
-// BenchmarkLoad measures one config.Load. A project without a local file
-// asks Git for an inherited one; the benchmark answers for Git so it
-// times the config work, not a git process.
+// BenchmarkLoad measures one LoadWithAccess. A project without a local
+// file asks Git for an inherited one; the access answers for Git as a
+// preview does, so it times the config work, not a git process.
 func BenchmarkLoad(b *testing.B) {
 	for _, tc := range []struct {
 		name  string

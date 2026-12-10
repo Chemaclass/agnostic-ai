@@ -185,7 +185,7 @@ On v0.82.0 the run-first failure path added a median 5,618 µs over 15 native pa
 | `BenchmarkLayoutAtFresh` | Read the repository layout around a folder (`internal/gitquery`) in a work tree, a bare repository and a folder outside any repository. See [Git outside a repository](#git-outside-a-repository). |
 | `BenchmarkSyncCheck` | Run `--check` by rendering and comparing output with files that already match. |
 | `BenchmarkLoadProject` | Load the project once: parse the config, resolve the spec layers, and load every spec. One `sync` invocation loads the project once. |
-| `BenchmarkLoad` | Load one project config with `config.Load` (`internal/config`), for a base file alone and with `agnostic-ai.local.yaml`: read, shape checks, decode, and every validation. |
+| `BenchmarkLoad` | Load one project config with `config.LoadWithAccess` (`internal/config`), for a base file alone and with `agnostic-ai.local.yaml`: read, shape checks, decode, and every validation. Its Git query holds a preview answer for the folder, so no run starts Git. |
 | `BenchmarkLoadDecodeOnly` | The lower bound for `BenchmarkLoad`: read the base file and decode it, with no checks. |
 | `BenchmarkWatchResync` | One `sync --watch` event for a rule saved without changes, so the pass writes nothing: the current path, which loads the project to pick targets, again in the pass, and parses the config to refresh the watch list, versus one load handed to the pass, and the pass alone over the same targets. |
 | `BenchmarkEntryPointRender` | Render entry-point content and remove identical copies across targets. |
