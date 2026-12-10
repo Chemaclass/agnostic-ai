@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/markdown"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
@@ -99,44 +100,16 @@ type IncludeLine struct {
 // blocks.
 func IncludeLines(lines []string) []IncludeLine {
 	var out []IncludeLine
-	fence := ""
+	var fences markdown.Fences
 	for i, line := range lines {
-		if marker := fenceMarker(line); marker != "" {
-			switch {
-			case fence == "":
-				fence = marker
-			case strings.HasPrefix(marker, fence) && strings.TrimSpace(strings.TrimLeft(line, " ")[len(marker):]) == "":
-				fence = ""
-			}
+		if fences.Scan(line).Kind != markdown.FenceOutside {
 			continue
 		}
-		if m := includeLineRe.FindStringSubmatch(line); fence == "" && m != nil {
+		if m := includeLineRe.FindStringSubmatch(line); m != nil {
 			out = append(out, IncludeLine{i, m[1]})
 		}
 	}
 	return out
-}
-
-// fenceMarker returns the run of three or more backticks or tildes that
-// opens or closes a fenced code block on line, or "". A backtick run
-// followed by another backtick is an inline code span, not a fence.
-func fenceMarker(line string) string {
-	trimmed := strings.TrimLeft(line, " ")
-	if len(line)-len(trimmed) > 3 || len(trimmed) < 3 {
-		return ""
-	}
-	char := trimmed[0]
-	if char != '`' && char != '~' {
-		return ""
-	}
-	n := 0
-	for n < len(trimmed) && trimmed[n] == char {
-		n++
-	}
-	if n < 3 || char == '`' && strings.Contains(trimmed[n:], "`") {
-		return ""
-	}
-	return trimmed[:n]
 }
 
 func resolveEntryIncludes(entries []Entry, root string, budget *includeBudget) error {

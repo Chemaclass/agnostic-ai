@@ -25,6 +25,7 @@ func TestIncludeRefs_SkipsOnlyRealFences(t *testing.T) {
 		want []string
 	}{
 		{"inline code span", "```example```\n@docs/guide.md\n", []string{"docs/guide.md"}},
+		{"backtick in fence info", "```a`b\n[x](missing.md)\n@missing.md\n", []string{"missing.md"}},
 		{"fenced line", "```md\n@docs/example.md\n```\n@docs/guide.md\n", []string{"docs/guide.md"}},
 		{"closer with text", "```\n@docs/a.md\n``` not a closer\n@docs/b.md\n```\n@docs/guide.md\n", []string{"docs/guide.md"}},
 		{"tilde info with backtick", "~~~ `sh`\n@docs/example.md\n~~~\n@docs/guide.md\n", []string{"docs/guide.md"}},

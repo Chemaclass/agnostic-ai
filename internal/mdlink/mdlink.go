@@ -14,6 +14,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/chemaclass/agnostic-ai/internal/markdown"
 )
 
 // Link is one local-file link destination found in a document. Dest is
@@ -64,24 +66,14 @@ func Local(doc string) []Link {
 			out = append(out, Link{Line: line + 1, Dest: dest, Raw: path, start: offsets[line] + at + lead})
 		}
 	}
-	var fence string
+	var fences markdown.Fences
 	prevBlank, inList, inIndented := true, false, false
 	for i := start; i < len(lines); i++ {
 		line := lines[i]
-		trimmed := strings.TrimLeft(line, " ")
-		indent := len(line) - len(trimmed)
-		if fence != "" {
-			if indent < 4 && strings.HasPrefix(trimmed, fence) && strings.Trim(trimmed, fence[:1]+" \t") == "" {
-				fence = ""
-			}
+		if fences.Scan(line).Kind != markdown.FenceOutside {
 			continue
 		}
-		if indent < 4 {
-			if f := openingFence(trimmed); f != "" {
-				fence = f
-				continue
-			}
-		}
+		indent := len(line) - len(strings.TrimLeft(line, " "))
 		blank := strings.TrimSpace(line) == ""
 		codeIndent := indent >= 4 || strings.HasPrefix(line, "\t")
 		if !blank && codeIndent && !inList && (prevBlank || inIndented) {
@@ -130,18 +122,6 @@ func RewriteLocal(doc string, replace func(Link) (string, bool)) string {
 		}
 	}
 	return doc
-}
-
-// openingFence returns the fence marker (three or more backticks or
-// tildes) that opens a fenced code block on this line, or "".
-func openingFence(trimmed string) string {
-	for _, c := range []string{"`", "~"} {
-		n := len(trimmed) - len(strings.TrimLeft(trimmed, c))
-		if n >= 3 {
-			return strings.Repeat(c, n)
-		}
-	}
-	return ""
 }
 
 // blankCodeSpans replaces every inline code span on one line with

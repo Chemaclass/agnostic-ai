@@ -166,10 +166,7 @@ func preambleSlug(preamble string, used map[string]int) string {
 
 type h2Section struct{ slug, body string }
 
-var (
-	h2HeadingRE = regexp.MustCompile(`^##[ \t]+(.+?)[ \t]*$`)
-	fenceRE     = regexp.MustCompile("^[ \\t]*(```|~~~)")
-)
+var h2HeadingRE = regexp.MustCompile(`^##[ \t]+(.+?)[ \t]*$`)
 
 // splitH2Sections returns the preamble (content before the first `## heading`)
 // and one section per `## heading`. Slug collisions are deduplicated with

@@ -9,6 +9,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/markdown"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
@@ -88,12 +89,10 @@ func firstLine(s string) string {
 func splitCodexReviewSections(text string) (rest, review string) {
 	lines := strings.Split(text, "\n")
 	var kept, reviews []string
-	inFence, inReview := false, false
+	var fences markdown.Fences
+	inReview := false
 	for _, line := range lines {
-		if fenceRE.MatchString(line) {
-			inFence = !inFence
-		}
-		if !inFence {
+		if fences.Scan(line).Kind == markdown.FenceOutside {
 			if m := h2HeadingRE.FindStringSubmatch(line); m != nil {
 				inReview = codexReviewHeadings[slugify(m[1])]
 				if inReview {

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/chemaclass/agnostic-ai/internal/markdown"
 )
 
 // ClaudeSyntax is body syntax Claude Code expands in a skill or command
@@ -77,7 +79,7 @@ func FindClaudeSyntax(body string) []ClaudeSyntaxUse {
 			fence, fenced = nil, false
 			continue
 		}
-		if marker := fenceMarker(line); marker != "" {
+		if marker := markdown.OpeningFenceMarker(line); marker != "" {
 			switch {
 			case code == "":
 				code = marker

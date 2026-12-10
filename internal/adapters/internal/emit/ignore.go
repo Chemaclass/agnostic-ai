@@ -6,6 +6,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/markdown"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -34,14 +35,15 @@ func IgnoreBody(ignores []spec.Entry) string {
 func ignoreSpecPatterns(body string) []string {
 	var blocks []string
 	lines := strings.Split(body, "\n")
+	var fences markdown.Fences
 	for i := 0; i < len(lines); i++ {
-		indent, fence := openingCodeFence(lines[i])
-		if fence == "" {
+		line := fences.Scan(lines[i])
+		if line.Kind != markdown.FenceOpen {
 			continue
 		}
 		var content []string
-		for i++; i < len(lines) && !closesCodeFence(lines[i], fence); i++ {
-			content = append(content, trimFenceIndent(lines[i], indent))
+		for i++; i < len(lines) && fences.Scan(lines[i]).Kind != markdown.FenceClose; i++ {
+			content = append(content, trimFenceIndent(lines[i], line.Indent))
 		}
 		blocks = append(blocks, strings.Join(content, "\n"))
 	}
@@ -49,35 +51,6 @@ func ignoreSpecPatterns(body string) []string {
 		return []string{body}
 	}
 	return blocks
-}
-
-// openingCodeFence reports the indent and marker of a CommonMark fence
-// opener: up to three spaces, then three or more backticks or tildes. A
-// backtick info string cannot hold a backtick, or the line is inline code.
-func openingCodeFence(line string) (int, string) {
-	rest := strings.TrimLeft(line, " ")
-	indent := len(line) - len(rest)
-	if indent > 3 || rest == "" || (rest[0] != '`' && rest[0] != '~') {
-		return 0, ""
-	}
-	info := strings.TrimLeft(rest, rest[:1])
-	fence := rest[:len(rest)-len(info)]
-	if len(fence) < 3 || (fence[0] == '`' && strings.Contains(info, "`")) {
-		return 0, ""
-	}
-	return indent, fence
-}
-
-// closesCodeFence reports whether line closes a block opened by fence: up
-// to three spaces, a run of the same character at least as long, and
-// nothing after it but spaces or tabs.
-func closesCodeFence(line, fence string) bool {
-	rest := strings.TrimLeft(line, " ")
-	if len(line)-len(rest) > 3 {
-		return false
-	}
-	after := strings.TrimLeft(rest, fence[:1])
-	return len(rest)-len(after) >= len(fence) && strings.Trim(after, " \t") == ""
 }
 
 // trimFenceIndent drops up to indent leading spaces, as CommonMark does
