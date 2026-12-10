@@ -175,19 +175,17 @@ func importArgs(args []string) error {
 }
 
 func importArgsWithAccess(args []string, access importPreviewAccess) error {
-	im := access.importer()
 	cfg, _, err := config.LoadWithAccess(".", access.planned)
 	if err != nil {
 		return importConfigError(err)
 	}
-	return withImportTree(".", func() error {
-		return im.withImportViewGuard(".", access, func(im importer) error {
-			return im.withLocalImportGuard(".", cfg, func(im importer) error {
-				if len(args) == 1 {
-					return im.runImport(".", args[0], cfg)
-				}
-				return im.runImportMany(".", args, cfg)
-			})
+	im := access.importer().withImportTree(".")
+	return im.withImportViewGuard(".", access, func(im importer) error {
+		return im.withLocalImportGuard(".", cfg, func(im importer) error {
+			if len(args) == 1 {
+				return im.runImport(".", args[0], cfg)
+			}
+			return im.runImportMany(".", args, cfg)
 		})
 	})
 }
@@ -220,7 +218,6 @@ func (im importer) runImport(root, source string, cfg *config.Config) error {
 
 // runImportSource dispatches to the per-source importer.
 func (im importer) runImportSource(root, source string, cfg *config.Config) error {
-	files := im.files
 	if rec := im.recorder(); rec != nil && source != "all" {
 		rec.beginSource(source)
 	}
@@ -237,7 +234,7 @@ func (im importer) runImportSource(root, source string, cfg *config.Config) erro
 	im = im.withSourceScope(scope)
 	// A run of several sources checks them all first (see importEach).
 	if source != "all" && len(scope.sources) == 0 {
-		if err := checkImportNativeLinksWithAccess(root, cfg, files); err != nil {
+		if err := im.checkImportNativeLinks(root, cfg); err != nil {
 			return err
 		}
 	}
@@ -350,10 +347,6 @@ func checkImportSources(sources []string) ([]string, error) {
 // `.agnostic-ai/AGNOSTIC_AI.md` the sections of its top-level
 // instructions file it lacks. Sources are validated up-front so a typo
 // on arg N fails before any writes happen.
-func runImportMany(root string, sources []string, cfg *config.Config) error {
-	return importer{}.runImportMany(root, sources, cfg)
-}
-
 func (im importer) runImportMany(root string, sources []string, cfg *config.Config) error {
 	sources, err := checkImportSources(sources)
 	if err != nil {
@@ -370,10 +363,9 @@ func (im importer) runImportMany(root string, sources []string, cfg *config.Conf
 // whether at least one succeeded, and returns importFailedError naming
 // the ones that failed.
 func (im importer) importEach(root string, sources []string, cfg *config.Config) (imported bool, err error) {
-	files := im.files
 	// A refused link stops the whole run before any source writes, so
 	// no other tool's specs land beside a half import.
-	if err := checkImportNativeLinksWithAccess(root, cfg, files); err != nil {
+	if err := im.checkImportNativeLinks(root, cfg); err != nil {
 		return false, err
 	}
 	scope := im.sourceScope()
