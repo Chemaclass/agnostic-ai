@@ -59,6 +59,9 @@ func TestImportPreview_CarriesWriteBoundaryFromPreparationThroughRender(t *testi
 		checkOutside(access.planned.Writer)
 		render := access.forRender()
 		checkOutside(render.Writer)
+		if shadow, project := render.RenderRoot(); shadow != "" || project != "" {
+			t.Errorf("import render mapped absolute paths from %q to %q", shadow, project)
+		}
 		if original, ok := render.PreviewPath("prepared.txt"); !ok || original != filepath.Join(access.project, "prepared.txt") {
 			t.Errorf("render preview path = %q, %v", original, ok)
 		}

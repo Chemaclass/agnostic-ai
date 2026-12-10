@@ -88,7 +88,7 @@ func (Adapter) HookEvents() []string { return slices.Clone(hookLifecycle) }
 // scope: "Create `.devin/hooks.v1.json` in your project" (#629).
 // No-op when no hooks emit.
 func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRun bool) error {
-	doc := buildHooks(hooks, sess.Notes())
+	doc := buildHooksWithSession(sess, hooks, sess.Notes())
 	if doc == nil {
 		return nil
 	}
@@ -100,6 +100,10 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 // `prompt` Meta key (see the hookEntry doc); everything else renders
 // as a `type: command` entry the same way claude/codex/openhands do.
 func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
+	return buildHooksWithSession(nil, hooks, collectors...)
+}
+
+func buildHooksWithSession(sess *emit.Session, hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
 	notes := emit.FirstNotes(collectors)
 	var groups emit.HookGroups[string, hookEntry]
 	var claudeMatchers int
@@ -131,7 +135,7 @@ func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
 		for _, command := range commands {
 			groups.Add(event, matcher, hookEntry{
 				Type:    "command",
-				Command: emit.WrapPortableHook(h, target, emit.ShellHookCommand(command, target, h.Meta)),
+				Command: emit.WrapPortableHook(h, target, sess.ShellHookCommand(command, target, h.Meta)),
 				Timeout: timeout,
 			})
 		}

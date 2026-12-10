@@ -456,7 +456,7 @@ func writeSettings(sess *emit.Session, hooks, settings, mcps []spec.Entry, dir s
 		claimed = append(claimed, hookClaims...)
 	case hasHooks:
 		order := loadCapturedHookOrderWithSession(sess)
-		if err := doc.SetAt(order.Index(doc.Keys()), "hooks", hookSettingsJSONWithOrder(hooks, order.Events, sess.Notes())); err != nil {
+		if err := doc.SetAt(order.Index(doc.Keys()), "hooks", hookSettingsJSONWithOrder(sess, hooks, order.Events, sess.Notes())); err != nil {
 			return fmt.Errorf("claude settings: marshal hooks: %w", err)
 		}
 	default:
@@ -903,7 +903,7 @@ func ruleMetaWithPaths(meta map[string]any, keys []string) (map[string]any, []st
 // preferred come first in that order; the remainder follow canonical
 // lifecycle order; new events not in either land at the tail in
 // first-seen order.
-func hookSettingsJSONWithOrder(hooks []spec.Entry, preferred []string, collectors ...*emit.Notes) *emit.OrderedJSON {
+func hookSettingsJSONWithOrder(sess *emit.Session, hooks []spec.Entry, preferred []string, collectors ...*emit.Notes) *emit.OrderedJSON {
 	notes := emit.FirstNotes(collectors)
 	var groups emit.HookGroups[string, claudehooks.CommandEntry]
 	onceNoOp := 0
@@ -914,7 +914,7 @@ func hookSettingsJSONWithOrder(hooks []spec.Entry, preferred []string, collector
 		if event == "" {
 			continue
 		}
-		handlers := hookHandlers(h, notes)
+		handlers := hookHandlersWithSession(sess, h, notes)
 		if len(handlers) == 0 {
 			continue
 		}
@@ -1027,7 +1027,7 @@ func mergeHooksInto(sess *emit.Session, doc *emit.OrderedJSON, path string, hook
 	order := loadCapturedHookOrderWithSession(sess)
 	var planned map[string][]any
 	var plannedOrder []string
-	if rendered := hookSettingsJSONWithOrder(hooks, order.Events, notes); rendered != nil {
+	if rendered := hookSettingsJSONWithOrder(sess, hooks, order.Events, notes); rendered != nil {
 		raw, err := emit.MarshalJSONCompact(rendered)
 		if err != nil {
 			return nil, fmt.Errorf("claude settings: marshal hooks: %w", err)

@@ -10,7 +10,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) map[string]any {
+func buildHooks(sess *emit.Session, hooks []spec.Entry, collectors ...*emit.Notes) map[string]any {
 	notes := emit.FirstNotes(collectors)
 	byEvent := map[string][]map[string]any{}
 	ignoredFailClosed := 0
@@ -23,7 +23,7 @@ func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) map[string]any {
 			}
 			continue
 		}
-		handlers := hookHandlers(h, notes)
+		handlers := hookHandlers(sess, h, notes)
 		if event == "" || len(handlers) == 0 {
 			continue
 		}
@@ -86,11 +86,11 @@ func applyFailClosed(h spec.Entry, meta map[string]any, event string, handlers [
 	return ignored
 }
 
-func hookHandlers(h spec.Entry, collectors ...*emit.Notes) []map[string]any {
+func hookHandlers(sess *emit.Session, h spec.Entry, collectors ...*emit.Notes) []map[string]any {
 	notes := emit.FirstNotes(collectors)
 	native, _ := h.Meta["x-qwen"].(map[string]any)
 	if raw, exists := native["hooks"]; exists {
-		return nativeHookHandlers(h, raw, notes)
+		return nativeHookHandlersWithSession(sess, h, raw, notes)
 	}
 	meta := emit.ResolveMeta(h.Meta, target)
 	if kind, _ := meta["type"].(string); kind != "" && kind != "command" {
@@ -122,9 +122,9 @@ func hookHandlers(h spec.Entry, collectors ...*emit.Notes) []map[string]any {
 		handler := map[string]any{"type": "command"}
 		switch {
 		case len(args) == 0 || h.WrapsCommand(target):
-			handler["command"] = emit.WrapPortableHook(h, target, emit.ShellHookCommand(command, target, meta))
+			handler["command"] = emit.WrapPortableHook(h, target, sess.ShellHookCommand(command, target, meta))
 		default:
-			handler["command"] = emit.RewriteHookPath(command, target, meta)
+			handler["command"] = sess.RewriteHookPath(command, target, meta)
 			handler["args"] = slices.Clone(args)
 			noteSpacedExecCommand(notes, h.Name, command)
 			if shell != "" {
@@ -186,6 +186,10 @@ func NoteUserHookExecForm(hooks []spec.Entry, notes *emit.Notes) {
 }
 
 func nativeHookHandlers(h spec.Entry, raw any, collectors ...*emit.Notes) []map[string]any {
+	return nativeHookHandlersWithSession(nil, h, raw, collectors...)
+}
+
+func nativeHookHandlersWithSession(sess *emit.Session, h spec.Entry, raw any, collectors ...*emit.Notes) []map[string]any {
 	notes := emit.FirstNotes(collectors)
 	var handlers []map[string]any
 	entries, _ := raw.([]any)
@@ -207,7 +211,7 @@ func nativeHookHandlers(h spec.Entry, raw any, collectors ...*emit.Notes) []map[
 				continue
 			}
 			handler := maps.Clone(meta)
-			handler["command"] = emit.WrapPortableHook(h, target, emit.RewriteHookPath(command, target, meta))
+			handler["command"] = emit.WrapPortableHook(h, target, sess.RewriteHookPath(command, target, meta))
 			if h.PortableDecision {
 				// Qwen does not wait for a background handler, so its
 				// decision would come too late to stop the tool call.

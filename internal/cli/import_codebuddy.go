@@ -15,12 +15,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
-	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-func importFromCodebuddyWithAccess(root string, cfg *config.Config, access projectfs.Access) error {
-	im := importer{files: access}
+func (im importer) importFromCodebuddy(root string, cfg *config.Config) error {
 	src := cfg.Sources
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.Hooks, src.Settings, src.MCPs); err != nil {
 		return err
@@ -38,7 +36,7 @@ func importFromCodebuddyWithAccess(root string, cfg *config.Config, access proje
 	if main == "" {
 		main = "CODEBUDDY.md"
 	}
-	if err := importCodebuddyInstructions(root, main, dir, out.File != "", src, access); err != nil {
+	if err := im.importCodebuddyInstructions(root, main, dir, out.File != "", src); err != nil {
 		return err
 	}
 	if _, err := im.importRulesDirectoryWith(root, rules, src, rulesDirImportOpts{NativeTarget: "codebuddy", NativeKeys: []string{"enabled", "alwaysApply", "paths"}}); err != nil {
@@ -94,8 +92,7 @@ func importFromCodebuddyWithAccess(root string, cfg *config.Config, access proje
 	}
 	return nil
 }
-func importCodebuddyInstructions(root, main, dir string, explicit bool, src config.Sources, access projectfs.Access) error {
-	im := importer{files: access}
+func (im importer) importCodebuddyInstructions(root, main, dir string, explicit bool, src config.Sources) error {
 	alternate := filepath.Join(dir, "CODEBUDDY.md")
 	if !explicit && fileExists(filepath.Join(root, main)) && fileExists(filepath.Join(root, alternate)) {
 		return fmt.Errorf("codebuddy: both %s and %s exist; select the intended source with outputs.codebuddy.file before importing", main, alternate)
@@ -123,7 +120,7 @@ func importCodebuddyInstructions(root, main, dir string, explicit bool, src conf
 	}
 	var docs []document
 	for _, f := range files {
-		data, err := readEntryFileWithAccess(root, f.path, access)
+		data, err := im.readEntryFile(root, f.path)
 		if os.IsNotExist(err) {
 			continue
 		}
@@ -166,7 +163,7 @@ func importCodebuddyInstructions(root, main, dir string, explicit bool, src conf
 			continue
 		}
 		if f.globs == "" {
-			if _, err := mirrorBodyWithAccess(root, main, adapters.StripGeneratedAppendices(doc.body), access); err != nil {
+			if _, err := im.mirrorBody(root, main, adapters.StripGeneratedAppendices(doc.body)); err != nil {
 				return err
 			}
 		}

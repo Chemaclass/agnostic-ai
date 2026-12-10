@@ -311,6 +311,10 @@ func sameFile(a, b string) bool {
 // user source's, for the targets both write. A missing or broken user
 // home reports nothing: project sync never depends on it.
 func userNameClashes(b spec.Bundle, targets []string) []userNameClash {
+	return userNameClashesWithBuiltins(b, targets, nil)
+}
+
+func userNameClashesWithBuiltins(b spec.Bundle, targets []string, builtins *builtinLayerResolver) []userNameClash {
 	source, err := userSourceRoot()
 	if err != nil {
 		return nil
@@ -322,7 +326,7 @@ func userNameClashes(b spec.Bundle, targets []string) []userNameClash {
 	if err != nil {
 		return nil
 	}
-	layers, err := userLayers(source, names)
+	layers, err := userLayersWithBuiltins(source, names, builtins)
 	if err != nil {
 		return nil
 	}

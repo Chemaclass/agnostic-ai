@@ -4,7 +4,6 @@ import (
 	"path/filepath"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
-	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -21,15 +20,14 @@ const (
 // `.amp/settings.json`) under
 // root and writes specs into the configured source directories.
 func importFromAmp(root string, src config.Sources) error {
-	return importFromAmpWithAccess(root, src, projectfs.Access{})
+	return importer{}.importFromAmp(root, src)
 }
 
-func importFromAmpWithAccess(root string, src config.Sources, files projectfs.Access) error {
-	im := importer{files: files}
+func (im importer) importFromAmp(root string, src config.Sources) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.MCPs); err != nil {
 		return err
 	}
-	rules, err := sliceMirroredMainFileWithAccess(root, ampMainFile, importSourcePath(root, src.Rules), files)
+	rules, err := im.sliceMirroredMainFile(root, ampMainFile, importSourcePath(root, src.Rules))
 	if err != nil {
 		return err
 	}
@@ -45,7 +43,7 @@ func importFromAmpWithAccess(root string, src config.Sources, files projectfs.Ac
 	if err != nil {
 		return err
 	}
-	if _, err := mirrorMainFileWithAccess(root, ampMainFile, files); err != nil {
+	if _, err := im.mirrorMainFile(root, ampMainFile); err != nil {
 		return err
 	}
 	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindMCP: mcps}, "")

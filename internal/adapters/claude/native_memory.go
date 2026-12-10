@@ -80,7 +80,7 @@ func projectDirName(name string) string {
 // the main worktree of the repository at root, the Git folder itself for a
 // bare repository, or root outside Git.
 func memoryProjectRoot(sess *emit.Session, root string) string {
-	abs := canonicalPath(root)
+	abs := canonicalPathWithSession(sess, root)
 	common, err := gitPath(sess, abs, "--git-common-dir")
 	if err != nil {
 		return abs
@@ -99,9 +99,9 @@ func gitPath(sess *emit.Session, dir, flag string) (string, error) {
 		return "", err
 	}
 	if flag == "--git-dir" {
-		return canonicalPath(strings.TrimSpace(layout.GitDir)), nil
+		return canonicalPathWithSession(sess, strings.TrimSpace(layout.GitDir)), nil
 	}
-	return canonicalPath(strings.TrimSpace(layout.CommonDir)), nil
+	return canonicalPathWithSession(sess, strings.TrimSpace(layout.CommonDir)), nil
 }
 
 // inLinkedWorktree reports whether root is a worktree Git added beside the
@@ -156,7 +156,11 @@ func pathHash(path string) string {
 // canonicalPath returns path absolute with symlinks resolved, as Claude
 // Code names a project after the real folder.
 func canonicalPath(path string) string {
-	if abs, err := emit.ProjectAbs(path); err == nil {
+	return canonicalPathWithSession(nil, path)
+}
+
+func canonicalPathWithSession(sess *emit.Session, path string) string {
+	if abs, err := sess.ProjectAbs(path); err == nil {
 		path = abs
 	}
 	if real, err := filepath.EvalSymlinks(path); err == nil {

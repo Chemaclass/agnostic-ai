@@ -69,7 +69,7 @@ func emitAutoMemoryDirectory(sess *emit.Session, dir string, cfg *config.Config,
 		return err
 	}
 	// The value names the project's folder, even in a preview copy.
-	if store, err = emit.ProjectAbs(store); err != nil {
+	if store, err = sess.ProjectAbs(store); err != nil {
 		return fmt.Errorf("resolve %s: %w", emit.PersonalMemoryIndexPath, err)
 	}
 	// The file holds this checkout's absolute path, so it must never be
@@ -78,7 +78,7 @@ func emitAutoMemoryDirectory(sess *emit.Session, dir string, cfg *config.Config,
 		emit.PlanGitExclusion(AutoMemoryGitExclusion(dir))
 	}
 	if !dryRun && !sess.IsCapturing() {
-		if err := emit.ExcludeFromGitWithWriter(AutoMemoryGitExclusion(dir), sess.ProjectFileAccess().Writer); err != nil {
+		if err := sess.ExcludeFromGit(AutoMemoryGitExclusion(dir)); err != nil {
 			return err
 		}
 		// Linked worktrees share native memory until the main checkout redirects it.
@@ -156,7 +156,7 @@ func (Adapter) NativePersonalMemoryDir(sess *emit.Session, cfg *config.Config, r
 	if named == "" {
 		return "", nil
 	}
-	absStore, err := emit.ProjectAbs(store)
+	absStore, err := sess.ProjectAbs(store)
 	if err != nil {
 		return "", fmt.Errorf("resolve %s: %w", emit.PersonalMemoryIndexPath, err)
 	}
@@ -340,7 +340,7 @@ func mainWorktreeRedirectsAutoMemory(sess *emit.Session, root, dir string) bool 
 		}
 		store, _ := doc[autoMemoryDirectoryKey].(string)
 		if store = autoMemoryDirectoryPath(store, home); store != "" {
-			return canonicalPath(store) != canonicalPath(native)
+			return canonicalPathWithSession(sess, store) != canonicalPathWithSession(sess, native)
 		}
 	}
 	return false

@@ -75,7 +75,7 @@ func (Adapter) HookEvents() []string { return slices.Clone(hookLifecycle) }
 //
 // No-op when no hooks emit.
 func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRun bool) error {
-	doc := buildHooks(hooks, sess.Notes())
+	doc := buildHooksWithSession(sess, hooks, sess.Notes())
 	if doc == nil {
 		return nil
 	}
@@ -85,6 +85,10 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 // buildHooks returns the rendered document, or nil when no spec produces
 // a hook entry.
 func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
+	return buildHooksWithSession(nil, hooks, collectors...)
+}
+
+func buildHooksWithSession(sess *emit.Session, hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
 	notes := emit.FirstNotes(collectors)
 	var groups emit.HookGroups[string, claudehooks.CommandEntry]
 	var claudeMatchers, windowsFolds int
@@ -108,7 +112,7 @@ func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
 		for _, command := range commands {
 			groups.Add(event, matcher, claudehooks.CommandEntry{
 				Type:    "command",
-				Command: emit.WrapPortableHook(h, target, emit.ShellHookCommand(command, target, h.Meta)),
+				Command: emit.WrapPortableHook(h, target, sess.ShellHookCommand(command, target, h.Meta)),
 				Timeout: emit.HookIntMeta(h.Meta, "timeout"),
 				Async:   emit.HookBoolMeta(h.Meta, "async"),
 			})

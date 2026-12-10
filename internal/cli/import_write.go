@@ -19,7 +19,8 @@ import (
 )
 
 type importer struct {
-	files projectfs.Access
+	files    projectfs.Access
+	builtins *builtinLayerResolver
 }
 
 func (im importer) importWriteFile(path string, data []byte, mode fs.FileMode) error {

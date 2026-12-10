@@ -78,7 +78,7 @@ func (im importer) importCursorEnvironment(root string, src config.Sources) (int
 			filepath.ToSlash(cursorEnvironmentFile), filepath.ToSlash(src.Environments)+"/"+cursorEnvironmentSpecName+".yaml")
 		return 0, nil
 	}
-	dropGeneratedCursorAllowlist(root, doc)
+	im.dropGeneratedCursorAllowlist(root, doc)
 	if len(doc.Content) == 0 {
 		return 0, nil
 	}
@@ -101,7 +101,7 @@ func (im importer) importCursorEnvironment(root string, src config.Sources) (int
 	return 1, nil
 }
 
-func dropGeneratedCursorAllowlist(root string, doc *yaml.Node) {
+func (im importer) dropGeneratedCursorAllowlist(root string, doc *yaml.Node) {
 	for i := 0; i < len(doc.Content); i += 2 {
 		if doc.Content[i].Value != "egressAllowlist" {
 			continue
@@ -110,7 +110,7 @@ func dropGeneratedCursorAllowlist(root string, doc *yaml.Node) {
 		if err := doc.Content[i+1].Decode(&native); err != nil {
 			return
 		}
-		_, bundle, err := loadProjectWithRequirements(root, importRunRequirements(), importRunOutput())
+		_, bundle, err := im.loadProjectForComparison(root)
 		if err != nil {
 			return
 		}

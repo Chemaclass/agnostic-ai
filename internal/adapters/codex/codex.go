@@ -312,7 +312,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	}
 	emitted := hooks
 	if len(protected) > 0 {
-		emitted = append(slices.Clone(hooks), protectHook())
+		emitted = append(slices.Clone(hooks), protectHookWithSession(sess))
 	}
 	if err := emitHooksJSON(sess, emitted, cfg, dryRun); err != nil {
 		return err

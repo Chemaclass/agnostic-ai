@@ -43,11 +43,11 @@ type importCounts struct{ rules, agents, skills, hooks, mcps, commands int }
 // .claude/) under root and writes specs into the configured source
 // directories.
 func importFromClaude(root string, src config.Sources, layout claudeLayout) error {
-	return importFromClaudeWithAccess(root, src, layout, projectfs.Access{})
+	return importer{}.importFromClaude(root, src, layout)
 }
 
-func importFromClaudeWithAccess(root string, src config.Sources, layout claudeLayout, files projectfs.Access) error {
-	im := importer{files: files}
+func (im importer) importFromClaude(root string, src config.Sources, layout claudeLayout) error {
+	files := im.files
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.MCPs, src.Commands); err != nil {
 		return err
 	}
@@ -57,7 +57,7 @@ func importFromClaudeWithAccess(root string, src config.Sources, layout claudeLa
 	c := importCounts{}
 	var err error
 	var nestedLeftBehind []importedNestedClaudeFile
-	c.rules, nestedLeftBehind, err = importClaudeRules(root, importSourcePath(root, src.Rules), src, layout, files)
+	c.rules, nestedLeftBehind, err = im.importClaudeRules(root, importSourcePath(root, src.Rules), src, layout)
 	if err != nil {
 		return err
 	}
@@ -74,7 +74,7 @@ func importFromClaudeWithAccess(root string, src config.Sources, layout claudeLa
 	if err := im.captureHookScripts(root, "claude"); err != nil {
 		return err
 	}
-	mainResult, mainSrc, promotedNested, err := mirrorClaudeMainFile(root, files)
+	mainResult, mainSrc, promotedNested, err := im.mirrorClaudeMainFile(root)
 	if err != nil {
 		return err
 	}
@@ -85,7 +85,7 @@ func importFromClaudeWithAccess(root string, src config.Sources, layout claudeLa
 	if promotedNested {
 		helperExclude = append(helperExclude, claudeMainFile)
 	}
-	helpers, err := captureHelperFilesWithAccess(root, "claude", files, helperExclude...)
+	helpers, err := im.captureHelperFiles(root, "claude", helperExclude...)
 	if err != nil {
 		return err
 	}
@@ -217,13 +217,13 @@ var agentsMainFileImporters = map[string]bool{
 // is true when the nested .claude/CLAUDE.md was used, written or kept
 // unchanged, signaling the caller to skip capturing it as a
 // claude-private helper overlay.
-func mirrorClaudeMainFile(root string, files projectfs.Access) (result mirrorResult, srcName string, promotedNested bool, err error) {
-	if body, ok, err := claudeCompanionBody(root, files); err != nil || ok {
+func (im importer) mirrorClaudeMainFile(root string) (result mirrorResult, srcName string, promotedNested bool, err error) {
+	if body, ok, err := im.claudeCompanionBody(root); err != nil || ok {
 		if err != nil {
 			return mirrorAbsent, claudeMainFile, false, err
 		}
 		pair := claudeAgentsMainFile + " and " + claudeMainFile
-		changed, fenced := companionChanged(root, files)
+		changed, fenced := im.companionChanged(root)
 		if fenced && len(changed) == 0 {
 			return mirrorUnchanged, pair, false, nil
 		}
@@ -231,7 +231,7 @@ func mirrorClaudeMainFile(root string, files projectfs.Access) (result mirrorRes
 		if fenced && len(changed) == 1 {
 			label = changed[0]
 		}
-		result, err := mirrorBodyAs(root, claudeMainFile, label, body, files, claudeAgentsMainFile)
+		result, err := im.mirrorBodyAs(root, claudeMainFile, label, body, claudeAgentsMainFile)
 		if result == mirrorUnchanged {
 			return result, pair, false, err
 		}
@@ -242,7 +242,7 @@ func mirrorClaudeMainFile(root string, files projectfs.Access) (result mirrorRes
 		if rung.sharedEntryPoint && claimed {
 			continue
 		}
-		result, err = mirrorMainFileWithAccess(root, rung.name, files)
+		result, err = im.mirrorMainFile(root, rung.name)
 		if err == nil && result == mirrorAbsent {
 			continue
 		}
@@ -301,27 +301,27 @@ const (
 // reseed the source you are meant to edit with a "Do not edit" banner
 // and break import->sync byte-stability (#429).
 func mirrorMainFile(root, srcName string) (mirrorResult, error) {
-	return mirrorMainFileWithAccess(root, srcName, projectfs.Access{})
+	return importer{}.mirrorMainFile(root, srcName)
 }
 
-func mirrorMainFileWithAccess(root, srcName string, files projectfs.Access) (mirrorResult, error) {
+func (im importer) mirrorMainFile(root, srcName string) (mirrorResult, error) {
 	src := filepath.Join(root, srcName)
-	data, err := readEntryFileWithAccess(root, src, files)
+	data, err := im.readEntryFile(root, src)
 	if errors.Is(err, fs.ErrNotExist) {
 		return mirrorAbsent, nil
 	}
 	if err != nil {
 		return mirrorAbsent, fmt.Errorf("mirror %s: %w", srcName, err)
 	}
-	return mirrorBodyWithAccess(root, srcName, header.Strip(adapters.StripGeneratedAppendices(string(data))), files)
+	return im.mirrorBody(root, srcName, header.Strip(adapters.StripGeneratedAppendices(string(data))))
 }
 
 // claudeCompanionBody returns the shared body for a root CLAUDE.md that
 // imports the AGENTS.md beside it: the AGENTS.md text, then what only
 // CLAUDE.md says in a `::target claude` fence. ok is false when CLAUDE.md
 // does not import AGENTS.md or either file is absent.
-func claudeCompanionBody(root string, files projectfs.Access) (body string, ok bool, err error) {
-	claude, err := readEntryFileWithAccess(root, filepath.Join(root, claudeMainFile), files)
+func (im importer) claudeCompanionBody(root string) (body string, ok bool, err error) {
+	claude, err := im.readEntryFile(root, filepath.Join(root, claudeMainFile))
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", false, nil
 	}
@@ -332,7 +332,7 @@ func claudeCompanionBody(root string, files projectfs.Access) (body string, ok b
 	if !ok {
 		return "", false, nil
 	}
-	agents, err := readEntryFileWithAccess(root, filepath.Join(root, claudeAgentsMainFile), files)
+	agents, err := im.readEntryFile(root, filepath.Join(root, claudeAgentsMainFile))
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", false, nil
 	}
@@ -352,7 +352,8 @@ func claudeCompanionBody(root string, files projectfs.Access) (body string, ok b
 // each file is compared with its own view. fenced is false when
 // AGNOSTIC_AI.md is missing or has no ::target fence, and then changed is
 // nil. A file that cannot be read counts as changed.
-func companionChanged(root string, files projectfs.Access) (changed []string, fenced bool) {
+func (im importer) companionChanged(root string) (changed []string, fenced bool) {
+	files := im.files
 	sess := newProjectSessionWithAccess(files, adapters.DiscardNotes)
 	raw, err := sess.ReadInstructionsFile(root, agnosticMainFile)
 	if err != nil {
@@ -363,30 +364,30 @@ func companionChanged(root string, files projectfs.Access) (changed []string, fe
 		return nil, false
 	}
 	for _, name := range []string{claudeAgentsMainFile, claudeMainFile} {
-		data, err := readEntryFileWithAccess(root, filepath.Join(root, name), files)
+		data, err := im.readEntryFile(root, filepath.Join(root, name))
 		if err != nil {
 			changed = append(changed, name)
 			continue
 		}
 		body := header.Strip(adapters.StripGeneratedAppendices(string(data)))
-		if !matchesRenderedViewWithAccess(root, name, source, body, files) {
+		if !im.matchesRenderedView(root, name, source, body) {
 			changed = append(changed, name)
 		}
 	}
 	return changed, true
 }
 
-// mirrorBodyWithAccess writes body, captured from srcName, to AGNOSTIC_AI.md.
+// mirrorBody writes body, captured from srcName, to AGNOSTIC_AI.md.
 // alsoCaptured names other entry points whose text body holds, so the
 // uncaptured-content warning skips them.
-func mirrorBodyWithAccess(root, srcName, body string, files projectfs.Access, alsoCaptured ...string) (mirrorResult, error) {
-	return mirrorBodyAs(root, srcName, srcName, body, files, alsoCaptured...)
+func (im importer) mirrorBody(root, srcName, body string, alsoCaptured ...string) (mirrorResult, error) {
+	return im.mirrorBodyAs(root, srcName, srcName, body, alsoCaptured...)
 }
 
 // mirrorBodyAs is mirrorBody with label naming the source in the summary
 // lines, while srcName stays the path that is read and compared.
-func mirrorBodyAs(root, srcName, label, body string, files projectfs.Access, alsoCaptured ...string) (mirrorResult, error) {
-	im := importer{files: files}
+func (im importer) mirrorBodyAs(root, srcName, label, body string, alsoCaptured ...string) (mirrorResult, error) {
+	files := im.files
 	dst := filepath.Join(root, agnosticMainFile)
 	current := ""
 	sess := newProjectSessionWithAccess(files, adapters.DiscardNotes)
@@ -399,7 +400,7 @@ func mirrorBodyAs(root, srcName, label, body string, files projectfs.Access, als
 		// A fenced source renders a per-file view; when the imported entry
 		// point is exactly that view there is nothing new to capture.
 		if hasTargetFences(current) &&
-			(strings.TrimSpace(current) == strings.TrimSpace(body) || matchesRenderedViewWithAccess(root, srcName, current, body, files)) {
+			(strings.TrimSpace(current) == strings.TrimSpace(body) || im.matchesRenderedView(root, srcName, current, body)) {
 			return mirrorUnchanged, nil
 		}
 	}
@@ -433,7 +434,7 @@ func mirrorBodyAs(root, srcName, label, body string, files projectfs.Access, als
 		return mirrorAbsent, fmt.Errorf("write %s: %w", dst, err)
 	}
 	importRunOutput().Summaryf("  → %s seeded from %s\n", agnosticMainFile, label)
-	warnUncapturedEntryPointsWithAccess(root, body, files, append([]string{srcName}, alsoCaptured...)...)
+	im.warnUncapturedEntryPoints(root, body, append([]string{srcName}, alsoCaptured...)...)
 	return mirrorWritten, nil
 }
 
@@ -443,12 +444,13 @@ func hasTargetFences(body string) bool {
 	return spec.FilterFences(body, []string{"\x00"}) != body
 }
 
-// matchesRenderedViewWithAccess reports whether body is the view sync renders for
+// matchesRenderedView reports whether body is the view sync renders for
 // srcName from the fenced source. It renders with the project's config,
 // so the readers are the enabled targets with their outputs.<t>.file
 // overrides, exactly as sync computes them. Without a loadable config
 // there is no view to trust, so it reports false.
-func matchesRenderedViewWithAccess(root, srcName, source, body string, files projectfs.Access) bool {
+func (im importer) matchesRenderedView(root, srcName, source, body string) bool {
+	files := im.files
 	cfg, _, err := config.LoadWithAccess(root, files)
 	if err != nil {
 		return false
@@ -461,18 +463,22 @@ func matchesRenderedViewWithAccess(root, srcName, source, body string, files pro
 	}
 	// Inlined rules and code review sections decide whether CLAUDE.md
 	// imports AGENTS.md or repeats its text, so retry with the specs.
-	load := loadSpecLayers
-	if files.Git != nil {
-		load = func(layers []spec.Layer) (spec.Bundle, error) {
-			return spec.LoadLayeredWithAccess(layers, files)
-		}
-	}
-	out := importRunOutput()
-	_, bundle, err := loadProjectWarningWithAccess(root, load, out.Err, importRunRequirements(), out, files)
+	_, bundle, err := im.loadProjectForComparison(root)
 	if err != nil {
 		return false
 	}
 	return renderedViewIsWithAccess(cfg, bundle, srcName, source, body, files)
+}
+
+func (im importer) loadProjectForComparison(root string) (*config.Config, spec.Bundle, error) {
+	out := importRunOutput()
+	load := loadSpecLayers
+	if im.files.Git != nil {
+		load = func(layers []spec.Layer) (spec.Bundle, error) {
+			return spec.LoadLayeredWithAccess(layers, im.files)
+		}
+	}
+	return loadProjectWarningWithAccess(root, load, out.Err, importRunRequirements(), out, im.files, im.builtins)
 }
 
 func renderedViewIsWithAccess(cfg *config.Config, bundle spec.Bundle, srcName, source, body string, access projectfs.Access) bool {

@@ -64,7 +64,7 @@ type commandHookAction struct {
 // `targets:` (b.HooksFor filters those out before this function sees them).
 func emitHooks(sess *emit.Session, hooks []spec.Entry, dir string, dryRun bool) error {
 	for _, h := range hooks {
-		raw, err := HookFile(h)
+		raw, err := hookFileWithSession(sess, h)
 		if err != nil {
 			return err
 		}
@@ -81,7 +81,11 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, dir string, dryRun bool) 
 
 // HookFile renders the native hook definition shared by project and user-level sync.
 func HookFile(h spec.Entry) ([]byte, error) {
-	entries, err := buildHookEntries(h)
+	return hookFileWithSession(nil, h)
+}
+
+func hookFileWithSession(sess *emit.Session, h spec.Entry) ([]byte, error) {
+	entries, err := buildHookEntriesWithSession(sess, h)
 	if err != nil {
 		return nil, fmt.Errorf("kiro hook %s: %w", h.Name, err)
 	}
@@ -106,11 +110,15 @@ func HookFile(h spec.Entry) ([]byte, error) {
 // A native action needs no generic command and replaces the command
 // list. Returns no entries when h has no event or no usable action.
 func buildHookEntries(h spec.Entry) ([]map[string]any, error) {
+	return buildHookEntriesWithSession(nil, h)
+}
+
+func buildHookEntriesWithSession(sess *emit.Session, h spec.Entry) ([]map[string]any, error) {
 	trigger, _ := h.Meta["event"].(string)
 	if trigger == "" {
 		return nil, nil
 	}
-	actions, err := hookActions(h)
+	actions, err := hookActions(sess, h)
 	if err != nil {
 		return nil, err
 	}
@@ -166,7 +174,7 @@ func hookTimeout(meta map[string]any) (int, bool) {
 	return emit.IntField(meta, "timeout")
 }
 
-func hookActions(h spec.Entry) ([]any, error) {
+func hookActions(sess *emit.Session, h spec.Entry) ([]any, error) {
 	if native, ok := h.Meta["x-kiro"].(map[string]any); ok {
 		if raw, exists := native["action"]; exists {
 			action, ok := raw.(map[string]any)
@@ -202,7 +210,7 @@ func hookActions(h spec.Entry) ([]any, error) {
 	commands := emit.HookCommands(h.Meta["command"])
 	actions := make([]any, 0, len(commands))
 	for _, command := range commands {
-		actions = append(actions, commandHookAction{Type: "command", Command: emit.ShellHookCommand(command, target, h.Meta)})
+		actions = append(actions, commandHookAction{Type: "command", Command: sess.ShellHookCommand(command, target, h.Meta)})
 	}
 	return actions, nil
 }

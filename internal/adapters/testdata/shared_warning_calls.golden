@@ -2,8 +2,7 @@
 cmd/agnostic-ai-wasm/main.go	cmd/agnostic-ai-wasm.render	omitted Notes collector in internal/adapters.NewSession	1
 internal/adapters/augment/tool_capabilities.go	(internal/adapters/augment.Adapter).TranslatePermissionContext	omitted Notes collector in internal/adapters/augment.nativeRules	1
 internal/adapters/claude/claude.go	(*internal/adapters/claude.Adapter).RendersSpecFile	omitted Notes collector in internal/adapters/claude.buildSpecSettings	1
-internal/adapters/claude/hook_handlers.go	internal/adapters/claude.CommandHandlers	omitted Notes collector in internal/adapters/claude.hookHandlers	1
-internal/adapters/claude/hook_handlers.go	internal/adapters/claude.HandlersOfType	omitted Notes collector in internal/adapters/claude.hookHandlers	1
+internal/adapters/claude/hook_handlers.go	internal/adapters/claude.hookHandlers	omitted Notes collector in internal/adapters/claude.hookHandlersWithSession	1
 internal/adapters/cline/hooks.go	internal/adapters/cline.UserHookFiles	omitted Notes collector in internal/adapters/cline.UserSDKHooks	1
 internal/adapters/cline/hooks.go	internal/adapters/cline.UserHookFiles	omitted Notes collector in internal/adapters/cline.renderHookFiles	1
 internal/adapters/codex/agent_toml.go	internal/adapters/codex.agentTOML	omitted Notes collector in internal/adapters/codex.agentTOMLWithSkips	1

@@ -216,7 +216,7 @@ func HookEntriesInto(notes *emit.Notes, hooks []spec.Entry, scriptsDir ...string
 }
 
 func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRun bool) error {
-	doc := buildHooksAt(sess.Notes(), hooks)
+	doc := buildHooksAtWithSession(sess, sess.Notes(), hooks)
 	if doc == nil {
 		return nil
 	}
@@ -255,6 +255,10 @@ func UnwrapPortableCommand(command, cwd string) (options []string, inner string,
 // answers to the native regex rule on whatever camelMatcherSubject
 // names for its event.
 func buildHooksAt(notes *emit.Notes, hooks []spec.Entry, scriptsDir ...string) *hooksDoc {
+	return buildHooksAtWithSession(nil, notes, hooks, scriptsDir...)
+}
+
+func buildHooksAtWithSession(sess *emit.Session, notes *emit.Notes, hooks []spec.Entry, scriptsDir ...string) *hooksDoc {
 	byEvent := map[string][]hookEntry{}
 	var eventOrder []string
 	var camelMatcherTraps, nonToolMatchers, unsupportedMatchers, invalidMatchers, execForm, promptWrongEvent, windowsUnused int
@@ -315,9 +319,9 @@ func buildHooksAt(notes *emit.Notes, hooks []spec.Entry, scriptsDir ...string) *
 					// The wrapper runs a command line, so args fold in, after
 					// the script path is made relative to cwd: a quoted word
 					// is no longer a path ScriptForCwd maps.
-					inner := ScriptForCwd(emit.RewriteHookPath(command, target, h.Meta), cwd)
+					inner := ScriptForCwd(sess.RewriteHookPath(command, target, h.Meta), cwd)
 					if len(args) > 0 {
-						inner = emit.ExecFormCommand(ExecForCwd(emit.RewriteHookPath(command, target, h.Meta), args, cwd))
+						inner = emit.ExecFormCommand(ExecForCwd(sess.RewriteHookPath(command, target, h.Meta), args, cwd))
 					}
 					entry.Command = emit.PortableHookCommand(h, target, inner, func(string) string {
 						if len(scriptsDir) > 0 && scriptsDir[0] != "" {
@@ -326,15 +330,15 @@ func buildHooksAt(notes *emit.Notes, hooks []spec.Entry, scriptsDir ...string) *
 						return wrapperPath(cwd)
 					})
 				case len(args) > 0:
-					entry.Exec, entry.Args = ExecForCwd(emit.RewriteHookPath(command, target, h.Meta), args, cwd)
+					entry.Exec, entry.Args = ExecForCwd(sess.RewriteHookPath(command, target, h.Meta), args, cwd)
 				default:
-					entry.Command = ScriptForCwd(emit.RewriteHookPath(command, target, h.Meta), cwd)
+					entry.Command = ScriptForCwd(sess.RewriteHookPath(command, target, h.Meta), cwd)
 				}
 				// Copilot copies `command` into both shells, so a spec's
 				// Windows command splits it into `bash` and `powershell`.
 				if splits {
 					entry.Bash, entry.Command = entry.Command, ""
-					entry.Powershell = ScriptForCwd(emit.RewriteWindowsHookRoot(emit.RewriteHookDirectories(windows, target), target), cwd)
+					entry.Powershell = ScriptForCwd(sess.RewriteWindowsHookRoot(emit.RewriteHookDirectories(windows, target), target), cwd)
 				}
 				byEvent[event] = append(byEvent[event], entry)
 			}

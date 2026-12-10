@@ -20,7 +20,6 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
-	"github.com/chemaclass/agnostic-ai/internal/builtins"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
@@ -67,7 +66,6 @@ var useGitignorePrompt = promptGitignoreEnable
 // the config change, the import plan as `import --dry-run` prints it,
 // and the sync plan, the files `sync --dry-run` would write.
 func previewUse(cmd *cobra.Command, tools []string) error {
-	defer builtins.LeaveCacheAlone()()
 	out := os.Stdout
 	command := "agnostic-ai use " + strings.Join(tools, " ")
 	// A new project asks its one question here, where the prompt shows.
@@ -178,17 +176,16 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string, access importPrevie
 		return nil
 	}
 	out := outputFor(cmd)
-	cfg, b, err := loadPreviewProject(out, requirementsFor(cmd), access.planned)
+	cfg, b, err := loadPreviewProject(out, requirementsFor(cmd), access)
 	if err != nil {
 		return err
 	}
 	p.targets = cfg.Targets
 	project, files := access.project, access.forRender()
 	if project != "" {
+		files = files.WithRenderRoot(access.shadow, project)
 		gitquery.Reset()
 		defer gitquery.Reset()
-		// Absolute paths a render writes name the project, not the copy.
-		defer adapters.RenderInProject(access.shadow, project)()
 	}
 	ledger := readLedgerWithAccess(".", files)
 	// A real sync makes writes capture skips, such as moving a generated
@@ -202,7 +199,7 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string, access importPrevie
 	if err != nil {
 		return err
 	}
-	reports, _, notesErr, err := previewDrift(cfg, b, nil, false, "", ledger, previewOptions{output: out, files: files})
+	reports, _, notesErr, err := previewDrift(cfg, b, nil, false, "", ledger, previewOptions{output: out, files: files, builtins: access.builtins})
 	side := stopSideWrites()
 	if restoreErr := restoreModes(); err == nil {
 		err = restoreErr
@@ -213,7 +210,7 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string, access importPrevie
 	if resolveGitignore(cfg, "") {
 		ignoreCfg := *cfg
 		ignoreCfg.Gitignore.Enabled = true
-		ignores, err := planIgnoreFilesWithAccess(".", &ignoreCfg, b, nil, reports, ledger, files)
+		ignores, err := planIgnoreFilesWithAccess(".", &ignoreCfg, b, nil, reports, ledger, files, access.builtins)
 		if err != nil {
 			return err
 		}
@@ -267,7 +264,7 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string, access importPrevie
 	if notesErr != nil {
 		return notesErr
 	}
-	skipped, err := trySyncInCopy(outputFor(cmd), imported, files)
+	skipped, err := trySyncInCopy(outputFor(cmd), imported, files, access.builtins)
 	if err != nil {
 		return err
 	}
@@ -351,7 +348,7 @@ func readableInCopy(root string) (restore func() error, err error) {
 // preview copy, so a write the real sync cannot make stops the preview
 // with the same error. The copy holds the project's modes; it returns the
 // writes outside the project the pass left alone, for the plan to list.
-func trySyncInCopy(out runOutput, imported []string, files projectfs.Access) ([]adapters.SkippedWrite, error) {
+func trySyncInCopy(out runOutput, imported []string, files projectfs.Access, builtins *builtinLayerResolver) ([]adapters.SkippedWrite, error) {
 	out.Out, out.Err, out.Warn = io.Discard, io.Discard, io.Discard
 	out.Notes = adapters.NewNotes(io.Discard)
 	warner := adapters.Warner()
@@ -362,7 +359,7 @@ func trySyncInCopy(out runOutput, imported []string, files projectfs.Access) ([]
 		os.Stdout, os.Stderr, logOut = devnull, devnull, io.Discard
 		defer func() { os.Stdout, os.Stderr, logOut = stdout, stderr, log; _ = devnull.Close() }()
 	}
-	err := runSyncPass(".", nil, syncRunOptions{output: out, files: files, requirements: requirementOptions{warned: &sync.Map{}}, imported: imported, skipWritesOutsideProject: true})
+	err := runSyncPass(".", nil, syncRunOptions{output: out, files: files, builtins: builtins, requirements: requirementOptions{warned: &sync.Map{}}, imported: imported, skipWritesOutsideProject: true})
 	return adapters.TakeSkippedWrites(), err
 }
 
@@ -385,7 +382,8 @@ func planLinePath(line string) string {
 // loadPreviewProject loads the project in the preview copy, the way the
 // sync loads it, with each absolute source folder read from its copy:
 // the import wrote there, and the real sync reads what it wrote.
-func loadPreviewProject(out runOutput, requirements requirementOptions, files projectfs.Access) (*config.Config, spec.Bundle, error) {
+func loadPreviewProject(out runOutput, requirements requirementOptions, access importPreviewAccess) (*config.Config, spec.Bundle, error) {
+	files := access.planned
 	cfg, _, err := loadValidConfigWarningWithAccess(".", out.Err, requirements, out, files)
 	if err != nil {
 		return nil, spec.Bundle{}, err
@@ -400,7 +398,7 @@ func loadPreviewProject(out runOutput, requirements requirementOptions, files pr
 			*field = importPreviewSourcePath(*field)
 		}
 	}
-	layers, err := resolveLayers(".", &mapped)
+	layers, err := resolveLayersWithBuiltins(".", &mapped, access.builtins)
 	if err != nil {
 		return nil, spec.Bundle{}, err
 	}

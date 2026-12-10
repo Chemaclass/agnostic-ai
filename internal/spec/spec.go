@@ -64,8 +64,9 @@ type Entry struct {
 	// Layer names the source layer this entry came from
 	// ("pack:<name>", "project", "local"). Empty when loaded
 	// outside the layered loader (legacy path).
-	Layer     string
-	bodyLayer string
+	Layer       string
+	BuiltinName string `json:"-"`
+	bodyLayer   string
 	// ShadowedBy is the path of the same-layer spec with this name that
 	// the loader kept instead of this one. Set only on Bundle.Shadowed.
 	ShadowedBy string

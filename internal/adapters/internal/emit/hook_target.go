@@ -322,7 +322,11 @@ func HookArgs(target string, meta map[string]any) []string {
 // the exec-form args folded in. Use it only where the target hands the
 // command to a shell.
 func ShellHookCommand(command, target string, meta map[string]any) string {
-	return ExecFormCommand(RewriteHookPath(command, target, meta), HookArgs(target, meta))
+	return (*Session)(nil).ShellHookCommand(command, target, meta)
+}
+
+func (s *Session) ShellHookCommand(command, target string, meta map[string]any) string {
+	return ExecFormCommand(s.RewriteHookPath(command, target, meta), HookArgs(target, meta))
 }
 
 // PowerShellReadsFold reports whether PowerShell runs ExecFormCommand's

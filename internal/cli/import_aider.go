@@ -2,7 +2,6 @@ package cli
 
 import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
-	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -12,15 +11,14 @@ const aiderMainFile = "CONVENTIONS.md"
 // optional .aider.conf.yml and a hand-authored .aiderignore) under root
 // and writes specs into the configured source directories.
 func importFromAider(root string, src config.Sources) error {
-	return importFromAiderWithAccess(root, src, projectfs.Access{})
+	return importer{}.importFromAider(root, src)
 }
 
-func importFromAiderWithAccess(root string, src config.Sources, files projectfs.Access) error {
-	im := importer{files: files}
+func (im importer) importFromAider(root string, src config.Sources) error {
 	if err := im.mkdirAllSources(root, src.Rules); err != nil {
 		return err
 	}
-	n, err := sliceMirroredMainFileWithAccess(root, aiderMainFile, importSourcePath(root, src.Rules), files)
+	n, err := im.sliceMirroredMainFile(root, aiderMainFile, importSourcePath(root, src.Rules))
 	if err != nil {
 		return err
 	}
@@ -28,7 +26,7 @@ func importFromAiderWithAccess(root string, src config.Sources, files projectfs.
 	if err != nil {
 		return err
 	}
-	if _, err := mirrorMainFileWithAccess(root, aiderMainFile, files); err != nil {
+	if _, err := im.mirrorMainFile(root, aiderMainFile); err != nil {
 		return err
 	}
 	printImportSummary(importKindCounts{spec.KindRule: n, spec.KindIgnore: ignores}, "")

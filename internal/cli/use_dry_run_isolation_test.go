@@ -270,7 +270,7 @@ func TestUseDryRun_WritesInTheCopyWhereTheRealRunWritesInTheProject(t *testing.T
 // the project; neither fills the built-ins cache in the user's folder,
 // though the real run does.
 func TestImportDryRun_LeavesTheBuiltinsCacheAlone(t *testing.T) {
-	for _, args := range [][]string{{"import", "claude", "--dry-run"}, {"init", "--from", "claude", "--dry-run"}} {
+	for _, args := range [][]string{{"import", "claude", "--dry-run"}, {"init", "--from", "claude", "--dry-run"}, {"import", "cursor", "--dry-run"}} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			isolateGit(t)
 			home := t.TempDir()
@@ -292,6 +292,9 @@ func TestImportDryRun_LeavesTheBuiltinsCacheAlone(t *testing.T) {
 			}
 			writeFile(t, "CLAUDE.md", "# Notes\n")
 			writeFile(t, ".claude/rules/r.md", "A rule.\n")
+			if args[1] == "cursor" {
+				writeFile(t, ".cursor/environment.json", `{"egressAllowlist":["example.com"]}`)
+			}
 			if out, err := useOutput(t, args...); err != nil {
 				t.Fatalf("%v: %v\n%s", args, err, out)
 			}

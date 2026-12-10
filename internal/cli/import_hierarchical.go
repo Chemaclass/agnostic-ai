@@ -12,7 +12,6 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
-	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
@@ -209,14 +208,13 @@ func (im importer) writeScopedRuleGlobs(dstDir, name, globs string, inlineGlobs 
 	return nil
 }
 
-func importHierarchicalInstructionRulesWithAccess(root, dstDir string, src config.Sources, filename string, access projectfs.Access) (int, error) {
-	return importHierarchicalInstructionRulesSeenWithAccess(root, dstDir, src, filename, nil, access)
+func (im importer) importHierarchicalInstructionRules(root, dstDir string, src config.Sources, filename string) (int, error) {
+	return im.importHierarchicalInstructionRulesSeen(root, dstDir, src, filename, nil)
 }
 
 // importHierarchicalInstructionRulesSeenWithAccess records each rule it writes in seen,
 // so a later rules-folder import fails instead of overwriting one.
-func importHierarchicalInstructionRulesSeenWithAccess(root, dstDir string, src config.Sources, filename string, seen map[string]importedRuleContent, access projectfs.Access) (int, error) {
-	im := importer{files: access}
+func (im importer) importHierarchicalInstructionRulesSeen(root, dstDir string, src config.Sources, filename string, seen map[string]importedRuleContent) (int, error) {
 	record := func(source, name, body string) {
 		if seen != nil {
 			seen[strings.ToLower(filepath.Join(dstDir, name+".md"))] = importedRuleContent{path: source, content: body}
@@ -233,7 +231,7 @@ func importHierarchicalInstructionRulesSeenWithAccess(root, dstDir string, src c
 	used := map[string]int{}
 	count := 0
 	for _, f := range files {
-		data, err := readEntryFileWithAccess(root, f.path, access)
+		data, err := im.readEntryFile(root, f.path)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}

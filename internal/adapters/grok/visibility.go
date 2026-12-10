@@ -37,7 +37,7 @@ func validateRulesVisibleWithSession(sess *emit.Session, rules []spec.Entry, cfg
 	if managedIgnore == "" {
 		managedIgnore = ".gitignore"
 	}
-	managedIgnore, err = resolveVisibilityPath(managedIgnore)
+	managedIgnore, err = resolveVisibilityPath(sess, managedIgnore)
 	if err != nil {
 		return fmt.Errorf("grok managed ignore path: %w", err)
 	}
@@ -67,7 +67,7 @@ func validateRulesVisibleWithSession(sess *emit.Session, rules []spec.Entry, cfg
 	queries := make([]string, len(rules))
 	for i, rule := range rules {
 		path := filepath.Join(emit.RulesDirectoryEntryDir(opts, rule), rule.Name+".md")
-		abs, err := resolveVisibilityPath(path)
+		abs, err := resolveVisibilityPath(sess, path)
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}
@@ -122,9 +122,9 @@ func lexicalVisibilityPath(path, root, prefix string) (string, error) {
 	return filepath.Rel(lexicalRoot, path)
 }
 
-func resolveVisibilityPath(path string) (string, error) {
+func resolveVisibilityPath(sess *emit.Session, path string) (string, error) {
 	// Git names the project's worktree, even from a preview copy.
-	abs, err := emit.ProjectAbs(path)
+	abs, err := sess.ProjectAbs(path)
 	if err != nil {
 		return "", err
 	}

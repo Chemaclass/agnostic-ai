@@ -7,12 +7,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
-	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-func importFromPiWithAccess(root string, cfg *config.Config, files projectfs.Access) error {
-	im := importer{files: files}
+func (im importer) importFromPi(root string, cfg *config.Config) error {
 	src := cfg.Sources
 	native := map[string]string{}
 	for _, artifact := range adapters.NativeArtifactsFor("pi", cfg) {
@@ -21,7 +19,7 @@ func importFromPiWithAccess(root string, cfg *config.Config, files projectfs.Acc
 	if err := im.mkdirAllSources(root, src.Rules, src.Skills, src.Commands, src.MCPs, src.Settings); err != nil {
 		return err
 	}
-	rules, err := importCodexRulesWithAccess(root, importSourcePath(root, src.Rules), src, importCodexOpts{}, files)
+	rules, err := im.importCodexRules(root, importSourcePath(root, src.Rules), src, importCodexOpts{})
 	if err != nil {
 		return err
 	}
@@ -50,7 +48,7 @@ func importFromPiWithAccess(root string, cfg *config.Config, files projectfs.Acc
 	if err != nil {
 		return err
 	}
-	if _, err := mirrorMainFileWithAccess(root, "AGENTS.md", files); err != nil {
+	if _, err := im.mirrorMainFile(root, "AGENTS.md"); err != nil {
 		return err
 	}
 	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindSkill: skills, spec.KindCommand: commands, spec.KindMCP: mcps, spec.KindSettings: settings}, "")

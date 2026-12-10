@@ -23,11 +23,15 @@ type HookCommand struct {
 }
 
 func HookCommands(cfg *config.Config, h spec.Entry) []HookCommand {
+	return hookCommandsWithSession(nil, cfg, h)
+}
+
+func hookCommandsWithSession(sess *emit.Session, cfg *config.Config, h spec.Entry) []HookCommand {
 	m := emit.ResolveMeta(h.Meta, target)
 	scripts := emit.OutputSubDir(cfg, target, "hooks", ".codebuddy/hooks")
 	var out []HookCommand
 	for _, command := range emit.HookCommands(m["command"]) {
-		command = emit.ShellHookCommand(command, target, m)
+		command = sess.ShellHookCommand(command, target, m)
 		command = emit.WrapPortableHook(h, target, command)
 		command = strings.ReplaceAll(command, emit.HookScriptsDir(target)+"/", filepath.ToSlash(scripts)+"/")
 		out = append(out, HookCommand{Command: command, Timeout: emit.HookIntMeta(m, "timeout")})

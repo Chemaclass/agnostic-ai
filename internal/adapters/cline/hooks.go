@@ -95,7 +95,7 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 	}
 	dir := emit.OutputHooksDir(cfg, target, defaultHooksDir)
 	// Only the default folder is one the VS Code extension reads too.
-	files := renderHookFiles(hooks, "", filepath.ToSlash(filepath.Clean(dir)) == defaultHooksDir, sess.Notes())
+	files := renderHookFilesWithSession(sess, hooks, "", filepath.ToSlash(filepath.Clean(dir)) == defaultHooksDir, sess.Notes())
 	if runtime.GOOS == "windows" {
 		files = append(files, renderWindowsHookFiles(hooks, sess.Notes())...)
 	}
@@ -135,6 +135,10 @@ func UserSDKHooks(hooks []spec.Entry, collectors ...*emit.Notes) []spec.Entry {
 }
 
 func renderHookFiles(hooks []spec.Entry, userScriptsDir string, noteVSCodeGap bool, collectors ...*emit.Notes) []emit.HookScript {
+	return renderHookFilesWithSession(nil, hooks, userScriptsDir, noteVSCodeGap, collectors...)
+}
+
+func renderHookFilesWithSession(sess *emit.Session, hooks []spec.Entry, userScriptsDir string, noteVSCodeGap bool, collectors ...*emit.Notes) []emit.HookScript {
 	notes := emit.FirstNotes(collectors)
 	commands := map[string][]hookCommand{}
 	var order []string
@@ -170,7 +174,7 @@ func renderHookFiles(hooks []spec.Entry, userScriptsDir string, noteVSCodeGap bo
 			order = append(order, canonical)
 		}
 		for _, cmd := range cmds {
-			command := emit.WrapPortableHook(h, target, emit.ShellHookCommand(cmd, target, h.Meta))
+			command := emit.WrapPortableHook(h, target, sess.ShellHookCommand(cmd, target, h.Meta))
 			if userScriptsDir != "" {
 				rewrite := func(value string) string { return emit.RewriteUserHookPath(value, target, userScriptsDir, h.Meta) }
 				command = emit.PortableHookCommand(h, target, emit.ExecFormCommand(rewrite(cmd), emit.HookArgs(target, h.Meta)), func(value string) string {

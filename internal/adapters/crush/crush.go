@@ -147,7 +147,7 @@ func emitCrushJSON(sess *emit.Session, mcps, hooks []spec.Entry, path string, dr
 	if len(servers) > 0 {
 		keys["mcp"] = servers
 	}
-	hooksBlock, err := buildHooksBlock(hooks, sess.Notes())
+	hooksBlock, err := buildHooksBlockWithSession(sess, hooks, sess.Notes())
 	if err != nil {
 		return err
 	}

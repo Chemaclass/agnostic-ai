@@ -14,7 +14,6 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/gemini"
 	"github.com/chemaclass/agnostic-ai/internal/config"
-	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -35,15 +34,14 @@ const (
 // configured source directories. Every directory is read on its own, so
 // a project carrying both a subagent and a slash command imports both.
 func importFromGemini(root string, src config.Sources) error {
-	return importFromGeminiWithAccess(root, src, projectfs.Access{})
+	return importer{}.importFromGemini(root, src)
 }
 
-func importFromGeminiWithAccess(root string, src config.Sources, files projectfs.Access) error {
-	im := importer{files: files}
+func (im importer) importFromGemini(root string, src config.Sources) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.MCPs, src.Commands); err != nil {
 		return err
 	}
-	rules, err := importGeminiRulesWithAccess(root, importSourcePath(root, src.Rules), src, files)
+	rules, err := im.importGeminiRules(root, importSourcePath(root, src.Rules), src)
 	if err != nil {
 		return err
 	}
@@ -74,7 +72,7 @@ func importFromGeminiWithAccess(root string, src config.Sources, files projectfs
 	if err != nil {
 		return err
 	}
-	if _, err := mirrorMainFileWithAccess(root, geminiMainFile, files); err != nil {
+	if _, err := im.mirrorMainFile(root, geminiMainFile); err != nil {
 		return err
 	}
 	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindMCP: mcps, spec.KindHook: hooks, spec.KindCommand: commands, spec.KindIgnore: ignores, spec.KindSettings: settings}, "")
@@ -86,11 +84,11 @@ func importFromGeminiWithAccess(root string, src config.Sources, files projectfs
 // inherit `globs: <dir>/**`, mirroring the codex importer. Slug
 // collisions across files are deduplicated.
 func importGeminiRules(root, dstDir string, src config.Sources) (int, error) {
-	return importGeminiRulesWithAccess(root, dstDir, src, projectfs.Access{})
+	return importer{}.importGeminiRules(root, dstDir, src)
 }
 
-func importGeminiRulesWithAccess(root, dstDir string, src config.Sources, files projectfs.Access) (int, error) {
-	return importHierarchicalInstructionRulesWithAccess(root, dstDir, src, geminiMainFile, files)
+func (im importer) importGeminiRules(root, dstDir string, src config.Sources) (int, error) {
+	return im.importHierarchicalInstructionRules(root, dstDir, src, geminiMainFile)
 }
 
 // importGeminiAgents reads Gemini's native subagent directory,

@@ -119,7 +119,7 @@ func splitManagedBlock(root string, cfg *config.Config, renders *targetRenders, 
 		copied := *cfg
 		teamCfg = &copied
 		teamCfg.Builtins = slices.Clone(team)
-		layers, err := resolveLayers(root, teamCfg)
+		layers, err := resolveLayersWithBuiltins(root, teamCfg, renders.builtins)
 		if err != nil {
 			return nil, nil, err
 		}

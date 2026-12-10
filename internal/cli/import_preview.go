@@ -18,7 +18,6 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
-	"github.com/chemaclass/agnostic-ai/internal/builtins"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
@@ -294,9 +293,14 @@ func writePlanLines(w io.Writer, data []byte) {
 }
 
 type importPreviewAccess struct {
-	project string
-	shadow  string
-	planned projectfs.Access
+	project  string
+	shadow   string
+	planned  projectfs.Access
+	builtins *builtinLayerResolver
+}
+
+func (a importPreviewAccess) importer() importer {
+	return importer{files: a.planned, builtins: a.builtins}
 }
 
 func (a importPreviewAccess) forRender() projectfs.Access {
@@ -317,8 +321,14 @@ func (a importPreviewAccess) forRender() projectfs.Access {
 // over an importer error, unless it is a file missing from the copy after
 // the run stopped. prepare, when set, runs in the copy first,
 // such as the scaffold `init --from` writes before it imports.
-func runImportInCopy(run func(importPreviewAccess) error, prepare func(atomicfile.Writer) error, inspect func(importPreviewAccess, *importRecorder) error) (*importRecorder, error) {
-	rec := &importRecorder{}
+func runImportInCopy(run func(importPreviewAccess) error, prepare func(atomicfile.Writer) error, inspect func(importPreviewAccess, *importRecorder) error) (rec *importRecorder, resultErr error) {
+	rec = &importRecorder{}
+	builtinLayers := newPreviewBuiltinLayerResolver()
+	defer func() {
+		if err := builtinLayers.Close(); err != nil {
+			resultErr = errors.Join(resultErr, err)
+		}
+	}()
 	project, err := os.Getwd()
 	if err != nil {
 		return rec, fmt.Errorf("getwd: %w", err)
@@ -357,7 +367,6 @@ func runImportInCopy(run func(importPreviewAccess) error, prepare func(atomicfil
 	// the temporary folder, whatever link it follows, and the builtins
 	// cache in the user's folder stays as it is.
 	writer := atomicfile.NewWriter(previewRoot)
-	defer builtins.LeaveCacheAlone()()
 
 	// Deferred after the cleanup above, so it runs first: the copy is
 	// left before it is removed.
@@ -416,9 +425,10 @@ func runImportInCopy(run func(importPreviewAccess) error, prepare func(atomicfil
 	// before it loads, so Git answers with the one the copy holds.
 	var realGit *gitquery.Query
 	access := importPreviewAccess{
-		project: project,
-		shadow:  shadow,
-		planned: (projectfs.Access{Git: realGit.WithPlannedIgnore(shadow, project), Writer: writer}).WithPreviewCopies(originals),
+		project:  project,
+		shadow:   shadow,
+		builtins: builtinLayers,
+		planned:  (projectfs.Access{Git: realGit.WithPlannedIgnore(shadow, project), Writer: writer}).WithPreviewCopies(originals),
 	}
 	// The copy has no .git to ask and holds some folder links as plain
 	// folders, so the walks there leave out what they leave out in the

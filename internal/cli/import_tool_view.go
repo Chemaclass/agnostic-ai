@@ -143,7 +143,7 @@ func (g *importViewGuard) settle(root string, access importPreviewAccess) error 
 		before := g.files[path].before
 		setImportDrops(path, carriedLosses(path, before, now, missingKeys(path, before, now), nil))
 	}
-	cfg, after, err := loadImportProject(root, access.planned)
+	cfg, after, err := loadImportProject(root, access)
 	if err != nil {
 		return nil
 	}
@@ -630,8 +630,9 @@ func setImportDrops(path string, lost []string) {
 
 // loadImportProject loads the project as the running import sees it: a
 // preview reads source directories outside the project from their copies.
-func loadImportProject(root string, files projectfs.Access) (*config.Config, spec.Bundle, error) {
-	if files.Git == nil {
+func loadImportProject(root string, access importPreviewAccess) (*config.Config, spec.Bundle, error) {
+	files := access.planned
+	if files.Git == nil && access.builtins == nil {
 		return loadProjectWithRequirements(root, importRunRequirements(), importRunOutput())
 	}
 	out := importRunOutput()
@@ -642,7 +643,7 @@ func loadImportProject(root string, files projectfs.Access) (*config.Config, spe
 			}
 		}
 		return spec.LoadLayeredWithAccess(layers, files)
-	}, out.Err, importRunRequirements(), out, files)
+	}, out.Err, importRunRequirements(), out, files, access.builtins)
 }
 
 // importViewSpecDirs lists the spec directories the running import

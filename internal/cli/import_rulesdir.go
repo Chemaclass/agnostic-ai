@@ -15,7 +15,6 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
-	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
@@ -81,10 +80,6 @@ func (im importer) importRulesDirectory(root, srcDir string, src config.Sources)
 	return im.importRulesDirectoryWith(root, srcDir, src, rulesDirImportOpts{})
 }
 
-func (im importer) importRulesDirectoryWith(root, srcDir string, src config.Sources, opts rulesDirImportOpts) (rulesDirCounts, error) {
-	return importRulesDirectoryWithAccess(root, srcDir, src, opts, im.files)
-}
-
 // importRulesDirectory walks srcDir for .md files and reclassifies each
 // as a rule, agent, or skill based on filename prefix:
 //
@@ -109,11 +104,10 @@ func importRulesDirectory(root, srcDir string, src config.Sources) (rulesDirCoun
 // importRulesDirectoryWith is importRulesDirectory with the per-target
 // knobs in rulesDirImportOpts applied.
 func importRulesDirectoryWith(root, srcDir string, src config.Sources, opts rulesDirImportOpts) (rulesDirCounts, error) {
-	return importRulesDirectoryWithAccess(root, srcDir, src, opts, projectfs.Access{})
+	return importer{}.importRulesDirectoryWith(root, srcDir, src, opts)
 }
 
-func importRulesDirectoryWithAccess(root, srcDir string, src config.Sources, opts rulesDirImportOpts, files projectfs.Access) (rulesDirCounts, error) {
-	im := importer{files: files}
+func (im importer) importRulesDirectoryWith(root, srcDir string, src config.Sources, opts rulesDirImportOpts) (rulesDirCounts, error) {
 	var c rulesDirCounts
 	full := filepath.Join(root, srcDir)
 	if _, err := os.Stat(full); errors.Is(err, fs.ErrNotExist) {
@@ -153,7 +147,7 @@ func importRulesDirectoryWithAccess(root, srcDir string, src config.Sources, opt
 				return nil
 			}
 			rel = opts.FileRuleName + ".md"
-			data, err = readEntryFileWithAccess(root, path, files)
+			data, err = im.readEntryFile(root, path)
 		} else {
 			if !strings.HasSuffix(d.Name(), ".md") {
 				return nil

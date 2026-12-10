@@ -18,7 +18,7 @@ func noteNestedMCP(sess *emit.Session, path string, count int) {
 	if err != nil || !layout.HasToplevel || layout.Prefix == "" {
 		return
 	}
-	output, err := emit.ProjectAbs(path)
+	output, err := sess.ProjectAbs(path)
 	if err != nil {
 		return
 	}

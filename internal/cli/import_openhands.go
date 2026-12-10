@@ -17,7 +17,6 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/openhands"
 	"github.com/chemaclass/agnostic-ai/internal/config"
-	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -67,12 +66,11 @@ var openhandsLegacyKeys = map[string]bool{"name": true, "type": true, "version":
 // Lossy fields: an `[mcp]` sse or shttp entry has no name, so import
 // derives one from its URL host; a rule's source-layout scope comes
 // back as the `paths` glob it was widened to.
-func importFromOpenhandsWithAccess(root string, src config.Sources, files projectfs.Access) error {
-	im := importer{files: files}
+func (im importer) importFromOpenhands(root string, src config.Sources) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.MCPs, src.Environments); err != nil {
 		return err
 	}
-	rules, err := sliceEntryPointRulesWithAccess(root, openhandsMainFile, importSourcePath(root, src.Rules), files)
+	rules, err := im.sliceEntryPointRules(root, openhandsMainFile, importSourcePath(root, src.Rules))
 	if err != nil {
 		return err
 	}
@@ -96,7 +94,7 @@ func importFromOpenhandsWithAccess(root string, src config.Sources, files projec
 	if err != nil {
 		return err
 	}
-	if _, err := mirrorMainFileWithAccess(root, openhandsMainFile, files); err != nil {
+	if _, err := im.mirrorMainFile(root, openhandsMainFile); err != nil {
 		return err
 	}
 	printImportSummary(importKindCounts{spec.KindRule: rules + skillRules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindHook: hooks, spec.KindMCP: mcps, spec.KindEnvironment: envs}, "")

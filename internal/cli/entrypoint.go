@@ -38,13 +38,13 @@ import (
 // their content is about to be replaced. This is the same heuristic
 // the importer uses to skip files it did not write.
 func writeAgnosticEntryPoints(sess *adapters.Session, cfg *config.Config, b spec.Bundle, targets []string) error {
-	_, err := writeEntryPointFiles(sess, cfg, b, targets, false)
+	_, err := writeEntryPointFiles(sess, cfg, b, targets, false, defaultOutput(), nil)
 	return err
 }
 
 // writeEntryPointFiles is writeAgnosticEntryPoints returning the files it
 // wrote, so the sync report can credit each file to the targets that read it.
-func writeEntryPointFiles(sess *adapters.Session, cfg *config.Config, b spec.Bundle, targets []string, dryRun bool, outputs ...runOutput) ([]entryPointFile, error) {
+func writeEntryPointFiles(sess *adapters.Session, cfg *config.Config, b spec.Bundle, targets []string, dryRun bool, out runOutput, builtins *builtinLayerResolver) ([]entryPointFile, error) {
 	if slices.Contains(targets, "codebuddy") {
 		if source, err := codebuddy.RootInstructionSource(b.For("codebuddy").Rules); err != nil {
 			return nil, err
@@ -71,7 +71,7 @@ func writeEntryPointFiles(sess *adapters.Session, cfg *config.Config, b spec.Bun
 		// A user-owned file is expected to be hand-authored. sess still
 		// receives the write so it records the skip for the summary.
 		if !cfg.IsUnmanaged(f.Path) {
-			warnOnHandAuthoredEntryPoint(sess, f.Path, body, selectOutput(outputs))
+			warnOnHandAuthoredEntryPoint(sess, f.Path, body, out, builtins)
 		}
 		// On a failed write, the files before it are on disk; the caller
 		// may record them.
@@ -711,14 +711,15 @@ func entryPointPaths(cfg *config.Config, targets []string) []string {
 // generated file. Read errors are swallowed: sync proceeds with the
 // overwrite either way (preserving the historic behavior) but a quiet
 // I/O failure does not block the user.
-func warnOnHandAuthoredEntryPoint(sess *adapters.Session, path, captured string, out runOutput) {
+func warnOnHandAuthoredEntryPoint(sess *adapters.Session, path, captured string, out runOutput, builtins *builtinLayerResolver) {
 	// Text AGNOSTIC_AI.md or the local layer holds is not lost, so there
 	// is nothing to warn about.
 	held, err := heldInstructionsWithSession(sess, captured)
 	if err != nil {
 		return
 	}
-	if uncaptured, err := handWrittenUncapturedWithAccess(path, held, sess.ProjectFileAccess()); err != nil || !uncaptured {
+	im := importer{files: sess.ProjectFileAccess(), builtins: builtins}
+	if uncaptured, err := im.handWrittenUncaptured(path, held); err != nil || !uncaptured {
 		return
 	}
 	out.Summaryf("  ! %s appears hand-authored (no agnostic-ai header) — overwriting with the canonical pointer body. Move custom content into %s first to keep it.\n",

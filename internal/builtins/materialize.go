@@ -8,7 +8,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"sync/atomic"
 
 	"github.com/chemaclass/agnostic-ai/internal/filelock"
 )
@@ -18,24 +17,25 @@ func IsIntact(name, root string) bool {
 	return err == nil && intact(root, files, contentHash(files))
 }
 
-var leaveCacheAlone atomic.Bool
+type CachePolicy uint8
 
-// LeaveCacheAlone makes Materialize read an intact cache and build a
-// missing one in a temporary folder, so a preview writes nothing in the
-// user's cache folder.
-func LeaveCacheAlone() (restore func()) {
-	prev := leaveCacheAlone.Swap(true)
-	return func() { leaveCacheAlone.Store(prev) }
-}
+const (
+	CacheReadWrite CachePolicy = iota
+	CacheReadOnly
+)
 
 func Materialize(name string) (string, func() error, error) {
+	return MaterializeWithCachePolicy(name, CacheReadWrite)
+}
+
+func MaterializeWithCachePolicy(name string, policy CachePolicy) (string, func() error, error) {
 	files, err := load(name)
 	if err != nil {
 		return "", nil, err
 	}
 	hash := contentHash(files)
 	materialize := materializeCache
-	if leaveCacheAlone.Load() {
+	if policy == CacheReadOnly {
 		materialize = intactCache
 	}
 	root, cacheErr := materialize(files, hash)
