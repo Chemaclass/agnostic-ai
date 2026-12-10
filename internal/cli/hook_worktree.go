@@ -34,6 +34,7 @@ func newHookWorktreeRemoveCmd() *cobra.Command {
 		Example: `  agnostic-ai hook worktree-remove --repo /path/to/repository --allowed-root /path/to/disposable-worktrees`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			cancelOnSignal(cmd.Context())
 			if strings.TrimSpace(repo) == "" || strings.TrimSpace(allowedRoot) == "" {
 				return errs.Coded(errs.CodeFlagConflict, "worktree removal requires nonempty --repo and --allowed-root")
 			}

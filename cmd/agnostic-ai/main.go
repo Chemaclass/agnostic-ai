@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/signal"
-	"syscall"
 
 	"github.com/chemaclass/agnostic-ai/internal/cli"
 )
@@ -14,12 +12,7 @@ import (
 var version = "0.103.0"
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	go func() {
-		<-ctx.Done()
-		// The first signal cancels; the next one ends the process at once.
-		stop()
-	}()
+	ctx, stop := cli.SignalContext(context.Background())
 	cmd, err := cli.Execute(ctx, cli.NewRootCmd(version), os.Args[1:])
 	stop()
 	if err != nil {

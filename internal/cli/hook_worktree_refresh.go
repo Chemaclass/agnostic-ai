@@ -38,6 +38,7 @@ func newHookWorktreeRefreshCmd() *cobra.Command {
 		Example: `  agnostic-ai hook worktree-refresh --repo /path/to/main --worktree "/path/to/linked worktree"`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			cancelOnSignal(cmd.Context())
 			if strings.TrimSpace(repo) == "" || strings.TrimSpace(worktree) == "" {
 				return errs.Coded(errs.CodeFlagConflict, "worktree refresh requires nonempty --repo and --worktree")
 			}

@@ -561,24 +561,25 @@ This replaces these limits of decision 022: the `bypassPermissions` mode is now 
 
 **Revisit when:** a user needs this on a hook-route tool whose allow list sync cannot write and names the tool, or a vendor's hook allow starts to honor the tool's own checks.
 
-## 034: Ctrl-C cancels one root context, and a canceled command exits 130
+## 034: A command that reads the root context arms Ctrl-C to cancel it, and a canceled command exits 130
 
 2026-12-10 · [#5065](https://github.com/Chemaclass/agnostic-ai/issues/5065)
 
-`main` makes the root context with `signal.NotifyContext` for `os.Interrupt` and `syscall.SIGTERM`, and `cli.Execute` runs the command with it. On Windows, Ctrl-C and Ctrl-Break arrive as `os.Interrupt`, and closing the console, logging off or shutting down as `SIGTERM`, after which Windows ends the process anyway. A command reads the context from `cmd.Context()` and passes it as the first argument to what it calls. Nothing keeps a context in a struct field or a package variable.
+`main` makes the root context with `cli.SignalContext`, and `cli.Execute` runs the command with it. A command reads the context from `cmd.Context()` and passes it as the first argument to what it calls. Nothing keeps a context in a struct field or a package variable.
 
-The first signal cancels the context and gives the signal back to its default action, so a second one ends the process at once, as before.
+The context does not listen for signals at first. A command arms it by calling `cancelOnSignal(cmd.Context())` first in its run, and only when every blocking call on its path reads the context. Arming happens once per run: it listens for `os.Interrupt` and `syscall.SIGTERM`, and the first signal cancels the context and stops listening, so a second one ends the process at once. A command that never arms keeps the default: the first signal ends the process. A context `SignalContext` did not make, such as a test's or the one `serve` passes to an in-process run, has nothing to arm. On Windows, Ctrl-C and Ctrl-Break arrive as `os.Interrupt`, and closing the console, logging off or shutting down as `SIGTERM`, after which Windows ends the process anyway.
+
+Armed today: `install-hook`, `import reconcile`, `hook worktree-remove`, `hook worktree-refresh`, and `sync --watch` once it starts watching. When every command arms, `main` listens from the start and `cancelOnSignal` goes.
 
 A command that returns an error once the context is canceled has been interrupted: `Execute` returns an error that prints `interrupted` and exits with status 130, the status a shell reports for a job stopped by Ctrl-C and the one an interrupted `import` already uses. A command that returns no error, such as `sync --watch` after it stops watching, still exits 0.
 
 A child process started with `exec.CommandContext` is killed when the context is canceled. A process that starts a tree of its own goes through `internal/ownedprocess` instead, which stops the whole tree. A write is never canceled halfway: a `git` call that writes, such as `git config` or `git worktree remove`, runs with `context.WithoutCancel`, and a `git status` run to check runs with `--no-optional-locks`, so a kill cannot leave `index.lock` behind.
 
-**Why:** before this, a Ctrl-C sent to agnostic-ai alone, as a tool or a timeout does, ended it and left its `git` child running. One context from the top lets each command stop its children and return through its normal error path.
+**Why:** before this, a Ctrl-C sent to agnostic-ai alone, as a tool or a timeout does, ended it and left its `git` child running. One context from the top lets each command stop its children and return through its normal error path. Listening only once a command arms keeps one signal, such as `timeout` without `-k` or an editor stopping its child, able to end a command whose calls do not read the context yet; a caught signal would pass unnoticed there.
 
 **Accepted limits:**
 
-- A command that does not read the context yet keeps running after the first signal, until it ends or a second signal arrives. Before, the first signal ended it. A caller that sends one `SIGTERM` and waits, such as `timeout` without `-k`, now waits for that command to end.
 - In a terminal, Ctrl-C also reaches the children. A child can die and its command can fail before the signal cancels the context; that run prints the child's error and exits 1.
-- `serve`, `packs`, `conversations` and the `import` rollback still register the signals themselves, on top of the root context. While one of them holds its handler, a second Ctrl-C does not end the process, as before.
+- `serve`, `packs`, `conversations` and the `import` rollback still register the signals themselves, apart from the root context. While one of them holds its handler, a second Ctrl-C does not end the process, as before.
 
-**Revisit when:** a command needs to finish work after Ctrl-C that takes more than a moment, or `noctx` and `contextcheck` are turned on.
+**Revisit when:** every command arms, a command needs to finish work after Ctrl-C that takes more than a moment, or `noctx` and `contextcheck` are turned on.

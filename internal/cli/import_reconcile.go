@@ -46,6 +46,7 @@ func newImportReconcileCmd() *cobra.Command {
 		// Flag checks run in PreRunE, before the guided upgrade can ask
 		// anything in RunE.
 		PreRunE: func(cmd *cobra.Command, _ []string) error {
+			cancelOnSignal(cmd.Context())
 			var err error
 			plan, err = planSkillReconciliation(cmd.Context(), base, migrated, upstream, mappings)
 			return err
