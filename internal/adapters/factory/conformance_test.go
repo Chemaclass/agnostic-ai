@@ -1,13 +1,10 @@
 package factory
 
 import (
-	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
@@ -15,65 +12,45 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
-// TestEmit_ProvenanceHeaderOnEveryEmittedFile is the factory adapter's
-// header-coverage contract: every Markdown file the adapter writes
-// must carry the agnostic-ai provenance marker, landing after the
-// frontmatter block as Droid CLI requires. `.factory/mcp.json`
-// legitimately skips the header (JSON has no comment syntax agnostic-ai
-// emits into) but the test still asserts the file is non-empty so a
-// regression that produces an empty file trips here.
-func TestEmit_ProvenanceHeaderOnEveryEmittedFile(t *testing.T) {
+func TestEmit_Conformance(t *testing.T) {
+	adaptertest.RunConformance(t, adaptertest.Conformance{
+		Adapter: New(),
+		Bundle:  kitSinkBundle(),
+		ExpectedPaths: map[spec.Kind][]string{
+			spec.KindAgent:    {".factory/droids/alpha.md", ".factory/droids/beta.md", ".factory/droids/gamma.md"},
+			spec.KindSkill:    {".agents/skills/uno/SKILL.md", ".agents/skills/dos/SKILL.md", ".agents/skills/tres/SKILL.md"},
+			spec.KindMCP:      {".factory/mcp.json"},
+			spec.KindHook:     {".factory/hooks.json"},
+			spec.KindCommand:  {".factory/commands/review.md"},
+			spec.KindSettings: {".factory/settings.json"},
+			spec.KindReview:   {ReviewFile},
+		},
+		// Rules reach Droid CLI through the AGENTS.md entry point sync writes.
+		UnwrittenKinds:     []spec.Kind{spec.KindRule},
+		HeaderlessSuffixes: []string{".json"},
+	})
+}
+
+// Droid CLI reads the header only after the frontmatter block.
+func TestEmit_MarkdownSurfacesStartWithFrontmatter(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	if err := New().Emit(emit.NewSession(), kitSinkBundle(), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 
-	jsonExempt := func(p string) bool { return strings.HasSuffix(p, ".json") }
-
 	var checked int
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
+	for _, rel := range testutil.WalkRel(t, dir) {
+		if strings.HasPrefix(rel, ".agnostic-ai/") || strings.HasSuffix(rel, ".json") {
+			continue
 		}
-		if d.IsDir() {
-			return nil
-		}
-		rel, err := filepath.Rel(dir, path)
-		if err != nil {
-			return err
-		}
-		if strings.HasPrefix(rel, ".agnostic-ai/") {
-			return nil
-		}
-		if jsonExempt(rel) {
-			info, err := d.Info()
-			if err != nil {
-				return err
-			}
-			if info.Size() == 0 {
-				t.Errorf("expected non-empty JSON output %s", rel)
-			}
-			return nil
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		content := string(data)
-		if !header.Has(content) {
-			t.Errorf("missing provenance header in %s:\n%s", rel, adaptertest.HeadFor(t, data))
-		}
+		content := adaptertest.ReadFile(t, filepath.Join(dir, rel))
 		if !strings.HasPrefix(content, "---\n") {
-			t.Errorf("%s must start with frontmatter, got:\n%s", rel, adaptertest.HeadFor(t, data))
+			t.Errorf("%s must start with frontmatter, got:\n%s", rel, adaptertest.HeadFor(t, []byte(content)))
 		}
 		checked++
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("walk: %v", err)
 	}
 	if checked == 0 {
-		t.Fatalf("no header-bearing files inspected; kit-sink bundle likely emitted nothing")
+		t.Fatalf("no Markdown surface inspected; kit-sink bundle likely emitted nothing")
 	}
 }
 

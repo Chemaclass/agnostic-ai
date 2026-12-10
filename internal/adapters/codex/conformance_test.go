@@ -1,95 +1,43 @@
 package codex
 
 import (
-	"io/fs"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
-	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
-	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
-// TestEmit_ProvenanceHeaderOnEveryEmittedFile is the codex adapter's
-// header-coverage contract: a sync that exercises every supported
-// spec kind must land an agnostic-ai provenance header on each
-// resulting file. The only exception is the project-root AGENTS.md,
-// which the sync layer writes (this adapter never touches it). JSON
-// outputs (.codex/hooks.json today) also legitimately skip the header
-// because JSON has no comment syntax.
-//
-// The kit-sink bundle covers agents, skills, rules, hooks, commands,
-// and MCPs so any future emit path forgetting WithHeader / HeaderBlock
-// gets caught here.
-func TestEmit_ProvenanceHeaderOnEveryEmittedFile(t *testing.T) {
-	dir := testutil.TempCwd(t)
-	cfg := &config.Config{
-		Outputs: map[string]config.Output{
-			"codex": {RulesFile: "AGENTS-rules.md"},
+func TestEmit_Conformance(t *testing.T) {
+	adaptertest.RunConformance(t, adaptertest.Conformance{
+		Adapter: New(),
+		Bundle:  kitSinkBundle(),
+		Config: &config.Config{
+			Outputs: map[string]config.Output{
+				"codex": {RulesFile: "AGENTS-rules.md", CommandsDir: ".codex/prompts"},
+			},
 		},
-	}
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), cfg, false); err != nil {
-		t.Fatalf("emit: %v", err)
-	}
-
-	skipExact := map[string]bool{
-		"AGENTS.md": true, // owned by the sync entry-point writer
-	}
-	jsonExempt := func(p string) bool { return strings.HasSuffix(p, ".json") }
-
-	var checked int
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if d.IsDir() {
-			return nil
-		}
-		rel, err := filepath.Rel(dir, path)
-		if err != nil {
-			return err
-		}
-		if skipExact[rel] {
-			return nil
-		}
-		if strings.HasPrefix(rel, ".agnostic-ai/") {
-			return nil
-		}
-		if jsonExempt(rel) {
-			// Hooks land in JSON; the format intentionally has no
-			// header. Make sure the file is at least valid (non-empty)
-			// so a regression that produces an empty file still trips.
-			info, err := d.Info()
-			if err != nil {
-				return err
-			}
-			if info.Size() == 0 {
-				t.Errorf("expected non-empty JSON output %s", rel)
-			}
-			return nil
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		if !header.Has(string(data)) {
-			t.Errorf("missing provenance header in %s:\n%s", rel, adaptertest.HeadFor(t, data))
-			return nil
-		}
-		checked++
-		return nil
+		NoWarningsConfig: &config.Config{},
+		HeaderConfig: &config.Config{
+			Outputs: map[string]config.Output{
+				"codex": {RulesFile: "AGENTS-rules.md"},
+			},
+		},
+		ExpectedPaths: map[spec.Kind][]string{
+			spec.KindAgent:       {".codex/agents/alpha.toml", ".codex/agents/beta.toml", ".codex/agents/gamma.toml"},
+			spec.KindSkill:       {".agents/skills/uno/SKILL.md", ".agents/skills/dos/SKILL.md", ".agents/skills/tres/SKILL.md"},
+			spec.KindRule:        {"AGENTS-rules.md"},
+			spec.KindHook:        {".codex/hooks.json"},
+			spec.KindMCP:         {".codex/config.toml"},
+			spec.KindCommand:     {".codex/prompts/cmd-one.md", ".codex/prompts/cmd-two.md", ".codex/prompts/cmd-three.md"},
+			spec.KindSettings:    {".codex/config.toml"},
+			spec.KindEnvironment: {".codex/environments/environment.toml"},
+		},
+		// Reviews land in the root and scoped AGENTS.md, which sync writes;
+		// internal/cli's TestSync_CodexReviewsLandInAgentsMD covers them.
+		UnwrittenKinds:     []spec.Kind{spec.KindReview},
+		HeaderlessSuffixes: []string{".json"},
 	})
-	if err != nil {
-		t.Fatalf("walk: %v", err)
-	}
-	if checked == 0 {
-		t.Fatalf("no header-bearing files inspected; kit-sink bundle likely emitted nothing")
-	}
 }
 
 // kitSinkBundle returns a Bundle that exercises every spec kind the

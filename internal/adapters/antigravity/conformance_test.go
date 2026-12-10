@@ -31,9 +31,7 @@ func TestEmit_Conformance(t *testing.T) {
 
 // kitSinkBundle returns a Bundle that exercises every kind the
 // antigravity adapter declares in caps.Supports with three specimens
-// per kind (two for MCP, covering stdio and remote). Hook/Command
-// entries are intentionally absent so the capability-parity test can
-// assert the warning channel.
+// per kind (two for MCP, covering stdio and remote).
 func kitSinkBundle() spec.Bundle {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Path: "rules/r1.md", Body: "rule 1 body"},
