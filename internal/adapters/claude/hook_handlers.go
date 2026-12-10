@@ -19,11 +19,10 @@ func (Adapter) NativeHookHandlerKeys() []string { return nativeHookHandlerKeys }
 // Claude's non-command handlers share filters and timeout fields, but
 // never inherit command-only options such as args, shell, or async.
 func hookHandlers(h spec.Entry) []claudehooks.CommandEntry {
-	return hookHandlersWithSession(nil, h)
+	return hookHandlersWithSession(nil, h, emit.DiscardNotes)
 }
 
-func hookHandlersWithSession(sess *emit.Session, h spec.Entry, collectors ...*emit.Notes) []claudehooks.CommandEntry {
-	notes := emit.FirstNotes(collectors)
+func hookHandlersWithSession(sess *emit.Session, h spec.Entry, notes *emit.Notes) []claudehooks.CommandEntry {
 	meta := h.Meta
 	kind, _ := meta["type"].(string)
 	if kind == "" {
@@ -105,8 +104,7 @@ func SettingsFilePath(cfg *config.Config) string {
 }
 
 // NoteFailClosedNoOps reports ignored failClosed options on hooks that reach Claude settings.
-func NoteFailClosedNoOps(hooks []spec.Entry, collectors ...*emit.Notes) {
-	notes := emit.FirstNotes(collectors)
+func NoteFailClosedNoOps(hooks []spec.Entry, notes *emit.Notes) {
 	count := 0
 	for _, h := range hooks {
 		if !emit.HookBoolMeta(h.Meta, "failClosed") {

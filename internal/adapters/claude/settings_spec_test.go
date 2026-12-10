@@ -21,7 +21,7 @@ func TestBuildSpecSettings_MapsPermissionsAndModel(t *testing.T) {
 	got := buildSpecSettings([]spec.Entry{settingsEntry(map[string]any{
 		"model":       "claude-opus-4-8",
 		"permissions": map[string]any{"allow": []any{"Bash(go test:*)"}, "deny": []any{"Bash(rm:*)"}},
-	})})
+	})}, emit.DiscardNotes)
 
 	if got["model"] != "claude-opus-4-8" {
 		t.Errorf("model = %v, want claude-opus-4-8", got["model"])
@@ -42,7 +42,7 @@ func TestBuildSpecSettings_MergesMultipleSpecsDeduped(t *testing.T) {
 	got := buildSpecSettings([]spec.Entry{
 		settingsEntry(map[string]any{"permissions": map[string]any{"allow": []any{"A", "B"}}}),
 		settingsEntry(map[string]any{"permissions": map[string]any{"allow": []any{"B", "C"}}, "model": "m"}),
-	})
+	}, emit.DiscardNotes)
 	allow, _ := got["permissions"].(map[string]any)["allow"].([]any)
 	if len(allow) != 3 {
 		t.Fatalf("expected deduped allow of 3, got %v", allow)
@@ -59,10 +59,10 @@ func TestBuildSpecSettings_MergesMultipleSpecsDeduped(t *testing.T) {
 }
 
 func TestBuildSpecSettings_EmptyWhenNoFields(t *testing.T) {
-	if got := buildSpecSettings(nil); len(got) != 0 {
+	if got := buildSpecSettings(nil, emit.DiscardNotes); len(got) != 0 {
 		t.Errorf("expected empty map, got %v", got)
 	}
-	if got := buildSpecSettings([]spec.Entry{settingsEntry(map[string]any{"unrelated": "x"})}); len(got) != 0 {
+	if got := buildSpecSettings([]spec.Entry{settingsEntry(map[string]any{"unrelated": "x"})}, emit.DiscardNotes); len(got) != 0 {
 		t.Errorf("expected empty map for unmapped fields, got %v", got)
 	}
 }
@@ -72,7 +72,7 @@ func TestBuildSpecSettings_ProtectedPathsBecomeEditRules(t *testing.T) {
 		settingsEntry(map[string]any{"permissions": map[string]any{"ask": []any{"Bash(git push:*)"}}}),
 		settingsEntry(map[string]any{"protected": map[string]any{"paths": []any{".github/**", "composer.lock"}, "reason": "CI"}}),
 		settingsEntry(map[string]any{"protected": map[string]any{"paths": []any{"migrations/"}, "decision": "deny"}}),
-	})
+	}, emit.DiscardNotes)
 	perms := got["permissions"].(map[string]any)
 	if want := []any{"Bash(git push:*)", "Edit(/.github/**)", "Edit(/composer.lock)"}; !reflect.DeepEqual(perms["ask"], want) {
 		t.Errorf("ask = %v, want %v", perms["ask"], want)
@@ -305,11 +305,11 @@ func TestEmit_SettingsCustomPermissionsJoinTheTranslatedOnes(t *testing.T) {
 }
 
 func TestBuildSpecSettings_MapsEffortToEffortLevel(t *testing.T) {
-	got := buildSpecSettings([]spec.Entry{settingsEntry(map[string]any{"effort": map[string]any{"claude": "xhigh", "default": "high"}})})
+	got := buildSpecSettings([]spec.Entry{settingsEntry(map[string]any{"effort": map[string]any{"claude": "xhigh", "default": "high"}})}, emit.DiscardNotes)
 	if got["effortLevel"] != "xhigh" {
 		t.Errorf("effortLevel = %v, want xhigh", got["effortLevel"])
 	}
-	if got := buildSpecSettings([]spec.Entry{settingsEntry(map[string]any{"effort": "max"})}); got["effortLevel"] != nil {
+	if got := buildSpecSettings([]spec.Entry{settingsEntry(map[string]any{"effort": "max"})}, emit.DiscardNotes); got["effortLevel"] != nil {
 		t.Errorf("max is not a project effortLevel, got %v", got["effortLevel"])
 	}
 }
@@ -317,13 +317,13 @@ func TestBuildSpecSettings_MapsEffortToEffortLevel(t *testing.T) {
 func TestBuildSpecSettings_ModelMapForOtherTargetOnly(t *testing.T) {
 	got := buildSpecSettings([]spec.Entry{settingsEntry(map[string]any{
 		"model": map[string]any{"codex": "gpt-6-luna"},
-	})})
+	})}, emit.DiscardNotes)
 	if _, ok := got["model"]; ok {
 		t.Errorf("a codex-only model must not reach Claude: %v", got)
 	}
 	got = buildSpecSettings([]spec.Entry{settingsEntry(map[string]any{
 		"model": map[string]any{"codex": "gpt-6-luna", "default": "opus"},
-	})})
+	})}, emit.DiscardNotes)
 	if got["model"] != "opus" {
 		t.Errorf("model = %v, want the default opus", got["model"])
 	}

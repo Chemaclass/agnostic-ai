@@ -16,6 +16,7 @@ func (Adapter) AgentMCPForm() emit.AgentMCPForm {
 // AgentMCPServers renders mcps in the .mcp.json server shape, which
 // inline agent servers share.
 func (Adapter) AgentMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any {
-	mcps = emit.FirstNotes(collectors).DropMCPDisabled(target, mcps, "a disabled agent-only server is left out of the agent file")
-	return emit.FirstNotes(collectors).BuildMCPServersMap(mcps, emit.MCPSchemaServersMap, emit.WithClaudeMCPExtras())
+	notes := emit.FirstNotes(collectors)
+	mcps = notes.DropMCPDisabled(target, mcps, "a disabled agent-only server is left out of the agent file")
+	return notes.BuildMCPServersMap(mcps, emit.MCPSchemaServersMap, emit.WithClaudeMCPExtras())
 }

@@ -12,8 +12,7 @@ import (
 // hooks: an exec-form hook may run there as a bare interpreter, which
 // reads the hook's JSON payload as its program. Call it when cursor is a
 // configured target.
-func NoteCursorDropsArgs(hooks []spec.Entry, path string, collectors ...*emit.Notes) {
-	notes := emit.FirstNotes(collectors)
+func NoteCursorDropsArgs(hooks []spec.Entry, path string, notes *emit.Notes) {
 	count := 0
 	for _, h := range hooks {
 		kind, _ := h.Meta["type"].(string)

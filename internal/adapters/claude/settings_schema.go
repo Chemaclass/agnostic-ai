@@ -137,8 +137,7 @@ func stringSliceToAny(in []string) []any {
 // retiredConfigKeys lists the settings.json keys the config still sets but
 // Claude Code no longer reads. Sync stops writing each one, removes the copy
 // an earlier sync wrote, and says so.
-func retiredConfigKeys(cfg *config.Config, collectors ...*emit.Notes) []string {
-	notes := emit.FirstNotes(collectors)
+func retiredConfigKeys(cfg *config.Config, notes *emit.Notes) []string {
 	if cfg == nil {
 		return nil
 	}
@@ -159,8 +158,7 @@ var retiredSettingsKeys = []string{"taskOutputMaxChars"}
 // carries. The overlay is the user's own copy of hand-written settings, so
 // sync keeps writing it; the note says where to delete it. A key the config
 // retires is already covered by that note.
-func noteRetiredOverlayKeys(overlay *emit.OrderedJSON, fromConfig []string, collectors ...*emit.Notes) {
-	notes := emit.FirstNotes(collectors)
+func noteRetiredOverlayKeys(overlay *emit.OrderedJSON, fromConfig []string, notes *emit.Notes) {
 	if overlay == nil {
 		return
 	}
