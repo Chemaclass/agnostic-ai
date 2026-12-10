@@ -13,6 +13,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/markdown"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
@@ -413,7 +414,7 @@ func (im importer) mirrorBodyAs(root, srcName, label, body string, alsoCaptured 
 			im.output().Summaryf("  ! %s differs from what sync renders from the fenced %s; %s is unchanged, so merge the edit into it by hand\n", label, agnosticMainFile, agnosticMainFile)
 			return mirrorKept, nil
 		}
-		merged, titles, twice := foldText(current, current, body)
+		merged, titles, twice := markdown.FoldText(current, current, body)
 		// A multi-source run still writes, so the preview sees each
 		// source's proposal.
 		if merged == current && len(im.sourceScope().sources) == 0 {

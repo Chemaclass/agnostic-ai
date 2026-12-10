@@ -10,6 +10,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/trae"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/markdown"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -307,7 +308,7 @@ func userSessionLoads(source string, targets []string, tiers map[string]config.M
 }
 
 func importsAgents(content string) bool {
-	for _, line := range strings.Split(withoutCodeFences(content), "\n") {
+	for _, line := range strings.Split(markdown.WithoutCodeFences(content), "\n") {
 		if strings.TrimSpace(line) == "@AGENTS.md" {
 			return true
 		}

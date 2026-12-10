@@ -10,15 +10,6 @@ import (
 
 const entrypointListFence = "- Example\n\n    ~~~\n    @AGENTS.md\n  ~~~\n\n"
 
-func TestFoldText_KeepsTheSectionAfterAListFence(t *testing.T) {
-	const section = "## Code Review Rules\n\nCheck errors.\n"
-	body := entrypointListFence + section
-	got, added, _ := foldText(body, body, section)
-	if got != body || len(added) != 0 {
-		t.Errorf("fold duplicated a section already present: %q, added %v", got, added)
-	}
-}
-
 func TestSplitCodexReviewSections_KeepsTheReviewAfterAListFence(t *testing.T) {
 	const section = "## Code Review Rules\n\nCheck errors.\n"
 	rest, review := splitCodexReviewSections(entrypointListFence + section)

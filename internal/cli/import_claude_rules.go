@@ -12,6 +12,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/markdown"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
@@ -168,8 +169,6 @@ func preambleSlug(preamble string, used map[string]int) string {
 
 type h2Section struct{ slug, body string }
 
-var h2HeadingRE = regexp.MustCompile(`^##[ \t]+(.+?)[ \t]*$`)
-
 // splitH2Sections returns the preamble (content before the first `## heading`)
 // and one section per `## heading`. Slug collisions are deduplicated with
 // -2, -3 suffixes. Headings inside code and raw HTML are ignored so example
@@ -182,7 +181,7 @@ func splitH2Sections(s string) (string, []h2Section) {
 	}
 	var heads []head
 	for _, i := range markdownHeadingLines(lines, 2) {
-		if m := h2HeadingRE.FindStringSubmatch(lines[i]); m != nil {
+		if m := markdown.H2Heading.FindStringSubmatch(lines[i]); m != nil {
 			heads = append(heads, head{i, m[1]})
 		}
 	}
