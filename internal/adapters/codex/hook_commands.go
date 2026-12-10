@@ -1,7 +1,11 @@
 package codex
 
 import (
+	"time"
+
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
+	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/hookrun"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -41,4 +45,16 @@ func specCommand(h spec.Entry, raw string) string {
 func specCommandWindows(h spec.Entry) string {
 	windows, _ := h.Meta["commandWindows"].(string)
 	return emit.RewriteWindowsHookRoot(emit.RewriteHookDirectories(windows, target), target)
+}
+
+func (Adapter) HooksFile(cfg *config.Config, _, _ string) string {
+	return HooksFilePath(cfg)
+}
+
+func (Adapter) HookRunHandlers(_ *config.Config, h spec.Entry, _ *emit.Notes) ([]hookrun.Handler, error) {
+	var out []hookrun.Handler
+	for _, c := range HookCommands(h) {
+		out = append(out, hookrun.Handler{Command: c.Command, CommandWindows: c.CommandWindows, Timeout: time.Duration(c.Timeout) * time.Second})
+	}
+	return out, nil
 }

@@ -14,6 +14,8 @@ amp scopeCapabilityDeclarer
 amp specVariablePathDeclarer
 antigravity AgentEmitter
 antigravity HookEventSource
+antigravity HookFileProvider
+antigravity HookRunDocumentProvider
 antigravity UserMCPRenderer
 antigravity agentCoverage
 antigravity alwaysOnRuler
@@ -26,6 +28,8 @@ antigravity scopeCapabilityDeclarer
 antigravity specVariablePathDeclarer
 augment AgentEmitter
 augment HookEventSource
+augment HookFileProvider
+augment HookRunDocumentProvider
 augment SettingsEffortAccepter
 augment SpecFileRenderer
 augment UserMCPRenderer
@@ -45,6 +49,8 @@ augment specVariablePathDeclarer
 augment toolCapabilityProvider
 claude AgentEmitter
 claude HookEventSource
+claude HookFileProvider
+claude HookRunHandlerProvider
 claude NativeMemoryStorer
 claude SettingsEffortAccepter
 claude SkillRenderer
@@ -73,6 +79,8 @@ claude scopeCapabilityDeclarer
 claude specVariablePathDeclarer
 cline AgentEmitter
 cline HookEventSource
+cline HookFileProvider
+cline HookRunHandlerProvider
 cline UserMCPRenderer
 cline agentCoverage
 cline alwaysOnRuler
@@ -83,6 +91,8 @@ cline scopeCapabilityDeclarer
 cline specVariablePathDeclarer
 codebuddy AgentEmitter
 codebuddy HookEventSource
+codebuddy HookFileProvider
+codebuddy HookRunHandlerProvider
 codebuddy SettingsEffortAccepter
 codebuddy SkillRenderer
 codebuddy UserMCPRenderer
@@ -107,7 +117,9 @@ codebuddy toolCapabilityProvider
 codex AgentEmitter
 codex HookAccepter
 codex HookEventSource
+codex HookFileProvider
 codex HookMatcherCoverer
+codex HookRunHandlerProvider
 codex ManualOnlySkillReader
 codex RepoMemoryFiler
 codex SettingsEffortAccepter
@@ -137,6 +149,8 @@ continue specVariablePathDeclarer
 copilot AgentEffortSettings
 copilot AgentEmitter
 copilot HookEventSource
+copilot HookFileProvider
+copilot HookRunHandlerProvider
 copilot SettingsEffortAccepter
 copilot SkillRenderer
 copilot SpecFileRenderer
@@ -154,6 +168,8 @@ copilot scopeCapabilityDeclarer
 copilot skillToolTranslator
 copilot specVariablePathDeclarer
 crush HookEventSource
+crush HookFileProvider
+crush HookRunHandlerProvider
 crush SkillRenderer
 crush entryPointPathDeclarer
 crush entryPointRuleInliner
@@ -161,6 +177,8 @@ crush mcpEnvRefDeclarer
 crush specVariablePathDeclarer
 cursor AgentEmitter
 cursor HookEventSource
+cursor HookFileProvider
+cursor HookRunHandlerProvider
 cursor RepoMemoryFiler
 cursor SkillRenderer
 cursor UserMCPRenderer
@@ -180,6 +198,8 @@ ellipsis mcpLaunchViewer
 ellipsis specVariablePathDeclarer
 factory AgentEmitter
 factory HookEventSource
+factory HookFileProvider
+factory HookRunDocumentProvider
 factory SettingsEffortAccepter
 factory SpecFileRenderer
 factory agentCoverage
@@ -197,6 +217,8 @@ factory specVariablePathDeclarer
 factory toolCapabilityProvider
 gemini AgentEmitter
 gemini HookEventSource
+gemini HookFileProvider
+gemini HookRunHandlerProvider
 gemini RepoMemoryFiler
 gemini SpecFileRenderer
 gemini UserMCPRenderer
@@ -217,6 +239,8 @@ gemini specVariablePathDeclarer
 gemini toolCapabilityProvider
 goose AgentEmitter
 goose HookEventSource
+goose HookFileProvider
+goose HookRunDocumentProvider
 goose agentCoverage
 goose entryPointPathDeclarer
 goose entryPointRuleInliner
@@ -288,6 +312,8 @@ kimi userArrayCanonicalizer
 kimi userHookPlatformRenderer
 kiro AgentEmitter
 kiro HookEventSource
+kiro HookFileProvider
+kiro HookRunHandlerProvider
 kiro SpecFileRenderer
 kiro agentCoverage
 kiro agentMCPInliner
@@ -327,6 +353,8 @@ opencode specVariablePathDeclarer
 opencode toolCapabilityProvider
 openhands AgentEmitter
 openhands HookEventSource
+openhands HookFileProvider
+openhands HookRunDocumentProvider
 openhands UserMCPRenderer
 openhands agentCoverage
 openhands agentMCPInliner
@@ -350,6 +378,8 @@ pi scopeCapabilityDeclarer
 pi specVariablePathDeclarer
 qoder AgentEmitter
 qoder HookEventSource
+qoder HookFileProvider
+qoder HookRunHandlerProvider
 qoder RepoMemoryFiler
 qoder SpecFileRenderer
 qoder UserMCPRenderer
@@ -388,6 +418,8 @@ qwen toolCapabilityProvider
 trae AgentEmitter
 trae CommandEmitter
 trae HookEventSource
+trae HookFileProvider
+trae HookRunDocumentProvider
 trae agentCoverage
 trae alwaysOnRuler
 trae commandCoverage
@@ -427,6 +459,8 @@ warp scopeCapabilityDeclarer
 warp specVariablePathDeclarer
 windsurf AgentEmitter
 windsurf HookEventSource
+windsurf HookFileProvider
+windsurf HookRunDocumentProvider
 windsurf RepoMemoryFiler
 windsurf SkillRenderer
 windsurf SpecFileRenderer

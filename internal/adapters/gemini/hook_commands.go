@@ -6,6 +6,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/hookrun"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -43,4 +44,16 @@ func HookCommands(h spec.Entry) []HookCommand {
 // SettingsFilePath is the settings file sync writes hooks to.
 func SettingsFilePath(cfg *config.Config) string {
 	return emit.OutputMCPFile(cfg, target, defaultSettingsFile)
+}
+
+func (Adapter) HooksFile(cfg *config.Config, _, _ string) string {
+	return SettingsFilePath(cfg)
+}
+
+func (Adapter) HookRunHandlers(_ *config.Config, h spec.Entry, _ *emit.Notes) ([]hookrun.Handler, error) {
+	var out []hookrun.Handler
+	for _, c := range HookCommands(h) {
+		out = append(out, hookrun.Handler{Command: c.Command, Env: c.Env, Timeout: c.Timeout})
+	}
+	return out, nil
 }

@@ -60,7 +60,7 @@ Implement an optional interface when the tool supports the feature it describes.
 | Skills and commands | `commandCoverage`, `CommandEmitter`, `commandNamespacer`, `ManualOnlySkillReader`, `skillNotesRenderer`, `SkillRenderer`, `skillRestrictionValidator`, `SkillSidecarRenderer`, `skillToolTranslator`, `skillValidator` |
 | Agents | `agentCapabilityTranslator`, `agentCoverage`, `AgentEffortSettings`, `AgentEmitter`, `agentWideningReporter`, `capabilityWidener`, `foreignClaudeModelDeclarer` |
 | MCP | `agentMCPInliner`, `CheckedUserMCPRenderer`, `mcpCommandListAccepter`, `mcpEnvRefDeclarer`, `mcpLaunchViewer`, `mcpReferenceRewriter`, `userArrayCanonicalizer`, `userMCPArrayIdentityValidator`, `UserMCPArrayRenderer`, `UserMCPRenderer`, `UserMCPTableRenderer` |
-| Hooks | `HookAccepter`, `HookEventSource`, `hookHandlerKeyDeclarer`, `HookMatcherCoverer`, `hookPathDeclarer`, `UserHookArrayRenderer`, `userHookPlatformRenderer` |
+| Hooks | `HookAccepter`, `HookEventSource`, `HookFileProvider`, `hookHandlerKeyDeclarer`, `HookMatcherCoverer`, `hookPathDeclarer`, `HookRunDocumentProvider`, `HookRunHandlerProvider`, `UserHookArrayRenderer`, `userHookPlatformRenderer` |
 | Settings and permissions | `claudeSyntaxDeclarer`, `permissionCapabilityTranslator`, `permissionContextTranslator`, `protectedPathsCoverage`, `SettingsEffortAccepter`, `SpecFileRenderer`, `specRefuser`, `toolCapabilityProvider` |
 | Memory | `NativeMemoryStorer`, `nativePersonalMemory`, `RepoMemoryFiler` |
 

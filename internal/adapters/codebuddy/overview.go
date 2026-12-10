@@ -11,7 +11,7 @@ func (Adapter) NativeArtifacts(cfg *config.Config) []emit.NativeArtifact {
 		{Label: "Agents", Location: emit.OutputAgentsDir(cfg, target, emit.OutputSubDir(cfg, target, "agents", defaultAgentsDir)) + "/"},
 		{Label: "Skills", Location: emit.OutputSkillsDir(cfg, target, emit.OutputSubDir(cfg, target, "skills", defaultSkillsDir)) + "/"},
 		{Label: "Commands", Location: emit.OutputCommandsDir(cfg, target, emit.OutputSubDir(cfg, target, "commands", defaultCommandsDir)) + "/"},
-		{Label: "Settings and hooks", Location: emit.OutputConfFile(cfg, target, emit.OutputSubDir(cfg, target, "settings.json", ".codebuddy/settings.json"))},
+		{Label: "Settings and hooks", Location: settingsFilePath(cfg)},
 	}
 	if path := emit.OutputRootMCPFile(cfg, target); path != "" {
 		out = append(out, emit.NativeArtifact{Label: "MCP servers", Location: path})

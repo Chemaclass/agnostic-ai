@@ -3,6 +3,7 @@ package adapters
 import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/hookrun"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -247,6 +248,21 @@ type HookMatcherCoverer interface {
 // hookPathDeclarer declares hook paths and their project-root variable. Without it, there are no target-specific hook paths.
 type hookPathDeclarer interface {
 	HookPaths() emit.HookPaths
+}
+
+// HookFileProvider names the native hook file. Without it, HookFile returns an empty path.
+type HookFileProvider interface {
+	HooksFile(cfg *config.Config, hook, event string) string
+}
+
+// HookRunDocumentProvider renders a native hook document for the shared parser. Without it, the parser receives an empty document.
+type HookRunDocumentProvider interface {
+	HookRunDocument(cfg *config.Config, h spec.Entry, notes *emit.Notes) ([]byte, error)
+}
+
+// HookRunHandlerProvider returns the native handlers directly. Without it, the shared parser reads the hook document.
+type HookRunHandlerProvider interface {
+	HookRunHandlers(cfg *config.Config, h spec.Entry, notes *emit.Notes) ([]hookrun.Handler, error)
 }
 
 // UserHookArrayRenderer renders native user hook records after script relocation. Without it, no array records are produced.

@@ -17,8 +17,12 @@ func HookEvents() []string {
 
 func (Adapter) HookEvents() []string { return HookEvents() }
 
+func settingsFilePath(cfg *config.Config) string {
+	return emit.OutputConfFile(cfg, target, emit.OutputSubDir(cfg, target, "settings.json", ".codebuddy/settings.json"))
+}
+
 func writeSettings(sess *emit.Session, hooks, settings []spec.Entry, cfg *config.Config, dryRun bool) error {
-	path := emit.OutputConfFile(cfg, target, emit.OutputSubDir(cfg, target, "settings.json", ".codebuddy/settings.json"))
+	path := settingsFilePath(cfg)
 	scripts := emit.OutputSubDir(cfg, target, "hooks", ".codebuddy/hooks")
 	if err := ValidateHooks(hooks, sess.Notes()); err != nil {
 		return err
