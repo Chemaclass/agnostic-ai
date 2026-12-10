@@ -71,7 +71,11 @@ func TestDrainNotes_EmptyBuffersReturnNil(t *testing.T) {
 
 func TestDiscardNotes_RecordNothing(t *testing.T) {
 	skill := spec.Entry{Kind: spec.KindSkill, Name: "s", Meta: map[string]any{"name": "s", "description": "d", "license": "MIT"}}
-	plain := SkillFieldCoverage{Markdown: func(spec.Entry) string { return "---\nname: s\ndescription: d\n---\nbody\n" }}
+	renders := 0
+	plain := SkillFieldCoverage{Markdown: func(spec.Entry) string {
+		renders++
+		return "---\nname: s\ndescription: d\n---\nbody\n"
+	}}
 	raise := func(notes *Notes) {
 		notes.CoverageGap("aider", spec.KindAgent, 1, "outputs.aider.rules-file")
 		notes.FieldNoOp("cursor", spec.KindAgent, "tools", 1, "no tools field")
@@ -82,6 +86,9 @@ func TestDiscardNotes_RecordNothing(t *testing.T) {
 	}
 
 	raise(DiscardNotes)
+	if renders != 0 {
+		t.Errorf("discarded notes rendered the skill %d times, want none", renders)
+	}
 	if got := DiscardNotes.DrainNotes(); got != nil {
 		t.Errorf("discarded notes must not buffer, got %#v", got)
 	}
@@ -91,6 +98,9 @@ func TestDiscardNotes_RecordNothing(t *testing.T) {
 
 	notes := NewNotes(io.Discard)
 	raise(notes)
+	if renders == 0 {
+		t.Error("recorded notes must render the skill to find dropped fields")
+	}
 	got := notes.DrainNotes()
 	if len(got) != 4 || got[2].Field != "license" {
 		t.Errorf("recorded notes = %#v, want the gap, both field no-ops, and the surface gap", got)
