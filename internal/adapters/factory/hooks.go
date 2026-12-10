@@ -163,7 +163,7 @@ func NoteUserHookGaps(hooks []spec.Entry, notes *emit.Notes) {
 // It returns nil when h produces no handler, and reports no notes: see
 // NoteUserHookGaps.
 func UserHookGroups(h spec.Entry, scriptsDir string) (map[string][]any, error) {
-	doc := buildHooksWith(nil, []spec.Entry{h}, func(command string, meta map[string]any) string {
+	doc := buildHooksWith(emit.DiscardNotes, []spec.Entry{h}, func(command string, meta map[string]any) string {
 		return emit.ExecFormCommand(emit.RewriteUserHookPath(command, target, scriptsDir, meta), emit.HookArgs(target, meta))
 	}, func(path string) string {
 		return emit.RewriteUserHookPath(path, target, scriptsDir)

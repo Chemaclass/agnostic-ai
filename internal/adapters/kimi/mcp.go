@@ -146,7 +146,11 @@ func IsPartialMCPOverride(e spec.Entry) bool {
 	return err == nil && partial
 }
 
-func (Adapter) CheckedUserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) (map[string]any, error) {
+func (Adapter) CheckedUserMCPServers(mcps []spec.Entry, _ ...*emit.Notes) (map[string]any, error) {
+	return checkedMCPServers(mcps)
+}
+
+func checkedMCPServers(mcps []spec.Entry) (map[string]any, error) {
 	out := map[string]any{}
 	for _, e := range mcps {
 		d, transport := nativeMCPFields(e)

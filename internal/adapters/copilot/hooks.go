@@ -192,11 +192,7 @@ func (d *hooksDoc) MarshalJSON() ([]byte, error) {
 	return slices.Concat([]byte(`{"version":1,"hooks":`), hooks, []byte("}")), nil
 }
 
-// HookEntries renders the native flat handlers used by project and user files.
-func HookEntries(hooks []spec.Entry, scriptsDir ...string) (map[string][]any, error) {
-	return HookEntriesInto(nil, hooks, scriptsDir...)
-}
-
+// HookEntriesInto renders the native flat handlers used by project and user files.
 func HookEntriesInto(notes *emit.Notes, hooks []spec.Entry, scriptsDir ...string) (map[string][]any, error) {
 	doc := buildHooksAt(notes, hooks, scriptsDir...)
 	if doc == nil {

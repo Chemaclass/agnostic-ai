@@ -116,11 +116,10 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 }
 
 func UserHookFiles(hooks []spec.Entry, scriptsDir string) []emit.HookScript {
-	return renderHookFiles(UserSDKHooks(hooks), scriptsDir, false)
+	return renderHookFilesWithSession(nil, UserSDKHooks(hooks, emit.DiscardNotes), scriptsDir, false, emit.DiscardNotes)
 }
 
-func UserSDKHooks(hooks []spec.Entry, collectors ...*emit.Notes) []spec.Entry {
-	notes := emit.FirstNotes(collectors)
+func UserSDKHooks(hooks []spec.Entry, notes *emit.Notes) []spec.Entry {
 	filtered := make([]spec.Entry, 0, len(hooks))
 	omitted := 0
 	for _, hook := range hooks {
@@ -134,12 +133,7 @@ func UserSDKHooks(hooks []spec.Entry, collectors ...*emit.Notes) []spec.Entry {
 	return filtered
 }
 
-func renderHookFiles(hooks []spec.Entry, userScriptsDir string, noteVSCodeGap bool, collectors ...*emit.Notes) []emit.HookScript {
-	return renderHookFilesWithSession(nil, hooks, userScriptsDir, noteVSCodeGap, collectors...)
-}
-
-func renderHookFilesWithSession(sess *emit.Session, hooks []spec.Entry, userScriptsDir string, noteVSCodeGap bool, collectors ...*emit.Notes) []emit.HookScript {
-	notes := emit.FirstNotes(collectors)
+func renderHookFilesWithSession(sess *emit.Session, hooks []spec.Entry, userScriptsDir string, noteVSCodeGap bool, notes *emit.Notes) []emit.HookScript {
 	commands := map[string][]hookCommand{}
 	var order []string
 	var unmapped, matchers, timeouts, inert, cliOnly int

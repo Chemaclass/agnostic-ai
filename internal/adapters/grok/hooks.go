@@ -36,7 +36,7 @@ func (Adapter) HookEvents() []string { return HookEvents() }
 var failClosedEvents = []string{"PreToolUse", "UserPromptSubmit"}
 
 func HookFile(e spec.Entry, scriptDirs ...string) ([]byte, error) {
-	return HookFileInto(nil, e, scriptDirs...)
+	return HookFileInto(emit.DiscardNotes, e, scriptDirs...)
 }
 
 func HookFileInto(notes *emit.Notes, e spec.Entry, scriptDirs ...string) ([]byte, error) {
