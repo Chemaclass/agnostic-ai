@@ -22,13 +22,13 @@ func TestExecute_SyncReportsNotesAfterQuietGraph(t *testing.T) {
 	root.SetOut(io.Discard)
 	var warnings bytes.Buffer
 	root.SetErr(&warnings)
-	if _, err := Execute(root, []string{"graph", "-q"}); err != nil {
+	if _, err := Execute(t.Context(), root, []string{"graph", "-q"}); err != nil {
 		t.Fatal(err)
 	}
 	if warnings.Len() != 0 {
 		t.Errorf("quiet graph reported diagnostics: %s", &warnings)
 	}
-	if _, err := Execute(root, []string{"sync", "--all", "--gitignore=off", "--jobs=1"}); err != nil {
+	if _, err := Execute(t.Context(), root, []string{"sync", "--all", "--gitignore=off", "--jobs=1"}); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(warnings.String(), codexToolsNote) {
@@ -57,14 +57,13 @@ func TestExecute_QuietServeAndVerboseSyncKeepTheirOutput(t *testing.T) {
 	serverCtx, stopServer := context.WithCancel(ctx)
 	defer stopServer()
 	server := NewRootCmd("test")
-	server.SetContext(serverCtx)
 	serverReady := make(chan struct{})
 	serverDone := make(chan error, 1)
 	serverOut := &serveStartup{ready: serverReady}
 	server.SetOut(serverOut)
 	server.SetErr(io.Discard)
 	go func() {
-		_, err := Execute(server, []string{"serve", "-q", "--api-only", "--addr=127.0.0.1:0"})
+		_, err := Execute(serverCtx, server, []string{"serve", "-q", "--api-only", "--addr=127.0.0.1:0"})
 		serverDone <- err
 	}()
 	select {
@@ -96,7 +95,7 @@ func TestExecute_QuietServeAndVerboseSyncKeepTheirOutput(t *testing.T) {
 	}
 	syncDone := make(chan error, 1)
 	go func() {
-		_, err := Execute(syncRoot, []string{"sync", "-v", "--all", "--gitignore=off", "--jobs=1"})
+		_, err := Execute(t.Context(), syncRoot, []string{"sync", "-v", "--all", "--gitignore=off", "--jobs=1"})
 		syncDone <- err
 	}()
 	select {
@@ -139,7 +138,7 @@ func TestExecute_WarningsUseCommandStderr(t *testing.T) {
 				outputFor(cmd).Notes.Warnf("test warning\n")
 			},
 		})
-		if _, err := Execute(root, []string{"emit-warning"}); err != nil {
+		if _, err := Execute(t.Context(), root, []string{"emit-warning"}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -162,14 +161,14 @@ func TestExecute_StatusReportsRequiresThroughItsOwnWriter(t *testing.T) {
 	root := NewRootCmd("test")
 	root.SetOut(io.Discard)
 	root.SetErr(&stderr)
-	if _, err := Execute(root, []string{"status"}); err != nil {
+	if _, err := Execute(t.Context(), root, []string{"status"}); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(stderr.String(), "not a release build") {
 		t.Errorf("status must report the unchecked requirement on its error writer, got %q", &stderr)
 	}
 	stderr.Reset()
-	if _, err := Execute(root, []string{"status", "-q"}); err != nil {
+	if _, err := Execute(t.Context(), root, []string{"status", "-q"}); err != nil {
 		t.Fatal(err)
 	}
 	if stderr.Len() != 0 {
@@ -252,7 +251,7 @@ func TestExecute_SyncReportsInvalidNativeAgentLimits(t *testing.T) {
 			root.SetOut(io.Discard)
 			var stderr bytes.Buffer
 			root.SetErr(&stderr)
-			if _, err := Execute(root, []string{"sync", "--gitignore=off", "--jobs=1"}); err != nil {
+			if _, err := Execute(t.Context(), root, []string{"sync", "--gitignore=off", "--jobs=1"}); err != nil {
 				t.Fatal(err)
 			}
 			if want := "x-" + tc.target + "." + tc.field + " on agent limits"; !strings.Contains(stderr.String(), want) {

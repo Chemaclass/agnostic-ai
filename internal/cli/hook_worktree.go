@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -59,7 +60,7 @@ func newHookWorktreeRemoveCmd() *cobra.Command {
 			if payload.Event != "WorktreeRemove" || !filepath.IsAbs(payload.Path) || strings.ContainsRune(payload.Path, 0) {
 				return errors.New("worktree removal requires a WorktreeRemove event and an absolute worktree_path")
 			}
-			state, err := removeHookWorktree(repo, allowedRoot, payload.Path)
+			state, err := removeHookWorktree(cmd.Context(), repo, allowedRoot, payload.Path)
 			if err != nil {
 				return err
 			}
@@ -74,7 +75,7 @@ func newHookWorktreeRemoveCmd() *cobra.Command {
 	return cmd
 }
 
-func removeHookWorktree(repo, allowedRoot, candidate string) (string, error) {
+func removeHookWorktree(ctx context.Context, repo, allowedRoot, candidate string) (string, error) {
 	if slices.Contains(strings.FieldsFunc(candidate, func(r rune) bool { return r == '/' || r == filepath.Separator }), "..") {
 		return "", fmt.Errorf("%s: worktree path contains traversal", candidate)
 	}
@@ -117,7 +118,7 @@ func removeHookWorktree(repo, allowedRoot, candidate string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("resolve repository: %w", err)
 	}
-	raw, err := worktreeGit(repository, "worktree", "list", "--porcelain", "-z")
+	raw, err := worktreeGit(ctx, repository, "worktree", "list", "--porcelain", "-z")
 	if err != nil {
 		return "", err
 	}
@@ -152,10 +153,10 @@ func removeHookWorktree(repo, allowedRoot, candidate string) (string, error) {
 	if !registered {
 		return "", fmt.Errorf("%s: not a registered worktree of %s", path, repository)
 	}
-	if err := verifyWorktreeRepository(repository, path); err != nil {
+	if err := verifyWorktreeRepository(ctx, repository, path); err != nil {
 		return "", err
 	}
-	index, err := worktreeGit(path, "ls-files", "-v", "-z")
+	index, err := worktreeGit(ctx, path, "ls-files", "-v", "-z")
 	if err != nil {
 		return "", err
 	}
@@ -166,29 +167,31 @@ func removeHookWorktree(repo, allowedRoot, candidate string) (string, error) {
 		}
 	}
 	// Git's non-force removal permits ignored files; preserve those files too.
-	status, err := worktreeGit(path, "status", "--porcelain", "-z", "--untracked-files=all", "--ignored")
+	// No index refresh: a status killed by a cancel would leave index.lock.
+	status, err := worktreeGit(ctx, path, "--no-optional-locks", "status", "--porcelain", "-z", "--untracked-files=all", "--ignored")
 	if err != nil {
 		return "", err
 	}
 	if len(status) != 0 {
 		return "", fmt.Errorf("%s: worktree contains changed, untracked, or ignored files", path)
 	}
-	if _, err := worktreeGit(repository, "worktree", "remove", "--", path); err != nil {
+	// A removal stopped halfway would leave part of the worktree behind.
+	if _, err := worktreeGit(context.WithoutCancel(ctx), repository, "worktree", "remove", "--", path); err != nil {
 		return "", err
 	}
 	return "removed", nil
 }
 
-func verifyWorktreeRepository(repository, path string) error {
-	common, err := worktreeGit(repository, "rev-parse", "--path-format=absolute", "--git-common-dir")
+func verifyWorktreeRepository(ctx context.Context, repository, path string) error {
+	common, err := worktreeGit(ctx, repository, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
 		return err
 	}
-	owned, err := worktreeGit(path, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	owned, err := worktreeGit(ctx, path, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
 		return err
 	}
-	top, err := worktreeGit(path, "rev-parse", "--show-toplevel")
+	top, err := worktreeGit(ctx, path, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return err
 	}
@@ -208,8 +211,8 @@ func sameWorktreePath(a, b string) bool {
 	return aerr == nil && berr == nil && os.SameFile(ai, bi)
 }
 
-func worktreeGit(repo string, args ...string) ([]byte, error) {
-	cmd := exec.Command("git", gitquery.Args(append([]string{"-C", repo}, args...)...)...)
+func worktreeGit(ctx context.Context, repo string, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, "git", gitquery.Args(append([]string{"-C", repo}, args...)...)...)
 	cmd.Env = gitquery.IsolatedEnv(os.Environ())
 	out, err := cmd.CombinedOutput()
 	if err != nil {

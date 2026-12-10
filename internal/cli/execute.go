@@ -1,24 +1,39 @@
 package cli
 
 import (
+	"context"
 	"strings"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
 
-// Execute runs root with args, as the binary does. It first refuses an
-// unknown subcommand of a group command: cobra answers --help before it
-// checks arguments, so `hook memori --help` printed the hook help and
-// exited 0, and a script that probes a subcommand with --help passed.
-func Execute(root *cobra.Command, args []string) (*cobra.Command, error) {
+// Execute runs root with args and ctx, as the binary does. It first
+// refuses an unknown subcommand of a group command: cobra answers --help
+// before it checks arguments, so `hook memori --help` printed the hook
+// help and exited 0, and a script that probes a subcommand with --help
+// passed. A command that fails once ctx is done was interrupted.
+func Execute(ctx context.Context, root *cobra.Command, args []string) (*cobra.Command, error) {
 	resetOutputFlags(root)
 	if cmd, err := unknownGroupSubcommand(root, args); err != nil {
 		return cmd, err
 	}
 	root.SetArgs(args)
-	return root.ExecuteC()
+	cmd, err := root.ExecuteContextC(ctx)
+	if err != nil && ctx.Err() != nil {
+		return cmd, interruptedError{}
+	}
+	return cmd, err
 }
+
+// interruptedError is the failure of a command whose context was
+// canceled. It replaces the command's own error, which only tells how
+// the interruption reached it, and exits with the status of a shell
+// whose job got SIGINT.
+type interruptedError struct{}
+
+func (interruptedError) Error() string { return "interrupted" }
+func (interruptedError) ExitCode() int { return 130 }
 
 func resetOutputFlags(root *cobra.Command) {
 	for _, name := range []string{"quiet", "verbose"} {

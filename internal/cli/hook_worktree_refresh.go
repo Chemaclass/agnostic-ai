@@ -60,7 +60,7 @@ func refreshHookWorktree(cmd *cobra.Command, repo, worktree string) error {
 	if err != nil {
 		return fmt.Errorf("resolve worktree: %w", err)
 	}
-	if err := registeredRefreshWorktree(repo, worktree); err != nil {
+	if err := registeredRefreshWorktree(cmd.Context(), repo, worktree); err != nil {
 		return err
 	}
 	previous, err := os.Getwd()
@@ -82,7 +82,7 @@ func refreshHookWorktree(cmd *cobra.Command, repo, worktree string) error {
 	if _, err := exec.LookPath(argv[0]); err != nil {
 		return fmt.Errorf("claude worktree setup shell %s: %w", argv[0], err)
 	}
-	gitDir, err := worktreeGit(worktree, "rev-parse", "--absolute-git-dir")
+	gitDir, err := worktreeGit(cmd.Context(), worktree, "rev-parse", "--absolute-git-dir")
 	if err != nil {
 		return err
 	}
@@ -119,8 +119,8 @@ func refreshHookWorktree(cmd *cobra.Command, repo, worktree string) error {
 	return err
 }
 
-func registeredRefreshWorktree(repo, worktree string) error {
-	raw, err := worktreeGit(repo, "worktree", "list", "--porcelain", "-z")
+func registeredRefreshWorktree(ctx context.Context, repo, worktree string) error {
+	raw, err := worktreeGit(ctx, repo, "worktree", "list", "--porcelain", "-z")
 	if err != nil {
 		return err
 	}
@@ -141,7 +141,7 @@ func registeredRefreshWorktree(repo, worktree string) error {
 	if !registered {
 		return fmt.Errorf("%s: not a registered linked worktree of %s", worktree, repo)
 	}
-	return verifyWorktreeRepository(repo, worktree)
+	return verifyWorktreeRepository(ctx, repo, worktree)
 }
 
 func currentWorktreeSetup(requirements requirementOptions, out runOutput) (string, error) {
