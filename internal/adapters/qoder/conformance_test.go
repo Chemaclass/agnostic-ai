@@ -1,76 +1,27 @@
 package qoder
 
 import (
-	"io/fs"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
-	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
-	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
-	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
-// TestEmit_ProvenanceHeaderOnEveryEmittedFile is the qoder adapter's
-// header-coverage contract: every Markdown file the adapter writes
-// must carry the agnostic-ai provenance marker. `.mcp.json` legitimately
-// skips the header (JSON has no comment syntax agnostic-ai emits into)
-// but the test still asserts the file is non-empty so a regression that
-// produces an empty file trips here.
-func TestEmit_ProvenanceHeaderOnEveryEmittedFile(t *testing.T) {
-	dir := testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), &config.Config{}, false); err != nil {
-		t.Fatalf("emit: %v", err)
-	}
-
-	jsonExempt := func(p string) bool { return strings.HasSuffix(p, ".json") }
-
-	var checked int
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if d.IsDir() {
-			return nil
-		}
-		rel, err := filepath.Rel(dir, path)
-		if err != nil {
-			return err
-		}
-		if strings.HasPrefix(rel, ".agnostic-ai/") {
-			return nil
-		}
-		if jsonExempt(rel) {
-			info, err := d.Info()
-			if err != nil {
-				return err
-			}
-			if info.Size() == 0 {
-				t.Errorf("expected non-empty JSON output %s", rel)
-			}
-			return nil
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		if !header.Has(string(data)) {
-			t.Errorf("missing provenance header in %s:\n%s", rel, adaptertest.HeadFor(t, data))
-			return nil
-		}
-		checked++
-		return nil
+func TestEmit_Conformance(t *testing.T) {
+	adaptertest.RunConformance(t, adaptertest.Conformance{
+		Adapter: New(),
+		Bundle:  kitSinkBundle(),
+		ExpectedPaths: map[spec.Kind][]string{
+			spec.KindRule:     {".qoder/rules/r1.md", ".qoder/rules/r2.md", ".qoder/rules/r3.md"},
+			spec.KindAgent:    {".qoder/agents/alpha.md", ".qoder/agents/beta.md", ".qoder/agents/gamma.md"},
+			spec.KindSkill:    {".qoder/skills/uno/SKILL.md", ".qoder/skills/dos/SKILL.md", ".qoder/skills/tres/SKILL.md"},
+			spec.KindCommand:  {".qoder/commands/cmd-one.md", ".qoder/commands/cmd-two.md", ".qoder/commands/team/cmd-three.md"},
+			spec.KindMCP:      {".qoder/settings.json"},
+			spec.KindHook:     {".qoder/settings.json"},
+			spec.KindSettings: {".qoder/settings.json"},
+		},
+		HeaderlessSuffixes: []string{".json"},
 	})
-	if err != nil {
-		t.Fatalf("walk: %v", err)
-	}
-	if checked == 0 {
-		t.Fatalf("no header-bearing files inspected; kit-sink bundle likely emitted nothing")
-	}
 }
 
 // kitSinkBundle returns a Bundle exercising every kind the qoder

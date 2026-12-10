@@ -15,8 +15,8 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-func userSourceHome(home string) string {
-	if source := os.Getenv("AGNOSTIC_AI_HOME"); source != "" {
+func userSourceHome(home string, getenv func(string) string) string {
+	if source := getenv(envUserRoot); source != "" {
 		return source
 	}
 	return filepath.Join(home, ".agnostic-ai")
@@ -65,15 +65,15 @@ func loadUserBundle(source string, names []string) (spec.Bundle, error) {
 
 // userSourceRoot resolves the source root as sync --scope user does,
 // reading HOME only when AGNOSTIC_AI_HOME is unset.
-func userSourceRoot() (string, error) {
-	if source := os.Getenv(envUserRoot); source != "" {
+func userSourceRoot(getenv func(string) string) (string, error) {
+	if source := getenv(envUserRoot); source != "" {
 		return source, nil
 	}
-	home, err := userHomeDir()
+	home, err := userHomeDir(getenv)
 	if err != nil {
 		return "", err
 	}
-	return userSourceHome(home), nil
+	return userSourceHome(home, getenv), nil
 }
 
 // checkScope is the set of specs list, lint, and validate read, with the
@@ -181,7 +181,7 @@ func loadSpecScopeWithRequirements(userLevel bool, skipBroken io.Writer, options
 		}
 		return loadedProjectCheckScope(cfg, b), nil
 	}
-	source, err := userSourceRoot()
+	source, err := userSourceRoot(os.Getenv)
 	if err != nil {
 		return checkScope{}, err
 	}

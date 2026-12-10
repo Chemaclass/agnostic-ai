@@ -30,15 +30,15 @@ func TestZedUserInstructions_PlatformPaths(t *testing.T) {
 		{"linux", filepath.Join(xdg, "zed", "AGENTS.md")},
 		{"freebsd", filepath.Join(xdg, "zed", "AGENTS.md")},
 	} {
-		if got := g.pathForOS(home, g.instructions, tc.goos); got != tc.want {
+		if got := g.pathForOS(home, g.instructions, tc.goos, os.Getenv); got != tc.want {
 			t.Errorf("%s instructions path = %q, want %q", tc.goos, got, tc.want)
 		}
 	}
 	t.Setenv("APPDATA", "")
-	if got, want := g.pathForOS(home, g.instructions, "windows"), filepath.Join(home, "AppData", "Roaming", "Zed", "AGENTS.md"); got != want {
+	if got, want := g.pathForOS(home, g.instructions, "windows", os.Getenv), filepath.Join(home, "AppData", "Roaming", "Zed", "AGENTS.md"); got != want {
 		t.Errorf("Windows fallback = %q, want %q", got, want)
 	}
-	if got, want := g.pathForOS(home, g.skills, "windows"), filepath.Join(home, ".agents", "skills"); got != want {
+	if got, want := g.pathForOS(home, g.skills, "windows", os.Getenv), filepath.Join(home, ".agents", "skills"); got != want {
 		t.Errorf("Windows skills changed = %q, want %q", got, want)
 	}
 }
@@ -141,7 +141,7 @@ func TestZedUserInstructions_WindowsMigratesOnlyRecordedLegacyBlock(t *testing.T
 		t.Run(before, func(t *testing.T) {
 			home, source := userAgentTestHome(t)
 			g := userTargets["zed"]
-			legacy := userLevelPath(home, g.instructions)
+			legacy := userLevelPath(home, g.instructions, os.Getenv)
 			personal := "# Personal notes\r\nKeep this"
 			original := personal + "\n" + userStart + "\nOld portable text\n" + userEnd + "\n"
 			if before == "sync created" {
@@ -251,7 +251,7 @@ func TestZedUserInstructions_RemovalStopsAfterNativeTextChanges(t *testing.T) {
 func TestZedUserInstructions_LegacyAliasKeepsTheActiveFile(t *testing.T) {
 	home, source := userAgentTestHome(t)
 	g := userTargets["zed"]
-	legacy := userLevelPath(home, g.instructions)
+	legacy := userLevelPath(home, g.instructions, os.Getenv)
 	native := filepath.Join(os.Getenv("APPDATA"), "Zed", "AGENTS.md")
 	if err := os.MkdirAll(filepath.Dir(native), 0o755); err != nil {
 		t.Fatal(err)
@@ -282,7 +282,7 @@ func TestZedUserInstructions_LegacyAliasKeepsTheActiveFile(t *testing.T) {
 func TestZedUserInstructions_AbsentLegacyAliasKeepsRecreatedFile(t *testing.T) {
 	home, source := userAgentTestHome(t)
 	g := userTargets["zed"]
-	legacy := userLevelPath(home, g.instructions)
+	legacy := userLevelPath(home, g.instructions, os.Getenv)
 	native := filepath.Join(os.Getenv("APPDATA"), "Zed", "AGENTS.md")
 	if err := os.MkdirAll(filepath.Dir(native), 0o755); err != nil {
 		t.Fatal(err)
@@ -316,7 +316,7 @@ func TestZedUserInstructions_AbsentAliasStopsWhenNativeAppears(t *testing.T) {
 		t.Run(map[bool]string{false: "existing directory", true: "dangling directory"}[missingDir], func(t *testing.T) {
 			home, source := userAgentTestHome(t)
 			g := userTargets["zed"]
-			legacy := userLevelPath(home, g.instructions)
+			legacy := userLevelPath(home, g.instructions, os.Getenv)
 			native := filepath.Join(os.Getenv("APPDATA"), "Zed", "AGENTS.md")
 			dir := filepath.Dir(native)
 			if missingDir {
@@ -349,7 +349,7 @@ func TestZedUserInstructions_AbsentAliasStopsWhenNativeAppears(t *testing.T) {
 func TestZedUserInstructions_DanglingLegacyAliasKeepsRecreatedFile(t *testing.T) {
 	home, source := userAgentTestHome(t)
 	g := userTargets["zed"]
-	legacy := userLevelPath(home, g.instructions)
+	legacy := userLevelPath(home, g.instructions, os.Getenv)
 	native := filepath.Join(os.Getenv("APPDATA"), "Zed", "AGENTS.md")
 	if err := os.MkdirAll(filepath.Dir(filepath.Dir(native)), 0o755); err != nil {
 		t.Fatal(err)
@@ -378,7 +378,7 @@ func TestZedUserInstructions_DanglingLegacyAliasKeepsRecreatedFile(t *testing.T)
 func TestZedUserInstructions_AbsentLegacyRemovalKeepsNewUserFile(t *testing.T) {
 	home, source := userAgentTestHome(t)
 	g := userTargets["zed"]
-	legacy := userLevelPath(home, g.instructions)
+	legacy := userLevelPath(home, g.instructions, os.Getenv)
 	old := userState{Version: userStateVersion, Files: []string{legacy}}
 	writes, next, err := buildUserWritesForPlatform(home, source, []string{"zed"}, nil, spec.Bundle{}, old, nil, io.Discard, "warn", "windows", adapters.DiscardNotes)
 	if err != nil {

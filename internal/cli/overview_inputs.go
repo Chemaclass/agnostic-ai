@@ -107,7 +107,7 @@ func runOverviewChecksWithRequirements(root string, cfg *config.Config, b spec.B
 // doctor checks read a project's files, so the user setup has none. A
 // missing user setup has no findings.
 func overviewUserLayerFindings(options requirementOptions, outputs ...runOutput) []overview.Finding {
-	source, err := userSourceRoot()
+	source, err := userSourceRoot(os.Getenv)
 	if err != nil {
 		return nil
 	}
@@ -446,11 +446,11 @@ func overviewInputsWithRequirements(root string, compareInstalled bool, options 
 // hold in their own project and user files. Without a home it lists
 // none.
 func projectNativeMCPServers(cfg *config.Config) []overview.NativeMCP {
-	home, err := userHomeDir()
+	home, err := userHomeDir(os.Getenv)
 	if err != nil {
 		return nil
 	}
-	source, _ := userSourceRoot()
+	source, _ := userSourceRoot(os.Getenv)
 	return nativeMCPServers(home, ".", source, cfg, false)
 }
 

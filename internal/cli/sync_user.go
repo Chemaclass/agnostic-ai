@@ -98,11 +98,11 @@ func runUserSync(cmd *cobra.Command, o userSyncOptions) error {
 	if err := validateUserFlags(o); err != nil {
 		return err
 	}
-	home, err := userHomeDir()
+	home, err := userHomeDir(os.Getenv)
 	if err != nil {
 		return err
 	}
-	source := userSourceHome(home)
+	source := userSourceHome(home, os.Getenv)
 	warn := cmd.ErrOrStderr()
 	if outputFor(cmd).Verbosity < levelDefault || o.check {
 		warn = io.Discard
@@ -951,8 +951,9 @@ func orderedValue(o *adapters.OrderedJSON, key string) (any, bool) {
 
 func jsonString(s string) string { raw, _ := json.Marshal(s); return string(raw) }
 
-func userHomeDir() (string, error) {
-	if home := os.Getenv("HOME"); home != "" {
+// userHomeDir is HOME as getenv reads it, else the process's home folder.
+func userHomeDir(getenv func(string) string) (string, error) {
+	if home := getenv("HOME"); home != "" {
 		return home, nil
 	}
 	home, err := os.UserHomeDir()

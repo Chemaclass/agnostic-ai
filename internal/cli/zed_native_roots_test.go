@@ -19,14 +19,14 @@ func TestZedUserInstructions_FlatpakRootPrecedesXDG(t *testing.T) {
 	t.Setenv("FLATPAK_XDG_CONFIG_HOME", flatpak)
 	g := userTargets["zed"]
 	for _, goos := range []string{"linux", "freebsd"} {
-		if got, want := g.pathForOS(home, g.instructions, goos), filepath.Join(flatpak, "zed", "AGENTS.md"); got != want {
+		if got, want := g.pathForOS(home, g.instructions, goos, os.Getenv), filepath.Join(flatpak, "zed", "AGENTS.md"); got != want {
 			t.Errorf("%s path=%q, want %q", goos, got, want)
 		}
 	}
-	if got, want := g.pathForOS(home, g.instructions, "darwin"), filepath.Join(home, ".config", "zed", "AGENTS.md"); got != want {
+	if got, want := g.pathForOS(home, g.instructions, "darwin", os.Getenv), filepath.Join(home, ".config", "zed", "AGENTS.md"); got != want {
 		t.Errorf("macOS path=%q, want %q", got, want)
 	}
-	if got := userTargets["goose"].pathForOS(home, userTargets["goose"].instructions, "linux"); !strings.HasPrefix(got, xdg+string(filepath.Separator)) {
+	if got := userTargets["goose"].pathForOS(home, userTargets["goose"].instructions, "linux", os.Getenv); !strings.HasPrefix(got, xdg+string(filepath.Separator)) {
 		t.Errorf("other target moved: %q", got)
 	}
 }

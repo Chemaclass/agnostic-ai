@@ -277,9 +277,10 @@ var syncFixedReasons = []string{
 
 func companionApprovalProblems(tools []approvalsToolStatus) map[string]string {
 	problems := make(map[string]string)
+	cwd, _ := os.Getwd()
 	for _, tool := range tools {
 		if tool.Tool == "claude" || tool.Tool == "codex" {
-			problems[tool.Tool] = approvalHookProblem(tool.Tool)
+			problems[tool.Tool] = approvalHookProblem(tool.Tool, cwd, os.Getenv)
 		}
 	}
 	return problems

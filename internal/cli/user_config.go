@@ -281,7 +281,7 @@ const (
 // Walking the resolved path and comparing with os.SameFile sees through
 // symlinks and path case.
 func refuseUserSource(dir, remedy string) error {
-	source, err := userSourceRoot()
+	source, err := userSourceRoot(os.Getenv)
 	if err != nil {
 		return nil
 	}
@@ -325,7 +325,7 @@ func refuseUserSource(dir, remedy string) error {
 }
 
 func isUserHome(dir os.FileInfo) bool {
-	home, err := userHomeDir()
+	home, err := userHomeDir(os.Getenv)
 	if err != nil {
 		return false
 	}

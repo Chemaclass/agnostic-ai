@@ -465,18 +465,6 @@ func TestEmit_NoRootAGENTSMd_ByDefault(t *testing.T) {
 	}
 }
 
-func TestEmit_EmptyBundle_WritesNothing(t *testing.T) {
-	dir := t.TempDir()
-	testutil.Chdir(t, dir)
-
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{}, false); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, ".qoder")); !os.IsNotExist(err) {
-		t.Errorf("expected no .qoder dir for an empty bundle, err=%v", err)
-	}
-}
-
 // Stdio MCP merges into .qoder/settings.json under the standard
 // mcpServers map, one of the two project-level locations
 // docs.qoder.com/cli/mcp-reference's scope table documents (#641).

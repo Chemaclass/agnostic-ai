@@ -1,8 +1,6 @@
 package kilo
 
 import (
-	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -15,82 +13,52 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
-// TestEmit_ProvenanceHeaderOnEveryEmittedFile is the kilo adapter's
-// header-coverage contract: a sync that exercises every kind this
-// adapter emits directly (rules, agents, skills, commands, MCP, ignore)
-// must land an
-// agnostic-ai provenance header on each resulting non-JSONC file. `kilo.jsonc`
-// legitimately skips the header (JSON has no comment syntax agnostic-ai
-// emits into) but the test still asserts the file is non-empty so a
-// regression that produces an empty file trips here.
-func TestEmit_ProvenanceHeaderOnEveryEmittedFile(t *testing.T) {
+func TestEmit_Conformance(t *testing.T) {
+	adaptertest.RunConformance(t, adaptertest.Conformance{
+		Adapter: New(),
+		Bundle:  kitSinkBundle(),
+		ExpectedPaths: map[spec.Kind][]string{
+			spec.KindIgnore:   {".kilocodeignore"},
+			spec.KindRule:     {".kilo/rules/r1.md", ".kilo/rules/r2.md", ".kilo/rules/r3.md"},
+			spec.KindAgent:    {".kilo/agents/alpha.md", ".kilo/agents/beta.md", ".kilo/agents/gamma.md"},
+			spec.KindSkill:    {".agents/skills/uno/SKILL.md", ".agents/skills/dos/SKILL.md", ".agents/skills/tres/SKILL.md"},
+			spec.KindCommand:  {".kilo/commands/cmd-one.md", ".kilo/commands/cmd-two.md", ".kilo/commands/cmd-three.md"},
+			spec.KindHook:     {".kilo/plugin/fmt-go.ts", ".kilo/plugin/notify-idle.ts"},
+			spec.KindMCP:      {"kilo.jsonc"},
+			spec.KindSettings: {"kilo.jsonc"},
+		},
+		HeaderlessSuffixes: []string{".jsonc"},
+	})
+}
+
+// Rule files render as a plain "# <name>" heading, and hook plugin modules
+// are TypeScript; neither has frontmatter. The ignore file is
+// gitignore syntax, so its header is a comment on line 1.
+func TestEmit_MarkdownSurfacesStartWithFrontmatter(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	if err := New().Emit(emit.NewSession(), kitSinkBundle(), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 
-	jsoncExempt := func(p string) bool { return strings.HasSuffix(p, ".jsonc") }
-	// Rule files render as a plain "# <name>\n\n<body>" heading, the same
-	// shape RulesDirectory's default formatter gives every other
-	// plain-rules adapter (cline, windsurf, ...); Kilo Code's own rules
-	// doc shows no required frontmatter for an individual rule file,
-	// unlike SKILL.md or the agent profiles below. Hook plugin modules
-	// are TypeScript, which has no frontmatter concept at all; they
-	// still carry the same `//`-comment provenance header (see
-	// header.Has below).
-	frontmatterExempt := func(p string) bool {
-		return strings.HasPrefix(p, filepath.Join(defaultRulesDir, "")) ||
-			strings.HasPrefix(p, filepath.Join(defaultPluginsDir, ""))
-	}
-
 	var checked int
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
+	for _, rel := range testutil.WalkRel(t, dir) {
+		if strings.HasPrefix(rel, ".agnostic-ai/") || strings.HasSuffix(rel, ".jsonc") {
+			continue
 		}
-		if d.IsDir() {
-			return nil
-		}
-		rel, err := filepath.Rel(dir, path)
-		if err != nil {
-			return err
-		}
-		if strings.HasPrefix(rel, ".agnostic-ai/") {
-			return nil
-		}
-		if jsoncExempt(rel) {
-			info, err := d.Info()
-			if err != nil {
-				return err
-			}
-			if info.Size() == 0 {
-				t.Errorf("expected non-empty JSONC output %s", rel)
-			}
-			return nil
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		content := string(data)
-		if !header.Has(content) {
-			t.Errorf("missing provenance header in %s:\n%s", rel, adaptertest.HeadFor(t, data))
-		}
-		if rel == defaultIgnoreFile {
+		content := adaptertest.ReadFile(t, filepath.Join(dir, rel))
+		switch {
+		case rel == defaultIgnoreFile:
 			if !strings.HasPrefix(content, "# "+header.Marker) {
-				t.Errorf("%s must start with a comment header, got:\n%s", rel, adaptertest.HeadFor(t, data))
+				t.Errorf("%s must start with a comment header, got:\n%s", rel, adaptertest.HeadFor(t, []byte(content)))
 			}
-		} else if !frontmatterExempt(rel) && !strings.HasPrefix(content, "---\n") {
-			t.Errorf("%s must start with frontmatter, got:\n%s", rel, adaptertest.HeadFor(t, data))
+		case strings.HasPrefix(rel, defaultRulesDir), strings.HasPrefix(rel, defaultPluginsDir):
+		case !strings.HasPrefix(content, "---\n"):
+			t.Errorf("%s must start with frontmatter, got:\n%s", rel, adaptertest.HeadFor(t, []byte(content)))
 		}
 		checked++
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("walk: %v", err)
 	}
 	if checked == 0 {
-		t.Fatalf("no header-bearing files inspected; kit-sink bundle likely emitted nothing")
+		t.Fatalf("no file inspected; kit-sink bundle likely emitted nothing")
 	}
 }
 
