@@ -62,6 +62,12 @@ func TestLocal_ChecksIndentedLinesInsideLists(t *testing.T) {
 	assertLinks(t, Local(doc), []Link{{Line: 3, Dest: "nested.md"}})
 }
 
+func TestLocal_RejectsBacktickInFenceInfo(t *testing.T) {
+	doc := "```a`b\n[x](missing.md)\n@missing.md\n"
+
+	assertLinks(t, Local(doc), []Link{{Line: 2, Dest: "missing.md"}})
+}
+
 func TestLocal_KeepsParenthesesBalancedInDestination(t *testing.T) {
 	doc := "See [v](docs/guide(v2).md) now.\n"
 

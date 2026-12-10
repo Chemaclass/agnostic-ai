@@ -40,6 +40,15 @@ func TestFindClaudeSyntax_ArgumentsCountInsideCodeBlocks(t *testing.T) {
 	}
 }
 
+func TestFindClaudeSyntax_SkipsDelimiterLinesInsideCode(t *testing.T) {
+	t.Parallel()
+	body := "```sh\n~~~ $ARGUMENTS\necho $ARGUMENTS\n```\n"
+	want := []ClaudeSyntaxUse{{Syntax: ClaudeArguments, Line: 3}}
+	if got := FindClaudeSyntax(body); !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
 func TestFindClaudeSyntax_RecordsTheTargetFenceAUseSitsIn(t *testing.T) {
 	t.Parallel()
 	body := "::target claude\n!`git status`\n::end\n::target codex\nRun `git status` first.\n::end\nUse $ARGUMENTS.\n"

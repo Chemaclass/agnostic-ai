@@ -10,6 +10,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
+	"github.com/chemaclass/agnostic-ai/internal/markdown"
 )
 
 // warnUncapturedEntryPoints prints a warning for every target root
@@ -211,14 +212,11 @@ func foldText(captured, heldText, body string) (string, []string, []string) {
 
 // withoutCodeFences returns text with every fenced code block removed.
 func withoutCodeFences(text string) string {
+	lines := strings.Split(text, "\n")
+	fenced := markdown.FencedLines(lines)
 	var kept []string
-	inFence := false
-	for _, line := range strings.Split(text, "\n") {
-		if fenceRE.MatchString(line) {
-			inFence = !inFence
-			continue
-		}
-		if !inFence {
+	for i, line := range lines {
+		if !fenced[i] {
 			kept = append(kept, line)
 		}
 	}
@@ -258,11 +256,10 @@ func markdownH2Sections(body string) []string {
 		}
 		current = nil
 	}
-	inFence := false
-	for _, line := range strings.Split(body, "\n") {
-		if fenceRE.MatchString(line) {
-			inFence = !inFence
-		} else if !inFence && h2HeadingRE.MatchString(line) {
+	lines := strings.Split(body, "\n")
+	fenced := markdown.FencedLines(lines)
+	for i, line := range lines {
+		if !fenced[i] && h2HeadingRE.MatchString(line) {
 			flush()
 		}
 		current = append(current, line)
