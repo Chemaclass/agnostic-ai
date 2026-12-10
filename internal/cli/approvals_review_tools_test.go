@@ -4,6 +4,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -96,7 +97,7 @@ func reviewerKey(t *testing.T, path, format, key string) (any, bool) {
 
 func TestApprovalsStatus_QwenAutoIsItsDefault(t *testing.T) {
 	t.Parallel()
-	a := newApprovalsUserRun(t)
+	a := newApprovalsRun(t, "")
 	home := a.home
 	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [qwen]\napprovals:\n  mode: ask\n")
 
@@ -148,7 +149,7 @@ func TestSyncUser_ApprovalsReviewLeavesQoderLegacyMode(t *testing.T) {
 
 func TestApprovalsStatus_HandSetQoderAutoIsNamedUnderAsk(t *testing.T) {
 	t.Parallel()
-	a := newApprovalsUserRun(t)
+	a := newApprovalsRun(t, "")
 	home := a.home
 	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [qoder]\n")
 	writeFile(t, filepath.Join(home, ".qoder", "settings.json"), `{"general": {"defaultPermissionMode": "auto"}}`)
@@ -162,7 +163,7 @@ func TestApprovalsStatus_HandSetQoderAutoIsNamedUnderAsk(t *testing.T) {
 
 func TestApprovalsStatus_CodeBuddyAutoModeDisabledOrMoved(t *testing.T) {
 	t.Parallel()
-	a := newApprovalsUserRun(t)
+	a := newApprovalsRun(t, "")
 	home := a.home
 	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [codebuddy]\napprovals:\n  mode: review\n")
 	writeFile(t, filepath.Join(home, ".codebuddy", "settings.json"), `{"permissions": {"defaultMode": "auto", "disableAutoMode": "disable"}}`)
@@ -182,7 +183,7 @@ func TestApprovalsStatus_CodeBuddyAutoModeDisabledOrMoved(t *testing.T) {
 
 func TestApprovalsStatus_VibeBypassStopsTheClassifier(t *testing.T) {
 	t.Parallel()
-	a := newApprovalsUserRun(t)
+	a := newApprovalsRun(t, "")
 	home := a.home
 	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [vibe]\napprovals:\n  mode: review\n")
 	writeFile(t, filepath.Join(home, ".vibe", "config.toml"), "default_approval_policy = \"smart-approve\"\nbypass_tool_permissions = true\n")
@@ -288,10 +289,10 @@ func TestUserTargets_CursorConfigDirMustBeAbsolute(t *testing.T) {
 
 func TestApprovalsStatus_DevinDangerousApprovesEverything(t *testing.T) {
 	t.Parallel()
-	a := newApprovalsUserRun(t)
+	a := newApprovalsRun(t, "")
 	home := a.home
 	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [windsurf]\napprovals:\n  mode: review\n")
-	writeFile(t, devinConfigPath(home), "{\"permission_mode\": \"dangerous\"}\n")
+	writeFile(t, devinConfigPath(home, a.getenv), "{\"permission_mode\": \"dangerous\"}\n")
 
 	devin := toolStatus(t, a.statusJSON(), "windsurf")
 
@@ -303,7 +304,7 @@ func TestApprovalsStatus_DevinDangerousApprovesEverything(t *testing.T) {
 func TestSyncUser_ApprovalsReviewReplacesDevinNull(t *testing.T) {
 	home, source := userAgentTestHome(t)
 	t.Setenv("DEVIN_PERMISSION_MODE", "")
-	path := devinConfigPath(home)
+	path := devinConfigPath(home, os.Getenv)
 	writeFile(t, path, "{\n  \"permission_mode\": null,\n  \"theme_mode\": \"dark\"\n}\n")
 	writeHomeApprovals(t, source, "approvals:\n  tools:\n    windsurf: review\n")
 
@@ -325,7 +326,7 @@ func TestSyncUser_ApprovalsReviewReplacesDevinNull(t *testing.T) {
 
 func TestImportUser_SkipsAToolOwnedSettingsFile(t *testing.T) {
 	home, _ := userAgentTestHome(t)
-	writeFile(t, devinConfigPath(home), "{ broken")
+	writeFile(t, devinConfigPath(home, os.Getenv), "{ broken")
 	writeFile(t, cursorCLIConfigPath(home, os.Getenv), "{ broken")
 
 	if _, stderr, err := runImportUserTest("windsurf", "cursor"); err != nil && strings.Contains(err.Error(), "parse") {
@@ -333,7 +334,9 @@ func TestImportUser_SkipsAToolOwnedSettingsFile(t *testing.T) {
 	}
 }
 
-func devinConfigPath(home string) string {
+// devinConfigPath is where Devin reads its config, with the variables
+// getenv reads: APPDATA on Windows, the home folder elsewhere.
+func devinConfigPath(home string, getenv func(string) string) string {
 	g := userTargets["windsurf"]
-	return g.path(home, g.settings.path)
+	return g.pathForOS(home, g.settings.path, runtime.GOOS, getenv)
 }

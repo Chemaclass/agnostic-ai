@@ -22,19 +22,9 @@ func approvalsUserHome(t *testing.T) string {
 	return home
 }
 
-// newApprovalsUserRun is newApprovalsRun with the Windows folders under
-// the home and no tool root variable set.
-func newApprovalsUserRun(t *testing.T) *approvalsRun {
-	t.Helper()
-	a := newApprovalsRun(t, "")
-	a.env["APPDATA"] = filepath.Join(a.home, "AppData", "Roaming")
-	a.env["LOCALAPPDATA"] = filepath.Join(a.home, "AppData", "Local")
-	return a
-}
-
 func TestApprovalsStatus_NamesTheNativeReviewers(t *testing.T) {
 	t.Parallel()
-	a := newApprovalsUserRun(t)
+	a := newApprovalsRun(t, "")
 	home := a.home
 	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [claude, codex]\napprovals:\n  mode: review\n")
 	writeFile(t, filepath.Join(home, ".codex", "config.toml"), "approvals_reviewer = \"auto_review\"\n")
@@ -53,7 +43,7 @@ func TestApprovalsStatus_NamesTheNativeReviewers(t *testing.T) {
 
 func TestApprovalsStatus_ReviewerKeyMissingAsksForSync(t *testing.T) {
 	t.Parallel()
-	a := newApprovalsUserRun(t)
+	a := newApprovalsRun(t, "")
 	home := a.home
 	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [codex]\napprovals:\n  tools:\n    codex: review\n")
 
@@ -66,7 +56,7 @@ func TestApprovalsStatus_ReviewerKeyMissingAsksForSync(t *testing.T) {
 
 func TestApprovalsStatus_CodexApprovalPolicyNeverStopsTheReviewer(t *testing.T) {
 	t.Parallel()
-	a := newApprovalsUserRun(t)
+	a := newApprovalsRun(t, "")
 	home := a.home
 	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [codex]\napprovals:\n  tools:\n    codex: review\n")
 	writeFile(t, filepath.Join(home, ".codex", "config.toml"), "approval_policy = \"never\"\napprovals_reviewer = \"auto_review\"\n")
@@ -107,7 +97,7 @@ func TestApprovalsStatus_ReviewerStaysOnWhereTheModeAsks(t *testing.T) {
 
 func TestApprovalsStatus_HandSetClaudeAutoIsNotFlaggedUnderAsk(t *testing.T) {
 	t.Parallel()
-	a := newApprovalsUserRun(t)
+	a := newApprovalsRun(t, "")
 	home := a.home
 	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [claude]\n")
 	writeFile(t, filepath.Join(home, ".claude", "settings.json"), `{"permissions": {"defaultMode": "auto"}}`)
@@ -121,7 +111,7 @@ func TestApprovalsStatus_HandSetClaudeAutoIsNotFlaggedUnderAsk(t *testing.T) {
 
 func TestApprovalsStatus_HandSetCodexReviewerIsNamedAsOutside(t *testing.T) {
 	t.Parallel()
-	a := newApprovalsUserRun(t)
+	a := newApprovalsRun(t, "")
 	home := a.home
 	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [codex]\n")
 	writeFile(t, filepath.Join(home, ".codex", "config.toml"), "approvals_reviewer = \"auto_review\"\n")
@@ -135,7 +125,7 @@ func TestApprovalsStatus_HandSetCodexReviewerIsNamedAsOutside(t *testing.T) {
 
 func TestApprovalsStatus_ReviewWithTheKeyOffIsAsk(t *testing.T) {
 	t.Parallel()
-	a := newApprovalsUserRun(t)
+	a := newApprovalsRun(t, "")
 	home := a.home
 	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [codex]\napprovals:\n  mode: review\n")
 	writeFile(t, filepath.Join(home, ".codex", "config.toml"), "approvals_reviewer = \"user\"\n")
@@ -158,7 +148,7 @@ func writeCodexReviewerOn(t *testing.T, source string) {
 // sets permissions.defaultMode, so an unset key is the reviewer on.
 func TestApprovalsStatus_ClaudeAutoModeIsItsOwnDefault(t *testing.T) {
 	t.Parallel()
-	a := newApprovalsUserRun(t)
+	a := newApprovalsRun(t, "")
 	home := a.home
 	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [claude]\napprovals:\n  mode: ask\n")
 
@@ -185,7 +175,7 @@ func TestApprovalsStatus_ClaudeAutoModeIsItsOwnDefault(t *testing.T) {
 
 func TestApprovalsStatus_ClaudeDisableAutoModeStopsTheReviewer(t *testing.T) {
 	t.Parallel()
-	a := newApprovalsUserRun(t)
+	a := newApprovalsRun(t, "")
 	home := a.home
 	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [claude]\napprovals:\n  mode: review\n")
 	writeFile(t, filepath.Join(home, ".claude", "settings.json"), `{"permissions": {"disableAutoMode": "disable"}}`)
@@ -214,7 +204,7 @@ func TestApprovalsStatus_ClaudeDisableAutoModeStopsTheReviewer(t *testing.T) {
 // whatever the reviewer key holds.
 func TestApprovalsStatus_OffValueMakesReviewAsk(t *testing.T) {
 	t.Parallel()
-	a := newApprovalsUserRun(t)
+	a := newApprovalsRun(t, "")
 	home := a.home
 	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [codex]\napprovals:\n  mode: review\n")
 	writeFile(t, filepath.Join(home, ".codex", "config.toml"), "approval_policy = \"never\"\napprovals_reviewer = \"auto_review\"\n")

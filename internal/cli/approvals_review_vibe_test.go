@@ -110,7 +110,7 @@ func TestSyncUser_ApprovalsReviewMovesTheVibeKeyAnEarlierSyncWrote(t *testing.T)
 
 func TestApprovalsStatus_VibeNamesItsOverrides(t *testing.T) {
 	t.Parallel()
-	a := newApprovalsUserRun(t)
+	a := newApprovalsRun(t, "")
 	home := a.home
 	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [vibe]\napprovals:\n  mode: review\n")
 	writeFile(t, filepath.Join(home, ".vibe", "config.toml"), "default_approval_policy = \"smart-approve\"\n")

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -27,7 +29,11 @@ type approvalsRun struct {
 	routes            approvalRouteTable
 }
 
-// newApprovalsRun points the home config at a fresh folder.
+// newApprovalsRun points the home config at a fresh folder. Its lookup
+// puts every home folder variable of every system under that folder, so
+// a path the command and the test both resolve through it agrees on
+// Windows too. XDG_CONFIG_HOME stays unset: cursor-agent reads it before
+// its home folder.
 func newApprovalsRun(t *testing.T, shared string) *approvalsRun {
 	t.Helper()
 	home := t.TempDir()
@@ -40,7 +46,13 @@ func newApprovalsRun(t *testing.T, shared string) *approvalsRun {
 		home:   home,
 		source: source,
 		dir:    t.TempDir(),
-		env:    map[string]string{"HOME": home, envUserRoot: source},
+		env: map[string]string{
+			"HOME":         home,
+			"USERPROFILE":  home,
+			"APPDATA":      filepath.Join(home, "AppData", "Roaming"),
+			"LOCALAPPDATA": filepath.Join(home, "AppData", "Local"),
+			envUserRoot:    source,
+		},
 		routes: approvalRouteTable{goos: runtime.GOOS, routeFor: approvals.RouteFor},
 	}
 }
@@ -772,5 +784,74 @@ func TestApprovalsStatus_KiroReview(t *testing.T) {
 				t.Errorf("notes %q miss %q", kiro.Notes, tc.note)
 			}
 		})
+	}
+}
+
+// The approvals commands find every file through their run value. A
+// process environment that points every home, config and tool variable
+// at another folder, with a broken settings file at each path it names,
+// changes no output and gets no file. It sets process variables, so it
+// is serial.
+func TestApprovals_ReadNothingThroughTheProcessEnvironment(t *testing.T) {
+	tools := slices.Sorted(maps.Keys(nativeReviewers))
+	yolo := slices.DeleteFunc(slices.Clone(tools), func(tool string) bool { return tool == "codex" })
+	review := newApprovalsRun(t, "version: 1\ntargets: ["+strings.Join(append(tools, "kiro"), ", ")+"]\napprovals:\n  mode: review\n")
+	hooks := newApprovalsRun(t, "version: 1\ntargets: ["+strings.Join(append(yolo, "kiro"), ", ")+"]\napprovals:\n  mode: yolo\n")
+	hooks.routes.goos = "linux"
+	var want []string
+	for _, a := range []*approvalsRun{review, hooks} {
+		out, err := a.status(true)
+		if err != nil {
+			t.Fatalf("approvals status: %v\n%s", err, out)
+		}
+		want = append(want, out)
+	}
+
+	decoy := t.TempDir()
+	names := []string{"HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", envUserRoot,
+		"CURSOR_CONFIG_DIR", "QODER_PROJECT_DIR", "QWEN_CODE_SAFE_MODE", "QWEN_CODE_SYSTEM_SETTINGS_PATH", "QWEN_CODE_SYSTEM_DEFAULTS_PATH"}
+	for _, g := range userTargets {
+		names = append(names, g.rootEnv)
+	}
+	for _, r := range nativeReviewers {
+		names = append(names, r.overrideEnvs...)
+	}
+	for _, name := range names {
+		if name != "" {
+			t.Setenv(name, filepath.Join(decoy, name))
+		}
+	}
+	t.Setenv(config.EnvApprovals, config.ApprovalsAsk)
+	home := os.Getenv("HOME")
+	wrote := []string{kiroPermissionsPath(home, os.Getenv)}
+	for _, tool := range tools {
+		g := userTargets[tool]
+		wrote = append(wrote, g.pathForOS(home, g.settings.path, runtime.GOOS, os.Getenv))
+	}
+	for _, path := range wrote {
+		writeFile(t, path, "{ broken\n")
+	}
+
+	for i, a := range []*approvalsRun{review, hooks} {
+		if got, err := a.status(true); err != nil || got != want[i] {
+			t.Errorf("approvals status changed with the process environment moved: %v\ngot:\n%s\nwant:\n%s", err, got, want[i])
+		}
+	}
+	if out, err := review.ask(levelDefault); err != nil || !strings.Contains(out, review.source) {
+		t.Errorf("approvals ask did not write the run's home config: %v\n%s", err, out)
+	}
+	var found []string
+	if err := filepath.WalkDir(decoy, func(path string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			found = append(found, path)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(found)
+	slices.Sort(wrote)
+	if !slices.Equal(found, slices.Compact(wrote)) {
+		t.Errorf("files under the process folders = %q, want only the test's %q", found, wrote)
 	}
 }
