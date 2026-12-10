@@ -2541,7 +2541,7 @@ button:focus-visible {
 }
 
 /*
- * In a narrow row the model name gives way first, then the folder, the token figure and the effort, so the
+ * In a narrow row the model name gives way first, then the folder, the effort and the token figure, so the
  * claim chip stays in the row. Flex shortens every part at once in proportion to these factors, so each one
  * is 10,000 times the next: a part shortens by less than a pixel until the one before it is gone.
  */
@@ -2554,7 +2554,7 @@ button:focus-visible {
   white-space: pre;
 }
 
-.meta-tokens {
+.meta-effort {
   flex-shrink: 10000;
 }
 
