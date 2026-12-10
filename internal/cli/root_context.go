@@ -31,16 +31,18 @@ func armableContext(parent context.Context, notify func(chan<- os.Signal, ...os.
 		armed, fired = false, true
 		cancel()
 	}
-	arm := func() func() {
+	arm := func() func() error {
 		mu.Lock()
 		defer mu.Unlock()
 		if armed || fired {
-			return func() {}
+			return ctx.Err
 		}
 		armed = true
 		notify(signals, os.Interrupt, syscall.SIGTERM)
 		released := make(chan struct{})
+		exited := make(chan struct{})
 		go func() {
+			defer close(exited)
 			select {
 			case <-signals:
 				mu.Lock()
@@ -52,20 +54,30 @@ func armableContext(parent context.Context, notify func(chan<- os.Signal, ...os.
 			case <-ctx.Done():
 			}
 		}()
-		return func() {
-			mu.Lock()
-			defer mu.Unlock()
-			if !armed {
-				return
-			}
-			stopNotify(signals)
-			armed = false
-			close(released)
-			select {
-			case <-signals:
-				fire()
-			default:
-			}
+		var once sync.Once
+		return func() error {
+			once.Do(func() {
+				mu.Lock()
+				if armed {
+					stopNotify(signals)
+					armed = false
+				}
+				mu.Unlock()
+				close(released)
+				// Once the listener is gone, every signal that reached
+				// the section has canceled the context or waits here.
+				<-exited
+				select {
+				case <-signals:
+					mu.Lock()
+					if !fired {
+						fire()
+					}
+					mu.Unlock()
+				default:
+				}
+			})
+			return ctx.Err()
 		}
 	}
 	stop := func() {
@@ -84,15 +96,18 @@ func armableContext(parent context.Context, notify func(chan<- os.Signal, ...os.
 // the process, until the returned func releases it. A command arms right
 // before the first blocking call that reads the context, after any wait
 // that does not (stdin, a prompt), and releases when that section ends.
-// Arming an armed context returns a release that does nothing, since the
+// Release returns the context's error: a signal can land as the section
+// ends, after its last call read the context, so a command with more
+// work after the section returns that error instead of going on.
+// Arming an armed context returns a release that only reports, since the
 // outer section owns it. A context SignalContext did not make, such as a
 // test's, has nothing to arm.
-func cancelOnSignal(ctx context.Context) (release func()) {
+func cancelOnSignal(ctx context.Context) (release func() error) {
 	if ctx == nil {
-		return func() {}
+		return func() error { return nil }
 	}
-	if arm, ok := ctx.Value(signalArmKey{}).(func() func()); ok {
+	if arm, ok := ctx.Value(signalArmKey{}).(func() func() error); ok {
 		return arm()
 	}
-	return func() {}
+	return ctx.Err
 }

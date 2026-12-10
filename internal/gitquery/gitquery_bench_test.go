@@ -35,7 +35,7 @@ func BenchmarkLayoutAtFresh(b *testing.B) {
 		read func(string) (Layout, error)
 	}{
 		{"status-quo", layoutAtFreshTwoCalls},
-		{"proposed", LayoutAtFresh},
+		{"proposed", func(dir string) (Layout, error) { return LayoutAtFresh(b.Context(), dir) }},
 		{"baseline", naiveLayoutRead},
 	}
 	for _, folder := range folders {

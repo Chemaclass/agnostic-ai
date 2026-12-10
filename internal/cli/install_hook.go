@@ -595,7 +595,10 @@ else. After --shared, also run git config --unset core.hooksPath.`,
   agnostic-ai install-hook --post-checkout --force`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			defer cancelOnSignal(cmd.Context())()
+			release := cancelOnSignal(cmd.Context())
+			// The section runs to the end of the command, whose result
+			// already carries the cancel.
+			defer func() { _ = release() }()
 			if userLevel {
 				// The flag groups below only see the deprecated --global.
 				if shared || postCheckout || force {

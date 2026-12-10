@@ -48,7 +48,9 @@ func TestCancelOnSignal_DoesNothingWithoutAnArm(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
-	cancelOnSignal(ctx)()
+	if err := cancelOnSignal(ctx)(); err != nil {
+		t.Fatalf("release with nothing armed = %v, want nil", err)
+	}
 
 	if ctx.Err() != nil {
 		t.Fatalf("a context with nothing to arm was canceled: %v", ctx.Err())
@@ -64,11 +66,15 @@ func TestSignalContext_ListensOnlyWhileArmed(t *testing.T) {
 		t.Fatalf("listening before any command armed: %d handlers", notified)
 	}
 	release := cancelOnSignal(ctx)
-	cancelOnSignal(ctx)()
+	if err := cancelOnSignal(ctx)(); err != nil {
+		t.Fatalf("inner release with no signal = %v, want nil", err)
+	}
 	if notified, stopped := signals.counts(); notified != 1 || stopped != 0 {
 		t.Fatalf("arming twice: %d handlers, %d stopped; want 1 listening, the inner release doing nothing", notified, stopped)
 	}
-	release()
+	if err := release(); err != nil {
+		t.Fatalf("release with no signal = %v, want nil", err)
+	}
 	if notified, stopped := signals.counts(); notified != 1 || stopped != 1 {
 		t.Fatalf("after release: %d handlers, %d stopped; want the one handler stopped", notified, stopped)
 	}
@@ -77,7 +83,6 @@ func TestSignalContext_ListensOnlyWhileArmed(t *testing.T) {
 	}
 
 	release = cancelOnSignal(ctx)
-	defer release()
 	if notified, _ := signals.counts(); notified != 2 {
 		t.Fatalf("arming after a release installed %d handlers in all, want 2", notified)
 	}
@@ -90,9 +95,30 @@ func TestSignalContext_ListensOnlyWhileArmed(t *testing.T) {
 	if _, stopped := signals.counts(); stopped != 2 {
 		t.Errorf("the handler still listens after the first signal, so a second one cannot end the process")
 	}
-	cancelOnSignal(ctx)()
+	if err := release(); !errors.Is(err, context.Canceled) {
+		t.Errorf("release after the signal = %v, want the cancel", err)
+	}
+	if err := cancelOnSignal(ctx)(); !errors.Is(err, context.Canceled) {
+		t.Errorf("arming after the signal reported %v, want the cancel", err)
+	}
 	if notified, _ := signals.counts(); notified != 2 {
 		t.Errorf("arming after the signal installed a handler")
+	}
+}
+
+func TestSignalContext_ReleaseReportsASignalThatEndedTheSection(t *testing.T) {
+	var signals fakeSignals
+	ctx, stop := armableContext(t.Context(), signals.notify, signals.stop)
+	defer stop()
+	release := cancelOnSignal(ctx)
+
+	signals.send(t)
+
+	if err := release(); !errors.Is(err, context.Canceled) {
+		t.Fatalf("release after a signal = %v, want the cancel", err)
+	}
+	if err := release(); !errors.Is(err, context.Canceled) {
+		t.Fatalf("a second release = %v, want the cancel again", err)
 	}
 }
 

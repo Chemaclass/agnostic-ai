@@ -47,9 +47,11 @@ func newImportReconcileCmd() *cobra.Command {
 		// anything in RunE.
 		PreRunE: func(cmd *cobra.Command, _ []string) error {
 			release := cancelOnSignal(cmd.Context())
-			defer release()
 			var err error
 			plan, err = planSkillReconciliation(cmd.Context(), base, migrated, upstream, mappings)
+			if canceled := release(); err == nil {
+				err = canceled
+			}
 			return err
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -301,7 +303,11 @@ func resolveReconciliationRevision(ctx context.Context, rev, flag string) (strin
 	}
 	// Like gitquery, a folder whose layout Git cannot report is one it
 	// finds no repository in, whatever the reason Git gives.
-	if _, layoutErr := gitquery.LayoutAtFresh("."); layoutErr != nil {
+	_, layoutErr := gitquery.LayoutAtFresh(ctx, ".")
+	if ctx.Err() != nil {
+		return "", fmt.Errorf("resolve revision %q (%s): %w", rev, flag, ctx.Err())
+	}
+	if layoutErr != nil {
 		return "", fmt.Errorf("resolve revision %q (%s): git finds no repository here: %s", rev, flag, gitSays)
 	}
 	return "", fmt.Errorf("resolve revision %q (%s): git rev-parse: %s: %s", rev, flag, exit.Error(), gitSays)

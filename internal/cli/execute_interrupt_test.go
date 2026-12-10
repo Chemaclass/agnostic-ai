@@ -24,8 +24,9 @@ import (
 
 // blockingGit puts a git first on PATH that runs the real one, except
 // for a call whose arguments hold block: that one writes its process id
-// to the returned file and sleeps.
-func blockingGit(t *testing.T, block string) (ready string) {
+// to the returned file and sleeps. When fail is set, a call whose
+// arguments hold it exits 128, and only calls after that one block.
+func blockingGit(t *testing.T, block, fail string) (ready string) {
 	t.Helper()
 	gitPath, err := exec.LookPath("git")
 	if err != nil {
@@ -33,7 +34,14 @@ func blockingGit(t *testing.T, block string) (ready string) {
 	}
 	bin := t.TempDir()
 	ready = filepath.Join(bin, "ready")
-	script := "#!/bin/sh\ncase \" $* \" in\n*" + adapters.ShellQuote(" "+block+" ") + "*)\n\techo $$ > " + adapters.ShellQuote(ready) + "\n\texec sleep 30 ;;\nesac\nexec " + adapters.ShellQuote(gitPath) + " \"$@\"\n"
+	failed := filepath.Join(bin, "failed")
+	failing, blocking := "", "*"+adapters.ShellQuote(" "+block+" ")+"*)"
+	if fail != "" {
+		failing = "*" + adapters.ShellQuote(" "+fail+" ") + "*)\n\t: > " + adapters.ShellQuote(failed) + "\n\techo 'fatal: stub failure' >&2\n\texit 128 ;;\n"
+		blocking += "\n\ttest -e " + adapters.ShellQuote(failed) + " || exec " + adapters.ShellQuote(gitPath) + " \"$@\""
+	}
+	blocking += "\n"
+	script := "#!/bin/sh\ncase \" $* \" in\n" + failing + blocking + "\techo $$ > " + adapters.ShellQuote(ready) + "\n\texec sleep 30 ;;\nesac\nexec " + adapters.ShellQuote(gitPath) + " \"$@\"\n"
 	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -63,8 +71,8 @@ func waitForBlockedGit(t *testing.T, ready string, done <-chan error) int {
 
 func TestExecute_CancelStopsABlockedGitCall(t *testing.T) {
 	cases := []struct {
-		name, block, stdin string
-		args               func(dir string) []string
+		name, block, fail string
+		args              func(dir string) []string
 	}{
 		{
 			name:  "install-hook",
@@ -74,6 +82,14 @@ func TestExecute_CancelStopsABlockedGitCall(t *testing.T) {
 		{
 			name:  "import reconcile",
 			block: "--verify",
+			args: func(string) []string {
+				return []string{"import", "reconcile", "--base", "HEAD", "--migrated", "HEAD", "--upstream", "HEAD", "--map", ".cursor/skills=.agnostic-ai/skills"}
+			},
+		},
+		{
+			name:  "import reconcile layout check",
+			fail:  "--verify",
+			block: "--git-common-dir --show-prefix",
 			args: func(string) []string {
 				return []string{"import", "reconcile", "--base", "HEAD", "--migrated", "HEAD", "--upstream", "HEAD", "--map", ".cursor/skills=.agnostic-ai/skills"}
 			},
@@ -91,7 +107,7 @@ func TestExecute_CancelStopsABlockedGitCall(t *testing.T) {
 			dir := t.TempDir()
 			chdir(t, dir)
 			writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
-			ready := blockingGit(t, c.block)
+			ready := blockingGit(t, c.block, c.fail)
 			root := NewRootCmd("test")
 			var out bytes.Buffer
 			root.SetOut(&out)
@@ -223,5 +239,56 @@ func TestHookWorktreeRemove_FirstSIGTERMEndsAWaitForThePayload(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		_ = cmd.Process.Kill()
 		t.Fatal("the first SIGTERM did not end a command waiting for its payload")
+	}
+}
+
+// A setup the cancel stopped must still report a completion marker it
+// could not remove: the next run would read it as a finished setup.
+func TestHookWorktreeRefresh_CancelKeepsAFailedMarkerCleanup(t *testing.T) {
+	main, linked, _, marker := refreshFixture(t, false)
+	ready := filepath.Join(t.TempDir(), "ready")
+	t.Setenv("AGNOSTIC_REFRESH_MARKER", marker)
+	t.Setenv("AGNOSTIC_REFRESH_READY", ready)
+	writeFile(t, filepath.Join(linked, ".agnostic-ai", "environments", "dev.yaml"), "name: dev\nsetup: |\n  mkdir -p \"$AGNOSTIC_REFRESH_MARKER/kept\"\n  : > \"$AGNOSTIC_REFRESH_READY\"\n  exec sleep 30\n")
+	if out, err := runCLI(t, "sync", "--quiet"); err != nil {
+		t.Fatalf("sync setup: %v\n%s", err, out)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	root := NewRootCmd("test")
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&out)
+	done := make(chan error, 1)
+	go func() {
+		_, err := Execute(ctx, root, []string{"hook", "worktree-refresh", "--repo", main, "--worktree", linked})
+		done <- err
+	}()
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		if _, err := os.Stat(ready); err == nil {
+			break
+		}
+		select {
+		case err := <-done:
+			t.Fatalf("refresh ended before its setup started: %v\n%s", err, &out)
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the setup never started")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	cancel()
+
+	select {
+	case err := <-done:
+		var interrupted interface{ ExitCode() int }
+		if err == nil || !strings.HasPrefix(err.Error(), "interrupted: claude worktree setup") || !strings.Contains(err.Error(), "remove "+marker) || !errors.As(err, &interrupted) || interrupted.ExitCode() != 130 {
+			t.Fatalf("err = %v, want interrupted with the failed marker removal, exit status 130", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the canceled refresh did not return")
 	}
 }

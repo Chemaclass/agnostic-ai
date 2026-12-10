@@ -62,7 +62,9 @@ func refreshHookWorktree(cmd *cobra.Command, repo, worktree string) error {
 	}
 	release := cancelOnSignal(cmd.Context())
 	err = registeredRefreshWorktree(cmd.Context(), repo, worktree)
-	release()
+	if canceled := release(); err == nil {
+		err = canceled
+	}
 	if err != nil {
 		return err
 	}
@@ -85,7 +87,10 @@ func refreshHookWorktree(cmd *cobra.Command, repo, worktree string) error {
 	if _, err := exec.LookPath(argv[0]); err != nil {
 		return fmt.Errorf("claude worktree setup shell %s: %w", argv[0], err)
 	}
-	defer cancelOnSignal(cmd.Context())()
+	release = cancelOnSignal(cmd.Context())
+	// The section runs to the end of the command, whose result already
+	// carries the cancel.
+	defer func() { _ = release() }()
 	gitDir, err := worktreeGit(cmd.Context(), worktree, "rev-parse", "--absolute-git-dir")
 	if err != nil {
 		return err
@@ -113,6 +118,9 @@ func refreshHookWorktree(cmd *cobra.Command, repo, worktree string) error {
 		}
 		if cleanupErr := os.Remove(marker); cleanupErr != nil && !os.IsNotExist(cleanupErr) {
 			err = errors.Join(err, fmt.Errorf("remove %s: %w", marker, cleanupErr))
+			// Text only: a cancel that errors.Is finds would print as a bare
+			// interrupted and hide that the next run finds the marker.
+			return errors.New("claude worktree setup " + script + ": " + err.Error())
 		}
 		return fmt.Errorf("claude worktree setup %s: %w", script, err)
 	}
