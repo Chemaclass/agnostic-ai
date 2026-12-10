@@ -553,3 +553,72 @@ func TestHookOwners_ResolvesTheOwnerWithoutRecordingModelAliases(t *testing.T) {
 		t.Errorf("predicting hook ownership recorded model aliases: %v", got)
 	}
 }
+
+func TestImportGuards_KeepParallelWritesWithTheirRuns(t *testing.T) {
+	for _, source := range []string{"claude", "codex"} {
+		t.Run(source, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			writeFile(t, filepath.Join(root, "agnostic-ai.yaml"), "version: 1\ntargets: ["+source+"]\n")
+			agent := filepath.Join(root, ".agnostic-ai", "agents", "rev.md")
+			original := sharedRevAgent + source + "\n"
+			writeFile(t, agent, original)
+			writeFile(t, filepath.Join(root, defaultProjectUser, "agents", "rev.md"), "---\nname: rev\ndescription: local agent\n---\n")
+			native := filepath.Join(root, "notes.md")
+			writeFile(t, native, "original for "+source)
+			cfg, err := config.Load(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rec := &importRecorder{}
+			access := importPreviewAccess{run: &importRun{recorder: rec}}
+			im, err := access.importer().restrictImportWrites(root, cfg.Sources)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			err = im.withImportViewGuard(root, access, func(view importer) error {
+				rec.beginSource(source)
+				view.guardScope().view.beginSource(source)
+				if err := view.withLocalImportGuard(root, cfg, func(local importer) error {
+					local.guardScope().local.beginSource(source)
+					if err := local.importWriteFile(agent, []byte(sharedRevAgent+"Edited.\n"), 0o644); err != nil {
+						return err
+					}
+					return local.importWriteFile(native, []byte("edited for "+source), 0o644)
+				}); err != nil {
+					return err
+				}
+				rec.beginSource("gemini")
+				view.guardScope().view.beginSource("gemini")
+				if err := view.importWriteFile(native, []byte("second edit for "+source), 0o644); err != nil {
+					return err
+				}
+				file := view.guardScope().view.files[native]
+				if file == nil || string(file.before) != "original for "+source || !slices.Equal(file.sources, []string{source, "gemini"}) {
+					t.Errorf("view before writes = %#v, want the run's first bytes and original sources", file)
+				}
+				view.setImportDrops(agent, []string{source + " field"})
+				rec.beginSource("cursor")
+				return view.guardScope().view.rewrite(im, native, []byte("merged for "+source))
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertFileEquals(t, agent, original)
+			assertFileEquals(t, native, "merged for "+source)
+			sources := []string{source, "gemini", source, "gemini"}
+			if len(rec.writes) != len(sources) {
+				t.Fatalf("recorded writes = %v, want two edits and two merged rewrites", rec.writes)
+			}
+			for i, w := range rec.writes {
+				if w.path != filepath.ToSlash(native) || w.source != sources[i] || w.merge != (i >= 2) {
+					t.Errorf("write %d = %#v, want source %q with merge %t", i, w, sources[i], i >= 2)
+				}
+			}
+			if got := rec.drops[specPathKey(agent)]; !slices.Equal(got, []string{source + " field"}) {
+				t.Errorf("recorded losses = %v, want only the %s field", got, source)
+			}
+		})
+	}
+}

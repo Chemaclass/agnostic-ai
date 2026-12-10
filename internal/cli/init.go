@@ -289,8 +289,8 @@ func (flags *initFlags) run(cmd *cobra.Command, args []string) error {
 	run := func(access importPreviewAccess) error {
 		im := access.importer()
 		return withImportTree(".", func() error {
-			return withImportViewGuardAccess(".", access, func() error {
-				return im.withLocalImportGuard(".", cfg, func() error {
+			return im.withImportViewGuard(".", access, func(im importer) error {
+				return im.withLocalImportGuard(".", cfg, func(im importer) error {
 					return im.runImport(".", flags.fromCLI, cfg)
 				})
 			})

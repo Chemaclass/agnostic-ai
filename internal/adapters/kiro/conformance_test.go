@@ -1,13 +1,10 @@
 package kiro
 
 import (
-	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
@@ -15,68 +12,46 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
-// TestEmit_ProvenanceHeaderOnEveryEmittedFile is the kiro adapter's
-// header-coverage contract: every Markdown file must carry provenance.
-// Prompts have no frontmatter; other Markdown surfaces require it. JSON
-// output (`.kiro/settings/mcp.json`, `.kiro/hooks/<name>.json`) is
-// exempt: JSON has no comment syntax to carry the marker in.
-// `.kiroignore` still carries the marker, as a `#` comment, but is
-// exempt from the frontmatter rule: it is a gitignore-syntax file, not
-// one of Kiro's Markdown surfaces.
-func TestEmit_ProvenanceHeaderOnEveryEmittedFile(t *testing.T) {
+func TestEmit_Conformance(t *testing.T) {
+	adaptertest.RunConformance(t, adaptertest.Conformance{
+		Adapter: New(),
+		Bundle:  kitSinkBundle(),
+		ExpectedPaths: map[spec.Kind][]string{
+			spec.KindRule:     {".kiro/steering/r1.md", ".kiro/steering/r2.md", ".kiro/steering/r3.md"},
+			spec.KindAgent:    {".kiro/agents/alpha.md", ".kiro/agents/beta.md", ".kiro/agents/gamma.md"},
+			spec.KindSkill:    {".kiro/skills/uno/SKILL.md", ".kiro/skills/dos/SKILL.md", ".kiro/skills/tres/SKILL.md"},
+			spec.KindCommand:  {".kiro/prompts/review.md"},
+			spec.KindMCP:      {".kiro/settings/mcp.json"},
+			spec.KindHook:     {".kiro/hooks/fmt-go.json", ".kiro/hooks/lint-pre.json", ".kiro/hooks/session-start.json", ".kiro/hooks/review-stop.json"},
+			spec.KindIgnore:   {".kiroignore"},
+			spec.KindSettings: {".kiro/settings/cli.json"},
+		},
+		HeaderlessSuffixes: []string{".json"},
+	})
+}
+
+// Prompts have no frontmatter. `.kiroignore` is a gitignore-syntax file,
+// not one of Kiro's Markdown surfaces. JSON has no frontmatter either.
+func TestEmit_MarkdownSurfacesStartWithFrontmatter(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	if err := New().Emit(emit.NewSession(), kitSinkBundle(), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 
-	jsonExempt := func(p string) bool { return strings.HasSuffix(p, ".json") }
-
 	var checked int
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
+	for _, rel := range testutil.WalkRel(t, dir) {
+		if strings.HasPrefix(rel, ".agnostic-ai/") || strings.HasSuffix(rel, ".json") ||
+			rel == defaultIgnoreFile || strings.HasPrefix(rel, defaultCommandsDir+"/") {
+			continue
 		}
-		if d.IsDir() {
-			return nil
-		}
-		rel, err := filepath.Rel(dir, path)
-		if err != nil {
-			return err
-		}
-		rel = filepath.ToSlash(rel)
-		if strings.HasPrefix(rel, ".agnostic-ai/") {
-			return nil
-		}
-		if jsonExempt(rel) {
-			info, err := d.Info()
-			if err != nil {
-				return err
-			}
-			if info.Size() == 0 {
-				t.Errorf("expected non-empty JSON output %s", rel)
-			}
-			return nil
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		content := string(data)
-		if !header.Has(content) {
-			t.Errorf("missing provenance header in %s:\n%s", rel, adaptertest.HeadFor(t, data))
-		}
-		isPrompt := strings.HasPrefix(rel, defaultCommandsDir+"/")
-		if rel != defaultIgnoreFile && !isPrompt && !strings.HasPrefix(content, "---\n") {
-			t.Errorf("%s must start with frontmatter, got:\n%s", rel, adaptertest.HeadFor(t, data))
+		content := adaptertest.ReadFile(t, filepath.Join(dir, rel))
+		if !strings.HasPrefix(content, "---\n") {
+			t.Errorf("%s must start with frontmatter, got:\n%s", rel, adaptertest.HeadFor(t, []byte(content)))
 		}
 		checked++
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("walk: %v", err)
 	}
 	if checked == 0 {
-		t.Fatalf("no header-bearing files inspected; kit-sink bundle likely emitted nothing")
+		t.Fatalf("no Markdown surface inspected; kit-sink bundle likely emitted nothing")
 	}
 }
 

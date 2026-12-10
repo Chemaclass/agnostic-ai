@@ -58,18 +58,17 @@ func TestImportWriteFileRestrictsDestinations(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	release, err := restrictImportWrites(root, config.Sources{Agents: source})
+	im, err := (importer{}).restrictImportWrites(root, config.Sources{Agents: source})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer release()
 	for _, path := range []string{filepath.Join(root, "inside.md"), filepath.Join(source, "agent.md")} {
-		if err := importWriteFile(path, []byte("allowed")); err != nil {
+		if err := im.importWriteFile(path, []byte("allowed"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
 	outside := filepath.Join(parent, "outside.md")
-	if err := importWriteFile(outside, []byte("blocked")); err == nil {
+	if err := im.importWriteFile(outside, []byte("blocked"), 0o644); err == nil {
 		t.Fatal("outside write succeeded")
 	}
 	if _, err := os.Stat(outside); !os.IsNotExist(err) {
@@ -79,7 +78,7 @@ func TestImportWriteFileRestrictsDestinations(t *testing.T) {
 	if err := os.Symlink(parent, link); err != nil {
 		t.Skipf("symlink unavailable: %v", err)
 	}
-	if err := importWriteFile(filepath.Join(link, "outside.md"), []byte("blocked")); err == nil {
+	if err := im.importWriteFile(filepath.Join(link, "outside.md"), []byte("blocked"), 0o644); err == nil {
 		t.Fatal("write through outside link succeeded")
 	}
 }

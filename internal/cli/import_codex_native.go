@@ -500,7 +500,7 @@ func (im importer) importCodexSkills(root, dstDir string) (int, error) {
 			if !ok {
 				continue
 			}
-			skip, err := skipAppliedPackSkill(filepath.Join(srcDir, e.Name()))
+			skip, err := im.skipAppliedPackSkill(filepath.Join(srcDir, e.Name()))
 			if err != nil {
 				return count, err
 			}
@@ -948,7 +948,7 @@ func (im importer) readCodexConfigTOMLFile(path string) (map[codexHookKey]*codex
 	if _, err := toml.Decode(string(data), &doc); err != nil {
 		return nil, nil, fmt.Errorf("parse %s: %w", path, err)
 	}
-	skipped, err := skipAppliedPackMCPs(path, "mcp_servers", data)
+	skipped, err := im.skipAppliedPackMCPs(path, "mcp_servers", data)
 	if err != nil {
 		return nil, nil, err
 	}

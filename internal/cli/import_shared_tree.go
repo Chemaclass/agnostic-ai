@@ -302,7 +302,7 @@ func (im importer) importSkillFoldersWith(root, srcDir, dstDir string, opts skil
 		if !ok {
 			continue
 		}
-		skip, err := skipAppliedPackSkill(filepath.Join(srcDir, e.Name()))
+		skip, err := im.skipAppliedPackSkill(filepath.Join(srcDir, e.Name()))
 		if err != nil {
 			return count, err
 		}

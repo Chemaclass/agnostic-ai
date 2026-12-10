@@ -36,11 +36,10 @@ func PrepareSkillCapabilities(target string, skills []spec.Entry, mode string, c
 }
 
 // RenderSkillMarkdown keeps shared user directories free of target-specific metadata.
-func RenderSkillMarkdown(target string, skill spec.Entry, shared bool, collectors ...*Notes) (string, error) {
-	notes := emit.FirstNotes(collectors)
+func RenderSkillMarkdown(target string, skill spec.Entry, shared bool, notes *Notes) (string, error) {
 	var content string
 	if shared {
-		content = emit.SkillMarkdown(skill, "")
+		content = notes.SkillMarkdown(skill, "")
 	} else {
 		adapter, err := Resolve(target)
 		if err != nil {
@@ -167,7 +166,7 @@ func probeSkillFieldKeepers() map[string][]string {
 		if !slices.Contains(registry[name].Capabilities(), spec.KindSkill) {
 			continue
 		}
-		rendered, err := RenderSkillMarkdown(name, probe, false)
+		rendered, err := RenderSkillMarkdown(name, probe, false, DiscardNotes)
 		if err != nil {
 			continue
 		}
