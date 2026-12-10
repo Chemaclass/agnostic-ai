@@ -447,7 +447,7 @@ export function ConversationsPage() {
         )}
         {(cpuLoad || tokensToday) && <div className="conversations-usage">
           {cpuLoad && <p className="conversations-end conversation-cpu-total" title={conversationCPULoadTooltip(pages[0])}>{cpuLoad}</p>}
-          {tokensToday && <p className="conversations-end conversation-tokens-total" title={conversationTokensTotalTooltip(pages[0])}>{tokensToday}</p>}
+          {tokensToday && <p className="conversations-end conversation-tokens-total" title={conversationTokensTotalTooltip(pages[0])}>{tokensToday}<span className="sr-only">. {conversationTokensTotalTooltip(pages[0])}</span></p>}
         </div>}
       </div>}
     </>
@@ -767,7 +767,7 @@ function ConversationRow({ conversation, renaming, onRename, inPinnedGroup, reas
           {conversation.branch && <span className="conversation-branch">{conversation.branch}</span>}
           <time dateTime={time.dateTime} title={formatTime(time.dateTime)}>{time.label}</time>
           {cpu && <span className="conversation-cpu" title={conversationCPUTooltip(conversation, cpuCores)}>{cpu}</span>}
-          {tokens && <span className="conversation-tokens" title={conversationTokensTooltip(conversation)}>{tokens}</span>}
+          {tokens && <span className="conversation-tokens" title={conversationTokensTooltip(conversation)}>{tokens}<span className="sr-only">. {conversationTokensTooltip(conversation)}</span></span>}
         </p>
         {withheld.includes('prompt')
           ? <Withheld label={withheldLabel('prompt')} />

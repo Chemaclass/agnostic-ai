@@ -3,9 +3,11 @@ package conversations
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -51,11 +53,16 @@ func writeTokenSession(t *testing.T, stores Stores, id, entrypoint string, turns
 
 func appendLines(t *testing.T, path string, values ...any) {
 	t.Helper()
+	appendText(t, path, lines(values...))
+}
+
+func appendText(t *testing.T, path, text string) {
+	t.Helper()
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.WriteString(lines(values...)); err != nil {
+	if _, err := f.WriteString(text); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.Close(); err != nil {
@@ -215,16 +222,58 @@ func TestFillTokens_CountsOnlyWhatWasAppended(t *testing.T) {
 
 func TestFillTokens_StartsAgainAtMidnight(t *testing.T) {
 	scanner, stores := tokenScanner(t, noSQLite)
-	writeTokenSession(t, stores, idSafari, "cli", usageLine("msg_1", todayStamp, 1, 0, 0, 1))
+	path := writeTokenSession(t, stores, idSafari, "cli", usageLine("msg_1", todayStamp, 1, 0, 0, 1))
+	quiet := "33333333-3333-4333-8333-333333333333"
+	writeTokenSession(t, stores, quiet, "cli", usageLine("msg_q", todayStamp, 7, 0, 0, 7))
 	if view := filledView(t, scanner, ScanOptions{}); view.TokensTodayTotal == nil || view.TokensSince != "2026-12-08T00:00:00+02:00" {
 		t.Fatalf("today's total = %s since %q", asJSON(t, view.TokensTodayTotal), view.TokensSince)
 	}
 
 	scanner.Now = func() time.Time { return tokenNow.Add(24 * time.Hour) }
+	appendLines(t, path, usageLine("msg_2", "2026-12-09T07:00:00.000Z", 20, 0, 0, 20))
 	view := filledView(t, scanner, ScanOptions{})
-	if row := byID(t, view, idSafari); row.TokensToday != nil || view.TokensTodayTotal != nil || view.TokensSince != "" {
-		t.Errorf("a new day shows yesterday's tokens: row %s, total %s since %q", asJSON(t, row.TokensToday), asJSON(t, view.TokensTodayTotal), view.TokensSince)
+
+	wantTokens(t, "the new day's tokens", byID(t, view, idSafari).TokensToday, TokenCounts{Input: 20, Output: 20})
+	if row := byID(t, view, quiet); row.TokensToday != nil {
+		t.Errorf("a session quiet since yesterday shows tokens: %s", asJSON(t, row.TokensToday))
 	}
+	wantTokens(t, "the new day's total", view.TokensTodayTotal, TokenCounts{Input: 20, Output: 20})
+	if view.TokensSince != "2026-12-09T00:00:00+02:00" {
+		t.Errorf("tokens since %q, want the new midnight", view.TokensSince)
+	}
+}
+
+func TestFillTokens_CountsALineOnceItsNewlineIsWritten(t *testing.T) {
+	scanner, stores := tokenScanner(t, noSQLite)
+	path := writeTokenSession(t, stores, idSafari, "cli", usageLine("msg_1", todayStamp, 1, 0, 0, 1))
+	whole := lines(usageLine("msg_2", todayStamp, 2, 0, 0, 2))
+	half := len(whole) / 2
+	appendText(t, path, whole[:half])
+	wantTokens(t, "tokens with half a line written", rowTokens(t, scanner, idSafari), TokenCounts{Input: 1, Output: 1})
+
+	appendText(t, path, whole[half:])
+	wantTokens(t, "tokens once the line is whole", rowTokens(t, scanner, idSafari), TokenCounts{Input: 3, Output: 3})
+	wantTokens(t, "tokens on the next read", rowTokens(t, scanner, idSafari), TokenCounts{Input: 3, Output: 3})
+}
+
+func TestFillTokens_RunsAlongsideAnotherRefresh(t *testing.T) {
+	scanner, stores := tokenScanner(t, noSQLite)
+	path := writeTokenSession(t, stores, idSafari, "cli", usageLine("msg_0", todayStamp, 1, 0, 0, 1))
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Go(func() {
+			for range 20 {
+				view := scanner.Scan(context.Background(), ScanOptions{})
+				scanner.FillTokens(&view)
+			}
+		})
+	}
+	for i := range 20 {
+		appendLines(t, path, usageLine(fmt.Sprintf("msg_%d", i+1), todayStamp, 1, 0, 0, 1))
+	}
+	wg.Wait()
+
+	wantTokens(t, "tokens after refreshes side by side", rowTokens(t, scanner, idSafari), TokenCounts{Input: 21, Output: 21})
 }
 
 func TestFillTokens_TotalCoversRowsOffThePageAndOtherTools(t *testing.T) {

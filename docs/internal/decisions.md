@@ -574,6 +574,6 @@ The conversations list gives each Claude Code and Codex row the tokens it used s
 
 **Why:** today is the one unit both the rows and the total can share at a bounded cost: a lifetime count per Claude Code row needs a full read of every listed transcript. For a session started today, the runaway case the issue describes, the two are the same number. No price, because most local users pay a flat subscription, where list prices read as a bill they never get; a correct price also needs counts per model, the service tier, the cache write split and a maintained price source.
 
-**Accepted limits:** a Codex row leaves out its subagent threads; runs a program started are not listed and not counted; a call written in two subagent files of one session counts twice (0.17% of lines measured); a subagent that works past midnight while its parent writes nothing shows on the parent's next write.
+**Accepted limits:** a Codex row leaves out its subagent threads; runs a program started are not listed and not counted; a call written in two subagent files of one session counts twice (0.17% of lines measured); a subagent that works past midnight while its parent writes nothing shows on the parent's next write. Calls are not deduplicated across top-level transcripts: over the 7 days to 2026-12-10, no model call appeared in two of them (9,305 calls in 31 files), so a resumed or forked session did not copy earlier usage lines.
 
 **Revisit when:** someone maintains a price source and the list can tell API billing from a subscription, or a third tool records usage locally.
