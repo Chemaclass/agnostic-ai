@@ -10,7 +10,7 @@ Each adapter writes configuration for one coding tool.
 agnostic-ai/
 ├── cmd/agnostic-ai/main.go         # entry point
 ├── internal/
-│   ├── cli/                        # command tree and command wiring
+│   ├── cli/                        # command tree and each command's logic
 │   ├── config/                     # agnostic-ai.yaml loader
 │   ├── spec/                       # loads Markdown/YAML specs and folder-specific rules
 │   ├── ...                         # more packages, listed under Boundaries
@@ -122,18 +122,18 @@ Mirrors `agnostic-ai.yaml`. See [internal/config/config.go](../../internal/confi
 | Package | Responsibility |
 |---------|---------------|
 | `cmd/` | entry point, no logic |
-| `internal/adapters/` | the adapter interface, the target registry, and one package per target; shared write helpers live in `internal/adapters/internal/emit/` |
+| `internal/adapters/` | the adapter interface, the target registry, and one package per target; adapters take a `spec.Bundle` and do not load source specs from disk; shared write helpers live in `internal/adapters/internal/emit/` |
 | `internal/applypatch/` | reads the file operations out of a Codex `apply_patch` body |
 | `internal/approvals/` | decides whether a tool call may be approved without the person |
 | `internal/atomicfile/` | replaces a file whole, so a stop mid-write never leaves it short |
 | `internal/authority/` | builds the view of which subject may perform which action on which target |
 | `internal/builtins/` | the built-in specs embedded in the binary, and their cached copies |
 | `internal/chromeidb/` | reads one record from a Chromium app's IndexedDB folder |
-| `internal/cli/` | reads flags and coordinates commands |
-| `internal/companionapp/` | finds, installs and updates the companion app and the CLI it bundles |
-| `internal/config/` | loads `agnostic-ai.yaml`, with no adapter knowledge |
+| `internal/cli/` | builds the command tree and holds each command's own logic (sync, watch, gitignore, import, lint, doctor, serve); reusable helpers go to leaf packages |
+| `internal/companionapp/` | finds, installs and updates the companion app and the CLI it bundles, and looks up, verifies and installs releases for `upgrade` |
+| `internal/config/` | loads and validates `agnostic-ai.yaml` and its local override, with no adapter knowledge |
 | `internal/conversations/` | lists, reopens and deletes chats from the coding tools' own stores |
-| `internal/envref/` | reads `${NAME}` references in a tool's config values |
+| `internal/envref/` | finds environment variable references and translates them between the spec form `${NAME}` and each tool's spelling |
 | `internal/errs/` | stable, user-facing error codes |
 | `internal/filealias/` | resolves paths and tells when two names reach the same file |
 | `internal/filelock/` | exclusive locks on open files |
@@ -145,12 +145,12 @@ Mirrors `agnostic-ai.yaml`. See [internal/config/config.go](../../internal/confi
 | `internal/localhttp/` | JSON replies and browser-origin checks for the local HTTP servers |
 | `internal/lsp/` | a minimal language server for spec files |
 | `internal/mailbox/` | stores and stages messages between local conversations |
-| `internal/markdown/` | scans Markdown code fences and headings, and turns HTML into text |
+| `internal/markdown/` | scans code fences, reads and shifts headings, and turns copied HTML into Markdown |
 | `internal/mcpprobe/` | asks an MCP server which tools it offers |
 | `internal/mdlink/` | finds and rewrites relative file links in Markdown |
 | `internal/overview/` | builds the harness overview document |
 | `internal/ownedprocess/` | starts a command as an owned process tree and cleans it up |
-| `internal/permrule/` | parses permission rules written in each tool's spelling and reads credentials in them |
+| `internal/permrule/` | parses a permission rule (`Tool` or `Tool(pattern)`) and decides whether a hook matcher or `if` rule fires for a tool call |
 | `internal/preview/` | decides which text is safe to show in a preview, and masks credentials |
 | `internal/projectfs/` | project file reads, link checks, and preview path mapping |
 | `internal/runout/` | carries a command's output writers and verbosity through its context |
