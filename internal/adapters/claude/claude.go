@@ -415,6 +415,7 @@ func writeSettings(sess *emit.Session, hooks, settings, mcps []spec.Entry, dir s
 			keep = base
 		}
 	}
+	translated := translatedSettingsKeys(specSettings, configSettings, hasHooks)
 	generated := []map[string]any{mapOf(specSettings["permissions"]), mapOf(configSettings["permissions"]), mapOf(mapOf(custom)["permissions"])}
 	mergedPerms := mergePermissions(base, mapOf(specSettings["permissions"]), mapOf(configSettings["permissions"]))
 	delete(specSettings, "permissions")
@@ -438,7 +439,7 @@ func writeSettings(sess *emit.Session, hooks, settings, mcps []spec.Entry, dir s
 					return err
 				}
 			} else {
-				value = mergeCustomKey(sess.Notes(), doc, k, value)
+				value = mergeCustomKey(emit.DiscardNotes, doc, k, value)
 			}
 		}
 		if err := doc.Set(k, value); err != nil {
@@ -466,7 +467,11 @@ func writeSettings(sess *emit.Session, hooks, settings, mcps []spec.Entry, dir s
 		return err
 	}
 	for _, k := range orderedConfigKeys(custom) {
-		if err := doc.Set(k, mergeCustomKey(sess.Notes(), doc, k, custom[k])); err != nil {
+		notes := emit.DiscardNotes
+		if translated[k] {
+			notes = sess.Notes()
+		}
+		if err := doc.Set(k, mergeCustomKey(notes, doc, k, custom[k])); err != nil {
 			return fmt.Errorf("claude settings: marshal %s: %w", k, err)
 		}
 	}
@@ -618,6 +623,20 @@ func claimedSettingsKeys(hooks []spec.Entry, custom map[string]any, layers ...ma
 		}
 	}
 	return claimed
+}
+
+// translatedSettingsKeys names the keys the spec or config layer wrote,
+// so a hatch value replacing one of them is noted, while one replacing
+// only the user's own overlay or file stays silent.
+func translatedSettingsKeys(specSettings, configSettings map[string]any, hasHooks bool) map[string]bool {
+	keys := map[string]bool{"hooks": hasHooks}
+	for k := range specSettings {
+		keys[k] = true
+	}
+	for k := range configSettings {
+		keys[k] = true
+	}
+	return keys
 }
 
 // mergeCustomKey merges one `x-claude` value onto whatever the layers

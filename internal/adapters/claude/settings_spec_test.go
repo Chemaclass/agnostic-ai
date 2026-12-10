@@ -290,18 +290,79 @@ func TestEmit_SettingsCustomShapeConflictNotesOnTheSession(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			testutil.TempCwd(t)
-			shared := emit.DefaultNotes().PendingCoverageNotesCount()
+			emit.DefaultNotes().ResetCoverageNotes()
 			notes, buf := adaptertest.NewNotes()
 			if err := New().Emit(emit.NewSession(notes), spec.NewBundle([]spec.Entry{settingsEntry(tc.meta)}), tc.cfg, false); err != nil {
 				t.Fatal(err)
 			}
-			if after := emit.DefaultNotes().PendingCoverageNotesCount(); after != shared {
-				t.Errorf("emit recorded %d coverage notes on the shared collector", after-shared)
+			if shared := emit.DefaultNotes().PendingCoverageNotesCount(); shared != 0 {
+				t.Errorf("emit recorded %d coverage notes on the shared collector", shared)
 			}
 			notes.FlushCoverageNotes()
 			want := "`translated " + tc.key + "` on 1 settings has no effect on claude (x-claude." + tc.key + " holds a different shape, so the hatch value replaces it instead of merging with it)"
 			if got := strings.Count(buf.String(), want); got != 1 {
 				t.Errorf("note printed %d times, want once:\n%s", got, buf.String())
+			}
+		})
+	}
+}
+
+func TestEmit_SettingsCustomShapeNoteSkipsValuesNoTranslationWrote(t *testing.T) {
+	statusLine := map[string]any{"type": "command", "command": "echo status"}
+	cases := []struct {
+		name    string
+		file    string
+		content string
+		meta    map[string]any
+		cfg     *config.Config
+	}{
+		{
+			name:    "config object over an overlay string",
+			file:    ".agnostic-ai/overlays/claude.settings.json",
+			content: `{"statusLine": "x"}`,
+			cfg: &config.Config{Outputs: map[string]config.Output{
+				"claude": {Settings: &config.ClaudeSettings{StatusLine: &config.ClaudeStatusLine{Type: "command", Command: "echo status"}}},
+			}},
+		},
+		{
+			name:    "hatch object over a hand-written string",
+			file:    ".claude/settings.json",
+			content: `{"statusLine": "mine"}`,
+			meta:    map[string]any{"x-claude": map[string]any{"statusLine": statusLine}},
+			cfg:     &config.Config{},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := testutil.TempCwd(t)
+			if err := os.MkdirAll(filepath.Dir(tc.file), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(tc.file, []byte(tc.content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			var entries []spec.Entry
+			if tc.meta != nil {
+				entries = []spec.Entry{settingsEntry(tc.meta)}
+			}
+			notes, buf := adaptertest.NewNotes()
+			if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), tc.cfg, false); err != nil {
+				t.Fatal(err)
+			}
+			notes.FlushCoverageNotes()
+			if strings.Contains(buf.String(), "holds a different shape") {
+				t.Errorf("no translated value was replaced, yet a note printed:\n%s", buf.String())
+			}
+			raw, err := os.ReadFile(filepath.Join(dir, ".claude", "settings.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got map[string]any
+			if err := json.Unmarshal(raw, &got); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got["statusLine"], statusLine) {
+				t.Errorf("statusLine = %#v, want the object %#v", got["statusLine"], statusLine)
 			}
 		})
 	}
