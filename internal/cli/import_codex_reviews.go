@@ -88,11 +88,11 @@ func firstLine(s string) string {
 // Headings inside fenced code blocks do not count.
 func splitCodexReviewSections(text string) (rest, review string) {
 	lines := strings.Split(text, "\n")
+	fenced := markdown.FencedLines(lines)
 	var kept, reviews []string
-	var fences markdown.Fences
 	inReview := false
-	for _, line := range lines {
-		if fences.Scan(line).Kind == markdown.FenceOutside {
+	for i, line := range lines {
+		if !fenced[i] {
 			if m := h2HeadingRE.FindStringSubmatch(line); m != nil {
 				inReview = codexReviewHeadings[slugify(m[1])]
 				if inReview {

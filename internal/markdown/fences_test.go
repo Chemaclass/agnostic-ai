@@ -1,9 +1,34 @@
 package markdown
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
+
+func TestFencedLines_RespectsContainers(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		want       []int
+	}{
+		{"top level", "~~~\ntext\n~~~\ntext", []int{0, 1, 2}},
+		{"list", "- Example\n\n    ~~~\n    text\n  ~~~\n\n## Heading", []int{2, 3, 4}},
+		{"unclosed quote", "> ~~~\n> text\n\nOutside", []int{0, 1}},
+		{"HTML comment", "<!--\n~~~\n-->\n\n## Heading", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got []int
+			for i, inside := range FencedLines(strings.Split(tc.body, "\n")) {
+				if inside {
+					got = append(got, i)
+				}
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("fenced lines = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
 
 func TestFences_ClassifiesLines(t *testing.T) {
 	for _, tc := range []struct {

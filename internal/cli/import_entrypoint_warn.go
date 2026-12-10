@@ -212,10 +212,11 @@ func foldText(captured, heldText, body string) (string, []string, []string) {
 
 // withoutCodeFences returns text with every fenced code block removed.
 func withoutCodeFences(text string) string {
+	lines := strings.Split(text, "\n")
+	fenced := markdown.FencedLines(lines)
 	var kept []string
-	var fences markdown.Fences
-	for _, line := range strings.Split(text, "\n") {
-		if fences.Scan(line).Kind == markdown.FenceOutside {
+	for i, line := range lines {
+		if !fenced[i] {
 			kept = append(kept, line)
 		}
 	}
@@ -255,9 +256,10 @@ func markdownH2Sections(body string) []string {
 		}
 		current = nil
 	}
-	var fences markdown.Fences
-	for _, line := range strings.Split(body, "\n") {
-		if fences.Scan(line).Kind == markdown.FenceOutside && h2HeadingRE.MatchString(line) {
+	lines := strings.Split(body, "\n")
+	fenced := markdown.FencedLines(lines)
+	for i, line := range lines {
+		if !fenced[i] && h2HeadingRE.MatchString(line) {
 			flush()
 		}
 		current = append(current, line)
