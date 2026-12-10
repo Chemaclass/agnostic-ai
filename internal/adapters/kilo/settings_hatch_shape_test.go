@@ -32,6 +32,9 @@ func TestEmit_SettingsCustomPermissionWrongShapeNotes(t *testing.T) {
 	}
 	notes.FlushCoverageNotes()
 	note := buf.String()
+	if got := strings.Count(note, "`x-kilo.permission` on 1 settings"); got != 1 {
+		t.Errorf("note printed %d times, want once:\n%s", got, note)
+	}
 	for _, want := range []string{"x-kilo.permission", "kilo", "an object"} {
 		if !strings.Contains(note, want) {
 			t.Errorf("expected the note to mention %q, got: %s", want, note)
@@ -45,5 +48,16 @@ func TestEmit_SettingsCustomPermissionWrongShapeNotes(t *testing.T) {
 	bash, _ := permission["bash"].(map[string]any)
 	if bash["rm *"] != "deny" {
 		t.Errorf("permission = %#v, want the translated deny rule", got["permission"])
+	}
+}
+
+func TestTranslatePermissionContext_WrongShapedHatchLeavesTheSharedCollectorAlone(t *testing.T) {
+	before := emit.DefaultNotes().PendingCoverageNotesCount()
+	entry := spec.Entry{Kind: spec.KindSettings, Name: "base", Meta: map[string]any{
+		"x-kilo": map[string]any{"permission": []any{"bash"}},
+	}}
+	(Adapter{}).TranslatePermissionContext("deny", "Bash(rm:*)", entry, []spec.Entry{entry}, &config.Config{})
+	if after := emit.DefaultNotes().PendingCoverageNotesCount(); after != before {
+		t.Errorf("the permission probe recorded %d coverage notes on the shared collector", after-before)
 	}
 }

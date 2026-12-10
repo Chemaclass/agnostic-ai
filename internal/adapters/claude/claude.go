@@ -438,7 +438,7 @@ func writeSettings(sess *emit.Session, hooks, settings, mcps []spec.Entry, dir s
 					return err
 				}
 			} else {
-				value = mergeCustomKey(doc, k, value)
+				value = mergeCustomKey(sess.Notes(), doc, k, value)
 			}
 		}
 		if err := doc.Set(k, value); err != nil {
@@ -466,7 +466,7 @@ func writeSettings(sess *emit.Session, hooks, settings, mcps []spec.Entry, dir s
 		return err
 	}
 	for _, k := range orderedConfigKeys(custom) {
-		if err := doc.Set(k, mergeCustomKey(doc, k, custom[k])); err != nil {
+		if err := doc.Set(k, mergeCustomKey(sess.Notes(), doc, k, custom[k])); err != nil {
 			return fmt.Errorf("claude settings: marshal %s: %w", k, err)
 		}
 	}
@@ -630,7 +630,7 @@ func claimedSettingsKeys(hooks []spec.Entry, custom map[string]any, layers ...ma
 //
 // A value the document holds in a form this cannot parse falls back to
 // the hatch alone, which is what the write did before either way.
-func mergeCustomKey(doc *emit.OrderedJSON, key string, value any) any {
+func mergeCustomKey(notes *emit.Notes, doc *emit.OrderedJSON, key string, value any) any {
 	raw, ok := doc.Get(key)
 	if !ok {
 		return value
@@ -639,7 +639,7 @@ func mergeCustomKey(doc *emit.OrderedJSON, key string, value any) any {
 	if err := json.Unmarshal(raw, &existing); err != nil {
 		return value
 	}
-	return emit.MergeSettingsCustomValue(target, key, existing, value)
+	return notes.MergeSettingsCustomValue(target, key, existing, value)
 }
 
 // detectSettingsIndent sniffs the indent style of the overlay (preferred,
