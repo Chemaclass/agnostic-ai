@@ -8,96 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
-
-// TestEmit_CapabilityMatrixCoversEveryDeclaredKind enforces the
-// invariant that the factory adapter actually emits something for
-// every spec kind it declares in caps.Supports, with one deliberate
-// exception: KindRule has no per-adapter output at all. Rules reach
-// Droid CLI exclusively through the shared AGENTS.md entry-point that
-// `sync` writes centrally (see factory.go), a write this per-package
-// test never observes because it calls Adapter.Emit directly.
-// Declaring KindRule keeps the "unsupported" warning honest (rules do
-// reach Droid CLI) without this adapter ever touching a rules file
-// itself.
-func TestEmit_CapabilityMatrixCoversEveryDeclaredKind(t *testing.T) {
-	dir := testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), &config.Config{}, false); err != nil {
-		t.Fatalf("emit: %v", err)
-	}
-
-	paths := testutil.WalkRel(t, dir)
-	type expect struct {
-		kind     spec.Kind
-		matchers []string
-	}
-	cases := []expect{
-		{spec.KindAgent, []string{".factory/droids/alpha.md", ".factory/droids/beta.md", ".factory/droids/gamma.md"}},
-		{spec.KindSkill, []string{".agents/skills/uno/SKILL.md", ".agents/skills/dos/SKILL.md", ".agents/skills/tres/SKILL.md"}},
-		{spec.KindMCP, []string{".factory/mcp.json"}},
-		{spec.KindHook, []string{".factory/hooks.json"}},
-		{spec.KindCommand, []string{".factory/commands/review.md"}},
-		{spec.KindSettings, []string{".factory/settings.json"}},
-		{spec.KindReview, []string{ReviewFile}},
-	}
-	for _, k := range caps.Supports {
-		if k == spec.KindRule {
-			continue // delivered by sync's shared entry-point, not this adapter
-		}
-		found := false
-		for _, c := range cases {
-			if c.kind != k {
-				continue
-			}
-			for _, m := range c.matchers {
-				if adaptertest.PathSetContains(paths, m) {
-					found = true
-					break
-				}
-			}
-		}
-		if !found {
-			t.Errorf("declared kind %q in caps.Supports has no observable output (paths: %v)", k, paths)
-		}
-	}
-}
-
-// TestEmit_NoCapabilityWarningsForKitSinkBundle asserts that emitting
-// every declared kind does not buffer any "unsupported" warning.
-func TestEmit_NoCapabilityWarningsForKitSinkBundle(t *testing.T) {
-	testutil.TempCwd(t)
-	emit.ResetCapabilityWarnings()
-	t.Cleanup(emit.ResetCapabilityWarnings)
-
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), &config.Config{}, false); err != nil {
-		t.Fatalf("emit: %v", err)
-	}
-	if got := emit.PendingCapabilityWarningsCount(); got != 0 {
-		t.Errorf("expected no capability warnings for a kit-sink bundle, got %d", got)
-	}
-}
-
-// TestEmit_UnsupportedKindsWarn asserts ReportUnsupported still warns for ignore.
-func TestEmit_UnsupportedKindsWarn(t *testing.T) {
-	testutil.TempCwd(t)
-	emit.ResetCapabilityWarnings()
-	t.Cleanup(emit.ResetCapabilityWarnings)
-
-	entries := []spec.Entry{
-		{Kind: spec.KindIgnore, Name: "secrets", Path: "ignore/secrets.md", Body: "*.env"},
-	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{OnUnsupported: "warn"}, false); err != nil {
-		t.Fatalf("emit: %v", err)
-	}
-	if got := emit.PendingCapabilityWarningsCount(); got != 1 {
-		t.Errorf("expected one capability warning for ignore, got %d", got)
-	}
-}
 
 // docs.factory.com/enterprise/hierarchical-settings-and-org-control:
 // "Settings are authored in `.factory/` folders, using the same schema

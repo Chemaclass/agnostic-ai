@@ -1,7 +1,7 @@
 package adapters
 
 import (
-	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -38,16 +39,12 @@ func envRefMCPs() []spec.Entry {
 func emitEnvRefs(t *testing.T, target string) (string, string) {
 	t.Helper()
 	testutil.TempCwd(t)
-	var notes bytes.Buffer
-	old := emit.Warner()
-	emit.SetWarner(&notes)
-	ResetCoverageNotes()
-	t.Cleanup(func() { emit.SetWarner(old); ResetCoverageNotes() })
+	notes, buf := adaptertest.NewNotes()
 	a, err := Resolve(target)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sess := NewSession()
+	sess := NewSession(notes)
 	sess.StartCapture()
 	if err := EmitWithProvenance(sess, a, spec.NewBundle(envRefMCPs()), &config.Config{Targets: []string{target}}, false); err != nil {
 		sess.StopCapture()
@@ -57,8 +54,8 @@ func emitEnvRefs(t *testing.T, target string) (string, string) {
 	for _, f := range sess.StopCapture() {
 		out.WriteString(f.Content)
 	}
-	FlushCoverageNotes()
-	return out.String(), notes.String()
+	notes.FlushCoverageNotes()
+	return out.String(), buf.String()
 }
 
 func TestMCPEnvRefs_EachTargetWritesItsOwnForm(t *testing.T) {
@@ -133,7 +130,7 @@ func TestMCPEnvRefs_ContinueNativeHeadersUseSecrets(t *testing.T) {
 		},
 	}
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindMCP, Name: "api", Meta: m}})
-	if err := EmitWithProvenance(NewSession(), a, b, &config.Config{Targets: []string{"continue"}}, false); err != nil {
+	if err := EmitWithProvenance(NewSession(NewNotes(io.Discard)), a, b, &config.Config{Targets: []string{"continue"}}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".continue/mcpServers/api.yaml"))
@@ -218,16 +215,12 @@ func TestMCPEnvRefs_DefaultsAndUnknownTokens(t *testing.T) {
 		"gemini":    {"BASE", "TOKEN"},
 	} {
 		t.Run(target, func(t *testing.T) {
-			var notes bytes.Buffer
-			old := emit.Warner()
-			emit.SetWarner(&notes)
-			ResetCoverageNotes()
-			t.Cleanup(func() { emit.SetWarner(old); ResetCoverageNotes() })
+			notes, buf := adaptertest.NewNotes()
 			a, err := Resolve(target)
 			if err != nil {
 				t.Fatal(err)
 			}
-			got := rewriteMCPRefs(a, mcps)
+			got := rewriteMCPRefs(a, mcps, notes)
 			env, _ := got[0].Meta["env"].(map[string]any)
 			var keys []string
 			for k := range env {
@@ -237,12 +230,12 @@ func TestMCPEnvRefs_DefaultsAndUnknownTokens(t *testing.T) {
 			if !slices.Equal(keys, want) {
 				t.Errorf("env keys = %v, want %v", keys, want)
 			}
-			FlushCoverageNotes()
-			if !strings.Contains(notes.String(), "${input:token}") {
-				t.Errorf("no note for the unknown token:\n%s", notes.String())
+			notes.FlushCoverageNotes()
+			if !strings.Contains(buf.String(), "${input:token}") {
+				t.Errorf("no note for the unknown token:\n%s", buf.String())
 			}
-			if strings.Contains(notes.String(), "example.com") {
-				t.Errorf("a note must not print a default value:\n%s", notes.String())
+			if strings.Contains(buf.String(), "example.com") {
+				t.Errorf("a note must not print a default value:\n%s", buf.String())
 			}
 		})
 	}

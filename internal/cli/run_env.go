@@ -2,6 +2,7 @@ package cli
 
 import (
 	"os"
+	"path/filepath"
 
 	"github.com/spf13/cobra"
 )
@@ -23,4 +24,11 @@ func newRunEnv(cmd *cobra.Command) runEnv {
 // workDir is the working directory, or why it could not be read.
 func (e runEnv) workDir() (string, error) {
 	return e.dir, e.dirErr
+}
+
+func pathFromRunDir(cwd, path string) string {
+	if cwd == "" || path == "" || filepath.VolumeName(path) != "" || os.IsPathSeparator(path[0]) {
+		return path
+	}
+	return filepath.Join(cwd, path)
 }

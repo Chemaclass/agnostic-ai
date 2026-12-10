@@ -1,6 +1,7 @@
 package adapters
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -49,7 +50,7 @@ func TestAgentsAsSkills_GoldenSnapshot(t *testing.T) {
 				MetaKeys: []string{"name", "description"}, Body: "Review the diff.",
 			}})
 			adapter, _ := Get(target)
-			if err := EmitWithProvenance(NewSession(), adapter, bundle, cfg, false); err != nil {
+			if err := EmitWithProvenance(NewSession(NewNotes(io.Discard)), adapter, bundle, cfg, false); err != nil {
 				t.Fatalf("emit: %v", err)
 			}
 			testutil.AssertGoldenTree(t, dir, filepath.Join(packageDir, "testdata", "agents-as-skills", target))

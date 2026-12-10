@@ -1,6 +1,7 @@
 package adapters
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,7 +29,7 @@ func TestEmitAgents_MatchesProjectOutputForEveryEmitter(t *testing.T) {
 			testutil.Chdir(t, root)
 			agents := []spec.Entry{{Kind: spec.KindAgent, Name: "reviewer", Meta: map[string]any{"description": "Review changes", "tools": []any{"Read"}}, Body: "Find correctness bugs."}}
 			agentsDir := filepath.Join(root, "personal")
-			if err := emitter.EmitAgents(NewSession(), agents, agentsDir, false); err != nil {
+			if err := emitter.EmitAgents(NewSession(NewNotes(io.Discard)), agents, agentsDir, false); err != nil {
 				t.Fatal(err)
 			}
 			personal := map[string]string{}
@@ -59,7 +60,7 @@ func TestEmitAgents_MatchesProjectOutputForEveryEmitter(t *testing.T) {
 			if err := os.RemoveAll(agentsDir); err != nil {
 				t.Fatal(err)
 			}
-			if err := a.Emit(NewSession(), spec.NewBundle(agents), &config.Config{}, false); err != nil {
+			if err := a.Emit(NewSession(NewNotes(io.Discard)), spec.NewBundle(agents), &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
 			project := map[string]string{}

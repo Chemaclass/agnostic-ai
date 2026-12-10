@@ -1,6 +1,7 @@
 package adapters
 
 import (
+	"io"
 	"strings"
 	"testing"
 
@@ -59,7 +60,7 @@ func TestExpandBundleVars_DoesNotMutateSource(t *testing.T) {
 func TestExpandBundleVars_UnsupportedTargetKeepsToken(t *testing.T) {
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindSkill, Name: "r", Body: "see {{$SKILLS_DIR}}"}})
 
-	if got := expandBundleVars(b, &config.Config{}, "jules", nil).Skills[0].Body; got != "see {{$SKILLS_DIR}}" {
+	if got := expandBundleVars(b, &config.Config{}, "jules", NewNotes(io.Discard)).Skills[0].Body; got != "see {{$SKILLS_DIR}}" {
 		t.Errorf("expected the token verbatim, got %q", got)
 	}
 }

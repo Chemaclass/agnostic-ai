@@ -2,6 +2,7 @@ package adapters
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -51,7 +52,7 @@ func TestNeutralHookScripts_EveryHookTargetCopiesAndReferencesSharedScript(t *te
 			if !ok {
 				t.Fatalf("missing %s adapter", c.target)
 			}
-			if err := adapter.Emit(NewSession(), spec.NewBundle([]spec.Entry{hook}), cfg, false); err != nil {
+			if err := adapter.Emit(NewSession(NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{hook}), cfg, false); err != nil {
 				t.Fatal(err)
 			}
 			script := filepath.ToSlash(filepath.Join(c.scripts, "guard.sh"))
@@ -91,7 +92,7 @@ func TestNeutralHookScripts_IgnoresCommandsOnNativeNonCommandHandlers(t *testing
 				"command": ".agnostic-ai/scripts/missing.sh",
 			}}
 			adapter, _ := Get(c.target)
-			if err := adapter.Emit(NewSession(), spec.NewBundle([]spec.Entry{hook}), &config.Config{Targets: []string{c.target}}, false); err != nil {
+			if err := adapter.Emit(NewSession(NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{hook}), &config.Config{Targets: []string{c.target}}, false); err != nil {
 				t.Errorf("unused command failed: %v", err)
 			}
 		})
@@ -111,7 +112,7 @@ func TestNeutralHookScripts_GooseFollowsConfiguredPluginDirectory(t *testing.T) 
 	cfg := &config.Config{Outputs: map[string]config.Output{"goose": {HooksFile: dir + "/hooks.json"}}}
 	hook := spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"event": "PreToolUse", "command": ".agnostic-ai/scripts/guard.sh"}}
 	adapter, _ := Get("goose")
-	if err := adapter.Emit(NewSession(), spec.NewBundle([]spec.Entry{hook}), cfg, false); err != nil {
+	if err := adapter.Emit(NewSession(NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{hook}), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := os.ReadFile(dir + "/guard.sh"); err != nil || string(got) != body {
@@ -157,7 +158,7 @@ func TestNeutralHookScripts_GooseExecutesQuotedSourceAndDestinationPaths(t *test
 			hook := spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"event": "PreToolUse", "command": c.command}}
 			cfg := &config.Config{Outputs: map[string]config.Output{"goose": {HooksFile: c.dir + "/hooks.json"}}}
 			adapter, _ := Get("goose")
-			if err := adapter.Emit(NewSession(), spec.NewBundle([]spec.Entry{hook}), cfg, false); err != nil {
+			if err := adapter.Emit(NewSession(NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{hook}), cfg, false); err != nil {
 				t.Fatal(err)
 			}
 			if got, err := os.ReadFile(filepath.Join(c.dir, c.name)); err != nil || string(got) != body {
@@ -196,7 +197,7 @@ func TestNeutralHookScripts_ClaudeExecFormKeepsLiteralFilename(t *testing.T) {
 	}
 	hook := spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"event": "PreToolUse", "command": ".agnostic-ai/scripts/" + name, "args": []any{"argument with ; punctuation"}}}
 	adapter, _ := Get("claude")
-	if err := adapter.Emit(NewSession(), spec.NewBundle([]spec.Entry{hook}), &config.Config{}, false); err != nil {
+	if err := adapter.Emit(NewSession(NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{hook}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(".claude/settings.json")
@@ -230,7 +231,7 @@ func TestNeutralHookScripts_GeminiNativeCommandOverrideCopiesItsScript(t *testin
 	}
 	hook := spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"event": "BeforeTool", "command": "echo fallback", "x-gemini": map[string]any{"command": ".agnostic-ai/scripts/guard.sh"}}}
 	adapter, _ := Get("gemini")
-	if err := adapter.Emit(NewSession(), spec.NewBundle([]spec.Entry{hook}), &config.Config{}, false); err != nil {
+	if err := adapter.Emit(NewSession(NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{hook}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := os.ReadFile(".gemini/hooks/guard.sh"); err != nil || string(got) != "echo native\n" {
@@ -264,7 +265,7 @@ func TestNeutralHookScripts_NativeOverridesIgnoreParentArgs(t *testing.T) {
 			}
 			hook := spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: meta}
 			adapter, _ := Get(target)
-			if err := adapter.Emit(NewSession(), spec.NewBundle([]spec.Entry{hook}), &config.Config{}, false); err != nil {
+			if err := adapter.Emit(NewSession(NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{hook}), &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
 			raw, err := os.ReadFile(output)
@@ -310,7 +311,7 @@ func TestNeutralHookScripts_MixedVendorReferenceStillCopiesItsScript(t *testing.
 	}
 	hook := spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"event": "PreToolUse", "command": "sh .agnostic-ai/scripts/pre.sh && sh .claude/hooks/post.sh"}}
 	adapter, _ := Get("codex")
-	if err := adapter.Emit(NewSession(), spec.NewBundle([]spec.Entry{hook}), &config.Config{}, false); err != nil {
+	if err := adapter.Emit(NewSession(NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{hook}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	for path, body := range map[string]string{".codex/hooks/pre.sh": "echo shared\n", ".codex/hooks/post.sh": "echo vendor\n"} {
@@ -330,7 +331,7 @@ func TestNeutralHookScripts_KiroNativeDisabledActionKeepsWorkingScriptPath(t *te
 	}
 	hook := spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"event": "fileEdited", "disabled": true, "x-kiro": map[string]any{"action": map[string]any{"type": "command", "command": ".agnostic-ai/scripts/guard.sh"}}}}
 	adapter, _ := Get("kiro")
-	if err := adapter.Emit(NewSession(), spec.NewBundle([]spec.Entry{hook}), &config.Config{}, false); err != nil {
+	if err := adapter.Emit(NewSession(NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{hook}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := os.ReadFile(".kiro/scripts/guard.sh"); err != nil || string(got) != "echo guard\n" {

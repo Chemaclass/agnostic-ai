@@ -203,20 +203,30 @@ type reviewerState struct {
 	noFolder bool
 }
 
-func readReviewerState(tool, userHome string, state userState, getenv func(string) string) (reviewerState, bool, error) {
+func readReviewerState(tool, userHome, cwd string, state userState, getenv func(string) string) (reviewerState, bool, error) {
 	reviewer, ok := nativeReviewers[tool]
 	if !ok {
 		return reviewerState{}, false, nil
 	}
 	g := userTargets[tool]
 	rs := reviewerState{reviewer: reviewer, path: g.pathForOS(userHome, g.settings.path, runtime.GOOS, getenv)}
-	data, err := os.ReadFile(rs.path)
+	path := pathFromRunDir(cwd, rs.path)
+	if path != rs.path {
+		// Relative reads used the process directory after following its symlinks.
+		if realDir, err := filepath.EvalSymlinks(cwd); err == nil {
+			path = filepath.Join(realDir, rs.path)
+		}
+	}
+	data, err := os.ReadFile(path)
 	switch {
 	case os.IsNotExist(err):
 		rs.values = map[string]any{}
-		_, statErr := os.Stat(filepath.Dir(rs.path))
+		_, statErr := os.Stat(filepath.Dir(path))
 		rs.noFolder = errors.Is(statErr, fs.ErrNotExist)
 	case err != nil:
+		if pathErr, ok := errors.AsType[*os.PathError](err); ok {
+			pathErr.Path = rs.path
+		}
 		return rs, true, fmt.Errorf("read %s: %w", rs.path, err)
 	default:
 		if rs.values, err = settingsValues(rs.path, g.settings.format, data); err != nil {

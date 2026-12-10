@@ -952,16 +952,30 @@ func orderedValue(o *adapters.OrderedJSON, key string) (any, bool) {
 
 func jsonString(s string) string { raw, _ := json.Marshal(s); return string(raw) }
 
-// userHomeDir is HOME as getenv reads it, else the process's home folder.
+// userHomeDir prefers HOME, then uses the platform's home directory rules.
 func userHomeDir(getenv func(string) string) (string, error) {
 	if home := getenv("HOME"); home != "" {
 		return home, nil
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", fmt.Errorf("resolve home directory: %w", err)
+	// Match os.UserHomeDir without consulting the process environment.
+	switch runtime.GOOS {
+	case "windows":
+		if home := getenv("USERPROFILE"); home != "" {
+			return home, nil
+		}
+		return "", errors.New("resolve home directory: %userprofile% is not defined")
+	case "plan9":
+		if home := getenv("home"); home != "" {
+			return home, nil
+		}
+		return "", errors.New("resolve home directory: $home is not defined")
+	case "android":
+		return "/sdcard", nil
+	case "ios":
+		return "/", nil
+	default:
+		return "", errors.New("resolve home directory: $HOME is not defined")
 	}
-	return home, nil
 }
 
 // userBridgePath returns the managed context-bridge script path for a
