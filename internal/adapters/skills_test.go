@@ -1,13 +1,12 @@
 package adapters
 
 import (
-	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
@@ -21,21 +20,17 @@ func TestSkillRenderers_MatchProjectMetadataAndReportDroppedFields(t *testing.T)
 	} {
 		t.Run(tc.target, func(t *testing.T) {
 			dir := testutil.TempCwd(t)
-			var notes bytes.Buffer
-			old := emit.Warner()
-			emit.SetWarner(&notes)
-			ResetCoverageNotes()
-			t.Cleanup(func() { emit.SetWarner(old); ResetCoverageNotes() })
+			notes, buf := adaptertest.NewNotes()
 			skill := spec.Entry{Kind: spec.KindSkill, Name: "review", Body: "Review code.", Meta: map[string]any{
 				"argument-hint": "[file]", "name": "review", "description": "Review code", "model": map[string]any{"claude": "opus", "default": "other-model"}, "effort": "high",
 				"x-cursor": map[string]any{"model": "cursor-model", "effort": "low", "icon": "search"},
 				"x-codex":  map[string]any{"model": "codex-model", "effort": "medium"},
 			}}
 			adapter, _ := Get(tc.target)
-			if err := adapter.Emit(NewSession(), spec.NewBundle([]spec.Entry{skill}), &config.Config{}, false); err != nil {
+			if err := adapter.Emit(NewSession(notes), spec.NewBundle([]spec.Entry{skill}), &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
-			FlushCoverageNotes()
+			notes.FlushCoverageNotes()
 			data, err := os.ReadFile(filepath.Join(dir, tc.path))
 			if err != nil {
 				t.Fatal(err)
@@ -52,16 +47,16 @@ func TestSkillRenderers_MatchProjectMetadataAndReportDroppedFields(t *testing.T)
 				if !strings.Contains(got, "model: opus") || !strings.Contains(got, "effort: high") {
 					t.Errorf("missing Claude metadata: %s", got)
 				}
-				if strings.Contains(notes.String(), "has no effect") {
-					t.Errorf("unexpected Claude note: %s", notes.String())
+				if strings.Contains(buf.String(), "has no effect") {
+					t.Errorf("unexpected Claude note: %s", buf.String())
 				}
 			} else {
 				if strings.Contains(got, "model:") || strings.Contains(got, "effort:") {
 					t.Errorf("unsupported fields emitted: %s", got)
 				}
 				for _, field := range []string{"model", "effort", "argument-hint"} {
-					if !strings.Contains(notes.String(), "`"+field+"` on 1 skill has no effect on "+tc.target) {
-						t.Errorf("missing coverage: %s", notes.String())
+					if !strings.Contains(buf.String(), "`"+field+"` on 1 skill has no effect on "+tc.target) {
+						t.Errorf("missing coverage: %s", buf.String())
 					}
 				}
 			}
@@ -76,8 +71,7 @@ func TestSkillCoverage_ReportsEveryOmittedFieldAndKeepsNativeFields(t *testing.T
 	for _, target := range []string{"claude", "cursor", "codex", "amp", "crush", "factory"} {
 		t.Run(target, func(t *testing.T) {
 			testutil.TempCwd(t)
-			ResetCoverageNotes()
-			t.Cleanup(ResetCoverageNotes)
+			notes, _ := adaptertest.NewNotes()
 			skill := spec.Entry{Kind: spec.KindSkill, Name: "review", Body: "Review.", Meta: map[string]any{
 				"name": "review", "description": "Review code.", "license": "MIT",
 				"argument-hint": "[file]", "allowed-tools": []any{"Read", "Bash"},
@@ -88,11 +82,11 @@ func TestSkillCoverage_ReportsEveryOmittedFieldAndKeepsNativeFields(t *testing.T
 				"x-" + target: map[string]any{"allowed-tools": []any{"Read"}, "argument-hint": nil},
 			}}
 			adapter, _ := Get(target)
-			if err := adapter.Emit(NewSession(), spec.NewBundle([]spec.Entry{skill}), &config.Config{}, true); err != nil {
+			if err := adapter.Emit(NewSession(notes), spec.NewBundle([]spec.Entry{skill}), &config.Config{}, true); err != nil {
 				t.Fatal(err)
 			}
 			noted := map[string]int{}
-			for _, note := range DrainNotes() {
+			for _, note := range notes.DrainNotes() {
 				if note.Kind == spec.KindSkill && note.Shape == NoteField {
 					noted[note.Field]++
 				}

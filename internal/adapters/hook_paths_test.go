@@ -1,6 +1,7 @@
 package adapters
 
 import (
+	"io"
 	"os"
 	"testing"
 
@@ -34,7 +35,7 @@ func TestHookPaths_UseRegisteredAdapterPathsWhenEmitting(t *testing.T) {
 		"event":   "PreToolUse",
 		"command": `sh "${CLAUDE_PROJECT_DIR}/.agnostic-ai/scripts/guard.sh" && sh "${TEST_PROJECT_ROOT}/.agnostic-ai/scripts/guard.sh"`,
 	}}
-	if err := EmitWithProvenance(NewSession(), a, spec.NewBundle([]spec.Entry{hook}), &config.Config{}, false); err != nil {
+	if err := EmitWithProvenance(NewSession(NewNotes(io.Discard)), a, spec.NewBundle([]spec.Entry{hook}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile("hooks.txt")

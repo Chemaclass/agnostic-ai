@@ -1,13 +1,12 @@
 package adapters
 
 import (
-	"bytes"
 	"encoding/json"
 	"strings"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/copilot"
-	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
@@ -40,11 +39,7 @@ func emitCopilotFiles(t *testing.T, root bool) (map[string]string, string) {
 func emitCopilotMCPs(t *testing.T, root bool, mcps []spec.Entry) (map[string]string, string) {
 	t.Helper()
 	testutil.TempCwd(t)
-	var notes bytes.Buffer
-	old := emit.Warner()
-	emit.SetWarner(&notes)
-	ResetCoverageNotes()
-	t.Cleanup(func() { emit.SetWarner(old); ResetCoverageNotes() })
+	notes, buf := adaptertest.NewNotes()
 	a, err := Resolve("copilot")
 	if err != nil {
 		t.Fatal(err)
@@ -53,7 +48,7 @@ func emitCopilotMCPs(t *testing.T, root bool, mcps []spec.Entry) (map[string]str
 	if root {
 		cfg.Outputs = map[string]config.Output{"copilot": {RootMCPFile: ".mcp.json"}}
 	}
-	sess := NewSession()
+	sess := NewSession(notes)
 	sess.StartCapture()
 	if err := EmitWithProvenance(sess, a, spec.NewBundle(mcps), cfg, false); err != nil {
 		sess.StopCapture()
@@ -63,8 +58,8 @@ func emitCopilotMCPs(t *testing.T, root bool, mcps []spec.Entry) (map[string]str
 	for _, f := range sess.StopCapture() {
 		files[f.Path] = f.Content
 	}
-	FlushCoverageNotes()
-	return files, notes.String()
+	notes.FlushCoverageNotes()
+	return files, buf.String()
 }
 
 func TestMCPEnvRefs_CopilotWritesEachFileItsOwnForm(t *testing.T) {
@@ -146,9 +141,8 @@ func TestMCPEnvRefs_CopilotEscapeIsALiteralInEveryFile(t *testing.T) {
 }
 
 func TestMCPEnvRefs_CopilotUserFileKeepsTheCLIForm(t *testing.T) {
-	ResetCoverageNotes()
-	t.Cleanup(ResetCoverageNotes)
-	servers, ok := UserMCPServers("copilot", append(copilotRefMCPs(), copilotEscapeMCPs()...))
+	notes, _ := adaptertest.NewNotes()
+	servers, ok := UserMCPServers("copilot", append(copilotRefMCPs(), copilotEscapeMCPs()...), notes)
 	if !ok {
 		t.Fatal("copilot has a user MCP renderer")
 	}

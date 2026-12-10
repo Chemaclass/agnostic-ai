@@ -1,11 +1,10 @@
 package adapters
 
 import (
-	"bytes"
 	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
@@ -29,16 +28,12 @@ func escapedMCPs() []spec.Entry {
 func emitEscaped(t *testing.T, target string) (string, string) {
 	t.Helper()
 	testutil.TempCwd(t)
-	var notes bytes.Buffer
-	old := emit.Warner()
-	emit.SetWarner(&notes)
-	ResetCoverageNotes()
-	t.Cleanup(func() { emit.SetWarner(old); ResetCoverageNotes() })
+	notes, buf := adaptertest.NewNotes()
 	a, err := Resolve(target)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sess := NewSession()
+	sess := NewSession(notes)
 	sess.StartCapture()
 	if err := EmitWithProvenance(sess, a, spec.NewBundle(escapedMCPs()), &config.Config{Targets: []string{target}}, false); err != nil {
 		sess.StopCapture()
@@ -48,8 +43,8 @@ func emitEscaped(t *testing.T, target string) (string, string) {
 	for _, f := range sess.StopCapture() {
 		out.WriteString(f.Content)
 	}
-	FlushCoverageNotes()
-	return out.String(), notes.String()
+	notes.FlushCoverageNotes()
+	return out.String(), buf.String()
 }
 
 func TestMCPEnvRefEscape_EveryTargetGetsTheLiteralText(t *testing.T) {

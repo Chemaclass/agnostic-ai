@@ -1,6 +1,7 @@
 package adapters
 
 import (
+	"io"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -28,7 +29,7 @@ func captureRule(t *testing.T, target string, r spec.Entry) map[string]string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.StartCapture()
 	if err := EmitWithProvenance(sess, a, spec.NewBundle([]spec.Entry{r}), &config.Config{}, false); err != nil {
 		sess.StopCapture()

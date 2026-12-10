@@ -1,6 +1,7 @@
 package adapters
 
 import (
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -39,7 +40,7 @@ func TestScopedRules_UsesAdapterDeclarations(t *testing.T) {
 		Kind: spec.KindRule, Name: "context", Path: ".agnostic-ai/rules/context.md",
 		Meta: map[string]any{"scope": "backend"}, Body: "Backend guidance.",
 	}})
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.StartCapture()
 	err := EmitWithProvenance(sess, writer, bundle, cfg, false)
 	files := sess.StopCapture()
@@ -95,7 +96,7 @@ func TestScopedRules_ReachNativeContext(t *testing.T) {
 			if err := ValidateScopedRules(cfg, b, cfg.Targets, nil); err != nil {
 				t.Fatal(err)
 			}
-			if err := EmitWithProvenance(NewSession(), a, b, cfg, false); err != nil {
+			if err := EmitWithProvenance(NewSession(NewNotes(io.Discard)), a, b, cfg, false); err != nil {
 				t.Fatal(err)
 			}
 			content, err := os.ReadFile(filepath.FromSlash(tc.path))
@@ -123,7 +124,7 @@ func TestScopedRules_UnionReachesSourceAndTests(t *testing.T) {
 				t.Fatal(err)
 			}
 			a, _ := Get(target)
-			if err := EmitWithProvenance(NewSession(), a, b, cfg, false); err != nil {
+			if err := EmitWithProvenance(NewSession(NewNotes(io.Discard)), a, b, cfg, false); err != nil {
 				t.Fatal(err)
 			}
 			testutil.AssertGoldenTree(t, dir, filepath.Join(packageDir, "testdata", "scope-union", target))
@@ -164,7 +165,7 @@ func TestScopedRules_ListSelectorsPreserveLiteralCommas(t *testing.T) {
 			b := spec.NewBundle([]spec.Entry{{Kind: spec.KindRule, Name: "module-a", Body: "Guide.", Meta: map[string]any{"scope": "src/a", "paths": []string{"tests/a,**"}}}})
 			cfg := &config.Config{Targets: []string{tc.target}, OnUnsupported: "error"}
 			a, _ := Get(tc.target)
-			sess := NewSession()
+			sess := NewSession(NewNotes(io.Discard))
 			sess.StartCapture()
 			if err := EmitWithProvenance(sess, a, b, cfg, false); err != nil {
 				t.Fatal(err)
@@ -213,7 +214,7 @@ func TestScopedRules_UnionCatchAllKeepsProjectWideNativeSelector(t *testing.T) {
 			b := spec.NewBundle([]spec.Entry{{Kind: spec.KindRule, Name: "module-a", Body: "Union convention.", Meta: map[string]any{"scope": "src/a", "globs": "**/*"}}})
 			cfg := &config.Config{Targets: []string{target}, OnUnsupported: "error"}
 			a, _ := Get(target)
-			sess := NewSession()
+			sess := NewSession(NewNotes(io.Discard))
 			sess.StartCapture()
 			if err := EmitWithProvenance(sess, a, b, cfg, false); err != nil {
 				t.Fatal(err)
@@ -276,7 +277,7 @@ func TestScopedRules_UnsupportedNeverEmitsUserCopy(t *testing.T) {
 			b := spec.NewBundle([]spec.Entry{{Kind: spec.KindRule, Name: "payments", Scope: "payments", Body: "private subtree convention"}})
 			a, _ := Get(target)
 			cfg := &config.Config{Targets: []string{target}, OnUnsupported: "silent"}
-			sess := NewSession()
+			sess := NewSession(NewNotes(io.Discard))
 			sess.StartCapture()
 			if err := EmitWithProvenance(sess, a, b, cfg, false); err != nil {
 				t.Fatal(err)
