@@ -16,6 +16,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"syscall/js"
 
@@ -79,11 +80,11 @@ func render(_ js.Value, args []js.Value) any {
 		entry.Meta["name"] = entry.Name
 	}
 
-	bundle := singleEntryBundleWASM(entry)
+	bundle := spec.NewBundle([]spec.Entry{entry})
 	if issues := bundle.ResolveMCPCommandCandidates(""); len(issues) > 0 {
 		return jsError(fmt.Errorf("%s", issues[0].Message))
 	}
-	cfg := defaultPlaygroundConfig(targets)
+	cfg := config.NewWithDefaults(targets)
 	if err := adapters.ValidateScopedRules(cfg, bundle, targets, nil); err != nil {
 		return jsError(err)
 	}
@@ -187,79 +188,15 @@ func parseEntry(kind spec.Kind, body string) (spec.Entry, error) {
 }
 
 func normalizeKind(raw string) (spec.Kind, error) {
-	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "agent":
-		return spec.KindAgent, nil
-	case "skill":
-		return spec.KindSkill, nil
-	case "rule":
-		return spec.KindRule, nil
-	case "hook":
-		return spec.KindHook, nil
-	case "mcp":
-		return spec.KindMCP, nil
-	case "command":
-		return spec.KindCommand, nil
-	case "settings":
-		return spec.KindSettings, nil
-	case "review":
-		return spec.KindReview, nil
-	case "environment":
-		return spec.KindEnvironment, nil
-	case "ignore":
-		return spec.KindIgnore, nil
+	kind := spec.Kind(strings.ToLower(strings.TrimSpace(raw)))
+	if slices.Contains(spec.AllKinds, kind) {
+		return kind, nil
 	}
-	return "", fmt.Errorf("unknown kind %q (expected agent, skill, rule, hook, mcp, command, settings, review, environment, ignore)", raw)
-}
-
-func singleEntryBundleWASM(e spec.Entry) spec.Bundle {
-	var b spec.Bundle
-	switch e.Kind {
-	case spec.KindAgent:
-		b.Agents = []spec.Entry{e}
-	case spec.KindSkill:
-		b.Skills = []spec.Entry{e}
-	case spec.KindRule:
-		b.Rules = []spec.Entry{e}
-	case spec.KindHook:
-		b.Hooks = []spec.Entry{e}
-	case spec.KindMCP:
-		b.MCPs = []spec.Entry{e}
-	case spec.KindCommand:
-		b.Commands = []spec.Entry{e}
-	case spec.KindSettings:
-		b.Settings = []spec.Entry{e}
-	case spec.KindReview:
-		b.Reviews = []spec.Entry{e}
-	case spec.KindEnvironment:
-		b.Environments = []spec.Entry{e}
-	case spec.KindIgnore:
-		b.Ignores = []spec.Entry{e}
+	expected := make([]string, len(spec.AllKinds))
+	for i, known := range spec.AllKinds {
+		expected[i] = string(known)
 	}
-	return b
-}
-
-// defaultPlaygroundConfig fills in source paths and target list using
-// the same defaults the CLI uses on a fresh `init`. Adapters need a
-// non-nil cfg with these fields populated.
-func defaultPlaygroundConfig(targets []string) *config.Config {
-	return &config.Config{
-		Version: 1,
-		Sources: config.Sources{
-			Agents:       ".agnostic-ai/agents",
-			Skills:       ".agnostic-ai/skills",
-			Rules:        ".agnostic-ai/rules",
-			Hooks:        ".agnostic-ai/hooks",
-			MCPs:         ".agnostic-ai/mcps",
-			Commands:     ".agnostic-ai/commands",
-			Settings:     ".agnostic-ai/settings",
-			Reviews:      ".agnostic-ai/reviews",
-			Environments: ".agnostic-ai/environments",
-			Ignore:       ".agnostic-ai/ignore",
-		},
-		Targets:       targets,
-		OnUnsupported: "warn",
-	}
+	return "", fmt.Errorf("unknown kind %q (expected %s)", raw, strings.Join(expected, ", "))
 }
 
 func jsStringArray(v js.Value) []string {

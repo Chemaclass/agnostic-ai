@@ -3,11 +3,53 @@
 package main
 
 import (
+	"strings"
 	"syscall/js"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
+
+func TestRender_EmitsOneEntryOfEachKind(t *testing.T) {
+	const markdownBody = "---\nname: example\ndescription: Review the sample.\n---\n\nReview the sample output.\n"
+	cases := []struct {
+		kind                 spec.Kind
+		target, source, path string
+		content              string
+	}{
+		{spec.KindAgent, "claude", markdownBody, ".claude/agents/example.md", "Review the sample output."},
+		{spec.KindSkill, "claude", markdownBody, ".claude/skills/example/SKILL.md", "Review the sample output."},
+		{spec.KindRule, "codex", markdownBody, "AGENTS.md", "Review the sample output."},
+		{spec.KindHook, "claude", "name: example\nevent: PreToolUse\nmatcher: Write\ncommand: echo example\n", ".claude/settings.json", "echo example"},
+		{spec.KindMCP, "claude", "name: example\ntype: stdio\ncommand: example-mcp\n", ".mcp.json", "example-mcp"},
+		{spec.KindCommand, "claude", markdownBody, ".claude/commands/example.md", "Review the sample output."},
+		{spec.KindSettings, "claude", "name: example\nmodel: sonnet\n", ".claude/settings.json", "sonnet"},
+		{spec.KindReview, "codex", markdownBody, "AGENTS.md", "Review the sample output."},
+		{spec.KindEnvironment, "copilot", "name: example\ninstall: npm ci\nx-copilot:\n  setup-steps: true\n", ".github/workflows/copilot-setup-steps.yml", "npm ci"},
+		{spec.KindIgnore, "cursor", "---\nname: example\n---\n\nextras/\n", ".cursorignore", "extras/"},
+	}
+	for _, tc := range cases {
+		t.Run(string(tc.kind), func(t *testing.T) {
+			result := render(js.Undefined(), []js.Value{
+				js.ValueOf(" " + strings.ToUpper(string(tc.kind)) + " "), js.ValueOf(tc.source), js.ValueOf([]any{tc.target}),
+			}).(js.Value)
+			if errs := result.Get("errors"); errs.Length() != 0 {
+				t.Fatalf("render %s: %s", tc.kind, errs.Index(0).Get("message").String())
+			}
+			var paths []string
+			files := result.Get("files")
+			for i := 0; i < files.Length(); i++ {
+				file := files.Index(i)
+				path := file.Get("path").String()
+				paths = append(paths, path)
+				if path == tc.path && strings.Contains(file.Get("content").String(), tc.content) {
+					return
+				}
+			}
+			t.Errorf("wanted %s containing %q, got files %v", tc.path, tc.content, paths)
+		})
+	}
+}
 
 func TestParseEntry_ReadsYAMLKindsWithoutFrontmatter(t *testing.T) {
 	for _, kind := range []spec.Kind{spec.KindHook, spec.KindMCP, spec.KindSettings, spec.KindEnvironment} {

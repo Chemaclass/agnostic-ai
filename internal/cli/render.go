@@ -269,33 +269,8 @@ func entryPointRuleFile(cfg *config.Config, target string, entry spec.Entry, sin
 	return adapters.CapturedFile{Path: path, Content: appendix}, true
 }
 
-// singleEntryBundle returns a Bundle that contains only the given entry,
-// dispatched into the correct kind bucket.
 func singleEntryBundle(e spec.Entry) spec.Bundle {
-	var b spec.Bundle
-	switch e.Kind {
-	case spec.KindAgent:
-		b.Agents = []spec.Entry{e}
-	case spec.KindSkill:
-		b.Skills = []spec.Entry{e}
-	case spec.KindRule:
-		b.Rules = []spec.Entry{e}
-	case spec.KindHook:
-		b.Hooks = []spec.Entry{e}
-	case spec.KindMCP:
-		b.MCPs = []spec.Entry{e}
-	case spec.KindCommand:
-		b.Commands = []spec.Entry{e}
-	case spec.KindSettings:
-		b.Settings = []spec.Entry{e}
-	case spec.KindReview:
-		b.Reviews = []spec.Entry{e}
-	case spec.KindEnvironment:
-		b.Environments = []spec.Entry{e}
-	case spec.KindIgnore:
-		b.Ignores = []spec.Entry{e}
-	}
-	return b
+	return spec.NewBundle([]spec.Entry{e})
 }
 
 // captureEmit runs an adapter's Emit under capture mode so output stays
