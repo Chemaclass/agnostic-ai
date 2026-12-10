@@ -4,8 +4,9 @@ import (
 	"encoding/json"
 	"reflect"
 
-	"github.com/chemaclass/agnostic-ai/internal/textedit"
 	"go.yaml.in/yaml/v3"
+
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // kiroAgentTimeoutKeys are the per-server limits Kiro reads in agent

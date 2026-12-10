@@ -8,8 +8,9 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/chemaclass/agnostic-ai/internal/textedit"
 	"go.yaml.in/yaml/v3"
+
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // claudeOnlySkillKeys are Claude Code skill and command keys no other
