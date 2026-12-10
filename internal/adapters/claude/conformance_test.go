@@ -1,86 +1,28 @@
 package claude
 
 import (
-	"io/fs"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
-	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
-	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
-	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
-// TestEmit_ProvenanceHeaderOnEveryEmittedFile is the claude adapter's
-// header-coverage contract: every Markdown file the adapter writes
-// must carry the agnostic-ai provenance marker. .json outputs
-// (settings.json, .mcp.json) legitimately skip the header (JSON has
-// no comment syntax). Hook scripts also skip — they are verbatim
-// user-authored shell bodies whose shebang must stay on line 1.
-//
-// The kit-sink bundle covers every supported spec kind so any future
-// emit path forgetting WithHeader / HeaderBlock gets caught here.
-func TestEmit_ProvenanceHeaderOnEveryEmittedFile(t *testing.T) {
-	dir := testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), &config.Config{}, false); err != nil {
-		t.Fatalf("emit: %v", err)
-	}
-
-	skipExact := map[string]bool{
-		"CLAUDE.md": true, // owned by sync, not this adapter
-	}
-	jsonExempt := func(p string) bool { return strings.HasSuffix(p, ".json") }
-	shellExempt := func(p string) bool { return strings.HasSuffix(p, ".sh") }
-
-	var checked int
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if d.IsDir() {
-			return nil
-		}
-		rel, err := filepath.Rel(dir, path)
-		if err != nil {
-			return err
-		}
-		if skipExact[rel] {
-			return nil
-		}
-		if strings.HasPrefix(rel, ".agnostic-ai/") {
-			return nil
-		}
-		if jsonExempt(rel) || shellExempt(rel) {
-			info, err := d.Info()
-			if err != nil {
-				return err
-			}
-			if info.Size() == 0 {
-				t.Errorf("expected non-empty exempt output %s", rel)
-			}
-			return nil
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		if !header.Has(string(data)) {
-			t.Errorf("missing provenance header in %s:\n%s", rel, adaptertest.HeadFor(t, data))
-			return nil
-		}
-		checked++
-		return nil
+func TestEmit_Conformance(t *testing.T) {
+	adaptertest.RunConformance(t, adaptertest.Conformance{
+		Adapter: New(),
+		Bundle:  kitSinkBundle(),
+		ExpectedPaths: map[spec.Kind][]string{
+			spec.KindAgent:       {".claude/agents/alpha.md", ".claude/agents/beta.md", ".claude/agents/gamma.md"},
+			spec.KindSkill:       {".claude/skills/uno/SKILL.md", ".claude/skills/dos/SKILL.md", ".claude/skills/tres/SKILL.md"},
+			spec.KindRule:        {".claude/rules/r1.md", ".claude/rules/r2.md", ".claude/rules/r3.md"},
+			spec.KindHook:        {".claude/settings.json"},
+			spec.KindMCP:         {".mcp.json"},
+			spec.KindCommand:     {".claude/commands/cmd-one.md", ".claude/commands/cmd-two.md", ".claude/commands/cmd-three.md"},
+			spec.KindSettings:    {".claude/settings.json"},
+			spec.KindEnvironment: {".claude/launch.json"},
+		},
+		HeaderlessSuffixes: []string{".json", ".sh"},
 	})
-	if err != nil {
-		t.Fatalf("walk: %v", err)
-	}
-	if checked == 0 {
-		t.Fatalf("no header-bearing files inspected; kit-sink bundle likely emitted nothing")
-	}
 }
 
 // kitSinkBundle returns a Bundle exercising every kind the claude

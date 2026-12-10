@@ -1,84 +1,37 @@
 package gemini
 
 import (
-	"io/fs"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
-	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
-	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
-// TestEmit_ProvenanceHeaderOnEveryEmittedFile is the gemini adapter's
-// header-coverage contract: every TOML and Markdown file the adapter
-// writes must carry the agnostic-ai provenance marker.
-// .gemini/settings.json is JSON-exempt. Hook scripts are verbatim
-// user-authored bodies and skip.
-func TestEmit_ProvenanceHeaderOnEveryEmittedFile(t *testing.T) {
-	dir := testutil.TempCwd(t)
-	cfg := &config.Config{
-		Outputs: map[string]config.Output{
-			"gemini": {
-				RulesFile:            "GEMINI-rules.md",
-				EmitSkillsAsCommands: true,
+func TestEmit_Conformance(t *testing.T) {
+	adaptertest.RunConformance(t, adaptertest.Conformance{
+		Adapter: New(),
+		Bundle:  kitSinkBundle(),
+		Config: &config.Config{
+			Outputs: map[string]config.Output{
+				"gemini": {
+					RulesFile:            "GEMINI-rules.md",
+					EmitSkillsAsCommands: true,
+				},
 			},
 		},
-	}
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), cfg, false); err != nil {
-		t.Fatalf("emit: %v", err)
-	}
-
-	jsonExempt := func(p string) bool { return strings.HasSuffix(p, ".json") }
-	shellExempt := func(p string) bool { return strings.HasSuffix(p, ".sh") }
-
-	var checked int
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if d.IsDir() {
-			return nil
-		}
-		rel, err := filepath.Rel(dir, path)
-		if err != nil {
-			return err
-		}
-		if strings.HasPrefix(rel, ".agnostic-ai/") {
-			return nil
-		}
-		if jsonExempt(rel) || shellExempt(rel) {
-			info, err := d.Info()
-			if err != nil {
-				return err
-			}
-			if info.Size() == 0 {
-				t.Errorf("expected non-empty exempt output %s", rel)
-			}
-			return nil
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		if !header.Has(string(data)) {
-			t.Errorf("missing provenance header in %s:\n%s", rel, adaptertest.HeadFor(t, data))
-			return nil
-		}
-		checked++
-		return nil
+		ExpectedPaths: map[spec.Kind][]string{
+			spec.KindAgent:    {".gemini/agents/alpha.md", ".gemini/agents/beta.md", ".gemini/agents/gamma.md"},
+			spec.KindCommand:  {".gemini/commands/deploy.toml"},
+			spec.KindSkill:    {".gemini/commands/skill-uno.toml", ".gemini/commands/skill-dos.toml", ".gemini/commands/skill-tres.toml"},
+			spec.KindRule:     {"GEMINI-rules.md"},
+			spec.KindHook:     {".gemini/settings.json"},
+			spec.KindMCP:      {".gemini/settings.json"},
+			spec.KindIgnore:   {".geminiignore"},
+			spec.KindSettings: {".gemini/settings.json"},
+		},
+		HeaderlessSuffixes: []string{".json", ".sh"},
 	})
-	if err != nil {
-		t.Fatalf("walk: %v", err)
-	}
-	if checked == 0 {
-		t.Fatalf("no header-bearing files inspected; kit-sink bundle likely emitted nothing")
-	}
 }
 
 func kitSinkBundle() spec.Bundle {
