@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -65,6 +67,52 @@ func TestTree_StopEndsAnOwnedGroup(t *testing.T) {
 	}
 	if tree.CanceledLeader() {
 		t.Error("an explicit stop was recorded as cancellation")
+	}
+}
+
+func TestWaitGroup_HoldsWhileAMemberOutlivesTheLeader(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "sh", "-c", "sleep 30 >/dev/null 2>&1 & echo $!; wait")
+	output, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tree, err := Start(ctx, cmd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = tree.Stop()
+		if cmd.ProcessState == nil {
+			_ = cmd.Wait()
+		}
+	})
+	line, err := bufio.NewReader(output).ReadString('\n')
+	if err != nil {
+		t.Fatalf("read member PID: %v", err)
+	}
+	member, err := strconv.Atoi(strings.TrimSpace(line))
+	if err != nil {
+		t.Fatalf("decode member PID %q: %v", line, err)
+	}
+
+	if err := cmd.Process.Kill(); err != nil {
+		t.Fatalf("kill leader: %v", err)
+	}
+	_ = cmd.Wait()
+	group := cmd.Process.Pid
+	if err := WaitGroup(group); err == nil {
+		t.Errorf("wait for group %d succeeded while member %d runs", group, member)
+	}
+	if !PIDAlive(member) {
+		t.Fatalf("member %d ended before the group was stopped", member)
+	}
+	if err := tree.Stop(); err != nil {
+		t.Errorf("stop group: %v", err)
+	}
+	if err := WaitGroup(group); err != nil {
+		t.Errorf("wait for stopped group: %v", err)
 	}
 }
 
