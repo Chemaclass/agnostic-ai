@@ -235,6 +235,10 @@ func TestImportTree_ParallelWalksKeepTheirOwnIgnoreDecisions(t *testing.T) {
 			}
 
 			im := importer{tree: &importTree{root: root, ignored: map[string]bool{ignored: true}}}
+			tree := im.importTreeFor(root)
+			if tree.root != root || !tree.skipsDir(ignored) || tree.skipsDir(kept) {
+				t.Errorf("tree for %s: root %s, skips %s = %v, skips %s = %v", root, tree.root, ignored, tree.skipsDir(ignored), kept, tree.skipsDir(kept))
+			}
 			dirs, err := im.findScopedSkillDirs(root, nativeDir)
 			if err != nil {
 				t.Fatal(err)
