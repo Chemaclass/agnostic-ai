@@ -1,7 +1,5 @@
 # Existing statically recognizable shared warning uses. Update with UPDATE_GOLDEN=1.
 internal/adapters/augment/tool_capabilities.go	(internal/adapters/augment.Adapter).TranslatePermissionContext	omitted Notes collector in internal/adapters/augment.nativeRules	1
-internal/adapters/claude/claude.go	(*internal/adapters/claude.Adapter).RendersSpecFile	omitted Notes collector in internal/adapters/claude.buildSpecSettings	1
-internal/adapters/claude/hook_handlers.go	internal/adapters/claude.hookHandlers	omitted Notes collector in internal/adapters/claude.hookHandlersWithSession	1
 internal/adapters/cline/hooks.go	internal/adapters/cline.UserHookFiles	omitted Notes collector in internal/adapters/cline.UserSDKHooks	1
 internal/adapters/cline/hooks.go	internal/adapters/cline.UserHookFiles	omitted Notes collector in internal/adapters/cline.renderHookFiles	1
 internal/adapters/commands_as_skills.go	internal/adapters.manualOnlyKeeper	omitted Notes collector in internal/adapters.RenderSkillMarkdown	1
@@ -107,14 +105,12 @@ internal/cli/explain.go	internal/cli.specContributions	omitted Notes collector i
 internal/cli/explain_context_rule_outputs.go	internal/cli.contextRuleOutputs	omitted Notes collector in internal/cli.captureEmit	3
 internal/cli/explain_file.go	internal/cli.cursorFileItems	omitted Notes collector in internal/cli.captureEmit	1
 internal/cli/explain_file.go	internal/cli.plannedInstructionDocs	omitted Notes collector in internal/cli.captureEmit	1
-internal/cli/explain_file_claude.go	internal/cli.claudeFileItems	omitted Notes collector in internal/cli.captureEmit	1
 internal/cli/explain_file_codex.go	internal/cli.codexFileItems	omitted Notes collector in internal/cli.captureEmit	1
 internal/cli/gitignore_personal.go	internal/cli.splitManagedBlock	nil Notes collector in internal/cli.newTargetRendersWithAccess	1
 internal/cli/graph.go	internal/cli.computeGraphEdges	omitted Notes collector in internal/cli.captureEmit	1
 internal/cli/hook_memory.go	internal/cli.memoryHookIndexesForTarget	omitted Notes collector in internal/cli.newProjectSession	1
 internal/cli/hook_worktree_refresh.go	internal/cli.currentWorktreeSetup	omitted Notes collector in internal/cli.captureEmit	1
 internal/cli/import_copilot_skills.go	internal/cli.portableSkillGrant	omitted Notes collector in internal/adapters.RenderSkillMarkdown	1
-internal/cli/import_user.go	internal/cli.stageUserMCP	omitted Notes collector in internal/adapters.CheckedUserMCPServers	1
 internal/cli/import_user.go	internal/cli.stageUserMCP	omitted Notes collector in internal/adapters.UserMCPArrayRecords	2
 internal/cli/import_user_antigravity_hooks.go	internal/cli.importAntigravityHomeHook	omitted Notes collector in internal/adapters/antigravity.UserHookDefinitions	1
 internal/cli/lint_budget.go	internal/cli.projectSessionLoads	omitted Notes collector in internal/cli.renderEntryPointFiles	1

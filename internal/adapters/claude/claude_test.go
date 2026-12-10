@@ -2084,3 +2084,17 @@ func TestEmit_RuleScopeIsTranslatedWithoutPortableFrontmatter(t *testing.T) {
 		t.Errorf("native activation missing: %s", got)
 	}
 }
+
+func TestRendersSpecFile_DiscardsSettingsNotes(t *testing.T) {
+	legacy := emit.DefaultNotes()
+	before := legacy.PendingCoverageNotesCount()
+	entry := spec.Entry{Kind: spec.KindSettings, Meta: map[string]any{
+		"model": "sonnet", "effort": 919283,
+	}}
+	if !New().RendersSpecFile(entry, &config.Config{}, "") {
+		t.Error("settings with a model should render")
+	}
+	if after := legacy.PendingCoverageNotesCount(); after != before {
+		t.Errorf("render prediction recorded %d shared coverage notes", after-before)
+	}
+}

@@ -32,16 +32,12 @@ func TestHookEvents_PreSkillShellCommandTakesNoPromptHandler(t *testing.T) {
 // The note must say so and stay apart from the plain no-op note.
 func TestNoteHookEventNoOps_PromptOnPreSkillShellCommandBlocks(t *testing.T) {
 	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes := emit.NewNotes(buf)
 
 	NoteHookEventNoOps([]spec.Entry{{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{
 		"event": "PreSkillShellCommand", "type": "prompt", "prompt": "Is this safe?",
-	}}})
-	emit.FlushCoverageNotes()
+	}}}, notes)
+	notes.FlushCoverageNotes()
 	got := buf.String()
 	if !strings.Contains(got, "blocks every injected command") || strings.Contains(got, "runs prompt hooks only on") {
 		t.Errorf("want the blocking note alone, got: %s", got)

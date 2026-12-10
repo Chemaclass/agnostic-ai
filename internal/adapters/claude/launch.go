@@ -144,8 +144,7 @@ var launchSpecKeys = map[string]bool{
 // noteOtherEnvironmentKeys notes each other environment key, such as a
 // Cursor environment.json key passed through at the top level: Claude
 // Code has no file for it.
-func noteOtherEnvironmentKeys(envs []spec.Entry, collectors ...*emit.Notes) {
-	notes := emit.FirstNotes(collectors)
+func noteOtherEnvironmentKeys(envs []spec.Entry, notes *emit.Notes) {
 	counts := map[string]int{}
 	for _, e := range envs {
 		for k := range emit.ResolveMeta(e.Meta, target) {

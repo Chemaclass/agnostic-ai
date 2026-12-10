@@ -238,7 +238,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 func (*Adapter) RendersSpecFile(e spec.Entry, _ *config.Config, asset string) bool {
 	if e.Kind == spec.KindSettings {
 		settings := []spec.Entry{e}
-		return len(buildSpecSettings(settings)) > 0 || len(emit.SettingsCustomKeys(settings, target)) > 0
+		return len(buildSpecSettings(settings, emit.DiscardNotes)) > 0 || len(emit.SettingsCustomKeys(settings, target)) > 0
 	}
 	return asset == "" || !claudeSkillSkipFor(e)(asset)
 }
@@ -903,8 +903,7 @@ func ruleMetaWithPaths(meta map[string]any, keys []string) (map[string]any, []st
 // preferred come first in that order; the remainder follow canonical
 // lifecycle order; new events not in either land at the tail in
 // first-seen order.
-func hookSettingsJSONWithOrder(sess *emit.Session, hooks []spec.Entry, preferred []string, collectors ...*emit.Notes) *emit.OrderedJSON {
-	notes := emit.FirstNotes(collectors)
+func hookSettingsJSONWithOrder(sess *emit.Session, hooks []spec.Entry, preferred []string, notes *emit.Notes) *emit.OrderedJSON {
 	var groups emit.HookGroups[string, claudehooks.CommandEntry]
 	onceNoOp := 0
 	var emittedHooks []spec.Entry
