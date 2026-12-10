@@ -102,7 +102,7 @@ func newApprovalsStatusCmd() *cobra.Command {
 }
 
 func runApprovalsStatus(env runEnv, routes approvalRouteTable, asJSON bool) error {
-	status, err := readApprovalsStatus(env.workDir, env.getenv, routes, env.Err)
+	status, err := readApprovalsStatus(env, routes, env.Err)
 	if err != nil {
 		return err
 	}
@@ -129,8 +129,8 @@ func newApprovalsAskCmd() *cobra.Command {
 func runApprovalsAsk(env runEnv, routes approvalRouteTable) error {
 	// A broken config must not block the switch off, so a failed read
 	// only drops the reviewer note.
-	before, _ := readApprovalsStatus(env.workDir, env.getenv, routes, io.Discard)
-	source, err := userSourceRoot(env.getenv)
+	before, _ := readApprovalsStatus(env, routes, io.Discard)
+	source, err := approvalsSourceRoot(env)
 	if err != nil {
 		return err
 	}
@@ -152,10 +152,21 @@ func runApprovalsAsk(env runEnv, routes approvalRouteTable) error {
 	return nil
 }
 
-// readApprovalsStatus reads the approvals mode of each tool for the
-// working directory workDir returns, with the environment getenv reads.
-func readApprovalsStatus(workDir func() (string, error), getenv func(string) string, routes approvalRouteTable, warn io.Writer) (approvalsStatusOutput, error) {
-	source, err := userSourceRoot(getenv)
+func approvalsSourceRoot(env runEnv) (string, error) {
+	source, err := userSourceRoot(env.getenv)
+	if err != nil {
+		return "", err
+	}
+	path, err := env.resolvePath(source)
+	if err != nil {
+		return "", fmt.Errorf("resolve approvals home: %w", err)
+	}
+	return path, nil
+}
+
+func readApprovalsStatus(env runEnv, routes approvalRouteTable, warn io.Writer) (approvalsStatusOutput, error) {
+	getenv := env.getenv
+	source, err := approvalsSourceRoot(env)
 	if err != nil {
 		return approvalsStatusOutput{}, err
 	}
@@ -170,7 +181,7 @@ func readApprovalsStatus(workDir func() (string, error), getenv func(string) str
 	if targets == nil {
 		targets = userTargetNames()
 	}
-	dir, err := workDir()
+	dir, err := env.workDir()
 	if err != nil {
 		return approvalsStatusOutput{}, fmt.Errorf("resolve working directory: %w", err)
 	}
@@ -194,11 +205,16 @@ func readApprovalsStatus(workDir func() (string, error), getenv func(string) str
 		return approvalsStatusOutput{}, err
 	}
 	policy := config.ApprovalsPolicy{Home: home, UserHome: userHome, Env: getenv(config.EnvApprovals), ProjectAsk: projectAsk}
+	sourceIsAbsolute := filepath.IsAbs(userSourceHome(userHome, getenv))
 	reviewerWritten := false
 	out := approvalsStatusOutput{Dir: dir, Tools: make([]approvalsToolStatus, 0, len(targets)), Companion: home.Companion}
 	for _, tool := range targets {
 		decision := policy.Resolve(tool, dir)
-		status := approvalsToolStatusFor(tool, decision, routes, dir, getenv)
+		status := approvalsToolStatusFor(tool, decision, routes, env)
+		if status.Route == approvals.MechanismPermissionHook && !sourceIsAbsolute {
+			status.Effective, status.Route, status.Notes = config.ApprovalsAsk, "", nil
+			status.Reason = "set AGNOSTIC_AI_HOME to an absolute path so the permission hook can read it"
+		}
 		rs, native, err := readReviewerState(tool, userHome, dir, state, getenv)
 		if err != nil {
 			status.Notes = append(status.Notes, err.Error())
@@ -221,9 +237,7 @@ func readApprovalsStatus(workDir func() (string, error), getenv func(string) str
 	return out, nil
 }
 
-// approvalsToolStatusFor is how tool carries out decision in the
-// working directory cwd.
-func approvalsToolStatusFor(tool string, decision config.ApprovalDecision, routes approvalRouteTable, cwd string, getenv func(string) string) approvalsToolStatus {
+func approvalsToolStatusFor(tool string, decision config.ApprovalDecision, routes approvalRouteTable, env runEnv) approvalsToolStatus {
 	route := routes.routeFor(tool)
 	status := approvalsToolStatus{
 		Tool:       tool,
@@ -240,7 +254,7 @@ func approvalsToolStatusFor(tool string, decision config.ApprovalDecision, route
 		return status
 	}
 	if mechanism.Name == approvals.MechanismPermissionHook {
-		if reason := approvalHookProblem(tool, cwd, getenv); reason != "" {
+		if reason := approvalHookProblem(tool, env); reason != "" {
 			status.Reason = reason
 			return status
 		}
@@ -279,9 +293,9 @@ const (
 )
 
 // approvalHookProblem says why tool's approvals hook cannot answer yet in
-// the working directory cwd: sync --scope user has not written it, or
-// Codex has not trusted it.
-func approvalHookProblem(tool, cwd string, getenv func(string) string) string {
+// the run's directory and environment.
+func approvalHookProblem(tool string, env runEnv) string {
+	cwd, getenv := env.dir, env.getenv
 	const notSynced = "the hook is not installed; add approvals to builtins in the home config and run sync --scope user"
 	if tool == "kiro" {
 		return kiroHookProblem(notSynced, cwd, getenv)
@@ -291,7 +305,7 @@ func approvalHookProblem(tool, cwd string, getenv func(string) string) string {
 	case "claude":
 		path, _ = claudeUserSettingsPath(cwd, getenv)
 	case "codex":
-		path, _ = codex.UserHooksPath()
+		path, _ = approvalsCodexHooksPath(env)
 	case "qoder":
 		if home, err := userHomeDir(getenv); err == nil {
 			path = filepath.Join(home, ".qoder", "settings.json")
@@ -347,7 +361,7 @@ func approvalHookProblem(tool, cwd string, getenv func(string) string) string {
 	if tool != "codex" {
 		return ""
 	}
-	findings, err := codex.HookTrustFindings(path, body)
+	findings, err := codex.UserHookTrustFindings(path, body)
 	if err != nil {
 		return "cannot check that Codex trusts the hook: " + err.Error()
 	}
@@ -363,6 +377,37 @@ func approvalHookProblem(tool, cwd string, getenv func(string) string) string {
 		}
 	}
 	return ""
+}
+
+func approvalsCodexHooksPath(env runEnv) (string, error) {
+	if configured := env.getenv("CODEX_HOME"); configured != "" {
+		if env.nativeCodexHooksPath != nil {
+			return env.nativeCodexHooksPath(configured, "")
+		}
+		path, err := env.resolvePath(configured)
+		if err != nil {
+			return "", fmt.Errorf("resolve CODEX_HOME: %w", err)
+		}
+		return codex.UserHooksPathIn(path, "")
+	}
+	// Codex uses the platform's home variable, even when HOME is also set.
+	home, err := userHomeDir(func(name string) string {
+		if name == "HOME" && (runtime.GOOS == "windows" || runtime.GOOS == "plan9") {
+			return ""
+		}
+		return env.getenv(name)
+	})
+	if err != nil {
+		return "", fmt.Errorf("codex user home: %w", err)
+	}
+	if env.nativeCodexHooksPath != nil {
+		return env.nativeCodexHooksPath("", home)
+	}
+	home, err = env.resolvePath(home)
+	if err != nil {
+		return "", fmt.Errorf("codex user home: %w", err)
+	}
+	return codex.UserHooksPathIn("", home)
 }
 
 // kiroHookProblem says why the Kiro approvals hook cannot answer in cwd:
