@@ -5,6 +5,7 @@ package hookrun
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
@@ -105,13 +106,15 @@ func TestRunCrush_LeavesNoProcessBehind(t *testing.T) {
 	}
 }
 
-// The interpreter does not wait for background jobs, so one can start a
-// program while hook run is ending the others; that program must not
-// escape.
-func TestRunCrush_BackgroundJobCannotStartAfterCleanupBegins(t *testing.T) {
+// The interpreter does not wait for background jobs, so they are still
+// running when the hook ends; none may outlive the run, even one that
+// ignores the interrupt. The hook ends only once a job has recorded its
+// pid: on a busy machine the first job can take longer to start than any
+// fixed sleep.
+func TestRunCrush_BackgroundJobsDoNotOutliveTheRun(t *testing.T) {
 	dir := t.TempDir()
 	stuck := `sh -c 'trap "" INT; echo $$ >> pids; exec sleep 30'`
-	command := stuck + " & (sleep 0.2; " + stuck + ") & sleep 0.1"
+	command := stuck + " & (sleep 0.2; " + stuck + ") & until [ -s pids ]; do sleep 0.02; done; sleep 0.1"
 	RunCrush(command, dir, os.Environ(), nil, 5*time.Second, runtime.GOOS)
 	time.Sleep(500 * time.Millisecond)
 	raw, err := os.ReadFile(filepath.Join(dir, "pids"))
@@ -127,6 +130,18 @@ func TestRunCrush_BackgroundJobCannotStartAfterCleanupBegins(t *testing.T) {
 			_ = syscall.Kill(pid, syscall.SIGKILL)
 			t.Errorf("process %d survived the run: %v", pid, err)
 		}
+	}
+}
+
+func TestCrushGroups_RefuseAProgramOnceReapBegan(t *testing.T) {
+	var groups crushGroups
+	groups.reap()
+	cmd := exec.CommandContext(t.Context(), "true")
+	if err := groups.start(cmd); !errors.Is(err, errCrushReaped) {
+		t.Fatalf("start after reap = %v, want %v", err, errCrushReaped)
+	}
+	if cmd.Process != nil {
+		t.Fatalf("start after reap ran the program as pid %d", cmd.Process.Pid)
 	}
 }
 
