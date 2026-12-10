@@ -76,7 +76,7 @@ func TestApprovalsStatus_CodexApprovalPolicyNeverStopsTheReviewer(t *testing.T) 
 	if len(codex.Notes) != 1 || !strings.Contains(codex.Notes[0], `approval_policy = "never"`) {
 		t.Errorf("codex notes: %q", codex.Notes)
 	}
-	out, err := a.run("approvals", "status")
+	out, err := a.status(false)
 	if err != nil {
 		t.Fatal(err)
 	}

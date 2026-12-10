@@ -1,7 +1,7 @@
 package cli
 
 import (
-	"context"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -12,15 +12,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spf13/cobra"
-
 	"github.com/chemaclass/agnostic-ai/internal/approvals"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
-// approvalsRun is a home folder and a working folder that a command
-// reads through its run value, so the test changes no process state.
+// approvalsRun is a home folder and a working folder that an approvals
+// command reads through its run value, so the test changes no process
+// state.
 type approvalsRun struct {
 	t                 *testing.T
 	home, source, dir string
@@ -48,25 +47,28 @@ func newApprovalsRun(t *testing.T, shared string) *approvalsRun {
 
 func (a *approvalsRun) getenv(key string) string { return a.env[key] }
 
-// root is a command tree that runs in a.dir with a.env and a.routes.
-func (a *approvalsRun) root(out, errOut io.Writer) *cobra.Command {
-	root := NewRootCmd("test")
-	root.SetOut(out)
-	root.SetErr(errOut)
-	ctx := context.WithValue(context.Background(), runPlaceKey{}, runPlace{dir: a.dir, getenv: a.getenv})
-	root.SetContext(context.WithValue(ctx, approvalRouteTableKey{}, a.routes))
-	return root
+// value is a run value in a.dir with a.env, writing to out and errOut.
+func (a *approvalsRun) value(verbosity int, out, errOut io.Writer) runEnv {
+	return runEnv{runOutput: runOutput{Verbosity: verbosity, Out: out, Err: errOut}, dir: a.dir, getenv: a.getenv}
 }
 
-func (a *approvalsRun) run(args ...string) (string, error) {
-	var buf safeBuffer
-	_, err := Execute(a.root(&buf, &buf), args)
+// status runs approvals status, with stdout and stderr in one string.
+func (a *approvalsRun) status(asJSON bool) (string, error) {
+	var buf bytes.Buffer
+	err := runApprovalsStatus(a.value(levelDefault, &buf, &buf), a.routes, asJSON)
+	return buf.String(), err
+}
+
+// ask runs approvals ask, with stdout and stderr in one string.
+func (a *approvalsRun) ask(verbosity int) (string, error) {
+	var buf bytes.Buffer
+	err := runApprovalsAsk(a.value(verbosity, &buf, &buf), a.routes)
 	return buf.String(), err
 }
 
 func (a *approvalsRun) statusJSON() approvalsStatusOutput {
 	a.t.Helper()
-	out, err := a.run("approvals", "status", "--json")
+	out, err := a.status(true)
 	if err != nil {
 		a.t.Fatalf("approvals status: %v\n%s", err, out)
 	}
@@ -135,7 +137,7 @@ func TestApprovalsStatus_DefaultIsAsk(t *testing.T) {
 	t.Parallel()
 	a := newApprovalsRun(t, "version: 1\ntargets: [claude, codex]\n")
 
-	out, err := a.run("approvals", "status")
+	out, err := a.status(false)
 	if err != nil {
 		t.Fatalf("approvals status: %v\n%s", err, out)
 	}
@@ -171,7 +173,7 @@ func TestApprovalsStatus_RoutePerTool(t *testing.T) {
 		t.Errorf("cursor: %+v", cursor)
 	}
 
-	out, err := a.run("approvals", "status")
+	out, err := a.status(false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +186,7 @@ func TestApprovalsStatus_JSONHasEveryRouteField(t *testing.T) {
 	t.Parallel()
 	a := newApprovalsRun(t, "version: 1\ntargets: [claude, copilot]\napprovals:\n  mode: yolo\n")
 
-	out, err := a.run("approvals", "status", "--json")
+	out, err := a.status(true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +214,7 @@ func TestApprovalsStatus_WindowsFallsBack(t *testing.T) {
 	a := newApprovalsRun(t, "version: 1\ntargets: [claude, codex]\napprovals:\n  mode: yolo\n")
 	a.routes.goos = "windows"
 
-	out, err := a.run("approvals", "status")
+	out, err := a.status(false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +296,7 @@ func TestApprovalsStatus_CodexHookNotTrusted(t *testing.T) {
 	if codex.Effective != config.ApprovalsAsk || !strings.Contains(codex.Reason, "/hooks") {
 		t.Errorf("codex: %+v", codex)
 	}
-	out, err := a.run("approvals", "status")
+	out, err := a.status(false)
 	if err != nil || !strings.Contains(out, "Codex has not trusted the hook") {
 		t.Errorf("status does not name the trust step: %v\n%s", err, out)
 	}
@@ -323,14 +325,14 @@ func TestApprovalsStatus_CodexHookChangedSinceTrusted(t *testing.T) {
 	}
 }
 
+// Both runs stop before a command reads the home or the working folder.
 func TestApprovals_RejectsUnknownArguments(t *testing.T) {
 	t.Parallel()
-	a := newApprovalsRun(t, "")
-	out, err := a.run("approvals", "yolo")
+	out, err := runCLI(t, "approvals", "yolo")
 	if err == nil || !strings.Contains(out+err.Error(), "yolo") {
 		t.Fatalf("approvals yolo = %v\n%s; want an error naming the argument", err, out)
 	}
-	if _, err := a.run("approvals"); err != nil {
+	if _, err := runCLI(t, "approvals"); err != nil {
 		t.Errorf("approvals alone: %v", err)
 	}
 }
@@ -379,7 +381,7 @@ func TestApprovalsAsk_WritesTheLocalHomeConfig(t *testing.T) {
 	local := filepath.Join(a.source, "local", config.ConfigFileName)
 	writeFile(t, local, "# mine\nmodels:\n  fast:\n    claude: haiku\napprovals:\n  tools:\n    codex: review\n  projects:\n    /tmp/x: yolo\n  always-ask:\n    - \"Bash(make deploy*)\"\n")
 
-	out, err := a.run("approvals", "ask")
+	out, err := a.ask(levelDefault)
 	if err != nil {
 		t.Fatalf("approvals ask: %v\n%s", err, out)
 	}
@@ -411,7 +413,7 @@ func TestApprovalsAsk_QuietPrintsNoConfirmation(t *testing.T) {
 	t.Parallel()
 	a := newApprovalsRun(t, "")
 
-	out, err := a.run("approvals", "ask", "-q")
+	out, err := a.ask(levelQuiet)
 	if err != nil {
 		t.Fatalf("approvals ask -q: %v\n%s", err, out)
 	}
@@ -433,7 +435,7 @@ func TestApprovalsAsk_QuietKeepsTheReviewerNotes(t *testing.T) {
 	a.fakeRoutes()
 	writeCodexReviewerOn(t, a.source)
 
-	out, err := a.run("approvals", "ask", "-q")
+	out, err := a.ask(levelQuiet)
 	if err != nil {
 		t.Fatalf("approvals ask -q: %v\n%s", err, out)
 	}
@@ -446,7 +448,7 @@ func TestApprovalsAsk_CreatesTheLocalHomeConfig(t *testing.T) {
 	t.Parallel()
 	a := newApprovalsRun(t, "")
 
-	if out, err := a.run("approvals", "ask"); err != nil {
+	if out, err := a.ask(levelDefault); err != nil {
 		t.Fatalf("approvals ask: %v\n%s", err, out)
 	}
 
@@ -521,7 +523,7 @@ func TestApprovalsAsk_WritesDespiteABrokenConfig(t *testing.T) {
 	t.Parallel()
 	a := newApprovalsRun(t, "version: 1\napprovals:\n  mode: yollo\n")
 
-	if out, err := a.run("approvals", "ask"); err != nil {
+	if out, err := a.ask(levelDefault); err != nil {
 		t.Fatalf("approvals ask: %v\n%s", err, out)
 	}
 

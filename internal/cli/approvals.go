@@ -34,19 +34,8 @@ type approvalRouteTable struct {
 	routeFor func(tool string) approvals.Route
 }
 
-type approvalRouteTableKey struct{}
-
 func defaultApprovalRouteTable() approvalRouteTable {
 	return approvalRouteTable{goos: approvalsGOOS, routeFor: approvals.RouteFor}
-}
-
-// approvalRouteTableFor is the routes a test put on cmd's context, or the
-// real ones.
-func approvalRouteTableFor(cmd *cobra.Command) approvalRouteTable {
-	if routes, ok := contextValue[approvalRouteTable](cmd.Context(), approvalRouteTableKey{}); ok {
-		return routes
-	}
-	return defaultApprovalRouteTable()
 }
 
 type approvalsStatusOutput struct {
@@ -105,20 +94,23 @@ func newApprovalsStatusCmd() *cobra.Command {
   agnostic-ai approvals status --json`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			env := newRunEnv(cmd)
-			status, err := readApprovalsStatus(env.workDir, env.getenv, approvalRouteTableFor(cmd), env.Err)
-			if err != nil {
-				return err
-			}
-			if asJSON {
-				return writeEscapedJSON(env.Out, status)
-			}
-			printApprovalsStatus(env.Out, status)
-			return nil
+			return runApprovalsStatus(newRunEnv(cmd), defaultApprovalRouteTable(), asJSON)
 		},
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Print the status as JSON")
 	return cmd
+}
+
+func runApprovalsStatus(env runEnv, routes approvalRouteTable, asJSON bool) error {
+	status, err := readApprovalsStatus(env.workDir, env.getenv, routes, env.Err)
+	if err != nil {
+		return err
+	}
+	if asJSON {
+		return writeEscapedJSON(env.Out, status)
+	}
+	printApprovalsStatus(env.Out, status)
+	return nil
 }
 
 func newApprovalsAskCmd() *cobra.Command {
@@ -129,32 +121,35 @@ func newApprovalsAskCmd() *cobra.Command {
 			"one, so no tool or project keeps review or yolo; its always-ask patterns stay. It needs no sync.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			env := newRunEnv(cmd)
-			// A broken config must not block the switch off, so a failed
-			// read only drops the reviewer note.
-			before, _ := readApprovalsStatus(env.workDir, env.getenv, approvalRouteTableFor(cmd), io.Discard)
-			source, err := userSourceRoot(env.getenv)
-			if err != nil {
-				return err
-			}
-			path, err := writeApprovalsAskLocked(source, true)
-			if err != nil {
-				return err
-			}
-			if env.Verbosity >= levelDefault {
-				_, _ = fmt.Fprintf(env.Out, "approvals: ask for every tool and project. Wrote %s.\n", path)
-			}
-			// The two lines below survive --quiet: each names a reviewer
-			// that still answers prompts after this command.
-			if before.reviewerWritten {
-				_, _ = fmt.Fprintln(env.Out, "Run sync --scope user to remove the native reviewer keys it wrote to the tools' user settings.")
-			}
-			if before.reviewerWritten || slices.ContainsFunc(before.Tools, func(s approvalsToolStatus) bool { return s.Effective == config.ApprovalsReview }) {
-				_, _ = fmt.Fprintln(env.Out, "A running session in a native reviewer mode keeps it until you switch modes in the tool (Shift+Tab in Claude Code).")
-			}
-			return nil
+			return runApprovalsAsk(newRunEnv(cmd), defaultApprovalRouteTable())
 		},
 	}
+}
+
+func runApprovalsAsk(env runEnv, routes approvalRouteTable) error {
+	// A broken config must not block the switch off, so a failed read
+	// only drops the reviewer note.
+	before, _ := readApprovalsStatus(env.workDir, env.getenv, routes, io.Discard)
+	source, err := userSourceRoot(env.getenv)
+	if err != nil {
+		return err
+	}
+	path, err := writeApprovalsAskLocked(source, true)
+	if err != nil {
+		return err
+	}
+	if env.Verbosity >= levelDefault {
+		_, _ = fmt.Fprintf(env.Out, "approvals: ask for every tool and project. Wrote %s.\n", path)
+	}
+	// The two lines below survive --quiet: each names a reviewer that
+	// still answers prompts after this command.
+	if before.reviewerWritten {
+		_, _ = fmt.Fprintln(env.Out, "Run sync --scope user to remove the native reviewer keys it wrote to the tools' user settings.")
+	}
+	if before.reviewerWritten || slices.ContainsFunc(before.Tools, func(s approvalsToolStatus) bool { return s.Effective == config.ApprovalsReview }) {
+		_, _ = fmt.Fprintln(env.Out, "A running session in a native reviewer mode keeps it until you switch modes in the tool (Shift+Tab in Claude Code).")
+	}
+	return nil
 }
 
 // readApprovalsStatus reads the approvals mode of each tool for the

@@ -10,12 +10,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/approvals"
 )
 
-func runApprovalsLog(t *testing.T, a *approvalsRun, args ...string) string {
+func approvalsLogOutput(t *testing.T, a *approvalsRun, since time.Duration, asJSON bool) string {
 	t.Helper()
 	var stdout bytes.Buffer
-	root := a.root(&stdout, &bytes.Buffer{})
-	root.SetArgs(append([]string{"approvals", "log"}, args...))
-	if err := root.Execute(); err != nil {
+	if err := runApprovalsLog(a.value(levelDefault, &stdout, &bytes.Buffer{}), since, asJSON); err != nil {
 		t.Fatalf("approvals log: %v", err)
 	}
 	return stdout.String()
@@ -25,7 +23,7 @@ func TestApprovalsLog_PrintsDecisions(t *testing.T) {
 	t.Parallel()
 	a := newApprovalsRun(t, "")
 	source := a.source
-	if out := runApprovalsLog(t, a); !strings.Contains(out, "No approvals decisions") {
+	if out := approvalsLogOutput(t, a, 0, false); !strings.Contains(out, "No approvals decisions") {
 		t.Fatalf("empty log printed %q", out)
 	}
 	log := approvals.Log{Path: approvals.LogPath(source)}
@@ -40,14 +38,14 @@ func TestApprovalsLog_PrintsDecisions(t *testing.T) {
 		}
 	}
 
-	out := runApprovalsLog(t, a)
+	out := approvalsLogOutput(t, a, 0, false)
 	for _, want := range []string{"go vet ./...", "approved", "go test ./...", "asked (always-ask)", "git push"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("log output misses %q:\n%s", want, out)
 		}
 	}
 
-	out = runApprovalsLog(t, a, "--since", "1h", "--json")
+	out = approvalsLogOutput(t, a, time.Hour, true)
 	var entries []approvals.Entry
 	if err := json.Unmarshal([]byte(out), &entries); err != nil {
 		t.Fatalf("--json output: %v\n%s", err, out)
@@ -72,7 +70,7 @@ func TestApprovalsLog_AlignsTheCallColumn(t *testing.T) {
 		}
 	}
 
-	lines := strings.Split(strings.TrimRight(runApprovalsLog(t, a), "\n"), "\n")
+	lines := strings.Split(strings.TrimRight(approvalsLogOutput(t, a, 0, false), "\n"), "\n")
 	if len(lines) != 2 {
 		t.Fatalf("want 2 lines, got %q", lines)
 	}
@@ -102,7 +100,7 @@ func TestApprovalsLog_AlignsEveryColumn(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	lines := strings.Split(strings.TrimRight(runApprovalsLog(t, a), "\n"), "\n")
+	lines := strings.Split(strings.TrimRight(approvalsLogOutput(t, a, 0, false), "\n"), "\n")
 	if len(lines) != 3 {
 		t.Fatalf("want 3 lines, got %q", lines)
 	}
@@ -131,7 +129,7 @@ func TestApprovalsLog_BoundsTheColumnWidth(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	lines := strings.Split(strings.TrimRight(runApprovalsLog(t, a), "\n"), "\n")
+	lines := strings.Split(strings.TrimRight(approvalsLogOutput(t, a, 0, false), "\n"), "\n")
 	if len(lines) != 2 {
 		t.Fatalf("want 2 lines, got %d", len(lines))
 	}
@@ -147,7 +145,7 @@ func TestApprovalsLog_SaysWhenSinceLeavesNothing(t *testing.T) {
 	t.Parallel()
 	a := newApprovalsRun(t, "")
 	source := a.source
-	empty := runApprovalsLog(t, a, "--since", "1h")
+	empty := approvalsLogOutput(t, a, time.Hour, false)
 	if !strings.Contains(empty, "No approvals decisions logged.") {
 		t.Errorf("empty log with --since printed %q", empty)
 	}
@@ -158,19 +156,18 @@ func TestApprovalsLog_SaysWhenSinceLeavesNothing(t *testing.T) {
 		}
 	}
 
-	out := runApprovalsLog(t, a, "--since", "1h")
+	out := approvalsLogOutput(t, a, time.Hour, false)
 	if out != "No approvals decisions in the last 1h (2 older).\n" {
 		t.Errorf("--since 1h over an older log printed %q", out)
 	}
-	if out := runApprovalsLog(t, a, "--since", "1h", "--json"); strings.TrimSpace(out) != "[]" {
+	if out := approvalsLogOutput(t, a, time.Hour, true); strings.TrimSpace(out) != "[]" {
 		t.Errorf("--since 1h --json printed %q, want an empty array", out)
 	}
 }
 
 func TestApprovalsLog_RejectsANegativeSince(t *testing.T) {
 	t.Parallel()
-	a := newApprovalsRun(t, "")
-	out, err := a.run("approvals", "log", "--since", "-1h")
+	out, err := runCLI(t, "approvals", "log", "--since", "-1h")
 	if err == nil || !strings.Contains(err.Error(), "--since") {
 		t.Errorf("approvals log --since -1h: err = %v, want one that names --since\n%s", err, out)
 	}
@@ -186,8 +183,9 @@ func TestApprovalsLog_SinceUsageNamesTheUnits(t *testing.T) {
 
 func TestApprovalsLog_RejectsABadSince(t *testing.T) {
 	t.Parallel()
-	a := newApprovalsRun(t, "")
-	root := a.root(&bytes.Buffer{}, &bytes.Buffer{})
+	root := NewRootCmd("test")
+	root.SetOut(&bytes.Buffer{})
+	root.SetErr(&bytes.Buffer{})
 	root.SetArgs([]string{"approvals", "log", "--since", "yesterday"})
 	if err := root.Execute(); err == nil {
 		t.Fatal("approvals log --since yesterday succeeded, want an error")
