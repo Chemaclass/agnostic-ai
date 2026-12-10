@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -16,7 +17,7 @@ import (
 func countLedgerReads(t *testing.T) *int {
 	t.Helper()
 	reads := 0
-	want := filepath.Clean(stateFilePath("."))
+	want := filepath.Clean(ledger.StateFilePath("."))
 	original := readStateBytes
 	readStateBytes = func(path string, files projectfs.Access) ([]byte, error) {
 		if filepath.Clean(path) == want {
@@ -162,7 +163,7 @@ func TestWhy_LastSyncTimestampPreservesLedgerDecodingRules(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
-			writeFile(t, stateFilePath(dir), tc.ledger)
+			writeFile(t, ledger.StateFilePath(dir), tc.ledger)
 			got := lastSyncTimestamp(readLedger(dir))
 			if tc.want == "" {
 				if got != nil {

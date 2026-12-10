@@ -10,6 +10,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
@@ -66,7 +67,7 @@ func (im importer) claudeFilesNotImported(root string, layout claudeLayout, main
 		return nil, nil
 	}
 	synced := map[string]bool{}
-	for _, p := range readStateFileWithAccess(root, access).Outputs {
+	for _, p := range ledger.ReadStateFileWithAccess(root, access).Outputs {
 		synced[filepath.ToSlash(p)] = true
 	}
 	imported := claudeImportedPaths{root: root, layout: layout, mainSrc: filepath.ToSlash(mainSrc), launch: launchImported}
@@ -102,7 +103,7 @@ func (im importer) claudeFilesNotImported(root string, layout claudeLayout, main
 		if d.Type()&(fs.ModeNamedPipe|fs.ModeSocket|fs.ModeDevice|fs.ModeIrregular) != 0 {
 			return nil
 		}
-		if d.IsDir() || imported.file(rel, inClaude) || synced[rel] || projectfs.RegularFileInsideWithAccess(root, p, access) && ownedWithoutLedger(p) {
+		if d.IsDir() || imported.file(rel, inClaude) || synced[rel] || projectfs.RegularFileInsideWithAccess(root, p, access) && ledger.OwnedWithoutLedger(p) {
 			return nil
 		}
 		out = append(out, rel)

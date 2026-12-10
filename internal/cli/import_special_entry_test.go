@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -140,7 +141,7 @@ func TestImport_SkipsAPipeAsTheStateFile(t *testing.T) {
 			if err := os.MkdirAll(".agnostic-ai", 0o755); err != nil {
 				t.Fatal(err)
 			}
-			pipe := stateFilePath(".")
+			pipe := ledger.StateFilePath(".")
 			if err := syscall.Mkfifo(pipe, 0o644); err != nil {
 				t.Skipf("mkfifo: %v", err)
 			}

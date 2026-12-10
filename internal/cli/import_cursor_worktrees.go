@@ -7,6 +7,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
@@ -31,7 +32,7 @@ func (im importer) importCursorWorktrees(root string, src config.Sources) (int, 
 	if src.Environments == "" {
 		return 0, nil
 	}
-	for _, p := range readStateFileWithAccess(root, im.files).Outputs {
+	for _, p := range ledger.ReadStateFileWithAccess(root, im.files).Outputs {
 		if filepath.Clean(filepath.FromSlash(p)) == cursorWorktreesFile {
 			return 0, nil
 		}

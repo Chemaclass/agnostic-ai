@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -23,7 +24,7 @@ func TestSync_ReportsStateWriteFailureAfterOutputs(t *testing.T) {
 			if out, err := runCLI(t, "sync", "-t", "claude"); err != nil {
 				t.Fatalf("initial sync: %v: %s", err, out)
 			}
-			ledger, err := os.ReadFile(stateFilePath("."))
+			before, err := os.ReadFile(ledger.StateFilePath("."))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -49,11 +50,11 @@ func TestSync_ReportsStateWriteFailureAfterOutputs(t *testing.T) {
 			if !strings.Contains(readFile(t, ".claude/rules/r1.md"), "changed rule body") {
 				t.Error("new output was not kept")
 			}
-			after, err := os.ReadFile(stateFilePath("."))
+			after, err := os.ReadFile(ledger.StateFilePath("."))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if string(after) != string(ledger) {
+			if string(after) != string(before) {
 				t.Error("previous ledger changed")
 			}
 			if jsonMode {

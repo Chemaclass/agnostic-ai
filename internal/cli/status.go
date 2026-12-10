@@ -13,6 +13,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
 )
@@ -78,7 +79,7 @@ func newStatusCmd() *cobra.Command {
 // drift count and the last sync line.
 func gatherStatusWithRequirements(projectRoot string, requirements requirementOptions, out runOutput) (*statusResult, error) {
 	ledger := readLedger(projectRoot)
-	ledger.warnNewer()
+	ledger.WarnNewer()
 	abs, err := filepath.Abs(projectRoot)
 	if err != nil {
 		return nil, err
@@ -114,7 +115,7 @@ func gatherStatusWithRequirements(projectRoot string, requirements requirementOp
 // drift reports it builds, and returns every path sync would write (for
 // the mtime fallback). It skips the checks that stop a sync, so status
 // still reports where `sync --check` fails for another reason.
-func statusDrift(cfg *config.Config, b spec.Bundle, ledger ledgerSnapshot, out runOutput) (driftFiles int, allPaths []string, err error) {
+func statusDrift(cfg *config.Config, b spec.Bundle, ledger ledger.LedgerSnapshot, out runOutput) (driftFiles int, allPaths []string, err error) {
 	// With no targets kept, sync writes nothing, so nothing can drift.
 	if noTargetsKept(cfg) {
 		return 0, nil, nil
@@ -123,7 +124,7 @@ func statusDrift(cfg *config.Config, b spec.Bundle, ledger ledgerSnapshot, out r
 	if err != nil {
 		return 0, nil, err
 	}
-	if reports, err = previewMergedLeftovers(reports, ledger.state, cfg.Sync.Unmanaged, false); err != nil {
+	if reports, err = previewMergedLeftovers(reports, ledger.State, cfg.Sync.Unmanaged, false); err != nil {
 		return 0, nil, err
 	}
 	for _, r := range reports {
@@ -145,8 +146,8 @@ func statusDrift(cfg *config.Config, b spec.Bundle, ledger ledgerSnapshot, out r
 // If that is absent or does not parse, it falls back to the newest mtime
 // across fallbackPaths. Returns (nil, nil) when no timestamp can be
 // determined.
-func readSyncState(ledger ledgerSnapshot, fallbackPaths []string) (syncedAt *time.Time, filesChanged *int) {
-	if s := ledger.state; ledger.parseErr == nil && !s.SyncedAt.IsZero() {
+func readSyncState(ledger ledger.LedgerSnapshot, fallbackPaths []string) (syncedAt *time.Time, filesChanged *int) {
+	if s := ledger.State; ledger.ParseErr == nil && !s.SyncedAt.IsZero() {
 		return &s.SyncedAt, &s.FilesChanged
 	}
 	var newest time.Time

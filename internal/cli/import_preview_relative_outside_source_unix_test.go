@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 )
 
 // Unix resolves ".." from the folder a link leads to, so through a link
@@ -45,7 +46,7 @@ func TestImport_FindsARelativeSourceSumFromEitherSpelling(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			writeFile(t, stateFilePath("."), string(data))
+			writeFile(t, ledger.StateFilePath("."), string(data))
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -12,19 +12,14 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
-// mergedLedgerVersion is the first .sync-state version that records the
-// keys of merged JSON files, and mergedYAMLLedgerVersion the first that
-// records them for Aider's YAML config. An older ledger cannot tell
-// sync's keys from the user's in such a file.
-const (
-	mergedLedgerVersion     = 6
-	mergedYAMLLedgerVersion = 7
-)
+// mergedLedgerVersion is the first ledger version that records the keys of merged JSON files.
+const mergedLedgerVersion = 6
 
 type projectLedger struct{}
 
@@ -66,26 +61,11 @@ func newProjectPredictingSession() *adapters.Session {
 	return sess
 }
 
-// mergedOutput is what the ledger keeps about a JSON file sync merges
-// into: the values it set there, and whether sync created the file.
-// Unrecorded marks a file an older sync wrote before keys were recorded:
-// it stays until `doctor --fix` removes it. Released holds this run's
-// given-up key paths until ledgerMerged drops them; it is never stored,
-// and neither is whether this run wrote the file merged or whole.
-type mergedOutput struct {
-	Keys       []adapters.MergedKey `json:"keys,omitempty"`
-	Created    bool                 `json:"created,omitempty"`
-	Unrecorded bool                 `json:"unrecorded,omitempty"`
-	Released   [][]string           `json:"-"`
-	wroteMerge bool
-	wroteWhole bool
-}
-
 // recordMergedWrites adds the merged JSON writes in writes to merged.
 // Targets that write one shared file each add the keys they set. A hand
 // edit --keep-edits left in place was not written, so it keeps the
 // record the last sync stored.
-func recordMergedWrites(writes []adapters.WrittenFile, merged map[string]mergedOutput) {
+func recordMergedWrites(writes []adapters.WrittenFile, merged map[string]ledger.MergedOutput) {
 	for _, w := range writes {
 		switch w.Action {
 		case "create", "update", "skip":
@@ -94,32 +74,16 @@ func recordMergedWrites(writes []adapters.WrittenFile, merged map[string]mergedO
 		}
 		m := merged[w.Path]
 		if !w.Merged {
-			m.wroteWhole = true
+			m.WroteWhole = true
 			merged[w.Path] = m
 			continue
 		}
-		m.Keys = withMergedKeys(m.Keys, w.Keys)
+		m.Keys = ledger.WithMergedKeys(m.Keys, w.Keys)
 		m.Released = append(m.Released, w.Released...)
 		m.Created = m.Created || w.Action == "create"
-		m.wroteMerge = true
+		m.WroteMerge = true
 		merged[w.Path] = m
 	}
-}
-
-// withMergedKeys adds keys to base, a later key replacing one with the
-// same path, sorted by path.
-func withMergedKeys(base, keys []adapters.MergedKey) []adapters.MergedKey {
-	out := slices.Clone(base)
-	for _, key := range keys {
-		i := slices.IndexFunc(out, func(k adapters.MergedKey) bool { return slices.Equal(k.Path, key.Path) })
-		if i >= 0 {
-			out[i] = key
-			continue
-		}
-		out = append(out, key)
-	}
-	slices.SortFunc(out, func(a, b adapters.MergedKey) int { return slices.Compare(a.Path, b.Path) })
-	return out
 }
 
 // ledgerMerged returns the merged-file records to store for ledger. A
@@ -134,9 +98,9 @@ func withMergedKeys(base, keys []adapters.MergedKey) []adapters.MergedKey {
 // skipped target's on a partial sync, is marked unrecorded, so a later
 // sweep keeps it once the ledger no longer reads as older. A file sync
 // writes whole drops that mark.
-func ledgerMerged(ledger []string, merged map[string]mergedOutput, written map[string]string, prev syncStateFile, released map[string]mergedOutput) map[string]mergedOutput {
-	out := map[string]mergedOutput{}
-	for _, p := range ledger {
+func ledgerMerged(paths []string, merged map[string]ledger.MergedOutput, written map[string]string, prev ledger.SyncStateFile, released map[string]ledger.MergedOutput) map[string]ledger.MergedOutput {
+	out := map[string]ledger.MergedOutput{}
+	for _, p := range paths {
 		if m, ok := released[p]; ok {
 			out[p] = m
 			continue
@@ -145,15 +109,15 @@ func ledgerMerged(ledger []string, merged map[string]mergedOutput, written map[s
 		last, recorded := prev.Merged[p]
 		_, writtenNow := written[p]
 		switch {
-		case current.wroteMerge:
-		case current.wroteWhole:
+		case current.WroteMerge:
+		case current.WroteWhole:
 			// Sync owns the whole file now, so the claims are stale.
 			continue
 		case recorded && (!writtenNow || !last.Unrecorded):
 			out[p] = last
 			continue
 		case !writtenNow && unrecordedMergedCandidate(prev, p):
-			out[p] = mergedOutput{Unrecorded: true}
+			out[p] = ledger.MergedOutput{Unrecorded: true}
 			continue
 		default:
 			continue
@@ -165,7 +129,7 @@ func ledgerMerged(ledger []string, merged map[string]mergedOutput, written map[s
 			}
 		}
 		created := current.Created || last.Created || !recorded && slices.Contains(prev.Outputs, p)
-		out[p] = mergedOutput{Keys: withMergedKeys(kept, followedKeys(current.Keys, last.Keys)), Created: created}
+		out[p] = ledger.MergedOutput{Keys: ledger.WithMergedKeys(kept, followedKeys(current.Keys, last.Keys)), Created: created}
 	}
 	if len(out) == 0 {
 		return nil
@@ -202,7 +166,7 @@ func isKeyPrefix(prefix, key []string) bool {
 // unrecordedMergedCandidate reports whether path, which an older ledger
 // lists without a key record, may hold the user's keys: a JSON file
 // with no provenance header, or an Aider config.
-func unrecordedMergedCandidate(prev syncStateFile, path string) bool {
+func unrecordedMergedCandidate(prev ledger.SyncStateFile, path string) bool {
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".json", ".jsonc":
 		if prev.Version >= mergedLedgerVersion {
@@ -211,7 +175,7 @@ func unrecordedMergedCandidate(prev syncStateFile, path string) bool {
 		data, err := os.ReadFile(path)
 		return err == nil && !header.Has(string(data))
 	case ".yml", ".yaml":
-		return prev.Version < mergedYAMLLedgerVersion && looksLikeAiderConf(path)
+		return prev.Version < ledger.SyncStateVersion && looksLikeAiderConf(path)
 	}
 	return false
 }
@@ -249,8 +213,8 @@ func looksLikeAiderConf(path string) bool {
 // the record to store for them in records. released lists every path it
 // dealt with, so the sweep leaves them alone. A file it cannot read is
 // kept, and anything but a regular file is left to the sweep.
-func releaseMergedOrphans(sess *adapters.Session, prev syncStateFile, current []string) (released, removed, stripped, kept []string, records map[string]mergedOutput, err error) {
-	records = map[string]mergedOutput{}
+func releaseMergedOrphans(sess *adapters.Session, prev ledger.SyncStateFile, current []string) (released, removed, stripped, kept []string, records map[string]ledger.MergedOutput, err error) {
+	records = map[string]ledger.MergedOutput{}
 	pruned := make(map[string]bool)
 	for _, p := range prev.Outputs {
 		if slices.Contains(current, p) || underSymlinkedDir(p) {
@@ -264,7 +228,7 @@ func releaseMergedOrphans(sess *adapters.Session, prev syncStateFile, current []
 			if unrecordedMergedCandidate(prev, p) && !sess.IsUnmanaged(p) {
 				released = append(released, p)
 				kept = append(kept, p)
-				records[p] = mergedOutput{Unrecorded: true}
+				records[p] = ledger.MergedOutput{Unrecorded: true}
 			}
 			continue
 		}
@@ -290,7 +254,7 @@ func releaseMergedOrphans(sess *adapters.Session, prev syncStateFile, current []
 			stripped = append(stripped, p)
 		case adapters.MergedEdited:
 			kept = append(kept, p)
-			records[p] = mergedOutput{Keys: edited, Created: m.Created}
+			records[p] = ledger.MergedOutput{Keys: edited, Created: m.Created}
 		case adapters.MergedKept:
 			if !sess.IsUnmanaged(p) {
 				kept = append(kept, p)
@@ -301,7 +265,7 @@ func releaseMergedOrphans(sess *adapters.Session, prev syncStateFile, current []
 }
 
 // keptOrphanReason says why the sweep kept path.
-func keptOrphanReason(merged map[string]mergedOutput, priorSums map[string]string, path string) string {
+func keptOrphanReason(merged map[string]ledger.MergedOutput, priorSums map[string]string, path string) string {
 	if m, ok := merged[path]; ok {
 		switch {
 		case m.Unrecorded:
@@ -322,22 +286,22 @@ func keptOrphanReason(merged map[string]mergedOutput, priorSums map[string]strin
 // merged files. A nil record means sync let go of the file: it leaves
 // the ledger. Any other record replaces the stored one, and the path
 // stays a kept orphan.
-func recordMergedRelease(root string, records map[string]*mergedOutput) error {
+func recordMergedRelease(root string, records map[string]*ledger.MergedOutput) error {
 	if len(records) == 0 {
 		return nil
 	}
-	return updateStateFile(root, func(state *syncStateFile) {
+	return updateStateFile(root, func(state *ledger.SyncStateFile) {
 		releaseMergedRecords(state, records)
 	})
 }
 
 // recordMergedFixes stores the claims of the merged files `doctor --fix`
 // wrote, folded into the stored records the way a sync folds them.
-func recordMergedFixes(root string, fixes map[string]mergedOutput, written map[string]string) error {
+func recordMergedFixes(root string, fixes map[string]ledger.MergedOutput, written map[string]string) error {
 	if len(fixes) == 0 {
 		return nil
 	}
-	return updateStateFile(root, func(state *syncStateFile) {
+	return updateStateFile(root, func(state *ledger.SyncStateFile) {
 		paths := make([]string, 0, len(fixes))
 		for path := range fixes {
 			paths = append(paths, path)
@@ -350,7 +314,7 @@ func recordMergedFixes(root string, fixes map[string]mergedOutput, written map[s
 				continue
 			}
 			if state.Merged == nil {
-				state.Merged = map[string]mergedOutput{}
+				state.Merged = map[string]ledger.MergedOutput{}
 			}
 			state.Merged[path] = record
 		}
@@ -359,14 +323,14 @@ func recordMergedFixes(root string, fixes map[string]mergedOutput, written map[s
 
 // updateStateFile applies update to the stored ledger. With no readable
 // ledger there is nothing to update; the next sync writes one.
-func updateStateFile(root string, update func(*syncStateFile)) error {
-	p := stateFilePath(root)
+func updateStateFile(root string, update func(*ledger.SyncStateFile)) error {
+	p := ledger.StateFilePath(root)
 	data, err := os.ReadFile(p)
 	if err != nil {
 		return nil
 	}
-	state, err := decodeLedger(root, p, data)
-	if newer := new(newerLedgerError); errors.As(err, &newer) {
+	state, err := ledgerReader().DecodeLedger(root, p, data)
+	if newer := new(ledger.NewerLedgerError); errors.As(err, &newer) {
 		return err
 	}
 	if err != nil {
@@ -376,7 +340,7 @@ func updateStateFile(root string, update func(*syncStateFile)) error {
 	return replaceStateFile(root, state)
 }
 
-func releaseMergedRecords(state *syncStateFile, records map[string]*mergedOutput) {
+func releaseMergedRecords(state *ledger.SyncStateFile, records map[string]*ledger.MergedOutput) {
 	for path, record := range records {
 		if record == nil {
 			state.Outputs = removeMatching(state.Outputs, []string{path})
@@ -387,7 +351,7 @@ func releaseMergedRecords(state *syncStateFile, records map[string]*mergedOutput
 			continue
 		}
 		if state.Merged == nil {
-			state.Merged = map[string]mergedOutput{}
+			state.Merged = map[string]ledger.MergedOutput{}
 		}
 		state.Merged[path] = *record
 		if !slices.Contains(state.Orphans, path) {
@@ -411,7 +375,7 @@ const (
 // previewMergedFate runs releaseMergedOrphans' decision for path in
 // capture mode, so nothing is written, and returns the bytes a rewrite
 // would leave.
-func previewMergedFate(sess *adapters.Session, state syncStateFile, path string, keepEdits bool) (mergedFate, string, error) {
+func previewMergedFate(sess *adapters.Session, state ledger.SyncStateFile, path string, keepEdits bool) (mergedFate, string, error) {
 	if fi, err := os.Lstat(path); err != nil || !fi.Mode().IsRegular() || underSymlinkedDir(path) {
 		return fateNotMerged, "", nil
 	}
@@ -461,7 +425,7 @@ func mergedPreviewSession(unmanaged []string) *adapters.Session {
 // treat it: a file it rewrites becomes a changed file with the bytes it
 // writes, one it keeps an orphan, and one it leaves alone drops out.
 // Only a file it deletes stays a removal. Nothing is written.
-func previewMergedLeftovers(reports []driftReport, state syncStateFile, unmanaged []string, keepEdits bool) ([]driftReport, error) {
+func previewMergedLeftovers(reports []driftReport, state ledger.SyncStateFile, unmanaged []string, keepEdits bool) ([]driftReport, error) {
 	sess := mergedPreviewSession(unmanaged)
 	for i := range reports {
 		r := &reports[i]
@@ -491,7 +455,7 @@ func previewMergedLeftovers(reports []driftReport, state syncStateFile, unmanage
 // printMergedRewrites prints, as a dry run prints a write, each merged
 // file the last sync wrote and this one does not that the skipped
 // sweep would rewrite.
-func printMergedRewrites(prev syncStateFile, written []string, keepEdits bool, unmanaged []string) error {
+func printMergedRewrites(prev ledger.SyncStateFile, written []string, keepEdits bool, unmanaged []string) error {
 	var sess *adapters.Session
 	for _, p := range prev.Outputs {
 		if slices.Contains(written, p) {

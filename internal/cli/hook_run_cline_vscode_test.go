@@ -11,6 +11,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -84,7 +85,7 @@ func TestSync_ClineUnixRemovesLedgeredWindowsCompanion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, stateFilePath(dir), string(data))
+	writeFile(t, ledger.StateFilePath(dir), string(data))
 	syncProject(t)
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Errorf("Unix sync must remove the owned Windows companion: %v", err)

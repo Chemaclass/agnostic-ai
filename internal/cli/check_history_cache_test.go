@@ -11,6 +11,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -26,13 +27,13 @@ func TestUnledgeredReport_HeadAndFileHistoryShareOneRender(t *testing.T) {
 	writeFile(t, ".claude/launch.json", "{\"configurations\":[{\"name\":\"manual\",\"runtimeExecutable\":\"npm\"}],\"version\":\"0.0.1\"}\n")
 	git("add", "-A")
 	git("commit", "-q", "-m", "adopt")
-	if err := os.Remove(stateFilePath(".")); err != nil {
+	if err := os.Remove(ledger.StateFilePath(".")); err != nil {
 		t.Fatal(err)
 	}
 	log := recordHistoryGitRenders(t)
 	cfg := &config.Config{Targets: []string{"claude"}}
 	emitted := map[string]bool{}
-	rep := unledgeredReport(cfg, emitted, syncStateFile{}, ledgerMissing("."), strandedOutput(cfg, emitted, syncStateFile{}))
+	rep := unledgeredReport(cfg, emitted, ledger.SyncStateFile{}, ledgerMissing("."), strandedOutput(cfg, emitted, ledger.SyncStateFile{}))
 	if len(rep.Leftover) != 0 || len(rep.Orphaned) != 0 {
 		t.Errorf("handwritten launch classified as generated: %+v", rep)
 	}

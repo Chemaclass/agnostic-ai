@@ -10,6 +10,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -30,7 +31,7 @@ func builtinClaudeProject(t *testing.T, usableCache bool) string {
 
 func readRawState(t *testing.T, dir string) map[string]json.RawMessage {
 	t.Helper()
-	data, err := os.ReadFile(stateFilePath(dir))
+	data, err := os.ReadFile(ledger.StateFilePath(dir))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,13 +88,13 @@ func TestSyncState_UpgradeDropsMaterializedPathKeys(t *testing.T) {
 	oldSpec := filepath.Join(old, "hooks", "memory-subagent-start.yaml")
 	writeFile(t, oldSpec, "name: memory-subagent-start\n")
 	state := readStateFile(dir)
-	state.SpecFileSums = map[string]specFileSum{
-		filepath.ToSlash(oldSpec): {Sum: adapters.ContentSum("name: memory-subagent-start\n"), By: specSumBySync, Targets: []string{"claude", "codex"}},
+	state.SpecFileSums = map[string]ledger.SpecFileSum{
+		filepath.ToSlash(oldSpec): {Sum: adapters.ContentSum("name: memory-subagent-start\n"), By: ledger.SpecSumBySync, Targets: []string{"claude", "codex"}},
 	}
 	state.Outputs = append(state.Outputs, "AGENTS.md")
 	cfgPath := filepath.Join(dir, config.ConfigFileName)
 	writeFile(t, cfgPath, "version: 1\ntargets: [claude, codex]\nbuiltins: [memory]\n")
-	if err := os.WriteFile(stateFilePath(dir), mustJSON(t, state), 0o644); err != nil {
+	if err := os.WriteFile(ledger.StateFilePath(dir), mustJSON(t, state), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	syncOK(t, "--target", "claude")
@@ -120,7 +121,7 @@ func TestSyncSummary_NamesOnlySpecsAConfiguredTargetEmits(t *testing.T) {
 		t.Fatalf("baseline holds a spec no configured target emits: %v", state.SpecSums)
 	}
 	state.SpecSums = map[string]string{"rule shared-memory-policy": "stale", "hook memory-cline-task-start": "stale", "rule antigravity-memory-index": "stale"}
-	if err := os.WriteFile(stateFilePath(dir), mustJSON(t, state), 0o644); err != nil {
+	if err := os.WriteFile(ledger.StateFilePath(dir), mustJSON(t, state), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	out := syncOK(t, "-vv")

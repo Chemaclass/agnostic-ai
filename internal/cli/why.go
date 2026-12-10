@@ -19,6 +19,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
@@ -89,8 +90,8 @@ func newWhyCmd() *cobra.Command {
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ledger := readLedger(".")
-			ledger.warnNewer()
-			defer holdCaptureState(ledger.state)()
+			ledger.WarnNewer()
+			defer holdCaptureState(ledger.State)()
 			cfg, bundle, err := loadProjectFor(cmd, ".")
 			if err != nil {
 				return err
@@ -633,15 +634,15 @@ func outputKeysUsed(cfg *config.Config, target string, hit adapters.CapturedFile
 	return keys
 }
 
-func lastSyncTimestamp(ledger ledgerSnapshot) *string {
-	syncedAt, _ := readSyncState(ledger, nil)
-	if ledger.refuseNewer() != nil {
+func lastSyncTimestamp(snapshot ledger.LedgerSnapshot) *string {
+	syncedAt, _ := readSyncState(snapshot, nil)
+	if snapshot.RefuseNewer() != nil {
 		// A newer ledger's version error can mask a JSON decode error.
-		data, err := os.ReadFile(ledger.path)
+		data, err := os.ReadFile(snapshot.Path)
 		if err != nil {
 			return nil
 		}
-		var raw syncStateFile
+		var raw ledger.SyncStateFile
 		if err := json.Unmarshal(data, &raw); err != nil {
 			return nil
 		}
@@ -712,7 +713,7 @@ func whyNotTrackedError(input, projectRoot string, sameName ...string) error {
 // the project is never looked up. sameName, the generated files that
 // share the input's file name, are appended as a "did you mean" hint.
 func whyUntrackedError(input, rel, projectRoot string, sameName ...string) error {
-	if err := unparsableLedger(projectRoot); err != nil {
+	if err := ledgerReader().UnparsableLedger(projectRoot); err != nil {
 		return fmt.Errorf("%s: %w. Run `agnostic-ai sync` to rebuild it", input, err)
 	}
 	hint := ""
@@ -721,7 +722,7 @@ func whyUntrackedError(input, rel, projectRoot string, sameName ...string) error
 	}
 	if ledgerMissing(projectRoot) {
 		return fmt.Errorf("%s: no sync state found at %s. Run `agnostic-ai sync` first%s",
-			input, filepath.ToSlash(stateFilePath(projectRoot)), hint)
+			input, filepath.ToSlash(ledger.StateFilePath(projectRoot)), hint)
 	}
 	const notTracked = "%s: not synced or not tracked by any adapter"
 	if !filepath.IsLocal(rel) {

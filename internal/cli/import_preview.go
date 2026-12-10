@@ -22,6 +22,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
@@ -571,7 +572,7 @@ func buildImportPreview(access importPreviewAccess, rec *importRecorder) (import
 			specDirs = append(specDirs, filepath.ToSlash(importPreviewProjectFile(project, dir)))
 		}
 	}
-	sums := readStateFile(project).SpecFileSums
+	sums := ledger.ReadStateFile(project).SpecFileSums
 	for path, sum := range maps.Clone(sums) {
 		if !filepath.IsAbs(filepath.FromSlash(path)) {
 			path = filepath.ToSlash(importPreviewProjectFile(project, filepath.FromSlash(path)))

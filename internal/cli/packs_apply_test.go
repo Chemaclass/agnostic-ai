@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -263,7 +264,7 @@ func TestUse_AdoptsUnrelatedEntriesAndDefersSyncWhileAppliedEntriesRemain(t *tes
 		t.Errorf("expected config and import plans with deferred sync:\n%s", preview)
 	}
 	assertPackAdoptionFiles(t, before)
-	mustNotExist(t, "agnostic-ai.yaml", ".gitignore", ".agnostic-ai/mcps", ".agnostic-ai/skills", stateFilePath("."))
+	mustNotExist(t, "agnostic-ai.yaml", ".gitignore", ".agnostic-ai/mcps", ".agnostic-ai/skills", ledger.StateFilePath("."))
 
 	out, err := runCLI(t, "use", "claude")
 	if err != nil {
@@ -364,5 +365,5 @@ func TestPacksApply_RemovesOwnedEntriesAfterAConfigIsAdded(t *testing.T) {
 	if got := readFile(t, "agnostic-ai.yaml"); got != config {
 		t.Errorf("remove altered the project config: %q", got)
 	}
-	mustNotExist(t, appliedPackPath(packApplyFixtureName), ".gitignore", stateFilePath("."))
+	mustNotExist(t, appliedPackPath(packApplyFixtureName), ".gitignore", ledger.StateFilePath("."))
 }

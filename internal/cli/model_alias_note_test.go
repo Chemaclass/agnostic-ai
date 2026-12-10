@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 )
 
 // An upgrade that moves a vendor alias prints the move once, so the Codex
@@ -54,7 +56,7 @@ func seedModelAlias(t *testing.T, dir, target, alias, model string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(stateFilePath(dir), data, 0o644); err != nil {
+	if err := os.WriteFile(ledger.StateFilePath(dir), data, 0o644); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
@@ -100,15 +101,15 @@ func (im importer) printImportNextSteps(root string, justImported ...string) {
 // import recorded the files it found trusts an imported tool's own
 // files, as it did then.
 func sourcesInSpecs(root string) map[string]bool {
-	state := readStateFile(root)
-	outputs := respelled(state.OutputSums, filepath.ToSlash, func(path string, sums []string) string {
-		return matchingSum(root, path, sums)
+	state := ledger.ReadStateFile(root)
+	outputs := ledger.Respelled(state.OutputSums, filepath.ToSlash, func(path string, sums []string) string {
+		return ledger.MatchingSum(root, path, sums)
 	})
 	byImport := map[string]bool{}
 	synced := map[string]bool{}
 	for _, rec := range state.SpecFileSums {
-		for _, tool := range rec.holders() {
-			if rec.By == specSumByImport {
+		for _, tool := range rec.Holders() {
+			if rec.By == ledger.SpecSumByImport {
 				byImport[tool] = true
 			} else {
 				synced[tool] = true

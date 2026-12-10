@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -99,7 +100,7 @@ func TestDoctor_HeaderlessEntryPointsAreNotUnmanaged(t *testing.T) {
 			writeProvenanceProject(t, dir, "")
 			runSyncOK(t)
 			if freshClone {
-				if err := os.Remove(stateFilePath(".")); err != nil {
+				if err := os.Remove(ledger.StateFilePath(".")); err != nil {
 					t.Fatal(err)
 				}
 			}

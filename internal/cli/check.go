@@ -18,6 +18,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/english"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -224,7 +225,7 @@ func collectDrift(targets []string) ([]driftReport, error) {
 // their complete configured consumer set. A nil entryPointTargets slice
 // preserves the normal check/doctor behavior by using targets for both
 // concerns.
-func collectDriftWithLedger(targets, entryPointTargets []string, gitignoreFlag string, ledger ledgerSnapshot, outputs ...runOutput) ([]driftReport, error) {
+func collectDriftWithLedger(targets, entryPointTargets []string, gitignoreFlag string, ledger ledger.LedgerSnapshot, outputs ...runOutput) ([]driftReport, error) {
 	return collectDriftWithLedgerOptions(targets, entryPointTargets, gitignoreFlag, ledger, driftOptions{}, outputs...)
 }
 
@@ -233,7 +234,7 @@ type driftOptions struct {
 	quiet        bool
 }
 
-func collectDriftWithLedgerOptions(targets, entryPointTargets []string, gitignoreFlag string, ledger ledgerSnapshot, opts driftOptions, outputs ...runOutput) ([]driftReport, error) {
+func collectDriftWithLedgerOptions(targets, entryPointTargets []string, gitignoreFlag string, ledger ledger.LedgerSnapshot, opts driftOptions, outputs ...runOutput) ([]driftReport, error) {
 	out := selectOutput(outputs)
 	cfg, b, err := loadProjectWithRequirements(".", opts.requirements, out)
 	if err != nil {
@@ -252,17 +253,17 @@ func collectLoadedDrift(loaded *config.Config, b spec.Bundle, targets []string, 
 	return collectLoadedDriftWith(readLedger("."), loaded, b, targets, nil, gitignoreFlag, outputs...)
 }
 
-func collectLoadedDriftWith(ledger ledgerSnapshot, loaded *config.Config, b spec.Bundle, targets, entryPointTargets []string, gitignoreFlag string, outputs ...runOutput) ([]driftReport, error) {
+func collectLoadedDriftWith(ledger ledger.LedgerSnapshot, loaded *config.Config, b spec.Bundle, targets, entryPointTargets []string, gitignoreFlag string, outputs ...runOutput) ([]driftReport, error) {
 	return collectGuardedDrift(ledger, loaded, b, targets, entryPointTargets, gitignoreFlag, nil, outputs...)
 }
 
 // guardRenders runs guard on the renders collectGuardedDrift would give
 // it, without capturing the drift.
-func guardRenders(ledger ledgerSnapshot, loaded *config.Config, b spec.Bundle, targets []string, guard func(*targetRenders, *config.Config) error, outputs ...runOutput) error {
+func guardRenders(ledger ledger.LedgerSnapshot, loaded *config.Config, b spec.Bundle, targets []string, guard func(*targetRenders, *config.Config) error, outputs ...runOutput) error {
 	if len(targets) == 0 {
 		targets = loaded.Targets
 	}
-	release := holdCaptureState(ledger.state)
+	release := holdCaptureState(ledger.State)
 	defer release()
 	readerCfg := loaded.WithAdditionalTargets(targets...)
 	return guard(newTargetRenders(readerCfg, b, selectOutput(outputs).Notes), readerCfg)
@@ -270,12 +271,12 @@ func guardRenders(ledger ledgerSnapshot, loaded *config.Config, b spec.Bundle, t
 
 // collectGuardedDrift is collectLoadedDriftWith with a guard that sees
 // the run's renders first and can stop the preview.
-func collectGuardedDrift(ledger ledgerSnapshot, loaded *config.Config, b spec.Bundle, targets, entryPointTargets []string, gitignoreFlag string, guard func(*targetRenders, *config.Config) error, outputs ...runOutput) ([]driftReport, error) {
+func collectGuardedDrift(ledger ledger.LedgerSnapshot, loaded *config.Config, b spec.Bundle, targets, entryPointTargets []string, gitignoreFlag string, guard func(*targetRenders, *config.Config) error, outputs ...runOutput) ([]driftReport, error) {
 	out := selectOutput(outputs)
 	return collectGuardedDriftWithWarnings(ledger, loaded, b, targets, entryPointTargets, gitignoreFlag, guard, out.Err, out, projectfs.Access{})
 }
 
-func collectGuardedDriftWithWarnings(ledger ledgerSnapshot, loaded *config.Config, b spec.Bundle, targets, entryPointTargets []string, gitignoreFlag string, guard func(*targetRenders, *config.Config) error, warn io.Writer, out runOutput, files projectfs.Access) ([]driftReport, error) {
+func collectGuardedDriftWithWarnings(ledger ledger.LedgerSnapshot, loaded *config.Config, b spec.Bundle, targets, entryPointTargets []string, gitignoreFlag string, guard func(*targetRenders, *config.Config) error, warn io.Writer, out runOutput, files projectfs.Access) ([]driftReport, error) {
 	checked := targets
 	if len(checked) == 0 {
 		checked = loaded.Targets
@@ -289,12 +290,12 @@ func collectGuardedDriftWithWarnings(ledger ledgerSnapshot, loaded *config.Confi
 // collectUncheckedDrift is collectGuardedDrift without the spec checks
 // that stop a sync, for a caller that reports on a project a sync
 // refuses, such as status.
-func collectUncheckedDrift(ledger ledgerSnapshot, loaded *config.Config, b spec.Bundle, targets, entryPointTargets []string, gitignoreFlag string, guard func(*targetRenders, *config.Config) error, outputs ...runOutput) ([]driftReport, error) {
+func collectUncheckedDrift(ledger ledger.LedgerSnapshot, loaded *config.Config, b spec.Bundle, targets, entryPointTargets []string, gitignoreFlag string, guard func(*targetRenders, *config.Config) error, outputs ...runOutput) ([]driftReport, error) {
 	out := selectOutput(outputs)
 	return collectUncheckedDriftWithWarnings(ledger, loaded, b, targets, entryPointTargets, gitignoreFlag, guard, out.Err, out, projectfs.Access{})
 }
 
-func collectUncheckedDriftWithWarnings(ledger ledgerSnapshot, loaded *config.Config, b spec.Bundle, targets, entryPointTargets []string, gitignoreFlag string, guard func(*targetRenders, *config.Config) error, warn io.Writer, out runOutput, files projectfs.Access) ([]driftReport, error) {
+func collectUncheckedDriftWithWarnings(ledger ledger.LedgerSnapshot, loaded *config.Config, b spec.Bundle, targets, entryPointTargets []string, gitignoreFlag string, guard func(*targetRenders, *config.Config) error, warn io.Writer, out runOutput, files projectfs.Access) ([]driftReport, error) {
 	reports := make([]driftReport, 0, len(targets))
 	view := *loaded
 	cfg := &view
@@ -305,7 +306,7 @@ func collectUncheckedDriftWithWarnings(ledger ledgerSnapshot, loaded *config.Con
 	if entryPointTargets == nil {
 		entryPointTargets = targets
 	}
-	state := ledger.state
+	state := ledger.State
 	release := holdCaptureState(state)
 	defer release()
 	readerCfg := cfg.WithAdditionalTargets(append(append([]string{}, targets...), entryPointTargets...)...)
@@ -451,10 +452,10 @@ func leftoverReports(cfg *config.Config, emitted map[string]bool) []driftReport 
 	return leftoverReportsIn(cfg, emitted, readLedger("."))
 }
 
-func leftoverReportsIn(cfg *config.Config, emitted map[string]bool, ledger ledgerSnapshot) []driftReport {
-	state := ledger.state
+func leftoverReportsIn(cfg *config.Config, emitted map[string]bool, ledger ledger.LedgerSnapshot) []driftReport {
+	state := ledger.State
 	stranded := strandedOutput(cfg, emitted, state)
-	missing := ledger.missing()
+	missing := ledger.Missing()
 	unledgered := unledgeredReport(cfg, emitted, state, missing, stranded)
 	if missing {
 		return []driftReport{unledgered}
@@ -464,7 +465,7 @@ func leftoverReportsIn(cfg *config.Config, emitted map[string]bool, ledger ledge
 
 // ledgerLeftovers is the ledger report: each stranded output the last
 // sync recorded that the orphan sweep can prove it wrote.
-func ledgerLeftovers(state syncStateFile, stranded func(string) bool) driftReport {
+func ledgerLeftovers(state ledger.SyncStateFile, stranded func(string) bool) driftReport {
 	rep := driftReport{Target: ledgerReport}
 	for _, p := range state.Outputs {
 		if !stranded(p) {
@@ -533,11 +534,11 @@ func collectEntryPointDrift(cfg *config.Config, b spec.Bundle, targets []string,
 // which every target that reads one shares.
 const entryPointReportTarget = "agnostic-ai"
 
-func collectEntryPointDriftIn(cfg *config.Config, b spec.Bundle, targets []string, state syncStateFile, outputs ...runOutput) (driftReport, error) {
+func collectEntryPointDriftIn(cfg *config.Config, b spec.Bundle, targets []string, state ledger.SyncStateFile, outputs ...runOutput) (driftReport, error) {
 	return collectEntryPointDriftWithSession(newProjectSession(selectOutput(outputs).Notes), cfg, b, targets, state)
 }
 
-func collectEntryPointDriftWithSession(sess *adapters.Session, cfg *config.Config, b spec.Bundle, targets []string, state syncStateFile) (driftReport, error) {
+func collectEntryPointDriftWithSession(sess *adapters.Session, cfg *config.Config, b spec.Bundle, targets []string, state ledger.SyncStateFile) (driftReport, error) {
 	rep := driftReport{Target: entryPointReportTarget}
 	sums := state.OutputSums
 

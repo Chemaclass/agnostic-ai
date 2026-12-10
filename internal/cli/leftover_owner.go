@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 )
 
 // leftoverRowName names, in the plan and the check, the files sync no
@@ -16,7 +17,7 @@ const leftoverRowName = "no longer generated"
 // sync recorded (syncStateFile.OutputTargets), when that is exactly one
 // target still configured. A shared file, one whose writer left targets,
 // and one a ledger from before the record lists get no owner.
-func leftoverOwners(cfg *config.Config, state syncStateFile, paths []string) map[string]string {
+func leftoverOwners(cfg *config.Config, state ledger.SyncStateFile, paths []string) map[string]string {
 	owners := map[string]string{}
 	for _, p := range paths {
 		if writers := state.OutputTargets[p]; len(writers) == 1 && slices.Contains(cfg.Targets, writers[0]) {

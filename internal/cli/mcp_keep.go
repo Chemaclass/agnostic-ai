@@ -13,6 +13,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
@@ -63,7 +64,7 @@ func keepHandWrittenMCPOutputs(cfg *config.Config, files []unledgeredMCPFile, ba
 	var stop handWrittenStop
 	for _, f := range files {
 		if keepEdits {
-			if sum := committedSum(f.path); sum != "" && fileSum(f.path) != sum {
+			if sum := committedSum(f.path); sum != "" && ledger.FileSum(f.path) != sum {
 				continue
 			}
 		}

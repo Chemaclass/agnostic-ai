@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -44,7 +45,7 @@ func TestSync_FlushesChangedOutputsBeforeRecordingThem(t *testing.T) {
 	inner := flushOutputs
 	flushOutputs = func(paths []string) error {
 		if len(*calls) == 0 {
-			_, stateAtFirstFlush = os.Stat(stateFilePath("."))
+			_, stateAtFirstFlush = os.Stat(ledger.StateFilePath("."))
 		}
 		return inner(paths)
 	}
@@ -66,7 +67,7 @@ func TestSync_FlushesChangedOutputsBeforeRecordingThem(t *testing.T) {
 			t.Errorf("first flush names %s, which sync did not write: %v", p, err)
 		}
 	}
-	if want := []string{"name", stateFilePath(".")}; !slices.Equal((*calls)[1], want) {
+	if want := []string{"name", ledger.StateFilePath(".")}; !slices.Equal((*calls)[1], want) {
 		t.Errorf("second flush = %v, want %v", (*calls)[1], want)
 	}
 }
@@ -160,7 +161,7 @@ func TestSync_FlushFailureFailsTheRunAndKeepsItsWrites(t *testing.T) {
 	if len(*calls) != 1 {
 		t.Errorf("sync flushed %d times after a failed flush, want 1", len(*calls))
 	}
-	for _, p := range []string{"CLAUDE.md", stateFilePath(".")} {
+	for _, p := range []string{"CLAUDE.md", ledger.StateFilePath(".")} {
 		if _, err := os.Stat(p); err != nil {
 			t.Errorf("%s after a failed flush: %v, want it kept", p, err)
 		}

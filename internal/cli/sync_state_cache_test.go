@@ -11,6 +11,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -35,7 +36,7 @@ func TestHoldPriorState_ServesTheGivenCopy(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", ".sync-state"), `{"output_sums":{"a.md":"disk"}}`)
 
-	release := holdPriorState(".", syncStateFile{OutputSums: map[string]string{"a.md": "held"}})
+	release := holdPriorState(".", ledger.SyncStateFile{OutputSums: map[string]string{"a.md": "held"}})
 	if got := priorStateFile().OutputSums["a.md"]; got != "held" {
 		t.Errorf("while held: sum %q, want held", got)
 	}
@@ -49,7 +50,7 @@ func TestHoldPriorState_OtherRootHoldsNothing(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", ".sync-state"), `{"output_sums":{"a.md":"disk"}}`)
 
-	release := holdPriorState(t.TempDir(), syncStateFile{OutputSums: map[string]string{"a.md": "other"}})
+	release := holdPriorState(t.TempDir(), ledger.SyncStateFile{OutputSums: map[string]string{"a.md": "other"}})
 	defer release()
 	if got := priorStateFile().OutputSums["a.md"]; got != "disk" {
 		t.Errorf("sum %q, want disk: the hooks read the working directory", got)
@@ -85,7 +86,9 @@ func TestPriorStateFile_ReadsTheDiskWhenNothingIsHeld(t *testing.T) {
 
 func TestHoldState_NestedOwnersReleaseOnlyTheirOwnFrames(t *testing.T) {
 	testutil.TempCwd(t)
-	state := func(value string) syncStateFile { return syncStateFile{OutputSums: map[string]string{"probe": value}} }
+	state := func(value string) ledger.SyncStateFile {
+		return ledger.SyncStateFile{OutputSums: map[string]string{"probe": value}}
+	}
 	outer := holdState(state("outer"))
 	defer outer()
 	inner := holdState(state("inner"))
@@ -131,7 +134,7 @@ func TestRenderRef_DoesNotBorrowLiveMergedLedger(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	state := syncStateFile{OutputSums: map[string]string{"probe": "outer"}, Merged: map[string]mergedOutput{".agnostic-ai/native/settings.json": {Keys: []adapters.MergedKey{{Path: []string{"statusLine"}, Sum: adapters.ContentSum(`"old"`)}}}}}
+	state := ledger.SyncStateFile{OutputSums: map[string]string{"probe": "outer"}, Merged: map[string]ledger.MergedOutput{".agnostic-ai/native/settings.json": {Keys: []adapters.MergedKey{{Path: []string{"statusLine"}, Sum: adapters.ContentSum(`"old"`)}}}}}
 	release := holdState(state)
 	defer release()
 	got, err := render()
@@ -171,8 +174,8 @@ func TestRenderRef_DoesNotBorrowLiveMergedLedger(t *testing.T) {
 
 func TestHoldCaptureState_BorrowsOwnerAndIsolationMasksIt(t *testing.T) {
 	testutil.TempCwd(t)
-	writeFile(t, stateFilePath("."), `{"output_sums":{"probe":"disk"}}`)
-	outer := holdState(syncStateFile{OutputSums: map[string]string{"probe": "outer"}})
+	writeFile(t, ledger.StateFilePath("."), `{"output_sums":{"probe":"disk"}}`)
+	outer := holdState(ledger.SyncStateFile{OutputSums: map[string]string{"probe": "outer"}})
 	defer outer()
 	borrowed := holdCaptureState(readStateFile("."))
 	borrowed()
@@ -185,7 +188,7 @@ func TestHoldCaptureState_BorrowsOwnerAndIsolationMasksIt(t *testing.T) {
 	if priorStateFile().OutputSums["probe"] != "disk" {
 		t.Error("mask leaked outer")
 	}
-	scratch := holdCaptureState(syncStateFile{OutputSums: map[string]string{"probe": "scratch"}})
+	scratch := holdCaptureState(ledger.SyncStateFile{OutputSums: map[string]string{"probe": "scratch"}})
 	if priorStateFile().OutputSums["probe"] != "scratch" {
 		t.Error("mask prevented scratch owner")
 	}
@@ -196,11 +199,11 @@ func TestHoldCaptureState_BorrowsOwnerAndIsolationMasksIt(t *testing.T) {
 	if priorStateFile().OutputSums["probe"] != "disk" {
 		t.Error("mask revived released outer")
 	}
-	mustRemove := os.Remove(stateFilePath("."))
+	mustRemove := os.Remove(ledger.StateFilePath("."))
 	if mustRemove != nil {
 		t.Fatal(mustRemove)
 	}
-	outer = holdState(syncStateFile{OutputSums: map[string]string{"probe": "outer"}})
+	outer = holdState(ledger.SyncStateFile{OutputSums: map[string]string{"probe": "outer"}})
 	defer outer()
 	mask = isolatePriorState()
 	if len(priorStateFile().OutputSums) != 0 {
@@ -234,10 +237,10 @@ func TestCapturePhases_ReuseLoadedLedgerForActualCallbacks(t *testing.T) {
 			writeBenchProject(t, dir, 1)
 			orphan := filepath.ToSlash(filepath.Join(".trae", "agents", fixtureAgentName(0)+".md"))
 			writeFile(t, orphan, "old native agent\n")
-			ledger := func(value string) string {
+			stateJSON := func(value string) string {
 				return `{"output_sums":{"probe":"` + value + `"},"orphans":["` + orphan + `"]}`
 			}
-			writeFile(t, stateFilePath("."), ledger("one"))
+			writeFile(t, ledger.StateFilePath("."), stateJSON("one"))
 			cfg, b, err := loadProject(".")
 			if err != nil {
 				t.Fatal(err)
@@ -247,7 +250,7 @@ func TestCapturePhases_ReuseLoadedLedgerForActualCallbacks(t *testing.T) {
 				current := priorStateFile()
 				seen = append(seen, current.OutputSums["probe"])
 				if len(seen) == 1 {
-					writeFile(t, stateFilePath("."), ledger("two"))
+					writeFile(t, ledger.StateFilePath("."), stateJSON("two"))
 				}
 				return slices.Clone(current.Merged[path].Keys)
 			})
@@ -330,7 +333,7 @@ func TestCapturePhases_KeepNativeBodyReadsFresh(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, stateFilePath("."), string(encoded))
+	writeFile(t, ledger.StateFilePath("."), string(encoded))
 	reports, err := collectLoadedDrift(cfg, b, nil, "")
 	if err != nil {
 		t.Fatal(err)
@@ -357,7 +360,7 @@ func TestCapturePhases_ReleaseBeforeDeferredHistory(t *testing.T) {
 			syncProject(t)
 			git("add", "-A")
 			git("commit", "-q", "-m", "generated settings")
-			if err := os.Remove(stateFilePath(".")); err != nil {
+			if err := os.Remove(ledger.StateFilePath(".")); err != nil {
 				t.Fatal(err)
 			}
 			if err := os.Remove(".agnostic-ai/settings/model.yaml"); err != nil {
@@ -415,7 +418,7 @@ func TestCapturePhases_ReleaseOnCaptureAndNativeReadErrors(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			writeFile(t, stateFilePath("."), `{"output_sums":{"probe":"before"}}`)
+			writeFile(t, ledger.StateFilePath("."), `{"output_sums":{"probe":"before"}}`)
 			cfg.Targets = []string{"claude"}
 			cfg.Outputs = map[string]config.Output{"claude": {Dir: "native"}}
 			if err := os.MkdirAll("native/settings.json", 0755); err != nil {
@@ -429,7 +432,7 @@ func TestCapturePhases_ReleaseOnCaptureAndNativeReadErrors(t *testing.T) {
 			if err == nil {
 				t.Error("invalid native settings did not fail capture")
 			}
-			writeFile(t, stateFilePath("."), `{"output_sums":{"probe":"after"}}`)
+			writeFile(t, ledger.StateFilePath("."), `{"output_sums":{"probe":"after"}}`)
 			if priorStateFile().OutputSums["probe"] != "after" {
 				t.Error("failed capture retained ledger")
 			}
@@ -446,7 +449,7 @@ func TestCapturePhases_ReleaseOnCaptureAndNativeReadErrors(t *testing.T) {
 			if err == nil || !strings.Contains(filepath.ToSlash(err.Error()), "read native-agents/"+fixtureAgentName(0)+".md") {
 				t.Errorf("native comparison failure=%v", err)
 			}
-			writeFile(t, stateFilePath("."), `{"output_sums":{"probe":"last"}}`)
+			writeFile(t, ledger.StateFilePath("."), `{"output_sums":{"probe":"last"}}`)
 			if priorStateFile().OutputSums["probe"] != "last" {
 				t.Error("failed native comparison retained ledger")
 			}

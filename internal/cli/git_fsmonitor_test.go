@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -65,7 +66,7 @@ func TestCommandsDoNotRunTheRepositoryFSMonitor(t *testing.T) {
 		writeFile(t, "CLAUDE.md", "edited by hand\n")
 		writeAgnosticFile(t, "# Shared\n\nEdited.\n")
 		if c.dropLedger {
-			if err := os.Remove(stateFilePath(".")); err != nil && !os.IsNotExist(err) {
+			if err := os.Remove(ledger.StateFilePath(".")); err != nil && !os.IsNotExist(err) {
 				t.Fatal(err)
 			}
 		}

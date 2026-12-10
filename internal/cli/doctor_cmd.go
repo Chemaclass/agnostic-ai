@@ -141,14 +141,14 @@ func newDoctorCmd() *cobra.Command {
 				cmd.PrintErrf("warning: doctor --scope is deprecated; use --checks %s\n", opts.checks)
 			}
 			if opts.fix {
-				if err := readLedger(".").refuseNewer(); err != nil {
+				if err := readLedger(".").RefuseNewer(); err != nil {
 					return err
 				}
 				if err := stopOnMissingPacks("."); err != nil {
 					return err
 				}
 			} else {
-				readLedger(".").warnNewer()
+				readLedger(".").WarnNewer()
 			}
 			if opts.jsonOut {
 				return runDoctorJSON(cmd, opts)
@@ -551,7 +551,7 @@ func collectDoctorDrift(cfg *config.Config, bundle spec.Bundle, opts doctorOptio
 // doctorHandWrittenGuard runs sync's hand-written file guards for the
 // doctor targets. Only --fix writes, so only --fix --backup passes them.
 func doctorHandWrittenGuard(cfg *config.Config, bundle spec.Bundle, opts doctorOptions) func(*targetRenders, *config.Config) error {
-	outputs := readLedger(".").state.Outputs
+	outputs := readLedger(".").State.Outputs
 	backup := opts.fix && opts.backup
 	return func(renders *targetRenders, readerCfg *config.Config) error {
 		readers := opts.targets

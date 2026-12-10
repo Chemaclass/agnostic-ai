@@ -8,6 +8,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/english"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
@@ -34,8 +35,8 @@ func fixDrift(reports []driftReport, backup bool, outputs ...runOutput) (int, er
 		defer merged.SetBackup(false)
 	}
 	fixed := map[string]string{}
-	releasedMerged := map[string]*mergedOutput{}
-	fixedMerged := map[string]mergedOutput{}
+	releasedMerged := map[string]*ledger.MergedOutput{}
+	fixedMerged := map[string]ledger.MergedOutput{}
 	defer func() {
 		if err := errors.Join(recordOutputSums(".", fixed), recordBackups(".", syncBackups(prior.Backups, append(sess.Backups(), merged.Backups()...))), recordMergedFixes(".", fixedMerged, fixed), recordMergedRelease(".", releasedMerged)); err != nil {
 			_, _ = fmt.Fprintf(out.Err, "! state file: %v\n", err)
@@ -70,9 +71,9 @@ func fixDrift(reports []driftReport, backup bool, outputs ...runOutput) (int, er
 			}
 			fixed[f.Path] = adapters.ContentSum(f.Content)
 			if f.Merged {
-				fixedMerged[f.Path] = mergedOutput{Keys: f.Keys, Released: f.Released, Created: created, wroteMerge: true}
+				fixedMerged[f.Path] = ledger.MergedOutput{Keys: f.Keys, Released: f.Released, Created: created, WroteMerge: true}
 			} else {
-				fixedMerged[f.Path] = mergedOutput{wroteWhole: true}
+				fixedMerged[f.Path] = ledger.MergedOutput{WroteWhole: true}
 			}
 			written++
 		}
@@ -111,7 +112,7 @@ func fixDrift(reports []driftReport, backup bool, outputs ...runOutput) (int, er
 					releasedMerged[p] = nil
 				case adapters.MergedEdited:
 					written++
-					releasedMerged[p] = &mergedOutput{Keys: edited, Created: m.Created}
+					releasedMerged[p] = &ledger.MergedOutput{Keys: edited, Created: m.Created}
 					reports[i].Orphaned = append(reports[i].Orphaned, p)
 				case adapters.MergedKept:
 					reports[i].Orphaned = append(reports[i].Orphaned, p)
@@ -119,7 +120,7 @@ func fixDrift(reports []driftReport, backup bool, outputs ...runOutput) (int, er
 				continue
 			}
 			sum := sums[p]
-			if unledgered && !ownedWithoutLedger(p) {
+			if unledgered && !ledger.OwnedWithoutLedger(p) {
 				if sum = r.proven[p]; sum == "" {
 					continue
 				}
@@ -155,13 +156,13 @@ func recordBackups(projectRoot string, backups map[string]string) error {
 	if len(backups) == 0 {
 		return nil
 	}
-	p := stateFilePath(projectRoot)
+	p := ledger.StateFilePath(projectRoot)
 	data, err := os.ReadFile(p)
 	if err != nil {
 		return nil
 	}
-	s, err := decodeLedger(projectRoot, p, data)
-	if newer := new(newerLedgerError); errors.As(err, &newer) {
+	s, err := ledgerReader().DecodeLedger(projectRoot, p, data)
+	if newer := new(ledger.NewerLedgerError); errors.As(err, &newer) {
 		return err
 	}
 	if err != nil {

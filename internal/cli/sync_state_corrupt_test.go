@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -20,8 +21,8 @@ func truncateLedger(t *testing.T) {
 	if out, err := runCLI(t, "sync", "-t", "claude"); err != nil {
 		t.Fatalf("sync: %v\n%s", err, out)
 	}
-	data := readFile(t, stateFilePath("."))
-	writeFile(t, stateFilePath("."), data[:len(data)/2])
+	data := readFile(t, ledger.StateFilePath("."))
+	writeFile(t, ledger.StateFilePath("."), data[:len(data)/2])
 }
 
 func TestLedgerMissing_TrueForALedgerThatDoesNotParse(t *testing.T) {
@@ -73,17 +74,17 @@ func TestStateFileWriters_ReplaceTheLedgerWhole(t *testing.T) {
 			return recordOutputSums(".", map[string]string{"CLAUDE.md": "sum"})
 		},
 		"updateStateFile": func() error {
-			return updateStateFile(".", func(s *syncStateFile) { s.FilesChanged = 2 })
+			return updateStateFile(".", func(s *ledger.SyncStateFile) { s.FilesChanged = 2 })
 		},
 	}
 	for name, write := range writers {
 		t.Run(name, func(t *testing.T) {
 			testutil.Chdir(t, t.TempDir())
-			writeFile(t, stateFilePath("."), "{}")
+			writeFile(t, ledger.StateFilePath("."), "{}")
 			// On Windows os.Stat leaves the file id for os.SameFile to read
 			// later, from whatever file then holds the path; File.Stat reads
 			// it now. Windows also refuses to replace an open file.
-			f, err := os.Open(stateFilePath("."))
+			f, err := os.Open(ledger.StateFilePath("."))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -99,7 +100,7 @@ func TestStateFileWriters_ReplaceTheLedgerWhole(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			after, err := os.Stat(stateFilePath("."))
+			after, err := os.Stat(ledger.StateFilePath("."))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -166,8 +167,8 @@ func TestSyncCheckAgainst_WarnsAboutATruncatedLedger(t *testing.T) {
 	}
 	git("add", "-A")
 	git("commit", "-q", "-m", "base")
-	data := readFile(t, stateFilePath("."))
-	writeFile(t, stateFilePath("."), data[:len(data)/2])
+	data := readFile(t, ledger.StateFilePath("."))
+	writeFile(t, ledger.StateFilePath("."), data[:len(data)/2])
 
 	out, err := runCLI(t, "sync", "-t", "claude", "--check", "--against", "HEAD")
 

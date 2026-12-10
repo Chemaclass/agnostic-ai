@@ -9,6 +9,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -34,7 +35,7 @@ func TestImport_SyncedMCPEscapesRoundTripOnEveryTarget(t *testing.T) {
 			mustSync(t)
 			// Without the ledger, import cannot tell the tool's file is
 			// the one sync wrote, so it rewrites the spec from it.
-			if err := os.Remove(stateFilePath(dir)); err != nil {
+			if err := os.Remove(ledger.StateFilePath(dir)); err != nil {
 				t.Fatal(err)
 			}
 			if out, err := runCLI(t, "import", target, "--overwrite"); err != nil {
