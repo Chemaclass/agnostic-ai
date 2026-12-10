@@ -860,10 +860,10 @@ type codexSpawn struct {
 	Role     string `json:"agent_role"`
 }
 
-// codexSpawnOf reads a subagent thread's source. Codex stores its review
-// subagents as {"subagent":"review"}, which names no parent: a string or
-// an object without thread_spawn is known but not linked. Any other form
-// is not known.
+// codexSpawnOf reads a subagent thread's source. Codex names no parent
+// for a string, such as "review", or for {"other": ...}: those are known
+// but not linked. Any other form is not known, so a spawn stored under a
+// new key never shows as zero working subagents.
 func codexSpawnOf(source string) (spawn codexSpawn, linked, known bool) {
 	var decoded struct {
 		Subagent json.RawMessage `json:"subagent"`
@@ -875,16 +875,19 @@ func codexSpawnOf(source string) (spawn codexSpawn, linked, known bool) {
 	case '"':
 		return codexSpawn{}, false, true
 	case '{':
-		var subagent struct {
-			Spawn *codexSpawn `json:"thread_spawn"`
-		}
-		if json.Unmarshal(decoded.Subagent, &subagent) != nil {
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(decoded.Subagent, &fields) != nil {
 			return codexSpawn{}, false, false
 		}
-		if subagent.Spawn == nil {
-			return codexSpawn{}, false, true
+		if raw, found := fields["thread_spawn"]; found {
+			var spawn *codexSpawn
+			if json.Unmarshal(raw, &spawn) != nil || spawn == nil {
+				return codexSpawn{}, false, false
+			}
+			return *spawn, true, sessionIDPattern.MatchString(spawn.ParentID)
 		}
-		return *subagent.Spawn, true, sessionIDPattern.MatchString(subagent.Spawn.ParentID)
+		_, other := fields["other"]
+		return codexSpawn{}, false, other
 	}
 	return codexSpawn{}, false, false
 }

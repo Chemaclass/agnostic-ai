@@ -195,7 +195,7 @@ func TestCodexWorkingSubagents_AWorkerWithoutALockFileDoesNotHideTheCount(t *tes
 
 func TestCodexWorkingSubagents_ASubagentWithNoParentDoesNotHideTheCount(t *testing.T) {
 	parent, live, finished := idSafari, idCache, idSide
-	for _, source := range []string{`{"subagent":"review"}`, `{"subagent":{"other":{}}}`} {
+	for _, source := range []string{`{"subagent":"review"}`, `{"subagent":"compact"}`, `{"subagent":"memory_consolidation"}`, `{"subagent":{"other":"guardian"}}`} {
 		scanner, stores := testScanner(t, nil, fakeProcesses{})
 		rollout := filepath.Join(stores.CodexDir, "sessions", "live.jsonl")
 		write(t, rollout, "")
@@ -222,7 +222,11 @@ func TestCodexWorkingSubagents_ASubagentWithNoParentDoesNotHideTheCount(t *testi
 
 func TestCodexWorkingSubagents_AnUnknownSourceStillHidesEveryCount(t *testing.T) {
 	parent, live := idSafari, idCache
-	for _, source := range []string{`{"subagent":`, `{"subagent":{"thread_spawn":{"parent_thread_id":"not-a-thread"}}}`, `{"subagent":7}`, `{}`} {
+	for _, source := range []string{
+		`{"subagent":`, `{"subagent":{"thread_spawn":{"parent_thread_id":"not-a-thread"}}}`, `{"subagent":7}`, `{}`,
+		`{"subagent":{"thread_spawn":{}}}`, `{"subagent":{"thread_spawn":{"parent_thread_id":""}}}`, `{"subagent":{"thread_spawn":null}}`,
+		`{"subagent":null}`, `{"subagent":[]}`, `{"subagent":{}}`, `{"subagent":{"spawn":{"parent_thread_id":"` + idSafari + `"}}}`,
+	} {
 		scanner, stores := testScanner(t, nil, fakeProcesses{})
 		rollout := filepath.Join(stores.CodexDir, "sessions", "live.jsonl")
 		write(t, rollout, "")
@@ -235,7 +239,7 @@ func TestCodexWorkingSubagents_AnUnknownSourceStillHidesEveryCount(t *testing.T)
 		scanner.Processes = fakeProcesses{held: map[string]int{live + ".lock": 10}}
 		rows := []Conversation{{ID: parent}}
 		if _, helperRows := scanner.codexWorkingSubagents(context.Background(), "state.sqlite", rows, editorApps[0]); rows[0].WorkingSubagents != nil || helperRows != nil {
-			t.Fatalf("source %s: working = %v, rows = %v, want an unknown count", source, rows[0].WorkingSubagents, helperRows)
+			t.Fatalf("source %s: known count = %t, %d helper rows, want an unknown count and none", source, rows[0].WorkingSubagents != nil, len(helperRows))
 		}
 	}
 }

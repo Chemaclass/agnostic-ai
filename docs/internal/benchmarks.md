@@ -494,7 +494,7 @@ Measured 2026-12-10 on an Apple M4 Pro, `-benchtime 30x -count 6`, other builds 
 | `codex-unlinked` | 0.94 | 0.97 | 2.00 | 27.8 | 2.44 | 3.73 |
 | `codex-review` | 0.93 | 0.96 | 1.97 | 27.6 | 3.41 | 4.49 |
 
-The `codex-review` row comes from a later run of the same day ([#5103](https://github.com/Chemaclass/agnostic-ai/issues/5103)), in which `codex-chain` took 3.45 ms for `reread/scan` and `codex-unlinked` 2.53 ms. A review thread costs what any other thread does: the 700 lock files are checked again, as in `codex-chain`.
+The `codex-unlinked` row was timed when its first entry was a review thread, which then took the same path as invalid JSON. Since [#5103](https://github.com/Chemaclass/agnostic-ai/issues/5103) the entry is invalid JSON, and a rerun on the same day gave 0.93, 0.97, 1.93, 27.6, 2.53 and 3.65 ms, with `codex-chain` at 3.45 ms for `reread/scan` (3.33 in the table). The `codex-review` row comes from that rerun. A review thread costs what any other thread does: the 700 lock files are checked again, as in `codex-chain`.
 
 A refresh between index reads stays within 2 ms of the scan it follows: +0.12 ms for 50 threads, +1.05 ms for 700, one file check each. A refresh that reads the index again adds the same fill on top of its own scan: +0.11 ms and +1.05 ms. The 10 rollouts not written today are never opened. Kept positions save 26 to 31 ms against a full read on every refresh, so they pay for themselves from the second refresh.
 
