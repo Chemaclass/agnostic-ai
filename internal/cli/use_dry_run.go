@@ -133,7 +133,7 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string, access importPrevie
 		return err
 	}
 	defer func() { _ = lock.Close() }()
-	p.appliedPacks, err = liveAppliedPackNames(".")
+	p.appliedPacks, err = liveAppliedPackNames(".", access.packModes)
 	if err != nil {
 		return err
 	}

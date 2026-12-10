@@ -53,6 +53,16 @@ type importRun struct {
 	summaries    *importSummaryHold
 	out          runOutput
 	requirements requirementOptions
+	nextSteps    *importNextSteps
+}
+
+// nextSteps is the run's next steps value. Without one it reads as all
+// false, and what it records is dropped.
+func (im importer) nextSteps() *importNextSteps {
+	if im.run == nil || im.run.nextSteps == nil {
+		return &importNextSteps{}
+	}
+	return im.run.nextSteps
 }
 
 func (im importer) recorder() *importRecorder {
