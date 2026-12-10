@@ -653,7 +653,7 @@ else. After --shared, also run git config --unset core.hooksPath.`,
 // dir must be the home itself, at the root of its git repository, so
 // the hook's checks read the same home the commit is for.
 func installUserPreCommitHook(ctx context.Context, dir string, out io.Writer) error {
-	source, err := userSourceRoot()
+	source, err := userSourceRoot(os.Getenv)
 	if err != nil {
 		return err
 	}

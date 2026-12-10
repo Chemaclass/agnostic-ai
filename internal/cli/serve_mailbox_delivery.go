@@ -247,7 +247,7 @@ func (c *mailboxDeliveryChecks) readSetup(key mailboxDeliveryFolder) string {
 	if !readable {
 		return mailboxSetupUnknown
 	}
-	source, err := userSourceRoot()
+	source, err := userSourceRoot(os.Getenv)
 	if err != nil {
 		return mailboxSetupUnknown
 	}
@@ -447,7 +447,7 @@ func parseMailboxNativeHooks(body []byte) (mailboxNativeHooks, bool) {
 }
 
 func (c *mailboxDeliveryChecks) claudeSetup(root *os.Root, folder string) string {
-	user, ok := claudeUserSettingsPath()
+	user, ok := claudeUserSettingsPath(os.Getenv)
 	if !ok {
 		return mailboxSetupUnknown
 	}

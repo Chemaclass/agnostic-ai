@@ -757,7 +757,7 @@ func TestApprovalsHandler_WriteRouteAcceptsOnlyAsk(t *testing.T) {
 	if err != nil || !strings.Contains(string(data), "mode: ask") {
 		t.Fatalf("%s = %q, %v", local, data, err)
 	}
-	status, err := readApprovalsStatus(io.Discard)
+	status, err := readApprovalsStatus(os.Getwd, os.Getenv, defaultApprovalRouteTable(), io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}

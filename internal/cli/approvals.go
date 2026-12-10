@@ -24,12 +24,19 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 )
 
-// approvalRouteFor and approvalsGOOS pick each tool's route; tests
-// replace them.
-var (
-	approvalRouteFor = approvals.RouteFor
-	approvalsGOOS    = runtime.GOOS
-)
+// approvalsGOOS is the platform the server picks routes for; its tests
+// replace it.
+var approvalsGOOS = runtime.GOOS
+
+// approvalRouteTable picks each tool's route on one platform.
+type approvalRouteTable struct {
+	goos     string
+	routeFor func(tool string) approvals.Route
+}
+
+func defaultApprovalRouteTable() approvalRouteTable {
+	return approvalRouteTable{goos: approvalsGOOS, routeFor: approvals.RouteFor}
+}
 
 type approvalsStatusOutput struct {
 	Dir   string                `json:"dir"`
@@ -87,19 +94,23 @@ func newApprovalsStatusCmd() *cobra.Command {
   agnostic-ai approvals status --json`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			status, err := readApprovalsStatus(cmd.ErrOrStderr())
-			if err != nil {
-				return err
-			}
-			if asJSON {
-				return writeIndentedJSON(cmd, status)
-			}
-			printApprovalsStatus(cmd, status)
-			return nil
+			return runApprovalsStatus(newRunEnv(cmd), defaultApprovalRouteTable(), asJSON)
 		},
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Print the status as JSON")
 	return cmd
+}
+
+func runApprovalsStatus(env runEnv, routes approvalRouteTable, asJSON bool) error {
+	status, err := readApprovalsStatus(env.workDir, env.getenv, routes, env.Err)
+	if err != nil {
+		return err
+	}
+	if asJSON {
+		return writeEscapedJSON(env.Out, status)
+	}
+	printApprovalsStatus(env.Out, status)
+	return nil
 }
 
 func newApprovalsAskCmd() *cobra.Command {
@@ -110,35 +121,41 @@ func newApprovalsAskCmd() *cobra.Command {
 			"one, so no tool or project keeps review or yolo; its always-ask patterns stay. It needs no sync.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			// A broken config must not block the switch off, so a failed
-			// read only drops the reviewer note.
-			before, _ := readApprovalsStatus(io.Discard)
-			source, err := userSourceRoot()
-			if err != nil {
-				return err
-			}
-			path, err := writeApprovalsAskLocked(source, true)
-			if err != nil {
-				return err
-			}
-			if outputFor(cmd).Verbosity >= levelDefault {
-				cmd.Printf("approvals: ask for every tool and project. Wrote %s.\n", path)
-			}
-			// The two lines below survive --quiet: each names a reviewer
-			// that still answers prompts after this command.
-			if before.reviewerWritten {
-				cmd.Println("Run sync --scope user to remove the native reviewer keys it wrote to the tools' user settings.")
-			}
-			if before.reviewerWritten || slices.ContainsFunc(before.Tools, func(s approvalsToolStatus) bool { return s.Effective == config.ApprovalsReview }) {
-				cmd.Println("A running session in a native reviewer mode keeps it until you switch modes in the tool (Shift+Tab in Claude Code).")
-			}
-			return nil
+			return runApprovalsAsk(newRunEnv(cmd), defaultApprovalRouteTable())
 		},
 	}
 }
 
-func readApprovalsStatus(warn io.Writer) (approvalsStatusOutput, error) {
-	source, err := userSourceRoot()
+func runApprovalsAsk(env runEnv, routes approvalRouteTable) error {
+	// A broken config must not block the switch off, so a failed read
+	// only drops the reviewer note.
+	before, _ := readApprovalsStatus(env.workDir, env.getenv, routes, io.Discard)
+	source, err := userSourceRoot(env.getenv)
+	if err != nil {
+		return err
+	}
+	path, err := writeApprovalsAskLocked(source, true)
+	if err != nil {
+		return err
+	}
+	if env.Verbosity >= levelDefault {
+		_, _ = fmt.Fprintf(env.Out, "approvals: ask for every tool and project. Wrote %s.\n", path)
+	}
+	// The two lines below survive --quiet: each names a reviewer that
+	// still answers prompts after this command.
+	if before.reviewerWritten {
+		_, _ = fmt.Fprintln(env.Out, "Run sync --scope user to remove the native reviewer keys it wrote to the tools' user settings.")
+	}
+	if before.reviewerWritten || slices.ContainsFunc(before.Tools, func(s approvalsToolStatus) bool { return s.Effective == config.ApprovalsReview }) {
+		_, _ = fmt.Fprintln(env.Out, "A running session in a native reviewer mode keeps it until you switch modes in the tool (Shift+Tab in Claude Code).")
+	}
+	return nil
+}
+
+// readApprovalsStatus reads the approvals mode of each tool for the
+// working directory workDir returns, with the environment getenv reads.
+func readApprovalsStatus(workDir func() (string, error), getenv func(string) string, routes approvalRouteTable, warn io.Writer) (approvalsStatusOutput, error) {
+	source, err := userSourceRoot(getenv)
 	if err != nil {
 		return approvalsStatusOutput{}, err
 	}
@@ -153,7 +170,7 @@ func readApprovalsStatus(warn io.Writer) (approvalsStatusOutput, error) {
 	if targets == nil {
 		targets = userTargetNames()
 	}
-	dir, err := os.Getwd()
+	dir, err := workDir()
 	if err != nil {
 		return approvalsStatusOutput{}, fmt.Errorf("resolve working directory: %w", err)
 	}
@@ -161,7 +178,7 @@ func readApprovalsStatus(warn io.Writer) (approvalsStatusOutput, error) {
 	if err != nil {
 		return approvalsStatusOutput{}, err
 	}
-	userHome, err := userHomeDir()
+	userHome, err := userHomeDir(getenv)
 	if err != nil {
 		return approvalsStatusOutput{}, err
 	}
@@ -176,18 +193,18 @@ func readApprovalsStatus(warn io.Writer) (approvalsStatusOutput, error) {
 	if err != nil {
 		return approvalsStatusOutput{}, err
 	}
-	policy := config.ApprovalsPolicy{Home: home, UserHome: userHome, Env: os.Getenv(config.EnvApprovals), ProjectAsk: projectAsk}
+	policy := config.ApprovalsPolicy{Home: home, UserHome: userHome, Env: getenv(config.EnvApprovals), ProjectAsk: projectAsk}
 	reviewerWritten := false
 	out := approvalsStatusOutput{Dir: dir, Tools: make([]approvalsToolStatus, 0, len(targets)), Companion: home.Companion}
 	for _, tool := range targets {
 		decision := policy.Resolve(tool, dir)
-		status := approvalsToolStatusFor(tool, decision)
-		rs, native, err := readReviewerState(tool, userHome, state)
+		status := approvalsToolStatusFor(tool, decision, routes, dir, getenv)
+		rs, native, err := readReviewerState(tool, userHome, state, getenv)
 		if err != nil {
 			status.Notes = append(status.Notes, err.Error())
 		} else if native {
 			homeMode, _ := homeToolMode(home, tool)
-			status.Notes = append(status.Notes, rs.notes(tool, decision.Mode, homeMode)...)
+			status.Notes = append(status.Notes, rs.notes(tool, decision.Mode, homeMode, getenv)...)
 			if status.Effective == config.ApprovalsReview && !rs.on {
 				status.Effective, status.Route = config.ApprovalsAsk, ""
 				status.Reason = rs.stopReason()
@@ -195,7 +212,7 @@ func readApprovalsStatus(warn io.Writer) (approvalsStatusOutput, error) {
 			reviewerWritten = reviewerWritten || rs.written
 		}
 		if tool == "kiro" {
-			written := kiroReviewStatus(&status, userHome, decision.Mode, state)
+			written := kiroReviewStatus(&status, userHome, decision.Mode, state, getenv)
 			reviewerWritten = reviewerWritten || written
 		}
 		out.Tools = append(out.Tools, status)
@@ -204,24 +221,26 @@ func readApprovalsStatus(warn io.Writer) (approvalsStatusOutput, error) {
 	return out, nil
 }
 
-func approvalsToolStatusFor(tool string, decision config.ApprovalDecision) approvalsToolStatus {
-	route := approvalRouteFor(tool)
+// approvalsToolStatusFor is how tool carries out decision in the
+// working directory cwd.
+func approvalsToolStatusFor(tool string, decision config.ApprovalDecision, routes approvalRouteTable, cwd string, getenv func(string) string) approvalsToolStatus {
+	route := routes.routeFor(tool)
 	status := approvalsToolStatus{
 		Tool:       tool,
 		Mode:       decision.Mode,
 		Effective:  config.ApprovalsAsk,
 		From:       decision.From,
-		Yolo:       approvalsMechanismName(route.Mechanism(config.ApprovalsYolo, approvalsGOOS)),
-		Review:     approvalsMechanismName(route.Mechanism(config.ApprovalsReview, approvalsGOOS)),
-		Reason:     route.FallbackReason(decision.Mode, approvalsGOOS),
+		Yolo:       approvalsMechanismName(route.Mechanism(config.ApprovalsYolo, routes.goos)),
+		Review:     approvalsMechanismName(route.Mechanism(config.ApprovalsReview, routes.goos)),
+		Reason:     route.FallbackReason(decision.Mode, routes.goos),
 		MinVersion: route.MinVersion,
 	}
-	mechanism := route.Mechanism(decision.Mode, approvalsGOOS)
+	mechanism := route.Mechanism(decision.Mode, routes.goos)
 	if mechanism == nil {
 		return status
 	}
 	if mechanism.Name == approvals.MechanismPermissionHook {
-		if reason := approvalHookProblem(tool); reason != "" {
+		if reason := approvalHookProblem(tool, cwd, getenv); reason != "" {
 			status.Reason = reason
 			return status
 		}
@@ -259,26 +278,27 @@ const (
 	codexPermissionModified  = "the Codex permission entry changed since you trusted it"
 )
 
-// approvalHookProblem says why tool's approvals hook cannot answer yet:
-// sync --scope user has not written it, or Codex has not trusted it.
-func approvalHookProblem(tool string) string {
+// approvalHookProblem says why tool's approvals hook cannot answer yet in
+// the working directory cwd: sync --scope user has not written it, or
+// Codex has not trusted it.
+func approvalHookProblem(tool, cwd string, getenv func(string) string) string {
 	const notSynced = "the hook is not installed; add approvals to builtins in the home config and run sync --scope user"
 	if tool == "kiro" {
-		return kiroHookProblem(notSynced)
+		return kiroHookProblem(notSynced, cwd, getenv)
 	}
 	var path string
 	switch tool {
 	case "claude":
-		path, _ = claudeUserSettingsPath()
+		path, _ = claudeUserSettingsPath(getenv)
 	case "codex":
 		path, _ = codex.UserHooksPath()
 	case "qoder":
-		if home, err := userHomeDir(); err == nil {
+		if home, err := userHomeDir(getenv); err == nil {
 			path = filepath.Join(home, ".qoder", "settings.json")
 		}
 	case "qwen":
-		if home, err := userHomeDir(); err == nil {
-			if dir, ok := qwenUserDir(home); ok {
+		if home, err := userHomeDir(getenv); err == nil {
+			if dir, ok := qwenUserDir(home, getenv); ok {
 				path = filepath.Join(dir, "settings.json")
 			} else {
 				return "QWEN_HOME is not an absolute path, so the hook cannot find the Qwen Code settings"
@@ -319,10 +339,10 @@ func approvalHookProblem(tool string) string {
 		return path + " sets disableAllHooks"
 	}
 	if tool == "qwen" {
-		return qwenAskProblem()
+		return qwenAskProblem(cwd, getenv)
 	}
 	if tool == "qoder" {
-		return qoderAskProblem()
+		return qoderAskProblem(cwd, getenv)
 	}
 	if tool != "codex" {
 		return ""
@@ -345,15 +365,15 @@ func approvalHookProblem(tool string) string {
 	return ""
 }
 
-// kiroHookProblem says why the Kiro approvals hook cannot answer: no
-// enabled PermissionRequest hook in ~/.kiro/hooks runs it, or a Kiro
+// kiroHookProblem says why the Kiro approvals hook cannot answer in cwd:
+// no enabled PermissionRequest hook in ~/.kiro/hooks runs it, or a Kiro
 // rule asks, which turns the hook off.
-func kiroHookProblem(notSynced string) string {
-	home, err := userHomeDir()
+func kiroHookProblem(notSynced, cwd string, getenv func(string) string) string {
+	home, err := userHomeDir(getenv)
 	if err != nil {
 		return notSynced
 	}
-	root, err := kiroApprovalRoot(home)
+	root, err := kiroApprovalRoot(home, getenv)
 	if err != nil {
 		return err.Error()
 	}
@@ -392,7 +412,6 @@ func kiroHookProblem(notSynced string) string {
 	if !installed {
 		return notSynced
 	}
-	cwd, _ := os.Getwd()
 	ask, err := kiroRulesAsk(root, cwd)
 	switch {
 	case err != nil:
@@ -403,11 +422,11 @@ func kiroHookProblem(notSynced string) string {
 	return ""
 }
 
-func kiroApprovalRoot(home string) (string, error) {
-	if os.Getenv("KIRO_HOME") == "" {
+func kiroApprovalRoot(home string, getenv func(string) string) (string, error) {
+	if getenv("KIRO_HOME") == "" {
 		return filepath.Join(home, ".kiro"), nil
 	}
-	root := userTargets["kiro"].overrideRoot(home)
+	root := userTargets["kiro"].overrideRoot(home, getenv)
 	if root == "" {
 		return "", errors.New("cannot locate the Kiro rules under KIRO_HOME")
 	}
@@ -422,30 +441,29 @@ func kiroRulesAsk(root, cwd string) (bool, error) {
 	return approvals.KiroHasAskRule(files)
 }
 
-func readQwenApprovalSettings(dir, cwd string) (approvals.JSONSettings, error) {
-	files, err := approvals.QwenSettingsFiles(dir, cwd, runtime.GOOS, os.Getenv)
+func readQwenApprovalSettings(dir, cwd string, getenv func(string) string) (approvals.JSONSettings, error) {
+	files, err := approvals.QwenSettingsFiles(dir, cwd, runtime.GOOS, getenv)
 	if err != nil {
 		return approvals.JSONSettings{}, err
 	}
 	return approvals.ReadJSONSettings(files)
 }
 
-// qwenAskProblem says why the Qwen Code hook cannot approve: hooks are
-// off, a permissions.ask rule turns it off, or an env setting could move
-// the policy the hook reads.
-func qwenAskProblem() string {
+// qwenAskProblem says why the Qwen Code hook cannot approve in cwd: hooks
+// are off, a permissions.ask rule turns it off, or an env setting could
+// move the policy the hook reads.
+func qwenAskProblem(cwd string, getenv func(string) string) string {
 	for _, env := range []string{"QWEN_CODE_SAFE_MODE", "QWEN_CODE_SIMPLE"} {
-		if os.Getenv(env) != "" {
+		if getenv(env) != "" {
 			return env + " is set, which turns off every Qwen Code hook"
 		}
 	}
-	home, err := userHomeDir()
+	home, err := userHomeDir(getenv)
 	if err != nil {
 		return "cannot find the home folder: " + err.Error()
 	}
-	dir, _ := qwenUserDir(home)
-	cwd, _ := os.Getwd()
-	settings, err := readQwenApprovalSettings(dir, cwd)
+	dir, _ := qwenUserDir(home, getenv)
+	settings, err := readQwenApprovalSettings(dir, cwd, getenv)
 	switch {
 	case err != nil:
 		return "cannot read the Qwen Code settings: " + err.Error()
@@ -462,14 +480,13 @@ func qwenAskProblem() string {
 }
 
 // qoderAskProblem says when a Qoder CLI permissions.ask rule, whose
-// prompt a hook allow could answer, turns the hook off.
-func qoderAskProblem() string {
-	home, err := userHomeDir()
+// prompt a hook allow could answer, turns the hook off in cwd.
+func qoderAskProblem(cwd string, getenv func(string) string) string {
+	home, err := userHomeDir(getenv)
 	if err != nil {
 		return "cannot find the home folder: " + err.Error()
 	}
-	cwd, _ := os.Getwd()
-	files, ok := qoderSettingsFiles(home, cwd)
+	files, ok := qoderSettingsFiles(home, cwd, getenv)
 	if !ok {
 		return "cannot read the Qoder settings from a relative QODER_PROJECT_DIR"
 	}
@@ -483,8 +500,8 @@ func qoderAskProblem() string {
 	return ""
 }
 
-func printApprovalsStatus(cmd *cobra.Command, status approvalsStatusOutput) {
-	cmd.Printf("Approvals in %s:\n", status.Dir)
+func printApprovalsStatus(w io.Writer, status approvalsStatusOutput) {
+	_, _ = fmt.Fprintf(w, "Approvals in %s:\n", status.Dir)
 	width := 0
 	for _, s := range status.Tools {
 		width = max(width, len(s.Tool))
@@ -497,15 +514,15 @@ func printApprovalsStatus(cmd *cobra.Command, status approvalsStatusOutput) {
 		case s.Reason != "":
 			line += "; falls back to ask: " + s.Reason
 		}
-		cmd.Println(line)
+		_, _ = fmt.Fprintln(w, line)
 		for _, note := range s.Notes {
-			cmd.Println("    note: " + note)
+			_, _ = fmt.Fprintln(w, "    note: "+note)
 		}
 	}
 	if status.Companion {
-		cmd.Println("Companion buttons: on, for Claude Code and Codex requests left to you")
+		_, _ = fmt.Fprintln(w, "Companion buttons: on, for Claude Code and Codex requests left to you")
 	} else {
-		cmd.Println("Companion buttons: off (approvals.companion)")
+		_, _ = fmt.Fprintln(w, "Companion buttons: off (approvals.companion)")
 	}
 }
 
@@ -709,8 +726,8 @@ func endsDocument(data []byte) bool {
 // projectApprovalsIssues reports approvals keys in the project files at
 // root that would loosen approvals. The home folder is skipped: there the
 // same file is the home config, which may loosen.
-func projectApprovalsIssues(root string) ([]config.ApprovalsIssue, error) {
-	if source, err := userSourceRoot(); err == nil && sameRealDir(root, source) {
+func projectApprovalsIssues(root string, getenv func(string) string) ([]config.ApprovalsIssue, error) {
+	if source, err := userSourceRoot(getenv); err == nil && sameRealDir(root, source) {
 		return nil, nil
 	}
 	return config.ProjectApprovalsIssues(root)
@@ -727,8 +744,8 @@ func sameRealDir(a, b string) bool {
 	return errA == nil && errB == nil && ra == rb
 }
 
-func approvalsValidationIssues(root string) []validationIssue {
-	issues, err := projectApprovalsIssues(root)
+func approvalsValidationIssues(root string, getenv func(string) string) []validationIssue {
+	issues, err := projectApprovalsIssues(root, getenv)
 	if err != nil {
 		return []validationIssue{{Path: config.ConfigFileName, Field: "approvals", Message: err.Error()}}
 	}
@@ -740,9 +757,9 @@ func approvalsValidationIssues(root string) []validationIssue {
 }
 
 // lintProjectApprovals reports the same keys as LINT064.
-func lintProjectApprovals(root string) []lintFinding {
+func lintProjectApprovals(root string, getenv func(string) string) []lintFinding {
 	var out []lintFinding
-	for _, issue := range approvalsValidationIssues(root) {
+	for _, issue := range approvalsValidationIssues(root, getenv) {
 		out = append(out, lintFinding{Code: "LINT064", Severity: lintError, Path: issue.Path, Message: issue.Message})
 	}
 	return out

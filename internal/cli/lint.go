@@ -335,7 +335,7 @@ func collectLintScopeReport(scope checkScope) ([]lintFinding, int, error) {
 		}
 		findings = append(findings, overlays...)
 		findings = append(findings, lintUnreadSpecFolders(".", scope.cfg)...)
-		findings = append(findings, lintProjectApprovals(".")...)
+		findings = append(findings, lintProjectApprovals(".", os.Getenv)...)
 		findings = append(findings, lintLinkedFiles(scope.cfg, scope.targets, scope.bundle)...)
 	}
 	findings = append(findings, lintGeminiAgentNames(scope.targets, scope.bundle)...)

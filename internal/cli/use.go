@@ -415,7 +415,7 @@ func enclosingProject(dir string) (string, bool) {
 		top, _ = filepath.EvalSymlinks(strings.TrimSpace(string(out)))
 	}
 	var home os.FileInfo
-	if source, err := userSourceRoot(); err == nil {
+	if source, err := userSourceRoot(os.Getenv); err == nil {
 		home, _ = os.Stat(source)
 	}
 	for dir != top && filepath.Dir(dir) != dir {

@@ -82,7 +82,7 @@ func guidedProjectPath(resolvedRoot, path string) (string, error) {
 }
 
 func validateGuidedUserEntries(root, resolvedRoot string) error {
-	source, err := userSourceRoot()
+	source, err := userSourceRoot(os.Getenv)
 	if err != nil {
 		return fmt.Errorf("resolve user source root: %w", err)
 	}

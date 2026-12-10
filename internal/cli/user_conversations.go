@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"os"
 	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
@@ -36,7 +37,7 @@ func loadUserConversations(source string) (*time.Duration, error) {
 }
 
 func servedShellThreshold(warn io.Writer) *time.Duration {
-	source, err := userSourceRoot()
+	source, err := userSourceRoot(os.Getenv)
 	if err == nil {
 		var threshold *time.Duration
 		threshold, err = loadUserConversations(source)
