@@ -262,6 +262,7 @@ func (h *conversationsHandler) view(w http.ResponseWriter, r *http.Request) {
 	}
 	if opts.CPU && r.Context().Err() == nil {
 		h.scanner.FillCPU(&view)
+		h.scanner.FillTokens(&view)
 	}
 	writeEditJSON(w, http.StatusOK, view)
 }

@@ -196,17 +196,23 @@ type View struct {
 	MailboxClaims *MailboxClaims `json:"mailboxClaims,omitempty"`
 	// ApprovalsMode is the loosest active approvals mode for the list.
 	// It is empty when no approvals route is active.
-	ApprovalsMode     string         `json:"approvalsMode,omitempty"`
-	CPUCores          int            `json:"cpuCores,omitempty"`
-	CPUTotalPercent   int            `json:"cpuTotalPercent,omitempty"`
-	CPURefreshSeconds int            `json:"cpuRefreshSeconds,omitempty"`
-	Tools             []Source       `json:"tools"`
-	Conversations     []Conversation `json:"conversations"`
+	ApprovalsMode     string `json:"approvalsMode,omitempty"`
+	CPUCores          int    `json:"cpuCores,omitempty"`
+	CPUTotalPercent   int    `json:"cpuTotalPercent,omitempty"`
+	CPURefreshSeconds int    `json:"cpuRefreshSeconds,omitempty"`
+	// TokensTodayTotal sums TokensToday over every session this server
+	// lists, whatever the page or the tool filter, since TokensSince: the
+	// server's local midnight.
+	TokensTodayTotal *TokenCounts   `json:"tokensTodayTotal,omitempty"`
+	TokensSince      string         `json:"tokensSince,omitempty"`
+	Tools            []Source       `json:"tools"`
+	Conversations    []Conversation `json:"conversations"`
 	// Pinned is ScanOptions.NeedsYou: rows that need the person whatever
 	// their state.
-	Pinned   map[Ref]bool `json:"-"`
-	cpuRoots map[Ref]cpuRoot
-	cpuRead  uint64
+	Pinned       map[Ref]bool `json:"-"`
+	cpuRoots     map[Ref]cpuRoot
+	cpuRead      uint64
+	tokenSources map[Ref]tokenSource
 }
 
 // NeedsYouAnyway reports whether row counts in NeedsYou for a reason
@@ -269,6 +275,9 @@ type Conversation struct {
 	// CPUAgentPercent is the part of CPUPercent the session's own process
 	// used, without the commands it started.
 	CPUAgentPercent int `json:"cpuAgentPercent,omitempty"`
+	// TokensToday is what the session used since local midnight, as its
+	// tool recorded it; nil when the tool keeps no local record.
+	TokensToday *TokenCounts `json:"tokensToday,omitempty"`
 	// WorkingSubagents counts native tasks with a live owner and an unfinished
 	// lifecycle. Nil means unavailable; zero means no working subagents.
 	WorkingSubagents *int `json:"workingSubagents,omitempty"`
