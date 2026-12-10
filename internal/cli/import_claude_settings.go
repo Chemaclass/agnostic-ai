@@ -418,7 +418,7 @@ func (im importer) captureClaudeHookOrder(root string, keys []string, rawHooks j
 		if err := dec.Decode(&groups); err != nil {
 			return nil
 		}
-		if name != "" && !importLocal.feedsOnlyLocalHooks(name, groups) {
+		if name != "" && !im.guardScope().local.feedsOnlyLocalHooks(name, groups) {
 			events = append(events, name)
 		}
 	}
