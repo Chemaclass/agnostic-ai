@@ -12,6 +12,8 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
+var initialTestWarner = adapters.Warner()
+
 // runCLI executes one command against a fresh root and returns its
 // combined output plus the error the process would exit on.
 func runCLI(t *testing.T, args ...string) (string, error) {
@@ -22,7 +24,7 @@ func runCLI(t *testing.T, args ...string) (string, error) {
 	if logOut != initialLogOut {
 		out = io.MultiWriter(out, logOut)
 	}
-	if warn := adapters.Warner(); warn != initialWarner {
+	if warn := adapters.Warner(); warn != initialTestWarner {
 		errOut = io.MultiWriter(errOut, warn)
 	}
 	root.SetOut(out)

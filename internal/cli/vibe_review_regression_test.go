@@ -11,6 +11,7 @@ import (
 
 	"io"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/vibe"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
@@ -214,7 +215,7 @@ func TestSyncUser_VibeCollectsWindowsHookVariant(t *testing.T) {
 	writeFile(t, filepath.Join(source, "scripts/guard.sh"), "posix body\n")
 	writeFile(t, filepath.Join(source, "scripts/guard.ps1"), "windows body\n")
 	hook := spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"event": "pre_tool", "command": "sh .agnostic-ai/scripts/guard.sh", "commandWindows": "powershell -File .agnostic-ai/scripts/guard.ps1"}}
-	writes, _, err := buildUserWritesForPlatform(home, source, []string{"vibe"}, nil, spec.Bundle{Hooks: []spec.Entry{hook}}, userState{Version: userStateVersion}, nil, io.Discard, "warn", "windows")
+	writes, _, err := buildUserWritesForPlatform(home, source, []string{"vibe"}, nil, spec.Bundle{Hooks: []spec.Entry{hook}}, userState{Version: userStateVersion}, nil, io.Discard, "warn", "windows", adapters.DiscardNotes)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,7 +279,7 @@ func TestSyncUser_VibeSeparatorProofKeepsUserScalarChanges(t *testing.T) {
 func TestSyncUser_VibeWindowsVariantRejectsUnsafeArguments(t *testing.T) {
 	home, source := userAgentTestHome(t)
 	hook := spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"event": "pre_tool", "command": "python", "commandWindows": "powershell", "args": []any{"a'b"}}}
-	if _, _, err := buildUserWritesForPlatform(home, source, []string{"vibe"}, nil, spec.Bundle{Hooks: []spec.Entry{hook}}, userState{Version: userStateVersion}, nil, io.Discard, "warn", "windows"); err == nil {
+	if _, _, err := buildUserWritesForPlatform(home, source, []string{"vibe"}, nil, spec.Bundle{Hooks: []spec.Entry{hook}}, userState{Version: userStateVersion}, nil, io.Discard, "warn", "windows", adapters.DiscardNotes); err == nil {
 		t.Fatal("selected Windows command ignored unsafe arguments")
 	}
 	if _, err := os.Stat(filepath.Join(home, ".vibe")); !os.IsNotExist(err) {

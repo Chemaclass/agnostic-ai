@@ -252,7 +252,7 @@ func TestCapturePhases_ReuseLoadedLedgerForActualCallbacks(t *testing.T) {
 				return slices.Clone(current.Merged[path].Keys)
 			})
 			if mode == "status" {
-				_, _, err = statusDrift(cfg, b, readLedger("."))
+				_, _, err = statusDrift(cfg, b, readLedger("."), defaultOutput())
 			} else {
 				targets := cfg.Targets
 				if mode == "partial-orphans" {
@@ -303,7 +303,7 @@ func TestCapturePhases_KeepNativeBodyReadsFresh(t *testing.T) {
 	defer release()
 	for _, body := range []string{strings.Replace(original, "body one", "body two", 1), original + "appended\n"} {
 		writeFile(t, native, body)
-		drift, _, err := statusDrift(cfg, b, readLedger("."))
+		drift, _, err := statusDrift(cfg, b, readLedger("."), defaultOutput())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -386,7 +386,7 @@ func TestCapturePhases_ReleaseBeforeDeferredHistory(t *testing.T) {
 				return slices.Clone(priorStateFile().Merged[path].Keys)
 			})
 			if mode == "status" {
-				_, _, err = statusDrift(cfg, b, readLedger("."))
+				_, _, err = statusDrift(cfg, b, readLedger("."), defaultOutput())
 			} else {
 				_, err = collectLoadedDrift(cfg, b, nil, "")
 			}
@@ -422,7 +422,7 @@ func TestCapturePhases_ReleaseOnCaptureAndNativeReadErrors(t *testing.T) {
 				t.Fatal(err)
 			}
 			if mode == "status" {
-				_, _, err = statusDrift(cfg, b, readLedger("."))
+				_, _, err = statusDrift(cfg, b, readLedger("."), defaultOutput())
 			} else {
 				_, err = collectLoadedDrift(cfg, b, nil, "")
 			}
@@ -439,7 +439,7 @@ func TestCapturePhases_ReleaseOnCaptureAndNativeReadErrors(t *testing.T) {
 				t.Fatal(err)
 			}
 			if mode == "status" {
-				_, _, err = statusDrift(cfg, b, readLedger("."))
+				_, _, err = statusDrift(cfg, b, readLedger("."), defaultOutput())
 			} else {
 				_, err = collectLoadedDrift(cfg, b, nil, "")
 			}

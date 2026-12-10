@@ -22,24 +22,19 @@ type runOutput = runout.Output[*adapters.Notes]
 var (
 	verbosity               = levelDefault
 	initialLogOut io.Writer = os.Stdout
-	initialWarner           = adapters.Warner()
 	logOut                  = initialLogOut
 )
 
-func newRunOutput(cmd *cobra.Command, level int, standardOut, standardErr io.Writer) runOutput {
+func newRunOutput(cmd *cobra.Command, level int, standardOut io.Writer) runOutput {
 	out, err := cmd.OutOrStdout(), cmd.ErrOrStderr()
 	if out == standardOut && logOut != initialLogOut {
 		out = logOut
 	}
-	warn := err
-	if configured := adapters.Warner(); err == standardErr && configured != initialWarner {
-		warn = adapters.SharedWarner(configured)
-	}
-	noteWriter := warn
+	noteWriter := err
 	if level < levelDefault {
 		noteWriter = io.Discard
 	}
-	return runOutput{Verbosity: level, Out: out, Err: err, Warn: warn, Notes: adapters.NewNotes(noteWriter)}
+	return runOutput{Verbosity: level, Out: out, Err: err, Warn: err, Notes: adapters.NewNotes(noteWriter)}
 }
 
 func outputFor(cmd *cobra.Command) runOutput {
@@ -51,7 +46,7 @@ func withRunOutput(ctx context.Context, out runOutput) context.Context {
 }
 
 func defaultOutput() runOutput {
-	return runOutput{Verbosity: verbosity, Out: logOut, Err: os.Stderr, Notes: adapters.DefaultNotes()}
+	return runOutput{Verbosity: verbosity, Out: logOut, Err: os.Stderr, Notes: adapters.NewNotes(os.Stderr)}
 }
 
 func selectOutput(outputs []runOutput) runOutput {

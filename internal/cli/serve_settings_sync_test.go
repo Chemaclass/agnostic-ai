@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codex"
 	"github.com/chemaclass/agnostic-ai/internal/approvals"
 	"github.com/chemaclass/agnostic-ai/internal/config"
@@ -423,7 +424,7 @@ func TestSettingsSync_PlanShowsKimiWindowsHookWithArgs(t *testing.T) {
 	hook := spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{
 		"event": "PreToolUse", "command": "guard.sh", "commandWindows": "guard.exe", "args": []string{"--check"},
 	}}
-	plan, err := runUserPlan(home, source, []string{"kimi"}, nil, nil, nil, spec.Bundle{Hooks: []spec.Entry{hook}}, userState{Version: userStateVersion}, nil, io.Discard, "warn", "windows")
+	plan, err := runUserPlan(home, source, []string{"kimi"}, nil, nil, nil, spec.Bundle{Hooks: []spec.Entry{hook}}, userState{Version: userStateVersion}, nil, io.Discard, "warn", "windows", adapters.DiscardNotes)
 	if err != nil {
 		t.Fatal(err)
 	}

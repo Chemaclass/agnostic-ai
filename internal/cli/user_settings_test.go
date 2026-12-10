@@ -2,7 +2,6 @@ package cli
 
 import (
 	"bytes"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -264,19 +263,17 @@ func TestEditTOMLRoot_DottedRootKeyIsNotAPlainKey(t *testing.T) {
 }
 
 func TestUserSettings_NotesProtectedPathsAsProjectOnly(t *testing.T) {
-	var notes bytes.Buffer
-	adapters.ResetCoverageNotes()
-	adapters.SetWarner(&notes)
-	t.Cleanup(func() { adapters.ResetCoverageNotes(); adapters.SetWarner(os.Stderr) })
+	var warned bytes.Buffer
+	notes := adapters.NewNotes(&warned)
 	entries := []spec.Entry{{Path: "p.yaml", Meta: map[string]any{"protected": map[string]any{"paths": []any{"a"}}}}}
 
-	if got := userSettingsFor("claude", userTargets["claude"], entries); len(got) != 0 {
+	if got := userSettingsFor("claude", userTargets["claude"], entries, notes); len(got) != 0 {
 		t.Errorf("protected paths reached user settings: %+v", got)
 	}
-	adapters.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 
-	if !strings.Contains(notes.String(), "protected") || !strings.Contains(notes.String(), "sync --scope user") {
-		t.Errorf("notes = %q, want a protected note", notes.String())
+	if !strings.Contains(warned.String(), "protected") || !strings.Contains(warned.String(), "sync --scope user") {
+		t.Errorf("notes = %q, want a protected note", warned.String())
 	}
 }
 
@@ -338,7 +335,7 @@ func TestUserSettings_PermissionModeValidation(t *testing.T) {
 	for _, value := range []any{"default", "manual", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions", "invalid", "", 42, map[string]any{"claude": "plan"}} {
 		entry := spec.Entry{Path: "settings/mode.yaml", Meta: map[string]any{"permissions": map[string]any{"default-mode": value}}}
 		entries := []spec.Entry{entry}
-		got := userSettingsFor("claude", userTargets["claude"], entries)
+		got := userSettingsFor("claude", userTargets["claude"], entries, adapters.DiscardNotes)
 		issues := lintUserSettings(entries, []string{"claude", "codex"})
 		valid := false
 		if mode, ok := value.(string); ok {
@@ -359,7 +356,7 @@ func TestUserSettings_PermissionModeValidation(t *testing.T) {
 				t.Errorf("%v lint: %v", value, issues)
 			}
 		}
-		if got := userSettingsFor("codex", userTargets["codex"], entries); len(got) != 0 {
+		if got := userSettingsFor("codex", userTargets["codex"], entries, adapters.DiscardNotes); len(got) != 0 {
 			t.Errorf("codex mapped %v: %v", value, got)
 		}
 	}
@@ -398,7 +395,7 @@ func TestUserSettings_PermissionModeRespectsTargetRouting(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			permissions := map[string]any{"default-mode": "bypassPermissions"}
 			entries := []spec.Entry{{Path: "settings/mode.yaml", Meta: map[string]any{tc.field: tc.targets, "permissions": permissions}}}
-			got := userSettingsFor("claude", userTargets["claude"], entries)
+			got := userSettingsFor("claude", userTargets["claude"], entries, adapters.DiscardNotes)
 			if (len(got) == 1) != tc.want {
 				t.Errorf("routed settings = %v, want mapped %v", got, tc.want)
 			}

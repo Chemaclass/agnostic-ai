@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -59,7 +60,7 @@ func TestZedUserInstructions_NativeRootMigratesRecordedBlock(t *testing.T) {
 						old.Files = []string{legacy}
 						old.Sums = map[string]string{legacy: userSum([]byte(original))}
 					}
-					writes, next, err := buildUserWritesForPlatform(home, source, []string{"zed"}, []byte("New portable text"), spec.Bundle{}, old, nil, io.Discard, "warn", goos)
+					writes, next, err := buildUserWritesForPlatform(home, source, []string{"zed"}, []byte("New portable text"), spec.Bundle{}, old, nil, io.Discard, "warn", goos, adapters.DiscardNotes)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -76,7 +77,7 @@ func TestZedUserInstructions_NativeRootMigratesRecordedBlock(t *testing.T) {
 					if got := readFile(t, native); !strings.HasPrefix(got, personal) || !strings.Contains(got, "New portable text") {
 						t.Errorf("native=%q", got)
 					}
-					writes, removed, err := buildUserWritesForPlatform(home, source, []string{"zed"}, nil, spec.Bundle{}, next, nil, io.Discard, "warn", goos)
+					writes, removed, err := buildUserWritesForPlatform(home, source, []string{"zed"}, nil, spec.Bundle{}, next, nil, io.Discard, "warn", goos, adapters.DiscardNotes)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -104,7 +105,7 @@ func TestZedUserInstructions_RejectsUnsafeFlatpakRoot(t *testing.T) {
 			home, source := userAgentTestHome(t)
 			t.Setenv("FLATPAK_XDG_CONFIG_HOME", root)
 			for _, goos := range []string{"linux", "freebsd"} {
-				if _, _, err := buildUserWritesForPlatform(home, source, []string{"zed"}, []byte("Portable text"), spec.Bundle{}, userState{}, nil, io.Discard, "warn", goos); err == nil || !strings.Contains(err.Error(), "FLATPAK_XDG_CONFIG_HOME") {
+				if _, _, err := buildUserWritesForPlatform(home, source, []string{"zed"}, []byte("Portable text"), spec.Bundle{}, userState{}, nil, io.Discard, "warn", goos, adapters.DiscardNotes); err == nil || !strings.Contains(err.Error(), "FLATPAK_XDG_CONFIG_HOME") {
 					t.Errorf("%s unsafe root accepted: %v", goos, err)
 				}
 			}
