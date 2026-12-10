@@ -38,7 +38,6 @@ func newHookWorktreeRefreshCmd() *cobra.Command {
 		Example: `  agnostic-ai hook worktree-refresh --repo /path/to/main --worktree "/path/to/linked worktree"`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cancelOnSignal(cmd.Context())
 			if strings.TrimSpace(repo) == "" || strings.TrimSpace(worktree) == "" {
 				return errs.Coded(errs.CodeFlagConflict, "worktree refresh requires nonempty --repo and --worktree")
 			}
@@ -61,7 +60,10 @@ func refreshHookWorktree(cmd *cobra.Command, repo, worktree string) error {
 	if err != nil {
 		return fmt.Errorf("resolve worktree: %w", err)
 	}
-	if err := registeredRefreshWorktree(cmd.Context(), repo, worktree); err != nil {
+	release := cancelOnSignal(cmd.Context())
+	err = registeredRefreshWorktree(cmd.Context(), repo, worktree)
+	release()
+	if err != nil {
 		return err
 	}
 	previous, err := os.Getwd()
@@ -83,6 +85,7 @@ func refreshHookWorktree(cmd *cobra.Command, repo, worktree string) error {
 	if _, err := exec.LookPath(argv[0]); err != nil {
 		return fmt.Errorf("claude worktree setup shell %s: %w", argv[0], err)
 	}
+	defer cancelOnSignal(cmd.Context())()
 	gitDir, err := worktreeGit(cmd.Context(), worktree, "rev-parse", "--absolute-git-dir")
 	if err != nil {
 		return err

@@ -34,7 +34,6 @@ func newHookWorktreeRemoveCmd() *cobra.Command {
 		Example: `  agnostic-ai hook worktree-remove --repo /path/to/repository --allowed-root /path/to/disposable-worktrees`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cancelOnSignal(cmd.Context())
 			if strings.TrimSpace(repo) == "" || strings.TrimSpace(allowedRoot) == "" {
 				return errs.Coded(errs.CodeFlagConflict, "worktree removal requires nonempty --repo and --allowed-root")
 			}
@@ -61,7 +60,9 @@ func newHookWorktreeRemoveCmd() *cobra.Command {
 			if payload.Event != "WorktreeRemove" || !filepath.IsAbs(payload.Path) || strings.ContainsRune(payload.Path, 0) {
 				return errors.New("worktree removal requires a WorktreeRemove event and an absolute worktree_path")
 			}
+			release := cancelOnSignal(cmd.Context())
 			state, err := removeHookWorktree(cmd.Context(), repo, allowedRoot, payload.Path)
+			release()
 			if err != nil {
 				return err
 			}
@@ -216,6 +217,9 @@ func worktreeGit(ctx context.Context, repo string, args ...string) ([]byte, erro
 	cmd := exec.CommandContext(ctx, "git", gitquery.Args(append([]string{"-C", repo}, args...)...)...)
 	cmd.Env = gitquery.IsolatedEnv(os.Environ())
 	out, err := cmd.CombinedOutput()
+	if err != nil && ctx.Err() != nil {
+		return nil, fmt.Errorf("git %s: %w", strings.Join(args, " "), ctx.Err())
+	}
 	if err != nil {
 		return nil, fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
 	}

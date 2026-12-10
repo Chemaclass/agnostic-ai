@@ -561,17 +561,17 @@ This replaces these limits of decision 022: the `bypassPermissions` mode is now 
 
 **Revisit when:** a user needs this on a hook-route tool whose allow list sync cannot write and names the tool, or a vendor's hook allow starts to honor the tool's own checks.
 
-## 034: A command that reads the root context arms Ctrl-C to cancel it, and a canceled command exits 130
+## 034: Ctrl-C cancels the root context only while code that reads it runs, and a canceled command exits 130
 
 2026-12-10 · [#5065](https://github.com/Chemaclass/agnostic-ai/issues/5065)
 
 `main` makes the root context with `cli.SignalContext`, and `cli.Execute` runs the command with it. A command reads the context from `cmd.Context()` and passes it as the first argument to what it calls. Nothing keeps a context in a struct field or a package variable.
 
-The context does not listen for signals at first. A command arms it by calling `cancelOnSignal(cmd.Context())` first in its run, and only when every blocking call on its path reads the context. Arming happens once per run: it listens for `os.Interrupt` and `syscall.SIGTERM`, and the first signal cancels the context and stops listening, so a second one ends the process at once. A command that never arms keeps the default: the first signal ends the process. A context `SignalContext` did not make, such as a test's or the one `serve` passes to an in-process run, has nothing to arm. On Windows, Ctrl-C and Ctrl-Break arrive as `os.Interrupt`, and closing the console, logging off or shutting down as `SIGTERM`, after which Windows ends the process anyway.
+The context does not listen for signals at first. A command listens only while it runs code that reads the context: it calls `release := cancelOnSignal(cmd.Context())` right before the first blocking call that reads the context, after any wait that does not (stdin, a prompt), and calls `release()` when that section ends. While armed, the context listens for `os.Interrupt` and `syscall.SIGTERM`; the first signal cancels it and stops listening, so a second one ends the process at once. Release with no signal stops listening and gives the default action back. Arming an armed context returns a release that does nothing, since the outer section owns it, and after a signal the context stays canceled and arming does nothing. Outside an armed section, and in a command that never arms, the first signal ends the process as before. A context `SignalContext` did not make, such as a test's or the one `serve` passes to an in-process run, has nothing to arm. On Windows, Ctrl-C and Ctrl-Break arrive as `os.Interrupt`, and closing the console, logging off or shutting down as `SIGTERM`, after which Windows ends the process anyway.
 
-Armed today: `install-hook`, `import reconcile`, `hook worktree-remove`, `hook worktree-refresh`, and `sync --watch` once it starts watching. When every command arms, `main` listens from the start and `cancelOnSignal` goes.
+Armed today: `install-hook` for its whole run; `import reconcile` while it plans, so the guided upgrade prompt that may follow keeps the default; `hook worktree-remove` after it has read its payload; `hook worktree-refresh` around its registration check and around its setup run, not while it loads the project; and `sync --watch` from the start of its watch path, which includes the first sync pass, as its own handler did before. When every command arms, `main` listens from the start and `cancelOnSignal` goes.
 
-A command that returns an error once the context is canceled has been interrupted: `Execute` returns an error that prints `interrupted` and exits with status 130, the status a shell reports for a job stopped by Ctrl-C and the one an interrupted `import` already uses. A command that returns no error, such as `sync --watch` after it stops watching, still exits 0.
+A command that returns an error once the context is canceled has been interrupted, and exits with status 130, the status a shell reports for a job stopped by Ctrl-C and the one an interrupted `import` already uses. When the error is the cancel itself (it wraps the context's error, as the `git` helpers make it), it prints `interrupted`. Any other error, such as a write that runs to its end and then fails, prints `interrupted: <error>`, so its cause is not lost. A command that returns no error, such as `sync --watch` after it stops watching, still exits 0.
 
 A child process started with `exec.CommandContext` is killed when the context is canceled. A process that starts a tree of its own goes through `internal/ownedprocess` instead, which stops the whole tree. A write is never canceled halfway: a `git` call that writes, such as `git config` or `git worktree remove`, runs with `context.WithoutCancel`, and a `git status` run to check runs with `--no-optional-locks`, so a kill cannot leave `index.lock` behind.
 
@@ -579,7 +579,7 @@ A child process started with `exec.CommandContext` is killed when the context is
 
 **Accepted limits:**
 
-- In a terminal, Ctrl-C also reaches the children. A child can die and its command can fail before the signal cancels the context; that run prints the child's error and exits 1.
+- In a terminal, Ctrl-C also reaches the children. A child can die of it before the signal cancels the context, and its command then fails with the child's error: the run prints `interrupted: <the child's error>` and exits 130, or, when the command returns before the cancel, the child's error alone and exits 1.
 - `serve`, `packs`, `conversations` and the `import` rollback still register the signals themselves, apart from the root context. While one of them holds its handler, a second Ctrl-C does not end the process, as before.
 
 **Revisit when:** every command arms, a command needs to finish work after Ctrl-C that takes more than a moment, or `noctx` and `contextcheck` are turned on.

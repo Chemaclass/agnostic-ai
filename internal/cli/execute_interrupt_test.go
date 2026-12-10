@@ -7,7 +7,9 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -120,5 +122,106 @@ func TestExecute_CancelStopsABlockedGitCall(t *testing.T) {
 				t.Errorf("the blocked git %d still runs: %v", pid, err)
 			}
 		})
+	}
+}
+
+const signalHelperEnv = "AGNOSTIC_AI_TEST_SIGNAL_HELPER"
+
+// readMarker writes a file on the first read, so a test knows the
+// command waits on its input.
+type readMarker struct {
+	path   string
+	r      io.Reader
+	marked bool
+}
+
+func (m *readMarker) Read(p []byte) (int, error) {
+	if !m.marked {
+		m.marked = true
+		if err := os.WriteFile(m.path, nil, 0o600); err != nil {
+			return 0, err
+		}
+	}
+	return m.r.Read(p)
+}
+
+// TestSignalHelperProcess runs the CLI the way main does, with the
+// signal context, so a test can send it real signals.
+func TestSignalHelperProcess(t *testing.T) {
+	raw := os.Getenv(signalHelperEnv)
+	if raw == "" {
+		t.Skip("helper process")
+	}
+	var run struct {
+		Marker string
+		Args   []string
+	}
+	if err := json.Unmarshal([]byte(raw), &run); err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := SignalContext(context.Background())
+	defer stop()
+	root := NewRootCmd("test")
+	root.SetIn(&readMarker{path: run.Marker, r: os.Stdin})
+	if _, err := Execute(ctx, root, run.Args); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A hook runner that sends one SIGTERM while the payload has not come
+// must end the command: nothing reads the context while it waits.
+func TestHookWorktreeRemove_FirstSIGTERMEndsAWaitForThePayload(t *testing.T) {
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "reading")
+	raw, err := json.Marshal(map[string]any{"Marker": marker, "Args": []string{"hook", "worktree-remove", "--repo", dir, "--allowed-root", dir}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestSignalHelperProcess$")
+	cmd.Env = append(os.Environ(), signalHelperEnv+"="+string(raw))
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = stdin.Close() }()
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		if _, err := os.Stat(marker); err == nil {
+			break
+		}
+		select {
+		case err := <-done:
+			t.Fatalf("the command ended before it read its input: %v", err)
+		default:
+		}
+		if time.Now().After(deadline) {
+			_ = cmd.Process.Kill()
+			t.Fatal("the command never read its input")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+
+	select {
+	case err := <-done:
+		var exit *exec.ExitError
+		if !errors.As(err, &exit) {
+			t.Fatalf("wait = %v, want the process ended by SIGTERM", err)
+		}
+		status, ok := exit.Sys().(syscall.WaitStatus)
+		if !ok || !status.Signaled() || status.Signal() != syscall.SIGTERM {
+			t.Fatalf("wait = %v, want the process ended by SIGTERM", err)
+		}
+	case <-time.After(5 * time.Second):
+		_ = cmd.Process.Kill()
+		t.Fatal("the first SIGTERM did not end a command waiting for its payload")
 	}
 }

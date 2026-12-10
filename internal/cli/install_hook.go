@@ -506,6 +506,9 @@ func resolveHookProject(ctx context.Context, dir string) (hookProject, error) {
 // sibling "app".
 func gitShowPrefix(ctx context.Context, dir string) (string, error) {
 	out, err := exec.CommandContext(ctx, "git", gitquery.Args("-C", dir, "rev-parse", "--show-prefix")...).Output()
+	if err != nil && ctx.Err() != nil {
+		err = ctx.Err()
+	}
 	if err != nil {
 		return "", fmt.Errorf("git rev-parse --show-prefix in %s: %w", dir, err)
 	}
@@ -592,7 +595,7 @@ else. After --shared, also run git config --unset core.hooksPath.`,
   agnostic-ai install-hook --post-checkout --force`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cancelOnSignal(cmd.Context())
+			defer cancelOnSignal(cmd.Context())()
 			if userLevel {
 				// The flag groups below only see the deprecated --global.
 				if shared || postCheckout || force {
@@ -663,6 +666,9 @@ func installUserPreCommitHook(ctx context.Context, dir string, out io.Writer) er
 	}
 	top, err := gitRevParse(ctx, source, "--show-toplevel")
 	if err != nil {
+		if ctx.Err() != nil {
+			return err
+		}
 		return fmt.Errorf("%s is not the root of a git repository; run `git init` there first", source)
 	}
 	if info, err := os.Stat(top); err != nil || !os.SameFile(info, home) {
@@ -695,6 +701,9 @@ func installUserPreCommitHook(ctx context.Context, dir string, out io.Writer) er
 func gitHooksDir(ctx context.Context, dir string, block hookBlock) (string, error) {
 	commonDir, err := gitRevParse(ctx, dir, "--git-common-dir")
 	if err != nil {
+		if ctx.Err() != nil {
+			return "", err
+		}
 		return "", fmt.Errorf("%s is not inside a git work tree; run `git init` first", dir)
 	}
 	hooksDir := absFrom(dir, filepath.Join(commonDir, "hooks"))
@@ -743,6 +752,9 @@ func hasProjectCheck(content string) bool {
 
 func gitRevParse(ctx context.Context, dir string, args ...string) (string, error) {
 	out, err := exec.CommandContext(ctx, "git", gitquery.Args(append([]string{"-C", dir, "rev-parse"}, args...)...)...).Output()
+	if err != nil && ctx.Err() != nil {
+		err = ctx.Err()
+	}
 	if err != nil {
 		return "", fmt.Errorf("git rev-parse %s in %s: %w", strings.Join(args, " "), dir, err)
 	}
@@ -790,6 +802,9 @@ const sharedHooksPath = ".githooks"
 func mainWorktreeToplevel(ctx context.Context, dir string) (string, error) {
 	commonDir, err := gitRevParse(ctx, dir, "--path-format=absolute", "--git-common-dir")
 	if err != nil {
+		if ctx.Err() != nil {
+			return "", err
+		}
 		return "", fmt.Errorf("%s is not inside a git work tree; run `git init` first", dir)
 	}
 	return filepath.Dir(commonDir), nil

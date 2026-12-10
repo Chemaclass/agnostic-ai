@@ -46,7 +46,8 @@ func newImportReconcileCmd() *cobra.Command {
 		// Flag checks run in PreRunE, before the guided upgrade can ask
 		// anything in RunE.
 		PreRunE: func(cmd *cobra.Command, _ []string) error {
-			cancelOnSignal(cmd.Context())
+			release := cancelOnSignal(cmd.Context())
+			defer release()
 			var err error
 			plan, err = planSkillReconciliation(cmd.Context(), base, migrated, upstream, mappings)
 			return err
@@ -314,6 +315,9 @@ func reconciliationGit(ctx context.Context, args ...string) ([]byte, error) {
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	data, err := cmd.Output()
+	if err != nil && ctx.Err() != nil {
+		return nil, fmt.Errorf("git %s: %w", args[0], ctx.Err())
+	}
 	if err != nil {
 		return nil, fmt.Errorf("git %s: %s: %s", args[0], err.Error(), strings.TrimSpace(stderr.String()))
 	}

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -21,18 +22,27 @@ func Execute(ctx context.Context, root *cobra.Command, args []string) (*cobra.Co
 	root.SetArgs(args)
 	cmd, err := root.ExecuteContextC(ctx)
 	if err != nil && ctx.Err() != nil {
-		return cmd, interruptedError{}
+		if errors.Is(err, ctx.Err()) {
+			return cmd, interruptedError{}
+		}
+		return cmd, interruptedError{err: err}
 	}
 	return cmd, err
 }
 
 // interruptedError is the failure of a command whose context was
-// canceled. It replaces the command's own error, which only tells how
-// the interruption reached it, and exits with the status of a shell
-// whose job got SIGINT.
-type interruptedError struct{}
+// canceled, and exits with the status of a shell whose job got SIGINT.
+// It keeps an error that is not the cancel itself, such as a write that
+// ran to its end and failed.
+type interruptedError struct{ err error }
 
-func (interruptedError) Error() string { return "interrupted" }
+func (e interruptedError) Error() string {
+	if e.err == nil {
+		return "interrupted"
+	}
+	return "interrupted: " + e.err.Error()
+}
+
 func (interruptedError) ExitCode() int { return 130 }
 
 func resetOutputFlags(root *cobra.Command) {

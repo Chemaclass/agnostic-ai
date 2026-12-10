@@ -535,7 +535,7 @@ func (r syncRun) dispatch() error {
 		return r.checkDrift()
 	}
 	if f.watch {
-		cancelOnSignal(r.cmd.Context())
+		defer cancelOnSignal(r.cmd.Context())()
 		return watchSync(r.cmd.Context(), 200*time.Millisecond, ".", watchTargets(f.targets, f.only, f.except, r.effective), watchOptions{output: r.output, requirements: requirementsFor(r.cmd), dryRun: f.dryRun, backup: f.backup, gitignoreFlag: f.gitignoreFlag, jobs: f.jobs}, f.watchPoll)
 	}
 	if f.dryRun && f.diff {
