@@ -44,13 +44,31 @@ run() {
   pids+=("$!")
 }
 
-# The last shard skips every name the others run, so together they cover
-# every test in the package.
+# Each pattern names top-level tests only; a "/" would match subtests. The
+# last shard skips their union, so every test runs in exactly one shard.
+cli_shards=(
+  '^Test[A-D]'
+  '^Test[E-HL]'
+  '^TestImport_'
+  '^TestImport[^_]'
+  '^Test[M-R]'
+  '^TestSync([^_]|_[A-K])'
+  '^TestSync_[L-Z]'
+)
 run "${other_packages[@]}"
-run ./internal/cli -run '^Test[A-H]'
-run ./internal/cli -run '^Test[I-L]'
-run ./internal/cli -run '^TestSync'
-run ./internal/cli -skip '^Test([A-L]|Sync)'
+# Separate go test calls do not share a build, so the shards only link what
+# this call compiled.
+run ./internal/cli -run '^$'
+if ! wait "${pids[1]}"; then
+  printf 'test-go: internal/cli tests did not build, so no shard ran\n' >&2
+  stop_children
+  exit 1
+fi
+unset 'pids[1]'
+for pattern in "${cli_shards[@]}"; do
+  run ./internal/cli -run "$pattern"
+done
+run ./internal/cli -skip "$(IFS='|'; printf '%s' "${cli_shards[*]}")"
 
 status=0
 for i in "${!pids[@]}"; do
