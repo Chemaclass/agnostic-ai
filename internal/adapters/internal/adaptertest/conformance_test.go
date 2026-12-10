@@ -228,3 +228,87 @@ func TestRunConformance_ExactPathsRejectAPathFragment(t *testing.T) {
 		`declared kind "rule" has no observable output`,
 	)
 }
+
+func TestRunConformance_AcceptsTextInsideAFile(t *testing.T) {
+	c := fakeConformance()
+	delete(c.ExpectedPaths, spec.KindRule)
+	c.ExpectedText = map[spec.Kind]FileText{spec.KindRule: {Path: ".fake/r1.md", AnyOf: []string{"absent", "rule body"}}}
+	RunConformance(t, c)
+}
+
+func TestRunConformance_FailsWhenTheTextIsMissing(t *testing.T) {
+	c := fakeConformance()
+	delete(c.ExpectedPaths, spec.KindRule)
+	c.ExpectedText = map[spec.Kind]FileText{spec.KindRule: {Path: ".fake/r1.md", AnyOf: []string{"absent"}}}
+	expectConformanceFailure(t, c,
+		"--- FAIL: TestRunConformance_FailsWhenTheTextIsMissing/CapabilityMatrixCoversEveryDeclaredKind",
+		`declared kind "rule" has no observable output: none of ["absent"] in .fake/r1.md`,
+	)
+}
+
+func TestRunConformance_FailsWhenTheTextFileIsMissing(t *testing.T) {
+	c := fakeConformance()
+	delete(c.ExpectedPaths, spec.KindRule)
+	c.ExpectedText = map[spec.Kind]FileText{spec.KindRule: {Path: ".fake/missing.md", AnyOf: []string{"rule body"}}}
+	expectConformanceFailure(t, c,
+		"--- FAIL: TestRunConformance_FailsWhenTheTextFileIsMissing/CapabilityMatrixCoversEveryDeclaredKind",
+		`declared kind "rule" has no observable output`,
+	)
+}
+
+func TestRunConformance_FailsOnAKindWithBothTextAndPaths(t *testing.T) {
+	c := fakeConformance()
+	c.ExpectedText = map[spec.Kind]FileText{spec.KindRule: {Path: ".fake/r1.md", AnyOf: []string{"rule body"}}}
+	expectConformanceFailure(t, c,
+		"--- FAIL: TestRunConformance_FailsOnAKindWithBothTextAndPaths/CapabilityMatrixCoversEveryDeclaredKind",
+		`kind "rule" is in both ExpectedText and ExpectedPaths`,
+	)
+}
+
+func TestRunConformance_FailsOnUndeclaredTextEvidence(t *testing.T) {
+	c := fakeConformance()
+	c.ExpectedText = map[spec.Kind]FileText{spec.KindAgent: {Path: ".fake/r1.md", AnyOf: []string{"rule body"}}}
+	expectConformanceFailure(t, c,
+		"--- FAIL: TestRunConformance_FailsOnUndeclaredTextEvidence/CapabilityMatrixCoversEveryDeclaredKind",
+		`ExpectedText names kind "agent", which the adapter does not declare`,
+	)
+}
+
+// entryPointFakeAdapter always writes an entry point, even for an empty
+// bundle.
+type entryPointFakeAdapter struct{ fakeAdapter }
+
+func (a entryPointFakeAdapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
+	if err := os.MkdirAll(".fake", 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(".fake", "AGENTS.md"), []byte(header.With("entry", header.FormatMarkdown)), 0o644); err != nil {
+		return err
+	}
+	return a.fakeAdapter.Emit(sess, b, cfg, dryRun)
+}
+
+func TestRunConformance_AcceptsTheFilesAnEmptyBundleAlwaysWrites(t *testing.T) {
+	c := fakeConformance()
+	c.Adapter = entryPointFakeAdapter{}
+	c.EmptyBundlePaths = []string{".fake/AGENTS.md"}
+	RunConformance(t, c)
+}
+
+func TestRunConformance_FailsWhenAnEmptyBundleWritesAnUnlistedFile(t *testing.T) {
+	c := fakeConformance()
+	c.Adapter = entryPointFakeAdapter{}
+	expectConformanceFailure(t, c,
+		"--- FAIL: TestRunConformance_FailsWhenAnEmptyBundleWritesAnUnlistedFile/EmptyBundle_WritesNothing",
+		"expected an empty directory for an empty bundle",
+	)
+}
+
+func TestRunConformance_FailsWhenAnEmptyBundleSkipsAListedFile(t *testing.T) {
+	c := fakeConformance()
+	c.EmptyBundlePaths = []string{".fake/AGENTS.md"}
+	expectConformanceFailure(t, c,
+		"--- FAIL: TestRunConformance_FailsWhenAnEmptyBundleSkipsAListedFile/EmptyBundle_WritesNothing",
+		"expected an empty bundle to write exactly [.fake/AGENTS.md], got []",
+	)
+}

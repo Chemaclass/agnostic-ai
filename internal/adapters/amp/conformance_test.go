@@ -1,87 +1,37 @@
 package amp
 
 import (
-	"io/fs"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
-	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
-	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
-// TestEmit_ProvenanceHeaderOnEveryEmittedFile is the amp adapter's
-// header-coverage contract: a sync that exercises every supported
-// spec kind must land an agnostic-ai provenance header on each
-// resulting non-JSON file. `.amp/settings.json` legitimately skips
-// the header (JSON has no comment syntax) but the test still
-// asserts the file is non-empty so a regression that produces an
-// empty settings file trips here.
-//
-// The kit-sink bundle covers agents, skills, rules (via legacy
-// rules-file), MCPs, settings, and environments.
-func TestEmit_ProvenanceHeaderOnEveryEmittedFile(t *testing.T) {
-	dir := testutil.TempCwd(t)
-	cfg := &config.Config{
-		Outputs: map[string]config.Output{
-			"amp": {
-				RulesFile: "AGENTS-rules.md",
+func TestEmit_Conformance(t *testing.T) {
+	adaptertest.RunConformance(t, adaptertest.Conformance{
+		Adapter: New(),
+		Bundle:  kitSinkBundle(),
+		Config: &config.Config{
+			Outputs: map[string]config.Output{
+				"amp": {RulesFile: "AGENTS-rules.md"},
 			},
 		},
-	}
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), cfg, false); err != nil {
-		t.Fatalf("emit: %v", err)
-	}
-
-	jsonExempt := func(p string) bool { return strings.HasSuffix(p, ".json") }
-
-	var checked int
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if d.IsDir() {
-			return nil
-		}
-		rel, err := filepath.Rel(dir, path)
-		if err != nil {
-			return err
-		}
-		if strings.HasPrefix(rel, ".agnostic-ai/") {
-			return nil
-		}
-		if jsonExempt(rel) {
-			info, err := d.Info()
-			if err != nil {
-				return err
-			}
-			if info.Size() == 0 {
-				t.Errorf("expected non-empty JSON output %s", rel)
-			}
-			return nil
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		if !header.Has(string(data)) {
-			t.Errorf("missing provenance header in %s:\n%s", rel, adaptertest.HeadFor(t, data))
-			return nil
-		}
-		checked++
-		return nil
+		ExpectedPaths: map[spec.Kind][]string{
+			spec.KindSkill:       {".agents/skills/uno/SKILL.md", ".agents/skills/dos/SKILL.md", ".agents/skills/tres/SKILL.md"},
+			spec.KindRule:        {"AGENTS-rules.md"},
+			spec.KindEnvironment: {".agents/setup", ".amp/services.yaml"},
+		},
+		// Amp has no agent file, so agent bodies land in the rules
+		// document. MCP and settings share .amp/settings.json, so each is
+		// proven by the key it writes there, not by the path.
+		ExpectedText: map[spec.Kind]adaptertest.FileText{
+			spec.KindAgent:    {Path: "AGENTS-rules.md", AnyOf: []string{"<!-- source: agents/alpha.md -->", "<!-- source: agents/beta.md -->", "<!-- source: agents/gamma.md -->"}},
+			spec.KindMCP:      {Path: ".amp/settings.json", AnyOf: []string{ampMCPKey}},
+			spec.KindSettings: {Path: ".amp/settings.json", AnyOf: []string{toolsDisableKey}},
+		},
+		HeaderlessSuffixes: []string{".json"},
 	})
-	if err != nil {
-		t.Fatalf("walk: %v", err)
-	}
-	if checked == 0 {
-		t.Fatalf("no header-bearing files inspected; kit-sink bundle likely emitted nothing")
-	}
 }
 
 // kitSinkBundle returns a Bundle that exercises every kind the amp

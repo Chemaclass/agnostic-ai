@@ -39,6 +39,11 @@ type Conformance struct {
 	// ExpectedPaths lists, for each declared kind, emitted paths that
 	// prove the kind was written. One present path is enough.
 	ExpectedPaths map[spec.Kind][]string
+	// ExpectedText proves a declared kind by text inside one emitted
+	// file instead, for a kind that shares its file with others or has
+	// no file of its own. A kind takes ExpectedPaths or ExpectedText,
+	// not both.
+	ExpectedText map[spec.Kind]FileText
 	// ExactPaths makes each expected path a whole path that must hold
 	// content, instead of a fragment of any emitted path.
 	ExactPaths bool
@@ -46,10 +51,20 @@ type Conformance struct {
 	// because sync delivers them through a shared file. When it holds
 	// every declared kind, the kit-sink bundle must write no file at all.
 	UnwrittenKinds []spec.Kind
+	// EmptyBundlePaths lists the files the adapter writes even for an
+	// empty bundle, such as an entry point it always owns. The empty-bundle
+	// check then requires exactly these files.
+	EmptyBundlePaths []string
 	// HeaderlessSuffixes names the file endings of formats with no
 	// comment syntax. Those files carry no provenance header, but must
 	// not be empty.
 	HeaderlessSuffixes []string
+}
+
+// FileText is emitted text that proves a kind: Path holds any of AnyOf.
+type FileText struct {
+	Path  string
+	AnyOf []string
 }
 
 // RunConformance runs the contract every adapter keeps, one subtest per
@@ -102,6 +117,12 @@ func RunConformance(t *testing.T, c Conformance) {
 	t.Run("EmptyBundle_WritesNothing", func(t *testing.T) {
 		dir := testutil.TempCwd(t)
 		emitBundle(t, c.Adapter, spec.NewBundle(nil), &config.Config{})
+		if len(c.EmptyBundlePaths) > 0 {
+			if got := testutil.WalkRel(t, dir); !slices.Equal(got, slices.Sorted(slices.Values(c.EmptyBundlePaths))) {
+				t.Errorf("expected an empty bundle to write exactly %v, got %v", c.EmptyBundlePaths, got)
+			}
+			return
+		}
 		entries, err := os.ReadDir(dir)
 		if err != nil {
 			t.Fatal(err)
@@ -136,6 +157,10 @@ func assertDeclaredKindsEmitted(t *testing.T, c Conformance, dir string) {
 		if slices.Contains(c.UnwrittenKinds, k) {
 			continue
 		}
+		if text, ok := c.ExpectedText[k]; ok {
+			assertFileHoldsText(t, k, dir, text)
+			continue
+		}
 		matchers := c.ExpectedPaths[k]
 		if len(matchers) == 0 {
 			t.Errorf("declared kind %q has no expected path in ExpectedPaths", k)
@@ -150,6 +175,17 @@ func assertDeclaredKindsEmitted(t *testing.T, c Conformance, dir string) {
 			t.Errorf("ExpectedPaths names kind %q, which the adapter does not declare", k)
 		}
 	}
+	for _, k := range slices.Sorted(maps.Keys(c.ExpectedText)) {
+		if !slices.Contains(declared, k) {
+			t.Errorf("ExpectedText names kind %q, which the adapter does not declare", k)
+		}
+		if _, ok := c.ExpectedPaths[k]; ok {
+			t.Errorf("kind %q is in both ExpectedText and ExpectedPaths", k)
+		}
+		if slices.Contains(c.UnwrittenKinds, k) {
+			t.Errorf("kind %q is in both ExpectedText and UnwrittenKinds", k)
+		}
+	}
 	for _, k := range c.UnwrittenKinds {
 		if !slices.Contains(declared, k) {
 			t.Errorf("UnwrittenKinds names kind %q, which the adapter does not declare", k)
@@ -157,6 +193,22 @@ func assertDeclaredKindsEmitted(t *testing.T, c Conformance, dir string) {
 		if _, ok := c.ExpectedPaths[k]; ok {
 			t.Errorf("kind %q is in both UnwrittenKinds and ExpectedPaths", k)
 		}
+	}
+}
+
+func assertFileHoldsText(t *testing.T, k spec.Kind, dir string, text FileText) {
+	t.Helper()
+	if len(text.AnyOf) == 0 {
+		t.Errorf("declared kind %q has no text in ExpectedText", k)
+		return
+	}
+	data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(text.Path)))
+	if err != nil {
+		t.Errorf("declared kind %q has no observable output: %v", k, err)
+		return
+	}
+	if !slices.ContainsFunc(text.AnyOf, func(s string) bool { return strings.Contains(string(data), s) }) {
+		t.Errorf("declared kind %q has no observable output: none of %q in %s:\n%s", k, text.AnyOf, text.Path, data)
 	}
 }
 
