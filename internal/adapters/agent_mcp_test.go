@@ -166,7 +166,7 @@ func TestAgentMCP_UnnamedAgentOnlyServerIsNoted(t *testing.T) {
 }
 
 func TestAgentMCP_UserMCPServersLeaveAgentOnlyOut(t *testing.T) {
-	servers, ok := UserMCPServers("claude", agentMCPBundle(nil).MCPs)
+	servers, ok := UserMCPServers("claude", agentMCPBundle(nil).MCPs, NewNotes(io.Discard))
 	if !ok {
 		t.Fatal("claude has a user MCP renderer")
 	}

@@ -152,7 +152,6 @@ func TestScopedRules_UnionReaderIgnoresUnrelatedUnsupportedSelectors(t *testing.
 		{Kind: spec.KindRule, Name: "other", Body: "Other convention.", Meta: map[string]any{"scope": "other", "target": "cursor", "x-cursor": map[string]any{"regex": ".*"}}},
 	})
 	cfg := &config.Config{Targets: []string{"codex", "cursor"}, OnUnsupported: "warn"}
-	defer ResetCoverageNotes()
 	if err := ValidateScopedRules(cfg, b, cfg.Targets, nil); err != nil {
 		t.Errorf("unrelated selector must follow warn policy, got %v", err)
 	}
@@ -199,7 +198,6 @@ func TestScopedRules_UnionReaderSkipsUnsupportedRuleAtAddedDestination(t *testin
 				{Kind: spec.KindRule, Name: "other", Body: "Other convention.", Meta: map[string]any{"scope": "tests/a", "target": "cursor", "x-cursor": map[string]any{"regex": ".*"}}},
 			})
 			cfg := &config.Config{Targets: []string{"codex", "cursor"}, OnUnsupported: policy}
-			defer ResetCoverageNotes()
 			if err := ValidateScopedRules(cfg, b, cfg.Targets, nil); err != nil {
 				t.Errorf("skipped rule must follow %s policy, got %v", policy, err)
 			}
