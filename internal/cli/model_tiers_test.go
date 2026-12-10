@@ -8,8 +8,6 @@ import (
 	"testing"
 
 	"go.yaml.in/yaml/v3"
-
-	"github.com/chemaclass/agnostic-ai/internal/adapters"
 )
 
 const modelTiersConfig = `targets: [claude, codex]
@@ -172,9 +170,7 @@ models:
 
 	writeTierAgent(t, dir, "architect", "fable")
 	notes := &strings.Builder{}
-	adapters.SetWarner(notes)
-	t.Cleanup(func() { adapters.SetWarner(os.Stderr) })
-	if out, err := runCLI(t, "sync"); err != nil {
+	if out, err := runCLIWithStderr(t, notes, "sync"); err != nil {
 		t.Fatalf("sync: %v\n%s", err, out)
 	}
 	if want := "`model` on 1 agent has no effect on codex (fable is a Claude model name; write model: {claude: fable} so codex uses its own default)"; !strings.Contains(notes.String(), want) {
@@ -215,10 +211,8 @@ func TestSync_DropsASharedClaudeModelWhereTheNoteSaysItHasNoEffect(t *testing.T)
 	writeTierAgent(t, dir, "architect", "{claude: opus, default: fable}")
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "settings", "team.yaml"), "model: opus\n")
 	notes := &strings.Builder{}
-	adapters.SetWarner(notes)
-	t.Cleanup(func() { adapters.SetWarner(os.Stderr) })
 
-	if out, err := runCLI(t, "sync"); err != nil {
+	if out, err := runCLIWithStderr(t, notes, "sync"); err != nil {
 		t.Fatalf("sync: %v\n%s", err, out)
 	}
 

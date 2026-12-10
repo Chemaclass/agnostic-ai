@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bytes"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -90,20 +89,19 @@ func TestLint_QuietProtectedPathPreviewKeepsAdapterWarningLocal(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell fixture requires a POSIX shell")
 	}
+	const warning = "! acme: heads up"
+	if !warningTestProcess(t, warning) {
+		return
+	}
 	dir := budgetProject(t, "targets: [acme]\n")
 	warningAdapterOnPath(t, "acme")
 	writeFile(t, filepath.Join(dir, ".agnostic-ai/settings/protected.yaml"), "protected:\n  paths: [acme.md]\n")
-	var legacy bytes.Buffer
-	previous := adapters.Warner()
-	adapters.SetWarner(&legacy)
-	t.Cleanup(func() { adapters.SetWarner(previous) })
-
 	_, stderr, err := runSplit(t, "lint", "-q")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if all := stderr + legacy.String(); strings.Contains(all, "! acme: heads up") {
-		t.Errorf("quiet lint reported an adapter preview warning: %q", all)
+	if strings.Contains(stderr, warning) {
+		t.Errorf("quiet lint reported an adapter preview warning: %q", stderr)
 	}
 }
 
@@ -112,14 +110,13 @@ func TestLint_ProtectedPathPreviewKeepsReviewNotesLocal(t *testing.T) {
 	writeFile(t, filepath.Join(dir, ".agnostic-ai/settings/protected.yaml"), "protected:\n  paths: [AGENTS.md]\n")
 	writeFile(t, filepath.Join(dir, ".agnostic-ai/reviews/paths.md"), "---\ndescription: Paths\n---\nCheck {{$AGENTS_DIR}} stays tidy.\n")
 	legacy := adapters.DefaultNotes()
-	legacy.ResetCoverageNotes()
-	t.Cleanup(legacy.ResetCoverageNotes)
+	before := legacy.PendingCoverageNotesCount()
 
 	out, err := runCLI(t, "lint")
 	if err != nil || len(findingLines(out, "LINT022")) == 0 {
 		t.Fatalf("lint did not check the protected entry point: %v\n%s", err, out)
 	}
-	if count := legacy.PendingCoverageNotesCount(); count != 0 {
+	if count := legacy.PendingCoverageNotesCount(); count != before {
 		t.Errorf("entry-point preview recorded %d notes in the shared collector", count)
 	}
 }

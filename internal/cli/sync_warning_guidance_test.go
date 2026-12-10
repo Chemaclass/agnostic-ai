@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
 	"path/filepath"
 	"slices"
@@ -14,8 +15,7 @@ import (
 func TestSyncUser_NativeHookProjectionDoesNotQueueLegacyNotes(t *testing.T) {
 	home, source := userAgentTestHome(t)
 	legacy := adapters.DefaultNotes()
-	legacy.ResetCoverageNotes()
-	t.Cleanup(legacy.ResetCoverageNotes)
+	before := legacy.PendingCoverageNotesCount()
 	writeFile(t, filepath.Join(source, "hooks", "cline-review.yaml"), "name: cline-review\ntarget: cline\nevent: PreToolUse\nmatcher: Edit\ntimeout: 10\ncommand: echo cline-review\n")
 	writeFile(t, filepath.Join(source, "hooks", "copilot-review.yaml"), "name: copilot-review\ntarget: copilot\nevent: preToolUse\nmatcher: Bash\ncommand: echo copilot-review\n")
 
@@ -26,7 +26,7 @@ func TestSyncUser_NativeHookProjectionDoesNotQueueLegacyNotes(t *testing.T) {
 	if strings.Contains(warnings, "has no effect on cline") || strings.Contains(warnings, "has no effect on copilot") {
 		t.Errorf("user sync printed project renderer notes:\n%s", warnings)
 	}
-	if got := legacy.PendingCoverageNotes(); len(got) != 0 {
+	if got := legacy.PendingCoverageNotesCount(); got != before {
 		t.Errorf("user sync left renderer notes in the legacy collector: %+v", got)
 	}
 	if got := readFile(t, filepath.Join(home, ".cline", "hooks", "PreToolUse")); !strings.Contains(got, "echo cline-review") {
@@ -40,8 +40,7 @@ func TestSyncUser_NativeHookProjectionDoesNotQueueLegacyNotes(t *testing.T) {
 func TestImportUser_VibeMCPComparisonDoesNotQueueLegacyNotes(t *testing.T) {
 	home, source := userAgentTestHome(t)
 	legacy := adapters.DefaultNotes()
-	legacy.ResetCoverageNotes()
-	t.Cleanup(legacy.ResetCoverageNotes)
+	before := legacy.PendingCoverageNotesCount()
 	portable := filepath.Join(source, "mcps", "docs.yaml")
 	native := filepath.Join(home, ".vibe", "config.toml")
 	const server = "name: docs\ncommand: node\ndescription: Docs server.\n"
@@ -52,7 +51,7 @@ func TestImportUser_VibeMCPComparisonDoesNotQueueLegacyNotes(t *testing.T) {
 	if _, warnings, err := runImportUserTest("vibe"); err != nil {
 		t.Fatalf("import: %v\n%s", err, warnings)
 	}
-	if got := legacy.PendingCoverageNotes(); len(got) != 0 {
+	if got := legacy.PendingCoverageNotesCount(); got != before {
 		t.Errorf("Vibe MCP comparison left renderer notes in the legacy collector: %+v", got)
 	}
 	if readFile(t, portable) != server || readFile(t, native) != config {
@@ -63,8 +62,7 @@ func TestImportUser_VibeMCPComparisonDoesNotQueueLegacyNotes(t *testing.T) {
 func TestImportUser_CopilotMCPComparisonKeepsOnlyTheSkipWarning(t *testing.T) {
 	home, _ := userAgentTestHome(t)
 	legacy := adapters.DefaultNotes()
-	legacy.ResetCoverageNotes()
-	t.Cleanup(legacy.ResetCoverageNotes)
+	before := legacy.PendingCoverageNotesCount()
 	native := filepath.Join(home, ".copilot", "mcp-config.json")
 	const config = "{\"mcpServers\":{\"docs\":{\"command\":\"node\",\"disabled\":true}}}\n"
 	writeFile(t, native, config)
@@ -76,7 +74,7 @@ func TestImportUser_CopilotMCPComparisonKeepsOnlyTheSkipWarning(t *testing.T) {
 	if !strings.Contains(warnings, "skipped MCP server docs: its spec would not write back the same server") {
 		t.Errorf("missing the import skip warning:\n%s", warnings)
 	}
-	if got := legacy.PendingCoverageNotes(); len(got) != 0 {
+	if got := legacy.PendingCoverageNotesCount(); got != before {
 		t.Errorf("Copilot MCP comparison left renderer notes in the legacy collector: %+v", got)
 	}
 	if readFile(t, native) != config {
@@ -114,14 +112,14 @@ func TestSyncJSON_FieldSuggestionsMatchPlainSyncAndPreviewModes(t *testing.T) {
 			testutil.Chdir(t, dir)
 			silence(t)
 			captureLogOut(t)
-			warner := captureNotes(t)
+			warner := new(bytes.Buffer)
 
 			preview := runSyncJSONDropsMode(t, mode)
 			out := runSyncJSONDrops(t)
 			if !slices.Equal(preview.Notes, out.Notes) {
 				t.Errorf("%s suggestions differ from sync: %+v vs %+v", mode, preview.Notes, out.Notes)
 			}
-			if _, err := runCLI(t, "sync"); err != nil {
+			if _, err := runCLIWithStderr(t, warner, "sync"); err != nil {
 				t.Fatal(err)
 			}
 			wanted := map[string][]string{
@@ -155,7 +153,7 @@ func TestSyncJSON_FieldSuggestionsMatchPlainSyncAndPreviewModes(t *testing.T) {
 				}
 			}
 			warner.Reset()
-			if _, err := runCLI(t, "sync"); err != nil {
+			if _, err := runCLIWithStderr(t, warner, "sync"); err != nil {
 				t.Fatal(err)
 			}
 			if strings.Contains(warner.String(), "fix:") {
@@ -232,7 +230,6 @@ func TestSyncJSON_PolicySuggestionsKeepTheRequiredAccess(t *testing.T) {
 	testutil.Chdir(t, dir)
 	silence(t)
 	captureLogOut(t)
-	captureNotes(t)
 
 	out := runSyncJSONDrops(t)
 	wanted := map[string]string{
@@ -282,7 +279,6 @@ func TestSyncJSON_MetadataFixNamesEveryTargetThatKeepsIt(t *testing.T) {
 	testutil.Chdir(t, dir)
 	silence(t)
 	captureLogOut(t)
-	captureNotes(t)
 
 	out := runSyncJSONDrops(t)
 	found := false

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -573,11 +574,13 @@ func TestSync_URLArgsRefLeavesServerOutWithNote(t *testing.T) {
 	testutil.Chdir(t, dir)
 	silence(t)
 	captureLog(t)
-	notes := captureNotes(t)
+	notes := new(bytes.Buffer)
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [zed]\n")
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "mcps", "gh.yaml"), "name: gh\ncommand: gh-mcp\nargs: [--token, \"${GH_TOKEN}\"]\n")
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "mcps", "plain.yaml"), "name: plain\ncommand: npx\nargs: [-y, server]\n")
-	execCLI(t, "sync", "-t", "zed")
+	if out, err := runCLIWithStderr(t, notes, "sync", "-t", "zed"); err != nil {
+		t.Fatalf("command: %v\n%s", err, out)
+	}
 	settings := snapshotEmitted(t, dir)[".zed/settings.json"]
 	if strings.Contains(settings, "GH_TOKEN") || strings.Contains(settings, `"gh"`) {
 		t.Errorf("zed expands no reference, so gh must be left out:\n%s", settings)

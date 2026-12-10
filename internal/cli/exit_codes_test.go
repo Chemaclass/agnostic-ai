@@ -8,15 +8,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
-
-var initialTestWarner = adapters.Warner()
 
 // runCLI executes one command against a fresh root and returns its
 // combined output plus the error the process would exit on.
 func runCLI(t *testing.T, args ...string) (string, error) {
+	t.Helper()
+	return runCLIWithStderr(t, nil, args...)
+}
+
+func runCLIWithStderr(t *testing.T, stderr io.Writer, args ...string) (string, error) {
 	t.Helper()
 	var buf safeBuffer
 	root := NewRootCmd("test")
@@ -24,8 +26,8 @@ func runCLI(t *testing.T, args ...string) (string, error) {
 	if logOut != initialLogOut {
 		out = io.MultiWriter(out, logOut)
 	}
-	if warn := adapters.Warner(); warn != initialTestWarner {
-		errOut = io.MultiWriter(errOut, warn)
+	if stderr != nil {
+		errOut = io.MultiWriter(errOut, stderr)
 	}
 	root.SetOut(out)
 	root.SetErr(errOut)

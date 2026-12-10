@@ -646,10 +646,8 @@ func TestSync_NamesTheSeedCountAndSource(t *testing.T) {
 	native := importProject(t)
 	writeStore(t, native, map[string]string{"tabs.md": tabsFact, "ci-ubuntu.md": ciFact})
 	var notes strings.Builder
-	adapters.SetWarner(&notes)
-	t.Cleanup(func() { adapters.SetWarner(os.Stderr) })
 
-	if out, err := runCLI(t, "sync"); err != nil {
+	if out, err := runCLIWithStderr(t, &notes, "sync"); err != nil {
 		t.Fatalf("sync: %v\n%s", err, out)
 	}
 

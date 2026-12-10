@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,8 +21,8 @@ const cursorDroppedNote = "  note: sync leaves this hook out of .cursor/hooks.js
 // hook run says why it did not run the hook there (#4215).
 func TestSync_CursorLeavesOutAClaudeEventAndLintSaysSo(t *testing.T) {
 	hookRunProject(t, "name: guard\nevent: PreToolUse\nmatcher: Bash\ncommand: 'cat >/dev/null; exit 2'\n")
-	notes := captureNotes(t)
-	out, err := runCLI(t, "sync", "--gitignore=off")
+	notes := new(bytes.Buffer)
+	out, err := runCLIWithStderr(t, notes, "sync", "--gitignore=off")
 	if err != nil {
 		t.Fatalf("sync must still pass under the default policy: %v\n%s", err, out)
 	}

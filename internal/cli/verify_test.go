@@ -526,6 +526,10 @@ func TestVerify_FingerprintRenderKeepsWarningsWithinTheCommand(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("adapter fixture requires a POSIX shell")
 	}
+	const warning = "! acme: heads up"
+	if !warningTestProcess(t) {
+		return
+	}
 	testutil.TempCwd(t)
 	t.Setenv(envUserRoot, t.TempDir())
 	warningAdapterOnPath(t, "acme")
@@ -534,22 +538,18 @@ func TestVerify_FingerprintRenderKeepsWarningsWithinTheCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var shared bytes.Buffer
-	keepWarner(t, &shared)
-	const warning = "! acme: heads up"
 	_, stderr, err := runSplit(t, "verify", "-q")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(stderr, warning) || shared.Len() != 0 {
-		t.Errorf("quiet verify wrote diagnostics: stderr=%q, shared=%q", stderr, &shared)
+	if strings.Contains(stderr, warning) {
+		t.Errorf("quiet verify wrote diagnostics: stderr=%q", stderr)
 	}
-	shared.Reset()
 	_, stderr, err = runSplit(t, "verify")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Count(stderr, warning) != 1 || shared.Len() != 0 {
-		t.Errorf("verify should warn once on the command writer: stderr=%q, shared=%q", stderr, &shared)
+	if strings.Count(stderr, warning) != 1 {
+		t.Errorf("verify should warn once on the command writer: stderr=%q", stderr)
 	}
 }

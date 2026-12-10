@@ -379,12 +379,15 @@ func TestSyncCheck_EmptyTargetsReportsUnreadableLedger(t *testing.T) {
 }
 
 func TestSync_EmptyTargetPreviewPreservesOtherRunsNotes(t *testing.T) {
+	const note = "unrelated run"
+	if !warningTestProcess(t, note) {
+		return
+	}
 	testutil.TempCwd(t)
 	t.Setenv(envUserRoot, t.TempDir())
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: []\nsync: {shared-skills: true}\n")
 	notes := adapters.DefaultNotes()
-	notes.Project("unrelated run")
-	t.Cleanup(notes.ResetCoverageNotes)
+	notes.Project(note)
 	if _, _, err := runSplit(t, "sync", "--dry-run", "--allow-empty-targets"); err != nil {
 		t.Fatal(err)
 	}

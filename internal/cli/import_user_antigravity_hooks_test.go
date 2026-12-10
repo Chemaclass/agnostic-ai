@@ -64,7 +64,7 @@ func TestImportUser_AntigravityNamedHooksRoundTrip(t *testing.T) {
 }
 
 func TestImportUser_AntigravityComparisonDoesNotBufferMatcherNote(t *testing.T) {
-	defer adapters.SetAsideNotes()()
+	before := adapters.PendingCoverageNotesCount()
 
 	var definition map[string]any
 	if err := json.Unmarshal([]byte(`{"PreToolUse":[{"matcher":"Bash","hooks":[{"command":"echo check"}]}]}`), &definition); err != nil {
@@ -75,8 +75,8 @@ func TestImportUser_AntigravityComparisonDoesNotBufferMatcherNote(t *testing.T) 
 	if reason != "" || meta["matcher"] != "Bash" {
 		t.Fatalf("imported hook = %v, reason = %q", meta, reason)
 	}
-	if got := adapters.PendingCoverageNotesCount(); got != 0 {
-		t.Errorf("import comparison queued %d shared notes, want 0", got)
+	if got := adapters.PendingCoverageNotesCount(); got != before {
+		t.Errorf("import comparison changed the shared note count from %d to %d", before, got)
 	}
 
 	notes := adapters.NewNotes(io.Discard)

@@ -60,12 +60,9 @@ func TestSync_PortableBeforeToolHookReachesClaudeCodexAndKiro(t *testing.T) {
 	dir := newProject(t)
 	captureLogOut(t)
 	var notes bytes.Buffer
-	adapters.ResetCoverageNotes()
-	adapters.SetWarner(&notes)
-	t.Cleanup(func() { adapters.ResetCoverageNotes(); adapters.SetWarner(os.Stderr) })
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude, codex, kiro]\n")
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "hooks", "guard.yaml"), "on: before-tool\nmatch: shell\ncommand: exit 2\n")
-	mustSync(t)
+	mustSyncWithStderr(t, &notes)
 
 	for _, path := range []string{".claude/settings.json", ".codex/hooks.json"} {
 		body, err := os.ReadFile(filepath.Join(dir, path))

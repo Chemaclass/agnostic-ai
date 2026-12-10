@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -32,7 +33,7 @@ func TestSyncJSON_SharedSkillsPrintsOneJSONDocument(t *testing.T) {
 				writeFile(t, filepath.Join(dir, "agnostic-ai.local.yaml"), tc.localConfig)
 			}
 			testutil.Chdir(t, dir)
-			stdout, stderr := captureLogOut(t), captureNotes(t)
+			stdout, stderr := captureLogOut(t), new(bytes.Buffer)
 			previousVerbosity := verbosity
 			t.Cleanup(func() { verbosity = previousVerbosity })
 			for pass := range 2 {
@@ -69,7 +70,7 @@ func TestSyncJSON_SharedSkillsPrintsOneJSONDocument(t *testing.T) {
 func TestSyncJSON_PipedTargetSelectionKeepsStdoutJSON(t *testing.T) {
 	dir := setupSharedSkillsFixture(t, "version: 1\nsync:\n  shared-skills: true\ntargets:\n"+listTargets(allTargetNames()))
 	testutil.Chdir(t, dir)
-	stdout, stderr := captureLogOut(t), captureNotes(t)
+	stdout, stderr := captureLogOut(t), new(bytes.Buffer)
 	root := NewRootCmd("test")
 	root.SetOut(stdout)
 	root.SetErr(stderr)

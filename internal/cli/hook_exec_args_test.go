@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -102,13 +101,10 @@ func TestSync_NotesExecFormArgsWindowsCannotRead(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	captureLogOut(t)
 	var notes bytes.Buffer
-	adapters.ResetCoverageNotes()
-	adapters.SetWarner(&notes)
-	t.Cleanup(func() { adapters.ResetCoverageNotes(); adapters.SetWarner(os.Stderr) })
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [trae, openhands]\n")
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "hooks", "plain.yaml"), execFormHook)
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "hooks", "quote.yaml"), "name: quote\nevent: PreToolUse\ncommand: echo\nargs: [\"it's\"]\n")
-	mustSync(t)
+	mustSyncWithStderr(t, &notes)
 
 	for _, want := range []string{"1 hook reaches trae but not Windows (Trae runs a hook in PowerShell", "2 hooks reach openhands but not Windows (OpenHands runs a hook with cmd.exe"} {
 		if !strings.Contains(notes.String(), want) {
@@ -122,12 +118,9 @@ func TestSync_WritesExecFormHookArgsOnAugment(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	captureLogOut(t)
 	var notes bytes.Buffer
-	adapters.ResetCoverageNotes()
-	adapters.SetWarner(&notes)
-	t.Cleanup(func() { adapters.ResetCoverageNotes(); adapters.SetWarner(os.Stderr) })
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [augment]\n")
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "hooks", "guard.yaml"), execFormHook)
-	mustSync(t)
+	mustSyncWithStderr(t, &notes)
 
 	body, err := os.ReadFile(filepath.Join(dir, ".augment", "settings.json"))
 	if err != nil {

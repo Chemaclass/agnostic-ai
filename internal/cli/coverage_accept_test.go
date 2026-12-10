@@ -58,9 +58,9 @@ func withVerbosity(t *testing.T, level int) {
 
 func TestSync_AcceptedCoverageNoteStopsPrinting(t *testing.T) {
 	setupCoverageAcceptProject(t, acceptCodexTools)
-	notes := captureNotes(t)
+	notes := new(bytes.Buffer)
 
-	if err := runSyncOnce(".", nil, false, false, "off", 1); err != nil {
+	if err := runSyncOnce(".", nil, false, false, "off", 1, runOutputWithNotes(notes)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -74,10 +74,10 @@ func TestSync_AcceptedCoverageNoteStopsPrinting(t *testing.T) {
 
 func TestSync_VerboseListsAcceptedCoverageNoteWithReason(t *testing.T) {
 	setupCoverageAcceptProject(t, acceptCodexTools)
-	notes := captureNotes(t)
+	notes := new(bytes.Buffer)
 	withVerbosity(t, levelVerbose+1)
 
-	if err := runSyncOnce(".", nil, false, false, "off", 1); err != nil {
+	if err := runSyncOnce(".", nil, false, false, "off", 1, runOutputWithNotes(notes)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -89,18 +89,16 @@ func TestSync_VerboseListsAcceptedCoverageNoteWithReason(t *testing.T) {
 
 func TestSync_OnUnsupportedErrorStillIgnoresCoverageNotes(t *testing.T) {
 	setupCoverageAcceptProject(t, "on-unsupported: error\n")
-	captureNotes(t)
 
-	if err := runSyncOnce(".", nil, false, false, "off", 1); err != nil {
+	if err := runSyncOnce(".", nil, false, false, "off", 1, runOutputWithNotes(io.Discard)); err != nil {
 		t.Fatalf("on-unsupported: error never failed on a coverage note: %v", err)
 	}
 }
 
 func TestSync_FailOnNotesIgnoresAcceptedNote(t *testing.T) {
 	setupCoverageAcceptProject(t, failOnNotesAcceptingTools)
-	captureNotes(t)
 
-	if err := runSyncOnce(".", nil, false, false, "off", 1); err != nil {
+	if err := runSyncOnce(".", nil, false, false, "off", 1, runOutputWithNotes(io.Discard)); err != nil {
 		t.Fatalf("an accepted note must not fail coverage.fail-on-notes: %v", err)
 	}
 	if _, err := os.Stat(codexAgentFile); err != nil {
@@ -139,9 +137,9 @@ func TestSync_FailOnNotesIgnoresUserOwnedDestinations(t *testing.T) {
 			testutil.Chdir(t, dir)
 			silence(t)
 			captureLogOut(t)
-			notes := captureNotes(t)
+			notes := new(bytes.Buffer)
 
-			if err := runSyncOnce(".", nil, false, false, "off", 1); err != nil {
+			if err := runSyncOnce(".", nil, false, false, "off", 1, runOutputWithNotes(notes)); err != nil {
 				t.Errorf("strict sync rejected a user-owned destination: %v\n%s", err, notes)
 			}
 			for _, message := range []string{"has no effect", "verbatim", "so sync wrote"} {
@@ -160,9 +158,9 @@ func TestSync_FailOnNotesCountsARuleWithAManagedDestinationOnce(t *testing.T) {
 	testutil.Chdir(t, dir)
 	silence(t)
 	captureLogOut(t)
-	notes := captureNotes(t)
+	notes := new(bytes.Buffer)
 
-	err := runSyncOnce(".", nil, false, false, "off", 1)
+	err := runSyncOnce(".", nil, false, false, "off", 1, runOutputWithNotes(notes))
 	if err == nil || !strings.Contains(err.Error(), "1 coverage note not accepted") {
 		t.Errorf("strict sync should reject the rule with a managed destination: %v", err)
 	}
@@ -185,9 +183,9 @@ func TestSync_FailOnNotesIgnoresUserOwnedEllipsisReview(t *testing.T) {
 
 func TestSync_FailOnNotesFailsOnUnacceptedNote(t *testing.T) {
 	setupCoverageAcceptProject(t, failOnNotes)
-	notes := captureNotes(t)
+	notes := new(bytes.Buffer)
 
-	err := runSyncOnce(".", nil, false, false, "off", 1)
+	err := runSyncOnce(".", nil, false, false, "off", 1, runOutputWithNotes(notes))
 
 	if err == nil || !strings.Contains(err.Error(), "coverage.fail-on-notes") || !strings.Contains(err.Error(), "coverage.accept") {
 		t.Fatalf("an unaccepted note must fail coverage.fail-on-notes and point at coverage.accept, got %v", err)
@@ -202,7 +200,6 @@ func TestSync_FailOnNotesFailsOnUnacceptedNote(t *testing.T) {
 
 func TestSyncJSON_FailOnNotesFailsAndRollsBack(t *testing.T) {
 	setupCoverageAcceptProject(t, failOnNotes)
-	captureNotes(t)
 
 	out, err := runCLI(t, "sync", "--json")
 
@@ -222,7 +219,6 @@ func TestSyncJSON_FailOnNotesFailsAndRollsBack(t *testing.T) {
 
 func TestSyncJSON_FailOnNotesPassesWhenAccepted(t *testing.T) {
 	setupCoverageAcceptProject(t, failOnNotesAcceptingTools)
-	captureNotes(t)
 
 	if out, err := runCLI(t, "sync", "--json"); err != nil {
 		t.Fatalf("an accepted note must not fail sync --json: %v\n%s", err, out)

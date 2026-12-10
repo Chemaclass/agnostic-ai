@@ -2,8 +2,8 @@ package cli
 
 import (
 	"bytes"
+	"io"
 	"maps"
-	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -159,10 +159,8 @@ func TestSync_PrintsAnExternalAdapterWarningOncePerRender(t *testing.T) {
 				t.Fatalf("sync: %v\n%s", err, out)
 			}
 			var warned bytes.Buffer
-			adapters.SetWarner(&warned)
-			t.Cleanup(func() { adapters.SetWarner(os.Stderr) })
 
-			if out, err := runCLI(t, tc.args...); err != nil {
+			if out, err := runCLIWithStderr(t, &warned, tc.args...); err != nil {
 				t.Fatalf("%v: %v\n%s", tc.args, err, out)
 			}
 
@@ -217,8 +215,11 @@ func capturedPaths(files []adapters.CapturedFile) []string {
 
 func runSyncOnce(root string, targets []string, dryRun, backup bool, gitignoreFlag string, jobs int, outputs ...runOutput) error {
 	out := selectOutput(outputs)
-	if len(outputs) == 0 {
-		out.Notes = adapters.NewNotes(adapters.Warner())
-	}
 	return runSyncOnceWithOptions(root, targets, syncRunOptions{output: out, dryRun: dryRun, backup: backup, gitignoreFlag: gitignoreFlag, jobs: jobs})
+}
+
+func runOutputWithNotes(w io.Writer) runOutput {
+	out := defaultOutput()
+	out.Notes = adapters.NewNotes(w)
+	return out
 }

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -24,7 +25,12 @@ func ruleFilesProject(t *testing.T, config string) string {
 
 func mustSync(t *testing.T, args ...string) {
 	t.Helper()
-	if out, err := runCLI(t, append([]string{"sync", "--gitignore=off"}, args...)...); err != nil {
+	mustSyncWithStderr(t, nil, args...)
+}
+
+func mustSyncWithStderr(t *testing.T, stderr io.Writer, args ...string) {
+	t.Helper()
+	if out, err := runCLIWithStderr(t, stderr, append([]string{"sync", "--gitignore=off"}, args...)...); err != nil {
 		t.Fatalf("sync %v: %v\n%s", args, err, out)
 	}
 }

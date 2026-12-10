@@ -8,9 +8,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -18,13 +20,36 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
-// keepWarner sets the warning writer to w for the test and puts the
-// previous one back afterwards.
-func keepWarner(t *testing.T, w io.Writer) {
+// warningTestProcess checks the original stderr for leaks. With no markers, it requires empty stderr.
+func warningTestProcess(t *testing.T, unexpected ...string) bool {
 	t.Helper()
-	prev := adapters.Warner()
-	adapters.SetWarner(w)
-	t.Cleanup(func() { adapters.SetWarner(prev) })
+	const key = "AGNOSTIC_AI_TEST_WARNING_PROCESS"
+	if os.Getenv(key) == t.Name() {
+		return true
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.v", "-test.run=^"+regexp.QuoteMeta(t.Name())+"$")
+	cmd.WaitDelay = 3 * time.Second
+	cmd.Env = append(cmd.Environ(), key+"="+t.Name())
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("warning test: %v\n%s\n%s", err, out, &stderr)
+	}
+	if !bytes.Contains(out, []byte("=== RUN   "+t.Name()+"\n")) && !bytes.Contains(out, []byte("=== RUN   "+t.Name()+"\r\n")) {
+		t.Fatalf("child did not run %s:\n%s", t.Name(), out)
+	}
+	if len(unexpected) == 0 && stderr.Len() != 0 {
+		t.Errorf("output reached the original stderr: %s", &stderr)
+	}
+	for _, marker := range unexpected {
+		if strings.Contains(stderr.String(), marker) {
+			t.Errorf("warning %q reached the original stderr: %s", marker, &stderr)
+		}
+	}
+	return false
 }
 
 func TestQuietOutput_LeavesTheCallingWriter(t *testing.T) {
@@ -37,28 +62,25 @@ func TestQuietOutput_LeavesTheCallingWriter(t *testing.T) {
 	}
 }
 
-func TestInstalledState_RestoresTheEarlierWarner(t *testing.T) {
+func TestInstalledState_KeepsTheEarlierWarner(t *testing.T) {
 	silence(t)
 	testutil.Chdir(t, demoProject(t))
 	cfg, b, err := loadProject(".")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var buf bytes.Buffer
-	keepWarner(t, &buf)
+	before := adapters.Warner()
 
 	if _, err := installedState("claude", cfg, b, "."); err != nil {
 		t.Fatal(err)
 	}
 
-	if got := adapters.Warner(); got != io.Writer(&buf) {
-		t.Fatalf("warner after installedState = %T, want the earlier buffer", got)
+	if got := adapters.Warner(); got != before {
+		t.Errorf("warner after installedState = %v, want %v", got, before)
 	}
 }
 
-// serve answers installed-state requests while other requests render,
-// and a render writes its warnings to the warner installedState swaps.
-// Run with -race.
+// An installed-state request shares the process with a render writing notes.
 func TestInstalledState_BesideARenderIsRaceFree(t *testing.T) {
 	silence(t)
 	testutil.Chdir(t, demoProject(t))
@@ -66,7 +88,8 @@ func TestInstalledState_BesideARenderIsRaceFree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	keepWarner(t, io.Discard)
+	var warnings bytes.Buffer
+	notes := adapters.NewNotes(&warnings)
 
 	var wg sync.WaitGroup
 	wg.Add(2)
@@ -82,10 +105,13 @@ func TestInstalledState_BesideARenderIsRaceFree(t *testing.T) {
 	go func() {
 		defer wg.Done()
 		for range 200 {
-			_, _ = fmt.Fprint(adapters.Warner(), "warning from a render\n")
+			notes.Warnf("warning from a render\n")
 		}
 	}()
 	wg.Wait()
+	if got := strings.Count(warnings.String(), "warning from a render\n"); got != 200 {
+		t.Errorf("render warnings = %d, want 200", got)
+	}
 }
 
 func TestQuietFlag_KeepsTheCommandQuietAfterAPreview(t *testing.T) {

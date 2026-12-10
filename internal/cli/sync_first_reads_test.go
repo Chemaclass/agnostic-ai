@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 
@@ -222,9 +223,9 @@ func TestSync_FirstRunListLeavesOutAnMCPServerATargetDidNotGet(t *testing.T) {
 	writeFile(t, ".agnostic-ai/mcps/gh.yaml", "name: gh\ncommand: gh-mcp\nargs: [--token, \"${TOKEN}\"]\n")
 	writeFile(t, ".agnostic-ai/mcps/plain.yaml", "name: plain\ncommand: npx\nargs: [-y, server]\n")
 	log := captureLog(t)
-	notes := captureNotes(t)
+	notes := new(bytes.Buffer)
 
-	if out, err := runCLI(t, "sync"); err != nil {
+	if out, err := runCLIWithStderr(t, notes, "sync"); err != nil {
 		t.Fatalf("sync: %v\n%s", err, out)
 	}
 	assertMCPReads(t, log.String(), 2)

@@ -26,12 +26,16 @@ type dropJSON struct {
 	Suggestion string `json:"suggestion"`
 }
 
-func runSyncJSONDrops(t *testing.T) syncJSONDrops {
+func runSyncJSONDrops(t *testing.T, diagnostics ...io.Writer) syncJSONDrops {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
 	root := NewRootCmd("test")
 	root.SetOut(&stdout)
-	root.SetErr(&stderr)
+	var errOut io.Writer = &stderr
+	if len(diagnostics) > 0 {
+		errOut = io.MultiWriter(&stderr, diagnostics[0])
+	}
+	root.SetErr(errOut)
 	root.SetArgs([]string{"sync", "--json"})
 	if err := root.Execute(); err != nil {
 		t.Fatalf("sync --json: %v\n%s", err, stderr.String())
@@ -44,6 +48,9 @@ func runSyncJSONDrops(t *testing.T) syncJSONDrops {
 }
 
 func TestSyncJSON_ListsDroppedSpecsAndPlainSyncStillPrintsThem(t *testing.T) {
+	if !warningTestProcess(t) {
+		return
+	}
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [codex, aider]\n")
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "mcps", "srv.yaml"), "command: npx\nargs: [srv]\n")
@@ -51,9 +58,9 @@ func TestSyncJSON_ListsDroppedSpecsAndPlainSyncStillPrintsThem(t *testing.T) {
 	testutil.Chdir(t, dir)
 	silence(t)
 	captureLogOut(t)
-	warner := captureNotes(t)
+	warner := new(bytes.Buffer)
 
-	out := runSyncJSONDrops(t)
+	out := runSyncJSONDrops(t, warner)
 
 	wantWarning := dropJSON{Target: "aider", Kind: "mcp", Count: 1, Message: "1 mcp unsupported by aider",
 		Suggestion: "remove targets you do not use from `targets:` in agnostic-ai.yaml, or set `on-unsupported: silent` to hide these"}
@@ -80,7 +87,7 @@ func TestSyncJSON_ListsDroppedSpecsAndPlainSyncStillPrintsThem(t *testing.T) {
 		t.Errorf("sync --json printed drops outside the JSON:\n%s", warner.String())
 	}
 
-	if _, err := runCLI(t, "sync"); err != nil {
+	if _, err := runCLIWithStderr(t, warner, "sync"); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(warner.String(), "1 mcp unsupported by aider") || !strings.Contains(warner.String(), codexToolsNote) || !strings.Contains(warner.String(), "fix: "+wantWarning.Suggestion) {
@@ -90,7 +97,6 @@ func TestSyncJSON_ListsDroppedSpecsAndPlainSyncStillPrintsThem(t *testing.T) {
 
 func TestSyncJSON_LeavesOutAcceptedNotes(t *testing.T) {
 	setupCoverageAcceptProject(t, acceptCodexTools)
-	captureNotes(t)
 
 	out := runSyncJSONDrops(t)
 
@@ -141,7 +147,6 @@ func TestSyncJSONPreviewModes_ListTheDropsSyncJSONLists(t *testing.T) {
 			testutil.Chdir(t, dir)
 			silence(t)
 			captureLogOut(t)
-			captureNotes(t)
 
 			got := runSyncJSONDropsMode(t, mode)
 			want := runSyncJSONDrops(t)

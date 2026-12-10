@@ -11,20 +11,6 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
-// captureNotes routes the adapters warner into a buffer and clears the
-// coverage-note buffer on both ends, so a test only sees its own notes.
-func captureNotes(t *testing.T) *bytes.Buffer {
-	t.Helper()
-	buf := &bytes.Buffer{}
-	adapters.ResetCoverageNotes()
-	adapters.SetWarner(buf)
-	t.Cleanup(func() {
-		adapters.ResetCoverageNotes()
-		adapters.SetWarner(os.Stderr)
-	})
-	return buf
-}
-
 func TestWarnSharedAgentsTreeReaders(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -78,13 +64,14 @@ func TestWarnSharedAgentsTreeReaders(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			summary := captureSummary(t)
-			notes := captureNotes(t)
-			warnSharedAgentsTreeReaders(c.owners, c.targets)
-			if summary.Len() != 0 {
-				t.Errorf("note bypassed the coverage-note buffer: %q", summary.String())
+			var stderr bytes.Buffer
+			notes := adapters.NewNotes(&stderr)
+			warnSharedAgentsTreeReaders(c.owners, c.targets, notes)
+			if summary.Len() != 0 || stderr.Len() != 0 {
+				t.Errorf("note bypassed the coverage-note buffer: summary %q, stderr %q", summary.String(), stderr.String())
 			}
-			adapters.FlushCoverageNotes()
-			out := notes.String()
+			notes.FlushCoverageNotes()
+			out := stderr.String()
 			if c.want == "" {
 				if out != "" {
 					t.Errorf("expected no note, got %q", out)
@@ -108,7 +95,8 @@ func TestWarnSharedAgentsTreeReaders(t *testing.T) {
 // per emitted file.
 func TestWarnSharedAgentsTreeReaders_OneLineForManyAgents(t *testing.T) {
 	captureSummary(t)
-	notes := captureNotes(t)
+	var stderr bytes.Buffer
+	notes := adapters.NewNotes(&stderr)
 	warnSharedAgentsTreeReaders(map[string][]string{
 		".agents/agents/a.md":       {"goose", "openhands"},
 		".agents/agents/a/agent.md": {"antigravity"},
@@ -116,10 +104,10 @@ func TestWarnSharedAgentsTreeReaders_OneLineForManyAgents(t *testing.T) {
 		".agents/agents/b/agent.md": {"antigravity"},
 		".devin/agents/a.md":        {"windsurf"},
 		".devin/agents/b.md":        {"windsurf"},
-	}, []string{"antigravity", "goose", "openhands", "windsurf"})
-	adapters.FlushCoverageNotes()
+	}, []string{"antigravity", "goose", "openhands", "windsurf"}, notes)
+	notes.FlushCoverageNotes()
 
-	out := notes.String()
+	out := stderr.String()
 	if n := strings.Count(out, "\n"); n != 1 {
 		t.Fatalf("want one note line, got %d:\n%s", n, out)
 	}
@@ -135,9 +123,9 @@ func TestRunSyncOnce_SharedOnlyAgentReportsDiscovery(t *testing.T) {
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "agents", "reviewer.md"),
 		"---\nname: reviewer\ndescription: Reviews code.\ntarget: goose\n---\n\nBody.\n")
 	silence(t)
-	notes := captureNotes(t)
+	notes := new(bytes.Buffer)
 
-	if err := runSyncOnce(".", nil, false, false, "off", 1); err != nil {
+	if err := runSyncOnce(".", nil, false, false, "off", 1, runOutputWithNotes(notes)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".agents", "agents", "reviewer.md")); err != nil {
@@ -166,9 +154,9 @@ func TestRunSyncOnce_SharedAgentsTreeNoteSuppressedWhenUnchanged(t *testing.T) {
 		"---\nname: reviewer\ndescription: Reviews code.\n---\n\nBody.\n")
 	silence(t)
 	log := captureLog(t)
-	notes := captureNotes(t)
+	notes := new(bytes.Buffer)
 
-	if err := runSyncOnce(".", nil, false, false, "off", 1); err != nil {
+	if err := runSyncOnce(".", nil, false, false, "off", 1, runOutputWithNotes(notes)); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(notes.String(), "also read by Devin") {
@@ -177,7 +165,7 @@ func TestRunSyncOnce_SharedAgentsTreeNoteSuppressedWhenUnchanged(t *testing.T) {
 
 	notes.Reset()
 	log.Reset()
-	if err := runSyncOnce(".", nil, false, false, "off", 1); err != nil {
+	if err := runSyncOnce(".", nil, false, false, "off", 1, runOutputWithNotes(notes)); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(notes.String()+log.String(), "also read by Devin") {
@@ -189,7 +177,7 @@ func TestRunSyncOnce_SharedAgentsTreeNoteSuppressedWhenUnchanged(t *testing.T) {
 
 	notes.Reset()
 	verbosity = levelVerbose + 1
-	if err := runSyncOnce(".", nil, false, false, "off", 1); err != nil {
+	if err := runSyncOnce(".", nil, false, false, "off", 1, runOutputWithNotes(notes)); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(notes.String(), "also read by Devin") {
@@ -199,7 +187,7 @@ func TestRunSyncOnce_SharedAgentsTreeNoteSuppressedWhenUnchanged(t *testing.T) {
 	notes.Reset()
 	log.Reset()
 	verbosity = levelDefault
-	if err := runSyncOnce(".", nil, false, false, "off", 1); err != nil {
+	if err := runSyncOnce(".", nil, false, false, "off", 1, runOutputWithNotes(notes)); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(notes.String(), "also read by Devin") || !strings.Contains(log.String(), "-vv shows them") {
@@ -224,9 +212,9 @@ func TestRunSyncOnce_SharedAgentsTreeNoteSurvivesUnrelatedPreferSpec(t *testing.
 			writeFile(t, filepath.Join(dir, ".agnostic-ai", "agents", "reviewer.md"),
 				"---\nname: reviewer\ndescription: Reviews code.\ntarget: goose\n---\n\nBody.\n")
 			silence(t)
-			notes := captureNotes(t)
+			notes := new(bytes.Buffer)
 
-			if err := runSyncOnce(".", nil, false, false, "off", 1); err != nil {
+			if err := runSyncOnce(".", nil, false, false, "off", 1, runOutputWithNotes(notes)); err != nil {
 				t.Fatal(err)
 			}
 			if got := strings.Contains(notes.String(), "also read by Devin"); got != c.want {

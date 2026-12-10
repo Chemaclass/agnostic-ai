@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,9 +19,9 @@ func TestSyncVerbose_CollapsesRepeatedCoverageAndShowsNewNotes(t *testing.T) {
 	writeFile(t, skill, "---\nname: deploy\nargument-hint: '[version]'\n---\nDeploy.\n")
 	silence(t)
 	log := captureLog(t)
-	diagnostics := captureNotes(t)
+	diagnostics := new(bytes.Buffer)
 
-	if err := runSyncOnce(".", nil, false, false, "off", 1); err != nil {
+	if err := runSyncOnce(".", nil, false, false, "off", 1, runOutputWithNotes(diagnostics)); err != nil {
 		t.Fatal(err)
 	}
 	first := diagnostics.String()
@@ -31,7 +32,7 @@ func TestSyncVerbose_CollapsesRepeatedCoverageAndShowsNewNotes(t *testing.T) {
 	log.Reset()
 	diagnostics.Reset()
 	verbosity = levelVerbose
-	if err := runSyncOnce(".", nil, false, false, "off", 1); err != nil {
+	if err := runSyncOnce(".", nil, false, false, "off", 1, runOutputWithNotes(diagnostics)); err != nil {
 		t.Fatal(err)
 	}
 	if got := diagnostics.String(); strings.Contains(got, "settings unsupported by cline") || strings.Contains(got, "`argument-hint`") {
@@ -44,7 +45,7 @@ func TestSyncVerbose_CollapsesRepeatedCoverageAndShowsNewNotes(t *testing.T) {
 	log.Reset()
 	diagnostics.Reset()
 	verbosity = levelVerbose + 1
-	if err := runSyncOnce(".", nil, false, false, "off", 1); err != nil {
+	if err := runSyncOnce(".", nil, false, false, "off", 1, runOutputWithNotes(diagnostics)); err != nil {
 		t.Fatal(err)
 	}
 	if got := diagnostics.String(); !strings.Contains(got, "settings unsupported by cline") || !strings.Contains(got, "`argument-hint`") {
@@ -55,13 +56,13 @@ func TestSyncVerbose_CollapsesRepeatedCoverageAndShowsNewNotes(t *testing.T) {
 	log.Reset()
 	diagnostics.Reset()
 	verbosity = levelQuiet
-	if err := runSyncOnce(".", nil, false, false, "off", 1); err != nil {
+	if err := runSyncOnce(".", nil, false, false, "off", 1, runOutputWithNotes(diagnostics)); err != nil {
 		t.Fatal(err)
 	}
 	log.Reset()
 	diagnostics.Reset()
 	verbosity = levelVerbose
-	if err := runSyncOnce(".", nil, false, false, "off", 1); err != nil {
+	if err := runSyncOnce(".", nil, false, false, "off", 1, runOutputWithNotes(diagnostics)); err != nil {
 		t.Fatal(err)
 	}
 	if got := diagnostics.String(); !strings.Contains(got, "`disable-model-invocation`") || !strings.Contains(got, "fix:") {
@@ -97,19 +98,19 @@ func TestSyncVerbose_PartialSyncPreservesOtherTargetsDiagnostics(t *testing.T) {
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "skills", "deploy.md"), "---\nname: deploy\nargument-hint: '[version]'\n---\nDeploy.\n")
 	silence(t)
 	log := captureLog(t)
-	diagnostics := captureNotes(t)
-	if err := runSyncOnce(".", nil, false, false, "off", 1); err != nil {
+	diagnostics := new(bytes.Buffer)
+	if err := runSyncOnce(".", nil, false, false, "off", 1, runOutputWithNotes(diagnostics)); err != nil {
 		t.Fatal(err)
 	}
 	verbosity = levelVerbose
 	log.Reset()
 	diagnostics.Reset()
-	if err := runSyncOnce(".", []string{"cline"}, false, false, "off", 1); err != nil {
+	if err := runSyncOnce(".", []string{"cline"}, false, false, "off", 1, runOutputWithNotes(diagnostics)); err != nil {
 		t.Fatal(err)
 	}
 	log.Reset()
 	diagnostics.Reset()
-	if err := runSyncOnce(".", nil, false, false, "off", 1); err != nil {
+	if err := runSyncOnce(".", nil, false, false, "off", 1, runOutputWithNotes(diagnostics)); err != nil {
 		t.Fatal(err)
 	}
 	if got := diagnostics.String(); strings.Contains(got, "`argument-hint`") || strings.Contains(got, "settings unsupported") {
@@ -142,21 +143,21 @@ func TestSyncVerbose_PartialSyncRemembersNewProjectNote(t *testing.T) {
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "skills", "deploy.md"), "---\nname: deploy\nargument-hint: '[version]'\n---\nDeploy.\n")
 	silence(t)
 	captureLog(t)
-	diagnostics := captureNotes(t)
-	if err := runSyncOnce(".", nil, false, false, "off", 1); err != nil {
+	diagnostics := new(bytes.Buffer)
+	if err := runSyncOnce(".", nil, false, false, "off", 1, runOutputWithNotes(diagnostics)); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "overlays", "codex.config.toml"), "notify = [\"echo\"]\n")
 	verbosity = levelVerbose
 	diagnostics.Reset()
-	if err := runSyncOnce(".", []string{"codex"}, false, false, "off", 1); err != nil {
+	if err := runSyncOnce(".", []string{"codex"}, false, false, "off", 1, runOutputWithNotes(diagnostics)); err != nil {
 		t.Fatal(err)
 	}
 	if got := diagnostics.String(); !strings.Contains(got, "sets notify") {
 		t.Fatalf("first partial sync did not show new project note:\n%s", got)
 	}
 	diagnostics.Reset()
-	if err := runSyncOnce(".", []string{"codex"}, false, false, "off", 1); err != nil {
+	if err := runSyncOnce(".", []string{"codex"}, false, false, "off", 1, runOutputWithNotes(diagnostics)); err != nil {
 		t.Fatal(err)
 	}
 	if got := diagnostics.String(); strings.Contains(got, "sets notify") {
@@ -167,12 +168,12 @@ func TestSyncVerbose_PartialSyncRemembersNewProjectNote(t *testing.T) {
 		t.Fatal(err)
 	}
 	diagnostics.Reset()
-	if err := runSyncOnce(".", []string{"codex"}, false, false, "off", 1); err != nil {
+	if err := runSyncOnce(".", []string{"codex"}, false, false, "off", 1, runOutputWithNotes(diagnostics)); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, overlay, "notify = [\"echo\"]\n")
 	diagnostics.Reset()
-	if err := runSyncOnce(".", []string{"codex"}, false, false, "off", 1); err != nil {
+	if err := runSyncOnce(".", []string{"codex"}, false, false, "off", 1, runOutputWithNotes(diagnostics)); err != nil {
 		t.Fatal(err)
 	}
 	if got := diagnostics.String(); !strings.Contains(got, "sets notify") {

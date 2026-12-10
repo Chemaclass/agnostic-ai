@@ -2,12 +2,10 @@ package cli
 
 import (
 	"bytes"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -24,10 +22,7 @@ func entryPointVarsProject(t *testing.T, targets string) string {
 func syncNotes(t *testing.T, args ...string) []string {
 	t.Helper()
 	var warned bytes.Buffer
-	adapters.ResetCoverageNotes()
-	adapters.SetWarner(&warned)
-	t.Cleanup(func() { adapters.ResetCoverageNotes(); adapters.SetWarner(os.Stderr) })
-	if out, err := runCLI(t, append([]string{"sync"}, args...)...); err != nil {
+	if out, err := runCLIWithStderr(t, &warned, append([]string{"sync"}, args...)...); err != nil {
 		t.Fatalf("sync: %v\n%s", err, out)
 	}
 	var notes []string

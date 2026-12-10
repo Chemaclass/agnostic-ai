@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -127,8 +126,6 @@ func TestValidate_CleanRunIsOneVerdictLine(t *testing.T) {
 		t.Errorf("clean output = %q, want one line with the count and the verdict", out)
 	}
 
-	warner := adapters.Warner()
-	t.Cleanup(func() { verbosity = levelDefault; adapters.SetWarner(warner) })
 	out, err = runCLI(t, "validate", "--quiet")
 	if err != nil || out != "" {
 		t.Errorf("validate --quiet on a clean project printed %q (err %v), want nothing", out, err)

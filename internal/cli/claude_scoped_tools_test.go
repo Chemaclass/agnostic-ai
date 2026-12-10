@@ -18,18 +18,17 @@ func claudeScopedProject(t *testing.T, config, field string) (string, string, er
 	t.Helper()
 	dir := testutil.TempCwd(t)
 	silence(t)
-	notes := captureNotes(t)
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n"+config)
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "agents", "reviewer.md"), "---\nname: reviewer\ndescription: Reviews a diff.\n"+field+"\n---\n\nReview the diff.\n")
 	out, err := runCLI(t, "sync", "--gitignore=off")
 	if err != nil {
-		return "", notes.String() + out, err
+		return "", out, err
 	}
 	got, readErr := os.ReadFile(filepath.Join(dir, ".claude", "agents", "reviewer.md"))
 	if readErr != nil {
 		t.Fatal(readErr)
 	}
-	return string(got), notes.String() + out, nil
+	return string(got), out, nil
 }
 
 // Claude Code reads an agent's `tools` entry by its tool name alone: a
@@ -97,10 +96,10 @@ func TestSync_ClaudeKeepsToolNamesItReadsInFull(t *testing.T) {
 func TestSync_ClaudeKeepsASkillsScopedAllowedTools(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	silence(t)
-	notes := captureNotes(t)
+	notes := new(bytes.Buffer)
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\non-unsupported: error\n")
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "skills", "diff", "SKILL.md"), "---\nname: diff\ndescription: Shows the diff.\nallowed-tools: [read, shell(git diff *)]\n---\n\nShow the diff.\n")
-	mustSync(t)
+	mustSyncWithStderr(t, notes)
 	got, err := os.ReadFile(filepath.Join(dir, ".claude", "skills", "diff", "SKILL.md"))
 	if err != nil {
 		t.Fatal(err)
@@ -165,7 +164,6 @@ func TestSyncUser_ClaudeScopedCapabilityHonorsOnUnsupported(t *testing.T) {
 	for _, mode := range []string{"warn", "silent", "error"} {
 		t.Run(mode, func(t *testing.T) {
 			home, source := userAgentTestHome(t)
-			notes := captureNotes(t)
 			writeFile(t, filepath.Join(source, "agnostic-ai.yaml"), "on-unsupported: "+mode+"\n")
 			writeFile(t, filepath.Join(source, "agents", "reviewer.md"), "---\nname: reviewer\ndescription: Reviews a diff.\ncan: [read, shell(git diff *)]\n---\nReview.\n")
 			_, warnings, err := runUserAgentTest("--only", "claude")
@@ -182,8 +180,8 @@ func TestSyncUser_ClaudeScopedCapabilityHonorsOnUnsupported(t *testing.T) {
 			if err != nil {
 				t.Fatalf("sync --scope user: %v\n%s", err, warnings)
 			}
-			if got := strings.Contains(notes.String()+warnings, line); got != (mode == "warn") {
-				t.Errorf("%s: note shown = %v\n%s%s", mode, got, notes, warnings)
+			if got := strings.Contains(warnings, line); got != (mode == "warn") {
+				t.Errorf("%s: note shown = %v\n%s", mode, got, warnings)
 			}
 		})
 	}
