@@ -163,7 +163,7 @@ func (im importer) importRulesDirectoryWith(root, srcDir string, src config.Sour
 
 		importReadingNative(path)
 		kind, baseName := classifyRulesDirFile(rel, data)
-		if kind != "rules" && fileExists(filepath.Join(importSourcePath(root, src.Rules), opts.ScopePrefix, filepath.FromSlash(strings.TrimSuffix(rel, ".md"))+".md")) {
+		if kind != "rules" && fileExists(filepath.Join(im.importSourcePath(root, src.Rules), opts.ScopePrefix, filepath.FromSlash(strings.TrimSuffix(rel, ".md"))+".md")) {
 			// A rule spec of that name is where sync wrote this file from.
 			kind, baseName = "rules", strings.TrimSuffix(filepath.Base(rel), ".md")
 		}
@@ -173,7 +173,7 @@ func (im importer) importRulesDirectoryWith(root, srcDir string, src config.Sour
 			opts.NormalizeMeta(meta)
 		}
 		body := stripLeadingHeading(rest)
-		out := filepath.Join(importSourcePath(root, dstDir), opts.ScopePrefix, scopeDir(rel), baseName+".md")
+		out := filepath.Join(im.importSourcePath(root, dstDir), opts.ScopePrefix, scopeDir(rel), baseName+".md")
 		if err := im.importMkdirAll(filepath.Dir(out)); err != nil {
 			return fmt.Errorf("mkdir %s: %w", filepath.Dir(out), err)
 		}

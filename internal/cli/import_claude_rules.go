@@ -50,7 +50,7 @@ func (im importer) importRootClaudeRules(root, dstDir string) (int, error) {
 // importNestedClaudeRules writes each nested CLAUDE.md as one rule with
 // the whole file, scoped to its directory and named after that scope.
 func (im importer) importNestedClaudeRules(root, dstDir string, src config.Sources) (int, []importedNestedClaudeFile, error) {
-	files, err := findHierarchicalMainFiles(root, claudeMainFile, src)
+	files, err := im.findHierarchicalMainFiles(root, claudeMainFile, src)
 	if err != nil {
 		return 0, nil, err
 	}

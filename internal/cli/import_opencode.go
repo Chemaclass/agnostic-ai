@@ -81,53 +81,53 @@ func (im importer) importFromOpencode(root string, src config.Sources) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.MCPs, src.Settings); err != nil {
 		return err
 	}
-	rules, err := im.importOpencodeRules(root, importSourcePath(root, src.Rules))
+	rules, err := im.importOpencodeRules(root, im.importSourcePath(root, src.Rules))
 	if err != nil {
 		return err
 	}
 	agents := 0
 	for _, dir := range []string{opencodeLegacyAgentsDir, opencodeAgentsDir} {
-		n, err := im.importOpencodeAgents(root, dir, importSourcePath(root, src.Agents))
+		n, err := im.importOpencodeAgents(root, dir, im.importSourcePath(root, src.Agents))
 		if err != nil {
 			return err
 		}
 		agents += n
 	}
 	agents -= sharedMarkdownNames(filepath.Join(root, opencodeLegacyAgentsDir), filepath.Join(root, opencodeAgentsDir))
-	skills, err := im.importScopedSkillFoldersWith(root, []string{opencodeSkillsDir, ".agents/skills", ".claude/skills"}, importSourcePath(root, src.Skills), &opencodeSkillFields)
+	skills, err := im.importScopedSkillFoldersWith(root, []string{opencodeSkillsDir, ".agents/skills", ".claude/skills"}, im.importSourcePath(root, src.Skills), &opencodeSkillFields)
 	if err != nil {
 		return err
 	}
 	commands := 0
 	for _, dir := range []string{opencodeLegacyCommandsDir, opencodeCommandsDir} {
-		n, err := im.importOpencodeMarkdownDir(root, dir, importSourcePath(root, src.Commands))
+		n, err := im.importOpencodeMarkdownDir(root, dir, im.importSourcePath(root, src.Commands))
 		if err != nil {
 			return err
 		}
 		commands += n
 	}
 	commands -= sharedMarkdownNames(filepath.Join(root, opencodeLegacyCommandsDir), filepath.Join(root, opencodeCommandsDir))
-	mcps, err := im.importOpencodeMCP(root, importSourcePath(root, src.MCPs))
+	mcps, err := im.importOpencodeMCP(root, im.importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}
-	settings, err := im.importPortableSettings(root, opencodeMCPFile, importSourcePath(root, src.Settings), portableSettingsShape{target: "opencode"})
+	settings, err := im.importPortableSettings(root, opencodeMCPFile, im.importSourcePath(root, src.Settings), portableSettingsShape{target: "opencode"})
 	if err != nil {
 		return err
 	}
-	permissions, err := im.importOpencodePermissions(root, importSourcePath(root, src.Settings))
+	permissions, err := im.importOpencodePermissions(root, im.importSourcePath(root, src.Settings))
 	if err != nil {
 		return err
 	}
 	settings += permissions
 	if provider != nil {
-		if err := im.writeOpencodeProvider(provider, importSourcePath(root, src.Settings)); err != nil {
+		if err := im.writeOpencodeProvider(provider, im.importSourcePath(root, src.Settings)); err != nil {
 			return err
 		}
 		settings++
 	}
 	if nativeMCP != nil {
-		if err := im.writeOpencodeV2MCP(nativeMCP, importSourcePath(root, src.Settings)); err != nil {
+		if err := im.writeOpencodeV2MCP(nativeMCP, im.importSourcePath(root, src.Settings)); err != nil {
 			return err
 		}
 		settings++

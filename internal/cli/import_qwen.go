@@ -30,7 +30,7 @@ func (im importer) importFromQwen(root string, src config.Sources) error {
 		return err
 	}
 	seen := map[string]importedRuleContent{}
-	rules, err := im.importHierarchicalInstructionRulesSeen(root, importSourcePath(root, src.Rules), src, qwenMainFile, seen)
+	rules, err := im.importHierarchicalInstructionRulesSeen(root, im.importSourcePath(root, src.Rules), src, qwenMainFile, seen)
 	if err != nil {
 		return err
 	}
@@ -42,7 +42,7 @@ func (im importer) importFromQwen(root string, src config.Sources) error {
 	if err := im.noteQwenRuleFiles(root); err != nil {
 		return err
 	}
-	agents, err := im.importFlatMarkdownFilesAt(filepath.Join(root, ".qwen/agents"), importSourcePath(root, src.Agents), reconciledAllSpecFields, func(data []byte, dst string) ([]byte, error) {
+	agents, err := im.importFlatMarkdownFilesAt(filepath.Join(root, ".qwen/agents"), im.importSourcePath(root, src.Agents), reconciledAllSpecFields, func(data []byte, dst string) ([]byte, error) {
 		native, _ := splitMdcFrontmatter([]byte(header.Strip(string(data))))
 		if err := guardQwenValues(dst, native, false); err != nil {
 			return nil, err
@@ -72,13 +72,13 @@ func (im importer) importFromQwen(root string, src config.Sources) error {
 		if native {
 			fields = &allSpecFields
 		}
-		folderSkills, err := im.importSkillFoldersWith(root, filepath.Join(root, skillsDir), importSourcePath(root, src.Skills), skillFolderImportOpts{SkipNames: seenSkills, ReserveSourceNames: native, TransformSkill: scopeQwenSkillFields, Fields: fields})
+		folderSkills, err := im.importSkillFoldersWith(root, filepath.Join(root, skillsDir), im.importSourcePath(root, src.Skills), skillFolderImportOpts{SkipNames: seenSkills, ReserveSourceNames: native, TransformSkill: scopeQwenSkillFields, Fields: fields})
 		if err != nil {
 			return err
 		}
 		skills += folderSkills
 	}
-	commands, err := im.importQwenCommands(root, importSourcePath(root, src.Commands))
+	commands, err := im.importQwenCommands(root, im.importSourcePath(root, src.Commands))
 	if err != nil {
 		return err
 	}
@@ -234,7 +234,7 @@ func (im importer) importQwenSettings(root string, src config.Sources) (int, int
 				scopeQwenMCP(server)
 			}
 		}
-		mcps, err = im.writeMCPYAMLs("qwen", servers, importSourcePath(root, src.MCPs))
+		mcps, err = im.writeMCPYAMLs("qwen", servers, im.importSourcePath(root, src.MCPs))
 		if err != nil {
 			return mcps, 0, 0, err
 		}
@@ -290,7 +290,7 @@ func (im importer) importQwenHooks(root string, src config.Sources, native map[s
 				if matcher != "" {
 					doc["matcher"] = matcher
 				}
-				if err := im.writeHookSpecFile(importSourcePath(root, src.Hooks), name, doc); err != nil {
+				if err := im.writeHookSpecFile(im.importSourcePath(root, src.Hooks), name, doc); err != nil {
 					return hooks, err
 				}
 				hooks++
@@ -318,7 +318,7 @@ func (im importer) writeQwenSettings(root string, src config.Sources, path strin
 	if len(native) > 0 {
 		doc := map[string]any{"x-qwen": native}
 		if model, ok := native["model"].(map[string]any); ok {
-			plan, level, err := im.planSettingsEffort("qwen", model["reasoningEffort"], importSourcePath(root, src.Settings), "qwen.yaml")
+			plan, level, err := im.planSettingsEffort("qwen", model["reasoningEffort"], im.importSourcePath(root, src.Settings), "qwen.yaml")
 			if err != nil {
 				return 0, err
 			}
@@ -338,7 +338,7 @@ func (im importer) writeQwenSettings(root string, src config.Sources, path strin
 		if err != nil {
 			return 0, fmt.Errorf("marshal settings from %s: %w", path, err)
 		}
-		out := filepath.Join(importSourcePath(root, src.Settings), "qwen.yaml")
+		out := filepath.Join(im.importSourcePath(root, src.Settings), "qwen.yaml")
 		if err := im.importWriteFile(out, data, 0644); err != nil {
 			return 0, fmt.Errorf("write %s: %w", out, err)
 		}

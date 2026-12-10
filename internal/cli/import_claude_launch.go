@@ -108,7 +108,7 @@ func (im importer) importClaudeLaunch(root string, src config.Sources, layout cl
 		return 0, nil
 	}
 
-	dstDir := importSourcePath(root, src.Environments)
+	dstDir := im.importSourcePath(root, src.Environments)
 	out := filepath.Join(dstDir, claudeLaunchSpecName+".yaml")
 	if fileExists(out) {
 		importRunOutput().Summaryf("  ! skipped %s: %s already exists; move its dev-commands there by hand\n",

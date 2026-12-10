@@ -78,11 +78,11 @@ func (im importer) importFromVibe(root string, src config.Sources, cfg *config.C
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.MCPs, src.Hooks, src.Settings); err != nil {
 		return err
 	}
-	if _, err := im.importCodexRules(root, importSourcePath(root, src.Rules), src, importCodexOpts{}); err != nil {
+	if _, err := im.importCodexRules(root, im.importSourcePath(root, src.Rules), src, importCodexOpts{}); err != nil {
 		return err
 	}
 	if rulesFile != "" {
-		if _, err := im.importCodexRulesFile(root, importSourcePath(root, src.Rules), importCodexOpts{RulesFile: rulesFile}); err != nil {
+		if _, err := im.importCodexRulesFile(root, im.importSourcePath(root, src.Rules), importCodexOpts{RulesFile: rulesFile}); err != nil {
 			return err
 		}
 	}
@@ -132,12 +132,12 @@ func (im importer) importFromVibe(root string, src config.Sources, cfg *config.C
 		if err != nil {
 			return fmt.Errorf("render %s: %w", path, err)
 		}
-		dstPath := filepath.Join(importSourcePath(root, src.Agents), name+".md")
+		dstPath := filepath.Join(im.importSourcePath(root, src.Agents), name+".md")
 		if err := im.importWriteSpecMarkdown(dstPath, data, 0o644, allSpecFields); err != nil {
 			return fmt.Errorf("write %s: %w", dstPath, err)
 		}
 	}
-	if _, err := im.importSkillFoldersWith(root, filepath.Join(root, skills), importSourcePath(root, src.Skills), skillFolderImportOpts{Fields: &vibeSkillFields, TransformSkill: scopeVibeSkillFields}); err != nil {
+	if _, err := im.importSkillFoldersWith(root, filepath.Join(root, skills), im.importSourcePath(root, src.Skills), skillFolderImportOpts{Fields: &vibeSkillFields, TransformSkill: scopeVibeSkillFields}); err != nil {
 		return err
 	}
 	doc, err := im.readVibeTOML(filepath.Join(root, conf))
@@ -155,7 +155,7 @@ func (im importer) importFromVibe(root string, src config.Sources, cfg *config.C
 	if err != nil {
 		return err
 	}
-	if err := im.importVibeMCPRecords(servers, importSourcePath(root, src.MCPs)); err != nil {
+	if err := im.importVibeMCPRecords(servers, im.importSourcePath(root, src.MCPs)); err != nil {
 		return err
 	}
 	delete(doc, "mcp_servers")
@@ -168,7 +168,7 @@ func (im importer) importFromVibe(root string, src config.Sources, cfg *config.C
 			meta["model"] = targetModel("vibe", m)
 			delete(doc, "active_model")
 		}
-		if err := im.writeSettingsSpec(importSourcePath(root, src.Settings), "vibe.yaml", meta); err != nil {
+		if err := im.writeSettingsSpec(im.importSourcePath(root, src.Settings), "vibe.yaml", meta); err != nil {
 			return err
 		}
 	}
@@ -186,7 +186,7 @@ func (im importer) importFromVibe(root string, src config.Sources, cfg *config.C
 		if len(rest) > 0 {
 			meta["x-vibe"] = rest
 		}
-		if err := im.writeHookSpecFile(importSourcePath(root, src.Hooks), name, meta); err != nil {
+		if err := im.writeHookSpecFile(im.importSourcePath(root, src.Hooks), name, meta); err != nil {
 			return err
 		}
 	}

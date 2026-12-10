@@ -56,12 +56,12 @@ func planOpencodeProviderWithAccess(root string, sources config.Sources, files p
 	if len(provider) == 0 {
 		return nil, nil
 	}
-	bundle, err := loadOpencodeOwners(root, sources, files)
+	bundle, err := im.loadOpencodeOwners(root, sources)
 	if err != nil {
 		return nil, err
 	}
 	provider = yamlNumbers(provider).(map[string]any)
-	if owner, value := opencodeSettingsOwner(bundle, root, sources, opencodeProviderKey, opencodeProviderSpecFile); owner != "" {
+	if owner, value := im.opencodeSettingsOwner(bundle, root, sources, opencodeProviderKey, opencodeProviderSpecFile); owner != "" {
 		if sameJSON(provider, value) {
 			return nil, nil
 		}
@@ -71,7 +71,7 @@ func planOpencodeProviderWithAccess(root string, sources config.Sources, files p
 	if credential == "" {
 		return provider, nil
 	}
-	existing := filepath.Join(importSourcePath(root, sources.Settings), opencodeProviderSpecFile)
+	existing := filepath.Join(im.importSourcePath(root, sources.Settings), opencodeProviderSpecFile)
 	if _, err := os.Stat(existing); err == nil {
 		return nil, fmt.Errorf("import %s: %s holds a credential import cannot copy, and sync would write the older %s over it; remove that spec or use an {env:NAME} reference", path, credential, existing)
 	}

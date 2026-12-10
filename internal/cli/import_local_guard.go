@@ -134,7 +134,7 @@ func (im importer) newLocalImportGuard(root string, cfg *config.Config) (*localI
 	builtinCommands := map[string]map[string]bool{}
 	if len(cfg.Builtins) > 0 {
 		mapped := *cfg
-		mapped.Sources = importMappedSources(root, cfg.Sources)
+		mapped.Sources = im.importMappedSources(root, cfg.Sources)
 		layers, err := resolveLayersWithBuiltins(root, &mapped, im.builtins)
 		if err != nil {
 			return nil, err
@@ -201,7 +201,7 @@ func (im importer) newLocalImportGuard(root string, cfg *config.Config) (*localI
 		if dir == "" {
 			continue
 		}
-		abs, err := filepath.Abs(importSourcePath(root, dir))
+		abs, err := filepath.Abs(im.importSourcePath(root, dir))
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", dir, err)
 		}

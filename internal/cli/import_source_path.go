@@ -17,28 +17,27 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
-type importSourceCopy struct {
-	original string
-	shadow   string
-	physical string
-	project  bool
-}
-
-var importSourceCopies []importSourceCopy
-
 func importSourcePath(root, source string) string {
-	return importPreviewSourcePath(config.ResolveSourcePath(root, source))
+	return importer{}.importSourcePath(root, source)
 }
 
-func importPreviewSourcePath(path string) string {
-	// The preview folder can sit inside a source folder, as when TMPDIR
-	// does, and a path in a copy names the copy already.
-	if slices.ContainsFunc(importSourceCopies, func(c importSourceCopy) bool { return isBelow(c.shadow, path) }) {
-		return path
+func (im importer) importSourcePath(root, source string) string {
+	return im.importPreviewSourcePath(config.ResolveSourcePath(root, source))
+}
+
+func (im importer) importPreviewSourcePath(path string) string {
+	// TMPDIR can be in a source directory. A path in a copy names that copy already.
+	count := im.files.PreviewSourceCopyCount()
+	for index := range count {
+		copy := im.files.PreviewSourceCopyAt(index)
+		if isBelow(copy.Shadow, path) {
+			return path
+		}
 	}
-	for _, copy := range importSourceCopies {
-		if rel, ok := filealias.PathBelow(copy.original, path); ok {
-			return filepath.Join(copy.shadow, rel)
+	for index := range count {
+		copy := im.files.PreviewSourceCopyAt(index)
+		if rel, ok := filealias.PathBelow(copy.Original, path); ok {
+			return filepath.Join(copy.Shadow, rel)
 		}
 	}
 	return path
@@ -59,9 +58,10 @@ func (im importer) importProjectSourcePath(root, path string) (string, string, b
 	}
 	physical := resolveImportSourceExisting(base)
 	shadow := physical
-	for _, copy := range importSourceCopies {
-		if copy.project {
-			physical, shadow = copy.physical, copy.shadow
+	for index := range im.files.PreviewSourceCopyCount() {
+		copy := im.files.PreviewSourceCopyAt(index)
+		if copy.Project {
+			physical, shadow = copy.Physical, copy.Shadow
 			break
 		}
 	}
@@ -73,7 +73,7 @@ func (im importer) importProjectSourcePath(root, path string) (string, string, b
 	return filepath.Join(shadow, rel), shadow, true
 }
 
-func importOriginalSourcePath(path string) string {
+func (im importer) importOriginalSourcePath(path string) string {
 	if !filepath.IsAbs(path) {
 		return path
 	}
@@ -81,24 +81,25 @@ func importOriginalSourcePath(path string) string {
 	if err != nil {
 		return path
 	}
-	for _, copy := range importSourceCopies {
-		if rel, ok := filealias.PathBelow(copy.shadow, abs); ok {
-			return filepath.Join(copy.original, rel)
+	for index := range im.files.PreviewSourceCopyCount() {
+		copy := im.files.PreviewSourceCopyAt(index)
+		if rel, ok := filealias.PathBelow(copy.Shadow, abs); ok {
+			return filepath.Join(copy.Original, rel)
 		}
 	}
 	return path
 }
 
 // importProjectFilesRoot locates project files omitted from an import preview.
-func importProjectFilesRoot(root string) string {
-	if len(importSourceCopies) == 0 {
+func (im importer) importProjectFilesRoot(root string) string {
+	if im.files.PreviewSourceCopyCount() == 0 {
 		return root
 	}
 	abs, err := filepath.Abs(root)
 	if err != nil {
 		return root
 	}
-	return importOriginalSourcePath(abs)
+	return im.importOriginalSourcePath(abs)
 }
 
 // absoluteImportSourceDirs lists the absolute source directories of cfg
@@ -144,19 +145,19 @@ func outsideRelativeImportSourceDirs(cfg *config.Config, project string) (base s
 // copy: inside the copy of a parent directory, or behind a new alias when
 // another path to the same directory was copied. It returns "" when no copy
 // covers dir.
-func coveredImportSourceTarget(copies []importSourceCopy, dir, physical, previewRoot string) (string, error) {
+func coveredImportSourceTarget(copies []projectfs.PreviewSourceCopy, dir, physical, previewRoot string) (string, error) {
 	for _, copy := range copies {
-		if rel, nested := filealias.PathBelow(copy.original, dir); nested {
-			return filepath.Join(copy.shadow, rel), nil
+		if rel, nested := filealias.PathBelow(copy.Original, dir); nested {
+			return filepath.Join(copy.Shadow, rel), nil
 		}
-		if rel, alias := filealias.PathBelow(copy.physical, physical); alias {
-			return newImportSourceAlias(previewRoot, filepath.Join(copy.shadow, rel))
+		if rel, alias := filealias.PathBelow(copy.Physical, physical); alias {
+			return newImportSourceAlias(previewRoot, filepath.Join(copy.Shadow, rel))
 		}
 	}
 	return "", nil
 }
 
-func copyImportAbsoluteSources(project, shadow, previewRoot string, copied previewCopy) ([]importSourceCopy, error) {
+func copyImportAbsoluteSources(project, shadow, previewRoot string, copied previewCopy) ([]projectfs.PreviewSourceCopy, error) {
 	if copied.files == nil {
 		copied.files = map[previewFileKey][]previewCopiedFile{}
 	}
@@ -186,7 +187,7 @@ func copyImportAbsoluteSources(project, shadow, previewRoot string, copied previ
 	for _, dir := range absoluteImportSourceDirs(cfg) {
 		dirs = append(dirs, sourceDir{dir: dir})
 	}
-	var copies []importSourceCopy
+	var copies []projectfs.PreviewSourceCopy
 	for _, source := range dirs {
 		dir := source.dir
 		physical := resolveImportSourceExisting(dir)
@@ -199,9 +200,9 @@ func copyImportAbsoluteSources(project, shadow, previewRoot string, copied previ
 		}
 		if source.fixed != "" {
 			// An earlier copy may already hold it there.
-			held := slices.ContainsFunc(copies, func(c importSourceCopy) bool {
-				rel, inside := filealias.PathBelow(c.original, dir)
-				return inside && filepath.Join(c.shadow, rel) == target
+			held := slices.ContainsFunc(copies, func(c projectfs.PreviewSourceCopy) bool {
+				rel, inside := filealias.PathBelow(c.Original, dir)
+				return inside && filepath.Join(c.Shadow, rel) == target
 			})
 			_, statErr := os.Lstat(target)
 			if !held && (statErr != nil || isBelow(target, shadow)) {
@@ -250,10 +251,10 @@ func copyImportAbsoluteSources(project, shadow, previewRoot string, copied previ
 				}
 			}
 		}
-		copies = append(copies, importSourceCopy{original: dir, shadow: target, physical: physical})
+		copies = append(copies, projectfs.PreviewSourceCopy{Original: dir, Shadow: target, Physical: physical})
 	}
 	// A nested source directory must match before its parent.
-	slices.SortFunc(copies, func(a, b importSourceCopy) int { return len(b.original) - len(a.original) })
+	slices.SortFunc(copies, func(a, b projectfs.PreviewSourceCopy) int { return len(b.Original) - len(a.Original) })
 	return copies, nil
 }
 
@@ -269,17 +270,18 @@ func importPreviewProjectFile(project, path string) string {
 
 // importSourceCopyPath returns where a source copy holds path, matched
 // by its spelling or its physical path, or "" when none does.
-func importSourceCopyPath(path string) string {
+func (im importer) importSourceCopyPath(path string) string {
 	physical := resolveImportSourceExisting(path)
-	for _, c := range importSourceCopies {
-		if c.project {
+	for index := range im.files.PreviewSourceCopyCount() {
+		c := im.files.PreviewSourceCopyAt(index)
+		if c.Project {
 			continue
 		}
-		if rel, inside := filealias.PathBelow(c.original, path); inside {
-			return filepath.Join(c.shadow, rel)
+		if rel, inside := filealias.PathBelow(c.Original, path); inside {
+			return filepath.Join(c.Shadow, rel)
 		}
-		if rel, inside := filealias.PathBelow(c.physical, physical); inside {
-			return filepath.Join(c.shadow, rel)
+		if rel, inside := filealias.PathBelow(c.Physical, physical); inside {
+			return filepath.Join(c.Shadow, rel)
 		}
 	}
 	return ""
@@ -288,14 +290,14 @@ func importSourceCopyPath(path string) string {
 // retainedImportCopies lists the folders an ancestor copy at target
 // keeps as they are: the project's, when target holds its copy, and each
 // one an earlier source copy already filled below target.
-func retainedImportCopies(copies []importSourceCopy, target, shadow, projectPhysical string) []string {
+func retainedImportCopies(copies []projectfs.PreviewSourceCopy, target, shadow, projectPhysical string) []string {
 	var retained []string
 	if isBelow(target, shadow) {
 		retained = append(retained, projectPhysical)
 	}
 	for _, c := range copies {
-		if isBelow(target, c.shadow) {
-			retained = append(retained, c.physical)
+		if isBelow(target, c.Shadow) {
+			retained = append(retained, c.Physical)
 		}
 	}
 	return retained
@@ -306,12 +308,12 @@ func isBelow(base, path string) bool {
 	return inside
 }
 
-func importSourceRelativePath(root, source string) string {
+func (im importer) importSourceRelativePath(root, source string) string {
 	base, err := filepath.Abs(root)
 	if err != nil {
 		return ""
 	}
-	path, err := filepath.Abs(importSourcePath(root, source))
+	path, err := filepath.Abs(im.importSourcePath(root, source))
 	if err != nil {
 		return ""
 	}
@@ -385,12 +387,12 @@ func leadingClimbs(path string) int {
 	return n
 }
 
-func importMappedSources(root string, sources config.Sources) config.Sources {
+func (im importer) importMappedSources(root string, sources config.Sources) config.Sources {
 	mapped := func(source string) string {
 		if source == "" {
 			return ""
 		}
-		return resolveImportSourceExisting(importSourcePath(root, source))
+		return resolveImportSourceExisting(im.importSourcePath(root, source))
 	}
 	return config.Sources{
 		Agents: mapped(sources.Agents), Skills: mapped(sources.Skills), Rules: mapped(sources.Rules),

@@ -956,12 +956,13 @@ func TestReplacesSpec_GuardsAnAbsoluteSourceDir(t *testing.T) {
 	spec := filepath.Join(skills, "review", "SKILL.md")
 	writeFile(t, spec, handSkill)
 
+	im := importer{}
 	for _, path := range []string{spec, "specs/skills/review/SKILL.md"} {
 		e := importPreviewEntry{
 			path: filepath.ToSlash(path), existed: true, replaced: true,
 			before: []byte(handSkill), after: []byte(nativeSkill), sources: []string{"claude"},
 		}
-		if !replacesSpec(&e, importSpecDirs("."), nil) {
+		if !im.replacesSpec(&e, importSpecDirs("."), nil) {
 			t.Errorf("%s: a write into the absolute source dir does not count as replacing a spec", path)
 		}
 	}

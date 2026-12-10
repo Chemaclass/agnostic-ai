@@ -43,7 +43,7 @@ func (im importer) importInlinedEntryPointRules(root, source string, cfg *config
 	}
 	specs := map[string]bool{}
 	mapped := *cfg
-	mapped.Sources = importMappedSources(root, cfg.Sources)
+	mapped.Sources = im.importMappedSources(root, cfg.Sources)
 	layers, err := resolveLayersWithBuiltins(root, &mapped, im.builtins)
 	if err != nil {
 		return err
@@ -53,7 +53,7 @@ func (im importer) importInlinedEntryPointRules(root, source string, cfg *config
 			specs[r.Name] = true
 		}
 	}
-	dstDir := importSourcePath(root, cfg.Sources.Rules)
+	dstDir := im.importSourcePath(root, cfg.Sources.Rules)
 	count := 0
 	for _, c := range generatedBlockRules(reduceToGeneratedRules(string(data))) {
 		path := filepath.Join(dstDir, c.slug+".md")

@@ -104,7 +104,7 @@ func (im importer) importCodexEnvironment(root string, src config.Sources) (int,
 		return 0, nil
 	}
 
-	dstDir := importSourcePath(root, src.Environments)
+	dstDir := im.importSourcePath(root, src.Environments)
 	out := filepath.Join(dstDir, codexEnvironmentSpecName+".yaml")
 	if fileExists(out) {
 		importRunOutput().Summaryf("  ! skipped %s: %s already exists; move its scripts and actions there by hand\n",

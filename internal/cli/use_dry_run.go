@@ -383,7 +383,8 @@ func planLinePath(line string) string {
 // sync loads it, with each absolute source folder read from its copy:
 // the import wrote there, and the real sync reads what it wrote.
 func loadPreviewProject(out runOutput, requirements requirementOptions, access importPreviewAccess) (*config.Config, spec.Bundle, error) {
-	files := access.planned
+	im := access.importer()
+	files := im.files
 	cfg, _, err := loadValidConfigWarningWithAccess(".", out.Err, requirements, out, files)
 	if err != nil {
 		return nil, spec.Bundle{}, err
@@ -395,7 +396,7 @@ func loadPreviewProject(out runOutput, requirements requirementOptions, access i
 		&mapped.Sources.Environments, &mapped.Sources.Ignore,
 	} {
 		if filepath.IsAbs(*field) {
-			*field = importPreviewSourcePath(*field)
+			*field = im.importPreviewSourcePath(*field)
 		}
 	}
 	layers, err := resolveLayersWithBuiltins(".", &mapped, access.builtins)
@@ -406,7 +407,7 @@ func loadPreviewProject(out runOutput, requirements requirementOptions, access i
 	if err != nil {
 		return nil, spec.Bundle{}, err
 	}
-	resolveProjectMCPCommands(".", &b, out)
+	resolveProjectMCPCommands(im.importProjectFilesRoot("."), &b, out)
 	b.ApplyModelTiers(mapped.Models)
 	return &mapped, b, nil
 }

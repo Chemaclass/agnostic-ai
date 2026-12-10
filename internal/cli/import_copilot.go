@@ -68,7 +68,7 @@ func (im importer) importFromCopilot(root string, src config.Sources, cfg *confi
 	if err != nil {
 		return err
 	}
-	agents, err := im.importCopilotAgents(root, importSourcePath(root, src.Agents))
+	agents, err := im.importCopilotAgents(root, im.importSourcePath(root, src.Agents))
 	if err != nil {
 		return err
 	}
@@ -76,23 +76,23 @@ func (im importer) importFromCopilot(root string, src config.Sources, cfg *confi
 	if err != nil {
 		return err
 	}
-	chatmodes, err := im.importCopilotChatmodes(root, importSourcePath(root, src.Agents))
+	chatmodes, err := im.importCopilotChatmodes(root, im.importSourcePath(root, src.Agents))
 	if err != nil {
 		return err
 	}
-	commands, err := im.importCopilotPrompts(root, importSourcePath(root, src.Commands))
+	commands, err := im.importCopilotPrompts(root, im.importSourcePath(root, src.Commands))
 	if err != nil {
 		return err
 	}
-	mcps, err := im.importCopilotMCP(root, importSourcePath(root, src.MCPs))
+	mcps, err := im.importCopilotMCP(root, im.importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}
-	hooks, err := im.importCopilotHooks(root, importSourcePath(root, src.Hooks))
+	hooks, err := im.importCopilotHooks(root, im.importSourcePath(root, src.Hooks))
 	if err != nil {
 		return err
 	}
-	settings, err := im.importPortableSettings(root, copilotSettingsFile, importSourcePath(root, src.Settings), portableSettingsShape{target: "copilot", effortKey: "effortLevel", hatchKeys: copilotPluginKeys})
+	settings, err := im.importPortableSettings(root, copilotSettingsFile, im.importSourcePath(root, src.Settings), portableSettingsShape{target: "copilot", effortKey: "effortLevel", hatchKeys: copilotPluginKeys})
 	if err != nil {
 		return err
 	}
@@ -362,7 +362,7 @@ func (im importer) importCopilotRules(root string, src config.Sources) (copilotC
 	if dirExists(instrDir) {
 		return im.importCopilotInstructions(instrDir, root, src)
 	}
-	n, err := im.sliceMirroredMainFile(root, copilotMainFile, importSourcePath(root, src.Rules))
+	n, err := im.sliceMirroredMainFile(root, copilotMainFile, im.importSourcePath(root, src.Rules))
 	if err != nil {
 		return c, err
 	}
@@ -405,7 +405,7 @@ func (im importer) importCopilotInstructions(src, root string, sources config.So
 		if err != nil {
 			return fmt.Errorf("translate %s: %w", rel, err)
 		}
-		out := filepath.Join(importSourcePath(root, dstDir), scopeDir(rel), name+".md")
+		out := filepath.Join(im.importSourcePath(root, dstDir), scopeDir(rel), name+".md")
 		if err := im.importMkdirAll(filepath.Dir(out)); err != nil {
 			return fmt.Errorf("%s: %w", filepath.Dir(out), err)
 		}

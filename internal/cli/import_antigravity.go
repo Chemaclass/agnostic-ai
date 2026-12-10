@@ -161,8 +161,8 @@ var antigravityOwnOutputSubtrees = map[string]bool{
 // one level deeper, `.agents/pkg/.agents/rules/<name>.md` (#1114
 // review); walking them like any other directory, and pruning only
 // their known output subtrees, finds a scope at any depth underneath.
-func antigravityScopedRulesDirs(root, rulesDir string, src config.Sources) ([]string, error) {
-	return scopedRulesDirs(root, rulesDir, antigravityOwnOutputSubtrees, src)
+func (im importer) antigravityScopedRulesDirs(root, rulesDir string, src config.Sources) ([]string, error) {
+	return im.scopedRulesDirs(root, rulesDir, antigravityOwnOutputSubtrees, src)
 }
 
 // normalizeAntigravityRuleMeta turns Antigravity's `trigger` frontmatter
@@ -261,7 +261,7 @@ func (im importer) importFromAntigravity(root string, src config.Sources, cfg *c
 	// aborts with nothing imported yet, rather than leaving the
 	// root-level rules already written and everything else missing
 	// (#1124 review).
-	scopes, err := antigravityScopedRulesDirs(root, rulesDir, src)
+	scopes, err := im.antigravityScopedRulesDirs(root, rulesDir, src)
 	if err != nil {
 		return err
 	}
@@ -298,7 +298,7 @@ func (im importer) importFromAntigravity(root string, src config.Sources, cfg *c
 	}
 
 	agentsDir := filepath.Join(root, antigravityAgentsDirFromCfg(cfg))
-	nativeAgents, err := im.importAntigravityAgents(agentsDir, importSourcePath(root, src.Agents))
+	nativeAgents, err := im.importAntigravityAgents(agentsDir, im.importSourcePath(root, src.Agents))
 	if err != nil {
 		return err
 	}
@@ -307,7 +307,7 @@ func (im importer) importFromAntigravity(root string, src config.Sources, cfg *c
 	if !dirExists(skillsDir) {
 		skillsDir = filepath.Join(root, ".agent", "skills")
 	}
-	nativeSkills, err := im.importSkillFolders(root, skillsDir, importSourcePath(root, src.Skills))
+	nativeSkills, err := im.importSkillFolders(root, skillsDir, im.importSourcePath(root, src.Skills))
 	if err != nil {
 		return err
 	}
@@ -315,14 +315,14 @@ func (im importer) importFromAntigravity(root string, src config.Sources, cfg *c
 
 	rulesFileCount := 0
 	if rulesFile := antigravityRulesFileFromCfg(cfg); rulesFile != "" {
-		n, err := im.sliceMainFileByH2(root, rulesFile, importSourcePath(root, src.Rules))
+		n, err := im.sliceMainFileByH2(root, rulesFile, im.importSourcePath(root, src.Rules))
 		if err != nil {
 			return err
 		}
 		rulesFileCount = n
 	}
 
-	mcps, err := im.importAntigravityMCP(root, antigravityMCPFileFromCfg(cfg), importSourcePath(root, src.MCPs))
+	mcps, err := im.importAntigravityMCP(root, antigravityMCPFileFromCfg(cfg), im.importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}

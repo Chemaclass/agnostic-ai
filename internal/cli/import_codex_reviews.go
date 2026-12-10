@@ -35,7 +35,7 @@ func importCodexReviewsWithAccess(root string, files []hierarchicalFile, src con
 	if src.Reviews == "" {
 		return 0, nil
 	}
-	dstDir := importSourcePath(root, src.Reviews)
+	dstDir := im.importSourcePath(root, src.Reviews)
 	used := map[string]int{}
 	count := 0
 	for _, f := range files {

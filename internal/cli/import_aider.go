@@ -18,7 +18,7 @@ func (im importer) importFromAider(root string, src config.Sources) error {
 	if err := im.mkdirAllSources(root, src.Rules); err != nil {
 		return err
 	}
-	n, err := im.sliceMirroredMainFile(root, aiderMainFile, importSourcePath(root, src.Rules))
+	n, err := im.sliceMirroredMainFile(root, aiderMainFile, im.importSourcePath(root, src.Rules))
 	if err != nil {
 		return err
 	}

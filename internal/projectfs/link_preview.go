@@ -16,28 +16,72 @@ type previewCopy struct{ copy, original string }
 
 type previewMapping struct{ copies []previewCopy }
 
-type previewWriteScope struct {
+// PreviewSourceCopy retains the lexical and physical names used by import planning.
+type PreviewSourceCopy struct {
+	Original string
+	Shadow   string
+	Physical string
+	Project  bool
+}
+
+type previewPathScope struct {
 	shadow      string
 	sourceRoots []string
 	outside     map[string]bool
+	copies      []PreviewSourceCopy
+}
+
+// WithPreviewSourceCopies keeps the copy records in the order the caller supplied.
+func (access Access) WithPreviewSourceCopies(copies []PreviewSourceCopy) Access {
+	var scope previewPathScope
+	if access.previewPaths != nil {
+		scope = *access.previewPaths
+	}
+	scope.copies = slices.Clone(copies)
+	return access.withPreviewPathScope(scope)
+}
+
+func (access Access) PreviewSourceCopyCount() int {
+	if access.previewPaths == nil {
+		return 0
+	}
+	return len(access.previewPaths.copies)
+}
+
+func (access Access) PreviewSourceCopyAt(index int) PreviewSourceCopy {
+	return access.previewPaths.copies[index]
 }
 
 // WithPreviewWriteScope gives a preview the lexical roots it may write in.
 // Read mappings can include holders outside those roots.
 func (access Access) WithPreviewWriteScope(shadow string, sourceRoots []string, outside map[string]bool) Access {
-	access.previewWrites = nil
+	scope := previewPathScope{shadow: shadow}
+	if access.previewPaths != nil {
+		scope.copies = access.previewPaths.copies
+	}
 	if shadow != "" {
-		access.previewWrites = &previewWriteScope{shadow: shadow, sourceRoots: slices.Clone(sourceRoots), outside: maps.Clone(outside)}
+		scope.sourceRoots = slices.Clone(sourceRoots)
+		scope.outside = maps.Clone(outside)
+	}
+	return access.withPreviewPathScope(scope)
+}
+
+func (access Access) withPreviewPathScope(scope previewPathScope) Access {
+	access.previewPaths = nil
+	if scope.shadow != "" || len(scope.copies) != 0 {
+		access.previewPaths = &scope
 	}
 	return access
 }
 
-func (access Access) IsPreview() bool { return access.previewWrites != nil }
+func (access Access) IsPreview() bool {
+	return access.previewPaths != nil && access.previewPaths.shadow != ""
+}
 
 // AllowsPreviewWrite checks the path as written; Writer checks where it lands.
 func (access Access) AllowsPreviewWrite(path string) bool {
-	scope := access.previewWrites
-	if scope == nil {
+	scope := access.previewPaths
+	if scope == nil || scope.shadow == "" {
 		return true
 	}
 	abs, err := filepath.Abs(path)
@@ -55,7 +99,7 @@ func (access Access) AllowsPreviewWrite(path string) bool {
 
 // CopiedFromOutside reports whether a relative path was marked when copying an outside link.
 func (access Access) CopiedFromOutside(rel string) bool {
-	return access.previewWrites != nil && access.previewWrites.outside[rel]
+	return access.previewPaths != nil && access.previewPaths.outside[rel]
 }
 
 // WithPreviewCopies returns access that checks each copy against its original

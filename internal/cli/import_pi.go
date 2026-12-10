@@ -19,15 +19,15 @@ func (im importer) importFromPi(root string, cfg *config.Config) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Skills, src.Commands, src.MCPs, src.Settings); err != nil {
 		return err
 	}
-	rules, err := im.importCodexRules(root, importSourcePath(root, src.Rules), src, importCodexOpts{})
+	rules, err := im.importCodexRules(root, im.importSourcePath(root, src.Rules), src, importCodexOpts{})
 	if err != nil {
 		return err
 	}
-	skills, err := im.importSkillFoldersWith(root, native["Skills"], importSourcePath(root, src.Skills), skillFolderImportOpts{Fields: &piSkillFields})
+	skills, err := im.importSkillFoldersWith(root, native["Skills"], im.importSourcePath(root, src.Skills), skillFolderImportOpts{Fields: &piSkillFields})
 	if err != nil {
 		return err
 	}
-	commands, err := im.importFlatMarkdownFiles(native["Commands"], importSourcePath(root, src.Commands), factoryCommandFields)
+	commands, err := im.importFlatMarkdownFiles(native["Commands"], im.importSourcePath(root, src.Commands), factoryCommandFields)
 	if err != nil {
 		return err
 	}
@@ -40,11 +40,11 @@ func (im importer) importFromPi(root string, cfg *config.Config) error {
 			normalizePiMCPEntry(server)
 		}
 	}
-	mcps, err := im.writeMCPYAMLs("pi", servers, importSourcePath(root, src.MCPs), orders)
+	mcps, err := im.writeMCPYAMLs("pi", servers, im.importSourcePath(root, src.MCPs), orders)
 	if err != nil {
 		return err
 	}
-	settings, err := im.importPiSettings(native["Settings"], importSourcePath(root, src.Settings))
+	settings, err := im.importPiSettings(native["Settings"], im.importSourcePath(root, src.Settings))
 	if err != nil {
 		return err
 	}

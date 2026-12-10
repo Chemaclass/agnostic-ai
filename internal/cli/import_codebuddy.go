@@ -46,7 +46,7 @@ func (im importer) importFromCodebuddy(root string, cfg *config.Config) error {
 	if agents == "" {
 		agents = filepath.Join(dir, "agents")
 	}
-	if _, err := im.importFlatMarkdownFilesAt(filepath.Join(root, agents), importSourcePath(root, src.Agents), codebuddyReconciledFields, func(data []byte, dst string) ([]byte, error) {
+	if _, err := im.importFlatMarkdownFilesAt(filepath.Join(root, agents), im.importSourcePath(root, src.Agents), codebuddyReconciledFields, func(data []byte, dst string) ([]byte, error) {
 		return im.importCodebuddyMarkdown(data, dst, spec.KindAgent)
 	}); err != nil {
 		return err
@@ -55,14 +55,14 @@ func (im importer) importFromCodebuddy(root string, cfg *config.Config) error {
 	if skills == "" {
 		skills = filepath.Join(dir, "skills")
 	}
-	if _, err := im.importSkillFoldersWith(root, filepath.Join(root, skills), importSourcePath(root, src.Skills), skillFolderImportOpts{Fields: &codebuddyMarkdownFields, TransformSkill: func(data []byte) ([]byte, error) { return im.importCodebuddyMarkdown(data, "", spec.KindSkill) }}); err != nil {
+	if _, err := im.importSkillFoldersWith(root, filepath.Join(root, skills), im.importSourcePath(root, src.Skills), skillFolderImportOpts{Fields: &codebuddyMarkdownFields, TransformSkill: func(data []byte) ([]byte, error) { return im.importCodebuddyMarkdown(data, "", spec.KindSkill) }}); err != nil {
 		return err
 	}
 	commands := out.CommandsDir
 	if commands == "" {
 		commands = filepath.Join(dir, "commands")
 	}
-	if _, err := im.importNamespacedMarkdownCommands(filepath.Join(root, commands), importSourcePath(root, src.Commands), "codebuddy", codebuddyReconciledFields, im.importCodebuddyCommand); err != nil {
+	if _, err := im.importNamespacedMarkdownCommands(filepath.Join(root, commands), im.importSourcePath(root, src.Commands), "codebuddy", codebuddyReconciledFields, im.importCodebuddyCommand); err != nil {
 		return err
 	}
 	settings := out.ConfFile
@@ -87,7 +87,7 @@ func (im importer) importFromCodebuddy(root string, cfg *config.Config) error {
 		return err
 	}
 	normalizeCodebuddyMCP(servers)
-	if _, err := im.writeMCPYAMLs("codebuddy", servers, importSourcePath(root, src.MCPs)); err != nil {
+	if _, err := im.writeMCPYAMLs("codebuddy", servers, im.importSourcePath(root, src.MCPs)); err != nil {
 		return err
 	}
 	return nil
@@ -102,7 +102,7 @@ func (im importer) importCodebuddyInstructions(root, main, dir string, explicit 
 		main = alternate
 		hidden = true
 	}
-	nested, err := findHierarchicalMainFiles(root, "CODEBUDDY.md", src)
+	nested, err := im.findHierarchicalMainFiles(root, "CODEBUDDY.md", src)
 	if err != nil {
 		return err
 	}
@@ -157,7 +157,7 @@ func (im importer) importCodebuddyInstructions(root, main, dir string, explicit 
 			if hidden && f.globs == "" {
 				placement = ".codebuddy/CODEBUDDY.md"
 			}
-			if err := im.importCodebuddyNativeInstruction(importSourcePath(root, src.Rules), f, doc.meta, doc.body, placement, used); err != nil {
+			if err := im.importCodebuddyNativeInstruction(im.importSourcePath(root, src.Rules), f, doc.meta, doc.body, placement, used); err != nil {
 				return err
 			}
 			continue
@@ -173,20 +173,20 @@ func (im importer) importCodebuddyInstructions(root, main, dir string, explicit 
 			continue
 		}
 		if name, desc, body, ok := singleGeneratedRule(text); ok {
-			if err := im.writeScopedRuleWithDescription(importSourcePath(root, src.Rules), dedupSlug(used, name), f.globs, desc, body); err != nil {
+			if err := im.writeScopedRuleWithDescription(im.importSourcePath(root, src.Rules), dedupSlug(used, name), f.globs, desc, body); err != nil {
 				return err
 			}
 			continue
 		}
 		sections := hierarchicalRuleSections(string(data), text)
 		if len(sections) == 0 {
-			if err := im.writeScopedRule(importSourcePath(root, src.Rules), dedupSlug(used, names[f.globs]), f.globs, strings.TrimSpace(text)); err != nil {
+			if err := im.writeScopedRule(im.importSourcePath(root, src.Rules), dedupSlug(used, names[f.globs]), f.globs, strings.TrimSpace(text)); err != nil {
 				return err
 			}
 			continue
 		}
 		for _, s := range sections {
-			if err := im.writeSectionRule(importSourcePath(root, src.Rules), dedupSlug(used, sectionRuleName(names, f.globs, s.slug)), f.globs, s); err != nil {
+			if err := im.writeSectionRule(im.importSourcePath(root, src.Rules), dedupSlug(used, sectionRuleName(names, f.globs, s.slug)), f.globs, s); err != nil {
 				return err
 			}
 		}
@@ -328,7 +328,7 @@ func (im importer) importCodebuddySettings(root, path string, src config.Sources
 		doc["model"] = map[string]any{"codebuddy": model}
 		delete(native, "model")
 	}
-	settingsDir := importSourcePath(root, src.Settings)
+	settingsDir := im.importSourcePath(root, src.Settings)
 	plan, level, err := im.planSettingsEffort("codebuddy", native["reasoningEffort"], settingsDir, "codebuddy.yaml")
 	if err != nil {
 		return err
@@ -387,7 +387,7 @@ func (im importer) importCodebuddyHooks(root string, src config.Sources, native 
 		}
 		for i, raw := range groups {
 			name, hook := codebuddyHookSpec(event, i, raw)
-			if err := im.writeHookSpecFile(importSourcePath(root, src.Hooks), name, hook); err != nil {
+			if err := im.writeHookSpecFile(im.importSourcePath(root, src.Hooks), name, hook); err != nil {
 				return err
 			}
 		}

@@ -21,7 +21,7 @@ func (im importer) importFromAugment(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	settings, err := im.importAugmentPermissions(root, importSourcePath(root, src.Settings))
+	settings, err := im.importAugmentPermissions(root, im.importSourcePath(root, src.Settings))
 	if err != nil {
 		return err
 	}

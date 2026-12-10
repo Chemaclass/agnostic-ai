@@ -298,13 +298,14 @@ func loadProjectWarningWithAccess(root string, load func([]spec.Layer) (spec.Bun
 	if err != nil {
 		return nil, spec.Bundle{}, err
 	}
-	resolveProjectMCPCommands(root, &b, out)
+	im := importer{files: files}
+	resolveProjectMCPCommands(im.importProjectFilesRoot(root), &b, out)
 	b.ApplyModelTiers(cfg.Models)
 	return cfg, keepLocalOutOfCommittedWithAccess(cfg, b, files), nil
 }
 
 func resolveProjectMCPCommands(root string, b *spec.Bundle, out runOutput) {
-	for _, issue := range b.ResolveMCPCommandCandidates(importProjectFilesRoot(root)) {
+	for _, issue := range b.ResolveMCPCommandCandidates(root) {
 		_, _ = fmt.Fprintf(out.Err, "! %s: %s\n", term.Printable(issue.Path), term.PrintableLines(issue.Message))
 	}
 }
