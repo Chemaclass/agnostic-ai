@@ -15,20 +15,20 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
-// importNextStepsOff hides the post-import guidance while a command such
-// as `use` runs the next steps itself. Sequential use only.
-var importNextStepsOff bool
-
-// importNextStepsPrinted records that printImportNextSteps printed its
-// block. Init leaves its guidance to the import and reads this to print
-// the block itself when the import had none, as `import all` has when
-// it detects no tool. Sequential use only.
-var importNextStepsPrinted bool
-
-// importReportsNoChange lets the import command replace the sync steps
-// with a no-change line. Init and use write other files first, so sync
-// stays their next step.
-var importReportsNoChange bool
+// importNextSteps is what a command decided about the closing next
+// steps block, and whether an import printed it. The command puts it on
+// the preview access, and each run built from that access carries it.
+type importNextSteps struct {
+	// off hides the block while a command such as `use` runs the next
+	// steps itself.
+	off bool
+	// reportsNoChange replaces the sync steps with a no-change line. Init
+	// and use write other files first, so sync stays their next step.
+	reportsNoChange bool
+	// printed lets init print the block itself when the import had none,
+	// as `import all` has when it detects no tool.
+	printed bool
+}
 
 // printImportNextSteps emits the post-import guidance block. It always
 // suggests the sync workflow first, then surfaces up to three other
@@ -38,8 +38,9 @@ var importReportsNoChange bool
 // neither is a tool whose files are already in the specs (see
 // sourcesInSpecs).
 func (im importer) printImportNextSteps(root string, justImported ...string) {
+	steps := im.nextSteps()
 	// A preview wrote nothing, so neither sync nor another import is next.
-	if importNextStepsOff || im.files.IsPreview() {
+	if steps.off || im.files.IsPreview() {
 		return
 	}
 	if local := im.guardScope().local; local != nil {
@@ -52,10 +53,10 @@ func (im importer) printImportNextSteps(root string, justImported ...string) {
 		view.nextSteps = func(parent importer) { parent.printImportNextSteps(root, justImported...) }
 		return
 	}
-	importNextStepsPrinted = true
+	steps.printed = true
 	out := im.output()
 	out.Summaryf("\n")
-	if txn := im.transaction(); importReportsNoChange && txn != nil && !txn.changed() {
+	if txn := im.transaction(); steps.reportsNoChange && txn != nil && !txn.changed() {
 		out.Summaryf("no spec changed, so sync has nothing new to write\n")
 	} else {
 		out.Summaryf("next steps:\n")

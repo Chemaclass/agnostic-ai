@@ -91,7 +91,7 @@ func (g *importViewGuard) note(path string) {
 // wrote. When one was edited, the edit stays, and keys the tool never
 // shows and comments go back into it (see carryBack).
 func (im importer) withImportViewGuard(root string, access importPreviewAccess, fn func(importer) error) error {
-	appliedPacks, err := openImportAppliedPacks(root)
+	appliedPacks, err := openImportAppliedPacks(root, access.packModes)
 	if err != nil {
 		return err
 	}

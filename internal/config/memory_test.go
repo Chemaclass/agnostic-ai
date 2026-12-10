@@ -3,9 +3,13 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -60,13 +64,24 @@ func TestProjectGit_GivesACopyTheModeAWorktreeInherits(t *testing.T) {
 	if cfg, err := Load(copyDir); err != nil || cfg.RepoPersonalMemory() {
 		t.Fatalf("a copy without Git inherited: %+v, %v", cfg, err)
 	}
-	clear := UseProjectGit(copyDir, git)
-	cfg, err := Load(copyDir)
-	clear()
+	cfg, _, err := LoadWithAccess(copyDir, projectfs.Access{Git: (*gitquery.Query)(nil).WithProjectGit(copyDir, git)})
 	if err != nil || !cfg.RepoPersonalMemory() {
 		t.Errorf("cfg = %+v, err %v, want the inherited repo mode", cfg, err)
 	}
-	if _, ok := ProjectGitFor(copyDir); ok {
-		t.Error("the override outlived its clear")
+}
+
+func TestProjectGit_TwoCopiesHoldTheirOwnAnswers(t *testing.T) {
+	answers := map[string]string{PersonalMemoryRepo: "/one/.git", PersonalMemoryCheckout: "/two/.git"}
+	var loads sync.WaitGroup
+	for personal, common := range answers {
+		copyDir := writeConfigFiles(t, "version: 1\n", "")
+		access := projectfs.Access{Git: (*gitquery.Query)(nil).WithProjectGit(copyDir, gitquery.ProjectGit{CommonDir: common, Personal: personal, PersonalFrom: common})}
+		loads.Go(func() {
+			cfg, sources, err := LoadWithAccess(copyDir, access)
+			if err != nil || cfg.Memory.Personal != personal || !slices.Contains(sources, common) {
+				t.Errorf("copy answering %s: cfg %+v, sources %v, err %v", personal, cfg, sources, err)
+			}
+		})
 	}
+	loads.Wait()
 }

@@ -329,7 +329,7 @@ func TestCopyImportAbsoluteSources_ExcludesContainingPreviewRoot(t *testing.T) {
 	if _, err := os.ReadDir(blocked); err == nil {
 		t.Skip("requires directory permission enforcement to bound the old copier")
 	}
-	copies, err := copyImportAbsoluteSources(project, shadow, preview, previewCopy{})
+	copies, err := copyImportAbsoluteSources(project, shadow, preview, previewCopy{}, nil)
 	if err != nil {
 		t.Fatalf("source copy entered its preview root: %v", err)
 	}

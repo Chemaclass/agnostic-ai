@@ -24,34 +24,7 @@ type importAppliedPacks struct {
 	modes   map[string]fs.FileMode
 }
 
-var appliedImportPreviewFiles struct {
-	root  string
-	files map[previewFileKey][]previewCopiedFile
-}
-
-func holdAppliedImportPreviewFiles(root string, files map[previewFileKey][]previewCopiedFile) func() {
-	prior := appliedImportPreviewFiles
-	appliedImportPreviewFiles.root = root
-	appliedImportPreviewFiles.files = files
-	return func() { appliedImportPreviewFiles = prior }
-}
-
-func appliedImportPreviewModes() map[string]fs.FileMode {
-	if appliedImportPreviewFiles.files == nil {
-		return nil
-	}
-	modes := map[string]fs.FileMode{}
-	for _, copies := range appliedImportPreviewFiles.files {
-		for _, copy := range copies {
-			if rel, err := filepath.Rel(appliedImportPreviewFiles.root, copy.path); err == nil {
-				modes[filepath.ToSlash(rel)] = copy.info.Mode().Perm()
-			}
-		}
-	}
-	return modes
-}
-
-func openImportAppliedPacks(project string) (*importAppliedPacks, error) {
+func openImportAppliedPacks(project string, modes map[string]fs.FileMode) (*importAppliedPacks, error) {
 	base, err := filepath.Abs(project)
 	if err != nil {
 		return nil, fmt.Errorf("resolve %s: %w", project, err)
@@ -80,7 +53,7 @@ func openImportAppliedPacks(project string) (*importAppliedPacks, error) {
 		records: records,
 		names:   slices.Sorted(maps.Keys(records)),
 		noted:   map[string]bool{},
-		modes:   appliedImportPreviewModes(),
+		modes:   modes,
 	}, nil
 }
 

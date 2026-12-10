@@ -195,7 +195,7 @@ func SharedModel(meta map[string]any, target string) string {
 func sharedSettingsModel(entries []spec.Entry, target string) (string, string, string) {
 	var path, model, tier string
 	for _, entry := range entries {
-		if SettingsModel([]spec.Entry{entry}, target) == "" {
+		if DiscardNotes.SettingsModel([]spec.Entry{entry}, target) == "" {
 			continue
 		}
 		path, model, tier = entry.Path, SharedModel(map[string]any{"model": entry.Meta["model"]}, target), entry.ModelTier

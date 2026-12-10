@@ -294,16 +294,16 @@ func (flags *initFlags) run(cmd *cobra.Command, args []string) error {
 			})
 		})
 	}
-	importNextStepsPrinted = false
+	steps := &importNextSteps{}
 	if err := runGuardedImport(false, func([]string) string {
 		return importOverwriteRemedy([]string{flags.fromCLI})
-	}, run, requirementsFor(cmd), importPreviewAccess{}, outputFor(cmd)); err != nil {
+	}, run, requirementsFor(cmd), importPreviewAccess{nextSteps: steps}, outputFor(cmd)); err != nil {
 		return err
 	}
 	// The scaffold left its next steps to the import. An import
 	// that found no tool config prints none, so print them here:
 	// a successful init always ends with one block.
-	if !importNextStepsPrinted && outputFor(cmd).Verbosity >= levelDefault {
+	if !steps.printed && outputFor(cmd).Verbosity >= levelDefault {
 		importer{}.printImportNextSteps(".")
 	}
 	return nil
