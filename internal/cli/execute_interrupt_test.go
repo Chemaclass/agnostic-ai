@@ -292,3 +292,129 @@ func TestHookWorktreeRefresh_CancelKeepsAFailedMarkerCleanup(t *testing.T) {
 		t.Fatal("the canceled refresh did not return")
 	}
 }
+
+// gitStub puts a git first on PATH whose cases run before the real git,
+// which the script can call as "$real". It returns the stub's folder.
+func gitStub(t *testing.T, cases string) (bin string) {
+	t.Helper()
+	gitPath, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("git is not installed")
+	}
+	bin = t.TempDir()
+	script := "#!/bin/sh\nreal=" + adapters.ShellQuote(gitPath) + "\nstub=" + adapters.ShellQuote(bin) + "\ncase \" $* \" in\n" + cases + "esac\nexec \"$real\" \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return bin
+}
+
+func waitUntil(t *testing.T, what string, done <-chan error, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
+	for !cond() {
+		select {
+		case err := <-done:
+			t.Fatalf("the command ended before %s: %v", what, err)
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting until %s", what)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestHookWorktreeRemove_CancelDuringTheRemovalKeepsItsSuccess(t *testing.T) {
+	main, allowed, linked := disposableWorktree(t)
+	bin := gitStub(t, "*' worktree remove '*)\n\t: > \"$stub/started\"\n\twhile ! test -e \"$stub/resume\"; do sleep 0.02; done ;;\n")
+	resume := filepath.Join(bin, "resume")
+	defer func() { _ = os.WriteFile(resume, nil, 0o600) }()
+	root := NewRootCmd("test")
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&out)
+	root.SetIn(strings.NewReader(`{"hook_event_name":"WorktreeRemove","worktree_path":"` + linked + `"}`))
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := Execute(ctx, root, []string{"hook", "worktree-remove", "--repo", main, "--allowed-root", allowed})
+		done <- err
+	}()
+	waitUntil(t, "the removal started", done, func() bool { return exists(filepath.Join(bin, "started")) })
+
+	cancel()
+	if err := os.WriteFile(resume, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("err = %v, want success for a removal that finished\n%s", err, &out)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("the removal did not return")
+	}
+	if !strings.Contains(out.String(), "removed: "+linked) || strings.Contains(out.String(), "interrupted") {
+		t.Errorf("output = %q, want the removal reported and no interrupt", &out)
+	}
+	if _, err := os.Stat(linked); !os.IsNotExist(err) {
+		t.Errorf("the worktree remains: %v", err)
+	}
+}
+
+// The cancel lands after the last git call of the planning section
+// returned: the call's process is gone, and a child it left holds its
+// output open until resume exists.
+func TestImportReconcile_CancelAsPlanningEndsStopsTheRun(t *testing.T) {
+	dir := setupGitRepo(t)
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
+	git(t, dir, "add", ".")
+	git(t, dir, "commit", "-qm", "base")
+	chdir(t, dir)
+	bin := gitStub(t, "*' ls-tree '*':(literal).agnostic-ai/skills '*)\n\tn=$(cat \"$stub/count\" 2>/dev/null || echo 0)\n\tn=$((n + 1))\n\techo $n > \"$stub/count\"\n\tif [ \"$n\" = 2 ]; then\n\t\t\"$real\" \"$@\"\n\t\tstatus=$?\n\t\t(while ! test -e \"$stub/resume\"; do sleep 0.02; done) &\n\t\techo $$ > \"$stub/pid\"\n\t\texit $status\n\tfi ;;\n")
+	resume := filepath.Join(bin, "resume")
+	defer func() { _ = os.WriteFile(resume, nil, 0o600) }()
+	root := NewRootCmd("test")
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&out)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := Execute(ctx, root, []string{"import", "reconcile", "--base", "HEAD", "--migrated", "HEAD", "--upstream", "HEAD", "--map", ".cursor/skills=.agnostic-ai/skills"})
+		done <- err
+	}()
+	pid := 0
+	waitUntil(t, "the last tree read ended", done, func() bool {
+		if pid == 0 {
+			data, err := os.ReadFile(filepath.Join(bin, "pid"))
+			if err != nil {
+				return false
+			}
+			if pid, err = strconv.Atoi(strings.TrimSpace(string(data))); err != nil {
+				return false
+			}
+		}
+		return errors.Is(syscall.Kill(pid, 0), syscall.ESRCH)
+	})
+
+	cancel()
+	if err := os.WriteFile(resume, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	select {
+	case err := <-done:
+		var interrupted interface{ ExitCode() int }
+		if err == nil || err.Error() != "interrupted" || !errors.As(err, &interrupted) || interrupted.ExitCode() != 130 {
+			t.Fatalf("err = %v, want interrupted with exit status 130\n%s", err, &out)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("reconcile did not return")
+	}
+}

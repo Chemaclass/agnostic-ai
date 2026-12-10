@@ -118,9 +118,11 @@ func refreshHookWorktree(cmd *cobra.Command, repo, worktree string) error {
 		}
 		if cleanupErr := os.Remove(marker); cleanupErr != nil && !os.IsNotExist(cleanupErr) {
 			err = errors.Join(err, fmt.Errorf("remove %s: %w", marker, cleanupErr))
-			// Text only: a cancel that errors.Is finds would print as a bare
-			// interrupted and hide that the next run finds the marker.
-			return errors.New("claude worktree setup " + script + ": " + err.Error())
+			if cmd.Context().Err() != nil {
+				// Text only: a cancel that errors.Is finds would print as a
+				// bare interrupted and hide that the next run finds the marker.
+				return errors.New("claude worktree setup " + script + ": " + err.Error())
+			}
 		}
 		return fmt.Errorf("claude worktree setup %s: %w", script, err)
 	}

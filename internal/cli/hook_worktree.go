@@ -62,14 +62,14 @@ func newHookWorktreeRemoveCmd() *cobra.Command {
 			}
 			release := cancelOnSignal(cmd.Context())
 			state, err := removeHookWorktree(cmd.Context(), repo, allowedRoot, payload.Path)
-			canceled := release()
+			// An earlier cancel fails a git call, so one seen here came
+			// after the work finished.
+			_ = release()
 			if err != nil {
 				return err
 			}
-			if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%s: %s\n", state, payload.Path); err != nil {
-				return err
-			}
-			return canceled
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s: %s\n", state, payload.Path)
+			return err
 		},
 	}
 	cmd.Flags().StringVar(&repo, "repo", "", "Repository whose registered worktree may be removed (use a surviving checkout)")
