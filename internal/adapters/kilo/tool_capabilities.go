@@ -46,11 +46,11 @@ func (a Adapter) TranslateAgentCapability(rule string) ([]string, bool) {
 func (Adapter) TranslatePermissionContext(list, rule string, entry spec.Entry, settings []spec.Entry, _ *config.Config) emit.CapabilityTranslation {
 	names, ok := (Adapter{}).TranslatePermission(list, rule)
 	result := emit.CapabilityTranslation{Native: names, Supported: ok}
-	own, authoritative := emit.SettingsCustomObject(entry, target, permissionKey)
+	own, authoritative := emit.DiscardNotes.SettingsCustomObject(entry, target, permissionKey)
 	finalNative := map[string]any{}
 	maps.Copy(finalNative, own)
 	for _, candidate := range settings {
-		native, _ := emit.SettingsCustomObject(candidate, target, permissionKey)
+		native, _ := emit.DiscardNotes.SettingsCustomObject(candidate, target, permissionKey)
 		maps.Copy(finalNative, native)
 	}
 	result.Native = nil
