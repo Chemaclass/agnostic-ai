@@ -2,6 +2,7 @@ package claude
 
 import (
 	"encoding/json"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -32,7 +33,7 @@ func TestEmit_WritesAgent(t *testing.T) {
 			Body: "do reviews",
 		},
 	}
-	if err := a.Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := a.Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, ".claude", "agents", "reviewer.md"))
@@ -59,7 +60,7 @@ func TestEmit_PreservesArbitraryAgentFrontmatter(t *testing.T) {
 			"tools":             []any{"Read", "Edit"},
 		},
 	}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, ".claude/agents/reviewer.md"))
@@ -85,7 +86,7 @@ func TestEmit_WritesSkillNested(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindSkill, Name: "validator", Body: "skill body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".claude/skills/validator/SKILL.md")); err != nil {
@@ -111,7 +112,7 @@ func TestEmit_PreservesArbitrarySkillFrontmatter(t *testing.T) {
 			},
 		},
 	}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, ".claude/skills/validator/SKILL.md"))
@@ -151,7 +152,7 @@ func TestEmit_CustomXClaudeKeyReachesSkillFrontmatter(t *testing.T) {
 			},
 		},
 	}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, ".claude/skills/validator/SKILL.md"))
@@ -190,7 +191,7 @@ func TestEmit_PropagatesSkillAssets(t *testing.T) {
 			Body: "body",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -244,7 +245,7 @@ func TestEmit_FlatFileSkillsDoNotLeakSiblings(t *testing.T) {
 		})
 	}
 
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -302,7 +303,7 @@ func TestEmit_SkipsCodexOnlySkillAssets(t *testing.T) {
 			Body: "body",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -321,7 +322,7 @@ func TestEmit_WritesRulesPerFile(t *testing.T) {
 		{Kind: spec.KindRule, Name: "r1", Body: "rule one"},
 		{Kind: spec.KindRule, Name: "r2", Body: "rule two"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -346,7 +347,7 @@ func TestEmit_NestedRuleScopePreservedUnderRulesDir(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "auth", Scope: "backend/api", Body: "rule"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".claude/rules/backend/api/auth.md")); err != nil {
@@ -364,7 +365,7 @@ func TestEmit_RuleWithoutMetaHasNoLeadingBlankLineOrSyntheticHeading(t *testing.
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Body: "rule body line\n"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, ".claude/rules/r1.md"))
@@ -394,7 +395,7 @@ func TestEmit_RuleWithMetaRoundTripsFrontmatter(t *testing.T) {
 			Body: "rule body\n",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, ".claude/rules/r1.md"))
@@ -444,7 +445,7 @@ func TestEmit_RuleGlobsMapToPathsFrontmatter(t *testing.T) {
 			Body:     "web rule\n",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -481,7 +482,7 @@ func TestEmit_AgentWithoutMetaHasNoLeadingBlankLine(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindAgent, Name: "reviewer", Body: "do reviews\n"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, ".claude/agents/reviewer.md"))
@@ -503,7 +504,7 @@ func TestEmit_SkillWithoutMetaHasNoLeadingBlankLine(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindSkill, Name: "validator", Body: "skill body\n"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, ".claude/skills/validator/SKILL.md"))
@@ -525,7 +526,7 @@ func TestEmit_CommandWithoutMetaHasNoLeadingBlankLine(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindCommand, Name: "deploy", Body: "run deploy\n"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, ".claude/commands/deploy.md"))
@@ -553,7 +554,7 @@ func TestEmit_RulesFileOverrideConcatenates(t *testing.T) {
 		{Kind: spec.KindRule, Name: "r1", Body: "rule one"},
 		{Kind: spec.KindRule, Name: "r2", Body: "rule two"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, "CLAUDE.md"))
@@ -578,7 +579,7 @@ func TestEmit_LegacyEntryPointPreservesLocalFileImports(t *testing.T) {
 			Outputs: map[string]config.Output{"claude": output},
 			Sync:    config.SyncConfig{ResolveImports: emit.ImportModeStrip},
 		}
-		if err := New().Emit(emit.NewSession(), spec.Bundle{}, cfg, false); err != nil {
+		if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.Bundle{}, cfg, false); err != nil {
 			t.Fatal(err)
 		}
 		got, err := os.ReadFile(output.RulesFile)
@@ -610,7 +611,7 @@ func TestEmit_RulesFileNestsRuleHeadingsUnderTheirSection(t *testing.T) {
 		{Kind: spec.KindRule, Name: "content", Path: ".agnostic-ai/rules/content.md", Body: "Top text.\n\n## Sub\n\nSub text.\n"},
 		{Kind: spec.KindRule, Name: "style", Path: ".agnostic-ai/rules/style.md", Body: "Style text.\n\n### Details\n"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, "CLAUDE.md"))
@@ -657,7 +658,7 @@ func TestWriteSettings_CaptureReadsExistingSettingsWithoutOverlay(t *testing.T) 
 		}},
 	}
 
-	sess := emit.NewSession()
+	sess := emit.NewSession(emit.NewNotes(io.Discard))
 	sess.StartCapture()
 	err := New().Emit(sess, spec.NewBundle(entries), &config.Config{}, false)
 	files := sess.StopCapture()
@@ -697,7 +698,7 @@ func TestEmit_WritesHookSettings(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".claude/settings.json"))
@@ -736,7 +737,7 @@ func TestEmit_HookTargetScopingFiltersOtherTargets(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, _ := os.ReadFile(filepath.Join(dir, ".claude/settings.json"))
@@ -770,7 +771,7 @@ func TestEmit_HookTimeoutAndStatusMessagePropagate(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".claude/settings.json"))
@@ -829,7 +830,7 @@ func TestEmit_HookAsyncShellIfPropagate(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".claude/settings.json"))
@@ -882,7 +883,7 @@ func TestEmit_HookArgsPropagateAsExecForm(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".claude/settings.json"))
@@ -932,7 +933,7 @@ func TestEmit_HookOmitsArgsWhenUnset(t *testing.T) {
 			Meta: map[string]any{"event": "PreToolUse", "command": "echo hi | cat"},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".claude/settings.json"))
@@ -962,7 +963,7 @@ func TestEmit_Hook_RewritesSiblingHookPathToClaude(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".claude/settings.json"))
@@ -989,7 +990,7 @@ func TestEmit_MergesHooksBySameEventAndMatcher(t *testing.T) {
 			"event": "PostToolUse", "matcher": "Edit", "command": "cmd2",
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".claude/settings.json"))
@@ -1031,7 +1032,7 @@ func TestEmit_HookCommandAsList(t *testing.T) {
 			"command": []any{"cmd1", "cmd2", "cmd3"},
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".claude/settings.json"))
@@ -1067,7 +1068,7 @@ func TestEmit_PreservesUserKeysInSettings(t *testing.T) {
 			"event": "PostToolUse", "matcher": "Edit", "command": "echo hi",
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(settingsPath)
@@ -1111,7 +1112,7 @@ func TestEmit_LoadsSettingsOverlay(t *testing.T) {
 			"event": "PostToolUse", "matcher": "Edit", "command": "echo hi",
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".claude/settings.json"))
@@ -1146,7 +1147,7 @@ func TestEmit_OverlayWithoutHooks(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".claude/settings.json"))
@@ -1187,7 +1188,7 @@ func TestEmit_OverlayKeyOrderSurvivesSync(t *testing.T) {
 			"event": "PostToolUse", "matcher": "Edit", "command": "echo hi",
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".claude/settings.json"))
@@ -1271,14 +1272,14 @@ func TestEmit_SettingsJSONIsByteStable_ComplexOverlay(t *testing.T) {
 			"event": "PostToolUse", "matcher": "Write", "command": "echo wrote",
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatalf("emit 1: %v", err)
 	}
 	first, err := os.ReadFile(filepath.Join(dir, ".claude/settings.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatalf("emit 2: %v", err)
 	}
 	second, err := os.ReadFile(filepath.Join(dir, ".claude/settings.json"))
@@ -1298,14 +1299,14 @@ func TestEmit_SettingsJSONIsByteStableNoOverlay(t *testing.T) {
 			"event": "PostToolUse", "matcher": "Edit", "command": "echo hi",
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatalf("emit 1: %v", err)
 	}
 	first, err := os.ReadFile(filepath.Join(dir, ".claude/settings.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatalf("emit 2: %v", err)
 	}
 	second, err := os.ReadFile(filepath.Join(dir, ".claude/settings.json"))
@@ -1337,14 +1338,14 @@ func TestEmit_SettingsJSONIsByteStableAcrossSyncs(t *testing.T) {
 			"event": "PostToolUse", "matcher": "Edit", "command": "echo hi",
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatalf("emit 1: %v", err)
 	}
 	first, err := os.ReadFile(filepath.Join(dir, ".claude/settings.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatalf("emit 2: %v", err)
 	}
 	second, err := os.ReadFile(filepath.Join(dir, ".claude/settings.json"))
@@ -1385,7 +1386,7 @@ func TestEmit_CapturePreservesOverlay(t *testing.T) {
 	}
 
 	// Real sync first, capture disk bytes.
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatalf("sync emit: %v", err)
 	}
 	disk, err := os.ReadFile(filepath.Join(dir, ".claude/settings.json"))
@@ -1394,7 +1395,7 @@ func TestEmit_CapturePreservesOverlay(t *testing.T) {
 	}
 
 	// Capture-mode emit, compare against disk.
-	sess := emit.NewSession()
+	sess := emit.NewSession(emit.NewNotes(io.Discard))
 	sess.StartCapture()
 	if err := New().Emit(sess, spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		sess.StopCapture()
@@ -1425,7 +1426,7 @@ func TestEmit_NoOverlayNoHooks_SkipsSettings(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
 
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".claude/settings.json")); !os.IsNotExist(err) {
@@ -1447,7 +1448,7 @@ func TestEmit_WritesMCPFile(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".mcp.json"))
@@ -1477,7 +1478,7 @@ func TestEmit_MCP_RemoteCarriesType_StdioDoesNot(t *testing.T) {
 		{Kind: spec.KindMCP, Name: "local", Meta: map[string]any{"command": "npx"}},
 		{Kind: spec.KindMCP, Name: "remote", Meta: map[string]any{"type": "http", "url": "https://mcp.example.com/mcp"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".mcp.json"))
@@ -1529,7 +1530,7 @@ func TestEmit_MCP_PassesThroughHeadersHelperTimeoutAlwaysLoadOAuth(t *testing.T)
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".mcp.json"))
@@ -1569,7 +1570,7 @@ func TestEmit_MCP_StdioOmitsRemoteOnlyAuthFields(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".mcp.json"))
@@ -1600,7 +1601,7 @@ func TestEmit_MCP_OAuthClientSecretNeverEmitted(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".mcp.json"))
@@ -1624,7 +1625,7 @@ func TestEmit_MCPFileOverride(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "x", Meta: map[string]any{"command": "true"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "vendor/.mcp.json")); err != nil {
@@ -1647,7 +1648,7 @@ func TestEmit_WritesCommand(t *testing.T) {
 			Body: "Run the deploy.",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, ".claude/commands/deploy.md"))
@@ -1673,7 +1674,7 @@ func TestEmit_AllOutputsCarryProvenanceHeader(t *testing.T) {
 		{Kind: spec.KindSkill, Name: "sk1", Body: "skill body"},
 		{Kind: spec.KindCommand, Name: "cmd1", Meta: map[string]any{"description": "d"}, Body: "command body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []string{
@@ -1716,7 +1717,7 @@ func TestEmit_ProvenanceHeaderToggleOff_SuppressesLegacyRulesFile(t *testing.T) 
 		{Kind: spec.KindRule, Name: "r1", Body: "rule body"},
 	}
 	defer emit.ProvenanceFor(cfg, "claude")()
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, "CLAUDE.md"))
@@ -1740,7 +1741,7 @@ func TestEmit_CommandsDirOverride(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindCommand, Name: "deploy", Body: "x"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "vendor/commands/deploy.md")); err != nil {
@@ -1776,7 +1777,7 @@ func TestEmit_SettingsJSON_HookEventOrderRespectsCapturedSidecar(t *testing.T) {
 			"event": "PreToolUse", "matcher": "Bash", "command": "echo pre",
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".claude/settings.json"))
@@ -1827,7 +1828,7 @@ func TestEmit_SettingsJSON_HooksKeepTheirPlace(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(overlays, "claude.settings.hook-events.json"), []byte(tc.sidecar+"\n"), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle(tc.hooks), &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(tc.hooks), &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
 			raw, err := os.ReadFile(filepath.Join(dir, ".claude/settings.json"))
@@ -1870,7 +1871,7 @@ func TestEmit_SettingsJSON_PreservesSourceIndent(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, ".claude/settings.json"))
@@ -1899,7 +1900,7 @@ func TestEmit_OutputOverride(t *testing.T) {
 		{Kind: spec.KindRule, Name: "r1", Body: "x"},
 		{Kind: spec.KindAgent, Name: "a1", Body: "y"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []string{"vendor/CLAUDE.md", "vendor/.claude/agents/a1.md"} {
@@ -1951,7 +1952,7 @@ func TestEmit_DirOverrideMovesEveryKind(t *testing.T) {
 		{Kind: spec.KindCommand, Name: "c1", Body: "command one"},
 		{Kind: spec.KindAgent, Name: "a1", Body: "agent one"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, rel := range []string{
@@ -1987,7 +1988,7 @@ func TestEmit_PerKindDirWinsOverDirOverride(t *testing.T) {
 			"claude": {Dir: "vendor/.claude", RulesDir: "docs/rules"},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Body: "rule one"},
 	}), cfg, false); err != nil {
 		t.Fatal(err)
@@ -2017,7 +2018,7 @@ func TestEmit_AgentReadonlyMapsToDisallowedTools(t *testing.T) {
 			meta := map[string]any{"name": "reviewer", "description": "Reviews code."}
 			maps.Copy(meta, tc.meta)
 			entry := spec.Entry{Kind: spec.KindAgent, Name: "reviewer", Body: "Review code.\n", Meta: meta}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
 			got := readFileT(t, filepath.Join(dir, ".claude", "agents", "reviewer.md"))
@@ -2042,7 +2043,7 @@ func TestEmit_AgentReadonlyKeepsKeyPosition(t *testing.T) {
 		Meta:     map[string]any{"name": "reviewer", "readonly": true, "description": "Reviews code."},
 		MetaKeys: []string{"name", "readonly", "description"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readFileT(t, filepath.Join(dir, ".claude", "agents", "reviewer.md"))
@@ -2064,7 +2065,7 @@ func TestEmit_AgentReadonlyKeepsKeyPosition(t *testing.T) {
 func TestEmit_RuleScopeIsTranslatedWithoutPortableFrontmatter(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	rule := spec.Entry{Kind: spec.KindRule, Name: "security", Scope: "src/a", Body: "Check inputs.\n", Meta: map[string]any{"scope": "src/a", "globs": "src/a/**"}, MetaKeys: []string{"scope", "globs"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{rule}), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{rule}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readFileT(t, filepath.Join(dir, ".claude", "rules", "src", "a", "security.md"))

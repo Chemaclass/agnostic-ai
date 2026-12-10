@@ -2,6 +2,7 @@ package claude
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"reflect"
 	"testing"
@@ -20,7 +21,7 @@ func TestEmit_PreservesStableNativeHookHandlers(t *testing.T) {
 		{Kind: spec.KindHook, Name: "prompt", Meta: map[string]any{"event": "PreToolUse", "matcher": "Bash", "type": "prompt", "prompt": "Allow read-only commands.", "model": "example-model", "once": true, "continueOnBlock": true}},
 		{Kind: spec.KindHook, Name: "command", Meta: map[string]any{"event": "PreToolUse", "matcher": "Bash", "command": "echo", "args": []any{"checked"}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(".claude/settings.json")

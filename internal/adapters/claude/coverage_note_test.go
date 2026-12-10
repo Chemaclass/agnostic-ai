@@ -19,12 +19,12 @@ import (
 func TestEmit_MCP_DisabledUsesProjectRejection(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx", "disabled": true}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".mcp.json"))
@@ -40,7 +40,7 @@ func TestEmit_MCP_DisabledUsesProjectRejection(t *testing.T) {
 		t.Errorf("claude has no file-based disable key; must not emit one: %s", raw)
 	}
 
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if strings.Contains(buf.String(), "`disabled`") {
 		t.Errorf("unexpected field no-op note: %s", buf.String())
 	}
@@ -60,14 +60,14 @@ func TestEmit_MCP_DisabledUsesProjectRejection(t *testing.T) {
 func TestEmit_Hook_OnceNotesFieldNoOp(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "boot", Meta: map[string]any{
 			"event": "SessionStart", "command": "echo hi", "once": true,
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(".claude/settings.json")
@@ -78,7 +78,7 @@ func TestEmit_Hook_OnceNotesFieldNoOp(t *testing.T) {
 		t.Errorf("expected once to still emit, got %s", raw)
 	}
 
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if !strings.Contains(buf.String(), "once") {
 		t.Errorf("expected a once field no-op note, got: %q", buf.String())
 	}
@@ -106,11 +106,11 @@ func TestEmit_Hook_FailClosedNotesIgnoredFailuresAndPreservesNativeKey(t *testin
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			testutil.TempCwd(t)
-			buf := adaptertest.SwapNoteWarner(t)
+			notes, buf := adaptertest.NewNotes()
 			meta := map[string]any{"event": c.event, "command": "guard.sh", "failClosed": true}
 			maps.Copy(meta, c.meta)
 			entry := spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: meta}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(notes), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
 			raw, err := os.ReadFile(".claude/settings.json")
@@ -120,7 +120,7 @@ func TestEmit_Hook_FailClosedNotesIgnoredFailuresAndPreservesNativeKey(t *testin
 			if !strings.Contains(string(raw), `"onFailure": "block"`) {
 				t.Errorf("onFailure must remain for import round trips: %s", raw)
 			}
-			emit.FlushCoverageNotes()
+			notes.FlushCoverageNotes()
 			note := buf.String()
 			if got := strings.Contains(note, "`failClosed`"); got != c.wantNote {
 				t.Errorf("failClosed note = %t, want %t: %s", got, c.wantNote, note)
@@ -134,11 +134,11 @@ func TestEmit_Hook_FailClosedNotesIgnoredFailuresAndPreservesNativeKey(t *testin
 
 func TestEmit_Hook_FailClosedFalseDoesNotNoteIgnoredFailures(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 	entry := spec.Entry{Kind: spec.KindHook, Name: "stop", Meta: map[string]any{
 		"event": "Stop", "command": "guard.sh", "failClosed": false,
 	}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(".claude/settings.json")
@@ -148,7 +148,7 @@ func TestEmit_Hook_FailClosedFalseDoesNotNoteIgnoredFailures(t *testing.T) {
 	if strings.Contains(string(raw), `"onFailure"`) {
 		t.Errorf("false failClosed must keep the native default: %s", raw)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if strings.Contains(buf.String(), "`failClosed`") {
 		t.Errorf("false failClosed must not produce a note: %s", buf.String())
 	}
@@ -172,9 +172,9 @@ func TestEmit_Hook_NotesHandlersTheirEventCannotRun(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			testutil.Chdir(t, t.TempDir())
-			buf := adaptertest.SwapNoteWarner(t)
+			notes, buf := adaptertest.NewNotes()
 			entries := []spec.Entry{{Kind: spec.KindHook, Name: "h", Meta: tc.meta}}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
 			raw, err := os.ReadFile(".claude/settings.json")
@@ -184,7 +184,7 @@ func TestEmit_Hook_NotesHandlersTheirEventCannotRun(t *testing.T) {
 			if !strings.Contains(string(raw), `"`+tc.meta["event"].(string)+`"`) {
 				t.Errorf("hook no longer written: %s", raw)
 			}
-			emit.FlushCoverageNotes()
+			notes.FlushCoverageNotes()
 			if !strings.Contains(buf.String(), tc.want) {
 				t.Errorf("note = %q, want it to mention %s", buf.String(), tc.want)
 			}
@@ -203,15 +203,15 @@ func TestEmit_Hook_NoNoteForHandlersTheirEventRuns(t *testing.T) {
 		{"event": "FutureEvent", "type": "prompt", "prompt": "Check.", "if": "Bash(git *)"},
 	}
 	testutil.Chdir(t, t.TempDir())
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 	var entries []spec.Entry
 	for i, meta := range metas {
 		entries = append(entries, spec.Entry{Kind: spec.KindHook, Name: string(rune('a' + i)), Meta: meta})
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if strings.Contains(buf.String(), "`type`") || strings.Contains(buf.String(), "`if`") {
 		t.Errorf("unexpected note: %q", buf.String())
 	}

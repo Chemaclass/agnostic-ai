@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -24,7 +25,7 @@ func writeSettingsOverlay(t *testing.T, body string) {
 
 func dryRunSettings(t *testing.T, b spec.Bundle) (string, error) {
 	t.Helper()
-	sess := emit.NewSession()
+	sess := emit.NewSession(emit.NewNotes(io.Discard))
 	sess.StartCapture()
 	err := New().Emit(sess, b, &config.Config{}, true)
 	for _, f := range sess.StopCapture() {
@@ -46,7 +47,7 @@ func TestEmit_DryRunReadsSettingsOverlay(t *testing.T) {
 	if err != nil {
 		t.Fatalf("dry run: %v", err)
 	}
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatalf("sync: %v", err)
 	}
 	written, err := os.ReadFile(filepath.Join(".claude", "settings.json"))
@@ -64,7 +65,7 @@ func TestEmit_DryRunRejectsMalformedSettingsOverlay(t *testing.T) {
 	b := spec.NewBundle(nil)
 
 	_, dryErr := dryRunSettings(t, b)
-	syncErr := New().Emit(emit.NewSession(), b, &config.Config{}, false)
+	syncErr := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false)
 	want := "parse " + settingsOverlayPath
 	for name, err := range map[string]error{"dry run": dryErr, "sync": syncErr} {
 		if err == nil || !strings.Contains(err.Error(), want) {

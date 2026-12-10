@@ -2,6 +2,7 @@ package claude
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -85,7 +86,7 @@ func TestBuildSpecSettings_ProtectedPathsBecomeEditRules(t *testing.T) {
 func TestEmit_RejectsAnInvalidProtectedBlock(t *testing.T) {
 	testutil.TempCwd(t)
 	b := spec.NewBundle([]spec.Entry{settingsEntry(map[string]any{"protected": map[string]any{"paths": []any{"../x"}}})})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err == nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err == nil {
 		t.Fatal("want an error for a path outside the project")
 	}
 }
@@ -97,7 +98,7 @@ func TestEmit_SettingsSpecWritesSettingsJSON(t *testing.T) {
 		"model":       "claude-opus-4-8",
 		"permissions": map[string]any{"deny": []any{"Bash(rm:*)"}},
 	})})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 
@@ -125,7 +126,7 @@ func TestEmit_ConfigSettingsOverrideSpec(t *testing.T) {
 	cfg := &config.Config{Outputs: map[string]config.Output{
 		"claude": {Settings: &config.ClaudeSettings{Model: "config-model"}},
 	}}
-	if err := New().Emit(emit.NewSession(), b, cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, cfg, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	if got := readSettings(t, dir)["model"]; got != "config-model" {
@@ -143,7 +144,7 @@ func TestEmit_SpecAndConfigPermissionsUnion(t *testing.T) {
 	cfg := &config.Config{Outputs: map[string]config.Output{
 		"claude": {Settings: &config.ClaudeSettings{Permissions: &config.ClaudePermissions{Deny: []string{"Bash(rm:*)"}}}},
 	}}
-	if err := New().Emit(emit.NewSession(), b, cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, cfg, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	perms := readSettings(t, dir)["permissions"].(map[string]any)
@@ -173,7 +174,7 @@ func TestEmit_OverlayPermissionsSurviveSpec(t *testing.T) {
 	b := spec.NewBundle([]spec.Entry{settingsEntry(map[string]any{
 		"permissions": map[string]any{"deny": []any{"Bash(rm:*)"}},
 	})})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	perms := readSettings(t, dir)["permissions"].(map[string]any)
@@ -213,7 +214,7 @@ func TestEmit_SettingsCustomTargetKeysReachTheFile(t *testing.T) {
 		"permissions": map[string]any{"allow": []any{"Bash(go test:*)"}},
 		"x-claude":    map[string]any{"cleanupPeriodDays": 30},
 	})}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".claude", "settings.json"))
@@ -246,7 +247,7 @@ func TestEmit_SettingsCustomTargetKeysAloneWriteTheFile(t *testing.T) {
 	entries := []spec.Entry{settingsEntry(map[string]any{
 		"x-claude": map[string]any{"cleanupPeriodDays": 30},
 	})}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".claude", "settings.json"))
@@ -280,7 +281,7 @@ func TestEmit_SettingsCustomPermissionsJoinTheTranslatedOnes(t *testing.T) {
 			},
 		},
 	})}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".claude", "settings.json"))

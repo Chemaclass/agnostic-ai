@@ -16,7 +16,7 @@ import (
 func TestEmit_NotesSettingsKeysProjectScopeIgnores(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{settingsEntry(map[string]any{"x-claude": map[string]any{
 		"autoMode":              map[string]any{"soft_deny": []any{"x"}},
@@ -26,10 +26,10 @@ func TestEmit_NotesSettingsKeysProjectScopeIgnores(t *testing.T) {
 		"sandbox":               map[string]any{"allowNestedUserNamespaces": true, "enabled": true},
 		"outputStyle":           "Explanatory",
 	}})}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	out := buf.String()
 
 	for _, want := range []string{
@@ -63,7 +63,7 @@ func TestEmit_NotesSettingsKeysProjectScopeIgnores(t *testing.T) {
 func TestEmit_NotesManagedOnlySettingsKeysAddedByTheDecemberAudit(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	managed := map[string]any{
 		"allowedAdminConsoleOrgUUIDs":    []any{"00000000-0000-0000-0000-000000000000"},
@@ -74,10 +74,10 @@ func TestEmit_NotesManagedOnlySettingsKeysAddedByTheDecemberAudit(t *testing.T) 
 		"enforceAnthropicSignIn":         true,
 	}
 	entries := []spec.Entry{settingsEntry(map[string]any{"x-claude": managed})}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	out := buf.String()
 	for key := range managed {
 		want := "`x-claude." + key + "` on 1 settings has no effect on claude (" + managedOnlyReason + ")"
@@ -107,17 +107,17 @@ func TestUserIgnoredSetting_NamesTheManagedOnlyKeysAddedByTheDecemberAudit(t *te
 func TestEmit_NoNoteForValuesProjectScopeHonors(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{settingsEntry(map[string]any{"x-claude": map[string]any{
 		"useAutoModeDuringPlan": true,
 		"bashEditDiffEnabled":   false,
 		"sandbox":               map[string]any{"allowNestedUserNamespaces": false},
 	}})}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if out := buf.String(); strings.Contains(out, "x-claude.") {
 		t.Errorf("unexpected note:\n%s", out)
 	}
@@ -174,12 +174,12 @@ func TestEmit_AutoContinueProjectSettingExplainsFallback(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
 			testutil.Chdir(t, dir)
-			buf := adaptertest.SwapNoteWarner(t)
+			notes, buf := adaptertest.NewNotes()
 			entries := []spec.Entry{settingsEntry(map[string]any{"x-claude": tc.custom})}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
-			emit.FlushCoverageNotes()
+			notes.FlushCoverageNotes()
 			note := buf.String()
 			if !tc.wantNote {
 				if strings.Contains(note, "autoContinueAtUsageLimit") {

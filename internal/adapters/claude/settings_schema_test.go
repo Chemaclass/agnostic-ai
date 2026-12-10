@@ -3,6 +3,7 @@ package claude
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,14 +27,12 @@ func TestEmit_FirstClassObjectsPreserveUserEntriesAndReleaseOwnEntries(t *testin
 		t.Fatal(err)
 	}
 	var warnings bytes.Buffer
-	oldWarner := emit.Warner()
-	emit.SetWarner(&warnings)
-	t.Cleanup(func() { emit.SetWarner(oldWarner) })
+	notes := emit.NewNotes(&warnings)
 	cfg := &config.Config{Outputs: map[string]config.Output{"claude": {Settings: &config.ClaudeSettings{
 		Model: "model", Env: map[string]string{"FOO": "new"}, EnabledPlugins: map[string]bool{"ours": true},
 		Attribution: &config.ClaudeAttribution{Commit: new("ours")}, StatusLine: &config.ClaudeStatusLine{Command: "ours"},
 	}}}}
-	sess := emit.NewSession()
+	sess := emit.NewSession(notes)
 	sess.StartDetailedRecording()
 	if err := writeSettings(sess, nil, nil, nil, ".claude", cfg, false); err != nil {
 		t.Fatal(err)
@@ -83,7 +82,7 @@ func TestEmit_FirstClassObjectsPreserveUserEntriesAndReleaseOwnEntries(t *testin
 	if !strings.Contains(warnings.String(), "FOO") {
 		t.Errorf("missing warning for overwritten user value: %s", warnings.String())
 	}
-	sess = emit.NewSession()
+	sess = emit.NewSession(notes)
 	sess.SetPriorLedger(emit.PriorLedgerFuncs{Keys: func(string) []emit.MergedKey { return prior }})
 	cfg.Outputs["claude"] = config.Output{Settings: &config.ClaudeSettings{Model: "model"}}
 	if err := writeSettings(sess, nil, nil, nil, ".claude", cfg, false); err != nil {
@@ -130,7 +129,7 @@ func TestEmit_FirstClassSettings_AllFields(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".claude/settings.json"))
@@ -210,7 +209,7 @@ func TestEmit_FirstClassSettings_WinsOverOverlay(t *testing.T) {
 			"claude": {Settings: &config.ClaudeSettings{Model: "claude-opus-4-7"}},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".claude/settings.json"))
@@ -241,7 +240,7 @@ func TestEmit_FirstClassSettings_ConfigOnly_NoOverlayNoHooks(t *testing.T) {
 			"claude": {Settings: &config.ClaudeSettings{Model: "claude-opus-4-7"}},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".claude/settings.json"))
@@ -276,7 +275,7 @@ func TestEmit_FirstClassSettings_WithHooks(t *testing.T) {
 			"event": "PostToolUse", "matcher": "Edit", "command": "fmt",
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".claude/settings.json"))
@@ -304,7 +303,7 @@ func TestEmit_FirstClassSettings_NilSettingsLeavesNothing(t *testing.T) {
 			"claude": {Dir: ".claude"},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".claude/settings.json")); !os.IsNotExist(err) {

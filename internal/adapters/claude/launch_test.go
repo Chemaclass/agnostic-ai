@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -28,7 +29,7 @@ func TestEmit_DevCommandsWriteLaunchJSON(t *testing.T) {
 			},
 		},
 	}})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	got, err := os.ReadFile(filepath.Join(cwd, ".claude", "launch.json"))
@@ -83,7 +84,7 @@ func TestEmit_NoDevCommandsNoLaunchJSON(t *testing.T) {
 		Kind: spec.KindEnvironment, Name: "dev", Path: "environments/dev.yaml",
 		Meta: map[string]any{"name": "dev", "install": "npm ci"},
 	}})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(cwd, ".claude", "launch.json")); !os.IsNotExist(err) {
@@ -116,7 +117,7 @@ func TestEmit_LaunchJSONFollowsClaudeDir(t *testing.T) {
 		Meta: map[string]any{"dev-commands": []any{map[string]any{"name": "web", "command": "npm start"}}},
 	}})
 	cfg := &config.Config{Outputs: map[string]config.Output{"claude": {Dir: "vendor/.claude"}}}
-	if err := New().Emit(emit.NewSession(), b, cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, cfg, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(cwd, "vendor", ".claude", "launch.json")); err != nil {
@@ -140,7 +141,7 @@ func TestEmit_DevCommandWithOnlyURLAttachesToRunningServer(t *testing.T) {
 			map[string]any{"name": "nothing"},
 		}},
 	}})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	got, err := os.ReadFile(filepath.Join(cwd, ".claude", "launch.json"))

@@ -2,6 +2,7 @@ package claude
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -41,7 +42,7 @@ func TestEmit_EnvironmentSetupWritesWorktreeHooks(t *testing.T) {
 	cwd := t.TempDir()
 	testutil.Chdir(t, cwd)
 	b := environmentBundle(map[string]any{"setup": "composer install"})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	s := readHookSettings(t, cwd)
@@ -79,7 +80,7 @@ func TestEmit_WorktreeSetupCommandSkipsMissingScript(t *testing.T) {
 	}
 	cwd := t.TempDir()
 	testutil.Chdir(t, cwd)
-	if err := New().Emit(emit.NewSession(), environmentBundle(map[string]any{"setup": "false"}), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), environmentBundle(map[string]any{"setup": "false"}), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	command := readHookSettings(t, cwd).Hooks["SessionStart"][0].Hooks[0].Command
@@ -100,7 +101,7 @@ func TestEmit_EnvironmentSetupOptOut(t *testing.T) {
 	cwd := t.TempDir()
 	testutil.Chdir(t, cwd)
 	b := environmentBundle(map[string]any{"setup": "composer install", "x-claude": map[string]any{"setup": false}})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(cwd, ".claude", "settings.json")); !os.IsNotExist(err) {
@@ -116,7 +117,7 @@ func TestEmit_EnvironmentSetupFollowsOutputDir(t *testing.T) {
 	cwd := t.TempDir()
 	testutil.Chdir(t, cwd)
 	cfg := &config.Config{Outputs: map[string]config.Output{"claude": {Dir: "tools/claude"}}}
-	if err := New().Emit(emit.NewSession(), environmentBundle(map[string]any{"setup": []any{"a", "b"}}), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), environmentBundle(map[string]any{"setup": []any{"a", "b"}}), cfg, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	raw, err := os.ReadFile(filepath.Join(cwd, "tools", "claude", "settings.json"))
