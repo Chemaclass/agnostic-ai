@@ -9,13 +9,11 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
-// This package deliberately has no header_coverage_test.go and no
-// kitsink_golden_test.go: Jules has no native file surface at all, so
-// Emit never writes a file (dry-run or real), leaving no provenance
-// header to check and no output tree to snapshot. TestEmit_NeverWritesAnyFile
-// below is this adapter's kit-sink coverage: it runs the same
-// every-supported-kind bundle every other adapter's golden test runs
-// and asserts the one true invariant here — an empty directory.
+// This package has no kitsink_golden_test.go: Jules has no native file
+// surface, so Emit never writes a file and there is no output tree to
+// snapshot. The conformance suite checks that the kit-sink bundle writes
+// nothing; TestEmit_NeverWritesAnyFile adds dry runs and bundles of
+// every kind.
 
 // TestEmit_NeverWritesAnyFile asserts the adapter's whole contract:
 // regardless of bundle shape, dry-run, or config, Emit writes nothing.

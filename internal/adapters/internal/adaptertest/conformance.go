@@ -39,12 +39,14 @@ type Conformance struct {
 	// ExpectedPaths lists, for each declared kind, emitted paths that
 	// prove the kind was written. One present path is enough.
 	ExpectedPaths map[spec.Kind][]string
-	// ExactPaths makes each expected path a whole path that must hold
-	// content, instead of a fragment of any emitted path.
+	// ExactPaths matches each expected path as a whole path to a non-empty
+	// regular file, instead of a fragment of any emitted path. One match
+	// per kind is still enough.
 	ExactPaths bool
-	// UnwrittenKinds names declared kinds the adapter writes no file for,
-	// because sync delivers them through a shared file. When it holds
-	// every declared kind, the kit-sink bundle must write no file at all.
+	// UnwrittenKinds names declared kinds the adapter writes no file of
+	// its own for. The kit-sink entries of those kinds alone must write
+	// no file, and when the list holds every declared kind, neither may
+	// the whole kit-sink bundle.
 	UnwrittenKinds []spec.Kind
 	// HeaderlessSuffixes names the file endings of formats with no
 	// comment syntax. Those files carry no provenance header, but must
@@ -64,6 +66,9 @@ func RunConformance(t *testing.T, c Conformance) {
 		dir := testutil.TempCwd(t)
 		emitBundle(t, c.Adapter, c.Bundle, cfg)
 		assertDeclaredKindsEmitted(t, c, dir)
+		if len(c.UnwrittenKinds) > 0 {
+			assertUnwrittenKindsWriteNoFile(t, c, cfg)
+		}
 	})
 	t.Run("NoCapabilityWarningsForKitSinkBundle", func(t *testing.T) {
 		testutil.TempCwd(t)
@@ -157,6 +162,16 @@ func assertDeclaredKindsEmitted(t *testing.T, c Conformance, dir string) {
 		if _, ok := c.ExpectedPaths[k]; ok {
 			t.Errorf("kind %q is in both UnwrittenKinds and ExpectedPaths", k)
 		}
+	}
+}
+
+func assertUnwrittenKindsWriteNoFile(t *testing.T, c Conformance, cfg *config.Config) {
+	t.Helper()
+	dir := testutil.TempCwd(t)
+	entries := slices.DeleteFunc(c.Bundle.All(), func(e spec.Entry) bool { return !slices.Contains(c.UnwrittenKinds, e.Kind) })
+	emitBundle(t, c.Adapter, spec.NewBundle(entries), cfg)
+	if paths := testutil.WalkRel(t, dir); len(paths) != 0 {
+		t.Errorf("UnwrittenKinds %v wrote files %v", c.UnwrittenKinds, paths)
 	}
 }
 

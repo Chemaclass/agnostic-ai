@@ -14,17 +14,19 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-type fakeAdapter struct{}
+// fakeAdapter writes .fake/hooks.json for hooks unless skipHooks is set.
+type fakeAdapter struct{ skipHooks bool }
 
 var fakeKinds = []spec.Kind{spec.KindRule, spec.KindHook}
 
 func (fakeAdapter) Capabilities() []spec.Kind { return fakeKinds }
 
-func (fakeAdapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, _ bool) error {
+func (a fakeAdapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, _ bool) error {
 	if err := emit.ReportUnsupported(emit.Capabilities{Target: "fake", Supports: fakeKinds}, b, cfg.OnUnsupported, sess); err != nil {
 		return err
 	}
-	if len(b.Rules) == 0 && len(b.Hooks) == 0 {
+	writesHooks := len(b.Hooks) > 0 && !a.skipHooks
+	if len(b.Rules) == 0 && !writesHooks {
 		return nil
 	}
 	if err := os.MkdirAll(".fake", 0o755); err != nil {
@@ -35,7 +37,7 @@ func (fakeAdapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, _
 			return err
 		}
 	}
-	if len(b.Hooks) > 0 {
+	if writesHooks {
 		return os.WriteFile(filepath.Join(".fake", "hooks.json"), []byte("{}\n"), 0o644)
 	}
 	return nil
@@ -164,6 +166,7 @@ func TestRunConformance_NoWarningsCheckRunsInWarnMode(t *testing.T) {
 
 func TestRunConformance_SkipsAnUnwrittenKind(t *testing.T) {
 	c := fakeConformance()
+	c.Adapter = fakeAdapter{skipHooks: true}
 	delete(c.ExpectedPaths, spec.KindHook)
 	c.UnwrittenKinds = []spec.Kind{spec.KindHook}
 	RunConformance(t, c)
@@ -225,6 +228,47 @@ func TestRunConformance_ExactPathsRejectAPathFragment(t *testing.T) {
 	c.ExpectedPaths[spec.KindRule] = []string{"r1.md"}
 	expectConformanceFailure(t, c,
 		"--- FAIL: TestRunConformance_ExactPathsRejectAPathFragment/CapabilityMatrixCoversEveryDeclaredKind",
+		`declared kind "rule" has no observable output`,
+	)
+}
+
+func TestRunConformance_FailsWhenAnUnwrittenKindWritesAFile(t *testing.T) {
+	c := fakeConformance()
+	delete(c.ExpectedPaths, spec.KindHook)
+	c.UnwrittenKinds = []spec.Kind{spec.KindHook}
+	expectConformanceFailure(t, c,
+		"--- FAIL: TestRunConformance_FailsWhenAnUnwrittenKindWritesAFile/CapabilityMatrixCoversEveryDeclaredKind",
+		"UnwrittenKinds [hook] wrote files [.fake/hooks.json]",
+	)
+}
+
+// emptyFileFakeAdapter also writes a zero-byte .fake/empty.md.
+type emptyFileFakeAdapter struct{ fakeAdapter }
+
+func (a emptyFileFakeAdapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
+	if err := a.fakeAdapter.Emit(sess, b, cfg, dryRun); err != nil || len(b.Rules) == 0 {
+		return err
+	}
+	return os.WriteFile(filepath.Join(".fake", "empty.md"), nil, 0o644)
+}
+
+func TestRunConformance_ExactPathsRejectAnEmptyFile(t *testing.T) {
+	c := fakeConformance()
+	c.Adapter = emptyFileFakeAdapter{}
+	c.ExactPaths = true
+	c.ExpectedPaths[spec.KindRule] = []string{".fake/empty.md"}
+	expectConformanceFailure(t, c,
+		"--- FAIL: TestRunConformance_ExactPathsRejectAnEmptyFile/CapabilityMatrixCoversEveryDeclaredKind",
+		`declared kind "rule" has no observable output`,
+	)
+}
+
+func TestRunConformance_ExactPathsRejectADirectory(t *testing.T) {
+	c := fakeConformance()
+	c.ExactPaths = true
+	c.ExpectedPaths[spec.KindRule] = []string{".fake"}
+	expectConformanceFailure(t, c,
+		"--- FAIL: TestRunConformance_ExactPathsRejectADirectory/CapabilityMatrixCoversEveryDeclaredKind",
 		`declared kind "rule" has no observable output`,
 	)
 }
