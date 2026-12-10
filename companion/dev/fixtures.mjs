@@ -753,8 +753,10 @@ export const FIXTURES = {
   },
   'tokens-today': { label: 'Tokens used today on three sessions, with no CPU reading', conversations: tokenSessions, tokens: TOKENS_TOTAL },
   'tokens-today-claims': {
-    label: 'Tokens used today while file claims hide the agents CPU total',
-    conversations: tokenSessions,
+    label: 'Tokens used today on a working row that also shows CPU, a working time and a file claim',
+    conversations: (now) => tokenSessions(now).map((row) => row.id === 'work-1'
+      ? { ...row, activity: 'working', workingSince: new Date(now - MINUTE).toISOString(), cpuPercent: 180, cpuAgentPercent: 12 }
+      : row),
     cpu: CPU_USAGE,
     tokens: TOKENS_TOTAL,
     mailboxClaims: workClaim,

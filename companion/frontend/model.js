@@ -1508,14 +1508,19 @@ export function tokensTooltipOf({ tokensToday }) {
   return tokenSum(tokensToday) > 0 ? `Tokens since midnight: ${tokenParts(tokensToday)}.` : undefined
 }
 
+/** A total without the midnight it counts from shows nothing, as in the web client. */
+function totalTokensOf(view) {
+  const since = view?.tokensSince
+  return typeof since === 'string' && Number.isFinite(Date.parse(since)) ? tokenSum(view.tokensTodayTotal) : 0
+}
+
 export function tokensTotalOf(view) {
-  const sum = tokenSum(view?.tokensTodayTotal)
+  const sum = totalTokensOf(view)
   return sum > 0 ? `${compactCount(sum)} tokens today` : ''
 }
 
 export function tokensTotalTooltipOf(view) {
-  const total = view?.tokensTodayTotal
-  return tokenSum(total) > 0 ? `All Claude Code and Codex sessions since midnight: ${tokenParts(total)}. Other tools record no tokens.` : ''
+  return totalTokensOf(view) > 0 ? `All Claude Code and Codex sessions since midnight: ${tokenParts(view.tokensTodayTotal)}. Other tools record no tokens.` : ''
 }
 
 /** The row after or before `key` among `keys`; the first row when `key` is not listed. step is 1 or -1. */

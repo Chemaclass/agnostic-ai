@@ -167,6 +167,26 @@ test('the total tokens of today stay on their own line beside the CPU total and 
   await expect(total).toHaveText('15.1M tokens today. ' + parts)
   expect(await fitsAboveTheFoot()).toBe(true)
 
+  // A working row with a model, effort, working time, CPU, tokens and a claim: the text gives way, the chip stays in the row.
+  const busy = row(page, 'Refactor the search index')
+  await expect(busy.locator('.meta-cpu')).toHaveText(' · CPU 18%')
+  await expect(busy.locator('.meta-time')).toHaveText(' · working 1m')
+  await expect(busy.locator('.meta-tokens')).toHaveAttribute('title', /^Tokens since midnight: 5,000 new input/)
+  await expect(busy).toHaveAccessibleName(/12\.4M tokens \. Tokens since midnight: 5,000 new input/)
+  const chip = busy.locator('.claim-chip')
+  await expect(chip).toBeVisible()
+  const [rowBox, chipBox, metaHeight] = await busy.evaluate(node => [
+    node.getBoundingClientRect().toJSON(), node.querySelector('.claim-chip')!.getBoundingClientRect().toJSON(), node.querySelector('.meta')!.getBoundingClientRect().height,
+  ])
+  expect(chipBox.left).toBeGreaterThanOrEqual(rowBox.left)
+  expect(chipBox.right).toBeLessThanOrEqual(rowBox.right)
+  expect(metaHeight).toBeLessThan(20)
+  for (const meta of await page.locator('.row .meta').all()) {
+    expect(await meta.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
+  }
+  await chip.click()
+  await expect(page.locator('#mailbox-claims')).toBeVisible()
+
   // The widest figure the count gives still fits on one line.
   await total.evaluate(node => { node.firstChild!.textContent = '1,234.5M tokens today' })
   expect(await fitsAboveTheFoot()).toBe(true)
@@ -200,6 +220,15 @@ test('a new reading updates the tokens of a row and the total', async ({ page })
   await expect(tokens).toHaveAttribute('title', 'Tokens since midnight: 900 new input, 2,310,000 read from cache, 45,000 written to cache, 4,100 output.')
   await expect(total).toContainText('17.1M tokens today')
   await expect(total).toHaveAttribute('title', /15,810,000 read from cache/)
+
+  // Only the total changes: the line follows and the rows stay as drawn.
+  reading.extra = 5_000_000
+  const before = await page.locator('.row').first().elementHandle()
+  expect((await page.request.post('/dev/arrive')).ok()).toBe(true)
+  await expect(total).toContainText('20.1M tokens today')
+  await expect(total).toHaveAttribute('title', /18,810,000 read from cache/)
+  await expect(tokens).toContainText(' · 2.4M tokens')
+  expect(await page.locator('.row').first().evaluate((node, earlier) => node === earlier, before)).toBe(true)
 
   // The same reading again draws nothing new.
   const drawn = await page.locator('.row').first().elementHandle()

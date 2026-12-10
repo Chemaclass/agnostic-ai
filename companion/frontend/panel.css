@@ -2534,11 +2534,22 @@ button:focus-visible {
 
 .meta-time,
 .meta-cpu,
-.meta-tokens,
-.meta-tool,
-.meta-effort {
+.meta-tool {
   flex: none;
   white-space: pre;
+}
+
+/* After the folder, the token figure and then the effort give way, so the claim chip stays in the row. The tooltip keeps the token parts. */
+.meta-tokens,
+.meta-effort {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.meta-tokens {
+  flex-shrink: 10;
 }
 
 /* The model name gives way before the folder in a narrow panel. */
@@ -2551,6 +2562,7 @@ button:focus-visible {
 }
 
 .meta.has-parts .meta-text {
+  flex-shrink: 100;
   white-space: pre;
 }
 

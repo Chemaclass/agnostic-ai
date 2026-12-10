@@ -523,12 +523,17 @@ test('a chat shows the tokens it used today, with the four parts on hover', () =
 
 test('the total tokens of today name every Claude Code and Codex session', () => {
   const tokensTodayTotal = { input: 5000, cacheRead: 11_200_000, cacheWrite: 1_100_000, output: 95_000 }
-  assert.equal(tokensTotalOf({ tokensTodayTotal }), '12.4M tokens today')
-  assert.equal(tokensTotalTooltipOf({ tokensTodayTotal }), 'All Claude Code and Codex sessions since midnight: 5,000 new input, 11,200,000 read from cache, 1,100,000 written to cache, 95,000 output. Other tools record no tokens.')
+  const tokensSince = '2026-11-09T00:00:00+01:00'
+  assert.equal(tokensTotalOf({ tokensTodayTotal, tokensSince }), '12.4M tokens today')
+  assert.equal(tokensTotalTooltipOf({ tokensTodayTotal, tokensSince }), 'All Claude Code and Codex sessions since midnight: 5,000 new input, 11,200,000 read from cache, 1,100,000 written to cache, 95,000 output. Other tools record no tokens.')
   assert.equal(tokensTotalOf({}), '')
   assert.equal(tokensTotalOf(undefined), '')
   assert.equal(tokensTotalTooltipOf(undefined), '')
-  assert.equal(tokensTotalOf({ tokensTodayTotal: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 } }), '')
+  assert.equal(tokensTotalOf({ tokensTodayTotal: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 }, tokensSince }), '')
+  for (const since of [undefined, 'yesterday', 1_762_646_400_000]) {
+    assert.equal(tokensTotalOf({ tokensTodayTotal, tokensSince: since }), '')
+    assert.equal(tokensTotalTooltipOf({ tokensTodayTotal, tokensSince: since }), '')
+  }
 })
 
 test('a chat shows its age when waiting, idle or missing a valid turn start', () => {
