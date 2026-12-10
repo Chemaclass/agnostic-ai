@@ -31,7 +31,7 @@ func (im importer) importPreviewSourcePath(path string) string {
 	count := im.files.PreviewSourceCopyCount()
 	for index := range count {
 		copy := im.files.PreviewSourceCopyAt(index)
-		if isBelow(copy.Shadow, path) {
+		if filealias.IsBelow(copy.Shadow, path) {
 			return path
 		}
 	}
@@ -134,7 +134,7 @@ func outsideRelativeImportSourceDirs(cfg *config.Config, project string) (base s
 		if source == "" || filepath.IsAbs(source) {
 			continue
 		}
-		if dir := filepath.Join(base, source); !isBelow(base, dir) {
+		if dir := filepath.Join(base, source); !filealias.IsBelow(base, dir) {
 			dirs = append(dirs, dir)
 		}
 	}
@@ -181,7 +181,7 @@ func copyImportAbsoluteSources(project, shadow, previewRoot string, copied previ
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", dir, err)
 		}
-		if target := filepath.Join(shadow, rel); isBelow(previewRoot, target) {
+		if target := filepath.Join(shadow, rel); filealias.IsBelow(previewRoot, target) {
 			dirs = append(dirs, sourceDir{dir: dir, fixed: target})
 		}
 	}
@@ -206,7 +206,7 @@ func copyImportAbsoluteSources(project, shadow, previewRoot string, copied previ
 				return inside && filepath.Join(c.Shadow, rel) == target
 			})
 			_, statErr := os.Lstat(target)
-			if !held && (statErr != nil || isBelow(target, shadow)) {
+			if !held && (statErr != nil || filealias.IsBelow(target, shadow)) {
 				if err := copyImportSourceDir(dir, target, previewRoot, retainedImportCopies(copies, target, shadow, projectPhysical), true, copied); err != nil {
 					return nil, err
 				}
@@ -293,20 +293,15 @@ func (im importer) importSourceCopyPath(path string) string {
 // one an earlier source copy already filled below target.
 func retainedImportCopies(copies []projectfs.PreviewSourceCopy, target, shadow, projectPhysical string) []string {
 	var retained []string
-	if isBelow(target, shadow) {
+	if filealias.IsBelow(target, shadow) {
 		retained = append(retained, projectPhysical)
 	}
 	for _, c := range copies {
-		if isBelow(target, c.Shadow) {
+		if filealias.IsBelow(target, c.Shadow) {
 			retained = append(retained, c.Physical)
 		}
 	}
 	return retained
-}
-
-func isBelow(base, path string) bool {
-	_, inside := filealias.PathBelow(base, path)
-	return inside
 }
 
 func (im importer) importSourceRelativePath(root, source string) string {

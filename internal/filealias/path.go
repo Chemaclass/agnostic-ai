@@ -29,6 +29,13 @@ func PathBelow(base, path string) (string, bool) {
 	return rel, err == nil && RelativePathBelow(rel)
 }
 
+// IsBelow reports whether path is lexically inside base or names base
+// itself.
+func IsBelow(base, path string) bool {
+	_, inside := PathBelow(base, path)
+	return inside
+}
+
 // RelativePathBelow reports whether a cleaned relative path, such as a
 // successful filepath.Rel result, stays at or below its base.
 func RelativePathBelow(rel string) bool {

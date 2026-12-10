@@ -434,7 +434,7 @@ func specPathForms(path string) []string {
 	if real, err := filepath.EvalSymlinks(wd); err == nil {
 		wd = real
 	}
-	if resolved := relativeKey(wd, resolveExisting(abs)); resolved != forms[0] {
+	if resolved := relativeKey(wd, filealias.ResolveSymlinks(abs)); resolved != forms[0] {
 		forms = append(forms, resolved)
 	}
 	return forms

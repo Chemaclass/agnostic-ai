@@ -579,7 +579,7 @@ func buildImportPreview(access importPreviewAccess, rec *importRecorder) (import
 			// by an absolute path, which the real run finds by its folder,
 			// and from a path it is not below, before the relative key.
 			sums[filepath.ToSlash(copied)] = sum
-			if rel, ok := filealias.PathBelow(shadow, copied); ok && !isBelow(project, filepath.FromSlash(path)) {
+			if rel, ok := filealias.PathBelow(shadow, copied); ok && !filealias.IsBelow(project, filepath.FromSlash(path)) {
 				sums[filepath.ToSlash(rel)] = sum
 			}
 		}

@@ -503,7 +503,7 @@ func resolvedAbs(path string) string {
 	if err != nil {
 		return path
 	}
-	return resolveExisting(abs)
+	return filealias.ResolveSymlinks(abs)
 }
 
 // gitTracks reports whether the Git repository around path tracks it, in

@@ -9,6 +9,7 @@ import (
 	"syscall"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
 // copyImportSourceDir copies the source folder dir to target. A missing
@@ -54,7 +55,7 @@ func mirrorImportSourcePath(dir, target, previewRoot string, modes *previewModes
 	info, err := os.Lstat(p)
 	for errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
 		parent := filepath.Dir(t)
-		if parent == t || !isBelow(previewRoot, parent) {
+		if parent == t || !filealias.IsBelow(previewRoot, parent) {
 			return nil
 		}
 		if _, err := os.Lstat(parent); err == nil {
