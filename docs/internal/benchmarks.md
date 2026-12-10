@@ -437,13 +437,13 @@ The search still stamps the store files once after its read, to catch a write ma
 - `direct`: the same, then `FillTokens` with no kept positions, a full read of today's files.
 - `cold`: `FillTokens` alone on a new server, per byte of today's files.
 
-Measured 2026-12-08 on an Apple M4 Pro, Go 1.27.4, `-count 6`, on a busy machine (load 9), medians in milliseconds per refresh:
+Measured 2026-12-10 on an Apple M4 Pro, Go 1.27.4, `-count 6`, on a busy machine (load 19), medians in milliseconds per refresh:
 
 | status-quo | proposed | direct | cold |
 |---:|---:|---:|---:|
-| 1.32 | 1.65 | 89.7 | 88.7 (1.9 GB/s) |
+| 1.82 | 2.23 | 93.4 | 89.9 (1.9 GB/s) |
 
-The kept positions add 0.3 ms to a refresh, under the 2 ms limit set before the change. A full read on each refresh would add 88 ms. The first fill reads about 1.9 GB a second, about 0.16 s for the 336 MB a real store wrote on one busy day, under the limit of 1 s per 300 MB. Lines without `"usage"` (Claude Code) or `"token_count"` (Codex) are skipped before they are decoded; a probe on the real store took twice as long without that check.
+The kept positions add 0.4 ms to a refresh, under the 2 ms limit set before the change. A full read on each refresh would add 92 ms. The first fill reads about 1.9 GB a second, about 0.18 s for the 336 MB a real store wrote on one busy day, under the limit of 1 s per 300 MB. Lines without `"usage"` (Claude Code) or `"token_count"` (Codex) are skipped before they are decoded; a probe on the real store took twice as long without that check.
 
 ## Time a contributor task in a hosted agent
 
