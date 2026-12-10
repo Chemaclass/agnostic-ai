@@ -192,7 +192,7 @@ func (Adapter) RendersSpecFile(e spec.Entry, cfg *config.Config, _ string) bool 
 	case spec.KindSettings:
 		settings := emit.WithoutForeignClaudeModels(caps, spec.Bundle{Settings: []spec.Entry{e}}).Settings
 		protected, _ := spec.ProtectedPaths(settings)
-		if renderConfigTOML(settings, nil, nil, nil, "", nil) != "" || len(protected) > 0 {
+		if renderConfigTOML(settings, nil, nil, nil, "", nil, emit.DiscardNotes) != "" || len(protected) > 0 {
 			return true
 		}
 		if cfg.Outputs[target].ExecPoliciesFromPermissions && nativeExecPoliciesSource(cfg) == "" {

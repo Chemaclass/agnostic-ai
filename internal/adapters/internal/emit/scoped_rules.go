@@ -581,7 +581,7 @@ func EntryPointRules(b spec.Bundle, target string, configs ...*config.Config) sp
 			continue
 		}
 		resolved := r
-		resolved.Meta = ResolveMeta(r.Meta, target)
+		resolved.Meta = DiscardNotes.ResolveMeta(r.Meta, target)
 		if target == "codebuddy" {
 			m := resolved.Meta
 			if m["instruction-file"] != nil || m["enabled"] == false || m["alwaysApply"] == false || m["paths"] != nil || m["globs"] != nil {
@@ -651,7 +651,7 @@ func expectedScopeRules(cfg *config.Config, rules []spec.Entry, target, path, sc
 		if slices.Contains(r.NativeRuleTargets(), target) {
 			continue
 		}
-		r.Meta = ResolveMeta(r.Meta, target)
+		r.Meta = DiscardNotes.ResolveMeta(r.Meta, target)
 		s, err := spec.RuleScope(r)
 		if err != nil {
 			return nil, err

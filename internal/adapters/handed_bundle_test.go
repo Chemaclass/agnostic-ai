@@ -1,10 +1,13 @@
 package adapters
 
 import (
+	"io"
+	"strings"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 // noisyBundle holds specs that make the preparation steps record notes:
@@ -86,5 +89,88 @@ func TestHandedBundle_LeavesTheNoteBuffersUntouched(t *testing.T) {
 	}
 	if CoverageNotesDigest() == "" {
 		t.Error("the noisy bundle recorded no note on a sync session")
+	}
+}
+
+func TestEmitWithProvenance_RecordsEnvironmentAliasesOnRender(t *testing.T) {
+	testutil.TempCwd(t)
+	resetNoteBuffers(t)
+	a, _ := Get("codex")
+	notes := NewNotes(io.Discard)
+	entry := spec.Entry{
+		Kind: spec.KindEnvironment,
+		Name: "dev",
+		Meta: map[string]any{"setup": "echo ready", "model": "luna"},
+	}
+	if err := EmitWithProvenance(NewSession(notes), a, spec.NewBundle([]spec.Entry{entry}), &config.Config{}, true); err != nil {
+		t.Fatal(err)
+	}
+	if model, _ := ModelAlias("codex", "luna"); notes.TakeResolvedAliases()["codex"]["luna"] != model {
+		t.Error("environment alias was not recorded on the render")
+	}
+	if got := TakeResolvedAliases(); len(got) != 0 {
+		t.Errorf("environment alias reached shared notes: %v", got)
+	}
+}
+
+func TestNoteDroppedSkillFields_RecordsAliasesOnTheGivenNotes(t *testing.T) {
+	resetNoteBuffers(t)
+	notes := NewNotes(io.Discard)
+	skill := spec.Entry{
+		Kind: spec.KindSkill,
+		Name: "sample",
+		Body: "Check the project.",
+		Meta: map[string]any{"name": "sample", "description": "Check the project.", "model": "luna"},
+	}
+	NoteDroppedSkillFields("codex", []spec.Entry{skill}, false, notes)
+	if model, _ := ModelAlias("codex", "luna"); notes.TakeResolvedAliases()["codex"]["luna"] != model {
+		t.Error("skill alias was not recorded on the supplied collector")
+	}
+	if got := TakeResolvedAliases(); len(got) != 0 {
+		t.Errorf("skill alias reached shared notes: %v", got)
+	}
+}
+
+func TestNoteManualOnlySkillDrops_RecordsAliasesOnTheGivenNotes(t *testing.T) {
+	resetNoteBuffers(t)
+	notes := NewNotes(io.Discard)
+	skill := spec.Entry{Kind: spec.KindSkill, Name: "sample", Meta: map[string]any{"model": "luna"}}
+	if err := NoteManualOnlySkillDrops("codex", []spec.Entry{skill}, false, notes); err != nil {
+		t.Fatal(err)
+	}
+	if model, _ := ModelAlias("codex", "luna"); notes.TakeResolvedAliases()["codex"]["luna"] != model {
+		t.Error("skill alias was not recorded on the supplied collector")
+	}
+	if got := TakeResolvedAliases(); len(got) != 0 {
+		t.Errorf("manual-only check recorded aliases in shared notes: %v", got)
+	}
+}
+
+func TestPredictingSkillSidecar_LeavesAliasesOutOfSharedNotes(t *testing.T) {
+	resetNoteBuffers(t)
+	skill := spec.Entry{Kind: spec.KindSkill, Name: "sample", Meta: map[string]any{
+		"model": "luna", "disable-model-invocation": true,
+	}}
+	body, err := NewPredictingSession().OpenAIYAML(skill)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(body, "allow_implicit_invocation: false") {
+		t.Errorf("predicted sidecar lost the manual-only policy: %q", body)
+	}
+	if got := TakeResolvedAliases(); len(got) != 0 {
+		t.Errorf("sidecar prediction recorded aliases in shared notes: %v", got)
+	}
+}
+
+func TestEntryPointRules_LeavesAliasesOutOfSharedNotes(t *testing.T) {
+	resetNoteBuffers(t)
+	rule := spec.Entry{Kind: spec.KindRule, Name: "guide", Body: "Read the project notes.", Meta: map[string]any{"model": "luna"}}
+	got := EntryPointRules(spec.NewBundle([]spec.Entry{rule}), "codex")
+	if len(got.Rules) != 1 || got.Rules[0].Name != rule.Name {
+		t.Errorf("entry point rules = %v, want %s", got.Rules, rule.Name)
+	}
+	if aliases := TakeResolvedAliases(); len(aliases) != 0 {
+		t.Errorf("entry point selection recorded aliases in shared notes: %v", aliases)
 	}
 }

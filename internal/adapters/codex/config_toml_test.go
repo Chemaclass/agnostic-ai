@@ -9,7 +9,6 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -316,18 +315,13 @@ func TestEmit_MCP_WritesEnvironmentID(t *testing.T) {
 // run without notice (#2976).
 func TestEmit_MCP_NotesDroppedExperimentalEnvironment(t *testing.T) {
 	testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
+	collector, buf := captureNotes()
 
 	entries := []spec.Entry{{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx", "experimental_environment": "remote"}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 
 	want := "codex mcp fs: experimental_environment: remote has no effect"
 	if got := buf.String(); strings.Count(got, want) != 1 {
@@ -898,7 +892,7 @@ func TestEmit_SweepSkippedWhenUserOptsIntoLegacyDir(t *testing.T) {
 // key is not one Codex parses, so it silently fails to stop the server.
 func TestEmit_MCP_DescriptionAndDisabled(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	notes := adaptertest.SwapNoteWarner(t)
+	collector, notes := captureNotes()
 
 	entries := []spec.Entry{
 		{
@@ -911,7 +905,7 @@ func TestEmit_MCP_DescriptionAndDisabled(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, ".codex/config.toml"))
@@ -925,7 +919,7 @@ func TestEmit_MCP_DescriptionAndDisabled(t *testing.T) {
 	if strings.Contains(got, "description") || strings.Contains(got, "Filesystem MCP") {
 		t.Errorf("codex has no MCP description key; must not emit it: %s", got)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	if !strings.Contains(notes.String(), "`description` on 1 mcp has no effect on codex") {
 		t.Errorf("expected a description no-op note, got: %s", notes)
 	}
@@ -934,7 +928,7 @@ func TestEmit_MCP_DescriptionAndDisabled(t *testing.T) {
 // RawMcpServerConfig has no roots field either (#2999).
 func TestEmit_MCP_Roots(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	notes := adaptertest.SwapNoteWarner(t)
+	collector, notes := captureNotes()
 
 	entries := []spec.Entry{
 		{
@@ -949,7 +943,7 @@ func TestEmit_MCP_Roots(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, ".codex/config.toml"))
@@ -959,7 +953,7 @@ func TestEmit_MCP_Roots(t *testing.T) {
 	if !strings.Contains(got, `command = "npx"`) {
 		t.Errorf("server must still emit:\n%s", got)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	if !strings.Contains(notes.String(), "`roots` on 1 mcp has no effect on codex") {
 		t.Errorf("expected a roots no-op note, got: %s", notes)
 	}

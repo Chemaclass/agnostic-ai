@@ -91,7 +91,7 @@ func render(_ js.Value, args []js.Value) any {
 
 	files := []any{}
 	errs := []any{}
-	sess := adapters.NewSession()
+	sess := adapters.NewPredictingSession()
 	for _, t := range targets {
 		adapter, err := adapters.Resolve(t)
 		if err != nil {

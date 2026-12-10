@@ -164,7 +164,7 @@ func TestAgentTOML_ReportsSkippedValues(t *testing.T) {
 		"ratio":    math.NaN(),
 		"cleared":  nil,
 	}}}
-	body, skips := agentTOMLWithSkips(entry)
+	body, skips := agentTOMLWithSkips(entry, emit.DiscardNotes)
 	if !strings.Contains(body, "shell_tool = false") {
 		t.Errorf("shell_tool lost: %s", body)
 	}
@@ -179,7 +179,7 @@ func TestAgentTOML_FullyWrittenValuesAreNotReported(t *testing.T) {
 		"empty":    map[string]any{},
 		"cleared":  map[string]any{"gone": nil},
 	}}}
-	body, skips := agentTOMLWithSkips(entry)
+	body, skips := agentTOMLWithSkips(entry, emit.DiscardNotes)
 	if len(skips) != 0 {
 		t.Errorf("skips = %v, want none", skips)
 	}
@@ -196,7 +196,7 @@ func TestAgentTOML_SkipPathsUseRawKeys(t *testing.T) {
 		"features": map[string]any{"my key": math.NaN()},
 		"skills":   map[string]any{"config": []any{map[string]any{"path": "a", "bad": math.Inf(1)}}, "my sub": map[string]any{"x": math.NaN()}},
 	}}}
-	_, skips := agentTOMLWithSkips(entry)
+	_, skips := agentTOMLWithSkips(entry, emit.DiscardNotes)
 	if got := strings.Join(skips, ","); got != "features.my key,skills.my sub.x,skills.config.bad" {
 		t.Errorf("skips = %q", got)
 	}
@@ -206,7 +206,7 @@ func TestAgentTOML_DatetimesAreReported(t *testing.T) {
 	entry := spec.Entry{Kind: spec.KindAgent, Name: "limited", Meta: map[string]any{"x-codex": map[string]any{
 		"features": map[string]any{"shell_tool": false, "since": time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)},
 	}}}
-	body, skips := agentTOMLWithSkips(entry)
+	body, skips := agentTOMLWithSkips(entry, emit.DiscardNotes)
 	if !strings.Contains(body, "shell_tool = false") || strings.Contains(body, "since") {
 		t.Errorf("unexpected body: %s", body)
 	}
@@ -222,7 +222,7 @@ func TestAgentTOML_BadLeafInNestedMapDropsOnlyThatLeaf(t *testing.T) {
 			"extra": map[string]any{"p": map[string]any{"q": 1, "r": math.NaN()}},
 		}}},
 	}}}
-	body, skips := agentTOMLWithSkips(entry)
+	body, skips := agentTOMLWithSkips(entry, emit.DiscardNotes)
 	if !strings.Contains(body, "extra = { p = { q = 1 } }") {
 		t.Errorf("sibling leaf q lost: %s", body)
 	}

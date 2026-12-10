@@ -207,7 +207,7 @@ func (notes *Notes) noteDroppedSkillFields(sess *Session, target string, skills 
 		if fields.AdditionalFields != nil {
 			additional = fields.AdditionalFields(skill)
 		}
-		for field, value := range ResolveMeta(skill.Meta, target) {
+		for field, value := range notes.ResolveMeta(skill.Meta, target) {
 			if field == "allowed-tools" && fields.AllowedTools != nil {
 				if _, skipped := fields.AllowedTools(skill); len(skipped) > 0 {
 					notes.Project(fmt.Sprintf("%s: skill %s: allowed-tools skips %s because no equivalent pre-approval is known; use x-%s.allowed-tools for native names", target, skill.Name, strings.Join(skipped, ", "), target))

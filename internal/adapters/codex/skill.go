@@ -47,15 +47,18 @@ func skillSidecarsWithSession(sess *emit.Session, s spec.Entry) (map[string]stri
 
 // skillMarkdown renders SKILL.md through the shared renderer, excluding
 // the keys routed to agents/openai.yaml so nothing is emitted twice.
-func skillMarkdown(s spec.Entry, collectors ...*emit.Notes) string {
-	return emit.FirstNotes(collectors).SkillMarkdown(s, target, emit.OpenAIYAMLKeys...)
+func skillMarkdown(s spec.Entry, notes *emit.Notes) string {
+	return notes.SkillMarkdown(s, target, emit.OpenAIYAMLKeys...)
 }
 
 func (Adapter) SkillMarkdown(skill spec.Entry) string {
-	return skillMarkdown(skill)
+	return skillMarkdown(skill, emit.DiscardNotes)
 }
 
 func (Adapter) SkillMarkdownInto(notes *emit.Notes, skill spec.Entry) string {
+	if notes == nil {
+		notes = emit.DiscardNotes
+	}
 	return skillMarkdown(skill, notes)
 }
 

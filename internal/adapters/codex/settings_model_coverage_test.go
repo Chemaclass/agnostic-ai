@@ -36,9 +36,7 @@ func TestEmit_SettingsModelCoverageFollowsOverrides(t *testing.T) {
 			}
 			cfg := &config.Config{OnUnsupported: "error", Outputs: map[string]config.Output{target: {Config: &config.CodexConfig{Model: tc.model}}}}
 			b := spec.NewBundle([]spec.Entry{{Kind: spec.KindSettings, Name: "shared", Path: ".agnostic-ai/settings/shared.yaml", Meta: map[string]any{"model": "sonnet"}}})
-			emit.ResetCoverageNotes()
-			t.Cleanup(emit.ResetCoverageNotes)
-			sess := emit.NewSession()
+			sess := emit.NewSession(emit.DiscardNotes)
 			if tc.dryRun {
 				sess.StartCapture()
 			}
@@ -63,7 +61,7 @@ func TestEmit_SettingsModelCoverageFollowsOverrides(t *testing.T) {
 				t.Errorf("missing overlay model: %s", body)
 			}
 			b.Agents = []spec.Entry{{Kind: spec.KindAgent, Name: "reviewer", Path: ".agnostic-ai/agents/reviewer.md", Meta: map[string]any{"model": "sonnet"}}}
-			err = New().Emit(emit.NewSession(), b, cfg, tc.dryRun)
+			err = New().Emit(emit.NewSession(emit.DiscardNotes), b, cfg, tc.dryRun)
 			if err == nil || !strings.Contains(err.Error(), "reviewer.md") {
 				t.Errorf("agent model must remain rejected, got %v", err)
 			}

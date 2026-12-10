@@ -44,8 +44,7 @@ func isProfileKey(key string) bool { return key == "profile" || key == "profiles
 // noteIgnoredConfigFields names each `outputs.codex.config` field that
 // maps to a key Codex ignores in a project config.toml. The renderer
 // never writes those fields.
-func noteIgnoredConfigFields(cfg *config.CodexConfig, collectors ...*emit.Notes) {
-	notes := emit.FirstNotes(collectors)
+func noteIgnoredConfigFields(cfg *config.CodexConfig, notes *emit.Notes) {
 	if cfg == nil {
 		return
 	}
@@ -68,8 +67,7 @@ func noteIgnoredConfigFields(cfg *config.CodexConfig, collectors ...*emit.Notes)
 // A line filter keeps comments and layout. When its result does not
 // decode to doc minus the dropped keys, the filtered table is encoded
 // instead, which is correct but loses comments.
-func dropIgnoredOverlayKeys(body string, doc map[string]any, collectors ...*emit.Notes) (string, []string, error) {
-	notes := emit.FirstNotes(collectors)
+func dropIgnoredOverlayKeys(body string, doc map[string]any, notes *emit.Notes) (string, []string, error) {
 	var dropped []string
 	for _, key := range projectIgnoredKeys {
 		if _, ok := doc[key]; ok {
@@ -103,8 +101,7 @@ func dropIgnoredOverlayKeys(body string, doc map[string]any, collectors ...*emit
 	return filtered, dropped, nil
 }
 
-func noteIgnoredOverlayKeys(dropped []string, collectors ...*emit.Notes) {
-	notes := emit.FirstNotes(collectors)
+func noteIgnoredOverlayKeys(dropped []string, notes *emit.Notes) {
 	var user, profile []string
 	for _, key := range dropped {
 		if isProfileKey(key) {

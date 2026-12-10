@@ -45,7 +45,7 @@ func (Adapter) TranslatePermissionContext(list, rule string, _ spec.Entry, setti
 	}
 	view := *cfg
 	view.OnUnsupported = emit.OnUnsupportedSilent
-	policies, _, err := resolveExecPolicies(settings, &view)
+	policies, _, err := resolveExecPoliciesWithSession(nil, settings, &view, emit.DiscardNotes)
 	if err != nil {
 		return emit.CapabilityTranslation{}
 	}
