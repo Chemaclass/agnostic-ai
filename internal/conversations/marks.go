@@ -345,7 +345,14 @@ func (s *Scanner) applyMarks(results []sourceResult, startedAt time.Time, scanFi
 	now := s.Now()
 	file := marksFile{Marks: map[string]markEntry{}}
 	changed := false
-	if s.MarksPath != "" {
+	switch {
+	case s.MarksPath != "" && s.ReadOnly:
+		read, _, readErr := readMarks(s.MarksPath, startedAt)
+		if readErr == nil {
+			file = read
+		}
+		err = readErr
+	case s.MarksPath != "":
 		// The read, the changes below and the write are one step for
 		// every server that shares the file.
 		release, lockErr := lockMarks(s.MarksPath)
@@ -420,7 +427,7 @@ func (s *Scanner) applyMarks(results []sourceResult, startedAt time.Time, scanFi
 		}
 		results[r].conversations = listed
 	}
-	if err == nil && changed {
+	if err == nil && changed && !s.ReadOnly {
 		err = writeMarks(s.MarksPath, file)
 	}
 	return needsYou, err

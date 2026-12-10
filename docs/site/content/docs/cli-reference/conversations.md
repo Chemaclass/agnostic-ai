@@ -37,9 +37,13 @@ claude   3.7K  shop              Fix the parser
 total   13.4K
 ```
 
-The table fits 80 columns: it shows the last name of the folder and shortens a long title. `--json` prints one object with `tokensSince`, `tokensTodayTotal` and `sessions`. Each session has `tool`, `id`, `title`, `folder` and `tokensToday`, with the field names of the [Conversations API](@/docs/cli-reference/conversations-api.md#get-api-views-conversations). With no session today, `sessions` is an empty list and the command exits 0.
+A line holds at most 80 characters: the table shows the last name of the folder and shortens a long title. Wide characters, such as Japanese, take two columns each in a terminal, so such a line can be wider. `--json` prints one object with `tokensSince`, `tokensTodayTotal`, `sessions`, `tools` and, when the marks file could not be read, `marksNote`. Each session has `tool`, `id`, `title`, `folder` and `tokensToday`, with the field names of the [Conversations API](@/docs/cli-reference/conversations-api.md#get-api-views-conversations). With no session today, `sessions` is an empty list and the command exits 0.
 
-The command keeps no read position between runs, so each run reads today's files in full. Run it again to see newer counts.
+A Codex subagent thread listed as its own row counts in its row and in its parent's row, but once in the total, so the rows can add up to more than the total. A hidden session is left out, as on the Conversations page.
+
+When a store could not be read, such as the Codex thread index without the `sqlite3` command, the command still exits 0. It names the store on standard error, and `tools` has that store's `note` and `needs`, so a script can tell a total that leaves a store out.
+
+The command reads the marks file for hidden sessions and chosen names, and writes no file. It keeps no read position between runs, so each run reads today's files in full. Run it again to see newer counts.
 
 ## conversations start
 

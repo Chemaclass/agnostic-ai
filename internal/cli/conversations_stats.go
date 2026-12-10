@@ -1,13 +1,14 @@
 package cli
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"math"
+	"os"
 	"path/filepath"
-	"slices"
+	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -39,6 +40,11 @@ type conversationsStats struct {
 	TokensSince      string                    `json:"tokensSince"`
 	TokensTodayTotal conversations.TokenCounts `json:"tokensTodayTotal"`
 	Sessions         []conversationsStatsRow   `json:"sessions"`
+	// Tools are the Claude Code and Codex stores as the list API reports
+	// them; one with needs, or not found though it exists, was not read.
+	Tools     []conversations.Source `json:"tools"`
+	MarksNote string                 `json:"marksNote,omitempty"`
+	unread    []conversations.Source
 }
 
 type conversationsStatsRow struct {
@@ -50,24 +56,50 @@ type conversationsStatsRow struct {
 }
 
 // runConversationsStats scans once and counts the tokens as the list API
-// does. It keeps no read position, so it reads today's files in full.
+// does. It keeps no read position, so it reads today's files in full,
+// and it reads the marks without writing them.
 func runConversationsStats(ctx context.Context, env runEnv, scanner *conversations.Scanner, asJSON bool) error {
+	scanner.ReadOnly = true
 	view := scanner.Scan(ctx, conversations.ScanOptions{})
 	scanner.FillTokens(&view)
-	stats := conversationsStatsOf(view, scanner.Now())
+	stats := conversationsStatsOf(view, scanner.Now(), scanner.Stores)
+	for _, source := range stats.unread {
+		note := strings.TrimSuffix(source.Note, ".")
+		if note == "" {
+			note = "its store could not be read"
+		}
+		_, _ = fmt.Fprintf(env.Err, "%s was not read: %s. Its tokens are not in the total.\n", source.Label, note)
+	}
+	if stats.MarksNote != "" {
+		_, _ = fmt.Fprintf(env.Err, "%s. Hidden sessions are counted.\n", strings.TrimSuffix(stats.MarksNote, "."))
+	}
 	if asJSON {
 		return writeEscapedJSON(env.Out, stats)
 	}
 	return writeConversationsStatsTable(env, stats)
 }
 
-func conversationsStatsOf(view conversations.View, now time.Time) conversationsStats {
-	stats := conversationsStats{TokensSince: view.TokensSince, Sessions: []conversationsStatsRow{}}
+func conversationsStatsOf(view conversations.View, now time.Time, stores conversations.Stores) conversationsStats {
+	stats := conversationsStats{
+		TokensSince: view.TokensSince, Sessions: []conversationsStatsRow{},
+		Tools: []conversations.Source{}, MarksNote: view.MarksNote,
+	}
 	if stats.TokensSince == "" {
 		stats.TokensSince = time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).Format(time.RFC3339)
 	}
 	if view.TokensTodayTotal != nil {
 		stats.TokensTodayTotal = *view.TokensTodayTotal
+	}
+	storeDirs := map[conversations.Tool]string{conversations.ToolClaude: stores.ClaudeDir, conversations.ToolCodex: stores.CodexDir}
+	for _, source := range view.Tools {
+		dir, counts := storeDirs[source.Tool]
+		if !counts {
+			continue
+		}
+		stats.Tools = append(stats.Tools, source)
+		if source.Needs != "" || !source.Found && pathExists(dir) {
+			stats.unread = append(stats.unread, source)
+		}
 	}
 	for _, row := range view.Conversations {
 		if row.TokensToday == nil {
@@ -77,27 +109,40 @@ func conversationsStatsOf(view conversations.View, now time.Time) conversationsS
 			Tool: row.Tool, ID: row.ID, Title: row.Title, Folder: row.Folder, TokensToday: *row.TokensToday,
 		})
 	}
-	slices.SortFunc(stats.Sessions, func(a, b conversationsStatsRow) int {
-		return cmp.Or(
-			cmp.Compare(tokenSum(b.TokensToday), tokenSum(a.TokensToday)),
-			cmp.Compare(a.ID, b.ID),
-			cmp.Compare(a.Tool, b.Tool),
-		)
+	sessions := stats.Sessions
+	sort.Slice(sessions, func(i, j int) bool {
+		a, b := sessions[i], sessions[j]
+		if sumA, sumB := tokenSum(a.TokensToday), tokenSum(b.TokensToday); sumA != sumB {
+			return sumA > sumB
+		}
+		if a.ID != b.ID {
+			return a.ID < b.ID
+		}
+		return a.Tool < b.Tool
 	})
 	return stats
+}
+
+func pathExists(path string) bool {
+	_, err := os.Stat(path)
+	return path != "" && err == nil
 }
 
 func tokenSum(c conversations.TokenCounts) int64 {
 	return c.Input + c.CacheRead + c.CacheWrite + c.Output
 }
 
-// The table fits 80 columns: tool, tokens and folder take 33.
+// The table fits 80 characters: tool, tokens and folder take 33.
 const (
 	statsFolderWidth = 16
 	statsTitleWidth  = 80 - 6 - 1 - 6 - 2 - statsFolderWidth - 2
 )
 
 func writeConversationsStatsTable(env runEnv, stats conversationsStats) error {
+	if len(stats.Sessions) == 0 && len(stats.unread) > 0 {
+		_, err := fmt.Fprintf(env.Out, "No session in the stores read used tokens since %s.\n", stats.TokensSince)
+		return err
+	}
 	if len(stats.Sessions) == 0 {
 		_, err := fmt.Fprintf(env.Out, "No Claude Code or Codex session used tokens since %s.\n", stats.TokensSince)
 		return err
