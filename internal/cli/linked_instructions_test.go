@@ -186,12 +186,12 @@ func TestInstructionsReaders_RefuseAFileLinkedOutOfTheProject(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if _, err := renderEntryPointFiles(cfg, spec.Bundle{}, cfg.Targets, body); file != adapters.AgnosticEntryPointPath {
+			if _, err := renderEntryPointFiles(cfg, spec.Bundle{}, cfg.Targets, body, adapters.DiscardNotes); file != adapters.AgnosticEntryPointPath {
 				assertInstructionsRefused(t, err, root, file, secret)
 			}
 			_, err = collectEntryPointDrift(cfg, spec.Bundle{}, cfg.Targets)
 			assertInstructionsRefused(t, err, root, file, secret)
-			if files := overviewEntryPoints(cfg, spec.Bundle{}); len(files) != 0 {
+			if files := overviewEntryPoints(cfg, spec.Bundle{}, adapters.DiscardNotes); len(files) != 0 {
 				t.Errorf("the overview rendered %d entry points from the link", len(files))
 			}
 			if held, err := heldInstructions(""); file != adapters.AgnosticEntryPointPath && (err == nil || held != "") {

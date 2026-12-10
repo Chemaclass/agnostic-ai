@@ -108,7 +108,7 @@ func TestExplainCapabilities_SettingsNativeOverridesMatchEmission(t *testing.T) 
 			if err != nil {
 				t.Fatal(err)
 			}
-			files, err := captureEmit(adapter, spec.Bundle{Settings: []spec.Entry{entry}}, cfg)
+			files, err := captureEmit(adapter, spec.Bundle{Settings: []spec.Entry{entry}}, cfg, adapters.DiscardNotes)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -135,7 +135,7 @@ func TestExplainCapabilities_KiloAgentNativePermissionWins(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err := captureEmit(adapter, spec.Bundle{Agents: []spec.Entry{entry}}, &config.Config{Targets: []string{"kilo"}, OnUnsupported: "silent"})
+	files, err := captureEmit(adapter, spec.Bundle{Agents: []spec.Entry{entry}}, &config.Config{Targets: []string{"kilo"}, OnUnsupported: "silent"}, adapters.DiscardNotes)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func TestExplainCapabilities_AugmentNativeRulePrecedesPortableAllow(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err := captureEmit(adapter, spec.Bundle{Settings: []spec.Entry{entry}}, cfg)
+	files, err := captureEmit(adapter, spec.Bundle{Settings: []spec.Entry{entry}}, cfg, adapters.DiscardNotes)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +218,7 @@ func TestExplainCapabilities_CodexNativeToolMapMatchesEmission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err := captureEmit(adapter, spec.Bundle{Agents: []spec.Entry{entry}}, &config.Config{Targets: []string{"codex"}, OnUnsupported: "silent"})
+	files, err := captureEmit(adapter, spec.Bundle{Agents: []spec.Entry{entry}}, &config.Config{Targets: []string{"codex"}, OnUnsupported: "silent"}, adapters.DiscardNotes)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -248,7 +248,7 @@ func TestExplainCapabilities_CodexDroppedExactAllowHasNoNativePrefix(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err := captureEmit(adapter, spec.Bundle{Settings: []spec.Entry{entry}}, cfg)
+	files, err := captureEmit(adapter, spec.Bundle{Settings: []spec.Entry{entry}}, cfg, adapters.DiscardNotes)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -338,7 +338,7 @@ func TestExplainCapabilities_PermissionAgentRowsMatchSyncedKeys(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			files, err := captureEmit(adapter, spec.Bundle{Agents: []spec.Entry{entry}}, cfg)
+			files, err := captureEmit(adapter, spec.Bundle{Agents: []spec.Entry{entry}}, cfg, adapters.DiscardNotes)
 			if err != nil {
 				t.Fatal(err)
 			}

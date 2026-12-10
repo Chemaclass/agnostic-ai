@@ -66,7 +66,7 @@ func TestImportedMCPBaselines_KeepsTheBackupWhenOnlyTheLosingRenderMatches(t *te
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
-	renders := newTargetRenders(cfg, b)
+	renders := newTargetRenders(cfg, b, adapters.DiscardNotes)
 	loser := mcpRenderOf(t, renders, cfg, "claude", ".mcp.json")
 	if winner := mcpRenderOf(t, renders, cfg, "codebuddy", ".mcp.json"); winner == loser {
 		t.Fatalf("both targets render the same file, so the test proves nothing:\n%s", winner)

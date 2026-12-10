@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -183,19 +184,18 @@ func TestOrphanGeneratedPaths_LeavesUnselectedTargetDropsOutOfTheBuffers(t *test
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "mcps", "srv.yaml"), "command: npx\nargs: [srv]\n")
 	testutil.Chdir(t, dir)
 	silence(t)
-	captureNotes(t)
 	cfg, b, err := loadProject(".")
 	if err != nil {
 		t.Fatal(err)
 	}
-	adapters.ResetCapabilityWarnings()
+	notes := adapters.NewNotes(io.Discard)
 
 	reports := []driftReport{{Target: "claude", Orphaned: []string{".claude/agents/kept.md"}}}
-	if _, _, err := orphanGeneratedPaths(cfg, newTargetRenders(cfg, b), reports); err != nil {
+	if _, _, err := orphanGeneratedPaths(cfg, newTargetRenders(cfg, b, notes), reports); err != nil {
 		t.Fatal(err)
 	}
 
-	if got := adapters.PendingCapabilityWarnings(); len(got) != 0 {
+	if got := notes.PendingCapabilityWarnings(); len(got) != 0 {
 		t.Errorf("buffered warnings after orphan capture = %+v, want none from unselected aider", got)
 	}
 }

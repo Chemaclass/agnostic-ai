@@ -358,7 +358,7 @@ func captureVerifyFiles(cfg *config.Config, b spec.Bundle, target string, adapte
 		return nil, err
 	}
 	entryPointTargets := configuredEntryPointConsumers(cfg, []string{target})
-	entryPoints, err := renderEntryPointFiles(cfg, b, entryPointTargets, header.Strip(string(agnosticBody)))
+	entryPoints, err := renderEntryPointFiles(cfg, b, entryPointTargets, header.Strip(string(agnosticBody)), adapters.DiscardNotes)
 	if err != nil {
 		return nil, err
 	}

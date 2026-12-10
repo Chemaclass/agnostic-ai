@@ -473,7 +473,7 @@ func reportDoctorDrift(cmd *cobra.Command, opts doctorOptions, cfg *config.Confi
 	removedCopies := 0
 	var err error
 	if opts.fix {
-		if removedCopies, err = removeNestedClaudeCopies(copies, opts.backup); err != nil {
+		if removedCopies, err = removeNestedClaudeCopies(copies, opts.backup, outputFor(cmd).Notes); err != nil {
 			return doctorDrift{}, err
 		}
 	}

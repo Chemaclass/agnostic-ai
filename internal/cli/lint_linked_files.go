@@ -45,7 +45,7 @@ func lintLinkedFiles(cfg *config.Config, targets []string, b spec.Bundle) []lint
 	// The instructions files sync renders inline their `@path` lines for
 	// readers that cannot follow them, through sync's own reader.
 	if data, err := adapters.ReadInstructionsFile(".", adapters.AgnosticEntryPointPath); err == nil {
-		_, err = renderEntryPointFiles(cfg, b, targets, header.Strip(string(data)))
+		_, err = renderEntryPointFiles(cfg, b, targets, header.Strip(string(data)), adapters.DiscardNotes)
 		add(err)
 	}
 	builtin := adapters.Names()

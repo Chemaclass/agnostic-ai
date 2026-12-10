@@ -181,7 +181,7 @@ func projectSessionLoads(cfg *config.Config, support kindSupport, b spec.Bundle)
 	if err != nil {
 		return nil, err
 	}
-	files, err := renderEntryPointFiles(cfg, b, cfg.Targets, body)
+	files, err := renderEntryPointFiles(cfg, b, cfg.Targets, body, adapters.DiscardNotes)
 	if err != nil {
 		return nil, err
 	}

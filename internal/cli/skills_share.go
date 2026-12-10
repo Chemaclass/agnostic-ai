@@ -255,12 +255,11 @@ func folderFingerprint(files map[string]string) string {
 // returned even with an error, and is nil under dryRun, so a sync that
 // fails later can put the links back once the trees written in their
 // place are rolled back.
-func (st *sharedSkillsState) reconcile(prior []string, previous syncStateFile, dryRun bool, collectors ...*adapters.Notes) (*adapters.Session, error) {
+func (st *sharedSkillsState) reconcile(prior []string, previous syncStateFile, dryRun bool, notes *adapters.Notes) (*adapters.Session, error) {
 	if dryRun {
 		return nil, nil
 	}
-	sess := newProjectSession(collectors...)
-	sess.SetProjectFileAccess(st.files)
+	sess := newProjectSessionWithAccess(st.files, notes)
 	sess.SetProjectRoot(".")
 	sess.StartTransaction()
 	keep := map[string]string{}

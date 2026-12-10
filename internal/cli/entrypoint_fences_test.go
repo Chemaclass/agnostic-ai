@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -12,6 +14,67 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
+func TestRenderProjections_KeepOutputAndOwnTheirNotes(t *testing.T) {
+	testutil.TempCwd(t)
+	legacy := adapters.DefaultNotes()
+	before := legacy.PendingCoverageNotesCount() + legacy.PendingCapabilityWarningsCount()
+	var warnings bytes.Buffer
+	notes := adapters.NewNotes(&warnings)
+	copilot, err := adapters.Resolve("copilot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hook := spec.NewBundle([]spec.Entry{{
+		Kind: spec.KindHook, Name: "guard", Path: "hooks/guard.yaml",
+		Meta: map[string]any{"event": "preToolUse", "matcher": "Bash", "command": "echo ordinary"},
+	}})
+	cfg := &config.Config{}
+	withNotes, err := captureEmit(copilot, hook, cfg, notes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	discarded, err := captureEmit(copilot, hook, cfg, adapters.DiscardNotes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(discarded, withNotes) {
+		t.Errorf("discard changed captured hook output: got %+v, want %+v", discarded, withNotes)
+	}
+	if len(withNotes) != 1 || withNotes[0].Path != ".github/hooks/agnostic-ai.json" || !strings.Contains(withNotes[0].Content, "echo ordinary") {
+		t.Errorf("unexpected captured hook output: %+v", withNotes)
+	}
+	body := "# Team rules\n\n" + adapters.LocalStartMarker + "\n\nRun the unit tests.\n"
+	targets := []string{"codex"}
+	withNotesEntry, err := renderEntryPointFiles(cfg, spec.Bundle{}, targets, body, notes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	discardedEntry, err := renderEntryPointFiles(cfg, spec.Bundle{}, targets, body, adapters.DiscardNotes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(discardedEntry, withNotesEntry) {
+		t.Errorf("discard changed captured entry point: got %+v, want %+v", discardedEntry, withNotesEntry)
+	}
+	if len(withNotesEntry) != 1 || withNotesEntry[0].Path != "AGENTS.md" || !strings.Contains(withNotesEntry[0].Content, "Run the unit tests.") {
+		t.Errorf("unexpected captured entry point: %+v", withNotesEntry)
+	}
+	notes.FlushCoverageNotes()
+	for _, want := range []string{"matcher", "has no end marker"} {
+		if !strings.Contains(warnings.String(), want) {
+			t.Errorf("control render omitted %q: %s", want, &warnings)
+		}
+	}
+	if after := legacy.PendingCoverageNotesCount() + legacy.PendingCapabilityWarningsCount(); after != before {
+		t.Errorf("render projections moved shared warnings from %d to %d", before, after)
+	}
+	for _, path := range []string{".github/hooks/agnostic-ai.json", "AGENTS.md"} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("render projection wrote %s: %v", path, err)
+		}
+	}
+}
+
 // A fenced AGNOSTIC_AI.md body distributes each block only to the
 // entry-point files whose readers are named in that fence. The shared
 // line outside any fence lands in every file.
@@ -19,7 +82,7 @@ func TestRenderEntryPointFiles_FencesPerPath(t *testing.T) {
 	body := "Shared line.\n\n::target claude\nClaude-only line.\n::end\n\n::target gemini\nGemini-only line.\n::end\n\n::target codex\nCodex-only line.\n::end\n"
 	cfg := &config.Config{Targets: []string{"claude", "gemini", "codex"}}
 
-	files, err := renderEntryPointFiles(cfg, spec.Bundle{}, cfg.Targets, body)
+	files, err := renderEntryPointFiles(cfg, spec.Bundle{}, cfg.Targets, body, adapters.DiscardNotes)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -55,11 +118,11 @@ func TestRenderEntryPointFiles_FencesPerPath(t *testing.T) {
 func TestRenderEntryPointFiles_DroppedLeadingFenceMatchesUnfencedBody(t *testing.T) {
 	cfg := &config.Config{Targets: []string{"claude"}}
 
-	fenced, err := renderEntryPointFiles(cfg, spec.Bundle{}, cfg.Targets, "::target gemini\nGemini-only.\n::end\n\nShared.\n")
+	fenced, err := renderEntryPointFiles(cfg, spec.Bundle{}, cfg.Targets, "::target gemini\nGemini-only.\n::end\n\nShared.\n", adapters.DiscardNotes)
 	if err != nil {
 		t.Fatal(err)
 	}
-	plain, err := renderEntryPointFiles(cfg, spec.Bundle{}, cfg.Targets, "Shared.\n")
+	plain, err := renderEntryPointFiles(cfg, spec.Bundle{}, cfg.Targets, "Shared.\n", adapters.DiscardNotes)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +138,7 @@ func TestRenderEntryPointFiles_SharedPathTakesAnyConsumerFence(t *testing.T) {
 	cfg := &config.Config{Targets: []string{"codex", "cline"}}
 	body := "Shared.\n\n::target cline\nCline paragraph.\n::end\n"
 
-	files, err := renderEntryPointFiles(cfg, spec.Bundle{}, cfg.Targets, body)
+	files, err := renderEntryPointFiles(cfg, spec.Bundle{}, cfg.Targets, body, adapters.DiscardNotes)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -96,7 +159,7 @@ func TestRenderEntryPointFiles_FencedBodyPrecedesRulesAppendix(t *testing.T) {
 		{Kind: spec.KindRule, Name: "r1", Body: "Always-on rule body."},
 	})
 
-	files, err := renderEntryPointFiles(cfg, b, cfg.Targets, body)
+	files, err := renderEntryPointFiles(cfg, b, cfg.Targets, body, adapters.DiscardNotes)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

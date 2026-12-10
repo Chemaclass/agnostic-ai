@@ -250,7 +250,7 @@ func computeGraphEdges(b spec.Bundle, cfg *config.Config, f graphFilter) ([]grap
 				continue
 			}
 			single := singleEntryBundle(e).WithSharedOnlyKindsFrom(b)
-			captured, err := captureEmit(adapter, single, cfg)
+			captured, err := captureEmit(adapter, single, cfg, adapters.DiscardNotes)
 			if err != nil {
 				if len(cfg.Targets) == 0 {
 					edges = slices.DeleteFunc(edges, func(e graphEdge) bool { return e.Target == t })

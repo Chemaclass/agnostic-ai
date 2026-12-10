@@ -31,7 +31,7 @@ func TestOverview_ModelAndEffortMatchWhatSyncWrites(t *testing.T) {
 	}
 	for _, target := range []string{"claude", "codex"} {
 		adapter, _ := adapters.Get(target)
-		files, err := captureEmit(adapter, b, cfg)
+		files, err := captureEmit(adapter, b, cfg, adapters.DiscardNotes)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -90,7 +90,7 @@ func TestOverview_CodexSkipsALaterClaudeModelAsSyncDoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	adapter, _ := adapters.Get("codex")
-	files, err := captureEmit(adapter, b, cfg)
+	files, err := captureEmit(adapter, b, cfg, adapters.DiscardNotes)
 	if err != nil {
 		t.Fatal(err)
 	}

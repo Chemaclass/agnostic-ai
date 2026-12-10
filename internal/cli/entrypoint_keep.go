@@ -33,7 +33,7 @@ func keepHandWrittenInstructions(cfg *config.Config, b spec.Bundle, targets, led
 func keepHandWrittenInstructionsWithAccess(cfg *config.Config, b spec.Bundle, targets, ledgered []string, backup, keepEdits bool, files projectfs.Access, builtins *builtinLayerResolver) error {
 	var sess *adapters.Session
 	if files.Git != nil {
-		sess = newProjectSessionWithAccess(files)
+		sess = newProjectSessionWithAccess(files, adapters.DiscardNotes)
 	}
 	captured := ""
 	if data, err := sess.ReadInstructionsFile(".", adapters.AgnosticEntryPointPath); err == nil {

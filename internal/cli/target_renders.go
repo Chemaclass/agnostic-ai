@@ -35,11 +35,7 @@ type targetRender struct {
 	quiet bool
 }
 
-func newTargetRenders(cfg *config.Config, b spec.Bundle, collectors ...*adapters.Notes) *targetRenders {
-	var notes *adapters.Notes
-	if len(collectors) > 0 {
-		notes = collectors[0]
-	}
+func newTargetRenders(cfg *config.Config, b spec.Bundle, notes *adapters.Notes) *targetRenders {
 	return newTargetRendersWithAccess(cfg, b, notes, projectfs.Access{})
 }
 

@@ -173,7 +173,7 @@ verify:
 		// codex-only bytes need a config with codex alone.
 		readers := *cfg
 		readers.Targets = targets
-		entryPoints, renderErr := renderEntryPointFiles(&readers, bundle, targets, header.Strip(string(agnosticBody)))
+		entryPoints, renderErr := renderEntryPointFiles(&readers, bundle, targets, header.Strip(string(agnosticBody)), adapters.DiscardNotes)
 		if renderErr != nil {
 			t.Fatal(renderErr)
 		}

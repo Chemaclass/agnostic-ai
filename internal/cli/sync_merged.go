@@ -48,14 +48,14 @@ func (projectLedger) OutputSum(path string) string {
 	return priorStateFile().OutputSums[path]
 }
 
-func newProjectSession(notes ...*adapters.Notes) *adapters.Session {
-	sess := adapters.NewSession(notes...)
+func newProjectSession(notes *adapters.Notes) *adapters.Session {
+	sess := adapters.NewSession(notes)
 	sess.SetPriorLedger(projectLedger{})
 	return sess
 }
 
-func newProjectSessionWithAccess(files projectfs.Access, notes ...*adapters.Notes) *adapters.Session {
-	sess := newProjectSession(notes...)
+func newProjectSessionWithAccess(files projectfs.Access, notes *adapters.Notes) *adapters.Session {
+	sess := newProjectSession(notes)
 	sess.SetProjectFileAccess(files)
 	return sess
 }
@@ -451,7 +451,7 @@ func previewMergedFate(sess *adapters.Session, state syncStateFile, path string,
 }
 
 func mergedPreviewSession(unmanaged []string) *adapters.Session {
-	sess := newProjectSession()
+	sess := newProjectPredictingSession()
 	sess.SetProjectRoot(".")
 	sess.SetUnmanaged(unmanaged)
 	return sess

@@ -41,7 +41,7 @@ import (
 // overrides diverge), which would otherwise cause silent last-writer-wins
 // and perpetual drift in `sync --check`.
 func detectCollisions(cfg *config.Config, b spec.Bundle, targets []string) (winners map[string]string, err error) {
-	renders := newTargetRenders(cfg, b)
+	renders := newTargetRenders(cfg, b, adapters.DiscardNotes)
 	found, err := findRenderedCollisions(renders, cfg, targets, ".", readStateFile(".").Backups)
 	if err == nil {
 		found.notePlannedReaders(renders, cfg, targets)

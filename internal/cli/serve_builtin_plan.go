@@ -335,7 +335,7 @@ func (p *builtinPlanner) recordWriters(target string, writes []adapters.WrittenF
 	if target != entryPointReportTarget || len(writes) == 0 {
 		return nil
 	}
-	files, err := renderEntryPointFiles(p.cfg, p.bundle, p.cfg.Targets, "")
+	files, err := renderEntryPointFiles(p.cfg, p.bundle, p.cfg.Targets, "", adapters.DiscardNotes)
 	if err != nil {
 		return err
 	}
@@ -423,7 +423,7 @@ func (p *builtinPlanner) planIgnores() error {
 	if err != nil {
 		return err
 	}
-	block, personal, err := splitManagedBlock(".", cfg, newTargetRenders(cfg, p.bundle), team, prev, cfg.Targets, p.outputs, ledgerMissing("."))
+	block, personal, err := splitManagedBlock(".", cfg, newTargetRenders(cfg, p.bundle, adapters.DiscardNotes), team, prev, cfg.Targets, p.outputs, ledgerMissing("."))
 	if err != nil {
 		return err
 	}
