@@ -308,30 +308,40 @@ func TestRunConformance_FailsOnUndeclaredTextEvidence(t *testing.T) {
 	)
 }
 
-// entryPointFakeAdapter always writes an entry point, even for an empty
-// bundle.
-type entryPointFakeAdapter struct{ fakeAdapter }
+// alwaysWritesFakeAdapter writes files even for an empty bundle: each
+// key is a path, and a path ending in "/" is an empty folder.
+type alwaysWritesFakeAdapter struct {
+	fakeAdapter
+	files map[string]string
+}
 
-func (a entryPointFakeAdapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
-	if err := os.MkdirAll(".fake", 0o755); err != nil {
-		return err
-	}
-	if err := os.WriteFile(filepath.Join(".fake", "AGENTS.md"), []byte(header.With("entry", header.FormatMarkdown)), 0o644); err != nil {
-		return err
+func (a alwaysWritesFakeAdapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
+	for p, body := range a.files {
+		if err := os.MkdirAll(filepath.Dir(filepath.FromSlash(p)), 0o755); err != nil {
+			return err
+		}
+		if strings.HasSuffix(p, "/") {
+			continue
+		}
+		if err := os.WriteFile(filepath.FromSlash(p), []byte(body), 0o644); err != nil {
+			return err
+		}
 	}
 	return a.fakeAdapter.Emit(sess, b, cfg, dryRun)
 }
 
+var entryPointFakeAdapter = alwaysWritesFakeAdapter{files: map[string]string{".fake/AGENTS.md": header.With("entry", header.FormatMarkdown)}}
+
 func TestRunConformance_AcceptsTheFilesAnEmptyBundleAlwaysWrites(t *testing.T) {
 	c := fakeConformance()
-	c.Adapter = entryPointFakeAdapter{}
+	c.Adapter = entryPointFakeAdapter
 	c.EmptyBundlePaths = []string{".fake/AGENTS.md"}
 	RunConformance(t, c)
 }
 
 func TestRunConformance_FailsWhenAnEmptyBundleWritesAnUnlistedFile(t *testing.T) {
 	c := fakeConformance()
-	c.Adapter = entryPointFakeAdapter{}
+	c.Adapter = entryPointFakeAdapter
 	expectConformanceFailure(t, c,
 		"--- FAIL: TestRunConformance_FailsWhenAnEmptyBundleWritesAnUnlistedFile/EmptyBundle_WritesNothing",
 		"expected an empty directory for an empty bundle",
@@ -354,5 +364,95 @@ func TestRunConformance_ExactPathsRejectADirectory(t *testing.T) {
 	expectConformanceFailure(t, c,
 		"--- FAIL: TestRunConformance_ExactPathsRejectADirectory/CapabilityMatrixCoversEveryDeclaredKind",
 		`declared kind "rule" has no observable output`,
+	)
+}
+
+func TestRunConformance_EmptyBundlePathsCompareSortedLists(t *testing.T) {
+	entry := header.With("entry", header.FormatMarkdown)
+	c := fakeConformance()
+	c.Adapter = alwaysWritesFakeAdapter{files: map[string]string{".fake/a.md": entry, ".fake-b/a.md": entry}}
+	c.EmptyBundlePaths = []string{".fake/a.md", ".fake-b/a.md"}
+	RunConformance(t, c)
+}
+
+func TestRunConformance_FailsOnAStrayFolderBesideEmptyBundlePaths(t *testing.T) {
+	c := fakeConformance()
+	c.Adapter = alwaysWritesFakeAdapter{files: map[string]string{
+		".fake/AGENTS.md": header.With("entry", header.FormatMarkdown),
+		".stray/":         "",
+	}}
+	c.EmptyBundlePaths = []string{".fake/AGENTS.md"}
+	expectConformanceFailure(t, c,
+		"--- FAIL: TestRunConformance_FailsOnAStrayFolderBesideEmptyBundlePaths/EmptyBundle_WritesNothing",
+		"expected no folder .stray for an empty bundle",
+	)
+}
+
+func TestRunConformance_FailsOnAnEmptyFileInEmptyBundlePaths(t *testing.T) {
+	c := fakeConformance()
+	c.Adapter = alwaysWritesFakeAdapter{files: map[string]string{".fake/AGENTS.md": ""}}
+	c.EmptyBundlePaths = []string{".fake/AGENTS.md"}
+	expectConformanceFailure(t, c,
+		"--- FAIL: TestRunConformance_FailsOnAnEmptyFileInEmptyBundlePaths/EmptyBundle_WritesNothing",
+		"missing provenance header in .fake/AGENTS.md",
+	)
+}
+
+func TestRunConformance_FailsOnAnEmptyStringInExpectedText(t *testing.T) {
+	c := fakeConformance()
+	delete(c.ExpectedPaths, spec.KindRule)
+	c.ExpectedText = map[spec.Kind]FileText{spec.KindRule: {Path: ".fake/r1.md", AnyOf: []string{"absent", ""}}}
+	expectConformanceFailure(t, c,
+		"--- FAIL: TestRunConformance_FailsOnAnEmptyStringInExpectedText/CapabilityMatrixCoversEveryDeclaredKind",
+		`declared kind "rule" has an empty string in ExpectedText`,
+	)
+}
+
+func TestRunConformance_FailsOnExpectedTextWithNoText(t *testing.T) {
+	c := fakeConformance()
+	delete(c.ExpectedPaths, spec.KindRule)
+	c.ExpectedText = map[spec.Kind]FileText{spec.KindRule: {Path: ".fake/r1.md"}}
+	expectConformanceFailure(t, c,
+		"--- FAIL: TestRunConformance_FailsOnExpectedTextWithNoText/CapabilityMatrixCoversEveryDeclaredKind",
+		`declared kind "rule" has no text in ExpectedText`,
+	)
+}
+
+func TestRunConformance_FailsOnAKindWithBothTextAndUnwritten(t *testing.T) {
+	c := fakeConformance()
+	c.Adapter = fakeAdapter{skipHooks: true}
+	delete(c.ExpectedPaths, spec.KindHook)
+	c.UnwrittenKinds = []spec.Kind{spec.KindHook}
+	c.ExpectedText = map[spec.Kind]FileText{spec.KindHook: {Path: ".fake/r1.md", AnyOf: []string{"rule body"}}}
+	expectConformanceFailure(t, c,
+		"--- FAIL: TestRunConformance_FailsOnAKindWithBothTextAndUnwritten/CapabilityMatrixCoversEveryDeclaredKind",
+		`kind "hook" is in both ExpectedText and UnwrittenKinds`,
+	)
+}
+
+func TestRunConformance_FailsWhenTheTextFileIsEmpty(t *testing.T) {
+	c := fakeConformance()
+	c.Adapter = emptyFileFakeAdapter{}
+	delete(c.ExpectedPaths, spec.KindRule)
+	c.ExpectedText = map[spec.Kind]FileText{spec.KindRule: {Path: ".fake/empty.md", AnyOf: []string{"rule body"}}}
+	expectConformanceFailure(t, c,
+		"--- FAIL: TestRunConformance_FailsWhenTheTextFileIsEmpty/CapabilityMatrixCoversEveryDeclaredKind",
+		`declared kind "rule" has no observable output: none of ["rule body"] in .fake/empty.md`,
+	)
+}
+
+// duplicateKindsFakeAdapter lists rule twice.
+type duplicateKindsFakeAdapter struct{ fakeAdapter }
+
+func (duplicateKindsFakeAdapter) Capabilities() []spec.Kind {
+	return []spec.Kind{spec.KindRule, spec.KindHook, spec.KindRule}
+}
+
+func TestRunConformance_FailsOnAKindDeclaredTwice(t *testing.T) {
+	c := fakeConformance()
+	c.Adapter = duplicateKindsFakeAdapter{}
+	expectConformanceFailure(t, c,
+		"--- FAIL: TestRunConformance_FailsOnAKindDeclaredTwice/CapabilityMatrixCoversEveryDeclaredKind",
+		"Capabilities() lists [rule] more than once",
 	)
 }

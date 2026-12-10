@@ -3,8 +3,10 @@ package adaptertest
 import (
 	"cmp"
 	"io"
+	"io/fs"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -123,9 +125,7 @@ func RunConformance(t *testing.T, c Conformance) {
 		dir := testutil.TempCwd(t)
 		emitBundle(t, c.Adapter, spec.NewBundle(nil), &config.Config{})
 		if len(c.EmptyBundlePaths) > 0 {
-			if got := testutil.WalkRel(t, dir); !slices.Equal(got, slices.Sorted(slices.Values(c.EmptyBundlePaths))) {
-				t.Errorf("expected an empty bundle to write exactly %v, got %v", c.EmptyBundlePaths, got)
-			}
+			assertWritesExactly(t, dir, c.EmptyBundlePaths, c.HeaderlessSuffixes)
 			return
 		}
 		entries, err := os.ReadDir(dir)
@@ -150,6 +150,9 @@ func emitBundle(t *testing.T, a Adapter, b spec.Bundle, cfg *config.Config) *emi
 func assertDeclaredKindsEmitted(t *testing.T, c Conformance, dir string) {
 	t.Helper()
 	declared := c.Adapter.Capabilities()
+	if dups := repeatedKinds(declared); len(dups) > 0 {
+		t.Errorf("Capabilities() lists %v more than once", dups)
+	}
 	paths := testutil.WalkRel(t, dir)
 	emitted := func(m string) bool { return PathSetContains(paths, m) }
 	if c.ExactPaths {
@@ -207,6 +210,10 @@ func assertFileHoldsText(t *testing.T, k spec.Kind, dir string, text FileText) {
 		t.Errorf("declared kind %q has no text in ExpectedText", k)
 		return
 	}
+	if slices.Contains(text.AnyOf, "") {
+		t.Errorf("declared kind %q has an empty string in ExpectedText, which any file holds", k)
+		return
+	}
 	data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(text.Path)))
 	if err != nil {
 		t.Errorf("declared kind %q has no observable output: %v", k, err)
@@ -240,25 +247,84 @@ func assertProvenanceHeaders(t *testing.T, dir string, headerless []string) {
 		if strings.HasPrefix(rel, ".agnostic-ai/") {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
-		if err != nil {
-			t.Fatal(err)
+		if assertProvenance(t, dir, rel, headerless) {
+			checked++
 		}
-		if slices.ContainsFunc(headerless, func(suffix string) bool { return strings.HasSuffix(rel, suffix) }) {
-			if len(data) == 0 {
-				t.Errorf("expected non-empty output %s", rel)
-			}
-			continue
-		}
-		if !header.Has(string(data)) {
-			t.Errorf("missing provenance header in %s:\n%s", rel, HeadFor(t, data))
-			continue
-		}
-		checked++
 	}
 	if checked == 0 {
 		t.Fatalf("no header-bearing files inspected; the kit-sink bundle likely emitted nothing")
 	}
+}
+
+// assertProvenance reports whether rel carries the provenance header. A
+// file with a headerless suffix only has to be non-empty.
+func assertProvenance(t *testing.T, dir, rel string, headerless []string) bool {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.ContainsFunc(headerless, func(suffix string) bool { return strings.HasSuffix(rel, suffix) }) {
+		if len(data) == 0 {
+			t.Errorf("expected non-empty output %s", rel)
+		}
+		return false
+	}
+	if !header.Has(string(data)) {
+		t.Errorf("missing provenance header in %s:\n%s", rel, HeadFor(t, data))
+		return false
+	}
+	return true
+}
+
+func assertWritesExactly(t *testing.T, dir string, want, headerless []string) {
+	t.Helper()
+	want = slices.Sorted(slices.Values(want))
+	parents := map[string]bool{}
+	for _, p := range want {
+		for d := path.Dir(p); d != "."; d = path.Dir(d) {
+			parents[d] = true
+		}
+	}
+	var files []string
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(dir, p)
+		if err != nil || rel == "." {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
+		if !d.IsDir() {
+			files = append(files, rel)
+		} else if !parents[rel] {
+			t.Errorf("expected no folder %s for an empty bundle", rel)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(files)
+	if !slices.Equal(files, want) {
+		t.Errorf("expected an empty bundle to write exactly %v, got %v", want, files)
+	}
+	for _, rel := range want {
+		if slices.Contains(files, rel) {
+			assertProvenance(t, dir, rel, headerless)
+		}
+	}
+}
+
+func repeatedKinds(kinds []spec.Kind) []spec.Kind {
+	var dups []spec.Kind
+	for i, k := range kinds {
+		if slices.Contains(kinds[:i], k) && !slices.Contains(dups, k) {
+			dups = append(dups, k)
+		}
+	}
+	return dups
 }
 
 func probeBundle(t *testing.T, kinds []spec.Kind) spec.Bundle {
