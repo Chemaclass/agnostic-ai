@@ -29,8 +29,7 @@ import (
 // Hooks no longer render here. They land in `.codex/hooks.json` (see
 // emitHooksJSON) which natively supports per-hook `timeout` and
 // `statusMessage` metadata that the TOML schema discarded.
-func renderConfigTOML(settings, mcps []spec.Entry, cfg *config.CodexConfig, writableRoots []string, overlayBody string, overlayKeys map[string]bool, collectors ...*emit.Notes) string {
-	notes := emit.FirstNotes(collectors)
+func renderConfigTOML(settings, mcps []spec.Entry, cfg *config.CodexConfig, writableRoots []string, overlayBody string, overlayKeys map[string]bool, notes *emit.Notes) string {
 	portableModel := notes.SettingsModel(settings, target)
 	portableEffort := notes.SettingsEffortLevel(settings, target, nil)
 	effectiveCfg := &config.CodexConfig{Model: portableModel, ModelReasoningEffort: portableEffort}
@@ -181,8 +180,7 @@ const (
 
 // NoteDroppedMCPFields buffers one note per spec field that no Codex MCP
 // table carries, for the project and the user config alike.
-func NoteDroppedMCPFields(mcps []spec.Entry, collectors ...*emit.Notes) {
-	notes := emit.FirstNotes(collectors)
+func NoteDroppedMCPFields(mcps []spec.Entry, notes *emit.Notes) {
 	descriptions, roots := 0, 0
 	for _, m := range mcps {
 		if m.Name == "" {
@@ -199,8 +197,7 @@ func NoteDroppedMCPFields(mcps []spec.Entry, collectors ...*emit.Notes) {
 	notes.FieldNoOp(target, spec.KindMCP, "roots", roots, mcpRootsNoOpReason)
 }
 
-func writeMCPServers(sb *strings.Builder, mcps []spec.Entry, collectors ...*emit.Notes) {
-	notes := emit.FirstNotes(collectors)
+func writeMCPServers(sb *strings.Builder, mcps []spec.Entry, notes *emit.Notes) {
 	// Sort by name for deterministic output.
 	sorted := append([]spec.Entry(nil), mcps...)
 	slices.SortFunc(sorted, func(a, b spec.Entry) int { return strings.Compare(a.Name, b.Name) })
@@ -523,20 +520,23 @@ func writeMCPSharedFields(sb *strings.Builder, meta map[string]any) {
 // table text, subtables included, keyed by server name, the same text the
 // project config.toml carries.
 func (Adapter) UserMCPServerTables(mcps []spec.Entry, collectors ...*emit.Notes) map[string]string {
+	notes := emit.DiscardNotes
+	if len(collectors) > 0 && collectors[0] != nil {
+		notes = collectors[0]
+	}
 	out := map[string]string{}
 	for _, m := range mcps {
 		if m.Name == "" {
 			continue
 		}
 		var sb strings.Builder
-		writeMCPServerTable(&sb, m, emit.FirstNotes(collectors), false)
+		writeMCPServerTable(&sb, m, notes, false)
 		out[m.Name] = sb.String()
 	}
 	return out
 }
 
-func notePreservedMemoryRoot(sess *emit.Session, cfg *config.Config, path string, collectors ...*emit.Notes) error {
-	notes := emit.FirstNotes(collectors)
+func notePreservedMemoryRoot(sess *emit.Session, cfg *config.Config, path string, notes *emit.Notes) error {
 	if !cfg.RepoPersonalMemory() || !slices.Contains(cfg.Builtins, emit.MemoryBuiltin) {
 		return nil
 	}

@@ -409,7 +409,11 @@ func stageUserMCP(home, stage string, targets []string, have []spec.Entry, state
 				rendered[name] = r
 			}
 		case "toml":
-			tables, _ := adapters.UserMCPServerTables(target, staged.MCPs)
+			var collectors []*adapters.Notes
+			if target == "codex" {
+				collectors = []*adapters.Notes{adapters.DiscardNotes}
+			}
+			tables, _ := adapters.UserMCPServerTables(target, staged.MCPs, collectors...)
 			for name, table := range tables {
 				values, err := tomlTableValues(path, g.mcp.key, []byte(table))
 				if err != nil {

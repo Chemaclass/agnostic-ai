@@ -148,12 +148,13 @@ func (collector *Notes) RecordEnvironmentFields(target string, envs []spec.Entry
 	}
 	fields := map[string]bool{}
 	for _, e := range envs {
-		for k, v := range ResolveMeta(e.Meta, target) {
+		meta := collector.ResolveMeta(e.Meta, target)
+		for k, v := range meta {
 			if hasValue(v) {
 				fields[k] = true
 			}
 		}
-		cmds, _ := ResolveMeta(e.Meta, target)["dev-commands"].([]any)
+		cmds, _ := meta["dev-commands"].([]any)
 		for _, c := range cmds {
 			m, _ := c.(map[string]any)
 			for k, v := range m {

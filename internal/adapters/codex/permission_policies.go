@@ -120,12 +120,7 @@ func nativeExecPoliciesSource(cfg *config.Config) string {
 	return strings.Join(sources, " and ")
 }
 
-func resolveExecPolicies(settings []spec.Entry, cfg *config.Config, collectors ...*emit.Notes) ([]config.CodexExecPolicy, bool, error) {
-	return resolveExecPoliciesWithSession(nil, settings, cfg, collectors...)
-}
-
-func resolveExecPoliciesWithSession(sess *emit.Session, settings []spec.Entry, cfg *config.Config, collectors ...*emit.Notes) ([]config.CodexExecPolicy, bool, error) {
-	notes := emit.FirstNotes(collectors)
+func resolveExecPoliciesWithSession(sess *emit.Session, settings []spec.Entry, cfg *config.Config, notes *emit.Notes) ([]config.CodexExecPolicy, bool, error) {
 	policies, err := loadExecPoliciesWithSession(sess, cfg)
 	if err != nil {
 		return nil, false, err

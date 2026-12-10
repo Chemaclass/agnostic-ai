@@ -95,21 +95,16 @@ func TestCodexReasoningEffort_ReadsThroughThePerTargetMap(t *testing.T) {
 // one, and stays quiet for every agent whose effort is a plain string.
 func TestEmit_NotesIntegerEffortBudgetAsUnsupported(t *testing.T) {
 	testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
+	collector, buf := captureNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindAgent, Name: "alpha", Body: "b", Meta: map[string]any{"effort": 8000}},
 		{Kind: spec.KindAgent, Name: "beta", Body: "b", Meta: map[string]any{"effort": "high"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	note := buf.String()
 	for _, want := range []string{"`effort`", "codex", "1 agent"} {
 		if !strings.Contains(note, want) {

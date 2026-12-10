@@ -130,8 +130,8 @@ func HookTrustFindingsWithConfig(path string, body, userConfig []byte) ([]HookTr
 	return inspectHookTrust(path, body, userConfig, runtime.GOOS)
 }
 
-func NoteHookTrust(path string, body []byte, collectors ...*emit.Notes) {
-	noteHookTrust(nil, emit.FirstNotes(collectors), path, body)
+func NoteHookTrust(path string, body []byte, notes *emit.Notes) {
+	noteHookTrust(nil, notes, path, body)
 }
 
 func noteHookTrust(sess *emit.Session, notes *emit.Notes, path string, body []byte) {

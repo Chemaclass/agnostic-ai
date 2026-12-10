@@ -73,8 +73,7 @@ func addWritableRoots(raw string, add []string) (string, bool) {
 // noteOverlayGrants warns about each root of the overlay that sync grants
 // by itself: it names one machine, and a project that shares the overlay
 // should not carry it.
-func noteOverlayGrants(overlay string, grants []string, collectors ...*emit.Notes) {
-	notes := emit.FirstNotes(collectors)
+func noteOverlayGrants(overlay string, grants []string, notes *emit.Notes) {
 	var doc writableRootsDoc
 	if _, err := toml.Decode(overlay, &doc); err != nil {
 		return

@@ -109,7 +109,7 @@ func NoteManualOnlySkillDrops(target string, skills []spec.Entry, shared bool, c
 	reader, hasReader := adapter.(ManualOnlySkillReader)
 	dropped, omitted := 0, 0
 	for _, skill := range (spec.Bundle{Skills: skills}).For(target).Skills {
-		manual, set := emit.ResolveMeta(skill.Meta, target)["disable-model-invocation"].(bool)
+		manual, set := notes.ResolveMeta(skill.Meta, target)["disable-model-invocation"].(bool)
 		if !set {
 			continue
 		}

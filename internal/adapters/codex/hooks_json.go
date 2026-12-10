@@ -156,8 +156,7 @@ func (hookMCPToolEntry) isHookEntry() {}
 // for a command hook, or "server\x00tool" for an mcp_tool hook, so the
 // two shapes never collide even when both fields happen to be empty
 // (both are filtered out before a key is ever created).
-func buildHooksJSON(sess *emit.Session, hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
-	notes := emit.FirstNotes(collectors)
+func buildHooksJSON(sess *emit.Session, hooks []spec.Entry, notes *emit.Notes) *hooksDoc {
 	asyncFailClosed := 0
 	// handler tells a blocking command hook from an async one.
 	type key struct{ event, kind, identity, handler string }

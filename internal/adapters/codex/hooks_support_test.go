@@ -79,15 +79,15 @@ func editHook(command string) spec.Entry {
 // reading tool_input.file_path gets nothing there (#1328).
 func TestEmit_NotesEditHookReadingFilePath(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
-	buf := swapWarner(t)
+	collector, buf := captureNotes()
 	hooks := []spec.Entry{
 		editHook("jq -r '.tool_input.file_path // empty'"),
 		{Kind: spec.KindHook, Name: "bash", Meta: map[string]any{"event": "PreToolUse", "matcher": "Bash", "command": "jq .tool_input.file_path"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(hooks), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), spec.NewBundle(hooks), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	out := buf.String()
 	if !strings.Contains(out, "`tool_input.file_path` on 1 hook") || !strings.Contains(out, "tool_input.command") {
 		t.Errorf("want one edit-payload note, got:\n%s", out)
@@ -102,11 +102,10 @@ func TestEmit_NotesEditHookReadingFilePath(t *testing.T) {
 func TestEmit_EditHookPayloadIgnoresRegexThatMissesEditTools(t *testing.T) {
 	for matcher, wantErr := range map[string]bool{`\W`: false, `^(Edit|Write)$`: true, `*`: true, `^(Bash`: false} {
 		testutil.Chdir(t, t.TempDir())
-		swapWarner(t)
 		hook := editHook("jq -r '.tool_input.file_path // empty'")
 		hook.Meta["matcher"] = matcher
 		cfg := &config.Config{OnUnsupported: emit.OnUnsupportedError}
-		err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{hook}), cfg, false)
+		err := New().Emit(emit.NewSession(emit.DiscardNotes), spec.NewBundle([]spec.Entry{hook}), cfg, false)
 		if (err != nil) != wantErr {
 			t.Errorf("matcher %q: err = %v, want error %v", matcher, err, wantErr)
 		}
@@ -115,9 +114,8 @@ func TestEmit_EditHookPayloadIgnoresRegexThatMissesEditTools(t *testing.T) {
 
 func TestEmit_EditHookPayloadErrorsUnderOnUnsupportedError(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
-	swapWarner(t)
 	cfg := &config.Config{OnUnsupported: emit.OnUnsupportedError}
-	err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{editHook(`python3 -c 'print(d["tool_input"]["file_path"])'`)}), cfg, false)
+	err := New().Emit(emit.NewSession(emit.DiscardNotes), spec.NewBundle([]spec.Entry{editHook(`python3 -c 'print(d["tool_input"]["file_path"])'`)}), cfg, false)
 	if err == nil || !strings.Contains(err.Error(), ".agnostic-ai/hooks/guard.yaml") {
 		t.Fatalf("err = %v, want one naming the hook", err)
 	}
@@ -125,11 +123,11 @@ func TestEmit_EditHookPayloadErrorsUnderOnUnsupportedError(t *testing.T) {
 
 func TestEmit_EditHookReadingCommandHasNoNote(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
-	buf := swapWarner(t)
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{editHook("jq -r .tool_input.command")}), &config.Config{}, false); err != nil {
+	collector, buf := captureNotes()
+	if err := New().Emit(emit.NewSession(collector), spec.NewBundle([]spec.Entry{editHook("jq -r .tool_input.command")}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	if strings.Contains(buf.String(), "file_path") {
 		t.Errorf("unexpected note:\n%s", buf.String())
 	}
@@ -139,17 +137,17 @@ func TestEmit_NonCommandHookDoesNotInspectUnusedScript(t *testing.T) {
 	for _, kind := range []string{"http", "prompt", "mcp_tool"} {
 		t.Run(kind, func(t *testing.T) {
 			testutil.TempCwd(t)
-			notes := swapWarner(t)
+			collector, notes := captureNotes()
 			hook := editHook(".agnostic-ai/scripts/unused.sh")
 			hook.Meta["type"] = kind
 			hook.Meta["server"] = "tools"
 			hook.Meta["tool"] = "inspect"
 			hook.Meta["url"] = "http://localhost/hook"
 			hook.Meta["prompt"] = "Inspect the event."
-			if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{hook}), &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(collector), spec.NewBundle([]spec.Entry{hook}), &config.Config{}, false); err != nil {
 				t.Fatalf("unused command in %s hook caused an error: %v", kind, err)
 			}
-			emit.FlushCoverageNotes()
+			collector.FlushCoverageNotes()
 			if strings.Contains(notes.String(), "tool_input.file_path") {
 				t.Errorf("unused command produced a payload note: %s", notes)
 			}
@@ -158,17 +156,6 @@ func TestEmit_NonCommandHookDoesNotInspectUnusedScript(t *testing.T) {
 			}
 		})
 	}
-}
-
-func swapWarner(t *testing.T) *strings.Builder {
-	t.Helper()
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
-	return buf
 }
 
 func TestEmit_EditPayloadChecksMaterializedScripts(t *testing.T) {
@@ -196,8 +183,8 @@ func TestEmit_EditPayloadChecksMaterializedScripts(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			notes := swapWarner(t)
-			sess := emit.NewSession()
+			collector, notes := captureNotes()
+			sess := emit.NewSession(collector)
 			if tc.unmanaged {
 				sess.SetUnmanaged([]string{".codex/hooks/guard.sh"})
 			}
@@ -205,7 +192,7 @@ func TestEmit_EditPayloadChecksMaterializedScripts(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			emit.FlushCoverageNotes()
+			collector.FlushCoverageNotes()
 			if got := strings.Contains(notes.String(), "tool_input.file_path"); got != tc.note {
 				t.Errorf("payload note = %v want %v: %s", got, tc.note, notes)
 			}
@@ -217,7 +204,7 @@ func TestEmit_EditPayloadChecksMaterializedScripts(t *testing.T) {
 				if !strings.Contains(string(body), "tool_input.file_path") {
 					t.Errorf("checked another script than emitted: %s", body)
 				}
-				err = New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{editHook(tc.command)}), &config.Config{OnUnsupported: "error"}, false)
+				err = New().Emit(emit.NewSession(collector), spec.NewBundle([]spec.Entry{editHook(tc.command)}), &config.Config{OnUnsupported: "error"}, false)
 				if err == nil || !strings.Contains(err.Error(), "guard.yaml") || !strings.Contains(err.Error(), "apply_patch") {
 					t.Errorf("missing named payload error: %v", err)
 				}
@@ -255,12 +242,12 @@ func TestEmit_EditPayloadChecksExactNeutralScript(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			notes := swapWarner(t)
+			collector, notes := captureNotes()
 			hook := editHook(tc.command)
 			if len(tc.args) > 0 {
 				hook.Meta["args"] = tc.args
 			}
-			sess := emit.NewSession()
+			sess := emit.NewSession(collector)
 			path := ".codex/hooks/" + tc.filename
 			if tc.unmanaged {
 				sess.SetUnmanaged([]string{path})
@@ -268,7 +255,7 @@ func TestEmit_EditPayloadChecksExactNeutralScript(t *testing.T) {
 			if err := New().Emit(sess, spec.NewBundle([]spec.Entry{hook}), &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
-			emit.FlushCoverageNotes()
+			collector.FlushCoverageNotes()
 			wantNotes := 0
 			if tc.note {
 				wantNotes = 1
@@ -290,7 +277,7 @@ func TestEmit_EditPayloadChecksExactNeutralScript(t *testing.T) {
 				}
 			}
 			if !tc.unmanaged {
-				err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{hook}), &config.Config{OnUnsupported: "error"}, false)
+				err := New().Emit(emit.NewSession(collector), spec.NewBundle([]spec.Entry{hook}), &config.Config{OnUnsupported: "error"}, false)
 				if tc.note && (err == nil || !strings.Contains(err.Error(), "guard.yaml") || !strings.Contains(err.Error(), "apply_patch")) {
 					t.Errorf("missing named payload error: %v", err)
 				} else if !tc.note && err != nil {

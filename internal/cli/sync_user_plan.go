@@ -56,8 +56,8 @@ func runUserPlan(home, source string, targets, configured, dropped []string, int
 		}
 	}
 	p := newUserPlan(home, source, platform, targets, intro, b, old, agentErr, warn, onUnsupported)
-	if len(collectors) > 0 {
-		p.notes = firstUserPlanNotes(collectors)
+	if len(collectors) > 0 && collectors[0] != nil {
+		p.notes = collectors[0]
 	}
 	p.dropped = dropped
 	p.configured = configured

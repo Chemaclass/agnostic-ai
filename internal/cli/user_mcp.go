@@ -139,7 +139,11 @@ func mergeUserMCP(path string, f userMCPFile, base []byte, target string, mcps [
 	if f.format == "toml" {
 		if target == "codex" {
 			shared, _ := spec.SplitAgentOnly((spec.Bundle{MCPs: mcps}).For(target).MCPs)
-			codex.NoteDroppedMCPFields(shared, collectors...)
+			notes := adapters.DiscardNotes
+			if len(collectors) > 0 && collectors[0] != nil {
+				notes = collectors[0]
+			}
+			codex.NoteDroppedMCPFields(shared, notes)
 		}
 		tables, _ := adapters.UserMCPServerTables(target, mcps, collectors...)
 		if target == "grok" {

@@ -137,25 +137,23 @@ func TestEmit_AgentTOML_NoExtras(t *testing.T) {
 
 func TestEmit_AgentGenericToolsSurfacesCoverageNote(t *testing.T) {
 	testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	collector, _ := captureNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindAgent, Name: "a1", Meta: map[string]any{"tools": "Read, Grep"}, Body: "body"},
 		{Kind: spec.KindAgent, Name: "a2", Body: "body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	if n := emit.PendingCoverageNotesCount(); n != 1 {
+	if n := collector.PendingCoverageNotesCount(); n != 1 {
 		t.Errorf("expected one coverage note for a1's generic tools, got %d", n)
 	}
 }
 
 func TestEmit_AgentXCodexToolsDoesNotHideGenericToolsGap(t *testing.T) {
 	testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	collector, _ := captureNotes()
 
 	entries := []spec.Entry{{
 		Kind: spec.KindAgent,
@@ -168,10 +166,10 @@ func TestEmit_AgentXCodexToolsDoesNotHideGenericToolsGap(t *testing.T) {
 		},
 		Body: "body",
 	}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	if n := emit.PendingCoverageNotesCount(); n != 1 {
+	if n := collector.PendingCoverageNotesCount(); n != 1 {
 		t.Errorf("Codex tool settings do not replace the generic allowlist; expected one coverage note, got %d", n)
 	}
 }
@@ -854,4 +852,57 @@ func TestEmit_AgentReadonlyMapsToSandbox(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestEmit_KeepsRenderNotesSeparate(t *testing.T) {
+	testutil.TempCwd(t)
+	first, firstOutput := captureNotes()
+	second, secondOutput := captureNotes()
+	cfg := &config.Config{}
+	firstBundle := spec.NewBundle([]spec.Entry{
+		{Kind: spec.KindSettings, Name: "settings", Meta: map[string]any{"effort": 1000}},
+		{Kind: spec.KindEnvironment, Name: "dev", Meta: map[string]any{"install": "echo install"}},
+	})
+	secondBundle := spec.NewBundle([]spec.Entry{
+		{Kind: spec.KindSettings, Name: "settings", Meta: map[string]any{"effort": 2000}},
+		{Kind: spec.KindEnvironment, Name: "dev", Meta: map[string]any{"terminals": []any{"shell"}}},
+	})
+	if err := New().Emit(emit.NewSession(first), firstBundle, cfg, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := New().Emit(emit.NewSession(second), secondBundle, cfg, true); err != nil {
+		t.Fatal(err)
+	}
+	first.FlushCoverageNotes()
+	second.FlushCoverageNotes()
+
+	const firstWant = "  note: `effort` on 1 settings has no effect on codex (1000 is not a repository effort it accepts: a string)\n" +
+		"  note: `install` on 1 environment has no effect on codex (Codex has no install step; put the commands in setup)\n"
+	if got := firstOutput.String(); got != firstWant {
+		t.Errorf("first render notes:\n%s\nwant:\n%s", got, firstWant)
+	}
+	const secondWant = "  note: `effort` on 1 settings has no effect on codex (2000 is not a repository effort it accepts: a string)\n" +
+		"  note: `terminals` on 1 environment has no effect on codex (Codex has no terminal list; use dev-commands for actions)\n"
+	if got := secondOutput.String(); got != secondWant {
+		t.Errorf("second render notes:\n%s\nwant:\n%s", got, secondWant)
+	}
+}
+
+func TestRendersSpecFile_DiscardsSettingsNotes(t *testing.T) {
+	legacy := emit.DefaultNotes()
+	before := legacy.PendingCoverageNotesCount()
+	entry := spec.Entry{Kind: spec.KindSettings, Meta: map[string]any{
+		"model": "gpt-6-astra", "effort": 919283,
+	}}
+	if !New().RendersSpecFile(entry, &config.Config{}, "") {
+		t.Error("settings with a model should render")
+	}
+	if after := legacy.PendingCoverageNotesCount(); after != before {
+		t.Errorf("render prediction recorded %d shared coverage notes", after-before)
+	}
+}
+
+func captureNotes() (*emit.Notes, *strings.Builder) {
+	buf := &strings.Builder{}
+	return emit.NewNotes(buf), buf
 }

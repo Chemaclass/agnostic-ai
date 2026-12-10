@@ -123,7 +123,7 @@ func TestEmit_EnvironmentWithoutScriptsOrActionsWritesNoFile(t *testing.T) {
 // and says so (#2579).
 func TestEmit_EnvironmentNotesADevCommandWithOnlyAURL(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	notes := memoryNoteWarner(t)
+	collector, notes := captureNotes()
 	b := spec.NewBundle([]spec.Entry{{
 		Kind: spec.KindEnvironment, Name: "dev",
 		Meta: map[string]any{"dev-commands": []any{
@@ -131,10 +131,10 @@ func TestEmit_EnvironmentNotesADevCommandWithOnlyAURL(t *testing.T) {
 			map[string]any{"name": "web", "command": "npm run dev"},
 		}},
 	}})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), b, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	raw, err := os.ReadFile(filepath.Join(dir, ".codex", "environments", "environment.toml"))
 	if err != nil {
 		t.Fatal(err)

@@ -79,8 +79,6 @@ func TestEmit_PermissionPoliciesRejectUnsupportedRuleWithItsSource(t *testing.T)
 	for _, rule := range cases {
 		t.Run(rule, func(t *testing.T) {
 			testutil.TempCwd(t)
-			emit.ResetCoverageNotes()
-			t.Cleanup(emit.ResetCoverageNotes)
 			cfg := permissionPolicyConfig(t, "on-unsupported: error\noutputs:\n  codex:\n    exec-policies-from-permissions: true\n")
 			b := spec.NewBundle([]spec.Entry{{Kind: spec.KindSettings, Name: "portable", Path: "settings/security.yaml", Meta: map[string]any{"permissions": map[string]any{"allow": []any{rule}}}}})
 			err := New().Emit(emit.NewSession(), b, cfg, false)
@@ -93,18 +91,13 @@ func TestEmit_PermissionPoliciesRejectUnsupportedRuleWithItsSource(t *testing.T)
 
 func TestEmit_PermissionPoliciesNoteOtherToolRulesWithoutFailing(t *testing.T) {
 	testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	var notes strings.Builder
-	previous := emit.Warner()
-	emit.SetWarner(&notes)
-	t.Cleanup(func() { emit.SetWarner(previous) })
+	collector, notes := captureNotes()
 	cfg := permissionPolicyConfig(t, "on-unsupported: error\noutputs:\n  codex:\n    exec-policies-from-permissions: true\n  claude:\n    settings:\n      permissions:\n        allow: [\"Bash(git diff:*)\", \"WebFetch\"]\n")
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindSettings, Name: "security", Path: "settings/security.yaml", Meta: map[string]any{"permissions": map[string]any{"deny": []any{"Read(.env)", "mcp__github__delete_repo"}}}}})
-	if err := New().Emit(emit.NewSession(), b, cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), b, cfg, false); err != nil {
 		t.Fatalf("rules for other tools failed the sync: %v", err)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	if !strings.Contains(notes.String(), "`permissions` on 1 settings has no effect on codex") || strings.Contains(notes.String(), "Read(.env)") {
 		t.Errorf("rules for other tools should share one permissions note:\n%s", notes.String())
 	}
@@ -159,12 +152,7 @@ func TestEmit_PermissionPoliciesNoteTheNativeSourceThatWins(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.source, func(t *testing.T) {
 			dir := testutil.TempCwd(t)
-			emit.ResetCoverageNotes()
-			t.Cleanup(emit.ResetCoverageNotes)
-			var notes strings.Builder
-			previous := emit.Warner()
-			emit.SetWarner(&notes)
-			t.Cleanup(func() { emit.SetWarner(previous) })
+			collector, notes := captureNotes()
 			if tc.file != "" {
 				if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, tc.file)), 0o755); err != nil {
 					t.Fatal(err)
@@ -174,10 +162,10 @@ func TestEmit_PermissionPoliciesNoteTheNativeSourceThatWins(t *testing.T) {
 				}
 			}
 			cfg := permissionPolicyConfig(t, "outputs:\n  codex:\n    exec-policies-from-permissions: true\n    "+tc.field+"\n  claude:\n    settings:\n      permissions:\n        allow: [\"Bash(git diff:*)\"]\n")
-			if err := New().Emit(emit.NewSession(), spec.Bundle{}, cfg, true); err != nil {
+			if err := New().Emit(emit.NewSession(collector), spec.Bundle{}, cfg, true); err != nil {
 				t.Fatal(err)
 			}
-			emit.FlushCoverageNotes()
+			collector.FlushCoverageNotes()
 			want := "note: codex: exec policies come from " + tc.source + ", so outputs.codex.exec-policies-from-permissions has no effect"
 			if !strings.Contains(notes.String(), want) {
 				t.Errorf("notes lack %q:\n%s", want, notes.String())
@@ -190,18 +178,13 @@ func TestEmit_PermissionPoliciesCoverageHonorsWarnSilentAndDryRun(t *testing.T) 
 	for _, mode := range []string{"warn", "silent", "error"} {
 		t.Run(mode, func(t *testing.T) {
 			testutil.TempCwd(t)
-			emit.ResetCoverageNotes()
-			t.Cleanup(emit.ResetCoverageNotes)
-			var notes strings.Builder
-			previous := emit.Warner()
-			emit.SetWarner(&notes)
-			t.Cleanup(func() { emit.SetWarner(previous) })
+			collector, notes := captureNotes()
 			cfg := permissionPolicyConfig(t, "on-unsupported: "+mode+"\noutputs:\n  codex:\n    exec-policies-from-permissions: true\n  claude:\n    settings:\n      permissions:\n        allow: [\"Bash(git diff:*)\", \"Bash(git * log)\"]\n")
-			err := New().Emit(emit.NewSession(), spec.Bundle{}, cfg, true)
+			err := New().Emit(emit.NewSession(collector), spec.Bundle{}, cfg, true)
 			if (err != nil) != (mode == "error") {
 				t.Errorf("mode %s error = %v", mode, err)
 			}
-			emit.FlushCoverageNotes()
+			collector.FlushCoverageNotes()
 			if mode == "warn" && (!strings.Contains(notes.String(), "Bash(git * log)") || !strings.Contains(notes.String(), config.ConfigFileName)) {
 				t.Errorf("missing exact coverage note: %s", notes.String())
 			}
@@ -273,21 +256,16 @@ func TestEmit_PermissionPoliciesEmptyInlineListIsAuthoritativeAfterConfigLoad(t 
 
 func TestEmit_PermissionPoliciesSkipExactAllowListedBeforeCoveringWildcard(t *testing.T) {
 	testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	var notes strings.Builder
-	previous := emit.Warner()
-	emit.SetWarner(&notes)
-	t.Cleanup(func() { emit.SetWarner(previous) })
+	collector, notes := captureNotes()
 	cfg := permissionPolicyConfig(t, "outputs:\n  codex:\n    exec-policies-from-permissions: true\n  claude:\n    settings:\n      permissions:\n        allow: [\"Bash(git status)\", \"Bash(git:*)\"]\n")
-	if err := New().Emit(emit.NewSession(), spec.Bundle{}, cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), spec.Bundle{}, cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(defaultExecPoliciesFile)
 	if err != nil || !strings.Contains(string(data), `pattern = ["git", "status"]`) {
 		t.Errorf("exact rule not translated: %v\n%s", err, data)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	if strings.Contains(notes.String(), "Bash(git status)") {
 		t.Errorf("a later wildcard already allows extra arguments, but the exact rule was named:\n%s", notes.String())
 	}
@@ -300,15 +278,10 @@ func TestEmit_PermissionPoliciesSkipExactAllowRulesCodexWouldWiden(t *testing.T)
 	for _, mode := range []string{"warn", "error", "silent"} {
 		t.Run(mode, func(t *testing.T) {
 			testutil.TempCwd(t)
-			emit.ResetCoverageNotes()
-			t.Cleanup(emit.ResetCoverageNotes)
-			var notes strings.Builder
-			previous := emit.Warner()
-			emit.SetWarner(&notes)
-			t.Cleanup(func() { emit.SetWarner(previous) })
+			collector, notes := captureNotes()
 			cfg := permissionPolicyConfig(t, "on-unsupported: "+mode+"\noutputs:\n  codex:\n    exec-policies-from-permissions: true\n  claude:\n    settings:\n      permissions:\n        allow: [\"Bash(git push)\", \"Bash(git diff:*)\", \"Bash(go *)\", \"Bash(go test)\", \"Bash(npm run check)\", \"Bash(tar x)\"]\n        deny: [\"Bash(rm -rf)\", \"Bash(git push --force)\"]\n        ask: [\"Bash(npm run:*)\", \"Bash(tar)\"]\n")
 			b := spec.NewBundle([]spec.Entry{{Kind: spec.KindSettings, Name: "security", Path: "settings/security.yaml", Meta: map[string]any{"permissions": map[string]any{"allow": []any{"Bash(make lint)"}}}}})
-			err := New().Emit(emit.NewSession(), b, cfg, false)
+			err := New().Emit(emit.NewSession(collector), b, cfg, false)
 			if mode == "error" {
 				if err == nil || !strings.Contains(err.Error(), "permissions.allow rule Bash(make lint) is not written: Codex has no exact-match rule") {
 					t.Errorf("error mode must fail on a widening allow: %v", err)
@@ -332,7 +305,7 @@ func TestEmit_PermissionPoliciesSkipExactAllowRulesCodexWouldWiden(t *testing.T)
 					t.Errorf("policy lacks %s:\n%s", kept, data)
 				}
 			}
-			emit.FlushCoverageNotes()
+			collector.FlushCoverageNotes()
 			got := notes.String()
 			if mode == "silent" {
 				if got != "" {

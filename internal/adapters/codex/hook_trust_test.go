@@ -26,16 +26,12 @@ func TestEmit_HookTrustNamesInactiveHookWithoutTrustingIt(t *testing.T) {
 	if err := os.WriteFile(path, []byte(original), 0600); err != nil {
 		t.Fatal(err)
 	}
-	var notes bytes.Buffer
-	prev := emit.Warner()
-	emit.SetWarner(&notes)
-	t.Cleanup(func() { emit.SetWarner(prev); emit.ResetCoverageNotes() })
-	emit.ResetCoverageNotes()
+	collector, notes := captureNotes()
 	entry := spec.Entry{Kind: spec.KindHook, Name: "env-guard", Meta: map[string]any{"event": "PreToolUse", "matcher": "Bash", "command": "guard-env"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), &config.Config{OnUnsupported: "error"}, false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), spec.NewBundle([]spec.Entry{entry}), &config.Config{OnUnsupported: "error"}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	if got := notes.String(); !strings.Contains(got, "guard-env") || !strings.Contains(got, "untrusted") || !strings.Contains(got, "/hooks") {
 		t.Errorf("missing trust setup note: %s", got)
 	}
@@ -179,15 +175,11 @@ func TestEmit_HookTrustDryRunAndCapture(t *testing.T) {
 	testutil.TempCwd(t)
 	t.Setenv("CODEX_HOME", t.TempDir())
 	entry := spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"event": "PreToolUse", "command": "guard"}}
-	var notes bytes.Buffer
-	prev := emit.Warner()
-	emit.SetWarner(&notes)
-	emit.ResetCoverageNotes()
-	t.Cleanup(func() { emit.SetWarner(prev); emit.ResetCoverageNotes() })
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), &config.Config{OnUnsupported: "silent"}, true); err != nil {
+	collector, notes := captureNotes()
+	if err := New().Emit(emit.NewSession(collector), spec.NewBundle([]spec.Entry{entry}), &config.Config{OnUnsupported: "silent"}, true); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	if !strings.Contains(notes.String(), "/hooks") {
 		t.Errorf("dry-run lacks trust preview: %s", notes.String())
 	}
@@ -195,12 +187,12 @@ func TestEmit_HookTrustDryRunAndCapture(t *testing.T) {
 		t.Errorf("dry-run wrote hooks: %v", err)
 	}
 	notes.Reset()
-	sess := emit.NewSession()
+	sess := emit.NewSession(collector)
 	sess.StartCapture()
 	if err := New().Emit(sess, spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	if notes.Len() != 0 {
 		t.Errorf("capture inspected host trust: %s", notes.String())
 	}
@@ -230,18 +222,14 @@ func TestHookTrust_GroupIndexesAndMalformedState(t *testing.T) {
 func TestEmit_HookTrustDoesNotClaimAnUnmanagedFileWasInstalled(t *testing.T) {
 	testutil.TempCwd(t)
 	t.Setenv("CODEX_HOME", t.TempDir())
-	var notes bytes.Buffer
-	prev := emit.Warner()
-	emit.SetWarner(&notes)
-	emit.ResetCoverageNotes()
-	t.Cleanup(func() { emit.SetWarner(prev); emit.ResetCoverageNotes() })
-	sess := emit.NewSession()
+	collector, notes := captureNotes()
+	sess := emit.NewSession(collector)
 	sess.SetUnmanaged([]string{".codex/hooks.json"})
 	entry := spec.Entry{Kind: spec.KindHook, Meta: map[string]any{"event": "Stop", "command": "guard"}}
 	if err := New().Emit(sess, spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	if strings.Contains(notes.String(), "/hooks") {
 		t.Errorf("claimed trust status for skipped output: %s", notes.String())
 	}
@@ -264,16 +252,12 @@ func TestEmit_HookTrustRecognizesUserTrustAndChangedCommand(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(home, "config.toml"), []byte(userConfig), 0600); err != nil {
 		t.Fatal(err)
 	}
-	var notes bytes.Buffer
-	prev := emit.Warner()
-	emit.SetWarner(&notes)
-	emit.ResetCoverageNotes()
-	t.Cleanup(func() { emit.SetWarner(prev); emit.ResetCoverageNotes() })
+	collector, notes := captureNotes()
 	entry := spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"event": "PreToolUse", "matcher": "Bash", "command": "guard-env"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	if strings.Contains(notes.String(), "/hooks") {
 		t.Errorf("already trusted hook reported: %s", notes.String())
 	}
@@ -284,10 +268,10 @@ func TestEmit_HookTrustRecognizesUserTrustAndChangedCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	entry.Meta["command"] = "changed-guard"
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	if !strings.Contains(notes.String(), "modified") || !strings.Contains(notes.String(), "changed-guard") {
 		t.Errorf("changed hook status: %s", notes.String())
 	}
@@ -313,13 +297,9 @@ func TestEmit_HookTrustKeepsTheUsersTrustedHook(t *testing.T) {
 	if err := os.WriteFile(".codex/hooks.json", []byte(`{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"./mine.sh"}]}]}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	var notes bytes.Buffer
-	prev := emit.Warner()
-	emit.SetWarner(&notes)
-	emit.ResetCoverageNotes()
-	t.Cleanup(func() { emit.SetWarner(prev); emit.ResetCoverageNotes() })
+	collector, _ := captureNotes()
 	entry := spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"event": "PreToolUse", "matcher": "Bash", "command": "guard"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(".codex/hooks.json")

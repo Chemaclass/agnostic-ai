@@ -129,7 +129,7 @@ func specSetsOpenAIYAML(s spec.Entry) bool {
 }
 
 func manualOnlyForCodex(s spec.Entry) bool {
-	manual, _ := ResolveMeta(s.Meta, "codex")["disable-model-invocation"].(bool)
+	manual, _ := DiscardNotes.ResolveMeta(s.Meta, "codex")["disable-model-invocation"].(bool)
 	return manual
 }
 
