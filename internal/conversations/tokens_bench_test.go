@@ -17,6 +17,9 @@ const (
 	benchTokenSessionBytes = 20 << 20
 	benchTokenSubagents    = 10
 	benchTokenAgentBytes   = 2 << 20
+	// benchTokenQuietAgents are a long session's subagent files that
+	// stopped writing, all listed on each full listing.
+	benchTokenQuietAgents = 600
 )
 
 var benchToolResult = strings.Repeat("ok 1 internal/conversations 0.42s\n", 300)
@@ -66,36 +69,56 @@ func benchUsageLine(id, stamp string) map[string]any {
 }
 
 // benchTokenStore is benchClaudeStore with sessions a day apart, plus
-// benchTokenSessions sessions written today, each with its subagents.
-// It returns the scanner, the session to append to, and the bytes of
-// today's files.
-func benchTokenStore(b *testing.B) (*Scanner, string, int64) {
+// benchTokenSessions sessions written today, each with subagent files
+// written in the last minute. The first session also holds
+// benchTokenQuietAgents files last written idle before now. It returns
+// the scanner, the session to append to, and the bytes of today's files.
+func benchTokenStore(b *testing.B, idle time.Duration) (*Scanner, string, int64) {
 	b.Helper()
 	scanner, _ := benchClaudeStoreApart(b, 24*time.Hour)
 	now := scanner.Now()
 	project := filepath.Join(scanner.Stores.ClaudeDir, "projects", "-tmp-app")
+	recent := now.Add(-30 * time.Second)
 	var first string
 	for i := range benchTokenSessions {
 		id := fmt.Sprintf("%08x-2222-4222-8222-222222222222", i)
 		path := filepath.Join(project, id+".jsonl")
 		prompt := map[string]any{"type": "user", "cwd": "/tmp/app", "entrypoint": "cli", "timestamp": now.Add(-3 * time.Hour).Format(time.RFC3339), "message": map[string]any{"role": "user", "content": benchPrompt}}
 		writeBenchTranscript(b, path, prompt, benchTokenSessionBytes, now.Add(-time.Hour))
+		subagents := filepath.Join(project, id, "subagents")
 		for agent := range benchTokenSubagents {
-			writeBenchTranscript(b, filepath.Join(project, id, "subagents", fmt.Sprintf("agent-a%d.jsonl", agent)), nil, benchTokenAgentBytes, now.Add(-time.Hour))
+			agentPath := filepath.Join(subagents, fmt.Sprintf("agent-a%d.jsonl", agent))
+			writeBenchTranscript(b, agentPath, nil, benchTokenAgentBytes, now.Add(-time.Hour))
+			benchModTime(b, agentPath, recent)
 		}
 		if first == "" {
 			first = path
+			for agent := range benchTokenQuietAgents {
+				quiet := filepath.Join(subagents, fmt.Sprintf("agent-q%d.jsonl", agent))
+				writeBenchTranscript(b, quiet, nil, 1, now.Add(-idle))
+				benchModTime(b, quiet, now.Add(-idle))
+			}
 		}
+		benchModTime(b, subagents, recent)
 	}
 	var size int64
+	listing := tokenCache{midnight: startOfDay(now), listings: map[string]*subagentListing{}}
 	for _, source := range scanner.Scan(context.Background(), ScanOptions{}).tokenSources {
-		for _, path := range source.files(startOfDay(now)) {
+		hot, quiet := listing.sourceFiles(source, now, map[string]bool{})
+		for _, path := range append(hot, quiet...) {
 			if info, err := os.Stat(path); err == nil {
 				size += info.Size()
 			}
 		}
 	}
 	return scanner, first, size
+}
+
+func benchModTime(b *testing.B, path string, at time.Time) {
+	b.Helper()
+	if err := os.Chtimes(path, at, at); err != nil {
+		b.Fatal(err)
+	}
 }
 
 func appendBenchCall(b *testing.B, path string, i int, at time.Time) {
@@ -114,14 +137,16 @@ func appendBenchCall(b *testing.B, path string, i int, at time.Time) {
 }
 
 // BenchmarkTokensToday times a refresh of the first page while one
-// session is written to. status-quo scans with no token figures;
-// proposed adds FillTokens with its read positions warm; direct adds a
-// full read of today's files on each refresh; cold is the first
+// session is written to, with the first session's quiet subagent files
+// written yesterday (old) or an hour ago (idle). status-quo scans with no
+// token figures; proposed adds FillTokens between full subagent
+// listings; walk adds FillTokens with a full listing, as once a minute;
+// direct adds a full read of today's files; cold is the first
 // FillTokens of a new server, per byte of today's files.
 func BenchmarkTokensToday(b *testing.B) {
-	refresh := func(b *testing.B, fill func(*Scanner, *View)) {
+	refresh := func(b *testing.B, idle time.Duration, fill func(*Scanner, *View)) {
 		b.Helper()
-		scanner, changed, _ := benchTokenStore(b)
+		scanner, changed, _ := benchTokenStore(b, idle)
 		at := scanner.Now().Add(-time.Minute)
 		view := scanner.Scan(context.Background(), ScanOptions{})
 		fill(scanner, &view)
@@ -133,20 +158,31 @@ func BenchmarkTokensToday(b *testing.B) {
 			fill(scanner, &view)
 		}
 	}
-	b.Run("status-quo", func(b *testing.B) {
-		refresh(b, func(*Scanner, *View) {})
-	})
-	b.Run("proposed", func(b *testing.B) {
-		refresh(b, func(s *Scanner, view *View) { s.FillTokens(view) })
-	})
-	b.Run("direct", func(b *testing.B) {
-		refresh(b, func(s *Scanner, view *View) {
-			s.tokens = tokenCache{}
-			s.FillTokens(view)
+	for _, fixture := range []struct {
+		name string
+		idle time.Duration
+	}{{"old", 24 * time.Hour}, {"idle", time.Hour}} {
+		b.Run(fixture.name+"/status-quo", func(b *testing.B) {
+			refresh(b, fixture.idle, func(*Scanner, *View) {})
 		})
-	})
+		b.Run(fixture.name+"/proposed", func(b *testing.B) {
+			refresh(b, fixture.idle, func(s *Scanner, view *View) { s.FillTokens(view) })
+		})
+		b.Run(fixture.name+"/walk", func(b *testing.B) {
+			refresh(b, fixture.idle, func(s *Scanner, view *View) {
+				clear(s.tokens.listings)
+				s.FillTokens(view)
+			})
+		})
+		b.Run(fixture.name+"/direct", func(b *testing.B) {
+			refresh(b, fixture.idle, func(s *Scanner, view *View) {
+				s.tokens = tokenCache{}
+				s.FillTokens(view)
+			})
+		})
+	}
 	b.Run("cold", func(b *testing.B) {
-		scanner, _, size := benchTokenStore(b)
+		scanner, _, size := benchTokenStore(b, 24*time.Hour)
 		view := scanner.Scan(context.Background(), ScanOptions{})
 		b.SetBytes(size)
 		for b.Loop() {

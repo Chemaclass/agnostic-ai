@@ -430,20 +430,29 @@ The search still stamps the store files once after its read, to catch a write ma
 
 ## Counting today's tokens
 
-`BenchmarkTokensToday` in `internal/conversations/tokens_bench_test.go` times a refresh of the first page while one session is written to, as the list does every five seconds while a session works. The store holds 150 quiet sessions and 4 sessions written today, each with a 20 MB transcript and 10 subagent files of 2 MB, about 168 MB in all:
+`BenchmarkTokensToday` in `internal/conversations/tokens_bench_test.go` times a refresh of the first page while one session is written to, as the list does every five seconds while a session works. The store holds 150 quiet sessions and 4 sessions written today, each with a 20 MB transcript and 10 subagent files of 2 MB written in the last minute, about 168 MB in all. The first session also holds 600 small subagent files that stopped writing, as a long session does. Two fixtures set when they last wrote:
+
+- `old`: yesterday, so they are not counted today.
+- `idle`: an hour ago, so they are counted but not read again.
+
+Subjects:
 
 - `status-quo`: `Scan` with no token figures.
-- `proposed`: the same, then `FillTokens` with its read positions kept from the last refresh. This is what the server runs since [#4950](https://github.com/Chemaclass/agnostic-ai/issues/4950).
-- `direct`: the same, then `FillTokens` with no kept positions, a full read of today's files.
+- `proposed`: the same, then `FillTokens` with its read positions and subagent listings kept from the last refresh. Between full listings it checks only the subagent files written in the last two minutes. This is what the server runs since [#4950](https://github.com/Chemaclass/agnostic-ai/issues/4950).
+- `walk`: `proposed` with a full listing of every subagent folder, which the server does once a minute or when a folder changes.
+- `direct`: the same, then `FillTokens` with nothing kept, a full read of today's files.
 - `cold`: `FillTokens` alone on a new server, per byte of today's files.
 
-Measured 2026-12-10 on an Apple M4 Pro, Go 1.27.4, `-count 6`, on a busy machine (load 19), medians in milliseconds per refresh:
+Measured 2026-12-10 on an Apple M4 Pro, Go 1.27.4, `-count 6`, load 2 to 9 (other builds started during the run), medians in milliseconds per refresh:
 
-| status-quo | proposed | direct | cold |
-|---:|---:|---:|---:|
-| 1.82 | 2.23 | 93.4 | 89.9 (1.9 GB/s) |
+| Fixture | status-quo | proposed | walk | direct |
+|---|---:|---:|---:|---:|
+| `old` | 1.48 | 2.49 | 3.53 | 90.9 |
+| `idle` | 1.62 | 1.90 | 5.84 | 120.2 |
 
-The kept positions add 0.4 ms to a refresh, under the 2 ms limit set before the change. A full read on each refresh would add 92 ms. The first fill reads about 1.9 GB a second, about 0.18 s for the 336 MB a real store wrote on one busy day, under the limit of 1 s per 300 MB. Lines without `"usage"` (Claude Code) or `"token_count"` (Codex) are skipped before they are decoded; a probe on the real store took twice as long without that check.
+`cold` took 89.7 ms, 1.9 GB a second.
+
+Kept positions and listings add 1.0 ms (`old`) and 0.3 ms (`idle`) to a refresh, under the 2 ms limit set before the change. The `old` figure is noisy: its first three `proposed` runs met a load spike, and the last three were within 0.3 ms of `status-quo`. The full listing, once a minute, adds 2 to 4 ms; before the listing was kept, every refresh paid it (+2.4 ms with 600 old files at load 9 to 16). A full read on each refresh would add 90 to 120 ms. The first fill reads about 1.9 GB a second, about 0.18 s for the 336 MB a real store wrote on one busy day, under the limit of 1 s per 300 MB. Lines without `"usage"` (Claude Code) or `"token_count"` (Codex) are skipped before they are decoded; a probe on the real store took twice as long without that check.
 
 ## Time a contributor task in a hosted agent
 

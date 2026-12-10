@@ -59,6 +59,29 @@ func tokenSourceOf(c Conversation) (tokenSource, bool) {
 type tokenCache struct {
 	midnight time.Time
 	files    map[string]*tokenCursor
+	// listings keeps each session's subagent files by subagents folder, so
+	// a refresh checks only the files written lately.
+	listings map[string]*subagentListing
+}
+
+const (
+	// subagentWalkEvery bounds how late a quiet subagent file written
+	// again, or a new file in a nested folder, is counted.
+	subagentWalkEvery = time.Minute
+	// subagentHotSpan is how recently a file was written for a refresh
+	// between full listings to check it.
+	subagentHotSpan = 2 * time.Minute
+	// subagentSettled is how long after the folder's last change a listing
+	// must be taken to be kept: a file added in the same tick of a coarse
+	// clock would not change the folder's time.
+	subagentSettled = 2 * time.Second
+)
+
+// subagentListing is a subagents folder as its last full listing saw it:
+// the folder's modification time and each .jsonl file's.
+type subagentListing struct {
+	walked, changed time.Time
+	seen            map[string]time.Time
 }
 
 type tokenCursor struct {
@@ -96,9 +119,11 @@ func (s *Scanner) FillTokens(view *View) {
 	defer s.tokensMu.Unlock()
 	midnight := startOfDay(s.Now())
 	if !s.tokens.midnight.Equal(midnight) || s.tokens.files == nil {
-		s.tokens = tokenCache{midnight: midnight, files: map[string]*tokenCursor{}}
+		s.tokens = tokenCache{midnight: midnight, files: map[string]*tokenCursor{}, listings: map[string]*subagentListing{}}
 	}
+	now := s.Now()
 	read := make(map[string]bool)
+	listed := make(map[string]bool)
 	rows := make(map[Ref]TokenCounts)
 	var total TokenCounts
 	for ref, source := range view.tokenSources {
@@ -106,9 +131,14 @@ func (s *Scanner) FillTokens(view *View) {
 			continue
 		}
 		var counts TokenCounts
-		for _, path := range source.files(midnight) {
+		hot, quiet := s.tokens.sourceFiles(source, now, listed)
+		for _, path := range hot {
 			read[path] = true
 			counts.add(s.tokens.read(path, source.codex, midnight))
+		}
+		for _, path := range quiet {
+			read[path] = true
+			counts.add(s.tokens.kept(path, source.codex, midnight))
 		}
 		if !counts.zero() {
 			rows[ref] = counts
@@ -118,6 +148,11 @@ func (s *Scanner) FillTokens(view *View) {
 	for path := range s.tokens.files {
 		if !read[path] {
 			delete(s.tokens.files, path)
+		}
+	}
+	for dir := range s.tokens.listings {
+		if !listed[dir] {
+			delete(s.tokens.listings, dir)
 		}
 	}
 	for i := range view.Conversations {
@@ -136,24 +171,72 @@ func startOfDay(at time.Time) time.Time {
 	return time.Date(at.Year(), at.Month(), at.Day(), 0, 0, 0, 0, at.Location())
 }
 
-// files are the source's transcript and, for Claude Code, the files its
-// subagents wrote today.
-func (source tokenSource) files(midnight time.Time) []string {
-	files := []string{source.path}
+// sourceFiles are the source's transcript and, for Claude Code, the
+// files its subagents wrote today. hot are to be read; quiet were not
+// written lately and keep their counts unread.
+func (cache *tokenCache) sourceFiles(source tokenSource, now time.Time, listed map[string]bool) (hot, quiet []string) {
+	hot = []string{source.path}
 	if source.codex {
-		return files
+		return hot, nil
 	}
-	subagents := filepath.Join(strings.TrimSuffix(source.path, ".jsonl"), "subagents")
-	_ = filepath.WalkDir(subagents, func(path string, entry fs.DirEntry, err error) error {
+	dir := filepath.Join(strings.TrimSuffix(source.path, ".jsonl"), "subagents")
+	info, err := os.Stat(dir)
+	if err != nil {
+		return hot, nil
+	}
+	listed[dir] = true
+	listing := cache.listings[dir]
+	if !listing.current(info.ModTime(), now) {
+		listing = listSubagents(dir, info.ModTime(), now)
+		cache.listings[dir] = listing
+		for path, written := range listing.seen {
+			if !written.Before(cache.midnight) {
+				hot = append(hot, path)
+			}
+		}
+		return hot, nil
+	}
+	for path, written := range listing.seen {
+		switch {
+		case written.Before(cache.midnight):
+		case now.Sub(written) < subagentHotSpan:
+			if info, err := os.Stat(path); err == nil {
+				listing.seen[path] = info.ModTime()
+			}
+			hot = append(hot, path)
+		default:
+			quiet = append(quiet, path)
+		}
+	}
+	return hot, quiet
+}
+
+func (listing *subagentListing) current(changed, now time.Time) bool {
+	return listing != nil && listing.changed.Equal(changed) &&
+		listing.walked.Sub(changed) > subagentSettled && now.Sub(listing.walked) < subagentWalkEvery
+}
+
+func listSubagents(dir string, changed, now time.Time) *subagentListing {
+	listing := &subagentListing{walked: now, changed: changed, seen: map[string]time.Time{}}
+	_ = filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() || filepath.Ext(path) != ".jsonl" {
 			return nil
 		}
-		if info, err := entry.Info(); err == nil && !info.ModTime().Before(midnight) {
-			files = append(files, path)
+		if info, err := entry.Info(); err == nil {
+			listing.seen[path] = info.ModTime()
 		}
 		return nil
 	})
-	return files
+	return listing
+}
+
+// kept is a quiet file's count from its last read, read again only when
+// no read position is kept.
+func (cache *tokenCache) kept(path string, codex bool, midnight time.Time) TokenCounts {
+	if cursor := cache.files[path]; cursor != nil {
+		return cursor.today(codex)
+	}
+	return cache.read(path, codex, midnight)
 }
 
 func (cache *tokenCache) read(path string, codex bool, midnight time.Time) TokenCounts {

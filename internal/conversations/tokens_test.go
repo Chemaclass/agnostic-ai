@@ -127,6 +127,92 @@ func TestClaudeTokensToday_AddsSubagentFilesWrittenToday(t *testing.T) {
 	wantTokens(t, "a session with its subagents", rowTokens(t, scanner, idSafari), TokenCounts{Input: 111, Output: 111})
 }
 
+func setModTime(t *testing.T, at time.Time, paths ...string) {
+	t.Helper()
+	for _, path := range paths {
+		if err := os.Chtimes(path, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// subagentSession writes a session with one subagent file, both quiet
+// for ten minutes, and returns the subagents folder.
+func subagentSession(t *testing.T, stores Stores, agent string) string {
+	t.Helper()
+	transcript := writeTokenSession(t, stores, idSafari, "cli", usageLine("msg_main", todayStamp, 1, 0, 0, 1))
+	subagents := filepath.Join(strings.TrimSuffix(transcript, ".jsonl"), "subagents")
+	path := filepath.Join(subagents, agent)
+	write(t, path, lines(usageLine("msg_a", todayStamp, 10, 0, 0, 10)))
+	quiet := tokenNow.Add(-10 * time.Minute)
+	for dir := filepath.Dir(path); dir != filepath.Dir(subagents); dir = filepath.Dir(dir) {
+		setModTime(t, quiet, dir)
+	}
+	setModTime(t, quiet, path)
+	return subagents
+}
+
+func TestFillTokens_CountsAQuietSubagentFileAgainWithinAMinute(t *testing.T) {
+	scanner, stores := tokenScanner(t, noSQLite)
+	subagents := subagentSession(t, stores, "agent-a1.jsonl")
+	wantTokens(t, "a session with a quiet subagent", rowTokens(t, scanner, idSafari), TokenCounts{Input: 11, Output: 11})
+
+	agent := filepath.Join(subagents, "agent-a1.jsonl")
+	appendLines(t, agent, usageLine("msg_a2", todayStamp, 20, 0, 0, 20))
+	setModTime(t, tokenNow.Add(-10*time.Minute), agent)
+	wantTokens(t, "before the next full listing", rowTokens(t, scanner, idSafari), TokenCounts{Input: 11, Output: 11})
+
+	scanner.Now = func() time.Time { return tokenNow.Add(time.Minute) }
+	wantTokens(t, "a minute later", rowTokens(t, scanner, idSafari), TokenCounts{Input: 31, Output: 31})
+}
+
+func TestFillTokens_CountsANewSubagentFileOnTheNextFill(t *testing.T) {
+	scanner, stores := tokenScanner(t, noSQLite)
+	subagents := subagentSession(t, stores, "agent-a1.jsonl")
+	wantTokens(t, "a session with one subagent", rowTokens(t, scanner, idSafari), TokenCounts{Input: 11, Output: 11})
+
+	write(t, filepath.Join(subagents, "agent-b2.jsonl"), lines(usageLine("msg_b", todayStamp, 100, 0, 0, 100)))
+	wantTokens(t, "a session with a second subagent", rowTokens(t, scanner, idSafari), TokenCounts{Input: 111, Output: 111})
+}
+
+func TestFillTokens_CountsANewWorkflowFileWithinAMinute(t *testing.T) {
+	scanner, stores := tokenScanner(t, noSQLite)
+	subagents := subagentSession(t, stores, filepath.Join("workflows", "wf_x", "agent-a1.jsonl"))
+	wantTokens(t, "a session with a workflow subagent", rowTokens(t, scanner, idSafari), TokenCounts{Input: 11, Output: 11})
+
+	write(t, filepath.Join(subagents, "workflows", "wf_x", "agent-b2.jsonl"), lines(usageLine("msg_b", todayStamp, 100, 0, 0, 100)))
+	wantTokens(t, "before the next full listing", rowTokens(t, scanner, idSafari), TokenCounts{Input: 11, Output: 11})
+
+	scanner.Now = func() time.Time { return tokenNow.Add(time.Minute) }
+	wantTokens(t, "a minute later", rowTokens(t, scanner, idSafari), TokenCounts{Input: 111, Output: 111})
+}
+
+func TestFillTokens_ListsAgainAFolderChangedJustBeforeItsListing(t *testing.T) {
+	scanner, stores := tokenScanner(t, noSQLite)
+	subagents := subagentSession(t, stores, "agent-a1.jsonl")
+	setModTime(t, tokenNow.Add(-time.Second), subagents)
+	wantTokens(t, "a session with one subagent", rowTokens(t, scanner, idSafari), TokenCounts{Input: 11, Output: 11})
+
+	write(t, filepath.Join(subagents, "agent-b2.jsonl"), lines(usageLine("msg_b", todayStamp, 100, 0, 0, 100)))
+	setModTime(t, tokenNow.Add(-time.Second), subagents)
+	wantTokens(t, "a file added in the same clock tick", rowTokens(t, scanner, idSafari), TokenCounts{Input: 111, Output: 111})
+}
+
+func TestFillTokens_DropsTheSubagentListingAtMidnight(t *testing.T) {
+	scanner, stores := tokenScanner(t, noSQLite)
+	subagentSession(t, stores, "agent-a1.jsonl")
+	filledView(t, scanner, ScanOptions{})
+	if len(scanner.tokens.listings) != 1 {
+		t.Fatalf("listings after a fill = %d, want 1", len(scanner.tokens.listings))
+	}
+
+	scanner.Now = func() time.Time { return tokenNow.Add(24 * time.Hour) }
+	filledView(t, scanner, ScanOptions{})
+	if len(scanner.tokens.listings) != 0 || len(scanner.tokens.files) != 0 {
+		t.Errorf("a new day keeps %d listings and %d read positions from yesterday", len(scanner.tokens.listings), len(scanner.tokens.files))
+	}
+}
+
 func TestClaudeTokensToday_SkipsSyntheticAndAPIErrorLines(t *testing.T) {
 	scanner, stores := tokenScanner(t, noSQLite)
 	synthetic := usageLine("msg_s", todayStamp, 50, 50, 50, 50)
