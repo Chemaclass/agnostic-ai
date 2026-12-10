@@ -144,3 +144,46 @@ func TestImport_DryRunFailsLikeImportWhenTheMainCheckoutConfigDoesNotLoad(t *tes
 		t.Errorf("dry run error = %v, want the import's AAI-004", previewErr)
 	}
 }
+
+// The preview of a new tool also renders what each tool reads, then
+// drops it. That render asks Git about the copy without the project's
+// answer; the plan, the streams and the exit stay those of the real run,
+// also with the temporary folder inside another repository.
+func TestUseDryRun_MatchesTheRealRunWithRepoMemory(t *testing.T) {
+	for _, layout := range []string{"repo", "worktree"} {
+		for _, tool := range []string{"codex", "gemini"} {
+			for _, tmp := range []string{"plain", "tmp-in-repo"} {
+				t.Run(layout+"/"+tool+"/"+tmp, func(t *testing.T) {
+					previewProject(t, layout)
+					if tmp == "tmp-in-repo" {
+						outer := filepath.Join(t.TempDir(), "outer")
+						if err := os.MkdirAll(filepath.Join(outer, "tmp"), 0o755); err != nil {
+							t.Fatal(err)
+						}
+						gitIn(t, outer, "init", "-q")
+						t.Setenv("TMPDIR", filepath.Join(outer, "tmp"))
+					}
+					dir, err := os.Getwd()
+					if err != nil {
+						t.Fatal(err)
+					}
+					var runErr error
+					stderr := captureStderr(t, func() {
+						_ = captureStdout(t, func() {
+							root := NewRootCmd("test")
+							root.SetIn(strings.NewReader(""))
+							root.SetOut(os.Stdout)
+							root.SetErr(os.Stderr)
+							root.SetArgs([]string{"use", "--dry-run", tool})
+							runErr = root.Execute()
+						})
+					})
+					if runErr != nil || stderr != "" {
+						t.Fatalf("use --dry-run %s: %v\nstderr:\n%s", tool, runErr, stderr)
+					}
+					assertDryRunMatchesRealRun(t, dir, tool)
+				})
+			}
+		}
+	}
+}

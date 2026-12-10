@@ -14,6 +14,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
@@ -157,14 +158,14 @@ func coveredImportSourceTarget(copies []projectfs.PreviewSourceCopy, dir, physic
 	return "", nil
 }
 
-func copyImportAbsoluteSources(project, shadow, previewRoot string, copied previewCopy) ([]projectfs.PreviewSourceCopy, error) {
+func copyImportAbsoluteSources(project, shadow, previewRoot string, copied previewCopy, git *gitquery.Query) ([]projectfs.PreviewSourceCopy, error) {
 	if copied.files == nil {
 		copied.files = map[previewFileKey][]previewCopiedFile{}
 	}
 	if copied.dirs == nil {
 		copied.dirs = previewDirectoryCopies{resolveImportSourceExisting(project): shadow}
 	}
-	cfg, err := config.Load(shadow)
+	cfg, _, err := config.LoadWithAccess(shadow, projectfs.Access{Git: git})
 	if err != nil {
 		return nil, nil
 	} // The importer reports config errors.
