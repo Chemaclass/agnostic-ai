@@ -2539,30 +2539,30 @@ button:focus-visible {
   white-space: pre;
 }
 
-/* After the folder, the token figure and then the effort give way, so the claim chip stays in the row. The tooltip keeps the token parts. */
+/*
+ * In a narrow row the model name gives way first, then the folder, the token figure and the effort, so the
+ * claim chip stays in the row. Flex shortens every part at once in proportion to these factors, so each one
+ * is 10,000 times the next: a part shortens by less than a pixel until the one before it is gone.
+ */
+.meta-model {
+  flex-shrink: 1000000000000;
+}
+
+.meta.has-parts .meta-text {
+  flex-shrink: 100000000;
+  white-space: pre;
+}
+
+.meta-tokens {
+  flex-shrink: 10000;
+}
+
+.meta-model,
 .meta-tokens,
 .meta-effort {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: pre;
-}
-
-.meta-tokens {
-  flex-shrink: 10;
-}
-
-/* The model name gives way before the folder in a narrow panel. */
-.meta-model {
-  flex-shrink: 10000;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: pre;
-}
-
-.meta.has-parts .meta-text {
-  flex-shrink: 100;
   white-space: pre;
 }
 
