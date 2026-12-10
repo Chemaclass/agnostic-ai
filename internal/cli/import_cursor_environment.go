@@ -65,7 +65,7 @@ func (im importer) importCursorEnvironment(root string, src config.Sources) (int
 	for i := 0; i < len(doc.Content); i += 2 {
 		key := doc.Content[i].Value
 		if strings.HasPrefix(key, "x-") || slices.Contains(cursorEnvironmentReservedKeys, key) {
-			importRunOutput().Summaryf("  ! left %s as written: it sets %q, which an environment spec reads for itself, so sync would drop it\n",
+			im.output().Summaryf("  ! left %s as written: it sets %q, which an environment spec reads for itself, so sync would drop it\n",
 				filepath.ToSlash(cursorEnvironmentFile), key)
 			return 0, nil
 		}
@@ -74,7 +74,7 @@ func (im importer) importCursorEnvironment(root string, src config.Sources) (int
 	dstDir := im.importSourcePath(root, src.Environments)
 	out := filepath.Join(dstDir, cursorEnvironmentSpecName+".yaml")
 	if fileExists(out) {
-		importRunOutput().Summaryf("  ! skipped %s: %s already exists; move its keys there by hand\n",
+		im.output().Summaryf("  ! skipped %s: %s already exists; move its keys there by hand\n",
 			filepath.ToSlash(cursorEnvironmentFile), filepath.ToSlash(src.Environments)+"/"+cursorEnvironmentSpecName+".yaml")
 		return 0, nil
 	}

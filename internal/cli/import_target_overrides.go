@@ -393,7 +393,7 @@ func (im importer) flushKeptNote(path string, data []byte) {
 	} else if existing, err := im.readRegular(path); err == nil && sameSpecMarkdown(existing, data) {
 		return
 	}
-	importRunOutput().Keptf("%s", note)
+	im.output().Keptf("%s", note)
 }
 
 // importCarrying returns the unwritten test for a native format that

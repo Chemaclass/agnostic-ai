@@ -51,7 +51,7 @@ func (im importer) importNamespacedMarkdownCommands(src, dst, target string, fie
 		}
 		if bundles[filepath.Dir(path)] {
 			if entry.Name() == "SKILL.md" {
-				importRunOutput().Keptf("warning: qoder: skipped bundled command %s, which requires its native SKILL.md folder\n", path)
+				im.output().Keptf("warning: qoder: skipped bundled command %s, which requires its native SKILL.md folder\n", path)
 			}
 			return nil
 		}

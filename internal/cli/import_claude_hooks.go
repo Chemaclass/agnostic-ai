@@ -11,7 +11,6 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claudehooks"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
-	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // importClaudeHooks reads .claude/settings.json and writes one yaml per
@@ -23,11 +22,10 @@ import (
 // event+matcher specs back into one matcher block, so the round-trip
 // preserves multi-command groups without exploding into N files.
 func importClaudeHooks(root, dstDir string) (int, error) {
-	return importClaudeHooksWithAccess(root, dstDir, projectfs.Access{})
+	return importer{}.importClaudeHooks(root, dstDir)
 }
 
-func importClaudeHooksWithAccess(root, dstDir string, files projectfs.Access) (int, error) {
-	im := importer{files: files}
+func (im importer) importClaudeHooks(root, dstDir string) (int, error) {
 	src := filepath.Join(root, claudeDir, "settings.json")
 	s, found, err := readNativeJSONWithImporter[claudehooks.Settings](im, src, false)
 	if err != nil || !found {
@@ -38,8 +36,8 @@ func importClaudeHooksWithAccess(root, dstDir string, files projectfs.Access) (i
 	}
 	events := slices.Sorted(maps.Keys(s.Hooks))
 
-	pin := newClaudeHookPin(root, files)
-	namer := newClaudeHookNamer(dstDir, files)
+	pin := newClaudeHookPin(root, im.files)
+	namer := newClaudeHookNamer(dstDir, im.files)
 	count := 0
 	for _, event := range events {
 		for _, g := range s.Hooks[event] {
@@ -49,7 +47,7 @@ func importClaudeHooksWithAccess(root, dstDir string, files projectfs.Access) (i
 			// written, so leaving out one handler would make sync add the
 			// others a second time.
 			if field := claudeGroupCredentialField(g); field != "" {
-				importRunOutput().Keptf("warning: claude: left out the %s hooks matching %q in %s: a hook's %s holds a credential; sync leaves them in that file as written but does not manage them; to manage them, add them under .agnostic-ai/local/hooks\n", event, g.Matcher, filepath.Join(claudeDir, "settings.json"), field)
+				im.output().Keptf("warning: claude: left out the %s hooks matching %q in %s: a hook's %s holds a credential; sync leaves them in that file as written but does not manage them; to manage them, add them under .agnostic-ai/local/hooks\n", event, g.Matcher, filepath.Join(claudeDir, "settings.json"), field)
 				continue
 			}
 			var groups []*claudeCommandGroup
@@ -224,7 +222,7 @@ func (im importer) writeClaudeCommandGroup(root, dstDir, event, matcher string, 
 		doc["if"] = set.ifRule
 	}
 	setClaudeOnFailure(doc, set.onFailure, true)
-	pin.apply(doc, root, filepath.Join(dstDir, name+".yaml"))
+	pin.apply(doc, root, filepath.Join(dstDir, name+".yaml"), im.output())
 	return im.writeHookSpecFile(dstDir, name, doc)
 }
 
@@ -277,7 +275,7 @@ func (im importer) importClaudeNonCommandHook(root, dstDir, event, matcher strin
 	setClaudeOnFailure(doc, h.OnFailure, h.Type == "http")
 	doc["name"], doc["event"], doc["matcher"] = name, event, matcher
 	doc["description"] = hookHandlerDescription(h.Type, target, event, matcher)
-	pin.apply(doc, root, filepath.Join(dstDir, name+".yaml"))
+	pin.apply(doc, root, filepath.Join(dstDir, name+".yaml"), im.output())
 	if err := im.writeHookSpecFile(dstDir, name, doc); err != nil {
 		return 0, err
 	}

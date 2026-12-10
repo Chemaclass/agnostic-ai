@@ -29,7 +29,8 @@ import (
 // earlier one's file, codex re-reads a skill to fix quoting), so the
 // writes go through and the guard puts the files back once the run ends.
 type localImportGuard struct {
-	access projectfs.Access
+	recorder *importRecorder
+	access   projectfs.Access
 	// dirs maps each kind's shared source directory, absolute, to the
 	// kind stored there.
 	dirs map[string]spec.Kind
@@ -93,10 +94,6 @@ var importLocal *localImportGuard
 // withLocalImportGuard runs fn with a guard built from the project local
 // layer under root, puts back every shared file the run wrote for a
 // local spec, and prints which local specs it left out.
-func withLocalImportGuard(root string, cfg *config.Config, fn func() error) error {
-	return importer{}.withLocalImportGuard(root, cfg, fn)
-}
-
 func (im importer) withLocalImportGuard(root string, cfg *config.Config, fn func() error) error {
 	guard, err := im.newLocalImportGuard(root, cfg)
 	if err != nil {
@@ -177,6 +174,7 @@ func (im importer) newLocalImportGuard(root string, cfg *config.Config) (*localI
 	}
 	g := &localImportGuard{
 		access:          files,
+		recorder:        im.recorder(),
 		dirs:            map[string]spec.Kind{},
 		names:           map[spec.Kind]map[string]bool{},
 		hooks:           newHookOwners(local.Hooks, cfg),
@@ -435,8 +433,8 @@ func (g *localImportGuard) restore() error {
 			_ = g.access.Writer.Remove(dir)
 		}
 	}
-	if importRecording != nil {
-		importRecording.writes = slices.DeleteFunc(importRecording.writes, func(w importPlannedWrite) bool {
+	if rec := g.recorder; rec != nil {
+		rec.writes = slices.DeleteFunc(rec.writes, func(w importPlannedWrite) bool {
 			abs, err := filepath.Abs(filepath.FromSlash(w.path))
 			_, local := g.saved[abs]
 			return err == nil && local

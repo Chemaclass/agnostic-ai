@@ -190,7 +190,7 @@ func (im importer) importQoderMCP(root, dstDir string) (int, error) {
 	if err != nil {
 		return count, err
 	}
-	reportMCPLiteralRefs(skipped)
+	reportMCPLiteralRefs(skipped, im.output())
 	return count, nil
 }
 

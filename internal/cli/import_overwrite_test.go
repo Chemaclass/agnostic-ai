@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -925,13 +926,13 @@ func TestUse_RefusesToWriteOverAStateFileThatDoesNotParse(t *testing.T) {
 }
 
 // The signal handler exits without running defers, so it gives the
-// streams back and removes the held files through releaseHeldOutput.
+// streams back and removes the held files through its release callback.
 func TestWithHeldOutput_ReleaseRestoresStderrAndRemovesHeldFiles(t *testing.T) {
 	stderr := os.Stderr
 	var held []string
-	_ = withHeldOutput(defaultOutput(), func(runOutput) (bool, error) {
+	_ = withHeldOutput(defaultOutput(), func(output heldImportOutput) (bool, error) {
 		held = []string{os.Stdout.Name(), os.Stderr.Name()}
-		releaseHeldOutput()
+		output.release()
 		return false, nil
 	})
 
@@ -1091,18 +1092,103 @@ func TestImport_LeavesADanglingDestinationLinkAndItsTargetAlone(t *testing.T) {
 	}
 }
 
+func TestGuardedImport_AppendsFailedChildRecordsToParent(t *testing.T) {
+	testutil.TempCwd(t)
+	const kept = ".agnostic-ai/rules/kept.md"
+	const added = ".agnostic-ai/rules/added.md"
+	writeFile(t, kept, "Original\n")
+	parent := &importRecorder{order: []string{"parent"}}
+	access := importPreviewAccess{run: &importRun{recorder: parent}}
+	runErr := errors.New("stop child")
+	run := func(child importPreviewAccess) error {
+		im := child.importer()
+		rec := im.recorder()
+		rec.beginSource("first")
+		if err := im.merging().importWriteFile(kept, []byte("Changed\n"), 0o644); err != nil {
+			return err
+		}
+		rec.beginSource("second")
+		if err := im.importWriteFile(added, []byte("New\n"), 0o644); err != nil {
+			return err
+		}
+		return runErr
+	}
+	err := runGuardedImport(false, importOverwriteRemedy, run, requirementOptions{}, access, defaultOutput())
+	if !errors.Is(err, runErr) || !errors.Is(err, errImportUndone) {
+		t.Errorf("guarded import error = %v, want the rolled-back child error", err)
+	}
+	if got := readFile(t, kept); got != "Original\n" {
+		t.Errorf("restored file = %q, want its original bytes", got)
+	}
+	if _, err := os.Stat(added); !os.IsNotExist(err) {
+		t.Errorf("new file remains after rollback: %v", err)
+	}
+
+	im := access.importer()
+	if im.transaction() != nil {
+		t.Error("child transaction reached the parent")
+	}
+	if err := im.importWriteFile(".agnostic-ai/rules/tail.md", []byte("Parent\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"parent", "first", "second"}; !slices.Equal(parent.order, want) {
+		t.Errorf("source order = %v, want %v", parent.order, want)
+	}
+	if len(parent.writes) != 3 {
+		t.Fatalf("parent has %d writes, want two child writes followed by the parent write", len(parent.writes))
+	}
+	first, second, tail := parent.writes[0], parent.writes[1], parent.writes[2]
+	if first.path != kept || first.source != "first" || !first.merge ||
+		second.path != added || second.source != "second" || second.merge ||
+		tail.path != ".agnostic-ai/rules/tail.md" || tail.source != "second" || tail.merge {
+		t.Errorf("recorded writes have the wrong paths or attribution: %#v", parent.writes)
+	}
+}
+
+func TestImportRecorder_KeepsParallelWritesWithTheirRuns(t *testing.T) {
+	for _, source := range []string{"claude", "codex"} {
+		t.Run(source, func(t *testing.T) {
+			t.Parallel()
+			rec := &importRecorder{}
+			im := importer{run: &importRun{recorder: rec}}
+			rec.beginSource(source)
+			path := filepath.Join(t.TempDir(), "rule.md")
+			if err := im.merging().writeImportAs("overlay", path, []byte(source), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := im.importWriteFile(path, []byte("final "+source), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(rec.order, []string{source}) {
+				t.Errorf("source order = %v, want only %q", rec.order, source)
+			}
+			if len(rec.writes) != 2 {
+				t.Fatalf("recorded %d writes, want 2", len(rec.writes))
+			}
+			first, second := rec.writes[0], rec.writes[1]
+			if first.source != "overlay" || !first.merge || string(first.data) != source {
+				t.Errorf("merge from overlay = %#v, want %q", first, source)
+			}
+			if second.source != source || second.merge || string(second.data) != "final "+source {
+				t.Errorf("ordinary write = %#v, want final %s bytes", second, source)
+			}
+		})
+	}
+}
+
 func TestGuardedImport_InterruptDuringVerificationRestoresWrites(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("interrupts and named pipes need Unix")
 	}
 	if os.Getenv("AGNOSTIC_AI_TEST_IMPORT_SIGNAL") == "1" {
-		err := runGuardedImport(false, importOverwriteRemedy, func() error {
-			importRecording.beginSource("claude")
-			if err := importWriteFile(".agnostic-ai/rules/keep.md", []byte("Native\n")); err != nil {
+		err := runGuardedImport(false, importOverwriteRemedy, func(access importPreviewAccess) error {
+			im := access.importer()
+			im.recorder().beginSource("claude")
+			if err := im.importWriteFile(".agnostic-ai/rules/keep.md", []byte("Native\n"), 0o644); err != nil {
 				return err
 			}
 			blocked := ".agnostic-ai/rules/blocked.md"
-			if err := importWriteFile(blocked, []byte("Native\n")); err != nil {
+			if err := im.importWriteFile(blocked, []byte("Native\n"), 0o644); err != nil {
 				return err
 			}
 			if err := os.Remove(blocked); err != nil {
@@ -1112,7 +1198,7 @@ func TestGuardedImport_InterruptDuringVerificationRestoresWrites(t *testing.T) {
 				return err
 			}
 			return os.WriteFile("verifying", nil, 0o644)
-		})
+		}, requirementOptions{}, importPreviewAccess{}, defaultOutput())
 		t.Fatalf("guard returned before an interrupt: %v", err)
 	}
 	dir := t.TempDir()

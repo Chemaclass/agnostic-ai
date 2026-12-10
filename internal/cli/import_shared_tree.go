@@ -162,7 +162,7 @@ func (im importer) importScopedSkillFoldersTransformed(root string, nativeDirs [
 		}
 		count += imported
 	}
-	return count, folders.recordWorkspaces(im.files)
+	return count, folders.recordWorkspaces(im)
 }
 
 // rootScopeFirst moves the root-scope skill directories ahead of the
@@ -193,7 +193,7 @@ type skillFolderClaim struct {
 // is kept and the real folder sits in a scope, as when a project links
 // `.cursor/skills/<name>` to `<dir>/.cursor/skills/<name>`, the scope is
 // recorded so the spec keeps the skill in that workspace too.
-func (c skillFolderClaims) claim(root, entry, src, dst, scope string) bool {
+func (c skillFolderClaims) claim(root, entry, src, dst, scope string, out runOutput) bool {
 	if c == nil {
 		return true
 	}
@@ -210,7 +210,7 @@ func (c skillFolderClaims) claim(root, entry, src, dst, scope string) bool {
 		at = filepath.ToSlash(rel)
 	}
 	if kept, ok := c[real]; ok {
-		importRunOutput().Summaryf("  ! skipped %s: kept %s, which is the same skill folder\n", at, kept.at)
+		out.Summaryf("  ! skipped %s: kept %s, which is the same skill folder\n", at, kept.at)
 		if kept.scope == "" && scope != "" && !slices.Contains(kept.workspaces, scope) {
 			kept.workspaces = append(kept.workspaces, scope)
 		}
@@ -224,8 +224,7 @@ func (c skillFolderClaims) claim(root, entry, src, dst, scope string) bool {
 // that a scoped native folder also held, so Cursor, which loads skills
 // only from the workspace it opens, still finds it there. A spec that
 // lists them already stays as written; a different list is replaced.
-func (c skillFolderClaims) recordWorkspaces(files projectfs.Access) error {
-	im := importer{files: files}
+func (c skillFolderClaims) recordWorkspaces(im importer) error {
 	for _, k := range c {
 		if len(k.workspaces) == 0 {
 			continue
@@ -238,7 +237,7 @@ func (c skillFolderClaims) recordWorkspaces(files projectfs.Access) error {
 		text := string(data)
 		updated, err := withWorkspaces(text, k.workspaces)
 		if err != nil {
-			importRunOutput().Summaryf("  ! could not record workspaces in %s: %v\n", path, err)
+			im.output().Summaryf("  ! could not record workspaces in %s: %v\n", path, err)
 			continue
 		}
 		if updated == text {
@@ -333,7 +332,7 @@ func (im importer) importSkillFoldersWith(root, srcDir, dstDir string, opts skil
 			continue
 		}
 		skillDst := skillImportPath(dstDir, e.Name(), flat)
-		if !opts.Folders.claim(root, filepath.Join(srcDir, e.Name()), skillSrc, skillDst, opts.Scope) {
+		if !opts.Folders.claim(root, filepath.Join(srcDir, e.Name()), skillSrc, skillDst, opts.Scope, im.output()) {
 			continue
 		}
 		if err := im.copyDirTreeWith(skillSrc, skillDst, opts.TransformSkill, skillFields(opts.Fields)); err != nil {
@@ -415,7 +414,7 @@ func (im importer) skillFolderSourceWithClaims(root, dir, dstDir string, e fs.Di
 		return "", false
 	}
 	if im.copiedFromOutside(root, abs) {
-		noteOutsideSkill(link, abs)
+		im.noteOutsideSkill(link, abs)
 		return "", false
 	}
 	if e.Type()&fs.ModeSymlink == 0 {
@@ -432,7 +431,7 @@ func (im importer) skillFolderSourceWithClaims(root, dir, dstDir string, e fs.Di
 		return "", false
 	}
 	if _, inside := resolvedInside(root, resolved); !inside {
-		noteOutsideSkill(link, resolved)
+		im.noteOutsideSkill(link, resolved)
 		return "", false
 	}
 	if dst, err := filepath.Abs(dstDir); err == nil {
@@ -484,9 +483,9 @@ func (im importer) copiedFromOutside(root, abs string) bool {
 
 // noteOutsideSkill names a skill folder link the import skips because it
 // leaves the project. A linked folder without a SKILL.md is no skill.
-func noteOutsideSkill(link, target string) {
+func (im importer) noteOutsideSkill(link, target string) {
 	if fileExists(filepath.Join(target, "SKILL.md")) {
-		importRunOutput().Summaryf("  ! skipped %s: the skill folder links outside the project\n", link)
+		im.output().Summaryf("  ! skipped %s: the skill folder links outside the project\n", link)
 	}
 }
 

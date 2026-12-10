@@ -215,7 +215,7 @@ func planImport(args []string, prepare func(atomicfile.Writer) error, requiremen
 			// here with the read checks on the project's files in place.
 			return fmt.Errorf("load config after init: %w", err)
 		}
-		return withPlanOutput(selectOutput(outputs), requirements, func() error { return importArgsWithAccess(args, access) })
+		return withPlanOutput(access.run, selectOutput(outputs), requirements, func() error { return importArgsWithAccess(args, access) })
 	}
 	rec, err := runImportInCopy(run, prepare, func(access importPreviewAccess, rec *importRecorder) error {
 		var err error
@@ -234,9 +234,9 @@ func planImport(args []string, prepare func(atomicfile.Writer) error, requiremen
 // as "→ importing from claude" and "→ AGNOSTIC_AI.md seeded from
 // CLAUDE.md". Those say what an import did, and a preview did nothing.
 // Warnings and notes stay. Output it cannot hold prints as it comes.
-func withPlanOutput(output runOutput, requirements requirementOptions, fn func() error) error {
-	importRecording.output = output
-	importRecording.requirements = requirements
+func withPlanOutput(run *importRun, output runOutput, requirements requirementOptions, fn func() error) error {
+	run.out = output
+	run.requirements = requirements
 	held, err := os.CreateTemp("", "agnostic-ai-import-plan-")
 	if err != nil {
 		return fn()
@@ -260,7 +260,7 @@ func withPlanOutput(output runOutput, requirements requirementOptions, fn func()
 	} else {
 		output.Err = &diagnosticsBuf
 	}
-	importRecording.output = output
+	run.out = output
 	runErr := func() error {
 		defer func() { os.Stdout, os.Stderr = stdout, stderr }()
 		return fn()
@@ -297,10 +297,11 @@ type importPreviewAccess struct {
 	shadow   string
 	planned  projectfs.Access
 	builtins *builtinLayerResolver
+	run      *importRun
 }
 
 func (a importPreviewAccess) importer() importer {
-	return importer{files: a.planned, builtins: a.builtins}
+	return importer{files: a.planned, builtins: a.builtins, run: a.run}
 }
 
 func (a importPreviewAccess) forRender() projectfs.Access {
@@ -436,15 +437,14 @@ func runImportInCopy(run func(importPreviewAccess) error, prepare func(atomicfil
 		shadow:   shadow,
 		builtins: builtinLayers,
 		planned:  files,
+		run:      &importRun{recorder: rec},
 	}
 	// The copy has no .git to ask and holds some folder links as plain
 	// folders, so the walks there leave out what they leave out in the
 	// project.
 	tree.root, tree.nested, tree.links = sandbox, copied.nested, copied.links
-	importRecording, importRunTree = rec, &tree
-	defer func() {
-		importRecording, importRunTree = nil, nil
-	}()
+	importRunTree = &tree
+	defer func() { importRunTree = nil }()
 
 	im := access.importer()
 	runErr := im.previewPathsInError(run(access))

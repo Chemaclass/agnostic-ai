@@ -96,7 +96,7 @@ func (im importer) importCodexConfigOverlay(root, settingsDir string, syncRoots 
 	}
 	delete(doc, "hooks")
 	delete(doc, "mcp_servers")
-	raw, dropped, err := dropSyncWritableRoots(raw, doc, syncRoots)
+	raw, dropped, err := im.dropSyncWritableRoots(raw, doc, syncRoots)
 	if err != nil {
 		return false, false, err
 	}
@@ -127,7 +127,7 @@ func (im importer) importCodexConfigOverlay(root, settingsDir string, syncRoots 
 		filtered = buf.String()
 	}
 
-	if filtered, err = withoutCodexCredentials(filtered); err != nil {
+	if filtered, err = im.withoutCodexCredentials(filtered); err != nil {
 		return false, promoted, err
 	}
 	dst := codexOverlayPath(root)
@@ -153,7 +153,7 @@ func (im importer) importCodexConfigOverlay(root, settingsDir string, syncRoots 
 // overlay is committed (#2669). A key under an `env_` name holds variable
 // names, not values. Text with no credential comes back as written;
 // otherwise it is encoded again and loses its comments and layout.
-func withoutCodexCredentials(text string) (string, error) {
+func (im importer) withoutCodexCredentials(text string) (string, error) {
 	doc := map[string]any{}
 	if _, err := toml.Decode(text, &doc); err != nil {
 		return text, fmt.Errorf("parse overlay: %w", err)
@@ -164,13 +164,13 @@ func withoutCodexCredentials(text string) (string, error) {
 	}
 	for _, path := range paths {
 		deleteCodexPath(doc, path)
-		importRunOutput().Keptf("warning: codex: left out %s in %s: it holds a credential, and the next sync removes it from that file; keep it in ~/.codex/config.toml\n", strings.Join(path, "."), codexConfigTOML)
+		im.output().Keptf("warning: codex: left out %s in %s: it holds a credential, and the next sync removes it from that file; keep it in ~/.codex/config.toml\n", strings.Join(path, "."), codexConfigTOML)
 	}
 	var buf bytes.Buffer
 	if err := toml.NewEncoder(&buf).Encode(doc); err != nil {
 		return text, fmt.Errorf("encode overlay: %w", err)
 	}
-	importRunOutput().Keptf("note: %s lost its comments and layout in the overlay, which import wrote again without those values\n", codexConfigTOML)
+	im.output().Keptf("note: %s lost its comments and layout in the overlay, which import wrote again without those values\n", codexConfigTOML)
 	return buf.String(), nil
 }
 
@@ -239,13 +239,13 @@ func codexCredentialIn(key string, value any, names bool) bool {
 // withoutOverlayCredentials removes credentials from the Claude or Codex
 // overlay at path, which an import restores as an earlier import wrote it
 // when the tool file still matches the last sync.
-func withoutOverlayCredentials(path string, data []byte, root string) ([]byte, error) {
+func (im importer) withoutOverlayCredentials(path string, data []byte, root string) ([]byte, error) {
 	if len(data) == 0 {
 		return data, nil
 	}
 	switch filepath.Clean(path) {
 	case filepath.Clean(codexOverlayPath(root)):
-		text, err := withoutCodexCredentials(string(data))
+		text, err := im.withoutCodexCredentials(string(data))
 		if err != nil || text == string(data) {
 			return data, err
 		}
@@ -254,12 +254,12 @@ func withoutOverlayCredentials(path string, data []byte, root string) ([]byte, e
 		}
 		return []byte(text), nil
 	case filepath.Clean(claudeOverlayPath(root)):
-		return withoutClaudeOverlayCredentials(data)
+		return im.withoutClaudeOverlayCredentials(data)
 	}
 	return data, nil
 }
 
-func withoutClaudeOverlayCredentials(data []byte) ([]byte, error) {
+func (im importer) withoutClaudeOverlayCredentials(data []byte) ([]byte, error) {
 	doc := adapters.NewOrderedJSON()
 	if json.Unmarshal(data, doc) != nil {
 		return data, nil
@@ -269,7 +269,7 @@ func withoutClaudeOverlayCredentials(data []byte) ([]byte, error) {
 	if err != nil {
 		return data, nil
 	}
-	if err := excludeClaudeCredentials(doc); err != nil {
+	if err := im.excludeClaudeCredentials(doc); err != nil {
 		return data, err
 	}
 	after, err := adapters.MarshalJSONIndentWith(doc, indent)
@@ -309,14 +309,14 @@ func (im importer) emptyCodexOverlay(root string) error {
 	if err := im.importWriteFile(dst, nil, 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", dst, err)
 	}
-	importRunOutput().Keptf("note: %s held only roots sync grants, so it is now empty; delete it\n", codexOverlayRelPath())
+	im.output().Keptf("note: %s held only roots sync grants, so it is now empty; delete it\n", codexOverlayRelPath())
 	return nil
 }
 
 // dropSyncWritableRoots removes the roots sync grants from the sandbox
 // table of doc and from raw. It edits raw in place when it can, and
 // otherwise encodes doc, which loses comments but never a root.
-func dropSyncWritableRoots(raw string, doc map[string]any, granted adapters.GrantedRoots) (string, bool, error) {
+func (im importer) dropSyncWritableRoots(raw string, doc map[string]any, granted adapters.GrantedRoots) (string, bool, error) {
 	table, _ := doc["sandbox_workspace_write"].(map[string]any)
 	held, _ := table["writable_roots"].([]any)
 	var kept []any
@@ -338,7 +338,7 @@ func dropSyncWritableRoots(raw string, doc map[string]any, granted adapters.Gran
 	}
 	if edited, lost, ok := codex.RemoveWritableRoots(raw, granted.Has); ok {
 		if lost {
-			importRunOutput().Keptf("note: %s lists sandbox roots with comments on lines import shares, so the overlay lost those comments\n", codexConfigTOML)
+			im.output().Keptf("note: %s lists sandbox roots with comments on lines import shares, so the overlay lost those comments\n", codexConfigTOML)
 		}
 		return edited, true, nil
 	}
@@ -346,7 +346,7 @@ func dropSyncWritableRoots(raw string, doc map[string]any, granted adapters.Gran
 	if err := toml.NewEncoder(&buf).Encode(doc); err != nil {
 		return raw, false, fmt.Errorf("encode overlay: %w", err)
 	}
-	importRunOutput().Keptf("note: %s keeps its sandbox roots in a form import does not edit, so the overlay lost its comments and layout\n", codexConfigTOML)
+	im.output().Keptf("note: %s keeps its sandbox roots in a form import does not edit, so the overlay lost its comments and layout\n", codexConfigTOML)
 	return buf.String(), true, nil
 }
 

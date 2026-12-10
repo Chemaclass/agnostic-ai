@@ -74,7 +74,6 @@ func importFromCodexWithOpts(root string, src config.Sources, opts importCodexOp
 }
 
 func (im importer) importFromCodex(root string, src config.Sources, opts importCodexOpts) error {
-	access := im.files
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.MCPs, src.Commands); err != nil {
 		return err
 	}
@@ -91,7 +90,7 @@ func (im importer) importFromCodex(root string, src config.Sources, opts importC
 		return err
 	}
 	rules += rulesFileRules
-	reviews, err := importCodexReviewsWithAccess(root, agentsFiles, src, access)
+	reviews, err := im.importCodexReviews(root, agentsFiles, src)
 	if err != nil {
 		return err
 	}
@@ -135,19 +134,19 @@ func (im importer) importFromCodex(root string, src config.Sources, opts importC
 	}
 	im.printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindHook: hooks, spec.KindMCP: mcps, spec.KindCommand: commands, spec.KindReview: reviews, spec.KindEnvironment: environments}, "")
 	if overlaySeeded {
-		importRunOutput().Summaryf("  → %s seeded from %s (carries model/sandbox/history/etc. across re-syncs)\n",
+		im.output().Summaryf("  → %s seeded from %s (carries model/sandbox/history/etc. across re-syncs)\n",
 			codexOverlayRelPath(), codexConfigTOML)
 	}
 	if effortPromoted {
-		importRunOutput().Summaryf("  → %s seeded with model_reasoning_effort from %s (sync writes it for every target)\n",
+		im.output().Summaryf("  → %s seeded with model_reasoning_effort from %s (sync writes it for every target)\n",
 			filepath.Join(src.Settings, codexSettingsSpec), codexConfigTOML)
 	}
 	if execPoliciesSeeded {
-		importRunOutput().Summaryf("  → %s seeded from %s (sync re-emits prefix_rule entries)\n",
+		im.output().Summaryf("  → %s seeded from %s (sync re-emits prefix_rule entries)\n",
 			filepath.Join(agnosticOverlayDir, codexExecPoliciesOverlayFile), codexExecPoliciesFile)
 	}
 	for _, h := range helpers {
-		importRunOutput().Summaryf("  → %s seeded from .codex/%s\n",
+		im.output().Summaryf("  → %s seeded from .codex/%s\n",
 			filepath.Join(agnosticOverlayDir, "codex", h), h)
 	}
 	return nil
@@ -519,7 +518,7 @@ func (im importer) writeCodexRuleGlobs(dstDir, name, description, globs string, 
 			// so it holds nothing the spec lacks.
 			return nil
 		}
-		importRunOutput().Summaryf("  ! skipped %s: already exists (likely from a prior import); review %s for unique content to merge by hand\n", path, filepath.ToSlash(source))
+		im.output().Summaryf("  ! skipped %s: already exists (likely from a prior import); review %s for unique content to merge by hand\n", path, filepath.ToSlash(source))
 		return nil
 	}
 

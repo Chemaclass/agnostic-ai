@@ -165,7 +165,7 @@ func (im importer) mergeOrWriteCodexAgentSpec(dstDir, canonical, codexName strin
 	if err != nil {
 		return false, err
 	}
-	if err := withImportMerge(func() error { return im.importWriteFile(path, []byte(merged), 0o644) }); err != nil {
+	if err := im.merging().importWriteFile(path, []byte(merged), 0o644); err != nil {
 		return false, fmt.Errorf("write %s: %w", path, err)
 	}
 	return true, nil
@@ -524,7 +524,7 @@ func (im importer) importCodexSkills(root, dstDir string) (int, error) {
 				flat[location.scope] = im.flatSkillPaths(skillDir, location.scope)
 			}
 			skillPath := skillImportPath(skillDir, e.Name(), flat[location.scope])
-			if !folders.claim(root, filepath.Join(srcDir, e.Name()), skillSrc, skillPath, location.scope) {
+			if !folders.claim(root, filepath.Join(srcDir, e.Name()), skillSrc, skillPath, location.scope, im.output()) {
 				continue
 			}
 			seen[identity] = true
@@ -538,7 +538,7 @@ func (im importer) importCodexSkills(root, dstDir string) (int, error) {
 			skillDst := filepath.Dir(skillPath)
 			merged := dirExists(skillDst)
 			if merged {
-				if err := withImportMerge(func() error { return im.mergeCodexSkillIntoExisting(skillSrc, skillDst) }); err != nil {
+				if err := im.merging().mergeCodexSkillIntoExisting(skillSrc, skillDst); err != nil {
 					return count, fmt.Errorf("merge skill %s: %w", e.Name(), err)
 				}
 			} else if err := im.copyDirTree(skillSrc, skillPath); err != nil {
@@ -565,7 +565,7 @@ func (im importer) importCodexSkills(root, dstDir string) (int, error) {
 			count++
 		}
 	}
-	return count, folders.recordWorkspaces(im.files)
+	return count, folders.recordWorkspaces(im)
 }
 
 func quoteCodexSkillHash(data []byte) ([]byte, error) {
@@ -1190,7 +1190,7 @@ func writeCodexMCPs(servers map[string]codexMCPEntry, dstDir string) (int, error
 
 func (im importer) writeCodexMCPs(servers map[string]codexMCPEntry, dstDir string) (int, error) {
 	for _, note := range droppedCodexEnvironmentNotes(servers) {
-		importRunOutput().Keptf("note: %s\n", note)
+		im.output().Keptf("note: %s\n", note)
 	}
 	return im.writeMCPYAMLs("codex", codexMCPDocs(servers), dstDir)
 }

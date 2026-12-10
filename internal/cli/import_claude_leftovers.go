@@ -26,8 +26,8 @@ var claudeRuntimeDirs = []string{"worktrees", "agent-memory", "agent-memory-loca
 // Claude entry file, and Claude Code loads both, so every instruction
 // would arrive twice. Import leaves the file for the user to delete: it
 // never removes a file it did not write.
-func noteNestedClaudeEntryFile(root string, access projectfs.Access) {
-	cfg, _, err := config.LoadWithAccess(root, access)
+func (im importer) noteNestedClaudeEntryFile(root string) {
+	cfg, _, err := config.LoadWithAccess(root, im.files)
 	if err != nil || !slices.Contains(cfg.Targets, "claude") {
 		return
 	}
@@ -35,7 +35,7 @@ func noteNestedClaudeEntryFile(root string, access projectfs.Access) {
 	if entry == "" || filepath.Clean(filepath.FromSlash(entry)) == nestedClaudeMainFile {
 		return
 	}
-	importRunOutput().Summaryf("  ! delete %s after the next sync: sync writes its text to %s, and Claude Code loads both files\n",
+	im.output().Summaryf("  ! delete %s after the next sync: sync writes its text to %s, and Claude Code loads both files\n",
 		filepath.ToSlash(nestedClaudeMainFile), filepath.ToSlash(entry))
 }
 
@@ -43,16 +43,16 @@ func noteNestedClaudeEntryFile(root string, access projectfs.Access) {
 // CLAUDE.md a rule now holds, which `doctor --fix` does. Sync writes that
 // rule to the Claude rules directory, and Claude Code would load both
 // copies.
-func noteNestedClaudeMainFiles(root string, files []importedNestedClaudeFile, access projectfs.Access) {
+func (im importer) noteNestedClaudeMainFiles(root string, files []importedNestedClaudeFile) {
 	if len(files) == 0 {
 		return
 	}
-	cfg, _, err := config.LoadWithAccess(root, access)
+	cfg, _, err := config.LoadWithAccess(root, im.files)
 	if err != nil || !slices.Contains(cfg.Targets, "claude") {
 		return
 	}
 	for _, f := range files {
-		importRunOutput().Summaryf("  ! delete %s with `agnostic-ai doctor --fix`: rule %s holds its text, and after the next sync Claude Code would load it twice\n", f.path, f.rule)
+		im.output().Summaryf("  ! delete %s with `agnostic-ai doctor --fix`: rule %s holds its text, and after the next sync Claude Code would load it twice\n", f.path, f.rule)
 	}
 }
 
@@ -169,16 +169,16 @@ func (c claudeImportedPaths) file(rel, inClaude string) bool {
 
 // reportClaudeFilesNotImported prints the left-behind list, capped at
 // claudeLeftoverListMax paths.
-func reportClaudeFilesNotImported(paths []string) {
+func (im importer) reportClaudeFilesNotImported(paths []string) {
 	if len(paths) == 0 {
 		return
 	}
-	importRunOutput().Summaryf("  ! not imported, left in place (sync neither copies nor removes them):\n")
+	im.output().Summaryf("  ! not imported, left in place (sync neither copies nor removes them):\n")
 	for i, p := range paths {
 		if i == claudeLeftoverListMax {
-			importRunOutput().Summaryf("      and %d more\n", len(paths)-claudeLeftoverListMax)
+			im.output().Summaryf("      and %d more\n", len(paths)-claudeLeftoverListMax)
 			break
 		}
-		importRunOutput().Summaryf("      %s\n", filepath.ToSlash(p))
+		im.output().Summaryf("      %s\n", filepath.ToSlash(p))
 	}
 }

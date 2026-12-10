@@ -18,7 +18,7 @@ var kiroAgentTimeoutKeys = []string{"timeout", "requestTimeout"}
 // writes the same servers back. Any other map moves whole under
 // `x-kiro.mcpServers`, which sync writes as is: Kiro reads the agent's map
 // in place of the project list, so splitting it would drop servers.
-func importKiroAgentServers(mapping *yaml.Node, project map[string]any) (bool, error) {
+func (im importer) importKiroAgentServers(mapping *yaml.Node, project map[string]any) (bool, error) {
 	at := -1
 	for i := 0; i+1 < len(mapping.Content); i += 2 {
 		if mapping.Content[i].Value == "mcpServers" && mapping.Content[i+1].Kind == yaml.MappingNode {
@@ -39,7 +39,7 @@ func importKiroAgentServers(mapping *yaml.Node, project map[string]any) (bool, e
 		mapping.Content[at+1] = list
 		return true, nil
 	}
-	inline, err := referenceKiroAgentLiterals(inline)
+	inline, err := im.referenceKiroAgentLiterals(inline)
 	if err != nil {
 		return false, err
 	}
@@ -53,7 +53,7 @@ func importKiroAgentServers(mapping *yaml.Node, project map[string]any) (bool, e
 // the spec holds no secret, and leaves out a server with an OAuth
 // credential. Kiro reads the same `${NAME}` form. A map
 // with nothing to rewrite is returned as written.
-func referenceKiroAgentLiterals(inline *yaml.Node) (*yaml.Node, error) {
+func (im importer) referenceKiroAgentLiterals(inline *yaml.Node) (*yaml.Node, error) {
 	var servers map[string]any
 	if err := inline.Decode(&servers); err != nil {
 		return nil, err
@@ -85,7 +85,7 @@ func referenceKiroAgentLiterals(inline *yaml.Node) (*yaml.Node, error) {
 		}
 		out.Content = append(out.Content, inline.Content[i], value)
 	}
-	reportMCPLiteralRefs(refs)
+	reportMCPLiteralRefs(refs, im.output())
 	return out, nil
 }
 

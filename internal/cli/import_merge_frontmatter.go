@@ -95,7 +95,7 @@ func (im importer) importWriteSpecMarkdownCarrying(path string, data []byte, mod
 	im.flushKeptNote(path, data)
 	data = keepEqualMarkdown(existing, data)
 	if addsOnlyOwnModelEntries(existing, data, importModelTargets(importScopeTarget)) {
-		return withImportMerge(func() error { return im.importWriteFile(path, data, mode) })
+		return im.merging().importWriteFile(path, data, mode)
 	}
 	return im.importWriteFile(path, data, mode)
 }

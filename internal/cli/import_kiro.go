@@ -112,7 +112,7 @@ func (im importer) importFromKiro(root string, cfg *config.Config) error {
 	if err != nil {
 		return err
 	}
-	reportMCPLiteralRefs(oauthSkipped)
+	reportMCPLiteralRefs(oauthSkipped, im.output())
 	ignores, err := im.importIgnoreFile(root, "kiro", src)
 	if err != nil {
 		return err
@@ -205,9 +205,9 @@ func (im importer) importKiroAgents(root, dstDir string, projectServers map[stri
 		rel := filepath.ToSlash(filepath.Join(kiroAgentsDir, f.rel))
 		if first, taken := imported[f.name]; taken {
 			if first.topMD && first.generated && (f.json || f.nested) {
-				importRunOutput().Keptf("note: %s already imported as %s, which sync wrote, so the original can be removed (%s)\n", rel, first.rel, f.leftoverEffect())
+				im.output().Keptf("note: %s already imported as %s, which sync wrote, so the original can be removed (%s)\n", rel, first.rel, f.leftoverEffect())
 			} else {
-				importRunOutput().Keptf("note: skipped %s: spec agent %s already imported from %s; rename one of them to import both\n", rel, f.name, first.rel)
+				im.output().Keptf("note: skipped %s: spec agent %s already imported from %s; rename one of them to import both\n", rel, f.name, first.rel)
 			}
 			continue
 		}
@@ -219,7 +219,7 @@ func (im importer) importKiroAgents(root, dstDir string, projectServers map[stri
 		if f.json {
 			data, err = im.kiroJSONAgentToMarkdown(data, filepath.Dir(f.path), root)
 			if err != nil {
-				importRunOutput().Keptf("note: skipped %s: %v\n", rel, err)
+				im.output().Keptf("note: skipped %s: %v\n", rel, err)
 				continue
 			}
 		}
@@ -230,7 +230,7 @@ func (im importer) importKiroAgents(root, dstDir string, projectServers map[stri
 		if im.specScopesKiroServers(dst) {
 			shared = nil
 		}
-		translated, err := importKiroAgentDocument([]byte(header.Strip(string(data))), f.name, shared)
+		translated, err := im.importKiroAgentDocument([]byte(header.Strip(string(data))), f.name, shared)
 		if err != nil {
 			return count, fmt.Errorf("translate %s: %w", f.path, err)
 		}
@@ -240,7 +240,7 @@ func (im importer) importKiroAgents(root, dstDir string, projectServers map[stri
 		imported[f.name] = winner{rel: rel, topMD: !f.json && !f.nested, generated: generated}
 		count++
 		if f.json || f.nested {
-			importRunOutput().Keptf("note: imported %s as spec agent %s; sync writes %s, so remove the original (%s)\n",
+			im.output().Keptf("note: imported %s as spec agent %s; sync writes %s, so remove the original (%s)\n",
 				rel, f.name, filepath.ToSlash(filepath.Join(kiroAgentsDir, f.name+".md")), f.leftoverEffect())
 		}
 	}
@@ -430,6 +430,10 @@ func (im importer) kiroPromptText(value any, dir, root string) (string, error) {
 }
 
 func importKiroAgentDocument(data []byte, canonicalName string, projectServers map[string]any) ([]byte, error) {
+	return importer{}.importKiroAgentDocument(data, canonicalName, projectServers)
+}
+
+func (im importer) importKiroAgentDocument(data []byte, canonicalName string, projectServers map[string]any) ([]byte, error) {
 	var err error
 	data, err = importNativeAgentTools(data, "kiro", "tools")
 	if err != nil {
@@ -443,7 +447,7 @@ func importKiroAgentDocument(data []byte, canonicalName string, projectServers m
 	if !ok {
 		return data, nil
 	}
-	servers, err := importKiroAgentServers(mapping, projectServers)
+	servers, err := im.importKiroAgentServers(mapping, projectServers)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", canonicalName, err)
 	}
@@ -529,11 +533,11 @@ func (im importer) importKiroSteeringFile(root, path, filename string, src confi
 		out := filepath.Join(im.importSourcePath(root, src.Rules), name+".md")
 		if mode, _ := meta["inclusion"].(string); mode == "manual" || mode == "auto" {
 			if _, err := os.Stat(out); err == nil {
-				importRunOutput().Summaryf("  ! skipped %s: inclusion: %s has no rule equivalent, and sync will overwrite it with rule %s; rename one of them\n",
+				im.output().Summaryf("  ! skipped %s: inclusion: %s has no rule equivalent, and sync will overwrite it with rule %s; rename one of them\n",
 					filepath.ToSlash(path), mode, filepath.ToSlash(out))
 				return nil
 			}
-			importRunOutput().Summaryf("  ! skipped %s: inclusion: %s has no rule equivalent; keep it as a hand-written steering file\n",
+			im.output().Summaryf("  ! skipped %s: inclusion: %s has no rule equivalent; keep it as a hand-written steering file\n",
 				filepath.ToSlash(path), mode)
 			return nil
 		}

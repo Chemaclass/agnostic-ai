@@ -136,7 +136,7 @@ func (im importer) importClaudeAgents(root, dstDir string, layout claudeLayout) 
 				if rel, inside := filealias.PathBelow(root, dstPath); inside {
 					shown = rel
 				}
-				importRunOutput().Keptf("note: %s keeps its scoped %s; Claude Code gets the plain tools. To widen it for every tool, edit the spec\n", shown, scopedToolsKey(meta))
+				im.output().Keptf("note: %s keeps its scoped %s; Claude Code gets the plain tools. To widen it for every tool, edit the spec\n", shown, scopedToolsKey(meta))
 			}
 		}
 		if err := im.importMkdirAll(filepath.Dir(dstPath)); err != nil {

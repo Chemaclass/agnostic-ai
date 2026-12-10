@@ -190,7 +190,7 @@ func (im importer) importContinueMCPs(root, dstDir string) (int, error) {
 		}
 		count++
 	}
-	reportMCPLiteralRefsWithHint(refs, "Continue IDE reads secrets from .env files; set these variables in .continue/.env or ~/.continue/.env")
+	reportMCPLiteralRefsWithHint(refs, "Continue IDE reads secrets from .env files; set these variables in .continue/.env or ~/.continue/.env", im.output())
 	return count, nil
 }
 

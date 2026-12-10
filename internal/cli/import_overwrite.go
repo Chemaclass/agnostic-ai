@@ -573,18 +573,11 @@ func importOverwriteRemedy(args []string) string {
 // passes for a whole one; a run of several sources keeps what the ones
 // that worked wrote. A finished run records the sums of the spec
 // files it wrote.
-func runGuardedImport(overwrite bool, remedy func(sources []string) string, run func() error, outputs ...runOutput) error {
-	return runGuardedImportWithRequirements(overwrite, remedy, run, requirementOptions{}, outputs...)
-}
-
-func runGuardedImportWithRequirements(overwrite bool, remedy func(sources []string) string, run func() error, requirements requirementOptions, outputs ...runOutput) error {
-	return runGuardedImportWithAccess(overwrite, remedy, run, requirements, projectfs.Access{}, outputs...)
-}
-
-func runGuardedImportWithAccess(overwrite bool, remedy func(sources []string) string, run func() error, requirements requirementOptions, files projectfs.Access, outputs ...runOutput) error {
-	im := importer{files: files}
+func runGuardedImport(overwrite bool, remedy func(sources []string) string, run func(importPreviewAccess) error, requirements requirementOptions, access importPreviewAccess, output runOutput) error {
+	im := access.importer()
+	files := im.files
 	rec := &importRecorder{}
-	txn := &importTransaction{access: files, requirements: requirements, files: map[string]*savedImportFile{}}
+	txn := &importTransaction{access: files, files: map[string]*savedImportFile{}}
 	specDirs := importSpecDirsWithAccess(".", files)
 	sums := readStateFileWithAccess(".", files).SpecFileSums
 	// A preview writes an outside source folder's specs into its copy.
@@ -593,22 +586,20 @@ func runGuardedImportWithAccess(overwrite bool, remedy func(sources []string) st
 			sums[filepath.ToSlash(copied)] = sum
 		}
 	}
-	return withHeldOutput(selectOutput(outputs), func(out runOutput) (bool, error) {
-		txn.output = out
-		// A preview of `use` runs this guarded import in its copy, and
-		// its recorder gets the writes, as an import preview's would.
-		outer := importRecording
-		importRecording, importTxn = rec, txn
-		defer func() {
-			importRecording, importTxn = outer, nil
-			if outer != nil {
+	return withHeldOutput(output, func(held heldImportOutput) (bool, error) {
+		if outer := im.recorder(); outer != nil {
+			defer func() {
 				outer.order = append(outer.order, rec.order...)
 				outer.writes = append(outer.writes, rec.writes...)
-			}
-		}()
-		stopOnSignal := txn.rollbackOnSignal()
+			}()
+		}
+		access.run = &importRun{
+			recorder: rec, transaction: txn, summaries: held.summaries,
+			out: held.output, requirements: requirements,
+		}
+		stopOnSignal := txn.rollbackOnSignal(held.release)
 		defer stopOnSignal()
-		runErr := run()
+		runErr := run(access)
 		entries, err := txn.entries(rec)
 		if err != nil {
 			txn.mu.Lock()
@@ -644,7 +635,7 @@ func runGuardedImportWithAccess(overwrite bool, remedy func(sources []string) st
 		// A run with a failed source keeps the old file records: the
 		// failed tool's files were not read.
 		recordErr := recordImportedSpecFilesWithAccess(".", entries, specDirs, toolFiles, files)
-		importSummaries.settle(entries)
+		held.summaries.settle(entries)
 		txn.finished = true
 		return true, errors.Join(runErr, recordErr)
 	})
@@ -798,23 +789,25 @@ func recordImportedSpecFilesWithAccess(root string, entries []importPreviewEntry
 	return replaceStateFileWithAccess(root, state, access)
 }
 
-// releaseHeldOutput gives back the streams withHeldOutput holds and
-// removes its files, or is nil outside it. Sequential use only.
-var releaseHeldOutput func()
+type heldImportOutput struct {
+	output    runOutput
+	summaries *importSummaryHold
+	release   func()
+}
 
 // withHeldOutput runs fn with standard output, standard error, and the
 // summary log held back, then prints them when fn says to keep them.
 // Output it cannot hold prints as it comes.
-func withHeldOutput(output runOutput, fn func(runOutput) (keep bool, err error)) error {
+func withHeldOutput(output runOutput, fn func(heldImportOutput) (keep bool, err error)) error {
 	out, err := os.CreateTemp("", "agnostic-ai-import-out-")
 	if err != nil {
-		_, err := fn(output)
+		_, err := fn(heldImportOutput{output: output})
 		return err
 	}
 	defer func() { _ = out.Close(); _ = os.Remove(out.Name()) }()
 	errOut, err := os.CreateTemp("", "agnostic-ai-import-err-")
 	if err != nil {
-		_, err := fn(output)
+		_, err := fn(heldImportOutput{output: output})
 		return err
 	}
 	defer func() { _ = errOut.Close(); _ = os.Remove(errOut.Name()) }()
@@ -835,21 +828,17 @@ func withHeldOutput(output runOutput, fn func(runOutput) (keep bool, err error))
 	restore := func() { os.Stdout, os.Stderr = stdout, stderr }
 	// A signal exits without running the defers, so the handler restores
 	// the streams and removes the held files through this.
-	releaseHeldOutput = func() {
+	release := func() {
 		restore()
 		_ = out.Close()
 		_ = os.Remove(out.Name())
 		_ = errOut.Close()
 		_ = os.Remove(errOut.Name())
 	}
-	defer func() { releaseHeldOutput = nil }()
-	priorSummaries := importSummaries
 	summaries := &importSummaryHold{}
-	importSummaries = summaries
-	defer func() { importSummaries = priorSummaries }()
 	keep, runErr := func() (bool, error) {
 		defer restore()
-		return fn(output)
+		return fn(heldImportOutput{output: output, summaries: summaries, release: release})
 	}()
 	if keep {
 		for _, held := range []struct {
