@@ -623,14 +623,14 @@ func importToolConfig(cfg *config.Config, tools []string, access importPreviewAc
 	run := func(access importPreviewAccess) error {
 		im := access.importer()
 		return withImportTree(".", func() error {
-			return withImportViewGuardAccess(".", access, func() error {
-				return im.withLocalImportGuard(".", cfg, func() error {
+			return im.withImportViewGuard(".", access, func(im importer) error {
+				return im.withLocalImportGuard(".", cfg, func(im importer) error {
 					// As importEach does, a refused link stops the run
 					// before any source writes.
 					if err := checkImportNativeLinksWithAccess(".", cfg, access.planned); err != nil {
 						return err
 					}
-					im := im.withSourceScope(importSourceScope{sources: slices.Clone(sources)})
+					im = im.withSourceScope(importSourceScope{sources: slices.Clone(sources)})
 					var failures []error
 					if len(sources) > 1 {
 						var flush func()

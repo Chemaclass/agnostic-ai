@@ -64,7 +64,7 @@ func (im importer) readJSONMapAtWith(srcPath, mapKey string, jsonc bool) (map[st
 	if !ok {
 		return nil, nil
 	}
-	skipped, err := skipAppliedPackMCPs(srcPath, mapKey, data)
+	skipped, err := im.skipAppliedPackMCPs(srcPath, mapKey, data)
 	if err != nil {
 		return nil, err
 	}

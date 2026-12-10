@@ -724,8 +724,8 @@ func userSkillOverlays(home, dir string, skill spec.Entry) (map[string]string, e
 	return overlays, nil
 }
 
-func addUserSkill(dst string, skill spec.Entry, target string, shared bool, overlays map[string]string, add func(string, []byte, fs.FileMode) error, collectors ...*adapters.Notes) error {
-	rendered, err := adapters.RenderSkillMarkdown(target, skill, shared, collectors...)
+func addUserSkill(dst string, skill spec.Entry, target string, shared bool, overlays map[string]string, add func(string, []byte, fs.FileMode) error, notes *adapters.Notes) error {
+	rendered, err := adapters.RenderSkillMarkdown(target, skill, shared, notes)
 	if err != nil {
 		return err
 	}

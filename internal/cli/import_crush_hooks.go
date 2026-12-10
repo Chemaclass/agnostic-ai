@@ -67,7 +67,8 @@ func (im importer) importCrushHooks(root, dstDir string) (int, error) {
 			safeName := spec.ValidateName(spec.KindHook, name) == nil
 			if !im.matchingCrushHook(filepath.Join(dstDir, fileName+".yaml"), event, h) {
 				nameAvailable := false
-				personalName := importLocal != nil && importLocal.names[spec.KindHook][name]
+				local := im.guardScope().local
+				personalName := local != nil && local.names[spec.KindHook][name]
 				if safeName && !personalName {
 					_, err := os.Stat(filepath.Join(dstDir, name+".yaml"))
 					nameAvailable = errors.Is(err, fs.ErrNotExist)

@@ -373,7 +373,7 @@ func (im importer) writeGeminiHooks(hooks map[string]any, dstDir string) (int, e
 			if !ok {
 				continue
 			}
-			doc := geminiHookSpec(event, entry)
+			doc := geminiHookSpec(event, entry, im.guardScope().local)
 			if doc == nil {
 				continue
 			}
@@ -393,7 +393,7 @@ func (im importer) writeGeminiHooks(hooks map[string]any, dstDir string) (int, e
 	return count, nil
 }
 
-func geminiHookSpec(event string, definition map[string]any) map[string]any {
+func geminiHookSpec(event string, definition map[string]any, local *localImportGuard) map[string]any {
 	matcher, _ := definition["matcher"].(string)
 	var handlers []any
 	var commands []string
@@ -405,7 +405,7 @@ func geminiHookSpec(event string, definition map[string]any) map[string]any {
 				continue
 			}
 			command, _ := handler["command"].(string)
-			if command != "" && !gemini.IsProtectHookCommand(command) && !importLocal.dropsHookCommand("gemini", event, matcher, command) {
+			if command != "" && !gemini.IsProtectHookCommand(command) && !local.dropsHookCommand("gemini", event, matcher, command) {
 				dropHookTargetEnv(handler, "gemini")
 				handlers = append(handlers, handler)
 				commands = append(commands, command)
@@ -417,7 +417,7 @@ func geminiHookSpec(event string, definition map[string]any) map[string]any {
 	} else {
 		// Older agnostic-ai versions emitted flat command entries.
 		command, _ := definition["command"].(string)
-		if command != "" && importLocal.dropsHookCommand("gemini", event, matcher, command) {
+		if command != "" && local.dropsHookCommand("gemini", event, matcher, command) {
 			return nil
 		}
 		handlers = []any{definition}

@@ -192,7 +192,7 @@ func lockCompanionSettings(path string) (func(), error) {
 // writeCompanionSwitch sets one switch in the companion's settings and
 // keeps every other field, including ones this version does not know.
 // The caller holds the settings lock. A file that is not JSON is left for
-// the companion, which moves it aside at its next start.
+// the companion, which moves it aside at its next start or save.
 func writeCompanionSwitch(path, key string, on bool) error {
 	fields, err := readCompanionSettings(path)
 	if err != nil {

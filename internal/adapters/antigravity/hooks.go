@@ -153,8 +153,8 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 	return sess.WriteHooksJSON(cfg, target, defaultHooksFile, hooks, doc, dryRun)
 }
 
-func UserHookDefinitions(hooks []spec.Entry, scriptsDir string, collectors ...*emit.Notes) map[string]any {
-	doc := buildHooksWith(emit.FirstNotes(collectors), hooks, func(command string, meta map[string]any) string {
+func UserHookDefinitions(hooks []spec.Entry, scriptsDir string, notes *emit.Notes) map[string]any {
+	doc := buildHooksWith(notes, hooks, func(command string, meta map[string]any) string {
 		return emit.ExecFormCommand(emit.RewriteUserHookPath(command, target, scriptsDir, meta), emit.HookArgs(target, meta))
 	})
 	if doc == nil {

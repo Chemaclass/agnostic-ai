@@ -23,7 +23,26 @@ type importer struct {
 	builtins *builtinLayerResolver
 	run      *importRun
 	scope    *importSourceScope
+	guards   *importGuardScope
 	merge    bool
+}
+
+type importGuardScope struct {
+	view       *importViewGuard
+	local      *localImportGuard
+	writeRoots []string
+}
+
+func (im importer) guardScope() importGuardScope {
+	if im.guards == nil {
+		return importGuardScope{}
+	}
+	return *im.guards
+}
+
+func (im importer) withGuardScope(guards importGuardScope) importer {
+	im.guards = &guards
+	return im
 }
 
 type importRun struct {
@@ -111,6 +130,7 @@ type importRecorder struct {
 	order    []string
 	writes   []importPlannedWrite
 	specDirs []string
+	drops    map[string][]string
 }
 
 func (r *importRecorder) beginSource(source string) {
@@ -164,13 +184,7 @@ func refuseDataStreamMCP(name, path string) error {
 	return fmt.Errorf("MCP server %q: %s: %w; rename the server", name, path, errImportDataStream)
 }
 
-var importWriteRoots []string
-
-func restrictImportWrites(root string, sources config.Sources) (func(), error) {
-	return importer{}.restrictImportWrites(root, sources)
-}
-
-func (im importer) restrictImportWrites(root string, sources config.Sources) (func(), error) {
+func (im importer) restrictImportWrites(root string, sources config.Sources) (importer, error) {
 	paths := []string{root}
 	for _, source := range sourceDirsByKind(sources) {
 		if source != "" {
@@ -181,30 +195,31 @@ func (im importer) restrictImportWrites(root string, sources config.Sources) (fu
 	for _, path := range paths {
 		abs, err := filepath.Abs(path)
 		if err != nil {
-			return nil, fmt.Errorf("resolve %s: %w", path, err)
+			return importer{}, fmt.Errorf("resolve %s: %w", path, err)
 		}
 		// Kept as written: importWriteTarget resolves it, in a preview at
 		// the folder of the project it stands for, as the copy may hold
 		// a link where the project's link leads.
 		roots = append(roots, abs)
 	}
-	prior := importWriteRoots
-	importWriteRoots = roots
-	return func() { importWriteRoots = prior }, nil
+	guards := im.guardScope()
+	guards.writeRoots = roots
+	return im.withGuardScope(guards), nil
 }
 
-func checkImportWritePath(path string, access projectfs.Access) error {
-	if importWriteRoots == nil {
+func (im importer) checkImportWritePath(path string) error {
+	roots := im.guardScope().writeRoots
+	if roots == nil {
 		return nil
 	}
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return fmt.Errorf("resolve %s: %w", path, err)
 	}
-	resolved := importWriteTarget(abs, access)
-	for _, root := range importWriteRoots {
-		if _, ok := filealias.PathBelow(importWriteTarget(root, access), resolved); ok {
-			return checkImportGitWrite(path, resolved, access)
+	resolved := importWriteTarget(abs, im.files)
+	for _, root := range roots {
+		if _, ok := filealias.PathBelow(importWriteTarget(root, im.files), resolved); ok {
+			return im.checkImportGitWrite(path, resolved)
 		}
 	}
 	return fmt.Errorf("%s: import destination is outside the project and source directories", path)
@@ -213,8 +228,8 @@ func checkImportWritePath(path string, access projectfs.Access) error {
 // checkImportGitWrite refuses a write to path, landing at target, inside
 // a Git folder, as the read checks refuse a link into one: a spec folder
 // linked into .git would plant files Git runs or reads.
-func checkImportGitWrite(path, target string, access projectfs.Access) error {
-	if !projectfs.InGitFolder(importWriteTarget(importWriteRoots[0], access), target) {
+func (im importer) checkImportGitWrite(path, target string) error {
+	if !projectfs.InGitFolder(importWriteTarget(im.guardScope().writeRoots[0], im.files), target) {
 		return nil
 	}
 	return projectfs.Refuse("refusing to write %s: it leads to %s, inside a Git folder", path, target)
@@ -238,9 +253,9 @@ func importWriteFile(path string, data []byte) error {
 
 // A project local spec stored in the shared source is undone when the run ends.
 func (im importer) writeImportAs(source, path string, data []byte, mode fs.FileMode) error {
-	access := im.files
+	access, guards := im.files, im.guardScope()
 	txn, rec := im.transaction(), im.recorder()
-	if err := checkImportWritePath(path, access); err != nil {
+	if err := im.checkImportWritePath(path); err != nil {
 		return err
 	}
 	// Refused before the dry-run record, so a preview reports what import
@@ -253,11 +268,11 @@ func (im importer) writeImportAs(source, path string, data []byte, mode fs.FileM
 		txn.mu.Lock()
 		defer txn.mu.Unlock()
 	}
-	if importLocal != nil && allowed {
-		if importLocal.leavesBuiltinCommand(path, data) {
+	if local := guards.local; local != nil && allowed {
+		if local.leavesBuiltinCommand(path, data) {
 			return nil
 		}
-		if err := importLocal.track(path, data, false); err != nil {
+		if err := local.track(path, data, false); err != nil {
 			return err
 		}
 	}
@@ -278,7 +293,7 @@ func (im importer) writeImportAs(source, path string, data []byte, mode fs.FileM
 		}
 	}
 	if allowed {
-		importView.note(path)
+		guards.view.note(path)
 	}
 	if rec != nil {
 		rec.record(path, data, source, im.merge)
@@ -328,15 +343,15 @@ func importMkdirAll(dir string) error {
 }
 
 func (im importer) importMkdirAll(dir string) error {
-	access, txn := im.files, im.transaction()
+	access, txn, guards := im.files, im.transaction(), im.guardScope()
 	// A preview copy holds a folder link into .git as a link to nothing,
 	// so the folder is checked before it is created.
-	if importWriteRoots != nil {
+	if guards.writeRoots != nil {
 		abs, err := filepath.Abs(dir)
 		if err != nil {
 			return fmt.Errorf("resolve %s: %w", dir, err)
 		}
-		if err := checkImportGitWrite(dir, importWriteTarget(abs, access), access); err != nil {
+		if err := im.checkImportGitWrite(dir, importWriteTarget(abs, access)); err != nil {
 			return err
 		}
 	}
@@ -345,8 +360,8 @@ func (im importer) importMkdirAll(dir string) error {
 		txn.mu.Lock()
 		defer txn.mu.Unlock()
 	}
-	if importLocal != nil && allowed {
-		if err := importLocal.track(dir, nil, true); err != nil {
+	if local := guards.local; local != nil && allowed {
+		if err := local.track(dir, nil, true); err != nil {
 			return err
 		}
 	}

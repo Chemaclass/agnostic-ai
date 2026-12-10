@@ -260,7 +260,7 @@ func (im importer) importClaudeSkills(root, dstDir string, layout claudeLayout, 
 		if !ok {
 			continue
 		}
-		skip, err := skipAppliedPackSkill(filepath.Join(src, e.Name()))
+		skip, err := im.skipAppliedPackSkill(filepath.Join(src, e.Name()))
 		if err != nil {
 			return count, err
 		}

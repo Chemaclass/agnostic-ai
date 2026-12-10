@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/antigravity"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -87,7 +88,7 @@ func importAntigravityHomeHook(name string, definition map[string]any, scriptsDi
 		meta["command"] = commands
 	}
 	entry := spec.Entry{Kind: spec.KindHook, Name: name, Meta: meta}
-	rendered := antigravity.UserHookDefinitions([]spec.Entry{entry}, filepath.ToSlash(scriptsDir))[name]
+	rendered := antigravity.UserHookDefinitions([]spec.Entry{entry}, filepath.ToSlash(scriptsDir), adapters.DiscardNotes)[name]
 	if !sameAntigravityHomeHook(rendered, definition) {
 		return nil, cannotImport
 	}

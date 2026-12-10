@@ -90,7 +90,7 @@ func (im importer) writeWindsurfHookGroup(dstDir, event string, g windsurfHookGr
 			}
 			count++
 		default:
-			if h.Command == "" || importLocal.dropsHookCommand("windsurf", event, g.Matcher, h.Command) {
+			if h.Command == "" || im.guardScope().local.dropsHookCommand("windsurf", event, g.Matcher, h.Command) {
 				continue
 			}
 			commands = append(commands, h.Command)

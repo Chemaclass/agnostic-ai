@@ -1,0 +1,174 @@
+package adaptertest
+
+import (
+	"io"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
+	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
+)
+
+// Adapter is the part of a target adapter the conformance suite drives.
+// It is declared here because importing internal/adapters from a test
+// helper would cycle through every adapter's tests.
+type Adapter interface {
+	Capabilities() []spec.Kind
+	Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error
+}
+
+// Conformance describes one adapter for RunConformance.
+type Conformance struct {
+	Adapter Adapter
+	// Bundle holds every kind the adapter declares and no other kind.
+	Bundle spec.Bundle
+	// Config is what Bundle is emitted with; nil means an empty config.
+	Config *config.Config
+	// ExpectedPaths lists, for each declared kind, emitted paths that
+	// prove the kind was written. One present path is enough.
+	ExpectedPaths map[spec.Kind][]string
+	// HeaderlessSuffixes names the file endings of formats with no
+	// comment syntax. Those files carry no provenance header, but must
+	// not be empty.
+	HeaderlessSuffixes []string
+}
+
+// RunConformance runs the contract every adapter keeps, one subtest per
+// check.
+func RunConformance(t *testing.T, c Conformance) {
+	t.Helper()
+	cfg := c.Config
+	if cfg == nil {
+		cfg = &config.Config{}
+	}
+	t.Run("CapabilityMatrixCoversEveryDeclaredKind", func(t *testing.T) {
+		dir := testutil.TempCwd(t)
+		emitBundle(t, c.Adapter, c.Bundle, cfg)
+		assertDeclaredKindsEmitted(t, c.Adapter.Capabilities(), c.ExpectedPaths, testutil.WalkRel(t, dir))
+	})
+	t.Run("NoCapabilityWarningsForKitSinkBundle", func(t *testing.T) {
+		testutil.TempCwd(t)
+		notes := emitBundle(t, c.Adapter, c.Bundle, cfg)
+		if got := notes.PendingCapabilityWarningsCount(); got != 0 {
+			t.Errorf("expected no capability warnings for the kit-sink bundle, got %d", got)
+		}
+	})
+	t.Run("ProvenanceHeaderOnEveryEmittedFile", func(t *testing.T) {
+		dir := testutil.TempCwd(t)
+		emitBundle(t, c.Adapter, c.Bundle, cfg)
+		assertProvenanceHeaders(t, dir, c.HeaderlessSuffixes)
+	})
+	t.Run("UnsupportedKindsWarn", func(t *testing.T) {
+		unsupported := slices.DeleteFunc(slices.Clone(spec.AllKinds), func(k spec.Kind) bool {
+			return slices.Contains(c.Adapter.Capabilities(), k)
+		})
+		if len(unsupported) == 0 {
+			t.Skip("the adapter declares every kind")
+		}
+		testutil.TempCwd(t)
+		notes := emitBundle(t, c.Adapter, probeBundle(t, unsupported), &config.Config{OnUnsupported: emit.OnUnsupportedWarn})
+		if got := notes.PendingCapabilityWarningsCount(); got != len(unsupported) {
+			t.Errorf("expected %d capability warnings (%v), got %d", len(unsupported), unsupported, got)
+		}
+	})
+	t.Run("EmptyBundle_WritesNothing", func(t *testing.T) {
+		dir := testutil.TempCwd(t)
+		emitBundle(t, c.Adapter, spec.NewBundle(nil), &config.Config{})
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(entries) != 0 {
+			t.Errorf("expected an empty directory for an empty bundle, got %v", entries)
+		}
+	})
+}
+
+func emitBundle(t *testing.T, a Adapter, b spec.Bundle, cfg *config.Config) *emit.Notes {
+	t.Helper()
+	notes := emit.NewNotes(io.Discard)
+	if err := a.Emit(emit.NewSession(notes), b, cfg, false); err != nil {
+		t.Fatalf("emit: %v", err)
+	}
+	return notes
+}
+
+func assertDeclaredKindsEmitted(t *testing.T, declared []spec.Kind, expected map[spec.Kind][]string, paths []string) {
+	t.Helper()
+	for _, k := range declared {
+		matchers := expected[k]
+		if len(matchers) == 0 {
+			t.Errorf("declared kind %q has no expected path in ExpectedPaths", k)
+			continue
+		}
+		if !slices.ContainsFunc(matchers, func(m string) bool { return PathSetContains(paths, m) }) {
+			t.Errorf("declared kind %q has no observable output: none of %v in paths %v", k, matchers, paths)
+		}
+	}
+	for _, k := range slices.Sorted(maps.Keys(expected)) {
+		if !slices.Contains(declared, k) {
+			t.Errorf("ExpectedPaths names kind %q, which the adapter does not declare", k)
+		}
+	}
+}
+
+func assertProvenanceHeaders(t *testing.T, dir string, headerless []string) {
+	t.Helper()
+	var checked int
+	for _, rel := range testutil.WalkRel(t, dir) {
+		if strings.HasPrefix(rel, ".agnostic-ai/") {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if slices.ContainsFunc(headerless, func(suffix string) bool { return strings.HasSuffix(rel, suffix) }) {
+			if len(data) == 0 {
+				t.Errorf("expected non-empty output %s", rel)
+			}
+			continue
+		}
+		if !header.Has(string(data)) {
+			t.Errorf("missing provenance header in %s:\n%s", rel, HeadFor(t, data))
+			continue
+		}
+		checked++
+	}
+	if checked == 0 {
+		t.Fatalf("no header-bearing files inspected; the kit-sink bundle likely emitted nothing")
+	}
+}
+
+func probeBundle(t *testing.T, kinds []spec.Kind) spec.Bundle {
+	t.Helper()
+	entries := make([]spec.Entry, 0, len(kinds))
+	for _, k := range kinds {
+		e, ok := probeEntries[k]
+		if !ok {
+			t.Fatalf("no probe entry for kind %q", k)
+		}
+		entries = append(entries, e)
+	}
+	return spec.NewBundle(entries)
+}
+
+var probeEntries = map[spec.Kind]spec.Entry{
+	spec.KindAgent:       {Kind: spec.KindAgent, Name: "probe", Path: "agents/probe.md", Body: "probe agent body"},
+	spec.KindSkill:       {Kind: spec.KindSkill, Name: "probe", Path: "skills/probe/SKILL.md", Body: "probe skill body"},
+	spec.KindRule:        {Kind: spec.KindRule, Name: "probe", Path: "rules/probe.md", Body: "probe rule body"},
+	spec.KindHook:        {Kind: spec.KindHook, Name: "probe", Meta: map[string]any{"event": "PostToolUse", "command": "echo probe"}},
+	spec.KindMCP:         {Kind: spec.KindMCP, Name: "probe", Meta: map[string]any{"command": "probe"}},
+	spec.KindCommand:     {Kind: spec.KindCommand, Name: "probe", Path: "commands/probe.md", Body: "probe command body"},
+	spec.KindSettings:    {Kind: spec.KindSettings, Name: "probe", Path: "settings/probe.yaml"},
+	spec.KindReview:      {Kind: spec.KindReview, Name: "probe", Path: "reviews/probe.md", Body: "probe review body"},
+	spec.KindEnvironment: {Kind: spec.KindEnvironment, Name: "probe", Path: "environments/probe.yaml", Meta: map[string]any{"name": "probe", "install": "true"}},
+	spec.KindIgnore:      {Kind: spec.KindIgnore, Name: "probe", Path: "ignore/probe.md", Body: "*.env"},
+}
