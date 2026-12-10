@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+workers="other a-d e-hl import-underscore import-other m-r sync-a-k sync-l-z rest"
+rest_skip='^Test[A-D]|^Test[E-HL]|^TestImport_|^TestImport[^_]|^Test[M-R]|^TestSync([^_]|_[A-K])|^TestSync_[L-Z]'
 
 function set_up() {
   dir="$(mktemp -d)"
@@ -19,9 +21,13 @@ fi
 kind=other
 for arg in "$@"; do
   case "$arg" in
-    '^Test[A-H]') kind=a-h ;;
-    '^Test[I-L]') kind=i-l ;;
-    '^TestSync') kind=sync ;;
+    '^Test[A-D]') kind=a-d ;;
+    '^Test[E-HL]') kind=e-hl ;;
+    '^TestImport_') kind=import-underscore ;;
+    '^TestImport[^_]') kind=import-other ;;
+    '^Test[M-R]') kind=m-r ;;
+    '^TestSync([^_]|_[A-K])') kind=sync-a-k ;;
+    '^TestSync_[L-Z]') kind=sync-l-z ;;
     -skip) kind=rest ;;
   esac
 done
@@ -49,24 +55,29 @@ function test_runs_all_packages_and_complementary_cli_shards() {
   PATH="$dir/bin:$PATH" CALLS_DIR="$dir/calls" "$SCRIPT_DIR/test-go.sh"
   assert_successful_code "$?"
   assert_equals $'test\n-timeout=20m\nexample/cmd\nexample/tests/integration' "$(cat "$dir/calls/other")"
-  assert_equals $'test\n-timeout=20m\n./internal/cli\n-run\n^Test[A-H]' "$(cat "$dir/calls/a-h")"
-  assert_equals $'test\n-timeout=20m\n./internal/cli\n-run\n^Test[I-L]' "$(cat "$dir/calls/i-l")"
-  assert_equals $'test\n-timeout=20m\n./internal/cli\n-run\n^TestSync' "$(cat "$dir/calls/sync")"
-  assert_equals $'test\n-timeout=20m\n./internal/cli\n-skip\n^Test([A-L]|Sync)' "$(cat "$dir/calls/rest")"
+  assert_equals $'test\n-timeout=20m\n./internal/cli\n-run\n^Test[A-D]' "$(cat "$dir/calls/a-d")"
+  assert_equals $'test\n-timeout=20m\n./internal/cli\n-run\n^Test[E-HL]' "$(cat "$dir/calls/e-hl")"
+  assert_equals $'test\n-timeout=20m\n./internal/cli\n-run\n^TestImport_' "$(cat "$dir/calls/import-underscore")"
+  assert_equals $'test\n-timeout=20m\n./internal/cli\n-run\n^TestImport[^_]' "$(cat "$dir/calls/import-other")"
+  assert_equals $'test\n-timeout=20m\n./internal/cli\n-run\n^Test[M-R]' "$(cat "$dir/calls/m-r")"
+  assert_equals $'test\n-timeout=20m\n./internal/cli\n-run\n^TestSync([^_]|_[A-K])' "$(cat "$dir/calls/sync-a-k")"
+  assert_equals $'test\n-timeout=20m\n./internal/cli\n-run\n^TestSync_[L-Z]' "$(cat "$dir/calls/sync-l-z")"
+  assert_equals "$(printf 'test\n-timeout=20m\n./internal/cli\n-skip\n%s' "$rest_skip")" "$(cat "$dir/calls/rest")"
 }
 
 function test_race_flag_adds_race_and_disables_the_cache() {
   PATH="$dir/bin:$PATH" CALLS_DIR="$dir/calls" "$SCRIPT_DIR/test-go.sh" --race
   assert_successful_code "$?"
   assert_equals $'test\n-count=1\n-race\n-timeout=20m\nexample/cmd\nexample/tests/integration' "$(cat "$dir/calls/other")"
-  assert_equals $'test\n-count=1\n-race\n-timeout=20m\n./internal/cli\n-skip\n^Test([A-L]|Sync)' "$(cat "$dir/calls/rest")"
+  assert_equals "$(printf 'test\n-count=1\n-race\n-timeout=20m\n./internal/cli\n-skip\n%s' "$rest_skip")" "$(cat "$dir/calls/rest")"
 }
 
 function test_short_flag_skips_the_slow_tests() {
   PATH="$dir/bin:$PATH" CALLS_DIR="$dir/calls" "$SCRIPT_DIR/test-go.sh" --short
   assert_successful_code "$?"
   assert_equals $'test\n-short\n-timeout=20m\nexample/cmd\nexample/tests/integration' "$(cat "$dir/calls/other")"
-  assert_equals $'test\n-short\n-timeout=20m\n./internal/cli\n-run\n^Test[A-H]' "$(cat "$dir/calls/a-h")"
+  assert_equals $'test\n-short\n-timeout=20m\n./internal/cli\n-run\n^Test[A-D]' "$(cat "$dir/calls/a-d")"
+  assert_equals "$(printf 'test\n-short\n-timeout=20m\n./internal/cli\n-skip\n%s' "$rest_skip")" "$(cat "$dir/calls/rest")"
 }
 
 function test_rejects_unknown_arguments() {
@@ -78,7 +89,7 @@ function test_rejects_unknown_arguments() {
 
 function test_reports_failure_from_each_worker() {
   local worker result
-  for worker in other a-h i-l sync rest; do
+  for worker in $workers; do
     result=0
     PATH="$dir/bin:$PATH" CALLS_DIR="$dir/calls" FAIL_TEST="$worker" "$SCRIPT_DIR/test-go.sh" || result=$?
     assert_equals 1 "$result"
@@ -97,14 +108,14 @@ function test_termination_stops_worker_process_groups() {
   PATH="$dir/bin:$PATH" CALLS_DIR="$dir/calls" BLOCK_TEST=1 "$SCRIPT_DIR/test-go.sh" >/dev/null 2>&1 &
   launcher=$!
   for _ in $(seq 100); do
-    [[ $(find "$dir/calls" -name '*-child' | wc -l | tr -d ' ') == 5 ]] && break
+    [[ $(find "$dir/calls" -name '*-child' | wc -l | tr -d ' ') == 9 ]] && break
     sleep 0.1
   done
   kill -TERM "$launcher"
   result=0
   wait "$launcher" || result=$?
   assert_equals 143 "$result"
-  for worker in other a-h i-l sync rest; do
+  for worker in $workers; do
     if [[ ! -f "$dir/calls/$worker-child" ]]; then
       running=1
       continue
