@@ -20,21 +20,21 @@ import (
 // readAllowed is a whole read grant: OpenCode's own .env rules stay after it.
 const readAllowed = "  read:\n    \"*\": allow\n    \"*.env\": ask\n    \"*.env.*\": ask\n    \"*.env.example\": allow\n"
 
-func emitAgent(t *testing.T, meta map[string]any) string {
+func emitAgent(t *testing.T, notes *emit.Notes, meta map[string]any) string {
 	t.Helper()
 	dir := testutil.TempCwd(t)
 	entry, problem := spec.Entry{Kind: spec.KindAgent, Name: "reviewer", Meta: meta, Body: "Review."}.NativeTools()
 	if problem != "" {
 		t.Fatalf("capability problem: %s", problem)
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	return adaptertest.ReadFile(t, filepath.Join(dir, ".opencode/agents/reviewer.md"))
 }
 
 func TestEmit_Agent_CanReadBecomesReadOnlyPermission(t *testing.T) {
-	got := emitAgent(t, map[string]any{"description": "d", "can": []any{"read"}})
+	got := emitAgent(t, emit.NewNotes(io.Discard), map[string]any{"description": "d", "can": []any{"read"}})
 	want := "permission:\n  \"*\": deny\n  doom_loop: ask\n  external_directory: ask\n" + readAllowed
 	if !strings.Contains(got, want) {
 		t.Errorf("want read-only permission map %q in:\n%s", want, got)
@@ -42,7 +42,7 @@ func TestEmit_Agent_CanReadBecomesReadOnlyPermission(t *testing.T) {
 }
 
 func TestEmit_Agent_ScopedToolPutsCatchAllDenyFirst(t *testing.T) {
-	got := emitAgent(t, map[string]any{"description": "d", "can": []any{"read", "shell(git diff *)"}})
+	got := emitAgent(t, emit.NewNotes(io.Discard), map[string]any{"description": "d", "can": []any{"read", "shell(git diff *)"}})
 	want := "  bash:\n    \"*\": deny\n    git diff *: allow\n"
 	if !strings.Contains(got, want) {
 		t.Errorf("want scoped bash map %q in:\n%s", want, got)
@@ -50,7 +50,7 @@ func TestEmit_Agent_ScopedToolPutsCatchAllDenyFirst(t *testing.T) {
 }
 
 func TestEmit_Agent_XOpencodePermissionWinsForItsKeys(t *testing.T) {
-	got := emitAgent(t, map[string]any{
+	got := emitAgent(t, emit.NewNotes(io.Discard), map[string]any{
 		"description": "d",
 		"tools":       []any{"Read", "Bash"},
 		"x-opencode":  map[string]any{"permission": map[string]any{"bash": "ask"}},
@@ -66,7 +66,7 @@ func TestEmit_Agent_XOpencodePermissionWinsForItsKeys(t *testing.T) {
 }
 
 func TestEmit_Agent_XOpencodeScalarPermissionWinsOutright(t *testing.T) {
-	got := emitAgent(t, map[string]any{
+	got := emitAgent(t, emit.NewNotes(io.Discard), map[string]any{
 		"description": "d",
 		"tools":       []any{"Read"},
 		"x-opencode":  map[string]any{"permission": "ask"},
@@ -77,26 +77,26 @@ func TestEmit_Agent_XOpencodeScalarPermissionWinsOutright(t *testing.T) {
 }
 
 func TestEmit_Agent_UnknownToolPrintsCoverageNote(t *testing.T) {
-	buf := adaptertest.SwapNoteWarner(t)
-	got := emitAgent(t, map[string]any{"description": "d", "tools": []any{"Read", "NotebookEdit"}})
+	notes, buf := adaptertest.NewNotes()
+	got := emitAgent(t, notes, map[string]any{"description": "d", "tools": []any{"Read", "NotebookEdit"}})
 	if !strings.Contains(got, readAllowed) {
 		t.Errorf("known tool must still translate:\n%s", got)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if !strings.Contains(buf.String(), "opencode") || !strings.Contains(buf.String(), "tools") {
 		t.Errorf("want a coverage note for the unmapped tool, got: %q", buf.String())
 	}
 }
 
 func TestEmit_Agent_OnlyUnknownToolsKeepsDefaultPermissions(t *testing.T) {
-	got := emitAgent(t, map[string]any{"description": "d", "tools": []any{"NotebookEdit"}})
+	got := emitAgent(t, emit.NewNotes(io.Discard), map[string]any{"description": "d", "tools": []any{"NotebookEdit"}})
 	if strings.Contains(got, "permission:") {
 		t.Errorf("an untranslatable list must not lock the agent out:\n%s", got)
 	}
 }
 
 func TestEmit_Agent_BareMCPServerAllowsEveryServerTool(t *testing.T) {
-	got := emitAgent(t, map[string]any{"description": "d", "can": []any{"read", "mcp:github"}})
+	got := emitAgent(t, emit.NewNotes(io.Discard), map[string]any{"description": "d", "can": []any{"read", "mcp:github"}})
 	if !strings.Contains(got, "github_*: allow") {
 		t.Errorf("want github_* allowed:\n%s", got)
 	}
@@ -115,7 +115,7 @@ func TestEmit_Agent_RestrictedAgentKeepsMemoryStoreGrant(t *testing.T) {
 		Gitignore: config.Gitignore{Enabled: true},
 	}
 	agent := spec.Entry{Kind: spec.KindAgent, Name: "reviewer", Meta: map[string]any{"description": "d", "tools": []any{"Read"}}, Body: "x"}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{agent}), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{agent}), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	project := adaptertest.ReadFile(t, filepath.Join(dir, "opencode.json"))
@@ -144,7 +144,7 @@ func TestEmit_Agent_RestrictedAgentKeepsSettingsOutsideDeny(t *testing.T) {
 		}},
 	}}
 	agent := spec.Entry{Kind: spec.KindAgent, Name: "reviewer", Meta: map[string]any{"description": "d", "tools": []any{"Read"}}, Body: "x"}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{settings, agent}), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{settings, agent}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".opencode/agents/reviewer.md"))
@@ -160,7 +160,7 @@ func TestEmit_Agent_BareSettingsOutsideDenyStaysDeny(t *testing.T) {
 		"x-opencode": map[string]any{"permission": map[string]any{"external_directory": "deny"}},
 	}}
 	agent := spec.Entry{Kind: spec.KindAgent, Name: "reviewer", Meta: map[string]any{"description": "d", "tools": []any{"Read"}}, Body: "x"}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{settings, agent}), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{settings, agent}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".opencode/agents/reviewer.md"))
@@ -174,7 +174,7 @@ func emitAgentWithSettings(t *testing.T, settingsMeta, agentMeta map[string]any)
 	dir := testutil.TempCwd(t)
 	settings := spec.Entry{Kind: spec.KindSettings, Name: "settings", Path: "settings.yaml", Meta: settingsMeta}
 	agent := spec.Entry{Kind: spec.KindAgent, Name: "reviewer", Meta: agentMeta, Body: "x"}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{settings, agent}), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{settings, agent}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	return adaptertest.ReadFile(t, filepath.Join(dir, ".opencode/agents/reviewer.md"))
@@ -241,7 +241,7 @@ func TestEmit_Agent_DryRunKeepsHandWrittenProjectRules(t *testing.T) {
 	}
 	stdout := os.Stdout
 	os.Stdout = w
-	emitErr := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{settings, agent}), &config.Config{}, true)
+	emitErr := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{settings, agent}), &config.Config{}, true)
 	os.Stdout = stdout
 	_ = w.Close()
 	printed, _ := io.ReadAll(r)

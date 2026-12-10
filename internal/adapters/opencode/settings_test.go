@@ -2,6 +2,7 @@ package opencode
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -20,7 +21,7 @@ func TestEmit_SettingsWritesProjectModelAndPreservesKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	entries := []spec.Entry{{Kind: spec.KindSettings, Name: "defaults", Meta: map[string]any{"model": "provider/model"}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	var got map[string]any
@@ -41,7 +42,7 @@ func TestEmit_SettingsCustomTargetKeysReachTheFile(t *testing.T) {
 		"permissions": map[string]any{"allow": []any{"Bash(go test:*)"}},
 		"x-opencode":  map[string]any{"theme": "tokyonight"},
 	}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, "opencode.json"))
@@ -74,7 +75,7 @@ func TestEmit_SettingsCustomTargetKeysAloneWriteTheFile(t *testing.T) {
 	entries := []spec.Entry{{Kind: spec.KindSettings, Name: "defaults", Meta: map[string]any{
 		"x-opencode": map[string]any{"theme": "tokyonight"},
 	}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, "opencode.json"))

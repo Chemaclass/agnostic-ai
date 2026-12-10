@@ -1,6 +1,7 @@
 package opencode
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -31,7 +32,7 @@ func TestEmit_SweepsLegacyEntryPoint(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	path := seedLegacyEntryPoint(t, dir, header.With("# Pointer body\n", header.FormatMarkdown))
 
-	if err := New().Emit(emit.NewSession(), spec.Bundle{}, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.Bundle{}, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
@@ -45,7 +46,7 @@ func TestEmit_LeavesHandAuthoredLegacyEntryPoint(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	path := seedLegacyEntryPoint(t, dir, "# Mine\n")
 
-	if err := New().Emit(emit.NewSession(), spec.Bundle{}, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.Bundle{}, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(path); err != nil {
@@ -60,7 +61,7 @@ func TestEmit_KeepsLegacyEntryPointWhenFileOverridePointsThere(t *testing.T) {
 	path := seedLegacyEntryPoint(t, dir, header.With("# Pointer body\n", header.FormatMarkdown))
 
 	cfg := &config.Config{Outputs: map[string]config.Output{"opencode": {File: legacyEntryPointFile}}}
-	if err := New().Emit(emit.NewSession(), spec.Bundle{}, cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.Bundle{}, cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(path); err != nil {

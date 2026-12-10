@@ -1,6 +1,7 @@
 package opencode
 
 import (
+	"io"
 	"os"
 	"strings"
 	"testing"
@@ -23,7 +24,7 @@ func TestEmitNativeMCP_RefusesConflictingSpecOwners(t *testing.T) {
 		{Settings: []spec.Entry{native}, MCPs: []spec.Entry{portable}},
 		{Settings: []spec.Entry{native, {Kind: spec.KindSettings, Path: "settings/other.yaml", Meta: native.Meta}}},
 	} {
-		if err := New().Emit(emit.NewSession(), bundle, &config.Config{}, false); err == nil || !strings.Contains(err.Error(), "claim") {
+		if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), bundle, &config.Config{}, false); err == nil || !strings.Contains(err.Error(), "claim") {
 			t.Errorf("conflicting owners error = %v", err)
 		}
 		if _, err := os.Stat("opencode.json"); !os.IsNotExist(err) {
@@ -43,7 +44,7 @@ func TestEmitNativeMCP_KeepsUserServersAndDefaults(t *testing.T) {
 			"servers": map[string]any{"docs": map[string]any{"type": "local", "command": []any{"srv"}}},
 		}},
 	}}
-	if err := New().Emit(emit.NewSession(), spec.Bundle{Settings: []spec.Entry{native}}, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.Bundle{Settings: []spec.Entry{native}}, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, "opencode.json")
@@ -64,7 +65,7 @@ func TestEmitNativeMCP_NoAgentsDoesNotInterpretProjectPermissions(t *testing.T) 
 			"servers": map[string]any{"docs": map[string]any{"type": "local", "command": []any{"srv"}}},
 		}},
 	}}
-	if err := New().Emit(emit.NewSession(), spec.Bundle{Settings: []spec.Entry{native}}, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.Bundle{Settings: []spec.Entry{native}}, &config.Config{}, false); err != nil {
 		t.Fatalf("MCP-only sync must leave unrelated permission values to OpenCode: %v", err)
 	}
 	got := adaptertest.ReadFile(t, "opencode.json")

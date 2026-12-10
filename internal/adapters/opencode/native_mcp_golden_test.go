@@ -1,6 +1,7 @@
 package opencode
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -45,7 +46,7 @@ func TestNativeV2MCP_GoldenSnapshot(t *testing.T) {
 			},
 		},
 	}}
-	if err := New().Emit(emit.NewSession(), spec.Bundle{Settings: []spec.Entry{settings}}, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.Bundle{Settings: []spec.Entry{settings}}, &config.Config{}, false); err != nil {
 		t.Fatalf("emit native V2 MCP: %v", err)
 	}
 	testutil.AssertGoldenTree(t, dir, expectedDir)

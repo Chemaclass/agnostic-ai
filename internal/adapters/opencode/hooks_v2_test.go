@@ -1,6 +1,7 @@
 package opencode
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -51,7 +52,7 @@ func TestEmit_HookV2RejectsUnsupportedSelectionAndEvents(t *testing.T) {
 					"x-opencode": map[string]any{"plugin-api": tt.selector},
 				},
 			}
-			err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{e}), &config.Config{}, false)
+			err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{e}), &config.Config{}, false)
 			if err == nil || !strings.Contains(err.Error(), e.Path) || !strings.Contains(err.Error(), tt.want) {
 				t.Errorf("expected path-specific %s rejection, got %v", tt.want, err)
 			}
@@ -117,7 +118,7 @@ process.stdin.on("end", () => {
 				meta["timeout"] = tt.timeout
 			}
 			e := spec.Entry{Kind: spec.KindHook, Name: tt.name, Meta: meta}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{e}), &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{e}), &config.Config{}, false); err != nil {
 				t.Fatalf("emit: %v", err)
 			}
 			body, err := os.ReadFile(filepath.Join(".opencode/plugins", tt.name+".ts"))
@@ -134,11 +135,11 @@ process.stdin.on("end", () => {
 func TestEmit_HookV1SelectionKeepsDefaultBytes(t *testing.T) {
 	testutil.TempCwd(t)
 	hook := spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"event": "PreToolUse", "matcher": "bash", "command": "echo guard"}}
-	if err := emitHooks(emit.NewSession(), []spec.Entry{hook}, "default"); err != nil {
+	if err := emitHooks(emit.NewSession(emit.NewNotes(io.Discard)), []spec.Entry{hook}, "default"); err != nil {
 		t.Fatal(err)
 	}
 	hook.Meta["x-opencode"] = map[string]any{"plugin-api": "v1"}
-	if err := emitHooks(emit.NewSession(), []spec.Entry{hook}, "explicit"); err != nil {
+	if err := emitHooks(emit.NewSession(emit.NewNotes(io.Discard)), []spec.Entry{hook}, "explicit"); err != nil {
 		t.Fatal(err)
 	}
 	if want, got := adaptertest.ReadFile(t, "default/guard.ts"), adaptertest.ReadFile(t, "explicit/guard.ts"); want != got {
@@ -160,7 +161,7 @@ func TestEmit_HookV2MaterializesExecScriptAtOverriddenPluginPath(t *testing.T) {
 		"x-opencode": map[string]any{"plugin-api": "v2"},
 	}}
 	cfg := &config.Config{Outputs: map[string]config.Output{"opencode": {HooksDir: "custom/plugins"}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{hook}), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{hook}), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := adaptertest.ReadFile(t, ".opencode/hooks/guard with spaces.sh"); got != body {
@@ -181,7 +182,7 @@ func TestEmit_HookV2RefusesInvalidBatchBeforeWritingPlugins(t *testing.T) {
 		{Kind: spec.KindHook, Name: "legacy", Meta: map[string]any{"event": "PreToolUse", "command": "echo guard"}},
 		{Kind: spec.KindHook, Name: "unsupported", Path: "hooks/unsupported.yaml", Meta: map[string]any{"event": "session.idle", "command": "echo guard", "x-opencode": map[string]any{"plugin-api": "v2"}}},
 	}
-	if err := emitHooks(emit.NewSession(), hooks, ".opencode/plugins"); err == nil {
+	if err := emitHooks(emit.NewSession(emit.NewNotes(io.Discard)), hooks, ".opencode/plugins"); err == nil {
 		t.Fatal("unsupported V2 event accepted")
 	}
 	if _, err := os.Stat(".opencode/plugins"); !os.IsNotExist(err) {
@@ -217,7 +218,7 @@ func TestEmit_HookV2InvalidMixedBundlePreservesNativeFiles(t *testing.T) {
 		{Kind: spec.KindCommand, Name: "fresh", Body: "fresh command"},
 		invalid,
 	})
-	err := New().Emit(emit.NewSession(), bundle, &config.Config{}, false)
+	err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), bundle, &config.Config{}, false)
 	if err == nil || !strings.Contains(err.Error(), invalid.Path) {
 		t.Errorf("expected source-specific V2 preflight failure, got %v", err)
 	}
@@ -256,7 +257,7 @@ func TestEmit_HookV2RejectsNULProcessFieldsBeforeWritingPlugins(t *testing.T) {
 			valid := spec.Entry{Kind: spec.KindHook, Name: "valid-first", Meta: map[string]any{
 				"event": "PreToolUse", "command": "echo guard", "x-opencode": map[string]any{"plugin-api": "v2"},
 			}}
-			err := emitHooks(emit.NewSession(), []spec.Entry{valid, hook}, ".opencode/plugins")
+			err := emitHooks(emit.NewSession(emit.NewNotes(io.Discard)), []spec.Entry{valid, hook}, ".opencode/plugins")
 			if err == nil || !strings.Contains(err.Error(), hook.Path) || !strings.Contains(err.Error(), "NUL") {
 				t.Errorf("expected source-specific NUL %s refusal, got %v", tt.name, err)
 			}
@@ -275,7 +276,7 @@ func TestEmit_HookV2RejectsInvalidEnvironmentNamesBeforeWritingPlugins(t *testin
 				"event": "PreToolUse", "command": "echo guard",
 				"x-opencode": map[string]any{"plugin-api": "v2", "env": map[string]any{key: "value"}},
 			}}
-			err := emitHooks(emit.NewSession(), []spec.Entry{hook}, ".opencode/plugins")
+			err := emitHooks(emit.NewSession(emit.NewNotes(io.Discard)), []spec.Entry{hook}, ".opencode/plugins")
 			if err == nil || !strings.Contains(err.Error(), hook.Path) || !strings.Contains(err.Error(), "environment name") {
 				t.Errorf("expected source-specific invalid environment name refusal, got %v", err)
 			}
@@ -303,7 +304,7 @@ func TestEmit_HookV2RejectsNULEnvironmentBeforeWritingPlugins(t *testing.T) {
 			valid := spec.Entry{Kind: spec.KindHook, Name: "valid-first", Meta: map[string]any{
 				"event": "PreToolUse", "command": "echo guard", "x-opencode": map[string]any{"plugin-api": "v2"},
 			}}
-			err := emitHooks(emit.NewSession(), []spec.Entry{valid, hook}, ".opencode/plugins")
+			err := emitHooks(emit.NewSession(emit.NewNotes(io.Discard)), []spec.Entry{valid, hook}, ".opencode/plugins")
 			if err == nil || !strings.Contains(err.Error(), hook.Path) || !strings.Contains(err.Error(), "NUL") {
 				t.Errorf("expected source-specific NUL %s refusal, got %v", tt.name, err)
 			}
@@ -329,7 +330,7 @@ func TestEmit_HookV2RejectsMalformedProcessOptions(t *testing.T) {
 			testutil.TempCwd(t)
 			override := map[string]any{"plugin-api": "v2", tt.key: tt.value}
 			hook := spec.Entry{Kind: spec.KindHook, Name: "guard", Path: "hooks/guard.yaml", Meta: map[string]any{"event": "PreToolUse", "command": "echo guard", "x-opencode": override}}
-			if err := emitHooks(emit.NewSession(), []spec.Entry{hook}, ".opencode/plugins"); err == nil || !strings.Contains(err.Error(), hook.Path) {
+			if err := emitHooks(emit.NewSession(emit.NewNotes(io.Discard)), []spec.Entry{hook}, ".opencode/plugins"); err == nil || !strings.Contains(err.Error(), hook.Path) {
 				t.Errorf("malformed %s accepted or missing path: %v", tt.key, err)
 			}
 		})
@@ -349,7 +350,7 @@ func TestEmit_HookV2MaterializesLiteralExecScriptWithEmptyArgs(t *testing.T) {
 		"event": "PreToolUse", "command": ".agnostic-ai/scripts/guard with spaces.sh", "args": []any{},
 		"x-opencode": map[string]any{"plugin-api": "v2"},
 	}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{hook}), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{hook}), &config.Config{}, false); err != nil {
 		t.Fatalf("literal exec script must be materialized: %v", err)
 	}
 	if got := adaptertest.ReadFile(t, ".opencode/hooks/guard with spaces.sh"); got != body {

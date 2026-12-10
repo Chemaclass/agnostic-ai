@@ -2,6 +2,7 @@ package opencode
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,7 +22,7 @@ func TestEmit_WritesCommandFile(t *testing.T) {
 	b := spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindCommand, Name: "deploy", Path: "commands/deploy.md", Meta: map[string]any{"description": "Ship it"}, Body: "Run the deploy steps."},
 	})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, ".opencode", "commands", "deploy.md"))
@@ -42,7 +43,7 @@ func TestEmit_CommandKeepsSubagentFlag(t *testing.T) {
 		b := spec.NewBundle([]spec.Entry{
 			{Kind: spec.KindCommand, Name: "probe", Path: "commands/probe.md", Meta: map[string]any{"agent": "build", "subagent": value, "subtask": true}, Body: "Probe."},
 		})
-		if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+		if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 			t.Fatalf("emit: %v", err)
 		}
 		data, err := os.ReadFile(filepath.Join(dir, ".opencode", "commands", "probe.md"))
@@ -61,7 +62,7 @@ func TestEmit_NoAgentsMd_ByDefault(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Path: "rules/r1.md", Body: "rule body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".opencode/AGENTS.md")); !os.IsNotExist(err) {
@@ -78,7 +79,7 @@ func TestEmit_LegacyRulesFile_WritesConcatenated(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Path: "rules/r1.md", Body: "rule body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".opencode/AGENTS.md"))
@@ -102,7 +103,7 @@ func TestEmit_Agent_WritesNativeAgentFile(t *testing.T) {
 			Body: "Open the PR. Read it. Comment.",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".opencode/agents/pr-reviewer.md"))
@@ -141,7 +142,7 @@ func TestEmit_Agent_XOpencodePassesThrough(t *testing.T) {
 			Body: "body",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".opencode/agents/ag1.md"))
@@ -176,7 +177,7 @@ func TestEmit_Agent_OnlyAllowedFrontmatterKeys(t *testing.T) {
 			Body: "body",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".opencode/agents/ag.md"))
@@ -200,7 +201,7 @@ func TestEmit_Skill_NoCommandByDefault(t *testing.T) {
 			Body: "Body content.",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".opencode/commands/yaml-validator.md")); !os.IsNotExist(err) {
@@ -228,7 +229,7 @@ func TestEmit_Skill_EmitsCommand_WhenOptIn(t *testing.T) {
 			Body: "Validate against schema.",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	cmd := adaptertest.ReadFile(t, filepath.Join(dir, ".opencode/commands/skill-yaml-validator.md"))
@@ -262,7 +263,7 @@ func TestEmit_Skill_CommandLinksResolveToNativeSkillFolder(t *testing.T) {
 		Body: "Follow [setup](references/setup.md#install) and [gone](references/gone.md).\n\n" +
 			"`[code](references/setup.md)`\n",
 	}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -303,7 +304,7 @@ func TestEmit_Skill_CustomXOpencodeKeyReachesFrontmatter(t *testing.T) {
 			Body: "Validate against schema.",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	cmd := adaptertest.ReadFile(t, filepath.Join(dir, ".opencode/commands/skill-yaml-validator.md"))
@@ -326,7 +327,7 @@ func TestEmit_CommandsDirOverride(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindCommand, Name: "deploy", Meta: map[string]any{"description": "x"}, Body: "x"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "vendor/oc/commands/deploy.md")); err != nil {
@@ -349,7 +350,7 @@ func TestEmit_MCP_StdioWritesLocalCommand(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, "opencode.json"))
@@ -383,7 +384,7 @@ func TestEmit_MCP_HTTPWritesRemoteURL(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, "opencode.json"))
@@ -424,7 +425,7 @@ func TestEmit_MCP_XOpencodePassthroughReachesOAuth(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, "opencode.json"))
@@ -458,7 +459,7 @@ func TestEmit_MCP_PassesThroughCwdAndTimeout(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, "opencode.json"))
@@ -485,7 +486,7 @@ func TestEmit_MCP_DisabledWritesEnabledFalse(t *testing.T) {
 			Meta: map[string]any{"command": "x", "disabled": true},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, "opencode.json"))
@@ -503,7 +504,7 @@ func TestEmit_MCP_EnabledOmitsKey(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "x"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, "opencode.json"))
@@ -524,7 +525,7 @@ func TestEmit_MCP_PreservesExistingUserKeys(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "x"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, "opencode.json"))
@@ -551,7 +552,7 @@ func TestEmit_MCP_FileOverride(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "x"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "vendor/opencode.json")); err != nil {
@@ -565,7 +566,7 @@ func TestEmit_MCP_NoFileWhenNoEntries(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Body: "x"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "opencode.json")); !os.IsNotExist(err) {
@@ -586,7 +587,7 @@ func TestEmit_Skill_WritesNativeSkillFolder(t *testing.T) {
 			Body: "Deploy to production.",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".opencode/skills/deploy/SKILL.md"))
@@ -604,7 +605,7 @@ func TestEmit_Skill_SkillsDirOverride(t *testing.T) {
 		Outputs: map[string]config.Output{"opencode": {SkillsDir: "custom/skills"}},
 	}
 	entries := []spec.Entry{{Kind: spec.KindSkill, Name: "deploy", Body: "body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "custom/skills/deploy/SKILL.md")); err != nil {
@@ -619,7 +620,7 @@ func TestEmit_Agent_AgentsDirOverride(t *testing.T) {
 		Outputs: map[string]config.Output{"opencode": {AgentsDir: "custom/agents"}},
 	}
 	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "ag", Body: "body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "custom/agents/ag.md")); err != nil {
@@ -634,7 +635,7 @@ func TestEmit_Skill_RejectsNameBreakingVendorRegex(t *testing.T) {
 	dir := testutil.TempCwd(t)
 
 	entries := []spec.Entry{{Kind: spec.KindSkill, Name: "My_Skill", Body: "body"}}
-	err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false)
+	err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false)
 	if err == nil {
 		t.Fatal("expected an error for a skill name breaking the vendor regex")
 	}
@@ -653,7 +654,7 @@ func TestEmit_Skill_AcceptsValidVendorNames(t *testing.T) {
 
 	for _, name := range []string{"deploy", "deploy-web", "a1", "x2-y3-z4"} {
 		entries := []spec.Entry{{Kind: spec.KindSkill, Name: name, Body: "body"}}
-		if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+		if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 			t.Errorf("valid skill name %q rejected: %v", name, err)
 		}
 	}
@@ -663,13 +664,12 @@ func TestEmit_SkillFieldsReachOptedInCommandsWithoutDropNotes(t *testing.T) {
 	for _, mirror := range []bool{false, true} {
 		t.Run(map[bool]string{false: "skill only", true: "command mirror"}[mirror], func(t *testing.T) {
 			testutil.TempCwd(t)
-			emit.DrainNotes()
-			t.Cleanup(func() { emit.DrainNotes() })
+			notes, _ := adaptertest.NewNotes()
 			skill := spec.Entry{Kind: spec.KindSkill, Name: "review", Body: "Review.", Meta: map[string]any{
 				"description": "Review code.", "model": "provider/review-model", "agent": "reviewer", "subtask": true, "argument-hint": "[file]",
 			}}
 			cfg := &config.Config{Outputs: map[string]config.Output{target: {EmitSkillsAsCommands: mirror}}}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{skill}), cfg, false); err != nil {
+			if err := New().Emit(emit.NewSession(notes), spec.NewBundle([]spec.Entry{skill}), cfg, false); err != nil {
 				t.Fatal(err)
 			}
 			adaptertest.ReadFile(t, ".opencode/skills/review/SKILL.md")
@@ -682,7 +682,7 @@ func TestEmit_SkillFieldsReachOptedInCommandsWithoutDropNotes(t *testing.T) {
 				}
 			}
 			noted := map[string]bool{}
-			for _, note := range emit.DrainNotes() {
+			for _, note := range notes.DrainNotes() {
 				if note.Shape == emit.NoteField && note.Kind == spec.KindSkill {
 					noted[note.Field] = true
 				}

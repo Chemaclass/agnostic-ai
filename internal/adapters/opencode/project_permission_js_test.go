@@ -1,6 +1,7 @@
 package opencode
 
 import (
+	"io"
 	"syscall/js"
 	"testing"
 
@@ -22,7 +23,7 @@ func TestProjectPermissionBrowserReplaysPlannedRulesWithoutFilesystem(t *testing
 		unavailable.Release()
 	}()
 
-	sess := emit.NewSession()
+	sess := emit.NewSession(emit.NewNotes(io.Discard))
 	sess.StartCapture()
 	sess.WatchPlannedFile("opencode.json")
 	if err := sess.WriteFile("opencode.json", `{"permissions":[{"action":"read","resource":"secrets/*","effect":"deny"}]}`, false); err != nil {

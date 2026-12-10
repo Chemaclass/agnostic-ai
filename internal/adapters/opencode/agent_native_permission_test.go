@@ -61,7 +61,7 @@ func TestEmit_Agent_NativeV2ProjectPermissions(t *testing.T) {
 			if problem != "" {
 				t.Fatal(problem)
 			}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{agent}), &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{agent}), &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
 			rules := simAgentPermission(t, filepath.Join(dir, ".opencode/agents/reviewer.md"))
@@ -100,7 +100,7 @@ func TestEmit_Agent_NativeV2PlannedRulesAgreeAcrossModes(t *testing.T) {
 			}
 			settings := spec.Entry{Kind: spec.KindSettings, Name: "s", Meta: map[string]any{"x-opencode": map[string]any{"permissions": native}}}
 			agent := spec.Entry{Kind: spec.KindAgent, Name: "reviewer", Meta: map[string]any{"description": "Review", "tools": []any{"Read"}}, Body: "Review."}
-			sess := emit.NewSession()
+			sess := emit.NewSession(emit.NewNotes(io.Discard))
 			if mode == "check" {
 				sess.StartCapture()
 			}
@@ -166,7 +166,7 @@ func TestEmit_Agent_RejectsNativeV2RulesItCannotPreserve(t *testing.T) {
 				t.Fatal(err)
 			}
 			agent := spec.Entry{Kind: spec.KindAgent, Name: "reviewer", Meta: map[string]any{"tools": []any{"Read"}}}
-			err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{agent}), &config.Config{}, false)
+			err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{agent}), &config.Config{}, false)
 			if err == nil || !strings.Contains(err.Error(), "permission") || !strings.Contains(err.Error(), "opencode.json") {
 				t.Errorf("want path and permission context for unsupported native rules, got %v", err)
 			}
@@ -189,7 +189,7 @@ func TestEmit_Agent_NativeV2ExplicitPermissionOverridesUnrepresentableRules(t *t
 			agent := spec.Entry{Kind: spec.KindAgent, Name: "reviewer", Meta: map[string]any{
 				"tools": []any{"Read"}, "x-opencode": map[string]any{"permission": override},
 			}}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{agent}), &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{agent}), &config.Config{}, false); err != nil {
 				t.Fatalf("explicit permission override must win: %v", err)
 			}
 			rules := simAgentPermission(t, filepath.Join(dir, ".opencode/agents/reviewer.md"))
@@ -227,7 +227,7 @@ func TestEmit_Agent_NativeV2RejectsHomeResourcesThatNeedRuntimeExpansion(t *test
 			if problem != "" {
 				t.Fatal(problem)
 			}
-			err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{settings, agent}), &config.Config{}, false)
+			err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{settings, agent}), &config.Config{}, false)
 			if err == nil || !strings.Contains(err.Error(), "home") || !strings.Contains(err.Error(), "opencode.json") || !strings.Contains(err.Error(), "reviewer.md") {
 				t.Errorf("want home expansion error with project and agent paths, got %v", err)
 			}
@@ -253,7 +253,7 @@ func TestEmit_Agent_NativeV2WholeToolKeepsSymbolicHomeResources(t *testing.T) {
 			if problem != "" {
 				t.Fatal(problem)
 			}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{settings, agent}), &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{settings, agent}), &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
 			original := simAgentPermission(t, filepath.Join(dir, ".opencode/agents/reviewer.md"))
@@ -290,7 +290,7 @@ func TestEmit_Agent_NativeV2HomeRulesKeepExplicitOverrides(t *testing.T) {
 			agent := spec.Entry{Kind: spec.KindAgent, Name: "reviewer", Meta: map[string]any{
 				"tools": []any{"Read(/home/u/secrets/*)"}, "x-opencode": map[string]any{"permission": override},
 			}}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{agent}), &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{agent}), &config.Config{}, false); err != nil {
 				t.Fatalf("explicit permission override must win: %v", err)
 			}
 			rules := simAgentPermission(t, filepath.Join(dir, ".opencode/agents/reviewer.md"))
