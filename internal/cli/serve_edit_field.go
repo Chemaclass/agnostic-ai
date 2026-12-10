@@ -19,6 +19,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/overview"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
@@ -414,7 +415,7 @@ func inheritedFieldText(where editAudience, chosen spec.Entry, file string, addr
 	if chosen.Path == "" || where == audiencePersonal && (!local || chosen.Base != nil) || where == audienceShared && local && chosen.Base == nil {
 		return nil
 	}
-	if data, err := readRegular(file); err == nil {
+	if data, err := projectfs.ReadWhole(file); err == nil {
 		var values map[string]any
 		if err := yaml.Unmarshal(data, &values); err != nil {
 			return nil

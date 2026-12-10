@@ -460,7 +460,7 @@ func readMoveUnit(path string, folder bool) ([]specMoveFile, error) {
 		if !info.Mode().IsRegular() {
 			return specMoveFile{}, moveRefusal(http.StatusUnprocessableEntity, "%s is not a regular file; move it by hand", full)
 		}
-		data, err := readRegular(full)
+		data, err := projectfs.ReadWhole(full)
 		if errors.Is(err, projectfs.ErrNotRegularFile) {
 			return specMoveFile{}, moveRefusal(http.StatusUnprocessableEntity, "%s is not a regular file; move it by hand", full)
 		}

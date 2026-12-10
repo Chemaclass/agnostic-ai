@@ -161,7 +161,7 @@ func readStateFileWithAccess(projectRoot string, files projectfs.Access) syncSta
 	return readLedgerWithAccess(projectRoot, files).state
 }
 
-var readStateBytes = readRegularWithAccess
+var readStateBytes = projectfs.ReadWholeWithAccess
 
 // emitAdapter is the entry point every render and write here takes, so a
 // test can count renders per target. A refusal names the spec file a
@@ -362,7 +362,7 @@ func readStateFileStrict(projectRoot string) (syncStateFile, error) {
 
 func readStateFileStrictWithAccess(projectRoot string, files projectfs.Access) (syncStateFile, error) {
 	p := stateFilePath(projectRoot)
-	data, err := readRegularWithAccess(p, files)
+	data, err := projectfs.ReadWholeWithAccess(p, files)
 	if errors.Is(err, fs.ErrNotExist) {
 		return syncStateFile{}, nil
 	}
@@ -413,7 +413,7 @@ func recordOutputSums(projectRoot string, sums map[string]string) error {
 		return nil
 	}
 	p := stateFilePath(projectRoot)
-	data, err := readRegular(p)
+	data, err := projectfs.ReadWhole(p)
 	if err != nil {
 		return nil
 	}

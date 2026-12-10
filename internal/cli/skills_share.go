@@ -475,7 +475,7 @@ func copyRegularTree(src, dst string, files projectfs.Access) error {
 		if err != nil {
 			return err
 		}
-		data, err := readRegularWithAccess(path, files)
+		data, err := projectfs.ReadWholeWithAccess(path, files)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}
@@ -605,7 +605,7 @@ func (st *sharedSkillsState) folderIsRendered(dir string, checkBytes bool) bool 
 		if !checkBytes {
 			return nil
 		}
-		data, err := readRegularWithAccess(p, st.files)
+		data, err := projectfs.ReadWholeWithAccess(p, st.files)
 		if err != nil || !rendered[string(data)] {
 			return errNotRendered
 		}

@@ -14,6 +14,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
@@ -307,7 +308,7 @@ func printDriftDiffs(cmd *cobra.Command, reports []driftReport) {
 			_, _ = fmt.Fprintf(out, "would create %s (%d bytes)\n", term.Printable(filepath.ToSlash(f.Path)), len(f.Content))
 		}
 		for _, f := range r.changed() {
-			disk, err := readRegular(f.Path)
+			disk, err := projectfs.ReadWhole(f.Path)
 			if err != nil {
 				_, _ = fmt.Fprintf(out, "%s: %v\n", term.Printable(f.Path), err)
 				continue
@@ -407,7 +408,7 @@ func quotedLabeledDiff(haveLabel, wantLabel string, haveLines, wantLines []strin
 // first differs from want, or 1 when the file is unreadable. Only used to aim
 // a github annotation; never load-bearing.
 func firstChangedLine(path, want string) int {
-	disk, err := readRegular(path)
+	disk, err := projectfs.ReadWhole(path)
 	if err != nil {
 		return 1
 	}

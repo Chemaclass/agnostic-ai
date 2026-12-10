@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -255,7 +256,7 @@ func TestPreviewCopier_HoldsAPipeSwappedInAsALinkToNothing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the copy holds no link for the pipe: %v", err)
 	}
-	if want := filepath.Join("..", previewNotAFileDir, "p"); raw != want {
+	if want := filepath.Join("..", projectfs.PreviewNotAFileDir, "p"); raw != want {
 		t.Fatalf("the link points at %q, want %q", raw, want)
 	}
 	if _, err := os.Stat(to); !errors.Is(err, fs.ErrNotExist) {

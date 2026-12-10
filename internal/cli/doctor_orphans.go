@@ -17,6 +17,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -106,7 +107,7 @@ func offerOrphanRemoval(cfg *config.Config, reports []driftReport, backup bool, 
 				remaining = append(remaining, path)
 				continue
 			}
-			data, err := readRegular(path)
+			data, err := projectfs.ReadWhole(path)
 			if err != nil {
 				return removed, fmt.Errorf("read %s: %w", path, err)
 			}
@@ -144,7 +145,7 @@ func offerOrphanRemoval(cfg *config.Config, reports []driftReport, backup bool, 
 			// releases sync's keys, the edited ones included, not the file.
 			if m, ok := merged[path]; ok && !m.Unrecorded {
 				// Confirmation authorizes these bytes only; an edit during the prompt stays.
-				if now, err := readRegular(path); err != nil || string(now) != string(data) {
+				if now, err := projectfs.ReadWhole(path); err != nil || string(now) != string(data) {
 					remaining = append(remaining, path)
 					continue
 				}

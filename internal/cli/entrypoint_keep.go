@@ -177,7 +177,7 @@ func handWrittenUncaptured(path, captured string) (bool, error) {
 }
 
 func (im importer) handWrittenUncaptured(path, captured string) (bool, error) {
-	data, err := readBounded(path)
+	data, err := projectfs.ReadBounded(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}

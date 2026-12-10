@@ -110,7 +110,7 @@ func (f importedOnceFile) duplicate(root string, cfg *config.Config, path string
 	if !ok {
 		return "", false
 	}
-	data, err := readRegular(filepath.Join(root, filepath.FromSlash(dest)))
+	data, err := projectfs.ReadWhole(filepath.Join(root, filepath.FromSlash(dest)))
 	return dest, err == nil && header.Has(string(data))
 }
 
@@ -152,7 +152,7 @@ func noteImportedOnceDuplicates(root, target string, cfg *config.Config, out run
 			if !ok || !c.specEmits(root, cfg, name) {
 				continue
 			}
-			if data, err := readRegular(m); err != nil || header.Has(string(data)) {
+			if data, err := projectfs.ReadWhole(m); err != nil || header.Has(string(data)) {
 				continue
 			}
 			rel, err := filepath.Rel(root, m)
@@ -169,7 +169,7 @@ func noteImportedOnceDuplicates(root, target string, cfg *config.Config, out run
 // when it writes commands as skills.
 func (f importedOnceFile) specEmits(root string, cfg *config.Config, name string) bool {
 	kind := map[string]spec.Kind{"agents": spec.KindAgent, "commands": spec.KindCommand}[f.kind]
-	data, err := readRegular(filepath.Join(unmanagedSourceDir(root, cfg, f.kind), name+".md"))
+	data, err := projectfs.ReadWhole(filepath.Join(unmanagedSourceDir(root, cfg, f.kind), name+".md"))
 	if err != nil {
 		return false
 	}
@@ -233,7 +233,7 @@ func scanUnmanagedTree(root string, cfg *config.Config) (out []unmanagedFinding,
 	headerless := headerlessEntryPoints(cfg)
 	sums := readStateFile(root).OutputSums
 	add := func(path, target string) *unmanagedFinding {
-		data, err := readRegular(path)
+		data, err := projectfs.ReadWhole(path)
 		if err != nil || header.Has(string(data)) {
 			return nil
 		}

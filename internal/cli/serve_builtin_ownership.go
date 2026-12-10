@@ -17,6 +17,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/filetxn"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 func validateBuiltinConfigPaths(root string, cfg *config.Config) error {
@@ -44,7 +45,7 @@ func validateBuiltinOutputs(root string, reports []driftReport, previous syncSta
 				if err != nil {
 					return err
 				}
-				current, err := filetxn.ReadSnapshot(filepath.Join(root, rel), readRegular)
+				current, err := filetxn.ReadSnapshot(filepath.Join(root, rel), projectfs.ReadWhole)
 				if err != nil {
 					return err
 				}
@@ -64,7 +65,7 @@ func validateBuiltinOutputs(root string, reports []driftReport, previous syncSta
 			if err != nil {
 				return err
 			}
-			current, err := filetxn.ReadSnapshot(filepath.Join(root, rel), readRegular)
+			current, err := filetxn.ReadSnapshot(filepath.Join(root, rel), projectfs.ReadWhole)
 			if err != nil {
 				return err
 			}
@@ -251,7 +252,7 @@ func planBuiltinMemoryExclusion(root string, cfg *config.Config, desired, base m
 	}
 	current, ok := desired[rel]
 	if !ok {
-		snap, err := filetxn.ReadSnapshot(filepath.Join(root, filepath.FromSlash(rel)), readRegular)
+		snap, err := filetxn.ReadSnapshot(filepath.Join(root, filepath.FromSlash(rel)), projectfs.ReadWhole)
 		if err != nil {
 			return "", nil, err
 		}
@@ -304,7 +305,7 @@ func planPersonalExcludes(root string, personal, leftovers []string, desired, ba
 		}
 		return nil
 	}
-	snap, err := filetxn.ReadSnapshot(filepath.Join(root, filepath.FromSlash(rel)), readRegular)
+	snap, err := filetxn.ReadSnapshot(filepath.Join(root, filepath.FromSlash(rel)), projectfs.ReadWhole)
 	if err != nil {
 		return err
 	}

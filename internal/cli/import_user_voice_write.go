@@ -11,6 +11,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/filetxn"
 	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
@@ -32,7 +33,7 @@ func snapshotImportedUserSettings(source string) (*filetxn.Snapshot, error) {
 	if !info.Mode().IsRegular() {
 		return nil, nil
 	}
-	before, err := filetxn.ReadSnapshot(path, readRegular)
+	before, err := filetxn.ReadSnapshot(path, projectfs.ReadWhole)
 	if err != nil {
 		return nil, err
 	}
@@ -45,7 +46,7 @@ func stageImportedUserVoice(source, stage string, doc map[string]any, before *fi
 	}
 	path := filepath.Join(source, userImportSettingsSpec)
 	if before != nil {
-		if err := before.Check(path, readRegular); err != nil {
+		if err := before.Check(path, projectfs.ReadWhole); err != nil {
 			return nil, err
 		}
 		name := "imported"

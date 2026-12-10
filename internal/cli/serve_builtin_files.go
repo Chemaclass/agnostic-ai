@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/filetxn"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 type builtinProjectSnapshot struct {
@@ -55,7 +56,7 @@ func snapshotBuiltinProject(root string, roots []string) (builtinProjectSnapshot
 			tree.dirs[rel] = info
 			return nil
 		}
-		snap, err := filetxn.ReadSnapshot(path, readRegular)
+		snap, err := filetxn.ReadSnapshot(path, projectfs.ReadWhole)
 		if err != nil {
 			return err
 		}
@@ -105,7 +106,7 @@ func snapshotBuiltinProject(root string, roots []string) (builtinProjectSnapshot
 				return tree, fmt.Errorf("snapshot %s: %w", path, err)
 			}
 		} else {
-			snap, err := filetxn.ReadSnapshot(path, readRegular)
+			snap, err := filetxn.ReadSnapshot(path, projectfs.ReadWhole)
 			if err != nil {
 				return tree, err
 			}

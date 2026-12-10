@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/preview"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -90,7 +91,7 @@ func plannedRead(planned map[string][]byte) func(string) ([]byte, error) {
 		data, ok := planned[filepath.Clean(path)]
 		switch {
 		case !ok:
-			return readRegular(path)
+			return projectfs.ReadWhole(path)
 		case data == nil:
 			return nil, fmt.Errorf("%s: %w", path, fs.ErrNotExist)
 		}

@@ -436,7 +436,7 @@ func renderedOutputs(cfg *config.Config, renders *targetRenders, targets []strin
 // dropsListedEntries reports whether block leaves out a line the managed
 // block in the gitignore file lists.
 func dropsListedEntries(root string, cfg *config.Config, block []string) bool {
-	data, err := readBounded(filepath.Join(root, gitignoreRel(cfg)))
+	data, err := projectfs.ReadBounded(filepath.Join(root, gitignoreRel(cfg)))
 	if err != nil {
 		return false
 	}
@@ -678,7 +678,7 @@ func ensureManagedGitignore(root string) error {
 
 func ensureManagedGitignoreWithAccess(root string, files projectfs.Access) error {
 	path := filepath.Join(root, ".gitignore")
-	data, err := readBoundedWithAccess(path, files)
+	data, err := projectfs.ReadBoundedWithAccess(path, files)
 	if projectfs.NamesFile(err) {
 		return projectfs.ReadError(path, err)
 	}
@@ -830,7 +830,7 @@ func plannedIgnoreFile(path string, render func(existing string) string) (existi
 }
 
 func plannedIgnoreFileWithAccess(path string, render func(existing string) string, files projectfs.Access) (existing, updated string, err error) {
-	data, err := readBoundedWithAccess(path, files)
+	data, err := projectfs.ReadBoundedWithAccess(path, files)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", "", err
 	}
@@ -894,7 +894,7 @@ func priorIgnoreFilesWithAccess(root string, cfg *config.Config, files projectfs
 	out := priorPersonalExcludes(root, files)
 	for _, rel := range []string{gitignoreRel(cfg), worktreeIncludeFile} {
 		path := filepath.Join(root, rel)
-		data, err := readBoundedWithAccess(path, files)
+		data, err := projectfs.ReadBoundedWithAccess(path, files)
 		switch {
 		case err == nil:
 			out = append(out, priorFile{path: path, content: data})
@@ -964,7 +964,7 @@ func restoreFilesWithAccess(files []priorFile, access projectfs.Access) error {
 			}
 			continue
 		}
-		if data, err := readBoundedWithAccess(f.path, access); err == nil && bytes.Equal(data, f.content) {
+		if data, err := projectfs.ReadBoundedWithAccess(f.path, access); err == nil && bytes.Equal(data, f.content) {
 			continue
 		}
 		if err := access.Writer.Write(f.path, f.content, 0o644); err != nil {

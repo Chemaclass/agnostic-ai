@@ -608,7 +608,7 @@ func buildImportPreview(access importPreviewAccess, rec *importRecorder) (import
 				return importPreview{}, projectfs.ReadError(native, err)
 			}
 		}
-		if errors.Is(err, projectfs.ErrNotRegularFile) && !isNullDevice(projectFile) {
+		if errors.Is(err, projectfs.ErrNotRegularFile) && !projectfs.IsNullDevice(projectFile) {
 			return importPreview{}, projectfs.ReadError(native, projectfs.ErrNotRegularFile)
 		}
 		if afterErr != nil {
@@ -1323,13 +1323,13 @@ func (c previewCopier) copyDir(from, to string) error {
 				c.noteOutside(target)
 			}
 			return c.copyFile(path, target, info)
-		case waitsOnOpen(d.Type()):
+		case projectfs.WaitsOnOpen(d.Type()):
 			// A pipe outside the project stands as a link to nothing, which
 			// a read refuses as the import refuses the pipe, and which no
 			// open waits on.
 			if c.outside {
 				c.noteOutside(target)
-				return c.linkToNothingIn(previewNotAFileDir, path, target)
+				return c.linkToNothingIn(projectfs.PreviewNotAFileDir, path, target)
 			}
 			return makePreviewPipe(target)
 		}
@@ -1349,7 +1349,7 @@ func (c previewCopier) copyFile(from, to string, info os.FileInfo) error {
 	}
 	if err := copyPreviewFile(from, to, info.Mode().Perm()); err != nil {
 		if errors.Is(err, errPreviewNotAFile) {
-			return c.linkToNothingIn(previewNotAFileDir, from, to)
+			return c.linkToNothingIn(projectfs.PreviewNotAFileDir, from, to)
 		}
 		if c.skipsSourceReadError(from, err) {
 			return nil
@@ -1459,7 +1459,7 @@ func (c previewCopier) copyNamedEntries(dir, to, rel string) error {
 			err = c.copySymlink(path, target, info)
 		case info.Mode().IsRegular():
 			err = c.copyFile(path, target, info)
-		case waitsOnOpen(info.Mode()) && !c.outside:
+		case projectfs.WaitsOnOpen(info.Mode()) && !c.outside:
 			err = makePreviewPipe(target)
 		case info.IsDir():
 			err = c.copyNamedDir(path, target, filepath.Join(rel, name), info)
@@ -1658,8 +1658,8 @@ func (c previewCopier) copySymlink(link, target string, original fs.FileInfo) er
 		if outside {
 			c.noteOutside(target)
 		}
-		if waitsOnOpen(info.Mode()) {
-			return c.linkToNothingIn(previewNotAFileDir, link, target)
+		if projectfs.WaitsOnOpen(info.Mode()) {
+			return c.linkToNothingIn(projectfs.PreviewNotAFileDir, link, target)
 		}
 		return c.copyFile(resolved, target, info)
 	}
@@ -1773,12 +1773,6 @@ func (c previewCopier) danglingEndInCopy(link, target string) (string, bool) {
 // link to a name in the copy that holds nothing. No write through it
 // leaves the copy, and a read of it finds nothing, so the copy never
 // opens what from leads to.
-// previewNotAFileDir is the missing folder a link to nothing in the copy
-// points into when it stands for a pipe, socket or device the copy does
-// not hold. The other links to nothing point into the folder
-// linkToNothing names.
-const previewNotAFileDir = ".agnostic-ai-preview-not-a-file"
-
 func (c previewCopier) linkToNothing(from, target string) error {
 	return c.linkToNothingIn(".agnostic-ai-preview-dangling", from, target)
 }
@@ -1792,16 +1786,6 @@ func (c previewCopier) linkToNothingIn(missing, from, target string) error {
 		return fmt.Errorf("%s: %w", target, err)
 	}
 	return nil
-}
-
-// waitsOnOpen reports whether a file of mode is a pipe, a socket or a
-// device: opening a pipe waits for a writer, a socket does not open, and
-// a device such as /dev/zero reads without end. The copy holds none of
-// them, as projectfs.ReadLinkedFile reads none. A Windows reparse point
-// that is no link reports as irregular, yet it reads, so only these
-// kinds count.
-func waitsOnOpen(mode fs.FileMode) bool {
-	return mode&(fs.ModeNamedPipe|fs.ModeSocket|fs.ModeDevice|fs.ModeCharDevice) != 0
 }
 
 // targetLeftOut reports whether the copy leaves out the project path rel
@@ -1835,7 +1819,7 @@ var errPreviewNotAFile = errors.New("it is a pipe or a device, not a file")
 func copyPreviewFile(from, to string, perm fs.FileMode) error {
 	f, err := os.OpenFile(from, previewReadFlags, 0)
 	if err != nil {
-		if info, statErr := os.Stat(from); statErr == nil && waitsOnOpen(info.Mode()) {
+		if info, statErr := os.Stat(from); statErr == nil && projectfs.WaitsOnOpen(info.Mode()) {
 			return fmt.Errorf("%s: %w", from, errPreviewNotAFile)
 		}
 		return fmt.Errorf("%s: %w", from, err)
@@ -1845,7 +1829,7 @@ func copyPreviewFile(from, to string, perm fs.FileMode) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", from, err)
 	}
-	if waitsOnOpen(info.Mode()) {
+	if projectfs.WaitsOnOpen(info.Mode()) {
 		return fmt.Errorf("%s: %w", from, errPreviewNotAFile)
 	}
 	// Fd puts the file back in blocking mode, so a file system that

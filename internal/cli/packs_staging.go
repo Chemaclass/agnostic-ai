@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/filetxn"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 const packStagePrefix = ".pack-"
@@ -102,7 +103,7 @@ func recoverPackStaging(parent string) error {
 }
 
 func recoverPackStage(parent, stage string) error {
-	owner, ownerErr := filetxn.ReadSnapshot(filepath.Join(stage, packStageOwnerFile), readRegular)
+	owner, ownerErr := filetxn.ReadSnapshot(filepath.Join(stage, packStageOwnerFile), projectfs.ReadWhole)
 	name := string(owner.Data())
 	owned := ownerErr == nil && validatePackName(name) == nil && filepath.IsLocal(name)
 	if !owned {

@@ -14,6 +14,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 type packagingIgnoreFinding struct {
@@ -49,7 +50,7 @@ func collectPackagingIgnoreFindings(reports []driftReport) []packagingIgnoreFind
 	}
 	var findings []packagingIgnoreFinding
 	for _, name := range []string{".npmignore", ".vscodeignore", ".dockerignore"} {
-		data, err := readBounded(name)
+		data, err := projectfs.ReadBounded(name)
 		if os.IsNotExist(err) {
 			continue
 		}

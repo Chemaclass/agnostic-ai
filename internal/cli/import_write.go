@@ -103,11 +103,11 @@ func (im importer) importWriteFile(path string, data []byte, mode fs.FileMode) e
 }
 
 func (im importer) readRegular(path string) ([]byte, error) {
-	return readRegularWithAccess(path, im.files)
+	return projectfs.ReadWholeWithAccess(path, im.files)
 }
 
 func (im importer) readBounded(path string) ([]byte, error) {
-	return readBoundedWithAccess(path, im.files)
+	return projectfs.ReadBoundedWithAccess(path, im.files)
 }
 
 type importSourceScope struct {
@@ -292,11 +292,11 @@ func (im importer) writeImportAs(source, path string, data []byte, mode fs.FileM
 		if err := txn.saveFile(path); err != nil {
 			return err
 		}
-	} else if rec != nil && allowed && previewStandsForNotAFile(path, access) {
+	} else if rec != nil && allowed && projectfs.PreviewStandsForNotAFile(path, access) {
 		// The real run's transaction reads the pipe this link to
 		// nothing stands for, and refuses it.
 		return projectfs.ReadError(path, projectfs.ErrNotRegularFile)
-	} else if rec != nil && allowed && !previewLinkToNothing(path) {
+	} else if rec != nil && allowed && !projectfs.PreviewLinkToNothing(path) {
 		// An import preview runs without the real run's transaction,
 		// which reads each file before it is written, so it reads it
 		// the same way and stops where the real run does.
@@ -316,7 +316,7 @@ func (im importer) writeImportAs(source, path string, data []byte, mode fs.FileM
 	if !allowed {
 		return nil
 	}
-	current, err := readRegularWithAccess(path, access)
+	current, err := projectfs.ReadWholeWithAccess(path, access)
 	if projectfs.NamesFile(err) {
 		return projectfs.ReadError(path, err)
 	}
@@ -446,7 +446,7 @@ func (t *importTransaction) saveFile(path string) error {
 			return nil
 		}
 	}
-	prior, err := readRegularWithAccess(path, t.access)
+	prior, err := projectfs.ReadWholeWithAccess(path, t.access)
 	if projectfs.NamesFile(err) {
 		return projectfs.ReadError(original, err)
 	}
@@ -549,13 +549,4 @@ func (t *importTransaction) rollback() error {
 		}
 	}
 	return errors.Join(errs...)
-}
-
-// previewLinkToNothing reports whether path is a link the preview copy
-// holds in place of a link to a pipe, socket or device: the project's
-// file there is not missing, so reading it in the copy would say so
-// wrongly.
-func previewLinkToNothing(path string) bool {
-	target, err := os.Readlink(path)
-	return err == nil && slices.Contains(strings.Split(filepath.ToSlash(target), "/"), previewNotAFileDir)
 }

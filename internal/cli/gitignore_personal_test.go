@@ -13,6 +13,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/filetxn"
 	"github.com/chemaclass/agnostic-ai/internal/gitexclude"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 func crlf(s string) string { return strings.ReplaceAll(s, "\n", "\r\n") }
@@ -316,7 +317,7 @@ func TestBuiltinChanges_ApplyRefusesAnExcludeChangedDuringPreview(t *testing.T) 
 	}
 	// The nested sync wrote after the preview read the file but before
 	// its final snapshot, so the snapshot already holds the new bytes.
-	snap, err := filetxn.ReadSnapshot(exclude, readRegular)
+	snap, err := filetxn.ReadSnapshot(exclude, projectfs.ReadWhole)
 	if err != nil {
 		t.Fatal(err)
 	}

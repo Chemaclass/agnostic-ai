@@ -130,24 +130,6 @@ func TestLintOverlaySizes_FlagsAnOverlayThatIsAPipe(t *testing.T) {
 	}
 }
 
-// A generated output can hold a skill asset larger than the cap, so the
-// drift reads take no limit.
-func TestReadRegular_ReadsAFileOverTheCap(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "data.bin")
-	bigFile(t, path)
-	data, err := readRegular(path)
-	if err != nil || len(data) != projectfs.MaxFileBytes+1 {
-		t.Fatalf("want the whole file, got %d bytes, %v", len(data), err)
-	}
-	pipe := filepath.Join(t.TempDir(), "fifo")
-	mkPipe(t, pipe)
-	returnsWithin(t, "readRegular", func() {
-		if _, err := readRegular(pipe); err == nil {
-			t.Error("want a refusal for a pipe")
-		}
-	})
-}
-
 // `use` asks whether a tool's instructions file is the user's own before
 // it syncs over it: a pipe there is nobody's text, and a file over the cap
 // is, so it must not be synced over.
@@ -166,18 +148,5 @@ func TestHasOwnConfig_PipeIsNoConfigAndALargeFileIs(t *testing.T) {
 	bigFile(t, "CLAUDE.md")
 	if !hasOwnConfig(cfg, "claude") {
 		t.Error("a hand-written file over the cap is the user's own")
-	}
-}
-
-// A link to the null device turns a tool's file off, so it reads as empty.
-func TestReadBoundedAndReadRegular_ReadALinkToTheNullDeviceAsEmpty(t *testing.T) {
-	link := filepath.Join(t.TempDir(), "CLAUDE.md")
-	if err := os.Symlink(os.DevNull, link); err != nil {
-		t.Skip(err)
-	}
-	for name, read := range map[string]func(string) ([]byte, error){"readBounded": readBounded, "readRegular": readRegular} {
-		if data, err := read(link); err != nil || len(data) != 0 {
-			t.Errorf("%s: want an empty read, got %d bytes, %v", name, len(data), err)
-		}
 	}
 }

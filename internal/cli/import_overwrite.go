@@ -52,45 +52,7 @@ const (
 // syncedSpecFileSums records only files a target rendered, retaining
 // unchanged provenance for targets this sync did not cover.
 func syncedSpecFileSums(root string, prev map[string]specFileSum, b spec.Bundle, targets []string, cfg *config.Config) map[string]specFileSum {
-	return syncedSpecFileSumsFrom(root, prev, b, targets, cfg, readRegular)
-}
-
-// readRegular reads a file the way the load did: never a pipe or a
-// device, which a file swapped in after the load could be, and with no
-// size limit: it serves the files sync copies or compares, which can hold
-// a skill asset larger than the limit of readBounded. A link to the null
-// device, which turns a tool's file off, reads as empty.
-func readRegular(path string) ([]byte, error) {
-	return readRegularWithAccess(path, projectfs.Access{})
-}
-
-func readRegularWithAccess(path string, access projectfs.Access) ([]byte, error) {
-	if previewStandsForNotAFile(path, access) {
-		return nil, projectfs.ErrNotRegularFile
-	}
-	data, err := access.ReadRegularFile(path, 0)
-	if errors.Is(err, projectfs.ErrNotRegularFile) && isNullDevice(path) {
-		return nil, nil
-	}
-	return data, err
-}
-
-func isNullDevice(path string) bool { return projectfs.IsNullDevice(path) }
-
-// previewStandsForNotAFile reports whether path, in an import preview's
-// copy, is the link to nothing that stands for a pipe, socket or device
-// of the project, so a read of it refuses the file as the import's read
-// of the project's file does, without opening it.
-func previewStandsForNotAFile(path string, access projectfs.Access) bool {
-	if !previewLinkToNothing(path) {
-		return false
-	}
-	original, ok := access.PreviewPath(path)
-	if !ok {
-		return false
-	}
-	info, err := os.Stat(original)
-	return err == nil && waitsOnOpen(info.Mode()) && !isNullDevice(original)
+	return syncedSpecFileSumsFrom(root, prev, b, targets, cfg, projectfs.ReadWhole)
 }
 
 // syncedSpecFileSumsFrom reads spec bytes through read, which a web
@@ -860,19 +822,4 @@ func withHeldOutput(output runOutput, fn func(heldImportOutput) (keep bool, err 
 		_, _ = diagnostics.Write(summaries.fill(diagnosticsBuf.Bytes()))
 	}
 	return runErr
-}
-
-// readBounded reads a project file that is not a spec: at most
-// projectfs.MaxFileBytes, and never a pipe or a device. Its errors do not
-// name the file; callers add the path.
-func readBounded(path string) ([]byte, error) {
-	return readBoundedWithAccess(path, projectfs.Access{})
-}
-
-func readBoundedWithAccess(path string, access projectfs.Access) ([]byte, error) {
-	data, err := access.ReadRegularFile(path, projectfs.MaxFileBytes)
-	if errors.Is(err, projectfs.ErrNotRegularFile) && isNullDevice(path) {
-		return nil, nil
-	}
-	return data, err
 }

@@ -364,7 +364,7 @@ func collectUncheckedDriftWithWarnings(ledger ledgerSnapshot, loaded *config.Con
 
 		rep := driftReport{Target: t}
 		for _, f := range files {
-			disk, err := readRegular(f.Path)
+			disk, err := projectfs.ReadWhole(f.Path)
 			if err != nil {
 				if notOnDisk(err) {
 					rep.Missing = append(rep.Missing, f)
@@ -470,7 +470,7 @@ func ledgerLeftovers(state syncStateFile, stranded func(string) bool) driftRepor
 		if !stranded(p) {
 			continue
 		}
-		data, err := readRegular(p)
+		data, err := projectfs.ReadWhole(p)
 		if err != nil {
 			continue
 		}
@@ -564,7 +564,7 @@ func collectEntryPointDriftWithSession(sess *adapters.Session, cfg *config.Confi
 		if cfg.IsUnmanaged(f.Path) {
 			continue // user-owned: never drift
 		}
-		disk, err := readRegular(f.Path)
+		disk, err := projectfs.ReadWhole(f.Path)
 		if err != nil {
 			if os.IsNotExist(err) {
 				rep.Missing = append(rep.Missing, adapters.CapturedFile{Path: f.Path, Content: f.Content})

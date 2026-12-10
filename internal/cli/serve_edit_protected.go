@@ -19,6 +19,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/filetxn"
 	"github.com/chemaclass/agnostic-ai/internal/overview"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
@@ -199,7 +200,7 @@ func (h *editHandler) protectedPlan(req protectedEditRequest, where editAudience
 	if err != nil {
 		return protectedEditView{}, none, err
 	}
-	original, err := filetxn.ReadSnapshot(file, readRegular)
+	original, err := filetxn.ReadSnapshot(file, projectfs.ReadWhole)
 	if err != nil {
 		return protectedEditView{}, none, err
 	}

@@ -332,7 +332,7 @@ func entrySum(e spec.Entry) string {
 			if err != nil || d.IsDir() {
 				return nil
 			}
-			data, err := readRegular(p)
+			data, err := projectfs.ReadWhole(p)
 			if err != nil {
 				return nil
 			}

@@ -322,7 +322,7 @@ func (g *localImportGuard) save(abs string, files map[string]*savedImportFile, d
 		return fmt.Errorf("%s: %w", abs, err)
 	}
 	read := func(path string) ([]byte, error) {
-		data, err := readRegularWithAccess(path, g.access)
+		data, err := projectfs.ReadWholeWithAccess(path, g.access)
 		return data, projectfs.ReadError(path, err)
 	}
 	if _, overlay := g.overlays[abs]; overlay {
@@ -486,7 +486,7 @@ func (g *localImportGuard) skillOwner(path string) (string, string) {
 	if filepath.Ext(path) != ".md" {
 		return "", ""
 	}
-	data, err := readRegularWithAccess(path, g.access)
+	data, err := projectfs.ReadWholeWithAccess(path, g.access)
 	if err != nil {
 		return "", ""
 	}

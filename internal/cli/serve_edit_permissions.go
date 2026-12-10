@@ -16,6 +16,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/filetxn"
 	"github.com/chemaclass/agnostic-ai/internal/overview"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -191,7 +192,7 @@ func (h *editHandler) permissionPlan(req permissionEditRequest, where editAudien
 	if err != nil {
 		return nil, err
 	}
-	original, err := filetxn.ReadSnapshot(file, readRegular)
+	original, err := filetxn.ReadSnapshot(file, projectfs.ReadWhole)
 	if err != nil {
 		return nil, err
 	}
@@ -287,7 +288,7 @@ func droppedProjectRules(meta map[string]any, key string, rules []string) []stri
 // to sum, so a preview goes stale when any of them changes.
 func hashEditSources(sum hash.Hash, paths []string) error {
 	for _, path := range slices.Compact(paths) {
-		snap, err := filetxn.ReadSnapshot(path, readRegular)
+		snap, err := filetxn.ReadSnapshot(path, projectfs.ReadWhole)
 		if err != nil {
 			return err
 		}

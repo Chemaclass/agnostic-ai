@@ -9,6 +9,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // outputManifestPath is the committed list sync.output-manifest writes.
@@ -77,7 +78,7 @@ func checkOutputManifest(cfg *config.Config, rep *driftReport, sums map[string]s
 		return nil
 	}
 	f := adapters.CapturedFile{Path: outputManifestPath, Content: renderOutputManifest(sums)}
-	disk, err := readRegular(f.Path)
+	disk, err := projectfs.ReadWhole(f.Path)
 	switch {
 	case notOnDisk(err):
 		rep.Missing = append(rep.Missing, f)

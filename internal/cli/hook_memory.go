@@ -14,6 +14,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // memoryContextLimit is one budget for every hook target, so they all load
@@ -143,7 +144,7 @@ func claudeImportsPersonalMemory(root string) bool {
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(root, path)
 	}
-	data, err := readBounded(path)
+	data, err := projectfs.ReadBounded(path)
 	return err == nil && adapters.MemoryBlockImportsPersonal(string(data))
 }
 
