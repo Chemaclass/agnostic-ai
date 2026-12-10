@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -34,7 +35,7 @@ func projectLayer(root string) Layer {
 
 func assertLinkRefused(t *testing.T, err error, link, target string) {
 	t.Helper()
-	if _, ok := errors.AsType[*config.LinkRefusal](err); !ok {
+	if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok {
 		t.Fatalf("want a link refusal, got %v", err)
 	}
 	if !strings.Contains(err.Error(), link) || !strings.Contains(err.Error(), target) {

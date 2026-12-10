@@ -13,6 +13,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/gitexclude"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -254,7 +255,7 @@ func personalExcludeKey(root string) string {
 		abs = root
 	}
 	// A sync in a preview copy keeps the project's block.
-	if original, ok := config.PreviewPath(abs); ok {
+	if original, ok := projectfs.PreviewPath(abs); ok {
 		abs = original
 	}
 	return filepath.ToSlash(canonicalDir(abs))

@@ -14,8 +14,8 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
-	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
 )
@@ -274,7 +274,7 @@ func (s *Session) writeFile(path, content string, mode os.FileMode, enforceMode,
 	}
 	// Refused before capture and dry-run so sync --check and --dry-run
 	// report what sync would.
-	if config.NamesDataStream(path) {
+	if projectfs.NamesDataStream(path) {
 		return dataStreamRefusal(path)
 	}
 	content = s.collisionWinner(path, content)
@@ -292,7 +292,7 @@ func (s *Session) writeFile(path, content string, mode os.FileMode, enforceMode,
 		return err
 	}
 	cur := &onDisk{path: path}
-	if _, err := cur.bytes(); errors.Is(err, config.ErrNotRegularFile) {
+	if _, err := cur.bytes(); errors.Is(err, projectfs.ErrNotRegularFile) {
 		return fmt.Errorf("refusing to write %s: %w", path, err)
 	}
 	if generatedOnly {
@@ -326,7 +326,7 @@ func (s *Session) writeFile(path, content string, mode os.FileMode, enforceMode,
 	if err := s.checkProjectPath(path, "write", false); err != nil {
 		// Matching bytes need no write, so a linked spec folder that
 		// already holds the scaffold still syncs.
-		if _, ok := errors.AsType[*config.LinkRefusal](err); !ok {
+		if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok {
 			return err
 		}
 		existing, readErr := cur.bytes()

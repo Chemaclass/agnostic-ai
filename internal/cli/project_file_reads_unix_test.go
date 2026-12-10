@@ -10,6 +10,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -19,7 +20,7 @@ func bigFile(t *testing.T, path string) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte(strings.Repeat("a", config.MaxFileBytes+1)), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(strings.Repeat("a", projectfs.MaxFileBytes+1)), 0o644); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -135,7 +136,7 @@ func TestReadRegular_ReadsAFileOverTheCap(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "data.bin")
 	bigFile(t, path)
 	data, err := readRegular(path)
-	if err != nil || len(data) != config.MaxFileBytes+1 {
+	if err != nil || len(data) != projectfs.MaxFileBytes+1 {
 		t.Fatalf("want the whole file, got %d bytes, %v", len(data), err)
 	}
 	pipe := filepath.Join(t.TempDir(), "fifo")

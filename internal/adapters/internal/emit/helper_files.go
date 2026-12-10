@@ -19,7 +19,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // agnosticOverlayDir is the project-relative root for captured tool-native
@@ -44,7 +44,7 @@ func (s *Session) RestoreHelperFiles(h HelperOverlays, dryRun bool) error {
 	for _, e := range entries {
 		// A Git file, as a submodule or a linked worktree leaves, is no
 		// helper: the spec walks leave it out too.
-		if e.IsDir() || e.Name() == "" || config.GitDirName(e.Name()) {
+		if e.IsDir() || e.Name() == "" || projectfs.GitDirName(e.Name()) {
 			continue
 		}
 		src := filepath.Join(srcDir, e.Name())

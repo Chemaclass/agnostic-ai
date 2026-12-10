@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -66,7 +67,7 @@ func TestImportPreview_StopsOnAFileLinkedOutOfTheProject(t *testing.T) {
 			if strings.Contains(out+printed, linkedMarker) {
 				t.Fatalf("the preview printed the linked text:\n%s%s", out, printed)
 			}
-			if _, ok := errors.AsType[*config.LinkRefusal](err); !ok {
+			if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok {
 				t.Fatalf("want a link refusal, got %v\n%s%s", err, out, printed)
 			}
 			for _, want := range []string{filepath.Base(tc.link), secret} {
@@ -106,7 +107,7 @@ func TestImportPreview_KeepsALinkedFileTheImportDoesNotRead(t *testing.T) {
 
 			var err error
 			captureStdout(t, func() { _, err = runCLI(t, "import", "claude", "--dry-run", "--diff") })
-			if _, refused := errors.AsType[*config.LinkRefusal](err); refused {
+			if _, refused := errors.AsType[*projectfs.LinkRefusal](err); refused {
 				t.Fatalf("the preview refused %s: %v", rel, err)
 			}
 		})
@@ -127,7 +128,7 @@ func TestLocalImportGuardSave_RefusesAnOverlayLinkedOutOfTheProject(t *testing.T
 	saved := map[string]*savedImportFile{}
 	var dirs []string
 	err := g.save(overlay, saved, &dirs)
-	if _, ok := errors.AsType[*config.LinkRefusal](err); !ok {
+	if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok {
 		t.Fatalf("want a link refusal, got %v", err)
 	}
 	if prior := saved[overlay]; prior != nil && strings.Contains(string(prior.data), linkedMarker) {

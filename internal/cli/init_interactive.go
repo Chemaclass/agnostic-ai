@@ -12,8 +12,8 @@ import (
 	"github.com/charmbracelet/huh"
 	"github.com/charmbracelet/x/term"
 
-	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/suggest"
 )
 
@@ -331,7 +331,7 @@ func regularFileInside(root, path string) bool {
 // to the folder the project's link leads to, so only the project's file
 // says where a path lands. Outside a preview it returns them as given.
 func asInProject(root, abs string) (string, string) {
-	original, ok := config.PreviewOriginal(abs)
+	original, ok := projectfs.PreviewOriginal(abs)
 	if !ok {
 		return root, abs
 	}
@@ -339,7 +339,7 @@ func asInProject(root, abs string) (string, string) {
 	if err != nil {
 		return root, abs
 	}
-	originalRoot, ok := config.PreviewPath(base)
+	originalRoot, ok := projectfs.PreviewPath(base)
 	if !ok {
 		return root, abs
 	}

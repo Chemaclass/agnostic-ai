@@ -11,6 +11,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -286,9 +287,9 @@ func userInstructionLayers(source string, tiers map[string]config.ModelTier, rul
 	var layers []instructionLayer
 	for i, root := range []string{source, filepath.Join(source, "local")} {
 		path := filepath.Join(root, "AGNOSTIC_AI.md")
-		data, err := config.ReadRegularFile(path, config.MaxFileBytes)
-		if config.NamesFile(err) {
-			return nil, config.ReadError(path, err)
+		data, err := projectfs.ReadRegularFile(path, projectfs.MaxFileBytes)
+		if projectfs.NamesFile(err) {
+			return nil, projectfs.ReadError(path, err)
 		}
 		if err != nil && !os.IsNotExist(err) {
 			return nil, fmt.Errorf("read %s: %w", path, err)

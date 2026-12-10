@@ -14,6 +14,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -182,7 +183,7 @@ type revertRecord struct {
 }
 
 func isLinkRefusal(err error) bool {
-	_, ok := errors.AsType[*config.LinkRefusal](err)
+	_, ok := errors.AsType[*projectfs.LinkRefusal](err)
 	return ok
 }
 
@@ -597,17 +598,17 @@ func revertOne(path string, dryRun, force bool) (string, error) {
 	var data []byte
 	_, err := os.Lstat(bak)
 	if !errors.Is(err, fs.ErrNotExist) {
-		if err := config.CheckProjectLinks(".", bak, "read", false); err != nil {
+		if err := projectfs.CheckProjectLinks(".", bak, "read", false); err != nil {
 			return "", err
 		}
 		if info, err := os.Stat(bak); err == nil && !info.Mode().IsRegular() {
-			return "", config.Refuse("refusing to read %s: it is not a regular file", bak)
+			return "", projectfs.Refuse("refusing to read %s: it is not a regular file", bak)
 		}
 		data, err = os.ReadFile(bak)
 	}
 	switch {
 	case err == nil:
-		if err := config.CheckProjectLinks(".", path, "restore", false); err != nil {
+		if err := projectfs.CheckProjectLinks(".", path, "restore", false); err != nil {
 			return "", err
 		}
 		if dryRun {
@@ -652,7 +653,7 @@ func revertOne(path string, dryRun, force bool) (string, error) {
 		return "preserve", nil
 	}
 
-	if err := config.CheckProjectLinks(".", path, "remove", true); err != nil {
+	if err := projectfs.CheckProjectLinks(".", path, "remove", true); err != nil {
 		return "", err
 	}
 	if dryRun {

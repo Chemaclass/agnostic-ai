@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // readFile reads a file for onDisk, which sync compares with what it would
@@ -15,8 +15,8 @@ import (
 // replace a large hand edit without the backup. Tests swap it to count
 // reads.
 var readFile = func(path string) ([]byte, error) {
-	data, err := config.ReadRegularFile(path, 0)
-	if errors.Is(err, config.ErrNotRegularFile) && config.IsNullDevice(path) {
+	data, err := projectfs.ReadRegularFile(path, 0)
+	if errors.Is(err, projectfs.ErrNotRegularFile) && projectfs.IsNullDevice(path) {
 		return nil, nil
 	}
 	return data, err

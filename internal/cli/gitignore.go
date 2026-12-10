@@ -14,6 +14,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/copilot"
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -674,8 +675,8 @@ func normalizeAllowEntries(patterns []string) []string {
 func ensureManagedGitignore(root string) error {
 	path := filepath.Join(root, ".gitignore")
 	data, err := readBounded(path)
-	if config.NamesFile(err) {
-		return config.ReadError(path, err)
+	if projectfs.NamesFile(err) {
+		return projectfs.ReadError(path, err)
 	}
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("read runtime ignores: %w", err)
@@ -687,7 +688,7 @@ func ensureManagedGitignore(root string) error {
 	if content == string(data) {
 		return nil
 	}
-	if err := config.CheckProjectLinks(root, path, "write", false); err != nil {
+	if err := projectfs.CheckProjectLinks(root, path, "write", false); err != nil {
 		return err
 	}
 	if err := adapters.RefuseWriteOutsideCopy(path); err != nil {
@@ -759,7 +760,7 @@ func writeGitignoreBlock(root string, cfg *config.Config, entries []string) (rel
 	if err != nil || updated == existing {
 		return rel, false, err
 	}
-	if err := config.CheckProjectLinks(root, path, "write", false); err != nil {
+	if err := projectfs.CheckProjectLinks(root, path, "write", false); err != nil {
 		return rel, false, err
 	}
 	if err := adapters.RefuseWriteOutsideCopy(path); err != nil {
@@ -795,7 +796,7 @@ func writeWorktreeInclude(root string, cfg *config.Config, block []string) (chan
 	if err != nil || updated == existing {
 		return false, err
 	}
-	if err := config.CheckProjectLinks(root, path, "write", false); err != nil {
+	if err := projectfs.CheckProjectLinks(root, path, "write", false); err != nil {
 		return false, err
 	}
 	if err := adapters.RefuseWriteOutsideCopy(path); err != nil {

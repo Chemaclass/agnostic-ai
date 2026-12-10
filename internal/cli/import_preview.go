@@ -22,6 +22,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
 )
@@ -331,7 +332,7 @@ func runImportInCopy(run func() error, prepare func() error, inspect func(projec
 	tree := loadImportTree(project)
 	copied, err := copyImportPreviewTree(project, shadow, tree, importPreviewKeeps(project))
 	if err != nil {
-		if _, refused := errors.AsType[*config.LinkRefusal](err); refused {
+		if _, refused := errors.AsType[*projectfs.LinkRefusal](err); refused {
 			return rec, err
 		}
 		return rec, fmt.Errorf("copy project for preview: %w", err)
@@ -396,7 +397,7 @@ func runImportInCopy(run func() error, prepare func() error, inspect func(projec
 	for holder, rel := range copied.held {
 		originals[holder] = filepath.Join(project, filepath.FromSlash(rel))
 	}
-	defer config.CheckLinksInOriginals(originals)()
+	defer projectfs.CheckLinksInOriginals(originals)()
 	// The real run writes its runtime lines into the root .gitignore
 	// before it loads, so Git answers with the one the copy holds.
 	defer gitquery.ReadIgnoreFileFrom(shadow, project)()
@@ -552,16 +553,16 @@ func buildImportPreview(project, shadow string, rec *importRecorder) (importPrev
 		after, afterErr := readRegular(importPreviewSourcePath(config.ResolveSourcePath(shadow, native)))
 		projectFile := importPreviewProjectFile(project, native)
 		before, err := readImportPreviewBefore(project, projectFile, specDirs)
-		if _, refused := errors.AsType[*config.LinkRefusal](err); refused || (err == nil && linksOutOf(project, projectFile)) {
+		if _, refused := errors.AsType[*projectfs.LinkRefusal](err); refused || (err == nil && linksOutOf(project, projectFile)) {
 			// The import reads such a file only to compare it, as
 			// importTransaction.saveFile does.
 			e.linked = true
-			if before, err = readRegular(projectFile); config.NamesFile(err) {
-				return importPreview{}, config.ReadError(native, err)
+			if before, err = readRegular(projectFile); projectfs.NamesFile(err) {
+				return importPreview{}, projectfs.ReadError(native, err)
 			}
 		}
-		if errors.Is(err, config.ErrNotRegularFile) && !isNullDevice(projectFile) {
-			return importPreview{}, config.ReadError(native, config.ErrNotRegularFile)
+		if errors.Is(err, projectfs.ErrNotRegularFile) && !isNullDevice(projectFile) {
+			return importPreview{}, projectfs.ReadError(native, projectfs.ErrNotRegularFile)
 		}
 		if afterErr != nil {
 			// The copy holds a link to a pipe, socket or device as a link
@@ -620,7 +621,7 @@ func linksOutOf(project, file string) bool {
 		return true
 	}
 	rel, _ := filealias.PathBelow(projectAbs, abs)
-	return realRel != rel && config.CheckIgnoredInclude(file) != nil
+	return realRel != rel && projectfs.CheckIgnoredInclude(file) != nil
 }
 
 // readImportPreviewBefore reads the current bytes of the destination
@@ -639,7 +640,7 @@ func readImportPreviewBefore(project, file string, specDirs []string) ([]byte, e
 			roots = append(roots, dir)
 		}
 	}
-	return config.ReadLinkedFile(file, roots...)
+	return projectfs.ReadLinkedFile(file, roots...)
 }
 
 func importContentHolders(sources []string, proposals map[string][]byte, content []byte) []string {
@@ -983,7 +984,7 @@ func ruleScopeDirs(project string, cfg *config.Config) []string {
 			if !d.Type().IsRegular() || !strings.HasSuffix(d.Name(), ".md") {
 				return nil
 			}
-			data, err := config.ReadRegularFile(path, 1<<20)
+			data, err := projectfs.ReadRegularFile(path, 1<<20)
 			if err != nil {
 				return nil //nolint:nilerr // an unreadable rule names no scope
 			}
@@ -1737,7 +1738,7 @@ func (c previewCopier) linkToNothingIn(missing, from, target string) error {
 // waitsOnOpen reports whether a file of mode is a pipe, a socket or a
 // device: opening a pipe waits for a writer, a socket does not open, and
 // a device such as /dev/zero reads without end. The copy holds none of
-// them, as config.ReadLinkedFile reads none. A Windows reparse point
+// them, as projectfs.ReadLinkedFile reads none. A Windows reparse point
 // that is no link reports as irregular, yet it reads, so only these
 // kinds count.
 func waitsOnOpen(mode fs.FileMode) bool {

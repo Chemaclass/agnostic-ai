@@ -10,7 +10,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // parentMarker is the body line an extending spec uses to place the
@@ -196,7 +196,7 @@ func skillShipsAssets(path string) bool {
 		}
 		// A link is no asset of the skill's own, and the preview copy holds
 		// a plain file or folder where the project has one.
-		if p != root && config.ReadsAsLink(p) {
+		if p != root && projectfs.ReadsAsLink(p) {
 			if d.IsDir() {
 				return fs.SkipDir
 			}

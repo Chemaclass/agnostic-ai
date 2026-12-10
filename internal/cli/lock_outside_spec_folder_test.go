@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -44,7 +45,7 @@ func TestSync_LeavesAnOutsideSpecFolderAsItWas(t *testing.T) {
 
 	preview := runSync(t, "--gitignore=off", "--dry-run")
 	err := runSync(t, "--gitignore=off")
-	if _, ok := errors.AsType[*config.LinkRefusal](err); !ok || !strings.Contains(err.Error(), config.OutsideFoldersKey) {
+	if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok || !strings.Contains(err.Error(), projectfs.OutsideFoldersKey) {
 		t.Fatalf("want the outside folder refusal, got %v", err)
 	}
 	if preview == nil || preview.Error() != err.Error() {
@@ -60,7 +61,7 @@ func TestUse_LeavesAnOutsideSpecFolderAsItWas(t *testing.T) {
 
 	_, preview := useOutput(t, "use", "codex", "--dry-run")
 	_, err := useOutput(t, "use", "codex")
-	if err == nil || !strings.Contains(err.Error(), config.OutsideFoldersKey) {
+	if err == nil || !strings.Contains(err.Error(), projectfs.OutsideFoldersKey) {
 		t.Fatalf("want the outside folder refusal, got %v", err)
 	}
 	if preview == nil || preview.Error() != err.Error() {
@@ -88,7 +89,7 @@ func TestImport_LeavesAnOutsideSpecFolderAsItWas(t *testing.T) {
 
 	_, preview := useOutput(t, "import", "claude", "--dry-run")
 	_, err := useOutput(t, "import", "claude")
-	if err == nil || !strings.Contains(err.Error(), config.OutsideFoldersKey) {
+	if err == nil || !strings.Contains(err.Error(), projectfs.OutsideFoldersKey) {
 		t.Fatalf("want the outside folder refusal, got %v", err)
 	}
 	if preview == nil || preview.Error() != err.Error() {

@@ -18,6 +18,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -663,7 +664,7 @@ func inGitDir(root, path string) bool {
 	if err != nil {
 		return false
 	}
-	return slices.ContainsFunc(strings.Split(filepath.ToSlash(rel), "/"), config.GitDirName)
+	return slices.ContainsFunc(strings.Split(filepath.ToSlash(rel), "/"), projectfs.GitDirName)
 }
 
 // isLocalStatePath reports whether path is tool state in the local

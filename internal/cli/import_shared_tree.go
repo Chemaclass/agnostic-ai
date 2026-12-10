@@ -14,7 +14,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
-	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -220,7 +220,7 @@ func (c skillFolderClaims) recordWorkspaces() error {
 		path := k.dst
 		data, err := readRegular(path)
 		if err != nil {
-			return config.ReadError(path, err)
+			return projectfs.ReadError(path, err)
 		}
 		text := string(data)
 		updated, err := withWorkspaces(text, k.workspaces)
@@ -311,8 +311,8 @@ func importSkillFoldersWith(root, srcDir, dstDir string, opts skillFolderImportO
 		skillMD, err := readRegular(native)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
-		} else if config.NamesFile(err) {
-			return count, config.ReadError(native, err)
+		} else if projectfs.NamesFile(err) {
+			return count, projectfs.ReadError(native, err)
 		} else if err != nil {
 			return count, fmt.Errorf("read skill %s: %w", e.Name(), err)
 		}
@@ -536,7 +536,7 @@ func copyDirTreeWith(srcDir, dstSkill string, transformSkill func([]byte) ([]byt
 		if err != nil {
 			return fmt.Errorf("stat %s: %w", path, err)
 		}
-		if !info.Mode().IsRegular() || config.ReadsAsLink(path) {
+		if !info.Mode().IsRegular() || projectfs.ReadsAsLink(path) {
 			return nil
 		}
 		data, err := readRegular(path)
@@ -561,7 +561,7 @@ func copyDirTreeWith(srcDir, dstSkill string, transformSkill func([]byte) ([]byt
 		if d.IsDir() {
 			return importMkdirAll(target, 0o755)
 		}
-		if !d.Type().IsRegular() || config.ReadsAsLink(path) || isSyncBackup(path) {
+		if !d.Type().IsRegular() || projectfs.ReadsAsLink(path) || isSyncBackup(path) {
 			return nil
 		}
 		info, err := d.Info()
@@ -593,7 +593,7 @@ func copyDirTreeWith(srcDir, dstSkill string, transformSkill func([]byte) ([]byt
 // clone, since the import refuses a write into a Git folder, or a folder
 // of installed packages, as the project walks do.
 func leftOutOfImport(name string, isDir bool) bool {
-	return config.GitDirName(name) || (isDir && isPackagesDir(name))
+	return projectfs.GitDirName(name) || (isDir && isPackagesDir(name))
 }
 
 // skipLeftOut skips an entry leftOutOfImport names.
@@ -638,7 +638,7 @@ func checkFlatSkillAssets(src, dst string) error {
 		if path != src && leftOutOfImport(entry.Name(), entry.IsDir()) {
 			return skipLeftOut(entry.IsDir())
 		}
-		if path == filepath.Join(src, "SKILL.md") || !entry.Type().IsRegular() || config.ReadsAsLink(path) || entry.Name() == ".DS_Store" || isSyncBackup(path) {
+		if path == filepath.Join(src, "SKILL.md") || !entry.Type().IsRegular() || projectfs.ReadsAsLink(path) || entry.Name() == ".DS_Store" || isSyncBackup(path) {
 			return nil
 		}
 		data, err := readRegular(path)

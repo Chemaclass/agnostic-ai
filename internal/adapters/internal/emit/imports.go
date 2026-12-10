@@ -7,7 +7,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -109,7 +109,7 @@ func inlineImportLinesWithSpans(body string) (string, []ImportSpan, error) {
 	for _, imp := range imports {
 		opened = append(opened, filepath.FromSlash(imp.Ref))
 	}
-	defer config.PrimeImportedFiles(opened, ".")()
+	defer projectfs.PrimeImportedFiles(opened, ".")()
 	for i, line := range lines {
 		if i > 0 {
 			out.WriteByte('\n')
@@ -123,7 +123,7 @@ func inlineImportLinesWithSpans(body string) (string, []ImportSpan, error) {
 		data, again := read[ref]
 		if !again {
 			var err error
-			if data, err = config.ReadImportedFile(opened, "."); err != nil {
+			if data, err = projectfs.ReadImportedFile(opened, "."); err != nil {
 				return "", nil, asWritten(err, opened, ref)
 			}
 			read[ref] = data
@@ -131,8 +131,8 @@ func inlineImportLinesWithSpans(body string) (string, []ImportSpan, error) {
 		// Each line inlines its file again, so a line repeated or a few
 		// large files can multiply one limit's worth of bytes.
 		inlined := fmt.Sprintf(importInlineStartFmt+"\n%s\n"+importInlineEnd, ref, strings.TrimRight(string(data), "\n"))
-		if total += len(inlined); total > config.MaxFileBytes {
-			return "", nil, fmt.Errorf("@%s: the imports inline %d bytes by this line, over the limit of %d bytes in total", ref, total, config.MaxFileBytes)
+		if total += len(inlined); total > projectfs.MaxFileBytes {
+			return "", nil, fmt.Errorf("@%s: the imports inline %d bytes by this line, over the limit of %d bytes in total", ref, total, projectfs.MaxFileBytes)
 		}
 		start := out.Len()
 		out.WriteString(inlined)

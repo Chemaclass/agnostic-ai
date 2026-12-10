@@ -123,6 +123,7 @@ Mirrors `agnostic-ai.yaml`. See [internal/config/config.go](../../internal/confi
 | `cmd/` | entry point, no logic |
 | `internal/cli/` | read flags and coordinate commands |
 | `internal/spec/`, `internal/config/` | parsing, no adapter knowledge |
+| `internal/projectfs/` | project file reads, link checks, and preview path mapping |
 | `internal/adapters/<target>/` | write files without parsing source specs |
 | `internal/adapters/internal/emit/` | shared write helpers |
 

@@ -15,6 +15,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // skillLink describes one planned symlink: path becomes a relative
@@ -372,7 +373,7 @@ func (st *sharedSkillsState) pendingLinkFolders(held func(folder string) bool) [
 // user's sits at the temporary link name, and the folders the swap
 // creates entries in can take them.
 func swapCanWork(path string) bool {
-	if config.CheckProjectLinks(".", path, "write", false) != nil {
+	if projectfs.CheckProjectLinks(".", path, "write", false) != nil {
 		return false
 	}
 	if fi, err := os.Lstat(path + ".agnostic-link"); err == nil && fi.Mode()&os.ModeSymlink == 0 {
@@ -427,7 +428,7 @@ func (st *sharedSkillsState) pendingLink(l skillLink, checkBytes bool) (rel stri
 // fresh temporary sibling and swapped in only when complete, so a failed
 // copy leaves the link untouched.
 func materializeLink(p string) error {
-	if err := config.CheckProjectLinks(".", p, "write", false); err != nil {
+	if err := projectfs.CheckProjectLinks(".", p, "write", false); err != nil {
 		return err
 	}
 	if err := errors.Join(atomicfile.CheckGuarded(p, false), atomicfile.CheckGuarded(filepath.Dir(p), true)); err != nil {
@@ -548,7 +549,7 @@ func (st *sharedSkillsState) apply(sess *adapters.Session, dryRun bool, outputs 
 			out.Summaryf("  would link %s -> %s\n", l.path, rel)
 			continue
 		}
-		if err := config.CheckProjectLinks(".", l.path, "write", false); err != nil {
+		if err := projectfs.CheckProjectLinks(".", l.path, "write", false); err != nil {
 			warn(err)
 			continue
 		}

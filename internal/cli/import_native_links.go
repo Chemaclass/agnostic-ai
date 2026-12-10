@@ -14,11 +14,12 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // checkImportNativeLinks refuses an import when a native file an
 // importer reads is a link sync would refuse in a spec (see
-// config.CheckLinkedRead): one leading outside the project, into a Git
+// projectfs.CheckLinkedRead): one leading outside the project, into a Git
 // folder, or to a file Git ignores. The import copies the file into the
 // specs, and the next sync ships it to every tool. A cloned repository
 // can commit such a link. The importers read their files in many places,
@@ -70,7 +71,7 @@ func checkImportNativeLinks(root string, cfg *config.Config) error {
 // `outputs.antigravity.rules-file`: a link along the setting's path, or,
 // for a folder setting, below it. A file link below a folder setting, or
 // a file setting that is itself a link, gets the rule a file link in a
-// tool's own folder gets (see config.CheckLinkedReadAs): it may not lead
+// tool's own folder gets (see projectfs.CheckLinkedReadAs): it may not lead
 // outside the project and the folders linked along its path, into a Git
 // folder, or to a file Git ignores. The walk inside the repository has
 // no entry limit: the repository fills the folder, and could hide a link
@@ -115,7 +116,7 @@ func checkImportOutputFolderLinks(root, project string, cfg *config.Config, inpu
 		if info, err := os.Stat(p); err == nil && info.IsDir() {
 			return
 		}
-		if err := config.CheckLinkedReadAs(filepath.Join(root, filepath.FromSlash(rel)), p, roots...); err != nil {
+		if err := projectfs.CheckLinkedReadAs(filepath.Join(root, filepath.FromSlash(rel)), p, roots...); err != nil {
 			refusals = append(refusals, err)
 		}
 	}
@@ -286,7 +287,7 @@ func importNativeWalkSkips(tree importTree, inputs []string, rel, name string) b
 func checkImportNativeLink(name, p string, roots []string, seen map[string]bool, walked *int, walkedInside map[string]bool) error {
 	info, err := os.Stat(p)
 	if err != nil || !info.IsDir() {
-		return config.CheckLinkedReadAs(name, p, roots...)
+		return projectfs.CheckLinkedReadAs(name, p, roots...)
 	}
 	// The folder itself may lead anywhere outside the project, but not
 	// into a Git folder, nor to a folder Git ignores unless Git ignores
@@ -298,7 +299,7 @@ func checkImportNativeLink(name, p string, roots []string, seen map[string]bool,
 	if err := refuseTrackedOutsideLink(roots[0], name, p, real); err != nil {
 		return err
 	}
-	if err := config.CheckLinkedReadAs(name, p, append(slices.Clip(roots), real)...); err != nil {
+	if err := projectfs.CheckLinkedReadAs(name, p, append(slices.Clip(roots), real)...); err != nil {
 		return err
 	}
 	seen[real] = true
@@ -381,11 +382,11 @@ func insideRepository(project, real string) bool {
 // repository, and only when the link itself lies inside it: a link
 // below a folder linked out is the user's, not the repository's.
 func refuseTrackedOutsideLink(project, name, link, real string) error {
-	if config.CheckInsideRepository(project, link) == nil {
+	if projectfs.CheckInsideRepository(project, link) == nil {
 		return nil
 	}
 	gitFailed := func(err error) error {
-		return config.RefuseRead(name, "refusing to read %s: it leads to %s, outside the project, and Git could not say whether the repository tracks the link; fix this Git error, then run the command again: %v", name, real, err)
+		return projectfs.RefuseRead(name, "refusing to read %s: it leads to %s, outside the project, and Git could not say whether the repository tracks the link; fix this Git error, then run the command again: %v", name, real, err)
 	}
 	top, _, err := gitquery.RepositoryTop(project)
 	if err != nil {
@@ -443,7 +444,7 @@ func refuseTrackedOutsideLink(project, name, link, real string) error {
 	if !tracked {
 		return nil
 	}
-	return config.RefuseRead(name, "refusing to read %s: the repository commits it as a link to %s, outside the Git repository at %s; if you trust %s, list it under %s in %s%s", name, real, top, real, config.OutsideFoldersKey, config.UserOutsideFoldersFile(), config.UserOutsideFoldersNote())
+	return projectfs.RefuseRead(name, "refusing to read %s: the repository commits it as a link to %s, outside the Git repository at %s; if you trust %s, list it under %s in %s%s", name, real, top, real, projectfs.OutsideFoldersKey, projectfs.UserOutsideFoldersFile(), projectfs.UserOutsideFoldersNote())
 }
 
 // checkImportEntryRead refuses to read the native file at path, as
@@ -452,13 +453,13 @@ func refuseTrackedOutsideLink(project, name, link, real string) error {
 // Code falls back to. The folder holding the file counts at its target,
 // so a file in a tool folder linked from elsewhere still reads. In a
 // preview the check runs on the file in the project first, under the
-// name the run gives it (see config.CheckLinksInOriginals).
+// name the run gives it (see projectfs.CheckLinksInOriginals).
 func checkImportEntryRead(root, file string) error {
 	roots := []string{root}
 	if dir, err := filepath.EvalSymlinks(filepath.Dir(file)); err == nil {
 		roots = append(roots, dir)
 	}
-	return config.CheckLinkedRead(file, roots...)
+	return projectfs.CheckLinkedRead(file, roots...)
 }
 
 // underImportInput reports whether rel, a slash path from the project,

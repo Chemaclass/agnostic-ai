@@ -25,6 +25,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
 )
@@ -640,8 +641,8 @@ func syncPlanLines(reports []driftReport, plan func(path, content string) (strin
 func writtenFile(path string) (key, name string, linked bool) {
 	name = filepath.ToSlash(filepath.Clean(path))
 	at, root := path, "."
-	if original, ok := config.PreviewPath(path); ok {
-		if projectRoot, ok := config.PreviewPath("."); ok {
+	if original, ok := projectfs.PreviewPath(path); ok {
+		if projectRoot, ok := projectfs.PreviewPath("."); ok {
 			at, root = original, projectRoot
 		}
 	}
@@ -664,7 +665,7 @@ func writtenFile(path string) (key, name string, linked bool) {
 		return name, name, false
 	}
 	key = filepath.ToSlash(rel)
-	if config.IsLink(at) {
+	if projectfs.IsLink(at) {
 		return key, key, true
 	}
 	return key, name, false

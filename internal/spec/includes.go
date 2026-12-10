@@ -6,8 +6,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // includeLineRe matches a line holding only `@path`. Prose that merely
@@ -20,14 +20,14 @@ var includeLineRe = regexp.MustCompile(`^[ \t]*@(\S+)[ \t]*$`)
 // includes. A path that is absolute or leaves root, or a file that cannot
 // be read, is an error, so a dangling reference fails the load instead of
 // shipping as text. So is a file Git ignores, which may hold secrets
-// (see config.CheckIgnoredInclude).
+// (see projectfs.CheckIgnoredInclude).
 func resolveIncludes(body, root string) (string, error) {
 	return newIncludeBudget().resolve(body, root)
 }
 
 // includeBudget holds what the specs resolved through it have included:
 // each file is read once, and every line that inlines one counts its
-// bytes against config.MaxFileBytes, across all the specs that share it.
+// bytes against projectfs.MaxFileBytes, across all the specs that share it.
 type includeBudget struct {
 	read  map[string][]byte
 	total int
@@ -46,10 +46,10 @@ func (b *includeBudget) resolve(body, root string) (string, error) {
 		path := filepath.Join(root, filepath.FromSlash(ref))
 		data, again := read[path]
 		if !again {
-			if err := config.CheckLinkedRead(path, root); err != nil {
+			if err := projectfs.CheckLinkedRead(path, root); err != nil {
 				return "", errs.Coded(errs.CodeSpecParse, "include @%s: the path must stay inside the project root: %w", ref, err)
 			}
-			if err := config.CheckIgnoredInclude(path); err != nil {
+			if err := projectfs.CheckIgnoredInclude(path); err != nil {
 				return "", errs.Coded(errs.CodeSpecParse, "include @%s: %w", ref, err)
 			}
 			var err error
@@ -59,8 +59,8 @@ func (b *includeBudget) resolve(body, root string) (string, error) {
 			read[path] = data
 		}
 		// Each line inlines its file again, so the cap is on the total.
-		if b.total += len(data); b.total > config.MaxFileBytes {
-			return "", errs.Coded(errs.CodeSpecParse, "include @%s: the review specs include %d bytes in total by this line, over the limit of %d bytes", ref, b.total, config.MaxFileBytes)
+		if b.total += len(data); b.total > projectfs.MaxFileBytes {
+			return "", errs.Coded(errs.CodeSpecParse, "include @%s: the review specs include %d bytes in total by this line, over the limit of %d bytes", ref, b.total, projectfs.MaxFileBytes)
 		}
 		lines[inc.Line] = strings.TrimRight(string(normalizeLineEndings(data)), "\n")
 	}
@@ -147,7 +147,7 @@ func resolveEntryIncludes(entries []Entry, root string, budget *includeBudget) e
 			paths = append(paths, filepath.Join(root, filepath.FromSlash(ref)))
 		}
 	}
-	defer config.PrimeIncludedFiles(paths)()
+	defer projectfs.PrimeIncludedFiles(paths)()
 	for i := range entries {
 		body, err := budget.resolve(entries[i].Body, root)
 		if err != nil {

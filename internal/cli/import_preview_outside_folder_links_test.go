@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -70,8 +71,8 @@ func previewAndImport(t *testing.T, build func(t *testing.T, root, outside strin
 			t.Fatalf("the preview ends with\n  %s\nthe import with\n  %s", got, want)
 		}
 	}
-	_, previewRefused := errors.AsType[*config.LinkRefusal](previewErr)
-	_, realRefused := errors.AsType[*config.LinkRefusal](realErr)
+	_, previewRefused := errors.AsType[*projectfs.LinkRefusal](previewErr)
+	_, realRefused := errors.AsType[*projectfs.LinkRefusal](realErr)
 	if previewRefused != realRefused {
 		t.Fatalf("the preview ends with %v, the import with %v", previewErr, realErr)
 	}

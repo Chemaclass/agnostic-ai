@@ -11,6 +11,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 func lintLocalNulls() ([]lintFinding, error) {
@@ -89,8 +90,8 @@ func isYAMLMap(value any) bool {
 // lintLocalOutsideFolders warns when agnostic-ai.local.yaml sets the
 // outside-folder list, which only the user-level config counts.
 func lintLocalOutsideFolders() []lintFinding {
-	if !config.ProjectListsOutsideFolders(".") {
+	if !projectfs.ProjectListsOutsideFolders(".") {
 		return nil
 	}
-	return []lintFinding{{Code: "LINT072", Severity: lintWarn, Path: config.LocalOverrideFileName, Message: config.OutsideFoldersKey + " counts for nothing in " + config.LocalOverrideFileName + "; move its entries to " + config.UserOutsideFoldersFile()}}
+	return []lintFinding{{Code: "LINT072", Severity: lintWarn, Path: config.LocalOverrideFileName, Message: projectfs.OutsideFoldersKey + " counts for nothing in " + config.LocalOverrideFileName + "; move its entries to " + projectfs.UserOutsideFoldersFile()}}
 }

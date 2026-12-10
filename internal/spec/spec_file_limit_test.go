@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -136,7 +137,7 @@ func TestLoad_ALinkedSpecFileOverTheCapIsRefused(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "8388608") {
 		t.Fatalf("want a size refusal, got %v", err)
 	}
-	if _, ok := errors.AsType[*config.LinkRefusal](err); ok {
+	if _, ok := errors.AsType[*projectfs.LinkRefusal](err); ok {
 		t.Fatalf("a link inside the project is valid; the size is the refusal: %v", err)
 	}
 }

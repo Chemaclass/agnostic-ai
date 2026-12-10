@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -71,7 +72,7 @@ func TestImport_RefusesToWriteIntoTheGitFolderThroughALinkedSpecFolder(t *testin
 			testutil.Chdir(t, root)
 
 			_, err := runCLI(t, "import", tc.tool)
-			if _, refused := errors.AsType[*config.LinkRefusal](err); !refused || !strings.Contains(err.Error(), "inside a Git folder") {
+			if _, refused := errors.AsType[*projectfs.LinkRefusal](err); !refused || !strings.Contains(err.Error(), "inside a Git folder") {
 				t.Fatalf("err = %v, want a refusal naming the Git folder", err)
 			}
 			if after := gitFolderFiles(t, root); !slices.Equal(before, after) {

@@ -18,6 +18,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
 )
@@ -544,7 +545,7 @@ func scoreCapturedMatch(capturedPath, rel, abs string) int {
 		// Another spelling of an unwritten file keeps the file name, so
 		// only a path with the input's name pays for that lookup.
 		same := sameFileOnDisk(capturedPath, rel) || sameName && sameUnwrittenFile(capturedPath, rel)
-		if same && config.CheckProjectLinks(".", capturedPath, "write", false) == nil {
+		if same && projectfs.CheckProjectLinks(".", capturedPath, "write", false) == nil {
 			return 2
 		}
 	}

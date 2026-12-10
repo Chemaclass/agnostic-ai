@@ -13,6 +13,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -184,7 +185,7 @@ func readLedger(root string) ledgerSnapshot {
 	}
 	data, err := readStateBytes(l.path)
 	if err != nil {
-		l.readErr = config.ReadError(l.path, err)
+		l.readErr = projectfs.ReadError(l.path, err)
 		return l
 	}
 	l.state, l.parseErr = decodeLedger(root, l.path, data)

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // scopedRulesDirs returns every project sub-directory under root
@@ -145,8 +146,8 @@ func preflightRulesDirs(root, rulesDir string, scopes []string) error {
 				continue
 			}
 			p := filepath.Join(full, entry.Name())
-			if _, err := readRegular(p); config.NamesFile(err) {
-				return config.ReadError(p, err)
+			if _, err := readRegular(p); projectfs.NamesFile(err) {
+				return projectfs.ReadError(p, err)
 			} else if err != nil {
 				return fmt.Errorf("preflight %s: %w", p, err)
 			}

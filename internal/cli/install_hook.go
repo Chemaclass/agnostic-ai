@@ -19,6 +19,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // hookBlock is the part of a git hook install-hook owns. Its sentinel
@@ -1080,12 +1081,12 @@ func makeHookExecutable(path string) error {
 // the worktree beside that .git, a common way to track a hook.
 func checkHookLinks(dir, path string) error {
 	holder := filepath.Dir(dir)
-	err := config.CheckProjectLinks(holder, path, "write", false)
-	var refusal *config.LinkRefusal
-	if !errors.As(err, &refusal) || !config.GitDirName(filepath.Base(holder)) {
+	err := projectfs.CheckProjectLinks(holder, path, "write", false)
+	var refusal *projectfs.LinkRefusal
+	if !errors.As(err, &refusal) || !projectfs.GitDirName(filepath.Base(holder)) {
 		return err
 	}
-	if config.CheckProjectLinks(filepath.Dir(holder), path, "write", false) == nil {
+	if projectfs.CheckProjectLinks(filepath.Dir(holder), path, "write", false) == nil {
 		return nil
 	}
 	return err

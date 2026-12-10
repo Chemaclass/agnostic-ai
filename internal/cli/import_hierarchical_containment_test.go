@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // hierarchicalGeminiWithOutsideLink builds a project whose sub/GEMINI.md
@@ -68,7 +69,7 @@ func TestImportGeminiRules_StopsOnALinkOutsideTheProject(t *testing.T) {
 
 		dst := t.TempDir()
 		_, err := importGeminiRules(root, dst, config.Sources{})
-		if _, ok := errors.AsType[*config.LinkRefusal](err); !ok {
+		if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok {
 			t.Fatalf("import all %v: want a link refusal, got %v", all, err)
 		}
 		if rulesHolding(t, dst, "token=abc") {

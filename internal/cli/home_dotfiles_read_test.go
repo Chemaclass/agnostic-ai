@@ -9,6 +9,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -52,7 +53,7 @@ func TestSync_RefusesAnUntrackedFileInTheHomeRepository(t *testing.T) {
 			if err == nil {
 				t.Fatalf("want a refusal, got success\n%s", out)
 			}
-			for _, want := range []string{"does not track", config.OutsideFoldersKey} {
+			for _, want := range []string{"does not track", projectfs.OutsideFoldersKey} {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("the refusal does not name %q: %v", want, err)
 				}

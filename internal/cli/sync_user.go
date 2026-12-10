@@ -20,8 +20,8 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claude"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codebuddy"
-	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
 )
@@ -767,7 +767,7 @@ func addUserSkill(dst string, skill spec.Entry, target string, shared bool, over
 			}
 			return add(filepath.Join(dst, rel), []byte(overlay), 0o644)
 		}
-		data, err := config.ReadRegularFile(path, 0)
+		data, err := projectfs.ReadRegularFile(path, 0)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}

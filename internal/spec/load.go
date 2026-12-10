@@ -11,6 +11,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // Layer is one tier in a layered spec load. Layers stack low-precedence
@@ -39,7 +40,7 @@ type Layer struct {
 	// RepoRoot is the project whose Git top folder each source folder,
 	// and each folder a linked spec file may resolve in, must resolve
 	// inside, unless the user-level config lists the folder (see
-	// config.CheckInsideRepository). Empty skips the check, as the user
+	// projectfs.CheckInsideRepository). Empty skips the check, as the user
 	// level and a pack read from where it is installed from do.
 	RepoRoot string
 	// Files stands in for YAML spec files, keyed by the path the walk
@@ -64,7 +65,7 @@ func LoadLayered(layers []Layer) (Bundle, error) {
 }
 
 func loadLayered(layers []Layer, history *layerHistoryRecorder) (Bundle, error) {
-	config.PrimeLinkedReads(linkedFiles(layers))
+	projectfs.PrimeLinkedReads(linkedFiles(layers))
 	var b Bundle
 	includes := newIncludeBudget()
 	for _, layer := range layers {
@@ -179,7 +180,7 @@ func loadLayer(layer Layer, includes *includeBudget) (Bundle, error) {
 		}
 		reads := readsOfKind(l.kind, l.ext)
 		if layer.RepoRoot != "" {
-			if err := config.CheckFolderInsideRepository(layer.RepoRoot, dir, reads); err != nil {
+			if err := projectfs.CheckFolderInsideRepository(layer.RepoRoot, dir, reads); err != nil {
 				return Bundle{}, fmt.Errorf("load %s [%s]: %w", l.kind, layer.Name, err)
 			}
 		}
@@ -188,11 +189,11 @@ func loadLayer(layer Layer, includes *includeBudget) (Bundle, error) {
 			readRoots = []string{layer.ReadRoot}
 			if layer.LinkedSources {
 				for _, root := range []string{dir, layer.Root, filepath.Join(layer.ReadRoot, config.SourceBaseDir)} {
-					if layer.RepoRoot == "" || config.CheckFolderInsideRepository(layer.RepoRoot, root, reads) == nil {
+					if layer.RepoRoot == "" || projectfs.CheckFolderInsideRepository(layer.RepoRoot, root, reads) == nil {
 						readRoots = append(readRoots, root)
 					}
 				}
-			} else if err := config.CheckLinkedRead(dir, layer.ReadRoot); err != nil {
+			} else if err := projectfs.CheckLinkedRead(dir, layer.ReadRoot); err != nil {
 				return Bundle{}, fmt.Errorf("load %s [%s]: %w", l.kind, layer.Name, err)
 			}
 		}
@@ -377,7 +378,7 @@ func ValidateName(kind Kind, name string) error {
 		if name == "" || hasDotPathSegment(name) || strings.ContainsRune(name, '\\') || strings.ContainsRune(name, '\x00') {
 			return fmt.Errorf("invalid MCP name %q: must not be empty, contain dot path segments, a backslash, or a NUL byte", name)
 		}
-		if slices.ContainsFunc(strings.Split(name, "/"), config.DotGitName) {
+		if slices.ContainsFunc(strings.Split(name, "/"), projectfs.DotGitName) {
 			return fmt.Errorf("invalid MCP name %q: names the Git folder", name)
 		}
 		return nil
@@ -387,7 +388,7 @@ func ValidateName(kind Kind, name string) error {
 		strings.ContainsRune(name, '\x00') {
 		return fmt.Errorf("invalid spec name %q: must be a single path segment (no %q, %q, path separators, or a NUL byte)", name, "/", "..")
 	}
-	if config.GitDirName(name) {
+	if projectfs.GitDirName(name) {
 		return fmt.Errorf("invalid spec name %q: names the Git folder", name)
 	}
 	return nil
@@ -427,7 +428,7 @@ func walkDir(dir, ext string, kind Kind, parse func(string) (Entry, error), read
 		// an asset. A preview copy holds a plain folder or file where the
 		// link leads into a folder the copy leaves out, so ask the
 		// project's entry.
-		linked := path != dir && config.ReadsAsLink(path)
+		linked := path != dir && projectfs.ReadsAsLink(path)
 		if linked && d.IsDir() {
 			return fs.SkipDir
 		}
@@ -454,7 +455,7 @@ func walkDir(dir, ext string, kind Kind, parse func(string) (Entry, error), read
 			return nil
 		}
 		if readRoots != nil && linked {
-			if err := config.CheckLinkedRead(path, readRoots...); err != nil {
+			if err := projectfs.CheckLinkedRead(path, readRoots...); err != nil {
 				return err
 			}
 		}

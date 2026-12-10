@@ -14,6 +14,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/filetxn"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 const appliedPacksDir = ".agnostic-ai/applied"
@@ -146,7 +147,7 @@ func validAppliedPackHash(value string) bool {
 
 func validPackApplyPath(path string) bool {
 	return filepath.IsLocal(path) && path != "." && path == filepath.ToSlash(filepath.Clean(path)) &&
-		!strings.Contains(path, `\`) && !config.UnsafeProjectPath(path) && !config.NamesDataStream(path)
+		!strings.Contains(path, `\`) && !config.UnsafeProjectPath(path) && !projectfs.NamesDataStream(path)
 }
 
 func validatePackApplyMCPDestination(entry packApplyMCP) error {

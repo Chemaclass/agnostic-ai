@@ -30,6 +30,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -461,10 +462,10 @@ func findHookScriptBodyIn(dir, basename, target, sourceTool string, confined ...
 			// A preview copy holds a plain file where a link leads into
 			// a folder it leaves out, so the project's script is asked
 			// first, as the real run asks it.
-			if original, ok := config.PreviewOriginal(path); ok {
-				if originalDir, ok := config.PreviewOriginal(dir); ok {
+			if original, ok := projectfs.PreviewOriginal(path); ok {
+				if originalDir, ok := projectfs.PreviewOriginal(dir); ok {
 					_, err := confinedHookScript(path, original, originalDir)
-					if _, refused := errors.AsType[*config.LinkRefusal](err); refused {
+					if _, refused := errors.AsType[*projectfs.LinkRefusal](err); refused {
 						return nil, 0, false, err
 					}
 				}
@@ -506,7 +507,7 @@ func confinedHookScript(path, file, dir string) (string, error) {
 	}
 	relative, err := filepath.Rel(root, resolved)
 	if err != nil || !fs.ValidPath(filepath.ToSlash(relative)) {
-		return "", config.RefuseRead(path, "refusing to read %s: the shared hook script resolves outside the scripts directory, to %s; replace it with a copy of the file", path, resolved)
+		return "", projectfs.RefuseRead(path, "refusing to read %s: the shared hook script resolves outside the scripts directory, to %s; replace it with a copy of the file", path, resolved)
 	}
 	return resolved, nil
 }
@@ -532,17 +533,17 @@ func readHookCandidate(path, named string, roots []string) ([]byte, os.FileMode,
 	if err != nil {
 		return nil, 0, false, fmt.Errorf("stat %s: %w", path, err)
 	}
-	if config.IsPipeOrDevice(info.Mode()) {
-		return nil, 0, false, fmt.Errorf("read %s: %w", path, config.ErrNotRegularFile)
+	if projectfs.IsPipeOrDevice(info.Mode()) {
+		return nil, 0, false, fmt.Errorf("read %s: %w", path, projectfs.ErrNotRegularFile)
 	}
 	if !info.Mode().IsRegular() {
 		return nil, 0, false, nil
 	}
-	body, err := config.ReadLinkedFile(named, roots...)
-	if _, refused := errors.AsType[*config.LinkRefusal](err); refused {
+	body, err := projectfs.ReadLinkedFile(named, roots...)
+	if _, refused := errors.AsType[*projectfs.LinkRefusal](err); refused {
 		return nil, 0, false, err
 	}
-	if config.NamesFile(err) {
+	if projectfs.NamesFile(err) {
 		return nil, 0, false, err
 	}
 	if err != nil {

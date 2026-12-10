@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -73,7 +74,7 @@ func TestUseDryRun_NamesTheProjectFolderOfARefusedRelativeImport(t *testing.T) {
 	silence(t)
 
 	out, err := useOutput(t, "use", "codex", "--dry-run")
-	if err == nil || !strings.Contains(err.Error(), config.OutsideFoldersKey) {
+	if err == nil || !strings.Contains(err.Error(), projectfs.OutsideFoldersKey) {
 		t.Fatalf("want the outside folder refusal, got %v\n%s", err, out)
 	}
 	if strings.Contains(err.Error(), "agnostic-ai-import-preview") {

@@ -2,10 +2,11 @@ package config
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 func writeConfigFiles(t *testing.T, base, local string) string {
@@ -43,23 +44,13 @@ func TestLoad_RejectsAnUnknownPersonalMemoryMode(t *testing.T) {
 	}
 }
 
-// gitRun runs Git in dir. core.autocrlf is off so a checkout holds the
-// bytes a test committed: Git for Windows turns it on by default.
-func gitRun(t *testing.T, dir string, args ...string) {
-	t.Helper()
-	full := append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false"}, args...)
-	if out, err := exec.Command("git", full...).CombinedOutput(); err != nil {
-		t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
-	}
-}
-
 func TestProjectGit_GivesACopyTheModeAWorktreeInherits(t *testing.T) {
 	main := writeConfigFiles(t, "version: 1\n", "memory:\n  personal: repo\n")
-	gitRun(t, main, "init", "-q")
-	gitRun(t, main, "add", ConfigFileName)
-	gitRun(t, main, "commit", "-q", "-m", "init")
+	testutil.RunGit(t, main, "init", "-q")
+	testutil.RunGit(t, main, "add", ConfigFileName)
+	testutil.RunGit(t, main, "commit", "-q", "-m", "init")
 	worktree := filepath.Join(t.TempDir(), "wt")
-	gitRun(t, main, "worktree", "add", "-q", worktree)
+	testutil.RunGit(t, main, "worktree", "add", "-q", worktree)
 
 	git, ok, err := ReadProjectGit(worktree)
 	if err != nil || !ok || git.Personal != PersonalMemoryRepo || git.CommonDir == "" {

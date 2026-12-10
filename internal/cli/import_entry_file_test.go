@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // An entry file linked outside the project is refused, not skipped,
@@ -33,7 +33,7 @@ func TestReadEntryFile_ImportAllRefusesALinkOutsideTheProject(t *testing.T) {
 	})
 
 	_, err := readEntryFile(root, link)
-	if _, ok := errors.AsType[*config.LinkRefusal](err); !ok {
+	if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok {
 		t.Fatalf("want a link refusal for a link outside the project, got %v", err)
 	}
 	if strings.Contains(out.String(), "skipped") {

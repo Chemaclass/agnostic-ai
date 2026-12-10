@@ -13,6 +13,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
 )
@@ -517,7 +518,7 @@ func (s *Session) CopyTree(srcDir, dstDir string, skip func(rel string) bool, dr
 		}
 		// A preview copy holds a plain file or folder where the project
 		// has a link, which the real copy leaves out.
-		if path != srcDir && config.ReadsAsLink(path) {
+		if path != srcDir && projectfs.ReadsAsLink(path) {
 			if d.IsDir() {
 				return fs.SkipDir
 			}
@@ -537,7 +538,7 @@ func (s *Session) CopyTree(srcDir, dstDir string, skip func(rel string) bool, dr
 		if err != nil {
 			return err
 		}
-		data, err := config.ReadRegularFile(path, 0)
+		data, err := projectfs.ReadRegularFile(path, 0)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}

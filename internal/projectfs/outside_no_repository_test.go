@@ -1,4 +1,4 @@
-package config
+package projectfs
 
 import (
 	"errors"
@@ -17,7 +17,7 @@ func allowInUserConfig(t *testing.T, folder string) {
 	t.Helper()
 	home := realTempDir(t)
 	t.Setenv("AGNOSTIC_AI_HOME", home)
-	writeFile(t, filepath.Join(home, ConfigFileName), "version: 1\nsync:\n  allow-outside-folders: ["+filepath.ToSlash(folder)+"]\n")
+	testutil.WriteFile(t, filepath.Join(home, ConfigFileName), "version: 1\nsync:\n  allow-outside-folders: ["+filepath.ToSlash(folder)+"]\n")
 }
 
 // archiveProject is a project in no Git repository that carries its own
@@ -34,8 +34,8 @@ func archiveProjectAt(t *testing.T, rel string) (project, secrets string) {
 	base := realTempDir(t)
 	project = filepath.Join(base, rel)
 	secrets = filepath.Join(base, "home", ".aws")
-	writeFile(t, filepath.Join(secrets, "credentials"), "aws_secret_access_key = TOPSECRET\n")
-	writeFile(t, filepath.Join(project, LocalOverrideFileName), "sync:\n  allow-outside-folders: ["+filepath.ToSlash(secrets)+"]\n")
+	testutil.WriteFile(t, filepath.Join(secrets, "credentials"), "aws_secret_access_key = TOPSECRET\n")
+	testutil.WriteFile(t, filepath.Join(project, LocalOverrideFileName), "sync:\n  allow-outside-folders: ["+filepath.ToSlash(secrets)+"]\n")
 	t.Setenv("AGNOSTIC_AI_HOME", filepath.Join(base, "user-source"))
 	testutil.Chdir(t, project)
 	return project, secrets
@@ -106,7 +106,7 @@ func TestCheckInsideRepository_ReadsTheUserLocalConfigAndRelativeEntries(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, filepath.Join(home, "local", ConfigFileName), "sync:\n  allow-outside-folders: ["+filepath.ToSlash(rel)+"]\n")
+	testutil.WriteFile(t, filepath.Join(home, "local", ConfigFileName), "sync:\n  allow-outside-folders: ["+filepath.ToSlash(rel)+"]\n")
 
 	if err := CheckInsideRepository(project, secrets); err != nil {
 		t.Fatalf("want the folder allowed, got %v", err)
@@ -120,11 +120,11 @@ func TestReadImportedFile_IgnoresTheProjectListOfAnArchiveWithGit(t *testing.T) 
 	for name, git := range map[string]func(t *testing.T, project string){
 		"git init": func(t *testing.T, project string) {
 			t.Helper()
-			gitRun(t, project, "init", "-q")
+			testutil.RunGit(t, project, "init", "-q")
 		},
 		"bare .git entries": func(t *testing.T, project string) {
 			t.Helper()
-			writeFile(t, filepath.Join(project, ".git", "HEAD"), "ref: refs/heads/main\n")
+			testutil.WriteFile(t, filepath.Join(project, ".git", "HEAD"), "ref: refs/heads/main\n")
 			for _, dir := range []string{"objects", "refs"} {
 				if err := os.MkdirAll(filepath.Join(project, ".git", dir), 0o755); err != nil {
 					t.Fatal(err)
@@ -133,7 +133,7 @@ func TestReadImportedFile_IgnoresTheProjectListOfAnArchiveWithGit(t *testing.T) 
 		},
 		"inside another repository": func(t *testing.T, project string) {
 			t.Helper()
-			gitRun(t, filepath.Dir(filepath.Dir(project)), "init", "-q")
+			testutil.RunGit(t, filepath.Dir(filepath.Dir(project)), "init", "-q")
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -169,7 +169,7 @@ func TestCheckInsideRepository_IgnoresARelativeUserFolder(t *testing.T) {
 	project, secrets := archiveProject(t)
 	testutil.Chdir(t, project)
 	t.Setenv("AGNOSTIC_AI_HOME", "cfg")
-	writeFile(t, filepath.Join(project, "cfg", ConfigFileName), "sync:\n  allow-outside-folders: ["+filepath.ToSlash(secrets)+"]\n")
+	testutil.WriteFile(t, filepath.Join(project, "cfg", ConfigFileName), "sync:\n  allow-outside-folders: ["+filepath.ToSlash(secrets)+"]\n")
 
 	err := CheckInsideRepository(project, secrets)
 	if _, ok := errors.AsType[*LinkRefusal](err); !ok || !strings.Contains(err.Error(), "counts for nothing") {
@@ -181,7 +181,7 @@ func TestCheckInsideRepository_NamesAUserListItCannotRead(t *testing.T) {
 	project, secrets := archiveProject(t)
 	home := realTempDir(t)
 	t.Setenv("AGNOSTIC_AI_HOME", home)
-	writeFile(t, filepath.Join(home, ConfigFileName), "sync:\n  allow-outside-folders: "+filepath.ToSlash(secrets)+"\n")
+	testutil.WriteFile(t, filepath.Join(home, ConfigFileName), "sync:\n  allow-outside-folders: "+filepath.ToSlash(secrets)+"\n")
 
 	err := CheckInsideRepository(project, secrets)
 	if err == nil || !strings.Contains(err.Error(), "sync cannot read") {

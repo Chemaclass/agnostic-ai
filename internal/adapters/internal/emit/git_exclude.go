@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/gitexclude"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // ExcludeFromGit adds pattern to the repository's info/exclude, the
@@ -69,7 +69,7 @@ func GitExcludePath() (string, bool) {
 func GitExcludePathIn(dir string) (string, bool) {
 	for {
 		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
-			_, common, ok := config.GitDirs(dir)
+			_, common, ok := projectfs.GitDirs(dir)
 			if !ok {
 				return "", false
 			}

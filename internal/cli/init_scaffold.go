@@ -17,6 +17,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/companionapp"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // renderConfig builds agnostic-ai.yaml for the given targets list, in
@@ -305,7 +306,7 @@ func checkScaffoldLinks(root, base, preset string, demo, memory bool) error {
 	// may be a link to specs shared between projects, as the lock allows.
 	note := filepath.Join(root, agnosticMainFile)
 	if _, err := os.Lstat(note); errors.Is(err, fs.ErrNotExist) && !isUserSourceDir(filepath.Dir(note)) {
-		if err := config.CheckBookkeepingPath(root, note); err != nil {
+		if err := projectfs.CheckBookkeepingPath(root, note); err != nil {
 			return err
 		}
 	}
@@ -354,7 +355,7 @@ func checkScaffoldLinks(root, base, preset string, demo, memory bool) error {
 		}
 	}
 	for _, p := range paths {
-		if err := config.CheckProjectLinks(root, p, "write", false); err != nil {
+		if err := projectfs.CheckProjectLinks(root, p, "write", false); err != nil {
 			return err
 		}
 	}

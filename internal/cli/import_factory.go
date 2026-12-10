@@ -14,6 +14,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/factory"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -131,7 +132,7 @@ func importFactoryReview(root string, src config.Sources) (int, []string, error)
 	if src.Reviews == "" {
 		return 0, files, nil
 	}
-	data, err := config.ReadLinkedFile(path, root)
+	data, err := projectfs.ReadLinkedFile(path, root)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, files, nil
 	}

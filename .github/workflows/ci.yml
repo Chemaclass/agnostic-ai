@@ -201,7 +201,7 @@ jobs:
         if: matrix.os == 'windows-latest'
         shell: bash
         run: |
-          go test -timeout=5m -count=1 ./internal/config ./internal/adapters/internal/emit ./internal/adapters/pi ./internal/adapters/grok ./internal/adapters/qwen ./internal/adapters/vibe ./internal/adapters/kimi ./internal/adapters/codebuddy
+          go test -timeout=5m -count=1 ./internal/config ./internal/projectfs ./internal/adapters/internal/emit ./internal/adapters/pi ./internal/adapters/grok ./internal/adapters/qwen ./internal/adapters/vibe ./internal/adapters/kimi ./internal/adapters/codebuddy
           go test -timeout=5m -count=1 ./internal/adapters/cline -run 'VSCode|UserHooks_|ActualBuiltin'
           go test -timeout=5m -count=1 ./internal/cli -run '^(TestCodebuddy_(Import|Scoped|Controlled|Instruction|DeleteCapability|Overrides|UserRejects|DefaultSync)|TestInstallHook_SharedFromLinkedWorktreeWritesUnderMainToplevel$|TestHandoffList_|TestSessionRetention_|TestSyncUser_Cline|TestInit_Memory|TestHookMemory_Trae|TestHookMemory_Devin|TestSync_DevinMemory|TestHookMemory_Augment|TestSyncUser_AugmentMemory|TestSyncUser_AugmentLocal|TestSync_AugmentLocal|TestSync_AntigravityMemory|TestSyncUser_AntigravityMemory|TestHookMemory_Cline|TestHookRun_ClineVSCode|TestHookRun_VSCodeRuntime|TestSync_ClineUnixRemoves|TestSync_CaseOnlyRename|TestSync_LedgerSpelling_|TestSync_RulesFileOnASharedInstructionsFile_SettlesWhateverItsSpelling|TestSync_RemovesDistinctHardLinkedOutput|TestGitRepo_DoesNotStartAutomaticMaintenance$|TestImportPi_|TestImportUser_Pi|TestSyncUser_Pi|TestSyncPi_|TestPiExposure_|TestPiMCPMap_|TestPiBOM_|TestLintMCPMissingRequiredField_PiControls|TestImportGrok_|TestSyncUser_Grok|TestGrokTOML_|TestQwen_|TestImportVibe_|TestSyncVibe_|TestSyncUser_Vibe|TestImportUser_Vibe|TestImportKimi_|TestSyncKimi_|TestSyncUser_Kimi|TestImportUser_Kimi|TestTOMLArray_)'
           go test -timeout=5m -count=1 ./tests/integration -run '^(TestProjectLifecycle_FirstLaunchAfterFreshInstall|TestProjectLifecycle_LaunchDiagnostic.*|TestPiRoundTrip_NativeProject|TestGrokNativeProject_ImportSyncCheckAndLint|TestQwenNativeProject_BuiltBinaryImportSyncCheck|TestVibeRoundTrip_NativeProject|TestKimiRoundTrip_NativeProject|TestCodebuddy_NativeImportRecreatesAnEmptyOutputTree|TestVerify_.*)$'
@@ -983,7 +983,7 @@ jobs:
           fi
 
           for editor in vscode jetbrains; do
-            if git diff --quiet "$base" "$head" -- "editors/$editor/" .github/workflows/ci.yml cmd/agnostic-ai/ internal/cli/ internal/config/ internal/spec/ docs/schemas/config.schema.json; then
+            if git diff --quiet "$base" "$head" -- "editors/$editor/" .github/workflows/ci.yml cmd/agnostic-ai/ internal/cli/ internal/config/ internal/projectfs/ internal/spec/ docs/schemas/config.schema.json; then
               echo "$editor=false" >> "$GITHUB_OUTPUT"
             else
               echo "$editor=true" >> "$GITHUB_OUTPUT"

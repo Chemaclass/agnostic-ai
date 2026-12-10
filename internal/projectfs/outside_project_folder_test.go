@@ -1,4 +1,4 @@
-package config
+package projectfs
 
 import (
 	"errors"
@@ -31,14 +31,14 @@ func homeDotfilesProject(t *testing.T) string {
 	t.Helper()
 	home := realTempDir(t)
 	project := filepath.Join(home, "code", "project")
-	writeFile(t, filepath.Join(home, ".aws", "credentials"), "aws_secret_access_key = TOPSECRET\n")
-	writeFile(t, filepath.Join(home, ".bashrc"), "alias ll='ls -l'\n")
+	testutil.WriteFile(t, filepath.Join(home, ".aws", "credentials"), "aws_secret_access_key = TOPSECRET\n")
+	testutil.WriteFile(t, filepath.Join(home, ".bashrc"), "alias ll='ls -l'\n")
 	if err := os.MkdirAll(project, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	gitRun(t, home, "init", "-q")
-	gitRun(t, home, "config", "status.showUntrackedFiles", "no")
-	gitRun(t, home, "add", ".bashrc")
+	testutil.RunGit(t, home, "init", "-q")
+	testutil.RunGit(t, home, "config", "status.showUntrackedFiles", "no")
+	testutil.RunGit(t, home, "add", ".bashrc")
 	testutil.Chdir(t, project)
 	return home
 }
@@ -78,12 +78,12 @@ func monorepoProject(t *testing.T) (repo, project, shared string) {
 	repo = realTempDir(t)
 	project = filepath.Join(repo, "apps", "web")
 	shared = filepath.Join(repo, "shared")
-	writeFile(t, filepath.Join(shared, "CONVENTIONS.md"), "Shared.\n")
+	testutil.WriteFile(t, filepath.Join(shared, "CONVENTIONS.md"), "Shared.\n")
 	if err := os.MkdirAll(project, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	gitRun(t, repo, "init", "-q")
-	gitRun(t, repo, "add", "shared")
+	testutil.RunGit(t, repo, "init", "-q")
+	testutil.RunGit(t, repo, "add", "shared")
 	testutil.Chdir(t, project)
 	return repo, project, shared
 }
@@ -102,7 +102,7 @@ func TestReadImportedFile_ReadsATrackedSiblingFile(t *testing.T) {
 
 func TestReadImportedFile_RefusesAnUntrackedSiblingFile(t *testing.T) {
 	_, _, shared := monorepoProject(t)
-	writeFile(t, filepath.Join(shared, "notes.md"), "Draft.\n")
+	testutil.WriteFile(t, filepath.Join(shared, "notes.md"), "Draft.\n")
 
 	data, err := ReadImportedFile(filepath.Join("..", "..", "shared", "notes.md"), ".")
 
@@ -113,7 +113,7 @@ func TestReadImportedFile_RefusesAnUntrackedSiblingFile(t *testing.T) {
 // repository tracks every file in it.
 func TestCheckInsideRepository_RefusesASiblingFolderWithAnUntrackedFile(t *testing.T) {
 	_, _, shared := monorepoProject(t)
-	writeFile(t, filepath.Join(shared, "notes.md"), "Draft.\n")
+	testutil.WriteFile(t, filepath.Join(shared, "notes.md"), "Draft.\n")
 
 	err := CheckInsideRepository(".", shared)
 
@@ -122,8 +122,8 @@ func TestCheckInsideRepository_RefusesASiblingFolderWithAnUntrackedFile(t *testi
 
 func TestCheckInsideRepository_RefusesASiblingFolderWithAnIgnoredFile(t *testing.T) {
 	repo, _, shared := monorepoProject(t)
-	writeFile(t, filepath.Join(repo, ".gitignore"), ".env\n")
-	writeFile(t, filepath.Join(shared, ".env"), "TOKEN=x\n")
+	testutil.WriteFile(t, filepath.Join(repo, ".gitignore"), ".env\n")
+	testutil.WriteFile(t, filepath.Join(shared, ".env"), "TOKEN=x\n")
 
 	err := CheckInsideRepository(".", shared)
 
@@ -132,7 +132,7 @@ func TestCheckInsideRepository_RefusesASiblingFolderWithAnIgnoredFile(t *testing
 
 func TestCheckInsideRepository_StillReadsAnUntrackedFileInsideTheProjectFolder(t *testing.T) {
 	_, project, _ := monorepoProject(t)
-	writeFile(t, filepath.Join(project, "rules", "a.md"), "A.\n")
+	testutil.WriteFile(t, filepath.Join(project, "rules", "a.md"), "A.\n")
 
 	if err := CheckInsideRepository(".", filepath.Join(project, "rules")); err != nil {
 		t.Fatalf("want a folder inside the project allowed, got %v", err)
@@ -143,12 +143,12 @@ func TestCheckInsideRepository_StillReadsAnUntrackedFileInsideTheProjectFolder(t
 func TestReadImportedFile_ReadsAFileASubmoduleTracks(t *testing.T) {
 	repo, _, _ := monorepoProject(t)
 	lib := filepath.Join(realTempDir(t), "lib")
-	writeFile(t, filepath.Join(lib, "RULES.md"), "Lib.\n")
-	gitRun(t, lib, "init", "-q")
-	gitRun(t, lib, "add", "RULES.md")
-	gitRun(t, lib, "commit", "-qm", "lib")
-	gitRun(t, repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", lib, "vendor/lib")
-	writeFile(t, filepath.Join(repo, "vendor", "lib", "draft.md"), "Draft.\n")
+	testutil.WriteFile(t, filepath.Join(lib, "RULES.md"), "Lib.\n")
+	testutil.RunGit(t, lib, "init", "-q")
+	testutil.RunGit(t, lib, "add", "RULES.md")
+	testutil.RunGit(t, lib, "commit", "-qm", "lib")
+	testutil.RunGit(t, repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", lib, "vendor/lib")
+	testutil.WriteFile(t, filepath.Join(repo, "vendor", "lib", "draft.md"), "Draft.\n")
 
 	data, err := ReadImportedFile(filepath.Join("..", "..", "vendor", "lib", "RULES.md"), ".")
 	if err != nil || string(data) != "Lib.\n" {
@@ -162,10 +162,10 @@ func TestReadImportedFile_ReadsAFileASubmoduleTracks(t *testing.T) {
 func TestReadImportedFile_JudgesANestedRepositoryByItsOwnIndex(t *testing.T) {
 	repo, _, _ := monorepoProject(t)
 	nested := filepath.Join(repo, "tools", "kit")
-	writeFile(t, filepath.Join(nested, "RULES.md"), "Kit.\n")
-	writeFile(t, filepath.Join(nested, "secret.txt"), "TOKEN=x\n")
-	gitRun(t, nested, "init", "-q")
-	gitRun(t, nested, "add", "RULES.md")
+	testutil.WriteFile(t, filepath.Join(nested, "RULES.md"), "Kit.\n")
+	testutil.WriteFile(t, filepath.Join(nested, "secret.txt"), "TOKEN=x\n")
+	testutil.RunGit(t, nested, "init", "-q")
+	testutil.RunGit(t, nested, "add", "RULES.md")
 
 	data, err := ReadImportedFile(filepath.Join("..", "..", "tools", "kit", "RULES.md"), ".")
 	if err != nil || string(data) != "Kit.\n" {
@@ -199,7 +199,7 @@ func TestReadImportedFile_RefusesAnUntrackedFileSpelledInAnotherCase(t *testing.
 func TestCheckInsideRepository_RefusesAnUntrackedFolderSpelledInAnotherCase(t *testing.T) {
 	repo, _, shared := monorepoProject(t)
 	skipOnCaseSensitiveDisk(t, shared)
-	writeFile(t, filepath.Join(shared, "secret.md"), "SECRET\n")
+	testutil.WriteFile(t, filepath.Join(shared, "secret.md"), "SECRET\n")
 
 	for _, path := range []string{filepath.Join(repo, "SHARED"), filepath.Join("..", "..", "SHARED")} {
 		if err := CheckInsideRepository(".", path); err == nil {
@@ -211,15 +211,15 @@ func TestCheckInsideRepository_RefusesAnUntrackedFolderSpelledInAnotherCase(t *t
 func TestCheckInsideRepository_RefusesAFolderWithAnUntrackedFileInASubmodule(t *testing.T) {
 	repo, _, shared := monorepoProject(t)
 	lib := filepath.Join(realTempDir(t), "lib")
-	writeFile(t, filepath.Join(lib, "a.md"), "a\n")
-	gitRun(t, lib, "init", "-q")
-	gitRun(t, lib, "add", "a.md")
-	gitRun(t, lib, "commit", "-qm", "lib")
-	gitRun(t, repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", lib, "shared/lib")
+	testutil.WriteFile(t, filepath.Join(lib, "a.md"), "a\n")
+	testutil.RunGit(t, lib, "init", "-q")
+	testutil.RunGit(t, lib, "add", "a.md")
+	testutil.RunGit(t, lib, "commit", "-qm", "lib")
+	testutil.RunGit(t, repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", lib, "shared/lib")
 	if err := CheckInsideRepository(".", shared); err != nil {
 		t.Fatalf("want a fully tracked submodule allowed, got %v", err)
 	}
-	writeFile(t, filepath.Join(shared, "lib", "secret.md"), "SECRET\n")
+	testutil.WriteFile(t, filepath.Join(shared, "lib", "secret.md"), "SECRET\n")
 	gitquery.Reset()
 
 	assertUntrackedRefusal(t, CheckInsideRepository(".", shared), nil, filepath.Join(shared, "lib", "secret.md"))
@@ -227,13 +227,13 @@ func TestCheckInsideRepository_RefusesAFolderWithAnUntrackedFileInASubmodule(t *
 
 func TestCheckInsideRepository_RefusesFilesBelowASubmoduleEntryWithoutARepository(t *testing.T) {
 	repo, _, shared := monorepoProject(t)
-	gitRun(t, repo, "commit", "-qm", "init")
+	testutil.RunGit(t, repo, "commit", "-qm", "init")
 	head, err := exec.Command("git", "-C", repo, "rev-parse", "HEAD").Output()
 	if err != nil {
 		t.Fatal(err)
 	}
-	gitRun(t, repo, "update-index", "--add", "--cacheinfo", "160000,"+strings.TrimSpace(string(head))+",shared/lib")
-	writeFile(t, filepath.Join(shared, "lib", "secret.md"), "SECRET\n")
+	testutil.RunGit(t, repo, "update-index", "--add", "--cacheinfo", "160000,"+strings.TrimSpace(string(head))+",shared/lib")
+	testutil.WriteFile(t, filepath.Join(shared, "lib", "secret.md"), "SECRET\n")
 
 	assertUntrackedRefusal(t, CheckInsideRepository(".", shared), nil, filepath.Join(shared, "lib"))
 	if err := CheckInsideRepository(".", filepath.Join(shared, "lib")); err == nil {
@@ -244,13 +244,13 @@ func TestCheckInsideRepository_RefusesFilesBelowASubmoduleEntryWithoutARepositor
 func TestCheckInsideRepository_JudgesANestedRepositoryInAFolderByItsOwnIndex(t *testing.T) {
 	_, _, shared := monorepoProject(t)
 	nested := filepath.Join(shared, "kit")
-	writeFile(t, filepath.Join(nested, "RULES.md"), "Kit.\n")
-	gitRun(t, nested, "init", "-q")
-	gitRun(t, nested, "add", "RULES.md")
+	testutil.WriteFile(t, filepath.Join(nested, "RULES.md"), "Kit.\n")
+	testutil.RunGit(t, nested, "init", "-q")
+	testutil.RunGit(t, nested, "add", "RULES.md")
 	if err := CheckInsideRepository(".", shared); err != nil {
 		t.Fatalf("want a fully tracked nested repository allowed, got %v", err)
 	}
-	writeFile(t, filepath.Join(nested, "secret.txt"), "TOKEN=x\n")
+	testutil.WriteFile(t, filepath.Join(nested, "secret.txt"), "TOKEN=x\n")
 	gitquery.Reset()
 
 	assertUntrackedRefusal(t, CheckInsideRepository(".", shared), nil, filepath.Join(nested, "secret.txt"))
@@ -261,10 +261,10 @@ func TestCheckInsideRepository_JudgesANestedRepositoryInAFolderByItsOwnIndex(t *
 func TestCheckInsideRepository_LeavesTheLinkedPersonalFolderToItsLayer(t *testing.T) {
 	repo, project, shared := monorepoProject(t)
 	specs := filepath.Join(shared, SourceBaseDir)
-	writeFile(t, filepath.Join(specs, "rules", "r.md"), "R.\n")
-	writeFile(t, filepath.Join(repo, ".gitignore"), "local/\n")
-	gitRun(t, repo, "add", ".")
-	writeFile(t, filepath.Join(specs, "local", "rules", "mine.md"), "Mine.\n")
+	testutil.WriteFile(t, filepath.Join(specs, "rules", "r.md"), "R.\n")
+	testutil.WriteFile(t, filepath.Join(repo, ".gitignore"), "local/\n")
+	testutil.RunGit(t, repo, "add", ".")
+	testutil.WriteFile(t, filepath.Join(specs, "local", "rules", "mine.md"), "Mine.\n")
 	testutil.SymlinkOrSkip(t, specs, filepath.Join(project, SourceBaseDir))
 
 	if err := CheckInsideRepository(".", filepath.Join(project, SourceBaseDir)); err != nil {
@@ -280,11 +280,11 @@ func TestCheckInsideRepository_LeavesTheLinkedPersonalFolderToItsLayer(t *testin
 func TestCheckInsideRepository_RefusesAFolderAPreviewPlansOutsideTheProject(t *testing.T) {
 	repo, project, shared := monorepoProject(t)
 	specs := filepath.Join(shared, SourceBaseDir)
-	writeFile(t, filepath.Join(specs, "agents", "a.md"), "A.\n")
-	gitRun(t, repo, "add", ".")
+	testutil.WriteFile(t, filepath.Join(specs, "agents", "a.md"), "A.\n")
+	testutil.RunGit(t, repo, "add", ".")
 	testutil.SymlinkOrSkip(t, specs, filepath.Join(project, SourceBaseDir))
 	copied := realTempDir(t)
-	writeFile(t, filepath.Join(copied, SourceBaseDir, "rules", "r.md"), "R.\n")
+	testutil.WriteFile(t, filepath.Join(copied, SourceBaseDir, "rules", "r.md"), "R.\n")
 	defer CheckLinksInOriginals(map[string]string{copied: project})()
 
 	err := CheckInsideRepository(copied, filepath.Join(copied, SourceBaseDir, "rules"))
@@ -296,13 +296,13 @@ func TestCheckInsideRepository_RefusesAFolderAPreviewPlansOutsideTheProject(t *t
 func TestCheckInsideRepository_FindsANestedRepositoryBelowAnUntrackedFolder(t *testing.T) {
 	_, _, shared := monorepoProject(t)
 	nested := filepath.Join(shared, "a", "kit")
-	writeFile(t, filepath.Join(nested, "RULES.md"), "Kit.\n")
-	gitRun(t, nested, "init", "-q")
-	gitRun(t, nested, "add", "RULES.md")
+	testutil.WriteFile(t, filepath.Join(nested, "RULES.md"), "Kit.\n")
+	testutil.RunGit(t, nested, "init", "-q")
+	testutil.RunGit(t, nested, "add", "RULES.md")
 	if err := CheckInsideRepository(".", shared); err != nil {
 		t.Fatalf("want a fully tracked nested repository allowed, got %v", err)
 	}
-	writeFile(t, filepath.Join(shared, "a", "loose.md"), "Loose.\n")
+	testutil.WriteFile(t, filepath.Join(shared, "a", "loose.md"), "Loose.\n")
 	gitquery.Reset()
 
 	assertUntrackedRefusal(t, CheckInsideRepository(".", shared), nil, filepath.Join(shared, "a", "loose.md"))
