@@ -86,8 +86,8 @@ func TestMailboxProxy_RejectsForeignPagesAndWrongContentTypes(t *testing.T) {
 			}
 		})
 	}
-	if fake.reads != 0 || len(fake.posts) != 0 {
-		t.Errorf("the companion forwarded refused requests: %d reads, %v writes", fake.reads, fake.posts)
+	if fake.reads != 0 || fake.postCount() != 0 {
+		t.Errorf("the companion forwarded refused requests: %d reads, %d writes", fake.reads, fake.postCount())
 	}
 }
 
@@ -205,8 +205,8 @@ func TestMailboxProxy_RejectsConfirmationWithoutCopying(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	(&shell{}).routes(in, fstest.MapFS{}).ServeHTTP(rec, req)
-	if rec.Code != http.StatusBadRequest || len(fake.posts) != 0 {
-		t.Errorf("confirm-only request = %d %s, upstream writes %v", rec.Code, rec.Body, fake.posts)
+	if rec.Code != http.StatusBadRequest || fake.postCount() != 0 {
+		t.Errorf("confirm-only request = %d %s, upstream writes %d", rec.Code, rec.Body, fake.postCount())
 	}
 }
 
@@ -225,7 +225,7 @@ func TestMailboxProxy_ForwardsReviewRefsWithoutRefreshingTheList(t *testing.T) {
 		rec.Header().Get(listVersionHeader) != "" || fake.reads != 0 {
 		t.Errorf("review refs = %d %s, version %q, list reads %d", rec.Code, rec.Body, rec.Header().Get(listVersionHeader), fake.reads)
 	}
-	posts := fake.posts["/api/mailbox/refs"]
+	posts := fake.posted("/api/mailbox/refs")
 	if len(posts) != 1 || posts[0] != "application/json "+payload {
 		t.Errorf("forwarded review refs = %v", posts)
 	}
