@@ -181,8 +181,7 @@ func (e *unreadableSettings) Error() string {
 func (e *unreadableSettings) Unwrap() error { return e.cause }
 
 // loadSettings is readSettings for the one companion that runs: a file
-// that is not JSON moves aside, to companion.json.bad or, when that is
-// taken, a name with the time, and the companion starts with empty
+// that is not JSON moves aside and the companion starts with empty
 // settings. It holds the settings lock, so a file another writer just
 // saved is read again, not moved.
 func loadSettings(path string) (settings, error) {
@@ -195,16 +194,22 @@ func loadSettings(path string) (settings, error) {
 	if _, ok := errors.AsType[*unreadableSettings](err); !ok {
 		return s, err
 	}
-	aside := path + ".bad"
-	if _, statErr := os.Lstat(aside); statErr == nil {
-		aside = path + ".bad-" + time.Now().Format("20060102T150405.000000000")
-	}
-	if moveErr := os.Rename(path, aside); moveErr != nil {
+	if aside, moveErr := moveSettingsAside(path); moveErr != nil {
 		log.Printf("%v; could not move it aside: %v", err, moveErr)
 	} else {
 		log.Printf("%v; moved it to %s and started with the defaults", err, aside)
 	}
 	return settings{}, nil
+}
+
+// moveSettingsAside moves a settings file that is not JSON to
+// companion.json.bad or, when that is taken, a name with the time.
+func moveSettingsAside(path string) (string, error) {
+	aside := path + ".bad"
+	if _, err := os.Lstat(aside); err == nil {
+		aside = path + ".bad-" + time.Now().Format("20060102T150405.000000000")
+	}
+	return aside, os.Rename(path, aside)
 }
 
 // settingsLockWait bounds how long a save waits for another writer of
@@ -239,7 +244,8 @@ func lockSettings(path string) (release func(), err error) {
 // It reads the file again first and writes back only the fields change
 // touched, so a value another process wrote since stays, and so does a
 // field this version does not know. A file that is missing or not JSON
-// starts from base, the companion's own copy before the change.
+// starts from base, the companion's own copy before the change; one that
+// is not JSON moves aside first, as at start.
 func saveSettingsChange(path string, base settings, change func(*settings)) error {
 	release, err := lockSettings(path)
 	if err != nil {
@@ -250,6 +256,13 @@ func saveSettingsChange(path string, base settings, change func(*settings)) erro
 	_, unreadable := errors.AsType[*unreadableSettings](err)
 	if err != nil && !unreadable {
 		return err
+	}
+	if unreadable {
+		if aside, moveErr := moveSettingsAside(path); moveErr != nil {
+			log.Printf("%v; could not move it aside before saving: %v", err, moveErr)
+		} else {
+			log.Printf("%v; moved it to %s before saving", err, aside)
+		}
 	}
 	saved := read
 	if !found || unreadable {

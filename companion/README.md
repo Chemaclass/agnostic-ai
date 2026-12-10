@@ -426,8 +426,8 @@ Both are in the `agnostic-ai` folder of your user configuration folder
   and those names only, never chat text.
 - `companion.json`: where you left the circle, your shortcuts, whether it
   animates, whether it dims when idle, and whether it is small. A file that is
-  not JSON moves to `companion.json.bad`, and the companion starts with the
-  defaults.
+  not JSON moves to `companion.json.bad`, at start or before the next save,
+  and the companion starts with the defaults or keeps its own copy.
 - `companion.json.lock`: held for each save of `companion.json`. A save reads
   the file again under this lock and changes only its own value, so a value
   another program wrote in the meantime stays.
@@ -484,12 +484,12 @@ Source installs can build this folder on its own. The platform-specific file sha
 ## Test it
 
 ```sh
-make companion-test   # Go vet, Go tests and the page logic tests
+make companion-test   # Go vet, Go tests with the race detector and the page logic tests
 make companion-e2e    # the list's search, open, rename, mark as read and failure flows, its ⋯ menu, the quit question, and the hidden and dimmed circle, in headless Chromium
 make companion-e2e-live   # the same pages against the companion's own Go handlers and a real agnostic-ai serve
 ```
 
-CI runs Go vet, the Go tests, the page tests and the browser tests. It does not run `make companion-e2e-live`.
+CI runs Go vet, the Go tests with the race detector, the page tests and the browser tests. It does not run `make companion-e2e-live`.
 
 `make companion-e2e` runs `npm ci` only when `ui/node_modules` is missing or older than `ui/package-lock.json`. To run one test, pass Playwright's arguments in `E2E_ARGS`:
 

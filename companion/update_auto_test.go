@@ -238,3 +238,69 @@ func TestOlderCLI_FindsStandaloneCommandBehindTheAppLink(t *testing.T) {
 		t.Errorf("older CLI = %+v; want the quoted standalone path %q", got, fallback)
 	}
 }
+
+// The monotonic clock behind Go's timers stops while a Mac sleeps, so the
+// automatic check counts wall-clock time between ticks.
+func TestWatchUpdates_ChecksOnceADayOfWallClockTimeAlsoAcrossSleep(t *testing.T) {
+	s, _, _ := updateShell(t, "", nil)
+	checks := 0
+	s.appCommands.latest = func(context.Context, bool) (release, error) {
+		checks++
+		return release{}, nil
+	}
+	start := time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC)
+	ticks, clock := make(chan time.Time), make(chan time.Time)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		s.appCommands.watchUpdatesOn(ctx, ticks, func() time.Time { return <-clock })
+	}()
+	clock <- start
+	tickAt := func(at time.Time) {
+		// A second tick at the same time is taken only once the first one's
+		// check ended, and is never due.
+		for range 2 {
+			ticks <- at
+			clock <- at
+		}
+	}
+
+	for _, step := range []struct {
+		at   time.Duration
+		want int
+	}{
+		{time.Hour, 1},
+		{23*time.Hour + 59*time.Minute, 1},
+		{30 * time.Hour, 2},
+		{31 * time.Hour, 2},
+		{53 * time.Hour, 2},
+		{54 * time.Hour, 3},
+		{-time.Hour, 4},
+	} {
+		tickAt(start.Add(step.at))
+		if checks != step.want {
+			t.Errorf("at %v, %d checks; want %d", step.at, checks, step.want)
+		}
+	}
+	cancel()
+	<-done
+}
+
+// An automatic check holds the busy lock while the status stays idle, so
+// the native entries stay enabled and must say why they did nothing.
+func TestNativeMenu_SaysAnUpdateCheckRunsWhileBusy(t *testing.T) {
+	s, _, _ := updateShell(t, "", nil)
+	var told []string
+	s.appCommands.inform = func(title, message string) { told = append(told, title+": "+message) }
+	s.appCommands.busy.Lock()
+	defer s.appCommands.busy.Unlock()
+
+	s.menuActions()[updateID](false)
+	s.appCommands.installCommand()
+
+	want := []string{"Check for updates: " + busyNotice, "Command line tool: " + busyNotice}
+	if !slices.Equal(told, want) {
+		t.Errorf("told %q; want %q", told, want)
+	}
+}
