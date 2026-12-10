@@ -91,6 +91,20 @@ func (a *approvalsRun) statusJSON() approvalsStatusOutput {
 	return got
 }
 
+func TestApprovalsStatus_DoesNotUseProcessHome(t *testing.T) {
+	processHome := t.TempDir()
+	t.Setenv("HOME", processHome)
+	t.Setenv("USERPROFILE", processHome)
+	t.Setenv("home", processHome)
+	a := newApprovalsRun(t, "")
+	delete(a.env, "HOME")
+	delete(a.env, "USERPROFILE")
+
+	if _, err := a.status(true); err == nil || !strings.Contains(err.Error(), "resolve home directory") {
+		t.Errorf("approvals status error = %v, want missing home in the run environment", err)
+	}
+}
+
 // fakeRoutes gives claude a yolo hook and codex a review route,
 // whatever the table holds.
 func (a *approvalsRun) fakeRoutes() {
@@ -261,6 +275,19 @@ func TestApprovalsStatus_ClaudeHookInstalled(t *testing.T) {
 	}
 	if !strings.Contains(yoloNote, "approves every call unless a rule of yours matches") {
 		t.Errorf("yolo note = %q", yoloNote)
+	}
+}
+
+func TestApprovalsStatus_ClaudeHookUsesRunDirectory(t *testing.T) {
+	t.Parallel()
+	a := newApprovalsRun(t, "version: 1\ntargets: [claude]\napprovals:\n  mode: yolo\n")
+	a.routes.goos = "linux"
+	a.env["CLAUDE_CONFIG_DIR"] = "custom-claude"
+	writeFile(t, filepath.Join(a.dir, "custom-claude", "settings.json"), `{"hooks":{"PermissionRequest":[{"hooks":[{"command":"agnostic-ai hook approve --target claude"}]}]}}`)
+
+	claude := toolStatus(t, a.statusJSON(), "claude")
+	if claude.Effective != config.ApprovalsYolo {
+		t.Errorf("claude: %+v", claude)
 	}
 }
 

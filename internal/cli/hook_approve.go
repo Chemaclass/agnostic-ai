@@ -218,7 +218,7 @@ func approveToolSettings(target, cwd, userHome string) (approvals.ClaudeSettings
 	if target != "claude" {
 		return approvals.ClaudeSettings{}, nativeRulesQuiet(target, cwd, userHome)
 	}
-	user, _ := claudeUserSettingsPath(os.Getenv)
+	user, _ := claudeUserSettingsPath("", os.Getenv)
 	files := approvals.ClaudeSettingsFiles(cwd, os.Getenv("CLAUDE_PROJECT_DIR"), user, claudeManagedDir)
 	settings, err := approvals.ReadClaudeSettings(files)
 	if err != nil || len(settings.MovedEnv) > 0 {

@@ -552,7 +552,7 @@ func approvalsActivated(tool, mode, home string) bool {
 	if home == "" {
 		return false
 	}
-	rs, native, err := readReviewerState(tool, home, userState{}, os.Getenv)
+	rs, native, err := readReviewerState(tool, home, "", userState{}, os.Getenv)
 	if err != nil || !native || !rs.on {
 		return false
 	}
@@ -597,7 +597,7 @@ func (a *approvalsReader) stamp(query string) string {
 	if userHome, err := a.home(); err == nil {
 		b.WriteString(fileStamps(reviewerFiles(userHome)...))
 	}
-	if path, ok := claudeUserSettingsPath(os.Getenv); ok {
+	if path, ok := claudeUserSettingsPath("", os.Getenv); ok {
 		b.WriteString(fileStamps(path))
 	}
 	if path, err := codex.UserHooksPath(); err == nil {
