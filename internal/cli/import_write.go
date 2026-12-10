@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -18,6 +19,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 type importer struct {
@@ -213,6 +215,22 @@ func refuseDataStreamMCP(name, path string) error {
 		return nil
 	}
 	return fmt.Errorf("MCP server %q: %s: %w; rename the server", name, path, errImportDataStream)
+}
+
+// withoutDataStreamMCPNames leaves out, with a warning naming the home
+// config source, each server whose spec file in dir Windows would store
+// as a hidden stream, so one such server does not stop the import.
+func withoutDataStreamMCPNames(target, source, dir string, servers map[string]any, skip func(target, name, reason string) error) error {
+	for _, name := range slices.Sorted(maps.Keys(servers)) {
+		if !namesDataStream(filepath.Join(dir, spec.MCPFileName(name))) {
+			continue
+		}
+		delete(servers, name)
+		if err := skip(target, name, "left out; "+source+" names it with a colon, which Windows cannot hold in a spec file name; rename the server"); err != nil {
+			return fmt.Errorf("write import warning: %w", err)
+		}
+	}
+	return nil
 }
 
 func (im importer) restrictImportWrites(root string, sources config.Sources) (importer, error) {
