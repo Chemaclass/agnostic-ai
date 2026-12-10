@@ -89,7 +89,7 @@ func (im importer) importClaudeAgents(root, dstDir string, layout claudeLayout) 
 		return 0, fmt.Errorf("read %s: %w", src, err)
 	}
 	codexPresent := im.codexTreeExists(root)
-	tiers := importModelTiers(root)
+	tiers := im.importModelTiers(root)
 	count := 0
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".md") {

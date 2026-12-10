@@ -38,3 +38,52 @@ func TestQuery_UsesEachPreviewCopyAndPlannedIgnoreFile(t *testing.T) {
 	}
 	checks.Wait()
 }
+
+func TestQueryProjectGitFor_AnswersForItsCopyHoweverItIsSpelled(t *testing.T) {
+	base := t.TempDir()
+	copyRoot := filepath.Join(base, "copy")
+	must(t, os.Mkdir(copyRoot, 0o755))
+	answer := ProjectGit{CommonDir: "/project/.git", Personal: "repo"}
+	queries := (*Query)(nil).WithProjectGit(copyRoot, answer)
+	link := filepath.Join(t.TempDir(), "link")
+	testutil.SymlinkOrSkip(t, copyRoot, link)
+	testutil.Chdir(t, base)
+
+	for _, root := range []string{copyRoot, "copy", "./copy/", link} {
+		if got, ok := queries.ProjectGitFor(root); !ok || got != answer {
+			t.Errorf("ProjectGitFor(%q) = %+v, %v; want %+v", root, got, ok, answer)
+		}
+	}
+	for _, root := range []string{base, filepath.Join(copyRoot, "sub"), t.TempDir()} {
+		if got, ok := queries.ProjectGitFor(root); ok {
+			t.Errorf("ProjectGitFor(%q) = %+v; want no answer", root, got)
+		}
+	}
+	var direct *Query
+	if _, ok := direct.ProjectGitFor(copyRoot); ok {
+		t.Error("a nil query answers")
+	}
+	if _, ok := direct.WithPlannedIgnore(copyRoot, base).ProjectGitFor(copyRoot); ok {
+		t.Error("a query without an answer answers")
+	}
+	if got, ok := queries.WithPlannedIgnore(copyRoot, base).WithCopy(copyRoot, base).ProjectGitFor(copyRoot); !ok || got != answer {
+		t.Errorf("a derived query lost the answer: %+v, %v", got, ok)
+	}
+}
+
+func TestQueryProjectGitFor_TwoCopiesHoldTheirOwnAnswers(t *testing.T) {
+	var checks sync.WaitGroup
+	for _, common := range []string{"/one/.git", "/two/.git"} {
+		copyRoot := t.TempDir()
+		queries := (*Query)(nil).WithProjectGit(copyRoot, ProjectGit{CommonDir: common})
+		checks.Go(func() {
+			for range 100 {
+				if got, ok := queries.ProjectGitFor(copyRoot); !ok || got.CommonDir != common {
+					t.Errorf("copy for %s answered %+v, %v", common, got, ok)
+					return
+				}
+			}
+		})
+	}
+	checks.Wait()
+}

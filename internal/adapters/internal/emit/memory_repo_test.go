@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -205,5 +207,33 @@ func TestPersonalMemoryDir_KeepsOnePathForAHomeNotYetCreated(t *testing.T) {
 	}
 	if before != after || !strings.HasPrefix(before, filepath.Join(real, "home")) {
 		t.Errorf("store before %s, after %s, want both under %s", before, after, filepath.Join(real, "home"))
+	}
+}
+
+func TestPersonalMemoryDir_TakesTheAnswerTheSessionHoldsForACopy(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("AGNOSTIC_AI_HOME", home)
+	stores, err := repoMemoryStores()
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := filepath.Join(t.TempDir(), "proj")
+	gitIn(t, filepath.Dir(repo), "init", "-q", "proj")
+	copyRoot := t.TempDir()
+	answered := filepath.Join(t.TempDir(), "answered", ".git")
+	sess := NewSession()
+	sess.SetProjectFileAccess(projectfs.Access{Git: (*gitquery.Query)(nil).WithProjectGit(copyRoot, gitquery.ProjectGit{CommonDir: answered})})
+	cfg := &config.Config{Memory: config.MemoryConfig{Personal: config.PersonalMemoryRepo}}
+
+	got, err := sess.PersonalMemoryDir(cfg, copyRoot)
+	if want := filepath.Join(stores, RepoSlug(answered)); err != nil || got != want {
+		t.Errorf("copy store = %q, %v; want the answer's %q", got, err, want)
+	}
+	plain, err := PersonalMemoryDir(cfg, repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := sess.PersonalMemoryDir(cfg, repo); err != nil || got != plain {
+		t.Errorf("another root's store = %q, %v; want the plain lookup's %q", got, err, plain)
 	}
 }
