@@ -374,9 +374,9 @@ function dropMetaStubs(root) {
   // A dropped part gives its room back, so a part shortened before can grow into a stub: drop until none is left.
   while (parts.length > 0) {
     const stubs = parts.filter((part) => {
-      const shown = part.clientWidth
-      if (shown >= part.scrollWidth - 1) return false
-      return part.matches('.meta-effort, .meta-tokens') || (shown > 0 && shown < READABLE_PART_PX)
+      if (part.clientWidth >= part.scrollWidth - 1) return false
+      // A sliver under a pixel rounds clientWidth to 0 yet still paints.
+      return part.matches('.meta-effort, .meta-tokens') || part.getBoundingClientRect().width < READABLE_PART_PX
     })
     if (stubs.length === 0) return
     for (const part of stubs) {
