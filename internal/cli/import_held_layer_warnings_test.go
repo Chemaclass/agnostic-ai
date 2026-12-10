@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -20,6 +21,7 @@ func captureStreams(t *testing.T, fn func()) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer func() { _ = r.Close() }()
 	os.Stdout, os.Stderr = w, w
 	defer func() { os.Stdout, os.Stderr = stdout, stderr }()
 	done := make(chan struct{})
@@ -60,6 +62,21 @@ func TestImport_HoldsTheWarningsOfTheProjectLayers(t *testing.T) {
 				writeFile(t, filepath.Join(dir, packsLockfile), "{bad\n")
 			},
 		},
+		{
+			name:    "installed pack that does not stat",
+			warning: "! stat " + filepath.Join(packsDir, "example"),
+			seed: func(t *testing.T, dir string) {
+				t.Helper()
+				writeFile(t, filepath.Join(dir, packsLockfile), "version: 1\npacks:\n  - name: example\n    source: ./example\n")
+				packDir := filepath.Join(dir, packsDir)
+				if err := os.MkdirAll(packDir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink("example", filepath.Join(packDir, "example")); err != nil {
+					t.Skipf("symlink: %v", err)
+				}
+			},
+		},
 	} {
 		project := func(t *testing.T) {
 			t.Helper()
@@ -95,5 +112,23 @@ func TestImport_HoldsTheWarningsOfTheProjectLayers(t *testing.T) {
 				t.Errorf("want %q after the held lines:\n%s", tc.warning, printed)
 			}
 		})
+	}
+}
+
+func TestImportFromOpencode_V2MCPOwnersUseTheImportWarningStream(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, packsLockfile), "{bad\n")
+	var stdout, stderr bytes.Buffer
+	im := importer{run: &importRun{stdout: &stdout, stderr: &stderr}}
+	printed := captureStreams(t, func() {
+		if _, err := im.loadOpencodeOwners(root, config.Sources{}); err != nil {
+			t.Errorf("load existing OpenCode owners: %v", err)
+		}
+	})
+	if printed != "" {
+		t.Errorf("warnings escaped to the process streams: %s", printed)
+	}
+	if !strings.Contains(stderr.String(), "parse ") || !strings.Contains(stderr.String(), packsLockfile) {
+		t.Errorf("import warning stream lacks the packs lock warning: %q", stderr.String())
 	}
 }

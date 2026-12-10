@@ -1759,16 +1759,16 @@ func stopOnMissingPacks(projectRoot string) error {
 	if err != nil {
 		return fmt.Errorf("%w; fix it before syncing so pack outputs are not removed", err)
 	}
-	return missingPacks(projectRoot, lock)
+	return missingPacks(projectRoot, lock, os.Stderr)
 }
 
 // missingPacks names the locked packs not installed under projectRoot,
 // and how to install them. It returns nil when every pack is installed.
-func missingPacks(projectRoot string, lock *packsLock) error {
+func missingPacks(projectRoot string, lock *packsLock, warnings io.Writer) error {
 	var missing, outside, installs []string
 	updatable := false
 	for _, p := range lock.Packs {
-		if projectfs.DirExists(filepath.Join(projectRoot, packsDir, p.Name)) {
+		if projectfs.DirExistsWarning(filepath.Join(projectRoot, packsDir, p.Name), warnings) {
 			continue
 		}
 		missing = append(missing, strconv.Quote(p.Name))
@@ -1804,7 +1804,7 @@ var warnedMissingPacks sync.Map
 // warnMissingPacks warns once per process about the locked packs not
 // installed under projectRoot.
 func warnMissingPacks(projectRoot string, lock *packsLock, warnings io.Writer) {
-	err := missingPacks(projectRoot, lock)
+	err := missingPacks(projectRoot, lock, warnings)
 	if err == nil {
 		return
 	}
