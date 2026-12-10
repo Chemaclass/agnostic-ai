@@ -41,14 +41,14 @@ func (im importer) printImportNextSteps(root string, justImported ...string) {
 	if importNextStepsOff || im.files.IsPreview() {
 		return
 	}
-	if importLocal != nil {
-		importLocal.nextSteps = func() { im.printImportNextSteps(root, justImported...) }
+	if local := im.guardScope().local; local != nil {
+		local.nextSteps = func(parent importer) { parent.printImportNextSteps(root, justImported...) }
 		return
 	}
 	// The view guard may still put a rewritten spec back, so the block
 	// waits for it: only then is "no spec changed" known.
-	if importView != nil {
-		importView.nextSteps = func() { im.printImportNextSteps(root, justImported...) }
+	if view := im.guardScope().view; view != nil {
+		view.nextSteps = func(parent importer) { parent.printImportNextSteps(root, justImported...) }
 		return
 	}
 	importNextStepsPrinted = true

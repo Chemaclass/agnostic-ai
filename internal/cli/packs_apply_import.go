@@ -115,11 +115,12 @@ func (p *importAppliedPacks) note(name string) {
 	p.out.OrDefault(defaultOutput).Keptf("note: import skipped entries still owned by applied pack %q. Run `agnostic-ai packs apply --remove %s`, then `agnostic-ai packs add <source>` and `agnostic-ai sync`.\n", name, arg)
 }
 
-func skipAppliedPackMCPs(path, container string, data []byte) (map[string]bool, error) {
-	if importView == nil || importView.appliedPacks == nil {
+func (im importer) skipAppliedPackMCPs(path, container string, data []byte) (map[string]bool, error) {
+	view := im.guardScope().view
+	if view == nil || view.appliedPacks == nil {
 		return nil, nil
 	}
-	p := importView.appliedPacks
+	p := view.appliedPacks
 	rel := p.relativePath(path)
 	if rel == "" {
 		return nil, nil
@@ -150,11 +151,12 @@ func skipAppliedPackMCPs(path, container string, data []byte) (map[string]bool, 
 	return skipped, nil
 }
 
-func skipAppliedPackSkill(path string) (bool, error) {
-	if importView == nil || importView.appliedPacks == nil {
+func (im importer) skipAppliedPackSkill(path string) (bool, error) {
+	view := im.guardScope().view
+	if view == nil || view.appliedPacks == nil {
 		return false, nil
 	}
-	p := importView.appliedPacks
+	p := view.appliedPacks
 	rel := p.relativePath(path)
 	if rel == "" {
 		return false, nil

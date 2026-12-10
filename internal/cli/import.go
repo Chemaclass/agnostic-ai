@@ -181,8 +181,8 @@ func importArgsWithAccess(args []string, access importPreviewAccess) error {
 		return importConfigError(err)
 	}
 	return withImportTree(".", func() error {
-		return withImportViewGuardAccess(".", access, func() error {
-			return im.withLocalImportGuard(".", cfg, func() error {
+		return im.withImportViewGuard(".", access, func(im importer) error {
+			return im.withLocalImportGuard(".", cfg, func(im importer) error {
 				if len(args) == 1 {
 					return im.runImport(".", args[0], cfg)
 				}
@@ -199,11 +199,10 @@ func runImport(root, source string, cfg *config.Config) error {
 }
 
 func (im importer) runImport(root, source string, cfg *config.Config) error {
-	release, err := im.restrictImportWrites(root, cfg.Sources)
+	im, err := im.restrictImportWrites(root, cfg.Sources)
 	if err != nil {
 		return err
 	}
-	defer release()
 	if err := im.runImportSource(root, source, cfg); err != nil {
 		return err
 	}
@@ -226,8 +225,9 @@ func (im importer) runImportSource(root, source string, cfg *config.Config) erro
 		rec.beginSource(source)
 	}
 	if source != "all" {
-		importLocal.beginSource(source)
-		importView.beginSource(source)
+		guards := im.guardScope()
+		guards.local.beginSource(source)
+		guards.view.beginSource(source)
 	}
 	scope := im.sourceScope()
 	scope.config = cfg

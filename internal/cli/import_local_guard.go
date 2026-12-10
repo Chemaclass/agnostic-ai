@@ -59,7 +59,7 @@ type localImportGuard struct {
 	kept map[spec.Kind]bool
 	// nextSteps prints the post-import guidance once the guard has put
 	// back what it undid, so it sees the run's net change.
-	nextSteps func()
+	nextSteps func(importer)
 	// saved holds, per absolute path of a local spec file the run wrote,
 	// the file as it was before the run (nil when it did not exist).
 	saved map[string]*savedImportFile
@@ -88,29 +88,26 @@ var mergedKinds = map[spec.Kind]string{
 	spec.KindEnvironment: "environments",
 }
 
-// importLocal is the active guard. Sequential use only.
-var importLocal *localImportGuard
-
 // withLocalImportGuard runs fn with a guard built from the project local
 // layer under root, puts back every shared file the run wrote for a
 // local spec, and prints which local specs it left out.
-func (im importer) withLocalImportGuard(root string, cfg *config.Config, fn func() error) error {
+func (im importer) withLocalImportGuard(root string, cfg *config.Config, fn func(importer) error) error {
 	guard, err := im.newLocalImportGuard(root, cfg)
 	if err != nil {
 		return err
 	}
 	if guard == nil {
-		return fn()
+		return fn(im)
 	}
-	importLocal = guard
-	runErr := fn()
-	importLocal = nil
+	guards := im.guardScope()
+	guards.local = guard
+	runErr := fn(im.withGuardScope(guards))
 	if err := guard.restore(); err != nil {
 		return errors.Join(runErr, err)
 	}
 	guard.printNote()
 	if guard.nextSteps != nil {
-		guard.nextSteps()
+		guard.nextSteps(im)
 	}
 	return runErr
 }
