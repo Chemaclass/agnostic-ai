@@ -107,6 +107,11 @@ func scopeValidationIssues(scope checkScope, outputs ...runOutput) []validationI
 		scopeIssues = lintEntryPointFences(".", scope.cfg)
 		scopeIssues = append(scopeIssues, lintOverlaySizes(".")...)
 		scopeIssues = append(scopeIssues, approvalsValidationIssues(".", os.Getenv)...)
+		if slices.Contains(scope.targets, "claude") {
+			for _, finding := range lintTargetRefusals(scope.cfg, []string{"claude"}, b, config.ConfigFileName) {
+				scopeIssues = append(scopeIssues, validationIssue{Path: finding.Path, Field: "x-claude.env", Message: finding.Message, jsonCode: finding.Code})
+			}
+		}
 		for _, conflict := range sharedRulesFileConflicts(scope.cfg, scope.bundle, scope.targets) {
 			scopeIssues = append(scopeIssues, validationIssue{Path: config.ConfigFileName, Field: "rules-file", Message: conflict})
 		}

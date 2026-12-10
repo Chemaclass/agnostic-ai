@@ -93,9 +93,10 @@ type Session struct {
 	capturing  bool
 	// writesOnly skips tree sweeps during capture, for callers that
 	// read the captured writes and never the removals.
-	writesOnly bool
-	captured   []CapturedFile
-	removals   []CapturedRemoval
+	writesOnly                bool
+	comparingCommittedContent bool
+	captured                  []CapturedFile
+	removals                  []CapturedRemoval
 	// planned holds the content this session wrote, captured, or
 	// previewed for each path an adapter watches, so an adapter can read
 	// its own output back. Only watched paths are kept, which bounds it.
@@ -660,12 +661,13 @@ func (s *Session) dryRunPrintf(format string, a ...any) {
 // instead of touching disk or stdout. Used by `sync --check`, `doctor`,
 // and `revert` to inspect what each adapter would emit.
 func (s *Session) StartCapture() {
-	s.mu.Lock()
-	s.capturing = true
-	s.writesOnly = false
-	s.captured = nil
-	s.removals = nil
-	s.mu.Unlock()
+	s.startCapture(false, false)
+}
+
+// StartCommittedContentCapture captures candidate settings in memory to
+// decide which local specs would change a committed file.
+func (s *Session) StartCommittedContentCapture() {
+	s.startCapture(false, true)
 }
 
 // StartWritesOnlyCapture is StartCapture for callers that read only the
@@ -673,9 +675,14 @@ func (s *Session) StartCapture() {
 // file under a directory that grows with the spec count, so emitting one
 // spec at a time stays linear.
 func (s *Session) StartWritesOnlyCapture() {
+	s.startCapture(true, false)
+}
+
+func (s *Session) startCapture(writesOnly, comparingCommittedContent bool) {
 	s.mu.Lock()
 	s.capturing = true
-	s.writesOnly = true
+	s.writesOnly = writesOnly
+	s.comparingCommittedContent = comparingCommittedContent
 	s.captured = nil
 	s.removals = nil
 	s.mu.Unlock()
@@ -691,12 +698,21 @@ func (s *Session) IsCapturing() bool {
 	return s.capturing
 }
 
+// ComparingCommittedContent reports whether capture is measuring how
+// candidate specs change the bytes of a committed output.
+func (s *Session) ComparingCommittedContent() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.capturing && s.comparingCommittedContent
+}
+
 // StopCapture returns the captured files and disables capture mode.
 func (s *Session) StopCapture() []CapturedFile {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.capturing = false
 	s.writesOnly = false
+	s.comparingCommittedContent = false
 	out := s.captured
 	s.captured = nil
 	return out

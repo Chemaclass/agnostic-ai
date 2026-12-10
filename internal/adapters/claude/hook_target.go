@@ -1,8 +1,6 @@
 package claude
 
 import (
-	"fmt"
-
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -14,7 +12,7 @@ func dropStaleHookTargetEnv(doc *emit.OrderedJSON, hooks []spec.Entry) error {
 	if hasCommandHook(hooks) {
 		return nil
 	}
-	return setHookTargetEnv(doc, false)
+	return emit.SetHookTargetEnv(doc, target, false)
 }
 
 // addHookTargetEnv names the target in the settings `env`, which Claude
@@ -26,14 +24,7 @@ func addHookTargetEnv(doc *emit.OrderedJSON, hooks []spec.Entry) error {
 	if !hasCommandHook(hooks) {
 		return nil
 	}
-	return setHookTargetEnv(doc, true)
-}
-
-func setHookTargetEnv(doc *emit.OrderedJSON, want bool) error {
-	if err := emit.SetHookTargetEnv(doc, target, want); err != nil {
-		return fmt.Errorf("claude settings: %w", err)
-	}
-	return nil
+	return emit.SetHookTargetEnv(doc, target, true)
 }
 
 func hasCommandHook(hooks []spec.Entry) bool {
