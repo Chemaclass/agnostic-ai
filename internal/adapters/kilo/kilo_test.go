@@ -899,19 +899,6 @@ func TestEmit_MCP_SkipsStdioWithoutCommand(t *testing.T) {
 	}
 }
 
-func TestEmit_EmptyBundle_WritesNothing(t *testing.T) {
-	dir := testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{}, false); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "kilo.jsonc")); !os.IsNotExist(err) {
-		t.Errorf("expected no kilo.jsonc for empty bundle, err=%v", err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, ".kilo")); !os.IsNotExist(err) {
-		t.Errorf("expected no .kilo/ for empty bundle, err=%v", err)
-	}
-}
-
 func TestEmit_AgentEffortNamesVariantOverride(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	notes := adaptertest.SwapNoteWarner(t)

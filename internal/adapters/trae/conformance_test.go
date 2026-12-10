@@ -1,74 +1,27 @@
 package trae
 
 import (
-	"io/fs"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
-	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
-	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
-	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
-// TestEmit_ProvenanceHeaderOnEveryEmittedFile is the trae adapter's
-// header-coverage contract: every Markdown file the adapter writes
-// must carry the agnostic-ai provenance marker. `.trae/mcp.json`
-// legitimately skips the header (JSON has no comment syntax).
-func TestEmit_ProvenanceHeaderOnEveryEmittedFile(t *testing.T) {
-	dir := testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), &config.Config{}, false); err != nil {
-		t.Fatalf("emit: %v", err)
-	}
-
-	jsonExempt := func(p string) bool { return strings.HasSuffix(p, ".json") }
-
-	var checked int
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if d.IsDir() {
-			return nil
-		}
-		rel, err := filepath.Rel(dir, path)
-		if err != nil {
-			return err
-		}
-		if strings.HasPrefix(rel, ".agnostic-ai/") {
-			return nil
-		}
-		if jsonExempt(rel) {
-			info, err := d.Info()
-			if err != nil {
-				return err
-			}
-			if info.Size() == 0 {
-				t.Errorf("expected non-empty exempt output %s", rel)
-			}
-			return nil
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		if !header.Has(string(data)) {
-			t.Errorf("missing provenance header in %s:\n%s", rel, adaptertest.HeadFor(t, data))
-			return nil
-		}
-		checked++
-		return nil
+func TestEmit_Conformance(t *testing.T) {
+	adaptertest.RunConformance(t, adaptertest.Conformance{
+		Adapter: New(),
+		Bundle:  kitSinkBundle(),
+		ExpectedPaths: map[spec.Kind][]string{
+			spec.KindRule:    {".trae/rules/r1.md", ".trae/rules/r2.md", ".trae/rules/r3.md"},
+			spec.KindAgent:   {".trae/agents/alpha.md", ".trae/agents/beta.md", ".trae/agents/gamma.md"},
+			spec.KindSkill:   {".trae/skills/uno/SKILL.md", ".trae/skills/dos/SKILL.md", ".trae/skills/tres/SKILL.md"},
+			spec.KindCommand: {".trae/commands/cmd-one.md", ".trae/commands/cmd-two.md", ".trae/commands/cmd-three.md"},
+			spec.KindMCP:     {".trae/mcp.json"},
+			spec.KindHook:    {".trae/hooks.json"},
+			spec.KindIgnore:  {".trae/.ignore"},
+		},
+		HeaderlessSuffixes: []string{".json"},
 	})
-	if err != nil {
-		t.Fatalf("walk: %v", err)
-	}
-	if checked == 0 {
-		t.Fatalf("no header-bearing files inspected; kit-sink bundle likely emitted nothing")
-	}
 }
 
 // kitSinkBundle returns a Bundle exercising every kind the trae

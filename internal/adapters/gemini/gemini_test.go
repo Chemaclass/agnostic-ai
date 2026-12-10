@@ -929,17 +929,6 @@ func TestEmit_Settings_NoFileWhenNoMCPOrHooks(t *testing.T) {
 	}
 }
 
-func TestEmit_EmptyBundle_WritesNothing(t *testing.T) {
-	dir := testutil.TempCwd(t)
-
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{}, false); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "GEMINI.md")); !os.IsNotExist(err) {
-		t.Errorf("expected no GEMINI.md for empty bundle, err=%v", err)
-	}
-}
-
 // TOML escaping: bodies with quotes and backslashes round-trip safely.
 func TestEmit_Command_TOMLEscapesQuotesAndBackslashes(t *testing.T) {
 	dir := testutil.TempCwd(t)
