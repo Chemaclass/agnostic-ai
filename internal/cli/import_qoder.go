@@ -70,7 +70,7 @@ func (im importer) importFromQoder(root string, cfg *config.Config) error {
 	if err != nil {
 		return err
 	}
-	printImportSummary(importKindCounts{spec.KindRule: c.rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindCommand: commands, spec.KindMCP: mcps, spec.KindSettings: settings}, "")
+	im.printImportSummary(importKindCounts{spec.KindRule: c.rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindCommand: commands, spec.KindMCP: mcps, spec.KindSettings: settings}, "")
 	return nil
 }
 

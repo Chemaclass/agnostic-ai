@@ -51,7 +51,7 @@ func (im importer) importFromPi(root string, cfg *config.Config) error {
 	if _, err := im.mirrorMainFile(root, "AGENTS.md"); err != nil {
 		return err
 	}
-	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindSkill: skills, spec.KindCommand: commands, spec.KindMCP: mcps, spec.KindSettings: settings}, "")
+	im.printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindSkill: skills, spec.KindCommand: commands, spec.KindMCP: mcps, spec.KindSettings: settings}, "")
 	return nil
 }
 

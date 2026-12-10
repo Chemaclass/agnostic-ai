@@ -48,7 +48,7 @@ func (f *importViewFile) currentInfo(path string) os.FileInfo {
 }
 
 // importView is the active guard, or nil outside an import run.
-// Sequential use only, like importSandbox.
+// Sequential use only.
 var importView *importViewGuard
 
 // importDrops maps each spec the last import run rewrote, by

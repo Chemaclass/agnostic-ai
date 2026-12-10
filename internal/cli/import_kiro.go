@@ -120,7 +120,7 @@ func (im importer) importFromKiro(root string, cfg *config.Config) error {
 	if _, err := im.mirrorMainFile(root, kiroMainFile); err != nil {
 		return err
 	}
-	printImportSummary(importKindCounts{spec.KindRule: c.rules, spec.KindAgent: c.agents + agents, spec.KindSkill: c.skills + skills, spec.KindHook: hooks, spec.KindMCP: mcps, spec.KindCommand: commands, spec.KindIgnore: ignores}, "")
+	im.printImportSummary(importKindCounts{spec.KindRule: c.rules, spec.KindAgent: c.agents + agents, spec.KindSkill: c.skills + skills, spec.KindHook: hooks, spec.KindMCP: mcps, spec.KindCommand: commands, spec.KindIgnore: ignores}, "")
 	return nil
 }
 

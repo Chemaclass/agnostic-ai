@@ -97,7 +97,7 @@ func (im importer) importFromOpenhands(root string, src config.Sources) error {
 	if _, err := im.mirrorMainFile(root, openhandsMainFile); err != nil {
 		return err
 	}
-	printImportSummary(importKindCounts{spec.KindRule: rules + skillRules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindHook: hooks, spec.KindMCP: mcps, spec.KindEnvironment: envs}, "")
+	im.printImportSummary(importKindCounts{spec.KindRule: rules + skillRules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindHook: hooks, spec.KindMCP: mcps, spec.KindEnvironment: envs}, "")
 	return nil
 }
 

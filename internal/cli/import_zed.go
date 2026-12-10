@@ -46,7 +46,7 @@ func (im importer) importFromZed(root string, src config.Sources) error {
 	if _, err := im.mirrorMainFile(root, zedMainFile); err != nil {
 		return err
 	}
-	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindSkill: skills, spec.KindHook: hooks, spec.KindMCP: mcps}, "")
+	im.printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindSkill: skills, spec.KindHook: hooks, spec.KindMCP: mcps}, "")
 	return nil
 }
 

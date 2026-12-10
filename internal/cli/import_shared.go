@@ -36,24 +36,24 @@ var importReportsNoChange bool
 // justImported, the ones this run imported, are never suggested, and
 // neither is a tool whose files are already in the specs (see
 // sourcesInSpecs).
-func printImportNextSteps(root string, justImported ...string) {
+func (im importer) printImportNextSteps(root string, justImported ...string) {
 	// A preview wrote nothing, so neither sync nor another import is next.
-	if importNextStepsOff || importSandbox != "" {
+	if importNextStepsOff || im.files.IsPreview() {
 		return
 	}
 	if importLocal != nil {
-		importLocal.nextSteps = func() { printImportNextSteps(root, justImported...) }
+		importLocal.nextSteps = func() { im.printImportNextSteps(root, justImported...) }
 		return
 	}
 	// The view guard may still put a rewritten spec back, so the block
 	// waits for it: only then is "no spec changed" known.
 	if importView != nil {
-		importView.nextSteps = func() { printImportNextSteps(root, justImported...) }
+		importView.nextSteps = func() { im.printImportNextSteps(root, justImported...) }
 		return
 	}
 	importNextStepsPrinted = true
 	importRunOutput().Summaryf("\n")
-	if importReportsNoChange && importSandbox == "" && importTxn != nil && !importTxn.changed() {
+	if importReportsNoChange && importTxn != nil && !importTxn.changed() {
 		importRunOutput().Summaryf("no spec changed, so sync has nothing new to write\n")
 	} else {
 		importRunOutput().Summaryf("next steps:\n")

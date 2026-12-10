@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -131,6 +132,72 @@ func TestPreviewCopies_KeepsIndependentMappings(t *testing.T) {
 	})
 	if path, ok := (Access{}).PreviewPath(firstCopy); ok {
 		t.Errorf("ordinary access maps the first copy to %q", path)
+	}
+}
+
+func TestPreviewWriteScope_KeepsIndependentRootsAndMarkers(t *testing.T) {
+	firstRoot, secondRoot := t.TempDir(), t.TempDir()
+	firstSource, secondSource := t.TempDir(), t.TempDir()
+	firstMarker := filepath.Join("tools", "first")
+	secondMarker := filepath.Join("tools", "second")
+	sourceRoots := []string{firstSource}
+	outside := map[string]bool{firstMarker: true}
+	first := (Access{}).WithPreviewWriteScope(firstRoot, sourceRoots, outside)
+	second := first.WithPreviewWriteScope(secondRoot, []string{secondSource}, map[string]bool{secondMarker: true})
+	sourceRoots[0] = secondSource
+	outside[firstMarker] = false
+
+	t.Run("first preview", func(t *testing.T) {
+		t.Parallel()
+		checkPreviewWriteScope(t, first, firstRoot, firstSource, firstMarker, secondMarker, secondRoot, secondSource)
+	})
+	t.Run("second preview", func(t *testing.T) {
+		t.Parallel()
+		checkPreviewWriteScope(t, second, secondRoot, secondSource, secondMarker, firstMarker, firstRoot, firstSource)
+	})
+	ordinary := Access{}
+	if ordinary.IsPreview() || !ordinary.AllowsPreviewWrite(firstRoot) || ordinary.CopiedFromOutside(firstMarker) {
+		t.Error("ordinary file access has preview policy")
+	}
+}
+
+func checkPreviewWriteScope(t *testing.T, access Access, root, source, marker, otherMarker string, otherRoots ...string) {
+	t.Helper()
+	if !access.IsPreview() {
+		t.Error("preview policy missing")
+	}
+	for _, path := range []string{root, filepath.Join(root, "rules", "rule.md"), filepath.Join(source, "source.md")} {
+		if !access.AllowsPreviewWrite(path) {
+			t.Errorf("preview refused its own path %q", path)
+		}
+	}
+	for _, path := range otherRoots {
+		if access.AllowsPreviewWrite(filepath.Join(path, "other.md")) {
+			t.Errorf("preview allowed another scope's path under %q", path)
+		}
+	}
+	if !access.CopiedFromOutside(marker) || access.CopiedFromOutside(filepath.Join(marker, "child")) || access.CopiedFromOutside(otherMarker) {
+		t.Errorf("preview outside-link markers do not identify only %q", marker)
+	}
+}
+
+func TestPreviewWriteScope_ReadMappingDoesNotPermitAHolderWrite(t *testing.T) {
+	root := t.TempDir()
+	copyRoot, holder := filepath.Join(root, "project"), filepath.Join(root, "held")
+	original := t.TempDir()
+	access := (Access{Writer: atomicfile.NewWriter(root)}).
+		WithPreviewWriteScope(copyRoot, nil, nil).
+		WithPreviewCopies(map[string]string{holder: original})
+
+	path := filepath.Join(holder, "held.md")
+	if got, ok := access.PreviewPath(path); !ok || got != filepath.Join(original, "held.md") {
+		t.Fatalf("preview read path = %q, %v", got, ok)
+	}
+	if err := access.Writer.CheckGuarded(path, true); err != nil {
+		t.Fatalf("expected holder inside the writer boundary: %v", err)
+	}
+	if access.AllowsPreviewWrite(path) {
+		t.Errorf("preview allows direct write to read-only holder %q", path)
 	}
 }
 

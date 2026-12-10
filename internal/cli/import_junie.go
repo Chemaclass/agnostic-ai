@@ -109,7 +109,7 @@ func (im importer) importFromJunie(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	printImportSummary(importKindCounts{spec.KindRule: c.rules, spec.KindAgent: c.agents, spec.KindSkill: c.skills, spec.KindCommand: commands, spec.KindIgnore: ignores, spec.KindSettings: settings, spec.KindMCP: mcps}, "")
+	im.printImportSummary(importKindCounts{spec.KindRule: c.rules, spec.KindAgent: c.agents, spec.KindSkill: c.skills, spec.KindCommand: commands, spec.KindIgnore: ignores, spec.KindSettings: settings, spec.KindMCP: mcps}, "")
 	return nil
 }
 

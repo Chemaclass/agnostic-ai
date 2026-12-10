@@ -75,7 +75,7 @@ func (im importer) importFromGemini(root string, src config.Sources) error {
 	if _, err := im.mirrorMainFile(root, geminiMainFile); err != nil {
 		return err
 	}
-	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindMCP: mcps, spec.KindHook: hooks, spec.KindCommand: commands, spec.KindIgnore: ignores, spec.KindSettings: settings}, "")
+	im.printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindMCP: mcps, spec.KindHook: hooks, spec.KindCommand: commands, spec.KindIgnore: ignores, spec.KindSettings: settings}, "")
 	return nil
 }
 

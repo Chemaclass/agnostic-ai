@@ -51,7 +51,7 @@ func (im importer) importFromEllipsis(root string, src config.Sources, cfg *conf
 	if err != nil {
 		return err
 	}
-	printImportSummary(importKindCounts{spec.KindReview: reviews, spec.KindSettings: settings}, "")
+	im.printImportSummary(importKindCounts{spec.KindReview: reviews, spec.KindSettings: settings}, "")
 	if err := im.importEllipsisEnvironment(root, src, cfg, environment); err != nil {
 		return err
 	}

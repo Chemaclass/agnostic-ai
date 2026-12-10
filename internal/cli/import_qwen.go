@@ -96,7 +96,7 @@ func (im importer) importFromQwen(root string, src config.Sources) error {
 	if _, err := im.mirrorMainFile(root, qwenMainFile); err != nil {
 		return err
 	}
-	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindCommand: commands, spec.KindMCP: mcps, spec.KindHook: hooks, spec.KindSettings: settings, spec.KindIgnore: ignores}, "")
+	im.printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindCommand: commands, spec.KindMCP: mcps, spec.KindHook: hooks, spec.KindSettings: settings, spec.KindIgnore: ignores}, "")
 	return nil
 }
 

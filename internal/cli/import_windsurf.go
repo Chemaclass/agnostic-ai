@@ -321,7 +321,7 @@ func (im importer) importFromWindsurf(root string, src config.Sources, cfg *conf
 	if err != nil {
 		return err
 	}
-	printImportSummary(importKindCounts{spec.KindRule: c.rules, spec.KindAgent: c.agents, spec.KindSkill: c.skills, spec.KindHook: hooks, spec.KindMCP: mcps, spec.KindIgnore: ignores, spec.KindSettings: settings}, "")
+	im.printImportSummary(importKindCounts{spec.KindRule: c.rules, spec.KindAgent: c.agents, spec.KindSkill: c.skills, spec.KindHook: hooks, spec.KindMCP: mcps, spec.KindIgnore: ignores, spec.KindSettings: settings}, "")
 	return im.noteWindsurfLegacyRules(root, scopes, cfg)
 }
 

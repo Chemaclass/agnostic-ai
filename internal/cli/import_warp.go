@@ -59,7 +59,7 @@ func (im importer) importFromWarp(root string, src config.Sources) error {
 	if _, err := im.mirrorMainFile(root, warpMainFile); err != nil {
 		return err
 	}
-	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindMCP: mcps}, "")
+	im.printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindMCP: mcps}, "")
 	return nil
 }
 

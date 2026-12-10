@@ -21,6 +21,6 @@ func (im importer) importKiloIgnore(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	printImportSummary(importKindCounts{spec.KindIgnore: ignores, spec.KindSettings: settings + permissions}, "other Kilo configuration is not imported")
+	im.printImportSummary(importKindCounts{spec.KindIgnore: ignores, spec.KindSettings: settings + permissions}, "other Kilo configuration is not imported")
 	return nil
 }

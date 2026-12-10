@@ -116,7 +116,7 @@ func (im importer) importFromCline(root string, src config.Sources) error {
 		}
 		c.skills += folderSkills
 	}
-	printImportSummary(importKindCounts{spec.KindRule: c.rules, spec.KindAgent: c.agents, spec.KindSkill: c.skills}, "")
+	im.printImportSummary(importKindCounts{spec.KindRule: c.rules, spec.KindAgent: c.agents, spec.KindSkill: c.skills}, "")
 	return nil
 }
 

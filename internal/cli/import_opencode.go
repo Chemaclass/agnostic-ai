@@ -135,7 +135,7 @@ func (im importer) importFromOpencode(root string, src config.Sources) error {
 	if _, err := im.mirrorMainFile(root, opencodeMainFile(root)); err != nil {
 		return err
 	}
-	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindCommand: commands, spec.KindMCP: mcps, spec.KindSettings: settings}, "")
+	im.printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindCommand: commands, spec.KindMCP: mcps, spec.KindSettings: settings}, "")
 	noteImportedOnceDuplicates(root, "opencode", importHookConfig)
 	return nil
 }

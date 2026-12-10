@@ -105,7 +105,7 @@ func (im importer) importEllipsisEnvironment(root string, src config.Sources, cf
 	// The review import above already ended with a summary, so this one
 	// speaks only when the environment file held something.
 	if envs+settings+mcps > 0 {
-		printImportSummary(importKindCounts{spec.KindEnvironment: envs, spec.KindSettings: settings, spec.KindMCP: mcps}, "")
+		im.printImportSummary(importKindCounts{spec.KindEnvironment: envs, spec.KindSettings: settings, spec.KindMCP: mcps}, "")
 	}
 	return nil
 }
