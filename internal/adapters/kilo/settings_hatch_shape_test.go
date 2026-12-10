@@ -52,12 +52,12 @@ func TestEmit_SettingsCustomPermissionWrongShapeNotes(t *testing.T) {
 }
 
 func TestTranslatePermissionContext_WrongShapedHatchLeavesTheSharedCollectorAlone(t *testing.T) {
-	before := emit.DefaultNotes().PendingCoverageNotesCount()
+	emit.DefaultNotes().ResetCoverageNotes()
 	entry := spec.Entry{Kind: spec.KindSettings, Name: "base", Meta: map[string]any{
 		"x-kilo": map[string]any{"permission": []any{"bash"}},
 	}}
 	(Adapter{}).TranslatePermissionContext("deny", "Bash(rm:*)", entry, []spec.Entry{entry}, &config.Config{})
-	if after := emit.DefaultNotes().PendingCoverageNotesCount(); after != before {
-		t.Errorf("the permission probe recorded %d coverage notes on the shared collector", after-before)
+	if shared := emit.DefaultNotes().PendingCoverageNotesCount(); shared != 0 {
+		t.Errorf("the permission probe recorded %d coverage notes on the shared collector", shared)
 	}
 }
