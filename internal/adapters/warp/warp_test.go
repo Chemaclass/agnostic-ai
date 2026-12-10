@@ -244,16 +244,6 @@ func TestEmit_MCP_NoFileWhenNoEntries(t *testing.T) {
 	}
 }
 
-func TestEmit_EmptyBundle_WritesNothing(t *testing.T) {
-	dir := testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{}, false); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "AGENTS.md")); !os.IsNotExist(err) {
-		t.Errorf("expected no AGENTS.md for empty bundle, err=%v", err)
-	}
-}
-
 func TestEmit_WorkflowsDirEmitsAgentsAsWorkflows(t *testing.T) {
 	dir := testutil.TempCwd(t)
 

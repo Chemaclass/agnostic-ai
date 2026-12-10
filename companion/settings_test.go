@@ -151,6 +151,25 @@ func TestLoadSettings_KeepsAnEarlierBadFile(t *testing.T) {
 	}
 }
 
+func TestSaveSettingsChange_MovesAFileThatIsNotJSONAsideBeforeWriting(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "companion.json")
+	const broken = `{"shortcut":"Cmd+Shift+K",`
+	if err := os.WriteFile(path, []byte(broken), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := saveSettingsChange(path, settings{Shortcut: "Cmd+Shift+J"}, func(saved *settings) { saved.DimWhenIdle = true }); err != nil {
+		t.Fatal(err)
+	}
+
+	if aside, err := os.ReadFile(path + ".bad"); err != nil || string(aside) != broken {
+		t.Errorf("companion.json.bad = %q, %v; want %q kept", aside, err, broken)
+	}
+	if saved, err := readSettings(path); err != nil || !saved.DimWhenIdle || saved.Shortcut != "Cmd+Shift+J" {
+		t.Errorf("saved %+v, %v; want the companion's copy with the change", saved, err)
+	}
+}
+
 func TestReadSettings_KeepsTheFieldsBesideOneOfTheWrongType(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "companion.json")
 	raw := `{"shortcut":"Cmd+Shift+K","smallCompanion":"yes","bubble":{"x":10,"y":20}}`
