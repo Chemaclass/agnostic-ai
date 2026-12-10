@@ -12,6 +12,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/suggest"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
@@ -39,8 +40,8 @@ func validateTierTargets(tiers map[string]config.ModelTier, source string) error
 // importModelTiers returns the tiers of the project config in root, or
 // nil when it has none or does not load. Import only compares against
 // them, so a broken config means no tier to keep.
-func importModelTiers(root string) map[string]config.ModelTier {
-	cfg, err := config.Load(root)
+func (im importer) importModelTiers(root string) map[string]config.ModelTier {
+	cfg, _, err := config.LoadWithAccess(root, projectfs.Access{Git: im.files.Git})
 	if err != nil {
 		return nil
 	}

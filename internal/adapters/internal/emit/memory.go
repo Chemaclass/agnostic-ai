@@ -57,10 +57,11 @@ func (s *Session) PersonalMemoryDir(cfg *config.Config, root string) (string, er
 		return filepath.Join(root, filepath.Dir(filepath.FromSlash(PersonalMemoryIndexPath))), nil
 	}
 	var common string
-	if git, ok := config.ProjectGitFor(root); ok {
+	queries := s.ProjectFileAccess().Git
+	if git, ok := queries.ProjectGitFor(root); ok {
 		common = git.CommonDir
 	} else {
-		layout, err := s.ProjectFileAccess().Git.LayoutAt(root)
+		layout, err := queries.LayoutAt(root)
 		if err != nil {
 			return "", fmt.Errorf("memory.personal: repo needs a Git repository at %s: %w", root, err)
 		}
