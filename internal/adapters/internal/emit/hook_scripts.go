@@ -94,18 +94,19 @@ func (s *Session) MaterializeNeutralHookScripts(hooks []spec.Entry, target, outp
 			return err
 		}
 	}
+	form := HookPathsFor(target).CommandForm
 	for _, hook := range hooks {
 		if event, _ := hook.Meta["event"].(string); event == "" {
 			continue
 		}
 		kind, _ := hook.Meta["type"].(string)
-		if (target == "claude" || target == "codex" || target == "qoder" || target == "copilot") && kind != "" && kind != "command" {
+		if form.CommandsOnly && kind != "" && kind != "command" {
 			continue
 		}
-		if (target == "cursor" || target == "windsurf") && kind == "prompt" {
+		if form.SkipPrompt && kind == "prompt" {
 			continue
 		}
-		commands, literal := HookSourceCommands(hook, target)
+		commands, literal := form.sourceCommands(hook, target)
 		type sourceCommand struct {
 			value   string
 			literal bool
@@ -114,12 +115,9 @@ func (s *Session) MaterializeNeutralHookScripts(hooks []spec.Entry, target, outp
 		for _, command := range commands {
 			references = append(references, sourceCommand{command, literal})
 		}
-		if target == "codex" || target == "vibe" || target == "kimi" {
+		if form.Windows != "" {
 			if windows, _ := hook.Meta["commandWindows"].(string); windows != "" {
-				windowsLiteral := false
-				if target == "vibe" || target == "kimi" {
-					windowsLiteral = literal
-				}
+				windowsLiteral := form.Windows == HookWindowsLiteralWithArgs && literal
 				references = append(references, sourceCommand{windows, windowsLiteral})
 			}
 		}
@@ -272,31 +270,43 @@ func neutralHookFilename(path string, quote byte, literal bool) (int, string) {
 // the stash. The second value reports whether the commands are literal
 // argv paths rather than shell text.
 func HookSourceCommands(hook spec.Entry, target string) ([]string, bool) {
+	return HookPathsFor(target).CommandForm.sourceCommands(hook, target)
+}
+
+func (form HookCommandForm) sourceCommands(hook spec.Entry, target string) ([]string, bool) {
 	meta := DiscardNotes.ResolveMeta(hook.Meta, target)
 	literal := len(StringSlice(meta["args"])) > 0
-	if target == "gemini" || target == "qwen" {
-		if native, ok := hook.Meta["x-"+target].(map[string]any); ok {
-			if handlers, exists := native["hooks"]; exists {
-				var commands []string
-				for _, handler := range HookCommandEntries(handlers) {
-					commands = append(commands, handler["command"].(string))
-				}
-				return commands, false
+	if form.HandlerListKey != "" {
+		if handlers, exists := form.nativeHandlers(hook, target); exists {
+			var commands []string
+			for _, handler := range handlers {
+				commands = append(commands, handler["command"].(string))
 			}
+			return commands, false
 		}
 		return HookCommands(meta["command"]), literal
 	}
-	if target == "kiro" {
-		if native, ok := hook.Meta["x-kiro"].(map[string]any); ok {
-			if action, exists := native["action"]; exists {
-				if fields, ok := action.(map[string]any); ok && fields["type"] == "command" {
-					return HookCommands(fields["command"]), false
-				}
-				return nil, false
+	if form.ActionKey != "" {
+		native, _ := hook.Meta[XPrefix+target].(map[string]any)
+		if action, exists := native[form.ActionKey]; exists {
+			if fields, ok := action.(map[string]any); ok && fields["type"] == "command" {
+				return HookCommands(fields["command"]), false
 			}
+			return nil, false
 		}
 	}
 	return HookCommands(hook.Meta["command"]), literal
+}
+
+func (form HookCommandForm) nativeHandlers(hook spec.Entry, target string) ([]map[string]any, bool) {
+	if form.HandlerListKey == "" {
+		return nil, false
+	}
+	native, _ := hook.Meta[XPrefix+target].(map[string]any)
+	if raw, exists := native[form.HandlerListKey]; exists {
+		return HookCommandEntries(raw), true
+	}
+	return nil, false
 }
 
 // MaterializeHookScript copies the script body that backs cmd into the

@@ -5,7 +5,23 @@ import "slices"
 type HookPaths struct {
 	ScriptsDir          string
 	ProjectRootVariable string
+	CommandForm         HookCommandForm `json:"commandForm,omitzero"`
 }
+
+type HookCommandForm struct {
+	CommandsOnly   bool               `json:"commandsOnly,omitempty"`
+	SkipPrompt     bool               `json:"skipPrompt,omitempty"`
+	Windows        HookWindowsCommand `json:"windows,omitempty"`
+	HandlerListKey string             `json:"handlerListKey,omitempty"`
+	ActionKey      string             `json:"actionKey,omitempty"`
+}
+
+type HookWindowsCommand string
+
+const (
+	HookWindowsShell           HookWindowsCommand = "shell"
+	HookWindowsLiteralWithArgs HookWindowsCommand = "literal-with-args"
+)
 
 // Hook commands from existing specs can refer to these roots regardless of the emitting adapter.
 var hookSourceRootVariables = []string{

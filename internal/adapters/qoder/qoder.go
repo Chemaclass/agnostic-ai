@@ -126,7 +126,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-var hookPaths = emit.HookPaths{ProjectRootVariable: "QODER_PROJECT_DIR"}
+var hookPaths = emit.HookPaths{
+	ProjectRootVariable: "QODER_PROJECT_DIR",
+	CommandForm:         emit.HookCommandForm{CommandsOnly: true},
+}
 
 func (Adapter) HookPaths() emit.HookPaths { return hookPaths }
 
