@@ -16,7 +16,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
-// checkImportNativeLinksWithAccess refuses an import when a native file an
+// checkImportNativeLinks refuses an import when a native file an
 // importer reads is a link sync would refuse in a spec (see
 // projectfs.CheckLinkedRead): one leading outside the project, into a Git
 // folder, or to a file Git ignores. The import copies the file into the
@@ -29,12 +29,12 @@ import (
 // link is named, so one run lists all to replace. A preview checks the
 // project, not its copy, which holds an outside file as a plain one, and
 // names each link as the run in the copy reads it.
-func checkImportNativeLinksWithAccess(root string, cfg *config.Config, access projectfs.Access) error {
-	im := importer{files: access}
+func (im importer) checkImportNativeLinks(root string, cfg *config.Config) error {
+	access := im.files
 	project := im.importProjectFilesRoot(root)
 	inputs := importNativeInputs(cfg)
 	roots := []string{project}
-	tree := importTreeFor(project)
+	tree := im.importTreeFor(project)
 	walkedInside := map[string]bool{}
 	var refusals []error
 	err := filepath.WalkDir(project, func(p string, d fs.DirEntry, err error) error {
@@ -448,7 +448,7 @@ func refuseTrackedOutsideLink(project, name, link, real string, access projectfs
 }
 
 // checkImportEntryReadWithAccess refuses to read the native file at path, as
-// checkImportNativeLinksWithAccess does, for an entry file an importer reads by a
+// checkImportNativeLinks does, for an entry file an importer reads by a
 // name its tool's input paths may not list, such as the AGENTS.md Claude
 // Code falls back to. The folder holding the file counts at its target,
 // so a file in a tool folder linked from elsewhere still reads. In a

@@ -39,12 +39,11 @@ func BenchmarkImportWalks(b *testing.B) {
 			root := benchImportProject(b, d)
 			dst := filepath.Join(b.TempDir(), "skills")
 			nativeDirs := []string{opencodeSkillsDir, ".agents/skills", ".claude/skills"}
-			benchImportWalks(b, func() {
-				err := withImportTree(root, func() error {
-					n, err := importScopedSkillFoldersWith(root, nativeDirs, dst, &opencodeSkillFields)
-					benchIntSink = n
-					return err
-				})
+			benchImportWalks(b, func(onWalk func()) {
+				im := (importer{}).withImportTree(root)
+				im.tree.onWalk = onWalk
+				n, err := im.importScopedSkillFoldersWith(root, nativeDirs, dst, &opencodeSkillFields)
+				benchIntSink = n
 				if err != nil {
 					b.Fatal(err)
 				}
@@ -58,10 +57,10 @@ func BenchmarkImportWalks(b *testing.B) {
 				b.Fatal(err)
 			}
 			specs := filepath.Join(root, config.SourceBaseDir)
-			benchImportWalks(b, func() {
-				if err := withImportTree(".", func() error {
-					return runImportMany(".", benchImportSources, cfg)
-				}); err != nil {
+			benchImportWalks(b, func(onWalk func()) {
+				im := (importer{}).withImportTree(".")
+				im.tree.onWalk = onWalk
+				if err := im.runImportMany(".", benchImportSources, cfg); err != nil {
 					b.Fatal(err)
 				}
 			}, func() {
@@ -97,12 +96,13 @@ func BenchmarkImportWalks(b *testing.B) {
 
 // benchImportWalks times op b.N times, running reset before each one
 // outside the timer, and reports the root walks per operation.
-func benchImportWalks(b *testing.B, op, reset func()) {
+func benchImportWalks(b *testing.B, op func(onWalk func()), reset func()) {
 	b.Helper()
 	benchQuiet(b)
 	benchDiscardStdout(b)
 	b.ReportAllocs()
 	walks := 0
+	onWalk := func() { walks++ }
 	b.ResetTimer()
 	for range b.N {
 		if reset != nil {
@@ -110,9 +110,7 @@ func benchImportWalks(b *testing.B, op, reset func()) {
 			reset()
 			b.StartTimer()
 		}
-		before := importTreeWalks
-		op()
-		walks += importTreeWalks - before
+		op(onWalk)
 	}
 	b.ReportMetric(float64(walks)/float64(b.N), "walks/op")
 }
