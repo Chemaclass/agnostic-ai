@@ -10,6 +10,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/suggest"
@@ -26,7 +27,7 @@ func applyCoverageAccept(cfg *config.Config, targets []string, outputs ...runOut
 		return accepted, nil
 	}
 	if n := notes.PendingTargetCoverageNotesCount(); n > 0 {
-		return accepted, fmt.Errorf("coverage.fail-on-notes: %d coverage note%s not accepted; fix the spec, or list the note under coverage.accept in agnostic-ai.yaml with a reason", n, plural(n))
+		return accepted, fmt.Errorf("coverage.fail-on-notes: %d coverage note%s not accepted; fix the spec, or list the note under coverage.accept in agnostic-ai.yaml with a reason", n, english.Plural(n))
 	}
 	return accepted, nil
 }

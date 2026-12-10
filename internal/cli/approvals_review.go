@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 )
 
 // nativeReviewer is the user settings key that hands a tool's permission
@@ -144,7 +145,7 @@ func (p *userPlan) approvalsReviewSetting(target, path, format string, want []us
 	}
 	have, present := settingsLookup(current, reviewer.key, format)
 	recorded, owned := previous[reviewer.key]
-	if present && !owned && (have == nil || reviewer.toolDefault != nil && sameSetting(have, reviewer.toolDefault)) {
+	if present && !owned && (have == nil || reviewer.toolDefault != nil && jsonvalue.SameSetting(have, reviewer.toolDefault)) {
 		// Record the tool's own default as ours, so the merge replaces it
 		// and removing review hands the key back to the tool.
 		previous = maps.Clone(previous)
@@ -161,7 +162,7 @@ func (p *userPlan) approvalsReviewSetting(target, path, format string, want []us
 				// and the current key takes over.
 				return append(want, userSetting{target: target, key: reviewer.key, value: reviewer.value, field: from, source: filepath.Join(p.source, config.ConfigFileName)}), previous, nil
 			}
-			if sameSetting(legacy, reviewer.value) {
+			if jsonvalue.SameSetting(legacy, reviewer.value) {
 				return want, previous, nil
 			}
 		}
@@ -172,8 +173,8 @@ func (p *userPlan) approvalsReviewSetting(target, path, format string, want []us
 		}
 		return want, previous, nil
 	}
-	if present && (!owned || !sameSetting(have, recorded)) {
-		if sameSetting(have, set) || asking {
+	if present && (!owned || !jsonvalue.SameSetting(have, recorded)) {
+		if jsonvalue.SameSetting(have, set) || asking {
 			return want, previous, nil
 		}
 		_, err := fmt.Fprintf(p.warn, "warning: %s: %s: review leaves %s = %s in %s, set outside agnostic-ai; %s stays off until you remove it\n",
@@ -234,14 +235,14 @@ func readReviewerState(tool, userHome, cwd string, state userState, getenv func(
 	}
 	rs.have, rs.present = settingsLookup(rs.values, reviewer.key, g.settings.format)
 	rs.present = rs.present && rs.have != nil
-	if legacy, ok := settingsLookup(rs.values, reviewer.legacyKey, g.settings.format); reviewer.legacyMoves && !rs.present && ok && sameSetting(legacy, reviewer.value) {
+	if legacy, ok := settingsLookup(rs.values, reviewer.legacyKey, g.settings.format); reviewer.legacyMoves && !rs.present && ok && jsonvalue.SameSetting(legacy, reviewer.value) {
 		rs.have, rs.present = legacy, true
 	}
-	rs.valueOn = sameSetting(rs.have, reviewer.value)
+	rs.valueOn = jsonvalue.SameSetting(rs.have, reviewer.value)
 	rs.stopped = rs.offSet(g.settings.format)
 	rs.on = (rs.valueOn || !rs.present && reviewer.defaultOn != "") && !rs.stopped
 	recorded, owned := state.Settings[tool][reviewer.key]
-	rs.written = rs.valueOn && owned && sameSetting(recorded, rs.have)
+	rs.written = rs.valueOn && owned && jsonvalue.SameSetting(recorded, rs.have)
 	return rs, true, nil
 }
 
@@ -253,7 +254,7 @@ func (rs reviewerState) offSet(format string) bool {
 		return false
 	}
 	have, ok := settingsLookup(rs.values, off.key, format)
-	return ok && sameSetting(have, off.value)
+	return ok && jsonvalue.SameSetting(have, off.value)
 }
 
 // stopReason is why review falls back to ask: the value that keeps the
@@ -318,7 +319,7 @@ func (rs reviewerState) notes(tool, mode, homeMode string, getenv func(string) s
 	}
 	format := userTargets[tool].settings.format
 	if off := r.off; off != nil {
-		if have, ok := settingsLookup(rs.values, off.key, format); ok && sameSetting(have, off.value) {
+		if have, ok := settingsLookup(rs.values, off.key, format); ok && jsonvalue.SameSetting(have, off.value) {
 			notes = append(notes, fmt.Sprintf("%s = %s in %s keeps %s from running; %s", off.key, settingsValueText(off.key, off.value), rs.path, r.name, off.why))
 		}
 	}

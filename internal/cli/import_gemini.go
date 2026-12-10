@@ -14,6 +14,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/gemini"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -99,7 +100,7 @@ func importGeminiAgents(root, dstDir string) (int, error) {
 
 func (im importer) importGeminiAgents(root, dstDir string) (int, error) {
 	src := filepath.Join(root, geminiAgentsDir)
-	if !dirExists(src) {
+	if !projectfs.DirExists(src) {
 		return 0, nil
 	}
 	return im.importFlatMarkdownFilesAt(src, dstDir, reconciledAllSpecFields, func(data []byte, dst string) ([]byte, error) {

@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/term"
@@ -165,7 +166,7 @@ func reportCheckDrift(cmd *cobra.Command, reports []driftReport, format string, 
 		return nil
 	}
 	if n, ref := lineEndingCount(foldSharedDrift(reports)); n > 0 {
-		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%d file%s differ only in line endings: %s\n", n, plural(n), lineEndingAdvice(ref))
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%d file%s differ only in line endings: %s\n", n, english.Plural(n), lineEndingAdvice(ref))
 	}
 	if hint := reconcileHint(reports); hint != "" {
 		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), hint)
@@ -397,7 +398,7 @@ func quotedLabeledDiff(haveLabel, wantLabel string, haveLines, wantLines []strin
 	write("-", removed)
 	write("+", added)
 	if body > maxLines {
-		fmt.Fprintf(&b, "... %d more changed line%s truncated\n", body-maxLines, plural(body-maxLines))
+		fmt.Fprintf(&b, "... %d more changed line%s truncated\n", body-maxLines, english.Plural(body-maxLines))
 	}
 	return b.String()
 }

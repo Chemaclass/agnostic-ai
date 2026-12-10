@@ -11,6 +11,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // sharedAgentFileTargets names the target that writes the same native
@@ -149,7 +150,7 @@ func (im importer) reconcileImportedModel(existing, data []byte, path string, ho
 		setScopedKey(importedMap, "model", target, scopedModel(existingMap, target))
 	}
 	if result == nil || result.Kind == yaml.MappingNode && len(result.Content) == 0 {
-		removeMappingKey(importedMap, "model")
+		textedit.RemoveMappingKey(importedMap, "model")
 	} else {
 		setMappingKey(importedMap, "model", result)
 	}
@@ -161,7 +162,7 @@ func (im importer) reconcileImportedModel(existing, data []byte, path string, ho
 	}
 	for _, target := range targets {
 		if block := mappingValue(importedMap, "x-"+target); block != nil && block.Kind == yaml.MappingNode && len(block.Content) == 0 {
-			removeMappingKey(importedMap, "x-"+target)
+			textedit.RemoveMappingKey(importedMap, "x-"+target)
 		}
 	}
 	return encodeFrontmatter(importedMap, rest, source)

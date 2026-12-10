@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 )
 
 func TestSyncUser_ExplicitAskWritesTheShowPromptsValue(t *testing.T) {
@@ -25,7 +26,7 @@ func TestSyncUser_ExplicitAskWritesTheShowPromptsValue(t *testing.T) {
 				t.Fatalf("sync: %v\n%s", err, warnings)
 			}
 
-			if have, ok := reviewerKey(t, path, g.settings.format, reviewer.key); !ok || !sameSetting(have, reviewer.askValue) {
+			if have, ok := reviewerKey(t, path, g.settings.format, reviewer.key); !ok || !jsonvalue.SameSetting(have, reviewer.askValue) {
 				t.Errorf("%s = %v, want %v", reviewer.key, have, reviewer.askValue)
 			}
 			if s := toolStatus(t, approvalsStatusJSON(t), c.tool); len(s.Notes) != 0 {

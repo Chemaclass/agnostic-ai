@@ -11,8 +11,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/suggest"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // validateTierTargets rejects a tier key that is neither a target, nor
@@ -75,7 +77,7 @@ func keepClaudeTierModel(doc string, existing map[string]any, tiers map[string]c
 	if scoped, isMap := imported["model"].(map[string]any); isMap && len(scoped) == 1 {
 		importedModel, _ = scoped["claude"].(string)
 	}
-	if importedModel != model || !sameScalar(imported["effort"], effort) {
+	if importedModel != model || !jsonvalue.SameScalar(imported["effort"], effort) {
 		return doc
 	}
 	var node yaml.Node
@@ -87,7 +89,7 @@ func keepClaudeTierModel(doc string, existing map[string]any, tiers map[string]c
 	if value, set := existing["effort"]; set {
 		setMappingValue(mapping, "effort", value)
 	} else {
-		removeMappingKey(mapping, "effort")
+		textedit.RemoveMappingKey(mapping, "effort")
 	}
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
@@ -99,21 +101,6 @@ func keepClaudeTierModel(doc string, existing map[string]any, tiers map[string]c
 		return doc
 	}
 	return "---\n" + buf.String() + rest[end+1:]
-}
-
-// sameScalar is equalScalar that also matches two absent values.
-func sameScalar(a, b any) bool {
-	return a == nil && b == nil || equalScalar(a, b)
-}
-
-// removeMappingKey removes key from mapping.
-func removeMappingKey(mapping *yaml.Node, key string) {
-	for i := 0; i+1 < len(mapping.Content); i += 2 {
-		if mapping.Content[i].Value == key {
-			mapping.Content = append(mapping.Content[:i], mapping.Content[i+2:]...)
-			return
-		}
-	}
 }
 
 // tierNameShadowsClaudeModel explains why a tier named like a Claude

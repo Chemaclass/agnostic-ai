@@ -14,6 +14,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // codexEnvironmentFile is where the Codex app keeps a project's local
@@ -106,7 +107,7 @@ func (im importer) importCodexEnvironment(root string, src config.Sources) (int,
 
 	dstDir := im.importSourcePath(root, src.Environments)
 	out := filepath.Join(dstDir, codexEnvironmentSpecName+".yaml")
-	if fileExists(out) {
+	if projectfs.FileExists(out) {
 		im.output().Summaryf("  ! skipped %s: %s already exists; move its scripts and actions there by hand\n",
 			filepath.ToSlash(codexEnvironmentFile), filepath.ToSlash(src.Environments)+"/"+codexEnvironmentSpecName+".yaml")
 		return 0, nil

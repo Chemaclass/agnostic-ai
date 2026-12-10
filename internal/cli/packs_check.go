@@ -15,7 +15,9 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
@@ -86,7 +88,7 @@ func newPacksCheckCmd() *cobra.Command {
 				printPackCheck(cmd.OutOrStdout(), report)
 			}
 			if n := report.errorCount(); n > 0 {
-				return fmt.Errorf("pack check failed on %d error%s", n, plural(n))
+				return fmt.Errorf("pack check failed on %d error%s", n, english.Plural(n))
 			}
 			return nil
 		},
@@ -136,7 +138,7 @@ func checkPackFolder(ctx context.Context, folder string, targets []string) (pack
 	// directory, as packs apply looks it up in the project.
 	missing := pack.ResolveMCPCommandCandidates(root)
 	// Paths are shown from the pack folder, as the user knows them.
-	folder, err = realAbs(source)
+	folder, err = filealias.RealAbs(source)
 	if err != nil {
 		return report, fmt.Errorf("open pack folder %s: %w", safeText(source), err)
 	}
@@ -303,7 +305,7 @@ func renderPackCheck(pack spec.Bundle, missing []spec.MCPCommandCandidateIssue, 
 
 func printPackCheck(w io.Writer, report packCheckReport) {
 	p := func(format string, args ...any) { _, _ = fmt.Fprintf(w, format, args...) }
-	p("Pack %s: %d spec%s\n", report.Pack, report.Specs, plural(report.Specs))
+	p("Pack %s: %d spec%s\n", report.Pack, report.Specs, english.Plural(report.Specs))
 	for _, f := range report.Findings {
 		label := f.Code
 		if label == "" {

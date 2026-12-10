@@ -23,7 +23,9 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
 )
@@ -134,7 +136,7 @@ func renderTargetRows(w io.Writer, rows []emitRow, full bool) {
 			renderTargetRows(w, changed, true)
 		}
 		if n := len(rows) - len(changed); n > 0 {
-			_, _ = fmt.Fprintf(w, "  %d target%s had no writes\n", n, plural(n))
+			_, _ = fmt.Fprintf(w, "  %d target%s had no writes\n", n, english.Plural(n))
 		}
 		return
 	}
@@ -175,23 +177,23 @@ func (r *syncReport) renderDetails(w io.Writer, verbose bool) {
 	r.renderPaths(w, term.Colorize(w, "~", term.Yellow), r.updated, verbose)
 	r.renderPaths(w, term.Colorize(w, "-", term.Red), r.removed, verbose)
 	if n := len(r.pending); n > 0 {
-		_, _ = fmt.Fprintf(w, "  %s %d file%s to commit: %s\n", term.Bang(w), n, plural(n), capPaths(r.pending, verbose))
+		_, _ = fmt.Fprintf(w, "  %s %d file%s to commit: %s\n", term.Bang(w), n, english.Plural(n), capPaths(r.pending, verbose))
 	}
 	if n := len(r.untracked); n > 0 {
-		_, _ = fmt.Fprintf(w, "  %s untracked %d file%s no longer covered by git: %s\n", term.Bang(w), n, plural(n), strings.Join(r.untracked, " "))
+		_, _ = fmt.Fprintf(w, "  %s untracked %d file%s no longer covered by git: %s\n", term.Bang(w), n, english.Plural(n), strings.Join(r.untracked, " "))
 		_, _ = fmt.Fprintf(w, "  %s %s\n", term.Bang(w), untrackPullAdvice)
 	}
 	if n := len(r.trackedIgnored); n > 0 {
-		_, _ = fmt.Fprintf(w, "  %s %d file%s tracked despite being ignored: git rm --cached %s\n", term.Bang(w), n, plural(n), strings.Join(r.trackedIgnored, " "))
+		_, _ = fmt.Fprintf(w, "  %s %d file%s tracked despite being ignored: git rm --cached %s\n", term.Bang(w), n, english.Plural(n), strings.Join(r.trackedIgnored, " "))
 	}
 }
 
 func (r *syncReport) renderSummary(w io.Writer, targets int, elapsed time.Duration) {
 	if r.filesChanged() == 0 {
-		_, _ = fmt.Fprintf(w, "%s %d target%s up to date · %s\n", term.Tick(w), targets, plural(targets), shortDuration(elapsed))
+		_, _ = fmt.Fprintf(w, "%s %d target%s up to date · %s\n", term.Tick(w), targets, english.Plural(targets), shortDuration(elapsed))
 		return
 	}
-	parts := []string{fmt.Sprintf("synced %d target%s", targets, plural(targets))}
+	parts := []string{fmt.Sprintf("synced %d target%s", targets, english.Plural(targets))}
 	for _, c := range []struct {
 		n    int
 		verb string
@@ -212,9 +214,9 @@ func (r *syncReport) fanOut() string {
 	// Removed files come from the ledger, which records no target, so a
 	// target count would leave out the targets that only lost files.
 	if len(r.targets) == 0 || len(r.removed) > 0 {
-		return fmt.Sprintf("%d file%s", n, plural(n))
+		return fmt.Sprintf("%d file%s", n, english.Plural(n))
 	}
-	return fmt.Sprintf("%d file%s in %d target%s", n, plural(n), len(r.targets), plural(len(r.targets)))
+	return fmt.Sprintf("%d file%s in %d target%s", n, english.Plural(n), len(r.targets), english.Plural(len(r.targets)))
 }
 
 func (r *syncReport) renderPaths(w io.Writer, mark string, paths []string, verbose bool) {
@@ -268,7 +270,7 @@ func writtenAsSkill(cfg *config.Config, target string, kind spec.Kind) bool {
 func specSums(cfg *config.Config, b spec.Bundle, targets []string) specBaseline {
 	base := specBaseline{sums: map[string]string{}, targets: map[string][]string{}}
 	if data, err := json.Marshal(cfg); err == nil {
-		base.sums[configSpecKey] = sha256Hex(data)
+		base.sums[configSpecKey] = adapters.ContentSum(string(data))
 	}
 	for _, target := range targets {
 		adapter, err := adapters.Resolve(target)
@@ -340,11 +342,6 @@ func entrySum(e spec.Entry) string {
 		})
 	}
 	return hex.EncodeToString(h.Sum(nil))
-}
-
-func sha256Hex(data []byte) string {
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:])
 }
 
 // diffSpecSums names the specs added, changed, or removed between two
@@ -522,7 +519,7 @@ func gitRmCached(root string, paths []string) (removed []string, err error) {
 		}
 	}
 	if len(failed) > 0 {
-		return removed, fmt.Errorf("git rm --cached in %s: %d of %d path%s could not be untracked: %s", root, len(failed), len(paths), plural(len(paths)), strings.Join(failed, " "))
+		return removed, fmt.Errorf("git rm --cached in %s: %d of %d path%s could not be untracked: %s", root, len(failed), len(paths), english.Plural(len(paths)), strings.Join(failed, " "))
 	}
 	return removed, nil
 }
@@ -575,7 +572,7 @@ func gitStatusPaths(root, prefix string, paths []string, queries *gitquery.Query
 		// A staged deletion of a file still on disk is `git rm --cached`
 		// untracking an output the gitignore block now covers. Committing
 		// that deletion is the user's own step, not sync's output to add.
-		if rel, ok := strings.CutPrefix(rec[3:], prefix); ok && rec[0] == 'D' && rec[1] == ' ' && fileExists(filepath.Join(root, filepath.FromSlash(rel))) {
+		if rel, ok := strings.CutPrefix(rec[3:], prefix); ok && rec[0] == 'D' && rec[1] == ' ' && projectfs.FileExists(filepath.Join(root, filepath.FromSlash(rel))) {
 			continue
 		}
 		pending = append(pending, rec[3:])

@@ -18,6 +18,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 func (im importer) importFromGrok(root string, src config.Sources, cfg *config.Config) error {
@@ -143,7 +144,7 @@ func importGrokSkillName(data []byte) ([]byte, error) {
 	}
 	if name := mappingValue(mapping, "name"); name != nil {
 		setMappingKey(xTargetMapping(mapping, "x-grok"), "name", name)
-		removeMappingKey(mapping, "name")
+		textedit.RemoveMappingKey(mapping, "name")
 	}
 	return encodeFrontmatter(mapping, rest, "grok")
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -356,7 +357,7 @@ func TestCredentialPreview_UserSummariesHideCredentialsAndPreserveWrites(t *test
 			t.Fatal("decode user-level ownership state")
 		}
 		for _, name := range []string{"local", "remote"} {
-			if !sameSetting(state.MCP["cursor"]["mcpServers."+name], servers[name]) {
+			if !jsonvalue.SameSetting(state.MCP["cursor"]["mcpServers."+name], servers[name]) {
 				t.Error("user-level ownership state no longer records the exact raw server value")
 			}
 		}
@@ -428,7 +429,7 @@ func TestCredentialPreview_UserEnvironmentArraysHideLiteralsAndPreserveWrites(t 
 		t.Fatal("decode user-level environment ownership")
 	}
 	for _, key := range []string{"args", "command", "referenced"} {
-		if !sameSetting(state.Settings["claude"]["env."+key], env[key]) {
+		if !jsonvalue.SameSetting(state.Settings["claude"]["env."+key], env[key]) {
 			t.Errorf("user-level ownership changed raw environment array %s", key)
 		}
 	}

@@ -24,6 +24,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/overview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // editAudience says which files an edit writes: the committed shared
@@ -226,11 +227,11 @@ func seedPersonalList(data []byte, key string, teamList []string, inherited stri
 	if len(bytes.TrimSpace(data)) == 0 && inherited != "" {
 		data = []byte("memory:\n  personal: " + inherited + "\n")
 	}
-	mapping, err := yamlDocument(data)
+	mapping, err := textedit.YAMLDocument(data)
 	if err != nil {
 		return nil, err
 	}
-	return editYAMLPair(data, mapping, key, slices.Clone(teamList))
+	return textedit.EditYAMLPair(data, mapping, key, slices.Clone(teamList))
 }
 
 // personalConfigRest is the personal config once its builtins list is
@@ -543,7 +544,7 @@ func (h *editHandler) matchesShownSpec(e spec.Entry, shown string) bool {
 // and the parent keys it leaves empty, then checks that nothing else
 // changed.
 func removeYAMLPath(data []byte, key string) ([]byte, error) {
-	parent, err := yamlDocument(data)
+	parent, err := textedit.YAMLDocument(data)
 	if err != nil {
 		return nil, err
 	}
@@ -568,7 +569,7 @@ func removeYAMLPath(data []byte, key string) ([]byte, error) {
 	if parent.Style&yaml.FlowStyle != 0 || parent.Anchor != "" || value.Anchor != "" {
 		return nil, fmt.Errorf("%s is not safely removable", key)
 	}
-	start, err := yamlNodeOffset(data, parent.Content[at])
+	start, err := textedit.YAMLNodeOffset(data, parent.Content[at])
 	if err != nil {
 		return nil, err
 	}
@@ -576,7 +577,7 @@ func removeYAMLPath(data []byte, key string) ([]byte, error) {
 	if len(bytes.TrimSpace(data[lineStart:start])) > 0 {
 		return nil, fmt.Errorf("%s is not safely removable", key)
 	}
-	end, err := yamlCollectionEnd(data, value)
+	end, err := textedit.YAMLCollectionEnd(data, value)
 	if err != nil {
 		return nil, fmt.Errorf("%s is not safely removable: %w", key, err)
 	}
@@ -586,7 +587,7 @@ func removeYAMLPath(data []byte, key string) ([]byte, error) {
 	if end < len(data) {
 		end++
 	}
-	out := spliceEditYAML(data, lineStart, end, "")
+	out := textedit.SpliceEditYAML(data, lineStart, end, "")
 	var before, after map[string]any
 	if err := yaml.Unmarshal(data, &before); err != nil {
 		return nil, err

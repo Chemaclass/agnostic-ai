@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -142,7 +143,7 @@ func loadPackApplySource(ctx context.Context, source, root string) (_ packApplyS
 	loaded.name, loaded.sourceID = origin.name, origin.sourceID
 	folder := origin.local
 	if origin.local != "" {
-		folder, err = realAbs(folder)
+		folder, err = filealias.RealAbs(folder)
 		if err != nil {
 			return packApplySource{}, fmt.Errorf("open pack folder %s: %w", origin.local, err)
 		}

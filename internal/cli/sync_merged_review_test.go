@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -182,7 +183,7 @@ func TestSync_UpgradedLedgerTreatsSyncOnlyFileAsCreated(t *testing.T) {
 	runSyncOK(t)
 	removeSpecs(t, geminiFmtHookSpec)
 	runSyncOK(t)
-	if fileExists(settings) {
+	if projectfs.FileExists(settings) {
 		data, _ := os.ReadFile(settings)
 		t.Errorf("%s stayed:\n%s", settings, data)
 	}

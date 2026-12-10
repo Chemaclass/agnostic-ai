@@ -15,6 +15,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/mcpprobe"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
@@ -223,7 +224,7 @@ func mcpToolsFailure(c mcpprobe.Cache) error {
 	if failed == 0 {
 		return nil
 	}
-	return fmt.Errorf("%d of %d server%s could not be listed", failed, tried, plural(tried))
+	return fmt.Errorf("%d of %d server%s could not be listed", failed, tried, english.Plural(tried))
 }
 
 // mcpServer turns a spec into a server to probe, resolving ${NAME}
@@ -353,6 +354,6 @@ func printMCPTools(cmd *cobra.Command, c mcpprobe.Cache) {
 		for _, t := range r.Tools {
 			tools = append(tools, t.Name)
 		}
-		cmd.Printf("%s: %d tool%s: %s\n", name, len(r.Tools), plural(len(r.Tools)), strings.Join(tools, ", "))
+		cmd.Printf("%s: %d tool%s: %s\n", name, len(r.Tools), english.Plural(len(r.Tools)), strings.Join(tools, ", "))
 	}
 }

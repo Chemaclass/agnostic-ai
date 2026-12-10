@@ -133,6 +133,7 @@ Mirrors `agnostic-ai.yaml`. See [internal/config/config.go](../../internal/confi
 | `internal/companionapp/` | finds, installs and updates the companion app and the CLI it bundles, and looks up, verifies and installs releases for `upgrade` |
 | `internal/config/` | loads and validates `agnostic-ai.yaml` and its local override, with no adapter knowledge |
 | `internal/conversations/` | lists, reopens and deletes chats from the coding tools' own stores |
+| `internal/english/` | English word forms in messages, such as the plural suffix |
 | `internal/envref/` | finds environment variable references and translates them between the spec form `${NAME}` and each tool's spelling |
 | `internal/errs/` | stable, user-facing error codes |
 | `internal/filealias/` | resolves paths and tells when two names reach the same file |
@@ -142,6 +143,7 @@ Mirrors `agnostic-ai.yaml`. See [internal/config/config.go](../../internal/confi
 | `internal/gitquery/` | answers the Git questions sync asks: repository location, tracked files, ignored paths |
 | `internal/hookpaths/` | reads the files an edit touches out of a hook payload |
 | `internal/hookrun/` | runs one hook command the way a target would and reads the result |
+| `internal/jsonvalue/` | compares setting values as JSON reads them, so numbers from YAML, TOML and JSON match |
 | `internal/localhttp/` | JSON replies and browser-origin checks for the local HTTP servers |
 | `internal/lsp/` | a minimal language server for spec files |
 | `internal/mailbox/` | stores and stages messages between local conversations |
@@ -159,6 +161,6 @@ Mirrors `agnostic-ai.yaml`. See [internal/config/config.go](../../internal/confi
 | `internal/suggest/` | suggests the closest name to a mistyped one |
 | `internal/term/` | terminal color detection and symbols |
 | `internal/testutil/` | helpers shared across test files |
-| `internal/textedit/` | edits YAML, JSONC and TOML text in place and renders YAML values |
+| `internal/textedit/` | edits YAML, JSONC and TOML text in place, decodes TOML tables and named records, and renders YAML values |
 
 Adapter packages do not import each other.

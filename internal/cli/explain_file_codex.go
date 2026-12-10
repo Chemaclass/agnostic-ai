@@ -8,6 +8,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -16,13 +17,13 @@ func codexFileItems(cfg *config.Config, b spec.Bundle, adapter adapters.Adapter,
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", projectRoot, err)
 	}
-	root = resolveSymlinks(root)
+	root = filealias.ResolveSymlinks(root)
 	identity := func(p string) string {
 		p = filepath.FromSlash(p)
 		if !filepath.IsAbs(p) {
 			p = filepath.Join(root, p)
 		}
-		return resolveSymlinks(filepath.Clean(p))
+		return filealias.ResolveSymlinks(filepath.Clean(p))
 	}
 	byPath := make(map[string]instructionDoc, len(docs))
 	for _, d := range docs {

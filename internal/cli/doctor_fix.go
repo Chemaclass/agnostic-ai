@@ -7,6 +7,8 @@ import (
 	"slices"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/english"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // fixDrift writes the captured content for every missing, stale, or
@@ -51,7 +53,7 @@ func fixDrift(reports []driftReport, backup bool, outputs ...runOutput) (int, er
 			}
 		}
 		for _, f := range append(append([]adapters.CapturedFile{}, r.Missing...), r.changed()...) {
-			created := !fileExists(f.Path)
+			created := !projectfs.FileExists(f.Path)
 			writer := sess
 			if f.Merged {
 				writer = merged
@@ -142,7 +144,7 @@ func fixDrift(reports []driftReport, backup bool, outputs ...runOutput) (int, er
 		for _, p := range blocked {
 			_, _ = fmt.Fprintf(out.Err, "%s kept a hand edit to %s: %s.bak already holds an earlier one; move both into .agnostic-ai/, then delete the .bak\n", out.Bang(), p, p)
 		}
-		return written, fmt.Errorf("kept %d hand-edited file%s whose .bak already exists", len(blocked), plural(len(blocked)))
+		return written, fmt.Errorf("kept %d hand-edited file%s whose .bak already exists", len(blocked), english.Plural(len(blocked)))
 	}
 	return written, nil
 }

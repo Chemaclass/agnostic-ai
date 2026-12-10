@@ -15,6 +15,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -78,7 +79,7 @@ func (im importer) importFromCodebuddy(root string, cfg *config.Config) error {
 	mcp := out.RootMCPFile
 	if mcp == "" {
 		mcp = ".mcp.json"
-		if !fileExists(filepath.Join(root, mcp)) {
+		if !projectfs.FileExists(filepath.Join(root, mcp)) {
 			mcp = "mcp.json"
 		}
 	}
@@ -94,11 +95,11 @@ func (im importer) importFromCodebuddy(root string, cfg *config.Config) error {
 }
 func (im importer) importCodebuddyInstructions(root, main, dir string, explicit bool, src config.Sources) error {
 	alternate := filepath.Join(dir, "CODEBUDDY.md")
-	if !explicit && fileExists(filepath.Join(root, main)) && fileExists(filepath.Join(root, alternate)) {
+	if !explicit && projectfs.FileExists(filepath.Join(root, main)) && projectfs.FileExists(filepath.Join(root, alternate)) {
 		return fmt.Errorf("codebuddy: both %s and %s exist; select the intended source with outputs.codebuddy.file before importing", main, alternate)
 	}
 	hidden := false
-	if !explicit && !fileExists(filepath.Join(root, main)) && fileExists(filepath.Join(root, alternate)) {
+	if !explicit && !projectfs.FileExists(filepath.Join(root, main)) && projectfs.FileExists(filepath.Join(root, alternate)) {
 		main = alternate
 		hidden = true
 	}

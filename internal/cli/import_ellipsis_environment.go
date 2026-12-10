@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/ellipsis"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 
 	"go.yaml.in/yaml/v3"
 
@@ -489,7 +490,7 @@ func ellipsisServer(v map[string]any) (string, string) {
 // there, and Ellipsis reads references in `env` and `headers` only, so sync
 // would leave the server out.
 func ellipsisLaunchCredential(servers map[string]any) string {
-	probe, _ := jsonRoundTrip(servers).(map[string]any)
+	probe, _ := jsonvalue.JSONRoundTrip(servers).(map[string]any)
 	for _, r := range referenceMCPLiterals(probe) {
 		if r.leftOut || (r.field != "env" && r.field != "headers") {
 			return fmt.Sprintf("server %s holds a credential in its %s, and Ellipsis reads references in env and headers only", r.server, r.field)

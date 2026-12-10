@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -69,7 +70,7 @@ func TestQwen_ImportSyncNativeProject(t *testing.T) {
 			}
 			groups := have["hooks"].(map[string]any)["PreToolUse"].([]any)
 			delete(groups[0].(map[string]any)["hooks"].([]any)[0].(map[string]any), "env")
-			if !sameSetting(want, have) {
+			if !jsonvalue.SameSetting(want, have) {
 				t.Errorf("settings changed: %s", got)
 			}
 		} else if path == "QWEN.md" || path == "backend/QWEN.md" {
@@ -90,7 +91,7 @@ func TestQwen_ImportSyncNativeProject(t *testing.T) {
 				t.Fatal(err)
 			}
 			for key, value := range want.Meta {
-				if !sameSetting(value, have.Meta[key]) {
+				if !jsonvalue.SameSetting(value, have.Meta[key]) {
 					t.Errorf("%s lost %s: %#v want %#v", path, key, have.Meta[key], value)
 				}
 			}

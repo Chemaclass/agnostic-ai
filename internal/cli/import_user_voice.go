@@ -5,6 +5,7 @@ import (
 	"io"
 	"slices"
 
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -54,7 +55,7 @@ func mergeImportedVoice(voice map[string]any, sources map[string]string, target 
 			continue
 		}
 		if current, set := voice[key]; set {
-			if !sameSetting(current, value) {
+			if !jsonvalue.SameSetting(current, value) {
 				if _, err := fmt.Fprintf(warn, "warning: %s: skipped voice.%s = %v; %s already set it to %v\n", target, key, value, sources[key], current); err != nil {
 					return fmt.Errorf("write import warning: %w", err)
 				}

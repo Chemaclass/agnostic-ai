@@ -11,6 +11,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
@@ -148,7 +149,7 @@ func holdsNothingNew(root, tool string, outputs, imports map[string]string, trus
 			nothingNew = false
 			return false
 		}
-		nothingNew = isOutput && adapters.MatchesSum(content, synced) || isImported && sha256Hex(content) == found
+		nothingNew = isOutput && adapters.MatchesSum(content, synced) || isImported && adapters.ContentSum(string(content)) == found
 		return nothingNew
 	})
 	return complete && nothingNew
@@ -180,7 +181,7 @@ func importedToolFiles(root, tool string, access projectfs.Access) (map[string]s
 			ok = false
 			return false
 		}
-		files[rel] = sha256Hex(content)
+		files[rel] = adapters.ContentSum(string(content))
 		return true
 	})
 	return files, complete && ok
@@ -217,7 +218,7 @@ func walkToolFiles(root, tool string, access projectfs.Access, visit func(rel st
 				}
 				return nil
 			}
-			if !regularFileInsideWithAccess(root, path, access) {
+			if !projectfs.RegularFileInsideWithAccess(root, path, access) {
 				return nil
 			}
 			if seen++; seen > markerWalkLimit {
@@ -273,7 +274,7 @@ func toolInputPaths(cfg *config.Config, tool string) []string {
 		}
 	}
 	return slices.DeleteFunc(out, func(p string) bool {
-		return slices.ContainsFunc(out, func(other string) bool { return other != p && underDir(p, other) })
+		return slices.ContainsFunc(out, func(other string) bool { return other != p && filealias.LexicallyUnder(p, other) })
 	})
 }
 

@@ -15,6 +15,8 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codebuddy"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codex"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
@@ -155,12 +157,12 @@ func mergeUserMCP(path string, f userMCPFile, base []byte, target string, mcps [
 					return userSettingsMerge{}, fmt.Errorf("%s: %w", path, err)
 				}
 			}
-			current, err := tomlTableValues(path, f.key, data)
+			current, err := textedit.TOMLTableValues(path, f.key, data)
 			if err != nil {
 				return userSettingsMerge{}, err
 			}
 			for name, table := range tables {
-				desired, err := tomlTableValues(path, f.key, []byte(table))
+				desired, err := textedit.TOMLTableValues(path, f.key, []byte(table))
 				if err != nil {
 					return userSettingsMerge{}, err
 				}
@@ -205,7 +207,7 @@ func mergeUserMCP(path string, f userMCPFile, base []byte, target string, mcps [
 		comparison = []userSettingsComparison{{current: values, equal: func(a, b any) bool { return sameMCPServer("pi", a, b) }}}
 		base = data
 	} else {
-		if data := base; data != nil || fileExists(path) {
+		if data := base; data != nil || projectfs.FileExists(path) {
 			if data == nil {
 				var err error
 				if data, err = os.ReadFile(path); err != nil {
@@ -255,7 +257,7 @@ func mergeUserMCPTables(path, target, parent string, base []byte, tables, source
 		}
 		data = read
 	}
-	current, err := tomlTableValues(path, parent, data)
+	current, err := textedit.TOMLTableValues(path, parent, data)
 	if err != nil {
 		return userSettingsMerge{}, err
 	}
@@ -263,11 +265,11 @@ func mergeUserMCPTables(path, target, parent string, base []byte, tables, source
 	set := map[string]string{}
 	var order, remove []string
 	for _, name := range slices.Sorted(maps.Keys(tables)) {
-		desired, err := tomlTableValues(path, parent, []byte(tables[name]))
+		desired, err := textedit.TOMLTableValues(path, parent, []byte(tables[name]))
 		if err != nil {
 			return userSettingsMerge{}, err
 		}
-		value := jsonRoundTrip(desired[name])
+		value := jsonvalue.JSONRoundTrip(desired[name])
 		have, present := current[name]
 		recorded, owned := previous[name]
 		key := parent + "." + name
@@ -275,18 +277,18 @@ func mergeUserMCPTables(path, target, parent string, base []byte, tables, source
 		case !present:
 			m.changes = append(m.changes, "add ["+key+"]")
 			set[name], order = tables[name], append(order, name)
-		case sameSetting(have, value):
-			if !owned || !sameSetting(recorded, value) {
+		case jsonvalue.SameSetting(have, value):
+			if !owned || !jsonvalue.SameSetting(recorded, value) {
 				m.adopted = append(m.adopted, "["+key+"]")
 			}
 		// Exact before canonical: a table equal to what sync recorded is
 		// still sync's own, so a key it once wrote and no longer does
 		// goes, while a key the user added stops the next spec change.
-		case owned && sameSetting(have, recorded):
+		case owned && jsonvalue.SameSetting(have, recorded):
 			m.changes = append(m.changes, "replace ["+key+"]")
 			set[name], order = tables[name], append(order, name)
 		case sameMCPServer(target, have, value):
-			if !owned || !sameSetting(recorded, value) {
+			if !owned || !jsonvalue.SameSetting(recorded, value) {
 				m.adopted = append(m.adopted, "["+key+"]")
 			}
 		default:
@@ -322,26 +324,12 @@ func mergeUserMCPTables(path, target, parent string, base []byte, tables, source
 	return m, nil
 }
 
-// tomlTableValues decodes the tables under parent, by name.
-func tomlTableValues(path, parent string, data []byte) (map[string]any, error) {
-	doc := map[string]any{}
-	if _, err := toml.Decode(string(data), &doc); err != nil {
-		return nil, fmt.Errorf("parse %s: %w", path, err)
-	}
-	tables, _ := doc[parent].(map[string]any)
-	out := map[string]any{}
-	for name, value := range tables {
-		out[name] = jsonRoundTrip(value)
-	}
-	return out, nil
-}
-
 // sameMCPServer reports whether two user MCP entries of target mean the
 // same server: equal once each is spelled the canonical way, so a
 // hand-written entry that leaves out an implied `type`, or Copilot's
 // default `tools: ["*"]`, counts as what sync would write.
 func sameMCPServer(target string, a, b any) bool {
-	return sameSetting(canonicalMCPServer(target, a), canonicalMCPServer(target, b))
+	return jsonvalue.SameSetting(canonicalMCPServer(target, a), canonicalMCPServer(target, b))
 }
 
 func canonicalMCPServer(target string, v any) any {
@@ -351,7 +339,7 @@ func canonicalMCPServer(target string, v any) any {
 			exposure = canonicalPiToolExposure(server["toolExposure"])
 		}
 	}
-	server, ok := jsonRoundTrip(v).(map[string]any)
+	server, ok := jsonvalue.JSONRoundTrip(v).(map[string]any)
 	if !ok {
 		return v
 	}

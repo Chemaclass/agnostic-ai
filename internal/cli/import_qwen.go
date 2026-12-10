@@ -15,6 +15,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/qwen"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 const qwenMainFile = "QWEN.md"
@@ -170,9 +171,9 @@ func importQwenReadonly(data []byte) ([]byte, error) {
 			return data, nil
 		}
 	}
-	removeMappingKey(native, "disallowedTools")
+	textedit.RemoveMappingKey(native, "disallowedTools")
 	if len(native.Content) == 0 {
-		removeMappingKey(mapping, "x-qwen")
+		textedit.RemoveMappingKey(mapping, "x-qwen")
 	}
 	setMappingValue(mapping, "readonly", true)
 	return encodeFrontmatter(mapping, rest, "qwen")

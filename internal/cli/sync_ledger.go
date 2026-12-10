@@ -337,7 +337,7 @@ func sweepLedgerOrphans(sess *adapters.Session, prior []string, priorSums map[st
 		case ok:
 			removed = append(removed, p)
 			pruneAncestorDirsWithWriter(p, prunedDirs, sess.ProjectFileAccess().Writer)
-		case fileExists(p) && !sess.IsUnmanaged(p):
+		case projectfs.FileExists(p) && !sess.IsUnmanaged(p):
 			kept = append(kept, p)
 		}
 	}
@@ -363,11 +363,6 @@ func underSymlinkedDir(path string) bool {
 		}
 	}
 	return false
-}
-
-func fileExists(path string) bool {
-	_, err := os.Stat(path)
-	return err == nil
 }
 
 // pruneAncestorDirs walks from path's parent upward, removing each

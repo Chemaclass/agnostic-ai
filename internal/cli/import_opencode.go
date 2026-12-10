@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -180,7 +181,7 @@ func (im importer) importOpencodeMarkdownDir(root, dir, dstDir string) (int, err
 // `maxTurns`.
 func (im importer) importOpencodeAgents(root, dir, dstDir string) (int, error) {
 	src := filepath.Join(root, dir)
-	if !dirExists(src) {
+	if !projectfs.DirExists(src) {
 		return 0, nil
 	}
 	return im.importFlatMarkdownFilesAt(src, dstDir, reconciledAllSpecFields, func(data []byte, dst string) ([]byte, error) {
@@ -346,7 +347,7 @@ func sharedMarkdownNames(a, b string) int {
 	}
 	n := 0
 	for _, e := range entries {
-		if !e.IsDir() && strings.HasSuffix(e.Name(), ".md") && fileExists(filepath.Join(b, e.Name())) {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".md") && projectfs.FileExists(filepath.Join(b, e.Name())) {
 			n++
 		}
 	}

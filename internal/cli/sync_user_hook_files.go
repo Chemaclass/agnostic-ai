@@ -14,6 +14,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/goose"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/grok"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/kiro"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -99,7 +100,7 @@ func addUserHookFiles(home, source, target string, g userTarget, hooks []spec.En
 		path := filepath.Join(dir, hook.Name+".json")
 		if existing, err := os.ReadFile(path); err == nil {
 			var want, have any
-			if json.Unmarshal(raw, &want) == nil && json.Unmarshal(existing, &have) == nil && sameSetting(want, have) {
+			if json.Unmarshal(raw, &want) == nil && json.Unmarshal(existing, &have) == nil && jsonvalue.SameSetting(want, have) {
 				raw = existing
 			}
 		} else if !os.IsNotExist(err) {
@@ -226,7 +227,7 @@ func addUserGrokHookFiles(home, source string, g userTarget, hooks []spec.Entry,
 		path := filepath.Join(dir, hook.Name+".json")
 		if existing, err := os.ReadFile(path); err == nil {
 			var have, want any
-			if json.Unmarshal(existing, &have) == nil && json.Unmarshal(raw, &want) == nil && sameSetting(have, want) {
+			if json.Unmarshal(existing, &have) == nil && json.Unmarshal(raw, &want) == nil && jsonvalue.SameSetting(have, want) {
 				raw = existing
 			}
 		} else if !os.IsNotExist(err) {

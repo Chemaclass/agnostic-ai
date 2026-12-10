@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 )
 
@@ -82,7 +83,7 @@ func reportSpecHealth(cmd *cobra.Command, scope checkScope) ([]lintFinding, erro
 	}
 	errorCount, warnCount := countSeverity(findings, lintError), countSeverity(findings, lintWarn)
 	cmd.Printf("  %d finding%s: %d error%s, %d warning%s\n",
-		len(findings), plural(len(findings)), errorCount, plural(errorCount), warnCount, plural(warnCount))
+		len(findings), english.Plural(len(findings)), errorCount, english.Plural(errorCount), warnCount, english.Plural(warnCount))
 	return findings, nil
 }
 
@@ -90,7 +91,7 @@ func reportSpecHealth(cmd *cobra.Command, scope checkScope) ([]lintFinding, erro
 // are shown but never fail it, as with `lint` without --strict.
 func lintErrorsErr(findings []lintFinding) error {
 	if n := countSeverity(findings, lintError); n > 0 {
-		return fmt.Errorf("%d lint error%s in source specs. run `agnostic-ai lint` for details", n, plural(n))
+		return fmt.Errorf("%d lint error%s in source specs. run `agnostic-ai lint` for details", n, english.Plural(n))
 	}
 	return nil
 }
@@ -265,7 +266,7 @@ func newDoctorConfigCmd() *cobra.Command {
 				cmd.PrintErrln("config: version field missing or zero")
 				return errors.New("config invalid")
 			}
-			cmd.Printf("✓ config valid (version %d, %d target%s)\n", cfg.Version, len(cfg.Targets), plural(len(cfg.Targets)))
+			cmd.Printf("✓ config valid (version %d, %d target%s)\n", cfg.Version, len(cfg.Targets), english.Plural(len(cfg.Targets)))
 			return nil
 		},
 	}

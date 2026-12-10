@@ -7,6 +7,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // cursorWorktreesFile is where Cursor reads the commands it runs in a new
@@ -77,7 +78,7 @@ func (im importer) importCursorWorktrees(root string, src config.Sources) (int, 
 
 	dstDir := im.importSourcePath(root, src.Environments)
 	out := filepath.Join(dstDir, cursorWorktreeSpecName+".yaml")
-	if fileExists(out) {
+	if projectfs.FileExists(out) {
 		im.output().Summaryf("  ! skipped %s: %s already exists; move its setup commands there by hand\n",
 			filepath.ToSlash(cursorWorktreesFile), filepath.ToSlash(src.Environments)+"/"+cursorWorktreeSpecName+".yaml")
 		return 0, nil

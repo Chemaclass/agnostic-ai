@@ -39,7 +39,7 @@ func plannedSplitBlock(root string, cfg *config.Config, renders *targetRenders, 
 func splitBlockWith(root string, cfg *config.Config, renders *targetRenders, targets, recorded []string, noLedger bool, previous func(root string, files projectfs.Access) ([]string, error)) (block, personal []string, err error) {
 	files := renders.sess.ProjectFileAccess()
 	team := cfg.Builtins
-	if fileExists(filepath.Join(root, config.LocalOverrideFileName)) {
+	if projectfs.FileExists(filepath.Join(root, config.LocalOverrideFileName)) {
 		if team, err = config.TeamBuiltinsWithAccess(root, files); err != nil {
 			return nil, nil, err
 		}

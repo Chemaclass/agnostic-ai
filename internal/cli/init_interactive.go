@@ -12,7 +12,6 @@ import (
 	"github.com/charmbracelet/huh"
 	"github.com/charmbracelet/x/term"
 
-	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/suggest"
 )
@@ -255,7 +254,7 @@ func goosePluginPresent(root string, files projectfs.Access) bool {
 		return false
 	}
 	for _, entry := range entries {
-		if regularFileInsideWithAccess(root, filepath.Join(dir, entry.Name(), "hooks", "hooks.json"), files) {
+		if projectfs.RegularFileInsideWithAccess(root, filepath.Join(dir, entry.Name(), "hooks", "hooks.json"), files) {
 			return true
 		}
 	}
@@ -303,71 +302,12 @@ func markerPresent(root, marker string, files projectfs.Access) bool {
 		_, err := os.Stat(path)
 		return err == nil
 	}
-	return regularFileInsideWithAccess(root, path, files)
+	return projectfs.RegularFileInsideWithAccess(root, path, files)
 }
 
 // regularFileInside reports whether path resolves, through any symlinks,
 // to a regular file inside root. Both sides are made absolute first:
 // callers pass root ".", and a link may be absolute.
 func regularFileInside(root, path string) bool {
-	return regularFileInsideWithAccess(root, path, projectfs.Access{})
-}
-
-func regularFileInsideWithAccess(root, path string, files projectfs.Access) bool {
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return false
-	}
-	// A preview copy holds a link into .git as a link to nothing, so the
-	// project's file answers.
-	root, abs = asInProject(root, abs, files)
-	resolved, err := filepath.EvalSymlinks(abs)
-	if err != nil {
-		return false
-	}
-	info, err := os.Stat(resolved)
-	if err != nil || !info.Mode().IsRegular() {
-		return false
-	}
-	rel, inside := resolvedInside(root, resolved)
-	return inside && !files.CopiedFromOutside(rel)
-}
-
-// asInProject returns root and abs, an absolute path below it, as the
-// project names them when abs lies in a preview copy and the file it
-// stands for exists: the copy holds some links as links to nothing, or
-// to the folder the project's link leads to, so only the project's file
-// says where a path lands. Outside a preview it returns them as given.
-func asInProject(root, abs string, files projectfs.Access) (string, string) {
-	original, ok := files.PreviewOriginal(abs)
-	if !ok {
-		return root, abs
-	}
-	base, err := filepath.Abs(root)
-	if err != nil {
-		return root, abs
-	}
-	originalRoot, ok := files.PreviewPath(base)
-	if !ok {
-		return root, abs
-	}
-	return originalRoot, original
-}
-
-// resolvedInside reports whether resolved, a path with its symlinks
-// already resolved, sits inside root, and returns it relative to root.
-func resolvedInside(root, resolved string) (string, bool) {
-	absRoot, err := filepath.Abs(root)
-	if err != nil {
-		return "", false
-	}
-	base, err := filepath.EvalSymlinks(absRoot)
-	if err != nil {
-		return "", false
-	}
-	rel, inside := filealias.PathBelow(base, resolved)
-	if !inside {
-		return "", false
-	}
-	return rel, true
+	return projectfs.RegularFileInsideWithAccess(root, path, projectfs.Access{})
 }

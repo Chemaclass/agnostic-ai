@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/localhttp"
 	"github.com/chemaclass/agnostic-ai/internal/overview"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
@@ -258,7 +259,7 @@ func afterLeadingBlock(text string) string {
 
 func openInsideRoots(target string, roots []string) (*os.File, bool) {
 	for _, root := range roots {
-		rel, inside := resolvedInside(root, target)
+		rel, inside := filealias.ResolvedInside(root, target)
 		if !inside {
 			continue
 		}

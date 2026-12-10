@@ -20,6 +20,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/filetxn"
 	"github.com/chemaclass/agnostic-ai/internal/overview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 const protectedKey = overview.ProtectedKey
@@ -400,7 +401,7 @@ func setProtectedBlock(data []byte, write *protectedWrite) ([]byte, error) {
 // replaceYAMLPair writes key: value at the top level, in place of the
 // key's current lines when it is set, so comments around it stay put.
 func replaceYAMLPair(data []byte, key string, value any) ([]byte, error) {
-	root, err := yamlDocument(data)
+	root, err := textedit.YAMLDocument(data)
 	if err != nil {
 		return nil, err
 	}
@@ -409,13 +410,13 @@ func replaceYAMLPair(data []byte, key string, value any) ([]byte, error) {
 	}
 	at, node := yamlMapValue(root, key)
 	if node == nil {
-		return editYAMLPair(data, root, key, value)
+		return textedit.EditYAMLPair(data, root, key, value)
 	}
 	keyNode := root.Content[at]
 	if node.Anchor != "" || node.Kind == yaml.AliasNode {
 		return nil, fmt.Errorf("%s is anchored and not safely editable", key)
 	}
-	start, err := yamlNodeOffset(data, keyNode)
+	start, err := textedit.YAMLNodeOffset(data, keyNode)
 	if err != nil {
 		return nil, err
 	}
@@ -423,7 +424,7 @@ func replaceYAMLPair(data []byte, key string, value any) ([]byte, error) {
 	if len(bytes.TrimSpace(data[lineStart:start])) > 0 {
 		return nil, fmt.Errorf("%s is not safely editable", key)
 	}
-	end, err := yamlCollectionEnd(data, node)
+	end, err := textedit.YAMLCollectionEnd(data, node)
 	if err != nil {
 		return nil, fmt.Errorf("%s is not safely editable: %w", key, err)
 	}
@@ -434,7 +435,7 @@ func replaceYAMLPair(data []byte, key string, value any) ([]byte, error) {
 	if err := fragment.Encode(map[string]any{key: value}); err != nil {
 		return nil, err
 	}
-	raw, err := encodeYAML(&fragment)
+	raw, err := textedit.EncodeYAML(&fragment)
 	if err != nil {
 		return nil, err
 	}
@@ -450,7 +451,7 @@ func replaceYAMLPair(data []byte, key string, value any) ([]byte, error) {
 	for i, line := range lines {
 		lines[i] = indent + line
 	}
-	return spliceEditYAML(data, lineStart, end, strings.Join(lines, newline)), nil
+	return textedit.SpliceEditYAML(data, lineStart, end, strings.Join(lines, newline)), nil
 }
 
 func toAnyList(items []string) []any {

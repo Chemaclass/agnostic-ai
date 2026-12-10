@@ -13,6 +13,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codex"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
@@ -318,7 +319,7 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 		defer background.Done()
 		migrationHint = pendingMigrationHint(scope.migrationScope())
 	}()
-	configSection.passf("  ✓ %s valid (version %d, %d target%s)\n", filepath.Base(configPath), cfg.Version, len(cfg.Targets), plural(len(cfg.Targets)))
+	configSection.passf("  ✓ %s valid (version %d, %d target%s)\n", filepath.Base(configPath), cfg.Version, len(cfg.Targets), english.Plural(len(cfg.Targets)))
 
 	// 3. Unsupported kinds, then what `lint` reports.
 	lint, err := reportSpecHealth(cmd, scope)
@@ -595,10 +596,10 @@ func finishDoctorText(cmd *cobra.Command, opts doctorOptions, cfg *config.Config
 	// silently does not exist. Reported before, but exit 0 meant
 	// no CI step could gate on it (#617).
 	if f.unloadableRules > 0 {
-		return fmt.Errorf("%d rule%s with a glob matching no files will never load", f.unloadableRules, plural(f.unloadableRules))
+		return fmt.Errorf("%d rule%s with a glob matching no files will never load", f.unloadableRules, english.Plural(f.unloadableRules))
 	}
 	if f.brokenRefs > 0 {
-		return fmt.Errorf("%d broken skill reference%s: a relative link points to a file missing from the emitted skill", f.brokenRefs, plural(f.brokenRefs))
+		return fmt.Errorf("%d broken skill reference%s: a relative link points to a file missing from the emitted skill", f.brokenRefs, english.Plural(f.brokenRefs))
 	}
 	hookTrust := f.hookTrust
 	if f.drift.hasDrift {
@@ -628,11 +629,11 @@ func finishDoctorText(cmd *cobra.Command, opts doctorOptions, cfg *config.Config
 		if err != nil {
 			return err
 		}
-		outputFor(cmd).Summaryf("→ reconciled %d file%s\n", fixed+f.drift.removedCopies+removedOrphans, plural(fixed+f.drift.removedCopies+removedOrphans))
+		outputFor(cmd).Summaryf("→ reconciled %d file%s\n", fixed+f.drift.removedCopies+removedOrphans, english.Plural(fixed+f.drift.removedCopies+removedOrphans))
 		hookTrust, _ = doctorTrustForScope(cfg, opts.targets, opts.checks)
 		reportCodexHookTrust(cmd, hookTrust)
 		if n := orphanedCount(reports); n > 0 {
-			return fmt.Errorf("manual removal needed for %d orphaned file%s", n, plural(n))
+			return fmt.Errorf("manual removal needed for %d orphaned file%s", n, english.Plural(n))
 		}
 	}
 	if err := codexHookTrustErr(hookTrust); err != nil {
@@ -722,13 +723,13 @@ func printDoctorJSON(cmd *cobra.Command, reports []driftReport, handWritten erro
 		return err
 	}
 	if gate.globs != nil && len(*gate.globs) > 0 {
-		return fmt.Errorf("%d rule%s with a glob matching no files will never load", len(*gate.globs), plural(len(*gate.globs)))
+		return fmt.Errorf("%d rule%s with a glob matching no files will never load", len(*gate.globs), english.Plural(len(*gate.globs)))
 	}
 	if len(out.Writes) > 0 || len(out.NestedCopies) > 0 || len(out.HookScriptDrift) > 0 {
 		return errors.New("drift detected")
 	}
 	if len(refs) > 0 {
-		return fmt.Errorf("%d broken skill reference%s", len(refs), plural(len(refs)))
+		return fmt.Errorf("%d broken skill reference%s", len(refs), english.Plural(len(refs)))
 	}
 	if err := codexHookTrustErr(hookTrust); err != nil {
 		return err

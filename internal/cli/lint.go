@@ -16,6 +16,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/kimi"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/pi"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/suggest"
@@ -126,7 +127,7 @@ func newLintCmd() *cobra.Command {
 				}
 				if len(findings) == 0 {
 					if outputFor(cmd).Verbosity >= levelDefault {
-						cmd.Printf("ok — %d file%s clean\n", len(files), plural(len(files)))
+						cmd.Printf("ok — %d file%s clean\n", len(files), english.Plural(len(files)))
 					}
 					return nil
 				}
@@ -160,7 +161,7 @@ func newLintCmd() *cobra.Command {
 
 			if len(findings) == 0 {
 				if outputFor(cmd).Verbosity >= levelDefault {
-					cmd.Printf("ok — %d spec%s clean\n", len(entries), plural(len(entries)))
+					cmd.Printf("ok — %d spec%s clean\n", len(entries), english.Plural(len(entries)))
 				}
 				return nil
 			}
@@ -185,7 +186,7 @@ func printLintFindings(cmd *cobra.Command, findings []lintFinding) {
 	}
 	errorCount, warnCount := countSeverity(findings, lintError), countSeverity(findings, lintWarn)
 	cmd.Printf("\n%d finding%s: %d error%s, %d warning%s\n",
-		len(findings), plural(len(findings)), errorCount, plural(errorCount), warnCount, plural(warnCount))
+		len(findings), english.Plural(len(findings)), errorCount, english.Plural(errorCount), warnCount, english.Plural(warnCount))
 	if outputFor(cmd).Verbosity >= levelDefault {
 		cmd.Printf("Run `agnostic-ai explain %s` for a code's cause and fix.\n", findings[0].Code)
 	}
@@ -249,8 +250,8 @@ func lintExitErr(findings []lintFinding, strict bool) error {
 	if strict {
 		warnCount = countSeverity(findings, lintWarn)
 	}
-	errorText := fmt.Sprintf("%d error%s", errorCount, plural(errorCount))
-	warnText := fmt.Sprintf("%d warning%s (--strict)", warnCount, plural(warnCount))
+	errorText := fmt.Sprintf("%d error%s", errorCount, english.Plural(errorCount))
+	warnText := fmt.Sprintf("%d warning%s (--strict)", warnCount, english.Plural(warnCount))
 	switch {
 	case errorCount > 0 && warnCount > 0:
 		return errors.New("lint failed on " + errorText + " and " + warnText)

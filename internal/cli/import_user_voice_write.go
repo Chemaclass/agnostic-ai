@@ -10,7 +10,9 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/filetxn"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 type importedVoiceUpdate struct {
@@ -175,25 +177,25 @@ func appendImportedUserVoice(path string, existing []byte, staged map[string]any
 	}
 	for _, key := range []string{"target", "targets", "target-exclude", "targets-exclude", "model", "effort"} {
 		if value, present := staged[key]; present || key != "model" && key != "effort" {
-			if !sameSetting(have[key], value) {
+			if !jsonvalue.SameSetting(have[key], value) {
 				return nil, false, nil
 			}
 		}
 	}
-	root, err := yamlDocument(existing)
+	root, err := textedit.YAMLDocument(existing)
 	if err != nil {
 		return nil, false, nil
 	}
-	merged, err := editYAMLPair(existing, root, voiceField, staged[voiceField])
+	merged, err := textedit.EditYAMLPair(existing, root, voiceField, staged[voiceField])
 	if err != nil {
 		return nil, false, nil
 	}
 	var after map[string]any
-	if err := yaml.Unmarshal(merged, &after); err != nil || !sameSetting(after[voiceField], staged[voiceField]) {
+	if err := yaml.Unmarshal(merged, &after); err != nil || !jsonvalue.SameSetting(after[voiceField], staged[voiceField]) {
 		return nil, false, nil
 	}
 	delete(after, voiceField)
-	if len(have) > 0 && !sameSetting(have, after) {
+	if len(have) > 0 && !jsonvalue.SameSetting(have, after) {
 		return nil, false, nil
 	}
 	return merged, true, nil

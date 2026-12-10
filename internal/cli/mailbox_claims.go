@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 
 	"github.com/spf13/cobra"
@@ -30,7 +31,7 @@ func newMailboxClaimCmd() *cobra.Command {
 				if err := agent.store.Claim(ctx, agent.me, gives, agent.folder, "agent"); err != nil {
 					return err
 				}
-				_, err = fmt.Fprintf(cmd.OutOrStdout(), "Claimed %d path%s in %s.\n", len(paths), plural(len(paths)), gives.Worktree)
+				_, err = fmt.Fprintf(cmd.OutOrStdout(), "Claimed %d path%s in %s.\n", len(paths), english.Plural(len(paths)), gives.Worktree)
 				return err
 			})
 		},
@@ -62,7 +63,7 @@ func newMailboxReleaseCmd() *cobra.Command {
 					_, err = fmt.Fprintln(cmd.OutOrStdout(), "Released 0 paths: this session holds none of them.")
 					return err
 				}
-				_, err = fmt.Fprintf(cmd.OutOrStdout(), "Released %d path%s in %s.\n", released, plural(released), mailboxShown(where))
+				_, err = fmt.Fprintf(cmd.OutOrStdout(), "Released %d path%s in %s.\n", released, english.Plural(released), mailboxShown(where))
 				return err
 			})
 		},

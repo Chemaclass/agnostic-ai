@@ -14,6 +14,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/suggest"
 	"github.com/chemaclass/agnostic-ai/internal/term"
@@ -225,7 +226,7 @@ func reportLoaded(cmd *cobra.Command, specs int, clean bool) {
 	if clean {
 		verdict = " ok."
 	}
-	cmd.Printf("loaded %d spec%s.%s\n", specs, plural(specs), verdict)
+	cmd.Printf("loaded %d spec%s.%s\n", specs, english.Plural(specs), verdict)
 }
 
 // reportIssues prints the issue list to the command's stdout. An empty
@@ -234,7 +235,7 @@ func reportIssues(cmd *cobra.Command, issues []validationIssue) {
 	if len(issues) == 0 {
 		return
 	}
-	cmd.Printf("%d issue%s found:\n", len(issues), plural(len(issues)))
+	cmd.Printf("%d issue%s found:\n", len(issues), english.Plural(len(issues)))
 	for _, i := range issues {
 		if i.Code != "" {
 			cmd.Printf("    %s %s: %s\n", i.Code, term.Printable(i.Path), term.PrintableLines(i.Message))

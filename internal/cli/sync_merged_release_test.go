@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -166,7 +167,7 @@ func TestSync_RemovingLastSpecDeletesMergedFileOnlyWhenSyncCreatedIt(t *testing.
 				t.Fatal(err)
 			}
 			runSyncOK(t)
-			if fileExists(settings) == tc.removed {
+			if projectfs.FileExists(settings) == tc.removed {
 				data, _ := os.ReadFile(settings)
 				t.Errorf("%s exists = %v, want %v:\n%s", settings, !tc.removed, !tc.removed, data)
 			}
@@ -262,7 +263,7 @@ func TestSync_RemovingSpecsOneAtATimeReleasesEveryKeySyncSet(t *testing.T) {
 				runSyncOK(t)
 			}
 			if tc.seed == "" {
-				if fileExists(settings) {
+				if projectfs.FileExists(settings) {
 					data, _ := os.ReadFile(settings)
 					t.Errorf("%s survived with nothing of the user's in it:\n%s", settings, data)
 				}

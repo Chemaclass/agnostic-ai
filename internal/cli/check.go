@@ -17,6 +17,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -687,7 +688,7 @@ func reportTrackedIgnored(cmd *cobra.Command, reports []driftReport) {
 	}
 	cmd.Println()
 	cmd.Println("Tracked despite ignored:")
-	cmd.Printf("  ! %d file%s committed before they moved into the managed .gitignore block:\n", len(paths), plural(len(paths)))
+	cmd.Printf("  ! %d file%s committed before they moved into the managed .gitignore block:\n", len(paths), english.Plural(len(paths)))
 	cmd.Printf("      git rm --cached %s\n", strings.Join(paths, " "))
 	cmd.Println("    Or run: agnostic-ai sync --untrack")
 }
@@ -742,49 +743,49 @@ func printDriftCapped(reports []driftReport, limit int, outputs ...runOutput) bo
 		if r.against != "" {
 			where, step := againstPlace(r.against)
 			if n := len(r.Missing) + len(r.Stale); n > 0 {
-				out.Summaryf("    %d file%s %s do not match the specs there (%s):\n", n, plural(n), where, step)
+				out.Summaryf("    %d file%s %s do not match the specs there (%s):\n", n, english.Plural(n), where, step)
 				list(r, append(append([]adapters.CapturedFile(nil), r.Missing...), r.Stale...))
 			}
 		} else if len(r.Missing) > 0 {
-			out.Summaryf("    %d file%s missing (run `agnostic-ai sync` to create):\n", len(r.Missing), plural(len(r.Missing)))
+			out.Summaryf("    %d file%s missing (run `agnostic-ai sync` to create):\n", len(r.Missing), english.Plural(len(r.Missing)))
 			list(r, r.Missing)
 		}
 		if len(r.Stale) > 0 && r.against == "" {
-			out.Summaryf("    %d file%s out of date (run `agnostic-ai sync` to update):\n", len(r.Stale), plural(len(r.Stale)))
+			out.Summaryf("    %d file%s out of date (run `agnostic-ai sync` to update):\n", len(r.Stale), english.Plural(len(r.Stale)))
 			list(r, r.Stale)
 		}
 		plain, merged := splitMerged(r.Edited)
 		if len(plain) > 0 {
-			out.Summaryf("    %d file%s edited locally since last sync (sync saves each as <path>.bak, then writes the spec version; move the edits into .agnostic-ai/):\n", len(plain), plural(len(plain)))
+			out.Summaryf("    %d file%s edited locally since last sync (sync saves each as <path>.bak, then writes the spec version; move the edits into .agnostic-ai/):\n", len(plain), english.Plural(len(plain)))
 			for _, f := range plain {
 				out.Summaryf("      - %s\n", r.label(f.Path))
 			}
 		}
 		if len(merged) > 0 {
-			out.Summaryf("    %d merged file%s edited since last sync (sync keeps the keys it did not write and resets the ones it writes, with no .bak; move those edits into .agnostic-ai/):\n", len(merged), plural(len(merged)))
+			out.Summaryf("    %d merged file%s edited since last sync (sync keeps the keys it did not write and resets the ones it writes, with no .bak; move those edits into .agnostic-ai/):\n", len(merged), english.Plural(len(merged)))
 			for _, f := range merged {
 				out.Summaryf("      - %s\n", r.label(f.Path))
 			}
 		}
 		if len(r.Orphaned) > 0 && r.Unledgered {
-			out.Summaryf("    %d file%s that may be generated, with no ledger to prove sync wrote them (delete them by hand if stale, or list them under sync.unmanaged):\n", len(r.Orphaned), plural(len(r.Orphaned)))
+			out.Summaryf("    %d file%s that may be generated, with no ledger to prove sync wrote them (delete them by hand if stale, or list them under sync.unmanaged):\n", len(r.Orphaned), english.Plural(len(r.Orphaned)))
 			for _, p := range r.Orphaned {
 				out.Summaryf("      - %s\n", r.label(p))
 			}
 		} else if len(r.Orphaned) > 0 {
-			out.Summaryf("    %d orphaned file%s no longer generated whose ownership could not be proven (run `agnostic-ai doctor --fix` to choose removal, or list them under sync.unmanaged):\n", len(r.Orphaned), plural(len(r.Orphaned)))
+			out.Summaryf("    %d orphaned file%s no longer generated whose ownership could not be proven (run `agnostic-ai doctor --fix` to choose removal, or list them under sync.unmanaged):\n", len(r.Orphaned), english.Plural(len(r.Orphaned)))
 			for _, p := range r.Orphaned {
 				out.Summaryf("      - %s\n", r.label(p))
 			}
 		}
 		if len(r.Leftover) > 0 {
-			out.Summaryf("    %d file%s no longer generated and still loaded (run `agnostic-ai %s` to remove):\n", len(r.Leftover), plural(len(r.Leftover)), r.leftoverFix())
+			out.Summaryf("    %d file%s no longer generated and still loaded (run `agnostic-ai %s` to remove):\n", len(r.Leftover), english.Plural(len(r.Leftover)), r.leftoverFix())
 			for _, p := range r.Leftover {
 				out.Summaryf("      - %s\n", r.label(p))
 			}
 		}
 		if len(r.Unmanaged) > 0 {
-			out.Summaryf("    %d hand-written file%s tracked in a generated folder, read by one tool only (adopt into .agnostic-ai/, then untrack):\n", len(r.Unmanaged), plural(len(r.Unmanaged)))
+			out.Summaryf("    %d hand-written file%s tracked in a generated folder, read by one tool only (adopt into .agnostic-ai/, then untrack):\n", len(r.Unmanaged), english.Plural(len(r.Unmanaged)))
 			for _, f := range r.Unmanaged {
 				out.Summaryf("      - %s  (agnostic-ai import %s)\n", r.label(f.Path), f.Target)
 			}

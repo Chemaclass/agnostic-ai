@@ -20,6 +20,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/overview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // The marker distinguishes a server-created scaffold from a user-created one
@@ -492,7 +493,7 @@ func editableEffortLevels(targets []string) []string {
 // setScalarField changes a top-level scalar through byte splices. Unsupported
 // YAML shapes are refused rather than round-tripped through an encoder.
 func setScalarField(data []byte, key string, value any) ([]byte, error) {
-	mapping, err := yamlDocument(data)
+	mapping, err := textedit.YAMLDocument(data)
 	if err != nil {
 		return nil, err
 	}
@@ -520,7 +521,7 @@ func setScalarField(data []byte, key string, value any) ([]byte, error) {
 		if value == nil {
 			return nil, errFieldNotInFile
 		}
-		out, err = editYAMLPair(data, mapping, key, value)
+		out, err = textedit.EditYAMLPair(data, mapping, key, value)
 		if err != nil {
 			return nil, err
 		}
@@ -528,7 +529,7 @@ func setScalarField(data []byte, key string, value any) ([]byte, error) {
 		if node.Kind != yaml.ScalarNode || node.Anchor != "" || node.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0 {
 			return nil, errors.New("multi-line, anchored, or non-scalar settings are not safely editable")
 		}
-		start, end, e := yamlScalarSpan(data, node)
+		start, end, e := textedit.YAMLScalarSpan(data, node)
 		if e != nil {
 			return nil, fmt.Errorf("field is not safely editable: %w", e)
 		}
@@ -547,14 +548,14 @@ func setScalarField(data []byte, key string, value any) ([]byte, error) {
 			if bytes.Contains(data[lineStart:start], []byte("#")) {
 				return nil, errors.New("field line is not safely clearable")
 			}
-			out = spliceEditYAML(data, lineStart, lineEnd, "")
+			out = textedit.SpliceEditYAML(data, lineStart, lineEnd, "")
 		} else {
 			var raw []byte
 			raw, err = yaml.Marshal(value)
 			if err != nil {
 				return nil, err
 			}
-			out = spliceEditYAML(data, start, end, strings.TrimSpace(string(raw)))
+			out = textedit.SpliceEditYAML(data, start, end, strings.TrimSpace(string(raw)))
 		}
 	}
 	expected := map[string]any{}

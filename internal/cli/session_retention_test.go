@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 )
 
 func TestSessionRetention_UserWritesAndRestoresOwnedKeys(t *testing.T) {
@@ -52,7 +54,7 @@ func TestSessionRetention_UserWritesAndRestoresOwnedKeys(t *testing.T) {
 				if target != "claude" && target != "codebuddy" {
 					key, want = "general.sessionRetention.maxAge", "3650d"
 				}
-				if got, present := settingsLookup(values, key, "json"); !present || !sameSetting(got, want) {
+				if got, present := settingsLookup(values, key, "json"); !present || !jsonvalue.SameSetting(got, want) {
 					t.Errorf("native %s = %v, want %v", key, got, want)
 				}
 				if err := os.Remove(settings); err != nil {
@@ -244,7 +246,7 @@ func TestSessionRetention_RequiresANewOwnershipStateVersion(t *testing.T) {
 	path := filepath.Join(source, "state", "global.json")
 	writeFile(t, path, `{"version":6,"files":[],"settings":{"claude":{"cleanupPeriodDays":90}}}`)
 	state, err := loadUserState(path)
-	if err != nil || state.Version != userStateVersion || !sameSetting(state.Settings["claude"]["cleanupPeriodDays"], 90) {
+	if err != nil || state.Version != userStateVersion || !jsonvalue.SameSetting(state.Settings["claude"]["cleanupPeriodDays"], 90) {
 		t.Errorf("supported previous state did not migrate: %+v, %v", state, err)
 	}
 }
@@ -349,7 +351,7 @@ func TestSessionRetention_ClaudeExplicitOverlayCanCorrectNativeZero(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, present := settingsLookup(values, "cleanupPeriodDays", "json"); !present || !sameSetting(got, float64(7)) {
+	if got, present := settingsLookup(values, "cleanupPeriodDays", "json"); !present || !jsonvalue.SameSetting(got, float64(7)) {
 		t.Errorf("explicit native overlay lost: %v", got)
 	}
 }

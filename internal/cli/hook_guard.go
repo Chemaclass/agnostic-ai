@@ -14,6 +14,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/hookpaths"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // guardReport is a hook finding for the agent: main prints it to stderr
@@ -138,7 +139,7 @@ func guardAfterEdit(raw []byte, target, start string, requirements requirementOp
 // disk is there.
 func writtenPathsExist(changes []hookpaths.Change) bool {
 	for _, c := range changes {
-		if c.Written() && !fileExists(c.Path) {
+		if c.Written() && !projectfs.FileExists(c.Path) {
 			return false
 		}
 	}

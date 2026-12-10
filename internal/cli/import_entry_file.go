@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
@@ -45,7 +46,7 @@ func (im importer) skippedByImportAll(root, path string, dir bool) bool {
 			return false
 		}
 		kind = "folder"
-	} else if regularFileInsideWithAccess(root, path, im.files) {
+	} else if projectfs.RegularFileInsideWithAccess(root, path, im.files) {
 		return false
 	}
 	if _, err := os.Lstat(path); err == nil && !all.skipped[path] {
@@ -62,7 +63,7 @@ func dirInsideWithAccess(root, path string, files projectfs.Access) bool {
 	if err != nil {
 		return false
 	}
-	root, abs = asInProject(root, abs, files)
+	root, abs = projectfs.AsInProject(root, abs, files)
 	resolved, err := filepath.EvalSymlinks(abs)
 	if err != nil {
 		return false
@@ -70,7 +71,7 @@ func dirInsideWithAccess(root, path string, files projectfs.Access) bool {
 	if info, err := os.Stat(resolved); err != nil || !info.IsDir() {
 		return false
 	}
-	_, inside := resolvedInside(root, resolved)
+	_, inside := filealias.ResolvedInside(root, resolved)
 	return inside
 }
 

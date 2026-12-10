@@ -24,6 +24,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/shellquote"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
@@ -895,7 +896,7 @@ func lockedDependencyVersion(root string, p packEntry) (string, error) {
 	var accepted []discoveredHook
 	var acceptedServers map[string]string
 	dest := filepath.Join(root, packsDir, p.Name)
-	if dirExists(dest) {
+	if projectfs.DirExists(dest) {
 		installed, err := spec.LoadLayered([]spec.Layer{{
 			Name: layerNamePackPrefix + p.Name, Root: dest, Sources: defaultLayerSources(), RuleRoot: root, ReadRoot: dest,
 		}})

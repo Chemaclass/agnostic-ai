@@ -11,6 +11,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -113,7 +114,7 @@ func TestSync_DroppingAiderRemovesConfOnlyWhenSyncCreatedIt(t *testing.T) {
 			writeFile(t, "agnostic-ai.yaml", withoutAiderCfg)
 			runSyncOK(t)
 			if tc.want == nil {
-				if fileExists(aiderConf) {
+				if projectfs.FileExists(aiderConf) {
 					data, _ := os.ReadFile(aiderConf)
 					t.Errorf("%s stayed:\n%s", aiderConf, data)
 				}

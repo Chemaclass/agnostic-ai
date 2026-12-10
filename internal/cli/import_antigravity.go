@@ -13,6 +13,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -81,7 +82,7 @@ func antigravityImportDir(root string, cfg *config.Config) string {
 		return dir
 	}
 	for _, d := range antigravityRulesDirs {
-		if dirExists(filepath.Join(root, d)) {
+		if projectfs.DirExists(filepath.Join(root, d)) {
 			return d
 		}
 	}
@@ -99,7 +100,7 @@ func antigravityRulesDirFromCfg(cfg *config.Config) string {
 // `.agents/AGENTS.md` when neither exists yet.
 func antigravityImportMainFile(root string) string {
 	for _, f := range antigravityMainFiles {
-		if fileExists(filepath.Join(root, f)) {
+		if projectfs.FileExists(filepath.Join(root, f)) {
 			return f
 		}
 	}
@@ -267,7 +268,7 @@ func (im importer) importFromAntigravity(root string, src config.Sources, cfg *c
 	}
 	// Discovery only Stats each candidate rules dir; preflight actually
 	// reads every one of them, root included, before any is imported,
-	// so a directory that exists but cannot be read (dirExists passed,
+	// so a directory that exists but cannot be read (projectfs.DirExists passed,
 	// the real read fails) aborts before the root import can overwrite
 	// its destination out from under a scoped import that then fails
 	// (#1124 review).
@@ -304,7 +305,7 @@ func (im importer) importFromAntigravity(root string, src config.Sources, cfg *c
 	}
 	c.agents += nativeAgents
 	skillsDir := filepath.Join(root, ".agents", "skills")
-	if !dirExists(skillsDir) {
+	if !projectfs.DirExists(skillsDir) {
 		skillsDir = filepath.Join(root, ".agent", "skills")
 	}
 	nativeSkills, err := im.importSkillFolders(root, skillsDir, im.importSourcePath(root, src.Skills))

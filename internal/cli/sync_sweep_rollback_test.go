@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -43,7 +44,7 @@ func TestSync_FailedGitignoreWriteRestoresSweptOrphan(t *testing.T) {
 			if out, err := runCLI(t, args...); err != nil {
 				t.Fatalf("sync: %v\n%s", err, out)
 			}
-			if fileExists(orphan) {
+			if projectfs.FileExists(orphan) {
 				t.Error("next sync kept the restored orphan")
 			}
 		})

@@ -39,3 +39,14 @@ func TestPathBelow_RejectsAnotherWindowsVolume(t *testing.T) {
 		t.Errorf("path on another volume was accepted as %q", rel)
 	}
 }
+
+func TestLexicallyUnder_MatchesOnlyPathsStrictlyInsideTheFolder(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join("workspace", "skills")
+	if !LexicallyUnder(filepath.Join(dir, "a", "SKILL.md"), dir) {
+		t.Fatal("a file below the folder should be under it")
+	}
+	if LexicallyUnder(dir, dir) || LexicallyUnder(dir+"-other", dir) {
+		t.Fatal("the folder itself and a sibling sharing its prefix should not be under it")
+	}
+}

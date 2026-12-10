@@ -13,6 +13,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
@@ -274,14 +275,14 @@ func checkUserWrites(cmd *cobra.Command, writes []userWrite, removals []string, 
 		if err := printUserDriftGitHub(out, userDriftGroups{missing, stale, hand, handGone, leftover, conflicted, commented, report.blocks.conflicts}, source, fix); err != nil {
 			return err
 		}
-		return fmt.Errorf("user configuration drift: %d file%s", n, plural(n))
+		return fmt.Errorf("user configuration drift: %d file%s", n, english.Plural(n))
 	}
 	lines := []string{term.Cross(out) + " user configuration: drift"}
 	group := func(paths []string, why string, detail func(string) string) {
 		if len(paths) == 0 {
 			return
 		}
-		lines = append(lines, fmt.Sprintf("    %d file%s %s:", len(paths), plural(len(paths)), why))
+		lines = append(lines, fmt.Sprintf("    %d file%s %s:", len(paths), english.Plural(len(paths)), why))
 		for _, p := range paths {
 			line := "      - " + term.Printable(homeRelative(p))
 			if detail != nil {
@@ -317,7 +318,7 @@ func checkUserWrites(cmd *cobra.Command, writes []userWrite, removals []string, 
 			return fmt.Errorf("write user-level check: %w", err)
 		}
 	}
-	return fmt.Errorf("user configuration drift: %d file%s", n, plural(n))
+	return fmt.Errorf("user configuration drift: %d file%s", n, english.Plural(n))
 }
 
 // printUserDriftGitHub prints one GitHub Actions error annotation per

@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -65,7 +66,7 @@ func codebuddyInlineMCPField(value any, path string) string {
 			}
 		}
 	case map[string]any:
-		probe, _ := jsonRoundTrip(value).(map[string]any)
+		probe, _ := jsonvalue.JSONRoundTrip(value).(map[string]any)
 		if refs := referenceMCPLiterals(probe); len(refs) > 0 {
 			ref := refs[0]
 			field := path + "." + ref.server + "." + ref.field

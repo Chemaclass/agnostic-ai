@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -154,7 +155,7 @@ func mergeUserPersonalInner(path, format string, base []byte, want []userSetting
 	if enabled, present := settingsLookup(values, "general.sessionRetention.enabled", format); retention != "" && target != "claude" && target != "codebuddy" && present && enabled == false {
 		want = slices.DeleteFunc(slices.Clone(want), func(setting userSetting) bool { return setting.field == sessionRetentionField })
 		if portable {
-			if have, present := settingsLookup(values, retention, format); present && sameSetting(have, previous[retention]) && !slices.ContainsFunc(want, func(setting userSetting) bool { return setting.key == retention }) {
+			if have, present := settingsLookup(values, retention, format); present && jsonvalue.SameSetting(have, previous[retention]) && !slices.ContainsFunc(want, func(setting userSetting) bool { return setting.key == retention }) {
 				want = append(want, userSetting{target: target, key: retention, field: sessionRetentionField, value: have})
 			}
 			adapters.NoteSettingsFieldNoOp(target, sessionRetentionField, 1, "automatic session cleanup is disabled; its age limit stays unchanged", collectors...)
@@ -188,7 +189,7 @@ func mergeUserPersonalInner(path, format string, base []byte, want []userSetting
 			}
 			maps.Copy(parents.keep, original.EmptyParents)
 		}
-		if have, present := settingsLookup(values, key, format); present && sameSetting(have, previous[key]) && original.Present {
+		if have, present := settingsLookup(values, key, format); present && jsonvalue.SameSetting(have, previous[key]) && original.Present {
 			if len(original.TOMLTables) > 0 {
 				if original.Raw != "{}" {
 					data, err = restoreTOMLTables(data, key, original.TOMLTables)

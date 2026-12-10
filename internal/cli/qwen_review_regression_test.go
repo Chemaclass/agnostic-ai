@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -161,7 +162,7 @@ func TestQwen_UserNativeMCPExclusionsPreserveUserSettings(t *testing.T) {
 		if err := json.Unmarshal([]byte(readFile(t, filepath.Join(source, "state/global.json"))), &state); err != nil {
 			t.Fatal(err)
 		}
-		if !sameSetting(state.Settings["qwen"]["mcp.excluded"], []string{name}) {
+		if !jsonvalue.SameSetting(state.Settings["qwen"]["mcp.excluded"], []string{name}) {
 			t.Errorf("unrelated exclusion claimed: %#v", state.Settings["qwen"])
 		}
 		before := readFile(t, settings)

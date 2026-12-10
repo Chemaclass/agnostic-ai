@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -39,7 +40,7 @@ func TestSync_FailedIgnoreWriteRestoresGitignoreOfSweptOrphan(t *testing.T) {
 			}
 			const orphan = ".agents/skills/gone/SKILL.md"
 			before := readFile(t, ".gitignore")
-			if !fileExists(orphan) || !strings.Contains(before, "/.agents/skills/\n") {
+			if !projectfs.FileExists(orphan) || !strings.Contains(before, "/.agents/skills/\n") {
 				t.Fatalf("first sync did not write and ignore %s:\n%s", orphan, before)
 			}
 			if err := os.RemoveAll(".agnostic-ai/skills"); err != nil {
@@ -48,7 +49,7 @@ func TestSync_FailedIgnoreWriteRestoresGitignoreOfSweptOrphan(t *testing.T) {
 
 			ignoreRollbackFail(t, args)
 
-			if !fileExists(orphan) {
+			if !projectfs.FileExists(orphan) {
 				t.Fatalf("swept orphan %s not restored", orphan)
 			}
 			if got := readFile(t, ".gitignore"); got != before {
@@ -74,7 +75,7 @@ func TestSync_FailedIgnoreWriteKeepsOnlyRuntimeIgnores(t *testing.T) {
 	if strings.Contains(readFile(t, ".gitignore"), "/AGENTS.md\n") {
 		t.Error("failed sync left an ignore entry for its rolled-back output")
 	}
-	if fileExists("AGENTS.md") {
+	if projectfs.FileExists("AGENTS.md") {
 		t.Error("failed sync left its generated output")
 	}
 }
@@ -90,7 +91,7 @@ func TestSyncJSON_FailedWorktreeIncludeKeepsTheGitignoreItCreated(t *testing.T) 
 
 	ignoreRollbackFail(t, []string{"sync", "--json"})
 
-	if !fileExists("AGENTS.md") {
+	if !projectfs.FileExists("AGENTS.md") {
 		t.Fatal("sync --json did not keep AGENTS.md")
 	}
 	if !gitIgnored(t, dir, "AGENTS.md") {
@@ -118,7 +119,7 @@ func TestSyncJSON_FailedWorktreeIncludeKeepsNewAndRestoredPathsIgnored(t *testin
 	ignoreRollbackFail(t, []string{"sync", "--json"})
 
 	for _, path := range []string{".agents/skills/gone/SKILL.md", ".codex/agents/helper.toml"} {
-		if !fileExists(path) {
+		if !projectfs.FileExists(path) {
 			t.Errorf("%s is not on disk", path)
 			continue
 		}

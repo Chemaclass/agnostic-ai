@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -37,7 +38,7 @@ func reportUnmatchedGlobs(cmd *cobra.Command, root string) (int, error) {
 		return 0, nil
 	}
 	section.open()
-	cmd.Printf("  ! %d rule%s with no matching files in repo (rule will never load):\n", len(unmatched), plural(len(unmatched)))
+	cmd.Printf("  ! %d rule%s with no matching files in repo (rule will never load):\n", len(unmatched), english.Plural(len(unmatched)))
 	for _, u := range unmatched {
 		if u.Invalid != "" {
 			cmd.Printf("      %s (globs: %s; %s is not a pattern this check can read)\n", u.Rule, u.Globs, u.Invalid)

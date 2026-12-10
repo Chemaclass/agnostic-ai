@@ -13,6 +13,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -86,7 +87,7 @@ func windsurfImportDir(root string, cfg *config.Config) string {
 		return dir
 	}
 	for _, d := range windsurfRulesDirs {
-		if dirExists(filepath.Join(root, d)) {
+		if projectfs.DirExists(filepath.Join(root, d)) {
 			return d
 		}
 	}
@@ -242,7 +243,7 @@ func (im importer) importFromWindsurf(root string, src config.Sources, cfg *conf
 	}
 	// Discovery only Stats each candidate rules dir; preflight actually
 	// reads every one of them, root included, before any is imported,
-	// so a directory that exists but cannot be read (dirExists passed,
+	// so a directory that exists but cannot be read (projectfs.DirExists passed,
 	// the real read fails) aborts before the root import can overwrite
 	// its destination out from under a scoped import that then fails
 	// (#1124 review).

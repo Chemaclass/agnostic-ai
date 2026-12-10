@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -59,7 +60,7 @@ func lintProtectedPaths(scope checkScope) []lintFinding {
 			}
 			example := strings.Join(covered[:min(3, len(covered))], ", ")
 			findings = append(findings, lintFinding{Code: "LINT022", Severity: lintWarn, Path: group.Source,
-				Message: fmt.Sprintf("protected path %s covers %d file%s sync writes (%s); sync regenerates them from .agnostic-ai/, so protect the source spec instead", pattern, len(covered), plural(len(covered)), example)})
+				Message: fmt.Sprintf("protected path %s covers %d file%s sync writes (%s); sync regenerates them from .agnostic-ai/, so protect the source spec instead", pattern, len(covered), english.Plural(len(covered)), example)})
 		}
 	}
 	return findings
