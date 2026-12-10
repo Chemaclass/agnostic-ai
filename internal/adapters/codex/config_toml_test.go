@@ -1,6 +1,7 @@
 package codex
 
 import (
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -30,7 +31,7 @@ func TestEmit_MCP_StdioWritesConfigToml(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, ".codex/config.toml"))
@@ -62,7 +63,7 @@ func TestEmit_MCP_StdioWritesCwd(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, ".codex/config.toml"))
@@ -87,7 +88,7 @@ func TestEmit_MCP_StdioWritesEnvVars(t *testing.T) {
 			},
 		},
 	}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, ".codex/config.toml"))
@@ -112,7 +113,7 @@ func TestEmit_MCP_HTTPWritesURL(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, ".codex/config.toml"))
@@ -144,7 +145,7 @@ func TestEmit_MCP_HTTPWritesAuth(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, ".codex/config.toml"))
@@ -166,7 +167,7 @@ func TestEmit_MCP_HTTPWritesEnvHTTPHeaders(t *testing.T) {
 			"env_http_headers": map[string]any{"Authorization": "MCP_TOKEN"},
 		},
 	}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, ".codex/config.toml"))
@@ -193,7 +194,7 @@ func TestEmit_MCP_HTTPWritesHeadersHelper(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, ".codex/config.toml"))
@@ -220,7 +221,7 @@ func TestEmit_MCP_EnabledAndDisabledTools(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, ".codex/config.toml"))
@@ -256,7 +257,7 @@ func TestEmit_MCP_WritesRequiredAndTimeouts(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, ".codex/config.toml"))
@@ -294,7 +295,7 @@ func TestEmit_MCP_WritesEnvironmentID(t *testing.T) {
 			meta := map[string]any{"command": "npx"}
 			maps.Copy(meta, tc.meta)
 			entries := []spec.Entry{{Kind: spec.KindMCP, Name: "fs", Meta: meta}}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
 			got := readFile(t, filepath.Join(dir, ".codex/config.toml"))
@@ -344,7 +345,7 @@ func TestEmit_MCP_WritesStartupTimeoutMS(t *testing.T) {
 			Meta: map[string]any{"command": "npx", "startup_timeout_ms": 2500},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, ".codex/config.toml"))
@@ -361,7 +362,7 @@ func TestEmit_MCP_RequiredOmittedWhenFalse(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx", "required": false}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, ".codex/config.toml"))
@@ -395,7 +396,7 @@ func TestEmit_MCP_HTTPWritesOAuthSubtableAndScopes(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, ".codex/config.toml"))
@@ -436,7 +437,7 @@ func TestEmit_MCP_StdioOmitsOAuthFields(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, ".codex/config.toml"))
@@ -466,7 +467,7 @@ func TestEmit_MCP_PerToolTables(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, ".codex/config.toml"))
@@ -519,7 +520,7 @@ func TestEmit_MCP_PackageStyleServerNameQuoted(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, ".codex/config.toml"))
@@ -574,7 +575,7 @@ func TestEmit_Hook_GroupsByEvent(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, ".codex/hooks.json"))
@@ -612,7 +613,7 @@ func TestEmit_Hook_TargetScopingFiltersOtherTargets(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, ".codex/hooks.json"))
@@ -640,7 +641,7 @@ func TestEmit_Hook_CommandArrayExpandsToMultipleBlocks(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, ".codex/hooks.json"))
@@ -675,7 +676,7 @@ func TestEmit_Hook_RewritesSiblingHookPathToCodex(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, ".codex/hooks.json"))
@@ -698,7 +699,7 @@ func TestEmit_Hook_SkipsWhenNoEvent(t *testing.T) {
 			Meta: map[string]any{"command": "echo"},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".codex/config.toml")); !os.IsNotExist(err) {
@@ -721,7 +722,7 @@ func TestEmit_ConfigToml_FileOverride(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "x"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "vendor/codex.toml")); err != nil {
@@ -735,7 +736,7 @@ func TestEmit_ConfigToml_NoFileWhenNoMCPOrHooks(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Body: "x"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".codex/config.toml")); !os.IsNotExist(err) {
@@ -758,7 +759,7 @@ func TestEmit_ConfigToml_RemovesOrphanWhenNothingToRender(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Body: "x"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(orphan); !os.IsNotExist(err) {
@@ -781,7 +782,7 @@ func TestEmit_ConfigToml_PreservesHandAuthoredWhenNothingToRender(t *testing.T) 
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Body: "x"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(path)
@@ -817,7 +818,7 @@ func TestEmit_SweepsLegacyAgentsAndSkillsDirs(t *testing.T) {
 		{Kind: spec.KindAgent, Name: "current", Body: "x"},
 		{Kind: spec.KindSkill, Name: "fresh", Body: "y"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -846,7 +847,7 @@ func TestEmit_LegacyAgentSweepPreservesSharedAgentsRoot(t *testing.T) {
 	}
 
 	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "current", Body: "x"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -877,7 +878,7 @@ func TestEmit_SweepSkippedWhenUserOptsIntoLegacyDir(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindAgent, Name: "active", Body: "x"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -989,7 +990,7 @@ func TestEmit_MCP_EnvEscapesQuotesAndBackslashes(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, ".codex/config.toml"))
@@ -1012,7 +1013,7 @@ func TestEmit_CodexConfig_SandboxAndApprovalPolicy(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, ".codex/config.toml"))
@@ -1045,7 +1046,7 @@ func TestEmit_CodexConfig_ModelReasoningAndHistory(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, ".codex/config.toml"))
@@ -1085,7 +1086,7 @@ notifications = true
 			Meta: map[string]any{"command": "npx"},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, ".codex/config.toml"))
@@ -1122,7 +1123,7 @@ func TestEmit_CodexConfig_OverlayWinsOnDuplicate(t *testing.T) {
 		},
 	}
 	entries := []spec.Entry{{Kind: spec.KindSettings, Name: "defaults", Meta: map[string]any{"model": "from-settings"}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, ".codex/config.toml"))
@@ -1143,7 +1144,7 @@ func TestEmit_SettingsWritesCodexModel(t *testing.T) {
 		{Kind: spec.KindSettings, Name: "base", Meta: map[string]any{"model": "gpt-5.3-codex"}},
 		{Kind: spec.KindSettings, Name: "project", Meta: map[string]any{"model": "gpt-5.4-codex"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, ".codex/config.toml"))
@@ -1158,7 +1159,7 @@ func TestEmit_CodexConfigModelWinsOverSettings(t *testing.T) {
 	cfg := &config.Config{Outputs: map[string]config.Output{
 		"codex": {Config: &config.CodexConfig{Model: "codex-specific"}},
 	}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, ".codex/config.toml"))
@@ -1175,7 +1176,7 @@ func TestEmit_CodexConfig_NoFileWhenEmpty(t *testing.T) {
 			"codex": {Config: &config.CodexConfig{}},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".codex/config.toml")); !os.IsNotExist(err) {
@@ -1186,7 +1187,7 @@ func TestEmit_CodexConfig_NoFileWhenEmpty(t *testing.T) {
 func TestEmit_SettingsEffortWritesModelReasoningEffort(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	entries := []spec.Entry{{Kind: spec.KindSettings, Name: "defaults", Meta: map[string]any{"effort": map[string]any{"codex": "ultra", "default": "high"}}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := readFile(t, filepath.Join(dir, ".codex/config.toml")); !strings.Contains(got, `model_reasoning_effort = "ultra"`) {
@@ -1200,7 +1201,7 @@ func TestEmit_CodexConfigEffortWinsOverSettings(t *testing.T) {
 	cfg := &config.Config{Outputs: map[string]config.Output{
 		"codex": {Config: &config.CodexConfig{ModelReasoningEffort: "xhigh"}},
 	}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, ".codex/config.toml"))
@@ -1212,7 +1213,7 @@ func TestEmit_CodexConfigEffortWinsOverSettings(t *testing.T) {
 func TestEmit_SettingsModelMapPicksCodexEntry(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	entries := []spec.Entry{{Kind: spec.KindSettings, Name: "defaults", Meta: map[string]any{"model": map[string]any{"codex": "gpt-6-luna", "claude": "opus"}}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, ".codex/config.toml"))
@@ -1243,7 +1244,7 @@ func TestEmit_CodexConfig_OverlayTableKeepsPortableKeysTopLevel(t *testing.T) {
 		"model":  map[string]any{"codex": "gpt-6-sol"},
 		"effort": map[string]any{"codex": "high"},
 	}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, ".codex/config.toml"))
@@ -1279,7 +1280,7 @@ func TestEmit_MCP_WholeFloatTimeoutsKeepLegacyBytes(t *testing.T) {
 		Name: "fs",
 		Meta: map[string]any{"command": "npx", "startup_timeout_ms": 30000.0, "tool_timeout_sec": 7.0, "startup_timeout_sec": 2.5},
 	}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, ".codex/config.toml"))

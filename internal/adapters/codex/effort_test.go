@@ -1,6 +1,7 @@
 package codex
 
 import (
+	"io"
 	"strings"
 	"testing"
 
@@ -23,7 +24,7 @@ func TestEmit_AgentTOML_PortableEffortWritesModelReasoningEffort(t *testing.T) {
 		{Kind: spec.KindAgent, Name: "architect", Body: "Design it.",
 			Meta: map[string]any{"description": "Design work", "effort": "xhigh"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, dir+"/.codex/agents/architect.toml")

@@ -2,6 +2,7 @@ package codex
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -41,7 +42,7 @@ func TestEmit_HooksJSON_UnionsMatchersForSameEventCommand(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".codex/hooks.json"))
@@ -91,7 +92,7 @@ func TestEmit_HooksJSON_DropsIdenticalDuplicates(t *testing.T) {
 			"command": "echo dup",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{dup, dup}), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{dup, dup}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, _ := os.ReadFile(filepath.Join(dir, ".codex/hooks.json"))
@@ -117,7 +118,7 @@ func TestEmit_HooksJSON_PreservesTimeoutAndStatusMessage(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, _ := os.ReadFile(filepath.Join(dir, ".codex/hooks.json"))
@@ -144,7 +145,7 @@ func TestEmit_HooksJSON_HooksMoveOutOfConfigToml(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".codex/hooks.json")); err != nil {
@@ -171,7 +172,7 @@ func TestEmit_HooksJSON_PreservesMatcherTokenOrder(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, _ := os.ReadFile(filepath.Join(dir, ".codex/hooks.json"))
@@ -195,7 +196,7 @@ func TestEmit_HooksJSON_HonorsHooksFileOverride(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "vendor/codex.hooks.json")); err != nil {
@@ -218,7 +219,7 @@ func TestEmit_HookCommandWindowsPropagates(t *testing.T) {
 			"commandWindows": "check.ps1",
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, ".codex/hooks.json"))
@@ -243,7 +244,7 @@ func TestEmit_HookAdditionalContextLimitPropagates(t *testing.T) {
 			"additionalContextLimit": 2000,
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, ".codex/hooks.json"))
@@ -263,7 +264,7 @@ func TestEmit_HookAdditionalContextLimitZeroPropagates(t *testing.T) {
 		"command":                "lint.sh",
 		"additionalContextLimit": 0,
 	}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, ".codex/hooks.json"))
@@ -289,7 +290,7 @@ func TestEmit_HookAsyncPropagates(t *testing.T) {
 			"async":   true,
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, ".codex/hooks.json"))
@@ -325,7 +326,7 @@ func TestEmit_HooksJSON_MCPToolHook(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".codex/hooks.json"))
@@ -383,7 +384,7 @@ func TestEmit_HooksJSON_MCPToolAndCommandHooksCoexist(t *testing.T) {
 			"server": "scanner", "tool": "scan_patch",
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".codex/hooks.json"))
@@ -408,7 +409,7 @@ func TestEmit_HooksJSON_MCPToolMissingServerOrToolIsSkipped(t *testing.T) {
 			"event": "PostToolUse", "type": "mcp_tool", "tool": "scan_patch",
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".codex/hooks.json")); !os.IsNotExist(err) {
@@ -427,7 +428,7 @@ func TestEmit_HooksJSON_UnionsGroupedMatchersAsWholeExpressions(t *testing.T) {
 		}}
 	}
 	entries := []spec.Entry{hook("h1", first), hook("h2", second)}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".codex/hooks.json"))
@@ -483,7 +484,7 @@ func TestEmit_HooksJSON_UnionKeepsCommaListsExact(t *testing.T) {
 		}}
 	}
 	entries := []spec.Entry{hook("h1", "Bash,apply_patch"), hook("h2", "Edit")}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".codex/hooks.json"))
@@ -530,7 +531,7 @@ func emittedMatcher(t *testing.T, matchers ...string) string {
 			"event": "PreToolUse", "matcher": m, "command": "echo go",
 		}})
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".codex/hooks.json"))
@@ -628,7 +629,7 @@ func TestEmit_HooksJSON_SimilarJoinedMatchersStaySeparate(t *testing.T) {
 	for name, entries := range map[string][]spec.Entry{"A first": {a1, a2, b}, "B first": {b, a1, a2}} {
 		t.Run(name, func(t *testing.T) {
 			dir := testutil.TempCwd(t)
-			if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
 			raw, err := os.ReadFile(filepath.Join(dir, ".codex/hooks.json"))
@@ -705,7 +706,7 @@ func TestEmit_HooksJSON_SingleSpecMatcherUnchanged(t *testing.T) {
 func emitCodexHooks(t *testing.T, entries []spec.Entry) map[string][]map[string]any {
 	t.Helper()
 	dir := testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, ".codex", "hooks.json"))
@@ -782,7 +783,7 @@ func TestEmit_HooksJSON_FailClosedWritesOnFailureBlock(t *testing.T) {
 			"event": "PreToolUse", "matcher": "Edit", "command": "./log.sh",
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".codex/hooks.json"))
@@ -815,7 +816,7 @@ func TestEmit_HooksJSON_FailClosedKeepsGuardApartFromSameCommand(t *testing.T) {
 		{Kind: spec.KindHook, Name: "a", Meta: map[string]any{"event": "PreToolUse", "matcher": "Bash", "command": "./c.sh"}},
 		{Kind: spec.KindHook, Name: "b", Meta: map[string]any{"event": "PreToolUse", "matcher": "Bash", "command": "./c.sh", "failClosed": true}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, _ := os.ReadFile(".codex/hooks.json")
