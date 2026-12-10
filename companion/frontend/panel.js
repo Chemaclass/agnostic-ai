@@ -2,7 +2,7 @@ import { Events, System } from '/wails/runtime.js'
 import { mailboxPanel } from '/panel-mailbox.js'
 import { CallError, GivenUp, askApprovals, hidePanel, markConversation, openConversation, openDashboard, readClipboard, readInbox, renameConversation, readLateOpenNotice, dismissLateOpenNotice, sendClipboard, showPanel, peekPanel, readKeptShells, keepShell, forgetShells } from '/api.js'
 import { finishedKeepsOf, firstWaitingOf, keepOf, keptShellNoteOf, keptShellsOfRow, keptViewOf, needsReasonOf, shellCommandOf, shellLabelsOf, shellsLeadOf, stateIconOf, stuckShellsOf, missingToolsNoteOf } from '/model.js'
-import { CLOUD_PAGE_LABEL, GROUPS, NOTHING_TO_SEND, NOTICES, lateOpenNoticeOf, PLACES, SHARED_TITLE, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedToggleOf, ago, chipTextOf, cloudPageOf, confirmsCandidate, cpuPercentOf, cpuTooltipOf, cpuTotalTooltipOf, detailPartsOf, escapeTarget, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helpersToggleOf, keyOf, lateNoticeReplaces, subtreeToggleOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, rowTooltipOf, roleOfTone, runsOnOf, sendingTitleOf, startedFromOf, startsRename, startsShortcutHelp, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, listedHelpersOf, workingHelperCountOf } from '/model.js'
+import { CLOUD_PAGE_LABEL, GROUPS, NOTHING_TO_SEND, NOTICES, lateOpenNoticeOf, PLACES, SHARED_TITLE, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedToggleOf, ago, chipTextOf, cloudPageOf, confirmsCandidate, cpuPercentOf, cpuTooltipOf, cpuTotalTooltipOf, detailPartsOf, tokensOf, tokensTooltipOf, tokensTotalOf, tokensTotalTooltipOf, escapeTarget, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helpersToggleOf, keyOf, lateNoticeReplaces, subtreeToggleOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, rowTooltipOf, roleOfTone, runsOnOf, sendingTitleOf, startedFromOf, startsRename, startsShortcutHelp, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, listedHelpersOf, workingHelperCountOf } from '/model.js'
 import { handoffReceiverOf, handsOff, isDrag } from '/model.js'
 import { pinnedOf, workingTimeOf } from '/model.js'
 import { decideApproval } from '/api.js'
@@ -30,6 +30,7 @@ const noticeCopy = document.getElementById('notice-copy')
 const places = document.getElementById('places')
 const list = document.getElementById('list')
 const summary = document.getElementById('summary')
+const tokensTotal = document.getElementById('tokens-total')
 const toast = document.getElementById('toast')
 const toastText = document.getElementById('toast-text')
 const toastDismiss = document.getElementById('toast-dismiss')
@@ -326,8 +327,8 @@ function claimChip(conversation, text) {
 }
 
 /** `runsOn`, when known, follows the tool. Its model name is the first part to shorten in a narrow panel. */
-function appendDetails(meta, details, time, chip, cpu, cpuTitle, runsOn) {
-  if (!time && !chip && !cpu && !runsOn) {
+function appendDetails(meta, details, time, chip, cpu, cpuTitle, tokens, tokensTitle, runsOn) {
+  if (!time && !chip && !cpu && !tokens && !runsOn) {
     meta.append(details.join(' · '))
     return
   }
@@ -346,6 +347,12 @@ function appendDetails(meta, details, time, chip, cpu, cpuTitle, runsOn) {
     const usage = element('span', 'meta-cpu', ' · ' + cpu)
     usage.title = cpuTitle
     meta.append(usage)
+  }
+  if (tokens) {
+    const used = element('span', 'meta-tokens', ' · ' + tokens)
+    used.title = tokensTitle
+    used.append(element('span', 'unseen', '. ' + tokensTitle))
+    meta.append(used)
   }
   if (chip) meta.append(chip)
 }
@@ -409,7 +416,10 @@ function rowOf(conversation, order, folderNames, under, now, cores) {
     const claimed = claimChipOf(conversation)
     const time = workingTimeOf(conversation.activity, conversation.workingSince, now)
     const details = detailPartsOf(conversation, now, folderNames, { includeTime: !time })
-    appendDetails(meta, details, time, claimed && claimChip(conversation, claimed), cpuPercentOf(conversation, cores), cpuTooltipOf(conversation, cores), runsOnOf(conversation))
+    // The server counts tokens for the plain list only, never for a search.
+    const tokens = state.query === '' ? tokensOf(conversation) : undefined
+    appendDetails(meta, details, time, claimed && claimChip(conversation, claimed), cpuPercentOf(conversation, cores), cpuTooltipOf(conversation, cores),
+      tokens, tokensTooltipOf(conversation), runsOnOf(conversation))
     if (conversation.cloud) meta.dataset.tooltip = SHARED_TITLE
   }
   text.append(meta)
@@ -972,6 +982,13 @@ function drawSummary(view, searching = false) {
   summary.setAttribute('aria-live', search ? 'polite' : 'off')
   summary.title = !search && text ? cpuTotalTooltipOf(view) : ''
   if (summary.textContent !== text) summary.textContent = text
+  const total = search || !view ? '' : tokensTotalOf(view)
+  tokensTotal.hidden = !total
+  if (!total) return
+  const parts = tokensTotalTooltipOf(view)
+  if (tokensTotal.title === parts) return
+  tokensTotal.title = parts
+  tokensTotal.replaceChildren(total, element('span', 'unseen', '. ' + parts))
 }
 
 function draw({ force } = { force: false }) {

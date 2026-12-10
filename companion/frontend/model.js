@@ -1473,6 +1473,51 @@ export function cpuTotalTooltipOf(view) {
   return `All working sessions use ${ofCores(shownCoreTenths(view.cpuTotalPercent), view.cpuCores)}. Other programs are not counted.`
 }
 
+const COUNT_UNITS = ['', 'K', 'M', 'B']
+
+/** A count in a few characters, as the web client writes it: `980`, `12.3K`, `458K`, `12.4M`, `1.2B`. */
+export function compactCount(value) {
+  let unit = 0
+  let scaled = value
+  while (unit < COUNT_UNITS.length - 1 && Math.round(scaled) >= 1000) {
+    scaled /= 1000
+    unit++
+  }
+  if (unit === 0) return String(Math.round(scaled))
+  const shown = scaled < 99.95 ? scaled.toFixed(1).replace(/\.0$/, '') : String(Math.round(scaled))
+  return shown + COUNT_UNITS[unit]
+}
+
+/** A figure with a part that is not a whole count shows nothing, as in the web client. */
+function tokenSum(tokens) {
+  const parts = [tokens?.input, tokens?.cacheRead, tokens?.cacheWrite, tokens?.output]
+  return parts.every((part) => Number.isSafeInteger(part) && part >= 0) ? parts.reduce((sum, part) => sum + part, 0) : 0
+}
+
+function tokenParts({ input, cacheRead, cacheWrite, output }) {
+  const exact = (value) => value.toLocaleString('en-US')
+  return `${exact(input)} new input, ${exact(cacheRead)} read from cache, ${exact(cacheWrite)} written to cache, ${exact(output)} output`
+}
+
+export function tokensOf({ tokensToday }) {
+  const sum = tokenSum(tokensToday)
+  return sum > 0 ? `${compactCount(sum)} tokens` : undefined
+}
+
+export function tokensTooltipOf({ tokensToday }) {
+  return tokenSum(tokensToday) > 0 ? `Tokens since midnight: ${tokenParts(tokensToday)}.` : undefined
+}
+
+export function tokensTotalOf(view) {
+  const sum = tokenSum(view?.tokensTodayTotal)
+  return sum > 0 ? `${compactCount(sum)} tokens today` : ''
+}
+
+export function tokensTotalTooltipOf(view) {
+  const total = view?.tokensTodayTotal
+  return tokenSum(total) > 0 ? `All Claude Code and Codex sessions since midnight: ${tokenParts(total)}. Other tools record no tokens.` : ''
+}
+
 /** The row after or before `key` among `keys`; the first row when `key` is not listed. step is 1 or -1. */
 export function neighbour(keys, key, step) {
   if (keys.length === 0) return undefined

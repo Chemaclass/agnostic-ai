@@ -10,6 +10,8 @@ import { currentShellOf, shellCommandOf, shellWarningOf, stopSessionConfirmOf, s
 
 import { listStepOf } from '../frontend/model.js'
 
+import { compactCount, tokensOf, tokensTooltipOf, tokensTotalOf, tokensTotalTooltipOf } from '../frontend/model.js'
+
 const row = (id, state, extra = {}) => ({
   tool: 'claude',
   id,
@@ -493,6 +495,40 @@ test('the Companion footer shows the working sessions\' CPU when search and file
   assert.equal(summaryOf({ ...view, mailboxClaims: { paths: 1 } }, ''), '')
   assert.equal(summaryOf({ ...view, mailboxClaims: { paths: 0, conflicts: 1 } }, ''), '')
   assert.equal(summaryOf({ ...view, matches: 0 }, 'missing'), 'No conversation matches')
+})
+
+// The same strings as the web client's tests in ui/src/model/conversations.test.ts, so both clients read alike.
+test('a count shows in a few characters', () => {
+  assert.equal(compactCount(980), '980')
+  assert.equal(compactCount(1000), '1K')
+  assert.equal(compactCount(12_345), '12.3K')
+  assert.equal(compactCount(458_100), '458K')
+  assert.equal(compactCount(999_940), '1M')
+  assert.equal(compactCount(12_400_000), '12.4M')
+  assert.equal(compactCount(1_234_567_890), '1.2B')
+})
+
+test('a chat shows the tokens it used today, with the four parts on hover', () => {
+  const tokensToday = { input: 5000, cacheRead: 11_200_000, cacheWrite: 1_100_000, output: 95_000 }
+  assert.equal(tokensOf(row('a', 'working', { tokensToday })), '12.4M tokens')
+  assert.equal(tokensTooltipOf(row('a', 'working', { tokensToday })), 'Tokens since midnight: 5,000 new input, 11,200,000 read from cache, 1,100,000 written to cache, 95,000 output.')
+  assert.equal(tokensOf(row('a', 'working')), undefined)
+  assert.equal(tokensTooltipOf(row('a', 'working')), undefined)
+  const none = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 }
+  assert.equal(tokensOf(row('a', 'working', { tokensToday: none })), undefined)
+  assert.equal(tokensTooltipOf(row('a', 'working', { tokensToday: none })), undefined)
+  assert.equal(tokensOf(row('a', 'working', { tokensToday: { ...tokensToday, output: '95000' } })), undefined)
+  assert.equal(tokensOf(row('a', 'working', { tokensToday: { ...tokensToday, input: -1 } })), undefined)
+})
+
+test('the total tokens of today name every Claude Code and Codex session', () => {
+  const tokensTodayTotal = { input: 5000, cacheRead: 11_200_000, cacheWrite: 1_100_000, output: 95_000 }
+  assert.equal(tokensTotalOf({ tokensTodayTotal }), '12.4M tokens today')
+  assert.equal(tokensTotalTooltipOf({ tokensTodayTotal }), 'All Claude Code and Codex sessions since midnight: 5,000 new input, 11,200,000 read from cache, 1,100,000 written to cache, 95,000 output. Other tools record no tokens.')
+  assert.equal(tokensTotalOf({}), '')
+  assert.equal(tokensTotalOf(undefined), '')
+  assert.equal(tokensTotalTooltipOf(undefined), '')
+  assert.equal(tokensTotalOf({ tokensTodayTotal: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 } }), '')
 })
 
 test('a chat shows its age when waiting, idle or missing a valid turn start', () => {

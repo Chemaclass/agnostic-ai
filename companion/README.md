@@ -95,6 +95,8 @@ The steps are `downloading`, `verifying`, `upgrading` and `restarting`. The log 
   start time is known. Otherwise the row shows how recently it was updated.
 - Working chats with a known local process show their CPU use, including
   their child processes. The footer's load is a share of all processor cores.
+- Claude Code and Codex rows show the tokens they used today, with the four
+  parts on hover. A line above the footer shows today's total.
 - Under its title, a row shows the agent's latest reply in one line: the
   question it asks you, or the start of its last message. Local Claude Code,
   Codex and Cursor chats show it. Cloud sessions do not yet.
