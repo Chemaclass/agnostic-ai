@@ -2,9 +2,7 @@ package textedit
 
 import "strings"
 
-// SplitLines splits body on '\n' without consuming the trailing newline.
-// A body ending in '\n' yields an empty final entry which the join step
-// converts back into a trailing newline, preserving line counts.
+// SplitLines trims trailing newlines before splitting the text into lines.
 func SplitLines(s string) []string {
 	return strings.Split(strings.TrimRight(s, "\n"), "\n")
 }

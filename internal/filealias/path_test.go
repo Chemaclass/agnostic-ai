@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -66,12 +67,13 @@ func TestResolveSymlinks_ResolvesTheNearestExistingParent(t *testing.T) {
 	if err := os.Symlink(real, link); err != nil {
 		t.Skipf("no symlinks here: %v", err)
 	}
+	uncleanPath := strings.Join([]string{link, "missing", "..", "other"}, string(filepath.Separator))
 	cases := map[string]string{
 		link:                           real,
 		filepath.Join(link, "missing"): filepath.Join(real, "missing"),
 		filepath.Join(link, "missing", "deeper", "x"): filepath.Join(real, "missing", "deeper", "x"),
-		filepath.Join(link, "missing", "..", "other"): filepath.Join(real, "other"),
-		filepath.Join(root, "absent", "x"):            filepath.Join(root, "absent", "x"),
+		uncleanPath:                        filepath.Join(real, "other"),
+		filepath.Join(root, "absent", "x"): filepath.Join(root, "absent", "x"),
 	}
 	for in, want := range cases {
 		if got := ResolveSymlinks(in); got != want {
