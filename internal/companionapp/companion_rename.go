@@ -182,16 +182,20 @@ func migrateRenamedCompanion(ctx context.Context, out io.Writer, tools companion
 			return restore(UpdateError("updated-app-restored", err))
 		}
 	}
+	reportRenamedCompanionInstall(out, target, login.enabled || removedLoginFrom != "", ran)
+	return false, recordCompanionInstall(dir, build.revision)
+}
+
+func reportRenamedCompanionInstall(out io.Writer, target string, startsAtLogin, restarted bool) {
 	_, _ = fmt.Fprintf(out, "✓ Installed %s\n", target)
-	if login.enabled || removedLoginFrom != "" {
+	if startsAtLogin {
 		_, _ = fmt.Fprintln(out, "✓ Start at login stays on")
 	}
-	if ran {
+	if restarted {
 		_, _ = fmt.Fprintln(out, "✓ Started it again")
 	} else {
 		_, _ = fmt.Fprintln(out, "Start it with: agnostic-ai companion")
 	}
-	return false, recordCompanionInstall(dir, build.revision)
 }
 
 func firstCompanionProgramIn(bundle string) string {
