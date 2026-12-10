@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -10,7 +11,7 @@ import (
 
 func TestSession_RefusesToWriteAColonNameOnWindowsButRemovesAnOwnedOne(t *testing.T) {
 	testutilChdir(t, t.TempDir())
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.SetProjectRoot(".")
 	path := filepath.Join(".claude", "commands", "git:commit.md")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -28,7 +29,7 @@ func TestSession_RefusesToWriteAColonNameOnWindowsButRemovesAnOwnedOne(t *testin
 		}
 	}
 
-	capture := NewSession()
+	capture := NewSession(NewNotes(io.Discard))
 	capture.StartCapture()
 	if err := capture.WriteFile(path, "y\n", false); (err != nil) != (runtime.GOOS == "windows") {
 		t.Errorf("captured WriteFile(%s) = %v, want the colon refusal on Windows only", path, err)

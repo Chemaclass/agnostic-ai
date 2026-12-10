@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"sync"
@@ -26,7 +27,7 @@ func TestRemoveGeneratedTreeExt_DoesNotRaceAConcurrentWriter(t *testing.T) {
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		sweeper := NewSession()
+		sweeper := NewSession(NewNotes(io.Discard))
 		for !done.Load() {
 			if err := sweeper.RemoveGeneratedTreeExt(shared, ".toml", false); err != nil {
 				errs <- err
@@ -39,7 +40,7 @@ func TestRemoveGeneratedTreeExt_DoesNotRaceAConcurrentWriter(t *testing.T) {
 		for range rounds {
 			// A fresh session each round, as each sync is, so the write
 			// is a create into a directory that may have to be made.
-			if err := NewSession().WriteFile(path, "x\n", false); err != nil {
+			if err := NewSession(NewNotes(io.Discard)).WriteFile(path, "x\n", false); err != nil {
 				errs <- err
 			}
 			_ = os.Remove(path)

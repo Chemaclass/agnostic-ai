@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -19,7 +20,7 @@ func TestClearStaleStreamHost_RemovesTheEmptyHostOfARecordedColonOutput(t *testi
 	if err := os.WriteFile(host, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.BackUpEditsSince(map[string]string{".gemini/commands/vc:save.toml": "sum"})
 	if err := sess.ClearStaleStreamHost(host, false); err != nil {
 		t.Fatalf("clear: %v", err)
@@ -48,7 +49,7 @@ func TestClearStaleStreamHost_NamesAFileItCannotProveIsAHost(t *testing.T) {
 			if err := os.WriteFile(host, []byte(tc.body), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			sess := NewSession()
+			sess := NewSession(NewNotes(io.Discard))
 			if tc.ledger != nil {
 				sess.BackUpEditsSince(tc.ledger)
 			}
@@ -79,7 +80,7 @@ func TestClearStaleStreamHost_KeepsTheHostOfAnEditedColonOutput(t *testing.T) {
 	if err := os.WriteFile(colon, []byte("edited\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.BackUpEditsSince(map[string]string{colon: ContentSum("written\n")})
 	err := sess.ClearStaleStreamHost(host, false)
 	if err == nil || !strings.Contains(err.Error(), colon) || !strings.Contains(err.Error(), "edited") {
@@ -105,7 +106,7 @@ func TestClearStaleStreamHost_FollowsALinkToAFolder(t *testing.T) {
 	if err := os.Symlink(filepath.Join("..", "..", "shared"), link); err != nil {
 		t.Fatal(err)
 	}
-	if err := NewSession().ClearStaleStreamHost(link, false); err != nil {
+	if err := NewSession(NewNotes(io.Discard)).ClearStaleStreamHost(link, false); err != nil {
 		t.Errorf("clear: %v", err)
 	}
 }
@@ -119,7 +120,7 @@ func TestClearStaleStreamHost_CaptureLeavesTheDiskAlone(t *testing.T) {
 	if err := os.WriteFile(host, []byte("mine\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.StartCapture()
 	if err := sess.ClearStaleStreamHost(host, false); err != nil {
 		t.Errorf("clear under capture: %v", err)
@@ -135,10 +136,10 @@ func TestClearStaleStreamHost_LeavesAFolderAlone(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := NewSession().ClearStaleStreamHost(dir, false); err != nil {
+	if err := NewSession(NewNotes(io.Discard)).ClearStaleStreamHost(dir, false); err != nil {
 		t.Errorf("clear: %v", err)
 	}
-	if err := NewSession().ClearStaleStreamHost(filepath.Join(dir, "missing"), false); err != nil {
+	if err := NewSession(NewNotes(io.Discard)).ClearStaleStreamHost(filepath.Join(dir, "missing"), false); err != nil {
 		t.Errorf("clear missing: %v", err)
 	}
 }

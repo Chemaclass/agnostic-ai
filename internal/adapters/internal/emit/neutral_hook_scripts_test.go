@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -90,7 +91,7 @@ func TestMaterializeNeutralHookScripts_BuiltinScriptsAreExecutable(t *testing.T)
 		t.Fatal(err)
 	}
 	hook := spec.Entry{Layer: "builtin", Path: filepath.Join(root, "hooks", "memory.yaml"), Meta: map[string]any{"event": "SessionStart", "command": ".agnostic-ai/scripts/memory-start.sh"}}
-	if err := NewSession().MaterializeNeutralHookScripts([]spec.Entry{hook}, "augment", ".augment/hooks", false); err != nil {
+	if err := NewSession(NewNotes(io.Discard)).MaterializeNeutralHookScripts([]spec.Entry{hook}, "augment", ".augment/hooks", false); err != nil {
 		t.Fatal(err)
 	}
 	output := filepath.Join(".augment", "hooks", "memory-start.sh")
@@ -149,7 +150,7 @@ func TestNeutralHookScripts_IgnoresUnusedNonCommandHandlerFields(t *testing.T) {
 			hook := spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{
 				"event": "PreToolUse", "type": handler, "command": ".agnostic-ai/scripts/missing.sh",
 			}}
-			if err := NewSession().MaterializeNeutralHookScripts([]spec.Entry{hook}, "claude", ".claude/hooks", false); err != nil {
+			if err := NewSession(NewNotes(io.Discard)).MaterializeNeutralHookScripts([]spec.Entry{hook}, "claude", ".claude/hooks", false); err != nil {
 				t.Errorf("unused command failed: %v", err)
 			}
 		})

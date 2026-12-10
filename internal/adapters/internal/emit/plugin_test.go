@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,11 +14,8 @@ func TestWritePluginManifests_KeepsUnownedAcrossModes(t *testing.T) {
 	for _, mode := range []string{"write", "dry-run", "capture"} {
 		t.Run(mode, func(t *testing.T) {
 			testutil.TempCwd(t)
-			ResetCoverageNotes()
-			oldWarner := Warner()
-			var notes strings.Builder
-			SetWarner(&notes)
-			t.Cleanup(func() { SetWarner(oldWarner); ResetCoverageNotes() })
+			var out strings.Builder
+			notes := NewNotes(&out)
 			root := ".agents/plugins/team"
 			path := filepath.Join(root, "plugin.json")
 			if err := os.MkdirAll(root, 0o755); err != nil {
@@ -27,7 +25,7 @@ func TestWritePluginManifests_KeepsUnownedAcrossModes(t *testing.T) {
 			if err := os.WriteFile(path, []byte(want), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			sess := NewSession()
+			sess := NewSession(notes)
 			sess.StartRecording()
 			if mode == "capture" {
 				sess.StartCapture()
@@ -50,9 +48,9 @@ func TestWritePluginManifests_KeepsUnownedAcrossModes(t *testing.T) {
 			if string(got) != want {
 				t.Errorf("unowned manifest changed: %s", got)
 			}
-			FlushCoverageNotes()
-			if !strings.Contains(notes.String(), "kept") || !strings.Contains(notes.String(), filepath.ToSlash(path)) {
-				t.Errorf("missing preservation note: %s", &notes)
+			notes.FlushCoverageNotes()
+			if !strings.Contains(out.String(), "kept") || !strings.Contains(out.String(), filepath.ToSlash(path)) {
+				t.Errorf("missing preservation note: %s", &out)
 			}
 		})
 	}
@@ -69,7 +67,7 @@ func TestWritePluginManifests_UpdatesOwnedManifest(t *testing.T) {
 	if err := os.WriteFile(path, []byte(old), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.SetPriorLedger(PriorLedgerFuncs{Sum: func(p string) string {
 		if p == path {
 			return ContentSum(old)

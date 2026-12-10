@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"io"
 	"strings"
 	"testing"
 
@@ -15,11 +16,11 @@ func claudeSyntaxSkill() spec.Entry {
 }
 
 func TestReportClaudeBodySyntax_NotesEachShapeWithItsFileLine(t *testing.T) {
-	buf := swapWarnerForNotes(t)
-	if err := ReportClaudeBodySyntax("codex", spec.KindSkill, []spec.Entry{claudeSyntaxSkill()}, OnUnsupportedWarn); err != nil {
+	notes, buf := newTestNotes()
+	if err := notes.ReportClaudeBodySyntax("codex", spec.KindSkill, []spec.Entry{claudeSyntaxSkill()}, OnUnsupportedWarn); err != nil {
 		t.Fatal(err)
 	}
-	FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	got := buf.String()
 	for _, want := range []string{
 		"note: `!`command`` on 1 skill has no effect on codex (the command does not run at skills/pr/SKILL.md:7; put the line in a ::target claude fence)",
@@ -32,26 +33,26 @@ func TestReportClaudeBodySyntax_NotesEachShapeWithItsFileLine(t *testing.T) {
 }
 
 func TestReportClaudeBodySyntax_ClaudeGetsNoNote(t *testing.T) {
-	buf := swapWarnerForNotes(t)
-	if err := ReportClaudeBodySyntax("claude", spec.KindSkill, []spec.Entry{claudeSyntaxSkill()}, OnUnsupportedWarn); err != nil {
+	notes, buf := newTestNotes()
+	if err := notes.ReportClaudeBodySyntax("claude", spec.KindSkill, []spec.Entry{claudeSyntaxSkill()}, OnUnsupportedWarn); err != nil {
 		t.Fatal(err)
 	}
-	FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if buf.Len() != 0 {
 		t.Errorf("claude expands its own syntax, got %q", buf)
 	}
 }
 
 func TestReportClaudeBodySyntax_CommandTargetsThatSubstituteArgumentsGetNoArgumentsNote(t *testing.T) {
-	buf := swapWarnerForNotes(t)
+	notes, buf := newTestNotes()
 	command := spec.Entry{Kind: spec.KindCommand, Name: "fix", Path: "commands/fix.md", BodyLine: 1,
 		Body: "Fix issue $ARGUMENTS, starting with $1.\n!`git status`\n"}
 	for _, target := range []string{"opencode", "codex", "factory"} {
-		if err := ReportClaudeBodySyntax(target, spec.KindCommand, []spec.Entry{command}, OnUnsupportedWarn); err != nil {
+		if err := notes.ReportClaudeBodySyntax(target, spec.KindCommand, []spec.Entry{command}, OnUnsupportedWarn); err != nil {
 			t.Fatal(err)
 		}
 	}
-	FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	got := buf.String()
 	if strings.Contains(got, "`$ARGUMENTS`") || strings.Contains(got, "opencode") {
 		t.Errorf("a target that substitutes the syntax got a note:\n%s", got)
@@ -67,31 +68,31 @@ func TestReportClaudeBodySyntax_CommandTargetsThatSubstituteArgumentsGetNoArgume
 }
 
 func TestReportClaudeBodySyntax_ErrorModeFailsNamingTheLine(t *testing.T) {
-	swapWarnerForNotes(t)
-	err := ReportClaudeBodySyntax("codex", spec.KindSkill, []spec.Entry{claudeSyntaxSkill()}, OnUnsupportedError)
+	notes := NewNotes(io.Discard)
+	err := notes.ReportClaudeBodySyntax("codex", spec.KindSkill, []spec.Entry{claudeSyntaxSkill()}, OnUnsupportedError)
 	if err == nil || !strings.Contains(err.Error(), "skills/pr/SKILL.md:7") || !strings.Contains(err.Error(), "codex") {
 		t.Fatalf("want an error naming the line and target, got %v", err)
 	}
 }
 
 func TestReportClaudeBodySyntax_SilentModeNotesNothing(t *testing.T) {
-	swapWarnerForNotes(t)
-	if err := ReportClaudeBodySyntax("codex", spec.KindSkill, []spec.Entry{claudeSyntaxSkill()}, OnUnsupportedSilent); err != nil {
+	notes := NewNotes(io.Discard)
+	if err := notes.ReportClaudeBodySyntax("codex", spec.KindSkill, []spec.Entry{claudeSyntaxSkill()}, OnUnsupportedSilent); err != nil {
 		t.Fatal(err)
 	}
-	if n := PendingCoverageNotesCount(); n != 0 {
+	if n := notes.PendingCoverageNotesCount(); n != 0 {
 		t.Errorf("silent mode buffered %d notes", n)
 	}
 }
 
 func TestReportClaudeBodySyntax_KiroCommandArguments(t *testing.T) {
-	buf := swapWarnerForNotes(t)
+	notes, buf := newTestNotes()
 	command := spec.Entry{Kind: spec.KindCommand, Name: "review", Path: "commands/review.md",
 		Body: "Review $ARGUMENTS, from ${1} to ${10}, using ${@}.\n"}
-	if err := ReportClaudeBodySyntax("kiro", spec.KindCommand, []spec.Entry{command}, OnUnsupportedError); err != nil {
+	if err := notes.ReportClaudeBodySyntax("kiro", spec.KindCommand, []spec.Entry{command}, OnUnsupportedError); err != nil {
 		t.Errorf("Kiro's native command arguments rejected: %v", err)
 	}
-	FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if buf.Len() != 0 {
 		t.Errorf("native Kiro command arguments got a note: %s", buf)
 	}
@@ -108,9 +109,9 @@ func TestReportClaudeBodySyntax_KiroKeepsUnsupportedSyntaxChecks(t *testing.T) {
 		{"skill-arguments", spec.KindSkill, "Review $ARGUMENTS.\n"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			swapWarnerForNotes(t)
+			notes := NewNotes(io.Discard)
 			entry := spec.Entry{Kind: tt.kind, Name: "review", Path: "review.md", Body: tt.body}
-			if err := ReportClaudeBodySyntax("kiro", tt.kind, []spec.Entry{entry}, OnUnsupportedError); err == nil {
+			if err := notes.ReportClaudeBodySyntax("kiro", tt.kind, []spec.Entry{entry}, OnUnsupportedError); err == nil {
 				t.Error("unsupported syntax accepted")
 			}
 		})
@@ -118,21 +119,21 @@ func TestReportClaudeBodySyntax_KiroKeepsUnsupportedSyntaxChecks(t *testing.T) {
 }
 
 func TestReportUnsupported_NotesClaudeSyntaxInSkillsAndCommands(t *testing.T) {
-	buf := swapWarnerForNotes(t)
+	notes, buf := newTestNotes()
 	command := spec.Entry{Kind: spec.KindCommand, Name: "fix", Path: "commands/fix.md", BodyLine: 1, Body: "Fix $ARGUMENTS.\n"}
 	caps := Capabilities{Target: "cursor", Supports: []spec.Kind{spec.KindSkill, spec.KindCommand}}
 	b := spec.Bundle{Skills: []spec.Entry{claudeSyntaxSkill()}, Commands: []spec.Entry{command}}
-	if err := ReportUnsupported(caps, b, OnUnsupportedWarn); err != nil {
+	if err := ReportUnsupported(caps, b, OnUnsupportedWarn, NewSession(notes)); err != nil {
 		t.Fatal(err)
 	}
-	FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	got := buf.String()
 	for _, want := range []string{"on 1 skill has no effect on cursor", "`$ARGUMENTS` on 1 command has no effect on cursor"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
 		}
 	}
-	if err := ReportUnsupported(caps, b, OnUnsupportedError); err == nil {
+	if err := ReportUnsupported(caps, b, OnUnsupportedError, NewSession(notes)); err == nil {
 		t.Error("on-unsupported: error must fail on Claude-only body syntax")
 	}
 }

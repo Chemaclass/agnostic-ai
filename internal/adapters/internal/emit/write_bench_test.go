@@ -2,6 +2,7 @@ package emit
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -55,7 +56,7 @@ func BenchmarkSyncWrites(b *testing.B) {
 							b.Fatal(err)
 						}
 					}
-					sess := NewSession()
+					sess := NewSession(NewNotes(io.Discard))
 					sess.StartTransaction()
 					sess.StartDetailedRecording()
 					b.StartTimer()

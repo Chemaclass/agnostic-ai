@@ -2,6 +2,7 @@ package emit
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"reflect"
 	"slices"
@@ -17,7 +18,7 @@ func TestMergeJSONFileNested_RecordsTheValuesSyncSet(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`{"model":{"temperature":0.2},"skills":{"urls":["u"]},"permissions":{"allow":["mine"]}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.StartDetailedRecording()
 	err := sess.MergeJSONFileNested(path, map[string]any{
 		"model":       map[string]any{"name": "new"},
@@ -62,7 +63,7 @@ func TestMergeJSONFileNested_ClaimsOnlyTheNamedObjectEntries(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`{"permission":{"bash":"ask","external_directory":{"mine/**":"allow"}}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.StartDetailedRecording()
 	err := sess.MergeJSONFileNested(path, map[string]any{
 		"permission": map[string]any{"external_directory": ClaimedJSONEntries(map[string]any{"mine/**": "allow", "ours/**": "allow"}, []string{"ours/**"})},
@@ -101,7 +102,7 @@ func TestMergeJSONFileNested_KeepsTheObjectOrderOnDisk(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := NewSession().MergeJSONFileNested(path, map[string]any{
+	if err := NewSession(NewNotes(io.Discard)).MergeJSONFileNested(path, map[string]any{
 		"permission": map[string]any{"external_directory": ordered},
 	}, []string{"permission"}, false); err != nil {
 		t.Fatal(err)
@@ -147,7 +148,7 @@ func TestMergeJSONFileNested_MovesAWholeClaimToTheChildren(t *testing.T) {
 			if err := os.WriteFile(path, []byte(tc.onDisk), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			sess := NewSession()
+			sess := NewSession(NewNotes(io.Discard))
 			sess.SetPriorLedger(PriorLedgerFuncs{Keys: func(string) []MergedKey {
 				return []MergedKey{{Path: []string{"permission"}, Sum: jsonValueSum(json.RawMessage(`{"read":"allow"}`))}}
 			}})
@@ -189,7 +190,7 @@ func TestReleaseMergedJSON_TakesOnlyTheRecordedItemOutOfAnEditedList(t *testing.
 		Sum:    jsonValueSum(json.RawMessage(`["Read(src/**)","Write(/s/**)"]`)),
 		Within: []string{ContentSum("Write(/s/**)")},
 	}}
-	result, edited, err := NewSession().ReleaseMergedJSON(path, keys, true, false, false)
+	result, edited, err := NewSession(NewNotes(io.Discard)).ReleaseMergedJSON(path, keys, true, false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +232,7 @@ func TestReleaseMergedJSON(t *testing.T) {
 			if err := os.WriteFile(path, []byte(tc.before), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			got, edited, err := NewSession().ReleaseMergedJSON(path, keys, tc.created, tc.force, false)
+			got, edited, err := NewSession(NewNotes(io.Discard)).ReleaseMergedJSON(path, keys, tc.created, tc.force, false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -295,7 +296,7 @@ func TestMergeJSONFileNested_MergesANestedObjectEntryByEntry(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`{"sandbox":{"mode":"per-command","filesystem":{"denyWrite":["/locks"]}}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.StartDetailedRecording()
 	err := sess.MergeJSONFileNested(path, map[string]any{
 		"sandbox": map[string]any{"filesystem": NestedJSONObject(map[string]any{
@@ -336,7 +337,7 @@ func TestMergeJSONFileNested_RemovingANestedEntryReleasesItAndEmptiedObjects(t *
 			if err := os.WriteFile(path, []byte(tc.onDisk), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			sess := NewSession()
+			sess := NewSession(NewNotes(io.Discard))
 			sess.SetPriorLedger(PriorLedgerFuncs{Keys: func(string) []MergedKey {
 				return []MergedKey{{Path: []string{"sandbox", "filesystem", "allowWrite"}, Items: []string{ContentSum(`"/store"`)}}}
 			}})
@@ -366,7 +367,7 @@ func TestMergeJSONFileNested_KeepsANonObjectValueOnTheNestedPath(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`{"sandbox":{"filesystem":"user value"}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.StartDetailedRecording()
 	err := sess.MergeJSONFileNested(path, map[string]any{
 		"sandbox": map[string]any{"filesystem": NestedJSONObject(map[string]any{"allowWrite": ClaimedJSONItems([]any{"/store"}, []string{ContentSum(`"/store"`)})})},

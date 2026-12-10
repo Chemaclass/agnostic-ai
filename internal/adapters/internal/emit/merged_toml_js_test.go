@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"io"
 	"syscall/js"
 	"testing"
 )
@@ -20,7 +21,7 @@ func TestMergeTOMLFileBrowserCapturesWithoutFilesystem(t *testing.T) {
 		unavailable.Release()
 	}()
 
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.StartCapture()
 	const path = ".grok/config.toml"
 	if err := sess.MergeTOMLFile(path, []TOMLValue{{Path: []string{"mcp_servers", "docs", "command"}, Value: "docs-server"}}, false); err != nil {

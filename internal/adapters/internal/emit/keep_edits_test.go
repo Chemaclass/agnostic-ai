@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -24,7 +25,7 @@ func TestKeepEdits_SkipsFileEditedSinceItsRecordedSum(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.KeepEditsSince(map[string]string{edited: ContentSum("synced\n"), unedited: ContentSum("synced\n")})
 	sess.StartDetailedRecording()
 	for _, p := range []string{edited, unedited, unrecorded} {
@@ -55,7 +56,7 @@ func TestKeepEdits_OffByDefault(t *testing.T) {
 	if err := os.WriteFile(path, []byte("hand edit\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	if err := sess.WriteFile(path, "new\n", false); err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +101,7 @@ func TestKeepEdits_RecordsEachKeptEditInOrder(t *testing.T) {
 			orphanSum := ContentSum("synced orphan\n")
 			backupSum := ContentSum("synced backup\n")
 
-			sess := NewSession()
+			sess := NewSession(NewNotes(io.Discard))
 			sess.KeepEditsSince(map[string]string{keptWrite: writeSum, keptRemoval: removalSum})
 			sess.BackUpEditsSince(map[string]string{blockedWrite: backupSum})
 			if detailing {

@@ -10,7 +10,6 @@ internal/adapters/internal/emit/capabilities.go	internal/adapters/internal/emit.
 internal/adapters/internal/emit/capabilities.go	internal/adapters/internal/emit.NoteDroppedAgentFields	nil Notes receiver in (*internal/adapters/internal/emit.Notes).NoteDroppedAgentFields	1
 internal/adapters/internal/emit/capabilities.go	internal/adapters/internal/emit.PendingCapabilityWarningsCount	nil Notes receiver in (*internal/adapters/internal/emit.Notes).PendingCapabilityWarningsCount	1
 internal/adapters/internal/emit/capabilities.go	internal/adapters/internal/emit.ResetCapabilityWarnings	nil Notes receiver in (*internal/adapters/internal/emit.Notes).ResetCapabilityWarnings	1
-internal/adapters/internal/emit/capabilities.go	internal/adapters/internal/emit.noteDroppedAgentFields	nil Notes receiver in (*internal/adapters/internal/emit.Notes).noteDroppedAgentFields	1
 internal/adapters/internal/emit/claude_body_syntax.go	internal/adapters/internal/emit.ReportClaudeBodySyntax	nil Notes receiver in (*internal/adapters/internal/emit.Notes).ReportClaudeBodySyntax	1
 internal/adapters/internal/emit/claude_body_syntax.go	internal/adapters/internal/emit.ReportUserSkillSyntax	nil Notes receiver in (*internal/adapters/internal/emit.Notes).ReportUserSkillSyntax	1
 internal/adapters/internal/emit/coverage_accept.go	internal/adapters/internal/emit.AcceptCoverageNotes	nil Notes receiver in (*internal/adapters/internal/emit.Notes).AcceptCoverageNotes	1
@@ -59,10 +58,8 @@ internal/adapters/internal/emit/meta.go	internal/adapters/internal/emit.ResolveM
 internal/adapters/internal/emit/meta.go	internal/adapters/internal/emit.ResolveMetaOrdered	nil Notes receiver in (*internal/adapters/internal/emit.Notes).ResolveMetaOrdered	1
 internal/adapters/internal/emit/model_alias.go	internal/adapters/internal/emit.TakeResolvedAliases	nil Notes receiver in (*internal/adapters/internal/emit.Notes).TakeResolvedAliases	1
 internal/adapters/internal/emit/notes_sink.go	(*internal/adapters/internal/emit.Notes).buffer	access internal/adapters/internal/emit.legacyNotes	1
-internal/adapters/internal/emit/notes_sink.go	(*internal/adapters/internal/emit.Notes).skipsCoverage	access internal/adapters/internal/emit.legacyNotes	1
 internal/adapters/internal/emit/notes_sink.go	(*internal/adapters/internal/emit.Notes).warner	access internal/adapters/internal/emit.Warner	1
 internal/adapters/internal/emit/notes_sink.go	(*internal/adapters/internal/emit.Notes).warner	access internal/adapters/internal/emit.legacyNotes	1
-internal/adapters/internal/emit/notes_sink.go	(internal/adapters/internal/emit.sharedWarner).Write	access internal/adapters/internal/emit.legacyNotes	2
 internal/adapters/internal/emit/notes_sink.go	internal/adapters/internal/emit.DefaultNotes	access internal/adapters/internal/emit.legacyNotes	1
 internal/adapters/internal/emit/notes_sink.go	internal/adapters/internal/emit.capabilityWarnState	access internal/adapters/internal/emit.legacyNotes	1
 internal/adapters/internal/emit/notes_sink.go	internal/adapters/internal/emit.coverageNoteState	access internal/adapters/internal/emit.legacyNotes	1

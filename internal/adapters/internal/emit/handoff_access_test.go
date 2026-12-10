@@ -2,6 +2,7 @@ package emit
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -86,7 +87,7 @@ func TestCreateHandoffStore_PreviewsDoNotCreateDirectories(t *testing.T) {
 	for _, mode := range []string{"write", "dry run", "capture"} {
 		t.Run(mode, func(t *testing.T) {
 			store := filepath.Join(t.TempDir(), "handoffs")
-			sess := NewSession()
+			sess := NewSession(NewNotes(io.Discard))
 			if mode == "capture" {
 				sess.StartCapture()
 			}
@@ -117,7 +118,7 @@ func TestPreserveHandoffConfig_MissingOwnedFileCanBeGenerated(t *testing.T) {
 			return []MergedKey{{Path: []string{"permissions", "additionalDirectories"}, Items: []string{ContentSum(root)}}}
 		},
 	}
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.SetPriorLedger(ledger)
 	preserved, err := sess.PreserveHandoffConfig(&config.Config{}, path, nil, "test-format", HandoffGrantFormat{})
 	if err != nil || preserved {
@@ -159,7 +160,7 @@ func TestPreserveHandoffConfig_MissingFileUnderLinkedParentStaysPrivate(t *testi
 				},
 			}
 			path := filepath.Join("native", "settings")
-			sess := NewSession()
+			sess := NewSession(NewNotes(io.Discard))
 			sess.SetPriorLedger(ledger)
 			sess.StartCapture()
 			sess.StartDetailedRecording()
@@ -191,7 +192,7 @@ func TestHandoffConfigWritable_RejectsNativeParentLinkedToCheckoutRoot(t *testin
 		}
 		t.Fatal(err)
 	}
-	if got := NewSession().handoffConfigPathWritable(filepath.Join("native", "settings"), HandoffGrantFormat{}); got {
+	if got := NewSession(NewNotes(io.Discard)).handoffConfigPathWritable(filepath.Join("native", "settings"), HandoffGrantFormat{}); got {
 		t.Error("native parent linked to checkout root became writable")
 	}
 	if _, err := os.Lstat(filepath.Join(root, "settings")); !os.IsNotExist(err) {
@@ -220,7 +221,7 @@ func TestPreserveHandoffConfig_MissingFileInAliasedCheckoutCanBeGenerated(t *tes
 		}
 		t.Fatalf("Getwd = %q, want PWD alias %q", cwd, alias)
 	}
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.SetPriorLedger(PriorLedgerFuncs{Sum: func(string) string { return ContentSum("owned native config") }})
 	path := filepath.Join(".codex", "config.toml")
 	preserved, err := sess.PreserveHandoffConfig(&config.Config{}, path, nil, "test-format", HandoffGrantFormat{})
@@ -249,7 +250,7 @@ func TestPreserveHandoffConfig_DirectoryReachedThroughParentLinkStaysPrivate(t *
 		t.Fatal(err)
 	}
 	path := filepath.Join("native", filepath.Base(root), "settings")
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.SetPriorLedger(PriorLedgerFuncs{Sum: func(string) string { return ContentSum("owned native config") }})
 	format := HandoffGrantFormat{
 		OwnsGrant: func(_ *Session, _ string, _ []byte, unreadable bool, sum string) bool {
@@ -295,7 +296,7 @@ func TestHandoffConfigWritable_AliasedCheckoutSubprojectCanBeGenerated(t *testin
 	cfg := &config.Config{Builtins: []string{"handoff"}}
 	cfg.Gitignore.Enabled = true
 	path := filepath.Join(".codex", "config.toml")
-	if got := NewSession().HandoffConfigWritable(cfg, path, nil, "test-format", HandoffGrantFormat{}); !got {
+	if got := NewSession(NewNotes(io.Discard)).HandoffConfigWritable(cfg, path, nil, "test-format", HandoffGrantFormat{}); !got {
 		t.Error("checkout alias above the subproject blocked native generation")
 	}
 	if _, err := os.Lstat(path); !os.IsNotExist(err) {

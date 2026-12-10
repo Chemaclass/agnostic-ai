@@ -2,6 +2,7 @@ package emit
 
 import (
 	"encoding/json"
+	"io"
 	"maps"
 	"reflect"
 	"strings"
@@ -351,14 +352,14 @@ func TestMCPDocument_EmptySkips(t *testing.T) {
 // file, so writing a dead key would let a user believe the server
 // stopped connecting when it did not.
 func TestStripMCPDisabled_RemovesKeyAndNotes(t *testing.T) {
-	buf := swapWarnerForNotes(t)
+	notes, buf := newTestNotes()
 	mcps := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx", "disabled": true}},
 		{Kind: spec.KindMCP, Name: "db", Meta: map[string]any{"command": "pg", "description": "postgres"}},
 	}
-	out := StripMCPDisabled("claude", mcps, "no file-based way to pre-disable a project-scoped MCP server")
+	out := notes.StripMCPDisabled("claude", mcps, "no file-based way to pre-disable a project-scoped MCP server")
 
-	got, err := MCPDocument(out, MCPSchemaServersMap)
+	got, err := notes.MCPDocument(out, MCPSchemaServersMap)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -369,7 +370,7 @@ func TestStripMCPDisabled_RemovesKeyAndNotes(t *testing.T) {
 		t.Errorf("untouched entries must survive unchanged: %s", got)
 	}
 
-	FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	want := "  note: `disabled` on 1 mcp has no effect on claude (no file-based way to pre-disable a project-scoped MCP server)\n"
 	if got := buf.String(); got != want {
 		t.Errorf("expected field no-op note, got %q", got)
@@ -379,15 +380,15 @@ func TestStripMCPDisabled_RemovesKeyAndNotes(t *testing.T) {
 // No entry sets `disabled`: no key to strip, no note to buffer, and the
 // original entries pass through untouched.
 func TestStripMCPDisabled_NoOpWhenNoneDisabled(t *testing.T) {
-	buf := swapWarnerForNotes(t)
+	notes, buf := newTestNotes()
 	mcps := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx"}},
 	}
-	out := StripMCPDisabled("cursor", mcps, "reason")
+	out := notes.StripMCPDisabled("cursor", mcps, "reason")
 	if len(out) != 1 || out[0].Name != "fs" {
 		t.Errorf("expected the single entry to pass through unchanged, got %+v", out)
 	}
-	FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if buf.Len() != 0 {
 		t.Errorf("expected no note when nothing was disabled, got: %s", buf)
 	}
@@ -397,10 +398,10 @@ func TestStripMCPDisabled_NoOpWhenNoneDisabled(t *testing.T) {
 // other adapters (or a second call for a different target) may still
 // hold a reference to the original bundle.
 func TestStripMCPDisabled_DoesNotMutateInput(t *testing.T) {
-	swapWarnerForNotes(t)
+	notes := NewNotes(io.Discard)
 	original := map[string]any{"command": "npx", "disabled": true}
 	mcps := []spec.Entry{{Kind: spec.KindMCP, Name: "fs", Meta: original}}
-	StripMCPDisabled("claude", mcps, "reason")
+	notes.StripMCPDisabled("claude", mcps, "reason")
 	if _, ok := original["disabled"]; !ok {
 		t.Errorf("caller's Meta map must not be mutated, disabled key was removed from it")
 	}
@@ -410,14 +411,14 @@ func TestStripMCPDisabled_DoesNotMutateInput(t *testing.T) {
 // per-server description, so the key is inert in a file the tool parses
 // against its own field list (#858).
 func TestStripMCPDescription_RemovesKeyAndNotes(t *testing.T) {
-	buf := swapWarnerForNotes(t)
+	notes, buf := newTestNotes()
 	mcps := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx", "description": "local files"}},
 		{Kind: spec.KindMCP, Name: "db", Meta: map[string]any{"command": "pg"}},
 	}
-	out := StripMCPDescription("junie", mcps, "no per-server description key")
+	out := notes.StripMCPDescription("junie", mcps, "no per-server description key")
 
-	got, err := MCPDocument(out, MCPSchemaServersMap)
+	got, err := notes.MCPDocument(out, MCPSchemaServersMap)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -428,7 +429,7 @@ func TestStripMCPDescription_RemovesKeyAndNotes(t *testing.T) {
 		t.Errorf("untouched entries must survive unchanged: %s", got)
 	}
 
-	FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	want := "  note: `description` on 1 mcp has no effect on junie (no per-server description key)\n"
 	if got := buf.String(); got != want {
 		t.Errorf("expected field no-op note, got %q", got)
@@ -438,10 +439,10 @@ func TestStripMCPDescription_RemovesKeyAndNotes(t *testing.T) {
 // Same non-mutating contract as StripMCPDisabled: one bundle is shared
 // across every target in a sync.
 func TestStripMCPDescription_DoesNotMutateInput(t *testing.T) {
-	swapWarnerForNotes(t)
+	notes := NewNotes(io.Discard)
 	original := map[string]any{"command": "npx", "description": "local files"}
 	mcps := []spec.Entry{{Kind: spec.KindMCP, Name: "fs", Meta: original}}
-	StripMCPDescription("junie", mcps, "reason")
+	notes.StripMCPDescription("junie", mcps, "reason")
 	if _, ok := original["description"]; !ok {
 		t.Errorf("caller's Meta map must not be mutated, description key was removed from it")
 	}
@@ -453,12 +454,12 @@ func TestStripMCPDescription_DoesNotMutateInput(t *testing.T) {
 // shaped one (qoder's `tcp` object) drops the entry with a note instead
 // of inheriting a server that cannot connect (#855).
 func TestDropMCPWebSocket_DropsEntryAndNotes(t *testing.T) {
-	buf := swapWarnerForNotes(t)
+	notes, buf := newTestNotes()
 	mcps := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "socket", Meta: map[string]any{"type": "ws", "url": "wss://example.test/mcp"}},
 		{Kind: spec.KindMCP, Name: "remote", Meta: map[string]any{"type": "http", "url": "https://example.test/mcp"}},
 	}
-	out := DropMCPWebSocket("augment", mcps, "WebSocket transport is not supported")
+	out := notes.DropMCPWebSocket("augment", mcps, "WebSocket transport is not supported")
 	if len(out) != 1 || out[0].Name != "remote" {
 		t.Fatalf("expected only the http entry to survive, got %+v", out)
 	}
@@ -466,7 +467,7 @@ func TestDropMCPWebSocket_DropsEntryAndNotes(t *testing.T) {
 		t.Errorf("caller's slice must not be mutated, got %+v", mcps)
 	}
 
-	FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	want := "  note: 1 mcp reaches augment only in the source dir (WebSocket transport is not supported)\n"
 	if got := buf.String(); got != want {
 		t.Errorf("expected coverage gap note, got %q", got)
@@ -475,12 +476,12 @@ func TestDropMCPWebSocket_DropsEntryAndNotes(t *testing.T) {
 
 // No ws entry means no drop and no note.
 func TestDropMCPWebSocket_NoOpWithoutWebSocketEntries(t *testing.T) {
-	buf := swapWarnerForNotes(t)
+	notes, buf := newTestNotes()
 	mcps := []spec.Entry{{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx"}}}
-	if out := DropMCPWebSocket("qoder", mcps, "reason"); len(out) != 1 {
+	if out := notes.DropMCPWebSocket("qoder", mcps, "reason"); len(out) != 1 {
 		t.Errorf("expected the single entry to pass through, got %+v", out)
 	}
-	FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if buf.Len() != 0 {
 		t.Errorf("expected no note when nothing was dropped, got: %s", buf)
 	}

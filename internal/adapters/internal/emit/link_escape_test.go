@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -44,7 +45,7 @@ func TestWriteFile_RefusesAFolderLinkedOutsideTheProject(t *testing.T) {
 	_, outside := linkProject(t)
 	testutil.SymlinkOrSkip(t, outside, ".claude")
 
-	err := NewSession().WriteFile(filepath.Join(".claude", "settings.json"), "{}\n", false)
+	err := NewSession(NewNotes(io.Discard)).WriteFile(filepath.Join(".claude", "settings.json"), "{}\n", false)
 
 	wantLinkRefusal(t, err, ".claude", "outside the project")
 	assertEmptyDir(t, outside)
@@ -54,7 +55,7 @@ func TestWriteFile_RefusesADanglingFileLinkOutsideTheProject(t *testing.T) {
 	_, outside := linkProject(t)
 	testutil.SymlinkOrSkip(t, filepath.Join(outside, "profile"), "CLAUDE.md")
 
-	err := NewSession().WriteFile("CLAUDE.md", "hi\n", false)
+	err := NewSession(NewNotes(io.Discard)).WriteFile("CLAUDE.md", "hi\n", false)
 
 	wantLinkRefusal(t, err, "CLAUDE.md", "outside the project")
 	assertEmptyDir(t, outside)
@@ -67,7 +68,7 @@ func TestWriteExecutableFile_RefusesALinkIntoTheGitFolder(t *testing.T) {
 	}
 	testutil.SymlinkOrSkip(t, filepath.Join("..", ".git", "hooks"), filepath.Join(".claude", "hooks"))
 
-	err := NewSession().WriteExecutableFile(filepath.Join(".claude", "hooks", "post-commit"), "#!/bin/sh\n", false)
+	err := NewSession(NewNotes(io.Discard)).WriteExecutableFile(filepath.Join(".claude", "hooks", "post-commit"), "#!/bin/sh\n", false)
 
 	wantLinkRefusal(t, err, filepath.Join(".claude", "hooks"), "Git folder")
 	assertEmptyDir(t, filepath.Join(project, ".git", "hooks"))
@@ -84,7 +85,7 @@ func TestWriteFile_RefusesALinkIntoTheGitCommonDirOfALinkedCheckout(t *testing.T
 	writeTestFile(t, ".git", "gitdir: "+gitDir+"\n")
 	testutil.SymlinkOrSkip(t, filepath.Join("..", "store", "hooks"), filepath.Join(".claude", "hooks"))
 
-	err := NewSession().WriteFile(filepath.Join(".claude", "hooks", "post-commit"), "#!/bin/sh\n", false)
+	err := NewSession(NewNotes(io.Discard)).WriteFile(filepath.Join(".claude", "hooks", "post-commit"), "#!/bin/sh\n", false)
 
 	wantLinkRefusal(t, err, filepath.Join(".claude", "hooks"), "Git folder")
 	assertEmptyDir(t, filepath.Join(common, "hooks"))
@@ -97,7 +98,7 @@ func TestWriteFile_WritesThroughLinksThatStayInsideTheProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	testutil.SymlinkOrSkip(t, filepath.Join("tools", "claude"), ".claude")
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 
 	if err := sess.WriteFile("CLAUDE.md", "entry\n", false); err != nil {
 		t.Fatalf("write through the file link: %v", err)
@@ -119,7 +120,7 @@ func TestWriteFile_LeavesAbsolutePathsOutsideTheProjectAlone(t *testing.T) {
 	real := t.TempDir()
 	testutil.SymlinkOrSkip(t, real, filepath.Join(outside, "linked"))
 
-	if err := NewSession().WriteFile(filepath.Join(outside, "linked", "a.md"), "a\n", false); err != nil {
+	if err := NewSession(NewNotes(io.Discard)).WriteFile(filepath.Join(outside, "linked", "a.md"), "a\n", false); err != nil {
 		t.Fatalf("a write outside the project is the caller's choice: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(real, "a.md")); err != nil {
@@ -131,7 +132,7 @@ func TestWriteFile_BackupRefusesALinkedBackupOutsideTheProject(t *testing.T) {
 	_, outside := linkProject(t)
 	writeTestFile(t, "CLAUDE.md", "old\n")
 	testutil.SymlinkOrSkip(t, filepath.Join(outside, "profile"), "CLAUDE.md.bak")
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.SetBackup(true)
 
 	err := sess.WriteFile("CLAUDE.md", "new\n", false)
@@ -149,7 +150,7 @@ func TestCopyTree_RefusesASkillFolderLinkedOutsideTheProject(t *testing.T) {
 	writeTestFile(t, filepath.Join(src, "run.sh"), "#!/bin/sh\n")
 	testutil.SymlinkOrSkip(t, outside, filepath.Join(".claude", "skills"))
 
-	err := NewSession().CopyTree(filepath.Join(".agnostic-ai", "skills", "greet"), filepath.Join(".claude", "skills", "greet"), nil, false)
+	err := NewSession(NewNotes(io.Discard)).CopyTree(filepath.Join(".agnostic-ai", "skills", "greet"), filepath.Join(".claude", "skills", "greet"), nil, false)
 
 	wantLinkRefusal(t, err, filepath.Join(".claude", "skills"), "outside the project")
 	assertEmptyDir(t, outside)
@@ -161,7 +162,7 @@ func TestRemoveOwned_RefusesAFileUnderAFolderLinkedOutsideTheProject(t *testing.
 	writeTestFile(t, filepath.Join(outside, "a.md"), body)
 	testutil.SymlinkOrSkip(t, outside, filepath.Join(".claude", "rules"))
 
-	removed, err := NewSession().RemoveOwned(filepath.Join(".claude", "rules", "a.md"), ContentSum(body), false)
+	removed, err := NewSession(NewNotes(io.Discard)).RemoveOwned(filepath.Join(".claude", "rules", "a.md"), ContentSum(body), false)
 
 	wantLinkRefusal(t, err, filepath.Join(".claude", "rules"), "outside the project")
 	if removed {
@@ -177,7 +178,7 @@ func TestRemoveLink_RemovesALinkThatPointsOutsideTheProject(t *testing.T) {
 	writeTestFile(t, filepath.Join(outside, "a.md"), "keep\n")
 	testutil.SymlinkOrSkip(t, filepath.Join(outside, "a.md"), "a.md")
 
-	removed, err := NewSession().RemoveLink("a.md", false)
+	removed, err := NewSession(NewNotes(io.Discard)).RemoveLink("a.md", false)
 
 	if err != nil || !removed {
 		t.Fatalf("RemoveLink = %v, %v; want the link itself removed", removed, err)
@@ -201,7 +202,7 @@ func TestWriteExecutableFile_RefusesADanglingLinkThatClimbsFromAnotherLinksTarge
 	testutil.SymlinkOrSkip(t, filepath.Join(".git", "refs"), "r")
 	testutil.SymlinkOrSkip(t, "../../r/../hooks/post-commit", filepath.Join(".claude", "hooks", "run.sh"))
 
-	err := NewSession().WriteExecutableFile(filepath.Join(".claude", "hooks", "run.sh"), "#!/bin/sh\n", false)
+	err := NewSession(NewNotes(io.Discard)).WriteExecutableFile(filepath.Join(".claude", "hooks", "run.sh"), "#!/bin/sh\n", false)
 
 	wantLinkRefusal(t, err, filepath.Join(".claude", "hooks", "run.sh"), "Git folder")
 	assertEmptyDir(t, filepath.Join(project, ".git", "hooks"))
@@ -215,7 +216,7 @@ func TestWriteFile_RefusesAnUncleanPathThatClimbsFromALinksTarget(t *testing.T) 
 	testutil.SymlinkOrSkip(t, filepath.Join(outside, "sub"), "s")
 	testutil.SymlinkOrSkip(t, "s/../pwned.md", "CLAUDE.md")
 
-	err := NewSession().WriteFile("CLAUDE.md", "hi\n", false)
+	err := NewSession(NewNotes(io.Discard)).WriteFile("CLAUDE.md", "hi\n", false)
 
 	wantLinkRefusal(t, err, "CLAUDE.md", "outside the project")
 	if _, statErr := os.Lstat(filepath.Join(outside, "pwned.md")); !os.IsNotExist(statErr) {
@@ -231,7 +232,7 @@ func TestWriteFile_RefusesALinkIntoANestedGitFolder(t *testing.T) {
 	}
 	testutil.SymlinkOrSkip(t, filepath.Join("..", "vendor", "lib", ".git", "hooks"), filepath.Join(".claude", "hooks"))
 
-	err := NewSession().WriteFile(filepath.Join(".claude", "hooks", "post-commit"), "#!/bin/sh\n", false)
+	err := NewSession(NewNotes(io.Discard)).WriteFile(filepath.Join(".claude", "hooks", "post-commit"), "#!/bin/sh\n", false)
 
 	wantLinkRefusal(t, err, filepath.Join(".claude", "hooks"), "Git folder")
 	assertEmptyDir(t, hooks)
@@ -250,7 +251,7 @@ func TestWriteFile_FollowsAnInProjectLinkSpelledInAnotherLetterCase(t *testing.T
 	}
 	testutil.SymlinkOrSkip(t, upper, filepath.Join(project, ".claude"))
 
-	if err := NewSession().WriteFile(filepath.Join(".claude", "rules", "r1.md"), "rule\n", false); err != nil {
+	if err := NewSession(NewNotes(io.Discard)).WriteFile(filepath.Join(".claude", "rules", "r1.md"), "rule\n", false); err != nil {
 		t.Errorf("an in-project link in another letter case must be followed: %v", err)
 	}
 }
