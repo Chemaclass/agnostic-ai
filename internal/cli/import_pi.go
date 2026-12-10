@@ -7,10 +7,11 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-func importFromPi(root string, cfg *config.Config) error {
+func importFromPiWithAccess(root string, cfg *config.Config, files projectfs.Access) error {
 	src := cfg.Sources
 	native := map[string]string{}
 	for _, artifact := range adapters.NativeArtifactsFor("pi", cfg) {
@@ -19,7 +20,7 @@ func importFromPi(root string, cfg *config.Config) error {
 	if err := mkdirAllSources(root, src.Rules, src.Skills, src.Commands, src.MCPs, src.Settings); err != nil {
 		return err
 	}
-	rules, err := importCodexRules(root, importSourcePath(root, src.Rules), src, importCodexOpts{})
+	rules, err := importCodexRulesWithAccess(root, importSourcePath(root, src.Rules), src, importCodexOpts{}, files)
 	if err != nil {
 		return err
 	}
@@ -48,7 +49,7 @@ func importFromPi(root string, cfg *config.Config) error {
 	if err != nil {
 		return err
 	}
-	if _, err := mirrorMainFile(root, "AGENTS.md"); err != nil {
+	if _, err := mirrorMainFileWithAccess(root, "AGENTS.md", files); err != nil {
 		return err
 	}
 	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindSkill: skills, spec.KindCommand: commands, spec.KindMCP: mcps, spec.KindSettings: settings}, "")

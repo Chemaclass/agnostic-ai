@@ -37,7 +37,7 @@ func memoryDirectoryRules(sess *emit.Session, cfg *config.Config, path string, d
 	if cfg == nil || !slices.Contains(cfg.Builtins, emit.MemoryBuiltin) || !emit.PersonalMemoryLeavesCheckoutIn(cfg, path, configKinds, target) {
 		return nil, nil
 	}
-	dir, err := emit.PersonalMemoryDirForIn(cfg, path, configKinds, target)
+	dir, err := sess.PersonalMemoryDirForIn(cfg, path, configKinds, target)
 	if err != nil {
 		return nil, err
 	}

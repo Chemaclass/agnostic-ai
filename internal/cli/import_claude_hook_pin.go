@@ -6,6 +6,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // claudeHookPin decides whether an imported Claude hook keeps
@@ -20,8 +21,8 @@ type claudeHookPin struct {
 	judged bool
 }
 
-func newClaudeHookPin(root string) claudeHookPin {
-	cfg, err := config.Load(root)
+func newClaudeHookPin(root string, files projectfs.Access) claudeHookPin {
+	cfg, _, err := config.LoadWithAccess(root, files)
 	if err != nil {
 		return claudeHookPin{}
 	}

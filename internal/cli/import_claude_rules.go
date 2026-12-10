@@ -12,6 +12,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
@@ -24,32 +25,32 @@ type importedNestedClaudeFile struct{ path, rule string }
 // copy). Without that directory, only a rules block sync wrote into the
 // root CLAUDE.md becomes rules, and each nested `<dir>/CLAUDE.md`
 // becomes one rule scoped to its directory.
-func importClaudeRules(root, dstDir string, src config.Sources, layout claudeLayout) (int, []importedNestedClaudeFile, error) {
+func importClaudeRules(root, dstDir string, src config.Sources, layout claudeLayout, access projectfs.Access) (int, []importedNestedClaudeFile, error) {
 	rulesDir := filepath.Join(root, layout.rules)
 	if dirExists(rulesDir) {
 		n, err := copyMarkdownTree(rulesDir, dstDir)
 		return n, nil, err
 	}
-	count, err := importRootClaudeRules(root, dstDir)
+	count, err := importRootClaudeRules(root, dstDir, access)
 	if err != nil {
 		return count, nil, err
 	}
-	nested, leftBehind, err := importNestedClaudeRules(root, dstDir, src)
+	nested, leftBehind, err := importNestedClaudeRules(root, dstDir, src, access)
 	return count + nested, leftBehind, err
 }
 
-func importRootClaudeRules(root, dstDir string) (int, error) {
+func importRootClaudeRules(root, dstDir string, access projectfs.Access) (int, error) {
 	// A CLAUDE.md that imports AGENTS.md feeds AGNOSTIC_AI.md instead: its
 	// own text is for Claude only, so it must not become a rule for all.
-	if _, companion, err := claudeCompanionBody(root); err != nil || companion {
+	if _, companion, err := claudeCompanionBody(root, access); err != nil || companion {
 		return 0, err
 	}
-	return sliceMirroredMainFile(root, claudeMainFile, dstDir)
+	return sliceMirroredMainFileWithAccess(root, claudeMainFile, dstDir, access)
 }
 
 // importNestedClaudeRules writes each nested CLAUDE.md as one rule with
 // the whole file, scoped to its directory and named after that scope.
-func importNestedClaudeRules(root, dstDir string, src config.Sources) (int, []importedNestedClaudeFile, error) {
+func importNestedClaudeRules(root, dstDir string, src config.Sources, access projectfs.Access) (int, []importedNestedClaudeFile, error) {
 	files, err := findHierarchicalMainFiles(root, claudeMainFile, src)
 	if err != nil {
 		return 0, nil, err
@@ -62,7 +63,7 @@ func importNestedClaudeRules(root, dstDir string, src config.Sources) (int, []im
 		if f.globs == "" {
 			continue
 		}
-		body, companionOnly, besideCodexRule, err := nestedClaudeRuleBody(root, f.path)
+		body, companionOnly, besideCodexRule, err := nestedClaudeRuleBody(root, f.path, access)
 		if err != nil {
 			return count, leftBehind, err
 		}
@@ -95,8 +96,8 @@ func importNestedClaudeRules(root, dstDir string, src config.Sources) (int, []im
 // beside it reads as that file, the way Claude Code loads it, with its
 // own text in a claude fence. When codex imports that AGENTS.md in the
 // same run, only the fenced text is left, and besideCodexRule is true.
-func nestedClaudeRuleBody(root, path string) (body string, companionOnly, besideCodexRule bool, err error) {
-	raw, err := readEntryFile(root, path)
+func nestedClaudeRuleBody(root, path string, access projectfs.Access) (body string, companionOnly, besideCodexRule bool, err error) {
+	raw, err := readEntryFileWithAccess(root, path, access)
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", false, false, nil
 	}
@@ -114,7 +115,7 @@ func nestedClaudeRuleBody(root, path string) (body string, companionOnly, beside
 	var parts []string
 	peerOwnsAgents := slices.Contains(importRunSources, "codex")
 	if !peerOwnsAgents {
-		agents, err := nestedAgentsText(root, filepath.Join(filepath.Dir(path), claudeAgentsMainFile))
+		agents, err := nestedAgentsText(root, filepath.Join(filepath.Dir(path), claudeAgentsMainFile), access)
 		if err != nil {
 			return "", false, false, err
 		}
@@ -130,8 +131,8 @@ func nestedClaudeRuleBody(root, path string) (body string, companionOnly, beside
 
 // nestedAgentsText returns a hand-written AGENTS.md, "" when it is absent
 // or sync wrote it from specs the project already has.
-func nestedAgentsText(root, path string) (string, error) {
-	raw, err := readEntryFile(root, path)
+func nestedAgentsText(root, path string, access projectfs.Access) (string, error) {
+	raw, err := readEntryFileWithAccess(root, path, access)
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", nil
 	}

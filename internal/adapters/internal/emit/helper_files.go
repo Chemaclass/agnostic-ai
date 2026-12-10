@@ -55,7 +55,7 @@ func (s *Session) RestoreHelperFiles(h HelperOverlays, dryRun bool) error {
 		if !info.Mode().IsRegular() {
 			continue
 		}
-		body, err := ReadOverlay(src)
+		body, err := s.ReadOverlay(src)
 		if err != nil {
 			return err
 		}

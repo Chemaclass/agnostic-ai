@@ -7,6 +7,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // RenderMemoryBlock returns the block importing the shared memory index
@@ -48,6 +49,12 @@ type GrantedRoots struct {
 // repo memory store whatever memory.personal says now, since sync may have
 // written it before the mode changed.
 func SyncGrantedRoots(root string) GrantedRoots {
+	return SyncGrantedRootsWithAccess(root, projectfs.Access{})
+}
+
+func SyncGrantedRootsWithAccess(root string, files projectfs.Access) GrantedRoots {
+	sess := emit.NewPredictingSession()
+	sess.SetProjectFileAccess(files)
 	var granted GrantedRoots
 	add := func(list *[]string, dir string) {
 		*list = append(*list, filepath.ToSlash(dir))
@@ -56,13 +63,13 @@ func SyncGrantedRoots(root string) GrantedRoots {
 		}
 	}
 	repo := &config.Config{Memory: config.MemoryConfig{Personal: config.PersonalMemoryRepo}}
-	if dir, err := emit.PersonalMemoryDir(repo, root); err == nil {
+	if dir, err := sess.PersonalMemoryDir(repo, root); err == nil {
 		add(&granted.Dirs, dir)
 	}
 	if stores, err := emit.RepoMemoryStores(); err == nil {
 		add(&granted.Stores, stores)
 	}
-	if dir := emit.HandoffStoreOf(root); dir != "" {
+	if dir := sess.HandoffStoreOf(root); dir != "" {
 		add(&granted.Dirs, dir)
 	}
 	return granted

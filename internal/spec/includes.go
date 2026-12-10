@@ -30,6 +30,7 @@ func resolveIncludes(body, root string) (string, error) {
 // each file is read once, and every line that inlines one counts its
 // bytes against projectfs.MaxFileBytes, across all the specs that share it.
 type includeBudget struct {
+	files projectfs.Access
 	read  map[string][]byte
 	total int
 }
@@ -47,10 +48,10 @@ func (b *includeBudget) resolve(body, root string) (string, error) {
 		path := filepath.Join(root, filepath.FromSlash(ref))
 		data, again := read[path]
 		if !again {
-			if err := projectfs.CheckLinkedRead(path, root); err != nil {
+			if err := b.files.CheckLinkedRead(path, root); err != nil {
 				return "", errs.Coded(errs.CodeSpecParse, "include @%s: the path must stay inside the project root: %w", ref, err)
 			}
-			if err := projectfs.CheckIgnoredInclude(path); err != nil {
+			if err := b.files.CheckIgnoredInclude(path); err != nil {
 				return "", errs.Coded(errs.CodeSpecParse, "include @%s: %w", ref, err)
 			}
 			var err error
@@ -120,7 +121,7 @@ func resolveEntryIncludes(entries []Entry, root string, budget *includeBudget) e
 			paths = append(paths, filepath.Join(root, filepath.FromSlash(ref)))
 		}
 	}
-	defer projectfs.PrimeIncludedFiles(paths)()
+	defer budget.files.PrimeIncludedFiles(paths)()
 	for i := range entries {
 		body, err := budget.resolve(entries[i].Body, root)
 		if err != nil {

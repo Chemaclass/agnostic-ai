@@ -37,7 +37,7 @@ func (s *Session) PropagateSkillAssets(sk spec.Entry, dstDir string, skip func(r
 	if (skip != nil && skip(OpenAIYAMLRel)) || !s.codexScansSkillFolder(dstDir) || !bundlesOpenAIYAML(sk) {
 		return s.copySkillFiles(sk, dstDir, skip, dryRun)
 	}
-	merged, err := OpenAIYAML(sk)
+	merged, err := s.OpenAIYAML(sk)
 	if err != nil {
 		return err
 	}

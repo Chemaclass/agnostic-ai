@@ -318,7 +318,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 		return err
 	}
 	path := emit.OutputMCPFile(cfg, target, defaultMCPFile)
-	memory, err := emit.MemoryIndexPaths(cfg, path, nil, target)
+	memory, err := sess.MemoryIndexPaths(cfg, path, nil, target)
 	if err != nil {
 		return err
 	}

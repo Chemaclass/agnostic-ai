@@ -70,7 +70,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 		return err
 	}
 	opts := rulesOpts(cfg)
-	if err := validateRulesVisible(b.Rules, cfg, opts); err != nil {
+	if err := validateRulesVisibleWithSession(sess, b.Rules, cfg, opts); err != nil {
 		return err
 	}
 	if err := sess.RulesDirectory(b, opts, dryRun); err != nil {

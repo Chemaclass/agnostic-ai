@@ -10,6 +10,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/markdown"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
@@ -29,7 +30,7 @@ var codexReviewHeadings = map[string]bool{
 // a nested AGENTS.md only: the root file is mirrored whole to
 // AGNOSTIC_AI.md, which would keep a second copy of the section.
 // files are the AGENTS.md files the rules import found.
-func importCodexReviews(root string, files []hierarchicalFile, src config.Sources) (int, error) {
+func importCodexReviewsWithAccess(root string, files []hierarchicalFile, src config.Sources, access projectfs.Access) (int, error) {
 	if src.Reviews == "" {
 		return 0, nil
 	}
@@ -41,7 +42,7 @@ func importCodexReviews(root string, files []hierarchicalFile, src config.Source
 		// as absent to readEntryFile, but its review section can still be
 		// the only copy of a review spec. writeReviewSpec skips a section
 		// whose spec exists, so a round trip stays stable.
-		raw, err := readProjectEntryFile(root, f.path)
+		raw, err := readProjectEntryFileWithAccess(root, f.path, access)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}

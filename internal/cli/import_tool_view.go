@@ -14,7 +14,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
-	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -97,6 +97,10 @@ func (g *importViewGuard) note(path string) {
 // wrote. When one was edited, the edit stays, and keys the tool never
 // shows and comments go back into it (see carryBack).
 func withImportViewGuard(root string, fn func() error) error {
+	return withImportViewGuardAccess(root, importPreviewAccess{}, fn)
+}
+
+func withImportViewGuardAccess(root string, access importPreviewAccess, fn func() error) error {
 	appliedPacks, err := openImportAppliedPacks(root)
 	if err != nil {
 		return err
@@ -110,7 +114,7 @@ func withImportViewGuard(root string, fn func() error) error {
 		defer func() { importView = prior }()
 		return fn()
 	}()
-	settleErr := guard.settle(root)
+	settleErr := guard.settle(root, access)
 	if guard.nextSteps != nil {
 		guard.nextSteps()
 	}
@@ -121,8 +125,8 @@ func withImportViewGuard(root string, fn func() error) error {
 // project show otherwise, a spec counts as losing every ::target block,
 // key, and comment the run left out, so a project that does not load,
 // or a tool file sync never recorded, stops the import instead.
-func (g *importViewGuard) settle(root string) error {
-	paths := g.rewrittenSpecs(root)
+func (g *importViewGuard) settle(root string, access importPreviewAccess) error {
+	paths := g.rewrittenSpecs(root, access.planned)
 	if len(paths) == 0 {
 		return nil
 	}
@@ -136,17 +140,18 @@ func (g *importViewGuard) settle(root string) error {
 		before := g.files[path].before
 		setImportDrops(path, carriedLosses(path, before, now, missingKeys(path, before, now), nil))
 	}
-	cfg, after, err := loadImportProject(root)
+	cfg, after, err := loadImportProject(root, access.planned)
 	if err != nil {
 		return nil
 	}
 	// A preview copy has no .git, and the renders below ask Git whether a
 	// tool file is tracked or ignored. They get the project's answers, so
 	// the preview keeps the specs the real run keeps.
-	defer importPreviewGit()()
+	files := access.forRender()
+	keepLocalOutOfCommittedWithAccess(cfg, after, files)
 	state := readStateFile(root)
 	defer holdPriorState(root, state)()
-	v := &importToolView{cfg: cfg, mcpRoot: importProjectFilesRoot(root), after: after, sums: state.OutputSums, specSums: state.SpecFileSums, entries: entryIndex(after)}
+	v := &importToolView{cfg: cfg, files: files, mcpRoot: importProjectFilesRoot(root), after: after, sums: state.OutputSums, specSums: state.SpecFileSums, entries: entryIndex(after)}
 	type candidate struct {
 		path  string
 		tools []adapters.Adapter
@@ -238,20 +243,6 @@ func (g *importViewGuard) settle(root string) error {
 		setImportDrops(c.path, lost)
 	}
 	return nil
-}
-
-// importPreviewGit points Git questions about a preview copy at the
-// project it copies, until the returned func runs. It does nothing in a
-// real import.
-func importPreviewGit() (clear func()) {
-	if importSandbox != "" {
-		for _, c := range importSourceCopies {
-			if c.project {
-				return gitquery.UseCopy(c.shadow, c.original)
-			}
-		}
-	}
-	return func() {}
 }
 
 // rewrite writes data to path as a merge by each source that wrote it in
@@ -606,8 +597,8 @@ func copyComments(to, from *yaml.Node) bool {
 }
 
 // rewrittenSpecs lists existing spec files changed by the run, except AGNOSTIC_AI.md.
-func (g *importViewGuard) rewrittenSpecs(root string) []string {
-	specDirs := importViewSpecDirs(root)
+func (g *importViewGuard) rewrittenSpecs(root string, files projectfs.Access) []string {
+	specDirs := importViewSpecDirs(root, files)
 	var paths []string
 	for path, f := range g.files {
 		if !f.existed || specPathKey(path) == agnosticMainFile || !inSpecDir(path, specDirs) {
@@ -634,25 +625,26 @@ func setImportDrops(path string, lost []string) {
 
 // loadImportProject loads the project as the running import sees it: a
 // preview reads source directories outside the project from their copies.
-func loadImportProject(root string) (*config.Config, spec.Bundle, error) {
-	if len(importSourceCopies) == 0 {
+func loadImportProject(root string, files projectfs.Access) (*config.Config, spec.Bundle, error) {
+	if files.Git == nil {
 		return loadProjectWithRequirements(root, importRunRequirements(), importRunOutput())
 	}
-	return loadProjectWithLoaderOptions(root, func(layers []spec.Layer) (spec.Bundle, error) {
+	out := importRunOutput()
+	return loadProjectWarningWithAccess(root, func(layers []spec.Layer) (spec.Bundle, error) {
 		for i, layer := range layers {
 			if layer.Name == layerNameProject {
 				layers[i].Sources = importMappedSources(root, layer.Sources)
 			}
 		}
-		return spec.LoadLayered(layers)
-	}, importRunRequirements(), importRunOutput())
+		return spec.LoadLayeredWithAccess(layers, files)
+	}, out.Err, importRunRequirements(), out, files)
 }
 
 // importViewSpecDirs lists the spec directories the running import
 // writes, a preview's copies of outside source directories included.
-func importViewSpecDirs(root string) []string {
-	dirs := importSpecDirs(root)
-	cfg, err := config.Load(root)
+func importViewSpecDirs(root string, files projectfs.Access) []string {
+	dirs := importSpecDirsWithAccess(root, files)
+	cfg, _, err := config.LoadWithAccess(root, files)
 	if err != nil {
 		return dirs
 	}
@@ -672,6 +664,7 @@ func importViewSpecDirs(root string) []string {
 // importToolView answers, from the ledger the last sync wrote, whether a
 // tool's files still hold what sync put there.
 type importToolView struct {
+	files    projectfs.Access
 	cfg      *config.Config
 	mcpRoot  string
 	after    spec.Bundle
@@ -898,7 +891,9 @@ func (v *importToolView) render(a adapters.Adapter, b spec.Bundle) (map[string]s
 	if issues := b.ResolveMCPCommandCandidates(v.mcpRoot); len(issues) > 0 {
 		return nil, fmt.Errorf("%s: %s", issues[0].Path, issues[0].Message)
 	}
-	captured, err := captureAdapterFiles(newProjectPredictingSession(), a, b, v.cfg)
+	sess := newProjectPredictingSession()
+	sess.SetProjectFileAccess(v.files)
+	captured, err := captureAdapterFiles(sess, a, b, v.cfg)
 	if err != nil {
 		return nil, err
 	}

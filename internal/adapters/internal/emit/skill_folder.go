@@ -182,6 +182,10 @@ type SkillFieldCoverage struct {
 }
 
 func (notes *Notes) NoteDroppedSkillFields(target string, skills []spec.Entry, coverage ...SkillFieldCoverage) {
+	notes.noteDroppedSkillFields(nil, target, skills, coverage...)
+}
+
+func (notes *Notes) noteDroppedSkillFields(sess *Session, target string, skills []spec.Entry, coverage ...SkillFieldCoverage) {
 	if notes.skipsCoverage() {
 		return
 	}
@@ -227,7 +231,7 @@ func (notes *Notes) NoteDroppedSkillFields(target string, skills []spec.Entry, c
 				if _, sidecar := custom[field]; sidecar && slices.Contains(OpenAIYAMLKeys, field) {
 					continue
 				}
-				if field == "disable-model-invocation" && SkillOpenAIYAMLPolicySet(skill) {
+				if field == "disable-model-invocation" && sess.SkillOpenAIYAMLPolicySet(skill) {
 					continue
 				}
 			}

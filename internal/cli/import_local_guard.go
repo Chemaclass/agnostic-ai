@@ -93,7 +93,11 @@ var importLocal *localImportGuard
 // layer under root, puts back every shared file the run wrote for a
 // local spec, and prints which local specs it left out.
 func withLocalImportGuard(root string, cfg *config.Config, fn func() error) error {
-	guard, err := newLocalImportGuard(root, cfg)
+	return withLocalImportGuardAccess(root, cfg, projectfs.Access{}, fn)
+}
+
+func withLocalImportGuardAccess(root string, cfg *config.Config, files projectfs.Access, fn func() error) error {
+	guard, err := newLocalImportGuard(root, cfg, files)
 	if err != nil {
 		return err
 	}
@@ -115,11 +119,11 @@ func withLocalImportGuard(root string, cfg *config.Config, fn func() error) erro
 
 // newLocalImportGuard loads local and effective built-in specs and shared hooks
 // before import writes any source files.
-func newLocalImportGuard(root string, cfg *config.Config) (*localImportGuard, error) {
+func newLocalImportGuard(root string, cfg *config.Config, files projectfs.Access) (*localImportGuard, error) {
 	var local spec.Bundle
 	if layer, ok := resolveProjectUserLayer(root); ok {
 		var err error
-		if local, err = spec.LoadLayered([]spec.Layer{layer}); err != nil {
+		if local, err = spec.LoadLayeredWithAccess([]spec.Layer{layer}, files); err != nil {
 			return nil, fmt.Errorf("load %s: %w", defaultProjectUser, err)
 		}
 	}
@@ -133,7 +137,7 @@ func newLocalImportGuard(root string, cfg *config.Config) (*localImportGuard, er
 		if err != nil {
 			return nil, err
 		}
-		bundle, err := spec.LoadLayered(layers)
+		bundle, err := spec.LoadLayeredWithAccess(layers, files)
 		if err != nil {
 			return nil, fmt.Errorf("load built-ins for import: %w", err)
 		}

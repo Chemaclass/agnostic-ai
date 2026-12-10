@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -36,11 +37,11 @@ const (
 // Lossy field: rules reach Crush only through the inlined block, which
 // carries no `globs`/scope, so rule scoping does not round-trip (Crush's
 // output is unaffected either way).
-func importFromCrush(root string, src config.Sources) error {
+func importFromCrushWithAccess(root string, src config.Sources, files projectfs.Access) error {
 	if err := mkdirAllSources(root, src.Rules, src.Skills, src.Hooks, src.MCPs); err != nil {
 		return err
 	}
-	rules, err := sliceMirroredMainFile(root, crushMainFile, importSourcePath(root, src.Rules))
+	rules, err := sliceMirroredMainFileWithAccess(root, crushMainFile, importSourcePath(root, src.Rules), files)
 	if err != nil {
 		return err
 	}
@@ -56,7 +57,7 @@ func importFromCrush(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	if _, err := mirrorMainFile(root, crushMainFile); err != nil {
+	if _, err := mirrorMainFileWithAccess(root, crushMainFile, files); err != nil {
 		return err
 	}
 	ignores, err := importIgnoreFile(root, "crush", src)

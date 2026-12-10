@@ -25,7 +25,7 @@ import (
 // bundled copy with x-codex or the manual-only policy.
 func emitSkill(sess *emit.Session, s spec.Entry, skillsDir string, dryRun bool) error {
 	options := emit.SkillFolderOptions{Sidecars: func() (map[string]string, error) {
-		return skillSidecars(s)
+		return skillSidecarsWithSession(sess, s)
 	}}
 	return sess.WriteSkillFolderFiles(s, skillsDir, skillMarkdown(s, sess.Notes()), dryRun, options)
 }
@@ -34,7 +34,11 @@ func emitSkill(sess *emit.Session, s spec.Entry, skillsDir string, dryRun bool) 
 // path relative to the skill folder. Project and user-level sync both write
 // them, so a policy set once reaches Codex from either scope.
 func skillSidecars(s spec.Entry) (map[string]string, error) {
-	yamlBody, err := emit.OpenAIYAML(s)
+	return skillSidecarsWithSession(nil, s)
+}
+
+func skillSidecarsWithSession(sess *emit.Session, s spec.Entry) (map[string]string, error) {
+	yamlBody, err := sess.OpenAIYAML(s)
 	if err != nil || yamlBody == "" {
 		return nil, err
 	}

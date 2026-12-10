@@ -120,7 +120,7 @@ func (s *Session) EmitLegacyRulesFile(b spec.Bundle, cfg *config.Config, target 
 	if rulesFile == "" {
 		return nil
 	}
-	local, err := legacyEntryPointLocal(cfg, target)
+	local, err := s.legacyEntryPointLocal(cfg, target)
 	if err != nil {
 		return err
 	}

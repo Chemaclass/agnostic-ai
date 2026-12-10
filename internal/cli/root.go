@@ -14,6 +14,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
 )
@@ -261,7 +262,11 @@ func loadProjectWithLoaderOptions(root string, load func([]spec.Layer) (spec.Bun
 // loadProjectWarning is loadProjectWithLoader with the warning for a
 // requires this build cannot check written to warn.
 func loadProjectWarning(root string, load func([]spec.Layer) (spec.Bundle, error), warn io.Writer, options requirementOptions, out runOutput) (*config.Config, spec.Bundle, error) {
-	cfg, sources, err := loadValidConfigWarning(root, warn, options, out)
+	return loadProjectWarningWithAccess(root, load, warn, options, out, projectfs.Access{})
+}
+
+func loadProjectWarningWithAccess(root string, load func([]spec.Layer) (spec.Bundle, error), warn io.Writer, options requirementOptions, out runOutput, files projectfs.Access) (*config.Config, spec.Bundle, error) {
+	cfg, sources, err := loadValidConfigWarningWithAccess(root, warn, options, out, files)
 	if err != nil {
 		return nil, spec.Bundle{}, err
 	}
@@ -279,7 +284,7 @@ func loadProjectWarning(root string, load func([]spec.Layer) (spec.Bundle, error
 	}
 	resolveProjectMCPCommands(root, &b, out)
 	b.ApplyModelTiers(cfg.Models)
-	keepLocalOutOfCommitted(cfg, b)
+	keepLocalOutOfCommittedWithAccess(cfg, b, files)
 	return cfg, b, nil
 }
 
@@ -298,7 +303,11 @@ func loadValidConfigWithRequirements(root string, options requirementOptions, ou
 }
 
 func loadValidConfigWarning(root string, warn io.Writer, options requirementOptions, out runOutput) (*config.Config, []string, error) {
-	cfg, sources, err := config.LoadWithSources(root)
+	return loadValidConfigWarningWithAccess(root, warn, options, out, projectfs.Access{})
+}
+
+func loadValidConfigWarningWithAccess(root string, warn io.Writer, options requirementOptions, out runOutput, files projectfs.Access) (*config.Config, []string, error) {
+	cfg, sources, err := config.LoadWithAccess(root, files)
 	if unknown, ok := errors.AsType[*config.UnknownKeysError](err); ok {
 		if rerr := requireVersionWarning(warn, unknown.Source, unknown.Requires, false, options, out); rerr != nil {
 			return nil, nil, withRequiresProject(rerr, root, unknown.Requires, unknown.Targets)

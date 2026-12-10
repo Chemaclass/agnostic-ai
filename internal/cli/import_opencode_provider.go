@@ -12,6 +12,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 const (
@@ -27,6 +28,10 @@ var opencodeReference = regexp.MustCompile(`\{env:[A-Za-z_][A-Za-z0-9_]*\}|\{fil
 // keep as `x-opencode.provider`, or nil to leave it in that file, which
 // sync keeps when no spec owns the key. It runs before import writes.
 func planOpencodeProvider(root string, sources config.Sources) (map[string]any, error) {
+	return planOpencodeProviderWithAccess(root, sources, projectfs.Access{})
+}
+
+func planOpencodeProviderWithAccess(root string, sources config.Sources, files projectfs.Access) (map[string]any, error) {
 	path := filepath.Join(root, opencodeMCPFile)
 	data, found, err := readNativeJSONBytes(path, true)
 	if err != nil || !found {
@@ -50,7 +55,7 @@ func planOpencodeProvider(root string, sources config.Sources) (map[string]any, 
 	if len(provider) == 0 {
 		return nil, nil
 	}
-	bundle, err := loadOpencodeOwners(root, sources)
+	bundle, err := loadOpencodeOwners(root, sources, files)
 	if err != nil {
 		return nil, err
 	}

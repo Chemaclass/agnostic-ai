@@ -364,7 +364,7 @@ func syncManagedBlock(root string, cfg *config.Config, renders *targetRenders, t
 			leftOut = append(leftOut, target)
 		}
 	}
-	committed, err := committedOutputs(cfg, b, blockTargets)
+	committed, err := committedOutputs(cfg, b, blockTargets, renders.sess.ProjectFileAccess())
 	if err != nil {
 		return nil, fmt.Errorf("gitignore.commit: %w", err)
 	}
@@ -516,7 +516,7 @@ func buildManagedBlockCommitting(cfg *config.Config, entries, scopes []string, c
 // MCP servers, is committed when any of them is listed. Instructions also
 // claim every target's entry-point file and shared-instructions mirror,
 // which render the instructions body rather than a spec.
-func committedOutputs(cfg *config.Config, b spec.Bundle, targets []string) (map[string]struct{}, error) {
+func committedOutputs(cfg *config.Config, b spec.Bundle, targets []string, files projectfs.Access) (map[string]struct{}, error) {
 	if len(cfg.Gitignore.Commit) == 0 {
 		return nil, nil
 	}
@@ -527,6 +527,7 @@ func committedOutputs(cfg *config.Config, b spec.Bundle, targets []string) (map[
 		}
 	}
 	sess := newProjectPredictingSession()
+	sess.SetProjectFileAccess(files)
 	for _, t := range targets {
 		adapter, err := adapters.Resolve(t)
 		if err != nil {
@@ -871,7 +872,11 @@ type priorFile struct {
 // can put them back with restoreFiles. A file it cannot read is left
 // out, since its writer fails on the same read.
 func priorIgnoreFiles(root string, cfg *config.Config) []priorFile {
-	out := priorPersonalExcludes(root)
+	return priorIgnoreFilesWithAccess(root, cfg, projectfs.Access{})
+}
+
+func priorIgnoreFilesWithAccess(root string, cfg *config.Config, files projectfs.Access) []priorFile {
+	out := priorPersonalExcludes(root, files)
 	for _, rel := range []string{gitignoreRel(cfg), worktreeIncludeFile} {
 		path := filepath.Join(root, rel)
 		data, err := readBounded(path)

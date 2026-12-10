@@ -12,6 +12,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/vibe"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -25,7 +26,7 @@ func readVibeTOML(path string) (map[string]any, error) {
 	}
 	return decodeTOMLDocument(path, data)
 }
-func importFromVibe(root string, src config.Sources, cfg *config.Config) error {
+func importFromVibeWithAccess(root string, src config.Sources, cfg *config.Config, files projectfs.Access) error {
 	agents := ".vibe/agents"
 	skills := ".vibe/skills"
 	conf := ".vibe/config.toml"
@@ -74,11 +75,11 @@ func importFromVibe(root string, src config.Sources, cfg *config.Config) error {
 	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.MCPs, src.Hooks, src.Settings); err != nil {
 		return err
 	}
-	if _, err := importCodexRules(root, importSourcePath(root, src.Rules), src, importCodexOpts{}); err != nil {
+	if _, err := importCodexRulesWithAccess(root, importSourcePath(root, src.Rules), src, importCodexOpts{}, files); err != nil {
 		return err
 	}
 	if rulesFile != "" {
-		if _, err := importCodexRulesFile(root, importSourcePath(root, src.Rules), importCodexOpts{RulesFile: rulesFile}); err != nil {
+		if _, err := importCodexRulesFileWithAccess(root, importSourcePath(root, src.Rules), importCodexOpts{RulesFile: rulesFile}, files); err != nil {
 			return err
 		}
 	}
@@ -186,7 +187,7 @@ func importFromVibe(root string, src config.Sources, cfg *config.Config) error {
 			return err
 		}
 	}
-	if _, err := mirrorMainFile(root, mainFile); err != nil {
+	if _, err := mirrorMainFileWithAccess(root, mainFile, files); err != nil {
 		return err
 	}
 	return captureHookScripts(root, "vibe")

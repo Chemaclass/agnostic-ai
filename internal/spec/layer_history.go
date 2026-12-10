@@ -1,5 +1,7 @@
 package spec
 
+import "github.com/chemaclass/agnostic-ai/internal/projectfs"
+
 type LayerCandidate struct {
 	Entry     Entry
 	Operation string
@@ -10,7 +12,7 @@ type LayerHistory []LayerCandidate
 
 func LoadLayeredWithHistory(layers []Layer) (Bundle, LayerHistory, error) {
 	recorder := layerHistoryRecorder{active: make(map[layerHistoryKey][]int)}
-	bundle, err := loadLayered(layers, &recorder)
+	bundle, err := loadLayered(layers, &recorder, projectfs.Access{})
 	if err != nil {
 		return Bundle{}, nil, err
 	}

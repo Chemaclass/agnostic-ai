@@ -14,6 +14,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/markdown"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
@@ -70,6 +71,10 @@ func importFromCodex(root string, src config.Sources) error {
 // importFromCodexWithOpts is importFromCodex with explicit per-run opts.
 // The CLI entry point fills opts from `import.codex.*` config keys.
 func importFromCodexWithOpts(root string, src config.Sources, opts importCodexOpts) error {
+	return importFromCodexWithAccess(root, src, opts, projectfs.Access{})
+}
+
+func importFromCodexWithAccess(root string, src config.Sources, opts importCodexOpts, access projectfs.Access) error {
 	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.MCPs, src.Commands); err != nil {
 		return err
 	}
@@ -77,16 +82,16 @@ func importFromCodexWithOpts(root string, src config.Sources, opts importCodexOp
 	if err != nil {
 		return err
 	}
-	rules, err := importCodexRulesFrom(root, importSourcePath(root, src.Rules), agentsFiles, src, opts)
+	rules, err := importCodexRulesFrom(root, importSourcePath(root, src.Rules), agentsFiles, src, opts, access)
 	if err != nil {
 		return err
 	}
-	rulesFileRules, err := importCodexRulesFile(root, importSourcePath(root, src.Rules), opts)
+	rulesFileRules, err := importCodexRulesFileWithAccess(root, importSourcePath(root, src.Rules), opts, access)
 	if err != nil {
 		return err
 	}
 	rules += rulesFileRules
-	reviews, err := importCodexReviews(root, agentsFiles, src)
+	reviews, err := importCodexReviewsWithAccess(root, agentsFiles, src, access)
 	if err != nil {
 		return err
 	}
@@ -117,11 +122,11 @@ func importFromCodexWithOpts(root string, src config.Sources, opts importCodexOp
 	if err != nil {
 		return err
 	}
-	helpers, err := captureHelperFiles(root, "codex")
+	helpers, err := captureHelperFilesWithAccess(root, "codex", access)
 	if err != nil {
 		return err
 	}
-	if _, err := mirrorMainFile(root, "AGENTS.md"); err != nil {
+	if _, err := mirrorMainFileWithAccess(root, "AGENTS.md", access); err != nil {
 		return err
 	}
 	environments, err := importCodexEnvironment(root, src)
@@ -173,16 +178,20 @@ var codexSkipHeadings = map[string]bool{
 // When opts.Shred is false, each AGENTS.md becomes a single rule whose body
 // is the file verbatim, skipping the H2 split.
 func importCodexRules(root, dstDir string, src config.Sources, opts importCodexOpts) (int, error) {
+	return importCodexRulesWithAccess(root, dstDir, src, opts, projectfs.Access{})
+}
+
+func importCodexRulesWithAccess(root, dstDir string, src config.Sources, opts importCodexOpts, access projectfs.Access) (int, error) {
 	files, err := findHierarchicalMainFiles(root, "AGENTS.md", src)
 	if err != nil {
 		return 0, err
 	}
-	return importCodexRulesFrom(root, dstDir, files, src, opts)
+	return importCodexRulesFrom(root, dstDir, files, src, opts, access)
 }
 
 // importCodexRulesFrom is importCodexRules over the AGENTS.md files
 // already found, so the reviews import reuses the same walk.
-func importCodexRulesFrom(root, dstDir string, files []hierarchicalFile, src config.Sources, opts importCodexOpts) (int, error) {
+func importCodexRulesFrom(root, dstDir string, files []hierarchicalFile, src config.Sources, opts importCodexOpts, access projectfs.Access) (int, error) {
 	if len(files) == 0 {
 		return 0, nil
 	}
@@ -191,7 +200,7 @@ func importCodexRulesFrom(root, dstDir string, files []hierarchicalFile, src con
 	used := map[string]int{}
 	count := 0
 	for _, f := range files {
-		raw, err := readEntryFile(root, f.path)
+		raw, err := readEntryFileWithAccess(root, f.path, access)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
@@ -414,7 +423,7 @@ func dedupSlug(used map[string]int, slug string) string {
 	}
 }
 
-// importCodexRulesFile parses the legacy `outputs.codex.rules-file` (when
+// importCodexRulesFileWithAccess parses the legacy `outputs.codex.rules-file` (when
 // set in `agnostic-ai.yaml`) and writes one rule spec per `### <name>`
 // entry under its `## Rules` H2. The codex emitter writes rules under
 // that wrapper via emit.EmitLegacyRulesFile when the field is set, so
@@ -422,7 +431,7 @@ func dedupSlug(used map[string]int, slug string) string {
 //
 // Returns the number of rules written. Skips silently when RulesFile is
 // empty, the file is missing, or the file lacks a `## Rules` section.
-func importCodexRulesFile(root, dstDir string, opts importCodexOpts) (int, error) {
+func importCodexRulesFileWithAccess(root, dstDir string, opts importCodexOpts, access projectfs.Access) (int, error) {
 	if opts.RulesFile == "" {
 		return 0, nil
 	}
@@ -430,7 +439,7 @@ func importCodexRulesFile(root, dstDir string, opts importCodexOpts) (int, error
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(root, path)
 	}
-	data, err := readEntryFile(root, path)
+	data, err := readEntryFileWithAccess(root, path, access)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
 	}

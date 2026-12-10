@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -20,10 +21,14 @@ const (
 // `.zed/tasks.json`, `.zed/settings.json`, `.agents/skills/`) under root and writes specs
 // into the configured source directories.
 func importFromZed(root string, src config.Sources) error {
+	return importFromZedWithAccess(root, src, projectfs.Access{})
+}
+
+func importFromZedWithAccess(root string, src config.Sources, files projectfs.Access) error {
 	if err := mkdirAllSources(root, src.Rules, src.Skills, src.Hooks, src.MCPs); err != nil {
 		return err
 	}
-	rules, err := sliceMirroredMainFile(root, zedMainFile, importSourcePath(root, src.Rules))
+	rules, err := sliceMirroredMainFileWithAccess(root, zedMainFile, importSourcePath(root, src.Rules), files)
 	if err != nil {
 		return err
 	}
@@ -39,7 +44,7 @@ func importFromZed(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	if _, err := mirrorMainFile(root, zedMainFile); err != nil {
+	if _, err := mirrorMainFileWithAccess(root, zedMainFile, files); err != nil {
 		return err
 	}
 	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindSkill: skills, spec.KindHook: hooks, spec.KindMCP: mcps}, "")

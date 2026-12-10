@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // importAllSkippedEntryFiles is non-nil while `import all` runs, and
@@ -78,22 +79,26 @@ func dirInside(root, path string) bool {
 // alone reads as fs.ErrNotExist too: it holds nothing the sources lack.
 // For a fenced source, mirrorMainFile keeps it and reports it unchanged.
 func readEntryFile(root, path string) ([]byte, error) {
-	data, err := readProjectEntryFile(root, path)
+	return readEntryFileWithAccess(root, path, projectfs.Access{})
+}
+
+func readEntryFileWithAccess(root, path string, files projectfs.Access) ([]byte, error) {
+	data, err := readProjectEntryFileWithAccess(root, path, files)
 	if err != nil {
 		return nil, err
 	}
-	if synced, fenced := syncedSharedBody(root, path, string(data)); synced && !fenced {
+	if synced, fenced := syncedSharedBodyWithAccess(root, path, string(data), files); synced && !fenced {
 		return nil, fs.ErrNotExist
 	}
 	return data, nil
 }
 
-// readProjectEntryFile is readEntryFile without the synced-body check.
+// readProjectEntryFileWithAccess is readEntryFile without the synced-body check.
 // It serves a reader of a generated block the shared body leaves out,
 // such as the code review section, whose source may be gone even when
 // the body is not.
-func readProjectEntryFile(root, path string) ([]byte, error) {
-	if err := checkImportEntryRead(root, path); err != nil {
+func readProjectEntryFileWithAccess(root, path string, files projectfs.Access) ([]byte, error) {
+	if err := checkImportEntryReadWithAccess(root, path, files); err != nil {
 		return nil, err
 	}
 	if !skippedByImportAll(root, path, false) {

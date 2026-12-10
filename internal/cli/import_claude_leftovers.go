@@ -10,6 +10,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // claudeLeftoverListMax caps how many left-behind paths the import
@@ -25,8 +26,8 @@ var claudeRuntimeDirs = []string{"worktrees", "agent-memory", "agent-memory-loca
 // Claude entry file, and Claude Code loads both, so every instruction
 // would arrive twice. Import leaves the file for the user to delete: it
 // never removes a file it did not write.
-func noteNestedClaudeEntryFile(root string) {
-	cfg, err := config.Load(root)
+func noteNestedClaudeEntryFile(root string, access projectfs.Access) {
+	cfg, _, err := config.LoadWithAccess(root, access)
 	if err != nil || !slices.Contains(cfg.Targets, "claude") {
 		return
 	}
@@ -42,11 +43,11 @@ func noteNestedClaudeEntryFile(root string) {
 // CLAUDE.md a rule now holds, which `doctor --fix` does. Sync writes that
 // rule to the Claude rules directory, and Claude Code would load both
 // copies.
-func noteNestedClaudeMainFiles(root string, files []importedNestedClaudeFile) {
+func noteNestedClaudeMainFiles(root string, files []importedNestedClaudeFile, access projectfs.Access) {
 	if len(files) == 0 {
 		return
 	}
-	cfg, err := config.Load(root)
+	cfg, _, err := config.LoadWithAccess(root, access)
 	if err != nil || !slices.Contains(cfg.Targets, "claude") {
 		return
 	}

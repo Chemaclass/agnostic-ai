@@ -19,6 +19,10 @@ import (
 )
 
 func importFromKimi(root string, src config.Sources, cfg *config.Config) error {
+	return importFromKimiWithAccess(root, src, cfg, projectfs.Access{})
+}
+
+func importFromKimiWithAccess(root string, src config.Sources, cfg *config.Config, access projectfs.Access) error {
 	o := cfg.Outputs["kimi"]
 	agents, skills, mcp, main := ".kimi-code/agents", ".kimi-code/skills", ".kimi-code/mcp.json", adapters.EntryPointPath(cfg, "kimi")
 	if o.AgentsDir != "" {
@@ -109,8 +113,8 @@ func importFromKimi(root string, src config.Sources, cfg *config.Config) error {
 			}
 		}
 	}
-	if data, err := readKimiInstructions(root, filepath.Join(root, main)); err == nil {
-		if _, err := mirrorBody(root, main, header.Strip(adapters.StripGeneratedAppendices(string(data)))); err != nil {
+	if data, err := readKimiInstructions(root, filepath.Join(root, main), access); err == nil {
+		if _, err := mirrorBodyWithAccess(root, main, header.Strip(adapters.StripGeneratedAppendices(string(data))), access); err != nil {
 			return err
 		}
 	} else if !os.IsNotExist(err) {
@@ -140,7 +144,7 @@ func importFromKimi(root string, src config.Sources, cfg *config.Config) error {
 		if path == root {
 			native = filepath.Join(root, main)
 		}
-		data, err := readKimiInstructions(root, native)
+		data, err := readKimiInstructions(root, native, access)
 		if os.IsNotExist(err) {
 			return nil
 		}
@@ -447,8 +451,8 @@ func importKimiHooks(path string, records []map[string]any, dst string) error {
 
 func kimiRecordJSON(r map[string]any) []byte { data, _ := json.Marshal(r); return data }
 
-func readKimiInstructions(root, path string) ([]byte, error) {
-	data, err := readEntryFile(root, path)
+func readKimiInstructions(root, path string, access projectfs.Access) ([]byte, error) {
+	data, err := readEntryFileWithAccess(root, path, access)
 	if err != nil {
 		return nil, err
 	}

@@ -11,6 +11,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claudehooks"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // importClaudeHooks reads .claude/settings.json and writes one yaml per
@@ -22,6 +23,10 @@ import (
 // event+matcher specs back into one matcher block, so the round-trip
 // preserves multi-command groups without exploding into N files.
 func importClaudeHooks(root, dstDir string) (int, error) {
+	return importClaudeHooksWithAccess(root, dstDir, projectfs.Access{})
+}
+
+func importClaudeHooksWithAccess(root, dstDir string, files projectfs.Access) (int, error) {
 	src := filepath.Join(root, claudeDir, "settings.json")
 	s, found, err := readNativeJSON[claudehooks.Settings](src, false)
 	if err != nil || !found {
@@ -32,7 +37,7 @@ func importClaudeHooks(root, dstDir string) (int, error) {
 	}
 	events := slices.Sorted(maps.Keys(s.Hooks))
 
-	pin := newClaudeHookPin(root)
+	pin := newClaudeHookPin(root, files)
 	namer := newClaudeHookNamer(dstDir)
 	count := 0
 	for _, event := range events {

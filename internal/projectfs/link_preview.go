@@ -70,7 +70,7 @@ func originalOf(abs string) (string, bool) {
 // that path, a file in a preview copy, stands for, with each root that
 // lies in a copy taken at its original too. It returns only a refusal: the read
 // in the copy reports anything else.
-func checkOriginalRead(path, original string, roots []string) error {
+func (access Access) checkOriginalRead(path, original string, roots []string) error {
 	if _, err := os.Lstat(original); err != nil {
 		return nil
 	}
@@ -87,7 +87,7 @@ func checkOriginalRead(path, original string, roots []string) error {
 			}
 		}
 	}
-	_, err := linkedReadTargetAt(name, original, mapped)
+	_, err := access.linkedReadTargetAt(name, original, mapped)
 	if _, refused := errors.AsType[*LinkRefusal](err); refused {
 		return err
 	}
@@ -132,17 +132,21 @@ func checkOriginalWrite(name, root, original, verb string, parentsOnly, bookkeep
 // refusal, for a preview that checks a file of the project itself under
 // the name the run in its copy reads it by.
 func CheckLinkedReadAs(name, path string, roots ...string) error {
+	return (Access{}).CheckLinkedReadAs(name, path, roots...)
+}
+
+func (access Access) CheckLinkedReadAs(name, path string, roots ...string) error {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", name, err)
 	}
-	_, err = linkedReadTargetAt(name, abs, roots)
+	_, err = access.linkedReadTargetAt(name, abs, roots)
 	return err
 }
 
 // checkOriginalInclude is CheckIgnoredInclude for original, the file
 // path in a preview copy stands for. It returns only a refusal.
-func checkOriginalInclude(path, original string) error {
+func (access Access) checkOriginalInclude(path, original string) error {
 	real, _, err := resolvePath(original, "")
 	if err != nil {
 		return nil
@@ -153,7 +157,7 @@ func checkOriginalInclude(path, original string) error {
 	if filepath.IsAbs(path) {
 		path = original
 	}
-	err = checkIgnoredFile(path, real)
+	err = access.checkIgnoredFile(path, real)
 	if _, refused := errors.AsType[*LinkRefusal](err); refused {
 		return err
 	}

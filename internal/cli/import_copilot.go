@@ -18,6 +18,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/copilot"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -56,11 +57,15 @@ const (
 // `.github/chatmodes/`, `.github/prompts/`, every directory in copilotSkillsDirs,
 // `.github/copilot/settings.json`, `.vscode/mcp.json`, and `.github/mcp.json`)
 // under root and writes specs into the configured source directories.
-func importFromCopilot(root string, src config.Sources, cfg *config.Config) error {
+func importFromCopilot(root string, src config.Sources) error {
+	return importFromCopilotWithAccess(root, src, nil, projectfs.Access{})
+}
+
+func importFromCopilotWithAccess(root string, src config.Sources, cfg *config.Config, files projectfs.Access) error {
 	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.Hooks, src.MCPs, src.Settings); err != nil {
 		return err
 	}
-	counts, err := importCopilotRules(root, src)
+	counts, err := importCopilotRules(root, src, files)
 	if err != nil {
 		return err
 	}
@@ -92,7 +97,7 @@ func importFromCopilot(root string, src config.Sources, cfg *config.Config) erro
 	if err != nil {
 		return err
 	}
-	if _, err := mirrorMainFile(root, copilotMainFile); err != nil {
+	if _, err := mirrorMainFileWithAccess(root, copilotMainFile, files); err != nil {
 		return err
 	}
 	printImportSummary(importKindCounts{spec.KindRule: counts.rules, spec.KindAgent: counts.agents + agents + chatmodes, spec.KindSkill: counts.skills + skills, spec.KindCommand: commands, spec.KindHook: hooks, spec.KindMCP: mcps, spec.KindSettings: settings}, "")
@@ -348,13 +353,13 @@ type copilotCounts struct{ rules, agents, skills int }
 // prefix; `applyTo:` frontmatter translates to `globs:`). Falls back
 // to slicing `.github/copilot-instructions.md` on `## ` headings when
 // no instructions dir exists.
-func importCopilotRules(root string, src config.Sources) (copilotCounts, error) {
+func importCopilotRules(root string, src config.Sources, files projectfs.Access) (copilotCounts, error) {
 	var c copilotCounts
 	instrDir := filepath.Join(root, copilotInstructionsDir)
 	if dirExists(instrDir) {
 		return importCopilotInstructions(instrDir, root, src)
 	}
-	n, err := sliceMirroredMainFile(root, copilotMainFile, importSourcePath(root, src.Rules))
+	n, err := sliceMirroredMainFileWithAccess(root, copilotMainFile, importSourcePath(root, src.Rules), files)
 	if err != nil {
 		return c, err
 	}

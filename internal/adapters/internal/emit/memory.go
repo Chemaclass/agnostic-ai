@@ -14,7 +14,6 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
-	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
 
 // ProjectMemoryIndexPath is the project-relative index of the shared
@@ -33,11 +32,11 @@ const MemoryBuiltin = "memory"
 // lists its context files, personal first, or nil when the memory
 // built-in is off. kinds are the gitignore.commit kinds that write the
 // file at path, nil for any kind.
-func MemoryIndexPaths(cfg *config.Config, path string, kinds []string, target string) ([]string, error) {
+func (s *Session) MemoryIndexPaths(cfg *config.Config, path string, kinds []string, target string) ([]string, error) {
 	if cfg == nil || !slices.Contains(cfg.Builtins, MemoryBuiltin) {
 		return nil, nil
 	}
-	dir, err := PersonalMemoryDirForIn(cfg, path, kinds, target)
+	dir, err := s.PersonalMemoryDirForIn(cfg, path, kinds, target)
 	if err != nil {
 		return nil, err
 	}
@@ -49,6 +48,10 @@ func MemoryIndexPaths(cfg *config.Config, path string, kinds []string, target st
 // $AGNOSTIC_AI_HOME/local/memory/<repo-slug>, one store for every
 // worktree of the repository.
 func PersonalMemoryDir(cfg *config.Config, root string) (string, error) {
+	return (*Session)(nil).PersonalMemoryDir(cfg, root)
+}
+
+func (s *Session) PersonalMemoryDir(cfg *config.Config, root string) (string, error) {
 	if !cfg.RepoPersonalMemory() {
 		return filepath.Join(root, filepath.Dir(filepath.FromSlash(PersonalMemoryIndexPath))), nil
 	}
@@ -56,7 +59,7 @@ func PersonalMemoryDir(cfg *config.Config, root string) (string, error) {
 	if git, ok := config.ProjectGitFor(root); ok {
 		common = git.CommonDir
 	} else {
-		layout, err := gitquery.LayoutAt(root)
+		layout, err := s.ProjectFileAccess().Git.LayoutAt(root)
 		if err != nil {
 			return "", fmt.Errorf("memory.personal: repo needs a Git repository at %s: %w", root, err)
 		}
@@ -69,16 +72,17 @@ func PersonalMemoryDir(cfg *config.Config, root string) (string, error) {
 	return filepath.Join(stores, RepoSlug(common)), nil
 }
 
-// MainCheckout returns the root of the repository's main checkout and
+// MainCheckoutAt returns the root of the repository's main checkout and
 // the working directory's folder in it, the folder a linked worktree has
 // at the same place under its own root. ok is false outside Git and in a
 // repository with no main checkout, such as a bare one.
-func MainCheckout() (root, project string, ok bool) {
-	return MainCheckoutAt(".")
-}
 
 func MainCheckoutAt(projectRoot string) (root, project string, ok bool) {
-	layout, err := gitquery.LayoutAt(projectRoot)
+	return (*Session)(nil).MainCheckoutAt(projectRoot)
+}
+
+func (s *Session) MainCheckoutAt(projectRoot string) (root, project string, ok bool) {
+	layout, err := s.ProjectFileAccess().Git.LayoutAt(projectRoot)
 	if err != nil || filepath.Base(layout.CommonDir) != ".git" {
 		return "", "", false
 	}
@@ -234,16 +238,20 @@ func (s *Session) WithoutStalePersonalIndexes(path string, list, current []strin
 // in files the managed .gitignore block keeps out of Git; otherwise the
 // files keep the checkout store, as a project without repo mode has.
 func PersonalMemoryDirFor(cfg *config.Config, path string, targets ...string) (string, error) {
-	return PersonalMemoryDirForIn(cfg, path, nil, targets...)
+	return (*Session)(nil).PersonalMemoryDirFor(cfg, path, targets...)
+}
+
+func (s *Session) PersonalMemoryDirFor(cfg *config.Config, path string, targets ...string) (string, error) {
+	return s.PersonalMemoryDirForIn(cfg, path, nil, targets...)
 }
 
 // PersonalMemoryDirForIn is PersonalMemoryDirFor for a file that only
 // the given gitignore.commit kinds write.
-func PersonalMemoryDirForIn(cfg *config.Config, path string, kinds []string, targets ...string) (string, error) {
+func (s *Session) PersonalMemoryDirForIn(cfg *config.Config, path string, kinds []string, targets ...string) (string, error) {
 	if !PersonalMemoryLeavesCheckoutIn(cfg, path, kinds, targets...) {
-		return PersonalMemoryDir(nil, ".")
+		return s.PersonalMemoryDir(nil, ".")
 	}
-	return PersonalMemoryDir(cfg, ".")
+	return s.PersonalMemoryDir(cfg, ".")
 }
 
 // PersonalMemoryLeavesCheckout reports whether the project files of

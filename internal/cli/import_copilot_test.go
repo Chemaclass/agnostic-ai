@@ -56,7 +56,7 @@ func TestImportCopilotHooks_RoundTripsHandlerForms(t *testing.T) {
 
 func TestImportFromCopilot_NoSources(t *testing.T) {
 	dir := t.TempDir()
-	if err := importFromCopilot(dir, rootSources(), nil); err != nil {
+	if err := importFromCopilot(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, agnosticMainFile)); !os.IsNotExist(err) {
@@ -68,7 +68,7 @@ func TestImportFromCopilot_MirrorsMainFile(t *testing.T) {
 	dir := t.TempDir()
 	body := "# Copilot\n\n## rule-a\n\nbody.\n"
 	writeFile(t, filepath.Join(dir, copilotMainFile), body)
-	if err := importFromCopilot(dir, rootSources(), nil); err != nil {
+	if err := importFromCopilot(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, agnosticMainFile))
@@ -86,7 +86,7 @@ func TestImportFromCopilot_PrefersInstructionsDir(t *testing.T) {
 	writeFile(t, filepath.Join(dir, copilotInstructionsDir, "go-style.instructions.md"),
 		"---\napplyTo: \"**/*.go\"\n---\n\ngofmt clean.\n")
 
-	if err := importFromCopilot(dir, rootSources(), nil); err != nil {
+	if err := importFromCopilot(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, "rules", "go-style.md"))
@@ -108,7 +108,7 @@ func TestImportFromCopilot_DropsCatchAllApplyTo(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, copilotInstructionsDir, "rule-a.instructions.md"),
 		"---\napplyTo: \"**\"\n---\n\nbody.\n")
-	if err := importFromCopilot(dir, rootSources(), nil); err != nil {
+	if err := importFromCopilot(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := os.ReadFile(filepath.Join(dir, "rules", "rule-a.md"))
@@ -124,7 +124,7 @@ func TestImportFromCopilot_ChatmodesBecomeAgents(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, copilotChatmodesDir, "reviewer.chatmode.md"),
 		"---\ndescription: Review diffs\nmodel: gpt-4\n---\n\nReview diffs.\n")
-	if err := importFromCopilot(dir, rootSources(), nil); err != nil {
+	if err := importFromCopilot(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, "agents", "reviewer.md"))
@@ -149,7 +149,7 @@ func TestImportFromCopilot_AgentAndSkillPrefixesRoute(t *testing.T) {
 	writeFile(t, filepath.Join(dir, copilotInstructionsDir, "go-style.instructions.md"),
 		"---\napplyTo: \"**/*.go\"\n---\n\ngofmt clean.\n")
 
-	if err := importFromCopilot(dir, rootSources(), nil); err != nil {
+	if err := importFromCopilot(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "agents", "reviewer.md")); err != nil {
@@ -170,7 +170,7 @@ func TestImportFromCopilot_ItalicDescriptionMovesToFrontmatter(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, copilotInstructionsDir, "rule-a.instructions.md"),
 		"---\napplyTo: \"**\"\n---\n\n_The reason in italics_\n\nBody text.\n")
-	if err := importFromCopilot(dir, rootSources(), nil); err != nil {
+	if err := importFromCopilot(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, "rules", "rule-a.md"))
@@ -194,7 +194,7 @@ func TestImportFromCopilot_ImportsMCP(t *testing.T) {
   }
 }`
 	writeFile(t, filepath.Join(dir, copilotMCPFile), settings)
-	if err := importFromCopilot(dir, rootSources(), nil); err != nil {
+	if err := importFromCopilot(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, "mcps", "fs.yaml"))
@@ -213,7 +213,7 @@ func TestImportFromCopilot_ImportsCLIMCPWithVSCodePrecedence(t *testing.T) {
 		"shared":{"command":"cli-shared"},
 		"cli-only":{"command":"cli-only-server"}
 	}}`)
-	if err := importFromCopilot(dir, rootSources(), nil); err != nil {
+	if err := importFromCopilot(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
 	if got := readFile(t, filepath.Join(dir, "mcps", "shared.yaml")); !strings.Contains(got, "command: vscode-server") {
@@ -231,7 +231,7 @@ func TestImportFromCopilot_ReadsEachFilesReferenceForm(t *testing.T) {
 		"cli":{"command":"c","env":{"TOKEN":"${CLI_TOKEN}","MODE":"${MODE:-dev}"}},
 		"remote":{"type":"http","url":"https://x/mcp","headers":{"Authorization":"Bearer ${API_KEY}"}}
 	}}`)
-	if err := importFromCopilot(dir, rootSources(), nil); err != nil {
+	if err := importFromCopilot(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
 	editor := readFile(t, filepath.Join(dir, "mcps", "editor.yaml"))
@@ -255,7 +255,7 @@ func TestImportFromCopilot_RefusesNamesThatCollideAcrossFiles(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, copilotMCPFile), `{"servers":{"foo":{"command":"e","type":"stdio"}}}`)
 	writeFile(t, filepath.Join(dir, copilotCLIMCPFile), `{"mcpServers":{"Foo":{"command":"c"},"aaa":{"command":"a"}}}`)
-	if err := importFromCopilot(dir, rootSources(), nil); err == nil {
+	if err := importFromCopilot(dir, rootSources()); err == nil {
 		t.Fatal("want an error for Foo and foo, which share a file name on a case-insensitive disk")
 	}
 	entries, err := os.ReadDir(filepath.Join(dir, "mcps"))
@@ -315,7 +315,7 @@ func TestImportFromCopilot_ImportsProjectModel(t *testing.T) {
   "model": "gpt-5.4",
   "respectGitignore": true
 }`)
-	if err := importFromCopilot(dir, rootSources(), nil); err != nil {
+	if err := importFromCopilot(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, "settings", "copilot.yaml"))
@@ -333,7 +333,7 @@ func TestImportFromCopilot_NativeAgentsAndSkills(t *testing.T) {
 	writeFile(t, filepath.Join(dir, copilotSkillsDirs[0], "greet", "SKILL.md"), "---\nname: greet\n---\nhi\n")
 	writeFile(t, filepath.Join(dir, copilotSkillsDirs[0], "greet", "helper.sh"), "echo hi\n")
 
-	if err := importFromCopilot(dir, rootSources(), nil); err != nil {
+	if err := importFromCopilot(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -361,7 +361,7 @@ func TestImportFromCopilot_ImportsEveryProjectSkillPathWithPrecedence(t *testing
 			"---\nname: shared\n---\n\nfrom "+name+"\n")
 	}
 
-	if err := importFromCopilot(dir, rootSources(), nil); err != nil {
+	if err := importFromCopilot(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
 

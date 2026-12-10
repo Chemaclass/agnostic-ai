@@ -10,6 +10,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -79,6 +80,10 @@ var clineSkillsDirs = []string{
 //     reconstruct native skill folders with bundled assets. Earlier paths
 //     win same-name collisions.
 func importFromCline(root string, src config.Sources) error {
+	return importFromClineWithAccess(root, src, projectfs.Access{})
+}
+
+func importFromClineWithAccess(root string, src config.Sources, files projectfs.Access) error {
 	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills); err != nil {
 		return err
 	}
@@ -90,7 +95,7 @@ func importFromCline(root string, src config.Sources) error {
 			opts.SkipDirs = map[string]bool{"skills": true, "workflows": true, "hooks": true}
 			opts.FileRuleName = "clinerules"
 		}
-		imported, err := importRulesDirectoryWith(root, rulesDir, src, opts)
+		imported, err := importRulesDirectoryWithAccess(root, rulesDir, src, opts, files)
 		if err != nil {
 			return err
 		}

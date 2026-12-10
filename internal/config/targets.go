@@ -11,6 +11,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	terminal "github.com/chemaclass/agnostic-ai/internal/term"
 )
 
@@ -29,11 +30,16 @@ import (
 // end. When `targets` is empty, the block is rewritten as an empty list
 // (no items); callers should validate non-empty selections upstream.
 func PersistTargets(root string, targets []string) error {
+	return PersistTargetsWithAccess(root, targets, projectfs.Access{})
+}
+
+// PersistTargetsWithAccess reads config through the given access before updating targets.
+func PersistTargetsWithAccess(root string, targets []string, files projectfs.Access) error {
 	path, _, err := ResolveConfigPath(root)
 	if err != nil {
 		return err
 	}
-	data, err := ReadConfigFile(root, path)
+	data, err := ReadConfigFileWithAccess(root, path, files)
 	if err != nil {
 		return err
 	}

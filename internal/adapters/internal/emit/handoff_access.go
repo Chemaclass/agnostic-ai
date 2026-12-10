@@ -14,7 +14,6 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
-	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
@@ -45,8 +44,12 @@ func HandoffConfigFile(cfg *config.Config, path string, kinds []string, target s
 }
 
 func SharedHandoffWriteRoot(cfg *config.Config) string {
-	root, dir := sharedHandoffCandidate(cfg)
-	if dir == "" || !safeIgnoredHandoffDirectory(root, dir) {
+	return (*Session)(nil).sharedHandoffWriteRoot(cfg)
+}
+
+func (s *Session) sharedHandoffWriteRoot(cfg *config.Config) string {
+	root, dir := s.sharedHandoffCandidate(cfg)
+	if dir == "" || !s.safeIgnoredHandoffDirectory(root, dir) {
 		return ""
 	}
 	return realPath(dir)
@@ -55,18 +58,22 @@ func SharedHandoffWriteRoot(cfg *config.Config) string {
 // HandoffStoreOf returns the shared handoff store of the project at root,
 // in the main checkout, whether or not the handoff built-in is on.
 func HandoffStoreOf(root string) string {
-	_, project, ok := MainCheckoutAt(root)
+	return (*Session)(nil).HandoffStoreOf(root)
+}
+
+func (s *Session) HandoffStoreOf(root string) string {
+	_, project, ok := s.MainCheckoutAt(root)
 	if !ok {
 		return ""
 	}
 	return filepath.Join(project, ".agnostic-ai", "local", "handoffs")
 }
 
-func sharedHandoffCandidate(cfg *config.Config) (string, string) {
+func (s *Session) sharedHandoffCandidate(cfg *config.Config) (string, string) {
 	if cfg == nil || !slices.Contains(cfg.Builtins, "handoff") && !slices.Contains(cfg.Builtins, "handoff-hook") {
 		return "", ""
 	}
-	root, project, ok := MainCheckout()
+	root, project, ok := s.MainCheckoutAt(".")
 	current, err := ProjectAbs(".")
 	if !ok || err != nil || SamePath(current, project) {
 		return "", ""
@@ -74,7 +81,7 @@ func sharedHandoffCandidate(cfg *config.Config) (string, string) {
 	return root, filepath.Join(project, ".agnostic-ai", "local", "handoffs")
 }
 
-func safeIgnoredHandoffDirectory(root, path string) bool {
+func (s *Session) safeIgnoredHandoffDirectory(root, path string) bool {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return false
@@ -102,11 +109,11 @@ func safeIgnoredHandoffDirectory(root, path string) bool {
 			return false
 		}
 	}
-	if tracked, err := gitquery.Tracked(root, filepath.ToSlash(rel)); err != nil || tracked {
+	if tracked, err := s.ProjectFileAccess().Git.Tracked(root, filepath.ToSlash(rel)); err != nil || tracked {
 		return false
 	}
 	canonical += string(filepath.Separator)
-	return gitquery.Ignored(root, canonical)
+	return s.ProjectFileAccess().Git.Ignored(root, canonical)
 }
 
 func (s *Session) HandoffConfigWritable(cfg *config.Config, path string, kinds []string, target string, format HandoffGrantFormat) bool {
@@ -120,7 +127,7 @@ func (s *Session) handoffConfigPathWritable(path string, format HandoffGrantForm
 	if !handoffConfigAncestorsWritable(path) {
 		return false
 	}
-	if tracked, known := handoffConfigTracked(path); tracked || !known {
+	if tracked, known := s.handoffConfigTracked(path); tracked || !known {
 		return false
 	}
 	data, err := os.ReadFile(path)
@@ -143,8 +150,8 @@ func (s *Session) handoffConfigPathWritable(path string, format HandoffGrantForm
 
 // handoffConfigTracked reports whether Git tracks the file at path, and
 // whether that could be told.
-func handoffConfigTracked(path string) (tracked, known bool) {
-	top, err := gitquery.Toplevel(".")
+func (s *Session) handoffConfigTracked(path string) (tracked, known bool) {
+	top, err := s.ProjectFileAccess().Git.Toplevel(".")
 	if err != nil {
 		return false, false
 	}
@@ -157,7 +164,7 @@ func handoffConfigTracked(path string) (tracked, known bool) {
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return false, false
 	}
-	isTracked, err := gitquery.Tracked(root, filepath.ToSlash(rel))
+	isTracked, err := s.ProjectFileAccess().Git.Tracked(root, filepath.ToSlash(rel))
 	return err == nil && isTracked, err == nil
 }
 
@@ -322,9 +329,9 @@ func (s *Session) HandoffAccessRoot(cfg *config.Config, path string, kinds []str
 // store sync did write stays in the second list only while a refused
 // config holds it.
 func (s *Session) HandoffAccess(cfg *config.Config, path string, kinds []string, target, key string, format HandoffGrantFormat, dryRun bool) (grant string, kept []string, err error) {
-	dir := SharedHandoffWriteRoot(cfg)
+	dir := s.sharedHandoffWriteRoot(cfg)
 	if dir == "" {
-		if _, candidate := sharedHandoffCandidate(cfg); candidate != "" {
+		if _, candidate := s.sharedHandoffCandidate(cfg); candidate != "" {
 			s.Notes().Project(fmt.Sprintf("%s: shared handoff store %s is unavailable or not private; use an ignored checkout store", target, filepath.ToSlash(candidate)))
 		}
 		return "", s.handoffGrantsOfTheUser(path, "", format), nil
@@ -342,7 +349,7 @@ func (s *Session) HandoffAccess(cfg *config.Config, path string, kinds []string,
 			}
 			return "", kept, nil
 		}
-		if tracked, _ := handoffConfigTracked(path); tracked {
+		if tracked, _ := s.handoffConfigTracked(path); tracked {
 			s.Notes().Project(fmt.Sprintf("%s: %s is tracked by Git, so sync leaves its handoff permission alone; run `git rm --cached %s` so sync can manage it, since the store path is local to this machine", target, filepath.ToSlash(path), filepath.ToSlash(path)))
 			return "", kept, nil
 		}

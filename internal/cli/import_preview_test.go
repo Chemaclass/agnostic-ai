@@ -352,7 +352,10 @@ func TestRunImportInCopy_CopiesOnlyWhatAnImportCanRead(t *testing.T) {
 	}
 
 	var missing, copied []string
-	_, err := runImportInCopy(func() error { return importArgs([]string{"claude"}) }, nil, func(_, shadow string, _ *importRecorder) error {
+	_, err := runImportInCopy(func(access importPreviewAccess) error {
+		return importArgsWithAccess([]string{"claude"}, access)
+	}, nil, func(access importPreviewAccess, _ *importRecorder) error {
+		shadow := access.shadow
 		for _, p := range kept {
 			if _, err := os.Stat(filepath.Join(shadow, p)); err != nil {
 				missing = append(missing, p)

@@ -9,6 +9,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -74,10 +75,14 @@ var junieAgentsDirs = []string{".junie/agents", ".agents"}
 //   - a hand-authored `.aiignore` reconstructs an ignore spec (#754).
 //   - `.junie/mcp/mcp.json` reconstructs MCP servers, including timeout in milliseconds.
 func importFromJunie(root string, src config.Sources) error {
+	return importFromJunieWithAccess(root, src, projectfs.Access{})
+}
+
+func importFromJunieWithAccess(root string, src config.Sources, access projectfs.Access) error {
 	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.Settings, src.MCPs); err != nil {
 		return err
 	}
-	c, err := importJunieRulesAndAgents(root, src)
+	c, err := importJunieRulesAndAgents(root, src, access)
 	if err != nil {
 		return err
 	}
@@ -116,7 +121,7 @@ func importFromJunie(root string, src config.Sources) error {
 // reading rules from `.junie/AGENTS.md`'s sentinel-marked Rules block
 // and agents from their native file (falling back to that same file's
 // pre-#604 Agents block; see importJunieAgents).
-func importJunieRulesAndAgents(root string, src config.Sources) (rulesDirCounts, error) {
+func importJunieRulesAndAgents(root string, src config.Sources, access projectfs.Access) (rulesDirCounts, error) {
 	if dirExists(filepath.Join(root, junieLegacyRulesDir)) {
 		return importRulesDirectory(root, junieLegacyRulesDir, src)
 	}
@@ -129,7 +134,7 @@ func importJunieRulesAndAgents(root string, src config.Sources) (rulesDirCounts,
 	c.agents = agents
 
 	path := filepath.Join(root, junieEntryPointFile)
-	data, err := readEntryFile(root, path)
+	data, err := readEntryFileWithAccess(root, path, access)
 	if errors.Is(err, fs.ErrNotExist) {
 		return c, nil
 	}

@@ -151,7 +151,7 @@ func memoryWritableRoots(sess *emit.Session, cfg *config.Config, path string, dr
 	if !slices.Contains(cfg.Builtins, emit.MemoryBuiltin) || !emit.PersonalMemoryLeavesCheckoutIn(cfg, path, configTOMLKinds, target) {
 		return nil, nil
 	}
-	dir, err := emit.PersonalMemoryDirForIn(cfg, path, configTOMLKinds, target)
+	dir, err := sess.PersonalMemoryDirForIn(cfg, path, configTOMLKinds, target)
 	if err != nil {
 		return nil, err
 	}
@@ -534,7 +534,7 @@ func (Adapter) UserMCPServerTables(mcps []spec.Entry, collectors ...*emit.Notes)
 	return out
 }
 
-func notePreservedMemoryRoot(cfg *config.Config, path string, collectors ...*emit.Notes) error {
+func notePreservedMemoryRoot(sess *emit.Session, cfg *config.Config, path string, collectors ...*emit.Notes) error {
 	notes := emit.FirstNotes(collectors)
 	if !cfg.RepoPersonalMemory() || !slices.Contains(cfg.Builtins, emit.MemoryBuiltin) {
 		return nil
@@ -549,7 +549,7 @@ func notePreservedMemoryRoot(cfg *config.Config, path string, collectors ...*emi
 	if strings.Contains(string(data), emit.ProvenanceMarker) {
 		return nil
 	}
-	dir, err := emit.PersonalMemoryDir(cfg, ".")
+	dir, err := sess.PersonalMemoryDir(cfg, ".")
 	if err != nil {
 		return err
 	}

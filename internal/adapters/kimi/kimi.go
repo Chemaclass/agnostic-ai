@@ -74,7 +74,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 		if err := sess.MergeJSONFileNested(path, map[string]any{"mcpServers": servers}, []string{"mcpServers"}, dryRun); err != nil {
 			return err
 		}
-		noteNestedMCP(sess.Notes(), path, len(servers))
+		noteNestedMCP(sess, path, len(servers))
 	}
 	if root := emit.OutputRootMCPFile(cfg, target); root != "" && len(servers) > 0 {
 		if err := sess.MergeJSONFileNested(root, map[string]any{"mcpServers": servers}, []string{"mcpServers"}, dryRun); err != nil {
