@@ -173,7 +173,7 @@ func TestDevinUserMCP_ResolvesPlatformConfigPaths(t *testing.T) {
 		if platform == "windows" {
 			want = filepath.Join(home, "AppData", "Roaming", "devin", "mcp_config.json")
 		}
-		if got := g.pathForOS(home, g.mcp.path, platform); got != want {
+		if got := g.pathForOS(home, g.mcp.path, platform, os.Getenv); got != want {
 			t.Errorf("%s path = %q, want %q", platform, got, want)
 		}
 	}

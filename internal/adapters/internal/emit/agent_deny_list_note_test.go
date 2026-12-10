@@ -22,9 +22,9 @@ func TestNoteDroppedAgentFields_ReportsADenyListTheTargetCannotHold(t *testing.T
 		{"keeps it", Capabilities{Target: "qwen", Supports: []spec.Kind{spec.KindAgent}, AgentFields: []string{"disallowedTools"}}, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			buf := swapWarnerForNotes(t)
-			noteDroppedAgentFields(c.caps, agents)
-			FlushCoverageNotes()
+			notes, buf := newTestNotes()
+			notes.noteDroppedAgentFields(c.caps, agents)
+			notes.FlushCoverageNotes()
 			out := buf.String()
 			got := strings.Contains(out, "`disallowedTools` on 1 agent has no effect on qwen")
 			if got != c.want {
@@ -35,13 +35,13 @@ func TestNoteDroppedAgentFields_ReportsADenyListTheTargetCannotHold(t *testing.T
 }
 
 func TestNoteDroppedAgentFields_CountsOnlyNonemptyDenyLists(t *testing.T) {
-	buf := swapWarnerForNotes(t)
+	notes, buf := newTestNotes()
 	var agents []spec.Entry
 	for _, value := range []any{[]any{}, " , ", []any{"", "   "}, nil, "all", "*", []any{"Bash"}} {
 		agents = append(agents, spec.Entry{Kind: spec.KindAgent, Meta: map[string]any{"disallowedTools": value}})
 	}
-	noteDroppedAgentFields(Capabilities{Target: "qwen"}, agents)
-	FlushCoverageNotes()
+	notes.noteDroppedAgentFields(Capabilities{Target: "qwen"}, agents)
+	notes.FlushCoverageNotes()
 	out := buf.String()
 	if !strings.Contains(out, "`disallowedTools` on 3 agents") {
 		t.Errorf("expected a note for three nonempty deny lists, got %q", out)

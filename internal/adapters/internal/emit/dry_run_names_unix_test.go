@@ -4,6 +4,7 @@ package emit
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"strings"
 	"testing"
@@ -31,7 +32,7 @@ func wantNoTerminalControl(t *testing.T, what, got string) {
 func TestWriteFile_ADryRunHeaderQuotesAPathWithControls(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
 	var out bytes.Buffer
-	s := NewSession()
+	s := NewSession(NewNotes(io.Discard))
 	s.SetDryRunOutput(&out)
 
 	if err := s.WriteFile(hostileDryRunPath, "body\n", true); err != nil {
@@ -51,7 +52,7 @@ func TestRemoveGenerated_ADryRunHeaderQuotesAPathWithControls(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	s := NewSession()
+	s := NewSession(NewNotes(io.Discard))
 	s.SetDryRunOutput(&out)
 
 	if err := s.RemoveGenerated(hostileDryRunPath, true); err != nil {
@@ -67,7 +68,7 @@ func TestRemoveGenerated_ADryRunHeaderQuotesAPathWithControls(t *testing.T) {
 func TestWriteFile_ADryRunHeaderKeepsANormalPath(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
 	var out bytes.Buffer
-	s := NewSession()
+	s := NewSession(NewNotes(io.Discard))
 	s.SetDryRunOutput(&out)
 
 	if err := s.WriteFile("docs/caf\u00e9 notes.md", "body\n", true); err != nil {
@@ -97,7 +98,7 @@ func TestEscapeNoteLine_EscapesABidiControlToo(t *testing.T) {
 func TestWriteFile_ADryRunPreviewQuotesALineWithControls(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
 	var out bytes.Buffer
-	s := NewSession()
+	s := NewSession(NewNotes(io.Discard))
 	s.SetDryRunOutput(&out)
 
 	if err := s.WriteFile("AGENTS.md", "### "+hostileDryRunPath+"\n\tplain\nok\n", true); err != nil {
@@ -123,7 +124,7 @@ func TestWriteFile_ADryRunPreviewKeepsPlainText(t *testing.T) {
 	} {
 		testutil.Chdir(t, t.TempDir())
 		var out bytes.Buffer
-		s := NewSession()
+		s := NewSession(NewNotes(io.Discard))
 		s.SetDryRunOutput(&out)
 
 		if err := s.WriteFile("AGENTS.md", text, true); err != nil {

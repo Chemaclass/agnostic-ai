@@ -29,12 +29,12 @@ func TestReportUserSkillSyntax_KiloTrustDependsOnDestinationAndSyntax(t *testing
 		t.Run(tc.name, func(t *testing.T) {
 			entries := []spec.Entry{{Kind: spec.KindSkill, Name: "probe", Body: tc.body}}
 			for _, mode := range []string{OnUnsupportedWarn, OnUnsupportedError} {
-				buf := swapWarnerForNotes(t)
-				err := ReportUserSkillSyntax("kilo", entries, mode, home, tc.dir)
+				notes, buf := newTestNotes()
+				err := notes.ReportUserSkillSyntax("kilo", entries, mode, home, tc.dir)
 				if (err != nil) != (tc.unsupported && mode == OnUnsupportedError) {
 					t.Errorf("%s error = %v", mode, err)
 				}
-				FlushCoverageNotes()
+				notes.FlushCoverageNotes()
 				if mode == OnUnsupportedWarn && strings.Contains(buf.String(), "has no effect") != tc.unsupported {
 					t.Errorf("warning = %s, unsupported = %v", buf, tc.unsupported)
 				}

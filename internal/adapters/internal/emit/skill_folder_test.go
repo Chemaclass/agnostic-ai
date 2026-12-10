@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -92,7 +93,7 @@ func TestSkillMarkdown_CrushUserInvocablePassesThroughWithoutLeaking(t *testing.
 }
 
 func TestWriteSkillFolder_WritesSKILLMdAndAssets(t *testing.T) {
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	dir := testutil.TempCwd(t)
 	src := filepath.Join(dir, "srcskill")
 	if err := os.MkdirAll(src, 0o755); err != nil {

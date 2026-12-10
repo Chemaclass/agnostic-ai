@@ -39,7 +39,7 @@ func runExplainUser(cmd *cobra.Command, input string, jsonOut bool) error {
 	if err != nil {
 		return err
 	}
-	home, err := userHomeDir()
+	home, err := userHomeDir(os.Getenv)
 	if err != nil {
 		return err
 	}

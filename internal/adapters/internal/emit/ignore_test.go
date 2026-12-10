@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -96,7 +97,7 @@ func TestIgnoreBody_BodyWithoutFenceStaysVerbatim(t *testing.T) {
 
 func TestWriteIgnoreFile_WritesHeaderAndPatterns(t *testing.T) {
 	t.Parallel()
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	dir := t.TempDir()
 	path := filepath.Join(dir, ".cursorignore")
 	if err := sess.WriteIgnoreFile([]spec.Entry{{Body: "*.env"}}, "cursor", path, false); err != nil {
@@ -117,7 +118,7 @@ func TestWriteIgnoreFile_WritesHeaderAndPatterns(t *testing.T) {
 
 func TestWriteIgnoreFile_NoOpWhenEmpty(t *testing.T) {
 	t.Parallel()
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	dir := t.TempDir()
 	path := filepath.Join(dir, ".cursorignore")
 	if err := sess.WriteIgnoreFile(nil, "cursor", path, false); err != nil {
@@ -134,7 +135,7 @@ func TestWriteIgnoreFile_NoOpWhenEmpty(t *testing.T) {
 // file untouched.
 func TestWriteIgnoreFile_RefusesHandAuthoredFile(t *testing.T) {
 	t.Parallel()
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	dir := t.TempDir()
 	path := filepath.Join(dir, ".kiroignore")
 	const existing = "# hand-authored by the team\nmy-secrets/\n*.key\n"
@@ -220,7 +221,7 @@ func TestWriteIgnoreFile_RefusesUnprovenPatternPreservation(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			err := NewSession().WriteIgnoreFile([]spec.Entry{{Body: tt.body}}, "cursor", path, false)
+			err := NewSession(NewNotes(io.Discard)).WriteIgnoreFile([]spec.Entry{{Body: tt.body}}, "cursor", path, false)
 			if got := errs.CodeOf(err); got != errs.CodeIgnoreOverwrite {
 				t.Errorf("CodeOf(%v) = %q, want %q", err, got, errs.CodeIgnoreOverwrite)
 			}
@@ -235,7 +236,7 @@ func TestWriteIgnoreFile_RefusesUnprovenPatternPreservation(t *testing.T) {
 // when the hand-authored file already contains a negation.
 func TestWriteIgnoreFile_WritesWhenPatternsSurvive(t *testing.T) {
 	t.Parallel()
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	dir := t.TempDir()
 	path := filepath.Join(dir, ".kiroignore")
 	if err := os.WriteFile(path, []byte("# team notes\nmy-secrets/\n*.key\n!example.key\n"), 0o644); err != nil {
@@ -260,7 +261,7 @@ func TestWriteIgnoreFile_WritesWhenPatternsSurvive(t *testing.T) {
 // would break every later sync.
 func TestWriteIgnoreFile_OverwritesItsOwnOutput(t *testing.T) {
 	t.Parallel()
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	dir := t.TempDir()
 	path := filepath.Join(dir, ".kiroignore")
 	if err := sess.WriteIgnoreFile([]spec.Entry{{Body: "my-secrets/\n*.key"}}, "kiro", path, false); err != nil {
@@ -279,7 +280,7 @@ func TestWriteIgnoreFile_OverwritesItsOwnOutput(t *testing.T) {
 // dry-run for the same reason.
 func TestWriteIgnoreFile_DryRunSkipsTheCheck(t *testing.T) {
 	t.Parallel()
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	dir := t.TempDir()
 	path := filepath.Join(dir, ".kiroignore")
 	const existing = "my-secrets/\n"
@@ -298,7 +299,7 @@ func TestWriteIgnoreFile_DryRunSkipsTheCheck(t *testing.T) {
 // check reads, so the check cannot tell the tool's own output from the
 // user's and stands down rather than failing every sync.
 func TestWriteIgnoreFile_SkipsTheCheckWithoutProvenance(t *testing.T) {
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	dir := t.TempDir()
 	path := filepath.Join(dir, ".kiroignore")
 	if err := os.WriteFile(path, []byte("my-secrets/\n"), 0o644); err != nil {
@@ -320,7 +321,7 @@ func TestWriteIgnoreFile_SkipsTheCheckWithoutProvenance(t *testing.T) {
 // it.
 func TestWriteIgnoreFile_RefusesWhileCapturing(t *testing.T) {
 	t.Parallel()
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.StartCapture()
 	defer sess.StopCapture()
 	dir := t.TempDir()
@@ -341,7 +342,7 @@ func TestWriteIgnoreFile_RefusesWhileCapturing(t *testing.T) {
 // no protection and must not block a sync.
 func TestWriteIgnoreFile_IgnoresCommentOnlyFile(t *testing.T) {
 	t.Parallel()
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	dir := t.TempDir()
 	path := filepath.Join(dir, ".kiroignore")
 	if err := os.WriteFile(path, []byte("# nothing here yet\n\n"), 0o644); err != nil {

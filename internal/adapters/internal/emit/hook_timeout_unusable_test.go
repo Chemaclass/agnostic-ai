@@ -12,11 +12,7 @@ import (
 // one, also from the target's override, stays as written.
 func TestTargetHooksForEmit_LeavesOutATimeoutNoToolCanUse(t *testing.T) {
 	buf := &strings.Builder{}
-	prev := Warner()
-	SetWarner(buf)
-	t.Cleanup(func() { SetWarner(prev) })
-	ResetCoverageNotes()
-	t.Cleanup(ResetCoverageNotes)
+	notes := NewNotes(buf)
 
 	hook := func(name string, timeout any, override any) spec.Entry {
 		meta := map[string]any{"event": "Stop", "command": "x", "timeout": timeout}
@@ -30,7 +26,7 @@ func TestTargetHooksForEmit_LeavesOutATimeoutNoToolCanUse(t *testing.T) {
 		hook("fine", 30, nil), hook("quoted", "30", nil), hook("zero", 0, nil),
 		hook("override-bad", 30, -1), hook("override-good", -5, 10), hook("fraction", 0.5, nil), hook("exponent", "1e2", nil), hook("infinite", math.Inf(1), nil),
 	}
-	out := TargetHooksForEmit("claude", in)
+	out := notes.TargetHooksForEmit("claude", in)
 	for i, want := range []bool{false, false, false, true, true, true, false, true, true, false, false} {
 		if _, kept := out[i].Meta["timeout"]; kept != want {
 			t.Errorf("%s: timeout kept = %v, want %v", in[i].Name, kept, want)
@@ -45,7 +41,7 @@ func TestTargetHooksForEmit_LeavesOutATimeoutNoToolCanUse(t *testing.T) {
 	if in[0].Meta["timeout"] != -5 {
 		t.Error("the spec's own meta must stay as written")
 	}
-	FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if got := buf.String(); !strings.Contains(got, "timeout") || !strings.Contains(got, "6 hook") {
 		t.Errorf("want one note counting 6 hooks, got: %q", got)
 	}

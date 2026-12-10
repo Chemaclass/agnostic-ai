@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -43,7 +44,7 @@ func TestPriorOutput_DoesNotAdoptSeparateLinks(t *testing.T) {
 				}
 			}
 			sums := map[string]string{old: ContentSum("generated\n")}
-			sess := NewSession()
+			sess := NewSession(NewNotes(io.Discard))
 			sess.BackUpEditsSince(sums)
 			sess.KeepEditsSince(sums)
 			if err := sess.resolvePriorOutput(current); err != nil {

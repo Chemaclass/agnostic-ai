@@ -218,7 +218,7 @@ func capturedPaths(files []adapters.CapturedFile) []string {
 func runSyncOnce(root string, targets []string, dryRun, backup bool, gitignoreFlag string, jobs int, outputs ...runOutput) error {
 	out := selectOutput(outputs)
 	if len(outputs) == 0 {
-		out.Notes = adapters.NewNotes(adapters.SharedWarner(adapters.Warner()))
+		out.Notes = adapters.NewNotes(adapters.Warner())
 	}
 	return runSyncOnceWithOptions(root, targets, syncRunOptions{output: out, dryRun: dryRun, backup: backup, gitignoreFlag: gitignoreFlag, jobs: jobs})
 }

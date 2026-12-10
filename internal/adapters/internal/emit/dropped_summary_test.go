@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"io"
 	"strings"
 	"testing"
 
@@ -8,22 +9,19 @@ import (
 )
 
 func TestDroppedByTarget_GroupsAndDoesNotClear(t *testing.T) {
-	ResetCapabilityWarnings()
-	ResetCoverageNotes()
-	t.Cleanup(ResetCapabilityWarnings)
-	t.Cleanup(ResetCoverageNotes)
+	notes := NewNotes(io.Discard)
 
 	// cursor: hooks unsupported (dropped). gemini: skills downgraded.
 	caps := Capabilities{Target: "cursor", Supports: []spec.Kind{spec.KindRule}}
 	b := spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindHook, Name: "h", Meta: map[string]any{"event": "PostToolUse"}},
 	})
-	if err := ReportUnsupported(caps, b, OnUnsupportedWarn); err != nil {
+	if err := ReportUnsupported(caps, b, OnUnsupportedWarn, NewSession(notes)); err != nil {
 		t.Fatal(err)
 	}
-	NoteCoverageGap("gemini", spec.KindSkill, 3, "outputs.gemini.emit-skills-as-commands")
+	notes.CoverageGap("gemini", spec.KindSkill, 3, "outputs.gemini.emit-skills-as-commands")
 
-	drops := DroppedByTarget()
+	drops := notes.DroppedByTarget()
 	if len(drops) != 2 {
 		t.Fatalf("expected 2 targets, got %d: %+v", len(drops), drops)
 	}
@@ -36,32 +34,29 @@ func TestDroppedByTarget_GroupsAndDoesNotClear(t *testing.T) {
 	}
 
 	// Read-only: buffers still populated for the regular flushes.
-	if PendingCapabilityWarningsCount() == 0 {
+	if notes.PendingCapabilityWarningsCount() == 0 {
 		t.Errorf("DroppedByTarget must not clear the capability buffer")
 	}
-	if PendingCoverageNotesCount() == 0 {
+	if notes.PendingCoverageNotesCount() == 0 {
 		t.Errorf("DroppedByTarget must not clear the coverage buffer")
 	}
 }
 
 func TestRenderDroppedSummary_Output(t *testing.T) {
-	ResetCapabilityWarnings()
-	ResetCoverageNotes()
-	t.Cleanup(ResetCapabilityWarnings)
-	t.Cleanup(ResetCoverageNotes)
+	notes := NewNotes(io.Discard)
 
 	caps := Capabilities{Target: "cursor", Supports: []spec.Kind{spec.KindRule}}
 	b := spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindSettings, Name: "s", Meta: map[string]any{"model": "x"}},
 	})
-	if err := ReportUnsupported(caps, b, OnUnsupportedWarn); err != nil {
+	if err := ReportUnsupported(caps, b, OnUnsupportedWarn, NewSession(notes)); err != nil {
 		t.Fatal(err)
 	}
-	NoteCoverageGap("aider", spec.KindAgent, 2, "outputs.aider.rules-file")
-	NoteCoverageGap("aider", spec.KindSkill, 1, "source-dir only") // free-text via
+	notes.CoverageGap("aider", spec.KindAgent, 2, "outputs.aider.rules-file")
+	notes.CoverageGap("aider", spec.KindSkill, 1, "source-dir only") // free-text via
 
 	var sb strings.Builder
-	RenderDroppedSummary(&sb)
+	notes.RenderDroppedSummary(&sb)
 	out := sb.String()
 	if !strings.Contains(out, "cursor: 1 settings dropped (unsupported)") {
 		t.Errorf("missing cursor unsupported line: %q", out)
@@ -83,10 +78,7 @@ func TestRenderDroppedSummary_Output(t *testing.T) {
 // (target,kind,via) notes the same way the flushes do, and sorts kinds
 // within a target.
 func TestDroppedByTarget_DedupAndIntraTargetSort(t *testing.T) {
-	ResetCapabilityWarnings()
-	ResetCoverageNotes()
-	t.Cleanup(ResetCapabilityWarnings)
-	t.Cleanup(ResetCoverageNotes)
+	notes := NewNotes(io.Discard)
 
 	caps := Capabilities{Target: "cursor", Supports: []spec.Kind{spec.KindRule}}
 	// Two unsupported kinds out of alphabetical order (settings, hook), each
@@ -96,11 +88,11 @@ func TestDroppedByTarget_DedupAndIntraTargetSort(t *testing.T) {
 		{Kind: spec.KindHook, Name: "h", Meta: map[string]any{"event": "PostToolUse"}},
 	})
 	for range 2 {
-		if err := ReportUnsupported(caps, b, OnUnsupportedWarn); err != nil {
+		if err := ReportUnsupported(caps, b, OnUnsupportedWarn, NewSession(notes)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	drops := DroppedByTarget()
+	drops := notes.DroppedByTarget()
 	if len(drops) != 1 {
 		t.Fatalf("expected 1 target, got %d", len(drops))
 	}
@@ -114,10 +106,9 @@ func TestDroppedByTarget_DedupAndIntraTargetSort(t *testing.T) {
 }
 
 func TestRenderDroppedSummary_EmptyWhenNothingBuffered(t *testing.T) {
-	ResetCapabilityWarnings()
-	ResetCoverageNotes()
+	notes := NewNotes(io.Discard)
 	var sb strings.Builder
-	RenderDroppedSummary(&sb)
+	notes.RenderDroppedSummary(&sb)
 	if sb.Len() != 0 {
 		t.Errorf("expected no output, got %q", sb.String())
 	}

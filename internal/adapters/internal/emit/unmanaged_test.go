@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -24,7 +25,7 @@ func TestWriteFile_SkipsUnmanagedPath(t *testing.T) {
 	testutil.TempCwd(t)
 	const path = ".cursor/rules/legacy.mdc"
 	testutil.WriteFile(t, path, "mine\n")
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.SetUnmanaged([]string{path})
 
 	if err := sess.WriteFile(path, "generated\n", false); err != nil {
@@ -41,7 +42,7 @@ func TestWriteFile_UnmanagedIsNotCapturedRecordedOrDetailed(t *testing.T) {
 	testutil.TempCwd(t)
 	const owned, sibling = ".claude/agents/hand.md", ".claude/agents/gen.md"
 
-	capture := NewSession()
+	capture := NewSession(NewNotes(io.Discard))
 	capture.SetUnmanaged([]string{owned})
 	capture.StartCapture()
 	for _, p := range []string{owned, sibling} {
@@ -54,7 +55,7 @@ func TestWriteFile_UnmanagedIsNotCapturedRecordedOrDetailed(t *testing.T) {
 		t.Errorf("captured = %+v, want only %s", captured, sibling)
 	}
 
-	writer := NewSession()
+	writer := NewSession(NewNotes(io.Discard))
 	writer.SetUnmanaged([]string{owned})
 	writer.StartRecording()
 	writer.StartDetailedRecording()
@@ -77,7 +78,7 @@ func TestWriteFile_UnmanagedIsNotCapturedRecordedOrDetailed(t *testing.T) {
 
 func TestWriteFile_UnmanagedGlobAndDirPrefix(t *testing.T) {
 	testutil.TempCwd(t)
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.SetUnmanaged([]string{".claude/agents/hand-*.md", ".claude/skills/legacy/"})
 
 	for _, p := range []string{".claude/agents/hand-x.md", ".claude/skills/legacy/SKILL.md", ".claude/agents/other.md"} {
@@ -98,7 +99,7 @@ func TestWriteFile_UnmanagedGlobAndDirPrefix(t *testing.T) {
 
 func TestWriteFile_DryRunSkipsUnmanagedAndRecordsIt(t *testing.T) {
 	testutil.TempCwd(t)
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.SetUnmanaged([]string{"AGENTS.md"})
 
 	if err := sess.WriteFile("AGENTS.md", "x\n", true); err != nil {
@@ -112,7 +113,7 @@ func TestMergeJSONFile_SkipsUnmanaged(t *testing.T) {
 	testutil.TempCwd(t)
 	const path, mine = "opencode.json", "{\"mine\": true}\n"
 	testutil.WriteFile(t, path, mine)
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.SetUnmanaged([]string{path})
 
 	if err := sess.MergeJSONFile(path, map[string]any{"mcp": map[string]any{}}, false); err != nil {
@@ -129,7 +130,7 @@ func TestCopyTree_SkipsUnmanagedFileCopiesSiblings(t *testing.T) {
 	testutil.WriteFile(t, "src/a.md", "a\n")
 	testutil.WriteFile(t, "src/b.md", "b\n")
 	testutil.WriteFile(t, "dst/b.md", "mine\n")
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.SetUnmanaged([]string{"dst/b.md"})
 
 	if err := sess.CopyTree("src", "dst", nil, false); err != nil {
@@ -149,7 +150,7 @@ func TestRemoveGenerated_KeepsUnmanagedGeneratedFile(t *testing.T) {
 	const path = "AGENT.md"
 	body := header.Marker + "\nold\n"
 	testutil.WriteFile(t, path, body)
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.SetUnmanaged([]string{path})
 
 	if err := sess.RemoveGenerated(path, false); err != nil {
@@ -164,7 +165,7 @@ func TestRemoveGenerated_KeepsUnmanagedGeneratedFile(t *testing.T) {
 
 func TestRemoveGenerated_UnmanagedMissingFileIsNotReported(t *testing.T) {
 	testutil.TempCwd(t)
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.SetUnmanaged([]string{"AGENT.md"})
 
 	if err := sess.RemoveGenerated("AGENT.md", false); err != nil {
@@ -179,7 +180,7 @@ func TestRemoveGeneratedTree_KeepsUnmanagedFileAndItsDir(t *testing.T) {
 	body := header.Marker + "\n"
 	testutil.WriteFile(t, "legacy/hand.md", body)
 	testutil.WriteFile(t, "legacy/gen.md", body)
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.SetUnmanaged([]string{"legacy/hand.md"})
 
 	if err := sess.RemoveGeneratedTree("legacy", false); err != nil {
@@ -198,7 +199,7 @@ func TestWriteIgnoreFile_SkipsUnmanagedWithoutRefusal(t *testing.T) {
 	testutil.TempCwd(t)
 	const path, mine = ".kiroignore", "# hand-authored\nmy-secrets/\n"
 	testutil.WriteFile(t, path, mine)
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.SetUnmanaged([]string{path})
 
 	if err := sess.WriteIgnoreFile([]spec.Entry{{Body: "dist/"}}, "kiro", path, false); err != nil {
@@ -215,7 +216,7 @@ func TestMigrateLegacyFile_KeepsUnmanagedLegacyFile(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	body := header.Marker + "\nstale\n"
 	testutil.WriteFile(t, filepath.Join(dir, "LEGACY.md"), body)
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.SetUnmanaged([]string{"LEGACY.md"})
 
 	sess.MigrateLegacyFile(&config.Config{}, "amp", "LEGACY.md", "NEW.md", false)
@@ -231,7 +232,7 @@ func TestMigrateLegacyFile_KeepsUnmanagedLegacyFile(t *testing.T) {
 
 func TestUnmanagedSkips_EmptyWhenNothingIsOwned(t *testing.T) {
 	testutil.TempCwd(t)
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.SetUnmanaged(nil)
 
 	if err := sess.WriteFile("AGENTS.md", "x\n", false); err != nil {
@@ -254,7 +255,7 @@ func TestMergeJSONFile_SkipsUnreadableUnmanaged(t *testing.T) {
 	if err := os.Chmod(path, 0o200); err != nil {
 		t.Fatal(err)
 	}
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.SetUnmanaged([]string{path})
 
 	if err := sess.MergeJSONFile(path, map[string]any{"mcp": map[string]any{}}, false); err != nil {

@@ -2,7 +2,7 @@
 
 import { groupOf, groupRows, HELPER_WAITING_LABEL, HELPERS_SHOWN, keyOf as conversationKey, listedHelpersOf, needsReason, PLAIN_KINDS, quietAgeOf, runsOnOf, TOOL_LABELS } from '../../../companion/frontend/session-list.mjs'
 import type { GroupId, Placement, StateGroupId } from '../../../companion/frontend/session-list.mjs'
-import type { Conversation, ConversationActivity, ConversationApp, ConversationHelper, ConversationOpenReply, ConversationOpenRequest, ConversationProcessRef, ConversationRoute, ConversationSource, ConversationState, ConversationTool, ConversationsView, StuckShell } from '../contract'
+import type { Conversation, ConversationActivity, ConversationApp, ConversationHelper, ConversationOpenReply, ConversationOpenRequest, ConversationProcessRef, ConversationRoute, ConversationSource, ConversationState, ConversationTool, ConversationsView, StuckShell, TokenCounts } from '../contract'
 import { plural } from './format'
 
 export { runsOnOf }
@@ -170,11 +170,56 @@ export function conversationCPULoadTooltip(view: CPUTotals): string | undefined 
   return `All working sessions use ${ofCores(shownCoreTenths(view.cpuTotalPercent), view.cpuCores)}. Other programs are not counted.`
 }
 
+const COUNT_UNITS = ['', 'K', 'M', 'B']
+
+/** A count in a few characters: `980`, `12.3K`, `458K`, `12.4M`, `1.2B`. */
+export function compactCount(value: number): string {
+  let unit = 0
+  let scaled = value
+  while (unit < COUNT_UNITS.length - 1 && Math.round(scaled) >= 1000) {
+    scaled /= 1000
+    unit++
+  }
+  if (unit === 0) return String(Math.round(scaled))
+  const shown = scaled < 99.95 ? scaled.toFixed(1).replace(/\.0$/, '') : String(Math.round(scaled))
+  return shown + COUNT_UNITS[unit]
+}
+
+function tokenSum(tokens: TokenCounts | undefined): number {
+  return tokens ? tokens.input + tokens.cacheRead + tokens.cacheWrite + tokens.output : 0
+}
+
+function tokenParts({ input, cacheRead, cacheWrite, output }: TokenCounts): string {
+  const exact = (value: number) => value.toLocaleString('en-US')
+  return `${exact(input)} new input, ${exact(cacheRead)} read from cache, ${exact(cacheWrite)} written to cache, ${exact(output)} output`
+}
+
+export function conversationTokens({ tokensToday }: Conversation): string | undefined {
+  const sum = tokenSum(tokensToday)
+  return sum > 0 ? `${compactCount(sum)} tokens` : undefined
+}
+
+export function conversationTokensTooltip({ tokensToday }: Conversation): string | undefined {
+  return tokensToday && tokenSum(tokensToday) > 0 ? `Tokens since midnight: ${tokenParts(tokensToday)}.` : undefined
+}
+
+type TokenTotals = Pick<ConversationsView, 'tokensTodayTotal'> | undefined
+
+export function conversationTokensTotal(view: TokenTotals): string | undefined {
+  const sum = tokenSum(view?.tokensTodayTotal)
+  return sum > 0 ? `${compactCount(sum)} tokens today` : undefined
+}
+
+export function conversationTokensTotalTooltip(view: TokenTotals): string | undefined {
+  const total = view?.tokensTodayTotal
+  return total && tokenSum(total) > 0 ? `All Claude Code and Codex sessions since midnight: ${tokenParts(total)}. Other tools record no tokens.` : undefined
+}
+
 /** Whether two first pages have the same visible content, ignoring when they were read. */
 export function sameFirstPage(a: ConversationsView, b: ConversationsView): boolean {
   if (a.cloudNote !== b.cloudNote || a.cpuRefreshSeconds !== b.cpuRefreshSeconds ||
     a.cpuTotalPercent !== b.cpuTotalPercent || a.cpuCores !== b.cpuCores) return false
-  const shown = (view: ConversationsView) => JSON.stringify([view.tools, view.conversations, view.needsYou, view.openCodeCatalog, view.next !== undefined])
+  const shown = (view: ConversationsView) => JSON.stringify([view.tools, view.conversations, view.needsYou, view.openCodeCatalog, view.tokensTodayTotal, view.next !== undefined])
   return shown(a) === shown(b)
 }
 

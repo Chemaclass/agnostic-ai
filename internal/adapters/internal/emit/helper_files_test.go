@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -13,7 +14,7 @@ import (
 // recording (and therefore added to the managed .gitignore block) rather
 // than written silently via raw os.WriteFile.
 func TestRestoreHelperFiles_IsRecorded(t *testing.T) {
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	dir := t.TempDir()
 	chdirHelper(t, dir)
 
@@ -49,7 +50,7 @@ func TestRestoreHelperFiles_IsRecorded(t *testing.T) {
 // TestRestoreHelperFiles_PreservesMode keeps an executable overlay helper
 // (e.g. a hook script) executable after restore.
 func TestRestoreHelperFiles_PreservesMode(t *testing.T) {
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows does not support the unix executable bit")
 	}
@@ -86,7 +87,7 @@ func chdirHelper(t *testing.T, dir string) {
 // leaves, is no helper: restore leaves it out and restores the rest
 // (#4776).
 func TestRestoreHelperFiles_LeavesOutAGitFile(t *testing.T) {
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	dir := t.TempDir()
 	chdirHelper(t, dir)
 

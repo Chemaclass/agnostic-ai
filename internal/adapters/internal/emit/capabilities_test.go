@@ -1,39 +1,28 @@
 package emit
 
 import (
-	"bytes"
+	"io"
 	"strings"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-func swapWarner(t *testing.T) *bytes.Buffer {
-	t.Helper()
-	buf := &bytes.Buffer{}
-	prev := Warner()
-	SetWarner(buf)
-	t.Cleanup(func() { SetWarner(prev) })
-	ResetCapabilityWarnings()
-	t.Cleanup(ResetCapabilityWarnings)
-	return buf
-}
-
 func TestReportUnsupported_FlushGroupsByKind(t *testing.T) {
-	buf := swapWarner(t)
+	notes, buf := newTestNotes()
 	b := spec.Bundle{
 		Hooks: []spec.Entry{{Name: "h1"}, {Name: "h2"}, {Name: "h3"}, {Name: "h4"}},
 	}
 	for _, target := range []string{"aider", "cline", "cursor"} {
 		caps := Capabilities{Target: target, Supports: []spec.Kind{spec.KindRule}}
-		if err := ReportUnsupported(caps, b, OnUnsupportedWarn); err != nil {
+		if err := ReportUnsupported(caps, b, OnUnsupportedWarn, NewSession(notes)); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if buf.Len() != 0 {
 		t.Fatalf("warnings must buffer until flush, got early output: %s", buf)
 	}
-	FlushCapabilityWarnings()
+	notes.FlushCapabilityWarnings()
 	got := buf.String()
 	want := "  ! 4 hooks unsupported by aider, cline, cursor\n"
 	if !strings.Contains(got, want) {
@@ -45,15 +34,15 @@ func TestReportUnsupported_FlushGroupsByKind(t *testing.T) {
 }
 
 func TestReportUnsupported_DedupTargetKindWithinFlush(t *testing.T) {
-	buf := swapWarner(t)
+	notes, buf := newTestNotes()
 	caps := Capabilities{Target: "aider", Supports: []spec.Kind{spec.KindRule}}
 	b := spec.Bundle{Hooks: []spec.Entry{{Name: "h1"}}}
 	for range 3 {
-		if err := ReportUnsupported(caps, b, OnUnsupportedWarn); err != nil {
+		if err := ReportUnsupported(caps, b, OnUnsupportedWarn, NewSession(notes)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	FlushCapabilityWarnings()
+	notes.FlushCapabilityWarnings()
 	got := buf.String()
 	if strings.Count(got, "hook unsupported") != 1 {
 		t.Errorf("expected single warning line for repeat reports of same (target, kind), got:\n%s", got)
@@ -61,97 +50,97 @@ func TestReportUnsupported_DedupTargetKindWithinFlush(t *testing.T) {
 }
 
 func TestReportUnsupported_PrintsSuppressionHintOnce(t *testing.T) {
-	buf := swapWarner(t)
+	notes, buf := newTestNotes()
 	caps := Capabilities{Target: "aider", Supports: []spec.Kind{spec.KindRule}}
 	b := spec.Bundle{
 		Hooks:    []spec.Entry{{Name: "h1"}},
 		Commands: []spec.Entry{{Name: "c1"}},
 	}
-	if err := ReportUnsupported(caps, b, OnUnsupportedWarn); err != nil {
+	if err := ReportUnsupported(caps, b, OnUnsupportedWarn, NewSession(notes)); err != nil {
 		t.Fatal(err)
 	}
-	FlushCapabilityWarnings()
+	notes.FlushCapabilityWarnings()
 	if strings.Count(buf.String(), "on-unsupported: silent") != 1 {
 		t.Errorf("expected suppression hint exactly once per flush, got:\n%s", buf.String())
 	}
 }
 
 func TestReportUnsupported_PluralizesCorrectly(t *testing.T) {
-	buf := swapWarner(t)
+	notes, buf := newTestNotes()
 	caps := Capabilities{Target: "aider", Supports: []spec.Kind{spec.KindRule}}
 	b := spec.Bundle{Hooks: []spec.Entry{{Name: "h1"}}}
-	if err := ReportUnsupported(caps, b, OnUnsupportedWarn); err != nil {
+	if err := ReportUnsupported(caps, b, OnUnsupportedWarn, NewSession(notes)); err != nil {
 		t.Fatal(err)
 	}
-	FlushCapabilityWarnings()
+	notes.FlushCapabilityWarnings()
 	if !strings.Contains(buf.String(), "1 hook unsupported by aider") {
 		t.Errorf("expected singular 'hook' for n=1, got:\n%s", buf.String())
 	}
 }
 
 func TestReportUnsupported_SilentSkipsAll(t *testing.T) {
-	buf := swapWarner(t)
+	notes, buf := newTestNotes()
 	caps := Capabilities{Target: "aider", Supports: []spec.Kind{spec.KindRule}}
 	b := spec.Bundle{Hooks: []spec.Entry{{Name: "h1"}}}
-	if err := ReportUnsupported(caps, b, OnUnsupportedSilent); err != nil {
+	if err := ReportUnsupported(caps, b, OnUnsupportedSilent, NewSession(notes)); err != nil {
 		t.Fatal(err)
 	}
-	FlushCapabilityWarnings()
+	notes.FlushCapabilityWarnings()
 	if buf.Len() != 0 {
 		t.Errorf("silent mode must produce no output, got: %s", buf.String())
 	}
 }
 
 func TestCapabilityWarningsDigest_StableAcrossOrder(t *testing.T) {
-	swapWarner(t)
+	notes := NewNotes(io.Discard)
 	bA := spec.Bundle{Hooks: []spec.Entry{{Name: "h"}, {Name: "h2"}}}
 	for _, target := range []string{"aider", "cline"} {
 		caps := Capabilities{Target: target, Supports: []spec.Kind{spec.KindRule}}
-		_ = ReportUnsupported(caps, bA, OnUnsupportedWarn)
+		_ = ReportUnsupported(caps, bA, OnUnsupportedWarn, NewSession(notes))
 	}
-	first := CapabilityWarningsDigest()
-	ResetCapabilityWarnings()
+	first := notes.CapabilityWarningsDigest()
+	notes.ResetCapabilityWarnings()
 	// Reverse the order of adapters; digest must be identical.
 	for _, target := range []string{"cline", "aider"} {
 		caps := Capabilities{Target: target, Supports: []spec.Kind{spec.KindRule}}
-		_ = ReportUnsupported(caps, bA, OnUnsupportedWarn)
+		_ = ReportUnsupported(caps, bA, OnUnsupportedWarn, NewSession(notes))
 	}
-	second := CapabilityWarningsDigest()
+	second := notes.CapabilityWarningsDigest()
 	if first == "" || first != second {
 		t.Errorf("digest must be stable across input order, got %q vs %q", first, second)
 	}
 }
 
 func TestCapabilityWarningsDigest_EmptyWhenNoPending(t *testing.T) {
-	swapWarner(t)
-	if got := CapabilityWarningsDigest(); got != "" {
+	notes := NewNotes(io.Discard)
+	if got := notes.CapabilityWarningsDigest(); got != "" {
 		t.Errorf("expected empty digest with no pending warnings, got %q", got)
 	}
 }
 
 func TestCapabilityWarningsDigest_ChangesWithCount(t *testing.T) {
-	swapWarner(t)
+	notes := NewNotes(io.Discard)
 	caps := Capabilities{Target: "aider", Supports: []spec.Kind{spec.KindRule}}
-	_ = ReportUnsupported(caps, spec.Bundle{Hooks: []spec.Entry{{Name: "h"}}}, OnUnsupportedWarn)
-	one := CapabilityWarningsDigest()
-	ResetCapabilityWarnings()
-	_ = ReportUnsupported(caps, spec.Bundle{Hooks: []spec.Entry{{Name: "h"}, {Name: "h2"}}}, OnUnsupportedWarn)
-	two := CapabilityWarningsDigest()
+	_ = ReportUnsupported(caps, spec.Bundle{Hooks: []spec.Entry{{Name: "h"}}}, OnUnsupportedWarn, NewSession(notes))
+	one := notes.CapabilityWarningsDigest()
+	notes.ResetCapabilityWarnings()
+	_ = ReportUnsupported(caps, spec.Bundle{Hooks: []spec.Entry{{Name: "h"}, {Name: "h2"}}}, OnUnsupportedWarn, NewSession(notes))
+	two := notes.CapabilityWarningsDigest()
 	if one == two {
 		t.Errorf("digest must change when count changes, got identical %q", one)
 	}
 }
 
 func TestReportUnsupported_FlushClearsBuffer(t *testing.T) {
-	buf := swapWarner(t)
+	notes, buf := newTestNotes()
 	caps := Capabilities{Target: "aider", Supports: []spec.Kind{spec.KindRule}}
 	b := spec.Bundle{Hooks: []spec.Entry{{Name: "h1"}}}
-	if err := ReportUnsupported(caps, b, OnUnsupportedWarn); err != nil {
+	if err := ReportUnsupported(caps, b, OnUnsupportedWarn, NewSession(notes)); err != nil {
 		t.Fatal(err)
 	}
-	FlushCapabilityWarnings()
+	notes.FlushCapabilityWarnings()
 	first := buf.String()
-	FlushCapabilityWarnings()
+	notes.FlushCapabilityWarnings()
 	if buf.String() != first {
 		t.Errorf("second flush should be no-op, got extra output:\n%s", buf.String())
 	}
@@ -159,14 +148,12 @@ func TestReportUnsupported_FlushClearsBuffer(t *testing.T) {
 
 func droppedAgentFieldNotes(t *testing.T, c Capabilities, agents ...spec.Entry) string {
 	t.Helper()
-	buf := swapWarner(t)
-	ResetCoverageNotes()
-	t.Cleanup(ResetCoverageNotes)
+	notes, buf := newTestNotes()
 	c.Supports = []spec.Kind{spec.KindAgent}
-	if err := ReportUnsupported(c, spec.Bundle{Agents: agents}, OnUnsupportedWarn); err != nil {
+	if err := ReportUnsupported(c, spec.Bundle{Agents: agents}, OnUnsupportedWarn, NewSession(notes)); err != nil {
 		t.Fatal(err)
 	}
-	FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	return buf.String()
 }
 
@@ -230,12 +217,12 @@ func TestReportUnsupported_AgentFieldReasonOverridesDefault(t *testing.T) {
 // The hint names the real fix first: a warning about a target nobody uses
 // goes away when the target leaves `targets:`. Silencing is the fallback.
 func TestFlushCapabilityWarnings_HintSuggestsDroppingUnusedTargets(t *testing.T) {
-	buf := swapWarner(t)
+	notes, buf := newTestNotes()
 	caps := Capabilities{Target: "aider", Supports: []spec.Kind{spec.KindRule}}
-	if err := ReportUnsupported(caps, spec.Bundle{Hooks: []spec.Entry{{Name: "h1"}}}, OnUnsupportedWarn); err != nil {
+	if err := ReportUnsupported(caps, spec.Bundle{Hooks: []spec.Entry{{Name: "h1"}}}, OnUnsupportedWarn, NewSession(notes)); err != nil {
 		t.Fatal(err)
 	}
-	FlushCapabilityWarnings()
+	notes.FlushCapabilityWarnings()
 	got := buf.String()
 	for _, want := range []string{"remove targets you do not use from `targets:`", "`on-unsupported: silent`"} {
 		if !strings.Contains(got, want) {

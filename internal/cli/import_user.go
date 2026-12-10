@@ -33,11 +33,11 @@ const userImportSettingsSpec = "settings/imported.yaml"
 // reported and skipped. Missing permission rules and a compatible
 // voice field can be appended to their existing import specs.
 func runImportUser(cmd *cobra.Command, args []string, dryRun bool) error {
-	home, err := userHomeDir()
+	home, err := userHomeDir(os.Getenv)
 	if err != nil {
 		return err
 	}
-	source := userSourceHome(home)
+	source := userSourceHome(home, os.Getenv)
 	targets, err := userImportTargets(args)
 	if err != nil {
 		return err

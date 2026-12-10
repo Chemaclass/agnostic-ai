@@ -946,6 +946,16 @@ export interface StuckShell extends ConversationProcessRef {
   processCount: number
 }
 
+/** Tokens a tool recorded, split by how they were used. */
+export interface TokenCounts {
+  /** New input, not read from the cache. */
+  input: number
+  cacheRead: number
+  cacheWrite: number
+  /** Includes thinking or reasoning. */
+  output: number
+}
+
 export interface Conversation {
   tool: ConversationTool
   app: ConversationApp
@@ -978,6 +988,8 @@ export interface Conversation {
   cpuPercent?: number
   /** The part of `cpuPercent` the session's own process used, without the commands it started. */
   cpuAgentPercent?: number
+  /** Tokens this session used since the server's local midnight, as its tool recorded them. Claude Code counts the session's subagents; Codex counts its own thread. Absent for a tool with no local record and for a session with no turn today. */
+  tokensToday?: TokenCounts
   /** What a `waiting` conversation waits for, when its tool says; absent when the kind is unknown. */
   waiting?: ConversationWaiting
   /** Set with a `waiting` activity that the server read from silence, not from the tool: when the tool last wrote. Local Codex never says it waits, so a turn that wrote nothing for five minutes is taken to wait. Absent for a wait the tool reported. */
@@ -1076,6 +1088,10 @@ export interface ConversationsView {
   cpuTotalPercent?: number
   /** The number of CPU cores used to calculate the whole-machine share. */
   cpuCores?: number
+  /** Tokens every listed Claude Code and Codex session used since `tokensSince`, whatever the page or the tool filter. Absent for a search and when none were used. */
+  tokensTodayTotal?: TokenCounts
+  /** The server's local midnight, as RFC 3339; set with `tokensTodayTotal`. */
+  tokensSince?: string
   /** Why the marks file could not be read or written; rows then carry no marks. */
   marksNote?: string
   /** Why a tool's cloud conversations are missing, on a server started with --cloud-sessions; rows then hold none of them. */

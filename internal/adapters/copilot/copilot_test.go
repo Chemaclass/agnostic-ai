@@ -450,7 +450,6 @@ func TestEmit_MCP_CLIFileOverride(t *testing.T) {
 	}
 }
 
-// An empty bundle produces no files at all - no stub main file, no MCP file.
 func TestEmit_ChatmodesDirEmitsAgentAsChatmode(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)

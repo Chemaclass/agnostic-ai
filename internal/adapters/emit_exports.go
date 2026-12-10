@@ -114,8 +114,6 @@ func SetWarner(w io.Writer) { emit.SetWarner(w) }
 // silences them can put it back.
 func Warner() io.Writer { return emit.Warner() }
 
-func SharedWarner(w io.Writer) io.Writer { return emit.SharedWarner(w) }
-
 // ResetCapabilityWarnings clears buffered capability warnings without
 // printing. Used by tests and by `sync --watch` before each new pass.
 func ResetCapabilityWarnings() { emit.ResetCapabilityWarnings() }
@@ -242,10 +240,6 @@ const (
 // SetAsideNotes silences capability warnings and stashes the buffered
 // ones until the returned func runs (re-exported from the emit layer).
 func SetAsideNotes() (restore func()) { return emit.SetAsideNotes() }
-
-// SkipNotes stops recording coverage notes until the returned func runs
-// (re-exported from the emit layer).
-func SkipNotes() (restore func()) { return emit.SkipNotes() }
 
 // DrainNotes returns and clears every buffered capability warning and
 // coverage note, for callers that attribute them to one spec.

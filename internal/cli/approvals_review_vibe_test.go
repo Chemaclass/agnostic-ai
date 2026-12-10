@@ -109,13 +109,13 @@ func TestSyncUser_ApprovalsReviewMovesTheVibeKeyAnEarlierSyncWrote(t *testing.T)
 }
 
 func TestApprovalsStatus_VibeNamesItsOverrides(t *testing.T) {
-	home := approvalsUserHome(t)
-	t.Setenv("VIBE_DEFAULT_APPROVAL_POLICY", "")
-	t.Setenv("VIBE_DEFAULT_AGENT", "")
+	t.Parallel()
+	a := newApprovalsRun(t, "")
+	home := a.home
 	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [vibe]\napprovals:\n  mode: review\n")
 	writeFile(t, filepath.Join(home, ".vibe", "config.toml"), "default_approval_policy = \"smart-approve\"\n")
 
-	vibe := toolStatus(t, approvalsStatusJSON(t), "vibe")
+	vibe := toolStatus(t, a.statusJSON(), "vibe")
 	notes := strings.Join(vibe.Notes, "\n")
 	for _, want := range []string{"VIBE_DEFAULT_APPROVAL_POLICY", "--approval-policy"} {
 		if !strings.Contains(notes, want) {
@@ -123,8 +123,8 @@ func TestApprovalsStatus_VibeNamesItsOverrides(t *testing.T) {
 		}
 	}
 
-	t.Setenv("VIBE_DEFAULT_APPROVAL_POLICY", "ask")
-	vibe = toolStatus(t, approvalsStatusJSON(t), "vibe")
+	a.env["VIBE_DEFAULT_APPROVAL_POLICY"] = "ask"
+	vibe = toolStatus(t, a.statusJSON(), "vibe")
 	if !strings.Contains(strings.Join(vibe.Notes, "\n"), "VIBE_DEFAULT_APPROVAL_POLICY is set") {
 		t.Errorf("notes lack the set variable: %q", vibe.Notes)
 	}

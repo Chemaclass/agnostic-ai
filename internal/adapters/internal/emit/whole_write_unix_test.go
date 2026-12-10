@@ -3,6 +3,7 @@
 package emit
 
 import (
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -25,7 +26,7 @@ func TestPartialWriteHelperProcess(t *testing.T) {
 		t.Skip("helper process")
 	}
 	limitFileSize(t, 128)
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.StartTransaction()
 	sess.StartDetailedRecording()
 	if err := sess.WriteFile(filepath.Join(dir, "other.md"), "new other", false); err != nil {
@@ -70,7 +71,7 @@ func TestWriteFile_RefusesAnOutputWithAnotherHardLink(t *testing.T) {
 		t.Skipf("no hard links here: %v", err)
 	}
 	before := statOf(t, path)
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.StartTransaction()
 	sess.StartDetailedRecording()
 
@@ -99,7 +100,7 @@ func TestWriteFile_LeavesAnUnchangedHardLinkedOutputAlone(t *testing.T) {
 	if err := os.Link(path, filepath.Join(dir, "notes.md")); err != nil {
 		t.Skipf("no hard links here: %v", err)
 	}
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.StartDetailedRecording()
 
 	if err := sess.WriteFile(path, "same\n", false); err != nil {
@@ -118,7 +119,7 @@ func TestPreviewSharedOutput_KeepsAnEditedTargetBeforeCheckingItsLink(t *testing
 	testutil.SymlinkOrSkip(t, native, path)
 	file := CapturedFile{Path: path, Content: "new render\n"}
 
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.SetProjectRoot(project)
 	err := sess.PreviewSharedOutput(file)
 	wantLinkRefusal(t, err, path, "outside the project")
@@ -135,7 +136,7 @@ func TestWriteFile_KeepsAHandEditWhoseBackupIsAHardLinkToIt(t *testing.T) {
 	if err := os.Link(path, path+".bak"); err != nil {
 		t.Skipf("no hard links here: %v", err)
 	}
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.BackUpEditsSince(map[string]string{path: ContentSum("generated\n")})
 	sess.StartTransaction()
 
@@ -157,7 +158,7 @@ func TestRollback_RemovesTheBackupOfARefusedHardLinkedEdit(t *testing.T) {
 	if err := os.Link(path, filepath.Join(dir, "notes.md")); err != nil {
 		t.Skipf("no hard links here: %v", err)
 	}
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.BackUpEditsSince(map[string]string{path: ContentSum("generated\n")})
 	sess.StartTransaction()
 
@@ -178,7 +179,7 @@ func TestRollback_RemovesTheBackupOfARefusedHardLinkedEdit(t *testing.T) {
 
 func TestWriteFile_RewritesAFileItCreatedThisRun(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "CLAUDE.md")
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.StartTransaction()
 	sess.StartDetailedRecording()
 
@@ -197,7 +198,7 @@ func TestWriteFile_RefusesAnOutputWithoutOwnerWrite(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "CLAUDE.md")
 	writeModeFile(t, path, "old\n", 0o444)
 
-	err := NewSession().WriteFile(path, "new\n", false)
+	err := NewSession(NewNotes(io.Discard)).WriteFile(path, "new\n", false)
 
 	if err == nil || !strings.Contains(err.Error(), path) {
 		t.Fatalf("err = %v, want a refusal naming %s", err, path)
@@ -249,7 +250,7 @@ func TestWriteFile_PreservesSharedGroupOnReplaceAndRollback(t *testing.T) {
 		t.Skipf("cannot set a test file to the supplementary group: %v", err)
 	}
 	before := statOf(t, path)
-	session := NewSession()
+	session := NewSession(NewNotes(io.Discard))
 	session.StartTransaction()
 	session.StartDetailedRecording()
 	if err := session.WriteFile(path, "after\n", false); err != nil {
@@ -281,7 +282,7 @@ func TestWriteFile_UpdatesTheTargetOfAnInProjectLink(t *testing.T) {
 	writeModeFile(t, filepath.Join(project, "AGENTS.md"), "old\n", 0o640)
 	testutil.SymlinkOrSkip(t, "AGENTS.md", "CLAUDE.md")
 
-	if err := NewSession().WriteFile("CLAUDE.md", "new\n", false); err != nil {
+	if err := NewSession(NewNotes(io.Discard)).WriteFile("CLAUDE.md", "new\n", false); err != nil {
 		t.Fatal(err)
 	}
 

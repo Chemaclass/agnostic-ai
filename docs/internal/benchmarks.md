@@ -428,6 +428,45 @@ Measured 2026-11-19 on an Apple M4 Pro, `-benchtime 20x -count 6`, on a busy mac
 
 The search still stamps the store files once after its read, to catch a write made during it. A new scanner per request reads every store cold, about 14 seconds here, which `BenchmarkScan_CursorAgentChats/uncached` already times.
 
+## Counting today's tokens
+
+`BenchmarkTokensToday` in `internal/conversations/tokens_bench_test.go` times a refresh of the first page while one session is written to, as the list does every five seconds while a session works. The store holds 150 quiet sessions and 4 sessions written today, each with a 20 MB transcript and 10 subagent files of 2 MB written in the last minute, about 168 MB in all. The first session also holds 600 small subagent files that stopped writing, as a long session does. Two fixtures set when they last wrote:
+
+- `old`: yesterday, so they are not counted today.
+- `idle`: an hour ago, so they are counted but not read again.
+
+Subjects:
+
+- `status-quo`: `Scan` with no token figures.
+- `proposed`: the same, then `FillTokens` with its read positions and subagent listings kept from the last refresh. Between full listings it checks only the subagent files written in the last two minutes. This is what the server runs since [#4950](https://github.com/Chemaclass/agnostic-ai/issues/4950).
+- `walk`: `proposed` with a full listing of every subagent folder, which the server does once a minute or when a folder changes.
+- `direct`: the same, then `FillTokens` with nothing kept, a full read of today's files.
+- `cold`: `FillTokens` alone on a new server, per byte of today's files.
+
+Measured 2026-12-10 on an Apple M4 Pro, Go 1.27.4, `-count 6`, load 2 to 9 (other builds started during the run), medians in milliseconds per refresh:
+
+| Fixture | status-quo | proposed | walk | direct |
+|---|---:|---:|---:|---:|
+| `old` | 1.48 | 2.49 | 3.53 | 90.9 |
+| `idle` | 1.62 | 1.90 | 5.84 | 120.2 |
+
+`cold` took 89.7 ms, 1.9 GB a second.
+
+`proposed` runs on a fixed clock, so it never reaches the minute that forces a full listing: it stands for the refreshes between full listings. There, kept positions and listings add 1.0 ms (`old`) and 0.3 ms (`idle`), under the 2 ms limit set before the change. The `old` figure is noisy: its first three `proposed` runs met a load spike, and the last three were within 0.3 ms of `status-quo`.
+
+The refresh that does the full listing costs more: 5.84 ms against 1.62 ms on `idle` (+4.2 ms) and 3.53 ms against 1.48 ms on `old` (+2.1 ms), both above the 2 ms limit for that one refresh. Before the listing was kept, every refresh paid it (+2.4 ms with 600 old files at load 9 to 16).
+
+The web client refreshes every 5 seconds while a local session works (`cpuRefreshSeconds`) and every 30 seconds otherwise (`WORKING_REFRESH_MS` in `ui/src/components/Conversations.tsx`). Averaged over a minute:
+
+| Refresh interval | Refreshes per minute | `old` per refresh | `idle` per refresh |
+|---|---:|---:|---:|
+| 5 s | 12, one full listing | +1.1 ms | +0.6 ms |
+| 30 s | 2, one full listing | +1.5 ms | +2.3 ms |
+
+At 5 seconds both fixtures stay under 2 ms. At 30 seconds `idle` averages above it, though that is 4.5 ms of extra work a minute.
+
+Crossover: the first fill costs the same cold read, about 90 ms, with or without the kept positions, and every later refresh saves 88 to 118 ms against a full read, so the cache pays for itself from the second refresh. A full read on each refresh would add 90 to 120 ms. The first fill reads about 1.9 GB a second, about 0.18 s for the 336 MB a real store wrote on one busy day, under the limit of 1 s per 300 MB. Lines without `"usage"` (Claude Code) or `"token_count"` (Codex) are skipped before they are decoded; a probe on the real store took twice as long without that check.
+
 ## Time a contributor task in a hosted agent
 
 Use a disposable clone of this repository. Start one session in a fresh hosted Linux environment and a second with its prepared environment reused. Give each session its own branch at the same starting commit. Record the provider, environment, tool versions and how you established the cache state. Keep the model, prompt, permissions and test command the same.

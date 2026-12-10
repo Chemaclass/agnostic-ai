@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent, typ
 import { CONVERSATIONS_NEED_SERVER, loadConversations, findConversation, markConversation, renameConversation, deleteConversation, openConversation, stopConversationShell, type ConversationOpenOutcome, type LoadedConversations } from '../api'
 import type { Conversation, ConversationHelper, ConversationOpenRequest, ConversationMarkRequest, ConversationProcessRef, ConversationRoute, ConversationSource, ConversationsView, StuckShell } from '../contract'
 import { baseName } from '../model/config-switch'
-import { appLabel, CONVERSATION_PLACES, conversationCPU, conversationCPULoad, conversationCPULoadTooltip, conversationCPUTooltip, conversationGroupOf, conversationSearchStatus, chatText, conversationsVerdict, filterConversations, groupConversations, helperDetails, helperOpenRequest, helperRows, HELPERS_SHOWN, helperTitle, helperTooltip, liveBadge, needsYouReason, conversationToolLabel, conversationPlaceLabel, conversationTime, mergePages, missingToolNotes, nextWorkingMinute, replyCommand, rowCommand, runsOnOf, selectedStuckShell, shellWarning, shownPrompt, stateBadge, toggleTool, toolChoices, WITHHELD_NOTE, withheldLabel, type ConversationPlacement, type ToolFilter, type PlaceFilter } from '../model/conversations'
+import { appLabel, CONVERSATION_PLACES, conversationCPU, conversationCPULoad, conversationCPULoadTooltip, conversationCPUTooltip, conversationGroupOf, conversationSearchStatus, chatText, conversationsVerdict, filterConversations, groupConversations, helperDetails, helperOpenRequest, helperRows, HELPERS_SHOWN, helperTitle, helperTooltip, liveBadge, needsYouReason, conversationTokens, conversationTokensTooltip, conversationTokensTotal, conversationTokensTotalTooltip, conversationToolLabel, conversationPlaceLabel, conversationTime, mergePages, missingToolNotes, nextWorkingMinute, replyCommand, rowCommand, runsOnOf, selectedStuckShell, shellWarning, shownPrompt, stateBadge, toggleTool, toolChoices, WITHHELD_NOTE, withheldLabel, type ConversationPlacement, type ToolFilter, type PlaceFilter } from '../model/conversations'
 import { planFirstPageRefresh, rowKey, type FirstPageRefresh } from '../model/conversation-list'
 import type { DataSource } from '../model/url'
 import { effectiveEditor } from '../model/editor'
@@ -341,6 +341,7 @@ export function ConversationsPage() {
   const groups = groupConversations(matching, now, renaming)
   const matches = pages[0]?.matches
   const cpuLoad = query.trim() === '' ? conversationCPULoad(pages[0]) : undefined
+  const tokensToday = query.trim() === '' ? conversationTokensTotal(pages[0]) : undefined
   const filtered = tool !== 'all' || place !== 'all'
   const queryMatchesPage = query.trim() === displayedQuery
   const searchFailed = error !== undefined && searched === query.trim()
@@ -444,7 +445,10 @@ export function ConversationsPage() {
         {showEndNote && (
           <p ref={endNote} className="muted conversations-end" tabIndex={-1}>{cloudNote || "That's every conversation."}</p>
         )}
-        {cpuLoad && <p className="conversations-end conversation-cpu-total" title={conversationCPULoadTooltip(pages[0])}>{cpuLoad}</p>}
+        {(cpuLoad || tokensToday) && <div className="conversations-usage">
+          {cpuLoad && <p className="conversations-end conversation-cpu-total" title={conversationCPULoadTooltip(pages[0])}>{cpuLoad}</p>}
+          {tokensToday && <p className="conversations-end conversation-tokens-total" title={conversationTokensTotalTooltip(pages[0])}>{tokensToday}<span className="sr-only">. {conversationTokensTotalTooltip(pages[0])}</span></p>}
+        </div>}
       </div>}
     </>
   )
@@ -734,6 +738,7 @@ function ConversationRow({ conversation, renaming, onRename, inPinnedGroup, reas
   const ran = runsOnOf(conversation)
   const time = conversationTime(conversation, now)
   const cpu = conversationCPU(conversation, cpuCores)
+  const tokens = conversationTokens(conversation)
   const activityBadge = conversation.live && !conversation.state && !reason ? liveBadge(conversation, now) : undefined
   const originalGroup = inPinnedGroup && !reason ? conversationGroupOf(conversation) : undefined
   const showState = originalGroup !== undefined || (conversation.state === 'active' && conversation.unread)
@@ -762,6 +767,7 @@ function ConversationRow({ conversation, renaming, onRename, inPinnedGroup, reas
           {conversation.branch && <span className="conversation-branch">{conversation.branch}</span>}
           <time dateTime={time.dateTime} title={formatTime(time.dateTime)}>{time.label}</time>
           {cpu && <span className="conversation-cpu" title={conversationCPUTooltip(conversation, cpuCores)}>{cpu}</span>}
+          {tokens && <span className="conversation-tokens" title={conversationTokensTooltip(conversation)}>{tokens}<span className="sr-only">. {conversationTokensTooltip(conversation)}</span></span>}
         </p>
         {withheld.includes('prompt')
           ? <Withheld label={withheldLabel('prompt')} />

@@ -372,7 +372,7 @@ func checkViewDiscoveryScope(view overview.View, targets []string, userLevel boo
 
 func TestView_ReusesOnlyMatchingServer(t *testing.T) {
 	userOverviewHome(t)
-	userRoot, err := userSourceRoot()
+	userRoot, err := userSourceRoot(os.Getenv)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -619,7 +619,7 @@ func runViewOnPortsWithProbe(t *testing.T, ports []string, probe func(string, ti
 
 func TestView_OpensAnotherConfigurationOnTheNextFreePort(t *testing.T) {
 	userOverviewHome(t)
-	userRoot, err := userSourceRoot()
+	userRoot, err := userSourceRoot(os.Getenv)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -653,7 +653,7 @@ func TestView_OpensAnotherConfigurationOnTheNextFreePort(t *testing.T) {
 
 func TestView_ReusesMatchingServerOnALaterPort(t *testing.T) {
 	userOverviewHome(t)
-	userRoot, err := userSourceRoot()
+	userRoot, err := userSourceRoot(os.Getenv)
 	if err != nil {
 		t.Fatal(err)
 	}

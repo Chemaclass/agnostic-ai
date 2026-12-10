@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -35,7 +36,7 @@ func TestWriteFile_ReadsAnUnchangedFileOnce(t *testing.T) {
 	}
 	reads := countReads(t, path)
 
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.BackUpEditsSince(map[string]string{path: ContentSum(body)})
 	sess.StartDetailedRecording()
 	if err := sess.WriteFile(path, body, false); err != nil {
@@ -58,7 +59,7 @@ func TestWriteFile_ReadsOnceForRollbackAndBackup(t *testing.T) {
 	}
 	reads := countReads(t, path)
 
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.StartTransaction()
 	sess.SetBackup(true)
 	if err := sess.WriteFile(path, "new\n", false); err != nil {
@@ -98,7 +99,7 @@ func TestWriteFile_UnchangedFileMakesNoFolder(t *testing.T) {
 	}
 	makes := countParentMakes(t)
 
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.BackUpEditsSince(map[string]string{path: ContentSum(body)})
 	sess.StartTransaction()
 	sess.StartDetailedRecording()
@@ -119,7 +120,7 @@ func TestWriteFile_NewFileMakesItsFolder(t *testing.T) {
 	path := filepath.Join("a", "b", "out.md")
 
 	for _, detailed := range []bool{false, true} {
-		sess := NewSession()
+		sess := NewSession(NewNotes(io.Discard))
 		sess.StartTransaction()
 		if detailed {
 			sess.StartDetailedRecording()
@@ -142,7 +143,7 @@ func TestWriteFile_ParentIsAFileNamesTheFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.StartDetailedRecording()
 	err := sess.WriteFile(filepath.Join("a", "out.md"), "body\n", false)
 
@@ -168,7 +169,7 @@ func TestWriteFile_ThroughALinkComparesTheTargetMode(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.StartDetailedRecording()
 	if err := sess.writeFileWithMode("link.sh", body, 0o700, true, false); err != nil {
 		t.Fatal(err)
