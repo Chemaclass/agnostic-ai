@@ -119,8 +119,9 @@ func (im importer) withLocalImportGuard(root string, cfg *config.Config, fn func
 // before import writes any source files.
 func (im importer) newLocalImportGuard(root string, cfg *config.Config) (*localImportGuard, error) {
 	files := im.files
+	_, stderr := im.streams()
 	var local spec.Bundle
-	if layer, ok := resolveProjectUserLayer(root); ok {
+	if layer, ok := resolveProjectUserLayer(root, stderr); ok {
 		var err error
 		if local, err = spec.LoadLayeredWithAccess([]spec.Layer{layer}, files); err != nil {
 			return nil, fmt.Errorf("load %s: %w", defaultProjectUser, err)
@@ -132,7 +133,7 @@ func (im importer) newLocalImportGuard(root string, cfg *config.Config) (*localI
 	if len(cfg.Builtins) > 0 {
 		mapped := *cfg
 		mapped.Sources = im.importMappedSources(root, cfg.Sources)
-		layers, err := resolveLayersWithBuiltins(root, &mapped, im.builtins)
+		layers, err := resolveLayersWithBuiltins(root, &mapped, im.builtins, stderr)
 		if err != nil {
 			return nil, err
 		}

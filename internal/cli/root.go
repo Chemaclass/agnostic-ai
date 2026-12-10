@@ -278,10 +278,11 @@ func loadProjectWithLoaderOptions(root string, load func([]spec.Layer) (spec.Bun
 // loadProjectWarning is loadProjectWithLoader with the warning for a
 // requires this build cannot check written to warn.
 func loadProjectWarning(root string, load func([]spec.Layer) (spec.Bundle, error), warn io.Writer, options requirementOptions, out runOutput) (*config.Config, spec.Bundle, error) {
-	return loadProjectWarningWithAccess(root, load, warn, options, out, projectfs.Access{}, nil)
+	return loadProjectWarningWithAccess(root, load, warn, options, out, projectfs.Access{}, nil, os.Stderr)
 }
 
-func loadProjectWarningWithAccess(root string, load func([]spec.Layer) (spec.Bundle, error), warn io.Writer, options requirementOptions, out runOutput, files projectfs.Access, builtins *builtinLayerResolver) (*config.Config, spec.Bundle, error) {
+// layerWarnings takes what the layers report as they resolve.
+func loadProjectWarningWithAccess(root string, load func([]spec.Layer) (spec.Bundle, error), warn io.Writer, options requirementOptions, out runOutput, files projectfs.Access, builtins *builtinLayerResolver, layerWarnings io.Writer) (*config.Config, spec.Bundle, error) {
 	cfg, sources, err := loadValidConfigWarningWithAccess(root, warn, options, out, files)
 	if err != nil {
 		return nil, spec.Bundle{}, err
@@ -290,7 +291,7 @@ func loadProjectWarningWithAccess(root string, load func([]spec.Layer) (spec.Bun
 		out.Verbosef("→ merged %d config layers: %s\n",
 			len(sources), strings.Join(sources, ", "))
 	}
-	layers, err := resolveLayersWithBuiltins(root, cfg, builtins)
+	layers, err := resolveLayersWithBuiltins(root, cfg, builtins, layerWarnings)
 	if err != nil {
 		return nil, spec.Bundle{}, err
 	}

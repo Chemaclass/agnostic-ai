@@ -398,7 +398,8 @@ func loadPreviewProject(out runOutput, requirements requirementOptions, access i
 			*field = im.importPreviewSourcePath(*field)
 		}
 	}
-	layers, err := resolveLayersWithBuiltins(".", &mapped, access.builtins)
+	_, stderr := im.streams()
+	layers, err := resolveLayersWithBuiltins(".", &mapped, access.builtins, stderr)
 	if err != nil {
 		return nil, spec.Bundle{}, err
 	}

@@ -28,7 +28,7 @@ func TestPreviewBuiltinLayerResolver_OwnsItsFallback(t *testing.T) {
 	})
 	projectRoot := t.TempDir()
 	cfg := &config.Config{Builtins: []string{"memory"}}
-	layers, err := resolveLayersWithBuiltins(projectRoot, cfg, preview)
+	layers, err := resolveLayersWithBuiltins(projectRoot, cfg, preview, os.Stderr)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,7 @@ func TestPreviewBuiltinLayerResolver_OwnsItsFallback(t *testing.T) {
 	if root == ordinary {
 		t.Fatal("preview reused an ordinary fallback")
 	}
-	again, err := resolveLayersWithBuiltins(projectRoot, cfg, preview)
+	again, err := resolveLayersWithBuiltins(projectRoot, cfg, preview, os.Stderr)
 	if err != nil || len(again) == 0 || again[0].Root != root {
 		t.Fatalf("preview did not reuse its fallback: %v, %v", again, err)
 	}

@@ -14,7 +14,9 @@ import (
 
 // A preview holds what its importers print in its own run, not in the
 // process streams, so a line another goroutine prints meanwhile goes
-// where that goroutine sent it and never into the preview's output.
+// where that goroutine sent it and never into the preview's output. The
+// line starts with the arrow a preview leaves out of what it held, so a
+// hold that takes it drops it.
 func TestImportPreview_HoldsItsOutputOffTheProcessStreams(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
@@ -22,7 +24,7 @@ func TestImportPreview_HoldsItsOutputOffTheProcessStreams(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
 	var log, diagnostics bytes.Buffer
 	output := runOutput{Out: &log, Err: &diagnostics, Warn: &diagnostics, Notes: adapters.NewNotes(&diagnostics)}
-	const other = "printed by another goroutine"
+	const other = "\u2192 printed by another goroutine"
 
 	printed := 0
 	stdout := captureStdout(t, func() {

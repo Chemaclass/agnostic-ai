@@ -477,7 +477,8 @@ func (im importer) loadProjectForComparison(root string) (*config.Config, spec.B
 			return spec.LoadLayeredWithAccess(layers, im.files)
 		}
 	}
-	return loadProjectWarningWithAccess(root, load, out.Err, im.requirements(), out, im.files, im.builtins)
+	_, stderr := im.streams()
+	return loadProjectWarningWithAccess(root, load, out.Err, im.requirements(), out, im.files, im.builtins, stderr)
 }
 
 func renderedViewIsWithAccess(cfg *config.Config, bundle spec.Bundle, srcName, source, body string, access projectfs.Access) bool {

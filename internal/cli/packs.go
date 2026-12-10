@@ -1803,7 +1803,7 @@ var warnedMissingPacks sync.Map
 
 // warnMissingPacks warns once per process about the locked packs not
 // installed under projectRoot.
-func warnMissingPacks(projectRoot string, lock *packsLock) {
+func warnMissingPacks(projectRoot string, lock *packsLock, warnings io.Writer) {
 	err := missingPacks(projectRoot, lock)
 	if err == nil {
 		return
@@ -1815,17 +1815,17 @@ func warnMissingPacks(projectRoot string, lock *packsLock) {
 	if _, warned := warnedMissingPacks.LoadOrStore(key+"\x00"+err.Error(), true); warned {
 		return
 	}
-	fmt.Fprintf(os.Stderr, "! %v\n", err)
+	_, _ = fmt.Fprintf(warnings, "! %v\n", err)
 }
 
 // resolvePacksLayers returns one spec.Layer per installed pack, in
 // alphabetical order so emit output stays deterministic across runs.
 // Each pack is named "pack:<name>" so list/validate output is
 // self-explanatory. Returns nil when no packs are installed.
-func resolvePacksLayers(projectRoot string) []spec.Layer {
+func resolvePacksLayers(projectRoot string, warnings io.Writer) []spec.Layer {
 	lock, err := readPacksLock(projectRoot)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "! %v\n", err)
+		_, _ = fmt.Fprintf(warnings, "! %v\n", err)
 		return nil
 	}
 	if len(lock.Packs) == 0 {
@@ -1835,11 +1835,11 @@ func resolvePacksLayers(projectRoot string) []spec.Layer {
 	missing := false
 	for _, p := range lock.Packs {
 		if err := validatePackName(p.Name); err != nil {
-			fmt.Fprintf(os.Stderr, "! %v in %s; skipped\n", err, packsLockfile)
+			_, _ = fmt.Fprintf(warnings, "! %v in %s; skipped\n", err, packsLockfile)
 			continue
 		}
 		root := filepath.Join(projectRoot, packsDir, p.Name)
-		if !projectfs.DirExists(root) {
+		if !projectfs.DirExistsWarning(root, warnings) {
 			missing = true
 			continue
 		}
@@ -1853,7 +1853,7 @@ func resolvePacksLayers(projectRoot string) []spec.Layer {
 		})
 	}
 	if missing {
-		warnMissingPacks(projectRoot, lock)
+		warnMissingPacks(projectRoot, lock, warnings)
 	}
 	return out
 }

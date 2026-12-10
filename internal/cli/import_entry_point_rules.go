@@ -46,7 +46,8 @@ func (im importer) importInlinedEntryPointRules(root, source string, cfg *config
 	specs := map[string]bool{}
 	mapped := *cfg
 	mapped.Sources = im.importMappedSources(root, cfg.Sources)
-	layers, err := resolveLayersWithBuiltins(root, &mapped, im.builtins)
+	_, stderr := im.streams()
+	layers, err := resolveLayersWithBuiltins(root, &mapped, im.builtins, stderr)
 	if err != nil {
 		return err
 	}
