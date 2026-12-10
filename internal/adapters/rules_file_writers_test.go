@@ -1,6 +1,7 @@
 package adapters
 
 import (
+	"io"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -25,7 +26,7 @@ func TestRulesFileWriters_MatchAdapters(t *testing.T) {
 				Outputs: map[string]config.Output{name: {RulesFile: rulesFile}},
 			}
 			a, _ := Get(name)
-			sess := NewSession()
+			sess := NewSession(NewNotes(io.Discard))
 			sess.StartCapture()
 
 			err := EmitWithProvenance(sess, a, b, cfg, false)

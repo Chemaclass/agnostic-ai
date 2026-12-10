@@ -1,6 +1,7 @@
 package adapters
 
 import (
+	"io"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -43,7 +44,7 @@ func checkVariableProbe(t *testing.T, cfg *config.Config, target, name, want str
 		// Qwen needs a file pattern to keep the rule out of QWEN.md.
 		probe.Meta = map[string]any{"globs": "src/**/*.ts"}
 	}
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.StartCapture()
 	err := EmitWithProvenance(sess, registry[target], spec.NewBundle([]spec.Entry{probe}), cfg, true)
 	files := sess.StopCapture()

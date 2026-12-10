@@ -1,6 +1,7 @@
 package adapters
 
 import (
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -23,7 +24,7 @@ func TestEmit_NamespacedCommandNeverPutsAColonInAPath(t *testing.T) {
 				MetaKeys: []string{"name", "description"}, Body: "Write a commit message.",
 			}})
 			adapter, _ := Get(target)
-			if err := EmitWithProvenance(NewSession(), adapter, bundle, cfg, false); err != nil {
+			if err := EmitWithProvenance(NewSession(NewNotes(io.Discard)), adapter, bundle, cfg, false); err != nil {
 				t.Fatalf("emit: %v", err)
 			}
 			err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
@@ -56,7 +57,7 @@ func TestEmit_NamespacedCommandKeepsGeminiSubfolder(t *testing.T) {
 		Meta: map[string]any{"name": "git:commit"}, MetaKeys: []string{"name"}, Body: "Write a commit message.",
 	}})
 	adapter, _ := Get("gemini")
-	if err := EmitWithProvenance(NewSession(), adapter, bundle, cfg, false); err != nil {
+	if err := EmitWithProvenance(NewSession(NewNotes(io.Discard)), adapter, bundle, cfg, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".gemini", "commands", "git", "commit.toml")); err != nil {

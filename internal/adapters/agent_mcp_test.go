@@ -1,12 +1,13 @@
 package adapters
 
 import (
-	"bytes"
+	"io"
 	"maps"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -35,11 +36,7 @@ func agentMCPBundle(agentMeta map[string]any) spec.Bundle {
 func emitAgentMCP(t *testing.T, target string, b spec.Bundle, targets ...string) (map[string]string, string) {
 	t.Helper()
 	testutil.TempCwd(t)
-	var notes bytes.Buffer
-	old := emit.Warner()
-	emit.SetWarner(&notes)
-	ResetCoverageNotes()
-	t.Cleanup(func() { emit.SetWarner(old); ResetCoverageNotes() })
+	notes, buf := adaptertest.NewNotes()
 	a, err := Resolve(target)
 	if err != nil {
 		t.Fatal(err)
@@ -47,7 +44,7 @@ func emitAgentMCP(t *testing.T, target string, b spec.Bundle, targets ...string)
 	if len(targets) == 0 {
 		targets = []string{target}
 	}
-	sess := NewSession()
+	sess := NewSession(notes)
 	sess.StartCapture()
 	if err := EmitWithProvenance(sess, a, b, &config.Config{Targets: targets}, false); err != nil {
 		sess.StopCapture()
@@ -57,8 +54,8 @@ func emitAgentMCP(t *testing.T, target string, b spec.Bundle, targets ...string)
 	for _, f := range sess.StopCapture() {
 		files[filepath.ToSlash(f.Path)] = f.Content
 	}
-	FlushCoverageNotes()
-	return files, notes.String()
+	notes.FlushCoverageNotes()
+	return files, buf.String()
 }
 
 func fileContaining(files map[string]string, suffix string) string {
@@ -169,7 +166,7 @@ func TestAgentMCP_UnnamedAgentOnlyServerIsNoted(t *testing.T) {
 }
 
 func TestAgentMCP_UserMCPServersLeaveAgentOnlyOut(t *testing.T) {
-	servers, ok := UserMCPServers("claude", agentMCPBundle(nil).MCPs)
+	servers, ok := UserMCPServers("claude", agentMCPBundle(nil).MCPs, NewNotes(io.Discard))
 	if !ok {
 		t.Fatal("claude has a user MCP renderer")
 	}
@@ -214,7 +211,7 @@ func (p *pluginStub) Emit(_ *emit.Session, b spec.Bundle, _ *config.Config, _ bo
 func TestAgentMCP_PluginTargetGetsNoAgentOnlyServer(t *testing.T) {
 	testutil.TempCwd(t)
 	plugin := &pluginStub{}
-	sess := NewSession()
+	sess := NewSession(NewNotes(io.Discard))
 	sess.StartCapture()
 	defer sess.StopCapture()
 	if err := EmitWithProvenance(sess, plugin, agentMCPBundle(nil), &config.Config{Targets: []string{"myplugin"}}, false); err != nil {
