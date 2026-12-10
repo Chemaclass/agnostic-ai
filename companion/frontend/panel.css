@@ -233,7 +233,8 @@ body {
 }
 
 /* Accessible text that stays out of the visual layout. */
-.unseen {
+.unseen,
+.meta .is-dropped {
   position: absolute;
   width: 1px;
   height: 1px;

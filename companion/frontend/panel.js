@@ -357,6 +357,37 @@ function appendDetails(meta, details, time, chip, cpu, cpuTitle, tokens, tokensT
   if (chip) meta.append(chip)
 }
 
+/** Narrower than this, a shortened part shows a stub, such as one letter and an ellipsis. */
+const READABLE_PART_PX = 16
+
+/**
+ * A part of a row's meta line is readable or gone, never a clipped stub. The token figure and the effort show
+ * whole or not at all, since a cut number misleads; the model and the folder may shorten while still readable.
+ * A dropped part stays in the row's accessible name, and the token figure in the meta line's tooltip.
+ */
+function dropMetaStubs(root) {
+  let parts = [...root.querySelectorAll('.row .meta.has-parts > :is(.meta-model, .meta-text, .meta-effort, .meta-tokens)')]
+  for (const part of parts) {
+    part.classList.remove('is-dropped')
+    if (part.matches('.meta-tokens')) part.parentElement.removeAttribute('title')
+  }
+  // A dropped part gives its room back, so a part shortened before can grow into a stub: drop until none is left.
+  while (parts.length > 0) {
+    const stubs = parts.filter((part) => {
+      const shown = part.clientWidth
+      if (shown >= part.scrollWidth - 1) return false
+      return part.matches('.meta-effort, .meta-tokens') || (shown > 0 && shown < READABLE_PART_PX)
+    })
+    if (stubs.length === 0) return
+    for (const part of stubs) {
+      part.classList.add('is-dropped')
+      // A dropped figure cannot be hovered: the meta line shows its parts instead.
+      if (part.matches('.meta-tokens')) part.parentElement.title = part.title
+    }
+    parts = parts.filter((part) => !stubs.includes(part))
+  }
+}
+
 function rowOf(conversation, order, folderNames, under, now, cores) {
   const key = keyOf(conversation)
   const workerCount = workingHelperCountOf(conversation)
@@ -1088,10 +1119,13 @@ function draw({ force } = { force: false }) {
   list.scrollTop = scroll
   if (focus) restoreListFocus(focus)
   mailbox.markRows()
+  dropMetaStubs(list)
   holdWorkPhase(list)
   announceActive()
   tipAfterRedraw()
 }
+
+window.addEventListener('resize', () => dropMetaStubs(list))
 
 /*
  * One tooltip the page draws for the rows, the shell lines and the approval pills, in place of the browser's own:

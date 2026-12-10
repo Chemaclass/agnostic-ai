@@ -181,6 +181,16 @@ test('the total tokens of today stay on their own line beside the CPU total and 
   expect(chipBox.left).toBeGreaterThanOrEqual(rowBox.left)
   expect(chipBox.right).toBeLessThanOrEqual(rowBox.right)
   expect(metaHeight).toBeLessThan(20)
+  // Every part shows readable or not at all: no clipped stub, and no separator left doubled by a dropped part.
+  const shown = await busy.locator('.meta').evaluate(meta => [...meta.children]
+    .filter(part => !part.classList.contains('is-dropped') && part.getBoundingClientRect().width > 0)
+    .map(part => ({ width: part.getBoundingClientRect().width, text: part.classList.contains('meta-tokens') ? part.firstChild!.textContent! : part.textContent! })))
+  expect(shown.map(part => part.text).join('')).toBe('Claude Code · working 1m · CPU 18%1 path claimed')
+  for (const part of shown) expect(part.width, part.text).toBeGreaterThanOrEqual(16)
+  expect(shown.map(part => part.text).join('')).not.toMatch(/·\s*·/)
+  await expect(busy.locator('.meta-tokens')).toHaveClass(/is-dropped/)
+  await expect(busy.locator('.meta')).toHaveAttribute('title', /^Tokens since midnight: 5,000 new input/)
+  await expect(row(page, 'Draft the release notes').locator('.meta')).not.toHaveAttribute('title')
   for (const meta of await page.locator('.row .meta').all()) {
     expect(await meta.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
   }

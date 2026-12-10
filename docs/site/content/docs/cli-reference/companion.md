@@ -134,7 +134,7 @@ When the server knows a working chat's local process, its row shows the share of
 
 ### Tokens used today {#tokens-today}
 
-A Claude Code or Codex row that ran a turn today shows the tokens it used since midnight, such as `12.4M tokens`. Hover the figure for new input, cache reads, cache writes and output. A line above the footer shows the total for all of them, such as `15.1M tokens today`, and stays when the File claims button shows. Cursor, chat app and cloud rows record no tokens and show none. Search results show no token figures. The web interface shows the same figures; [the list API](@/docs/cli-reference/conversations-api.md) says what is counted. No price is shown.
+A Claude Code or Codex row that ran a turn today shows the tokens it used since midnight, such as `12.4M tokens`. Hover the figure for new input, cache reads, cache writes and output. When a row has no room for the figure, such as a working row with CPU use and a file claim, the figure stays in the tooltip of the row's details line. A line above the footer shows the total for all of them, such as `15.1M tokens today`, and stays when the File claims button shows. Cursor, chat app and cloud rows record no tokens and show none. Search results show no token figures. The web interface shows the same figures; [the list API](@/docs/cli-reference/conversations-api.md) says what is counted. No price is shown.
 
 ## Cloud sessions {#claude-code-cloud-sessions}
 
