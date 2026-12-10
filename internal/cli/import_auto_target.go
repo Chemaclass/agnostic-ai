@@ -7,8 +7,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-
-	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // codexTreeExists reports whether root carries any sign of a Codex
@@ -18,10 +16,10 @@ import (
 // `.agents/skills/`, so only `.codex/`, a TOML agent, or `.agents/skills/`
 // with Codex as a target marks Codex.
 func (im importer) codexTreeExists(root string) bool {
-	if projectfs.DirExists(filepath.Join(root, codexDir)) {
+	if im.dirExists(filepath.Join(root, codexDir)) {
 		return true
 	}
-	if cfg := im.sourceScope().config; cfg != nil && slices.Contains(cfg.Targets, "codex") && projectfs.DirExists(filepath.Join(root, codexSkillsDirs[0])) {
+	if cfg := im.sourceScope().config; cfg != nil && slices.Contains(cfg.Targets, "codex") && im.dirExists(filepath.Join(root, codexSkillsDirs[0])) {
 		return true
 	}
 	for _, d := range codexAgentDirs {
@@ -39,8 +37,8 @@ func (im importer) codexTreeExists(root string) bool {
 }
 
 // claudeTreeExists is the symmetric check for `import codex`.
-func claudeTreeExists(root string) bool {
-	return projectfs.DirExists(filepath.Join(root, claudeDir))
+func (im importer) claudeTreeExists(root string) bool {
+	return im.dirExists(filepath.Join(root, claudeDir))
 }
 
 // codexHasAgent reports whether any codex agents directory contains a

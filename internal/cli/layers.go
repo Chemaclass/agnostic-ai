@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"io"
+	"os"
 	"path/filepath"
 	"slices"
 
@@ -44,10 +46,12 @@ func defaultLayerSources() config.Sources {
 // high-precedence. Optional layers are skipped when their root does
 // not exist.
 func resolveLayers(projectRoot string, cfg *config.Config) ([]spec.Layer, error) {
-	return resolveLayersWithBuiltins(projectRoot, cfg, nil)
+	return resolveLayersWithBuiltins(projectRoot, cfg, nil, os.Stderr)
 }
 
-func resolveLayersWithBuiltins(projectRoot string, cfg *config.Config, resolver *builtinLayerResolver) ([]spec.Layer, error) {
+// warnings takes what the layers report as they resolve, such as a packs
+// lock that does not parse.
+func resolveLayersWithBuiltins(projectRoot string, cfg *config.Config, resolver *builtinLayerResolver, warnings io.Writer) ([]spec.Layer, error) {
 	// Only sync --scope user writes the approvals hooks, into user-level files:
 	// a committed project file must not hand them to a teammate.
 	names := slices.DeleteFunc(slices.Clone(cfg.Builtins), func(name string) bool { return name == config.ApprovalsBuiltin })
@@ -55,9 +59,9 @@ func resolveLayersWithBuiltins(projectRoot string, cfg *config.Config, resolver 
 	if err != nil {
 		return nil, err
 	}
-	layers = append(layers, resolvePacksLayers(projectRoot)...)
+	layers = append(layers, resolvePacksLayers(projectRoot, warnings)...)
 	layers = append(layers, resolveProjectLayer(projectRoot, cfg))
-	if l, ok := resolveProjectUserLayer(projectRoot); ok {
+	if l, ok := resolveProjectUserLayer(projectRoot, warnings); ok {
 		layers = append(layers, l)
 	}
 	return layers, nil
@@ -79,9 +83,9 @@ func resolveProjectLayer(projectRoot string, cfg *config.Config) spec.Layer {
 
 // resolveProjectUserLayer returns the local layer when
 // `<projectRoot>/.agnostic-ai/local` exists.
-func resolveProjectUserLayer(projectRoot string) (spec.Layer, bool) {
+func resolveProjectUserLayer(projectRoot string, warnings io.Writer) (spec.Layer, bool) {
 	layer := projectUserLayer(projectRoot)
-	if !projectfs.DirExists(layer.Root) {
+	if !projectfs.DirExistsWarning(layer.Root, warnings) {
 		return spec.Layer{}, false
 	}
 	return layer, true

@@ -603,10 +603,11 @@ func (im importer) setImportDrops(path string, lost []string) {
 // preview reads source directories outside the project from their copies.
 func (im importer) loadImportProject(root string) (*config.Config, spec.Bundle, error) {
 	files := im.files
-	if files.Git == nil && im.builtins == nil {
-		return loadProjectWithRequirements(root, im.requirements(), im.output())
-	}
 	out := im.output()
+	_, stderr := im.streams()
+	if files.Git == nil && im.builtins == nil {
+		return loadProjectWarningWithAccess(root, loadSpecLayers, out.Err, im.requirements(), out, projectfs.Access{}, nil, stderr)
+	}
 	return loadProjectWarningWithAccess(root, func(layers []spec.Layer) (spec.Bundle, error) {
 		for i, layer := range layers {
 			if layer.Name == layerNameProject {
@@ -614,7 +615,7 @@ func (im importer) loadImportProject(root string) (*config.Config, spec.Bundle, 
 			}
 		}
 		return spec.LoadLayeredWithAccess(layers, files)
-	}, out.Err, im.requirements(), out, files, im.builtins)
+	}, out.Err, im.requirements(), out, files, im.builtins, stderr)
 }
 
 // importViewSpecDirs lists the spec directories the running import

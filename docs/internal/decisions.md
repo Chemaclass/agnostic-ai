@@ -601,3 +601,23 @@ A child process started with `exec.CommandContext` is killed when the context is
 - `serve`, `packs`, `conversations` and the `import` rollback still register the signals themselves, apart from the root context. While one of them holds its handler, a second Ctrl-C does not end the process, as before.
 
 **Revisit when:** every command arms, a command needs to finish work after Ctrl-C that takes more than a moment, or `noctx` and `contextcheck` are turned on.
+
+## 036: A command finds its project in the working directory, and only pinned files change it
+
+2026-12-10 · [#5109](https://github.com/Chemaclass/agnostic-ai/issues/5109)
+
+A command reads its project from the process working directory. A run does not carry its project folder as a value. Only the files pinned in `internal/cli/working_directory_test.go` may change the working directory: 17 calls to `os.Chdir` in 7 files of `internal/cli` (the guard and worktree refresh hooks, the import preview, `project --against`, `sync --against`, `--dir` of `serve`, `view` and `mcp tools`, the version mismatch menu, which enters the project through the same call in `view.go`, and the installed comparison). The test fails on a new call to `os.Chdir`, or a directory change through `syscall`, `golang.org/x/sys/unix` or `golang.org/x/sys/windows`, in any non-test file under `cmd/` or `internal/`, and on a pinned call that is gone, so the list shrinks with the code. No such call may be reachable from a `serve` request or while another run is live in the same process. Today the CLI runs one command per process, with one exception: `serve` runs a user-scope sync in process when a settings request asks for it, and a call graph at `c18151bb8` shows that run reaches no pinned call. `serve` changes directory only at start: it enters its `--dir` once, and the only other call it reaches returns at once for the root `"."`. A second project is a second process.
+
+The design to use when this reopens: an unexported base folder on `projectfs.Access`, set by one method. The zero value keeps meaning the working directory. Every path in memory, in a message, in JSON and in a ledger key stays relative to the project. Only the call that touches the file system joins the base, and an error from that call names the path as the caller spelled it. Opening joins without cleaning, so `link/../x` climbs from the link's target as the system does; comparing cleans. `gitquery.Query` resolves a relative folder against the same base. The adapter `Session` gets no new field, since it already carries the `Access`. No package variable and no `context.Value` carries the base.
+
+**Why:** the base costs far more than it gives today. Measured at `bf43103cc` on 2026-12-10, on one macOS machine:
+
+- A call graph of the program finds 1,800 call sites that resolve a path against the working directory. About 1,350 are project paths. `validate` alone reaches 279: 73 in `internal/cli` and 206 in the packages below it.
+- Of the 1,204 sites the main project commands reach, 136 sit in a function that already holds a `projectfs.Access` or an adapter `Session`.
+- `internal/cli` tests change directory 1,613 times in 375 files. About 2,500 lines in those files pass a relative path to a file helper.
+- The 89 `validate` tests take 3.1 seconds in total under the race detector. More test shards bring the gate's time down for less.
+- No caller needs two projects or two runs in one process.
+
+**Accepted limits:** tests that enter a project folder stay serial. An import preview keeps its directory change into its copy. Some `serve` routes run outside the request lock and resolve `"."` on every request, so they depend on the server never changing directory after start. The pin test checks where a call sits, not who reaches it: a new handler that calls `inDir` with a path from the request passes it. A call graph at `c18151bb8` from the 42 HTTP handlers reaches only `inDir`, which returns at once for `"."`. The pin test reads the syntax, not the types: it misses a call through reflection or through a `*os.File`'s own `Chdir`, and no live server confirmed that no request reaches a pinned call.
+
+**Revisit when:** a caller must hold two project folders in one process (`serve` hosting two scopes, a language server with several workspace folders, use as a library); a directory change would become reachable while another request or run is live; or local test shards stop scaling.

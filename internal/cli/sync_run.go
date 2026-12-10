@@ -352,7 +352,7 @@ func (p *projectLoad) orLoad(root string, requirements requirementOptions, out r
 		}
 		return loadProjectWarningWithAccess(root, func(layers []spec.Layer) (spec.Bundle, error) {
 			return spec.LoadLayeredWithAccess(layers, files)
-		}, out.Err, requirements, out, files, builtins)
+		}, out.Err, requirements, out, files, builtins, os.Stderr)
 	}
 	_, _ = fmt.Fprint(out.Out, p.log)
 	cfg, b := p.view()

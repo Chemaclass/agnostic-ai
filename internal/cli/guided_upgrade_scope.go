@@ -109,7 +109,7 @@ func validateGuidedUserEntries(root, resolvedRoot string) error {
 		return err
 	}
 	layers := []spec.Layer{resolveProjectLayer(root, cfg)}
-	if local, present := resolveProjectUserLayer(root); present {
+	if local, present := resolveProjectUserLayer(root, os.Stderr); present {
 		layers = append(layers, local)
 	}
 	for _, layer := range layers {

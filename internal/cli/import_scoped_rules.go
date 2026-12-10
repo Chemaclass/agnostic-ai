@@ -89,7 +89,7 @@ func (im importer) scopedRulesDirs(root, rulesDir string, ownOutputSubtrees map[
 		if skipDirs[rel] || tree.skipsDir(rel) {
 			return fs.SkipDir
 		}
-		if !projectfs.DirExists(filepath.Join(path, rulesDir)) {
+		if !im.dirExists(filepath.Join(path, rulesDir)) {
 			return nil
 		}
 		scopes = append(scopes, rel)

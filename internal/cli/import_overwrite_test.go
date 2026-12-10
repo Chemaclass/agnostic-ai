@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -925,17 +926,25 @@ func TestUse_RefusesToWriteOverAStateFileThatDoesNotParse(t *testing.T) {
 	}
 }
 
-// The signal handler exits without running defers, so it gives the
-// streams back and removes the held files through its release callback.
+// The signal handler exits without running defers, so it removes the
+// held files through its release callback, and the process streams stay
+// as they were.
 func TestWithHeldOutput_ReleaseRestoresStderrAndRemovesHeldFiles(t *testing.T) {
 	stderr := os.Stderr
 	var held []string
-	_ = withHeldOutput(defaultOutput(), func(output heldImportOutput) (bool, error) {
-		held = []string{os.Stdout.Name(), os.Stderr.Name()}
+	_ = withHeldOutput(defaultOutput(), os.Stdout, os.Stderr, func(output heldImportOutput) (bool, error) {
+		for _, stream := range []io.Writer{output.stdout, output.stderr} {
+			if file, ok := stream.(*os.File); ok {
+				held = append(held, file.Name())
+			}
+		}
 		output.release()
 		return false, nil
 	})
 
+	if len(held) != 2 {
+		t.Fatalf("the run held its output in %d files, want 2", len(held))
+	}
 	if os.Stderr != stderr {
 		t.Error("stderr still points at the held file")
 	}

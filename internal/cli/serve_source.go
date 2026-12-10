@@ -119,8 +119,8 @@ func sourceFilesWithRequirements(userLevel bool, requirements requirementOptions
 			return nil, nil, err
 		}
 		in = overview.Inputs{Cfg: cfg, Bundle: b, Instructions: projectInstructionDocuments()}
-		layers = append(resolvePacksLayers("."), resolveProjectLayer(".", cfg))
-		if l, ok := resolveProjectUserLayer("."); ok {
+		layers = append(resolvePacksLayers(".", os.Stderr), resolveProjectLayer(".", cfg))
+		if l, ok := resolveProjectUserLayer(".", os.Stderr); ok {
 			layers = append(layers, l)
 		}
 	}

@@ -3,7 +3,6 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 
@@ -372,10 +371,11 @@ func (im importer) importEach(root string, sources []string, cfg *config.Config)
 	im, flushWarnings := im.withSourceScope(scope).holdEntryPointWarnings(root)
 	var failed []string
 	var failures []error
+	stdout, stderr := im.streams()
 	for _, s := range sources {
-		_, _ = fmt.Fprintf(os.Stdout, "→ importing from %s\n", s)
+		_, _ = fmt.Fprintf(stdout, "→ importing from %s\n", s)
 		if err := im.runImport(root, s, cfg); err != nil {
-			_, _ = fmt.Fprintf(os.Stderr, "! %s: %v\n", s, im.previewPathsInError(err))
+			_, _ = fmt.Fprintf(stderr, "! %s: %v\n", s, im.previewPathsInError(err))
 			failed = append(failed, s)
 			failures = append(failures, err)
 		}
@@ -436,8 +436,9 @@ func importAll(root string, cfg *config.Config) error {
 func (im importer) importAll(root string, cfg *config.Config) error {
 	files := im.files
 	detected, unsupported := detectImportSourcesWithAccess(root, files)
+	stdout, _ := im.streams()
 	for _, t := range unsupported {
-		_, _ = fmt.Fprintf(os.Stdout, "- skipping %s: detected, but there is no importer for it\n", t)
+		_, _ = fmt.Fprintf(stdout, "- skipping %s: detected, but there is no importer for it\n", t)
 	}
 	im = im.withImportAll(root)
 	if len(detected) == 0 {
@@ -446,7 +447,7 @@ func (im importer) importAll(root string, cfg *config.Config) error {
 			return err
 		}
 		if !folded {
-			fmt.Println("no importable AI CLI configs detected")
+			_, _ = fmt.Fprintln(stdout, "no importable AI CLI configs detected")
 		}
 		return nil
 	}

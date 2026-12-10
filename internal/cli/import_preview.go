@@ -229,8 +229,8 @@ func planImport(args []string, prepare func(atomicfile.Writer) error, requiremen
 	return preview, err
 }
 
-// withPlanOutput runs fn, the importers of a preview, with standard
-// output, standard error and the summary log held back, then prints the held lines
+// withPlanOutput runs fn, the importers of a preview, with the run's
+// stdout, stderr and summary log held back, then prints the held lines
 // except the ones that report progress, which start with an arrow, such
 // as "→ importing from claude" and "→ AGNOSTIC_AI.md seeded from
 // CLAUDE.md". Those say what an import did, and a preview did nothing.
@@ -248,22 +248,24 @@ func withPlanOutput(run *importRun, output runOutput, requirements requirementOp
 		return fn()
 	}
 	defer func() { _ = heldErr.Close(); _ = os.Remove(heldErr.Name()) }()
-	stdout, stderr, log, diagnostics := os.Stdout, os.Stderr, output.Out, output.Err
+	stdout, stderr := importer{run: run}.streams()
+	log, diagnostics := output.Out, output.Err
 	var logBuf, diagnosticsBuf bytes.Buffer
-	os.Stdout, os.Stderr = held, heldErr
-	if log == io.Writer(stdout) {
+	if log == stdout {
 		output.Out = held
 	} else {
 		output.Out = &logBuf
 	}
-	if diagnostics == io.Writer(stderr) {
+	if diagnostics == stderr {
 		output.Err = heldErr
 	} else {
 		output.Err = &diagnosticsBuf
 	}
 	run.out = output
+	prevOut, prevErr := run.stdout, run.stderr
+	run.stdout, run.stderr = held, heldErr
 	runErr := func() error {
-		defer func() { os.Stdout, os.Stderr = stdout, stderr }()
+		defer func() { run.stdout, run.stderr = prevOut, prevErr }()
 		return fn()
 	}()
 	// The real run drops what it printed when it undoes its writes (see

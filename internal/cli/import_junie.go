@@ -9,7 +9,6 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
-	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
@@ -123,7 +122,7 @@ func (im importer) importFromJunie(root string, src config.Sources) error {
 // and agents from their native file (falling back to that same file's
 // pre-#604 Agents block; see importJunieAgents).
 func (im importer) importJunieRulesAndAgents(root string, src config.Sources) (rulesDirCounts, error) {
-	if projectfs.DirExists(filepath.Join(root, junieLegacyRulesDir)) {
+	if im.dirExists(filepath.Join(root, junieLegacyRulesDir)) {
 		return im.importRulesDirectory(root, junieLegacyRulesDir, src)
 	}
 
@@ -170,7 +169,7 @@ func (im importer) importJunieRulesAndAgents(root string, src config.Sources) (r
 func (im importer) importJunieAgents(root, dstDir string) (int, error) {
 	for _, sub := range junieAgentsDirs {
 		src := filepath.Join(root, sub)
-		if !projectfs.DirExists(src) {
+		if !im.dirExists(src) {
 			continue
 		}
 		return im.importFlatMarkdownFilesAt(src, dstDir, reconciledAllSpecFields, func(data []byte, dst string) ([]byte, error) {

@@ -283,7 +283,7 @@ func (im importer) importCursorRules(root, dstDir string) (int, error) {
 		}
 		importReadingNative(path)
 		name := strings.TrimSuffix(d.Name(), ".mdc")
-		folderScoped := filepath.Dir(rel) != "." && projectfs.DirExists(filepath.Join(root, filepath.Dir(rel)))
+		folderScoped := filepath.Dir(rel) != "." && im.dirExists(filepath.Join(root, filepath.Dir(rel)))
 		translated, err := translateCursorRule(name, data, folderScoped)
 		if err != nil {
 			return fmt.Errorf("translate %s: %w", rel, err)

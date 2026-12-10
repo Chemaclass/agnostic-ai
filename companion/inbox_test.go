@@ -12,7 +12,9 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/fstest"
@@ -25,11 +27,28 @@ type fakeAgnosticAI struct {
 	list  func(w http.ResponseWriter, r *http.Request)
 	reads int
 	// posts are the bodies sent to each path.
-	posts map[string][]string
+	postsMu sync.Mutex
+	posts   map[string][]string
 	// answers replies to a post at a path with its status and body; a path without one answers 204.
 	answers map[string]fakeAnswer
 	// hold keeps every post unanswered until it closes or the caller gives up; nil holds none.
 	hold chan struct{}
+}
+
+func (f *fakeAgnosticAI) posted(path string) []string {
+	f.postsMu.Lock()
+	defer f.postsMu.Unlock()
+	return slices.Clone(f.posts[path])
+}
+
+func (f *fakeAgnosticAI) postCount() int {
+	f.postsMu.Lock()
+	defer f.postsMu.Unlock()
+	count := 0
+	for _, sent := range f.posts {
+		count += len(sent)
+	}
+	return count
 }
 
 type fakeAnswer struct {
@@ -40,10 +59,12 @@ type fakeAnswer struct {
 func (f *fakeAgnosticAI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost {
 		body, _ := io.ReadAll(r.Body)
+		f.postsMu.Lock()
 		if f.posts == nil {
 			f.posts = map[string][]string{}
 		}
 		f.posts[r.URL.Path] = append(f.posts[r.URL.Path], r.Header.Get("Content-Type")+" "+string(body))
+		f.postsMu.Unlock()
 		if f.hold != nil {
 			select {
 			case <-f.hold:
@@ -230,10 +251,7 @@ func TestInbox_SendsNoNoteCommandWhenTheVersionsMatch(t *testing.T) {
 // took, so a list read after a change differs from one read before it.
 func listOfPosts(fake *fakeAgnosticAI) func(http.ResponseWriter, *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
-		posts := 0
-		for _, sent := range fake.posts {
-			posts += len(sent)
-		}
+		posts := fake.postCount()
 		tag := fmt.Sprintf(`"v%d"`, posts)
 		if r.Header.Get("If-None-Match") == tag {
 			w.WriteHeader(http.StatusNotModified)
@@ -275,7 +293,7 @@ func TestInbox_PassesAMarkToTheServerAndItsAnswerBack(t *testing.T) {
 	if gone.Code != http.StatusNotFound || gone.Body.String() != `{"error":"That conversation is not in this list any more. Refresh the page."}` || gone.Header().Get(listVersionHeader) != "" {
 		t.Errorf("a mark the server refused = %d %s, list version %q", gone.Code, gone.Body, gone.Header().Get(listVersionHeader))
 	}
-	if sent := fake.posts[serverMarkPath]; len(sent) != 2 || sent[0] != `application/json {"tool":"claude","id":"a","as":"completed"}` {
+	if sent := fake.posted(serverMarkPath); len(sent) != 2 || sent[0] != `application/json {"tool":"claude","id":"a","as":"completed"}` {
 		t.Errorf("the server received %q", sent)
 	}
 	if *changes != 2 {
@@ -372,7 +390,7 @@ func TestInbox_PassesARenameToTheServerAndItsAnswerBack(t *testing.T) {
 	if gone.Code != http.StatusNotFound || gone.Body.String() != `{"error":"That conversation is not in this list any more. Refresh the page."}` {
 		t.Errorf("a rename the server refused = %d %s", gone.Code, gone.Body)
 	}
-	if sent := fake.posts[serverRenamePath]; len(sent) != 2 || sent[0] != `application/json {"tool":"claude","id":"a","title":"Parser fix"}` {
+	if sent := fake.posted(serverRenamePath); len(sent) != 2 || sent[0] != `application/json {"tool":"claude","id":"a","title":"Parser fix"}` {
 		t.Errorf("the server received %q", sent)
 	}
 }
@@ -390,7 +408,7 @@ func TestInbox_PassesAskMeToTheServerAndReadsTheListItChanged(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"mode":"ask"`) {
 		t.Errorf("Ask me = %d %s", rec.Code, rec.Body)
 	}
-	if sent := fake.posts[serverApprovalsAskPath]; len(sent) != 1 || sent[0] != `application/json {"mode":"ask"}` {
+	if sent := fake.posted(serverApprovalsAskPath); len(sent) != 1 || sent[0] != `application/json {"mode":"ask"}` {
 		t.Errorf("the server received %q", sent)
 	}
 	heldAfter(t, in, "Ask me", `{"posts":1}`)
@@ -530,7 +548,7 @@ func TestInbox_PassesADeleteToTheServerAndItsAnswerBack(t *testing.T) {
 			if rec.Code != tc.answer.status || rec.Body.String() != tc.answer.body {
 				t.Errorf("= %d %s", rec.Code, rec.Body)
 			}
-			if sent := fake.posts[serverDeletePath]; len(sent) != 1 || sent[0] != `application/json {"tool":"claude","id":"a"}` {
+			if sent := fake.posted(serverDeletePath); len(sent) != 1 || sent[0] != `application/json {"tool":"claude","id":"a"}` {
 				t.Errorf("the server received %q", sent)
 			}
 			heldAfter(t, in, "the delete", tc.held)
@@ -629,7 +647,7 @@ func TestInbox_PassesStopShellAndRefreshesTheList(t *testing.T) {
 	if rec.Code != answer.status || rec.Body.String() != answer.body {
 		t.Errorf("= %d %s", rec.Code, rec.Body)
 	}
-	if sent := fake.posts["/api/conversations/stop-shell"]; len(sent) != 1 || sent[0] != "application/json "+payload {
+	if sent := fake.posted("/api/conversations/stop-shell"); len(sent) != 1 || sent[0] != "application/json "+payload {
 		t.Errorf("the server received %q", sent)
 	}
 	heldAfter(t, in, "the stop", `{"posts":1}`)
@@ -689,7 +707,7 @@ func TestInbox_PassesADecisionFromThePageOnly(t *testing.T) {
 			t.Errorf("%s: %d %s", name, rec.Code, rec.Body)
 		}
 	}
-	if sent := fake.posts[serverApprovalsDecidePath]; len(sent) != 0 {
+	if sent := fake.posted(serverApprovalsDecidePath); len(sent) != 0 {
 		t.Fatalf("a refused request reached the server: %q", sent)
 	}
 
@@ -701,7 +719,7 @@ func TestInbox_PassesADecisionFromThePageOnly(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Errorf("decide = %d %s", rec.Code, rec.Body)
 	}
-	if sent := fake.posts[serverApprovalsDecidePath]; len(sent) != 1 || sent[0] != "application/json "+body {
+	if sent := fake.posted(serverApprovalsDecidePath); len(sent) != 1 || sent[0] != "application/json "+body {
 		t.Errorf("the server received %q", sent)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/signal"
@@ -54,6 +55,9 @@ type importRun struct {
 	out          runOutput
 	requirements requirementOptions
 	nextSteps    *importNextSteps
+	// stdout and stderr take what the importers print outside the run's
+	// log. A run that holds its output points them at its hold.
+	stdout, stderr io.Writer
 }
 
 // nextSteps is the run's next steps value. Without one it reads as all
@@ -63,6 +67,21 @@ func (im importer) nextSteps() *importNextSteps {
 		return &importNextSteps{}
 	}
 	return im.run.nextSteps
+}
+
+// streams returns where the importers print outside the run's log: the
+// run's own streams, or the process's when the run has none.
+func (im importer) streams() (stdout, stderr io.Writer) {
+	if im.run != nil && im.run.stdout != nil {
+		return im.run.stdout, im.run.stderr
+	}
+	return os.Stdout, os.Stderr
+}
+
+// dirExists is projectfs.DirExists with its warning on the run's stderr.
+func (im importer) dirExists(path string) bool {
+	_, stderr := im.streams()
+	return projectfs.DirExistsWarning(path, stderr)
 }
 
 func (im importer) recorder() *importRecorder {
@@ -483,7 +502,7 @@ func (t *importTransaction) saveDirs(dir string) {
 // process gets an interrupt or a termination signal, until the returned
 // func stops it. A kill that cannot be caught, or a crash, still leaves
 // the files the run wrote in place.
-func (t *importTransaction) rollbackOnSignal(release func()) (stop func()) {
+func (t *importTransaction) rollbackOnSignal(release func(), stderr io.Writer) (stop func()) {
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
 	done := make(chan struct{})
@@ -501,9 +520,9 @@ func (t *importTransaction) rollbackOnSignal(release func()) (stop func()) {
 			if release != nil {
 				release()
 			}
-			_, _ = fmt.Fprintf(os.Stderr, "! import interrupted; undid %d write%s\n", len(t.files), english.Plural(len(t.files)))
+			_, _ = fmt.Fprintf(stderr, "! import interrupted; undid %d write%s\n", len(t.files), english.Plural(len(t.files)))
 			if err != nil {
-				_, _ = fmt.Fprintf(os.Stderr, "! %v\n", err)
+				_, _ = fmt.Fprintf(stderr, "! %v\n", err)
 			}
 			os.Exit(130)
 		case <-done:

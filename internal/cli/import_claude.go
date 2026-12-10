@@ -133,7 +133,7 @@ func (im importer) importFromClaude(root string, src config.Sources, layout clau
 		im.output().Summaryf("  → %s seeded from %s/%s\n",
 			filepath.Join(agnosticOverlayDir, "claude", h), claudeDir, h)
 	}
-	leftovers, err := claudeFilesNotImported(root, layout, mainSrc, environments > 0, im.files)
+	leftovers, err := im.claudeFilesNotImported(root, layout, mainSrc, environments > 0, im.files)
 	if err != nil {
 		return err
 	}
@@ -478,7 +478,8 @@ func (im importer) loadProjectForComparison(root string) (*config.Config, spec.B
 			return spec.LoadLayeredWithAccess(layers, im.files)
 		}
 	}
-	return loadProjectWarningWithAccess(root, load, out.Err, im.requirements(), out, im.files, im.builtins)
+	_, stderr := im.streams()
+	return loadProjectWarningWithAccess(root, load, out.Err, im.requirements(), out, im.files, im.builtins, stderr)
 }
 
 func renderedViewIsWithAccess(cfg *config.Config, bundle spec.Bundle, srcName, source, body string, access projectfs.Access) bool {
@@ -512,7 +513,7 @@ func (im importer) copyMarkdownDir(srcDir, dstDir string) (int, error) {
 // wrote. A native file with the flat name of a namespaced command spec
 // goes to that spec.
 func (im importer) copyMarkdownDirTo(srcDir, dstDir string) ([]string, error) {
-	if !projectfs.DirExists(srcDir) || im.skippedByImportAll(im.importAllRoot(), srcDir, true) {
+	if !im.dirExists(srcDir) || im.skippedByImportAll(im.importAllRoot(), srcDir, true) {
 		return nil, nil
 	}
 	entries, err := os.ReadDir(srcDir)
