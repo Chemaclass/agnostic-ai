@@ -486,7 +486,7 @@ func writeProjectMemoryIndex(root string, writer atomicfile.Writer) error {
 // isUserSourceDir reports whether dir is the user source folder,
 // which a project in the home folder shares with `sync --scope user`.
 func isUserSourceDir(dir string) bool {
-	source, err := userSourceRoot()
+	source, err := userSourceRoot(os.Getenv)
 	if err != nil {
 		return false
 	}

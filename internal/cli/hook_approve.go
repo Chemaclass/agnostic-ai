@@ -115,7 +115,7 @@ func hookApproveReply(target string, raw []byte, now time.Time) (reply []byte) {
 	if !filepath.IsAbs(p.Cwd) {
 		return nil
 	}
-	source, err := userSourceRoot()
+	source, err := userSourceRoot(os.Getenv)
 	if err != nil || !filepath.IsAbs(source) {
 		return nil
 	}
@@ -123,7 +123,7 @@ func hookApproveReply(target string, raw []byte, now time.Time) (reply []byte) {
 	if err != nil {
 		return nil
 	}
-	userHome, err := userHomeDir()
+	userHome, err := userHomeDir(os.Getenv)
 	if err != nil || !filepath.IsAbs(userHome) {
 		return nil
 	}
@@ -218,7 +218,7 @@ func approveToolSettings(target, cwd, userHome string) (approvals.ClaudeSettings
 	if target != "claude" {
 		return approvals.ClaudeSettings{}, nativeRulesQuiet(target, cwd, userHome)
 	}
-	user, _ := claudeUserSettingsPath()
+	user, _ := claudeUserSettingsPath(os.Getenv)
 	files := approvals.ClaudeSettingsFiles(cwd, os.Getenv("CLAUDE_PROJECT_DIR"), user, claudeManagedDir)
 	settings, err := approvals.ReadClaudeSettings(files)
 	if err != nil || len(settings.MovedEnv) > 0 {
@@ -232,25 +232,25 @@ func approveToolSettings(target, cwd, userHome string) (approvals.ClaudeSettings
 func nativeRulesQuiet(target, cwd, userHome string) bool {
 	switch target {
 	case "kiro":
-		root, err := kiroApprovalRoot(userHome)
+		root, err := kiroApprovalRoot(userHome, os.Getenv)
 		if err != nil {
 			return false
 		}
 		ask, err := kiroRulesAsk(root, cwd)
 		return err == nil && !ask
 	case "qoder":
-		files, ok := qoderSettingsFiles(userHome, cwd)
+		files, ok := qoderSettingsFiles(userHome, cwd, os.Getenv)
 		if !ok {
 			return false
 		}
 		settings, err := approvals.ReadJSONSettings(files)
 		return err == nil && !settings.Ask && !settings.MovedEnv
 	case "qwen":
-		dir, ok := qwenUserDir(userHome)
+		dir, ok := qwenUserDir(userHome, os.Getenv)
 		if !ok {
 			return false
 		}
-		settings, err := readQwenApprovalSettings(dir, cwd)
+		settings, err := readQwenApprovalSettings(dir, cwd, os.Getenv)
 		if err != nil || settings.Ask || settings.MovedEnv {
 			return false
 		}
@@ -263,8 +263,8 @@ func nativeRulesQuiet(target, cwd, userHome string) bool {
 // qoderSettingsFiles lists the Qoder settings files for a session in
 // cwd and in $QODER_PROJECT_DIR, which Qoder sets for its hooks. ok is
 // false when that variable is set but not absolute.
-func qoderSettingsFiles(userHome, cwd string) ([]string, bool) {
-	project := os.Getenv("QODER_PROJECT_DIR")
+func qoderSettingsFiles(userHome, cwd string, getenv func(string) string) ([]string, bool) {
+	project := getenv("QODER_PROJECT_DIR")
 	if project != "" && !filepath.IsAbs(project) {
 		return nil, false
 	}
@@ -274,8 +274,8 @@ func qoderSettingsFiles(userHome, cwd string) ([]string, bool) {
 // qwenUserDir is Qwen Code's user folder: $QWEN_HOME, or ~/.qwen. ok is
 // false for a QWEN_HOME that is not absolute, which Qwen Code resolves
 // in ways the hook does not follow.
-func qwenUserDir(userHome string) (string, bool) {
-	dir := os.Getenv("QWEN_HOME")
+func qwenUserDir(userHome string, getenv func(string) string) (string, bool) {
+	dir := getenv("QWEN_HOME")
 	if dir == "" {
 		return filepath.Join(userHome, ".qwen"), true
 	}

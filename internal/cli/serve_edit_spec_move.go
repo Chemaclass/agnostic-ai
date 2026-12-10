@@ -321,7 +321,7 @@ func (h *specMoveHandler) plan(req specMoveRequest) (specMovePlan, error) {
 		}
 	}
 
-	home, _ := userHomeDir()
+	home, _ := userHomeDir(os.Getenv)
 	display := func(level, path string) string {
 		if level == "global" {
 			return nativeHomePath(home, path)

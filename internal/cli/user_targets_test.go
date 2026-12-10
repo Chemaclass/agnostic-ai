@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -75,7 +76,7 @@ func TestUserPaths_IgnoreRelativePlatformRoots(t *testing.T) {
 	} {
 		t.Run(tc.env, func(t *testing.T) {
 			t.Setenv(tc.env, "relative")
-			if got, want := userLevelPath(home, tc.prefix+"tool/file"), filepath.Join(home, tc.fallback, "tool", "file"); got != want {
+			if got, want := userLevelPath(home, tc.prefix+"tool/file", os.Getenv), filepath.Join(home, tc.fallback, "tool", "file"); got != want {
 				t.Errorf("path = %q, want %q", got, want)
 			}
 			if slices.Contains(userRoots(home), "relative") {
@@ -123,14 +124,14 @@ func TestForeignUserPath_RejectsRelativeRecordedPaths(t *testing.T) {
 func TestUserPath_ResolvesBothRoots(t *testing.T) {
 	home, cfg := t.TempDir(), t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", "")
-	if got, want := userLevelPath(home, userPathHome+".claude/CLAUDE.md"), filepath.Join(home, ".claude", "CLAUDE.md"); got != want {
+	if got, want := userLevelPath(home, userPathHome+".claude/CLAUDE.md", os.Getenv), filepath.Join(home, ".claude", "CLAUDE.md"); got != want {
 		t.Errorf("home path: got %q want %q", got, want)
 	}
-	if got, want := userLevelPath(home, userPathXDG+"zed/AGENTS.md"), filepath.Join(home, ".config", "zed", "AGENTS.md"); got != want {
+	if got, want := userLevelPath(home, userPathXDG+"zed/AGENTS.md", os.Getenv), filepath.Join(home, ".config", "zed", "AGENTS.md"); got != want {
 		t.Errorf("xdg fallback: got %q want %q", got, want)
 	}
 	t.Setenv("XDG_CONFIG_HOME", cfg)
-	if got, want := userLevelPath(home, userPathXDG+"zed/AGENTS.md"), filepath.Join(cfg, "zed", "AGENTS.md"); got != want {
+	if got, want := userLevelPath(home, userPathXDG+"zed/AGENTS.md", os.Getenv), filepath.Join(cfg, "zed", "AGENTS.md"); got != want {
 		t.Errorf("xdg override: got %q want %q", got, want)
 	}
 }

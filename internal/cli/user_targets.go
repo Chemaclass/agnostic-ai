@@ -572,23 +572,23 @@ func userHookTargets(targets []string) []string {
 }
 
 // userLevelPath resolves one table path against the user home.
-func userLevelPath(home, p string) string {
+func userLevelPath(home, p string, getenv func(string) string) string {
 	if rest, ok := strings.CutPrefix(p, userPathAppData); ok {
-		root := os.Getenv("APPDATA")
+		root := getenv("APPDATA")
 		if !filepath.IsAbs(root) {
 			root = filepath.Join(home, "AppData", "Roaming")
 		}
 		return filepath.Join(root, filepath.FromSlash(rest))
 	}
 	if rest, ok := strings.CutPrefix(p, userPathLocalAppData); ok {
-		root := os.Getenv("LOCALAPPDATA")
+		root := getenv("LOCALAPPDATA")
 		if !filepath.IsAbs(root) {
 			root = filepath.Join(home, "AppData", "Local")
 		}
 		return filepath.Join(root, filepath.FromSlash(rest))
 	}
 	if rest, ok := strings.CutPrefix(p, userPathXDG); ok {
-		root := os.Getenv("XDG_CONFIG_HOME")
+		root := getenv("XDG_CONFIG_HOME")
 		if !filepath.IsAbs(root) {
 			root = filepath.Join(home, ".config")
 		}
@@ -616,7 +616,7 @@ func userRootsForOS(home, goos string) []string {
 				roots = append(roots, root)
 			}
 		}
-		if root := userTargets[name].overrideRoot(home); filepath.IsAbs(root) {
+		if root := userTargets[name].overrideRoot(home, os.Getenv); filepath.IsAbs(root) {
 			roots = append(roots, filepath.Clean(root))
 		}
 	}
@@ -646,17 +646,18 @@ func (g userTarget) agentsPath(home string) string {
 		return ""
 	}
 	if runtime.GOOS == "windows" && g.agentsWindows != "" {
-		return userLevelPath(home, userPathAppData+g.agentsWindows)
+		return userLevelPath(home, userPathAppData+g.agentsWindows, os.Getenv)
 	}
 	return g.path(home, g.agents)
 }
 
 // path resolves one of the target's table paths, honoring rootEnv.
 func (g userTarget) path(home, p string) string {
-	return g.pathForOS(home, p, runtime.GOOS)
+	return g.pathForOS(home, p, runtime.GOOS, os.Getenv)
 }
 
-func (g userTarget) pathForOS(home, p, goos string) string {
+// pathForOS resolves p on goos with the variables getenv reads.
+func (g userTarget) pathForOS(home, p, goos string, getenv func(string) string) string {
 	if p != "" && p == g.instructions && g.instructionsRoot != nil {
 		if root, err := g.instructionsRoot(home, goos); err == nil && root != "" {
 			return filepath.Join(root, filepath.Base(filepath.FromSlash(p)))
@@ -666,7 +667,7 @@ func (g userTarget) pathForOS(home, p, goos string) string {
 		p = userPathAppData + g.instructionsWindows
 	}
 	if p != "" && p == g.settings.path && g.settings.resolve != nil {
-		return g.settings.resolve(home)
+		return g.settings.resolve(home, getenv)
 	}
 	if p != "" && p == g.settings.path {
 		p = g.settings.platformPath(goos)
@@ -675,13 +676,13 @@ func (g userTarget) pathForOS(home, p, goos string) string {
 		p = g.mcp.windowsPath
 	}
 	if g.rootEnv != "" {
-		if root := g.overrideRoot(home); root != "" {
+		if root := g.overrideRoot(home, getenv); root != "" {
 			if rest, ok := strings.CutPrefix(p, g.root); ok && (rest == "" || rest[0] == '/') {
 				return filepath.Join(root, filepath.FromSlash(g.rootSubdir), filepath.FromSlash(rest))
 			}
 		}
 	}
-	return userLevelPath(home, p)
+	return userLevelPath(home, p, getenv)
 }
 
 // rootError rejects roots whose ownership would depend on the working directory.
@@ -712,7 +713,7 @@ func (g userTarget) filesForOS(home, goos string) []string {
 	var out []string
 	for _, p := range []string{g.instructions, g.hooks} {
 		if p != "" {
-			out = append(out, g.pathForOS(home, p, goos))
+			out = append(out, g.pathForOS(home, p, goos, os.Getenv))
 		}
 	}
 	if legacy := g.legacyInstructionsPath(home, goos); legacy != "" {
@@ -726,13 +727,13 @@ func (g userTarget) filesForOS(home, goos string) []string {
 
 func (g userTarget) legacyInstructionsPath(home, goos string) string {
 	if g.instructionsRoot != nil {
-		legacy := userLevelPath(home, g.instructions)
-		if filepath.IsAbs(legacy) && legacy != g.pathForOS(home, g.instructions, goos) {
+		legacy := userLevelPath(home, g.instructions, os.Getenv)
+		if filepath.IsAbs(legacy) && legacy != g.pathForOS(home, g.instructions, goos, os.Getenv) {
 			return legacy
 		}
 	}
 	if goos == "windows" && g.instructionsWindows != "" {
-		return userLevelPath(home, g.instructions)
+		return userLevelPath(home, g.instructions, os.Getenv)
 	}
 	return ""
 }
@@ -753,11 +754,11 @@ func (g userTarget) instructionsRootError(goos string) error {
 
 // cursorCLIConfigPath is where cursor-agent reads cli-config.json:
 // CURSOR_CONFIG_DIR, else $XDG_CONFIG_HOME/cursor, else ~/.cursor.
-func cursorCLIConfigPath(home string) string {
-	if dir := strings.TrimSpace(os.Getenv("CURSOR_CONFIG_DIR")); dir != "" {
+func cursorCLIConfigPath(home string, getenv func(string) string) string {
+	if dir := strings.TrimSpace(getenv("CURSOR_CONFIG_DIR")); dir != "" {
 		return filepath.Join(dir, "cli-config.json")
 	}
-	if xdg := strings.TrimSpace(os.Getenv("XDG_CONFIG_HOME")); xdg != "" {
+	if xdg := strings.TrimSpace(getenv("XDG_CONFIG_HOME")); xdg != "" {
 		return filepath.Join(xdg, "cursor", "cli-config.json")
 	}
 	return filepath.Join(home, ".cursor", "cli-config.json")

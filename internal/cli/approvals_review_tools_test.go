@@ -4,6 +4,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -95,10 +96,12 @@ func reviewerKey(t *testing.T, path, format, key string) (any, bool) {
 }
 
 func TestApprovalsStatus_QwenAutoIsItsDefault(t *testing.T) {
-	home := approvalsUserHome(t)
+	t.Parallel()
+	a := newApprovalsRun(t, "")
+	home := a.home
 	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [qwen]\napprovals:\n  mode: ask\n")
 
-	qwen := toolStatus(t, approvalsStatusJSON(t), "qwen")
+	qwen := toolStatus(t, a.statusJSON(), "qwen")
 	if len(qwen.Notes) != 0 {
 		t.Errorf("qwen notes with no ~/.qwen folder: %q", qwen.Notes)
 	}
@@ -106,19 +109,19 @@ func TestApprovalsStatus_QwenAutoIsItsDefault(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(home, ".qwen"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	qwen = toolStatus(t, approvalsStatusJSON(t), "qwen")
+	qwen = toolStatus(t, a.statusJSON(), "qwen")
 	if len(qwen.Notes) != 1 || !strings.Contains(qwen.Notes[0], "trusted folder") {
 		t.Errorf("qwen notes with a ~/.qwen folder and no settings file: %q", qwen.Notes)
 	}
 
 	writeFile(t, filepath.Join(home, ".qwen", "settings.json"), "{}")
-	qwen = toolStatus(t, approvalsStatusJSON(t), "qwen")
+	qwen = toolStatus(t, a.statusJSON(), "qwen")
 	if len(qwen.Notes) != 1 || !strings.Contains(qwen.Notes[0], "trusted folder") || !strings.Contains(qwen.Notes[0], `"default"`) {
 		t.Errorf("qwen notes: %q", qwen.Notes)
 	}
 
 	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [qwen]\napprovals:\n  mode: review\n")
-	qwen = toolStatus(t, approvalsStatusJSON(t), "qwen")
+	qwen = toolStatus(t, a.statusJSON(), "qwen")
 	if qwen.Effective != config.ApprovalsReview || len(qwen.Notes) != 0 {
 		t.Errorf("an unset key reads as off: %+v", qwen)
 	}
@@ -145,11 +148,13 @@ func TestSyncUser_ApprovalsReviewLeavesQoderLegacyMode(t *testing.T) {
 }
 
 func TestApprovalsStatus_HandSetQoderAutoIsNamedUnderAsk(t *testing.T) {
-	home := approvalsUserHome(t)
+	t.Parallel()
+	a := newApprovalsRun(t, "")
+	home := a.home
 	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [qoder]\n")
 	writeFile(t, filepath.Join(home, ".qoder", "settings.json"), `{"general": {"defaultPermissionMode": "auto"}}`)
 
-	qoder := toolStatus(t, approvalsStatusJSON(t), "qoder")
+	qoder := toolStatus(t, a.statusJSON(), "qoder")
 
 	if len(qoder.Notes) != 1 || !strings.Contains(qoder.Notes[0], "outside agnostic-ai") {
 		t.Errorf("qoder notes: %q", qoder.Notes)
@@ -157,32 +162,33 @@ func TestApprovalsStatus_HandSetQoderAutoIsNamedUnderAsk(t *testing.T) {
 }
 
 func TestApprovalsStatus_CodeBuddyAutoModeDisabledOrMoved(t *testing.T) {
-	home := approvalsUserHome(t)
-	t.Setenv("CODEBUDDY_CONFIG_DIR", "")
+	t.Parallel()
+	a := newApprovalsRun(t, "")
+	home := a.home
 	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [codebuddy]\napprovals:\n  mode: review\n")
 	writeFile(t, filepath.Join(home, ".codebuddy", "settings.json"), `{"permissions": {"defaultMode": "auto", "disableAutoMode": "disable"}}`)
 
-	codebuddy := toolStatus(t, approvalsStatusJSON(t), "codebuddy")
+	codebuddy := toolStatus(t, a.statusJSON(), "codebuddy")
 	if len(codebuddy.Notes) != 1 || !strings.Contains(codebuddy.Notes[0], "disableAutoMode") {
 		t.Errorf("codebuddy notes: %q", codebuddy.Notes)
 	}
 
 	writeFile(t, filepath.Join(home, ".codebuddy", "settings.json"), `{"permissions": {"defaultMode": "auto"}}`)
-	t.Setenv("CODEBUDDY_CONFIG_DIR", t.TempDir())
-	codebuddy = toolStatus(t, approvalsStatusJSON(t), "codebuddy")
+	a.env["CODEBUDDY_CONFIG_DIR"] = t.TempDir()
+	codebuddy = toolStatus(t, a.statusJSON(), "codebuddy")
 	if len(codebuddy.Notes) != 1 || !strings.Contains(codebuddy.Notes[0], "CODEBUDDY_CONFIG_DIR") {
 		t.Errorf("codebuddy notes: %q", codebuddy.Notes)
 	}
 }
 
 func TestApprovalsStatus_VibeBypassStopsTheClassifier(t *testing.T) {
-	home := approvalsUserHome(t)
-	t.Setenv("VIBE_DEFAULT_AGENT", "")
-	t.Setenv("VIBE_DEFAULT_APPROVAL_POLICY", "")
+	t.Parallel()
+	a := newApprovalsRun(t, "")
+	home := a.home
 	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [vibe]\napprovals:\n  mode: review\n")
 	writeFile(t, filepath.Join(home, ".vibe", "config.toml"), "default_approval_policy = \"smart-approve\"\nbypass_tool_permissions = true\n")
 
-	vibe := toolStatus(t, approvalsStatusJSON(t), "vibe")
+	vibe := toolStatus(t, a.statusJSON(), "vibe")
 
 	if len(vibe.Notes) != 2 || !strings.Contains(strings.Join(vibe.Notes, "\n"), "bypass_tool_permissions") {
 		t.Errorf("vibe notes: %q", vibe.Notes)
@@ -190,18 +196,19 @@ func TestApprovalsStatus_VibeBypassStopsTheClassifier(t *testing.T) {
 }
 
 func TestCursorCLIConfigPath_FollowsCursorAgent(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
-	t.Setenv("CURSOR_CONFIG_DIR", "")
-	t.Setenv("XDG_CONFIG_HOME", "")
-	if got := cursorCLIConfigPath(home); got != filepath.Join(home, ".cursor", "cli-config.json") {
+	env := map[string]string{}
+	getenv := func(key string) string { return env[key] }
+	if got := cursorCLIConfigPath(home, getenv); got != filepath.Join(home, ".cursor", "cli-config.json") {
 		t.Errorf("default: %s", got)
 	}
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "xdg"))
-	if got := cursorCLIConfigPath(home); got != filepath.Join(home, "xdg", "cursor", "cli-config.json") {
+	env["XDG_CONFIG_HOME"] = filepath.Join(home, "xdg")
+	if got := cursorCLIConfigPath(home, getenv); got != filepath.Join(home, "xdg", "cursor", "cli-config.json") {
 		t.Errorf("XDG: %s", got)
 	}
-	t.Setenv("CURSOR_CONFIG_DIR", filepath.Join(home, "cfg"))
-	if got := cursorCLIConfigPath(home); got != filepath.Join(home, "cfg", "cli-config.json") {
+	env["CURSOR_CONFIG_DIR"] = filepath.Join(home, "cfg")
+	if got := cursorCLIConfigPath(home, getenv); got != filepath.Join(home, "cfg", "cli-config.json") {
 		t.Errorf("CURSOR_CONFIG_DIR: %s", got)
 	}
 }
@@ -215,18 +222,18 @@ func TestSyncUser_CursorSettingsWriteOnlyApprovalMode(t *testing.T) {
 		t.Fatalf("sync: %v\n%s", err, warnings)
 	}
 
-	values, ok := reviewerKey(t, cursorCLIConfigPath(os.Getenv("HOME")), "json", "hints")
+	values, ok := reviewerKey(t, cursorCLIConfigPath(os.Getenv("HOME"), os.Getenv), "json", "hints")
 	if ok {
 		t.Errorf("sync wrote hints = %v", values)
 	}
-	if have, _ := reviewerKey(t, cursorCLIConfigPath(os.Getenv("HOME")), "json", "approvalMode"); have != "allowlist" {
+	if have, _ := reviewerKey(t, cursorCLIConfigPath(os.Getenv("HOME"), os.Getenv), "json", "approvalMode"); have != "allowlist" {
 		t.Errorf("approvalMode = %v", have)
 	}
 }
 
 func TestSyncUser_ApprovalsReviewReplacesCursorDefault(t *testing.T) {
 	home, source := userAgentTestHome(t)
-	path := cursorCLIConfigPath(home)
+	path := cursorCLIConfigPath(home, os.Getenv)
 	original := "{\n  \"version\": 1,\n  \"approvalMode\": \"allowlist\",\n  \"hints\": true\n}\n"
 	writeFile(t, path, original)
 	writeHomeApprovals(t, source, "approvals:\n  tools:\n    cursor: review\n")
@@ -258,14 +265,14 @@ func TestSyncUser_CursorRejectsUnknownApprovalMode(t *testing.T) {
 		t.Fatalf("sync: %v\n%s", err, warnings)
 	}
 
-	if _, ok := reviewerKey(t, cursorCLIConfigPath(home), "json", "approvalMode"); ok {
+	if _, ok := reviewerKey(t, cursorCLIConfigPath(home, os.Getenv), "json", "approvalMode"); ok {
 		t.Error("sync wrote a value cursor-agent rejects")
 	}
 }
 
 func TestSyncUser_CursorSkipsABrokenConfigItDoesNotWrite(t *testing.T) {
 	home, _ := userAgentTestHome(t)
-	writeFile(t, cursorCLIConfigPath(home), "{ broken")
+	writeFile(t, cursorCLIConfigPath(home, os.Getenv), "{ broken")
 
 	if _, warnings, err := runUserAgentTest("--only", "cursor"); err != nil {
 		t.Fatalf("a broken cli-config.json stopped the sync: %v\n%s", err, warnings)
@@ -281,12 +288,13 @@ func TestUserTargets_CursorConfigDirMustBeAbsolute(t *testing.T) {
 }
 
 func TestApprovalsStatus_DevinDangerousApprovesEverything(t *testing.T) {
-	home := approvalsUserHome(t)
-	t.Setenv("DEVIN_PERMISSION_MODE", "")
+	t.Parallel()
+	a := newApprovalsRun(t, "")
+	home := a.home
 	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [windsurf]\napprovals:\n  mode: review\n")
-	writeFile(t, devinConfigPath(home), "{\"permission_mode\": \"dangerous\"}\n")
+	writeFile(t, devinConfigPath(home, a.getenv), "{\"permission_mode\": \"dangerous\"}\n")
 
-	devin := toolStatus(t, approvalsStatusJSON(t), "windsurf")
+	devin := toolStatus(t, a.statusJSON(), "windsurf")
 
 	if !slices.ContainsFunc(devin.Notes, func(n string) bool { return strings.Contains(n, "approves every call") }) {
 		t.Errorf("windsurf notes: %q", devin.Notes)
@@ -296,7 +304,7 @@ func TestApprovalsStatus_DevinDangerousApprovesEverything(t *testing.T) {
 func TestSyncUser_ApprovalsReviewReplacesDevinNull(t *testing.T) {
 	home, source := userAgentTestHome(t)
 	t.Setenv("DEVIN_PERMISSION_MODE", "")
-	path := devinConfigPath(home)
+	path := devinConfigPath(home, os.Getenv)
 	writeFile(t, path, "{\n  \"permission_mode\": null,\n  \"theme_mode\": \"dark\"\n}\n")
 	writeHomeApprovals(t, source, "approvals:\n  tools:\n    windsurf: review\n")
 
@@ -318,15 +326,17 @@ func TestSyncUser_ApprovalsReviewReplacesDevinNull(t *testing.T) {
 
 func TestImportUser_SkipsAToolOwnedSettingsFile(t *testing.T) {
 	home, _ := userAgentTestHome(t)
-	writeFile(t, devinConfigPath(home), "{ broken")
-	writeFile(t, cursorCLIConfigPath(home), "{ broken")
+	writeFile(t, devinConfigPath(home, os.Getenv), "{ broken")
+	writeFile(t, cursorCLIConfigPath(home, os.Getenv), "{ broken")
 
 	if _, stderr, err := runImportUserTest("windsurf", "cursor"); err != nil && strings.Contains(err.Error(), "parse") {
 		t.Fatalf("import read a file it takes nothing from: %v\n%s", err, stderr)
 	}
 }
 
-func devinConfigPath(home string) string {
+// devinConfigPath is where Devin reads its config, with the variables
+// getenv reads: APPDATA on Windows, the home folder elsewhere.
+func devinConfigPath(home string, getenv func(string) string) string {
 	g := userTargets["windsurf"]
-	return g.path(home, g.settings.path)
+	return g.pathForOS(home, g.settings.path, runtime.GOOS, getenv)
 }

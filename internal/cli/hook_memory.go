@@ -291,7 +291,7 @@ func configuredMemoryProject(dir, boundary string, isUser func(string) bool) str
 // files, not path strings, so symlinks and a different path case on a
 // case-insensitive filesystem still match, as refuseUserSource does.
 func userRootMatcher() func(dir string) bool {
-	source, err := userSourceRoot()
+	source, err := userSourceRoot(os.Getenv)
 	if err != nil {
 		return func(string) bool { return false }
 	}

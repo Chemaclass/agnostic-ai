@@ -40,7 +40,7 @@ func TestKiroHome_UsesNativeFallbackAcrossSurfaces(t *testing.T) {
 				t.Errorf("native fallback rejected: %v", err)
 			}
 			for _, path := range paths {
-				want := userLevelPath(home, path)
+				want := userLevelPath(home, path, os.Getenv)
 				if !tc.fallback {
 					want = filepath.Join(tc.root, filepath.FromSlash(path[len(g.root):]))
 				}
