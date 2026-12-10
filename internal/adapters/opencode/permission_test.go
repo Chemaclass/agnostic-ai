@@ -189,7 +189,7 @@ func TestBuildPermissions(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, dropped := buildPermissions(tc.entries)
+			got, dropped := buildPermissions(tc.entries, emit.DiscardNotes)
 			if !reflect.DeepEqual(asJSON(t, got), asJSON(t, tc.want)) {
 				t.Errorf("buildPermissions() = %#v, want %#v", got, tc.want)
 			}
@@ -219,7 +219,7 @@ func TestBuildPermissions_NativeOverrideWinsPerTool(t *testing.T) {
 			},
 		},
 	}}
-	got, dropped := buildPermissions(entries)
+	got, dropped := buildPermissions(entries, emit.DiscardNotes)
 	want := map[string]any{
 		"bash": map[string]any{"*": "deny"},
 		"read": "allow",
@@ -329,11 +329,39 @@ func TestPermissionWidening_SiblingNativeEditOverridesWrite(t *testing.T) {
 		{Kind: spec.KindSettings, Path: "settings/write.yaml", Meta: map[string]any{"permissions": map[string]any{"allow": []any{"Write"}}}},
 		{Kind: spec.KindSettings, Path: "settings/native.yaml", Meta: map[string]any{"x-opencode": map[string]any{"permission": map[string]any{"edit": "deny"}}}},
 	}
-	if err := reportPermissionWidening(settings, "error"); err != nil {
+	if err := reportPermissionWidening(settings, "error", emit.DiscardNotes); err != nil {
 		t.Errorf("unused portable widening failed: %v", err)
 	}
-	permissions, _ := buildPermissions(settings)
+	permissions, _ := buildPermissions(settings, emit.DiscardNotes)
 	if permissions["edit"] != "deny" {
 		t.Errorf("effective edit = %#v, want deny", permissions["edit"])
+	}
+}
+
+func TestEmit_PermissionWideningNotesStayWithTheirSessions(t *testing.T) {
+	testutil.TempCwd(t)
+	var oneWarnings, twoWarnings strings.Builder
+	one, two := emit.NewNotes(&oneWarnings), emit.NewNotes(&twoWarnings)
+	render := func(notes *emit.Notes, source string) {
+		t.Helper()
+		entry := settingsEntry("base", map[string]any{"deny": []any{"Write"}})
+		entry.Path = source
+		sess := emit.NewSession(notes)
+		sess.StartWritesOnlyCapture()
+		if err := New().Emit(sess, spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
+			t.Fatal(err)
+		}
+		sess.StopCapture()
+	}
+
+	render(one, "settings/one.yaml")
+	render(two, "settings/two.yaml")
+	one.FlushCoverageNotes()
+	two.FlushCoverageNotes()
+	if got := oneWarnings.String(); !strings.Contains(got, "settings/one.yaml: permissions.deny rule Write") || strings.Contains(got, "settings/two.yaml") {
+		t.Errorf("first render's notes = %q, want only its own widening note", got)
+	}
+	if got := twoWarnings.String(); !strings.Contains(got, "settings/two.yaml: permissions.deny rule Write") || strings.Contains(got, "settings/one.yaml") {
+		t.Errorf("second render's notes = %q, want only its own widening note", got)
 	}
 }

@@ -226,7 +226,7 @@ func existingAction(sess *emit.Session, path string, dryRun bool) (string, bool)
 // specRules returns the external_directory value settings produced as an
 // ordered pattern object: a pattern map in the order the last spec that
 // sets it writes it, or a bare action as the catch-all pattern.
-func specRules(value any, settings []spec.Entry, collectors ...*emit.Notes) (*emit.OrderedJSON, error) {
+func specRules(value any, settings []spec.Entry, notes *emit.Notes) (*emit.OrderedJSON, error) {
 	switch v := value.(type) {
 	case string:
 		rules := emit.NewOrderedJSON()
@@ -234,7 +234,7 @@ func specRules(value any, settings []spec.Entry, collectors ...*emit.Notes) (*em
 	case map[string]any:
 		var order []string
 		for _, entry := range settings {
-			if _, ok := nativePermission(entry, collectors...)[externalDirectoryKey]; ok {
+			if _, ok := nativePermission(entry, notes)[externalDirectoryKey]; ok {
 				order = entry.KeyOrder("x-"+target, permissionKey, externalDirectoryKey)
 			}
 		}
