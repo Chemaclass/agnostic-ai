@@ -860,6 +860,35 @@ type codexSpawn struct {
 	Role     string `json:"agent_role"`
 }
 
+// codexSpawnOf reads a subagent thread's source. Codex stores its review
+// subagents as {"subagent":"review"}, which names no parent: a string or
+// an object without thread_spawn is known but not linked. Any other form
+// is not known.
+func codexSpawnOf(source string) (spawn codexSpawn, linked, known bool) {
+	var decoded struct {
+		Subagent json.RawMessage `json:"subagent"`
+	}
+	if json.Unmarshal([]byte(source), &decoded) != nil || len(decoded.Subagent) == 0 {
+		return codexSpawn{}, false, false
+	}
+	switch decoded.Subagent[0] {
+	case '"':
+		return codexSpawn{}, false, true
+	case '{':
+		var subagent struct {
+			Spawn *codexSpawn `json:"thread_spawn"`
+		}
+		if json.Unmarshal(decoded.Subagent, &subagent) != nil {
+			return codexSpawn{}, false, false
+		}
+		if subagent.Spawn == nil {
+			return codexSpawn{}, false, true
+		}
+		return *subagent.Spawn, true, sessionIDPattern.MatchString(subagent.Spawn.ParentID)
+	}
+	return codexSpawn{}, false, false
+}
+
 // codexWorkingSubagents sets, on each Codex row, the rollouts of the
 // threads below it and how many native subagents under it work, and
 // lists its direct subagents that work as helpers. A subagent works
@@ -879,17 +908,16 @@ func (s *Scanner) codexWorkingSubagents(ctx context.Context, statePath string, c
 	var paths []string
 	recognized := true
 	for _, worker := range workers {
-		var source struct {
-			Subagent struct {
-				Spawn codexSpawn `json:"thread_spawn"`
-			} `json:"subagent"`
-		}
-		if json.Unmarshal([]byte(worker.Source), &source) != nil || !sessionIDPattern.MatchString(worker.ID) || !sessionIDPattern.MatchString(source.Subagent.Spawn.ParentID) {
+		spawn, linked, known := codexSpawnOf(worker.Source)
+		if !known || !sessionIDPattern.MatchString(worker.ID) {
 			recognized = false
 			continue
 		}
-		parents[worker.ID] = source.Subagent.Spawn.ParentID
-		spawns[worker.ID] = source.Subagent.Spawn
+		if !linked {
+			continue
+		}
+		parents[worker.ID] = spawn.ParentID
+		spawns[worker.ID] = spawn
 		byID[worker.ID] = worker
 		if !recognized {
 			continue
