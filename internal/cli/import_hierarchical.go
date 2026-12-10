@@ -28,12 +28,12 @@ type hierarchicalFile struct {
 // copies (vendored projects, clones, worktrees) do not slip in. Used by
 // codex / gemini and any other importer with subtree-scoped main files.
 // Callers read each match through readEntryFile.
-func findHierarchicalMainFiles(root, filename string, src config.Sources) ([]hierarchicalFile, error) {
+func (im importer) findHierarchicalMainFiles(root, filename string, src config.Sources) ([]hierarchicalFile, error) {
 	var out []hierarchicalFile
 	skipDirs := map[string]bool{"vendor": true}
 	for _, p := range []string{src.Agents, src.Skills, src.Rules, src.Hooks, src.MCPs} {
 		if p != "" {
-			skipDirs[firstSegment(importSourceRelativePath(root, p))] = true
+			skipDirs[firstSegment(im.importSourceRelativePath(root, p))] = true
 		}
 	}
 	tree := importTreeFor(root)
@@ -220,7 +220,7 @@ func (im importer) importHierarchicalInstructionRulesSeen(root, dstDir string, s
 			seen[strings.ToLower(filepath.Join(dstDir, name+".md"))] = importedRuleContent{path: source, content: body}
 		}
 	}
-	files, err := findHierarchicalMainFiles(root, filename, src)
+	files, err := im.findHierarchicalMainFiles(root, filename, src)
 	if err != nil {
 		return 0, err
 	}

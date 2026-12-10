@@ -53,11 +53,11 @@ func (im importer) importFromContinue(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	skills, err := im.importSkillFolders(root, filepath.Join(root, continueSkillsDir), importSourcePath(root, src.Skills))
+	skills, err := im.importSkillFolders(root, filepath.Join(root, continueSkillsDir), im.importSourcePath(root, src.Skills))
 	if err != nil {
 		return err
 	}
-	mcps, err := im.importContinueMCPs(root, importSourcePath(root, src.MCPs))
+	mcps, err := im.importContinueMCPs(root, im.importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}

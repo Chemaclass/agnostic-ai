@@ -77,7 +77,7 @@ func (im importer) importEllipsisEnvironment(root string, src config.Sources, cf
 	}
 	envs, mcps := 0, 0
 	if imported.install != "" || imported.setup != "" {
-		wrote, err := im.writeEllipsisEnvironmentSpec(importSourcePath(root, src.Environments), imported)
+		wrote, err := im.writeEllipsisEnvironmentSpec(im.importSourcePath(root, src.Environments), imported)
 		if err != nil {
 			return err
 		}
@@ -87,13 +87,13 @@ func (im importer) importEllipsisEnvironment(root string, src config.Sources, cf
 	if err != nil {
 		return fmt.Errorf("marshal settings from %s: %w", rel, err)
 	}
-	dst := filepath.Join(importSourcePath(root, src.Settings), "ellipsis-environment.yaml")
+	dst := filepath.Join(im.importSourcePath(root, src.Settings), "ellipsis-environment.yaml")
 	if err := im.importWriteFile(dst, raw, 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", dst, err)
 	}
 	settings := 1
 	if len(imported.servers) > 0 {
-		mcps, err = im.writeEllipsisMCPSpecs(imported.servers, importSourcePath(root, src.MCPs))
+		mcps, err = im.writeEllipsisMCPSpecs(imported.servers, im.importSourcePath(root, src.MCPs))
 		if err != nil {
 			return err
 		}

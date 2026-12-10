@@ -87,10 +87,10 @@ func (im importer) importIgnoreFile(root, target string, src config.Sources) (in
 	if strings.Trim(body, " \n") == "" {
 		return 0, nil
 	}
-	if err := im.importMkdirAll(importSourcePath(root, src.Ignore)); err != nil {
+	if err := im.importMkdirAll(im.importSourcePath(root, src.Ignore)); err != nil {
 		return 0, fmt.Errorf("mkdir %s: %w", src.Ignore, err)
 	}
-	out := filepath.Join(importSourcePath(root, src.Ignore), target+".md")
+	out := filepath.Join(im.importSourcePath(root, src.Ignore), target+".md")
 	fence := ignoreSpecFence(body)
 	specFile := fmt.Sprintf("---\nname: %s\ndescription: Imported from %s.\ntarget: %s\n---\n\n%sgitignore\n%s\n%s\n", target, name, target, fence, body, fence)
 	if err := im.importWriteFile(out, []byte(specFile), 0o644); err != nil {

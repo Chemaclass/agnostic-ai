@@ -40,19 +40,19 @@ func (im importer) importFromCrush(root string, src config.Sources) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Skills, src.Hooks, src.MCPs); err != nil {
 		return err
 	}
-	rules, err := im.sliceMirroredMainFile(root, crushMainFile, importSourcePath(root, src.Rules))
+	rules, err := im.sliceMirroredMainFile(root, crushMainFile, im.importSourcePath(root, src.Rules))
 	if err != nil {
 		return err
 	}
-	skills, err := im.importSkillFoldersWith(root, filepath.Join(root, crushSkillsDir), importSourcePath(root, src.Skills), skillFolderImportOpts{TransformSkill: normalizeCrushSkill, Fields: &crushSkillFields})
+	skills, err := im.importSkillFoldersWith(root, filepath.Join(root, crushSkillsDir), im.importSourcePath(root, src.Skills), skillFolderImportOpts{TransformSkill: normalizeCrushSkill, Fields: &crushSkillFields})
 	if err != nil {
 		return err
 	}
-	hooks, err := im.importCrushHooks(root, importSourcePath(root, src.Hooks))
+	hooks, err := im.importCrushHooks(root, im.importSourcePath(root, src.Hooks))
 	if err != nil {
 		return err
 	}
-	mcps, err := im.importCrushMCPs(filepath.Join(root, crushMCPFile), importSourcePath(root, src.MCPs))
+	mcps, err := im.importCrushMCPs(filepath.Join(root, crushMCPFile), im.importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}

@@ -46,11 +46,11 @@ func (im importer) importFromQoder(root string, cfg *config.Config) error {
 	if err != nil {
 		return err
 	}
-	agents, err := im.importQoderAgents(root, importSourcePath(root, src.Agents))
+	agents, err := im.importQoderAgents(root, im.importSourcePath(root, src.Agents))
 	if err != nil {
 		return err
 	}
-	skills, err := im.importSkillFolders(root, filepath.Join(root, qoderSkillsDir), importSourcePath(root, src.Skills))
+	skills, err := im.importSkillFolders(root, filepath.Join(root, qoderSkillsDir), im.importSourcePath(root, src.Skills))
 	if err != nil {
 		return err
 	}
@@ -58,15 +58,15 @@ func (im importer) importFromQoder(root string, cfg *config.Config) error {
 	if commandsDir == "" {
 		commandsDir = qoderCommandsDir
 	}
-	commands, err := im.importNamespacedMarkdownCommands(filepath.Join(root, commandsDir), importSourcePath(root, src.Commands), "qoder", qoderCommandFields, im.importQoderCommand)
+	commands, err := im.importNamespacedMarkdownCommands(filepath.Join(root, commandsDir), im.importSourcePath(root, src.Commands), "qoder", qoderCommandFields, im.importQoderCommand)
 	if err != nil {
 		return err
 	}
-	mcps, err := im.importQoderMCP(root, importSourcePath(root, src.MCPs))
+	mcps, err := im.importQoderMCP(root, im.importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}
-	settings, err := im.importPortableSettings(root, qoderSettingsFile, importSourcePath(root, src.Settings), portableSettingsShape{target: "qoder", nestedModel: true, permissions: true})
+	settings, err := im.importPortableSettings(root, qoderSettingsFile, im.importSourcePath(root, src.Settings), portableSettingsShape{target: "qoder", nestedModel: true, permissions: true})
 	if err != nil {
 		return err
 	}

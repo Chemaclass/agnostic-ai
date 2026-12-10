@@ -142,22 +142,36 @@ func TestPreviewWriteScope_KeepsIndependentRootsAndMarkers(t *testing.T) {
 	secondMarker := filepath.Join("tools", "second")
 	sourceRoots := []string{firstSource}
 	outside := map[string]bool{firstMarker: true}
-	first := (Access{}).WithPreviewWriteScope(firstRoot, sourceRoots, outside)
-	second := first.WithPreviewWriteScope(secondRoot, []string{secondSource}, map[string]bool{secondMarker: true})
+	first := (Access{}).
+		WithPreviewSourceCopies([]PreviewSourceCopy{{Original: firstRoot, Shadow: firstSource}}).
+		WithPreviewWriteScope(firstRoot, sourceRoots, outside)
+	second := first.
+		WithPreviewWriteScope(secondRoot, []string{secondSource}, map[string]bool{secondMarker: true}).
+		WithPreviewSourceCopies([]PreviewSourceCopy{{Original: secondRoot, Shadow: secondSource}})
 	sourceRoots[0] = secondSource
 	outside[firstMarker] = false
 
 	t.Run("first preview", func(t *testing.T) {
 		t.Parallel()
 		checkPreviewWriteScope(t, first, firstRoot, firstSource, firstMarker, secondMarker, secondRoot, secondSource)
+		if first.PreviewSourceCopyCount() != 1 || first.PreviewSourceCopyAt(0).Shadow != firstSource {
+			t.Error("first preview lost its source copies")
+		}
 	})
 	t.Run("second preview", func(t *testing.T) {
 		t.Parallel()
 		checkPreviewWriteScope(t, second, secondRoot, secondSource, secondMarker, firstMarker, firstRoot, firstSource)
+		if second.PreviewSourceCopyCount() != 1 || second.PreviewSourceCopyAt(0).Shadow != secondSource {
+			t.Error("second preview lost its source copies")
+		}
 	})
 	ordinary := Access{}
 	if ordinary.IsPreview() || !ordinary.AllowsPreviewWrite(firstRoot) || ordinary.CopiedFromOutside(firstMarker) {
 		t.Error("ordinary file access has preview policy")
+	}
+	readOnly := first.WithPreviewWriteScope("", nil, nil)
+	if readOnly.IsPreview() || !readOnly.AllowsPreviewWrite(secondRoot) || readOnly.CopiedFromOutside(firstMarker) || readOnly.PreviewSourceCopyCount() != 1 {
+		t.Error("clearing the write scope changed the source copies")
 	}
 }
 

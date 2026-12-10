@@ -336,10 +336,10 @@ func TestCopyImportAbsoluteSources_ExcludesContainingPreviewRoot(t *testing.T) {
 	if len(copies) != 1 {
 		t.Fatalf("copies = %#v", copies)
 	}
-	if got := readFile(t, filepath.Join(copies[0].shadow, "portable.md")); got != "Portable rule.\n" {
+	if got := readFile(t, filepath.Join(copies[0].Shadow, "portable.md")); got != "Portable rule.\n" {
 		t.Errorf("portable source = %q", got)
 	}
-	if _, err := os.Stat(filepath.Join(copies[0].shadow, "preview")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(copies[0].Shadow, "preview")); !os.IsNotExist(err) {
 		t.Errorf("copied preview root into source copy: %v", err)
 	}
 }

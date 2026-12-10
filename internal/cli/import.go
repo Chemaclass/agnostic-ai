@@ -200,7 +200,7 @@ func runImport(root, source string, cfg *config.Config) error {
 }
 
 func (im importer) runImport(root, source string, cfg *config.Config) error {
-	release, err := restrictImportWrites(root, cfg.Sources)
+	release, err := im.restrictImportWrites(root, cfg.Sources)
 	if err != nil {
 		return err
 	}
@@ -387,7 +387,7 @@ func (im importer) importEach(root string, sources []string, cfg *config.Config)
 	for _, s := range sources {
 		_, _ = fmt.Fprintf(os.Stdout, "→ importing from %s\n", s)
 		if err := im.runImport(root, s, cfg); err != nil {
-			_, _ = fmt.Fprintf(os.Stderr, "! %s: %v\n", s, previewPathsInError(err))
+			_, _ = fmt.Fprintf(os.Stderr, "! %s: %v\n", s, im.previewPathsInError(err))
 			failed = append(failed, s)
 			failures = append(failures, err)
 		}

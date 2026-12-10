@@ -30,14 +30,14 @@ import (
 // `node_modules`/`vendor` list plus any hidden directory), so a
 // legitimate scope that happened to share one of those names, or that
 // sat inside one, never imported back (#1114, #1123).
-func scopedRulesDirs(root, rulesDir string, ownOutputSubtrees map[string]bool, src config.Sources) ([]string, error) {
+func (im importer) scopedRulesDirs(root, rulesDir string, ownOutputSubtrees map[string]bool, src config.Sources) ([]string, error) {
 	skipDirs := map[string]bool{".git": true}
 	for k := range ownOutputSubtrees {
 		skipDirs[k] = true
 	}
 	for _, p := range []string{src.Agents, src.Skills, src.Rules, src.Hooks, src.MCPs} {
 		if p != "" {
-			skipDirs[importSourceRelativePath(root, p)] = true
+			skipDirs[im.importSourceRelativePath(root, p)] = true
 		}
 	}
 	tree := importTreeFor(root)

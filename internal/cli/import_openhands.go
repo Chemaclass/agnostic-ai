@@ -70,7 +70,7 @@ func (im importer) importFromOpenhands(root string, src config.Sources) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.MCPs, src.Environments); err != nil {
 		return err
 	}
-	rules, err := im.sliceEntryPointRules(root, openhandsMainFile, importSourcePath(root, src.Rules))
+	rules, err := im.sliceEntryPointRules(root, openhandsMainFile, im.importSourcePath(root, src.Rules))
 	if err != nil {
 		return err
 	}
@@ -78,19 +78,19 @@ func (im importer) importFromOpenhands(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	agents, err := im.importFlatMarkdownFilesWith(filepath.Join(root, openhandsAgentsDir), importSourcePath(root, src.Agents), openhandsAgentFields, openhandsNativeAgentFields)
+	agents, err := im.importFlatMarkdownFilesWith(filepath.Join(root, openhandsAgentsDir), im.importSourcePath(root, src.Agents), openhandsAgentFields, openhandsNativeAgentFields)
 	if err != nil {
 		return err
 	}
-	hooks, err := im.importOpenhandsHooks(filepath.Join(root, openhandsHooksFile), importSourcePath(root, src.Hooks))
+	hooks, err := im.importOpenhandsHooks(filepath.Join(root, openhandsHooksFile), im.importSourcePath(root, src.Hooks))
 	if err != nil {
 		return err
 	}
-	mcps, err := im.importOpenhandsMCP(filepath.Join(root, openhandsMCPFile), importSourcePath(root, src.MCPs))
+	mcps, err := im.importOpenhandsMCP(filepath.Join(root, openhandsMCPFile), im.importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}
-	envs, err := im.importOpenhandsSetup(filepath.Join(root, openhandsSetupFile), importSourcePath(root, src.Environments))
+	envs, err := im.importOpenhandsSetup(filepath.Join(root, openhandsSetupFile), im.importSourcePath(root, src.Environments))
 	if err != nil {
 		return err
 	}
@@ -165,13 +165,13 @@ func (im importer) importOpenhandsSkillDir(dir, root string, src config.Sources,
 			if seenRules[name] {
 				continue
 			}
-			err = im.writeOpenhandsRule(filepath.Join(importSourcePath(root, src.Rules), name+".md"), name, meta, body)
+			err = im.writeOpenhandsRule(filepath.Join(im.importSourcePath(root, src.Rules), name+".md"), name, meta, body)
 			seenRules[name] = true
 			rules++
 		default:
 			// `triggers` has no portable spelling, so it stays under
 			// x-openhands with any other native key.
-			err = im.writeOpenhandsSpec(filepath.Join(importSourcePath(root, src.Skills), name, "SKILL.md"), openhandsSpecMeta(name, meta), body)
+			err = im.writeOpenhandsSpec(filepath.Join(im.importSourcePath(root, src.Skills), name, "SKILL.md"), openhandsSpecMeta(name, meta), body)
 			skills++
 		}
 		if err != nil {
@@ -179,7 +179,7 @@ func (im importer) importOpenhandsSkillDir(dir, root string, src config.Sources,
 		}
 		seen[nativeName] = true
 	}
-	n, err := im.importSkillFoldersWith(root, dir, importSourcePath(root, src.Skills), skillFolderImportOpts{SkipNames: seen, TransformSkill: moveOpenhandsTriggers, Fields: &openhandsSkillFields})
+	n, err := im.importSkillFoldersWith(root, dir, im.importSourcePath(root, src.Skills), skillFolderImportOpts{SkipNames: seen, TransformSkill: moveOpenhandsTriggers, Fields: &openhandsSkillFields})
 	return rules, skills + n, err
 }
 

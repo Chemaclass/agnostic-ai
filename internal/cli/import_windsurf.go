@@ -115,8 +115,8 @@ func windsurfImportDir(root string, cfg *config.Config) string {
 // out (every `node_modules` among it) are pruned now; see
 // scopedRulesDirs, the walker this and antigravityScopedRulesDirs
 // share.
-func windsurfScopedRulesDirs(root, rulesDir string, src config.Sources) ([]string, error) {
-	return scopedRulesDirs(root, rulesDir, windsurfOwnOutputSubtrees, src)
+func (im importer) windsurfScopedRulesDirs(root, rulesDir string, src config.Sources) ([]string, error) {
+	return im.scopedRulesDirs(root, rulesDir, windsurfOwnOutputSubtrees, src)
 }
 
 // normalizeWindsurfRuleMeta turns Devin's `trigger` activation key back
@@ -236,7 +236,7 @@ func (im importer) importFromWindsurf(root string, src config.Sources, cfg *conf
 	// warns about and skips past on its own) then aborts with nothing
 	// imported yet, rather than leaving the root-level rules already
 	// written and everything else missing (#1124 review).
-	scopes, err := windsurfScopedRulesDirs(root, rulesDir, src)
+	scopes, err := im.windsurfScopedRulesDirs(root, rulesDir, src)
 	if err != nil {
 		return err
 	}
@@ -267,7 +267,7 @@ func (im importer) importFromWindsurf(root string, src config.Sources, cfg *conf
 		}
 		c.add(scoped)
 	}
-	nativeAgents, err := im.importFlatMarkdownFilesWith(filepath.Join(root, windsurfAgentsDir), importSourcePath(root, src.Agents), windsurfAgentFields, func(data []byte) ([]byte, error) {
+	nativeAgents, err := im.importFlatMarkdownFilesWith(filepath.Join(root, windsurfAgentsDir), im.importSourcePath(root, src.Agents), windsurfAgentFields, func(data []byte) ([]byte, error) {
 		data, err := importNativeAgentTools(data, "windsurf", "allowed-tools")
 		if err != nil {
 			return nil, err
@@ -295,7 +295,7 @@ func (im importer) importFromWindsurf(root string, src config.Sources, cfg *conf
 		if dedicated {
 			fields.preserve = preserveDedicatedWindsurfSkillPolicy
 		}
-		folderSkills, err := im.importSkillFoldersWith(root, filepath.Join(root, skillsDir), importSourcePath(root, src.Skills), skillFolderImportOpts{
+		folderSkills, err := im.importSkillFoldersWith(root, filepath.Join(root, skillsDir), im.importSourcePath(root, src.Skills), skillFolderImportOpts{
 			SkipNames:      seenSkills,
 			TransformSkill: normalizeWindsurfSkill,
 			Fields:         &fields,
@@ -305,11 +305,11 @@ func (im importer) importFromWindsurf(root string, src config.Sources, cfg *conf
 		}
 		c.skills += folderSkills
 	}
-	mcps, err := im.importWindsurfMCP(root, importSourcePath(root, src.MCPs))
+	mcps, err := im.importWindsurfMCP(root, im.importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}
-	hooks, err := im.importWindsurfHooks(root, importSourcePath(root, src.Hooks))
+	hooks, err := im.importWindsurfHooks(root, im.importSourcePath(root, src.Hooks))
 	if err != nil {
 		return err
 	}
@@ -317,7 +317,7 @@ func (im importer) importFromWindsurf(root string, src config.Sources, cfg *conf
 	if err != nil {
 		return err
 	}
-	settings, err := im.importWindsurfPermissions(root, importSourcePath(root, src.Settings), importSyncRoots(root))
+	settings, err := im.importWindsurfPermissions(root, im.importSourcePath(root, src.Settings), importSyncRoots(root))
 	if err != nil {
 		return err
 	}

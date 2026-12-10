@@ -86,7 +86,7 @@ func (im importer) importEllipsisFile(root, rel string, src config.Sources, envi
 	if err := im.mkdirAllSources(root, src.Reviews, src.Settings); err != nil {
 		return 0, 0, err
 	}
-	wrote, err := im.writeReviewSpec(importSourcePath(root, src.Reviews), rootReviewSpecName, "", prompt)
+	wrote, err := im.writeReviewSpec(im.importSourcePath(root, src.Reviews), rootReviewSpecName, "", prompt)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -97,7 +97,7 @@ func (im importer) importEllipsisFile(root, rel string, src config.Sources, envi
 	if err != nil {
 		return reviews, 0, fmt.Errorf("marshal settings from %s: %w", rel, err)
 	}
-	dst := filepath.Join(importSourcePath(root, src.Settings), "ellipsis.yaml")
+	dst := filepath.Join(im.importSourcePath(root, src.Settings), "ellipsis.yaml")
 	if err := im.importWriteFile(dst, raw, 0o644); err != nil {
 		return reviews, 0, fmt.Errorf("write %s: %w", dst, err)
 	}

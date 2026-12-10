@@ -642,7 +642,7 @@ func importToolConfig(cfg *config.Config, tools []string, access importPreviewAc
 							_, _ = fmt.Fprintf(os.Stdout, "→ importing from %s\n", s)
 						}
 						if err := im.runImport(".", s, cfg); err != nil {
-							_, _ = fmt.Fprintf(os.Stderr, "! %s: %v\n", s, previewPathsInError(err))
+							_, _ = fmt.Fprintf(os.Stderr, "! %s: %v\n", s, im.previewPathsInError(err))
 							*failed = append(*failed, s)
 							failures = append(failures, err)
 						}

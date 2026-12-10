@@ -78,15 +78,15 @@ func (im importer) importFromCodex(root string, src config.Sources, opts importC
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.MCPs, src.Commands); err != nil {
 		return err
 	}
-	agentsFiles, err := findHierarchicalMainFiles(root, "AGENTS.md", src)
+	agentsFiles, err := im.findHierarchicalMainFiles(root, "AGENTS.md", src)
 	if err != nil {
 		return err
 	}
-	rules, err := im.importCodexRulesFrom(root, importSourcePath(root, src.Rules), agentsFiles, src, opts)
+	rules, err := im.importCodexRulesFrom(root, im.importSourcePath(root, src.Rules), agentsFiles, src, opts)
 	if err != nil {
 		return err
 	}
-	rulesFileRules, err := im.importCodexRulesFile(root, importSourcePath(root, src.Rules), opts)
+	rulesFileRules, err := im.importCodexRulesFile(root, im.importSourcePath(root, src.Rules), opts)
 	if err != nil {
 		return err
 	}
@@ -95,26 +95,26 @@ func (im importer) importFromCodex(root string, src config.Sources, opts importC
 	if err != nil {
 		return err
 	}
-	agents, err := im.importCodexAgents(root, importSourcePath(root, src.Agents))
+	agents, err := im.importCodexAgents(root, im.importSourcePath(root, src.Agents))
 	if err != nil {
 		return err
 	}
-	skills, err := im.importCodexSkills(root, importSourcePath(root, src.Skills))
+	skills, err := im.importCodexSkills(root, im.importSourcePath(root, src.Skills))
 	if err != nil {
 		return err
 	}
-	hooks, mcps, err := im.importCodexConfig(root, importSourcePath(root, src.Hooks), importSourcePath(root, src.MCPs))
+	hooks, mcps, err := im.importCodexConfig(root, im.importSourcePath(root, src.Hooks), im.importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}
 	if err := im.captureHookScripts(root, "codex"); err != nil {
 		return err
 	}
-	commands, err := im.importCodexCommands(root, importSourcePath(root, src.Commands))
+	commands, err := im.importCodexCommands(root, im.importSourcePath(root, src.Commands))
 	if err != nil {
 		return err
 	}
-	overlaySeeded, effortPromoted, err := im.importCodexConfigOverlay(root, importSourcePath(root, src.Settings), opts.SyncRoots)
+	overlaySeeded, effortPromoted, err := im.importCodexConfigOverlay(root, im.importSourcePath(root, src.Settings), opts.SyncRoots)
 	if err != nil {
 		return err
 	}
@@ -182,7 +182,7 @@ func importCodexRules(root, dstDir string, src config.Sources, opts importCodexO
 }
 
 func (im importer) importCodexRules(root, dstDir string, src config.Sources, opts importCodexOpts) (int, error) {
-	files, err := findHierarchicalMainFiles(root, "AGENTS.md", src)
+	files, err := im.findHierarchicalMainFiles(root, "AGENTS.md", src)
 	if err != nil {
 		return 0, err
 	}

@@ -21,7 +21,7 @@ func (im importer) importCopilotSkills(root string, src config.Sources, cfg *con
 	if err != nil {
 		return 0, fmt.Errorf("resolve %s: %w", root, err)
 	}
-	original := importOriginalSourcePath(absRoot)
+	original := im.importOriginalSourcePath(absRoot)
 	writers := map[string][]string{}
 	for dir, owners := range adapters.SkillDirectoryWriters(cfg) {
 		key := config.ProjectPathKey(original, dir)
@@ -48,7 +48,7 @@ func (im importer) importCopilotSkills(root string, src config.Sources, cfg *con
 				preserveCopilotSkillOwners(existing, imported, owners)
 			}
 		}
-		n, err := im.importSkillFoldersWith(root, path, importSourcePath(root, src.Skills), skillFolderImportOpts{
+		n, err := im.importSkillFoldersWith(root, path, im.importSourcePath(root, src.Skills), skillFolderImportOpts{
 			SkipNames: seen, Fields: &fields, TransformSkill: func(data []byte) ([]byte, error) {
 				return scopeCopilotSkillFields(data, owners)
 			},

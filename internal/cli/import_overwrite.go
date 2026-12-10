@@ -277,13 +277,13 @@ func alreadyRead(rec specFileSum, ok bool, before []byte, sources []string) bool
 // what those tools never show (see keepHidden). A merge stops only for
 // the latter. It sets e.heldBy to the tools the current bytes came from
 // or went to, and e.drops to what the new bytes lose, for the message.
-func replacesSpec(e *importPreviewEntry, specDirs []string, sums map[string]specFileSum) bool {
+func (im importer) replacesSpec(e *importPreviewEntry, specDirs []string, sums map[string]specFileSum) bool {
 	key := specPathKey(e.path)
 	if !e.existed || bytes.Equal(e.before, e.after) ||
 		key == agnosticMainFile || !inSpecDir(e.path, specDirs) {
 		return false
 	}
-	e.drops = importDrops[specPathKey(importOriginalSourcePath(e.path))]
+	e.drops = importDrops[specPathKey(im.importOriginalSourcePath(e.path))]
 	if !e.replaced && len(e.drops) == 0 {
 		return false
 	}
@@ -314,6 +314,7 @@ func importSpecDirs(root string) []string {
 }
 
 func importSpecDirsWithAccess(root string, files projectfs.Access) []string {
+	im := importer{files: files}
 	paths := []string{filepath.Join(root, config.SourceBaseDir)}
 	if cfg, _, err := config.LoadWithAccess(root, files); err == nil {
 		for _, d := range sourceDirsByKind(cfg.Sources) {
@@ -321,7 +322,7 @@ func importSpecDirsWithAccess(root string, files projectfs.Access) []string {
 			case d == "":
 			case filepath.IsAbs(d):
 				// A preview writes such a folder's specs into its copy.
-				paths = append(paths, d, importPreviewSourcePath(d))
+				paths = append(paths, d, im.importPreviewSourcePath(d))
 			default:
 				paths = append(paths, physicalJoin(root, d))
 			}
@@ -581,13 +582,14 @@ func runGuardedImportWithRequirements(overwrite bool, remedy func(sources []stri
 }
 
 func runGuardedImportWithAccess(overwrite bool, remedy func(sources []string) string, run func() error, requirements requirementOptions, files projectfs.Access, outputs ...runOutput) error {
+	im := importer{files: files}
 	rec := &importRecorder{}
 	txn := &importTransaction{access: files, requirements: requirements, files: map[string]*savedImportFile{}}
 	specDirs := importSpecDirsWithAccess(".", files)
 	sums := readStateFileWithAccess(".", files).SpecFileSums
 	// A preview writes an outside source folder's specs into its copy.
 	for path, sum := range maps.Clone(sums) {
-		if copied := importSourceCopyPath(filepath.FromSlash(path)); copied != "" {
+		if copied := im.importSourceCopyPath(filepath.FromSlash(path)); copied != "" {
 			sums[filepath.ToSlash(copied)] = sum
 		}
 	}
@@ -617,7 +619,7 @@ func runGuardedImportWithAccess(overwrite bool, remedy func(sources []string) st
 		}
 		var overwrites []importPreviewEntry
 		for _, e := range entries {
-			if replacesSpec(&e, specDirs, sums) {
+			if im.replacesSpec(&e, specDirs, sums) {
 				overwrites = append(overwrites, e)
 			}
 		}

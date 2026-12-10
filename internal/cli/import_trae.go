@@ -62,28 +62,28 @@ func (im importer) importFromTrae(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	nativeAgents, err := im.importFlatMarkdownFiles(filepath.Join(root, traeAgentsDir), importSourcePath(root, src.Agents), traeAgentFields)
+	nativeAgents, err := im.importFlatMarkdownFiles(filepath.Join(root, traeAgentsDir), im.importSourcePath(root, src.Agents), traeAgentFields)
 	if err != nil {
 		return err
 	}
 	c.agents += nativeAgents
 	seenSkills := map[string]bool{}
 	for _, dir := range []string{traeSkillsDir, ".agents/skills"} {
-		folderSkills, err := im.importSkillFoldersWith(root, filepath.Join(root, dir), importSourcePath(root, src.Skills), skillFolderImportOpts{SkipNames: seenSkills, ReserveSourceNames: dir == traeSkillsDir})
+		folderSkills, err := im.importSkillFoldersWith(root, filepath.Join(root, dir), im.importSourcePath(root, src.Skills), skillFolderImportOpts{SkipNames: seenSkills, ReserveSourceNames: dir == traeSkillsDir})
 		if err != nil {
 			return err
 		}
 		c.skills += folderSkills
 	}
-	commands, err := im.importTraeCommands(root, importSourcePath(root, src.Commands))
+	commands, err := im.importTraeCommands(root, im.importSourcePath(root, src.Commands))
 	if err != nil {
 		return err
 	}
-	hooks, err := im.importTraeHooks(root, importSourcePath(root, src.Hooks))
+	hooks, err := im.importTraeHooks(root, im.importSourcePath(root, src.Hooks))
 	if err != nil {
 		return err
 	}
-	mcps, err := im.importTraeMCP(root, importSourcePath(root, src.MCPs))
+	mcps, err := im.importTraeMCP(root, im.importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}

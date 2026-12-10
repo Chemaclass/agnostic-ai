@@ -36,10 +36,10 @@ func (im importer) importFromGrok(root string, src config.Sources, cfg *config.C
 			return err
 		}
 		for _, dir := range dirs {
-			if err := im.importMkdirAll(filepath.Join(importSourcePath(root, kind.dst), dir.scope)); err != nil {
+			if err := im.importMkdirAll(filepath.Join(im.importSourcePath(root, kind.dst), dir.scope)); err != nil {
 				return err
 			}
-			if _, err := im.importFlatMarkdownFilesWith(dir.path, filepath.Join(importSourcePath(root, kind.dst), dir.scope), kind.fields, func(data []byte) ([]byte, error) {
+			if _, err := im.importFlatMarkdownFilesWith(dir.path, filepath.Join(im.importSourcePath(root, kind.dst), dir.scope), kind.fields, func(data []byte) ([]byte, error) {
 				if kind.agents {
 					return importGrokAgentMetadata(data)
 				}
@@ -49,7 +49,7 @@ func (im importer) importFromGrok(root string, src config.Sources, cfg *config.C
 			}
 		}
 	}
-	if _, err := im.importScopedSkillFoldersTransformed(root, []string{paths["SKILLS_DIR"]}, importSourcePath(root, src.Skills), &allSpecFields, importGrokSkillName, nil); err != nil {
+	if _, err := im.importScopedSkillFoldersTransformed(root, []string{paths["SKILLS_DIR"]}, im.importSourcePath(root, src.Skills), &allSpecFields, importGrokSkillName, nil); err != nil {
 		return err
 	}
 	configPath := filepath.Join(root, paths["MCP_FILE"])
@@ -61,7 +61,7 @@ func (im importer) importFromGrok(root string, src config.Sources, cfg *config.C
 	for _, note := range droppedGrokMCPDescriptionNotes(servers) {
 		importRunOutput().Keptf("note: %s\n", note)
 	}
-	if _, err := im.writeMCPYAMLs("grok", grokMCPDocs(servers), importSourcePath(root, src.MCPs)); err != nil {
+	if _, err := im.writeMCPYAMLs("grok", grokMCPDocs(servers), im.importSourcePath(root, src.MCPs)); err != nil {
 		return err
 	}
 	if path := cfg.Outputs["grok"].ConfFile; path != "" && path != paths["MCP_FILE"] {
@@ -93,7 +93,7 @@ func (im importer) importFromGrok(root string, src config.Sources, cfg *config.C
 		if err != nil {
 			return fmt.Errorf("%s: encode Grok settings: %w", configPath, err)
 		}
-		if err := im.importWriteFile(filepath.Join(importSourcePath(root, src.Settings), "grok.yaml"), raw, 0644); err != nil {
+		if err := im.importWriteFile(filepath.Join(im.importSourcePath(root, src.Settings), "grok.yaml"), raw, 0644); err != nil {
 			return err
 		}
 	}
@@ -115,7 +115,7 @@ func (im importer) importFromGrok(root string, src config.Sources, cfg *config.C
 		return fmt.Errorf("%s: %w", hooksDir, err)
 	}
 	for _, path := range files {
-		if err := im.importGrokHookFile(path, importSourcePath(root, src.Hooks), scriptsDir); err != nil {
+		if err := im.importGrokHookFile(path, im.importSourcePath(root, src.Hooks), scriptsDir); err != nil {
 			return err
 		}
 	}

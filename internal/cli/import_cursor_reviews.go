@@ -35,7 +35,7 @@ func (im importer) importCursorReviews(root string, src config.Sources) (int, er
 		return 0, err
 	}
 	sort.Slice(dirs, func(i, j int) bool { return dirs[i].scope < dirs[j].scope })
-	dstDir := importSourcePath(root, src.Reviews)
+	dstDir := im.importSourcePath(root, src.Reviews)
 	used := map[string]int{}
 	count := 0
 	for _, dir := range dirs {

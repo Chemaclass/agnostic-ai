@@ -406,15 +406,14 @@ func runImportInCopy(run func(importPreviewAccess) error, prepare func(atomicfil
 	if err := copied.modes.apply(); err != nil {
 		return rec, fmt.Errorf("copy source for preview: %w", err)
 	}
-	importSourceCopies = append(slices.Clip(copies), importSourceCopy{original: project, shadow: shadow, physical: resolveImportSourceExisting(project), project: true})
-	defer func() { importSourceCopies = nil }()
+	sourceCopies := append(slices.Clip(copies), projectfs.PreviewSourceCopy{Original: project, Shadow: shadow, Physical: resolveImportSourceExisting(project), Project: true})
 	// The copy has no .git, so Git ignores nothing there, and it holds a
 	// plain file where a link leaves the project or leads into a folder
 	// it leaves out. Each read check there runs on the project's file
 	// first, so the run refuses what the real run refuses, in its words.
 	originals := map[string]string{}
-	for _, c := range importSourceCopies {
-		originals[c.shadow] = c.original
+	for _, c := range sourceCopies {
+		originals[c.Shadow] = c.Original
 	}
 	// A held copy of a linked folder stands for the project's link, so a
 	// read root there is taken at the folder the link leads to.
@@ -423,13 +422,14 @@ func runImportInCopy(run func(importPreviewAccess) error, prepare func(atomicfil
 	}
 	sourceRoots := make([]string, 0, len(copies))
 	for _, copy := range copies {
-		sourceRoots = append(sourceRoots, copy.shadow)
+		sourceRoots = append(sourceRoots, copy.Shadow)
 	}
 	// The real run writes its runtime lines into the root .gitignore
 	// before it loads, so Git answers with the one the copy holds.
 	var realGit *gitquery.Query
 	files := (projectfs.Access{Git: realGit.WithPlannedIgnore(shadow, project), Writer: writer}).
 		WithPreviewCopies(originals).
+		WithPreviewSourceCopies(sourceCopies).
 		WithPreviewWriteScope(shadow, sourceRoots, copied.outsideFiles)
 	access := importPreviewAccess{
 		project:  project,
@@ -446,9 +446,10 @@ func runImportInCopy(run func(importPreviewAccess) error, prepare func(atomicfil
 		importRecording, importRunTree = nil, nil
 	}()
 
-	runErr := previewPathsInError(run(access))
+	im := access.importer()
+	runErr := im.previewPathsInError(run(access))
 	for i := range rec.writes {
-		rec.writes[i].path = filepath.ToSlash(importOriginalSourcePath(rec.writes[i].path))
+		rec.writes[i].path = filepath.ToSlash(im.importOriginalSourcePath(rec.writes[i].path))
 	}
 	if inspect != nil {
 		if err := inspect(access, rec); err != nil {
@@ -457,7 +458,7 @@ func runImportInCopy(run func(importPreviewAccess) error, prepare func(atomicfil
 			if runErr != nil && errors.Is(err, fs.ErrNotExist) {
 				return rec, runErr
 			}
-			return rec, previewPathsInError(err)
+			return rec, im.previewPathsInError(err)
 		}
 	}
 	return rec, runErr
@@ -468,25 +469,26 @@ func runImportInCopy(run func(importPreviewAccess) error, prepare func(atomicfil
 // source folder outside the project is copied on its own, so a message
 // with its absolute path would name the copy. Outside a preview it
 // returns err.
-func previewPathsInError(err error) error {
-	if err == nil || len(importSourceCopies) == 0 {
+func (im importer) previewPathsInError(err error) error {
+	if err == nil || im.files.PreviewSourceCopyCount() == 0 {
 		return err
 	}
 	if _, renamed := errors.AsType[previewPathError](err); renamed {
 		return err
 	}
 	msg := err.Error()
-	for _, c := range importSourceCopies {
-		spellings := []string{c.shadow}
-		if real, evalErr := filepath.EvalSymlinks(c.shadow); evalErr == nil && real != c.shadow {
+	for index := range im.files.PreviewSourceCopyCount() {
+		c := im.files.PreviewSourceCopyAt(index)
+		spellings := []string{c.Shadow}
+		if real, evalErr := filepath.EvalSymlinks(c.Shadow); evalErr == nil && real != c.Shadow {
 			spellings = append(spellings, real)
 		}
 		for _, shadow := range spellings {
-			msg = replacePathPrefix(msg, shadow, c.original)
+			msg = replacePathPrefix(msg, shadow, c.Original)
 			// Some messages list paths in slash form, which differs on
 			// Windows.
 			if slash := filepath.ToSlash(shadow); slash != shadow {
-				msg = replacePathPrefix(msg, slash, filepath.ToSlash(c.original))
+				msg = replacePathPrefix(msg, slash, filepath.ToSlash(c.Original))
 			}
 		}
 	}
@@ -536,7 +538,7 @@ func (e previewPathError) Unwrap() error { return e.err }
 // destination. The final bytes come from the preview copy, the current
 // bytes from the project.
 func buildImportPreview(access importPreviewAccess, rec *importRecorder) (importPreview, error) {
-	im := importer{files: access.planned}
+	im := access.importer()
 	project, shadow := access.project, access.shadow
 	preview := importPreview{order: rec.order}
 	byPath := map[string]*importPreviewEntry{}
@@ -575,20 +577,21 @@ func buildImportPreview(access importPreviewAccess, rec *importRecorder) (import
 				sums[filepath.ToSlash(rel)] = sum
 			}
 		}
-		if copied := importSourceCopyPath(filepath.FromSlash(path)); copied != "" {
+		if copied := im.importSourceCopyPath(filepath.FromSlash(path)); copied != "" {
 			sums[filepath.ToSlash(copied)] = sum
 		}
 	}
 	// A relative source outside the project keeps its relative path in
 	// the copy, where it names the source's copy.
-	for _, c := range importSourceCopies {
-		if !c.project {
-			specDirs = append(specDirs, specPathForms(c.shadow)...)
+	for index := range im.files.PreviewSourceCopyCount() {
+		c := im.files.PreviewSourceCopyAt(index)
+		if !c.Project {
+			specDirs = append(specDirs, specPathForms(c.Shadow)...)
 		}
 	}
 	for path, e := range byPath {
 		native := filepath.FromSlash(path)
-		after, afterErr := im.readRegular(importPreviewSourcePath(config.ResolveSourcePath(shadow, native)))
+		after, afterErr := im.readRegular(im.importPreviewSourcePath(config.ResolveSourcePath(shadow, native)))
 		projectFile := importPreviewProjectFile(project, native)
 		before, err := readImportPreviewBefore(project, projectFile, specDirs, access.planned)
 		if _, refused := errors.AsType[*projectfs.LinkRefusal](err); refused || (err == nil && linksOutOf(project, projectFile, access.planned)) {
@@ -623,7 +626,7 @@ func buildImportPreview(access importPreviewAccess, rec *importRecorder) (import
 		}
 		e.conflict = distinctProposals(proposals[path]) > 1
 		e.holders = importContentHolders(e.sources, proposals[path], e.after)
-		e.overwrites = replacesSpec(e, specDirs, sums)
+		e.overwrites = im.replacesSpec(e, specDirs, sums)
 		preview.entries = append(preview.entries, *e)
 	}
 	sort.Slice(preview.entries, func(i, j int) bool {

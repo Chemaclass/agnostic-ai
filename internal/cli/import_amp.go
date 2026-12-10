@@ -27,19 +27,19 @@ func (im importer) importFromAmp(root string, src config.Sources) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.MCPs); err != nil {
 		return err
 	}
-	rules, err := im.sliceMirroredMainFile(root, ampMainFile, importSourcePath(root, src.Rules))
+	rules, err := im.sliceMirroredMainFile(root, ampMainFile, im.importSourcePath(root, src.Rules))
 	if err != nil {
 		return err
 	}
-	agents, err := im.importAmpCommands(root, importSourcePath(root, src.Agents))
+	agents, err := im.importAmpCommands(root, im.importSourcePath(root, src.Agents))
 	if err != nil {
 		return err
 	}
-	skills, err := im.importSkillFolders(root, filepath.Join(root, ampSkillsDir), importSourcePath(root, src.Skills))
+	skills, err := im.importSkillFolders(root, filepath.Join(root, ampSkillsDir), im.importSourcePath(root, src.Skills))
 	if err != nil {
 		return err
 	}
-	mcps, err := im.importAmpMCP(root, importSourcePath(root, src.MCPs))
+	mcps, err := im.importAmpMCP(root, im.importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}

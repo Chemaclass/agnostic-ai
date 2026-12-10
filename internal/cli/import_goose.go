@@ -79,15 +79,15 @@ func (im importer) importFromGoose(root string, src config.Sources) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.Reviews, src.MCPs); err != nil {
 		return err
 	}
-	rules, err := im.importGooseRules(root, importSourcePath(root, src.Rules))
+	rules, err := im.importGooseRules(root, im.importSourcePath(root, src.Rules))
 	if err != nil {
 		return err
 	}
-	agents, err := im.importFlatMarkdownFiles(filepath.Join(root, gooseAgentsDir), importSourcePath(root, src.Agents), gooseAgentFields)
+	agents, err := im.importFlatMarkdownFiles(filepath.Join(root, gooseAgentsDir), im.importSourcePath(root, src.Agents), gooseAgentFields)
 	if err != nil {
 		return err
 	}
-	skills, err := im.importSkillFolders(root, filepath.Join(root, gooseSkillsDir), importSourcePath(root, src.Skills))
+	skills, err := im.importSkillFolders(root, filepath.Join(root, gooseSkillsDir), im.importSourcePath(root, src.Skills))
 	if err != nil {
 		return err
 	}
@@ -99,7 +99,7 @@ func (im importer) importFromGoose(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	reviews, err := im.importGooseReview(root, importSourcePath(root, src.Reviews))
+	reviews, err := im.importGooseReview(root, im.importSourcePath(root, src.Reviews))
 	if err != nil {
 		return err
 	}
@@ -157,7 +157,7 @@ func importGooseMCP(root string, src config.Sources, access projectfs.Access) (i
 		return 0, err
 	}
 	maps.DeleteFunc(doc.Servers, func(name string, _ any) bool { return skip[name] })
-	return im.writeMCPYAMLs("goose", doc.Servers, importSourcePath(root, src.MCPs))
+	return im.writeMCPYAMLs("goose", doc.Servers, im.importSourcePath(root, src.MCPs))
 }
 
 var goosePluginRootPath = regexp.MustCompile(`^\$\$\{PLUGIN_ROOT\}/[A-Za-z0-9._/-]*$`)
@@ -246,7 +246,7 @@ func (im importer) importGoosePlugins(root string, src config.Sources) (skills, 
 			continue
 		}
 		plugin := filepath.Join(dir, e.Name())
-		n, err := im.importSkillFolders(root, filepath.Join(plugin, "skills"), importSourcePath(root, src.Skills))
+		n, err := im.importSkillFolders(root, filepath.Join(plugin, "skills"), im.importSourcePath(root, src.Skills))
 		if err != nil {
 			return skills, hooks, err
 		}
@@ -255,7 +255,7 @@ func (im importer) importGoosePlugins(root string, src config.Sources) (skills, 
 		if filepath.Clean(plugin) == filepath.Clean(filepath.Join(root, filepath.FromSlash(warnRoot))) {
 			warnRoot = ""
 		}
-		n, err = im.importGooseHooks(filepath.Join(plugin, "hooks", "hooks.json"), importSourcePath(root, src.Hooks), warnRoot)
+		n, err = im.importGooseHooks(filepath.Join(plugin, "hooks", "hooks.json"), im.importSourcePath(root, src.Hooks), warnRoot)
 		if err != nil {
 			return skills, hooks, err
 		}

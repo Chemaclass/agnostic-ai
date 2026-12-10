@@ -48,11 +48,11 @@ func (im importer) importFromCursor(root string, src config.Sources) error {
 	}
 	// The legacy file goes first, so a rule of the same name in
 	// `.cursor/rules/`, which sync writes, wins.
-	legacy, err := im.importCursorLegacyRules(root, importSourcePath(root, src.Rules))
+	legacy, err := im.importCursorLegacyRules(root, im.importSourcePath(root, src.Rules))
 	if err != nil {
 		return err
 	}
-	rules, err := im.importCursorRules(root, importSourcePath(root, src.Rules))
+	rules, err := im.importCursorRules(root, im.importSourcePath(root, src.Rules))
 	if err != nil {
 		return err
 	}
@@ -60,11 +60,11 @@ func (im importer) importFromCursor(root string, src config.Sources) error {
 		legacy = 0
 	}
 	rules += legacy
-	mcps, err := im.importCursorMCP(root, importSourcePath(root, src.MCPs))
+	mcps, err := im.importCursorMCP(root, im.importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}
-	agents, err := im.importFlatMarkdownFilesAt(filepath.Join(root, ".cursor", "agents"), importSourcePath(root, src.Agents), cursorAgentFields, func(data []byte, dst string) ([]byte, error) {
+	agents, err := im.importFlatMarkdownFilesAt(filepath.Join(root, ".cursor", "agents"), im.importSourcePath(root, src.Agents), cursorAgentFields, func(data []byte, dst string) ([]byte, error) {
 		data, err := im.importPortableAgentKey(data, dst, "cursor", "is_background", "background", true)
 		if err != nil {
 			return nil, err
@@ -74,11 +74,11 @@ func (im importer) importFromCursor(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	skills, err := im.importCursorSkills(root, importSourcePath(root, src.Skills))
+	skills, err := im.importCursorSkills(root, im.importSourcePath(root, src.Skills))
 	if err != nil {
 		return err
 	}
-	commands, err := im.importFlatMarkdownFiles(filepath.Join(root, ".cursor", "commands"), importSourcePath(root, src.Commands), cursorCommandFields)
+	commands, err := im.importFlatMarkdownFiles(filepath.Join(root, ".cursor", "commands"), im.importSourcePath(root, src.Commands), cursorCommandFields)
 	if err != nil {
 		return err
 	}

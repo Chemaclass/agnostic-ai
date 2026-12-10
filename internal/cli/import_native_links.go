@@ -30,7 +30,8 @@ import (
 // project, not its copy, which holds an outside file as a plain one, and
 // names each link as the run in the copy reads it.
 func checkImportNativeLinksWithAccess(root string, cfg *config.Config, access projectfs.Access) error {
-	project := importProjectFilesRoot(root)
+	im := importer{files: access}
+	project := im.importProjectFilesRoot(root)
 	inputs := importNativeInputs(cfg)
 	roots := []string{project}
 	tree := importTreeFor(project)

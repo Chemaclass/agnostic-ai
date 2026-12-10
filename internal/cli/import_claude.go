@@ -57,18 +57,18 @@ func (im importer) importFromClaude(root string, src config.Sources, layout clau
 	c := importCounts{}
 	var err error
 	var nestedLeftBehind []importedNestedClaudeFile
-	c.rules, nestedLeftBehind, err = im.importClaudeRules(root, importSourcePath(root, src.Rules), src, layout)
+	c.rules, nestedLeftBehind, err = im.importClaudeRules(root, im.importSourcePath(root, src.Rules), src, layout)
 	if err != nil {
 		return err
 	}
-	if c.agents, err = im.importClaudeAgents(root, importSourcePath(root, src.Agents), layout); err != nil {
+	if c.agents, err = im.importClaudeAgents(root, im.importSourcePath(root, src.Agents), layout); err != nil {
 		return err
 	}
 	skillRefs := map[string]string{}
-	if c.skills, err = im.importClaudeSkills(root, importSourcePath(root, src.Skills), layout, skillRefs); err != nil {
+	if c.skills, err = im.importClaudeSkills(root, im.importSourcePath(root, src.Skills), layout, skillRefs); err != nil {
 		return err
 	}
-	if c.hooks, err = importClaudeHooksWithAccess(root, importSourcePath(root, src.Hooks), files); err != nil {
+	if c.hooks, err = importClaudeHooksWithAccess(root, im.importSourcePath(root, src.Hooks), files); err != nil {
 		return err
 	}
 	if err := im.captureHookScripts(root, "claude"); err != nil {
@@ -89,13 +89,13 @@ func (im importer) importFromClaude(root string, src config.Sources, layout clau
 	if err != nil {
 		return err
 	}
-	if c.mcps, err = im.importClaudeMCPWithSettings(root, importSourcePath(root, src.MCPs), layout.dir); err != nil {
+	if c.mcps, err = im.importClaudeMCPWithSettings(root, im.importSourcePath(root, src.MCPs), layout.dir); err != nil {
 		return err
 	}
-	if c.commands, err = im.importClaudeCommands(root, importSourcePath(root, src.Commands), layout); err != nil {
+	if c.commands, err = im.importClaudeCommands(root, im.importSourcePath(root, src.Commands), layout); err != nil {
 		return err
 	}
-	settingsImport, err := importClaudeSettingsOverlayWithAccess(root, importSourcePath(root, src.Settings), files)
+	settingsImport, err := importClaudeSettingsOverlayWithAccess(root, im.importSourcePath(root, src.Settings), files)
 	if err != nil {
 		return err
 	}
@@ -676,7 +676,7 @@ func (im importer) mkdirAllSources(root string, dirs ...string) error {
 		if d == "" {
 			continue
 		}
-		if err := im.importMkdirAll(importSourcePath(root, d)); err != nil {
+		if err := im.importMkdirAll(im.importSourcePath(root, d)); err != nil {
 			return fmt.Errorf("mkdir %s: %w", d, err)
 		}
 	}

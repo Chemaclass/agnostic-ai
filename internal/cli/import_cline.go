@@ -100,7 +100,7 @@ func (im importer) importFromCline(root string, src config.Sources) error {
 		}
 		c.add(imported)
 	}
-	nativeAgents, err := im.importClineAgents(filepath.Join(root, clineAgentsDir), importSourcePath(root, src.Agents))
+	nativeAgents, err := im.importClineAgents(filepath.Join(root, clineAgentsDir), im.importSourcePath(root, src.Agents))
 	if err != nil {
 		return err
 	}
@@ -110,7 +110,7 @@ func (im importer) importFromCline(root string, src config.Sources) error {
 		if !dirExists(filepath.Join(root, filepath.Dir(skillsDir))) {
 			continue
 		}
-		folderSkills, err := im.importSkillFoldersWith(root, filepath.Join(root, skillsDir), importSourcePath(root, src.Skills), skillFolderImportOpts{SkipNames: seenSkills})
+		folderSkills, err := im.importSkillFoldersWith(root, filepath.Join(root, skillsDir), im.importSourcePath(root, src.Skills), skillFolderImportOpts{SkipNames: seenSkills})
 		if err != nil {
 			return err
 		}

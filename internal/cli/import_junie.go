@@ -87,13 +87,13 @@ func (im importer) importFromJunie(root string, src config.Sources) error {
 	}
 	seenSkills := map[string]bool{}
 	for _, skillsDir := range []string{junieSkillsDir, ".agents/skills"} {
-		folderSkills, err := im.importSkillFoldersWith(root, filepath.Join(root, skillsDir), importSourcePath(root, src.Skills), skillFolderImportOpts{SkipNames: seenSkills})
+		folderSkills, err := im.importSkillFoldersWith(root, filepath.Join(root, skillsDir), im.importSourcePath(root, src.Skills), skillFolderImportOpts{SkipNames: seenSkills})
 		if err != nil {
 			return err
 		}
 		c.skills += folderSkills
 	}
-	commands, err := im.importJunieCommands(root, importSourcePath(root, src.Commands))
+	commands, err := im.importJunieCommands(root, im.importSourcePath(root, src.Commands))
 	if err != nil {
 		return err
 	}
@@ -101,11 +101,11 @@ func (im importer) importFromJunie(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	settings, err := im.importPortableSettings(root, junieConfigFile, importSourcePath(root, src.Settings), portableSettingsShape{target: "junie", effortKey: "effort"})
+	settings, err := im.importPortableSettings(root, junieConfigFile, im.importSourcePath(root, src.Settings), portableSettingsShape{target: "junie", effortKey: "effort"})
 	if err != nil {
 		return err
 	}
-	mcps, err := im.importJSONMCPMap("junie", filepath.Join(root, ".junie/mcp/mcp.json"), "mcpServers", importSourcePath(root, src.MCPs))
+	mcps, err := im.importJSONMCPMap("junie", filepath.Join(root, ".junie/mcp/mcp.json"), "mcpServers", im.importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}
@@ -126,7 +126,7 @@ func (im importer) importJunieRulesAndAgents(root string, src config.Sources) (r
 	}
 
 	var c rulesDirCounts
-	agents, err := im.importJunieAgents(root, importSourcePath(root, src.Agents))
+	agents, err := im.importJunieAgents(root, im.importSourcePath(root, src.Agents))
 	if err != nil {
 		return c, err
 	}
@@ -142,14 +142,14 @@ func (im importer) importJunieRulesAndAgents(root string, src config.Sources) (r
 	}
 	body := string(data)
 
-	rules, err := im.importJunieAppendix(body, adapters.RulesStartMarker, adapters.RulesEndMarker, importSourcePath(root, src.Rules))
+	rules, err := im.importJunieAppendix(body, adapters.RulesStartMarker, adapters.RulesEndMarker, im.importSourcePath(root, src.Rules))
 	if err != nil {
 		return c, err
 	}
 	c.rules = rules
 
 	if c.agents == 0 {
-		legacyAgents, err := im.importJunieAppendix(body, adapters.AgentsStartMarker, adapters.AgentsEndMarker, importSourcePath(root, src.Agents))
+		legacyAgents, err := im.importJunieAppendix(body, adapters.AgentsStartMarker, adapters.AgentsEndMarker, im.importSourcePath(root, src.Agents))
 		if err != nil {
 			return c, err
 		}

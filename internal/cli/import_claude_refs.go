@@ -88,11 +88,11 @@ func (im importer) resolveClaudeNativeRefs(root string, src config.Sources, layo
 		}
 		text := string(data)
 		if path == entry {
-			text = dropImportedRuleLines(root, text, rulesPrefix, filepath.ToSlash(filepath.Clean(src.Rules)), written)
+			text = im.dropImportedRuleLines(root, text, rulesPrefix, filepath.ToSlash(filepath.Clean(src.Rules)), written)
 		}
 		for _, p := range prefixes {
 			if strings.Contains(text, p.native+"/") {
-				text = rewriteNativeRefs(root, path, text, prefixes)
+				text = im.rewriteNativeRefs(root, path, text, prefixes)
 				break
 			}
 		}
@@ -108,13 +108,13 @@ func (im importer) resolveClaudeNativeRefs(root string, src config.Sources, layo
 
 // dropImportedRuleLines removes each `@<rules dir>/<rule>` line whose rule
 // this import wrote to the sources.
-func dropImportedRuleLines(root, text, rulesPrefix, rulesSource string, written map[string]bool) string {
+func (im importer) dropImportedRuleLines(root, text, rulesPrefix, rulesSource string, written map[string]bool) string {
 	lines := strings.Split(text, "\n")
 	out := make([]string, 0, len(lines))
 	for _, line := range lines {
 		ref := strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(line), "@"), "./")
 		if strings.HasPrefix(strings.TrimSpace(line), "@") && strings.HasPrefix(ref, rulesPrefix) {
-			rule := filepath.Clean(filepath.Join(importSourcePath(root, rulesSource), strings.TrimPrefix(ref, rulesPrefix)))
+			rule := filepath.Clean(filepath.Join(im.importSourcePath(root, rulesSource), strings.TrimPrefix(ref, rulesPrefix)))
 			if written[rule] {
 				if n := len(out); n > 0 && strings.TrimSpace(out[n-1]) == "" {
 					out = out[:n-1]
@@ -129,7 +129,7 @@ func dropImportedRuleLines(root, text, rulesPrefix, rulesSource string, written 
 
 // rewriteNativeRefs swaps the native directory of each reference whose
 // source counterpart exists, and reports the rest.
-func rewriteNativeRefs(root, path, text string, prefixes []nativeRefPrefix) string {
+func (im importer) rewriteNativeRefs(root, path, text string, prefixes []nativeRefPrefix) string {
 	return nativeRefRE.ReplaceAllStringFunc(text, func(m string) string {
 		sub := nativeRefRE.FindStringSubmatch(m)
 		lead, ref := sub[1], sub[2]
@@ -150,7 +150,7 @@ func rewriteNativeRefs(root, path, text string, prefixes []nativeRefPrefix) stri
 				}
 			}
 			mapped := p.source + "/" + suffix
-			if _, err := os.Stat(importSourcePath(root, filepath.FromSlash(mapped))); err != nil {
+			if _, err := os.Stat(im.importSourcePath(root, filepath.FromSlash(mapped))); err != nil {
 				rel, relErr := filepath.Rel(root, path)
 				if relErr != nil {
 					rel = path

@@ -61,7 +61,7 @@ func offerOrphanRemoval(cfg *config.Config, reports []driftReport, backup bool, 
 	if err != nil {
 		return 0, err
 	}
-	bundle.ResolveMCPCommandCandidates(importProjectFilesRoot("."))
+	bundle.ResolveMCPCommandCandidates(".")
 	bundle.ApplyModelTiers(cfg.Models)
 	generated, unloaded, renderErr := orphanGeneratedPaths(cfg, newTargetRenders(cfg, bundle, out.Notes), reports)
 	sess := newProjectSession(out.Notes)

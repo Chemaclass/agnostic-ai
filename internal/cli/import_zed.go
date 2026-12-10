@@ -27,19 +27,19 @@ func (im importer) importFromZed(root string, src config.Sources) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Skills, src.Hooks, src.MCPs); err != nil {
 		return err
 	}
-	rules, err := im.sliceMirroredMainFile(root, zedMainFile, importSourcePath(root, src.Rules))
+	rules, err := im.sliceMirroredMainFile(root, zedMainFile, im.importSourcePath(root, src.Rules))
 	if err != nil {
 		return err
 	}
-	skills, err := im.importSkillFolders(root, filepath.Join(root, ".agents", "skills"), importSourcePath(root, src.Skills))
+	skills, err := im.importSkillFolders(root, filepath.Join(root, ".agents", "skills"), im.importSourcePath(root, src.Skills))
 	if err != nil {
 		return err
 	}
-	hooks, err := im.importZedTasks(root, importSourcePath(root, src.Hooks))
+	hooks, err := im.importZedTasks(root, im.importSourcePath(root, src.Hooks))
 	if err != nil {
 		return err
 	}
-	mcps, err := im.importZedContextServers(root, importSourcePath(root, src.MCPs))
+	mcps, err := im.importZedContextServers(root, im.importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}

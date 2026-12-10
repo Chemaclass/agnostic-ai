@@ -41,30 +41,30 @@ func (im importer) importFromGemini(root string, src config.Sources) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.MCPs, src.Commands); err != nil {
 		return err
 	}
-	rules, err := im.importGeminiRules(root, importSourcePath(root, src.Rules), src)
+	rules, err := im.importGeminiRules(root, im.importSourcePath(root, src.Rules), src)
 	if err != nil {
 		return err
 	}
-	agents, err := im.importGeminiAgents(root, importSourcePath(root, src.Agents))
+	agents, err := im.importGeminiAgents(root, im.importSourcePath(root, src.Agents))
 	if err != nil {
 		return err
 	}
-	commands, err := im.importGeminiCommands(root, importSourcePath(root, src.Commands))
+	commands, err := im.importGeminiCommands(root, im.importSourcePath(root, src.Commands))
 	if err != nil {
 		return err
 	}
-	skills, err := im.importSkillFolders(root, filepath.Join(root, ".gemini", "skills"), importSourcePath(root, src.Skills))
+	skills, err := im.importSkillFolders(root, filepath.Join(root, ".gemini", "skills"), im.importSourcePath(root, src.Skills))
 	if err != nil {
 		return err
 	}
-	mcps, hooks, err := im.importGeminiSettings(root, importSourcePath(root, src.MCPs), importSourcePath(root, src.Hooks))
+	mcps, hooks, err := im.importGeminiSettings(root, im.importSourcePath(root, src.MCPs), im.importSourcePath(root, src.Hooks))
 	if err != nil {
 		return err
 	}
 	if err := im.captureHookScripts(root, "gemini"); err != nil {
 		return err
 	}
-	settings, err := im.importPortableSettings(root, geminiSettings, importSourcePath(root, src.Settings), portableSettingsShape{target: "gemini", nestedModel: true})
+	settings, err := im.importPortableSettings(root, geminiSettings, im.importSourcePath(root, src.Settings), portableSettingsShape{target: "gemini", nestedModel: true})
 	if err != nil {
 		return err
 	}

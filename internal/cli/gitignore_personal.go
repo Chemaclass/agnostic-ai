@@ -124,13 +124,15 @@ func splitManagedBlock(root string, cfg *config.Config, renders *targetRenders, 
 			return nil, nil, err
 		}
 		layers = slices.DeleteFunc(layers, func(l spec.Layer) bool { return l.Name == layerNameProjectUser })
-		teamBundle, err := spec.LoadLayeredWithAccess(layers, renders.sess.ProjectFileAccess())
+		files := renders.sess.ProjectFileAccess()
+		teamBundle, err := spec.LoadLayeredWithAccess(layers, files)
 		if err != nil {
 			return nil, nil, err
 		}
-		teamBundle.ResolveMCPCommandCandidates(importProjectFilesRoot(root))
+		im := importer{files: files}
+		teamBundle.ResolveMCPCommandCandidates(im.importProjectFilesRoot(root))
 		teamBundle.ApplyModelTiers(teamCfg.Models)
-		teamRenders = newTargetRendersWithAccess(teamCfg, teamBundle, nil, renders.sess.ProjectFileAccess())
+		teamRenders = newTargetRendersWithAccess(teamCfg, teamBundle, nil, files)
 	}
 	mine := ignoreCandidates(cfg, renders)
 	theirs := mine

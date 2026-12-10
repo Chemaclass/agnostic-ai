@@ -142,10 +142,14 @@ func refuseDataStreamMCP(name, path string) error {
 var importWriteRoots []string
 
 func restrictImportWrites(root string, sources config.Sources) (func(), error) {
+	return importer{}.restrictImportWrites(root, sources)
+}
+
+func (im importer) restrictImportWrites(root string, sources config.Sources) (func(), error) {
 	paths := []string{root}
 	for _, source := range sourceDirsByKind(sources) {
 		if source != "" {
-			paths = append(paths, importSourcePath(root, source))
+			paths = append(paths, im.importSourcePath(root, source))
 		}
 	}
 	var roots []string

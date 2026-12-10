@@ -71,7 +71,7 @@ func (im importer) importCursorEnvironment(root string, src config.Sources) (int
 		}
 	}
 
-	dstDir := importSourcePath(root, src.Environments)
+	dstDir := im.importSourcePath(root, src.Environments)
 	out := filepath.Join(dstDir, cursorEnvironmentSpecName+".yaml")
 	if fileExists(out) {
 		importRunOutput().Summaryf("  ! skipped %s: %s already exists; move its keys there by hand\n",

@@ -92,23 +92,23 @@ func (im importer) importFromKiro(root string, cfg *config.Config) error {
 		return err
 	}
 	projectServers, oauthSkipped := withoutMCPOAuthCredentials(projectServers)
-	agents, err := im.importKiroAgents(root, importSourcePath(root, src.Agents), projectServers)
+	agents, err := im.importKiroAgents(root, im.importSourcePath(root, src.Agents), projectServers)
 	if err != nil {
 		return err
 	}
-	skills, err := im.importSkillFolders(root, filepath.Join(root, kiroSkillsDir), importSourcePath(root, src.Skills))
+	skills, err := im.importSkillFolders(root, filepath.Join(root, kiroSkillsDir), im.importSourcePath(root, src.Skills))
 	if err != nil {
 		return err
 	}
-	hooks, err := im.importKiroHooks(root, importSourcePath(root, src.Hooks))
+	hooks, err := im.importKiroHooks(root, im.importSourcePath(root, src.Hooks))
 	if err != nil {
 		return err
 	}
-	commands, err := im.importKiroCommands(root, importSourcePath(root, src.Commands), cfg)
+	commands, err := im.importKiroCommands(root, im.importSourcePath(root, src.Commands), cfg)
 	if err != nil {
 		return err
 	}
-	mcps, err := im.writeMCPYAMLs("kiro", projectServers, importSourcePath(root, src.MCPs))
+	mcps, err := im.writeMCPYAMLs("kiro", projectServers, im.importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}
@@ -508,13 +508,13 @@ func (im importer) importKiroSteeringFile(root, path, filename string, src confi
 	kind, name := classifyRulesDirFile(filename, data)
 	switch kind {
 	case "agents":
-		out := filepath.Join(importSourcePath(root, src.Agents), name+".md")
+		out := filepath.Join(im.importSourcePath(root, src.Agents), name+".md")
 		if err := im.writeAgentMD(out, name, "", body); err != nil {
 			return err
 		}
 		c.agents++
 	case "skills":
-		out := filepath.Join(importSourcePath(root, src.Skills), name, "SKILL.md")
+		out := filepath.Join(im.importSourcePath(root, src.Skills), name, "SKILL.md")
 		if err := im.importMkdirAll(filepath.Dir(out)); err != nil {
 			return fmt.Errorf("mkdir %s: %w", filepath.Dir(out), err)
 		}
@@ -526,7 +526,7 @@ func (im importer) importKiroSteeringFile(root, path, filename string, src confi
 	default:
 		// A rule spec has no on-demand mode, so importing one would make
 		// sync rewrite it as `inclusion: always`.
-		out := filepath.Join(importSourcePath(root, src.Rules), name+".md")
+		out := filepath.Join(im.importSourcePath(root, src.Rules), name+".md")
 		if mode, _ := meta["inclusion"].(string); mode == "manual" || mode == "auto" {
 			if _, err := os.Stat(out); err == nil {
 				importRunOutput().Summaryf("  ! skipped %s: inclusion: %s has no rule equivalent, and sync will overwrite it with rule %s; rename one of them\n",

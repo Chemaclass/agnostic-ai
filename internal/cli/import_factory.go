@@ -77,15 +77,15 @@ func (im importer) importFromFactory(root string, src config.Sources) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.Hooks, src.MCPs, src.Settings); err != nil {
 		return err
 	}
-	rules, err := im.sliceEntryPointRules(root, factoryMainFile, importSourcePath(root, src.Rules))
+	rules, err := im.sliceEntryPointRules(root, factoryMainFile, im.importSourcePath(root, src.Rules))
 	if err != nil {
 		return err
 	}
-	agents, err := im.importFactoryDroids(filepath.Join(root, factoryDroidsDir), importSourcePath(root, src.Agents))
+	agents, err := im.importFactoryDroids(filepath.Join(root, factoryDroidsDir), im.importSourcePath(root, src.Agents))
 	if err != nil {
 		return err
 	}
-	skillsDir := importSourcePath(root, src.Skills)
+	skillsDir := im.importSourcePath(root, src.Skills)
 	reviews, skip, err := importFactoryReview(root, src, access)
 	if err != nil {
 		return err
@@ -94,19 +94,19 @@ func (im importer) importFromFactory(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	commands, err := im.importFlatMarkdownFiles(filepath.Join(root, factoryCommandsDir), importSourcePath(root, src.Commands), factoryCommandFields)
+	commands, err := im.importFlatMarkdownFiles(filepath.Join(root, factoryCommandsDir), im.importSourcePath(root, src.Commands), factoryCommandFields)
 	if err != nil {
 		return err
 	}
-	mcps, err := im.importJSONMCPMap("factory", filepath.Join(root, factoryMCPFile), factoryMCPKey, importSourcePath(root, src.MCPs))
+	mcps, err := im.importJSONMCPMap("factory", filepath.Join(root, factoryMCPFile), factoryMCPKey, im.importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}
-	hooks, err := im.importFactoryHooks(root, importSourcePath(root, src.Hooks))
+	hooks, err := im.importFactoryHooks(root, im.importSourcePath(root, src.Hooks))
 	if err != nil {
 		return err
 	}
-	settings, err := im.importFactorySettings(filepath.Join(root, factorySettingsFile), importSourcePath(root, src.Settings))
+	settings, err := im.importFactorySettings(filepath.Join(root, factorySettingsFile), im.importSourcePath(root, src.Settings))
 	if err != nil {
 		return err
 	}
@@ -121,7 +121,7 @@ func importFactoryReview(root string, src config.Sources, access projectfs.Acces
 	im := importer{files: access}
 	rel := factory.ReviewPath(importHookConfig)
 	path := filepath.Join(root, filepath.FromSlash(rel))
-	skillsDir := importSourcePath(root, src.Skills)
+	skillsDir := im.importSourcePath(root, src.Skills)
 	if rel == factory.ReviewFile && importHookConfig != nil && filepath.Clean(importHookConfig.Outputs["factory"].SkillsDir) == filepath.Dir(filepath.Dir(filepath.FromSlash(factory.ReviewFile))) {
 		if fileExists(skillImportPath(skillsDir, factory.ReviewSkillName, im.flatSkillPaths(skillsDir, ""))) {
 			return 0, nil, nil
@@ -149,7 +149,7 @@ func importFactoryReview(root string, src config.Sources, access projectfs.Acces
 	if strings.TrimSpace(body) == "" {
 		return 0, files, nil
 	}
-	reviewsDir := importSourcePath(root, src.Reviews)
+	reviewsDir := im.importSourcePath(root, src.Reviews)
 	name := factory.ReviewSkillName
 	if stamped {
 		body, name, err = unsourcedFactoryReview(root, reviewsDir, body, access)

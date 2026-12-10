@@ -75,7 +75,7 @@ func (im importer) importCursorWorktrees(root string, src config.Sources) (int, 
 		return 0, nil
 	}
 
-	dstDir := importSourcePath(root, src.Environments)
+	dstDir := im.importSourcePath(root, src.Environments)
 	out := filepath.Join(dstDir, cursorWorktreeSpecName+".yaml")
 	if fileExists(out) {
 		importRunOutput().Summaryf("  ! skipped %s: %s already exists; move its setup commands there by hand\n",
