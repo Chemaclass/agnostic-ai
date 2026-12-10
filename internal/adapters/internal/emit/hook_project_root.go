@@ -100,11 +100,15 @@ var (
 )
 
 func projectHookRoot() string {
-	return projectHookRootEscaped(posixRootEscape)
+	return (*Session)(nil).projectHookRoot()
 }
 
-func projectHookRootEscaped(escape *strings.Replacer) string {
-	project, err := ProjectAbs(".")
+func (s *Session) projectHookRoot() string {
+	return s.projectHookRootEscaped(posixRootEscape)
+}
+
+func (s *Session) projectHookRootEscaped(escape *strings.Replacer) string {
+	project, err := s.ProjectAbs(".")
 	if err != nil {
 		return ""
 	}
@@ -130,8 +134,8 @@ func projectHookRootEscaped(escape *strings.Replacer) string {
 // is that root or sits outside Git. A command that finds a project file
 // from `git rev-parse --show-toplevel` adds it, so a project below the
 // Git root still finds the file.
-func ProjectHookPrefix() string {
-	return strings.TrimPrefix(strings.TrimPrefix(projectHookRoot(), gitHookRoot), "/")
+func (s *Session) ProjectHookPrefix() string {
+	return strings.TrimPrefix(strings.TrimPrefix(s.projectHookRoot(), gitHookRoot), "/")
 }
 
 // RewriteHookProjectRoot translates shell-form root references; args are literal argv.
@@ -174,12 +178,16 @@ func rewriteHookProjectRoot(command, target string, projectRoot func() string, a
 
 // ReportHookProjectRoot names references the target cannot safely expand.
 func (notes *Notes) ReportHookProjectRoot(target string, hooks []spec.Entry, mode string, userLevel bool) error {
+	return notes.reportHookProjectRoot(target, hooks, mode, userLevel, projectHookRoot)
+}
+
+func (notes *Notes) reportHookProjectRoot(target string, hooks []spec.Entry, mode string, userLevel bool, projectRoot func() string) error {
 	if mode == OnUnsupportedSilent || target == "claude" {
 		return nil
 	}
 	paths := HookPathsFor(target)
 	nativeRoot := paths.ProjectRootVariable
-	root := sync.OnceValue(projectHookRoot)
+	root := sync.OnceValue(projectRoot)
 	if userLevel {
 		root = func() string { return gitHookRoot }
 	}
@@ -278,18 +286,22 @@ func hookRootMeta(target string, metadata []map[string]any) map[string]any {
 }
 
 func RewriteHookRoot(command, target string, metadata ...map[string]any) string {
+	return (*Session)(nil).RewriteHookRoot(command, target, metadata...)
+}
+
+func (s *Session) RewriteHookRoot(command, target string, metadata ...map[string]any) string {
 	meta := hookRootMeta(target, metadata)
 	if !hookPOSIXShell(meta) {
 		return command
 	}
-	return rewriteHookProjectRoot(command, target, projectHookRoot, StringSlice(meta["args"]))
+	return rewriteHookProjectRoot(command, target, s.projectHookRoot, StringSlice(meta["args"]))
 }
 
 // RewriteWindowsHookRoot translates root references in Codex's
 // commandWindows, which PowerShell runs. `$(...)` is a subexpression there
 // too, so the root resolves as in the POSIX command.
-func RewriteWindowsHookRoot(command, target string) string {
-	return rewriteHookProjectRoot(command, target, func() string { return projectHookRootEscaped(powershellRootEscape) }, nil)
+func (s *Session) RewriteWindowsHookRoot(command, target string) string {
+	return rewriteHookProjectRoot(command, target, func() string { return s.projectHookRootEscaped(powershellRootEscape) }, nil)
 }
 
 func RewriteUserHookRoot(command, target string, metadata ...map[string]any) string {

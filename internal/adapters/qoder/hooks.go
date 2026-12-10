@@ -96,6 +96,10 @@ func (Adapter) NativeHookHandlerKeys() []string { return nativeHookHandlerKeys }
 //
 // Returns nil when no hook spec produces an entry.
 func buildHooksBlock(hooks []spec.Entry, collectors ...*emit.Notes) *emit.OrderedJSON {
+	return buildHooksBlockWithSession(nil, hooks, collectors...)
+}
+
+func buildHooksBlockWithSession(sess *emit.Session, hooks []spec.Entry, collectors ...*emit.Notes) *emit.OrderedJSON {
 	notes := emit.FirstNotes(collectors)
 	var groups emit.HookGroups[string, hookEntry]
 	execFormShell := 0
@@ -139,10 +143,10 @@ func buildHooksBlock(hooks []spec.Entry, collectors ...*emit.Notes) *emit.Ordere
 		}
 
 		for _, command := range commands {
-			rewritten, handlerArgs := emit.RewriteHookPath(command, target, h.Meta), args
+			rewritten, handlerArgs := sess.RewriteHookPath(command, target, h.Meta), args
 			// The wrapper runs a command line, so args fold in.
 			if h.WrapsCommand(target) {
-				rewritten, handlerArgs = emit.WrapPortableHook(h, target, emit.ShellHookCommand(command, target, h.Meta)), nil
+				rewritten, handlerArgs = emit.WrapPortableHook(h, target, sess.ShellHookCommand(command, target, h.Meta)), nil
 			}
 			groups.Add(event, matcher, hookEntry{CommandEntry: claudehooks.CommandEntry{
 				Type:          "command",

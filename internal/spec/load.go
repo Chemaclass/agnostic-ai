@@ -19,9 +19,10 @@ import (
 // to high-precedence; later layers override earlier layers by
 // (Kind, Name).
 type Layer struct {
-	Name    string
-	Root    string
-	Sources config.Sources
+	Name        string
+	Root        string
+	Sources     config.Sources
+	BuiltinName string `json:"-"`
 	// Extends merges a spec into the same-name spec of a lower layer
 	// instead of replacing it: the personal `local` layers.
 	Extends bool
@@ -238,6 +239,7 @@ func loadLayer(layer Layer, includes *includeBudget, files projectfs.Access) (Bu
 		}
 		for i := range entries {
 			entries[i].Layer = layer.Name
+			entries[i].BuiltinName = layer.BuiltinName
 			entries[i].bodyLayer = layer.Name
 			entries[i].assetPolicy = assetPolicy
 		}

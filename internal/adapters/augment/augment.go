@@ -343,7 +343,7 @@ func emitSettings(sess *emit.Session, mcps, hooks, settings []spec.Entry, path s
 	if servers := sess.Notes().BuildMCPServersMap(mcps, emit.MCPSchemaServersMap, emit.WithMCPStdioCWD()); servers != nil {
 		keys[mcpServersKey] = servers
 	}
-	if block := buildHooksBlock(hooks, sess.Notes()); block != nil {
+	if block := buildHooksBlockWithSession(sess, hooks, sess.Notes()); block != nil {
 		keys[hooksKey] = block
 	}
 	rules, droppedRules := buildToolPermissions(settings, sess.Notes())

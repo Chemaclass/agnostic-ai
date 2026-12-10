@@ -58,7 +58,7 @@ func prepareSyncTargets(out io.Writer, root string, prior ledgerSnapshot, cfg *c
 	if err := outputsInSourceTree(cfg.WithAdditionalTargets(targets...)); err != nil {
 		return nil, nil, err
 	}
-	if err := keepHandWrittenInstructionsWithAccess(cfg, b, targets, prior.state.Outputs, opts.backup, opts.keepEdits, opts.files); err != nil {
+	if err := keepHandWrittenInstructionsWithAccess(cfg, b, targets, prior.state.Outputs, opts.backup, opts.keepEdits, opts.files, opts.builtins); err != nil {
 		return nil, nil, err
 	}
 	if err := keepHandWrittenMCPFiles(renders, cfg, targets, prior.state.Outputs, opts.backup, opts.keepEdits); err != nil {
@@ -79,6 +79,7 @@ func prepareSyncTargets(out io.Writer, root string, prior ledgerSnapshot, cfg *c
 // syncRunOptions are the flags one sync pass runs with.
 type syncRunOptions struct {
 	files                              projectfs.Access
+	builtins                           *builtinLayerResolver
 	requirements                       requirementOptions
 	output                             runOutput
 	dryRun, backup, keepEdits, untrack bool
@@ -145,7 +146,7 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 		defer func() { _, _ = fmt.Fprint(originalLog, earlyMessages.String()) }()
 	}
 	resetSyncBuffers(out)
-	cfg, b, err := project.orLoad(root, opts.requirements, out, opts.files)
+	cfg, b, err := project.orLoad(root, opts.requirements, out, opts.files, opts.builtins)
 	if err != nil {
 		return err
 	}
@@ -158,7 +159,7 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 	if err != nil {
 		return err
 	}
-	warnOwnSpecs(cfg, b, effectiveTargets, out)
+	warnOwnSpecs(cfg, b, effectiveTargets, out, opts.builtins)
 	noteKeptLocalSpecs(renders.sess, cfg, b, effectiveTargets, out)
 	shared, err := planSharedSkills(cfg, renders, effectiveTargets)
 	if err != nil {
@@ -243,7 +244,7 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 		backups = syncBackups(prev.Backups, sessionPaths(sessions, (*adapters.Session).Backups))
 	}
 	if gitignoreOn {
-		ignores, err := writeSyncIgnores(root, cfg, b, effectiveTargets, w.gitignore, applied, ledger, sweepErr, w.emitted, w.covers(cfg.Targets), prior.missing(), backups, opts.files, out)
+		ignores, err := writeSyncIgnores(root, cfg, b, effectiveTargets, w.gitignore, applied, ledger, sweepErr, w.emitted, w.covers(cfg.Targets), prior.missing(), backups, opts.files, opts.builtins, out)
 		ignoreFiles = ignores.prior
 		if err != nil {
 			return err
@@ -343,14 +344,14 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 
 // orLoad returns the project's config and bundle, and loads the project
 // under root when the caller has not.
-func (p *projectLoad) orLoad(root string, requirements requirementOptions, out runOutput, files projectfs.Access) (*config.Config, spec.Bundle, error) {
+func (p *projectLoad) orLoad(root string, requirements requirementOptions, out runOutput, files projectfs.Access, builtins *builtinLayerResolver) (*config.Config, spec.Bundle, error) {
 	if p == nil {
-		if files == (projectfs.Access{}) {
+		if files == (projectfs.Access{}) && builtins == nil {
 			return loadProjectWithRequirements(root, requirements, out)
 		}
 		return loadProjectWarningWithAccess(root, func(layers []spec.Layer) (spec.Bundle, error) {
 			return spec.LoadLayeredWithAccess(layers, files)
-		}, out.Err, requirements, out, files)
+		}, out.Err, requirements, out, files, builtins)
 	}
 	_, _ = fmt.Fprint(out.Out, p.log)
 	cfg, b := p.view()
@@ -360,8 +361,7 @@ func (p *projectLoad) orLoad(root string, requirements requirementOptions, out r
 // warnOwnSpecs warns about mistakes in the project's own specs that still
 // parse and emit. Pack specs are not the user's to edit; lint still
 // reports them.
-func warnOwnSpecs(cfg *config.Config, b spec.Bundle, targets []string, outputs ...runOutput) {
-	out := selectOutput(outputs)
+func warnOwnSpecs(cfg *config.Config, b spec.Bundle, targets []string, out runOutput, builtins *builtinLayerResolver) {
 	// A mistyped key parses and emits, so without this line nothing in a
 	// sync says the rule or agent lost its setting.
 	var own []spec.Entry
@@ -403,7 +403,7 @@ func warnOwnSpecs(cfg *config.Config, b spec.Bundle, targets []string, outputs .
 	for _, f := range lintMalformedGlobs(unscoped) {
 		out.Summaryf("%s %s: %s (%s); the rule loads in every session\n", out.Bang(), filepath.ToSlash(f.Path), f.Message, f.Code)
 	}
-	for _, c := range userNameClashes(b, targets) {
+	for _, c := range userNameClashesWithBuiltins(b, targets, builtins) {
 		if c.silencedBy(cfg.Sync) == "" {
 			out.Summaryf("%s %s\n", out.Bang(), c)
 		}
@@ -602,7 +602,7 @@ func (w *passWrites) writeEntryPoints(sess *adapters.Session, cfg *config.Config
 		sess.StartRecording()
 	}
 	sess.StartDetailedRecording()
-	entryFiles, err := writeEntryPointFiles(sess, cfg, b, targets, opts.dryRun, opts.output.OrDefault(defaultOutput))
+	entryFiles, err := writeEntryPointFiles(sess, cfg, b, targets, opts.dryRun, opts.output.OrDefault(defaultOutput), opts.builtins)
 	if err != nil {
 		entryWrites := sess.StopDetailedRecording()
 		if record {
@@ -876,7 +876,7 @@ type syncIgnores struct {
 // targets and entry points wrote; the links and the outputs the sweep
 // kept join it. complete says the run wrote every output (see
 // sweepAndFinalizeLedger); otherwise every ledgered output stays ignored.
-func writeSyncIgnores(root string, cfg *config.Config, b spec.Bundle, targets, recorded []string, links []skillLink, ledger syncLedger, sweepErr error, emitted []string, complete, noLedger bool, backups map[string]string, files projectfs.Access, outputs ...runOutput) (syncIgnores, error) {
+func writeSyncIgnores(root string, cfg *config.Config, b spec.Bundle, targets, recorded []string, links []skillLink, ledger syncLedger, sweepErr error, emitted []string, complete, noLedger bool, backups map[string]string, files projectfs.Access, builtins *builtinLayerResolver, outputs ...runOutput) (syncIgnores, error) {
 	entries := recorded
 	for _, l := range links {
 		entries = append(entries, l.path)
@@ -893,7 +893,9 @@ func writeSyncIgnores(root string, cfg *config.Config, b spec.Bundle, targets, r
 	var w syncIgnores
 	// Some adapters choose output paths from what is on disk, so the
 	// planners render after the emit, never from the renders before it.
-	block, personal, err := personalSplitBlock(root, cfg, newTargetRendersWithAccess(cfg, b, nil, files), targets, entries, noLedger)
+	renders := newTargetRendersWithAccess(cfg, b, nil, files)
+	renders.builtins = builtins
+	block, personal, err := personalSplitBlock(root, cfg, renders, targets, entries, noLedger)
 	if err != nil {
 		return w, err
 	}
@@ -939,10 +941,10 @@ func noteIgnoredClaudeCloudInstall(root string, cfg *config.Config, recorded []s
 // ignore files the sync would change, with the content it would write.
 // The outputs the reports plan stand in for the paths a sync records.
 func planIgnoreFiles(root string, cfg *config.Config, b spec.Bundle, targets []string, reports []driftReport, ledger ledgerSnapshot) (driftReport, error) {
-	return planIgnoreFilesWithAccess(root, cfg, b, targets, reports, ledger, projectfs.Access{})
+	return planIgnoreFilesWithAccess(root, cfg, b, targets, reports, ledger, projectfs.Access{}, nil)
 }
 
-func planIgnoreFilesWithAccess(root string, cfg *config.Config, b spec.Bundle, targets []string, reports []driftReport, ledger ledgerSnapshot, access projectfs.Access) (driftReport, error) {
+func planIgnoreFilesWithAccess(root string, cfg *config.Config, b spec.Bundle, targets []string, reports []driftReport, ledger ledgerSnapshot, access projectfs.Access, builtins *builtinLayerResolver) (driftReport, error) {
 	plan := driftReport{Target: "agnostic-ai"}
 	var recorded []string
 	for _, r := range reports {
@@ -962,6 +964,7 @@ func planIgnoreFilesWithAccess(root string, cfg *config.Config, b spec.Bundle, t
 		}
 	}
 	renders := newTargetRendersWithAccess(cfg, b, adapters.DiscardNotes, access)
+	renders.builtins = builtins
 	shared, err := planSharedSkills(cfg, renders, targets)
 	if err != nil {
 		return plan, err
@@ -1358,7 +1361,7 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledgerSnapshot, project 
 	}
 	var ignoresChanged []string
 	if gitignoreOn {
-		ignores, err := writeSyncIgnores(root, cfg, b, effectiveTargets, w.gitignore, applied, ledger, sweepErr, w.emitted, w.covers(cfg.Targets), prior.missing(), backups, opts.files, runner)
+		ignores, err := writeSyncIgnores(root, cfg, b, effectiveTargets, w.gitignore, applied, ledger, sweepErr, w.emitted, w.covers(cfg.Targets), prior.missing(), backups, opts.files, opts.builtins, runner)
 		if err != nil {
 			restore := ignores.prior
 			if ignores.step == ignoreWorktree {

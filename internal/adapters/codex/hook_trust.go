@@ -92,6 +92,10 @@ func codexHome() (string, error) {
 }
 
 func HookTrustFindings(path string, body []byte) ([]HookTrustFinding, error) {
+	return hookTrustFindings(nil, path, body)
+}
+
+func hookTrustFindings(sess *emit.Session, path string, body []byte) ([]HookTrustFinding, error) {
 	home, err := codexHome()
 	if err != nil {
 		return nil, err
@@ -102,7 +106,7 @@ func HookTrustFindings(path string, body []byte) ([]HookTrustFinding, error) {
 		return nil, fmt.Errorf("%s: %w", configPath, err)
 	}
 	// Codex keys trust by the project's path, even from a preview copy.
-	absolute, err := emit.ProjectAbs(path)
+	absolute, err := sess.ProjectAbs(path)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
@@ -127,8 +131,11 @@ func HookTrustFindingsWithConfig(path string, body, userConfig []byte) ([]HookTr
 }
 
 func NoteHookTrust(path string, body []byte, collectors ...*emit.Notes) {
-	notes := emit.FirstNotes(collectors)
-	findings, err := HookTrustFindings(path, body)
+	noteHookTrust(nil, emit.FirstNotes(collectors), path, body)
+}
+
+func noteHookTrust(sess *emit.Session, notes *emit.Notes, path string, body []byte) {
+	findings, err := hookTrustFindings(sess, path, body)
 	if err != nil {
 		notes.Project(fmt.Sprintf("codex: %s: cannot check hook trust: %v; open /hooks in Codex to review hook status", path, err))
 		return

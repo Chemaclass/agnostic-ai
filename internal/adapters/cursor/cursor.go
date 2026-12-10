@@ -281,7 +281,7 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 	if err := ReportDroppedHookEvents(cfg.OnUnsupported, path, hooks, sess.Notes()); err != nil {
 		return err
 	}
-	byEvent := buildHooks(hooks, slices.ContainsFunc(hooks, func(h spec.Entry) bool {
+	byEvent := buildHooksWithSession(sess, hooks, slices.ContainsFunc(hooks, func(h spec.Entry) bool {
 		return DroppedHookEvent(h) != "" && sess.ClaudeHookCopy(h)
 	}))
 	if len(byEvent) == 0 {
@@ -328,6 +328,10 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 // when no command survives, because Cursor runs the Claude Code copy of
 // a hook left out here and that copy reads the variable.
 func buildHooks(hooks []spec.Entry, keepTarget bool) map[string]any {
+	return buildHooksWithSession(nil, hooks, keepTarget)
+}
+
+func buildHooksWithSession(sess *emit.Session, hooks []spec.Entry, keepTarget bool) map[string]any {
 	byEvent := map[string][]map[string]any{}
 	commands := 0
 	for _, h := range hooks {
@@ -360,7 +364,7 @@ func buildHooks(hooks []spec.Entry, keepTarget bool) map[string]any {
 		// args without `'`.
 		args := emit.StringSlice(h.Meta["args"])
 		for _, cmd := range cmds {
-			command := emit.PortableHookCommand(h, target, emit.ExecFormCommand(emit.RewriteHookPath(cmd, target, h.Meta), args), rewriteHookPath)
+			command := emit.PortableHookCommand(h, target, emit.ExecFormCommand(sess.RewriteHookPath(cmd, target, h.Meta), args), rewriteHookPath)
 			entry := map[string]any{"command": command}
 			if matcher != "" {
 				entry["matcher"] = matcher

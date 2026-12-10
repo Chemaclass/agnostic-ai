@@ -64,7 +64,7 @@ func emitSettings(sess *emit.Session, cfg *config.Config, mcps, hooks, settings 
 	if servers := buildMCPMap(mcps); len(servers) > 0 {
 		keys[qoderMCPKey] = servers
 	}
-	if block := buildHooksBlock(hooks, sess.Notes()); block != nil {
+	if block := buildHooksBlockWithSession(sess, hooks, sess.Notes()); block != nil {
 		keys[qoderHooksKey] = block
 	}
 	if model := sess.Notes().SettingsModel(settings, target); model != "" {

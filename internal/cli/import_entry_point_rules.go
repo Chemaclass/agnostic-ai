@@ -9,7 +9,6 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
-	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -23,16 +22,16 @@ import (
 // untargeted: a rule reaching more targets than before beats a rule
 // dropped from every target by the next sync.
 func importInlinedEntryPointRules(root, source string, cfg *config.Config) error {
-	return importInlinedEntryPointRulesWithAccess(root, source, cfg, projectfs.Access{})
+	return importer{}.importInlinedEntryPointRules(root, source, cfg)
 }
 
-func importInlinedEntryPointRulesWithAccess(root, source string, cfg *config.Config, files projectfs.Access) error {
-	im := importer{files: files}
+func (im importer) importInlinedEntryPointRules(root, source string, cfg *config.Config) error {
+	files := im.files
 	if adapters.EntryPointRuleInliner(cfg, source) == "" {
 		return nil
 	}
 	name := adapters.RootInstructionsPath(cfg, source)
-	data, err := readEntryFileWithAccess(root, filepath.Join(root, name), files)
+	data, err := im.readEntryFile(root, filepath.Join(root, name))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -45,7 +44,7 @@ func importInlinedEntryPointRulesWithAccess(root, source string, cfg *config.Con
 	specs := map[string]bool{}
 	mapped := *cfg
 	mapped.Sources = importMappedSources(root, cfg.Sources)
-	layers, err := resolveLayers(root, &mapped)
+	layers, err := resolveLayersWithBuiltins(root, &mapped, im.builtins)
 	if err != nil {
 		return err
 	}

@@ -131,7 +131,7 @@ func ReportUnsupported(c Capabilities, b spec.Bundle, mode string, sessions ...*
 		}
 	}
 	if c.supports(spec.KindHook) {
-		if err := notes.ReportHookProjectRoot(c.Target, b.HooksFor(c.Target), mode, false); err != nil {
+		if err := notes.reportHookProjectRoot(c.Target, b.HooksFor(c.Target), mode, false, sess.projectHookRoot); err != nil {
 			return err
 		}
 	}

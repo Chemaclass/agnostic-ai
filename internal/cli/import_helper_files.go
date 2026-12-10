@@ -6,8 +6,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-
-	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // helperFile names one tool-native file that lives outside the
@@ -55,11 +53,10 @@ func helperOverlayPath(root, tool, basename string) string {
 // overlay when it was promoted to the shared `AGNOSTIC_AI.md` body
 // (project keeps its instructions nested, with no root CLAUDE.md).
 func captureHelperFiles(root, tool string, exclude ...string) ([]string, error) {
-	return captureHelperFilesWithAccess(root, tool, projectfs.Access{}, exclude...)
+	return importer{}.captureHelperFiles(root, tool, exclude...)
 }
 
-func captureHelperFilesWithAccess(root, tool string, files projectfs.Access, exclude ...string) ([]string, error) {
-	im := importer{files: files}
+func (im importer) captureHelperFiles(root, tool string, exclude ...string) ([]string, error) {
 	skip := make(map[string]bool, len(exclude))
 	for _, name := range exclude {
 		skip[name] = true
@@ -80,7 +77,7 @@ func captureHelperFilesWithAccess(root, tool string, files projectfs.Access, exc
 		if !info.Mode().IsRegular() {
 			continue
 		}
-		body, err := readEntryFileWithAccess(root, src, files)
+		body, err := im.readEntryFile(root, src)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}

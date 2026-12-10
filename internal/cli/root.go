@@ -216,7 +216,9 @@ func addCommandGroup(root *cobra.Command, id, title string, commands ...*cobra.C
 func profileEachRun(cmd *cobra.Command, path *string) {
 	if run := cmd.RunE; run != nil {
 		cmd.RunE = func(c *cobra.Command, args []string) (runErr error) {
-			defer func() { runErr = errors.Join(runErr, cleanupBuiltinLayers()) }()
+			if !usesPreviewBuiltinLayers(c) {
+				defer func() { runErr = errors.Join(runErr, cleanupBuiltinLayers()) }()
+			}
 			f, err := startCPUProfile(*path)
 			if err != nil {
 				return err
@@ -231,6 +233,20 @@ func profileEachRun(cmd *cobra.Command, path *string) {
 	for _, sub := range cmd.Commands() {
 		profileEachRun(sub, path)
 	}
+}
+
+func usesPreviewBuiltinLayers(cmd *cobra.Command) bool {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if !dryRun {
+		return false
+	}
+	switch cmd.Name() {
+	case "init", "use":
+		return true
+	case "import":
+		return !userScopeSet(cmd)
+	}
+	return false
 }
 
 // loadProject loads config and project-scoped specs. Packs have lower
@@ -262,10 +278,10 @@ func loadProjectWithLoaderOptions(root string, load func([]spec.Layer) (spec.Bun
 // loadProjectWarning is loadProjectWithLoader with the warning for a
 // requires this build cannot check written to warn.
 func loadProjectWarning(root string, load func([]spec.Layer) (spec.Bundle, error), warn io.Writer, options requirementOptions, out runOutput) (*config.Config, spec.Bundle, error) {
-	return loadProjectWarningWithAccess(root, load, warn, options, out, projectfs.Access{})
+	return loadProjectWarningWithAccess(root, load, warn, options, out, projectfs.Access{}, nil)
 }
 
-func loadProjectWarningWithAccess(root string, load func([]spec.Layer) (spec.Bundle, error), warn io.Writer, options requirementOptions, out runOutput, files projectfs.Access) (*config.Config, spec.Bundle, error) {
+func loadProjectWarningWithAccess(root string, load func([]spec.Layer) (spec.Bundle, error), warn io.Writer, options requirementOptions, out runOutput, files projectfs.Access, builtins *builtinLayerResolver) (*config.Config, spec.Bundle, error) {
 	cfg, sources, err := loadValidConfigWarningWithAccess(root, warn, options, out, files)
 	if err != nil {
 		return nil, spec.Bundle{}, err
@@ -274,7 +290,7 @@ func loadProjectWarningWithAccess(root string, load func([]spec.Layer) (spec.Bun
 		out.Verbosef("→ merged %d config layers: %s\n",
 			len(sources), strings.Join(sources, ", "))
 	}
-	layers, err := resolveLayers(root, cfg)
+	layers, err := resolveLayersWithBuiltins(root, cfg, builtins)
 	if err != nil {
 		return nil, spec.Bundle{}, err
 	}

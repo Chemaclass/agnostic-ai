@@ -19,11 +19,10 @@ import (
 )
 
 func importFromKimi(root string, src config.Sources, cfg *config.Config) error {
-	return importFromKimiWithAccess(root, src, cfg, projectfs.Access{})
+	return importer{}.importFromKimi(root, src, cfg)
 }
 
-func importFromKimiWithAccess(root string, src config.Sources, cfg *config.Config, access projectfs.Access) error {
-	im := importer{files: access}
+func (im importer) importFromKimi(root string, src config.Sources, cfg *config.Config) error {
 	o := cfg.Outputs["kimi"]
 	agents, skills, mcp, main := ".kimi-code/agents", ".kimi-code/skills", ".kimi-code/mcp.json", adapters.EntryPointPath(cfg, "kimi")
 	if o.AgentsDir != "" {
@@ -114,8 +113,8 @@ func importFromKimiWithAccess(root string, src config.Sources, cfg *config.Confi
 			}
 		}
 	}
-	if data, err := readKimiInstructions(root, filepath.Join(root, main), access); err == nil {
-		if _, err := mirrorBodyWithAccess(root, main, header.Strip(adapters.StripGeneratedAppendices(string(data))), access); err != nil {
+	if data, err := im.readKimiInstructions(root, filepath.Join(root, main)); err == nil {
+		if _, err := im.mirrorBody(root, main, header.Strip(adapters.StripGeneratedAppendices(string(data)))); err != nil {
 			return err
 		}
 	} else if !os.IsNotExist(err) {
@@ -145,7 +144,7 @@ func importFromKimiWithAccess(root string, src config.Sources, cfg *config.Confi
 		if path == root {
 			native = filepath.Join(root, main)
 		}
-		data, err := readKimiInstructions(root, native, access)
+		data, err := im.readKimiInstructions(root, native)
 		if os.IsNotExist(err) {
 			return nil
 		}
@@ -460,8 +459,8 @@ func (im importer) importKimiHooks(path string, records []map[string]any, dst st
 
 func kimiRecordJSON(r map[string]any) []byte { data, _ := json.Marshal(r); return data }
 
-func readKimiInstructions(root, path string, access projectfs.Access) ([]byte, error) {
-	data, err := readEntryFileWithAccess(root, path, access)
+func (im importer) readKimiInstructions(root, path string) ([]byte, error) {
+	data, err := im.readEntryFile(root, path)
 	if err != nil {
 		return nil, err
 	}

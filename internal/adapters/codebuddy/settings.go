@@ -77,7 +77,7 @@ func writeSettings(sess *emit.Session, hooks, settings []spec.Entry, cfg *config
 		if prompt := PromptHandler(h); prompt != nil {
 			handlers = append(handlers, prompt)
 		}
-		for _, c := range HookCommands(cfg, h) {
+		for _, c := range hookCommandsWithSession(sess, cfg, h) {
 			handler := map[string]any{"type": "command", "command": c.Command}
 			if c.Timeout > 0 {
 				handler["timeout"] = c.Timeout
@@ -127,7 +127,7 @@ func writeSettings(sess *emit.Session, hooks, settings []spec.Entry, cfg *config
 	for _, h := range hooks {
 		for _, command := range emit.HookCommands(emit.ResolveMeta(h.Meta, target)["command"]) {
 			source, _ := emit.SourceToolFromHookCommand(command)
-			if err := sess.MaterializeHookScript(emit.RewriteHookPath(command, target, h.Meta), target, source, dryRun); err != nil {
+			if err := sess.MaterializeHookScript(sess.RewriteHookPath(command, target, h.Meta), target, source, dryRun); err != nil {
 				return err
 			}
 		}

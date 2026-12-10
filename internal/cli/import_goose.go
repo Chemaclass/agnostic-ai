@@ -74,12 +74,12 @@ const (
 //
 // Only root rules and legacy review guidance are read back. Scoped files
 // remain available for manual reuse.
-func importFromGoose(root string, src config.Sources, access projectfs.Access) error {
-	im := importer{files: access}
+func (im importer) importFromGoose(root string, src config.Sources) error {
+	access := im.files
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.Reviews, src.MCPs); err != nil {
 		return err
 	}
-	rules, err := importGooseRules(root, importSourcePath(root, src.Rules), access)
+	rules, err := im.importGooseRules(root, importSourcePath(root, src.Rules))
 	if err != nil {
 		return err
 	}
@@ -103,7 +103,7 @@ func importFromGoose(root string, src config.Sources, access projectfs.Access) e
 	if err != nil {
 		return err
 	}
-	if _, err := mirrorMainFileWithAccess(root, gooseMainFile, access); err != nil {
+	if _, err := im.mirrorMainFile(root, gooseMainFile); err != nil {
 		return err
 	}
 	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills + pluginSkills, spec.KindHook: hooks, spec.KindReview: reviews, spec.KindMCP: mcps}, "")
@@ -205,15 +205,15 @@ func validateGooseMCPFields(server map[string]any) error {
 // `outputs.goose.rules-file` opt-in set, sync writes the same rule
 // bodies to both files, so reading both would import every rule twice
 // and report a doubled count.
-func importGooseRules(root, dstDir string, access projectfs.Access) (int, error) {
+func (im importer) importGooseRules(root, dstDir string) (int, error) {
 	// With the `outputs.goose.rules-file` opt-in set, sync writes the
 	// rule bodies to `.goosehints` and leaves AGENTS.md a pointer body
 	// with no sentinel, which imports nothing and falls through (#894).
-	rules, err := sliceEntryPointRulesWithAccess(root, gooseMainFile, dstDir, access)
+	rules, err := im.sliceEntryPointRules(root, gooseMainFile, dstDir)
 	if err != nil || rules > 0 {
 		return rules, err
 	}
-	return sliceMainFileByH2WithAccess(root, gooseHintsFile, dstDir, access)
+	return im.sliceMainFileByH2(root, gooseHintsFile, dstDir)
 }
 
 // importGoosePlugins walks `.agents/plugins/` and imports each package's

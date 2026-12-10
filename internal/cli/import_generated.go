@@ -9,17 +9,17 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
-	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-// syncedSharedBodyWithAccess reports whether data, the entry point at path, is one
+// syncedSharedBody reports whether data, the entry point at path, is one
 // sync wrote from the current AGNOSTIC_AI.md and nothing else: it carries
 // the provenance header, holds no inlined rules block, and its body is
 // the view sync renders for that file. Importing it would only slice the
 // shared body into rules and copy it back over its own source. fenced
 // reports whether AGNOSTIC_AI.md holds `::target` fences.
-func syncedSharedBodyWithAccess(root, path, data string, files projectfs.Access) (synced, fenced bool) {
+func (im importer) syncedSharedBody(root, path, data string) (synced, fenced bool) {
+	files := im.files
 	if !header.Has(data) || strings.Contains(data, adapters.RulesStartMarker) {
 		return false, false
 	}
@@ -34,7 +34,7 @@ func syncedSharedBodyWithAccess(root, path, data string, files projectfs.Access)
 	}
 	source := header.Strip(string(raw))
 	body := header.Strip(adapters.StripGeneratedAppendices(data))
-	return matchesRenderedViewWithAccess(root, rel, source, body, files), strings.Contains(source, "::target")
+	return im.matchesRenderedView(root, rel, source, body), strings.Contains(source, "::target")
 }
 
 // syncedRuleHasSource reports whether srcPath, a rule file under a

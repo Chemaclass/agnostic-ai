@@ -92,6 +92,10 @@ type hookGroup struct {
 //
 // Returns nil when no hook spec produces an entry.
 func buildHooksBlock(hooks []spec.Entry, collectors ...*emit.Notes) *emit.OrderedJSON {
+	return buildHooksBlockWithSession(nil, hooks, collectors...)
+}
+
+func buildHooksBlockWithSession(sess *emit.Session, hooks []spec.Entry, collectors ...*emit.Notes) *emit.OrderedJSON {
 	notes := emit.FirstNotes(collectors)
 	var groups emit.HookGroups[string, claudehooks.CommandEntry]
 	var claudeMatchers, droppedMatchers, promptHooks, otherEvents int
@@ -129,7 +133,7 @@ func buildHooksBlock(hooks []spec.Entry, collectors ...*emit.Notes) *emit.Ordere
 		for _, command := range commands {
 			groups.Add(event, matcher, claudehooks.CommandEntry{
 				Type:    "command",
-				Command: emit.RewriteHookPath(command, target, h.Meta),
+				Command: sess.RewriteHookPath(command, target, h.Meta),
 				Args:    args,
 				Timeout: timeoutMs,
 			})

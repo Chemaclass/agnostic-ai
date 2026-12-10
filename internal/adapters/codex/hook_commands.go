@@ -39,12 +39,20 @@ func HookCommands(h spec.Entry) []HookCommand {
 // specCommand is one entry of h's command as Codex runs it, before the
 // target export.
 func specCommand(h spec.Entry, raw string) string {
-	return emit.WrapPortableHook(h, target, emit.ShellHookCommand(raw, target, h.Meta))
+	return specCommandWithSession(nil, h, raw)
+}
+
+func specCommandWithSession(sess *emit.Session, h spec.Entry, raw string) string {
+	return emit.WrapPortableHook(h, target, sess.ShellHookCommand(raw, target, h.Meta))
 }
 
 func specCommandWindows(h spec.Entry) string {
+	return specCommandWindowsWithSession(nil, h)
+}
+
+func specCommandWindowsWithSession(sess *emit.Session, h spec.Entry) string {
 	windows, _ := h.Meta["commandWindows"].(string)
-	return emit.RewriteWindowsHookRoot(emit.RewriteHookDirectories(windows, target), target)
+	return sess.RewriteWindowsHookRoot(emit.RewriteHookDirectories(windows, target), target)
 }
 
 func (Adapter) HooksFile(cfg *config.Config, _, _ string) string {

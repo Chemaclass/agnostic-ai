@@ -110,7 +110,7 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 	path := emit.OutputHooksFile(cfg, target, defaultHooksFile)
 	var planned any
 	var order []string
-	if doc := buildHooks(hooks, sess.Notes()); doc != nil {
+	if doc := buildHooksWithSession(sess, hooks, sess.Notes()); doc != nil {
 		order = doc.order
 		body, err := emit.MarshalJSONCompact(doc)
 		if err != nil {
@@ -143,8 +143,12 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 // command" choice qoder.go's buildHooksBlock already makes for the
 // identical reason.
 func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
+	return buildHooksWithSession(nil, hooks, collectors...)
+}
+
+func buildHooksWithSession(sess *emit.Session, hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
 	return buildHooksWith(emit.FirstNotes(collectors), hooks, func(command string, meta map[string]any) string {
-		return emit.ShellHookCommand(command, target, meta)
+		return sess.ShellHookCommand(command, target, meta)
 	}, nil)
 }
 

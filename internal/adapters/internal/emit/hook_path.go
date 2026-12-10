@@ -19,11 +19,15 @@ var hookSiblingPrefixes = []string{
 
 // RewriteHookPath translates the project root and sibling hook directories.
 func RewriteHookPath(cmd, target string, metadata ...map[string]any) string {
+	return (*Session)(nil).RewriteHookPath(cmd, target, metadata...)
+}
+
+func (s *Session) RewriteHookPath(cmd, target string, metadata ...map[string]any) string {
 	if cmd == "" || target == "" {
 		return cmd
 	}
 	meta := hookRootMeta(target, metadata)
-	return RewriteHookRoot(RewriteHookDirectories(cmd, target, len(StringSlice(meta["args"])) > 0), target, metadata...)
+	return s.RewriteHookRoot(RewriteHookDirectories(cmd, target, len(StringSlice(meta["args"])) > 0), target, metadata...)
 }
 
 func RewriteHookDirectories(cmd, target string, literal ...bool) string {

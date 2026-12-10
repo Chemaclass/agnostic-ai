@@ -94,11 +94,11 @@ var importLocal *localImportGuard
 // layer under root, puts back every shared file the run wrote for a
 // local spec, and prints which local specs it left out.
 func withLocalImportGuard(root string, cfg *config.Config, fn func() error) error {
-	return withLocalImportGuardAccess(root, cfg, projectfs.Access{}, fn)
+	return importer{}.withLocalImportGuard(root, cfg, fn)
 }
 
-func withLocalImportGuardAccess(root string, cfg *config.Config, files projectfs.Access, fn func() error) error {
-	guard, err := newLocalImportGuard(root, cfg, files)
+func (im importer) withLocalImportGuard(root string, cfg *config.Config, fn func() error) error {
+	guard, err := im.newLocalImportGuard(root, cfg)
 	if err != nil {
 		return err
 	}
@@ -120,7 +120,8 @@ func withLocalImportGuardAccess(root string, cfg *config.Config, files projectfs
 
 // newLocalImportGuard loads local and effective built-in specs and shared hooks
 // before import writes any source files.
-func newLocalImportGuard(root string, cfg *config.Config, files projectfs.Access) (*localImportGuard, error) {
+func (im importer) newLocalImportGuard(root string, cfg *config.Config) (*localImportGuard, error) {
+	files := im.files
 	var local spec.Bundle
 	if layer, ok := resolveProjectUserLayer(root); ok {
 		var err error
@@ -134,7 +135,7 @@ func newLocalImportGuard(root string, cfg *config.Config, files projectfs.Access
 	if len(cfg.Builtins) > 0 {
 		mapped := *cfg
 		mapped.Sources = importMappedSources(root, cfg.Sources)
-		layers, err := resolveLayers(root, &mapped)
+		layers, err := resolveLayersWithBuiltins(root, &mapped, im.builtins)
 		if err != nil {
 			return nil, err
 		}

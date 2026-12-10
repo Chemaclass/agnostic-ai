@@ -155,7 +155,7 @@ func (s *Session) MaterializeHookScripts(hooks []spec.Entry, target string, dryR
 		for _, raw := range commands {
 			raw = RewriteNeutralHookPath(raw, ".")
 			sourceTool, _ := SourceToolFromHookCommand(raw)
-			rewritten := RewriteHookPath(raw, target, h.Meta)
+			rewritten := s.RewriteHookPath(raw, target, h.Meta)
 			if err := s.MaterializeHookScript(rewritten, target, sourceTool, dryRun); err != nil {
 				return err
 			}
@@ -363,7 +363,7 @@ func (s *Session) MaterializedHookScriptBodies(cmd, target, sourceTool string, m
 		}
 	}
 	cmd = RewriteNeutralHookPath(cmd, ".", literal)
-	body, found, err := s.MaterializedHookScriptBody(RewriteHookPath(cmd, target, metadata...), target, sourceTool)
+	body, found, err := s.MaterializedHookScriptBody(s.RewriteHookPath(cmd, target, metadata...), target, sourceTool)
 	if err != nil {
 		return nil, err
 	}

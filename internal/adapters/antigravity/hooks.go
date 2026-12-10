@@ -146,7 +146,7 @@ func (d *hooksDoc) MarshalJSON() ([]byte, error) {
 // in your customization directory (e.g., `.agents/` in your workspace)"
 // (antigravity.google/docs/hooks?tab=ide, #629). No-op when no hooks emit.
 func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRun bool) error {
-	doc := buildHooks(hooks, sess.Notes())
+	doc := buildHooksWithSession(sess, hooks, sess.Notes())
 	if doc == nil {
 		return nil
 	}
@@ -172,8 +172,12 @@ func UserHookDefinitions(hooks []spec.Entry, scriptsDir string, collectors ...*e
 // file's top level is keyed by definition name and a definition carries
 // the events it handles rather than the other way round.
 func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
+	return buildHooksWithSession(nil, hooks, collectors...)
+}
+
+func buildHooksWithSession(sess *emit.Session, hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
 	return buildHooksWith(emit.FirstNotes(collectors), hooks, func(command string, meta map[string]any) string {
-		return emit.ShellHookCommand(command, target, meta)
+		return sess.ShellHookCommand(command, target, meta)
 	})
 }
 

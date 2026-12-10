@@ -72,12 +72,12 @@ var factoryCommandList = []struct{ native, portable string }{
 //     becomes hook specs.
 //   - `.factory/settings.json` `model` and command lists become one
 //     settings spec.
-func importFromFactory(root string, src config.Sources, access projectfs.Access) error {
-	im := importer{files: access}
+func (im importer) importFromFactory(root string, src config.Sources) error {
+	access := im.files
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.Hooks, src.MCPs, src.Settings); err != nil {
 		return err
 	}
-	rules, err := sliceEntryPointRulesWithAccess(root, factoryMainFile, importSourcePath(root, src.Rules), access)
+	rules, err := im.sliceEntryPointRules(root, factoryMainFile, importSourcePath(root, src.Rules))
 	if err != nil {
 		return err
 	}
@@ -110,7 +110,7 @@ func importFromFactory(root string, src config.Sources, access projectfs.Access)
 	if err != nil {
 		return err
 	}
-	if _, err := mirrorMainFileWithAccess(root, factoryMainFile, access); err != nil {
+	if _, err := im.mirrorMainFile(root, factoryMainFile); err != nil {
 		return err
 	}
 	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindCommand: commands, spec.KindMCP: mcps, spec.KindHook: hooks, spec.KindSettings: settings, spec.KindReview: reviews}, "")

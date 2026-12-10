@@ -18,7 +18,11 @@ func (Adapter) NativeHookHandlerKeys() []string { return nativeHookHandlerKeys }
 
 // Claude's non-command handlers share filters and timeout fields, but
 // never inherit command-only options such as args, shell, or async.
-func hookHandlers(h spec.Entry, collectors ...*emit.Notes) []claudehooks.CommandEntry {
+func hookHandlers(h spec.Entry) []claudehooks.CommandEntry {
+	return hookHandlersWithSession(nil, h)
+}
+
+func hookHandlersWithSession(sess *emit.Session, h spec.Entry, collectors ...*emit.Notes) []claudehooks.CommandEntry {
 	notes := emit.FirstNotes(collectors)
 	meta := h.Meta
 	kind, _ := meta["type"].(string)
@@ -38,10 +42,10 @@ func hookHandlers(h spec.Entry, collectors ...*emit.Notes) []claudehooks.Command
 		var handlers []claudehooks.CommandEntry
 		for _, command := range emit.HookCommands(meta["command"]) {
 			handler := base
-			handler.Command = emit.RewriteHookPath(command, target, meta)
+			handler.Command = sess.RewriteHookPath(command, target, meta)
 			// The wrapper runs a command line, so args fold in.
 			if h.WrapsCommand(target) {
-				handler.Command, handler.Args = emit.WrapPortableHook(h, target, emit.ShellHookCommand(command, target, meta)), nil
+				handler.Command, handler.Args = emit.WrapPortableHook(h, target, sess.ShellHookCommand(command, target, meta)), nil
 			}
 			handlers = append(handlers, handler)
 		}

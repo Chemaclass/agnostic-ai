@@ -21,7 +21,15 @@ func ExcludeFromGit(pattern string) error {
 }
 
 func ExcludeFromGitWithWriter(pattern string, writer atomicfile.Writer) error {
-	path, ok := GitExcludePath()
+	return (*Session)(nil).excludeFromGit(pattern, writer)
+}
+
+func (s *Session) ExcludeFromGit(pattern string) error {
+	return s.excludeFromGit(pattern, s.ProjectFileAccess().Writer)
+}
+
+func (s *Session) excludeFromGit(pattern string, writer atomicfile.Writer) error {
+	path, ok := s.gitExcludePath()
 	if !ok {
 		return nil
 	}
@@ -62,8 +70,12 @@ func WithGitExclusion(data []byte, pattern string) ([]byte, bool) {
 // checkout holding the working directory, so a linked worktree shares
 // its main checkout's list.
 func GitExcludePath() (string, bool) {
+	return (*Session)(nil).gitExcludePath()
+}
+
+func (s *Session) gitExcludePath() (string, bool) {
 	// A preview copy has no .git; the project's checkout holds the file.
-	dir, err := ProjectAbs(".")
+	dir, err := s.ProjectAbs(".")
 	if err != nil {
 		return "", false
 	}

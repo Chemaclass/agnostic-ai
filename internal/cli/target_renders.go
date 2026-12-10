@@ -18,10 +18,11 @@ import (
 // the target and the config's target list. A config that differs from
 // the run's in anything but its targets renders on its own, uncached.
 type targetRenders struct {
-	base    config.Config
-	b       spec.Bundle
-	sess    *adapters.Session
-	renders map[string]targetRender
+	builtins *builtinLayerResolver
+	base     config.Config
+	b        spec.Bundle
+	sess     *adapters.Session
+	renders  map[string]targetRender
 }
 
 // targetRender is one target's captured files and removals, or the error

@@ -27,10 +27,10 @@ import (
 // when its `<path>.bak` is free. --keep-edits keeps only a file the ledger
 // or Git knows, so only those are exempt.
 func keepHandWrittenInstructions(cfg *config.Config, b spec.Bundle, targets, ledgered []string, backup, keepEdits bool) error {
-	return keepHandWrittenInstructionsWithAccess(cfg, b, targets, ledgered, backup, keepEdits, projectfs.Access{})
+	return keepHandWrittenInstructionsWithAccess(cfg, b, targets, ledgered, backup, keepEdits, projectfs.Access{}, nil)
 }
 
-func keepHandWrittenInstructionsWithAccess(cfg *config.Config, b spec.Bundle, targets, ledgered []string, backup, keepEdits bool, files projectfs.Access) error {
+func keepHandWrittenInstructionsWithAccess(cfg *config.Config, b spec.Bundle, targets, ledgered []string, backup, keepEdits bool, files projectfs.Access, builtins *builtinLayerResolver) error {
 	var sess *adapters.Session
 	if files.Git != nil {
 		sess = newProjectSessionWithAccess(files)
@@ -50,6 +50,7 @@ func keepHandWrittenInstructionsWithAccess(cfg *config.Config, b spec.Bundle, ta
 		return err
 	}
 	var stop handWrittenStop
+	im := importer{files: files, builtins: builtins}
 	for _, f := range entries {
 		if cfg.IsUnmanaged(f.Path) || slices.Contains(ledgered, filepath.ToSlash(f.Path)) {
 			continue
@@ -60,7 +61,7 @@ func keepHandWrittenInstructionsWithAccess(cfg *config.Config, b spec.Bundle, ta
 				continue
 			}
 		}
-		uncaptured, err := handWrittenUncapturedWithAccess(f.Path, held, files)
+		uncaptured, err := im.handWrittenUncaptured(f.Path, held)
 		if err != nil {
 			return nothingWritten{err}
 		}
@@ -172,10 +173,10 @@ func importSourceFor(f entryPointFile) string {
 // without the generated header, whose sections captured, the
 // AGNOSTIC_AI.md body, does not hold. A missing file holds none.
 func handWrittenUncaptured(path, captured string) (bool, error) {
-	return handWrittenUncapturedWithAccess(path, captured, projectfs.Access{})
+	return importer{}.handWrittenUncaptured(path, captured)
 }
 
-func handWrittenUncapturedWithAccess(path, captured string, files projectfs.Access) (bool, error) {
+func (im importer) handWrittenUncaptured(path, captured string) (bool, error) {
 	data, err := readBounded(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
@@ -189,7 +190,7 @@ func handWrittenUncapturedWithAccess(path, captured string, files projectfs.Acce
 	if strings.TrimSpace(string(data)) == "" || header.Has(string(data)) {
 		return false, nil
 	}
-	body := uncapturedEntryBodyWithAccess(".", path, captured, string(data), files)
+	body := im.uncapturedEntryBody(".", path, captured, string(data))
 	// A CLAUDE.md that pulls AGENTS.md in with @AGENTS.md adds only
 	// what follows that line.
 	if rest, ok := adapters.SplitAgentsCompanion(body); ok {

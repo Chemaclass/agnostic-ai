@@ -271,7 +271,7 @@ func emitSettings(sess *emit.Session, b spec.Bundle, cfg *config.Config, hooks [
 	if servers := buildMCPServers(b.MCPs); len(servers) > 0 {
 		keys["mcpServers"] = servers
 	}
-	if block := buildHooks(hooks); len(block) > 0 {
+	if block := buildHooks(sess, hooks); len(block) > 0 {
 		keys["hooks"] = block
 	}
 	if model := sess.Notes().SettingsModel(b.Settings, target); model != "" {

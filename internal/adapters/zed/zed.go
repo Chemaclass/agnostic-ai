@@ -185,7 +185,7 @@ func emitTasks(sess *emit.Session, hooks []spec.Entry, path string, dryRun bool)
 	for _, h := range hooks {
 		cmd, _ := h.Meta["command"].(string)
 		args := emit.HookArgs(target, h.Meta)
-		cmd = emit.RewriteNeutralHookPath(emit.RewriteHookRoot(cmd, target, h.Meta), emit.HookScriptsDir(target), len(args) > 0)
+		cmd = emit.RewriteNeutralHookPath(sess.RewriteHookRoot(cmd, target, h.Meta), emit.HookScriptsDir(target), len(args) > 0)
 		if cmd == "" {
 			continue
 		}

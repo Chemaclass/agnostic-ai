@@ -14,7 +14,6 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/qwen"
 	"github.com/chemaclass/agnostic-ai/internal/config"
-	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -23,16 +22,15 @@ const qwenSettingsFile = ".qwen/settings.json"
 const qwenRulesDir = ".qwen/rules"
 
 func importFromQwen(root string, src config.Sources) error {
-	return importFromQwenWithAccess(root, src, projectfs.Access{})
+	return importer{}.importFromQwen(root, src)
 }
 
-func importFromQwenWithAccess(root string, src config.Sources, files projectfs.Access) error {
-	im := importer{files: files}
+func (im importer) importFromQwen(root string, src config.Sources) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.MCPs, src.Hooks, src.Settings); err != nil {
 		return err
 	}
 	seen := map[string]importedRuleContent{}
-	rules, err := importHierarchicalInstructionRulesSeenWithAccess(root, importSourcePath(root, src.Rules), src, qwenMainFile, seen, files)
+	rules, err := im.importHierarchicalInstructionRulesSeen(root, importSourcePath(root, src.Rules), src, qwenMainFile, seen)
 	if err != nil {
 		return err
 	}
@@ -95,7 +93,7 @@ func importFromQwenWithAccess(root string, src config.Sources, files projectfs.A
 	if err != nil {
 		return err
 	}
-	if _, err := mirrorMainFileWithAccess(root, qwenMainFile, files); err != nil {
+	if _, err := im.mirrorMainFile(root, qwenMainFile); err != nil {
 		return err
 	}
 	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindCommand: commands, spec.KindMCP: mcps, spec.KindHook: hooks, spec.KindSettings: settings, spec.KindIgnore: ignores}, "")

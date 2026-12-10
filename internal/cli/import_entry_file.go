@@ -79,15 +79,16 @@ func dirInsideWithAccess(root, path string, files projectfs.Access) bool {
 // alone reads as fs.ErrNotExist too: it holds nothing the sources lack.
 // For a fenced source, mirrorMainFile keeps it and reports it unchanged.
 func readEntryFile(root, path string) ([]byte, error) {
-	return readEntryFileWithAccess(root, path, projectfs.Access{})
+	return importer{}.readEntryFile(root, path)
 }
 
-func readEntryFileWithAccess(root, path string, files projectfs.Access) ([]byte, error) {
+func (im importer) readEntryFile(root, path string) ([]byte, error) {
+	files := im.files
 	data, err := readProjectEntryFileWithAccess(root, path, files)
 	if err != nil {
 		return nil, err
 	}
-	if synced, fenced := syncedSharedBodyWithAccess(root, path, string(data), files); synced && !fenced {
+	if synced, fenced := im.syncedSharedBody(root, path, string(data)); synced && !fenced {
 		return nil, fs.ErrNotExist
 	}
 	return data, nil

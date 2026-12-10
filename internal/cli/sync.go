@@ -118,6 +118,7 @@ func newSyncCmd() *cobra.Command {
 // removals adds the files an empty targets list removes. keepEdits leaves
 // edited merged files out of the leftovers, as the sync would.
 type previewOptions struct {
+	builtins          *builtinLayerResolver
 	files             projectfs.Access
 	output            runOutput
 	tree              *againstTree
@@ -137,7 +138,7 @@ func previewDrift(cfg *config.Config, bundle spec.Bundle, targets []string, back
 		if len(readers) == 0 {
 			readers = cfg.Targets
 		}
-		if err := keepHandWrittenInstructionsWithAccess(cfg, bundle, readers, ledger.state.Outputs, backup, false, opts.files); err != nil {
+		if err := keepHandWrittenInstructionsWithAccess(cfg, bundle, readers, ledger.state.Outputs, backup, false, opts.files, opts.builtins); err != nil {
 			return nil, syncDrops{}, nil, withoutNothingWritten(err)
 		}
 	}

@@ -23,6 +23,7 @@ type Access struct {
 	Git     *gitquery.Query
 	Writer  atomicfile.Writer
 	preview *previewMapping
+	render  renderPaths
 }
 
 // lstat is os.Lstat, swapped in tests to report a Windows junction.

@@ -90,12 +90,6 @@ func NewNotes(w io.Writer) *Notes { return emit.NewNotes(w) }
 
 func DefaultNotes() *Notes { return emit.DefaultNotes() }
 
-// RenderInProject mirrors emit.RenderInProject: renders in the preview
-// copy shadow name absolute paths by their place in project.
-func RenderInProject(shadow, project string) (restore func()) {
-	return emit.RenderInProject(shadow, project)
-}
-
 // SideWrites mirrors emit.SideWrites: the writes a real sync makes that
 // capture skips, such as a legacy file moved to a backup.
 type SideWrites = emit.SideWrites
