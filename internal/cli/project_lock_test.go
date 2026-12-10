@@ -12,7 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/filelock"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -488,5 +490,45 @@ func TestOpenNewProjectLock_HoldsTheFileThePathNames(t *testing.T) {
 	}
 	if named, err := os.Stat(path); err != nil || !os.SameFile(opened, named) {
 		t.Fatalf("the held lock is not the file at %s: %v", path, err)
+	}
+}
+
+func TestProjectLock_ScopedUndoKeepsTheOtherProjectsLock(t *testing.T) {
+	if !filelock.NativeSupported {
+		t.Skip("requires native file locking")
+	}
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows keeps the lock and runtime ignores on undo")
+	}
+	firstRoot, secondRoot := t.TempDir(), t.TempDir()
+	firstFiles := projectfs.Access{Writer: atomicfile.NewWriter(firstRoot)}
+	secondFiles := projectfs.Access{Writer: atomicfile.NewWriter(secondRoot)}
+	firstIgnore := filepath.Join(firstRoot, ".gitignore")
+	writeFile(t, firstIgnore, "private/\n")
+	first, undo, err := acquireUndoableLedgerLockWithAccess(firstRoot, "import", firstFiles)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = first.Close() }()
+	second, err := acquireProjectLockWithAccess(secondRoot, "init", secondFiles)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = second.Close() }()
+
+	if err := undo(); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(firstIgnore); err != nil || string(data) != "private/\n" {
+		t.Errorf("first project's restored ignore file = %q, %v", data, err)
+	}
+	if _, err := os.Stat(filepath.Join(firstRoot, defaultBaseDir, projectLockName)); !os.IsNotExist(err) {
+		t.Errorf("first project's lock after undo = %v, want it removed", err)
+	}
+	if _, err := os.Stat(second.Name()); err != nil {
+		t.Errorf("second project's lock path after undo: %v", err)
+	}
+	if holder := projectLockHolder(second); !strings.HasPrefix(holder, "init (pid ") {
+		t.Errorf("second project's lock holder = %q, want init", holder)
 	}
 }

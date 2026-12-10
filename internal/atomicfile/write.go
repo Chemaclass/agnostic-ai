@@ -18,11 +18,15 @@ const maxLinkHops = 40
 // file it resolves to. The file keeps its mode, or gets defaultMode when new.
 // A file without owner write permission is not replaced.
 func Write(path string, data []byte, defaultMode fs.FileMode) error {
+	return (Writer{}).Write(path, data, defaultMode)
+}
+
+func (w Writer) Write(path string, data []byte, defaultMode fs.FileMode) error {
 	target, mode, exists, err := resolve(path, defaultMode)
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
-	if err := CheckGuarded(target, false); err != nil {
+	if err := w.CheckGuarded(target, false); err != nil {
 		return err
 	}
 	if err := replace(target, data, mode, exists); err != nil {
@@ -34,11 +38,15 @@ func Write(path string, data []byte, defaultMode fs.FileMode) error {
 // WriteMode is Write, but the file gets exactly mode, whatever its
 // earlier mode and the umask.
 func WriteMode(path string, data []byte, mode fs.FileMode) error {
+	return (Writer{}).WriteMode(path, data, mode)
+}
+
+func (w Writer) WriteMode(path string, data []byte, mode fs.FileMode) error {
 	target, _, _, err := resolve(path, mode)
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
-	if err := CheckGuarded(target, false); err != nil {
+	if err := w.CheckGuarded(target, false); err != nil {
 		return err
 	}
 	if err := replace(target, data, mode, true); err != nil {
@@ -53,22 +61,34 @@ func WriteMode(path string, data []byte, mode fs.FileMode) error {
 // where a flush per file costs milliseconds each; Flush then saves them
 // together.
 func WriteUnflushed(path string, data []byte, defaultMode fs.FileMode) error {
-	return WritePreparedUnflushed(path, data, defaultMode, false, nil)
+	return (Writer{}).WriteUnflushed(path, data, defaultMode)
+}
+
+func (w Writer) WriteUnflushed(path string, data []byte, defaultMode fs.FileMode) error {
+	return w.WritePreparedUnflushed(path, data, defaultMode, false, nil)
 }
 
 // WriteModeUnflushed is WriteMode without the flush WriteUnflushed skips.
 func WriteModeUnflushed(path string, data []byte, mode fs.FileMode) error {
-	return WritePreparedUnflushed(path, data, mode, true, nil)
+	return (Writer{}).WriteModeUnflushed(path, data, mode)
+}
+
+func (w Writer) WriteModeUnflushed(path string, data []byte, mode fs.FileMode) error {
+	return w.WritePreparedUnflushed(path, data, mode, true, nil)
 }
 
 // WritePreparedUnflushed lets prepare set metadata on the open replacement
 // after its bytes are written, before the final mode and rename.
 func WritePreparedUnflushed(path string, data []byte, mode fs.FileMode, exact bool, prepare func(*os.File) error) error {
+	return (Writer{}).WritePreparedUnflushed(path, data, mode, exact, prepare)
+}
+
+func (w Writer) WritePreparedUnflushed(path string, data []byte, mode fs.FileMode, exact bool, prepare func(*os.File) error) error {
 	target, replacementMode, exists, err := resolve(path, mode)
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
-	if err := CheckGuarded(target, false); err != nil {
+	if err := w.CheckGuarded(target, false); err != nil {
 		return err
 	}
 	if exact {
@@ -83,7 +103,11 @@ func WritePreparedUnflushed(path string, data []byte, mode fs.FileMode, exact bo
 // Replace writes data over path with exactly mode, whatever the umask. It
 // does not follow a symlink at path: the link itself is replaced.
 func Replace(path string, data []byte, mode fs.FileMode) error {
-	if err := CheckGuarded(path, false); err != nil {
+	return (Writer{}).Replace(path, data, mode)
+}
+
+func (w Writer) Replace(path string, data []byte, mode fs.FileMode) error {
+	if err := w.CheckGuarded(path, false); err != nil {
 		return err
 	}
 	if err := replace(path, data, mode, true); err != nil {
@@ -96,7 +120,11 @@ func Replace(path string, data []byte, mode fs.FileMode) error {
 // appears only once its bytes are on disk. It fails with fs.ErrExist when
 // path exists, even if another process creates it during the call.
 func Create(path string, data []byte, mode fs.FileMode) error {
-	if err := CheckGuarded(path, false); err != nil {
+	return (Writer{}).Create(path, data, mode)
+}
+
+func (w Writer) Create(path string, data []byte, mode fs.FileMode) error {
+	if err := w.CheckGuarded(path, false); err != nil {
 		return err
 	}
 	tmp, err := writeTemp(path, data, mode, true, true, nil)

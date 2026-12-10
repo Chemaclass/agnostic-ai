@@ -25,22 +25,23 @@ func importFromAmp(root string, src config.Sources) error {
 }
 
 func importFromAmpWithAccess(root string, src config.Sources, files projectfs.Access) error {
-	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.MCPs); err != nil {
+	im := importer{files: files}
+	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.MCPs); err != nil {
 		return err
 	}
 	rules, err := sliceMirroredMainFileWithAccess(root, ampMainFile, importSourcePath(root, src.Rules), files)
 	if err != nil {
 		return err
 	}
-	agents, err := importAmpCommands(root, importSourcePath(root, src.Agents))
+	agents, err := im.importAmpCommands(root, importSourcePath(root, src.Agents))
 	if err != nil {
 		return err
 	}
-	skills, err := importSkillFolders(root, filepath.Join(root, ampSkillsDir), importSourcePath(root, src.Skills))
+	skills, err := im.importSkillFolders(root, filepath.Join(root, ampSkillsDir), importSourcePath(root, src.Skills))
 	if err != nil {
 		return err
 	}
-	mcps, err := importAmpMCP(root, importSourcePath(root, src.MCPs))
+	mcps, err := im.importAmpMCP(root, importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}
@@ -59,12 +60,12 @@ func importFromAmpWithAccess(root string, src config.Sources, files projectfs.Ac
 // migrated still has those files on disk, and lifting them into the
 // specs is how they reach every other target. On a migrated project the
 // directory is absent and this is a no-op.
-func importAmpCommands(root, dstDir string) (int, error) {
-	return copyMarkdownDir(filepath.Join(root, ampCommandsDir), dstDir)
+func (im importer) importAmpCommands(root, dstDir string) (int, error) {
+	return im.copyMarkdownDir(filepath.Join(root, ampCommandsDir), dstDir)
 }
 
 // importAmpMCP reads `.amp/settings.json` and writes one yaml per
 // `amp.mcpServers.<name>` entry into <dstDir>/<name>.yaml.
-func importAmpMCP(root, dstDir string) (int, error) {
-	return importJSONMCPMap("amp", filepath.Join(root, ampSettingsFile), ampSettingsKey, dstDir)
+func (im importer) importAmpMCP(root, dstDir string) (int, error) {
+	return im.importJSONMCPMap("amp", filepath.Join(root, ampSettingsFile), ampSettingsKey, dstDir)
 }

@@ -87,7 +87,8 @@ func AgentsCompanionDirs(cfg *config.Config, rules []spec.Entry) []string {
 // is kept as `<path>.bak` so revert can restore it.
 func (s *Session) RemoveAgentsCompanion(dir, covered string, dryRun bool) error {
 	path := filepath.Join(dir, AgentsCompanionFile)
-	data, err := readFile(path)
+	files := s.ProjectFileAccess()
+	data, err := readFile(path, files)
 	if IsAbsent(err) {
 		return nil
 	}
@@ -100,7 +101,7 @@ func (s *Session) RemoveAgentsCompanion(dir, covered string, dryRun bool) error 
 	sibling := filepath.Join(dir, "AGENTS.md")
 	// A parallel target can still be writing the sibling's provenance header.
 	defer lockPath(sibling)()
-	agents, err := readFile(sibling)
+	agents, err := readFile(sibling, files)
 	if IsAbsent(err) {
 		return nil
 	}

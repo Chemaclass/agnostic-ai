@@ -61,7 +61,7 @@ func TestReadFile_ReadsALinkToTheNullDeviceAsEmpty(t *testing.T) {
 	if err := os.Symlink(os.DevNull, link); err != nil {
 		t.Skip(err)
 	}
-	if data, err := readFile(link); err != nil || len(data) != 0 {
+	if data, err := readFile(link, projectfs.Access{}); err != nil || len(data) != 0 {
 		t.Fatalf("want an empty read, got %d bytes, %v", len(data), err)
 	}
 }

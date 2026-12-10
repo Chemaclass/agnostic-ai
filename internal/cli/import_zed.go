@@ -25,22 +25,23 @@ func importFromZed(root string, src config.Sources) error {
 }
 
 func importFromZedWithAccess(root string, src config.Sources, files projectfs.Access) error {
-	if err := mkdirAllSources(root, src.Rules, src.Skills, src.Hooks, src.MCPs); err != nil {
+	im := importer{files: files}
+	if err := im.mkdirAllSources(root, src.Rules, src.Skills, src.Hooks, src.MCPs); err != nil {
 		return err
 	}
 	rules, err := sliceMirroredMainFileWithAccess(root, zedMainFile, importSourcePath(root, src.Rules), files)
 	if err != nil {
 		return err
 	}
-	skills, err := importSkillFolders(root, filepath.Join(root, ".agents", "skills"), importSourcePath(root, src.Skills))
+	skills, err := im.importSkillFolders(root, filepath.Join(root, ".agents", "skills"), importSourcePath(root, src.Skills))
 	if err != nil {
 		return err
 	}
-	hooks, err := importZedTasks(root, importSourcePath(root, src.Hooks))
+	hooks, err := im.importZedTasks(root, importSourcePath(root, src.Hooks))
 	if err != nil {
 		return err
 	}
-	mcps, err := importZedContextServers(root, importSourcePath(root, src.MCPs))
+	mcps, err := im.importZedContextServers(root, importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}
@@ -63,9 +64,9 @@ var zedTaskTopLevel = map[string]bool{"label": true, "command": true, "args": tr
 // task entry. `create_worktree` becomes the portable WorktreeCreate event;
 // tasks without it import as OnDemand. The full shell command becomes the
 // hook command, while other native task fields stay under x-zed.
-func importZedTasks(root, dstDir string) (int, error) {
+func (im importer) importZedTasks(root, dstDir string) (int, error) {
 	src := filepath.Join(root, zedTasksFile)
-	tasks, found, err := readNativeJSON[[]map[string]any](src, true)
+	tasks, found, err := readNativeJSONWithImporter[[]map[string]any](im, src, true)
 	if err != nil || !found {
 		return 0, err
 	}
@@ -122,7 +123,7 @@ func importZedTasks(root, dstDir string) (int, error) {
 		if len(xzed) > 0 {
 			doc["x-zed"] = xzed
 		}
-		if err := writeHookSpecFile(dstDir, name, doc); err != nil {
+		if err := im.writeHookSpecFile(dstDir, name, doc); err != nil {
 			return count, err
 		}
 		count++
@@ -156,8 +157,12 @@ func splitZedTaskLabel(label string, index int) (name, description string) {
 // stdio server, and remote servers were skipped outright for having no
 // `command` key at all (#546).
 func importZedContextServers(root, dstDir string) (int, error) {
+	return importer{}.importZedContextServers(root, dstDir)
+}
+
+func (im importer) importZedContextServers(root, dstDir string) (int, error) {
 	src := filepath.Join(root, zedSettings)
-	doc, found, err := readNativeJSON[map[string]any](src, true)
+	doc, found, err := readNativeJSONWithImporter[map[string]any](im, src, true)
 	if err != nil || !found {
 		return 0, err
 	}
@@ -171,7 +176,7 @@ func importZedContextServers(root, dstDir string) (int, error) {
 	if len(flat) == 0 {
 		return 0, nil
 	}
-	return writeMCPYAMLs("zed", flat, dstDir)
+	return im.writeMCPYAMLs("zed", flat, dstDir)
 }
 
 func zedMCPDocs(servers map[string]any) map[string]any {

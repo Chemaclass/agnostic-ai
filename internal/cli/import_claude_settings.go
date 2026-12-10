@@ -62,9 +62,10 @@ func importClaudeSettingsOverlay(root, settingsDir string) (claudeSettingsImport
 }
 
 func importClaudeSettingsOverlayWithAccess(root, settingsDir string, files projectfs.Access) (claudeSettingsImport, error) {
+	im := importer{files: files}
 	var out claudeSettingsImport
 	src := filepath.Join(root, claudeDir, "settings.json")
-	data, found, err := readNativeJSONBytes(src, false)
+	data, found, err := im.readNativeJSONBytes(src, false)
 	if err != nil || !found {
 		return out, err
 	}
@@ -72,11 +73,11 @@ func importClaudeSettingsOverlayWithAccess(root, settingsDir string, files proje
 	if err := json.Unmarshal(data, doc); err != nil {
 		return out, fmt.Errorf("parse %s: %w", src, err)
 	}
-	removedPolicy, err := excludeGeneratedClaudeRejections(root, doc)
+	removedPolicy, err := im.excludeGeneratedClaudeRejections(root, doc)
 	if err != nil {
 		return out, err
 	}
-	if out.effortMoved, err = moveClaudeEffortLevel(doc, settingsDir); err != nil {
+	if out.effortMoved, err = im.moveClaudeEffortLevel(doc, settingsDir); err != nil {
 		return out, err
 	}
 	if out.permissionsMoved, err = moveClaudePermissions(root, doc, settingsDir, files); err != nil {
@@ -89,7 +90,7 @@ func importClaudeSettingsOverlayWithAccess(root, settingsDir string, files proje
 		return out, err
 	}
 	if rawHooks, ok := doc.Get("hooks"); ok {
-		if err := captureClaudeHookOrder(root, doc.Keys(), rawHooks); err != nil {
+		if err := im.captureClaudeHookOrder(root, doc.Keys(), rawHooks); err != nil {
 			return out, err
 		}
 		doc.Delete("hooks")
@@ -103,10 +104,10 @@ func importClaudeSettingsOverlayWithAccess(root, settingsDir string, files proje
 		return out, fmt.Errorf("marshal overlay: %w", err)
 	}
 	dst := claudeOverlayPath(root)
-	if err := importMkdirAll(filepath.Dir(dst), 0o755); err != nil {
+	if err := im.importMkdirAll(filepath.Dir(dst)); err != nil {
 		return out, fmt.Errorf("mkdir %s: %w", filepath.Dir(dst), err)
 	}
-	if err := importWriteFile(dst, append(raw, '\n'), 0o644); err != nil {
+	if err := im.importWriteFile(dst, append(raw, '\n'), 0o644); err != nil {
 		return out, fmt.Errorf("write %s: %w", dst, err)
 	}
 	out.seeded = true
@@ -124,6 +125,7 @@ var claudePermissionLists = []string{"allow", "ask", "deny"}
 // Claude is dropped instead: sync wrote it into settings.json, and a
 // portable copy would widen a rule pinned to Claude to every target.
 func moveClaudePermissions(root string, doc *adapters.OrderedJSON, settingsDir string, files projectfs.Access) (bool, error) {
+	im := importer{files: files}
 	raw, ok := doc.Get("permissions")
 	if !ok {
 		return false, nil
@@ -158,7 +160,7 @@ func moveClaudePermissions(root string, doc *adapters.OrderedJSON, settingsDir s
 		}
 		perms.Delete(list)
 	}
-	n, err := writePermissionsSpec(settingsDir, claudePermissionsSpec, lists)
+	n, err := im.writePermissionsSpec(settingsDir, claudePermissionsSpec, lists)
 	if err != nil {
 		return false, err
 	}
@@ -175,6 +177,7 @@ func moveClaudePermissions(root string, doc *adapters.OrderedJSON, settingsDir s
 // import owns: other settings specs that reach Claude, portable, protected paths, or under x-claude, and
 // outputs.claude.settings.permissions.
 func claudeOwnedPermissionRules(root, settingsDir string, files projectfs.Access) (map[string]map[string]bool, error) {
+	im := importer{files: files}
 	owned := map[string]map[string]bool{}
 	add := func(list string, rules []string) {
 		for _, rule := range rules {
@@ -184,7 +187,7 @@ func claudeOwnedPermissionRules(root, settingsDir string, files projectfs.Access
 			owned[list][rule] = true
 		}
 	}
-	others, err := otherSettingsSpecs(settingsDir, filepath.Join(settingsDir, claudePermissionsSpec+".yaml"))
+	others, err := im.otherSettingsSpecs(settingsDir, filepath.Join(settingsDir, claudePermissionsSpec+".yaml"))
 	if err != nil {
 		return nil, err
 	}
@@ -212,7 +215,7 @@ func claudeOwnedPermissionRules(root, settingsDir string, files projectfs.Access
 	}
 	for _, name := range adapters.ClaudeOwnedPermissionsFiles {
 		path := filepath.Join(root, claudeDir, name)
-		lists, found, err := readNativeJSON[map[string][]string](path, false)
+		lists, found, err := readNativeJSONWithImporter[map[string][]string](im, path, false)
 		if err != nil {
 			return nil, err
 		}
@@ -235,7 +238,7 @@ func claudeOwnedPermissionRules(root, settingsDir string, files projectfs.Access
 
 // moveClaudeEffortLevel moves effortLevel out of doc into a settings
 // spec whenever a settings spec decides what sync writes for it.
-func moveClaudeEffortLevel(doc *adapters.OrderedJSON, settingsDir string) (bool, error) {
+func (im importer) moveClaudeEffortLevel(doc *adapters.OrderedJSON, settingsDir string) (bool, error) {
 	raw, ok := doc.Get("effortLevel")
 	if !ok {
 		return false, nil
@@ -244,11 +247,11 @@ func moveClaudeEffortLevel(doc *adapters.OrderedJSON, settingsDir string) (bool,
 	if err := json.Unmarshal(raw, &value); err != nil {
 		return false, nil
 	}
-	plan, level, err := planSettingsEffort("claude", value, settingsDir, claudeSettingsSpec)
+	plan, level, err := im.planSettingsEffort("claude", value, settingsDir, claudeSettingsSpec)
 	if err != nil || plan == effortStays {
 		return false, err
 	}
-	if err := writeSettingsSpec(settingsDir, claudeSettingsSpec, settingsEffortSpec(plan, "claude", "effortLevel", level)); err != nil {
+	if err := im.writeSettingsSpec(settingsDir, claudeSettingsSpec, settingsEffortSpec(plan, "claude", "effortLevel", level)); err != nil {
 		return false, err
 	}
 	doc.Delete("effortLevel")
@@ -257,9 +260,9 @@ func moveClaudeEffortLevel(doc *adapters.OrderedJSON, settingsDir string) (bool,
 
 // Generated rejections are reconstructed from MCP specs. Capturing them as
 // manual overlay policy would resurrect them after a server is re-enabled.
-func excludeGeneratedClaudeRejections(root string, doc *adapters.OrderedJSON) (bool, error) {
+func (im importer) excludeGeneratedClaudeRejections(root string, doc *adapters.OrderedJSON) (bool, error) {
 	path := filepath.Join(root, claudeDir, ".agnostic-ai-mcp-disabled.json")
-	owned, found, err := readNativeJSON[[]string](path, false)
+	owned, found, err := readNativeJSONWithImporter[[]string](im, path, false)
 	if err != nil || !found {
 		return false, err
 	}
@@ -388,7 +391,7 @@ func claudeOverlayRelPath() string {
 // adapter reads that file on emit, so `hooks` keeps its place and a
 // user authored as `PostToolUse` first stays that way across a
 // round-trip.
-func captureClaudeHookOrder(root string, keys []string, rawHooks json.RawMessage) error {
+func (im importer) captureClaudeHookOrder(root string, keys []string, rawHooks json.RawMessage) error {
 	if len(rawHooks) == 0 {
 		return nil
 	}
@@ -421,14 +424,14 @@ func captureClaudeHookOrder(root string, keys []string, rawHooks json.RawMessage
 		return nil
 	}
 	dst := filepath.Join(root, claudeOverlayDir, claudeHookOrderFile)
-	if err := importMkdirAll(filepath.Dir(dst), 0o755); err != nil {
+	if err := im.importMkdirAll(filepath.Dir(dst)); err != nil {
 		return fmt.Errorf("mkdir %s: %w", filepath.Dir(dst), err)
 	}
 	body, err := json.MarshalIndent(claudehooks.OrderOf(keys, events), "", "  ")
 	if err != nil {
 		return fmt.Errorf("marshal hook order: %w", err)
 	}
-	if err := importWriteFile(dst, append(body, '\n'), 0o644); err != nil {
+	if err := im.importWriteFile(dst, append(body, '\n'), 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", dst, err)
 	}
 	return nil

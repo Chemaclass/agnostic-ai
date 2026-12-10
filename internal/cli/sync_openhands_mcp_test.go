@@ -19,7 +19,7 @@ func TestSync_OpenhandsMCPWritesNoConfigTOML(t *testing.T) {
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "mcps", "fs.yaml"), "name: fs\ncommand: npx\n")
 	writeFile(t, filepath.Join(dir, "config.toml"),
 		header.With("[mcp]\n\n[[mcp.stdio_servers]]\nname = \"fs\"\ncommand = \"npx\"\n", header.FormatTOML))
-	if err := writeStateFile(dir, 1, "", "", syncLedger{outputs: []string{"config.toml"}}); err != nil {
+	if err := writeStateFile(dir, 1, syncLedger{outputs: []string{"config.toml"}}); err != nil {
 		t.Fatal(err)
 	}
 	silence(t)

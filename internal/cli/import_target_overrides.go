@@ -32,7 +32,11 @@ import (
 // as the spec has them. A file whose spec scopes none of its keys comes
 // back unchanged.
 func importScopedTargetKeys(data []byte, dst, target string, keep ...string) ([]byte, error) {
-	return importScopedTargetKeysKeeping(data, dst, target, keep, nil, false)
+	return importer{}.importScopedTargetKeys(data, dst, target, keep...)
+}
+
+func (im importer) importScopedTargetKeys(data []byte, dst, target string, keep ...string) ([]byte, error) {
+	return im.importScopedTargetKeysKeeping(data, dst, target, keep, nil, false)
 }
 
 // importScopedTargetKeysKeeping is importScopedTargetKeys where a scoped
@@ -41,10 +45,14 @@ func importScopedTargetKeys(data []byte, dst, target string, keep ...string) ([]
 // overwrite, the write replaces the spec instead of merging into it, so
 // such a key has to be written back into the block.
 func importScopedTargetKeysKeeping(data []byte, dst, target string, keep []string, unwritten func(string) bool, overwrite bool) ([]byte, error) {
+	return importer{}.importScopedTargetKeysKeeping(data, dst, target, keep, unwritten, overwrite)
+}
+
+func (im importer) importScopedTargetKeysKeeping(data []byte, dst, target string, keep []string, unwritten func(string) bool, overwrite bool) ([]byte, error) {
 	if unwritten == nil {
 		unwritten = func(string) bool { return false }
 	}
-	existing, err := readRegular(dst)
+	existing, err := im.readRegular(dst)
 	if errors.Is(err, fs.ErrNotExist) {
 		return data, nil
 	}
@@ -207,8 +215,8 @@ func isNullNode(n *yaml.Node) bool {
 // specScopesKey reports whether the spec at dst sets key under
 // `x-<target>`, so the native value under that key came from there and
 // a translation meant for a shared value must leave it alone.
-func specScopesKey(dst, target, key string) bool {
-	data, err := readRegular(dst)
+func (im importer) specScopesKey(dst, target, key string) bool {
+	data, err := im.readRegular(dst)
 	if err != nil {
 		return false
 	}
@@ -227,11 +235,11 @@ var importScopeTarget string
 // unwritten reports a key the target's native file cannot hold, from the
 // importer's field set, so a scoped one missing there is not taken as
 // deleted. Nil treats every key as written.
-func importScopedSpecKeys(data []byte, path string, unwritten func(string) bool, overwrite bool) ([]byte, error) {
+func (im importer) importScopedSpecKeys(data []byte, path string, unwritten func(string) bool, overwrite bool) ([]byte, error) {
 	if importScopeTarget == "" {
 		return data, nil
 	}
-	return importScopedTargetKeysKeeping(data, path, importScopeTarget, scopedKeysOwned(importScopeTarget, path), unwritten, overwrite)
+	return im.importScopedTargetKeysKeeping(data, path, importScopeTarget, scopedKeysOwned(importScopeTarget, path), unwritten, overwrite)
 }
 
 // scopedKeysOwned lists the x-<target> keys of the spec at path that an
@@ -254,7 +262,7 @@ func scopedKeysOwned(target, path string) []string {
 // in data where the spec at path had one with keys: every key in it was
 // deleted from the native file. A merge-based import would otherwise
 // carry the spec's block back.
-func dropEmptyScopedBlock(data []byte, path, target string) ([]byte, error) {
+func (im importer) dropEmptyScopedBlock(data []byte, path, target string) ([]byte, error) {
 	if target == "" {
 		return data, nil
 	}
@@ -267,7 +275,7 @@ func dropEmptyScopedBlock(data []byte, path, target string) ([]byte, error) {
 	if block == nil || block.Kind != yaml.MappingNode || len(block.Content) > 0 {
 		return data, nil
 	}
-	existing, err := readRegular(path)
+	existing, err := im.readRegular(path)
 	if err != nil {
 		return data, nil
 	}
@@ -291,8 +299,8 @@ func dropEmptyScopedBlock(data []byte, path, target string) ([]byte, error) {
 // `mcp_servers`, to specKey when the spec at dst scopes specKey under
 // x-<target> and not native: sync wrote the scoped value under the
 // tool's own name, so the write-back can then return it to x-<target>.
-func importScopedRename(data []byte, dst, target, native, specKey string) ([]byte, error) {
-	if !specScopesKey(dst, target, specKey) || specScopesKey(dst, target, native) {
+func (im importer) importScopedRename(data []byte, dst, target, native, specKey string) ([]byte, error) {
+	if !im.specScopesKey(dst, target, specKey) || im.specScopesKey(dst, target, native) {
 		return data, nil
 	}
 	mapping, rest, ok := frontmatterNode(data)
@@ -369,16 +377,20 @@ func importReadingNative(path string) { importNativeSource = path }
 // note on every import would bury the ones that matter. Without a known
 // source, a write that changes the spec at path stands in for it.
 func flushKeptNote(path string, data []byte) {
+	importer{}.flushKeptNote(path, data)
+}
+
+func (im importer) flushKeptNote(path string, data []byte) {
 	note, source := importPendingKeptNote, importNativeSource
 	importPendingKeptNote, importNativeSource = "", ""
 	if note == "" {
 		return
 	}
 	if source != "" {
-		if raw, err := readRegular(source); err == nil && unchangedSinceSync(source, string(raw)) {
+		if raw, err := im.readRegular(source); err == nil && im.unchangedSinceSync(source, string(raw)) {
 			return
 		}
-	} else if existing, err := readRegular(path); err == nil && sameSpecMarkdown(existing, data) {
+	} else if existing, err := im.readRegular(path); err == nil && sameSpecMarkdown(existing, data) {
 		return
 	}
 	importRunOutput().Keptf("%s", note)

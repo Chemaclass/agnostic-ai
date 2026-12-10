@@ -177,7 +177,7 @@ func prepareEmit(sess *Session, a Adapter, b spec.Bundle, cfg *config.Config) (s
 	if a.Name() == "claude" {
 		sess.SetCursorHookCopy(cursorHookCopyBySource(cfg, b.Hooks))
 	}
-	own, err := targetSkills(b.For(a.Name()), cfg, a.Name(), notes)
+	own, err := targetSkills(b.For(a.Name()), cfg, a.Name(), notes, sess.ProjectFileAccess())
 	if err != nil {
 		return spec.Bundle{}, nil, err
 	}

@@ -37,6 +37,7 @@ type targetCapture struct {
 // sharedSkillsState carries the per-sync shared-skills plan between the
 // pre-emit reconcile and the post-emit link swap.
 type sharedSkillsState struct {
+	files     projectfs.Access
 	enabled   bool
 	coversAll bool
 	links     []skillLink
@@ -65,6 +66,7 @@ func planSharedSkills(cfg *config.Config, renders *targetRenders, targets []stri
 		}
 	}
 	st := &sharedSkillsState{
+		files:     renders.sess.ProjectFileAccess(),
 		enabled:   cfg.Sync.SharedSkills,
 		coversAll: coversAllConfiguredTargets(loaded, cfg.Targets),
 		unmanaged: cfg.Sync.Unmanaged,
@@ -258,6 +260,7 @@ func (st *sharedSkillsState) reconcile(prior []string, previous syncStateFile, d
 		return nil, nil
 	}
 	sess := newProjectSession(collectors...)
+	sess.SetProjectFileAccess(st.files)
 	sess.SetProjectRoot(".")
 	sess.StartTransaction()
 	keep := map[string]string{}
@@ -268,12 +271,12 @@ func (st *sharedSkillsState) reconcile(prior []string, previous syncStateFile, d
 	for _, p := range prior {
 		switch st.reconcileAction(p, previous, keep) {
 		case linkMaterialize:
-			if err := materializeLink(p); err != nil {
+			if err := materializeLink(p, st.files); err != nil {
 				return sess, fmt.Errorf("shared-skills: %w", err)
 			}
 		case linkRemove:
 			if ok, err := sess.RemoveLink(p, false); err == nil && ok {
-				pruneAncestorDirs(p, pruned)
+				pruneAncestorDirsWithWriter(p, pruned, st.files.Writer)
 			}
 		}
 	}
@@ -345,7 +348,7 @@ func (st *sharedSkillsState) planLinkChanges(prior []string, previous syncStateF
 		return lines
 	}
 	for _, l := range st.links {
-		if rel, pending, err := st.pendingLink(l, false); err == nil && pending && !held(l.path) && swapCanWork(l.path) {
+		if rel, pending, err := st.pendingLink(l, false); err == nil && pending && !held(l.path) && st.swapCanWork(l.path) {
 			lines = append(lines, fmt.Sprintf("link %s to %s", l.path, rel))
 		}
 	}
@@ -361,7 +364,7 @@ func (st *sharedSkillsState) pendingLinkFolders(held func(folder string) bool) [
 	}
 	var folders []string
 	for _, l := range st.links {
-		if _, pending, err := st.pendingLink(l, false); err == nil && pending && !held(l.path) && swapCanWork(l.path) {
+		if _, pending, err := st.pendingLink(l, false); err == nil && pending && !held(l.path) && st.swapCanWork(l.path) {
 			folders = append(folders, l.path)
 		}
 	}
@@ -372,8 +375,8 @@ func (st *sharedSkillsState) pendingLinkFolders(held func(folder string) bool) [
 // link without writing anything: its link check passes, nothing of the
 // user's sits at the temporary link name, and the folders the swap
 // creates entries in can take them.
-func swapCanWork(path string) bool {
-	if projectfs.CheckProjectLinks(".", path, "write", false) != nil {
+func (st *sharedSkillsState) swapCanWork(path string) bool {
+	if st.files.CheckProjectLinks(".", path, "write", false) != nil {
 		return false
 	}
 	if fi, err := os.Lstat(path + ".agnostic-link"); err == nil && fi.Mode()&os.ModeSymlink == 0 {
@@ -427,11 +430,11 @@ func (st *sharedSkillsState) pendingLink(l skillLink, checkBytes bool) (rel stri
 // a copy of every regular file it resolves to. The copy is built in a
 // fresh temporary sibling and swapped in only when complete, so a failed
 // copy leaves the link untouched.
-func materializeLink(p string) error {
-	if err := projectfs.CheckProjectLinks(".", p, "write", false); err != nil {
+func materializeLink(p string, files projectfs.Access) error {
+	if err := files.CheckProjectLinks(".", p, "write", false); err != nil {
 		return err
 	}
-	if err := errors.Join(atomicfile.CheckGuarded(p, false), atomicfile.CheckGuarded(filepath.Dir(p), true)); err != nil {
+	if err := errors.Join(files.Writer.CheckGuarded(p, false), files.Writer.CheckGuarded(filepath.Dir(p), true)); err != nil {
 		return err
 	}
 	src, err := filepath.EvalSymlinks(p)
@@ -442,7 +445,7 @@ func materializeLink(p string) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", p, err)
 	}
-	if err := copyRegularTree(src, tmp); err != nil {
+	if err := copyRegularTree(src, tmp, files); err != nil {
 		_ = os.RemoveAll(tmp) // fresh MkdirTemp dir, holds only the partial copy
 		return err
 	}
@@ -458,7 +461,7 @@ func materializeLink(p string) error {
 
 // copyRegularTree copies every regular file under src into dst, keeping
 // relative paths and permission bits. dst must exist.
-func copyRegularTree(src, dst string) error {
+func copyRegularTree(src, dst string, files projectfs.Access) error {
 	if err := os.Chmod(dst, 0o755); err != nil {
 		return fmt.Errorf("%s: %w", dst, err)
 	}
@@ -477,7 +480,7 @@ func copyRegularTree(src, dst string) error {
 		if err != nil {
 			return err
 		}
-		data, err := readRegular(path)
+		data, err := readRegularWithAccess(path, files)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}
@@ -524,6 +527,7 @@ func (st *sharedSkillsState) capturedDiffersUnder(p string) bool {
 // Returns the links now in place.
 func (st *sharedSkillsState) apply(sess *adapters.Session, dryRun bool, outputs ...runOutput) []skillLink {
 	out := selectOutput(outputs)
+	files := sess.ProjectFileAccess()
 	var applied []skillLink
 	warned := false
 	warn := func(err error) {
@@ -549,12 +553,12 @@ func (st *sharedSkillsState) apply(sess *adapters.Session, dryRun bool, outputs 
 			out.Summaryf("  would link %s -> %s\n", l.path, rel)
 			continue
 		}
-		if err := projectfs.CheckProjectLinks(".", l.path, "write", false); err != nil {
+		if err := files.CheckProjectLinks(".", l.path, "write", false); err != nil {
 			warn(err)
 			continue
 		}
 		tmp := l.path + ".agnostic-link"
-		if err := atomicfile.CheckGuarded(tmp, false); err != nil {
+		if err := files.Writer.CheckGuarded(tmp, false); err != nil {
 			warn(err)
 			continue
 		}
@@ -567,7 +571,7 @@ func (st *sharedSkillsState) apply(sess *adapters.Session, dryRun bool, outputs 
 			warn(err)
 			continue
 		}
-		if err := sess.ReplaceFolderWithLink(l.path, func() error { return swapInLink(l.path, tmp) }); err != nil {
+		if err := sess.ReplaceFolderWithLink(l.path, func() error { return swapInLink(l.path, tmp, files.Writer) }); err != nil {
 			_ = os.Remove(tmp)
 			warn(err)
 			continue
@@ -606,7 +610,7 @@ func (st *sharedSkillsState) folderIsRendered(dir string, checkBytes bool) bool 
 		if !checkBytes {
 			return nil
 		}
-		data, err := readRegular(p)
+		data, err := readRegularWithAccess(p, st.files)
 		if err != nil || !rendered[string(data)] {
 			return errNotRendered
 		}
@@ -618,8 +622,8 @@ func (st *sharedSkillsState) folderIsRendered(dir string, checkBytes bool) bool 
 // swapInLink replaces the folder at path with the symlink at tmp. The
 // folder first moves aside in one rename, outside the skills root, so a
 // failure at any step puts it back whole instead of half removed.
-func swapInLink(path, tmp string) error {
-	if err := errors.Join(atomicfile.CheckGuarded(path, false), atomicfile.CheckGuarded(filepath.Dir(filepath.Dir(path)), true)); err != nil {
+func swapInLink(path, tmp string, writer atomicfile.Writer) error {
+	if err := errors.Join(writer.CheckGuarded(path, false), writer.CheckGuarded(filepath.Dir(filepath.Dir(path)), true)); err != nil {
 		return err
 	}
 	if _, err := os.Lstat(path); os.IsNotExist(err) {

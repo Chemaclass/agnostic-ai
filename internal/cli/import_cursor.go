@@ -16,6 +16,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
@@ -38,16 +39,20 @@ var cursorSkillsDirs = []string{
 // .cursor/environment.json) under root and writes specs into the configured
 // source directories.
 func importFromCursor(root string, src config.Sources) error {
-	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.MCPs); err != nil {
+	return importer{}.importFromCursor(root, src)
+}
+
+func (im importer) importFromCursor(root string, src config.Sources) error {
+	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.MCPs); err != nil {
 		return err
 	}
 	// The legacy file goes first, so a rule of the same name in
 	// `.cursor/rules/`, which sync writes, wins.
-	legacy, err := importCursorLegacyRules(root, importSourcePath(root, src.Rules))
+	legacy, err := im.importCursorLegacyRules(root, importSourcePath(root, src.Rules))
 	if err != nil {
 		return err
 	}
-	rules, err := importCursorRules(root, importSourcePath(root, src.Rules))
+	rules, err := im.importCursorRules(root, importSourcePath(root, src.Rules))
 	if err != nil {
 		return err
 	}
@@ -55,41 +60,41 @@ func importFromCursor(root string, src config.Sources) error {
 		legacy = 0
 	}
 	rules += legacy
-	mcps, err := importCursorMCP(root, importSourcePath(root, src.MCPs))
+	mcps, err := im.importCursorMCP(root, importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}
-	agents, err := importFlatMarkdownFilesAt(filepath.Join(root, ".cursor", "agents"), importSourcePath(root, src.Agents), cursorAgentFields, func(data []byte, dst string) ([]byte, error) {
-		data, err := importPortableAgentKey(data, dst, "cursor", "is_background", "background", true)
+	agents, err := im.importFlatMarkdownFilesAt(filepath.Join(root, ".cursor", "agents"), importSourcePath(root, src.Agents), cursorAgentFields, func(data []byte, dst string) ([]byte, error) {
+		data, err := im.importPortableAgentKey(data, dst, "cursor", "is_background", "background", true)
 		if err != nil {
 			return nil, err
 		}
-		return importScopedTargetKeys(data, dst, "cursor", scopedKeysOwned("cursor", dst)...)
+		return im.importScopedTargetKeys(data, dst, "cursor", scopedKeysOwned("cursor", dst)...)
 	})
 	if err != nil {
 		return err
 	}
-	skills, err := importCursorSkills(root, importSourcePath(root, src.Skills))
+	skills, err := im.importCursorSkills(root, importSourcePath(root, src.Skills))
 	if err != nil {
 		return err
 	}
-	commands, err := importFlatMarkdownFiles(filepath.Join(root, ".cursor", "commands"), importSourcePath(root, src.Commands), cursorCommandFields)
+	commands, err := im.importFlatMarkdownFiles(filepath.Join(root, ".cursor", "commands"), importSourcePath(root, src.Commands), cursorCommandFields)
 	if err != nil {
 		return err
 	}
-	reviews, err := importCursorReviews(root, src)
+	reviews, err := im.importCursorReviews(root, src)
 	if err != nil {
 		return err
 	}
-	ignores, err := importIgnoreFile(root, "cursor", src)
+	ignores, err := im.importIgnoreFile(root, "cursor", src)
 	if err != nil {
 		return err
 	}
-	worktrees, err := importCursorWorktrees(root, src)
+	worktrees, err := im.importCursorWorktrees(root, src)
 	if err != nil {
 		return err
 	}
-	cloud, err := importCursorEnvironment(root, src)
+	cloud, err := im.importCursorEnvironment(root, src)
 	if err != nil {
 		return err
 	}
@@ -101,8 +106,8 @@ func importFromCursor(root string, src config.Sources) error {
 // importCursorSkills copies root and nested `<dir>/<name>/` directory
 // trees into the matching canonical source scope, for every project
 // skill directory in cursorSkillsDirs.
-func importCursorSkills(root, dstDir string) (int, error) {
-	return importScopedSkillFoldersTransformed(root, cursorSkillsDirs, dstDir, &cursorSkillFields, nil, cursorWorkspaceCopies(root, dstDir))
+func (im importer) importCursorSkills(root, dstDir string) (int, error) {
+	return im.importScopedSkillFoldersTransformed(root, cursorSkillsDirs, dstDir, &cursorSkillFields, nil, im.cursorWorkspaceCopies(root, dstDir))
 }
 
 type flatWorkspaceCopy struct {
@@ -111,7 +116,8 @@ type flatWorkspaceCopy struct {
 	owner  string
 }
 
-func (copy flatWorkspaceCopy) unchanged(native string) (bool, error) {
+func (copy flatWorkspaceCopy) unchanged(native string, files projectfs.Access) (bool, error) {
+	im := importer{files: files}
 	info, err := os.Lstat(native)
 	if err != nil || !info.Mode().IsRegular() {
 		return false, nil
@@ -119,7 +125,7 @@ func (copy flatWorkspaceCopy) unchanged(native string) (bool, error) {
 	if fileSum(native) != copy.sum {
 		return false, fmt.Errorf("%s is an edited workspace copy; bring its edits into %s before importing", native, copy.source)
 	}
-	if err := checkFlatSkillAssets(filepath.Dir(native), copy.source); err != nil {
+	if err := im.checkFlatSkillAssets(filepath.Dir(native), copy.source); err != nil {
 		return false, err
 	}
 	return true, nil
@@ -127,15 +133,15 @@ func (copy flatWorkspaceCopy) unchanged(native string) (bool, error) {
 
 // A workspace copy with the same recorded bytes as its root skill is
 // already imported through the root. A distinct scoped spec takes precedence.
-func cursorWorkspaceCopies(root, dstDir string) map[string]flatWorkspaceCopy {
-	outputs := readStateFile(root).OutputSums
+func (im importer) cursorWorkspaceCopies(root, dstDir string) map[string]flatWorkspaceCopy {
+	outputs := readStateFileWithAccess(root, im.files).OutputSums
 	if len(outputs) == 0 {
 		return nil
 	}
 	copies := map[string]flatWorkspaceCopy{}
 	realRoot := realPath(root)
-	for name, source := range flatSkillPaths(dstDir, "") {
-		data, err := readRegular(source)
+	for name, source := range im.flatSkillPaths(dstDir, "") {
+		data, err := im.readRegular(source)
 		if err != nil {
 			continue
 		}
@@ -169,7 +175,7 @@ func cursorWorkspaceCopies(root, dstDir string) map[string]flatWorkspaceCopy {
 				continue
 			}
 			target := filepath.Join(dstDir, scope)
-			if flatSkillPaths(target, filepath.ToSlash(scope))[name] != "" || fileExists(filepath.Join(target, name, "SKILL.md")) {
+			if im.flatSkillPaths(target, filepath.ToSlash(scope))[name] != "" || fileExists(filepath.Join(target, name, "SKILL.md")) {
 				continue
 			}
 			copies[filepath.Join(root, filepath.Dir(copyPath))] = flatWorkspaceCopy{source: source, sum: sum, owner: owner}
@@ -193,22 +199,22 @@ func ledgerSum(sums map[string]string, path string) string {
 // nesting: Cursor's `.cursor/agents/*.md` (subagents) and
 // `.cursor/commands/*.md`, and Cline's `.cline/agents/*.md`
 // (target-audit 2026-08-01, #534).
-func importFlatMarkdownFiles(src, dstDir string, fields specFields) (int, error) {
-	return importFlatMarkdownFilesWith(src, dstDir, fields, nil)
+func (im importer) importFlatMarkdownFiles(src, dstDir string, fields specFields) (int, error) {
+	return im.importFlatMarkdownFilesWith(src, dstDir, fields, nil)
 }
 
-func importFlatMarkdownFilesWith(src, dstDir string, fields specFields, transform func([]byte) ([]byte, error)) (int, error) {
+func (im importer) importFlatMarkdownFilesWith(src, dstDir string, fields specFields, transform func([]byte) ([]byte, error)) (int, error) {
 	var at func([]byte, string) ([]byte, error)
 	if transform != nil {
 		at = func(data []byte, _ string) ([]byte, error) { return transform(data) }
 	}
-	return importFlatMarkdownFilesAt(src, dstDir, fields, at)
+	return im.importFlatMarkdownFilesAt(src, dstDir, fields, at)
 }
 
 // importFlatMarkdownFilesAt is importFlatMarkdownFilesWith with a
 // transform that also gets the spec path it writes, to read the spec
 // already there.
-func importFlatMarkdownFilesAt(src, dstDir string, fields specFields, transform func([]byte, string) ([]byte, error)) (int, error) {
+func (im importer) importFlatMarkdownFilesAt(src, dstDir string, fields specFields, transform func([]byte, string) ([]byte, error)) (int, error) {
 	entries, err := os.ReadDir(src)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
@@ -222,7 +228,7 @@ func importFlatMarkdownFilesAt(src, dstDir string, fields specFields, transform 
 			continue
 		}
 		srcPath := filepath.Join(src, e.Name())
-		data, err := readRegular(srcPath)
+		data, err := im.readRegular(srcPath)
 		if err != nil {
 			return count, fmt.Errorf("read %s: %w", srcPath, err)
 		}
@@ -236,7 +242,7 @@ func importFlatMarkdownFilesAt(src, dstDir string, fields specFields, transform 
 			}
 			out = string(transformed)
 		}
-		if err := importWriteSpecMarkdown(dstPath, []byte(out), 0o644, fields); err != nil {
+		if err := im.importWriteSpecMarkdown(dstPath, []byte(out), 0o644, fields); err != nil {
 			return count, fmt.Errorf("write %s: %w", dstPath, err)
 		}
 		count++
@@ -249,7 +255,7 @@ func importFlatMarkdownFilesAt(src, dstDir string, fields specFields, transform 
 // (which Cursor reads recursively) are preserved. Frontmatter keys
 // (description, globs, alwaysApply, plus any custom keys) pass through
 // verbatim; a name field derived from the filename is injected when missing.
-func importCursorRules(root, dstDir string) (int, error) {
+func (im importer) importCursorRules(root, dstDir string) (int, error) {
 	src := filepath.Join(root, ".cursor", "rules")
 	if _, err := os.Stat(src); errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
@@ -272,7 +278,7 @@ func importCursorRules(root, dstDir string) (int, error) {
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}
-		data, err := readRegular(path)
+		data, err := im.readRegular(path)
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}
@@ -284,10 +290,10 @@ func importCursorRules(root, dstDir string) (int, error) {
 			return fmt.Errorf("translate %s: %w", rel, err)
 		}
 		dst := filepath.Join(dstDir, strings.TrimSuffix(rel, ".mdc")+".md")
-		if err := importMkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		if err := im.importMkdirAll(filepath.Dir(dst)); err != nil {
 			return fmt.Errorf("%s: %w", filepath.Dir(dst), err)
 		}
-		if err := importWriteMarkdownCarrying(dst, translated, 0o644, importCarrying(cursorRuleKeys)); err != nil {
+		if err := im.importWriteMarkdownCarrying(dst, translated, 0o644, importCarrying(cursorRuleKeys)); err != nil {
 			return fmt.Errorf("write %s: %w", dst, err)
 		}
 		count++
@@ -306,12 +312,12 @@ var cursorMCPFile = filepath.Join(".cursor", "mcp.json")
 // importCursorMCP writes one spec per `mcpServers` entry in
 // `.cursor/mcp.json`, read as JSONC as Cursor does. No-op when the file
 // is absent.
-func importCursorMCP(root, dstDir string) (int, error) {
-	servers, err := readJSONCMapAt(filepath.Join(root, cursorMCPFile), "mcpServers")
+func (im importer) importCursorMCP(root, dstDir string) (int, error) {
+	servers, err := im.readJSONCMapAt(filepath.Join(root, cursorMCPFile), "mcpServers")
 	if err != nil || len(servers) == 0 {
 		return 0, err
 	}
-	return writeMCPYAMLs("cursor", servers, dstDir)
+	return im.writeMCPYAMLs("cursor", servers, dstDir)
 }
 
 // cursorLegacyRulesFile is the root rules file Cursor still reads ahead
@@ -323,9 +329,9 @@ const cursorLegacyRuleName = "cursorrules"
 
 // importCursorLegacyRules reads a root `.cursorrules` into an always-on
 // rule named after the file. No-op when the file is absent.
-func importCursorLegacyRules(root, dstDir string) (int, error) {
+func (im importer) importCursorLegacyRules(root, dstDir string) (int, error) {
 	path := filepath.Join(root, cursorLegacyRulesFile)
-	data, err := readRegular(path)
+	data, err := im.readRegular(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
 	}
@@ -339,7 +345,7 @@ func importCursorLegacyRules(root, dstDir string) (int, error) {
 		return 0, fmt.Errorf("translate %s: %w", cursorLegacyRulesFile, err)
 	}
 	dst := filepath.Join(dstDir, name+".md")
-	if err := importWriteMarkdownCarrying(dst, translated, 0o644, importCarrying(cursorRuleKeys)); err != nil {
+	if err := im.importWriteMarkdownCarrying(dst, translated, 0o644, importCarrying(cursorRuleKeys)); err != nil {
 		return 0, fmt.Errorf("write %s: %w", dst, err)
 	}
 	return 1, nil

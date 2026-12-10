@@ -191,12 +191,12 @@ func TestCheckInsideRepository_AllowsAMissingFolderSpelledAnotherWayInAPreview(t
 			t.Fatal(err)
 		}
 	}
-	defer CheckLinksInOriginals(map[string]string{
+	access := (Access{}).WithPreviewCopies(map[string]string{
 		copyRoot:   filepath.Join(other, "project"),
 		copyShared: filepath.Join(base, "shared"),
-	})()
+	})
 
-	if err := CheckInsideRepository(copyRoot, filepath.Join(copyShared, "rules")); err != nil {
+	if err := access.CheckInsideRepository(copyRoot, filepath.Join(copyShared, "rules")); err != nil {
 		t.Fatalf("want the allowed folder read in the preview, got %v", err)
 	}
 }

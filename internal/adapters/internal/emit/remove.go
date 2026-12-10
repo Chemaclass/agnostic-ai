@@ -13,7 +13,6 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
-	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
 )
@@ -110,7 +109,7 @@ func (s *Session) removeOwned(path, sum string, dryRun, protectEdit bool) (remov
 		editSum = sum
 	}
 	if !dryRun && editSum != "" && ContentSum(string(existing)) != editSum {
-		cur := &onDisk{path: path}
+		cur := &onDisk{path: path, files: s.ProjectFileAccess()}
 		info, statErr := cur.lstat()
 		if statErr != nil {
 			return false, fmt.Errorf("lstat %s: %w", path, statErr)
@@ -120,7 +119,7 @@ func (s *Session) removeOwned(path, sum string, dryRun, protectEdit bool) (remov
 			return false, nil
 		}
 		backup := path + ".bak"
-		switch err := backUpEdit(cur, backup); {
+		switch err := s.backUpEdit(cur, backup); {
 		case errors.Is(err, fs.ErrExist):
 			s.noteKeptEdit(&s.backedUp, WrittenFile{Path: path, Sum: editSum})
 			return false, nil
@@ -272,11 +271,11 @@ func (s *Session) removeWithBackup(path, sum string, existing []byte, handWritte
 		}
 	}
 
-	if err := RefuseRemoveOutsideCopy(path); err != nil {
+	if err := s.refuseRemoveOutsideCopy(path); err != nil {
 		return false, err
 	}
 	if backup {
-		if err := writeBackupLocked(path+".bak", existing, sourcePerm(os.Stat(path))); err != nil {
+		if err := s.writeBackupLocked(path+".bak", existing, sourcePerm(os.Stat(path))); err != nil {
 			return false, fmt.Errorf("backup %s: %w", path, err)
 		}
 		s.noteBackup(path)
@@ -380,7 +379,7 @@ func (s *Session) removeGeneratedTree(dir, ext string, dryRun bool) error {
 	// Under `sync --jobs`, another target may have just created an
 	// empty directory under dir to write into; removing it fails that
 	// write, as "Access is denied" on Windows (#1548).
-	return pruneEmptiedDirs(dir, filePaths)
+	return s.pruneEmptiedDirs(dir, filePaths)
 }
 
 // pruneEmptiedDirs removes each file's parent directory, and its
@@ -388,7 +387,7 @@ func (s *Session) removeGeneratedTree(dir, ext string, dryRun bool) error {
 // directories (user-authored files survived) stay put.
 // Candidates are tried deepest first, so a parent is checked only after
 // every emptied child below it is gone.
-func pruneEmptiedDirs(root string, files []string) error {
+func (s *Session) pruneEmptiedDirs(root string, files []string) error {
 	root = filepath.Clean(root)
 	seen := map[string]bool{}
 	var dirs []string
@@ -405,7 +404,7 @@ func pruneEmptiedDirs(root string, files []string) error {
 		return strings.Count(dirs[i], string(filepath.Separator)) > strings.Count(dirs[j], string(filepath.Separator))
 	})
 	for _, d := range dirs {
-		if err := removeIfEmpty(d); err != nil {
+		if err := s.removeIfEmpty(d); err != nil {
 			return err
 		}
 	}
@@ -413,8 +412,8 @@ func pruneEmptiedDirs(root string, files []string) error {
 }
 
 // removeIfEmpty removes dir when it has no entries.
-func removeIfEmpty(dir string) error {
-	if err := RefuseRemoveOutsideCopy(dir); err != nil {
+func (s *Session) removeIfEmpty(dir string) error {
+	if err := s.refuseRemoveOutsideCopy(dir); err != nil {
 		return err
 	}
 	entries, err := os.ReadDir(dir)
@@ -439,7 +438,7 @@ func removeIfEmpty(dir string) error {
 // removeEmptyDirs walks dir bottom-up and removes every directory
 // whose contents are now empty. Stops at the first non-empty directory
 // since the parent above it is necessarily non-empty too.
-func removeEmptyDirs(dir string) error {
+func (s *Session) removeEmptyDirs(dir string) error {
 	var dirs []string
 	if err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -467,7 +466,7 @@ func removeEmptyDirs(dir string) error {
 		// ReadDir above and this Remove, and then the directory is no
 		// longer ours to prune. Treat that as the success it
 		// effectively is.
-		if err := RefuseRemoveOutsideCopy(dir); err != nil {
+		if err := s.refuseRemoveOutsideCopy(dir); err != nil {
 			return err
 		}
 		if err := os.Remove(dir); err != nil && !IsAbsent(err) && !isDirNotEmpty(err) {
@@ -506,6 +505,7 @@ func isDirNotEmpty(err error) bool {
 // Adapters use this to exclude SKILL.md when they re-render the
 // frontmatter themselves and only want sibling assets propagated.
 func (s *Session) CopyTree(srcDir, dstDir string, skip func(rel string) bool, dryRun bool) error {
+	files := s.ProjectFileAccess()
 	return spec.WalkSourceRoot(srcDir, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			if path == srcDir && IsAbsent(walkErr) {
@@ -518,7 +518,7 @@ func (s *Session) CopyTree(srcDir, dstDir string, skip func(rel string) bool, dr
 		}
 		// A preview copy holds a plain file or folder where the project
 		// has a link, which the real copy leaves out.
-		if path != srcDir && projectfs.ReadsAsLink(path) {
+		if path != srcDir && files.ReadsAsLink(path) {
 			if d.IsDir() {
 				return fs.SkipDir
 			}
@@ -538,7 +538,7 @@ func (s *Session) CopyTree(srcDir, dstDir string, skip func(rel string) bool, dr
 		if err != nil {
 			return err
 		}
-		data, err := projectfs.ReadRegularFile(path, 0)
+		data, err := files.ReadRegularFile(path, 0)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}

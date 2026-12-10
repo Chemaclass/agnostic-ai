@@ -47,8 +47,8 @@ func TestLoad_RefusesAPersonalConfigThatStandsForAPipe(t *testing.T) {
 	if err := os.Symlink(filepath.Join(copyRoot, "missing", "x"), filepath.Join(copyRoot, LocalOverrideFileName)); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(projectfs.CheckLinksInOriginals(map[string]string{copyRoot: project}))
-	if _, err := Load(copyRoot); !errors.Is(err, projectfs.ErrNotRegularFile) {
+	access := (projectfs.Access{}).WithPreviewCopies(map[string]string{copyRoot: project})
+	if _, _, err := LoadWithAccess(copyRoot, access); !errors.Is(err, projectfs.ErrNotRegularFile) {
 		t.Fatalf("load: %v, want ErrNotRegularFile", err)
 	}
 }

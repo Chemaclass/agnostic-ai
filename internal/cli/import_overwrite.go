@@ -60,10 +60,14 @@ func syncedSpecFileSums(root string, prev map[string]specFileSum, b spec.Bundle,
 // a skill asset larger than the limit of readBounded. A link to the null
 // device, which turns a tool's file off, reads as empty.
 func readRegular(path string) ([]byte, error) {
-	if previewStandsForNotAFile(path) {
+	return readRegularWithAccess(path, projectfs.Access{})
+}
+
+func readRegularWithAccess(path string, access projectfs.Access) ([]byte, error) {
+	if previewStandsForNotAFile(path, access) {
 		return nil, projectfs.ErrNotRegularFile
 	}
-	data, err := projectfs.ReadRegularFile(path, 0)
+	data, err := access.ReadRegularFile(path, 0)
 	if errors.Is(err, projectfs.ErrNotRegularFile) && isNullDevice(path) {
 		return nil, nil
 	}
@@ -76,11 +80,11 @@ func isNullDevice(path string) bool { return projectfs.IsNullDevice(path) }
 // copy, is the link to nothing that stands for a pipe, socket or device
 // of the project, so a read of it refuses the file as the import's read
 // of the project's file does, without opening it.
-func previewStandsForNotAFile(path string) bool {
+func previewStandsForNotAFile(path string, access projectfs.Access) bool {
 	if !previewLinkToNothing(path) {
 		return false
 	}
-	original, ok := projectfs.PreviewPath(path)
+	original, ok := access.PreviewPath(path)
 	if !ok {
 		return false
 	}
@@ -578,9 +582,9 @@ func runGuardedImportWithRequirements(overwrite bool, remedy func(sources []stri
 
 func runGuardedImportWithAccess(overwrite bool, remedy func(sources []string) string, run func() error, requirements requirementOptions, files projectfs.Access, outputs ...runOutput) error {
 	rec := &importRecorder{}
-	txn := &importTransaction{requirements: requirements, files: map[string]*savedImportFile{}}
+	txn := &importTransaction{access: files, requirements: requirements, files: map[string]*savedImportFile{}}
 	specDirs := importSpecDirsWithAccess(".", files)
-	sums := readStateFile(".").SpecFileSums
+	sums := readStateFileWithAccess(".", files).SpecFileSums
 	// A preview writes an outside source folder's specs into its copy.
 	for path, sum := range maps.Clone(sums) {
 		if copied := importSourceCopyPath(filepath.FromSlash(path)); copied != "" {
@@ -637,7 +641,7 @@ func runGuardedImportWithAccess(overwrite bool, remedy func(sources []string) st
 		}
 		// A run with a failed source keeps the old file records: the
 		// failed tool's files were not read.
-		recordErr := recordImportedSpecFiles(".", entries, specDirs, toolFiles)
+		recordErr := recordImportedSpecFilesWithAccess(".", entries, specDirs, toolFiles, files)
 		importSummaries.settle(entries)
 		txn.finished = true
 		return true, errors.Join(runErr, recordErr)
@@ -712,9 +716,13 @@ func (t *importTransaction) entries(rec *importRecorder) ([]importPreviewEntry, 
 // files of each tool the run read as it found them (see
 // importedToolFilesOf); a nil set drops the tool's record.
 func recordImportedSpecFiles(root string, entries []importPreviewEntry, specDirs []string, toolFiles map[string]map[string]string) error {
+	return recordImportedSpecFilesWithAccess(root, entries, specDirs, toolFiles, projectfs.Access{})
+}
+
+func recordImportedSpecFilesWithAccess(root string, entries []importPreviewEntry, specDirs []string, toolFiles map[string]map[string]string, access projectfs.Access) error {
 	// A stub written over a ledger that does not parse would hide it from
 	// sync's warning and the check, so the records wait for the next sync.
-	state, err := readStateFileStrict(root)
+	state, err := readStateFileStrictWithAccess(root, access)
 	if newer := new(newerLedgerError); errors.As(err, &newer) {
 		return err
 	}
@@ -785,7 +793,7 @@ func recordImportedSpecFiles(root string, entries []importPreviewEntry, specDirs
 	if !changed {
 		return nil
 	}
-	return replaceStateFile(root, state)
+	return replaceStateFileWithAccess(root, state, access)
 }
 
 // releaseHeldOutput gives back the streams withHeldOutput holds and
@@ -862,7 +870,11 @@ func withHeldOutput(output runOutput, fn func(runOutput) (keep bool, err error))
 // projectfs.MaxFileBytes, and never a pipe or a device. Its errors do not
 // name the file; callers add the path.
 func readBounded(path string) ([]byte, error) {
-	data, err := projectfs.ReadRegularFile(path, projectfs.MaxFileBytes)
+	return readBoundedWithAccess(path, projectfs.Access{})
+}
+
+func readBoundedWithAccess(path string, access projectfs.Access) ([]byte, error) {
+	data, err := access.ReadRegularFile(path, projectfs.MaxFileBytes)
 	if errors.Is(err, projectfs.ErrNotRegularFile) && isNullDevice(path) {
 		return nil, nil
 	}

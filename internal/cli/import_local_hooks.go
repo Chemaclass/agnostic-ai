@@ -347,6 +347,7 @@ func (g *localImportGuard) leavesHookScript(base string) bool {
 // counts as it was before the run. A spec it cannot read counts as
 // naming it, so the script is still captured.
 func (g *localImportGuard) sharedHookRuns(base string) bool {
+	im := importer{files: g.access}
 	found := false
 	err := filepath.WalkDir(g.hooksDir, func(path string, d fs.DirEntry, err error) error {
 		if err == nil && d.IsDir() && path != g.hooksDir && isPackagesDir(d.Name()) {
@@ -355,7 +356,7 @@ func (g *localImportGuard) sharedHookRuns(base string) bool {
 		if err != nil || d.IsDir() {
 			return err
 		}
-		data, err := readRegular(path)
+		data, err := im.readRegular(path)
 		if prior, local := g.saved[path]; local {
 			if prior == nil {
 				return nil

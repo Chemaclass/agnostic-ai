@@ -69,18 +69,34 @@ func SkipsWriteOutside(path string) bool {
 // path as a write does, that lands outside the working folder while
 // SkipWritesOutsideProject holds.
 func RefuseWriteOutsideCopy(path string) error {
-	return refuseOutsideCopy(path, true)
+	return RefuseWriteOutsideCopyWithWriter(path, atomicfile.Writer{})
+}
+
+func RefuseWriteOutsideCopyWithWriter(path string, writer atomicfile.Writer) error {
+	return refuseOutsideCopy(path, true, writer)
+}
+
+func (s *Session) refuseWriteOutsideCopy(path string) error {
+	return RefuseWriteOutsideCopyWithWriter(path, s.ProjectFileAccess().Writer)
 }
 
 // RefuseRemoveOutsideCopy is RefuseWriteOutsideCopy for a change to the
 // entry at path itself, such as removing it or creating a link there:
 // a link at path is not followed.
 func RefuseRemoveOutsideCopy(path string) error {
-	return refuseOutsideCopy(path, false)
+	return RefuseRemoveOutsideCopyWithWriter(path, atomicfile.Writer{})
 }
 
-func refuseOutsideCopy(path string, follow bool) error {
-	if err := atomicfile.CheckGuarded(path, follow); err != nil {
+func RefuseRemoveOutsideCopyWithWriter(path string, writer atomicfile.Writer) error {
+	return refuseOutsideCopy(path, false, writer)
+}
+
+func (s *Session) refuseRemoveOutsideCopy(path string) error {
+	return RefuseRemoveOutsideCopyWithWriter(path, s.ProjectFileAccess().Writer)
+}
+
+func refuseOutsideCopy(path string, follow bool, writer atomicfile.Writer) error {
+	if err := writer.CheckGuarded(path, follow); err != nil {
 		return err
 	}
 	root, skip := skipRoot()

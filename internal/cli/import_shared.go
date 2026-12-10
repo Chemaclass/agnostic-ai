@@ -193,6 +193,7 @@ func importedToolFiles(root, tool string, access projectfs.Access) (map[string]s
 // pipe, socket, device, or link leading out is never opened, and it
 // leaves out the runtime trees an importer skips.
 func walkToolFiles(root, tool string, access projectfs.Access, visit func(rel string, data func() ([]byte, error)) bool) bool {
+	im := importer{files: access}
 	seen := 0
 	stopped := false
 	cfg, _, _ := config.LoadWithAccess(root, access)
@@ -215,13 +216,13 @@ func walkToolFiles(root, tool string, access projectfs.Access, visit func(rel st
 				}
 				return nil
 			}
-			if !regularFileInside(root, path) {
+			if !regularFileInsideWithAccess(root, path, access) {
 				return nil
 			}
 			if seen++; seen > markerWalkLimit {
 				return fs.ErrExist
 			}
-			if !visit(rel, func() ([]byte, error) { return readRegular(path) }) {
+			if !visit(rel, func() ([]byte, error) { return im.readRegular(path) }) {
 				stopped = true
 				return fs.SkipAll
 			}

@@ -480,7 +480,7 @@ func TestSharedSkillsReconcile_PreservesNativeFileSymlinks(t *testing.T) {
 					}
 					t.Fatal(err)
 				}
-				if err := writeStateFile(".", 0, "", "", syncLedger{outputs: []string{path}, sums: map[string]string{path: adapters.ContentSum(original)}}); err != nil {
+				if err := writeStateFile(".", 0, syncLedger{outputs: []string{path}, sums: map[string]string{path: adapters.ContentSum(original)}}); err != nil {
 					t.Fatal(err)
 				}
 				state := &sharedSkillsState{enabled: mode != "disabled", coversAll: true}
@@ -521,7 +521,7 @@ func TestSharedSkillsReconcile_RemovesOwnedFolderLinks(t *testing.T) {
 				}
 				t.Fatal(err)
 			}
-			if err := writeStateFile(".", 0, "", "", syncLedger{outputs: []string{path}}); err != nil {
+			if err := writeStateFile(".", 0, syncLedger{outputs: []string{path}}); err != nil {
 				t.Fatal(err)
 			}
 			state := &sharedSkillsState{coversAll: true}

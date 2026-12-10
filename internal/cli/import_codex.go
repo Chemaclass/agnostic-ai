@@ -75,7 +75,8 @@ func importFromCodexWithOpts(root string, src config.Sources, opts importCodexOp
 }
 
 func importFromCodexWithAccess(root string, src config.Sources, opts importCodexOpts, access projectfs.Access) error {
-	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.MCPs, src.Commands); err != nil {
+	im := importer{files: access}
+	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.MCPs, src.Commands); err != nil {
 		return err
 	}
 	agentsFiles, err := findHierarchicalMainFiles(root, "AGENTS.md", src)
@@ -95,30 +96,30 @@ func importFromCodexWithAccess(root string, src config.Sources, opts importCodex
 	if err != nil {
 		return err
 	}
-	agents, err := importCodexAgents(root, importSourcePath(root, src.Agents))
+	agents, err := im.importCodexAgents(root, importSourcePath(root, src.Agents))
 	if err != nil {
 		return err
 	}
-	skills, err := importCodexSkills(root, importSourcePath(root, src.Skills))
+	skills, err := im.importCodexSkills(root, importSourcePath(root, src.Skills))
 	if err != nil {
 		return err
 	}
-	hooks, mcps, err := importCodexConfig(root, importSourcePath(root, src.Hooks), importSourcePath(root, src.MCPs))
+	hooks, mcps, err := im.importCodexConfig(root, importSourcePath(root, src.Hooks), importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}
-	if err := captureHookScripts(root, "codex"); err != nil {
+	if err := im.captureHookScripts(root, "codex"); err != nil {
 		return err
 	}
-	commands, err := importCodexCommands(root, importSourcePath(root, src.Commands))
+	commands, err := im.importCodexCommands(root, importSourcePath(root, src.Commands))
 	if err != nil {
 		return err
 	}
-	overlaySeeded, effortPromoted, err := importCodexConfigOverlay(root, importSourcePath(root, src.Settings), opts.SyncRoots)
+	overlaySeeded, effortPromoted, err := im.importCodexConfigOverlay(root, importSourcePath(root, src.Settings), opts.SyncRoots)
 	if err != nil {
 		return err
 	}
-	execPoliciesSeeded, err := importCodexExecPolicies(root)
+	execPoliciesSeeded, err := im.importCodexExecPolicies(root)
 	if err != nil {
 		return err
 	}
@@ -129,7 +130,7 @@ func importFromCodexWithAccess(root string, src config.Sources, opts importCodex
 	if _, err := mirrorMainFileWithAccess(root, "AGENTS.md", access); err != nil {
 		return err
 	}
-	environments, err := importCodexEnvironment(root, src)
+	environments, err := im.importCodexEnvironment(root, src)
 	if err != nil {
 		return err
 	}
@@ -192,6 +193,7 @@ func importCodexRulesWithAccess(root, dstDir string, src config.Sources, opts im
 // importCodexRulesFrom is importCodexRules over the AGENTS.md files
 // already found, so the reviews import reuses the same walk.
 func importCodexRulesFrom(root, dstDir string, files []hierarchicalFile, src config.Sources, opts importCodexOpts, access projectfs.Access) (int, error) {
+	im := importer{files: access}
 	if len(files) == 0 {
 		return 0, nil
 	}
@@ -227,7 +229,7 @@ func importCodexRulesFrom(root, dstDir string, files []hierarchicalFile, src con
 		}
 		data := []byte(text)
 		if name, desc, body, ok := singleGeneratedRule(text); ok && strings.Contains(source, adapters.RulesStartMarker) {
-			if err := writeCodexRule(dstDir, dedupSlug(used, name), desc, f.globs, body, origin, handWritten); err != nil {
+			if err := im.writeCodexRule(dstDir, dedupSlug(used, name), desc, f.globs, body, origin, handWritten); err != nil {
 				return count, err
 			}
 			count++
@@ -243,7 +245,7 @@ func importCodexRulesFrom(root, dstDir string, files []hierarchicalFile, src con
 				continue
 			}
 			name := dedupSlug(used, wholeFileNames[f.globs])
-			if err := writeCodexRule(dstDir, name, "", f.globs, body, origin, handWritten); err != nil {
+			if err := im.writeCodexRule(dstDir, name, "", f.globs, body, origin, handWritten); err != nil {
 				return count, err
 			}
 			count++
@@ -256,7 +258,7 @@ func importCodexRulesFrom(root, dstDir string, files []hierarchicalFile, src con
 				continue
 			}
 			name := dedupSlug(used, wholeFileNames[f.globs])
-			if err := writeCodexRule(dstDir, name, "", f.globs, body, origin, handWritten); err != nil {
+			if err := im.writeCodexRule(dstDir, name, "", f.globs, body, origin, handWritten); err != nil {
 				return count, err
 			}
 			count++
@@ -264,14 +266,14 @@ func importCodexRulesFrom(root, dstDir string, files []hierarchicalFile, src con
 		}
 		if preamble := sectionsPreamble(string(data)); preamble != "" {
 			name := dedupSlug(used, wholeFileNames[f.globs])
-			if err := writeCodexRule(dstDir, name, "", f.globs, preamble, origin, handWritten); err != nil {
+			if err := im.writeCodexRule(dstDir, name, "", f.globs, preamble, origin, handWritten); err != nil {
 				return count, err
 			}
 			count++
 		}
 		for _, s := range sections {
 			name := dedupSlug(used, sectionRuleName(wholeFileNames, f.globs, s.slug))
-			if err := writeCodexRuleGlobs(dstDir, name, s.description, f.globs, s.globs, s.body, origin, handWritten); err != nil {
+			if err := im.writeCodexRuleGlobs(dstDir, name, s.description, f.globs, s.globs, s.body, origin, handWritten); err != nil {
 				return count, err
 			}
 			count++
@@ -432,6 +434,7 @@ func dedupSlug(used map[string]int, slug string) string {
 // Returns the number of rules written. Skips silently when RulesFile is
 // empty, the file is missing, or the file lacks a `## Rules` section.
 func importCodexRulesFileWithAccess(root, dstDir string, opts importCodexOpts, access projectfs.Access) (int, error) {
+	im := importer{files: access}
 	if opts.RulesFile == "" {
 		return 0, nil
 	}
@@ -455,7 +458,7 @@ func importCodexRulesFileWithAccess(root, dstDir string, opts importCodexOpts, a
 		}
 		for _, child := range unwrapH3(sec.body) {
 			name := dedupSlug(used, child.slug)
-			if err := writeCodexRuleGlobs(dstDir, name, child.description, "", child.globs, child.body, opts.RulesFile, false); err != nil {
+			if err := im.writeCodexRuleGlobs(dstDir, name, child.description, "", child.globs, child.body, opts.RulesFile, false); err != nil {
 				return count, err
 			}
 			count++
@@ -470,13 +473,17 @@ func importCodexRulesFileWithAccess(root, dstDir string, opts importCodexOpts, a
 // whole scope path as its name (`services-api`), as nested GEMINI.md
 // files do. Otherwise the existing spec wins and a note names source.
 func writeCodexRule(dstDir, name, description, globs, body, source string, handWritten bool) error {
-	return writeCodexRuleGlobs(dstDir, name, description, globs, nil, body, source, handWritten)
+	return importer{}.writeCodexRule(dstDir, name, description, globs, body, source, handWritten)
+}
+
+func (im importer) writeCodexRule(dstDir, name, description, globs, body, source string, handWritten bool) error {
+	return im.writeCodexRuleGlobs(dstDir, name, description, globs, nil, body, source, handWritten)
 }
 
 // writeCodexRuleGlobs is writeCodexRule for a rule sync inlined into a
 // root file with an "Applies to:" line: inlineGlobs become its globs,
 // with no scope, since the rule was not read from a nested file.
-func writeCodexRuleGlobs(dstDir, name, description, globs string, inlineGlobs []string, body, source string, handWritten bool) error {
+func (im importer) writeCodexRuleGlobs(dstDir, name, description, globs string, inlineGlobs []string, body, source string, handWritten bool) error {
 	path := filepath.Join(dstDir, name+".md")
 	if importLocal.leaves(path) {
 		return nil
@@ -500,7 +507,7 @@ func writeCodexRuleGlobs(dstDir, name, description, globs string, inlineGlobs []
 	fm.WriteString("\n")
 	content := []byte(fm.String())
 
-	if existing, err := readRegular(path); err == nil && len(existing) > 0 {
+	if existing, err := im.readRegular(path); err == nil && len(existing) > 0 {
 		if bytes.Equal(existing, content) {
 			return nil
 		}
@@ -508,9 +515,9 @@ func writeCodexRuleGlobs(dstDir, name, description, globs string, inlineGlobs []
 		meta, _, _ := markdownSpecFrontmatter(existing)
 		if scopeName := slugify(scope); handWritten && globs != "" && !specCoversScope(meta, globs, scope) &&
 			name == slugify(filepath.Base(filepath.FromSlash(scope))) && scopeName != name {
-			return writeCodexRuleGlobs(dstDir, scopeName, description, globs, inlineGlobs, body, source, handWritten)
+			return im.writeCodexRuleGlobs(dstDir, scopeName, description, globs, inlineGlobs, body, source, handWritten)
 		}
-		if !handWritten && heldAsSynced(source) {
+		if !handWritten && im.heldAsSynced(source) {
 			// Sync wrote the file from this spec and nobody edited it since,
 			// so it holds nothing the spec lacks.
 			return nil
@@ -519,7 +526,7 @@ func writeCodexRuleGlobs(dstDir, name, description, globs string, inlineGlobs []
 		return nil
 	}
 
-	if err := importWriteFile(path, content, 0o644); err != nil {
+	if err := im.importWriteFile(path, content, 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil
@@ -549,14 +556,14 @@ func specCoversScope(meta map[string]any, globs, scope string) bool {
 
 // heldAsSynced reports whether the project file at rel, a path from the
 // working directory, still holds the bytes the last sync recorded for it.
-func heldAsSynced(rel string) bool {
+func (im importer) heldAsSynced(rel string) bool {
 	if filepath.IsAbs(rel) {
 		return false
 	}
-	sum, ok := readStateFile(".").OutputSums[filepath.ToSlash(filepath.Clean(rel))]
+	sum, ok := readStateFileWithAccess(".", im.files).OutputSums[filepath.ToSlash(filepath.Clean(rel))]
 	if !ok {
 		return false
 	}
-	data, err := readRegular(rel)
+	data, err := im.readRegular(rel)
 	return err == nil && adapters.ContentSum(string(data)) == sum
 }

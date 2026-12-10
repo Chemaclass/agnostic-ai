@@ -107,7 +107,7 @@ func runSyncPass(root string, targets []string, opts syncRunOptions) error {
 	if err := stopOnMissingPacks(root); err != nil {
 		return err
 	}
-	return runSyncPassWith(root, readLedger(root), nil, targets, opts)
+	return runSyncPassWith(root, readLedgerWithAccess(root, opts.files), nil, targets, opts)
 }
 
 // projectLoad is a project the caller loaded under root. log holds the
@@ -186,7 +186,7 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 		defer func() {
 			if retErr != nil && !writesCompleted {
 				_, _ = fmt.Fprintf(out.Err, "! sync failed; rolling back partial writes\n")
-				if rbErr := errors.Join(rollbackSessions(sessions), restoreFiles(ignoreFiles)); rbErr != nil {
+				if rbErr := errors.Join(rollbackSessions(sessions), restoreFilesWithAccess(ignoreFiles, opts.files)); rbErr != nil {
 					_, _ = fmt.Fprintf(out.Err, "! rollback: %v\n", rbErr)
 				}
 			} else {
@@ -196,7 +196,7 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 	}
 	gitignoreOn := !opts.dryRun && resolveGitignore(cfg, opts.gitignoreFlag)
 
-	reconciled, err := shared.reconcile(prev.Outputs, prior.workdir(root).state, opts.dryRun, out.Notes)
+	reconciled, err := shared.reconcile(prev.Outputs, prior.workdir(root, opts.files).state, opts.dryRun, out.Notes)
 	sessions = append(sessions, reconciled) // written first (link removals), rolled back last
 	if err != nil {
 		return err
@@ -287,7 +287,7 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 	w.reportSweep(printKept, removed, stripped, kept, ledger.merged, prev.OutputSums)
 	allTargets := w.complete && coversAllConfiguredTargets(effectiveTargets, cfg.Targets)
 	if !opts.dryRun {
-		printUnledgered(printKept, keepUnledgered(cfg, prev, prior.workdir(root).missing(), &ledger, w.written, allTargets))
+		printUnledgered(printKept, keepUnledgered(cfg, prev, prior.workdir(root, opts.files).missing(), &ledger, w.written, allTargets))
 	}
 	printSessionEdits(printKept, sessions, cfg, effectiveTargets, holdKept, out)
 	if opts.dryRun {
@@ -324,7 +324,7 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 	}
 	flushed = append(flushed, sessionPaths(sessions, (*adapters.Session).Backups)...)
 	stateErr := recordSync(root, flushed, func() error {
-		return writeStateFile(root, w.report.filesChanged(), digest, notesDigest, ledger)
+		return writeStateFileWithAccess(root, w.report.filesChanged(), digest, notesDigest, ledger, opts.files)
 	})
 	if out.Verbosity == levelVerbose {
 		out.Out = originalLog
@@ -345,7 +345,7 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 // under root when the caller has not.
 func (p *projectLoad) orLoad(root string, requirements requirementOptions, out runOutput, files projectfs.Access) (*config.Config, spec.Bundle, error) {
 	if p == nil {
-		if files.Git == nil {
+		if files == (projectfs.Access{}) {
 			return loadProjectWithRequirements(root, requirements, out)
 		}
 		return loadProjectWarningWithAccess(root, func(layers []spec.Layer) (spec.Bundle, error) {
@@ -900,7 +900,7 @@ func writeSyncIgnores(root string, cfg *config.Config, b spec.Bundle, targets, r
 	w.block = block
 	w.prior = priorIgnoreFilesWithAccess(root, cfg, files)
 	w.step = ignoreGitignore
-	rel, changed, err := writeGitignoreBlock(root, cfg, block)
+	rel, changed, err := writeGitignoreBlockWithAccess(root, cfg, block, files)
 	if err != nil {
 		return w, fmt.Errorf("gitignore: %w", err)
 	}
@@ -912,7 +912,7 @@ func writeSyncIgnores(root string, cfg *config.Config, b spec.Bundle, targets, r
 		w.changed = append(w.changed, filepath.ToSlash(rel))
 	}
 	w.step = ignoreWorktree
-	if changed, err = writeWorktreeInclude(root, cfg, block); err != nil {
+	if changed, err = writeWorktreeIncludeWithAccess(root, cfg, block, files); err != nil {
 		return w, fmt.Errorf("worktreeinclude: %w", err)
 	}
 	if changed {
@@ -985,7 +985,7 @@ func planIgnoreFilesWithAccess(root string, cfg *config.Config, b spec.Bundle, t
 		}},
 	}
 	for _, f := range files {
-		existing, updated, err := plannedIgnoreFile(filepath.Join(root, f.rel), f.render)
+		existing, updated, err := plannedIgnoreFileWithAccess(filepath.Join(root, f.rel), f.render, access)
 		if err != nil {
 			return plan, err
 		}
@@ -1309,7 +1309,7 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledgerSnapshot, project 
 	mainSess := newMainSession(cfg, opts.backup, edits, runner)
 	mainSess.SetProjectFileAccess(opts.files)
 	gitignoreOn := resolveGitignore(cfg, opts.gitignoreFlag)
-	reconciled, err := shared.reconcile(prev.Outputs, prior.workdir(root).state, false, runner.Notes)
+	reconciled, err := shared.reconcile(prev.Outputs, prior.workdir(root, opts.files).state, false, runner.Notes)
 	if err != nil {
 		return err
 	}
@@ -1386,7 +1386,7 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledgerSnapshot, project 
 	for _, p := range kept {
 		out.Skipped = append(out.Skipped, fileRecord{Target: "agnostic-ai", Path: p, Action: "orphan"})
 	}
-	unledgered := keepUnledgered(cfg, prev, prior.workdir(root).missing(), &ledger, w.written, len(out.Errors) == 0 && coversAllConfiguredTargets(effectiveTargets, cfg.Targets))
+	unledgered := keepUnledgered(cfg, prev, prior.workdir(root, opts.files).missing(), &ledger, w.written, len(out.Errors) == 0 && coversAllConfiguredTargets(effectiveTargets, cfg.Targets))
 	for _, p := range unledgered.Leftover {
 		out.Skipped = append(out.Skipped, fileRecord{Target: unledgered.Target, Path: filepath.ToSlash(p), Action: "leftover"})
 	}
@@ -1436,7 +1436,7 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledgerSnapshot, project 
 		}
 	}
 	stateErr := recordSync(root, flushed, func() error {
-		return writeStateFile(root, len(out.Writes), prev.WarningsDigest, prev.NotesDigest, ledger)
+		return writeStateFileWithAccess(root, len(out.Writes), prev.WarningsDigest, prev.NotesDigest, ledger, opts.files)
 	})
 	if stateErr != nil {
 		out.addError(stateErr)

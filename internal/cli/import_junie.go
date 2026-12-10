@@ -79,7 +79,8 @@ func importFromJunie(root string, src config.Sources) error {
 }
 
 func importFromJunieWithAccess(root string, src config.Sources, access projectfs.Access) error {
-	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.Settings, src.MCPs); err != nil {
+	im := importer{files: access}
+	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.Settings, src.MCPs); err != nil {
 		return err
 	}
 	c, err := importJunieRulesAndAgents(root, src, access)
@@ -88,25 +89,25 @@ func importFromJunieWithAccess(root string, src config.Sources, access projectfs
 	}
 	seenSkills := map[string]bool{}
 	for _, skillsDir := range []string{junieSkillsDir, ".agents/skills"} {
-		folderSkills, err := importSkillFoldersWith(root, filepath.Join(root, skillsDir), importSourcePath(root, src.Skills), skillFolderImportOpts{SkipNames: seenSkills})
+		folderSkills, err := im.importSkillFoldersWith(root, filepath.Join(root, skillsDir), importSourcePath(root, src.Skills), skillFolderImportOpts{SkipNames: seenSkills})
 		if err != nil {
 			return err
 		}
 		c.skills += folderSkills
 	}
-	commands, err := importJunieCommands(root, importSourcePath(root, src.Commands))
+	commands, err := im.importJunieCommands(root, importSourcePath(root, src.Commands))
 	if err != nil {
 		return err
 	}
-	ignores, err := importIgnoreFile(root, "junie", src)
+	ignores, err := im.importIgnoreFile(root, "junie", src)
 	if err != nil {
 		return err
 	}
-	settings, err := importPortableSettings(root, junieConfigFile, importSourcePath(root, src.Settings), portableSettingsShape{target: "junie", effortKey: "effort"})
+	settings, err := im.importPortableSettings(root, junieConfigFile, importSourcePath(root, src.Settings), portableSettingsShape{target: "junie", effortKey: "effort"})
 	if err != nil {
 		return err
 	}
-	mcps, err := importJSONMCPMap("junie", filepath.Join(root, ".junie/mcp/mcp.json"), "mcpServers", importSourcePath(root, src.MCPs))
+	mcps, err := im.importJSONMCPMap("junie", filepath.Join(root, ".junie/mcp/mcp.json"), "mcpServers", importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}
@@ -122,12 +123,13 @@ func importFromJunieWithAccess(root string, src config.Sources, access projectfs
 // and agents from their native file (falling back to that same file's
 // pre-#604 Agents block; see importJunieAgents).
 func importJunieRulesAndAgents(root string, src config.Sources, access projectfs.Access) (rulesDirCounts, error) {
+	im := importer{files: access}
 	if dirExists(filepath.Join(root, junieLegacyRulesDir)) {
-		return importRulesDirectory(root, junieLegacyRulesDir, src)
+		return im.importRulesDirectory(root, junieLegacyRulesDir, src)
 	}
 
 	var c rulesDirCounts
-	agents, err := importJunieAgents(root, importSourcePath(root, src.Agents))
+	agents, err := im.importJunieAgents(root, importSourcePath(root, src.Agents))
 	if err != nil {
 		return c, err
 	}
@@ -143,14 +145,14 @@ func importJunieRulesAndAgents(root string, src config.Sources, access projectfs
 	}
 	body := string(data)
 
-	rules, err := importJunieAppendix(body, adapters.RulesStartMarker, adapters.RulesEndMarker, importSourcePath(root, src.Rules))
+	rules, err := im.importJunieAppendix(body, adapters.RulesStartMarker, adapters.RulesEndMarker, importSourcePath(root, src.Rules))
 	if err != nil {
 		return c, err
 	}
 	c.rules = rules
 
 	if c.agents == 0 {
-		legacyAgents, err := importJunieAppendix(body, adapters.AgentsStartMarker, adapters.AgentsEndMarker, importSourcePath(root, src.Agents))
+		legacyAgents, err := im.importJunieAppendix(body, adapters.AgentsStartMarker, adapters.AgentsEndMarker, importSourcePath(root, src.Agents))
 		if err != nil {
 			return c, err
 		}
@@ -166,13 +168,13 @@ func importJunieRulesAndAgents(root string, src config.Sources, access projectfs
 // Returns 0 with no error when neither native directory exists, so the
 // caller falls back to the pre-#604 Agents appendix in
 // `.junie/AGENTS.md`.
-func importJunieAgents(root, dstDir string) (int, error) {
+func (im importer) importJunieAgents(root, dstDir string) (int, error) {
 	for _, sub := range junieAgentsDirs {
 		src := filepath.Join(root, sub)
 		if !dirExists(src) {
 			continue
 		}
-		return importFlatMarkdownFilesAt(src, dstDir, reconciledAllSpecFields, func(data []byte, dst string) ([]byte, error) {
+		return im.importFlatMarkdownFilesAt(src, dstDir, reconciledAllSpecFields, func(data []byte, dst string) ([]byte, error) {
 			data = nativeAgentMarkdown(data)
 			// Junie takes the ID from frontmatter even when the filename
 			// differs. Keep the filename for sync and the name for Junie.
@@ -189,7 +191,7 @@ func importJunieAgents(root, dstDir string) (int, error) {
 					return nil, err
 				}
 			}
-			return importScopedTargetKeys(data, dst, "junie")
+			return im.importScopedTargetKeys(data, dst, "junie")
 		})
 	}
 	return 0, nil
@@ -199,8 +201,8 @@ func importJunieAgents(root, dstDir string) (int, error) {
 // the commands source dir (#605). The agnostic-ai provenance header is
 // stripped, but every frontmatter key round-trips verbatim, the same
 // way importClaudeCommands handles Claude Code's own command folder.
-func importJunieCommands(root, dstDir string) (int, error) {
-	return copyMarkdownDir(filepath.Join(root, junieCommandsDir), dstDir)
+func (im importer) importJunieCommands(root, dstDir string) (int, error) {
+	return im.copyMarkdownDir(filepath.Join(root, junieCommandsDir), dstDir)
 }
 
 // importJunieAppendix extracts the sentinel-marked block bounded by
@@ -210,7 +212,7 @@ func importJunieCommands(root, dstDir string) (int, error) {
 // Returns 0 with no error when the markers are absent (a bundle with no
 // rules, or none with agents, renders no block at all) or the block has
 // no H3 children.
-func importJunieAppendix(body, start, end, dstDir string) (int, error) {
+func (im importer) importJunieAppendix(body, start, end, dstDir string) (int, error) {
 	inner := extractMarkedBlock(body, start, end)
 	if inner == "" {
 		return 0, nil
@@ -221,7 +223,7 @@ func importJunieAppendix(body, start, end, dstDir string) (int, error) {
 	}
 	for _, c := range children {
 		path := filepath.Join(dstDir, c.slug+".md")
-		if err := writeRuleMeta(path, c.slug, c.description, c.globs, c.body); err != nil {
+		if err := im.writeRuleMeta(path, c.slug, c.description, c.globs, c.body); err != nil {
 			return 0, err
 		}
 	}

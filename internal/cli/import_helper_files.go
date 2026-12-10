@@ -59,6 +59,7 @@ func captureHelperFiles(root, tool string, exclude ...string) ([]string, error) 
 }
 
 func captureHelperFilesWithAccess(root, tool string, files projectfs.Access, exclude ...string) ([]string, error) {
+	im := importer{files: files}
 	skip := make(map[string]bool, len(exclude))
 	for _, name := range exclude {
 		skip[name] = true
@@ -87,10 +88,10 @@ func captureHelperFilesWithAccess(root, tool string, files projectfs.Access, exc
 			return captured, fmt.Errorf("read %s: %w", src, err)
 		}
 		dst := helperOverlayPath(root, h.tool, h.basename)
-		if err := importMkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		if err := im.importMkdirAll(filepath.Dir(dst)); err != nil {
 			return captured, fmt.Errorf("mkdir %s: %w", filepath.Dir(dst), err)
 		}
-		if err := importWriteFile(dst, body, info.Mode().Perm()); err != nil {
+		if err := im.importWriteFile(dst, body, info.Mode().Perm()); err != nil {
 			return captured, fmt.Errorf("write %s: %w", dst, err)
 		}
 		captured = append(captured, h.basename)

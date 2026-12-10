@@ -205,7 +205,7 @@ func (s *Session) checkProjectPath(path, verb string, parentsOnly bool) error {
 	case verb == "write" && projectfs.NamesDataStream(path):
 		return dataStreamRefusal(path)
 	}
-	return projectfs.CheckProjectLinks(".", path, verb, parentsOnly)
+	return s.ProjectFileAccess().CheckProjectLinks(".", path, verb, parentsOnly)
 }
 
 func dataStreamRefusal(path string) error {
@@ -594,7 +594,7 @@ func (s *Session) keepsEdit(path, content string) (string, bool) {
 	if !keeping {
 		return "", false
 	}
-	existing, err := readFile(path)
+	existing, err := readFile(path, s.ProjectFileAccess())
 	if err != nil || string(existing) == content {
 		return "", false
 	}

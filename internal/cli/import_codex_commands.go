@@ -12,6 +12,6 @@ const codexCommandsDir = ".codex/prompts"
 // commands source dir. The agnostic-ai provenance header is stripped, but
 // every frontmatter key is preserved verbatim so a round-trip through emit
 // produces an identical file.
-func importCodexCommands(root, dstDir string) (int, error) {
-	return copyMarkdownDir(filepath.Join(root, codexCommandsDir), dstDir)
+func (im importer) importCodexCommands(root, dstDir string) (int, error) {
+	return im.copyMarkdownDir(filepath.Join(root, codexCommandsDir), dstDir)
 }

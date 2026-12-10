@@ -103,9 +103,13 @@ func lockPath(path string) func() {
 
 // ReadFile waits for in-process output mutations before reading path.
 func ReadFile(path string) ([]byte, error) {
+	return ReadFileWithAccess(path, projectfs.Access{})
+}
+
+func ReadFileWithAccess(path string, files projectfs.Access) ([]byte, error) {
 	ownershipReads.Lock()
 	defer ownershipReads.Unlock()
-	return readFile(path)
+	return readFile(path, files)
 }
 
 // mkdirAll creates dir and its parents, absorbing the transient failures
@@ -135,8 +139,8 @@ func ReadFile(path string) ([]byte, error) {
 // contention is between the OS and two threads, not over shared program
 // state, and serializing every directory creation would cost parallelism
 // on every sync to paper over a failure that resolves in microseconds.
-func mkdirAll(dir string, perm os.FileMode) error { //nolint:unparam // perm names the mode at each call, like os.MkdirAll
-	if err := RefuseWriteOutsideCopy(dir); err != nil {
+func (s *Session) mkdirAll(dir string, perm os.FileMode) error { //nolint:unparam // perm names the mode at each call, like os.MkdirAll
+	if err := s.refuseWriteOutsideCopy(dir); err != nil {
 		return err
 	}
 	var err error
@@ -177,7 +181,7 @@ func parentGone(err error) bool {
 // skips the disk flush: at 7 to 10 ms per file on macOS, a sync of 20k
 // outputs would take minutes, and the in-place write it replaced never
 // flushed either. Benchmarks swap it.
-var replaceFile = atomicfile.WritePreparedUnflushed
+var replaceFile = atomicfile.Writer.WritePreparedUnflushed
 
 // writeFileAt replaces path whole, recreating the parent directory when a
 // concurrent prune removed it between mkdirAll and the write.
@@ -191,25 +195,26 @@ var replaceFile = atomicfile.WritePreparedUnflushed
 // argument` on macOS. The prune is correct and the write is correct;
 // only their interleaving is wrong, and recreating the parent is the
 // cheap half of that fix. See pruneEmptiedDirs for the other half.
-func writeFileAt(path, content string, mode os.FileMode, enforceMode bool, prior fs.FileInfo) error {
+func (s *Session) writeFileAt(path, content string, mode os.FileMode, enforceMode bool, prior fs.FileInfo) error {
 	ownershipReads.RLock()
 	defer ownershipReads.RUnlock()
 	prepare := preserveOutputOwner(prior)
-	err := replaceFile(path, []byte(content), mode, enforceMode, prepare)
+	writer := s.ProjectFileAccess().Writer
+	err := replaceFile(writer, path, []byte(content), mode, enforceMode, prepare)
 	if err == nil || !parentGone(err) {
 		return err
 	}
-	if mkErr := mkdirAll(filepath.Dir(path), dirPerm); mkErr != nil {
+	if mkErr := s.mkdirAll(filepath.Dir(path), dirPerm); mkErr != nil {
 		return err
 	}
-	return replaceFile(path, []byte(content), mode, enforceMode, prepare)
+	return replaceFile(writer, path, []byte(content), mode, enforceMode, prepare)
 }
 
 // publish writes content to path, then logs undo for rollback, so a
 // write that fails leaves nothing to undo. prior is the file the write
 // replaced, nil when it is new.
 func (s *Session) publish(path, content string, mode os.FileMode, enforceMode bool, prior fs.FileInfo, undo *txEntry) error {
-	if err := writeFileAt(path, content, mode, enforceMode, prior); err != nil {
+	if err := s.writeFileAt(path, content, mode, enforceMode, prior); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	if undo != nil {
@@ -239,7 +244,7 @@ func unchangedSharedOutput(cur *onDisk, content string, mode os.FileMode, enforc
 // PreviewSharedOutput checks a captured project output without writing it.
 func (s *Session) PreviewSharedOutput(file CapturedFile) error {
 	defer lockPath(file.Path)()
-	return s.previewSharedOutput(&onDisk{path: file.Path}, file.Content, file.Merged)
+	return s.previewSharedOutput(&onDisk{path: file.Path, files: s.ProjectFileAccess()}, file.Content, file.Merged)
 }
 
 func (s *Session) previewSharedOutput(cur *onDisk, content string, merged bool) error {
@@ -291,7 +296,7 @@ func (s *Session) writeFile(path, content string, mode os.FileMode, enforceMode,
 	if err := s.resolvePriorOutput(path); err != nil {
 		return err
 	}
-	cur := &onDisk{path: path}
+	cur := &onDisk{path: path, files: s.ProjectFileAccess()}
 	if _, err := cur.bytes(); errors.Is(err, projectfs.ErrNotRegularFile) {
 		return fmt.Errorf("refusing to write %s: %w", path, err)
 	}
@@ -341,7 +346,7 @@ func (s *Session) writeFile(path, content string, mode os.FileMode, enforceMode,
 		return nil
 	}
 	// After the project checks, so a path they refuse gets their reason.
-	if err := RefuseWriteOutsideCopy(path); err != nil {
+	if err := s.refuseWriteOutsideCopy(path); err != nil {
 		return err
 	}
 	// A file already found there proves its folder exists, so an
@@ -350,7 +355,7 @@ func (s *Session) writeFile(path, content string, mode os.FileMode, enforceMode,
 		if cur.found() {
 			return nil
 		}
-		return makeParent(path)
+		return makeParent(s, path)
 	}
 	editBackup := s.backsUpEdit(cur, content)
 	if editBackup && cur.isLink() {
@@ -362,7 +367,7 @@ func (s *Session) writeFile(path, content string, mode os.FileMode, enforceMode,
 	var backupPath string
 	if editBackup {
 		backupPath = path + ".bak"
-		err := backUpEdit(cur, backupPath)
+		err := s.backUpEdit(cur, backupPath)
 		switch {
 		case errors.Is(err, fs.ErrExist) && s.backupHolds(cur, backupPath):
 		case errors.Is(err, fs.ErrExist):
@@ -411,7 +416,7 @@ func (s *Session) writeFile(path, content string, mode os.FileMode, enforceMode,
 			return err
 		}
 		if backup && action == "update" && !s.keepsEarlierBackup(cur, existing) {
-			if err := writeBackup(path+".bak", existing, sourcePerm(cur.stat())); err != nil {
+			if err := s.writeBackup(path+".bak", existing, sourcePerm(cur.stat())); err != nil {
 				return fmt.Errorf("backup %s: %w", path, err)
 			}
 			s.noteBackup(path)
@@ -446,7 +451,7 @@ func (s *Session) writeFile(path, content string, mode os.FileMode, enforceMode,
 	}
 	if backup {
 		if existing, err := cur.bytes(); err == nil && string(existing) != content && !s.keepsEarlierBackup(cur, existing) {
-			if err := writeBackup(path+".bak", existing, sourcePerm(cur.stat())); err != nil {
+			if err := s.writeBackup(path+".bak", existing, sourcePerm(cur.stat())); err != nil {
 				return fmt.Errorf("backup %s: %w", path, err)
 			}
 			s.noteBackup(path)
@@ -552,14 +557,14 @@ func (s *Session) keepsEarlierBackup(cur *onDisk, existing []byte) bool {
 // It replaces an earlier backup with a new file, so the copy never takes
 // the old file's wider mode, and it refuses a link or other non-file
 // there rather than write through it.
-func writeBackup(path string, content []byte, perm os.FileMode) error {
+func (s *Session) writeBackup(path string, content []byte, perm os.FileMode) error {
 	ownershipReads.RLock()
 	defer ownershipReads.RUnlock()
-	return writeBackupLocked(path, content, perm)
+	return s.writeBackupLocked(path, content, perm)
 }
 
-func writeBackupLocked(path string, content []byte, perm os.FileMode) error {
-	if err := RefuseRemoveOutsideCopy(path); err != nil {
+func (s *Session) writeBackupLocked(path string, content []byte, perm os.FileMode) error {
+	if err := s.refuseRemoveOutsideCopy(path); err != nil {
 		return err
 	}
 	info, err := os.Lstat(path)
@@ -598,8 +603,8 @@ func sourcePerm(info fs.FileInfo, err error) os.FileMode {
 
 // backUpEdit copies path to backup, which must not exist yet in any form,
 // so an earlier backup is never lost and a planted link is never followed.
-func backUpEdit(cur *onDisk, backup string) error {
-	if err := RefuseRemoveOutsideCopy(backup); err != nil {
+func (s *Session) backUpEdit(cur *onDisk, backup string) error {
+	if err := s.refuseRemoveOutsideCopy(backup); err != nil {
 		return err
 	}
 	data, err := cur.bytes()
@@ -645,7 +650,7 @@ func (s *Session) backupHolds(cur *onDisk, backup string) bool {
 	if own, err := cur.lstat(); err != nil || os.SameFile(own, info) {
 		return false
 	}
-	saved, err := readFile(backup)
+	saved, err := readFile(backup, s.ProjectFileAccess())
 	if err != nil {
 		return false
 	}
@@ -691,11 +696,11 @@ func (s *Session) createUntrackedFileExclusive(path, content string, dryRun bool
 	if err := s.checkProjectPath(path, "write", true); err != nil {
 		return false, err
 	}
-	if err := RefuseRemoveOutsideCopy(path); err != nil {
+	if err := s.refuseRemoveOutsideCopy(path); err != nil {
 		return false, err
 	}
 	defer lockPath(path)()
-	if err := mkdirAll(filepath.Dir(path), dirPerm); err != nil {
+	if err := s.mkdirAll(filepath.Dir(path), dirPerm); err != nil {
 		return false, fmt.Errorf("mkdir %s: %w", filepath.Dir(path), err)
 	}
 	ownershipReads.RLock()

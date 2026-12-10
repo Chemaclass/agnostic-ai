@@ -385,9 +385,9 @@ func (s *Session) saveReplacedHandValue(path string, dryRun bool) error {
 		}
 		return nil
 	}
-	cur := &onDisk{path: path}
+	cur := &onDisk{path: path, files: s.ProjectFileAccess()}
 	backup := path + ".bak"
-	switch err := backUpEdit(cur, backup); {
+	switch err := s.backUpEdit(cur, backup); {
 	case errors.Is(err, fs.ErrExist):
 		s.Notes().Warnf("%s: a spec now sets a value you wrote there and replaces it; %s.bak already exists, so the value is not saved\n", path, path)
 		return nil

@@ -17,26 +17,34 @@ import (
 )
 
 // importJSONMCPMap reads servers from the given JSON key and writes one YAML file per server.
-func importJSONMCPMap(target, srcPath, mapKey, dstDir string) (int, error) {
-	servers, err := readJSONMapAt(srcPath, mapKey)
+func (im importer) importJSONMCPMap(target, srcPath, mapKey, dstDir string) (int, error) {
+	servers, err := im.readJSONMapAt(srcPath, mapKey)
 	if err != nil || len(servers) == 0 {
 		return 0, err
 	}
-	return writeMCPYAMLs(target, servers, dstDir)
+	return im.writeMCPYAMLs(target, servers, dstDir)
 }
 
 // readJSONMapAt reads the map at a literal JSON key, such as "amp.mcpServers".
 func readJSONMapAt(srcPath, mapKey string) (map[string]any, error) {
-	return readJSONMapAtWith(srcPath, mapKey, false)
+	return importer{}.readJSONMapAt(srcPath, mapKey)
+}
+
+func (im importer) readJSONMapAt(srcPath, mapKey string) (map[string]any, error) {
+	return im.readJSONMapAtWith(srcPath, mapKey, false)
 }
 
 // readJSONCMapAt is readJSONMapAt for a file the tool reads as JSONC.
 func readJSONCMapAt(srcPath, mapKey string) (map[string]any, error) {
-	return readJSONMapAtWith(srcPath, mapKey, true)
+	return importer{}.readJSONCMapAt(srcPath, mapKey)
 }
 
-func readJSONMapAtWith(srcPath, mapKey string, jsonc bool) (map[string]any, error) {
-	data, found, err := readNativeJSONBytes(srcPath, false)
+func (im importer) readJSONCMapAt(srcPath, mapKey string) (map[string]any, error) {
+	return im.readJSONMapAtWith(srcPath, mapKey, true)
+}
+
+func (im importer) readJSONMapAtWith(srcPath, mapKey string, jsonc bool) (map[string]any, error) {
+	data, found, err := im.readNativeJSONBytes(srcPath, false)
 	if err != nil || !found {
 		return nil, err
 	}
@@ -80,8 +88,8 @@ func readJSONMapAtWith(srcPath, mapKey string, jsonc bool) (map[string]any, erro
 // reference too: import cannot tell a token from a setting, and a spec
 // is a file meant to be committed (#1619). So does each credential in a
 // `url` or `args` URL.
-func writeMCPYAMLs(target string, servers map[string]any, dstDir string, orders ...mcpSpecOrderHints) (int, error) {
-	return writeMCPYAMLsReading(target, servers, dstDir, mcpRefReader(target), orders...)
+func (im importer) writeMCPYAMLs(target string, servers map[string]any, dstDir string, orders ...mcpSpecOrderHints) (int, error) {
+	return im.writeMCPYAMLsReading(target, servers, dstDir, mcpRefReader(target), orders...)
 }
 
 // mcpRefReader turns target's own reference form in a server into the
@@ -100,7 +108,7 @@ func mcpRefReader(target string) func(map[string]any) {
 // writeMCPYAMLsReading is writeMCPYAMLs with the step that turns a
 // server's own reference form into the spec's `${NAME}` given by the
 // caller, for a file whose form differs from the target's other files.
-func writeMCPYAMLsReading(target string, servers map[string]any, dstDir string, readRefs func(map[string]any), orders ...mcpSpecOrderHints) (int, error) {
+func (im importer) writeMCPYAMLsReading(target string, servers map[string]any, dstDir string, readRefs func(map[string]any), orders ...mcpSpecOrderHints) (int, error) {
 	for _, raw := range servers {
 		if server, ok := raw.(map[string]any); ok {
 			if target == "factory" {
@@ -110,7 +118,7 @@ func writeMCPYAMLsReading(target string, servers map[string]any, dstDir string, 
 		}
 	}
 	refs := referenceMCPLiteralsFor(target, servers)
-	count, err := writeMCPSpecs(servers, dstDir, orders...)
+	count, err := im.writeMCPSpecs(servers, dstDir, orders...)
 	if err != nil {
 		return count, err
 	}
@@ -129,6 +137,10 @@ func writeMCPYAMLsReading(target string, servers map[string]any, dstDir string, 
 // branch in adapter buildMCPEntry helpers and the round-trip
 // converges.
 func writeMCPSpecs(servers map[string]any, dstDir string, orders ...mcpSpecOrderHints) (int, error) {
+	return importer{}.writeMCPSpecs(servers, dstDir, orders...)
+}
+
+func (im importer) writeMCPSpecs(servers map[string]any, dstDir string, orders ...mcpSpecOrderHints) (int, error) {
 	names := slices.Sorted(maps.Keys(servers))
 	if err := spec.ValidateMCPNames(names); err != nil {
 		return 0, err
@@ -146,7 +158,7 @@ func writeMCPSpecs(servers map[string]any, dstDir string, orders ...mcpSpecOrder
 			return count, err
 		}
 		path := filepath.Join(dstDir, spec.MCPFileName(name))
-		if err := importWriteFile(path, raw, 0o644); err != nil {
+		if err := im.importWriteFile(path, raw, 0o644); err != nil {
 			return count, fmt.Errorf("write %s: %w", path, err)
 		}
 		count++

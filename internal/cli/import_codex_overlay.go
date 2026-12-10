@@ -76,9 +76,9 @@ func codexOverlayRelPath() string {
 // `hooks` and/or `mcp_servers`, so a fresh project does not get a
 // surprise empty overlay file. Returns (true, nil) when the overlay
 // was actually written.
-func importCodexConfigOverlay(root, settingsDir string, syncRoots adapters.GrantedRoots) (seeded, promoted bool, err error) {
+func (im importer) importCodexConfigOverlay(root, settingsDir string, syncRoots adapters.GrantedRoots) (seeded, promoted bool, err error) {
 	src := filepath.Join(root, codexConfigTOML)
-	data, err := readRegular(src)
+	data, err := im.readRegular(src)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, false, nil
 	}
@@ -100,12 +100,12 @@ func importCodexConfigOverlay(root, settingsDir string, syncRoots adapters.Grant
 	if err != nil {
 		return false, false, err
 	}
-	if raw, promoted, err = promoteCodexEffort(raw, doc, settingsDir); err != nil {
+	if raw, promoted, err = im.promoteCodexEffort(raw, doc, settingsDir); err != nil {
 		return false, false, err
 	}
 	if len(doc) == 0 {
 		if dropped {
-			return false, promoted, emptyCodexOverlay(root)
+			return false, promoted, im.emptyCodexOverlay(root)
 		}
 		return false, promoted, nil
 	}
@@ -133,16 +133,16 @@ func importCodexConfigOverlay(root, settingsDir string, syncRoots adapters.Grant
 	dst := codexOverlayPath(root)
 	if strings.TrimSpace(filtered) == "" {
 		if _, err := os.Stat(dst); err == nil {
-			if err := importWriteFile(dst, nil, 0o644); err != nil {
+			if err := im.importWriteFile(dst, nil, 0o644); err != nil {
 				return false, promoted, fmt.Errorf("write %s: %w", dst, err)
 			}
 		}
 		return false, promoted, nil
 	}
-	if err := importMkdirAll(filepath.Dir(dst), 0o755); err != nil {
+	if err := im.importMkdirAll(filepath.Dir(dst)); err != nil {
 		return false, promoted, fmt.Errorf("mkdir %s: %w", filepath.Dir(dst), err)
 	}
-	if err := importWriteFile(dst, []byte(filtered), 0o644); err != nil {
+	if err := im.importWriteFile(dst, []byte(filtered), 0o644); err != nil {
 		return false, promoted, fmt.Errorf("write %s: %w", dst, err)
 	}
 	return true, promoted, nil
@@ -301,12 +301,12 @@ func deleteCodexPath(table map[string]any, path []string) {
 
 // emptyCodexOverlay empties an overlay a past import filled with roots sync
 // grants, which nothing else of config.toml remains to replace.
-func emptyCodexOverlay(root string) error {
+func (im importer) emptyCodexOverlay(root string) error {
 	dst := codexOverlayPath(root)
 	if _, err := os.Stat(dst); err != nil {
 		return nil
 	}
-	if err := importWriteFile(dst, nil, 0o644); err != nil {
+	if err := im.importWriteFile(dst, nil, 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", dst, err)
 	}
 	importRunOutput().Keptf("note: %s held only roots sync grants, so it is now empty; delete it\n", codexOverlayRelPath())
@@ -355,9 +355,9 @@ func dropSyncWritableRoots(raw string, doc map[string]any, granted adapters.Gran
 // spec shadows stays, since the overlay outranks portable settings. The
 // text edit is kept only when raw still decodes to doc without the key,
 // so an unusual layout stays in the overlay untouched.
-func promoteCodexEffort(raw string, doc map[string]any, settingsDir string) (string, bool, error) {
+func (im importer) promoteCodexEffort(raw string, doc map[string]any, settingsDir string) (string, bool, error) {
 	const key = "model_reasoning_effort"
-	plan, level, err := planSettingsEffort("codex", doc[key], settingsDir, codexSettingsSpec)
+	plan, level, err := im.planSettingsEffort("codex", doc[key], settingsDir, codexSettingsSpec)
 	if err != nil || plan != effortPromote {
 		return raw, false, err
 	}
@@ -373,7 +373,7 @@ func promoteCodexEffort(raw string, doc map[string]any, settingsDir string) (str
 	if !reflect.DeepEqual(got, want) {
 		return raw, false, nil
 	}
-	if err := writeSettingsSpec(settingsDir, codexSettingsSpec, settingsEffortSpec(plan, "codex", key, level)); err != nil {
+	if err := im.writeSettingsSpec(settingsDir, codexSettingsSpec, settingsEffortSpec(plan, "codex", key, level)); err != nil {
 		return raw, false, err
 	}
 	delete(doc, key)

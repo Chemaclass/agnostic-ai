@@ -55,7 +55,7 @@ func (b *includeBudget) resolve(body, root string) (string, error) {
 				return "", errs.Coded(errs.CodeSpecParse, "include @%s: %w", ref, err)
 			}
 			var err error
-			if data, err = ReadFile(path); err != nil {
+			if data, err = readFile(path, b.files); err != nil {
 				return "", errs.Coded(errs.CodeSpecParse, "include @%s: %w", ref, err)
 			}
 			read[path] = data

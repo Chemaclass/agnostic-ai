@@ -13,11 +13,26 @@ import (
 	"sync"
 	"syscall"
 
-	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
+
+type importer struct {
+	files projectfs.Access
+}
+
+func (im importer) importWriteFile(path string, data []byte, mode fs.FileMode) error {
+	return importWriteFileWithAccess(path, data, mode, im.files)
+}
+
+func (im importer) readRegular(path string) ([]byte, error) {
+	return readRegularWithAccess(path, im.files)
+}
+
+func (im importer) readBounded(path string) ([]byte, error) {
+	return readBoundedWithAccess(path, im.files)
+}
 
 // importSandbox is the project copy a preview runs in. Only it and
 // the source copies may be written during the preview.
@@ -159,7 +174,7 @@ func restrictImportWrites(root string, sources config.Sources) (func(), error) {
 	return func() { importWriteRoots = prior }, nil
 }
 
-func checkImportWritePath(path string) error {
+func checkImportWritePath(path string, access projectfs.Access) error {
 	if importWriteRoots == nil {
 		return nil
 	}
@@ -167,10 +182,10 @@ func checkImportWritePath(path string) error {
 	if err != nil {
 		return fmt.Errorf("resolve %s: %w", path, err)
 	}
-	resolved := importWriteTarget(abs)
+	resolved := importWriteTarget(abs, access)
 	for _, root := range importWriteRoots {
-		if _, ok := filealias.PathBelow(importWriteTarget(root), resolved); ok {
-			return checkImportGitWrite(path, resolved)
+		if _, ok := filealias.PathBelow(importWriteTarget(root, access), resolved); ok {
+			return checkImportGitWrite(path, resolved, access)
 		}
 	}
 	return fmt.Errorf("%s: import destination is outside the project and source directories", path)
@@ -179,8 +194,8 @@ func checkImportWritePath(path string) error {
 // checkImportGitWrite refuses a write to path, landing at target, inside
 // a Git folder, as the read checks refuse a link into one: a spec folder
 // linked into .git would plant files Git runs or reads.
-func checkImportGitWrite(path, target string) error {
-	if !projectfs.InGitFolder(importWriteTarget(importWriteRoots[0]), target) {
+func checkImportGitWrite(path, target string, access projectfs.Access) error {
+	if !projectfs.InGitFolder(importWriteTarget(importWriteRoots[0], access), target) {
 		return nil
 	}
 	return projectfs.Refuse("refusing to write %s: it leads to %s, inside a Git folder", path, target)
@@ -191,19 +206,20 @@ func checkImportGitWrite(path, target string) error {
 // project: the copy holds a plain file or folder where a link leaves the
 // project or leads into a folder the copy leaves out, and the real import
 // follows that link.
-func importWriteTarget(abs string) string {
-	if original, ok := projectfs.PreviewPath(abs); ok {
+func importWriteTarget(abs string, access projectfs.Access) string {
+	if original, ok := access.PreviewPath(abs); ok {
 		abs = original
 	}
 	return resolveImportSourceExisting(abs)
 }
 
-// importWriteFile writes data to path with the given mode, recording it
-// for a dry-run report. Replaces os.WriteFile across all importers. A
-// write that stores a project local spec in the shared source is undone
-// when the run ends (see localImportGuard).
-func importWriteFile(path string, data []byte, mode fs.FileMode) error {
-	if err := checkImportWritePath(path); err != nil {
+func importWriteFile(path string, data []byte) error {
+	return importer{}.importWriteFile(path, data, 0o644)
+}
+
+// A project local spec stored in the shared source is undone when the run ends.
+func importWriteFileWithAccess(path string, data []byte, mode fs.FileMode, access projectfs.Access) error {
+	if err := checkImportWritePath(path, access); err != nil {
 		return err
 	}
 	// Refused before the dry-run record, so a preview reports what import
@@ -227,7 +243,7 @@ func importWriteFile(path string, data []byte, mode fs.FileMode) error {
 		if err := importTxn.saveFile(path); err != nil {
 			return err
 		}
-	} else if importRecording != nil && inImportSandbox(path) && previewStandsForNotAFile(path) {
+	} else if importRecording != nil && inImportSandbox(path) && previewStandsForNotAFile(path, access) {
 		// The real run's transaction reads the pipe this link to
 		// nothing stands for, and refuses it.
 		return projectfs.ReadError(path, projectfs.ErrNotRegularFile)
@@ -235,7 +251,7 @@ func importWriteFile(path string, data []byte, mode fs.FileMode) error {
 		// An import preview runs without the real run's transaction,
 		// which reads each file before it is written, so it reads it
 		// the same way and stops where the real run does.
-		if err := (&importTransaction{files: map[string]*savedImportFile{}}).saveFile(path); err != nil {
+		if err := (&importTransaction{access: access, files: map[string]*savedImportFile{}}).saveFile(path); err != nil {
 			return err
 		}
 	}
@@ -251,14 +267,14 @@ func importWriteFile(path string, data []byte, mode fs.FileMode) error {
 	if !inImportSandbox(path) {
 		return nil
 	}
-	current, err := readRegular(path)
+	current, err := readRegularWithAccess(path, access)
 	if projectfs.NamesFile(err) {
 		return projectfs.ReadError(path, err)
 	}
 	if err == nil && bytes.Equal(current, data) {
 		return nil
 	}
-	if err := atomicfile.CheckGuarded(path, true); err != nil {
+	if err := access.Writer.CheckGuarded(path, true); err != nil {
 		return err
 	}
 	return os.WriteFile(path, data, mode)
@@ -285,9 +301,12 @@ func (t *importTransaction) changed() bool {
 	return false
 }
 
-// importMkdirAll creates dir and its parents, unless a dry-run is active
-// and dir resolves outside its sandbox.
-func importMkdirAll(dir string, perm fs.FileMode) error { //nolint:unparam // perm names the mode at each call, like os.MkdirAll
+func importMkdirAll(dir string) error {
+	return importer{}.importMkdirAll(dir)
+}
+
+func (im importer) importMkdirAll(dir string) error {
+	access := im.files
 	// A preview copy holds a folder link into .git as a link to nothing,
 	// so the folder is checked before it is created.
 	if importWriteRoots != nil {
@@ -295,7 +314,7 @@ func importMkdirAll(dir string, perm fs.FileMode) error { //nolint:unparam // pe
 		if err != nil {
 			return fmt.Errorf("resolve %s: %w", dir, err)
 		}
-		if err := checkImportGitWrite(dir, importWriteTarget(abs)); err != nil {
+		if err := checkImportGitWrite(dir, importWriteTarget(abs, access), access); err != nil {
 			return err
 		}
 	}
@@ -314,7 +333,7 @@ func importMkdirAll(dir string, perm fs.FileMode) error { //nolint:unparam // pe
 	if importTxn != nil {
 		importTxn.saveDirs(dir)
 	}
-	return atomicfile.MkdirAll(dir, perm)
+	return access.Writer.MkdirAll(dir, 0o755)
 }
 
 // inImportSandbox reports whether path may be written: always outside a
@@ -341,6 +360,7 @@ func inImportSandbox(path string) bool {
 // run that would replace an existing spec can be undone whole. It costs
 // one read per written file, never a walk of the project.
 type importTransaction struct {
+	access       projectfs.Access
 	output       runOutput
 	requirements requirementOptions
 	// Each physical file is saved once, including writes through aliases.
@@ -421,7 +441,7 @@ func (t *importTransaction) saveFile(path string) error {
 			return nil
 		}
 	}
-	prior, err := readRegular(path)
+	prior, err := readRegularWithAccess(path, t.access)
 	if projectfs.NamesFile(err) {
 		return projectfs.ReadError(original, err)
 	}
@@ -496,7 +516,7 @@ func (t *importTransaction) rollbackOnSignal() (stop func()) {
 func (t *importTransaction) rollback() error {
 	var errs []error
 	for path, prior := range t.files {
-		err := atomicfile.CheckGuarded(path, prior != nil)
+		err := t.access.Writer.CheckGuarded(path, prior != nil)
 		switch {
 		case err != nil:
 		case prior == nil:
@@ -520,7 +540,7 @@ func (t *importTransaction) rollback() error {
 	slices.SortFunc(dirs, func(a, b string) int { return len(b) - len(a) })
 	for _, dir := range dirs {
 		if info, err := os.Lstat(dir); err == nil && info.IsDir() {
-			_ = atomicfile.Remove(dir)
+			_ = t.access.Writer.Remove(dir)
 		}
 	}
 	return errors.Join(errs...)

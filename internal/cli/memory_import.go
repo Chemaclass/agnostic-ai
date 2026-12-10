@@ -839,7 +839,11 @@ func requireRegularOrAbsent(path string) error {
 // leaves part of a file: the bytes go to a temporary file first, then a
 // hard link puts it in place, which fails when path exists.
 func writeNewFile(path string, body []byte) (bool, error) {
-	if err := atomicfile.CheckGuarded(path, false); err != nil {
+	return writeNewFileWithWriter(path, body, atomicfile.Writer{})
+}
+
+func writeNewFileWithWriter(path string, body []byte, writer atomicfile.Writer) (bool, error) {
+	if err := writer.CheckGuarded(path, false); err != nil {
 		return false, err
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")

@@ -13,7 +13,7 @@ func (s *Session) PlanEditBackup(path, content string) (backup string, kept bool
 	if err := s.resolvePriorOutput(path); err != nil {
 		return "", false
 	}
-	return s.planEditBackup(&onDisk{path: path}, content)
+	return s.planEditBackup(&onDisk{path: path, files: s.ProjectFileAccess()}, content)
 }
 
 func (s *Session) planEditBackup(cur *onDisk, content string) (backup string, kept bool) {

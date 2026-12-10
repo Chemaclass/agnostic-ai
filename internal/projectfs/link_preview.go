@@ -5,31 +5,18 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sync"
 
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
-// previewCopies holds the preview copies whose link checks also run on
-// the folders they copy (see CheckLinksInOriginals).
-var previewCopies struct {
-	mu    sync.RWMutex
-	pairs []previewCopy
-}
-
 // previewCopy is the root of a preview copy and the folder it copies.
 type previewCopy struct{ copy, original string }
 
-// CheckLinksInOriginals makes the read checks on a file in a preview
-// copy check the same file in the folder it copies first, until the
-// returned func runs. copies maps each copy root to that folder. A
-// preview copy has no .git, so Git ignores nothing there, and it holds
-// a plain file where a link leads into a folder the copy leaves out, so
-// a link the real run refuses would pass in the copy. A refusal there
-// names the file and its target as the real run does. A file the copy
-// holds and the folder does not, such as one the preview wrote, is
-// checked in the copy only. One preview at a time.
-func CheckLinksInOriginals(copies map[string]string) (restore func()) {
+type previewMapping struct{ copies []previewCopy }
+
+// WithPreviewCopies returns access that checks each copy against its original
+// first. The map keys are copy roots and the values are their original folders.
+func (access Access) WithPreviewCopies(copies map[string]string) Access {
 	var pairs []previewCopy
 	for root, original := range copies {
 		root, original = filepath.Clean(root), filepath.Clean(original)
@@ -38,24 +25,22 @@ func CheckLinksInOriginals(copies map[string]string) (restore func()) {
 			pairs = append(pairs, previewCopy{copy: real, original: original})
 		}
 	}
-	previewCopies.mu.Lock()
-	previewCopies.pairs = pairs
-	previewCopies.mu.Unlock()
-	return func() {
-		previewCopies.mu.Lock()
-		previewCopies.pairs = nil
-		previewCopies.mu.Unlock()
+	access.preview = nil
+	if len(pairs) > 0 {
+		access.preview = &previewMapping{copies: pairs}
 	}
+	return access
 }
 
 // originalOf returns the path abs, an absolute path in a preview copy,
 // stands for in the folder that copy copies. Copies can nest, as the
 // copy of a source folder inside the project, so the innermost wins.
-func originalOf(abs string) (string, bool) {
-	previewCopies.mu.RLock()
-	defer previewCopies.mu.RUnlock()
+func (access Access) originalOf(abs string) (string, bool) {
+	if access.preview == nil {
+		return "", false
+	}
 	best, original := "", ""
-	for _, p := range previewCopies.pairs {
+	for _, p := range access.preview.copies {
 		rel, inside := filealias.PathBelow(p.copy, abs)
 		if !inside {
 			continue
@@ -83,7 +68,7 @@ func (access Access) checkOriginalRead(path, original string, roots []string) er
 	for i, root := range roots {
 		mapped[i] = root
 		if abs, err := filepath.Abs(root); err == nil {
-			if o, ok := originalOf(abs); ok {
+			if o, ok := access.originalOf(abs); ok {
 				mapped[i] = o
 			}
 		}
@@ -117,12 +102,12 @@ func sameFileAsOriginal(abs, original string) (string, bool) {
 // taken at its original: the copy holds a link out of the project as a
 // plain file, so only the project's link shows the write it would refuse.
 // It returns only a refusal; the write in the copy reports anything else.
-func checkOriginalWrite(name, root, original, verb string, parentsOnly, bookkeeping bool) error {
-	projectRoot, ok := originalOf(root)
+func (access Access) checkOriginalWrite(name, root, original, verb string, parentsOnly, bookkeeping bool) error {
+	projectRoot, ok := access.originalOf(root)
 	if !ok {
 		return nil
 	}
-	err := checkProjectLinksAs(name, projectRoot, original, verb, parentsOnly, bookkeeping)
+	err := access.checkProjectLinksAs(name, projectRoot, original, verb, parentsOnly, bookkeeping)
 	if _, refused := errors.AsType[*LinkRefusal](err); refused {
 		return err
 	}
@@ -170,38 +155,37 @@ func (access Access) checkOriginalInclude(path, original string) error {
 // since the copy holds a plain file where a link leads into a folder
 // it leaves out.
 func ReadsAsLink(path string) bool {
+	return (Access{}).ReadsAsLink(path)
+}
+
+func (access Access) ReadsAsLink(path string) bool {
 	if IsLink(path) {
 		return true
 	}
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return false
-	}
-	original, ok := originalOf(abs)
+	original, ok := access.PreviewPath(path)
 	return ok && IsLink(original)
 }
 
 // PreviewPath returns the path that path, in a preview copy, stands for
 // in the folder the copy copies, whether or not it exists there. ok is
 // false outside a preview copy.
-func PreviewPath(path string) (original string, ok bool) {
+func (access Access) PreviewPath(path string) (original string, ok bool) {
+	if access.preview == nil {
+		return "", false
+	}
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return "", false
 	}
-	return originalOf(abs)
+	return access.originalOf(abs)
 }
 
 // PreviewOriginal returns the file path, in a preview copy, stands for in
 // the folder the copy copies, when that file exists there, for a reader
-// whose own check must ask the file the real run reads (see
-// CheckLinksInOriginals). ok is false outside a preview copy.
-func PreviewOriginal(path string) (original string, ok bool) {
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return "", false
-	}
-	original, ok = originalOf(abs)
+// whose own check must ask the file the real run reads. ok is false
+// outside a preview copy.
+func (access Access) PreviewOriginal(path string) (original string, ok bool) {
+	original, ok = access.PreviewPath(path)
 	if !ok {
 		return "", false
 	}
@@ -213,15 +197,16 @@ func PreviewOriginal(path string) (original string, ok bool) {
 
 // PreviewCopy returns the path in a preview copy that abs, an absolute path in
 // the folder the copy copies, stands for: originalOf turned around.
-func PreviewCopy(abs string) (string, bool) {
-	previewCopies.mu.RLock()
-	defer previewCopies.mu.RUnlock()
+func (access Access) PreviewCopy(abs string) (string, bool) {
+	if access.preview == nil {
+		return "", false
+	}
 	spellings := []string{abs}
 	if real, err := filepath.EvalSymlinks(abs); err == nil && real != abs {
 		spellings = append(spellings, real)
 	}
 	best, copied := "", ""
-	for _, p := range previewCopies.pairs {
+	for _, p := range access.preview.copies {
 		originals := []string{p.original}
 		if real, err := filepath.EvalSymlinks(p.original); err == nil && real != p.original {
 			originals = append(originals, real)

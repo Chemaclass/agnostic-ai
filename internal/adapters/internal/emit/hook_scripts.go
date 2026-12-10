@@ -464,14 +464,15 @@ func (s *Session) findHookScriptBodyIn(dir, basename, target, sourceTool string,
 	if dir == agnosticScriptsDir {
 		roots = []string{".", config.SourceBaseDir}
 	}
+	files := s.ProjectFileAccess()
 	for _, path := range candidates {
 		candidate := path
 		if len(confined) > 0 && confined[0] {
 			// A preview copy holds a plain file where a link leads into
 			// a folder it leaves out, so the project's script is asked
 			// first, as the real run asks it.
-			if original, ok := projectfs.PreviewOriginal(path); ok {
-				if originalDir, ok := projectfs.PreviewOriginal(dir); ok {
+			if original, ok := files.PreviewOriginal(path); ok {
+				if originalDir, ok := files.PreviewOriginal(dir); ok {
 					_, err := confinedHookScript(path, original, originalDir)
 					if _, refused := errors.AsType[*projectfs.LinkRefusal](err); refused {
 						return nil, 0, false, err

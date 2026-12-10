@@ -77,6 +77,14 @@ type rulesDirImportOpts struct {
 
 type importedRuleContent struct{ path, content string }
 
+func (im importer) importRulesDirectory(root, srcDir string, src config.Sources) (rulesDirCounts, error) {
+	return im.importRulesDirectoryWith(root, srcDir, src, rulesDirImportOpts{})
+}
+
+func (im importer) importRulesDirectoryWith(root, srcDir string, src config.Sources, opts rulesDirImportOpts) (rulesDirCounts, error) {
+	return importRulesDirectoryWithAccess(root, srcDir, src, opts, im.files)
+}
+
 // importRulesDirectory walks srcDir for .md files and reclassifies each
 // as a rule, agent, or skill based on filename prefix:
 //
@@ -105,6 +113,7 @@ func importRulesDirectoryWith(root, srcDir string, src config.Sources, opts rule
 }
 
 func importRulesDirectoryWithAccess(root, srcDir string, src config.Sources, opts rulesDirImportOpts, files projectfs.Access) (rulesDirCounts, error) {
+	im := importer{files: files}
 	var c rulesDirCounts
 	full := filepath.Join(root, srcDir)
 	if _, err := os.Stat(full); errors.Is(err, fs.ErrNotExist) {
@@ -149,7 +158,7 @@ func importRulesDirectoryWithAccess(root, srcDir string, src config.Sources, opt
 			if !strings.HasSuffix(d.Name(), ".md") {
 				return nil
 			}
-			data, err = readRegular(path)
+			data, err = im.readRegular(path)
 		}
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil
@@ -171,10 +180,10 @@ func importRulesDirectoryWithAccess(root, srcDir string, src config.Sources, opt
 		}
 		body := stripLeadingHeading(rest)
 		out := filepath.Join(importSourcePath(root, dstDir), opts.ScopePrefix, scopeDir(rel), baseName+".md")
-		if err := importMkdirAll(filepath.Dir(out), 0o755); err != nil {
+		if err := im.importMkdirAll(filepath.Dir(out)); err != nil {
 			return fmt.Errorf("mkdir %s: %w", filepath.Dir(out), err)
 		}
-		ruleOpts := withScopedRuleKeys(opts, meta, out)
+		ruleOpts := im.withScopedRuleKeys(opts, meta, out)
 		content, err := rulesDirFileContent(baseName, meta, body, ruleOpts)
 		if err != nil {
 			return fmt.Errorf("parse %s: %w", path, err)
@@ -188,7 +197,7 @@ func importRulesDirectoryWithAccess(root, srcDir string, src config.Sources, opt
 			return nil
 		}
 		carried := importCarrying(append(slices.Clone(ruleContentKeys), ruleOpts.NativeKeys...))
-		if err := importWriteSpecMarkdownCarrying(out, []byte(content), 0o644, flattenedKindFields(kind), carried, nil); err != nil {
+		if err := im.importWriteSpecMarkdownCarrying(out, []byte(content), 0o644, flattenedKindFields(kind), carried, nil); err != nil {
 			return fmt.Errorf("write %s: %w", out, err)
 		}
 		if opts.Seen != nil {
@@ -263,11 +272,11 @@ var ruleContentKeys = []string{"name", "description", "globs", "alwaysApply"}
 // withScopedRuleKeys adds to opts the keys the spec at dst sets under
 // x-<source> that the native file still holds, so they go back there:
 // the rule content keeps only rule fields, and would otherwise lose them.
-func withScopedRuleKeys(opts rulesDirImportOpts, meta map[string]any, dst string) rulesDirImportOpts {
+func (im importer) withScopedRuleKeys(opts rulesDirImportOpts, meta map[string]any, dst string) rulesDirImportOpts {
 	if opts.NativeTarget != "" && opts.NativeTarget != importScopeTarget || importScopeTarget == "" {
 		return opts
 	}
-	existing, err := readRegular(dst)
+	existing, err := im.readRegular(dst)
 	if err != nil {
 		return opts
 	}

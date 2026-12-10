@@ -8,7 +8,6 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/mdlink"
-	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -100,6 +99,7 @@ func (s *Session) copySkillFiles(sk spec.Entry, dstDir string, skip func(rel str
 		return s.CopyTree(sk.SkillAssetDir(), dstDir, skip, dryRun)
 	}
 	src := sk.SkillAssetDir()
+	files := s.ProjectFileAccess()
 	for _, f := range *sk.Assets {
 		if skip != nil && skip(f.Rel) {
 			continue
@@ -109,13 +109,13 @@ func (s *Session) copySkillFiles(sk spec.Entry, dstDir string, skip func(rel str
 		// while it is still a regular file, with its current mode, as
 		// CopyTree would.
 		info, err := os.Lstat(path)
-		if IsAbsent(err) || err == nil && (!info.Mode().IsRegular() || projectfs.ReadsAsLink(path)) {
+		if IsAbsent(err) || err == nil && (!info.Mode().IsRegular() || files.ReadsAsLink(path)) {
 			continue
 		}
 		if err != nil {
 			return fmt.Errorf("stat %s: %w", path, err)
 		}
-		data, err := projectfs.ReadRegularFile(path, 0)
+		data, err := files.ReadRegularFile(path, 0)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}

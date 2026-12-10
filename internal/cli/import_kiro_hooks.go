@@ -63,6 +63,10 @@ type kiroHookEntry struct {
 // the emit side writes that constant, so a spec field would have
 // nothing to vary.
 func importKiroHooks(root, dstDir string) (int, error) {
+	return importer{}.importKiroHooks(root, dstDir)
+}
+
+func (im importer) importKiroHooks(root, dstDir string) (int, error) {
 	dir := filepath.Join(root, filepath.FromSlash(kiroHooksDir))
 	files, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -77,7 +81,7 @@ func importKiroHooks(root, dstDir string) (int, error) {
 		if f.IsDir() || !strings.HasSuffix(f.Name(), ".json") {
 			continue
 		}
-		n, err := importKiroHookFile(filepath.Join(dir, f.Name()), dstDir, used)
+		n, err := im.importKiroHookFile(filepath.Join(dir, f.Name()), dstDir, used)
 		if err != nil {
 			return count, err
 		}
@@ -90,7 +94,11 @@ func importKiroHooks(root, dstDir string) (int, error) {
 // writes one spec per group. used carries the spec names already taken
 // by earlier files so a name declared twice keeps both hooks.
 func importKiroHookFile(path, dstDir string, used map[string]bool) (int, error) {
-	data, err := readRegular(path)
+	return importer{}.importKiroHookFile(path, dstDir, used)
+}
+
+func (im importer) importKiroHookFile(path, dstDir string, used map[string]bool) (int, error) {
+	data, err := im.readRegular(path)
 	if err != nil {
 		return 0, fmt.Errorf("read %s: %w", path, err)
 	}
@@ -102,7 +110,7 @@ func importKiroHookFile(path, dstDir string, used map[string]bool) (int, error) 
 	}
 	count := 0
 	for _, group := range groupKiroHookEntries(doc.Hooks, path) {
-		written, err := writeKiroHookSpec(dstDir, group, used)
+		written, err := im.writeKiroHookSpec(dstDir, group, used)
 		if err != nil {
 			return count, err
 		}
@@ -236,7 +244,7 @@ func readKiroHookAction(e *kiroHookEntry, action map[string]any, path, label str
 
 // writeKiroHookSpec renders one group as a single hook spec. Reports
 // false when the group duplicates a spec an earlier file already wrote.
-func writeKiroHookSpec(dstDir string, group []kiroHookEntry, used map[string]bool) (bool, error) {
+func (im importer) writeKiroHookSpec(dstDir string, group []kiroHookEntry, used map[string]bool) (bool, error) {
 	group = slices.DeleteFunc(group, func(e kiroHookEntry) bool {
 		return e.command != "" && importLocal.dropsHookCommand("kiro", e.trigger, e.matcher, e.command)
 	})
@@ -280,7 +288,7 @@ func writeKiroHookSpec(dstDir string, group []kiroHookEntry, used map[string]boo
 	if len(first.native) > 0 {
 		doc["x-kiro"] = first.native
 	}
-	if err := writeHookSpecFile(dstDir, fileName, doc); err != nil {
+	if err := im.writeHookSpecFile(dstDir, fileName, doc); err != nil {
 		return false, err
 	}
 	return true, nil

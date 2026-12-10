@@ -29,6 +29,10 @@ const agnosticScriptsDir = ".agnostic-ai/scripts"
 // scripts can be promoted to `.agnostic-ai/scripts/<basename>` by hand
 // later; this helper never collapses tools to keep import lossless.
 func captureHookScripts(root, tool string) error {
+	return importer{}.captureHookScripts(root, tool)
+}
+
+func (im importer) captureHookScripts(root, tool string) error {
 	srcDir := filepath.Join(root, "."+tool, "hooks")
 	dstDir := filepath.Join(root, agnosticScriptsDir, tool)
 	entries, err := os.ReadDir(srcDir)
@@ -50,18 +54,18 @@ func captureHookScripts(root, tool string) error {
 		if !info.Mode().IsRegular() {
 			continue
 		}
-		body, err := readRegular(src)
+		body, err := im.readRegular(src)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", src, err)
 		}
 		if header.Leads(src, string(body)) {
 			continue
 		}
-		if err := importMkdirAll(dstDir, 0o755); err != nil {
+		if err := im.importMkdirAll(dstDir); err != nil {
 			return fmt.Errorf("mkdir %s: %w", dstDir, err)
 		}
 		dst := filepath.Join(dstDir, e.Name())
-		if err := importWriteFile(dst, body, info.Mode().Perm()); err != nil {
+		if err := im.importWriteFile(dst, body, info.Mode().Perm()); err != nil {
 			return fmt.Errorf("write %s: %w", dst, err)
 		}
 	}

@@ -46,6 +46,10 @@ var codexSkillsDirs = []string{".agents/skills", ".codex/skills"}
 // `model`, and codex-specific `x-codex.*` keys; the body comes from
 // `developer_instructions`.
 func importCodexAgents(root, dstDir string) (int, error) {
+	return importer{}.importCodexAgents(root, dstDir)
+}
+
+func (im importer) importCodexAgents(root, dstDir string) (int, error) {
 	count := 0
 	seen := map[string]bool{}
 	claudePresent := claudeTreeExists(root)
@@ -64,7 +68,7 @@ func importCodexAgents(root, dstDir string) (int, error) {
 				continue
 			}
 			path := filepath.Join(dir, e.Name())
-			doc, err := readCodexAgentTOML(path)
+			doc, err := im.readCodexAgentTOML(path)
 			if err != nil {
 				return count, err
 			}
@@ -88,7 +92,7 @@ func importCodexAgents(root, dstDir string) (int, error) {
 			if claudePresent && !claudeHasAgent(root, canonical) {
 				scope = "codex"
 			}
-			wrote, err := mergeOrWriteCodexAgentSpec(dstDir, canonical, tomlName, doc, scope, tiers)
+			wrote, err := im.mergeOrWriteCodexAgentSpec(dstDir, canonical, tomlName, doc, scope, tiers)
 			if err != nil {
 				return count, err
 			}
@@ -108,9 +112,9 @@ func canonicalSpecSlug(name string) string {
 	return strings.ToLower(strings.ReplaceAll(name, "_", "-"))
 }
 
-func readCodexAgentTOML(path string) (map[string]any, error) {
+func (im importer) readCodexAgentTOML(path string) (map[string]any, error) {
 	doc := map[string]any{}
-	data, err := readRegular(path)
+	data, err := im.readRegular(path)
 	if projectfs.NamesFile(err) {
 		return nil, projectfs.ReadError(path, err)
 	}
@@ -148,11 +152,11 @@ var codexAgentTopLevel = map[string]bool{
 // differs from the canonical slug it lands under `x-codex.name` so the
 // codex emitter still produces TOML with the runtime-expected
 // underscored identifier.
-func mergeOrWriteCodexAgentSpec(dstDir, canonical, codexName string, doc map[string]any, scope string, tiers map[string]config.ModelTier) (bool, error) {
+func (im importer) mergeOrWriteCodexAgentSpec(dstDir, canonical, codexName string, doc map[string]any, scope string, tiers map[string]config.ModelTier) (bool, error) {
 	path := filepath.Join(dstDir, canonical+".md")
-	existing, err := readRegular(path)
+	existing, err := im.readRegular(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return true, writeCodexAgentSpec(path, canonical, codexName, doc, scope)
+		return true, im.writeCodexAgentSpec(path, canonical, codexName, doc, scope)
 	}
 	if err != nil {
 		return false, fmt.Errorf("read %s: %w", path, err)
@@ -161,7 +165,7 @@ func mergeOrWriteCodexAgentSpec(dstDir, canonical, codexName string, doc map[str
 	if err != nil {
 		return false, err
 	}
-	if err := withImportMerge(func() error { return importWriteFile(path, []byte(merged), 0o644) }); err != nil {
+	if err := withImportMerge(func() error { return im.importWriteFile(path, []byte(merged), 0o644) }); err != nil {
 		return false, fmt.Errorf("write %s: %w", path, err)
 	}
 	return true, nil
@@ -173,7 +177,7 @@ func mergeOrWriteCodexAgentSpec(dstDir, canonical, codexName string, doc map[str
 // the canonical (dash) slug so the on-disk filename and frontmatter
 // stay aligned; when the codex runtime name differs it is preserved
 // under `x-codex.name`.
-func writeCodexAgentSpec(path, canonical, codexName string, doc map[string]any, scope string) error {
+func (im importer) writeCodexAgentSpec(path, canonical, codexName string, doc map[string]any, scope string) error {
 	body, _ := doc["developer_instructions"].(string)
 	body = strings.TrimRight(body, "\n")
 
@@ -207,7 +211,7 @@ func writeCodexAgentSpec(path, canonical, codexName string, doc map[string]any, 
 	}
 	out := "---\n" + string(raw) + "---\n\n" + body + "\n"
 
-	if err := importWriteFile(path, []byte(out), 0o644); err != nil {
+	if err := im.importWriteFile(path, []byte(out), 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil
@@ -463,6 +467,10 @@ func splitCodexAgentFrontmatter(doc string) (string, string, bool) {
 }
 
 func importCodexSkills(root, dstDir string) (int, error) {
+	return importer{}.importCodexSkills(root, dstDir)
+}
+
+func (im importer) importCodexSkills(root, dstDir string) (int, error) {
 	count := 0
 	seen := map[string]bool{}
 	claudePresent := claudeTreeExists(root)
@@ -488,7 +496,7 @@ func importCodexSkills(root, dstDir string) (int, error) {
 			if seen[identity] {
 				continue
 			}
-			skillSrc, ok := skillFolderSource(root, srcDir, dstDir, e)
+			skillSrc, ok := im.skillFolderSource(root, srcDir, dstDir, e)
 			if !ok {
 				continue
 			}
@@ -500,7 +508,7 @@ func importCodexSkills(root, dstDir string) (int, error) {
 				continue
 			}
 			skillMDPath := filepath.Join(skillSrc, "SKILL.md")
-			skillMD, err := readRegular(skillMDPath)
+			skillMD, err := im.readRegular(skillMDPath)
 			if errors.Is(err, fs.ErrNotExist) {
 				continue
 			} else if projectfs.NamesFile(err) {
@@ -513,7 +521,7 @@ func importCodexSkills(root, dstDir string) (int, error) {
 			}
 			skillDir := filepath.Join(dstDir, filepath.FromSlash(location.scope))
 			if _, found := flat[location.scope]; !found {
-				flat[location.scope] = flatSkillPaths(skillDir, location.scope)
+				flat[location.scope] = im.flatSkillPaths(skillDir, location.scope)
 			}
 			skillPath := skillImportPath(skillDir, e.Name(), flat[location.scope])
 			if !folders.claim(root, filepath.Join(srcDir, e.Name()), skillSrc, skillPath, location.scope) {
@@ -521,7 +529,7 @@ func importCodexSkills(root, dstDir string) (int, error) {
 			}
 			seen[identity] = true
 			if filepath.Base(skillPath) != "SKILL.md" {
-				if err := copyDirTreeWith(skillSrc, skillPath, quoteCodexSkillHash, defaultSkillFields); err != nil {
+				if err := im.copyDirTreeWith(skillSrc, skillPath, quoteCodexSkillHash, defaultSkillFields); err != nil {
 					return count, fmt.Errorf("copy skill %s: %w", e.Name(), err)
 				}
 				count++
@@ -530,10 +538,10 @@ func importCodexSkills(root, dstDir string) (int, error) {
 			skillDst := filepath.Dir(skillPath)
 			merged := dirExists(skillDst)
 			if merged {
-				if err := withImportMerge(func() error { return mergeCodexSkillIntoExisting(skillSrc, skillDst) }); err != nil {
+				if err := withImportMerge(func() error { return im.mergeCodexSkillIntoExisting(skillSrc, skillDst) }); err != nil {
 					return count, fmt.Errorf("merge skill %s: %w", e.Name(), err)
 				}
-			} else if err := copyDirTree(skillSrc, skillPath); err != nil {
+			} else if err := im.copyDirTree(skillSrc, skillPath); err != nil {
 				return count, fmt.Errorf("copy skill %s: %w", e.Name(), err)
 			}
 			if !merged {
@@ -542,7 +550,7 @@ func importCodexSkills(root, dstDir string) (int, error) {
 				// and truncates. Quote those scalars in the imported
 				// SKILL.md so a downstream sync survives the round-trip
 				// (#317).
-				if err := quoteHashInSkillFrontmatter(skillPath); err != nil {
+				if err := im.quoteHashInSkillFrontmatter(skillPath); err != nil {
 					return count, fmt.Errorf("quote-hash skill %s: %w", e.Name(), err)
 				}
 			}
@@ -550,14 +558,14 @@ func importCodexSkills(root, dstDir string) (int, error) {
 			// import (no claude sibling on disk and no claude-merged
 			// SKILL.md already at the destination).
 			if !merged && claudePresent && !claudeHasSkill(root, e.Name()) {
-				if err := injectTargetInSkillMD(skillPath, "codex"); err != nil {
+				if err := im.injectTargetInSkillMD(skillPath, "codex"); err != nil {
 					return count, fmt.Errorf("scope skill %s: %w", e.Name(), err)
 				}
 			}
 			count++
 		}
 	}
-	return count, folders.recordWorkspaces()
+	return count, folders.recordWorkspaces(im.files)
 }
 
 func quoteCodexSkillHash(data []byte) ([]byte, error) {
@@ -572,16 +580,16 @@ func quoteCodexSkillHash(data []byte) ([]byte, error) {
 	return []byte("---\n" + strings.TrimRight(quoted, "\n") + "\n---\n" + string(body)), nil
 }
 
-func mergeCodexSkillIntoExisting(src, dst string) error {
-	codexOnlyTopLevel, err := codexOnlyTopLevelEntries(src, dst)
+func (im importer) mergeCodexSkillIntoExisting(src, dst string) error {
+	codexOnlyTopLevel, err := im.codexOnlyTopLevelEntries(src, dst)
 	if err != nil {
 		return err
 	}
-	if err := mergeSkillBodies(filepath.Join(dst, "SKILL.md"), filepath.Join(src, "SKILL.md")); err != nil {
+	if err := im.mergeSkillBodies(filepath.Join(dst, "SKILL.md"), filepath.Join(src, "SKILL.md")); err != nil {
 		return err
 	}
 	if len(codexOnlyTopLevel) > 0 {
-		if err := recordCodexSkillAssets(filepath.Join(dst, "SKILL.md"), codexOnlyTopLevel); err != nil {
+		if err := im.recordCodexSkillAssets(filepath.Join(dst, "SKILL.md"), codexOnlyTopLevel); err != nil {
 			return err
 		}
 	}
@@ -600,28 +608,28 @@ func mergeCodexSkillIntoExisting(src, dst string) error {
 			return skipLeftOut(info.IsDir())
 		}
 		target := filepath.Join(dst, rel)
-		if info.IsDir() || !info.Mode().IsRegular() || projectfs.ReadsAsLink(path) || isSyncBackup(path) {
+		if info.IsDir() || !info.Mode().IsRegular() || im.files.ReadsAsLink(path) || im.isSyncBackup(path) {
 			return nil
 		}
 		if _, err := os.Stat(target); err == nil {
 			// File already imported from claude; keep it.
 			return nil
 		}
-		body, err := readRegular(path)
+		body, err := im.readRegular(path)
 		if err != nil {
 			return projectfs.ReadError(path, err)
 		}
 		if header.Leads(path, string(body)) {
 			return nil
 		}
-		if err := importMkdirAll(filepath.Dir(target), 0o755); err != nil {
+		if err := im.importMkdirAll(filepath.Dir(target)); err != nil {
 			return err
 		}
-		return importWriteFile(target, body, info.Mode().Perm())
+		return im.importWriteFile(target, body, info.Mode().Perm())
 	})
 }
 
-func codexOnlyTopLevelEntries(src, dst string) ([]string, error) {
+func (im importer) codexOnlyTopLevelEntries(src, dst string) ([]string, error) {
 	seen := map[string]bool{}
 	var out []string
 	err := filepath.WalkDir(src, func(path string, entry fs.DirEntry, err error) error {
@@ -631,7 +639,7 @@ func codexOnlyTopLevelEntries(src, dst string) ([]string, error) {
 		if path != src && leftOutOfImport(entry.Name(), entry.IsDir()) {
 			return skipLeftOut(entry.IsDir())
 		}
-		if !entry.Type().IsRegular() || projectfs.ReadsAsLink(path) || isSyncBackup(path) {
+		if !entry.Type().IsRegular() || im.files.ReadsAsLink(path) || im.isSyncBackup(path) {
 			return nil
 		}
 		rel, err := filepath.Rel(src, path)
@@ -651,7 +659,7 @@ func codexOnlyTopLevelEntries(src, dst string) ([]string, error) {
 		} else if !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("stat %s: %w", filepath.Join(dst, name), err)
 		}
-		data, err := readRegular(path)
+		data, err := im.readRegular(path)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}
@@ -674,7 +682,11 @@ func codexOnlyTopLevelEntries(src, dst string) ([]string, error) {
 // (a hand-quoted `allowed-tools: "Read, Bash(*)"` survives byte-for-
 // byte).
 func recordCodexSkillAssets(skillPath string, names []string) error {
-	data, err := readRegular(skillPath)
+	return importer{}.recordCodexSkillAssets(skillPath, names)
+}
+
+func (im importer) recordCodexSkillAssets(skillPath string, names []string) error {
+	data, err := im.readRegular(skillPath)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", skillPath, err)
 	}
@@ -709,7 +721,7 @@ func recordCodexSkillAssets(skillPath string, names []string) error {
 		return fmt.Errorf("upsert x-codex.assets: %w", err)
 	}
 	out := rewriteSpecFrontmatter(data, func(string) string { return newFront })
-	return importWriteFile(skillPath, out, 0o644)
+	return im.importWriteFile(skillPath, out, 0o644)
 }
 
 // codexConfigDoc mirrors the relevant `.codex/config.toml` shape: nested
@@ -866,19 +878,23 @@ type codexMCPOAuth struct {
 //
 // Returns (hooks, mcps).
 func importCodexConfig(root, hooksDst, mcpsDst string) (int, int, error) {
-	hooksByKey, mcpServers, err := readCodexConfigTOML(root)
+	return importer{}.importCodexConfig(root, hooksDst, mcpsDst)
+}
+
+func (im importer) importCodexConfig(root, hooksDst, mcpsDst string) (int, int, error) {
+	hooksByKey, mcpServers, err := im.readCodexConfigTOML(root)
 	if err != nil {
 		return 0, 0, err
 	}
-	if err := mergeCodexHooksJSON(root, hooksByKey); err != nil {
+	if err := im.mergeCodexHooksJSON(root, hooksByKey); err != nil {
 		return 0, 0, err
 	}
 
-	hooks, err := writeCodexHooksFromMap(hooksByKey, hooksDst)
+	hooks, err := im.writeCodexHooksFromMap(hooksByKey, hooksDst)
 	if err != nil {
 		return hooks, 0, err
 	}
-	mcps, err := writeCodexMCPs(mcpServers, mcpsDst)
+	mcps, err := im.writeCodexMCPs(mcpServers, mcpsDst)
 	if err != nil {
 		return hooks, mcps, err
 	}
@@ -909,15 +925,19 @@ type codexHookSlot struct {
 // dedupe-keyed map of hooks plus the MCP servers section. The dedupe key
 // uses (event, matcher, command) so the standalone hooks.json layer can
 // overwrite TOML-defined entries that carry less information.
-func readCodexConfigTOML(root string) (map[codexHookKey]*codexHookSlot, map[string]codexMCPEntry, error) {
-	return readCodexConfigTOMLFile(filepath.Join(root, codexConfigTOML))
+func (im importer) readCodexConfigTOML(root string) (map[codexHookKey]*codexHookSlot, map[string]codexMCPEntry, error) {
+	return im.readCodexConfigTOMLFile(filepath.Join(root, codexConfigTOML))
 }
 
 // readCodexConfigTOMLFile is readCodexConfigTOML for a config.toml at
 // any path, such as the user one under CODEX_HOME.
 func readCodexConfigTOMLFile(path string) (map[codexHookKey]*codexHookSlot, map[string]codexMCPEntry, error) {
+	return importer{}.readCodexConfigTOMLFile(path)
+}
+
+func (im importer) readCodexConfigTOMLFile(path string) (map[codexHookKey]*codexHookSlot, map[string]codexMCPEntry, error) {
 	hooks := map[codexHookKey]*codexHookSlot{}
-	data, err := readRegular(path)
+	data, err := im.readRegular(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return hooks, nil, nil
 	}
@@ -979,9 +999,9 @@ func addCodexTOMLHook(hooks map[codexHookKey]*codexHookSlot, event, matcher stri
 // dedupe map. When the same (event, matcher, command) appears in both,
 // the JSON entry wins so timeout + statusMessage propagate even when
 // the TOML copy carried only matcher + command.
-func mergeCodexHooksJSON(root string, hooks map[codexHookKey]*codexHookSlot) error {
+func (im importer) mergeCodexHooksJSON(root string, hooks map[codexHookKey]*codexHookSlot) error {
 	path := filepath.Join(root, codexDir, "hooks.json")
-	s, found, err := readNativeJSON[claudehooks.Settings](path, false)
+	s, found, err := readNativeJSONWithImporter[claudehooks.Settings](im, path, false)
 	if err != nil || !found {
 		return err
 	}
@@ -1062,7 +1082,7 @@ func mergeCodexHookSlot(hooks map[codexHookKey]*codexHookSlot, k codexHookKey, e
 // writeCodexHooksFromMap emits one yaml per discovered hook. Hooks are
 // written in (event, order) order so a re-import produces byte-stable
 // output regardless of which source file changed.
-func writeCodexHooksFromMap(hooks map[codexHookKey]*codexHookSlot, dstDir string) (int, error) {
+func (im importer) writeCodexHooksFromMap(hooks map[codexHookKey]*codexHookSlot, dstDir string) (int, error) {
 	slots := make([]*codexHookSlot, 0, len(hooks))
 	for _, slot := range hooks {
 		slots = append(slots, slot)
@@ -1124,7 +1144,7 @@ func writeCodexHooksFromMap(hooks map[codexHookKey]*codexHookSlot, dstDir string
 		if h.StatusMessage != "" {
 			doc["statusMessage"] = h.StatusMessage
 		}
-		if err := writeHookSpecFile(dstDir, name, doc); err != nil {
+		if err := im.writeHookSpecFile(dstDir, name, doc); err != nil {
 			return count, err
 		}
 		count++
@@ -1165,10 +1185,14 @@ func codexMCPOAuthDoc(o codexMCPOAuth) map[string]any {
 }
 
 func writeCodexMCPs(servers map[string]codexMCPEntry, dstDir string) (int, error) {
+	return importer{}.writeCodexMCPs(servers, dstDir)
+}
+
+func (im importer) writeCodexMCPs(servers map[string]codexMCPEntry, dstDir string) (int, error) {
 	for _, note := range droppedCodexEnvironmentNotes(servers) {
 		importRunOutput().Keptf("note: %s\n", note)
 	}
-	return writeMCPYAMLs("codex", codexMCPDocs(servers), dstDir)
+	return im.writeMCPYAMLs("codex", codexMCPDocs(servers), dstDir)
 }
 
 // droppedCodexEnvironmentNotes names each server whose old

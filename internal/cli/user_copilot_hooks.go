@@ -165,7 +165,7 @@ func stageUserCopilotHooks(managed, stage string, have []spec.Entry, warn io.Wri
 					doc["x-copilot"] = map[string]any{"user-hook-file": file.Name()}
 				}
 				dst := filepath.Join(stage, "hooks")
-				if err := importMkdirAll(dst, 0o755); err != nil {
+				if err := importMkdirAll(dst); err != nil {
 					return fmt.Errorf("create %s: %w", dst, err)
 				}
 				if err := writeHookSpecFile(dst, name, doc); err != nil {

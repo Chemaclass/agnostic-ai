@@ -131,8 +131,8 @@ func kiroProjectServerNames(inline *yaml.Node, project map[string]any) ([]string
 
 // specScopesKiroServers reports whether the agent spec at path sets
 // `x-kiro.mcpServers`.
-func specScopesKiroServers(path string) bool {
-	data, err := readRegular(path)
+func (im importer) specScopesKiroServers(path string) bool {
+	data, err := im.readRegular(path)
 	if err != nil {
 		return false
 	}

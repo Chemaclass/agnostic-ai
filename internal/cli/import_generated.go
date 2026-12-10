@@ -43,15 +43,15 @@ func syncedSharedBodyWithAccess(root, path, data string, files projectfs.Access)
 // only restate that source in the target's own frontmatter, and for a
 // rule with `scope: <dir>` frontmatter, whose source sits at the top of
 // dstDir while sync writes it to `<dir>/<name>.md`, add a second copy.
-func syncedRuleHasSource(srcPath, rel, dstDir string) bool {
-	data, err := readRegular(srcPath)
-	if err != nil || !header.Has(string(data)) || !unchangedSinceSync(srcPath, string(data)) {
+func (im importer) syncedRuleHasSource(srcPath, rel, dstDir string) bool {
+	data, err := im.readRegular(srcPath)
+	if err != nil || !header.Has(string(data)) || !im.unchangedSinceSync(srcPath, string(data)) {
 		return false
 	}
 	if _, err := os.Stat(filepath.Join(dstDir, rel)); err == nil {
 		return true
 	}
-	source, err := readRegular(filepath.Join(dstDir, filepath.Base(rel)))
+	source, err := im.readRegular(filepath.Join(dstDir, filepath.Base(rel)))
 	if err != nil {
 		return false
 	}
@@ -72,7 +72,7 @@ func syncedRuleHasSource(srcPath, rel, dstDir string) bool {
 // unchangedSinceSync reports whether data, the content of path, is what
 // the last sync recorded writing there. The ledger keys paths relative
 // to the working directory, where sync and import both run.
-func unchangedSinceSync(path, data string) bool {
+func (im importer) unchangedSinceSync(path, data string) bool {
 	rel := path
 	if filepath.IsAbs(path) {
 		wd, err := os.Getwd()
@@ -83,7 +83,7 @@ func unchangedSinceSync(path, data string) bool {
 			return false
 		}
 	}
-	sums := readStateFile(".").OutputSums
+	sums := readStateFileWithAccess(".", im.files).OutputSums
 	sum, ok := sums[rel]
 	if !ok {
 		sum = sums[filepath.ToSlash(rel)]

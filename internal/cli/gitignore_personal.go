@@ -61,7 +61,7 @@ func peekPreviousPersonal(root string, files projectfs.Access) ([]string, error)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
-	prev := personalPatternsOf(string(data), personalExcludeKey(root), ex.prefix)
+	prev := personalPatternsOf(string(data), personalExcludeKeyWithAccess(root, files), ex.prefix)
 	return slices.DeleteFunc(prev, func(p string) bool { return strings.HasSuffix(p, backupSuffix) }), nil
 }
 
@@ -83,7 +83,7 @@ func previousPersonalLockedWithAccess(root string, guard *gitexclude.Guard, file
 	}
 	var prev []string
 	edit := func(content string) string {
-		prev = personalPatternsOf(content, personalExcludeKey(root), ex.prefix)
+		prev = personalPatternsOf(content, personalExcludeKeyWithAccess(root, files), ex.prefix)
 		return content
 	}
 	var err error
@@ -94,7 +94,7 @@ func previousPersonalLockedWithAccess(root string, guard *gitexclude.Guard, file
 	case guard.Covers(ex.state):
 		err = guard.Update(ex.state, edit)
 	default:
-		err = gitexclude.Update(ex.state, edit)
+		err = gitexclude.UpdateWithWriter(ex.state, edit, files.Writer)
 	}
 	// Backups are listed again from the ledger; only outputs carry over.
 	prev = slices.DeleteFunc(prev, func(p string) bool { return strings.HasSuffix(p, backupSuffix) })
@@ -259,12 +259,16 @@ func personalExcludeLayout(layout gitquery.Layout, err error) (gitExclude, bool)
 // personalExcludeKey names the project a personal block belongs to, so
 // projects sharing one info/exclude keep their own.
 func personalExcludeKey(root string) string {
+	return personalExcludeKeyWithAccess(root, projectfs.Access{})
+}
+
+func personalExcludeKeyWithAccess(root string, files projectfs.Access) string {
 	abs, err := filepath.Abs(root)
 	if err != nil {
 		abs = root
 	}
 	// A sync in a preview copy keeps the project's block.
-	if original, ok := projectfs.PreviewPath(abs); ok {
+	if original, ok := files.PreviewPath(abs); ok {
 		abs = original
 	}
 	return filepath.ToSlash(canonicalDir(abs))
@@ -446,7 +450,7 @@ func writePersonalExcludesWithAccess(root string, patterns []string, files proje
 	if !ok {
 		return nil
 	}
-	key := personalExcludeKey(root)
+	key := personalExcludeKeyWithAccess(root, files)
 	write := func(path string, patterns []string) error {
 		edit := func(content string) string {
 			return withPersonalExcludes(content, key, ex.prefix, patterns)
@@ -464,7 +468,7 @@ func writePersonalExcludesWithAccess(root string, patterns []string, files proje
 			}
 			return nil
 		}
-		return gitexclude.Update(path, edit)
+		return gitexclude.UpdateWithWriter(path, edit, files.Writer)
 	}
 	if !ex.linked {
 		return write(ex.path, patterns)
@@ -493,19 +497,19 @@ func priorPersonalExcludes(root string, files projectfs.Access) []priorFile {
 	if !ok || adapters.SkipsWriteOutside(ex.path) || adapters.SkipsWriteOutside(ex.state) {
 		return nil
 	}
-	key := personalExcludeKey(root)
+	key := personalExcludeKeyWithAccess(root, files)
 	var out []priorFile
 	for _, path := range slices.Compact([]string{ex.path, ex.state}) {
 		var saved []string
-		err := gitexclude.Update(path, func(content string) string {
+		err := gitexclude.UpdateWithWriter(path, func(content string) string {
 			saved = personalBlockOf(content, key)
 			return content
-		})
+		}, files.Writer)
 		if err != nil {
 			continue
 		}
 		out = append(out, priorFile{path: path, restore: func() error {
-			return gitexclude.Update(path, func(content string) string { return withPersonalBlock(content, key, saved) })
+			return gitexclude.UpdateWithWriter(path, func(content string) string { return withPersonalBlock(content, key, saved) }, files.Writer)
 		}})
 	}
 	return out

@@ -38,22 +38,23 @@ func importFromWarp(root string, src config.Sources) error {
 }
 
 func importFromWarpWithAccess(root string, src config.Sources, files projectfs.Access) error {
-	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.MCPs); err != nil {
+	im := importer{files: files}
+	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.MCPs); err != nil {
 		return err
 	}
 	rules, err := sliceMirroredMainFileWithAccess(root, warpMainFile, importSourcePath(root, src.Rules), files)
 	if err != nil {
 		return err
 	}
-	agents, err := importWarpWorkflows(root, importSourcePath(root, src.Agents))
+	agents, err := im.importWarpWorkflows(root, importSourcePath(root, src.Agents))
 	if err != nil {
 		return err
 	}
-	skills, err := importScopedSkillFoldersFrom(root, warpSkillsDirs, importSourcePath(root, src.Skills))
+	skills, err := im.importScopedSkillFoldersFrom(root, warpSkillsDirs, importSourcePath(root, src.Skills))
 	if err != nil {
 		return err
 	}
-	mcps, err := importWarpMCP(root, importSourcePath(root, src.MCPs))
+	mcps, err := im.importWarpMCP(root, importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}
@@ -68,6 +69,10 @@ func importFromWarpWithAccess(root string, src config.Sources, files projectfs.A
 // agent spec per workflow into dstDir. The workflow `command` field
 // becomes the agent body; `description` and `tags` survive in frontmatter.
 func importWarpWorkflows(root, dstDir string) (int, error) {
+	return importer{}.importWarpWorkflows(root, dstDir)
+}
+
+func (im importer) importWarpWorkflows(root, dstDir string) (int, error) {
 	src := filepath.Join(root, warpWorkflowsDir)
 	entries, err := os.ReadDir(src)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -86,7 +91,7 @@ func importWarpWorkflows(root, dstDir string) (int, error) {
 			continue
 		}
 		full := filepath.Join(src, name)
-		data, err := readRegular(full)
+		data, err := im.readRegular(full)
 		if err != nil {
 			return count, fmt.Errorf("read %s: %w", full, err)
 		}
@@ -102,7 +107,7 @@ func importWarpWorkflows(root, dstDir string) (int, error) {
 		desc, _ := doc["description"].(string)
 		tags := stringSliceFromAny(doc["tags"])
 		out := filepath.Join(dstDir, agentName+".md")
-		if err := writeWarpAgentMD(out, agentName, desc, tags, body, doc); err != nil {
+		if err := im.writeWarpAgentMD(out, agentName, desc, tags, body, doc); err != nil {
 			return count, err
 		}
 		count++
@@ -114,8 +119,8 @@ func importWarpWorkflows(root, dstDir string) (int, error) {
 // `mcpServers.<name>` entry into dstDir, renaming Warp's own
 // `working_directory` field back to the spec's cross-tool `cwd` (#606).
 // No-op when the file is absent.
-func importWarpMCP(root, dstDir string) (int, error) {
-	servers, err := readJSONMapAt(filepath.Join(root, warpMCPFile), warpMCPKey)
+func (im importer) importWarpMCP(root, dstDir string) (int, error) {
+	servers, err := im.readJSONMapAt(filepath.Join(root, warpMCPFile), warpMCPKey)
 	if err != nil || len(servers) == 0 {
 		return 0, err
 	}
@@ -127,7 +132,7 @@ func importWarpMCP(root, dstDir string) (int, error) {
 		}
 		normalized[name] = normalizeWarpMCPEntry(entry)
 	}
-	return writeMCPYAMLs("warp", normalized, dstDir)
+	return im.writeMCPYAMLs("warp", normalized, dstDir)
 }
 
 // normalizeWarpMCPEntry maps `.warp/.mcp.json`'s `working_directory` key
@@ -164,7 +169,7 @@ var warpWorkflowTopLevel = map[string]bool{
 // Keeps the historic name/description/tags frontmatter shape (tags in
 // flow style) byte-compatible with writeAgentMD's output, then appends
 // any other workflow field under `x-warp` so it survives the round-trip.
-func writeWarpAgentMD(path, name, description string, tags []string, body string, doc map[string]any) error {
+func (im importer) writeWarpAgentMD(path, name, description string, tags []string, body string, doc map[string]any) error {
 	xwarp := map[string]any{}
 	for k, v := range doc {
 		if warpWorkflowTopLevel[k] {
@@ -187,7 +192,7 @@ func writeWarpAgentMD(path, name, description string, tags []string, body string
 		return fmt.Errorf("marshal %s: %w", name, err)
 	}
 	out := "---\n" + string(raw) + "---\n\n" + strings.TrimRight(body, "\n") + "\n"
-	if err := importWriteSpecMarkdown(path, []byte(out), 0o644, slicedAgentFields); err != nil {
+	if err := im.importWriteSpecMarkdown(path, []byte(out), 0o644, slicedAgentFields); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil
