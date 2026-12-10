@@ -57,7 +57,7 @@ func (im importer) importProjectSourcePath(root, path string) (string, string, b
 	if err != nil {
 		return "", "", false
 	}
-	physical := resolveImportSourceExisting(base)
+	physical := config.ResolveSourceExisting(base)
 	shadow := physical
 	for index := range im.files.PreviewSourceCopyCount() {
 		copy := im.files.PreviewSourceCopyAt(index)
@@ -66,11 +66,11 @@ func (im importer) importProjectSourcePath(root, path string) (string, string, b
 			break
 		}
 	}
-	rel, inside := filealias.PathBelow(physical, resolveImportSourceExisting(path))
+	rel, inside := filealias.PathBelow(physical, config.ResolveSourceExisting(path))
 	if !inside || config.UnsafeProjectPath(rel) {
 		return "", "", false
 	}
-	shadow = resolveImportSourceExisting(shadow)
+	shadow = config.ResolveSourceExisting(shadow)
 	return filepath.Join(shadow, rel), shadow, true
 }
 
@@ -113,7 +113,7 @@ func absoluteImportSourceDirs(cfg *config.Config) []string {
 		}
 	}
 	slices.SortFunc(dirs, func(a, b string) int {
-		ap, bp := resolveImportSourceExisting(a), resolveImportSourceExisting(b)
+		ap, bp := config.ResolveSourceExisting(a), config.ResolveSourceExisting(b)
 		if len(ap) != len(bp) {
 			return len(ap) - len(bp)
 		}
@@ -163,13 +163,13 @@ func copyImportAbsoluteSources(project, shadow, previewRoot string, copied previ
 		copied.files = map[previewFileKey][]previewCopiedFile{}
 	}
 	if copied.dirs == nil {
-		copied.dirs = previewDirectoryCopies{resolveImportSourceExisting(project): shadow}
+		copied.dirs = previewDirectoryCopies{config.ResolveSourceExisting(project): shadow}
 	}
 	cfg, _, err := config.LoadWithAccess(shadow, projectfs.Access{Git: git})
 	if err != nil {
 		return nil, nil
 	} // The importer reports config errors.
-	projectPhysical := resolveImportSourceExisting(project)
+	projectPhysical := config.ResolveSourceExisting(project)
 	// A relative source outside the project must sit where its relative
 	// path leads from the copy, so it is copied first, and an absolute
 	// source naming the same folder reuses that copy.
@@ -191,7 +191,7 @@ func copyImportAbsoluteSources(project, shadow, previewRoot string, copied previ
 	var copies []projectfs.PreviewSourceCopy
 	for _, source := range dirs {
 		dir := source.dir
-		physical := resolveImportSourceExisting(dir)
+		physical := config.ResolveSourceExisting(dir)
 		target, err := source.fixed, error(nil)
 		if target == "" {
 			target, err = coveredImportSourceTarget(copies, dir, physical, previewRoot)
@@ -272,7 +272,7 @@ func importPreviewProjectFile(project, path string) string {
 // importSourceCopyPath returns where a source copy holds path, matched
 // by its spelling or its physical path, or "" when none does.
 func (im importer) importSourceCopyPath(path string) string {
-	physical := resolveImportSourceExisting(path)
+	physical := config.ResolveSourceExisting(path)
 	for index := range im.files.PreviewSourceCopyCount() {
 		c := im.files.PreviewSourceCopyAt(index)
 		if c.Project {
@@ -321,7 +321,7 @@ func (im importer) importSourceRelativePath(root, source string) string {
 	if rel, inside := filealias.PathBelow(base, path); inside {
 		return filepath.ToSlash(rel)
 	}
-	if rel, inside := filealias.PathBelow(resolveImportSourceExisting(base), resolveImportSourceExisting(path)); inside {
+	if rel, inside := filealias.PathBelow(config.ResolveSourceExisting(base), config.ResolveSourceExisting(path)); inside {
 		return filepath.ToSlash(rel)
 	}
 	return ""
@@ -332,13 +332,13 @@ func importPreviewProjectPath(project, previewRoot string) string {
 	if err != nil {
 		return filepath.Join(previewRoot, filepath.Base(project))
 	}
-	physical := resolveImportSourceExisting(project)
+	physical := config.ResolveSourceExisting(project)
 	ancestor := physical
 	for _, source := range sourceDirsByKind(cfg.Sources) {
 		if !filepath.IsAbs(source) {
 			continue
 		}
-		dir := resolveImportSourceExisting(source)
+		dir := config.ResolveSourceExisting(source)
 		if _, inside := filealias.PathBelow(dir, physical); inside && len(dir) < len(ancestor) {
 			ancestor = dir
 		}
@@ -393,7 +393,7 @@ func (im importer) importMappedSources(root string, sources config.Sources) conf
 		if source == "" {
 			return ""
 		}
-		return resolveImportSourceExisting(im.importSourcePath(root, source))
+		return config.ResolveSourceExisting(im.importSourcePath(root, source))
 	}
 	return config.Sources{
 		Agents: mapped(sources.Agents), Skills: mapped(sources.Skills), Rules: mapped(sources.Rules),
@@ -416,7 +416,7 @@ func previewAliasError(err error, shadow, original string) error {
 	cause := &fs.PathError{Op: pathErr.Op, Path: pathErr.Path, Err: pathErr.Err}
 	for s, o := shadow, original; ; s, o = filepath.Dir(s), filepath.Dir(o) {
 		path := cause.Path
-		if resolved := resolveImportSourceExisting(s); resolved != s {
+		if resolved := config.ResolveSourceExisting(s); resolved != s {
 			path = replacePathPrefix(path, resolved, o)
 		}
 		if path = replacePathPrefix(path, s, o); path != cause.Path {

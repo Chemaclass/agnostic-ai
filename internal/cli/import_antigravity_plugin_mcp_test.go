@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -141,7 +142,7 @@ func TestImportAntigravity_RejectsRelativeMCPFileOutsideProject(t *testing.T) {
 }
 
 func TestImportAntigravity_PreviewMatchesImportThroughProjectAlias(t *testing.T) {
-	root := resolveImportSourceExisting(t.TempDir())
+	root := config.ResolveSourceExisting(t.TempDir())
 	alias := filepath.Join(t.TempDir(), "project-alias")
 	testutil.DirectoryAlias(t, root, alias)
 	testutil.Chdir(t, alias)
@@ -175,7 +176,7 @@ func TestImportAntigravity_PreviewMatchesImportThroughProjectAlias(t *testing.T)
 }
 
 func TestImportAntigravity_ProjectPathUsesPhysicalRoot(t *testing.T) {
-	root := resolveImportSourceExisting(t.TempDir())
+	root := config.ResolveSourceExisting(t.TempDir())
 	alias := filepath.Join(t.TempDir(), "project-alias")
 	testutil.DirectoryAlias(t, root, alias)
 	path := filepath.Join(root, ".agents", "plugins", "team", "mcp.json")
@@ -190,10 +191,10 @@ func TestImportAntigravity_ProjectPathUsesPhysicalRoot(t *testing.T) {
 }
 
 func TestImportAntigravity_PreviewRejectsOutsideMCPThroughSourceAlias(t *testing.T) {
-	root := resolveImportSourceExisting(t.TempDir())
+	root := config.ResolveSourceExisting(t.TempDir())
 	testutil.Chdir(t, root)
 	silence(t)
-	external := resolveImportSourceExisting(t.TempDir())
+	external := config.ResolveSourceExisting(t.TempDir())
 	mcpPath := filepath.Join(external, "mcp.json")
 	writeFile(t, mcpPath, `{"mcpServers":{"outside":{"command":"outside-server"}}}`)
 	if err := os.MkdirAll(".agents", 0o755); err != nil {
@@ -218,7 +219,7 @@ func TestImportAntigravity_PreviewRejectsOutsideMCPThroughSourceAlias(t *testing
 		if len(flags) > 0 && exists(".agnostic-ai") || exists(filepath.Join(".agnostic-ai", "mcps", "outside.yaml")) {
 			t.Errorf("flags %v: created portable specs", flags)
 		}
-		if got := resolveImportSourceExisting(filepath.Join(root, ".agents", "shared")); got != external {
+		if got := config.ResolveSourceExisting(filepath.Join(root, ".agents", "shared")); got != external {
 			t.Errorf("flags %v: source alias changed to %s", flags, got)
 		}
 		assertProjectUnchanged(t, outsideBefore, snapshotProject(t, external))
@@ -226,7 +227,7 @@ func TestImportAntigravity_PreviewRejectsOutsideMCPThroughSourceAlias(t *testing
 }
 
 func TestImportAntigravity_PreviewKeepsMissingMCPThroughProjectAliasAbsent(t *testing.T) {
-	root := resolveImportSourceExisting(t.TempDir())
+	root := config.ResolveSourceExisting(t.TempDir())
 	alias := filepath.Join(t.TempDir(), "project-alias")
 	testutil.DirectoryAlias(t, root, alias)
 	testutil.Chdir(t, alias)
@@ -249,7 +250,7 @@ func TestImportAntigravity_PreviewKeepsMissingMCPThroughProjectAliasAbsent(t *te
 }
 
 func TestImportAntigravity_PreviewRejectsMCPAliasIntoGit(t *testing.T) {
-	root := resolveImportSourceExisting(t.TempDir())
+	root := config.ResolveSourceExisting(t.TempDir())
 	testutil.Chdir(t, root)
 	silence(t)
 	git := filepath.Join(root, ".git", "private")

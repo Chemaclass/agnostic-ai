@@ -28,7 +28,7 @@ func copyImportSourceDir(dir, target, previewRoot string, retained []string, mir
 		return fmt.Errorf("%s: %w", dir, resolveErr)
 	}
 	if resolveErr != nil {
-		if info, err := os.Lstat(dir); err == nil && (info.Mode()&os.ModeSymlink != 0 || importSourceDirectoryLink(info)) {
+		if info, err := os.Lstat(dir); err == nil && (info.Mode()&os.ModeSymlink != 0 || config.SourceDirectoryLink(info)) {
 			return fmt.Errorf("%s: %w", dir, resolveErr)
 		}
 		return nil
@@ -37,7 +37,7 @@ func copyImportSourceDir(dir, target, previewRoot string, retained []string, mir
 		return fmt.Errorf("create source preview: %w", err)
 	}
 	copier := previewCopier{root: root, dstRoot: target, detached: true,
-		excluded: []string{resolveImportSourceExisting(previewRoot)}, retainedDirs: retained, visited: map[string]bool{root: true}, outsideFiles: map[string]bool{}, nested: map[string]bool{}, files: copied.files, dirs: copied.dirs, sourceCopy: true, modes: copied.modes}
+		excluded: []string{config.ResolveSourceExisting(previewRoot)}, retainedDirs: retained, visited: map[string]bool{root: true}, outsideFiles: map[string]bool{}, nested: map[string]bool{}, files: copied.files, dirs: copied.dirs, sourceCopy: true, modes: copied.modes}
 	if err := copier.copyDir(root, target); err != nil {
 		return fmt.Errorf("copy source %s for preview: %w", dir, err)
 	}
@@ -74,7 +74,7 @@ func mirrorImportSourcePath(dir, target, previewRoot string, modes *previewModes
 	if err := os.MkdirAll(filepath.Dir(t), 0o700); err != nil {
 		return fmt.Errorf("create source preview: %w", err)
 	}
-	if info.Mode()&os.ModeSymlink != 0 || importSourceDirectoryLink(info) {
+	if info.Mode()&os.ModeSymlink != 0 || config.SourceDirectoryLink(info) {
 		resolved, err := os.Stat(p)
 		if err != nil {
 			return os.Symlink(filepath.Join(previewRoot, "missing-source"), t)

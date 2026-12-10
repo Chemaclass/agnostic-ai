@@ -353,7 +353,7 @@ func runImportInCopy(run func(importPreviewAccess) error, prepare func(atomicfil
 	// The copy is spelled as the source folders it is compared with are:
 	// resolved, so a Windows temp folder named in short 8.3 form names
 	// one folder with them.
-	previewRoot := resolveImportSourceExisting(tmp)
+	previewRoot := config.ResolveSourceExisting(tmp)
 	// The copy keeps the project's directory name: codex names the rule
 	// it shreds from a root AGENTS.md after it.
 	shadow := importPreviewProjectPath(project, previewRoot)
@@ -415,7 +415,7 @@ func runImportInCopy(run func(importPreviewAccess) error, prepare func(atomicfil
 	if err := copied.modes.apply(); err != nil {
 		return rec, fmt.Errorf("copy source for preview: %w", err)
 	}
-	sourceCopies := append(slices.Clip(copies), projectfs.PreviewSourceCopy{Original: project, Shadow: shadow, Physical: resolveImportSourceExisting(project), Project: true})
+	sourceCopies := append(slices.Clip(copies), projectfs.PreviewSourceCopy{Original: project, Shadow: shadow, Physical: config.ResolveSourceExisting(project), Project: true})
 	// The copy has no .git, so Git ignores nothing there, and it holds a
 	// plain file where a link leaves the project or leads into a folder
 	// it leaves out. Each read check there runs on the project's file
@@ -903,7 +903,7 @@ func copyImportPreviewTree(src, dst string, tree importTree, keep previewKeep) (
 		root: root, dstRoot: dst, tree: tree, keep: keep,
 		visited: map[string]bool{}, outsideFiles: map[string]bool{}, nested: map[string]bool{}, links: map[string]bool{}, lockedDirs: map[string]bool{}, held: map[string]string{},
 		files: map[previewFileKey][]previewCopiedFile{}, dirs: previewDirectoryCopies{root: dst},
-		excluded: []string{resolveImportSourceExisting(dst)}, modes: &previewModes{},
+		excluded: []string{config.ResolveSourceExisting(dst)}, modes: &previewModes{},
 	}
 	return previewCopy{outsideFiles: c.outsideFiles, nested: c.nested, links: c.links, held: c.held, files: c.files, dirs: c.dirs, modes: c.modes}, c.copyDir(root, dst)
 }
@@ -944,7 +944,7 @@ func importPreviewKeeps(project string) previewKeep {
 		if filepath.IsAbs(p) {
 			rel, inside := filealias.PathBelow(projectAbs, p)
 			if !inside {
-				rel, inside = filealias.PathBelow(resolveImportSourceExisting(projectAbs), resolveImportSourceExisting(p))
+				rel, inside = filealias.PathBelow(config.ResolveSourceExisting(projectAbs), config.ResolveSourceExisting(p))
 			}
 			if !inside {
 				return ""
@@ -985,7 +985,7 @@ func importPreviewKeeps(project string) previewKeep {
 			if !filepath.IsAbs(dir) {
 				dir = filepath.Join(projectAbs, dir)
 			}
-			keep.outsideSources = append(keep.outsideSources, resolveImportSourceExisting(dir))
+			keep.outsideSources = append(keep.outsideSources, config.ResolveSourceExisting(dir))
 		}
 	}
 	for _, t := range allTargets {
@@ -1199,7 +1199,7 @@ type previewCopier struct {
 type previewDirectoryCopies map[string]string
 
 func newImportSourceAlias(parent, target string) (string, error) {
-	target = resolveImportSourceExisting(target)
+	target = config.ResolveSourceExisting(target)
 	if err := os.MkdirAll(target, 0o700); err != nil {
 		return "", adapters.TargetError(target, err)
 	}
@@ -1292,7 +1292,7 @@ func (c previewCopier) copyDir(from, to string) error {
 			return fmt.Errorf("%s: %w", path, err)
 		}
 		switch {
-		case d.Type()&fs.ModeSymlink != 0 || importSourceDirectoryLink(info):
+		case d.Type()&fs.ModeSymlink != 0 || config.SourceDirectoryLink(info):
 			return c.copySymlink(path, target, info)
 		case d.IsDir():
 			if rel == "." {

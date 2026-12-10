@@ -256,7 +256,7 @@ func importWriteTarget(abs string, access projectfs.Access) string {
 	if original, ok := access.PreviewPath(abs); ok {
 		abs = original
 	}
-	return resolveImportSourceExisting(abs)
+	return config.ResolveSourceExisting(abs)
 }
 
 func importWriteFile(path string, data []byte) error {
@@ -422,7 +422,7 @@ func (t *importTransaction) saveFile(path string) error {
 	if err != nil {
 		return fmt.Errorf("resolve %s: %w", path, err)
 	}
-	resolved = resolveImportSourceExisting(resolved)
+	resolved = config.ResolveSourceExisting(resolved)
 	if t.paths == nil {
 		t.paths = map[string]string{}
 	}

@@ -1,15 +1,17 @@
 //go:build !windows
 
-package cli
+package config
 
 import (
 	"io/fs"
+
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
-func resolveImportSourceExisting(path string) string {
-	return resolveExisting(path)
+func ResolveSourceExisting(path string) string {
+	return filealias.ResolveSymlinks(path)
 }
 
-func importSourceDirectoryLink(info fs.FileInfo) bool {
+func SourceDirectoryLink(info fs.FileInfo) bool {
 	return false
 }
