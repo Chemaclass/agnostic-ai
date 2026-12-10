@@ -2,6 +2,6 @@
 # checked by `make size-growth-check` in CI. The number counts only while the
 # pull request edits this file; otherwise the allowance is 16384 bytes.
 # A pull request that needs more sets the bytes here and says why in a comment above them.
-# The conversations list shows the tokens each Claude Code and Codex session
-# used today. The stripped Linux build grows by 16 to 20 KiB.
-20480
+# Ctrl-C and SIGTERM now stop the git calls of four commands through one
+# root context. The stripped Linux build grows by 24 KiB.
+24576

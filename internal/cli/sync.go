@@ -1,15 +1,11 @@
 package cli
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"os/signal"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -539,9 +535,10 @@ func (r syncRun) dispatch() error {
 		return r.checkDrift()
 	}
 	if f.watch {
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-		defer stop()
-		return watchSync(ctx, 200*time.Millisecond, ".", watchTargets(f.targets, f.only, f.except, r.effective), watchOptions{output: r.output, requirements: requirementsFor(r.cmd), dryRun: f.dryRun, backup: f.backup, gitignoreFlag: f.gitignoreFlag, jobs: f.jobs}, f.watchPoll)
+		release := cancelOnSignal(r.cmd.Context())
+		// The cancel is how watching stops, not a failure.
+		defer func() { _ = release() }()
+		return watchSync(r.cmd.Context(), 200*time.Millisecond, ".", watchTargets(f.targets, f.only, f.except, r.effective), watchOptions{output: r.output, requirements: requirementsFor(r.cmd), dryRun: f.dryRun, backup: f.backup, gitignoreFlag: f.gitignoreFlag, jobs: f.jobs}, f.watchPoll)
 	}
 	if f.dryRun && f.diff {
 		reports, _, notesErr, err := r.preview(previewOptions{removals: r.withEmptyTargetsRemovals})

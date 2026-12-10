@@ -99,7 +99,7 @@ func TestQuietFlag_KeepsTheCommandQuietAfterAPreview(t *testing.T) {
 			outputFor(cmd).Notes.Warnf("quiet warning\n")
 		},
 	})
-	if _, err := Execute(root, []string{"probe", "-q"}); err != nil {
+	if _, err := Execute(t.Context(), root, []string{"probe", "-q"}); err != nil {
 		t.Fatal(err)
 	}
 	if normal.Len() != 0 || preview.String() != "preview warning\n" {
@@ -211,7 +211,7 @@ func TestRunInProcess_KeepsTheCallingCommandQuiet(t *testing.T) {
 			return nil
 		},
 	})
-	if _, err := Execute(root, []string{"probe", "-q"}); err != nil {
+	if _, err := Execute(t.Context(), root, []string{"probe", "-q"}); err != nil {
 		t.Fatal(err)
 	}
 	if normal.Len() != 0 {
@@ -227,14 +227,14 @@ func TestQuietFlag_ANestedRunKeepsItsDestination(t *testing.T) {
 		Use: "probe",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			child := probeWarningRoot("nested warning", &nested)
-			if _, err := Execute(child, []string{"probe"}); err != nil {
+			if _, err := Execute(t.Context(), child, []string{"probe"}); err != nil {
 				return err
 			}
 			outputFor(cmd).Notes.Warnf("quiet warning\n")
 			return nil
 		},
 	})
-	if _, err := Execute(root, []string{"probe", "-q"}); err != nil {
+	if _, err := Execute(t.Context(), root, []string{"probe", "-q"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := probeWarningRoot("next warning", &normal).Execute(); err != nil {

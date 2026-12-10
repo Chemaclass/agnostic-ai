@@ -92,7 +92,7 @@ func runCaptured(t *testing.T, args ...string) string {
 		root.SetOut(w)
 	}
 	root.SetErr(w)
-	_, runErr := Execute(root, args)
+	_, runErr := Execute(t.Context(), root, args)
 	os.Stdout, os.Stderr, logOut = stdout, stderr, log
 	adapters.SetWarner(os.Stderr)
 	_ = w.Close()

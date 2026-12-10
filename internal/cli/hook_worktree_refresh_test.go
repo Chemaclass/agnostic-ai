@@ -348,3 +348,22 @@ func TestHookWorktreeRefresh_RequiresCurrentGeneratedSetup(t *testing.T) {
 		})
 	}
 }
+
+func TestHookWorktreeRefresh_FailedSetupKeepsItsStatusAndTheMarkerError(t *testing.T) {
+	main, linked, _, marker := refreshFixture(t, false)
+	t.Setenv("AGNOSTIC_REFRESH_MARKER", marker)
+	writeFile(t, filepath.Join(linked, ".agnostic-ai", "environments", "dev.yaml"), "name: dev\nsetup: |\n  mkdir -p \"$AGNOSTIC_REFRESH_MARKER/kept\"\n  exit 7\n")
+	if out, err := runCLI(t, "sync", "--quiet"); err != nil {
+		t.Fatalf("sync setup: %v\n%s", err, out)
+	}
+
+	out, err := runCLI(t, "hook", "worktree-refresh", "--repo", main, "--worktree", linked)
+
+	var exit interface{ ExitCode() int }
+	if err == nil || !errors.As(err, &exit) || exit.ExitCode() != 7 {
+		t.Fatalf("err = %v, want the setup's exit status 7\n%s", err, out)
+	}
+	if !strings.Contains(err.Error(), "remove "+marker) {
+		t.Errorf("err = %v, want the failed marker removal", err)
+	}
+}

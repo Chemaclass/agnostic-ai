@@ -56,7 +56,7 @@ func TestInstallHook_CreatesPreCommit(t *testing.T) {
 	dir := setupGitRepo(t)
 
 	var buf strings.Builder
-	if err := installPreCommitHook(dir, false, &buf, io.Discard); err != nil {
+	if err := installPreCommitHook(t.Context(), dir, false, &buf, io.Discard); err != nil {
 		t.Fatalf("installPreCommitHook: %v", err)
 	}
 
@@ -84,7 +84,7 @@ func TestInstallHook_AppendsToExisting(t *testing.T) {
 			}
 
 			var out strings.Builder
-			if err := installPreCommitHook(dir, false, &out, io.Discard); err != nil {
+			if err := installPreCommitHook(t.Context(), dir, false, &out, io.Discard); err != nil {
 				t.Fatal(err)
 			}
 
@@ -114,7 +114,7 @@ func TestInstallHook_RefusesHooksThatNeverReachTheEnd(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			err := installPreCommitHook(dir, false, io.Discard, io.Discard)
+			err := installPreCommitHook(t.Context(), dir, false, io.Discard, io.Discard)
 			if err == nil || !strings.Contains(err.Error(), "would never run") || !strings.Contains(err.Error(), projectHook.checks) {
 				t.Fatalf("want a refusal naming the lines to add, got %v", err)
 			}
@@ -129,7 +129,7 @@ func TestInstallHook_Idempotent(t *testing.T) {
 	dir := setupGitRepo(t)
 
 	for i := range 3 {
-		if err := installPreCommitHook(dir, false, io.Discard, io.Discard); err != nil {
+		if err := installPreCommitHook(t.Context(), dir, false, io.Discard, io.Discard); err != nil {
 			t.Fatalf("run %d: %v", i, err)
 		}
 	}
@@ -152,7 +152,7 @@ func TestInstallHook_UpdatesAHookFromAnOlderVersion(t *testing.T) {
 		}
 
 		var out strings.Builder
-		if err := installPreCommitHook(dir, false, &out, io.Discard); err != nil {
+		if err := installPreCommitHook(t.Context(), dir, false, &out, io.Discard); err != nil {
 			t.Fatal(err)
 		}
 		got := readHook(t, hookPath)
@@ -168,7 +168,7 @@ func TestInstallHook_UpdatesAHookFromAnOlderVersion(t *testing.T) {
 func TestInstallHook_Shared_CreatesGithooksDir(t *testing.T) {
 	dir := setupGitRepo(t)
 
-	if err := installPreCommitHook(dir, true, io.Discard, io.Discard); err != nil {
+	if err := installPreCommitHook(t.Context(), dir, true, io.Discard, io.Discard); err != nil {
 		t.Fatalf("shared install: %v", err)
 	}
 
@@ -202,7 +202,7 @@ func TestInstallHook_Shared_WritesAtTheWorktreeRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := installPreCommitHook(sub, true, io.Discard, io.Discard); err != nil {
+	if err := installPreCommitHook(t.Context(), sub, true, io.Discard, io.Discard); err != nil {
 		t.Fatalf("shared install from a subdirectory: %v", err)
 	}
 
@@ -221,7 +221,7 @@ func TestInstallHook_Shared_RefusesAnotherHooksPath(t *testing.T) {
 	dir := setupGitRepo(t)
 	git(t, dir, "config", "core.hooksPath", ".husky")
 
-	err := installPreCommitHook(dir, true, io.Discard, io.Discard)
+	err := installPreCommitHook(t.Context(), dir, true, io.Discard, io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "core.hooksPath is already .husky (set in .git/config)") {
 		t.Fatalf("want the hooksPath refusal, got %v", err)
 	}
@@ -241,7 +241,7 @@ func TestInstallHook_Shared_WarnsAboutHooksThatStopRunning(t *testing.T) {
 	}
 
 	var warn strings.Builder
-	if err := installPreCommitHook(dir, true, io.Discard, &warn); err != nil {
+	if err := installPreCommitHook(t.Context(), dir, true, io.Discard, &warn); err != nil {
 		t.Fatal(err)
 	}
 	got := warn.String()
@@ -258,7 +258,7 @@ func TestInstallHook_Shared_WarnsAboutHooksThatStopRunning(t *testing.T) {
 	}
 
 	warn.Reset()
-	if err := installPreCommitHook(dir, true, io.Discard, &warn); err != nil {
+	if err := installPreCommitHook(t.Context(), dir, true, io.Discard, &warn); err != nil {
 		t.Fatal(err)
 	}
 	if warn.Len() != 0 {
@@ -270,7 +270,7 @@ func TestInstallHook_Shared_OutsideGitWritesNothing(t *testing.T) {
 	isolateGit(t)
 	dir := t.TempDir()
 
-	err := installPreCommitHook(dir, true, io.Discard, io.Discard)
+	err := installPreCommitHook(t.Context(), dir, true, io.Discard, io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "is not inside a git work tree") {
 		t.Fatalf("want the git refusal, got %v", err)
 	}

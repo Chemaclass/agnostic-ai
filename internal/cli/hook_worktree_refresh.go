@@ -60,7 +60,12 @@ func refreshHookWorktree(cmd *cobra.Command, repo, worktree string) error {
 	if err != nil {
 		return fmt.Errorf("resolve worktree: %w", err)
 	}
-	if err := registeredRefreshWorktree(repo, worktree); err != nil {
+	release := cancelOnSignal(cmd.Context())
+	err = registeredRefreshWorktree(cmd.Context(), repo, worktree)
+	if canceled := release(); err == nil {
+		err = canceled
+	}
+	if err != nil {
 		return err
 	}
 	previous, err := os.Getwd()
@@ -82,7 +87,11 @@ func refreshHookWorktree(cmd *cobra.Command, repo, worktree string) error {
 	if _, err := exec.LookPath(argv[0]); err != nil {
 		return fmt.Errorf("claude worktree setup shell %s: %w", argv[0], err)
 	}
-	gitDir, err := worktreeGit(worktree, "rev-parse", "--absolute-git-dir")
+	release = cancelOnSignal(cmd.Context())
+	// The section runs to the end of the command, whose result already
+	// carries the cancel.
+	defer func() { _ = release() }()
+	gitDir, err := worktreeGit(cmd.Context(), worktree, "rev-parse", "--absolute-git-dir")
 	if err != nil {
 		return err
 	}
@@ -109,6 +118,11 @@ func refreshHookWorktree(cmd *cobra.Command, repo, worktree string) error {
 		}
 		if cleanupErr := os.Remove(marker); cleanupErr != nil && !os.IsNotExist(cleanupErr) {
 			err = errors.Join(err, fmt.Errorf("remove %s: %w", marker, cleanupErr))
+			if cmd.Context().Err() != nil {
+				// Text only: a cancel that errors.Is finds would print as a
+				// bare interrupted and hide that the next run finds the marker.
+				return errors.New("claude worktree setup " + script + ": " + err.Error())
+			}
 		}
 		return fmt.Errorf("claude worktree setup %s: %w", script, err)
 	}
@@ -119,8 +133,8 @@ func refreshHookWorktree(cmd *cobra.Command, repo, worktree string) error {
 	return err
 }
 
-func registeredRefreshWorktree(repo, worktree string) error {
-	raw, err := worktreeGit(repo, "worktree", "list", "--porcelain", "-z")
+func registeredRefreshWorktree(ctx context.Context, repo, worktree string) error {
+	raw, err := worktreeGit(ctx, repo, "worktree", "list", "--porcelain", "-z")
 	if err != nil {
 		return err
 	}
@@ -141,7 +155,7 @@ func registeredRefreshWorktree(repo, worktree string) error {
 	if !registered {
 		return fmt.Errorf("%s: not a registered linked worktree of %s", worktree, repo)
 	}
-	return verifyWorktreeRepository(repo, worktree)
+	return verifyWorktreeRepository(ctx, repo, worktree)
 }
 
 func currentWorktreeSetup(requirements requirementOptions, out runOutput) (string, error) {

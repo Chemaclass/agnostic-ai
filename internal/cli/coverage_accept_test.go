@@ -270,7 +270,7 @@ func TestSync_QuietGateFailureStillNamesTheNotes(t *testing.T) {
 	root.SetOut(io.Discard)
 	var stderr bytes.Buffer
 	root.SetErr(&stderr)
-	_, runErr := Execute(root, []string{"-q", "sync"})
+	_, runErr := Execute(t.Context(), root, []string{"-q", "sync"})
 	if runErr == nil {
 		t.Fatal("an unaccepted note must fail coverage.fail-on-notes under -q")
 	}
@@ -286,7 +286,7 @@ func TestSync_FailOnNotesRespectsConfiguredWriter(t *testing.T) {
 		root := NewRootCmd("test")
 		root.SetOut(io.Discard)
 		root.SetErr(io.Discard)
-		if _, err := Execute(root, []string{"sync"}); err == nil || !strings.Contains(err.Error(), "coverage.fail-on-notes") {
+		if _, err := Execute(t.Context(), root, []string{"sync"}); err == nil || !strings.Contains(err.Error(), "coverage.fail-on-notes") {
 			t.Errorf("expected a coverage failure, got %v", err)
 		}
 	})
