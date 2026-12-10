@@ -1,6 +1,6 @@
 +++
 title = "Conversations commands"
-description = "Start a linked terminal conversation or list saved OpenCode chats in the current directory."
+description = "Start a linked terminal conversation, count the tokens each session used today, or list saved OpenCode chats in the current directory."
 weight = 45
 
 [extra]
@@ -20,6 +20,26 @@ Run `agnostic-ai conversations catalog --opencode` in a project to print a JSON 
 This opt-in prototype starts the installed `opencode --pure acp`, asks which operations it supports and follows the cursors returned by `session/list`. It closes the agent after listing. Cancellation or the ten-second timeout stops the process. The command reports an error if OpenCode is missing or cannot list sessions.
 
 OpenCode 1.19.6 returned the latest 100 sessions without a cursor in a project with 500. Listing left the sessions and messages intact and updated OpenCode's project timestamp. The command does not open conversations, send prompts or infer activity.
+
+## conversations stats
+
+```text
+agnostic-ai conversations stats [--json]
+```
+
+Prints the tokens each Claude Code and Codex session on this computer used since local midnight, most first, and their total. The counts are the ones the Conversations page shows, from the same code: new input, cache reads, cache writes and output, read from the tools' own records. It shows no price: most people who run these tools locally pay a flat subscription. A session that used no tokens today is left out. Other tools record no tokens.
+
+```text
+Tokens since 2026-11-07T00:00:00Z
+TOOL   TOKENS  FOLDER            TITLE
+codex    9.7K  api               Ship the release
+claude   3.7K  shop              Fix the parser
+total   13.4K
+```
+
+The table fits 80 columns: it shows the last name of the folder and shortens a long title. `--json` prints one object with `tokensSince`, `tokensTodayTotal` and `sessions`. Each session has `tool`, `id`, `title`, `folder` and `tokensToday`, with the field names of the [Conversations API](@/docs/cli-reference/conversations-api.md#get-api-views-conversations). With no session today, `sessions` is an empty list and the command exits 0.
+
+The command keeps no read position between runs, so each run reads today's files in full. Run it again to see newer counts.
 
 ## conversations start
 

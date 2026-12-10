@@ -865,6 +865,7 @@ Usage:
 Available Commands:
   catalog     List saved session metadata from an explicitly selected source.
   start       Start a new conversation in a new terminal tab, linked to this one.
+  stats       Print the tokens each session used today.
 
 Flags:
   -h, --help   help for conversations
@@ -883,6 +884,7 @@ Usage:
 Available Commands:
   catalog     List saved session metadata from an explicitly selected source.
   start       Start a new conversation in a new terminal tab, linked to this one.
+  stats       Print the tokens each session used today.
 
 Global Flags:
       --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
@@ -978,6 +980,39 @@ Examples:
 Flags:
       --brief-file string   Read the brief from this file instead of standard input
       --tool string         Tool for the new conversation: claude, codex or cursor (default: the tool this runs in)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai conversations stats --help ===
+Prints the tokens each Claude Code and Codex session on this computer used since local midnight, most first, and their total. The counts are the ones the Conversations page shows: new input, cache reads, cache writes and output, read from the tools' own records. Sessions that used no tokens today are left out. Other tools record no tokens.
+
+Usage:
+  agnostic-ai conversations stats [flags]
+
+Examples:
+  agnostic-ai conversations stats
+  agnostic-ai conversations stats --json
+
+Flags:
+  -h, --help   help for stats
+      --json   Print the tokens as one JSON object
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai conversations stats usage ===
+Usage:
+  agnostic-ai conversations stats [flags]
+
+Examples:
+  agnostic-ai conversations stats
+  agnostic-ai conversations stats --json
+
+Flags:
+      --json   Print the tokens as one JSON object
 
 Global Flags:
       --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
