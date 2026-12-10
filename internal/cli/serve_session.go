@@ -24,7 +24,7 @@ import (
 	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
-	"github.com/chemaclass/agnostic-ai/internal/authority"
+	"github.com/chemaclass/agnostic-ai/internal/localhttp"
 )
 
 const (
@@ -281,7 +281,7 @@ var unlockHopPolicy = func() string {
 // this page holds no data and moves to the app from its own origin.
 func unlockHop(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != sessionHopPath || r.Method != http.MethodGet || !authority.LoopbackHost(r.Host) {
+		if r.URL.Path != sessionHopPath || r.Method != http.MethodGet || !localhttp.LoopbackHost(r.Host) {
 			next.ServeHTTP(w, r)
 			return
 		}

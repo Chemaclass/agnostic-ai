@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/chemaclass/agnostic-ai/internal/authority"
+	"github.com/chemaclass/agnostic-ai/internal/localhttp"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 )
 
@@ -15,7 +15,7 @@ const OverviewPath = "/api/views/overview"
 // reflects the project as it is now. A failure answers with a JSON
 // object holding "error". Requests share the local API origin boundary.
 func NewHandler(load func() (Inputs, error)) http.Handler {
-	return authority.CORS(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return localhttp.CORS(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != OverviewPath {
 			writeJSON(w, http.StatusNotFound, errorBody{Error: "no view at " + r.URL.Path})
 			return
