@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/permrule"
 )
 
@@ -438,7 +439,7 @@ func patch(root, path string) string {
 	if _, err := os.Stat(abs); err == nil {
 		header = "*** Update File: "
 	}
-	if rel, err := filepath.Rel(root, abs); err == nil && !strings.HasPrefix(rel, "..") {
+	if rel, ok := filealias.PathBelow(root, abs); ok {
 		path = rel
 	}
 	return "*** Begin Patch\n" + header + filepath.ToSlash(path) + "\n+\n*** End Patch\n"

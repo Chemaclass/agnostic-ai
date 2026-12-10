@@ -15,6 +15,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -84,7 +85,7 @@ func offerOrphanRemoval(cfg *config.Config, reports []driftReport, backup bool, 
 				continue
 			}
 			clean := filepath.Clean(path)
-			if !slices.Contains(recorded, path) || cfg.IsUnmanaged(path) || filepath.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) || underSymlinkedDir(path) {
+			if !slices.Contains(recorded, path) || cfg.IsUnmanaged(path) || filepath.IsAbs(clean) || !filealias.RelativePathBelow(clean) || underSymlinkedDir(path) {
 				remaining = append(remaining, path)
 				continue
 			}

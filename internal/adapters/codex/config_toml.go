@@ -12,6 +12,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -560,8 +561,7 @@ func notePreservedMemoryRoot(sess *emit.Session, cfg *config.Config, path string
 	}
 	if _, err := toml.Decode(string(data), &doc); err == nil {
 		for _, root := range doc.SandboxWorkspaceWrite.WritableRoots {
-			rel, err := filepath.Rel(root, dir)
-			if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			if _, inside := filealias.PathBelow(root, dir); inside {
 				return nil
 			}
 		}

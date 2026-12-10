@@ -10,12 +10,12 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"time"
 
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -49,7 +49,7 @@ func (p paths) display(e spec.Entry) string {
 	}
 	abs, err := filepath.Abs(e.Path)
 	if err == nil {
-		if rel, err := filepath.Rel(p.absRoot, abs); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		if rel, ok := filealias.PathBelow(p.absRoot, abs); ok {
 			return filepath.ToSlash(rel)
 		}
 	}

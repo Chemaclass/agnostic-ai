@@ -11,6 +11,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
@@ -130,7 +131,7 @@ func linkedFiles(layers []Layer) []string {
 			return
 		}
 		for _, done := range walked {
-			if rel, err := filepath.Rel(done, real); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			if _, inside := filealias.PathBelow(done, real); inside {
 				return
 			}
 		}

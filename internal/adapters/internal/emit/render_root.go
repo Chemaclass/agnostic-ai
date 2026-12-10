@@ -2,8 +2,9 @@ package emit
 
 import (
 	"path/filepath"
-	"strings"
 	"sync"
+
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
 var renderRoot struct {
@@ -42,17 +43,12 @@ func ProjectAbs(path string) (string, error) {
 		return abs, nil
 	}
 	for _, base := range []string{shadow, realPath(shadow)} {
-		if rel, ok := below(base, abs); ok {
+		if rel, ok := filealias.PathBelow(base, abs); ok {
 			return filepath.Join(project, rel), nil
 		}
-		if rel, ok := below(base, realPath(abs)); ok {
+		if rel, ok := filealias.PathBelow(base, realPath(abs)); ok {
 			return filepath.Join(project, rel), nil
 		}
 	}
 	return abs, nil
-}
-
-func below(base, path string) (string, bool) {
-	rel, err := filepath.Rel(base, path)
-	return rel, err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }

@@ -14,6 +14,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
 // ProjectMemoryIndexPath is the project-relative index of the shared
@@ -297,8 +298,8 @@ func mayNameRepoStore(cfg *config.Config, path string, kinds, targets []string) 
 	if err != nil {
 		return false
 	}
-	rel, err := filepath.Rel(root, abs)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || cfg.Gitignore.AllowsPath(rel) {
+	rel, inside := filealias.PathBelow(root, abs)
+	if !inside || cfg.Gitignore.AllowsPath(rel) {
 		return false
 	}
 	for _, t := range targets {

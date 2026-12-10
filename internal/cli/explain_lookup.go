@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -60,7 +61,7 @@ func shortSpecFallback(input, resolved string, all []spec.Entry, key func(spec.E
 // Entries that share a key count once.
 func specsSpelledShort(input string, all []spec.Entry, key func(spec.Entry) string) []spec.Entry {
 	rel := filepath.ToSlash(filepath.Clean(input))
-	if rel == "." || strings.HasPrefix(rel, "../") {
+	if rel == "." || rel != ".." && !filealias.RelativePathBelow(filepath.FromSlash(rel)) {
 		return nil
 	}
 	// An absolute input names one place, so it must equal the stem or

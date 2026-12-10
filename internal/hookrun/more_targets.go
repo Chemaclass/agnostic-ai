@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
 // Sources, by target:
@@ -34,7 +36,7 @@ func absPath(root, path string) string {
 }
 
 func relPath(root, path string) string {
-	if rel, err := filepath.Rel(root, absPath(root, path)); err == nil && !strings.HasPrefix(rel, "..") {
+	if rel, ok := filealias.PathBelow(root, absPath(root, path)); ok {
 		return filepath.ToSlash(rel)
 	}
 	return path

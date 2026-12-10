@@ -15,6 +15,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
 // Values approvals.mode, approvals.tools and approvals.projects accept.
@@ -215,8 +216,8 @@ func pathHolds(root, path string) bool {
 	if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
 		root, path = strings.ToLower(root), strings.ToLower(path)
 	}
-	rel, err := filepath.Rel(root, path)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
+	rel, inside := filealias.PathBelow(root, path)
+	return inside && !filepath.IsAbs(rel)
 }
 
 // LoadHomeApprovals reads the approvals block of the home config in

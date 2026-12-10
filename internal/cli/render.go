@@ -11,6 +11,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
@@ -211,7 +212,7 @@ func findSpecEntry(input string, b spec.Bundle) (spec.Entry, error) {
 // wins. A bare file name resolves to none.
 func entryUnderSpecRoot(input string, all []spec.Entry) (spec.Entry, bool) {
 	rel := filepath.ToSlash(filepath.Clean(input))
-	if filepath.IsAbs(input) || !strings.Contains(rel, "/") || strings.HasPrefix(rel, "../") {
+	if filepath.IsAbs(input) || !strings.Contains(rel, "/") || !filealias.RelativePathBelow(filepath.FromSlash(rel)) {
 		return spec.Entry{}, false
 	}
 	var found []spec.Entry

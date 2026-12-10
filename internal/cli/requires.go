@@ -17,6 +17,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/companionapp"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
 type requirementOptions struct {
@@ -339,16 +340,16 @@ func within(dir, path string) bool {
 	if err != nil {
 		return false
 	}
-	inside := func(dir, abs string) bool {
-		rel, err := filepath.Rel(dir, abs)
-		return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
-	}
-	if inside(dir, abs) {
+	if _, below := filealias.PathBelow(dir, abs); below {
 		return true
 	}
 	rdir, err1 := filepath.EvalSymlinks(dir)
 	rabs, err2 := filepath.EvalSymlinks(abs)
-	return err1 == nil && err2 == nil && inside(rdir, rabs)
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	_, below := filealias.PathBelow(rdir, rabs)
+	return below
 }
 
 // lockfileManager picks the manager from the nearest lockfile at or above

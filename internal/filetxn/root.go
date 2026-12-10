@@ -10,14 +10,16 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
 func CheckDirectories(root, path string) error {
 	if filepath.Clean(path) == filepath.Clean(root) {
 		return nil
 	}
-	rel, err := filepath.Rel(root, filepath.Dir(path))
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	rel, ok := filealias.PathBelow(root, filepath.Dir(path))
+	if !ok {
 		return fmt.Errorf("%s: outside the project", path)
 	}
 	current := root

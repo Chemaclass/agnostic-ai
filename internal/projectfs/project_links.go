@@ -12,6 +12,7 @@ import (
 	"sync"
 	"syscall"
 
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
 
@@ -95,8 +96,8 @@ func checkProjectLinksAs(name, root, path, verb string, parentsOnly, bookkeeping
 	if err != nil {
 		return fmt.Errorf("%s %s: %w", verb, name, err)
 	}
-	rel, err := filepath.Rel(absRoot, clean)
-	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	rel, inside := filealias.PathBelow(absRoot, clean)
+	if !inside || rel == "." {
 		return nil
 	}
 	if original, ok := originalOf(clean); ok {

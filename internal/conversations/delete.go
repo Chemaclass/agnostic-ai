@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
 // DeleteReply is the answer to a delete that removed the conversation.
@@ -225,8 +227,8 @@ func (s *Scanner) claudeSessionPaths(c Conversation) ([]string, error) {
 	if !filepath.IsAbs(c.file) || filepath.Base(c.file) != c.ID+".jsonl" {
 		return nil, fmt.Errorf("the transcript %q is not named after the session", c.file)
 	}
-	rel, err := filepath.Rel(projects, c.file)
-	if err != nil || len(strings.Split(rel, string(filepath.Separator))) != 2 || strings.HasPrefix(rel, "..") {
+	rel, ok := filealias.PathBelow(projects, c.file)
+	if !ok || len(strings.Split(rel, string(filepath.Separator))) != 2 {
 		return nil, fmt.Errorf("the transcript %q is not in a project folder of %s", c.file, projects)
 	}
 	if err := rejectLinkedParents(s.Stores.ClaudeDir, c.file); err != nil {

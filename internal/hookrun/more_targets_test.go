@@ -2,6 +2,7 @@ package hookrun
 
 import (
 	"errors"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -56,6 +57,19 @@ func TestBuild_EditPayloadsWhereTheToolInputIsDocumented(t *testing.T) {
 		if _, err := Build(target, "PreToolUse", "", root, Input{Edit: "a.go"}); !errors.As(err, new(Unbuilt)) || !strings.Contains(err.Error(), "--payload") {
 			t.Errorf("%s: err = %v, want Unbuilt for an undocumented edit input", target, err)
 		}
+	}
+}
+
+func TestBuild_AugmentMakesDotPrefixedChildRelative(t *testing.T) {
+	root := t.TempDir()
+	edit := filepath.Join(root, "..cache", "a.go")
+	payload, err := Build("augment", "PostToolUse", "", root, Input{Edit: edit})
+	if err != nil {
+		t.Fatal(err)
+	}
+	input, _ := decode(t, payload.Body)["tool_input"].(map[string]any)
+	if got := input["path"]; got != "..cache/a.go" {
+		t.Errorf("path = %v, want ..cache/a.go", got)
 	}
 }
 

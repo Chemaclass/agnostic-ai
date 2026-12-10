@@ -17,6 +17,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/mailbox"
 )
@@ -385,8 +386,7 @@ func readHandoffNotes(root string, worktrees []handoffWorktree, strict bool) (ma
 			prefix, err := filepath.Rel(canonicalDir(strings.TrimSpace(top)), root)
 			if err == nil {
 				candidate := canonicalDir(filepath.Join(worktrees[0].path, prefix))
-				relative, err := filepath.Rel(worktrees[0].path, candidate)
-				if err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) && candidate != projects[0] {
+				if _, below := filealias.PathBelow(worktrees[0].path, candidate); below && candidate != projects[0] {
 					shared = candidate
 					projects = append([]string{shared}, projects...)
 				}

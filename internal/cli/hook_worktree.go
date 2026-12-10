@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/hookpaths"
 )
@@ -81,8 +82,8 @@ func removeHookWorktree(repo, allowedRoot, candidate string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("resolve allowed cleanup root: %w", err)
 	}
-	rel, err := filepath.Rel(root, candidate)
-	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	rel, below := filealias.PathBelow(root, candidate)
+	if !below || rel == "." {
 		return "", fmt.Errorf("%s: worktree must be below allowed cleanup root %s", candidate, root)
 	}
 	root, err = filepath.EvalSymlinks(root)

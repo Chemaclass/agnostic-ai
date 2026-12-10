@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
 var errPlannedRemoval = errors.New("removed by the planned change")
@@ -30,8 +32,8 @@ func (l Layer) addPlannedFiles(entries []Entry, dir string, kind Kind) ([]Entry,
 	clean := filepath.Clean(dir)
 	for _, path := range slices.Sorted(maps.Keys(l.Files)) {
 		data := l.Files[path]
-		rel, err := filepath.Rel(clean, path)
-		if data == nil || filepath.Ext(path) != ".yaml" || err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		_, inside := filealias.PathBelow(clean, path)
+		if data == nil || filepath.Ext(path) != ".yaml" || !inside {
 			continue
 		}
 		if slices.ContainsFunc(entries, func(e Entry) bool { return filepath.Clean(e.Path) == path }) {

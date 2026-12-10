@@ -13,6 +13,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claude"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/filetxn"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
@@ -275,8 +276,8 @@ func builtinExcludeRel(root, exclude string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	rel, err := filepath.Rel(canonicalDir(absRoot), filepath.Join(canonicalDir(gitDir), "info", "exclude"))
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	rel, below := filealias.PathBelow(canonicalDir(absRoot), filepath.Join(canonicalDir(gitDir), "info", "exclude"))
+	if !below {
 		return "", false
 	}
 	rel = filepath.ToSlash(rel)

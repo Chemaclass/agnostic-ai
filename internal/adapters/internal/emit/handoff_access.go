@@ -14,6 +14,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
@@ -87,8 +88,8 @@ func (s *Session) safeIgnoredHandoffDirectory(root, path string) bool {
 		return false
 	}
 	canonicalRoot, canonical := realPath(root), realPath(abs)
-	rel, err := filepath.Rel(canonicalRoot, canonical)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	rel, inside := filealias.PathBelow(canonicalRoot, canonical)
+	if !inside {
 		return false
 	}
 	for p := abs; !SamePath(p, root); p = filepath.Dir(p) {
@@ -160,8 +161,8 @@ func (s *Session) handoffConfigTracked(path string) (tracked, known bool) {
 	if err != nil {
 		return false, false
 	}
-	rel, err := filepath.Rel(realPath(root), realPath(abs))
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	rel, inside := filealias.PathBelow(realPath(root), realPath(abs))
+	if !inside {
 		return false, false
 	}
 	isTracked, err := s.ProjectFileAccess().Git.Tracked(root, filepath.ToSlash(rel))
@@ -181,11 +182,11 @@ func handoffConfigAncestorsWritable(path string) bool {
 	if err != nil {
 		return false
 	}
-	rel, err := filepath.Rel(root, abs)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	rel, inside := filealias.PathBelow(root, abs)
+	if !inside {
 		root = realPath(root)
-		rel, err = filepath.Rel(root, abs)
-		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		rel, inside = filealias.PathBelow(root, abs)
+		if !inside {
 			return false
 		}
 	}

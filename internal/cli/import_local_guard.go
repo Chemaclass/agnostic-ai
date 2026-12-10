@@ -13,6 +13,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -511,8 +512,8 @@ func (g *localImportGuard) locate(path string) (spec.Kind, string, string, bool)
 	var kind spec.Kind
 	var rel, base string
 	for dir, k := range g.dirs {
-		r, err := filepath.Rel(dir, abs)
-		if err != nil || r == "." || r == ".." || strings.HasPrefix(r, ".."+string(filepath.Separator)) {
+		r, below := filealias.PathBelow(dir, abs)
+		if !below || r == "." {
 			continue
 		}
 		if rel == "" || len(r) < len(rel) {

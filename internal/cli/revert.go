@@ -14,6 +14,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -481,8 +482,8 @@ func resolveRaw(path string) string {
 
 // underOrAt reports whether path is root or lies under it.
 func underOrAt(root, path string) bool {
-	rel, err := filepath.Rel(root, path)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	_, below := filealias.PathBelow(root, path)
+	return below
 }
 
 // generatedEntryPoints is entryPointPaths without the note, which sync
@@ -731,7 +732,7 @@ func missingRecordedBackups(cfg *config.Config) []string {
 		}
 		p := strings.TrimSuffix(bak, ".bak")
 		clean := filepath.Clean(p)
-		if clean == "." || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) || cfg.IsUnmanaged(p) || underSymlinkedDir(p) {
+		if clean == "." || !filealias.RelativePathBelow(clean) || cfg.IsUnmanaged(p) || underSymlinkedDir(p) {
 			continue
 		}
 		if _, err := os.Lstat(p); !errors.Is(err, fs.ErrNotExist) {

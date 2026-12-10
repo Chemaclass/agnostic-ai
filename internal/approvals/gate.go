@@ -19,6 +19,7 @@ import (
 	"unicode"
 
 	"github.com/chemaclass/agnostic-ai/internal/applypatch"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/permrule"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -1022,8 +1023,8 @@ func under(p, dir string) bool {
 	if p == dir {
 		return true
 	}
-	rel, err := filepath.Rel(dir, p)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
+	rel, ok := filealias.PathBelow(dir, p)
+	return ok && !filepath.IsAbs(rel)
 }
 
 // patchOps reads an apply_patch body. ok is false for a body the gate

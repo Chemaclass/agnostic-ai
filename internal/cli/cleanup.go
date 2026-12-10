@@ -13,6 +13,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
 )
@@ -182,7 +183,7 @@ func recordedBackupOutputs(cfg *config.Config) []string {
 		}
 		p := strings.TrimSuffix(bak, ".bak")
 		clean := filepath.Clean(p)
-		if clean == "." || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) || cfg.IsUnmanaged(p) || underSymlinkedDir(p) {
+		if clean == "." || !filealias.RelativePathBelow(clean) || cfg.IsUnmanaged(p) || underSymlinkedDir(p) {
 			continue
 		}
 		if sum == "" || fileSum(bak) != sum {

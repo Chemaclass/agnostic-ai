@@ -22,6 +22,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/companionapp"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
 const projectBootstrapEnv = "AGNOSTIC_AI_PROJECT_BOOTSTRAP"
@@ -250,7 +251,7 @@ func readProjectContract(root, against string) (string, *config.Config, projectP
 		if err != nil {
 			return root, nil, projectPackage{}, err
 		}
-		if relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+		if !filealias.RelativePathBelow(relative) {
 			return root, nil, projectPackage{}, fmt.Errorf("project contract %s is outside Git root %s", root, top)
 		}
 		if err := os.Chdir(top); err != nil {
