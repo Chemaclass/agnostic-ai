@@ -860,6 +860,38 @@ type codexSpawn struct {
 	Role     string `json:"agent_role"`
 }
 
+// codexSpawnOf reads a subagent thread's source. Codex names no parent
+// for a string, such as "review", or for {"other": ...}: those are known
+// but not linked. Any other form is not known, so a spawn stored under a
+// new key never shows as zero working subagents.
+func codexSpawnOf(source string) (spawn codexSpawn, linked, known bool) {
+	var decoded struct {
+		Subagent json.RawMessage `json:"subagent"`
+	}
+	if json.Unmarshal([]byte(source), &decoded) != nil || len(decoded.Subagent) == 0 {
+		return codexSpawn{}, false, false
+	}
+	switch decoded.Subagent[0] {
+	case '"':
+		return codexSpawn{}, false, true
+	case '{':
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(decoded.Subagent, &fields) != nil {
+			return codexSpawn{}, false, false
+		}
+		if raw, found := fields["thread_spawn"]; found {
+			var spawn *codexSpawn
+			if json.Unmarshal(raw, &spawn) != nil || spawn == nil {
+				return codexSpawn{}, false, false
+			}
+			return *spawn, true, sessionIDPattern.MatchString(spawn.ParentID)
+		}
+		_, other := fields["other"]
+		return codexSpawn{}, false, other
+	}
+	return codexSpawn{}, false, false
+}
+
 // codexWorkingSubagents sets, on each Codex row, the rollouts of the
 // threads below it and how many native subagents under it work, and
 // lists its direct subagents that work as helpers. A subagent works
@@ -879,17 +911,16 @@ func (s *Scanner) codexWorkingSubagents(ctx context.Context, statePath string, c
 	var paths []string
 	recognized := true
 	for _, worker := range workers {
-		var source struct {
-			Subagent struct {
-				Spawn codexSpawn `json:"thread_spawn"`
-			} `json:"subagent"`
-		}
-		if json.Unmarshal([]byte(worker.Source), &source) != nil || !sessionIDPattern.MatchString(worker.ID) || !sessionIDPattern.MatchString(source.Subagent.Spawn.ParentID) {
+		spawn, linked, known := codexSpawnOf(worker.Source)
+		if !known || !sessionIDPattern.MatchString(worker.ID) {
 			recognized = false
 			continue
 		}
-		parents[worker.ID] = source.Subagent.Spawn.ParentID
-		spawns[worker.ID] = source.Subagent.Spawn
+		if !linked {
+			continue
+		}
+		parents[worker.ID] = spawn.ParentID
+		spawns[worker.ID] = spawn
 		byID[worker.ID] = worker
 		if !recognized {
 			continue
