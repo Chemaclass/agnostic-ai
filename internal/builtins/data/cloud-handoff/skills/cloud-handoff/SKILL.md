@@ -19,8 +19,22 @@ Check each of these before you change anything. If one fails, stop and say which
 1. `git rev-parse --is-inside-work-tree` prints `true`. Otherwise there is nothing to push.
 2. `git remote get-url origin >/dev/null` succeeds. Without a remote the cloud cannot clone the work. Keep the URL out of the output.
 3. `command -v` finds the launch command of the row you will use in the Launch table below.
-4. The row's other needs are met: a terminal wrapper for the Claude Code launch, a Codex environment id (saved in `agnostic-ai.codex-cloud-env` or given by the user in this session, as the Codex section says), or a `gh` sign-in for GitHub Copilot (`gh auth status >/dev/null 2>&1` succeeds).
-5. The push and the launch need network access. In a sandbox without it, ask the user to allow it, or give them the lines to run, and stop.
+4. For Codex, run the help check below. It must pass before reading or requesting an environment id or making any Git changes.
+5. The row's other needs are met: a terminal wrapper for the Claude Code launch, a Codex environment id (saved in `agnostic-ai.codex-cloud-env` or given by the user in this session, as the Codex section says), or a `gh` sign-in for GitHub Copilot (`gh auth status >/dev/null 2>&1` succeeds).
+6. The push and the launch need network access. In a sandbox without it, ask the user to allow it, or give them the lines to run, and stop.
+
+For Codex, check that the installed CLI can select the saved environment and the pushed branch. The help command runs locally and submits no task. Stop if it fails and offer the local handoff.
+
+```bash
+if ! codex_handoff_help=$(codex cloud exec --help 2>&1) ||
+   ! printf '%s\n' "$codex_handoff_help" | grep -Eq '^[[:space:]]+--env([[:space:]]|$)' ||
+   ! printf '%s\n' "$codex_handoff_help" | grep -Eq '^[[:space:]]+--branch([[:space:]]|$)'; then
+  printf '%s\n' 'This Codex CLI cannot start a branch-specific cloud handoff. Use the handoff skill to leave the work local.' >&2
+  exit 1
+fi
+```
+
+Codex 0.175.0 removed the legacy launch command. The new `codex exec --cloud --env` selects an environment and offers no branch option. Stop here on that CLI, before creating a branch, staging, committing, or pushing. [Codex 0.175.0 release notes](https://github.com/openai/codex/releases/tag/rust-v0.175.0).
 
 ## Branch, commit, push
 
@@ -88,7 +102,7 @@ Use the row for the tool this session runs in. Use another row only when the use
 | Tool | Launch | Needs |
 |---|---|---|
 | Claude Code | `claude --cloud "$CLOUD_PROMPT"`, wrapped in a terminal as shown below | A claude.ai sign-in, and `script` on macOS or Linux. `--environment <id>` only for a self-hosted environment. |
-| Codex | `codex cloud exec --env "<id>" --branch "<branch>" -`, with the prompt on standard input as shown below | An environment id, saved for this checkout or given by the user. The subcommand is marked experimental. |
+| Codex (legacy CLI) | `codex cloud exec --env "<id>" --branch "$CLOUD_BRANCH" -`, with the prompt on standard input | A passing launch preflight and an environment id for this repository. |
 | GitHub Copilot | `gh agent-task create -F - --base "$CLOUD_BRANCH"`, with the prompt on standard input as shown below | `gh` 2.80 or newer, signed in (`gh auth login`), and Copilot coding agent enabled for the repository. The subcommand is marked preview. |
 | Any other tool | none | Falls back to a local handoff note. |
 
@@ -162,18 +176,19 @@ After that check, have them create a fresh temporary folder and clone origin the
 
 ### Codex
 
-The command reads the prompt from standard input when the prompt argument is `-`, and needs no terminal. After the prompt lines above:
+Use this path only after the Codex preflight passed. The command reads the prompt from standard input when the prompt argument is `-`. Use the recorded branch and commit from the successful push. Put the recorded commit in the prompt as shown above.
 
 ```bash
-printf '%s\n' "$CLOUD_PROMPT" | codex cloud exec --env "<id>" --branch "<branch>" -
+[ -n "${CLOUD_BRANCH:-}" ] && [ -n "${CLOUD_COMMIT:-}" ] || exit 1
+printf '%s\n' "$CLOUD_PROMPT" | codex cloud exec --env "<id>" --branch "$CLOUD_BRANCH" -
 ```
 
 It prints one line on success: the task URL, `https://chatgpt.com/codex/tasks/<task_id>`.
 
-Find the environment id before the launch:
+Find the environment id during preflight, before any Git changes:
 
 1. Run `git config --get agnostic-ai.codex-cloud-env`. It also reads the global and system Git config. If it prints a value, check it against `^[A-Za-z0-9_-]+$` before any use, such as with `printf '%s\n' "$id" | grep -Eqx '[A-Za-z0-9_-]+'`. If it does not match, say the saved Codex environment id is invalid, show how to clear it (below), and stop. Do not put it in a command. If it matches, use it, and name it in your reply, such as "Using the saved Codex environment <id>."
-2. If it prints nothing and the user has not given an id in this session, ask the user for it and stop. Tell them they can find or create it at chatgpt.com/codex/settings/environments, or browse it with `codex cloud` in their own terminal.
+2. If it prints nothing and the user has not given an id in this session, ask the user for it and stop. Tell them they can find or create it at chatgpt.com/codex/settings/environments.
 
 After a launch with an id the user gave succeeds, offer to remember it for this checkout with `git config --local agnostic-ai.codex-cloud-env "<id>"`. Run that only after the user agrees. The id is not a secret; it stays in the checkout's local Git config and never reaches a commit.
 
@@ -191,7 +206,9 @@ What it prints on success was not verified. Show gh's output. Take the task or p
 
 - Start your last reply with one line that holds the session URL or id from the output, such as "Sent to the cloud: <url>". The user finds the cloud session from this line.
 - Say that the cloud session starts from the pushed branch. A Claude Code session puts its work on a new branch of its own, so the user's branch stays theirs; a Codex task returns its work as a diff to apply; a Copilot task returns its work as a pull request against the pushed branch.
-- Name the command that brings the work back: `claude --teleport session_<id>`, or `codex cloud diff <url>` then `codex cloud apply <url>`. For Copilot, `gh agent-task list` finds the task and `gh agent-task view <session-id or pull-request-url>` follows it; the work arrives by reviewing and merging that pull request.
+- For Claude Code, give `claude --teleport session_<id>` to bring the work back.
+- For Codex, tell the user to open the saved task URL and review the returned changes. If `codex cloud diff --help` and `codex cloud apply --help` still succeed on their CLI, give `codex cloud diff <url>` and `codex cloud apply <url>` as terminal options.
+- For Copilot, `gh agent-task list` finds the task and `gh agent-task view <session-id or pull-request-url>` follows it. The work arrives by reviewing and merging that pull request.
 - For Claude Code and Codex, say the session shows under Cloud in the companion within about a minute, when the companion lists cloud sessions. A Copilot task shows as a pull request and in `gh agent-task list`.
 
 ## When it refuses
