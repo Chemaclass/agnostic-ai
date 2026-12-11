@@ -1,6 +1,7 @@
 package cline
 
 import (
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -22,7 +23,7 @@ func TestEmit_VSCodeHookWritesNativePowerShellCompanion(t *testing.T) {
 		"command":        `printf '{"contextModification":"fixture"}'`,
 		"commandWindows": `Write-Output '{"contextModification":"fixture"}'`,
 	}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{hook}), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{hook}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	unix, err := os.ReadFile(filepath.Join(dir, ".clinerules", "hooks", "TaskStart"))

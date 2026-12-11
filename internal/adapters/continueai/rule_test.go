@@ -1,6 +1,7 @@
 package continueai
 
 import (
+	"io"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -28,7 +29,7 @@ func TestEmit_RuleActivationFrontmatter(t *testing.T) {
 			"x-continue":  map[string]any{"regex": "^import .* from '.*';$"},
 		},
 	}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -57,7 +58,7 @@ func TestEmit_ScopedRuleGetsGlobs(t *testing.T) {
 		Scope: "backend", Body: "auth body",
 		Meta: map[string]any{"alwaysApply": false},
 	}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".continue/rules/backend/auth.md"))
@@ -74,7 +75,7 @@ func TestEmit_NativeGlobsStringStaysAsWritten(t *testing.T) {
 		Kind: spec.KindRule, Name: "native", Body: "native body",
 		Meta: map[string]any{"x-continue": map[string]any{"globs": "a/**,b/**"}},
 	}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".continue/rules/native.md"))

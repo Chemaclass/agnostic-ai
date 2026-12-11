@@ -2,12 +2,14 @@ package factory
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -33,7 +35,7 @@ func TestEmit_SettingsWritesProjectTierModelAndPreservesSiblings(t *testing.T) {
 		{Kind: spec.KindSettings, Name: "base", Meta: map[string]any{"model": "claude-sonnet-4-5"}},
 		{Kind: spec.KindSettings, Name: "project", Meta: map[string]any{"model": "gpt-5-codex"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 
@@ -66,7 +68,7 @@ func TestEmit_SettingsHonorsConfFileOverride(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindSettings, Name: "base", Meta: map[string]any{"model": "gpt-5-codex"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "custom", "droid.json")); err != nil {
@@ -94,7 +96,7 @@ func TestEmit_SettingsCustomTargetKeysReachTheFile(t *testing.T) {
 			},
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, ".factory", "settings.json"))
@@ -134,7 +136,7 @@ func TestEmit_SettingsCustomCommandListJoinsTheTranslatedOne(t *testing.T) {
 			"x-factory":   map[string]any{"commandBlocklist": []any{"author-only"}},
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, ".factory", "settings.json"))
@@ -168,7 +170,7 @@ func TestEmit_SettingsWritesTheThreeCommandLists(t *testing.T) {
 			"deny":  []any{"Bash(curl)", "Bash(rm -rf:*)"},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	var got map[string]any
@@ -214,7 +216,7 @@ func TestEmit_SettingsDenyGoesToTheBlocklistNotTheDenylist(t *testing.T) {
 			"deny": []any{"Bash(rm -rf /)"},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	var got map[string]any
@@ -245,7 +247,7 @@ func TestEmit_SettingsCommandListsMergeAcrossSpecsDeduped(t *testing.T) {
 			"allow": []any{"Bash(ls)", "Bash(make:*)"},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	var got map[string]any
@@ -273,22 +275,17 @@ func TestEmit_SettingsCommandListsMergeAcrossSpecsDeduped(t *testing.T) {
 // reaches nothing and still says so (#948).
 func TestEmit_SettingsNonBashRulesSurfaceCoverageNote(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindSettings, Name: "base", Meta: map[string]any{"permissions": map[string]any{
 			"allow": []any{"Bash(go test:*)", "Read(src/**)"},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	note := buf.String()
 	for _, want := range []string{"`permissions`", "factory", "shell-command"} {
 		if !strings.Contains(note, want) {
@@ -308,15 +305,13 @@ func TestEmit_SettingsNonBashRulesSurfaceCoverageNote(t *testing.T) {
 // no file, the same as before the three lists existed.
 func TestEmit_SettingsAllRulesOutOfScopeWritesNoFile(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindSettings, Name: "base", Meta: map[string]any{"permissions": map[string]any{
 			"deny": []any{"Read(src/**)", "mcp__github__create_issue"},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".factory", "settings.json")); !os.IsNotExist(err) {
@@ -327,7 +322,7 @@ func TestEmit_SettingsAllRulesOutOfScopeWritesNoFile(t *testing.T) {
 func TestEmit_SettingsEffortWritesReasoningEffort(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	entries := []spec.Entry{{Kind: spec.KindSettings, Name: "defaults", Meta: map[string]any{"effort": "max"}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, ".factory", "settings.json"))

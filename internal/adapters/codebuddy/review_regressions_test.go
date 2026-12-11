@@ -1,6 +1,7 @@
 package codebuddy
 
 import (
+	"io"
 	"os"
 	"strings"
 	"testing"
@@ -14,7 +15,7 @@ import (
 func TestAgentMemoryReportsToolWideningBeforeWrites(t *testing.T) {
 	testutil.TempCwd(t)
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindRule, Name: "rule", Body: "Unrelated rule."}, {Kind: spec.KindAgent, Name: "reviewer", Path: "agents/reviewer.md", Meta: map[string]any{"tools": []any{"Read"}, "x-codebuddy": map[string]any{"memory": "project"}}}})
-	err := New().Emit(emit.NewSession(), b, &config.Config{OnUnsupported: "error"}, false)
+	err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{OnUnsupported: "error"}, false)
 	if err == nil {
 		t.Fatal("memory widened a restrictive tools list silently")
 	}
@@ -31,7 +32,7 @@ func TestAgentMemoryReportsToolWideningBeforeWrites(t *testing.T) {
 func TestAgentMemoryReportsWideningOfEmptyNativeTools(t *testing.T) {
 	testutil.TempCwd(t)
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindAgent, Name: "planner", Path: "agents/planner.md", Meta: map[string]any{"x-codebuddy": map[string]any{"tools": []any{}, "memory": "project"}}}})
-	err := New().Emit(emit.NewSession(), b, &config.Config{OnUnsupported: "error"}, false)
+	err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{OnUnsupported: "error"}, false)
 	if err == nil {
 		t.Fatal("memory widened an empty tools list silently")
 	}
@@ -76,7 +77,7 @@ func TestNativeInstructionsRejectUnsafePlacementBeforeWrites(t *testing.T) {
 				rules = append(rules, rule)
 			}
 			cfg := &config.Config{Outputs: map[string]config.Output{"codebuddy": {File: c.override}}}
-			sess := emit.NewSession()
+			sess := emit.NewSession(emit.NewNotes(io.Discard))
 			sess.StartCapture()
 			if err := New().Emit(sess, spec.Bundle{Rules: rules}, cfg, false); err == nil {
 				t.Fatal("invalid placement accepted")

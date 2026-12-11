@@ -1,6 +1,7 @@
 package amp
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -30,7 +31,7 @@ func TestEmit_Environment_WritesSetupAndServices(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -87,7 +88,7 @@ func TestEmit_Environment_UsesOutputOverridesAndLastValues(t *testing.T) {
 			"terminals": []any{map[string]any{"name": "second", "command": "second command"}},
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -120,7 +121,7 @@ func TestEmit_Environment_RejectsInvalidServices(t *testing.T) {
 				tc.meta["install"] = "echo setup"
 			}
 			entry := spec.Entry{Kind: spec.KindEnvironment, Name: "development", Meta: tc.meta}
-			err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false)
+			err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("error = %v, want text %q", err, tc.want)
 			}

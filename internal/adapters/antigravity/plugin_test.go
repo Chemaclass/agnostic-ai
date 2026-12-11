@@ -1,6 +1,7 @@
 package antigravity
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -72,11 +73,11 @@ func TestPluginRoots_OnlyExactSupportedComponents(t *testing.T) {
 
 func TestEmit_PluginMCPFilenameNotesDocumentedPath(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	notes := adaptertest.SwapNoteWarner(t)
+	collector, notes := adaptertest.NewNotes()
 	cfg := &config.Config{Outputs: map[string]config.Output{target: {
 		MCPFile: ".agents/plugins/team/mcp.json",
 	}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(mcpGoldenEntries()), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), spec.NewBundle(mcpGoldenEntries()), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	body, err := os.ReadFile(filepath.Join(dir, ".agents/plugins/team/plugin.json"))
@@ -86,7 +87,7 @@ func TestEmit_PluginMCPFilenameNotesDocumentedPath(t *testing.T) {
 	if !strings.Contains(string(body), `"name": "team"`) {
 		t.Errorf("unexpected manifest: %s", body)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	for _, want := range []string{"Antigravity documents plugin MCP in mcp_config.json", "outputs.antigravity.mcp-file", ".agents/plugins/team/mcp_config.json"} {
 		if !strings.Contains(notes.String(), want) {
 			t.Errorf("missing %q in notes: %s", want, notes)
@@ -96,7 +97,7 @@ func TestEmit_PluginMCPFilenameNotesDocumentedPath(t *testing.T) {
 
 func TestEmit_PluginMCPKeepsUnownedManifest(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	notes := adaptertest.SwapNoteWarner(t)
+	collector, notes := adaptertest.NewNotes()
 	path := filepath.Join(dir, ".agents/plugins/team/plugin.json")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
@@ -109,7 +110,7 @@ func TestEmit_PluginMCPKeepsUnownedManifest(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := &config.Config{Outputs: map[string]config.Output{target: {MCPFile: ".agents/plugins/team/mcp.json"}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(mcpGoldenEntries()), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), spec.NewBundle(mcpGoldenEntries()), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(path)
@@ -119,7 +120,7 @@ func TestEmit_PluginMCPKeepsUnownedManifest(t *testing.T) {
 	if string(got) != string(want) {
 		t.Errorf("unowned manifest changed: %s", got)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	if !strings.Contains(notes.String(), ".agents/plugins/team/plugin.json") || !strings.Contains(notes.String(), "kept") {
 		t.Errorf("missing preservation note: %s", notes)
 	}
@@ -127,7 +128,7 @@ func TestEmit_PluginMCPKeepsUnownedManifest(t *testing.T) {
 
 func emitPluginCapture(t *testing.T, cfg *config.Config, entries []spec.Entry) map[string]string {
 	t.Helper()
-	sess := emit.NewSession()
+	sess := emit.NewSession(emit.NewNotes(io.Discard))
 	sess.StartCapture()
 	if err := (Adapter{}).Emit(sess, spec.NewBundle(entries), cfg, true); err != nil {
 		sess.StopCapture()

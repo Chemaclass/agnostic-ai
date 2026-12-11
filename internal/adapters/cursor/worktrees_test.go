@@ -2,11 +2,13 @@ package cursor
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -40,7 +42,7 @@ func TestEmit_EnvironmentSetupWritesWorktreesJSON(t *testing.T) {
 			"setup-windows": []any{"npm ci", "copy .env.example .env"},
 		},
 	}})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 
@@ -71,7 +73,7 @@ func TestEmit_EnvironmentSetupOnlyWritesNoEnvironmentJSON(t *testing.T) {
 		Kind: spec.KindEnvironment, Name: "wt", Path: "environments/wt.yaml",
 		Meta: map[string]any{"name": "wt", "setup": "make setup"},
 	}})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(cwd, ".cursor", "environment.json")); !os.IsNotExist(err) {
@@ -95,7 +97,7 @@ func TestEmit_EnvironmentKeepsWorktreeScriptPath(t *testing.T) {
 			"x-cursor":      map[string]any{"setup-worktree-unix": "setup-worktree-unix.sh"},
 		},
 	}})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	got, err := os.ReadFile(filepath.Join(cwd, ".cursor", "worktrees.json"))
@@ -121,7 +123,7 @@ func TestEmit_EnvironmentLaterEmptySetupClears(t *testing.T) {
 		{Kind: spec.KindEnvironment, Name: "b", Path: "environments/b.yaml",
 			Meta: map[string]any{"setup": []any{}}},
 	})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	doc := readJSONDoc(t, filepath.Join(cwd, ".cursor", "worktrees.json"))
@@ -138,20 +140,15 @@ func TestEmit_EnvironmentLaterEmptySetupClears(t *testing.T) {
 func TestEmit_EnvironmentNotesDevCommands(t *testing.T) {
 	cwd := t.TempDir()
 	testutil.Chdir(t, cwd)
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes, buf := adaptertest.NewNotes()
 	b := spec.NewBundle([]spec.Entry{{
 		Kind: spec.KindEnvironment, Name: "dev", Path: "environments/dev.yaml",
 		Meta: map[string]any{"install": "npm ci", "dev-commands": []any{map[string]any{"name": "web", "command": "npm start"}}},
 	}})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), b, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if !strings.Contains(buf.String(), "`dev-commands` on 1 environment has no effect on cursor") {
 		t.Errorf("no dev-commands note:\n%s", buf.String())
 	}

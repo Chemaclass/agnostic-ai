@@ -1,6 +1,7 @@
 package crush
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,7 +26,7 @@ func TestEmit_Hook_PreToolUseWritesCrushJSON(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, "crush.json"))
@@ -54,7 +55,7 @@ func TestEmit_Hook_OmitsTimeoutWhenUnset(t *testing.T) {
 			Meta: map[string]any{"event": "PreToolUse", "command": "echo hi"},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, "crush.json"))
@@ -77,7 +78,7 @@ func TestEmit_Hook_CommandListFansOutToMultipleEntries(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, "crush.json"))
@@ -90,7 +91,7 @@ func TestEmit_Hook_CommandListFansOutToMultipleEntries(t *testing.T) {
 
 func TestEmit_Hook_UnknownEventDropsWithCoverageNote(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{
@@ -98,13 +99,13 @@ func TestEmit_Hook_UnknownEventDropsWithCoverageNote(t *testing.T) {
 			Meta: map[string]any{"event": "UnknownEvent", "command": "gofmt -w"},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "crush.json")); !os.IsNotExist(err) {
 		t.Errorf("expected no crush.json for an unknown hook event, err=%v", err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if !strings.Contains(buf.String(), "does not support this hook event") {
 		t.Errorf("expected an unsupported-event coverage note, got: %s", buf.String())
 	}
@@ -117,7 +118,7 @@ func TestEmit_Hook_UnknownEventDropsWithCoverageNote(t *testing.T) {
 // question, so this is a field no-op note, not a coverage gap.
 func TestEmit_Hook_ClaudeStyleMatcherNoOpNote(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{
@@ -125,10 +126,10 @@ func TestEmit_Hook_ClaudeStyleMatcherNoOpNote(t *testing.T) {
 			Meta: map[string]any{"event": "PreToolUse", "matcher": "Bash", "command": "echo no"},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if !strings.Contains(buf.String(), "matcher") {
 		t.Errorf("expected a matcher no-op note, got: %s", buf.String())
 	}
@@ -138,7 +139,7 @@ func TestEmit_Hook_ClaudeStyleMatcherNoOpNote(t *testing.T) {
 // must not trip the Claude-style no-op note.
 func TestEmit_Hook_LowercaseMatcherNoNote(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{
@@ -146,10 +147,10 @@ func TestEmit_Hook_LowercaseMatcherNoNote(t *testing.T) {
 			Meta: map[string]any{"event": "PreToolUse", "matcher": "^bash$", "command": "echo no"},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if strings.Contains(buf.String(), "matcher") {
 		t.Errorf("lowercase matcher must not trip the Claude-style note, got: %s", buf.String())
 	}
@@ -164,7 +165,7 @@ func TestEmit_Hook_AcceptsEveryDocumentedEventSpelling(t *testing.T) {
 	for _, event := range []string{"PreToolUse", "pretooluse", "PRETOOLUSE", "pre_tool_use", "PRE_TOOL_USE"} {
 		t.Run(event, func(t *testing.T) {
 			dir := testutil.TempCwd(t)
-			buf := adaptertest.SwapNoteWarner(t)
+			notes, buf := adaptertest.NewNotes()
 
 			entries := []spec.Entry{
 				{
@@ -172,7 +173,7 @@ func TestEmit_Hook_AcceptsEveryDocumentedEventSpelling(t *testing.T) {
 					Meta: map[string]any{"event": event, "command": "./hooks/no-rm-rf.sh"},
 				},
 			}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
 			got := adaptertest.ReadFile(t, filepath.Join(dir, "crush.json"))
@@ -181,7 +182,7 @@ func TestEmit_Hook_AcceptsEveryDocumentedEventSpelling(t *testing.T) {
 					t.Errorf("missing %q in %s", want, got)
 				}
 			}
-			emit.FlushCoverageNotes()
+			notes.FlushCoverageNotes()
 			if strings.Contains(buf.String(), "does not support this hook event") {
 				t.Errorf("%q is a documented spelling and must not earn a coverage note, got: %s", event, buf.String())
 			}
@@ -203,7 +204,7 @@ func TestEmit_MCPAndHookMergeInOneWrite(t *testing.T) {
 			Meta: map[string]any{"event": "PreToolUse", "command": "./hooks/no-rm-rf.sh"},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, "crush.json"))
@@ -231,7 +232,7 @@ func TestEmit_Hook_PreservesExistingUserKeys(t *testing.T) {
 			Meta: map[string]any{"event": "PreToolUse", "command": "./hooks/no-rm-rf.sh"},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, "crush.json"))
@@ -244,17 +245,17 @@ func TestEmit_Hook_PreservesExistingUserKeys(t *testing.T) {
 
 func TestEmit_NoHookNoteWhenNoHooks(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Path: "rules/r1.md", Body: "x"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	if got := emit.PendingCoverageNotesCount(); got != 0 {
+	if got := notes.PendingCoverageNotesCount(); got != 0 {
 		t.Errorf("no hook specs must buffer no note, count=%d", got)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if buf.Len() != 0 {
 		t.Errorf("expected no output, got: %s", buf.String())
 	}

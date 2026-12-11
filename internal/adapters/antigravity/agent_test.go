@@ -1,6 +1,7 @@
 package antigravity
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -32,7 +33,7 @@ func TestEmit_AgentsWriteNativeSubagentFiles(t *testing.T) {
 			},
 		},
 	}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -70,7 +71,7 @@ func TestEmit_AgentsDirOverrideKeepsNestedProfileLayout(t *testing.T) {
 	cfg := &config.Config{Outputs: map[string]config.Output{"antigravity": {AgentsDir: "custom/agents"}}}
 	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "auditor", Body: "Audit."}}
 
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "custom/agents/auditor/agent.md")); err != nil {
@@ -86,7 +87,7 @@ func TestEmit_AgentModelOutsideTierEnumIsDropped(t *testing.T) {
 		Kind: spec.KindAgent, Name: "auditor", Body: "auditor body",
 		Meta: map[string]any{"model": "sonnet"},
 	}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/agents/auditor/agent.md")); strings.Contains(got, "model:") {
@@ -101,7 +102,7 @@ func TestEmit_FlashLitePluginAgentTier(t *testing.T) {
 		{Kind: spec.KindAgent, Name: "native", Meta: map[string]any{"x-antigravity": map[string]any{"model": "flash_lite"}}},
 	}
 	cfg := &config.Config{Outputs: map[string]config.Output{"antigravity": {AgentsDir: ".agents/plugins/probe/agents"}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
@@ -114,12 +115,12 @@ func TestEmit_FlashLitePluginAgentTier(t *testing.T) {
 
 func TestEmit_AgentToolsNoteNamesTheCurrentTools(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "auditor", Body: "b", Meta: map[string]any{"description": "d", "tools": []any{"Read"}}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	got := buf.String()
 	for _, want := range []string{"read_file", "edit_file", "write_file", "run_command"} {
 		if !strings.Contains(got, want) {

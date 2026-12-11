@@ -1,6 +1,7 @@
 package ellipsis
 
 import (
+	"io"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -49,15 +50,15 @@ func TestEmit_BrokenReviewerConfigNotesAndWritesNoFile(t *testing.T) {
 	for _, tc := range brokenSettings {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := testutil.TempCwd(t)
-			buf := captureNotes(t)
+			notes, buf := adaptertest.NewNotes()
 			entries := []spec.Entry{review("r", "", "Check.")}
 			if tc.x != nil {
 				entries = append(entries, settings(tc.x))
 			}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 				t.Fatalf("warn mode must not fail: %v", err)
 			}
-			emit.FlushCoverageNotes()
+			notes.FlushCoverageNotes()
 			if paths := testutil.WalkRel(t, dir); len(paths) != 0 {
 				t.Errorf("no runnable file may be written, got %v", paths)
 			}
@@ -73,12 +74,11 @@ func TestEmit_BrokenReviewerConfigFailsUnderOnUnsupportedError(t *testing.T) {
 	for _, tc := range brokenSettings {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := testutil.TempCwd(t)
-			captureNotes(t)
 			entries := []spec.Entry{review("r", "", "Check.")}
 			if tc.x != nil {
 				entries = append(entries, settings(tc.x))
 			}
-			err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{OnUnsupported: "error"}, false)
+			err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{OnUnsupported: "error"}, false)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("want an error naming %q, got %v", tc.want, err)
 			}
@@ -91,12 +91,12 @@ func TestEmit_BrokenReviewerConfigFailsUnderOnUnsupportedError(t *testing.T) {
 
 func TestEmit_BrokenReviewerConfigIsQuietUnderOnUnsupportedSilent(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := captureNotes(t)
+	notes, buf := adaptertest.NewNotes()
 	b := spec.NewBundle([]spec.Entry{review("r", "", "Check.")})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{OnUnsupported: "silent"}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), b, &config.Config{OnUnsupported: "silent"}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if paths := testutil.WalkRel(t, dir); len(paths) != 0 || buf.Len() != 0 {
 		t.Errorf("silent mode: files %v, output %q", paths, buf)
 	}
@@ -104,13 +104,13 @@ func TestEmit_BrokenReviewerConfigIsQuietUnderOnUnsupportedSilent(t *testing.T) 
 
 func TestEmit_ReportsEveryProblemAtOnce(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := captureNotes(t)
+	notes, buf := adaptertest.NewNotes()
 	x := map[string]any{"reviewer": map[string]any{"claude_code": map[string]any{}}, "triggers": 1}
 	b := spec.NewBundle([]spec.Entry{review("r", "", "Check."), settings(x)})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), b, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	for _, want := range []string{"x-ellipsis.reviewer.name", "claude_code.model", "x-ellipsis.triggers"} {
 		if !strings.Contains(buf.String(), want) {
 			t.Errorf("missing %q in:\n%s", want, buf)
@@ -120,17 +120,16 @@ func TestEmit_ReportsEveryProblemAtOnce(t *testing.T) {
 
 func TestEmit_UnsupportedKindsFollowOnUnsupported(t *testing.T) {
 	testutil.TempCwd(t)
-	emit.ResetCapabilityWarnings()
-	t.Cleanup(emit.ResetCapabilityWarnings)
+	notes := emit.NewNotes(io.Discard)
 	rule := spec.Entry{Kind: spec.KindRule, Name: "r1", Path: "rules/r1.md", Body: "rule"}
 	b := spec.NewBundle([]spec.Entry{rule, review("r", "", "Check."), settings(map[string]any{"reviewer": reviewer(nil)})})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{OnUnsupported: "warn"}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), b, &config.Config{OnUnsupported: "warn"}, false); err != nil {
 		t.Fatal(err)
 	}
-	if got := emit.PendingCapabilityWarningsCount(); got != 1 {
+	if got := notes.PendingCapabilityWarningsCount(); got != 1 {
 		t.Errorf("want one capability warning (rule), got %d", got)
 	}
-	err := New().Emit(emit.NewSession(), b, &config.Config{OnUnsupported: "error"}, false)
+	err := New().Emit(emit.NewSession(notes), b, &config.Config{OnUnsupported: "error"}, false)
 	if err == nil || !strings.Contains(err.Error(), "ellipsis") {
 		t.Errorf("on-unsupported: error must fail for a rule, got %v", err)
 	}
@@ -138,16 +137,16 @@ func TestEmit_UnsupportedKindsFollowOnUnsupported(t *testing.T) {
 
 func TestEmit_PortableSettingsFieldsAreNotedAsIgnored(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := captureNotes(t)
+	notes, buf := adaptertest.NewNotes()
 	portable := spec.Entry{Kind: spec.KindSettings, Name: "defaults", Meta: map[string]any{
 		"model":       "claude-opus-5-5",
 		"permissions": map[string]any{"allow": []any{"read(src/**)"}},
 	}}
 	b := spec.NewBundle([]spec.Entry{review("r", "", "Check."), settings(map[string]any{"reviewer": reviewer(nil)}), portable})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), b, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	for _, want := range []string{"model", "permissions"} {
 		if !strings.Contains(buf.String(), want) {
 			t.Errorf("a portable %s must be noted as having no effect:\n%s", want, buf)
@@ -160,14 +159,13 @@ func TestEmit_PortableSettingsFieldsAreNotedAsIgnored(t *testing.T) {
 
 func TestEmit_ProblemsRewriteTheGeneratedFileUnchanged(t *testing.T) {
 	testutil.TempCwd(t)
-	captureNotes(t)
 	good := []spec.Entry{review("r", "", "Check."), settings(map[string]any{"reviewer": reviewer(nil)})}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(good), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(good), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	before := adaptertest.ReadFile(t, reviewFile)
 	bad := []spec.Entry{review("r", "", "Changed."), settings(map[string]any{"reviewer": map[string]any{"name": "project-review", "claude_code": map[string]any{}}})}
-	sess := emit.NewSession()
+	sess := emit.NewSession(emit.NewNotes(io.Discard))
 	sess.StartCapture()
 	if err := New().Emit(sess, spec.NewBundle(bad), &config.Config{}, false); err != nil {
 		t.Fatal(err)
@@ -180,12 +178,11 @@ func TestEmit_ProblemsRewriteTheGeneratedFileUnchanged(t *testing.T) {
 
 func TestEmit_NoReviewerKeyLeavesTheFileToTheSweep(t *testing.T) {
 	testutil.TempCwd(t)
-	captureNotes(t)
 	good := []spec.Entry{review("r", "", "Check."), settings(map[string]any{"reviewer": reviewer(nil)})}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(good), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(good), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	sess := emit.NewSession()
+	sess := emit.NewSession(emit.NewNotes(io.Discard))
 	sess.StartCapture()
 	if err := New().Emit(sess, spec.NewBundle([]spec.Entry{review("r", "", "Check.")}), &config.Config{}, false); err != nil {
 		t.Fatal(err)

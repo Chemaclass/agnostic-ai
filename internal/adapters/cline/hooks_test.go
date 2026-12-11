@@ -2,6 +2,7 @@ package cline
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -35,7 +36,7 @@ func TestEmit_Hook_WritesOneExecutableScriptPerEvent(t *testing.T) {
 			Meta: map[string]any{"event": "TaskStart", "command": "echo start"},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 
@@ -79,7 +80,7 @@ func TestEmit_Hook_EventNameFoldsCase(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "h", Meta: map[string]any{"event": "pretooluse", "command": "echo one"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".clinerules/hooks/PreToolUse")); err != nil {
@@ -97,7 +98,7 @@ func TestEmit_Hook_SameEventSharesOneScript(t *testing.T) {
 		{Kind: spec.KindHook, Name: "first", Meta: map[string]any{"event": "PostToolUse", "command": "echo one"}},
 		{Kind: spec.KindHook, Name: "second", Meta: map[string]any{"event": "PostToolUse", "command": "echo two"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, ".clinerules/hooks/PostToolUse"))
@@ -128,7 +129,7 @@ func TestEmit_Hook_RewritesSiblingToolHookPath(t *testing.T) {
 			"event": "PreToolUse", "command": ".claude/hooks/fmt.sh",
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, ".clinerules/hooks/PreToolUse"))
@@ -151,7 +152,7 @@ func TestEmit_Hook_HooksDirOverride(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "h", Meta: map[string]any{"event": "PostToolUse", "command": "echo hi"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".cline/hooks/PostToolUse")); err != nil {
@@ -167,15 +168,15 @@ func TestEmit_Hook_HooksDirOverride(t *testing.T) {
 // a silent drop.
 func TestEmit_Hook_UnknownEventNotesInsteadOfWriting(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "h", Meta: map[string]any{"event": "SessionStart", "command": "echo hi"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 
 	if _, err := os.Stat(filepath.Join(dir, ".clinerules/hooks")); !os.IsNotExist(err) {
 		t.Errorf("expected no hooks dir for an unreadable event; err=%v", err)
@@ -216,15 +217,15 @@ func TestEmit_Hook_MatcherAndTimeoutNoteAsInert(t *testing.T) {
 // the script at the vendor's own name and report the gap.
 func TestEmit_Hook_PreCompactWritesAndNotesTheInertEvent(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "h", Meta: map[string]any{"event": "PreCompact", "command": "echo hi"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 
 	if _, err := os.Stat(filepath.Join(dir, ".clinerules/hooks/PreCompact")); err != nil {
 		t.Errorf("expected .clinerules/hooks/PreCompact: %v", err)
@@ -244,14 +245,14 @@ func TestEmit_Hook_CLIOnlyEventsNoteTheVSCodeGap(t *testing.T) {
 	for _, event := range []string{"TaskResume", "TaskError", "SessionShutdown"} {
 		t.Run(event, func(t *testing.T) {
 			dir := testutil.TempCwd(t)
-			buf := adaptertest.SwapNoteWarner(t)
+			notes, buf := adaptertest.NewNotes()
 			entries := []spec.Entry{
 				{Kind: spec.KindHook, Name: "h", Meta: map[string]any{"event": event, "command": "echo hi"}},
 			}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 				t.Fatalf("emit: %v", err)
 			}
-			emit.FlushCoverageNotes()
+			notes.FlushCoverageNotes()
 			if _, err := os.Stat(filepath.Join(dir, ".clinerules/hooks", event)); err != nil {
 				t.Errorf("expected .clinerules/hooks/%s: %v", event, err)
 			}
@@ -263,14 +264,14 @@ func TestEmit_Hook_CLIOnlyEventsNoteTheVSCodeGap(t *testing.T) {
 	for _, event := range []string{"TaskStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "TaskComplete", "TaskCancel"} {
 		t.Run(event, func(t *testing.T) {
 			testutil.TempCwd(t)
-			buf := adaptertest.SwapNoteWarner(t)
+			notes, buf := adaptertest.NewNotes()
 			entries := []spec.Entry{
 				{Kind: spec.KindHook, Name: "h", Meta: map[string]any{"event": event, "command": "echo hi"}},
 			}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 				t.Fatalf("emit: %v", err)
 			}
-			emit.FlushCoverageNotes()
+			notes.FlushCoverageNotes()
 			if strings.Contains(buf.String(), cliOnly) {
 				t.Errorf("expected no CLI-only note for %s, got: %q", event, buf.String())
 			}
@@ -282,15 +283,15 @@ func TestEmit_Hook_CLIOnlyEventsNoteTheVSCodeGap(t *testing.T) {
 // written there has no VS Code gap to note.
 func TestEmit_Hook_CLIOnlyFolderSkipsTheVSCodeNote(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 	cfg := &config.Config{Outputs: map[string]config.Output{"cline": {HooksDir: ".cline/hooks"}}}
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "h", Meta: map[string]any{"event": "TaskResume", "command": "echo hi"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if strings.Contains(buf.String(), "the Cline VS Code extension") {
 		t.Errorf("expected no VS Code note for a CLI-only folder, got: %q", buf.String())
 	}
@@ -301,7 +302,7 @@ func TestEmit_Hook_NoHooksNoDirectory(t *testing.T) {
 	dir := testutil.TempCwd(t)
 
 	entries := []spec.Entry{{Kind: spec.KindRule, Name: "r1", Body: "rule"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".clinerules/hooks")); !os.IsNotExist(err) {
@@ -314,16 +315,16 @@ func TestEmit_Hook_NoHooksNoDirectory(t *testing.T) {
 // (`.clinerules/workflows`) alone. Emit there on request, and say so.
 func TestEmit_Workflows_CLIOnlyPathNotesTheSurfaceGap(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	cfg := &config.Config{
 		Outputs: map[string]config.Output{"cline": {WorkflowsDir: ".cline/workflows"}},
 	}
 	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "ship-it", Body: "Run the release."}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 
 	if !strings.Contains(buf.String(), "Cline VS Code extension") {
 		t.Errorf("expected a VS Code surface note, got: %q", buf.String())
@@ -333,16 +334,16 @@ func TestEmit_Workflows_CLIOnlyPathNotesTheSurfaceGap(t *testing.T) {
 // The recommended path reaches both hosts, so it must stay quiet.
 func TestEmit_Workflows_RecommendedPathIsQuiet(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	cfg := &config.Config{
 		Outputs: map[string]config.Output{"cline": {WorkflowsDir: recommendedWorkflowsDir}},
 	}
 	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "ship-it", Body: "Run the release."}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 
 	if strings.Contains(buf.String(), "Cline VS Code extension") {
 		t.Errorf("expected no surface note at %s, got: %q", recommendedWorkflowsDir, buf.String())
@@ -371,7 +372,7 @@ func TestEmit_Hook_SweepsLegacyEventScriptsWithoutALedger(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "h", Meta: map[string]any{"event": "PreToolUse", "command": "echo hi"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".cline/hooks/PreToolUse.sh")); !os.IsNotExist(err) {

@@ -1,6 +1,7 @@
 package ellipsis
 
 import (
+	"io"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -66,7 +67,7 @@ func TestEmit_Conformance(t *testing.T) {
 // Ellipsis reads YAML, so the header must be a comment on line 1.
 func TestEmit_HeaderIsTheFirstLine(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle(), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	paths := testutil.WalkRel(t, dir)

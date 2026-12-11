@@ -1,6 +1,7 @@
 package ellipsis
 
 import (
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -53,7 +54,7 @@ func readEnvFile(t *testing.T) string {
 
 func TestEnvironment_AcceptanceScenarioWritesSetupAndMCP(t *testing.T) {
 	testutil.TempCwd(t)
-	err := emitBundle(t, &config.Config{},
+	err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{},
 		review("general", "", "Check the changed code."),
 		settings(map[string]any{
 			"environment": selected(map[string]any{
@@ -97,7 +98,7 @@ mcp:
 
 func TestEnvironment_ReviewReferencesTheSelectedEnvironment(t *testing.T) {
 	testutil.TempCwd(t)
-	if err := emitBundle(t, &config.Config{}, review("r", "", "Check."),
+	if err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{}, review("r", "", "Check."),
 		settings(map[string]any{"environment": selected(nil), "reviewer": reviewer(nil)})); err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +116,7 @@ func TestEnvironment_ReviewReferencesTheSelectedEnvironment(t *testing.T) {
 func TestEnvironment_ReviewerNamingTheSameEnvironmentIsFine(t *testing.T) {
 	testutil.TempCwd(t)
 	r := reviewer(map[string]any{"environment": "api-environment"})
-	if err := emitBundle(t, &config.Config{}, review("r", "", "Check."),
+	if err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{}, review("r", "", "Check."),
 		settings(map[string]any{"environment": selected(nil), "reviewer": r})); err != nil {
 		t.Fatal(err)
 	}
@@ -126,13 +127,13 @@ func TestEnvironment_ReviewerNamingTheSameEnvironmentIsFine(t *testing.T) {
 
 func TestEnvironment_ReviewerNamingAnotherEnvironmentIsAConflict(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := captureNotes(t)
+	notes, buf := adaptertest.NewNotes()
 	r := reviewer(map[string]any{"environment": "other-environment"})
-	if err := emitBundle(t, &config.Config{}, review("r", "", "Check."),
+	if err := emitBundle(t, notes, &config.Config{}, review("r", "", "Check."),
 		settings(map[string]any{"environment": selected(nil), "reviewer": r})); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if _, err := os.Stat(filepath.Join(dir, reviewFile)); !os.IsNotExist(err) {
 		t.Errorf("a review that contradicts the selection must not be written (%v)", err)
 	}
@@ -151,7 +152,7 @@ func TestEnvironment_ReviewerWithANullEnvironmentStaysInTheBasicSandbox(t *testi
 		t.Run(name, func(t *testing.T) {
 			testutil.TempCwd(t)
 			set["reviewer"] = reviewer(map[string]any{"environment": nil})
-			if err := emitBundle(t, &config.Config{}, review("r", "", "Check."), settings(set)); err != nil {
+			if err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{}, review("r", "", "Check."), settings(set)); err != nil {
 				t.Fatal(err)
 			}
 			if got := adaptertest.ReadFile(t, reviewFile); strings.Contains(got, "environment") {
@@ -164,7 +165,7 @@ func TestEnvironment_ReviewerWithANullEnvironmentStaysInTheBasicSandbox(t *testi
 func TestEnvironment_ReviewerKeepsAHandManagedEnvironmentWithoutSelection(t *testing.T) {
 	testutil.TempCwd(t)
 	r := reviewer(map[string]any{"environment": "managed-by-hand"})
-	if err := emitBundle(t, &config.Config{}, review("r", "", "Check."), settings(map[string]any{"reviewer": r})); err != nil {
+	if err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{}, review("r", "", "Check."), settings(map[string]any{"reviewer": r})); err != nil {
 		t.Fatal(err)
 	}
 	if got := adaptertest.ReadFile(t, reviewFile); !strings.Contains(got, "environment: managed-by-hand") {
@@ -177,7 +178,7 @@ func TestEnvironment_ReviewerKeepsAHandManagedEnvironmentWithoutSelection(t *tes
 
 func TestEnvironment_SetupRunsInTheRepositoryCheckoutAtTheRightStage(t *testing.T) {
 	testutil.TempCwd(t)
-	err := emitBundle(t, &config.Config{}, environmentSettings(nil),
+	err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{}, environmentSettings(nil),
 		environmentSpec(map[string]any{
 			"install": []any{"sudo apt-get update", "sudo apt-get install -y jq"},
 			"setup":   "bash scripts/setup.bash",
@@ -208,7 +209,7 @@ func TestEnvironment_NativeLifecycleOptionsAreWrittenAsGiven(t *testing.T) {
 		"after_checkout": nil,
 	}
 	delete(hooks, "after_checkout")
-	err := emitBundle(t, &config.Config{}, environmentSettings(map[string]any{"hooks": hooks}),
+	err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{}, environmentSettings(map[string]any{"hooks": hooks}),
 		environmentSpec(map[string]any{"install": "npm ci"}))
 	if err != nil {
 		t.Fatal(err)
@@ -238,7 +239,7 @@ func TestEnvironment_NativeScriptsReplaceThePortableFieldTheyCover(t *testing.T)
 		"build_base":     map[string]any{"run": "sudo apt-get install -y jq\ncd /sandbox/api-repo\nnpm ci\n"},
 		"after_checkout": "cd /sandbox/api-repo\nnpm run build\n",
 	}
-	if err := emitBundle(t, &config.Config{}, environmentSettings(map[string]any{"hooks": hooks})); err != nil {
+	if err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{}, environmentSettings(map[string]any{"hooks": hooks})); err != nil {
 		t.Fatal(err)
 	}
 	want := `hooks:
@@ -268,7 +269,7 @@ func TestEnvironment_RepositoryOwnerRefVariablesAndMetadata(t *testing.T) {
 		},
 		"mcp_servers": []any{"slack"},
 	}
-	if err := emitBundle(t, &config.Config{}, environmentSettings(extra), httpServer("internal-tools")); err != nil {
+	if err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{}, environmentSettings(extra), httpServer("internal-tools")); err != nil {
 		t.Fatal(err)
 	}
 	want := header.Line(header.FormatYAML) + `ellipsis:
@@ -305,7 +306,7 @@ func TestEnvironment_StdioServerRunsInTheSandboxWithSecretReferences(t *testing.
 		"args":    []any{"/sandbox/api-repo/scripts/mcp-server.js", "--verbose"},
 		"env":     map[string]any{"API_TOKEN": "${REPO_TOOLS_TOKEN}", "LOG_LEVEL": "debug"},
 	})
-	if err := emitBundle(t, &config.Config{}, environmentSettings(nil), server); err != nil {
+	if err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{}, environmentSettings(nil), server); err != nil {
 		t.Fatal(err)
 	}
 	want := `mcp:
@@ -325,7 +326,7 @@ func TestEnvironment_StdioServerRunsInTheSandboxWithSecretReferences(t *testing.
 
 func TestEnvironment_ServersAreSortedAndIntegrationsStayFirst(t *testing.T) {
 	testutil.TempCwd(t)
-	if err := emitBundle(t, &config.Config{},
+	if err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{},
 		environmentSettings(map[string]any{"mcp": []any{"linear", "slack"}}),
 		httpServer("zeta"), httpServer("alpha")); err != nil {
 		t.Fatal(err)
@@ -344,8 +345,7 @@ func TestEnvironment_ServersAreSortedAndIntegrationsStayFirst(t *testing.T) {
 
 func TestEnvironment_NoSelectionWritesNoFile(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	captureNotes(t)
-	if err := emitBundle(t, &config.Config{}, environmentSpec(map[string]any{"install": "npm ci"}), httpServer("internal-tools")); err != nil {
+	if err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{}, environmentSpec(map[string]any{"install": "npm ci"}), httpServer("internal-tools")); err != nil {
 		t.Fatal(err)
 	}
 	if paths := testutil.WalkRel(t, dir); len(paths) != 0 {
@@ -354,23 +354,23 @@ func TestEnvironment_NoSelectionWritesNoFile(t *testing.T) {
 }
 
 func TestEnvironment_NoSelectionNamesTheMissingKeyOnlyWhenSpecsReachTheTarget(t *testing.T) {
-	buf := captureNotes(t)
+	notes, buf := adaptertest.NewNotes()
 	testutil.TempCwd(t)
-	if err := emitBundle(t, &config.Config{}, environmentSpec(map[string]any{"install": "npm ci"})); err != nil {
+	if err := emitBundle(t, notes, &config.Config{}, environmentSpec(map[string]any{"install": "npm ci"})); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	for _, want := range []string{"ellipsis", "no environment file written", "x-ellipsis.environment"} {
 		if !strings.Contains(buf.String(), want) {
 			t.Errorf("note should contain %q:\n%s", want, buf)
 		}
 	}
 
-	quiet := captureNotes(t)
-	if err := emitBundle(t, &config.Config{}, review("r", "", "Check."), settings(map[string]any{"reviewer": reviewer(nil)})); err != nil {
+	quietNotes, quiet := adaptertest.NewNotes()
+	if err := emitBundle(t, quietNotes, &config.Config{}, review("r", "", "Check."), settings(map[string]any{"reviewer": reviewer(nil)})); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	quietNotes.FlushCoverageNotes()
 	if strings.Contains(quiet.String(), "environment") {
 		t.Errorf("a review-only project must hear nothing about environments:\n%s", quiet)
 	}
@@ -378,16 +378,15 @@ func TestEnvironment_NoSelectionNamesTheMissingKeyOnlyWhenSpecsReachTheTarget(t 
 
 func TestEnvironment_NoSelectionFollowsOnUnsupported(t *testing.T) {
 	testutil.TempCwd(t)
-	captureNotes(t)
-	err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{httpServer("internal-tools")}), &config.Config{OnUnsupported: "error"}, false)
+	err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{httpServer("internal-tools")}), &config.Config{OnUnsupported: "error"}, false)
 	if err == nil || !strings.Contains(err.Error(), "x-ellipsis.environment") {
 		t.Fatalf("want an error naming x-ellipsis.environment, got %v", err)
 	}
-	silent := captureNotes(t)
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{httpServer("internal-tools")}), &config.Config{OnUnsupported: "silent"}, false); err != nil {
+	silentNotes, silent := adaptertest.NewNotes()
+	if err := New().Emit(emit.NewSession(silentNotes), spec.NewBundle([]spec.Entry{httpServer("internal-tools")}), &config.Config{OnUnsupported: "silent"}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	silentNotes.FlushCoverageNotes()
 	if silent.Len() != 0 {
 		t.Errorf("silent mode must print nothing, got %q", silent)
 	}
@@ -443,12 +442,12 @@ func TestEnvironment_BrokenSelectionNotesAndWritesNoFile(t *testing.T) {
 	for _, tc := range brokenEnvironments {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := testutil.TempCwd(t)
-			buf := captureNotes(t)
+			notes, buf := adaptertest.NewNotes()
 			entries := append([]spec.Entry{settings(map[string]any{"environment": tc.env})}, tc.specs...)
-			if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 				t.Fatalf("warn mode must not fail: %v", err)
 			}
-			emit.FlushCoverageNotes()
+			notes.FlushCoverageNotes()
 			if paths := testutil.WalkRel(t, dir); len(paths) != 0 {
 				t.Errorf("no runnable file may be written, got %v", paths)
 			}
@@ -463,9 +462,8 @@ func TestEnvironment_BrokenSelectionFailsUnderOnUnsupportedError(t *testing.T) {
 	for _, tc := range brokenEnvironments {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := testutil.TempCwd(t)
-			captureNotes(t)
 			entries := append([]spec.Entry{settings(map[string]any{"environment": tc.env})}, tc.specs...)
-			err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{OnUnsupported: "error"}, false)
+			err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{OnUnsupported: "error"}, false)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("want an error naming %q, got %v", tc.want, err)
 			}
@@ -478,10 +476,9 @@ func TestEnvironment_BrokenSelectionFailsUnderOnUnsupportedError(t *testing.T) {
 
 func TestEnvironment_BrokenSelectionLeavesTheReviewUnlinked(t *testing.T) {
 	testutil.TempCwd(t)
-	captureNotes(t)
 	bad := selected(map[string]any{"repository": nil})
 	delete(bad, "repository")
-	if err := emitBundle(t, &config.Config{}, review("r", "", "Check."),
+	if err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{}, review("r", "", "Check."),
 		settings(map[string]any{"environment": bad, "reviewer": reviewer(nil)})); err != nil {
 		t.Fatal(err)
 	}
@@ -492,12 +489,12 @@ func TestEnvironment_BrokenSelectionLeavesTheReviewUnlinked(t *testing.T) {
 
 func TestEnvironment_ReportsEveryProblemAtOnce(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := captureNotes(t)
+	notes, buf := adaptertest.NewNotes()
 	bad := map[string]any{"name": "bad name", "triggers": 1}
-	if err := emitBundle(t, &config.Config{}, settings(map[string]any{"environment": bad})); err != nil {
+	if err := emitBundle(t, notes, &config.Config{}, settings(map[string]any{"environment": bad})); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	for _, want := range []string{"x-ellipsis.environment.name", "x-ellipsis.environment.repository", "x-ellipsis.environment.triggers"} {
 		if !strings.Contains(buf.String(), want) {
 			t.Errorf("missing %q in:\n%s", want, buf)
@@ -507,7 +504,7 @@ func TestEnvironment_ReportsEveryProblemAtOnce(t *testing.T) {
 
 func TestEnvironment_UnsupportedEnvironmentFieldsAreNoted(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := captureNotes(t)
+	notes, buf := adaptertest.NewNotes()
 	env := environmentSpec(map[string]any{
 		"install":       "npm ci",
 		"setup-windows": "npm ci",
@@ -515,10 +512,10 @@ func TestEnvironment_UnsupportedEnvironmentFieldsAreNoted(t *testing.T) {
 		"dev-commands":  []any{map[string]any{"name": "web", "command": "npm run dev"}},
 		"terminals":     []any{map[string]any{"name": "dev", "command": "npm run dev"}},
 	})
-	if err := emitBundle(t, &config.Config{}, environmentSettings(nil), env); err != nil {
+	if err := emitBundle(t, notes, &config.Config{}, environmentSettings(nil), env); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	for _, field := range []string{"setup-windows", "cleanup", "dev-commands", "terminals"} {
 		if !strings.Contains(buf.String(), field) {
 			t.Errorf("a note must say %s has no effect:\n%s", field, buf)
@@ -537,7 +534,7 @@ func TestEnvironment_LastEnvironmentSpecWinsPerField(t *testing.T) {
 	first := environmentSpec(map[string]any{"install": "npm ci", "setup": "make a"})
 	second := environmentSpec(map[string]any{"setup": "make b"})
 	second.Name = "later"
-	if err := emitBundle(t, &config.Config{}, environmentSettings(nil), first, second); err != nil {
+	if err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{}, environmentSettings(nil), first, second); err != nil {
 		t.Fatal(err)
 	}
 	got := readEnvFile(t)
@@ -552,7 +549,7 @@ func TestEnvironment_XEllipsisOverridesAnEnvironmentField(t *testing.T) {
 		"install":    "go mod download",
 		"x-ellipsis": map[string]any{"install": "go mod download && go build ./..."},
 	})
-	if err := emitBundle(t, &config.Config{}, environmentSettings(nil), env); err != nil {
+	if err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{}, environmentSettings(nil), env); err != nil {
 		t.Fatal(err)
 	}
 	if got := readEnvFile(t); !strings.Contains(got, "go mod download && go build ./...") {
@@ -562,7 +559,7 @@ func TestEnvironment_XEllipsisOverridesAnEnvironmentField(t *testing.T) {
 
 func TestEnvironment_SelectionAloneWritesACheckoutOnlyEnvironment(t *testing.T) {
 	testutil.TempCwd(t)
-	if err := emitBundle(t, &config.Config{}, environmentSettings(nil)); err != nil {
+	if err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{}, environmentSettings(nil)); err != nil {
 		t.Fatal(err)
 	}
 	want := header.Line(header.FormatYAML) + "ellipsis:\n  kind: environment\n  name: api-environment\nrepositories:\n  - name: api-repo\n"
@@ -574,7 +571,7 @@ func TestEnvironment_SelectionAloneWritesACheckoutOnlyEnvironment(t *testing.T) 
 func TestEnvironment_OutputOverrideMovesTheFile(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	cfg := &config.Config{Outputs: map[string]config.Output{"ellipsis": {EnvironmentFile: ".ellipsis/environments/alt.yaml"}}}
-	if err := emitBundle(t, cfg, environmentSettings(nil), environmentSpec(map[string]any{"install": "npm ci"})); err != nil {
+	if err := emitBundle(t, emit.NewNotes(io.Discard), cfg, environmentSettings(nil), environmentSpec(map[string]any{"install": "npm ci"})); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(adaptertest.ReadFile(t, ".ellipsis/environments/alt.yaml"), "npm ci") {
@@ -589,9 +586,8 @@ func TestEnvironment_OutputOverrideOutsideEllipsisIsRefused(t *testing.T) {
 	for _, path := range []string{"ci/environment.yaml", "../.ellipsis/x.yaml", "/abs/.ellipsis/x.yaml", ".ellipsis/environments/x.json", ".ellipsis/../ci/x.yaml"} {
 		t.Run(path, func(t *testing.T) {
 			dir := testutil.TempCwd(t)
-			captureNotes(t)
 			cfg := &config.Config{OnUnsupported: "error", Outputs: map[string]config.Output{"ellipsis": {EnvironmentFile: path}}}
-			err := emitBundle(t, cfg, environmentSettings(nil))
+			err := emitBundle(t, emit.NewNotes(io.Discard), cfg, environmentSettings(nil))
 			if err == nil || !strings.Contains(err.Error(), "outputs.ellipsis.environment-file") {
 				t.Fatalf("want an error naming outputs.ellipsis.environment-file, got %v", err)
 			}
@@ -610,7 +606,7 @@ func TestEnvironment_TargetFiltersKeepSpecsOutOfTheFile(t *testing.T) {
 	server := httpServer("cursor-docs")
 	server.Meta["targets"] = []any{"cursor"}
 	b := spec.NewBundle([]spec.Entry{only, shared, server, environmentSettings(nil), httpServer("tools")}).For("ellipsis")
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readEnvFile(t)
@@ -622,7 +618,7 @@ func TestEnvironment_TargetFiltersKeepSpecsOutOfTheFile(t *testing.T) {
 func TestEnvironment_DryRunWritesNothing(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	b := spec.NewBundle([]spec.Entry{environmentSettings(nil), environmentSpec(map[string]any{"install": "npm ci"}), httpServer("tools")})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, true); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, true); err != nil {
 		t.Fatal(err)
 	}
 	if paths := testutil.WalkRel(t, dir); len(paths) != 0 {
@@ -632,7 +628,7 @@ func TestEnvironment_DryRunWritesNothing(t *testing.T) {
 
 func TestEnvironment_FileCarriesTheProvenanceHeader(t *testing.T) {
 	testutil.TempCwd(t)
-	if err := emitBundle(t, &config.Config{}, environmentSettings(nil)); err != nil {
+	if err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{}, environmentSettings(nil)); err != nil {
 		t.Fatal(err)
 	}
 	if got := readEnvFile(t); !header.Has(got) || !strings.HasPrefix(got, "# ") {
@@ -647,7 +643,7 @@ func TestEnvironment_SecretReferencesStayReferences(t *testing.T) {
 		"command": "repo-tools",
 		"env":     map[string]any{"API_TOKEN": "${REPO_TOOLS_TOKEN}"},
 	})
-	if err := emitBundle(t, &config.Config{}, environmentSettings(extra), httpServer("internal-tools"), server); err != nil {
+	if err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{}, environmentSettings(extra), httpServer("internal-tools"), server); err != nil {
 		t.Fatal(err)
 	}
 	got := readEnvFile(t)
@@ -700,12 +696,12 @@ func TestEnvironment_IncompatibleServersAreLeftOutWithANote(t *testing.T) {
 	for _, tc := range omittedServers {
 		t.Run(tc.name, func(t *testing.T) {
 			testutil.TempCwd(t)
-			buf := captureNotes(t)
+			notes, buf := adaptertest.NewNotes()
 			name := omittedServerName(tc.name)
-			if err := emitBundle(t, &config.Config{}, environmentSettings(nil), httpServer("tools"), mcpSpec(name, tc.meta)); err != nil {
+			if err := emitBundle(t, notes, &config.Config{}, environmentSettings(nil), httpServer("tools"), mcpSpec(name, tc.meta)); err != nil {
 				t.Fatalf("warn mode must not fail: %v", err)
 			}
-			emit.FlushCoverageNotes()
+			notes.FlushCoverageNotes()
 			got := readEnvFile(t)
 			if strings.Contains(got, "name: "+name+"\n") {
 				t.Errorf("%s must be left out, got:\n%s", name, got)
@@ -724,9 +720,8 @@ func TestEnvironment_IncompatibleServersFailUnderOnUnsupportedError(t *testing.T
 	for _, tc := range omittedServers {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := testutil.TempCwd(t)
-			captureNotes(t)
 			name := omittedServerName(tc.name)
-			err := emitBundle(t, &config.Config{OnUnsupported: "error"}, environmentSettings(nil), mcpSpec(name, tc.meta))
+			err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{OnUnsupported: "error"}, environmentSettings(nil), mcpSpec(name, tc.meta))
 			if err == nil || !strings.Contains(err.Error(), name) || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("want an error naming %q and %q, got %v", name, tc.want, err)
 			}
@@ -739,11 +734,11 @@ func TestEnvironment_IncompatibleServersFailUnderOnUnsupportedError(t *testing.T
 
 func TestEnvironment_IncompatibleServersAreQuietUnderSilent(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := captureNotes(t)
-	if err := emitBundle(t, &config.Config{OnUnsupported: "silent"}, environmentSettings(nil), mcpSpec("broken", map[string]any{"type": "sse", "url": "https://x.example/sse"})); err != nil {
+	notes, buf := adaptertest.NewNotes()
+	if err := emitBundle(t, notes, &config.Config{OnUnsupported: "silent"}, environmentSettings(nil), mcpSpec("broken", map[string]any{"type": "sse", "url": "https://x.example/sse"})); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if buf.Len() != 0 {
 		t.Errorf("silent mode must print nothing, got %q", buf)
 	}
@@ -760,7 +755,7 @@ func TestEnvironment_SandboxPathsAndPathNamesAreAccepted(t *testing.T) {
 		mcpSpec("py", map[string]any{"command": "/sandbox/api-repo/.venv/bin/python", "args": []any{"-m", "server"}}),
 		mcpSpec("bin", map[string]any{"command": "/usr/local/bin/server"}),
 	}
-	if err := emitBundle(t, &config.Config{OnUnsupported: "error"}, append([]spec.Entry{environmentSettings(nil)}, servers...)...); err != nil {
+	if err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{OnUnsupported: "error"}, append([]spec.Entry{environmentSettings(nil)}, servers...)...); err != nil {
 		t.Fatal(err)
 	}
 	got := readEnvFile(t)
@@ -773,16 +768,16 @@ func TestEnvironment_SandboxPathsAndPathNamesAreAccepted(t *testing.T) {
 
 func TestEnvironment_ServerFieldsWithoutAnEllipsisKeyAreNoted(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := captureNotes(t)
+	notes, buf := adaptertest.NewNotes()
 	server := mcpSpec("tools", map[string]any{
 		"type": "http", "url": "https://x.example/mcp",
 		"description": "Docs search", "timeout": 5000,
 		"roots": []any{map[string]any{"uri": "file:///repo", "name": "repo"}},
 	})
-	if err := emitBundle(t, &config.Config{}, environmentSettings(nil), server); err != nil {
+	if err := emitBundle(t, notes, &config.Config{}, environmentSettings(nil), server); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	for _, field := range []string{"description", "timeout", "roots"} {
 		if !strings.Contains(buf.String(), field) {
 			t.Errorf("a note must say %s has no effect:\n%s", field, buf)
@@ -806,7 +801,7 @@ func TestEnvironment_XEllipsisOverridesAServerForTheSandbox(t *testing.T) {
 		"args":       []any{"scripts/mcp-server.js"},
 		"x-ellipsis": map[string]any{"args": []any{"/sandbox/api-repo/scripts/mcp-server.js"}},
 	})
-	if err := emitBundle(t, &config.Config{OnUnsupported: "error"}, environmentSettings(nil), server); err != nil {
+	if err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{OnUnsupported: "error"}, environmentSettings(nil), server); err != nil {
 		t.Fatal(err)
 	}
 	if got := readEnvFile(t); !strings.Contains(got, "- /sandbox/api-repo/scripts/mcp-server.js\n") {
@@ -816,7 +811,7 @@ func TestEnvironment_XEllipsisOverridesAServerForTheSandbox(t *testing.T) {
 
 func TestEnvironment_MCPServersAreWrittenWithoutAnEnvironmentSpec(t *testing.T) {
 	testutil.TempCwd(t)
-	if err := emitBundle(t, &config.Config{}, environmentSettings(nil), httpServer("tools")); err != nil {
+	if err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{}, environmentSettings(nil), httpServer("tools")); err != nil {
 		t.Fatal(err)
 	}
 	got := readEnvFile(t)
@@ -827,7 +822,7 @@ func TestEnvironment_MCPServersAreWrittenWithoutAnEnvironmentSpec(t *testing.T) 
 
 func TestEnvironment_ProjectMCPFileIsNotUsed(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	if err := emitBundle(t, &config.Config{}, environmentSettings(nil), httpServer("tools")); err != nil {
+	if err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{}, environmentSettings(nil), httpServer("tools")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".mcp.json")); !os.IsNotExist(err) {
@@ -837,12 +832,12 @@ func TestEnvironment_ProjectMCPFileIsNotUsed(t *testing.T) {
 
 func TestEnvironment_DisabledServerIsLeftOutBecauseEllipsisHasNoSwitch(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := captureNotes(t)
+	notes, buf := adaptertest.NewNotes()
 	off := mcpSpec("off", map[string]any{"type": "http", "url": "https://x.example/mcp", "disabled": true})
-	if err := emitBundle(t, &config.Config{OnUnsupported: "error"}, environmentSettings(nil), httpServer("tools"), off); err != nil {
+	if err := emitBundle(t, notes, &config.Config{OnUnsupported: "error"}, environmentSettings(nil), httpServer("tools"), off); err != nil {
 		t.Fatalf("a disabled server is unavailable either way, so error mode must not fail: %v", err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	got := readEnvFile(t)
 	if strings.Contains(got, "name: off\n") || !strings.Contains(got, "name: tools\n") {
 		t.Errorf("only the enabled server may be written:\n%s", got)
@@ -854,9 +849,8 @@ func TestEnvironment_DisabledServerIsLeftOutBecauseEllipsisHasNoSwitch(t *testin
 
 func TestEnvironment_BrokenSelectionKeepsTheDeployedFileAndTheReviewLink(t *testing.T) {
 	testutil.TempCwd(t)
-	captureNotes(t)
 	good := settings(map[string]any{"environment": selected(nil), "reviewer": reviewer(nil)})
-	if err := emitBundle(t, &config.Config{}, review("r", "", "Check."), good, environmentSpec(map[string]any{"install": "npm ci"})); err != nil {
+	if err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{}, review("r", "", "Check."), good, environmentSpec(map[string]any{"install": "npm ci"})); err != nil {
 		t.Fatal(err)
 	}
 	deployed := readEnvFile(t)
@@ -864,7 +858,7 @@ func TestEnvironment_BrokenSelectionKeepsTheDeployedFileAndTheReviewLink(t *test
 	bad := selected(nil)
 	delete(bad, "repository")
 	broken := settings(map[string]any{"environment": bad, "reviewer": reviewer(nil)})
-	if err := emitBundle(t, &config.Config{}, review("r", "", "Check."), broken, environmentSpec(map[string]any{"install": "npm ci"})); err != nil {
+	if err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{}, review("r", "", "Check."), broken, environmentSpec(map[string]any{"install": "npm ci"})); err != nil {
 		t.Fatal(err)
 	}
 	if got := readEnvFile(t); got != deployed {
@@ -883,12 +877,12 @@ func TestEnvironment_LiteralInAnXEllipsisOverrideIsRefused(t *testing.T) {
 	} {
 		t.Run(field, func(t *testing.T) {
 			dir := testutil.TempCwd(t)
-			buf := captureNotes(t)
+			notes, buf := adaptertest.NewNotes()
 			server := mcpSpec("tools", map[string]any{"command": "tools", "x-ellipsis": override})
-			if err := emitBundle(t, &config.Config{}, environmentSettings(nil), httpServer("other"), server); err != nil {
+			if err := emitBundle(t, notes, &config.Config{}, environmentSettings(nil), httpServer("other"), server); err != nil {
 				t.Fatal(err)
 			}
-			emit.FlushCoverageNotes()
+			notes.FlushCoverageNotes()
 			got := readEnvFile(t)
 			if strings.Contains(got, secret) || strings.Contains(got, "name: tools\n") {
 				t.Errorf("a literal under x-ellipsis must keep the server out of the committed file:\n%s", got)
@@ -897,7 +891,7 @@ func TestEnvironment_LiteralInAnXEllipsisOverrideIsRefused(t *testing.T) {
 				t.Errorf("the note should name the server and the override, never the value:\n%s", buf)
 			}
 
-			err := emitBundle(t, &config.Config{OnUnsupported: "error"}, environmentSettings(nil), server)
+			err := emitBundle(t, notes, &config.Config{OnUnsupported: "error"}, environmentSettings(nil), server)
 			if err == nil || strings.Contains(err.Error(), secret) {
 				t.Errorf("error mode must refuse without printing the value, got %v", err)
 			}
@@ -912,7 +906,7 @@ func TestEnvironment_ReferencesInAnXEllipsisOverrideAreKept(t *testing.T) {
 		"command":    "tools",
 		"x-ellipsis": map[string]any{"env": map[string]any{"API_TOKEN": "${SANDBOX_TOKEN}"}},
 	})
-	if err := emitBundle(t, &config.Config{OnUnsupported: "error"}, environmentSettings(nil), server); err != nil {
+	if err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{OnUnsupported: "error"}, environmentSettings(nil), server); err != nil {
 		t.Fatal(err)
 	}
 	if got := readEnvFile(t); !strings.Contains(got, "API_TOKEN: ${SANDBOX_TOKEN}") {
@@ -922,8 +916,7 @@ func TestEnvironment_ReferencesInAnXEllipsisOverrideAreKept(t *testing.T) {
 
 func TestEnvironment_LocalHomePathsAreRefused(t *testing.T) {
 	testutil.TempCwd(t)
-	captureNotes(t)
-	err := emitBundle(t, &config.Config{OnUnsupported: "error"}, environmentSettings(nil),
+	err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{OnUnsupported: "error"}, environmentSettings(nil),
 		mcpSpec("tools", map[string]any{"command": "node", "args": []any{"/home/chema/tools/server.js"}}))
 	if err == nil || !strings.Contains(err.Error(), "/sandbox/api-repo/") {
 		t.Errorf("a home directory path must be refused with the sandbox form, got %v", err)
@@ -932,14 +925,13 @@ func TestEnvironment_LocalHomePathsAreRefused(t *testing.T) {
 
 func TestEnvironment_BrokenRenameKeepsTheDeployedName(t *testing.T) {
 	testutil.TempCwd(t)
-	captureNotes(t)
 	cfg := &config.Config{Outputs: map[string]config.Output{"ellipsis": {EnvironmentFile: ".ellipsis/environments/ci.yaml"}}}
 	good := settings(map[string]any{"environment": selected(nil), "reviewer": reviewer(nil)})
-	if err := emitBundle(t, cfg, review("r", "", "Check."), good); err != nil {
+	if err := emitBundle(t, emit.NewNotes(io.Discard), cfg, review("r", "", "Check."), good); err != nil {
 		t.Fatal(err)
 	}
 	bad := settings(map[string]any{"environment": map[string]any{"name": "renamed"}, "reviewer": reviewer(nil)})
-	if err := emitBundle(t, cfg, review("r", "", "Check."), bad); err != nil {
+	if err := emitBundle(t, emit.NewNotes(io.Discard), cfg, review("r", "", "Check."), bad); err != nil {
 		t.Fatal(err)
 	}
 	if got := adaptertest.ReadFile(t, reviewFile); !strings.Contains(got, "environment: api-environment") {
@@ -949,13 +941,12 @@ func TestEnvironment_BrokenRenameKeepsTheDeployedName(t *testing.T) {
 
 func TestEnvironment_BrokenSelectionWithSeveralDeployedFilesStopsSync(t *testing.T) {
 	testutil.TempCwd(t)
-	captureNotes(t)
 	for _, name := range []string{"first", "second"} {
-		if err := emitBundle(t, &config.Config{}, environmentSettings(map[string]any{"name": name})); err != nil {
+		if err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{}, environmentSettings(map[string]any{"name": name})); err != nil {
 			t.Fatal(err)
 		}
 	}
-	err := emitBundle(t, &config.Config{}, settings(map[string]any{"environment": map[string]any{}}), review("r", "", "Check."))
+	err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{}, settings(map[string]any{"environment": map[string]any{}}), review("r", "", "Check."))
 	if err == nil || !strings.Contains(err.Error(), "2 deployed environment files") {
 		t.Errorf("ambiguous deployment must stop sync, got %v", err)
 	}

@@ -1,6 +1,7 @@
 package amp
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,19 +21,18 @@ import (
 // never reads. See #553.
 func TestEmit_CommandKind_WritesNoFile_WarnsUnsupported(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCapabilityWarnings()
-	t.Cleanup(emit.ResetCapabilityWarnings)
+	notes := emit.NewNotes(io.Discard)
 
 	b := spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindCommand, Name: "deploy", Path: "commands/deploy.md", Meta: map[string]any{"description": "Ship it"}, Body: "Run the deploy steps."},
 	})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), b, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".agents", "commands", "deploy.md")); !os.IsNotExist(err) {
 		t.Errorf("command spec should not write a file amp never reads, err=%v", err)
 	}
-	if got := emit.PendingCapabilityWarningsCount(); got != 1 {
+	if got := notes.PendingCapabilityWarningsCount(); got != 1 {
 		t.Errorf("expected 1 capability warning for unsupported command kind, got %d", got)
 	}
 }
@@ -46,7 +46,7 @@ func TestEmit_NoRootAGENTSMd_ByDefault(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Path: "rules/r1.md", Body: "rule body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "AGENTS.md")); !os.IsNotExist(err) {
@@ -66,7 +66,7 @@ func TestEmit_LegacyRulesFile_WritesConcatenated(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Path: "rules/r1.md", Body: "rule body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, "AGENTS.md"))
@@ -90,7 +90,7 @@ func TestEmit_Agent_WritesNoCommandFile(t *testing.T) {
 			Body: "Open the PR. Read it. Comment.",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".agents/commands/pr-reviewer.md")); !os.IsNotExist(err) {
@@ -115,7 +115,7 @@ func TestEmit_Agent_ReachesLegacyRulesFile(t *testing.T) {
 			Body: "Open the PR. Read it. Comment.",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, "AGENTS.md"))
@@ -131,16 +131,15 @@ func TestEmit_Agent_ReachesLegacyRulesFile(t *testing.T) {
 // silent green sync (the failure mode #727 reported).
 func TestEmit_Agent_NotesCoverageGap_WhenNoRulesFile(t *testing.T) {
 	testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes := emit.NewNotes(io.Discard)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindAgent, Name: "pr-reviewer", Body: "body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	if got := emit.PendingCoverageNotesCount(); got != 1 {
+	if got := notes.PendingCoverageNotesCount(); got != 1 {
 		t.Errorf("expected 1 coverage note for an agent with no rules-file, got %d", got)
 	}
 }
@@ -163,7 +162,7 @@ func TestEmit_SweepsRetiredCommandsDir(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(commands, "pr-reviewer.md")); !os.IsNotExist(err) {
@@ -187,7 +186,7 @@ func TestEmit_Skill_WritesNativeSkillFolder(t *testing.T) {
 			Body: "Validate against schema.",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/skills/yaml-validator/SKILL.md"))
@@ -213,7 +212,7 @@ func TestEmit_SkillsDirOverride_WritesToCustomDir(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindSkill, Name: "yaml-validator", Body: "body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "custom/skills/yaml-validator/SKILL.md")); err != nil {
@@ -238,7 +237,7 @@ func TestEmit_Skill_CustomXAmpKeyReachesFrontmatter(t *testing.T) {
 			Body: "Validate against schema.",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/skills/yaml-validator/SKILL.md"))
@@ -281,7 +280,7 @@ func TestEmit_Skill_XAmpMCPServersReachesFrontmatter(t *testing.T) {
 			Body: "Run the deploy.",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/skills/deploy/SKILL.md"))
@@ -305,7 +304,7 @@ func TestEmit_MigratesLegacyAGENTMd_WhenAgnosticGenerated(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "r", Body: "new rule"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "AGENT.md")); !os.IsNotExist(err) {
@@ -329,7 +328,7 @@ func TestEmit_KeepsLegacyAGENTMd_WhenUserAuthored(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "r", Body: "new rule"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, "AGENT.md"))
@@ -341,21 +340,12 @@ func TestEmit_KeepsLegacyAGENTMd_WhenUserAuthored(t *testing.T) {
 	}
 }
 
-func swapAmpWarner(t *testing.T) *strings.Builder {
-	t.Helper()
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
-	return buf
-}
-
 // outputs.amp.commands-dir is inert now that Amp reads no command
 // directory: pointing it somewhere else must not resurrect the surface,
 // and the user hears why instead of finding an empty path.
 func TestEmit_CommandsDirOverride_WarnsAndWritesNothing(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := swapAmpWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	cfg := &config.Config{
 		Outputs: map[string]config.Output{
@@ -365,7 +355,7 @@ func TestEmit_CommandsDirOverride_WarnsAndWritesNothing(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindAgent, Name: "ag", Body: "x"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "vendor/amp/commands/ag.md")); !os.IsNotExist(err) {
@@ -381,10 +371,10 @@ func TestEmit_CommandsDirOverride_WarnsAndWritesNothing(t *testing.T) {
 
 func TestEmit_NoCommandsDir_NoWarning(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := swapAmpWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "ag", Body: "x"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if out := buf.String(); out != "" {
@@ -407,7 +397,7 @@ func TestEmit_MCP_StdioWritesAmpMcpServersKey(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".amp/settings.json"))
@@ -439,7 +429,7 @@ func TestEmit_MCP_HTTPWritesURL(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".amp/settings.json"))
@@ -478,7 +468,7 @@ func TestEmit_MCP_XAmpPassthroughReachesIncludeTools(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".amp/settings.json"))
@@ -503,7 +493,7 @@ func TestEmit_MCP_PreservesExistingUserKeys(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "x"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".amp/settings.json"))
@@ -530,7 +520,7 @@ func TestEmit_MCP_FileOverride(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "x"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "vendor/amp.json")); err != nil {
@@ -544,7 +534,7 @@ func TestEmit_MCP_NoFileWhenNoEntries(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Body: "x"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".amp/settings.json")); !os.IsNotExist(err) {

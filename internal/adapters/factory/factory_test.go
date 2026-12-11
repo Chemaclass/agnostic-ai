@@ -1,6 +1,7 @@
 package factory
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,7 +20,7 @@ func TestEmit_NoRootAGENTSMd_ByDefault(t *testing.T) {
 	dir := testutil.TempCwd(t)
 
 	entries := []spec.Entry{{Kind: spec.KindRule, Name: "r1", Path: "rules/r1.md", Body: "rule body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "AGENTS.md")); !os.IsNotExist(err) {
@@ -40,7 +41,7 @@ func TestEmit_Agent_WritesDroidFile(t *testing.T) {
 			Body: "Run the release checklist.",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/droids/release-manager.md"))
@@ -69,7 +70,7 @@ func TestEmit_Agent_DescriptionFallsBackToName(t *testing.T) {
 	dir := testutil.TempCwd(t)
 
 	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "no-desc", Body: "body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/droids/no-desc.md"))
@@ -93,7 +94,7 @@ func TestEmit_Agent_XFactoryPassthrough(t *testing.T) {
 			Body: "body",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/droids/alpha.md"))
@@ -109,18 +110,13 @@ func TestEmit_Agent_XFactoryPassthrough(t *testing.T) {
 // surfaces through a coverage note rather than staying silent.
 func TestEmit_Agent_EmptyBodySkipsFileAndNotesGap(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	buf := &strings.Builder{}
-	prevWarner := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prevWarner) })
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindAgent, Name: "empty", Meta: map[string]any{"description": "d"}, Body: ""},
 		{Kind: spec.KindAgent, Name: "hasbody", Body: "Run the checklist."},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".factory/droids/empty.md")); !os.IsNotExist(err) {
@@ -129,10 +125,10 @@ func TestEmit_Agent_EmptyBodySkipsFileAndNotesGap(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, ".factory/droids/hasbody.md")); err != nil {
 		t.Errorf("expected the non-empty-body agent to still write, err=%v", err)
 	}
-	if n := emit.PendingCoverageNotesCount(); n != 1 {
+	if n := notes.PendingCoverageNotesCount(); n != 1 {
 		t.Errorf("expected one coverage note for the empty-body agent, got %d", n)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	out := buf.String()
 	if !strings.Contains(out, "1 agent reaches factory only in the source dir") {
 		t.Errorf("expected a coverage note naming the skipped agent, got: %s", out)
@@ -148,17 +144,16 @@ func TestEmit_Agent_EmptyBodySkipsFileAndNotesGap(t *testing.T) {
 // whitespace, which Droid CLI's parser would also reject.
 func TestEmit_Agent_WhitespaceOnlyBodyTreatedAsEmpty(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes := emit.NewNotes(io.Discard)
 
 	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "blank", Body: "   \n\t  "}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".factory/droids/blank.md")); !os.IsNotExist(err) {
 		t.Errorf("expected no file for a whitespace-only body, err=%v", err)
 	}
-	if n := emit.PendingCoverageNotesCount(); n != 1 {
+	if n := notes.PendingCoverageNotesCount(); n != 1 {
 		t.Errorf("expected one coverage note for the whitespace-only body, got %d", n)
 	}
 }
@@ -168,7 +163,7 @@ func TestEmit_AgentsDirOverride(t *testing.T) {
 
 	cfg := &config.Config{Outputs: map[string]config.Output{"factory": {AgentsDir: "custom/droids"}}}
 	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "a1", Body: "body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "custom/droids/a1.md")); err != nil {
@@ -188,7 +183,7 @@ func TestEmit_Skill_WritesSkillFolder(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindSkill, Name: "release-checklist", Meta: map[string]any{"description": "Prepare a release."}, Body: "Check the changelog."},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/skills/release-checklist/SKILL.md"))
@@ -204,7 +199,7 @@ func TestEmit_SkillsDirOverride(t *testing.T) {
 
 	cfg := &config.Config{Outputs: map[string]config.Output{"factory": {SkillsDir: "custom/skills"}}}
 	entries := []spec.Entry{{Kind: spec.KindSkill, Name: "s1", Body: "body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "custom/skills/s1/SKILL.md")); err != nil {
@@ -222,7 +217,7 @@ func TestEmit_CommandWritesSupportedMarkdown(t *testing.T) {
 		Meta: map[string]any{"description": "Review changes", "argument-hint": "[base]"},
 		Body: "Review $ARGUMENTS.",
 	}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/commands/review.md"))
@@ -249,7 +244,7 @@ func TestEmit_MCP_StdioWritesFactoryMCPJSON(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/mcp.json"))
@@ -276,7 +271,7 @@ func TestEmit_MCP_HTTPWritesTypeAndURL(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/mcp.json"))
@@ -296,7 +291,7 @@ func TestEmit_MCP_DisabledPassesThrough(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx", "disabled": true}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/mcp.json"))
@@ -316,7 +311,7 @@ func TestEmit_MCP_FileOverride(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "vendor/factory-mcp.json")); err != nil {
@@ -328,7 +323,7 @@ func TestEmit_NoMCPJSONWhenNoMCPs(t *testing.T) {
 	dir := testutil.TempCwd(t)
 
 	entries := []spec.Entry{{Kind: spec.KindRule, Name: "r1", Body: "x"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".factory/mcp.json")); !os.IsNotExist(err) {

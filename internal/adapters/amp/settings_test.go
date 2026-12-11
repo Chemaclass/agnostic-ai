@@ -2,12 +2,14 @@ package amp
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -27,17 +29,6 @@ func ampSettingsDoc(t *testing.T, dir string) map[string]any {
 	return got
 }
 
-func captureNotes(t *testing.T) *strings.Builder {
-	t.Helper()
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
-	return buf
-}
-
 // An `x-amp` block on a settings spec carries Amp's own settings keys
 // into `.amp/settings.json` verbatim. `amp.tools.disable` is the key
 // that earned the hatch: ampcode.com/cli-settings.schema.json declares
@@ -52,7 +43,7 @@ func TestEmit_Settings_CustomKeysReachSettingsFile(t *testing.T) {
 			},
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := ampSettingsDoc(t, dir)
@@ -74,7 +65,7 @@ func TestEmit_Settings_SharesOneWriteWithMCPServers(t *testing.T) {
 			"x-amp": map[string]any{"amp.tools.disable": []any{"builtin:oracle"}},
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := ampSettingsDoc(t, dir)
@@ -99,7 +90,7 @@ func TestEmit_Settings_CustomKeysCannotReplaceMCPServers(t *testing.T) {
 			"x-amp": map[string]any{ampMCPKey: map[string]any{"ghost": map[string]any{"command": "no"}}},
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	servers, _ := ampSettingsDoc(t, dir)[ampMCPKey].(map[string]any)
@@ -117,7 +108,7 @@ func TestEmit_Settings_CustomKeysCannotReplaceMCPServers(t *testing.T) {
 // vanish.
 func TestEmit_Settings_AllowAndAskNoteFieldNoOp(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := captureNotes(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindSettings, Name: "policy", Meta: map[string]any{"permissions": map[string]any{
@@ -125,10 +116,10 @@ func TestEmit_Settings_AllowAndAskNoteFieldNoOp(t *testing.T) {
 			"ask":   []any{"Write(.env*)"},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	note := buf.String()
 	for _, want := range []string{"`permissions.allow`", "`permissions.ask`", "amp"} {
 		if !strings.Contains(note, want) {
@@ -145,17 +136,17 @@ func TestEmit_Settings_AllowAndAskNoteFieldNoOp(t *testing.T) {
 // list` in the CLI" (ampcode.com/docs/tools). A portable deny name is
 // not guessed at; the note points at the hatch instead.
 func TestEmit_Settings_DenyNotesMissingVocabulary(t *testing.T) {
-	buf := captureNotes(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindSettings, Name: "policy", Meta: map[string]any{"permissions": map[string]any{
 			"deny": []any{"Bash(rm:*)"},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	note := buf.String()
 	for _, want := range []string{"`permissions.deny`", "amp tools list", toolsDisableKey} {
 		if !strings.Contains(note, want) {
@@ -168,15 +159,15 @@ func TestEmit_Settings_DenyNotesMissingVocabulary(t *testing.T) {
 // them selects a model, so a portable `model` reaches nothing here.
 func TestEmit_Settings_ModelNotesFieldNoOp(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := captureNotes(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindSettings, Name: "policy", Meta: map[string]any{"model": "gpt-6-astra"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if note := buf.String(); !strings.Contains(note, "`model`") {
 		t.Errorf("expected a model coverage note, got: %s", note)
 	}
@@ -201,7 +192,7 @@ func TestEmit_Settings_PreservesExistingUserKeys(t *testing.T) {
 			"x-amp": map[string]any{toolsDisableKey: []any{"builtin:oracle"}},
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := ampSettingsDoc(t, dir)
@@ -222,7 +213,7 @@ func TestEmit_Settings_FileOverride(t *testing.T) {
 			"x-amp": map[string]any{toolsDisableKey: []any{"builtin:oracle"}},
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".amp/custom.json")); err != nil {
@@ -238,7 +229,7 @@ func TestEmit_Settings_FileOverride(t *testing.T) {
 // each one has no effect there.
 func TestEmit_Settings_NotesKeysWorkspaceSettingsCannotSet(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := captureNotes(t)
+	notes, buf := adaptertest.NewNotes()
 	ignored := []string{
 		"amp.url", "amp.proxy", "amp.runner.env.enabled", "amp.dangerouslyAllowAll",
 		"amp.mcpPermissions", "amp.mcpTrustedServers", "amp.workspaces",
@@ -248,10 +239,10 @@ func TestEmit_Settings_NotesKeysWorkspaceSettingsCannotSet(t *testing.T) {
 		custom[key] = true
 	}
 	entries := []spec.Entry{{Kind: spec.KindSettings, Name: "policy", Meta: map[string]any{"x-amp": custom}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	got := buf.String()
 	for _, key := range ignored {
 		if !strings.Contains(got, "`"+key+"` on 1 settings has no effect on amp (Amp ignores it in workspace settings") {

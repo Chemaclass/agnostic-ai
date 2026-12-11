@@ -1,6 +1,7 @@
 package augment
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -32,7 +33,7 @@ func TestKitSink_GoldenSnapshot(t *testing.T) {
 	cfg := &config.Config{
 		Outputs: map[string]config.Output{"augment": {RulesFile: ".augment-guidelines"}},
 	}
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle(), cfg, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 

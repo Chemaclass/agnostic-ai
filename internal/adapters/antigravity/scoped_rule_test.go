@@ -1,6 +1,7 @@
 package antigravity
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -26,7 +27,7 @@ func TestEmit_ScopedRulesLandInASubdirectoryRulesDir(t *testing.T) {
 		{Kind: spec.KindAgent, Name: "delta", Path: "agents/backend/delta.md", Scope: "backend", Body: "delta body"},
 		{Kind: spec.KindRule, Name: "root", Path: "rules/root.md", Body: "root body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -64,7 +65,7 @@ func TestEmit_ScopedRulesFollowTheRulesDirOverride(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "auth", Path: "rules/backend/auth.md", Scope: "backend", Body: "auth body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "backend/.agent/rules/auth.md")); err != nil {
@@ -81,7 +82,7 @@ func TestEmit_ScopeEscapingRootFallsBackToTheRulesDir(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "escape", Path: "rules/escape.md", Scope: "../outside", Body: "escape body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".agents/rules/escape.md")); err != nil {

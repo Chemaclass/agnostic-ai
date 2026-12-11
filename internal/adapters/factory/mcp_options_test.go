@@ -2,6 +2,7 @@ package factory
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -17,26 +18,22 @@ import (
 
 func TestEmit_MCPRejectsWebSocketTransport(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes := emit.NewNotes(io.Discard)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "socket", Meta: map[string]any{"type": "ws", "url": "wss://example.test/mcp"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".factory/mcp.json")); !os.IsNotExist(err) {
 		t.Errorf("WebSocket-only input must not write Factory MCP config, err=%v", err)
 	}
-	if emit.PendingCoverageNotesCount() != 1 {
+	if notes.PendingCoverageNotesCount() != 1 {
 		t.Fatalf("expected one coverage note for WebSocket transport")
 	}
 	buf := &strings.Builder{}
-	previous := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(previous) })
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotesTo(buf)
 	if !strings.Contains(buf.String(), "WebSocket transport is not supported") {
 		t.Errorf("coverage note does not explain the rejected transport: %s", buf.String())
 	}
@@ -55,7 +52,7 @@ func TestEmit_MCPPreservesFactoryControls(t *testing.T) {
 		{Kind: spec.KindMCP, Name: "remote", Meta: map[string]any{"type": "http", "url": "https://example.test/mcp", "disabledTools": []any{"destroy"}, "timeout": 45000, "connectTimeout": 30000, "oauth": false}},
 		{Kind: spec.KindMCP, Name: "custom", Meta: map[string]any{"type": "sse", "url": "https://example.test/sse", "timeout": 99, "oauth": false, "x-factory": map[string]any{"timeout": 0, "connectTimeout": 0, "oauth": oauth, "disabledTools": []any{"destroy"}}}},
 	})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	var got struct {
@@ -96,7 +93,7 @@ func TestEmit_MCPPreservesEnabledTools(t *testing.T) {
 		{Kind: spec.KindMCP, Name: "empty", Meta: map[string]any{"type": "sse", "url": "https://example.test/sse", "x-factory": map[string]any{"enabledTools": []any{}, "disabledTools": []any{}}}},
 		{Kind: spec.KindMCP, Name: "absent", Meta: map[string]any{"command": "server"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	var got struct {

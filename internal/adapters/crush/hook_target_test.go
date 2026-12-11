@@ -1,6 +1,7 @@
 package crush
 
 import (
+	"io"
 	"os"
 	"testing"
 
@@ -14,7 +15,7 @@ import (
 func emitTargetHooks(t *testing.T, cfg *config.Config, entries ...spec.Entry) {
 	t.Helper()
 	testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -60,7 +61,7 @@ func TestEmit_SyncedHookScriptStartsWithDotSlash(t *testing.T) {
 	if err := os.WriteFile(".agnostic-ai/scripts/guard.sh", []byte("exit 2\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"event": "PreToolUse", "command": ".agnostic-ai/scripts/guard.sh"}}}), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"event": "PreToolUse", "command": ".agnostic-ai/scripts/guard.sh"}}}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, "crush.json")

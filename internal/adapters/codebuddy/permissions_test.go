@@ -2,6 +2,7 @@ package codebuddy
 
 import (
 	"encoding/json"
+	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -66,7 +67,7 @@ func TestEmit_PreservesVerifiedPermissionMCPRules(t *testing.T) {
 		"deny":  []any{"mcp__*", "mcp__github__delete_issue"},
 	}
 	b := spec.Bundle{Settings: []spec.Entry{{Kind: spec.KindSettings, Meta: map[string]any{"permissions": permissions}}}}
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	var got struct{ Permissions map[string][]string }
@@ -85,7 +86,7 @@ func TestEmit_AgentMCPServerRestrictions(t *testing.T) {
 		t.Run(rule, func(t *testing.T) {
 			testutil.TempCwd(t)
 			b := spec.Bundle{Agents: []spec.Entry{{Kind: spec.KindAgent, Name: "reader", Meta: map[string]any{"tools": []any{rule}}}}}
-			if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 				t.Fatalf("native server restriction rejected: %v", err)
 			}
 			if got := read(t, ".codebuddy/agents/reader.md"); !strings.Contains(got, "\ntools: "+rule+"\n") {

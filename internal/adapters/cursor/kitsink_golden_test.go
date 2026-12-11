@@ -1,6 +1,7 @@
 package cursor
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -28,7 +29,7 @@ func TestKitSink_GoldenSnapshot(t *testing.T) {
 			"cursor": {CommandsDir: ".cursor/commands"},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle(), cfg, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 

@@ -2,6 +2,7 @@ package cursor
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"reflect"
 	"testing"
@@ -18,7 +19,7 @@ func TestEmit_PromptHooksKeepNativeFieldsAndCommandShape(t *testing.T) {
 		{Kind: spec.KindHook, Name: "prompt", Meta: map[string]any{"event": "beforeShellExecution", "type": "prompt", "prompt": "Allow read-only commands.", "model": "example-model", "timeout": 10, "loop_limit": nil, "failClosed": true, "matcher": "curl|wget"}},
 		{Kind: spec.KindHook, Name: "command", Meta: map[string]any{"event": "beforeShellExecution", "command": "echo checked"}},
 	})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(".cursor/hooks.json")

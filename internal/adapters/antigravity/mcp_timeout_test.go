@@ -17,20 +17,15 @@ import (
 func emitMCPTimeoutMeta(t *testing.T, extra map[string]any) (server map[string]any, notes string) {
 	t.Helper()
 	dir := testutil.TempCwd(t)
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	collector, buf := adaptertest.NewNotes()
 
 	meta := map[string]any{"type": "http", "url": "https://api.example.com/mcp/"}
 	maps.Copy(meta, extra)
 	entries := []spec.Entry{{Kind: spec.KindMCP, Name: "slow", Meta: meta}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	var doc struct {
 		MCPServers map[string]map[string]any `json:"mcpServers"`
 	}

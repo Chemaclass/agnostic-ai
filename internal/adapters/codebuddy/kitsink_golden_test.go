@@ -1,6 +1,7 @@
 package codebuddy
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -35,7 +36,7 @@ func TestKitSink_GoldenSnapshot(t *testing.T) {
 	want := filepath.Join(cwd, "testdata/kitsink")
 	dir := testutil.TempCwd(t)
 	cfg := &config.Config{Outputs: map[string]config.Output{"codebuddy": {RootMCPFile: ".mcp.json"}}}
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle(), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	testutil.AssertGoldenTree(t, dir, want)
@@ -51,7 +52,7 @@ func TestKitSink_DeclaredKindsEmitContent(t *testing.T) {
 					entries = append(entries, e)
 				}
 			}
-			sess := emit.NewSession()
+			sess := emit.NewSession(emit.NewNotes(io.Discard))
 			sess.StartCapture()
 			if err := New().Emit(sess, spec.NewBundle(entries), &config.Config{Outputs: map[string]config.Output{"codebuddy": {RootMCPFile: ".mcp.json"}}}, false); err != nil {
 				t.Fatal(err)

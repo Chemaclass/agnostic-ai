@@ -1,6 +1,7 @@
 package continueai
 
 import (
+	"io"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -21,7 +22,7 @@ func TestEmit_MCP_PreservesStdioConnectionOptions(t *testing.T) {
 			"connectionTimeout": 15000,
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	server := continueServer(t, filepath.Join(dir, ".continue/mcpServers/workspace.yaml"))
@@ -51,7 +52,7 @@ func TestEmit_MCP_MergesRemoteRequestOptions(t *testing.T) {
 			"requestOptions":    options,
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	server := continueServer(t, filepath.Join(dir, ".continue/mcpServers/remote.yaml"))
@@ -108,7 +109,7 @@ func TestEmit_MCP_ContinueOverridesConnectionOptions(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	stdio := continueServer(t, filepath.Join(dir, ".continue/mcpServers/workspace.yaml"))
@@ -139,9 +140,7 @@ func TestEmit_MCP_ValidatesContinueOverrides(t *testing.T) {
 			"type": "http", "url": "https://example.test/mcp", "x-continue": map[string]any{"url": nil},
 		}},
 	}
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if paths := testutil.WalkRel(t, dir); len(paths) != 0 {

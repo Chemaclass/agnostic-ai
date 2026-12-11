@@ -2,6 +2,7 @@ package augment
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -28,7 +29,7 @@ func TestEmit_Hook_WritesAugmentSettings(t *testing.T) {
 			"event": "PreToolUse", "matcher": "launch-process", "command": "hooks/guard.sh", "timeout": 30,
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/settings.json"))
@@ -54,7 +55,7 @@ func TestEmit_Hook_NoTimeoutOmitsKeyRatherThanZero(t *testing.T) {
 			"event": "SessionStart", "command": "hooks/setup.sh",
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/settings.json"))
@@ -75,7 +76,7 @@ func TestEmit_Hook_SessionEventsOmitMatcherKey(t *testing.T) {
 			"event": "SessionStart", "matcher": "should-be-dropped", "command": "hooks/setup.sh",
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/settings.json"))
@@ -89,18 +90,17 @@ func TestEmit_Hook_SessionEventsOmitMatcherKey(t *testing.T) {
 // Requirements".
 func TestEmit_Hook_ScriptExtensionCommandNoCoverageNote(t *testing.T) {
 	testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes := emit.NewNotes(io.Discard)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{
 			"event": "PreToolUse", "command": "hooks/guard.ps1",
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	if n := emit.PendingCoverageNotesCount(); n != 0 {
+	if n := notes.PendingCoverageNotesCount(); n != 0 {
 		t.Errorf("expected no coverage note for a .ps1 command, got %d", n)
 	}
 }
@@ -109,22 +109,21 @@ func TestEmit_Hook_ScriptExtensionCommandNoCoverageNote(t *testing.T) {
 // splitting it into words or through bash -c. No note.
 func TestEmit_Hook_InlineCommandRaisesNoNote(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes := emit.NewNotes(io.Discard)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{
 			"event": "PostToolUse", "command": "gofmt -w",
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/settings.json"))
 	if !strings.Contains(got, `"command": "gofmt -w"`) {
 		t.Errorf("expected the command to still emit verbatim, got %s", got)
 	}
-	if n := emit.PendingCoverageNotesCount(); n != 0 {
+	if n := notes.PendingCoverageNotesCount(); n != 0 {
 		t.Errorf("expected no coverage note for an inline command, got %d", n)
 	}
 }
@@ -133,15 +132,14 @@ func TestEmit_Hook_InlineCommandRaisesNoNote(t *testing.T) {
 // command with them and no shell.
 func TestEmit_Hook_ArgsReachTheHandler(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes := emit.NewNotes(io.Discard)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "check", Meta: map[string]any{
 			"event": "PreToolUse", "command": "node", "args": []any{"check.js", "--strict"},
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	var doc struct {
@@ -163,7 +161,7 @@ func TestEmit_Hook_ArgsReachTheHandler(t *testing.T) {
 	if h.Command != "node" || !reflect.DeepEqual(h.Args, []string{"check.js", "--strict"}) {
 		t.Errorf("handler = %#v, want node with its args", h)
 	}
-	if n := emit.PendingCoverageNotesCount(); n != 0 {
+	if n := notes.PendingCoverageNotesCount(); n != 0 {
 		t.Errorf("expected no coverage note, got %d", n)
 	}
 }
@@ -172,22 +170,21 @@ func TestEmit_Hook_ArgsReachTheHandler(t *testing.T) {
 // tools in 1.x, so it surfaces a coverage note (#629, #3347).
 func TestEmit_Hook_ClaudeStyleMatcherSurfacesCoverageNote(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes := emit.NewNotes(io.Discard)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{
 			"event": "PreToolUse", "matcher": "Bash", "command": "hooks/guard.sh",
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/settings.json"))
 	if !strings.Contains(got, `"matcher": "Bash"`) {
 		t.Errorf("expected matcher to still emit verbatim, got %s", got)
 	}
-	if n := emit.PendingCoverageNotesCount(); n != 1 {
+	if n := notes.PendingCoverageNotesCount(); n != 1 {
 		t.Errorf("expected one field no-op note for a Claude-style matcher, got %d", n)
 	}
 }
@@ -203,7 +200,7 @@ func TestEmit_Hook_CommandListProducesMultipleEntries(t *testing.T) {
 			"event": "PostToolUse", "command": []any{"hooks/one.sh", "hooks/two.sh"},
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/settings.json"))
@@ -228,7 +225,7 @@ func TestEmit_HookAndMCP_MergeIntoOneSettingsFile(t *testing.T) {
 			"event": "PreToolUse", "matcher": "launch-process", "command": "hooks/guard.sh",
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/settings.json"))
@@ -256,7 +253,7 @@ func TestEmit_Hook_PreservesExistingSettingsKeys(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"event": "Stop", "command": "hooks/done.sh"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/settings.json"))
@@ -271,7 +268,7 @@ func TestEmit_NoSettingsJSONWhenNoHooksOrMCPs(t *testing.T) {
 	dir := testutil.TempCwd(t)
 
 	entries := []spec.Entry{{Kind: spec.KindRule, Name: "r1", Path: "rules/r1.md", Body: "x"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".augment/settings.json")); !os.IsNotExist(err) {
@@ -281,18 +278,17 @@ func TestEmit_NoSettingsJSONWhenNoHooksOrMCPs(t *testing.T) {
 
 func TestEmit_Hook_DroppedMatcherOnMatcherlessEventRaisesNote(t *testing.T) {
 	testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes := emit.NewNotes(io.Discard)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "ping", Meta: map[string]any{
 			"event": "Notification", "matcher": "foo", "command": "hooks/ping.sh",
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	if n := emit.PendingCoverageNotesCount(); n != 1 {
+	if n := notes.PendingCoverageNotesCount(); n != 1 {
 		t.Errorf("expected one coverage note for the dropped matcher, got %d", n)
 	}
 }

@@ -2,6 +2,7 @@ package copilot
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -25,7 +26,7 @@ func TestEmit_SettingsWritesProjectModelAndPreservesKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	entries := []spec.Entry{{Kind: spec.KindSettings, Name: "defaults", Meta: map[string]any{"model": "gpt-5.4"}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(path)
@@ -46,7 +47,7 @@ func TestEmit_SettingsWritesProjectModelAndPreservesKeys(t *testing.T) {
 
 func TestEmit_NoSettingsFileWithoutPortableModel(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, defaultSettingsFile)); !os.IsNotExist(err) {
@@ -67,7 +68,7 @@ func TestEmit_SettingsWritesDisabledMcpServers(t *testing.T) {
 		{Kind: spec.KindMCP, Name: "alpha", Meta: map[string]any{"command": "npx", "disabled": true}},
 		{Kind: spec.KindMCP, Name: "live", Meta: map[string]any{"command": "npx"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	var got map[string]any
@@ -94,7 +95,7 @@ func TestEmit_SettingsMergesModelAndDisabledTogether(t *testing.T) {
 		{Kind: spec.KindSettings, Name: "defaults", Meta: map[string]any{"model": "gpt-5.4"}},
 		{Kind: spec.KindMCP, Name: "alpha", Meta: map[string]any{"command": "npx", "disabled": true}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	var got map[string]any
@@ -112,7 +113,7 @@ func TestEmit_SettingsStaysUnwrittenWithoutDisabledOrModel(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "live", Meta: map[string]any{"command": "npx"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, defaultSettingsFile)); !os.IsNotExist(err) {
@@ -128,7 +129,7 @@ func TestEmit_MCPFilesStillCarryNoDisabledKey(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "alpha", Meta: map[string]any{"command": "npx", "disabled": true}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, rel := range []string{".vscode/mcp.json", ".github/mcp.json"} {
@@ -155,7 +156,7 @@ func TestEmit_MCPToolsAllowlistOnCopilotCLIFiles(t *testing.T) {
 			"tools":   []any{"list_issues", "create_issue"},
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, rel := range []string{".github/mcp.json", ".mcp.json"} {
@@ -187,7 +188,7 @@ func TestEmit_HookCarriesCwdAndEnv(t *testing.T) {
 			"env":     map[string]any{"CI": "1", "NODE_ENV": "test"},
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".github/hooks/agnostic-ai.json"))
@@ -213,7 +214,7 @@ func TestEmit_HookCwdAndEnvFromXCopilot(t *testing.T) {
 			},
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".github/hooks/agnostic-ai.json"))
@@ -233,7 +234,7 @@ func TestEmit_HookWithoutCwdOrEnvWritesOnlyTheTargetEnv(t *testing.T) {
 			"event": "PostToolUse", "command": "gofmt -w",
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".github/hooks/agnostic-ai.json"))
@@ -253,11 +254,7 @@ func TestEmit_HookWithoutCwdOrEnvWritesOnlyTheTargetEnv(t *testing.T) {
 // such feature at all.
 func TestEmit_SettingsNotesPermissionsAreMDMOnly(t *testing.T) {
 	testutil.TempCwd(t)
-	t.Cleanup(emit.ResetCoverageNotes)
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindSettings, Name: "base", Meta: map[string]any{"permissions": map[string]any{
@@ -265,10 +262,10 @@ func TestEmit_SettingsNotesPermissionsAreMDMOnly(t *testing.T) {
 			"deny":  []any{"Bash(rm:*)"},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 
 	note := buf.String()
 	for _, want := range []string{"`permissions`", "copilot", "MDM"} {
@@ -294,7 +291,7 @@ func TestEmit_SettingsCustomTargetKeysReachTheFile(t *testing.T) {
 		"model":     "gpt-5.4",
 		"x-copilot": map[string]any{"respectGitignore": false},
 	}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, defaultSettingsFile))
@@ -330,7 +327,7 @@ func TestEmit_SettingsCustomDisabledServersJoinTheManagedOnes(t *testing.T) {
 			"x-copilot": map[string]any{"disabledMcpServers": []any{"author-only"}},
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, defaultSettingsFile))
@@ -350,7 +347,7 @@ func TestEmit_SettingsCustomDisabledServersJoinTheManagedOnes(t *testing.T) {
 func TestEmit_SettingsWritesRepositoryEffortLevel(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	entries := []spec.Entry{{Kind: spec.KindSettings, Name: "defaults", Meta: map[string]any{"effort": "high"}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, defaultSettingsFile))
@@ -371,7 +368,7 @@ func TestEmit_SettingsWritesEveryDocumentedEffortLevel(t *testing.T) {
 		t.Run(level, func(t *testing.T) {
 			dir := testutil.TempCwd(t)
 			entries := []spec.Entry{{Kind: spec.KindSettings, Name: "defaults", Meta: map[string]any{"effort": level}}}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
 			data, err := os.ReadFile(filepath.Join(dir, defaultSettingsFile))
@@ -392,7 +389,7 @@ func TestEmit_SettingsWritesEveryDocumentedEffortLevel(t *testing.T) {
 func TestEmit_SettingsDropsUndocumentedEffortLevel(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	entries := []spec.Entry{{Kind: spec.KindSettings, Name: "defaults", Meta: map[string]any{"effort": "ultra"}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, defaultSettingsFile)); err == nil {
@@ -417,7 +414,7 @@ func emitCwdHook(t *testing.T, meta map[string]any) map[string]any {
 	dir := testutil.TempCwd(t)
 	meta["event"] = "PreToolUse"
 	entries := []spec.Entry{{Kind: spec.KindHook, Name: "guard", Meta: meta}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	var doc struct {

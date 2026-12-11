@@ -1,6 +1,7 @@
 package cursor
 
 import (
+	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -69,15 +70,15 @@ func TestCLIPermissionRule_TranslatesOnlyFaithfulSpellings(t *testing.T) {
 // Dropping a deny rule loosens the policy, so each one is named.
 func TestEmit_UntranslatedDenyRulesAreNamedInTheirOwnNote(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
-	emitSettings(t, settingsSpec(map[string]any{
+	emitSettings(t, notes, settingsSpec(map[string]any{
 		"permissions": map[string]any{
 			"allow": []any{"Bash(go test:*)"},
 			"deny":  []any{"Bash(git push:*)", "Bash(rm:*)", "Read(~/.ssh/**)"},
 		},
 	}))
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 
 	out := buf.String()
 	if !strings.Contains(out, "deny rule not enforced on cursor: Bash(git push:*), Read(~/.ssh/**)") {
@@ -93,16 +94,16 @@ func TestEmit_UntranslatedDenyRulesAreNamedInTheirOwnNote(t *testing.T) {
 
 func TestEmit_PortablePermissionsReachCLIConfig(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
-	emitSettings(t, settingsSpec(map[string]any{
+	emitSettings(t, notes, settingsSpec(map[string]any{
 		"permissions": map[string]any{
 			"allow": []any{"Bash(git:*)", "Read(src/**)"},
 			"deny":  []any{"Bash(rm:*)", "Read(.env*)"},
 		},
 		"protected": map[string]any{"paths": []any{"composer.lock"}, "decision": "deny"},
 	}))
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 
 	if got, want := cliRules(t, dir, "allow"), []string{"Shell(git)", "Read(src/**)"}; !slices.Equal(got, want) {
 		t.Errorf("allow = %v, want %v", got, want)
@@ -118,15 +119,15 @@ func TestEmit_PortablePermissionsReachCLIConfig(t *testing.T) {
 
 func TestEmit_UntranslatedAndAskPermissionsRaiseNotes(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
-	emitSettings(t, settingsSpec(map[string]any{
+	emitSettings(t, notes, settingsSpec(map[string]any{
 		"permissions": map[string]any{
 			"allow": []any{"Bash(go test:*)", "Bash(git:*)"},
 			"ask":   []any{"Bash(git push:*)"},
 		},
 	}))
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 
 	if got, want := cliRules(t, dir, "allow"), []string{"Shell(git)"}; !slices.Equal(got, want) {
 		t.Errorf("allow = %v, want %v", got, want)
@@ -143,11 +144,11 @@ func TestEmit_UntranslatedAndAskPermissionsRaiseNotes(t *testing.T) {
 func TestEmit_RemovingAPortableRuleRemovesItFromCLIConfigAndKeepsHandWrittenOnes(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	writeCLIConfig(t, dir, `{"permissions": {"allow": ["Shell(ls)"], "deny": ["Shell(curl)"]}}`)
-	emitSettings(t, settingsSpec(map[string]any{
+	emitSettings(t, emit.NewNotes(io.Discard), settingsSpec(map[string]any{
 		"permissions": map[string]any{"allow": []any{"Bash(git:*)", "Bash(ls:*)"}, "deny": []any{"Bash(rm:*)"}},
 	}))
 
-	emitSettings(t, settingsSpec(map[string]any{
+	emitSettings(t, emit.NewNotes(io.Discard), settingsSpec(map[string]any{
 		"permissions": map[string]any{"allow": []any{"Bash(git:*)"}},
 	}))
 	if got, want := cliRules(t, dir, "allow"), []string{"Shell(ls)", "Shell(git)"}; !slices.Equal(got, want) {
@@ -157,7 +158,7 @@ func TestEmit_RemovingAPortableRuleRemovesItFromCLIConfigAndKeepsHandWrittenOnes
 		t.Errorf("after narrowing, deny = %v, want %v", got, want)
 	}
 
-	emitSettings(t)
+	emitSettings(t, emit.NewNotes(io.Discard))
 	if got, want := cliRules(t, dir, "allow"), []string{"Shell(ls)"}; !slices.Equal(got, want) {
 		t.Errorf("after removal, allow = %v, want %v", got, want)
 	}

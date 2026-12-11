@@ -1,6 +1,7 @@
 package copilot
 
 import (
+	"io"
 	"os"
 	"strings"
 	"testing"
@@ -15,7 +16,7 @@ import (
 func emitTargetHooks(t *testing.T, cfg *config.Config, entries ...spec.Entry) {
 	t.Helper()
 	testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -39,7 +40,7 @@ func TestEmit_NonPOSIXHookRootStaysUnchanged(t *testing.T) {
 	}
 	command := `"$CLAUDE_PROJECT_DIR/custom/guard.ps1"`
 	hook := spec.Entry{Kind: spec.KindHook, Name: "powershell-guard", Meta: map[string]any{"event": "preToolUse", "command": command, "shell": "powershell"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{hook}), &config.Config{OnUnsupported: "warn"}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{hook}), &config.Config{OnUnsupported: "warn"}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, ".github/hooks/agnostic-ai.json")

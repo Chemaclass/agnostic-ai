@@ -3,6 +3,7 @@ package cursor
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,7 +21,7 @@ import (
 const wrapperPath = ".cursor/hooks/agnostic-ai-portable-hook.sh"
 
 func TestEmit_PortableBeforeToolHookRunsThroughTheWrapper(t *testing.T) {
-	emitTargetHooks(t, &config.Config{}, spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{
+	emitTargetHooks(t, emit.NewNotes(io.Discard), &config.Config{}, spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{
 		"on": "before-tool", "match": "shell", "command": "./guard.sh", "args": []any{"--deny", "push --force"},
 	}})
 	adaptertest.AssertContainsAll(t, adaptertest.ReadFile(t, ".cursor/hooks.json"),
@@ -38,7 +39,7 @@ func TestEmit_PortableBeforeToolHookRunsThroughTheWrapper(t *testing.T) {
 }
 
 func TestEmit_NativeHookSyncsAsWrittenWithNoWrapper(t *testing.T) {
-	emitTargetHooks(t, &config.Config{}, spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{
+	emitTargetHooks(t, emit.NewNotes(io.Discard), &config.Config{}, spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{
 		"event": "preToolUse", "matcher": "^Shell$", "command": "./guard.sh",
 	}})
 	if got := adaptertest.ReadFile(t, ".cursor/hooks.json"); !strings.Contains(got, `"command": "./guard.sh"`) || strings.Contains(got, emit.DecisionWrapperName) {
@@ -119,7 +120,7 @@ func TestDecisionWrapper_RepliesAsACursorPermissionHook(t *testing.T) {
 }
 
 func TestEmit_PortableSessionAndPromptHooks(t *testing.T) {
-	emitTargetHooks(t, &config.Config{},
+	emitTargetHooks(t, emit.NewNotes(io.Discard), &config.Config{},
 		spec.Entry{Kind: spec.KindHook, Name: "status", Meta: map[string]any{"on": "session-start", "command": "./status.sh"}},
 		spec.Entry{Kind: spec.KindHook, Name: "prompt", Meta: map[string]any{"on": "prompt-submit", "command": "./prompt.sh"}},
 		spec.Entry{Kind: spec.KindHook, Name: "bye", Meta: map[string]any{"on": "session-end", "command": "./bye.sh"}},

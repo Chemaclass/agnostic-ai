@@ -1,6 +1,7 @@
 package aider
 
 import (
+	"io"
 	"path/filepath"
 	"testing"
 
@@ -50,7 +51,7 @@ func conventionsAndConfFileConfig() *config.Config {
 // .aider.conf.yml from a YAML header block.
 func TestEmit_ConventionsAndConfFileCarryTheHeader(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), conventionsAndConfFileConfig(), false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle(), conventionsAndConfFileConfig(), false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	for _, rel := range []string{"CONVENTIONS.md", ".aider.conf.yml"} {

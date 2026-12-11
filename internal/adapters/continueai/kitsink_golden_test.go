@@ -1,6 +1,7 @@
 package continueai
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -28,9 +29,10 @@ func TestKitSink_GoldenSnapshot(t *testing.T) {
 			"continue": {AssistantsDir: ".continue/assistants"},
 		},
 	}
+	notes := emit.NewNotes(io.Discard)
 	b := kitSinkBundle()
-	b.MCPs = Adapter{}.MCPEnvRefForms().RewriteMCPEnvRefs(target, Adapter{}.MCPLaunchView(), b.MCPs, nil)
-	if err := New().Emit(emit.NewSession(), b, cfg, false); err != nil {
+	b.MCPs = Adapter{}.MCPEnvRefForms().RewriteMCPEnvRefs(target, Adapter{}.MCPLaunchView(), b.MCPs, notes)
+	if err := New().Emit(emit.NewSession(notes), b, cfg, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 
