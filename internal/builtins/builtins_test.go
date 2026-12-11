@@ -582,7 +582,7 @@ func TestMaterialize_LoadsCloudHandoffAsOneSkill(t *testing.T) {
 		"## Launch", "| Tool | Launch | Needs |",
 		"script -q /dev/null claude --cloud \"$CLOUD_PROMPT\"",
 		"script -q -c 'claude --cloud \"$CLOUD_PROMPT\"' /dev/null",
-		"codex cloud exec --env \"<id>\" --branch \"<branch>\" -",
+		"codex cloud exec --env \"<id>\" --branch \"$CLOUD_BRANCH\" -",
 		"View: ", "kill", "requires an interactive terminal",
 		"Cloud sessions need a claude.ai sign-in", "Not signed in.",
 		"no cloud environments are available for this workspace", "not found; run `codex cloud`",
@@ -597,7 +597,7 @@ func TestMaterialize_LoadsCloudHandoffAsOneSkill(t *testing.T) {
 		"marked preview", "gh auth login", "Copilot coding agent", "gh agent-task list", "gh agent-task view",
 		"when the user names Copilot", "pull request against the pushed branch", "Show gh's output",
 		// after
-		"Sent to the cloud: ", "claude --teleport", "codex cloud apply", "within about a minute",
+		"Sent to the cloud: ", "claude --teleport", "codex cloud diff --help", "codex cloud apply --help", "within about a minute",
 		// refusals and fallback
 		"Do not work around it", "ask the user for it and stop", "`handoff` skill",
 		"Use another row only when the user names that tool", "Stage only the files of this task",
@@ -725,6 +725,72 @@ func TestSessionSkills_PointToCloudHandoff(t *testing.T) {
 	}
 }
 
+func TestCloudHandoff_ChecksCodexBeforePushing(t *testing.T) {
+	cacheForTest(t)
+	root, cleanup, err := builtins.Materialize("cloud-handoff")
+	if err != nil {
+		t.Fatalf("materialize cloud-handoff: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := cleanup(); err != nil {
+			t.Errorf("cleanup %s: %v", root, err)
+		}
+	})
+	body, err := os.ReadFile(filepath.Join(root, "skills", "cloud-handoff", "SKILL.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, preflight, found := strings.Cut(string(body), "## Preflight\n")
+	preflight, branch, beforePush := strings.Cut(preflight, "## Branch, commit, push\n")
+	if !found || !beforePush || !strings.Contains(branch, "git push -u origin <branch>") {
+		t.Fatal("skill must check capability before the branch and push instructions")
+	}
+	blocks := bashBlocks(preflight)
+	if len(blocks) != 1 || !strings.Contains(blocks[0], "codex cloud exec --help") {
+		t.Fatal("skill must probe the Codex launch command in preflight")
+	}
+	if runtime.GOOS == "windows" {
+		return
+	}
+	for _, tc := range []struct {
+		name     string
+		help     string
+		fails    bool
+		canStart bool
+	}{
+		{name: "legacy", help: "  --env <ENV_ID>\n  --branch <BRANCH>", canStart: true},
+		{name: "removed subcommand", help: "error: unrecognized subcommand 'cloud'", fails: true},
+		{name: "no branch selection", help: "  --env <ENV_ID>\n  --branch-name <NAME>"},
+		{name: "no environment selection", help: "  --branch <BRANCH>"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stubs := t.TempDir()
+			stub := `#!/bin/sh
+[ "$*" = 'cloud exec --help' ] || { echo 'unexpected Codex invocation' >&2; exit 9; }
+printf '%s\n' "$CODEX_HELP"
+[ "$CODEX_HELP_FAILS" = false ] || exit 2
+`
+			if err := os.WriteFile(filepath.Join(stubs, "codex"), []byte(stub), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command("sh", "-c", blocks[0]+"\nprintf 'preflight passed\\n'\n")
+			cmd.Env = append(os.Environ(), "PATH="+stubs+string(os.PathListSeparator)+os.Getenv("PATH"),
+				"CODEX_HELP="+tc.help, fmt.Sprintf("CODEX_HELP_FAILS=%t", tc.fails))
+			out, err := cmd.CombinedOutput()
+			passed := strings.Contains(string(out), "preflight passed")
+			if (err == nil) != tc.canStart || passed != tc.canStart {
+				t.Errorf("preflight exit = %v, continued = %t, want continued = %t; output:\n%s", err, passed, tc.canStart, out)
+			}
+			if !tc.canStart && !strings.Contains(string(out), "leave the work local") {
+				t.Errorf("preflight refusal must explain what to do: %s", out)
+			}
+			if strings.Contains(string(out), "unexpected Codex invocation") {
+				t.Errorf("preflight tried more than the help command: %s", out)
+			}
+		})
+	}
+}
+
 func TestCloudHandoff_LaunchSnippetKeepsThePromptIntact(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the snippet is for macOS and Linux shells")
@@ -741,7 +807,11 @@ func TestCloudHandoff_LaunchSnippetKeepsThePromptIntact(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	blocks := bashBlocks(string(body))
+	_, launch, found := strings.Cut(string(body), "## Write the prompt\n")
+	if !found {
+		t.Fatal("skill has no prompt section")
+	}
+	blocks := bashBlocks(launch)
 	if len(blocks) < 2 {
 		t.Fatalf("bash blocks = %d, want the prompt and the launch", len(blocks))
 	}

@@ -1,6 +1,6 @@
 +++
 title = "Cloud handoffs"
-description = "Send the current task to a Claude Code, Codex or GitHub Copilot cloud session that goes on after you close your laptop."
+description = "Send the current task to a cloud session that goes on after you close your laptop."
 weight = 79
 
 [extra]
@@ -27,7 +27,7 @@ builtins: [cloud-handoff]
 
 Say "send this to a remote agent", "run it in the cloud", or "I'm closing my laptop". The agent then:
 
-1. Checks that the folder is a Git checkout with an `origin` remote and that the tool's command is installed.
+1. Checks that the folder is a Git checkout with an `origin` remote and that the tool supports the branch-specific launch.
 2. Commits the task's files and pushes them to a branch.
 3. Writes the cloud prompt: the goal on its first line, then what is done, the next step, the agent and its limits, the pushed commit, and the exact check to run. It asks the cloud session to aim any pull request at that branch, not the default branch.
 4. Starts the cloud session and replies with its link, such as `Sent to the cloud: https://claude.ai/code/session_...`.
@@ -58,19 +58,21 @@ For Claude Code, the agent starts the launch in a temporary clone of the pushed 
 | Tool | Command it runs | You need |
 |---|---|---|
 | Claude Code | `claude --cloud "<prompt>"`, inside `script` | A claude.ai sign-in (`claude auth login`), and `script`, which macOS and Linux have |
-| Codex | `codex cloud exec --env "<id>" --branch "<branch>" -` | A ChatGPT sign-in (`codex login`) and a cloud environment id |
+| Codex (legacy CLI) | `codex cloud exec --env "<id>" --branch "<branch>" -` | Both flags in local command help, a ChatGPT sign-in, and a cloud environment id for this repository |
 | GitHub Copilot | `gh agent-task create -F - --base "<branch>"` | `gh` 2.80 or newer, signed in (`gh auth login`), and Copilot coding agent enabled for the repository |
 | Other tools | none | The agent says so and offers a local [handoff](@/docs/handoff.md) note |
 
 - `claude --cloud` only starts from a terminal. The agent runs it inside `script`, reads the link and stops the local process. The cloud session keeps running. On Windows, where `script` is missing, the agent gives you the command to run from the verified temporary clone.
-- Codex needs an environment id. The agent first reads `git config --get agnostic-ai.codex-cloud-env`. If that is empty, it asks you for the id and stops. A saved id with characters other than letters, digits, `_` and `-` is invalid: the agent says so and stops. After a launch with an id you gave, it offers to save it with `git config --local agnostic-ai.codex-cloud-env <id>`, and saves it only if you agree. The id is not a secret; it stays in this checkout's local Git config, out of commits. If Codex reports the saved id as not found, the agent says it is stale and asks for a new one; clear it with `git config --local --unset agnostic-ai.codex-cloud-env`. Create or find an id at [chatgpt.com/codex/settings/environments](https://chatgpt.com/codex/settings/environments), or browse them with `codex cloud` in a terminal. The `codex cloud` command is marked experimental.
+- Codex 0.175.0 removed the legacy Cloud commands. Its replacement, `codex exec --cloud --env`, has no branch option. The skill checks the installed CLI before it asks for an environment id or makes any Git changes. When the check fails, it offers a [local handoff](@/docs/handoff.md). [Codex 0.175.0 release notes](https://github.com/openai/codex/releases/tag/rust-v0.175.0).
+- On a Codex CLI that passes the check, the agent reads `git config --get agnostic-ai.codex-cloud-env`. If that is empty, it asks you for the id and stops. A valid id uses letters, digits, `_` and `-`. Find it in [Codex environment settings](https://chatgpt.com/codex/settings/environments). After a successful launch with an id you gave, the agent offers to save it for this checkout and saves it only if you agree. If Codex reports a stale saved id, clear it with `git config --local --unset agnostic-ai.codex-cloud-env`.
 - The agent uses the GitHub Copilot row when it runs in Copilot, such as VS Code or Copilot CLI, or when you name Copilot. `gh` sends the task to the repository it picks for this checkout; with more than one remote, the agent checks `gh repo set-default --view` names the repository `origin` points to.
 
 ## Where the session shows up
 
 - The agent's last reply starts with the session link, so the local chat shows where the work went.
 - The session shows as a Cloud row in the [companion](@/docs/cli-reference/companion.md#claude-code-cloud-sessions) within about a minute, and in the user web interface when it runs with `agnostic-ai serve --scope user --cloud-sessions`, after a reload. It opens in the browser for Claude Code and in the Codex app for Codex. A project web interface lists no cloud sessions.
-- For Claude Code, **Copy resume command** in the companion or web Conversations gives you `claude --teleport <session-id>` to run in a terminal. For Codex, use `codex cloud diff <url>` and then `codex cloud apply <url>`.
+- For Claude Code, **Copy resume command** in the companion or web Conversations gives you `claude --teleport <session-id>` to run in a terminal.
+- For an existing Codex task, open its saved link to review the changes. If `codex cloud diff --help` and `codex cloud apply --help` still succeed on your CLI, use `codex cloud diff <url>` to inspect its diff and `codex cloud apply <url>` to bring the changes back.
 - A GitHub Copilot task is not listed in the companion. It shows as a pull request against the pushed branch, and in `gh agent-task list`; follow it with `gh agent-task view`.
 
 ## Limits
