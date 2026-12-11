@@ -6,6 +6,208 @@ Releases before v0.100.0 are in [docs/CHANGELOG-archive.md](docs/CHANGELOG-archi
 
 ## [Unreleased]
 
+### General
+
+#### Project boundaries
+
+- **Breaking:** Set `sync.allow-outside-folders` in user config only. Move project entries there as absolute paths (#4837).
+- `lint` flags `sync.allow-outside-folders` in a project's local config (LINT072) (#4837).
+- Import and its preview refuse configured output file links that lead outside the project, into Git metadata or to Git-ignored files (#4831).
+- `cleanup`, `revert`, `migrate` and `upgrade --requires` refuse unapproved outside spec folders before locking (#4860).
+- Folders with names like `..cache` count as children in hook, session and source checks (#4966).
+
+#### Conversations and the web app
+
+- The web app and Companion show today's Claude Code and Codex tokens per chat and in total, with a breakdown on hover (#4950, #5093).
+- `conversations stats` prints today's token counts as a table or JSON without running `serve` (#5095).
+- `GET /api/views/conversations` includes `tokensToday`, `tokensTodayTotal` and `tokensSince` (#4950).
+- Conversations shows an unknown tool's own name in file claim conflicts (#4975).
+- Web edits wait for the tab to unlock before the app sends them (#4978).
+
+#### Previews and lock files
+
+- Dry runs and `sync --plan` match real lock errors for directories, pipes and unwritable paths when a lock is needed (#4870, #4873, #4881).
+- A dry run leaves a file untouched if another process puts it in place of the lock pipe during the check (#4874).
+- Previews of `init`, `cleanup` and `revert` refuse broken `.agnostic-ai` links and links to a file (#4875).
+- `init --dry-run` refuses an existing project with the real run's message (#4880).
+- Previews resolve inline `@../` includes beside the real project, as `sync` does (#4843).
+
+#### User settings and hooks
+
+- User-level commands read `$AGNOSTIC_AI_HOME/commands/`, and sync warns for unsupported targets. Use `new command --scope user` to add one (#4886).
+- User sync leaves malformed hooks-only files alone for Cursor, Factory and Trae when it has no hooks to add or remove (#4886).
+- User sync reports invalid hook shapes in files it needs to parse and preserves the file (#4886).
+- User sync keeps another tool's files and shared hook scripts even inside a synced tool's folder (#4910).
+- User sync and its preview report when a native value replaces a differently shaped portable setting in a JSON settings file (#5117).
+
+#### Shared files
+
+- `sync --backup` keeps an earlier `.bak` when the current output still matches the last sync (#4951).
+- `import` keeps descriptions and `Applies to:` globs for rules inlined in a shared instructions file (#4952).
+- Config rewrites keep YAML `<<:` merge keys as written (#4904).
+- Markdown link checks and `@path` includes recognize the same fenced code blocks (#4967).
+
+#### Hooks and approvals
+
+- On Windows, `hook run` stops leftover subprocesses for command hooks outside Crush's embedded shell (#4963).
+- `install-hook`, `import reconcile`, `hook worktree-remove` and `hook worktree-refresh` stop Git and exit 130 on Ctrl-C or `SIGTERM` (#5065).
+- `approvals` resolves relative `AGNOSTIC_AI_HOME` and `CODEX_HOME` paths from its working directory (#5084).
+
+#### Companion menus and notices
+
+- Escape or Tab from a chat menu returns focus to the row, and Home and End reach the first and last menu item (#4914).
+- Long list errors scroll without hiding Settings, show the first line from `serve` and a hint, and keep the last 2 KiB in the log (#4914).
+- The version mismatch notice offers a **Copy install command** button for `agnostic-ai companion install` and selectable text (#4914).
+- The Companion accepts chat names up to 120 characters, including emoji, and keeps longer drafts for editing (#4914).
+
+#### Companion settings and updates
+
+- The Companion counts time asleep toward the day between automatic update checks (#5074).
+- The Companion menu shows when an update check or CLI install is running (#5074).
+- Saving Companion settings keeps damaged JSON in `companion.json.bad` or a dated backup (#5074).
+
+#### Builds
+
+- Builds use Go 1.27.5 for standard library security fixes (#5142).
+
+### By tool
+
+#### Codex
+
+- Import and sync keep HTTP MCP `http_headers_helper_env_vars`, even when empty, and sync flags project use or relative helper paths (#4888).
+- Today's Codex token counts include nested subagents, with each thread counted once (#5094).
+- Codex chats keep showing their working subagents even when an unrelated review subagent has no parent chat (#5103).
+- Home sync writes the failure policy for eligible `failClosed: true` command hooks (#4916).
+
+#### Qwen Code
+
+- Project and home sync write exec-form hook `args` and flag `shell` or spaces in the program name (#4889).
+- Sync accepts exec-form hook project paths using `${QWEN_PROJECT_DIR}` or `${CLAUDE_PROJECT_DIR}` (#4889).
+- Home sync keeps `failClosed: true` for eligible command hooks (#4916).
+- Sync writes plan mode for subagents that request it (#4925).
+
+#### Trae
+
+- Home sync writes `~/.trae/commands/` specs, takes over matching commands and protects other hand-written files (#4886).
+- Home sync reports dropped command fields and rejects unsupported Claude Code syntax with `on-unsupported: error` (#4886).
+- Home sync adds hooks and scripts, keeps your entries, and rejects an explicit version other than 1 in managed `~/.trae/hooks.json` (#4886).
+- Sync skips WebSocket MCP servers with a note (#4892).
+
+#### Augment
+
+- Sync keeps Auggie 1.x MCP references (`${NAME}` and `${NAME:-default}`) in environment variables, headers, URLs and arguments (#4885, #4939).
+- Project sync keeps disabled MCP servers disabled (#4917).
+- Project and home sync keep the working directory for stdio MCP servers (#4928).
+
+#### Qoder
+
+- Lint warns past 24 KiB for `AGENTS.md`, 8 KiB per rule or 16 KiB for always-on rules together (#4893).
+- Home sync, lint and validate reject conditional rules before they can become always-on instructions (#4930).
+- Import and sync keep nested project command names and their native display labels (#4931).
+
+#### Antigravity
+
+- Sync rounds MCP timeouts up to `timeoutSeconds` and honors native overrides, and lint flags subsecond timeouts without an override (#4887).
+- Home sync and import support explicitly targeted IDE hooks and keep their native names (#4924).
+
+#### Claude Code
+
+- A non-mapping `x-claude.env` stops sync before settings are written and raises a validate error (#5116).
+- Project sync reports when an `x-claude` value replaces a setting of a different shape (#5102).
+
+#### Factory
+
+- Home sync adds hooks to `~/.factory/hooks.json` and scripts to `~/.factory/hooks/`, keeping existing entries (#4886).
+- Sync writes repository review guidance for Droid CI, which reads it from the target branch (#4920).
+
+#### Goose
+
+- Sync sets `on_failure: block` for `failClosed: true` on `PreToolUse` and warns on other events (#4884).
+- Set `outputs.goose.mcp-file` to write stdio MCP servers in a Goose project plugin (#4922).
+
+#### Grok Build
+
+- Project import and sync preserve verbose permission rules (#4918).
+- Project import and sync preserve native HTTP hooks (#4921).
+
+#### Junie
+
+- Home sync and import support Junie's user MCP file with project server fields, and sync skips disabled servers (#4919).
+- Project and home sync name the source when a skill name exceeds Junie's 64-character limit (#4926).
+
+#### Windsurf
+
+- Home sync and import support the Devin CLI user MCP file and retain disabled servers (#4941).
+- Devin CLI loads the individual always-on rule files written by sync (#4940).
+
+#### GitHub Copilot
+
+- Import and sync keep MCP refs and escaped literals, with `${NAME}` in CLI fields and `${env:NAME}` in VS Code fields and URLs (#4885, #4932).
+
+#### Amp
+
+- Import and sync keep remote MCP transport and OAuth settings (#4929).
+
+#### Cline
+
+- Home sync and import support the Cline CLI MCP file and retain disabled servers (#4923).
+
+#### CodeBuddy Code
+
+- Import and sync keep nested project commands under the same slash command names (#4944).
+
+#### Continue
+
+- Import reads `.yml` MCP blocks and YAML blocks in nested MCP folders (#4943).
+
+#### Crush
+
+- `hook run` runs the final command of a piped Crush shell hook in a subshell, so `cmd | read x` leaves the outer value alone (#4905).
+
+#### Gemini CLI
+
+- Sync and lint flag agent names Gemini CLI skips, such as `Code.Reviewer` or `_draft` (LINT073) (#4890).
+
+#### Kimi Code
+
+- Sync warns about project MCP files below the Git root and points to the Git-root config (#4915).
+
+#### OpenCode
+
+- Import names the nested agent and command files it skips (#4927).
+
+#### Warp
+
+- Sync and lint accept `$ARGUMENTS`, `$ARGUMENTS[N]` and `$N` in Warp skills and still flag `` !`command` `` lines (#4891).
+
+#### Zed
+
+- Sync converts portable MCP timeouts to Zed seconds (#4942).
+
+### Site
+
+#### Settings and permissions
+
+- The approvals guide shows how to allow trusted reads with `permissions.allow` and notes Qwen Code user-level permission lists (#4949).
+- Home sync docs explain how dropping a target removes synced agents and skills, including with `--only`, and keeps instructions and hooks (#4911).
+- The Auggie agent color guide lists eight names for 1.x and ANSI names for 0.x (#4901).
+- The Trae guide points to **Settings > MCP**, and the Devin guide explains default imports and how to turn them off (#4898, #4897).
+- The Kilo guide explains how the two project configs merge, including instructions and MCP servers (#4945).
+
+#### Reviews and hooks
+
+- The Copilot guides cover the code review setup workflow and the default-branch requirement for cloud-agent hooks (#4896, #4900).
+- The Ellipsis guide covers earlier requests for changes that remain in force and verdict comments on PRs Ellipsis opened (#4899).
+- The Crush guide distinguishes hooks for the main agent from events inside a subagent (#4936).
+
+#### Target guides
+
+- The Junie and Grok Build guides link to current vendor references (#4933, #4934).
+- The OpenHands guide limits path-triggered rules to local chats, and the Amp guide notes that Amp also loads `.claude/rules/` (#4935, #4894).
+- The Cursor guide covers Terminal UI rules discovery and points to the Grok target (#4895).
+- The Warp guide lists supported MCP transports, and the Aider guide explains its working directory for auto-loaded files (#4937, #4938).
+- The Zed guide lists `show_summary` and `show_command`, and the CodeBuddy guide records its 2.189.0 verification (#4902, #4903).
+
 ## v0.103.0 - 2026-12-06
 
 ### Highlights
