@@ -7,17 +7,16 @@ import (
 
 // UserMCPServers renders the MCP specs that emit to target as its user
 // `mcpServers` map. ok is false when target has no such renderer.
-func UserMCPServers(target string, mcps []spec.Entry, collectors ...*Notes) (map[string]any, bool) {
-	servers, ok, err := CheckedUserMCPServers(target, mcps, collectors...)
+func UserMCPServers(target string, mcps []spec.Entry, notes *Notes) (map[string]any, bool) {
+	servers, ok, err := CheckedUserMCPServers(target, mcps, notes)
 	return servers, ok && err == nil
 }
 
-func CheckedUserMCPServers(target string, mcps []spec.Entry, collectors ...*Notes) (map[string]any, bool, error) {
+func CheckedUserMCPServers(target string, mcps []spec.Entry, notes *Notes) (map[string]any, bool, error) {
 	a, err := Resolve(target)
 	if err != nil {
 		return nil, false, err
 	}
-	notes := emit.FirstNotes(collectors)
 	if r, ok := a.(CheckedUserMCPRenderer); ok {
 		servers, err := r.CheckedUserMCPServers(userMCPs(a, mcps, notes), notes)
 		return servers, true, err
@@ -32,7 +31,7 @@ func CheckedUserMCPServers(target string, mcps []spec.Entry, collectors ...*Note
 // UserMCPServerTables renders the MCP specs that emit to target as TOML
 // table text per server name. ok is false when target has no such
 // renderer.
-func UserMCPServerTables(target string, mcps []spec.Entry, collectors ...*Notes) (map[string]string, bool) {
+func UserMCPServerTables(target string, mcps []spec.Entry, notes *Notes) (map[string]string, bool) {
 	a, err := Resolve(target)
 	if err != nil {
 		return nil, false
@@ -41,7 +40,6 @@ func UserMCPServerTables(target string, mcps []spec.Entry, collectors ...*Notes)
 	if !ok {
 		return nil, false
 	}
-	notes := emit.FirstNotes(collectors)
 	return r.UserMCPServerTables(userMCPs(a, mcps, notes), notes), true
 }
 
@@ -77,7 +75,7 @@ func ReadMCPEnvRefs(target string, server map[string]any) {
 	mcpEnvRefForms(registry[target]).ReadMCPEnvRefs(server)
 }
 
-func UserMCPArrayRecords(target string, mcps []spec.Entry, collectors ...*Notes) ([]map[string]any, error) {
+func UserMCPArrayRecords(target string, mcps []spec.Entry, notes *Notes) ([]map[string]any, error) {
 	a, err := Resolve(target)
 	if err != nil {
 		return nil, err
@@ -86,11 +84,10 @@ func UserMCPArrayRecords(target string, mcps []spec.Entry, collectors ...*Notes)
 	if !ok {
 		return nil, nil
 	}
-	notes := emit.FirstNotes(collectors)
 	return r.UserMCPArrayRecords(userMCPs(a, mcps, notes), notes)
 }
 
-func UserHookArrayRecordsForPlatform(target string, hooks []spec.Entry, scriptsDir, platform string, collectors ...*Notes) ([]map[string]any, error) {
+func UserHookArrayRecordsForPlatform(target string, hooks []spec.Entry, scriptsDir, platform string, notes *Notes) ([]map[string]any, error) {
 	a, err := Resolve(target)
 	if err != nil {
 		return nil, err
@@ -101,7 +98,7 @@ func UserHookArrayRecordsForPlatform(target string, hooks []spec.Entry, scriptsD
 	}
 	selected := TargetHooks(target, (spec.Bundle{Hooks: hooks}).For(target).Hooks)
 	if native, ok := a.(userHookPlatformRenderer); ok {
-		return native.UserHookRecordsForPlatform(selected, scriptsDir, platform, collectors...)
+		return native.UserHookRecordsForPlatform(selected, scriptsDir, platform, notes)
 	}
 	return r.UserHookRecords(selected, scriptsDir)
 }

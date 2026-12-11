@@ -20,8 +20,7 @@ func (Adapter) HookEvents() []string { return HookEvents() }
 func (Adapter) UserHookRecords(hooks []spec.Entry, scriptsDir string) ([]map[string]any, error) {
 	return (Adapter{}).UserHookRecordsForPlatform(hooks, scriptsDir, runtime.GOOS, emit.DiscardNotes)
 }
-func (Adapter) UserHookRecordsForPlatform(hooks []spec.Entry, scriptsDir, platform string, collectors ...*emit.Notes) ([]map[string]any, error) {
-	notes := emit.FirstNotes(collectors)
+func (Adapter) UserHookRecordsForPlatform(hooks []spec.Entry, scriptsDir, platform string, notes *emit.Notes) ([]map[string]any, error) {
 	out := make([]map[string]any, 0, len(hooks))
 	for _, h := range hooks {
 		m := emit.ResolveMeta(h.Meta, target)

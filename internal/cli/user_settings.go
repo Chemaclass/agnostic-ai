@@ -187,7 +187,7 @@ func userSettingsOverlapShape(managed, custom userSetting) (string, any, any) {
 
 // noteIgnoredUserSettings keeps each key the target ignores in user
 // settings and names it in a note, counting the specs it comes from.
-func noteIgnoredUserSettings(target string, f userSettingsFile, written []userSetting, collectors ...*adapters.Notes) {
+func noteIgnoredUserSettings(target string, f userSettingsFile, written []userSetting, notes *adapters.Notes) {
 	if f.ignored == nil {
 		return
 	}
@@ -205,7 +205,7 @@ func noteIgnoredUserSettings(target string, f userSettingsFile, written []userSe
 		reasons[field] = reason
 	}
 	for _, field := range slices.Sorted(maps.Keys(sources)) {
-		adapters.NoteSettingsFieldNoOp(target, "x-"+target+"."+field, len(sources[field]), reasons[field], collectors...)
+		adapters.NoteSettingsFieldNoOp(target, "x-"+target+"."+field, len(sources[field]), reasons[field], notes)
 	}
 }
 
@@ -263,13 +263,13 @@ func settingsKeysOverlap(a, b, format string) bool {
 	return a == b || strings.HasPrefix(a, b+".") || strings.HasPrefix(b, a+".")
 }
 
-func customUserSettings(target string, f userSettingsFile, settings []spec.Entry, collectors ...*adapters.Notes) []userSetting {
+func customUserSettings(target string, f userSettingsFile, settings []spec.Entry, notes *adapters.Notes) []userSetting {
 	byKey := map[string]userSetting{}
 	for _, entry := range settings {
 		block, _ := entry.Meta["x-"+target].(map[string]any)
 		flat, dotted := flattenSettings(block, f.format)
 		for _, key := range dotted {
-			adapters.NoteSettingsFieldNoOp(target, "x-"+target+"."+key, 1, "a key with a dot in its name cannot be told from a nested key here", collectors...)
+			adapters.NoteSettingsFieldNoOp(target, "x-"+target+"."+key, 1, "a key with a dot in its name cannot be told from a nested key here", notes)
 		}
 		for _, key := range slices.Sorted(maps.Keys(flat)) {
 			value := flat[key]
@@ -278,31 +278,31 @@ func customUserSettings(target string, f userSettingsFile, settings []spec.Entry
 				if reason == "" {
 					reason = "sync --scope user owns only default_model, default_plan_mode and telemetry; use an explicit profile for native tables"
 				}
-				adapters.NoteSettingsFieldNoOp(target, "x-"+target+"."+key, 1, reason, collectors...)
+				adapters.NoteSettingsFieldNoOp(target, "x-"+target+"."+key, 1, reason, notes)
 				continue
 			}
 			if value != nil && f.allowed[key] == "string" {
 				if text, ok := value.(string); !ok || strings.TrimSpace(text) == "" {
-					adapters.NoteSettingsFieldNoOp(target, "x-"+target+"."+key, 1, "native field requires a nonempty string", collectors...)
+					adapters.NoteSettingsFieldNoOp(target, "x-"+target+"."+key, 1, "native field requires a nonempty string", notes)
 					continue
 				}
 			}
 			if choices, ok := strings.CutPrefix(f.allowed[key], "enum:"); ok && value != nil {
 				if text, _ := value.(string); !slices.Contains(strings.Split(choices, "|"), text) {
-					adapters.NoteSettingsFieldNoOp(target, "x-"+target+"."+key, 1, "native field takes one of "+strings.ReplaceAll(choices, "|", ", "), collectors...)
+					adapters.NoteSettingsFieldNoOp(target, "x-"+target+"."+key, 1, "native field takes one of "+strings.ReplaceAll(choices, "|", ", "), notes)
 					continue
 				}
 			}
 			if value != nil && f.allowed[key] == "bool" {
 				if _, ok := value.(bool); !ok {
-					adapters.NoteSettingsFieldNoOp(target, "x-"+target+"."+key, 1, "native field requires a boolean", collectors...)
+					adapters.NoteSettingsFieldNoOp(target, "x-"+target+"."+key, 1, "native field requires a boolean", notes)
 					continue
 				}
 			}
 			if value != nil && f.voice != nil && key == f.voice.language && f.voice.languageValid != nil {
 				language, ok := value.(string)
 				if !ok || !f.voice.languageValid(language) {
-					adapters.NoteSettingsFieldNoOp(target, "x-"+target+"."+key, 1, f.voice.notes["language"], collectors...)
+					adapters.NoteSettingsFieldNoOp(target, "x-"+target+"."+key, 1, f.voice.notes["language"], notes)
 					continue
 				}
 			}
@@ -315,7 +315,7 @@ func customUserSettings(target string, f userSettingsFile, settings []spec.Entry
 				reservedKey = strings.SplitN(key, ".", 2)[0]
 			}
 			if reason, ok := f.reserved[reservedKey]; ok {
-				adapters.NoteSettingsFieldNoOp(target, "x-"+target+"."+key, 1, reason, collectors...)
+				adapters.NoteSettingsFieldNoOp(target, "x-"+target+"."+key, 1, reason, notes)
 				continue
 			}
 			// A later key replaces what an earlier one set at, under, or
@@ -330,7 +330,7 @@ func customUserSettings(target string, f userSettingsFile, settings []spec.Entry
 			}
 			if f.format == "toml" {
 				if _, err := textedit.TOMLValueText(value); err != nil {
-					adapters.NoteSettingsFieldNoOp(target, "x-"+target+"."+key, 1, "sync --scope user writes top-level scalars and arrays of config.toml, not tables", collectors...)
+					adapters.NoteSettingsFieldNoOp(target, "x-"+target+"."+key, 1, "sync --scope user writes top-level scalars and arrays of config.toml, not tables", notes)
 					continue
 				}
 			}

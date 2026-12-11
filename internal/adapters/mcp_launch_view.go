@@ -14,8 +14,7 @@ func mcpEnvRefForms(a Adapter) emit.MCPEnvRefForms {
 
 // rewriteMCPRefs writes mcps' references in a's own form, checking only
 // the url and args a's MCP writer emits.
-func rewriteMCPRefs(a Adapter, mcps []spec.Entry, collectors ...*Notes) []spec.Entry {
-	notes := emit.FirstNotes(collectors)
+func rewriteMCPRefs(a Adapter, mcps []spec.Entry, notes *Notes) []spec.Entry {
 	if rewriter, ok := a.(mcpReferenceRewriter); ok {
 		return rewriter.RewriteMCPReferences(mcps, notes)
 	}
