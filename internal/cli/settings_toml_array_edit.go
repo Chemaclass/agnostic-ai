@@ -140,38 +140,9 @@ func mergeTOMLArrayRecords(path string, data []byte, parent string, want map[str
 			proven[id] = true
 		}
 	}
-	m := userSettingsMerge{owned: map[string]any{}}
-	var edits tomlArrayEdits
-	for _, name := range slices.Sorted(maps.Keys(want)) {
-		value := want[name]
-		have, present := current[name]
-		old, owned := previous[name]
-		switch {
-		case !present:
-			edits.add = append(edits.add, name)
-		case jsonvalue.SameSetting(have.value, value):
-			if !owned {
-				m.adopted = append(m.adopted, parent+"."+name)
-			}
-		case owned && jsonvalue.SameSetting(have.value, old):
-			edits.replace = append(edits.replace, name)
-		default:
-			return m, nil, fmt.Errorf("%s: %s.%s differs from the managed value; import it or make the spec match before syncing", path, parent, name)
-		}
-		m.owned[name] = jsonvalue.JSONRoundTrip(value)
-	}
-	for name, old := range previous {
-		if _, ok := want[name]; ok {
-			continue
-		}
-		if have, ok := current[name]; ok {
-			if !jsonvalue.SameSetting(have.value, old) {
-				return m, nil, fmt.Errorf("%s: %s.%s was edited outside agnostic-ai; import or remove it before syncing", path, parent, name)
-			}
-			edits.remove = append(edits.remove, name)
-		} else {
-			delete(nextLayouts, name)
-		}
+	m, edits, err := planTOMLArrayEdits(path, parent, want, previous, current, nextLayouts)
+	if err != nil {
+		return m, nil, err
 	}
 	if len(edits.remove)+len(edits.replace)+len(edits.add) == 0 {
 		return m, nextLayouts, nil
@@ -282,6 +253,43 @@ func mergeTOMLArrayRecords(path string, data []byte, parent string, want map[str
 		m.data = []byte{}
 	}
 	return m, nextLayouts, nil
+}
+
+func planTOMLArrayEdits(path, parent string, want map[string]map[string]any, previous map[string]any, current map[string]tomlArrayRecord, layouts map[string]tomlArrayLayout) (userSettingsMerge, tomlArrayEdits, error) {
+	m := userSettingsMerge{owned: map[string]any{}}
+	var edits tomlArrayEdits
+	for _, name := range slices.Sorted(maps.Keys(want)) {
+		value := want[name]
+		have, present := current[name]
+		old, owned := previous[name]
+		switch {
+		case !present:
+			edits.add = append(edits.add, name)
+		case jsonvalue.SameSetting(have.value, value):
+			if !owned {
+				m.adopted = append(m.adopted, parent+"."+name)
+			}
+		case owned && jsonvalue.SameSetting(have.value, old):
+			edits.replace = append(edits.replace, name)
+		default:
+			return m, edits, fmt.Errorf("%s: %s.%s differs from the managed value; import it or make the spec match before syncing", path, parent, name)
+		}
+		m.owned[name] = jsonvalue.JSONRoundTrip(value)
+	}
+	for name, old := range previous {
+		if _, ok := want[name]; ok {
+			continue
+		}
+		if have, ok := current[name]; ok {
+			if !jsonvalue.SameSetting(have.value, old) {
+				return m, edits, fmt.Errorf("%s: %s.%s was edited outside agnostic-ai; import or remove it before syncing", path, parent, name)
+			}
+			edits.remove = append(edits.remove, name)
+		} else {
+			delete(layouts, name)
+		}
+	}
+	return m, edits, nil
 }
 
 func verifyTOMLArrayEdit(path, parent string, result []byte, original map[string]any, current map[string]tomlArrayRecord, want map[string]map[string]any, edits tomlArrayEdits) error {

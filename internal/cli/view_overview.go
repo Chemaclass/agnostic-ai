@@ -225,54 +225,9 @@ func newViewCmdWithPorts(browser func(string) error, probe func(string, time.Dur
 				}
 				return nil
 			}
-			var free []string
-			for _, candidate := range candidates {
-				running := probe(candidate, viewProbeTimeout)
-				if running == nil {
-					free = append(free, candidate)
-					continue
-				}
-				err := mismatch(candidate, running)
-				if err == nil {
-					return reuse(candidate)
-				}
-				if explicit {
-					return err
-				}
-			}
-			// A failed bind means something listens, possibly a server still
-			// starting. Rechecks spend one shared budget by the time they
-			// take; once it runs out each still gets the short timeout.
-			budget := viewBusyProbeTimeout
-			var bindErr error
-			for _, candidate := range free {
-				err := serveView(cmd, open, candidate, root, useUser, !companion)
-				var listenErr *net.OpError
-				if !errors.As(err, &listenErr) || listenErr.Op != "listen" {
-					return err
-				}
-				bindErr = err
-				started := now()
-				running := probe(candidate, max(budget, viewProbeTimeout))
-				budget -= now().Sub(started)
-				if running != nil {
-					taken := mismatch(candidate, running)
-					if taken == nil {
-						return reuse(candidate)
-					}
-					if explicit {
-						return taken
-					}
-				}
-				if explicit {
-					return err
-				}
-			}
-			first, last := candidates[0], candidates[len(candidates)-1]
-			if bindErr != nil {
-				return fmt.Errorf("no port from %s to %s could be opened; use --addr to choose one: %w", first, last, bindErr)
-			}
-			return fmt.Errorf("every port from %s to %s serves another configuration; use --addr to choose one", first, last)
+			return reuseOrStartViewServer(candidates, explicit, probe, now, mismatch, reuse, func(candidate string) error {
+				return serveView(cmd, open, candidate, root, useUser, !companion)
+			})
 		},
 	}
 	cmd.Flags().StringVar(&dir, "dir", ".", "Project directory to read.")
@@ -280,6 +235,57 @@ func newViewCmdWithPorts(browser func(string) error, probe func(string, time.Dur
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Print the overview as JSON without opening the web interface.")
 	addScopeFlag(cmd, &userLevel, "Read the user-level configuration in $AGNOSTIC_AI_HOME (default ~/.agnostic-ai).")
 	return cmd
+}
+
+func reuseOrStartViewServer(candidates []string, explicit bool, probe func(string, time.Duration) *viewServer, now func() time.Time, mismatch func(string, *viewServer) error, reuse, start func(string) error) error {
+	var free []string
+	for _, candidate := range candidates {
+		running := probe(candidate, viewProbeTimeout)
+		if running == nil {
+			free = append(free, candidate)
+			continue
+		}
+		err := mismatch(candidate, running)
+		if err == nil {
+			return reuse(candidate)
+		}
+		if explicit {
+			return err
+		}
+	}
+	// A failed bind means something listens, possibly a server still
+	// starting. Rechecks spend one shared budget by the time they
+	// take; once it runs out each still gets the short timeout.
+	budget := viewBusyProbeTimeout
+	var bindErr error
+	for _, candidate := range free {
+		err := start(candidate)
+		var listenErr *net.OpError
+		if !errors.As(err, &listenErr) || listenErr.Op != "listen" {
+			return err
+		}
+		bindErr = err
+		started := now()
+		running := probe(candidate, max(budget, viewProbeTimeout))
+		budget -= now().Sub(started)
+		if running != nil {
+			taken := mismatch(candidate, running)
+			if taken == nil {
+				return reuse(candidate)
+			}
+			if explicit {
+				return taken
+			}
+		}
+		if explicit {
+			return err
+		}
+	}
+	first, last := candidates[0], candidates[len(candidates)-1]
+	if bindErr != nil {
+		return fmt.Errorf("no port from %s to %s could be opened; use --addr to choose one: %w", first, last, bindErr)
+	}
+	return fmt.Errorf("every port from %s to %s serves another configuration; use --addr to choose one", first, last)
 }
 
 func sameProjectRoot(a, b string) bool {

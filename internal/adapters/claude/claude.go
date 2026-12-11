@@ -405,88 +405,17 @@ func writeSettings(sess *emit.Session, hooks, settings, mcps []spec.Entry, dir s
 	if err := dropStaleHookTargetEnv(doc, hooks); err != nil {
 		return fmt.Errorf("%s: %w", settingsSource, err)
 	}
-	// `permissions` is a nested object whose allow/deny/ask lists are
-	// additive security rules. A wholesale key replace would drop rules a
-	// lower layer authored (e.g. config setting only `deny` would erase a
-	// spec `allow`). Union them across overlay (base), spec, then config so
-	// no layer silently loses another's rules. Scalars keep last-wins.
-	// Without an overlay the base is the file on disk, which holds the
-	// rules the last sync added, so those are stripped first. An overlay
-	// is the user's own settings and is never stripped.
-	docBase := docPermissions(doc)
-	base, keep := docBase, docBase
-	if overlay == nil {
-		base = owned.Strip(docBase)
-		keep = nil
-		if owned.Recorded() {
-			keep = base
-		}
-	}
-	translated := translatedSettingsKeys(specSettings, configSettings, hasHooks)
-	generated := []map[string]any{mapOf(specSettings["permissions"]), mapOf(configSettings["permissions"]), mapOf(mapOf(custom)["permissions"])}
-	mergedPerms := mergePermissions(base, mapOf(specSettings["permissions"]), mapOf(configSettings["permissions"]))
-	delete(specSettings, "permissions")
-	delete(configSettings, "permissions")
-	if len(mergedPerms) > 0 {
-		specSettings["permissions"] = mergedPerms
-	} else if docBase != nil {
-		doc.Delete("permissions")
-	}
-	for _, k := range orderedConfigKeys(specSettings) {
-		if err := doc.Set(k, specSettings[k]); err != nil {
-			return fmt.Errorf("claude settings: marshal %s: %w", k, err)
-		}
-	}
-	for _, k := range orderedConfigKeys(configSettings) {
-		value := configSettings[k]
-		if object, ok := value.(map[string]any); ok {
-			if overlay == nil {
-				value, err = sess.MergeJSONEntriesInto(path, doc, k, object)
-				if err != nil {
-					return err
-				}
-			} else {
-				value = mergeCustomKey(emit.DiscardNotes, doc, k, value)
-			}
-		}
-		if err := doc.Set(k, value); err != nil {
-			return fmt.Errorf("claude settings: marshal %s: %w", k, err)
-		}
-	}
-	switch {
-	case overlay == nil:
-		// Merging into the file on disk: keep the hook entries sync did
-		// not write, and claim only its own (#1858).
-		hookClaims, err := mergeHooksInto(sess, doc, path, hooks)
-		if err != nil {
-			return err
-		}
-		claimed = append(claimed, hookClaims...)
-	case hasHooks:
-		order := loadCapturedHookOrderWithSession(sess)
-		if err := doc.SetAt(order.Index(doc.Keys()), "hooks", hookSettingsJSONWithOrder(sess, hooks, order.Events, sess.Notes())); err != nil {
-			return fmt.Errorf("claude settings: marshal hooks: %w", err)
-		}
-	default:
-		doc.Delete("hooks")
-	}
-	if err := addHookTargetEnv(doc, hooks); err != nil {
-		return fmt.Errorf("%s: %w", settingsSource, err)
-	}
-	for _, k := range orderedConfigKeys(custom) {
-		notes := emit.DiscardNotes
-		if translated[k] {
-			notes = sess.Notes()
-		}
-		if err := doc.Set(k, mergeCustomKey(notes, doc, k, custom[k])); err != nil {
-			return fmt.Errorf("claude settings: marshal %s: %w", k, err)
-		}
-	}
-	permissions := docPermissions(doc)
-	if err := owned.Record(sess, permissions, keep, generated, dryRun); err != nil {
+	layers := projectSettingsLayers{spec: specSettings, config: configSettings, custom: custom}
+	merged, err := layers.apply(sess, doc, path, settingsSource, overlay != nil, owned, hooks)
+	if err != nil {
 		return err
 	}
-	owns := emit.OwnedRulesOf(permissions, keep, generated)
+	claimed = append(claimed, merged.hookClaims...)
+	permissions := docPermissions(doc)
+	if err := owned.Record(sess, permissions, merged.keep, merged.generated, dryRun); err != nil {
+		return err
+	}
+	owns := emit.OwnedRulesOf(permissions, merged.keep, merged.generated)
 	if owned.Exists() && len(owns) == 0 {
 		sess.MarkCleanupOnly(filepath.Join(dir, OwnedPermissionsFile))
 	}
@@ -519,7 +448,7 @@ func writeSettings(sess *emit.Session, hooks, settings, mcps []spec.Entry, dir s
 	} else {
 		released = append(released, []string{rejectionKey})
 	}
-	for _, layer := range generated {
+	for _, layer := range merged.generated {
 		for k, v := range layer {
 			switch v.(type) {
 			case []any, []string, map[string]any:
@@ -542,6 +471,98 @@ func writeSettings(sess *emit.Session, hooks, settings, mcps []spec.Entry, dir s
 		sess.MarkCleanupOnly(path)
 	}
 	return nil
+}
+
+type projectSettingsLayers struct {
+	spec, config, custom map[string]any
+}
+
+type projectSettingsMerge struct {
+	keep       map[string]any
+	generated  []map[string]any
+	hookClaims []emit.MergedKey
+}
+
+func (layers projectSettingsLayers) apply(sess *emit.Session, doc *emit.OrderedJSON, path, settingsSource string, hasOverlay bool, owned emit.OwnedRules, hooks []spec.Entry) (projectSettingsMerge, error) {
+	// `permissions` is a nested object whose allow/deny/ask lists are
+	// additive security rules. A wholesale key replace would drop rules a
+	// lower layer authored (e.g. config setting only `deny` would erase a
+	// spec `allow`). Union them across overlay (base), spec, then config so
+	// no layer silently loses another's rules. Scalars keep last-wins.
+	// Without an overlay the base is the file on disk, which holds the
+	// rules the last sync added, so those are stripped first. An overlay
+	// is the user's own settings and is never stripped.
+	docBase := docPermissions(doc)
+	base, keep := docBase, docBase
+	if !hasOverlay {
+		base = owned.Strip(docBase)
+		keep = nil
+		if owned.Recorded() {
+			keep = base
+		}
+	}
+	translated := translatedSettingsKeys(layers.spec, layers.config, len(hooks) > 0)
+	generated := []map[string]any{mapOf(layers.spec["permissions"]), mapOf(layers.config["permissions"]), mapOf(mapOf(layers.custom)["permissions"])}
+	mergedPerms := mergePermissions(base, mapOf(layers.spec["permissions"]), mapOf(layers.config["permissions"]))
+	delete(layers.spec, "permissions")
+	delete(layers.config, "permissions")
+	if len(mergedPerms) > 0 {
+		layers.spec["permissions"] = mergedPerms
+	} else if docBase != nil {
+		doc.Delete("permissions")
+	}
+	var err error
+	for _, k := range orderedConfigKeys(layers.spec) {
+		if err := doc.Set(k, layers.spec[k]); err != nil {
+			return projectSettingsMerge{}, fmt.Errorf("claude settings: marshal %s: %w", k, err)
+		}
+	}
+	for _, k := range orderedConfigKeys(layers.config) {
+		value := layers.config[k]
+		if object, ok := value.(map[string]any); ok {
+			if !hasOverlay {
+				value, err = sess.MergeJSONEntriesInto(path, doc, k, object)
+				if err != nil {
+					return projectSettingsMerge{}, err
+				}
+			} else {
+				value = mergeCustomKey(emit.DiscardNotes, doc, k, value)
+			}
+		}
+		if err := doc.Set(k, value); err != nil {
+			return projectSettingsMerge{}, fmt.Errorf("claude settings: marshal %s: %w", k, err)
+		}
+	}
+	var hookClaims []emit.MergedKey
+	switch {
+	case !hasOverlay:
+		// Merging into the file on disk: keep the hook entries sync did
+		// not write, and claim only its own (#1858).
+		hookClaims, err = mergeHooksInto(sess, doc, path, hooks)
+		if err != nil {
+			return projectSettingsMerge{}, err
+		}
+	case len(hooks) > 0:
+		order := loadCapturedHookOrderWithSession(sess)
+		if err := doc.SetAt(order.Index(doc.Keys()), "hooks", hookSettingsJSONWithOrder(sess, hooks, order.Events, sess.Notes())); err != nil {
+			return projectSettingsMerge{}, fmt.Errorf("claude settings: marshal hooks: %w", err)
+		}
+	default:
+		doc.Delete("hooks")
+	}
+	if err := addHookTargetEnv(doc, hooks); err != nil {
+		return projectSettingsMerge{}, fmt.Errorf("%s: %w", settingsSource, err)
+	}
+	for _, k := range orderedConfigKeys(layers.custom) {
+		notes := emit.DiscardNotes
+		if translated[k] {
+			notes = sess.Notes()
+		}
+		if err := doc.Set(k, mergeCustomKey(notes, doc, k, layers.custom[k])); err != nil {
+			return projectSettingsMerge{}, fmt.Errorf("claude settings: marshal %s: %w", k, err)
+		}
+	}
+	return projectSettingsMerge{keep: keep, generated: generated, hookClaims: hookClaims}, nil
 }
 
 // releasedHookKeys gives up hook paths removed while rendering the current specs.

@@ -128,6 +128,13 @@ func (im importer) importFromKimi(root string, src config.Sources, cfg *config.C
 			}
 		}
 	}
+	if err := im.importKimiProjectInstructions(root, main, src.Rules); err != nil {
+		return err
+	}
+	return im.captureHookScripts(root, "kimi")
+}
+
+func (im importer) importKimiProjectInstructions(root, main, rules string) error {
 	if data, err := im.readKimiInstructions(root, filepath.Join(root, main)); err == nil {
 		if _, err := im.mirrorBody(root, main, header.Strip(adapters.StripGeneratedAppendices(string(data)))); err != nil {
 			return err
@@ -136,7 +143,7 @@ func (im importer) importFromKimi(root string, src config.Sources, cfg *config.C
 		return projectfs.ReadError(main, err)
 	}
 	tree := im.importTreeFor(root)
-	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
@@ -179,21 +186,21 @@ func (im importer) importFromKimi(root string, src config.Sources, cfg *config.C
 		}
 		if strings.Contains(string(data), adapters.RulesStartMarker) {
 			for _, r := range generatedBlockRules(body) {
-				if err := im.writeKimiRuleSection(im.importSourcePath(root, src.Rules), r, scope); err != nil {
+				if err := im.writeKimiRuleSection(im.importSourcePath(root, rules), r, scope); err != nil {
 					return err
 				}
 			}
 			if name, _, text, ok := singleGeneratedRule(body); ok {
-				return im.writeKimiRule(im.importSourcePath(root, src.Rules), name, text, scope)
+				return im.writeKimiRule(im.importSourcePath(root, rules), name, text, scope)
 			}
 			return nil
 		}
-		return im.writeKimiRule(im.importSourcePath(root, src.Rules), "kimi-"+slugify(rel), body, scope)
+		return im.writeKimiRule(im.importSourcePath(root, rules), "kimi-"+slugify(rel), body, scope)
 	})
 	if err != nil {
 		return fmt.Errorf("import Kimi instructions: %w", err)
 	}
-	return im.captureHookScripts(root, "kimi")
+	return nil
 }
 
 func (im importer) noteKimiSkillCollisions(root, first, second string, seen map[string]bool) error {

@@ -23,7 +23,6 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
-	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // syncedSpecFileSums records only files a target rendered, retaining
@@ -439,14 +438,6 @@ func underAny(path string, dirs []string) bool {
 		rel, inside := filealias.PathBelow(base, abs)
 		return inside && rel != "."
 	})
-}
-
-// printImportOverwrites lists, in an import preview, the existing specs
-// an import with --overwrite replaces.
-func printImportOverwrites(w io.Writer, entries []importPreviewEntry) {
-	for _, e := range entries {
-		_, _ = fmt.Fprintf(w, "  ! replaces %s, which holds different content (%s)\n", term.Printable(e.path), strings.Join(e.sources, ", "))
-	}
 }
 
 // importOverwriteError lists the existing specs an import would replace

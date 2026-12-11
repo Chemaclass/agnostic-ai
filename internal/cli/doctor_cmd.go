@@ -369,8 +369,19 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 		cmd.Printf("  ! %s\n", migrationHint)
 	}
 
+	return reportDoctorOutputChecks(cmd, opts, cfg, scope.bundle, quiet, doctorTextFindings{
+		lint:               lint,
+		unmanaged:          unmanaged,
+		unmanagedUnchecked: unmanagedErr != nil,
+		requiresUnchecked:  requiresUnchecked,
+		skillOverrides:     skillOverrides,
+	})
+}
+
+func reportDoctorOutputChecks(cmd *cobra.Command, opts doctorOptions, cfg *config.Config, source spec.Bundle, quiet bool, findings doctorTextFindings) error {
+	targets := opts.targets
 	// 4. Drift
-	drift, err := reportDoctorDrift(cmd, opts, cfg, scope.bundle)
+	drift, err := reportDoctorDrift(cmd, opts, cfg, source)
 	if err != nil {
 		return err
 	}
@@ -426,23 +437,17 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 	mergedHooks := mergedClaudeHookSpecs(cfg, bundle)
 	reportMergedClaudeHookSpecs(cmd, cfg, mergedHooks)
 
-	return finishDoctorText(cmd, opts, cfg, doctorTextFindings{
-		drift:              drift,
-		scriptDrift:        scriptDrift,
-		lint:               lint,
-		hookTrust:          hookTrust,
-		unmanaged:          unmanaged,
-		unmanagedUnchecked: unmanagedErr != nil,
-		requiresUnchecked:  requiresUnchecked,
-		packaging:          packaging,
-		mergedHooks:        len(mergedHooks),
-		unloadableRules:    unloadableRules,
-		brokenRefs:         brokenRefs,
-		cloneSetup:         cloneSetup,
-		mcpCommands:        mcpCommands,
-		mcpEnv:             mcpEnv,
-		skillOverrides:     skillOverrides,
-	})
+	findings.drift = drift
+	findings.scriptDrift = scriptDrift
+	findings.hookTrust = hookTrust
+	findings.packaging = packaging
+	findings.mergedHooks = len(mergedHooks)
+	findings.unloadableRules = unloadableRules
+	findings.brokenRefs = brokenRefs
+	findings.cloneSetup = cloneSetup
+	findings.mcpCommands = mcpCommands
+	findings.mcpEnv = mcpEnv
+	return finishDoctorText(cmd, opts, cfg, findings)
 }
 
 // doctorDrift is what the drift step found, and the bundle the later

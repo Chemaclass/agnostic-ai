@@ -141,45 +141,12 @@ func (s *Session) mergeJSONFile(path string, keys map[string]any, nested map[str
 		return err
 	}
 	names := orderedMergeKeys(keys, order)
-	var owned []MergedKey
-	var released [][]string
-	// replacedHand is set when a value a spec now sets takes the place of
-	// one the user wrote and sync never claimed.
-	replacedHand := false
-	claim := func(path []string, kind mergeClaimKind, items []string, follows string) {
-		switch kind {
-		case claimWhole, claimItems:
-			owned = append(owned, MergedKey{Path: path, Items: items})
-		case claimEntries:
-			released = append(released, path)
-			for _, entry := range items {
-				owned = append(owned, MergedKey{Path: append(slices.Clone(path), entry)})
-			}
-		case claimFollow:
-			owned = append(owned, MergedKey{Path: path, Follows: follows})
-		case claimNothing:
-			released = append(released, path)
-		}
-	}
-	// claimWithin records what sync added inside a value it just claimed
-	// whole at path (ClaimedJSONWithEntries).
-	claimWithin := func(path []string, raw any) {
-		within, ok := raw.(claimedWithin)
-		if !ok || len(owned) == 0 {
-			return
-		}
-		if within.entries != nil {
-			released = append(released, path)
-		}
-		for _, entry := range within.entries {
-			owned = append(owned, MergedKey{Path: append(slices.Clone(path), entry...)})
-		}
-	}
+	var claims jsonMergeClaims
 	for _, k := range names {
 		value, kind, items, follows := mergeClaim(keys[k])
 		if _, remove := value.(removeJSONKey); remove {
 			doc.Delete(k)
-			released = append(released, []string{k})
+			claims.released = append(claims.released, []string{k})
 			continue
 		}
 		if kind == claimRetire {
@@ -187,7 +154,7 @@ func (s *Session) mergeJSONFile(path string, keys map[string]any, nested map[str
 			// not edited since goes in this write, not a later one.
 			if claim, ok := priorClaim(s.prior().MergedKeys(path), []string{k}); ok && claim.Items == nil && claim.Sum == follows {
 				doc.Delete(k)
-				released = append(released, []string{k})
+				claims.released = append(claims.released, []string{k})
 				continue
 			}
 			kind = claimKeep
@@ -195,7 +162,7 @@ func (s *Session) mergeJSONFile(path string, keys map[string]any, nested map[str
 		if children, ok := value.(orderedChildren); ok {
 			// Claims move to the children, so a claim on the whole
 			// object, as older versions made, goes.
-			released = append(released, []string{k})
+			claims.released = append(claims.released, []string{k})
 			existing := NewOrderedJSON()
 			if raw, found := doc.Get(k); found && json.Unmarshal(raw, existing) != nil {
 				existing = NewOrderedJSON()
@@ -204,17 +171,17 @@ func (s *Session) mergeJSONFile(path string, keys map[string]any, nested map[str
 				childValue, childKind, childItems, childFollows := mergeClaim(children.values[child])
 				if _, remove := childValue.(removeJSONKey); remove {
 					existing.Delete(child)
-					released = append(released, []string{k, child})
+					claims.released = append(claims.released, []string{k, child})
 					continue
 				}
 				if err := existing.Set(child, childValue); err != nil {
 					return fmt.Errorf("marshal %s key %s.%s: %w", path, k, child, err)
 				}
-				claim([]string{k, child}, childKind, childItems, childFollows)
+				claims.record([]string{k, child}, childKind, childItems, childFollows)
 			}
 			if len(existing.Keys()) == 0 {
 				doc.Delete(k)
-				released = append(released, []string{k})
+				claims.released = append(claims.released, []string{k})
 				continue
 			}
 			if err := doc.Set(k, existing); err != nil {
@@ -229,9 +196,9 @@ func (s *Session) mergeJSONFile(path string, keys map[string]any, nested map[str
 			}
 			// Claims move to the entries, so a claim on the whole map, or
 			// on an entry that left, goes.
-			released = append(released, []string{k})
+			claims.released = append(claims.released, []string{k})
 			for _, entryPath := range claimed {
-				owned = append(owned, MergedKey{Path: entryPath})
+				claims.owned = append(claims.owned, MergedKey{Path: entryPath})
 			}
 			if err := doc.Set(k, merged); err != nil {
 				return fmt.Errorf("marshal %s key %s: %w", path, k, err)
@@ -239,85 +206,132 @@ func (s *Session) mergeJSONFile(path string, keys map[string]any, nested map[str
 			continue
 		}
 		incoming, isObject := value.(map[string]any)
-		if !nested[k] || !isObject || kind != claimWhole {
-			claim([]string{k}, kind, items, follows)
-			claimWithin([]string{k}, keys[k])
-		} else {
-			// A value an earlier sync wrote whole now merges child by
-			// child, so the claims move to the children. The old value
-			// goes first while nobody has edited it, as it would if no
-			// spec wrote the key any more; an edited one stays.
-			if prior, ok := priorClaim(s.prior().MergedKeys(path), []string{k}); ok && prior.Items == nil {
-				released = append(released, []string{k})
-				if raw, found := doc.Get(k); found && unchangedSince(s.prior().MergedKeys(path), []string{k}, raw) {
-					doc.Delete(k)
-				}
+		if nested[k] && isObject && kind == claimWhole {
+			if err := s.mergeNestedJSONKey(path, doc, k, incoming, &claims); err != nil {
+				return err
 			}
-			children := make(map[string]any, len(incoming))
-			priorKeys := s.prior().MergedKeys(path)
-			_, wholeClaim := priorClaim(priorKeys, []string{k})
-			for child, raw := range incoming {
-				if inner, ok := raw.(nestedJSONObject); ok {
-					object := NewOrderedJSON()
-					if existing, found := jsonValueAt(doc, []string{k, child}); found && json.Unmarshal(existing, object) != nil {
-						// A value the user wrote that is not an object stays.
-						continue
-					}
-					for _, name := range slices.Sorted(maps.Keys(inner.values)) {
-						value, kind, items, follows := mergeClaim(inner.values[name])
-						if _, remove := value.(removeJSONKey); remove {
-							object.Delete(name)
-							released = append(released, []string{k, child, name})
-							continue
-						}
-						if err := object.Set(name, value); err != nil {
-							return fmt.Errorf("marshal %s key %s.%s.%s: %w", path, k, child, name, err)
-						}
-						claim([]string{k, child, name}, kind, items, follows)
-					}
-					children[child] = object
-					if object.Len() == 0 {
-						children[child] = RemoveJSONKey
-					}
-					continue
-				}
-				childValue, childKind, childItems, childFollows := mergeClaim(raw)
-				children[child] = childValue
-				if childKind == claimWhole && !wholeClaim {
-					if _, synced := priorClaim(priorKeys, []string{k, child}); !synced && s.replacesHandValue(doc, k, child, childValue) {
-						replacedHand = true
-					}
-				}
-				if _, remove := childValue.(removeJSONKey); remove {
-					released = append(released, []string{k, child})
-					continue
-				}
-				claim([]string{k, child}, childKind, childItems, childFollows)
-				claimWithin([]string{k, child}, raw)
-			}
-			value = mergeJSONObject(doc, k, children)
-			// An object sync emptied goes, so the file keeps no empty shell.
-			if object, ok := value.(*OrderedJSON); ok && object.Len() == 0 && claimedUnder(priorKeys, k) {
-				doc.Delete(k)
-				released = append(released, []string{k})
-				continue
-			}
+			continue
 		}
+		claims.record([]string{k}, kind, items, follows)
+		claims.recordWithin([]string{k}, keys[k])
 		if err := doc.Set(k, value); err != nil {
 			return fmt.Errorf("marshal %s key %s: %w", path, k, err)
 		}
 	}
-	released = append(released, s.dropStaleJSONClaims(path, doc, keys, nested)...)
+	claims.released = append(claims.released, s.dropStaleJSONClaims(path, doc, keys, nested)...)
 	raw, err := MarshalJSONIndent(doc)
 	if err != nil {
 		return fmt.Errorf("marshal %s: %w", path, err)
 	}
-	if replacedHand {
+	if claims.replacedHandValue {
 		if err := s.saveReplacedHandValue(path, dryRun); err != nil {
 			return err
 		}
 	}
-	return s.WriteMergedJSON(path, string(raw)+"\n", owned, released, dryRun)
+	return s.WriteMergedJSON(path, string(raw)+"\n", claims.owned, claims.released, dryRun)
+}
+
+type jsonMergeClaims struct {
+	owned             []MergedKey
+	released          [][]string
+	replacedHandValue bool
+}
+
+func (claims *jsonMergeClaims) record(path []string, kind mergeClaimKind, items []string, follows string) {
+	switch kind {
+	case claimWhole, claimItems:
+		claims.owned = append(claims.owned, MergedKey{Path: path, Items: items})
+	case claimEntries:
+		claims.released = append(claims.released, path)
+		for _, entry := range items {
+			claims.owned = append(claims.owned, MergedKey{Path: append(slices.Clone(path), entry)})
+		}
+	case claimFollow:
+		claims.owned = append(claims.owned, MergedKey{Path: path, Follows: follows})
+	case claimNothing:
+		claims.released = append(claims.released, path)
+	}
+}
+
+// recordWithin records what sync added inside a value it just claimed
+// whole at path (ClaimedJSONWithEntries).
+func (claims *jsonMergeClaims) recordWithin(path []string, raw any) {
+	within, ok := raw.(claimedWithin)
+	if !ok || len(claims.owned) == 0 {
+		return
+	}
+	if within.entries != nil {
+		claims.released = append(claims.released, path)
+	}
+	for _, entry := range within.entries {
+		claims.owned = append(claims.owned, MergedKey{Path: append(slices.Clone(path), entry...)})
+	}
+}
+
+func (s *Session) mergeNestedJSONKey(path string, doc *OrderedJSON, k string, incoming map[string]any, claims *jsonMergeClaims) error {
+	// A value an earlier sync wrote whole now merges child by
+	// child, so the claims move to the children. The old value
+	// goes first while nobody has edited it, as it would if no
+	// spec wrote the key any more; an edited one stays.
+	if prior, ok := priorClaim(s.prior().MergedKeys(path), []string{k}); ok && prior.Items == nil {
+		claims.released = append(claims.released, []string{k})
+		if raw, found := doc.Get(k); found && unchangedSince(s.prior().MergedKeys(path), []string{k}, raw) {
+			doc.Delete(k)
+		}
+	}
+	children := make(map[string]any, len(incoming))
+	priorKeys := s.prior().MergedKeys(path)
+	_, wholeClaim := priorClaim(priorKeys, []string{k})
+	for child, raw := range incoming {
+		if inner, ok := raw.(nestedJSONObject); ok {
+			object := NewOrderedJSON()
+			if existing, found := jsonValueAt(doc, []string{k, child}); found && json.Unmarshal(existing, object) != nil {
+				// A value the user wrote that is not an object stays.
+				continue
+			}
+			for _, name := range slices.Sorted(maps.Keys(inner.values)) {
+				value, kind, items, follows := mergeClaim(inner.values[name])
+				if _, remove := value.(removeJSONKey); remove {
+					object.Delete(name)
+					claims.released = append(claims.released, []string{k, child, name})
+					continue
+				}
+				if err := object.Set(name, value); err != nil {
+					return fmt.Errorf("marshal %s key %s.%s.%s: %w", path, k, child, name, err)
+				}
+				claims.record([]string{k, child, name}, kind, items, follows)
+			}
+			children[child] = object
+			if object.Len() == 0 {
+				children[child] = RemoveJSONKey
+			}
+			continue
+		}
+		childValue, childKind, childItems, childFollows := mergeClaim(raw)
+		children[child] = childValue
+		if childKind == claimWhole && !wholeClaim {
+			if _, synced := priorClaim(priorKeys, []string{k, child}); !synced && s.replacesHandValue(doc, k, child, childValue) {
+				claims.replacedHandValue = true
+			}
+		}
+		if _, remove := childValue.(removeJSONKey); remove {
+			claims.released = append(claims.released, []string{k, child})
+			continue
+		}
+		claims.record([]string{k, child}, childKind, childItems, childFollows)
+		claims.recordWithin([]string{k, child}, raw)
+	}
+	value := mergeJSONObject(doc, k, children)
+	// An object sync emptied goes, so the file keeps no empty shell.
+	if object, ok := value.(*OrderedJSON); ok && object.Len() == 0 && claimedUnder(priorKeys, k) {
+		doc.Delete(k)
+		claims.released = append(claims.released, []string{k})
+		return nil
+	}
+	if err := doc.Set(k, value); err != nil {
+		return fmt.Errorf("marshal %s key %s: %w", path, k, err)
+	}
+	return nil
 }
 
 func (s *Session) dropStaleJSONClaims(path string, doc *OrderedJSON, keys map[string]any, nested map[string]bool) [][]string {

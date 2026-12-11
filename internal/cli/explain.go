@@ -181,51 +181,7 @@ func newExplainCmd() *cobra.Command {
 			if userLevel {
 				return runExplainUser(cmd, args[0], jsonOut)
 			}
-			cfg, bundle, err := loadProjectFor(cmd, ".")
-			if err != nil {
-				return err
-			}
-			entry, err := findExplainSpec(args[0], bundle)
-			if err != nil {
-				return err
-			}
-			configured, extra, err := computeContributions(entry, bundle, cfg)
-			if err != nil {
-				return err
-			}
-			overrides := explainSkillOverrides(entry, cfg, bundle)
-			if jsonOut {
-				if configured == nil {
-					configured = []contribution{}
-				}
-				if extra == nil {
-					extra = []contribution{}
-				}
-				return emitExplainJSON(cmd, explainOutput{
-					Version:            "1",
-					Command:            "explain",
-					Spec:               entrySourceRef(entry),
-					Contributions:      configured,
-					WouldEmitIfEnabled: extra,
-					ModelTier:          entry.ModelTier,
-					Models:             explainModels(entry, configured),
-					Capabilities:       explainCapabilities(entry, cfg, bundle.Settings...),
-					Overrides:          overrides,
-				})
-			}
-			out := cmd.OutOrStdout()
-			_, _ = fmt.Fprintf(out, "%s →\n", term.Printable(entrySourceText(entry)))
-			if len(configured) == 0 {
-				_, _ = fmt.Fprintln(out, "  (no configured target emits output for this spec)")
-			}
-			for _, c := range configured {
-				_, _ = fmt.Fprintf(out, "  %s\n", formatContribution(c))
-			}
-			printExplainModels(out, entry.ModelTier, explainModels(entry, configured))
-			printExplainCapabilities(out, explainCapabilities(entry, cfg, bundle.Settings...))
-			printWouldEmitIfEnabled(out, extra, outputFor(cmd))
-			printExplainSkillOverrides(out, overrides)
-			return nil
+			return runExplainSpec(cmd, args[0], jsonOut)
 		},
 	}
 	cmd.Flags().BoolVar(&layers, "layers", false, "Show the project source layers that replace or extend this spec.")
@@ -236,6 +192,54 @@ func newExplainCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&inputs, "inputs", false, "List every file and directory whose change can change a generated output, one per line, for a git hook's trigger list.")
 	cmd.Flags().BoolVar(&context, "context", false, "Rank estimated words and bytes by canonical source; separate startup context from on-demand bodies. Requires --target; optional --file for "+strings.Join(fileContextTargets, ", ")+".")
 	return cmd
+}
+
+func runExplainSpec(cmd *cobra.Command, query string, jsonOut bool) error {
+	cfg, bundle, err := loadProjectFor(cmd, ".")
+	if err != nil {
+		return err
+	}
+	entry, err := findExplainSpec(query, bundle)
+	if err != nil {
+		return err
+	}
+	configured, extra, err := computeContributions(entry, bundle, cfg)
+	if err != nil {
+		return err
+	}
+	overrides := explainSkillOverrides(entry, cfg, bundle)
+	if jsonOut {
+		if configured == nil {
+			configured = []contribution{}
+		}
+		if extra == nil {
+			extra = []contribution{}
+		}
+		return emitExplainJSON(cmd, explainOutput{
+			Version:            "1",
+			Command:            "explain",
+			Spec:               entrySourceRef(entry),
+			Contributions:      configured,
+			WouldEmitIfEnabled: extra,
+			ModelTier:          entry.ModelTier,
+			Models:             explainModels(entry, configured),
+			Capabilities:       explainCapabilities(entry, cfg, bundle.Settings...),
+			Overrides:          overrides,
+		})
+	}
+	out := cmd.OutOrStdout()
+	_, _ = fmt.Fprintf(out, "%s →\n", term.Printable(entrySourceText(entry)))
+	if len(configured) == 0 {
+		_, _ = fmt.Fprintln(out, "  (no configured target emits output for this spec)")
+	}
+	for _, c := range configured {
+		_, _ = fmt.Fprintf(out, "  %s\n", formatContribution(c))
+	}
+	printExplainModels(out, entry.ModelTier, explainModels(entry, configured))
+	printExplainCapabilities(out, explainCapabilities(entry, cfg, bundle.Settings...))
+	printWouldEmitIfEnabled(out, extra, outputFor(cmd))
+	printExplainSkillOverrides(out, overrides)
+	return nil
 }
 
 // printWouldEmitIfEnabled reports the targets outside the config that

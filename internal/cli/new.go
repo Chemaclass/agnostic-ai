@@ -158,36 +158,7 @@ func newNewCmd() *cobra.Command {
 					return err
 				}
 			}
-			path := place.path
-			body := newSpecTemplate(kind, name)
-			if place.scope == specScopeUser {
-				// A user-level rule applies everywhere; sync --scope user
-				// rejects one with a condition.
-				body = strings.Replace(body, "globs: \"**/*\"\nalwaysApply: true\n", "", 1)
-			}
-			if place.override {
-				body = newOverrideTemplate(path, name)
-			}
-			if dir != "" {
-				body = strings.Replace(body, "globs: \"**/*\"\nalwaysApply: true\n", textedit.YAMLFrontmatterLine("scope", dir), 1)
-			}
-			rel, err := place.checkedPath()
-			if err != nil {
-				return err
-			}
-			if dryRun {
-				// The preview is the result, so --quiet keeps it.
-				if _, err := fmt.Fprintf(outputFor(cmd).Out, "would create %s\n\n%s", path, body); err != nil {
-					return fmt.Errorf("print the dry-run preview: %w", err)
-				}
-				return nil
-			}
-			if err := place.writeTemplate(rel, body); err != nil {
-				return err
-			}
-			outputFor(cmd).Summaryf("wrote %s\n", path)
-			printNewSpecHints(cmd, place, kind, path)
-			return nil
+			return writeNewSpec(cmd, place, kind, name, dir, dryRun)
 		},
 	}
 	cmd.Flags().StringVar(&dir, "dir", "", "Project-relative directory for a rule and its descendants.")
@@ -199,6 +170,39 @@ func newNewCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false,
 		"Print the spec that would be scaffolded (path plus rendered frontmatter and body) without writing it.")
 	return cmd
+}
+
+func writeNewSpec(cmd *cobra.Command, place newPlace, kind, name, dir string, dryRun bool) error {
+	path := place.path
+	body := newSpecTemplate(kind, name)
+	if place.scope == specScopeUser {
+		// A user-level rule applies everywhere; sync --scope user
+		// rejects one with a condition.
+		body = strings.Replace(body, "globs: \"**/*\"\nalwaysApply: true\n", "", 1)
+	}
+	if place.override {
+		body = newOverrideTemplate(path, name)
+	}
+	if dir != "" {
+		body = strings.Replace(body, "globs: \"**/*\"\nalwaysApply: true\n", textedit.YAMLFrontmatterLine("scope", dir), 1)
+	}
+	rel, err := place.checkedPath()
+	if err != nil {
+		return err
+	}
+	if dryRun {
+		// The preview is the result, so --quiet keeps it.
+		if _, err := fmt.Fprintf(outputFor(cmd).Out, "would create %s\n\n%s", path, body); err != nil {
+			return fmt.Errorf("print the dry-run preview: %w", err)
+		}
+		return nil
+	}
+	if err := place.writeTemplate(rel, body); err != nil {
+		return err
+	}
+	outputFor(cmd).Summaryf("wrote %s\n", path)
+	printNewSpecHints(cmd, place, kind, path)
+	return nil
 }
 
 // newScopes are the scopes new writes a spec at. Its bad value error and

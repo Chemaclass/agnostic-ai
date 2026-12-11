@@ -91,56 +91,8 @@ func (im importer) importFromVibe(root string, src config.Sources, cfg *config.C
 			return err
 		}
 	}
-	entries, err := os.ReadDir(filepath.Join(root, agents))
-	if err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("read %s: %w", agents, err)
-	}
-	for _, e := range entries {
-		if e.IsDir() || filepath.Ext(e.Name()) != ".toml" {
-			continue
-		}
-		path := filepath.Join(root, agents, e.Name())
-		doc, err := im.readVibeTOML(path)
-		if err != nil {
-			return err
-		}
-		if err := guardVibeCredentials(path, doc); err != nil {
-			return err
-		}
-		name := strings.TrimSuffix(e.Name(), ".toml")
-		if vibe.IsReservedAgentName(name) {
-			im.output().Keptf("note: Vibe reserves the name main for hook matching and does not load %s; rename the agent before the next sync\n", filepath.ToSlash(filepath.Join(agents, e.Name())))
-		}
-		if vibe.IsApprovalPolicyName(name) {
-			im.output().Keptf("note: Vibe reads %s as an override of the %s approval policy, not as an agent; rename the agent before the next sync\n", filepath.ToSlash(filepath.Join(agents, e.Name())), name)
-		}
-		body, _ := doc["instructions"].(string)
-		if body == "" {
-			if _, ok := doc["system_prompt_id"]; ok {
-				return fmt.Errorf("%s: import requires inline instructions; copy the referenced system prompt first", path)
-			}
-		}
-		meta := map[string]any{"name": name}
-		if d, ok := doc["description"]; ok {
-			meta["description"] = d
-			delete(doc, "description")
-		}
-		if m, ok := doc["active_model"]; ok {
-			meta["model"] = m
-			delete(doc, "active_model")
-		}
-		delete(doc, "instructions")
-		if len(doc) > 0 {
-			meta["x-vibe"] = doc
-		}
-		data, err := writeFrontmatter(meta, body)
-		if err != nil {
-			return fmt.Errorf("render %s: %w", path, err)
-		}
-		dstPath := filepath.Join(im.importSourcePath(root, src.Agents), name+".md")
-		if err := im.importWriteSpecMarkdown(dstPath, data, 0o644, allSpecFields); err != nil {
-			return fmt.Errorf("write %s: %w", dstPath, err)
-		}
+	if err := im.importVibeAgents(root, agents, src.Agents); err != nil {
+		return err
 	}
 	if _, err := im.importSkillFoldersWith(root, filepath.Join(root, skills), im.importSourcePath(root, src.Skills), skillFolderImportOpts{Fields: &vibeSkillFields, TransformSkill: scopeVibeSkillFields}); err != nil {
 		return err
@@ -200,6 +152,62 @@ func (im importer) importFromVibe(root string, src config.Sources, cfg *config.C
 	}
 	return im.captureHookScripts(root, "vibe")
 }
+
+func (im importer) importVibeAgents(root, agents, agentSource string) error {
+	entries, err := os.ReadDir(filepath.Join(root, agents))
+	if err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("read %s: %w", agents, err)
+	}
+	for _, e := range entries {
+		if e.IsDir() || filepath.Ext(e.Name()) != ".toml" {
+			continue
+		}
+		path := filepath.Join(root, agents, e.Name())
+		doc, err := im.readVibeTOML(path)
+		if err != nil {
+			return err
+		}
+		if err := guardVibeCredentials(path, doc); err != nil {
+			return err
+		}
+		name := strings.TrimSuffix(e.Name(), ".toml")
+		if vibe.IsReservedAgentName(name) {
+			im.output().Keptf("note: Vibe reserves the name main for hook matching and does not load %s; rename the agent before the next sync\n", filepath.ToSlash(filepath.Join(agents, e.Name())))
+		}
+		if vibe.IsApprovalPolicyName(name) {
+			im.output().Keptf("note: Vibe reads %s as an override of the %s approval policy, not as an agent; rename the agent before the next sync\n", filepath.ToSlash(filepath.Join(agents, e.Name())), name)
+		}
+		body, _ := doc["instructions"].(string)
+		if body == "" {
+			if _, ok := doc["system_prompt_id"]; ok {
+				return fmt.Errorf("%s: import requires inline instructions; copy the referenced system prompt first", path)
+			}
+		}
+		meta := map[string]any{"name": name}
+		if d, ok := doc["description"]; ok {
+			meta["description"] = d
+			delete(doc, "description")
+		}
+		if m, ok := doc["active_model"]; ok {
+			meta["model"] = m
+			delete(doc, "active_model")
+		}
+		delete(doc, "instructions")
+		if len(doc) > 0 {
+			meta["x-vibe"] = doc
+		}
+		data, err := writeFrontmatter(meta, body)
+		if err != nil {
+			return fmt.Errorf("render %s: %w", path, err)
+		}
+		dstPath := filepath.Join(im.importSourcePath(root, agentSource), name+".md")
+		if err := im.importWriteSpecMarkdown(dstPath, data, 0o644, allSpecFields); err != nil {
+			return fmt.Errorf("write %s: %w", dstPath, err)
+		}
+	}
+	return nil
+}
+
 func (im importer) importVibeMCPRecords(records []map[string]any, dst string) error {
 	if err := validateImportedVibeMCPNames("vibe MCP import", records); err != nil {
 		return err
