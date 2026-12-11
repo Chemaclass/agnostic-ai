@@ -84,6 +84,9 @@ func CheckScopedDestination(path, content string, replaced map[string]bool) erro
 			return fmt.Errorf("%s: %w", p, err)
 		}
 		if p != path {
+			if filepath.Base(p) == "AGENTS.override.md" && filealias.ResolvedPath(p) == filealias.ResolvedPath(path) {
+				continue
+			}
 			// The Claude adapter removes a companion that only imports
 			// this AGENTS.md, since its scoped rules load the same text.
 			if replaced[filepath.ToSlash(p)] && IsAgentsCompanion(string(data)) {

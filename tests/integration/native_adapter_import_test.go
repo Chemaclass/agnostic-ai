@@ -290,6 +290,22 @@ func TestPiImport_UsesTheOverrideInEachDirectory(t *testing.T) {
 	}
 }
 
+func TestPiSync_UpdatesScopedInstructionsThroughAnOverrideLink(t *testing.T) {
+	dir := t.TempDir()
+	writeNativeProjectFixture(t, dir, map[string]string{
+		"agnostic-ai.yaml": "version: 1\ntargets: [pi]\nbuiltins: []\n",
+		"pkg/AGENTS.md":    "Plain text.\n",
+	})
+	runNativeProjectFixture(t, dir, "import", "pi")
+	runNativeProjectFixture(t, dir, "sync", "--backup", "--gitignore", "off")
+	testutil.SymlinkOrSkip(t, "AGENTS.md", filepath.Join(dir, "pkg/AGENTS.override.md"))
+	rule := filepath.Join(dir, ".agnostic-ai/rules/pkg.md")
+	updated := strings.Replace(readFile(t, rule), "Plain text.", "Updated text.", 1)
+	must(t, os.WriteFile(rule, []byte(updated), 0o644))
+	runNativeProjectFixture(t, dir, "sync", "--gitignore", "off")
+	assertContains(t, filepath.Join(dir, "pkg/AGENTS.override.md"), "Updated text.")
+}
+
 func TestPiImport_UsesPlainInstructionsWhenAnOverrideLinkIsBroken(t *testing.T) {
 	dir := t.TempDir()
 	writeNativeProjectFixture(t, dir, map[string]string{

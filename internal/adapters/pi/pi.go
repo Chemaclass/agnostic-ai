@@ -7,6 +7,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -85,7 +86,7 @@ func InstructionOverride(path string, files projectfs.Access) string {
 		return ""
 	}
 	override := filepath.Join(filepath.Dir(path), "AGENTS.override.md")
-	if !projectfs.RegularFileInsideWithAccess(".", override, files) {
+	if !projectfs.RegularFileInsideWithAccess(".", override, files) || filealias.ResolvedPath(override) == filealias.ResolvedPath(path) {
 		return ""
 	}
 	return fmt.Sprintf("Pi reads %s instead of %s. Move the override to let Pi read synced instructions.", filepath.ToSlash(override), filepath.ToSlash(path))
