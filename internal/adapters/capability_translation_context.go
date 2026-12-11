@@ -83,7 +83,7 @@ func TranslatePermissionCapabilityIn(target, list, rule string, entry spec.Entry
 	if target == "opencode" {
 		finalNative := map[string]any{}
 		for _, candidate := range normalized {
-			permission, _ := emit.SettingsCustomObject(candidate, target, "permission")
+			permission, _ := emit.DiscardNotes.SettingsCustomObject(candidate, target, "permission")
 			maps.Copy(finalNative, permission)
 		}
 		for i, native := range result.Native {

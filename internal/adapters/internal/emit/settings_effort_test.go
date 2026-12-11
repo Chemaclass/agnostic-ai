@@ -17,16 +17,16 @@ func settingsWithEffort(effort ...any) []spec.Entry {
 
 func TestSettingsEffort_ResolvesPerTargetThenDefaultAndLastWins(t *testing.T) {
 	entries := settingsWithEffort("low", map[string]any{"claude": "xhigh", "default": "high"})
-	if got := SettingsEffort(entries, "claude"); got != "xhigh" {
+	if got := DiscardNotes.SettingsEffort(entries, "claude"); got != "xhigh" {
 		t.Errorf("claude = %v, want xhigh", got)
 	}
-	if got := SettingsEffort(entries, "copilot"); got != "high" {
+	if got := DiscardNotes.SettingsEffort(entries, "copilot"); got != "high" {
 		t.Errorf("copilot = %v, want the map default high", got)
 	}
-	if got := SettingsEffort(settingsWithEffort("low", map[string]any{"claude": "xhigh"}), "copilot"); got != "low" {
+	if got := DiscardNotes.SettingsEffort(settingsWithEffort("low", map[string]any{"claude": "xhigh"}), "copilot"); got != "low" {
 		t.Errorf("a later spec with nothing for copilot must not erase the earlier value, got %v", got)
 	}
-	if got := SettingsEffort(nil, "claude"); got != nil {
+	if got := DiscardNotes.SettingsEffort(nil, "claude"); got != nil {
 		t.Errorf("no settings = %v, want nil", got)
 	}
 }

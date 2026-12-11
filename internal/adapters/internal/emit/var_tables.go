@@ -152,7 +152,7 @@ func SharedVars(cfg *config.Config, readers []string) (vals map[string]string, c
 	return vals, contested
 }
 
-// NoteSharedVars notes the variables in bodies that path keeps verbatim
+// SharedVars notes the variables in bodies that path keeps verbatim
 // because its readers do not resolve them to one path. bodies are the
 // unexpanded bodies of the specs of kind that land in path.
 func (notes *Notes) SharedVars(path string, readers []string, kind spec.Kind, bodies []string, vals map[string]string, contested []string) {
@@ -192,8 +192,4 @@ func (notes *Notes) SharedVars(path string, readers []string, kind spec.Kind, bo
 	}
 	notes.Project(fmt.Sprintf("%s: %d %s %s %s verbatim, because the tools that read the file (%s) do not resolve %s to one path",
 		filepath.ToSlash(path), count, pluralizeKind(kind, count), verb, strings.Join(tokens, ", "), strings.Join(readers, ", "), pronoun))
-}
-
-func NoteSharedVars(path string, readers []string, kind spec.Kind, bodies []string, vals map[string]string, contested []string) {
-	(*Notes)(nil).SharedVars(path, readers, kind, bodies, vals, contested)
 }

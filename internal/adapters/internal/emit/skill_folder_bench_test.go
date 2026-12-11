@@ -2,6 +2,7 @@ package emit
 
 import (
 	"fmt"
+	"io"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -29,9 +30,10 @@ func BenchmarkNoteDroppedSkillFields(b *testing.B) {
 		}
 	}
 	b.Run("status-quo", func(b *testing.B) {
+		notes := NewNotes(io.Discard)
 		b.ReportAllocs()
 		for b.Loop() {
-			NoteDroppedSkillFields("claude", skills)
+			notes.NoteDroppedSkillFields("claude", skills)
 		}
 	})
 	b.Run("baseline", func(b *testing.B) {

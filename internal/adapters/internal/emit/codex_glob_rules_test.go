@@ -16,8 +16,9 @@ func TestCodexGlobRules_FallbackNamesAlwaysLoadedRule(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
 	for _, selector := range []string{"Dockerfile", "src/api/**/*.ts", "Dockerfile,scripts/*.sh,.kamal/**", "**"} {
 		t.Run(selector, func(t *testing.T) {
-			ResetCoverageNotes()
-			t.Cleanup(ResetCoverageNotes)
+			legacy := DefaultNotes()
+			legacy.ResetCoverageNotes()
+			t.Cleanup(legacy.ResetCoverageNotes)
 			var buf bytes.Buffer
 			notes := NewNotes(&buf)
 			b := spec.NewBundle([]spec.Entry{{Kind: spec.KindRule, Name: "deployment", Path: "rules/deployment.md", Body: "Deploy safely.", Meta: map[string]any{"globs": selector}}})
@@ -35,7 +36,7 @@ func TestCodexGlobRules_FallbackNamesAlwaysLoadedRule(t *testing.T) {
 				t.Errorf("preparation recorded %d notes, want none", n)
 			}
 			NoteCodexGlobFallbacks(notes, b, cfg, RenderRulesAppendix(out))
-			if n := PendingCoverageNotesCount(); n != 0 {
+			if n := legacy.PendingCoverageNotesCount(); n != 0 {
 				t.Errorf("fallback recorded %d global notes, want none", n)
 			}
 			notes.FlushCoverageNotes()
@@ -43,7 +44,7 @@ func TestCodexGlobRules_FallbackNamesAlwaysLoadedRule(t *testing.T) {
 				t.Errorf("note lacks rule and destination: %s", buf.String())
 			}
 			cfg.OnUnsupported = "error"
-			_, _, err = PrepareScopedRules(b, cfg, "codex")
+			_, _, err = PrepareScopedDocumentsInto(notes, b, cfg, "codex", nil, nil)
 			if err == nil || !strings.Contains(err.Error(), "deployment") || !strings.Contains(err.Error(), "always loaded") {
 				t.Errorf("expected named always-loaded error, got %v", err)
 			}

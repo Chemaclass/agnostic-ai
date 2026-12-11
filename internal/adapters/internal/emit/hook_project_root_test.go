@@ -124,7 +124,7 @@ func TestRewriteHookPath_ExecArgsStayLiteral(t *testing.T) {
 func TestReportHookProjectRoot_NamesNonPOSIXReferences(t *testing.T) {
 	for _, command := range []string{`%CLAUDE_PROJECT_DIR%/guard.cmd`, `$env:CLAUDE_PROJECT_DIR/guard.ps1`, `${env:CLAUDE_PROJECT_DIR}/guard.ps1`} {
 		hook := spec.Entry{Kind: spec.KindHook, Name: "windows-guard", Meta: map[string]any{"command": command}}
-		if err := ReportHookProjectRoot("codex", []spec.Entry{hook}, "error", false); err == nil || !strings.Contains(err.Error(), "windows-guard") {
+		if err := DiscardNotes.ReportHookProjectRoot("codex", []spec.Entry{hook}, "error", false); err == nil || !strings.Contains(err.Error(), "windows-guard") {
 			t.Errorf("command=%s error=%v, want named unsupported syntax", command, err)
 		}
 	}
@@ -174,7 +174,7 @@ func TestReportHookProjectRoot_OtherVariableNamesStayUnreported(t *testing.T) {
 
 func TestReportHookProjectRoot_UserGeminiChecksRenderedTopLevelCommand(t *testing.T) {
 	hook := spec.Entry{Kind: spec.KindHook, Name: "global-guard", Meta: map[string]any{"command": `"${CLAUDE_PROJECT_DIR:-/tmp}/guard.sh"`, "x-gemini": map[string]any{"hooks": []any{map[string]any{"type": "command", "command": "safe.sh"}}}}}
-	if err := ReportHookProjectRoot("gemini", []spec.Entry{hook}, "error", true); err == nil || !strings.Contains(err.Error(), "global-guard") {
+	if err := DiscardNotes.ReportHookProjectRoot("gemini", []spec.Entry{hook}, "error", true); err == nil || !strings.Contains(err.Error(), "global-guard") {
 		t.Errorf("global renderer uses top-level command, got error=%v", err)
 	}
 }

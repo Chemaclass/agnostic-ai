@@ -41,10 +41,6 @@ func (collector *Notes) OrderBufferedDropsByTarget(order []string) {
 	coverage.mu.Unlock()
 }
 
-func OrderBufferedDropsByTarget(order []string) {
-	(*Notes)(nil).OrderBufferedDropsByTarget(order)
-}
-
 // targetRanker returns a function mapping a target name to its index in
 // order, or len(order) when the target is not listed (sorts last).
 func targetRanker(order []string) func(string) int {

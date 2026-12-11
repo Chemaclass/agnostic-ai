@@ -23,7 +23,7 @@ import (
 // `sync.shared-skills` links folders across trees only when the
 // rendered bytes match.
 func SkillMarkdown(s spec.Entry, target string, exclude ...string) string {
-	return (*Notes)(nil).SkillMarkdown(s, target, exclude...)
+	return DiscardNotes.SkillMarkdown(s, target, exclude...)
 }
 
 func (notes *Notes) SkillMarkdown(s spec.Entry, target string, exclude ...string) string {
@@ -43,7 +43,7 @@ type SkillMarkdownOptions struct {
 
 // SkillMarkdownWith renders the named fields in order after name and description.
 func SkillMarkdownWith(s spec.Entry, target string, options SkillMarkdownOptions) string {
-	return (*Notes)(nil).skillMarkdownWith(s, target, options)
+	return DiscardNotes.skillMarkdownWith(s, target, options)
 }
 
 func (notes *Notes) skillMarkdownWith(s spec.Entry, target string, options SkillMarkdownOptions) string {
@@ -246,10 +246,6 @@ func (notes *Notes) noteDroppedSkillFields(sess *Session, target string, skills 
 		}
 		notes.noteFieldNoOp(target, spec.KindSkill, field, dropped[field], reason, fields.Shared)
 	}
-}
-
-func NoteDroppedSkillFields(target string, skills []spec.Entry, coverage ...SkillFieldCoverage) {
-	(*Notes)(nil).NoteDroppedSkillFields(target, skills, coverage...)
 }
 
 // A shared skills directory uses the common frontmatter even when the

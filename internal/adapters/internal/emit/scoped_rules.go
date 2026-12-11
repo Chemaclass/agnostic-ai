@@ -30,22 +30,8 @@ func ScopedDocuments(cfg *config.Config, target string) []string {
 	return docs
 }
 
-// PrepareScopedRules separates directory documents from adapter-native rules.
-// The input has already been filtered and expanded for this target. It never
-// mutates source metadata, so concurrent target emissions remain independent.
-func PrepareScopedRules(b spec.Bundle, cfg *config.Config, target string) (spec.Bundle, []CapturedFile, error) {
-	return PrepareScopedDocuments(b, cfg, target, nil)
-}
-
-// PrepareScopedDocuments is PrepareScopedRules that also writes each
-// scope's review section, from ReviewSectionsInto, into that scope's
-// AGENTS.md, creating the file when no rule lands there.
-func PrepareScopedDocuments(b spec.Bundle, cfg *config.Config, target string, reviews map[string]string) (spec.Bundle, []CapturedFile, error) {
-	return PrepareScopedDocumentsInto(nil, b, cfg, target, reviews, nil)
-}
-
-// PrepareScopedDocumentsInto is PrepareScopedDocuments recording its
-// notes into n and reporting rule destinations when requested.
+// PrepareScopedDocumentsInto separates directory documents from adapter-native rules.
+// b is already filtered and expanded for target. Reviews can create a document on their own.
 func PrepareScopedDocumentsInto(n *Notes, b spec.Bundle, cfg *config.Config, target string, reviews map[string]string, skipped func(spec.Entry), routes ...func(string, ...spec.Entry)) (spec.Bundle, []CapturedFile, error) {
 	return prepareScopedDocuments(n, DiscardNotes, b, cfg, target, reviews, skipped, routes...)
 }

@@ -101,10 +101,6 @@ func (collector *Notes) AcceptCoverageNotes(accept []config.CoverageAccept) (acc
 	return accepted, unmatched
 }
 
-func AcceptCoverageNotes(accept []config.CoverageAccept) (accepted []AcceptedNote, unmatched []config.CoverageAccept) {
-	return (*Notes)(nil).AcceptCoverageNotes(accept)
-}
-
 // PrintAcceptedNotes prints one line per accepted note with the reason
 // the project gave for it.
 func (collector *Notes) PrintAcceptedNotes(accepted []AcceptedNote) {
@@ -117,10 +113,6 @@ func (collector *Notes) PrintAcceptedNotes(accepted []AcceptedNote) {
 	}
 }
 
-func PrintAcceptedNotes(accepted []AcceptedNote) {
-	(*Notes)(nil).PrintAcceptedNotes(accepted)
-}
-
 // PendingTargetCoverageNotesCount returns how many distinct coverage
 // gap, field no-op, and surface gap notes are buffered. Project notes
 // are left out: they name no target, so no coverage.accept entry can
@@ -131,8 +123,4 @@ func (collector *Notes) PendingTargetCoverageNotesCount() int {
 	defer coverage.mu.Unlock()
 	coverage.pruneFieldNotesLocked()
 	return len(coverage.targetNoteKeysLocked())
-}
-
-func PendingTargetCoverageNotesCount() int {
-	return (*Notes)(nil).PendingTargetCoverageNotesCount()
 }

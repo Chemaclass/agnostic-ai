@@ -435,11 +435,11 @@ func TestEditJSONRoot_RemovingOnlyMemberDropsCommaAfterComment(t *testing.T) {
 }
 
 func TestUserSettings_ModelAliasesStayWithCaller(t *testing.T) {
-	adapters.TakeResolvedAliases()
+	adapters.DefaultNotes().TakeResolvedAliases()
 	notes := adapters.NewNotes(nil)
 	entries := []spec.Entry{{Name: "default", Meta: map[string]any{"model": "sol"}}}
 	userSettingsFor("codex", userTargets["codex"], entries, notes)
-	if aliases := adapters.TakeResolvedAliases(); len(aliases) != 0 {
+	if aliases := adapters.DefaultNotes().TakeResolvedAliases(); len(aliases) != 0 {
 		t.Errorf("shared alias collector received %v", aliases)
 	}
 	if got := notes.TakeResolvedAliases()["codex"]["sol"]; got == "" {

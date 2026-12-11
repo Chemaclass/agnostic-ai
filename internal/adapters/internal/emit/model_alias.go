@@ -82,10 +82,6 @@ func (collector *Notes) TakeResolvedAliases() map[string]map[string]string {
 	return taken
 }
 
-func TakeResolvedAliases() map[string]map[string]string {
-	return (*Notes)(nil).TakeResolvedAliases()
-}
-
 func literalTargetModel(meta map[string]any, target string) bool {
 	custom, _ := meta[XPrefix+target].(map[string]any)
 	_, set := custom["model"]

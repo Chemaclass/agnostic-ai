@@ -77,7 +77,7 @@ func emitConfig(sess *emit.Session, cfg *config.Config, settings []spec.Entry, p
 func specsWithModel(settings []spec.Entry) int {
 	n := 0
 	for _, entry := range settings {
-		if emit.SettingsModel([]spec.Entry{entry}, target) != "" {
+		if emit.DiscardNotes.SettingsModel([]spec.Entry{entry}, target) != "" {
 			n++
 		}
 	}

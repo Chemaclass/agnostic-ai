@@ -47,8 +47,8 @@
 // directory is one the vendor tells users to delete. Their bodies reach
 // Amp through the merged document when `outputs.amp.rules-file` is set,
 // and otherwise only through the entry-point pointer to the source
-// specs, which is what emit.NoteCoverageGap reports (target-audit
-// 2026-09-11, #727). A prior sync's generated files under
+// specs, which is what the coverage note reports (target-audit 2026-09-11,
+// #727). A prior sync's generated files under
 // `.agents/commands/` are swept on the next run.
 //
 // The migration's replacement path, `.agents/skills/<name>/SKILL.md`,

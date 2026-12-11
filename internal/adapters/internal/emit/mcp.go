@@ -174,15 +174,6 @@ func (s *Session) WriteMCPFile(mcps []spec.Entry, schema MCPSchema, path string,
 	return s.WriteFile(path, doc, dryRun)
 }
 
-// MCPDocument renders an MCP server config file from bundle MCP entries.
-//
-// Each entry's frontmatter accepts: type (stdio|http|sse, default stdio),
-// command, args, env, url, headers, description, disabled, roots.
-// Empty entries are skipped.
-func MCPDocument(mcps []spec.Entry, schema MCPSchema, opts ...MCPOption) (string, error) {
-	return (*Notes)(nil).MCPDocument(mcps, schema, opts...)
-}
-
 func (notes *Notes) MCPDocument(mcps []spec.Entry, schema MCPSchema, opts ...MCPOption) (string, error) {
 	o := mcpOptions{notes: notes}
 	for _, opt := range opts {
@@ -206,18 +197,7 @@ func (notes *Notes) MCPDocument(mcps []spec.Entry, schema MCPSchema, opts ...MCP
 	return string(raw) + "\n", nil
 }
 
-// BuildMCPServersMap renders the same {name: server-config} entries as
-// MCPDocument, without the mcpServers/servers wrapper key. For a target
-// whose MCP servers live inside a larger, merge-based settings file
-// under their own top-level key (augment's `.augment/settings.json`,
-// alongside shell, theme, and — once #629 lands — hooks) rather than a
-// dedicated MCP-only file WriteMCPFile can overwrite outright. Returns
-// nil when mcps is empty or every entry renders empty, so the caller can
-// skip setting the key entirely instead of writing an empty map.
-func BuildMCPServersMap(mcps []spec.Entry, schema MCPSchema, opts ...MCPOption) map[string]any {
-	return (*Notes)(nil).BuildMCPServersMap(mcps, schema, opts...)
-}
-
+// BuildMCPServersMap returns nil when no entry renders, so callers can omit the key.
 func (notes *Notes) BuildMCPServersMap(mcps []spec.Entry, schema MCPSchema, opts ...MCPOption) map[string]any {
 	o := mcpOptions{notes: notes}
 	for _, opt := range opts {
@@ -787,25 +767,7 @@ func scopeList(m map[string]any, key string) ([]string, bool) {
 	return out, true
 }
 
-// StripMCPDisabled returns mcps with any `disabled: true` meta flag
-// removed, and buffers one NoteFieldNoOp report counting how many
-// entries carried it. Neither the input slice nor its Meta maps are
-// mutated; entries without the flag pass through unchanged (and
-// unaliased-but-identical) so callers can share one bundle across
-// targets.
-//
-// Call this before WriteMCPFile for a target whose project-scoped MCP
-// file has no working per-server disable key. Writing a dead `disabled:
-// true` would let a user believe the server stopped connecting when the
-// target ignores the key entirely and keeps using it — worse than
-// omitting the field, since the spec now silently lies about the
-// server's state. reason is the short, user-facing phrase used in the
-// flushed note, e.g. "no file-based way to pre-disable a project-scoped
-// MCP server".
-func StripMCPDisabled(target string, mcps []spec.Entry, reason string) []spec.Entry {
-	return (*Notes)(nil).StripMCPDisabled(target, mcps, reason)
-}
-
+// StripMCPDisabled drops a disabled flag the target would ignore, without changing the input.
 func (notes *Notes) StripMCPDisabled(target string, mcps []spec.Entry, reason string) []spec.Entry {
 	return notes.stripMCPField(target, mcps, "disabled", reason, func(v any) bool {
 		disabled, _ := v.(bool)
@@ -813,19 +775,7 @@ func (notes *Notes) StripMCPDisabled(target string, mcps []spec.Entry, reason st
 	})
 }
 
-// StripMCPDescription returns mcps with any `description` meta value
-// removed, under the same non-mutating contract and the same
-// NoteFieldNoOp report as StripMCPDisabled.
-//
-// Call this before WriteMCPFile for a target whose MCP schema documents
-// no per-server description. The field is pure documentation on the
-// spec side, so the note points the author at the key that was dropped
-// rather than leaving a vendor-unknown key in a file the tool parses
-// against its own field list.
-func StripMCPDescription(target string, mcps []spec.Entry, reason string) []spec.Entry {
-	return (*Notes)(nil).StripMCPDescription(target, mcps, reason)
-}
-
+// StripMCPDescription leaves the input intact, as StripMCPDisabled does.
 func (notes *Notes) StripMCPDescription(target string, mcps []spec.Entry, reason string) []spec.Entry {
 	return notes.stripMCPField(target, mcps, "description", reason, func(v any) bool {
 		desc, _ := v.(string)
@@ -857,23 +807,7 @@ func (notes *Notes) stripMCPField(target string, mcps []spec.Entry, field, reaso
 	return out
 }
 
-// DropMCPWebSocket returns mcps without its `type: ws` entries and
-// buffers one NoteCoverageGap counting the drops. The input slice is
-// not mutated.
-//
-// Call this for a target whose vendor documents no WebSocket transport,
-// or documents one the spec's `url` cannot describe. The shared builder
-// renders `ws` as `{type, url}` because Claude Code documents that
-// exact shape; a target inheriting it from there gets a server entry
-// that looks configured and cannot connect, with the transport's one
-// documented parameter absent (#809, #855). Dropping the entry with a
-// note says so instead. reason is the note's user-facing phrase, e.g.
-// "WebSocket transport is not supported; Factory documents only stdio,
-// http, and sse".
-func DropMCPWebSocket(target string, mcps []spec.Entry, reason string) []spec.Entry {
-	return (*Notes)(nil).DropMCPWebSocket(target, mcps, reason)
-}
-
+// DropMCPWebSocket skips servers when the target cannot use the shared WebSocket transport shape.
 func (notes *Notes) DropMCPWebSocket(target string, mcps []spec.Entry, reason string) []spec.Entry {
 	out := make([]spec.Entry, 0, len(mcps))
 	dropped := 0
@@ -980,13 +914,7 @@ func mapField(m map[string]any, key string) map[string]string {
 	return out
 }
 
-// DropMCPDisabled leaves out every entry marked `disabled: true`, for a
-// file where a listed server is live everywhere, such as a user MCP
-// file with no per-server disable key. It notes how many it dropped.
-func DropMCPDisabled(target string, mcps []spec.Entry, reason string) []spec.Entry {
-	return (*Notes)(nil).DropMCPDisabled(target, mcps, reason)
-}
-
+// DropMCPDisabled skips disabled servers when listing one would make it live.
 func (notes *Notes) DropMCPDisabled(target string, mcps []spec.Entry, reason string) []spec.Entry {
 	out := make([]spec.Entry, 0, len(mcps))
 	for _, e := range mcps {

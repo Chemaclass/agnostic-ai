@@ -220,7 +220,7 @@ func TestWithoutForeignClaudeModels_DropsWhatTheNoteReports(t *testing.T) {
 			t.Errorf("agent %d: a model the target names or overrides must stay: %v", i+2, model)
 		}
 	}
-	if model := SettingsModel(got.Settings, "codex"); model != "gpt-5.5" {
+	if model := DiscardNotes.SettingsModel(got.Settings, "codex"); model != "gpt-5.5" {
 		t.Errorf("settings must fall back to the last model the target can load, got %q", model)
 	}
 	if !reflect.DeepEqual(shared, map[string]any{"claude": "opus", "default": "fable"}) || b.Agents[0].Meta["model"] != "sonnet" {

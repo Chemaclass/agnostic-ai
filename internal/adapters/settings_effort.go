@@ -26,8 +26,7 @@ func AcceptsSettingsEffort(target string, value any) bool {
 	return levels == nil || slices.Contains(levels, level)
 }
 
-// SettingsEffort mirrors emit.SettingsEffort for the import side: the
-// repository effort sync would write for target from entries.
+// SettingsEffort returns the repository effort sync would write for target from entries.
 func SettingsEffort(entries []spec.Entry, target string) any {
-	return emit.SettingsEffort(entries, target)
+	return emit.DiscardNotes.SettingsEffort(entries, target)
 }

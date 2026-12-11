@@ -264,7 +264,6 @@ func TestEmit_WritesPermissionIntoProjectConfig(t *testing.T) {
 // dropped rule leaves the MCP tool runnable.
 func TestEmit_WritesMCPDenyIntoProjectConfig(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	t.Cleanup(emit.ResetCoverageNotes)
 	entries := []spec.Entry{settingsEntry("base", map[string]any{
 		"allow": []any{"Read"},
 		"deny":  []any{"mcp__github__create_issue"},

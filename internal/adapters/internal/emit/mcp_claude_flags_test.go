@@ -26,7 +26,7 @@ func TestMCPDocument_ClaudeBooleanFlagsPreserveExplicitValues(t *testing.T) {
 			t.Run(transport+"/"+tc.name, func(t *testing.T) {
 				meta := map[string]any{"type": transport, "command": "example-server", "url": "https://example.invalid/mcp"}
 				maps.Copy(meta, tc.fields)
-				data, err := MCPDocument([]spec.Entry{{Kind: spec.KindMCP, Name: "example", Meta: meta}}, MCPSchemaServersMap, WithClaudeMCPExtras())
+				data, err := DiscardNotes.MCPDocument([]spec.Entry{{Kind: spec.KindMCP, Name: "example", Meta: meta}}, MCPSchemaServersMap, WithClaudeMCPExtras())
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -70,7 +70,7 @@ func TestMCPDocument_OtherOptionsOmitClaudeBooleanFlags(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			data, err := MCPDocument(entries, tc.schema, tc.opts...)
+			data, err := DiscardNotes.MCPDocument(entries, tc.schema, tc.opts...)
 			if err != nil {
 				t.Fatal(err)
 			}

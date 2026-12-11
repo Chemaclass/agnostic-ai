@@ -248,10 +248,6 @@ func (notes *Notes) reportHookProjectRoot(target string, hooks []spec.Entry, mod
 	return nil
 }
 
-func ReportHookProjectRoot(target string, hooks []spec.Entry, mode string, userLevel bool) error {
-	return (*Notes)(nil).ReportHookProjectRoot(target, hooks, mode, userLevel)
-}
-
 // bracedRootOnly reports that every root reference is ${CLAUDE_PROJECT_DIR},
 // which Qwen Code's exec form replaces in command and args as plain text.
 func bracedRootOnly(values []string) bool {

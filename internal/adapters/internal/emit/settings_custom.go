@@ -90,10 +90,6 @@ func (notes *Notes) SettingsCustomObject(entry spec.Entry, target, key string) (
 	return value, true
 }
 
-func SettingsCustomObject(entry spec.Entry, target, key string) (map[string]any, bool) {
-	return (*Notes)(nil).SettingsCustomObject(entry, target, key)
-}
-
 // SettingsCustomList returns the array at `x-<target>.<key>` on one
 // settings spec. The list counterpart to SettingsCustomObject, with
 // the same treatment of a value of the wrong shape.
@@ -108,10 +104,6 @@ func (notes *Notes) SettingsCustomList(entry spec.Entry, target, key string) []a
 		return nil
 	}
 	return value
-}
-
-func SettingsCustomList(entry spec.Entry, target, key string) []any {
-	return (*Notes)(nil).SettingsCustomList(entry, target, key)
 }
 
 // settingsCustomValue returns the raw value at `x-<target>.<key>` and
@@ -181,10 +173,6 @@ func (notes *Notes) MergeSettingsCustomKeys(keys map[string]any, settings []spec
 	}
 }
 
-func MergeSettingsCustomKeys(keys map[string]any, settings []spec.Entry, target string, exclude ...string) {
-	(*Notes)(nil).MergeSettingsCustomKeys(keys, settings, target, exclude...)
-}
-
 // MergeSettingsCustomValue merges one `x-<target>` value onto the
 // value the adapter already produced for the same key, by the rule
 // MergeSettingsCustomKeys documents, and notes a shape conflict.
@@ -202,10 +190,6 @@ func (notes *Notes) MergeSettingsCustomValue(target, key string, managed, custom
 		notes.FieldNoOp(target, spec.KindSettings, "translated "+key, 1, settingsCustomConflictReason(target, key))
 	}
 	return merged
-}
-
-func MergeSettingsCustomValue(target, key string, managed, custom any) any {
-	return (*Notes)(nil).MergeSettingsCustomValue(target, key, managed, custom)
 }
 
 // MergeSettingsCustomRecordMap merges the `x-<target>.<key>` map onto the
@@ -246,10 +230,6 @@ func (notes *Notes) MergeSettingsCustomRecordMap(keys map[string]any, settings [
 	maps.Copy(out, managedMap)
 	maps.Copy(out, customMap)
 	keys[key] = out
-}
-
-func MergeSettingsCustomRecordMap(keys map[string]any, settings []spec.Entry, target, key string) {
-	(*Notes)(nil).MergeSettingsCustomRecordMap(keys, settings, target, key)
 }
 
 // settingsCustomConflictReason names the hatch key, since the note's

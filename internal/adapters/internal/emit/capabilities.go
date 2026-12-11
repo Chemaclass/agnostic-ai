@@ -179,10 +179,6 @@ func (notes *Notes) NoteDroppedAgentFields(c Capabilities, agents []spec.Entry) 
 	}
 }
 
-func NoteDroppedAgentFields(c Capabilities, agents []spec.Entry) {
-	(*Notes)(nil).NoteDroppedAgentFields(c, agents)
-}
-
 // noteDroppedAgentFields raises one field no-op note per tracked agent
 // field the target neither writes nor reports itself. A field set only
 // under `x-<target>` passes through with the rest of that block, so it is
@@ -314,10 +310,6 @@ func (collector *Notes) FlushCapabilityWarnings() {
 	warnings.pending = nil
 }
 
-func FlushCapabilityWarnings() {
-	(*Notes)(nil).FlushCapabilityWarnings()
-}
-
 // ResetCapabilityWarnings clears buffered warnings without printing.
 // Used by tests and by `sync --watch` between runs.
 func (collector *Notes) ResetCapabilityWarnings() {
@@ -325,10 +317,6 @@ func (collector *Notes) ResetCapabilityWarnings() {
 	warnings.mu.Lock()
 	warnings.pending = nil
 	warnings.mu.Unlock()
-}
-
-func ResetCapabilityWarnings() {
-	(*Notes)(nil).ResetCapabilityWarnings()
 }
 
 // CapabilityWarningsDigest returns a stable hex digest of the currently
@@ -356,10 +344,6 @@ func (collector *Notes) CapabilityWarningsDigest() string {
 	return hex.EncodeToString(sum[:])
 }
 
-func CapabilityWarningsDigest() string {
-	return (*Notes)(nil).CapabilityWarningsDigest()
-}
-
 // PendingCapabilityWarningsCount returns how many distinct (target, kind)
 // pairs are currently buffered. Used to decide whether to print a short
 // suppression notice when sticky-suppressing repeats.
@@ -372,10 +356,6 @@ func (collector *Notes) PendingCapabilityWarningsCount() int {
 		seen[p.target+"\x00"+string(p.kind)] = true
 	}
 	return len(seen)
-}
-
-func PendingCapabilityWarningsCount() int {
-	return (*Notes)(nil).PendingCapabilityWarningsCount()
 }
 
 func countKind(b spec.Bundle, k spec.Kind) int {

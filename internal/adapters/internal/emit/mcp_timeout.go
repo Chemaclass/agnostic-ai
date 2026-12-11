@@ -57,10 +57,6 @@ func (notes *Notes) MCPTimeoutSeconds(target string, e spec.Entry, fractional bo
 	return seconds, true
 }
 
-func MCPTimeoutSeconds(target string, e spec.Entry, fractional bool) (any, bool) {
-	return (*Notes)(nil).MCPTimeoutSeconds(target, e, fractional)
-}
-
 // WholeNumber reads a decoded number that has no fraction, such as 30
 // or 30.0.
 func WholeNumber(v any) (int, bool) {
