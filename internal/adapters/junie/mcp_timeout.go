@@ -16,8 +16,7 @@ const maxMCPTimeoutMs = 3600000
 
 // noteMCPTimeoutsAboveLimit writes each value as given, since Junie logs its
 // own warning, and tells the user Junie will use 60 seconds instead.
-func noteMCPTimeoutsAboveLimit(mcps []spec.Entry, collectors ...*emit.Notes) {
-	notes := emit.FirstNotes(collectors)
+func noteMCPTimeoutsAboveLimit(mcps []spec.Entry, notes *emit.Notes) {
 	for _, m := range mcps {
 		ms, ok := emit.IntField(emit.ResolveMeta(m.Meta, target), "timeout")
 		if !ok || ms <= maxMCPTimeoutMs {
@@ -29,8 +28,7 @@ func noteMCPTimeoutsAboveLimit(mcps []spec.Entry, collectors ...*emit.Notes) {
 
 // checkMCPOAuth stops sync on a callbackPort Junie would ignore, and notes an
 // oauth object on a stdio server, where Junie documents none.
-func checkMCPOAuth(mcps []spec.Entry, collectors ...*emit.Notes) error {
-	notes := emit.FirstNotes(collectors)
+func checkMCPOAuth(mcps []spec.Entry, notes *emit.Notes) error {
 	for _, m := range mcps {
 		meta := emit.ResolveMeta(m.Meta, target)
 		oauth, ok := meta["oauth"].(map[string]any)

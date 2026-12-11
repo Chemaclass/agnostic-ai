@@ -84,12 +84,11 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 
 // buildHooks returns the rendered document, or nil when no spec produces
 // a hook entry.
-func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
-	return buildHooksWithSession(nil, hooks, collectors...)
+func buildHooks(hooks []spec.Entry, notes *emit.Notes) *hooksDoc {
+	return buildHooksWithSession(nil, hooks, notes)
 }
 
-func buildHooksWithSession(sess *emit.Session, hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
-	notes := emit.FirstNotes(collectors)
+func buildHooksWithSession(sess *emit.Session, hooks []spec.Entry, notes *emit.Notes) *hooksDoc {
 	var groups emit.HookGroups[string, claudehooks.CommandEntry]
 	var claudeMatchers, windowsFolds int
 

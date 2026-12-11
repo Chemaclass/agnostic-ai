@@ -35,8 +35,7 @@ func configPaths(cfg *config.Config) (conf, mcp string) {
 	return conf, emit.OutputMCPFile(cfg, target, conf)
 }
 
-func prepareConfig(b spec.Bundle, cfg *config.Config, collectors ...*emit.Notes) (map[string]any, []map[string]any, error) {
-	notes := emit.FirstNotes(collectors)
+func prepareConfig(b spec.Bundle, cfg *config.Config, notes *emit.Notes) (map[string]any, []map[string]any, error) {
 	doc := map[string]any{}
 	for _, s := range b.Settings {
 		if m := notes.SettingsModel([]spec.Entry{s}, target); m != "" {

@@ -31,8 +31,7 @@ var agentHookEvents = map[string]bool{
 // own `.qoder/agents/<name>.md`, but a value outside its documented set
 // reaches a file the tool parses and then ignores, which is the quiet
 // half of a safety boundary (target-audit 2026-09-18, #825, #826).
-func noteAgentPolicyGaps(agents []spec.Entry, collectors ...*emit.Notes) {
-	notes := emit.FirstNotes(collectors)
+func noteAgentPolicyGaps(agents []spec.Entry, notes *emit.Notes) {
 	modes, events := 0, 0
 	for _, agent := range agents {
 		resolved := emit.ResolveMeta(agent.Meta, target)

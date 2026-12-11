@@ -626,9 +626,9 @@ func ruleInstructions(rules []spec.Entry, rulesDir string) []string {
 	return out
 }
 
-func buildMCPMap(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any {
+func buildMCPMap(mcps []spec.Entry, notes *emit.Notes) map[string]any {
 	return emit.MCPServersBy(mcps, func(e spec.Entry) map[string]any {
-		return buildMCPEntry(e, collectors...)
+		return buildMCPEntry(e, notes)
 	})
 }
 
@@ -646,7 +646,7 @@ func buildMCPMap(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any {
 // timeout, so the vendor concept exists under that name. Kilo Code's
 // own default (enabled) needs no explicit key, matching the codex
 // adapter's identical convention for its `enabled` field.
-func buildMCPEntry(e spec.Entry, collectors ...*emit.Notes) map[string]any {
+func buildMCPEntry(e spec.Entry, notes *emit.Notes) map[string]any {
 	e.Meta = emit.ResolveMeta(e.Meta, target)
 	transport, _ := e.Meta["type"].(string)
 	if transport == "" {
@@ -669,7 +669,7 @@ func buildMCPEntry(e spec.Entry, collectors ...*emit.Notes) map[string]any {
 				out["cwd"] = cwd
 			}
 		default:
-			emit.FirstNotes(collectors).Project("kilo: MCP " + e.Name + " cwd must be a string, so sync leaves it out and Kilo starts the server in the workspace")
+			notes.Project("kilo: MCP " + e.Name + " cwd must be a string, so sync leaves it out and Kilo starts the server in the workspace")
 		}
 		if env := emit.StringMap(e.Meta["env"]); len(env) > 0 {
 			out["environment"] = env
@@ -682,7 +682,7 @@ func buildMCPEntry(e spec.Entry, collectors ...*emit.Notes) map[string]any {
 		out["type"] = "remote"
 		out["url"] = url
 		if cwd, set := e.Meta["cwd"]; set && cwd != nil && cwd != "" {
-			emit.FirstNotes(collectors).Project("kilo: MCP " + e.Name + " sets cwd, which has no effect on a remote server, so sync leaves it out")
+			notes.Project("kilo: MCP " + e.Name + " sets cwd, which has no effect on a remote server, so sync leaves it out")
 		}
 		if oauth, ok := e.Meta["oauth"].(bool); ok && !oauth {
 			out["oauth"] = false
@@ -701,7 +701,7 @@ func buildMCPEntry(e spec.Entry, collectors ...*emit.Notes) map[string]any {
 		if timeout, whole := emit.WholeNumber(raw); whole && timeout > 0 && int64(timeout) < 1<<53 {
 			out["timeout"] = timeout
 		} else {
-			emit.FirstNotes(collectors).Project("kilo: MCP " + e.Name + " timeout must be a whole number of milliseconds from 1 to 9007199254740991, so sync leaves it out and Kilo uses its default")
+			notes.Project("kilo: MCP " + e.Name + " timeout must be a whole number of milliseconds from 1 to 9007199254740991, so sync leaves it out and Kilo uses its default")
 		}
 	}
 
@@ -726,8 +726,7 @@ func (Adapter) MCPLaunchView() emit.MCPLaunchView {
 // says so. Kilo reads no file outside the project root from a project
 // kilo.jsonc and drops it without a trace, so writing the entry would
 // only imply personal memory loads.
-func withoutOutOfRootIndexes(list []string, collectors ...*emit.Notes) []string {
-	notes := emit.FirstNotes(collectors)
+func withoutOutOfRootIndexes(list []string, notes *emit.Notes) []string {
 	out := make([]string, 0, len(list))
 	for _, index := range list {
 		if !filepath.IsAbs(index) {

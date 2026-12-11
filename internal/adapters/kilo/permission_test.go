@@ -19,7 +19,7 @@ import (
 
 func TestSettingsPermission_WriteRulesLandOnEdit(t *testing.T) {
 	settings := []spec.Entry{{Kind: spec.KindSettings, Meta: map[string]any{"permissions": map[string]any{"allow": []any{"Write"}, "deny": []any{"Edit(.env)"}}}}}
-	got, dropped := settingsPermission(settings)
+	got, dropped := settingsPermission(settings, emit.DiscardNotes)
 	if dropped != 0 {
 		t.Errorf("dropped = %d", dropped)
 	}

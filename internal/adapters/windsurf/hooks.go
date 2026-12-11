@@ -99,12 +99,11 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 // produces a hook entry. A `type: prompt` spec carries its text in a
 // `prompt` Meta key (see the hookEntry doc); everything else renders
 // as a `type: command` entry the same way claude/codex/openhands do.
-func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
-	return buildHooksWithSession(nil, hooks, collectors...)
+func buildHooks(hooks []spec.Entry, notes *emit.Notes) *hooksDoc {
+	return buildHooksWithSession(nil, hooks, notes)
 }
 
-func buildHooksWithSession(sess *emit.Session, hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
-	notes := emit.FirstNotes(collectors)
+func buildHooksWithSession(sess *emit.Session, hooks []spec.Entry, notes *emit.Notes) *hooksDoc {
 	var groups emit.HookGroups[string, hookEntry]
 	var claudeMatchers int
 

@@ -171,12 +171,12 @@ func UserHookDefinitions(hooks []spec.Entry, scriptsDir string, notes *emit.Note
 // a hook definition. Each spec becomes one named definition, since the
 // file's top level is keyed by definition name and a definition carries
 // the events it handles rather than the other way round.
-func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
-	return buildHooksWithSession(nil, hooks, collectors...)
+func buildHooks(hooks []spec.Entry, notes *emit.Notes) *hooksDoc {
+	return buildHooksWithSession(nil, hooks, notes)
 }
 
-func buildHooksWithSession(sess *emit.Session, hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
-	return buildHooksWith(emit.FirstNotes(collectors), hooks, func(command string, meta map[string]any) string {
+func buildHooksWithSession(sess *emit.Session, hooks []spec.Entry, notes *emit.Notes) *hooksDoc {
+	return buildHooksWith(notes, hooks, func(command string, meta map[string]any) string {
 		return sess.ShellHookCommand(command, target, meta)
 	})
 }

@@ -5,13 +5,12 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-func buildMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any {
-	notes := emit.FirstNotes(collectors)
+func buildMCPServers(mcps []spec.Entry, notes *emit.Notes) map[string]any {
 	mcps = notes.DropMCPDisabled(target, mcps, "omitted from this output only; Qwen ignores per-server disabled; use x-qwen.mcp.excluded in settings to block inherited servers")
 	return emit.MCPServersBy(mcps, func(e spec.Entry) map[string]any { return buildMCPServer(e, notes) })
 }
 
-func buildMCPServer(e spec.Entry, collectors ...*emit.Notes) map[string]any {
+func buildMCPServer(e spec.Entry, notes *emit.Notes) map[string]any {
 	transport, _ := e.Meta["type"].(string)
 	if transport == "" {
 		transport = "stdio"
@@ -49,7 +48,7 @@ func buildMCPServer(e spec.Entry, collectors ...*emit.Notes) map[string]any {
 			out["headers"] = h
 		}
 	default:
-		emit.FirstNotes(collectors).FieldNoOp(target, spec.KindMCP, "type", 1, "unsupported MCP transport "+transport)
+		notes.FieldNoOp(target, spec.KindMCP, "type", 1, "unsupported MCP transport "+transport)
 		return nil
 	}
 	if env := emit.StringMap(e.Meta["env"]); len(env) > 0 {

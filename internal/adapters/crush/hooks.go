@@ -45,12 +45,11 @@ var crushClaudeToolNames = map[string]bool{
 	"Glob": true, "Grep": true, "WebFetch": true, "WebSearch": true,
 }
 
-func buildHooksBlock(hooks []spec.Entry, collectors ...*emit.Notes) (map[string]any, error) {
-	return buildHooksBlockWithSession(nil, hooks, collectors...)
+func buildHooksBlock(hooks []spec.Entry, notes *emit.Notes) (map[string]any, error) {
+	return buildHooksBlockWithSession(nil, hooks, notes)
 }
 
-func buildHooksBlockWithSession(sess *emit.Session, hooks []spec.Entry, collectors ...*emit.Notes) (map[string]any, error) {
-	notes := emit.FirstNotes(collectors)
+func buildHooksBlockWithSession(sess *emit.Session, hooks []spec.Entry, notes *emit.Notes) (map[string]any, error) {
 	byEvent := map[string]any{}
 	var otherEvents, claudeMatchers int
 

@@ -26,8 +26,8 @@ func emitMCP(sess *emit.Session, mcps []spec.Entry, path string, dryRun bool) er
 // Local's project-scoped MCP config file expects. Entries missing
 // their transport's required field render empty and are skipped, so a
 // spec with nothing to run or connect to never produces a dead entry.
-func buildMCPDocument(mcps []spec.Entry, collectors ...*emit.Notes) (string, error) {
-	servers := (Adapter{}).UserMCPServers(mcps, collectors...)
+func buildMCPDocument(mcps []spec.Entry, notes *emit.Notes) (string, error) {
+	servers := (Adapter{}).UserMCPServers(mcps, notes)
 	if len(servers) == 0 {
 		return "", nil
 	}

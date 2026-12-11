@@ -164,8 +164,7 @@ func emitCrushJSON(sess *emit.Session, mcps, hooks []spec.Entry, path string, dr
 	return sess.MergeJSONFile(path, keys, dryRun)
 }
 
-func buildMCPMap(mcps []spec.Entry, collectors ...*emit.Notes) (map[string]any, error) {
-	notes := emit.FirstNotes(collectors)
+func buildMCPMap(mcps []spec.Entry, notes *emit.Notes) (map[string]any, error) {
 	out := map[string]any{}
 	for _, e := range mcps {
 		if e.Name == "" {
@@ -202,8 +201,7 @@ func buildMCPMap(mcps []spec.Entry, collectors ...*emit.Notes) (map[string]any, 
 // namespaced passthrough would produce a config Crush rejects outright
 // rather than one it ignores. Skill frontmatter has no such constraint,
 // which is why the shared skill renderer still takes the generic merge.
-func buildMCPEntry(e spec.Entry, collectors ...*emit.Notes) map[string]any {
-	notes := emit.FirstNotes(collectors)
+func buildMCPEntry(e spec.Entry, notes *emit.Notes) map[string]any {
 	transport, _ := e.Meta["type"].(string)
 	if transport == "" {
 		transport = "stdio"

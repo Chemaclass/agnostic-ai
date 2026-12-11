@@ -38,8 +38,7 @@ func (Adapter) SettingsEffortLevels() []string { return effortLevels }
 // mergeSettingsDefaults writes the portable model and effort as Auggie
 // 1.x's defaultModel and defaultThinkingLevel. Auggie 0.x drops both
 // unknown keys and still loads the rest of the file.
-func mergeSettingsDefaults(keys map[string]any, settings []spec.Entry, collectors ...*emit.Notes) {
-	notes := emit.FirstNotes(collectors)
+func mergeSettingsDefaults(keys map[string]any, settings []spec.Entry, notes *emit.Notes) {
 	if model := notes.SettingsModel(settings, target); model != "" {
 		keys["defaultModel"] = model
 	}
@@ -72,8 +71,7 @@ func hasSettingsDefaults(settings []spec.Entry) bool {
 // vendor is explicit that the bare-string form is malformed: "A rule
 // with a bare-string permission is malformed and is dropped"
 // (docs.augmentcode.com/cli/permissions).
-func buildToolPermissions(settings []spec.Entry, collectors ...*emit.Notes) ([]any, int) {
-	notes := emit.FirstNotes(collectors)
+func buildToolPermissions(settings []spec.Entry, notes *emit.Notes) ([]any, int) {
 	var rules []any
 	for _, entry := range settings {
 		rules = append(rules, nativeRules(entry, notes)...)
@@ -172,7 +170,6 @@ func mcpToolName(rule string) (string, bool) {
 
 // noteSettingsGaps records the settings specs whose rules have no
 // Augment matcher.
-func noteSettingsGaps(droppedRules int, collectors ...*emit.Notes) {
-	notes := emit.FirstNotes(collectors)
+func noteSettingsGaps(droppedRules int, notes *emit.Notes) {
 	notes.FieldNoOp(target, spec.KindSettings, "permissions", droppedRules, rulesUnmappableReason)
 }

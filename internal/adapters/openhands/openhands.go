@@ -170,8 +170,7 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 	return nil
 }
 
-func noteDroppedAgentTools(agents []spec.Entry, collectors ...*emit.Notes) {
-	notes := emit.FirstNotes(collectors)
+func noteDroppedAgentTools(agents []spec.Entry, notes *emit.Notes) {
 	var dropped []spec.Entry
 	for _, agent := range agents {
 		if emit.SharedAgentToolsDropped(agent, target) {
@@ -189,8 +188,7 @@ func noteDroppedAgentTools(agents []spec.Entry, collectors ...*emit.Notes) {
 // so a `color` key there would be inert in every Goose agent file and
 // would split the two renderers apart. x-openhands.color reaches the
 // file for an author who wants it on this target alone.
-func noteDroppedAgentColor(agents []spec.Entry, collectors ...*emit.Notes) {
-	notes := emit.FirstNotes(collectors)
+func noteDroppedAgentColor(agents []spec.Entry, notes *emit.Notes) {
 	dropped := 0
 	for _, agent := range agents {
 		if emit.SharedAgentFieldDropped(agent, target, "color") {
@@ -209,8 +207,7 @@ func noteDroppedAgentColor(agents []spec.Entry, collectors ...*emit.Notes) {
 const MCPSettingsHint = "OpenHands keeps MCP servers in its settings, not in a file sync can write; add them in Agent Canvas under Customize > MCP Servers, or pass mcp_config to the SDK"
 
 // noteMCPSettingsOnly points MCP specs at the OpenHands settings.
-func noteMCPSettingsOnly(mcps []spec.Entry, collectors ...*emit.Notes) {
-	notes := emit.FirstNotes(collectors)
+func noteMCPSettingsOnly(mcps []spec.Entry, notes *emit.Notes) {
 	for _, m := range mcps {
 		notes.EntryOmitted(target, spec.KindMCP, m.Name)
 	}
