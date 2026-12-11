@@ -63,7 +63,7 @@ Set up agnostic-ai in this repository. Follow https://agnostic-ai.org/agent-setu
 ## Next steps
 
 - [Set up your project](https://agnostic-ai.org/docs/getting-started/) and see what to commit and which commands to run after editing.
-- [Import an existing setup](https://agnostic-ai.org/docs/migration/) before the first sync. Afterward, `import` can suggest tools with new or edited files. An equivalent import keeps the existing spec's formatting. Zed settings, Zed tasks, and CodeBuddy settings can include comments and trailing commas.
+- [Import an existing setup](https://agnostic-ai.org/docs/migration/) before the first sync. Afterward, `import` can suggest tools with new or edited files. An equivalent import keeps the existing spec's formatting. Zed settings, Zed tasks, and CodeBuddy settings can include comments and trailing commas. Sync names [OpenCode files](https://agnostic-ai.org/docs/targets/opencode-reference/) that take precedence over its output.
 - [Choose what to share](https://agnostic-ai.org/docs/why-agnostic-ai/#what-to-add-and-when). Share rules, skills, agents, hooks, MCP servers, settings, and memory. [Compare target support](https://agnostic-ai.org/docs/compare/), including Factory CI review guidance and opt-in Goose project MCP servers.
 - [Share an MCP server across install layouts](https://agnostic-ai.org/docs/spec-format/mcps/#command-candidates). Sync picks its command from the files present in each project.
 - [Find the packs your dependencies ship](https://agnostic-ai.org/docs/packs/#packs-from-your-dependencies) with `agnostic-ai packs discover`. It reads Composer and npm install records, lists each pack with its hooks and server commands, and installs one with `--add`.

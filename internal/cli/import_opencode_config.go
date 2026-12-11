@@ -7,14 +7,10 @@ import (
 	"path/filepath"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/opencode"
 )
 
-var opencodeProjectConfigFiles = []string{
-	opencodeMCPFile,
-	"opencode.jsonc",
-	".opencode/opencode.json",
-	".opencode/opencode.jsonc",
-}
+var opencodeProjectConfigFiles = opencode.ProjectConfigFiles()
 
 type opencodeImportConfig struct {
 	doc   map[string]any
