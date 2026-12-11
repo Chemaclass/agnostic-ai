@@ -202,7 +202,7 @@ func (im importer) importCodexRulesFrom(root, dstDir string, files []hierarchica
 		if !ok {
 			continue
 		}
-		if src.Reviews != "" && rulesTextIsWholeFile(f, source) {
+		if src.Reviews != "" && filepath.Base(f.path) == "AGENTS.md" && rulesTextIsWholeFile(f, source) {
 			// importCodexReviews reads these into review specs.
 			text, _ = splitCodexReviewSections(text)
 		}

@@ -36,14 +36,32 @@ func (im importer) importFromPi(root string, cfg *config.Config) error {
 		return fmt.Errorf("read %s: %w", overridePath, err)
 	}
 	hasOverride := err == nil
-	files, err := im.findHierarchicalMainFiles(root, "AGENTS.md", src)
+	files, err := im.findHierarchicalMainFiles(root, "AGENTS.md", src, piOverrideInstructions)
 	if err != nil {
 		return err
 	}
-	if hasOverride {
-		files = slices.DeleteFunc(files, func(f hierarchicalFile) bool { return f.globs == "" })
-		files = slices.Insert(files, 0, hierarchicalFile{path: overridePath})
+	overrides := map[string]bool{"": hasOverride}
+	for _, f := range files {
+		if f.globs == "" || filepath.Base(f.path) != piOverrideInstructions {
+			continue
+		}
+		if err := checkImportEntryReadWithAccess(root, f.path, im.files); err != nil {
+			return err
+		}
+		if _, err := os.Stat(f.path); err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			return fmt.Errorf("stat %s: %w", f.path, err)
+		}
+		overrides[f.globs] = true
 	}
+	files = slices.DeleteFunc(files, func(f hierarchicalFile) bool {
+		if overrides[f.globs] {
+			return filepath.Base(f.path) == "AGENTS.md"
+		}
+		return filepath.Base(f.path) == piOverrideInstructions
+	})
 	rules, err := im.importCodexRulesFrom(root, im.importSourcePath(root, src.Rules), files, src, importCodexOpts{})
 	if err != nil {
 		return err
@@ -91,10 +109,14 @@ func (im importer) importPiRootInstructions(root string, hasOverride bool, overr
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("read %s: %w", agnosticMainFile, err)
 	}
-	if !isEntryPointSeed(header.Strip(string(current))) {
+	body := header.Strip(adapters.StripGeneratedAppendices(string(override)))
+	portable := header.Strip(string(current))
+	if !isEntryPointSeed(portable) {
+		if im.uncapturedEntryBody(root, "AGENTS.md", portable, body) != "" {
+			im.output().Summaryf("  ! %s was not captured. Merge its instructions into %s by hand.\n", piOverrideInstructions, agnosticMainFile)
+		}
 		return nil
 	}
-	body := header.Strip(adapters.StripGeneratedAppendices(string(override)))
 	_, err = im.mirrorBody(root, piOverrideInstructions, body, "AGENTS.md")
 	return err
 }

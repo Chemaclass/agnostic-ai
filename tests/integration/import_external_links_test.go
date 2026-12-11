@@ -30,8 +30,8 @@ func projectWithExternalEntryFile(t *testing.T, toolDir, name string) string {
 }
 
 // runImportRefused runs args, which must stop on the entry file linked
-// outside the project, and returns what it printed.
-func runImportRefused(t *testing.T, args ...string) string {
+// outside the project.
+func runImportRefused(t *testing.T, args ...string) {
 	t.Helper()
 	var err error
 	out := captureStdout(t, func() {
@@ -45,7 +45,6 @@ func runImportRefused(t *testing.T, args ...string) string {
 	if strings.Contains(out+err.Error(), externalInstructions) {
 		t.Errorf("%v printed the linked text:\n%s\n%v", args, out, err)
 	}
-	return out
 }
 
 // An entry file linked outside the project stops import, as it stops
@@ -133,4 +132,11 @@ func captureStdout(t *testing.T, fn func()) string {
 	os.Stdout = orig
 	_ = w.Close()
 	return <-done
+}
+
+func TestPiImport_RefusesNestedOverrideOutsideProject(t *testing.T) {
+	dir := projectWithExternalEntryFile(t, "pkg", "AGENTS.override.md")
+	must(t, os.Rename(filepath.Join(dir, "AGENTS.override.md"), filepath.Join(dir, "pkg/AGENTS.override.md")))
+	runImportRefused(t, "import", "pi", "--dry-run", "--diff")
+	runImportRefused(t, "import", "pi")
 }

@@ -2,8 +2,12 @@
 package pi
 
 import (
+	"fmt"
+	"path/filepath"
+
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -75,9 +79,27 @@ func (Adapter) SettingsEffortLevels() []string {
 	return []string{"off", "minimal", "low", "medium", "high", "xhigh", "max"}
 }
 
+func InstructionOverride(path string, files projectfs.Access) string {
+	path = config.ProjectPathKey(".", path)
+	if filepath.Base(path) != "AGENTS.md" {
+		return ""
+	}
+	override := filepath.Join(filepath.Dir(path), "AGENTS.override.md")
+	if !projectfs.RegularFileInsideWithAccess(".", override, files) {
+		return ""
+	}
+	return fmt.Sprintf("Pi reads %s instead of %s. Move the override to let Pi read synced instructions.", filepath.ToSlash(override), filepath.ToSlash(path))
+}
+
 func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
 	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported, sess); err != nil {
 		return err
+	}
+	path := emit.EntryPointPath(cfg, target)
+	if !sess.IsCapturing() && !sess.IsUnmanaged(path) {
+		if note := InstructionOverride(path, sess.ProjectFileAccess()); note != "" {
+			sess.Notes().Warnf("! %s\n", note)
+		}
 	}
 	servers, err := buildMCPServers(b.MCPs, sess.Notes())
 	if err != nil {
