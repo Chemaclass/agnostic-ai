@@ -10,34 +10,20 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chemaclass/agnostic-ai/internal/testutil/importtest"
+
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 func mkPipe(t *testing.T, path string) {
 	t.Helper()
-	if err := syscall.Mkfifo(path, 0o644); err != nil {
-		t.Skipf("no named pipes here: %v", err)
-	}
-	t.Cleanup(func() {
-		if f, err := os.OpenFile(path, os.O_RDWR, 0); err == nil {
-			_ = f.Close()
-		}
-	})
+	importtest.MkPipe(t, path)
 }
 
 func returnsWithin(t *testing.T, what string, fn func()) {
 	t.Helper()
-	done := make(chan struct{})
-	go func() {
-		fn()
-		close(done)
-	}()
-	select {
-	case <-done:
-	case <-time.After(10 * time.Second):
-		t.Fatalf("%s waits on a pipe", what)
-	}
+	importtest.ReturnsWithin(t, what, fn)
 }
 
 func TestPlannedRead_RefusesAPipeItFallsBackTo(t *testing.T) {

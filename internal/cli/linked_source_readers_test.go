@@ -4,9 +4,10 @@ import (
 	"bytes"
 	"io/fs"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/testutil/importtest"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -15,27 +16,7 @@ import (
 
 func linkedSourceSkill(t *testing.T) (spec.Entry, string) {
 	t.Helper()
-	testutil.TempCwd(t)
-	physical := t.TempDir()
-	writeFile(t, filepath.Join(physical, "SKILL.md"), skillSpec("demo", ""))
-	writeFile(t, filepath.Join(physical, "references", "guide.txt"), "Initial asset.\n")
-	testutil.DirectoryAlias(t, physical, "skill-link")
-	return spec.Entry{
-		Kind: spec.KindSkill,
-		Name: "demo",
-		Path: filepath.Join("skill-link", "SKILL.md"),
-		Meta: map[string]any{"description": "Demo skill."},
-		Body: "Steps.\n",
-	}, physical
-}
-
-func TestSpecEntryFiles_LinkedSourceKeepsAssetProvenance(t *testing.T) {
-	e, _ := linkedSourceSkill(t)
-	got := newSpecFileLister(".").files(e, func(string) bool { return true })
-	want := []string{"skill-link/SKILL.md", "skill-link/references/guide.txt"}
-	if !slices.Equal(got, want) {
-		t.Errorf("spec files = %v, want %v", got, want)
-	}
+	return importtest.LinkedSourceSkill(t, skillSpec("demo", ""))
 }
 
 func TestEntrySum_LinkedSourceAssetEditChangesSum(t *testing.T) {

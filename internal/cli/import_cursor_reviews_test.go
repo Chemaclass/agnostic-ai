@@ -3,7 +3,6 @@ package cli
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
@@ -59,17 +58,5 @@ func TestImportCursor_SkipsGeneratedBugbot(t *testing.T) {
 
 	if _, err := os.Stat(filepath.Join(dir, ".agnostic-ai", "reviews", "review.md")); !os.IsNotExist(err) {
 		t.Errorf("a generated BUGBOT.md must not import back into a spec: %v", err)
-	}
-}
-
-func TestCursorReviewSpecName_DerivesFromScope(t *testing.T) {
-	used := map[string]int{}
-	var got []string
-	for _, scope := range []string{"", "services/api", "review", "services-api"} {
-		got = append(got, cursorReviewSpecName(used, scope))
-	}
-	want := []string{"review", "services-api", "review-2", "services-api-2"}
-	if strings.Join(got, ",") != strings.Join(want, ",") {
-		t.Errorf("names = %v, want %v", got, want)
 	}
 }

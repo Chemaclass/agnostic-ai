@@ -3,10 +3,9 @@ package cli
 import (
 	"path/filepath"
 	"reflect"
-	"strings"
 	"testing"
 
-	"go.yaml.in/yaml/v3"
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 )
@@ -127,19 +126,7 @@ func agentFrontmatter(t *testing.T, path string) map[string]any {
 
 func parseAgentFrontmatter(t *testing.T, doc string) map[string]any {
 	t.Helper()
-	rest, ok := strings.CutPrefix(doc, "---\n")
-	if !ok {
-		t.Fatalf("no frontmatter:\n%s", doc)
-	}
-	front, _, ok := strings.Cut(rest, "\n---")
-	if !ok {
-		t.Fatalf("unterminated frontmatter:\n%s", doc)
-	}
-	fm := map[string]any{}
-	if err := yaml.Unmarshal([]byte(front), &fm); err != nil {
-		t.Fatal(err)
-	}
-	return fm
+	return testutil.ParseAgentFrontmatter(t, doc)
 }
 
 func TestMergeCodexAgentIntoExisting_ScopedCodexModel(t *testing.T) {

@@ -1,0 +1,73 @@
+package cli
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+
+	"go.yaml.in/yaml/v3"
+
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
+)
+
+func TestImportNativeAgentCapabilities_AmbiguousAndUnknownNamesStayNative(t *testing.T) {
+	cases := []struct {
+		target, dir, field string
+		names              []string
+	}{
+		{"kiro", ".kiro/agents", "tools", []string{"write"}},
+		{"kiro", ".kiro/agents", "tools", []string{"read", "read"}},
+		{"factory", ".factory/droids", "tools", []string{}},
+		{"gemini", ".gemini/agents", "tools", []string{"web_fetch"}},
+		{"factory", ".factory/droids", "tools", []string{"read-only"}},
+		{"windsurf", ".devin/agents", "allowed-tools", []string{"read", "unlisted"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.target, func(t *testing.T) {
+			root := t.TempDir()
+			testutil.Chdir(t, root)
+			silence(t)
+			body, err := yaml.Marshal(map[string]any{"description": "Read source.", tc.field: tc.names})
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, filepath.Join(root, tc.dir, "reader.md"), "---\n"+string(body)+"---\n\nRead source.\n")
+			if err := importNativeAgentFixture(root, tc.target); err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile(filepath.Join(root, "agents", "reader.md"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			entry, err := spec.ParseMarkdownBytes(spec.KindAgent, data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, set := entry.Meta["can"]; set {
+				t.Errorf("ambiguous names became can: %v", entry.Meta["can"])
+			}
+			custom, _ := entry.Meta["x-"+tc.target].(map[string]any)
+			if got := jsonvalue.StringSlice(custom[tc.field]); !reflect.DeepEqual(got, tc.names) {
+				t.Errorf("native override=%v,want%v; imported:\n%s", got, tc.names, data)
+			}
+		})
+	}
+}
+
+func TestImportNeutralSkillTools_ScalarKeepsUnknownAliases(t *testing.T) {
+	input := "---\nname: reader\nallowed-tools: 'Read, Grep, Bash(git diff *)'\n---\n\nRead source.\n"
+	got := importNeutralToolNames(input, "allowed-tools", false)
+	entry, err := spec.ParseMarkdownBytes(spec.KindSkill, []byte(got))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if entry.Meta["allowed-tools"] != "read, Grep, shell(git diff *)" {
+		t.Errorf("allowed-tools=%v,want exact neutral names", entry.Meta["allowed-tools"])
+	}
+	if entry.Body != "Read source.\n" {
+		t.Errorf("skill body=%q", entry.Body)
+	}
+}

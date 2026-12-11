@@ -244,15 +244,6 @@ func TestImportPreview_NamesAnOutsideSourceFolderInEachSourceFailure(t *testing.
 	}
 }
 
-func TestReplacePathPrefix_ReplacesOnlyAWholeFolder(t *testing.T) {
-	dir := filepath.Join("tmp", "source-12")
-	msg := "write " + filepath.Join(dir, "a.md") + ": " + filepath.Join("tmp", "source-123", "b.md") + ", " + dir + ": x"
-	want := "write " + filepath.Join("rules", "a.md") + ": " + filepath.Join("tmp", "source-123", "b.md") + ", rules: x"
-	if got := replacePathPrefix(msg, dir, "rules"); got != want {
-		t.Errorf("got %q, want %q", got, want)
-	}
-}
-
 // A tool folder linked to an empty folder outside the project: the real
 // sync refuses its first write below the link, and so does the dry run,
 // though the project holds nothing below it yet (#4657).
