@@ -2,7 +2,6 @@ package cli
 
 import (
 	"fmt"
-	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -83,7 +83,7 @@ func TestSyncCheck_NamesTheTargetThatWroteEachRemovedFile(t *testing.T) {
 // and one with no record stay on a row of their own under a plain name.
 func TestLeftoversByOwner_KeepsUnclaimedFilesUnderAPlainName(t *testing.T) {
 	cfg := &config.Config{Targets: []string{"claude", "codex", "factory"}}
-	state := syncStateFile{OutputTargets: map[string][]string{
+	state := ledger.SyncStateFile{OutputTargets: map[string][]string{
 		".claude/agents/old.md":       {"claude"},
 		".agents/skills/old/SKILL.md": {"codex", "factory"},
 		".windsurf/rules/old.md":      {"windsurf"},
@@ -377,19 +377,3 @@ func TestSyncPlan_KeepsASharedEntryPointOnItsOwnRow(t *testing.T) {
 
 // The writers follow the ledger's other path fields: an older spelling
 // of a path joins its clean one, and an entry outside the project goes.
-func TestSyncState_RespellsAndFiltersTheRecordedWriters(t *testing.T) {
-	root := t.TempDir()
-	s := syncStateFile{OutputTargets: map[string][]string{
-		"./AGENTS.md": {"codex"},
-		"AGENTS.md":   {"claude"},
-		"../x.md":     {"claude"},
-	}}
-	prev := ledgerWarnOut
-	ledgerWarnOut = io.Discard
-	t.Cleanup(func() { ledgerWarnOut = prev })
-	s.dropEscapingEntries(root, ".sync-state")
-	s.mergeSpellings(root, func(p string) string { return strings.TrimPrefix(p, "./") })
-	if want := map[string][]string{"AGENTS.md": {"claude", "codex"}}; !maps.EqualFunc(s.OutputTargets, want, slices.Equal) {
-		t.Errorf("writers = %v, want %v", s.OutputTargets, want)
-	}
-}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -64,7 +65,7 @@ func BenchmarkSyncWithoutLedger(b *testing.B) {
 		ledger bool
 	}{{"fresh-clone", false}, {"ledger-present", true}} {
 		b.Run("files=23000/"+tc.name, func(b *testing.B) {
-			state := filepath.Join(root, filepath.FromSlash(stateFilePath(".")))
+			state := filepath.Join(root, filepath.FromSlash(ledger.StateFilePath(".")))
 			if err := runStagedCheckCommand(b, root, "sync"); err != nil {
 				b.Fatal(err)
 			}
@@ -93,7 +94,7 @@ func TestUnledgeredScan_RendersEachCommitOnceAndCreatesNoUnrelatedDirectories(t 
 	root := t.TempDir()
 	dotfiles := writeLedgerlessScanFixture(t, root, 4, 200, 80, 3)
 	testutil.Chdir(t, root)
-	if err := os.Remove(stateFilePath(".")); err != nil {
+	if err := os.Remove(ledger.StateFilePath(".")); err != nil {
 		t.Fatal(err)
 	}
 	log := recordRenderGitCalls(t)
@@ -102,7 +103,7 @@ func TestUnledgeredScan_RendersEachCommitOnceAndCreatesNoUnrelatedDirectories(t 
 		t.Fatal(err)
 	}
 	emitted := map[string]bool{}
-	rep := unledgeredReport(cfg, emitted, syncStateFile{}, ledgerMissing("."), strandedOutput(cfg, emitted, syncStateFile{}))
+	rep := unledgeredReport(cfg, emitted, ledger.SyncStateFile{}, ledgerMissing("."), strandedOutput(cfg, emitted, ledger.SyncStateFile{}))
 
 	for _, p := range dotfiles {
 		for _, listed := range append(append([]string{}, rep.Leftover...), rep.Orphaned...) {

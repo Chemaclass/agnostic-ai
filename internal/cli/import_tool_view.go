@@ -15,6 +15,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
@@ -142,7 +143,7 @@ func (g *importViewGuard) settle(im importer, root string, access importPreviewA
 	// the preview keeps the specs the real run keeps.
 	files := access.forRender()
 	after = keepLocalOutOfCommittedWithAccess(cfg, after, files)
-	state := readStateFileWithAccess(root, im.files)
+	state := ledger.ReadStateFileWithAccess(root, im.files)
 	defer holdPriorState(root, state)()
 	v := &importToolView{cfg: cfg, files: files, mcpRoot: im.importProjectFilesRoot(root), after: after, sums: state.OutputSums, specSums: state.SpecFileSums, entries: entryIndex(after)}
 	type candidate struct {
@@ -649,7 +650,7 @@ type importToolView struct {
 	after    spec.Bundle
 	before   spec.Bundle
 	sums     map[string]string
-	specSums map[string]specFileSum
+	specSums map[string]ledger.SpecFileSum
 	entries  map[string]spec.Entry
 	real     map[string]spec.Entry
 	empty    map[string]map[string]string
@@ -688,7 +689,7 @@ func (v *importToolView) entryAt(path string) (spec.Entry, bool) {
 func (v *importToolView) syncedAsIs(path string, f *importViewFile) bool {
 	im := importer{files: v.files}
 	rec, _, ok := specSumOf(v.specSums, im.importOriginalSourcePath(path))
-	if !ok || rec.By != specSumBySync || rec.Sum != adapters.ContentSum(string(f.before)) {
+	if !ok || rec.By != ledger.SpecSumBySync || rec.Sum != adapters.ContentSum(string(f.before)) {
 		return false
 	}
 	return !slices.ContainsFunc(f.sources, func(s string) bool { return !slices.Contains(rec.Targets, s) })

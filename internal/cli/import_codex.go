@@ -13,6 +13,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/markdown"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
@@ -556,7 +557,7 @@ func (im importer) heldAsSynced(rel string) bool {
 	if filepath.IsAbs(rel) {
 		return false
 	}
-	sum, ok := readStateFileWithAccess(".", im.files).OutputSums[filepath.ToSlash(filepath.Clean(rel))]
+	sum, ok := ledger.ReadStateFileWithAccess(".", im.files).OutputSums[filepath.ToSlash(filepath.Clean(rel))]
 	if !ok {
 		return false
 	}

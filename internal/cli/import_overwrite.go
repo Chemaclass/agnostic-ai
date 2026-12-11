@@ -20,45 +20,22 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
-// specFileSum is the raw-bytes sum of one spec file and what put those
-// bytes where a tool reads them: a sync that rendered the spec for
-// Targets, or an import that wrote it from the own files of Sources.
-type specFileSum struct {
-	Sum     string   `json:"sum"`
-	By      string   `json:"by"`
-	Targets []string `json:"targets,omitempty"`
-	Sources []string `json:"sources,omitempty"`
-}
-
-// holders names the tools whose files the recorded bytes came from or
-// went to.
-func (r specFileSum) holders() []string {
-	if r.By == specSumByImport {
-		return r.Sources
-	}
-	return r.Targets
-}
-
-const (
-	specSumBySync   = "sync"
-	specSumByImport = "import"
-)
-
 // syncedSpecFileSums records only files a target rendered, retaining
 // unchanged provenance for targets this sync did not cover.
-func syncedSpecFileSums(root string, prev map[string]specFileSum, b spec.Bundle, targets []string, cfg *config.Config) map[string]specFileSum {
+func syncedSpecFileSums(root string, prev map[string]ledger.SpecFileSum, b spec.Bundle, targets []string, cfg *config.Config) map[string]ledger.SpecFileSum {
 	return syncedSpecFileSumsFrom(root, prev, b, targets, cfg, projectfs.ReadWhole)
 }
 
 // syncedSpecFileSumsFrom reads spec bytes through read, which a web
 // preview points at its planned source files.
-func syncedSpecFileSumsFrom(root string, prev map[string]specFileSum, b spec.Bundle, targets []string, cfg *config.Config, read func(string) ([]byte, error)) map[string]specFileSum {
-	next := map[string]specFileSum{}
+func syncedSpecFileSumsFrom(root string, prev map[string]ledger.SpecFileSum, b spec.Bundle, targets []string, cfg *config.Config, read func(string) ([]byte, error)) map[string]ledger.SpecFileSum {
+	next := map[string]ledger.SpecFileSum{}
 	lister := newSpecFileLister(root)
 	for _, target := range targets {
 		adapter, err := adapters.Resolve(target)
@@ -83,7 +60,7 @@ func syncedSpecFileSumsFrom(root string, prev map[string]specFileSum, b spec.Bun
 					if err != nil {
 						continue
 					}
-					rec = specFileSum{Sum: adapters.ContentSum(string(data)), By: specSumBySync}
+					rec = ledger.SpecFileSum{Sum: adapters.ContentSum(string(data)), By: ledger.SpecSumBySync}
 				}
 				if !slices.Contains(rec.Targets, target) {
 					rec.Targets = append(rec.Targets, target)
@@ -95,7 +72,7 @@ func syncedSpecFileSumsFrom(root string, prev map[string]specFileSum, b spec.Bun
 	// A configured target this sync did not cover still holds what an
 	// earlier sync wrote for it, while the spec file keeps those bytes. A
 	// target taken out of the config may lose those files, so it drops.
-	uncovered := func(old specFileSum) []string {
+	uncovered := func(old ledger.SpecFileSum) []string {
 		return slices.DeleteFunc(slices.Clone(old.Targets), func(t string) bool {
 			return slices.Contains(targets, t) || !slices.Contains(cfg.Targets, t)
 		})
@@ -106,16 +83,16 @@ func syncedSpecFileSumsFrom(root string, prev map[string]specFileSum, b spec.Bun
 		}
 		rec, ok := next[path]
 		switch {
-		case !ok && old.By == specSumByImport:
+		case !ok && old.By == ledger.SpecSumByImport:
 			next[path] = old
-		case !ok && old.By == specSumBySync:
+		case !ok && old.By == ledger.SpecSumBySync:
 			kept := uncovered(old)
 			data, err := read(config.ResolveSourcePath(root, filepath.FromSlash(path)))
 			if len(kept) > 0 && err == nil && adapters.ContentSum(string(data)) == old.Sum {
 				old.Targets = kept
 				next[path] = old
 			}
-		case ok && old.By == specSumBySync && old.Sum == rec.Sum:
+		case ok && old.By == ledger.SpecSumBySync && old.Sum == rec.Sum:
 			for _, t := range uncovered(old) {
 				if !slices.Contains(rec.Targets, t) {
 					rec.Targets = append(rec.Targets, t)
@@ -225,11 +202,11 @@ func (l *specFileLister) skillAssets(dir string) []skillAssetFile {
 // wrote them, and nothing changed them since. Replacing such a spec
 // brings back an edit made in the tool. A spec another tool's import
 // wrote is that tool's, so a different source stops.
-func alreadyRead(rec specFileSum, ok bool, before []byte, sources []string) bool {
+func alreadyRead(rec ledger.SpecFileSum, ok bool, before []byte, sources []string) bool {
 	if !ok || rec.Sum != adapters.ContentSum(string(before)) || len(sources) == 0 {
 		return false
 	}
-	held := rec.holders()
+	held := rec.Holders()
 	return !slices.ContainsFunc(sources, func(s string) bool { return !slices.Contains(held, s) })
 }
 
@@ -240,7 +217,7 @@ func alreadyRead(rec specFileSum, ok bool, before []byte, sources []string) bool
 // what those tools never show (see keepHidden). A merge stops only for
 // the latter. It sets e.heldBy to the tools the current bytes came from
 // or went to, and e.drops to what the new bytes lose, for the message.
-func (im importer) replacesSpec(e *importPreviewEntry, specDirs []string, sums map[string]specFileSum) bool {
+func (im importer) replacesSpec(e *importPreviewEntry, specDirs []string, sums map[string]ledger.SpecFileSum) bool {
 	key := specPathKey(e.path)
 	if !e.existed || bytes.Equal(e.before, e.after) ||
 		key == agnosticMainFile || !inSpecDir(e.path, specDirs) {
@@ -254,7 +231,7 @@ func (im importer) replacesSpec(e *importPreviewEntry, specDirs []string, sums m
 	}
 	rec, _, ok := specSumOf(sums, e.path)
 	if ok && rec.Sum == adapters.ContentSum(string(e.before)) {
-		e.heldBy = rec.By + ":" + strings.Join(rec.holders(), ", ")
+		e.heldBy = rec.By + ":" + strings.Join(rec.Holders(), ", ")
 	}
 	return len(e.drops) > 0 || !alreadyRead(rec, ok, e.before, e.sources)
 }
@@ -376,7 +353,7 @@ func leavesFolder(path string) bool {
 
 // specSumOf finds path's sum under its key, or under the key an older
 // version recorded through a link, which it returns as legacy.
-func specSumOf(sums map[string]specFileSum, path string) (rec specFileSum, legacy string, ok bool) {
+func specSumOf(sums map[string]ledger.SpecFileSum, path string) (rec ledger.SpecFileSum, legacy string, ok bool) {
 	key := specPathKey(path)
 	if rec, ok = sums[key]; ok {
 		return rec, "", true
@@ -389,14 +366,14 @@ func specSumOf(sums map[string]specFileSum, path string) (rec specFileSum, legac
 	if old, found := sameFolderKey(sums, path); found {
 		return sums[old], old, true
 	}
-	return specFileSum{}, "", false
+	return ledger.SpecFileSum{}, "", false
 }
 
 // sameFolderKey finds a sum an older version keyed under an outside path
 // spelled through a link, such as one to the project's parent, that
 // neither spelling from here rebuilds: an absolute key with the same
 // name in the folder path resolves to.
-func sameFolderKey(sums map[string]specFileSum, path string) (string, bool) {
+func sameFolderKey(sums map[string]ledger.SpecFileSum, path string) (string, bool) {
 	abs, err := filepath.Abs(physicalJoin(".", filepath.FromSlash(path)))
 	if err != nil {
 		return "", false
@@ -507,7 +484,7 @@ func heldByNote(heldBy string) string {
 	switch {
 	case !ok || tools == "":
 		return ""
-	case by == specSumByImport:
+	case by == ledger.SpecSumByImport:
 		return "; now holds what import " + tools + " wrote"
 	default:
 		return "; now holds what sync wrote for " + tools
@@ -544,7 +521,7 @@ func runGuardedImport(overwrite bool, remedy func(sources []string) string, run 
 	rec := &importRecorder{}
 	txn := &importTransaction{access: files, files: map[string]*savedImportFile{}}
 	specDirs := importSpecDirsWithAccess(".", files)
-	sums := readStateFileWithAccess(".", files).SpecFileSums
+	sums := ledger.ReadStateFileWithAccess(".", files).SpecFileSums
 	// A preview writes an outside source folder's specs into its copy.
 	for path, sum := range maps.Clone(sums) {
 		if copied := im.importSourceCopyPath(filepath.FromSlash(path)); copied != "" {
@@ -684,8 +661,8 @@ func recordImportedSpecFiles(root string, entries []importPreviewEntry, specDirs
 func recordImportedSpecFilesWithAccess(root string, entries []importPreviewEntry, specDirs []string, toolFiles map[string]map[string]string, access projectfs.Access) error {
 	// A stub written over a ledger that does not parse would hide it from
 	// sync's warning and the check, so the records wait for the next sync.
-	state, err := readStateFileStrictWithAccess(root, access)
-	if newer := new(newerLedgerError); errors.As(err, &newer) {
+	state, err := ledger.ReadStateFileStrictWithAccess(root, access)
+	if newer := new(ledger.NewerLedgerError); errors.As(err, &newer) {
 		return err
 	}
 	if err != nil {
@@ -698,7 +675,7 @@ func recordImportedSpecFilesWithAccess(root string, entries []importPreviewEntry
 			continue
 		}
 		if state.SpecFileSums == nil {
-			state.SpecFileSums = map[string]specFileSum{}
+			state.SpecFileSums = map[string]ledger.SpecFileSum{}
 		}
 		if e.after == nil {
 			delete(state.SpecFileSums, key)
@@ -713,23 +690,23 @@ func recordImportedSpecFilesWithAccess(root string, entries []importPreviewEntry
 			changed = true
 		}
 		if !ok || rec.Sum != sum {
-			state.SpecFileSums[key] = specFileSum{Sum: sum, By: specSumByImport, Sources: slices.Sorted(slices.Values(e.holders))}
+			state.SpecFileSums[key] = ledger.SpecFileSum{Sum: sum, By: ledger.SpecSumByImport, Sources: slices.Sorted(slices.Values(e.holders))}
 			changed = true
 			continue
 		}
 		// The bytes are what the record holds, and now also what these
 		// sources hold.
-		holders := slices.Clone(rec.holders())
+		holders := slices.Clone(rec.Holders())
 		for _, s := range e.holders {
 			if !slices.Contains(holders, s) {
 				holders = append(holders, s)
 			}
 		}
-		if len(holders) == len(rec.holders()) {
+		if len(holders) == len(rec.Holders()) {
 			continue
 		}
 		slices.Sort(holders)
-		if rec.By == specSumByImport {
+		if rec.By == ledger.SpecSumByImport {
 			rec.Sources = holders
 		} else {
 			rec.Targets = holders
@@ -755,7 +732,7 @@ func recordImportedSpecFilesWithAccess(root string, entries []importPreviewEntry
 	if !changed {
 		return nil
 	}
-	return replaceStateFileWithAccess(root, state, access)
+	return ledger.ReplaceStateFileWithAccess(root, state, access)
 }
 
 type heldImportOutput struct {

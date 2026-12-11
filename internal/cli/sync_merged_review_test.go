@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -143,7 +144,7 @@ func TestSync_ReleaseKeepsEditedValueAndReportsIt(t *testing.T) {
 
 func dropMergedRecords(t *testing.T) {
 	t.Helper()
-	raw, err := os.ReadFile(stateFilePath("."))
+	raw, err := os.ReadFile(ledger.StateFilePath("."))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +154,7 @@ func dropMergedRecords(t *testing.T) {
 	}
 	delete(state, "merged")
 	state["version"] = 5
-	writeJSONFile(t, stateFilePath("."), state)
+	writeJSONFile(t, ledger.StateFilePath("."), state)
 }
 
 // A ledger written before sync recorded its keys cannot tell the

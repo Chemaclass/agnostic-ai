@@ -16,6 +16,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/filetxn"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
@@ -193,7 +194,7 @@ func checkPackApplyLint(pack spec.Bundle, targets []string) error {
 }
 
 func refuseSyncOwnedPackChanges(root string, anchored *os.Root, changes []filetxn.Change) error {
-	path := stateFilePath(".")
+	path := ledger.StateFilePath(".")
 	if _, err := filetxn.CaptureParents(anchored, []filetxn.Change{{Path: path}}); err != nil {
 		return err
 	}
@@ -201,7 +202,7 @@ func refuseSyncOwnedPackChanges(root string, anchored *os.Root, changes []filetx
 	if err != nil || snapshot.Info() == nil {
 		return err
 	}
-	state, err := decodeLedger(root, path, snapshot.Data())
+	state, err := ledgerReader().DecodeLedger(root, path, snapshot.Data())
 	if err != nil {
 		return fmt.Errorf("%s: cannot check ownership before removing pack files: %w", path, err)
 	}

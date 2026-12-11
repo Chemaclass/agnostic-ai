@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -267,15 +268,15 @@ func TestSync_HealsAFileRecordedUnderAnotherCase(t *testing.T) {
 	}
 	want, _ := os.ReadFile(filepath.Join(dir, "AGENTS.md"))
 	merged := "# Codex rules\n\nUse tabs.\n"
-	var ledger map[string]any
-	data, _ := os.ReadFile(stateFilePath("."))
-	if err := json.Unmarshal(data, &ledger); err != nil {
+	var ledgerData map[string]any
+	data, _ := os.ReadFile(ledger.StateFilePath("."))
+	if err := json.Unmarshal(data, &ledgerData); err != nil {
 		t.Fatal(err)
 	}
-	ledger["output_sums"].(map[string]any)["agents.md"] = adapters.ContentSum(merged)
-	ledger["outputs"] = append(ledger["outputs"].([]any), "agents.md")
-	data, _ = json.Marshal(ledger)
-	writeFile(t, stateFilePath("."), string(data))
+	ledgerData["output_sums"].(map[string]any)["agents.md"] = adapters.ContentSum(merged)
+	ledgerData["outputs"] = append(ledgerData["outputs"].([]any), "agents.md")
+	data, _ = json.Marshal(ledgerData)
+	writeFile(t, ledger.StateFilePath("."), string(data))
 	writeFile(t, filepath.Join(dir, "agents.md"), merged)
 
 	if out, err := runCLI(t, "sync", "--gitignore=off", "--jobs=1"); err != nil {

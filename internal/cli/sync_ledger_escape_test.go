@@ -11,6 +11,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -30,14 +31,14 @@ func newEscapeFixture(t *testing.T) escapeFixture {
 	return f
 }
 
-func writeCraftedLedger(t *testing.T, state syncStateFile) {
+func writeCraftedLedger(t *testing.T, state ledger.SyncStateFile) {
 	t.Helper()
-	state.Version = syncStateVersion
+	state.Version = ledger.SyncStateVersion
 	data, err := json.Marshal(state)
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, stateFilePath("."), string(data))
+	writeFile(t, ledger.StateFilePath("."), string(data))
 }
 
 func captureLedgerWarnings(t *testing.T) *bytes.Buffer {
@@ -47,7 +48,6 @@ func captureLedgerWarnings(t *testing.T) *bytes.Buffer {
 	ledgerWarnOut = buf
 	t.Cleanup(func() {
 		ledgerWarnOut = prev
-		warnedLedgerEntries.Clear()
 	})
 	return buf
 }
@@ -62,10 +62,10 @@ func TestRunSyncOnce_LeavesFilesOutsideTheProjectThatTheLedgerNames(t *testing.T
 	writeFile(t, absVictim, body)
 	writeFile(t, mergedVictim, "{\"a\": 1}\n")
 	relMerged := filepath.Join("..", "victim", "x.json")
-	writeCraftedLedger(t, syncStateFile{
+	writeCraftedLedger(t, ledger.SyncStateFile{
 		Outputs:    []string{relVictim, absVictim, relMerged},
 		OutputSums: map[string]string{relVictim: adapters.ContentSum(body), absVictim: adapters.ContentSum(body)},
-		Merged: map[string]mergedOutput{relMerged: {
+		Merged: map[string]ledger.MergedOutput{relMerged: {
 			Keys:    []adapters.MergedKey{{Path: []string{"a"}, Sum: adapters.ContentSum("1")}},
 			Created: true,
 		}},
@@ -105,7 +105,7 @@ func TestRunSyncOnce_LeavesALinkOutsideTheProjectThatTheLedgerNames(t *testing.T
 	if err := os.Symlink(filepath.Join(f.victim, "real"), link); err != nil {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
-	writeCraftedLedger(t, syncStateFile{Outputs: []string{filepath.Join("..", "victim", "skills", "foo")}})
+	writeCraftedLedger(t, ledger.SyncStateFile{Outputs: []string{filepath.Join("..", "victim", "skills", "foo")}})
 	silence(t)
 	captureLog(t)
 	captureLedgerWarnings(t)
@@ -126,12 +126,12 @@ func TestReadStateFile_DropsEntriesOutsideTheProject(t *testing.T) {
 	escaping := filepath.Join("..", "elsewhere.md")
 	gitHead := filepath.Join(".git", "HEAD")
 	inside := filepath.Join("x", "..", "CLAUDE.md")
-	writeCraftedLedger(t, syncStateFile{
+	writeCraftedLedger(t, ledger.SyncStateFile{
 		Outputs:    []string{escaping, abs, gitHead, inside, absInside},
 		OutputSums: map[string]string{escaping: "s", abs: "s", gitHead: "s", inside: "s"},
 		Orphans:    []string{escaping},
 		Unledgered: []string{abs},
-		Merged:     map[string]mergedOutput{escaping: {Created: true}},
+		Merged:     map[string]ledger.MergedOutput{escaping: {Created: true}},
 		Backups:    map[string]string{abs + ".bak": "s"},
 	})
 	warnings := captureLedgerWarnings(t)

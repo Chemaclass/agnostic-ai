@@ -9,6 +9,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -54,7 +55,7 @@ func lostLedgerProjectFor(t *testing.T, targets string) {
 	if err := os.Remove(rule); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(stateFilePath(".")); err != nil {
+	if err := os.Remove(ledger.StateFilePath(".")); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -275,8 +276,8 @@ func TestCollectDrift_UnledgeredReportHasItsOwnTarget(t *testing.T) {
 // recorded leftovers it did not write again.
 func TestKeepUnledgered_PartialRunCarriesRecordForward(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
-	writeFile(t, stateFilePath("."), "{\"version\":5,\"synced_at\":\"2026-01-01T00:00:00Z\"}\n")
-	prev := syncStateFile{Unledgered: []string{unledgeredToolFile, unledgeredScopedDoc}}
+	writeFile(t, ledger.StateFilePath("."), "{\"version\":5,\"synced_at\":\"2026-01-01T00:00:00Z\"}\n")
+	prev := ledger.SyncStateFile{Unledgered: []string{unledgeredToolFile, unledgeredScopedDoc}}
 	var ledger syncLedger
 
 	rep := keepUnledgered(&config.Config{Targets: []string{"codex"}}, prev, ledgerMissing("."), &ledger, map[string]string{unledgeredScopedDoc: ""}, false)

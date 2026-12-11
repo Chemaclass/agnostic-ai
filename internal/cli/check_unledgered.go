@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"io"
 	"os"
 	"path"
 	"path/filepath"
@@ -11,12 +10,9 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
-
-// headerProbeBytes bounds how much of a tracked file the ledger-less scan
-// reads. The header sits on the first lines, below frontmatter at most.
-const headerProbeBytes = 8 << 10
 
 // ledgerMissing reports whether no sync has written `.sync-state`. A
 // ledger that cannot be read is still a record of what sync wrote, so it
@@ -26,7 +22,7 @@ const headerProbeBytes = 8 << 10
 // file too, with no sync time, to keep their own records; that is no
 // ledger either.
 func ledgerMissing(root string) bool {
-	return readLedger(root).missing()
+	return readLedger(root).Missing()
 }
 
 // unledgeredReport lists the leftovers no ledger proves sync wrote. With
@@ -43,7 +39,7 @@ func ledgerMissing(root string) bool {
 // the user to delete, and so does a headerless JSON file only an older
 // commit's render proves. Sync removes neither. Outside a git work tree
 // the scan finds nothing.
-func unledgeredReport(cfg *config.Config, emitted map[string]bool, state syncStateFile, missing bool, stranded func(string) bool) driftReport {
+func unledgeredReport(cfg *config.Config, emitted map[string]bool, state ledger.SyncStateFile, missing bool, stranded func(string) bool) driftReport {
 	rep := driftReport{Target: unledgeredReportTarget}
 	candidates := state.Unledgered
 	if missing {
@@ -66,7 +62,7 @@ func unledgeredReport(cfg *config.Config, emitted map[string]bool, state syncSta
 		if where == noLocation || !stranded(p) {
 			continue
 		}
-		if !ownedWithoutLedger(p) {
+		if !ledger.OwnedWithoutLedger(p) {
 			data, err := projectfs.ReadWhole(p)
 			if err != nil {
 				continue
@@ -98,7 +94,7 @@ func unledgeredReport(cfg *config.Config, emitted map[string]bool, state syncSta
 // strandedOutput reports whether a path is a regular file that sync no
 // longer emits and no other rule claims: not an entry point, not a kept
 // orphan, not user-owned, and not under a linked folder.
-func strandedOutput(cfg *config.Config, emitted map[string]bool, state syncStateFile) func(string) bool {
+func strandedOutput(cfg *config.Config, emitted map[string]bool, state ledger.SyncStateFile) func(string) bool {
 	if noTargetsKept(cfg) {
 		return func(string) bool { return false }
 	}
@@ -107,7 +103,7 @@ func strandedOutput(cfg *config.Config, emitted map[string]bool, state syncState
 
 // strandedFile is strandedOutput without the empty targets guard, for
 // a run that removes every generated file.
-func strandedFile(cfg *config.Config, emitted map[string]bool, state syncStateFile) func(string) bool {
+func strandedFile(cfg *config.Config, emitted map[string]bool, state ledger.SyncStateFile) func(string) bool {
 	skip := map[string]bool{}
 	for _, p := range entryPointPaths(cfg, cfg.Targets) {
 		skip[p] = true
@@ -136,20 +132,6 @@ const (
 	toolLocation
 	scopeLocation
 )
-
-// ownedWithoutLedger reports whether path opens with the provenance header
-// where the emitters write it. With no ledger there is no recorded sum, so
-// this header is the only proof sync wrote the file. Only a bounded prefix
-// is read.
-func ownedWithoutLedger(path string) bool {
-	f, err := os.Open(path)
-	if err != nil {
-		return false
-	}
-	defer func() { _ = f.Close() }()
-	head, err := io.ReadAll(io.LimitReader(f, headerProbeBytes))
-	return err == nil && header.Leads(path, string(head))
-}
 
 // outputLocations are the places the configured targets write: tool
 // directories and files, and the documents a scoped rule or review puts

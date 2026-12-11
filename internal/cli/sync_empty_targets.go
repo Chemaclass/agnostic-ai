@@ -13,6 +13,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
 )
@@ -45,8 +46,8 @@ func inSpecsFolder(path string) bool {
 // generatedFilesKept reports whether the last sync recorded a file that is
 // still on disk, apart from the project's own .agnostic-ai folder. With an empty targets list sync keeps these files, so
 // --check cannot say they are current.
-func generatedFilesKept(cfg *config.Config, ledger ledgerSnapshot) bool {
-	for _, p := range ledger.state.Outputs {
+func generatedFilesKept(cfg *config.Config, ledger ledger.LedgerSnapshot) bool {
+	for _, p := range ledger.State.Outputs {
 		if inSpecsFolder(p) {
 			continue
 		}
@@ -54,9 +55,9 @@ func generatedFilesKept(cfg *config.Config, ledger ledgerSnapshot) bool {
 			return true
 		}
 	}
-	if ledger.missing() {
+	if ledger.Missing() {
 		all := cfg.WithAdditionalTargets(adapters.Names()...)
-		rep := unledgeredReport(all, nil, ledger.state, true, func(p string) bool {
+		rep := unledgeredReport(all, nil, ledger.State, true, func(p string) bool {
 			fi, err := os.Lstat(p)
 			return err == nil && fi.Mode().IsRegular() && !cfg.IsUnmanaged(p)
 		})
@@ -70,8 +71,8 @@ func generatedFilesKept(cfg *config.Config, ledger ledgerSnapshot) bool {
 // hold what the run still writes for targets named with -t. Shared
 // skill links are listed too: the sweep removes them, but they are not
 // regular files.
-func emptyTargetsRemovals(cfg *config.Config, ledger ledgerSnapshot, reports []driftReport, links map[string]bool, keepEdits bool) driftReport {
-	if ledger.missing() {
+func emptyTargetsRemovals(cfg *config.Config, ledger ledger.LedgerSnapshot, reports []driftReport, links map[string]bool, keepEdits bool) driftReport {
+	if ledger.Missing() {
 		return driftReport{Target: ledgerReport}
 	}
 	// Keyed like the ledger, with the OS path separator.
@@ -83,7 +84,7 @@ func emptyTargetsRemovals(cfg *config.Config, ledger ledgerSnapshot, reports []d
 			}
 		}
 	}
-	state := ledger.state
+	state := ledger.State
 	rep := ledgerLeftovers(state, strandedFile(cfg, emitted, state))
 	for _, p := range state.Outputs {
 		if emitted[p] || links[p] || cfg.IsUnmanaged(p) {

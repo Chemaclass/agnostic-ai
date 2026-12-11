@@ -25,6 +25,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
@@ -220,8 +221,8 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string, access importPrevie
 	// What the sync does with a hand edit is asked of a session set up
 	// as the real pass sets up its own, so the emitter's checks decide.
 	renders := newTargetRendersWithAccess(cfg, b, out.Notes, files)
-	unledgered := unledgeredMCPFiles(renders, cfg, cfg.Targets, ledger.state.Outputs)
-	edits := editGuardFor(false, ledger.state).backingUpMCPFiles(unledgered).
+	unledgered := unledgeredMCPFiles(renders, cfg, cfg.Targets, ledger.State.Outputs)
+	edits := editGuardFor(false, ledger.State).backingUpMCPFiles(unledgered).
 		trustingImportedMCPFiles(importedMCPBaselines(unledgered, renders, cfg, cfg.Targets, imported))
 	sess := newMainSession(cfg, false, edits, out)
 	sess.SetProjectFileAccess(files)
@@ -238,7 +239,7 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string, access importPrevie
 	}
 	held := holdsAnEdit(reports)
 	p.sync = syncPlanLinesWithAccess(withoutFilesIn(reports, shared.pendingLinkFolders(held)), sess.PlanEditBackup, files)
-	p.sync = append(p.sync, shared.planLinkChanges(ledger.state.Outputs, ledger.state, held)...)
+	p.sync = append(p.sync, shared.planLinkChanges(ledger.State.Outputs, ledger.State, held)...)
 	for _, m := range side.Moves {
 		if m.Backup == "" {
 			return fmt.Errorf("%s: could not find a free backup name for %s; the sync would stop", m.Target, m.Path)
@@ -744,7 +745,7 @@ type previewTree map[string][sha256.Size]byte
 // Windows refuses to read that lock until the command releases it.
 func snapshotPreviewTree(root string) (previewTree, error) {
 	tree := previewTree{}
-	bookkeeping := []string{stateFilePath(root), filepath.Join(root, defaultBaseDir, projectLockName)}
+	bookkeeping := []string{ledger.StateFilePath(root), filepath.Join(root, defaultBaseDir, projectLockName)}
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			// The copy holds a folder the user cannot list as one the run

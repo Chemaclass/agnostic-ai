@@ -19,6 +19,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/filetxn"
 	"github.com/chemaclass/agnostic-ai/internal/gitexclude"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
@@ -185,8 +186,8 @@ func TestBuiltinChanges_EnableDisableMatchesOrdinarySync(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				delete(before.files, filepath.ToSlash(stateFilePath(".")))
-				delete(after.files, filepath.ToSlash(stateFilePath(".")))
+				delete(before.files, filepath.ToSlash(ledger.StateFilePath(".")))
+				delete(after.files, filepath.ToSlash(ledger.StateFilePath(".")))
 				if !before.sameContent(after) {
 					t.Errorf("enabled %v: ordinary sync changed planned native files", enabled)
 					for path, a := range before.files {
@@ -841,7 +842,7 @@ func TestBuiltinChanges_NativePathsUseRecordedSnapshots(t *testing.T) {
 		if !ok || !filetxn.SameSnapshot(change.Before, recorded) {
 			t.Fatalf("planned path %q lost its recorded snapshot", change.Path)
 		}
-		if change.Path == filepath.ToSlash(stateFilePath(".")) {
+		if change.Path == filepath.ToSlash(ledger.StateFilePath(".")) {
 			ledgerFound = true
 			if change.Action != "update" || change.Before.Info() == nil {
 				t.Fatal("existing ledger planned as a new file")
@@ -956,7 +957,7 @@ func TestBuiltinChanges_RefusesUnprovenOutputWrites(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				writeFile(t, stateFilePath("."), string(data))
+				writeFile(t, ledger.StateFilePath("."), string(data))
 			}
 			writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "Changed source.\n")
 			before, err := snapshotBuiltinProject(root, nil)

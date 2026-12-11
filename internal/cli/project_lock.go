@@ -108,7 +108,7 @@ func acquireUndoableLedgerLockWithAccess(root, command string, files projectfs.A
 	// An empty lock file the project held before the run stays.
 	b := noteLockBookkeeping(root, dirMissing, lockMissing && fresh)
 	undo := func() error { return b.undo(file, files.Writer) }
-	if err := readLedgerWithAccess(root, files).refuseNewer(); err != nil {
+	if err := readLedgerWithAccess(root, files).RefuseNewer(); err != nil {
 		return nil, nil, errors.Join(err, undo())
 	}
 	if err := ensureManagedGitignoreWithAccess(root, files); err != nil {

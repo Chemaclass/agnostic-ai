@@ -11,6 +11,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
@@ -37,7 +38,7 @@ func (im importer) importClaudeLaunch(root string, src config.Sources, layout cl
 		return 0, nil
 	}
 	claudeLaunchFile := filepath.Join(layout.dir, claudeLaunchFileName)
-	for _, p := range readStateFileWithAccess(root, im.files).Outputs {
+	for _, p := range ledger.ReadStateFileWithAccess(root, im.files).Outputs {
 		if filepath.Clean(filepath.FromSlash(p)) == claudeLaunchFile {
 			return 0, nil
 		}
@@ -300,7 +301,7 @@ var environmentSourceFiles = []struct{ tool, path string }{
 // otherwise merge with this one.
 func (im importer) scopeImportedEnvironment(root, tool string) bool {
 	written := map[string]bool{}
-	for _, p := range readStateFileWithAccess(root, im.files).Outputs {
+	for _, p := range ledger.ReadStateFileWithAccess(root, im.files).Outputs {
 		written[filepath.Clean(filepath.FromSlash(p))] = true
 	}
 	for _, f := range environmentSourceFiles {

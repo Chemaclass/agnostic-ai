@@ -11,6 +11,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/english"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 )
 
 // shouldPromptTargetSelection reports whether sync should run the
@@ -25,9 +26,9 @@ func shouldPromptTargetSelection(root string, cfg *config.Config) bool {
 	return shouldPromptTargetSelectionFor(readLedger(root), cfg)
 }
 
-func shouldPromptTargetSelectionFor(ledger ledgerSnapshot, cfg *config.Config) bool {
+func shouldPromptTargetSelectionFor(ledger ledger.LedgerSnapshot, cfg *config.Config) bool {
 	// A ledger that does not parse was written by an earlier sync.
-	if !ledger.missing() || ledger.unparsable() != nil {
+	if !ledger.Missing() || ledger.Unparsable() != nil {
 		return false
 	}
 	return targetsMatchDefault(cfg.Targets)

@@ -8,13 +8,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 // editLedger rewrites the sync ledger as an older version left it.
 func editLedger(t *testing.T, edit func(state map[string]any)) {
 	t.Helper()
-	raw, err := os.ReadFile(stateFilePath("."))
+	raw, err := os.ReadFile(ledger.StateFilePath("."))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,7 +24,7 @@ func editLedger(t *testing.T, edit func(state map[string]any)) {
 		t.Fatal(err)
 	}
 	edit(state)
-	writeJSONFile(t, stateFilePath("."), state)
+	writeJSONFile(t, ledger.StateFilePath("."), state)
 }
 
 // An older version wrote .codex/hooks.json whole. A changed hook command

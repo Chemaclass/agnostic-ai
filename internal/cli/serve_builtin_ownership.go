@@ -16,6 +16,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/filetxn"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
@@ -34,7 +35,7 @@ func validateBuiltinConfigPaths(root string, cfg *config.Config) error {
 	return nil
 }
 
-func validateBuiltinOutputs(root string, reports []driftReport, previous syncStateFile) error {
+func validateBuiltinOutputs(root string, reports []driftReport, previous ledger.SyncStateFile) error {
 	for _, report := range reports {
 		if len(report.Blocking) > 0 || len(report.Orphaned) > 0 || len(report.Unmanaged) > 0 || report.Unledgered {
 			return fmt.Errorf("%s: output ownership needs manual review; run agnostic-ai doctor before changing built-ins", report.Target)
@@ -83,14 +84,14 @@ func validateBuiltinOutputs(root string, reports []driftReport, previous syncSta
 	return nil
 }
 
-func proveBuiltinOutput(rel, path string, current filetxn.Snapshot, previous syncStateFile) error {
+func proveBuiltinOutput(rel, path string, current filetxn.Snapshot, previous ledger.SyncStateFile) error {
 	if sum := previous.OutputSums[path]; sum == "" || sum != adapters.ContentSum(string(current.Data())) {
 		return fmt.Errorf("%s: sync cannot prove ownership of the current bytes; review with agnostic-ai doctor and CLI sync", rel)
 	}
 	return nil
 }
 
-func captureBuiltinMergedRelease(path string, ownership mergedOutput) ([]byte, bool, error) {
+func captureBuiltinMergedRelease(path string, ownership ledger.MergedOutput) ([]byte, bool, error) {
 	if ownership.Unrecorded {
 		return nil, false, fmt.Errorf("%s: merged ownership is unrecorded; use CLI sync", path)
 	}

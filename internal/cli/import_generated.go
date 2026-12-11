@@ -9,6 +9,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -83,7 +84,7 @@ func (im importer) unchangedSinceSync(path, data string) bool {
 			return false
 		}
 	}
-	sums := readStateFileWithAccess(".", im.files).OutputSums
+	sums := ledger.ReadStateFileWithAccess(".", im.files).OutputSums
 	sum, ok := sums[rel]
 	if !ok {
 		sum = sums[filepath.ToSlash(rel)]

@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -52,7 +53,7 @@ func runSyncParityCopy(t *testing.T, args ...string) (map[string]any, map[string
 // every other file under the working directory, a link as its target.
 func syncParitySnapshot(t *testing.T) (map[string]any, map[string]string) {
 	t.Helper()
-	raw, err := os.ReadFile(stateFilePath("."))
+	raw, err := os.ReadFile(ledger.StateFilePath("."))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +64,7 @@ func syncParitySnapshot(t *testing.T) (map[string]any, map[string]string) {
 	delete(state, "synced_at")
 	files := map[string]string{}
 	err = filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || path == stateFilePath(".") {
+		if err != nil || d.IsDir() || path == ledger.StateFilePath(".") {
 			return err
 		}
 		if d.Type()&fs.ModeSymlink != 0 {
@@ -292,7 +293,7 @@ func TestSync_AFailedTargetRollsBackItsEarlierWrites(t *testing.T) {
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [amp]\nsync:\n  collision-policy: prefer-spec\n")
 	writeFile(t, ".agnostic-ai/mcps/gh.yaml", "name: gh\ncommand: npx\n")
 	runSyncOK(t)
-	before, err := os.ReadFile(stateFilePath("."))
+	before, err := os.ReadFile(ledger.StateFilePath("."))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -307,7 +308,7 @@ func TestSync_AFailedTargetRollsBackItsEarlierWrites(t *testing.T) {
 	if _, err := os.Lstat(skill); !os.IsNotExist(err) {
 		t.Errorf("%s survived the rollback: %v", skill, err)
 	}
-	after, err := os.ReadFile(stateFilePath("."))
+	after, err := os.ReadFile(ledger.StateFilePath("."))
 	if err != nil {
 		t.Fatal(err)
 	}

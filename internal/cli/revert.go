@@ -16,6 +16,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -83,7 +84,7 @@ func newRevertCmd() *cobra.Command {
 				if err := checkProjectLockPath("."); err != nil {
 					return err
 				}
-				readLedger(".").warnNewer()
+				readLedger(".").WarnNewer()
 			} else {
 				// Not acquireLedgerLock: revert leaves .gitignore alone.
 				lock, err := openProjectLock(".", "revert")
@@ -91,7 +92,7 @@ func newRevertCmd() *cobra.Command {
 					return err
 				}
 				defer func() { _ = lock.Close() }()
-				if err := readLedger(".").refuseNewer(); err != nil {
+				if err := readLedger(".").RefuseNewer(); err != nil {
 					return err
 				}
 			}
@@ -739,7 +740,7 @@ func missingRecordedBackups(cfg *config.Config) []string {
 		if _, err := os.Lstat(p); !errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
-		if sum == "" || fileSum(bak) != sum {
+		if sum == "" || ledger.FileSum(bak) != sum {
 			continue
 		}
 		paths = append(paths, p)
