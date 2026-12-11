@@ -1009,6 +1009,10 @@ func (a app) run(args []string) (string, error) {
 	if m.Finalized != "" && args[0] != "finalize" && args[0] != "comment-reviews" {
 		return "", errors.New("run already finalized")
 	}
+	return a.runLocked(m, args)
+}
+
+func (a app) runLocked(m *manifest, args []string) (string, error) {
 	switch args[0] {
 	case "comment-reviews":
 		if len(args) != 2 {
@@ -1114,7 +1118,7 @@ func (a app) run(args []string) (string, error) {
 		}
 		if args[0] == "finalize" {
 			if m.Queue != nil && m.Finalized == "" {
-				if err = refreshQueue(m); err != nil {
+				if err := refreshQueue(m); err != nil {
 					return "", err
 				}
 			}
