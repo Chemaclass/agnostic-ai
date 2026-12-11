@@ -545,18 +545,23 @@ func (s *shell) workAreas() []rect {
 // screen. With no screen listed it leaves the bubble where the system
 // opened it.
 func (s *shell) placeBubble(saved *point) {
+	if position := s.startupBubblePosition(saved); position != nil {
+		s.bubble.SetPosition(position.X, position.Y)
+	}
+}
+
+func (s *shell) startupBubblePosition(saved *point) *point {
 	workAreas := s.workAreas()
 	if len(workAreas) == 0 {
 		log.Print("no screen was listed in time; the bubble stays where the system opened it")
-		return
+		return nil
 	}
 	side := s.bubbleSide()
 	if saved != nil && onScreen(rect{X: saved.X, Y: saved.Y, Width: side, Height: side}, workAreas) {
-		s.bubble.SetPosition(saved.X, saved.Y)
-		return
+		return saved
 	}
 	x, y := defaultBubblePosition(workAreas[0], side)
-	s.bubble.SetPosition(x, y)
+	return &point{X: x, Y: y}
 }
 
 // bubbleSide is the bubble window's side for the saved circle size.
