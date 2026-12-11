@@ -49,18 +49,22 @@ func (s *shell) prepareStartupBubble(saved *point) {
 		start.Do(func() {
 			s.placing.Lock()
 			defer s.placing.Unlock()
-			if s.presenceNow() == hidden || s.bubble.IsVisible() {
-				return
+			var placed *point
+			if s.presenceNow() != hidden && !s.bubble.IsVisible() {
+				if application.InvokeSyncWithResult(func() bool {
+					window := (*C.GtkWidget)(s.bubble.NativeWindow())
+					return window != nil && C.showBubbleWithoutFocus(window) != 0
+				}) {
+					s.bubble.SetAlwaysOnTop(true)
+				} else {
+					s.bubble.Show()
+				}
+				placed = s.startupBubblePosition(saved)
+				if placed != nil {
+					s.bubble.SetPosition(placed.X, placed.Y)
+				}
 			}
-			if application.InvokeSyncWithResult(func() bool {
-				window := (*C.GtkWidget)(s.bubble.NativeWindow())
-				return window != nil && C.showBubbleWithoutFocus(window) != 0
-			}) {
-				s.bubble.SetAlwaysOnTop(true)
-			} else {
-				s.bubble.Show()
-			}
-			s.placeBubble(saved)
+			s.watchX11BubbleMoves(placed)
 		})
 	})
 }
