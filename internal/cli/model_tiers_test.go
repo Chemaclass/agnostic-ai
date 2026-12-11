@@ -265,3 +265,25 @@ func TestSyncAndExplain_ResolveCodexTerraAlias(t *testing.T) {
 		t.Errorf("json models = %q %#v", got.ModelTier, got.Models)
 	}
 }
+
+func TestSync_ResolvesCodexAstraForAgentsAndSettings(t *testing.T) {
+	dir := budgetProject(t, "targets: [codex]\nmodels:\n  frontier: {codex: astra, effort: xhigh}\n")
+	writeTierAgent(t, dir, "architect", "frontier")
+	writeTierAgent(t, dir, "pinned", "gpt-6-astra")
+	writeFile(t, filepath.Join(dir, ".agnostic-ai", "settings", "team.yaml"), "model: {codex: astra}\n")
+	syncOutput(t)
+	for _, path := range []string{"agents/architect.toml", "config.toml"} {
+		got := readFile(t, filepath.Join(dir, ".codex", path))
+		if !strings.Contains(got, `model = "gpt-6.3-astra"`) {
+			t.Errorf("%s lacks the current Astra model:\n%s", path, got)
+		}
+	}
+	agent := readFile(t, filepath.Join(dir, ".codex", "agents", "architect.toml"))
+	if !strings.Contains(agent, `model_reasoning_effort = "xhigh"`) {
+		t.Errorf("agent lost the tier effort:\n%s", agent)
+	}
+	pinned := readFile(t, filepath.Join(dir, ".codex", "agents", "pinned.toml"))
+	if !strings.Contains(pinned, `model = "gpt-6-astra"`) {
+		t.Errorf("sync changed the pinned model:\n%s", pinned)
+	}
+}

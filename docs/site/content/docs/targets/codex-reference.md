@@ -25,7 +25,7 @@ Codex discovers `AGENTS.md` from the session working directory and its parents. 
 | Source | Codex output |
 |---|---|
 | Name, description, body | `name`, `description`, `developer_instructions` in `.codex/agents/<name>.toml` |
-| Per-target `model` | Codex model ID; Claude-only names are omitted with a note |
+| Per-target `model` | Exact model ID or [alias such as `astra`](@/docs/configuration-reference.md#models). Sync omits Claude-only names with a note |
 | `effort` | `model_reasoning_effort`; integer budgets are omitted |
 | `readonly: true` | Legacy `sandbox_mode = "read-only"`; current agents inherit the session sandbox |
 | `x-codex` model fields | `model`, `model_reasoning_effort`, `model_reasoning_summary`, `model_verbosity` |

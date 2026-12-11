@@ -11,7 +11,7 @@ var modelAliases = map[string]map[string]string{
 	"codex": {
 		"sol":   "gpt-6.1-sol",
 		"luna":  "gpt-6-luna",
-		"astra": "gpt-6-astra",
+		"astra": "gpt-6.3-astra",
 		"terra": "gpt-6.1-terra",
 	},
 }
