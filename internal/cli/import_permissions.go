@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"fmt"
 	"maps"
 	"path/filepath"
@@ -10,6 +9,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/augment"
 	"github.com/chemaclass/agnostic-ai/internal/permrule"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -99,53 +99,15 @@ func syncGrantedWrite(rule string, roots adapters.GrantedRoots) bool {
 	return found && roots.Has(dir)
 }
 
-// augmentBareTool reverses the six tool names Augment publishes. A rule
-// matching on `shellInputRegex` has no portable spelling, so it is left
-// in place rather than guessed at.
-var augmentBareTool = map[string]string{
-	"read": "Read", "edit": "Edit", "write": "Write",
-	"terminal": "Bash", "web-fetch": "WebFetch", "web-search": "WebSearch",
-}
-
-// importAugmentPermissions reads `toolPermissions` from
-// `.augment/settings.json`, the file Augment calls "the recommended way
-// to enforce an organizational policy ... on every cloud agent that
-// runs there", and writes the entries that have a portable spelling,
-// plus defaultModel and defaultThinkingLevel as the portable model and
-// effort.
-// Entries carrying a `shellInputRegex` are skipped: reversing a regex
-// into a command rule would invent a boundary the project never wrote.
 func (im importer) importAugmentPermissions(root, dstDir string) (int, error) {
 	src := filepath.Join(root, ".augment", "settings.json")
 	doc, found, err := readNativeJSONWithImporter[struct {
-		ToolPermissions []struct {
-			ToolName   string          `json:"toolName"`
-			Permission json.RawMessage `json:"permission"`
-			ShellRegex string          `json:"shellInputRegex"`
-		} `json:"toolPermissions"`
+		ToolPermissions      []any  `json:"toolPermissions"`
 		DefaultModel         string `json:"defaultModel"`
 		DefaultThinkingLevel string `json:"defaultThinkingLevel"`
 	}](im, src, true)
 	if err != nil || !found {
 		return 0, err
-	}
-	lists := map[string][]string{}
-	matched := map[string]bool{}
-	for _, entry := range doc.ToolPermissions {
-		if entry.ShellRegex != "" {
-			continue
-		}
-		portable, ok := augmentBareTool[entry.ToolName]
-		if !ok || matched[entry.ToolName] {
-			continue
-		}
-		// The first rule for a tool decides, so later ones never apply.
-		matched[entry.ToolName] = true
-		list, ok := augmentPermissionList(entry.Permission)
-		if !ok {
-			continue
-		}
-		lists[list] = permrule.AppendUnique(lists[list], portable)
 	}
 	own := augmentSettingsSpec + ".yaml"
 	others, err := im.otherSettingsSpecsFor("augment", dstDir, filepath.Join(dstDir, own))
@@ -154,6 +116,14 @@ func (im importer) importAugmentPermissions(root, dstDir string) (int, error) {
 	}
 	extra := map[string]any{}
 	native := map[string]any{}
+	position := augmentPermissionLayerPosition(dstDir, own, others)
+	lists, policy, err := augment.ImportToolPermissions(doc.ToolPermissions, others[:position], others[position:])
+	if err != nil {
+		return 0, fmt.Errorf("import %s: %w", src, err)
+	}
+	if policy != nil {
+		native["toolPermissions"] = policy
+	}
 	switch merged := adapters.SettingsModel(others, "augment"); {
 	case doc.DefaultModel == "" || doc.DefaultModel == merged:
 	case merged == "":
@@ -180,24 +150,17 @@ func (im importer) importAugmentPermissions(root, dstDir string) (int, error) {
 // augmentSettingsSpec is the settings spec `import augment` writes.
 const augmentSettingsSpec = "permissions-augment"
 
-// augmentPermissionList reads the permission type. Augment requires an
-// object with a `type` field: "A rule with a bare-string permission is
-// malformed and is dropped", so a bare string is not accepted here
-// either.
-func augmentPermissionList(raw json.RawMessage) (string, bool) {
-	var obj struct {
-		Type string `json:"type"`
+func augmentPermissionLayerPosition(dir, own string, others []spec.Entry) int {
+	separator := string(filepath.Separator)
+	prefix := strings.TrimSuffix(filepath.Clean(dir), separator) + separator
+	for i, entry := range others {
+		relative := strings.TrimPrefix(entry.Path, prefix)
+		rootEntry, _, _ := strings.Cut(relative, separator)
+		if rootEntry > own {
+			return i
+		}
 	}
-	if err := json.Unmarshal(raw, &obj); err != nil {
-		return "", false
-	}
-	switch obj.Type {
-	case "allow", "deny":
-		return obj.Type, true
-	case "ask-user":
-		return "ask", true
-	}
-	return "", false
+	return len(others)
 }
 
 // writePermissionsSpec writes one Settings spec holding the three

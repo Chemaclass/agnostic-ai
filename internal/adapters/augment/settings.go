@@ -1,11 +1,14 @@
 package augment
 
 import (
+	"encoding/json"
+	"errors"
 	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -72,9 +75,12 @@ func hasSettingsDefaults(settings []spec.Entry) bool {
 // with a bare-string permission is malformed and is dropped"
 // (docs.augmentcode.com/cli/permissions).
 func buildToolPermissions(settings []spec.Entry, notes *emit.Notes) ([]any, int) {
-	var rules []any
-	for _, entry := range settings {
-		rules = append(rules, nativeRules(entry, notes)...)
+	rules := settingsNativeRules(settings, notes)
+	retained := map[string]bool{}
+	for _, rule := range rules {
+		if body, err := json.Marshal(rule); err == nil {
+			retained[string(body)] = true
+		}
 	}
 	dropped := map[int]bool{}
 	seen := map[string]bool{}
@@ -91,11 +97,164 @@ func buildToolPermissions(settings []spec.Entry, notes *emit.Notes) ([]any, int)
 					dropped[i] = true
 					continue
 				}
+				// Imported native policies can already contain rules from other specs.
+				if len(retained) > 0 {
+					if body, err := json.Marshal(mapped); err == nil && retained[string(body)] {
+						continue
+					}
+				}
 				rules = append(rules, mapped)
 			}
 		}
 	}
 	return rules, len(dropped)
+}
+
+var errImportedPermissionOrder = errors.New("stored toolPermissions conflict with rules in another settings spec")
+
+// ImportToolPermissions preserves the stored order with the current settings
+// layers. It keeps reproducible portable rules and adds the shortest native
+// fragment needed to carry the rest.
+func ImportToolPermissions(stored []any, before, after []spec.Entry) (map[string][]string, []any, error) {
+	if stored == nil {
+		return nil, nil, nil
+	}
+	settings := make([]spec.Entry, len(before)+1+len(after))
+	for i, entry := range before {
+		settings[i] = entry.NativePermissionsFor(target)
+	}
+	for i, entry := range after {
+		settings[len(before)+1+i] = entry.NativePermissionsFor(target)
+	}
+	otherRules, _ := buildToolPermissions(settings, emit.DiscardNotes)
+	render := func(meta map[string]any) []any {
+		settings[len(before)] = spec.Entry{Kind: spec.KindSettings, Meta: meta}
+		rules, _ := buildToolPermissions(settings, emit.DiscardNotes)
+		return rules
+	}
+	portable, mixed := portableProjection(stored)
+	remaining := unownedPortableRules(portable, otherRules)
+	projected := otherRules
+	if len(remaining) > 0 {
+		projected = render(map[string]any{"permissions": remaining})
+	}
+	if portable != nil && slices.EqualFunc(stored, projected, jsonvalue.SameSetting) {
+		if len(remaining) == 0 {
+			return nil, stored[:0], nil
+		}
+		return permissionLists(remaining), nil, nil
+	}
+
+	first := settingsNativeRules(before, emit.DiscardNotes)
+	last := settingsNativeRules(after, emit.DiscardNotes)
+	existing := len(first) + len(last)
+	if len(stored) < existing || !slices.EqualFunc(stored[:len(first)], first, jsonvalue.SameSetting) {
+		return nil, nil, errImportedPermissionOrder
+	}
+	findFragment := func(permissions map[string]any, ruleCount int) ([]any, bool) {
+		end := len(stored) - len(last)
+		start := max(len(first), end-(ruleCount-existing))
+		for boundary := start; boundary <= end; boundary++ {
+			if !slices.EqualFunc(stored[boundary:boundary+len(last)], last, jsonvalue.SameSetting) {
+				continue
+			}
+			fragment := stored[len(first):boundary]
+			meta := map[string]any{
+				"permissions": permissions,
+				"x-augment":   map[string]any{toolPermissionsKey: fragment},
+			}
+			if slices.EqualFunc(stored, render(meta), jsonvalue.SameSetting) {
+				return fragment, true
+			}
+		}
+		return nil, false
+	}
+	if mixed && len(remaining) > 0 {
+		if fragment, ok := findFragment(remaining, len(projected)); ok {
+			return permissionLists(remaining), fragment, nil
+		}
+	}
+	if fragment, ok := findFragment(nil, len(otherRules)); ok {
+		return nil, fragment, nil
+	}
+	return nil, nil, errImportedPermissionOrder
+}
+
+var portableTools = map[string]string{
+	"read": "Read", "edit": "Edit", "write": "Write",
+	"terminal": "Bash", "web-fetch": "WebFetch", "web-search": "WebSearch",
+}
+
+func portableProjection(entries []any) (map[string][]string, bool) {
+	actions := []string{"deny", "ask-user", "allow"}
+	lists := []string{"deny", "ask", "allow"}
+	projected := map[string][]string{}
+	seen := map[string]bool{}
+	last := 0
+	var scopedShell bool
+	for _, raw := range entries {
+		entry, _ := raw.(map[string]any)
+		tool, _ := entry["toolName"].(string)
+		portable := portableTools[tool]
+		permission, _ := entry["permission"].(map[string]any)
+		action, _ := permission["type"].(string)
+		index := slices.Index(actions, action)
+		if len(permission) != 1 || portable == "" || index < last {
+			return nil, false
+		}
+		last = index
+		if matcher, _ := entry["shellInputRegex"].(string); len(entry) == 3 && tool == "terminal" && matcher != "" {
+			scopedShell = true
+			continue
+		}
+		if len(entry) != 2 || seen[tool] {
+			return nil, false
+		}
+		list := lists[index]
+		projected[list] = append(projected[list], portable)
+		seen[tool] = true
+	}
+	if scopedShell {
+		// A whole-shell rule can depend on an earlier native matcher.
+		for list, rules := range projected {
+			projected[list] = slices.DeleteFunc(rules, func(rule string) bool { return rule == "Bash" })
+		}
+	}
+	return projected, scopedShell
+}
+
+func permissionLists(permissions map[string]any) map[string][]string {
+	lists := make(map[string][]string, len(permissions))
+	for list, rules := range permissions {
+		lists[list] = emit.StringSlice(rules)
+	}
+	return lists
+}
+
+func unownedPortableRules(portable map[string][]string, existing []any) map[string]any {
+	remaining := map[string]any{}
+	for list, rules := range portable {
+		var needed []any
+		for _, rule := range rules {
+			mapped, ok := augmentRule(rule, nativePermissionType[list])
+			if !ok || slices.ContainsFunc(existing, func(entry any) bool { return jsonvalue.SameSetting(entry, mapped) }) {
+				continue
+			}
+			needed = append(needed, rule)
+		}
+		if len(needed) > 0 {
+			remaining[list] = needed
+		}
+	}
+	return remaining
+}
+
+func settingsNativeRules(settings []spec.Entry, notes *emit.Notes) []any {
+	var rules []any
+	for _, entry := range settings {
+		rules = append(rules, nativeRules(entry, notes)...)
+	}
+	return rules
 }
 
 // nativeRules returns one settings spec's x-augment.toolPermissions

@@ -65,14 +65,11 @@ func TestImportWindsurfPermissions_QuietWithoutAPolicy(t *testing.T) {
 	}
 }
 
-// Augment's object-form permissions map back onto the portable tool
-// names; a regex rule has no portable spelling and is left alone
-// rather than guessed at.
-func TestImportAugmentPermissions_SkipsWhatCannotRoundTrip(t *testing.T) {
+func TestImportAugmentPermissions_KeepsTheWholePolicyWhenOneRuleCannotRoundTrip(t *testing.T) {
 	root := t.TempDir()
 	writeFile(t, filepath.Join(root, ".augment", "settings.json"), `{
 	  "toolPermissions": [
-	    {"toolName": "terminal", "permission": {"type": "deny"}, "shellInputRegex": "^git push"},
+	    {"toolName": "terminal", "permission": {"type": "deny"}, "shellInputRegex": "^fixture-marker$"},
 	    {"toolName": "read", "permission": {"type": "allow"}},
 	    {"toolName": "write", "permission": {"type": "deny"}},
 	    {"toolName": "terminal", "permission": "deny"}
@@ -84,13 +81,13 @@ func TestImportAugmentPermissions_SkipsWhatCannotRoundTrip(t *testing.T) {
 		t.Fatalf("import: %v", err)
 	}
 	got := readFile(t, filepath.Join(dst, "permissions-augment.yaml"))
-	if !strings.Contains(got, "- read\n") || !strings.Contains(got, "- write\n") {
-		t.Errorf("spec missing the mappable rules:\n%s", got)
+	for _, want := range []string{"x-augment:", "toolPermissions:", "shellInputRegex: ^fixture-marker$", "toolName: read", "toolName: write", "permission: deny"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("native policy missing %q:\n%s", want, got)
+		}
 	}
-	// The regex entry and the malformed bare-string entry both name
-	// `terminal`, which maps to Bash. Neither may produce a rule.
-	if strings.Contains(got, "Bash") || strings.Contains(got, "shell") {
-		t.Errorf("imported a rule that cannot round-trip:\n%s", got)
+	if strings.Contains(got, "permissions:\n") {
+		t.Errorf("projected only part of the native policy:\n%s", got)
 	}
 }
 
@@ -114,24 +111,6 @@ func TestImportAugmentPermissions_AcceptsJSONC(t *testing.T) {
 	got := readFile(t, filepath.Join(dst, "permissions-augment.yaml"))
 	if !strings.Contains(got, "- read\n") || !strings.Contains(got, "augment: sonnet-4") {
 		t.Errorf("spec missing the commented file's content:\n%s", got)
-	}
-}
-
-// Auggie applies the first rule that matches a tool, so a later rule
-// for the same tool is not imported.
-func TestImportAugmentPermissions_KeepsTheFirstRuleForATool(t *testing.T) {
-	root := t.TempDir()
-	writeFile(t, filepath.Join(root, ".augment", "settings.json"), `{"toolPermissions":[
-	  {"toolName": "write", "permission": {"type": "ask-user"}},
-	  {"toolName": "write", "permission": {"type": "allow"}}
-	]}`)
-	dst := filepath.Join(root, "settings")
-	if _, err := importAugmentPermissions(root, dst); err != nil {
-		t.Fatalf("import: %v", err)
-	}
-	got := readFile(t, filepath.Join(dst, "permissions-augment.yaml"))
-	if !strings.Contains(got, "ask:") || strings.Contains(got, "allow:") {
-		t.Errorf("spec = %q, want only the first rule", got)
 	}
 }
 
