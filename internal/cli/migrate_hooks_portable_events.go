@@ -1,10 +1,8 @@
 package cli
 
 import (
-	"fmt"
 	"io"
 	"os"
-	"slices"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
@@ -186,47 +184,6 @@ func planPortableHooks(s migrationScope, hs hookMigrationSpecs) ([]plannedPortab
 	return planned, skips, nil
 }
 
-// portableHookForm is a native hook's event and matcher, with the on:
-// and match: that give them back on every target the hook reaches.
-type portableHookForm struct {
-	event, matcher string
-	hasMatcher     bool
-	on, match      string
-}
-
-// portableFormOf returns the portable form of native hook h, which
-// reaches targets, or why no portable form gives each of them the same
-// event and matcher. The migration and import both apply it.
-func portableFormOf(h spec.Entry, targets []string) (portableHookForm, string) {
-	event, _ := h.Meta["event"].(string)
-	rawMatcher, hasMatcher := h.Meta["matcher"]
-	matcher, ok := rawMatcher.(string)
-	if hasMatcher && !ok {
-		return portableHookForm{}, "matcher: is not a string"
-	}
-	if len(targets) == 0 {
-		return portableHookForm{}, "reaches no configured target that runs hooks"
-	}
-	on, match, blocker := spec.PortableHookForm(targets, event, matcher, hasMatcher)
-	if blocker != "" {
-		native := event
-		if hasMatcher {
-			native = fmt.Sprintf("%s with matcher %q", event, matcher)
-		}
-		return portableHookForm{}, fmt.Sprintf("no portable form gives %s on %s", native, blocker) + widerEditNote(blocker, matcher)
-	}
-	return portableHookForm{event: event, matcher: matcher, hasMatcher: hasMatcher, on: on, match: match}, ""
-}
-
-// rewrites renames event: and matcher: to on: and match: in place.
-func (f portableHookForm) rewrites() []textedit.YAMLKeyRewrite {
-	out := []textedit.YAMLKeyRewrite{{Key: "event", NewKey: "on", Value: f.on}}
-	if f.hasMatcher {
-		out = append(out, textedit.YAMLKeyRewrite{Key: "matcher", NewKey: "match", Value: f.match})
-	}
-	return out
-}
-
 // extendedSpecNames names the specs of one kind, which kind picks from
 // a layer, that a local/ spec merges into a lower layer's spec of the
 // same name. Their fields come from two files.
@@ -246,44 +203,4 @@ func (s migrationScope) extendedSpecNames(layers []spec.Layer, kind func(spec.Bu
 		}
 	}
 	return extended, nil
-}
-
-// hookMigrationTargets lists the configured targets h reaches that run
-// hooks. An adapter outside the tree may run them, so it counts.
-func hookMigrationTargets(cfg *config.Config, h spec.Entry) []string {
-	var out []string
-	for _, t := range cfg.Targets {
-		if !h.EmitsTo(t) {
-			continue
-		}
-		if _, inTree := adapters.Get(t); inTree {
-			if _, runs := targetsSupportingKind[spec.KindHook][t]; !runs {
-				continue
-			}
-		}
-		out = append(out, t)
-	}
-	return out
-}
-
-// widerEditNote explains a matcher that names some of target's edit
-// tools: match: edit would also run on the rest.
-func widerEditNote(target, matcher string) string {
-	edit, ok := spec.HookToolMatcher(target, "edit")
-	if !ok || matcher == "" || matcher == edit {
-		return ""
-	}
-	names := strings.Split(edit, "|")
-	var extra []string
-	for _, name := range strings.Split(matcher, "|") {
-		if !slices.Contains(names, name) {
-			return ""
-		}
-	}
-	for _, name := range names {
-		if !slices.Contains(strings.Split(matcher, "|"), name) {
-			extra = append(extra, name)
-		}
-	}
-	return "; match: edit there also covers " + strings.Join(extra, " and ")
 }

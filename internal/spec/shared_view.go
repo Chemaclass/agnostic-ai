@@ -11,6 +11,11 @@ import (
 // folder of a project loads as.
 const LocalLayerName = "local"
 
+const (
+	BuiltinLayerName = "builtin"
+	ProjectLayerName = "project"
+)
+
 type sharedOnlyKinds struct {
 	once    sync.Once
 	compute func() map[string][]string

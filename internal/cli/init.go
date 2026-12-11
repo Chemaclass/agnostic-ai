@@ -20,7 +20,7 @@ import (
 
 // defaultBaseDir is the default parent directory for scaffolded source
 // folders (agents, skills, rules, hooks, mcps, commands).
-const defaultBaseDir = ".agnostic-ai"
+const defaultBaseDir = projectfs.SourceBaseDir
 
 // demoFS holds the example specs `init --demo` seeds: one minimal sample
 // per source kind, plus the memory-curator skill and the script the demo
@@ -290,7 +290,7 @@ func (flags *initFlags) run(cmd *cobra.Command, args []string) error {
 		im := access.importer().withImportTree(".")
 		return im.withImportViewGuard(".", access, func(im importer) error {
 			return im.withLocalImportGuard(".", cfg, func(im importer) error {
-				return im.runImport(".", flags.fromCLI, cfg)
+				return runImportWithImporter(im, ".", flags.fromCLI, cfg)
 			})
 		})
 	}

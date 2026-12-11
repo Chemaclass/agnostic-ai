@@ -144,11 +144,11 @@ func (im importer) importFromCodex(root string, src config.Sources, opts importC
 	}
 	if execPoliciesSeeded {
 		im.output().Summaryf("  → %s seeded from %s (sync re-emits prefix_rule entries)\n",
-			filepath.Join(agnosticOverlayDir, codexExecPoliciesOverlayFile), codexExecPoliciesFile)
+			filepath.Join(config.AgnosticOverlayDir, codexExecPoliciesOverlayFile), codexExecPoliciesFile)
 	}
 	for _, h := range helpers {
 		im.output().Summaryf("  → %s seeded from .codex/%s\n",
-			filepath.Join(agnosticOverlayDir, "codex", h), h)
+			filepath.Join(config.AgnosticOverlayDir, "codex", h), h)
 	}
 	return nil
 }

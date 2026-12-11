@@ -224,7 +224,7 @@ func importSummaryUnit(path string, dirs map[spec.Kind]string) (spec.Kind, strin
 		}
 		return kind, path
 	}
-	if strings.HasPrefix(path, agnosticOverlayDir+"/") {
+	if strings.HasPrefix(path, config.AgnosticOverlayDir+"/") {
 		return importKindOverlay, path
 	}
 	return importKindOther, path

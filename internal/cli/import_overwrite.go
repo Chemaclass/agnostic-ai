@@ -46,7 +46,7 @@ func syncedSpecFileSumsFrom(root string, prev map[string]ledger.SpecFileSum, b s
 		for _, e := range b.For(target).All() {
 			// Built-in specs live in a materialized copy outside the project,
 			// at a path that changes between syncs; import never replaces them.
-			if e.Layer == layerNameBuiltin {
+			if e.Layer == spec.BuiltinLayerName {
 				continue
 			}
 			if caps := adapter.Capabilities(); len(caps) > 0 && !slices.Contains(caps, e.Kind) {
@@ -515,7 +515,7 @@ func importOverwriteRemedy(args []string) string {
 // passes for a whole one; a run of several sources keeps what the ones
 // that worked wrote. A finished run records the sums of the spec
 // files it wrote.
-func runGuardedImport(overwrite bool, remedy func(sources []string) string, run func(importPreviewAccess) error, requirements requirementOptions, access importPreviewAccess, output runOutput) error {
+func runGuardedImport(overwrite bool, remedy func(sources []string) string, run func(importPreviewAccess) error, requirements requirementOptions, access importPreviewAccess, output importRunOutput) error {
 	im := access.importer()
 	files := im.files
 	rec := &importRecorder{}
@@ -736,7 +736,7 @@ func recordImportedSpecFilesWithAccess(root string, entries []importPreviewEntry
 }
 
 type heldImportOutput struct {
-	output         runOutput
+	output         importRunOutput
 	stdout, stderr io.Writer
 	summaries      *importSummaryHold
 	release        func()
@@ -745,7 +745,7 @@ type heldImportOutput struct {
 // withHeldOutput runs fn with stdout, stderr, the streams the importers
 // print to outside the log, and the summary log held back, then prints
 // them when fn says to keep them.
-func withHeldOutput(output runOutput, stdout, stderr io.Writer, fn func(heldImportOutput) (keep bool, err error)) error {
+func withHeldOutput(output importRunOutput, stdout, stderr io.Writer, fn func(heldImportOutput) (keep bool, err error)) error {
 	out, err := os.CreateTemp("", "agnostic-ai-import-out-")
 	if err != nil {
 		_, err := fn(heldImportOutput{output: output, stdout: stdout, stderr: stderr})

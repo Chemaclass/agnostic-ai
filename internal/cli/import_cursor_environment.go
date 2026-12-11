@@ -10,6 +10,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
@@ -116,7 +117,7 @@ func (im importer) dropGeneratedCursorAllowlist(root string, doc *yaml.Node) {
 		if err != nil {
 			return
 		}
-		meta := resolvedCloudRequirementMeta(bundle.Environments, "cursor")
+		meta := adapters.ResolvedCloudRequirementMeta(bundle.Environments, "cursor")
 		if _, explicit := meta["egressAllowlist"]; explicit {
 			return
 		}

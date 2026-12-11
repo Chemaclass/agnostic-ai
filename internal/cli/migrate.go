@@ -634,7 +634,7 @@ func printMigrationPlan(out io.Writer, pending []pendingMigration, dryRun, quiet
 					_, _ = fmt.Fprintf(out, "    %s\n", migrationLine(reason))
 				}
 				if dryRun {
-					_, _ = fmt.Fprint(out, indent(quotedLabeledDiff(term.Printable(filepath.ToSlash(c.Path)), term.Printable(filepath.ToSlash(c.target())),
+					_, _ = fmt.Fprint(out, indent(textedit.QuotedLabeledDiff(term.Printable(filepath.ToSlash(c.Path)), term.Printable(filepath.ToSlash(c.target())),
 						redactMigrationLines(textedit.SplitLines(c.Before)), redactMigrationLines(textedit.SplitLines(c.After)), 200, term.SafeLines)))
 				}
 			}

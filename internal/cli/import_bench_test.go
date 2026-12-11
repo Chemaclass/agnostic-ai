@@ -60,7 +60,7 @@ func BenchmarkImportWalks(b *testing.B) {
 			benchImportWalks(b, func(onWalk func()) {
 				im := (importer{}).withImportTree(".")
 				im.tree.onWalk = onWalk
-				if err := im.runImportMany(".", benchImportSources, cfg); err != nil {
+				if err := runImportMany(im, ".", benchImportSources, cfg); err != nil {
 					b.Fatal(err)
 				}
 			}, func() {

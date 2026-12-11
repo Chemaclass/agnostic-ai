@@ -1,16 +1,13 @@
 package cli
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"maps"
-	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
@@ -592,7 +589,7 @@ func runGit(root string, args ...string) (string, bool) {
 }
 
 func runGitWithQueries(root string, queries *gitquery.Query, args ...string) (string, bool) {
-	return runGitWithinWithQueries(root, 2*time.Second, queries, args...)
+	return gitquery.RunWithin(root, 2*time.Second, queries, skipGitOutsideRepository, args...)
 }
 
 // skipGitOutsideRepository is off only in the benchmark that measures the
@@ -603,41 +600,5 @@ var skipGitOutsideRepository = true
 // there is no repository at root, it starts no Git, unless the environment
 // points Git at one.
 func runGitWithin(root string, timeout time.Duration, args ...string) (string, bool) {
-	return runGitWithinWithQueries(root, timeout, nil, args...)
-}
-
-func runGitWithinWithQueries(root string, timeout time.Duration, queries *gitquery.Query, args ...string) (string, bool) {
-	if skipGitOutsideRepository && !gitEnvNamesRepository() {
-		var exit *exec.ExitError
-		if _, err := queries.LayoutAt(root); errors.As(err, &exit) {
-			return "", false
-		}
-	}
-	// Git reads the ignore files itself and waits on a pipe there. Only the
-	// commands that read ignore rules ask, and not where the environment
-	// names the repository, which the check does not see.
-	if len(args) > 0 && (args[0] == "ls-files" || args[0] == "status") && !gitEnvNamesRepository() && queries.ExcludeFileProblem(root) != nil {
-		return "", false
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", gitquery.Args(append([]string{"--no-optional-locks", "--literal-pathspecs"}, args...)...)...)
-	cmd.Dir = root
-	out, err := cmd.Output()
-	if err != nil {
-		return "", false
-	}
-	return string(out), true
-}
-
-// gitEnvNamesRepository reports whether the environment points Git at a
-// repository. gitquery drops these variables, so its layout would not
-// describe the repository this Git process reads.
-func gitEnvNamesRepository() bool {
-	for _, name := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"} {
-		if _, set := os.LookupEnv(name); set {
-			return true
-		}
-	}
-	return false
+	return gitquery.RunWithin(root, timeout, nil, skipGitOutsideRepository, args...)
 }

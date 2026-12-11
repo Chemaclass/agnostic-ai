@@ -39,7 +39,7 @@ var CodexSandboxModes = []string{"read-only", "workspace-write", "danger-full-ac
 // the one value it reads.
 var RulesModes = map[string]string{"claude": "import", "trae": "entry-point"}
 
-// File names recognized by Load.
+// Conventional project file and directory names.
 const (
 	ConfigFileName        = projectfs.ConfigFileName
 	LegacyConfigFileName  = "agnostic.config.yaml"
@@ -50,6 +50,11 @@ const (
 	// omitted, each kind defaults to `<SourceBaseDir>/<kind>` relative to
 	// the config file, e.g. `.agnostic-ai/agents`.
 	SourceBaseDir = projectfs.SourceBaseDir
+
+	// AgnosticOverlayDir keeps captured settings when the native config is rebuilt.
+	AgnosticOverlayDir = SourceBaseDir + "/overlays"
+	DefaultProjectUser = SourceBaseDir + "/local"
+	ProjectLockName    = ".command-lock"
 )
 
 // defaultSource returns the conventional project-layer source path for a

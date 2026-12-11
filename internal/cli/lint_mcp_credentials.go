@@ -106,17 +106,6 @@ func lintMCPCredentials(mcps []spec.Entry) []lintFinding {
 	return out
 }
 
-// mcpCredentialUnder reports whether value under key reads as a
-// credential: by its shape, or under a credential name unless it is a
-// short placeholder such as `none` under a name that ends in `key`.
-func mcpCredentialUnder(key, value string) bool {
-	if preview.CredentialDetected(value) {
-		return true
-	}
-	strength := preview.NameStrength(key, true)
-	return strength != preview.NoCredential && preview.SecretValue(preview.DetectorText(value), true, strength)
-}
-
 // withoutEntries returns entries minus the ones in drop, by name. A
 // server sync writes into an agent file gets LINT035 instead of LINT049.
 func withoutEntries(entries, drop []spec.Entry) []spec.Entry {

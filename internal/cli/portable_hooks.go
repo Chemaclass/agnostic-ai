@@ -1,8 +1,6 @@
 package cli
 
 import (
-	"fmt"
-
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -62,23 +60,4 @@ func lintPortableHookForms(s migrationScope, cfg *config.Config, b spec.Bundle) 
 		out = append(out, lintFinding{Code: "LINT034", Severity: lintWarn, Path: p.hook.Path, Message: p.form.suggestion(p.hook.Name)})
 	}
 	return out
-}
-
-// suggestion names the on: and match: that replace hook name's native
-// event: and matcher:.
-func (f portableHookForm) suggestion(name string) string {
-	native, portable := yamlPair("event", f.event), yamlPair("on", f.on)
-	if f.hasMatcher {
-		native += " with " + yamlPair("matcher", f.matcher)
-		portable += " with " + yamlPair("match", f.match)
-	}
-	return fmt.Sprintf("Hook %q: %s gives every target it reaches the same native hook as %s. Run `agnostic-ai migrate --only hooks` to rewrite it",
-		name, portable, native)
-}
-
-func yamlPair(key, value string) string {
-	if value == "" {
-		value = `""`
-	}
-	return "`" + key + ": " + value + "`"
 }

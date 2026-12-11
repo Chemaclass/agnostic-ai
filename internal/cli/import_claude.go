@@ -131,7 +131,7 @@ func (im importer) importFromClaude(root string, src config.Sources, layout clau
 	}
 	for _, h := range helpers {
 		im.output().Summaryf("  → %s seeded from %s/%s\n",
-			filepath.Join(agnosticOverlayDir, "claude", h), claudeDir, h)
+			filepath.Join(config.AgnosticOverlayDir, "claude", h), claudeDir, h)
 	}
 	leftovers, err := im.claudeFilesNotImported(root, layout, mainSrc, environments > 0, im.files)
 	if err != nil {

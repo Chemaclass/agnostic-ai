@@ -14,17 +14,6 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/suggest"
 )
 
-// importSourceNames lists every source runImport dispatches. Both the
-// help text and multi-source validation read it, so the two cannot
-// disagree: when they were separate lists, `import antigravity codex`
-// failed with an error that named antigravity as supported (#905).
-var importSourceNames = []string{
-	"codebuddy",
-	"aider", "amp", "antigravity", "augment", "claude", "cline", "codex", "continue",
-	"copilot", "crush", "cursor", "ellipsis", "factory", "gemini", "qwen", "goose", "grok", "junie", "kilo", "kiro",
-	"kimi", "opencode", "openhands", "pi", "qoder", "trae", "vibe", "warp", "windsurf", "zed",
-}
-
 // importSources lists every source the import command accepts, used in
 // help text and error messages.
 func importSources() string {
@@ -181,9 +170,9 @@ func importArgsWithAccess(args []string, access importPreviewAccess) error {
 	return im.withImportViewGuard(".", access, func(im importer) error {
 		return im.withLocalImportGuard(".", cfg, func(im importer) error {
 			if len(args) == 1 {
-				return im.runImport(".", args[0], cfg)
+				return runImportWithImporter(im, ".", args[0], cfg)
 			}
-			return im.runImportMany(".", args, cfg)
+			return runImportMany(im, ".", args, cfg)
 		})
 	})
 }
@@ -191,15 +180,15 @@ func importArgsWithAccess(args []string, access importPreviewAccess) error {
 // runImport imports source, then the rules source reads from a shared
 // entry point instead of its own rule files.
 func runImport(root, source string, cfg *config.Config) error {
-	return importer{}.runImport(root, source, cfg)
+	return runImportWithImporter(importer{}, root, source, cfg)
 }
 
-func (im importer) runImport(root, source string, cfg *config.Config) error {
+func runImportWithImporter(im importer, root, source string, cfg *config.Config) error {
 	im, err := im.restrictImportWrites(root, cfg.Sources)
 	if err != nil {
 		return err
 	}
-	if err := im.runImportSource(root, source, cfg); err != nil {
+	if err := runImportSource(im, root, source, cfg); err != nil {
 		return err
 	}
 	if source != "all" {
@@ -215,7 +204,7 @@ func (im importer) runImport(root, source string, cfg *config.Config) error {
 }
 
 // runImportSource dispatches to the per-source importer.
-func (im importer) runImportSource(root, source string, cfg *config.Config) error {
+func runImportSource(im importer, root, source string, cfg *config.Config) error {
 	if rec := im.recorder(); rec != nil && source != "all" {
 		rec.beginSource(source)
 	}
@@ -239,7 +228,7 @@ func (im importer) runImportSource(root, source string, cfg *config.Config) erro
 	src := cfg.Sources
 	switch source {
 	case "all":
-		return im.importAll(root, cfg)
+		return importAllWithImporter(im, root, cfg)
 	case "codebuddy":
 		return im.importFromCodebuddy(root, cfg)
 	case "claude":
@@ -345,12 +334,12 @@ func checkImportSources(sources []string) ([]string, error) {
 // `.agnostic-ai/AGNOSTIC_AI.md` the sections of its top-level
 // instructions file it lacks. Sources are validated up-front so a typo
 // on arg N fails before any writes happen.
-func (im importer) runImportMany(root string, sources []string, cfg *config.Config) error {
+func runImportMany(im importer, root string, sources []string, cfg *config.Config) error {
 	sources, err := checkImportSources(sources)
 	if err != nil {
 		return err
 	}
-	imported, err := im.importEach(root, sources, cfg)
+	imported, err := importEach(im, root, sources, cfg)
 	if imported {
 		im.printImportNextSteps(root, sources...)
 	}
@@ -360,7 +349,7 @@ func (im importer) runImportMany(root string, sources []string, cfg *config.Conf
 // importEach imports from each source in order as one run, reports
 // whether at least one succeeded, and returns importFailedError naming
 // the ones that failed.
-func (im importer) importEach(root string, sources []string, cfg *config.Config) (imported bool, err error) {
+func importEach(im importer, root string, sources []string, cfg *config.Config) (imported bool, err error) {
 	// A refused link stops the whole run before any source writes, so
 	// no other tool's specs land beside a half import.
 	if err := im.checkImportNativeLinks(root, cfg); err != nil {
@@ -374,7 +363,7 @@ func (im importer) importEach(root string, sources []string, cfg *config.Config)
 	stdout, stderr := im.streams()
 	for _, s := range sources {
 		_, _ = fmt.Fprintf(stdout, "→ importing from %s\n", s)
-		if err := im.runImport(root, s, cfg); err != nil {
+		if err := runImportWithImporter(im, root, s, cfg); err != nil {
 			_, _ = fmt.Fprintf(stderr, "! %s: %v\n", s, im.previewPathsInError(err))
 			failed = append(failed, s)
 			failures = append(failures, err)
@@ -402,38 +391,13 @@ func (im importer) importEach(root string, sources []string, cfg *config.Config)
 	return imported, nil
 }
 
-// isKnownImportSource reports whether source is dispatched by runImport.
-func isKnownImportSource(source string) bool {
-	return slices.Contains(importSourceNames, source)
-}
-
-// detectImportSources splits the targets detected under root into the
-// ones runImport dispatches and the ones it has no importer for.
-// Detection covers every target because `init` and the sync picker use
-// it too, so every import path filters through here: `import all` once
-// tried openhands and factory and failed on each (#1052).
-func detectImportSources(root string) (importable, unsupported []string) {
-	return detectImportSourcesWithAccess(root, projectfs.Access{})
-}
-
-func detectImportSourcesWithAccess(root string, files projectfs.Access) (importable, unsupported []string) {
-	for _, t := range detectExistingTargetsWithAccess(root, files) {
-		if isKnownImportSource(t) {
-			importable = append(importable, t)
-		} else {
-			unsupported = append(unsupported, t)
-		}
-	}
-	return importable, unsupported
-}
-
 // importAll detects every AI CLI present in root and imports from each,
 // then folds a hand-written root AGENTS.md into AGNOSTIC_AI.md.
 func importAll(root string, cfg *config.Config) error {
-	return importer{}.importAll(root, cfg)
+	return importAllWithImporter(importer{}, root, cfg)
 }
 
-func (im importer) importAll(root string, cfg *config.Config) error {
+func importAllWithImporter(im importer, root string, cfg *config.Config) error {
 	files := im.files
 	detected, unsupported := detectImportSourcesWithAccess(root, files)
 	stdout, _ := im.streams()
@@ -451,7 +415,7 @@ func (im importer) importAll(root string, cfg *config.Config) error {
 		}
 		return nil
 	}
-	imported, importErr := im.importEach(root, detected, cfg)
+	imported, importErr := importEach(im, root, detected, cfg)
 	if _, err := im.foldRootAgentsMainFile(root); err != nil {
 		return err
 	}

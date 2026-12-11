@@ -15,7 +15,6 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
-	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/companionapp"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
@@ -282,47 +281,11 @@ func useTools(cmd *cobra.Command, tools []string, access importPreviewAccess) (a
 	return added, sources, nil
 }
 
-// refuseImportLinksFirst runs the link check import runs, before use
-// changes the project, when the run imports one of targets, picked as
-// useTools picks them. A run that imports nothing reads no tool file.
-func (im importer) refuseImportLinksFirst(cfg *config.Config, targets, importing []string) error {
-	if !slices.ContainsFunc(targets, func(t string) bool {
-		return slices.Contains(importSourceNames, t) && (slices.Contains(importing, t) && im.hasOwnConfig(cfg, t) || im.uncapturedInstructions(cfg, t))
-	}) {
-		return nil
-	}
-	return im.checkImportNativeLinks(".", cfg)
-}
-
 // uncapturedInstructions reports whether target's instructions file holds
 // hand-written text AGNOSTIC_AI.md does not have, which sync stops on. An
 // unmanaged file stays its tool's own, so it is never imported.
 func uncapturedInstructions(cfg *config.Config, target string) bool {
 	return importer{}.uncapturedInstructions(cfg, target)
-}
-
-func (im importer) uncapturedInstructions(cfg *config.Config, target string) bool {
-	files := im.files
-	path := adapters.EntryPointPath(cfg, target)
-	if path == "" || cfg.IsUnmanaged(path) {
-		return false
-	}
-	captured := ""
-	sess := newProjectSessionWithAccess(files, adapters.DiscardNotes)
-	if data, err := sess.ReadInstructionsFile(".", adapters.AgnosticEntryPointPath); err == nil {
-		captured = header.Strip(string(data))
-	}
-	held, err := heldInstructionsWithSession(sess, captured)
-	if err != nil {
-		return false
-	}
-	// A preview copy holds a link into .git as a link to nothing, so the
-	// project's file answers.
-	if original, ok := files.PreviewOriginal(path); ok {
-		path = original
-	}
-	uncaptured, err := im.handWrittenUncaptured(path, held)
-	return err == nil && uncaptured
 }
 
 // refuseUnmanagedImport stops `use` from adding a tool whose own config
@@ -575,26 +538,6 @@ func hasOwnConfig(cfg *config.Config, target string) bool {
 	return importer{}.hasOwnConfig(cfg, target)
 }
 
-func (im importer) hasOwnConfig(cfg *config.Config, target string) bool {
-	path := adapters.EntryPointPath(cfg, target)
-	// The importer reads the instructions file even when unmanaged, so a
-	// tool whose file stays its own is not imported at all.
-	if path != "" && cfg.IsUnmanaged(path) {
-		return false
-	}
-	if slices.Contains(detectExistingTargetsWithAccess(".", im.files), target) {
-		return true
-	}
-	if path == "" {
-		return false
-	}
-	data, err := im.readBounded(path)
-	if _, big := errors.AsType[*projectfs.FileTooLargeError](err); big {
-		return true
-	}
-	return err == nil && strings.TrimSpace(string(data)) != "" && !header.Has(string(data))
-}
-
 // importToolConfig imports each tool that has an importer, one at a
 // time, and returns the ones that failed. A tool without one, such as
 // jules, reads the root AGENTS.md, which is folded in for every run.
@@ -640,7 +583,7 @@ func importToolConfig(cfg *config.Config, tools []string, access importPreviewAc
 					if len(sources) > 1 {
 						_, _ = fmt.Fprintf(stdout, "→ importing from %s\n", s)
 					}
-					if err := im.runImport(".", s, cfg); err != nil {
+					if err := runImportWithImporter(im, ".", s, cfg); err != nil {
 						_, _ = fmt.Fprintf(stderr, "! %s: %v\n", s, im.previewPathsInError(err))
 						failed = append(failed, s)
 						failures = append(failures, err)

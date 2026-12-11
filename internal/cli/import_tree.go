@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -43,7 +44,7 @@ func loadImportTree(root string) importTree {
 		abs = root
 	}
 	tree := importTree{root: abs, ignored: map[string]bool{}}
-	out, ok := runGitWithin(abs, importTreeGitTimeout,
+	out, ok := gitquery.RunWithin(abs, importTreeGitTimeout, nil, true,
 		"ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")
 	if !ok {
 		return tree

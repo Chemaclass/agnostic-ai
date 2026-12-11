@@ -15,12 +15,16 @@ import (
 	"sync"
 	"syscall"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
+	"github.com/chemaclass/agnostic-ai/internal/runout"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
+
+type importRunOutput = runout.Output[*adapters.Notes]
 
 type importer struct {
 	files    projectfs.Access
@@ -54,7 +58,7 @@ type importRun struct {
 	recorder     *importRecorder
 	transaction  *importTransaction
 	summaries    *importSummaryHold
-	out          runOutput
+	out          importRunOutput
 	requirements requirementOptions
 	nextSteps    *importNextSteps
 	// stdout and stderr take what the importers print outside the run's
@@ -100,7 +104,7 @@ func (im importer) transaction() *importTransaction {
 	return im.run.transaction
 }
 
-func (im *importer) output() runOutput {
+func (im *importer) output() importRunOutput {
 	if im.run != nil && im.run.out.Out != nil {
 		return im.run.out
 	}

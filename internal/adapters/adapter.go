@@ -87,6 +87,23 @@ func CapabilityMatrix() []TargetCapabilities {
 	return matrix
 }
 
+// KindSupport maps each spec kind to the targets that write it.
+type KindSupport map[spec.Kind]map[string]struct{}
+
+// TargetsSupportingKind returns the built-in targets grouped by native spec kind.
+func TargetsSupportingKind() KindSupport {
+	byKind := make(KindSupport)
+	for _, target := range CapabilityMatrix() {
+		for _, kind := range target.Supports {
+			if byKind[kind] == nil {
+				byKind[kind] = make(map[string]struct{})
+			}
+			byKind[kind][target.Name] = struct{}{}
+		}
+	}
+	return byKind
+}
+
 func SkillDirectoryWriters(cfg *config.Config) map[string][]string {
 	writers := map[string][]string{}
 	if cfg == nil {

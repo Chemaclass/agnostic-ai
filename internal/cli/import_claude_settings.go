@@ -49,7 +49,7 @@ type claudeSettingsImport struct {
 
 // claudeOverlayDir is an alias for the shared overlay directory.
 // Kept as a separate identifier so call sites read claude-scoped.
-const claudeOverlayDir = agnosticOverlayDir
+const claudeOverlayDir = config.AgnosticOverlayDir
 
 // claudeOverlayPath returns the project-relative path to the captured
 // Claude settings overlay.

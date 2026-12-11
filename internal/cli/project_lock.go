@@ -13,11 +13,12 @@ import (
 	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
+	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/filelock"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
-const projectLockName = ".command-lock"
+const projectLockName = config.ProjectLockName
 
 var errProjectLockUnsupported = fmt.Errorf("project locking is unsupported on %s", runtime.GOOS)
 

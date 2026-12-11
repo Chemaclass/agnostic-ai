@@ -27,11 +27,7 @@ import (
 // rename-into-place, multi-file save) into a single re-sync.
 const debounceWindow = 50 * time.Millisecond
 
-// agnosticOverlayDir is the project-relative directory where importers
-// stash captured per-target settings so they survive a wipe of the
-// native config tree between `import` and `sync`. Watched by `sync
-// --watch` so hand-edits to the overlay trigger a re-emit.
-const agnosticOverlayDir = ".agnostic-ai/overlays"
+const agnosticOverlayDir = config.AgnosticOverlayDir
 
 // watchOptions are the sync flags every pass of a watch reuses.
 type watchOptions struct {

@@ -13,7 +13,6 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/ledger"
-	"github.com/chemaclass/agnostic-ai/internal/markdown"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -146,17 +145,6 @@ func heldInstructions(captured string) (string, error) {
 	return heldInstructionsWithSession(nil, captured)
 }
 
-func heldInstructionsWithSession(sess *adapters.Session, captured string) (string, error) {
-	local, err := sess.ReadLocalInstructions()
-	if err != nil {
-		return "", err
-	}
-	if strings.TrimSpace(local) == "" {
-		return captured, nil
-	}
-	return captured + "\n\n" + local, nil
-}
-
 // importSourceFor names an import source that reads f: its first reader
 // with an importer, else codex for the root AGENTS.md, which it reads.
 func importSourceFor(f entryPointFile) string {
@@ -176,31 +164,4 @@ func importSourceFor(f entryPointFile) string {
 // AGNOSTIC_AI.md body, does not hold. A missing file holds none.
 func handWrittenUncaptured(path, captured string) (bool, error) {
 	return importer{}.handWrittenUncaptured(path, captured)
-}
-
-func (im importer) handWrittenUncaptured(path, captured string) (bool, error) {
-	data, err := projectfs.ReadBounded(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil
-	}
-	if projectfs.NamesFile(err) {
-		return false, projectfs.ReadError(path, err)
-	}
-	if err != nil {
-		return false, fmt.Errorf("%s: %w", path, err)
-	}
-	if strings.TrimSpace(string(data)) == "" || header.Has(string(data)) {
-		return false, nil
-	}
-	body := im.uncapturedEntryBody(".", path, captured, string(data))
-	// A CLAUDE.md that pulls AGENTS.md in with @AGENTS.md adds only
-	// what follows that line.
-	if rest, ok := adapters.SplitAgentsCompanion(body); ok {
-		body = rest
-	}
-	if strings.TrimSpace(body) == "" {
-		return false, nil
-	}
-	_, missing, _ := markdown.FoldText(captured, captured, body)
-	return len(missing) > 0, nil
 }

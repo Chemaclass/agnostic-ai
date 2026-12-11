@@ -18,6 +18,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codex"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
+	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 )
 
@@ -37,7 +38,7 @@ const (
 
 // codexOverlayDir is an alias for the shared overlay directory. Kept
 // as a separate identifier so call sites read codex-scoped.
-const codexOverlayDir = agnosticOverlayDir
+const codexOverlayDir = config.AgnosticOverlayDir
 
 // codexOverlayPath returns the project-relative path to the captured
 // Codex config overlay.

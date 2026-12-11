@@ -12,16 +12,14 @@ import (
 )
 
 const (
-	layerNameProject     = "project"
+	layerNameProject     = spec.ProjectLayerName
 	layerNameProjectUser = spec.LocalLayerName
 	// layerNameUser and layerNameUserLocal are the layers of the user
 	// home and of its local/ folder.
 	layerNameUser      = "user"
 	layerNameUserLocal = "user-local"
 
-	// defaultProjectUser sits inside the source dir, the same shape as the
-	// user `~/.agnostic-ai/local/`.
-	defaultProjectUser = config.SourceBaseDir + "/local"
+	defaultProjectUser = config.DefaultProjectUser
 )
 
 // defaultLayerSources is the fixed source layout used by the local

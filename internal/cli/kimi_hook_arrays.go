@@ -1,19 +1,7 @@
 package cli
 
-import (
-	"fmt"
-	"maps"
+import "fmt"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters/kimi"
-)
-
-func kimiHookIdentity(record map[string]any) string {
-	canonical := maps.Clone(record)
-	if command, ok := canonical["command"].(string); ok {
-		canonical["command"] = kimi.DeclaredHookCommand(command)
-	}
-	return "kimi-" + userSum(kimiRecordJSON(canonical))
-}
 func kimiHookRecordsByID(records []map[string]any) map[string]map[string]any {
 	out := map[string]map[string]any{}
 	for _, r := range records {
