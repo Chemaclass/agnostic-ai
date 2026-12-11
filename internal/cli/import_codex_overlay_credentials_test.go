@@ -37,7 +37,7 @@ set = { GITHUB_TOKEN = "ghp_SHELLSECRET0123456789", NODE_ENV = "production" }
 	logOut = &log
 	t.Cleanup(func() { logOut = prev })
 
-	if _, _, err := (importer{}).importCodexConfigOverlay(root, filepath.Join(root, "settings"), adapters.GrantedRoots{}); err != nil {
+	if _, _, err := newCLIImporter(defaultOutput()).importCodexConfigOverlay(root, filepath.Join(root, "settings"), adapters.GrantedRoots{}); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 
@@ -67,7 +67,7 @@ func TestImportCodexConfigOverlay_KeepsLayoutWithoutCredentials(t *testing.T) {
 	config := "# my model\nmodel = \"gpt-6-luna\"\n\n[shell_environment_policy]\nset = { NODE_ENV = \"production\" }\n"
 	writeFile(t, filepath.Join(root, ".codex", "config.toml"), config)
 
-	if _, _, err := (importer{}).importCodexConfigOverlay(root, filepath.Join(root, "settings"), adapters.GrantedRoots{}); err != nil {
+	if _, _, err := newCLIImporter(defaultOutput()).importCodexConfigOverlay(root, filepath.Join(root, "settings"), adapters.GrantedRoots{}); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 	if got := readFile(t, codexOverlayPath(root)); got != config {
@@ -113,7 +113,7 @@ env_http_headers = { "X-Org" = "ORG_TOKEN" }
 `)
 	silence(t)
 
-	if _, _, err := (importer{}).importCodexConfigOverlay(root, filepath.Join(root, "settings"), adapters.GrantedRoots{}); err != nil {
+	if _, _, err := newCLIImporter(defaultOutput()).importCodexConfigOverlay(root, filepath.Join(root, "settings"), adapters.GrantedRoots{}); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 	overlay := readFile(t, codexOverlayPath(root))
@@ -132,7 +132,7 @@ func TestImportCodexConfigOverlay_WritesNoOverlayForOnlyCredentials(t *testing.T
 	writeFile(t, filepath.Join(root, ".codex", "config.toml"), "[model_providers.p]\nexperimental_bearer_token = \"sk-proj-ONLYSECRET123456789\"\n")
 	silence(t)
 
-	seeded, _, err := (importer{}).importCodexConfigOverlay(root, filepath.Join(root, "settings"), adapters.GrantedRoots{})
+	seeded, _, err := newCLIImporter(defaultOutput()).importCodexConfigOverlay(root, filepath.Join(root, "settings"), adapters.GrantedRoots{})
 	if err != nil {
 		t.Fatalf("import: %v", err)
 	}

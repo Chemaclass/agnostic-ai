@@ -247,10 +247,6 @@ func (im importer) normalizeAntigravityRuleMeta(meta map[string]any) {
 //   - `.agents/AGENTS.md` (or the legacy `.agent/AGENTS.md`) mirrors into
 //     `.agnostic-ai/AGNOSTIC_AI.md` when present so a hand-edit propagates
 //     back into the source body.
-func importFromAntigravity(root string, src config.Sources, cfg *config.Config) error {
-	return importer{}.importFromAntigravity(root, src, cfg)
-}
-
 func (im importer) importFromAntigravity(root string, src config.Sources, cfg *config.Config) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.MCPs); err != nil {
 		return err

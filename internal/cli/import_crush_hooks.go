@@ -22,10 +22,6 @@ type crushHookEntry struct {
 	Timeout int    `json:"timeout"`
 }
 
-func importCrushHooks(root, dstDir string) (int, error) {
-	return importer{}.importCrushHooks(root, dstDir)
-}
-
 func (im importer) importCrushHooks(root, dstDir string) (int, error) {
 	src := filepath.Join(root, crushMCPFile)
 	doc, found, err := readNativeJSONWithImporter[struct {
@@ -118,10 +114,6 @@ func (im importer) importCrushHooks(root, dstDir string) (int, error) {
 		}
 	}
 	return count, nil
-}
-
-func matchingCrushHook(path, event string, hook crushHookEntry) bool {
-	return importer{}.matchingCrushHook(path, event, hook)
 }
 
 func (im importer) matchingCrushHook(path, event string, hook crushHookEntry) bool {

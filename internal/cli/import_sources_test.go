@@ -141,7 +141,7 @@ func TestPrintImportNextSteps_OmitsDetectedTargetWithoutAnImporter(t *testing.T)
 		t.Fatal(err)
 	}
 	buf := captureSummary(t)
-	importer{}.printImportNextSteps(dir, "claude")
+	newCLIImporter(defaultOutput()).printImportNextSteps(dir, "claude")
 	if strings.Contains(buf.String(), "import "+name) {
 		t.Errorf("hint suggests `import %s`, which has no importer:\n%s", name, buf.String())
 	}

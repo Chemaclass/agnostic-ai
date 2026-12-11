@@ -14,11 +14,12 @@ import (
 )
 
 func stageUserTOMLArrays(home, stage string, targets []string, b spec.Bundle, state userState) error {
+	var im importer
 	for _, target := range targets {
 		g := userTargets[target]
 		if target == "kimi" {
 			path := g.path(home, g.hooks)
-			doc, err := readVibeTOML(path)
+			doc, err := im.readVibeTOML(path)
 			if err != nil {
 				return err
 			}
@@ -36,7 +37,7 @@ func stageUserTOMLArrays(home, stage string, targets []string, b spec.Bundle, st
 					user = append(user, r)
 				}
 			}
-			if err := importKimiHooks(path, user, filepath.Join(stage, "hooks")); err != nil {
+			if err := im.importKimiHooks(path, user, filepath.Join(stage, "hooks")); err != nil {
 				return err
 			}
 			continue
@@ -44,7 +45,7 @@ func stageUserTOMLArrays(home, stage string, targets []string, b spec.Bundle, st
 
 		if g.hooksFormat == "vibe-toml" {
 			path := g.path(home, g.hooks)
-			doc, err := readVibeTOML(path)
+			doc, err := im.readVibeTOML(path)
 			if err != nil {
 				return err
 			}
@@ -82,10 +83,10 @@ func stageUserTOMLArrays(home, stage string, targets []string, b spec.Bundle, st
 				if len(rest) > 0 {
 					meta["x-"+target] = rest
 				}
-				if err := importMkdirAll(filepath.Join(stage, "hooks")); err != nil {
+				if err := im.importMkdirAll(filepath.Join(stage, "hooks")); err != nil {
 					return fmt.Errorf("create hook source directory: %w", err)
 				}
-				if err := writeHookSpecFile(filepath.Join(stage, "hooks"), name, meta); err != nil {
+				if err := im.writeHookSpecFile(filepath.Join(stage, "hooks"), name, meta); err != nil {
 					return err
 				}
 			}
@@ -95,7 +96,8 @@ func stageUserTOMLArrays(home, stage string, targets []string, b spec.Bundle, st
 }
 
 func stageUserMCPArray(path, key, target, dir string, homeRecords []map[string]any, previous map[string]any, skip func(string, string, string) error) (map[string]any, error) {
-	doc, err := readVibeTOML(path)
+	var im importer
+	doc, err := im.readVibeTOML(path)
 	if err != nil {
 		return nil, err
 	}
@@ -171,17 +173,18 @@ func stageUserMCPArray(path, key, target, dir string, homeRecords []map[string]a
 		}
 		return !ok
 	})
-	if err := importVibeMCPRecords(user, dir); err != nil {
+	if err := im.importVibeMCPRecords(user, dir); err != nil {
 		return nil, err
 	}
 	return native, nil
 }
 func validateUserTOMLNames(home string, targets []string) error {
+	var im importer
 	for _, target := range targets {
 		g := userTargets[target]
 		if target == "vibe" {
 			path := g.mcpPath(home)
-			doc, err := readVibeTOML(path)
+			doc, err := im.readVibeTOML(path)
 			if err != nil {
 				return err
 			}
@@ -197,7 +200,7 @@ func validateUserTOMLNames(home string, targets []string) error {
 			continue
 		}
 		path := g.path(home, g.hooks)
-		doc, err := readVibeTOML(path)
+		doc, err := im.readVibeTOML(path)
 		if err != nil {
 			return err
 		}

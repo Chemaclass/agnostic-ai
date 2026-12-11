@@ -60,10 +60,6 @@ const (
 // `.agents/skills/`, `.opencode/commands/` or `command/`,
 // `opencode.json`) under root and writes specs into the configured
 // source directories.
-func importFromOpencode(root string, src config.Sources) error {
-	return importer{}.importFromOpencode(root, src)
-}
-
 func (im importer) importFromOpencode(root string, src config.Sources) error {
 	for _, dir := range []string{opencodeLegacyAgentsDir, opencodeAgentsDir, opencodeLegacyCommandsDir, opencodeCommandsDir} {
 		if err := im.warnOpencodeNestedMarkdown(root, dir); err != nil {
@@ -210,10 +206,6 @@ func (im importer) importOpencodeAgents(root, dir, dstDir string) (int, error) {
 // `environment`. This translator normalizes each entry into the
 // agnostic MCP shape (`command:` string + `args:` slice, `env:` map)
 // before writing so the YAML re-emits cleanly.
-func importOpencodeMCP(root, dstDir string) (int, error) {
-	return importer{}.importOpencodeMCP(root, dstDir)
-}
-
 func (im importer) importOpencodeMCP(root, dstDir string) (int, error) {
 	_, native, err := im.readOpencodeMCP(root)
 	if err != nil || native {

@@ -90,6 +90,7 @@ func adoptUserCopilotHook(managed, event string, item, plain any, meta map[strin
 }
 
 func stageUserCopilotHooks(managed, stage string, have []spec.Entry, warn io.Writer) error {
+	var im importer
 	dir := filepath.Dir(managed)
 	files, err := os.ReadDir(dir)
 	if os.IsNotExist(err) {
@@ -168,10 +169,10 @@ func stageUserCopilotHooks(managed, stage string, have []spec.Entry, warn io.Wri
 					doc["x-copilot"] = map[string]any{"user-hook-file": file.Name()}
 				}
 				dst := filepath.Join(stage, "hooks")
-				if err := importMkdirAll(dst); err != nil {
+				if err := im.importMkdirAll(dst); err != nil {
 					return fmt.Errorf("create %s: %w", dst, err)
 				}
-				if err := writeHookSpecFile(dst, name, doc); err != nil {
+				if err := im.writeHookSpecFile(dst, name, doc); err != nil {
 					return err
 				}
 			}

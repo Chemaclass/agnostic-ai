@@ -19,10 +19,6 @@ const (
 // `.agents/skills/`, the pre-migration `.agents/commands/`, and
 // `.amp/settings.json`) under
 // root and writes specs into the configured source directories.
-func importFromAmp(root string, src config.Sources) error {
-	return importer{}.importFromAmp(root, src)
-}
-
 func (im importer) importFromAmp(root string, src config.Sources) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.MCPs); err != nil {
 		return err

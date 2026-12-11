@@ -59,10 +59,6 @@ func claudeOverlayPath(root string) string {
 
 // importClaudeSettingsOverlay writes no overlay when settings.json is
 // missing or holds only hooks, so a fresh project gets no empty file.
-func importClaudeSettingsOverlay(root, settingsDir string) (claudeSettingsImport, error) {
-	return importer{}.importClaudeSettingsOverlay(root, settingsDir)
-}
-
 func (im importer) importClaudeSettingsOverlay(root, settingsDir string) (claudeSettingsImport, error) {
 	var out claudeSettingsImport
 	src := filepath.Join(root, claudeDir, "settings.json")
@@ -313,10 +309,6 @@ var claudeHeaderEnv = regexp.MustCompile(`^(?:ANTHROPIC_CUSTOM_HEADERS|OTEL_EXPO
 // status line command that holds a literal credential, by the rules the
 // MCP and user permission imports use, since the overlay is committed
 // (#2649). The warning names the key, never the value.
-func excludeClaudeCredentials(doc *adapters.OrderedJSON) error {
-	return importer{}.excludeClaudeCredentials(doc)
-}
-
 func (im importer) excludeClaudeCredentials(doc *adapters.OrderedJSON) error {
 	for _, key := range claudeCredentialHelpers {
 		raw, ok := doc.Get(key)

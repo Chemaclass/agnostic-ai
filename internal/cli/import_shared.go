@@ -35,6 +35,22 @@ type importNextSteps struct {
 	printed bool
 }
 
+func (im importer) skipAppliedPackMCPs(path, container string, data []byte) (map[string]bool, error) {
+	view := im.guardScope().view
+	if view == nil || view.appliedPacks == nil {
+		return nil, nil
+	}
+	return view.appliedPacks.SkipMCPs(path, container, data)
+}
+
+func (im importer) skipAppliedPackSkill(path string) (bool, error) {
+	view := im.guardScope().view
+	if view == nil || view.appliedPacks == nil {
+		return false, nil
+	}
+	return view.appliedPacks.SkipSkill(path)
+}
+
 // printImportNextSteps emits the post-import guidance block. It always
 // suggests the sync workflow first, then surfaces up to three other
 // detected CLIs as `import <name>` hints so users discover the rest of
@@ -352,7 +368,8 @@ func (im importer) uncapturedInstructions(cfg *config.Config, target string) boo
 		return false
 	}
 	captured := ""
-	sess := newProjectSessionWithAccess(files, adapters.DiscardNotes)
+	sess := adapters.NewSession(adapters.DiscardNotes)
+	sess.SetProjectFileAccess(files)
 	if data, err := sess.ReadInstructionsFile(".", adapters.AgnosticEntryPointPath); err == nil {
 		captured = header.Strip(string(data))
 	}

@@ -24,10 +24,6 @@ const cursorWorktreeSpecName = "worktree"
 // cursor emit (#1339). Cursor's `setup-worktree` runs on every OS, so it
 // fills whichever OS key the file leaves unset. A file sync wrote, or a
 // spec already at the destination, is left alone.
-func importCursorWorktrees(root string, src config.Sources) (int, error) {
-	return importer{}.importCursorWorktrees(root, src)
-}
-
 func (im importer) importCursorWorktrees(root string, src config.Sources) (int, error) {
 	if src.Environments == "" {
 		return 0, nil

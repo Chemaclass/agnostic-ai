@@ -1108,7 +1108,8 @@ func TestGuardedImport_AppendsFailedChildRecordsToParent(t *testing.T) {
 	const added = ".agnostic-ai/rules/added.md"
 	writeFile(t, kept, "Original\n")
 	parent := &importRecorder{order: []string{"parent"}}
-	access := importPreviewAccess{run: &importRun{recorder: parent}}
+	access := newImportPreviewAccess(&cliImportHost{}, defaultOutput())
+	access.run.recorder = parent
 	runErr := errors.New("stop child")
 	run := func(child importPreviewAccess) error {
 		im := child.importer()
@@ -1123,7 +1124,7 @@ func TestGuardedImport_AppendsFailedChildRecordsToParent(t *testing.T) {
 		}
 		return runErr
 	}
-	err := runGuardedImport(false, importOverwriteRemedy, run, requirementOptions{}, access, defaultOutput())
+	err := runGuardedImport(false, importOverwriteRemedy, run, access, defaultOutput())
 	if !errors.Is(err, runErr) || !errors.Is(err, errImportUndone) {
 		t.Errorf("guarded import error = %v, want the rolled-back child error", err)
 	}
@@ -1208,7 +1209,7 @@ func TestGuardedImport_InterruptDuringVerificationRestoresWrites(t *testing.T) {
 				return err
 			}
 			return os.WriteFile("verifying", nil, 0o644)
-		}, requirementOptions{}, importPreviewAccess{}, defaultOutput())
+		}, newImportPreviewAccess(&cliImportHost{}, defaultOutput()), defaultOutput())
 		t.Fatalf("guard returned before an interrupt: %v", err)
 	}
 	dir := t.TempDir()

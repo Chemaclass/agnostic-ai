@@ -225,7 +225,8 @@ func (h *editHandler) mcpNativeServer(home string, cfg *config.Config, req mcpSp
 		servers = readNativeMCPServers(path, format, f.key)
 		if req.Target == "claude" && servers[req.Name] != nil {
 			selected := map[string]any{req.Name: servers[req.Name]}
-			if err := applyClaudeMCPDisabled(h.root, claudeLayoutFor(cfg).dir, selected); err != nil {
+			var im importer
+			if err := im.applyClaudeMCPDisabled(h.root, claudeLayoutFor(cfg).dir, selected); err != nil {
 				return nil, path, format, err
 			}
 		}

@@ -58,10 +58,6 @@ const (
 // `.github/chatmodes/`, `.github/prompts/`, every directory in copilotSkillsDirs,
 // `.github/copilot/settings.json`, `.vscode/mcp.json`, and `.github/mcp.json`)
 // under root and writes specs into the configured source directories.
-func importFromCopilot(root string, src config.Sources) error {
-	return importer{}.importFromCopilot(root, src, nil)
-}
-
 func (im importer) importFromCopilot(root string, src config.Sources, cfg *config.Config) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.Hooks, src.MCPs, src.Settings); err != nil {
 		return err
@@ -109,10 +105,6 @@ func (im importer) importFromCopilot(root string, src config.Sources, cfg *confi
 // importCopilotHooks reads every repository hook file and writes one
 // target-scoped spec per native handler. Copilot's event arrays do not group
 // handlers, so separate specs preserve HTTP, prompt, and command payloads.
-func importCopilotHooks(root, dstDir string) (int, error) {
-	return importer{}.importCopilotHooks(root, dstDir)
-}
-
 func (im importer) importCopilotHooks(root, dstDir string) (int, error) {
 	dir := filepath.Join(root, copilotHooksDir)
 	entries, err := os.ReadDir(dir)

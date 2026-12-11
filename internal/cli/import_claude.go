@@ -43,10 +43,6 @@ type importCounts struct{ rules, agents, skills, hooks, mcps, commands int }
 // importFromClaude reads existing Claude Code config (CLAUDE.md and
 // .claude/) under root and writes specs into the configured source
 // directories.
-func importFromClaude(root string, src config.Sources, layout claudeLayout) error {
-	return importer{}.importFromClaude(root, src, layout)
-}
-
 func (im importer) importFromClaude(root string, src config.Sources, layout claudeLayout) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.MCPs, src.Commands); err != nil {
 		return err
@@ -300,10 +296,6 @@ const (
 // AGENTS.md, ...) carries the header on line 1; carrying it back would
 // reseed the source you are meant to edit with a "Do not edit" banner
 // and break import->sync byte-stability (#429).
-func mirrorMainFile(root, srcName string) (mirrorResult, error) {
-	return importer{}.mirrorMainFile(root, srcName)
-}
-
 func (im importer) mirrorMainFile(root, srcName string) (mirrorResult, error) {
 	src := filepath.Join(root, srcName)
 	data, err := im.readEntryFile(root, src)
@@ -354,7 +346,8 @@ func (im importer) claudeCompanionBody(root string) (body string, ok bool, err e
 // nil. A file that cannot be read counts as changed.
 func (im importer) companionChanged(root string) (changed []string, fenced bool) {
 	files := im.files
-	sess := newProjectSessionWithAccess(files, adapters.DiscardNotes)
+	sess := adapters.NewSession(adapters.DiscardNotes)
+	sess.SetProjectFileAccess(files)
 	raw, err := sess.ReadInstructionsFile(root, agnosticMainFile)
 	if err != nil {
 		return nil, false
@@ -390,7 +383,8 @@ func (im importer) mirrorBodyAs(root, srcName, label, body string, alsoCaptured 
 	files := im.files
 	dst := filepath.Join(root, agnosticMainFile)
 	current := ""
-	sess := newProjectSessionWithAccess(files, adapters.DiscardNotes)
+	sess := adapters.NewSession(adapters.DiscardNotes)
+	sess.SetProjectFileAccess(files)
 	existing, readErr := sess.ReadInstructionsFile(root, agnosticMainFile)
 	if _, refused := errors.AsType[*projectfs.LinkRefusal](readErr); refused {
 		return mirrorAbsent, readErr
@@ -455,7 +449,8 @@ func (im importer) matchesRenderedView(root, srcName, source, body string) bool 
 	if err != nil {
 		return false
 	}
-	if renderedViewIsWithAccess(cfg, spec.Bundle{}, srcName, source, body, files) {
+	host := im.hostForImport()
+	if renderedViewIsWithAccess(host, cfg, spec.Bundle{}, srcName, source, body, files) {
 		return true
 	}
 	if !hasTargetFences(source) {
@@ -467,24 +462,23 @@ func (im importer) matchesRenderedView(root, srcName, source, body string) bool 
 	if err != nil {
 		return false
 	}
-	return renderedViewIsWithAccess(cfg, bundle, srcName, source, body, files)
+	return renderedViewIsWithAccess(host, cfg, bundle, srcName, source, body, files)
 }
 
 func (im importer) loadProjectForComparison(root string) (*config.Config, spec.Bundle, error) {
 	out := im.output()
-	load := loadSpecLayers
+	var load func([]spec.Layer) (spec.Bundle, error)
 	if im.files.Git != nil {
 		load = func(layers []spec.Layer) (spec.Bundle, error) {
 			return spec.LoadLayeredWithAccess(layers, im.files)
 		}
 	}
 	_, stderr := im.streams()
-	return loadProjectWarningWithAccess(root, load, out.Err, im.requirements(), out, im.files, im.builtins, stderr)
+	return im.hostForImport().LoadProject(root, importProjectLoad{files: im.files, load: load, out: out, warnings: stderr})
 }
 
-func renderedViewIsWithAccess(cfg *config.Config, bundle spec.Bundle, srcName, source, body string, access projectfs.Access) bool {
-	sess := newProjectSessionWithAccess(access, adapters.DiscardNotes)
-	files, err := renderEntryPointFilesWithSession(sess, cfg, bundle, cfg.Targets, source, adapters.DiscardNotes)
+func renderedViewIsWithAccess(host importHost, cfg *config.Config, bundle spec.Bundle, srcName, source, body string, access projectfs.Access) bool {
+	files, err := host.EntryPoints(access, cfg, bundle, cfg.Targets, source)
 	if err != nil {
 		return false
 	}

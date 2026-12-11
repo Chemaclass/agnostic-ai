@@ -26,10 +26,6 @@ var opencodeReference = regexp.MustCompile(`\{env:[A-Za-z_][A-Za-z0-9_]*\}|\{fil
 // planOpencodeProvider returns the `provider` block of `opencode.json` to
 // keep as `x-opencode.provider`, or nil to leave it in that file, which
 // sync keeps when no spec owns the key. It runs before import writes.
-func planOpencodeProvider(root string, sources config.Sources) (map[string]any, error) {
-	return importer{}.planOpencodeProvider(root, sources)
-}
-
 func (im importer) planOpencodeProvider(root string, sources config.Sources) (map[string]any, error) {
 	path := filepath.Join(root, opencodeMCPFile)
 	data, found, err := im.readNativeJSONBytes(path, true)

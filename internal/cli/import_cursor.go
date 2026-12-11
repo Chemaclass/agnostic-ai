@@ -38,10 +38,6 @@ var cursorSkillsDirs = []string{
 // hand-authored .cursorignore, .cursor/worktrees.json and
 // .cursor/environment.json) under root and writes specs into the configured
 // source directories.
-func importFromCursor(root string, src config.Sources) error {
-	return importer{}.importFromCursor(root, src)
-}
-
 func (im importer) importFromCursor(root string, src config.Sources) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.MCPs); err != nil {
 		return err

@@ -63,10 +63,6 @@ func quoteHashInPlainScalars(front string) string {
 // Called immediately after a fresh codex skill copy so the resulting
 // agnostic source survives a strict-YAML round-trip without losing the
 // half-string after '#' (#317).
-func quoteHashInSkillFrontmatter(path string) error {
-	return importer{}.quoteHashInSkillFrontmatter(path)
-}
-
 func (im importer) quoteHashInSkillFrontmatter(path string) error {
 	data, err := im.readRegular(path)
 	if err != nil {

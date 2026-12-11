@@ -229,10 +229,6 @@ func (im importer) importCodebuddyNativeInstruction(rulesDir string, f hierarchi
 	}
 	return nil
 }
-func importCodebuddyCommand(data []byte, dst, name string) ([]byte, error) {
-	return importer{}.importCodebuddyCommand(data, dst, name)
-}
-
 func (im importer) importCodebuddyCommand(data []byte, dst, name string) ([]byte, error) {
 	out, err := im.importCodebuddyMarkdown(data, dst, spec.KindCommand)
 	if err != nil {
@@ -307,10 +303,6 @@ func (im importer) importCodebuddyMarkdown(data []byte, dst string, kind spec.Ki
 	}
 	return raw, nil
 }
-func importCodebuddySettings(root, path string, src config.Sources) error {
-	return importer{}.importCodebuddySettings(root, path, src)
-}
-
 func (im importer) importCodebuddySettings(root, path string, src config.Sources) error {
 	native, found, err := readNativeJSONWithLabel[map[string]any](im, filepath.Join(root, path), path, true)
 	if err != nil || !found {

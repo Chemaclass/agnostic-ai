@@ -87,7 +87,7 @@ func previewUse(cmd *cobra.Command, tools []string) error {
 	}
 	var p usePreview
 	ran := false
-	_, err := runImportInCopy(func(access importPreviewAccess) error {
+	_, err := runImportInCopy(&cliImportHost{requirements: requirementsFor(cmd)}, outputFor(cmd), func(access importPreviewAccess) error {
 		err := p.run(cmd, tools, access)
 		ran = err == nil
 		// The real run would stop. What it undoes on the way out is not
@@ -147,6 +147,9 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string, access importPrevie
 		output.Out = logOut
 		cmd.SetContext(withRunOutput(ctx, output))
 		defer cmd.SetContext(ctx)
+		previous := access.run.out
+		access.run.out = defaultOutput()
+		defer func() { access.run.out = previous }()
 		var err error
 		added, imported, err = useTools(cmd, tools, access)
 		return err
@@ -201,7 +204,7 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string, access importPrevie
 	if err != nil {
 		return err
 	}
-	reports, _, notesErr, err := previewDrift(cfg, b, nil, false, "", ledger, previewOptions{output: out, files: files, builtins: access.builtins})
+	reports, _, notesErr, err := previewDrift(cfg, b, nil, false, "", ledger, previewOptions{output: out, files: files, builtins: importPreviewBuiltins(access)})
 	side := stopSideWrites()
 	if restoreErr := restoreModes(); err == nil {
 		err = restoreErr
@@ -212,7 +215,7 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string, access importPrevie
 	if resolveGitignore(cfg, "") {
 		ignoreCfg := *cfg
 		ignoreCfg.Gitignore.Enabled = true
-		ignores, err := planIgnoreFilesWithAccess(".", &ignoreCfg, b, nil, reports, ledger, files, access.builtins)
+		ignores, err := planIgnoreFilesWithAccess(".", &ignoreCfg, b, nil, reports, ledger, files, importPreviewBuiltins(access))
 		if err != nil {
 			return err
 		}
@@ -266,7 +269,7 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string, access importPrevie
 	if notesErr != nil {
 		return notesErr
 	}
-	skipped, err := trySyncInCopy(outputFor(cmd), imported, files, access.builtins)
+	skipped, err := trySyncInCopy(outputFor(cmd), imported, files, importPreviewBuiltins(access))
 	if err != nil {
 		return err
 	}
@@ -398,7 +401,7 @@ func loadPreviewProject(out runOutput, requirements requirementOptions, access i
 		}
 	}
 	_, stderr := im.streams()
-	layers, err := resolveLayersWithBuiltins(".", &mapped, access.builtins, stderr)
+	layers, err := resolveLayersWithBuiltins(".", &mapped, importPreviewBuiltins(access), stderr)
 	if err != nil {
 		return nil, spec.Bundle{}, err
 	}

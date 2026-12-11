@@ -77,6 +77,7 @@ func planImportPreview(args []string) (importPreview, error) {
 // needs are printed (see withPlanOutput).
 func planImport(args []string, prepare func(atomicfile.Writer) error, requirements requirementOptions, outputs ...runOutput) (importPreview, error) {
 	var preview importPreview
+	out := selectOutput(outputs)
 	run := func(access importPreviewAccess) error {
 		// An import takes the project lock first, which writes the lock
 		// file and the fixed runtime entries of the root .gitignore, so a
@@ -93,9 +94,9 @@ func planImport(args []string, prepare func(atomicfile.Writer) error, requiremen
 			// here with the read checks on the project's files in place.
 			return fmt.Errorf("load config after init: %w", err)
 		}
-		return withPlanOutput(access.run, selectOutput(outputs), requirements, func() error { return importArgsWithAccess(args, access) })
+		return withPlanOutput(access.run, out, func() error { return importArgsWithAccess(args, access) })
 	}
-	rec, err := runImportInCopy(run, prepare, func(access importPreviewAccess, rec *importRecorder) error {
+	rec, err := runImportInCopy(&cliImportHost{requirements: requirements}, out, run, prepare, func(access importPreviewAccess, rec *importRecorder) error {
 		var err error
 		preview, err = buildImportPreview(access, rec)
 		return err
@@ -112,9 +113,8 @@ func planImport(args []string, prepare func(atomicfile.Writer) error, requiremen
 // as "→ importing from claude" and "→ AGNOSTIC_AI.md seeded from
 // CLAUDE.md". Those say what an import did, and a preview did nothing.
 // Warnings and notes stay. Output it cannot hold prints as it comes.
-func withPlanOutput(run *importRun, output runOutput, requirements requirementOptions, fn func() error) error {
+func withPlanOutput(run *importRun, output runOutput, fn func() error) error {
 	run.out = output
-	run.requirements = requirements
 	held, err := os.CreateTemp("", "agnostic-ai-import-plan-")
 	if err != nil {
 		return fn()

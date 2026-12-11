@@ -16,10 +16,6 @@ type nativeMarkdownCommand struct {
 	source, name, destination string
 }
 
-func importNamespacedMarkdownCommands(src, dst, target string, fields specFields, transform func(data []byte, dst, name string) ([]byte, error)) (int, error) {
-	return importer{}.importNamespacedMarkdownCommands(src, dst, target, fields, transform)
-}
-
 func (im importer) importNamespacedMarkdownCommands(src, dst, target string, fields specFields, transform func(data []byte, dst, name string) ([]byte, error)) (int, error) {
 	root := im.importAllRoot()
 	if im.skippedByImportAll(root, src, true) {

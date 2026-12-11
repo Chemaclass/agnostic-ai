@@ -81,33 +81,8 @@ func (im importer) importRulesDirectory(root, srcDir string, src config.Sources)
 	return im.importRulesDirectoryWith(root, srcDir, src, rulesDirImportOpts{})
 }
 
-// importRulesDirectory walks srcDir for .md files and reclassifies each
-// as a rule, agent, or skill based on filename prefix:
-//
-//	agent-<name>.md → <agentsDst>/<name>.md
-//	skill-<name>.md → <skillsDst>/<name>.md
-//	<name>.md       → <rulesDst>/<name>.md
-//
-// Subdirectories under srcDir are preserved as scope. A leading YAML
-// frontmatter block, when present (Trae's rule and agent files carry
-// `description` / `globs` / `alwaysApply`; Cline, Windsurf, and
-// Continue's plain files carry none), is parsed with textedit.SplitMdcFrontmatter
-// and its recognized fields captured back into the imported spec via
-// rulesDirFileContent rather than left stuck in the body (#607: without
-// this, importing a Trae file whose body now starts with its own
-// frontmatter block doubled that block on the next sync). The leading
-// `# <heading>\n\n` line the RulesDirectory family writes after any
-// frontmatter (re-emitted on sync) is stripped from the body either way.
-func importRulesDirectory(root, srcDir string, src config.Sources) (rulesDirCounts, error) {
-	return importRulesDirectoryWith(root, srcDir, src, rulesDirImportOpts{})
-}
-
 // importRulesDirectoryWith is importRulesDirectory with the per-target
 // knobs in rulesDirImportOpts applied.
-func importRulesDirectoryWith(root, srcDir string, src config.Sources, opts rulesDirImportOpts) (rulesDirCounts, error) {
-	return importer{}.importRulesDirectoryWith(root, srcDir, src, opts)
-}
-
 func (im importer) importRulesDirectoryWith(root, srcDir string, src config.Sources, opts rulesDirImportOpts) (rulesDirCounts, error) {
 	var c rulesDirCounts
 	full := filepath.Join(root, srcDir)

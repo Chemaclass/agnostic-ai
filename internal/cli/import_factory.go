@@ -195,10 +195,6 @@ func unsourcedFactoryReview(root, reviewsDir, body string, access projectfs.Acce
 }
 
 // importFactoryDroids writes one agent spec per `.factory/droids/*.md`.
-func importFactoryDroids(srcDir, dstDir string) (int, error) {
-	return importer{}.importFactoryDroids(srcDir, dstDir)
-}
-
 func (im importer) importFactoryDroids(srcDir, dstDir string) (int, error) {
 	entries, err := os.ReadDir(srcDir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -293,10 +289,6 @@ type factoryEntrySettings struct {
 // twice. `onFailure: "block"` becomes the portable `failClosed: true`;
 // another `onFailure` value and `preserveRiskLevel` stay under
 // `x-factory`, which sync writes back.
-func importFactoryHooks(root, dstDir string) (int, error) {
-	return importer{}.importFactoryHooks(root, dstDir)
-}
-
 func (im importer) importFactoryHooks(root, dstDir string) (int, error) {
 	src := filepath.Join(root, factoryHooksFile)
 	if _, err := os.Stat(src); errors.Is(err, fs.ErrNotExist) {

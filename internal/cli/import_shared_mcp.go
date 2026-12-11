@@ -43,19 +43,11 @@ func (im importer) importJSONMCPMap(target, srcPath, mapKey, dstDir string) (int
 }
 
 // readJSONMapAt reads the map at a literal JSON key, such as "amp.mcpServers".
-func readJSONMapAt(srcPath, mapKey string) (map[string]any, error) {
-	return importer{}.readJSONMapAt(srcPath, mapKey)
-}
-
 func (im importer) readJSONMapAt(srcPath, mapKey string) (map[string]any, error) {
 	return im.readJSONMapAtWith(srcPath, mapKey, false)
 }
 
 // readJSONCMapAt is readJSONMapAt for a file the tool reads as JSONC.
-func readJSONCMapAt(srcPath, mapKey string) (map[string]any, error) {
-	return importer{}.readJSONCMapAt(srcPath, mapKey)
-}
-
 func (im importer) readJSONCMapAt(srcPath, mapKey string) (map[string]any, error) {
 	return im.readJSONMapAtWith(srcPath, mapKey, true)
 }
@@ -155,10 +147,6 @@ func (im importer) writeMCPYAMLsReading(target string, servers map[string]any, d
 // shape (`url` present → `type: http`) so re-emit picks the same
 // branch in adapter buildMCPEntry helpers and the round-trip
 // converges.
-func writeMCPSpecs(servers map[string]any, dstDir string, orders ...mcpSpecOrderHints) (int, error) {
-	return importer{}.writeMCPSpecs(servers, dstDir, orders...)
-}
-
 func (im importer) writeMCPSpecs(servers map[string]any, dstDir string, orders ...mcpSpecOrderHints) (int, error) {
 	names := slices.Sorted(maps.Keys(servers))
 	if err := spec.ValidateMCPNames(names); err != nil {

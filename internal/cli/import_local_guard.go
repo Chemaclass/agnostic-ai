@@ -121,7 +121,8 @@ func (im importer) newLocalImportGuard(root string, cfg *config.Config) (*localI
 	files := im.files
 	_, stderr := im.streams()
 	var local spec.Bundle
-	if layer, ok := resolveProjectUserLayer(root, stderr); ok {
+	host := im.hostForImport()
+	if layer, ok := host.UserLayer(root, stderr); ok {
 		var err error
 		if local, err = spec.LoadLayeredWithAccess([]spec.Layer{layer}, files); err != nil {
 			return nil, fmt.Errorf("load %s: %w", config.DefaultProjectUser, err)
@@ -133,7 +134,7 @@ func (im importer) newLocalImportGuard(root string, cfg *config.Config) (*localI
 	if len(cfg.Builtins) > 0 {
 		mapped := *cfg
 		mapped.Sources = im.importMappedSources(root, cfg.Sources)
-		layers, err := resolveLayersWithBuiltins(root, &mapped, im.builtins, stderr)
+		layers, err := host.Layers(root, &mapped, stderr, true)
 		if err != nil {
 			return nil, err
 		}
@@ -330,7 +331,9 @@ func (g *localImportGuard) save(abs string, files map[string]*savedImportFile, d
 	}
 	if _, overlay := g.overlays[abs]; overlay {
 		// Import runs from the project, or from its preview copy.
-		read = newProjectSessionWithAccess(g.access, adapters.DiscardNotes).ReadOverlay
+		sess := adapters.NewSession(adapters.DiscardNotes)
+		sess.SetProjectFileAccess(g.access)
+		read = sess.ReadOverlay
 	}
 	prior, err := read(abs)
 	if _, refused := errors.AsType[*projectfs.LinkRefusal](err); refused {

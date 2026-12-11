@@ -33,10 +33,6 @@ const (
 // hand-authored `.geminiignore`) under root and writes specs into the
 // configured source directories. Every directory is read on its own, so
 // a project carrying both a subagent and a slash command imports both.
-func importFromGemini(root string, src config.Sources) error {
-	return importer{}.importFromGemini(root, src)
-}
-
 func (im importer) importFromGemini(root string, src config.Sources) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.MCPs, src.Commands); err != nil {
 		return err
@@ -93,10 +89,6 @@ func (im importer) importGeminiRules(root, dstDir string, src config.Sources) (i
 // frontmatter key round-trips verbatim, the same way the junie and
 // qoder agent readers handle their own native directories. A missing
 // directory imports nothing.
-func importGeminiAgents(root, dstDir string) (int, error) {
-	return importer{}.importGeminiAgents(root, dstDir)
-}
-
 func (im importer) importGeminiAgents(root, dstDir string) (int, error) {
 	src := filepath.Join(root, geminiAgentsDir)
 	if !im.dirExists(src) {

@@ -15,7 +15,8 @@ import (
 )
 
 func stageUserAntigravityHooks(path, stage string, have []spec.Entry, warn io.Writer) error {
-	data, found, err := readNativeJSONBytes(path, false)
+	var im importer
+	data, found, err := im.readNativeJSONBytes(path, false)
 	if err != nil || !found {
 		return err
 	}
@@ -42,10 +43,10 @@ func stageUserAntigravityHooks(path, stage string, have []spec.Entry, warn io.Wr
 			}
 			continue
 		}
-		if err := importMkdirAll(dst); err != nil {
+		if err := im.importMkdirAll(dst); err != nil {
 			return fmt.Errorf("create %s: %w", dst, err)
 		}
-		if err := writeHookSpecFile(dst, name, meta); err != nil {
+		if err := im.writeHookSpecFile(dst, name, meta); err != nil {
 			return err
 		}
 	}

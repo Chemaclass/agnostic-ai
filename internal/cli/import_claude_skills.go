@@ -76,10 +76,6 @@ func preserveClaudeReadonly(existing, imported *yaml.Node) {
 // codex agent is absent there, the captured spec gains `target: claude`
 // frontmatter so the next sync does not cross-emit a claude-only agent
 // into `.codex/`.
-func importClaudeAgents(root, dstDir string, layout claudeLayout) (int, error) {
-	return importer{}.importClaudeAgents(root, dstDir, layout)
-}
-
 func (im importer) importClaudeAgents(root, dstDir string, layout claudeLayout) (int, error) {
 	src := filepath.Join(root, layout.agents)
 	if !im.dirExists(src) || im.skippedByImportAll(root, src, true) {

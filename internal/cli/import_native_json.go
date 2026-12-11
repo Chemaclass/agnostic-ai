@@ -9,10 +9,6 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 )
 
-func readNativeJSON[T any](path string, jsonc bool) (T, bool, error) {
-	return readNativeJSONWithImporter[T](importer{}, path, jsonc)
-}
-
 func readNativeJSONWithImporter[T any](im importer, path string, jsonc bool) (T, bool, error) {
 	return readNativeJSONWithLabel[T](im, path, path, jsonc)
 }
@@ -27,10 +23,6 @@ func readNativeJSONWithLabel[T any](im importer, path, label string, jsonc bool)
 		return doc, true, fmt.Errorf("parse %s: %w", label, err)
 	}
 	return doc, true, nil
-}
-
-func readNativeJSONBytes(path string, jsonc bool) ([]byte, bool, error) {
-	return importer{}.readNativeJSONBytes(path, jsonc)
 }
 
 func (im importer) readNativeJSONBytes(path string, jsonc bool) ([]byte, bool, error) {

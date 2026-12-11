@@ -24,7 +24,7 @@ type importAppliedPacks struct {
 	modes   map[string]fs.FileMode
 }
 
-func openImportAppliedPacks(project string, modes map[string]fs.FileMode) (*importAppliedPacks, error) {
+func openImportAppliedPacks(project string, modes map[string]fs.FileMode, out runOutput) (*importAppliedPacks, error) {
 	base, err := filepath.Abs(project)
 	if err != nil {
 		return nil, fmt.Errorf("resolve %s: %w", project, err)
@@ -48,6 +48,7 @@ func openImportAppliedPacks(project string, modes map[string]fs.FileMode) (*impo
 		return nil, err
 	}
 	return &importAppliedPacks{
+		out:     out,
 		project: base,
 		plan:    packApplyPlan{root: root, files: map[string]*filetxn.Change{}},
 		records: records,
@@ -57,7 +58,7 @@ func openImportAppliedPacks(project string, modes map[string]fs.FileMode) (*impo
 	}, nil
 }
 
-func (p *importAppliedPacks) close() {
+func (p *importAppliedPacks) Close() {
 	if p != nil {
 		_ = p.plan.root.Close()
 	}
@@ -85,15 +86,10 @@ func (p *importAppliedPacks) note(name string) {
 	if strings.HasPrefix(name, "-") {
 		arg = "-- " + strings.Replace(arg, "./", "", 1)
 	}
-	p.out.OrDefault(defaultOutput).Keptf("note: import skipped entries still owned by applied pack %q. Run `agnostic-ai packs apply --remove %s`, then `agnostic-ai packs add <source>` and `agnostic-ai sync`.\n", name, arg)
+	p.out.Keptf("note: import skipped entries still owned by applied pack %q. Run `agnostic-ai packs apply --remove %s`, then `agnostic-ai packs add <source>` and `agnostic-ai sync`.\n", name, arg)
 }
 
-func (im importer) skipAppliedPackMCPs(path, container string, data []byte) (map[string]bool, error) {
-	view := im.guardScope().view
-	if view == nil || view.appliedPacks == nil {
-		return nil, nil
-	}
-	p := view.appliedPacks
+func (p *importAppliedPacks) SkipMCPs(path, container string, data []byte) (map[string]bool, error) {
 	rel := p.relativePath(path)
 	if rel == "" {
 		return nil, nil
@@ -124,12 +120,7 @@ func (im importer) skipAppliedPackMCPs(path, container string, data []byte) (map
 	return skipped, nil
 }
 
-func (im importer) skipAppliedPackSkill(path string) (bool, error) {
-	view := im.guardScope().view
-	if view == nil || view.appliedPacks == nil {
-		return false, nil
-	}
-	p := view.appliedPacks
+func (p *importAppliedPacks) SkipSkill(path string) (bool, error) {
 	rel := p.relativePath(path)
 	if rel == "" {
 		return false, nil

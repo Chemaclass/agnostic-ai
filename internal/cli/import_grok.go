@@ -167,10 +167,6 @@ func parseGrokConfig(path string, data []byte) (map[string]any, error) {
 	}
 	return doc, nil
 }
-func readGrokConfig(path string) (map[string]any, error) {
-	return importer{}.readGrokConfig(path)
-}
-
 func (im importer) readGrokConfig(path string) (map[string]any, error) {
 	doc, err := im.readGrokConfigDocument(path)
 	if err != nil {
@@ -214,10 +210,6 @@ func droppedGrokMCPDescriptionNotes(servers map[string]any) []string {
 		}
 	}
 	return notes
-}
-
-func importGrokHookFile(path, dst string, scriptDirs ...string) error {
-	return importer{}.importGrokHookFile(path, dst, scriptDirs...)
 }
 
 func (im importer) importGrokHookFile(path, dst string, scriptDirs ...string) error {

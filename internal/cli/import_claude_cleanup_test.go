@@ -225,7 +225,7 @@ func TestClaudeFilesNotImported_CapsTheList(t *testing.T) {
 		paths = append(paths, filepath.Join(".claude", "templates", string(rune('a'+i))+".md"))
 	}
 	out := captureSummary(t)
-	(importer{}).reportClaudeFilesNotImported(paths)
+	newCLIImporter(defaultOutput()).reportClaudeFilesNotImported(paths)
 	if !strings.Contains(out.String(), "      .claude/templates/j.md\n      and 3 more\n") {
 		t.Errorf("list should stop at 10 and count the rest:\n%s", out)
 	}

@@ -107,10 +107,6 @@ func (im importer) findScopedSkillDirsAll(root string, nativeDirs []string) ([]s
 	return all, nil
 }
 
-func importScopedSkillFolders(root, nativeDir, dstDir string) (int, error) {
-	return importer{}.importScopedSkillFolders(root, nativeDir, dstDir)
-}
-
 func (im importer) importScopedSkillFolders(root, nativeDir, dstDir string) (int, error) {
 	return im.importScopedSkillFoldersFrom(root, []string{nativeDir}, dstDir)
 }
@@ -122,10 +118,6 @@ func (im importer) importScopedSkillFolders(root, nativeDir, dstDir string) (int
 // target lists its own emit path first so an emit then import reads back
 // the tree the adapter wrote. Precedence is tracked per scope, since the
 // same name at two different scopes is two different skills.
-func importScopedSkillFoldersFrom(root string, nativeDirs []string, dstDir string) (int, error) {
-	return importer{}.importScopedSkillFoldersFrom(root, nativeDirs, dstDir)
-}
-
 func (im importer) importScopedSkillFoldersFrom(root string, nativeDirs []string, dstDir string) (int, error) {
 	return im.importScopedSkillFoldersWith(root, nativeDirs, dstDir, nil)
 }
@@ -342,10 +334,6 @@ func (im importer) importSkillFoldersWith(root, srcDir, dstDir string, opts skil
 		count++
 	}
 	return count, nil
-}
-
-func flatSkillPaths(dir, scope string) map[string]string {
-	return importer{}.flatSkillPaths(dir, scope)
 }
 
 func (im importer) flatSkillPaths(dir, scope string) map[string]string {

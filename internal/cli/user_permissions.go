@@ -299,7 +299,8 @@ func stageUserPermissions(home, stage string, targets []string, have []spec.Entr
 			lists[list] = permrule.AppendUnique(lists[list], rule)
 		}
 	}
-	_, err = writePermissionsSpec(filepath.Join(stage, "settings"), claudePermissionsSpec, lists)
+	var im importer
+	_, err = im.writePermissionsSpec(filepath.Join(stage, "settings"), claudePermissionsSpec, lists)
 	return err
 }
 

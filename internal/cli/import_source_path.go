@@ -18,10 +18,6 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
-func importSourcePath(root, source string) string {
-	return importer{}.importSourcePath(root, source)
-}
-
 func (im importer) importSourcePath(root, source string) string {
 	return im.importPreviewSourcePath(config.ResolveSourcePath(root, source))
 }
@@ -42,10 +38,6 @@ func (im importer) importPreviewSourcePath(path string) string {
 		}
 	}
 	return path
-}
-
-func importProjectSourcePath(root, path string) (string, string, bool) {
-	return importer{}.importProjectSourcePath(root, path)
 }
 
 func (im importer) importProjectSourcePath(root, path string) (string, string, bool) {

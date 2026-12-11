@@ -205,6 +205,24 @@ func TestSync_ExactRequiresSkipsSourceBuilds(t *testing.T) {
 	}
 }
 
+func TestImportAll_WarnsAboutRequiresOncePerCommand(t *testing.T) {
+	requiresProject(t, ">=0.70.0")
+	writeFile(t, ".claude/rules/safe.md", "Keep Claude tests focused.\n")
+	writeFile(t, ".codex/config.toml", "model = \"fixture-model\"\n")
+
+	const version = "0.69.1-0.20260927082917-5d5f7ecd4f49"
+	const warning = "requires >=0.70.0, but " + version + " is not a release build; not checked"
+	for range 2 {
+		out, errOut, err := runAsVersion(t, "v"+version, "import", "all", "--dry-run", "--overwrite")
+		if err != nil {
+			t.Fatalf("import all: %v", err)
+		}
+		if strings.Contains(out, warning) || strings.Count(errOut, warning) != 1 {
+			t.Errorf("want one warning on stderr, got stdout %q and stderr %q", out, errOut)
+		}
+	}
+}
+
 func TestRevert_StopsWhenInstalledVersionIsBelowRequires(t *testing.T) {
 	requiresProject(t, ">=0.70.0")
 	silence(t)

@@ -21,10 +21,6 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
-func importFromKimi(root string, src config.Sources, cfg *config.Config) error {
-	return importer{}.importFromKimi(root, src, cfg)
-}
-
 func (im importer) importFromKimi(root string, src config.Sources, cfg *config.Config) error {
 	o := cfg.Outputs["kimi"]
 	agents, skills, mcp, main := ".kimi-code/agents", ".kimi-code/skills", ".kimi-code/mcp.json", adapters.EntryPointPath(cfg, "kimi")
@@ -224,10 +220,6 @@ func (im importer) importKimiFlatSkills(root, skills, dst string, fields specFie
 	}
 	return nil
 }
-func writeKimiRule(dst, name, body, scope string) error {
-	return importer{}.writeKimiRule(dst, name, body, scope)
-}
-
 func (im importer) writeKimiRule(dst, name, body, scope string) error {
 	return im.writeKimiRuleSection(dst, mergedH3Child{slug: name, body: body}, scope)
 }
@@ -252,10 +244,6 @@ func (im importer) writeKimiRuleSection(dst string, rule mergedH3Child, scope st
 	}
 	return nil
 }
-func normalizeKimiMarkdown(kind string, data []byte, fallback string) ([]byte, error) {
-	return importer{}.normalizeKimiMarkdown(kind, data, fallback)
-}
-
 func (im importer) normalizeKimiMarkdown(kind string, data []byte, fallback string) ([]byte, error) {
 	clean := strings.ReplaceAll(header.Strip(string(data)), "\r\n", "\n")
 	rest, end, m := textedit.ClaudeFrontmatter(clean)
@@ -427,10 +415,6 @@ func guardKimiCredentials(path string, doc map[string]any) error {
 	}
 	return nil
 }
-func importKimiHooks(path string, records []map[string]any, dst string) error {
-	return importer{}.importKimiHooks(path, records, dst)
-}
-
 func (im importer) importKimiHooks(path string, records []map[string]any, dst string) error {
 	if len(records) == 0 {
 		return nil

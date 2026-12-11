@@ -7,11 +7,11 @@ import (
 )
 
 func liveAppliedPackNames(project string, modes map[string]fs.FileMode) ([]string, error) {
-	applied, err := openImportAppliedPacks(project, modes)
+	applied, err := openImportAppliedPacks(project, modes, defaultOutput())
 	if err != nil || applied == nil {
 		return nil, err
 	}
-	defer applied.close()
+	defer applied.Close()
 	var names []string
 	for _, name := range applied.names {
 		owned, err := applied.ownsNativeEntries(applied.records[name].state)

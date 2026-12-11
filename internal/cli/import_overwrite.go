@@ -515,7 +515,7 @@ func importOverwriteRemedy(args []string) string {
 // passes for a whole one; a run of several sources keeps what the ones
 // that worked wrote. A finished run records the sums of the spec
 // files it wrote.
-func runGuardedImport(overwrite bool, remedy func(sources []string) string, run func(importPreviewAccess) error, requirements requirementOptions, access importPreviewAccess, output importRunOutput) error {
+func runGuardedImport(overwrite bool, remedy func(sources []string) string, run func(importPreviewAccess) error, access importPreviewAccess, output importRunOutput) error {
 	im := access.importer()
 	files := im.files
 	rec := &importRecorder{}
@@ -538,8 +538,8 @@ func runGuardedImport(overwrite bool, remedy func(sources []string) string, run 
 			}()
 		}
 		access.run = &importRun{
-			recorder: rec, transaction: txn, summaries: held.summaries,
-			out: held.output, requirements: requirements, nextSteps: access.nextSteps,
+			host: im.hostForImport(), recorder: rec, transaction: txn, summaries: held.summaries,
+			out: held.output, nextSteps: access.nextSteps,
 			stdout: held.stdout, stderr: held.stderr,
 		}
 		stopOnSignal := txn.rollbackOnSignal(held.release, stderr)

@@ -28,10 +28,6 @@ const agnosticScriptsDir = ".agnostic-ai/scripts"
 // origin's body when the target has no variant of its own. Unified
 // scripts can be promoted to `.agnostic-ai/scripts/<basename>` by hand
 // later; this helper never collapses tools to keep import lossless.
-func captureHookScripts(root, tool string) error {
-	return importer{}.captureHookScripts(root, tool)
-}
-
 func (im importer) captureHookScripts(root, tool string) error {
 	srcDir := filepath.Join(root, "."+tool, "hooks")
 	dstDir := filepath.Join(root, agnosticScriptsDir, tool)

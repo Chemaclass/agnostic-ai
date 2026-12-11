@@ -54,10 +54,6 @@ func helperOverlayPath(root, tool, basename string) string {
 // to avoid double-capturing `.claude/CLAUDE.md` as a claude-private
 // overlay when it was promoted to the shared `AGNOSTIC_AI.md` body
 // (project keeps its instructions nested, with no root CLAUDE.md).
-func captureHelperFiles(root, tool string, exclude ...string) ([]string, error) {
-	return importer{}.captureHelperFiles(root, tool, exclude...)
-}
-
 func (im importer) captureHelperFiles(root, tool string, exclude ...string) ([]string, error) {
 	skip := make(map[string]bool, len(exclude))
 	for _, name := range exclude {

@@ -308,7 +308,7 @@ func TestImportMCP_URLCredentialOutsideOneURLLeavesServerOut(t *testing.T) {
 					fields[name] = "args[0]"
 				}
 			}
-			if _, err := (importer{}).writeMCPYAMLs(target, servers, dir); err != nil {
+			if _, err := newCLIImporter(defaultOutput()).writeMCPYAMLs(target, servers, dir); err != nil {
 				t.Fatal(err)
 			}
 			out := log.String()
@@ -369,7 +369,7 @@ func TestImportMCP_URLCredentialInStringArgsFromNativeImport(t *testing.T) {
 func TestImportMCP_URLQuotedQueryCredentialLeavesServerOut(t *testing.T) {
 	dir := t.TempDir()
 	log := captureLog(t)
-	if _, err := (importer{}).writeMCPYAMLs("claude", map[string]any{
+	if _, err := newCLIImporter(defaultOutput()).writeMCPYAMLs("claude", map[string]any{
 		"single": map[string]any{"command": "sh", "args": []any{"-c", "exec npx mcp-remote https://x.example/mcp?token='T0KEN'"}},
 		"double": map[string]any{"command": "sh", "args": []any{"-c", `exec npx mcp-remote "https://x.example/mcp?a=1&token="T0KEN`}},
 		"ref":    map[string]any{"command": "sh", "args": []any{"-c", `exec npx mcp-remote https://x.example/mcp?token='${TOKEN}'&key="${KEY}"`}},
@@ -397,7 +397,7 @@ func TestImportMCP_URLPasswordAfterEmailUsernameLeavesServerOut(t *testing.T) {
 	dir := t.TempDir()
 	log := captureLog(t)
 	fields := map[string]string{"email": "args[1]", "ref": "args[1]", "single": "url", "authdef": "args[0]", "space": "args[1]"}
-	if _, err := (importer{}).writeMCPYAMLs("claude", map[string]any{
+	if _, err := newCLIImporter(defaultOutput()).writeMCPYAMLs("claude", map[string]any{
 		"authdef": map[string]any{"command": "pg-mcp", "args": []any{"postgresql://${DB_AUTH:-admin:PASSW0RD}@db:5432/app"}},
 		"space":   map[string]any{"command": "sh", "args": []any{"-c", "exec pg-mcp postgresql://admin:PASS W0RD@db:5432/app"}},
 		"email":   map[string]any{"command": "sh", "args": []any{"-c", "exec pg-mcp postgresql://service@example.com:PASSW0RD@db/app"}},

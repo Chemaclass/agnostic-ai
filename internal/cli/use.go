@@ -99,7 +99,7 @@ func newUseCmd() *cobra.Command {
 			if cfg, err := config.Load("."); err == nil {
 				before = cfg.Targets
 			}
-			added, imported, err := useTools(cmd, tools, importPreviewAccess{})
+			added, imported, err := useTools(cmd, tools, newImportPreviewAccess(&cliImportHost{requirements: requirementsFor(cmd)}, defaultOutput()))
 			if err != nil {
 				// A start refused before it wrote the project takes back
 				// what the lock wrote, as its dry run writes nothing.
@@ -260,7 +260,7 @@ func useTools(cmd *cobra.Command, tools []string, access importPreviewAccess) (a
 			sources = append(sources, t)
 		}
 	}
-	failed, err := importToolConfig(cfg, sources, access, requirementsFor(cmd), outputFor(cmd))
+	failed, err := importToolConfig(cfg, sources, access, outputFor(cmd))
 	failedNew := intersect(failed, importing)
 	if err != nil {
 		err = leaveOut(cfg, failedNew, err, access.planned)
@@ -279,13 +279,6 @@ func useTools(cmd *cobra.Command, tools []string, access importPreviewAccess) (a
 		return nil, nil, err
 	}
 	return added, sources, nil
-}
-
-// uncapturedInstructions reports whether target's instructions file holds
-// hand-written text AGNOSTIC_AI.md does not have, which sync stops on. An
-// unmanaged file stays its tool's own, so it is never imported.
-func uncapturedInstructions(cfg *config.Config, target string) bool {
-	return importer{}.uncapturedInstructions(cfg, target)
 }
 
 // refuseUnmanagedImport stops `use` from adding a tool whose own config
@@ -471,7 +464,7 @@ func startProject(cmd *cobra.Command, tools []string, access importPreviewAccess
 			sources = append(sources, t)
 		}
 	}
-	failed, err := importToolConfig(cfg, sources, access, requirementsFor(cmd), outputFor(cmd))
+	failed, err := importToolConfig(cfg, sources, access, outputFor(cmd))
 	if err != nil {
 		err = leaveOut(cfg, failed, err, access.planned)
 	}
@@ -530,18 +523,10 @@ func intersect(a, b []string) []string {
 	return out
 }
 
-// hasOwnConfig reports whether the project already holds config for
-// target that sync would otherwise write over: a marker init detects, or
-// its instructions file written by hand. A tool whose instructions file
-// is in sync.unmanaged has none.
-func hasOwnConfig(cfg *config.Config, target string) bool {
-	return importer{}.hasOwnConfig(cfg, target)
-}
-
 // importToolConfig imports each tool that has an importer, one at a
 // time, and returns the ones that failed. A tool without one, such as
 // jules, reads the root AGENTS.md, which is folded in for every run.
-func importToolConfig(cfg *config.Config, tools []string, access importPreviewAccess, requirements requirementOptions, outputs ...runOutput) (failed []string, err error) {
+func importToolConfig(cfg *config.Config, tools []string, access importPreviewAccess, outputs ...runOutput) (failed []string, err error) {
 	im := access.importer()
 	var sources []string
 	for _, t := range tools {
@@ -596,7 +581,7 @@ func importToolConfig(cfg *config.Config, tools []string, access importPreviewAc
 			})
 		})
 	}
-	err = runGuardedImport(false, importOverwriteRemedy, run, requirements, access, selectOutput(outputs))
+	err = runGuardedImport(false, importOverwriteRemedy, run, access, selectOutput(outputs))
 	if errs.CodeOf(err) == errs.CodeImportWouldReplace {
 		return sources, err
 	}

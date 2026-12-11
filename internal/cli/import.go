@@ -115,7 +115,8 @@ func newImportCmd() *cobra.Command {
 				return importConfigError(err)
 			}
 			if slices.Contains(args, "vibe") || slices.Contains(args, "all") {
-				if err := validateVibeImport(".", cfg); err != nil {
+				var im importer
+				if err := im.validateVibeImport(".", cfg); err != nil {
 					return err
 				}
 			}
@@ -151,14 +152,16 @@ func newImportCmd() *cobra.Command {
 // set (see runGuardedImport).
 func runImportArgs(args []string, overwrite bool, requirements requirementOptions, outputs ...runOutput) error {
 	run := func(access importPreviewAccess) error { return importArgsWithAccess(args, access) }
-	access := importPreviewAccess{nextSteps: &importNextSteps{reportsNoChange: true}}
-	return runGuardedImport(overwrite, func([]string) string { return importOverwriteRemedy(args) }, run, requirements, access, selectOutput(outputs))
+	out := selectOutput(outputs)
+	access := newImportPreviewAccess(&cliImportHost{requirements: requirements}, out)
+	access.nextSteps = &importNextSteps{reportsNoChange: true}
+	return runGuardedImport(overwrite, func([]string) string { return importOverwriteRemedy(args) }, run, access, out)
 }
 
 // importArgs loads the project config from the working directory and
 // imports every named source in order.
 func importArgs(args []string) error {
-	return importArgsWithAccess(args, importPreviewAccess{})
+	return importArgsWithAccess(args, newImportPreviewAccess(&cliImportHost{}, defaultOutput()))
 }
 
 func importArgsWithAccess(args []string, access importPreviewAccess) error {
@@ -175,12 +178,6 @@ func importArgsWithAccess(args []string, access importPreviewAccess) error {
 			return runImportMany(im, ".", args, cfg)
 		})
 	})
-}
-
-// runImport imports source, then the rules source reads from a shared
-// entry point instead of its own rule files.
-func runImport(root, source string, cfg *config.Config) error {
-	return runImportWithImporter(importer{}, root, source, cfg)
 }
 
 func runImportWithImporter(im importer, root, source string, cfg *config.Config) error {
@@ -389,12 +386,6 @@ func importEach(im importer, root string, sources []string, cfg *config.Config) 
 		return imported, err
 	}
 	return imported, nil
-}
-
-// importAll detects every AI CLI present in root and imports from each,
-// then folds a hand-written root AGENTS.md into AGNOSTIC_AI.md.
-func importAll(root string, cfg *config.Config) error {
-	return importAllWithImporter(importer{}, root, cfg)
 }
 
 func importAllWithImporter(im importer, root string, cfg *config.Config) error {

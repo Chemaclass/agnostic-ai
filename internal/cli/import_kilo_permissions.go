@@ -37,10 +37,6 @@ var kiloToolToPortable = map[string]string{
 // under the `permission` key in `kilo.jsonc`"
 // (kilo.ai/docs/getting-started/settings/auto-approving-actions), so a
 // team that wrote one before adopting agnostic-ai keeps it (#890).
-func importKiloPermissions(root, dstDir string) (int, error) {
-	return importer{}.importKiloPermissions(root, dstDir)
-}
-
 func (im importer) importKiloPermissions(root, dstDir string) (int, error) {
 	return im.importPermissionMap(filepath.Join(root, "kilo.jsonc"), kiloToolToPortable, portableKiloRule, "permissions-kilo", dstDir)
 }

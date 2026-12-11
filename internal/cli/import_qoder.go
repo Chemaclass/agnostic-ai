@@ -31,10 +31,6 @@ const (
 	qoderSettingsFile = ".qoder/settings.json"
 )
 
-func importFromQoder(root string, cfg *config.Config) error {
-	return importer{}.importFromQoder(root, cfg)
-}
-
 func (im importer) importFromQoder(root string, cfg *config.Config) error {
 	src := cfg.Sources
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.Settings, src.MCPs); err != nil {
@@ -165,10 +161,6 @@ func splitAndTrimQoderTools(value string) []string {
 		}
 	}
 	return out
-}
-
-func importQoderMCP(root, dstDir string) (int, error) {
-	return importer{}.importQoderMCP(root, dstDir)
 }
 
 func (im importer) importQoderMCP(root, dstDir string) (int, error) {

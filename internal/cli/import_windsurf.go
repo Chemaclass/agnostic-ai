@@ -222,10 +222,6 @@ func skillMarkdownOf(meta map[string]any, body string) ([]byte, error) {
 //   - a hand-authored `.devinignore` reconstructs an ignore spec (#754),
 //     falling back to `.windsurfignore`, the second file sync writes
 //     from the same spec, when `.devinignore` is absent (#863).
-func importFromWindsurf(root string, src config.Sources, cfg *config.Config) error {
-	return importer{}.importFromWindsurf(root, src, cfg)
-}
-
 func (im importer) importFromWindsurf(root string, src config.Sources, cfg *config.Config) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.MCPs, src.Settings); err != nil {
 		return err
@@ -374,10 +370,6 @@ func (im importer) noteWindsurfLegacyRules(root string, scopes []string, cfg *co
 // entry with no explicit `transport` (Devin's own default) still
 // infers `type: http` via writeMCPYAMLs, the same way every other
 // JSON-map importer does. No-op when the file is absent.
-func importWindsurfMCP(root, dstDir string) (int, error) {
-	return importer{}.importWindsurfMCP(root, dstDir)
-}
-
 func (im importer) importWindsurfMCP(root, dstDir string) (int, error) {
 	servers, err := im.readJSONMapAt(filepath.Join(root, windsurfMCPFile), windsurfMCPKey)
 	if err != nil || len(servers) == 0 {

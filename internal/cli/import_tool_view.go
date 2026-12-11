@@ -27,7 +27,7 @@ type importViewGuard struct {
 	access       projectfs.Access
 	source       string
 	files        map[string]*importViewFile
-	appliedPacks *importAppliedPacks
+	appliedPacks importAppliedPacksView
 	// nextSteps prints the post-import guidance once the guard has
 	// settled, so it reports the specs as the run leaves them.
 	nextSteps func(importer)
@@ -93,13 +93,12 @@ func (g *importViewGuard) note(path string) {
 // wrote. When one was edited, the edit stays, and keys the tool never
 // shows and comments go back into it (see carryBack).
 func (im importer) withImportViewGuard(root string, access importPreviewAccess, fn func(importer) error) error {
-	appliedPacks, err := openImportAppliedPacks(root, access.packModes)
+	appliedPacks, err := im.hostForImport().AppliedPacks(root, access.packModes, im.output())
 	if err != nil {
 		return err
 	}
-	defer appliedPacks.close()
 	if appliedPacks != nil {
-		appliedPacks.out = im.output()
+		defer appliedPacks.Close()
 	}
 	guard := &importViewGuard{access: im.files, files: map[string]*importViewFile{}, appliedPacks: appliedPacks}
 	if rec := im.recorder(); rec != nil {
@@ -142,10 +141,20 @@ func (g *importViewGuard) settle(im importer, root string, access importPreviewA
 	// tool file is tracked or ignored. They get the project's answers, so
 	// the preview keeps the specs the real run keeps.
 	files := access.forRender()
-	after = keepLocalOutOfCommittedWithAccess(cfg, after, files)
+	host := im.hostForImport()
+	after = host.KeepLocalOutOfCommitted(cfg, after, files)
 	state := ledger.ReadStateFileWithAccess(root, im.files)
-	defer holdPriorState(root, state)()
-	v := &importToolView{cfg: cfg, files: files, mcpRoot: im.importProjectFilesRoot(root), after: after, sums: state.OutputSums, specSums: state.SpecFileSums, entries: entryIndex(after)}
+	defer host.HoldPriorState(root, state)()
+	v := &importToolView{
+		host:     host,
+		cfg:      cfg,
+		files:    files,
+		mcpRoot:  im.importProjectFilesRoot(root),
+		after:    after,
+		sums:     state.OutputSums,
+		specSums: state.SpecFileSums,
+		entries:  entryIndex(after),
+	}
 	type candidate struct {
 		path  string
 		tools []adapters.Adapter
@@ -606,17 +615,21 @@ func (im importer) loadImportProject(root string) (*config.Config, spec.Bundle, 
 	files := im.files
 	out := im.output()
 	_, stderr := im.streams()
-	if files.Git == nil && im.builtins == nil {
-		return loadProjectWarningWithAccess(root, loadSpecLayers, out.Err, im.requirements(), out, projectfs.Access{}, nil, stderr)
-	}
-	return loadProjectWarningWithAccess(root, func(layers []spec.Layer) (spec.Bundle, error) {
+	load := func(layers []spec.Layer) (spec.Bundle, error) {
 		for i, layer := range layers {
 			if layer.Name == spec.ProjectLayerName {
 				layers[i].Sources = im.importMappedSources(root, layer.Sources)
 			}
 		}
 		return spec.LoadLayeredWithAccess(layers, files)
-	}, out.Err, im.requirements(), out, files, im.builtins, stderr)
+	}
+	return im.hostForImport().LoadProject(root, importProjectLoad{
+		files:          files,
+		load:           load,
+		out:            out,
+		warnings:       stderr,
+		previewSources: true,
+	})
 }
 
 // importViewSpecDirs lists the spec directories the running import
@@ -644,6 +657,7 @@ func importViewSpecDirs(root string, files projectfs.Access) []string {
 // importToolView answers, from the ledger the last sync wrote, whether a
 // tool's files still hold what sync put there.
 type importToolView struct {
+	host     importHost
 	files    projectfs.Access
 	cfg      *config.Config
 	mcpRoot  string
@@ -873,9 +887,7 @@ func (v *importToolView) render(a adapters.Adapter, b spec.Bundle) (map[string]s
 	if issues := b.ResolveMCPCommandCandidates(v.mcpRoot); len(issues) > 0 {
 		return nil, fmt.Errorf("%s: %s", issues[0].Path, issues[0].Message)
 	}
-	sess := newProjectPredictingSession()
-	sess.SetProjectFileAccess(v.files)
-	captured, err := captureAdapterFiles(sess, a, b.WithSharedOnlyKindsFrom(v.after), v.cfg)
+	captured, err := v.host.ToolFiles(v.files, a, b.WithSharedOnlyKindsFrom(v.after), v.cfg)
 	if err != nil {
 		return nil, err
 	}

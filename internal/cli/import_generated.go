@@ -24,7 +24,8 @@ func (im importer) syncedSharedBody(root, path, data string) (synced, fenced boo
 	if !header.Has(data) || strings.Contains(data, adapters.RulesStartMarker) {
 		return false, false
 	}
-	sess := newProjectSessionWithAccess(files, adapters.DiscardNotes)
+	sess := adapters.NewSession(adapters.DiscardNotes)
+	sess.SetProjectFileAccess(files)
 	raw, err := sess.ReadInstructionsFile(root, agnosticMainFile)
 	if err != nil {
 		return false, false
