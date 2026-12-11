@@ -169,8 +169,8 @@ func RewriteUserHookRoot(command, target string, metadata ...map[string]any) str
 	return emit.RewriteUserHookRoot(command, target, metadata...)
 }
 
-func ReportHookProjectRoot(target string, hooks []spec.Entry, mode string, userLevel bool, collectors ...*Notes) error {
-	return emit.FirstNotes(collectors).ReportHookProjectRoot(target, hooks, mode, userLevel)
+func ReportHookProjectRoot(target string, hooks []spec.Entry, mode string, userLevel bool, notes *Notes) error {
+	return notes.ReportHookProjectRoot(target, hooks, mode, userLevel)
 }
 
 // KnownOverlay is one path under `.agnostic-ai/overlays/` a target reads.

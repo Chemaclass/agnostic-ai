@@ -245,8 +245,7 @@ func prepareEmit(sess *Session, a Adapter, b spec.Bundle, cfg *config.Config) (s
 
 // NotePortableHookGaps notes the portable hooks that reach target but
 // have no exact native form there, one note per reason.
-func NotePortableHookGaps(target string, hooks []spec.Entry, collectors ...*Notes) {
-	notes := emit.FirstNotes(collectors)
+func NotePortableHookGaps(target string, hooks []spec.Entry, notes *Notes) {
 	counts := map[string]int{}
 	var reasons []string
 	for _, h := range hooks {
