@@ -27,7 +27,7 @@ func TestImportPreview_WordsAnUnreadablePathAsTheImport(t *testing.T) {
 		{name: "tool folder that neither lists nor opens", locked: ".claude", mode: 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, previewErr := previewAndImport(t, func(t *testing.T, root, _ string) {
+			_, previewErr := previewAndFailedImport(t, func(t *testing.T, root, _ string) {
 				t.Helper()
 				buildUnreadableWording(t, root, tc.locked, tc.mode)
 			}, "claude")

@@ -85,7 +85,7 @@ func TestImport_RefusesToWriteIntoTheGitFolderThroughALinkedSpecFolder(t *testin
 func TestImportPreview_EndsAsTheImportOnASpecFolderLinkedIntoGit(t *testing.T) {
 	for _, tc := range gitFolderLinks {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := previewAndImport(t, func(t *testing.T, root, _ string) {
+			_, err := previewAndFailedImport(t, func(t *testing.T, root, _ string) {
 				t.Helper()
 				buildGitFolderLink(t, root, tc.link, tc.target, tc.native, tc.sources, tc.clone)
 			}, tc.tool)
