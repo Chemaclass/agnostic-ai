@@ -27,7 +27,7 @@ run:
 #   noctx 405 (357), contextcheck 17: needs a cancellation design first.
 #   prealloc 155, mirror 25: performance changes need a benchmark first.
 
-# funlen: 7 production functions over 200 lines before extraction.
+# funlen: 0 production functions over the 150-line limit.
 
 linters:
   default: none
@@ -75,7 +75,7 @@ linters:
             - pkg: 'gopkg.in/yaml.v3$'
               desc: Use go.yaml.in/yaml/v3 instead.
     funlen:
-      lines: 210
+      lines: 150
       statements: -1
       ignore-comments: false
     modernize:

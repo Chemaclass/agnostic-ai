@@ -276,6 +276,22 @@ func init() {
 	os.Exit(0)
 }
 
+func installLiveClipboard(in *inbox) {
+	var clip struct {
+		sync.Mutex
+		text string
+	}
+	in.readClipboard = func() string { clip.Lock(); defer clip.Unlock(); return clip.text }
+	in.readClipboardHTML = func() string { return "" }
+	in.writeClipboard = func(_ context.Context, text string) bool {
+		clip.Lock()
+		clip.text = text
+		clip.Unlock()
+		liveRecord("clipboard", text)
+		return true
+	}
+}
+
 func runLiveHarness() {
 	addr := os.Getenv("E2ELIVE_ADDR")
 	if addr == "" {
@@ -311,19 +327,7 @@ func runLiveHarness() {
 	})
 	s.tell = func(looks appearance) { events.emit(eventAppearance, looks) }
 	in := s.inbox
-	var clip struct {
-		sync.Mutex
-		text string
-	}
-	in.readClipboard = func() string { clip.Lock(); defer clip.Unlock(); return clip.text }
-	in.readClipboardHTML = func() string { return "" }
-	in.writeClipboard = func(_ context.Context, text string) bool {
-		clip.Lock()
-		clip.text = text
-		clip.Unlock()
-		liveRecord("clipboard", text)
-		return true
-	}
+	installLiveClipboard(in)
 	stop := make(chan struct{})
 	var stopOnce sync.Once
 	s.end = func() { stopOnce.Do(func() { close(stop) }) }
