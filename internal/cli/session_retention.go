@@ -23,7 +23,7 @@ func sessionRetentionIssues(settings []spec.Entry) []validationIssue {
 	return issues
 }
 
-func userRetentionSetting(target string, f userSettingsFile, settings []spec.Entry, collectors ...*adapters.Notes) []userSetting {
+func userRetentionSetting(target string, f userSettingsFile, settings []spec.Entry, notes *adapters.Notes) []userSetting {
 	var out []userSetting
 	for _, entry := range settings {
 		value, present := entry.Meta[sessionRetentionField]
@@ -42,7 +42,7 @@ func userRetentionSetting(target string, f userSettingsFile, settings []spec.Ent
 			case "factory":
 				reason = "session retention is controlled by the organization"
 			}
-			adapters.NoteSettingsFieldNoOp(target, sessionRetentionField, 1, reason, collectors...)
+			adapters.NoteSettingsFieldNoOp(target, sessionRetentionField, 1, reason, notes)
 			continue
 		}
 		var native any = days

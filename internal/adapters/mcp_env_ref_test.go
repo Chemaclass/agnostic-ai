@@ -185,7 +185,7 @@ func TestMCPEnvRefs_RewritesTheTargetBlockWithoutMutatingTheSpec(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := rewriteMCPRefs(a, mcps)
+	got := rewriteMCPRefs(a, mcps, DiscardNotes)
 	block, _ := got[0].Meta["x-cursor"].(map[string]any)
 	env, _ := block["env"].(map[string]any)
 	if env["GITHUB_TOKEN"] != "${env:GITHUB_TOKEN}" {
@@ -268,7 +268,7 @@ func TestMCPEnvRefs_UseRegisteredAdapterFormsForImportAndSync(t *testing.T) {
 	if !reflect.DeepEqual(server, want) {
 		t.Errorf("imported server = %#v, want %#v", server, want)
 	}
-	out := rewriteMCPRefs(a, []spec.Entry{{Kind: spec.KindMCP, Name: "tool", Meta: want}})
+	out := rewriteMCPRefs(a, []spec.Entry{{Kind: spec.KindMCP, Name: "tool", Meta: want}}, DiscardNotes)
 	if len(out) != 1 || !reflect.DeepEqual(out[0].Meta, native()) {
 		t.Errorf("emitted servers = %#v, want original native server", out)
 	}

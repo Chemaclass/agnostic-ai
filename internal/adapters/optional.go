@@ -272,7 +272,7 @@ type UserHookArrayRenderer interface {
 
 // userHookPlatformRenderer extends UserHookArrayRenderer with platform-specific rendering. Without it, UserHookArrayRenderer supplies the records.
 type userHookPlatformRenderer interface {
-	UserHookRecordsForPlatform([]spec.Entry, string, string, ...*emit.Notes) ([]map[string]any, error)
+	UserHookRecordsForPlatform([]spec.Entry, string, string, *emit.Notes) ([]map[string]any, error)
 }
 
 // Settings and permissions.

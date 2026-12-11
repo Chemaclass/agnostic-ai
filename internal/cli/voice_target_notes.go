@@ -56,7 +56,7 @@ func voiceTargetNoOpReason(target string) string {
 	}
 }
 
-func noteQwenVoiceModel(values map[string]any, want []userSetting, collectors ...*adapters.Notes) {
+func noteQwenVoiceModel(values map[string]any, want []userSetting, notes *adapters.Notes) {
 	if !slices.ContainsFunc(want, func(setting userSetting) bool {
 		return setting.target == "qwen" && strings.HasPrefix(setting.field, "voice.")
 	}) {
@@ -64,6 +64,6 @@ func noteQwenVoiceModel(values map[string]any, want []userSetting, collectors ..
 	}
 	model, _ := values["voiceModel"].(string)
 	if model == "" {
-		adapters.NoteSettingsFieldNoOp("qwen", "voice", 1, "Qwen keeps dictation off until a voice model is chosen; run /model --voice or set x-qwen.voiceModel", collectors...)
+		adapters.NoteSettingsFieldNoOp("qwen", "voice", 1, "Qwen keeps dictation off until a voice model is chosen; run /model --voice or set x-qwen.voiceModel", notes)
 	}
 }

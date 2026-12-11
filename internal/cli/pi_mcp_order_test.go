@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -239,7 +240,7 @@ func TestPiExposure_OldRawStateKeepsActualOrderAndCannotDeleteUserReorder(t *tes
 	native := filepath.Join(dir, "mcp.json")
 	edited := `{"mcpServers":{"tools":` + piReversedServer + `}}`
 	writeFile(t, native, edited)
-	merge, err := mergeUserMCP(native, userTargets["pi"].mcp, []byte(edited), "pi", nil, state.MCP["pi"])
+	merge, err := mergeUserMCP(native, userTargets["pi"].mcp, []byte(edited), "pi", nil, state.MCP["pi"], adapters.DiscardNotes)
 	if err != nil {
 		t.Fatal(err)
 	}

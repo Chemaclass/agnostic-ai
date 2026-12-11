@@ -19,7 +19,7 @@ func kimiCredentialHookCommands(t *testing.T) map[string]string {
 	command := "curl --api-key fixtureKimiHook12345678 https://example.com"
 	commands := map[string]string{"plain": command}
 	for _, platform := range []string{"linux", "windows"} {
-		records, err := kimi.New().UserHookRecordsForPlatform([]spec.Entry{{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"event": "Stop", "command": command}}}, ".kimi-code/hooks", platform)
+		records, err := kimi.New().UserHookRecordsForPlatform([]spec.Entry{{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"event": "Stop", "command": command}}}, ".kimi-code/hooks", platform, adapters.DiscardNotes)
 		if err != nil {
 			t.Fatal(err)
 		}

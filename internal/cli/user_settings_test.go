@@ -283,7 +283,7 @@ func TestCustomUserSettings_LaterSpecWinsWhole(t *testing.T) {
 		{Path: "a.yaml", Meta: map[string]any{"x-claude": map[string]any{"env": map[string]any{"FOO": "1"}, "sandbox": false}}},
 		{Path: "b.yaml", Meta: map[string]any{"x-claude": map[string]any{"env": nil, "sandbox": map[string]any{"enabled": true}}}},
 	}
-	got := customUserSettings("claude", f, entries)
+	got := customUserSettings("claude", f, entries, adapters.DiscardNotes)
 	if len(got) != 1 || got[0].key != "sandbox.enabled" {
 		t.Errorf("got %+v, want only sandbox.enabled", got)
 	}
@@ -295,7 +295,7 @@ func TestCustomUserSettings_SkipsKeysWithDots(t *testing.T) {
 		"modelConfigs": map[string]any{"customAliases": map[string]any{"gemini-2.5-pro": map[string]any{"x": 1}}},
 		"ui":           map[string]any{"theme": "dark"},
 	}}}}
-	got := customUserSettings("gemini", f, entries)
+	got := customUserSettings("gemini", f, entries, adapters.DiscardNotes)
 	if len(got) != 1 || got[0].key != "ui.theme" {
 		t.Errorf("got %+v, want only ui.theme", got)
 	}

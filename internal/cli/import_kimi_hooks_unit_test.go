@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/kimi"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
@@ -14,7 +15,7 @@ import (
 func TestImportKimi_HookCredentialReferencesStayReferences(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	command := "curl --api-key ${API_KEY} https://example.com"
-	records, err := kimi.New().UserHookRecordsForPlatform([]spec.Entry{{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"event": "Stop", "command": command}}}, ".kimi-code/hooks", "windows")
+	records, err := kimi.New().UserHookRecordsForPlatform([]spec.Entry{{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"event": "Stop", "command": command}}}, ".kimi-code/hooks", "windows", adapters.DiscardNotes)
 	if err != nil {
 		t.Fatal(err)
 	}

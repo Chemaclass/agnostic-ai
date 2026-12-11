@@ -51,8 +51,8 @@ func personalNativeKeys(target string, f userSettingsFile, settings []spec.Entry
 // native key a personal field writes, what the key held before. A key
 // no longer written gets that value back when sync's own value is still
 // there.
-func mergeUserPersonal(path, format string, base []byte, want []userSetting, previous map[string]any, originals map[string]userSettingOriginal, parents jsonParents, personal []string, target string, warn io.Writer, collectors ...*adapters.Notes) (userSettingsMerge, map[string]userSettingOriginal, error) {
-	m, next, err := mergeUserPersonalInner(path, format, base, want, previous, originals, parents, personal, target, warn, collectors...)
+func mergeUserPersonal(path, format string, base []byte, want []userSetting, previous map[string]any, originals map[string]userSettingOriginal, parents jsonParents, personal []string, target string, warn io.Writer, notes *adapters.Notes) (userSettingsMerge, map[string]userSettingOriginal, error) {
+	m, next, err := mergeUserPersonalInner(path, format, base, want, previous, originals, parents, personal, target, warn, notes)
 	if err != nil || target != "qwen" {
 		return m, next, err
 	}
@@ -70,11 +70,11 @@ func mergeUserPersonal(path, format string, base []byte, want []userSetting, pre
 	if err != nil {
 		return m, next, err
 	}
-	noteQwenVoiceModel(values, want, collectors...)
+	noteQwenVoiceModel(values, want, notes)
 	return m, next, nil
 }
 
-func mergeUserPersonalInner(path, format string, base []byte, want []userSetting, previous map[string]any, originals map[string]userSettingOriginal, parents jsonParents, personal []string, target string, warn io.Writer, collectors ...*adapters.Notes) (userSettingsMerge, map[string]userSettingOriginal, error) {
+func mergeUserPersonalInner(path, format string, base []byte, want []userSetting, previous map[string]any, originals map[string]userSettingOriginal, parents jsonParents, personal []string, target string, warn io.Writer, notes *adapters.Notes) (userSettingsMerge, map[string]userSettingOriginal, error) {
 	if len(personal) == 0 && len(originals) == 0 {
 		m, err := mergeUserSettingsWithLists(path, format, base, want, previous, &parents, userTargets[target].settings.itemLists)
 		return m, nil, err
@@ -115,7 +115,7 @@ func mergeUserPersonalInner(path, format string, base []byte, want []userSetting
 		stayingPersonal := slices.DeleteFunc(slices.Clone(personal), func(key string) bool {
 			return slices.Contains(replacements, key)
 		})
-		first, remaining, err := mergeUserPersonalInner(path, format, data, staying, previous, originals, parents, stayingPersonal, target, warn, collectors...)
+		first, remaining, err := mergeUserPersonalInner(path, format, data, staying, previous, originals, parents, stayingPersonal, target, warn, notes)
 		if err != nil {
 			return first, nil, err
 		}
@@ -123,7 +123,7 @@ func mergeUserPersonalInner(path, format string, base []byte, want []userSetting
 		if released == nil {
 			released = data
 		}
-		second, next, err := mergeUserPersonalInner(path, format, released, want, first.owned, remaining, jsonParents{created: first.parents}, slices.Concat(personal, replacements), target, warn, collectors...)
+		second, next, err := mergeUserPersonalInner(path, format, released, want, first.owned, remaining, jsonParents{created: first.parents}, slices.Concat(personal, replacements), target, warn, notes)
 		if second.data == nil {
 			second.data = first.data
 		}
@@ -148,7 +148,7 @@ func mergeUserPersonalInner(path, format string, base []byte, want []userSetting
 				previous = maps.Clone(previous)
 				delete(previous, retention)
 				delete(originals, retention)
-				adapters.NoteSettingsFieldNoOp(target, sessionRetentionField, 1, "native cleanupPeriodDays is invalid and can pause cleanup; manual correction is required before applying portable retention", collectors...)
+				adapters.NoteSettingsFieldNoOp(target, sessionRetentionField, 1, "native cleanupPeriodDays is invalid and can pause cleanup; manual correction is required before applying portable retention", notes)
 			}
 		}
 	}
@@ -158,7 +158,7 @@ func mergeUserPersonalInner(path, format string, base []byte, want []userSetting
 			if have, present := settingsLookup(values, retention, format); present && jsonvalue.SameSetting(have, previous[retention]) && !slices.ContainsFunc(want, func(setting userSetting) bool { return setting.key == retention }) {
 				want = append(want, userSetting{target: target, key: retention, field: sessionRetentionField, value: have})
 			}
-			adapters.NoteSettingsFieldNoOp(target, sessionRetentionField, 1, "automatic session cleanup is disabled; its age limit stays unchanged", collectors...)
+			adapters.NoteSettingsFieldNoOp(target, sessionRetentionField, 1, "automatic session cleanup is disabled; its age limit stays unchanged", notes)
 		}
 	}
 	_, managedRetention := originals[retention]
