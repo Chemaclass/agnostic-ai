@@ -134,7 +134,7 @@ func TestSyncUser_OpenhandsSDKReleasesAnExistingOutsideHookFile(t *testing.T) {
 		t.Errorf("second sync reports drift: %v", err)
 	}
 	t.Setenv("OH_PERSISTENCE_DIR", filepath.Join(home, "next"))
-	if _, _, err := runUserAgentTest("--only", "openhands"); err == nil || !strings.Contains(err.Error(), "recorded under another home") {
+	if _, _, err := runUserAgentTest("--only", "openhands"); err == nil || !strings.Contains(err.Error(), "OH_PERSISTENCE_DIR") || !strings.Contains(err.Error(), path) {
 		t.Errorf("expected refusal to edit a previous outside root, got %v", err)
 	}
 	if got := readFile(t, path); !strings.Contains(got, "printf fixture") {
@@ -153,6 +153,57 @@ func TestSyncUser_OpenhandsSDKReleasesAnExistingOutsideHookFile(t *testing.T) {
 	t.Setenv("OH_PERSISTENCE_DIR", filepath.Join(home, "next"))
 	if _, _, err := runUserAgentTest("--only", "openhands"); err != nil {
 		t.Errorf("released user file still prevents switching roots: %v", err)
+	}
+}
+
+func TestSyncUser_ExcludedOpenhandsKeepsOutsideHooksWithoutItsEnvironment(t *testing.T) {
+	home, source := userAgentTestHome(t)
+	root := t.TempDir()
+	t.Setenv("OH_PERSISTENCE_DIR", root)
+	specPath := filepath.Join(source, "hooks", "review.yaml")
+	writeFile(t, specPath, strings.Replace(openhandsUserHookSpec, "printf fixture", ".agnostic-ai/scripts/review.sh", 1))
+	const script = "#!/bin/sh\necho checked\n"
+	scriptPath := filepath.Join(source, "scripts", "review.sh")
+	writeFile(t, scriptPath, script)
+	if err := os.Chmod(scriptPath, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := runUserAgentTest("--only", "openhands"); err != nil {
+		t.Fatal(err)
+	}
+	hooks := filepath.Join(root, "hooks.json")
+	copied := filepath.Join(root, "hooks", "review.sh")
+	before := readFile(t, hooks)
+
+	t.Setenv("OH_PERSISTENCE_DIR", "")
+	if err := os.Remove(specPath); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(source, "AGNOSTIC_AI.md"), "Use plain words.\n")
+	if _, _, err := runUserAgentTest("--only", "claude"); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, filepath.Join(home, ".claude", "CLAUDE.md")); !strings.Contains(got, "Use plain words.") {
+		t.Errorf("missing Claude instructions: %s", got)
+	}
+	if _, _, err := runUserAgentTest("--only", "claude", "--check"); err != nil {
+		t.Errorf("checking the selected tool failed: %v", err)
+	}
+	if _, _, err := runUserAgentTest("--only", "openhands"); err == nil || !strings.Contains(err.Error(), "OH_PERSISTENCE_DIR") || !strings.Contains(err.Error(), hooks) {
+		t.Errorf("expected the recorded OpenHands path and variable, got %v", err)
+	}
+	if readFile(t, hooks) != before || readFile(t, copied) != script {
+		t.Error("sync changed the unselected OpenHands hooks")
+	}
+
+	t.Setenv("OH_PERSISTENCE_DIR", root)
+	if _, _, err := runUserAgentTest("--only", "openhands"); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{hooks, copied} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("restoring the root did not release %s: %v", path, err)
+		}
 	}
 }
 

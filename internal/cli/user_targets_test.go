@@ -116,7 +116,7 @@ func TestForeignUserPath_RejectsRelativeRecordedPaths(t *testing.T) {
 		"hook":     {HookFiles: map[string][]string{"target": {path}}},
 		"settings": {SettingsPaths: map[string]string{"target": path}},
 	} {
-		if got := foreignUserPath(state, home); got != path {
+		if got := foreignUserPath(state, home, nil); got != path {
 			t.Errorf("%s foreign path = %q, want %q", name, got, path)
 		}
 	}

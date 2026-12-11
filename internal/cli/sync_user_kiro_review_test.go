@@ -172,7 +172,7 @@ func TestForeignUserPath_RejectsAReviewerPolicyFromAnotherHome(t *testing.T) {
 	otherHome := t.TempDir()
 	path := filepath.Join(otherHome, ".kiro", "settings", "permissions.yaml")
 	state := userState{ReviewPolicies: map[string]userReviewPolicy{"kiro": {Path: path, Home: otherHome}}}
-	if got := foreignUserPath(state, home); got != path {
+	if got := foreignUserPath(state, home, nil); got != path {
 		t.Errorf("foreign reviewer policy = %q, want %q", got, path)
 	}
 }
