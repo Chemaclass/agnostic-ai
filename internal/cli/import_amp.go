@@ -3,23 +3,22 @@ package cli
 import (
 	"path/filepath"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/amp"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 const (
-	ampMainFile     = "AGENTS.md"
-	ampCommandsDir  = ".agents/commands"
-	ampSkillsDir    = ".agents/skills"
-	ampSettingsKey  = "amp.mcpServers"
-	ampSettingsFile = ".amp/settings.json"
+	ampMainFile    = "AGENTS.md"
+	ampCommandsDir = ".agents/commands"
+	ampSkillsDir   = ".agents/skills"
+	ampSettingsKey = "amp.mcpServers"
 )
 
 // importFromAmp reads an existing Sourcegraph Amp project (AGENTS.md,
 // `.agents/skills/`, the pre-migration `.agents/commands/`, and
-// `.amp/settings.json`) under
-// root and writes specs into the configured source directories.
-func (im importer) importFromAmp(root string, src config.Sources) error {
+// its workspace settings file) under root and writes specs to the configured source directories.
+func (im importer) importFromAmp(root string, src config.Sources, cfg *config.Config) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.MCPs); err != nil {
 		return err
 	}
@@ -35,7 +34,7 @@ func (im importer) importFromAmp(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	mcps, err := im.importAmpMCP(root, im.importSourcePath(root, src.MCPs))
+	mcps, err := im.importAmpMCP(root, im.importSourcePath(root, src.MCPs), cfg)
 	if err != nil {
 		return err
 	}
@@ -58,8 +57,25 @@ func (im importer) importAmpCommands(root, dstDir string) (int, error) {
 	return im.copyMarkdownDir(filepath.Join(root, ampCommandsDir), dstDir)
 }
 
-// importAmpMCP reads `.amp/settings.json` and writes one yaml per
-// `amp.mcpServers.<name>` entry into <dstDir>/<name>.yaml.
-func (im importer) importAmpMCP(root, dstDir string) (int, error) {
-	return im.importJSONMCPMap("amp", filepath.Join(root, ampSettingsFile), ampSettingsKey, dstDir)
+func (im importer) importAmpMCP(root, dstDir string, cfg *config.Config) (int, error) {
+	path := amp.WorkspaceSettingsPath(root, cfg, im.files)
+	path = config.ResolveSourcePath(root, path)
+	if err := im.files.CheckInsideRepository(root, path); err != nil {
+		return 0, err
+	}
+	servers, err := im.readJSONCMapAt(path, ampSettingsKey)
+	if err != nil || len(servers) == 0 {
+		return 0, err
+	}
+	return im.writeMCPYAMLs("amp", servers, dstDir)
+}
+
+func ampImportInputFiles(cfg *config.Config) []string {
+	paths := []string{amp.DefaultSettingsFile, amp.JSONCSettingsFile}
+	if cfg != nil {
+		if path := cfg.Outputs["amp"].MCPFile; path != "" {
+			paths = append(paths, path)
+		}
+	}
+	return paths
 }

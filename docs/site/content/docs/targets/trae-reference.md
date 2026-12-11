@@ -47,7 +47,7 @@ Sync always writes `description`, `globs`, and `alwaysApply` (Cursor's `.mdc` fi
 
 ### Commands
 
-[Slash-commands docs](https://docs.trae.ai/ide/slash-commands). Frontmatter is only `name` and `description` (the documented fields). The body is the prompt. Trae reads commands up to 3 levels deep. Sync writes them flat. `sync --scope user` writes home command specs to `~/.trae/commands/<name>.md` in the same format, and stops on a hand-written file with the same name and other content. It takes over one with matching content and removes only files it owns. A path another tool already owns stops sync. Use names that differ by more than case. If you replace a synced command with a symlink, sync leaves the link and its target in place.
+[Slash-commands docs](https://docs.trae.ai/ide/slash-commands). Frontmatter is only `name` and `description` (the documented fields). The body is the prompt. Trae reads project commands up to three directories below `.trae/commands/`. Import keeps the command names and paths, keeps the first command when two share a name (root commands before nested ones, then by path), skips the other with a note, and records nested output paths under `x-trae.command-file`. Commands authored without that setting still sync to the root commands directory. `sync --scope user` writes home command specs to `~/.trae/commands/<name>.md` in the same format, and stops on a hand-written file with the same name and other content. It takes over one with matching content and removes only files it owns. A path another tool already owns stops sync. Use names that differ by more than case. If you replace a synced command with a symlink, sync leaves the link and its target in place.
 
 ### MCP servers
 
@@ -119,10 +119,10 @@ For every current agent, sync removes a generated copy at the old `.trae/rules/a
 
 | Source | Becomes |
 |--------|---------|
-| `.trae/rules/*.md` | rules, agents, and skills by [filename prefix](@/docs/cli-reference/import.md#filename-prefix-reclassification) |
+| `.trae/rules/*.md` and module-local `<module>/.trae/rules/*.md` | scoped rules, agents, and skills by [filename prefix](@/docs/cli-reference/import.md#filename-prefix-reclassification) |
 | `.trae/agents/<name>.md` | `<agents>/<name>.md`, copied, minus the generated header |
 | `.trae/skills/<name>/SKILL.md` and `.agents/skills/<name>/SKILL.md` (+ bundled files) | `<skills>/<name>/SKILL.md` (folder copied as is) |
-| `.trae/commands/<name>.md` | `<commands>/<name>.md` |
+| `.trae/commands/<name>.md` and nested commands through level three | Command specs with the same relative paths |
 | `.trae/hooks.json` | one spec for consecutive commands with the same `timeout` in a matcher group, carrying `loop_limit` |
 | `.trae/mcp.json` (`mcpServers.<name>`) | `<mcps>/<name>.yaml`, a `url`-only entry becomes `type: http` |
 | `.trae/.ignore` | an ignore spec |

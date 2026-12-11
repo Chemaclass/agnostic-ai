@@ -28,7 +28,12 @@ func hasOwnConfig(cfg *config.Config, target string) bool {
 }
 
 func importAugmentPermissions(root, dstDir string) (int, error) {
-	return newDefaultImportTestImporter().importAugmentPermissions(root, dstDir)
+	im := newDefaultImportTestImporter()
+	snapshot, err := im.readAugmentImport(root)
+	if err != nil || snapshot == nil {
+		return 0, err
+	}
+	return im.importAugmentPermissions(snapshot.path, dstDir, snapshot.permissions)
 }
 
 func importClaudeHooks(root, dstDir string) (int, error) {
@@ -80,15 +85,16 @@ func importFactoryDroids(srcDir, dstDir string) (int, error) {
 }
 
 func importFactoryHooks(root, dstDir string) (int, error) {
-	return newDefaultImportTestImporter().importFactoryHooks(root, dstDir)
+	count, _, err := newDefaultImportTestImporter().importFactoryHooks(root, dstDir)
+	return count, err
 }
 
 func importFromAider(root string, src config.Sources) error {
-	return newDefaultImportTestImporter().importFromAider(root, src)
+	return newDefaultImportTestImporter().importFromAider(root, src, nil)
 }
 
 func importFromAmp(root string, src config.Sources) error {
-	return newDefaultImportTestImporter().importFromAmp(root, src)
+	return newDefaultImportTestImporter().importFromAmp(root, src, nil)
 }
 
 func importFromAntigravity(root string, src config.Sources, cfg *config.Config) error {
@@ -187,7 +193,12 @@ func importNamespacedMarkdownCommands(src, dst, target string, fields specFields
 }
 
 func importOpencodePermissions(root, dstDir string) (int, error) {
-	return newDefaultImportTestImporter().importOpencodePermissions(root, dstDir)
+	im := newDefaultImportTestImporter()
+	native, err := im.readOpencodeProjectConfig(root)
+	if err != nil {
+		return 0, err
+	}
+	return im.importOpencodePermissions(native, dstDir)
 }
 
 func importPortableAgentKey(data []byte, dst, target, native, portable string, mergeExisting bool) ([]byte, error) {
@@ -317,4 +328,17 @@ func writeCodexRule(dstDir, name, description, globs, body, source string, handW
 
 func writeKimiRule(dst, name, body, scope string) error {
 	return newDefaultImportTestImporter().writeKimiRule(dst, name, body, scope)
+}
+
+func importOpencodeMCPForTest(im importer, root, dstDir string) error {
+	native, err := im.readOpencodeProjectConfig(root)
+	if err != nil {
+		return err
+	}
+	mcp, isV2, err := readOpencodeMCP(native)
+	if err != nil || isV2 {
+		return err
+	}
+	_, err = im.writeOpencodeMCPSpecs(mcp, dstDir)
+	return err
 }

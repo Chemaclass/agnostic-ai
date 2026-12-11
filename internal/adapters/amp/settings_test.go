@@ -18,7 +18,7 @@ import (
 
 func ampSettingsDoc(t *testing.T, dir string) map[string]any {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(dir, defaultMCPFile))
+	data, err := os.ReadFile(filepath.Join(dir, DefaultSettingsFile))
 	if err != nil {
 		t.Fatalf("read settings: %v", err)
 	}
@@ -126,7 +126,7 @@ func TestEmit_Settings_AllowAndAskNoteFieldNoOp(t *testing.T) {
 			t.Errorf("expected coverage note to mention %q, got: %s", want, note)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(dir, defaultMCPFile)); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(dir, DefaultSettingsFile)); !os.IsNotExist(err) {
 		t.Errorf("a settings spec with nothing to write must write no file, err=%v", err)
 	}
 }
@@ -171,7 +171,7 @@ func TestEmit_Settings_ModelNotesFieldNoOp(t *testing.T) {
 	if note := buf.String(); !strings.Contains(note, "`model`") {
 		t.Errorf("expected a model coverage note, got: %s", note)
 	}
-	if _, err := os.Stat(filepath.Join(dir, defaultMCPFile)); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(dir, DefaultSettingsFile)); !os.IsNotExist(err) {
 		t.Errorf("a model-only settings spec must write no file, err=%v", err)
 	}
 }
@@ -180,7 +180,7 @@ func TestEmit_Settings_ModelNotesFieldNoOp(t *testing.T) {
 // the same guarantee the MCP write already gives.
 func TestEmit_Settings_PreservesExistingUserKeys(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	path := filepath.Join(dir, defaultMCPFile)
+	path := filepath.Join(dir, DefaultSettingsFile)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +219,7 @@ func TestEmit_Settings_FileOverride(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, ".amp/custom.json")); err != nil {
 		t.Errorf("expected settings at the override path: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, defaultMCPFile)); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(dir, DefaultSettingsFile)); !os.IsNotExist(err) {
 		t.Errorf("expected no file at the default path, err=%v", err)
 	}
 }

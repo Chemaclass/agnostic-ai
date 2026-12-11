@@ -29,7 +29,7 @@ Point any output folder or file key at `.agents/plugins/<name>/` to ship those s
 
 To bundle MCP servers in a plugin, set `outputs.antigravity.mcp-file` to `.agents/plugins/<name>/mcp_config.json`, the path in the [plugin documentation](https://antigravity.google/docs/build-plugins). Sync also recognizes `mcp.json` for the manifest and notes the documented filename. The standalone file stays at `.agents/mcp_config.json`.
 
-Sync keeps an existing `plugin.json` it did not write and prints a note. Manifests recorded by an earlier sync remain managed.
+If the plugin already has `.antigravity-plugin/plugin.json`, sync keeps it as the preferred manifest. Sync removes any root duplicate it can prove it wrote. A root manifest written by hand stays.
 
 ### Rules
 

@@ -3,9 +3,8 @@
 //
 // Ellipsis runs one review per push from `.ellipsis/code-review.yaml`:
 // "A repository holds one file at `.ellipsis/code-review.yaml` on its
-// default branch", with "5 top-level blocks: `ellipsis`, optional
-// `pull_requests`, `reviewers`, optional `combine`, and optional `budget`"
-// (ellipsis.dev/docs/code-review/schema). Unknown fields fail the sync.
+// default branch. The native schema also accepts optional `pull_requests`,
+// `combine`, `recheck`, and `budget` blocks (ellipsis.dev/docs/code-review/schema).
 //
 // Review specs feed one reviewer. Root reviews open its prompt; each
 // scoped review follows as a section that applies only when the pull
@@ -13,11 +12,9 @@
 // engine and model, the pull request filters, the posted review, and the
 // budget are Ellipsis settings, so they come from an `x-ellipsis` block
 // on a settings spec and are copied as written. Nothing is inferred: no
-// reviewer means no file, and no `combine` block means Ellipsis' own
-// combine agent, which approves unless a comment it posts has a severity
-// and a confidence of 4 or 5, or its request for changes on an earlier
-// push still holds (ellipsis.dev/docs/code-review). An `output` block,
-// which `combine` replaced, still syncs but does nothing.
+// reviewer means no file. With no `combine` block Ellipsis uses its own
+// verdict rules (ellipsis.dev/docs/code-review). The legacy `output` block
+// syncs and Ellipsis ignores it.
 //
 // Ellipsis starts a session from an environment file under
 // `.ellipsis/environments/`: "the repositories, setup scripts,

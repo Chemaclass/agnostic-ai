@@ -230,7 +230,8 @@ func (Adapter) RendersSpecFile(e spec.Entry, _ *config.Config, _ string) bool {
 	case spec.KindSettings:
 		b := emit.WithoutForeignClaudeModels(caps, spec.Bundle{Settings: []spec.Entry{e}})
 		keys, _ := settingsKeys(b.Settings, emit.DiscardNotes)
-		return len(keys) > 0
+		_, hasHookPolicy := hooksDisabled(b.Settings)
+		return len(keys) > 0 || hasHookPolicy
 	default:
 		return true
 	}
@@ -279,7 +280,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if err := emitCommands(sess, b.Commands, emit.OutputCommandsDir(cfg, target, defaultCommandsDir), dryRun); err != nil {
 		return err
 	}
-	if err := emitHooks(sess, b.Hooks, cfg, dryRun); err != nil {
+	if err := emitHooks(sess, b.Hooks, b.Settings, cfg, dryRun); err != nil {
 		return err
 	}
 	if err := emitSettings(sess, b.Settings, emit.OutputConfFile(cfg, target, defaultSettingsFile), dryRun); err != nil {

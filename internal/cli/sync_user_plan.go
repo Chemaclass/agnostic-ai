@@ -502,7 +502,7 @@ func (p *userPlan) planInstructions(_ string, g userTarget) error {
 	path := g.pathForOS(p.home, g.instructions, p.platform, os.Getenv)
 	legacy := g.legacyInstructionsPath(p.home, p.platform)
 	legacyOwned := legacy != "" && slices.Contains(p.old.Files, legacy)
-	aliased := legacyOwned && aliasedUserInstructions(legacy, path)
+	aliased := legacyOwned && aliasedUserFile(legacy, path)
 	var legacyBefore *diskSnapshot
 	if legacyOwned && !aliased {
 		var err error
@@ -668,6 +668,9 @@ func (p *userPlan) planJSONHooks(target string, g userTarget) error {
 	if g.hooksFormat == "augment" {
 		augment.NoteUserHookGaps(hooks, p.notes)
 	}
+	if g.hooksFormat == "openhands" {
+		hooks = p.openhandsUserHooks(hooks)
+	}
 	scriptsDir := filepath.Join(filepath.Dir(path), "hooks")
 	if err := p.planHookScripts(target, g, hooks, scriptsDir); err != nil {
 		return err
@@ -692,6 +695,9 @@ func (p *userPlan) planJSONHooks(target string, g userTarget) error {
 	}
 	if strings.HasSuffix(g.hooksFormat, "-toml") {
 		return nil
+	}
+	if g.hooksFormat == "openhands" {
+		return p.planOpenhandsSDKHooks(path, hookTarget, hooks)
 	}
 	merge, err := mergeUserHooks(path, g.hooksFormat, hookTarget, hooks, old.Hooks[target], next.Hooks[target], old.HookContainers[target], old.legacyHookContainers, p.warn)
 	if next.HookContainers == nil {

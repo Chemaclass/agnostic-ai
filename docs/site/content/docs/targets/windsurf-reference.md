@@ -85,10 +85,11 @@ Servers are merged into `.devin/mcp_config.json` under `mcpServers`, which [Devi
 
 ### Hooks
 
-Hooks are merged into `.devin/hooks.v1.json` ([hooks docs](https://docs.devin.ai/cli/extensibility/hooks/overview)). Ten events: `PreToolUse`, `PostToolUse`, `PermissionRequest`, `UserPromptSubmit`, `Stop`, `PostCompaction`, `PreCompact`, `PostCompact`, `SessionStart`, `SessionEnd`. The hooks pages still list eight; `PreCompact` and `PostCompact` come from the [v3000.11.92 changelog](https://docs.devin.ai/cli/changelog/stable.md), which says they run before and after context compaction and that a failing hook does not block it.
+Hooks are merged into `.devin/hooks.v1.json` ([hooks docs](https://docs.devin.ai/cli/extensibility/hooks/overview)). Eleven events: `PreToolUse`, `PostToolUse`, `PermissionRequest`, `UserPromptSubmit`, `Stop`, `PostCompaction`, `PreCompact`, `PostCompact`, `SessionStart`, `SessionTitle`, `SessionEnd`. `PreCompact` and `PostCompact` come from the [v3000.11.92 changelog](https://docs.devin.ai/cli/changelog/stable.md), which says they run before and after context compaction and that a failing hook does not block it.
 
 - The file is the hooks object, `{"<Event>": [...]}`, with no `hooks` wrapper (unlike Claude Code, Codex, Gemini, and Qoder).
 - Per entry: `type`, `command`, and optional `timeout` (seconds). `type` is `"command"`, or `"prompt"` for an LLM prompt. A hook spec gets `"prompt"` only through a hand-written `type`/`prompt` Meta pair.
+- `SessionTitle` runs when a new session receives its generated title in Devin CLI 3000.17.16 or later. A title set with `/rename` takes precedence. [Devin changelog](https://docs.devin.ai/cli/changelog/stable#v3000-17-16)
 - `matcher` on `PreCompact` and `PostCompact` is `manual` or `auto`, the changelog's two triggers. The built-in `handoff-pre-compact` hook does not reach Devin, because its payload is undocumented.
 - `matcher` is a regex on `tool_name` for `PreToolUse`, `PostToolUse`, and `PermissionRequest`. **Devin CLI names tools in lowercase snake_case** (`exec`, `edit`, `read`, `write`, `apply_patch`, `grep`, `glob`, `webfetch`, ...), so a Claude-style matcher matches nothing. Sync adds a sync note and does not rename it.
 - [`agnostic-ai hook run`](@/docs/cli-reference/hook-diagnostics.md#hook-run) runs them with Devin CLI's event data on an [assumed shell, working directory, and timeout](@/docs/cli-reference/hook-diagnostics.md#assumed-results). `--edit` is listed as not run, because Devin does not document the edit tools' input.

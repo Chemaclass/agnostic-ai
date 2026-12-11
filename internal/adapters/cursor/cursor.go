@@ -514,9 +514,17 @@ func emitEnvironment(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryR
 	for _, e := range b.Environments {
 		// Resolve the x-<target> namespace first so a cursor-specific
 		// override wins and other targets' blocks are dropped, exactly like
-		// every other adapter. Then strip the spec identity fields Cursor
-		// has no schema for.
+		// every other adapter. Spec identity stays local, while the
+		// native name comes only from the Cursor override.
 		meta := emit.ResolveMeta(e.Meta, target)
+		custom, _ := e.Meta[emit.XPrefix+target].(map[string]any)
+		if nativeName, set := custom["name"]; set {
+			if nativeName == nil {
+				delete(merged, "name")
+			} else {
+				merged["name"] = nativeName
+			}
+		}
 		if value, ok := meta[spec.EnvironmentAllowedDomainsField]; ok {
 			domains, domainSource = value, &e
 		}

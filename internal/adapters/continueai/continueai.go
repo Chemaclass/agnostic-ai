@@ -62,6 +62,7 @@ package continueai
 import (
 	"fmt"
 	"maps"
+	"math"
 	"path/filepath"
 
 	"go.yaml.in/yaml/v3"
@@ -166,10 +167,9 @@ func emitAssistants(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 // namespace is gone). Continue's source loads such a
 // directory only when it is `.continue/assistants`, `.continue/agents` or
 // `.continue/configs` at the workspace root, and the file is also loadable
-// explicitly (`cn --config <path>`); its docs do not describe a workspace
-// folder. Fields
-// like models or `rules:` are intentionally omitted so Continue
-// inherits the user's configured defaults.
+// explicitly (`cn --config <path>`). The CLI uses the selected profile
+// without the home profile's models. Add a model declaration or make a
+// model block discoverable for a standalone CLI run.
 func assistantYAML(e spec.Entry) (string, error) {
 	m := emit.ResolveMeta(e.Meta, target)
 	desc, _ := m["description"].(string)
@@ -330,6 +330,9 @@ func continueTransport(transport string) string {
 func mcpYAML(e spec.Entry) (string, error) {
 	server := map[string]any{"name": e.Name}
 	if timeout, ok := e.Meta["connectionTimeout"]; ok {
+		if !positiveConnectionTimeout(timeout) {
+			return "", fmt.Errorf("%s: Continue MCP %s connectionTimeout must be a positive finite number of milliseconds", e.Path, e.Name)
+		}
 		server["connectionTimeout"] = timeout
 	}
 
@@ -381,6 +384,21 @@ func mcpYAML(e spec.Entry) (string, error) {
 		return "", fmt.Errorf("marshal mcp %s: %w", e.Name, err)
 	}
 	return string(raw), nil
+}
+
+func positiveConnectionTimeout(value any) bool {
+	switch number := value.(type) {
+	case int:
+		return number > 0
+	case int64:
+		return number > 0
+	case uint64:
+		return number > 0
+	case float64:
+		return number > 0 && !math.IsInf(number, 0)
+	default:
+		return false
+	}
 }
 
 func mcpRequestOptions(meta map[string]any) map[string]any {

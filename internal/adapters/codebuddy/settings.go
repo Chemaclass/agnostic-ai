@@ -12,7 +12,7 @@ import (
 )
 
 func HookEvents() []string {
-	return []string{"SessionStart", "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop", "StopFailure", "SubagentStart", "SubagentStop", "PreCompact", "PostCompact", "Notification", "PermissionRequest", "PermissionDenied", "Elicitation", "ElicitationResult", "InstructionsLoaded", "ConfigChange", "TaskCreated", "TaskCompleted", "TeammateIdle", "FileChanged", "CwdChanged", "WorktreeCreate", "WorktreeRemove", "Setup"}
+	return []string{"SessionStart", "SessionEnd", "UserPromptSubmit", "UserPromptExpansion", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop", "StopFailure", "SubagentStart", "SubagentStop", "PreCompact", "PostCompact", "Notification", "PermissionRequest", "PermissionDenied", "Elicitation", "ElicitationResult", "InstructionsLoaded", "ConfigChange", "TaskCreated", "TaskCompleted", "TeammateIdle", "FileChanged", "CwdChanged", "WorktreeCreate", "WorktreeRemove", "Setup"}
 }
 
 func (Adapter) HookEvents() []string { return HookEvents() }
@@ -74,8 +74,8 @@ func writeSettings(sess *emit.Session, hooks, settings []spec.Entry, cfg *config
 			continue
 		}
 		var handlers []any
-		if prompt := PromptHandler(h); prompt != nil {
-			handlers = append(handlers, prompt)
+		if handler := projectHandler(m); handler != nil {
+			handlers = append(handlers, handler)
 		}
 		for _, c := range hookCommandsWithSession(sess, cfg, h) {
 			handler := map[string]any{"type": "command", "command": c.Command}

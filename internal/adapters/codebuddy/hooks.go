@@ -42,23 +42,31 @@ func hookCommandsWithSession(sess *emit.Session, cfg *config.Config, h spec.Entr
 // PromptHookEvents are the events CodeBuddy runs prompt hooks on.
 func PromptHookEvents() []string { return []string{"Stop", "UserPromptSubmit", "PreToolUse"} }
 
-// PromptHandler returns the native prompt handler for h, or nil when h is not a prompt hook.
-func PromptHandler(h spec.Entry) map[string]any {
-	m := emit.ResolveMeta(h.Meta, target)
-	if m["type"] != "prompt" {
+func projectHandler(m map[string]any) map[string]any {
+	var handler map[string]any
+	switch m["type"] {
+	case "http":
+		handler = map[string]any{"type": "http", "url": m["url"]}
+		for _, key := range []string{"method", "headers", "allowedEnvVars"} {
+			if value, ok := m[key]; ok {
+				handler[key] = value
+			}
+		}
+	case "prompt", "agent":
+		handler = map[string]any{"type": m["type"], "prompt": m["prompt"]}
+		if emit.HookBoolMeta(m, "continueOnBlock") {
+			handler["continueOnBlock"] = true
+		}
+	default:
 		return nil
 	}
-	handler := map[string]any{"type": "prompt", "prompt": m["prompt"]}
 	if timeout := emit.HookIntMeta(m, "timeout"); timeout > 0 {
 		handler["timeout"] = timeout
-	}
-	if emit.HookBoolMeta(m, "continueOnBlock") {
-		handler["continueOnBlock"] = true
 	}
 	return handler
 }
 
-// ValidateHooks checks hooks for project settings, which take command and prompt handlers.
+// ValidateHooks checks hooks for project settings.
 func ValidateHooks(hooks []spec.Entry, notes *emit.Notes) error {
 	if err := validateHooks(hooks, true); err != nil {
 		return err
@@ -93,15 +101,19 @@ func validateHooks(hooks []spec.Entry, prompts bool) error {
 		case typ == "" || typ == "command":
 		case !prompts:
 			return fmt.Errorf("%s: codebuddy: user settings take only command hooks", h.Path)
-		case typ != "prompt" || !slices.Contains(PromptHookEvents(), event):
-			return fmt.Errorf("%s: codebuddy: only command hooks, or prompt hooks on Stop, UserPromptSubmit, and PreToolUse, are supported", h.Path)
-		default:
+		case typ == "http":
+			if url, _ := m["url"].(string); url == "" {
+				return fmt.Errorf("%s: codebuddy: HTTP hooks need a URL", h.Path)
+			}
+		case (typ == "prompt" || typ == "agent") && slices.Contains(PromptHookEvents(), event):
 			if prompt, _ := m["prompt"].(string); prompt == "" {
-				return fmt.Errorf("%s: codebuddy: prompt hooks need a prompt", h.Path)
+				return fmt.Errorf("%s: codebuddy: %s hooks need a prompt", h.Path, typ)
 			}
-			if _, ok := m["command"]; ok {
-				return fmt.Errorf("%s: codebuddy: prompt hooks take no command; split it into a command hook", h.Path)
-			}
+		default:
+			return fmt.Errorf("%s: codebuddy: project settings take command and HTTP hooks, or prompt and agent hooks on Stop, UserPromptSubmit, and PreToolUse", h.Path)
+		}
+		if _, command := m["command"]; command && typ != "" && typ != "command" {
+			return fmt.Errorf("%s: codebuddy: %s hooks take no command; split it into a command hook", h.Path, typ)
 		}
 	}
 	return nil

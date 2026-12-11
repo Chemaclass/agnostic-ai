@@ -53,13 +53,17 @@ func (im importer) importPermissionMap(src string, toolToPortable map[string]str
 	if err != nil || !found {
 		return 0, err
 	}
+	return im.writeImportedPermissionMap(doc.Permission, toolToPortable, rule, specName, dstDir)
+}
+
+func (im importer) writeImportedPermissionMap(permission map[string]json.RawMessage, toolToPortable map[string]string, rule func(scope, pattern string) string, specName, dstDir string) (int, error) {
 	lists := map[string][]string{}
-	for _, tool := range sortedPermissionTools(doc.Permission) {
+	for _, tool := range sortedPermissionTools(permission) {
 		scope, known := toolToPortable[tool]
 		if !known {
 			continue
 		}
-		for pattern, action := range permissionToolRules(doc.Permission[tool]) {
+		for pattern, action := range permissionToolRules(permission[tool]) {
 			if !isPortablePermissionList(action) {
 				continue
 			}

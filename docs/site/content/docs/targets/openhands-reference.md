@@ -24,7 +24,7 @@ Start with the [OpenHands setup](@/docs/targets/openhands.md).
 
 ### Agents
 
-OpenHands loads `.agents/agents/<name>.md` in local conversations. The files share Goose's format: `name`, `description`, an optional free-form `model`, and the prompt body.
+OpenHands loads `.agents/agents/<name>.md` and `.openhands/agents/<name>.md` in local conversations. The first directory wins when the declared agent names match. The files share Goose's format: `name`, `description`, an optional free-form `model`, and the prompt body.
 
 - Each server in an agent's `mcpServers` is written in full under `mcp_servers`, the only form OpenHands takes. `x-openhands.mcp_servers` replaces the list.
 - Goose has no such key. While Goose writes the same folder, sync writes no servers and prints a note. Set `outputs.openhands.agents-dir` to `.openhands/agents`.
@@ -48,13 +48,20 @@ A full `agnostic-ai sync` removes old rule folders recorded as generated. For a 
 
 OpenHands [reads `.openhands/hooks.json` (`outputs.openhands.hooks-file`) per repository in Agent Canvas, OpenHands Cloud, and OpenHands Enterprise](https://docs.openhands.dev/openhands/usage/customization/hooks).
 
-- [`agnostic-ai hook run`](@/docs/cli-reference/hook-diagnostics.md#hook-run) tests hooks before a session, with OpenHands's event data, shell, and timeout.
+- [`agnostic-ai hook run`](@/docs/cli-reference/hook-diagnostics.md#hook-run) tests command hooks before a session, with OpenHands's event data, shell, and timeout.
 - Hooks load only from the working folder, so a root `.openhands/hooks.json` does not apply when OpenHands works in a subfolder.
 - Six events: `PreToolUse`, `PostToolUse`, `UserPromptSubmit`, `Stop`, `SessionStart`, `SessionEnd`.
 - Sync writes the Claude form (PascalCase keys inside a `{"hooks": {...}}` wrapper). OpenHands also accepts its own unwrapped snake_case form.
-- Each entry has `command`, `type` (always `command`), and optional `timeout` (seconds, default 60) and `async`.
+- A command handler has `command`, `type: command`, and optional `timeout` (seconds, default 60) and `async`.
+- OpenHands SDK 1.68 supports project `prompt` and `agent` handlers. Set `target: openhands` and put `type` and the native fields under `x-openhands`. `prompt` needs text in `prompt`. `agent` can set `system_prompt`, `tools`, and `max_iterations`. Both can set a native `name` and `timeout`. Leave `command` and `async` unset for either model handler. [OpenHands SDK hook fields](https://github.com/OpenHands/software-agent-sdk/blob/v1.68.0/openhands-sdk/openhands/sdk/hooks/config.py).
 - `matcher` applies only to the two ToolUse events.
 - A Claude matcher such as `Bash` matches nothing, because OpenHands calls that tool `terminal`. Sync adds a note and does not rename it. OpenHands documents only `terminal`, `*`, and regex.
+
+#### Local SDK user hooks
+
+`sync --scope user --only openhands` writes command hooks to `~/.openhands/hooks.json` or `hooks.json` in an absolute `OH_PERSISTENCE_DIR`. It keeps existing entries and their JSON layout. It skips hook events outside the six the SDK accepts (`PreToolUse`, `PostToolUse`, `UserPromptSubmit`, `Stop`, `SessionStart`, `SessionEnd`) and prints a note for each. The SDK's default loader reads a project hooks file first and falls back to the user file. The agent server can load both when enabled and puts project handlers first. [SDK loader](https://github.com/OpenHands/software-agent-sdk/blob/v1.68.0/openhands-sdk/openhands/sdk/hooks/config.py) · [Agent server loader](https://github.com/OpenHands/software-agent-sdk/blob/v1.68.0/openhands-agent-server/openhands/agent_server/hooks_service.py).
+
+Before switching from an SDK directory outside your home, remove its managed hook specs and sync with the old `OH_PERSISTENCE_DIR`. You can then change the directory and restore the specs.
 
 ### MCP
 
@@ -109,15 +116,16 @@ No file. OpenHands keeps MCP servers in its [settings store](https://docs.openha
 | `.agents/skills/<name>/SKILL.md` (+ bundled files) | `<skills>/<name>/SKILL.md`, with `triggers` under `x-openhands` |
 | `.openhands/skills/` and `.openhands/microagents/` (legacy) | the same, read after `.agents/skills/` |
 | flat `<name>.md` in any of those three directories | a rule, or a skill when it has `triggers` (kept under `x-openhands`) |
-| `.agents/agents/<name>.md` | `<agents>/<name>.md`, with native `skills`, `tools`, `permission_mode`, `color`, `hooks`, `max_iteration_per_run`, `max_budget_per_run`, `condenser`, `profile_store_dir`, `mcp_config` and `mcp_servers` under `x-openhands` |
-| `.openhands/hooks.json` | one spec for consecutive commands with the same `timeout` and `async` in a matcher group |
+| `.agents/agents/<name>.md`, `.openhands/agents/<name>.md`, or the configured agent output directory inside the project | `<agents>/<name>.md`, with native `skills`, `tools`, `permission_mode`, `color`, `hooks`, `max_iteration_per_run`, `max_budget_per_run`, `condenser`, `profile_store_dir`, `mcp_config` and `mcp_servers` under `x-openhands` |
+| `.openhands/hooks.json` | one spec per model handler or per run of consecutive commands with the same `timeout` and `async` in a matcher group |
 | `config.toml` `[mcp]` table (legacy V0) | `<mcps>/<name>.yaml` per server |
 | `.openhands/setup.sh` | `<environments>/openhands-setup.yaml` with the script as `install` |
 | `AGENTS.md` | `.agnostic-ai/AGNOSTIC_AI.md` |
 
 - `.agents/skills/` wins a name clash with the legacy folders, as in OpenHands.
+- Agent import keeps the primary native directory first, then the secondary directory, then any additional configured output directory.
 - Hooks import from both layouts. Snake_case `pre_tool_use` comes back as `PreToolUse`.
-- Fresh hook imports keep native command order with position prefixes in their spec names. Keep those prefixes when renaming imported hooks.
+- Fresh hook imports keep native handler order with position prefixes in their spec names. Keep those prefixes when renaming imported hooks.
 - Import stops on an agent whose `mcp_servers` or `mcp_config` holds a literal credential, such as `API_KEY: sk-...`, because specs are committed. Replace it with a `${VAR}` or `$VAR` reference, which OpenHands resolves at load time. References are kept as written.
 
 Import loses these details (none change what OpenHands loads):

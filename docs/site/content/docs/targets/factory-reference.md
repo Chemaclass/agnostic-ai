@@ -60,6 +60,7 @@ Written once to the tree that codex, amp, zed, and crush share.
 
 - Events: `PreToolUse`, `PostToolUse`, `UserPromptSubmit`, `Notification`, `Stop`, `SubagentStop`, `PreCompact`, `SessionStart`, `SessionEnd`.
 - Keyed by event, `{"<Event>": [{matcher, hooks: [...]}]}`, with no `hooks` wrapper (unlike Claude Code, Codex, Gemini, and Qoder).
+- `import factory` accepts comments and a UTF-8 byte order mark. An explicit `hooksDisabled` value goes to `x-factory.hooksDisabled` on a settings spec and sync writes it back to the hook file.
 - Each entry: `type` (always `"command"`), `command`, optional `timeout` in seconds (default 60).
 - `failClosed: true` writes `"onFailure": "block"`. A hook that fails, times out, or exits other than 0 or 2 then blocks the event.
 - Factory honors `onFailure` on `PreToolUse`, `PostToolUse`, `UserPromptSubmit`, and `PreCompact`. Sync notes other events.

@@ -41,7 +41,7 @@ func uncapturedInstructions(cfg *config.Config, target string) bool {
 }
 
 func cmdImportFromAider(root string, src config.Sources) error {
-	return newCLIImporter(defaultOutput()).importFromAider(root, src)
+	return newCLIImporter(defaultOutput()).importFromAider(root, src, nil)
 }
 
 func cmdImportFromClaude(root string, src config.Sources) error {

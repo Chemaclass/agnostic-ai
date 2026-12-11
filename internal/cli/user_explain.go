@@ -142,6 +142,9 @@ func userContributions(home, source, target string, entry spec.Entry, b spec.Bun
 			}
 			return out, nil
 		}
+		if target == "openhands" && openhandsUserHookSkipReason(hook, event) != "" {
+			return out, nil
+		}
 		if g.hooks != "" && entry.EmitsTo(target) && event != "" && hookRunnable(entry) {
 			out = append(out, contribution{Target: target, Path: g.path(home, g.hooks), Section: event, Mode: "section"})
 		}

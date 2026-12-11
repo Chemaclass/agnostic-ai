@@ -43,7 +43,7 @@ Start with the [Continue setup](@/docs/targets/continue.md). Output keys are lis
 
 - With `outputs.continue.assistants-dir` set, each agent also gets `<dir>/<name>.yaml`: `name`, `version` (default `0.0.1`), `schema: v1`, and the body as one `prompts: [{name, description, prompt}]` entry ([Continue reference](https://docs.continue.dev/reference)).
 - Continue's source loads YAML from `.continue/assistants`, `.continue/agents`, and `.continue/configs` at the workspace root as local profiles ([`ConfigHandler.ts`](https://github.com/continuedev/continue/blob/5522c6f/core/config/ConfigHandler.ts)). A folder set here with one of those paths loads as a local profile. Continue's docs do not describe a workspace folder, so this rests on the source only.
-- Each file is also a standalone `config.yaml` for `cn --config <dir>/<name>.yaml` or the IDE's config picker. It has no models or rules, so your defaults apply.
+- The IDE can select the file as a local profile. `cn --config <dir>/<name>.yaml` uses the selected file. Add a model declaration or a discoverable model block for the CLI. The export only contains the prompt. [Continue CLI profile loader](https://github.com/continuedev/continue/blob/d3f60ba9dd3fb5bfd3c91d6fbb41ce1aa768db45/extensions/cli/src/configLoader.ts#L84-L99)
 - The rule form (`.continue/rules/agent-<name>.md`) is written either way.
 
 ## Import

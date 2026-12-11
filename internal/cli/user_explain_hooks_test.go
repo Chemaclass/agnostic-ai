@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/config"
 )
 
 func TestExplainUser_DirectoryHookFilesMatchSync(t *testing.T) {
@@ -195,6 +197,38 @@ func TestExplainUser_DirectoryHookValidationMatchesSync(t *testing.T) {
 			}
 			if out, _, err := runUserAgentTest("--only", tc.target); err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("sync error = %v, want %q\n%s", err, tc.want, out)
+			}
+		})
+	}
+}
+
+func TestExplainUser_OpenhandsSkipsHooksUserSyncSkips(t *testing.T) {
+	for _, tc := range []struct {
+		name, hook string
+		written    bool
+	}{
+		{"command hook", "event: Stop\ncommand: echo guard\n", true},
+		{"model hook", "event: Stop\ntarget: openhands\nx-openhands:\n  type: prompt\nprompt: Check the work.\n", false},
+		{"event the SDK does not read", "event: Notification\ncommand: echo guard\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home, source := userAgentTestHome(t)
+			t.Setenv("OH_PERSISTENCE_DIR", "")
+			writeFile(t, filepath.Join(source, "agnostic-ai.yaml"), "targets: [openhands]\n")
+			writeFile(t, filepath.Join(source, "hooks", "guard.yaml"), "name: guard\n"+tc.hook)
+			path := filepath.ToSlash(filepath.Join(config.ResolveSourceExisting(home), ".openhands", "hooks.json"))
+			out, err := runRoot(t, "explain", "--scope", "user", "hooks/guard.yaml")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Contains(out, path); got != tc.written {
+				t.Errorf("explain names %s = %t, want %t\n%s", path, got, tc.written, out)
+			}
+			if _, _, err := runUserAgentTest("--only", "openhands"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(filepath.FromSlash(path)); (err == nil) != tc.written {
+				t.Errorf("sync wrote %s = %t, want %t", path, err == nil, tc.written)
 			}
 		})
 	}

@@ -507,6 +507,12 @@ func (im importer) copyMarkdownDir(srcDir, dstDir string) (int, error) {
 // wrote. A native file with the flat name of a namespaced command spec
 // goes to that spec.
 func (im importer) copyMarkdownDirTo(srcDir, dstDir string) ([]string, error) {
+	return im.copyMarkdownDirSkipping(srcDir, dstDir, nil)
+}
+
+// copyMarkdownDirSkipping is copyMarkdownDirTo that leaves out each source
+// path in skip.
+func (im importer) copyMarkdownDirSkipping(srcDir, dstDir string, skip map[string]bool) ([]string, error) {
 	if !im.dirExists(srcDir) || im.skippedByImportAll(im.importAllRoot(), srcDir, true) {
 		return nil, nil
 	}
@@ -521,7 +527,7 @@ func (im importer) copyMarkdownDirTo(srcDir, dstDir string) ([]string, error) {
 			continue
 		}
 		src := filepath.Join(srcDir, e.Name())
-		if im.skippedByImportAll(im.importAllRoot(), src, false) {
+		if skip[src] || im.skippedByImportAll(im.importAllRoot(), src, false) {
 			continue
 		}
 		dst := filepath.Join(dstDir, e.Name())

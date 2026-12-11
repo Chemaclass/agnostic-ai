@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -9,8 +10,43 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/openhands"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
+
+func TestImportOpenhands_RejectsOutsideAgentOutput(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Chdir(t, dir)
+	project := fmt.Sprintf("version: 1\ntargets: [openhands]\noutputs:\n  openhands:\n    agents-dir: %q\n", t.TempDir())
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), project)
+	const agent = "---\nname: original\n---\n\nProject agent.\n"
+	writeFile(t, filepath.Join(dir, ".agents", "agents", "original.md"), agent)
+	lock, err := acquireLedgerLock(dir, "import")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := lock.Close(); err != nil {
+		t.Fatal(err)
+	}
+	before := snapshotProject(t, dir)
+	for _, args := range [][]string{{"import", "openhands", "--dry-run"}, {"import", "openhands"}} {
+		if _, err := runCLI(t, args...); err == nil || !strings.Contains(err.Error(), "OpenHands agent folder outside the project") {
+			t.Errorf("%v: expected refusal of external output, got %v", args, err)
+		}
+		assertProjectUnchanged(t, before, snapshotProject(t, dir))
+	}
+}
+
+func TestImportOpenhands_ReadsAbsoluteInProjectAgentOutput(t *testing.T) {
+	assertDryRunMatchesRealImport(t, "openhands", func(t *testing.T, dir string) {
+		t.Helper()
+		agents := filepath.Join(dir, "custom-agents")
+		project := fmt.Sprintf("version: 1\ntargets: [openhands]\noutputs:\n  openhands:\n    agents-dir: %q\n", agents)
+		writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), project)
+		writeFile(t, filepath.Join(agents, "reviewer.md"), "---\nname: reviewer\n---\n\nReview the diff.\n")
+	})
+}
 
 // seedOpenhandsBundle writes one spec per kind the openhands adapter
 // emits: an always-on rule, a path-triggered rule, an agent, a skill, a
@@ -519,4 +555,110 @@ func TestImportOpenhands_KeepsHookTimeoutsAndAsyncInOrder(t *testing.T) {
 		t.Errorf("second round trip changed hooks:\n%s\nwant\n%s", next, first)
 	}
 	execCLI(t, "sync", "--check")
+}
+
+func TestImportOpenhands_PreservesProjectAgentDirectoryPrecedence(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Chdir(t, dir)
+	silence(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [openhands]\nbuiltins: []\noutputs:\n  openhands:\n    agents-dir: custom/agents\n")
+	for path, fixture := range map[string]string{
+		".agents/agents/primary.md":      "---\nname: review\ndescription: Primary\n---\nReview.\n",
+		".openhands/agents/other.md":     "---\nname: review\ndescription: Shadowed\n---\nReview.\n",
+		".openhands/agents/secondary.md": "---\ndescription: Secondary\nskills: [review]\n---\nReview.\n",
+		".openhands/agents/README.md":    "# Native agent notes\n",
+		"custom/agents/custom.md":        "---\ndescription: Configured path\n---\nReview.\n",
+		".agnostic-ai/agents/primary.md": "---\nname: review\ndescription: Primary\n---\nReview.\n",
+	} {
+		writeFile(t, path, fixture)
+	}
+	out, err := importOutput(t, "import", "openhands", "--dry-run", "--diff")
+	if err != nil || !strings.Contains(out, ".agnostic-ai/agents/secondary.md") || !strings.Contains(out, ".agnostic-ai/agents/custom.md") {
+		t.Fatalf("preview missed an agent directory: %v\n%s", err, out)
+	}
+	execCLI(t, "import", "openhands")
+	if got := readDirNames(t, ".agnostic-ai/agents"); strings.Join(got, ",") != "custom.md,primary.md,secondary.md" {
+		t.Errorf("imported agents = %v", got)
+	}
+	if got := readFile(t, ".agnostic-ai/agents/primary.md"); !strings.Contains(got, "description: Primary") {
+		t.Errorf("secondary agent shadowed primary or lost prior portable path: %s", got)
+	}
+	execCLI(t, "sync", "-t", "openhands")
+	got := readFile(t, "custom/agents/secondary.md")
+	_, meta, _, err := spec.SplitFrontmatter([]byte(got))
+	if err != nil || !reflect.DeepEqual(meta["skills"], []any{"review"}) {
+		t.Errorf("secondary agent's native skills did not round-trip: %v, %s", err, got)
+	}
+	execCLI(t, "sync", "--check", "-t", "openhands")
+	execCLI(t, "lint")
+}
+
+func TestImportOpenhands_PreservesSDKModelHooksInMatcherOrder(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	silence(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [openhands]\nbuiltins: []\n")
+	writeFile(t, ".openhands/hooks.json", `{"pre_tool_use":[{"matcher":"terminal","hooks":[
+		{"type":"command","command":"printf first"},
+		{"type":"prompt","name":"review prompt","prompt":"Review the fixture.","timeout":10},
+		{"type":"agent","name":"review agent","system_prompt":"Review the fixture.","tools":["read"],"max_iterations":0},
+		{"type":"command","command":"printf last"}
+	]}]}`)
+	execCLI(t, "import", "openhands")
+	execCLI(t, "validate")
+	execCLI(t, "lint")
+	execCLI(t, "sync", "-t", "openhands")
+	out := readFile(t, ".openhands/hooks.json")
+	var native struct {
+		Hooks map[string][]openhands.HookGroup
+	}
+	if err := json.Unmarshal([]byte(out), &native); err != nil {
+		t.Fatalf("parse synced hooks: %v", err)
+	}
+	groups := native.Hooks["PreToolUse"]
+	if len(groups) != 1 || groups[0].Matcher != "terminal" {
+		t.Fatalf("native matcher changed: %s", out)
+	}
+	got := groups[0].Hooks
+	for i := range got {
+		if got[i].Type == "command" {
+			got[i].Command = adapters.StripHookTargetExport(got[i].Command, "openhands")
+		}
+	}
+	want := []openhands.HookEntry{
+		{Type: "command", Command: "printf first"},
+		{Type: "prompt", Name: "review prompt", Prompt: "Review the fixture.", Timeout: new(10)},
+		{Type: "agent", Name: "review agent", SystemPrompt: "Review the fixture.", Tools: []string{"read"}, MaxIterations: new(0)},
+		{Type: "command", Command: "printf last"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("native handlers = %+v, want %+v", got, want)
+	}
+	execCLI(t, "sync", "--check", "-t", "openhands")
+}
+
+func TestValidate_OpenhandsSDKAgentHookNeedsNoCommandOrPrompt(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	silence(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [openhands]\nbuiltins: []\n")
+	path := ".agnostic-ai/hooks/check.yaml"
+	writeFile(t, path, "name: check\nevent: Stop\ntargets: [openhands]\ntype: agent\n")
+	execCLI(t, "validate")
+	execCLI(t, "lint")
+	execCLI(t, "sync", "-t", "openhands")
+	if out := readFile(t, ".openhands/hooks.json"); !strings.Contains(out, `"type": "agent"`) {
+		t.Errorf("agent hook was omitted: %s", out)
+	}
+	for _, tc := range []struct{ fields, want string }{
+		{"type: prompt", "require prompt text"},
+		{"type: agent\n  command: printf fixture", "require no command"},
+		{"type: agent\n  async: true", "require async to be off"},
+	} {
+		writeFile(t, path, "name: check\nevent: Stop\ntarget: openhands\nx-openhands:\n  "+tc.fields+"\n")
+		for _, cmd := range []string{"validate", "lint"} {
+			out, err := runCLI(t, cmd)
+			if err == nil || !strings.Contains(out, tc.want) {
+				t.Errorf("%s: wanted %s, got %v\n%s", cmd, tc.want, err, out)
+			}
+		}
+	}
 }

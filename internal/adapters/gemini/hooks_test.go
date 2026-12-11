@@ -118,3 +118,25 @@ func TestEmit_StdoutDecisionWrapsNativeHandlers(t *testing.T) {
 		t.Errorf("decision = %q", reply.Decision)
 	}
 }
+
+func TestEmit_WarnsWhenSessionStartUsesCompactMatcher(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	var diagnostics strings.Builder
+	bundle := spec.NewBundle([]spec.Entry{{
+		Kind: spec.KindHook, Name: "compact", Meta: map[string]any{
+			"event": "SessionStart", "matcher": "compact", "command": "fixture",
+		},
+	}})
+	notes := emit.NewNotes(&diagnostics)
+	if err := New().Emit(emit.NewSession(notes), bundle, &config.Config{}, false); err != nil {
+		t.Fatal(err)
+	}
+	notes.FlushCoverageNotes()
+	if got := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/settings.json")); !strings.Contains(got, `"SessionStart"`) ||
+		!strings.Contains(got, `"matcher": "compact"`) {
+		t.Errorf("sync changed the requested event or matcher: %s", got)
+	}
+	if !strings.Contains(diagnostics.String(), "Use PreCompress") {
+		t.Errorf("missing compaction timing guidance: %s", &diagnostics)
+	}
+}

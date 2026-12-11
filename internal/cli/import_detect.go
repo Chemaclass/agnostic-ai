@@ -72,7 +72,6 @@ func filterToCanonicalOrder(picked map[string]bool) []string {
 // one target only, and it is the most common trace of an existing setup.
 //
 // Goose shares `.agents/plugins/` with Antigravity; only its nested hook file counts.
-// OpenCode leaves out `opencode.jsonc`: neither import nor sync reads it.
 var targetMarkers = map[string][]string{
 	"codebuddy":   {".codebuddy", "CODEBUDDY.md"},
 	"claude":      {".claude", "CLAUDE.md"},
@@ -88,7 +87,7 @@ var targetMarkers = map[string][]string{
 	"amp":         {".amp"},
 	"zed":         {".zed"},
 	"warp":        {".warp"},
-	"opencode":    {".opencode", "opencode.json"},
+	"opencode":    {".opencode", opencodeMCPFile, "opencode.jsonc"},
 	"antigravity": {".agent", ".agents/rules"},
 	"junie":       {".junie"},
 	"kiro":        {".kiro"},

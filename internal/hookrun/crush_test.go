@@ -124,17 +124,15 @@ func TestRunCrush_NamesCrushBuiltinsItTookFromPath(t *testing.T) {
 	}
 }
 
-func TestRunCrush_RecordsCoreUtilsOnlyWhereCrushServesThem(t *testing.T) {
-	t.Setenv("CRUSH_CORE_UTILS", "")
-	if r := RunCrush("ls >/dev/null 2>&1; true", t.TempDir(), os.Environ(), nil, 5*time.Second, "linux"); len(r.FromPath) != 0 {
-		t.Errorf("Crush runs ls from PATH off Windows: %v", r.FromPath)
-	}
-	if r := RunCrush("ls >/dev/null 2>&1; true", t.TempDir(), os.Environ(), nil, 5*time.Second, "windows"); !slices.Equal(r.FromPath, []string{"ls"}) {
-		t.Errorf("Crush serves ls itself on Windows: %v", r.FromPath)
-	}
+func TestRunCrush_RecordsTurtleUtilitiesAcrossPlatforms(t *testing.T) {
 	t.Setenv("CRUSH_CORE_UTILS", "false")
-	if r := RunCrush("ls >/dev/null 2>&1; true", t.TempDir(), os.Environ(), nil, 5*time.Second, "windows"); len(r.FromPath) != 0 {
-		t.Errorf("CRUSH_CORE_UTILS=false turns them off: %v", r.FromPath)
+	for _, goos := range []string{"darwin", "linux", "windows"} {
+		t.Run(goos, func(t *testing.T) {
+			r := RunCrush("ls >/dev/null 2>&1; grep --version >/dev/null 2>&1; true", t.TempDir(), os.Environ(), nil, 5*time.Second, goos)
+			if !slices.Equal(r.FromPath, []string{"ls", "grep"}) {
+				t.Errorf("host utilities = %v, want ls and grep", r.FromPath)
+			}
+		})
 	}
 }
 

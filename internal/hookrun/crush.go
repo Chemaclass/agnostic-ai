@@ -13,7 +13,6 @@ import (
 	"regexp"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -33,12 +32,13 @@ import (
 //     v0.105.0 pins v3.15.0 (go.mod:82, checked 2026-12-07), which go.mod
 //     here matches, with its own handler stack: builtins, then script
 //     dispatch, then the block list, which hooks leave empty
-//     (run.go:301-311, hooks/runner.go:158-161), then Go core utilities
-//     on Windows only (shell/coreutils.go:11-18).
+//     (run.go:301-311, hooks/runner.go:158-161). Crush v1.0.0 runs its
+//     Turtle coreutils middleware by default on every platform.
 //   - working directory: the project directory (agent/coordinator.go:872,
 //     hooks/runner.go:182).
-//   - stdin payload: event, session_id, cwd, tool_name, and tool_input
-//     (hooks/input.go:23-49); env, rechecked at tag v0.101.0, adds
+//   - stdin payload: event, hook_event_name, session_id, cwd, tool_name,
+//     tool_input, and tool_use_id (v1.0.0 hooks/input.go:23-60). The env,
+//     rechecked at tag v0.101.0, adds
 //     CRUSH_* and CLAUDE_PROJECT_DIR (hooks/input.go:68-94), shell
 //     markers (shell/shell.go:43-49), and non-interactive variables
 //     (shell/run.go:222-255).
@@ -54,9 +54,7 @@ import (
 //     (config/config.go:806-823); a timed-out hook does not block
 //     (hooks/runner.go:210-218).
 //
-// Crush's jq builtin and its Windows core utilities are Go programs
-// hook run does not carry. A hook that calls one runs the program on
-// PATH instead, and the run says so as an assumption.
+// The diagnostic records host fallbacks for jq and Turtle utilities.
 const crushSource = "https://github.com/charmbracelet/crush/tree/76cc5c574e15072b15aaed0f4f843a5711fae0d9/internal/hooks"
 
 const (
@@ -73,12 +71,21 @@ const (
 // (shellconfig/register.go:21-29).
 var crushConfigBuiltins = []string{"provider", "model", "mcp", "lsp", "permissions", "hook", "option"}
 
-// crushCoreUtils are the commands mvdan.cc/sh/x/coreutils serves in
-// process (x@b5028a3332a4 coreutils/coreutils.go:37-53), which Crush
-// installs on Windows unless CRUSH_CORE_UTILS says otherwise.
+// crushCoreUtils lists bare commands in the Turtle shcoreutils v0.2.3
+// dispatch table used by Crush v1.0.0.
 var crushCoreUtils = []string{
-	"cat", "chmod", "cp", "find", "ls", "mkdir", "mv", "rm", "touch", "xargs",
-	"base64", "gzcat", "gzip", "gunzip", "mktemp", "shasum", "tar",
+	"base32", "base64", "basename", "cat", "chgrp", "chmod", "chown", "cksum",
+	"cmp", "comm", "compress", "cp", "csplit", "cut", "date", "dd",
+	"diff", "dirname", "du", "env", "expand", "expr", "find", "fold",
+	"grep", "gunzip", "gzcat", "gzip", "head", "id", "install", "join",
+	"link", "ln", "logname", "ls", "md5sum", "mkdir", "mktemp", "mv",
+	"nice", "nl", "nohup", "nproc", "od", "paste", "patch", "pr",
+	"printenv", "readlink", "realpath", "rm", "rmdir", "sed", "seq", "sha1sum",
+	"sha224sum", "sha256sum", "sha384sum", "sha512sum", "shasum", "shuf", "sleep", "sort",
+	"split", "stat", "strings", "sync", "tac", "tail", "tar", "tee",
+	"time", "timeout", "touch", "tr", "truncate", "uname", "uncompress", "unexpand",
+	"uniq", "unlink", "unzip", "uudecode", "uuencode", "wc", "which", "whoami",
+	"xargs", "yes", "zcat", "zip",
 }
 
 // crushNonInteractiveEnv replaces the caller's values on every shell
@@ -127,7 +134,10 @@ func buildCrush(event, matcher, root string, in Input) (Payload, error) {
 	if err != nil {
 		return Payload{}, err
 	}
-	doc := map[string]any{"event": crushEvent, "session_id": SessionID, "cwd": root, "tool_name": p.Trigger, "tool_input": input}
+	doc := map[string]any{
+		"event": crushEvent, "hook_event_name": crushEvent, "session_id": SessionID, "cwd": root,
+		"tool_name": p.Trigger, "tool_input": input, "tool_use_id": toolUseID,
+	}
 	return marshal(p, doc)
 }
 
@@ -178,11 +188,10 @@ func (b *lockedBuffer) String() string {
 // crushShell runs hook commands with Crush's handler stack and records
 // each Go program of Crush's that it had to take from PATH.
 type crushShell struct {
-	groups    crushGroups
-	goos      string
-	coreUtils bool
-	mu        sync.Mutex
-	fromPath  []string
+	groups   crushGroups
+	goos     string
+	mu       sync.Mutex
+	fromPath []string
 }
 
 func (s *crushShell) took(name string) {
@@ -224,7 +233,7 @@ func (s *crushShell) builtins(next interp.ExecHandlerFunc) interp.ExecHandlerFun
 
 func (s *crushShell) coreUtilsFromPath(next interp.ExecHandlerFunc) interp.ExecHandlerFunc {
 	return func(ctx context.Context, args []string) error {
-		if s.coreUtils && len(args) > 0 && slices.Contains(crushCoreUtils, args[0]) {
+		if len(args) > 0 && slices.Contains(crushCoreUtils, args[0]) {
 			s.took(args[0])
 		}
 		return next(ctx, args)
@@ -453,15 +462,6 @@ func crushInterpreter(path string) (string, error) {
 	return resolved, nil
 }
 
-// crushCoreUtilsOn reads CRUSH_CORE_UTILS the way shell/coreutils.go:11-18
-// does: a boolean wins, and Windows is the default.
-func crushCoreUtilsOn(goos string) bool {
-	if on, err := strconv.ParseBool(os.Getenv("CRUSH_CORE_UTILS")); err == nil {
-		return on
-	}
-	return goos == "windows"
-}
-
 // CrushDedupe keeps the first handler of each command, as Crush runs a
 // repeated command once (hooks/runner.go:96-105).
 func CrushDedupe(handlers []Handler) []Handler {
@@ -502,7 +502,7 @@ func RunCrush(command, dir string, env []string, stdin []byte, timeout time.Dura
 	if err != nil {
 		return Result{StartErr: fmt.Errorf("could not parse command: %w", err)}
 	}
-	shell := &crushShell{goos: goos, coreUtils: crushCoreUtilsOn(goos)}
+	shell := &crushShell{goos: goos}
 	var stdout, stderr lockedBuffer
 	runner, err := shell.runner(dir, expand.ListEnviron(env...), bytes.NewReader(stdin), &stdout, &stderr, nil)
 	if err != nil {
@@ -675,8 +675,7 @@ func crushAddsContext(r Result) bool {
 	return decideCrush(r) == Allow && reply.context != ""
 }
 
-// CrushAssumptions names what r ran from PATH that Crush runs as its
-// own Go program.
+// CrushAssumptions names host commands Crush may replace with built-ins.
 func CrushAssumptions(r Result) []Assumption {
 	var out []Assumption
 	if slices.Contains(r.FromPath, "jq") {
@@ -689,7 +688,7 @@ func CrushAssumptions(r Result) []Assumption {
 		}
 	}
 	if len(utils) > 0 {
-		out = append(out, Assumption{Item: "coreutils", Value: strings.Join(utils, ", ") + " on PATH", Reason: "Crush runs its Go core utilities on Windows (internal/shell/coreutils.go); set CRUSH_CORE_UTILS=false to match"})
+		out = append(out, Assumption{Item: "coreutils", Value: strings.Join(utils, ", ") + " on PATH", Reason: "Crush v1.0.0 uses Turtle core utilities by default. This diagnostic uses PATH without resolving Crush's coreutils setting"})
 	}
 	return out
 }

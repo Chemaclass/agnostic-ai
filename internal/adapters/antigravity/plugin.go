@@ -2,6 +2,7 @@ package antigravity
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
@@ -29,4 +30,21 @@ func pluginRoots(paths ...string) []string {
 		out = append(out, emit.PluginRootOf(p, pluginComponents))
 	}
 	return out
+}
+
+func writePluginManifests(sess *emit.Session, roots []string, dryRun bool) error {
+	var legacy []string
+	for _, root := range roots {
+		if root == "" {
+			continue
+		}
+		preferred := filepath.Join(root, ".antigravity-plugin", "plugin.json")
+		if _, err := os.Lstat(preferred); err == nil {
+			continue
+		} else if !emit.IsAbsent(err) {
+			return fmt.Errorf("%s: %w", preferred, err)
+		}
+		legacy = append(legacy, root)
+	}
+	return emit.WritePluginManifests(sess, legacy, dryRun)
 }

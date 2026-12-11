@@ -121,6 +121,7 @@ type previewOptions struct {
 	tree              *againstTree
 	removals          func([]driftReport) ([]driftReport, error)
 	keepEdits         bool
+	showPreviewNotes  bool
 	sharedOutputCheck *adapters.Session
 }
 
@@ -169,7 +170,7 @@ func previewDrift(cfg *config.Config, bundle spec.Bundle, targets []string, back
 	} else if reports, err = opts.tree.recollect(reports, targets, gitignoreFlag, &out); err != nil {
 		return nil, syncDrops{}, nil, err
 	}
-	drops, notesErr := checkCoverageNotes(cfg, targets, out)
+	drops, notesErr := checkCoverageNotes(cfg, targets, opts.showPreviewNotes, out)
 	return reports, drops, notesErr, nil
 }
 
@@ -574,6 +575,7 @@ func (r syncRun) dispatch() error {
 
 func (r syncRun) preview(opts previewOptions) ([]driftReport, syncDrops, error, error) {
 	opts.output = r.output
+	opts.showPreviewNotes = !r.f.jsonOut && (r.f.plan || r.f.check)
 	if opts.tree == nil && (r.f.check || r.f.dryRun) {
 		opts.sharedOutputCheck = newMainSession(r.cfg, false, editGuard{}, r.output)
 	}

@@ -22,7 +22,7 @@ var hookEventHandlerTypes = func() map[string][]string {
 		}},
 		{[]string{"command", "http", "mcp_tool"}, []string{
 			"ConfigChange", "CwdChanged", "DirectoryAdded", "Elicitation", "ElicitationResult", "FileChanged",
-			"InstructionsLoaded", "MessageDisplay", "Notification", "PostCompact", "PostModelSwitch", "PreCompact",
+			"InstructionsLoaded", "Interrupt", "MessageDisplay", "Notification", "PostCompact", "PostModelSwitch", "PreCompact",
 			"PreModelSwitch", "PreSkillShellCommand", "SessionEnd", "StopFailure", "SubagentStart", "WorktreeCreate", "WorktreeRemove",
 		}},
 		{[]string{"command", "mcp_tool"}, []string{"SessionStart"}},

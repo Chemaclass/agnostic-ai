@@ -15,13 +15,9 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-func (im importer) readOpencodeMCP(root string) (map[string]any, bool, error) {
-	path := filepath.Join(root, opencodeMCPFile)
-	doc, found, err := readNativeJSONWithImporter[map[string]any](im, path, true)
-	if err != nil || !found {
-		return nil, false, err
-	}
-	mcp, _ := doc[opencodeMCPKey].(map[string]any)
+func readOpencodeMCP(native opencodeImportConfig) (map[string]any, bool, error) {
+	path := native.source(opencodeMCPKey)
+	mcp, _ := native.doc[opencodeMCPKey].(map[string]any)
 	servers, envelope := mcp["servers"].(map[string]any)
 	if !envelope {
 		return mcp, false, nil
@@ -63,12 +59,7 @@ func opencodeV1MCPEntry(entry map[string]any) bool {
 	return commandString || commandArray || url || typeName == "local" || typeName == "remote"
 }
 
-func (im importer) planOpencodeV2MCP(root string, sources config.Sources) (map[string]any, error) {
-	mcp, native, err := im.readOpencodeMCP(root)
-	if err != nil || !native {
-		return nil, err
-	}
-	path := filepath.Join(root, opencodeMCPFile)
+func (im importer) planOpencodeV2MCP(root string, sources config.Sources, path string, mcp map[string]any) (map[string]any, error) {
 	bundle, err := im.loadOpencodeOwners(root, sources)
 	if err != nil {
 		return nil, err

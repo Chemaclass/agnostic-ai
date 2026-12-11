@@ -44,20 +44,41 @@ func (im importer) importFromKimi(root string, src config.Sources, cfg *config.C
 	}
 	fields := fieldsOf("name", "description", "disable-model-invocation", "x-kimi")
 	seen := map[string]bool{}
-	transform := func(data []byte) ([]byte, error) {
-		out, err := im.normalizeKimiMarkdown("skill", data, "")
-		if err == nil {
-			meta, _, _ := markdownSpecFrontmatter(out)
-			name, _ := meta["name"].(string)
+	var alternate bool
+	skipSkill := func(path string, data []byte) bool {
+		_, _, meta := textedit.ClaudeFrontmatter(strings.ReplaceAll(header.Strip(string(data)), "\r\n", "\n"))
+		name, _ := meta["name"].(string)
+		name = strings.TrimSpace(name)
+		if alternate && seen[name] {
+			rel, _ := filepath.Rel(root, path)
+			im.output().Summaryf("  ! skipped %s: another imported skill already provides %q\n", filepath.ToSlash(rel), name)
+			return true
+		}
+		if name != "" {
 			seen[name] = true
 		}
-		return out, err
+		return false
 	}
-	if _, err := im.importSkillFoldersWith(root, filepath.Join(root, skills), im.importSourcePath(root, src.Skills), skillFolderImportOpts{Fields: &fields, TransformSkill: transform, SkipNames: seen}); err != nil {
-		return err
+	transform := func(data []byte) ([]byte, error) {
+		return im.normalizeKimiMarkdown("skill", data, "")
 	}
-	if err := im.importKimiFlatSkills(root, skills, im.importSourcePath(root, src.Skills), fields, seen); err != nil {
-		return err
+	skillDirs := []string{skills}
+	if o.SkillsDir == "" {
+		skillDirs = append(skillDirs, ".agents/skills")
+	}
+	for i, dir := range skillDirs {
+		alternate = i > 0
+		if alternate {
+			if err := im.noteKimiSkillCollisions(root, skills, dir, seen); err != nil {
+				return err
+			}
+		}
+		if _, err := im.importSkillFoldersWith(root, filepath.Join(root, dir), im.importSourcePath(root, src.Skills), skillFolderImportOpts{Fields: &fields, TransformSkill: transform, SkipNames: seen, SkipSkill: skipSkill}); err != nil {
+			return err
+		}
+		if err := im.importKimiFlatSkills(root, dir, im.importSourcePath(root, src.Skills), fields, seen, alternate); err != nil {
+			return err
+		}
 	}
 	servers, err := im.readJSONMapAt(filepath.Join(root, mcp), "mcpServers")
 	if err != nil {
@@ -187,9 +208,31 @@ func (im importer) importKimiProjectInstructions(root, main, rules string) error
 	return nil
 }
 
+func (im importer) noteKimiSkillCollisions(root, first, second string, seen map[string]bool) error {
+	entries, err := os.ReadDir(filepath.Join(root, second))
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read %s: %w", second, err)
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		candidate := filepath.Join(second, name, "SKILL.md")
+		if !entry.IsDir() && filepath.Ext(name) == ".md" {
+			candidate = filepath.Join(second, name)
+			name = strings.TrimSuffix(name, ".md")
+		}
+		if seen[name] && projectfs.RegularFileInsideWithAccess(root, filepath.Join(root, candidate), im.files) {
+			im.output().Summaryf("  ! skipped %s: a skill of the same name was kept from %s\n", filepath.ToSlash(candidate), filepath.ToSlash(filepath.Join(first, name)))
+		}
+	}
+	return nil
+}
+
 // importKimiFlatSkills imports each flat <name>.md skill in the skills
 // directory whose name is not in seen, and records the names it imports.
-func (im importer) importKimiFlatSkills(root, skills, dst string, fields specFields, seen map[string]bool) error {
+func (im importer) importKimiFlatSkills(root, skills, dst string, fields specFields, seen map[string]bool, alternate bool) error {
 	flat, err := os.ReadDir(filepath.Join(root, skills))
 	if err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("read %s: %w", skills, err)
@@ -217,6 +260,9 @@ func (im importer) importKimiFlatSkills(root, skills, dst string, fields specFie
 		meta, _, _ := markdownSpecFrontmatter(data)
 		semanticName, _ := meta["name"].(string)
 		if seen[semanticName] {
+			if alternate {
+				im.output().Summaryf("  ! skipped %s: another skills directory already provides %q\n", filepath.ToSlash(filepath.Join(skills, f.Name())), semanticName)
+			}
 			continue
 		}
 		seen[semanticName] = true

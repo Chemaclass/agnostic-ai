@@ -159,6 +159,11 @@ func (s *Session) ClaimsUnchangedValue(path string, dryRun bool, keyPath ...stri
 	if err != nil {
 		return false
 	}
+	return s.ClaimsUnchangedJSON(path, doc, keyPath...)
+}
+
+// ClaimsUnchangedJSON checks a previously decoded snapshot against the last sync's claim.
+func (s *Session) ClaimsUnchangedJSON(path string, doc *OrderedJSON, keyPath ...string) bool {
 	raw, found := jsonValueAt(doc, keyPath)
 	return found && unchangedSince(s.prior().MergedKeys(path), keyPath, raw)
 }

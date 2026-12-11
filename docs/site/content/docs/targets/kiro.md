@@ -56,6 +56,8 @@ AGENTS.md                          # entry-point pointer body, plus the rules bl
 .kiroignore                        # when ignore entries exist
 ```
 
+For Kiro CLI 3.10.1 or later in V3 sessions, sync keeps the configured `oauth.issuer` for HTTP MCP servers in both workspace and named-agent output. [Kiro service client setup](https://kiro.dev/docs/mcp/configuration/#sign-in-as-a-service-client)
+
 For field mappings, output overrides, and import coverage, see the [Kiro native reference](@/docs/targets/kiro-reference.md).
 
 ## Verify

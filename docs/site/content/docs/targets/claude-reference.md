@@ -36,6 +36,8 @@ Legacy `rules-mode: import` is for versions without native rules loading. `rules
 
 A declared `disallowedTools` or `x-claude.disallowedTools` wins over `readonly`. A null override omits it. Claude Code skips names starting with `-` or containing `:`; sync rejects them before writing, including names from `x-claude`.
 
+Claude Code 2.1.340 or later skips a project agent when its YAML frontmatter exceeds 64 KB (65,536 bytes). Sync identifies the oversized file and leaves it out of the list of agents Claude Code reads. Shorten the frontmatter or move detail into the body. [Claude Code changelog](https://github.com/anthropics/claude-code/blob/v2.1.340/CHANGELOG.md#21340).
+
 For user-level agents and user settings, see [user configuration](@/docs/global-configuration.md).
 
 ## Hook mappings
@@ -52,6 +54,8 @@ Hooks merge into `.claude/settings.json`. See the [native hook reference](https:
 Handlers keep `timeout`, `statusMessage`, `if`, and `once`. `args`, `async`, `asyncRewake`, and `shell` are command-only. `once` has no effect in settings hooks; Claude Code honors it only in skill frontmatter. Experimental agent handlers are not emitted.
 
 Claude Code runs some handlers only on some events. Prompt handlers run on tool, permission, `UserPromptSubmit`, `UserPromptExpansion`, `Stop`, `SubagentStop`, `TaskCreated`, `TaskCompleted`, and `TeammateIdle` events. HTTP handlers run everywhere except `SessionStart` and `Setup`. MCP tool handlers never run on `Setup`. `if` works only on `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PermissionRequest`, `PermissionDenied`, and `PreSkillShellCommand`; on another event the hook never runs. `PreSkillShellCommand` (Claude Code 2.1.332 or later) runs before a shell command that a skill or command injects as it loads, matches `Bash` or `PowerShell`, and cannot run a prompt handler: Claude Code blocks every injected command such a hook matches. Sync still writes such a hook and prints a note. See the [hook types per event](https://code.claude.com/docs/en/hooks).
+
+[`Interrupt`](https://code.claude.com/docs/en/hooks#interrupt) needs Claude Code 2.1.335 or later. It runs command, HTTP, and MCP-tool handlers when an interrupt ends the main turn. Match `user`, `session`, or `system` to select the interrupt source. Claude Code uses this event to observe the interrupt and ignores the hook's decision.
 
 `failClosed: true` becomes `onFailure: "block"`. Command and HTTP handlers need Claude Code 2.1.295 or later. MCP-tool handlers (`mcp_tool`) need 2.1.328 or later. Use synchronous `PreToolUse` or `UserPromptSubmit` when a failed check must stop an action. Claude ignores this field for `Stop`, `SubagentStop`, `TaskCompleted`, `TeammateIdle`, and background command handlers (`async` or `asyncRewake`). Import keeps the MCP-tool value and other native values under `x-claude`. Portable `failClosed: true` wins. [Claude Code hook failures](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails)
 

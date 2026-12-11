@@ -378,10 +378,10 @@ No user-level instructions file:
 - Jules documents nothing at user level.
 - Ellipsis reads only files in the repository.
 
-Hooks reach these tools at user level: Claude Code, CodeBuddy Code, Codex, Gemini, Qoder, Cursor, Augment, Kiro CLI V3, Copilot, Cline SDK/CLI, Grok Build, Kimi Code CLI, Qwen Code, Mistral Vibe, Goose, Factory, Trae, and Antigravity. Antigravity requires [explicit hook targeting](@/docs/global-configuration.md). The others have no user-level hook output:
+Hooks reach these tools at user level: Claude Code, CodeBuddy Code, Codex, Gemini, Qoder, Cursor, Augment, Kiro CLI V3, Copilot, Cline SDK/CLI, Grok Build, Kimi Code CLI, Qwen Code, Mistral Vibe, Goose, Factory, Trae, the local OpenHands SDK, and Antigravity. Antigravity requires [explicit hook targeting](@/docs/global-configuration.md). The others have no user-level hook output:
 
 - Devin CLI and Crush use hook formats that user-level sync does not write.
-- Junie's hooks are Early Access.
+- User sync omits Junie hooks. Junie CLI reads them from `~/.junie/config.json` when you configure them there. [Native hook setup](https://junie.jetbrains.com/docs/junie-cli-hooks.html)
 - Amp, OpenCode, and Kilo take hooks only as TypeScript plugins. Sync writes them at project level only, for OpenCode (`.opencode/plugins/`) and Kilo (`.kilo/plugin/`).
 - OpenCode defaults to V1. A hook selects [V2](@/docs/targets/opencode.md#opencode-v2-hooks) with `x-opencode.plugin-api: v2` on macOS and Linux.
 - On Windows, V2 refuses matching callbacks, so keep the default V1 hooks.
@@ -414,7 +414,7 @@ A dash means user-level sync writes nothing for that kind.
 | **factory** | `~/.factory/AGENTS.md` | inlined | `~/.factory/hooks.json` | `~/.factory/skills/<name>/` | `~/.factory/droids/<name>.md` | - |
 | **kilo** | `~/.config/kilo/AGENTS.md` | inlined | - | `~/.kilo/skills/<name>/` | `~/.config/kilo/agents/<name>.md` | - |
 | **goose** | `~/.config/goose/.goosehints` | inlined | `~/.agents/plugins/agnostic-ai-global/hooks/hooks.json` | `~/.agents/skills/<name>/` | `~/.agents/agents/<name>.md` | - |
-| **openhands** | - | - | - | `~/.agents/skills/<name>/` | `~/.agents/agents/<name>.md` | - |
+| **openhands** | - | - | [`~/.openhands/hooks.json`](@/docs/targets/openhands-reference.md#local-sdk-user-hooks) | `~/.agents/skills/<name>/` | `~/.agents/agents/<name>.md` | - |
 | **trae** | - | - | `~/.trae/hooks.json` | `~/.trae/skills/<name>/` | `~/.trae-cn/agents/<name>.md` | - |
 | **grok** | `~/.grok/AGENTS.md` | inlined | `~/.grok/hooks/<name>.json` | `~/.grok/skills/<name>/` | `~/.grok/agents/<name>.md` | - |
 | **qwen** | `~/.qwen/QWEN.md` | inlined | `~/.qwen/settings.json` | `~/.qwen/skills/<name>/` | `~/.qwen/agents/<name>.md` | - |

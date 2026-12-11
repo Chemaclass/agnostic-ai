@@ -121,6 +121,39 @@ func TestImportZedMCP_LeavesOutServerWithOAuthSecret(t *testing.T) {
 	})
 }
 
+func TestImportZedMCP_LeavesOutExtensionServersWithSettingsSecrets(t *testing.T) {
+	zedMCPProject(t, `{
+  "context_servers": {
+    "zeta": {"settings": {"api_key": "s3cr3t-literal-value-9f8e7d"}},
+    "alpha": {"settings": {"api_key": "s3cr3t-literal-value-1a2b3c"}},
+    "plain": {"url": "https://example.test/plain", "timeout": 30}
+  }
+}`)
+	got := runCaptured(t, "import", "zed")
+
+	if !strings.Contains(got, "--- error\n<nil>") {
+		t.Fatalf("one extension server with a secret must not fail the import:\n%s", got)
+	}
+	alpha, zeta := strings.Index(got, "MCP server alpha"), strings.Index(got, "MCP server zeta")
+	if alpha < 0 || zeta < alpha {
+		t.Errorf("both servers must be reported, sorted by name:\n%s", got)
+	}
+	for _, name := range []string{"alpha", "zeta"} {
+		if _, err := os.Stat(filepath.Join(".agnostic-ai", "mcps", name+".yaml")); !os.IsNotExist(err) {
+			t.Errorf("server %s with a settings secret must be left out: %v", name, err)
+		}
+	}
+	if !strings.Contains(readFile(t, filepath.Join(".agnostic-ai", "mcps", "plain.yaml")), "timeout: 30") {
+		t.Errorf("other servers must still import")
+	}
+	_ = filepath.WalkDir(".agnostic-ai", func(path string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.Contains(readFile(t, path), "s3cr3t-literal") {
+			t.Errorf("secret written to %s", path)
+		}
+		return nil
+	})
+}
+
 func TestPreviewMCPSpecZed_RefusesOAuthSecret(t *testing.T) {
 	server := map[string]any{
 		"url":   "https://example.test/mcp",

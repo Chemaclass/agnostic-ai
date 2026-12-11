@@ -62,7 +62,7 @@ func TestImportFromAmp_ImportsMCPServers(t *testing.T) {
     "fs": {"command": "fs-server", "args": ["--root", "."]}
   }
 }`
-	writeFile(t, filepath.Join(dir, ampSettingsFile), settings)
+	writeFile(t, filepath.Join(dir, ".amp", "settings.json"), settings)
 	if err := importFromAmp(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}

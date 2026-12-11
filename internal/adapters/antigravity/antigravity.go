@@ -300,7 +300,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 		return err
 	}
 
-	if err := emit.WritePluginManifests(sess, pluginRoots(
+	if err := writePluginManifests(sess, pluginRoots(
 		rulesDir, agentsDir, skillsDir,
 		mcpFile,
 		emit.OutputHooksFile(cfg, target, defaultHooksFile),

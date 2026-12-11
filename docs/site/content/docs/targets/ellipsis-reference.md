@@ -20,14 +20,15 @@ Start with [one Ellipsis review](@/docs/targets/ellipsis.md). This reference cov
 | A review spec scoped to `services/api` | A later section of the same prompt |
 | `x-ellipsis.ellipsis` | `ellipsis`. `kind` is always `code_review`; `name` defaults to `code-review`; `description`, `enabled` (`false` pauses the file), and `metadata` are copied as written |
 | `x-ellipsis.pull_requests` | `pull_requests`, copied as written |
+| `x-ellipsis.recheck` | `recheck`, the optional agent that checks comments from earlier runs |
 | `x-ellipsis.reviewer` | The one entry of `reviewers`, with the `prompt` filled in from the review specs |
 | `x-ellipsis.combine` | `combine`, copied as written, after `reviewers` |
 | `x-ellipsis.output` | `output`, copied as written. Ellipsis accepts it and ignores it, so sync prints a note |
 | `x-ellipsis.budget` | `budget`, copied as written |
 
-The reviewer needs a `name`, one engine block (`claude_code`, `codex`, or `gemini`), and that block's `model`. Ellipsis names the model for every session, so none is guessed. Other native reviewer keys, such as `paths`, `environment`, `skills`, `permissions`, `budget`, and `comments`, pass through. A later settings spec replaces each top-level `x-ellipsis` block it sets (`ellipsis`, `pull_requests`, `reviewer`, `combine`, `output`, `budget`) as a whole.
+The reviewer needs a `name`, one engine block (`claude_code`, `codex`, or `gemini`), and that block's `model`. Ellipsis names the model for every session, so none is guessed. Other native reviewer keys, such as `paths`, `environment`, `skills`, `permissions`, `budget`, and `comments`, pass through. A later settings spec replaces each top-level `x-ellipsis` block it sets (`ellipsis`, `pull_requests`, `reviewer`, `combine`, `recheck`, `output`, `budget`) as a whole.
 
-With no `combine` block, Ellipsis runs its own combine agent on `claude-opus-5-5`. It requests changes when a comment it posts has a severity and a confidence of 4 or 5, and approves otherwise, unless its request for changes on an earlier push still holds. Write your own `combine` block to change that. It takes what a reviewer takes, without `name` and `paths`; sync copies it as written and does not fill in its prompt. The `output` block that `combine` replaced still syncs and does nothing.
+With no `combine` block, Ellipsis runs its own combine agent on `claude-opus-5-5`. See [the default verdicts](@/docs/targets/ellipsis.md#verify). To customize the verdict, write a `combine` block with its own prompt. It takes the reviewer fields except `name` and `paths`. Ellipsis accepts and ignores the legacy `output` block.
 
 The prompt comes only from review specs. A `prompt` inside `x-ellipsis.reviewer` is an error, because the file would then have two sources for it. Agent specs never become a reviewer.
 
@@ -153,7 +154,7 @@ Install a stdio server's dependencies in `install`, since it runs in the sandbox
 
 ## Settings fields
 
-Only `x-ellipsis` reaches the file. The portable `model`, `permissions`, and `protected` fields of a settings spec have no key in a review file, so sync reports each one as having no effect. A key in `x-ellipsis` that is not one of `ellipsis`, `pull_requests`, `reviewer`, `combine`, `output`, `budget`, or `environment` stops the files, because Ellipsis rejects unknown fields. The inner keys of `pull_requests`, `combine`, `output`, `budget`, and the reviewer are copied without checking, so a typo there fails in the Ellipsis config check on the pull request.
+Only `x-ellipsis` reaches the file. The portable `model`, `permissions`, and `protected` fields of a settings spec have no key in a review file, so sync reports each one as having no effect. A key in `x-ellipsis` that is not one of `ellipsis`, `pull_requests`, `reviewer`, `combine`, `recheck`, `output`, `budget`, or `environment` stops the files, because Ellipsis rejects unknown fields. The inner keys of `pull_requests`, `combine`, `recheck`, `output`, `budget`, and the reviewer are copied without checking, so a typo there fails in the Ellipsis config check on the pull request.
 
 
 See [Keep the files in Git](@/docs/targets/ellipsis.md#keep-the-files-in-git) before deploying either output.

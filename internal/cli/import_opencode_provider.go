@@ -26,25 +26,15 @@ var opencodeReference = regexp.MustCompile(`\{env:[A-Za-z_][A-Za-z0-9_]*\}|\{fil
 // planOpencodeProvider returns the `provider` block of `opencode.json` to
 // keep as `x-opencode.provider`, or nil to leave it in that file, which
 // sync keeps when no spec owns the key. It runs before import writes.
-func (im importer) planOpencodeProvider(root string, sources config.Sources) (map[string]any, error) {
-	path := filepath.Join(root, opencodeMCPFile)
-	data, found, err := im.readNativeJSONBytes(path, true)
-	if err != nil || !found {
-		return nil, err
-	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.UseNumber()
-	var doc map[string]any
-	if err := decoder.Decode(&doc); err != nil {
-		return nil, fmt.Errorf("parse %s: %w", path, err)
-	}
-	raw, held := doc[opencodeProviderKey]
+func (im importer) planOpencodeProvider(root string, sources config.Sources, native opencodeImportConfig) (map[string]any, error) {
+	path := native.source(opencodeProviderKey)
+	raw, held := native.doc[opencodeProviderKey]
 	if !held {
 		return nil, nil
 	}
 	provider, ok := raw.(map[string]any)
 	if !ok {
-		im.output().Keptf("warning: opencode: left out provider in %s: it is not an object\n", opencodeMCPFile)
+		im.output().Keptf("warning: opencode: left out provider in %s: it is not an object\n", path)
 		return nil, nil
 	}
 	if len(provider) == 0 {
@@ -54,7 +44,6 @@ func (im importer) planOpencodeProvider(root string, sources config.Sources) (ma
 	if err != nil {
 		return nil, err
 	}
-	provider = yamlNumbers(provider).(map[string]any)
 	if owner, value := im.opencodeSettingsOwner(bundle, root, sources, opencodeProviderKey, opencodeProviderSpecFile); owner != "" {
 		if sameJSON(provider, value) {
 			return nil, nil
@@ -69,7 +58,7 @@ func (im importer) planOpencodeProvider(root string, sources config.Sources) (ma
 	if _, err := os.Stat(existing); err == nil {
 		return nil, fmt.Errorf("import %s: %s holds a credential import cannot copy, and sync would write the older %s over it; remove that spec or use an {env:NAME} reference", path, credential, existing)
 	}
-	im.output().Keptf("warning: opencode: left out provider in %s: %s holds a credential; sync keeps the block in that file as written\n", opencodeMCPFile, credential)
+	im.output().Keptf("warning: opencode: left out provider in %s: %s holds a credential; sync keeps the block in that file as written\n", path, credential)
 	return nil, nil
 }
 

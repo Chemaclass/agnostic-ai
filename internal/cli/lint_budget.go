@@ -154,7 +154,7 @@ func lintBudgetFindings(scope checkScope) ([]lintFinding, error) {
 		findings = append(findings, lintAgentDescriptionBudget(loads, agentsPath)...)
 		if !scope.userLevel {
 			findings = append(findings, lintQoderRuleCaps(scope.cfg, scope.bundle)...)
-			chain, chainErr := lintCodexChain(scope.cfg, scope.bundle, loads, budgets.CodexChainByteBudget())
+			chain, chainErr := lintProjectInstructionChains(scope.cfg, scope.bundle, loads, budgets.CodexChainByteBudget())
 			if linkRefused(chainErr) {
 				// LINT053 reports the refused file.
 				chain = nil
@@ -163,7 +163,7 @@ func lintBudgetFindings(scope checkScope) ([]lintFinding, error) {
 					Code:     "LINT011",
 					Severity: lintWarn,
 					Path:     source,
-					Message:  fmt.Sprintf("cannot measure the AGENTS.md chain Codex reads: %v", chainErr),
+					Message:  fmt.Sprintf("cannot measure the project AGENTS.md chain: %v", chainErr),
 				}}
 			}
 			findings = append(findings, chain...)

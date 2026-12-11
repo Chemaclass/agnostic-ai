@@ -10,7 +10,7 @@ const aiderMainFile = "CONVENTIONS.md"
 // importFromAider reads an existing Aider project (CONVENTIONS.md plus
 // optional .aider.conf.yml and a hand-authored .aiderignore) under root
 // and writes specs into the configured source directories.
-func (im importer) importFromAider(root string, src config.Sources) error {
+func (im importer) importFromAider(root string, src config.Sources, cfg *config.Config) error {
 	if err := im.mkdirAllSources(root, src.Rules); err != nil {
 		return err
 	}
@@ -18,7 +18,12 @@ func (im importer) importFromAider(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	ignores, err := im.importIgnoreFile(root, "aider", src)
+	ignoreFiles := aiderImportInputFiles(cfg)
+	path := config.ResolveSourcePath(root, ignoreFiles[0])
+	if err := im.files.CheckInsideRepository(root, path); err != nil {
+		return err
+	}
+	ignores, err := im.importIgnoreFiles(root, "aider", src, ignoreFiles)
 	if err != nil {
 		return err
 	}
@@ -27,4 +32,13 @@ func (im importer) importFromAider(root string, src config.Sources) error {
 	}
 	im.printImportSummary(importKindCounts{spec.KindRule: n, spec.KindIgnore: ignores}, "")
 	return nil
+}
+
+func aiderImportInputFiles(cfg *config.Config) []string {
+	if cfg != nil {
+		if path := cfg.Outputs["aider"].IgnoreFile; path != "" {
+			return []string{path}
+		}
+	}
+	return []string{ignoreFileByTarget["aider"]}
 }

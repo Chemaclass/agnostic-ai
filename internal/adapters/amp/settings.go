@@ -1,7 +1,14 @@
 package amp
 
 import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
+	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -62,8 +69,27 @@ var workspaceIgnoredKeys = []string{
 
 const workspaceIgnoredReason = "Amp ignores it in workspace settings; set it in your user settings or in managed settings"
 
-// emitSettingsFile writes (or merges into) `.amp/settings.json`, the
-// workspace-tier settings file Amp finds as "the nearest
+const (
+	DefaultSettingsFile = ".amp/settings.json"
+	JSONCSettingsFile   = ".amp/settings.jsonc"
+)
+
+// WorkspaceSettingsPath keeps an existing JSONC file active unless the JSON file takes precedence.
+func WorkspaceSettingsPath(root string, cfg *config.Config, files projectfs.Access) string {
+	if cfg != nil {
+		if explicit := emit.OutputMCPFile(cfg, target, ""); explicit != "" {
+			return explicit
+		}
+	}
+	_, err := os.Lstat(filepath.Join(root, DefaultSettingsFile))
+	if errors.Is(err, fs.ErrNotExist) &&
+		projectfs.RegularFileInsideWithAccess(root, filepath.Join(root, JSONCSettingsFile), files) {
+		return JSONCSettingsFile
+	}
+	return DefaultSettingsFile
+}
+
+// emitSettingsFile writes (or merges into) the active file Amp finds as "the nearest
 // `.amp/settings.json` or `.amp/settings.jsonc`, searched upward from
 // your current working directory to the repository root"
 // (ampcode.com/docs/cli/settings). MCP servers and settings specs

@@ -292,17 +292,42 @@ func (Adapter) EmitCommands(sess *emit.Session, commands []spec.Entry, dir strin
 	return emitCommands(sess, commands, dir, dryRun)
 }
 
-// emitCommands writes one `<dir>/<name>.md` per command spec: `name` +
+const (
+	CommandPathKey           = "command-file"
+	MaxCommandSubdirectories = 3
+)
+
+// emitCommands writes one Markdown file per command spec: `name` +
 // `description` frontmatter, then the body as the prompt.
 func emitCommands(sess *emit.Session, commands []spec.Entry, dir string, dryRun bool) error {
 	for _, c := range commands {
-		path := filepath.Join(dir, c.Name+".md")
+		file, err := commandOutputFile(c)
+		if err != nil {
+			return err
+		}
+		path := filepath.Join(dir, file)
 		body := emit.WithHeader(commandFile(c), emit.FormatMarkdown)
 		if err := sess.WriteFile(path, body, dryRun); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func commandOutputFile(e spec.Entry) (string, error) {
+	native, _ := emit.CustomTargetMeta(e.Meta, target)
+	raw, exists := native[CommandPathKey]
+	if !exists {
+		return e.Name + ".md", nil
+	}
+	path, ok := raw.(string)
+	local := filepath.FromSlash(path)
+	if !ok || !filepath.IsLocal(local) || filepath.ToSlash(filepath.Clean(local)) != path ||
+		strings.ContainsAny(path, "\\:") || config.UnsafeProjectPath(path) ||
+		filepath.Ext(path) != ".md" || strings.Count(path, "/") > MaxCommandSubdirectories {
+		return "", fmt.Errorf("%s: trae: x-trae.%s must be a relative Markdown file within three command subdirectories", e.Path, CommandPathKey)
+	}
+	return local, nil
 }
 
 // commandFile renders a single command markdown file: `name` +
@@ -321,7 +346,7 @@ func commandFile(e spec.Entry) string {
 		"description": desc,
 	}
 	keys := append([]string{}, commandFrontmatterKeys...)
-	emit.MergeCustomTargetMeta(front, &keys, e.Meta, target, commandFrontmatterKeys...)
+	emit.MergeCustomTargetMeta(front, &keys, e.Meta, target, append(keys, CommandPathKey)...)
 	var sb strings.Builder
 	sb.WriteString(emit.FrontmatterOrdered(front, keys))
 	sb.WriteString("\n")

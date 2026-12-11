@@ -181,3 +181,61 @@ func TestImportTrae_NoToolsRestrictionSurvivesSync(t *testing.T) {
 	}
 	execCLI(t, "sync", "--check", "-t", "trae")
 }
+
+func TestImportTrae_RefusesNestedCommandWithMalformedFrontmatter(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Chdir(t, dir)
+	silence(t)
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [trae]\n")
+	writeFile(t, filepath.Join(dir, ".trae", "commands", "sub", "x.md"), "---\ndescription: \"unclosed\n---\nbody\n")
+	root := NewRootCmd("test")
+	root.SetArgs([]string{"import", "trae"})
+	err := root.Execute()
+	if err == nil || !strings.Contains(err.Error(), "parse ") || !strings.Contains(err.Error(), "x.md") {
+		t.Errorf("import error = %v, want a parse error naming x.md", err)
+	}
+	if _, statErr := os.Stat(filepath.Join(dir, ".agnostic-ai", "commands", "sub", "x.md")); !os.IsNotExist(statErr) {
+		t.Errorf("a command with unreadable frontmatter must not be written: %v", statErr)
+	}
+}
+
+func TestImportTrae_NestedCommandsWithTheSameNameKeepTheFirstPath(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Chdir(t, dir)
+	silence(t)
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [trae]\n")
+	writeFile(t, filepath.Join(dir, ".trae", "commands", "b", "x.md"), "---\ndescription: Second.\n---\nSecond.\n")
+	writeFile(t, filepath.Join(dir, ".trae", "commands", "a", "x.md"), "---\ndescription: First.\n---\nFirst.\n")
+	got := runCaptured(t, "import", "trae")
+	if want := `skipped .trae/commands/b/x.md: command "x" was kept from .trae/commands/a/x.md`; !strings.Contains(got, want) {
+		t.Errorf("missing note %q:\n%s", want, got)
+	}
+	if got := readFile(t, filepath.Join(dir, ".agnostic-ai", "commands", "a", "x.md")); !strings.Contains(got, "First.") {
+		t.Errorf("the first nested command must import:\n%s", got)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".agnostic-ai", "commands", "b", "x.md")); !os.IsNotExist(err) {
+		t.Errorf("the second command with the same name must be skipped: %v", err)
+	}
+}
+
+func TestImportTrae_RootCommandsWithTheSameNameKeepTheFirstFile(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Chdir(t, dir)
+	silence(t)
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [trae]\n")
+	writeFile(t, filepath.Join(dir, ".trae", "commands", "a.md"), "---\nname: same\n---\nFirst.\n")
+	writeFile(t, filepath.Join(dir, ".trae", "commands", "b.md"), "---\nname: same\n---\nSecond.\n")
+	got := runCaptured(t, "import", "trae")
+	if want := `skipped .trae/commands/b.md: command "same" was kept from .trae/commands/a.md`; !strings.Contains(got, want) {
+		t.Errorf("missing note %q:\n%s", want, got)
+	}
+	if !strings.Contains(got, "--- error\n<nil>") {
+		t.Errorf("a name clash must not fail the import:\n%s", got)
+	}
+	if got := readFile(t, filepath.Join(dir, ".agnostic-ai", "commands", "a.md")); !strings.Contains(got, "First.") {
+		t.Errorf("the first command must import:\n%s", got)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".agnostic-ai", "commands", "b.md")); !os.IsNotExist(err) {
+		t.Errorf("the second command with the same name must not be written: %v", err)
+	}
+}

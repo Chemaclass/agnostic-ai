@@ -102,7 +102,6 @@ const (
 	target             = "amp"
 	defaultOutFile     = "AGENTS.md"
 	defaultSkillsDir   = ".agents/skills"
-	defaultMCPFile     = ".amp/settings.json"
 	NativeSetupPath    = ".agents/setup"
 	NativeServicesPath = ".amp/services.yaml"
 	legacyOutFile      = "AGENT.md"
@@ -133,7 +132,7 @@ func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 
 var specVariablePaths = emit.VariablePaths{
 	SkillsDir: defaultSkillsDir,
-	MCPFile:   defaultMCPFile,
+	MCPFile:   DefaultSettingsFile,
 }
 
 func (Adapter) SpecVariablePaths() *emit.VariablePaths { return &specVariablePaths }
@@ -179,7 +178,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if err := sess.EmitLegacyRulesFile(b, cfg, target, emit.MergedOpts{Title: "AGENTS.md"}, dryRun); err != nil {
 		return err
 	}
-	if err := emitSettingsFile(sess, b.MCPs, b.Settings, emit.OutputMCPFile(cfg, target, defaultMCPFile), dryRun); err != nil {
+	if err := emitSettingsFile(sess, b.MCPs, b.Settings, WorkspaceSettingsPath(".", cfg, sess.ProjectFileAccess()), dryRun); err != nil {
 		return err
 	}
 	return emitEnvironment(sess, b.Environments, cfg, dryRun)

@@ -2,9 +2,12 @@ package cli
 
 import (
 	"fmt"
+	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -57,8 +60,8 @@ var zedTaskTopLevel = map[string]bool{"label": true, "command": true, "args": tr
 
 // importZedTasks reads `.zed/tasks.json` and writes one hook yaml per
 // task entry. `create_worktree` becomes the portable WorktreeCreate event;
-// tasks without it import as OnDemand. The full shell command becomes the
-// hook command, while other native task fields stay under x-zed.
+// tasks without it import as OnDemand. The portable hook keeps the full
+// invocation, and x-zed keeps the original task command and arguments.
 func (im importer) importZedTasks(root, dstDir string) (int, error) {
 	src := filepath.Join(root, zedTasksFile)
 	tasks, found, err := readNativeJSONWithImporter[[]map[string]any](im, src, true)
@@ -73,13 +76,8 @@ func (im importer) importZedTasks(root, dstDir string) (int, error) {
 			continue
 		}
 		args := jsonvalue.StringSlice(t["args"])
-		// Reverse the `sh -c "<command>"` shape the emitter writes by
-		// extracting the inner command when present.
-		fullCmd := cmd
-		if cmd == "sh" && len(args) == 2 && args[0] == "-c" {
-			fullCmd = args[1]
-		} else if len(args) > 0 {
-			fullCmd = strings.TrimSpace(cmd + " " + strings.Join(args, " "))
+		if cmd == "sh" && len(args) == 2 && args[0] == "-c" && args[1] != "" {
+			cmd, args = args[1], nil
 		}
 		name, desc := splitZedTaskLabel(label, i)
 		event := "OnDemand"
@@ -96,13 +94,17 @@ func (im importer) importZedTasks(root, dstDir string) (int, error) {
 		doc := map[string]any{
 			"name":    name,
 			"event":   event,
-			"command": fullCmd,
+			"command": adapters.ExecFormCommand(cmd, args),
 		}
 		if desc != "" {
 			doc["description"] = desc
 		}
 		dropHookTargetEnv(t, "zed")
 		xzed := map[string]any{}
+		if args != nil {
+			xzed["command"] = cmd
+			xzed["args"] = args
+		}
 		for k, v := range t {
 			if zedTaskTopLevel[k] {
 				continue
@@ -162,17 +164,19 @@ func (im importer) importZedContextServers(root, dstDir string) (int, error) {
 		return 0, nil
 	}
 	servers, skipped := withoutMCPOAuthCredentials(servers)
-	reportMCPLiteralRefs(skipped, im.output())
-	flat := zedMCPDocs(servers)
+	flat, credentials := zedMCPDocs(servers)
+	reportMCPLiteralRefsWithHint(append(skipped, credentials...), "import does not copy a credential into a spec; the server stays in .zed/settings.json", im.output())
 	if len(flat) == 0 {
 		return 0, nil
 	}
 	return im.writeMCPYAMLs("zed", flat, dstDir)
 }
 
-func zedMCPDocs(servers map[string]any) map[string]any {
+func zedMCPDocs(servers map[string]any) (map[string]any, []mcpLiteralRef) {
 	flat := map[string]any{}
-	for name, raw := range servers {
+	var skipped []mcpLiteralRef
+	for _, name := range slices.Sorted(maps.Keys(servers)) {
+		raw := servers[name]
 		entry, ok := raw.(map[string]any)
 		if !ok {
 			continue
@@ -202,6 +206,7 @@ func zedMCPDocs(servers map[string]any) map[string]any {
 				out["env"] = env
 			}
 		}
+		xzed := map[string]any{}
 		if _, hasCmd := out["command"]; !hasCmd {
 			// Remote shape: url plus optional headers, no command at all.
 			if u, ok := entry["url"].(string); ok && u != "" {
@@ -210,13 +215,25 @@ func zedMCPDocs(servers map[string]any) map[string]any {
 					out["headers"] = h
 				}
 			} else {
-				continue
+				if entry["command"] != nil || entry["url"] != nil {
+					continue
+				}
+				settings := entry["settings"]
+				var credential bool
+				jsonvalue.WalkStrings("", "", settings, func(_, key, value string) {
+					credential = credential || credentialSettingValue(key, value)
+				})
+				if credential {
+					skipped = append(skipped, mcpLiteralRef{server: name, field: "settings", leftOut: true})
+					continue
+				}
+				xzed["settings"] = settings
+				out["target"] = "zed"
 			}
 		}
 		if enabled, ok := entry["enabled"].(bool); ok && !enabled {
 			out["disabled"] = true
 		}
-		xzed := map[string]any{}
 		for _, key := range zedMCPNativeKeys {
 			if v, ok := entry[key]; ok {
 				xzed[key] = v
@@ -227,7 +244,7 @@ func zedMCPDocs(servers map[string]any) map[string]any {
 		}
 		flat[name] = out
 	}
-	return flat
+	return flat, skipped
 }
 
 // zedMCPNativeKeys are the `context_servers` keys with no portable spec

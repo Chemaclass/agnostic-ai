@@ -54,7 +54,11 @@ func previewMCPSpec(target, name, path, format string, server map[string]any) ([
 		if field := mcpOAuthCredential(copy["oauth"]); field != "" {
 			return nil, nil, mcpImportCredentialError(name, field)
 		}
-		servers = zedMCPDocs(servers)
+		var skipped []mcpLiteralRef
+		servers, skipped = zedMCPDocs(servers)
+		if len(skipped) > 0 {
+			return nil, nil, mcpImportCredentialError(name, skipped[0].field)
+		}
 	case "factory":
 		normalizeFactoryMCPEntry(copy)
 	}

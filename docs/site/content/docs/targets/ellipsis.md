@@ -86,7 +86,7 @@ The review-only example needs no environment file. Rules, agents, skills, and ho
 3. Open a pull request that breaks your check, then one that passes it.
 4. Confirm one review per push and no config errors.
 
-Without a `combine` block, Ellipsis decides the review itself: it requests changes when a comment it posts has a severity and a confidence of 4 or 5, and approves otherwise, unless its request for changes on an earlier push still holds. A pull request the Ellipsis app opened itself gets a comment that opens with the verdict, because GitHub refuses an approval or a request for changes from a pull request's own author. A team that wants no automatic approval writes its own `combine` prompt under `x-ellipsis`. These real review trials have not been run for this adapter; local tests cover written files and previews only.
+Without a `combine` block, Ellipsis decides the review itself: it requests changes when a comment it posts has a severity and a confidence of 4 or 5, and preserves its earlier request for changes when that verdict still applies. With no blocking comments, a failed reviewer or recheck posts a comment with the verdict **Review incomplete**. A completed clean review gets an approval. A pull request the Ellipsis app opened itself gets a comment that opens with the verdict, because GitHub refuses an approval or a request for changes from a pull request's own author. A team that wants no automatic approval writes its own `combine` prompt under `x-ellipsis`. These real review trials have not been run for this adapter; local tests cover written files and previews only.
 
 ## Keep the files in Git
 

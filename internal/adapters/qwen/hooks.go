@@ -101,7 +101,7 @@ func hookHandlers(sess *emit.Session, h spec.Entry, notes *emit.Notes) []map[str
 				}
 			}
 		case "prompt":
-			for _, key := range []string{"prompt", "model", "timeout", "name", "description", "statusMessage"} {
+			for _, key := range []string{"prompt", "model", "timeout", "if", "name", "description", "statusMessage"} {
 				if value, ok := meta[key]; ok {
 					handler[key] = value
 				}
@@ -128,6 +128,9 @@ func hookHandlers(sess *emit.Session, h spec.Entry, notes *emit.Notes) []map[str
 			if shell != "" {
 				execShell++
 			}
+		}
+		if condition, ok := meta["if"]; ok {
+			handler["if"] = condition
 		}
 		if description, _ := meta["description"].(string); description != "" {
 			handler["description"] = description

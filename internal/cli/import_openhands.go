@@ -18,13 +18,15 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/openhands"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
+	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 const (
-	openhandsMainFile  = "AGENTS.md"
-	openhandsAgentsDir = ".agents/agents"
+	openhandsMainFile          = "AGENTS.md"
+	openhandsAgentsDir         = ".agents/agents"
+	openhandsFallbackAgentsDir = ".openhands/agents"
 	// openhandsSkillsDir is the location OpenHands recommends; the two
 	// legacy trees "remain supported", and ".agents/skills/ takes
 	// precedence over the legacy directories"
@@ -58,7 +60,7 @@ var openhandsLegacyKeys = map[string]bool{"name": true, "type": true, "version":
 //     `.openhands/skills/` and `.openhands/microagents/` trees follow,
 //     and a flat `<name>.md` in any of the three becomes a rule, or a
 //     keyword skill when it carries `triggers`.
-//   - `.agents/agents/*.md` becomes agents, the tree Goose shares.
+//   - `.agents/agents/*.md` and `.openhands/agents/*.md` become agents.
 //   - `.openhands/hooks.json` becomes hook specs, in either the native
 //     snake_case layout or the Claude-compatible one sync writes.
 //   - `config.toml` `[mcp]` becomes MCP specs. Sync no longer writes
@@ -80,7 +82,7 @@ func (im importer) importFromOpenhands(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	agents, err := im.importFlatMarkdownFilesWith(filepath.Join(root, openhandsAgentsDir), im.importSourcePath(root, src.Agents), openhandsAgentFields, openhandsNativeAgentFields)
+	agents, err := im.importOpenhandsProjectAgents(root, im.importSourcePath(root, src.Agents))
 	if err != nil {
 		return err
 	}
@@ -291,59 +293,95 @@ func (im importer) writeOpenhandsSpec(path string, meta map[string]any, body str
 	return nil
 }
 
-// openhandsHookEntry is one command in a matcher group. OpenHands reads
-// `async` beside the shared `{type, command, timeout}` object.
-type openhandsHookEntry struct {
-	groupedHookEntry
-	Async bool `json:"async"`
-}
-
-type openhandsHookGroup struct {
-	Matcher string               `json:"matcher"`
-	Hooks   []openhandsHookEntry `json:"hooks"`
-}
-
-// importOpenhandsHooks writes one spec per consecutive run with the
-// same timeout and async setting. Native snake_case events become
-// PascalCase, which both sync and OpenHands accept.
+// importOpenhandsHooks preserves handler order inside each matcher. A run
+// of command handlers with the same timeout and async value shares a spec.
 func (im importer) importOpenhandsHooks(src, dstDir string) (int, error) {
-	byEvent, err := readEventKeyedHooks[openhandsHookGroup](im, src)
+	byEvent, err := readEventKeyedHooks[openhands.HookGroup](im, src)
 	if err != nil {
 		return 0, err
 	}
 	count := 0
 	for _, key := range sortedHookEvents(byEvent) {
 		event := pascalHookEvent(key)
-		for groupIndex, g := range byEvent[key] {
-			type hookRun struct {
-				timeout int
-				async   bool
-				entries []groupedHookEntry
-			}
-			var runs []hookRun
-			for _, h := range g.Hooks {
-				if len(runs) == 0 || runs[len(runs)-1].timeout != h.Timeout || runs[len(runs)-1].async != h.Async {
-					runs = append(runs, hookRun{timeout: h.Timeout, async: h.Async})
-				}
-				last := &runs[len(runs)-1]
-				last.entries = append(last.entries, h.groupedHookEntry)
-			}
-			for runIndex, run := range runs {
-				var extra map[string]any
-				if run.async {
-					extra = map[string]any{"async": true}
-				}
+		for groupIndex, group := range byEvent[key] {
+			remaining := group.Hooks
+			for runIndex := 0; len(remaining) > 0; runIndex++ {
 				prefix := fmt.Sprintf("openhands-%09d-%09d-", groupIndex, runIndex)
-				salt := fmt.Sprintf("timeout=%d async=%t", run.timeout, run.async)
-				n, err := im.writeGroupedHookSpecWithPrefix(dstDir, "openhands", event, g.Matcher, prefix, salt, run.entries, extra)
+				var written int
+				remaining, written, err = im.importOpenhandsHookRun(dstDir, event, group.Matcher, prefix, remaining)
 				if err != nil {
-					return count, err
+					return count, fmt.Errorf("%s: %w", src, err)
 				}
-				count += n
+				count += written
 			}
 		}
 	}
 	return count, nil
+}
+
+func (im importer) importOpenhandsHookRun(dst, event, matcher, prefix string, handlers []openhands.HookEntry) ([]openhands.HookEntry, int, error) {
+	first := handlers[0]
+	if first.IsModel() {
+		if err := im.writeOpenhandsModelHook(dst, event, matcher, prefix, first); err != nil {
+			return handlers, 0, err
+		}
+		return handlers[1:], 1, nil
+	}
+	timeout := 0
+	if first.Timeout != nil {
+		timeout = *first.Timeout
+	}
+	end := 0
+	var commands []groupedHookEntry
+	for _, h := range handlers {
+		currentTimeout := 0
+		if h.Timeout != nil {
+			currentTimeout = *h.Timeout
+		}
+		if h.IsModel() || currentTimeout != timeout || h.Async != first.Async {
+			break
+		}
+		commands = append(commands, groupedHookEntry{Type: h.Type, Command: h.Command, Timeout: currentTimeout})
+		end++
+	}
+	var extra map[string]any
+	if first.Async {
+		extra = map[string]any{"async": true}
+	}
+	salt := fmt.Sprintf("timeout=%d async=%t", timeout, first.Async)
+	count, err := im.writeGroupedHookSpecWithPrefix(dst, "openhands", event, matcher, prefix, salt, commands, extra)
+	return handlers[end:], count, err
+}
+
+func (im importer) writeOpenhandsModelHook(dst, event, matcher, prefix string, h openhands.HookEntry) error {
+	if err := h.ValidateModel(); err != nil {
+		return err
+	}
+	for _, field := range []struct{ key, value string }{{"name", h.Name}, {"prompt", h.Prompt}, {"system_prompt", h.SystemPrompt}} {
+		if preview.CredentialDetected(field.value) || claudeWebhookURL(field.value) {
+			return fmt.Errorf("openhands %s hook %s holds a literal credential, replace it before import", h.Type, field.key)
+		}
+	}
+	name := prefix + hookSpecName(event, matcher, []string{h.Type})
+	native := map[string]any{"type": h.Type}
+	for key, value := range map[string]string{"name": h.Name, "prompt": h.Prompt, "system_prompt": h.SystemPrompt} {
+		if value != "" {
+			native[key] = value
+		}
+	}
+	if len(h.Tools) > 0 {
+		native["tools"] = h.Tools
+	}
+	if h.MaxIterations != nil {
+		native["max_iterations"] = *h.MaxIterations
+	}
+	doc := map[string]any{
+		"name": name, "event": event, "matcher": matcher, "target": "openhands", openhandsNativeMetaKey: native,
+	}
+	if h.Timeout != nil {
+		doc["timeout"] = *h.Timeout
+	}
+	return im.writeHookSpecFile(dst, name, doc)
 }
 
 // pascalHookEvent turns `pre_tool_use` into `PreToolUse`. A key already

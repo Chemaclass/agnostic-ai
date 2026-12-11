@@ -134,7 +134,7 @@ var lintCodes = map[string]lintCode{
 	"LINT008": {
 		Severity: lintError,
 		Title:    "MCP server without command or url, or with an unknown type",
-		Cause:    "A stdio MCP server lacks `command:`, an `http`, `sse`, or `ws` one lacks `url:`, or `type:` is not `stdio`, `http`, `sse`, `ws`, or one of the aliases `local` (stdio), `streamable-http` and `remote` (http). `x-<target>` cannot set either reserved field. A command list is valid for Vibe. Lint warns when another enabled MCP target skips that list. Pi rejects the list and stops sync. A spec with no connection that sets only `disabled` or Kimi's `enabled`, `deferred`, `enabledTools`, or `disabledTools` is a partial override of a Kimi user server: it is valid when kimi is the only enabled target that reads it, and lint names the other targets otherwise.",
+		Cause:    "A stdio MCP server lacks `command:`, an `http`, `sse`, or `ws` one lacks `url:`, or `type:` is not `stdio`, `http`, `sse`, `ws`, or one of the aliases `local` (stdio), `streamable-http` and `remote` (http). `x-<target>` cannot set either reserved field. A command list is valid for Vibe. Lint warns when another enabled MCP target skips that list. Pi rejects the list and stops sync. A spec with no connection that sets only `disabled` or Kimi's `enabled`, `deferred`, `enabledTools`, or `disabledTools` is a partial override of a Kimi user server: it is valid when kimi is the only enabled target that reads it, and lint names the other targets otherwise. Zed extension-backed servers can omit both fields when `x-zed.settings` is set and the server reaches Zed alone.",
 		Fix:      "Set `command:` for stdio servers or `url:` for remote ones at the top level of the MCP spec. Use one of the listed types.",
 	},
 	"LINT009": {

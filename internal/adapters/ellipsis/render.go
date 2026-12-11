@@ -29,6 +29,9 @@ func render(f *reviewConfig, prompt string) (string, error) {
 	if f.combine != nil {
 		add(top, "combine", orderedMap(f.combine, combineOrder))
 	}
+	if f.recheck != nil {
+		add(top, "recheck", orderedMap(f.recheck, combineOrder))
+	}
 	if f.output != nil {
 		add(top, "output", orderedMap(f.output, nil))
 	}

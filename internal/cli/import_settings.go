@@ -39,6 +39,10 @@ func (im importer) importPortableSettings(root, nativePath, dstDir string, shape
 		return 0, err
 	}
 
+	return im.importPortableSettingsDoc(path, dstDir, native, shape)
+}
+
+func (im importer) importPortableSettingsDoc(path, dstDir string, native map[string]any, shape portableSettingsShape) (int, error) {
 	doc := map[string]any{}
 	if shape.nestedModel {
 		if model, ok := native["model"].(map[string]any); ok {

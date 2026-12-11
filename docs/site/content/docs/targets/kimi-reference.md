@@ -40,6 +40,7 @@ Agents use YAML frontmatter and a Markdown prompt.
 
 ### Skills
 
+- Kimi’s default project loader reads `.kimi-code/skills/` and `.agents/skills/` at the Git root. Plan, sync, and check report skills written inside a nested agnostic-ai project. Import reads the branded directory first, reports duplicate names, and uses only the chosen directory when `outputs.kimi.skills-dir` is set.
 - Supporting files are preserved. `disable-model-invocation` maps to `disableModelInvocation`.
 - Native `type`, `whenToUse`, and `arguments` can be set under `x-kimi`.
 - Kimi runs skills by hand as `/skill:<name>`. Standalone command specs are unsupported.

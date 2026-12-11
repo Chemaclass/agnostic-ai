@@ -16,9 +16,11 @@ func HooksFilePath(cfg *config.Config) string {
 // HookDoc renders the hooks file sync writes for h alone, or nil when h
 // produces no handler.
 func HookDoc(h spec.Entry, notes *emit.Notes) ([]byte, error) {
-	doc := buildHooks([]spec.Entry{h}, notes)
-	if doc == nil {
-		return nil, nil
+	doc, err := buildHooks([]spec.Entry{h}, notes, func(h spec.Entry, command string) string {
+		return emit.WrapPortableHook(h, target, emit.ShellHookCommand(command, target, h.Meta))
+	})
+	if err != nil || doc == nil {
+		return nil, err
 	}
 	return json.Marshal(doc)
 }

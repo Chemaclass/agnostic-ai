@@ -143,8 +143,9 @@ Model and effort:
 
 ## Import
 
-`import augment` reads `.augmentignore`, `.augment/agents/*.md`, and the project policy in `.augment/settings.json`.
+`import augment` reads `.augmentignore`, `.augment/agents/*.md`, and project settings in `.augment/settings.json`. Native-only MCP servers and hooks go under `x-augment`. Existing portable specs keep their entries.
 
+- If native hooks and portable hook specs both changed since the last sync and import cannot tell which entries it owns, it stops before writing specs.
 - A policy that sync can reproduce in the same order becomes portable `permissions` lists. An `ask-user` rule goes to the `ask` list.
 - Rules that need Auggie's native format stay under `x-augment.toolPermissions`. This includes shell matchers, Auggie 1.x `bash` rules, and repeated tools. Independent rules stay portable when the two forms can reproduce the stored order.
 - Import checks the ordered policy against existing settings specs. It keeps existing rules in those specs where possible and stops when the stored policy cannot be reproduced.

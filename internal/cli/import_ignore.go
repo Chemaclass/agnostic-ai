@@ -57,15 +57,23 @@ var fallbackIgnoreFiles = map[string][]string{
 // report it as unsupported by the other configured targets (#1274).
 func (im importer) importIgnoreFile(root, target string, src config.Sources) (int, error) {
 	name, ok := ignoreFileByTarget[target]
-	if !ok || src.Ignore == "" {
+	if !ok {
+		return 0, nil
+	}
+	return im.importIgnoreFiles(root, target, src, append([]string{name}, fallbackIgnoreFiles[target]...))
+}
+
+func (im importer) importIgnoreFiles(root, target string, src config.Sources, candidates []string) (int, error) {
+	if src.Ignore == "" {
 		return 0, nil
 	}
 	var (
+		name string
 		data []byte
 		err  error
 	)
-	for _, candidate := range append([]string{name}, fallbackIgnoreFiles[target]...) {
-		path := filepath.Join(root, filepath.FromSlash(candidate))
+	for _, candidate := range candidates {
+		path := config.ResolveSourcePath(root, filepath.FromSlash(candidate))
 		data, err = im.readRegular(path)
 		if err == nil {
 			name = candidate
@@ -92,8 +100,15 @@ func (im importer) importIgnoreFile(root, target string, src config.Sources) (in
 	}
 	out := filepath.Join(im.importSourcePath(root, src.Ignore), target+".md")
 	fence := ignoreSpecFence(body)
-	specFile := fmt.Sprintf("---\nname: %s\ndescription: Imported from %s.\ntarget: %s\n---\n\n%sgitignore\n%s\n%s\n", target, name, target, fence, body, fence)
-	if err := im.importWriteFile(out, []byte(specFile), 0o644); err != nil {
+	specFile, err := writeFrontmatter(map[string]any{
+		"name":        target,
+		"description": "Imported from " + name + ".",
+		"target":      target,
+	}, fence+"gitignore\n"+body+"\n"+fence)
+	if err != nil {
+		return 0, fmt.Errorf("render %s: %w", out, err)
+	}
+	if err := im.importWriteFile(out, specFile, 0o644); err != nil {
 		return 0, fmt.Errorf("write %s: %w", out, err)
 	}
 	return 1, nil

@@ -73,12 +73,13 @@ func (d *hooksDoc) MarshalJSON() ([]byte, error) {
 
 // hookLifecycle is the event order docs.devin.ai/cli/extensibility/
 // hooks/overview's own Hook Events table uses, with the two compaction
-// events from the v3000.11.92 changelog after PostCompaction. Events
+// events from v3000.11.92 after PostCompaction and SessionTitle from
+// v3000.17.16 after SessionStart. Events
 // outside it follow in first-seen order.
 var hookLifecycle = []string{
 	"PreToolUse", "PostToolUse", "PermissionRequest", "UserPromptSubmit",
 	"Stop", "PostCompaction", "PreCompact", "PostCompact",
-	"SessionStart", "SessionEnd",
+	"SessionStart", "SessionTitle", "SessionEnd",
 }
 
 func (Adapter) HookEvents() []string { return slices.Clone(hookLifecycle) }

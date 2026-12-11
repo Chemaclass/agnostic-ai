@@ -42,6 +42,11 @@ combine:
     prompt: Approve at 2 or less. Request changes at 5 or more.
     model: claude-opus-5-5
 
+recheck:
+  claude_code:
+    model: claude-opus-5-5
+    prompt: Check whether earlier naming feedback still applies.
+
 output:
   on_pass: approve
   on_fail: request_changes

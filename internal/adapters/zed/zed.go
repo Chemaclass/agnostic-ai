@@ -182,9 +182,9 @@ func emitTasks(sess *emit.Session, hooks []spec.Entry, path string, dryRun bool)
 		return nil
 	}
 	tasks := make([]map[string]any, 0, len(hooks))
-	for _, h := range hooks {
+	for _, h := range sess.Notes().TargetHooksForEmit(target, hooks) {
 		cmd, _ := h.Meta["command"].(string)
-		args := emit.HookArgs(target, h.Meta)
+		args := emit.StringSlice(h.Meta["args"])
 		cmd = emit.RewriteNeutralHookPath(sess.RewriteHookRoot(cmd, target, h.Meta), emit.HookScriptsDir(target), len(args) > 0)
 		if cmd == "" {
 			continue
@@ -202,6 +202,10 @@ func emitTasks(sess *emit.Session, hooks []spec.Entry, path string, dryRun bool)
 			"args":    []string{"-c", emit.ExecFormCommand(cmd, args)},
 		}
 		native, _ := emit.CustomTargetMeta(h.Meta, target)
+		if _, ok := native["args"]; ok {
+			task["command"] = cmd
+			task["args"] = append([]string{}, args...)
+		}
 		hooks := emit.StringSlice(native["hooks"])
 		if event, _ := h.Meta["event"].(string); event == worktreeCreateEvent && !containsString(hooks, "create_worktree") {
 			hooks = append([]string{"create_worktree"}, hooks...)
@@ -243,6 +247,12 @@ func emitContextServers(sess *emit.Session, mcps []spec.Entry, path string, dryR
 	return sess.MergeJSONFile(path, map[string]any{zedMCPKey: emit.MergeJSONEntries(servers)}, dryRun)
 }
 
+func IsExtensionMCP(e spec.Entry) bool {
+	native, _ := emit.CustomTargetMeta(e.Meta, target)
+	_, marked := native["settings"]
+	return marked && e.Meta["command"] == nil && e.Meta["url"] == nil && e.Meta["type"] == nil
+}
+
 func buildContextServer(e spec.Entry, notes *emit.Notes) map[string]any {
 	transport, _ := e.Meta["type"].(string)
 	if transport == "" {
@@ -254,7 +264,10 @@ func buildContextServer(e spec.Entry, notes *emit.Notes) map[string]any {
 	case "stdio":
 		cmd, _ := e.Meta["command"].(string)
 		if cmd == "" {
-			return nil
+			if !IsExtensionMCP(e) {
+				return nil
+			}
+			break
 		}
 		out["command"] = cmd
 		if args := emit.StringSlice(e.Meta["args"]); len(args) > 0 {

@@ -3,9 +3,9 @@ package openhands
 import (
 	"cmp"
 	"encoding/json"
+	"fmt"
 	"slices"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters/claudehooks"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -37,7 +37,7 @@ var claudeToolNames = map[string]bool{
 // alphabetizes map keys.
 type hooksDoc struct {
 	order  []string
-	events map[string][]claudehooks.Group
+	events map[string][]HookGroup
 }
 
 // MarshalJSON renders `{"hooks": {<Event>: [...], ...}}` in order.
@@ -68,28 +68,19 @@ func (Adapter) HookEvents() []string { return slices.Clone(hookLifecycle) }
 // rather than the native `pre_tool_use` keys keeps one renderer serving
 // both targets, and a hook spec stays byte-comparable across them.
 //
-// Only the four fields the vendor documents on a hook entry are written:
-// `command` (required), `type` (default `command`), `timeout` (seconds,
-// default 60), and `async`. Claude-only keys on the shared struct stay
-// absent because nothing here sets them.
-//
-// No-op when no hooks emit.
+// SDK model handlers keep their native fields in the same matcher groups.
 func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRun bool) error {
-	doc := buildHooksWithSession(sess, hooks, sess.Notes())
-	if doc == nil {
-		return nil
+	doc, err := buildHooks(hooks, sess.Notes(), func(h spec.Entry, command string) string {
+		return emit.WrapPortableHook(h, target, sess.ShellHookCommand(command, target, h.Meta))
+	})
+	if err != nil || doc == nil {
+		return err
 	}
 	return sess.WriteHooksJSON(cfg, target, defaultHooksFile, hooks, doc, dryRun)
 }
 
-// buildHooks returns the rendered document, or nil when no spec produces
-// a hook entry.
-func buildHooks(hooks []spec.Entry, notes *emit.Notes) *hooksDoc {
-	return buildHooksWithSession(nil, hooks, notes)
-}
-
-func buildHooksWithSession(sess *emit.Session, hooks []spec.Entry, notes *emit.Notes) *hooksDoc {
-	var groups emit.HookGroups[string, claudehooks.CommandEntry]
+func buildHooks(hooks []spec.Entry, notes *emit.Notes, commandFor func(spec.Entry, string) string) (*hooksDoc, error) {
+	var groups emit.HookGroups[string, HookEntry]
 	var claudeMatchers, windowsFolds int
 
 	for _, h := range hooks {
@@ -97,35 +88,64 @@ func buildHooksWithSession(sess *emit.Session, hooks []spec.Entry, notes *emit.N
 		if event == "" {
 			continue
 		}
+		matcher, _ := h.Meta["matcher"].(string)
+		model, isModel, err := ModelHookFromMeta(h.Meta)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", h.Path, err)
+		}
 		commands := emit.HookCommands(h.Meta["command"])
-		if len(commands) == 0 {
+		if !isModel && len(commands) == 0 {
 			continue
 		}
-		matcher, _ := h.Meta["matcher"].(string)
 		if claudeToolNames[matcher] {
 			claudeMatchers++
+		}
+		if isModel {
+			groups.Add(event, matcher, model)
+			continue
 		}
 		if len(emit.HookArgs(target, h.Meta)) > 0 {
 			windowsFolds++
 		}
 		for _, command := range commands {
-			groups.Add(event, matcher, claudehooks.CommandEntry{
-				Type:    "command",
-				Command: emit.WrapPortableHook(h, target, sess.ShellHookCommand(command, target, h.Meta)),
-				Timeout: emit.HookIntMeta(h.Meta, "timeout"),
-				Async:   emit.HookBoolMeta(h.Meta, "async"),
-			})
+			entry := HookEntry{Type: "command", Command: commandFor(h, command), Async: emit.HookBoolMeta(h.Meta, "async")}
+			if timeout := emit.HookIntMeta(h.Meta, "timeout"); timeout != 0 {
+				entry.Timeout = &timeout
+			}
+			groups.Add(event, matcher, entry)
 		}
 	}
 	notes.SurfaceGap(target, spec.KindHook, windowsFolds, "Windows",
 		"OpenHands runs a hook with cmd.exe there, which does not read the POSIX quotes the args fold into")
 	notes.FieldNoOp(target, spec.KindHook, "matcher", claudeMatchers,
 		"OpenHands names its own tools (terminal, not Bash), so a Claude-style matcher parses but matches nothing; use the OpenHands tool name, `*`, or a regex")
-	order, events := emit.OrderedHookGroups(groups, hookLifecycle, cmp.Compare[string], func(matcher string, handlers []claudehooks.CommandEntry) claudehooks.Group {
-		return claudehooks.Group{Matcher: matcher, Hooks: handlers}
+	order, events := emit.OrderedHookGroups(groups, hookLifecycle, cmp.Compare[string], func(matcher string, handlers []HookEntry) HookGroup {
+		return HookGroup{Matcher: matcher, Hooks: handlers}
 	})
 	if len(order) == 0 {
-		return nil
+		return nil, nil
 	}
-	return &hooksDoc{order: order, events: events}
+	return &hooksDoc{order: order, events: events}, nil
+}
+
+// UserHookGroups returns one spec's native matcher groups for home sync.
+func UserHookGroups(h spec.Entry, scriptsDir string) (map[string][]any, error) {
+	doc, err := buildHooks([]spec.Entry{h}, emit.DiscardNotes, func(h spec.Entry, command string) string {
+		rewrite := func(command string) string { return emit.RewriteUserHookPath(command, target, scriptsDir, h.Meta) }
+		inner := emit.ExecFormCommand(rewrite(command), emit.HookArgs(target, h.Meta))
+		return emit.PortableHookCommand(h, target, inner, rewrite)
+	})
+	if err != nil || doc == nil {
+		return nil, err
+	}
+	for event, groups := range doc.events {
+		var own []HookGroup
+		for _, group := range groups {
+			for _, handler := range group.Hooks {
+				own = append(own, HookGroup{Matcher: group.Matcher, Hooks: []HookEntry{handler}})
+			}
+		}
+		doc.events[event] = own
+	}
+	return emit.UserHookGroups(doc.events)
 }

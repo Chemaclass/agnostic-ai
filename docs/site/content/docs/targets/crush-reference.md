@@ -120,7 +120,7 @@ Hooks merge into `crush.json` under `hooks`, beside `mcp`.
 - Matchers work only on `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PermissionRequest`, and `PermissionResult`. Sync rejects one elsewhere, because Crush treats it as a config error.
 - `SessionStart` and permission events are observe-only. `SessionEnd` shares a two second budget across its hooks. Same event name does not mean same control behavior as another tool.
 - Tool names are lowercase: `bash`, `edit`, `write`, `mcp__<server>__<tool>`, for example `^bash$`. In an MCP name, Crush turns each character outside letters, digits, `_` and `-` into `_`, and ends a name it had to clean or cut to 64 characters with `__` and a short hash, so match on the name Crush reports ([Crush hook execution](https://github.com/charmbracelet/crush/blob/main/docs/integrations/hooks/02-execution.md)). Crush before v0.105.0 used `mcp_<server>_<tool>`. A Claude-style matcher (`Bash`, `Edit`) matches nothing, so `sync` prints a note that the field has no effect.
-- [`agnostic-ai hook run`](@/docs/cli-reference/hook-diagnostics.md#hook-run) tests `PreToolUse` before a session, using Crush's embedded shell, event data, and timeout. It does not support other Crush events.
+- [`agnostic-ai hook run`](@/docs/cli-reference/hook-diagnostics.md#crush-sample-events) tests `PreToolUse` with Crush's embedded shell and sample tool data. It marks results that use host substitutes for built-in utilities as assumed.
 
 ## Config keys
 

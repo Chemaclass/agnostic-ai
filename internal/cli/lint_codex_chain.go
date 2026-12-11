@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"maps"
 	"path"
 	"path/filepath"
 	"slices"
@@ -12,32 +13,87 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-// codexChainFile is one AGENTS.md in the chain Codex reads for a scope.
-type codexChainFile struct {
+type instructionChainFile struct {
 	path    string
 	bytes   int
 	reviews int
 }
 
-// lintCodexChain sums, per scope, the AGENTS.md bytes Codex reads from
-// the project root down to that scope, and warns where the total passes
-// the budget (LINT011, warn). A scope under one that already passes
-// stays quiet, so each branch reports once, at the first scope to cross.
-// The root alone is LINT011's own per-file check.
-func lintCodexChain(cfg *config.Config, b spec.Bundle, loads []sessionLoad, budget int) ([]lintFinding, error) {
-	if !slices.Contains(cfg.Targets, "codex") {
+type instructionChain struct {
+	scope string
+	files []instructionChainFile
+	total int
+}
+
+const qoderInstructionChainBytes = 32 * 1024
+
+func lintProjectInstructionChains(cfg *config.Config, b spec.Bundle, loads []sessionLoad, codexBudget int) ([]lintFinding, error) {
+	checkCodex := slices.Contains(cfg.Targets, "codex")
+	checkQoder := slices.Contains(cfg.Targets, "qoder")
+	if !checkCodex && !checkQoder {
 		return nil, nil
 	}
-	reviews := adapters.ReviewSections(b, cfg, "codex")
-	var root *codexChainFile
-	for _, l := range loads {
-		if l.target == "codex" && l.file != "" {
-			root = &codexChainFile{path: l.path, bytes: l.fileBytes, reviews: len(reviews[""])}
+
+	var out []lintFinding
+	qoderScopes := map[string]instructionChainFile{}
+	for _, target := range cfg.Targets {
+		if target != "codex" && (!checkQoder || !slices.Contains(adapters.ScopedDocuments(cfg, target), "AGENTS.md")) {
+			continue
+		}
+		reviews := adapters.ReviewSections(b, cfg, target)
+		scoped, err := scopedAgentsDocuments(cfg, b, target, reviews)
+		if err != nil {
+			return nil, err
+		}
+		if target == "codex" {
+			root := loadInstructionRoot(loads, target, len(reviews[""]))
+			if root != nil && root.bytes > codexBudget && root.bytes <= config.DefaultCodexChainBytes {
+				out = append(out, codexChainFinding(instructionChain{
+					scope: "the project root", files: []instructionChainFile{*root}, total: root.bytes,
+				}, codexBudget))
+			}
+			for _, chain := range overBudgetInstructionChains(root, scoped, codexBudget, 0) {
+				out = append(out, codexChainFinding(chain, codexBudget))
+			}
+		}
+		maps.Copy(qoderScopes, scoped)
+	}
+	if checkQoder {
+		root := loadInstructionRoot(loads, "qoder", 0)
+		if root != nil && filepath.ToSlash(root.path) != "AGENTS.md" {
+			root = nil
+		}
+		for _, chain := range overBudgetInstructionChains(root, qoderScopes, qoderInstructionChainBytes, instructionByteCaps["qoder"].bytes) {
+			files := make([]string, 0, len(chain.files))
+			for _, file := range chain.files {
+				files = append(files, fmt.Sprintf("%s %d", file.path, file.bytes))
+			}
+			out = append(out, lintFinding{
+				Code: "LINT011", Severity: lintWarn, Path: chain.files[len(chain.files)-1].path,
+				Message: fmt.Sprintf("Qoder CLI reads from an AGENTS.md chain of %d bytes in scope %s, above its combined cap of %d bytes: %s. Split startup guidance or move detail into a skill.",
+					chain.total, chain.scope, qoderInstructionChainBytes, strings.Join(files, ", ")),
+			})
 		}
 	}
-	scoped, err := codexScopedDocuments(cfg, b, reviews)
-	if err != nil {
-		return nil, err
+	return out, nil
+}
+
+func loadInstructionRoot(loads []sessionLoad, target string, reviews int) *instructionChainFile {
+	for _, load := range loads {
+		if load.target == target && load.file != "" {
+			return &instructionChainFile{path: load.path, bytes: load.fileBytes, reviews: reviews}
+		}
+	}
+	return nil
+}
+
+// overBudgetInstructionChains reports each branch at the first directory above the limit.
+func overBudgetInstructionChains(root *instructionChainFile, scoped map[string]instructionChainFile, budget, fileCap int) []instructionChain {
+	size := func(file instructionChainFile) int {
+		if fileCap != 0 {
+			return min(file.bytes, fileCap)
+		}
+		return file.bytes
 	}
 
 	dirs := make([]string, 0, len(scoped))
@@ -51,22 +107,19 @@ func lintCodexChain(cfg *config.Config, b spec.Bundle, loads []sessionLoad, budg
 		return strings.Compare(a, c)
 	})
 
-	var rootChain []codexChainFile
+	var rootChain []instructionChainFile
 	rootBytes := 0
 	if root != nil {
-		rootChain, rootBytes = []codexChainFile{*root}, root.bytes
+		rootChain, rootBytes = []instructionChainFile{*root}, size(*root)
 	}
 	over := map[string]bool{"": rootBytes > budget}
-	var out []lintFinding
-	if root != nil && rootBytes > budget && rootBytes <= config.DefaultCodexChainBytes {
-		out = append(out, chainFinding("the project root", rootChain, budget))
-	}
+	var out []instructionChain
 	for _, dir := range dirs {
-		chain, parent := append([]codexChainFile(nil), rootChain...), ""
-		var ancestors []codexChainFile
+		chain, parent := append([]instructionChainFile(nil), rootChain...), ""
+		var ancestors []instructionChainFile
 		for up := path.Dir(dir); up != "."; up = path.Dir(up) {
 			if f, ok := scoped[up]; ok {
-				ancestors = append([]codexChainFile{f}, ancestors...)
+				ancestors = append([]instructionChainFile{f}, ancestors...)
 				if parent == "" {
 					parent = up
 				}
@@ -75,44 +128,40 @@ func lintCodexChain(cfg *config.Config, b spec.Bundle, loads []sessionLoad, budg
 		chain = append(append(chain, ancestors...), scoped[dir])
 		total := 0
 		for _, f := range chain {
-			total += f.bytes
+			total += size(f)
 		}
 		over[dir] = total > budget
 		if total > budget && !over[parent] {
-			out = append(out, chainFinding(dir, chain, budget))
+			out = append(out, instructionChain{scope: dir, files: chain, total: total})
 		}
 	}
-	return out, nil
+	return out
 }
 
-func chainFinding(scope string, chain []codexChainFile, budget int) lintFinding {
-	files := make([]string, 0, len(chain))
-	total := 0
-	for _, f := range chain {
+func codexChainFinding(chain instructionChain, budget int) lintFinding {
+	files := make([]string, 0, len(chain.files))
+	for _, f := range chain.files {
 		entry := fmt.Sprintf("%s %d", f.path, f.bytes)
 		if f.reviews > 0 {
 			entry += fmt.Sprintf(" (reviews %d)", f.reviews)
 		}
 		files = append(files, entry)
-		total += f.bytes
 	}
+	scope := chain.scope
 	if !strings.HasPrefix(scope, "the ") {
 		scope = "scope " + scope
 	}
 	return lintFinding{
 		Code:     "LINT011",
 		Severity: lintWarn,
-		Path:     chain[len(chain)-1].path,
+		Path:     chain.files[len(chain.files)-1].path,
 		Message: fmt.Sprintf("Codex reads %d bytes in %s, past %d (lint.codex-chain-bytes; Codex project_doc_max_bytes defaults to %d): %s. Codex drops what passes its limit.",
-			total, scope, budget, config.DefaultCodexChainBytes, strings.Join(files, ", ")),
+			chain.total, scope, budget, config.DefaultCodexChainBytes, strings.Join(files, ", ")),
 	}
 }
 
-// codexScopedDocuments returns the scoped AGENTS.md files sync writes for
-// Codex, keyed by scope directory. It captures the adapter's output, so
-// the sizes are the bytes on disk.
-func codexScopedDocuments(cfg *config.Config, b spec.Bundle, reviews map[string]string) (map[string]codexChainFile, error) {
-	adapter, err := adapters.Resolve("codex")
+func scopedAgentsDocuments(cfg *config.Config, b spec.Bundle, target string, reviews map[string]string) (map[string]instructionChainFile, error) {
+	adapter, err := adapters.Resolve(target)
 	if err != nil {
 		return nil, err
 	}
@@ -123,14 +172,14 @@ func codexScopedDocuments(cfg *config.Config, b spec.Bundle, reviews map[string]
 	if err != nil {
 		return nil, err
 	}
-	scoped := map[string]codexChainFile{}
+	scoped := map[string]instructionChainFile{}
 	for _, f := range files {
 		p := filepath.ToSlash(f.Path)
 		if path.Base(p) != "AGENTS.md" || path.Dir(p) == "." {
 			continue
 		}
 		dir := path.Dir(p)
-		scoped[dir] = codexChainFile{path: p, bytes: len(f.Content), reviews: len(reviews[dir])}
+		scoped[dir] = instructionChainFile{path: p, bytes: len(f.Content), reviews: len(reviews[dir])}
 	}
 	return scoped, nil
 }

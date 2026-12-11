@@ -174,19 +174,21 @@ func TestEmit_Hooks_KeepsHandWrittenEntries(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte(`{"SessionEnd":[{"matcher":"","hooks":[{"type":"command","command":"echo hand-written"}]}]}`), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(`{"hooksDisabled":false,"SessionEnd":[{"matcher":"","hooks":[{"type":"command","command":"echo hand-written > out 2>&1"}]}]}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
 	entries := []spec.Entry{
-		{Kind: spec.KindHook, Name: "on-pre", Meta: map[string]any{"event": "PreToolUse", "command": "echo pre"}},
+		{Kind: spec.KindHook, Name: "on-pre", Meta: map[string]any{"event": "PreToolUse", "command": "echo pre < input"}},
 	}
 	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, path)
-	if !strings.Contains(got, "hand-written") || !strings.Contains(got, "PreToolUse") {
-		t.Errorf("hooks.json should keep the hand-written hook beside the emitted one (#1858):\n%s", got)
+	for _, want := range []string{`"hooksDisabled": false`, `"PreToolUse"`, "echo hand-written > out 2>&1", "echo pre < input"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("hooks.json missing %q:\n%s", want, got)
+		}
 	}
 }
 
