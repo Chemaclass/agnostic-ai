@@ -145,7 +145,7 @@ func (im importer) loadOpencodeOwners(root string, sources config.Sources) (spec
 		Settings: im.importSourcePath(root, sources.Settings),
 	}
 	_, stderr := im.streams()
-	layers, err := resolveLayersWithBuiltins(root, &config.Config{Sources: ownerSources}, nil, stderr)
+	layers, err := im.hostForImport().Layers(root, &config.Config{Sources: ownerSources}, stderr, false)
 	if err != nil {
 		return spec.Bundle{}, fmt.Errorf("import %s: resolve existing spec owners: %w", path, err)
 	}

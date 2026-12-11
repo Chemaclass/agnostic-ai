@@ -51,7 +51,7 @@ func keepHandWrittenInstructionsWithAccess(cfg *config.Config, b spec.Bundle, ta
 		return err
 	}
 	var stop handWrittenStop
-	im := importer{files: files, builtins: builtins}
+	im := newCLIImporterWithAccess(defaultOutput(), files, builtins)
 	for _, f := range entries {
 		if cfg.IsUnmanaged(f.Path) || slices.Contains(ledgered, filepath.ToSlash(f.Path)) {
 			continue
@@ -157,11 +157,4 @@ func importSourceFor(f entryPointFile) string {
 		return "codex"
 	}
 	return "all"
-}
-
-// handWrittenUncaptured reports whether path holds hand-written text,
-// without the generated header, whose sections captured, the
-// AGNOSTIC_AI.md body, does not hold. A missing file holds none.
-func handWrittenUncaptured(path, captured string) (bool, error) {
-	return importer{}.handWrittenUncaptured(path, captured)
 }

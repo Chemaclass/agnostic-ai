@@ -46,10 +46,6 @@ var codexSkillsDirs = []string{".agents/skills", ".codex/skills"}
 // `.md` per agent to dstDir. Frontmatter captures `name`, `description`,
 // `model`, and codex-specific `x-codex.*` keys; the body comes from
 // `developer_instructions`.
-func importCodexAgents(root, dstDir string) (int, error) {
-	return importer{}.importCodexAgents(root, dstDir)
-}
-
 func (im importer) importCodexAgents(root, dstDir string) (int, error) {
 	count := 0
 	seen := map[string]bool{}
@@ -443,10 +439,6 @@ func splitCodexAgentFrontmatter(doc string) (string, string, bool) {
 	return front, body, true
 }
 
-func importCodexSkills(root, dstDir string) (int, error) {
-	return importer{}.importCodexSkills(root, dstDir)
-}
-
 func (im importer) importCodexSkills(root, dstDir string) (int, error) {
 	count := 0
 	seen := map[string]bool{}
@@ -658,10 +650,6 @@ func (im importer) codexOnlyTopLevelEntries(src, dst string) ([]string, error) {
 // merge (#313) so existing top-level scalars keep their original style
 // (a hand-quoted `allowed-tools: "Read, Bash(*)"` survives byte-for-
 // byte).
-func recordCodexSkillAssets(skillPath string, names []string) error {
-	return importer{}.recordCodexSkillAssets(skillPath, names)
-}
-
 func (im importer) recordCodexSkillAssets(skillPath string, names []string) error {
 	data, err := im.readRegular(skillPath)
 	if err != nil {
@@ -854,10 +842,6 @@ type codexMCPOAuth struct {
 // can carry timeout + statusMessage.
 //
 // Returns (hooks, mcps).
-func importCodexConfig(root, hooksDst, mcpsDst string) (int, int, error) {
-	return importer{}.importCodexConfig(root, hooksDst, mcpsDst)
-}
-
 func (im importer) importCodexConfig(root, hooksDst, mcpsDst string) (int, int, error) {
 	hooksByKey, mcpServers, err := im.readCodexConfigTOML(root)
 	if err != nil {
@@ -908,10 +892,6 @@ func (im importer) readCodexConfigTOML(root string) (map[codexHookKey]*codexHook
 
 // readCodexConfigTOMLFile is readCodexConfigTOML for a config.toml at
 // any path, such as the user one under CODEX_HOME.
-func readCodexConfigTOMLFile(path string) (map[codexHookKey]*codexHookSlot, map[string]codexMCPEntry, error) {
-	return importer{}.readCodexConfigTOMLFile(path)
-}
-
 func (im importer) readCodexConfigTOMLFile(path string) (map[codexHookKey]*codexHookSlot, map[string]codexMCPEntry, error) {
 	hooks := map[codexHookKey]*codexHookSlot{}
 	data, err := im.readRegular(path)
@@ -1159,10 +1139,6 @@ func codexMCPOAuthDoc(o codexMCPOAuth) map[string]any {
 		return nil
 	}
 	return out
-}
-
-func writeCodexMCPs(servers map[string]codexMCPEntry, dstDir string) (int, error) {
-	return importer{}.writeCodexMCPs(servers, dstDir)
 }
 
 func (im importer) writeCodexMCPs(servers map[string]codexMCPEntry, dstDir string) (int, error) {

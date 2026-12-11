@@ -206,7 +206,8 @@ func scanUnmanagedTree(root string, cfg *config.Config) (out []unmanagedFinding,
 		})
 	}
 	for _, f := range unmanagedScopedFiles {
-		dirs, err := importer{}.findScopedSkillDirs(root, f.nativeDir)
+		var im importer
+		dirs, err := im.findScopedSkillDirs(root, f.nativeDir)
 		if err != nil {
 			failed(err)
 			continue
@@ -360,7 +361,8 @@ func claudeGlobsFor(cfg *config.Config, globs []struct{ glob, target string }) [
 // mcpServersWithoutSpecs reports whether the MCP file at path names a
 // server under key that has no spec in specDir.
 func mcpServersWithoutSpecs(path, key, specDir string) bool {
-	servers, err := readJSONCMapAt(path, key)
+	var im importer
+	servers, err := im.readJSONCMapAt(path, key)
 	if err != nil || len(servers) == 0 {
 		return err != nil && projectfs.FileExists(path)
 	}

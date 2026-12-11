@@ -58,7 +58,7 @@ func BenchmarkImportWalks(b *testing.B) {
 			}
 			specs := filepath.Join(root, config.SourceBaseDir)
 			benchImportWalks(b, func(onWalk func()) {
-				im := (importer{}).withImportTree(".")
+				im := newCLIImporter(defaultOutput()).withImportTree(".")
 				im.tree.onWalk = onWalk
 				if err := runImportMany(im, ".", benchImportSources, cfg); err != nil {
 					b.Fatal(err)

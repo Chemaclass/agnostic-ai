@@ -28,10 +28,6 @@ import (
 // restored. Rules pass through importWriteFile instead, because their
 // translators drop a catch-all `globs` and an empty `description` on
 // purpose (#429) and the spec has to follow.
-func importWriteSpecMarkdown(path string, data []byte, mode fs.FileMode, fields specFields) error {
-	return importer{}.importWriteSpecMarkdown(path, data, mode, fields)
-}
-
 func (im importer) importWriteSpecMarkdown(path string, data []byte, mode fs.FileMode, fields specFields) error {
 	return im.importWriteSpecMarkdownRestoringOpener(path, data, mode, fields, nil)
 }

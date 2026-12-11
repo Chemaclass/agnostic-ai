@@ -14,16 +14,8 @@ const (
 // importClaudeMCP reads `<root>/.mcp.json` and writes one yaml per
 // `mcpServers.<name>` entry into dstDir. Project settings rejections restore
 // the portable disabled flag. No-op when the registry is absent.
-func importClaudeMCP(root, dstDir string) (int, error) {
-	return importer{}.importClaudeMCP(root, dstDir)
-}
-
 func (im importer) importClaudeMCP(root, dstDir string) (int, error) {
 	return im.importClaudeMCPWithSettings(root, dstDir, claudeDir)
-}
-
-func importClaudeMCPWithSettings(root, dstDir, settingsDir string) (int, error) {
-	return importer{}.importClaudeMCPWithSettings(root, dstDir, settingsDir)
 }
 
 func (im importer) importClaudeMCPWithSettings(root, dstDir, settingsDir string) (int, error) {
@@ -35,10 +27,6 @@ func (im importer) importClaudeMCPWithSettings(root, dstDir, settingsDir string)
 		return 0, err
 	}
 	return im.writeMCPYAMLs("claude", servers, dstDir)
-}
-
-func applyClaudeMCPDisabled(root, settingsDir string, servers map[string]any) error {
-	return importer{}.applyClaudeMCPDisabled(root, settingsDir, servers)
 }
 
 func (im importer) applyClaudeMCPDisabled(root, settingsDir string, servers map[string]any) error {

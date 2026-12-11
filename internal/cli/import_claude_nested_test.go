@@ -97,7 +97,7 @@ func TestImportFromClaude_NestedCompanionLeavesAgentsMDToCodex(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "services", "api", "CLAUDE.md"), "@AGENTS.md\n")
 	writeFile(t, filepath.Join(dir, "services", "web", "AGENTS.md"), "# Web\n\nUse server components.\n")
 	writeFile(t, filepath.Join(dir, "services", "web", "CLAUDE.md"), "@AGENTS.md\n\nUse the web launch config.\n")
-	im := (importer{}).withSourceScope(importSourceScope{sources: []string{"claude", "codex"}})
+	im := newCLIImporter(defaultOutput()).withSourceScope(importSourceScope{sources: []string{"claude", "codex"}})
 
 	if err := im.importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
 		t.Fatalf("import: %v", err)

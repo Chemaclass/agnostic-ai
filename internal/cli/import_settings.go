@@ -32,10 +32,6 @@ type portableSettingsShape struct {
 // importPortableSettings reads the portable settings fields exposed by a
 // target and writes one settings spec. Other native keys stay in place and
 // are not promoted into a cross-target source.
-func importPortableSettings(root, nativePath, dstDir string, shape portableSettingsShape) (int, error) {
-	return importer{}.importPortableSettings(root, nativePath, dstDir, shape)
-}
-
 func (im importer) importPortableSettings(root, nativePath, dstDir string, shape portableSettingsShape) (int, error) {
 	path := filepath.Join(root, nativePath)
 	native, found, err := readNativeJSONWithImporter[map[string]any](im, path, true)

@@ -10,10 +10,6 @@ const aiderMainFile = "CONVENTIONS.md"
 // importFromAider reads an existing Aider project (CONVENTIONS.md plus
 // optional .aider.conf.yml and a hand-authored .aiderignore) under root
 // and writes specs into the configured source directories.
-func importFromAider(root string, src config.Sources) error {
-	return importer{}.importFromAider(root, src)
-}
-
 func (im importer) importFromAider(root string, src config.Sources) error {
 	if err := im.mkdirAllSources(root, src.Rules); err != nil {
 		return err

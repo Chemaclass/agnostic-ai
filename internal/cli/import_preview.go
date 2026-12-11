@@ -139,12 +139,11 @@ func (p importPreview) writes() int {
 }
 
 type importPreviewAccess struct {
-	project  string
-	shadow   string
-	planned  projectfs.Access
-	builtins *builtinLayerResolver
-	run      *importRun
-	tree     *importTree
+	project string
+	shadow  string
+	planned projectfs.Access
+	run     *importRun
+	tree    *importTree
 	// nextSteps goes on each run a guarded import builds from the access.
 	nextSteps *importNextSteps
 	// packModes are the project's file modes, by project path, which the
@@ -152,8 +151,12 @@ type importPreviewAccess struct {
 	packModes map[string]fs.FileMode
 }
 
+func newImportPreviewAccess(host importHost, out importRunOutput) importPreviewAccess {
+	return importPreviewAccess{run: &importRun{host: host, out: out}}
+}
+
 func (a importPreviewAccess) importer() importer {
-	return importer{files: a.planned, builtins: a.builtins, run: a.run, tree: a.tree}
+	return importer{files: a.planned, run: a.run, tree: a.tree}
 }
 
 func (a importPreviewAccess) forRender() projectfs.Access {
@@ -174,11 +177,11 @@ func (a importPreviewAccess) forRender() projectfs.Access {
 // over an importer error, unless it is a file missing from the copy after
 // the run stopped. prepare, when set, runs in the copy first,
 // such as the scaffold `init --from` writes before it imports.
-func runImportInCopy(run func(importPreviewAccess) error, prepare func(atomicfile.Writer) error, inspect func(importPreviewAccess, *importRecorder) error) (rec *importRecorder, resultErr error) {
+func runImportInCopy(host importHost, out importRunOutput, run func(importPreviewAccess) error, prepare func(atomicfile.Writer) error, inspect func(importPreviewAccess, *importRecorder) error) (rec *importRecorder, resultErr error) {
 	rec = &importRecorder{}
-	builtinLayers := newPreviewBuiltinLayerResolver()
+	host, closePreview := importHostOrMissing(host).Preview()
 	defer func() {
-		if err := builtinLayers.Close(); err != nil {
+		if err := closePreview(); err != nil {
 			resultErr = errors.Join(resultErr, err)
 		}
 	}()
@@ -187,7 +190,7 @@ func runImportInCopy(run func(importPreviewAccess) error, prepare func(atomicfil
 		return rec, fmt.Errorf("getwd: %w", err)
 	}
 	// The real run takes the project lock first.
-	if err := checkProjectLockPath("."); err != nil {
+	if err := host.CheckLockPath("."); err != nil {
 		return rec, err
 	}
 	tmp, err := os.MkdirTemp("", importPreviewDirPrefix)
@@ -287,15 +290,13 @@ func runImportInCopy(run func(importPreviewAccess) error, prepare func(atomicfil
 	// The copy holds some linked directories as ordinary folders. Use
 	// the original ignore decisions and skip those copies in walks.
 	tree.root, tree.nested, tree.links = sandbox, copied.nested, copied.links
-	access := importPreviewAccess{
-		project:   project,
-		shadow:    shadow,
-		builtins:  builtinLayers,
-		planned:   files,
-		run:       &importRun{recorder: rec},
-		tree:      &tree,
-		packModes: copied.modesBelow(copyRoot),
-	}
+	access := newImportPreviewAccess(host, out)
+	access.project = project
+	access.shadow = shadow
+	access.planned = files
+	access.run.recorder = rec
+	access.tree = &tree
+	access.packModes = copied.modesBelow(copyRoot)
 
 	im := access.importer()
 	runErr := im.previewPathsInError(run(access))

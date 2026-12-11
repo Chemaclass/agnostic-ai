@@ -83,7 +83,8 @@ func (im importer) entryPointCaptured(root, rel string) bool {
 	if err != nil {
 		return errors.Is(err, fs.ErrNotExist)
 	}
-	sess := newProjectSessionWithAccess(files, adapters.DiscardNotes)
+	sess := adapters.NewSession(adapters.DiscardNotes)
+	sess.SetProjectFileAccess(files)
 	main, err := sess.ReadInstructionsFile(root, agnosticMainFile)
 	if err != nil {
 		return false
@@ -134,7 +135,8 @@ func (im importer) foldRootAgentsMainFile(root string) (bool, error) {
 		return false, nil
 	}
 	dst := filepath.Join(root, agnosticMainFile)
-	sess := newProjectSessionWithAccess(files, adapters.DiscardNotes)
+	sess := adapters.NewSession(adapters.DiscardNotes)
+	sess.SetProjectFileAccess(files)
 	existing, err := sess.ReadInstructionsFile(root, agnosticMainFile)
 	if errors.Is(err, fs.ErrNotExist) || err == nil && isEntryPointSeed(header.Strip(string(existing))) {
 		result, err := im.mirrorMainFile(root, claudeAgentsMainFile)

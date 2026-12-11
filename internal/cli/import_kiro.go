@@ -75,10 +75,6 @@ const (
 // is the vendor default the emit side writes nothing for, and a hook
 // name declared by two files keeps only one of the two labels, since a
 // spec name is unique across the bundle.
-func importFromKiro(root string, cfg *config.Config) error {
-	return importer{}.importFromKiro(root, cfg)
-}
-
 func (im importer) importFromKiro(root string, cfg *config.Config) error {
 	src := cfg.Sources
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.MCPs, src.Commands); err != nil {
@@ -428,10 +424,6 @@ func (im importer) kiroPromptText(value any, dir, root string) (string, error) {
 		return string(text), nil
 	}
 	return "", errors.New("prompt must be a string or a file:// URI")
-}
-
-func importKiroAgentDocument(data []byte, canonicalName string, projectServers map[string]any) ([]byte, error) {
-	return importer{}.importKiroAgentDocument(data, canonicalName, projectServers)
 }
 
 func (im importer) importKiroAgentDocument(data []byte, canonicalName string, projectServers map[string]any) ([]byte, error) {

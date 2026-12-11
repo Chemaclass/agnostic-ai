@@ -96,10 +96,6 @@ func (im importer) writeGroupedHookSpecWithPrefix(dstDir, target, event, matcher
 	return 1, nil
 }
 
-func writeHookSpecFile(dstDir, name string, doc map[string]any) error {
-	return importer{}.writeHookSpecFile(dstDir, name, doc)
-}
-
 func (im importer) writeHookSpecFile(dstDir, name string, doc map[string]any) error {
 	if err := spec.ValidateName(spec.KindHook, name); err != nil {
 		return fmt.Errorf("import hook: %w", err)

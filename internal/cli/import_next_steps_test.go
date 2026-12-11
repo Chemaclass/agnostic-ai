@@ -12,7 +12,7 @@ import (
 func TestPrintImportNextSteps_PrintsSyncBlock(t *testing.T) {
 	dir := t.TempDir()
 	buf := captureSummary(t)
-	importer{}.printImportNextSteps(dir, "claude")
+	newCLIImporter(defaultOutput()).printImportNextSteps(dir, "claude")
 	out := buf.String()
 	for _, want := range []string{
 		"next steps:",
@@ -33,7 +33,7 @@ func TestPrintImportNextSteps_FiltersJustImported(t *testing.T) {
 		t.Fatal(err)
 	}
 	buf := captureSummary(t)
-	importer{}.printImportNextSteps(dir, "claude")
+	newCLIImporter(defaultOutput()).printImportNextSteps(dir, "claude")
 	if strings.Contains(buf.String(), "import claude") {
 		t.Errorf("hint should not echo the just-imported target:\n%s", buf.String())
 	}
@@ -46,7 +46,7 @@ func TestPrintImportNextSteps_SuggestsOtherDetectedTargets(t *testing.T) {
 		t.Fatal(err)
 	}
 	buf := captureSummary(t)
-	importer{}.printImportNextSteps(dir, "claude")
+	newCLIImporter(defaultOutput()).printImportNextSteps(dir, "claude")
 	out := buf.String()
 	wantHint := "also detected codex: run 'agnostic-ai import codex' to import it"
 	if !strings.Contains(out, wantHint) {
@@ -64,7 +64,7 @@ func TestPrintImportNextSteps_TruncatesAtThreeAndCounts(t *testing.T) {
 		}
 	}
 	buf := captureSummary(t)
-	importer{}.printImportNextSteps(dir, "claude")
+	newCLIImporter(defaultOutput()).printImportNextSteps(dir, "claude")
 	out := buf.String()
 	if !strings.Contains(out, "(and 2 more detected targets)") {
 		t.Errorf("expected truncation footer:\n%s", out)
@@ -74,7 +74,7 @@ func TestPrintImportNextSteps_TruncatesAtThreeAndCounts(t *testing.T) {
 func TestPrintImportNextSteps_NoDetectedTargetsOmitsHints(t *testing.T) {
 	dir := t.TempDir()
 	buf := captureSummary(t)
-	importer{}.printImportNextSteps(dir, "claude")
+	newCLIImporter(defaultOutput()).printImportNextSteps(dir, "claude")
 	out := buf.String()
 	if strings.Contains(out, "also detected") {
 		t.Errorf("should not show hints when nothing else is detected:\n%s", out)
@@ -87,7 +87,7 @@ func TestPrintImportNextSteps_AntigravityPluginProjectHintsNoGoose(t *testing.T)
 	writeFile(t, filepath.Join(plugin, "plugin.json"), "{}\n")
 	writeFile(t, filepath.Join(plugin, "mcp.json"), "{}\n")
 	buf := captureSummary(t)
-	importer{}.printImportNextSteps(dir, "antigravity")
+	newCLIImporter(defaultOutput()).printImportNextSteps(dir, "antigravity")
 	if out := buf.String(); strings.Contains(out, "goose") {
 		t.Errorf("antigravity plugin project got a goose hint:\n%s", out)
 	}

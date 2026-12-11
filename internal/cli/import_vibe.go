@@ -17,10 +17,6 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
-func readVibeTOML(path string) (map[string]any, error) {
-	return importer{}.readVibeTOML(path)
-}
-
 func (im importer) readVibeTOML(path string) (map[string]any, error) {
 	data, err := im.readRegular(path)
 	if os.IsNotExist(err) {
@@ -197,10 +193,6 @@ func (im importer) importFromVibe(root string, src config.Sources, cfg *config.C
 	}
 	return im.captureHookScripts(root, "vibe")
 }
-func importVibeMCPRecords(records []map[string]any, dst string) error {
-	return importer{}.importVibeMCPRecords(records, dst)
-}
-
 func (im importer) importVibeMCPRecords(records []map[string]any, dst string) error {
 	if err := validateImportedVibeMCPNames("vibe MCP import", records); err != nil {
 		return err
@@ -317,10 +309,6 @@ func validateImportedVibeMCPNames(path string, records []map[string]any) error {
 
 // validateVibeImport refuses, before anything is written, Vibe MCP
 // servers and hooks whose names the import cannot keep.
-func validateVibeImport(root string, cfg *config.Config) error {
-	return importer{}.validateVibeImport(root, cfg)
-}
-
 func (im importer) validateVibeImport(root string, cfg *config.Config) error {
 	if err := im.validateVibeMCPImport(root, cfg); err != nil {
 		return err

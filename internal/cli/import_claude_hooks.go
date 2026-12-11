@@ -21,10 +21,6 @@ import (
 // whose `command:` field is a list. The emit side merges the same
 // event+matcher specs back into one matcher block, so the round-trip
 // preserves multi-command groups without exploding into N files.
-func importClaudeHooks(root, dstDir string) (int, error) {
-	return importer{}.importClaudeHooks(root, dstDir)
-}
-
 func (im importer) importClaudeHooks(root, dstDir string) (int, error) {
 	src := filepath.Join(root, claudeDir, "settings.json")
 	s, found, err := readNativeJSONWithImporter[claudehooks.Settings](im, src, false)

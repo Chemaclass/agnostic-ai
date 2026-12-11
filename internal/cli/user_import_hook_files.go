@@ -16,6 +16,7 @@ import (
 )
 
 func stageUserHookFiles(home, stage string, targets []string, have []spec.Entry, warn io.Writer) error {
+	var im importer
 	var antigravityPath string
 	for _, target := range targets {
 		g := userTargets[target]
@@ -54,7 +55,7 @@ func stageUserHookFiles(home, stage string, targets []string, have []spec.Entry,
 					continue
 				}
 				path := filepath.Join(dir, file.Name())
-				probe, err := grokHookEnvironment(path)
+				probe, err := im.grokHookEnvironment(path)
 				if err != nil {
 					return err
 				}
@@ -64,7 +65,7 @@ func stageUserHookFiles(home, stage string, targets []string, have []spec.Entry,
 					}
 					continue
 				}
-				if err := importGrokHookFile(path, filepath.Join(stage, "hooks")); err != nil {
+				if err := im.importGrokHookFile(path, filepath.Join(stage, "hooks")); err != nil {
 					return err
 				}
 			}
@@ -108,6 +109,7 @@ func stageUserHookFiles(home, stage string, targets []string, have []spec.Entry,
 }
 
 func stageUserKiroHook(path, name, stage string, warn io.Writer) error {
+	im := importer{run: &importRun{out: defaultOutput()}}
 	scratch, err := os.MkdirTemp("", "agnostic-ai-import-kiro-hook-")
 	if err != nil {
 		return fmt.Errorf("create hook staging directory: %w", err)
@@ -120,7 +122,7 @@ func stageUserKiroHook(path, name, stage string, warn io.Writer) error {
 	if spec.ValidateName(spec.KindHook, name) != nil {
 		return skip()
 	}
-	if _, err := importKiroHookFile(path, scratch, map[string]bool{}); err != nil {
+	if _, err := im.importKiroHookFile(path, scratch, map[string]bool{}); err != nil {
 		return err
 	}
 	bundle, err := spec.LoadLayered([]spec.Layer{{Name: "import", Root: scratch, Sources: config.Sources{Hooks: "."}}})
@@ -147,8 +149,8 @@ func stageUserKiroHook(path, name, stage string, warn io.Writer) error {
 		return skip()
 	}
 	dst := filepath.Join(stage, "hooks")
-	if err := importMkdirAll(dst); err != nil {
+	if err := im.importMkdirAll(dst); err != nil {
 		return fmt.Errorf("create %s: %w", dst, err)
 	}
-	return writeHookSpecFile(dst, name, hook.Meta)
+	return im.writeHookSpecFile(dst, name, hook.Meta)
 }

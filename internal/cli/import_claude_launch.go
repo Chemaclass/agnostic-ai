@@ -29,10 +29,6 @@ const claudeLaunchSpecName = "dev"
 // `command`. A file with a configuration that has neither is left whole
 // with a note. So is a file sync wrote, or one whose destination spec
 // already exists.
-func importClaudeLaunch(root string, src config.Sources, layout claudeLayout) (int, error) {
-	return importer{}.importClaudeLaunch(root, src, layout)
-}
-
 func (im importer) importClaudeLaunch(root string, src config.Sources, layout claudeLayout) (int, error) {
 	if src.Environments == "" {
 		return 0, nil

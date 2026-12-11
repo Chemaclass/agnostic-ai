@@ -66,10 +66,6 @@ func portableDevinRule(rule string) (string, bool) {
 //
 // Sync grants Write on the stores in syncRoots, each a path on one
 // machine, so those rules stay out of the spec.
-func importWindsurfPermissions(root, dstDir string, syncRoots adapters.GrantedRoots) (int, error) {
-	return importer{}.importWindsurfPermissions(root, dstDir, syncRoots)
-}
-
 func (im importer) importWindsurfPermissions(root, dstDir string, syncRoots adapters.GrantedRoots) (int, error) {
 	src := filepath.Join(root, ".devin", "config.json")
 	doc, found, err := readNativeJSONWithImporter[struct {
@@ -119,10 +115,6 @@ var augmentBareTool = map[string]string{
 // effort.
 // Entries carrying a `shellInputRegex` are skipped: reversing a regex
 // into a command rule would invent a boundary the project never wrote.
-func importAugmentPermissions(root, dstDir string) (int, error) {
-	return importer{}.importAugmentPermissions(root, dstDir)
-}
-
 func (im importer) importAugmentPermissions(root, dstDir string) (int, error) {
 	src := filepath.Join(root, ".augment", "settings.json")
 	doc, found, err := readNativeJSONWithImporter[struct {
@@ -210,10 +202,6 @@ func augmentPermissionList(raw json.RawMessage) (string, bool) {
 
 // writePermissionsSpec writes one Settings spec holding the three
 // lists, or nothing when every list is empty.
-func writePermissionsSpec(dstDir, name string, lists map[string][]string) (int, error) {
-	return importer{}.writePermissionsSpec(dstDir, name, lists)
-}
-
 func (im importer) writePermissionsSpec(dstDir, name string, lists map[string][]string) (int, error) {
 	return im.writeSettingsSpecWith(dstDir, name, lists, nil)
 }

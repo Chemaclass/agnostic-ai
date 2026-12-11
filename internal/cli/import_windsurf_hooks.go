@@ -30,10 +30,6 @@ type windsurfHookEntry struct {
 // `prompt: <text>` on the spec instead of `command:`, since
 // agnostic-ai's generic hook spec has no dedicated prompt field.
 // No-op when the file is absent.
-func importWindsurfHooks(root, dstDir string) (int, error) {
-	return importer{}.importWindsurfHooks(root, dstDir)
-}
-
 func (im importer) importWindsurfHooks(root, dstDir string) (int, error) {
 	src := filepath.Join(root, windsurfHooksFile)
 	doc, found, err := readNativeJSONWithImporter[map[string][]windsurfHookGroup](im, src, false)

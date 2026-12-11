@@ -22,10 +22,6 @@ const qwenMainFile = "QWEN.md"
 const qwenSettingsFile = ".qwen/settings.json"
 const qwenRulesDir = ".qwen/rules"
 
-func importFromQwen(root string, src config.Sources) error {
-	return importer{}.importFromQwen(root, src)
-}
-
 func (im importer) importFromQwen(root string, src config.Sources) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.MCPs, src.Hooks, src.Settings); err != nil {
 		return err

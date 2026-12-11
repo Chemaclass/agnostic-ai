@@ -27,13 +27,12 @@ import (
 type importRunOutput = runout.Output[*adapters.Notes]
 
 type importer struct {
-	files    projectfs.Access
-	builtins *builtinLayerResolver
-	run      *importRun
-	scope    *importSourceScope
-	guards   *importGuardScope
-	tree     *importTree
-	merge    bool
+	files  projectfs.Access
+	run    *importRun
+	scope  *importSourceScope
+	guards *importGuardScope
+	tree   *importTree
+	merge  bool
 }
 
 type importGuardScope struct {
@@ -55,12 +54,12 @@ func (im importer) withGuardScope(guards importGuardScope) importer {
 }
 
 type importRun struct {
-	recorder     *importRecorder
-	transaction  *importTransaction
-	summaries    *importSummaryHold
-	out          importRunOutput
-	requirements requirementOptions
-	nextSteps    *importNextSteps
+	host        importHost
+	recorder    *importRecorder
+	transaction *importTransaction
+	summaries   *importSummaryHold
+	out         importRunOutput
+	nextSteps   *importNextSteps
 	// stdout and stderr take what the importers print outside the run's
 	// log. A run that holds its output points them at its hold.
 	stdout, stderr io.Writer
@@ -81,6 +80,10 @@ func (im importer) streams() (stdout, stderr io.Writer) {
 	if im.run != nil && im.run.stdout != nil {
 		return im.run.stdout, im.run.stderr
 	}
+	return importProcessStreams()
+}
+
+func importProcessStreams() (stdout, stderr io.Writer) {
 	return os.Stdout, os.Stderr
 }
 
@@ -108,14 +111,15 @@ func (im *importer) output() importRunOutput {
 	if im.run != nil && im.run.out.Out != nil {
 		return im.run.out
 	}
-	return defaultOutput()
+	stdout, stderr := importProcessStreams()
+	return importRunOutput{Verbosity: runout.LevelDefault, Out: stdout, Err: stderr, Notes: adapters.NewNotes(stderr)}
 }
 
-func (im importer) requirements() requirementOptions {
+func (im importer) hostForImport() importHost {
 	if im.run == nil {
-		return requirementOptions{}
+		return missingImportHost{}
 	}
-	return im.run.requirements
+	return importHostOrMissing(im.run.host)
 }
 
 func (im importer) merging() importer {
@@ -248,7 +252,8 @@ func (im importer) restrictImportWrites(root string, sources config.Sources) (im
 	for _, path := range paths {
 		abs, err := filepath.Abs(path)
 		if err != nil {
-			return importer{}, fmt.Errorf("resolve %s: %w", path, err)
+			var empty importer
+			return empty, fmt.Errorf("resolve %s: %w", path, err)
 		}
 		// Kept as written: importWriteTarget resolves it, in a preview at
 		// the folder of the project it stands for, as the copy may hold
@@ -298,10 +303,6 @@ func importWriteTarget(abs string, access projectfs.Access) string {
 		abs = original
 	}
 	return config.ResolveSourceExisting(abs)
-}
-
-func importWriteFile(path string, data []byte) error {
-	return importer{}.importWriteFile(path, data, 0o644)
 }
 
 // A project local spec stored in the shared source is undone when the run ends.
@@ -389,10 +390,6 @@ func (t *importTransaction) changed() bool {
 		}
 	}
 	return false
-}
-
-func importMkdirAll(dir string) error {
-	return importer{}.importMkdirAll(dir)
 }
 
 func (im importer) importMkdirAll(dir string) error {

@@ -23,10 +23,6 @@ import (
 // told apart from one scoped to another reader of the file. It imports
 // untargeted: a rule reaching more targets than before beats a rule
 // dropped from every target by the next sync.
-func importInlinedEntryPointRules(root, source string, cfg *config.Config) error {
-	return importer{}.importInlinedEntryPointRules(root, source, cfg)
-}
-
 func (im importer) importInlinedEntryPointRules(root, source string, cfg *config.Config) error {
 	files := im.files
 	if adapters.EntryPointRuleInliner(cfg, source) == "" {
@@ -47,7 +43,7 @@ func (im importer) importInlinedEntryPointRules(root, source string, cfg *config
 	mapped := *cfg
 	mapped.Sources = im.importMappedSources(root, cfg.Sources)
 	_, stderr := im.streams()
-	layers, err := resolveLayersWithBuiltins(root, &mapped, im.builtins, stderr)
+	layers, err := im.hostForImport().Layers(root, &mapped, stderr, true)
 	if err != nil {
 		return err
 	}

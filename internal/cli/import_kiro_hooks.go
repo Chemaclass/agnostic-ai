@@ -62,10 +62,6 @@ type kiroHookEntry struct {
 // The `version` envelope is read past. The vendor pegs it at `"v1"` and
 // the emit side writes that constant, so a spec field would have
 // nothing to vary.
-func importKiroHooks(root, dstDir string) (int, error) {
-	return importer{}.importKiroHooks(root, dstDir)
-}
-
 func (im importer) importKiroHooks(root, dstDir string) (int, error) {
 	dir := filepath.Join(root, filepath.FromSlash(kiroHooksDir))
 	files, err := os.ReadDir(dir)
@@ -93,10 +89,6 @@ func (im importer) importKiroHooks(root, dstDir string) (int, error) {
 // importKiroHookFile reads one hook file, groups its entries, and
 // writes one spec per group. used carries the spec names already taken
 // by earlier files so a name declared twice keeps both hooks.
-func importKiroHookFile(path, dstDir string, used map[string]bool) (int, error) {
-	return importer{}.importKiroHookFile(path, dstDir, used)
-}
-
 func (im importer) importKiroHookFile(path, dstDir string, used map[string]bool) (int, error) {
 	data, err := im.readRegular(path)
 	if err != nil {

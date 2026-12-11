@@ -714,7 +714,7 @@ func warnOnHandAuthoredEntryPoint(sess *adapters.Session, path, captured string,
 	if err != nil {
 		return
 	}
-	im := importer{files: sess.ProjectFileAccess(), builtins: builtins}
+	im := newCLIImporterWithAccess(defaultOutput(), sess.ProjectFileAccess(), builtins)
 	if uncaptured, err := im.handWrittenUncaptured(path, held); err != nil || !uncaptured {
 		return
 	}

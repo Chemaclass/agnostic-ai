@@ -105,6 +105,7 @@ func runImportUser(cmd *cobra.Command, args []string, dryRun bool) error {
 
 	out := cmd.OutOrStdout()
 	var created, updated, kept, differ int
+	var im importer
 	err = filepath.WalkDir(stage, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
@@ -151,7 +152,7 @@ func runImportUser(cmd *cobra.Command, args []string, dryRun bool) error {
 				_, err := fmt.Fprintf(out, "dry-run: update %s: add %d permission rule%s\n", dst, added, english.Plural(added))
 				return err
 			}
-			if err := importWriteFile(dst, merged); err != nil {
+			if err := im.importWriteFile(dst, merged, 0o644); err != nil {
 				return fmt.Errorf("write %s: %w", dst, err)
 			}
 			_, err = fmt.Fprintf(out, "updated %s: added %d permission rule%s\n", dst, added, english.Plural(added))
@@ -168,10 +169,10 @@ func runImportUser(cmd *cobra.Command, args []string, dryRun bool) error {
 			_, err := fmt.Fprintf(out, "dry-run: write %s\n", dst)
 			return err
 		}
-		if err := importMkdirAll(filepath.Dir(dst)); err != nil {
+		if err := im.importMkdirAll(filepath.Dir(dst)); err != nil {
 			return fmt.Errorf("create directory for %s: %w", dst, err)
 		}
-		if err := importWriteFile(dst, data); err != nil {
+		if err := im.importWriteFile(dst, data, 0o644); err != nil {
 			return fmt.Errorf("write %s: %w", dst, err)
 		}
 		_, err = fmt.Fprintf(out, "wrote %s\n", dst)
@@ -253,7 +254,8 @@ func validateUserGrokImport(home string, targets []string) error {
 			continue
 		}
 		g := userTargets[target]
-		servers, err := importer{}.readGrokConfig(g.mcpPath(home))
+		var im importer
+		servers, err := im.readGrokConfig(g.mcpPath(home))
 		if err != nil {
 			return err
 		}
@@ -369,6 +371,7 @@ func stageUserSettings(home, source, stage string, targets []string, have []spec
 }
 
 func stageUserSettingsDoc(stage, name string, doc map[string]any) error {
+	var im importer
 	if len(doc) == 0 {
 		return nil
 	}
@@ -377,10 +380,10 @@ func stageUserSettingsDoc(stage, name string, doc map[string]any) error {
 		return fmt.Errorf("marshal %s: %w", name, err)
 	}
 	dst := filepath.Join(stage, filepath.FromSlash(name))
-	if err := importMkdirAll(filepath.Dir(dst)); err != nil {
+	if err := im.importMkdirAll(filepath.Dir(dst)); err != nil {
 		return fmt.Errorf("create directory for %s: %w", dst, err)
 	}
-	return importWriteFile(dst, raw)
+	return im.importWriteFile(dst, raw, 0o644)
 }
 
 // stageUserMCP writes one MCP spec per user server, with each
@@ -390,6 +393,7 @@ func stageUserSettingsDoc(stage, name string, doc map[string]any) error {
 // targets define differently keeps the first target's server and
 // warns, since one spec reaches both.
 func stageUserMCP(home, stage string, targets []string, have []spec.Entry, state userState, warn io.Writer) error {
+	var im importer
 	dst := filepath.Join(stage, "mcps")
 	// first holds, per lowercased server name, the target that supplied
 	// it and its entry; names differing only in case share one file on
@@ -513,10 +517,10 @@ func stageUserMCP(home, stage string, targets []string, have []spec.Entry, state
 			if err != nil {
 				return fmt.Errorf("read %s: %w", m.Path, err)
 			}
-			if err := importMkdirAll(dst); err != nil {
+			if err := im.importMkdirAll(dst); err != nil {
 				return fmt.Errorf("create directory for %s: %w", out, err)
 			}
-			if err := importWriteFile(out, data); err != nil {
+			if err := im.importWriteFile(out, data, 0o644); err != nil {
 				return fmt.Errorf("write %s: %w", out, err)
 			}
 		}
@@ -587,7 +591,8 @@ func stageUserMCPTOML(path, key, target, dir string, covered map[string]bool, sk
 	if err := withoutDataStreamMCPNames(target, path, dir, docs, skip); err != nil {
 		return nil, err
 	}
-	if _, err := writeMCPSpecs(docs, dir); err != nil {
+	var im importer
+	if _, err := im.writeMCPSpecs(docs, dir); err != nil {
 		return nil, err
 	}
 	return native, nil
@@ -597,6 +602,7 @@ func stageUserMCPTOML(path, key, target, dir string, covered map[string]bool, sk
 // whose servers sit under key, leaving out covered names, and returns
 // the native value of each staged server for the write-back check.
 func stageUserMCPJSON(path, key, target, dir string, covered map[string]bool, skip func(string, string, string) error) (map[string]any, error) {
+	var im importer
 	var servers map[string]any
 	var err error
 	var orders mcpSpecOrderHints
@@ -605,11 +611,11 @@ func stageUserMCPJSON(path, key, target, dir string, covered map[string]bool, sk
 	case "pi":
 		servers, orders, piNative, err = readPiMCPMap(path)
 	case "codebuddy":
-		servers, err = readCodebuddyMCPMap(path)
+		servers, err = im.readCodebuddyMCPMap(path)
 	case "augment":
-		servers, err = readJSONCMapAt(path, key)
+		servers, err = im.readJSONCMapAt(path, key)
 	default:
-		servers, err = readJSONMapAt(path, key)
+		servers, err = im.readJSONMapAt(path, key)
 	}
 	if err != nil {
 		return nil, err
@@ -641,7 +647,7 @@ func stageUserMCPJSON(path, key, target, dir string, covered map[string]bool, sk
 	if err := withoutDataStreamMCPNames(target, path, dir, servers, skip); err != nil {
 		return nil, err
 	}
-	if _, err := writeMCPSpecs(servers, dir, orders); err != nil {
+	if _, err := im.writeMCPSpecs(servers, dir, orders); err != nil {
 		return nil, err
 	}
 	return native, nil

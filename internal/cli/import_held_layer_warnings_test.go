@@ -119,7 +119,9 @@ func TestImportFromOpencode_V2MCPOwnersUseTheImportWarningStream(t *testing.T) {
 	root := t.TempDir()
 	writeFile(t, filepath.Join(root, packsLockfile), "{bad\n")
 	var stdout, stderr bytes.Buffer
-	im := importer{run: &importRun{stdout: &stdout, stderr: &stderr}}
+	out := defaultOutput()
+	im := newCLIImporter(out)
+	im.run.stdout, im.run.stderr = &stdout, &stderr
 	printed := captureStreams(t, func() {
 		if _, err := im.loadOpencodeOwners(root, config.Sources{}); err != nil {
 			t.Errorf("load existing OpenCode owners: %v", err)

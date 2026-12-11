@@ -74,10 +74,6 @@ var junieAgentsDirs = []string{".junie/agents", ".agents"}
 //     natively (#605).
 //   - a hand-authored `.aiignore` reconstructs an ignore spec (#754).
 //   - `.junie/mcp/mcp.json` reconstructs MCP servers, including timeout in milliseconds.
-func importFromJunie(root string, src config.Sources) error {
-	return importer{}.importFromJunie(root, src)
-}
-
 func (im importer) importFromJunie(root string, src config.Sources) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.Settings, src.MCPs); err != nil {
 		return err

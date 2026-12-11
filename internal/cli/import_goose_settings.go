@@ -17,10 +17,6 @@ type goosePluginSettings struct {
 // plugins load, highest precedence first: project-local, project, user
 // (`crates/goose/src/plugins/discovery.rs`, `is_enabled`). An absent or
 // unreadable file is skipped, as Goose skips it with a warning.
-func gooseSettingsLayers(root string) []goosePluginSettings {
-	return importer{}.gooseSettingsLayers(root)
-}
-
 func (im importer) gooseSettingsLayers(root string) []goosePluginSettings {
 	paths := []string{
 		filepath.Join(root, ".config", "goose", "settings.local.json"),

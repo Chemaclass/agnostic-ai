@@ -59,21 +59,6 @@ func codexRulesFileFromCfg(cfg *config.Config) string {
 	return ""
 }
 
-// importFromCodex reads existing Codex config (AGENTS.md hierarchy,
-// `.codex/agents/*.toml` (or legacy `.agents/agents/*.toml`),
-// `.agents/skills/<name>/SKILL.md` (or legacy `.codex/skills/<name>/SKILL.md`), and
-// `.codex/config.toml`, and `.codex/environments/environment.toml`) under root and writes specs into the configured
-// source directories.
-func importFromCodex(root string, src config.Sources) error {
-	return importFromCodexWithOpts(root, src, importCodexOpts{})
-}
-
-// importFromCodexWithOpts is importFromCodex with explicit per-run opts.
-// The CLI entry point fills opts from `import.codex.*` config keys.
-func importFromCodexWithOpts(root string, src config.Sources, opts importCodexOpts) error {
-	return importer{}.importFromCodex(root, src, opts)
-}
-
 func (im importer) importFromCodex(root string, src config.Sources, opts importCodexOpts) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.MCPs, src.Commands); err != nil {
 		return err
@@ -177,10 +162,6 @@ var codexSkipHeadings = map[string]bool{
 // inherit "globs: <dir>/**" and a name prefixed with the scope.
 // When opts.Shred is false, each AGENTS.md becomes a single rule whose body
 // is the file verbatim, skipping the H2 split.
-func importCodexRules(root, dstDir string, src config.Sources, opts importCodexOpts) (int, error) {
-	return importer{}.importCodexRules(root, dstDir, src, opts)
-}
-
 func (im importer) importCodexRules(root, dstDir string, src config.Sources, opts importCodexOpts) (int, error) {
 	files, err := im.findHierarchicalMainFiles(root, "AGENTS.md", src)
 	if err != nil {
@@ -469,10 +450,6 @@ func (im importer) importCodexRulesFile(root, dstDir string, opts importCodexOpt
 // the name and source is a hand-written nested file, the rule takes its
 // whole scope path as its name (`services-api`), as nested GEMINI.md
 // files do. Otherwise the existing spec wins and a note names source.
-func writeCodexRule(dstDir, name, description, globs, body, source string, handWritten bool) error {
-	return importer{}.writeCodexRule(dstDir, name, description, globs, body, source, handWritten)
-}
-
 func (im importer) writeCodexRule(dstDir, name, description, globs, body, source string, handWritten bool) error {
 	return im.writeCodexRuleGlobs(dstDir, name, description, globs, nil, body, source, handWritten)
 }

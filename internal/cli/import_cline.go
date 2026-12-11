@@ -78,10 +78,6 @@ var clineSkillsDirs = []string{
 //   - `.cline/skills/`, `.clinerules/skills/`, `.claude/skills/`, and `.agents/skills/`
 //     reconstruct native skill folders with bundled assets. Earlier paths
 //     win same-name collisions.
-func importFromCline(root string, src config.Sources) error {
-	return importer{}.importFromCline(root, src)
-}
-
 func (im importer) importFromCline(root string, src config.Sources) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills); err != nil {
 		return err

@@ -20,10 +20,6 @@ const (
 // importFromZed reads an existing Zed project (`.rules`,
 // `.zed/tasks.json`, `.zed/settings.json`, `.agents/skills/`) under root and writes specs
 // into the configured source directories.
-func importFromZed(root string, src config.Sources) error {
-	return importer{}.importFromZed(root, src)
-}
-
 func (im importer) importFromZed(root string, src config.Sources) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Skills, src.Hooks, src.MCPs); err != nil {
 		return err
@@ -155,10 +151,6 @@ func splitZedTaskLabel(label string, index int) (name, description string) {
 // `.zed/settings.json` that agnostic-ai itself emitted dropped every
 // stdio server, and remote servers were skipped outright for having no
 // `command` key at all (#546).
-func importZedContextServers(root, dstDir string) (int, error) {
-	return importer{}.importZedContextServers(root, dstDir)
-}
-
 func (im importer) importZedContextServers(root, dstDir string) (int, error) {
 	src := filepath.Join(root, zedSettings)
 	doc, found, err := readNativeJSONWithImporter[map[string]any](im, src, true)

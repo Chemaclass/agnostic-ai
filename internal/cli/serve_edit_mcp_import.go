@@ -25,7 +25,8 @@ func previewMCPSpec(target, name, path, format string, server map[string]any) ([
 		if format != "toml" {
 			return nil, nil, fmt.Errorf("%s: unsupported Codex MCP format", path)
 		}
-		_, native, err := readCodexConfigTOMLFile(path)
+		var im importer
+		_, native, err := im.readCodexConfigTOMLFile(path)
 		if err != nil {
 			return nil, nil, err
 		}

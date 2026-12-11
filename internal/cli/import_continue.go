@@ -39,10 +39,6 @@ const (
 //   - `.continue/mcpServers/*.yaml` imports one MCP spec per file.
 //   - `.continue/mcpServers/*.json` accepts JSONC with a named
 //     `mcpServers` map or a single server named after its source file.
-func importFromContinue(root string, src config.Sources) error {
-	return importer{}.importFromContinue(root, src)
-}
-
 func (im importer) importFromContinue(root string, src config.Sources) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.MCPs); err != nil {
 		return err
@@ -74,10 +70,6 @@ type continueMCPFile struct {
 // It prepares every destination before writing so colliding names
 // cannot overwrite another imported server, even on case-insensitive
 // filesystems.
-func importContinueMCPs(root, dstDir string) (int, error) {
-	return importer{}.importContinueMCPs(root, dstDir)
-}
-
 func (im importer) importContinueMCPs(root, dstDir string) (int, error) {
 	srcDir := filepath.Join(root, continueMCPServersDir)
 	var files []continueMCPFile

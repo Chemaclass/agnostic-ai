@@ -99,10 +99,6 @@ func wrapInFence(body, target string) string {
 // codex emit reproduces its source-of-truth (#304). A no-op when both
 // frontmatter and body are byte-identical, or when either file lacks
 // frontmatter.
-func mergeSkillBodies(claudePath, codexPath string) error {
-	return importer{}.mergeSkillBodies(claudePath, codexPath)
-}
-
 func (im importer) mergeSkillBodies(claudePath, codexPath string) error {
 	claudeData, err := im.readRegular(claudePath)
 	if err != nil {

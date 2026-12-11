@@ -39,10 +39,6 @@ var opencodeToolToPortable = map[string]string{
 // documents that file as the project-tier config: the same file this
 // tool already merges `mcp` and `model` into, so a team that wrote a
 // policy before adopting agnostic-ai keeps it (#922).
-func importOpencodePermissions(root, dstDir string) (int, error) {
-	return importer{}.importOpencodePermissions(root, dstDir)
-}
-
 func (im importer) importOpencodePermissions(root, dstDir string) (int, error) {
 	return im.importPermissionMap(filepath.Join(root, opencodeMCPFile), opencodeToolToPortable, portableOpencodeRule, "permissions-opencode", dstDir)
 }

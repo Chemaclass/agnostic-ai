@@ -32,10 +32,6 @@ import (
 // which the target never writes or which its import scopes itself, stay
 // as the spec has them. A file whose spec scopes none of its keys comes
 // back unchanged.
-func importScopedTargetKeys(data []byte, dst, target string, keep ...string) ([]byte, error) {
-	return importer{}.importScopedTargetKeys(data, dst, target, keep...)
-}
-
 func (im importer) importScopedTargetKeys(data []byte, dst, target string, keep ...string) ([]byte, error) {
 	return im.importScopedTargetKeysKeeping(data, dst, target, keep, nil, false)
 }
@@ -45,10 +41,6 @@ func (im importer) importScopedTargetKeys(data []byte, dst, target string, keep 
 // place for: missing there, it was not deleted, so it stays. With
 // overwrite, the write replaces the spec instead of merging into it, so
 // such a key has to be written back into the block.
-func importScopedTargetKeysKeeping(data []byte, dst, target string, keep []string, unwritten func(string) bool, overwrite bool) ([]byte, error) {
-	return importer{}.importScopedTargetKeysKeeping(data, dst, target, keep, unwritten, overwrite)
-}
-
 func (im importer) importScopedTargetKeysKeeping(data []byte, dst, target string, keep []string, unwritten func(string) bool, overwrite bool) ([]byte, error) {
 	if unwritten == nil {
 		unwritten = func(string) bool { return false }
@@ -342,10 +334,6 @@ func importReadingNative(path string) { importNativeSource = path }
 // changed since the last sync wrote it, and clears both. Repeating the
 // note on every import would bury the ones that matter. Without a known
 // source, a write that changes the spec at path stands in for it.
-func flushKeptNote(path string, data []byte) {
-	importer{}.flushKeptNote(path, data)
-}
-
 func (im importer) flushKeptNote(path string, data []byte) {
 	note, source := importPendingKeptNote, importNativeSource
 	importPendingKeptNote, importNativeSource = "", ""

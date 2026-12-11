@@ -111,10 +111,6 @@ var mergedDocTitleRE = regexp.MustCompile(`(?m)\A#[ \t]+[^\n]*\n?`)
 // each and have provenance preamble + `<!-- source: ... -->` comments
 // stripped from rule bodies so a sync -> import -> sync round-trip is
 // byte-stable instead of nesting the wrapper deeper on every cycle.
-func sliceMainFileByH2(root, srcName, dstDir string) (int, error) {
-	return importer{}.sliceMainFileByH2(root, srcName, dstDir)
-}
-
 func (im importer) sliceMainFileByH2(root, srcName, dstDir string) (int, error) {
 	src := filepath.Join(root, srcName)
 	data, err := im.readEntryFile(root, src)
@@ -359,10 +355,6 @@ func sectionBodyEnd(lines []string, i int) int {
 
 // writeAgentMD writes an agent spec to path with a name + optional
 // description frontmatter, followed by body.
-func writeAgentMD(path, name, description, body string) error {
-	return importer{}.writeAgentMD(path, name, description, body)
-}
-
 func (im importer) writeAgentMD(path, name, description, body string) error {
 	var sb strings.Builder
 	sb.WriteString("---\nname: " + name + "\n")

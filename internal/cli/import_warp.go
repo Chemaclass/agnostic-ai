@@ -33,10 +33,6 @@ var warpSkillsDirs = []string{
 // importFromWarp reads an existing Warp project (AGENTS.md,
 // `.warp/workflows/`, `.warp/.mcp.json`, and compatible skill directories)
 // under root and writes specs into the configured source directories.
-func importFromWarp(root string, src config.Sources) error {
-	return importer{}.importFromWarp(root, src)
-}
-
 func (im importer) importFromWarp(root string, src config.Sources) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.MCPs); err != nil {
 		return err
@@ -67,10 +63,6 @@ func (im importer) importFromWarp(root string, src config.Sources) error {
 // importWarpWorkflows reads `.warp/workflows/*.yaml` and writes one
 // agent spec per workflow into dstDir. The workflow `command` field
 // becomes the agent body; `description` and `tags` survive in frontmatter.
-func importWarpWorkflows(root, dstDir string) (int, error) {
-	return importer{}.importWarpWorkflows(root, dstDir)
-}
-
 func (im importer) importWarpWorkflows(root, dstDir string) (int, error) {
 	src := filepath.Join(root, warpWorkflowsDir)
 	entries, err := os.ReadDir(src)

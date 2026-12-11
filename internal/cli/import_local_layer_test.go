@@ -571,7 +571,8 @@ func TestImportGuards_KeepParallelWritesWithTheirRuns(t *testing.T) {
 				t.Fatal(err)
 			}
 			rec := &importRecorder{}
-			access := importPreviewAccess{run: &importRun{recorder: rec}}
+			access := newImportPreviewAccess(&cliImportHost{}, defaultOutput())
+			access.run.recorder = rec
 			im, err := access.importer().restrictImportWrites(root, cfg.Sources)
 			if err != nil {
 				t.Fatal(err)
