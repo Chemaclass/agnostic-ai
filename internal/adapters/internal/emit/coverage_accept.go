@@ -27,9 +27,13 @@ type AcceptedNote struct {
 // AcceptedNote per distinct note, and each entry that matched nothing on
 // some of its targets, narrowed to those targets.
 func (collector *Notes) AcceptCoverageNotes(accept []config.CoverageAccept) (accepted []AcceptedNote, unmatched []config.CoverageAccept) {
-	coverage := &collector.buffer().coverage
 	if len(accept) == 0 {
 		return nil, nil
+	}
+	// An empty local buffer keeps the unmatched-rule result when collection is disabled.
+	coverage := &coverageBuffer{}
+	if collector.Records() {
+		coverage = &collector.coverage
 	}
 	coverage.mu.Lock()
 	defer coverage.mu.Unlock()
@@ -104,8 +108,11 @@ func (collector *Notes) AcceptCoverageNotes(accept []config.CoverageAccept) (acc
 // PrintAcceptedNotes prints one line per accepted note with the reason
 // the project gave for it.
 func (collector *Notes) PrintAcceptedNotes(accepted []AcceptedNote) {
-	collector.buffer().writeMu.Lock()
-	defer collector.buffer().writeMu.Unlock()
+	if !collector.Records() {
+		return
+	}
+	collector.writeMu.Lock()
+	defer collector.writeMu.Unlock()
 	w := collector.warner()
 	for _, a := range accepted {
 		printNoteLine(w, "  accepted: %s", a.Text)
@@ -118,7 +125,10 @@ func (collector *Notes) PrintAcceptedNotes(accepted []AcceptedNote) {
 // are left out: they name no target, so no coverage.accept entry can
 // match them.
 func (collector *Notes) PendingTargetCoverageNotesCount() int {
-	coverage := &collector.buffer().coverage
+	if !collector.Records() {
+		return 0
+	}
+	coverage := &collector.coverage
 	coverage.mu.Lock()
 	defer coverage.mu.Unlock()
 	coverage.pruneFieldNotesLocked()

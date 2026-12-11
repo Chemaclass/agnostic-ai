@@ -107,7 +107,7 @@ func (collector *Notes) EntryOmitted(target string, kind spec.Kind, name string)
 	if !collector.Records() {
 		return
 	}
-	coverage := &collector.buffer().coverage
+	coverage := &collector.coverage
 	coverage.mu.Lock()
 	if coverage.omitted == nil {
 		coverage.omitted = map[omittedEntry]bool{}
@@ -119,7 +119,10 @@ func (collector *Notes) EntryOmitted(target string, kind spec.Kind, name string)
 // OmittedEntry reports whether target's output left out the spec of
 // kind named name since the last ResetCoverageNotes.
 func (collector *Notes) OmittedEntry(target string, kind spec.Kind, name string) bool {
-	coverage := &collector.buffer().coverage
+	if !collector.Records() {
+		return false
+	}
+	coverage := &collector.coverage
 	coverage.mu.Lock()
 	defer coverage.mu.Unlock()
 	return coverage.omitted[omittedEntry{target, kind, name}]
@@ -134,7 +137,7 @@ func (collector *Notes) RecordEnvironmentFields(target string, envs []spec.Entry
 	if !collector.Records() {
 		return
 	}
-	coverage := &collector.buffer().coverage
+	coverage := &collector.coverage
 	if len(envs) == 0 {
 		return
 	}
@@ -167,7 +170,7 @@ func (collector *Notes) RecordEnvironmentFields(target string, envs []spec.Entry
 // pruneFieldNotesLocked drops each environment field note whose field
 // another target got and noted nothing about, so the digest, the count,
 // and the flush all see the notes that print. Caller holds
-// coverageNoteState.mu.
+// coverage.mu.
 func (coverage *coverageBuffer) pruneFieldNotesLocked() {
 	if len(coverage.environmentFields) == 0 {
 		return
@@ -206,10 +209,10 @@ func (coverage *coverageBuffer) pruneFieldNotesLocked() {
 // "source-dir only"). No-op when count is zero so a note never fires for
 // an absent kind. Notes buffer until FlushCoverageNotes renders them.
 func (collector *Notes) CoverageGap(target string, kind spec.Kind, count int, via string) {
-	coverage := &collector.buffer().coverage
 	if count <= 0 || collector.skipsCoverage() {
 		return
 	}
+	coverage := &collector.coverage
 	coverage.mu.Lock()
 	coverage.pending = append(coverage.pending, pendingNote{
 		target: target, kind: kind, count: count, via: via,
@@ -237,13 +240,13 @@ func (collector *Notes) NoteSkillFieldNoOp(target, field string, count int, reas
 }
 
 func (collector *Notes) noteFieldNoOp(target string, kind spec.Kind, field string, count int, reason string, shared bool) {
-	coverage := &collector.buffer().coverage
 	if kind == spec.KindEnvironment && (field == spec.EnvironmentVariablesField || field == spec.EnvironmentAllowedDomainsField) {
 		return
 	}
 	if count <= 0 || collector.skipsCoverage() {
 		return
 	}
+	coverage := &collector.coverage
 	// Built before locking: the first call renders every adapter, and a
 	// renderer that records a note would otherwise deadlock.
 	suggestion := fieldNoteSuggestion(kind, field, reason, shared)
@@ -263,10 +266,10 @@ func (collector *Notes) noteFieldNoOp(target string, kind spec.Kind, field strin
 // honors bash and command entries only". No-op when count is zero.
 // Notes buffer until FlushCoverageNotes renders them.
 func (collector *Notes) SurfaceGap(target string, kind spec.Kind, count int, surface, reason string) {
-	coverage := &collector.buffer().coverage
 	if count <= 0 || collector.skipsCoverage() {
 		return
 	}
+	coverage := &collector.coverage
 	coverage.mu.Lock()
 	coverage.pendingSurface = append(coverage.pendingSurface, pendingSurfaceNote{
 		target: target, kind: kind, count: count, surface: surface, reason: reason,
@@ -280,10 +283,10 @@ func (collector *Notes) SurfaceGap(target string, kind spec.Kind, count int, sur
 // printing at the call site, gives it the same unchanged-since-last-sync
 // suppression as every other note. No-op on empty text.
 func (collector *Notes) Project(text string) {
-	coverage := &collector.buffer().coverage
 	if text == "" || collector.skipsCoverage() {
 		return
 	}
+	coverage := &collector.coverage
 	coverage.mu.Lock()
 	coverage.pendingText = append(coverage.pendingText, text)
 	coverage.mu.Unlock()
@@ -294,10 +297,10 @@ func (collector *Notes) Project(text string) {
 // sentence after the `note: ` prefix; it prints as a project note does,
 // and its record names target, kind and count.
 func (collector *Notes) NoteTargetText(target string, kind spec.Kind, count int, text string) {
-	coverage := &collector.buffer().coverage
 	if text == "" || collector.skipsCoverage() {
 		return
 	}
+	coverage := &collector.coverage
 	coverage.mu.Lock()
 	if coverage.textOwners == nil {
 		coverage.textOwners = map[string]DropRecord{}
@@ -308,7 +311,7 @@ func (collector *Notes) NoteTargetText(target string, kind spec.Kind, count int,
 }
 
 // textDropRecordLocked is the record of a text note: its owner when one was
-// recorded, else the project. Caller holds coverageNoteState.mu.
+// recorded, else the project. Caller holds coverage.mu.
 func (coverage *coverageBuffer) textDropRecordLocked(text string) DropRecord {
 	if r, ok := coverage.textOwners[text]; ok {
 		return r
@@ -327,19 +330,21 @@ func (collector *Notes) FlushCoverageNotes() {
 }
 
 func (collector *Notes) FlushCoverageNotesTo(w io.Writer) {
-	buffer := collector.buffer()
-	buffer.coverage.mu.Lock()
-	defer buffer.coverage.mu.Unlock()
-	buffer.writeMu.Lock()
-	defer buffer.writeMu.Unlock()
-	buffer.coverage.flushGapNotesLocked(w)
-	buffer.coverage.flushFieldNotesLocked(w)
-	buffer.coverage.flushSurfaceNotesLocked(w)
-	buffer.coverage.flushProjectNotesLocked(w)
+	if !collector.Records() {
+		return
+	}
+	collector.coverage.mu.Lock()
+	defer collector.coverage.mu.Unlock()
+	collector.writeMu.Lock()
+	defer collector.writeMu.Unlock()
+	collector.coverage.flushGapNotesLocked(w)
+	collector.coverage.flushFieldNotesLocked(w)
+	collector.coverage.flushSurfaceNotesLocked(w)
+	collector.coverage.flushProjectNotesLocked(w)
 }
 
 // flushProjectNotesLocked prints each distinct project note once, in
-// the order recorded. Caller holds coverageNoteState.mu.
+// the order recorded. Caller holds coverage.mu.
 func (coverage *coverageBuffer) flushProjectNotesLocked(w io.Writer) {
 	seen := map[string]bool{}
 	for _, text := range coverage.pendingText {
@@ -354,7 +359,7 @@ func (coverage *coverageBuffer) flushProjectNotesLocked(w io.Writer) {
 
 // flushGapNotesLocked prints one line per (kind, count, via) group across
 // all buffered targets. Targets that share the same (kind, count, via)
-// join on one line. Caller holds coverageNoteState.mu.
+// join on one line. Caller holds coverage.mu.
 func (coverage *coverageBuffer) flushGapNotesLocked(w io.Writer) {
 	if len(coverage.pending) == 0 {
 		return
@@ -390,7 +395,7 @@ func (coverage *coverageBuffer) flushGapNotesLocked(w io.Writer) {
 // group across all buffered targets. Deliberately a different sentence
 // shape from flushGapNotesLocked: "field has no effect on target", never
 // "reaches target only ...", since the entry itself did reach the target.
-// Caller holds coverageNoteState.mu.
+// Caller holds coverage.mu.
 func (coverage *coverageBuffer) flushFieldNotesLocked(w io.Writer) {
 	coverage.pruneFieldNotesLocked()
 	if len(coverage.pendingField) == 0 {
@@ -436,7 +441,7 @@ func (coverage *coverageBuffer) flushFieldNotesLocked(w io.Writer) {
 // reason) group across all buffered targets. A third sentence shape
 // again: the entry reached the target, and every field on it is live,
 // so neither of the other two sentences would be true. Caller holds
-// coverageNoteState.mu.
+// coverage.mu.
 func (coverage *coverageBuffer) flushSurfaceNotesLocked(w io.Writer) {
 	if len(coverage.pendingSurface) == 0 {
 		return
@@ -502,7 +507,10 @@ func reachVerb(n int) string {
 // surface gaps, project notes, and omitted entries without printing.
 // Used by tests and by `sync --watch` between runs.
 func (collector *Notes) ResetCoverageNotes() {
-	coverage := &collector.buffer().coverage
+	if !collector.Records() {
+		return
+	}
+	coverage := &collector.coverage
 	coverage.mu.Lock()
 	coverage.discardCoverageNotesLocked()
 	coverage.environmentFields = nil
@@ -514,7 +522,10 @@ func (collector *Notes) ResetCoverageNotes() {
 // flush would, and keeps the omitted entries for the list of what each
 // tool reads.
 func (collector *Notes) DiscardCoverageNotes() {
-	coverage := &collector.buffer().coverage
+	if !collector.Records() {
+		return
+	}
+	coverage := &collector.coverage
 	coverage.mu.Lock()
 	coverage.discardCoverageNotesLocked()
 	coverage.mu.Unlock()
@@ -532,7 +543,10 @@ func (coverage *coverageBuffer) discardCoverageNotesLocked() {
 // across sync runs to suppress unchanged repeats. Returns "" when
 // nothing is pending.
 func (collector *Notes) CoverageNotesDigest() string {
-	coverage := &collector.buffer().coverage
+	if !collector.Records() {
+		return ""
+	}
+	coverage := &collector.coverage
 	coverage.mu.Lock()
 	defer coverage.mu.Unlock()
 	coverage.pruneFieldNotesLocked()
@@ -585,7 +599,10 @@ func (collector *Notes) CoverageNotesDigest() string {
 // buffered. Used to size the suppression notice when
 // sticky-suppressing unchanged repeats.
 func (collector *Notes) PendingCoverageNotesCount() int {
-	coverage := &collector.buffer().coverage
+	if !collector.Records() {
+		return 0
+	}
+	coverage := &collector.coverage
 	coverage.mu.Lock()
 	defer coverage.mu.Unlock()
 	coverage.pruneFieldNotesLocked()
@@ -599,7 +616,7 @@ func (collector *Notes) PendingCoverageNotesCount() int {
 // targetNoteKeysLocked returns one key per distinct coverage gap
 // (target, kind, via), field no-op (target, kind, field, reason), and
 // surface gap (target, kind, surface, reason). Caller holds
-// coverageNoteState.mu.
+// coverage.mu.
 func (coverage *coverageBuffer) targetNoteKeysLocked() map[string]bool {
 	seen := map[string]bool{}
 	for _, p := range coverage.pending {

@@ -80,7 +80,10 @@ func TestRunOverviewChecks_ReportsTheBareReadRuleAndNotGeneratedDrift(t *testing
 	}
 }
 
-func TestRunOverviewChecks_LeavesNoWarningOrNoteBuffered(t *testing.T) {
+func TestRunOverviewChecks_DoesNotPrintDriftRenderWarnings(t *testing.T) {
+	if !warningTestProcess(t, "review unsupported by claude") {
+		return
+	}
 	dir := testutil.TempCwd(t)
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
 	// Claude Code reads no review spec, so rendering it raises a
@@ -90,12 +93,9 @@ func TestRunOverviewChecks_LeavesNoWarningOrNoteBuffered(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	buffered := adapters.DefaultNotes().PendingCapabilityWarningsCount() + adapters.DefaultNotes().PendingCoverageNotesCount()
-
-	runOverviewChecks(".", cfg, b)
-
-	if n := adapters.DefaultNotes().PendingCapabilityWarningsCount() + adapters.DefaultNotes().PendingCoverageNotesCount(); n != buffered {
-		t.Errorf("collecting findings changed the buffered warnings and notes from %d to %d", buffered, n)
+	checks := runOverviewChecks(".", cfg, b)
+	if !slices.Equal(checks.compared, []string{"claude"}) {
+		t.Errorf("drift compared %q, want claude", checks.compared)
 	}
 }
 

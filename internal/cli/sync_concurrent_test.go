@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"strings"
 	"sync"
 	"testing"
@@ -8,6 +9,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 // TestSync_ConcurrentSessionsDoNotCrossTalk runs two independent emission
@@ -64,6 +66,47 @@ func TestSync_ConcurrentSessionsDoNotCrossTalk(t *testing.T) {
 
 	if !sameCaptured(wantAlpha, gotAlpha) {
 		t.Errorf("concurrent alpha output diverged from the sequential baseline:\nwant %+v\ngot  %+v", wantAlpha, gotAlpha)
+	}
+}
+
+func TestCaptureEmit_ConcurrentRendersKeepTheirNotes(t *testing.T) {
+	testutil.TempCwd(t)
+	var clineWarnings, copilotWarnings bytes.Buffer
+	clineNotes := adapters.NewNotes(&clineWarnings)
+	copilotNotes := adapters.NewNotes(&copilotWarnings)
+
+	start := make(chan struct{})
+	capture := func(target string, meta map[string]any, notes *adapters.Notes) {
+		<-start
+		adapter, err := adapters.Resolve(target)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		bundle := singleEntryBundle(spec.Entry{Kind: spec.KindHook, Name: "guard", Path: "hooks/guard.yaml", Meta: meta})
+		if _, err := captureEmit(adapter, bundle, &config.Config{}, notes); err != nil {
+			t.Errorf("capture %s: %v", target, err)
+		}
+	}
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		capture("cline", map[string]any{"event": "PreToolUse", "timeout": 10, "command": "echo cline"}, clineNotes)
+	})
+	wg.Go(func() {
+		capture("copilot", map[string]any{"event": "preToolUse", "matcher": "Bash", "command": "echo copilot"}, copilotNotes)
+	})
+	close(start)
+	wg.Wait()
+
+	clineNotes.FlushCoverageNotes()
+	copilotNotes.FlushCoverageNotes()
+	const cline = "`timeout` on 1 hook has no effect on cline"
+	const copilot = "`matcher` on 1 hook has no effect on copilot"
+	if got := clineWarnings.String(); !strings.Contains(got, cline) || strings.Contains(got, copilot) {
+		t.Errorf("Cline render warnings = %q, want %q and no Copilot warning", got, cline)
+	}
+	if got := copilotWarnings.String(); !strings.Contains(got, copilot) || strings.Contains(got, cline) {
+		t.Errorf("Copilot render warnings = %q, want %q and no Cline warning", got, copilot)
 	}
 }
 

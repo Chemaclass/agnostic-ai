@@ -18,8 +18,11 @@ import "sort"
 // internally, so this changes only the human-facing flush and per-target
 // summary output, never the sticky-suppression fingerprints.
 func (collector *Notes) OrderBufferedDropsByTarget(order []string) {
-	coverage := &collector.buffer().coverage
-	warnings := &collector.buffer().warnings
+	if !collector.Records() {
+		return
+	}
+	coverage := &collector.coverage
+	warnings := &collector.warnings
 	rank := targetRanker(order)
 
 	warnings.mu.Lock()

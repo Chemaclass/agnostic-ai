@@ -257,7 +257,7 @@ func (notes *Notes) recordUnsupported(target string, kind spec.Kind, count int) 
 	if !notes.Records() {
 		return
 	}
-	warnings := &notes.buffer().warnings
+	warnings := &notes.warnings
 	warnings.mu.Lock()
 	defer warnings.mu.Unlock()
 	warnings.pending = append(warnings.pending, pendingWarn{target: target, kind: kind, count: count})
@@ -268,7 +268,10 @@ const capabilityWarningFix = "remove targets you do not use from `targets:` in a
 // FlushCapabilityWarnings prints one line per (kind, count) group across
 // all buffered targets and clears the buffer. Safe to call when empty.
 func (collector *Notes) FlushCapabilityWarnings() {
-	warnings := &collector.buffer().warnings
+	if !collector.Records() {
+		return
+	}
+	warnings := &collector.warnings
 	warnings.mu.Lock()
 	defer warnings.mu.Unlock()
 	if len(warnings.pending) == 0 {
@@ -293,8 +296,8 @@ func (collector *Notes) FlushCapabilityWarnings() {
 		}
 		groups[k] = append(groups[k], p.target)
 	}
-	collector.buffer().writeMu.Lock()
-	defer collector.buffer().writeMu.Unlock()
+	collector.writeMu.Lock()
+	defer collector.writeMu.Unlock()
 	w := collector.warner()
 	bang := term.Bang(w)
 	for _, k := range order {
@@ -309,7 +312,10 @@ func (collector *Notes) FlushCapabilityWarnings() {
 // ResetCapabilityWarnings clears buffered warnings without printing.
 // Used by tests and by `sync --watch` between runs.
 func (collector *Notes) ResetCapabilityWarnings() {
-	warnings := &collector.buffer().warnings
+	if !collector.Records() {
+		return
+	}
+	warnings := &collector.warnings
 	warnings.mu.Lock()
 	warnings.pending = nil
 	warnings.mu.Unlock()
@@ -319,7 +325,10 @@ func (collector *Notes) ResetCapabilityWarnings() {
 // buffered warnings, suitable for comparing across sync runs to suppress
 // unchanged repeats. Returns "" when no warnings are pending.
 func (collector *Notes) CapabilityWarningsDigest() string {
-	warnings := &collector.buffer().warnings
+	if !collector.Records() {
+		return ""
+	}
+	warnings := &collector.warnings
 	warnings.mu.Lock()
 	defer warnings.mu.Unlock()
 	if len(warnings.pending) == 0 {
@@ -344,7 +353,10 @@ func (collector *Notes) CapabilityWarningsDigest() string {
 // pairs are currently buffered. Used to decide whether to print a short
 // suppression notice when sticky-suppressing repeats.
 func (collector *Notes) PendingCapabilityWarningsCount() int {
-	warnings := &collector.buffer().warnings
+	if !collector.Records() {
+		return 0
+	}
+	warnings := &collector.warnings
 	warnings.mu.Lock()
 	defer warnings.mu.Unlock()
 	seen := map[string]bool{}

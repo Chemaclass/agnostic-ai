@@ -195,10 +195,7 @@ func pathFallback(routes []serveRoute) http.Handler {
 	})
 }
 
-// Rendering adapters swaps process-wide warning state. Keep one lock around
-// those requests, including unknown API paths and unsupported methods.
-//
-// The Git answers gitquery keeps are process-wide too, and a server outlives
+// The Git answers gitquery keeps are process-wide, and a server outlives
 // the repository state it first read: a pull, a git add or an edit of
 // .gitignore after one request must show in the next. Each request under the
 // lock starts by forgetting them, so no route that loads specs can miss it,

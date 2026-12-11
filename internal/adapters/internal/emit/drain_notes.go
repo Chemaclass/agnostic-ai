@@ -1,10 +1,6 @@
 package emit
 
-import (
-	"io"
-
-	"github.com/chemaclass/agnostic-ai/internal/spec"
-)
+import "github.com/chemaclass/agnostic-ai/internal/spec"
 
 // NoteShape names which buffered report a Note came from.
 type NoteShape string
@@ -40,8 +36,11 @@ type Note struct {
 // on a later flush. Project-wide notes belong to no target and are
 // discarded. Returns nil when nothing is pending.
 func (collector *Notes) DrainNotes() []Note {
-	coverage := &collector.buffer().coverage
-	warnings := &collector.buffer().warnings
+	if !collector.Records() {
+		return nil
+	}
+	coverage := &collector.coverage
+	warnings := &collector.warnings
 	var out []Note
 	warnings.mu.Lock()
 	for _, p := range warnings.pending {
@@ -66,52 +65,4 @@ func (collector *Notes) DrainNotes() []Note {
 	coverage.pendingSurface = nil
 	coverage.pendingText = nil
 	return out
-}
-
-// SetAsideNotes silences Warner and stashes every buffered capability
-// warning and coverage note, for a capture that re-runs adapters after
-// the real emission. The returned func drops whatever the capture
-// buffered and restores the stash and Warner, so the sync summary reports
-// the real emission once. Not safe to call while adapters emit
-// concurrently.
-func SetAsideNotes() (restore func()) {
-	warner := Warner()
-	SetWarner(io.Discard)
-
-	capabilityWarnState.mu.Lock()
-	warns := capabilityWarnState.pending
-	capabilityWarnState.pending = nil
-	capabilityWarnState.mu.Unlock()
-
-	coverageNoteState.mu.Lock()
-	gaps := coverageNoteState.pending
-	fields := coverageNoteState.pendingField
-	surfaces := coverageNoteState.pendingSurface
-	texts := coverageNoteState.pendingText
-	environmentFields := coverageNoteState.environmentFields
-	omitted := coverageNoteState.omitted
-	coverageNoteState.omitted = nil
-	coverageNoteState.pending = nil
-	coverageNoteState.pendingField = nil
-	coverageNoteState.pendingSurface = nil
-	coverageNoteState.pendingText = nil
-	coverageNoteState.environmentFields = nil
-	coverageNoteState.mu.Unlock()
-
-	return func() {
-		capabilityWarnState.mu.Lock()
-		capabilityWarnState.pending = warns
-		capabilityWarnState.mu.Unlock()
-
-		coverageNoteState.mu.Lock()
-		coverageNoteState.pending = gaps
-		coverageNoteState.pendingField = fields
-		coverageNoteState.pendingSurface = surfaces
-		coverageNoteState.pendingText = texts
-		coverageNoteState.environmentFields = environmentFields
-		coverageNoteState.omitted = omitted
-		coverageNoteState.mu.Unlock()
-
-		SetWarner(warner)
-	}
 }

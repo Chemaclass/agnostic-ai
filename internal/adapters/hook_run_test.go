@@ -66,40 +66,33 @@ func TestHookRun_ParsesRegisteredNativeDocumentWithoutDirectHandlers(t *testing.
 }
 
 func TestSyncedHookCommands_LeavesExistingNotes(t *testing.T) {
-	notes := DefaultNotes()
-	notes.ResetCoverageNotes()
-	t.Cleanup(notes.ResetCoverageNotes)
-	notes.Project("existing note")
 	hook := spec.Entry{Kind: spec.KindHook, Name: "block-bash", Meta: map[string]any{
 		"event": "PreToolUse", "matcher": "Bash", "command": "echo no",
 	}}
-
-	commands, ok := SyncedHookCommands(&config.Config{}, "crush", hook)
-	if want := []string{"echo no"}; !ok || !slices.Equal(commands, want) {
-		t.Errorf("commands = %q, supported = %t, want %q and true", commands, ok, want)
-	}
-	if got := notes.PendingCoverageNotesCount(); got != 1 {
-		t.Errorf("pending notes = %d, want the existing note alone", got)
-	}
 
 	var warnings bytes.Buffer
 	runNotes := NewNotes(&warnings)
 	if _, err := HookHandlers(runNotes, &config.Config{}, "crush", hook); err != nil {
 		t.Fatal(err)
 	}
+	existing := runNotes.PendingCoverageNotesCount()
+	commands, ok := SyncedHookCommands(&config.Config{}, "crush", hook)
+	if want := []string{"echo no"}; !ok || !slices.Equal(commands, want) {
+		t.Errorf("commands = %q, supported = %t, want %q and true", commands, ok, want)
+	}
+	if got := runNotes.PendingCoverageNotesCount(); got != existing {
+		t.Errorf("prediction changed the render's pending notes from %d to %d", existing, got)
+	}
+	if got := DiscardNotes.PendingCoverageNotesCount(); got != 0 {
+		t.Errorf("prediction recorded %d coverage notes in the discard collector", got)
+	}
 	runNotes.FlushCoverageNotes()
 	if !strings.Contains(warnings.String(), "matcher") {
 		t.Errorf("hook matcher note did not reach its writer: %q", &warnings)
 	}
-	if got := notes.PendingCoverageNotesCount(); got != 1 {
-		t.Errorf("shared pending notes = %d, want the existing note alone", got)
-	}
 }
 
 func TestSyncedHookCommands_DiscardsCodexAliasDiagnostics(t *testing.T) {
-	notes := DefaultNotes()
-	notes.TakeResolvedAliases()
-	t.Cleanup(func() { notes.TakeResolvedAliases() })
 	hook := spec.Entry{Kind: spec.KindHook, Name: "ready", Meta: map[string]any{
 		"event": "SessionStart", "command": "echo ready", "model": "sol",
 		"x-codex": map[string]any{"timeout": 1},
@@ -109,7 +102,7 @@ func TestSyncedHookCommands_DiscardsCodexAliasDiagnostics(t *testing.T) {
 	if want := []string{"echo ready"}; !ok || !slices.Equal(commands, want) {
 		t.Errorf("commands = %q, supported = %t, want %q and true", commands, ok, want)
 	}
-	if got := notes.TakeResolvedAliases(); len(got) != 0 {
+	if got := DiscardNotes.TakeResolvedAliases(); len(got) != 0 {
 		t.Errorf("recorded aliases = %v, want none", got)
 	}
 }

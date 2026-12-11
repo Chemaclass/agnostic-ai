@@ -5,8 +5,6 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-
-	"github.com/chemaclass/agnostic-ai/internal/adapters"
 )
 
 func TestLint_WarnsWhenAProtectedPathCoversAFileSyncWrites(t *testing.T) {
@@ -109,14 +107,15 @@ func TestLint_ProtectedPathPreviewKeepsReviewNotesLocal(t *testing.T) {
 	dir := budgetProject(t, "targets: [codex, opencode]\n")
 	writeFile(t, filepath.Join(dir, ".agnostic-ai/settings/protected.yaml"), "protected:\n  paths: [AGENTS.md]\n")
 	writeFile(t, filepath.Join(dir, ".agnostic-ai/reviews/paths.md"), "---\ndescription: Paths\n---\nCheck {{$AGENTS_DIR}} stays tidy.\n")
-	legacy := adapters.DefaultNotes()
-	before := legacy.PendingCoverageNotesCount()
-
-	out, err := runCLI(t, "lint")
-	if err != nil || len(findingLines(out, "LINT022")) == 0 {
-		t.Fatalf("lint did not check the protected entry point: %v\n%s", err, out)
+	var out safeBuffer
+	root := NewRootCmd("test")
+	root.SetOut(&out)
+	root.SetErr(&out)
+	cmd, err := Execute(t.Context(), root, []string{"lint"})
+	if err != nil || len(findingLines(out.String(), "LINT022")) == 0 {
+		t.Fatalf("lint did not check the protected entry point: %v\n%s", err, &out)
 	}
-	if count := legacy.PendingCoverageNotesCount(); count != before {
-		t.Errorf("entry-point preview recorded %d notes in the shared collector", count)
+	if count := outputFor(cmd).Notes.PendingCoverageNotesCount(); count != 0 {
+		t.Errorf("entry-point preview queued %d notes for lint", count)
 	}
 }

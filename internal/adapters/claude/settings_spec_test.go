@@ -298,13 +298,9 @@ func TestEmit_SettingsCustomShapeConflictNotesOnTheSession(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			testutil.TempCwd(t)
-			emit.DefaultNotes().ResetCoverageNotes()
 			notes, buf := adaptertest.NewNotes()
 			if err := New().Emit(emit.NewSession(notes), spec.NewBundle([]spec.Entry{settingsEntry(tc.meta)}), tc.cfg, false); err != nil {
 				t.Fatal(err)
-			}
-			if shared := emit.DefaultNotes().PendingCoverageNotesCount(); shared != 0 {
-				t.Errorf("emit recorded %d coverage notes on the shared collector", shared)
 			}
 			notes.FlushCoverageNotes()
 			want := "`translated " + tc.key + "` on 1 settings has no effect on claude (x-claude." + tc.key + " holds a different shape, so the hatch value replaces it instead of merging with it)"

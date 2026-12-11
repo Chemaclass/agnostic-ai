@@ -1,25 +1,12 @@
 package emit
 
 import (
-	"bytes"
 	"io"
 	"strings"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
-
-func swapWarnerForNotes(t *testing.T) *bytes.Buffer {
-	t.Helper()
-	buf := &bytes.Buffer{}
-	prev := Warner()
-	SetWarner(buf)
-	t.Cleanup(func() { SetWarner(prev) })
-	notes := DefaultNotes()
-	notes.ResetCoverageNotes()
-	t.Cleanup(notes.ResetCoverageNotes)
-	return buf
-}
 
 func TestNoteCoverageGap_FlushRendersOneLinePerGroup(t *testing.T) {
 	notes, buf := newTestNotes()
@@ -400,17 +387,15 @@ func TestFieldNoOp_ParentNoteAndFalseFlagDoNotHideANote(t *testing.T) {
 // An omitted entry outlives a flush or a discard, so the list of what a
 // tool reads after the notes print still skips it (#1666).
 func TestNoteEntryOmitted_LastsUntilReset(t *testing.T) {
-	swapWarnerForNotes(t)
-	notes := DefaultNotes()
+	notes, _ := newTestNotes()
 	notes.EntryOmitted("zed", spec.KindMCP, "gh")
 
 	notes.FlushCoverageNotes()
 	notes.DiscardCoverageNotes()
-	restore := SetAsideNotes()
-	if notes.OmittedEntry("zed", spec.KindMCP, "gh") {
-		t.Error("a capture sees the omission it set aside")
+	prediction := NewPredictingSession()
+	if prediction.Notes().OmittedEntry("zed", spec.KindMCP, "gh") {
+		t.Error("a prediction sees the render's omission")
 	}
-	restore()
 	if !notes.OmittedEntry("zed", spec.KindMCP, "gh") {
 		t.Error("the omission did not outlive the flush, discard, and capture")
 	}

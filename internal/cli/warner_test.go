@@ -3,7 +3,6 @@ package cli
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -62,24 +61,6 @@ func TestQuietOutput_LeavesTheCallingWriter(t *testing.T) {
 	}
 }
 
-func TestInstalledState_KeepsTheEarlierWarner(t *testing.T) {
-	silence(t)
-	testutil.Chdir(t, demoProject(t))
-	cfg, b, err := loadProject(".")
-	if err != nil {
-		t.Fatal(err)
-	}
-	before := adapters.Warner()
-
-	if _, err := installedState("claude", cfg, b, "."); err != nil {
-		t.Fatal(err)
-	}
-
-	if got := adapters.Warner(); got != before {
-		t.Errorf("warner after installedState = %v, want %v", got, before)
-	}
-}
-
 // An installed-state request shares the process with a render writing notes.
 func TestInstalledState_BesideARenderIsRaceFree(t *testing.T) {
 	silence(t)
@@ -133,11 +114,6 @@ func TestQuietFlag_KeepsTheCommandQuietAfterAPreview(t *testing.T) {
 	}
 }
 
-// An import holds its output in a temp file by pointing os.Stderr at
-// it. A helper that silences warnings inside it must not hand that file
-// back as the warning writer, since the import closes it and the sync
-// that follows would lose every warning. It runs in a fresh process, so
-// the first lookup of the writer happens inside the held import.
 func TestWithHeldOutput_WarningsReachStderrAfterward(t *testing.T) {
 	const marker = "held-import-marker-warning"
 	if os.Getenv("AGNOSTIC_AI_TEST_HELD_WARNER") == "1" {
@@ -151,7 +127,7 @@ func TestWithHeldOutput_WarningsReachStderrAfterward(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, _ = fmt.Fprintln(adapters.Warner(), marker)
+		defaultOutput().Notes.Warnf("%s\n", marker)
 		return
 	}
 	cmd := exec.Command(os.Args[0], "-test.run=^TestWithHeldOutput_WarningsReachStderrAfterward$")
@@ -163,6 +139,9 @@ func TestWithHeldOutput_WarningsReachStderrAfterward(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), marker) {
 		t.Errorf("a warning after a held import did not reach stderr; child stderr:\n%s", stderr.String())
+	}
+	if strings.Contains(stderr.String(), "quiet warning") {
+		t.Errorf("the held import leaked a quiet warning: %q", &stderr)
 	}
 }
 
