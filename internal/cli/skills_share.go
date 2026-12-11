@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -521,14 +522,13 @@ func (st *sharedSkillsState) capturedDiffersUnder(p string) bool {
 // untouched. Each swap goes through sess, so a transaction there puts
 // the folder back before the target sessions undo what they wrote in it.
 // Returns the links now in place.
-func (st *sharedSkillsState) apply(sess *adapters.Session, dryRun bool, outputs ...runOutput) []skillLink {
-	out := selectOutput(outputs)
+func (st *sharedSkillsState) apply(sess *adapters.Session, dryRun bool, out runOutput, warnings io.Writer) []skillLink {
 	files := sess.ProjectFileAccess()
 	var applied []skillLink
 	warned := false
 	warn := func(err error) {
 		if !warned {
-			fmt.Fprintf(os.Stderr, "! shared-skills: %v; keeping per-target copies\n", err)
+			_, _ = fmt.Fprintf(warnings, "! shared-skills: %v; keeping per-target copies\n", err)
 			warned = true
 		}
 	}
@@ -567,7 +567,7 @@ func (st *sharedSkillsState) apply(sess *adapters.Session, dryRun bool, outputs 
 			warn(err)
 			continue
 		}
-		if err := sess.ReplaceFolderWithLink(l.path, func() error { return swapInLink(l.path, tmp, files.Writer) }); err != nil {
+		if err := sess.ReplaceFolderWithLink(l.path, func() error { return swapInLink(l.path, tmp, files.Writer, warnings) }); err != nil {
 			_ = os.Remove(tmp)
 			warn(err)
 			continue
@@ -618,7 +618,7 @@ func (st *sharedSkillsState) folderIsRendered(dir string, checkBytes bool) bool 
 // swapInLink replaces the folder at path with the symlink at tmp. The
 // folder first moves aside in one rename, outside the skills root, so a
 // failure at any step puts it back whole instead of half removed.
-func swapInLink(path, tmp string, writer atomicfile.Writer) error {
+func swapInLink(path, tmp string, writer atomicfile.Writer, warnings io.Writer) error {
 	if err := errors.Join(writer.CheckGuarded(path, false), writer.CheckGuarded(filepath.Dir(filepath.Dir(path)), true)); err != nil {
 		return err
 	}
@@ -644,7 +644,7 @@ func swapInLink(path, tmp string, writer atomicfile.Writer) error {
 	// asideDir is the fresh MkdirTemp directory above, holding only the
 	// moved folder, whose files folderIsRendered proved this sync wrote.
 	if err := os.RemoveAll(asideDir); err != nil {
-		fmt.Fprintf(os.Stderr, "! shared-skills: linked %s but could not remove its old copy at %s: %v\n", path, asideDir, err)
+		_, _ = fmt.Fprintf(warnings, "! shared-skills: linked %s but could not remove its old copy at %s: %v\n", path, asideDir, err)
 	}
 	return nil
 }

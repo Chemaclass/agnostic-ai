@@ -281,9 +281,9 @@ func loadProjectWarning(root string, load func([]spec.Layer) (spec.Bundle, error
 	return loadProjectWarningWithAccess(root, load, warn, options, out, projectfs.Access{}, nil, os.Stderr)
 }
 
-// layerWarnings takes what the layers report as they resolve.
-func loadProjectWarningWithAccess(root string, load func([]spec.Layer) (spec.Bundle, error), warn io.Writer, options requirementOptions, out runOutput, files projectfs.Access, builtins *builtinLayerResolver, layerWarnings io.Writer) (*config.Config, spec.Bundle, error) {
-	cfg, sources, err := loadValidConfigWarningWithAccess(root, warn, options, out, files)
+// layerWarnings receives layer resolution warnings, and configWarnings can override where legacy config warnings go.
+func loadProjectWarningWithAccess(root string, load func([]spec.Layer) (spec.Bundle, error), warn io.Writer, options requirementOptions, out runOutput, files projectfs.Access, builtins *builtinLayerResolver, layerWarnings io.Writer, configWarnings ...io.Writer) (*config.Config, spec.Bundle, error) {
+	cfg, sources, err := loadValidConfigWarningWithAccess(root, warn, options, out, files, configWarnings...)
 	if err != nil {
 		return nil, spec.Bundle{}, err
 	}
@@ -323,8 +323,12 @@ func loadValidConfigWarning(root string, warn io.Writer, options requirementOpti
 	return loadValidConfigWarningWithAccess(root, warn, options, out, projectfs.Access{})
 }
 
-func loadValidConfigWarningWithAccess(root string, warn io.Writer, options requirementOptions, out runOutput, files projectfs.Access) (*config.Config, []string, error) {
-	cfg, sources, err := config.LoadWithAccess(root, files)
+func loadValidConfigWarningWithAccess(root string, warn io.Writer, options requirementOptions, out runOutput, files projectfs.Access, configWarnings ...io.Writer) (*config.Config, []string, error) {
+	var legacyWarnings io.Writer = os.Stderr
+	if len(configWarnings) > 0 {
+		legacyWarnings = configWarnings[0]
+	}
+	cfg, sources, err := config.LoadWithAccessWarnings(root, files, legacyWarnings)
 	if unknown, ok := errors.AsType[*config.UnknownKeysError](err); ok {
 		if rerr := requireVersionWarning(warn, unknown.Source, unknown.Requires, false, options, out); rerr != nil {
 			return nil, nil, withRequiresProject(rerr, root, unknown.Requires, unknown.Targets)

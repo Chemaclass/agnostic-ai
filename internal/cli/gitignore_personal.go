@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -25,8 +26,8 @@ const (
 
 // personalSplitBlock is splitManagedBlock with the team's built-ins read
 // from the shared config when agnostic-ai.local.yaml exists.
-func personalSplitBlock(root string, cfg *config.Config, renders *targetRenders, targets, recorded []string, noLedger bool) (block, personal []string, err error) {
-	return splitBlockWith(root, cfg, renders, targets, recorded, noLedger, previousPersonal)
+func personalSplitBlock(root string, cfg *config.Config, renders *targetRenders, targets, recorded []string, noLedger bool, warnings ...io.Writer) (block, personal []string, err error) {
+	return splitBlockWith(root, cfg, renders, targets, recorded, noLedger, previousPersonal, warnings...)
 }
 
 // plannedSplitBlock is personalSplitBlock for a plan: it reads the
@@ -36,7 +37,7 @@ func plannedSplitBlock(root string, cfg *config.Config, renders *targetRenders, 
 	return splitBlockWith(root, cfg, renders, targets, recorded, noLedger, peekPreviousPersonal)
 }
 
-func splitBlockWith(root string, cfg *config.Config, renders *targetRenders, targets, recorded []string, noLedger bool, previous func(root string, files projectfs.Access) ([]string, error)) (block, personal []string, err error) {
+func splitBlockWith(root string, cfg *config.Config, renders *targetRenders, targets, recorded []string, noLedger bool, previous func(root string, files projectfs.Access) ([]string, error), warnings ...io.Writer) (block, personal []string, err error) {
 	files := renders.sess.ProjectFileAccess()
 	team := cfg.Builtins
 	if projectfs.FileExists(filepath.Join(root, config.LocalOverrideFileName)) {
@@ -48,7 +49,7 @@ func splitBlockWith(root string, cfg *config.Config, renders *targetRenders, tar
 	if err != nil {
 		return nil, nil, err
 	}
-	return splitManagedBlock(root, cfg, renders, team, prev, targets, recorded, noLedger)
+	return splitManagedBlock(root, cfg, renders, team, prev, targets, recorded, noLedger, warnings...)
 }
 
 // peekPreviousPersonal is previousPersonal without the lock.
@@ -108,7 +109,7 @@ func previousPersonalLockedWithAccess(root string, guard *gitexclude.Guard, file
 // A recorded path the last sync excluded as personal (prev) stays
 // personal while the team does not write it, as an edited output
 // --keep-edits leaves behind does.
-func splitManagedBlock(root string, cfg *config.Config, renders *targetRenders, team, prev, targets, recorded []string, noLedger bool) (block, personal []string, err error) {
+func splitManagedBlock(root string, cfg *config.Config, renders *targetRenders, team, prev, targets, recorded []string, noLedger bool, warnings ...io.Writer) (block, personal []string, err error) {
 	same := sameBuiltins(team, cfg.Builtins) && len(renders.b.LocalEntries(config.GitignoreCommitKinds())) == 0
 	if same && len(prev) == 0 {
 		block, err := syncManagedBlock(root, cfg, renders, targets, recorded, noLedger)
@@ -119,7 +120,11 @@ func splitManagedBlock(root string, cfg *config.Config, renders *targetRenders, 
 		copied := *cfg
 		teamCfg = &copied
 		teamCfg.Builtins = slices.Clone(team)
-		layers, err := resolveLayersWithBuiltins(root, teamCfg, renders.builtins, os.Stderr)
+		var warningWriter io.Writer = os.Stderr
+		if len(warnings) > 0 {
+			warningWriter = warnings[0]
+		}
+		layers, err := resolveLayersWithBuiltins(root, teamCfg, renders.builtins, warningWriter)
 		if err != nil {
 			return nil, nil, err
 		}
