@@ -354,12 +354,10 @@ func trySyncInCopy(out runOutput, imported []string, files projectfs.Access, bui
 	out.Out, out.Err, out.Warn = io.Discard, io.Discard, io.Discard
 	// Coverage policy still needs the notes collected by this pass.
 	out.Notes = adapters.NewNotes(io.Discard)
-	if devnull, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0); err == nil {
-		stdout, stderr, log := os.Stdout, os.Stderr, logOut
-		os.Stdout, os.Stderr, logOut = devnull, devnull, io.Discard
-		defer func() { os.Stdout, os.Stderr, logOut = stdout, stderr, log; _ = devnull.Close() }()
-	}
-	err := runSyncPass(".", nil, syncRunOptions{output: out, files: files, builtins: builtins, requirements: requirementOptions{warned: &sync.Map{}}, imported: imported, skipWritesOutsideProject: true})
+	err := runSyncPass(".", nil, syncRunOptions{
+		output: out, processWarnings: out.Err, files: files, builtins: builtins,
+		requirements: requirementOptions{warned: &sync.Map{}}, imported: imported, skipWritesOutsideProject: true,
+	})
 	return adapters.TakeSkippedWrites(), err
 }
 

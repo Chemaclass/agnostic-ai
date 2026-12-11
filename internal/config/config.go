@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -550,12 +551,17 @@ func LoadWithSources(root string) (*Config, []string, error) {
 
 // LoadWithAccess reports the config and its sources using the given project file access.
 func LoadWithAccess(root string, access projectfs.Access) (*Config, []string, error) {
+	return LoadWithAccessWarnings(root, access, os.Stderr)
+}
+
+// LoadWithAccessWarnings sends legacy filename warnings to the supplied writer.
+func LoadWithAccessWarnings(root string, access projectfs.Access, warnings io.Writer) (*Config, []string, error) {
 	basePath, legacy, err := ResolveConfigPath(root)
 	if err != nil {
 		return nil, nil, err
 	}
 	if legacy {
-		warnLegacyOnce(basePath)
+		warnLegacyOnce(basePath, warnings)
 	}
 	files, err := readConfigFiles(root, basePath, filepath.Join(root, LocalOverrideFileName), access)
 	if err != nil {
@@ -1118,11 +1124,11 @@ func fileExists(path string) bool {
 // sync flow; spamming the same warning is noise.
 var legacyWarnedPaths sync.Map
 
-func warnLegacyOnce(path string) {
+func warnLegacyOnce(path string, warnings io.Writer) {
 	if _, loaded := legacyWarnedPaths.LoadOrStore(path, struct{}{}); loaded {
 		return
 	}
-	fmt.Fprintf(os.Stderr,
+	_, _ = fmt.Fprintf(warnings,
 		"! %s is deprecated. Rename to %s, or run `agnostic-ai migrate`.\n",
 		LegacyConfigFileName, ConfigFileName)
 }

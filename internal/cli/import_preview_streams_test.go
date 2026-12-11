@@ -6,9 +6,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -57,5 +61,52 @@ func TestImportPreview_HoldsItsOutputOffTheProcessStreams(t *testing.T) {
 	}
 	if got := strings.Count(stdout, other+"\n"); got != printed {
 		t.Errorf("standard output got %d of the %d lines another goroutine printed", got, printed)
+	}
+}
+
+func TestUseDryRun_HiddenSyncLeavesUnrelatedStdoutAlone(t *testing.T) {
+	testutil.TempCwd(t)
+	t.Setenv(envUserRoot, t.TempDir())
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\nbuiltins: []\ngitignore: {enabled: false}\n")
+	writeFile(t, ".agnostic-ai/rules/style.md", "---\nname: style\n---\nUse tabs.\n")
+
+	const other = "stdout from another goroutine"
+	var syncOutput bytes.Buffer
+	stdout := captureStdout(t, func() {
+		emitting, finished, printed := make(chan struct{}), make(chan struct{}), make(chan struct{})
+		var printErr error
+		go func() {
+			defer close(printed)
+			select {
+			case <-emitting:
+				_, printErr = fmt.Fprintln(os.Stdout, other)
+			case <-finished:
+			}
+		}()
+		emit := emitAdapter
+		var once sync.Once
+		emitAdapter = func(sess *adapters.Session, adapter adapters.Adapter, bundle spec.Bundle, cfg *config.Config, dryRun bool) error {
+			once.Do(func() {
+				close(emitting)
+				<-printed
+			})
+			return emit(sess, adapter, bundle, cfg, dryRun)
+		}
+		defer func() { emitAdapter = emit }()
+		_, err := trySyncInCopy(runOutput{Out: &syncOutput, Err: &syncOutput}, nil, projectfs.Access{}, nil)
+		close(finished)
+		<-printed
+		if err != nil {
+			t.Errorf("hidden sync: %v", err)
+		}
+		if printErr != nil {
+			t.Errorf("unrelated stdout write: %v", printErr)
+		}
+	})
+	if stdout != other+"\n" {
+		t.Errorf("process stdout = %q, want %q", stdout, other+"\n")
+	}
+	if syncOutput.Len() != 0 {
+		t.Errorf("hidden sync output = %q, want empty", syncOutput.String())
 	}
 }

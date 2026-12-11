@@ -1755,11 +1755,15 @@ func (l *packsLock) remove(name string) {
 // installed, as on a fresh clone where the packs folder is ignored:
 // the sync would otherwise remove every output the pack generated.
 func stopOnMissingPacks(projectRoot string) error {
+	return stopOnMissingPacksWithWarnings(projectRoot, os.Stderr)
+}
+
+func stopOnMissingPacksWithWarnings(projectRoot string, warnings io.Writer) error {
 	lock, err := readPacksLock(projectRoot)
 	if err != nil {
 		return fmt.Errorf("%w; fix it before syncing so pack outputs are not removed", err)
 	}
-	return missingPacks(projectRoot, lock, os.Stderr)
+	return missingPacks(projectRoot, lock, warnings)
 }
 
 // missingPacks names the locked packs not installed under projectRoot,

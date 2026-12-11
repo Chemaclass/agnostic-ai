@@ -145,9 +145,9 @@ func (l LedgerSnapshot) CheckError() error {
 }
 
 // Warn tells the user sync treats a ledger that does not parse as missing.
-func (l LedgerSnapshot) Warn() {
+func (l LedgerSnapshot) Warn(w io.Writer) {
 	if err := l.Unparsable(); err != nil {
-		fmt.Fprintf(os.Stderr, "! %v; treating the ledger as missing until a sync writes a new one\n", err)
+		_, _ = fmt.Fprintf(w, "! %v; treating the ledger as missing until a sync writes a new one\n", err)
 	}
 }
 
