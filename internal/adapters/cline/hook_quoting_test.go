@@ -3,6 +3,7 @@ package cline_test
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -44,7 +45,7 @@ func TestEmitWithProvenance_ClineToolOverridesStayLiteral(t *testing.T) {
 			if problem := spec.PortableHookProblem(entry.Meta); problem != "" {
 				t.Fatalf("portable spec must be valid: %s", problem)
 			}
-			if err := adapters.EmitWithProvenance(adapters.NewSession(), cline.New(), spec.NewBundle([]spec.Entry{entry}), &config.Config{Targets: []string{"cline"}}, false); err != nil {
+			if err := adapters.EmitWithProvenance(adapters.NewSession(adapters.NewNotes(io.Discard)), cline.New(), spec.NewBundle([]spec.Entry{entry}), &config.Config{Targets: []string{"cline"}}, false); err != nil {
 				t.Fatal(err)
 			}
 			script := filepath.Join(dir, ".clinerules", "hooks", "PreToolUse")
@@ -114,7 +115,7 @@ func TestEmitWithProvenance_ClineMatchesVendorUnicodeSerialization(t *testing.T)
 				"on": "before-tool", "match": "shell", "command": "printf hook-ran",
 				"x-cline": map[string]any{"matcher": tc.tool},
 			}}
-			if err := adapters.EmitWithProvenance(adapters.NewSession(), cline.New(), spec.NewBundle([]spec.Entry{entry}), &config.Config{Targets: []string{"cline"}}, false); err != nil {
+			if err := adapters.EmitWithProvenance(adapters.NewSession(adapters.NewNotes(io.Discard)), cline.New(), spec.NewBundle([]spec.Entry{entry}), &config.Config{Targets: []string{"cline"}}, false); err != nil {
 				t.Fatal(err)
 			}
 			cmd := exec.Command("bash", filepath.Join(dir, ".clinerules", "hooks", "PreToolUse"))

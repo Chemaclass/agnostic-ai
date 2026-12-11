@@ -2,6 +2,7 @@ package antigravity
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"strings"
 	"testing"
@@ -18,7 +19,7 @@ import (
 func emitHooksBundle(t *testing.T, entries []spec.Entry) (map[string]any, string) {
 	t.Helper()
 	testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	data, err := os.ReadFile(defaultHooksFile)
@@ -196,7 +197,7 @@ func TestEmitHooks_UndocumentedEventWritesNothing(t *testing.T) {
 		Kind: spec.KindHook, Name: "compaction",
 		Meta: map[string]any{"event": "PostCompaction", "command": "a.sh"},
 	}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	if _, err := os.Stat(defaultHooksFile); !os.IsNotExist(err) {
@@ -207,7 +208,7 @@ func TestEmitHooks_UndocumentedEventWritesNothing(t *testing.T) {
 func TestEmitHooks_NoHooksWritesNoFile(t *testing.T) {
 	testutil.TempCwd(t)
 	entries := []spec.Entry{{Kind: spec.KindRule, Name: "r1", Body: "body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	if _, err := os.Stat(defaultHooksFile); !os.IsNotExist(err) {
@@ -223,7 +224,7 @@ func TestEmitHooks_HooksFileOverrideIsHonored(t *testing.T) {
 	entries := []spec.Entry{{
 		Kind: spec.KindHook, Name: "h", Meta: map[string]any{"event": "Stop", "command": "a.sh"},
 	}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	if !adaptertest.PathSetContains(testutil.WalkRel(t, dir), ".agents/custom-hooks.json") {
@@ -251,12 +252,12 @@ func TestEmitHooks_NotesNameTheCurrentToolsAndRetiredNamesMatchNothing(t *testin
 	} {
 		t.Run(name, func(t *testing.T) {
 			testutil.TempCwd(t)
-			buf := adaptertest.SwapNoteWarner(t)
+			notes, buf := adaptertest.NewNotes()
 			entries := []spec.Entry{{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"event": "PreToolUse", "matcher": tc.matcher, "command": "g.sh"}}}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
-			emit.FlushCoverageNotes()
+			notes.FlushCoverageNotes()
 			got := buf.String()
 			if has := strings.Contains(got, "matches nothing"); has != tc.wantNote {
 				t.Errorf("matches-nothing note = %v, want %v: %s", has, tc.wantNote, got)

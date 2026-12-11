@@ -1,6 +1,7 @@
 package antigravity
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -34,7 +35,7 @@ func assertMCPGolden(t *testing.T, name string, cfg *config.Config) {
 		t.Fatalf("getwd: %v", err)
 	}
 	dir := testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(mcpGoldenEntries()), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(mcpGoldenEntries()), cfg, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	testutil.AssertGoldenTree(t, dir, filepath.Join(cwd, "testdata", name))

@@ -2,11 +2,13 @@ package codebuddy
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -33,7 +35,7 @@ func TestEmit_NativeFilesAndConditionalRules(t *testing.T) {
 		{Kind: spec.KindMCP, Name: "local", Meta: map[string]any{"command": "node", "args": []any{"server.js"}}},
 	})
 	cfg := &config.Config{Outputs: map[string]config.Output{"codebuddy": {RootMCPFile: ".mcp.json"}}}
-	if err := New().Emit(emit.NewSession(), b, cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	for p, wants := range map[string][]string{
@@ -55,7 +57,7 @@ func TestEmit_NativeFilesAndConditionalRules(t *testing.T) {
 func TestEmit_MCPRequiresRootOptIn(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
 	b := spec.Bundle{MCPs: []spec.Entry{{Kind: spec.KindMCP, Name: "local", Meta: map[string]any{"command": "node"}}}}
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []string{".mcp.json", ".codebuddy/mcp.json"} {
@@ -78,7 +80,7 @@ func TestEmit_NativeMCPFields(t *testing.T) {
 			testutil.TempCwd(t)
 			bundle := spec.Bundle{MCPs: []spec.Entry{{Kind: spec.KindMCP, Name: "docs", Meta: tc.meta}}}
 			cfg := &config.Config{Outputs: map[string]config.Output{"codebuddy": {RootMCPFile: ".mcp.json"}}}
-			if err := New().Emit(emit.NewSession(), bundle, cfg, false); err != nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), bundle, cfg, false); err != nil {
 				t.Fatal(err)
 			}
 			var doc struct {
@@ -102,7 +104,7 @@ func TestEmit_PreservesSettingsAndNativeHookEntries(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := spec.Bundle{Hooks: []spec.Entry{{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"event": "Stop", "command": "echo portable"}}}, Settings: []spec.Entry{{Kind: spec.KindSettings, Meta: map[string]any{"model": "lite"}}}}
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	var doc map[string]any
@@ -121,11 +123,11 @@ func TestEmit_RejectsDisabledMCPAndProjectAuto(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
 	cfg := &config.Config{Outputs: map[string]config.Output{"codebuddy": {RootMCPFile: ".mcp.json"}}}
 	b := spec.Bundle{MCPs: []spec.Entry{{Kind: spec.KindMCP, Name: "off", Meta: map[string]any{"command": "node", "disabled": true}}}}
-	if err := New().Emit(emit.NewSession(), b, cfg, false); err == nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, cfg, false); err == nil {
 		t.Error("disabled server must not become enabled")
 	}
 	b = spec.Bundle{Settings: []spec.Entry{{Kind: spec.KindSettings, Meta: map[string]any{"permissions": map[string]any{"default-mode": "auto"}}}}}
-	if err := New().Emit(emit.NewSession(), b, cfg, false); err == nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, cfg, false); err == nil {
 		t.Error("project auto is ignored by CodeBuddy")
 	}
 }
@@ -133,13 +135,13 @@ func TestEmit_OutputOverridesAndDryRun(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
 	cfg := &config.Config{Outputs: map[string]config.Output{"codebuddy": {Dir: "native", RulesDir: "rules", AgentsDir: "agents", SkillsDir: "skills", CommandsDir: "commands", ConfFile: "settings.json", RootMCPFile: "mcp.json"}}}
 	b := spec.Bundle{Settings: []spec.Entry{{Kind: spec.KindSettings, Meta: map[string]any{"model": "lite"}}}}
-	if err := New().Emit(emit.NewSession(), b, cfg, true); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, cfg, true); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat("settings.json"); !os.IsNotExist(err) {
 		t.Fatal(err)
 	}
-	if err := New().Emit(emit.NewSession(), b, cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(read(t, "settings.json"), "lite") {
@@ -155,7 +157,7 @@ func TestEmit_RejectsPortableEmptyToolsAndPointsToNativeList(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			testutil.Chdir(t, t.TempDir())
 			agent, _ := spec.Entry{Kind: spec.KindAgent, Name: "reviewer", Meta: meta}.NativeToolsFor(target)
-			err := New().Emit(emit.NewSession(), spec.Bundle{Agents: []spec.Entry{agent}}, &config.Config{}, false)
+			err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.Bundle{Agents: []spec.Entry{agent}}, &config.Config{}, false)
 			if err == nil {
 				t.Fatal("portable empty list reached the agent file")
 			}
@@ -173,17 +175,12 @@ func TestEmit_RejectsPortableEmptyToolsAndPointsToNativeList(t *testing.T) {
 
 func TestEmit_NativeEmptyToolsWritesEmptyListWithVersionNote(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes, buf := adaptertest.NewNotes()
 	b := spec.Bundle{Agents: []spec.Entry{{Kind: spec.KindAgent, Name: "locked", Path: ".agnostic-ai/agents/locked.md", Meta: map[string]any{"x-codebuddy": map[string]any{"tools": []any{}}}}}}
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), b, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	got := read(t, ".codebuddy/agents/locked.md")
 	if !strings.Contains(got, "\ntools: []\n") || strings.Contains(got, `tools: ""`) {
 		t.Errorf("agent file:\n%s", got)
@@ -200,7 +197,7 @@ func TestEmit_NativeToolsWithoutListKeepTheirText(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			testutil.Chdir(t, t.TempDir())
 			b := spec.Bundle{Agents: []spec.Entry{{Kind: spec.KindAgent, Name: "reviewer", Meta: map[string]any{"x-codebuddy": map[string]any{"tools": tools}}}}}
-			if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
 			if got := read(t, ".codebuddy/agents/reviewer.md"); strings.Contains(got, "tools: []") {
@@ -215,7 +212,7 @@ func TestEmit_RejectsRestrictionsWithoutNativeMeaning(t *testing.T) {
 		t.Run("agent", func(t *testing.T) {
 			testutil.Chdir(t, t.TempDir())
 			b := spec.Bundle{Agents: []spec.Entry{{Kind: spec.KindAgent, Name: "reviewer", Meta: map[string]any{"tools": tools}}}}
-			if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err == nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err == nil {
 				t.Fatalf("restriction %v broadened", tools)
 			}
 		})
@@ -231,7 +228,7 @@ func TestEmit_KeepsNativeAgentRestrictionsAndSkillResources(t *testing.T) {
 		t.Fatal(err)
 	}
 	skill := spec.Entry{Kind: spec.KindSkill, Name: "review", Path: filepath.Join(folder, "SKILL.md"), Meta: map[string]any{"description": "Review"}}
-	if err := New().Emit(emit.NewSession(), spec.Bundle{Skills: []spec.Entry{skill}, Agents: []spec.Entry{{Kind: spec.KindAgent, Name: "reviewer", Meta: map[string]any{"tools": []any{"Read"}, "x-codebuddy": map[string]any{"tools": "Defer(mcp__docs__get)", "disallowedTools": []any{"Bash"}}}}}}, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.Bundle{Skills: []spec.Entry{skill}, Agents: []spec.Entry{{Kind: spec.KindAgent, Name: "reviewer", Meta: map[string]any{"tools": []any{"Read"}, "x-codebuddy": map[string]any{"tools": "Defer(mcp__docs__get)", "disallowedTools": []any{"Bash"}}}}}}, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := read(t, ".codebuddy/skills/review/references/guide.txt"); got != "Guide.\n" {
@@ -249,7 +246,7 @@ func TestEmit_PromptHooksOnDocumentedEvents(t *testing.T) {
 		{Kind: spec.KindHook, Name: "stop-check", Meta: map[string]any{"event": "Stop", "type": "prompt", "prompt": "Check tests pass: $ARGUMENTS", "timeout": 30, "continueOnBlock": true, "model": "fast"}},
 		{Kind: spec.KindHook, Name: "bash-check", Meta: map[string]any{"event": "PreToolUse", "matcher": "Bash", "type": "prompt", "prompt": "Is this safe? $ARGUMENTS"}},
 	}}
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	var doc struct {
@@ -287,7 +284,7 @@ func TestEmit_RejectsPromptHooksOnOtherEventsAndOtherHandlers(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			testutil.Chdir(t, t.TempDir())
 			b := spec.Bundle{Hooks: []spec.Entry{{Kind: spec.KindHook, Path: "p.yaml", Name: "p", Meta: meta}}}
-			err := New().Emit(emit.NewSession(), b, &config.Config{}, false)
+			err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false)
 			if err == nil || !strings.Contains(err.Error(), "Stop, UserPromptSubmit, and PreToolUse") {
 				t.Fatalf("err = %v", err)
 			}
@@ -306,7 +303,7 @@ func TestEmit_RejectsMalformedPromptHooks(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			testutil.Chdir(t, t.TempDir())
 			b := spec.Bundle{Hooks: []spec.Entry{{Kind: spec.KindHook, Path: "p.yaml", Name: "p", Meta: tc.meta}}}
-			err := New().Emit(emit.NewSession(), b, &config.Config{}, false)
+			err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("err = %v, want %q", err, tc.want)
 			}
@@ -319,17 +316,12 @@ func TestEmit_RejectsMalformedPromptHooks(t *testing.T) {
 
 func TestEmit_PromptHookModelPrintsNote(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes, buf := adaptertest.NewNotes()
 	b := spec.Bundle{Hooks: []spec.Entry{{Kind: spec.KindHook, Name: "ask", Meta: map[string]any{"event": "UserPromptSubmit", "type": "prompt", "prompt": "Check: $ARGUMENTS", "model": "fast"}}}}
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), b, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if got := read(t, ".codebuddy/settings.json"); !strings.Contains(got, `"UserPromptSubmit"`) || strings.Contains(got, "fast") {
 		t.Errorf("UserPromptSubmit prompt hook = %s", got)
 	}

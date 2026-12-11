@@ -1,6 +1,7 @@
 package ellipsis
 
 import (
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -41,9 +42,9 @@ func review(name, scope, body string) spec.Entry {
 	return e
 }
 
-func emitBundle(t *testing.T, cfg *config.Config, entries ...spec.Entry) error {
+func emitBundle(t *testing.T, notes *emit.Notes, cfg *config.Config, entries ...spec.Entry) error {
 	t.Helper()
-	return New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false)
+	return New().Emit(emit.NewSession(notes), spec.NewBundle(entries), cfg, false)
 }
 
 // promptOf returns the reviewer prompt of a generated file.
@@ -66,20 +67,9 @@ func promptOf(t *testing.T, file string) string {
 	return ""
 }
 
-func captureNotes(t *testing.T) *strings.Builder {
-	t.Helper()
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
-	return buf
-}
-
 func TestEmit_RendersRootAndScopedGuidanceIntoOneReviewer(t *testing.T) {
 	testutil.TempCwd(t)
-	err := emitBundle(t, &config.Config{},
+	err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{},
 		review("general", "", "Flag any handler that talks to the database directly."),
 		review("contracts", "services/api", "Reject a change that removes a field of a public response."),
 		settings(map[string]any{
@@ -117,7 +107,7 @@ budget:
 
 func TestEmit_ScopedChecksStayConditional(t *testing.T) {
 	testutil.TempCwd(t)
-	err := emitBundle(t, &config.Config{},
+	err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{},
 		review("api", "services/api", "API check."),
 		review("web", "./services/web/", "Web check."),
 		review("nested", "services/api/v2", "V2 check."),
@@ -142,7 +132,7 @@ func TestEmit_ScopedChecksStayConditional(t *testing.T) {
 
 func TestEmit_ScopedOnlyGuidanceHasNoUnconditionalText(t *testing.T) {
 	testutil.TempCwd(t)
-	if err := emitBundle(t, &config.Config{},
+	if err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{},
 		review("api", "services/api", "API check."),
 		settings(map[string]any{"reviewer": reviewer(nil)})); err != nil {
 		t.Fatal(err)
@@ -155,7 +145,7 @@ func TestEmit_ScopedOnlyGuidanceHasNoUnconditionalText(t *testing.T) {
 
 func TestEmit_EscapingScopeIsSkipped(t *testing.T) {
 	testutil.TempCwd(t)
-	if err := emitBundle(t, &config.Config{},
+	if err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{},
 		review("root", "", "Root check."),
 		review("bad", "../outside", "Outside check."),
 		settings(map[string]any{"reviewer": reviewer(nil)})); err != nil {
@@ -169,7 +159,7 @@ func TestEmit_EscapingScopeIsSkipped(t *testing.T) {
 func TestEmit_OutputOverrideMovesTheFile(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	cfg := &config.Config{Outputs: map[string]config.Output{"ellipsis": {ReviewFile: "ci/ellipsis.yaml"}}}
-	if err := emitBundle(t, cfg, review("r", "", "Check."), settings(map[string]any{"reviewer": reviewer(nil)})); err != nil {
+	if err := emitBundle(t, emit.NewNotes(io.Discard), cfg, review("r", "", "Check."), settings(map[string]any{"reviewer": reviewer(nil)})); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(adaptertest.ReadFile(t, "ci/ellipsis.yaml"), "Check.") {
@@ -186,7 +176,7 @@ func TestEmit_TargetFilterKeepsAReviewOutOfTheFile(t *testing.T) {
 	only.Meta = map[string]any{"targets": []any{"cursor"}}
 	both := review("shared", "", "Shared check.")
 	b := spec.NewBundle([]spec.Entry{only, both, settings(map[string]any{"reviewer": reviewer(nil)})}).For("ellipsis")
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, reviewFile)
@@ -197,11 +187,11 @@ func TestEmit_TargetFilterKeepsAReviewOutOfTheFile(t *testing.T) {
 
 func TestEmit_NoReviewsWritesNothingAndSaysNothing(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := captureNotes(t)
-	if err := emitBundle(t, &config.Config{}, settings(map[string]any{"reviewer": reviewer(nil)})); err != nil {
+	notes, buf := adaptertest.NewNotes()
+	if err := emitBundle(t, notes, &config.Config{}, settings(map[string]any{"reviewer": reviewer(nil)})); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if paths := testutil.WalkRel(t, dir); len(paths) != 0 {
 		t.Errorf("no reviews must write no file, got %v", paths)
 	}
@@ -214,7 +204,7 @@ func TestEmit_NeverInfersAReviewerFromAnAgent(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	agent := spec.Entry{Kind: spec.KindAgent, Name: "reviewer", Path: "agents/reviewer.md", Body: "Review code.",
 		Meta: map[string]any{"model": "claude-opus-5-5"}}
-	if err := emitBundle(t, &config.Config{}, agent, review("r", "", "Check.")); err != nil {
+	if err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{}, agent, review("r", "", "Check.")); err != nil {
 		t.Fatal(err)
 	}
 	if paths := testutil.WalkRel(t, dir); len(paths) != 0 {
@@ -224,7 +214,7 @@ func TestEmit_NeverInfersAReviewerFromAnAgent(t *testing.T) {
 
 func TestEmit_WritesNoOutputBlockUnlessConfigured(t *testing.T) {
 	testutil.TempCwd(t)
-	if err := emitBundle(t, &config.Config{}, review("r", "", "Check."), settings(map[string]any{"reviewer": reviewer(nil)})); err != nil {
+	if err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{}, review("r", "", "Check."), settings(map[string]any{"reviewer": reviewer(nil)})); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, reviewFile)
@@ -237,15 +227,15 @@ func TestEmit_WritesNoOutputBlockUnlessConfigured(t *testing.T) {
 
 func TestEmit_OutputBlockIsCopiedAndNotedAsIgnored(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := captureNotes(t)
+	notes, buf := adaptertest.NewNotes()
 	x := map[string]any{
 		"reviewer": reviewer(nil),
 		"output":   map[string]any{"on_pass": "approve", "on_fail": "request_changes", "summary": true},
 	}
-	if err := emitBundle(t, &config.Config{OnUnsupported: "error"}, review("r", "", "Check."), settings(x)); err != nil {
+	if err := emitBundle(t, notes, &config.Config{OnUnsupported: "error"}, review("r", "", "Check."), settings(x)); err != nil {
 		t.Fatalf("an output block must not stop the sync: %v", err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	want := "output:\n  on_fail: request_changes\n  on_pass: approve\n  summary: true\n"
 	if got := adaptertest.ReadFile(t, reviewFile); !strings.Contains(got, want) {
 		t.Errorf("output block not copied as written:\n%s", got)
@@ -257,11 +247,11 @@ func TestEmit_OutputBlockIsCopiedAndNotedAsIgnored(t *testing.T) {
 
 func TestEmit_NoteIsSilentWithoutOutputBlock(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := captureNotes(t)
-	if err := emitBundle(t, &config.Config{}, review("r", "", "Check."), settings(map[string]any{"reviewer": reviewer(nil)})); err != nil {
+	notes, buf := adaptertest.NewNotes()
+	if err := emitBundle(t, notes, &config.Config{}, review("r", "", "Check."), settings(map[string]any{"reviewer": reviewer(nil)})); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if strings.Contains(buf.String(), "output") {
 		t.Errorf("no output block, no note, got:\n%s", buf.String())
 	}
@@ -280,7 +270,7 @@ func TestEmit_WritesCombineAfterReviewersAndBeforeBudget(t *testing.T) {
 			"permissions": map[string]any{"github": "read_only"},
 		},
 	}
-	if err := emitBundle(t, &config.Config{}, review("r", "", "Check."), settings(x)); err != nil {
+	if err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{}, review("r", "", "Check."), settings(x)); err != nil {
 		t.Fatal(err)
 	}
 	want := header.Line(header.FormatYAML) + `ellipsis:
@@ -321,7 +311,7 @@ func TestEmit_KeepsNativeReviewerFieldsInNativeOrder(t *testing.T) {
 			"budget":      map[string]any{"session": 5},
 		},
 	}
-	if err := emitBundle(t, &config.Config{}, review("r", "", "Check."), settings(x)); err != nil {
+	if err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{}, review("r", "", "Check."), settings(x)); err != nil {
 		t.Fatal(err)
 	}
 	want := header.Line(header.FormatYAML) + `ellipsis:
@@ -353,7 +343,7 @@ func TestEmit_LaterSettingsSpecReplacesEachTopLevelBlock(t *testing.T) {
 	first := settings(map[string]any{"reviewer": reviewer(nil), "budget": map[string]any{"session": 3}})
 	second := settings(map[string]any{"budget": map[string]any{"session": 9}})
 	second.Name = "later"
-	if err := emitBundle(t, &config.Config{}, review("r", "", "Check."), first, second); err != nil {
+	if err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{}, review("r", "", "Check."), first, second); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, reviewFile)
@@ -365,7 +355,7 @@ func TestEmit_LaterSettingsSpecReplacesEachTopLevelBlock(t *testing.T) {
 func TestEmit_DryRunWritesNothing(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	b := spec.NewBundle([]spec.Entry{review("r", "", "Check."), settings(map[string]any{"reviewer": reviewer(nil)})})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, true); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, true); err != nil {
 		t.Fatal(err)
 	}
 	if paths := testutil.WalkRel(t, dir); len(paths) != 0 {
@@ -400,7 +390,7 @@ func TestEmit_PassesThroughEveryEllipsisBlockKey(t *testing.T) {
 			"metadata":    map[string]any{"team": "api"},
 		},
 	}
-	if err := emitBundle(t, &config.Config{}, review("r", "", "Check."), settings(x)); err != nil {
+	if err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{}, review("r", "", "Check."), settings(x)); err != nil {
 		t.Fatal(err)
 	}
 	want := "ellipsis:\n  kind: code_review\n  name: api-review\n  description: Review the API\n  enabled: false\n  metadata:\n    team: api\nreviewers:\n"
@@ -415,7 +405,7 @@ func TestEmit_WritesAGeminiReviewer(t *testing.T) {
 		"name":   "project-review",
 		"gemini": map[string]any{"model": "gemini-4-argon"},
 	}}
-	if err := emitBundle(t, &config.Config{}, review("r", "", "Check."), settings(x)); err != nil {
+	if err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{}, review("r", "", "Check."), settings(x)); err != nil {
 		t.Fatal(err)
 	}
 	want := header.Line(header.FormatYAML) + `ellipsis:

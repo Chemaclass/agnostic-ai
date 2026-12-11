@@ -19,7 +19,7 @@ import (
 // every translated hook without merging (#976).
 func TestEmit_SettingsCustomHooksJoinTheGeneratedBlock(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{
 			"event": "PreToolUse", "matcher": "launch-process", "command": "hooks/guard.sh",
@@ -32,7 +32,7 @@ func TestEmit_SettingsCustomHooksJoinTheGeneratedBlock(t *testing.T) {
 			},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	var got map[string]any
@@ -48,7 +48,7 @@ func TestEmit_SettingsCustomHooksJoinTheGeneratedBlock(t *testing.T) {
 			t.Errorf("%q missing from the merged hook block: %#v", want, hooks)
 		}
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if note := buf.String(); strings.Contains(note, "hooks") {
 		t.Errorf("two hook objects merge, so nothing is conflicted, got: %s", note)
 	}
@@ -60,16 +60,16 @@ func TestEmit_SettingsCustomHooksJoinTheGeneratedBlock(t *testing.T) {
 // fired, and the translated rules shipped in its place (#976).
 func TestEmit_SettingsCustomToolPermissionsWrongShapeNotes(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 	entries := []spec.Entry{{Kind: spec.KindSettings, Name: "base", Meta: map[string]any{
 		"permissions": map[string]any{"deny": []any{"Bash(rm:*)"}},
 		// Augment's own key takes an array of rule objects.
 		"x-augment": map[string]any{"toolPermissions": map[string]any{"toolName": "terminal"}},
 	}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	note := buf.String()
 	for _, want := range []string{"x-augment.toolPermissions", "augment", "a list"} {
 		if !strings.Contains(note, want) {

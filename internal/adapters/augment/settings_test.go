@@ -2,6 +2,7 @@ package augment
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -40,7 +41,7 @@ func TestEmit_SettingsWritesObjectPermissions(t *testing.T) {
 			"deny":  []any{"Bash(rm -rf)", "Write"},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	rules, _ := settingsDoc(t, dir)["toolPermissions"].([]any)
@@ -65,7 +66,7 @@ func TestEmit_SettingsOrdersDenyBeforeAllow(t *testing.T) {
 			"deny":  []any{"Bash(sudo:*)"},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	rules, _ := settingsDoc(t, dir)["toolPermissions"].([]any)
@@ -81,8 +82,7 @@ func TestEmit_SettingsOrdersDenyBeforeAllow(t *testing.T) {
 // deny and allow: a deny still wins, and an ask beats a broad allow.
 func TestEmit_SettingsAskWritesAskUserBetweenDenyAndAllow(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes := emit.NewNotes(io.Discard)
 	entries := []spec.Entry{
 		{Kind: spec.KindSettings, Name: "base", Meta: map[string]any{"permissions": map[string]any{
 			"allow": []any{"Bash"},
@@ -90,7 +90,7 @@ func TestEmit_SettingsAskWritesAskUserBetweenDenyAndAllow(t *testing.T) {
 			"deny":  []any{"Bash(rm -rf:*)"},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	rules, _ := settingsDoc(t, dir)["toolPermissions"].([]any)
@@ -103,7 +103,7 @@ func TestEmit_SettingsAskWritesAskUserBetweenDenyAndAllow(t *testing.T) {
 	if !reflect.DeepEqual(rules, want) {
 		t.Errorf("toolPermissions =\n%#v\nwant\n%#v", rules, want)
 	}
-	if n := emit.PendingCoverageNotesCount(); n != 0 {
+	if n := notes.PendingCoverageNotesCount(); n != 0 {
 		t.Errorf("expected no coverage note, got %d", n)
 	}
 }
@@ -114,12 +114,7 @@ func TestEmit_SettingsAskWritesAskUserBetweenDenyAndAllow(t *testing.T) {
 // ask list as from the others.
 func TestEmit_SettingsUnmappableRulesSurfaceCoverageNotes(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindSettings, Name: "base", Meta: map[string]any{"permissions": map[string]any{
@@ -127,10 +122,10 @@ func TestEmit_SettingsUnmappableRulesSurfaceCoverageNotes(t *testing.T) {
 			"ask":   []any{"Edit(secrets/**)"},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	note := buf.String()
 	for _, want := range []string{"`permissions`", "augment", "x-augment"} {
 		if !strings.Contains(note, want) {
@@ -155,7 +150,7 @@ func TestEmit_SettingsTranslatesMCPRuleNames(t *testing.T) {
 			"deny": []any{"mcp__github__delete_repo", "mcp__github__*"},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	rules, _ := settingsDoc(t, dir)["toolPermissions"].([]any)
@@ -181,7 +176,7 @@ func TestEmit_SettingsPassesThroughXAugmentRules(t *testing.T) {
 			}},
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	rules, _ := settingsDoc(t, dir)["toolPermissions"].([]any)
@@ -212,7 +207,7 @@ func TestEmit_SettingsPreservesForeignKeys(t *testing.T) {
 		}}},
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := settingsDoc(t, dir)
@@ -239,7 +234,7 @@ func TestEmit_SettingsLayersInSourceOrder(t *testing.T) {
 			"allow": []any{"Read", "Edit"},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	rules, _ := settingsDoc(t, dir)["toolPermissions"].([]any)
@@ -259,7 +254,7 @@ func TestEmit_SettingsModelAndEffortWriteDefaults(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindSettings, Name: "base", Meta: map[string]any{"model": "sonnet-4", "effort": "high"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := settingsDoc(t, dir)
@@ -274,20 +269,15 @@ func TestEmit_SettingsModelAndEffortWriteDefaults(t *testing.T) {
 // An effort Auggie does not list stays out of the file with a note.
 func TestEmit_SettingsRejectedEffortSurfacesCoverageNote(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindSettings, Name: "base", Meta: map[string]any{"effort": "max"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if note := buf.String(); !strings.Contains(note, "`effort`") || !strings.Contains(note, "xhigh") {
 		t.Errorf("expected an effort coverage note naming the accepted levels, got: %s", note)
 	}
@@ -303,7 +293,7 @@ func TestEmit_SettingsCustomDefaultModelWins(t *testing.T) {
 		"model":     "sonnet-4",
 		"x-augment": map[string]any{"defaultModel": "opus-4"},
 	}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := settingsDoc(t, dir)["defaultModel"]; got != "opus-4" {
@@ -320,7 +310,7 @@ func TestEmit_SettingsCustomTargetKeysReachTheFile(t *testing.T) {
 		"permissions": map[string]any{"allow": []any{"Bash(go test:*)"}},
 		"x-augment":   map[string]any{"shell": "/bin/zsh"},
 	}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := settingsDoc(t, dir)
@@ -347,7 +337,7 @@ func TestEmit_SettingsCustomToolPermissionsStillLeadTheArray(t *testing.T) {
 			map[string]any{"toolName": "terminal", "permission": map[string]any{"type": "deny"}},
 		}},
 	}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := settingsDoc(t, dir)
@@ -376,7 +366,7 @@ func TestEmit_SettingsCustomMCPServerReplacesTheWholeRecord(t *testing.T) {
 			},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	var got map[string]any

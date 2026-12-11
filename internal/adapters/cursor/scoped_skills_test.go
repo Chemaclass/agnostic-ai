@@ -1,6 +1,7 @@
 package cursor
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -14,7 +15,7 @@ import (
 func TestEmit_SkillPreservesDirectoryScope(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	entry := spec.Entry{Kind: spec.KindSkill, Name: "review", Scope: "services/api", Body: "Review API changes."}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "services/api/.cursor/skills/review/SKILL.md")); err != nil {

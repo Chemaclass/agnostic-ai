@@ -1,6 +1,7 @@
 package augment
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,7 +26,7 @@ func TestEmit_NoRootAGENTSMdOrLegacyGuidelinesByDefault(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Path: "rules/r1.md", Body: "rule body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "AGENTS.md")); !os.IsNotExist(err) {
@@ -48,7 +49,7 @@ func TestEmit_Rule_WritesNativeRulesDirByDefault(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Path: "rules/r1.md", Body: "rule body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/rules/r1.md"))
@@ -70,7 +71,7 @@ func TestEmit_CommandPreservesNamespaceAndFrontmatter(t *testing.T) {
 		Meta: map[string]any{"description": "Review changes", "argument-hint": "[base]", "model": "example", "x-augment": map[string]any{"color": "blue"}},
 		Body: "Review $ARGUMENTS.",
 	}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/commands/git/review.md"))
@@ -84,7 +85,7 @@ func TestEmit_CommandPreservesNamespaceAndFrontmatter(t *testing.T) {
 func TestEmit_IgnoreWritesAugmentIgnore(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	entries := []spec.Entry{{Kind: spec.KindIgnore, Name: "private", Body: "private/\n*.env"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augmentignore"))
@@ -104,7 +105,7 @@ func TestEmit_Rule_AlwaysApplyKeepsOptionalDescription(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Meta: map[string]any{"description": "Always-on rule."}, Body: "rule body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/rules/r1.md"))
@@ -127,7 +128,7 @@ func TestEmit_Rule_AgentRequestedRequiresDescription(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Meta: map[string]any{"alwaysApply": false}, Body: "rule body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/rules/r1.md"))
@@ -150,7 +151,7 @@ func TestEmit_Rule_AgentRequestedUsesExplicitDescription(t *testing.T) {
 			Body: "rule body",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/rules/r1.md"))
@@ -179,7 +180,7 @@ func TestEmit_Rule_XAugmentCannotReintroduceNameOrCursorFields(t *testing.T) {
 			Body: "rule body",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/rules/r1.md"))
@@ -203,7 +204,7 @@ func TestEmit_Rule_XAugmentTypeOverridesComputedValue(t *testing.T) {
 			Body: "rule body",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/rules/r1.md"))
@@ -217,7 +218,7 @@ func TestEmit_RulesDirOverride(t *testing.T) {
 
 	cfg := &config.Config{Outputs: map[string]config.Output{"augment": {RulesDir: "custom/rules"}}}
 	entries := []spec.Entry{{Kind: spec.KindRule, Name: "r1", Body: "rule body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "custom/rules/r1.md")); err != nil {
@@ -237,7 +238,7 @@ func TestEmit_Rule_NestedScopeRoutesUnderSubdir(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "auth", Scope: "backend/api", Body: "rule"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".augment/rules/backend/api/auth.md")); err != nil {
@@ -261,7 +262,7 @@ func TestEmit_Agent_WritesAgentFile(t *testing.T) {
 			Body: "Review the diff for correctness.",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/agents/reviewer.md"))
@@ -285,7 +286,7 @@ func TestEmit_Agent_DescriptionFallsBackToName(t *testing.T) {
 	dir := testutil.TempCwd(t)
 
 	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "no-desc", Body: "body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/agents/no-desc.md"))
@@ -309,7 +310,7 @@ func TestEmit_Agent_GenericToolsNeverEmitted(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindAgent, Name: "reviewer", Meta: map[string]any{"tools": []any{"Read", "Grep"}}, Body: "body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/agents/reviewer.md"))
@@ -325,17 +326,16 @@ func TestEmit_Agent_GenericToolsNeverEmitted(t *testing.T) {
 // drop.
 func TestEmit_Agent_ToolsSurfacesCoverageNote(t *testing.T) {
 	testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes := emit.NewNotes(io.Discard)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindAgent, Name: "a1", Meta: map[string]any{"tools": []any{"Read"}}, Body: "body"},
 		{Kind: spec.KindAgent, Name: "a2", Body: "body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	if n := emit.PendingCoverageNotesCount(); n != 1 {
+	if n := notes.PendingCoverageNotesCount(); n != 1 {
 		t.Errorf("expected one coverage note (only a1 declares tools), got %d", n)
 	}
 }
@@ -344,14 +344,13 @@ func TestEmit_Agent_ToolsSurfacesCoverageNote(t *testing.T) {
 // surface a coverage note.
 func TestEmit_Agent_NoToolsNoCoverageGap(t *testing.T) {
 	testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes := emit.NewNotes(io.Discard)
 
 	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "a1", Body: "body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	if n := emit.PendingCoverageNotesCount(); n != 0 {
+	if n := notes.PendingCoverageNotesCount(); n != 0 {
 		t.Errorf("expected no coverage note when no agent sets tools, got %d", n)
 	}
 }
@@ -364,8 +363,7 @@ func TestEmit_Agent_NoToolsNoCoverageGap(t *testing.T) {
 // trigger.
 func TestEmit_Agent_XAugmentToolsPassesThroughAndSuppressesCoverageNote(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes := emit.NewNotes(io.Discard)
 
 	entries := []spec.Entry{
 		{
@@ -377,7 +375,7 @@ func TestEmit_Agent_XAugmentToolsPassesThroughAndSuppressesCoverageNote(t *testi
 			Body: "body",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/agents/reviewer.md"))
@@ -387,7 +385,7 @@ func TestEmit_Agent_XAugmentToolsPassesThroughAndSuppressesCoverageNote(t *testi
 	if strings.Contains(got, "Read") || strings.Contains(got, "Grep") {
 		t.Errorf("generic Claude-style tools must not leak through, got:\n%s", got)
 	}
-	if n := emit.PendingCoverageNotesCount(); n != 0 {
+	if n := notes.PendingCoverageNotesCount(); n != 0 {
 		t.Errorf("an explicit x-augment.tools override rescues the agent; expected no coverage note, got %d", n)
 	}
 }
@@ -402,7 +400,7 @@ func TestEmit_Agent_XAugmentDisabledToolsPassesThrough(t *testing.T) {
 			Body: "body",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/agents/reviewer.md"))
@@ -425,7 +423,7 @@ func TestEmit_Agent_XAugmentCannotReintroduceName(t *testing.T) {
 			Body: "body",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/agents/reviewer.md"))
@@ -449,7 +447,7 @@ func TestEmit_Agent_XAugmentPassthrough(t *testing.T) {
 			Body: "body",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/agents/reviewer.md"))
@@ -463,7 +461,7 @@ func TestEmit_AgentsDirOverride(t *testing.T) {
 
 	cfg := &config.Config{Outputs: map[string]config.Output{"augment": {AgentsDir: "custom/agents"}}}
 	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "a1", Body: "body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "custom/agents/a1.md")); err != nil {
@@ -483,7 +481,7 @@ func TestEmit_Skill_WritesSharedSkillsTree(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindSkill, Name: "yaml-validator", Meta: map[string]any{"description": "Validate YAML."}, Body: "Steps."},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/skills/yaml-validator/SKILL.md"))
@@ -499,7 +497,7 @@ func TestEmit_SkillsDirOverride(t *testing.T) {
 
 	cfg := &config.Config{Outputs: map[string]config.Output{"augment": {SkillsDir: "custom/skills"}}}
 	entries := []spec.Entry{{Kind: spec.KindSkill, Name: "sk1", Body: "skill body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "custom/skills/sk1/SKILL.md")); err != nil {
@@ -557,7 +555,7 @@ func TestKitSink_SkillOutputMatchesAmpGolden(t *testing.T) {
 	}
 
 	dir := testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle(), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 
@@ -591,7 +589,7 @@ func TestEmit_RulesFile_WritesConcatenatedRules(t *testing.T) {
 		{Kind: spec.KindRule, Name: "security", Path: "rules/security.md", Body: "Never expose secrets."},
 		{Kind: spec.KindRule, Name: "commits", Path: "rules/commits.md", Body: "Use conventional commits."},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment-guidelines"))
@@ -616,7 +614,7 @@ func TestEmit_RulesFile_ExcludesAgentsAndSkills(t *testing.T) {
 		{Kind: spec.KindAgent, Name: "helper", Path: "agents/helper.md", Body: "agent body should not appear"},
 		{Kind: spec.KindSkill, Name: "sk1", Path: "skills/sk1/SKILL.md", Body: "skill body should not appear"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment-guidelines"))
@@ -648,7 +646,7 @@ func TestEmit_MCP_StdioWritesAugmentSettingsJSON(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/settings.json"))
@@ -677,7 +675,7 @@ func TestEmit_MCP_HTTPWritesTypeAndURL(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/settings.json"))
@@ -708,7 +706,7 @@ func TestEmit_MCP_PreservesExistingSettingsKeys(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/settings.json"))
@@ -750,7 +748,7 @@ func TestEmit_MCP_PreservesExistingSettingsKeysInJSONC(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/settings.json"))
@@ -769,20 +767,19 @@ func TestEmit_MCP_PreservesExistingSettingsKeysInJSONC(t *testing.T) {
 
 func TestEmit_MCP_WritesDisabledInProject(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes := emit.NewNotes(io.Discard)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx", "disabled": true}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/settings.json"))
 	if !strings.Contains(got, `"disabled": true`) {
 		t.Errorf("missing disabled in the shared settings.json: %s", got)
 	}
-	if n := emit.PendingCoverageNotesCount(); n != 0 {
+	if n := notes.PendingCoverageNotesCount(); n != 0 {
 		t.Errorf("expected no coverage notes, got %d", n)
 	}
 }
@@ -798,7 +795,7 @@ func TestEmit_MCP_FileOverride(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "vendor/augment-settings.json")); err != nil {
@@ -812,7 +809,7 @@ func TestEmit_MCP_NoFileWhenNoEntries(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Path: "rules/r1.md", Body: "rule body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".augment/settings.json")); !os.IsNotExist(err) {
@@ -829,7 +826,7 @@ func TestEmit_RulesFile_NoRulesWritesNothing(t *testing.T) {
 	cfg := &config.Config{
 		Outputs: map[string]config.Output{"augment": {RulesFile: ".augment-guidelines"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".augment-guidelines")); !os.IsNotExist(err) {

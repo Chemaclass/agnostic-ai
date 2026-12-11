@@ -2,6 +2,7 @@ package crush
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"reflect"
 	"strings"
@@ -35,7 +36,7 @@ func TestEmit_MCP_ChannelFields(t *testing.T) {
 			testutil.TempCwd(t)
 			tc.meta["command"] = "channel-server"
 			b := spec.NewBundle([]spec.Entry{{Kind: spec.KindMCP, Name: "chat", Meta: tc.meta}})
-			if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
 			data, err := os.ReadFile("crush.json")
@@ -83,7 +84,7 @@ func TestEmit_MCP_InvalidChannelFields(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			testutil.TempCwd(t)
 			b := spec.NewBundle([]spec.Entry{{Kind: spec.KindMCP, Name: "chat", Path: "mcps/chat.yaml", Meta: map[string]any{"command": "channel-server", tc.field: tc.value}}})
-			err := New().Emit(emit.NewSession(), b, &config.Config{}, false)
+			err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false)
 			if err == nil {
 				t.Fatal("invalid channel field accepted")
 			}
@@ -103,7 +104,7 @@ func TestEmit_MCP_ChannelDefaultsStayOmitted(t *testing.T) {
 	testutil.TempCwd(t)
 	reply := map[string]any{"user": map[string]any{"tool": "send_user", "target_param": "user_id"}, "suppress_tools": []any{}}
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindMCP, Name: "chat", Meta: map[string]any{"command": "channel-server", "channel_reply": reply}}})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile("crush.json")

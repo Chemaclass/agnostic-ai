@@ -1,6 +1,7 @@
 package cursor
 
 import (
+	"io"
 	"os"
 	"strings"
 	"testing"
@@ -21,9 +22,8 @@ func claudeEventHook() spec.Entry {
 // Cursor's hooks.json has no PreToolUse key, so sync leaves the hook
 // out there and keeps the ones Cursor runs.
 func TestEmit_Hook_LeavesOutAnEventCursorDoesNotHave(t *testing.T) {
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	emitTargetHooks(t, &config.Config{}, claudeEventHook(), spec.Entry{Kind: spec.KindHook, Name: "audit", Meta: map[string]any{
+	notes := emit.NewNotes(io.Discard)
+	emitTargetHooks(t, notes, &config.Config{}, claudeEventHook(), spec.Entry{Kind: spec.KindHook, Name: "audit", Meta: map[string]any{
 		"event": "beforeShellExecution", "command": "./audit.sh",
 	}})
 	got := adaptertest.ReadFile(t, ".cursor/hooks.json")
@@ -31,7 +31,7 @@ func TestEmit_Hook_LeavesOutAnEventCursorDoesNotHave(t *testing.T) {
 		t.Errorf("hooks.json must not carry an event Cursor ignores:\n%s", got)
 	}
 	adaptertest.AssertContainsAll(t, got, `"beforeShellExecution": [`, `"command": "./audit.sh"`)
-	if !emit.OmittedEntry(target, spec.KindHook, "protect") {
+	if !notes.OmittedEntry(target, spec.KindHook, "protect") {
 		t.Error("the skipped hook must be recorded as left out")
 	}
 }
@@ -39,7 +39,7 @@ func TestEmit_Hook_LeavesOutAnEventCursorDoesNotHave(t *testing.T) {
 // A file with only such a hook gets no hooks file at all, not even the
 // sessionStart hook that names the target.
 func TestEmit_Hook_OnlyAnEventCursorDoesNotHaveWritesNoHooksFile(t *testing.T) {
-	emitTargetHooks(t, &config.Config{OnUnsupported: emit.OnUnsupportedSilent}, claudeEventHook())
+	emitTargetHooks(t, emit.NewNotes(io.Discard), &config.Config{OnUnsupported: emit.OnUnsupportedSilent}, claudeEventHook())
 	if _, err := os.Stat(".cursor/hooks.json"); !os.IsNotExist(err) {
 		t.Errorf("no hook Cursor runs, so no hooks file: %v", err)
 	}
@@ -47,7 +47,7 @@ func TestEmit_Hook_OnlyAnEventCursorDoesNotHaveWritesNoHooksFile(t *testing.T) {
 
 func TestEmit_Hook_EventCursorDoesNotHaveFailsUnderOnUnsupportedError(t *testing.T) {
 	testutil.TempCwd(t)
-	err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{claudeEventHook()}), &config.Config{OnUnsupported: emit.OnUnsupportedError}, false)
+	err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{claudeEventHook()}), &config.Config{OnUnsupported: emit.OnUnsupportedError}, false)
 	const want = `.agnostic-ai/hooks/protect.yaml: cursor: hook "protect" skipped (Cursor has no PreToolUse event); use on: with a portable event, or set x-cursor.event`
 	if err == nil || err.Error() != want {
 		t.Errorf("err = %v, want %q", err, want)

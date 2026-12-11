@@ -1,6 +1,7 @@
 package factory
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,7 +20,7 @@ func TestEmit_PreservesSkillScopes(t *testing.T) {
 	for _, scope := range []string{"", "backend", "frontend"} {
 		entries = append(entries, spec.Entry{Kind: spec.KindSkill, Name: "review", Scope: scope, Body: "Review " + scope})
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, scope := range []string{"", "backend", "frontend"} {
@@ -54,7 +55,7 @@ func TestEmit_ScopedSkillOverrideKeepsAssetsAndUnmanagedFiles(t *testing.T) {
 	if err := os.WriteFile(path, []byte("manual"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	sess := emit.NewSession()
+	sess := emit.NewSession(emit.NewNotes(io.Discard))
 	sess.SetUnmanaged([]string{filepath.ToSlash(path)})
 	entry := spec.Entry{Kind: spec.KindSkill, Name: "review", Scope: "backend", Path: filepath.Join(source, "SKILL.md"), Body: "Generated"}
 	cfg := &config.Config{Outputs: map[string]config.Output{"factory": {SkillsDir: "custom/skills"}}}

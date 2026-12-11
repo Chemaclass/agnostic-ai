@@ -1,6 +1,7 @@
 package copilot
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,7 +27,7 @@ func TestEmit_RuleWithGlobs_WritesScopedInstruction(t *testing.T) {
 			Body: "Prefer named exports.",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -62,7 +63,7 @@ func TestEmit_RuleAlwaysOn_WritesCatchAllInstruction(t *testing.T) {
 			Body: "Use Conventional Commits.",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -91,7 +92,7 @@ func TestEmit_LegacyRulesFile_WritesAlwaysOnRules(t *testing.T) {
 			Body: "Use Conventional Commits.",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".github/copilot-instructions.md"))
@@ -113,7 +114,7 @@ func TestEmit_Agent_WritesNativeAgentProfile(t *testing.T) {
 			Body: "Open the PR. Read it. Comment.",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -150,7 +151,7 @@ func TestEmit_Agent_ToolsAndModelPassThrough(t *testing.T) {
 			Body: "body",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".github/agents/researcher.agent.md"))
@@ -175,7 +176,7 @@ func TestEmit_Skill_WritesNativeSkillFolder(t *testing.T) {
 			Body: "Validate YAML with the schema.",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -207,7 +208,7 @@ func TestEmit_Skill_CustomXCopilotKeyReachesFrontmatter(t *testing.T) {
 			Body: "Validate YAML with the schema.",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".github/skills/yaml-validator/SKILL.md"))
@@ -232,7 +233,7 @@ func TestEmit_RuleWithScope_DerivesApplyToFromScope(t *testing.T) {
 			Body:  "Validate inputs at the boundary.",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -259,7 +260,7 @@ func TestEmit_InstructionsDirOverride(t *testing.T) {
 			Body: "rule body",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "custom/instructions/r1.instructions.md")); err != nil {
@@ -281,7 +282,7 @@ func TestEmit_MCPFile_Unchanged(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -318,7 +319,7 @@ func TestEmit_MCPFile_VSCodeExtras(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -364,7 +365,7 @@ func TestEmit_MCPFile_VSCodeExtrasFromXCopilot(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{Outputs: map[string]config.Output{"copilot": {RootMCPFile: ".mcp.json"}}}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{Outputs: map[string]config.Output{"copilot": {RootMCPFile: ".mcp.json"}}}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -406,7 +407,7 @@ func TestEmit_MCP_WritesGitHubCLIFileWithMcpServersWrapper(t *testing.T) {
 			Meta: map[string]any{"command": "npx", "args": []any{"-y"}},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -439,7 +440,7 @@ func TestEmit_MCP_CLIFileOverride(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "vendor/copilot-mcp.json")); err != nil {
@@ -466,7 +467,7 @@ func TestEmit_ChatmodesDirEmitsAgentAsChatmode(t *testing.T) {
 			"tools":       []any{"Read", "Grep", "Bash"},
 		}, Body: "You are a researcher.\n"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, ".github/chatmodes/researcher.chatmode.md"))
@@ -491,7 +492,7 @@ func TestEmit_NoChatmodesDirSkipsEmission(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindAgent, Name: "x", Meta: map[string]any{}, Body: "x"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".github/chatmodes/x.chatmode.md")); err == nil {
@@ -509,7 +510,7 @@ func TestEmit_RootMCPFile_IsOptIn(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx", "args": []any{"-y", "server"}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".mcp.json")); !os.IsNotExist(err) {
@@ -529,7 +530,7 @@ func TestEmit_RootMCPFile_UsesMCPServersWrapper(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx", "args": []any{"-y", "server"}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	root := adaptertest.ReadFile(t, filepath.Join(dir, ".mcp.json"))
@@ -559,7 +560,7 @@ func TestEmit_RootMCPFile_SkippedWhenNoServers(t *testing.T) {
 	cfg := &config.Config{
 		Outputs: map[string]config.Output{"copilot": {RootMCPFile: ".mcp.json"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".mcp.json")); !os.IsNotExist(err) {
@@ -578,7 +579,7 @@ func TestEmit_EmptyToolsListDisablesTools(t *testing.T) {
 				"description": "No tools.",
 				"x-copilot":   map[string]any{"tools": []any{}},
 			}, Body: "body"}}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 				t.Fatal(err)
 			}
 			path := ".github/agents/quiet.agent.md"
@@ -599,7 +600,7 @@ func TestEmit_NativeMCPClientSettingsKeepEditorShape(t *testing.T) {
 		{Kind: spec.KindMCP, Name: "remote", Meta: map[string]any{"type": "http", "url": "https://example.invalid/mcp", "oauthClientId": "shared-client", "x-copilot": map[string]any{"oauthClientId": "native-client", "timeout": 45000, "oauth": map[string]any{"clientId": "editor-client"}}}},
 		{Kind: spec.KindMCP, Name: "local", Meta: map[string]any{"command": "server", "cwd": "/tmp", "timeout": 45000}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, path := range []string{".github/mcp.json", ".mcp.json"} {
@@ -661,13 +662,13 @@ func TestEmit_MCPInvalidOptionNoteIsSharedByCLIOutputs(t *testing.T) {
 
 func TestEmit_SkillPreapprovesOnlyEquivalentTools(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	notes := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 	skills := []spec.Entry{
 		{Kind: spec.KindSkill, Name: "review", Meta: map[string]any{"allowed-tools": "Read, Grep, Bash(git diff *), Edit"}},
 		{Kind: spec.KindSkill, Name: "scoped", Meta: map[string]any{"allowed-tools": []any{"Read(src/**)"}}},
 		{Kind: spec.KindSkill, Name: "disabled", Meta: map[string]any{"allowed-tools": "Bash", "x-copilot": map[string]any{"allowed-tools": nil}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(skills), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(skills), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, skill := range skills {
@@ -685,10 +686,10 @@ func TestEmit_SkillPreapprovesOnlyEquivalentTools(t *testing.T) {
 			t.Errorf("%s pre-approved %v", skill.Name, tools)
 		}
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	for _, value := range []string{"Bash(git diff *)", "Edit", "Read(src/**)"} {
-		if !strings.Contains(notes.String(), value) {
-			t.Errorf("missing skipped tool %q in %s", value, notes)
+		if !strings.Contains(buf.String(), value) {
+			t.Errorf("missing skipped tool %q in %s", value, buf)
 		}
 	}
 }

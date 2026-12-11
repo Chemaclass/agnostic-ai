@@ -2,6 +2,7 @@ package cursor
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -23,9 +24,9 @@ func protectSpec(decision string, paths ...any) spec.Entry {
 	return settingsSpec(map[string]any{"protected": map[string]any{"paths": paths, "decision": decision}})
 }
 
-func emitSettings(t *testing.T, entries ...spec.Entry) {
+func emitSettings(t *testing.T, notes *emit.Notes, entries ...spec.Entry) {
 	t.Helper()
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 }
@@ -63,7 +64,7 @@ func writeCLIConfig(t *testing.T, dir, body string) {
 func TestEmit_DenyProtectedPathsBecomeCLIWriteDenyRules(t *testing.T) {
 	dir := testutil.TempCwd(t)
 
-	emitSettings(t, protectSpec("deny", "composer.lock", ".github/**", "docs/*.md"))
+	emitSettings(t, emit.NewNotes(io.Discard), protectSpec("deny", "composer.lock", ".github/**", "docs/*.md"))
 
 	want := []string{
 		"Write(composer.lock)", "Write(composer.lock/**)",
@@ -79,7 +80,7 @@ func TestEmit_ProtectedPathsKeepHandWrittenCLIConfig(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	writeCLIConfig(t, dir, `{"version": 1, "permissions": {"allow": ["Shell(ls)"], "deny": ["Shell(rm)"]}}`)
 
-	emitSettings(t, protectSpec("deny", "composer.lock"))
+	emitSettings(t, emit.NewNotes(io.Discard), protectSpec("deny", "composer.lock"))
 
 	doc := readCLIConfig(t, dir)
 	if doc["version"] != float64(1) {
@@ -96,7 +97,7 @@ func TestEmit_ProtectedPathsKeepHandWrittenCLIConfig(t *testing.T) {
 
 func TestEmit_RemovingAProtectedPathRemovesItsCLIRulesAndKeepsHandWrittenOnes(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emitSettings(t, protectSpec("deny", "composer.lock", ".github/**"))
+	emitSettings(t, emit.NewNotes(io.Discard), protectSpec("deny", "composer.lock", ".github/**"))
 	perms, _ := readCLIConfig(t, dir)["permissions"].(map[string]any)
 	perms["deny"] = append(perms["deny"].([]any), "Shell(rm)")
 	raw, err := json.Marshal(map[string]any{"permissions": perms})
@@ -105,12 +106,12 @@ func TestEmit_RemovingAProtectedPathRemovesItsCLIRulesAndKeepsHandWrittenOnes(t 
 	}
 	writeCLIConfig(t, dir, string(raw))
 
-	emitSettings(t, protectSpec("deny", ".github/**"))
+	emitSettings(t, emit.NewNotes(io.Discard), protectSpec("deny", ".github/**"))
 	if got, want := cliRules(t, dir, "deny"), []string{"Shell(rm)", "Write(.github/**)"}; !slices.Equal(got, want) {
 		t.Errorf("after narrowing, deny = %v, want %v", got, want)
 	}
 
-	emitSettings(t)
+	emitSettings(t, emit.NewNotes(io.Discard))
 	if got, want := cliRules(t, dir, "deny"), []string{"Shell(rm)"}; !slices.Equal(got, want) {
 		t.Errorf("after removal, deny = %v, want %v", got, want)
 	}
@@ -120,9 +121,9 @@ func TestEmit_RemovingAProtectedPathRemovesItsCLIRulesAndKeepsHandWrittenOnes(t 
 func TestEmit_AHandWrittenCLIRuleThatMatchesAProtectedPathSurvivesRemoval(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	writeCLIConfig(t, dir, `{"permissions": {"deny": ["Write(composer.lock)"]}}`)
-	emitSettings(t, protectSpec("deny", "composer.lock"))
+	emitSettings(t, emit.NewNotes(io.Discard), protectSpec("deny", "composer.lock"))
 
-	emitSettings(t)
+	emitSettings(t, emit.NewNotes(io.Discard))
 
 	if got := cliRules(t, dir, "deny"); !slices.Equal(got, []string{"Write(composer.lock)"}) {
 		t.Errorf("deny = %v, want the hand-written rule kept once", got)
@@ -131,10 +132,10 @@ func TestEmit_AHandWrittenCLIRuleThatMatchesAProtectedPathSurvivesRemoval(t *tes
 
 func TestEmit_AskProtectedPathsWriteNoCLIConfigAndRaiseANote(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
-	emitSettings(t, protectSpec("ask", "composer.lock"))
-	emit.FlushCoverageNotes()
+	emitSettings(t, notes, protectSpec("ask", "composer.lock"))
+	notes.FlushCoverageNotes()
 
 	if _, err := os.Stat(filepath.Join(dir, ".cursor", "cli.json")); !os.IsNotExist(err) {
 		t.Errorf(".cursor/cli.json exists (err=%v), want none for an ask block", err)
@@ -146,13 +147,13 @@ func TestEmit_AskProtectedPathsWriteNoCLIConfigAndRaiseANote(t *testing.T) {
 
 func TestEmit_SettingsFieldsCursorDoesNotWriteRaiseNotes(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
-	emitSettings(t, settingsSpec(map[string]any{
+	emitSettings(t, notes, settingsSpec(map[string]any{
 		"model":    "claude-opus-5",
 		"x-cursor": map[string]any{"editor": map[string]any{"vimMode": true}},
 	}))
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 
 	if _, err := os.Stat(filepath.Join(dir, ".cursor", "cli.json")); !os.IsNotExist(err) {
 		t.Errorf(".cursor/cli.json exists (err=%v), want none without permission rules", err)

@@ -1,6 +1,7 @@
 package cline
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,7 +26,7 @@ func TestEmit_WritesRulesAgentsAndSkills(t *testing.T) {
 		{Kind: spec.KindAgent, Name: "ag1", Body: "agent"},
 		{Kind: spec.KindSkill, Name: "sk1", Body: "skill"},
 	}
-	if err := a.Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := a.Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []string{".clinerules/r1.md", ".cline/agents/ag1.yml", ".cline/skills/sk1/SKILL.md"} {
@@ -59,7 +60,7 @@ func TestEmit_SkillsDirOverride_WritesToCustomDir(t *testing.T) {
 		},
 	}
 	entries := []spec.Entry{{Kind: spec.KindSkill, Name: "sk1", Body: "skill body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "custom/skills/sk1/SKILL.md")); err != nil {
@@ -74,7 +75,7 @@ func TestEmit_NestedScopeRoutesUnderSubdir(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "auth", Scope: "backend/api", Body: "rule"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".clinerules/backend/api/auth.md")); err != nil {
@@ -103,7 +104,7 @@ func TestEmit_WorkflowsDirEmitsAgentsAsWorkflows(t *testing.T) {
 			"cline": {WorkflowsDir: ".cline/workflows"},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -144,7 +145,7 @@ func TestEmit_WorkflowsDirNestedInRulesTreeCoexists(t *testing.T) {
 			"cline": {WorkflowsDir: ".clinerules/workflows"},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, ".clinerules/workflows/ship-it.md"))
@@ -164,7 +165,7 @@ func TestEmit_RulesCarryProvenanceHeader(t *testing.T) {
 		{Kind: spec.KindRule, Name: "r1", Body: "rule"},
 		{Kind: spec.KindAgent, Name: "ag1", Body: "agent"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []string{".clinerules/r1.md", ".cline/agents/ag1.yml"} {
@@ -183,7 +184,7 @@ func TestEmit_NoWorkflowsDirNoEmit(t *testing.T) {
 	testutil.Chdir(t, dir)
 
 	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "ag1", Body: "agent"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".cline/workflows")); !os.IsNotExist(err) {
@@ -203,7 +204,7 @@ func TestEmit_DefaultsToTheRulesDirClineReads(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Path: "rules/r1.md", Body: "rule body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".clinerules/r1.md")); err != nil {
@@ -223,7 +224,7 @@ func TestEmit_RulesDirOverride_KeepsUnreadClineTree(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Path: "rules/r1.md", Body: "rule body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".cline/rules/r1.md")); err != nil {
@@ -257,7 +258,7 @@ func TestEmit_SweepsUnreadClineRulesTree(t *testing.T) {
 		{Kind: spec.KindRule, Name: "r1", Path: "rules/r1.md", Body: "rule body"},
 		{Kind: spec.KindSkill, Name: "sk1", Path: "skills/sk1/SKILL.md", Body: "skill body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -296,7 +297,7 @@ func TestEmit_NeverSweepsTheTreeClineReads(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Path: "rules/r1.md", Body: "rule body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -315,7 +316,7 @@ func TestEmit_AgentsDirOverride(t *testing.T) {
 
 	cfg := &config.Config{Outputs: map[string]config.Output{"cline": {AgentsDir: "custom/agents"}}}
 	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "a1", Body: "agent body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "custom/agents/a1.yml")); err != nil {
@@ -336,7 +337,7 @@ func TestEmit_ReplacesImportedSingleFileClinerules(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "clinerules", Path: "rules/clinerules.md", Body: "Use tabs.\n"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, ".clinerules", "clinerules.md"))
@@ -363,7 +364,7 @@ func TestEmit_RefusesUnimportedSingleFileClinerules(t *testing.T) {
 			dir := testutil.TempCwd(t)
 			writeClinerulesFile(t, dir, content)
 
-			sess := emit.NewSession()
+			sess := emit.NewSession(emit.NewNotes(io.Discard))
 			sess.StartTransaction()
 			dryRun := setup(sess)
 			entries := []spec.Entry{
@@ -389,7 +390,7 @@ func TestEmit_DryRunKeepsImportedSingleFileClinerules(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "clinerules", Path: "rules/clinerules.md", Body: "Use tabs.\n"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, true); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, true); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, ".clinerules"))
@@ -408,7 +409,7 @@ func TestEmit_LeavesSingleFileClinerulesWhenNothingWritesUnderIt(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "other", Path: "rules/other.md", Body: "Something else.\n"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, ".clinerules"))

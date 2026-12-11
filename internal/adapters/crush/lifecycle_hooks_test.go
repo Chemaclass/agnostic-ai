@@ -2,6 +2,7 @@ package crush
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,7 +31,7 @@ func TestEmit_HooksWriteReleasedLifecycleEvents(t *testing.T) {
 		spec.Entry{Kind: spec.KindHook, Name: "snake", Meta: map[string]any{"event": "session_start", "command": "echo snake"}},
 		spec.Entry{Kind: spec.KindHook, Name: "mixed", Meta: map[string]any{"event": "tUrN_eNd", "command": "echo mixed"}},
 	)
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	var doc struct {
@@ -66,7 +67,7 @@ func TestEmit_HooksRejectMatchersOnEventsWithoutTools(t *testing.T) {
 			entry := spec.Entry{Kind: spec.KindHook, Name: "notify", Path: "hooks/notify.yaml", Meta: map[string]any{
 				"event": event, "matcher": "^bash$", "command": "echo audit",
 			}}
-			err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false)
+			err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false)
 			if err == nil || !strings.Contains(err.Error(), "hooks/notify.yaml") || !strings.Contains(err.Error(), event) || !strings.Contains(err.Error(), "matcher") {
 				t.Errorf("expected a source-specific matcher error for %s, got %v", event, err)
 			}
@@ -84,7 +85,7 @@ func TestEmit_HooksKeepMatchersOnToolEvents(t *testing.T) {
 			entry := spec.Entry{Kind: spec.KindHook, Name: "audit", Meta: map[string]any{
 				"event": event, "matcher": "^bash$", "command": "echo audit",
 			}}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
 			if got := adaptertest.ReadFile(t, filepath.Join(dir, "crush.json")); !strings.Contains(got, `"matcher": "^bash$"`) {

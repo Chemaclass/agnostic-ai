@@ -36,7 +36,7 @@ func TestEmit_MemoryIncludeCountsIndexBytes(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := testutil.TempCwd(t)
-			buf := adaptertest.SwapNoteWarner(t)
+			notes, buf := adaptertest.NewNotes()
 			for path, body := range map[string]string{emit.ProjectMemoryIndexPath: tc.project, emit.PersonalMemoryIndexPath: tc.personal} {
 				if body == "" {
 					continue
@@ -54,10 +54,10 @@ func TestEmit_MemoryIncludeCountsIndexBytes(t *testing.T) {
 			if tc.repoPersonal {
 				cfg.Memory.Personal = config.PersonalMemoryRepo
 			}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), cfg, false); err != nil {
+			if err := New().Emit(emit.NewSession(notes), spec.NewBundle([]spec.Entry{entry}), cfg, false); err != nil {
 				t.Fatal(err)
 			}
-			emit.FlushCoverageNotes()
+			notes.FlushCoverageNotes()
 			if got := strings.Contains(buf.String(), ruleTooLongReason); got != tc.wantNote {
 				t.Errorf("oversized memory note = %v, want %v: %s", got, tc.wantNote, buf.String())
 			}

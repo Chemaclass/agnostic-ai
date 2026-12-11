@@ -1,6 +1,7 @@
 package cline
 
 import (
+	"io"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -31,7 +32,7 @@ func TestEmit_RulePathsFrontmatter(t *testing.T) {
 		},
 		{Kind: spec.KindRule, Name: "always", Body: "always body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -63,7 +64,7 @@ func TestEmit_RuleWithNoScopeStaysBare(t *testing.T) {
 		Kind: spec.KindRule, Name: "api", Body: "api body",
 		Meta: map[string]any{"description": "Applies to API design", "alwaysApply": false},
 	}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".clinerules/api.md"))

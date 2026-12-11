@@ -1,6 +1,7 @@
 package factory
 
 import (
+	"io"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -19,8 +20,7 @@ import (
 // and WebFetch are not, and translate onto Execute, Create, and FetchUrl.
 func TestEmit_Agent_ToolsTranslateToFactoryIDs(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes := emit.NewNotes(io.Discard)
 
 	entries := []spec.Entry{
 		{
@@ -32,7 +32,7 @@ func TestEmit_Agent_ToolsTranslateToFactoryIDs(t *testing.T) {
 			Body: "body",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/droids/reviewer.md"))
@@ -49,7 +49,7 @@ func TestEmit_Agent_ToolsTranslateToFactoryIDs(t *testing.T) {
 			t.Errorf("%q is not a Factory tool ID and must never be written verbatim, got:\n%s", unwanted, got)
 		}
 	}
-	if n := emit.PendingCoverageNotesCount(); n != 0 {
+	if n := notes.PendingCoverageNotesCount(); n != 0 {
 		t.Errorf("expected no coverage note when every name reaches a Factory ID, got %d", n)
 	}
 }
@@ -63,7 +63,7 @@ func TestEmit_Agent_ToolsDedupeAfterTranslation(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindAgent, Name: "a1", Meta: map[string]any{"tools": []any{"Bash", "Execute"}}, Body: "body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/droids/a1.md"))
@@ -78,13 +78,12 @@ func TestEmit_Agent_ToolsDedupeAfterTranslation(t *testing.T) {
 // name survives.
 func TestEmit_Agent_AlwaysOnToolsDropWithoutNote(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes := emit.NewNotes(io.Discard)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindAgent, Name: "a1", Meta: map[string]any{"tools": []any{"Read", "TodoWrite", "Skill"}}, Body: "body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/droids/a1.md"))
@@ -96,7 +95,7 @@ func TestEmit_Agent_AlwaysOnToolsDropWithoutNote(t *testing.T) {
 			t.Errorf("%q is always on and must not be listed, got:\n%s", unwanted, got)
 		}
 	}
-	if n := emit.PendingCoverageNotesCount(); n != 0 {
+	if n := notes.PendingCoverageNotesCount(); n != 0 {
 		t.Errorf("expected no coverage note when the only dropped names are always-on ones, got %d", n)
 	}
 }
@@ -106,13 +105,12 @@ func TestEmit_Agent_AlwaysOnToolsDropWithoutNote(t *testing.T) {
 // so both drop and the drop surfaces a note.
 func TestEmit_Agent_ForbiddenToolsDropAndNote(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes := emit.NewNotes(io.Discard)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindAgent, Name: "a1", Meta: map[string]any{"tools": []any{"Read", "ExitSpecMode", "GenerateDroid"}}, Body: "body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/droids/a1.md"))
@@ -124,7 +122,7 @@ func TestEmit_Agent_ForbiddenToolsDropAndNote(t *testing.T) {
 			t.Errorf("%q is forbidden for a custom droid and must never be written, got:\n%s", unwanted, got)
 		}
 	}
-	if n := emit.PendingCoverageNotesCount(); n != 1 {
+	if n := notes.PendingCoverageNotesCount(); n != 1 {
 		t.Errorf("expected one coverage note for the forbidden names, got %d", n)
 	}
 }
@@ -133,18 +131,13 @@ func TestEmit_Agent_ForbiddenToolsDropAndNote(t *testing.T) {
 // and the drop surfaces as one note per sync naming the vendor table.
 func TestEmit_Agent_UnknownToolDropsAndNotes(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	buf := &strings.Builder{}
-	prevWarner := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prevWarner) })
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindAgent, Name: "a1", Meta: map[string]any{"tools": []any{"Read", "NotebookEdit"}}, Body: "body"},
 		{Kind: spec.KindAgent, Name: "a2", Meta: map[string]any{"tools": []any{"Read"}}, Body: "body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/droids/a1.md"))
@@ -154,7 +147,7 @@ func TestEmit_Agent_UnknownToolDropsAndNotes(t *testing.T) {
 	if !strings.Contains(got, "- Read") {
 		t.Errorf("expected the valid name to still emit, got:\n%s", got)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	out := buf.String()
 	if !strings.Contains(out, "`tools` on 1 agent has no effect on factory") {
 		t.Errorf("expected a note naming the one agent with an unknown tool, got: %s", out)
@@ -169,20 +162,19 @@ func TestEmit_Agent_UnknownToolDropsAndNotes(t *testing.T) {
 // restriction is gone: that must not pass silently.
 func TestEmit_Agent_AllNamesDroppedOmitsKeyAndNotes(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes := emit.NewNotes(io.Discard)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindAgent, Name: "a1", Meta: map[string]any{"tools": []any{"TodoWrite"}}, Body: "body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/droids/a1.md"))
 	if strings.Contains(got, "tools:") {
 		t.Errorf("expected no tools key when no name survives translation, got:\n%s", got)
 	}
-	if n := emit.PendingCoverageNotesCount(); n != 1 {
+	if n := notes.PendingCoverageNotesCount(); n != 1 {
 		t.Errorf("expected one coverage note when the whole restriction is lost, got %d", n)
 	}
 }
@@ -193,20 +185,19 @@ func TestEmit_Agent_AllNamesDroppedOmitsKeyAndNotes(t *testing.T) {
 // author asked for.
 func TestEmit_Agent_ToolsAllScalarNeverEmitted(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes := emit.NewNotes(io.Discard)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindAgent, Name: "a1", Meta: map[string]any{"tools": "all"}, Body: "body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/droids/a1.md"))
 	if strings.Contains(got, "tools:") {
 		t.Errorf("Droid CLI rejects the literal `tools: all`; expected the key omitted, got:\n%s", got)
 	}
-	if n := emit.PendingCoverageNotesCount(); n != 0 {
+	if n := notes.PendingCoverageNotesCount(); n != 0 {
 		t.Errorf("expected no coverage note: omitting the key is what `all` means, got %d", n)
 	}
 }
@@ -216,8 +207,7 @@ func TestEmit_Agent_ToolsAllScalarNeverEmitted(t *testing.T) {
 // translated copy, and it costs no coverage note.
 func TestEmit_Agent_XFactoryToolsOverrideWinsOutright(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes := emit.NewNotes(io.Discard)
 
 	entries := []spec.Entry{
 		{
@@ -230,7 +220,7 @@ func TestEmit_Agent_XFactoryToolsOverrideWinsOutright(t *testing.T) {
 			Body: "body",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/droids/alpha.md"))
@@ -245,7 +235,7 @@ func TestEmit_Agent_XFactoryToolsOverrideWinsOutright(t *testing.T) {
 	if strings.Count(got, "tools:") != 1 {
 		t.Errorf("expected exactly one tools key, got:\n%s", got)
 	}
-	if n := emit.PendingCoverageNotesCount(); n != 0 {
+	if n := notes.PendingCoverageNotesCount(); n != 0 {
 		t.Errorf("expected no coverage note once x-factory.tools rescues the field, got %d", n)
 	}
 }
@@ -263,7 +253,7 @@ func TestEmit_Agent_XFactoryToolsCategoryStringPassesThrough(t *testing.T) {
 			Body: "body",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/droids/alpha.md"))
@@ -280,20 +270,19 @@ func TestEmit_Agent_XFactoryToolsCategoryStringPassesThrough(t *testing.T) {
 // now has a home.
 func TestEmit_Agent_ReadonlyEmitsToolsReadOnlyCategory(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes := emit.NewNotes(io.Discard)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindAgent, Name: "scout", Meta: map[string]any{"readonly": true}, Body: "body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/droids/scout.md"))
 	if !strings.Contains(got, "tools: read-only") {
 		t.Errorf("expected readonly: true to emit tools: read-only, got:\n%s", got)
 	}
-	if n := emit.PendingCoverageNotesCount(); n != 0 {
+	if n := notes.PendingCoverageNotesCount(); n != 0 {
 		t.Errorf("expected no coverage note once readonly maps to tools: read-only, got %d", n)
 	}
 }
@@ -315,7 +304,7 @@ func TestEmit_Agent_ReadonlyExcludesInheritedMCPServers(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := testutil.TempCwd(t)
 			entries := []spec.Entry{{Kind: spec.KindAgent, Name: "scout", Meta: tc.meta, Body: "body"}}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
 			got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/droids/scout.md"))
@@ -329,20 +318,19 @@ func TestEmit_Agent_ReadonlyExcludesInheritedMCPServers(t *testing.T) {
 // `readonly: false` is the no-op direction: nothing about `tools` changes.
 func TestEmit_Agent_ReadonlyFalseEmitsNoTools(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes := emit.NewNotes(io.Discard)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindAgent, Name: "scout", Meta: map[string]any{"readonly": false}, Body: "body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/droids/scout.md"))
 	if strings.Contains(got, "tools:") {
 		t.Errorf("expected readonly: false to emit no tools key, got:\n%s", got)
 	}
-	if n := emit.PendingCoverageNotesCount(); n != 0 {
+	if n := notes.PendingCoverageNotesCount(); n != 0 {
 		t.Errorf("expected no coverage note for readonly: false, got %d", n)
 	}
 }
@@ -355,12 +343,7 @@ func TestEmit_Agent_ReadonlyFalseEmitsNoTools(t *testing.T) {
 // escape hatch.
 func TestEmit_Agent_ReadonlyOverridesPortableToolsListWithNote(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	buf := &strings.Builder{}
-	prevWarner := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prevWarner) })
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{
@@ -369,7 +352,7 @@ func TestEmit_Agent_ReadonlyOverridesPortableToolsListWithNote(t *testing.T) {
 			Body: "body",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/droids/scout.md"))
@@ -379,7 +362,7 @@ func TestEmit_Agent_ReadonlyOverridesPortableToolsListWithNote(t *testing.T) {
 	if strings.Contains(got, "Execute") {
 		t.Errorf("expected readonly: true to drop Execute from the list, got:\n%s", got)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	out := buf.String()
 	if !strings.Contains(out, "`tools` on 1 agent has no effect on factory") {
 		t.Errorf("expected a note naming the overridden agent, got: %s", out)
@@ -394,8 +377,7 @@ func TestEmit_Agent_ReadonlyOverridesPortableToolsListWithNote(t *testing.T) {
 // wins outright over the generic tools list.
 func TestEmit_Agent_ReadonlyXFactoryToolsOverrideWinsOutright(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes := emit.NewNotes(io.Discard)
 
 	entries := []spec.Entry{
 		{
@@ -407,7 +389,7 @@ func TestEmit_Agent_ReadonlyXFactoryToolsOverrideWinsOutright(t *testing.T) {
 			Body: "body",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/droids/scout.md"))
@@ -417,7 +399,7 @@ func TestEmit_Agent_ReadonlyXFactoryToolsOverrideWinsOutright(t *testing.T) {
 	if strings.Contains(got, "read-only") {
 		t.Errorf("expected no read-only category once x-factory.tools overrides it, got:\n%s", got)
 	}
-	if n := emit.PendingCoverageNotesCount(); n != 0 {
+	if n := notes.PendingCoverageNotesCount(); n != 0 {
 		t.Errorf("expected no coverage note once x-factory.tools rescues readonly, got %d", n)
 	}
 }

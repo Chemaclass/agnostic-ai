@@ -1,6 +1,7 @@
 package antigravity
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -56,7 +57,7 @@ func TestMemoryInclude_GoldenSnapshot(t *testing.T) {
 		}
 	}
 	dir := testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{include}), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{include}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	testutil.AssertGoldenTree(t, dir, filepath.Join(cwd, "testdata", "memory-include"))

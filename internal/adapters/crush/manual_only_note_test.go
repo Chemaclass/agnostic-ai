@@ -14,15 +14,15 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
-func emitManualOnlySkill(t *testing.T, sess *emit.Session, extra map[string]any) (skill, notes string) {
+func emitManualOnlySkill(t *testing.T, extra map[string]any, writers map[string][]string) (skill, warnings string) {
 	t.Helper()
 	dir := testutil.TempCwd(t)
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes, buf := adaptertest.NewNotes()
+
+	sess := emit.NewSession(notes)
+	if len(writers) > 0 {
+		sess.SetSkillsDirWriters(writers)
+	}
 
 	entries := []spec.Entry{{
 		Kind: spec.KindSkill, Name: "release", Path: "skills/release/SKILL.md", Body: "body",
@@ -32,13 +32,13 @@ func emitManualOnlySkill(t *testing.T, sess *emit.Session, extra map[string]any)
 	if err := New().Emit(sess, spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	return adaptertest.ReadFile(t, filepath.Join(dir, ".agents/skills/release/SKILL.md")), buf.String()
 }
 
 // Crush lists a skill for the user only with both fields set.
 func TestEmit_ManualOnlySkillGetsBothCrushFields(t *testing.T) {
-	skill, notes := emitManualOnlySkill(t, emit.NewSession(), nil)
+	skill, notes := emitManualOnlySkill(t, nil, nil)
 
 	for _, want := range []string{"disable-model-invocation: true", "user-invocable: true"} {
 		if !strings.Contains(skill, want) {
@@ -53,9 +53,7 @@ func TestEmit_ManualOnlySkillGetsBothCrushFields(t *testing.T) {
 // Another target writing .agents/skills needs the same bytes, so the
 // fields drop with a note.
 func TestEmit_ManualOnlyDropsInASharedSkillsFolder(t *testing.T) {
-	sess := emit.NewSession()
-	sess.SetSkillsDirWriters(map[string][]string{".agents/skills": {"codex", target}})
-	skill, notes := emitManualOnlySkill(t, sess, nil)
+	skill, notes := emitManualOnlySkill(t, nil, map[string][]string{".agents/skills": {"codex", target}})
 
 	if strings.Contains(skill, "disable-model-invocation") || strings.Contains(skill, "user-invocable") {
 		t.Errorf("shared SKILL.md must match the other writers:\n%s", skill)
@@ -69,7 +67,7 @@ func TestEmit_ManualOnlyDropsInASharedSkillsFolder(t *testing.T) {
 // choice is kept instead of dropped.
 func TestEmit_ManualOnlySkillKeepsTheSpecsUserInvocable(t *testing.T) {
 	for _, value := range []bool{true, false} {
-		skill, _ := emitManualOnlySkill(t, emit.NewSession(), map[string]any{"user-invocable": value})
+		skill, _ := emitManualOnlySkill(t, map[string]any{"user-invocable": value}, nil)
 		for _, want := range []string{"disable-model-invocation: true", fmt.Sprintf("user-invocable: %t", value)} {
 			if !strings.Contains(skill, want) {
 				t.Errorf("user-invocable: %t: SKILL.md missing %q:\n%s", value, want, skill)

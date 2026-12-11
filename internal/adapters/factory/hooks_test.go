@@ -2,6 +2,7 @@ package factory
 
 import (
 	"encoding/json"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -28,7 +29,7 @@ func TestEmit_Hooks_NoWrapperKey(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "check", Meta: map[string]any{"event": "PreToolUse", "matcher": "Execute", "command": "./scripts/audit-git-command.sh"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".factory/hooks.json"))
@@ -61,7 +62,7 @@ func TestEmit_Hooks_MatcherGroupShape(t *testing.T) {
 			"command": "./scripts/audit-git-command.sh", "timeout": 30,
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/hooks.json"))
@@ -84,7 +85,7 @@ func TestEmit_Hooks_OmitsTimeoutWhenAbsent(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "check", Meta: map[string]any{"event": "PreToolUse", "command": "./check.sh"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/hooks.json"))
@@ -97,19 +98,19 @@ func TestEmit_Hooks_ExactAliasesKeepTheirMatcherWithoutCoverageNotes(t *testing.
 	for _, matcher := range []string{"Bash", "Write", "WebFetch"} {
 		t.Run(matcher, func(t *testing.T) {
 			dir := testutil.TempCwd(t)
-			notes := adaptertest.SwapNoteWarner(t)
+			notes, buf := adaptertest.NewNotes()
 			entries := []spec.Entry{
 				{Kind: spec.KindHook, Name: "check", Meta: map[string]any{"event": "PreToolUse", "matcher": matcher, "command": "echo ran"}},
 			}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
 			got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/hooks.json"))
 			if !strings.Contains(got, `"matcher": "`+matcher+`"`) {
 				t.Errorf("matcher %q was changed: %s", matcher, got)
 			}
-			emit.FlushCoverageNotes()
-			if got := notes.String(); got != "" {
+			notes.FlushCoverageNotes()
+			if got := buf.String(); got != "" {
 				t.Errorf("supported exact alias raised a coverage note: %s", got)
 			}
 		})
@@ -121,16 +122,15 @@ func TestEmit_Hooks_ExactAliasesKeepTheirMatcherWithoutCoverageNotes(t *testing.
 // Claude's Bash) raises no coverage note.
 func TestEmit_Hooks_MatchingFactoryVocabularyNoNote(t *testing.T) {
 	testutil.TempCwd(t)
-	emit.ResetCapabilityWarnings()
-	t.Cleanup(emit.ResetCapabilityWarnings)
+	notes := emit.NewNotes(io.Discard)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "fmt", Meta: map[string]any{"event": "PreToolUse", "matcher": "Execute", "command": "echo ran"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	if got := emit.PendingCapabilityWarningsCount(); got != 0 {
+	if got := notes.PendingCapabilityWarningsCount(); got != 0 {
 		t.Errorf("expected no coverage note for a Factory-native matcher, got %d pending warnings", got)
 	}
 }
@@ -144,7 +144,7 @@ func TestEmit_Hooks_FileOverride(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "check", Meta: map[string]any{"event": "PreToolUse", "command": "./check.sh"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "vendor/factory/hooks.json")); err != nil {
@@ -158,7 +158,7 @@ func TestEmit_Hooks_NoHooksWritesNothing(t *testing.T) {
 	dir := testutil.TempCwd(t)
 
 	entries := []spec.Entry{{Kind: spec.KindRule, Name: "r1", Body: "rule body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".factory/hooks.json")); !os.IsNotExist(err) {
@@ -181,7 +181,7 @@ func TestEmit_Hooks_KeepsHandWrittenEntries(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "on-pre", Meta: map[string]any{"event": "PreToolUse", "command": "echo pre"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, path)
@@ -201,7 +201,7 @@ func TestEmit_Hooks_MultipleEventsPreserveVendorOrder(t *testing.T) {
 		{Kind: spec.KindHook, Name: "on-pre", Meta: map[string]any{"event": "PreToolUse", "command": "echo pre"}},
 		{Kind: spec.KindHook, Name: "on-session-start", Meta: map[string]any{"event": "SessionStart", "command": "echo start"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/hooks.json"))
@@ -224,7 +224,7 @@ func TestEmit_Hooks_NoEventDropsEntry(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "no-event", Meta: map[string]any{"command": "echo hi"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".factory/hooks.json")); !os.IsNotExist(err) {
@@ -244,7 +244,7 @@ func TestEmit_Hooks_CommandRegexSplitsGroups(t *testing.T) {
 			"event": "PreToolUse", "matcher": "Execute", "command": "./unfiltered.sh",
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/hooks.json"))
@@ -269,7 +269,7 @@ func TestEmit_Hooks_WritesOnFailureAndPreserveRiskLevel(t *testing.T) {
 			"x-factory": map[string]any{"onFailure": "continue"},
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	var doc map[string][]struct {
@@ -300,14 +300,14 @@ func TestEmit_Hooks_NotesWhereFactoryIgnoresTheFailureSettings(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			testutil.TempCwd(t)
-			buf := adaptertest.SwapNoteWarner(t)
+			notes, buf := adaptertest.NewNotes()
 			meta := map[string]any{"command": "./guard.sh"}
 			maps.Copy(meta, tc.meta)
 			entry := spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: meta}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(notes), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
-			emit.FlushCoverageNotes()
+			notes.FlushCoverageNotes()
 			note := buf.String()
 			if tc.wantNote == "" && strings.Contains(note, "failClosed") || tc.wantNote == "" && strings.Contains(note, "preserveRiskLevel") {
 				t.Errorf("no note expected: %s", note)

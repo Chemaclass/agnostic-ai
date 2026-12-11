@@ -1,6 +1,7 @@
 package factory
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,7 +23,7 @@ func TestEmit_ReviewPreservesHandWrittenSkill(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindReview, Name: "review", Body: "New guidance."}})
-	err := New().Emit(emit.NewSession(), b, &config.Config{}, false)
+	err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false)
 	if err == nil || !strings.Contains(err.Error(), "refusing to overwrite hand-written file") {
 		t.Errorf("emit error = %v, want refusal to overwrite", err)
 	}
@@ -42,7 +43,7 @@ func TestEmit_ReviewRefusesOrdinarySkillCollision(t *testing.T) {
 		{Kind: spec.KindSkill, Name: ReviewSkillName, Body: "Ordinary skill."},
 	})
 	cfg := &config.Config{Outputs: map[string]config.Output{"factory": {SkillsDir: ".factory/skills"}}}
-	err := New().Emit(emit.NewSession(), b, cfg, false)
+	err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, cfg, false)
 	if err == nil || !strings.Contains(err.Error(), "share an output path") {
 		t.Errorf("emit error = %v, want collision refusal", err)
 	}

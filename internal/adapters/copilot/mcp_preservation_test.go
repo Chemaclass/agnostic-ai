@@ -2,6 +2,7 @@ package copilot
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -33,7 +34,7 @@ func TestEmit_VSCodeMCPPreservesSiblingSettings(t *testing.T) {
 		"command": "new-server", "env": map[string]any{"API_KEY": "${input:api-key}"}, "sandboxEnabled": true,
 	}}})
 	cfg := &config.Config{Outputs: map[string]config.Output{"copilot": {MCPFile: path}}}
-	if err := New().Emit(emit.NewSession(), b, cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	var got struct {
@@ -62,7 +63,7 @@ func TestEmit_VSCodeMCPRefusesInvalidJSON(t *testing.T) {
 	}
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindMCP, Name: "test", Meta: map[string]any{"command": "server"}}})
 	cfg := &config.Config{Outputs: map[string]config.Output{"copilot": {MCPFile: path}}}
-	if err := New().Emit(emit.NewSession(), b, cfg, false); err == nil || !strings.Contains(err.Error(), path) {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, cfg, false); err == nil || !strings.Contains(err.Error(), path) {
 		t.Errorf("malformed file needs path error: %v", err)
 	}
 	if got := adaptertest.ReadFile(t, path); got != existing {
@@ -72,21 +73,21 @@ func TestEmit_VSCodeMCPRefusesInvalidJSON(t *testing.T) {
 
 func TestEmit_RemoteMCPPreservesWatchAndReportsUnsupportedDebug(t *testing.T) {
 	testutil.TempCwd(t)
-	notes := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindMCP, Name: "remote", Meta: map[string]any{
 		"type": "http", "url": "https://example.test/mcp",
 		"dev": map[string]any{"watch": "src/**/*.ts", "debug": map[string]any{"type": "node"}},
 	}}})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), b, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, ".vscode/mcp.json")
 	if !strings.Contains(got, `"watch": "src/**/*.ts"`) || strings.Contains(got, `"debug"`) {
 		t.Errorf("remote dev settings = %s", got)
 	}
-	emit.FlushCoverageNotes()
-	if !strings.Contains(notes.String(), "`dev.debug` on 1 mcp has no effect on copilot") {
-		t.Errorf("missing debug coverage note: %s", notes.String())
+	notes.FlushCoverageNotes()
+	if !strings.Contains(buf.String(), "`dev.debug` on 1 mcp has no effect on copilot") {
+		t.Errorf("missing debug coverage note: %s", buf.String())
 	}
 	if got := adaptertest.ReadFile(t, ".github/mcp.json"); strings.Contains(got, `"dev"`) {
 		t.Errorf("VS Code settings leaked to CLI: %s", got)

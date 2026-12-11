@@ -2,6 +2,7 @@ package cursor
 
 import (
 	"encoding/json"
+	"io"
 	"os/exec"
 	"testing"
 
@@ -12,10 +13,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
-func emitTargetHooks(t *testing.T, cfg *config.Config, entries ...spec.Entry) {
+func emitTargetHooks(t *testing.T, notes *emit.Notes, cfg *config.Config, entries ...spec.Entry) {
 	t.Helper()
 	testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -23,7 +24,7 @@ func emitTargetHooks(t *testing.T, cfg *config.Config, entries ...spec.Entry) {
 // Cursor runs hooks through PowerShell on Windows, where a POSIX prefix
 // would fail. A sessionStart hook's `env` reaches every later hook.
 func TestEmit_HooksSetTheTargetThroughSessionStartEnv(t *testing.T) {
-	emitTargetHooks(t, &config.Config{}, spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"event": "beforeShellExecution", "command": "guard.sh"}})
+	emitTargetHooks(t, emit.NewNotes(io.Discard), &config.Config{}, spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"event": "beforeShellExecution", "command": "guard.sh"}})
 	got := adaptertest.ReadFile(t, ".cursor/hooks.json")
 	adaptertest.AssertContainsAll(t, got,
 		`"command": "guard.sh"`,

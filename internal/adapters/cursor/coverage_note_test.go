@@ -2,6 +2,7 @@ package cursor
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,7 +20,7 @@ import (
 // note (the pre-native behavior from #430).
 func TestEmit_SkillBundledAssetsPropagate(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	skillDir := filepath.Join(dir, "skills", "alpha")
 	if err := os.MkdirAll(filepath.Join(skillDir, "scripts"), 0o755); err != nil {
@@ -35,7 +36,7 @@ func TestEmit_SkillBundledAssetsPropagate(t *testing.T) {
 	b := spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindSkill, Name: "alpha", Path: filepath.Join(skillDir, "SKILL.md"), Body: "body"},
 	})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), b, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 
@@ -47,10 +48,10 @@ func TestEmit_SkillBundledAssetsPropagate(t *testing.T) {
 		t.Errorf("asset not byte-identical: %q", got)
 	}
 
-	if n := emit.PendingCoverageNotesCount(); n != 0 {
+	if n := notes.PendingCoverageNotesCount(); n != 0 {
 		t.Errorf("native skill emission must buffer no coverage note, count=%d", n)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if buf.Len() != 0 {
 		t.Errorf("expected no output, got: %s", buf.String())
 	}
@@ -65,12 +66,12 @@ func TestEmit_SkillBundledAssetsPropagate(t *testing.T) {
 // must be loud rather than silent.
 func TestEmit_MCP_DisabledHasNoFileBasedEffect(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx", "disabled": true}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".cursor", "mcp.json"))
@@ -86,7 +87,7 @@ func TestEmit_MCP_DisabledHasNoFileBasedEffect(t *testing.T) {
 		t.Errorf("cursor has no file-based disable key; must not emit one: %s", raw)
 	}
 
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if !strings.Contains(buf.String(), "`disabled` on 1 mcp has no effect on cursor") {
 		t.Errorf("expected a field no-op note, got: %s", buf.String())
 	}
@@ -102,17 +103,16 @@ func TestEmit_MCP_DisabledHasNoFileBasedEffect(t *testing.T) {
 // restriction applied.
 func TestEmit_Agent_ToolsNotesFieldNoOp(t *testing.T) {
 	testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes := emit.NewNotes(io.Discard)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindAgent, Name: "a1", Meta: map[string]any{"tools": []any{"Read", "Bash"}}, Body: "body"},
 		{Kind: spec.KindAgent, Name: "a2", Body: "body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	if n := emit.PendingCoverageNotesCount(); n != 1 {
+	if n := notes.PendingCoverageNotesCount(); n != 1 {
 		t.Errorf("expected one coverage note (only a1 declares tools), got %d", n)
 	}
 }
@@ -120,14 +120,13 @@ func TestEmit_Agent_ToolsNotesFieldNoOp(t *testing.T) {
 // No agent setting tools means no note.
 func TestEmit_Agent_NoToolsNoNote(t *testing.T) {
 	testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes := emit.NewNotes(io.Discard)
 
 	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "a1", Body: "body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	if n := emit.PendingCoverageNotesCount(); n != 0 {
+	if n := notes.PendingCoverageNotesCount(); n != 0 {
 		t.Errorf("expected no coverage note when no agent sets tools, got %d", n)
 	}
 }
@@ -142,16 +141,16 @@ func TestEmit_Agent_NoToolsNoNote(t *testing.T) {
 func TestEmit_Review_OverCharCapNotesSurfaceGap(t *testing.T) {
 	cwd := t.TempDir()
 	testutil.Chdir(t, cwd)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindReview, Name: "a", Path: "reviews/a.md", Body: strings.Repeat("a", 20000)},
 		{Kind: spec.KindReview, Name: "b", Path: "reviews/b.md", Body: strings.Repeat("b", 20000)},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 
 	note := buf.String()
 	for _, want := range []string{"cursor", "30,000 characters", "truncates", "BUGBOT.md"} {
@@ -171,15 +170,15 @@ func TestEmit_Review_OverCharCapNotesSurfaceGap(t *testing.T) {
 // A single small review comes nowhere near the cap and stays quiet.
 func TestEmit_Review_UnderCharCapIsSilent(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindReview, Name: "a", Path: "reviews/a.md", Body: "small review body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if strings.Contains(buf.String(), "30,000 characters") {
 		t.Errorf("a review under the cap must not report: %s", buf.String())
 	}
@@ -192,7 +191,7 @@ func TestEmit_Review_UnderCharCapIsSilent(t *testing.T) {
 // budget together for a change in the deepest scope.
 func TestEmit_Review_NestedChainOverBudgetNotes(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	body := strings.Repeat("x", 26000)
 	entries := []spec.Entry{
@@ -201,10 +200,10 @@ func TestEmit_Review_NestedChainOverBudgetNotes(t *testing.T) {
 		{Kind: spec.KindReview, Name: "b", Path: "reviews/a/b/b.md", Scope: "a/b", Body: body},
 		{Kind: spec.KindReview, Name: "c", Path: "reviews/a/b/c/c.md", Scope: "a/b/c", Body: body},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 
 	note := buf.String()
 	if strings.Contains(note, "30,000 characters") {
@@ -218,7 +217,7 @@ func TestEmit_Review_NestedChainOverBudgetNotes(t *testing.T) {
 // Sibling scopes never share a review chain, so their sizes do not add.
 func TestEmit_Review_SiblingScopesStayUnderBudget(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	body := strings.Repeat("x", 26000)
 	entries := []spec.Entry{
@@ -227,10 +226,10 @@ func TestEmit_Review_SiblingScopesStayUnderBudget(t *testing.T) {
 		{Kind: spec.KindReview, Name: "b", Path: "reviews/b/b.md", Scope: "b", Body: body},
 		{Kind: spec.KindReview, Name: "c", Path: "reviews/c/c.md", Scope: "c", Body: body},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if strings.Contains(buf.String(), "100,000 characters") {
 		t.Errorf("sibling scopes must not sum into one chain: %s", buf.String())
 	}

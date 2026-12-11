@@ -1,6 +1,7 @@
 package antigravity
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,10 +22,10 @@ import (
 // silently discarded, frontmatter and all (#1113).
 func TestEmit_Rule_Bare_TriggersAlwaysOn(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{{Kind: spec.KindRule, Name: "house", Body: "body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -35,7 +36,7 @@ func TestEmit_Rule_Bare_TriggersAlwaysOn(t *testing.T) {
 	if !strings.HasPrefix(string(raw), "---\ntrigger: always_on\n---\n\n") {
 		t.Errorf("expected trigger: always_on frontmatter as the first bytes, got:\n%s", raw)
 	}
-	if emit.PendingCoverageNotesCount() != 0 {
+	if notes.PendingCoverageNotesCount() != 0 {
 		t.Errorf("a plain always-on rule must not buffer a coverage note, got: %s", buf.String())
 	}
 }
@@ -51,7 +52,7 @@ func TestEmit_Rule_Bare_TriggersAlwaysOn(t *testing.T) {
 // matching file, not on every turn (#1113).
 func TestEmit_Rule_GlobsWithAlwaysApplyTrue_StaysAlwaysOn(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "seeded", Body: "body", Meta: map[string]any{
@@ -59,7 +60,7 @@ func TestEmit_Rule_GlobsWithAlwaysApplyTrue_StaysAlwaysOn(t *testing.T) {
 			"alwaysApply": true,
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -74,7 +75,7 @@ func TestEmit_Rule_GlobsWithAlwaysApplyTrue_StaysAlwaysOn(t *testing.T) {
 	if strings.Contains(got, "globs:") {
 		t.Errorf("an always_on rule must not carry a globs key, got:\n%s", got)
 	}
-	if emit.PendingCoverageNotesCount() != 0 {
+	if notes.PendingCoverageNotesCount() != 0 {
 		t.Errorf("must not buffer a coverage note, got: %s", buf.String())
 	}
 }
@@ -83,14 +84,13 @@ func TestEmit_Rule_GlobsWithAlwaysApplyTrue_StaysAlwaysOn(t *testing.T) {
 // it, so `globs` alone is a glob trigger (#1597).
 func TestEmit_Rule_GlobsAlone_IsAGlobTrigger(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "py-style", Body: "body", Meta: map[string]any{
 			"globs": "**/*.py",
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -110,7 +110,7 @@ func TestEmit_Rule_GlobsAlone_IsAGlobTrigger(t *testing.T) {
 // `*` as an alias anchor"). No coverage note fires (#1113).
 func TestEmit_Rule_AlwaysApplyFalseWithGlobs_TriggersGlob(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "py-style", Body: "body", Meta: map[string]any{
@@ -118,7 +118,7 @@ func TestEmit_Rule_AlwaysApplyFalseWithGlobs_TriggersGlob(t *testing.T) {
 			"alwaysApply": false,
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -133,7 +133,7 @@ func TestEmit_Rule_AlwaysApplyFalseWithGlobs_TriggersGlob(t *testing.T) {
 	if !strings.Contains(got, `globs: '**/*.py'`) {
 		t.Errorf("expected the globs pattern quoted (YAML needs it: a leading `*` reads as an alias anchor otherwise), got:\n%s", got)
 	}
-	if emit.PendingCoverageNotesCount() != 0 {
+	if notes.PendingCoverageNotesCount() != 0 {
 		t.Errorf("a rule with globs must not buffer a coverage note, got: %s", buf.String())
 	}
 }
@@ -143,7 +143,6 @@ func TestEmit_Rule_AlwaysApplyFalseWithGlobs_TriggersGlob(t *testing.T) {
 // `"*.py, *_test.py"`)".
 func TestEmit_Rule_GlobsList_CommaJoins(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "ts-style", Body: "body", Meta: map[string]any{
@@ -151,7 +150,7 @@ func TestEmit_Rule_GlobsList_CommaJoins(t *testing.T) {
 			"alwaysApply": false,
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -170,7 +169,7 @@ func TestEmit_Rule_GlobsList_CommaJoins(t *testing.T) {
 // says injects "only the rule's path and description upfront".
 func TestEmit_Rule_AlwaysApplyFalseWithDescription_TriggersModelDecision(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "migrations", Body: "body", Meta: map[string]any{
@@ -178,7 +177,7 @@ func TestEmit_Rule_AlwaysApplyFalseWithDescription_TriggersModelDecision(t *test
 			"description": "Apply when writing database migrations.",
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -193,7 +192,7 @@ func TestEmit_Rule_AlwaysApplyFalseWithDescription_TriggersModelDecision(t *test
 	if !strings.Contains(got, "description: Apply when writing database migrations.\n") {
 		t.Errorf("expected the description carried through, got:\n%s", got)
 	}
-	if emit.PendingCoverageNotesCount() != 0 {
+	if notes.PendingCoverageNotesCount() != 0 {
 		t.Errorf("a model_decision rule with a description must not buffer a coverage note, got: %s", buf.String())
 	}
 }
@@ -206,14 +205,14 @@ func TestEmit_Rule_AlwaysApplyFalseWithDescription_TriggersModelDecision(t *test
 // coverage note (#1113).
 func TestEmit_Rule_AlwaysApplyFalseNoDescriptionNoGlobs_TriggersManual(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "no-desc", Body: "body", Meta: map[string]any{
 			"alwaysApply": false,
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -224,7 +223,7 @@ func TestEmit_Rule_AlwaysApplyFalseNoDescriptionNoGlobs_TriggersManual(t *testin
 	if !strings.Contains(string(raw), "trigger: manual\n") {
 		t.Errorf("expected trigger: manual, got:\n%s", raw)
 	}
-	if emit.PendingCoverageNotesCount() != 0 {
+	if notes.PendingCoverageNotesCount() != 0 {
 		t.Errorf("must not buffer a coverage note, got: %s", buf.String())
 	}
 }
@@ -240,7 +239,7 @@ func TestEmit_Rule_AlwaysApplyFalseNoDescriptionNoGlobs_TriggersManual(t *testin
 // into an automatically-loaded one.
 func TestEmit_Rule_XAntigravityTriggerManual_OverridesModelDecisionDerivation(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "checklist", Body: "body", Meta: map[string]any{
@@ -249,7 +248,7 @@ func TestEmit_Rule_XAntigravityTriggerManual_OverridesModelDecisionDerivation(t 
 			"x-antigravity": map[string]any{"trigger": "manual"},
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -267,7 +266,7 @@ func TestEmit_Rule_XAntigravityTriggerManual_OverridesModelDecisionDerivation(t 
 	if !strings.Contains(got, "description: Release checklist, read on demand.\n") {
 		t.Errorf("expected the description to still carry through, got:\n%s", got)
 	}
-	if emit.PendingCoverageNotesCount() != 0 {
+	if notes.PendingCoverageNotesCount() != 0 {
 		t.Errorf("a valid override must not buffer a coverage note, got: %s", buf.String())
 	}
 }
@@ -279,7 +278,6 @@ func TestEmit_Rule_XAntigravityTriggerManual_OverridesModelDecisionDerivation(t 
 // else in this adapter family.
 func TestEmit_Rule_XAntigravityTrigger_OverridesGenericAlwaysApply(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "scoped", Body: "body", Meta: map[string]any{
@@ -288,7 +286,7 @@ func TestEmit_Rule_XAntigravityTrigger_OverridesGenericAlwaysApply(t *testing.T)
 			"x-antigravity": map[string]any{"trigger": "glob"},
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -312,14 +310,14 @@ func TestEmit_Rule_XAntigravityTrigger_OverridesGenericAlwaysApply(t *testing.T)
 // alone would produce (#1117 review).
 func TestEmit_Rule_XAntigravityTriggerUnknown_FallsToManualWithNote(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "typo", Body: "body", Meta: map[string]any{
 			"x-antigravity": map[string]any{"trigger": "alwaysOn"},
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -335,7 +333,7 @@ func TestEmit_Rule_XAntigravityTriggerUnknown_FallsToManualWithNote(t *testing.T
 		t.Errorf("an unrecognized override must never fall to always_on, got:\n%s", got)
 	}
 
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if !strings.Contains(buf.String(), "`trigger` on 1 rule has no effect on antigravity") {
 		t.Errorf("expected a coverage note for the unrecognized override, got: %s", buf.String())
 	}
@@ -347,14 +345,14 @@ func TestEmit_Rule_XAntigravityTriggerUnknown_FallsToManualWithNote(t *testing.T
 // unrecognized value gets.
 func TestEmit_Rule_XAntigravityTriggerGlob_WithoutGlobs_FallsToManualWithNote(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "no-globs", Body: "body", Meta: map[string]any{
 			"x-antigravity": map[string]any{"trigger": "glob"},
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -365,7 +363,7 @@ func TestEmit_Rule_XAntigravityTriggerGlob_WithoutGlobs_FallsToManualWithNote(t 
 	if !strings.Contains(string(raw), "trigger: manual\n") {
 		t.Errorf("expected the unmet-requirement override to fall to manual, got:\n%s", raw)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if !strings.Contains(buf.String(), "`trigger` on 1 rule has no effect on antigravity") {
 		t.Errorf("expected a coverage note, got: %s", buf.String())
 	}
@@ -375,16 +373,16 @@ func TestEmit_Rule_XAntigravityTriggerGlob_WithoutGlobs_FallsToManualWithNote(t 
 // nothing and buffers no note.
 func TestEmit_Rule_AlwaysOnNotesNothing(t *testing.T) {
 	testutil.TempCwd(t)
-	adaptertest.SwapNoteWarner(t)
+	notes := emit.NewNotes(io.Discard)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "house", Body: "body"},
 		{Kind: spec.KindRule, Name: "always", Body: "body", Meta: map[string]any{"alwaysApply": true}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	if n := emit.PendingCoverageNotesCount(); n != 0 {
+	if n := notes.PendingCoverageNotesCount(); n != 0 {
 		t.Errorf("expected no coverage note for always-on rules, got %d", n)
 	}
 }
@@ -394,7 +392,7 @@ func TestEmit_Rule_AlwaysOnNotesNothing(t *testing.T) {
 // `glob`, proving the override actually lands before ruleTrigger runs.
 func TestEmit_Rule_TargetOverrideClearsGlobs(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	adaptertest.SwapNoteWarner(t)
+	notes := emit.NewNotes(io.Discard)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "py-style", Body: "body", Meta: map[string]any{
@@ -404,10 +402,10 @@ func TestEmit_Rule_TargetOverrideClearsGlobs(t *testing.T) {
 			"someOtherThing": 1,
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	if n := emit.PendingCoverageNotesCount(); n != 0 {
+	if n := notes.PendingCoverageNotesCount(); n != 0 {
 		t.Errorf("expected no coverage note when the target override clears globs, got %d", n)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".agents", "rules", "py-style.md"))
@@ -426,15 +424,15 @@ func TestEmit_Rule_TargetOverrideClearsGlobs(t *testing.T) {
 // to bytes, #1114).
 func TestEmit_Rule_OverByteCapNotesSurfaceGap(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "huge", Body: strings.Repeat("x", 24001)},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 
 	note := buf.String()
 	for _, want := range []string{"antigravity", "24,000 bytes", "truncates", "rules loader"} {
@@ -453,7 +451,7 @@ func TestEmit_Rule_OverByteCapNotesSurfaceGap(t *testing.T) {
 // pushes over the line still reports.
 func TestEmit_Rule_CapCountsTheProvenanceHeader(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	body := strings.Repeat("x", 23980)
 	entry := spec.Entry{Kind: spec.KindRule, Name: "edge", Body: body}
@@ -461,10 +459,10 @@ func TestEmit_Rule_CapCountsTheProvenanceHeader(t *testing.T) {
 		t.Fatalf("fixture no longer straddles the cap (emitted file is %d bytes); adjust the body length", byteLen)
 	}
 	entries := []spec.Entry{entry}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if !strings.Contains(buf.String(), "24,000 bytes") {
 		t.Errorf("a body under the cap whose emitted file is over must report: %s", buf.String())
 	}
@@ -473,15 +471,15 @@ func TestEmit_Rule_CapCountsTheProvenanceHeader(t *testing.T) {
 // A rule comfortably under the cap stays quiet.
 func TestEmit_Rule_UnderByteCapIsSilent(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "small", Body: strings.Repeat("x", 100)},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if strings.Contains(buf.String(), "24,000 bytes") {
 		t.Errorf("a rule under the cap must not report: %s", buf.String())
 	}

@@ -1,9 +1,11 @@
 package factory
 
 import (
+	"io"
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -45,17 +47,12 @@ func TestDroidMarkdown_KeepsEmptyMCPServersList(t *testing.T) {
 		t.Errorf("empty mcpServers must be written, got:\n%s", body)
 	}
 
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes, buf := adaptertest.NewNotes()
 	agent := spec.Entry{Kind: spec.KindAgent, Name: "offline", Meta: map[string]any{"mcpServers": []any{}}}
-	if err := emit.ReportUnsupported(caps, spec.Bundle{Agents: []spec.Entry{agent}}, ""); err != nil {
+	if err := emit.ReportUnsupported(caps, spec.Bundle{Agents: []spec.Entry{agent}}, "", emit.NewSession(notes)); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if strings.Contains(buf.String(), "mcpServers") {
 		t.Errorf("a written list must not raise a drop note, got: %s", buf.String())
 	}
@@ -109,10 +106,11 @@ func TestDroidReasoningEffort_AbsentIsQuiet(t *testing.T) {
 // the seam: the collapser is generic, and nothing in this adapter knows
 // the map form exists (#968).
 func TestDroidReasoningEffort_ReadsThroughThePerTargetMap(t *testing.T) {
+	notes := emit.NewNotes(io.Discard)
 	meta := map[string]any{
 		"effort": map[string]any{"factory": "max", "default": "high"},
 	}
-	got, ok := droidReasoningEffort(emit.ResolveMeta(meta, target))
+	got, ok := droidReasoningEffort(notes.ResolveMeta(meta, target))
 	if got != "max" || ok {
 		t.Errorf("got (%q, %v), want (\"max\", false)", got, ok)
 	}
@@ -121,7 +119,7 @@ func TestDroidReasoningEffort_ReadsThroughThePerTargetMap(t *testing.T) {
 	fallback := map[string]any{
 		"effort": map[string]any{"claude": "xhigh", "default": "high"},
 	}
-	if got, ok := droidReasoningEffort(emit.ResolveMeta(fallback, target)); got != "high" || !ok {
+	if got, ok := droidReasoningEffort(notes.ResolveMeta(fallback, target)); got != "high" || !ok {
 		t.Errorf("got (%q, %v), want (\"high\", true)", got, ok)
 	}
 }

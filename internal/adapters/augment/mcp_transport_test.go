@@ -1,6 +1,7 @@
 package augment
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,13 +22,13 @@ import (
 // cannot connect (#855).
 func TestEmit_MCP_DropsWebSocketTransport(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "socket", Meta: map[string]any{"type": "ws", "url": "wss://example.test/mcp"}},
 		{Kind: spec.KindMCP, Name: "remote", Meta: map[string]any{"type": "http", "url": "https://example.test/mcp"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/settings.json"))
@@ -38,7 +39,7 @@ func TestEmit_MCP_DropsWebSocketTransport(t *testing.T) {
 		t.Errorf("documented transports must still emit:\n%s", got)
 	}
 
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if !strings.Contains(buf.String(), "WebSocket transport is not supported") {
 		t.Errorf("expected a coverage note naming the dropped transport, got: %s", buf.String())
 	}
@@ -48,12 +49,11 @@ func TestEmit_MCP_DropsWebSocketTransport(t *testing.T) {
 // holding an empty `mcpServers` map.
 func TestEmit_MCP_WebSocketOnlyWritesNoSettingsFile(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "socket", Meta: map[string]any{"type": "ws", "url": "wss://example.test/mcp"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".augment/settings.json")); !os.IsNotExist(err) {

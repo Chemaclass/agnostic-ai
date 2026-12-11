@@ -1,6 +1,7 @@
 package copilot
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -49,7 +50,7 @@ func TestSkillsByDir_WritesASkillWhereItLives(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
 	writeTestFile(t, filepath.Join(".agents", "skills", "launch", "SKILL.md"))
 	skills := []spec.Entry{{Name: "launch"}, {Name: "fresh"}}
-	sess := emit.NewSession()
+	sess := emit.NewSession(emit.NewNotes(io.Discard))
 	got := skillsByDir(sess, skills, defaultSkillsDir, true)
 	if len(got[".agents/skills"]) != 1 || got[".agents/skills"][0].Name != "launch" {
 		t.Errorf("launch should stay in .agents/skills: %v", got)

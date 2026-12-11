@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -91,7 +93,7 @@ func TestAdapter_Emit_RoundTrips(t *testing.T) {
 		OnUnsupported: "warn",
 	}
 
-	sess := emit.NewSession()
+	sess := emit.NewSession(emit.NewNotes(io.Discard))
 	sess.StartCapture()
 	if err := adapter.Emit(sess, bundle, cfg, false); err != nil {
 		t.Fatalf("emit: %v", err)
@@ -111,20 +113,17 @@ func TestAdapter_Emit_RoundTrips(t *testing.T) {
 func TestAdapter_Emit_AdapterErrorBubbles(t *testing.T) {
 	t.Parallel()
 	adapter := NewWithCommand("fake", helperCommand("fail"))
-	err := adapter.Emit(emit.NewSession(), spec.Bundle{}, &config.Config{}, false)
+	err := adapter.Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.Bundle{}, &config.Config{}, false)
 	if err == nil || !strings.Contains(err.Error(), "adapter said no") {
 		t.Fatalf("err=%v, want contains 'adapter said no'", err)
 	}
 }
 
 func TestAdapter_Emit_WarningsRoutedToWarner(t *testing.T) {
-	var buf bytes.Buffer
-	old := emit.Warner()
-	emit.SetWarner(&buf)
-	t.Cleanup(func() { emit.SetWarner(old) })
+	notes, buf := adaptertest.NewNotes()
 
 	adapter := NewWithCommand("fake", helperCommand("warn"))
-	sess := emit.NewSession()
+	sess := emit.NewSession(notes)
 	sess.StartCapture()
 	if err := adapter.Emit(sess, spec.Bundle{}, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
@@ -139,7 +138,7 @@ func TestAdapter_Emit_WarningsRoutedToWarner(t *testing.T) {
 func TestAdapter_Emit_RejectsBadJSON(t *testing.T) {
 	t.Parallel()
 	adapter := NewWithCommand("fake", helperCommand("bad-json"))
-	err := adapter.Emit(emit.NewSession(), spec.Bundle{}, &config.Config{}, false)
+	err := adapter.Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.Bundle{}, &config.Config{}, false)
 	if err == nil || !strings.Contains(err.Error(), "decode output") {
 		t.Fatalf("err=%v, want decode error", err)
 	}

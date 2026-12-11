@@ -1,6 +1,7 @@
 package continueai
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,7 +24,7 @@ func TestEmit_WritesRulesAgentsAndSkills(t *testing.T) {
 		{Kind: spec.KindAgent, Name: "ag1", Body: "agent"},
 		{Kind: spec.KindSkill, Name: "sk1", Body: "skill"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []string{".continue/rules/r1.md", ".continue/rules/agent-ag1.md", ".continue/skills/sk1/SKILL.md"} {
@@ -51,7 +52,7 @@ func TestEmit_Skill_WritesNativeFolderWithBundledAssets(t *testing.T) {
 		Meta: map[string]any{"description": "Run deployments."},
 		Body: "Follow [setup](references/setup.md).",
 	}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -74,7 +75,7 @@ func TestEmit_Skill_SkillsDirOverride(t *testing.T) {
 
 	entries := []spec.Entry{{Kind: spec.KindSkill, Name: "deploy", Body: "Deploy."}}
 	cfg := &config.Config{Outputs: map[string]config.Output{"continue": {SkillsDir: "custom/skills"}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "custom/skills/deploy/SKILL.md")); err != nil {
@@ -96,7 +97,7 @@ func TestEmit_MCP_StdioWritesPerServerYAML(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".continue/mcpServers/fs.yaml"))
@@ -124,7 +125,7 @@ func TestEmit_MCP_PackageNameUsesSafeFilename(t *testing.T) {
 		Meta: map[string]any{"command": "npx"},
 	}}
 
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, ".continue/mcpServers/npm%3A%40modelcontextprotocol%2Fserver-sequential.thinking.yaml")
@@ -141,7 +142,7 @@ func TestEmit_MCP_RejectsCaseFoldedFilenameCollision(t *testing.T) {
 		{Kind: spec.KindMCP, Name: "foo/bar", Meta: map[string]any{"command": "second"}},
 	}
 
-	err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false)
+	err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false)
 	if err == nil {
 		t.Fatal("expected case-folded MCP filename collision")
 	}
@@ -169,7 +170,7 @@ func TestEmit_MCP_HTTPWritesStreamableHTTPAndNestedHeaders(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, ".continue/mcpServers/linear.yaml")
@@ -213,7 +214,7 @@ func TestEmit_MCP_VendorTransportSpellingsPassThrough(t *testing.T) {
 					Meta: map[string]any{"type": transport, "url": "https://example.test/mcp"},
 				},
 			}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
 			server := continueServer(t, filepath.Join(dir, ".continue/mcpServers/remote.yaml"))
@@ -229,18 +230,13 @@ func TestEmit_MCP_VendorTransportSpellingsPassThrough(t *testing.T) {
 // matched neither branch of `mcpServerSchema` and threw on load.
 func TestEmit_MCP_WebsocketSkipsFileAndNotesCoverage(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "socket", Meta: map[string]any{"type": "ws", "url": "wss://example.test/ws"}},
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".continue/mcpServers/socket.yaml")); !os.IsNotExist(err) {
@@ -249,7 +245,7 @@ func TestEmit_MCP_WebsocketSkipsFileAndNotesCoverage(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, ".continue/mcpServers/fs.yaml")); err != nil {
 		t.Errorf("stdio server alongside a ws one must still emit: %v", err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if !strings.Contains(buf.String(), "1 mcp") || !strings.Contains(buf.String(), "continue") {
 		t.Errorf("expected a coverage note naming the skipped ws entry, got: %s", buf.String())
 	}
@@ -260,12 +256,7 @@ func TestEmit_MCP_WebsocketSkipsFileAndNotesCoverage(t *testing.T) {
 // the same trade #730 made for a top-level headers map.
 func TestEmit_MCP_RemoteEnvDropsWithFieldNote(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{
@@ -278,14 +269,14 @@ func TestEmit_MCP_RemoteEnvDropsWithFieldNote(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	server := continueServer(t, filepath.Join(dir, ".continue/mcpServers/linear.yaml"))
 	if _, ok := server["env"]; ok {
 		t.Errorf("env written on a remote server, where Continue's schema strips it: %v", server)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if !strings.Contains(buf.String(), "`env`") || !strings.Contains(buf.String(), "continue") {
 		t.Errorf("expected an env field note, got: %s", buf.String())
 	}
@@ -294,12 +285,7 @@ func TestEmit_MCP_RemoteEnvDropsWithFieldNote(t *testing.T) {
 // The same `env` map on a stdio server is valid and must survive.
 func TestEmit_MCP_StdioEnvStillEmits(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{
@@ -308,7 +294,7 @@ func TestEmit_MCP_StdioEnvStillEmits(t *testing.T) {
 			Meta: map[string]any{"command": "npx", "env": map[string]any{"TOKEN": "abc"}},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	server := continueServer(t, filepath.Join(dir, ".continue/mcpServers/fs.yaml"))
@@ -316,7 +302,7 @@ func TestEmit_MCP_StdioEnvStillEmits(t *testing.T) {
 	if !ok || env["TOKEN"] != "abc" {
 		t.Errorf("stdio env = %v, want it carried through", server["env"])
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if strings.Contains(buf.String(), "`env`") {
 		t.Errorf("no env note belongs on a stdio server, got: %s", buf.String())
 	}
@@ -328,19 +314,14 @@ func TestEmit_MCP_StdioEnvStillEmits(t *testing.T) {
 // warp, antigravity and windsurf decline the same entries.
 func TestEmit_MCP_MissingRequiredFieldSkipsFileAndNotesCoverage(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "no-command", Meta: map[string]any{"args": []any{"-y"}}},
 		{Kind: spec.KindMCP, Name: "no-url", Meta: map[string]any{"type": "http"}},
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"no-command", "no-url"} {
@@ -351,7 +332,7 @@ func TestEmit_MCP_MissingRequiredFieldSkipsFileAndNotesCoverage(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, ".continue/mcpServers/fs.yaml")); err != nil {
 		t.Errorf("a complete server alongside incomplete ones must still emit: %v", err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if !strings.Contains(buf.String(), "2 mcps") || !strings.Contains(buf.String(), "continue") {
 		t.Errorf("expected a coverage note counting both incomplete entries, got: %s", buf.String())
 	}
@@ -385,7 +366,7 @@ func TestEmit_MCP_DirOverride(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "x"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "vendor/mcp/fs.yaml")); err != nil {
@@ -409,7 +390,7 @@ func TestEmit_AssistantsDirEmitsAgentsAsAssistants(t *testing.T) {
 			"continue": {AssistantsDir: ".continue/assistants"},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".continue/assistants/ship-it.yaml"))
@@ -431,7 +412,7 @@ func TestEmit_NoAssistantsDirNoEmit(t *testing.T) {
 	dir := testutil.TempCwd(t)
 
 	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "ag1", Body: "x"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".continue/assistants")); !os.IsNotExist(err) {
@@ -452,7 +433,7 @@ func TestEmit_OutputsCarryProvenanceHeader(t *testing.T) {
 		{Kind: spec.KindAgent, Name: "ag1", Meta: map[string]any{"description": "d"}, Body: "agent body"},
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "x"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []string{
@@ -477,7 +458,7 @@ func TestEmit_MCP_NoFilesWhenNoEntries(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Body: "x"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".continue/mcpServers")); !os.IsNotExist(err) {
