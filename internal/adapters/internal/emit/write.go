@@ -349,6 +349,11 @@ func (s *Session) writeFile(path, content string, mode os.FileMode, enforceMode,
 	if err := s.refuseWriteOutsideCopy(path); err != nil {
 		return err
 	}
+	return s.writePreparedFile(cur, content, mode, enforceMode, backup, detailing, transacting)
+}
+
+func (s *Session) writePreparedFile(cur *onDisk, content string, mode os.FileMode, enforceMode, backup, detailing, transacting bool) error {
+	path := cur.path
 	// A file already found there proves its folder exists, so an
 	// unchanged output costs no extra call.
 	ensureParent := func() error {

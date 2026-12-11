@@ -38,25 +38,54 @@ func PrepareScopedDocumentsInto(n *Notes, b spec.Bundle, cfg *config.Config, tar
 
 func prepareScopedDocuments(n, codexGlobNotes *Notes, b spec.Bundle, cfg *config.Config, target string, reviews map[string]string, skipped func(spec.Entry), routes ...func(string, ...spec.Entry)) (spec.Bundle, []CapturedFile, error) {
 	out := b
-	out.Rules = nil
-	grouped := map[string][]spec.Entry{}
-	for _, r := range b.Rules {
+	plan, err := collectScopedRules(n, codexGlobNotes, b.Rules, cfg, target, skipped)
+	out.Rules = plan.rules
+	if err != nil {
+		return out, nil, err
+	}
+	if target == "codebuddy" {
+		if err := checkCodebuddyInstructionConflicts(out.Rules, plan.grouped); err != nil {
+			return out, nil, err
+		}
+	}
+	vals := VarsFor(cfg, target)
+	forms := ReferenceFormsFor(target)
+	for i := range out.Rules {
+		out.Rules[i].Body, _ = ExpandVars(out.Rules[i].Body, vals)
+		out.Rules[i].Body, _ = ExpandRefs(out.Rules[i].Body, forms)
+	}
+	noteSharedDocumentRefs(n, cfg, target, vals[VarRulesDir], forms, plan.grouped)
+	sections, err := scopedReviewSections(cfg, target, reviews, plan.grouped)
+	if err != nil {
+		return out, nil, err
+	}
+	return out, renderScopedDocuments(n, b, cfg, target, plan.grouped, sections, routes), nil
+}
+
+type scopedRulePlan struct {
+	rules   []spec.Entry
+	grouped map[string][]spec.Entry
+}
+
+func collectScopedRules(n, codexGlobNotes *Notes, rules []spec.Entry, cfg *config.Config, target string, skipped func(spec.Entry)) (scopedRulePlan, error) {
+	plan := scopedRulePlan{grouped: map[string][]spec.Entry{}}
+	for _, r := range rules {
 		original := r
 		r.Meta, r.MetaKeys = resolveMetaOrdered(r.Meta, r.MetaKeys, target, n)
 		scope, err := spec.RuleScope(r)
 		if err != nil {
-			return out, nil, err
+			return plan, err
 		}
 		if target == "codebuddy" {
 			if _, marked := r.Meta["instruction-file"]; marked {
-				out.Rules = append(out.Rules, original)
+				plan.rules = append(plan.rules, original)
 				continue
 			}
 			if scope != "" && (r.Meta["enabled"] != nil || r.Meta["alwaysApply"] != nil || r.Meta["paths"] != nil) {
 				if _, paths := original.Meta["paths"]; paths || original.Meta["globs"] != nil {
 					patterns, err := targetScopePatterns(r, scope, target)
 					if err != nil || len(patterns) != 1 || patterns[0] != scope+"/**" {
-						return out, nil, fmt.Errorf("%s: codebuddy: scoped native activation cannot combine portable file selectors; use x-codebuddy.paths for native filters", r.Path)
+						return plan, fmt.Errorf("%s: codebuddy: scoped native activation cannot combine portable file selectors; use x-codebuddy.paths for native filters", r.Path)
 					}
 				}
 				original.Meta = maps.Clone(original.Meta)
@@ -67,7 +96,7 @@ func prepareScopedDocuments(n, codexGlobNotes *Notes, b spec.Bundle, cfg *config
 				}
 				native["instruction-file"] = "CODEBUDDY.md"
 				original.Meta["x-codebuddy"] = native
-				out.Rules = append(out.Rules, original)
+				plan.rules = append(plan.rules, original)
 				continue
 			}
 		}
@@ -76,137 +105,120 @@ func prepareScopedDocuments(n, codexGlobNotes *Notes, b spec.Bundle, cfg *config
 		if slices.Contains(nativeTargets, target) {
 			if scope != "" {
 				if err := CheckScopePath(scope); err != nil {
-					return out, nil, fmt.Errorf("%s: %w", r.Path, err)
+					return plan, fmt.Errorf("%s: %w", r.Path, err)
 				}
 			}
-			out.Rules = append(out.Rules, original)
+			plan.rules = append(plan.rules, original)
 			continue
 		}
 		_, portableGlobs := original.Meta["globs"]
 		_, portablePaths := original.Meta["paths"]
 		if len(nativeTargets) > 0 && !portableGlobs && !portablePaths {
 			if err := unsupportedScope(n, cfg, skipped, target, r, "target-native selectors for "+strings.Join(nativeTargets, ", ")+" have no portable selector for "+target); err != nil {
-				return out, nil, err
+				return plan, err
 			}
 			continue
 		}
 		if target == "grok" {
 			rules, err := grokScopedRules(n, cfg, skipped, r, original, scope)
 			if err != nil {
-				return out, nil, err
+				return plan, err
 			}
-			out.Rules = append(out.Rules, rules...)
+			plan.rules = append(plan.rules, rules...)
 			continue
 		}
 		if scope == "" {
 			directories, reason := codexGlobDirectories(cfg, target, r)
 			if err := reportCodexGlobFallback(codexGlobNotes, cfg, target, r, reason); err != nil {
-				return out, nil, err
+				return plan, err
 			}
 			if len(directories) > 0 {
 				for _, directory := range directories {
 					if err := CheckScopePath(directory); err != nil {
-						return out, nil, fmt.Errorf("%s: %w", r.Path, err)
+						return plan, fmt.Errorf("%s: %w", r.Path, err)
 					}
 					p := filepath.Join(directory, "AGENTS.md")
-					grouped[p] = append(grouped[p], r)
+					plan.grouped[p] = append(plan.grouped[p], r)
 				}
 				continue
 			}
-			out.Rules = append(out.Rules, original)
+			plan.rules = append(plan.rules, original)
 			continue
 		}
-		r.Scope = scope
-		if r.Meta == nil {
-			r.Meta = make(map[string]any)
-		}
-		if o := cfg.Outputs[target]; o.ProvenanceHeader != nil && !*o.ProvenanceHeader {
-			return out, nil, fmt.Errorf("%s: %s: scoped rules require provenance-header for safe ownership", r.Path, target)
-		}
-		if err := CheckScopePath(scope); err != nil {
-			return out, nil, fmt.Errorf("%s: %w", r.Path, err)
-		}
-		// Cline's empty paths list disables activation and cannot widen scope.
-		if target == "cline" && emptySelectorList(r.Meta["paths"]) {
-			out.Rules = append(out.Rules, original)
-			continue
-		}
-		if target == "continue" && emptySelectorList(r.Meta["globs"]) {
-			if err := unsupportedScope(n, cfg, skipped, target, r, "empty native globs cannot safely express a directory scope"); err != nil {
-				return out, nil, err
-			}
-			continue
-		}
-		doc := configuredScopeDocument(cfg, target)
-		if doc == "" && !ScopeCapabilitiesFor(target).Filters {
-			if err := unsupportedScope(n, cfg, skipped, target, r, "no verified native directory or file-scoped instructions"); err != nil {
-				return out, nil, err
-			}
-			continue
-		}
-		patterns, err := targetScopePatterns(r, scope, target)
-		if err != nil {
-			if err = unsupportedScope(n, cfg, skipped, target, r, err.Error()); err != nil {
-				return out, nil, err
-			}
-			continue
-		}
-		if HasLegacyRulesFile(cfg, target) {
-			if target == "goose" && filepath.Base(OutputRulesFile(cfg, target, "")) == ".goosehints" {
-				doc = ".goosehints"
-			} else {
-				return out, nil, fmt.Errorf("%s: %s: scoped rules cannot use outputs.%s.rules-file; remove the legacy override", r.Path, target, target)
-			}
-		}
-		// Cursor reads shared nested AGENTS.md natively. Prefer that shared copy
-		// when its configured peers already require one for this same directory.
-		if _, err := scopeDirectories(patterns); target == "cursor" && err == nil {
-			for _, peer := range cfg.Targets {
-				if configuredScopeDocument(cfg, peer) == "AGENTS.md" && r.EmitsTo(peer) {
-					doc = "AGENTS.md"
-					break
-				}
-			}
-		}
-		if doc != "" {
-			directories, err := scopeDirectories(patterns)
-			if err != nil {
-				if err := unsupportedScope(n, cfg, skipped, target, r, err.Error()); err != nil {
-					return out, nil, err
-				}
-				continue
-			}
-			// Qwen's rules-dir holds only its path rules, never <scope>/QWEN.md.
-			if o := cfg.Outputs[target]; o.File != "" || o.RulesDir != "" && target != "qwen" {
-				return out, nil, fmt.Errorf("%s: %s: remove file/rules-dir overrides to use native scoped %s", r.Path, target, doc)
-			}
-			for _, directory := range directories {
-				if err := CheckScopePath(directory); err != nil {
-					return out, nil, fmt.Errorf("%s: %w", r.Path, err)
-				}
-				path := filepath.Join(directory, doc)
-				grouped[path] = append(grouped[path], r)
-			}
-			continue
-		}
-		out.Rules = append(out.Rules, withScopeSelectors(r, original, target, patterns))
-	}
-	if target == "codebuddy" {
-		if err := checkCodebuddyInstructionConflicts(out.Rules, grouped); err != nil {
-			return out, nil, err
+		if err := plan.routeScopedRule(n, cfg, target, skipped, r, original, scope); err != nil {
+			return plan, err
 		}
 	}
-	vals := VarsFor(cfg, target)
-	forms := ReferenceFormsFor(target)
-	for i := range out.Rules {
-		out.Rules[i].Body, _ = ExpandVars(out.Rules[i].Body, vals)
-		out.Rules[i].Body, _ = ExpandRefs(out.Rules[i].Body, forms)
+	return plan, nil
+}
+
+func (p *scopedRulePlan) routeScopedRule(n *Notes, cfg *config.Config, target string, skipped func(spec.Entry), r, original spec.Entry, scope string) error {
+	r.Scope = scope
+	if r.Meta == nil {
+		r.Meta = make(map[string]any)
 	}
-	noteSharedDocumentRefs(n, cfg, target, vals[VarRulesDir], forms, grouped)
-	sections, err := scopedReviewSections(cfg, target, reviews, grouped)
+	if o := cfg.Outputs[target]; o.ProvenanceHeader != nil && !*o.ProvenanceHeader {
+		return fmt.Errorf("%s: %s: scoped rules require provenance-header for safe ownership", r.Path, target)
+	}
+	if err := CheckScopePath(scope); err != nil {
+		return fmt.Errorf("%s: %w", r.Path, err)
+	}
+	// Cline's empty paths list disables activation and cannot widen scope.
+	if target == "cline" && emptySelectorList(r.Meta["paths"]) {
+		p.rules = append(p.rules, original)
+		return nil
+	}
+	if target == "continue" && emptySelectorList(r.Meta["globs"]) {
+		return unsupportedScope(n, cfg, skipped, target, r, "empty native globs cannot safely express a directory scope")
+	}
+	doc := configuredScopeDocument(cfg, target)
+	if doc == "" && !ScopeCapabilitiesFor(target).Filters {
+		return unsupportedScope(n, cfg, skipped, target, r, "no verified native directory or file-scoped instructions")
+	}
+	patterns, err := targetScopePatterns(r, scope, target)
 	if err != nil {
-		return out, nil, err
+		return unsupportedScope(n, cfg, skipped, target, r, err.Error())
 	}
+	if HasLegacyRulesFile(cfg, target) {
+		if target == "goose" && filepath.Base(OutputRulesFile(cfg, target, "")) == ".goosehints" {
+			doc = ".goosehints"
+		} else {
+			return fmt.Errorf("%s: %s: scoped rules cannot use outputs.%s.rules-file; remove the legacy override", r.Path, target, target)
+		}
+	}
+	// Cursor reads shared nested AGENTS.md natively. Prefer that shared copy
+	// when its configured peers already require one for this same directory.
+	if _, err := scopeDirectories(patterns); target == "cursor" && err == nil {
+		for _, peer := range cfg.Targets {
+			if configuredScopeDocument(cfg, peer) == "AGENTS.md" && r.EmitsTo(peer) {
+				doc = "AGENTS.md"
+				break
+			}
+		}
+	}
+	if doc != "" {
+		directories, err := scopeDirectories(patterns)
+		if err != nil {
+			return unsupportedScope(n, cfg, skipped, target, r, err.Error())
+		}
+		// Qwen's rules-dir holds only its path rules, never <scope>/QWEN.md.
+		if o := cfg.Outputs[target]; o.File != "" || o.RulesDir != "" && target != "qwen" {
+			return fmt.Errorf("%s: %s: remove file/rules-dir overrides to use native scoped %s", r.Path, target, doc)
+		}
+		for _, directory := range directories {
+			if err := CheckScopePath(directory); err != nil {
+				return fmt.Errorf("%s: %w", r.Path, err)
+			}
+			path := filepath.Join(directory, doc)
+			p.grouped[path] = append(p.grouped[path], r)
+		}
+		return nil
+	}
+	p.rules = append(p.rules, withScopeSelectors(r, original, target, patterns))
+	return nil
+}
+
+func renderScopedDocuments(n *Notes, b spec.Bundle, cfg *config.Config, target string, grouped map[string][]spec.Entry, sections map[string]string, routes []func(string, ...spec.Entry)) []CapturedFile {
 	paths := make([]string, 0, len(grouped)+len(sections))
 	for p := range grouped {
 		paths = append(paths, p)
@@ -232,7 +244,7 @@ func prepareScopedDocuments(n, codexGlobNotes *Notes, b spec.Bundle, cfg *config
 		noteScopedDocumentVars(n, cfg, target, p, grouped[p])
 		files = append(files, CapturedFile{Path: p, Content: scopedDocument(cfg, target, p, grouped[p], sections[p])})
 	}
-	return out, files, nil
+	return files
 }
 
 // grokScopedRules returns the rules Grok receives for r: the original when it
