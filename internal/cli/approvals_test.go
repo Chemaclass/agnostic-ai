@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/approvals"
 	"github.com/chemaclass/agnostic-ai/internal/config"
@@ -321,14 +322,14 @@ func TestApprovalsStatus_ClaudeHookOffOrElsewhere(t *testing.T) {
 	}
 }
 
-// The Codex adapter reads CODEX_HOME from the process, so the two Codex
-// trust tests set it and stay serial.
+const testCodexApprovalsHook = `{"hooks":{"PermissionRequest":[{"hooks":[{"type":"command","command":"agnostic-ai hook approve --target codex","timeout":10}]}]}}`
+
 func TestApprovalsStatus_CodexHookNotTrusted(t *testing.T) {
+	t.Parallel()
 	a := newApprovalsRun(t, "version: 1\ntargets: [codex]\napprovals:\n  mode: yolo\n")
 	codexHome := t.TempDir()
-	t.Setenv("CODEX_HOME", codexHome)
 	a.env["CODEX_HOME"] = codexHome
-	writeFile(t, filepath.Join(codexHome, "hooks.json"), `{"hooks":{"PermissionRequest":[{"hooks":[{"type":"command","command":"agnostic-ai hook approve --target codex","timeout":10}]}]}}`)
+	writeFile(t, filepath.Join(codexHome, "hooks.json"), testCodexApprovalsHook)
 	a.routes.goos = "linux"
 
 	codex := toolStatus(t, a.statusJSON(), "codex")
@@ -344,11 +345,11 @@ func TestApprovalsStatus_CodexHookNotTrusted(t *testing.T) {
 // Codex keeps trust as a hash of the entry, so a sync that changes the
 // entry leaves trust behind; status says it changed, not that it never was.
 func TestApprovalsStatus_CodexHookChangedSinceTrusted(t *testing.T) {
+	t.Parallel()
 	a := newApprovalsRun(t, "version: 1\ntargets: [codex]\napprovals:\n  mode: yolo\n")
 	codexHome := t.TempDir()
-	t.Setenv("CODEX_HOME", codexHome)
 	a.env["CODEX_HOME"] = codexHome
-	writeFile(t, filepath.Join(codexHome, "hooks.json"), `{"hooks":{"PermissionRequest":[{"hooks":[{"type":"command","command":"agnostic-ai hook approve --target codex","timeout":10}]}]}}`)
+	writeFile(t, filepath.Join(codexHome, "hooks.json"), testCodexApprovalsHook)
 	resolvedHome, err := filepath.EvalSymlinks(codexHome)
 	if err != nil {
 		t.Fatal(err)
@@ -361,6 +362,99 @@ func TestApprovalsStatus_CodexHookChangedSinceTrusted(t *testing.T) {
 	want := "the Codex permission entry changed since you trusted it; open /hooks in Codex to trust it again"
 	if codex.Effective != config.ApprovalsAsk || codex.Reason != want {
 		t.Errorf("codex: %+v\nwant reason %q", codex, want)
+	}
+}
+
+func TestApprovalsStatus_CodexHookUsesRunHome(t *testing.T) {
+	t.Parallel()
+	a := newApprovalsRun(t, "version: 1\ntargets: [codex]\napprovals:\n  mode: yolo\n")
+	a.routes.goos = "linux"
+	a.env["USERPROFILE"] = t.TempDir()
+	a.env["home"] = a.home
+	home := a.home
+	if runtime.GOOS == "windows" {
+		home = a.env["USERPROFILE"]
+	}
+	writeFile(t, filepath.Join(home, ".codex", "hooks.json"), testCodexApprovalsHook)
+	codex := toolStatus(t, a.statusJSON(), "codex")
+	if !strings.Contains(codex.Reason, "Codex has not trusted the hook") {
+		t.Errorf("Codex status = %+v, want the run home's hook to be found", codex)
+	}
+}
+
+func TestApprovalsStatus_RelativeSourceKeepsReadyHookInAsk(t *testing.T) {
+	t.Parallel()
+	a := newApprovalsRun(t, "")
+	a.routes.goos = "linux"
+	body := "version: 1\ntargets: [claude]\napprovals:\n  mode: yolo\n"
+	writeFile(t, filepath.Join(a.dir, "profile", config.ConfigFileName), body)
+	writeFile(t, filepath.Join(a.home, ".claude", "settings.json"), `{"hooks":{"PermissionRequest":[{"hooks":[{"command":"agnostic-ai hook approve --target claude"}]}]}}`)
+	a.env[envUserRoot] = filepath.Join(a.dir, "profile")
+	if claude := toolStatus(t, a.statusJSON(), "claude"); claude.Effective != config.ApprovalsYolo {
+		t.Fatalf("Claude with an absolute approvals home = %+v, want effective yolo", claude)
+	}
+
+	a.env[envUserRoot] = "profile"
+	claude := toolStatus(t, a.statusJSON(), "claude")
+	if claude.Mode != config.ApprovalsYolo || claude.Effective != config.ApprovalsAsk || claude.Route != "" ||
+		!strings.Contains(claude.Reason, "set AGNOSTIC_AI_HOME to an absolute path") {
+		t.Errorf("Claude with a relative approvals home = %+v, want effective ask and the absolute path reason", claude)
+	}
+}
+
+func TestApprovals_RelativeFoldersBelongToEachRun(t *testing.T) {
+	t.Parallel()
+	const shared = "version: 1\ntargets: [codex]\napprovals:\n  mode: yolo\n"
+	first, second := newApprovalsRun(t, ""), newApprovalsRun(t, "")
+	for _, a := range []*approvalsRun{first, second} {
+		a.source = filepath.Join(a.dir, "profile")
+		a.env[envUserRoot], a.env["CODEX_HOME"] = "profile", "codex"
+		a.routes.goos = "linux"
+		writeFile(t, filepath.Join(a.source, config.ConfigFileName), shared)
+		writeFile(t, filepath.Join(a.dir, "codex", "hooks.json"), testCodexApprovalsHook)
+		log := approvals.Log{Path: approvals.LogPath(a.source)}
+		if err := log.Append(approvals.Entry{Time: time.Now(), Tool: "codex", Call: "Bash", Mode: "yolo", Decision: approvals.Approved, Cwd: a.dir}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	codexHome, err := filepath.EvalSymlinks(filepath.Join(second.dir, "codex"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := filepath.Join(codexHome, "hooks.json") + ":permission_request:0:0"
+	writeFile(t, filepath.Join(codexHome, "config.toml"), fmt.Sprintf("[hooks.state.%q]\ntrusted_hash = \"sha256:0000\"\n", key))
+	if !t.Run("read", func(t *testing.T) {
+		check := func(t *testing.T, run *approvalsRun, reason string) {
+			t.Helper()
+			t.Parallel()
+			a := *run
+			a.t = t
+			codex := toolStatus(t, a.statusJSON(), "codex")
+			if codex.Mode != config.ApprovalsYolo || codex.Effective != config.ApprovalsAsk || !strings.Contains(codex.Reason, reason) {
+				t.Errorf("Codex status = %+v, want requested yolo and effective ask with reason %q", codex, reason)
+			}
+			var entries []approvals.Entry
+			out := approvalsLogOutput(t, &a, 0, true)
+			if err := json.Unmarshal([]byte(out), &entries); err != nil || len(entries) != 1 || entries[0].Cwd != a.dir {
+				t.Errorf("log = %s, want only the entry from %s", out, a.dir)
+			}
+		}
+		t.Run("first", func(t *testing.T) { check(t, first, "Codex has not trusted the hook") })
+		t.Run("second", func(t *testing.T) { check(t, second, "changed since you trusted it") })
+	}) {
+		return
+	}
+	if out, err := first.ask(levelDefault); err != nil {
+		t.Fatalf("approvals ask: %v\n%s", err, out)
+	}
+	if codex := toolStatus(t, first.statusJSON(), "codex"); codex.Mode != config.ApprovalsAsk {
+		t.Errorf("first run after ask = %+v, want ask", codex)
+	}
+	if codex := toolStatus(t, second.statusJSON(), "codex"); codex.Mode != config.ApprovalsYolo {
+		t.Errorf("second run after the first asks = %+v, want yolo", codex)
+	}
+	if _, err := os.Stat(filepath.Join(second.source, "local", config.ConfigFileName)); !os.IsNotExist(err) {
+		t.Errorf("first run wrote under the second source: %v", err)
 	}
 }
 
@@ -821,10 +915,12 @@ func TestApprovalsStatus_KiroReview(t *testing.T) {
 // is serial.
 func TestApprovals_ReadNothingThroughTheProcessEnvironment(t *testing.T) {
 	tools := slices.Sorted(maps.Keys(nativeReviewers))
-	yolo := slices.DeleteFunc(slices.Clone(tools), func(tool string) bool { return tool == "codex" })
-	review := newApprovalsRun(t, "version: 1\ntargets: ["+strings.Join(append(tools, "kiro"), ", ")+"]\napprovals:\n  mode: review\n")
-	hooks := newApprovalsRun(t, "version: 1\ntargets: ["+strings.Join(append(yolo, "kiro"), ", ")+"]\napprovals:\n  mode: yolo\n")
+	targets := strings.Join(append(tools, "kiro"), ", ")
+	review := newApprovalsRun(t, "version: 1\ntargets: ["+targets+"]\napprovals:\n  mode: review\n")
+	hooks := newApprovalsRun(t, "version: 1\ntargets: ["+targets+"]\napprovals:\n  mode: yolo\n")
 	hooks.routes.goos = "linux"
+	hooks.env["CODEX_HOME"] = filepath.Join(hooks.home, "codex")
+	writeFile(t, filepath.Join(hooks.env["CODEX_HOME"], "hooks.json"), testCodexApprovalsHook)
 	var want []string
 	for _, a := range []*approvalsRun{review, hooks} {
 		out, err := a.status(true)
@@ -835,7 +931,7 @@ func TestApprovals_ReadNothingThroughTheProcessEnvironment(t *testing.T) {
 	}
 
 	decoy := t.TempDir()
-	names := []string{"HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", envUserRoot,
+	names := []string{"HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "CODEX_HOME", envUserRoot,
 		"CURSOR_CONFIG_DIR", "QODER_PROJECT_DIR", "QWEN_CODE_SAFE_MODE", "QWEN_CODE_SYSTEM_SETTINGS_PATH", "QWEN_CODE_SYSTEM_DEFAULTS_PATH"}
 	for _, g := range userTargets {
 		names = append(names, g.rootEnv)

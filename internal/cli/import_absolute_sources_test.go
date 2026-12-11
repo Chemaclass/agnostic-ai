@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -40,7 +41,7 @@ func TestImport_WritesAbsoluteSourcesAndRecordsProvenance(t *testing.T) {
 		t.Error("import created a project mirror of the absolute source")
 	}
 	rec := readStateFile(".").SpecFileSums[filepath.ToSlash(path)]
-	if rec.By != specSumByImport || strings.Join(rec.Sources, ",") != "claude" {
+	if rec.By != ledger.SpecSumByImport || strings.Join(rec.Sources, ",") != "claude" {
 		t.Errorf("provenance = %#v", rec)
 	}
 	writeFile(t, ".claude/skills/review/SKILL.md", strings.ReplaceAll(nativeSkill, "Native", "Edited"))
@@ -71,7 +72,7 @@ func TestImport_AbsoluteSourcesPreviewDoesNotWrite(t *testing.T) {
 			if _, err := os.Stat(external); !os.IsNotExist(err) {
 				t.Errorf("preview wrote external source: %v", err)
 			}
-			if _, err := os.Stat(stateFilePath(".")); !os.IsNotExist(err) {
+			if _, err := os.Stat(ledger.StateFilePath(".")); !os.IsNotExist(err) {
 				t.Errorf("preview wrote project ledger: %v", err)
 			}
 			if _, err := os.Stat(filepath.Join(defaultBaseDir, projectLockName)); !os.IsNotExist(err) {
@@ -168,11 +169,11 @@ func TestImport_SyncRendersAbsoluteSourcesAndRecordsProvenance(t *testing.T) {
 		t.Errorf("sync did not render absolute source: %q", got)
 	}
 	rec := readStateFile(".").SpecFileSums[filepath.ToSlash(path)]
-	if rec.By != specSumBySync || strings.Join(rec.Targets, ",") != "claude" {
+	if rec.By != ledger.SpecSumBySync || strings.Join(rec.Targets, ",") != "claude" {
 		t.Errorf("sync provenance = %#v", rec)
 	}
 	asset := filepath.Join(external, "review", "examples.md")
-	if rec := readStateFile(".").SpecFileSums[filepath.ToSlash(asset)]; rec.By != specSumBySync {
+	if rec := readStateFile(".").SpecFileSums[filepath.ToSlash(asset)]; rec.By != ledger.SpecSumBySync {
 		t.Errorf("sync asset provenance = %#v", rec)
 	}
 	writeFile(t, ".claude/skills/review/SKILL.md", strings.ReplaceAll(nativeSkill, "Native", "Edited"))

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -531,7 +532,7 @@ func TestSpecSumOf_FindsASumKeyedThroughALinkToTheParent(t *testing.T) {
 	testutil.SymlinkOrSkip(t, "real", filepath.Join(base, "plink"))
 	legacy := filepath.ToSlash(filepath.Join(base, "plink", "shared", "rules", "foo.md"))
 	decoy := filepath.ToSlash(filepath.Join(base, "plink", "shared", "rules", "bar.md"))
-	sums := map[string]specFileSum{legacy: {Sum: "s"}, decoy: {Sum: "d"}}
+	sums := map[string]ledger.SpecFileSum{legacy: {Sum: "s"}, decoy: {Sum: "d"}}
 	enterAs(t, filepath.Join(base, "real", "proj"))
 
 	rec, old, ok := specSumOf(sums, "../shared/rules/foo.md")

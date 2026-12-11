@@ -13,6 +13,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -126,7 +127,7 @@ type previewOptions struct {
 // previewDrift runs the steps every sync preview shares, in order: reset
 // the drops, check hand-written instructions, capture the drift, add the
 // merged leftovers, and read the coverage notes of this capture.
-func previewDrift(cfg *config.Config, bundle spec.Bundle, targets []string, backup bool, gitignoreFlag string, ledger ledgerSnapshot, opts previewOptions) ([]driftReport, syncDrops, error, error) {
+func previewDrift(cfg *config.Config, bundle spec.Bundle, targets []string, backup bool, gitignoreFlag string, ledger ledger.LedgerSnapshot, opts previewOptions) ([]driftReport, syncDrops, error, error) {
 	out := opts.output.OrDefault(defaultOutput)
 	resetDrops(out)
 	if opts.tree == nil {
@@ -134,7 +135,7 @@ func previewDrift(cfg *config.Config, bundle spec.Bundle, targets []string, back
 		if len(readers) == 0 {
 			readers = cfg.Targets
 		}
-		if err := keepHandWrittenInstructionsWithAccess(cfg, bundle, readers, ledger.state.Outputs, backup, false, opts.files, opts.builtins); err != nil {
+		if err := keepHandWrittenInstructionsWithAccess(cfg, bundle, readers, ledger.State.Outputs, backup, false, opts.files, opts.builtins); err != nil {
 			return nil, syncDrops{}, nil, withoutNothingWritten(err)
 		}
 	}
@@ -145,9 +146,9 @@ func previewDrift(cfg *config.Config, bundle spec.Bundle, targets []string, back
 			if len(readers) == 0 {
 				readers = readerCfg.Targets
 			}
-			unledgered := unledgeredMCPFiles(renders, readerCfg, readers, ledger.state.Outputs)
+			unledgered := unledgeredMCPFiles(renders, readerCfg, readers, ledger.State.Outputs)
 			if opts.sharedOutputCheck != nil {
-				editGuardFor(opts.keepEdits, ledger.state).backingUpMCPFiles(unledgered).apply(opts.sharedOutputCheck)
+				editGuardFor(opts.keepEdits, ledger.State).backingUpMCPFiles(unledgered).apply(opts.sharedOutputCheck)
 			}
 			return keepHandWrittenMCPOutputs(readerCfg, unledgered, backup, false)
 		}
@@ -162,7 +163,7 @@ func previewDrift(cfg *config.Config, bundle spec.Bundle, targets []string, back
 		}
 	}
 	if opts.tree == nil {
-		if reports, err = previewMergedLeftovers(reports, ledger.state, cfg.Sync.Unmanaged, opts.keepEdits); err != nil {
+		if reports, err = previewMergedLeftovers(reports, ledger.State, cfg.Sync.Unmanaged, opts.keepEdits); err != nil {
 			return nil, syncDrops{}, nil, err
 		}
 	} else if reports, err = opts.tree.recollect(reports, targets, gitignoreFlag, &out); err != nil {
@@ -236,8 +237,13 @@ func runSyncCommand(cmd *cobra.Command, f syncFlags) error {
 	}
 	// The state file lists every output, so one read serves the
 	// whole run. --against reads the trees it enters instead.
-	var read *ledgerSnapshot
+	var read *ledger.LedgerSnapshot
 	if f.writes() {
+		if !f.watch {
+			if err := preflightClaudeSettings(f, requirementsFor(cmd)); err != nil {
+				return err
+			}
+		}
 		command := "sync"
 		if f.watch {
 			command += " --watch"
@@ -249,7 +255,7 @@ func runSyncCommand(cmd *cobra.Command, f syncFlags) error {
 		defer func() { _ = lock.Close() }()
 		if tree == nil {
 			l := readLedger(".")
-			if err := l.refuseNewer(); err != nil {
+			if err := l.RefuseNewer(); err != nil {
 				return err
 			}
 			read = &l
@@ -287,7 +293,7 @@ func runSyncCommand(cmd *cobra.Command, f syncFlags) error {
 		l := readLedger(".")
 		read = &l
 	}
-	ledger := func() ledgerSnapshot {
+	ledger := func() ledger.LedgerSnapshot {
 		if read != nil {
 			return *read
 		}
@@ -313,10 +319,10 @@ func runSyncCommand(cmd *cobra.Command, f syncFlags) error {
 	// A preview of a tool use has not imported yet would pass while
 	// the next write would replace its native config.
 	if tree == nil {
-		if err := ledger().refuseNewer(); err != nil {
+		if err := ledger().RefuseNewer(); err != nil {
 			return err
 		}
-		if err := stopOnPendingImports(ledger().state, cfg); err != nil {
+		if err := stopOnPendingImports(ledger().State, cfg); err != nil {
 			return err
 		}
 	}
@@ -425,12 +431,12 @@ func runEmptyTargets(cmd *cobra.Command, f syncFlags, cfg *config.Config, tree *
 	if f.check {
 		ledger := readLedger(".")
 		if tree == nil {
-			if err := ledger.checkError(); err != nil {
+			if err := ledger.CheckError(); err != nil {
 				return err
 			}
 		}
 		kept = generatedFilesKept(cfg, ledger)
-		if tree == nil && ledger.missing() {
+		if tree == nil && ledger.Missing() {
 			kept = true
 		}
 		if tree != nil {
@@ -479,7 +485,7 @@ func runEmptyTargets(cmd *cobra.Command, f syncFlags, cfg *config.Config, tree *
 
 // pickSyncTargets returns the targets this run starts from, before
 // --only and --except, and whether the first-sync picker chose them.
-func pickSyncTargets(cmd *cobra.Command, f syncFlags, cfg *config.Config, ledger func() ledgerSnapshot) ([]string, bool, error) {
+func pickSyncTargets(cmd *cobra.Command, f syncFlags, cfg *config.Config, ledger func() ledger.LedgerSnapshot) ([]string, bool, error) {
 	// A config target may name an external adapter a teammate has
 	// not installed, so emit only warns about it. A name typed on
 	// the command line is a request, and a typo must not pass as
@@ -520,7 +526,7 @@ type syncRun struct {
 	project   projectLoad
 	effective []string
 	tree      *againstTree
-	ledger    func() ledgerSnapshot
+	ledger    func() ledger.LedgerSnapshot
 }
 
 func (r syncRun) dispatch() error {
@@ -613,7 +619,7 @@ func (r syncRun) plan() error {
 		}
 	}
 	if r.f.check {
-		notesErr = errors.Join(notesErr, r.ledger().checkError())
+		notesErr = errors.Join(notesErr, r.ledger().CheckError())
 	}
 	if r.f.jsonOut {
 		return errors.Join(printSyncPlanJSON(r.cmd, "sync --plan", reports, false, drops, notesErr), driftErr)
@@ -637,8 +643,8 @@ func (r syncRun) checkDrift() error {
 	// --against compares what Git holds, and Git does not hold the
 	// ledger, so a hook gating a commit only hears about it.
 	if tree == nil {
-		notesErr = errors.Join(notesErr, r.ledger().checkError())
-	} else if err := unparsableLedger(tree.origin); err != nil {
+		notesErr = errors.Join(notesErr, r.ledger().CheckError())
+	} else if err := ledgerReader().UnparsableLedger(tree.origin); err != nil {
 		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "! %v; run agnostic-ai sync to rebuild the ledger\n", err)
 	}
 	var linkFailures []againstSkillLinkFailure
@@ -731,7 +737,7 @@ func (r syncRun) previewEmptyTargets(opts syncRunOptions) error {
 	if reports, err = r.withEmptyTargetsRemovals(reports); err != nil {
 		return err
 	}
-	removals, err := previewMergedLeftovers(reports[len(reports)-1:], r.ledger().state, r.cfg.Sync.Unmanaged, r.f.keepEdits)
+	removals, err := previewMergedLeftovers(reports[len(reports)-1:], r.ledger().State, r.cfg.Sync.Unmanaged, r.f.keepEdits)
 	if err != nil {
 		return err
 	}

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -506,7 +507,7 @@ func TestSync_DotSlashRulesFileStuckOnAnOldBackup_Heals(t *testing.T) {
 	}
 }
 
-func assertLedgerSpellsAGENTSmdOnce(t *testing.T, state syncStateFile) {
+func assertLedgerSpellsAGENTSmdOnce(t *testing.T, state ledger.SyncStateFile) {
 	t.Helper()
 	var spellings []string
 	for _, p := range state.Outputs {

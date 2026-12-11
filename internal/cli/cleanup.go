@@ -15,6 +15,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
 )
@@ -64,7 +65,7 @@ Pair with --dry-run to preview the deletions without touching disk.`,
 				if err := checkProjectLockPath("."); err != nil {
 					return err
 				}
-				readLedger(".").warnNewer()
+				readLedger(".").WarnNewer()
 			} else {
 				// Not acquireLedgerLock: cleanup leaves .gitignore alone.
 				lock, err := openProjectLock(".", "cleanup")
@@ -72,7 +73,7 @@ Pair with --dry-run to preview the deletions without touching disk.`,
 					return err
 				}
 				defer func() { _ = lock.Close() }()
-				if err := readLedger(".").refuseNewer(); err != nil {
+				if err := readLedger(".").RefuseNewer(); err != nil {
 					return err
 				}
 			}
@@ -187,7 +188,7 @@ func recordedBackupOutputs(cfg *config.Config) []string {
 		if clean == "." || !filealias.RelativePathBelow(clean) || cfg.IsUnmanaged(p) || underSymlinkedDir(p) {
 			continue
 		}
-		if sum == "" || fileSum(bak) != sum {
+		if sum == "" || ledger.FileSum(bak) != sum {
 			continue
 		}
 		paths = append(paths, p)

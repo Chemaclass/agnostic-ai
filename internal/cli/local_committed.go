@@ -116,7 +116,7 @@ func sharedOnlyKinds(cfg *config.Config, b spec.Bundle, files projectfs.Access) 
 		if err != nil {
 			continue
 		}
-		with, err := captureAdapterFiles(sess, adapter, b, cfg)
+		with, err := captureCommittedContent(sess, adapter, b, cfg)
 		if err != nil {
 			continue
 		}
@@ -124,7 +124,7 @@ func sharedOnlyKinds(cfg *config.Config, b spec.Bundle, files projectfs.Access) 
 			if slices.Contains(kinds, kind) || len(b.LocalEntries([]string{kind})) == 0 {
 				continue
 			}
-			without, err := captureAdapterFiles(sess, adapter, b.WithoutLocal([]string{kind}, cfg.Models), cfg)
+			without, err := captureCommittedContent(sess, adapter, b.WithoutLocal([]string{kind}, cfg.Models), cfg)
 			if err != nil {
 				continue
 			}
@@ -135,6 +135,11 @@ func sharedOnlyKinds(cfg *config.Config, b spec.Bundle, files projectfs.Access) 
 		shared[t] = kinds
 	}
 	return shared
+}
+
+func captureCommittedContent(sess *adapters.Session, adapter adapters.Adapter, b spec.Bundle, cfg *config.Config) ([]adapters.CapturedFile, error) {
+	sess.StartCommittedContentCapture()
+	return finishAdapterCapture(sess, adapter, b, cfg)
 }
 
 // changesCommitted reports whether a committed path differs between two

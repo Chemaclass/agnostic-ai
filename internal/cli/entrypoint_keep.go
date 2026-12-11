@@ -12,6 +12,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/markdown"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -58,7 +59,7 @@ func keepHandWrittenInstructionsWithAccess(cfg *config.Config, b spec.Bundle, ta
 		}
 		// --keep-edits keeps a file Git tracks when it differs from HEAD.
 		if keepEdits {
-			if sum := committedSum(f.Path); sum != "" && fileSum(f.Path) != sum {
+			if sum := committedSum(f.Path); sum != "" && ledger.FileSum(f.Path) != sum {
 				continue
 			}
 		}

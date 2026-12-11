@@ -108,6 +108,70 @@ args = ["--port", "[8080]"]
 	}
 }
 
+func TestSyncUser_SettingsNoteHatchShapeReplacement(t *testing.T) {
+	for _, tc := range []struct {
+		name, target, settings, key, spec, value string
+		dryRun, note                             bool
+	}{
+		{
+			name: "object replaces model", target: "claude", settings: ".claude/settings.json", key: "model",
+			spec: "model: claude-opus-4-8\nx-claude:\n  model:\n    name: x\n", value: `{"name":"x"}`, note: true,
+		},
+		{
+			name: "string replaces model", target: "claude", settings: ".claude/settings.json", key: "model",
+			spec: "model: claude-opus-4-8\nx-claude:\n  model: other-model\n", value: `"other-model"`,
+		},
+		{
+			name: "dry run", target: "claude", settings: ".claude/settings.json", key: "model",
+			spec: "model: claude-opus-4-8\nx-claude:\n  model:\n    name: x\n", dryRun: true, note: true,
+		},
+		{
+			name: "list replaces another target's model", target: "pi", settings: ".pi/agent/settings.json", key: "defaultModel",
+			spec: "model: opus\nx-pi:\n  defaultModel: [x]\n", value: `["x"]`, note: true,
+		},
+		{
+			name: "list replaces a model object", target: "qwen", settings: ".qwen/settings.json", key: "model",
+			spec: "model: opus\neffort: high\nx-qwen:\n  model: [x]\n", value: `["x"]`, note: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home, source := userAgentTestHome(t)
+			writeFile(t, filepath.Join(source, "settings", "model.yaml"), tc.spec)
+			args := []string{"-t", tc.target}
+			if tc.dryRun {
+				args = append(args, "--dry-run")
+			}
+			out, warnings, err := runUserAgentTest(args...)
+			if err != nil {
+				t.Fatalf("sync: %v\n%s", err, warnings)
+			}
+			if tc.note {
+				want := "x-" + tc.target + "." + tc.key + " holds a different shape, so the hatch value replaces it instead of merging with it"
+				if count := strings.Count(out+warnings, want); count != 1 {
+					t.Errorf("got %d notes for %q, want 1:\n%s%s", count, want, out, warnings)
+				}
+			} else if strings.Contains(out+warnings, "holds a different shape") {
+				t.Errorf("same-shaped settings should not warn:\n%s%s", out, warnings)
+			}
+			path := filepath.Join(home, filepath.FromSlash(tc.settings))
+			if tc.dryRun {
+				if _, err := os.Stat(path); !os.IsNotExist(err) {
+					t.Errorf("dry run wrote %s: %v", path, err)
+				}
+				return
+			}
+			var settings map[string]any
+			if err := json.Unmarshal([]byte(readFile(t, path)), &settings); err != nil {
+				t.Fatal(err)
+			}
+			raw, err := json.Marshal(settings[tc.key])
+			if err != nil || string(raw) != tc.value {
+				t.Errorf("%s = %s, want %s (marshal error %v)", tc.key, raw, tc.value, err)
+			}
+		})
+	}
+}
+
 func TestSyncUser_SettingsCreateMissingCodexConfig(t *testing.T) {
 	home, source := userAgentTestHome(t)
 	writeFile(t, filepath.Join(source, "settings", "defaults.yaml"), userDefaultsSettings)

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -131,7 +132,7 @@ func TestSync_ClaudeRetiredEnvParentDropsOnlyUneditedValues(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if err := updateStateFile(".", func(state *syncStateFile) {
+				if err := updateStateFile(".", func(state *ledger.SyncStateFile) {
 					record := state.Merged[filepath.FromSlash(settings)]
 					record.Keys = slices.DeleteFunc(record.Keys, func(k adapters.MergedKey) bool {
 						return len(k.Path) > 0 && k.Path[0] == "env"

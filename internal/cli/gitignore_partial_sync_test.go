@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
@@ -157,7 +158,7 @@ func TestSync_PartialRunWithoutLedgerKeepsOtherTargetsIgnored(t *testing.T) {
 			if !strings.Contains(full[".gitignore"], "/CLAUDE.md\n") {
 				t.Fatalf("full sync does not ignore claude's entry point:\n%s", full[".gitignore"])
 			}
-			if err := os.Remove(stateFilePath(".")); err != nil {
+			if err := os.Remove(ledger.StateFilePath(".")); err != nil {
 				t.Fatal(err)
 			}
 
@@ -175,14 +176,14 @@ func TestSync_PartialRunWithoutLedgerKeepsOtherTargetsIgnored(t *testing.T) {
 // target rendering it must keep that target's new entries.
 func TestSync_PartialRunKeepsEntriesOfPulledSpecs(t *testing.T) {
 	partialSyncProject(t, partialSyncConfig, partialSyncStyleRule)
-	ledger := readFile(t, stateFilePath("."))
+	state := readFile(t, ledger.StateFilePath("."))
 	writeFile(t, filepath.Join(".agnostic-ai", "skills", "new", "SKILL.md"), "---\nname: new\ndescription: New.\n---\nNew skill.\n")
 	partialSyncRun(t, "--all")
 	full := partialSyncBlockFiles(t)
 	if !strings.Contains(full[".gitignore"], "/.claude/skills/\n") {
 		t.Fatalf("full sync does not ignore claude's skills:\n%s", full[".gitignore"])
 	}
-	writeFile(t, stateFilePath("."), ledger)
+	writeFile(t, ledger.StateFilePath("."), state)
 
 	args := []string{"--only", "codex"}
 	partialSyncRun(t, args...)

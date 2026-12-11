@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -21,6 +20,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/suggest"
@@ -207,7 +207,7 @@ func useTools(cmd *cobra.Command, tools []string, access importPreviewAccess) (a
 		imported, err = startProject(cmd, tools, access)
 		return tools, imported, err
 	}
-	if err := readLedgerWithAccess(".", access.planned).refuseNewer(); err != nil {
+	if err := readLedgerWithAccess(".", access.planned).RefuseNewer(); err != nil {
 		return nil, nil, err
 	}
 	cfg, _, err := config.LoadWithAccess(".", access.planned)
@@ -444,10 +444,10 @@ func startProject(cmd *cobra.Command, tools []string, access importPreviewAccess
 	}
 	// A start that leaves no config takes back the state file it made, so
 	// a later init and first sync see a project with no ledger.
-	if _, serr := os.Stat(stateFilePath(".")); errors.Is(serr, os.ErrNotExist) {
+	if _, serr := os.Stat(ledger.StateFilePath(".")); errors.Is(serr, os.ErrNotExist) {
 		defer func() {
 			if _, cerr := os.Stat(config.ConfigFileName); err != nil && errors.Is(cerr, os.ErrNotExist) {
-				_ = access.planned.Writer.Remove(stateFilePath("."))
+				_ = access.planned.Writer.Remove(ledger.StateFilePath("."))
 			}
 		}()
 	}
@@ -814,7 +814,7 @@ func entryNames(entries []spec.Entry) string {
 // stopOnPendingImports stops a sync while `use` has tools in targets
 // whose own config it has not imported yet. A pending tool no longer in
 // targets has nothing for the sync to write over.
-func stopOnPendingImports(state syncStateFile, cfg *config.Config) error {
+func stopOnPendingImports(state ledger.SyncStateFile, cfg *config.Config) error {
 	var pending []string
 	for _, t := range state.PendingImports {
 		if slices.Contains(cfg.Targets, t) {
@@ -877,7 +877,7 @@ func setPendingImports(tools []string, access projectfs.Access) error {
 	// Writing over a ledger that does not parse would lose it, and the
 	// marker this writes is what keeps a sync off unimported config.
 	state, err := readStateFileStrictWithAccess(".", access)
-	if newer := new(newerLedgerError); errors.As(err, &newer) {
+	if newer := new(ledger.NewerLedgerError); errors.As(err, &newer) {
 		return err
 	}
 	if err != nil {
@@ -887,33 +887,10 @@ func setPendingImports(tools []string, access projectfs.Access) error {
 		return nil
 	}
 	state.PendingImports = tools
-	return replaceStateFileWithAccess(".", state, access)
+	return ledger.ReplaceStateFileWithAccess(".", state, access)
 }
 
 // replaceStateFile writes state as the state file under root whole.
-func replaceStateFile(root string, state syncStateFile) error {
-	return replaceStateFileWithAccess(root, state, projectfs.Access{})
-}
-
-func replaceStateFileWithAccess(root string, state syncStateFile, access projectfs.Access) error {
-	p := stateFilePath(root)
-	if err := access.CheckBookkeepingPath(root, p); err != nil {
-		return err
-	}
-	if err := adapters.RefuseWriteOutsideCopyWithWriter(p, access.Writer); err != nil {
-		return err
-	}
-	if err := access.Writer.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-		return fmt.Errorf("%s: %w", filepath.Dir(p), err)
-	}
-	data, err := json.Marshal(state)
-	if err != nil {
-		return fmt.Errorf("marshal %s: %w", p, err)
-	}
-	// A rename replaces the file whole, so a stop mid-write never leaves
-	// a state that reads as nothing pending.
-	if err := access.Writer.Replace(p, data, 0o644); err != nil {
-		return fmt.Errorf("replace %w", err)
-	}
-	return nil
+func replaceStateFile(root string, state ledger.SyncStateFile) error {
+	return ledger.ReplaceStateFileWithAccess(root, state, projectfs.Access{})
 }

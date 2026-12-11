@@ -1,7 +1,7 @@
 ---
 name: user-file-edits
 description: Safety rules for code that edits files in the user's home under sync --scope user.
-globs: "internal/cli/{sync_user,user_,settings_,grok_settings_,import_user}*.go"
+globs: "internal/cli/{sync_user,user_,settings_,grok_settings_}*.go"
 alwaysApply: false
 ---
 

@@ -3,11 +3,13 @@ package cli
 import (
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 )
 
 func TestPlanBuiltinChange_RefusesARequestThatChangesNothing(t *testing.T) {
 	root := builtinChangeProject(t)
-	before, err := snapshotBuiltinProject(root, []string{"agnostic-ai.yaml", stateFilePath(".")})
+	before, err := snapshotBuiltinProject(root, []string{"agnostic-ai.yaml", ledger.StateFilePath(".")})
 	if err != nil {
 		t.Fatal(err)
 	}

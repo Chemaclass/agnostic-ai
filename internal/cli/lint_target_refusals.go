@@ -19,7 +19,11 @@ func lintTargetRefusals(cfg *config.Config, targets []string, b spec.Bundle, con
 	}
 	var out []lintFinding
 	for _, target := range targets {
-		err := adapters.RefuseSpecs(target, b, cfg)
+		effective := b
+		if target == "claude" {
+			effective = b.WithoutLocal(b.SharedOnlyKinds(cfg.Gitignore, target), cfg.Models)
+		}
+		err := adapters.RefuseSpecs(target, effective, cfg)
 		if err == nil {
 			continue
 		}

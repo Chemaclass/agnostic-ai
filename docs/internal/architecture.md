@@ -144,6 +144,7 @@ Mirrors `agnostic-ai.yaml`. See [internal/config/config.go](../../internal/confi
 | `internal/hookpaths/` | reads the files an edit touches out of a hook payload |
 | `internal/hookrun/` | runs one hook command the way a target would and reads the result |
 | `internal/jsonvalue/` | walks decoded values and compares them as JSON reads them, so numbers from YAML, TOML and JSON match |
+| `internal/ledger/` | reads and replaces the sync state file, checks its paths, and compares file sums |
 | `internal/localhttp/` | JSON replies and browser-origin checks for the local HTTP servers |
 | `internal/lsp/` | a minimal language server for spec files |
 | `internal/mailbox/` | stores and stages messages between local conversations |

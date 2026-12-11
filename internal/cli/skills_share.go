@@ -16,6 +16,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
@@ -251,7 +252,7 @@ func folderFingerprint(files map[string]string) string {
 // returned even with an error, and is nil under dryRun, so a sync that
 // fails later can put the links back once the trees written in their
 // place are rolled back.
-func (st *sharedSkillsState) reconcile(prior []string, previous syncStateFile, dryRun bool, notes *adapters.Notes) (*adapters.Session, error) {
+func (st *sharedSkillsState) reconcile(prior []string, previous ledger.SyncStateFile, dryRun bool, notes *adapters.Notes) (*adapters.Session, error) {
 	if dryRun {
 		return nil, nil
 	}
@@ -291,7 +292,7 @@ const (
 
 // reconcileAction decides, without writing, what reconcile does with the
 // prior output p, given the links this run keeps.
-func (st *sharedSkillsState) reconcileAction(p string, previous syncStateFile, keep map[string]string) linkAction {
+func (st *sharedSkillsState) reconcileAction(p string, previous ledger.SyncStateFile, keep map[string]string) linkAction {
 	// Recorded file values cannot become shared skill-folder links.
 	if previous.OutputSums[p] != "" || len(previous.Merged[p].Keys) > 0 {
 		return linkKeep
@@ -324,7 +325,7 @@ func (st *sharedSkillsState) reconcileAction(p string, previous syncStateFile, k
 // to the write, as a dry run leaves it, since the files are not written.
 // A folder held tells it holds a hand edit, which the sync saves beside it,
 // so the folder stays and gets no link.
-func (st *sharedSkillsState) planLinkChanges(prior []string, previous syncStateFile, held func(folder string) bool) []string {
+func (st *sharedSkillsState) planLinkChanges(prior []string, previous ledger.SyncStateFile, held func(folder string) bool) []string {
 	keep := map[string]string{}
 	for _, l := range st.links {
 		keep[l.path] = l.canonical

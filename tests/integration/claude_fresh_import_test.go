@@ -1,12 +1,42 @@
 package integration
 
 import (
+	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
+
+func TestImportClaude_WarnsOnceAboutAnUnsafeLedgerEntry(t *testing.T) {
+	t.Parallel()
+	skipEndToEndInShortMode(t)
+	dir := t.TempDir()
+	files := map[string]string{
+		"agnostic-ai.yaml":         "version: 1\ntargets: [claude]\n",
+		".claude/CLAUDE.md":        "# Project\n",
+		".agnostic-ai/.sync-state": `{"outputs":["../outside.md"],"output_sums":{"../outside.md":"old"}}`,
+	}
+	for name, body := range files {
+		path := filepath.Join(dir, name)
+		must(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		must(t, os.WriteFile(path, []byte(body), 0o644))
+	}
+	cmd := exec.CommandContext(t.Context(), builtBinary(t), "import", "claude")
+	cmd.Dir = dir
+	cmd.Env = append(cmd.Environ(), "AGNOSTIC_AI_NO_UPDATE_CHECK=1")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("import claude: %v\n%s", err, &stderr)
+	}
+	if count := bytes.Count(stderr.Bytes(), []byte("skipped an entry outside the project or inside .git")); count != 1 ||
+		!bytes.Contains(stderr.Bytes(), []byte("../outside.md")) {
+		t.Errorf("stderr = %q, want one warning about ../outside.md", stderr.String())
+	}
+}
 
 // A fresh `import claude` needs no manual edit before lint and sync are
 // quiet, and sync writes the Claude files the project started with (#1327).

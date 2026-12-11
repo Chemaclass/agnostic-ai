@@ -19,6 +19,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/filetxn"
 	"github.com/chemaclass/agnostic-ai/internal/gitexclude"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -61,7 +62,7 @@ type builtinPlanner struct {
 	guard        *gitexclude.Guard
 	initial      builtinProjectSnapshot
 	before       builtinProjectSnapshot
-	previous     syncStateFile
+	previous     ledger.SyncStateFile
 	inputs       []string
 	cfg          *config.Config
 	bundle       spec.Bundle
@@ -76,7 +77,7 @@ type builtinPlanner struct {
 	desired      map[string][]byte
 	sums         map[string]string
 	modes        map[string]os.FileMode
-	merged       map[string]mergedOutput
+	merged       map[string]ledger.MergedOutput
 	outputs      []string
 	// writers maps each planned output to the targets that write it, as
 	// sync records them (recordLedgerWriters).
@@ -104,7 +105,7 @@ func planProjectChangeLocked(root string, change projectChange, where editAudien
 
 func (p *builtinPlanner) loadBaseline() error {
 	req := p.change.builtin
-	initial, err := snapshotBuiltinProject(p.root, []string{config.ConfigFileName, config.LegacyConfigFileName, config.LocalOverrideFileName, stateFilePath(".")})
+	initial, err := snapshotBuiltinProject(p.root, []string{config.ConfigFileName, config.LegacyConfigFileName, config.LocalOverrideFileName, ledger.StateFilePath(".")})
 	if err != nil {
 		return err
 	}
@@ -137,7 +138,7 @@ func (p *builtinPlanner) loadBaseline() error {
 	if p.previous, err = readStateFileStrict("."); err != nil {
 		return err
 	}
-	if p.previous.Version == 0 && initial.files[filepath.ToSlash(stateFilePath("."))].Info() != nil {
+	if p.previous.Version == 0 && initial.files[filepath.ToSlash(ledger.StateFilePath("."))].Info() != nil {
 		return errors.New("run agnostic-ai sync before previewing a web change")
 	}
 	return p.snapshotInputs(cfg)
@@ -150,7 +151,7 @@ func (p *builtinPlanner) snapshotInputs(cfg *config.Config) error {
 	}
 	inputRoots := slices.Clone(inputs)
 	inputs = append(inputs, p.previous.Outputs...)
-	inputs = append(inputs, gitignoreRel(cfg), worktreeIncludeFile, stateFilePath("."))
+	inputs = append(inputs, gitignoreRel(cfg), worktreeIncludeFile, ledger.StateFilePath("."))
 	p.inputs = inputs
 	if p.before, err = snapshotBuiltinProject(p.root, inputs); err != nil {
 		return err
@@ -297,7 +298,7 @@ func (p *builtinPlanner) collectOutputs() error {
 	p.desired = map[string][]byte{p.configPath: p.edited}
 	p.sums = map[string]string{}
 	p.modes = map[string]os.FileMode{}
-	p.merged = map[string]mergedOutput{}
+	p.merged = map[string]ledger.MergedOutput{}
 	p.writers = map[string][]string{}
 	for _, report := range p.reports {
 		var writes []adapters.WrittenFile
@@ -465,7 +466,7 @@ func (p *builtinPlanner) planState() error {
 	}
 	baselineSums := specSums(cfg, p.bundle, cfg.Targets)
 	next := previous
-	next.Version = syncStateVersion
+	next.Version = ledger.SyncStateVersion
 	next.FilesChanged = 0
 	next.SyncedAt = time.Now().UTC()
 	next.Outputs = p.outputs
@@ -491,9 +492,9 @@ func (p *builtinPlanner) planState() error {
 	}
 	state, err := json.Marshal(next)
 	if err != nil {
-		return fmt.Errorf("%s: %w", stateFilePath("."), err)
+		return fmt.Errorf("%s: %w", ledger.StateFilePath("."), err)
 	}
-	p.desired[filepath.ToSlash(stateFilePath("."))] = state
+	p.desired[filepath.ToSlash(ledger.StateFilePath("."))] = state
 	if excludePath != "" {
 		p.desired[excludePath] = exclusion
 	}

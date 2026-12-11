@@ -45,7 +45,7 @@ func newApprovalsLogCmd() *cobra.Command {
 }
 
 func runApprovalsLog(env runEnv, since time.Duration, asJSON bool) error {
-	source, err := userSourceRoot(env.getenv)
+	source, err := approvalsSourceRoot(env)
 	if err != nil {
 		return err
 	}

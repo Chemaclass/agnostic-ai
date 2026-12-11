@@ -14,6 +14,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/filelock"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -45,7 +46,7 @@ func TestProjectCommands_RefuseRunningCommand(t *testing.T) {
 			if !bytes.Equal(before, after) {
 				t.Error("contending command changed project targets")
 			}
-			if _, err := os.Stat(stateFilePath(dir)); !os.IsNotExist(err) {
+			if _, err := os.Stat(ledger.StateFilePath(dir)); !os.IsNotExist(err) {
 				t.Errorf("contending command wrote state: %v", err)
 			}
 		})

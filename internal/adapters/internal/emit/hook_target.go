@@ -1,7 +1,9 @@
 package emit
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"math"
@@ -91,6 +93,10 @@ func WithoutHookTarget[V any](env map[string]V, target V) map[string]V {
 func SetHookTargetEnv(doc *OrderedJSON, target string, want bool) error {
 	env := NewOrderedJSON()
 	if raw, ok := doc.Get("env"); ok {
+		raw = bytes.TrimSpace(raw)
+		if len(raw) > 0 && raw[0] != '{' && !bytes.Equal(raw, []byte("null")) {
+			return errors.New("env must be an object")
+		}
 		if err := json.Unmarshal(raw, env); err != nil {
 			return fmt.Errorf("parse env: %w", err)
 		}

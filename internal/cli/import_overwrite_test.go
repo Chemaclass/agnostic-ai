@@ -14,6 +14,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -880,7 +881,7 @@ func TestImport_StateFileItWritesDoesNotCountAsASync(t *testing.T) {
 	if out, err := runCLI(t, "import", "claude", "--overwrite"); err != nil {
 		t.Fatalf("import: %v\n%s", err, out)
 	}
-	if _, err := os.Stat(stateFilePath(".")); err != nil {
+	if _, err := os.Stat(ledger.StateFilePath(".")); err != nil {
 		t.Fatalf("import kept no record: %v", err)
 	}
 
@@ -898,13 +899,13 @@ const corruptState = "{not json\n"
 // over it.
 func TestImport_KeepsAStateFileThatDoesNotParse(t *testing.T) {
 	importOverwriteProject(t)
-	writeFile(t, stateFilePath("."), corruptState)
+	writeFile(t, ledger.StateFilePath("."), corruptState)
 
 	if out, err := runCLI(t, "import", "claude", "--overwrite"); err != nil {
 		t.Fatalf("import: %v\n%s", err, out)
 	}
 
-	if got := readFile(t, stateFilePath(".")); got != corruptState {
+	if got := readFile(t, ledger.StateFilePath(".")); got != corruptState {
 		t.Errorf("state file = %q, want it left as it was", got)
 	}
 }
@@ -914,14 +915,14 @@ func TestUse_RefusesToWriteOverAStateFileThatDoesNotParse(t *testing.T) {
 	silence(t)
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\n")
 	writeFile(t, ".cursor/rules/style.mdc", "---\ndescription: Cursor style.\nalwaysApply: true\n---\nUse spaces.\n")
-	writeFile(t, stateFilePath("."), corruptState)
+	writeFile(t, ledger.StateFilePath("."), corruptState)
 
 	_, err := runCLI(t, "use", "cursor")
 
 	if err == nil || !strings.Contains(err.Error(), "fix or delete it, then run agnostic-ai use again") {
 		t.Fatalf("use did not refuse the unreadable state file: %v", err)
 	}
-	if got := readFile(t, stateFilePath(".")); got != corruptState {
+	if got := readFile(t, ledger.StateFilePath(".")); got != corruptState {
 		t.Errorf("state file = %q, want it left as it was", got)
 	}
 }

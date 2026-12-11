@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -332,7 +333,7 @@ func TestSyncCheckJSON_NoLedgerReportsStale(t *testing.T) {
 	silence(t)
 	captureLogOut(t)
 	syncThenEditRule(t, dir)
-	if err := os.Remove(stateFilePath(dir)); err != nil {
+	if err := os.Remove(ledger.StateFilePath(dir)); err != nil {
 		t.Fatal(err)
 	}
 

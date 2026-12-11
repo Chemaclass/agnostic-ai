@@ -15,6 +15,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
@@ -121,7 +122,7 @@ func (copy flatWorkspaceCopy) unchanged(native string, files projectfs.Access) (
 	if err != nil || !info.Mode().IsRegular() {
 		return false, nil
 	}
-	if fileSum(native) != copy.sum {
+	if ledger.FileSum(native) != copy.sum {
 		return false, fmt.Errorf("%s is an edited workspace copy; bring its edits into %s before importing", native, copy.source)
 	}
 	if err := im.checkFlatSkillAssets(filepath.Dir(native), copy.source); err != nil {
@@ -133,7 +134,7 @@ func (copy flatWorkspaceCopy) unchanged(native string, files projectfs.Access) (
 // A workspace copy with the same recorded bytes as its root skill is
 // already imported through the root. A distinct scoped spec takes precedence.
 func (im importer) cursorWorkspaceCopies(root, dstDir string) map[string]flatWorkspaceCopy {
-	outputs := readStateFileWithAccess(root, im.files).OutputSums
+	outputs := ledger.ReadStateFileWithAccess(root, im.files).OutputSums
 	if len(outputs) == 0 {
 		return nil
 	}

@@ -11,6 +11,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -238,7 +239,7 @@ func TestSync_UnparseableAiderConfSaysWhy(t *testing.T) {
 
 func setLedgerVersion(t *testing.T, version int) {
 	t.Helper()
-	raw, err := os.ReadFile(stateFilePath("."))
+	raw, err := os.ReadFile(ledger.StateFilePath("."))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +248,7 @@ func setLedgerVersion(t *testing.T, version int) {
 		t.Fatal(err)
 	}
 	doc["version"] = version
-	writeJSONFile(t, stateFilePath("."), doc)
+	writeJSONFile(t, ledger.StateFilePath("."), doc)
 }
 
 // A rules-file change takes the entry sync added for the old path out

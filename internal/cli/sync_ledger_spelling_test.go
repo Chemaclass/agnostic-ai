@@ -4,12 +4,10 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters"
-	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -123,62 +121,13 @@ func TestSync_LedgerSpelling_SecondSyncKeepsAMergedFile(t *testing.T) {
 	}
 }
 
-func TestSync_LedgerSpelling_KeepsWindowsSeparatorsAndDotDot(t *testing.T) {
-	state := syncStateFile{
-		Outputs:    []string{`.claude\settings.json`, "./AGENTS.md", "alias/../settings.json"},
-		OutputSums: map[string]string{`.claude\settings.json`: "a", "./AGENTS.md": "b", "alias/../settings.json": "c"},
-		Merged:     map[string]mergedOutput{`.claude\settings.json`: {Created: true}, "alias/../settings.json": {Created: true}},
-	}
-
-	state.mergeSpellings(t.TempDir(), func(p string) string { return config.CleanOutputPathOn(p, "windows") })
-
-	want := []string{`.claude\settings.json`, "AGENTS.md", "alias/../settings.json"}
-	if !slices.Equal(state.Outputs, want) {
-		t.Errorf("outputs = %q, want %q", state.Outputs, want)
-	}
-	if state.OutputSums[`.claude\settings.json`] != "a" || state.OutputSums["AGENTS.md"] != "b" || state.OutputSums["alias/../settings.json"] != "c" {
-		t.Errorf("sums = %v", state.OutputSums)
-	}
-	if _, ok := state.Merged[`.claude\settings.json`]; !ok {
-		t.Errorf("merged = %v, want the backslash record kept", state.Merged)
-	}
-	if _, ok := state.Merged["alias/../settings.json"]; !ok {
-		t.Errorf("merged = %v, want the .. record kept", state.Merged)
-	}
-}
-
-func TestSync_LedgerSpelling_UnitesTheClaimsOfTwoSpellings(t *testing.T) {
-	theme := adapters.MergedKey{Path: []string{"theme"}}
-	model := adapters.MergedKey{Path: []string{"model"}}
-	state := syncStateFile{
-		Outputs: []string{"./settings.json", "settings.json"},
-		Merged: map[string]mergedOutput{
-			"./settings.json": {Keys: []adapters.MergedKey{theme}, Created: true},
-			"settings.json":   {Keys: []adapters.MergedKey{model}},
-		},
-	}
-
-	state.mergeSpellings(t.TempDir(), config.CleanOutputPath)
-
-	got, ok := state.Merged["settings.json"]
-	if !ok || len(state.Merged) != 1 {
-		t.Fatalf("merged = %v, want one settings.json record", state.Merged)
-	}
-	if len(got.Keys) != 2 || !got.Created {
-		t.Errorf("record = %+v, want both keys and created", got)
-	}
-	if !slices.Equal(state.Outputs, []string{"settings.json"}) {
-		t.Errorf("outputs = %q", state.Outputs)
-	}
-}
-
-func rawLedger(t *testing.T) syncStateFile {
+func rawLedger(t *testing.T) ledger.SyncStateFile {
 	t.Helper()
-	data, err := os.ReadFile(stateFilePath("."))
+	data, err := os.ReadFile(ledger.StateFilePath("."))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var state syncStateFile
+	var state ledger.SyncStateFile
 	if err := json.Unmarshal(data, &state); err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +163,7 @@ func TestDoctorFix_LedgerSpelling_ReleasesAnOldSpellingsClaim(t *testing.T) {
 
 func TestRecordOutputSums_RewritesAnOldSpelling(t *testing.T) {
 	testutil.TempCwd(t)
-	if err := replaceStateFile(".", syncStateFile{Version: syncStateVersion, Outputs: []string{"./AGENTS.md"}, OutputSums: map[string]string{"./AGENTS.md": "old"}}); err != nil {
+	if err := replaceStateFile(".", ledger.SyncStateFile{Version: ledger.SyncStateVersion, Outputs: []string{"./AGENTS.md"}, OutputSums: map[string]string{"./AGENTS.md": "old"}}); err != nil {
 		t.Fatal(err)
 	}
 

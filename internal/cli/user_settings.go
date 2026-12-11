@@ -150,12 +150,39 @@ func userSettingsFor(target string, g userTarget, settings []spec.Entry, notes *
 	noteIgnoredUserSettings(target, f, passthrough, notes)
 	// An x-<target> key wins over the portable field it shares a key
 	// with, or sits above or below.
+	jsonSettings := f.format == "json" || f.format == flatJSONFormat
+	checked := map[string]bool{}
 	out = slices.DeleteFunc(out, func(s userSetting) bool {
-		return slices.ContainsFunc(passthrough, func(c userSetting) bool {
+		i := slices.IndexFunc(passthrough, func(c userSetting) bool {
 			return settingsKeysOverlap(c.key, s.key, f.format)
 		})
+		if i < 0 {
+			return false
+		}
+		if jsonSettings {
+			key, managed, custom := userSettingsOverlapShape(s, passthrough[i])
+			if !checked[key] {
+				checked[key] = true
+				// Reuse the project merge's shape note.
+				notes.MergeSettingsCustomValue(target, key, managed, custom)
+			}
+		}
+		return true
 	})
 	return append(out, passthrough...)
+}
+
+// userSettingsOverlapShape compares overlapping keys at their common path.
+// A flattened child key represents an object at the parent's path.
+func userSettingsOverlapShape(managed, custom userSetting) (string, any, any) {
+	switch {
+	case managed.key == custom.key:
+		return managed.key, managed.value, custom.value
+	case strings.HasPrefix(custom.key, managed.key+"."):
+		return managed.key, managed.value, map[string]any{}
+	default:
+		return custom.key, map[string]any{}, custom.value
+	}
 }
 
 // noteIgnoredUserSettings keeps each key the target ignores in user

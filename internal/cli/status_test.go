@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -139,7 +140,7 @@ func TestStatus_NoStateFile_MtimeFallback(t *testing.T) {
 	if err := syncCmd.Execute(); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(stateFilePath(".")); err != nil && !os.IsNotExist(err) {
+	if err := os.Remove(ledger.StateFilePath(".")); err != nil && !os.IsNotExist(err) {
 		t.Fatal(err)
 	}
 

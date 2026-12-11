@@ -12,6 +12,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -107,7 +108,7 @@ func TestCollectDrift_ReportsLeftoverWithoutLedger(t *testing.T) {
 	if err := os.Remove(rule); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(stateFilePath(dir)); err != nil {
+	if err := os.Remove(ledger.StateFilePath(dir)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -173,7 +174,7 @@ func TestLeftoverReport_EmptyLedgerDoesNotFallBack(t *testing.T) {
 	cfg := &config.Config{Targets: []string{"codex"}}
 	generated := filepath.Join("services", "api", "AGENTS.md")
 	writeFile(t, generated, header.With("api rule body\n", header.FormatMarkdown))
-	writeFile(t, stateFilePath("."), "{\"version\":4,\"synced_at\":\"2026-01-01T00:00:00Z\",\"outputs\":[]}\n")
+	writeFile(t, ledger.StateFilePath("."), "{\"version\":4,\"synced_at\":\"2026-01-01T00:00:00Z\",\"outputs\":[]}\n")
 	git("add", "-A")
 	git("commit", "-q", "-m", "base")
 

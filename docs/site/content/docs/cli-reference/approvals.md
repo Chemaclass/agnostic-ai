@@ -20,6 +20,8 @@ agnostic-ai approvals ask             # show every prompt again
 agnostic-ai approvals log --since 1h  # what the hook decided in the last hour
 ```
 
+These commands resolve a relative `AGNOSTIC_AI_HOME` from the working directory. Permission hooks and companion approvals require an absolute `AGNOSTIC_AI_HOME`. When checking Codex hook trust, `approvals status` resolves a relative `CODEX_HOME` from the working directory.
+
 ## approvals status
 
 Prints one line per tool that `sync --scope user` writes: the mode for the working directory, the setting that chose it, and how the tool carries it out. A tool with no route for its mode falls back to `ask`, and the line gives the reason. The tools in [the review table](@/docs/global-configuration-reference.md#global-approvals-review) have a route for `review`: their own reviewer, which `sync --scope user` turns on. Claude Code, Codex, Kiro, Qwen Code and Qoder have a route for `yolo`: a hook. For `yolo` it also checks that the hook is installed and, for Codex, trusted in `/hooks`, and, for Kiro, Qwen Code and Qoder, that no rule of theirs asks; until then the tool falls back to `ask`. On Windows `yolo` falls back to `ask`. [Approvals per tool](@/docs/approvals.md#per-tool) lists the routes. A last line says whether [`approvals.companion`](@/docs/approvals.md#answer-from-the-companion) is on; `--json` has it as `companion`.

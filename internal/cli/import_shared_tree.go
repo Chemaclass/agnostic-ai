@@ -15,6 +15,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -498,8 +499,8 @@ func (im importer) isSyncBackup(path string) bool {
 	if real == "" {
 		return false
 	}
-	got := fileSum(path)
-	for b, sum := range readStateFileWithAccess(".", im.files).Backups {
+	got := ledger.FileSum(path)
+	for b, sum := range ledger.ReadStateFileWithAccess(".", im.files).Backups {
 		if sum != got {
 			continue
 		}

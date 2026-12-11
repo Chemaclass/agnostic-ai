@@ -17,6 +17,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -70,7 +71,7 @@ func offerOrphanRemoval(cfg *config.Config, reports []driftReport, backup bool, 
 	sess.SetUnmanaged(cfg.Sync.Unmanaged)
 	sess.SetBackup(backup)
 	removed, refused := 0, 0
-	released := map[string]*mergedOutput{}
+	released := map[string]*ledger.MergedOutput{}
 	defer func() {
 		if err := recordMergedRelease(".", released); err != nil {
 			fmt.Fprintf(os.Stderr, "! state file: %v\n", err)

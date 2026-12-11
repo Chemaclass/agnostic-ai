@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/filetxn"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -42,11 +43,11 @@ func TestPackApplyRemove_RefusesSyncOwnedFiles(t *testing.T) {
 	if err := refuseSyncOwnedPackChanges(dir, root, changes); err != nil {
 		t.Fatalf("no sync ledger: %v", err)
 	}
-	path := stateFilePath(dir)
+	path := ledger.StateFilePath(dir)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	data, err := json.Marshal(syncStateFile{Version: syncStateVersion, Outputs: []string{".mcp.json"}})
+	data, err := json.Marshal(ledger.SyncStateFile{Version: ledger.SyncStateVersion, Outputs: []string{".mcp.json"}})
 	if err != nil {
 		t.Fatal(err)
 	}

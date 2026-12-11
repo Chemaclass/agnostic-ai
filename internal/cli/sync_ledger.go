@@ -11,6 +11,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
@@ -202,7 +203,7 @@ func reconcilePartialLedger(ledger, priorOutputs []string, coversAll bool) []str
 // A dry run records no writes, so the current output set is unknown and
 // every prior output would look orphaned. It sweeps nothing and returns
 // an empty ledger, which callers never persist on a dry run.
-func sweepAndFinalizeLedger(sess *adapters.Session, prev syncStateFile, session []string, written map[string]string, writers map[string][]string, merged map[string]mergedOutput, emitted []string, coversAll, dryRun bool) (ledger syncLedger, kept, removed, stripped []string, err error) {
+func sweepAndFinalizeLedger(sess *adapters.Session, prev ledger.SyncStateFile, session []string, written map[string]string, writers map[string][]string, merged map[string]ledger.MergedOutput, emitted []string, coversAll, dryRun bool) (ledger syncLedger, kept, removed, stripped []string, err error) {
 	if dryRun {
 		return syncLedger{}, nil, nil, nil, nil
 	}
@@ -245,7 +246,7 @@ func sweepAndFinalizeLedger(sess *adapters.Session, prev syncStateFile, session 
 // ledger it carries that ledger's list forward, minus what it wrote.
 // With none, it records every candidate it did not write and names none:
 // a later check or full sync drops the ones a full render emits.
-func keepUnledgered(cfg *config.Config, prev syncStateFile, missing bool, ledger *syncLedger, written map[string]string, complete bool) driftReport {
+func keepUnledgered(cfg *config.Config, prev ledger.SyncStateFile, missing bool, ledger *syncLedger, written map[string]string, complete bool) driftReport {
 	if !complete && !missing {
 		for _, p := range prev.Unledgered {
 			if _, ok := written[p]; !ok {

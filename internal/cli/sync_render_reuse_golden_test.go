@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
@@ -156,7 +157,7 @@ func projectTree(t *testing.T, root string) string {
 			lines = append(lines, "=== "+rel+"\n"+string(data[start:])+"\n")
 			return nil
 		}
-		if rel == ".gitignore" || rel == filepath.ToSlash(stateFilePath(".")) {
+		if rel == ".gitignore" || rel == filepath.ToSlash(ledger.StateFilePath(".")) {
 			lines = append(lines, "=== "+rel+" "+info.Mode().String()+"\n"+string(data)+"\n")
 			return nil
 		}

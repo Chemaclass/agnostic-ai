@@ -91,6 +91,7 @@ effort:
 - Targets not in the table raise a coverage note for `model` and `effort`. So does `effort` on Gemini and Kimi Code.
 - Augment also takes `x-augment` keys, such as `shell`.
 - A dotted key is a nested JSON object, except for Kiro CLI's literal dotted keys. For `model.name`, sync sets `name` inside `model` and leaves the other keys alone.
+- In a JSON user settings file, a target-specific `x-<target>` value wins when it overlaps a portable setting. Sync prints a note when the values have different shapes. For example, an object under `x-claude.model` replaces a portable `model` string.
 
 <details>
 <summary>Details: accepted effort values</summary>
