@@ -17,15 +17,16 @@ func CheckedUserMCPServers(target string, mcps []spec.Entry, collectors ...*Note
 	if err != nil {
 		return nil, false, err
 	}
+	notes := emit.FirstNotes(collectors)
 	if r, ok := a.(CheckedUserMCPRenderer); ok {
-		servers, err := r.CheckedUserMCPServers(userMCPs(a, mcps, collectors...), collectors...)
+		servers, err := r.CheckedUserMCPServers(userMCPs(a, mcps, notes), notes)
 		return servers, true, err
 	}
 	r, ok := a.(UserMCPRenderer)
 	if !ok {
 		return nil, false, nil
 	}
-	return r.UserMCPServers(userMCPs(a, mcps, collectors...), collectors...), true, nil
+	return r.UserMCPServers(userMCPs(a, mcps, notes), notes), true, nil
 }
 
 // UserMCPServerTables renders the MCP specs that emit to target as TOML
@@ -40,13 +41,13 @@ func UserMCPServerTables(target string, mcps []spec.Entry, collectors ...*Notes)
 	if !ok {
 		return nil, false
 	}
-	return r.UserMCPServerTables(userMCPs(a, mcps, collectors...), collectors...), true
+	notes := emit.FirstNotes(collectors)
+	return r.UserMCPServerTables(userMCPs(a, mcps, notes), notes), true
 }
 
 // userMCPs leaves agent-only servers out: a user MCP file is live in
 // every session, and sync --scope user writes no server into an agent file.
-func userMCPs(a Adapter, mcps []spec.Entry, collectors ...*Notes) []spec.Entry {
-	notes := emit.FirstNotes(collectors)
+func userMCPs(a Adapter, mcps []spec.Entry, notes *Notes) []spec.Entry {
 	shared, only := spec.SplitAgentOnly((spec.Bundle{MCPs: mcps}).For(a.Name()).MCPs)
 	for _, e := range only {
 		notes.EntryOmitted(a.Name(), spec.KindMCP, e.Name)
@@ -85,7 +86,8 @@ func UserMCPArrayRecords(target string, mcps []spec.Entry, collectors ...*Notes)
 	if !ok {
 		return nil, nil
 	}
-	return r.UserMCPArrayRecords(userMCPs(a, mcps, collectors...), collectors...)
+	notes := emit.FirstNotes(collectors)
+	return r.UserMCPArrayRecords(userMCPs(a, mcps, notes), notes)
 }
 
 func UserHookArrayRecordsForPlatform(target string, hooks []spec.Entry, scriptsDir, platform string, collectors ...*Notes) ([]map[string]any, error) {

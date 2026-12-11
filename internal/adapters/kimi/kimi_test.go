@@ -116,7 +116,7 @@ func TestNativeHooks_RejectInvalidSectionFieldsAndTimeouts(t *testing.T) {
 func TestMCP_RejectsInvalidNativeShape(t *testing.T) {
 	for _, extra := range []map[string]any{{"enabledTools": false}, {"startupTimeoutMs": 1.5}, {"auth": true}, {"bearerTokenEnvVar": ""}} {
 		meta := map[string]any{"url": "https://example.com/mcp", "x-kimi": extra}
-		if _, err := (Adapter{}).CheckedUserMCPServers([]spec.Entry{{Name: "docs", Meta: meta}}); err == nil {
+		if _, err := (Adapter{}).CheckedUserMCPServers([]spec.Entry{{Name: "docs", Meta: meta}}, emit.DiscardNotes); err == nil {
 			t.Errorf("invalid MCP accepted: %#v", extra)
 		}
 	}

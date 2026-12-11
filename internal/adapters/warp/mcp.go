@@ -48,8 +48,7 @@ func buildMCPDocument(mcps []spec.Entry) (string, error) {
 	return string(raw) + "\n", nil
 }
 
-func (Adapter) UserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any {
-	notes := emit.FirstNotes(collectors)
+func (Adapter) UserMCPServers(mcps []spec.Entry, notes *emit.Notes) map[string]any {
 	mcps = notes.DropMCPDisabled(target, mcps, "a disabled server is left out of ~/.warp/.mcp.json, where user-level servers auto-spawn by default")
 	return buildMCPServers(mcps)
 }

@@ -226,8 +226,7 @@ func noteMCPSettingsOnly(mcps []spec.Entry, notes *emit.Notes) {
 // what OpenHands sends for one (docs.openhands.dev/openhands/usage/settings/mcp-settings,
 // "Bearer token: Enter the token in API Key. OpenHands sends
 // Authorization: Bearer <token>").
-func (Adapter) UserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any {
-	notes := emit.FirstNotes(collectors)
+func (Adapter) UserMCPServers(mcps []spec.Entry, notes *emit.Notes) map[string]any {
 	mcps = notes.DropMCPDisabled(target, mcps, "a disabled server is left out of the OpenHands MCP config, whose disabled key is undocumented")
 	timeouts, shadowedKeys := 0, 0
 	out := map[string]any{}

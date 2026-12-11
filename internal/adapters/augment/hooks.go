@@ -166,8 +166,8 @@ func SessionOnlyEvent(event string) bool { return sessionOnlyEvents[event] }
 // NoteUserHookGaps raises the coverage note the project hooks block
 // raises for a Claude-style matcher, for hooks sync --scope user writes to
 // ~/.augment/settings.json.
-func NoteUserHookGaps(hooks []spec.Entry, collectors ...*emit.Notes) {
-	buildHooksBlock(hooks, emit.FirstNotes(collectors))
+func NoteUserHookGaps(hooks []spec.Entry, notes *emit.Notes) {
+	buildHooksBlock(hooks, notes)
 }
 
 // HookTimeout converts a spec's timeout in seconds to the milliseconds
@@ -181,8 +181,7 @@ func HookTimeout(meta map[string]any) (any, bool) {
 
 // UserMCPServers renders mcps as the `mcpServers` map of
 // ~/.augment/settings.json, the same builder the project file uses.
-func (Adapter) UserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any {
-	notes := emit.FirstNotes(collectors)
+func (Adapter) UserMCPServers(mcps []spec.Entry, notes *emit.Notes) map[string]any {
 	mcps = notes.DropMCPDisabled(target, mcps, "a disabled server is left out of ~/.augment/settings.json, which has no per-server disable key")
 	mcps = notes.DropMCPWebSocket(target, mcps, mcpWebSocketGapReason)
 	return notes.BuildMCPServersMap(mcps, emit.MCPSchemaServersMap, emit.WithMCPStdioCWD())

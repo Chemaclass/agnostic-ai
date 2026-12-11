@@ -603,8 +603,7 @@ func mdc(e spec.Entry) string {
 
 // UserMCPServers renders mcps as the `mcpServers` map of ~/.cursor/mcp.json,
 // with the builder the project file uses.
-func (Adapter) UserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any {
-	notes := emit.FirstNotes(collectors)
+func (Adapter) UserMCPServers(mcps []spec.Entry, notes *emit.Notes) map[string]any {
 	mcps = notes.DropMCPDisabled(target, mcps, userMCPDisabledReason)
 	return notes.BuildMCPServersMap(mcps, emit.MCPSchemaServersMap, emit.WithCursorMCPExtras())
 }

@@ -148,7 +148,7 @@ type AgentEmitter interface {
 
 // agentWideningReporter reports broader native agent grants during user sync. Without it, there is no adapter-specific report.
 type agentWideningReporter interface {
-	ReportAgentWidening(agents []spec.Entry, mode string, collectors ...*emit.Notes) error
+	ReportAgentWidening(agents []spec.Entry, mode string, notes *emit.Notes) error
 }
 
 // capabilityWidener lists extra scope changes made by native agent tool names. Without it, only the shared widening checks apply.
@@ -166,12 +166,12 @@ type agentMCPInliner interface {
 	AgentMCPForm() emit.AgentMCPForm
 	// AgentMCPServers renders mcps as the agent file's inline server
 	// definitions, keyed by server name.
-	AgentMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any
+	AgentMCPServers(mcps []spec.Entry, notes *emit.Notes) map[string]any
 }
 
 // CheckedUserMCPRenderer renders user MCP servers and reports invalid output. Without it, user sync tries UserMCPRenderer.
 type CheckedUserMCPRenderer interface {
-	CheckedUserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) (map[string]any, error)
+	CheckedUserMCPServers(mcps []spec.Entry, notes *emit.Notes) (map[string]any, error)
 }
 
 // mcpCommandListAccepter reports whether MCP can launch a list of command words. Without it, command lists are unsupported.
@@ -191,7 +191,7 @@ type mcpLaunchViewer interface {
 
 // mcpReferenceRewriter rewrites MCP environment references itself. Without it, shared rewriting uses the declared reference forms.
 type mcpReferenceRewriter interface {
-	RewriteMCPReferences([]spec.Entry, ...*emit.Notes) []spec.Entry
+	RewriteMCPReferences([]spec.Entry, *emit.Notes) []spec.Entry
 }
 
 // userArrayCanonicalizer normalizes a native user record for comparison. Without it, the original record is compared.
@@ -206,17 +206,17 @@ type userMCPArrayIdentityValidator interface {
 
 // UserMCPArrayRenderer renders native user MCP records stored in a TOML array. Without it, no array records are produced.
 type UserMCPArrayRenderer interface {
-	UserMCPArrayRecords([]spec.Entry, ...*emit.Notes) ([]map[string]any, error)
+	UserMCPArrayRecords([]spec.Entry, *emit.Notes) ([]map[string]any, error)
 }
 
 // UserMCPRenderer renders native user MCP servers keyed by name. Without either map renderer, user sync has no map output.
 type UserMCPRenderer interface {
-	UserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any
+	UserMCPServers(mcps []spec.Entry, notes *emit.Notes) map[string]any
 }
 
 // UserMCPTableRenderer renders native user MCP servers as TOML tables. Without it, that table output is unavailable.
 type UserMCPTableRenderer interface {
-	UserMCPServerTables(mcps []spec.Entry, collectors ...*emit.Notes) map[string]string
+	UserMCPServerTables(mcps []spec.Entry, notes *emit.Notes) map[string]string
 }
 
 // Hooks.

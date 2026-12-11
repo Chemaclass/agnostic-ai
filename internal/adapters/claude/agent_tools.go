@@ -140,8 +140,8 @@ func WidenedAgentTools(a spec.Entry) ([]string, bool) {
 
 // ReportAgentWidening reports each scoped agent capability for user-level
 // sync, under the home's on-unsupported mode.
-func (Adapter) ReportAgentWidening(agents []spec.Entry, mode string, collectors ...*emit.Notes) error {
-	return reportWidenedTools(agents, mode, emit.FirstNotes(collectors))
+func (Adapter) ReportAgentWidening(agents []spec.Entry, mode string, notes *emit.Notes) error {
+	return reportWidenedTools(agents, mode, notes)
 }
 
 // TranslateAgentCapability names the tool Claude Code grants an agent for

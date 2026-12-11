@@ -519,10 +519,9 @@ func writeMCPSharedFields(sb *strings.Builder, meta map[string]any) {
 // UserMCPServerTables renders each MCP server as its `[mcp_servers.<name>]`
 // table text, subtables included, keyed by server name, the same text the
 // project config.toml carries.
-func (Adapter) UserMCPServerTables(mcps []spec.Entry, collectors ...*emit.Notes) map[string]string {
-	notes := emit.DiscardNotes
-	if len(collectors) > 0 && collectors[0] != nil {
-		notes = collectors[0]
+func (Adapter) UserMCPServerTables(mcps []spec.Entry, notes *emit.Notes) map[string]string {
+	if notes == nil {
+		notes = emit.DiscardNotes
 	}
 	out := map[string]string{}
 	for _, m := range mcps {

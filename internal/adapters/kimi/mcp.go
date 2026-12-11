@@ -38,8 +38,7 @@ func resolveMCPMeta(meta map[string]any) map[string]any {
 	return m
 }
 
-func (Adapter) PrepareMCPReferences(mcps []spec.Entry, collectors ...*emit.Notes) []spec.Entry {
-	notes := emit.FirstNotes(collectors)
+func (Adapter) PrepareMCPReferences(mcps []spec.Entry, notes *emit.Notes) []spec.Entry {
 	out := make([]spec.Entry, 0, len(mcps))
 	for _, e := range mcps {
 		m := resolveMCPMeta(e.Meta)
@@ -107,8 +106,7 @@ func (Adapter) PrepareMCPReferences(mcps []spec.Entry, collectors ...*emit.Notes
 	}
 	return out
 }
-func (Adapter) RewriteMCPReferences(mcps []spec.Entry, collectors ...*emit.Notes) []spec.Entry {
-	notes := emit.FirstNotes(collectors)
+func (Adapter) RewriteMCPReferences(mcps []spec.Entry, notes *emit.Notes) []spec.Entry {
 	out := (emit.MCPEnvRefForms{}).RewriteMCPEnvRefs(target, (Adapter{}).MCPLaunchView(), (Adapter{}).PrepareMCPReferences(mcps, notes), notes)
 	for i := range out {
 		for _, key := range []string{"command", "cwd"} {
@@ -146,7 +144,7 @@ func IsPartialMCPOverride(e spec.Entry) bool {
 	return err == nil && partial
 }
 
-func (Adapter) CheckedUserMCPServers(mcps []spec.Entry, _ ...*emit.Notes) (map[string]any, error) {
+func (Adapter) CheckedUserMCPServers(mcps []spec.Entry, _ *emit.Notes) (map[string]any, error) {
 	return checkedMCPServers(mcps)
 }
 

@@ -37,8 +37,8 @@ func buildMCPDocument(mcps []spec.Entry, notes *emit.Notes) (string, error) {
 	return string(raw) + "\n", nil
 }
 
-func (Adapter) UserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any {
-	return buildMCPServers(mcps, emit.FirstNotes(collectors))
+func (Adapter) UserMCPServers(mcps []spec.Entry, notes *emit.Notes) map[string]any {
+	return buildMCPServers(mcps, notes)
 }
 
 func buildMCPServers(mcps []spec.Entry, notes *emit.Notes) map[string]any {

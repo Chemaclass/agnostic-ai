@@ -75,7 +75,7 @@ func ReportAgentWidening(target string, agents []spec.Entry, mode string, collec
 	if !ok {
 		return nil
 	}
-	if err := reporter.ReportAgentWidening((spec.Bundle{Agents: agents}).For(target).Agents, mode, collectors...); err != nil {
+	if err := reporter.ReportAgentWidening((spec.Bundle{Agents: agents}).For(target).Agents, mode, emit.FirstNotes(collectors)); err != nil {
 		return TargetError(target, err)
 	}
 	return nil

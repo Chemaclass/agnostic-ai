@@ -16,8 +16,8 @@ func HooksFilePath(cfg *config.Config) string {
 
 // HookDoc renders the crush.json hooks sync writes for h alone, or nil
 // when h produces no handler.
-func HookDoc(h spec.Entry, collectors ...*emit.Notes) ([]byte, error) {
-	block, err := buildHooksBlock([]spec.Entry{h}, emit.FirstNotes(collectors))
+func HookDoc(h spec.Entry, notes *emit.Notes) ([]byte, error) {
+	block, err := buildHooksBlock([]spec.Entry{h}, notes)
 	if err != nil {
 		return nil, err
 	}

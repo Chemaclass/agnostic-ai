@@ -220,8 +220,7 @@ func buildMCPServer(e spec.Entry) map[string]any {
 
 // UserMCPServers renders mcps as the `mcpServers` map of the user
 // settings file, with the builder the project file uses.
-func (Adapter) UserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any {
-	notes := emit.FirstNotes(collectors)
+func (Adapter) UserMCPServers(mcps []spec.Entry, notes *emit.Notes) map[string]any {
 	return buildMCPMap(notes.DropMCPWebSocket(target, mcps, mcpWebSocketGapReason))
 }
 

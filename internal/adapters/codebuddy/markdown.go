@@ -86,8 +86,7 @@ func validateAgentTools(agents []spec.Entry) error {
 	return nil
 }
 
-func (Adapter) ReportAgentWidening(agents []spec.Entry, mode string, collectors ...*emit.Notes) error {
-	notes := emit.FirstNotes(collectors)
+func (Adapter) ReportAgentWidening(agents []spec.Entry, mode string, notes *emit.Notes) error {
 	if err := validateAgentTools(agents); err != nil {
 		return err
 	}

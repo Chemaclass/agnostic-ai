@@ -112,8 +112,7 @@ func buildMCPServers(entries []spec.Entry, notes *emit.Notes) (map[string]any, e
 	return servers, nil
 }
 
-func (Adapter) CheckedUserMCPServers(entries []spec.Entry, collectors ...*emit.Notes) (map[string]any, error) {
-	notes := emit.FirstNotes(collectors)
+func (Adapter) CheckedUserMCPServers(entries []spec.Entry, notes *emit.Notes) (map[string]any, error) {
 	servers, err := buildMCPServers(entries, notes)
 	if err != nil {
 		return nil, err
