@@ -163,20 +163,78 @@ func mergeUserPersonalInner(path, format string, base []byte, want []userSetting
 	}
 	_, managedRetention := originals[retention]
 	managedRetention = retention != "" && (portable || managedRetention)
-	next := map[string]userSettingOriginal{}
-	modifiedWant := slices.Clone(want)
-	var restored []string
-	var nativeRestored []string
+	edit := personalSettingsEdits{
+		nextOriginals: map[string]userSettingOriginal{},
+		want:          slices.Clone(want),
+		data:          data,
+		previous:      previous,
+	}
+	if err := edit.captureAndRestoreOriginals(path, format, values, want, originals, &parents, personal); err != nil {
+		return userSettingsMerge{}, nil, err
+	}
+	mergeBase := base
+	if len(edit.nativeRestored) > 0 {
+		mergeBase = edit.data
+	}
+	m, err := mergeUserSettingsWithLists(path, format, mergeBase, edit.want, edit.previous, &parents, userTargets[target].settings.itemLists)
+	if err != nil {
+		return m, nil, err
+	}
+	if len(edit.nativeRestored) > 0 && m.data == nil {
+		m.data = edit.data
+	}
+	for _, key := range edit.nativeRestored {
+		m.changes = append(m.changes, "restore "+key)
+	}
+	if m.data != nil && strings.TrimSpace(string(m.data)) == "" {
+		for _, original := range originals {
+			if original.EmptyFile != nil {
+				m.data = []byte(*original.EmptyFile)
+				break
+			}
+		}
+	}
+	for _, key := range edit.restored {
+		after := m.data
+		if after == nil {
+			after = edit.data
+		}
+		if start, end, ok := jsonKeyValueSpan(string(after), key, format == flatJSONFormat); ok && (format == "json" || format == flatJSONFormat) {
+			m.data = append(append(append([]byte(nil), after[:start]...), originals[key].Raw...), after[end:]...)
+		}
+		delete(m.owned, key)
+	}
+	if managedRetention && m.data != nil {
+		if err := warnShorterRetention(target, path, format, retention, values, m.data, warn); err != nil {
+			return m, nil, err
+		}
+	}
+	if len(edit.nextOriginals) == 0 {
+		edit.nextOriginals = nil
+	}
+	return m, edit.nextOriginals, nil
+}
+
+type personalSettingsEdits struct {
+	data           []byte
+	previous       map[string]any
+	want           []userSetting
+	nextOriginals  map[string]userSettingOriginal
+	restored       []string
+	nativeRestored []string
+}
+
+func (edit *personalSettingsEdits) captureAndRestoreOriginals(path, format string, values map[string]any, want []userSetting, originals map[string]userSettingOriginal, parents *jsonParents, personal []string) error {
 	keys := slices.Concat(personal, slices.Collect(maps.Keys(originals)))
 	slices.Sort(keys)
 	for _, key := range slices.Compact(keys) {
 		original, recorded := originals[key]
 		if slices.ContainsFunc(want, func(setting userSetting) bool { return setting.key == key }) {
 			if !recorded && slices.Contains(personal, key) {
-				original, recorded = captureSettingOriginal(data, values, key, format, parents.created), true
+				original, recorded = captureSettingOriginal(edit.data, values, key, format, parents.created), true
 			}
 			if recorded {
-				next[key] = original
+				edit.nextOriginals[key] = original
 			}
 			continue
 		}
@@ -189,81 +247,42 @@ func mergeUserPersonalInner(path, format string, base []byte, want []userSetting
 			}
 			maps.Copy(parents.keep, original.EmptyParents)
 		}
-		if have, present := settingsLookup(values, key, format); present && jsonvalue.SameSetting(have, previous[key]) && original.Present {
+		if have, present := settingsLookup(values, key, format); present && jsonvalue.SameSetting(have, edit.previous[key]) && original.Present {
 			if len(original.TOMLTables) > 0 {
 				if original.Raw != "{}" {
-					data, err = restoreTOMLTables(data, key, original.TOMLTables)
+					var err error
+					edit.data, err = restoreTOMLTables(edit.data, key, original.TOMLTables)
 					if err != nil {
-						return userSettingsMerge{}, nil, fmt.Errorf("restore %s: %w", path, err)
+						return fmt.Errorf("restore %s: %w", path, err)
 					}
 				}
-				previous = maps.Clone(previous)
-				delete(previous, key)
-				nativeRestored = append(nativeRestored, key)
+				edit.previous = maps.Clone(edit.previous)
+				delete(edit.previous, key)
+				edit.nativeRestored = append(edit.nativeRestored, key)
 				continue
 			}
 			if original.Native != "" {
-				if start, end, ok := tomlPersonalSpan(data, key, format); ok {
-					text := restoreTOMLAssignment(original.Native, string(data[start:end]), key, previous[key])
-					if end < len(data) && !strings.HasSuffix(text, "\n") {
+				if start, end, ok := tomlPersonalSpan(edit.data, key, format); ok {
+					text := restoreTOMLAssignment(original.Native, string(edit.data[start:end]), key, edit.previous[key])
+					if end < len(edit.data) && !strings.HasSuffix(text, "\n") {
 						text += "\n"
 					}
-					data = append(append(append([]byte(nil), data[:start]...), text...), data[end:]...)
-					previous = maps.Clone(previous)
-					delete(previous, key)
-					nativeRestored = append(nativeRestored, key)
+					edit.data = append(append(append([]byte(nil), edit.data[:start]...), text...), edit.data[end:]...)
+					edit.previous = maps.Clone(edit.previous)
+					delete(edit.previous, key)
+					edit.nativeRestored = append(edit.nativeRestored, key)
 					continue
 				}
 			}
 			decoded, err := settingsValues(path, "json", []byte(`{"value":`+original.Raw+`}`))
 			if err != nil {
-				return userSettingsMerge{}, nil, fmt.Errorf("restore %s: %w", path, err)
+				return fmt.Errorf("restore %s: %w", path, err)
 			}
-			modifiedWant = append(modifiedWant, userSetting{key: key, value: decoded["value"]})
-			restored = append(restored, key)
+			edit.want = append(edit.want, userSetting{key: key, value: decoded["value"]})
+			edit.restored = append(edit.restored, key)
 		}
 	}
-	mergeBase := base
-	if len(nativeRestored) > 0 {
-		mergeBase = data
-	}
-	m, err := mergeUserSettingsWithLists(path, format, mergeBase, modifiedWant, previous, &parents, userTargets[target].settings.itemLists)
-	if err != nil {
-		return m, nil, err
-	}
-	if len(nativeRestored) > 0 && m.data == nil {
-		m.data = data
-	}
-	for _, key := range nativeRestored {
-		m.changes = append(m.changes, "restore "+key)
-	}
-	if m.data != nil && strings.TrimSpace(string(m.data)) == "" {
-		for _, original := range originals {
-			if original.EmptyFile != nil {
-				m.data = []byte(*original.EmptyFile)
-				break
-			}
-		}
-	}
-	for _, key := range restored {
-		after := m.data
-		if after == nil {
-			after = data
-		}
-		if start, end, ok := jsonKeyValueSpan(string(after), key, format == flatJSONFormat); ok && (format == "json" || format == flatJSONFormat) {
-			m.data = append(append(append([]byte(nil), after[:start]...), originals[key].Raw...), after[end:]...)
-		}
-		delete(m.owned, key)
-	}
-	if managedRetention && m.data != nil {
-		if err := warnShorterRetention(target, path, format, retention, values, m.data, warn); err != nil {
-			return m, nil, err
-		}
-	}
-	if len(next) == 0 {
-		next = nil
-	}
-	return m, next, nil
+	return nil
 }
 
 // TOML keeps the whole assignment because its spacing and comments belong to the original key.
