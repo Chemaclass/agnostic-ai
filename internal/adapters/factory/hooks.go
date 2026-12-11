@@ -142,12 +142,12 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 // vendor's field table documents no other value, the same "always
 // command" choice qoder.go's buildHooksBlock already makes for the
 // identical reason.
-func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
-	return buildHooksWithSession(nil, hooks, collectors...)
+func buildHooks(hooks []spec.Entry, notes *emit.Notes) *hooksDoc {
+	return buildHooksWithSession(nil, hooks, notes)
 }
 
-func buildHooksWithSession(sess *emit.Session, hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
-	return buildHooksWith(emit.FirstNotes(collectors), hooks, func(command string, meta map[string]any) string {
+func buildHooksWithSession(sess *emit.Session, hooks []spec.Entry, notes *emit.Notes) *hooksDoc {
+	return buildHooksWith(notes, hooks, func(command string, meta map[string]any) string {
 		return sess.ShellHookCommand(command, target, meta)
 	}, nil)
 }

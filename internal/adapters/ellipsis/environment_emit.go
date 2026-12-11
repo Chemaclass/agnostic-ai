@@ -56,8 +56,7 @@ var environmentFieldsWithoutEffect = []struct{ field, reason string }{
 // planEnvironment renders the environment file when x-ellipsis.environment
 // selects one. It returns the file, the environment name the review file
 // must reference ("" when no file is written or deployed).
-func planEnvironment(b spec.Bundle, cfg *config.Config, collectors ...*emit.Notes) (*plannedFile, string, error) {
-	notes := emit.FirstNotes(collectors)
+func planEnvironment(b spec.Bundle, cfg *config.Config, notes *emit.Notes) (*plannedFile, string, error) {
 	mode := ""
 	if cfg != nil {
 		mode = cfg.OnUnsupported
@@ -153,8 +152,7 @@ func readDeployedEnvironment(p string) (*plannedFile, string) {
 }
 
 // buildEnvironment renders the file, or returns the problems that stop it.
-func buildEnvironment(env *environmentConfig, b spec.Bundle, cfg *config.Config, mode string, collectors ...*emit.Notes) (*plannedFile, []string) {
-	notes := emit.FirstNotes(collectors)
+func buildEnvironment(env *environmentConfig, b spec.Bundle, cfg *config.Config, mode string, notes *emit.Notes) (*plannedFile, []string) {
 	noteEnvironmentNoOps(b.Environments, notes)
 	portable := mergeEnvironments(b.Environments)
 	problems := hookConflicts(env, portable)
@@ -237,8 +235,7 @@ func inCheckout(repo, script string) string {
 }
 
 // noteEnvironmentNoOps notes each environment field Ellipsis has no place for.
-func noteEnvironmentNoOps(envs []spec.Entry, collectors ...*emit.Notes) {
-	notes := emit.FirstNotes(collectors)
+func noteEnvironmentNoOps(envs []spec.Entry, notes *emit.Notes) {
 	for _, f := range environmentFieldsWithoutEffect {
 		notes.FieldNoOp(target, spec.KindEnvironment, f.field, emit.EnvironmentsWithField(target, envs, f.field), f.reason)
 	}

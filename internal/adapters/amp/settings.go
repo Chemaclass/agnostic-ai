@@ -102,8 +102,7 @@ func emitSettingsFile(sess *emit.Session, mcps, settings []spec.Entry, path stri
 // They are different failure modes and collapsing them would hide the
 // only one that is temporary: `deny` has a surface waiting for a tool
 // vocabulary, while `allow`, `ask`, and `model` have no surface at all.
-func noteSettingsGaps(settings []spec.Entry, collectors ...*emit.Notes) {
-	notes := emit.FirstNotes(collectors)
+func noteSettingsGaps(settings []spec.Entry, notes *emit.Notes) {
 	allow, deny, ask, model := 0, 0, 0, 0
 	for _, entry := range settings {
 		if notes.SettingsModel([]spec.Entry{entry}, target) != "" {

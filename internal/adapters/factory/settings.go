@@ -112,8 +112,7 @@ func emitSettings(sess *emit.Session, settings []spec.Entry, path string, dryRun
 	return sess.MergeJSONFile(path, keys, dryRun)
 }
 
-func settingsKeys(settings []spec.Entry, collectors ...*emit.Notes) (map[string]any, int) {
-	notes := emit.FirstNotes(collectors)
+func settingsKeys(settings []spec.Entry, notes *emit.Notes) (map[string]any, int) {
 	keys := map[string]any{}
 	if model := notes.SettingsModel(settings, target); model != "" {
 		keys["model"] = model
