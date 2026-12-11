@@ -20,9 +20,9 @@ func TestImportContinueMCP_CredentialsBecomeReferences(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := testutil.TempCwd(t)
-			log := captureLog(t)
+			log, importOut := newImportTestOutput()
 			writeFile(t, filepath.Join(dir, continueMCPServersDir, tc.file), tc.body)
-			if count, err := importContinueMCPs(dir, filepath.Join(dir, "mcps")); err != nil || count != 1 {
+			if count, err := newImporterForTest(importOut).importContinueMCPs(dir, filepath.Join(dir, "mcps")); err != nil || count != 1 {
 				t.Fatalf("import = %d, %v", count, err)
 			}
 			got := readFile(t, filepath.Join(dir, "mcps", "gh.yaml"))
@@ -47,12 +47,12 @@ func TestImportContinueMCP_CredentialsBecomeReferences(t *testing.T) {
 
 func TestImportContinueMCP_VariableNamesDoNotCollideAcrossFiles(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	captureLog(t)
+	_, importOut := newImportTestOutput()
 	for name, value := range map[string]string{"a": "harmless-one", "b": "harmless-two"} {
 		writeFile(t, filepath.Join(dir, continueMCPServersDir, name+".yaml"),
 			"name: "+name+"\ncommand: server\nenv:\n  TOKEN: "+value+"\n")
 	}
-	if _, err := importContinueMCPs(dir, filepath.Join(dir, "mcps")); err != nil {
+	if _, err := newImporterForTest(importOut).importContinueMCPs(dir, filepath.Join(dir, "mcps")); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"a", "b"} {
@@ -65,10 +65,10 @@ func TestImportContinueMCP_VariableNamesDoNotCollideAcrossFiles(t *testing.T) {
 
 func TestImportContinueMCP_YAMLScalarCredentialsBecomeReferences(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	log := captureLog(t)
+	log, importOut := newImportTestOutput()
 	writeFile(t, filepath.Join(dir, continueMCPServersDir, "gh.yaml"),
 		"name: gh\ncommand: gh-mcp\nenv:\n  TOKEN: 87654321\nrequestOptions:\n  1: option\n  headers:\n    123: harmless-header\n    Authorization: Bearer harmless-token\n    Keep: ${{ secrets.KEEP }}\n")
-	if _, err := importContinueMCPs(dir, filepath.Join(dir, "mcps")); err != nil {
+	if _, err := newImporterForTest(importOut).importContinueMCPs(dir, filepath.Join(dir, "mcps")); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, "mcps/gh.yaml"))
@@ -93,9 +93,9 @@ func TestImportContinueMCP_InvalidCredentialMapsFailBeforeWriting(t *testing.T) 
 	} {
 		t.Run(field, func(t *testing.T) {
 			dir := testutil.TempCwd(t)
-			log := captureLog(t)
+			log, importOut := newImportTestOutput()
 			writeFile(t, filepath.Join(dir, continueMCPServersDir, "gh.yaml"), "name: gh\ncommand: gh-mcp\n"+field)
-			count, err := importContinueMCPs(dir, filepath.Join(dir, "mcps"))
+			count, err := newImporterForTest(importOut).importContinueMCPs(dir, filepath.Join(dir, "mcps"))
 			if err == nil || count != 0 {
 				t.Errorf("invalid credential map import = %d, %v", count, err)
 			}

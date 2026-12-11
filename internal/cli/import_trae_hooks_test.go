@@ -105,7 +105,11 @@ func TestImportTraeHooks_KeepsEachTimeoutAndLoopLimitInOrder(t *testing.T) {
 	execCLI(t, "sync")
 	first := readFile(t, path)
 	var want, got struct {
-		Hooks map[string][]traeHookGroup `json:"hooks"`
+		Hooks map[string][]struct {
+			Matcher   string                    `json:"matcher"`
+			LoopLimit int                       `json:"loop_limit"`
+			Hooks     []groupedHookFixtureEntry `json:"hooks"`
+		} `json:"hooks"`
 	}
 	if err := json.Unmarshal([]byte(native), &want); err != nil {
 		t.Fatal(err)

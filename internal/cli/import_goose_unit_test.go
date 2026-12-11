@@ -9,8 +9,8 @@ import (
 func TestGooseSettingsLayers_WarnsAndKeepsLowerLayers(t *testing.T) {
 	root, home := t.TempDir(), t.TempDir()
 	t.Setenv("GOOSE_PATH_ROOT", home)
-	log := captureLogOut(t)
-	if layers := gooseSettingsLayers(root); len(layers) != 0 {
+	log, importOut := newImportTestOutput()
+	if layers := newImporterForTest(importOut).gooseSettingsLayers(root); len(layers) != 0 {
 		t.Errorf("missing settings yielded %d layers", len(layers))
 	}
 
@@ -23,7 +23,7 @@ func TestGooseSettingsLayers_WarnsAndKeepsLowerLayers(t *testing.T) {
 	}
 	writeFile(t, user, `{"disabledPlugins":["team"]}`)
 
-	layers := gooseSettingsLayers(root)
+	layers := newImporterForTest(importOut).gooseSettingsLayers(root)
 	if len(layers) != 1 || gooseEnabled(layers, "team") {
 		t.Errorf("settings layers = %+v, want the user layer to disable the team plugin", layers)
 	}

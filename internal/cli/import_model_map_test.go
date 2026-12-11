@@ -68,18 +68,24 @@ func editNativeModel(t *testing.T, file, key, value string) {
 	t.Fatalf("%s has no %s line:\n%s", file, key, readFile(t, file))
 }
 
-// hasBlock reports whether got holds the `model:` block in want. The Codex
-// importer rewrites a changed spec with sorted keys and four-space
-// indents, so each block is compared by its sorted entries.
+// Goose and OpenHands write the same native agent file in modelMapTargets.
+var modelTargetPeers = map[string]string{
+	"goose":     "openhands",
+	"openhands": "goose",
+}
+
 // peerModelLine is the map entry the target sharing target's native
 // agent file gets with it, or "" when no target shares it.
 func peerModelLine(target, model string) string {
-	if peer, ok := sharedAgentFileTargets[target]; ok {
+	if peer, ok := modelTargetPeers[target]; ok {
 		return "  " + peer + ": " + model + "\n"
 	}
 	return ""
 }
 
+// hasBlock reports whether got holds the `model:` block in want. The Codex
+// importer rewrites a changed spec with sorted keys and four-space
+// indents, so each block is compared by its sorted entries.
 func hasBlock(got, want string) bool {
 	return strings.Contains(sortBlocks(got), sortBlocks(want))
 }

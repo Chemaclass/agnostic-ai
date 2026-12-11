@@ -17,14 +17,14 @@ import (
 func TestImportFromClaude_PointsNativePathsAtSources(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := captureSummary(t)
+	buf, importOut := newImportTestOutput()
 	writeFile(t, filepath.Join(dir, ".claude", "CLAUDE.md"),
 		"# Project\n\n@.claude/rules/tone.md\n\nRead `.claude/skills/style/SKILL.md`.\n\nSee ./.claude/skills/gone/SKILL.md.\n")
 	writeFile(t, filepath.Join(dir, ".claude", "rules", "tone.md"), "# Tone\n\nBe plain.\n")
 	writeFile(t, filepath.Join(dir, ".claude", "skills", "style", "SKILL.md"),
 		"---\nname: style\ndescription: Style guide.\n---\n\nPair with .claude/rules/tone.md.\n")
 
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := newImporterForTest(importOut).importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 
@@ -43,7 +43,7 @@ func TestImportFromClaude_PointsNativePathsAtSources(t *testing.T) {
 func TestImportFromClaude_PointsNativeSkillPathAtScopedSingleFileSource(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := captureSummary(t)
+	buf, importOut := newImportTestOutput()
 	src := rootSources()
 	src.Skills = "portable-skills"
 	const skill = "---\nname: style\ndescription: Style guide.\n---\n\nUse plain English.\n"
@@ -56,7 +56,7 @@ func TestImportFromClaude_PointsNativeSkillPathAtScopedSingleFileSource(t *testi
 	writeFile(t, filepath.Join(dir, ".claude", "skills", "style", ".DS_Store"), "Finder metadata\n")
 	writeFile(t, filepath.Join(dir, ".claude", "CLAUDE.md"), "# Project\n\nSee ./.claude/skills/style/SKILL.md.\n")
 
-	if err := importFromClaude(dir, src, defaultClaudeLayout()); err != nil {
+	if err := newImporterForTest(importOut).importFromClaude(dir, src, defaultClaudeLayout()); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 

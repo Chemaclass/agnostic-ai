@@ -106,8 +106,8 @@ func TestImportFromClaude_LeavesAPartlyImportableLaunchJSON(t *testing.T) {
 		dir := t.TempDir()
 		writeFile(t, filepath.Join(dir, ".claude", "launch.json"),
 			`{"configurations": [{"name": "Web", "runtimeExecutable": "npm", "runtimeArgs": ["start"]}, `+config+`]}`)
-		log := captureLog(t)
-		if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+		log, importOut := newImportTestOutput()
+		if err := newImporterForTest(importOut).importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := os.Stat(filepath.Join(dir, "environments", "dev.yaml")); !os.IsNotExist(err) {
@@ -141,13 +141,13 @@ func TestImportFromClaude_LeavesALaunchJSONWithOtherTopLevelKeys(t *testing.T) {
 func TestImportClaudeLaunch_DistinguishesMissingFileFromNull(t *testing.T) {
 	dir := t.TempDir()
 	src, layout := rootSources(), defaultClaudeLayout()
-	log := captureLog(t)
-	if count, err := importClaudeLaunch(dir, src, layout); err != nil || count != 0 || log.Len() != 0 {
+	log, importOut := newImportTestOutput()
+	if count, err := newImporterForTest(importOut).importClaudeLaunch(dir, src, layout); err != nil || count != 0 || log.Len() != 0 {
 		t.Errorf("missing file: imported %d, error %v, log %q", count, err, log)
 	}
 
 	writeFile(t, filepath.Join(dir, ".claude", "launch.json"), "null")
-	if count, err := importClaudeLaunch(dir, src, layout); err != nil || count != 0 {
+	if count, err := newImporterForTest(importOut).importClaudeLaunch(dir, src, layout); err != nil || count != 0 {
 		t.Errorf("JSON null: imported %d, error %v", count, err)
 	}
 	if !strings.Contains(log.String(), "left .claude/launch.json as written: its configurations are not a list") {

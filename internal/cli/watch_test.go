@@ -297,7 +297,7 @@ func TestWatchSync_ReEmitsOnCodexOverlayChange(t *testing.T) {
 	if err := os.MkdirAll(overlay, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	overlayFile := filepath.Join(overlay, codexOverlayFile)
+	overlayFile := filepath.Join(overlay, "codex.config.toml")
 	if err := os.WriteFile(overlayFile, []byte("model = \"o4-mini\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -912,7 +912,7 @@ func TestIsWatchNoise_KeepsOnlyWatchedInputs(t *testing.T) {
 		{config.LocalOverrideFileName, fsnotify.Create, false},
 		{defaultProjectUser, fsnotify.Create, false},
 		{filepath.Join(defaultProjectUser, "AGNOSTIC_AI.md"), fsnotify.Write, false},
-		{filepath.Join(agnosticOverlayDir, codexOverlayFile), fsnotify.Write, false},
+		{filepath.Join(agnosticOverlayDir, "codex.config.toml"), fsnotify.Write, false},
 		{".agnostic-ai", fsnotify.Write, true},
 	} {
 		if got := isWatchNoise(fsnotify.Event{Name: tc.name, Op: tc.op}, watched); got != tc.want {
@@ -1102,7 +1102,7 @@ func assertWatchPicksUpNewOverlayDir(t *testing.T, forcePoll bool) {
 	_, stop := startWatch(t, []string{"codex"}, forcePoll)
 	defer stop()
 
-	writeFile(t, filepath.Join(agnosticOverlayDir, codexOverlayFile), "model = \"o4-late\"\n")
+	writeFile(t, filepath.Join(agnosticOverlayDir, "codex.config.toml"), "model = \"o4-late\"\n")
 	waitForFileContaining(t, filepath.Join(dir, ".codex", "config.toml"), "o4-late", 5*time.Second)
 }
 
@@ -1279,9 +1279,7 @@ func TestWatchSync_PollsMissingAbsoluteSourceUnderProjectAlias(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	silence(t)
 	alias := filepath.Join(t.TempDir(), "alias")
-	if err := createImportSourceAlias(dir, alias); err != nil {
-		t.Fatal(err)
-	}
+	testutil.DirectoryAlias(t, dir, alias)
 	rules := filepath.Join(alias, "rules")
 	writeFile(t, config.ConfigFileName, fmt.Sprintf("version: 1\nsources:\n  rules: %q\ntargets: [claude]\n", filepath.ToSlash(rules)))
 	buf, stop := startWatch(t, nil, false)

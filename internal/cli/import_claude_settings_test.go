@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bytes"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -128,15 +127,6 @@ func TestImportClaudeSettingsOverlay_KeepsRulesASpecForAnotherTargetAlsoLists(t 
 	}
 }
 
-func captureImportLog(t *testing.T) *bytes.Buffer {
-	t.Helper()
-	var out bytes.Buffer
-	prev := logOut
-	logOut = &out
-	t.Cleanup(func() { logOut = prev })
-	return &out
-}
-
 func assertNoSpecHolds(t *testing.T, root string, secrets ...string) {
 	t.Helper()
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -172,9 +162,9 @@ func TestImportClaudeSettingsOverlay_LeavesOutEnvCredentials(t *testing.T) {
     "DISABLE_TELEMETRY": "1"
   }
 }`)
-	log := captureImportLog(t)
+	log, importOut := newImportTestOutput()
 
-	if _, err := importClaudeSettingsOverlay(root, filepath.Join(root, "settings")); err != nil {
+	if _, err := newImporterForTest(importOut).importClaudeSettingsOverlay(root, filepath.Join(root, "settings")); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 
@@ -195,7 +185,6 @@ func TestImportClaudeSettingsOverlay_LeavesOutEnvCredentials(t *testing.T) {
 // Claude Code reads CLAUDE_CODE_CLIENT_KEY_PASSPHRASE as the passphrase
 // itself, never a path, so any literal value is a secret (#2731).
 func TestExcludeClaudeCredentials_LeavesOutAnyLiteralClientKeyPassphrase(t *testing.T) {
-	captureLogOut(t)
 	for _, value := range []string{"hunter2.txt", "./hunter2", "1", "no"} {
 		if !claudeSettingsEnvLeftOut(t, "CLAUDE_CODE_CLIENT_KEY_PASSPHRASE", value) {
 			t.Errorf("CLAUDE_CODE_CLIENT_KEY_PASSPHRASE=%q kept, want left out", value)
@@ -213,9 +202,9 @@ func TestImportClaudeSettingsOverlay_LeavesOutCredentialHelper(t *testing.T) {
   "statusLine": {"type": "command", "command": "curl -H 'Authorization: Bearer abc123def456ghi' https://status.example.com"},
   "model": "opus"
 }`)
-	log := captureImportLog(t)
+	log, importOut := newImportTestOutput()
 
-	if _, err := importClaudeSettingsOverlay(root, filepath.Join(root, "settings")); err != nil {
+	if _, err := newImporterForTest(importOut).importClaudeSettingsOverlay(root, filepath.Join(root, "settings")); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 
@@ -255,9 +244,9 @@ func TestImportClaudeSettingsOverlay_LeavesOutCredentialRule(t *testing.T) {
   "Bash(curl -H 'Authorization: Bearer abc123def456ghi' https://api.example.com)",
   "Read(src/**)"
 ]}}`)
-	log := captureImportLog(t)
+	log, importOut := newImportTestOutput()
 
-	if _, err := importClaudeSettingsOverlay(root, settingsDir); err != nil {
+	if _, err := newImporterForTest(importOut).importClaudeSettingsOverlay(root, settingsDir); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 
@@ -280,9 +269,9 @@ func TestImportClaudeSettingsOverlay_LeavesOutCredentialRuleInAnyToolSpelling(t 
   "PowerShell(curl -H 'X-Api-Key: abc123def456ghi' https://api.example.com)",
   "Read(src/**)"
 ]}}`)
-	log := captureImportLog(t)
+	log, importOut := newImportTestOutput()
 
-	if _, err := importClaudeSettingsOverlay(root, settingsDir); err != nil {
+	if _, err := newImporterForTest(importOut).importClaudeSettingsOverlay(root, settingsDir); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 
@@ -304,9 +293,9 @@ func TestImportClaudeSettingsOverlay_LeavesOutLiteralHeaderEnv(t *testing.T) {
   "OTEL_EXPORTER_OTLP_METRICS_HEADERS": "x-scope-orgid=tenant1",
   "OTEL_EXPORTER_OTLP_TRACES_HEADERS": "${OTEL_TRACES_HEADERS}"
 }}`)
-	log := captureImportLog(t)
+	log, importOut := newImportTestOutput()
 
-	if _, err := importClaudeSettingsOverlay(root, filepath.Join(root, "settings")); err != nil {
+	if _, err := newImporterForTest(importOut).importClaudeSettingsOverlay(root, filepath.Join(root, "settings")); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 

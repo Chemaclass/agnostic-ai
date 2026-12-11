@@ -141,10 +141,13 @@ func TestQuietFlag_KeepsTheCommandQuietAfterAPreview(t *testing.T) {
 func TestWithHeldOutput_WarningsReachStderrAfterward(t *testing.T) {
 	const marker = "held-import-marker-warning"
 	if os.Getenv("AGNOSTIC_AI_TEST_HELD_WARNER") == "1" {
-		err := withHeldOutput(defaultOutput(), os.Stdout, os.Stderr, func(out heldImportOutput) (bool, error) {
-			quietOutput(out.output).Notes.Warnf("quiet warning\n")
-			return false, nil
-		})
+		testutil.TempCwd(t)
+		out := defaultOutput()
+		run := func(access importPreviewAccess) error {
+			quietOutput(access.run.out).Notes.Warnf("quiet warning\n")
+			return nil
+		}
+		err := runGuardedImport(false, importOverwriteRemedy, run, newImportPreviewAccess(nil, out), out)
 		if err != nil {
 			t.Fatal(err)
 		}

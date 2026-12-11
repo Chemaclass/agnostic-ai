@@ -23,12 +23,12 @@ func TestSplitCodexReviewSections_KeepsTheReviewAfterAListFence(t *testing.T) {
 func TestImportFromClaude_WarnsAboutDivergentSiblingEntryPoint(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := captureSummary(t)
+	buf, importOut := newImportTestOutput()
 
 	writeFile(t, filepath.Join(dir, "CLAUDE.md"), "# Claude guide\n\nFull instructions.\n")
 	writeFile(t, filepath.Join(dir, "AGENTS.md"), "# Agents\n\nUnique codex-only notes.\n")
 
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := newImporterForTest(importOut).importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -49,13 +49,13 @@ func TestImportFromClaude_WarnsAboutDivergentSiblingEntryPoint(t *testing.T) {
 func TestImportFromClaude_NoWarnWhenSiblingMatches(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := captureSummary(t)
+	buf, importOut := newImportTestOutput()
 
 	body := "# Shared\n\nIdentical body.\n"
 	writeFile(t, filepath.Join(dir, "CLAUDE.md"), body)
 	writeFile(t, filepath.Join(dir, "AGENTS.md"), body)
 
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := newImporterForTest(importOut).importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(buf.String(), "unique content") {

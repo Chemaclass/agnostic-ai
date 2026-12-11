@@ -49,7 +49,7 @@ func TestPlanOpencodeProvider_KeepsIntegerPrecisionAndArrayOrder(t *testing.T) {
 	}
 	null`)
 
-	provider, err := planOpencodeProvider(dir, rootSources())
+	provider, err := newCLIImporter(defaultOutput()).planOpencodeProvider(dir, rootSources())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestImportFromOpencode_ProviderBlockRoundTrips(t *testing.T) {
 			Provider map[string]any `yaml:"provider"`
 		} `yaml:"x-opencode"`
 	}
-	raw := readFile(t, filepath.Join(".agnostic-ai", "settings", opencodeProviderSpecFile))
+	raw := readFile(t, filepath.Join(".agnostic-ai", "settings", "opencode-provider.yaml"))
 	if err := yaml.Unmarshal([]byte(raw), &spec); err != nil {
 		t.Fatalf("parse imported settings spec: %v", err)
 	}
@@ -113,10 +113,10 @@ func TestImportFromOpencode_ProviderWithLiteralCredentialStaysNative(t *testing.
 	dir := t.TempDir()
 	captured := captureLogOut(t)
 	writeFile(t, filepath.Join(dir, opencodeMCPFile), `{"provider":{"anthropic":{"options":{"apiKey":"sk-ant-api03-TOPSECRETTOPSECRETTOPSECRET"},"models":{"claude-x":{"settings":{"cache":{"ttl":"1h"}}}}}}}`)
-	if err := importFromOpencode(dir, rootSources()); err != nil {
+	if err := cmdImportFromOpencode(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "settings", opencodeProviderSpecFile)); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(dir, "settings", "opencode-provider.yaml")); !os.IsNotExist(err) {
 		t.Errorf("import copied a provider block holding a credential: %v", err)
 	}
 	if got := captured.String(); !strings.Contains(got, "provider.anthropic.options.apiKey") || strings.Contains(got, "TOPSECRET") {
@@ -128,10 +128,10 @@ func TestImportFromOpencode_ProviderReferencesAreNotCredentials(t *testing.T) {
 	dir := t.TempDir()
 	captureLogOut(t)
 	writeFile(t, filepath.Join(dir, opencodeMCPFile), `{"provider":{"a":{"options":{"apiKey":"{file:~/.config/key.txt}"}},"b":{"options":{"apiKey":"{env:A}{env:B}"}}}}`)
-	if err := importFromOpencode(dir, rootSources()); err != nil {
+	if err := cmdImportFromOpencode(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, "settings", opencodeProviderSpecFile))
+	got := readFile(t, filepath.Join(dir, "settings", "opencode-provider.yaml"))
 	for _, want := range []string{"{file:~/.config/key.txt}", "{env:A}{env:B}"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("imported spec lacks %q:\n%s", want, got)
@@ -144,14 +144,14 @@ func TestImportFromOpencode_ProviderReimportReplacesItsOwnSpec(t *testing.T) {
 	captureLogOut(t)
 	native := filepath.Join(dir, opencodeMCPFile)
 	writeFile(t, native, `{"provider":{"a":{"models":{"m":{"settings":{"cache":{"ttl":"1h"}}}}}}}`)
-	if err := importFromOpencode(dir, rootSources()); err != nil {
+	if err := cmdImportFromOpencode(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, native, `{"provider":{"a":{"models":{"m":{"settings":{"cache":{"ttl":"5m"}}}}}}}`)
-	if err := importFromOpencode(dir, rootSources()); err != nil {
+	if err := cmdImportFromOpencode(dir, rootSources()); err != nil {
 		t.Fatalf("re-import: %v", err)
 	}
-	if got := readFile(t, filepath.Join(dir, "settings", opencodeProviderSpecFile)); !strings.Contains(got, "ttl: 5m") {
+	if got := readFile(t, filepath.Join(dir, "settings", "opencode-provider.yaml")); !strings.Contains(got, "ttl: 5m") {
 		t.Errorf("re-import kept the old block:\n%s", got)
 	}
 }
@@ -162,10 +162,10 @@ func TestImportFromOpencode_ProviderMatchingOwnerSpecIsKept(t *testing.T) {
 	base := "x-opencode:\n  provider:\n    a:\n      limit:\n        context: 1000000\n"
 	writeFile(t, filepath.Join(dir, "settings", "base.yaml"), base)
 	writeFile(t, filepath.Join(dir, opencodeMCPFile), `{"provider":{"a":{"limit":{"context":1000000}}}}`)
-	if err := importFromOpencode(dir, rootSources()); err != nil {
+	if err := cmdImportFromOpencode(dir, rootSources()); err != nil {
 		t.Fatalf("import of a block a spec already sets: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "settings", opencodeProviderSpecFile)); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(dir, "settings", "opencode-provider.yaml")); !os.IsNotExist(err) {
 		t.Errorf("import wrote a second owner of the provider block: %v", err)
 	}
 	if got := readFile(t, filepath.Join(dir, "settings", "base.yaml")); got != base {
@@ -177,10 +177,10 @@ func TestImportFromOpencode_ProviderEnvDefaultIsACredential(t *testing.T) {
 	dir := t.TempDir()
 	captureLogOut(t)
 	writeFile(t, filepath.Join(dir, opencodeMCPFile), `{"provider":{"a":{"options":{"apiKey":"{env:API_KEY:-sk-ant-api03-TOPSECRETTOPSECRETTOPSECRET}"}}}}`)
-	if err := importFromOpencode(dir, rootSources()); err != nil {
+	if err := cmdImportFromOpencode(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "settings", opencodeProviderSpecFile)); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(dir, "settings", "opencode-provider.yaml")); !os.IsNotExist(err) {
 		t.Errorf("import copied a literal fallback credential: %v", err)
 	}
 }
@@ -190,7 +190,7 @@ func TestImportFromOpencode_ProviderRefusals(t *testing.T) {
 		name, file, body, want string
 	}{
 		{"another spec owns provider", "base.yaml", "x-opencode:\n  provider:\n    a: {}\n", "differs from settings spec"},
-		{"older spec would replace a credential", opencodeProviderSpecFile, "target: opencode\nx-opencode:\n  provider:\n    a: {}\n", "provider.a.options.apiKey holds a credential"},
+		{"older spec would replace a credential", "opencode-provider.yaml", "target: opencode\nx-opencode:\n  provider:\n    a: {}\n", "provider.a.options.apiKey holds a credential"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -201,7 +201,7 @@ func TestImportFromOpencode_ProviderRefusals(t *testing.T) {
 				original = `{"provider":{"a":{"models":{"m":{"settings":{"cache":{"ttl":"1h"}}}}}}}`
 			}
 			writeFile(t, filepath.Join(dir, opencodeMCPFile), original)
-			err := importFromOpencode(dir, rootSources())
+			err := cmdImportFromOpencode(dir, rootSources())
 			if err == nil || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), "TOPSECRET") {
 				t.Errorf("import error = %v, want %q without the credential", err, tc.want)
 			}

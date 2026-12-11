@@ -11,6 +11,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/hookrun"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
@@ -127,7 +128,7 @@ func TestImportCopilot_UnwrapsAPortableHookCommand(t *testing.T) {
 	mustSync(t)
 
 	imported := t.TempDir()
-	if _, err := importCopilotHooks(dir, imported); err != nil {
+	if err := importFixtureSource(dir, "copilot", func(sources *config.Sources) { sources.Hooks = imported }); err != nil {
 		t.Fatal(err)
 	}
 	entries, err := os.ReadDir(imported)
@@ -160,7 +161,7 @@ func TestImportCopilot_PortableHookRoundTrips(t *testing.T) {
 	if err := os.Remove(guard); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := importCopilotHooks(dir, filepath.Join(dir, ".agnostic-ai", "hooks")); err != nil {
+	if err := importFixtureSource(dir, "copilot", func(sources *config.Sources) { sources.Hooks = filepath.Dir(guard) }); err != nil {
 		t.Fatal(err)
 	}
 	mustSync(t)

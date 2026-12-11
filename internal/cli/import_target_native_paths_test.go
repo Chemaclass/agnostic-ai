@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -46,7 +47,7 @@ func TestImport_ProjectCommandNamespaceRoundTrip(t *testing.T) {
 }
 
 func TestImport_CodebuddyKeepsFlatCommandNameOverride(t *testing.T) {
-	testutil.TempCwd(t)
+	dir := testutil.TempCwd(t)
 	silence(t)
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codebuddy]\n")
 	const source = ".agnostic-ai/commands/alias.md"
@@ -57,7 +58,11 @@ func TestImport_CodebuddyKeepsFlatCommandNameOverride(t *testing.T) {
 		t.Fatalf("unexpected native command:\n%s", got)
 	}
 	writeFile(t, native, "---\ndescription: Check code.\n---\n\nCheck the updated project.\n")
-	if _, err := importNamespacedMarkdownCommands(filepath.Dir(native), filepath.Dir(source), "codebuddy", codebuddyReconciledFields, importCodebuddyCommand); err != nil {
+	cfg, err := config.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := runImportSource(newCLIImporter(defaultOutput()), dir, "codebuddy", cfg); err != nil {
 		t.Fatal(err)
 	}
 	if got := readFile(t, source); !strings.Contains(got, "name: check") || !strings.Contains(got, "Check the updated project.") {

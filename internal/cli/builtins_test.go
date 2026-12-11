@@ -554,7 +554,7 @@ func TestBuiltins_MultiSourceImportKeepsCustomCommands(t *testing.T) {
 			if out, err := runBuiltinCLI(t, "sync", "--gitignore=off"); err != nil {
 				t.Fatalf("sync: %v\n%s", err, out)
 			}
-			nativeDir := map[string]string{"claude": ".claude/commands", "opencode": opencodeCommandsDir}[sources[1]]
+			nativeDir := map[string]string{"claude": ".claude/commands", "opencode": filepath.Join(".opencode", "commands")}[sources[1]]
 			writeFile(t, filepath.Join(dir, filepath.FromSlash(nativeDir), "skill-handoff.md"), "---\ndescription: Custom command\n---\nMy unrelated command body.\n")
 			args := append([]string{"import"}, sources...)
 			var previewErr error

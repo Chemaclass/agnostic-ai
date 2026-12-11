@@ -416,6 +416,24 @@ func TestImportFactory_SplitsHookGroupByFailureSettings(t *testing.T) {
 	}
 }
 
+type groupedHookFixtureEntry struct {
+	Type    string `json:"type"`
+	Command string `json:"command"`
+	Timeout int    `json:"timeout"`
+}
+
+type factoryHookFixtureEntry struct {
+	groupedHookFixtureEntry
+	OnFailure         any `json:"onFailure"`
+	PreserveRiskLevel any `json:"preserveRiskLevel"`
+}
+
+type factoryHookFixtureGroup struct {
+	Matcher      string                    `json:"matcher"`
+	CommandRegex any                       `json:"commandRegex"`
+	Hooks        []factoryHookFixtureEntry `json:"hooks"`
+}
+
 func TestImportFactory_KeepsEachHookTimeoutThroughSync(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	silence(t)
@@ -431,7 +449,7 @@ func TestImportFactory_KeepsEachHookTimeoutThroughSync(t *testing.T) {
 	}
 	execCLI(t, "sync")
 	first := factoryHooksJSON(t, dir)
-	var doc map[string][]factoryHookGroup
+	var doc map[string][]factoryHookFixtureGroup
 	if err := json.Unmarshal([]byte(first), &doc); err != nil {
 		t.Fatal(err)
 	}
@@ -475,7 +493,7 @@ func TestImportFactory_PreservesMixedHookOrderThroughSync(t *testing.T) {
 			execCLI(t, "import", "factory")
 			execCLI(t, "sync")
 			first := factoryHooksJSON(t, dir)
-			var doc map[string][]factoryHookGroup
+			var doc map[string][]factoryHookFixtureGroup
 			if err := json.Unmarshal([]byte(first), &doc); err != nil {
 				t.Fatal(err)
 			}

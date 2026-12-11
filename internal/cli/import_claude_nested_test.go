@@ -12,12 +12,12 @@ import (
 func TestImportFromClaude_NestedCLAUDEmdBecomesOneScopedRule(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := captureSummary(t)
+	buf, importOut := newImportTestOutput()
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
 	writeFile(t, filepath.Join(dir, "CLAUDE.md"), "# Root\n\nroot text\n")
 	writeFile(t, filepath.Join(dir, "src", "a", "CLAUDE.md"), "# Module A\n\nA facts.\n\n## Tests\n\nRun make test.\n")
 
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := newImporterForTest(importOut).importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 
@@ -97,7 +97,7 @@ func TestImportFromClaude_NestedCompanionLeavesAgentsMDToCodex(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "services", "api", "CLAUDE.md"), "@AGENTS.md\n")
 	writeFile(t, filepath.Join(dir, "services", "web", "AGENTS.md"), "# Web\n\nUse server components.\n")
 	writeFile(t, filepath.Join(dir, "services", "web", "CLAUDE.md"), "@AGENTS.md\n\nUse the web launch config.\n")
-	im := newCLIImporter(defaultOutput()).withSourceScope(importSourceScope{sources: []string{"claude", "codex"}})
+	im := newDefaultImportTestImporter().withSourceScope(importSourceScope{sources: []string{"claude", "codex"}})
 
 	if err := im.importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
 		t.Fatalf("import: %v", err)

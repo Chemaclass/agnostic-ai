@@ -40,7 +40,7 @@ func TestImportNativeAgentCapabilities_ExactMappingsRoundTrip(t *testing.T) {
 				t.Fatal(err)
 			}
 			writeFile(t, filepath.Join(root, tc.dir, "reader.md"), "---\n"+string(body)+"---\n\nRead source.\n")
-			if err := importNativeAgentFixture(root, tc.target); err != nil {
+			if err := runImportSource(newCLIImporter(defaultOutput()), root, tc.target, &config.Config{Sources: rootSources()}); err != nil {
 				t.Fatal(err)
 			}
 			data, err := os.ReadFile(filepath.Join(root, "agents", "reader.md"))
@@ -79,24 +79,5 @@ func TestImportNativeAgentCapabilities_ExactMappingsRoundTrip(t *testing.T) {
 				t.Error("no native agent emitted")
 			}
 		})
-	}
-}
-
-func importNativeAgentFixture(root, target string) error {
-	if err := os.MkdirAll(filepath.Join(root, "agents"), 0o755); err != nil {
-		return err
-	}
-	switch target {
-	case "gemini":
-		_, err := importGeminiAgents(root, filepath.Join(root, "agents"))
-		return err
-	case "kiro":
-		_, err := (importer{}).importKiroAgents(root, filepath.Join(root, "agents"), nil)
-		return err
-	case "factory":
-		_, err := importFactoryDroids(filepath.Join(root, ".factory/droids"), filepath.Join(root, "agents"))
-		return err
-	default:
-		return importFromWindsurf(root, rootSources(), &config.Config{})
 	}
 }

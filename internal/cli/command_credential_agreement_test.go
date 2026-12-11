@@ -1,9 +1,13 @@
 package cli
 
 import (
+	"encoding/json"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claudehooks"
+	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 )
 
@@ -29,8 +33,8 @@ func TestCommandCredentialChecksAgree(t *testing.T) {
 		checks := map[string]bool{
 			"compare native":    displayPermissionNative(exec, false) != exec,
 			"compare rule":      preview.RedactRule(exec) != exec,
-			"import hook":       claudeHookCredentialField(claudehooks.CommandEntry{Command: c.command}) == "command",
-			"import hook if":    claudeHookCredentialField(claudehooks.CommandEntry{If: "PowerShell(" + c.command + ")"}) == "if",
+			"import hook":       importedClaudeHookCredentialField(t, claudehooks.CommandEntry{Command: c.command}) == "command",
+			"import hook if":    importedClaudeHookCredentialField(t, claudehooks.CommandEntry{If: "PowerShell(" + c.command + ")"}) == "if",
 			"import helper":     preview.CommandCredentialDetected(c.command),
 			"authority preview": preview.CredentialInRule("Bash(" + c.command + ")"),
 		}
@@ -66,7 +70,7 @@ func TestRuleCredentialChecksAgreeOnPathRules(t *testing.T) {
 			"compare native": displayPermissionNative(c.rule, false) != c.rule,
 			"compare rule":   preview.RedactRule(c.rule) != c.rule,
 			"import rule":    preview.CredentialInRule(c.rule),
-			"import hook if": claudeHookCredentialField(claudehooks.CommandEntry{If: c.rule}) == "if",
+			"import hook if": importedClaudeHookCredentialField(t, claudehooks.CommandEntry{If: c.rule}) == "if",
 		}
 		for name, got := range checks {
 			if got != c.want {
@@ -74,4 +78,31 @@ func TestRuleCredentialChecksAgreeOnPathRules(t *testing.T) {
 			}
 		}
 	}
+}
+
+func importedClaudeHookCredentialField(t *testing.T, hook claudehooks.CommandEntry) string {
+	t.Helper()
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\nbuiltins: []\n")
+	settings, err := json.Marshal(claudehooks.Settings{Hooks: map[string][]claudehooks.Group{
+		"Stop": {{Hooks: []claudehooks.CommandEntry{hook}}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(root, ".claude", "settings.json"), string(settings))
+	cfg, err := config.Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var log strings.Builder
+	out := defaultOutput()
+	out.Out = &log
+	out.Verbosity = levelDefault
+	if err := runImportSource(newCLIImporter(out), root, "claude", cfg); err != nil {
+		t.Fatal(err)
+	}
+	_, warning, _ := strings.Cut(log.String(), ": a hook's ")
+	field, _, _ := strings.Cut(warning, " holds a credential;")
+	return field
 }

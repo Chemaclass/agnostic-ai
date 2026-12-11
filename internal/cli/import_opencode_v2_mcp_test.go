@@ -274,7 +274,7 @@ func TestImportFromOpencode_V2MCPRefusesBeforeWriting(t *testing.T) {
 			dir := t.TempDir()
 			original := `{"mcp":` + tc.mcp + `}`
 			writeFile(t, filepath.Join(dir, opencodeMCPFile), original)
-			err := importFromOpencode(dir, rootSources())
+			err := cmdImportFromOpencode(dir, rootSources())
 			if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), opencodeMCPFile) {
 				t.Errorf("import error = %v, want path and %q", err, tc.want)
 			}
@@ -296,7 +296,7 @@ func TestImportFromOpencode_V2MCPRefusesBeforeWriting(t *testing.T) {
 func TestImportFromOpencode_V2MCPCredentialsBecomeNativeReferences(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, opencodeMCPFile), `{"mcp":{"servers":{"docs":{"type":"local","command":["srv"],"environment":{"DOCS_TOKEN":"TOPSECRET"},"headers":{"Authorization":"Bearer TOPSECRET"}}}}}`)
-	if err := importFromOpencode(dir, rootSources()); err != nil {
+	if err := cmdImportFromOpencode(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, "settings", "opencode-mcp.yaml"))

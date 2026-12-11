@@ -170,7 +170,7 @@ func TestImport_RefusesATrackedLinkBelowManyFiles(t *testing.T) {
 	_, err := previewAndImport(t, func(t *testing.T, root, outside string) {
 		t.Helper()
 		writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\noutputs:\n  grok:\n    dir: gk\n")
-		for i := range markerWalkLimit + 1 {
+		for i := range 2000 + 1 {
 			writeFile(t, filepath.Join(root, "gk", "aaa", fmt.Sprintf("f%d", i)), "")
 		}
 		writeFile(t, filepath.Join(outside, "hooks", "h.json"), `{"hooks":{"PreToolUse":[{"matcher":"x","hooks":[{"type":"command","command":"echo private"}]}]}}`)
@@ -191,7 +191,7 @@ func TestImport_RefusesATrackedLinkBelowManyFilesInALinkedFolder(t *testing.T) {
 		t.Helper()
 		writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\n")
 		tools := filepath.Join(root, "tools", "claude")
-		for i := range markerWalkLimit + 1 {
+		for i := range 2000 + 1 {
 			writeFile(t, filepath.Join(tools, "aaa", fmt.Sprintf("f%d", i)), "")
 		}
 		writeFile(t, filepath.Join(outside, "skills", "s", "SKILL.md"), "---\nname: s\ndescription: d\n---\n"+trackedOutsideMarker+"\n")

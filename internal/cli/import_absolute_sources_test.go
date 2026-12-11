@@ -570,9 +570,7 @@ func TestImport_RecoveryReadsRuleNamesThroughAbsoluteSourceAlias(t *testing.T) {
 	if err := os.Mkdir(rules, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := createImportSourceAlias(rules, agents); err != nil {
-		t.Fatal(err)
-	}
+	testutil.DirectoryAlias(t, rules, agents)
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude, kilo, codex]\nsources:\n  rules: "+filepath.ToSlash(rules)+"\n  agents: "+filepath.ToSlash(agents)+"\n")
 	writeFile(t, "CLAUDE.md", "Shared main.\n")
 	writeFile(t, ".claude/rules/foo.md", "---\nname: bar\n---\nNative foo named bar.\n")
@@ -604,9 +602,7 @@ func TestImport_RecoveryReadsRuleNamesFromAbsoluteRuleAlias(t *testing.T) {
 	shared := filepath.Join(external, "z-shared")
 	rules := filepath.Join(external, "a-rules")
 	writeFile(t, filepath.Join(shared, "foo.md"), "---\nname: bar\n---\nExisting guidance named bar.\n")
-	if err := createImportSourceAlias(shared, rules); err != nil {
-		t.Fatal(err)
-	}
+	testutil.DirectoryAlias(t, shared, rules)
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [kilo, codex]\nsources:\n  rules: "+filepath.ToSlash(rules)+"\n")
 	writeFile(t, "AGENTS.md", "<!-- agnostic-ai:rules:start -->\n\n## Rules\n\n### Bar\n\nRecovered guidance.\n\n<!-- agnostic-ai:rules:end -->\n")
 	preview, err := planImportPreview([]string{"kilo"})
@@ -667,9 +663,7 @@ func testImportSourceAliasesShareNewFiles(t *testing.T, cursorRule string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := createImportSourceAlias(external, absRules); err != nil {
-		t.Fatal(err)
-	}
+	testutil.DirectoryAlias(t, external, absRules)
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [cursor, claude]\nsources:\n  rules: .agnostic-ai/rules\n  agents: "+filepath.ToSlash(external)+"\n")
 	writeFile(t, ".cursor/rules/foo.mdc", cursorRule)
 	writeFile(t, ".claude/agents/foo.md", "---\nname: foo\ndescription: Agent.\n---\nClaude agent.\n")

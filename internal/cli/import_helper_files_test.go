@@ -15,7 +15,7 @@ func TestImportClaudeNestedThenSync_PropagatesToCodex(t *testing.T) {
 	body := "# phel-doom\n\nNested instructions body for every tool.\n"
 	writeFile(t, filepath.Join(dir, ".claude/CLAUDE.md"), body)
 
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := cmdImportFromClaude(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
 	writeMinimalConfig(t, dir, ".agnostic-ai")
@@ -51,7 +51,7 @@ func TestImportClaudeThenSync_HelperFilesRoundTrip(t *testing.T) {
 	}
 	writeFile(t, filepath.Join(dir, "CLAUDE.md"), "# Project\n")
 
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := cmdImportFromClaude(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
 

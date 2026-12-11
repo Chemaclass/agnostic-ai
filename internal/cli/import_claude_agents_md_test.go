@@ -38,7 +38,7 @@ func TestImportFromClaude_NoWarnRightAfterSyncWithFencedClaudeBlock(t *testing.T
 		t.Run(name, func(t *testing.T) {
 			dir, buf := syncFencedClaudeBlock(t, source)
 
-			if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+			if err := cmdImportFromClaude(dir, rootSources()); err != nil {
 				t.Fatalf("import: %v", err)
 			}
 
@@ -74,7 +74,7 @@ func TestImportFromClaude_NoWarnRightAfterSyncWhenAgentsMDCarriesARule(t *testin
 	}
 	buf.Reset()
 
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := cmdImportFromClaude(dir, rootSources()); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 
@@ -97,7 +97,7 @@ func TestImportFromClaude_WarnsWhenCompanionClaudeTextEdited(t *testing.T) {
 	}
 	writeFile(t, claudePath, edited)
 
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := cmdImportFromClaude(dir, rootSources()); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 
@@ -118,7 +118,7 @@ func TestImportFromClaude_WarningNamesAgentsMDWhenOnlyItWasEdited(t *testing.T) 
 	agentsPath := filepath.Join(dir, "AGENTS.md")
 	writeFile(t, agentsPath, readFile(t, agentsPath)+"\n## Testing\n\nRun the tests first.\n")
 
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := cmdImportFromClaude(dir, rootSources()); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 
@@ -138,7 +138,7 @@ func TestImportFromClaude_WarningNamesBothWhenBothEdited(t *testing.T) {
 	writeFile(t, agentsPath, readFile(t, agentsPath)+"\n## Testing\n\nRun the tests first.\n")
 	writeFile(t, claudePath, strings.Replace(readFile(t, claudePath), "- Claude only line.", "- Claude only line, edited.", 1))
 
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := cmdImportFromClaude(dir, rootSources()); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 
@@ -161,7 +161,7 @@ func TestImportFromClaude_UnchangedLineNamesThePairOnRepeatImport(t *testing.T) 
 
 	for i := range 2 {
 		buf.Reset()
-		if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+		if err := cmdImportFromClaude(dir, rootSources()); err != nil {
 			t.Fatalf("import %d: %v", i+1, err)
 		}
 	}

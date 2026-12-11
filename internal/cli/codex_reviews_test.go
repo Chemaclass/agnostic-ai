@@ -78,7 +78,7 @@ func TestImportCodex_ReadsReviewSectionsBack(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "web", "AGENTS.md"), "## Styling\n\nUse tokens.\n\n## Review guidelines\n\nFlag inline colors.\n")
 
 	src := config.Sources{Rules: ".agnostic-ai/rules", Reviews: ".agnostic-ai/reviews", Agents: ".agnostic-ai/agents", Skills: ".agnostic-ai/skills", Hooks: ".agnostic-ai/hooks", MCPs: ".agnostic-ai/mcps", Commands: ".agnostic-ai/commands", Settings: ".agnostic-ai/settings"}
-	if err := importFromCodex(dir, src); err != nil {
+	if err := cmdImportFromCodex(dir, src); err != nil {
 		t.Fatal(err)
 	}
 	reviews := filepath.Join(dir, ".agnostic-ai", "reviews")
@@ -140,7 +140,7 @@ func TestImportCodex_ReviewOnlyScopeRoundTripIsStable(t *testing.T) {
 		if err := runSync(t); err != nil {
 			t.Fatal(err)
 		}
-		if err := importFromCodex(dir, codexTestSources()); err != nil {
+		if err := cmdImportFromCodex(dir, codexTestSources()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -184,7 +184,7 @@ func TestImportCodex_RootRuleKeepsReviewHeadingText(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(dir, ".agnostic-ai", "rules")); err != nil {
 		t.Fatal(err)
 	}
-	if err := importFromCodex(dir, codexTestSources()); err != nil {
+	if err := cmdImportFromCodex(dir, codexTestSources()); err != nil {
 		t.Fatal(err)
 	}
 	var rules strings.Builder
@@ -236,7 +236,7 @@ func TestImportCodex_HandWrittenReviewAfterRulesBlock(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(dir, ".agnostic-ai", "rules")); err != nil {
 		t.Fatal(err)
 	}
-	if err := importFromCodex(dir, codexTestSources()); err != nil {
+	if err := cmdImportFromCodex(dir, codexTestSources()); err != nil {
 		t.Fatal(err)
 	}
 	var review string

@@ -17,9 +17,7 @@ func TestImport_AbsoluteSourceJunctionsSharePreviewWrites(t *testing.T) {
 	alias := filepath.Join(external, "alias")
 	const original = "---\nname: foo\ndescription: Mine.\n---\nMine.\n"
 	writeFile(t, filepath.Join(shared, "foo.md"), original)
-	if err := createImportSourceAlias(shared, alias); err != nil {
-		t.Fatalf("create input junction: %v", err)
-	}
+	testutil.DirectoryAlias(t, shared, alias)
 	if got := importSourceAliasReparseTag(t, alias); got != windows.IO_REPARSE_TAG_MOUNT_POINT {
 		t.Fatalf("input reparse tag = %#x, want directory junction", got)
 	}

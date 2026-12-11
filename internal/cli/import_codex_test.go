@@ -630,8 +630,8 @@ description = "human-readable hint"
 command = "z"
 roots = [{ uri = "file:///workspace", name = "root1" }, { uri = "file:///tmp" }]
 `)
-	log := captureLogOut(t)
-	if err := importFromCodex(dir, rootSources()); err != nil {
+	log, importOut := newImportTestOutput()
+	if err := newImporterForTest(importOut).importFromCodex(dir, rootSources(), importCodexOpts{}); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"codex mcp described: description has no effect on Codex", "codex mcp rooted: roots has no effect on Codex"} {
@@ -1080,8 +1080,8 @@ command = "c"
 environment_id = "staging"
 experimental_environment = "local"
 `)
-	log := captureLogOut(t)
-	if err := importFromCodex(dir, rootSources()); err != nil {
+	log, importOut := newImportTestOutput()
+	if err := newImporterForTest(importOut).importFromCodex(dir, rootSources(), importCodexOpts{}); err != nil {
 		t.Fatal(err)
 	}
 	out := log.String()
@@ -1760,8 +1760,8 @@ func TestImportFromCodex_NestedRuleTakesItsScopePathWhenTheNameIsTaken(t *testin
 	writeFile(t, filepath.Join(dir, "rules", "api.md"), "---\nname: api\npaths: src/api/**\n---\n\nClaude API rule.\n")
 	writeFile(t, filepath.Join(dir, "services", "api", "AGENTS.md"), "API code must return typed errors.\n")
 
-	out := captureSummary(t)
-	if err := importFromCodex(dir, rootSources()); err != nil {
+	out, importOut := newImportTestOutput()
+	if err := newImporterForTest(importOut).importFromCodex(dir, rootSources(), importCodexOpts{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := readFile(t, filepath.Join(dir, "rules", "api.md")); !strings.Contains(got, "Claude API rule.") {
@@ -1776,7 +1776,7 @@ func TestImportFromCodex_NestedRuleTakesItsScopePathWhenTheNameIsTaken(t *testin
 	}
 
 	out.Reset()
-	if err := importFromCodex(dir, rootSources()); err != nil {
+	if err := newImporterForTest(importOut).importFromCodex(dir, rootSources(), importCodexOpts{}); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(out.String(), "skipped") {
@@ -1790,8 +1790,8 @@ func TestImportFromCodex_SkipNoteNamesTheSourceFile(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "rules", "api.md"), "---\nname: api\n---\n\nOther.\n")
 	writeFile(t, filepath.Join(dir, "services", "api", "AGENTS.md"), "API code must return typed errors.\n")
 
-	out := captureSummary(t)
-	if err := importFromCodex(dir, rootSources()); err != nil {
+	out, importOut := newImportTestOutput()
+	if err := newImporterForTest(importOut).importFromCodex(dir, rootSources(), importCodexOpts{}); err != nil {
 		t.Fatal(err)
 	}
 	if want := "review services/api/AGENTS.md for unique content"; !strings.Contains(out.String(), want) {
@@ -1804,8 +1804,8 @@ func TestImportFromCodex_SyncedScopedRuleDoesNotTakeAScopePathName(t *testing.T)
 	writeFile(t, filepath.Join(dir, "rules", "api.md"), "---\nname: api\nscope: services/api\n---\n\nAPI code must return typed errors.\n")
 	writeFile(t, filepath.Join(dir, "services", "api", "AGENTS.md"), "API code must return typed errors, always.\n")
 
-	captureSummary(t)
-	if err := importFromCodex(dir, rootSources()); err != nil {
+	_, importOut := newImportTestOutput()
+	if err := newImporterForTest(importOut).importFromCodex(dir, rootSources(), importCodexOpts{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "rules", "services-api.md")); err == nil {
@@ -1822,8 +1822,8 @@ func TestWriteCodexRule_KeepsASpecThatCoversTheScope(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			writeFile(t, filepath.Join(dir, "api.md"), existing)
-			captureSummary(t)
-			if err := writeCodexRule(dir, "api", "", "src/api/**", "Return typed errors.", "src/api/AGENTS.md", true); err != nil {
+			_, importOut := newImportTestOutput()
+			if err := newImporterForTest(importOut).writeCodexRule(dir, "api", "", "src/api/**", "Return typed errors.", "src/api/AGENTS.md", true); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := os.Stat(filepath.Join(dir, "src-api.md")); err == nil {
@@ -1833,8 +1833,8 @@ func TestWriteCodexRule_KeepsASpecThatCoversTheScope(t *testing.T) {
 	}
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "api.md"), "---\nname: api\n---\n\nOther.\n")
-	captureSummary(t)
-	if err := writeCodexRule(dir, "api", "", "src/api/**", "Return typed errors.", "src/api/AGENTS.md", false); err != nil {
+	_, importOut := newImportTestOutput()
+	if err := newImporterForTest(importOut).writeCodexRule(dir, "api", "", "src/api/**", "Return typed errors.", "src/api/AGENTS.md", false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "src-api.md")); err == nil {

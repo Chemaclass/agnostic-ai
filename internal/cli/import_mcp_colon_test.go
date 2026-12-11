@@ -115,7 +115,7 @@ func TestImport_ContinueRefusesAColonMCPFileNameWhereItNamesAStream(t *testing.T
 			dir := testutil.TempCwd(t)
 			silence(t)
 			writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
-			writeFile(t, filepath.Join(dir, continueMCPServersDir, tt.file), tt.body)
+			writeFile(t, filepath.Join(dir, ".continue/mcpServers", tt.file), tt.body)
 			fakeWindowsDataStreams(t)
 			out, err := runCLI(t, "import", "continue")
 			got := mcpSpecFiles(t, dir)

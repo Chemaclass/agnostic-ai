@@ -11,7 +11,6 @@ import (
 // The Claude hook, Claude settings env, Codex overlay, and Grok hook
 // imports leave out the same setting values (#2716).
 func TestLiteralSettingValueRuleAgrees(t *testing.T) {
-	captureLogOut(t)
 	for _, c := range []struct {
 		key, value string
 		out        bool
@@ -91,7 +90,8 @@ func claudeSettingsEnvLeftOut(t *testing.T, key, value string) bool {
 	if err := json.Unmarshal(raw, doc); err != nil {
 		t.Fatal(err)
 	}
-	if err := excludeClaudeCredentials(doc); err != nil {
+	_, importOut := newImportTestOutput()
+	if err := newImporterForTest(importOut).excludeClaudeCredentials(doc); err != nil {
 		t.Fatal(err)
 	}
 	_, kept := doc.Get("env")

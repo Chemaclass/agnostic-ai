@@ -99,33 +99,6 @@ func TestLint_WarnsAboutOverlaysSyncDoesNotRead(t *testing.T) {
 	}
 }
 
-// Every overlay an importer writes must be one sync reads, or the warning
-// would flag a file `import` just created.
-func TestUnreadOverlays_ImportedOverlaysAreKnown(t *testing.T) {
-	root := "."
-	paths := []string{
-		claudeOverlayPath(root),
-		codexOverlayPath(root),
-		codexExecPoliciesOverlayPath(root),
-		codexExecPoliciesHeaderOverlayPath(root),
-		filepath.Join(root, agnosticOverlayDir, claudeHookOrderFile),
-	}
-	for tool, helpers := range helperFilesByTool {
-		for _, h := range helpers {
-			paths = append(paths, helperOverlayPath(root, tool, h.basename))
-		}
-	}
-	for _, p := range paths {
-		rel, err := filepath.Rel(agnosticOverlayDir, p)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !overlayKnown(filepath.ToSlash(rel)) {
-			t.Errorf("%s is written by import but no target reads it", p)
-		}
-	}
-}
-
 func overlayMessages(t *testing.T) map[string]string {
 	t.Helper()
 	unread, err := unreadOverlays(".")

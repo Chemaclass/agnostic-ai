@@ -96,7 +96,7 @@ func TestImportFromClaude_SkipsRootAgentsMDWhenAPeerOwnsIt(t *testing.T) {
 		[]byte("# House rules\n\nRun make preflight.\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	im := newCLIImporter(defaultOutput()).withSourceScope(importSourceScope{sources: []string{"claude", "codex"}})
+	im := newDefaultImportTestImporter().withSourceScope(importSourceScope{sources: []string{"claude", "codex"}})
 
 	if err := im.importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
 		t.Fatalf("import: %v", err)
@@ -113,11 +113,11 @@ func TestImportFromClaude_SkipsRootAgentsMDWhenAPeerOwnsIt(t *testing.T) {
 func TestImportFromClaude_CompanionOfAgentsMDFencesClaudeText(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := captureSummary(t)
+	buf, importOut := newImportTestOutput()
 	writeFile(t, filepath.Join(dir, "AGENTS.md"), "# Project\n\nRoot guidance.\n")
 	writeFile(t, filepath.Join(dir, "CLAUDE.md"), "# CLAUDE.md\n\n@AGENTS.md\n\n## Claude Code specifics\n\n- Use the Dashboard launch config.\n")
 
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := newImporterForTest(importOut).importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 
@@ -141,11 +141,11 @@ func TestImportFromClaude_CompanionOfAgentsMDFencesClaudeText(t *testing.T) {
 func TestImportFromCodex_NoWarnForClaudeCompanion(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := captureSummary(t)
+	buf, importOut := newImportTestOutput()
 	writeFile(t, filepath.Join(dir, "AGENTS.md"), "# Project\n\nRoot guidance.\n")
 	writeFile(t, filepath.Join(dir, "CLAUDE.md"), "@AGENTS.md\n")
 
-	if _, err := mirrorMainFile(dir, "AGENTS.md"); err != nil {
+	if _, err := newImporterForTest(importOut).mirrorMainFile(dir, "AGENTS.md"); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(buf.String(), "unique content") {

@@ -13,7 +13,7 @@ func TestImportFromClaude_ImportedSpecsLeaveLintQuiet(t *testing.T) {
 		"---\nname: style\ndescription: Style guide.\nallowed-tools: Read, Grep\n---\n\nBody.\n")
 	writeFile(t, filepath.Join(dir, ".claude/settings.json"),
 		`{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"exit 0"}]}]}}`)
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := cmdImportFromClaude(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
 	skill, err := spec.ParseMarkdownBytes(spec.KindSkill, []byte(readFile(t, filepath.Join(dir, "skills/style/SKILL.md"))))

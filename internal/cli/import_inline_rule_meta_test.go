@@ -25,9 +25,9 @@ func TestImport_InlinedRuleKeepsDescriptionAndGlobs(t *testing.T) {
 		name, file string
 		run        func(string) error
 	}{
-		{"gemini", geminiMainFile, func(dir string) error { return importFromGemini(dir, rootSources()) }},
-		{"codex", "AGENTS.md", func(dir string) error { return importFromCodex(dir, rootSources()) }},
-		{"aider", aiderMainFile, func(dir string) error { return importFromAider(dir, rootSources()) }},
+		{"gemini", "GEMINI.md", func(dir string) error { return cmdImportFromGemini(dir, rootSources()) }},
+		{"codex", "AGENTS.md", func(dir string) error { return cmdImportFromCodex(dir, rootSources()) }},
+		{"aider", "CONVENTIONS.md", func(dir string) error { return cmdImportFromAider(dir, rootSources()) }},
 		{"kimi", ".kimi-code/AGENTS.md", func(dir string) error {
 			return importFromKimi(dir, rootSources(), &config.Config{})
 		}},
