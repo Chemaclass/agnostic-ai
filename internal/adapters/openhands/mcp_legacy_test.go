@@ -1,9 +1,11 @@
 package openhands
 
 import (
+	"io"
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -35,7 +37,7 @@ func TestEmit_MCPWritesNoProjectFile(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := testutil.TempCwd(t)
-			if err := New().Emit(emit.NewSession(), spec.NewBundle(mcpSpecimens()), cfg, false); err != nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(mcpSpecimens()), cfg, false); err != nil {
 				t.Fatal(err)
 			}
 			if paths := testutil.WalkRel(t, dir); len(paths) != 0 {
@@ -49,22 +51,15 @@ func TestEmit_MCPWritesNoProjectFile(t *testing.T) {
 // claims they are lost: an agent's mcp_servers still takes them.
 func TestEmit_MCPNotesSettingsOnce(t *testing.T) {
 	testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	emit.ResetCapabilityWarnings()
-	t.Cleanup(emit.ResetCoverageNotes)
-	t.Cleanup(emit.ResetCapabilityWarnings)
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
+	notes, buf := adaptertest.NewNotes()
 
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(mcpSpecimens()), &config.Config{OnUnsupported: emit.OnUnsupportedError}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(mcpSpecimens()), &config.Config{OnUnsupported: emit.OnUnsupportedError}, false); err != nil {
 		t.Fatal(err)
 	}
-	if got := emit.PendingCapabilityWarningsCount(); got != 0 {
+	if got := notes.PendingCapabilityWarningsCount(); got != 0 {
 		t.Errorf("MCP specs raised %d unsupported warnings", got)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
 	if len(lines) != 1 {
 		t.Fatalf("want one note, got %d:\n%s", len(lines), buf.String())

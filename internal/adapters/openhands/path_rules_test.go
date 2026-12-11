@@ -1,6 +1,7 @@
 package openhands
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,7 +20,7 @@ func TestEmit_Rule_WithGlobsWritesFlatPathTriggeredRule(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "api-validation", Meta: map[string]any{"globs": "src/api/**/*.ts"}, Body: "Validate all request inputs with zod."},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/skills/api-validation.md"))
@@ -47,7 +48,7 @@ func TestEmit_Rule_AvoidsReservedFlatNames(t *testing.T) {
 	for name := range want {
 		entries = append(entries, spec.Entry{Kind: spec.KindRule, Name: name, Meta: map[string]any{"paths": "docs/**"}, Body: name})
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	for name, filename := range want {
@@ -69,7 +70,7 @@ func TestEmit_Rule_WithPathsFieldWinsOverGlobs(t *testing.T) {
 			"paths": []any{"src/auth/**", "**/*.session.ts"},
 		}, Body: "Rotate session tokens."},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/skills/auth.md"))
@@ -92,7 +93,7 @@ func TestEmit_Rule_WithSourceLayoutScopeWritesFlatPathTriggeredRule(t *testing.T
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "auth", Scope: "backend/api", Body: "scoped body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/skills/auth.md"))
@@ -112,7 +113,7 @@ func TestEmit_Rule_AlwaysOnWritesNothing(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Path: "rules/r1.md", Body: "rule body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".agents/skills/r1.md")); !os.IsNotExist(err) {
@@ -128,7 +129,7 @@ func TestEmit_Rule_AlwaysApplyTrueOverridesGlobs(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Meta: map[string]any{"globs": "src/**", "alwaysApply": true}, Body: "rule body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".agents/skills/r1.md")); !os.IsNotExist(err) {
@@ -161,7 +162,7 @@ func TestEmit_Rule_CatchAllGlobStaysAlwaysOn(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			entries := []spec.Entry{{Kind: spec.KindRule, Name: c.name, Meta: c.meta, Body: "rule body"}}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := os.Stat(filepath.Join(dir, ".agents/skills", c.name+".md")); !os.IsNotExist(err) {
@@ -180,7 +181,7 @@ func TestEmit_Rule_PathTriggeredHonorsSkillsDirOverride(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Meta: map[string]any{"globs": "src/**"}, Body: "rule body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "custom/skills/r1.md")); err != nil {

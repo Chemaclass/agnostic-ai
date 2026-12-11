@@ -13,11 +13,11 @@ import (
 
 func TestEmit_NotesAgentGapWhenWorkflowsDirUnset(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), &config.Config{}, false); err != nil {
+	notes, buf := adaptertest.NewNotes()
+	if err := New().Emit(emit.NewSession(notes), kitSinkBundle(), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	out := buf.String()
 	if !strings.Contains(out, "agents reach warp only via outputs.warp.workflows-dir") {
 		t.Errorf("expected agent coverage note, got: %s", out)
@@ -31,14 +31,14 @@ func TestEmit_NotesAgentGapWhenWorkflowsDirUnset(t *testing.T) {
 
 func TestEmit_NoAgentNoteWhenWorkflowsDirSet(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 	cfg := &config.Config{Outputs: map[string]config.Output{
 		"warp": {WorkflowsDir: ".warp/workflows"},
 	}}
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), kitSinkBundle(), cfg, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	out := buf.String()
 	if strings.Contains(out, "agents reach warp") {
 		t.Errorf("workflows-dir set must suppress the agent note, got: %s", out)
@@ -50,17 +50,17 @@ func TestEmit_NoAgentNoteWhenWorkflowsDirSet(t *testing.T) {
 
 func TestEmit_NoNotesWhenNoAgentsOrSkills(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 	b := spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Path: "rules/r1.md", Body: "x"},
 	})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), b, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-	if got := emit.PendingCoverageNotesCount(); got != 0 {
+	if got := notes.PendingCoverageNotesCount(); got != 0 {
 		t.Errorf("no agent/skill specs must buffer no note, count=%d", got)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if buf.Len() != 0 {
 		t.Errorf("expected no output, got: %s", buf.String())
 	}

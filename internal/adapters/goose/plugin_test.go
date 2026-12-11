@@ -1,11 +1,13 @@
 package goose
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -24,7 +26,7 @@ func TestEmit_SkillsInPluginTree_WritesManifestWithoutHooks(t *testing.T) {
 	dir := testutil.TempCwd(t)
 
 	entries := []spec.Entry{{Kind: spec.KindSkill, Name: "review", Body: "Review the diff."}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), pluginSkillsConfig(), false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), pluginSkillsConfig(), false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".agents/plugins/agnostic-ai/skills/review/SKILL.md")); err != nil {
@@ -50,7 +52,7 @@ func TestEmit_SkillsAndHooksInOnePlugin_WriteOneManifest(t *testing.T) {
 		{Kind: spec.KindSkill, Name: "review", Body: "Review the diff."},
 		{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"event": "PreToolUse", "command": "echo hi"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), pluginSkillsConfig(), false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), pluginSkillsConfig(), false); err != nil {
 		t.Fatal(err)
 	}
 	for _, rel := range []string{
@@ -80,7 +82,7 @@ func TestEmit_SkillsOutsidePluginTree_WritesNoManifest(t *testing.T) {
 	dir := testutil.TempCwd(t)
 
 	entries := []spec.Entry{{Kind: spec.KindSkill, Name: "review", Body: "Review the diff."}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".agents/plugins")); !os.IsNotExist(err) {
@@ -90,11 +92,7 @@ func TestEmit_SkillsOutsidePluginTree_WritesNoManifest(t *testing.T) {
 
 func TestEmit_SkillsInPluginTree_KeepsUnownedManifest(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	prev := emit.Warner()
-	var notes strings.Builder
-	emit.SetWarner(&notes)
-	t.Cleanup(func() { emit.SetWarner(prev); emit.ResetCoverageNotes() })
+	collector, notes := adaptertest.NewNotes()
 	path := filepath.Join(dir, ".agents/plugins/agnostic-ai/plugin.json")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
@@ -104,7 +102,7 @@ func TestEmit_SkillsInPluginTree_KeepsUnownedManifest(t *testing.T) {
 		t.Fatal(err)
 	}
 	entries := []spec.Entry{{Kind: spec.KindSkill, Name: "review", Body: "Review the diff."}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), pluginSkillsConfig(), false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), spec.NewBundle(entries), pluginSkillsConfig(), false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(path)
@@ -114,9 +112,9 @@ func TestEmit_SkillsInPluginTree_KeepsUnownedManifest(t *testing.T) {
 	if string(got) != want {
 		t.Errorf("unowned manifest changed: %s", got)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	if !strings.Contains(notes.String(), ".agents/plugins/agnostic-ai/plugin.json") || !strings.Contains(notes.String(), "kept") {
-		t.Errorf("missing preservation note: %s", &notes)
+		t.Errorf("missing preservation note: %s", notes)
 	}
 }
 

@@ -1,9 +1,11 @@
 package pi
 
 import (
+	"io"
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -31,7 +33,7 @@ func TestEmit_MCPProtocolIsLeftOutWhenUnset(t *testing.T) {
 
 func TestEmit_MCPProtocolIsWrittenForStdio(t *testing.T) {
 	entry := spec.Entry{Kind: spec.KindMCP, Name: "local", Meta: map[string]any{"command": "server", "protocol": "auto"}}
-	server, err := mcpServer(entry)
+	server, err := mcpServer(entry, emit.NewNotes(io.Discard))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +44,7 @@ func TestEmit_MCPProtocolIsWrittenForStdio(t *testing.T) {
 
 func TestEmit_MCPProtocolMustBeAString(t *testing.T) {
 	entry := spec.Entry{Kind: spec.KindMCP, Name: "remote", Meta: map[string]any{"url": "https://example.com/mcp", "protocol": 20260728}}
-	_, err := mcpServer(entry)
+	_, err := mcpServer(entry, emit.NewNotes(io.Discard))
 	if err == nil || !strings.Contains(err.Error(), "protocol must be a string") {
 		t.Fatalf("err = %v, want a protocol string error", err)
 	}

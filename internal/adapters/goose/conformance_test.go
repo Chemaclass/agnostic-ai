@@ -1,6 +1,7 @@
 package goose
 
 import (
+	"io"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
@@ -36,17 +37,16 @@ func TestEmit_Conformance(t *testing.T) {
 // set; without it an MCP entry warns like an undeclared kind.
 func TestEmit_MCPWithoutAnMCPFileWarns(t *testing.T) {
 	testutil.TempCwd(t)
-	emit.ResetCapabilityWarnings()
-	t.Cleanup(emit.ResetCapabilityWarnings)
+	notes := emit.NewNotes(io.Discard)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "stdio-server", Meta: map[string]any{"command": "npx"}},
 		{Kind: spec.KindReview, Name: "review", Body: "Check the change."},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{OnUnsupported: "warn"}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{OnUnsupported: "warn"}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-	if got := emit.PendingCapabilityWarningsCount(); got != 2 {
+	if got := notes.PendingCapabilityWarningsCount(); got != 2 {
 		t.Errorf("expected 2 capability warnings (mcp and review), got %d", got)
 	}
 }

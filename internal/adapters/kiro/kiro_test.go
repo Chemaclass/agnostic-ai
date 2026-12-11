@@ -1,6 +1,7 @@
 package kiro
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,7 +19,7 @@ func TestEmit_RuleUnscoped_InclusionAlways(t *testing.T) {
 	testutil.Chdir(t, dir)
 
 	entries := []spec.Entry{{Kind: spec.KindRule, Name: "r1", Body: "rule body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -45,7 +46,7 @@ func TestEmit_RuleWithGlobs_FileMatch(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Body: "rule body", Meta: map[string]any{"globs": "**/*.go"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -73,7 +74,7 @@ func TestEmit_RuleWithScope_FileMatch(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "auth", Scope: "backend", Body: "rule body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -104,7 +105,7 @@ func TestEmit_Agent_WritesNativeAgentFile(t *testing.T) {
 			Body: "Run the release.",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -130,7 +131,7 @@ func TestEmit_Agent_DescriptionFallsBackToName(t *testing.T) {
 	dir := testutil.TempCwd(t)
 
 	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "no-desc", Body: "body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".kiro/agents/no-desc.md"))
@@ -185,8 +186,7 @@ func TestTranslateTools_UnmappedNameReportedSeparately(t *testing.T) {
 // the delete_file access `write` adds.
 func TestEmit_Agent_ToolsTranslateToKiroCategories(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes := emit.NewNotes(io.Discard)
 
 	entries := []spec.Entry{
 		{
@@ -198,7 +198,7 @@ func TestEmit_Agent_ToolsTranslateToKiroCategories(t *testing.T) {
 			Body: "body",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".kiro/agents/reviewer.md"))
@@ -212,7 +212,7 @@ func TestEmit_Agent_ToolsTranslateToKiroCategories(t *testing.T) {
 			t.Errorf("expected Claude-style names to translate, not pass through, got:\n%s", got)
 		}
 	}
-	if n := emit.PendingCoverageNotesCount(); n != 1 {
+	if n := notes.PendingCoverageNotesCount(); n != 1 {
 		t.Errorf("expected only the delete_file note when every tool name maps, got %d", n)
 	}
 }
@@ -223,17 +223,16 @@ func TestEmit_Agent_ToolsTranslateToKiroCategories(t *testing.T) {
 // instead of vanishing with no trace or getting written unconfirmed.
 func TestEmit_Agent_UnmappedToolsSurfaceCoverageNote(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes := emit.NewNotes(io.Discard)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindAgent, Name: "a1", Meta: map[string]any{"tools": []any{"NotebookEdit"}}, Body: "body"},
 		{Kind: spec.KindAgent, Name: "a2", Body: "body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	if n := emit.PendingCoverageNotesCount(); n != 1 {
+	if n := notes.PendingCoverageNotesCount(); n != 1 {
 		t.Errorf("expected one coverage note (only a1 declares an unmapped tool), got %d", n)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".kiro/agents/a1.md"))
@@ -250,13 +249,12 @@ func TestEmit_Agent_UnmappedToolsSurfaceCoverageNote(t *testing.T) {
 // unmapped name must not suppress translation of the rest.
 func TestEmit_Agent_PartiallyUnmappedToolsStillEmitsMappedSubset(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes := emit.NewNotes(io.Discard)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindAgent, Name: "a1", Meta: map[string]any{"tools": []any{"Read", "NotebookEdit"}}, Body: "body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".kiro/agents/a1.md"))
@@ -266,7 +264,7 @@ func TestEmit_Agent_PartiallyUnmappedToolsStillEmitsMappedSubset(t *testing.T) {
 	if strings.Contains(got, "NotebookEdit") {
 		t.Errorf("expected the unmapped name to never be written verbatim, got:\n%s", got)
 	}
-	if n := emit.PendingCoverageNotesCount(); n != 1 {
+	if n := notes.PendingCoverageNotesCount(); n != 1 {
 		t.Errorf("expected one coverage note for the unmapped name, got %d", n)
 	}
 }
@@ -274,14 +272,13 @@ func TestEmit_Agent_PartiallyUnmappedToolsStillEmitsMappedSubset(t *testing.T) {
 // A bundle where no agent sets tools must not surface a coverage note.
 func TestEmit_Agent_NoToolsNoCoverageGap(t *testing.T) {
 	testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes := emit.NewNotes(io.Discard)
 
 	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "a1", Body: "body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	if n := emit.PendingCoverageNotesCount(); n != 0 {
+	if n := notes.PendingCoverageNotesCount(); n != 0 {
 		t.Errorf("expected no coverage note when no agent sets tools, got %d", n)
 	}
 }
@@ -294,8 +291,7 @@ func TestEmit_Agent_NoToolsNoCoverageGap(t *testing.T) {
 // would otherwise trigger.
 func TestEmit_Agent_XKiroToolsOverridePassesThrough(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes := emit.NewNotes(io.Discard)
 
 	entries := []spec.Entry{
 		{
@@ -308,7 +304,7 @@ func TestEmit_Agent_XKiroToolsOverridePassesThrough(t *testing.T) {
 			Body: "body",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".kiro/agents/alpha.md"))
@@ -321,7 +317,7 @@ func TestEmit_Agent_XKiroToolsOverridePassesThrough(t *testing.T) {
 	if strings.Count(got, "tools:") != 1 {
 		t.Errorf("expected exactly one tools key, got:\n%s", got)
 	}
-	if n := emit.PendingCoverageNotesCount(); n != 0 {
+	if n := notes.PendingCoverageNotesCount(); n != 0 {
 		t.Errorf("expected no coverage note once x-kiro.tools rescues the field, got %d", n)
 	}
 }
@@ -341,7 +337,7 @@ func TestEmit_Agent_XKiroPreservesDisplayName(t *testing.T) {
 			Body: "body",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".kiro/agents/alpha.md"))
@@ -367,7 +363,7 @@ func TestEmit_Agent_XKiroPassthrough(t *testing.T) {
 			Body: "body",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".kiro/agents/alpha.md"))
@@ -381,7 +377,7 @@ func TestEmit_AgentsDirOverride(t *testing.T) {
 
 	cfg := &config.Config{Outputs: map[string]config.Output{"kiro": {AgentsDir: "custom/agents"}}}
 	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "a1", Body: "body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "custom/agents/a1.md")); err != nil {
@@ -409,7 +405,7 @@ func TestEmit_Agent_SweepsLegacySteeringFile(t *testing.T) {
 	}
 
 	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "ship-it", Body: "Run the release."}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -436,7 +432,7 @@ func TestEmit_Agent_DoesNotSweepHandAuthoredLegacyFile(t *testing.T) {
 	}
 
 	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "ship-it", Body: "Run the release."}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -463,7 +459,7 @@ func TestEmit_Skill_WritesNativeFolder(t *testing.T) {
 			Body: "Fill in the form fields.",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -494,7 +490,7 @@ func TestEmit_Skill_DescriptionFallsBackToName(t *testing.T) {
 	testutil.Chdir(t, dir)
 
 	entries := []spec.Entry{{Kind: spec.KindSkill, Name: "no-desc", Body: "body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -515,7 +511,7 @@ func TestEmit_SkillsDirOverride(t *testing.T) {
 
 	cfg := &config.Config{Outputs: map[string]config.Output{"kiro": {SkillsDir: "custom/skills"}}}
 	entries := []spec.Entry{{Kind: spec.KindSkill, Name: "s1", Body: "skill body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "custom/skills/s1/SKILL.md")); err != nil {
@@ -544,7 +540,7 @@ func TestEmit_Skill_SweepsLegacySteeringFile(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindSkill, Name: "pdf-fill", Meta: map[string]any{"description": "fill PDF forms"}, Body: "Fill in the form fields."},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -571,7 +567,7 @@ func TestEmit_Skill_DoesNotSweepHandAuthoredLegacyFile(t *testing.T) {
 	}
 
 	entries := []spec.Entry{{Kind: spec.KindSkill, Name: "pdf-fill", Body: "Fill in the form fields."}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -590,8 +586,7 @@ func TestEmit_Skill_DoesNotSweepHandAuthoredLegacyFile(t *testing.T) {
 // steering file this adapter used to write (#642).
 func TestEmit_Skill_BundledAssetsPropagate(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes := emit.NewNotes(io.Discard)
 
 	skillDir := filepath.Join(dir, "skills", "alpha")
 	if err := os.MkdirAll(filepath.Join(skillDir, "scripts"), 0o755); err != nil {
@@ -607,7 +602,7 @@ func TestEmit_Skill_BundledAssetsPropagate(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindSkill, Name: "alpha", Path: filepath.Join(skillDir, "SKILL.md"), Body: "body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -617,7 +612,7 @@ func TestEmit_Skill_BundledAssetsPropagate(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, ".kiro/skills/alpha/scripts/run.sh")); err != nil {
 		t.Errorf("expected bundled asset to propagate: %v", err)
 	}
-	if n := emit.PendingCoverageNotesCount(); n != 0 {
+	if n := notes.PendingCoverageNotesCount(); n != 0 {
 		t.Errorf("expected no coverage note now that assets propagate, got %d", n)
 	}
 }
@@ -628,7 +623,7 @@ func TestEmit_RulesDirOverride(t *testing.T) {
 
 	entries := []spec.Entry{{Kind: spec.KindRule, Name: "r1", Body: "rule body"}}
 	cfg := &config.Config{Outputs: map[string]config.Output{"kiro": {RulesDir: "custom/steering"}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "custom/steering/r1.md")); err != nil {
@@ -646,7 +641,7 @@ func TestEmit_MCPFileWritten(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx", "args": []any{"-y", "server"}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -693,7 +688,7 @@ func TestEmit_MCP_PassesThroughAutoApproveDisabledToolsAndOAuth(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, ".kiro/settings/mcp.json"))
@@ -731,7 +726,7 @@ func TestEmit_MCP_EmptyOAuthScopesEmitsAsEmptyArray(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, ".kiro/settings/mcp.json"))
@@ -753,7 +748,7 @@ func TestEmit_MCP_DisabledEmits(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx", "disabled": true}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, ".kiro/settings/mcp.json"))
@@ -770,7 +765,7 @@ func TestEmit_NoMCPEntriesNoFile(t *testing.T) {
 	testutil.Chdir(t, dir)
 
 	entries := []spec.Entry{{Kind: spec.KindRule, Name: "r1", Body: "rule body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".kiro/settings/mcp.json")); !os.IsNotExist(err) {
@@ -791,7 +786,7 @@ func TestEmit_NoRootAGENTSMd_ByDefault(t *testing.T) {
 		{Kind: spec.KindAgent, Name: "a1", Body: "agent body"},
 		{Kind: spec.KindSkill, Name: "s1", Body: "skill body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "AGENTS.md")); !os.IsNotExist(err) {
@@ -807,7 +802,7 @@ func TestEmit_IgnoreFile_WritesKiroignore(t *testing.T) {
 	testutil.Chdir(t, dir)
 
 	entries := []spec.Entry{{Kind: spec.KindIgnore, Name: "secrets", Body: "*.env\nsecrets/"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, ".kiroignore"))
@@ -829,7 +824,7 @@ func TestEmit_IgnoreFileOverride(t *testing.T) {
 
 	cfg := &config.Config{Outputs: map[string]config.Output{"kiro": {IgnoreFile: ".kiro/ignore"}}}
 	entries := []spec.Entry{{Kind: spec.KindIgnore, Name: "secrets", Body: "*.env"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".kiro/ignore")); err != nil {
@@ -848,7 +843,7 @@ func TestEmit_IgnoreFile_SkippedWhenNoSpecs(t *testing.T) {
 	testutil.Chdir(t, dir)
 
 	entries := []spec.Entry{{Kind: spec.KindRule, Name: "r1", Path: "rules/r1.md", Body: "rule body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".kiroignore")); !os.IsNotExist(err) {

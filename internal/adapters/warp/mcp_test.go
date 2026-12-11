@@ -1,6 +1,7 @@
 package warp
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -34,7 +35,7 @@ func TestEmit_MCP_StdioWritesWorkingDirectory(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".warp/.mcp.json"))
@@ -53,7 +54,7 @@ func TestEmit_MCP_NoWorkingDirectoryWhenCwdUnset(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".warp/.mcp.json"))
@@ -75,7 +76,7 @@ func TestEmit_MCP_RemoteServerIgnoresCwd(t *testing.T) {
 			Meta: map[string]any{"type": "http", "url": "https://example.test/mcp", "cwd": "./backend"},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".warp/.mcp.json"))
@@ -92,7 +93,7 @@ func TestEmit_MCP_RemoteServerIgnoresCwd(t *testing.T) {
 // #641 stopped emitting them.
 func TestEmit_MCP_DescriptionDisabledAndRootsNoLongerEmit(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{
@@ -108,7 +109,7 @@ func TestEmit_MCP_DescriptionDisabledAndRootsNoLongerEmit(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".warp/.mcp.json"))
@@ -121,7 +122,7 @@ func TestEmit_MCP_DescriptionDisabledAndRootsNoLongerEmit(t *testing.T) {
 		t.Errorf("documented fields must survive: %s", got)
 	}
 
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if !strings.Contains(buf.String(), "`disabled` on 1 mcp has no effect on warp") {
 		t.Errorf("expected a field no-op note for disabled, got: %s", buf.String())
 	}
@@ -144,7 +145,7 @@ func TestEmit_MCP_UndocumentedFieldsReachableViaXWarp(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".warp/.mcp.json"))
@@ -168,7 +169,7 @@ func TestEmit_MCP_StdioWithoutCommandIsSkipped(t *testing.T) {
 		},
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".warp/.mcp.json"))
@@ -192,7 +193,7 @@ func TestEmit_MCP_StdioWithoutArgsEmitsEmptyArray(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "/usr/local/bin/my-server"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".warp/.mcp.json"))
@@ -209,7 +210,7 @@ func TestEmit_MCP_RemoteNeverCarriesArgs(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "remote", Meta: map[string]any{"type": "http", "url": "https://example.test/mcp"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".warp/.mcp.json"))
@@ -231,7 +232,7 @@ func TestEmit_MCP_RemoteWithoutURLIsSkipped(t *testing.T) {
 		},
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".warp/.mcp.json"))
@@ -248,7 +249,7 @@ func TestEmit_MCP_NoFileWhenEveryEntryIsIncomplete(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "broken-stdio", Meta: map[string]any{"args": []any{"--flag"}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".warp/.mcp.json")); !os.IsNotExist(err) {

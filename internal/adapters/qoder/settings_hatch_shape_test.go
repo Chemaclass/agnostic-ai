@@ -2,6 +2,7 @@ package qoder
 
 import (
 	"encoding/json"
+	"io"
 	"path/filepath"
 	"testing"
 
@@ -19,7 +20,7 @@ import (
 // objects a shape conflict (#976).
 func TestEmit_SettingsCustomHooksJoinTheGeneratedBlock(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{
 			"event": "PreToolUse", "matcher": "Bash", "command": "hooks/guard.sh",
@@ -32,7 +33,7 @@ func TestEmit_SettingsCustomHooksJoinTheGeneratedBlock(t *testing.T) {
 			},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	var got map[string]any
@@ -49,7 +50,7 @@ func TestEmit_SettingsCustomHooksJoinTheGeneratedBlock(t *testing.T) {
 	if _, held := hooks["SessionStart"]; !held {
 		t.Errorf("the hatch event never reached the file: %#v", hooks)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if note := buf.String(); note != "" {
 		t.Errorf("two hook objects merge, so nothing is conflicted, got: %s", note)
 	}
@@ -72,7 +73,7 @@ func TestEmit_SettingsCustomHooksMergeTheSameEvent(t *testing.T) {
 			},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	var got map[string]any

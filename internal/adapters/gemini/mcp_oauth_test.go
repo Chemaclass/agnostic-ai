@@ -2,6 +2,7 @@ package gemini
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"reflect"
 	"testing"
@@ -19,7 +20,7 @@ func TestEmit_MCPKeepsGeminiOAuthOptions(t *testing.T) {
 		"type": "http", "url": "https://docs.example/mcp", "x-gemini": map[string]any{"oauth": oauth},
 		"oauth": map[string]any{"clientId": "c", "clientSecret": "s", "callbackPort": 8080, "scopes": "a b"},
 	}}}
-	if err := New().Emit(emit.NewSession(), spec.Bundle{MCPs: entries}, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.Bundle{MCPs: entries}, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(".gemini/settings.json")
@@ -43,7 +44,7 @@ func TestEmit_MCPOmitsSharedOAuth(t *testing.T) {
 		"type": "http", "url": "https://docs.example/mcp",
 		"oauth": map[string]any{"clientId": "c", "clientSecret": "s", "callbackPort": 8080, "scopes": "a b"},
 	}}}
-	if err := New().Emit(emit.NewSession(), spec.Bundle{MCPs: entries}, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.Bundle{MCPs: entries}, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(".gemini/settings.json")

@@ -1,6 +1,7 @@
 package warp
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -34,9 +35,10 @@ func TestSkillMarkdown_MatchesSharedTreeTargets(t *testing.T) {
 		Body: "uno skill body",
 	}
 
-	want := emit.SkillMarkdown(entry, "warp")
+	notes := emit.NewNotes(io.Discard)
+	want := notes.SkillMarkdown(entry, "warp")
 	for _, other := range []string{"codex", "amp", "zed", "crush", "openhands"} {
-		if got := emit.SkillMarkdown(entry, other); got != want {
+		if got := notes.SkillMarkdown(entry, other); got != want {
 			t.Errorf("SkillMarkdown(entry, %q) diverged from warp:\n--- warp ---\n%s\n--- %s ---\n%s",
 				other, want, other, got)
 		}
@@ -61,7 +63,7 @@ func TestKitSink_SkillOutputMatchesZedGolden(t *testing.T) {
 	}
 
 	dir := testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle(), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 

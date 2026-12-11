@@ -1,6 +1,7 @@
 package qwen
 
 import (
+	"io"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
@@ -26,7 +27,7 @@ func TestReportHookProjectRoot_ExecFormExpandsBracedRoot(t *testing.T) {
 			if tc.wraps {
 				hook.PortableOn, hook.PortableDecision = "before-tool", true
 			}
-			err := emit.ReportHookProjectRoot(target, []spec.Entry{hook}, emit.OnUnsupportedError, userLevel)
+			err := emit.NewNotes(io.Discard).ReportHookProjectRoot(target, []spec.Entry{hook}, emit.OnUnsupportedError, userLevel)
 			if (err == nil) != tc.ok {
 				t.Errorf("%s user=%v: err=%v, want ok=%v", tc.name, userLevel, err, tc.ok)
 			}

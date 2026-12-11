@@ -3,6 +3,7 @@ package junie
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -31,7 +32,7 @@ func TestEmit_WritesRulesInlineAndAgentsNatively(t *testing.T) {
 		{Kind: spec.KindAgent, Name: "ag1", Body: "agent body"},
 		{Kind: spec.KindSkill, Name: "sk1", Body: "skill"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".junie/skills/sk1/SKILL.md")); err != nil {
@@ -69,7 +70,7 @@ func TestEmit_Skill_WritesFolderNotFlatFile(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindSkill, Name: "reviewer-kit", Meta: map[string]any{"description": "Review helpers."}, Body: "Use these helpers."},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".junie/skills/reviewer-kit/SKILL.md"))
@@ -87,7 +88,7 @@ func TestEmit_SkillNameLimit(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	valid := strings.Repeat("a", 64)
 	skill := spec.Entry{Kind: spec.KindSkill, Name: valid, Path: "specs/skills/accepted/SKILL.md", Body: "Check code."}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{skill}), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{skill}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".junie", "skills", valid, "SKILL.md")); err != nil {
@@ -95,7 +96,7 @@ func TestEmit_SkillNameLimit(t *testing.T) {
 	}
 	skill.Name += "a"
 	skill.Path = "specs/skills/refused/SKILL.md"
-	err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{skill}), &config.Config{}, false)
+	err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{skill}), &config.Config{}, false)
 	if err == nil || !strings.Contains(err.Error(), "64 characters") || !strings.Contains(err.Error(), skill.Path) {
 		t.Errorf("expected a Junie size error naming the source, got %v", err)
 	}
@@ -114,7 +115,7 @@ func TestEmit_SkillsDirOverride_WritesToCustomDir(t *testing.T) {
 		Outputs: map[string]config.Output{"junie": {SkillsDir: "custom/skills"}},
 	}
 	entries := []spec.Entry{{Kind: spec.KindSkill, Name: "sk1", Body: "skill body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "custom/skills/sk1/SKILL.md")); err != nil {
@@ -153,7 +154,7 @@ func TestEmit_RulesDirOverride_SweepsStaleGeneratedFiles(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Body: "rule body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(stale); !os.IsNotExist(err) {
@@ -186,7 +187,7 @@ func TestEmit_MCPFileWritten(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, ".junie/mcp/mcp.json"))
@@ -207,7 +208,7 @@ func TestEmit_NoMCPFileWhenNoEntries(t *testing.T) {
 	testutil.Chdir(t, dir)
 
 	entries := []spec.Entry{{Kind: spec.KindRule, Name: "r1", Body: "rule"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".junie/mcp/mcp.json")); !os.IsNotExist(err) {
@@ -220,7 +221,7 @@ func TestEmit_NoRootAGENTSMd_ByDefault(t *testing.T) {
 	testutil.Chdir(t, dir)
 
 	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "ag1", Body: "agent"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "AGENTS.md")); !os.IsNotExist(err) {
@@ -241,7 +242,7 @@ func TestEmit_WritesJunieAGENTSMd(t *testing.T) {
 	testutil.Chdir(t, dir)
 
 	entries := []spec.Entry{{Kind: spec.KindRule, Name: "r1", Body: "rule body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".junie/AGENTS.md"))
@@ -275,7 +276,7 @@ func TestEmit_JunieAGENTSMd_MirrorsHandEditedAgnosticFile(t *testing.T) {
 	}
 
 	entries := []spec.Entry{{Kind: spec.KindRule, Name: "r1", Body: "rule body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".junie/AGENTS.md"))
@@ -309,7 +310,7 @@ func TestEmit_JunieAGENTSMd_FiltersFences(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".junie/AGENTS.md"))
@@ -344,7 +345,7 @@ func TestEmit_StaleAgentsAppendix_DroppedOnNextSync(t *testing.T) {
 	}
 
 	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "ag1", Body: "new agent body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".junie/AGENTS.md"))
@@ -386,7 +387,7 @@ func TestEmit_WritesNativeAgentFile(t *testing.T) {
 			Body:     "You are a careful code reviewer.",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".junie/agents/code-review-helper.md"))
@@ -426,7 +427,7 @@ func TestEmit_AgentsDirOverride_WritesToCustomDir(t *testing.T) {
 		Outputs: map[string]config.Output{"junie": {AgentsDir: ".agents"}},
 	}
 	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "ag1", Body: "agent body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".agents/ag1.md")); err != nil {
@@ -454,7 +455,7 @@ func TestEmit_WritesNativeCommandFile(t *testing.T) {
 			Body:     "Explain the code in $file and suggest improvements.",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".junie/commands/explain.md"))
@@ -478,7 +479,7 @@ func TestEmit_CommandsDirOverride_WritesToCustomDir(t *testing.T) {
 		Outputs: map[string]config.Output{"junie": {CommandsDir: "custom/commands"}},
 	}
 	entries := []spec.Entry{{Kind: spec.KindCommand, Name: "cmd1", Body: "command body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "custom/commands/cmd1.md")); err != nil {
@@ -496,7 +497,7 @@ func TestEmit_DoesNotCreateAgnosticAIFile(t *testing.T) {
 	testutil.Chdir(t, dir)
 
 	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "ag1", Body: "agent"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".agnostic-ai", "AGNOSTIC_AI.md")); !os.IsNotExist(err) {
@@ -512,7 +513,7 @@ func TestEmit_IgnoreFile_WritesAiignore(t *testing.T) {
 	testutil.Chdir(t, dir)
 
 	entries := []spec.Entry{{Kind: spec.KindIgnore, Name: "secrets", Body: "*.env\nsecrets/"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, ".aiignore"))
@@ -534,7 +535,7 @@ func TestEmit_IgnoreFileOverride(t *testing.T) {
 
 	cfg := &config.Config{Outputs: map[string]config.Output{"junie": {IgnoreFile: ".junie/aiignore"}}}
 	entries := []spec.Entry{{Kind: spec.KindIgnore, Name: "secrets", Body: "*.env"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".junie/aiignore")); err != nil {
@@ -553,7 +554,7 @@ func TestEmit_IgnoreFile_SkippedWhenNoSpecs(t *testing.T) {
 	testutil.Chdir(t, dir)
 
 	entries := []spec.Entry{{Kind: spec.KindRule, Name: "r1", Path: "rules/r1.md", Body: "rule body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".aiignore")); !os.IsNotExist(err) {
@@ -569,7 +570,7 @@ func TestEmit_Agent_RejectsNameBreakingVendorRegex(t *testing.T) {
 	dir := testutil.TempCwd(t)
 
 	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "_Deploy_Bot", Body: "body"}}
-	err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false)
+	err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false)
 	if err == nil {
 		t.Fatal("expected an error for an agent name breaking the vendor regex")
 	}
@@ -590,7 +591,7 @@ func TestEmit_Agent_AcceptsValidVendorNames(t *testing.T) {
 
 	for _, name := range []string{"deploy", "deploy-bot", "deploy_bot", "d1_2-3", "7review", "0", "Deploy_Bot", "Deploy Bot", "Helper.agent"} {
 		entries := []spec.Entry{{Kind: spec.KindAgent, Name: name, Body: "body"}}
-		if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+		if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 			t.Errorf("valid agent name %q rejected: %v", name, err)
 		}
 		got := adaptertest.ReadFile(t, filepath.Join(".junie/agents", name+".md"))
@@ -606,7 +607,7 @@ func TestEmit_Agent_RefusesCollidingNativeNamesBeforeWriting(t *testing.T) {
 		{Kind: spec.KindAgent, Name: "Ship It", Path: "agents/a.md"},
 		{Kind: spec.KindAgent, Name: "reviewer", Path: "agents/b.md", Meta: map[string]any{"x-junie": map[string]any{"name": "ship-it"}}},
 	}
-	err := New().Emit(emit.NewSession(), spec.NewBundle(agents), &config.Config{}, false)
+	err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(agents), &config.Config{}, false)
 	if err == nil || !strings.Contains(err.Error(), "ship-it") || !strings.Contains(err.Error(), "agents/a.md") || !strings.Contains(err.Error(), "agents/b.md") {
 		t.Errorf("want both sources and their shared native name, got %v", err)
 	}
@@ -632,7 +633,7 @@ func TestEmit_EntryPointAppendsProjectLocalInstructions(t *testing.T) {
 	}
 
 	entries := []spec.Entry{{Kind: spec.KindRule, Name: "r1", Body: "Rule line."}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, defaultEntryFile))
@@ -652,7 +653,7 @@ func TestEmit_EntryPointReportsInstructionReadErrors(t *testing.T) {
 		if err := os.MkdirAll(path, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		err := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{}, false)
+		err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), &config.Config{}, false)
 		pathErr, ok := errors.AsType[*os.PathError](err)
 		// The adapter reports the path it read, joined with the OS separator,
 		// so compare the slash forms: on Windows the PathError carries
@@ -706,7 +707,7 @@ func TestEmit_EntryPointAppliesResolveImports(t *testing.T) {
 			})
 
 			cfg := &config.Config{Sync: config.SyncConfig{ResolveImports: tc.mode}}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), cfg, false); err != nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), cfg, false); err != nil {
 				t.Fatal(err)
 			}
 			got := adaptertest.ReadFile(t, filepath.Join(dir, defaultEntryFile))
@@ -727,7 +728,7 @@ func TestEmit_EntryPointNamesTheLocalFileOnAMissingInlineImport(t *testing.T) {
 	writeFiles(t, map[string]string{emit.ProjectLocalEntryPointPath: "@docs/missing.md\n"})
 
 	cfg := &config.Config{Sync: config.SyncConfig{ResolveImports: emit.ImportModeInline}}
-	err := New().Emit(emit.NewSession(), spec.NewBundle(nil), cfg, false)
+	err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), cfg, false)
 	if err == nil || !strings.Contains(err.Error(), emit.ProjectLocalEntryPointPath) || !strings.Contains(err.Error(), "docs/missing.md") {
 		t.Errorf("want an error naming the local file and the missing import, got %v", err)
 	}
@@ -741,7 +742,7 @@ func TestEmit_MCPTimeoutUsesJunieOverrideWithoutClaudeFields(t *testing.T) {
 		{Kind: spec.KindMCP, Name: "sse", Meta: map[string]any{"type": "sse", "url": "https://example.test/sse", "x-junie": map[string]any{"timeout": 240000}}},
 		{Kind: spec.KindMCP, Name: "default", Meta: map[string]any{"command": "server"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	body := adaptertest.ReadFile(t, ".junie/mcp/mcp.json")

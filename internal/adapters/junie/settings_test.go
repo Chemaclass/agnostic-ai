@@ -2,6 +2,7 @@ package junie
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -24,7 +25,7 @@ func TestEmit_SettingsWritesProjectModelAndPreservesKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	entries := []spec.Entry{{Kind: spec.KindSettings, Name: "defaults", Meta: map[string]any{"model": "sonnet"}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	var got map[string]any
@@ -47,11 +48,7 @@ func TestEmit_SettingsWritesProjectModelAndPreservesKeys(t *testing.T) {
 // has no allow, deny, or ask key.
 func TestEmit_SettingsNotesPermissionsAreUserTierOnly(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	t.Cleanup(emit.ResetCoverageNotes)
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindSettings, Name: "base", Meta: map[string]any{"permissions": map[string]any{
@@ -59,10 +56,10 @@ func TestEmit_SettingsNotesPermissionsAreUserTierOnly(t *testing.T) {
 			"ask":   []any{"Bash(git push:*)"},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 
 	note := buf.String()
 	for _, want := range []string{"`permissions`", "junie", "allowlist.json"} {
@@ -84,7 +81,7 @@ func TestEmit_SettingsCustomTargetKeysReachTheFile(t *testing.T) {
 		"model":   "sonnet",
 		"x-junie": map[string]any{"brave": true},
 	}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	var got map[string]any
@@ -112,7 +109,7 @@ func TestEmit_SettingsCustomModelReplacesThePortableOne(t *testing.T) {
 		"model":   "sonnet",
 		"x-junie": map[string]any{"model": "junie-native"},
 	}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	var got map[string]any
@@ -130,7 +127,7 @@ func TestEmit_SettingsWritesPortableEffortBesideModel(t *testing.T) {
 		"model":  map[string]any{"junie": "opus"},
 		"effort": "high",
 	}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	var got map[string]any
@@ -155,7 +152,7 @@ func TestEmit_SettingsCustomEffortReplacesThePortableOne(t *testing.T) {
 		"effort":  "high",
 		"x-junie": map[string]any{"effort": "low"},
 	}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	var got map[string]any

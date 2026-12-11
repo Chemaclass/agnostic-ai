@@ -1,6 +1,7 @@
 package qoder
 
 import (
+	"io"
 	"strings"
 	"testing"
 
@@ -14,7 +15,7 @@ import (
 func emitTargetHooks(t *testing.T, cfg *config.Config, entries ...spec.Entry) {
 	t.Helper()
 	testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 }

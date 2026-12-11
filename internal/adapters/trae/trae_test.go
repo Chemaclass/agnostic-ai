@@ -1,6 +1,7 @@
 package trae
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,7 +23,7 @@ func TestEmit_WritesRulesAgentsAndSkills(t *testing.T) {
 		{Kind: spec.KindAgent, Name: "ag1", Body: "agent"},
 		{Kind: spec.KindSkill, Name: "sk1", Path: "skills/sk1/SKILL.md", Body: "skill"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -64,7 +65,7 @@ func TestEmit_RuleFrontmatter_DefaultsAlwaysApplyTrue(t *testing.T) {
 	testutil.Chdir(t, dir)
 
 	entries := []spec.Entry{{Kind: spec.KindRule, Name: "r1", Body: "rule body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".trae/rules/r1.md"))
@@ -100,7 +101,7 @@ func TestEmit_RuleFrontmatter_DescriptionAndGlobs(t *testing.T) {
 			Body: "rule body",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".trae/rules/my-rule.md"))
@@ -125,7 +126,7 @@ func TestEmit_RuleFrontmatter_AlwaysApplyFalseFallsBackToPaths(t *testing.T) {
 			"paths":       []any{"src/**/*.ts", "lib/**"},
 		}, Body: "scoped rule"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".trae/rules/scoped.md"))
@@ -159,7 +160,7 @@ func TestEmit_RuleXTraeSceneReachesFrontmatter(t *testing.T) {
 			Body: "Use Conventional Commits.",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".trae/rules/commit-style.md"))
@@ -187,7 +188,7 @@ func TestEmit_AgentFrontmatter_UsesSubagentFields(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindAgent, Name: "ag1", Meta: map[string]any{"description": "reviews code"}, Body: "agent body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".trae/agents/ag1.md"))
@@ -216,7 +217,7 @@ func TestEmit_SkillsDirOverride_WritesToCustomDir(t *testing.T) {
 		Outputs: map[string]config.Output{"trae": {SkillsDir: "custom/skills"}},
 	}
 	entries := []spec.Entry{{Kind: spec.KindSkill, Name: "sk1", Body: "skill body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "custom/skills/sk1/SKILL.md")); err != nil {
@@ -231,7 +232,7 @@ func TestEmit_WritesCommands(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindCommand, Name: "deploy", Meta: map[string]any{"description": "Ship it"}, Body: "Run the deploy steps."},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".trae/commands/deploy.md"))
@@ -250,7 +251,7 @@ func TestEmit_CommandDescriptionFallsBackToName(t *testing.T) {
 	testutil.Chdir(t, dir)
 
 	entries := []spec.Entry{{Kind: spec.KindCommand, Name: "deploy", Body: "Run the deploy steps."}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".trae/commands/deploy.md"))
@@ -282,7 +283,7 @@ func TestEmit_CommandFrontmatterOmitsUnconfirmedKeys(t *testing.T) {
 			Body: "Run the deploy steps.",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".trae/commands/deploy.md"))
@@ -313,7 +314,7 @@ func TestEmit_CommandXTraeKeyReachesFrontmatter(t *testing.T) {
 			Body: "Run the deploy steps.",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".trae/commands/deploy.md"))
@@ -335,7 +336,7 @@ func TestEmit_CommandsDirOverride_WritesToCustomDir(t *testing.T) {
 		Outputs: map[string]config.Output{"trae": {CommandsDir: "custom/commands"}},
 	}
 	entries := []spec.Entry{{Kind: spec.KindCommand, Name: "deploy", Body: "Run the deploy steps."}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "custom/commands/deploy.md")); err != nil {
@@ -353,7 +354,7 @@ func TestEmit_RulesDirOverride(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Body: "rule body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".trae/custom-rules/r1.md")); err != nil {
@@ -372,7 +373,7 @@ func TestEmit_NoRootAGENTSMd_ByDefault(t *testing.T) {
 		{Kind: spec.KindRule, Name: "r1", Body: "rule"},
 		{Kind: spec.KindAgent, Name: "ag1", Body: "agent"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "AGENTS.md")); !os.IsNotExist(err) {
@@ -397,7 +398,7 @@ func TestEmit_AgentsWriteNativeSubagentFiles(t *testing.T) {
 			"tools":       []any{"Read", "Grep", "Bash"},
 		},
 	}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -429,7 +430,7 @@ func TestEmit_IgnoreFile_WritesTraeIgnore(t *testing.T) {
 	testutil.Chdir(t, dir)
 
 	entries := []spec.Entry{{Kind: spec.KindIgnore, Name: "secrets", Body: "*.env\nsecrets/"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, ".trae", ".ignore"))
@@ -451,7 +452,7 @@ func TestEmit_IgnoreFileOverride(t *testing.T) {
 
 	cfg := &config.Config{Outputs: map[string]config.Output{"trae": {IgnoreFile: ".traeignore"}}}
 	entries := []spec.Entry{{Kind: spec.KindIgnore, Name: "secrets", Body: "*.env"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".traeignore")); err != nil {
@@ -470,7 +471,7 @@ func TestEmit_IgnoreFile_SkippedWhenNoSpecs(t *testing.T) {
 	testutil.Chdir(t, dir)
 
 	entries := []spec.Entry{{Kind: spec.KindRule, Name: "r1", Path: "rules/r1.md", Body: "rule body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".trae", ".ignore")); !os.IsNotExist(err) {
@@ -497,7 +498,7 @@ func TestEmit_AgentToolsPreserveExplicitEmptyAllowlist(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := testutil.TempCwd(t)
-			if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{{Kind: spec.KindAgent, Name: "plain", Meta: tc.meta}}), &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{{Kind: spec.KindAgent, Name: "plain", Meta: tc.meta}}), &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
 			got := adaptertest.ReadFile(t, filepath.Join(dir, ".trae/agents/plain.md"))

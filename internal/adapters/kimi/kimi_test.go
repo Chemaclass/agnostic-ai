@@ -2,6 +2,7 @@ package kimi
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"strings"
 	"testing"
@@ -19,7 +20,7 @@ func TestEmit_PreservesNativeRestrictions(t *testing.T) {
 		{Kind: spec.KindSkill, Name: "check", Body: "Check the patch.", Meta: map[string]any{"disable-model-invocation": true}},
 		{Kind: spec.KindMCP, Name: "docs", Meta: map[string]any{"url": "https://docs.example/mcp", "disabled": true, "x-kimi": map[string]any{"enabledTools": []any{}}}},
 	})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	agent, err := os.ReadFile(".kimi-code/agents/reviewer.md")
@@ -68,7 +69,8 @@ func TestMCP_BearerReferenceAndIncompleteCredentials(t *testing.T) {
 		{Kind: spec.KindMCP, Name: "incomplete", Meta: map[string]any{"url": "https://docs.example/mcp", "headers": map[string]any{"X-Key": "${TOKEN}"}}},
 		{Kind: spec.KindMCP, Name: "literal", Meta: map[string]any{"command": "server", "env": map[string]any{"VALUE": "$${TOKEN}"}}},
 	}
-	got, err := (Adapter{}).CheckedUserMCPServers((Adapter{}).RewriteMCPReferences(entries))
+	notes := emit.NewNotes(io.Discard)
+	got, err := (Adapter{}).CheckedUserMCPServers((Adapter{}).RewriteMCPReferences(entries, notes), notes)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +89,7 @@ func TestEmit_RootMCPMirrorIsOptIn(t *testing.T) {
 	testutil.TempCwd(t)
 	b := spec.Bundle{MCPs: []spec.Entry{{Kind: spec.KindMCP, Name: "docs", Meta: map[string]any{"command": "server", "disabled": true}}}}
 	cfg := &config.Config{Outputs: map[string]config.Output{"kimi": {RootMCPFile: ".mcp.json"}}}
-	if err := New().Emit(emit.NewSession(), b, cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(".mcp.json")
@@ -121,7 +123,7 @@ func TestMCP_RejectsInvalidNativeShape(t *testing.T) {
 }
 func TestAgents_OmittedAndEmptyToolsKeepDifferentMeaning(t *testing.T) {
 	testutil.TempCwd(t)
-	if err := (Adapter{}).EmitAgents(emit.NewSession(), []spec.Entry{{Name: "unrestricted", Body: "Read the patch."}, {Name: "restricted", Body: "Read the patch.", Meta: map[string]any{"tools": []any{}}}}, "agents", false); err != nil {
+	if err := (Adapter{}).EmitAgents(emit.NewSession(emit.NewNotes(io.Discard)), []spec.Entry{{Name: "unrestricted", Body: "Read the patch."}, {Name: "restricted", Body: "Read the patch.", Meta: map[string]any{"tools": []any{}}}}, "agents", false); err != nil {
 		t.Fatal(err)
 	}
 	unlimited, err := os.ReadFile("agents/unrestricted.md")
@@ -140,7 +142,7 @@ func TestAgents_OmittedAndEmptyToolsKeepDifferentMeaning(t *testing.T) {
 	}
 }
 func TestNativeHooks_WindowsCommandIsReversible(t *testing.T) {
-	records, err := (Adapter{}).UserHookRecordsForPlatform([]spec.Entry{{Name: "guard", Meta: map[string]any{"event": "PreToolUse", "command": "check-posix", "commandWindows": "check-windows", "args": []any{"two words"}}}}, "hooks", "windows")
+	records, err := (Adapter{}).UserHookRecordsForPlatform([]spec.Entry{{Name: "guard", Meta: map[string]any{"event": "PreToolUse", "command": "check-posix", "commandWindows": "check-windows", "args": []any{"two words"}}}}, "hooks", "windows", emit.NewNotes(io.Discard))
 	if err != nil {
 		t.Fatal(err)
 	}

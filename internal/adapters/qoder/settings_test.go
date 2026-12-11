@@ -2,6 +2,7 @@ package qoder
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -27,7 +28,7 @@ func TestEmit_SettingsWritesModelPermissionsAndPreservesKeys(t *testing.T) {
 		{Kind: spec.KindSettings, Name: "base", Meta: map[string]any{"model": "first", "permissions": map[string]any{"allow": []any{"Read(**)", "Bash(go test:*)"}, "deny": []any{"Bash(rm:*)"}}}},
 		{Kind: spec.KindSettings, Name: "project", Meta: map[string]any{"model": "second", "permissions": map[string]any{"allow": []any{"Read(**)"}, "ask": []any{"Bash(git push:*)"}}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	var got map[string]any
@@ -59,7 +60,7 @@ func TestEmit_SettingsCustomTargetKeysReachTheFile(t *testing.T) {
 		"permissions": map[string]any{"allow": []any{"Bash(go test:*)"}},
 		"x-qoder":     map[string]any{"enableAllProjectMcpServers": true},
 	}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, ".qoder/settings.json"))
@@ -100,7 +101,7 @@ func TestEmit_SettingsCustomPermissionsJoinTheTranslatedOnes(t *testing.T) {
 			"permissions": map[string]any{"deny": []any{"AuthorOnly"}},
 		},
 	}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, ".qoder/settings.json"))
@@ -137,7 +138,7 @@ func TestEmit_SettingsCustomMCPServerReplacesTheWholeRecord(t *testing.T) {
 			},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	var got map[string]any

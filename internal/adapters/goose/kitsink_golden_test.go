@@ -1,6 +1,7 @@
 package goose
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -34,7 +35,7 @@ func TestKitSink_GoldenSnapshot(t *testing.T) {
 	cfg := &config.Config{
 		Outputs: map[string]config.Output{"goose": {RulesFile: ".goosehints", MCPFile: ".agents/plugins/agnostic-ai/.mcp.json"}},
 	}
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle(), cfg, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 

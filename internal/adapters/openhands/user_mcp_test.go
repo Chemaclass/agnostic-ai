@@ -1,33 +1,24 @@
 package openhands
 
 import (
+	"io"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-func captureNotes(t *testing.T) *strings.Builder {
-	t.Helper()
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
-	return buf
-}
-
 // OpenHands sends an API key as `Authorization: Bearer <key>`, and
 // mcp.json carries that header in `headers`.
 func TestUserMCPServers_APIKeyBecomesBearerHeader(t *testing.T) {
-	captureNotes(t)
+	notes := emit.NewNotes(io.Discard)
 	servers := New().UserMCPServers([]spec.Entry{
 		{Kind: spec.KindMCP, Name: "search", Meta: map[string]any{"type": "http", "url": "https://search.test/mcp", "api_key": "k1"}},
 		{Kind: spec.KindMCP, Name: "docs", Meta: map[string]any{"type": "sse", "url": "https://docs.test/sse", "api_key": "k2", "headers": map[string]any{"X-Team": "a"}}},
-	})
+	}, notes)
 	want := map[string]any{
 		"search": map[string]any{"url": "https://search.test/mcp", "transport": "http", "headers": map[string]string{"Authorization": "Bearer k1"}},
 		"docs":   map[string]any{"url": "https://docs.test/sse", "transport": "sse", "headers": map[string]string{"X-Team": "a", "Authorization": "Bearer k2"}},
@@ -40,30 +31,30 @@ func TestUserMCPServers_APIKeyBecomesBearerHeader(t *testing.T) {
 // A written Authorization header is the author's choice, so it wins and
 // the api_key it replaces is named.
 func TestUserMCPServers_AuthorizationHeaderWinsOverAPIKey(t *testing.T) {
-	buf := captureNotes(t)
+	notes, buf := adaptertest.NewNotes()
 	servers := New().UserMCPServers([]spec.Entry{
 		{Kind: spec.KindMCP, Name: "search", Meta: map[string]any{"type": "http", "url": "https://search.test/mcp", "api_key": "k1", "headers": map[string]any{"authorization": "Token t"}}},
-	})
+	}, notes)
 	headers := servers["search"].(map[string]any)["headers"]
 	if !reflect.DeepEqual(headers, map[string]string{"authorization": "Token t"}) {
 		t.Errorf("headers = %#v", headers)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if note := buf.String(); !strings.Contains(note, "`api_key`") {
 		t.Errorf("want a note naming api_key, got: %s", note)
 	}
 }
 
 func TestUserMCPServers_TimeoutIsNamedAsLost(t *testing.T) {
-	buf := captureNotes(t)
+	notes, buf := adaptertest.NewNotes()
 	servers := New().UserMCPServers([]spec.Entry{
 		{Kind: spec.KindMCP, Name: "search", Meta: map[string]any{"type": "http", "url": "https://search.test/mcp", "timeout": 1800}},
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx"}},
-	})
+	}, notes)
 	if _, ok := servers["search"].(map[string]any)["timeout"]; ok {
 		t.Errorf("timeout reached mcp.json: %#v", servers["search"])
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	note := buf.String()
 	for _, want := range []string{"`timeout`", "1 mcp", "agent mcp_servers", "Agent Canvas offers an SHTTP timeout in seconds"} {
 		if !strings.Contains(note, want) {

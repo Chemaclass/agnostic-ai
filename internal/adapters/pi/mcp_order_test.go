@@ -2,6 +2,7 @@ package pi
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"regexp"
 	"strings"
@@ -19,7 +20,7 @@ func TestEmit_ToolExposureKeepsFirstMatchingWildcard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(".pi/mcp.json")
@@ -86,7 +87,7 @@ func TestEmit_ToolExposureUsesWinningMapOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(".pi/mcp.json")
@@ -98,11 +99,11 @@ func TestEmit_ToolExposureUsesWinningMapOrder(t *testing.T) {
 		t.Errorf("winning native override ignored: %s", data)
 	}
 	delete(entry.NestedKeys, "x-pi\x00toolExposure")
-	if _, err := mcpServer(entry); err == nil {
+	if _, err := mcpServer(entry, emit.NewNotes(io.Discard)); err == nil {
 		t.Error("borrowed losing map order for unhinted native override")
 	}
 	entry.Meta["x-pi"] = map[string]any{"toolExposure": nil}
-	server, err := mcpServer(entry)
+	server, err := mcpServer(entry, emit.NewNotes(io.Discard))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,20 +114,20 @@ func TestEmit_ToolExposureUsesWinningMapOrder(t *testing.T) {
 
 func TestEmit_ToolExposureRejectsUnprovenOrderAndInvalidValues(t *testing.T) {
 	entry := spec.Entry{Kind: spec.KindMCP, Name: "tools", Meta: map[string]any{"command": "tools-mcp", "toolExposure": map[string]any{"write_*": "hidden", "*": "direct"}}}
-	if _, err := mcpServer(entry); err == nil || !strings.Contains(err.Error(), "source key order") {
+	if _, err := mcpServer(entry, emit.NewNotes(io.Discard)); err == nil || !strings.Contains(err.Error(), "source key order") {
 		t.Errorf("missing order accepted: %v", err)
 	}
 	entry.NestedKeys = map[string][]string{"toolExposure": {"write_*"}}
-	if _, err := mcpServer(entry); err == nil {
+	if _, err := mcpServer(entry, emit.NewNotes(io.Discard)); err == nil {
 		t.Error("incomplete order accepted")
 	}
 	entry.Meta["toolExposure"] = map[string]any{"write_*": "invalid"}
-	if _, err := mcpServer(entry); err == nil {
+	if _, err := mcpServer(entry, emit.NewNotes(io.Discard)); err == nil {
 		t.Error("invalid exposure accepted")
 	}
 	entry.Meta["toolExposure"] = map[string]any{"write_*": "hidden", "write?": "direct", "[write]": "deferred"}
 	entry.NestedKeys = nil
-	if _, err := mcpServer(entry); err != nil {
+	if _, err := mcpServer(entry, emit.NewNotes(io.Discard)); err != nil {
 		t.Errorf("unambiguous wildcard and literal metacharacters rejected: %v", err)
 	}
 }

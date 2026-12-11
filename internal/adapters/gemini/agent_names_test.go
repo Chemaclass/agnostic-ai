@@ -12,7 +12,7 @@ import (
 )
 
 func TestEmitAgents_NotesNamesGeminiWillNotLoad(t *testing.T) {
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 	dir := t.TempDir()
 	agents := []spec.Entry{
 		{Name: "Code.Reviewer", Path: "agents/Code.Reviewer.md", Body: "x"},
@@ -21,10 +21,10 @@ func TestEmitAgents_NotesNamesGeminiWillNotLoad(t *testing.T) {
 		{Name: "code_reviewer", Path: "agents/code_reviewer.md", Body: "x"},
 		{Name: "-lead", Path: "agents/-lead.md", Body: "x"},
 	}
-	if err := New().EmitAgents(emit.NewSession(), agents, dir, false); err != nil {
+	if err := New().EmitAgents(emit.NewSession(notes), agents, dir, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	got := buf.String()
 	for _, want := range []string{"gemini:", "2 agent", "Code.Reviewer", "_draft", "lowercase"} {
 		if !strings.Contains(got, want) {

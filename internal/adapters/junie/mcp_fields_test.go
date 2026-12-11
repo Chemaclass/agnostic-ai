@@ -21,7 +21,7 @@ import (
 func TestEmit_MCP_StripsDisabledAndDescription(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := adaptertest.SwapNoteWarner(t)
+	collector, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{
@@ -34,7 +34,7 @@ func TestEmit_MCP_StripsDisabledAndDescription(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".junie/mcp/mcp.json"))
@@ -49,7 +49,7 @@ func TestEmit_MCP_StripsDisabledAndDescription(t *testing.T) {
 		}
 	}
 
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	notes := buf.String()
 	if !strings.Contains(notes, "`disabled` on 1 mcp has no effect on junie") {
 		t.Errorf("expected a disabled no-op note, got: %s", notes)
@@ -63,15 +63,15 @@ func TestEmit_MCP_StripsDisabledAndDescription(t *testing.T) {
 func TestEmit_MCP_NoNotesWhenNeitherKeySet(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if strings.Contains(buf.String(), "mcp") {
 		t.Errorf("expected no MCP coverage note, got: %s", buf.String())
 	}

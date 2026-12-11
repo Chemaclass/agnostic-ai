@@ -1,6 +1,7 @@
 package qoder
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,7 +27,7 @@ func TestEmit_Hook_WritesQoderSettings(t *testing.T) {
 			"event": "PreToolUse", "matcher": "Bash", "command": "hooks/guard.sh", "timeout": 30,
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readSettings(t, filepath.Join(dir, ".qoder/settings.json"))
@@ -48,14 +49,14 @@ func TestEmit_Hook_WritesQoderSettings(t *testing.T) {
 func TestEmit_Hook_ClaudeStyleMatcherPassesThroughNoCoverageNote(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{
 			"event": "PreToolUse", "matcher": "Bash", "command": "echo hi",
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readSettings(t, filepath.Join(dir, ".qoder/settings.json"))
@@ -63,7 +64,7 @@ func TestEmit_Hook_ClaudeStyleMatcherPassesThroughNoCoverageNote(t *testing.T) {
 		t.Errorf("expected matcher to pass through, got %s", got)
 	}
 
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if buf.Len() != 0 {
 		t.Errorf("expected no coverage note for a Claude-style matcher, got: %s", buf.String())
 	}
@@ -85,7 +86,7 @@ func TestEmit_Hook_AllSharedFieldsEmit(t *testing.T) {
 			"shell": "bash", "if": "Bash(git *)", "once": true,
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readSettings(t, filepath.Join(dir, ".qoder/settings.json"))
@@ -117,7 +118,7 @@ func TestEmit_Hook_EventOrderIsLifecycleThenFirstSeen(t *testing.T) {
 		{Kind: spec.KindHook, Name: "created", Meta: map[string]any{"event": "TaskCreated", "command": "echo created"}},
 		{Kind: spec.KindHook, Name: "start", Meta: map[string]any{"event": "SessionStart", "command": "echo start"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readSettings(t, filepath.Join(dir, ".qoder/settings.json"))
@@ -150,7 +151,7 @@ func TestEmit_Hook_ArgsEmitExecForm(t *testing.T) {
 			"args": []any{"/opt/my scripts/check.py", "--strict"},
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readSettings(t, filepath.Join(dir, ".qoder/settings.json"))
@@ -175,7 +176,7 @@ func TestEmit_Hook_NoArgsKeyWhenUnset(t *testing.T) {
 			"event": "PreToolUse", "command": "echo hi",
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readSettings(t, filepath.Join(dir, ".qoder/settings.json"))
@@ -191,7 +192,7 @@ func TestEmit_Hook_NoArgsKeyWhenUnset(t *testing.T) {
 func TestEmit_Hook_ShellWithArgsNotesFieldNoOp(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "check", Meta: map[string]any{
@@ -199,7 +200,7 @@ func TestEmit_Hook_ShellWithArgsNotesFieldNoOp(t *testing.T) {
 			"args": []any{"check.py"}, "shell": "bash",
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readSettings(t, filepath.Join(dir, ".qoder/settings.json"))
@@ -207,7 +208,7 @@ func TestEmit_Hook_ShellWithArgsNotesFieldNoOp(t *testing.T) {
 		t.Errorf("expected shell to emit verbatim, got %s", got)
 	}
 
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if !strings.Contains(buf.String(), "shell") {
 		t.Errorf("expected a shell field no-op note for an exec-form hook, got: %q", buf.String())
 	}
@@ -221,7 +222,7 @@ func TestEmit_Hook_ShellWithArgsNotesFieldNoOp(t *testing.T) {
 func TestEmit_Hook_OnceNotesFieldNoOp(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "boot", Meta: map[string]any{
@@ -231,7 +232,7 @@ func TestEmit_Hook_OnceNotesFieldNoOp(t *testing.T) {
 			"event": "SessionStart", "type": "prompt", "prompt": "Say hi.", "once": true,
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readSettings(t, filepath.Join(dir, ".qoder/settings.json"))
@@ -239,7 +240,7 @@ func TestEmit_Hook_OnceNotesFieldNoOp(t *testing.T) {
 		t.Errorf("expected once to still emit on both handlers, got %s", got)
 	}
 
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if !strings.Contains(buf.String(), "once") {
 		t.Errorf("expected a once field no-op note, got: %q", buf.String())
 	}
@@ -257,7 +258,7 @@ func TestEmit_Hook_CommandListProducesMultipleEntries(t *testing.T) {
 			"event": "PostToolUse", "command": []any{"echo one", "echo two"},
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readSettings(t, filepath.Join(dir, ".qoder/settings.json"))
@@ -283,7 +284,7 @@ func TestEmit_HookAndMCP_MergeIntoOneSettingsFile(t *testing.T) {
 			"event": "PreToolUse", "matcher": "Bash", "command": "echo hi",
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readSettings(t, filepath.Join(dir, ".qoder/settings.json"))
@@ -313,7 +314,7 @@ func TestEmit_Hook_PreservesUnrelatedSettingsKeys(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"event": "Stop", "command": "echo done"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readSettings(t, filepath.Join(dir, ".qoder/settings.json"))
@@ -329,7 +330,7 @@ func TestEmit_NoSettingsJSONWhenNoHooksOrMCPs(t *testing.T) {
 	testutil.Chdir(t, dir)
 
 	entries := []spec.Entry{{Kind: spec.KindRule, Name: "r1", Body: "x"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".qoder/settings.json")); !os.IsNotExist(err) {

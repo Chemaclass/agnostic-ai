@@ -3,6 +3,7 @@ package gemini
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,7 +24,7 @@ func TestEmit_HooksReachNativeLoader(t *testing.T) {
 		"event": "BeforeTool", "matcher": "write_file", "command": []any{"echo first", "echo second"},
 		"timeout": 5, "description": "Check changes", "x-gemini": map[string]any{"sequential": true},
 	}}})
-	if err := New().Emit(emit.NewSession(), bundle, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), bundle, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	var settings struct {
@@ -66,7 +67,7 @@ func TestEmit_HookCopiesScriptStashedUnderSourceTool(t *testing.T) {
 	bundle := spec.NewBundle([]spec.Entry{{Kind: spec.KindHook, Name: "fmt", Meta: map[string]any{
 		"event": "AfterTool", "matcher": "write_file", "command": ".claude/hooks/fmt.sh", "args": []any{"--check"},
 	}}})
-	if err := New().Emit(emit.NewSession(), bundle, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), bundle, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini", "hooks", "fmt.sh")); got != "#!/bin/sh\necho hi\n" {
@@ -89,7 +90,7 @@ func TestEmit_StdoutDecisionWrapsNativeHandlers(t *testing.T) {
 		t.Fatal(problem)
 	}
 	bundle := spec.NewBundle([]spec.Entry{hook})
-	if err := New().Emit(emit.NewSession(), bundle, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), bundle, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	var settings struct {

@@ -1,6 +1,7 @@
 package kimi
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -32,17 +33,17 @@ func TestKitSink_GoldenSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), kitSinkConfig(), false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle(), kitSinkConfig(), false); err != nil {
 		t.Fatal(err)
 	}
-	if err := emitConfigForPlatform(emit.NewSession(), kitSinkBundle(), kitSinkConfig(), false, "linux"); err != nil {
+	if err := emitConfigForPlatform(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle(), kitSinkConfig(), false, "linux"); err != nil {
 		t.Fatal(err)
 	}
 	testutil.AssertGoldenTree(t, dir, filepath.Join(cwd, "testdata", "kitsink"))
 }
 func TestEmit_NativeSixKinds(t *testing.T) {
 	testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), kitSinkConfig(), false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle(), kitSinkConfig(), false); err != nil {
 		t.Fatal(err)
 	}
 	for path, want := range map[string]string{"rules.md": "Keep changes small.", ".kimi-code/agents/reviewer.md": "tools:", ".kimi-code/skills/check/SKILL.md": "disableModelInvocation: true", ".kimi-code/mcp.json": "\"enabled\": false", "kimi-profile/config.toml": "effort = \"high\""} {

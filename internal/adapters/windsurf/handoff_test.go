@@ -1,6 +1,7 @@
 package windsurf
 
 import (
+	"io"
 	"slices"
 	"testing"
 
@@ -26,7 +27,7 @@ func TestHandoffGrantFormat_ParsesAllowedJSONCWriteRules(t *testing.T) {
   },
 }`)
 	path := defaultConfigFile
-	sess := emit.NewSession()
+	sess := emit.NewSession(emit.NewNotes(io.Discard))
 	sess.SetPriorLedger(emit.PriorLedgerFuncs{Keys: func(file string) []emit.MergedKey {
 		if file != path {
 			return nil
@@ -47,7 +48,7 @@ func TestHandoffGrantFormat_ParsesAllowedJSONCWriteRules(t *testing.T) {
 	if !handoffGrantFormat.OwnsConfig(sess, path, contents) {
 		t.Error("the unchanged write grant should count as a claim on the config")
 	}
-	if handoffGrantFormat.OwnsConfig(emit.NewSession(), path, contents) {
+	if handoffGrantFormat.OwnsConfig(emit.NewSession(emit.NewNotes(io.Discard)), path, contents) {
 		t.Error("the user write grants should leave the config unclaimed")
 	}
 }

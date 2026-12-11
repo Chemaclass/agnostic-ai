@@ -2,6 +2,7 @@ package pi
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -46,7 +47,7 @@ func TestEmit_NativeFilesAndSettingsMerge(t *testing.T) {
 	if err := os.WriteFile(".pi/settings.json", []byte("{\"theme\":\"light\"}\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle(), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	for path, wants := range map[string][]string{
@@ -95,7 +96,7 @@ func TestEmit_RejectsUnreadPromptsAndSSE(t *testing.T) {
 	} {
 		t.Run(string(entry.Kind), func(t *testing.T) {
 			testutil.TempCwd(t)
-			if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err == nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err == nil {
 				t.Error("expected unsupported native shape error")
 			}
 		})
@@ -105,13 +106,13 @@ func TestEmit_RejectsUnreadPromptsAndSSE(t *testing.T) {
 func TestEmit_OutputOverridesAndDryRun(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	cfg := &config.Config{Outputs: map[string]config.Output{"pi": {SkillsDir: "native/skills", CommandsDir: "native/prompts", MCPFile: "native/mcp.json", ConfFile: "native/settings.json"}}}
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), cfg, true); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle(), cfg, true); err != nil {
 		t.Fatal(err)
 	}
 	if got := testutil.WalkRel(t, dir); len(got) != 0 {
 		t.Errorf("dry run wrote %v", got)
 	}
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle(), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []string{"skills/review/SKILL.md", "prompts/check.md", "mcp.json", "settings.json"} {
@@ -128,7 +129,7 @@ func TestKitSink_GoldenSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), &config.Config{Outputs: map[string]config.Output{"pi": {RulesFile: "native-rules.md"}}}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle(), &config.Config{Outputs: map[string]config.Output{"pi": {RulesFile: "native-rules.md"}}}, false); err != nil {
 		t.Fatal(err)
 	}
 	testutil.AssertGoldenTree(t, dir, filepath.Join(cwd, "testdata/kitsink"))
@@ -137,7 +138,7 @@ func TestKitSink_GoldenSnapshot(t *testing.T) {
 func TestEmit_CapabilityMatrixCoversEveryDeclaredKind(t *testing.T) {
 	testutil.TempCwd(t)
 	cfg := &config.Config{Outputs: map[string]config.Output{"pi": {RulesFile: "native-rules.md"}}}
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle(), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	paths := map[spec.Kind]string{spec.KindRule: "native-rules.md", spec.KindSkill: ".pi/skills/review/SKILL.md", spec.KindCommand: ".pi/prompts/check.md", spec.KindMCP: ".pi/mcp.json", spec.KindSettings: ".pi/settings.json"}
@@ -152,7 +153,7 @@ func TestEmit_CapabilityMatrixCoversEveryDeclaredKind(t *testing.T) {
 func TestEmit_UnsupportedAgentsAndHooksFailBeforeWriting(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindAgent, Name: "review", Body: "Review."}, {Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"event": "stop", "command": "check"}}})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{OnUnsupported: "error"}, false); err == nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{OnUnsupported: "error"}, false); err == nil {
 		t.Error("unsupported kinds accepted")
 	}
 	if got := testutil.WalkRel(t, dir); len(got) > 0 {
@@ -162,7 +163,7 @@ func TestEmit_UnsupportedAgentsAndHooksFailBeforeWriting(t *testing.T) {
 
 func TestEmit_ProvenanceHeaderOnMarkdown(t *testing.T) {
 	testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle(), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, path := range []string{".pi/skills/review/SKILL.md", ".pi/prompts/check.md"} {
@@ -179,7 +180,7 @@ func TestEmit_ProvenanceHeaderOnMarkdown(t *testing.T) {
 func TestEmit_MissingSkillDescriptionGetsLoadableFallback(t *testing.T) {
 	testutil.TempCwd(t)
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindSkill, Name: "review", Body: "Review."}})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(".pi/skills/review/SKILL.md")
@@ -200,7 +201,7 @@ func TestEmit_RejectsInvalidOrCollidingMCPNames(t *testing.T) {
 	for _, entries := range cases {
 		t.Run(entries[0].Name, func(t *testing.T) {
 			dir := testutil.TempCwd(t)
-			if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err == nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err == nil {
 				t.Error("expected invalid MCP error")
 			}
 			if got := testutil.WalkRel(t, dir); len(got) > 0 {
@@ -213,7 +214,7 @@ func TestEmit_RejectsInvalidOrCollidingMCPNames(t *testing.T) {
 func TestEmit_NativeControlOnlyOverride(t *testing.T) {
 	testutil.TempCwd(t)
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindMCP, Name: "global", Meta: map[string]any{"x-pi": map[string]any{"enabled": false, "exposure": "direct"}}}})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(".pi/mcp.json")
@@ -227,7 +228,7 @@ func TestEmit_NativeControlOnlyOverride(t *testing.T) {
 
 func TestUserMCP_ProviderAuthIsUserOnly(t *testing.T) {
 	entry := spec.Entry{Kind: spec.KindMCP, Name: "remote", Meta: map[string]any{"type": "http", "url": "https://example.invalid/mcp", "x-pi": map[string]any{"auth": map[string]any{"provider": "radius"}, "oauth": map[string]any{"clientRegistration": "dcr"}}}}
-	userLevel, err := New().CheckedUserMCPServers([]spec.Entry{entry})
+	userLevel, err := New().CheckedUserMCPServers([]spec.Entry{entry}, emit.NewNotes(io.Discard))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,7 +236,7 @@ func TestUserMCP_ProviderAuthIsUserOnly(t *testing.T) {
 	if auth, ok := got["auth"].(map[string]any); !ok || auth["provider"] != "radius" {
 		t.Errorf("global auth = %#v", got["auth"])
 	}
-	project, err := buildMCPServers([]spec.Entry{entry})
+	project, err := buildMCPServers([]spec.Entry{entry}, emit.NewNotes(io.Discard))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,7 +254,7 @@ func TestUserMCP_ProviderAuthGoldenSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	entries := []spec.Entry{{Kind: spec.KindMCP, Name: "remote", Meta: map[string]any{"type": "http", "url": "https://example.invalid/mcp", "disabled": true, "x-pi": map[string]any{"auth": map[string]any{"provider": "radius"}, "oauth": map[string]any{"clientRegistration": "dcr"}}}}}
-	servers, err := New().CheckedUserMCPServers(entries)
+	servers, err := New().CheckedUserMCPServers(entries, emit.NewNotes(io.Discard))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -23,12 +23,12 @@ func TestEmit_NotesApprovalKeysVibeIgnoresInAgentFiles(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			testutil.TempCwd(t)
-			buf := adaptertest.SwapNoteWarner(t)
+			notes, buf := adaptertest.NewNotes()
 			a := spec.Entry{Kind: spec.KindAgent, Name: "reviewer", Body: "Review.", Meta: map[string]any{"x-vibe": tc.native}}
-			if err := New().Emit(emit.NewSession(), spec.Bundle{Agents: []spec.Entry{a}}, &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(notes), spec.Bundle{Agents: []spec.Entry{a}}, &config.Config{}, false); err != nil {
 				t.Fatalf("emit: %v", err)
 			}
-			emit.FlushCoverageNotes()
+			notes.FlushCoverageNotes()
 			out := buf.String()
 			if !strings.Contains(out, tc.want) || !strings.Contains(out, "ignores") {
 				t.Errorf("want a note that Vibe ignores %s in an agent file, got: %q", tc.want, out)
@@ -39,13 +39,13 @@ func TestEmit_NotesApprovalKeysVibeIgnoresInAgentFiles(t *testing.T) {
 
 func TestEmit_NoApprovalNoteForKeysVibeHonorsInAgentFiles(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 	native := map[string]any{"tools": map[string]any{"bash": map[string]any{"permission": "ask"}, "edit": map[string]any{"permission": "never"}}}
 	a := spec.Entry{Kind: spec.KindAgent, Name: "reviewer", Body: "Review.", Meta: map[string]any{"x-vibe": native}}
-	if err := New().Emit(emit.NewSession(), spec.Bundle{Agents: []spec.Entry{a}}, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.Bundle{Agents: []spec.Entry{a}}, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if strings.Contains(buf.String(), "ignores") {
 		t.Errorf("ask and never are valid in an agent file, got: %q", buf.String())
 	}

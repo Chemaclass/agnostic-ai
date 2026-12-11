@@ -2,6 +2,7 @@ package vibe
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -30,7 +31,7 @@ func TestEmit_NativeSixKinds(t *testing.T) {
 	testutil.TempCwd(t)
 	b := kitSinkBundle()
 	cfg := &config.Config{Outputs: map[string]config.Output{"vibe": {RulesFile: "rules.md"}}}
-	if err := New().Emit(emit.NewSession(), b, cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	for path, wants := range map[string][]string{
@@ -70,7 +71,7 @@ func TestEmit_NativeSixKinds(t *testing.T) {
 func TestEmit_UnknownAgentToolFailsClosed(t *testing.T) {
 	testutil.TempCwd(t)
 	a := spec.Entry{Kind: spec.KindAgent, Name: "restricted", Meta: map[string]any{"tools": []any{"UnknownTool"}}}
-	if err := New().Emit(emit.NewSession(), spec.Bundle{Agents: []spec.Entry{a}}, &config.Config{}, false); err == nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.Bundle{Agents: []spec.Entry{a}}, &config.Config{}, false); err == nil {
 		t.Fatal("unknown allowlist must not become all tools")
 	}
 }
@@ -80,7 +81,7 @@ func TestUserHookRecords_PostAgentKeepsMatch(t *testing.T) {
 		"portable": {"event": "post_agent", "command": "echo done", "matcher": "main"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			records, err := (Adapter{}).UserHookRecordsForPlatform([]spec.Entry{{Kind: spec.KindHook, Name: "after-main", Meta: meta}}, ".vibe/hooks", "linux")
+			records, err := (Adapter{}).UserHookRecordsForPlatform([]spec.Entry{{Kind: spec.KindHook, Name: "after-main", Meta: meta}}, ".vibe/hooks", "linux", emit.NewNotes(io.Discard))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -96,7 +97,7 @@ func TestEmit_RejectsAgentNamedAfterAnApprovalPolicy(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			testutil.TempCwd(t)
 			a := spec.Entry{Kind: spec.KindAgent, Name: name, Body: "Review."}
-			err := New().Emit(emit.NewSession(), spec.Bundle{Agents: []spec.Entry{a}}, &config.Config{}, false)
+			err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.Bundle{Agents: []spec.Entry{a}}, &config.Config{}, false)
 			if err == nil {
 				t.Fatal("Vibe ignores an agent file named after an approval policy in a project; sync must fail")
 			}
@@ -117,7 +118,7 @@ func TestEmit_KeepsAgentNamesThatDifferFromAPolicyOnlyByCase(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			testutil.TempCwd(t)
 			a := spec.Entry{Kind: spec.KindAgent, Name: name, Body: "Review."}
-			if err := New().Emit(emit.NewSession(), spec.Bundle{Agents: []spec.Entry{a}}, &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.Bundle{Agents: []spec.Entry{a}}, &config.Config{}, false); err != nil {
 				t.Fatalf("Vibe matches policy names exactly, so %s is a normal agent: %v", name, err)
 			}
 			if _, err := os.Stat(filepath.Join(".vibe", "agents", name+".toml")); err != nil {
@@ -130,7 +131,7 @@ func TestEmit_KeepsAgentNamesThatDifferFromAPolicyOnlyByCase(t *testing.T) {
 func TestEmitAgents_RejectsApprovalPolicyNameInUserFolder(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), ".vibe", "agents")
 	a := spec.Entry{Kind: spec.KindAgent, Name: "ask", Body: "Review."}
-	err := New().EmitAgents(emit.NewSession(), []spec.Entry{a}, dir, false)
+	err := New().EmitAgents(emit.NewSession(emit.NewNotes(io.Discard)), []spec.Entry{a}, dir, false)
 	if err == nil || !strings.Contains(err.Error(), "approval policy") {
 		t.Fatalf("user scope must refuse the name too, got %v", err)
 	}
@@ -142,7 +143,7 @@ func TestEmitAgents_RejectsApprovalPolicyNameInUserFolder(t *testing.T) {
 func TestEmit_KeepsAgentNamesThatOnlyContainAPolicyName(t *testing.T) {
 	testutil.TempCwd(t)
 	a := spec.Entry{Kind: spec.KindAgent, Name: "ask-reviewer", Body: "Review."}
-	if err := New().Emit(emit.NewSession(), spec.Bundle{Agents: []spec.Entry{a}}, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.Bundle{Agents: []spec.Entry{a}}, &config.Config{}, false); err != nil {
 		t.Fatalf("a name that merely contains a policy name is an agent: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(".vibe", "agents", "ask-reviewer.toml")); err != nil {
@@ -155,7 +156,7 @@ func TestEmit_RejectsAgentNamedMainInAnyCase(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			testutil.TempCwd(t)
 			a := spec.Entry{Kind: spec.KindAgent, Name: name, Body: "Review."}
-			err := New().Emit(emit.NewSession(), spec.Bundle{Agents: []spec.Entry{a}}, &config.Config{}, false)
+			err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.Bundle{Agents: []spec.Entry{a}}, &config.Config{}, false)
 			if err == nil {
 				t.Fatal("Vibe refuses to load an agent file named main; sync must fail")
 			}
@@ -179,7 +180,7 @@ func TestUserHookRecords_NativeEventsAndStrict(t *testing.T) {
 		t.Run(event, func(t *testing.T) {
 			for _, strict := range []bool{false, true} {
 				h := spec.Entry{Kind: spec.KindHook, Name: "native", Meta: map[string]any{"event": event, "command": "echo done", "x-vibe": map[string]any{"strict": strict, "match": "main"}}}
-				records, err := (Adapter{}).UserHookRecordsForPlatform([]spec.Entry{h}, ".vibe/hooks", "linux")
+				records, err := (Adapter{}).UserHookRecordsForPlatform([]spec.Entry{h}, ".vibe/hooks", "linux", emit.NewNotes(io.Discard))
 				if strict && !allowsStrict {
 					if err == nil || !strings.Contains(err.Error(), "cannot set strict") {
 						t.Errorf("strict on %s must fail: %v", event, err)
@@ -199,7 +200,7 @@ func TestUserHookRecords_NativeEventsAndStrict(t *testing.T) {
 
 func TestEmit_RejectsInvalidSkill(t *testing.T) {
 	testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), spec.Bundle{Skills: []spec.Entry{{Name: "INVALID", Meta: map[string]any{"description": "d"}}}}, &config.Config{}, false); err == nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.Bundle{Skills: []spec.Entry{{Name: "INVALID", Meta: map[string]any{"description": "d"}}}}, &config.Config{}, false); err == nil {
 		t.Fatal("invalid native skill must fail")
 	}
 }
@@ -226,11 +227,11 @@ func TestKitSink_GoldenSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), &config.Config{Outputs: map[string]config.Output{"vibe": {RulesFile: "rules.md"}}}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle(), &config.Config{Outputs: map[string]config.Output{"vibe": {RulesFile: "rules.md"}}}, false); err != nil {
 		t.Fatal(err)
 	}
 	// Fixed golden bytes use POSIX wrapping; Windows emission is checked separately.
-	if err := emitHooks(emit.NewSession(), kitSinkBundle().Hooks, ".vibe/hooks.toml", ".vibe/hooks", false, "linux"); err != nil {
+	if err := emitHooks(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle().Hooks, ".vibe/hooks.toml", ".vibe/hooks", false, "linux"); err != nil {
 		t.Fatal(err)
 	}
 	testutil.AssertGoldenTree(t, dir, filepath.Join(cwd, "testdata", "kitsink"))
@@ -265,7 +266,7 @@ func TestEmit_UsesOutputOverridesAndCopiesScopedSkillAssets(t *testing.T) {
 	bundle.Skills[0].Path = filepath.Join(assetDir, "SKILL.md")
 	bundle.Skills[0].Scope = "backend"
 	cfg := &config.Config{Outputs: map[string]config.Output{"vibe": {AgentsDir: "native/agents", SkillsDir: "native/skills", ConfFile: "native/config.toml", MCPFile: "native/mcp.toml", HooksFile: "native/hooks.toml", RulesFile: "native/rules.md"}}}
-	if err := New().Emit(emit.NewSession(), bundle, cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), bundle, cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	for path, want := range map[string]string{"native/agents/reviewer.toml": "subagent", "backend/native/skills/check/guide.txt": "resource", "native/config.toml": "active_model", "native/mcp.toml": "mcp_servers", "native/hooks.toml": "pre_tool", "native/rules.md": "Keep changes small"} {
@@ -287,7 +288,7 @@ func TestEmit_UsesOutputOverridesAndCopiesScopedSkillAssets(t *testing.T) {
 }
 func TestEmit_RemovesStaleManagedConfiguration(t *testing.T) {
 	testutil.TempCwd(t)
-	sess := emit.NewSession()
+	sess := emit.NewSession(emit.NewNotes(io.Discard))
 	if err := New().Emit(sess, kitSinkBundle(), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
@@ -304,7 +305,7 @@ func TestEmit_RemovesStaleManagedConfiguration(t *testing.T) {
 func TestEmit_NativeModelOverrideWinsPortableModel(t *testing.T) {
 	testutil.TempCwd(t)
 	b := spec.Bundle{Settings: []spec.Entry{{Meta: map[string]any{"model": "portable", "x-vibe": map[string]any{"active_model": "native"}}}}}
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(".vibe/config.toml")
@@ -318,7 +319,7 @@ func TestEmit_NativeModelOverrideWinsPortableModel(t *testing.T) {
 func TestEmit_RejectsMCPWithoutNativeLaunchFields(t *testing.T) {
 	testutil.TempCwd(t)
 	for _, meta := range []map[string]any{{"type": "stdio"}, {"type": "http", "url": ""}} {
-		if err := New().Emit(emit.NewSession(), spec.Bundle{MCPs: []spec.Entry{{Name: "bad", Meta: meta}}}, &config.Config{}, false); err == nil {
+		if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.Bundle{MCPs: []spec.Entry{{Name: "bad", Meta: meta}}}, &config.Config{}, false); err == nil {
 			t.Errorf("invalid native MCP accepted: %v", meta)
 		}
 	}
@@ -350,7 +351,7 @@ func TestHookCommand_ExecutesNativeJSONDecision(t *testing.T) {
 func TestEmit_CapabilityMatrixCoversEveryDeclaredKind(t *testing.T) {
 	testutil.TempCwd(t)
 	cfg := &config.Config{Outputs: map[string]config.Output{"vibe": {RulesFile: "rules.md"}}}
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle(), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	paths := map[spec.Kind]string{spec.KindAgent: ".vibe/agents/reviewer.toml", spec.KindSkill: ".vibe/skills/check/SKILL.md", spec.KindRule: "rules.md", spec.KindHook: ".vibe/hooks.toml", spec.KindMCP: ".vibe/config.toml", spec.KindSettings: ".vibe/config.toml"}
@@ -374,7 +375,7 @@ func TestEmit_CapabilityMatrixCoversEveryDeclaredKind(t *testing.T) {
 func TestEmit_DropsUnknownToolsAndKeepsKnownRestriction(t *testing.T) {
 	testutil.TempCwd(t)
 	agent := spec.Entry{Kind: spec.KindAgent, Name: "restricted", Meta: map[string]any{"tools": []any{"Read", "Glob", "WebFetch"}}, Body: "Review"}
-	if err := New().Emit(emit.NewSession(), spec.Bundle{Agents: []spec.Entry{agent}}, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.Bundle{Agents: []spec.Entry{agent}}, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(".vibe/agents/restricted.toml")
@@ -400,7 +401,7 @@ func TestHookCommand_WindowsArgsFailWhenPowerShellWouldChangeThem(t *testing.T) 
 func TestEmit_NativeToolPolicyKeepsPortableAllowlist(t *testing.T) {
 	testutil.TempCwd(t)
 	agent := spec.Entry{Kind: spec.KindAgent, Name: "reviewer", Meta: map[string]any{"can": []any{"read"}, "x-vibe": map[string]any{"tools": map[string]any{"read_file": map[string]any{"permission": "always"}}}}}
-	if err := New().Emit(emit.NewSession(), spec.Bundle{Agents: []spec.Entry{agent}}, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.Bundle{Agents: []spec.Entry{agent}}, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(".vibe/agents/reviewer.toml")
@@ -425,7 +426,7 @@ func TestEmit_MaterializesWindowsHookVariant(t *testing.T) {
 		}
 	}
 	hook := spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"event": "pre_tool", "command": "sh .agnostic-ai/scripts/guard.sh", "commandWindows": "powershell -File .agnostic-ai/scripts/guard.ps1"}}
-	if err := emitHooks(emit.NewSession(), []spec.Entry{hook}, ".vibe/hooks.toml", ".vibe/hooks", false, "windows"); err != nil {
+	if err := emitHooks(emit.NewSession(emit.NewNotes(io.Discard)), []spec.Entry{hook}, ".vibe/hooks.toml", ".vibe/hooks", false, "windows"); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(".vibe/hooks/guard.ps1")
@@ -454,7 +455,7 @@ func TestEmit_MaterializesWindowsHookVariant(t *testing.T) {
 func TestEmit_WindowsVariantRejectsUnsafeArguments(t *testing.T) {
 	testutil.TempCwd(t)
 	hook := spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"event": "pre_tool", "command": "python", "commandWindows": "powershell", "args": []any{"a'b"}}}
-	if err := emitHooks(emit.NewSession(), []spec.Entry{hook}, ".vibe/hooks.toml", ".vibe/hooks", false, "windows"); err == nil {
+	if err := emitHooks(emit.NewSession(emit.NewNotes(io.Discard)), []spec.Entry{hook}, ".vibe/hooks.toml", ".vibe/hooks", false, "windows"); err == nil {
 		t.Fatal("selected Windows command ignored unsafe arguments")
 	}
 	if _, err := os.Stat(".vibe/hooks.toml"); !os.IsNotExist(err) {
@@ -465,7 +466,7 @@ func TestEmit_WindowsVariantRejectsUnsafeArguments(t *testing.T) {
 func TestEmit_GrepMapsToNativeGrepTool(t *testing.T) {
 	testutil.TempCwd(t)
 	agent := spec.Entry{Kind: spec.KindAgent, Name: "searcher", Meta: map[string]any{"tools": []any{"Grep"}}}
-	if err := New().Emit(emit.NewSession(), spec.Bundle{Agents: []spec.Entry{agent}}, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.Bundle{Agents: []spec.Entry{agent}}, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(".vibe/agents/searcher.toml")
@@ -482,10 +483,9 @@ func TestEmit_GrepMapsToNativeGrepTool(t *testing.T) {
 
 func TestEmit_ReadAndGrepKeepBothTools(t *testing.T) {
 	testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes := emit.NewNotes(io.Discard)
 	agent := spec.Entry{Kind: spec.KindAgent, Name: "reader", Meta: map[string]any{"tools": []any{"Read", "Grep"}}}
-	if err := New().Emit(emit.NewSession(), spec.Bundle{Agents: []spec.Entry{agent}}, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.Bundle{Agents: []spec.Entry{agent}}, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(".vibe/agents/reader.toml")
@@ -498,7 +498,7 @@ func TestEmit_ReadAndGrepKeepBothTools(t *testing.T) {
 	if strings.Contains(string(data), `"bash"`) {
 		t.Errorf("unexpected bash tool: %s", data)
 	}
-	for _, note := range emit.PendingCoverageNotes() {
+	for _, note := range notes.PendingCoverageNotes() {
 		if note.Target == "vibe" && note.Kind == spec.KindAgent && strings.Contains(note.Message, "Grep") {
 			t.Errorf("Grep still reported as omitted: %s", note.Message)
 		}
@@ -513,7 +513,7 @@ func TestEmit_NativeEventOverrides(t *testing.T) {
 				{Kind: spec.KindHook, Name: "event", Meta: map[string]any{"event": "SessionStart", "command": "echo done", "x-vibe": map[string]any{"event": event}}},
 				{Kind: spec.KindHook, Name: "type", Meta: map[string]any{"command": "echo done", "x-vibe": map[string]any{"type": event}}},
 			}
-			if err := New().Emit(emit.NewSession(), spec.Bundle{Hooks: hooks}, &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.Bundle{Hooks: hooks}, &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
 			data, err := os.ReadFile(".vibe/hooks.toml")
@@ -542,7 +542,7 @@ func TestEmit_SkillDescriptionLimitCountsUnicodeCharacters(t *testing.T) {
 			testutil.TempCwd(t)
 			description := strings.Repeat(tc.character, tc.count)
 			skill := spec.Entry{Kind: spec.KindSkill, Name: "review", Meta: map[string]any{"description": description}, Body: "Review."}
-			err := New().Emit(emit.NewSession(), spec.Bundle{Skills: []spec.Entry{skill}}, &config.Config{}, false)
+			err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.Bundle{Skills: []spec.Entry{skill}}, &config.Config{}, false)
 			if tc.rejected {
 				if err == nil {
 					t.Error("accepted description over limit")

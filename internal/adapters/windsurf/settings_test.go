@@ -2,12 +2,14 @@ package windsurf
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -41,7 +43,7 @@ func TestEmit_SettingsTranslatesPortableRules(t *testing.T) {
 			"ask":   []any{"WebFetch(domain:example.test)", "Bash"},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	permissions, _ := settingsDoc(t, dir)["permissions"].(map[string]any)
@@ -70,7 +72,7 @@ func TestEmit_SettingsTranslatesWebSearch(t *testing.T) {
 			"deny": []any{"WebSearch"},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	permissions, _ := settingsDoc(t, dir)["permissions"].(map[string]any)
@@ -92,7 +94,7 @@ func TestEmit_SettingsTranslatesBareWriteAndEditDistinctly(t *testing.T) {
 			"allow": []any{"Write", "Edit"},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	permissions, _ := settingsDoc(t, dir)["permissions"].(map[string]any)
@@ -109,14 +111,12 @@ func TestEmit_SettingsTranslatesBareWriteAndEditDistinctly(t *testing.T) {
 // about `permissions` licenses a permissions entry.
 func TestEmit_SettingsDropsBareWebFetch(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
 	entries := []spec.Entry{
 		{Kind: spec.KindSettings, Name: "base", Meta: map[string]any{"permissions": map[string]any{
 			"deny": []any{"WebFetch", "Read"},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	permissions, _ := settingsDoc(t, dir)["permissions"].(map[string]any)
@@ -143,22 +143,17 @@ func TestAgent_AllowedToolsExcludesWebSearch(t *testing.T) {
 // Bash rule would widen; it drops and folds into one coverage note.
 func TestEmit_SettingsUntranslatableRuleSurfacesCoverageNote(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindSettings, Name: "base", Meta: map[string]any{"permissions": map[string]any{
 			"allow": []any{"Read(**)", "Bash(git status)", "Task"},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	note := buf.String()
 	for _, want := range []string{"`permissions`", "windsurf", "x-windsurf"} {
 		if !strings.Contains(note, want) {
@@ -177,20 +172,15 @@ func TestEmit_SettingsUntranslatableRuleSurfacesCoverageNote(t *testing.T) {
 // model must not reach this file, and must not vanish silently either.
 func TestEmit_SettingsModelStaysOutOfProjectConfig(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindSettings, Name: "base", Meta: map[string]any{"model": "swe-1-6-fast"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if note := buf.String(); !strings.Contains(note, "`model`") {
 		t.Errorf("expected a model coverage note, got: %s", note)
 	}
@@ -217,7 +207,7 @@ func TestEmit_SettingsPreservesForeignKeys(t *testing.T) {
 			"deny": []any{"Bash(sudo:*)"},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := settingsDoc(t, dir)
@@ -249,7 +239,7 @@ func TestEmit_SettingsLayersInSourceOrder(t *testing.T) {
 			"allow": []any{"Read(**)", "Bash(npm run:*)"},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	permissions, _ := settingsDoc(t, dir)["permissions"].(map[string]any)
@@ -274,7 +264,7 @@ func TestEmit_SettingsExactBashDenyWidensInsteadOfDropping(t *testing.T) {
 			"ask":   []any{"Bash(docker run)"},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	permissions, _ := settingsDoc(t, dir)["permissions"].(map[string]any)
@@ -293,22 +283,17 @@ func TestEmit_SettingsExactBashDenyWidensInsteadOfDropping(t *testing.T) {
 // allow rule outside the vocabulary still folds into the coverage note.
 func TestEmit_SettingsExactBashDenyRaisesNoCoverageNote(t *testing.T) {
 	testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindSettings, Name: "base", Meta: map[string]any{"permissions": map[string]any{
 			"deny": []any{"Bash(rm -rf /)"},
 		}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if note := buf.String(); strings.Contains(note, "`permissions`") {
 		t.Errorf("a widened deny must not report a gap, got: %s", note)
 	}
@@ -322,7 +307,7 @@ func TestEmit_SettingsCustomTargetKeysReachTheFile(t *testing.T) {
 		"permissions": map[string]any{"allow": []any{"Read(src/**)"}},
 		"x-windsurf":  map[string]any{"read_config_from": "main"},
 	}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := settingsDoc(t, dir)
@@ -346,7 +331,7 @@ func TestEmit_SettingsCustomTargetKeysAloneWriteTheFile(t *testing.T) {
 	entries := []spec.Entry{{Kind: spec.KindSettings, Name: "defaults", Meta: map[string]any{
 		"x-windsurf": map[string]any{"read_config_from": "main"},
 	}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := settingsDoc(t, dir); got["read_config_from"] != "main" {

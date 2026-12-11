@@ -15,11 +15,11 @@ import (
 // emit-skills-as-commands coverage note is gone: nothing is dropped.
 func TestEmit_NoSkillNote_SkillsEmitNatively(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), &config.Config{}, false); err != nil {
+	notes, buf := adaptertest.NewNotes()
+	if err := New().Emit(emit.NewSession(notes), kitSinkBundle(), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if strings.Contains(buf.String(), "reach gemini") {
 		t.Errorf("native skill emission must not note a gap, got: %s", buf.String())
 	}
@@ -27,17 +27,17 @@ func TestEmit_NoSkillNote_SkillsEmitNatively(t *testing.T) {
 
 func TestEmit_NoNotesWhenNoSkills(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 	b := spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindAgent, Name: "alpha", Path: "agents/alpha.md", Body: "x"},
 	})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), b, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-	if got := emit.PendingCoverageNotesCount(); got != 0 {
+	if got := notes.PendingCoverageNotesCount(); got != 0 {
 		t.Errorf("no skill specs must buffer no note, count=%d", got)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if buf.Len() != 0 {
 		t.Errorf("expected no output, got: %s", buf.String())
 	}

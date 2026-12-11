@@ -1,6 +1,7 @@
 package jules
 
 import (
+	"io"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
@@ -39,7 +40,7 @@ func TestEmit_NeverWritesAnyFile(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := testutil.TempCwd(t)
 			cfg := &config.Config{OnUnsupported: emit.OnUnsupportedSilent}
-			if err := New().Emit(emit.NewSession(), tc.bundle, cfg, tc.dryRun); err != nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), tc.bundle, cfg, tc.dryRun); err != nil {
 				t.Fatalf("emit: %v", err)
 			}
 			paths := testutil.WalkRel(t, dir)

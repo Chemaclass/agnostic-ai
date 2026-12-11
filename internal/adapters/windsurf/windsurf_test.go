@@ -1,11 +1,13 @@
 package windsurf
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -25,7 +27,7 @@ func TestEmit_WritesRulesAgentsAndSkills(t *testing.T) {
 		{Kind: spec.KindAgent, Name: "ag1", Body: "agent"},
 		{Kind: spec.KindSkill, Name: "sk1", Body: "skill"},
 	}
-	if err := a.Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := a.Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []string{".devin/rules/r1.md", ".devin/agents/ag1.md", ".agents/skills/sk1/SKILL.md"} {
@@ -53,7 +55,7 @@ func TestEmit_SkillsDirOverride_WritesToCustomDir(t *testing.T) {
 		},
 	}
 	entries := []spec.Entry{{Kind: spec.KindSkill, Name: "sk1", Body: "skill body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "custom/skills/sk1/SKILL.md")); err != nil {
@@ -82,9 +84,10 @@ func TestSkillMarkdown_MatchesSharedTreeTargets(t *testing.T) {
 		Body: "uno skill body",
 	}
 
-	want := emit.SkillMarkdown(entry, "windsurf")
+	notes := emit.NewNotes(io.Discard)
+	want := notes.SkillMarkdown(entry, "windsurf")
 	for _, other := range []string{"codex", "amp", "zed", "crush", "openhands"} {
-		if got := emit.SkillMarkdown(entry, other); got != want {
+		if got := notes.SkillMarkdown(entry, other); got != want {
 			t.Errorf("SkillMarkdown(entry, %q) diverged from windsurf:\n--- windsurf ---\n%s\n--- %s ---\n%s",
 				other, want, other, got)
 		}
@@ -109,7 +112,7 @@ func TestKitSink_SkillOutputMatchesAmpGolden(t *testing.T) {
 	}
 
 	dir := testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle(), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 
@@ -131,15 +134,6 @@ func TestKitSink_SkillOutputMatchesAmpGolden(t *testing.T) {
 	}
 }
 
-func swapWindsurfWarner(t *testing.T) *strings.Builder {
-	t.Helper()
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
-	return buf
-}
-
 // Devin Desktop v3.9.19 ("September 8, 2026") removed Cascade, the
 // only agent that ever read a Workflow file: "Cascade has been
 // removed. Devin Local is now the only agent available in Devin
@@ -153,7 +147,7 @@ func swapWindsurfWarner(t *testing.T) *strings.Builder {
 func TestEmit_WorkflowsDirWarnsAndNoLongerEmits(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := swapWindsurfWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{
@@ -169,7 +163,7 @@ func TestEmit_WorkflowsDirWarnsAndNoLongerEmits(t *testing.T) {
 			"windsurf": {WorkflowsDir: ".windsurf/workflows"},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -205,7 +199,7 @@ func TestEmit_RulesCarryProvenanceHeader(t *testing.T) {
 		{Kind: spec.KindRule, Name: "r1", Body: "rule body"},
 		{Kind: spec.KindAgent, Name: "ag1", Body: "agent body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []string{".devin/rules/r1.md", ".devin/agents/ag1.md"} {
@@ -222,10 +216,10 @@ func TestEmit_RulesCarryProvenanceHeader(t *testing.T) {
 func TestEmit_NoWorkflowsDirNoEmitNoWarning(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := swapWindsurfWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "ag1", Body: "agent"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".windsurf/workflows")); !os.IsNotExist(err) {
@@ -247,7 +241,7 @@ func TestEmit_RulesDirOverride_KeepsLegacyWindsurfTree(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Path: "rules/r1.md", Body: "rule body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".windsurf/rules/r1.md")); err != nil {
@@ -266,7 +260,7 @@ func TestEmit_IgnoreFile_WritesDevinignore(t *testing.T) {
 	testutil.Chdir(t, dir)
 
 	entries := []spec.Entry{{Kind: spec.KindIgnore, Name: "secrets", Body: "*.env\nsecrets/"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, ".devinignore"))
@@ -290,7 +284,7 @@ func TestEmit_IgnoreFileOverride(t *testing.T) {
 		Outputs: map[string]config.Output{"windsurf": {IgnoreFile: ".codeiumignore"}},
 	}
 	entries := []spec.Entry{{Kind: spec.KindIgnore, Name: "secrets", Body: "*.env"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".codeiumignore")); err != nil {
@@ -311,7 +305,7 @@ func TestEmit_IgnoreFile_AlsoWritesWindsurfignoreForTheAgent(t *testing.T) {
 	testutil.Chdir(t, dir)
 
 	entries := []spec.Entry{{Kind: spec.KindIgnore, Name: "secrets", Body: "*.env\nsecrets/"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, ".windsurfignore"))
@@ -339,7 +333,7 @@ func TestEmit_IgnoreFileOverriddenToWindsurfignore_WritesOneFile(t *testing.T) {
 		Outputs: map[string]config.Output{"windsurf": {IgnoreFile: ".windsurfignore"}},
 	}
 	entries := []spec.Entry{{Kind: spec.KindIgnore, Name: "secrets", Body: "*.env"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".windsurfignore")); err != nil {
@@ -356,7 +350,7 @@ func TestEmit_NoIgnoreSpecs_WritesNeitherIgnoreFile(t *testing.T) {
 	testutil.Chdir(t, dir)
 
 	entries := []spec.Entry{{Kind: spec.KindRule, Name: "r1", Body: "rule body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{".devinignore", ".windsurfignore"} {
@@ -388,7 +382,7 @@ func TestEmit_SweepsLegacyWindsurfTree(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Path: "rules/r1.md", Body: "rule body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -413,7 +407,7 @@ func TestEmit_ScopedRulesLandInASubdirectoryRulesDir(t *testing.T) {
 		{Kind: spec.KindAgent, Name: "delta", Path: "agents/backend/delta.md", Scope: "backend", Body: "delta body"},
 		{Kind: spec.KindRule, Name: "root", Path: "rules/root.md", Body: "root body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -451,7 +445,7 @@ func TestEmit_ScopedRulesFollowTheRulesDirOverride(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "auth", Path: "rules/backend/auth.md", Scope: "backend", Body: "auth body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "backend/.windsurf/rules/auth.md")); err != nil {
@@ -470,7 +464,7 @@ func TestEmit_ScopeEscapingRootFallsBackToTheRulesDir(t *testing.T) {
 		{Kind: spec.KindRule, Name: "auth", Path: "rules/auth.md", Body: "auth body",
 			Meta: map[string]any{"scope": "../outside"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".devin/rules/auth.md")); err != nil {
@@ -494,7 +488,7 @@ func TestEmit_RuleActivationBecomesTriggerFrontmatter(t *testing.T) {
 		{Kind: spec.KindRule, Name: "override", Path: "rules/override.md", Body: "override body",
 			Meta: map[string]any{"alwaysApply": true, "x-windsurf": map[string]any{"alwaysApply": false, "globs": "cmd/**"}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 

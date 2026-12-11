@@ -2,6 +2,7 @@ package kiro
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -45,7 +46,7 @@ func TestEmit_WritesSettingsModelToCLIJSON(t *testing.T) {
 	t.Setenv("AGNOSTIC_AI_HOME", t.TempDir())
 	testutil.TempCwd(t)
 	b := settingsBundle(map[string]any{"model": "claude-sonnet-4.6"})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	doc := readCLIJSON(t)
@@ -59,7 +60,7 @@ func TestEmit_SettingsKeepsOtherCLIJSONKeys(t *testing.T) {
 	testutil.TempCwd(t)
 	writeCLIJSON(t, `{"chat.defaultAgent": "mine", "chat.outputStyle": "concise"}`)
 	b := settingsBundle(map[string]any{"model": "claude-sonnet-4.6"})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	doc := readCLIJSON(t)
@@ -72,7 +73,7 @@ func TestEmit_SettingsModelPerTargetWins(t *testing.T) {
 	t.Setenv("AGNOSTIC_AI_HOME", t.TempDir())
 	testutil.TempCwd(t)
 	b := settingsBundle(map[string]any{"model": map[string]any{"default": "gpt-5", "kiro": "claude-sonnet-4.6"}})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	if got := readCLIJSON(t)["chat.defaultModel"]; got != "claude-sonnet-4.6" {
@@ -83,18 +84,18 @@ func TestEmit_SettingsModelPerTargetWins(t *testing.T) {
 func TestEmit_SettingsDropsClaudeAlias(t *testing.T) {
 	t.Setenv("AGNOSTIC_AI_HOME", t.TempDir())
 	testutil.TempCwd(t)
-	notes := adaptertest.SwapNoteWarner(t)
+	collector, notes := adaptertest.NewNotes()
 	b := settingsBundle(map[string]any{"model": "sonnet"})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), b, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	if _, err := os.Stat(defaultSettingsFile); !os.IsNotExist(err) {
 		t.Errorf("a Claude alias must not write %s (stat err: %v)", defaultSettingsFile, err)
 	}
-	if got := emit.PendingCoverageNotesCount(); got != 1 {
+	if got := collector.PendingCoverageNotesCount(); got != 1 {
 		t.Errorf("pending coverage notes = %d, want 1", got)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	if !strings.Contains(notes.String(), "model") || !strings.Contains(notes.String(), "sonnet") {
 		t.Errorf("note must name the model: %s", notes.String())
 	}
@@ -103,15 +104,15 @@ func TestEmit_SettingsDropsClaudeAlias(t *testing.T) {
 func TestEmit_SettingsPermissionsRaiseANote(t *testing.T) {
 	t.Setenv("AGNOSTIC_AI_HOME", t.TempDir())
 	testutil.TempCwd(t)
-	notes := adaptertest.SwapNoteWarner(t)
+	collector, notes := adaptertest.NewNotes()
 	b := settingsBundle(map[string]any{"permissions": map[string]any{"allow": []any{"Bash(go test *)"}}})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), b, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	if _, err := os.Stat(defaultSettingsFile); !os.IsNotExist(err) {
 		t.Errorf("permissions alone must not write %s (stat err: %v)", defaultSettingsFile, err)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	if !strings.Contains(notes.String(), "permissions") {
 		t.Errorf("missing permissions note: %s", notes.String())
 	}
@@ -120,18 +121,18 @@ func TestEmit_SettingsPermissionsRaiseANote(t *testing.T) {
 func TestEmit_SettingsXKiroRaisesANote(t *testing.T) {
 	t.Setenv("AGNOSTIC_AI_HOME", t.TempDir())
 	testutil.TempCwd(t)
-	notes := adaptertest.SwapNoteWarner(t)
+	collector, notes := adaptertest.NewNotes()
 	b := settingsBundle(map[string]any{
 		"model":  "claude-sonnet-4.6",
 		"x-kiro": map[string]any{"chat.defaultAgent": "mine"},
 	})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), b, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	if doc := readCLIJSON(t); len(doc) != 1 || doc["chat.defaultModel"] != "claude-sonnet-4.6" {
 		t.Errorf("x-kiro must not reach cli.json yet, got %#v", doc)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	if !strings.Contains(notes.String(), "x-kiro") {
 		t.Errorf("missing x-kiro note: %s", notes.String())
 	}
@@ -140,12 +141,12 @@ func TestEmit_SettingsXKiroRaisesANote(t *testing.T) {
 func TestEmit_SettingsWithoutXKiroRaisesNoXKiroNote(t *testing.T) {
 	t.Setenv("AGNOSTIC_AI_HOME", t.TempDir())
 	testutil.TempCwd(t)
-	notes := adaptertest.SwapNoteWarner(t)
+	collector, notes := adaptertest.NewNotes()
 	b := settingsBundle(map[string]any{"model": "claude-sonnet-4.6"})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), b, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	if strings.Contains(notes.String(), "x-kiro") {
 		t.Errorf("unexpected x-kiro note: %s", notes.String())
 	}
@@ -157,7 +158,7 @@ func TestEmit_NoSettingsModelLeavesCLIJSONUntouched(t *testing.T) {
 	const original = "{\"chat.defaultModel\":   \"auto\",\n  \"chat.defaultAgent\": \"mine\"}\n"
 	writeCLIJSON(t, original)
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindRule, Name: "r1", Path: "rules/r1.md", Body: "rule"}})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	raw, err := os.ReadFile(defaultSettingsFile)

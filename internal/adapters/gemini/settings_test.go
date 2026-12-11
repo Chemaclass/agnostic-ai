@@ -2,6 +2,7 @@ package gemini
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,7 +26,7 @@ func TestEmit_SettingsPreservesNativeModelSiblings(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindSettings, Name: "defaults", Meta: map[string]any{"model": "gemini-2.5-pro", "x-gemini": map[string]any{"model": map[string]any{"name": "native-model", "compressionThreshold": 0.6}, "general": map[string]any{"previewFeatures": true}}}}})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(defaultSettingsFile)
@@ -47,9 +48,9 @@ func TestEmit_SettingsPreservesNativeModelSiblings(t *testing.T) {
 
 func TestEmit_SettingsModelAndPermissionsCoverage(t *testing.T) {
 	testutil.TempCwd(t)
-	notes := adaptertest.SwapNoteWarner(t)
+	collector, notes := adaptertest.NewNotes()
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindSettings, Name: "defaults", Meta: map[string]any{"model": "gemini-2.5-pro", "permissions": map[string]any{"deny": []any{"Bash(rm *)"}}}}})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), b, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(defaultSettingsFile)
@@ -59,7 +60,7 @@ func TestEmit_SettingsModelAndPermissionsCoverage(t *testing.T) {
 	if !strings.Contains(string(raw), `"name": "gemini-2.5-pro"`) || strings.Contains(string(raw), `"permissions"`) {
 		t.Errorf("settings: %s", raw)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	if !strings.Contains(notes.String(), "permissions") {
 		t.Errorf("missing coverage: %s", notes.String())
 	}
@@ -94,7 +95,7 @@ func TestEmit_SettingsMergesMemoryWithCustomAndNativeDirectories(t *testing.T) {
 	}}})
 	var claims []emit.MergedKey
 	for range 2 {
-		sess := emit.NewSession()
+		sess := emit.NewSession(emit.NewNotes(io.Discard))
 		sess.SetPriorLedger(emit.PriorLedgerFuncs{Keys: func(string) []emit.MergedKey { return claims }})
 		sess.StartDetailedRecording()
 		if err := emitSettings(sess, b, cfg, nil, defaultSettingsFile, false); err != nil {
@@ -130,7 +131,7 @@ func TestEmit_SettingsMergesMemoryWithCustomAndNativeDirectories(t *testing.T) {
 			t.Errorf("context siblings lost: %s", raw)
 		}
 	}
-	if _, _, err := emit.NewSession().ReleaseMergedJSON(defaultSettingsFile, claims, false, false, false); err != nil {
+	if _, _, err := emit.NewSession(emit.NewNotes(io.Discard)).ReleaseMergedJSON(defaultSettingsFile, claims, false, false, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(defaultSettingsFile)

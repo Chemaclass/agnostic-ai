@@ -2,6 +2,7 @@ package qoder
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"strings"
 	"testing"
@@ -19,7 +20,7 @@ func TestEmit_HookHTTPAndPromptUseDocumentedFields(t *testing.T) {
 		{Kind: spec.KindHook, Name: "policy", Meta: map[string]any{"event": "PreToolUse", "matcher": "Bash", "type": "http", "url": "https://policy.example.test/check", "headers": map[string]any{"Authorization": "Bearer ${TOKEN}"}, "allowedEnvVars": []any{"TOKEN"}, "timeout": 45, "if": "Bash(*)", "once": true, "statusMessage": "Checking", "async": true, "command": "ignored", "prompt": "ignored"}},
 		{Kind: spec.KindHook, Name: "done", Meta: map[string]any{"event": "PreToolUse", "matcher": "Bash", "type": "prompt", "prompt": "Verify completion.", "model": "haiku", "timeout": 30, "once": true, "statusMessage": "Reviewing", "shell": "bash", "url": "ignored"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(defaultMCPFile)
@@ -60,12 +61,12 @@ func TestEmit_HookHTTPAndPromptUseDocumentedFields(t *testing.T) {
 
 func TestEmit_HookUnsupportedTypeReportsCoverage(t *testing.T) {
 	testutil.TempCwd(t)
-	notes := adaptertest.SwapNoteWarner(t)
+	collector, notes := adaptertest.NewNotes()
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindHook, Name: "agent", Meta: map[string]any{"event": "Stop", "type": "agent", "prompt": "Review", "command": "must-not-run"}}})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), b, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	if !strings.Contains(notes.String(), "type") {
 		t.Errorf("missing coverage: %s", notes.String())
 	}
@@ -80,7 +81,7 @@ func TestEmit_HookHTTPPreservesEmptyEnvironmentWhitelist(t *testing.T) {
 		{Kind: spec.KindHook, Name: "none", Meta: map[string]any{"event": "PreToolUse", "type": "http", "url": "https://policy.example.test/none", "allowedEnvVars": []any{}}},
 		{Kind: spec.KindHook, Name: "all", Meta: map[string]any{"event": "PreToolUse", "type": "http", "url": "https://policy.example.test/all"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(defaultMCPFile)

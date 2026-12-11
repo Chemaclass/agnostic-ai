@@ -3,6 +3,7 @@ package qwen
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -34,7 +36,7 @@ func TestEmit_NativeContracts(t *testing.T) {
 		{Kind: spec.KindSettings, Name: "model", Meta: map[string]any{"model": "custom-model", "effort": "high", "permissions": map[string]any{"deny": []any{"write"}}}},
 		{Kind: spec.KindIgnore, Name: "secret", Body: ".env"},
 	})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(".qwen/settings.json")
@@ -88,7 +90,7 @@ func TestEmit_NativeContracts(t *testing.T) {
 func TestEmit_OutputOverrides(t *testing.T) {
 	testutil.TempCwd(t)
 	cfg := &config.Config{Outputs: map[string]config.Output{"qwen": {ConfFile: "native/settings.json", MCPFile: "native/mcp.json", HooksFile: "native/hooks.json", AgentsDir: "native/agents", CommandsDir: "native/commands", SkillsDir: "native/skills", IgnoreFile: "native/ignore", RulesFile: "native/rules.md"}}}
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle(), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	for p, want := range map[string]string{"native/settings.json": "custom-model", "native/mcp.json": "httpUrl", "native/hooks.json": "PreToolUse", "native/agents/review.md": "Review", "native/commands/deploy.md": "Ship", "native/skills/check/SKILL.md": "Check", "native/ignore": ".env", "native/rules.md": "Use small functions"} {
@@ -124,7 +126,7 @@ func TestEmit_PathRulesWriteNativeRulesDirectory(t *testing.T) {
 		{Kind: spec.KindRule, Name: "react", Body: "Use function components.\n", Meta: map[string]any{"description": "React", "globs": "src/**/*.tsx,src/**/*.jsx"}},
 		{Kind: spec.KindRule, Name: "always", Body: "Always.\n", Meta: map[string]any{"globs": "src/**", "alwaysApply": true}},
 	})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(".qwen/rules/react.md")
@@ -150,7 +152,7 @@ func TestKitSink_GoldenSnapshot(t *testing.T) {
 	expected := filepath.Join(cwd, "testdata", "kitsink")
 	dir := testutil.TempCwd(t)
 	cfg := &config.Config{Outputs: map[string]config.Output{"qwen": {RulesFile: "QWEN-rules.md"}}}
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle(), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	testutil.AssertGoldenTree(t, dir, expected)
@@ -166,7 +168,7 @@ func TestEmit_PortableDecisionWrapperRuns(t *testing.T) {
 	if reason != "" {
 		t.Fatal(reason)
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{native}), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{native}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	path := ".qwen/hooks/" + emit.DecisionWrapperName
@@ -208,7 +210,7 @@ func TestEmit_PortableDecisionWrapperRuns(t *testing.T) {
 func TestEmit_CapabilityMatrixCoversEveryDeclaredKind(t *testing.T) {
 	testutil.TempCwd(t)
 	cfg := &config.Config{Outputs: map[string]config.Output{"qwen": {RulesFile: "QWEN-rules.md"}}}
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle(), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	outputs := map[spec.Kind]struct{ path, body string }{
@@ -239,7 +241,7 @@ func TestEmit_NativeHookHandlersAndUnknownEvents(t *testing.T) {
 		{Kind: spec.KindHook, Name: "native", Meta: map[string]any{"event": "PreToolUse", "x-qwen": map[string]any{"hooks": []any{map[string]any{"type": "http", "url": "https://example.test/guard", "headers": map[string]any{"X-Key": "${KEY}"}, "timeout": 3}, map[string]any{"type": "prompt", "prompt": "Check $ARGUMENTS", "model": "local", "timeout": 9}}}}},
 		{Kind: spec.KindHook, Name: "unknown", Meta: map[string]any{"event": "UnknownEvent", "command": "never"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(".qwen/settings.json")
@@ -261,7 +263,7 @@ func TestEmit_FileChangedHookReachesSettings(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "envrc", Meta: map[string]any{"event": "FileChanged", "matcher": ".envrc", "command": "direnv reload"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(".qwen/settings.json")
@@ -279,7 +281,7 @@ func TestEmit_RejectsCommandNamespaceTraversal(t *testing.T) {
 	testutil.TempCwd(t)
 	for _, name := range []string{"..:..:escape", ":deploy", "safe::deploy"} {
 		bundle := spec.NewBundle([]spec.Entry{{Kind: spec.KindCommand, Name: name, Body: "never"}})
-		if err := New().Emit(emit.NewSession(), bundle, &config.Config{}, false); err == nil {
+		if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), bundle, &config.Config{}, false); err == nil {
 			t.Errorf("accepted %q", name)
 		}
 	}
@@ -289,13 +291,9 @@ func TestEmit_SettingsReasoningEffort(t *testing.T) {
 	for _, level := range []string{"low", "medium", "high", "xhigh", "max"} {
 		t.Run(level, func(t *testing.T) {
 			testutil.TempCwd(t)
-			var notes strings.Builder
-			previous := emit.Warner()
-			emit.SetWarner(&notes)
-			emit.ResetCoverageNotes()
-			t.Cleanup(func() { emit.SetWarner(previous); emit.ResetCoverageNotes() })
+			collector, notes := adaptertest.NewNotes()
 			b := spec.NewBundle([]spec.Entry{{Kind: spec.KindSettings, Name: "defaults", Meta: map[string]any{"model": "example-model", "effort": level}}})
-			if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(collector), b, &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
 			raw, err := os.ReadFile(".qwen/settings.json")
@@ -311,7 +309,7 @@ func TestEmit_SettingsReasoningEffort(t *testing.T) {
 			if got.Model["reasoningEffort"] != level || got.Model["name"] != "example-model" {
 				t.Errorf("model = %#v", got.Model)
 			}
-			emit.FlushCoverageNotes()
+			collector.FlushCoverageNotes()
 			if strings.Contains(notes.String(), "`effort`") {
 				t.Errorf("supported effort raised a coverage note: %s", notes.String())
 			}
@@ -322,7 +320,7 @@ func TestEmit_SettingsReasoningEffort(t *testing.T) {
 func TestEmit_SettingsNativeReasoningEffortOverridesPortable(t *testing.T) {
 	testutil.TempCwd(t)
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindSettings, Name: "defaults", Meta: map[string]any{"effort": "high", "x-qwen": map[string]any{"model": map[string]any{"reasoningEffort": "low"}}}}})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(".qwen/settings.json")

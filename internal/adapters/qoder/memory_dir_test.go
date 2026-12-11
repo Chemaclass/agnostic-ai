@@ -2,6 +2,7 @@ package qoder
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -59,7 +60,7 @@ func TestEmit_RepoMemoryStoreJoinsAdditionalDirectories(t *testing.T) {
 	}
 	dir = filepath.ToSlash(dir)
 	for range 2 {
-		if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), cfg, false); err != nil {
+		if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), cfg, false); err != nil {
 			t.Fatal(err)
 		}
 		got := additionalDirectories(t)
@@ -81,7 +82,7 @@ func TestEmit_RepoMemoryStoreStaysOutOfTrackedSettings(t *testing.T) {
 	if out, err := exec.Command("git", "init", "-q").CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v\n%s", err, out)
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), repoMemoryConfig(false), false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), repoMemoryConfig(false), false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(defaultMCPFile); !os.IsNotExist(err) {
@@ -112,7 +113,7 @@ func TestEmit_AdditionalDirectoriesKeepNativeEntriesWithoutRepoMemory(t *testing
 	}
 	b := additionalDirectoriesSpec("spec")
 	for range 3 {
-		if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+		if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 			t.Fatal(err)
 		}
 		if got := sortedAdditionalDirectories(t); !slices.Equal(got, []string{"native", "spec"}) {
@@ -142,7 +143,7 @@ func TestEmit_LeavingRepoMemoryDropsOnlyTheStore(t *testing.T) {
 			var claims []emit.MergedKey
 			sync := func(cfg *config.Config) {
 				t.Helper()
-				sess := emit.NewSession()
+				sess := emit.NewSession(emit.NewNotes(io.Discard))
 				sess.SetPriorLedger(emit.PriorLedgerFuncs{Keys: func(string) []emit.MergedKey { return claims }})
 				sess.StartDetailedRecording()
 				if err := New().Emit(sess, additionalDirectoriesSpec("spec"), cfg, false); err != nil {
@@ -187,7 +188,7 @@ func TestEmit_LeavingRepoMemoryLeavesNoStoreEntry(t *testing.T) {
 	var claims []emit.MergedKey
 	sync := func(cfg *config.Config) bool {
 		t.Helper()
-		sess := emit.NewSession()
+		sess := emit.NewSession(emit.NewNotes(io.Discard))
 		sess.SetPriorLedger(emit.PriorLedgerFuncs{Keys: func(string) []emit.MergedKey { return claims }})
 		sess.StartDetailedRecording()
 		if err := New().Emit(sess, spec.NewBundle(nil), cfg, false); err != nil {

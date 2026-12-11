@@ -2,6 +2,7 @@ package grok
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -187,7 +188,7 @@ func TestHookFile_KeepsTheNativeArgumentPolicy(t *testing.T) {
 
 func TestEmit_RequiresVisibleInstructionsBeforeAnyWrite(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	err := New().Emit(emit.NewSession(), kitSinkBundle(), &config.Config{Gitignore: config.Gitignore{Enabled: true}}, false)
+	err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle(), &config.Config{Gitignore: config.Gitignore{Enabled: true}}, false)
 	if err == nil || !strings.Contains(err.Error(), "grok:instructions") {
 		t.Fatalf("got %v", err)
 	}
@@ -203,7 +204,7 @@ func TestEmit_RejectsUserIgnoredRules(t *testing.T) {
 	if err := os.WriteFile(".gitignore", []byte(".grok/\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	err := New().Emit(emit.NewSession(), kitSinkBundle(), visibleConfig(), false)
+	err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle(), visibleConfig(), false)
 	if err == nil || !strings.Contains(err.Error(), "ignored") {
 		t.Fatalf("got %v", err)
 	}
@@ -213,7 +214,7 @@ func TestEmit_RejectsUserIgnoredRules(t *testing.T) {
 }
 func TestEmit_WritesNativeSurfaces(t *testing.T) {
 	testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), visibleConfig(), false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle(), visibleConfig(), false); err != nil {
 		t.Fatal(err)
 	}
 	cases := map[string][]string{
@@ -237,7 +238,7 @@ func TestEmit_ValidatesNamesAndEffortBeforeWriting(t *testing.T) {
 	for _, e := range []spec.Entry{{Kind: spec.KindCommand, Name: "../escape", Body: "bad"}, {Kind: spec.KindAgent, Name: "reviewer", Meta: map[string]any{"effort": "minimal"}}, {Kind: spec.KindAgent, Name: "reviewer", Meta: map[string]any{"can": []any{}}}} {
 		t.Run(string(e.Kind)+e.Name, func(t *testing.T) {
 			dir := testutil.TempCwd(t)
-			err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{e}), visibleConfig(), true)
+			err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{e}), visibleConfig(), true)
 			if err == nil {
 				t.Fatal("accepted invalid spec")
 			}
@@ -255,7 +256,7 @@ func TestEmit_PreservesUnrelatedTOML(t *testing.T) {
 	if err := os.WriteFile(".grok/config.toml", []byte("[plugins]\nenabled = [\"manual\"]\n[mcp_servers.manual]\ncommand = \"keep\"\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), visibleConfig(), false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle(), visibleConfig(), false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(".grok/config.toml")
@@ -275,7 +276,7 @@ func TestKitSink_GoldenSnapshot(t *testing.T) {
 	}
 	expected := filepath.Join(cwd, "testdata", "kitsink")
 	dir := testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), visibleConfig(), false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle(), visibleConfig(), false); err != nil {
 		t.Fatal(err)
 	}
 	testutil.AssertGoldenTree(t, dir, expected)
@@ -300,7 +301,7 @@ func TestEmit_RejectsIgnoredCustomRuleAndUserIgnore(t *testing.T) {
 			if err := os.WriteFile(ignore, []byte("custom/\n"), 0600); err != nil {
 				t.Fatal(err)
 			}
-			err := New().Emit(emit.NewSession(), kitSinkBundle(), cfg, true)
+			err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle(), cfg, true)
 			if err == nil || !strings.Contains(err.Error(), "ignored") {
 				t.Fatalf("got %v", err)
 			}
@@ -319,7 +320,7 @@ func TestEmit_ManagedIgnoreCanReleaseRules(t *testing.T) {
 	if err := os.WriteFile(".gitignore", []byte(before), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), visibleConfig(), false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle(), visibleConfig(), false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(".gitignore")
@@ -354,7 +355,7 @@ func TestEmit_VisibilityAcceptsAliasedWorkingDirectory(t *testing.T) {
 	if err := os.WriteFile(".gitignore", []byte("# >>> agnostic-ai (managed) >>>\n/.grok/\n# <<< agnostic-ai (managed) <<<\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), visibleConfig(), false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle(), visibleConfig(), false); err != nil {
 		t.Fatalf("aliased worktree refused: %v", err)
 	}
 	for _, path := range []string{".grok/rules/style.md", "backend/.grok/rules/database.md"} {
@@ -416,7 +417,7 @@ func TestEmit_CustomPathsMoveEverySurface(t *testing.T) {
 	testutil.TempCwd(t)
 	cfg := visibleConfig()
 	cfg.Outputs = map[string]config.Output{"grok": {Dir: "native", RulesDir: "rules", AgentsDir: "agents", SkillsDir: "skills", CommandsDir: "commands", HooksDir: "hooks", MCPFile: "mcp.toml", ConfFile: "permissions.toml"}}
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle(), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, path := range []string{"rules/style.md", "backend/rules/database.md", "agents/reviewer.md", "skills/review/SKILL.md", "commands/check.md", "hooks/guard.json", "mcp.toml", "permissions.toml"} {
@@ -440,7 +441,7 @@ func TestEmit_VisibilityUsesOnlyNativeIgnoreSources(t *testing.T) {
 	if err := os.WriteFile(".git/info/exclude", []byte(".grok/\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), visibleConfig(), false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle(), visibleConfig(), false); err != nil {
 		t.Fatalf("non-native ignore channel rejected: %v", err)
 	}
 }
@@ -456,7 +457,7 @@ func TestEmit_CustomRootHookCommandReachesCopiedScript(t *testing.T) {
 	cfg := visibleConfig()
 	cfg.Outputs = map[string]config.Output{"grok": {Dir: "native"}}
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindHook, Name: "check", Meta: map[string]any{"event": "PreToolUse", "command": ".agnostic-ai/scripts/check.sh"}}})
-	if err := New().Emit(emit.NewSession(), b, cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile("native/hooks/check.json")
@@ -475,13 +476,13 @@ func TestEmit_AgentRestrictionsNeverRestoreAllTools(t *testing.T) {
 	for _, tools := range []any{[]any{"Read", "typo"}, []any{"run_terminal_command"}} {
 		testutil.TempCwd(t)
 		entry := spec.Entry{Kind: spec.KindAgent, Name: "restricted", Meta: map[string]any{"tools": tools}}
-		if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), visibleConfig(), true); err == nil {
+		if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{entry}), visibleConfig(), true); err == nil {
 			t.Fatalf("unsafe native tools accepted %v", tools)
 		}
 	}
 	testutil.TempCwd(t)
 	entry := spec.Entry{Kind: spec.KindAgent, Name: "restricted", Meta: map[string]any{"can": []any{"read", "web"}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), visibleConfig(), false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{entry}), visibleConfig(), false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(".grok/agents/restricted.md")
@@ -503,7 +504,7 @@ func TestEmit_AgentReadAliasesKeepTheSameBridgeRestrictions(t *testing.T) {
 		{Kind: spec.KindAgent, Name: "reviewer", Meta: map[string]any{"tools": []any{"Read"}}},
 	} {
 		testutil.TempCwd(t)
-		if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), visibleConfig(), false); err != nil {
+		if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{entry}), visibleConfig(), false); err != nil {
 			t.Fatal(err)
 		}
 		data, err := os.ReadFile(".grok/agents/reviewer.md")
@@ -548,7 +549,7 @@ func TestAgentMeta_PreservesExplicitNativeBridgeChoices(t *testing.T) {
 func TestEmit_RejectsNonStringHeadersHelper(t *testing.T) {
 	testutil.TempCwd(t)
 	server := spec.Entry{Kind: spec.KindMCP, Name: "docs", Meta: map[string]any{"url": "https://example.com/mcp", "x-grok": map[string]any{"headers_helper": []any{"sh", "headers.sh"}}}}
-	err := New().Emit(emit.NewSession(), spec.Bundle{MCPs: []spec.Entry{server}}, visibleConfig(), false)
+	err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.Bundle{MCPs: []spec.Entry{server}}, visibleConfig(), false)
 	if err == nil || !strings.Contains(err.Error(), "headers_helper must be a string") {
 		t.Errorf("invalid helper error: %v", err)
 	}
@@ -569,7 +570,7 @@ func TestEmit_KeepsPermissionRuleTheUserWroteWhenSpecDropsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	var prior []emit.MergedKey
-	sess := emit.NewSession()
+	sess := emit.NewSession(emit.NewNotes(io.Discard))
 	sess.StartDetailedRecording()
 	settings := spec.NewBundle([]spec.Entry{{Kind: spec.KindSettings, Name: "permissions", Meta: map[string]any{"permissions": map[string]any{"allow": []any{"Bash(ls)", "Bash(pwd)"}}}}})
 	if err := New().Emit(sess, settings, visibleConfig(), false); err != nil {
@@ -583,7 +584,7 @@ func TestEmit_KeepsPermissionRuleTheUserWroteWhenSpecDropsIt(t *testing.T) {
 	if len(prior) == 0 {
 		t.Fatal("sync recorded no claim in config.toml")
 	}
-	if _, _, err := emit.NewSession().ReleaseMergedTOML(filepath.Join(".grok", "config.toml"), prior, false, false, false); err != nil {
+	if _, _, err := emit.NewSession(emit.NewNotes(io.Discard)).ReleaseMergedTOML(filepath.Join(".grok", "config.toml"), prior, false, false, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(".grok/config.toml")
