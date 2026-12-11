@@ -43,11 +43,7 @@ var copilotSkillsDirs = []string{
 	filepath.Join(".claude", "skills"),
 }
 
-// copilotPluginKeys are the repository plugin defaults that Copilot CLI
-// and Copilot in the cloud read from `.github/copilot/settings.json`.
-// No portable spec field models them, so import keeps them under
-// `x-copilot` and sync writes them back unchanged (#2756).
-var copilotPluginKeys = []string{"enabledPlugins", "extraKnownMarketplaces"}
+var copilotSettingsKeys = []string{"enabledPlugins", "extraKnownMarketplaces", "disabledMcpServers"}
 
 const (
 	copilotInstructionSuffix = ".instructions.md"
@@ -84,7 +80,12 @@ func (im importer) importFromCopilot(root string, src config.Sources, cfg *confi
 	if err != nil {
 		return err
 	}
-	mcps, err := im.importCopilotMCP(root, im.importSourcePath(root, src.MCPs))
+	settingsPath := filepath.Join(root, copilotSettingsFile)
+	native, found, err := readNativeJSONWithImporter[map[string]any](im, settingsPath, true)
+	if err != nil {
+		return err
+	}
+	mcps, err := im.importCopilotMCP(root, im.importSourcePath(root, src.MCPs), native)
 	if err != nil {
 		return err
 	}
@@ -92,9 +93,13 @@ func (im importer) importFromCopilot(root string, src config.Sources, cfg *confi
 	if err != nil {
 		return err
 	}
-	settings, err := im.importPortableSettings(root, copilotSettingsFile, im.importSourcePath(root, src.Settings), portableSettingsShape{target: "copilot", effortKey: "effortLevel", hatchKeys: copilotPluginKeys})
-	if err != nil {
-		return err
+	var settings int
+	if found {
+		shape := portableSettingsShape{target: "copilot", effortKey: "effortLevel", hatchKeys: copilotSettingsKeys}
+		settings, err = im.importPortableSettingsDoc(settingsPath, im.importSourcePath(root, src.Settings), native, shape)
+		if err != nil {
+			return err
+		}
 	}
 	if _, err := im.mirrorMainFile(root, copilotMainFile); err != nil {
 		return err
@@ -544,7 +549,8 @@ func writeFrontmatter(meta map[string]any, body string) ([]byte, error) {
 
 // importCopilotMCP converts each file's references before combining the servers.
 // The root CLI file wins CLI ties. VS Code retains priority over either CLI file.
-func (im importer) importCopilotMCP(root, dstDir string) (int, error) {
+// Only disabled names without project servers stay in settings.
+func (im importer) importCopilotMCP(root, dstDir string, settings map[string]any) (int, error) {
 	vscode, err := im.readJSONMapAt(filepath.Join(root, copilotMCPFile), "servers")
 	if err != nil {
 		return 0, err
@@ -581,17 +587,29 @@ func (im importer) importCopilotMCP(root, dstDir string) (int, error) {
 	if len(servers) == 0 {
 		return 0, nil
 	}
-	settingsPath := filepath.Join(root, copilotSettingsFile)
-	settings, _, err := readNativeJSONWithImporter[map[string]any](im, settingsPath, true)
-	if err != nil {
-		return 0, err
-	}
+	var unmatched []any
 	for _, name := range jsonvalue.StringSlice(settings["disabledMcpServers"]) {
 		if server, ok := servers[name].(map[string]any); ok {
 			server["disabled"] = true
+		} else {
+			unmatched = append(unmatched, name)
 		}
 	}
+	if len(unmatched) == 0 {
+		delete(settings, "disabledMcpServers")
+	} else {
+		settings["disabledMcpServers"] = unmatched
+	}
 	return im.writeMCPYAMLsReading("copilot", servers, dstDir, func(map[string]any) {})
+}
+
+func (im importer) noteUncapturedCopilotServers(owner string, existing, native any) {
+	covered := jsonvalue.StringSlice(existing)
+	for _, name := range jsonvalue.StringSlice(native) {
+		if !slices.Contains(covered, name) {
+			im.output().Summaryf("  ! Copilot import did not capture %q. Add it to x-copilot.disabledMcpServers in %s.\n", name, filepath.ToSlash(owner))
+		}
+	}
 }
 
 func (im importer) readCopilotCLIMCP(path string) (map[string]any, error) {
