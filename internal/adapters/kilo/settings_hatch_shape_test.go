@@ -3,6 +3,7 @@ package kilo
 import (
 	"encoding/json"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -52,12 +53,14 @@ func TestEmit_SettingsCustomPermissionWrongShapeNotes(t *testing.T) {
 }
 
 func TestTranslatePermissionContext_WrongShapedHatchLeavesTheSharedCollectorAlone(t *testing.T) {
-	emit.DefaultNotes().ResetCoverageNotes()
 	entry := spec.Entry{Kind: spec.KindSettings, Name: "base", Meta: map[string]any{
 		"x-kilo": map[string]any{"permission": []any{"bash"}},
 	}}
-	(Adapter{}).TranslatePermissionContext("deny", "Bash(rm:*)", entry, []spec.Entry{entry}, &config.Config{})
-	if shared := emit.DefaultNotes().PendingCoverageNotesCount(); shared != 0 {
-		t.Errorf("the permission probe recorded %d coverage notes on the shared collector", shared)
+	got := (Adapter{}).TranslatePermissionContext("deny", "Bash(rm:*)", entry, []spec.Entry{entry}, &config.Config{})
+	if want := []string{"bash(rm *)"}; !got.Supported || got.Override != "" || !slices.Equal(got.Native, want) {
+		t.Errorf("permission translation = %+v, want %v with no override", got, want)
+	}
+	if count := emit.DiscardNotes.PendingCoverageNotesCount(); count != 0 {
+		t.Errorf("the permission probe recorded %d coverage notes in the discard collector", count)
 	}
 }

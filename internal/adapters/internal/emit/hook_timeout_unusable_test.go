@@ -49,14 +49,8 @@ func TestTargetHooksForEmit_LeavesOutATimeoutNoToolCanUse(t *testing.T) {
 
 func TestTargetHooks_DropsTheTimeoutWithoutANote(t *testing.T) {
 	buf := &strings.Builder{}
-	prev := Warner()
-	SetWarner(buf)
-	t.Cleanup(func() { SetWarner(prev) })
-	legacy := DefaultNotes()
-	legacy.ResetCoverageNotes()
-	t.Cleanup(legacy.ResetCoverageNotes)
 	out := TargetHooks("claude", []spec.Entry{{Kind: spec.KindHook, Name: "h", Meta: map[string]any{"event": "Stop", "command": "x", "timeout": -5}}})
-	legacy.FlushCoverageNotes()
+	DiscardNotes.FlushCoverageNotesTo(buf)
 	if _, kept := out[0].Meta["timeout"]; kept || buf.Len() != 0 {
 		t.Errorf("want the timeout dropped and no note, got %v and %q", out[0].Meta, buf.String())
 	}

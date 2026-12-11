@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -38,28 +39,6 @@ func TestDrainNotes_ReturnsEveryBufferedShapeAndClears(t *testing.T) {
 	notes.FlushCapabilityWarnings()
 	if buf.Len() != 0 {
 		t.Errorf("drained notes must not print on a later flush: %q", buf)
-	}
-}
-
-func TestSetAsideNotes_DropsCaptureNotesAndRestoresTheRest(t *testing.T) {
-	buf := swapWarnerForNotes(t)
-	notes := DefaultNotes()
-	notes.ResetCapabilityWarnings()
-	t.Cleanup(notes.ResetCapabilityWarnings)
-	notes.CoverageGap("aider", spec.KindAgent, 1, "outputs.aider.rules-file")
-
-	restore := SetAsideNotes()
-	notes.CoverageGap("aider", spec.KindAgent, 1, "outputs.aider.rules-file")
-	notes.Project("capture text")
-	_, _ = Warner().Write([]byte("direct warning\n"))
-	restore()
-
-	want := []Note{{Shape: NoteGap, Target: "aider", Kind: spec.KindAgent, Reason: "outputs.aider.rules-file"}}
-	if got := notes.DrainNotes(); !reflect.DeepEqual(got, want) {
-		t.Errorf("DrainNotes() =\n%#v\nwant\n%#v", got, want)
-	}
-	if buf.Len() != 0 {
-		t.Errorf("a set-aside capture must not print: %q", buf)
 	}
 }
 
@@ -108,5 +87,39 @@ func TestDiscardNotes_RecordNothing(t *testing.T) {
 	}
 	if !notes.OmittedEntry("aider", spec.KindAgent, "a") {
 		t.Error("recorded notes must keep the omitted entry")
+	}
+}
+
+func TestNotes_NilDiscardsDiagnostics(t *testing.T) {
+	var notes *Notes
+	if notes.Records() {
+		t.Fatal("a nil collector must discard diagnostics")
+	}
+
+	caps := Capabilities{Target: "zed", Supports: []spec.Kind{spec.KindRule}}
+	bundle := spec.Bundle{Hooks: []spec.Entry{{Kind: spec.KindHook, Name: "guard"}}}
+	sess := NewSession(notes)
+	if err := ReportUnsupported(caps, bundle, OnUnsupportedWarn, sess); err != nil {
+		t.Error(err)
+	}
+	if err := ReportUnsupported(caps, bundle, OnUnsupportedError, sess); errs.CodeOf(err) != errs.CodeUnsupportedKind {
+		t.Errorf("unsupported hook error = %v, want %s", err, errs.CodeUnsupportedKind)
+	}
+
+	notes.CoverageGap("zed", spec.KindRule, 1, "project rules")
+	notes.EntryOmitted("zed", spec.KindHook, "guard")
+	meta := map[string]any{"model": "sol"}
+	resolveModelAlias(meta, "codex", notes)
+	if model, ok := ModelAlias("codex", "sol"); !ok || meta["model"] != model {
+		t.Errorf("resolved model = %v, want Codex's sol alias to resolve to %q", meta["model"], model)
+	}
+	if got := notes.DrainNotes(); len(got) > 0 {
+		t.Errorf("a nil collector buffered notes: %v", got)
+	}
+	if notes.OmittedEntry("zed", spec.KindHook, "guard") {
+		t.Error("a nil collector recorded an omitted entry")
+	}
+	if got := notes.TakeResolvedAliases(); len(got) > 0 {
+		t.Errorf("a nil collector recorded aliases: %v", got)
 	}
 }

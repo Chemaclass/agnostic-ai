@@ -15,7 +15,10 @@ func DropRecordFingerprint(record DropRecord) string {
 
 // SuppressKnownCapabilityWarnings removes known warnings and returns their distinct count.
 func (collector *Notes) SuppressKnownCapabilityWarnings(known map[string]bool) int {
-	warnings := &collector.buffer().warnings
+	if !collector.Records() {
+		return 0
+	}
+	warnings := &collector.warnings
 	warnings.mu.Lock()
 	defer warnings.mu.Unlock()
 	removed := map[string]bool{}
@@ -41,7 +44,10 @@ func (collector *Notes) SuppressKnownCapabilityWarnings(known map[string]bool) i
 
 // SuppressKnownCoverageNotes removes known notes while retaining omitted-entry tracking.
 func (collector *Notes) SuppressKnownCoverageNotes(known map[string]bool) int {
-	coverage := &collector.buffer().coverage
+	if !collector.Records() {
+		return 0
+	}
+	coverage := &collector.coverage
 	coverage.mu.Lock()
 	defer coverage.mu.Unlock()
 	coverage.pruneFieldNotesLocked()

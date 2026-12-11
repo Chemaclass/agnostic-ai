@@ -88,8 +88,6 @@ var DiscardNotes = emit.DiscardNotes
 
 func NewNotes(w io.Writer) *Notes { return emit.NewNotes(w) }
 
-func DefaultNotes() *Notes { return emit.DefaultNotes() }
-
 // SideWrites mirrors emit.SideWrites: the writes a real sync makes that
 // capture skips, such as a legacy file moved to a backup.
 type SideWrites = emit.SideWrites
@@ -105,14 +103,6 @@ func ContentSum(content string) string { return emit.ContentSum(content) }
 // MatchesSum mirrors emit.MatchesSum: data holds the content of sum, with
 // LF or CRLF line endings.
 func MatchesSum(data []byte, sum string) bool { return emit.MatchesSum(data, sum) }
-
-// SetWarner redirects capability warnings emitted by adapters. The CLI uses
-// this to suppress warnings under --quiet.
-func SetWarner(w io.Writer) { emit.SetWarner(w) }
-
-// Warner returns the writer capability warnings go to, so a caller that
-// silences them can put it back.
-func Warner() io.Writer { return emit.Warner() }
 
 // ResolveMeta returns a spec's meta as target sees it, with its
 // x-<target> keys flattened on top.
@@ -222,10 +212,6 @@ const (
 	NoteField           = emit.NoteField
 	NoteSurface         = emit.NoteSurface
 )
-
-// SetAsideNotes silences capability warnings and stashes the buffered
-// ones until the returned func runs (re-exported from the emit layer).
-func SetAsideNotes() (restore func()) { return emit.SetAsideNotes() }
 
 // AcceptedNote is a coverage note a coverage.accept entry matched
 // (re-exported from the emit layer).

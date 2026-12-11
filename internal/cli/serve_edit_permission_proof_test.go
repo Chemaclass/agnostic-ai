@@ -8,8 +8,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/chemaclass/agnostic-ai/internal/adapters"
 )
 
 func proveAllEdits(h *editHandler) { h.proven = func(*http.Request) bool { return true } }
@@ -171,8 +169,6 @@ func TestPermissionProof_UserPersonalListComparesWithTheSharedList(t *testing.T)
 
 func TestPermissionProof_SyncPlanNamesTheModeAndRules(t *testing.T) {
 	silence(t)
-	legacy := adapters.DefaultNotes()
-	before := legacy.PendingCoverageNotesCount()
 	h, source := settingsFixture(t, "version: 1\ntargets: [claude]\n")
 	writeFile(t, filepath.Join(source, "settings", "permissions.yaml"), "name: permissions\npermissions:\n  default-mode: bypassPermissions\n  allow: [Bash(*)]\n  additionalDirectories: [docs]\n")
 	plan := func() (string, []string) {
@@ -190,9 +186,6 @@ func TestPermissionProof_SyncPlanNamesTheModeAndRules(t *testing.T) {
 		return got.ID, got.Permissions
 	}
 	id, permissions := plan()
-	if got := legacy.PendingCoverageNotesCount(); got != before {
-		t.Errorf("the plan display queued notes in the shared collector: %+v", got)
-	}
 	for _, want := range []string{"permissions.default-mode: bypassPermissions", "permissions.allow: Bash(*)"} {
 		if !slices.Contains(permissions, want) {
 			t.Errorf("plan permissions = %q; want %q", permissions, want)

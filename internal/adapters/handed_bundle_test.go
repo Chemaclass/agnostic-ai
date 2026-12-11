@@ -32,36 +32,24 @@ func noisyBundle() spec.Bundle {
 
 // noteBuffersEmpty fails the test when any buffer a sync flushes holds
 // something. It takes the resolved aliases, which empties that one.
-func noteBuffersEmpty(t *testing.T) {
+func noteBuffersEmpty(t *testing.T, notes *Notes) {
 	t.Helper()
-	if d := DefaultNotes().CoverageNotesDigest(); d != "" {
+	if d := notes.CoverageNotesDigest(); d != "" {
 		t.Errorf("coverage notes recorded: %s", d)
 	}
-	if d := DefaultNotes().CapabilityWarningsDigest(); d != "" {
+	if d := notes.CapabilityWarningsDigest(); d != "" {
 		t.Errorf("capability warnings recorded: %s", d)
 	}
 	for _, name := range []string{"solo", "unused", "empty"} {
 		for _, target := range Names() {
-			if DefaultNotes().OmittedEntry(target, spec.KindMCP, name) {
+			if notes.OmittedEntry(target, spec.KindMCP, name) {
 				t.Errorf("omitted entry recorded for %s on %s", name, target)
 			}
 		}
 	}
-	if aliases := DefaultNotes().TakeResolvedAliases(); len(aliases) > 0 {
+	if aliases := notes.TakeResolvedAliases(); len(aliases) > 0 {
 		t.Errorf("resolved aliases recorded: %v", aliases)
 	}
-}
-
-func resetNoteBuffers(t *testing.T) {
-	t.Helper()
-	DefaultNotes().ResetCoverageNotes()
-	DefaultNotes().ResetCapabilityWarnings()
-	DefaultNotes().TakeResolvedAliases()
-	t.Cleanup(func() {
-		DefaultNotes().ResetCoverageNotes()
-		DefaultNotes().ResetCapabilityWarnings()
-		DefaultNotes().TakeResolvedAliases()
-	})
 }
 
 // HandedBundle is a read-only prediction: validate asks it while a sync
@@ -69,32 +57,31 @@ func resetNoteBuffers(t *testing.T) {
 // flushes untouched.
 func TestHandedBundle_LeavesTheNoteBuffersUntouched(t *testing.T) {
 	cfg := &config.Config{Targets: Names(), OnUnsupported: "warn"}
-	resetNoteBuffers(t)
 	for _, target := range Names() {
 		a, _ := Get(target)
 		if _, err := HandedBundle(a, noisyBundle(), cfg, nil); err != nil {
 			t.Logf("%s: %v", target, err)
 		}
 	}
-	noteBuffersEmpty(t)
+	noteBuffersEmpty(t, DiscardNotes)
 
 	// The same steps on a sync's session do record, so the bundle above
 	// reaches the steps that note.
+	notes := NewNotes(io.Discard)
 	for _, target := range Names() {
 		a, _ := Get(target)
-		_, _, _ = prepareEmit(NewSession(DefaultNotes()), a, noisyBundle(), cfg)
+		_, _, _ = prepareEmit(NewSession(notes), a, noisyBundle(), cfg)
 	}
-	if model, _ := ModelAlias("codex", "sol"); DefaultNotes().TakeResolvedAliases()["codex"]["sol"] != model {
+	if model, _ := ModelAlias("codex", "sol"); notes.TakeResolvedAliases()["codex"]["sol"] != model {
 		t.Error("the sync session did not record the resolved Codex model alias")
 	}
-	if DefaultNotes().CoverageNotesDigest() == "" {
+	if notes.CoverageNotesDigest() == "" {
 		t.Error("the noisy bundle recorded no note on a sync session")
 	}
 }
 
 func TestEmitWithProvenance_RecordsEnvironmentAliasesOnRender(t *testing.T) {
 	testutil.TempCwd(t)
-	resetNoteBuffers(t)
 	a, _ := Get("codex")
 	notes := NewNotes(io.Discard)
 	entry := spec.Entry{
@@ -108,13 +95,9 @@ func TestEmitWithProvenance_RecordsEnvironmentAliasesOnRender(t *testing.T) {
 	if model, _ := ModelAlias("codex", "luna"); notes.TakeResolvedAliases()["codex"]["luna"] != model {
 		t.Error("environment alias was not recorded on the render")
 	}
-	if got := DefaultNotes().TakeResolvedAliases(); len(got) != 0 {
-		t.Errorf("environment alias reached shared notes: %v", got)
-	}
 }
 
 func TestNoteDroppedSkillFields_RecordsAliasesOnTheGivenNotes(t *testing.T) {
-	resetNoteBuffers(t)
 	notes := NewNotes(io.Discard)
 	skill := spec.Entry{
 		Kind: spec.KindSkill,
@@ -126,13 +109,9 @@ func TestNoteDroppedSkillFields_RecordsAliasesOnTheGivenNotes(t *testing.T) {
 	if model, _ := ModelAlias("codex", "luna"); notes.TakeResolvedAliases()["codex"]["luna"] != model {
 		t.Error("skill alias was not recorded on the supplied collector")
 	}
-	if got := DefaultNotes().TakeResolvedAliases(); len(got) != 0 {
-		t.Errorf("skill alias reached shared notes: %v", got)
-	}
 }
 
 func TestNoteManualOnlySkillDrops_RecordsAliasesOnTheGivenNotes(t *testing.T) {
-	resetNoteBuffers(t)
 	notes := NewNotes(io.Discard)
 	skill := spec.Entry{Kind: spec.KindSkill, Name: "sample", Meta: map[string]any{"model": "luna"}}
 	if err := NoteManualOnlySkillDrops("codex", []spec.Entry{skill}, false, notes); err != nil {
@@ -141,36 +120,32 @@ func TestNoteManualOnlySkillDrops_RecordsAliasesOnTheGivenNotes(t *testing.T) {
 	if model, _ := ModelAlias("codex", "luna"); notes.TakeResolvedAliases()["codex"]["luna"] != model {
 		t.Error("skill alias was not recorded on the supplied collector")
 	}
-	if got := DefaultNotes().TakeResolvedAliases(); len(got) != 0 {
-		t.Errorf("manual-only check recorded aliases in shared notes: %v", got)
-	}
 }
 
 func TestPredictingSkillSidecar_LeavesAliasesOutOfSharedNotes(t *testing.T) {
-	resetNoteBuffers(t)
 	skill := spec.Entry{Kind: spec.KindSkill, Name: "sample", Meta: map[string]any{
 		"model": "luna", "disable-model-invocation": true,
 	}}
-	body, err := NewPredictingSession().OpenAIYAML(skill)
+	prediction := NewPredictingSession()
+	body, err := prediction.OpenAIYAML(skill)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(body, "allow_implicit_invocation: false") {
 		t.Errorf("predicted sidecar lost the manual-only policy: %q", body)
 	}
-	if got := DefaultNotes().TakeResolvedAliases(); len(got) != 0 {
-		t.Errorf("sidecar prediction recorded aliases in shared notes: %v", got)
+	if got := prediction.Notes().TakeResolvedAliases(); len(got) != 0 {
+		t.Errorf("sidecar prediction recorded aliases in the discard collector: %v", got)
 	}
 }
 
 func TestEntryPointRules_LeavesAliasesOutOfSharedNotes(t *testing.T) {
-	resetNoteBuffers(t)
 	rule := spec.Entry{Kind: spec.KindRule, Name: "guide", Body: "Read the project notes.", Meta: map[string]any{"model": "luna"}}
 	got := EntryPointRules(spec.NewBundle([]spec.Entry{rule}), "codex")
 	if len(got.Rules) != 1 || got.Rules[0].Name != rule.Name {
 		t.Errorf("entry point rules = %v, want %s", got.Rules, rule.Name)
 	}
-	if aliases := DefaultNotes().TakeResolvedAliases(); len(aliases) != 0 {
-		t.Errorf("entry point selection recorded aliases in shared notes: %v", aliases)
+	if aliases := DiscardNotes.TakeResolvedAliases(); len(aliases) != 0 {
+		t.Errorf("entry point selection recorded aliases in the discard collector: %v", aliases)
 	}
 }

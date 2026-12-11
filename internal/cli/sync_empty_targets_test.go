@@ -386,12 +386,18 @@ func TestSync_EmptyTargetPreviewPreservesOtherRunsNotes(t *testing.T) {
 	testutil.TempCwd(t)
 	t.Setenv(envUserRoot, t.TempDir())
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: []\nsync: {shared-skills: true}\n")
-	notes := adapters.DefaultNotes()
+	var warnings bytes.Buffer
+	notes := adapters.NewNotes(&warnings)
 	notes.Project(note)
-	if _, _, err := runSplit(t, "sync", "--dry-run", "--allow-empty-targets"); err != nil {
+	_, stderr, err := runSplit(t, "sync", "--dry-run", "--allow-empty-targets")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if notes.PendingCoverageNotesCount() == 0 {
-		t.Error("preview cleared another run's note")
+	if strings.Contains(stderr, note) {
+		t.Errorf("preview printed another run's note: %q", stderr)
+	}
+	notes.FlushCoverageNotes()
+	if got := warnings.String(); !strings.Contains(got, note) {
+		t.Errorf("another run lost its note: %q", got)
 	}
 }

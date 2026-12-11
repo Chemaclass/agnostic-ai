@@ -300,15 +300,13 @@ Deploy.
 `)
 	testutil.Chdir(t, dir)
 	silence(t)
-	adapters.DefaultNotes().DrainNotes()
-
 	root := NewRootCmd("test")
 	root.SetOut(&bytes.Buffer{})
-	root.SetArgs([]string{"explain", "skills/deploy/SKILL.md"})
-	if err := root.Execute(); err != nil {
+	cmd, err := Execute(t.Context(), root, []string{"explain", "skills/deploy/SKILL.md"})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if notes := adapters.DefaultNotes().DrainNotes(); notes != nil {
+	if notes := outputFor(cmd).Notes.DrainNotes(); notes != nil {
 		t.Errorf("explain buffered %d notes it never reports: %+v", len(notes), notes)
 	}
 }

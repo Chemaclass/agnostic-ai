@@ -16,8 +16,6 @@ import (
 
 func TestRenderProjections_KeepOutputAndOwnTheirNotes(t *testing.T) {
 	testutil.TempCwd(t)
-	legacy := adapters.DefaultNotes()
-	before := legacy.PendingCoverageNotesCount() + legacy.PendingCapabilityWarningsCount()
 	var warnings bytes.Buffer
 	notes := adapters.NewNotes(&warnings)
 	copilot, err := adapters.Resolve("copilot")
@@ -65,8 +63,8 @@ func TestRenderProjections_KeepOutputAndOwnTheirNotes(t *testing.T) {
 			t.Errorf("control render omitted %q: %s", want, &warnings)
 		}
 	}
-	if after := legacy.PendingCoverageNotesCount() + legacy.PendingCapabilityWarningsCount(); after != before {
-		t.Errorf("render projections moved shared warnings from %d to %d", before, after)
+	if notes := adapters.DiscardNotes.PendingCoverageNotesCount() + adapters.DiscardNotes.PendingCapabilityWarningsCount(); notes != 0 {
+		t.Errorf("discarded projections recorded %d diagnostics", notes)
 	}
 	for _, path := range []string{".github/hooks/agnostic-ai.json", "AGENTS.md"} {
 		if _, err := os.Stat(path); !os.IsNotExist(err) {

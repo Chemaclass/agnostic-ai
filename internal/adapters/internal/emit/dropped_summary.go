@@ -35,8 +35,11 @@ type TargetDrop struct {
 // existing kind-grouped flushes still render afterward. Returns nil when
 // nothing is buffered.
 func (collector *Notes) DroppedByTarget() []TargetDrop {
-	coverage := &collector.buffer().coverage
-	warnings := &collector.buffer().warnings
+	if !collector.Records() {
+		return nil
+	}
+	coverage := &collector.coverage
+	warnings := &collector.warnings
 	warnings.mu.Lock()
 	warns := append([]pendingWarn(nil), warnings.pending...)
 	warnings.mu.Unlock()

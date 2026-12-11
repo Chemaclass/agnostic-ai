@@ -44,7 +44,10 @@ func surfaceDropRecord(p pendingSurfaceNote) DropRecord {
 // PendingCapabilityWarnings returns one record per buffered (target,
 // kind) warning, in buffer order, without clearing the buffer.
 func (collector *Notes) PendingCapabilityWarnings() []DropRecord {
-	warnings := &collector.buffer().warnings
+	if !collector.Records() {
+		return nil
+	}
+	warnings := &collector.warnings
 	warnings.mu.Lock()
 	defer warnings.mu.Unlock()
 	var out []DropRecord
@@ -64,7 +67,10 @@ func (collector *Notes) PendingCapabilityWarnings() []DropRecord {
 // deduplicated as the flush does, without clearing the buffers. A
 // project-wide note carries no kind or count.
 func (collector *Notes) PendingCoverageNotes() []DropRecord {
-	coverage := &collector.buffer().coverage
+	if !collector.Records() {
+		return nil
+	}
+	coverage := &collector.coverage
 	coverage.mu.Lock()
 	defer coverage.mu.Unlock()
 	coverage.pruneFieldNotesLocked()

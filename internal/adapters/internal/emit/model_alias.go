@@ -51,15 +51,16 @@ func resolveModelAlias(out map[string]any, target string, n *Notes) {
 	if alias, ok := out["model"].(string); ok {
 		if model, ok := ModelAlias(target, alias); ok {
 			out["model"] = model
-			if n.Records() {
-				n.recordResolvedAlias(target, alias, model)
-			}
+			n.recordResolvedAlias(target, alias, model)
 		}
 	}
 }
 
 func (collector *Notes) recordResolvedAlias(target, alias, model string) {
-	aliases := &collector.buffer().aliases
+	if !collector.Records() {
+		return
+	}
+	aliases := &collector.aliases
 	aliases.mu.Lock()
 	defer aliases.mu.Unlock()
 	if aliases.byTarget == nil {
@@ -74,7 +75,10 @@ func (collector *Notes) recordResolvedAlias(target, alias, model string) {
 // TakeResolvedAliases returns the aliases resolved since the last call,
 // by target, and clears the record.
 func (collector *Notes) TakeResolvedAliases() map[string]map[string]string {
-	aliases := &collector.buffer().aliases
+	if !collector.Records() {
+		return nil
+	}
+	aliases := &collector.aliases
 	aliases.mu.Lock()
 	defer aliases.mu.Unlock()
 	taken := aliases.byTarget

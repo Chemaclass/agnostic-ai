@@ -17,24 +17,8 @@ type Notes struct {
 	discard  bool
 }
 
-var legacyNotes Notes
-
-func DefaultNotes() *Notes { return &legacyNotes }
-
-var (
-	capabilityWarnState = &legacyNotes.warnings
-	coverageNoteState   = &legacyNotes.coverage
-)
-
 // DiscardNotes is used by predictions whose diagnostics are unneeded.
 var DiscardNotes = &Notes{discard: true}
-
-func FirstNotes(collectors []*Notes) *Notes {
-	if len(collectors) > 0 {
-		return collectors[0]
-	}
-	return nil
-}
 
 func NewNotes(w io.Writer) *Notes {
 	if w == nil {
@@ -43,18 +27,8 @@ func NewNotes(w io.Writer) *Notes {
 	return &Notes{writer: w}
 }
 
-func (n *Notes) buffer() *Notes {
-	if n == nil {
-		return &legacyNotes
-	}
-	return n
-}
-
 func (n *Notes) warner() io.Writer {
-	if n == nil || n == &legacyNotes {
-		return Warner()
-	}
-	if n.discard {
+	if !n.Records() {
 		return io.Discard
 	}
 	if n.writer == nil {
@@ -64,16 +38,18 @@ func (n *Notes) warner() io.Writer {
 }
 
 func (n *Notes) Warnf(format string, args ...any) {
-	buffer := n.buffer()
-	buffer.writeMu.Lock()
-	defer buffer.writeMu.Unlock()
+	if !n.Records() {
+		return
+	}
+	n.writeMu.Lock()
+	defer n.writeMu.Unlock()
 	_, _ = fmt.Fprintf(n.warner(), format, args...)
 }
 
-func (n *Notes) skipsCoverage() bool { return n != nil && n.discard }
+func (n *Notes) skipsCoverage() bool { return !n.Records() }
 
 // Records reports whether n keeps what it is handed.
-func (n *Notes) Records() bool { return n == nil || !n.discard }
+func (n *Notes) Records() bool { return n != nil && !n.discard }
 
 func (s *Session) NotesForPath(path string) *Notes {
 	if s.IsUnmanaged(path) {

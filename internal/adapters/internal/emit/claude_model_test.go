@@ -107,7 +107,6 @@ func TestReportUnsupported_NotesSharedClaudeSettingsModel(t *testing.T) {
 }
 
 func TestReportUnsupported_ProbesTheSettingsModelWithoutRecordingAnAlias(t *testing.T) {
-	DefaultNotes().TakeResolvedAliases()
 	notes, _ := newTestNotes()
 	b := spec.Bundle{Settings: []spec.Entry{
 		{Name: "base", Path: "settings/base.yaml", Meta: map[string]any{"model": "sol"}},
@@ -115,8 +114,8 @@ func TestReportUnsupported_ProbesTheSettingsModelWithoutRecordingAnAlias(t *test
 	if err := ReportUnsupported(foreignModelCaps(), b, OnUnsupportedWarn, NewSession(notes)); err != nil {
 		t.Fatal(err)
 	}
-	if got := DefaultNotes().TakeResolvedAliases(); len(got) != 0 {
-		t.Errorf("the settings model probe recorded aliases on the shared collector: %v", got)
+	if got := DiscardNotes.TakeResolvedAliases(); len(got) != 0 {
+		t.Errorf("the settings model probe recorded aliases in the discard collector: %v", got)
 	}
 	if got := notes.TakeResolvedAliases(); len(got) != 0 {
 		t.Errorf("the settings model probe recorded aliases on the run's notes: %v", got)
