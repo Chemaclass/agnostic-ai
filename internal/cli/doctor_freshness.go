@@ -33,7 +33,6 @@ var cloudInstructionAgents = map[string]string{
 	"codex":     "Codex Cloud",
 	"cursor":    "Cursor cloud agents",
 	"copilot":   "Copilot cloud agent",
-	"jules":     "Jules",
 	"amp":       "Amp",
 	"openhands": "OpenHands Cloud",
 }

@@ -106,7 +106,7 @@ Clones and cloud agents:
 ```
 
 - The first line goes away once something runs `sync` or `project` after checkout or pull, or at session start: the [`install-hook --post-checkout`](@/docs/git-hooks.md#regenerate-on-checkout) hooks, a hand-written `post-checkout` or `post-merge` hook, a lefthook, husky, or pre-commit `post-checkout` or `post-merge` command, a session-start [hook spec](@/docs/spec-format/hooks.md), or an [environment](@/docs/spec-format/environments.md) `install`. A command that calls a project script counts when the script runs sync.
-- The cloud lines cover Claude Code, Codex, Cursor, Copilot, Jules, Amp, and OpenHands. Each names the root instruction file the agent reads and Git ignores. A target whose environment `install` runs sync is left out, since its cloud session generates the file.
+- The cloud lines cover Claude Code, Codex, Cursor, Copilot, Amp, and OpenHands. Each names the root instruction file the agent reads and Git ignores. A target whose environment `install` runs sync is left out, since its cloud session generates the file.
 - `--checks project` skips the first line, since Git hooks are local to a checkout.
 - Neither fails doctor. Outside Git, doctor skips the block.
 

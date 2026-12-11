@@ -180,8 +180,8 @@ func TestCollectCloneSetup_GroupsAgentsSharingAFile(t *testing.T) {
 
 	r := collectCloneSetup(dir, cfg, spec.Bundle{}, generated, true)
 
-	if len(r.Cloud) != 1 || r.Cloud[0].Path != "AGENTS.md" || !slices.Equal(r.Cloud[0].Agents, []string{"Codex Cloud", "Jules", "Cursor cloud agents"}) {
-		t.Errorf("gaps = %+v, want AGENTS.md read by Codex Cloud, Jules and Cursor cloud agents", r.Cloud)
+	if len(r.Cloud) != 1 || r.Cloud[0].Path != "AGENTS.md" || !slices.Equal(r.Cloud[0].Agents, []string{"Codex Cloud", "Cursor cloud agents"}) {
+		t.Errorf("gaps = %+v, want AGENTS.md read by Codex Cloud and Cursor cloud agents", r.Cloud)
 	}
 }
 
@@ -215,12 +215,12 @@ func TestReportCloneSetup_PrintsNextStepsAndStaysQuietWhenFine(t *testing.T) {
 		t.Errorf("a fine setup prints nothing:\n%s", out.String())
 	}
 
-	reportCloneSetup(cmd, cloneSetupReport{Ignored: 2, Stale: true, Cloud: []cloudInstructionGap{{Path: "AGENTS.md", Agents: []string{"Codex Cloud", "Jules"}}}})
+	reportCloneSetup(cmd, cloneSetupReport{Ignored: 2, Stale: true, Cloud: []cloudInstructionGap{{Path: "AGENTS.md", Agents: []string{"Codex Cloud", "Cursor cloud agents"}}}})
 	for _, want := range []string{
 		"Clones and cloud agents:",
 		"2 generated files are ignored by Git",
 		"→ agnostic-ai install-hook --post-checkout",
-		"AGENTS.md is ignored, so Codex Cloud and Jules start without project instructions",
+		"AGENTS.md is ignored, so Codex Cloud and Cursor cloud agents start without project instructions",
 		"gitignore.commit: [instructions]",
 	} {
 		if !strings.Contains(out.String(), want) {

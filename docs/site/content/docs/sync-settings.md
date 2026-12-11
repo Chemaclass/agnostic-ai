@@ -245,7 +245,7 @@ Earlier versions read `sync.allow-outside-folders` from the project's untracked 
 
 `sync --gitignore` and `init --gitignore` override it per run ([CLI reference](@/docs/cli-reference/start.md#init)).
 
-Use `commit` for files that review bots, cloud agents, and fresh worktrees read before any sync. Cloud agents such as Codex Cloud, Jules, and Claude Code on the web start from a clone, so without `instructions` they start with no project instructions; [`doctor`](@/docs/cli-reference/doctor.md#clones-and-cloud-agents) names them:
+Use `commit` for files that review bots, cloud agents, and fresh worktrees read before any sync. Cloud agents such as Codex Cloud and Claude Code on the web start from a clone, so without `instructions` they start with no project instructions; [`doctor`](@/docs/cli-reference/doctor.md#clones-and-cloud-agents) names them:
 
 ```yaml
 gitignore:
@@ -297,7 +297,7 @@ It expands to these kinds for each configured target. Targets missing here get n
 | `jules` | Jules | `jules:instructions` |
 | `ellipsis` | Ellipsis | `ellipsis:environments` |
 
-`instructions` covers the root entry file (`AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`) and the rule outputs each tool loads. `environments` and `hooks` cover the setup files that [`doctor environment`](@/docs/cli-reference/doctor.md#doctor-environment) lists. Codex Cloud and Jules take their setup from the web UI, so they get instructions only. Review files stay ignored; add `ellipsis:reviews` or `cursor:reviews` to commit them.
+`instructions` covers the root entry file (`AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`) and the rule outputs each tool loads. `environments` and `hooks` cover the setup files that [`doctor environment`](@/docs/cli-reference/doctor.md#doctor-environment) lists. Codex Cloud takes setup from its web UI and gets instructions only. The Jules selector covers its root instruction file. Review files stay ignored; add `ellipsis:reviews` or `cursor:reviews` to commit them.
 
 `cloud` takes no target prefix. Without managed ignores, `doctor environment` prints the `.gitignore` lines that make the setup files trackable.
 
