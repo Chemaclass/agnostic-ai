@@ -196,6 +196,13 @@ type appCommands struct {
 	olderCLI *olderCLI
 }
 
+func (c *appCommands) panelPage() string {
+	if c != nil && c.app != "" {
+		return "/panel.html?packaged"
+	}
+	return "/panel.html"
+}
+
 func (s *shell) ownAppCommands() *appCommands {
 	controls := &appCommands{shell: s, current: updateStatus{State: updateIdle}}
 	if app, command, ok := ownBundledCommand(); ok {
