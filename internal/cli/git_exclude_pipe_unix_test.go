@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
@@ -20,7 +21,7 @@ func TestRunGitWithin_DoesNotStartGitOnAPipeAtGitignore(t *testing.T) {
 	}
 	pipeAt(t, ".gitignore")
 	returnsWithin(t, "runGitWithin", func() {
-		if _, ok := runGitWithin(dir, importTreeGitTimeout, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"); ok {
+		if _, ok := runGitWithin(dir, 30*time.Second, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"); ok {
 			t.Error("Git must not run")
 		}
 	})

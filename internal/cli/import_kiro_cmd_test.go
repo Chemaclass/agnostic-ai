@@ -285,7 +285,7 @@ func TestImportKiro_PreservesNativeAgentFieldsAndDropsDeletedOnes(t *testing.T) 
 	testutil.Chdir(t, dir)
 	silence(t)
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [kiro]\n")
-	path := filepath.Join(dir, kiroAgentsDir, "backend-dev.md")
+	path := filepath.Join(dir, ".kiro/agents", "backend-dev.md")
 	resync := func(native string) string {
 		writeFile(t, path, native)
 		execCLI(t, "import", "kiro")
@@ -320,7 +320,7 @@ func TestImportKiro_KeepsPortableHooksOnExistingSpec(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [kiro]\n")
 	specPath := filepath.Join(dir, ".agnostic-ai/agents/backend-dev.md")
 	writeFile(t, specPath, "---\nname: backend-dev\ndescription: Backend agent\nhooks:\n  - name: portable-hook\n---\n\nBuild the backend.\n")
-	writeFile(t, filepath.Join(dir, kiroAgentsDir, "backend-dev.md"), "---\nname: backend-dev\ndescription: Backend agent\n---\n\nBuild the backend.\n")
+	writeFile(t, filepath.Join(dir, ".kiro/agents", "backend-dev.md"), "---\nname: backend-dev\ndescription: Backend agent\n---\n\nBuild the backend.\n")
 	execCLI(t, "import", "kiro", "--overwrite")
 	if got := readFile(t, specPath); !strings.Contains(got, "portable-hook") {
 		t.Errorf("portable top-level hooks lost:\n%s", got)
@@ -332,8 +332,8 @@ func TestImportKiro_NestedAndJSONAgentsRoundTrip(t *testing.T) {
 	testutil.Chdir(t, dir)
 	silence(t)
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [kiro]\n")
-	writeFile(t, filepath.Join(dir, kiroAgentsDir, "team", "planner.md"), "---\ndescription: Plans.\n---\n\nPlan.\n")
-	writeFile(t, filepath.Join(dir, kiroAgentsDir, "reviewer.json"), `{"description":"Reviews.","prompt":"Review."}`)
+	writeFile(t, filepath.Join(dir, ".kiro/agents", "team", "planner.md"), "---\ndescription: Plans.\n---\n\nPlan.\n")
+	writeFile(t, filepath.Join(dir, ".kiro/agents", "reviewer.json"), `{"description":"Reviews.","prompt":"Review."}`)
 
 	execCLI(t, "import", "kiro")
 	planner := filepath.Join(dir, ".agnostic-ai", "agents", "team-planner.md")
@@ -342,7 +342,7 @@ func TestImportKiro_NestedAndJSONAgentsRoundTrip(t *testing.T) {
 
 	execCLI(t, "sync", "-t", "kiro")
 	for _, name := range []string{"team-planner.md", "reviewer.md"} {
-		if got := readFile(t, filepath.Join(dir, kiroAgentsDir, name)); !strings.Contains(got, "description:") {
+		if got := readFile(t, filepath.Join(dir, ".kiro/agents", name)); !strings.Contains(got, "description:") {
 			t.Errorf("sync wrote no %s:\n%s", name, got)
 		}
 	}
@@ -363,7 +363,7 @@ func TestImportKiro_ReimportSaysTheOriginalCanBeRemoved(t *testing.T) {
 	testutil.Chdir(t, dir)
 	silence(t)
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [kiro]\n")
-	writeFile(t, filepath.Join(dir, kiroAgentsDir, "team", "planner.md"), "---\ndescription: Plans.\n---\n\nPlan.\n")
+	writeFile(t, filepath.Join(dir, ".kiro/agents", "team", "planner.md"), "---\ndescription: Plans.\n---\n\nPlan.\n")
 	execCLI(t, "import", "kiro")
 	execCLI(t, "sync", "-t", "kiro")
 	log := captureLog(t)

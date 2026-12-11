@@ -40,7 +40,7 @@ func TestMirrorMainFile_KeepsFencedSourceForEnabledReadersOnly(t *testing.T) {
 	source := "Shared.\n\n::target amp\nAmp-only line.\n::end\n\n::target gemini\nGemini-only line.\n::end\n"
 	syncFencedProject(t, "version: 1\ntargets: [codex, gemini]\n", source)
 
-	result, err := mirrorMainFile(".", "AGENTS.md")
+	result, err := newCLIImporter(defaultOutput()).mirrorMainFile(".", "AGENTS.md")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestMirrorMainFile_KeepsFencedSourceWithEntryPointOverride(t *testing.T) {
 	source := "Shared.\n\n::target gemini\nGemini-only line.\n::end\n"
 	syncFencedProject(t, "version: 1\ntargets: [codex, gemini]\noutputs:\n  gemini:\n    file: AGENTS.md\n", source)
 
-	result, err := mirrorMainFile(".", "AGENTS.md")
+	result, err := newCLIImporter(defaultOutput()).mirrorMainFile(".", "AGENTS.md")
 	if err != nil {
 		t.Fatal(err)
 	}

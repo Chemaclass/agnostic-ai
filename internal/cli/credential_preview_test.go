@@ -95,7 +95,26 @@ func TestCredentialPreview_DiffsHideBothSidesAndKeepChangeSignal(t *testing.T) {
 		t.Error("secret-only drift lost its change signal")
 	}
 	for _, existed := range []bool{false, true} {
-		diff := importPreviewDiff(importPreviewEntry{path: "custom.txt", before: []byte(old), after: []byte(next), existed: existed})
+		testutil.TempCwd(t)
+		const path = "custom.txt"
+		if existed {
+			writeFile(t, path, old)
+		}
+		var rendered bytes.Buffer
+		_, err := runImportInCopy(&cliImportHost{}, defaultOutput(), func(access importPreviewAccess) error {
+			return access.importer().importWriteFile(path, []byte(next), 0o644)
+		}, nil, func(access importPreviewAccess, rec *importRecorder) error {
+			preview, err := buildImportPreview(access, rec)
+			if err != nil {
+				return err
+			}
+			printImportPreview(&rendered, preview)
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		diff := rendered.String()
 		if strings.Contains(diff, "PREVIEW_SECRET_2021_") {
 			t.Error("import preview leaked a credential")
 		}

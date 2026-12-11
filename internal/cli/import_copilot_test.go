@@ -20,11 +20,11 @@ func TestImportCopilotHooks_RoundTripsHandlerForms(t *testing.T) {
 {"type":"prompt","prompt":"Read project notes."},
 {"type":"http","url":"https://example.test/check","headers":{"Authorization":"Bearer $TOKEN"},"allowedEnvVars":["TOKEN"],"timeoutSec":20}
 ],"PreToolUse":[{"type":"command","matcher":"Bash","exec":"./scripts/check","args":["--strict"],"timeoutSec":10}]}}`
-	writeFile(t, filepath.Join(copilotHooksDir, "custom.json"), native)
+	writeFile(t, filepath.Join(filepath.Join(".github", "hooks"), "custom.json"), native)
 	execCLI(t, "import", "copilot")
 	execCLI(t, "sync", "-t", "copilot")
 
-	data := readFile(t, filepath.Join(copilotHooksDir, "agnostic-ai.json"))
+	data := readFile(t, filepath.Join(filepath.Join(".github", "hooks"), "agnostic-ai.json"))
 	var got struct {
 		Hooks map[string][]map[string]any `json:"hooks"`
 	}
@@ -55,9 +55,9 @@ func TestImportCopilotHooks_RoundTripsHandlerForms(t *testing.T) {
 func TestPacksApply_AdoptsCopilotCLIAndKeepsUnrelatedServer(t *testing.T) {
 	makePackApplyFixture(t, false)
 	const original = `{"mcpServers":{"other":{"command":"fixture-other","args":["show"],"tools":["lookup"],"timeout":4500}}}`
-	writeFile(t, copilotCLIMCPFile, original)
+	writeFile(t, filepath.Join(".github", "mcp.json"), original)
 	runPackApplyFixture(t, packApplyFixtureSource, "--targets", "copilot")
-	before := snapshotFiles(t, copilotCLIMCPFile, appliedPackPath(packApplyFixtureName))
+	before := snapshotFiles(t, filepath.Join(".github", "mcp.json"), appliedPackPath(packApplyFixtureName))
 
 	out, err := runCLI(t, "use", "copilot")
 	if err != nil {
@@ -71,14 +71,14 @@ func TestPacksApply_AdoptsCopilotCLIAndKeepsUnrelatedServer(t *testing.T) {
 	mustNotExist(t, filepath.Join(defaultBaseDir, "mcps", packApplyFixtureMCP+".yaml"))
 
 	runPackApplyFixture(t, packApplyFixtureName, "--remove")
-	if got := readFile(t, copilotCLIMCPFile); got != original {
+	if got := readFile(t, filepath.Join(".github", "mcp.json")); got != original {
 		t.Errorf("removing the applied pack changed the unrelated server: %s", got)
 	}
 	execCLI(t, "packs", "add", packApplyFixtureSource)
 	execCLI(t, "sync")
-	wantPackApplyLaunch(t, copilotCLIMCPFile, "mcpServers", "other", "fixture-other", "show")
-	wantPackApplyLaunch(t, copilotCLIMCPFile, "mcpServers", packApplyFixtureMCP, "fixture-program", "show")
-	value, present, err := readPackApplyMCP([]byte(readFile(t, copilotCLIMCPFile)), packApplyMCP{path: copilotCLIMCPFile, container: "mcpServers", name: "other"})
+	wantPackApplyLaunch(t, filepath.Join(".github", "mcp.json"), "mcpServers", "other", "fixture-other", "show")
+	wantPackApplyLaunch(t, filepath.Join(".github", "mcp.json"), "mcpServers", packApplyFixtureMCP, "fixture-program", "show")
+	value, present, err := readPackApplyMCP([]byte(readFile(t, filepath.Join(".github", "mcp.json"))), packApplyMCP{path: filepath.Join(".github", "mcp.json"), container: "mcpServers", name: "other"})
 	if err != nil || !present {
 		t.Fatalf("read synced Copilot CLI server: present %t, %v", present, err)
 	}
@@ -99,7 +99,7 @@ func TestImportCopilotHooks_RestoresRepositoryRelativeScriptPath(t *testing.T) {
 	testutil.Chdir(t, dir)
 	silence(t)
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [copilot]\n")
-	writeFile(t, filepath.Join(copilotHooksDir, "custom.json"), `{"version":1,"hooks":{"PreToolUse":[
+	writeFile(t, filepath.Join(filepath.Join(".github", "hooks"), "custom.json"), `{"version":1,"hooks":{"PreToolUse":[
 {"type":"command","command":"../.agnostic-ai/hooks/guard.sh","cwd":"sub"},
 {"type":"command","exec":"node","args":["../.github/hooks/scripts/guard.js","--strict"],"cwd":"sub"},
 {"type":"command","exec":"./.github/hooks/scripts/guard","cwd":"sub"},
@@ -109,7 +109,7 @@ func TestImportCopilotHooks_RestoresRepositoryRelativeScriptPath(t *testing.T) {
 ]}}`)
 	execCLI(t, "import", "copilot")
 	execCLI(t, "sync", "-t", "copilot")
-	data := readFile(t, filepath.Join(copilotHooksDir, "agnostic-ai.json"))
+	data := readFile(t, filepath.Join(filepath.Join(".github", "hooks"), "agnostic-ai.json"))
 	for _, want := range []string{`"command": "../.agnostic-ai/hooks/guard.sh"`, `"../.github/hooks/scripts/guard.js"`, `"command": "./scripts/user"`, `"command": "C:/Tools/guard.exe"`, `"command": "C:/Tools/other.exe"`, `"command": "../.github/hooks/scripts/guard"`} {
 		if !strings.Contains(data, want) {
 			t.Errorf("missing %s in:\n%s", want, data)
@@ -131,14 +131,14 @@ func TestImportCopilotHooks_RoundTripsBashAndPowershell(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
 	silence(t)
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [copilot]\n")
-	writeFile(t, filepath.Join(copilotHooksDir, "custom.json"), `{"version":1,"hooks":{"sessionStart":[{"type":"command","bash":"./start.sh","powershell":"./start.ps1"}]}}`)
+	writeFile(t, filepath.Join(filepath.Join(".github", "hooks"), "custom.json"), `{"version":1,"hooks":{"sessionStart":[{"type":"command","bash":"./start.sh","powershell":"./start.ps1"}]}}`)
 	execCLI(t, "import", "copilot")
 	execCLI(t, "sync", "-t", "copilot")
 
 	var got struct {
 		Hooks map[string][]map[string]any `json:"hooks"`
 	}
-	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(copilotHooksDir, "agnostic-ai.json"))), &got); err != nil {
+	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(filepath.Join(".github", "hooks"), "agnostic-ai.json"))), &got); err != nil {
 		t.Fatal(err)
 	}
 	if len(got.Hooks["sessionStart"]) != 1 {
@@ -313,11 +313,11 @@ func TestImportCopilot_AgentKeepsToolsInvocationFlagsAndHooks(t *testing.T) {
 	silence(t)
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [copilot]\n")
 	const native = "---\nname: quiet\ndescription: No tools\ntools: []\nuser-invocable: false\ndisable-model-invocation: true\nhooks:\n  preToolUse:\n    - type: command\n      bash: echo hi\n---\nBody\n"
-	writeFile(t, filepath.Join(copilotAgentsDir, "quiet.agent.md"), native)
+	writeFile(t, filepath.Join(filepath.Join(".github", "agents"), "quiet.agent.md"), native)
 	execCLI(t, "import", "copilot")
 	execCLI(t, "sync", "-t", "copilot")
 
-	got := readFile(t, filepath.Join(copilotAgentsDir, "quiet.agent.md"))
+	got := readFile(t, filepath.Join(filepath.Join(".github", "agents"), "quiet.agent.md"))
 	for _, want := range []string{"tools: []", "user-invocable: false", "disable-model-invocation: true", "hooks:", "bash: echo hi"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("agent lost %q:\n%s", want, got)

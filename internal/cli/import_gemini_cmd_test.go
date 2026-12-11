@@ -41,8 +41,8 @@ func TestImport_GeminiRootGeminiMdFeedsOnlyTheSharedInstructions(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [gemini]\n")
-	writeFile(t, filepath.Join(dir, geminiMainFile), "# Project\n\n## Style\n\nNo semicolons.\n\n## Tests\n\nRun vitest.\n")
-	writeFile(t, filepath.Join(dir, "services/api", geminiMainFile), "# API\n\nUse integer minor units.\n")
+	writeFile(t, filepath.Join(dir, "GEMINI.md"), "# Project\n\n## Style\n\nNo semicolons.\n\n## Tests\n\nRun vitest.\n")
+	writeFile(t, filepath.Join(dir, "services/api", "GEMINI.md"), "# API\n\nUse integer minor units.\n")
 
 	if _, err := runCLI(t, "import", "gemini"); err != nil {
 		t.Fatalf("import: %v", err)
@@ -51,13 +51,13 @@ func TestImport_GeminiRootGeminiMdFeedsOnlyTheSharedInstructions(t *testing.T) {
 	if len(rules) != 1 || rules[0] != "api.md" {
 		t.Errorf("rules = %v, want only the nested file's api.md", rules)
 	}
-	if err := os.Remove(filepath.Join(dir, geminiMainFile)); err != nil {
+	if err := os.Remove(filepath.Join(dir, "GEMINI.md")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := runCLI(t, "sync"); err != nil {
 		t.Fatalf("sync: %v", err)
 	}
-	data, err := os.ReadFile(filepath.Join(dir, geminiMainFile))
+	data, err := os.ReadFile(filepath.Join(dir, "GEMINI.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func TestImportFromGemini_NestedFileRoundTripsWhole(t *testing.T) {
 	captureLogOut(t)
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [gemini]\n")
 	body := "# API\n\nIntro line.\n\n## Money\n\nUse integer minor units.\n"
-	writeFile(t, filepath.Join("services", "api", geminiMainFile), body)
+	writeFile(t, filepath.Join("services", "api", "GEMINI.md"), body)
 	for _, args := range [][]string{{"import", "gemini"}, {"sync"}} {
 		root := NewRootCmd("test")
 		root.SetArgs(args)
@@ -86,7 +86,7 @@ func TestImportFromGemini_NestedFileRoundTripsWhole(t *testing.T) {
 	if got := names(mustReadDir(t, filepath.Join(".agnostic-ai", "rules"))); strings.Join(got, ",") != "api.md" {
 		t.Fatalf("rules = %v, want [api.md]", got)
 	}
-	got := readFile(t, filepath.Join("services", "api", geminiMainFile))
+	got := readFile(t, filepath.Join("services", "api", "GEMINI.md"))
 	if !strings.Contains(got, body) || strings.Contains(got, "## Rules") || strings.Contains(got, "### api") {
 		t.Errorf("services/api/GEMINI.md should come back as written:\n%s", got)
 	}
@@ -100,7 +100,7 @@ func TestImportFromGemini_AgentMcpServersRoundTrip(t *testing.T) {
 	silence(t)
 	captureLogOut(t)
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [gemini]\n")
-	writeFile(t, filepath.Join(geminiAgentsDir, "docs.md"),
+	writeFile(t, filepath.Join(".gemini/agents", "docs.md"),
 		"---\nname: docs\ndescription: Reads docs.\nmcp_servers:\n  docs:\n    command: node\n    args:\n      - server.js\n---\n\nRead the docs.\n")
 	for _, args := range [][]string{{"import", "gemini"}, {"sync"}} {
 		root := NewRootCmd("test")
@@ -109,7 +109,7 @@ func TestImportFromGemini_AgentMcpServersRoundTrip(t *testing.T) {
 			t.Fatalf("%v: %v", args, err)
 		}
 	}
-	got := readFile(t, filepath.Join(geminiAgentsDir, "docs.md"))
+	got := readFile(t, filepath.Join(".gemini/agents", "docs.md"))
 	for _, want := range []string{"mcp_servers:", "command: node", "server.js"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("expected %q after import and sync:\n%s", want, got)

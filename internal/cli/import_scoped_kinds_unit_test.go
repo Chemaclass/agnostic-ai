@@ -2,7 +2,6 @@ package cli
 
 import (
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
@@ -25,15 +24,12 @@ func TestImportScopedTargetKeys_NotesKeysTheNativeFileDoesNotCarry(t *testing.T)
 	root := testutil.TempCwd(t)
 	dst := filepath.Join(root, ".agnostic-ai", "skills", "rev", "SKILL.md")
 	writeFile(t, dst, "---\nname: rev\nx-amp:\n  metadata:\n    owner: me\n  icon: x\n---\n\nBody.\n")
-	var logged strings.Builder
-	prev := logOut
-	logOut = &logged
-	t.Cleanup(func() { logOut = prev })
-	got, err := importScopedTargetKeysKeeping([]byte("---\nname: rev\n---\n\nBody.\n"), dst, "amp", nil, importCarrying([]string{"name", "icon"}), true)
+	logged, importOut := newImportTestOutput()
+	got, err := newImporterForTest(importOut).importScopedTargetKeysKeeping([]byte("---\nname: rev\n---\n\nBody.\n"), dst, "amp", nil, importCarrying([]string{"name", "icon"}), true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	flushKeptNote(dst, got)
+	newImporterForTest(importOut).flushKeptNote(dst, got)
 	if want := "---\nname: rev\nx-amp:\n  metadata:\n    owner: me\n---\n\nBody.\n"; string(got) != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}

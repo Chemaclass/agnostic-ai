@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
-	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -96,14 +95,10 @@ func TestImport_KeepsProjectLocalInstructionsOutOfSharedSpecs(t *testing.T) {
 		writeFile(t, path, stripped)
 	}
 
-	if _, err := mirrorMainFile(".", "CLAUDE.md"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := sliceMainFileByH2(".", "GEMINI.md", filepath.Join(".agnostic-ai", "rules")); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := importCodexRules(".", filepath.Join(".agnostic-ai", "rules"), config.Sources{}, importCodexOpts{}); err != nil {
-		t.Fatal(err)
+	for _, target := range []string{"claude", "gemini", "codex"} {
+		if out, err := runCLI(t, "import", target); err != nil {
+			t.Fatalf("import %s: %v\n%s", target, err, out)
+		}
 	}
 
 	// The local layer is the source of that text; only the shared specs

@@ -70,6 +70,17 @@ func writeMinimalConfig(t *testing.T, dir, base string) {
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), cfg)
 }
 
+// importFixtureSource runs the importer dispatch with the fixture's output
+// directory. The test can inspect the bytes before view reconciliation.
+func importFixtureSource(root, target string, configureSources func(*config.Sources)) error {
+	cfg, err := config.Load(root)
+	if err != nil {
+		return err
+	}
+	configureSources(&cfg.Sources)
+	return runImportSource(newCLIImporter(defaultOutput()), root, target, cfg)
+}
+
 func TestImportFromClaude_ReadonlyAgentRoundTripKeepsOtherTargetsReadOnly(t *testing.T) {
 	dir := setupFixture(t)
 	testutil.Chdir(t, dir)
@@ -80,7 +91,7 @@ func TestImportFromClaude_ReadonlyAgentRoundTripKeepsOtherTargetsReadOnly(t *tes
 	if err := runSync(t); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := importClaudeAgents(dir, agents, defaultClaudeLayout()); err != nil {
+	if err := importFixtureSource(dir, "claude", func(sources *config.Sources) { sources.Agents = agents }); err != nil {
 		t.Fatal(err)
 	}
 	if err := runSync(t); err != nil {

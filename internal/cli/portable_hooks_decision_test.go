@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -95,7 +96,7 @@ func TestSync_PortableHookRunsOnceOnCursorBesideClaude(t *testing.T) {
 	}
 
 	imported := t.TempDir()
-	if _, err := importClaudeHooks(dir, imported); err != nil {
+	if err := importFixtureSource(dir, "claude", func(sources *config.Sources) { sources.Hooks = imported }); err != nil {
 		t.Fatal(err)
 	}
 	entries, _ := os.ReadDir(imported)

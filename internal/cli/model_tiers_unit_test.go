@@ -16,8 +16,8 @@ func TestImportFromClaude_SuggestsTiersForRepeatedModels(t *testing.T) {
 	}
 	writeFile(t, filepath.Join(dir, ".claude", "agents", "scout.md"),
 		"---\nname: scout\ndescription: d.\nmodel: haiku\n---\n\nBody.\n")
-	summary := captureSummary(t)
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	summary, importOut := newImportTestOutput()
+	if err := newImporterForTest(importOut).importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
 		t.Fatal(err)
 	}
 	got := summary.String()
@@ -35,8 +35,8 @@ func TestImportFromClaude_KeepsBracketedAliasesValidYAML(t *testing.T) {
 		writeFile(t, filepath.Join(dir, ".claude", "agents", name+".md"),
 			"---\nname: "+name+"\ndescription: d.\nmodel: opus[1m]\n---\n\nBody.\n")
 	}
-	summary := captureSummary(t)
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	summary, importOut := newImportTestOutput()
+	if err := newImporterForTest(importOut).importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
 		t.Fatal(err)
 	}
 	spec := readFile(t, filepath.Join(dir, "agents", "reviewer.md"))

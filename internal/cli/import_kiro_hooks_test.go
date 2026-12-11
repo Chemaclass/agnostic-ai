@@ -17,13 +17,13 @@ func writeKiroHookFile(t *testing.T, root, name, body string) {
 
 // importKiroHooksInto runs the hook importer against root and returns
 // the hook spec directory it wrote into.
-func importKiroHooksInto(t *testing.T, root string) (string, int) {
+func importKiroHooksInto(t *testing.T, root string, im importer) (string, int) {
 	t.Helper()
 	dst := filepath.Join(root, "hooks")
 	if err := os.MkdirAll(dst, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	n, err := importKiroHooks(root, dst)
+	n, err := im.importKiroHooks(root, dst)
 	if err != nil {
 		t.Fatalf("importKiroHooks: %v", err)
 	}
@@ -49,7 +49,7 @@ func specNames(t *testing.T, dir string) []string {
 // missing source.
 func TestImportKiroHooks_MissingDirectoryImportsNothing(t *testing.T) {
 	dir := t.TempDir()
-	_, n := importKiroHooksInto(t, dir)
+	_, n := importKiroHooksInto(t, dir, newDefaultImportTestImporter())
 	if n != 0 {
 		t.Errorf("imported %d hooks from an empty project, want 0", n)
 	}
@@ -75,7 +75,7 @@ func TestImportKiroHooks_ReadsPortableCommandHook(t *testing.T) {
   ]
 }`)
 
-	dst, n := importKiroHooksInto(t, dir)
+	dst, n := importKiroHooksInto(t, dir, newDefaultImportTestImporter())
 	if n != 1 {
 		t.Fatalf("imported %d hooks, want 1", n)
 	}
@@ -106,7 +106,7 @@ func TestImportKiroHooks_KeepsExplicitZeroTimeout(t *testing.T) {
     "action": {"type": "command", "command": "./long.sh"}, "timeout": 0}]
 }`)
 
-	dst, _ := importKiroHooksInto(t, dir)
+	dst, _ := importKiroHooksInto(t, dir, newDefaultImportTestImporter())
 	got := readFile(t, filepath.Join(dst, "slow.yaml"))
 	if !strings.Contains(got, "timeout: 0") {
 		t.Errorf("explicit zero timeout dropped:\n%s", got)
@@ -130,7 +130,7 @@ func TestImportKiroHooks_RecombinesCommandListIntoOneSpec(t *testing.T) {
   ]
 }`)
 
-	dst, n := importKiroHooksInto(t, dir)
+	dst, n := importKiroHooksInto(t, dir, newDefaultImportTestImporter())
 	if n != 1 {
 		t.Fatalf("imported %d hooks, want 1 grouped spec: %v", n, specNames(t, dst))
 	}
@@ -157,7 +157,7 @@ func TestImportKiroHooks_SplitsOneFileWithSeveralTriggers(t *testing.T) {
   ]
 }`)
 
-	dst, n := importKiroHooksInto(t, dir)
+	dst, n := importKiroHooksInto(t, dir, newDefaultImportTestImporter())
 	if n != 2 {
 		t.Fatalf("imported %d hooks, want 2: %v", n, specNames(t, dst))
 	}
@@ -181,7 +181,7 @@ func TestImportKiroHooks_SlugsFilenameAndKeepsSpacedName(t *testing.T) {
     "action": {"type": "command", "command": "npx eslint --fix"}}]
 }`)
 
-	dst, _ := importKiroHooksInto(t, dir)
+	dst, _ := importKiroHooksInto(t, dir, newDefaultImportTestImporter())
 	got := readFile(t, filepath.Join(dst, "lint-on-save.yaml"))
 	if !strings.Contains(got, "name: Lint on save") {
 		t.Errorf("spec lost the vendor's display name:\n%s", got)
@@ -193,7 +193,7 @@ func TestImportKiroHooks_SlugsFilenameAndKeepsSpacedName(t *testing.T) {
 // hookSpecName every other hook importer falls back to.
 func TestImportKiroHooks_KeepsBothHooksOnANameCollision(t *testing.T) {
 	dir := t.TempDir()
-	buf := captureSummary(t)
+	buf, importOut := newImportTestOutput()
 	writeKiroHookFile(t, dir, "a-first", `{
   "version": "v1",
   "hooks": [{"name": "lint", "trigger": "PostToolUse",
@@ -205,7 +205,7 @@ func TestImportKiroHooks_KeepsBothHooksOnANameCollision(t *testing.T) {
     "action": {"type": "command", "command": "second"}}]
 }`)
 
-	dst, n := importKiroHooksInto(t, dir)
+	dst, n := importKiroHooksInto(t, dir, newImporterForTest(importOut))
 	if n != 2 {
 		t.Fatalf("imported %d hooks, want 2: %v", n, specNames(t, dst))
 	}
@@ -228,7 +228,7 @@ func TestImportKiroHooks_KeepsBothHooksOnANameCollision(t *testing.T) {
 // written under a third name.
 func TestImportKiroHooks_SkipsAThirdCopyOfTheSameHook(t *testing.T) {
 	dir := t.TempDir()
-	buf := captureSummary(t)
+	buf, importOut := newImportTestOutput()
 	for _, f := range []string{"a-first", "b-second", "c-third"} {
 		writeKiroHookFile(t, dir, f, `{
   "version": "v1",
@@ -237,7 +237,7 @@ func TestImportKiroHooks_SkipsAThirdCopyOfTheSameHook(t *testing.T) {
 }`)
 	}
 
-	dst, n := importKiroHooksInto(t, dir)
+	dst, n := importKiroHooksInto(t, dir, newImporterForTest(importOut))
 	if n != 2 {
 		t.Fatalf("imported %d hooks, want 2: %v", n, specNames(t, dst))
 	}
@@ -251,7 +251,7 @@ func TestImportKiroHooks_SkipsAThirdCopyOfTheSameHook(t *testing.T) {
 // spec that fails the next sync, so they are skipped with a warning.
 func TestImportKiroHooks_SkipsConditionallyInvalidActions(t *testing.T) {
 	dir := t.TempDir()
-	buf := captureSummary(t)
+	buf, importOut := newImportTestOutput()
 	writeKiroHookFile(t, dir, "broken", `{
   "version": "v1",
   "hooks": [
@@ -262,7 +262,7 @@ func TestImportKiroHooks_SkipsConditionallyInvalidActions(t *testing.T) {
   ]
 }`)
 
-	dst, n := importKiroHooksInto(t, dir)
+	dst, n := importKiroHooksInto(t, dir, newImporterForTest(importOut))
 	if n != 1 {
 		t.Fatalf("imported %d hooks, want only the valid one: %v", n, specNames(t, dst))
 	}
@@ -288,7 +288,7 @@ func TestImportKiroHooks_RoutesAgentActionToNativeMeta(t *testing.T) {
     "action": {"type": "agent", "prompt": "Summarize the changes."}}]
 }`)
 
-	dst, _ := importKiroHooksInto(t, dir)
+	dst, _ := importKiroHooksInto(t, dir, newDefaultImportTestImporter())
 	got := readFile(t, filepath.Join(dst, "review.yaml"))
 	for _, want := range []string{"x-kiro:", "action:", "type: agent", "prompt: Summarize the changes."} {
 		if !strings.Contains(got, want) {
@@ -317,7 +317,7 @@ func TestImportKiroHooks_KeepsUnknownKeysUnderNativeMeta(t *testing.T) {
     }}]
 }`)
 
-	dst, _ := importKiroHooksInto(t, dir)
+	dst, _ := importKiroHooksInto(t, dir, newDefaultImportTestImporter())
 	got := readFile(t, filepath.Join(dst, "submit.yaml"))
 	for _, want := range []string{
 		"x-kiro:", "confirm:", "confirmCommand: ./confirm-options.sh",
@@ -339,7 +339,7 @@ func TestImportKiroHooks_DropsExplicitEnabledTrue(t *testing.T) {
     "action": {"type": "command", "command": "x"}}]
 }`)
 
-	dst, _ := importKiroHooksInto(t, dir)
+	dst, _ := importKiroHooksInto(t, dir, newDefaultImportTestImporter())
 	got := readFile(t, filepath.Join(dst, "on.yaml"))
 	if strings.Contains(got, "disabled") || strings.Contains(got, "enabled") {
 		t.Errorf("explicit enabled:true should leave no key:\n%s", got)
@@ -363,14 +363,14 @@ func TestImportKiroHooks_MalformedFileNamesItself(t *testing.T) {
 // them, instead of claiming the kinds it covers without the new one.
 func TestImportFromKiro_ReportsHooksInSummary(t *testing.T) {
 	dir := t.TempDir()
-	buf := captureSummary(t)
+	buf, importOut := newImportTestOutput()
 	writeKiroHookFile(t, dir, "lint", `{
   "version": "v1",
   "hooks": [{"name": "lint", "trigger": "PostToolUse",
     "action": {"type": "command", "command": "gofmt -l ."}}]
 }`)
 
-	if err := importFromKiro(dir, &config.Config{Sources: rootSources()}); err != nil {
+	if err := newImporterForTest(importOut).importFromKiro(dir, &config.Config{Sources: rootSources()}); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(buf.String(), "1 hook") {

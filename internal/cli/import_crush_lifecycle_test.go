@@ -8,8 +8,11 @@ import (
 	"strings"
 	"testing"
 
+	"go.yaml.in/yaml/v3"
+
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/crush"
+	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -151,10 +154,10 @@ func TestImportCrush_KeepsAnExistingHashedHookIdentity(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [crush]\nbuiltins: []\n")
 	name := hookSpecName("SessionStart", "", []string{"echo start"})
 	path := filepath.Join(dir, ".agnostic-ai", "hooks", name+".yaml")
-	raw, err := marshalImportedHook(map[string]any{
+	raw, err := yaml.Marshal(map[string]any{
 		"name": name, "event": "SessionStart", "command": "echo start", "target": "crush",
 		"x-crush": map[string]any{"name": "audit"},
-	}, nil)
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,13 +215,13 @@ func TestImportCrush_LocalLifecycleCommandsStayPersonal(t *testing.T) {
 func TestImportCrush_SameCommandKeepsNativeIdentities(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
-		hooks []crushHookEntry
+		hooks []crushNativeHook
 	}{
-		{"unnamed then named", []crushHookEntry{{Command: "echo start"}, {Name: "audit", Command: "echo start"}}},
-		{"label equals generated filename", []crushHookEntry{{Command: "echo start"}, {Name: hookSpecName("SessionStart", "", []string{"echo start"}), Command: "echo start"}}},
-		{"spaced label different timeout", []crushHookEntry{{Name: " audit ", Command: "echo start", Timeout: 1}, {Name: " audit ", Command: "echo start", Timeout: 2}}},
-		{"same label different timeout", []crushHookEntry{{Name: "audit", Command: "echo start", Timeout: 1}, {Name: "audit", Command: "echo start", Timeout: 2}}},
-		{"unnamed different timeout", []crushHookEntry{{Command: "echo start", Timeout: 1}, {Command: "echo start", Timeout: 2}}},
+		{"unnamed then named", []crushNativeHook{{Command: "echo start"}, {Name: "audit", Command: "echo start"}}},
+		{"label equals generated filename", []crushNativeHook{{Command: "echo start"}, {Name: hookSpecName("SessionStart", "", []string{"echo start"}), Command: "echo start"}}},
+		{"spaced label different timeout", []crushNativeHook{{Name: " audit ", Command: "echo start", Timeout: 1}, {Name: " audit ", Command: "echo start", Timeout: 2}}},
+		{"same label different timeout", []crushNativeHook{{Name: "audit", Command: "echo start", Timeout: 1}, {Name: "audit", Command: "echo start", Timeout: 2}}},
+		{"unnamed different timeout", []crushNativeHook{{Command: "echo start", Timeout: 1}, {Command: "echo start", Timeout: 2}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := testutil.TempCwd(t)
@@ -233,9 +236,18 @@ func TestImportCrush_SameCommandKeepsNativeIdentities(t *testing.T) {
 			if err := os.MkdirAll(dst, 0o755); err != nil {
 				t.Fatal(err)
 			}
+			cfg, err := config.Load(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var summary strings.Builder
+			out := defaultOutput()
+			out.Out = &summary
+			out.Verbosity = levelDefault
 			for range 2 {
-				if n, err := importCrushHooks(dir, dst); err != nil || n != 2 {
-					t.Fatalf("import = %d, %v", n, err)
+				summary.Reset()
+				if err := runImportSource(newCLIImporter(out), dir, "crush", cfg); err != nil || !strings.Contains(summary.String(), "imported 2 hooks\n") {
+					t.Fatalf("import = %q, %v", summary.String(), err)
 				}
 				files, err := os.ReadDir(dst)
 				if err != nil {
@@ -246,12 +258,12 @@ func TestImportCrush_SameCommandKeepsNativeIdentities(t *testing.T) {
 				}
 				execCLI(t, "sync")
 				var got struct {
-					Hooks map[string][]crushHookEntry `json:"hooks"`
+					Hooks map[string][]crushNativeHook `json:"hooks"`
 				}
 				if err := json.Unmarshal([]byte(readFile(t, "crush.json")), &got); err != nil {
 					t.Fatal(err)
 				}
-				counts := map[crushHookEntry]int{}
+				counts := map[crushNativeHook]int{}
 				for _, hook := range got.Hooks["SessionStart"] {
 					hook.Command = adapters.StripHookTargetExport(hook.Command, "crush")
 					counts[hook]++
@@ -271,12 +283,12 @@ func TestImportCrush_CLIKeepsDistinctNativeHookIdentities(t *testing.T) {
 	for _, layer := range []string{".agnostic-ai", defaultProjectUser} {
 		for _, tc := range []struct {
 			name string
-			hook crushHookEntry
+			hook crushNativeHook
 		}{
-			{"different name", crushHookEntry{Name: "other", Timeout: 1}},
-			{"different timeout", crushHookEntry{Name: "audit", Timeout: 2}},
-			{"unnamed", crushHookEntry{Timeout: 1}},
-			{"default timeout", crushHookEntry{Name: "audit"}},
+			{"different name", crushNativeHook{Name: "other", Timeout: 1}},
+			{"different timeout", crushNativeHook{Name: "audit", Timeout: 2}},
+			{"unnamed", crushNativeHook{Timeout: 1}},
+			{"default timeout", crushNativeHook{Name: "audit"}},
 		} {
 			t.Run(layer+"/"+tc.name, func(t *testing.T) {
 				testutil.TempCwd(t)
@@ -287,7 +299,7 @@ func TestImportCrush_CLIKeepsDistinctNativeHookIdentities(t *testing.T) {
 				writeFile(t, path, existing)
 				hook := tc.hook
 				hook.Matcher, hook.Command = "^bash$", "echo audit"
-				body, err := json.Marshal(map[string]any{"hooks": map[string]any{"PreToolUse": []crushHookEntry{hook}}})
+				body, err := json.Marshal(map[string]any{"hooks": map[string]any{"PreToolUse": []crushNativeHook{hook}}})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -302,8 +314,8 @@ func TestImportCrush_CLIKeepsDistinctNativeHookIdentities(t *testing.T) {
 				if len(files) != want {
 					t.Fatalf("distinct native handler was discarded: got %v, want %d shared specs", files, want)
 				}
-				for name := range files {
-					if name != "existing.yaml" && !matchingCrushHook(filepath.Join(".agnostic-ai", "hooks", name), "PreToolUse", hook) {
+				for name, raw := range files {
+					if name != "existing.yaml" && !matchesCrushFixtureHook(raw, "PreToolUse", hook) {
 						t.Errorf("imported spec %s lost native identity %+v", name, hook)
 					}
 				}
@@ -326,8 +338,8 @@ func TestImportCrush_PersonalNameCollisionKeepsDistinctTimeout(t *testing.T) {
 	personal := "name: audit\non: before-tool\nmatch: shell\ncommand: echo audit\ntimeout: 1\n"
 	personalPath := filepath.Join(defaultProjectUser, "hooks", "audit.yaml")
 	writeFile(t, personalPath, personal)
-	hook := crushHookEntry{Name: "audit", Matcher: "^bash$", Command: "echo audit", Timeout: 2}
-	body, err := json.Marshal(map[string]any{"hooks": map[string]any{"PreToolUse": []crushHookEntry{hook}}})
+	hook := crushNativeHook{Name: "audit", Matcher: "^bash$", Command: "echo audit", Timeout: 2}
+	body, err := json.Marshal(map[string]any{"hooks": map[string]any{"PreToolUse": []crushNativeHook{hook}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -337,11 +349,11 @@ func TestImportCrush_PersonalNameCollisionKeepsDistinctTimeout(t *testing.T) {
 	if len(files) != 1 {
 		t.Fatalf("distinct native timeout was discarded: %v", files)
 	}
-	for name := range files {
+	for name, raw := range files {
 		if name == "audit.yaml" {
 			t.Error("import reused the personal spec name")
 		}
-		if !matchingCrushHook(filepath.Join(".agnostic-ai", "hooks", name), "PreToolUse", hook) {
+		if !matchesCrushFixtureHook(raw, "PreToolUse", hook) {
 			t.Errorf("imported spec %s lost native identity %+v", name, hook)
 		}
 	}
@@ -355,7 +367,7 @@ func TestImportCrush_PersonalNameCollisionKeepsDistinctTimeout(t *testing.T) {
 	execCLI(t, "sync")
 	execCLI(t, "sync", "--check")
 	var got struct {
-		Hooks map[string][]crushHookEntry `json:"hooks"`
+		Hooks map[string][]crushNativeHook `json:"hooks"`
 	}
 	if err := json.Unmarshal([]byte(readFile(t, "crush.json")), &got); err != nil {
 		t.Fatal(err)
@@ -370,6 +382,42 @@ func TestImportCrush_PersonalNameCollisionKeepsDistinctTimeout(t *testing.T) {
 	if !reflect.DeepEqual(counts, map[int]int{1: 1, 2: 1}) {
 		t.Errorf("each timeout should run once: %v", counts)
 	}
+}
+
+type crushNativeHook struct {
+	Name    string `json:"name"`
+	Matcher string `json:"matcher"`
+	Command string `json:"command"`
+	Timeout int    `json:"timeout"`
+}
+
+func matchesCrushFixtureHook(raw, event string, want crushNativeHook) bool {
+	entry, err := spec.ParseYAMLBytes(spec.KindHook, []byte(raw))
+	if err != nil || !entry.EmitsTo("crush") {
+		return false
+	}
+	native, reason := entry.NativeHook("crush")
+	if reason != "" {
+		return false
+	}
+	body, err := crush.HookDoc(adapters.TargetHook("crush", native), adapters.DiscardNotes)
+	if err != nil {
+		return false
+	}
+	var doc struct {
+		Hooks map[string][]crushNativeHook `json:"hooks"`
+	}
+	if err := json.Unmarshal(body, &doc); err != nil {
+		return false
+	}
+	want.Name = strings.TrimSpace(want.Name)
+	for _, got := range doc.Hooks[event] {
+		got.Command = adapters.StripHookTargetExport(got.Command, "crush")
+		if got == want {
+			return true
+		}
+	}
+	return false
 }
 
 func TestImportCrush_UnchangedCommandPathKeepsNativeIdentities(t *testing.T) {

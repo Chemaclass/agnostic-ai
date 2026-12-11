@@ -207,7 +207,7 @@ func TestImportMCP_URLCredentialOutsideOneURLLeavesServerOut(t *testing.T) {
 	} {
 		t.Run(target, func(t *testing.T) {
 			dir := t.TempDir()
-			log := captureLog(t)
+			log, importOut := newImportTestOutput()
 			fields := map[string]string{}
 			for name, raw := range servers {
 				server := raw.(map[string]any)
@@ -220,7 +220,7 @@ func TestImportMCP_URLCredentialOutsideOneURLLeavesServerOut(t *testing.T) {
 					fields[name] = "args[0]"
 				}
 			}
-			if _, err := newCLIImporter(defaultOutput()).writeMCPYAMLs(target, servers, dir); err != nil {
+			if _, err := newImporterForTest(importOut).writeMCPYAMLs(target, servers, dir); err != nil {
 				t.Fatal(err)
 			}
 			out := log.String()
@@ -249,17 +249,23 @@ func TestImportMCP_URLCredentialOutsideOneURLLeavesServerOut(t *testing.T) {
 
 func TestImportMCP_URLCredentialInStringArgsFromNativeImport(t *testing.T) {
 	dir := t.TempDir()
-	captureLog(t)
+	_, importOut := newImportTestOutput()
 	writeFile(t, filepath.Join(dir, ".codex", "config.toml"), "[mcp_servers.pg]\ncommand = \"npx\"\nargs = [\"-y\", \"postgresql://admin:PASSW0RD@db/app\"]\n")
 	writeFile(t, filepath.Join(dir, opencodeMCPFile), `{"mcp": {"pg": {"type": "local", "command": ["npx", "-y", "postgresql://admin:PASSW0RD@db/app"]}}}`)
 	writeFile(t, filepath.Join(dir, ".zed", "settings.json"), `{"context_servers": {"pg": {"command": "npx", "args": ["-y", "postgresql://admin:PASSW0RD@db/app"]}}}`)
 	for target, run := range map[string]func(dst string) error{
 		"codex": func(dst string) error {
-			_, _, err := importCodexConfig(dir, filepath.Join(dir, "hooks-codex"), dst)
+			_, _, err := newImporterForTest(importOut).importCodexConfig(dir, filepath.Join(dir, "hooks-codex"), dst)
 			return err
 		},
-		"opencode": func(dst string) error { _, err := importOpencodeMCP(dir, dst); return err },
-		"zed":      func(dst string) error { _, err := importZedContextServers(dir, dst); return err },
+		"opencode": func(dst string) error {
+			_, err := newImporterForTest(importOut).importOpencodeMCP(dir, dst)
+			return err
+		},
+		"zed": func(dst string) error {
+			_, err := newImporterForTest(importOut).importZedContextServers(dir, dst)
+			return err
+		},
 	} {
 		dst := filepath.Join(dir, "mcps-"+target)
 		if err := os.MkdirAll(dst, 0o755); err != nil {
@@ -280,8 +286,8 @@ func TestImportMCP_URLCredentialInStringArgsFromNativeImport(t *testing.T) {
 
 func TestImportMCP_URLQuotedQueryCredentialLeavesServerOut(t *testing.T) {
 	dir := t.TempDir()
-	log := captureLog(t)
-	if _, err := newCLIImporter(defaultOutput()).writeMCPYAMLs("claude", map[string]any{
+	log, importOut := newImportTestOutput()
+	if _, err := newImporterForTest(importOut).writeMCPYAMLs("claude", map[string]any{
 		"single": map[string]any{"command": "sh", "args": []any{"-c", "exec npx mcp-remote https://x.example/mcp?token='T0KEN'"}},
 		"double": map[string]any{"command": "sh", "args": []any{"-c", `exec npx mcp-remote "https://x.example/mcp?a=1&token="T0KEN`}},
 		"ref":    map[string]any{"command": "sh", "args": []any{"-c", `exec npx mcp-remote https://x.example/mcp?token='${TOKEN}'&key="${KEY}"`}},
@@ -307,9 +313,9 @@ func TestImportMCP_URLQuotedQueryCredentialLeavesServerOut(t *testing.T) {
 
 func TestImportMCP_URLPasswordAfterEmailUsernameLeavesServerOut(t *testing.T) {
 	dir := t.TempDir()
-	log := captureLog(t)
+	log, importOut := newImportTestOutput()
 	fields := map[string]string{"email": "args[1]", "ref": "args[1]", "single": "url", "authdef": "args[0]", "space": "args[1]"}
-	if _, err := newCLIImporter(defaultOutput()).writeMCPYAMLs("claude", map[string]any{
+	if _, err := newImporterForTest(importOut).writeMCPYAMLs("claude", map[string]any{
 		"authdef": map[string]any{"command": "pg-mcp", "args": []any{"postgresql://${DB_AUTH:-admin:PASSW0RD}@db:5432/app"}},
 		"space":   map[string]any{"command": "sh", "args": []any{"-c", "exec pg-mcp postgresql://admin:PASS W0RD@db:5432/app"}},
 		"email":   map[string]any{"command": "sh", "args": []any{"-c", "exec pg-mcp postgresql://service@example.com:PASSW0RD@db/app"}},

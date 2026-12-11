@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"os"
@@ -98,7 +99,11 @@ func TestImportKimi_HookIdentityIncludesTextOutsideUserMarkers(t *testing.T) {
 		"event":   "Stop",
 		"command": "echo 'before " + userStart + " marker " + userEnd + " after'",
 	}
-	want := "kimi-" + adapters.ContentSum(string(kimiRecordJSON(record)))
+	whole, err := json.Marshal(record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "kimi-" + adapters.ContentSum(string(whole))
 	if got := kimiHookIdentity(record); got != want {
 		t.Errorf("hook identity = %q, want the sum of the whole record %q", got, want)
 	}

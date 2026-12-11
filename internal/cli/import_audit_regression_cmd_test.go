@@ -31,10 +31,10 @@ func TestImportAuditNestedActivationThroughSync(t *testing.T) {
 			}
 			native := filepath.Join(root, tc.dir, "backend/frontend.md")
 			writeFile(t, native, "---\n"+tc.fields+"\n---\nGuide.\n")
-			importFn := importFromContinue
+			importFn := cmdImportFromContinue
 			switch tc.target {
 			case "cline":
-				importFn = importFromCline
+				importFn = cmdImportFromCline
 			case "qoder":
 				importFn = func(root string, src config.Sources) error {
 					return importFromQoder(root, &config.Config{Sources: src})
@@ -68,7 +68,7 @@ func TestImportAuditNativeFolderPlacementWithoutProjectDirectory(t *testing.T) {
 	root := testutil.TempCwd(t)
 	native := filepath.Join(root, ".continue/rules/backend/frontend.md")
 	writeFile(t, native, "---\nglobs: ['src/**']\n---\nGuide.\n")
-	if err := importFromContinue(root, rootSources()); err != nil {
+	if err := cmdImportFromContinue(root, rootSources()); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Remove(native); err != nil {
@@ -87,7 +87,7 @@ func TestImportAuditNativeFolderPlacementSurvivesLocalExtension(t *testing.T) {
 	root := testutil.TempCwd(t)
 	native := filepath.Join(root, ".continue/rules/backend/frontend.md")
 	writeFile(t, native, "---\nglobs: ['src/**']\n---\nGuide.\n")
-	if err := importFromContinue(root, rootSources()); err != nil {
+	if err := cmdImportFromContinue(root, rootSources()); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Remove(native); err != nil {

@@ -15,11 +15,11 @@ func TestImportClaudeMCP_LiteralsBecomeReferences(t *testing.T) {
   "gh": {"command": "gh-mcp", "env": {"GITHUB_TOKEN": "ghp_example", "KEEP": "${KEEP}"}},
   "my-api": {"type": "http", "url": "https://api.example.com/mcp", "headers": {"Authorization": "Bearer sk-live", "X-Api-Key": "k1", "X-Team": "Bearer ${TEAM}"}}
 }}`)
-	log := captureLog(t)
+	log, importOut := newImportTestOutput()
 	if err := os.MkdirAll(filepath.Join(dir, "mcps"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := importClaudeMCP(dir, filepath.Join(dir, "mcps")); err != nil {
+	if _, err := newImporterForTest(importOut).importClaudeMCP(dir, filepath.Join(dir, "mcps")); err != nil {
 		t.Fatal(err)
 	}
 	gh := readFile(t, filepath.Join(dir, "mcps", "gh.yaml"))
@@ -61,14 +61,14 @@ func TestImportMCP_ReadsEachTargetFormBack(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, windsurfMCPFile), `{"mcpServers": {"w": {"command": "w", "env": {"TOKEN": "${env:TOKEN}"}, "headers": {"Authorization": "Bearer ${env:API_KEY}"}}}}`)
 	writeFile(t, filepath.Join(dir, opencodeMCPFile), `{"mcp": {"o": {"type": "local", "command": ["o"], "environment": {"TOKEN": "{env:TOKEN}"}}}}`)
-	captureLog(t)
+	_, importOut := newImportTestOutput()
 	if err := os.MkdirAll(filepath.Join(dir, "mcps"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := importWindsurfMCP(dir, filepath.Join(dir, "mcps")); err != nil {
+	if _, err := newImporterForTest(importOut).importWindsurfMCP(dir, filepath.Join(dir, "mcps")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := importOpencodeMCP(dir, filepath.Join(dir, "mcps")); err != nil {
+	if _, err := newImporterForTest(importOut).importOpencodeMCP(dir, filepath.Join(dir, "mcps")); err != nil {
 		t.Fatal(err)
 	}
 	for file, want := range map[string]string{
@@ -89,8 +89,8 @@ func TestImportMCP_ReadsEachTargetFormBack(t *testing.T) {
 func importMCPServers(t *testing.T, target string, servers map[string]any) (map[string]string, string) {
 	t.Helper()
 	dir := t.TempDir()
-	log := captureLog(t)
-	if _, err := newCLIImporter(defaultOutput()).writeMCPYAMLs(target, servers, dir); err != nil {
+	log, importOut := newImportTestOutput()
+	if _, err := newImporterForTest(importOut).writeMCPYAMLs(target, servers, dir); err != nil {
 		t.Fatal(err)
 	}
 	specs := map[string]string{}

@@ -268,7 +268,7 @@ func TestImportClaudeAgents_NotesARelativePathUnderADotDotFolder(t *testing.T) {
 	agents := filepath.Join(dir, "..data", "agents")
 	writeFile(t, filepath.Join(agents, "reviewer.md"), spec)
 
-	if _, err := importClaudeAgents(dir, agents, defaultClaudeLayout()); err != nil {
+	if err := importFixtureSource(dir, "claude", func(sources *config.Sources) { sources.Agents = agents }); err != nil {
 		t.Fatal(err)
 	}
 	want := "note: " + filepath.Join("..data", "agents", "reviewer.md") + " keeps its scoped can:"

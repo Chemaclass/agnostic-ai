@@ -427,7 +427,12 @@ func TestImportReconcile_NestedProjectUsesItsConfiguredTrees(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(plan.Entries) != 1 || plan.Entries[0] != (reconciliationEntry{"update", "native/example/SKILL.md", "specs/skills/example/SKILL.md"}) {
+	want := struct {
+		Action      string `json:"action"`
+		Source      string `json:"source"`
+		Destination string `json:"destination"`
+	}{"update", "native/example/SKILL.md", "specs/skills/example/SKILL.md"}
+	if len(plan.Entries) != 1 || plan.Entries[0] != want {
 		t.Errorf("nested plan must use project-relative trees, excluding root changes: %+v", plan.Entries)
 	}
 	if after := git(t, dir, "status", "--porcelain"); after != before {

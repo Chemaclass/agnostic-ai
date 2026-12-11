@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -16,7 +17,8 @@ import (
 func TestWithHeldOutput_ReleaseRestoresStderrAndRemovesHeldFiles(t *testing.T) {
 	stderr := os.Stderr
 	var held []string
-	_ = withHeldOutput(defaultOutput(), os.Stdout, os.Stderr, func(output heldImportOutput) (bool, error) {
+	im := newDefaultImportTestImporter()
+	_ = withHeldOutput(im.output(), os.Stdout, os.Stderr, func(output heldImportOutput) (bool, error) {
 		for _, stream := range []io.Writer{output.stdout, output.stderr} {
 			if file, ok := stream.(*os.File); ok {
 				held = append(held, file.Name())
@@ -129,5 +131,60 @@ func TestImportRecorder_KeepsParallelWritesWithTheirRuns(t *testing.T) {
 				t.Errorf("ordinary write = %#v, want final %s bytes", second, source)
 			}
 		})
+	}
+}
+
+func TestGuardedImport_AppendsFailedChildRecordsToParent(t *testing.T) {
+	testutil.TempCwd(t)
+	const kept = ".agnostic-ai/rules/kept.md"
+	const added = ".agnostic-ai/rules/added.md"
+	writeFile(t, kept, "Original\n")
+	parent := &importRecorder{order: []string{"parent"}}
+	out := (&importer{}).output()
+	access := newImportPreviewAccess(nil, out)
+	access.run.recorder = parent
+	runErr := errors.New("stop child")
+	run := func(child importPreviewAccess) error {
+		im := child.importer()
+		rec := im.recorder()
+		rec.beginSource("first")
+		if err := im.merging().importWriteFile(kept, []byte("Changed\n"), 0o644); err != nil {
+			return err
+		}
+		rec.beginSource("second")
+		if err := im.importWriteFile(added, []byte("New\n"), 0o644); err != nil {
+			return err
+		}
+		return runErr
+	}
+	err := runGuardedImport(false, importOverwriteRemedy, run, access, out)
+	if !errors.Is(err, runErr) || !errors.Is(err, errImportUndone) {
+		t.Errorf("guarded import error = %v, want the rolled-back child error", err)
+	}
+	if got := readFile(t, kept); got != "Original\n" {
+		t.Errorf("restored file = %q, want its original bytes", got)
+	}
+	if _, err := os.Stat(added); !os.IsNotExist(err) {
+		t.Errorf("new file remains after rollback: %v", err)
+	}
+
+	im := access.importer()
+	if im.transaction() != nil {
+		t.Error("child transaction reached the parent")
+	}
+	if err := im.importWriteFile(".agnostic-ai/rules/tail.md", []byte("Parent\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"parent", "first", "second"}; !slices.Equal(parent.order, want) {
+		t.Errorf("source order = %v, want %v", parent.order, want)
+	}
+	if len(parent.writes) != 3 {
+		t.Fatalf("parent has %d writes, want two child writes followed by the parent write", len(parent.writes))
+	}
+	first, second, tail := parent.writes[0], parent.writes[1], parent.writes[2]
+	if first.path != kept || first.source != "first" || !first.merge ||
+		second.path != added || second.source != "second" || second.merge ||
+		tail.path != ".agnostic-ai/rules/tail.md" || tail.source != "second" || tail.merge {
+		t.Errorf("recorded writes have the wrong paths or attribution: %#v", parent.writes)
 	}
 }

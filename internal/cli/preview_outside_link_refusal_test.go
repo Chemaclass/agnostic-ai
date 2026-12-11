@@ -236,7 +236,7 @@ func TestImportPreview_NamesAnOutsideSourceFolderInEachSourceFailure(t *testing.
 	if err == nil {
 		t.Fatal("the preview does not stop")
 	}
-	if strings.Contains(stderr+err.Error(), importPreviewDirPrefix) {
+	if strings.Contains(stderr+err.Error(), "agnostic-ai-import-preview-") {
 		t.Errorf("the preview names its copy:\n%s\n%v", stderr, err)
 	}
 	if !strings.Contains(stderr, filepath.Join(rules, "foo.md")) {

@@ -97,8 +97,8 @@ func TestImportMCP_CredentialShapesLeaveServerOut(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
-			log := captureLog(t)
-			if _, err := newCLIImporter(defaultOutput()).writeMCPYAMLs("claude", map[string]any{"gh": tc.server, "good": map[string]any{"command": "y"}}, dir); err != nil {
+			log, importOut := newImportTestOutput()
+			if _, err := newImporterForTest(importOut).writeMCPYAMLs("claude", map[string]any{"gh": tc.server, "good": map[string]any{"command": "y"}}, dir); err != nil {
 				t.Fatal(err)
 			}
 			out := log.String()
@@ -154,11 +154,11 @@ func TestImportMCP_PlainArgumentsImportUnchanged(t *testing.T) {
 
 func TestImportFromContinue_RequestOptionsCredentialLeavesServerOut(t *testing.T) {
 	dir := t.TempDir()
-	log := captureLog(t)
+	log, importOut := newImportTestOutput()
 	mcpDir := filepath.Join(dir, ".continue", "mcpServers")
 	writeFile(t, filepath.Join(mcpDir, "proxied.yaml"), "name: proxied\nmcpServers:\n  - name: proxied\n    type: streamable-http\n    url: https://h/mcp\n    requestOptions:\n      proxy: http://u:PR0XYPW@proxy:8080\n      headers:\n        A: b\n")
 	writeFile(t, filepath.Join(mcpDir, "plain.yaml"), "name: plain\nmcpServers:\n  - name: plain\n    type: streamable-http\n    url: https://h/mcp\n    requestOptions:\n      timeout: 30\n")
-	if err := importFromContinue(dir, rootSources()); err != nil {
+	if err := newImporterForTest(importOut).importFromContinue(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
 	out := log.String()
@@ -193,8 +193,8 @@ func TestImportMCP_ReviewedCredentialShapesLeaveServerOut(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
-			log := captureLog(t)
-			if _, err := newCLIImporter(defaultOutput()).writeMCPYAMLs("claude", map[string]any{"gh": tc.server}, dir); err != nil {
+			log, importOut := newImportTestOutput()
+			if _, err := newImporterForTest(importOut).writeMCPYAMLs("claude", map[string]any{"gh": tc.server}, dir); err != nil {
 				t.Fatal(err)
 			}
 			out := log.String()
@@ -319,8 +319,8 @@ func TestImportMCP_FinalCredentialShapesLeaveServerOut(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
-			log := captureLog(t)
-			if _, err := newCLIImporter(defaultOutput()).writeMCPYAMLs("claude", map[string]any{"gh": tc.server}, dir); err != nil {
+			log, importOut := newImportTestOutput()
+			if _, err := newImporterForTest(importOut).writeMCPYAMLs("claude", map[string]any{"gh": tc.server}, dir); err != nil {
 				t.Fatal(err)
 			}
 			out := log.String()

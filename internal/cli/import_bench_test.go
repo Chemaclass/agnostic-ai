@@ -38,7 +38,7 @@ func BenchmarkImportWalks(b *testing.B) {
 		b.Run(fmt.Sprintf("status-quo/opencode/dirs=%d", d), func(b *testing.B) {
 			root := benchImportProject(b, d)
 			dst := filepath.Join(b.TempDir(), "skills")
-			nativeDirs := []string{opencodeSkillsDir, ".agents/skills", ".claude/skills"}
+			nativeDirs := []string{filepath.Join(".opencode", "skills"), ".agents/skills", ".claude/skills"}
 			benchImportWalks(b, func(onWalk func()) {
 				im := (importer{}).withImportTree(root)
 				im.tree.onWalk = onWalk

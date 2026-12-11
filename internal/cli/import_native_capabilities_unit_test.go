@@ -8,6 +8,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
@@ -69,5 +70,24 @@ func TestImportNeutralSkillTools_ScalarKeepsUnknownAliases(t *testing.T) {
 	}
 	if entry.Body != "Read source.\n" {
 		t.Errorf("skill body=%q", entry.Body)
+	}
+}
+
+func importNativeAgentFixture(root, target string) error {
+	if err := os.MkdirAll(filepath.Join(root, "agents"), 0o755); err != nil {
+		return err
+	}
+	switch target {
+	case "gemini":
+		_, err := importGeminiAgents(root, filepath.Join(root, "agents"))
+		return err
+	case "kiro":
+		_, err := (importer{}).importKiroAgents(root, filepath.Join(root, "agents"), nil)
+		return err
+	case "factory":
+		_, err := importFactoryDroids(filepath.Join(root, ".factory/droids"), filepath.Join(root, "agents"))
+		return err
+	default:
+		return importFromWindsurf(root, rootSources(), &config.Config{})
 	}
 }

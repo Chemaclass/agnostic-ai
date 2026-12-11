@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -37,16 +36,13 @@ func TestImportClaudeHooks_LeavesOutCredentialHooks(t *testing.T) {
   {"type": "http", "url": "https://hooks.example.com/ok", "headers": {"Authorization": "Bearer $HOOK_TOKEN"}, "allowedEnvVars": ["HOOK_TOKEN"]},
   {"type": "command", "command": "gh pr view --json title"}
 ]}]}}`)
-	var log bytes.Buffer
-	prev := logOut
-	logOut = &log
-	t.Cleanup(func() { logOut = prev })
+	log, importOut := newImportTestOutput()
 	dst := filepath.Join(root, ".agnostic-ai", "hooks")
 	if err := os.MkdirAll(dst, 0o755); err != nil {
 		t.Fatal(err)
 	}
 
-	n, err := importClaudeHooks(root, dst)
+	n, err := newImporterForTest(importOut).importClaudeHooks(root, dst)
 	if err != nil {
 		t.Fatalf("import: %v", err)
 	}

@@ -40,7 +40,7 @@ func TestImportKiro_AgentServersMissingFromProjectFileMoveUnderXKiro(t *testing.
 	silence(t)
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [kiro]\n")
 	writeFile(t, filepath.Join(dir, kiroMCPFile), `{"mcpServers":{"db":{"command":"db-mcp"}}}`)
-	writeFile(t, filepath.Join(dir, kiroAgentsDir, "rev.md"), "---\ndescription: Reviews\nmcpServers:\n  db:\n    command: db-mcp\n  local:\n    command: local-mcp\n    timeout: 5000\n---\n\nReview code.\n")
+	writeFile(t, filepath.Join(dir, ".kiro/agents", "rev.md"), "---\ndescription: Reviews\nmcpServers:\n  db:\n    command: db-mcp\n  local:\n    command: local-mcp\n    timeout: 5000\n---\n\nReview code.\n")
 
 	execCLI(t, "import", "kiro")
 	got := readFile(t, filepath.Join(dir, ".agnostic-ai/agents/rev.md"))
@@ -49,7 +49,7 @@ func TestImportKiro_AgentServersMissingFromProjectFileMoveUnderXKiro(t *testing.
 	}
 
 	execCLI(t, "sync", "-t", "kiro")
-	agent := readFile(t, filepath.Join(dir, kiroAgentsDir, "rev.md"))
+	agent := readFile(t, filepath.Join(dir, ".kiro/agents", "rev.md"))
 	for _, want := range []string{"mcpServers:", "command: db-mcp", "command: local-mcp", "timeout: 5000"} {
 		if !strings.Contains(agent, want) {
 			t.Errorf("synced agent lost %q:\n%s", want, agent)
@@ -65,11 +65,11 @@ func TestImportKiro_AgentServerTimeoutsKeepTheMapUnderXKiro(t *testing.T) {
 			silence(t)
 			writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [kiro]\n")
 			writeFile(t, filepath.Join(dir, kiroMCPFile), `{"mcpServers":{"db":{"command":"db-mcp","`+key+`":5000}}}`)
-			writeFile(t, filepath.Join(dir, kiroAgentsDir, "rev.md"), "---\ndescription: Reviews\nmcpServers:\n  db:\n    command: db-mcp\n    "+key+": 5000\n---\n\nReview code.\n")
+			writeFile(t, filepath.Join(dir, ".kiro/agents", "rev.md"), "---\ndescription: Reviews\nmcpServers:\n  db:\n    command: db-mcp\n    "+key+": 5000\n---\n\nReview code.\n")
 
 			execCLI(t, "import", "kiro")
 			execCLI(t, "sync", "-t", "kiro")
-			if agent := readFile(t, filepath.Join(dir, kiroAgentsDir, "rev.md")); !strings.Contains(agent, key+": 5000") {
+			if agent := readFile(t, filepath.Join(dir, ".kiro/agents", "rev.md")); !strings.Contains(agent, key+": 5000") {
 				t.Errorf("synced agent lost %s:\n%s", key, agent)
 			}
 		})
@@ -84,7 +84,7 @@ func TestImportKiro_AgentServersScopedInTheSpecStayAMap(t *testing.T) {
 	writeFile(t, filepath.Join(dir, ".agnostic-ai/agents/rev.md"), "---\nname: rev\ndescription: Reviews\nx-kiro:\n  mcpServers:\n    db:\n      command: db-mcp\n---\n\nReview code.\n")
 	writeFile(t, filepath.Join(dir, ".agnostic-ai/mcps/db.yaml"), "name: db\ncommand: db-mcp\n")
 	execCLI(t, "sync", "-t", "kiro")
-	native := filepath.Join(dir, kiroAgentsDir, "rev.md")
+	native := filepath.Join(dir, ".kiro/agents", "rev.md")
 	writeFile(t, native, strings.Replace(readFile(t, native), "description: Reviews", "description: Changed", 1))
 
 	execCLI(t, "import", "kiro")
@@ -106,7 +106,7 @@ func TestImportKiro_DeletedAgentServersLeaveTheSpec(t *testing.T) {
 	writeFile(t, filepath.Join(dir, ".agnostic-ai/agents/rev.md"), "---\nname: rev\ndescription: Reviews\nmcpServers: [db]\n---\n\nReview code.\n")
 	writeFile(t, filepath.Join(dir, ".agnostic-ai/mcps/db.yaml"), "name: db\ncommand: db-mcp\n")
 	execCLI(t, "sync", "-t", "kiro")
-	writeFile(t, filepath.Join(dir, kiroAgentsDir, "rev.md"), "---\ndescription: Reviews\n---\n\nReview code.\n")
+	writeFile(t, filepath.Join(dir, ".kiro/agents", "rev.md"), "---\ndescription: Reviews\n---\n\nReview code.\n")
 
 	execCLI(t, "import", "kiro")
 	if got := readFile(t, filepath.Join(dir, ".agnostic-ai/agents/rev.md")); strings.Contains(got, "mcpServers") {
@@ -121,7 +121,7 @@ func TestImportKiro_MovedAgentServerEnvLiteralBecomesReference(t *testing.T) {
 	log := captureLog(t)
 	const secret = "ghp_AAAAbbbbCCCC7777"
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [kiro]\n")
-	writeFile(t, filepath.Join(dir, kiroAgentsDir, "rev.md"), "---\ndescription: Reviews\nmcpServers:\n  gh:\n    command: gh-mcp\n    env:\n      GITHUB_TOKEN: "+secret+"\n---\n\nReview code.\n")
+	writeFile(t, filepath.Join(dir, ".kiro/agents", "rev.md"), "---\ndescription: Reviews\nmcpServers:\n  gh:\n    command: gh-mcp\n    env:\n      GITHUB_TOKEN: "+secret+"\n---\n\nReview code.\n")
 
 	execCLI(t, "import", "kiro")
 	got := readFile(t, filepath.Join(dir, ".agnostic-ai/agents/rev.md"))
@@ -133,7 +133,7 @@ func TestImportKiro_MovedAgentServerEnvLiteralBecomesReference(t *testing.T) {
 	}
 
 	execCLI(t, "sync", "-t", "kiro")
-	if agent := readFile(t, filepath.Join(dir, kiroAgentsDir, "rev.md")); !strings.Contains(agent, "GITHUB_TOKEN: ${GITHUB_TOKEN}") {
+	if agent := readFile(t, filepath.Join(dir, ".kiro/agents", "rev.md")); !strings.Contains(agent, "GITHUB_TOKEN: ${GITHUB_TOKEN}") {
 		t.Errorf("synced agent does not write the reference:\n%s", agent)
 	}
 }
@@ -145,7 +145,7 @@ func TestImportKiro_MovedAgentServerWithOAuthSecretIsLeftOut(t *testing.T) {
 	log := captureLog(t)
 	const secret = "ghp_AAAAbbbbCCCC8888"
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [kiro]\n")
-	writeFile(t, filepath.Join(dir, kiroAgentsDir, "rev.md"), "---\ndescription: Reviews\nmcpServers:\n  gh:\n    url: https://gh.example/mcp\n    oauth:\n      clientId: app\n      clientSecret: "+secret+"\n  local:\n    command: local-mcp\n---\n\nReview code.\n")
+	writeFile(t, filepath.Join(dir, ".kiro/agents", "rev.md"), "---\ndescription: Reviews\nmcpServers:\n  gh:\n    url: https://gh.example/mcp\n    oauth:\n      clientId: app\n      clientSecret: "+secret+"\n  local:\n    command: local-mcp\n---\n\nReview code.\n")
 
 	execCLI(t, "import", "kiro")
 	got := readFile(t, filepath.Join(dir, ".agnostic-ai/agents/rev.md"))
@@ -165,7 +165,7 @@ func TestImportKiro_ProjectServerWithOAuthSecretIsLeftOut(t *testing.T) {
 	const secret = "ghp_AAAAbbbbCCCC9999"
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [kiro]\n")
 	writeFile(t, filepath.Join(dir, kiroMCPFile), `{"mcpServers":{"gh":{"url":"https://gh.example/mcp","oauth":{"clientId":"app","clientSecret":"`+secret+`"}},"db":{"command":"db-mcp"}}}`)
-	writeFile(t, filepath.Join(dir, kiroAgentsDir, "rev.md"), "---\ndescription: Reviews\nmcpServers:\n  gh:\n    url: https://gh.example/mcp\n    oauth:\n      clientId: app\n      clientSecret: "+secret+"\n---\n\nReview code.\n")
+	writeFile(t, filepath.Join(dir, ".kiro/agents", "rev.md"), "---\ndescription: Reviews\nmcpServers:\n  gh:\n    url: https://gh.example/mcp\n    oauth:\n      clientId: app\n      clientSecret: "+secret+"\n---\n\nReview code.\n")
 
 	execCLI(t, "import", "kiro")
 	if _, err := os.Stat(filepath.Join(dir, ".agnostic-ai/mcps/gh.yaml")); !os.IsNotExist(err) {

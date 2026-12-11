@@ -38,13 +38,13 @@ func TestImportClaudeHooks_UnpinsWhatCodexRuns(t *testing.T) {
 	root := t.TempDir()
 	writeFile(t, filepath.Join(root, "agnostic-ai.yaml"), "version: 1\ntargets: [claude, codex]\n")
 	writeFile(t, filepath.Join(root, ".claude", "settings.json"), claudeHookPinSettings)
-	log := captureLog(t)
+	log, importOut := newImportTestOutput()
 	dst := filepath.Join(root, "hooks")
 	if err := os.MkdirAll(dst, 0o755); err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := importClaudeHooks(root, dst); err != nil {
+	if _, err := newImporterForTest(importOut).importClaudeHooks(root, dst); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 	got := importedHookTargets(t, dst)
@@ -69,13 +69,13 @@ func TestImportClaudeHooks_PinsWhenNoTargetCanJudge(t *testing.T) {
 	root := t.TempDir()
 	writeFile(t, filepath.Join(root, "agnostic-ai.yaml"), "version: 1\ntargets: [claude, cursor]\n")
 	writeFile(t, filepath.Join(root, ".claude", "settings.json"), claudeHookPinSettings)
-	log := captureLog(t)
+	log, importOut := newImportTestOutput()
 	dst := filepath.Join(root, "hooks")
 	if err := os.MkdirAll(dst, 0o755); err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := importClaudeHooks(root, dst); err != nil {
+	if _, err := newImporterForTest(importOut).importClaudeHooks(root, dst); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 	for event, target := range importedHookTargets(t, dst) {
@@ -95,13 +95,13 @@ func TestImportClaudeHooks_PinsWhenAnotherTargetCannotTell(t *testing.T) {
 	writeFile(t, filepath.Join(root, "agnostic-ai.yaml"), "version: 1\ntargets: [claude, codex, cursor]\n")
 	writeFile(t, filepath.Join(root, ".claude", "settings.json"),
 		`{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"exit 0"}]}]}}`)
-	log := captureLog(t)
+	log, importOut := newImportTestOutput()
 	dst := filepath.Join(root, "hooks")
 	if err := os.MkdirAll(dst, 0o755); err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := importClaudeHooks(root, dst); err != nil {
+	if _, err := newImporterForTest(importOut).importClaudeHooks(root, dst); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 	if got := importedHookTargets(t, dst)["PreToolUse"]; got != "claude" {
@@ -119,12 +119,12 @@ func TestImportClaudeHooks_UnpinsGroupedMatcher(t *testing.T) {
 	writeFile(t, filepath.Join(root, "agnostic-ai.yaml"), "version: 1\ntargets: [claude, codex]\n")
 	writeFile(t, filepath.Join(root, ".claude", "settings.json"),
 		`{"hooks":{"PreToolUse":[{"matcher":"__read_(file|directory)$","hooks":[{"type":"command","command":"exit 0"}]}]}}`)
-	mcpLog := captureLog(t)
+	mcpLog, mcpOutput := newImportTestOutput()
 	mcpDst := filepath.Join(root, "mcp-hooks")
 	if err := os.MkdirAll(mcpDst, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := importClaudeHooks(root, mcpDst); err != nil {
+	if _, err := newImporterForTest(mcpOutput).importClaudeHooks(root, mcpDst); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 	if got := importedHookTargets(t, mcpDst)["PreToolUse"]; got != nil {
@@ -132,13 +132,13 @@ func TestImportClaudeHooks_UnpinsGroupedMatcher(t *testing.T) {
 	}
 	writeFile(t, filepath.Join(root, ".claude", "settings.json"),
 		`{"hooks":{"PreToolUse":[{"matcher":"^(Bash|exec)$","hooks":[{"type":"command","command":"exit 0"}]}]}}`)
-	log := captureLog(t)
+	log, importOut := newImportTestOutput()
 	dst := filepath.Join(root, "hooks")
 	if err := os.MkdirAll(dst, 0o755); err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := importClaudeHooks(root, dst); err != nil {
+	if _, err := newImporterForTest(importOut).importClaudeHooks(root, dst); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 	if got := importedHookTargets(t, dst)["PreToolUse"]; got != nil {

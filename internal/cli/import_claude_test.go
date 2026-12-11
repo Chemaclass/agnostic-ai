@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bytes"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -439,12 +438,9 @@ func TestImportFromClaude_SkipsMainFileSummaryWhenAbsent(t *testing.T) {
 	// No root CLAUDE.md, but settings.json forces import to run.
 	writeFile(t, filepath.Join(dir, ".claude", "settings.json"), `{"includeCoAuthoredBy": false}`)
 
-	var buf bytes.Buffer
-	prev := logOut
-	logOut = &buf
-	defer func() { logOut = prev }()
+	buf, importOut := newImportTestOutput()
 
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := newImporterForTest(importOut).importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(buf.String(), "AGNOSTIC_AI.md seeded from CLAUDE.md") {
@@ -865,12 +861,9 @@ func TestMirrorMainFile_LeavesAFencedSourceAndSaysSo(t *testing.T) {
 	writeFile(t, filepath.Join(dir, agnosticMainFile), source)
 	writeFile(t, filepath.Join(dir, "CLAUDE.md"), "Hand-edited, no longer matches sync.\n")
 
-	var buf bytes.Buffer
-	prev := logOut
-	logOut = &buf
-	defer func() { logOut = prev }()
+	buf, importOut := newImportTestOutput()
 
-	result, err := mirrorMainFile(dir, "CLAUDE.md")
+	result, err := newImporterForTest(importOut).mirrorMainFile(dir, "CLAUDE.md")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

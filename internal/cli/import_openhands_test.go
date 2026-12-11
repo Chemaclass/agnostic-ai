@@ -491,7 +491,13 @@ func TestImportOpenhands_KeepsHookTimeoutsAndAsyncInOrder(t *testing.T) {
 	execCLI(t, "sync")
 	first := readFile(t, path)
 	var want, got struct {
-		Hooks map[string][]openhandsHookGroup `json:"hooks"`
+		Hooks map[string][]struct {
+			Matcher string `json:"matcher"`
+			Hooks   []struct {
+				groupedHookFixtureEntry
+				Async bool `json:"async"`
+			} `json:"hooks"`
+		} `json:"hooks"`
 	}
 	if err := json.Unmarshal([]byte(native), &want); err != nil {
 		t.Fatal(err)

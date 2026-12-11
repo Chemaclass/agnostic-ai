@@ -159,7 +159,7 @@ func checkModelRule(t *testing.T, c modelRuleCase) {
 		case string:
 			entries["default"] = m
 		}
-		for _, target := range importModelTargets(c.source) {
+		for _, target := range expectedModelTargets(c.source) {
 			entries[target] = "m-new"
 		}
 		if !reflect.DeepEqual(after["model"], entries) {
@@ -171,6 +171,13 @@ func checkModelRule(t *testing.T, c modelRuleCase) {
 			t.Errorf("import changed %s:\n%s", key, readFile(t, spec))
 		}
 	}
+}
+
+func expectedModelTargets(source string) []string {
+	if peer, ok := modelTargetPeers[source]; ok {
+		return []string{source, peer}
+	}
+	return []string{source}
 }
 
 func frontmatterOf(t *testing.T, doc string) map[string]any {

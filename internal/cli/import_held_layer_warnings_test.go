@@ -117,13 +117,20 @@ func TestImport_HoldsTheWarningsOfTheProjectLayers(t *testing.T) {
 
 func TestImportFromOpencode_V2MCPOwnersUseTheImportWarningStream(t *testing.T) {
 	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "agnostic-ai.yaml"), "version: 1\ntargets: [opencode]\nbuiltins: []\n")
+	writeFile(t, filepath.Join(root, "opencode.json"), `{"mcp":{"servers":{"docs":{"type":"local","command":["srv"]}}}}`)
 	writeFile(t, filepath.Join(root, packsLockfile), "{bad\n")
+	cfg, err := config.Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var stdout, stderr bytes.Buffer
 	out := defaultOutput()
+	out.Out = &stdout
 	im := newCLIImporter(out)
 	im.run.stdout, im.run.stderr = &stdout, &stderr
 	printed := captureStreams(t, func() {
-		if _, err := im.loadOpencodeOwners(root, config.Sources{}); err != nil {
+		if err := runImportSource(im, root, "opencode", cfg); err != nil {
 			t.Errorf("load existing OpenCode owners: %v", err)
 		}
 	})

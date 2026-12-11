@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -204,12 +203,9 @@ func TestImportFromWindsurf_SurvivesUnreadableDirUnderVendor(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(unreadable, 0o755) })
 
-	var buf bytes.Buffer
-	prev := logOut
-	logOut = &buf
-	defer func() { logOut = prev }()
+	buf, importOut := newImportTestOutput()
 
-	if err := importFromWindsurf(dir, rootSources(), nil); err != nil {
+	if err := newImporterForTest(importOut).importFromWindsurf(dir, rootSources(), nil); err != nil {
 		t.Fatalf("import must survive an unreadable directory, got: %v", err)
 	}
 	if !strings.Contains(buf.String(), "vendor") {
@@ -243,12 +239,9 @@ func TestImportFromWindsurf_SurvivesUnreadableHiddenDir(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(unreadable, 0o755) })
 
-	var buf bytes.Buffer
-	prev := logOut
-	logOut = &buf
-	defer func() { logOut = prev }()
+	buf, importOut := newImportTestOutput()
 
-	if err := importFromWindsurf(dir, rootSources(), nil); err != nil {
+	if err := newImporterForTest(importOut).importFromWindsurf(dir, rootSources(), nil); err != nil {
 		t.Fatalf("import must survive an unreadable directory, got: %v", err)
 	}
 	if !strings.Contains(buf.String(), ".cache") {
@@ -373,8 +366,8 @@ func TestImportFromWindsurf_TellsToDeleteLegacyRulesSyncRewrites(t *testing.T) {
 	writeFile(t, filepath.Join(dir, ".windsurf", "rules", "old.md"), header.With("# old\n\nOld rule.\n", header.FormatMarkdown))
 	cfg := &config.Config{Targets: []string{"windsurf"}}
 
-	out := captureSummary(t)
-	if err := importFromWindsurf(dir, rootSources(), cfg); err != nil {
+	out, importOut := newImportTestOutput()
+	if err := newImporterForTest(importOut).importFromWindsurf(dir, rootSources(), cfg); err != nil {
 		t.Fatal(err)
 	}
 	want := "  ! delete .windsurf/rules/naming.md after the next sync: sync writes it to .devin/rules/, and Devin loads both folders\n"
@@ -390,8 +383,8 @@ func TestImportFromWindsurf_NoDeleteNoteWithoutTheTarget(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, ".windsurf", "rules", "naming.md"), "Use clear names.\n")
 
-	out := captureSummary(t)
-	if err := importFromWindsurf(dir, rootSources(), &config.Config{Targets: []string{"claude"}}); err != nil {
+	out, importOut := newImportTestOutput()
+	if err := newImporterForTest(importOut).importFromWindsurf(dir, rootSources(), &config.Config{Targets: []string{"claude"}}); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(out.String(), "delete") {
@@ -404,8 +397,8 @@ func TestImportFromWindsurf_DeleteNoteNamesTheScopedDestination(t *testing.T) {
 	writeFile(t, filepath.Join(dir, ".windsurf", "rules", "naming.md"), "Use clear names.\n")
 	writeFile(t, filepath.Join(dir, "pkg", ".windsurf", "rules", "api.md"), "Return typed errors.\n")
 
-	out := captureSummary(t)
-	if err := importFromWindsurf(dir, rootSources(), &config.Config{Targets: []string{"windsurf"}}); err != nil {
+	out, importOut := newImportTestOutput()
+	if err := newImporterForTest(importOut).importFromWindsurf(dir, rootSources(), &config.Config{Targets: []string{"windsurf"}}); err != nil {
 		t.Fatal(err)
 	}
 	want := "  ! delete pkg/.windsurf/rules/api.md after the next sync: sync writes it to pkg/.devin/rules/, and Devin loads both folders\n"
