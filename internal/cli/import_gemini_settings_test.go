@@ -35,7 +35,7 @@ func TestImportFromGemini_ImportsDefaultModel(t *testing.T) {
 	}
 	output := testutil.TempCwd(t)
 	adapter, _ := adapters.Get("gemini")
-	if err := adapter.Emit(adapters.NewSession(), bundle, cfg, false); err != nil {
+	if err := adapter.Emit(adapters.NewSession(adapters.DiscardNotes), bundle, cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err = os.ReadFile(filepath.Join(output, geminiSettings))

@@ -183,7 +183,7 @@ func TestHistoryDefaultAbsence_DefaultProducersCannotEmitEitherPath(t *testing.T
 	}...))
 	for _, name := range adapters.Names() {
 		a, _ := adapters.Get(name)
-		files, err := captureAdapterFiles(adapters.NewSession(), a, b, cfg)
+		files, err := captureAdapterFiles(adapters.NewSession(adapters.DiscardNotes), a, b, cfg)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}

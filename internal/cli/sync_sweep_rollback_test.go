@@ -61,7 +61,7 @@ func TestSweepLedgerOrphans_RollbackRestoresSweptLink(t *testing.T) {
 	if err := os.Symlink(filepath.Join("..", "..", ".agents", "skills", "gone"), link); err != nil {
 		t.Skipf("symlinks unsupported: %v", err)
 	}
-	sess := adapters.NewSession()
+	sess := adapters.NewSession(adapters.DiscardNotes)
 	sess.StartTransaction()
 
 	removed, _, err := sweepLedgerOrphans(sess, []string{link}, nil, nil)

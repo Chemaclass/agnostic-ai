@@ -221,7 +221,7 @@ func TestPersonalMemoryDir_TakesTheAnswerTheSessionHoldsForACopy(t *testing.T) {
 	gitIn(t, filepath.Dir(repo), "init", "-q", "proj")
 	copyRoot := t.TempDir()
 	answered := filepath.Join(t.TempDir(), "answered", ".git")
-	sess := NewSession()
+	sess := NewSession(DiscardNotes)
 	sess.SetProjectFileAccess(projectfs.Access{Git: (*gitquery.Query)(nil).WithProjectGit(copyRoot, gitquery.ProjectGit{CommonDir: answered})})
 	cfg := &config.Config{Memory: config.MemoryConfig{Personal: config.PersonalMemoryRepo}}
 

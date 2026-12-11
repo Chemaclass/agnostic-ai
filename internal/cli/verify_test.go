@@ -158,7 +158,7 @@ verify:
 	if err != nil {
 		t.Fatal(err)
 	}
-	nativeFiles, err := captureAdapterFiles(adapters.NewSession(), adapter, bundle, cfg)
+	nativeFiles, err := captureAdapterFiles(adapters.NewSession(adapters.DiscardNotes), adapter, bundle, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,7 +211,7 @@ func TestVerify_DoesNotReportPortableModelForTargetsWithoutSettings(t *testing.T
 			if err != nil {
 				t.Fatal(err)
 			}
-			files, err := captureAdapterFiles(adapters.NewSession(), adapter, bundle, cfg)
+			files, err := captureAdapterFiles(adapters.NewSession(adapters.DiscardNotes), adapter, bundle, cfg)
 			if err != nil {
 				t.Fatal(err)
 			}

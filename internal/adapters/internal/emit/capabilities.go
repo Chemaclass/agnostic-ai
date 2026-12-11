@@ -97,11 +97,7 @@ const (
 // Warnings are buffered so a sync over many adapters can group them by
 // kind in a single line. Call FlushCapabilityWarnings at the end of a
 // sync run to render the buffered output and clear state.
-func ReportUnsupported(c Capabilities, b spec.Bundle, mode string, sessions ...*Session) error {
-	var sess *Session
-	if len(sessions) > 0 {
-		sess = sessions[0]
-	}
+func ReportUnsupported(c Capabilities, b spec.Bundle, mode string, sess *Session) error {
 	notes := sess.Notes()
 	for _, entry := range b.Settings {
 		if _, present := entry.Meta["session-retention-days"]; present && entry.EmitsTo(c.Target) {
