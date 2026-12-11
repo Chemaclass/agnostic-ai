@@ -435,7 +435,7 @@ func TestSyncDryRun_AnUnloadedTargetPreviewsNoMergedCleanup(t *testing.T) {
 		w := newPassWrites(nil)
 		w.emitted = []string{"claude"}
 		w.complete = complete
-		sess := adapters.NewSession()
+		sess := adapters.NewSession(adapters.DiscardNotes)
 		sess.SetProjectRoot(".")
 		return captureStdout(t, func() {
 			if err := w.writeEntryPoints(sess, cfg, b, []string{"claude", "fakex"}, readStateFile("."), syncRunOptions{dryRun: true}, true); err != nil {

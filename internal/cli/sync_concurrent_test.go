@@ -33,7 +33,7 @@ func TestSync_ConcurrentSessionsDoNotCrossTalk(t *testing.T) {
 	// fresh session in capture mode, so no disk IO occurs and the two
 	// goroutines never contend on the shared cwd.
 	capture := func(tag string) []adapters.CapturedFile {
-		sess := adapters.NewSession()
+		sess := adapters.NewSession(adapters.DiscardNotes)
 		sess.StartCapture()
 		adapter, err := adapters.Resolve("claude")
 		if err != nil {

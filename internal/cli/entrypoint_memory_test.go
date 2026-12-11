@@ -26,7 +26,7 @@ func TestWriteAgnosticEntryPoints_ClaudeImportsTheProjectMemoryAlone(t *testing.
 	writeAgnosticFile(t, "# Project\n")
 	cfg := &config.Config{Targets: []string{"claude"}, Builtins: []string{"memory"}}
 
-	if err := writeAgnosticEntryPoints(adapters.NewSession(), cfg, spec.Bundle{}, cfg.Targets); err != nil {
+	if err := writeAgnosticEntryPoints(adapters.NewSession(adapters.DiscardNotes), cfg, spec.Bundle{}, cfg.Targets); err != nil {
 		t.Fatal(err)
 	}
 	claude, _ := os.ReadFile(filepath.Join(dir, "CLAUDE.md"))
@@ -59,7 +59,7 @@ func TestWriteAgnosticEntryPoints_ClaudeImportsPersonalMemoryWhenAutoMemoryMisse
 			setup(t)
 			cfg := &config.Config{Targets: []string{"claude"}, Builtins: []string{"memory"}}
 
-			if err := writeAgnosticEntryPoints(adapters.NewSession(), cfg, spec.Bundle{}, cfg.Targets); err != nil {
+			if err := writeAgnosticEntryPoints(adapters.NewSession(adapters.DiscardNotes), cfg, spec.Bundle{}, cfg.Targets); err != nil {
 				t.Fatal(err)
 			}
 			claude, _ := os.ReadFile(filepath.Join(dir, "CLAUDE.md"))
@@ -75,7 +75,7 @@ func TestWriteAgnosticEntryPoints_NoMemoryImportWithoutTheBuiltin(t *testing.T) 
 	writeAgnosticFile(t, "# Project\n")
 	cfg := &config.Config{Targets: []string{"claude"}}
 
-	if err := writeAgnosticEntryPoints(adapters.NewSession(), cfg, spec.Bundle{}, cfg.Targets); err != nil {
+	if err := writeAgnosticEntryPoints(adapters.NewSession(adapters.DiscardNotes), cfg, spec.Bundle{}, cfg.Targets); err != nil {
 		t.Fatal(err)
 	}
 	claude, _ := os.ReadFile(filepath.Join(dir, "CLAUDE.md"))
@@ -93,7 +93,7 @@ func TestWriteAgnosticEntryPoints_MemoryBlockAloneKeepsTheClaudeCompanion(t *tes
 	writeAgnosticFile(t, "# Project\n\nShared.\n")
 	cfg := &config.Config{Targets: []string{"claude", "codex"}, Builtins: []string{"memory"}}
 
-	if err := writeAgnosticEntryPoints(adapters.NewSession(), cfg, spec.Bundle{}, cfg.Targets); err != nil {
+	if err := writeAgnosticEntryPoints(adapters.NewSession(adapters.DiscardNotes), cfg, spec.Bundle{}, cfg.Targets); err != nil {
 		t.Fatal(err)
 	}
 	claude, _ := os.ReadFile(filepath.Join(dir, "CLAUDE.md"))
@@ -120,7 +120,7 @@ func TestWriteAgnosticEntryPoints_ClaudeWritesAgentsWithTheMemoryRule(t *testing
 	rule := spec.Entry{Kind: spec.KindRule, Name: "shared-memory-policy", Layer: "builtin", Body: "Save facts.", Meta: map[string]any{"alwaysApply": true}}
 	cfg := &config.Config{Targets: []string{"claude"}, Builtins: []string{"memory"}}
 
-	if err := writeAgnosticEntryPoints(adapters.NewSession(), cfg, spec.Bundle{Rules: []spec.Entry{rule}}, cfg.Targets); err != nil {
+	if err := writeAgnosticEntryPoints(adapters.NewSession(adapters.DiscardNotes), cfg, spec.Bundle{Rules: []spec.Entry{rule}}, cfg.Targets); err != nil {
 		t.Fatal(err)
 	}
 	claude, _ := os.ReadFile(filepath.Join(dir, "CLAUDE.md"))

@@ -78,7 +78,7 @@ type Session = emit.Session
 // NewSession returns a fresh emission Session with every mode off. Each
 // sync run constructs its own so two runs in the same process never
 // share capture or recording buffers.
-func NewSession(notes ...*Notes) *Session { return emit.NewSession(notes...) }
+func NewSession(notes *Notes) *Session { return emit.NewSession(notes) }
 
 func NewPredictingSession() *Session { return emit.NewPredictingSession() }
 

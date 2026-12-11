@@ -29,7 +29,7 @@ func TestImportAuditContinueNestedActivation(t *testing.T) {
 				t.Fatal(err)
 			}
 			adapter, _ := adapters.Get("continue")
-			if err := adapter.Emit(adapters.NewSession(), bundle, cfg, false); err != nil {
+			if err := adapter.Emit(adapters.NewSession(adapters.DiscardNotes), bundle, cfg, false); err != nil {
 				t.Fatal(err)
 			}
 			want, _ := textedit.SplitMdcFrontmatter([]byte("---\n" + fields + "\n---\n"))
@@ -47,7 +47,7 @@ func TestImportAuditClaudeReenableAfterOverlayCapture(t *testing.T) {
 	entry := spec.Entry{Kind: spec.KindMCP, Name: "generated", Meta: map[string]any{"command": "echo", "disabled": true}}
 	adapter, _ := adapters.Get("claude")
 	cfg := &config.Config{}
-	if err := adapter.Emit(adapters.NewSession(), spec.NewBundle([]spec.Entry{entry}), cfg, false); err != nil {
+	if err := adapter.Emit(adapters.NewSession(adapters.DiscardNotes), spec.NewBundle([]spec.Entry{entry}), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if err := importFromClaude(root, rootSources(), defaultClaudeLayout()); err != nil {
@@ -55,7 +55,7 @@ func TestImportAuditClaudeReenableAfterOverlayCapture(t *testing.T) {
 	}
 	entry.Meta["disabled"] = false
 	for range 3 {
-		if err := adapter.Emit(adapters.NewSession(), spec.NewBundle([]spec.Entry{entry}), cfg, false); err != nil {
+		if err := adapter.Emit(adapters.NewSession(adapters.DiscardNotes), spec.NewBundle([]spec.Entry{entry}), cfg, false); err != nil {
 			t.Fatal(err)
 		}
 		var doc map[string]any
@@ -101,7 +101,7 @@ func TestImportAuditRuleActivation(t *testing.T) {
 			if !ok {
 				t.Fatalf("unknown target %s", tc.target)
 			}
-			if err := adapter.Emit(adapters.NewSession(), bundle, cfg, false); err != nil {
+			if err := adapter.Emit(adapters.NewSession(adapters.DiscardNotes), bundle, cfg, false); err != nil {
 				t.Fatal(err)
 			}
 			emitted, _ := textedit.SplitMdcFrontmatter([]byte(readFile(t, filepath.Join(root, tc.dir, "frontend.md"))))

@@ -172,7 +172,7 @@ func TestImportFromClaude_FullSyncImportCycleIsMarkerStable(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadBundle: %v", err)
 	}
-	if err := (claude.Adapter{}).Emit(adapters.NewSession(), bundle, cfg, false); err != nil {
+	if err := (claude.Adapter{}).Emit(adapters.NewSession(adapters.DiscardNotes), bundle, cfg, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	emitted, err := os.ReadFile(filepath.Join(dir, ".claude", "agents", "reviewer.md"))
@@ -613,7 +613,7 @@ func syncImportedClaudeSettings(t *testing.T, settings string) string {
 	if err != nil {
 		t.Fatalf("LoadBundle: %v", err)
 	}
-	if err := (claude.Adapter{}).Emit(adapters.NewSession(), bundle, cfg, false); err != nil {
+	if err := (claude.Adapter{}).Emit(adapters.NewSession(adapters.DiscardNotes), bundle, cfg, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".claude", "settings.json"))

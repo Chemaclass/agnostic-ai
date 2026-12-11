@@ -188,7 +188,7 @@ func TestImportFromContinue_MCPConnectionOptionsRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := adapters.EmitWithProvenance(adapters.NewSession(), continueai.New(), b, cfg, false); err != nil {
+	if err := adapters.EmitWithProvenance(adapters.NewSession(adapters.DiscardNotes), continueai.New(), b, cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	for name, want := range servers {

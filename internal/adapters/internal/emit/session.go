@@ -223,8 +223,8 @@ func (s *Session) UserTier() bool { return s.userTier }
 // NewSession returns a Session with every mode off, ready to be threaded
 // through one emission pass. Adapters and the CLI toggle modes on it and
 // pass it to WriteFile and friends; each sync run constructs its own.
-func NewSession(notes ...*Notes) *Session {
-	return &Session{notes: FirstNotes(notes)}
+func NewSession(notes *Notes) *Session {
+	return &Session{notes: notes}
 }
 
 // NewPredictingSession returns a session whose notes are dropped, for a

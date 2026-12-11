@@ -176,7 +176,7 @@ func emittedPaths(t *testing.T, target string, cfg *config.Config, entries ...sp
 	if err != nil {
 		t.Fatalf("resolve %s: %v", target, err)
 	}
-	sess := adapters.NewSession()
+	sess := adapters.NewSession(adapters.DiscardNotes)
 	sess.StartCapture()
 	if err := adapters.EmitWithProvenance(sess, adapter, spec.NewBundle(entries), cfg, true); err != nil {
 		sess.StopCapture()

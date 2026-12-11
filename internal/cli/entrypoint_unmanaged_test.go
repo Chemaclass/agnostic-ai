@@ -20,7 +20,7 @@ func TestWriteAgnosticEntryPoints_UnmanagedFileKeptAndNoWarning(t *testing.T) {
 	buf := captureLog(t)
 	cfg := &config.Config{Targets: []string{"claude"}}
 	cfg.Sync.Unmanaged = []string{"CLAUDE.md"}
-	sess := adapters.NewSession()
+	sess := adapters.NewSession(adapters.DiscardNotes)
 	sess.SetUnmanaged(cfg.Sync.Unmanaged)
 
 	if err := writeAgnosticEntryPoints(sess, cfg, spec.Bundle{}, cfg.Targets); err != nil {
