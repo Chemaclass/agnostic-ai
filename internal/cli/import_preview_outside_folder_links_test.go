@@ -20,7 +20,19 @@ import (
 // runs it in the other. It fails when the two disagree: on whether the
 // import stops, on a file the plan names, or on the bytes of one. It
 // returns what the preview printed and the error it ended with.
-func previewAndImport(t *testing.T, build func(t *testing.T, root, outside string), args ...string) (printed string, previewErr error) {
+func previewAndImport(t *testing.T, build func(t *testing.T, root, outside string), args ...string) (string, error) {
+	t.Helper()
+	return comparePreviewAndImport(t, build, comparePlannedImportBytes, args...)
+}
+
+// previewAndFailedImport keeps the error and path comparisons for cases
+// that require both runs to fail. The caller checks the expected error.
+func previewAndFailedImport(t *testing.T, build func(t *testing.T, root, outside string), args ...string) (string, error) {
+	t.Helper()
+	return comparePreviewAndImport(t, build, nil, args...)
+}
+
+func comparePreviewAndImport(t *testing.T, build func(t *testing.T, root, outside string), compareBytes func(*testing.T, importPreview, string, map[string]string, string), args ...string) (printed string, previewErr error) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("folder links need privileges on Windows")
@@ -80,24 +92,9 @@ func previewAndImport(t *testing.T, build func(t *testing.T, root, outside strin
 	planned := map[string]bool{}
 	for _, e := range preview.entries {
 		planned[e.path] = true
-		if realErr != nil {
-			continue // a stopped import undoes its writes
-		}
-		got, ok := after[e.path]
-		if !ok && !filepath.IsLocal(filepath.FromSlash(e.path)) && !filepath.IsAbs(filepath.FromSlash(e.path)) {
-			// A relative source outside the project: read where the
-			// import wrote it.
-			if data, err := os.ReadFile(filepath.Join(roots[1], filepath.FromSlash(e.path))); err == nil {
-				got, ok = string(data), true
-			}
-		}
-		if !ok {
-			t.Errorf("the preview plans %s, which the import does not write\n%s", e.path, printed)
-			continue
-		}
-		if got != string(e.after) {
-			t.Errorf("%s: the preview plans\n%q\nthe import wrote\n%q", e.path, e.after, got)
-		}
+	}
+	if realErr == nil && compareBytes != nil {
+		compareBytes(t, preview, roots[1], after, printed)
 	}
 	for p, v := range after {
 		// Runtime state is not import output the preview plans.
@@ -124,6 +121,27 @@ func previewAndImport(t *testing.T, build func(t *testing.T, root, outside strin
 		}
 	}
 	return printed, previewErr
+}
+
+func comparePlannedImportBytes(t *testing.T, preview importPreview, realRoot string, after map[string]string, printed string) {
+	t.Helper()
+	for _, e := range preview.entries {
+		got, ok := after[e.path]
+		if !ok && !filepath.IsLocal(filepath.FromSlash(e.path)) && !filepath.IsAbs(filepath.FromSlash(e.path)) {
+			// A relative source outside the project: read where the
+			// import wrote it.
+			if data, err := os.ReadFile(filepath.Join(realRoot, filepath.FromSlash(e.path))); err == nil {
+				got, ok = string(data), true
+			}
+		}
+		if !ok {
+			t.Errorf("the preview plans %s, which the import does not write\n%s", e.path, printed)
+			continue
+		}
+		if got != string(e.after) {
+			t.Errorf("%s: the preview plans\n%q\nthe import wrote\n%q", e.path, e.after, got)
+		}
+	}
 }
 
 // rootless replaces the project and outside folders in msg.
@@ -409,7 +427,7 @@ func TestImportPreview_StopsOnAFolderLinkNamedLikeANestedInstructionsFile(t *tes
 	for source, file := range map[string]string{"codex": "AGENTS.md", "gemini": "GEMINI.md", "claude": "CLAUDE.md"} {
 		for _, target := range []string{"outside", "node_modules/dep"} {
 			t.Run(source+" "+target, func(t *testing.T) {
-				printed, err := previewAndImport(t, func(t *testing.T, root, outside string) {
+				printed, err := previewAndFailedImport(t, func(t *testing.T, root, outside string) {
 					t.Helper()
 					writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [claude, codex, gemini]\n")
 					writeFile(t, filepath.Join(root, "AGENTS.md"), "# Root notes\n")

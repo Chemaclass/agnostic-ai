@@ -30,7 +30,7 @@ func TestImport_RefusesAFileLinkBelowAnOutputFolder(t *testing.T) {
 			target: func(root, _ string) string { return filepath.Join(root, ".env") }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			printed, err := previewAndImport(t, func(t *testing.T, root, outside string) {
+			printed, err := previewAndFailedImport(t, func(t *testing.T, root, outside string) {
 				t.Helper()
 				writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: ["+tc.tool+"]\noutputs:\n  "+tc.setting+"\n")
 				writeFile(t, filepath.Join(outside, "priv.md"), "---\nname: priv\ndescription: private\n---\nOUTSIDESECRET\n")
@@ -74,7 +74,7 @@ func TestImport_ReadsAFileLinkBelowAnOutputFolderThatStaysInside(t *testing.T) {
 
 // A file setting is read as named, so a link there gets the file rule.
 func TestImport_RefusesAFileSettingLinkedOutside(t *testing.T) {
-	printed, err := previewAndImport(t, func(t *testing.T, root, outside string) {
+	printed, err := previewAndFailedImport(t, func(t *testing.T, root, outside string) {
 		t.Helper()
 		writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [ellipsis]\noutputs:\n  ellipsis:\n    review-file: myreview.yaml\n")
 		writeFile(t, filepath.Join(outside, "priv.yaml"), "instructions: OUTSIDESECRET\n")

@@ -22,7 +22,7 @@ func TestImportPreview_EndsAsTheImportOnAPersonalFileLinkedToAnIgnoredPipe(t *te
 		"personal config linked to the null device": {at: config.LocalOverrideFileName, to: os.DevNull, want: "refusing to read"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := previewAndImport(t, func(t *testing.T, root, _ string) {
+			_, err := previewAndFailedImport(t, func(t *testing.T, root, _ string) {
 				t.Helper()
 				writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\n")
 				// The real run lists the personal config in .gitignore before

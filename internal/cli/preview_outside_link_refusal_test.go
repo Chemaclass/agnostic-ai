@@ -182,7 +182,7 @@ func TestImportPreview_EndsAsTheImportOnASpecLinkedOutOfASourceFolder(t *testing
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			printed, err := previewAndImport(t, func(t *testing.T, root, outside string) {
+			printed, err := previewAndFailedImport(t, func(t *testing.T, root, outside string) {
 				t.Helper()
 				base := filepath.Dir(root)
 				rules := filepath.Join(outside, filepath.FromSlash(tc.rules))
@@ -435,7 +435,7 @@ func TestImportPreview_EndsAsTheImportOnASpecLinkedToAPipe(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := previewAndImport(t, func(t *testing.T, root, outside string) {
+			_, err := previewAndFailedImport(t, func(t *testing.T, root, outside string) {
 				t.Helper()
 				buildSpecReplacedThroughALink(t, root, outside, tc.build)
 			}, "claude")

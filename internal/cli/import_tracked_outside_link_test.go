@@ -145,7 +145,7 @@ func TestImport_FollowsALinkANestedRepositoryTracks(t *testing.T) {
 // commits counts as the project's.
 func TestImport_RefusesALinkASubmoduleTracks(t *testing.T) {
 	withoutUserAllowList(t)
-	_, err := previewAndImport(t, func(t *testing.T, root, outside string) {
+	_, err := previewAndFailedImport(t, func(t *testing.T, root, outside string) {
 		t.Helper()
 		writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\n")
 		writeFile(t, filepath.Join(outside, "skills", "s", "SKILL.md"), "---\nname: s\ndescription: d\n---\n"+trackedOutsideMarker+"\n")
@@ -167,7 +167,7 @@ func TestImport_RefusesALinkASubmoduleTracks(t *testing.T) {
 // files.
 func TestImport_RefusesATrackedLinkBelowManyFiles(t *testing.T) {
 	withoutUserAllowList(t)
-	_, err := previewAndImport(t, func(t *testing.T, root, outside string) {
+	_, err := previewAndFailedImport(t, func(t *testing.T, root, outside string) {
 		t.Helper()
 		writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\noutputs:\n  grok:\n    dir: gk\n")
 		for i := range 2000 + 1 {
@@ -187,7 +187,7 @@ func TestImport_RefusesATrackedLinkBelowManyFiles(t *testing.T) {
 // outside it behind many files.
 func TestImport_RefusesATrackedLinkBelowManyFilesInALinkedFolder(t *testing.T) {
 	withoutUserAllowList(t)
-	_, err := previewAndImport(t, func(t *testing.T, root, outside string) {
+	_, err := previewAndFailedImport(t, func(t *testing.T, root, outside string) {
 		t.Helper()
 		writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\n")
 		tools := filepath.Join(root, "tools", "claude")
@@ -209,7 +209,7 @@ func TestImport_RefusesATrackedLinkBelowManyFilesInALinkedFolder(t *testing.T) {
 // through the link, so a link below its target counts too.
 func TestImport_RefusesATrackedLinkBelowALinkedOutputFolder(t *testing.T) {
 	withoutUserAllowList(t)
-	_, err := previewAndImport(t, func(t *testing.T, root, outside string) {
+	_, err := previewAndFailedImport(t, func(t *testing.T, root, outside string) {
 		t.Helper()
 		writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\noutputs:\n  grok:\n    dir: gk\n")
 		writeFile(t, filepath.Join(root, "tools", "g", "keep"), "")

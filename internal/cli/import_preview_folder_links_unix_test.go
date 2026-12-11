@@ -111,7 +111,7 @@ func TestImportPreview_EndsAsTheImportOnAPipeInASkillFolderLinkedOut(t *testing.
 	}
 	for name, build := range cases {
 		t.Run(name, func(t *testing.T) {
-			_, err := previewAndImport(t, func(t *testing.T, root, outside string) {
+			_, err := previewAndFailedImport(t, func(t *testing.T, root, outside string) {
 				t.Helper()
 				writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\n")
 				// The user trusts the outside folder, so the import goes on

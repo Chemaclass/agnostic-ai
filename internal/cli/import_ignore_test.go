@@ -7,14 +7,33 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 // Import followed by sync must preserve ordered negations and pattern
 // whitespace on every target sharing the ignore-file writer (#761).
 func TestImportIgnore_PreservesHandAuthoredPatternsOnEveryTarget(t *testing.T) {
-	for target, file := range ignoreFileByTarget {
+	ignoreFiles := map[string]string{
+		"aider":    ".aiderignore",
+		"augment":  ".augmentignore",
+		"crush":    ".crushignore",
+		"cursor":   ".cursorignore",
+		"gemini":   ".geminiignore",
+		"qwen":     ".qwenignore",
+		"junie":    ".aiignore",
+		"kiro":     ".kiroignore",
+		"kilo":     ".kilocodeignore",
+		"trae":     ".trae/.ignore",
+		"windsurf": ".devinignore",
+	}
+	for target := range adapters.TargetsSupportingKind()[spec.KindIgnore] {
 		t.Run(target, func(t *testing.T) {
+			file, ok := ignoreFiles[target]
+			if !ok {
+				t.Fatalf("no native ignore fixture for %s", target)
+			}
 			dir := t.TempDir()
 			testutil.Chdir(t, dir)
 			silence(t)
