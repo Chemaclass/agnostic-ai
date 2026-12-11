@@ -62,44 +62,9 @@ func runImportUser(cmd *cobra.Command, args []string, dryRun bool) error {
 	}
 	defer func() { _ = os.RemoveAll(stage) }()
 
-	// Anything a home spec already provides, shared or local, is left
-	// out: importing it again would copy a local secret into the
-	// shared home, or add a second spec for one key.
-	priorSettings, err := snapshotImportedUserSettings(source)
-	if err != nil {
-		return err
-	}
-	names, err := loadUserBuiltins(source, nil)
-	if err != nil {
-		return err
-	}
-	layers, err := userLayers(source, names)
-	if err != nil {
-		return err
-	}
-	bundle, err := spec.LoadLayered(layers)
-	if err != nil {
-		return err
-	}
 	warn := cmd.ErrOrStderr()
-	voiceUpdate, err := stageUserSettings(home, source, stage, targets, bundle.Settings, warn, priorSettings)
+	voiceUpdate, err := stageUserImport(home, source, stage, targets, warn)
 	if err != nil {
-		return err
-	}
-	state, err := loadUserState(filepath.Join(source, "state", "global.json"))
-	if err != nil {
-		return err
-	}
-	if err := stageUserPermissions(home, stage, targets, bundle.Settings, state, warn); err != nil {
-		return err
-	}
-	if err := stageUserTOMLArrays(home, stage, targets, bundle, state); err != nil {
-		return err
-	}
-	if err := stageUserMCP(home, stage, targets, bundle.MCPs, state, warn); err != nil {
-		return err
-	}
-	if err := stageUserHookFiles(home, stage, targets, bundle.Hooks, warn); err != nil {
 		return err
 	}
 
@@ -198,6 +163,49 @@ func runImportUser(cmd *cobra.Command, args []string, dryRun bool) error {
 	}
 	_, err = fmt.Fprintf(out, "Imported into %s: %s, %d already there, %d skipped. %s\n", source, written, kept, differ, userImportNextStep(targets, managed))
 	return err
+}
+
+func stageUserImport(home, source, stage string, targets []string, warn io.Writer) (*importedVoiceUpdate, error) {
+	// Anything a home spec already provides, shared or local, is left
+	// out: importing it again would copy a local secret into the
+	// shared home, or add a second spec for one key.
+	priorSettings, err := snapshotImportedUserSettings(source)
+	if err != nil {
+		return nil, err
+	}
+	names, err := loadUserBuiltins(source, nil)
+	if err != nil {
+		return nil, err
+	}
+	layers, err := userLayers(source, names)
+	if err != nil {
+		return nil, err
+	}
+	bundle, err := spec.LoadLayered(layers)
+	if err != nil {
+		return nil, err
+	}
+	voiceUpdate, err := stageUserSettings(home, source, stage, targets, bundle.Settings, warn, priorSettings)
+	if err != nil {
+		return nil, err
+	}
+	state, err := loadUserState(filepath.Join(source, "state", "global.json"))
+	if err != nil {
+		return nil, err
+	}
+	if err := stageUserPermissions(home, stage, targets, bundle.Settings, state, warn); err != nil {
+		return nil, err
+	}
+	if err := stageUserTOMLArrays(home, stage, targets, bundle, state); err != nil {
+		return nil, err
+	}
+	if err := stageUserMCP(home, stage, targets, bundle.MCPs, state, warn); err != nil {
+		return nil, err
+	}
+	if err := stageUserHookFiles(home, stage, targets, bundle.Hooks, warn); err != nil {
+		return nil, err
+	}
+	return voiceUpdate, nil
 }
 
 // userImportNextStep names a check that passes right after the import.

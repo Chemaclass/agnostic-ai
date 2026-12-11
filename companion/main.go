@@ -836,6 +836,41 @@ func floating(options application.WebviewWindowOptions) application.WebviewWindo
 	return options
 }
 
+func (s *shell) createWindows(saved settings) {
+	if err := s.bubbleMenu(); err != nil {
+		log.Fatal(err)
+	}
+	s.bubble = s.app.Window.NewWithOptions(floating(application.WebviewWindowOptions{
+		Name:   "bubble",
+		Title:  appName,
+		Width:  saved.bubbleSide(),
+		Height: saved.bubbleSide(),
+		Hidden: bubbleStartsHidden,
+		// The bubble is index.html: Wails serves pages only from a folder that has one.
+		URL: "/",
+	}))
+	s.prepareStartupBubble(saved.Bubble)
+	s.panel = s.app.Window.NewWithOptions(floating(application.WebviewWindowOptions{
+		Name:   "panel",
+		Title:  appName + " conversations",
+		Width:  panelWidth,
+		Height: panelHeight,
+		URL:    s.appCommands.panelPage(),
+		Hidden: true,
+		// The page handles Escape: it first closes its menu or a rename.
+	}))
+
+	s.bubblePressed = func() bool { return mousePressedOver(s.bubble.NativeWindow()) }
+
+	s.bubble.OnWindowEvent(events.Common.WindowDidMove, func(*application.WindowEvent) { s.bubbleMoved() })
+	s.bubble.OnWindowEvent(events.Common.WindowLostFocus, func(*application.WindowEvent) { s.panelLostFocus() })
+	s.panel.OnWindowEvent(events.Common.WindowLostFocus, func(*application.WindowEvent) { s.panelLostFocus() })
+
+	s.app.Event.RegisterApplicationEventHook(events.Mac.ApplicationShouldHandleReopen, func(event *application.ApplicationEvent) {
+		s.appReopened(event.Cancel)
+	})
+}
+
 func main() {
 	ask := asked(os.Args)
 	switch ask {
@@ -953,38 +988,7 @@ func main() {
 		s.app.Event.Emit(eventKeptShells, kept)
 	}
 	s.openPage = s.app.Browser.OpenURL
-	if err := s.bubbleMenu(); err != nil {
-		log.Fatal(err)
-	}
-	s.bubble = s.app.Window.NewWithOptions(floating(application.WebviewWindowOptions{
-		Name:   "bubble",
-		Title:  appName,
-		Width:  saved.bubbleSide(),
-		Height: saved.bubbleSide(),
-		Hidden: bubbleStartsHidden,
-		// The bubble is index.html: Wails serves pages only from a folder that has one.
-		URL: "/",
-	}))
-	s.prepareStartupBubble(saved.Bubble)
-	s.panel = s.app.Window.NewWithOptions(floating(application.WebviewWindowOptions{
-		Name:   "panel",
-		Title:  appName + " conversations",
-		Width:  panelWidth,
-		Height: panelHeight,
-		URL:    s.appCommands.panelPage(),
-		Hidden: true,
-		// The page handles Escape: it first closes its menu or a rename.
-	}))
-
-	s.bubblePressed = func() bool { return mousePressedOver(s.bubble.NativeWindow()) }
-
-	s.bubble.OnWindowEvent(events.Common.WindowDidMove, func(*application.WindowEvent) { s.bubbleMoved() })
-	s.bubble.OnWindowEvent(events.Common.WindowLostFocus, func(*application.WindowEvent) { s.panelLostFocus() })
-	s.panel.OnWindowEvent(events.Common.WindowLostFocus, func(*application.WindowEvent) { s.panelLostFocus() })
-
-	s.app.Event.RegisterApplicationEventHook(events.Mac.ApplicationShouldHandleReopen, func(event *application.ApplicationEvent) {
-		s.appReopened(event.Cancel)
-	})
+	s.createWindows(saved)
 	updateContext, stopUpdates := context.WithCancel(context.Background())
 	defer stopUpdates()
 	s.app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
