@@ -149,6 +149,23 @@ type hookMCPToolEntry struct {
 
 func (hookMCPToolEntry) isHookEntry() {}
 
+// handler tells a blocking command hook from an async one.
+type hookKey struct{ event, kind, identity, handler string }
+type accumulatedHook struct {
+	kind                   string
+	matchers               map[string]bool
+	matcherOrder           []string
+	everyTool              bool
+	timeout                int
+	onFailure              string
+	statusMessage          string
+	commandWindows         string
+	additionalContextLimit *int
+	async                  bool
+	server, tool           string
+	input                  map[string]any
+}
+
 // buildHooksJSON returns the rendered document or nil when no hooks
 // produce output. Walks the bundle, normalizes commands via
 // RewriteHookPath, then collapses (event, kind, identity) duplicates by
@@ -157,25 +174,20 @@ func (hookMCPToolEntry) isHookEntry() {}
 // two shapes never collide even when both fields happen to be empty
 // (both are filtered out before a key is ever created).
 func buildHooksJSON(sess *emit.Session, hooks []spec.Entry, notes *emit.Notes) *hooksDoc {
-	asyncFailClosed := 0
-	// handler tells a blocking command hook from an async one.
-	type key struct{ event, kind, identity, handler string }
-	type accum struct {
-		kind                   string
-		matchers               map[string]bool
-		matcherOrder           []string
-		everyTool              bool
-		timeout                int
-		onFailure              string
-		statusMessage          string
-		commandWindows         string
-		additionalContextLimit *int
-		async                  bool
-		server, tool           string
-		input                  map[string]any
+	byKey, keyOrder, asyncFailClosed := collectHookEntries(sess, hooks)
+	notes.FieldNoOp(target, spec.KindHook, "failClosed", asyncFailClosed,
+		"Codex applies onFailure block to synchronous command and MCP tool hooks, and skips the hook on SessionEnd, PreModelRequest and PostModelRequest; use a synchronous hook on another event for a failure gate")
+	if len(byKey) == 0 {
+		return nil
 	}
-	byKey := map[key]*accum{}
-	keyOrder := []key{}
+
+	return renderHookGroups(byKey, keyOrder)
+}
+
+func collectHookEntries(sess *emit.Session, hooks []spec.Entry) (map[hookKey]*accumulatedHook, []hookKey, int) {
+	asyncFailClosed := 0
+	byKey := map[hookKey]*accumulatedHook{}
+	keyOrder := []hookKey{}
 
 	for _, h := range hooks {
 		event, _ := h.Meta["event"].(string)
@@ -209,10 +221,10 @@ func buildHooksJSON(sess *emit.Session, hooks []spec.Entry, notes *emit.Notes) *
 				continue
 			}
 			input, _ := h.Meta["input"].(map[string]any)
-			k := key{event: event, kind: "mcp_tool", identity: server + "\x00" + tool, handler: onFailure}
+			k := hookKey{event: event, kind: "mcp_tool", identity: server + "\x00" + tool, handler: onFailure}
 			a, ok := byKey[k]
 			if !ok {
-				a = &accum{kind: "mcp_tool", matchers: map[string]bool{}, server: server, tool: tool, onFailure: onFailure}
+				a = &accumulatedHook{kind: "mcp_tool", matchers: map[string]bool{}, server: server, tool: tool, onFailure: onFailure}
 				byKey[k] = a
 				keyOrder = append(keyOrder, k)
 			}
@@ -241,10 +253,10 @@ func buildHooksJSON(sess *emit.Session, hooks []spec.Entry, notes *emit.Notes) *
 			// A blocking spec and an async one never share a handler:
 			// merged, a guard took the `async` of a logging hook and
 			// stopped blocking.
-			k := key{event: event, kind: "command", identity: cmd, handler: strconv.FormatBool(async) + onFailure}
+			k := hookKey{event: event, kind: "command", identity: cmd, handler: strconv.FormatBool(async) + onFailure}
 			a, ok := byKey[k]
 			if !ok {
-				a = &accum{kind: "command", matchers: map[string]bool{}, onFailure: onFailure}
+				a = &accumulatedHook{kind: "command", matchers: map[string]bool{}, onFailure: onFailure}
 				byKey[k] = a
 				keyOrder = append(keyOrder, k)
 			}
@@ -275,12 +287,10 @@ func buildHooksJSON(sess *emit.Session, hooks []spec.Entry, notes *emit.Notes) *
 		}
 	}
 
-	notes.FieldNoOp(target, spec.KindHook, "failClosed", asyncFailClosed,
-		"Codex applies onFailure block to synchronous command and MCP tool hooks, and skips the hook on SessionEnd, PreModelRequest and PostModelRequest; use a synchronous hook on another event for a failure gate")
-	if len(byKey) == 0 {
-		return nil
-	}
+	return byKey, keyOrder, asyncFailClosed
+}
 
+func renderHookGroups(byKey map[hookKey]*accumulatedHook, keyOrder []hookKey) *hooksDoc {
 	type matcherCmdKey struct{ event, matcher string }
 	groups := map[matcherCmdKey]*matcherGroup{}
 	groupOrder := []matcherCmdKey{}
