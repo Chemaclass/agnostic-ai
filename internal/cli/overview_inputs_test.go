@@ -90,11 +90,11 @@ func TestRunOverviewChecks_LeavesNoWarningOrNoteBuffered(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	buffered := adapters.PendingCapabilityWarningsCount() + adapters.PendingCoverageNotesCount()
+	buffered := adapters.DefaultNotes().PendingCapabilityWarningsCount() + adapters.DefaultNotes().PendingCoverageNotesCount()
 
 	runOverviewChecks(".", cfg, b)
 
-	if n := adapters.PendingCapabilityWarningsCount() + adapters.PendingCoverageNotesCount(); n != buffered {
+	if n := adapters.DefaultNotes().PendingCapabilityWarningsCount() + adapters.DefaultNotes().PendingCoverageNotesCount(); n != buffered {
 		t.Errorf("collecting findings changed the buffered warnings and notes from %d to %d", buffered, n)
 	}
 }

@@ -118,11 +118,11 @@ func TestTargetQueries_LeaveModelAliasesOutOfSharedNotes(t *testing.T) {
 		{"hooks", "echo ready", func() any { return TargetHooks("codex", []spec.Entry{entry})[0].Meta["command"] }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			TakeResolvedAliases()
+			DefaultNotes().TakeResolvedAliases()
 			if got := tc.read(); got != tc.want {
 				t.Errorf("resolved value = %v, want %v", got, tc.want)
 			}
-			if got := TakeResolvedAliases(); len(got) != 0 {
+			if got := DefaultNotes().TakeResolvedAliases(); len(got) != 0 {
 				t.Errorf("query recorded aliases in shared notes: %v", got)
 			}
 		})

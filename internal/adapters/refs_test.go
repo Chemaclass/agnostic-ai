@@ -31,7 +31,7 @@ func TestReferences_UseTheRegisteredAdaptersForms(t *testing.T) {
 	if got := commands[0].Body; got != want {
 		t.Errorf("command body = %q, want %q", got, want)
 	}
-	rules, _, err := emit.PrepareScopedRules(bundle, cfg, adapter.Name())
+	rules, _, err := emit.PrepareScopedDocumentsInto(emit.DiscardNotes, bundle, cfg, adapter.Name(), nil, nil)
 	if err != nil || len(rules.Rules) != 1 {
 		t.Fatalf("expected one rule, got %v, %v", rules.Rules, err)
 	}

@@ -176,10 +176,6 @@ func (notes *Notes) TargetHooksForEmit(target string, hooks []spec.Entry) []spec
 	return out
 }
 
-func TargetHooksForEmit(target string, hooks []spec.Entry) []spec.Entry {
-	return (*Notes)(nil).TargetHooksForEmit(target, hooks)
-}
-
 func targetHooks(notes *Notes, target string, hooks []spec.Entry) ([]spec.Entry, int) {
 	if len(hooks) == 0 {
 		return hooks, 0

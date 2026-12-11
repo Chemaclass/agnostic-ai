@@ -82,7 +82,7 @@ func TestMergeSettingsCustomKeys_ReplacesAManagedScalar(t *testing.T) {
 			"sandbox": map[string]any{"enabled": true},
 		}}),
 	}
-	MergeSettingsCustomKeys(keys, entries, "factory")
+	DiscardNotes.MergeSettingsCustomKeys(keys, entries, "factory")
 	if keys["model"] != "droid-core" {
 		t.Errorf("model = %#v, want the x-factory block to win", keys["model"])
 	}
@@ -93,7 +93,7 @@ func TestMergeSettingsCustomKeys_ReplacesAManagedScalar(t *testing.T) {
 
 func TestMergeSettingsCustomKeys_LeavesManagedKeysAloneWithoutABlock(t *testing.T) {
 	keys := map[string]any{"model": "portable-model"}
-	MergeSettingsCustomKeys(keys, []spec.Entry{settingsEntry("base", nil)}, "factory")
+	DiscardNotes.MergeSettingsCustomKeys(keys, []spec.Entry{settingsEntry("base", nil)}, "factory")
 	if len(keys) != 1 || keys["model"] != "portable-model" {
 		t.Errorf("keys = %#v, want the managed map untouched", keys)
 	}
@@ -109,7 +109,7 @@ func TestMergeSettingsCustomKeys_UnionsListsWithTheManagedOnes(t *testing.T) {
 			"commandBlocklist": []any{"author-only", "curl"},
 		}}),
 	}
-	MergeSettingsCustomKeys(keys, entries, "factory")
+	DiscardNotes.MergeSettingsCustomKeys(keys, entries, "factory")
 	want := []any{"rm *", "curl", "author-only"}
 	if !reflect.DeepEqual(keys["commandBlocklist"], want) {
 		t.Errorf("commandBlocklist = %#v, want %#v", keys["commandBlocklist"], want)
@@ -131,7 +131,7 @@ func TestMergeSettingsCustomKeys_MergesObjectsKeyByKey(t *testing.T) {
 			},
 		}}),
 	}
-	MergeSettingsCustomKeys(keys, entries, "claude")
+	DiscardNotes.MergeSettingsCustomKeys(keys, entries, "claude")
 	want := map[string]any{
 		"allow":       []any{"Read(**)"},
 		"deny":        []any{"Bash(rm:*)", "AuthorOnly"},
@@ -203,7 +203,7 @@ func TestMergeSettingsCustomRecordMap_TakesACollidingRecordWhole(t *testing.T) {
 			},
 		}}),
 	}
-	MergeSettingsCustomRecordMap(keys, entries, "qoder", "mcpServers")
+	DiscardNotes.MergeSettingsCustomRecordMap(keys, entries, "qoder", "mcpServers")
 
 	servers, ok := keys["mcpServers"].(map[string]any)
 	if !ok {
@@ -235,7 +235,7 @@ func TestMergeSettingsCustomRecordMap_ReplacesAStdioRecordWithAnHTTPOne(t *testi
 			},
 		}}),
 	}
-	MergeSettingsCustomRecordMap(keys, entries, "qoder", "mcpServers")
+	DiscardNotes.MergeSettingsCustomRecordMap(keys, entries, "qoder", "mcpServers")
 
 	foo := keys["mcpServers"].(map[string]any)["foo"].(map[string]any)
 	for _, stale := range []string{"command", "args"} {
@@ -259,7 +259,7 @@ func TestMergeSettingsCustomRecordMap_UnionsByName(t *testing.T) {
 			"mcpServers": map[string]any{"hatchonly": map[string]any{"command": "author"}},
 		}}),
 	}
-	MergeSettingsCustomRecordMap(keys, entries, "qoder", "mcpServers")
+	DiscardNotes.MergeSettingsCustomRecordMap(keys, entries, "qoder", "mcpServers")
 
 	servers := keys["mcpServers"].(map[string]any)
 	for _, name := range []string{"keepme", "hatchonly"} {

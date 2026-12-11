@@ -39,10 +39,6 @@ func (collector *Notes) SuppressKnownCapabilityWarnings(known map[string]bool) i
 	return len(removed)
 }
 
-func SuppressKnownCapabilityWarnings(known map[string]bool) int {
-	return (*Notes)(nil).SuppressKnownCapabilityWarnings(known)
-}
-
 // SuppressKnownCoverageNotes removes known notes while retaining omitted-entry tracking.
 func (collector *Notes) SuppressKnownCoverageNotes(known map[string]bool) int {
 	coverage := &collector.buffer().coverage
@@ -113,8 +109,4 @@ func (collector *Notes) SuppressKnownCoverageNotes(known map[string]bool) int {
 	}
 	coverage.pendingText = texts
 	return len(removed)
-}
-
-func SuppressKnownCoverageNotes(known map[string]bool) int {
-	return (*Notes)(nil).SuppressKnownCoverageNotes(known)
 }

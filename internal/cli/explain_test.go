@@ -300,7 +300,7 @@ Deploy.
 `)
 	testutil.Chdir(t, dir)
 	silence(t)
-	adapters.DrainNotes()
+	adapters.DefaultNotes().DrainNotes()
 
 	root := NewRootCmd("test")
 	root.SetOut(&bytes.Buffer{})
@@ -308,7 +308,7 @@ Deploy.
 	if err := root.Execute(); err != nil {
 		t.Fatal(err)
 	}
-	if notes := adapters.DrainNotes(); notes != nil {
+	if notes := adapters.DefaultNotes().DrainNotes(); notes != nil {
 		t.Errorf("explain buffered %d notes it never reports: %+v", len(notes), notes)
 	}
 }

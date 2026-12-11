@@ -15,8 +15,9 @@ func swapWarnerForNotes(t *testing.T) *bytes.Buffer {
 	prev := Warner()
 	SetWarner(buf)
 	t.Cleanup(func() { SetWarner(prev) })
-	ResetCoverageNotes()
-	t.Cleanup(ResetCoverageNotes)
+	notes := DefaultNotes()
+	notes.ResetCoverageNotes()
+	t.Cleanup(notes.ResetCoverageNotes)
 	return buf
 }
 
@@ -400,23 +401,24 @@ func TestFieldNoOp_ParentNoteAndFalseFlagDoNotHideANote(t *testing.T) {
 // tool reads after the notes print still skips it (#1666).
 func TestNoteEntryOmitted_LastsUntilReset(t *testing.T) {
 	swapWarnerForNotes(t)
-	NoteEntryOmitted("zed", spec.KindMCP, "gh")
+	notes := DefaultNotes()
+	notes.EntryOmitted("zed", spec.KindMCP, "gh")
 
-	FlushCoverageNotes()
-	DiscardCoverageNotes()
+	notes.FlushCoverageNotes()
+	notes.DiscardCoverageNotes()
 	restore := SetAsideNotes()
-	if OmittedEntry("zed", spec.KindMCP, "gh") {
+	if notes.OmittedEntry("zed", spec.KindMCP, "gh") {
 		t.Error("a capture sees the omission it set aside")
 	}
 	restore()
-	if !OmittedEntry("zed", spec.KindMCP, "gh") {
+	if !notes.OmittedEntry("zed", spec.KindMCP, "gh") {
 		t.Error("the omission did not outlive the flush, discard, and capture")
 	}
-	if OmittedEntry("claude", spec.KindMCP, "gh") || OmittedEntry("zed", spec.KindSkill, "gh") {
+	if notes.OmittedEntry("claude", spec.KindMCP, "gh") || notes.OmittedEntry("zed", spec.KindSkill, "gh") {
 		t.Error("an omission leaked to another target or kind")
 	}
-	ResetCoverageNotes()
-	if OmittedEntry("zed", spec.KindMCP, "gh") {
+	notes.ResetCoverageNotes()
+	if notes.OmittedEntry("zed", spec.KindMCP, "gh") {
 		t.Error("reset kept the omission")
 	}
 }

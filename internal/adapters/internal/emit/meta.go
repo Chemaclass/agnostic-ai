@@ -202,7 +202,7 @@ func MergeCustomTargetMeta(front map[string]any, keys *[]string, meta map[string
 //
 // Adapter-owned keys overwrite top-level keys with the same name.
 func ResolveMeta(meta map[string]any, target string) map[string]any {
-	return (*Notes)(nil).ResolveMeta(meta, target)
+	return DiscardNotes.ResolveMeta(meta, target)
 }
 
 func (notes *Notes) ResolveMeta(meta map[string]any, target string) map[string]any {
@@ -221,7 +221,7 @@ func (notes *Notes) ResolveMeta(meta map[string]any, target string) map[string]a
 // that built `meta` programmatically pass nil and get alphabetical
 // order (deterministic across runs).
 func ResolveMetaOrdered(meta map[string]any, keys []string, target string) (map[string]any, []string) {
-	return (*Notes)(nil).ResolveMetaOrdered(meta, keys, target)
+	return DiscardNotes.ResolveMetaOrdered(meta, keys, target)
 }
 
 func (notes *Notes) ResolveMetaOrdered(meta map[string]any, keys []string, target string) (map[string]any, []string) {

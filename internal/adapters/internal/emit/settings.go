@@ -17,10 +17,6 @@ func (notes *Notes) SettingsModel(entries []spec.Entry, target string) string {
 	return model
 }
 
-func SettingsModel(entries []spec.Entry, target string) string {
-	return (*Notes)(nil).SettingsModel(entries, target)
-}
-
 // SettingsPermissions merges the portable allow, deny, and ask lists in
 // source order, removing duplicates while preserving the first spelling.
 func SettingsPermissions(entries []spec.Entry) map[string]any {
@@ -53,10 +49,6 @@ func SettingsPermissions(entries []spec.Entry) map[string]any {
 // target entry, else its default. Nil when none does.
 func (notes *Notes) SettingsEffort(entries []spec.Entry, target string) any {
 	return notes.lastSettingsValue(entries, "effort", target)
-}
-
-func SettingsEffort(entries []spec.Entry, target string) any {
-	return (*Notes)(nil).SettingsEffort(entries, target)
 }
 
 // lastSettingsValue resolves key for target in each settings spec and
@@ -103,8 +95,4 @@ func (notes *Notes) SettingsEffortLevel(entries []spec.Entry, target string, lev
 	}
 	notes.FieldNoOp(target, spec.KindSettings, "effort", 1, fmt.Sprintf("%v is not a repository effort it accepts: %s", effort, accepted))
 	return ""
-}
-
-func SettingsEffortLevel(entries []spec.Entry, target string, levels []string) string {
-	return (*Notes)(nil).SettingsEffortLevel(entries, target, levels)
 }

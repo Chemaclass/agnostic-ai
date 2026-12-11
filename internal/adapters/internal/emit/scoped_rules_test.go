@@ -16,7 +16,7 @@ func TestPrepareScopedRules_PreservesConditionsWithoutMutatingSource(t *testing.
 	meta := map[string]any{"scope": "services/payments", "globs": "services/payments/**", "alwaysApply": true, "x-continue": map[string]any{"globs": "services/payments/**/*.go"}}
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindRule, Name: "money", Meta: meta}})
 	cfg := &config.Config{OnUnsupported: "error"}
-	prepared, files, err := PrepareScopedRules(b, cfg, "continue")
+	prepared, files, err := PrepareScopedDocumentsInto(DiscardNotes, b, cfg, "continue", nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +33,7 @@ func TestPrepareScopedRules_PreservesConditionsWithoutMutatingSource(t *testing.
 	if meta["globs"] != "services/payments/**" || meta["alwaysApply"] != true {
 		t.Fatal("source mutated")
 	}
-	if _, _, err := PrepareScopedRules(b, cfg, "codex"); err != nil {
+	if _, _, err := PrepareScopedDocumentsInto(DiscardNotes, b, cfg, "codex", nil, nil); err != nil {
 		t.Fatalf("Codex should resolve its own selector: %v", err)
 	}
 }
@@ -52,7 +52,7 @@ func TestPrepareScopedRules_RejectsUnrepresentableConditions(t *testing.T) {
 		t.Run(tc.target, func(t *testing.T) {
 			tc.meta["scope"] = "payments"
 			b := spec.NewBundle([]spec.Entry{{Kind: spec.KindRule, Name: "money", Path: "rules/money.md", Meta: tc.meta}})
-			if _, _, err := PrepareScopedRules(b, &config.Config{OnUnsupported: "error"}, tc.target); err == nil || !strings.Contains(err.Error(), "rules/money.md") {
+			if _, _, err := PrepareScopedDocumentsInto(DiscardNotes, b, &config.Config{OnUnsupported: "error"}, tc.target, nil, nil); err == nil || !strings.Contains(err.Error(), "rules/money.md") {
 				t.Fatalf("expected actionable error, got %v", err)
 			}
 		})
@@ -66,7 +66,7 @@ func TestPrepareScopedRules_RejectsUnrepresentableConditions(t *testing.T) {
 func TestPrepareScopedRules_AntigravityUsesGlobTrigger(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindRule, Name: "auth", Path: "rules/backend/auth.md", Meta: map[string]any{"scope": "backend"}}})
-	prepared, files, err := PrepareScopedRules(b, &config.Config{OnUnsupported: "error"}, "antigravity")
+	prepared, files, err := PrepareScopedDocumentsInto(DiscardNotes, b, &config.Config{OnUnsupported: "error"}, "antigravity", nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func TestPrepareScopedRules_PreservesAntigravityTriggerOverride(t *testing.T) {
 		},
 	}
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindRule, Name: "manual-only", Meta: meta}})
-	prepared, _, err := PrepareScopedRules(b, &config.Config{OnUnsupported: "error"}, "antigravity")
+	prepared, _, err := PrepareScopedDocumentsInto(DiscardNotes, b, &config.Config{OnUnsupported: "error"}, "antigravity", nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +129,7 @@ func TestPrepareScopedRules_PreservesAntigravityTriggerOverride(t *testing.T) {
 func TestPrepareScopedRules_TargetScopePrecedesLayout(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindRule, Name: "money", Scope: "payments", Meta: map[string]any{"x-codex": map[string]any{"scope": "other"}}, Body: "money convention"}})
-	_, files, err := PrepareScopedRules(b, &config.Config{}, "codex")
+	_, files, err := PrepareScopedDocumentsInto(DiscardNotes, b, &config.Config{}, "codex", nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,9 +143,8 @@ func TestPrepareScopedRules_UnionRejectsNarrowExternalFiltersWithoutWidening(t *
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindRule, Name: "module-a", Path: "rules/module-a.md", Body: "Module convention.", Meta: map[string]any{"scope": "src/a", "globs": "tests/a/**/*.go"}}})
 	for _, policy := range []string{"warn", "silent", "error"} {
 		t.Run(policy, func(t *testing.T) {
-			ResetCoverageNotes()
-			t.Cleanup(ResetCoverageNotes)
-			prepared, files, err := PrepareScopedRules(b, &config.Config{OnUnsupported: policy}, "codex")
+			collector, _ := newTestNotes()
+			prepared, files, err := PrepareScopedDocumentsInto(collector, b, &config.Config{OnUnsupported: policy}, "codex", nil, nil)
 			if policy == "error" {
 				if err == nil || !strings.Contains(err.Error(), "tests/a/**/*.go") {
 					t.Errorf("expected the unrepresentable selector in the error, got %v", err)
@@ -156,7 +155,7 @@ func TestPrepareScopedRules_UnionRejectsNarrowExternalFiltersWithoutWidening(t *
 			if len(files) != 0 || len(prepared.Rules) != 0 {
 				t.Errorf("union must not be partially emitted or widened: %+v, %+v", prepared, files)
 			}
-			notes := DrainNotes()
+			notes := collector.DrainNotes()
 			if policy == "warn" && (len(notes) != 1 || !strings.Contains(notes[0].Reason, "tests/a/**/*.go")) {
 				t.Errorf("expected a precise selector warning, got %+v", notes)
 			}
@@ -186,7 +185,7 @@ func TestPrepareScopedRules_UnionPreservesNativePatterns(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.meta["scope"] = "src/a"
 			b := spec.NewBundle([]spec.Entry{{Kind: spec.KindRule, Name: "module-a", Meta: tc.meta}})
-			prepared, files, err := PrepareScopedRules(b, &config.Config{OnUnsupported: "error"}, "claude")
+			prepared, files, err := PrepareScopedDocumentsInto(DiscardNotes, b, &config.Config{OnUnsupported: "error"}, "claude", nil, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -205,11 +204,11 @@ func TestPrepareScopedRules_ScalarSelectorsRejectLiteralCommas(t *testing.T) {
 	for _, target := range []string{"cursor", "copilot", "windsurf", "trae", "antigravity"} {
 		t.Run(target, func(t *testing.T) {
 			b := spec.NewBundle([]spec.Entry{{Kind: spec.KindRule, Name: "module-a", Meta: map[string]any{"scope": "src/a", "paths": []string{"tests/a,**"}}}})
-			if _, _, err := PrepareScopedRules(b, &config.Config{OnUnsupported: "error"}, target); err == nil || !strings.Contains(err.Error(), "tests/a,**") {
+			if _, _, err := PrepareScopedDocumentsInto(DiscardNotes, b, &config.Config{OnUnsupported: "error"}, target, nil, nil); err == nil || !strings.Contains(err.Error(), "tests/a,**") {
 				t.Errorf("expected unsupported literal comma selector, got %v", err)
 			}
 			b.Rules[0].Meta["paths"] = []string{"tests/{a,b}/**"}
-			if _, _, err := PrepareScopedRules(b, &config.Config{OnUnsupported: "error"}, target); err != nil {
+			if _, _, err := PrepareScopedDocumentsInto(DiscardNotes, b, &config.Config{OnUnsupported: "error"}, target, nil, nil); err != nil {
 				t.Errorf("brace commas must remain supported: %v", err)
 			}
 		})
@@ -219,21 +218,21 @@ func TestPrepareScopedRules_ScalarSelectorsRejectLiteralCommas(t *testing.T) {
 func TestPrepareScopedRules_NativeOnlySelectorsDoNotActivateOtherTargets(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindRule, Name: "frontend", Scope: "backend", Path: "rules/backend/frontend.md", Meta: map[string]any{"x-continue": map[string]any{"globs": []string{"src/**"}}}}})
-	prepared, files, err := PrepareScopedRules(b, &config.Config{OnUnsupported: "error"}, "continue")
+	prepared, files, err := PrepareScopedDocumentsInto(DiscardNotes, b, &config.Config{OnUnsupported: "error"}, "continue", nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(prepared.Rules) != 1 || prepared.Rules[0].Scope != "backend" || len(files) != 0 {
 		t.Errorf("native selector must retain placement: %+v, %+v", prepared, files)
 	}
-	if _, _, err := PrepareScopedRules(b, &config.Config{OnUnsupported: "error"}, "codex"); err == nil || !strings.Contains(err.Error(), "target-native selectors for continue") {
+	if _, _, err := PrepareScopedDocumentsInto(DiscardNotes, b, &config.Config{OnUnsupported: "error"}, "codex", nil, nil); err == nil || !strings.Contains(err.Error(), "target-native selectors for continue") {
 		t.Errorf("native-only filter must not become a Codex directory rule: %v", err)
 	}
 	if got := EntryPointRules(b, "codex"); len(got.Rules) != 0 {
 		t.Error("native-only rule leaked to Codex root context")
 	}
 	b.Rules[0].Meta["globs"] = "tests/**"
-	if _, files, err := PrepareScopedRules(b, &config.Config{OnUnsupported: "error"}, "codex"); err != nil || len(files) != 2 {
+	if _, files, err := PrepareScopedDocumentsInto(DiscardNotes, b, &config.Config{OnUnsupported: "error"}, "codex", nil, nil); err != nil || len(files) != 2 {
 		t.Errorf("portable fallback must remain available on Codex: %+v, %v", files, err)
 	}
 }
@@ -241,7 +240,7 @@ func TestPrepareScopedRules_NativeOnlySelectorsDoNotActivateOtherTargets(t *test
 func TestPrepareScopedRules_UnverifiedNativeSelectorsDoNotBypassDirectoryLimits(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindRule, Name: "frontend", Scope: "backend", Meta: map[string]any{"x-codex": map[string]any{"globs": "src/**/*.go"}}}})
-	if _, _, err := PrepareScopedRules(b, &config.Config{OnUnsupported: "error"}, "codex"); err == nil || !strings.Contains(err.Error(), "src/**/*.go") {
+	if _, _, err := PrepareScopedDocumentsInto(DiscardNotes, b, &config.Config{OnUnsupported: "error"}, "codex", nil, nil); err == nil || !strings.Contains(err.Error(), "src/**/*.go") {
 		t.Errorf("unsupported native field bypassed directory validation: %v", err)
 	}
 	b.Rules[0].Scope = ""

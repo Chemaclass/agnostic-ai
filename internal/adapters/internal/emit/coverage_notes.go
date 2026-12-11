@@ -21,7 +21,7 @@ import (
 // skipped and the user has no signal that content did not reach a target.
 //
 // The store mirrors the capability-warning buffer: adapters call
-// NoteCoverageGap at their skip site, sync flushes once via
+// CoverageGap at their skip site, sync flushes once via
 // FlushCoverageNotes, and a digest feeds the same sticky-suppression as
 // the capability warnings so unchanged notes do not repeat across runs.
 
@@ -116,10 +116,6 @@ func (collector *Notes) EntryOmitted(target string, kind spec.Kind, name string)
 	coverage.mu.Unlock()
 }
 
-func NoteEntryOmitted(target string, kind spec.Kind, name string) {
-	(*Notes)(nil).EntryOmitted(target, kind, name)
-}
-
 // OmittedEntry reports whether target's output left out the spec of
 // kind named name since the last ResetCoverageNotes.
 func (collector *Notes) OmittedEntry(target string, kind spec.Kind, name string) bool {
@@ -127,10 +123,6 @@ func (collector *Notes) OmittedEntry(target string, kind spec.Kind, name string)
 	coverage.mu.Lock()
 	defer coverage.mu.Unlock()
 	return coverage.omitted[omittedEntry{target, kind, name}]
-}
-
-func OmittedEntry(target string, kind spec.Kind, name string) bool {
-	return (*Notes)(nil).OmittedEntry(target, kind, name)
 }
 
 // RecordEnvironmentFields records the fields that target's environment
@@ -170,10 +162,6 @@ func (collector *Notes) RecordEnvironmentFields(target string, envs []spec.Entry
 	}
 	coverage.environmentFields[target] = fields
 	coverage.mu.Unlock()
-}
-
-func RecordEnvironmentFields(target string, envs []spec.Entry) {
-	(*Notes)(nil).RecordEnvironmentFields(target, envs)
 }
 
 // pruneFieldNotesLocked drops each environment field note whose field
@@ -229,11 +217,7 @@ func (collector *Notes) CoverageGap(target string, kind spec.Kind, count int, vi
 	coverage.mu.Unlock()
 }
 
-func NoteCoverageGap(target string, kind spec.Kind, count int, via string) {
-	(*Notes)(nil).CoverageGap(target, kind, count, via)
-}
-
-// NoteFieldNoOp records that count specs of kind reach target in full,
+// FieldNoOp records that count specs of kind reach target in full,
 // but field has no effect once they land there: the target's config
 // format has no key for it, or a same-named key means something
 // unrelated. Use this instead of NoteCoverageGap when the entry itself is
@@ -246,18 +230,10 @@ func (collector *Notes) FieldNoOp(target string, kind spec.Kind, field string, c
 	collector.noteFieldNoOp(target, kind, field, count, reason, false)
 }
 
-func NoteFieldNoOp(target string, kind spec.Kind, field string, count int, reason string) {
-	(*Notes)(nil).FieldNoOp(target, kind, field, count, reason)
-}
-
-// NoteSkillFieldNoOp is NoteFieldNoOp for a skill; shared marks a copy
+// NoteSkillFieldNoOp is FieldNoOp for a skill; shared marks a copy
 // in a shared user-level skills directory, which carries no target overrides.
 func (collector *Notes) NoteSkillFieldNoOp(target, field string, count int, reason string, shared bool) {
 	collector.noteFieldNoOp(target, spec.KindSkill, field, count, reason, shared)
-}
-
-func NoteSkillFieldNoOp(target, field string, count int, reason string, shared bool) {
-	(*Notes)(nil).NoteSkillFieldNoOp(target, field, count, reason, shared)
 }
 
 func (collector *Notes) noteFieldNoOp(target string, kind spec.Kind, field string, count int, reason string, shared bool) {
@@ -279,7 +255,7 @@ func (collector *Notes) noteFieldNoOp(target string, kind spec.Kind, field strin
 	coverage.mu.Unlock()
 }
 
-// NoteSurfaceGap records that count specs of kind emit to target and
+// SurfaceGap records that count specs of kind emit to target and
 // then run on some of its surfaces but not surface. Use this instead of
 // NoteFieldNoOp when the target does honor the spec somewhere: a
 // field-no-op note claims the whole target ignores it, which would be
@@ -298,11 +274,7 @@ func (collector *Notes) SurfaceGap(target string, kind spec.Kind, count int, sur
 	coverage.mu.Unlock()
 }
 
-func NoteSurfaceGap(target string, kind spec.Kind, count int, surface, reason string) {
-	(*Notes)(nil).SurfaceGap(target, kind, count, surface, reason)
-}
-
-// NoteProject records a project-wide note that belongs to no single
+// Project records a project-wide note that belongs to no single
 // target, so none of the per-target shapes above fit. text is the full
 // sentence after the `note: ` prefix. Buffering it here, instead of
 // printing at the call site, gives it the same unchanged-since-last-sync
@@ -315,10 +287,6 @@ func (collector *Notes) Project(text string) {
 	coverage.mu.Lock()
 	coverage.pendingText = append(coverage.pendingText, text)
 	coverage.mu.Unlock()
-}
-
-func NoteProject(text string) {
-	(*Notes)(nil).Project(text)
 }
 
 // NoteTargetText records a note about count specs of kind on target
@@ -339,10 +307,6 @@ func (collector *Notes) NoteTargetText(target string, kind spec.Kind, count int,
 	coverage.mu.Unlock()
 }
 
-func NoteTargetText(target string, kind spec.Kind, count int, text string) {
-	(*Notes)(nil).NoteTargetText(target, kind, count, text)
-}
-
 // textDropRecordLocked is the record of a text note: its owner when one was
 // recorded, else the project. Caller holds coverageNoteState.mu.
 func (coverage *coverageBuffer) textDropRecordLocked(text string) DropRecord {
@@ -360,10 +324,6 @@ func (coverage *coverageBuffer) textDropRecordLocked(text string) DropRecord {
 // buffers. Safe to call when empty.
 func (collector *Notes) FlushCoverageNotes() {
 	collector.FlushCoverageNotesTo(collector.warner())
-}
-
-func FlushCoverageNotes() {
-	(*Notes)(nil).FlushCoverageNotes()
 }
 
 func (collector *Notes) FlushCoverageNotesTo(w io.Writer) {
@@ -550,10 +510,6 @@ func (collector *Notes) ResetCoverageNotes() {
 	coverage.mu.Unlock()
 }
 
-func ResetCoverageNotes() {
-	(*Notes)(nil).ResetCoverageNotes()
-}
-
 // DiscardCoverageNotes clears the buffered notes without printing, as a
 // flush would, and keeps the omitted entries for the list of what each
 // tool reads.
@@ -562,10 +518,6 @@ func (collector *Notes) DiscardCoverageNotes() {
 	coverage.mu.Lock()
 	coverage.discardCoverageNotesLocked()
 	coverage.mu.Unlock()
-}
-
-func DiscardCoverageNotes() {
-	(*Notes)(nil).DiscardCoverageNotes()
 }
 
 func (coverage *coverageBuffer) discardCoverageNotesLocked() {
@@ -627,10 +579,6 @@ func (collector *Notes) CoverageNotesDigest() string {
 	return hex.EncodeToString(sum[:])
 }
 
-func CoverageNotesDigest() string {
-	return (*Notes)(nil).CoverageNotesDigest()
-}
-
 // PendingCoverageNotesCount returns how many distinct coverage-gap
 // (target, kind, via), field-no-op (target, kind, field, reason), and
 // surface-gap (target, kind, surface, reason) notes are currently
@@ -646,10 +594,6 @@ func (collector *Notes) PendingCoverageNotesCount() int {
 		seen["project\x00"+text] = true
 	}
 	return len(seen)
-}
-
-func PendingCoverageNotesCount() int {
-	return (*Notes)(nil).PendingCoverageNotesCount()
 }
 
 // targetNoteKeysLocked returns one key per distinct coverage gap

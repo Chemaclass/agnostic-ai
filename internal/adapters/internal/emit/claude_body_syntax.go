@@ -55,10 +55,6 @@ func (notes *Notes) ReportClaudeBodySyntax(target string, kind spec.Kind, entrie
 	return notes.reportClaudeBodySyntax(target, kind, entries, mode, ClaudeSyntaxFor(target).forKind(kind), false)
 }
 
-func ReportClaudeBodySyntax(target string, kind spec.Kind, entries []spec.Entry, mode string) error {
-	return (*Notes)(nil).ReportClaudeBodySyntax(target, kind, entries, mode)
-}
-
 // ReportUserSkillSyntax accounts for Kilo inline shell placeholders at trusted user paths.
 func (notes *Notes) ReportUserSkillSyntax(target string, entries []spec.Entry, mode, home, dir string) error {
 	trusted := false
@@ -68,10 +64,6 @@ func (notes *Notes) ReportUserSkillSyntax(target string, entries []spec.Entry, m
 		}
 	}
 	return notes.reportClaudeBodySyntax(target, spec.KindSkill, entries, mode, ClaudeSyntaxFor(target).Skills, trusted)
-}
-
-func ReportUserSkillSyntax(target string, entries []spec.Entry, mode, home, dir string) error {
-	return (*Notes)(nil).ReportUserSkillSyntax(target, entries, mode, home, dir)
 }
 
 func (notes *Notes) reportClaudeBodySyntax(target string, kind spec.Kind, entries []spec.Entry, mode string, expands []spec.ClaudeSyntax, inlineShell bool) error {

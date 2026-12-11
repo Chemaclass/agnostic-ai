@@ -114,12 +114,8 @@ func SetWarner(w io.Writer) { emit.SetWarner(w) }
 // silences them can put it back.
 func Warner() io.Writer { return emit.Warner() }
 
-// ResetCapabilityWarnings clears buffered capability warnings without
-// printing. Used by tests and by `sync --watch` before each new pass.
-func ResetCapabilityWarnings() { emit.ResetCapabilityWarnings() }
-
-// ResolveMeta re-exports emit.ResolveMeta: a spec's meta as target sees
-// it, with its `x-<target>` keys flattened on top.
+// ResolveMeta returns a spec's meta as target sees it, with its
+// x-<target> keys flattened on top.
 func ResolveMeta(meta map[string]any, target string) map[string]any {
 	return emit.DiscardNotes.ResolveMeta(meta, target)
 }
@@ -177,34 +173,11 @@ func ReportHookProjectRoot(target string, hooks []spec.Entry, mode string, userL
 	return emit.FirstNotes(collectors).ReportHookProjectRoot(target, hooks, mode, userLevel)
 }
 
-// FlushCapabilityWarnings prints any buffered capability warnings,
-// grouped by kind, then clears the buffer. Call once at the end of a
-// sync pass.
-func FlushCapabilityWarnings() { emit.FlushCapabilityWarnings() }
-
-// RenderDroppedSummary writes a per-target summary of buffered capability
-// warnings and coverage notes (what each target could not fully emit)
-// without clearing either buffer. Call before the flushes.
-func RenderDroppedSummary(w io.Writer) { emit.RenderDroppedSummary(w) }
-
-// CapabilityWarningsDigest returns a stable hex digest of the currently
-// buffered capability warnings, "" when none. Used by sync to suppress
-// unchanged warning sets across runs.
-func CapabilityWarningsDigest() string { return emit.CapabilityWarningsDigest() }
-
-// PendingCapabilityWarningsCount returns the number of distinct
-// (target, kind) capability warnings currently buffered.
-func PendingCapabilityWarningsCount() int { return emit.PendingCapabilityWarningsCount() }
-
 // KnownOverlay is one path under `.agnostic-ai/overlays/` a target reads.
 type KnownOverlay = emit.KnownOverlay
 
 // KnownOverlays returns every overlay some target reads at sync.
 func KnownOverlays() []KnownOverlay { return emit.KnownOverlays() }
-
-// NoteProject buffers a project-wide note that belongs to no single
-// target, so it flushes and sticky-suppresses with the coverage notes.
-func NoteProject(text string) { emit.NoteProject(text) }
 
 // ClaudeModel reports whether model is a Claude Code model name.
 func ClaudeModel(model string) bool { return emit.ClaudeModel(model) }
@@ -220,10 +193,6 @@ func ModelAliasIn(meta map[string]any, target string) string { return emit.Model
 // ModelAlias returns the id alias names for target, and whether it is one
 // (re-exported from the emit layer).
 func ModelAlias(target, alias string) (string, bool) { return emit.ModelAlias(target, alias) }
-
-// TakeResolvedAliases re-exports emit.TakeResolvedAliases: the vendor
-// model aliases resolved since the last call, by target.
-func TakeResolvedAliases() map[string]map[string]string { return emit.TakeResolvedAliases() }
 
 // ForeignClaudeModel reports whether model is a Claude model name that
 // target's agent `model` key cannot load.
@@ -258,62 +227,9 @@ const (
 // ones until the returned func runs (re-exported from the emit layer).
 func SetAsideNotes() (restore func()) { return emit.SetAsideNotes() }
 
-// DrainNotes returns and clears every buffered capability warning and
-// coverage note, for callers that attribute them to one spec.
-func DrainNotes() []Note { return emit.DrainNotes() }
-
-// ResetCoverageNotes clears buffered coverage notes without printing.
-// Used by tests and by `sync --watch` before each new pass.
-func ResetCoverageNotes() { emit.ResetCoverageNotes() }
-
-// DiscardCoverageNotes clears buffered coverage notes without printing
-// and keeps the record of entries each target left out.
-func DiscardCoverageNotes() { emit.DiscardCoverageNotes() }
-
-// OmittedEntry reports whether target's output left out the spec of
-// kind named name in the current sync pass, with a coverage note saying
-// why.
-func OmittedEntry(target string, kind spec.Kind, name string) bool {
-	return emit.OmittedEntry(target, kind, name)
-}
-
-// NoteEntryOmitted records that target's output leaves out the spec of
-// kind named name (re-exported from the emit layer). Call it next to
-// the coverage note that says why.
-func NoteEntryOmitted(target string, kind spec.Kind, name string) {
-	emit.NoteEntryOmitted(target, kind, name)
-}
-
-// FlushCoverageNotes prints any buffered coverage notes, grouped by
-// kind, then clears the buffer. Call once at the end of a sync pass.
-func FlushCoverageNotes() { emit.FlushCoverageNotes() }
-
-// CoverageNotesDigest returns a stable hex digest of the currently
-// buffered coverage notes, "" when none. Used by sync to suppress
-// unchanged note sets across runs.
-func CoverageNotesDigest() string { return emit.CoverageNotesDigest() }
-
-// PendingCoverageNotesCount returns the number of distinct
-// (target, kind, via) coverage notes currently buffered.
-func PendingCoverageNotesCount() int { return emit.PendingCoverageNotesCount() }
-
 // AcceptedNote is a coverage note a coverage.accept entry matched
 // (re-exported from the emit layer).
 type AcceptedNote = emit.AcceptedNote
-
-// AcceptCoverageNotes takes the buffered coverage notes accept matches
-// out of the buffers and returns them, with the entries that matched
-// none.
-func AcceptCoverageNotes(accept []config.CoverageAccept) ([]AcceptedNote, []config.CoverageAccept) {
-	return emit.AcceptCoverageNotes(accept)
-}
-
-// PrintAcceptedNotes prints each accepted note with its reason.
-func PrintAcceptedNotes(accepted []AcceptedNote) { emit.PrintAcceptedNotes(accepted) }
-
-// PendingTargetCoverageNotesCount returns the number of distinct
-// buffered coverage notes that name a target.
-func PendingTargetCoverageNotesCount() int { return emit.PendingTargetCoverageNotesCount() }
 
 // MCPLaunchField is the MCP launch field sync writes for the server's
 // transport: `args` for stdio, `url` for a remote server.
@@ -329,32 +245,8 @@ func MCPLaunchRefSyntax(target, field string) spec.EnvRefSyntax {
 // target (re-exported from the emit layer).
 type DropRecord = emit.DropRecord
 
-// PendingCapabilityWarnings returns the buffered capability warnings,
-// one per target and kind, without clearing them.
-func PendingCapabilityWarnings() []DropRecord { return emit.PendingCapabilityWarnings() }
-
-// PendingCoverageNotes returns the buffered coverage notes, one per
-// target and note, without clearing them.
-func PendingCoverageNotes() []DropRecord { return emit.PendingCoverageNotes() }
-
 // DropRecordFingerprint identifies the full diagnostic and its fix.
 func DropRecordFingerprint(r DropRecord) string { return emit.DropRecordFingerprint(r) }
-
-// SuppressKnownCapabilityWarnings removes previously reported warnings.
-func SuppressKnownCapabilityWarnings(known map[string]bool) int {
-	return emit.SuppressKnownCapabilityWarnings(known)
-}
-
-// SuppressKnownCoverageNotes removes previously reported notes.
-func SuppressKnownCoverageNotes(known map[string]bool) int {
-	return emit.SuppressKnownCoverageNotes(known)
-}
-
-// OrderBufferedDropsByTarget reorders the buffered capability warnings and
-// coverage notes to the given target sequence so their flushed output is
-// deterministic regardless of the order concurrent emission appended them
-// in (sync --jobs > 1). A no-op for serial emission.
-func OrderBufferedDropsByTarget(order []string) { emit.OrderBufferedDropsByTarget(order) }
 
 // SetProvenanceEnabled overrides the process-wide provenance-header toggle
 // and returns the previous value. The parallel sync path pins it per

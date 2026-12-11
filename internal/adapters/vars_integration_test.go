@@ -71,7 +71,7 @@ func TestRuleFile_ExpandsVariablesForItsTarget(t *testing.T) {
 	cfg := &config.Config{Targets: []string{"claude", "codex"}}
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindRule, Name: "r", Body: "see {{$SKILLS_DIR}}"}})
 
-	out, _, err := emit.PrepareScopedRules(expandBundleVars(b, cfg, "claude", nil), cfg, "claude")
+	out, _, err := emit.PrepareScopedDocumentsInto(emit.DiscardNotes, expandBundleVars(b, cfg, "claude", emit.DiscardNotes), cfg, "claude", nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

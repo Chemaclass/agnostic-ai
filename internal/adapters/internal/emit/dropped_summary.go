@@ -89,10 +89,6 @@ func (collector *Notes) DroppedByTarget() []TargetDrop {
 	return out
 }
 
-func DroppedByTarget() []TargetDrop {
-	return (*Notes)(nil).DroppedByTarget()
-}
-
 func sortKindDrops(ds []KindDrop) {
 	sort.Slice(ds, func(i, j int) bool {
 		if ds[i].Kind != ds[j].Kind {
@@ -128,8 +124,4 @@ func (collector *Notes) RenderDroppedSummary(w io.Writer) {
 		}
 		_, _ = fmt.Fprintln(w, escapeNoteLine(fmt.Sprintf("    %s: %s", d.Target, strings.Join(parts, "; "))))
 	}
-}
-
-func RenderDroppedSummary(w io.Writer) {
-	(*Notes)(nil).RenderDroppedSummary(w)
 }

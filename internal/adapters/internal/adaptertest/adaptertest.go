@@ -10,19 +10,6 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 )
 
-// SwapNoteWarner sends coverage notes to the returned buffer for the
-// length of the test, starting and ending with none recorded.
-func SwapNoteWarner(t *testing.T) *strings.Builder {
-	t.Helper()
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	return buf
-}
-
 // NewNotes returns a notes value of the test's own and the buffer its
 // warnings and flushed notes are written to, so the test shares no state.
 func NewNotes() (*emit.Notes, *strings.Builder) {

@@ -68,10 +68,6 @@ func (collector *Notes) DrainNotes() []Note {
 	return out
 }
 
-func DrainNotes() []Note {
-	return (*Notes)(nil).DrainNotes()
-}
-
 // SetAsideNotes silences Warner and stashes every buffered capability
 // warning and coverage note, for a capture that re-runs adapters after
 // the real emission. The returned func drops whatever the capture

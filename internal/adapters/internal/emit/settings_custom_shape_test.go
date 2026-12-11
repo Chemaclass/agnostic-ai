@@ -60,7 +60,7 @@ func TestMergeSettingsCustomValue_OrderedDocumentKeepsShellOperators(t *testing.
 	if err := managed.Set("Stop", map[string]any{"keep": true}); err != nil {
 		t.Fatal(err)
 	}
-	merged := MergeSettingsCustomValue("qoder", "hooks", managed,
+	merged := DiscardNotes.MergeSettingsCustomValue("qoder", "hooks", managed,
 		map[string]any{"Stop": map[string]any{"command": "go build && go test"}})
 
 	raw, err := MarshalJSONIndent(merged)

@@ -22,15 +22,6 @@ const (
 	AgentBackground = "background"
 )
 
-// Value returns what target writes under Native for agent a, first
-// match wins: `x-<target>.<Native>` as written, a valid
-// `x-<target>.<Portable>`, the top-level Native when the target reads
-// it, then a valid top-level Portable. An override of the wrong type is
-// skipped with a note, so the shared value still applies.
-func (l AgentLimit) Value(a spec.Entry, target string) (any, bool) {
-	return l.ValueInto(nil, a, target)
-}
-
 func (l AgentLimit) ValueInto(notes *Notes, a spec.Entry, target string) (value any, ok bool) {
 	custom, _ := a.Meta[XPrefix+target].(map[string]any)
 	if v, set := custom[l.Native]; set && v != nil && l.Native != l.Portable {
@@ -51,13 +42,6 @@ func (l AgentLimit) ValueInto(notes *Notes, a spec.Entry, target string) (value 
 		}
 	}
 	return l.valid(a.Meta[l.Portable])
-}
-
-// WithValidAgentLimits returns a with each `x-<target>` override of
-// limits that has the wrong type left out, with a note, so a target
-// that writes the portable key as is gets the shared value instead.
-func WithValidAgentLimits(a spec.Entry, target string, limits ...string) spec.Entry {
-	return WithValidAgentLimitsInto(nil, a, target, limits...)
 }
 
 func WithValidAgentLimitsInto(notes *Notes, a spec.Entry, target string, limits ...string) spec.Entry {

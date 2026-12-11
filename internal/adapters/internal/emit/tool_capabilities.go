@@ -91,10 +91,6 @@ func (notes *Notes) ReportWidening(target, path, line, mode string) error {
 	}
 }
 
-func ReportWidening(target, path, line, mode string) error {
-	return (*Notes)(nil).ReportWidening(target, path, line, mode)
-}
-
 func (notes *Notes) NoteAgentToolsNoOp(target string, agents []spec.Entry, reason string) {
 	counts := map[string]int{}
 	for _, agent := range agents {
@@ -107,10 +103,6 @@ func (notes *Notes) NoteAgentToolsNoOp(target string, agents []spec.Entry, reaso
 	for _, field := range []string{"tools", "can"} {
 		notes.FieldNoOp(target, spec.KindAgent, field, counts[field], reason)
 	}
-}
-
-func NoteAgentToolsNoOp(target string, agents []spec.Entry, reason string) {
-	(*Notes)(nil).NoteAgentToolsNoOp(target, agents, reason)
 }
 
 type CapabilityTranslation struct {

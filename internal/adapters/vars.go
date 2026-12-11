@@ -34,7 +34,7 @@ func expandBundleVarsForEmit(b spec.Bundle, cfg *config.Config, target string, n
 	}
 	expand := func(entries []spec.Entry, kind spec.Kind) []spec.Entry {
 		// A rule keeps its variables and references until
-		// emit.PrepareScopedDocuments knows whether it lands in a
+		// emit.PrepareScopedDocumentsInto knows whether it lands in a
 		// document other tools share.
 		keepRaw := kind == spec.KindRule
 		if len(entries) == 0 {

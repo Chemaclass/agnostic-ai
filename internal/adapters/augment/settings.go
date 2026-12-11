@@ -51,8 +51,8 @@ func mergeSettingsDefaults(keys map[string]any, settings []spec.Entry, collector
 // hasSettingsDefaults reports whether mergeSettingsDefaults writes a
 // key, without raising its coverage note.
 func hasSettingsDefaults(settings []spec.Entry) bool {
-	level, _ := emit.SettingsEffort(settings, target).(string)
-	return emit.SettingsModel(settings, target) != "" || slices.Contains(effortLevels, level)
+	level, _ := emit.DiscardNotes.SettingsEffort(settings, target).(string)
+	return emit.DiscardNotes.SettingsModel(settings, target) != "" || slices.Contains(effortLevels, level)
 }
 
 // buildToolPermissions renders the portable deny, ask, and allow lists

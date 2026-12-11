@@ -60,10 +60,6 @@ func (collector *Notes) PendingCapabilityWarnings() []DropRecord {
 	return out
 }
 
-func PendingCapabilityWarnings() []DropRecord {
-	return (*Notes)(nil).PendingCapabilityWarnings()
-}
-
 // PendingCoverageNotes returns one record per buffered coverage note,
 // deduplicated as the flush does, without clearing the buffers. A
 // project-wide note carries no kind or count.
@@ -97,8 +93,4 @@ func (collector *Notes) PendingCoverageNotes() []DropRecord {
 		add("text\x00"+text, coverage.textDropRecordLocked(text))
 	}
 	return out
-}
-
-func PendingCoverageNotes() []DropRecord {
-	return (*Notes)(nil).PendingCoverageNotes()
 }

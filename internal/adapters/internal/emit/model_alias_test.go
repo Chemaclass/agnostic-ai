@@ -34,7 +34,7 @@ func TestResolveMeta_ResolvesAVendorModelAliasForItsTarget(t *testing.T) {
 
 func TestSettingsModel_ResolvesCodexTerraAlias(t *testing.T) {
 	entries := []spec.Entry{{Name: "team", Meta: map[string]any{"model": map[string]any{"codex": "terra"}}}}
-	if got := SettingsModel(entries, "codex"); got != "gpt-6.1-terra" {
+	if got := DiscardNotes.SettingsModel(entries, "codex"); got != "gpt-6.1-terra" {
 		t.Errorf("SettingsModel(codex) = %q, want gpt-6.1-terra", got)
 	}
 }
@@ -59,10 +59,10 @@ func TestModelAliasIn_IdentifiesCodexTerraAlias(t *testing.T) {
 
 func TestSettingsModel_ResolvesAVendorModelAlias(t *testing.T) {
 	entries := []spec.Entry{{Name: "team", Meta: map[string]any{"model": map[string]any{"claude": "opus", "codex": "sol"}}}}
-	if got := SettingsModel(entries, "codex"); got != "gpt-6.1-sol" {
+	if got := DiscardNotes.SettingsModel(entries, "codex"); got != "gpt-6.1-sol" {
 		t.Errorf("SettingsModel(codex) = %q, want gpt-6.1-sol", got)
 	}
-	if got := SettingsModel(entries, "claude"); got != "opus" {
+	if got := DiscardNotes.SettingsModel(entries, "claude"); got != "opus" {
 		t.Errorf("SettingsModel(claude) = %q, want opus", got)
 	}
 }

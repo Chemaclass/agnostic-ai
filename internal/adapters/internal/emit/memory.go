@@ -445,7 +445,3 @@ func (notes *Notes) PersonalMemoryGrantable(target, dir, consequence, unsafe str
 	notes.Project(fmt.Sprintf("%s: personal memory folder %s contains pattern characters (%s), so sync writes no write grant for it; %s. Move AGNOSTIC_AI_HOME or set memory.personal: checkout", target, filepath.ToSlash(dir), unsafe, consequence))
 	return false
 }
-
-func PersonalMemoryGrantable(target, dir, consequence, unsafe string) bool {
-	return (*Notes)(nil).PersonalMemoryGrantable(target, dir, consequence, unsafe)
-}

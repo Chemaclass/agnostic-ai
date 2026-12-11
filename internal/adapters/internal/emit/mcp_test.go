@@ -24,7 +24,7 @@ func TestMCPDocument_ServersMap(t *testing.T) {
 			},
 		},
 	}
-	got, err := MCPDocument(mcps, MCPSchemaServersMap)
+	got, err := DiscardNotes.MCPDocument(mcps, MCPSchemaServersMap)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestMCPDocument_VSCodeServers(t *testing.T) {
 			},
 		},
 	}
-	got, err := MCPDocument(mcps, MCPSchemaVSCodeServers)
+	got, err := DiscardNotes.MCPDocument(mcps, MCPSchemaVSCodeServers)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestMCPDocument_HTTPTransport(t *testing.T) {
 			},
 		},
 	}
-	got, err := MCPDocument(mcps, MCPSchemaServersMap)
+	got, err := DiscardNotes.MCPDocument(mcps, MCPSchemaServersMap)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +117,7 @@ func TestMCPDocument_TransportAliases(t *testing.T) {
 	} {
 		meta := map[string]any{"type": tc.transport}
 		maps.Copy(meta, tc.meta)
-		got, err := MCPDocument([]spec.Entry{{Kind: spec.KindMCP, Name: "srv", Meta: meta}}, MCPSchemaServersMap)
+		got, err := DiscardNotes.MCPDocument([]spec.Entry{{Kind: spec.KindMCP, Name: "srv", Meta: meta}}, MCPSchemaServersMap)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -159,7 +159,7 @@ func TestMCPDocument_ServersMapNoTypeOmitsTransportDiscriminant(t *testing.T) {
 			Meta: map[string]any{"command": "npx", "args": []any{"-y", "srv"}},
 		},
 	}
-	got, err := MCPDocument(mcps, MCPSchemaServersMapNoType)
+	got, err := DiscardNotes.MCPDocument(mcps, MCPSchemaServersMapNoType)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +182,7 @@ func TestMCPDocument_ServersMapKeepsTypeForOtherTargets(t *testing.T) {
 		Name: "remote",
 		Meta: map[string]any{"type": "sse", "url": "https://example.com/mcp"},
 	}}
-	got, err := MCPDocument(mcps, MCPSchemaServersMap)
+	got, err := DiscardNotes.MCPDocument(mcps, MCPSchemaServersMap)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,7 +208,7 @@ func TestMCPDocument_CwdStaysDroppedForSharedBuilderTargets(t *testing.T) {
 			Name: "fs",
 			Meta: map[string]any{"command": "npx", "cwd": "./backend"},
 		}}
-		got, err := MCPDocument(mcps, schema)
+		got, err := DiscardNotes.MCPDocument(mcps, schema)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -234,7 +234,7 @@ func TestMCPDocument_DescriptionAndDisabled(t *testing.T) {
 			},
 		},
 	}
-	got, err := MCPDocument(mcps, MCPSchemaServersMap)
+	got, err := DiscardNotes.MCPDocument(mcps, MCPSchemaServersMap)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +265,7 @@ func TestMCPDocument_Roots(t *testing.T) {
 			},
 		},
 	}
-	got, err := MCPDocument(mcps, MCPSchemaServersMap)
+	got, err := DiscardNotes.MCPDocument(mcps, MCPSchemaServersMap)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -289,7 +289,7 @@ func TestMCPDocument_SSETransport(t *testing.T) {
 			},
 		},
 	}
-	got, err := MCPDocument(mcps, MCPSchemaServersMap)
+	got, err := DiscardNotes.MCPDocument(mcps, MCPSchemaServersMap)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -300,7 +300,7 @@ func TestMCPDocument_SSETransport(t *testing.T) {
 		t.Errorf("missing sse header: %s", got)
 	}
 	// VSCode schema preserves the type discriminator.
-	gotVS, err := MCPDocument(mcps, MCPSchemaVSCodeServers)
+	gotVS, err := DiscardNotes.MCPDocument(mcps, MCPSchemaVSCodeServers)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -318,7 +318,7 @@ func TestMCPDocument_StdioTypeOnlyWhenVSCodeSchema(t *testing.T) {
 			Meta: map[string]any{"command": "npx", "args": []any{"-y"}},
 		},
 	}
-	gotMap, err := MCPDocument(mcps, MCPSchemaServersMap)
+	gotMap, err := DiscardNotes.MCPDocument(mcps, MCPSchemaServersMap)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -326,7 +326,7 @@ func TestMCPDocument_StdioTypeOnlyWhenVSCodeSchema(t *testing.T) {
 	if strings.Contains(gotMap, `"type"`) {
 		t.Errorf("servers-map schema should not emit type for stdio default: %s", gotMap)
 	}
-	gotVS, err := MCPDocument(mcps, MCPSchemaVSCodeServers)
+	gotVS, err := DiscardNotes.MCPDocument(mcps, MCPSchemaVSCodeServers)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -337,7 +337,7 @@ func TestMCPDocument_StdioTypeOnlyWhenVSCodeSchema(t *testing.T) {
 
 func TestMCPDocument_EmptySkips(t *testing.T) {
 	t.Parallel()
-	got, err := MCPDocument(nil, MCPSchemaServersMap)
+	got, err := DiscardNotes.MCPDocument(nil, MCPSchemaServersMap)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -509,7 +509,7 @@ func TestMCPDocument_WSTransport(t *testing.T) {
 			},
 		},
 	}
-	got, err := MCPDocument(mcps, MCPSchemaServersMap)
+	got, err := DiscardNotes.MCPDocument(mcps, MCPSchemaServersMap)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -559,7 +559,7 @@ func TestMCPDocument_CursorExtrasOffByDefault(t *testing.T) {
 			},
 		},
 	}
-	got, err := MCPDocument(mcps, MCPSchemaServersMap)
+	got, err := DiscardNotes.MCPDocument(mcps, MCPSchemaServersMap)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -585,7 +585,7 @@ func TestMCPDocument_CursorExtras_EnvFileStdioOnly(t *testing.T) {
 			Meta: map[string]any{"type": "http", "url": "https://example.test/mcp", "envFile": ".env"},
 		},
 	}
-	got, err := MCPDocument(mcps, MCPSchemaServersMap, WithCursorMCPExtras())
+	got, err := DiscardNotes.MCPDocument(mcps, MCPSchemaServersMap, WithCursorMCPExtras())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -629,7 +629,7 @@ func TestMCPDocument_CursorExtras_AuthOnRemoteServers(t *testing.T) {
 			},
 		},
 	}
-	got, err := MCPDocument(mcps, MCPSchemaServersMap, WithCursorMCPExtras())
+	got, err := DiscardNotes.MCPDocument(mcps, MCPSchemaServersMap, WithCursorMCPExtras())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -670,7 +670,7 @@ func TestMCPDocument_CursorExtras_AppliesRegardlessOfSchema(t *testing.T) {
 			Meta: map[string]any{"command": "npx", "envFile": ".env"},
 		},
 	}
-	got, err := MCPDocument(mcps, MCPSchemaVSCodeServers, WithCursorMCPExtras())
+	got, err := DiscardNotes.MCPDocument(mcps, MCPSchemaVSCodeServers, WithCursorMCPExtras())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -708,7 +708,7 @@ func TestMCPDocument_VSCodeExtrasOffByDefault(t *testing.T) {
 			},
 		},
 	}
-	got, err := MCPDocument(mcps, MCPSchemaVSCodeServers)
+	got, err := DiscardNotes.MCPDocument(mcps, MCPSchemaVSCodeServers)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -747,7 +747,7 @@ func TestMCPDocument_VSCodeExtras_StdioFields(t *testing.T) {
 			},
 		},
 	}
-	got, err := MCPDocument(mcps, MCPSchemaVSCodeServers, WithVSCodeMCPExtras())
+	got, err := DiscardNotes.MCPDocument(mcps, MCPSchemaVSCodeServers, WithVSCodeMCPExtras())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -815,7 +815,7 @@ func TestMCPDocument_VSCodeExtras_OAuthOnRemoteServers(t *testing.T) {
 			},
 		},
 	}
-	got, err := MCPDocument(mcps, MCPSchemaVSCodeServers, WithVSCodeMCPExtras())
+	got, err := DiscardNotes.MCPDocument(mcps, MCPSchemaVSCodeServers, WithVSCodeMCPExtras())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -849,7 +849,7 @@ func TestMCPDocument_CursorExtras_StdioCarriesType(t *testing.T) {
 	mcps := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx"}},
 	}
-	got, err := MCPDocument(mcps, MCPSchemaServersMap, WithCursorMCPExtras())
+	got, err := DiscardNotes.MCPDocument(mcps, MCPSchemaServersMap, WithCursorMCPExtras())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -866,7 +866,7 @@ func TestMCPDocument_StdioTypeStaysOffByDefault(t *testing.T) {
 	mcps := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx"}},
 	}
-	got, err := MCPDocument(mcps, MCPSchemaServersMap)
+	got, err := DiscardNotes.MCPDocument(mcps, MCPSchemaServersMap)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -897,7 +897,7 @@ func TestMCPDocument_VSCodeExtras_SandboxOnStdioServers(t *testing.T) {
 		{Kind: spec.KindMCP, Name: "box", Meta: map[string]any{"command": "node", "sandboxEnabled": true, "sandbox": sandbox}},
 		{Kind: spec.KindMCP, Name: "remote", Meta: map[string]any{"type": "http", "url": "https://example.test/mcp", "sandbox": sandbox}},
 	}
-	got, err := MCPDocument(mcps, MCPSchemaVSCodeServers, WithVSCodeMCPExtras())
+	got, err := DiscardNotes.MCPDocument(mcps, MCPSchemaVSCodeServers, WithVSCodeMCPExtras())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -925,7 +925,7 @@ func TestMCPDocument_VSCodeExtras_SandboxOnStdioServers(t *testing.T) {
 		t.Errorf("remote server must not carry the stdio-only sandbox: %s", got)
 	}
 
-	plain, err := MCPDocument(mcps, MCPSchemaVSCodeServers)
+	plain, err := DiscardNotes.MCPDocument(mcps, MCPSchemaVSCodeServers)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -960,7 +960,7 @@ func TestMCPDocument_VSCodeExtras_ReadXCopilot(t *testing.T) {
 		}},
 		{Kind: spec.KindMCP, Name: "top", Meta: map[string]any{"command": "node", "cwd": "top", "sandboxEnabled": true}},
 	}
-	got, err := MCPDocument(mcps, MCPSchemaVSCodeServers, WithVSCodeMCPExtras())
+	got, err := DiscardNotes.MCPDocument(mcps, MCPSchemaVSCodeServers, WithVSCodeMCPExtras())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -990,7 +990,7 @@ func TestMCPDocument_VSCodeExtras_ReadXCopilot(t *testing.T) {
 		t.Errorf("top-level fields must still work: %s", got)
 	}
 
-	plain, err := MCPDocument(mcps, MCPSchemaVSCodeServers)
+	plain, err := DiscardNotes.MCPDocument(mcps, MCPSchemaVSCodeServers)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1003,7 +1003,7 @@ func TestMCPDocument_CopilotNativeClientSettings(t *testing.T) {
 	for _, transport := range []string{"stdio", "http", "sse"} {
 		t.Run(transport, func(t *testing.T) {
 			meta := map[string]any{"type": transport, "command": "server", "url": "https://example.invalid/mcp", "x-copilot": map[string]any{"oauthClientId": "client", "cwd": "/tmp", "timeout": 45000, "oauth": map[string]any{"clientId": "editor"}}}
-			got, err := MCPDocument([]spec.Entry{{Kind: spec.KindMCP, Name: "probe", Meta: meta}}, MCPSchemaServersMap, WithCopilotCLIMCPExtras(nil))
+			got, err := DiscardNotes.MCPDocument([]spec.Entry{{Kind: spec.KindMCP, Name: "probe", Meta: meta}}, MCPSchemaServersMap, WithCopilotCLIMCPExtras(nil))
 			if err != nil {
 				t.Fatal(err)
 			}
