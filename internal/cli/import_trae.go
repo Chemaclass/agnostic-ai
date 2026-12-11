@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
@@ -129,7 +130,15 @@ func (im importer) importTraeCommands(root, dstDir string) (int, error) {
 		source, relative string
 		content          []byte
 	}
+	type foundCommand struct {
+		nestedCommand
+		name   string
+		meta   map[string]any
+		body   string
+		nested bool
+	}
 	var commands []nestedCommand
+	var found []foundCommand
 	seen := map[string]string{}
 	walk := filepath.WalkDir
 	if dirInsideWithAccess(root, srcDir, im.files) {
@@ -167,36 +176,69 @@ func (im importer) importTraeCommands(root, dstDir string) (int, error) {
 		}
 		data = repairLooseFrontmatter([]byte(header.Strip(string(data))))
 		meta, body := textedit.SplitMdcFrontmatter(data)
+		nested := filepath.Dir(rel) != "."
+		if nested {
+			_, parsed, text, err := spec.SplitFrontmatter(data)
+			if err != nil {
+				return fmt.Errorf("parse %s: %w", path, err)
+			}
+			meta, body = parsed, text
+		}
 		name, _ := meta["name"].(string)
 		if name == "" {
 			name = strings.TrimSuffix(entry.Name(), ".md")
 		}
-		key := strings.ToLower(name)
-		if prior, exists := seen[key]; exists {
-			return fmt.Errorf("%s: command %q also appears in %s", path, name, prior)
-		}
-		seen[key] = path
-		if filepath.Dir(rel) == "." {
-			return nil
-		}
-		native, _ := meta["x-trae"].(map[string]any)
-		if native == nil {
-			native = map[string]any{}
-		}
-		native[trae.CommandPathKey] = filepath.ToSlash(rel)
-		meta["x-trae"] = native
-		meta["name"] = name
-		content, err := writeFrontmatter(meta, body)
-		if err != nil {
-			return fmt.Errorf("parse %s: %w", path, err)
-		}
-		commands = append(commands, nestedCommand{source: path, relative: rel, content: content})
+		found = append(found, foundCommand{nestedCommand{source: path, relative: rel}, name, meta, body, nested})
 		return nil
 	})
 	if err != nil {
 		return 0, err
 	}
-	count, err := im.copyMarkdownDir(srcDir, dstDir)
+	slices.SortStableFunc(found, func(a, b foundCommand) int {
+		switch {
+		case a.nested == b.nested:
+			return 0
+		case a.nested:
+			return 1
+		}
+		return -1
+	})
+	skip := map[string]bool{}
+	display := func(path string) string {
+		if rel, err := filepath.Rel(root, path); err == nil {
+			return filepath.ToSlash(rel)
+		}
+		return filepath.ToSlash(path)
+	}
+	for _, command := range found {
+		key := strings.ToLower(command.name)
+		if prior, exists := seen[key]; exists {
+			if !command.nested {
+				skip[command.source] = true
+			}
+			im.output().Summaryf("  ! skipped %s: command %q was kept from %s\n", display(command.source), command.name, display(prior))
+			continue
+		}
+		seen[key] = command.source
+		if !command.nested {
+			continue
+		}
+		native, _ := command.meta["x-trae"].(map[string]any)
+		if native == nil {
+			native = map[string]any{}
+		}
+		native[trae.CommandPathKey] = filepath.ToSlash(command.relative)
+		command.meta["x-trae"] = native
+		command.meta["name"] = command.name
+		content, err := writeFrontmatter(command.meta, command.body)
+		if err != nil {
+			return 0, fmt.Errorf("parse %s: %w", command.source, err)
+		}
+		command.content = content
+		commands = append(commands, command.nestedCommand)
+	}
+	written, err := im.copyMarkdownDirSkipping(srcDir, dstDir, skip)
+	count := len(written)
 	if err != nil {
 		return count, err
 	}

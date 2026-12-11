@@ -259,7 +259,7 @@ func TestImportMCP_URLCredentialInStringArgsFromNativeImport(t *testing.T) {
 			return err
 		},
 		"opencode": func(dst string) error {
-			_, err := importOpencodeMCPForTest(newImporterForTest(importOut), dir, dst)
+			err := importOpencodeMCPForTest(newImporterForTest(importOut), dir, dst)
 			return err
 		},
 		"zed": func(dst string) error {

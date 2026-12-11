@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"maps"
 	"path"
 	"path/filepath"
 	"slices"
@@ -55,9 +56,7 @@ func lintProjectInstructionChains(cfg *config.Config, b spec.Bundle, loads []ses
 				out = append(out, codexChainFinding(chain, codexBudget))
 			}
 		}
-		for dir, file := range scoped {
-			qoderScopes[dir] = file
-		}
+		maps.Copy(qoderScopes, scoped)
 	}
 	if checkQoder {
 		root := loadInstructionRoot(loads, "qoder", 0)

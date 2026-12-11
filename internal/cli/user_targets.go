@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -710,7 +711,7 @@ func (g userTarget) rootError(target string) error {
 	}
 	if g.hooksFormat == "openhands" {
 		if root := os.Getenv("OH_PERSISTENCE_DIR"); root != "" && root != "~" && !strings.HasPrefix(root, "~/") && !filepath.IsAbs(root) {
-			return fmt.Errorf("openhands: OH_PERSISTENCE_DIR must be an absolute path for user hook sync")
+			return errors.New("openhands: OH_PERSISTENCE_DIR must be an absolute path for user hook sync")
 		}
 	}
 	if g.rootEnv == "" || g.rootEnv == "KIRO_HOME" {

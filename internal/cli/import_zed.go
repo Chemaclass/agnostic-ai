@@ -2,7 +2,9 @@ package cli
 
 import (
 	"fmt"
+	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
@@ -162,20 +164,19 @@ func (im importer) importZedContextServers(root, dstDir string) (int, error) {
 		return 0, nil
 	}
 	servers, skipped := withoutMCPOAuthCredentials(servers)
-	reportMCPLiteralRefs(skipped, im.output())
-	flat, err := zedMCPDocs(servers)
-	if err != nil {
-		return 0, fmt.Errorf("import %s: %w", src, err)
-	}
+	flat, credentials := zedMCPDocs(servers)
+	reportMCPLiteralRefsWithHint(append(skipped, credentials...), "import does not copy a credential into a spec; the server stays in .zed/settings.json", im.output())
 	if len(flat) == 0 {
 		return 0, nil
 	}
 	return im.writeMCPYAMLs("zed", flat, dstDir)
 }
 
-func zedMCPDocs(servers map[string]any) (map[string]any, error) {
+func zedMCPDocs(servers map[string]any) (map[string]any, []mcpLiteralRef) {
 	flat := map[string]any{}
-	for name, raw := range servers {
+	var skipped []mcpLiteralRef
+	for _, name := range slices.Sorted(maps.Keys(servers)) {
+		raw := servers[name]
 		entry, ok := raw.(map[string]any)
 		if !ok {
 			continue
@@ -223,7 +224,8 @@ func zedMCPDocs(servers map[string]any) (map[string]any, error) {
 					credential = credential || credentialSettingValue(key, value)
 				})
 				if credential {
-					return nil, fmt.Errorf("Zed extension server %q holds a literal credential in settings", name)
+					skipped = append(skipped, mcpLiteralRef{server: name, field: "settings", leftOut: true})
+					continue
 				}
 				xzed["settings"] = settings
 				out["target"] = "zed"
@@ -242,7 +244,7 @@ func zedMCPDocs(servers map[string]any) (map[string]any, error) {
 		}
 		flat[name] = out
 	}
-	return flat, nil
+	return flat, skipped
 }
 
 // zedMCPNativeKeys are the `context_servers` keys with no portable spec

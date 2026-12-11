@@ -53,7 +53,7 @@ Zed has no per-agent support. Sync reports this unless `outputs.zed.rules-file` 
 
 ### MCP
 
-Servers go under `context_servers`, not `mcpServers`. Stdio uses flat `command`/`args`/`env`. Remote (HTTP or SSE) uses `url`/`headers`. Your other keys (theme, `buffer_font_size`) stay. Extension-backed servers use `x-zed.settings` without a command or URL. Scope the spec to Zed. Import keeps those settings and the native `remote` and enabled flags.
+Servers go under `context_servers`, not `mcpServers`. Stdio uses flat `command`/`args`/`env`. Remote (HTTP or SSE) uses `url`/`headers`. Your other keys (theme, `buffer_font_size`) stay. Extension-backed servers use `x-zed.settings` without a command or URL. Scope the spec to Zed. Import keeps those settings and the native `remote` and enabled flags. An extension server with a literal credential in its settings is left out and reported, and the rest still import.
 
 - `disabled: true` becomes `enabled: false`. Enabled servers get no key, because Zed defaults to true. See [`disabled` support by target](@/docs/spec-format/mcps-reference.md#disabled-support-by-target).
 - Portable `timeout` is converted from milliseconds to whole seconds and rounded up. Values over 600 seconds are capped. This applies to both stdio and HTTP. `x-zed.timeout` overrides the converted value in seconds. Zed defaults to 60 seconds.

@@ -3,6 +3,7 @@ package integration
 import (
 	"encoding/json"
 	"maps"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -412,19 +413,30 @@ func TestTraeImport_PreservesModuleRulesAndNestedCommands(t *testing.T) {
 	}
 }
 
-func TestTraeImport_ReportsNestedCommandIdentityCollision(t *testing.T) {
+func TestTraeImport_KeepsRootCommandOnNestedIdentityCollision(t *testing.T) {
 	dir := t.TempDir()
 	writeNativeProjectFixture(t, dir, map[string]string{
 		"agnostic-ai.yaml":               "version: 1\ntargets: [trae]\nbuiltins: []\n",
+		".trae/commands/a/check.md":      "---\nname: shared\ndescription: Nested.\n---\nNested.\n",
 		".trae/commands/root.md":         "---\nname: shared\ndescription: Root.\n---\nRoot.\n",
-		".trae/commands/module/check.md": "---\nname: shared\ndescription: Nested.\n---\nNested.\n",
+		".trae/commands/module/other.md": "---\nname: other\ndescription: Other.\n---\nOther.\n",
+		".trae/mcp.json":                 `{"mcpServers":{"fixture":{"command":"fixture-server"}}}`,
 	})
 	cmd := exec.Command(builtBinary(t), "import", "trae")
 	cmd.Dir = dir
 	cmd.Env = append(cmd.Environ(), "AGNOSTIC_AI_NO_UPDATE_CHECK=1")
-	if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "also appears in") ||
-		!strings.Contains(string(out), filepath.FromSlash("module/check.md")) || !strings.Contains(string(out), "root.md") {
-		t.Errorf("import must report both native commands that use shared, got %v\n%s", err, out)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("a command name clash must not stop the import: %v\n%s", err, out)
+	}
+	if !strings.Contains(string(out), "skipped "+filepath.ToSlash(".trae/commands/a/check.md")) || !strings.Contains(string(out), `command "shared" was kept from `) {
+		t.Errorf("import must report the skipped nested command, got:\n%s", out)
+	}
+	assertContains(t, filepath.Join(dir, ".agnostic-ai/commands/root.md"), "Root.")
+	assertContains(t, filepath.Join(dir, ".agnostic-ai/commands/module/other.md"), "Other.")
+	assertContains(t, filepath.Join(dir, ".agnostic-ai/mcps/fixture.yaml"), "fixture-server")
+	if _, err := os.Stat(filepath.Join(dir, ".agnostic-ai/commands/a/check.md")); !os.IsNotExist(err) {
+		t.Errorf("the nested command that lost the name must not be written: %v", err)
 	}
 }
 
@@ -455,7 +467,7 @@ func TestCodeBuddySync_PreservesProjectNativeHandlersAndPromptExpansion(t *testi
 		}
 		handler := groups[0].Hooks[0]
 		if handler.Type != kind ||
-			kind == "http" && (handler.URL != "https://example.invalid/fixture" || handler.Method != "POST" || handler.Timeout != 6) ||
+			kind == "http" && (handler.URL != "https://example.invalid/fixture" || handler.Method != http.MethodPost || handler.Timeout != 6) ||
 			kind == "agent" && (handler.Prompt != "Return the fixture marker." || handler.Timeout != 6) ||
 			kind == "command" && handler.Command != "fixture" {
 			t.Errorf("%s handler = %+v, want the native %s fixture", event, handler, kind)

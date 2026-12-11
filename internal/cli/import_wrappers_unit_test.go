@@ -330,14 +330,15 @@ func writeKimiRule(dst, name, body, scope string) error {
 	return newDefaultImportTestImporter().writeKimiRule(dst, name, body, scope)
 }
 
-func importOpencodeMCPForTest(im importer, root, dstDir string) (int, error) {
+func importOpencodeMCPForTest(im importer, root, dstDir string) error {
 	native, err := im.readOpencodeProjectConfig(root)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	mcp, isV2, err := readOpencodeMCP(native)
 	if err != nil || isV2 {
-		return 0, err
+		return err
 	}
-	return im.writeOpencodeMCPSpecs(mcp, dstDir)
+	_, err = im.writeOpencodeMCPSpecs(mcp, dstDir)
+	return err
 }

@@ -51,7 +51,7 @@ func (im importer) importFromKimi(root string, src config.Sources, cfg *config.C
 			meta, _, _ := markdownSpecFrontmatter(out)
 			name, _ := meta["name"].(string)
 			if alternate && seen[name] {
-				return nil, fmt.Errorf("Kimi skill %q is already defined in %s", name, skills)
+				return nil, fmt.Errorf("kimi skill %q is already defined in %s", name, skills)
 			}
 			seen[name] = true
 		}

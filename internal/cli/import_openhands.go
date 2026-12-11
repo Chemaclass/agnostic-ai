@@ -359,7 +359,7 @@ func (im importer) writeOpenhandsModelHook(dst, event, matcher, prefix string, h
 	}
 	for _, field := range []struct{ key, value string }{{"name", h.Name}, {"prompt", h.Prompt}, {"system_prompt", h.SystemPrompt}} {
 		if preview.CredentialDetected(field.value) || claudeWebhookURL(field.value) {
-			return fmt.Errorf("OpenHands %s hook %s holds a literal credential, replace it before import", h.Type, field.key)
+			return fmt.Errorf("openhands %s hook %s holds a literal credential, replace it before import", h.Type, field.key)
 		}
 	}
 	name := prefix + hookSpecName(event, matcher, []string{h.Type})

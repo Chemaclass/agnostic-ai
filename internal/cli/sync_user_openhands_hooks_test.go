@@ -188,3 +188,21 @@ func TestSyncUser_OpenhandsSDKKeepsOwnershipAcrossRootAlias(t *testing.T) {
 		t.Errorf("the root alias lost ownership of the hook file: %v", err)
 	}
 }
+
+func TestSyncUser_OpenhandsSDKSkipsUnknownHookEventWithANote(t *testing.T) {
+	home, source := userAgentTestHome(t)
+	t.Setenv("OH_PERSISTENCE_DIR", "")
+	writeFile(t, filepath.Join(source, "hooks", "review.yaml"), openhandsUserHookSpec)
+	writeFile(t, filepath.Join(source, "hooks", "notify.yaml"), "name: notify\nevent: Notification\ncommand: printf notify\n")
+	out, warnings, err := runUserAgentTest("--only", "openhands")
+	if err != nil {
+		t.Fatalf("sync: %v\n%s%s", err, out, warnings)
+	}
+	got := readFile(t, filepath.Join(home, ".openhands", "hooks.json"))
+	if !strings.Contains(got, "printf fixture") || strings.Contains(got, "printf notify") {
+		t.Errorf("want the valid hook written and the unknown event skipped: %s", got)
+	}
+	if text := out + warnings; !strings.Contains(text, `"Notification"`) {
+		t.Errorf("missing note naming the skipped event:\n%s", text)
+	}
+}

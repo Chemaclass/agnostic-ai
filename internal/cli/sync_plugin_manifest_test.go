@@ -71,9 +71,10 @@ func TestSyncAntigravity_KeepsPreferredPluginManifest(t *testing.T) {
 			root := ".agents/plugins/team/plugin.json"
 			preferred := ".agents/plugins/team/.antigravity-plugin/plugin.json"
 			const owned = "{\"name\":\"custom\",\"version\":\"2.0.0\"}\n"
-			if legacy == "generated" {
+			switch legacy {
+			case "generated":
 				runSyncOK(t)
-			} else if legacy == "hand written" {
+			case "hand written":
 				writeFile(t, root, owned)
 			}
 			writeFile(t, preferred, owned)

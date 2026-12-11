@@ -221,6 +221,32 @@ func TestImportFromOpencode_ProviderRefusals(t *testing.T) {
 	}
 }
 
+func TestImportFromOpencode_CredentialWarningNamesTheJSONCFile(t *testing.T) {
+	dir := t.TempDir()
+	out := captureLogOut(t)
+	writeFile(t, filepath.Join(dir, "opencode.jsonc"), `{"provider":{"a":{"options":{"apiKey":"sk-ant-api03-TOPSECRETTOPSECRETTOPSECRET"}}}}`)
+	if err := cmdImportFromOpencode(dir, rootSources()); err != nil {
+		t.Fatal(err)
+	}
+	want := "left out provider in " + filepath.Join(dir, "opencode.jsonc") + ": provider.a.options.apiKey holds a credential"
+	if got := out.String(); !strings.Contains(got, want) || strings.Contains(got, "TOPSECRET") {
+		t.Errorf("warning = %q, want %q without the credential", got, want)
+	}
+}
+
+func TestImportFromOpencode_NonObjectProviderWarningNamesTheOpencodeFolderFile(t *testing.T) {
+	dir := t.TempDir()
+	out := captureLogOut(t)
+	writeFile(t, filepath.Join(dir, ".opencode", "opencode.json"), `{"provider":3}`)
+	if err := cmdImportFromOpencode(dir, rootSources()); err != nil {
+		t.Fatal(err)
+	}
+	want := "left out provider in " + filepath.Join(dir, ".opencode", "opencode.json") + ": it is not an object"
+	if got := out.String(); !strings.Contains(got, want) {
+		t.Errorf("warning = %q, want %q", got, want)
+	}
+}
+
 func runOpencodeProviderCmd(t *testing.T, args ...string) {
 	t.Helper()
 	command := NewRootCmd("test")

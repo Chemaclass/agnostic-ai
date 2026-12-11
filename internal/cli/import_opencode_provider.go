@@ -34,7 +34,7 @@ func (im importer) planOpencodeProvider(root string, sources config.Sources, nat
 	}
 	provider, ok := raw.(map[string]any)
 	if !ok {
-		im.output().Keptf("warning: opencode: left out provider in %s: it is not an object\n", opencodeMCPFile)
+		im.output().Keptf("warning: opencode: left out provider in %s: it is not an object\n", path)
 		return nil, nil
 	}
 	if len(provider) == 0 {
@@ -58,7 +58,7 @@ func (im importer) planOpencodeProvider(root string, sources config.Sources, nat
 	if _, err := os.Stat(existing); err == nil {
 		return nil, fmt.Errorf("import %s: %s holds a credential import cannot copy, and sync would write the older %s over it; remove that spec or use an {env:NAME} reference", path, credential, existing)
 	}
-	im.output().Keptf("warning: opencode: left out provider in %s: %s holds a credential; sync keeps the block in that file as written\n", opencodeMCPFile, credential)
+	im.output().Keptf("warning: opencode: left out provider in %s: %s holds a credential; sync keeps the block in that file as written\n", path, credential)
 	return nil, nil
 }
 

@@ -93,6 +93,16 @@ var openhandsUserHookSnakeCase = map[string]string{
 	"SessionStart": "session_start", "SessionEnd": "session_end",
 }
 
+// openhandsWritesUserHook reports whether user sync writes entry: it skips
+// SDK model hooks and events the SDK does not read.
+func openhandsWritesUserHook(entry spec.Entry, event string) bool {
+	if _, model, _ := openhands.ModelHookFromMeta(entry.Meta); model {
+		return false
+	}
+	_, known := openhandsUserHookSnakeCase[pascalHookEvent(event)]
+	return known
+}
+
 func (f *userHooksFile) plannedOpenhandsUserHooks(entry spec.Entry, event string, fromSpec bool) ([]plannedUserHook, error) {
 	if _, model, _ := openhands.ModelHookFromMeta(entry.Meta); model {
 		f.target.notes.NoteTargetText("openhands", spec.KindHook, 1, "openhands: user sync writes command hooks. Write SDK model hooks in the project or manage them in the native user file")
@@ -101,7 +111,8 @@ func (f *userHooksFile) plannedOpenhandsUserHooks(entry spec.Entry, event string
 	canonical := pascalHookEvent(event)
 	snake, known := openhandsUserHookSnakeCase[canonical]
 	if !known {
-		return nil, fmt.Errorf("%s: unknown OpenHands hook event %q", entry.Path, event)
+		f.target.notes.NoteTargetText("openhands", spec.KindHook, 1, fmt.Sprintf("openhands: user sync skips hook event %q, which the SDK does not read", event))
+		return nil, nil
 	}
 	_, hasSnake := f.hooks[snake]
 	_, hasCanonical := f.hooks[canonical]
