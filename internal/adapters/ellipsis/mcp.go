@@ -43,8 +43,7 @@ func (Adapter) MCPLaunchView() emit.MCPLaunchView {
 // a problem and left out, never weakened. Ellipsis reads `${NAME}` in
 // `headers` and `env` only, and sync has already rewritten each reference
 // to that form or left the server out.
-func buildServers(mcps []spec.Entry, repo string, collectors ...*emit.Notes) ([]*yaml.Node, []serverProblem) {
-	notes := emit.FirstNotes(collectors)
+func buildServers(mcps []spec.Entry, repo string, notes *emit.Notes) ([]*yaml.Node, []serverProblem) {
 	mcps = notes.DropMCPDisabled(target, mcps, disabledReason)
 	slices.SortFunc(mcps, func(a, b spec.Entry) int { return strings.Compare(a.Name, b.Name) })
 	var servers []*yaml.Node
@@ -250,8 +249,7 @@ func looksLikeLocalPath(value string) bool {
 // reportOmitted says which servers were left out. Under
 // `on-unsupported: error` the first one stops the sync, since the file
 // would not match the specs.
-func reportOmitted(omitted []serverProblem, mode string, collectors ...*emit.Notes) error {
-	notes := emit.FirstNotes(collectors)
+func reportOmitted(omitted []serverProblem, mode string, notes *emit.Notes) error {
 	for _, p := range omitted {
 		switch mode {
 		case emit.OnUnsupportedSilent:

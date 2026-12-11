@@ -96,8 +96,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 
 // planReview renders the review file. environmentName is the environment
 // the review runs in, or "" when none is selected.
-func planReview(b spec.Bundle, cfg *config.Config, environmentName string, collectors ...*emit.Notes) (*plannedFile, error) {
-	notes := emit.FirstNotes(collectors)
+func planReview(b spec.Bundle, cfg *config.Config, environmentName string, notes *emit.Notes) (*plannedFile, error) {
 	prompt := reviewPrompt(b.Reviews)
 	if prompt == "" {
 		return nil, nil
@@ -136,8 +135,7 @@ func keepDeployed(path string) *plannedFile {
 
 // reportProblems turns what stops the file into a note, or an error under
 // `on-unsupported: error`. Silent mode skips it like every other note.
-func reportProblems(problems []string, mode, what string, collectors ...*emit.Notes) error {
-	notes := emit.FirstNotes(collectors)
+func reportProblems(problems []string, mode, what string, notes *emit.Notes) error {
 	switch mode {
 	case emit.OnUnsupportedSilent:
 		return nil
@@ -152,8 +150,7 @@ func reportProblems(problems []string, mode, what string, collectors ...*emit.No
 
 // noteIgnoredSettings reports the portable settings fields a review file
 // has no key for. Reviewer model and GitHub access live under x-ellipsis.
-func noteIgnoredSettings(settings []spec.Entry, collectors ...*emit.Notes) {
-	notes := emit.FirstNotes(collectors)
+func noteIgnoredSettings(settings []spec.Entry, notes *emit.Notes) {
 	var models, permissions, protected int
 	for _, entry := range settings {
 		if notes.SettingsModel([]spec.Entry{entry}, target) != "" {

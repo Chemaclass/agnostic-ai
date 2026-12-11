@@ -113,12 +113,12 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 // command is supported"), `command`, and `timeout` (seconds, default
 // 30). The shared CommandEntry struct carries several more; none of
 // them is documented here, so nothing sets them and they stay absent.
-func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
-	return buildHooksWithSession(nil, hooks, collectors...)
+func buildHooks(hooks []spec.Entry, notes *emit.Notes) *hooksDoc {
+	return buildHooksWithSession(nil, hooks, notes)
 }
 
-func buildHooksWithSession(sess *emit.Session, hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
-	return buildHooksWithWithSession(sess, emit.FirstNotes(collectors), hooks, func(command string, meta map[string]any) string {
+func buildHooksWithSession(sess *emit.Session, hooks []spec.Entry, notes *emit.Notes) *hooksDoc {
+	return buildHooksWithWithSession(sess, notes, hooks, func(command string, meta map[string]any) string {
 		return sess.ShellHookCommand(command, target, meta)
 	})
 }

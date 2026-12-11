@@ -315,8 +315,8 @@ func emitCommands(sess *emit.Session, commands []spec.Entry, dir string, dryRun 
 	return nil
 }
 
-func factoryMCPs(entries []spec.Entry, collectors ...*emit.Notes) []spec.Entry {
-	return emit.FirstNotes(collectors).DropMCPWebSocket(target, entries,
+func factoryMCPs(entries []spec.Entry, notes *emit.Notes) []spec.Entry {
+	return notes.DropMCPWebSocket(target, entries,
 		"WebSocket transport is not supported; Factory documents only stdio, http, and sse")
 }
 
@@ -373,8 +373,7 @@ var droidName = regexp.MustCompile(`^[a-z0-9_-]+$`)
 // noteInvalidDroidNames reports agents whose name Droid CLI's load-time
 // validator rejects. The file is still written under the spec name: a
 // renamed droid would no longer match what other specs call it.
-func noteInvalidDroidNames(agents []spec.Entry, collectors ...*emit.Notes) {
-	notes := emit.FirstNotes(collectors)
+func noteInvalidDroidNames(agents []spec.Entry, notes *emit.Notes) {
 	var invalid []string
 	for _, a := range agents {
 		if strings.TrimSpace(a.Body) != "" && !droidName.MatchString(a.Name) {
