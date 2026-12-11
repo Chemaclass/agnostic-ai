@@ -107,7 +107,7 @@ With nothing to do, `sync` prints `✓ 26 targets up to date · 49ms`. After an 
 
 - Each list shows three paths (`-vv` lists all). A `config` spec means `agnostic-ai.yaml` changed.
 - The `!` line (absent outside a git repository) lists changed files git tracks or does not ignore.
-- A target's first sync lists what each tool now reads, as [`use`](@/docs/cli-reference/start.md#use) does. The names start in one column for every tool, and a tool with nothing to list is left out.
+- A target's first sync lists what each tool now reads, as [`use`](@/docs/cli-reference/start.md#use) does. The summary leaves out skipped rules and tools with nothing to list. Names start in one column for every tool.
 
 ### Hand edits
 

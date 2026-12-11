@@ -72,6 +72,42 @@ func TestSync_ScopedContextDoesNotEnterRootInstructions(t *testing.T) {
 	}
 }
 
+func TestSync_FirstSummaryOnlyListsScopedRulesWrittenForEachTarget(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	silence(t)
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [jules, codex]\nbuiltins: []\non-unsupported: warn\n")
+	writeFile(t, filepath.Join(dir, ".agnostic-ai/rules/root.md"), "---\nname: visible-root\n---\nKeep the root marker.\n")
+	writeFile(t, filepath.Join(dir, ".agnostic-ai/rules/directory.md"), "---\nname: directory-only\nscope: src\n---\nKeep the directory marker.\n")
+	log := captureLog(t)
+	out, err := runCLI(t, "sync")
+	if err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	output := log.String() + out
+	if !strings.Contains(output, `jules: scoped rule "directory-only" skipped`) {
+		t.Errorf("sync must explain the skipped rule:\n%s", output)
+	}
+	_, jules, foundJules := strings.Cut(output, "jules now reads, from .agnostic-ai/:")
+	jules, codex, foundCodex := strings.Cut(jules, "codex now reads, from .agnostic-ai/:")
+	if !foundJules || !foundCodex {
+		t.Fatalf("expected both target summaries:\n%s", output)
+	}
+	if !strings.Contains(jules, "visible-root") || strings.Contains(jules, "directory-only") {
+		t.Errorf("Jules reads only the root rule:\n%s", jules)
+	}
+	if !strings.Contains(codex, "directory-only") {
+		t.Errorf("Codex reads the directory rule:\n%s", codex)
+	}
+	root, err := os.ReadFile(filepath.Join(dir, "AGENTS.md"))
+	if err != nil || !strings.Contains(string(root), "Keep the root marker.") || strings.Contains(string(root), "Keep the directory marker.") {
+		t.Errorf("root instructions = %q, err = %v", root, err)
+	}
+	scoped, err := os.ReadFile(filepath.Join(dir, "src/AGENTS.md"))
+	if err != nil || !strings.Contains(string(scoped), "Keep the directory marker.") {
+		t.Errorf("scoped instructions = %q, err = %v", scoped, err)
+	}
+}
+
 func TestSync_ScopedContextLifecycle(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
 	silence(t)

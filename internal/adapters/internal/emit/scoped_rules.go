@@ -371,6 +371,7 @@ func unsupportedScope(n *Notes, cfg *config.Config, skipped func(spec.Entry), ta
 	if skipped != nil {
 		skipped(r)
 	}
+	n.EntryOmitted(target, spec.KindRule, r.Name)
 	message := fmt.Sprintf("%s: %s: scoped rule %q skipped (%s); use a supported target or simplify its selectors", r.Path, target, r.Name, reason)
 	switch cfg.OnUnsupported {
 	case OnUnsupportedError:
