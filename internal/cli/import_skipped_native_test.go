@@ -2,12 +2,10 @@ package cli
 
 import (
 	"bytes"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -129,10 +127,10 @@ func TestImportThenSync_OpencodeKeepsEnabledMCP(t *testing.T) {
 		t.Fatalf("import: %v\n%s", err, out)
 	}
 	var warned bytes.Buffer
-	adapters.SetWarner(&warned)
-	t.Cleanup(func() { adapters.SetWarner(os.Stderr) })
 
-	runSyncOK(t)
+	if out, err := runCLIWithStderr(t, &warned, "sync"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
 
 	if got := readFile(t, "opencode.json"); !strings.Contains(got, `"enabled": true`) {
 		t.Errorf("opencode.json lost enabled:\n%s", got)

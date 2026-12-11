@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,12 +16,12 @@ import (
 func TestSync_ClaudeAgentAlwaysGetsANameAndADescription(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	silence(t)
-	notes := captureNotes(t)
+	notes := new(bytes.Buffer)
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "agents", "bare.md"), "Review the diff.\n")
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "agents", "named.md"), "---\nname: named\n---\n\nReview the diff.\n")
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "agents", "full.md"), "---\nname: full\ndescription: Reviews a diff.\n---\n\nReview the diff.\n")
-	mustSync(t)
+	mustSyncWithStderr(t, notes)
 
 	for name, want := range map[string]string{
 		"bare":  "---\nname: bare\ndescription: bare\n---\n",
@@ -49,10 +50,10 @@ func TestSync_ClaudeLeavesOutAnAgentWithNoUsableTool(t *testing.T) {
 		t.Run(can, func(t *testing.T) {
 			dir := testutil.TempCwd(t)
 			silence(t)
-			notes := captureNotes(t)
+			notes := new(bytes.Buffer)
 			writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude, cursor]\n")
 			writeFile(t, filepath.Join(dir, ".agnostic-ai", "agents", "idle.md"), "---\ndescription: Thinks.\n"+can+"\n---\n\nThink.\n")
-			mustSync(t)
+			mustSyncWithStderr(t, notes)
 
 			if _, err := os.Stat(filepath.Join(dir, ".claude", "agents", "idle.md")); !os.IsNotExist(err) {
 				t.Errorf("an agent with no usable tool reached Claude Code: %v", err)

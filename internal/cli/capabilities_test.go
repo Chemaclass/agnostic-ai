@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -105,10 +106,10 @@ func TestSync_CapabilitiesWriteTheSameFilesAsTheClaudeNames(t *testing.T) {
 func TestSync_KiroNotesTheAccessACategoryAdds(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	silence(t)
-	buf := captureNotes(t)
+	buf := new(bytes.Buffer)
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [kiro]\n")
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "agents", "writer.md"), "---\nname: writer\ndescription: Writes docs.\ncan: [read, edit]\n---\n\nWrite docs.\n")
-	mustSync(t)
+	mustSyncWithStderr(t, buf)
 	if want := "kiro: " + filepath.Join(".agnostic-ai", "agents", "writer.md") + ": edit becomes Kiro's write category, which also allows delete_file"; !strings.Contains(buf.String(), want) {
 		t.Errorf("sync output misses %q:\n%s", want, buf.String())
 	}

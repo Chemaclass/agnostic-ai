@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -234,8 +235,8 @@ func TestEllipsisEnvironmentSync_NoSelectionWritesNoEnvironmentFile(t *testing.T
 	if err := os.Remove(filepath.Join(dir, ".agnostic-ai", "settings", "ellipsis-environment.yaml")); err != nil {
 		t.Fatal(err)
 	}
-	notes := captureNotes(t)
-	out, err := cliOutput(t, "sync")
+	notes := new(bytes.Buffer)
+	out, err := cliOutputWithStderr(t, notes, "sync")
 	if err != nil {
 		t.Fatalf("sync must not fail by default: %v", err)
 	}
@@ -301,8 +302,8 @@ func TestEllipsisEnvironmentSync_IncompatibleServerIsNotedAndTheRestIsWritten(t 
 	dir := ellipsisEnvironmentProject(t, ellipsisOnly)
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "mcps", "events.yaml"), "name: events\ntype: sse\nurl: https://events.example.com/sse\n")
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "mcps", "host.yaml"), "name: host\ntype: http\nurl: https://${API_HOST}/mcp\n")
-	notes := captureNotes(t)
-	out, err := cliOutput(t, "sync")
+	notes := new(bytes.Buffer)
+	out, err := cliOutputWithStderr(t, notes, "sync")
 	if err != nil {
 		t.Fatalf("sync must not fail by default: %v", err)
 	}
@@ -323,8 +324,8 @@ func TestEllipsisEnvironmentSync_ConflictingDefinitionsWriteNoFile(t *testing.T)
       build_base:
         run: make deps
 `)
-	notes := captureNotes(t)
-	out, err := cliOutput(t, "sync")
+	notes := new(bytes.Buffer)
+	out, err := cliOutputWithStderr(t, notes, "sync")
 	if err != nil {
 		t.Fatalf("sync must not fail by default: %v", err)
 	}
@@ -419,8 +420,8 @@ func TestEllipsisEnvironmentSync_BrokenSelectionKeepsTheDeployedFile(t *testing.
 	execCLI(t, "sync")
 	deployed := readFile(t, filepath.Join(dir, ellipsisEnvironmentFile))
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "settings", "ellipsis-environment.yaml"), "x-ellipsis:\n  environment:\n    name: api-environment\n")
-	notes := captureNotes(t)
-	out, err := cliOutput(t, "sync")
+	notes := new(bytes.Buffer)
+	out, err := cliOutputWithStderr(t, notes, "sync")
 	if err != nil {
 		t.Fatalf("sync must not fail by default: %v", err)
 	}
@@ -473,8 +474,8 @@ func TestEllipsisEnvironmentSync_LiteralInAnXEllipsisOverrideNeverReachesTheFile
 	dir := ellipsisEnvironmentProject(t, ellipsisOnly)
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "mcps", "repo-tools.yaml"),
 		"name: repo-tools\ncommand: repo-tools\nx-ellipsis:\n  env:\n    API_TOKEN: "+secret+"\n")
-	notes := captureNotes(t)
-	out, err := cliOutput(t, "sync")
+	notes := new(bytes.Buffer)
+	out, err := cliOutputWithStderr(t, notes, "sync")
 	if err != nil {
 		t.Fatalf("sync must not fail by default: %v", err)
 	}

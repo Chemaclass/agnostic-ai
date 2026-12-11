@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 
@@ -55,7 +56,7 @@ func TestSync_PickedTargetsSyncFromTheSavedConfig(t *testing.T) {
 			dir := setupSharedSkillsFixture(t, "version: 1\ntargets:\n"+listTargets(allTargetNames()))
 			testutil.Chdir(t, dir)
 			writeFile(t, ".agnostic-ai/rules/r1.md", "---\nname: r1\n---\nrule body\n")
-			stdout, stderr := captureLogOut(t), captureNotes(t)
+			stdout, stderr := captureLogOut(t), new(bytes.Buffer)
 			root := NewRootCmd("test")
 			root.SetOut(stdout)
 			root.SetErr(stderr)

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,9 +24,9 @@ func TestSync_OpenhandsMCPWritesNoConfigTOML(t *testing.T) {
 		t.Fatal(err)
 	}
 	silence(t)
-	notes := captureNotes(t)
+	notes := new(bytes.Buffer)
 
-	if err := runSyncOnce(".", nil, false, false, "off", 1); err != nil {
+	if err := runSyncOnce(".", nil, false, false, "off", 1, runOutputWithNotes(notes)); err != nil {
 		t.Fatal(err)
 	}
 

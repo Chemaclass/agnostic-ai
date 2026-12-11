@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -41,9 +43,14 @@ const ellipsisOnly = "version: 1\ntargets: [ellipsis]\ngitignore:\n  enabled: fa
 // through the command's writer or straight to stdout.
 func cliOutput(t *testing.T, args ...string) (string, error) {
 	t.Helper()
+	return cliOutputWithStderr(t, nil, args...)
+}
+
+func cliOutputWithStderr(t *testing.T, stderr io.Writer, args ...string) (string, error) {
+	t.Helper()
 	var out string
 	var err error
-	printed := captureStdout(t, func() { out, err = runCLI(t, args...) })
+	printed := captureStdout(t, func() { out, err = runCLIWithStderr(t, stderr, args...) })
 	return out + printed, err
 }
 
@@ -172,8 +179,8 @@ func TestEllipsisSync_MissingReviewerWritesNoFileAndNamesTheFix(t *testing.T) {
 	if err := os.Remove(filepath.Join(dir, ".agnostic-ai", "settings", "ellipsis.yaml")); err != nil {
 		t.Fatal(err)
 	}
-	notes := captureNotes(t)
-	out, err := cliOutput(t, "sync")
+	notes := new(bytes.Buffer)
+	out, err := cliOutputWithStderr(t, notes, "sync")
 	if err != nil {
 		t.Fatalf("sync must not fail by default: %v", err)
 	}
@@ -261,8 +268,8 @@ func TestEllipsisSync_ReviewerWithProblemsKeepsTheDeployedFile(t *testing.T) {
 	before := readFile(t, path)
 	settings := filepath.Join(dir, ".agnostic-ai", "settings", "ellipsis.yaml")
 	writeFile(t, settings, "x-ellipsis:\n  reviewer:\n    name: project-review\n    claude_code: {}\n")
-	notes := captureNotes(t)
-	out, err := cliOutput(t, "sync")
+	notes := new(bytes.Buffer)
+	out, err := cliOutputWithStderr(t, notes, "sync")
 	if err != nil {
 		t.Fatalf("sync: %v", err)
 	}
@@ -274,7 +281,9 @@ func TestEllipsisSync_ReviewerWithProblemsKeepsTheDeployedFile(t *testing.T) {
 	}
 
 	writeFile(t, settings, "x-ellipsis:\n  budget:\n    session: 3\n")
-	execCLI(t, "sync")
+	if out, err := runCLIWithStderr(t, notes, "sync"); err != nil {
+		t.Fatalf("command: %v\n%s", err, out)
+	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Errorf("with no reviewer key the file is removed (%v)", err)
 	}

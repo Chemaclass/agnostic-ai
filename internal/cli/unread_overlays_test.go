@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -22,9 +23,9 @@ func seedOverlayProject(t *testing.T, overlays map[string]string) {
 
 func TestRunSyncOnce_NotesGeminiOverlayAndPointsToXGemini(t *testing.T) {
 	seedOverlayProject(t, map[string]string{"gemini.settings.json": `{"ui": {"theme": "Dracula"}}`})
-	notes := captureNotes(t)
+	notes := new(bytes.Buffer)
 
-	if err := runSyncOnce(".", nil, false, false, "off", 1); err != nil {
+	if err := runSyncOnce(".", nil, false, false, "off", 1, runOutputWithNotes(notes)); err != nil {
 		t.Fatal(err)
 	}
 	got := notes.String()
@@ -40,9 +41,9 @@ func TestRunSyncOnce_NotesGeminiOverlayAndPointsToXGemini(t *testing.T) {
 
 func TestRunSyncOnce_NotesMisspelledOverlayAndListsKnownOnes(t *testing.T) {
 	seedOverlayProject(t, map[string]string{"claude.setings.json": `{"statusLine": {}}`})
-	notes := captureNotes(t)
+	notes := new(bytes.Buffer)
 
-	if err := runSyncOnce(".", nil, false, false, "off", 1); err != nil {
+	if err := runSyncOnce(".", nil, false, false, "off", 1, runOutputWithNotes(notes)); err != nil {
 		t.Fatal(err)
 	}
 	got := notes.String()
@@ -65,9 +66,9 @@ func TestRunSyncOnce_KnownOverlaysRaiseNoNote(t *testing.T) {
 		"codex/README.md":                  "# Codex\n",
 		".DS_Store":                        "",
 	})
-	notes := captureNotes(t)
+	notes := new(bytes.Buffer)
 
-	if err := runSyncOnce(".", nil, false, false, "off", 1); err != nil {
+	if err := runSyncOnce(".", nil, false, false, "off", 1, runOutputWithNotes(notes)); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(notes.String(), "overlays/") {

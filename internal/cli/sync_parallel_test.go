@@ -76,19 +76,11 @@ func syncOutputAt(t *testing.T, jobs int, extraConfig string) (string, map[strin
 
 	logBuf := &strings.Builder{}
 	warnBuf := &strings.Builder{}
-	prevOut, prevV := logOut, verbosity
-	logOut = logBuf
-	verbosity = levelDefault
-	adapters.SetWarner(warnBuf)
-	defer func() {
-		logOut, verbosity = prevOut, prevV
-		adapters.SetWarner(os.Stderr)
-	}()
 
 	root := NewRootCmd("test")
 	root.SetArgs([]string{"sync", "--gitignore", "on", "--jobs", strconv.Itoa(jobs)})
-	root.SetOut(io.Discard)
-	root.SetErr(io.Discard)
+	root.SetOut(logBuf)
+	root.SetErr(warnBuf)
 	if err := root.Execute(); err != nil {
 		t.Fatalf("sync --jobs %d: %v", jobs, err)
 	}
@@ -195,8 +187,6 @@ func TestSync_ParallelEmission_DeterministicJSON(t *testing.T) {
 		dir := t.TempDir()
 		writeParallelFixture(t, dir, "")
 		testutil.Chdir(t, dir)
-		adapters.SetWarner(io.Discard)
-		defer adapters.SetWarner(os.Stderr)
 
 		buf := &strings.Builder{}
 		root := NewRootCmd("test")

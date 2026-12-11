@@ -3,13 +3,11 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
-	"os"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -86,9 +84,9 @@ func TestSync_SpecServerReplacingUserServerIsNoted(t *testing.T) {
 	writeFile(t, settings, "{\"mcpServers\": {\"gh\": {\"command\": \"mine\"}}}\n")
 	writeFile(t, ".agnostic-ai/mcps/gh.yaml", "name: gh\ncommand: npx\n")
 	var warned bytes.Buffer
-	adapters.SetWarner(&warned)
-	defer adapters.SetWarner(os.Stderr)
-	runSyncOK(t)
+	if out, err := runCLIWithStderr(t, &warned, "sync"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
 	if got := readJSONMap(t, settings)["mcpServers"].(map[string]any)["gh"]; !reflect.DeepEqual(got, map[string]any{"command": "npx"}) {
 		t.Errorf("gh = %#v, want the spec's", got)
 	}

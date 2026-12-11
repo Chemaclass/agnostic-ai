@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -66,11 +65,8 @@ func TestSync_WithoutTheKeyStillDropsAgents(t *testing.T) {
 func TestSync_KeepsAgentsOffASkillsTreeATargetWithSubagentsReads(t *testing.T) {
 	agentsAsSkillsProject(t, "version: 1\ntargets: [amp, codex]\noutputs:\n  amp:\n    agents: skill\n")
 	var notes bytes.Buffer
-	adapters.ResetCoverageNotes()
-	adapters.SetWarner(&notes)
-	t.Cleanup(func() { adapters.ResetCoverageNotes(); adapters.SetWarner(os.Stderr) })
 
-	if out, err := runCLI(t, "sync"); err != nil {
+	if out, err := runCLIWithStderr(t, &notes, "sync"); err != nil {
 		t.Fatalf("sync: %v\n%s", err, out)
 	}
 	if _, err := os.Stat(filepath.Join(".agents", "skills", "reviewer")); !os.IsNotExist(err) {

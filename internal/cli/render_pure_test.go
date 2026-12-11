@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -42,7 +43,6 @@ func TestRender_LeavesTheBundleAsItFound(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer adapters.SetAsideNotes()()
 
 			for _, name := range names {
 				adapter, err := adapters.Resolve(name)
@@ -53,11 +53,11 @@ func TestRender_LeavesTheBundleAsItFound(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				first, firstErr := captureAdapterFiles(adapters.NewSession(), adapter, b, cfg)
+				first, firstErr := captureAdapterFiles(adapters.NewSession(adapters.NewNotes(io.Discard)), adapter, b, cfg)
 				if after, _ := json.Marshal(b); !bytes.Equal(before, after) {
 					t.Errorf("%s: rendering changed the bundle", name)
 				}
-				second, secondErr := captureAdapterFiles(adapters.NewSession(), adapter, b, cfg)
+				second, secondErr := captureAdapterFiles(adapters.NewSession(adapters.NewNotes(io.Discard)), adapter, b, cfg)
 
 				if (firstErr == nil) != (secondErr == nil) || (firstErr != nil && firstErr.Error() != secondErr.Error()) {
 					t.Errorf("%s: first render returned %v, second %v", name, firstErr, secondErr)

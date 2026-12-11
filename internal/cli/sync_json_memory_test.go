@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -50,15 +51,18 @@ func treeFiles(t *testing.T, dir string) []string {
 }
 
 func TestSyncJSON_PreparesAndSeedsMemoryLikePlainSync(t *testing.T) {
+	if !warningTestProcess(t) {
+		return
+	}
 	leftBehind := map[string][2][]string{}
 	for _, json := range []bool{false, true} {
 		name := map[bool]string{false: "sync", true: "sync --json"}[json]
 		t.Run(name, func(t *testing.T) {
 			store := memorySeedProject(t)
 			captureLogOut(t)
-			notes := captureNotes(t)
+			notes := new(bytes.Buffer)
 			if json {
-				out := runSyncJSONDrops(t)
+				out := runSyncJSONDrops(t, notes)
 				var messages []string
 				for _, n := range out.Notes {
 					messages = append(messages, n.Target+": "+n.Message)
@@ -72,7 +76,7 @@ func TestSyncJSON_PreparesAndSeedsMemoryLikePlainSync(t *testing.T) {
 				if notes.Len() != 0 {
 					t.Errorf("sync --json printed notes outside the JSON:\n%s", notes.String())
 				}
-			} else if err := runSyncOnce(".", nil, false, false, "", 1); err != nil {
+			} else if err := runSyncOnce(".", nil, false, false, "", 1, runOutputWithNotes(notes)); err != nil {
 				t.Fatal(err)
 			}
 			if seeds := adapters.TakeMemorySeeds(); len(seeds) != 0 {

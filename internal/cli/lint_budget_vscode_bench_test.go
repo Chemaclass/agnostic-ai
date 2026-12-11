@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"io"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -116,10 +117,9 @@ func benchVSCodeProjectionProject(b *testing.B, n int) (*config.Config, spec.Bun
 `)
 	benchQuiet(b)
 	benchChdir(b, root)
-	if err := runSyncOnce(".", nil, false, false, "off", 0); err != nil {
+	if err := runSyncOnce(".", nil, false, false, "off", 0, runOutputWithNotes(io.Discard)); err != nil {
 		b.Fatal(err)
 	}
-	resetBenchBuffers()
 	return benchLoad(b, root)
 }
 

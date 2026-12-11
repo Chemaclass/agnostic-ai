@@ -12,7 +12,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -123,10 +122,6 @@ func TestExecute_QuietServeAndVerboseSyncKeepTheirOutput(t *testing.T) {
 }
 
 func TestExecute_WarningsUseCommandStderr(t *testing.T) {
-	previous := adapters.Warner()
-	t.Cleanup(func() { adapters.SetWarner(previous) })
-	adapters.SetWarner(io.Discard)
-
 	run := func(stderr io.Writer) {
 		root := NewRootCmd("test")
 		if stderr != nil {
@@ -206,12 +201,14 @@ func TestUseDryRun_ReportsAdapterWarnings(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell fixture requires a POSIX shell")
 	}
+	if !warningTestProcess(t) {
+		return
+	}
 	useDryRunProject(t)
 	warningAdapterOnPath(t, "acme")
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [acme]\n")
 
-	var legacy, later bytes.Buffer
-	keepWarner(t, &legacy)
+	var later bytes.Buffer
 	var warnings string
 	var err error
 	captureStdout(t, func() {
@@ -226,8 +223,8 @@ func TestUseDryRun_ReportsAdapterWarnings(t *testing.T) {
 	if err := probeWarningRoot("later command warning", &later).Execute(); err != nil {
 		t.Fatal(err)
 	}
-	if legacy.Len() != 0 || later.String() != "later command warning\n" {
-		t.Errorf("preview affected warning destinations: shared %q, later command %q", &legacy, &later)
+	if later.String() != "later command warning\n" {
+		t.Errorf("preview affected the later command's warnings: %q", &later)
 	}
 }
 

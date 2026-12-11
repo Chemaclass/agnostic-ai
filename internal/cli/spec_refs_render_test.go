@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -66,11 +65,8 @@ func TestSync_NotesTargetsThatRenderTheNeutralPhrase(t *testing.T) {
 	specRefsProject(t)
 
 	var warned bytes.Buffer
-	adapters.ResetCoverageNotes()
-	adapters.SetWarner(&warned)
-	t.Cleanup(func() { adapters.ResetCoverageNotes(); adapters.SetWarner(os.Stderr) })
 
-	if out, err := runCLI(t, "sync"); err != nil {
+	if out, err := runCLIWithStderr(t, &warned, "sync"); err != nil {
 		t.Fatalf("sync: %v\n%s", err, out)
 	}
 	out := warned.String()

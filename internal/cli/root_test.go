@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -144,14 +143,12 @@ func setupFixture(t *testing.T) string {
 func silence(t *testing.T) {
 	t.Helper()
 	stdout, stderr := os.Stdout, os.Stderr
-	warner := adapters.Warner()
 	devnull, _ := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
 	os.Stdout = devnull
 	os.Stderr = devnull
 	t.Cleanup(func() {
 		os.Stdout = stdout
 		os.Stderr = stderr
-		adapters.SetWarner(warner)
 		_ = devnull.Close()
 	})
 	_ = io.Discard

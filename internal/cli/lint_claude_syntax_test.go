@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -82,9 +81,7 @@ func TestImportClaude_ClaudeSyntaxKeepsTheBodyAndWarnsForCodex(t *testing.T) {
 	}
 
 	notes := &strings.Builder{}
-	adapters.SetWarner(notes)
-	t.Cleanup(func() { adapters.SetWarner(os.Stderr) })
-	if out, err := runCLI(t, "sync"); err != nil {
+	if out, err := runCLIWithStderr(t, notes, "sync"); err != nil {
 		t.Fatalf("sync: %v\n%s", err, out)
 	}
 	out := notes.String()

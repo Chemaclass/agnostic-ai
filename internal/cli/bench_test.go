@@ -87,7 +87,6 @@ func BenchmarkSyncEmit(b *testing.B) {
 		b.Run(fmt.Sprintf("specs=%d", n), func(b *testing.B) {
 			root := benchProject(b, n)
 			cfg, bundle := benchLoad(b, root)
-			resetBenchBuffers()
 			b.ReportAllocs()
 			b.ResetTimer()
 			for range b.N {
@@ -126,14 +125,14 @@ func BenchmarkSyncFull(b *testing.B) {
 				benchQuiet(b)
 				benchChdir(b, root)
 				// Prime once so timed iterations measure the re-sync path.
-				if err := runSyncOnce(".", nil, false, false, "off", jc.jobs); err != nil {
+				if err := runSyncOnce(".", nil, false, false, "off", jc.jobs, runOutputWithNotes(io.Discard)); err != nil {
 					b.Fatal(err)
 				}
-				resetBenchBuffers()
+
 				b.ReportAllocs()
 				b.ResetTimer()
 				for range b.N {
-					if err := runSyncOnce(".", nil, false, false, "off", jc.jobs); err != nil {
+					if err := runSyncOnce(".", nil, false, false, "off", jc.jobs, runOutputWithNotes(io.Discard)); err != nil {
 						b.Fatal(err)
 					}
 				}
@@ -185,14 +184,14 @@ func benchSyncGitRepository(b *testing.B, initRepository bool) {
 	}
 	benchQuiet(b)
 	benchChdir(b, root)
-	if err := runSyncOnce(".", nil, false, false, "off", 1); err != nil {
+	if err := runSyncOnce(".", nil, false, false, "off", 1, runOutputWithNotes(io.Discard)); err != nil {
 		b.Fatal(err)
 	}
-	resetBenchBuffers()
+
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {
-		if err := runSyncOnce(".", nil, false, false, "off", 1); err != nil {
+		if err := runSyncOnce(".", nil, false, false, "off", 1, runOutputWithNotes(io.Discard)); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -210,18 +209,18 @@ func BenchmarkSyncCheck(b *testing.B) {
 			benchChdir(b, root)
 			// Prime disk via the check path's own writers so the timed
 			// compare finds every file in sync.
-			reports, err := collectDrift(nil)
+			reports, err := collectDriftWithLedger(nil, nil, "", readLedger("."), runOutputWithNotes(io.Discard))
 			if err != nil {
 				b.Fatal(err)
 			}
 			if _, err := fixDrift(reports, false); err != nil {
 				b.Fatal(err)
 			}
-			resetBenchBuffers()
+
 			b.ReportAllocs()
 			b.ResetTimer()
 			for range b.N {
-				out, err := collectDrift(nil)
+				out, err := collectDriftWithLedger(nil, nil, "", readLedger("."), runOutputWithNotes(io.Discard))
 				if err != nil {
 					b.Fatal(err)
 				}
@@ -473,7 +472,6 @@ func BenchmarkLint(b *testing.B) {
 				{"proposed", lintScopeReport},
 			} {
 				b.Run(subject.name, func(b *testing.B) {
-					resetBenchBuffers()
 					b.ReportAllocs()
 					b.ResetTimer()
 					for range b.N {
@@ -588,10 +586,10 @@ func benchSyncedProject(b *testing.B, n int) (*config.Config, spec.Bundle) {
 	root := benchProject(b, n)
 	benchQuiet(b)
 	benchChdir(b, root)
-	if err := runSyncOnce(".", nil, false, false, "off", 0); err != nil {
+	if err := runSyncOnce(".", nil, false, false, "off", 0, runOutputWithNotes(io.Discard)); err != nil {
 		b.Fatal(err)
 	}
-	resetBenchBuffers()
+
 	return benchLoad(b, root)
 }
 
@@ -847,25 +845,14 @@ func benchChdir(b *testing.B, dir string) {
 	b.Chdir(dir)
 }
 
-// benchQuiet silences the CLI log sink and capability warner so benchmark
-// output stays clean, restoring both on cleanup.
+// benchQuiet silences the CLI log sink and restores it on cleanup.
 func benchQuiet(b *testing.B) {
 	b.Helper()
 	prevVerbosity, prevOut := verbosity, logOut
 	verbosity = levelQuiet
 	logOut = io.Discard
-	adapters.SetWarner(io.Discard)
 	b.Cleanup(func() {
 		verbosity = prevVerbosity
 		logOut = prevOut
-		adapters.SetWarner(os.Stderr)
 	})
-}
-
-// resetBenchBuffers clears the process-global capability-warning and
-// coverage-note buffers so repeated emit passes do not accumulate across
-// iterations or benchmarks.
-func resetBenchBuffers() {
-	adapters.ResetCapabilityWarnings()
-	adapters.ResetCoverageNotes()
 }

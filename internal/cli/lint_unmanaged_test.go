@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -52,9 +53,9 @@ func TestLint_NoDoubleStarWarningWithoutDoubleStar(t *testing.T) {
 
 func TestSync_PrintsDoubleStarUnmanagedWarning(t *testing.T) {
 	seedDoubleStarProject(t, `"**/.cursor/BUGBOT.md"`)
-	notes := captureNotes(t)
+	notes := new(bytes.Buffer)
 
-	if err := runSyncOnce(".", nil, false, false, "off", 1); err != nil {
+	if err := runSyncOnce(".", nil, false, false, "off", 1, runOutputWithNotes(notes)); err != nil {
 		t.Fatal(err)
 	}
 	got := notes.String()
@@ -101,9 +102,9 @@ func TestLint_DoubleStarFindingNamesTheLocalFile(t *testing.T) {
 func TestSync_DoubleStarNoteNamesTheLocalFile(t *testing.T) {
 	seedDoubleStarProject(t, ".claude/agents/keep.md")
 	writeFile(t, "agnostic-ai.local.yaml", "sync:\n  unmanaged:\n    - "+localDoubleStarEntry+"\n")
-	notes := captureNotes(t)
+	notes := new(bytes.Buffer)
 
-	if err := runSyncOnce(".", nil, false, false, "off", 1); err != nil {
+	if err := runSyncOnce(".", nil, false, false, "off", 1, runOutputWithNotes(notes)); err != nil {
 		t.Fatal(err)
 	}
 	if got := notes.String(); !strings.Contains(got, "agnostic-ai.local.yaml: sync.unmanaged") || strings.Contains(got, "agnostic-ai.yaml: ") {

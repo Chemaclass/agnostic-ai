@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -70,9 +71,9 @@ func TestSync_RulesFileOnASharedInstructionsFile_KeepsTheFileWhenRulesSurvive(t 
 	for _, tc := range []struct{ writer, reader string }{{"codex", "amp"}, {"amp", "codex"}} {
 		t.Run(tc.writer+" writes, "+tc.reader+" reads", func(t *testing.T) {
 			dir := sharedRulesFileProject(t, "targets: [codex, amp]\noutputs:\n  "+tc.writer+":\n    rules-file: AGENTS.md\n")
-			notes := captureNotes(t)
+			notes := new(bytes.Buffer)
 
-			out, err := runCLI(t, "sync", "--gitignore=off")
+			out, err := runCLIWithStderr(t, notes, "sync", "--gitignore=off")
 
 			if err != nil {
 				t.Fatalf("sync: %v\n%s", err, out)
@@ -84,7 +85,7 @@ func TestSync_RulesFileOnASharedInstructionsFile_KeepsTheFileWhenRulesSurvive(t 
 			if note := notes.String(); !strings.Contains(note, "outputs."+tc.writer+".rules-file has no effect on AGENTS.md") || !strings.Contains(note, tc.reader) {
 				t.Errorf("sync must say the rules-file has no effect there, got:\n%s", note)
 			}
-			if out, err := runCLI(t, "sync", "--check"); err != nil {
+			if out, err := runCLIWithStderr(t, notes, "sync", "--check"); err != nil {
 				t.Errorf("sync --check: %v\n%s", err, out)
 			}
 			if out, err := runCLI(t, "validate"); err != nil {
@@ -214,9 +215,9 @@ func TestSync_RulesFileOnAnotherTargetsInstructionsFile_KeptWhenTheOwnerImportsI
 	for _, tc := range []struct{ peer, path string }{{"codex", "AGENTS.md"}, {"amp", "AGENTS.md"}, {"gemini", "GEMINI.md"}} {
 		t.Run(tc.peer, func(t *testing.T) {
 			dir := sharedRulesFileProject(t, "targets: [claude, "+tc.peer+"]\noutputs:\n  claude:\n    rules-file: "+tc.path+"\n")
-			notes := captureNotes(t)
+			notes := new(bytes.Buffer)
 
-			if out, err := runCLI(t, "sync", "--gitignore=off"); err != nil {
+			if out, err := runCLIWithStderr(t, notes, "sync", "--gitignore=off"); err != nil {
 				t.Fatalf("sync: %v\n%s", err, out)
 			}
 
@@ -227,7 +228,7 @@ func TestSync_RulesFileOnAnotherTargetsInstructionsFile_KeptWhenTheOwnerImportsI
 			if !strings.Contains(notes.String(), "outputs.claude.rules-file has no effect on "+tc.path) {
 				t.Errorf("sync must say the key has no effect, got:\n%s", notes.String())
 			}
-			if out, err := runCLI(t, "sync", "--check"); err != nil {
+			if out, err := runCLIWithStderr(t, notes, "sync", "--check"); err != nil {
 				t.Errorf("sync --check: %v\n%s", err, out)
 			}
 			if out, err := runCLI(t, "validate"); err != nil {

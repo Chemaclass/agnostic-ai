@@ -15,7 +15,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
@@ -79,7 +78,6 @@ func runCaptured(t *testing.T, args ...string) string {
 	}
 	stdout, stderr, log := os.Stdout, os.Stderr, logOut
 	os.Stdout, os.Stderr, logOut = w, w, w
-	adapters.SetWarner(w)
 	done := make(chan struct{})
 	var streams bytes.Buffer
 	go func() {
@@ -96,7 +94,6 @@ func runCaptured(t *testing.T, args ...string) string {
 	root.SetErr(w)
 	_, runErr := Execute(t.Context(), root, args)
 	os.Stdout, os.Stderr, logOut = stdout, stderr, log
-	adapters.SetWarner(os.Stderr)
 	_ = w.Close()
 	<-done
 	errText := "<nil>"

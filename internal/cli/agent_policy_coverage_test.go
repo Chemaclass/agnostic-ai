@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -32,10 +33,10 @@ func TestSync_AgentHooksAndPermissionModeAreWrittenOrNoted(t *testing.T) {
 			t.Run(target+"/"+f.field, func(t *testing.T) {
 				dir := testutil.TempCwd(t)
 				silence(t)
-				notes := captureNotes(t)
+				notes := new(bytes.Buffer)
 				writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: ["+target+"]\n")
 				writeFile(t, filepath.Join(dir, ".agnostic-ai", "agents", "guard.md"), "---\nname: guard\ndescription: Guards the shell.\n"+f.frontmatter+"---\n\nGuard.\n")
-				mustSync(t)
+				mustSyncWithStderr(t, notes)
 
 				field := f.written
 				if target == "qwen" && f.field == "permissionMode" {

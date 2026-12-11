@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -33,9 +34,9 @@ sync:
 func TestRunSyncOnce_PreferSpecNamesWinnerOnce(t *testing.T) {
 	seedPreferSpecNoteProject(t, "[codex, amp, gemini, opencode]")
 	silence(t)
-	notes := captureNotes(t)
+	notes := new(bytes.Buffer)
 
-	if err := runSyncOnce(".", nil, false, false, "off", 1); err != nil {
+	if err := runSyncOnce(".", nil, false, false, "off", 1, runOutputWithNotes(notes)); err != nil {
 		t.Fatal(err)
 	}
 	want := "note: prefer-spec: 4 shared files use opencode's version over codex, amp, gemini (.agents/skills/alpha/SKILL.md, .agents/skills/beta/SKILL.md, .agents/skills/delta/SKILL.md, ...); reorder targets to change it"
@@ -51,14 +52,14 @@ func TestRunSyncOnce_PreferSpecNoteRepeatsOnlyWhenWinnerChanges(t *testing.T) {
 	dir := seedPreferSpecNoteProject(t, "[codex, amp, gemini, opencode]")
 	silence(t)
 	log := captureLog(t)
-	notes := captureNotes(t)
+	notes := new(bytes.Buffer)
 
-	if err := runSyncOnce(".", nil, false, false, "off", 1); err != nil {
+	if err := runSyncOnce(".", nil, false, false, "off", 1, runOutputWithNotes(notes)); err != nil {
 		t.Fatal(err)
 	}
 	notes.Reset()
 	log.Reset()
-	if err := runSyncOnce(".", nil, false, false, "off", 1); err != nil {
+	if err := runSyncOnce(".", nil, false, false, "off", 1, runOutputWithNotes(notes)); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(notes.String()+log.String(), "prefer-spec:") {
@@ -72,7 +73,7 @@ func TestRunSyncOnce_PreferSpecNoteRepeatsOnlyWhenWinnerChanges(t *testing.T) {
 	reordered := strings.Replace(string(cfg), "[codex, amp, gemini, opencode]", "[codex, amp, opencode, gemini]", 1)
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), reordered)
 	notes.Reset()
-	if err := runSyncOnce(".", nil, false, false, "off", 1); err != nil {
+	if err := runSyncOnce(".", nil, false, false, "off", 1, runOutputWithNotes(notes)); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(notes.String(), "use gemini's version over opencode (") {

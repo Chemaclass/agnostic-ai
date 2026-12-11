@@ -8,30 +8,25 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 const reviewCommand = "---\nname: review\ndescription: Review the diff.\nargument-hint: \"[path]\"\n---\n\nReview $ARGUMENTS.\n"
 
-func commandsAsSkillsProject(t *testing.T, targets string) *bytes.Buffer {
+func commandsAsSkillsProject(t *testing.T, targets string) {
 	t.Helper()
 	testutil.TempCwd(t)
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: ["+targets+"]\n")
 	writeAgnosticFile(t, "# Shared\n")
 	writeFile(t, filepath.Join(".agnostic-ai", "commands", "review.md"), reviewCommand)
-	var notes bytes.Buffer
-	adapters.ResetCoverageNotes()
-	adapters.SetWarner(&notes)
-	t.Cleanup(func() { adapters.ResetCoverageNotes(); adapters.SetWarner(os.Stderr) })
-	return &notes
 }
 
 func TestSync_WritesACommandAsAUserRunSkillOnATargetWithoutCommands(t *testing.T) {
-	notes := commandsAsSkillsProject(t, "claude, codex, copilot, gemini")
+	commandsAsSkillsProject(t, "claude, codex, copilot, gemini")
 
-	if out, err := runCLI(t, "sync"); err != nil {
+	var notes bytes.Buffer
+	if out, err := runCLIWithStderr(t, &notes, "sync"); err != nil {
 		t.Fatalf("sync: %v\n%s", err, out)
 	}
 	for _, native := range []string{filepath.Join(".claude", "commands", "review.md"), filepath.Join(".gemini", "commands", "review.toml")} {
@@ -92,10 +87,11 @@ func TestSync_KeepsTheCommandFolderOnCodexWithACommandsDir(t *testing.T) {
 }
 
 func TestSync_ASkillSpecOfTheSameNameWinsOverACommand(t *testing.T) {
-	notes := commandsAsSkillsProject(t, "copilot")
+	commandsAsSkillsProject(t, "copilot")
 	writeFile(t, filepath.Join(".agnostic-ai", "skills", "review", "SKILL.md"), "---\nname: review\ndescription: Review skill.\n---\n\nThe skill body.\n")
 
-	if out, err := runCLI(t, "sync"); err != nil {
+	var notes bytes.Buffer
+	if out, err := runCLIWithStderr(t, &notes, "sync"); err != nil {
 		t.Fatalf("sync: %v\n%s", err, out)
 	}
 	got := readFile(t, filepath.Join(".github", "skills", "review", "SKILL.md"))
@@ -152,11 +148,12 @@ func TestLint_CountsCommandsWrittenAsSkillsAsConsumed(t *testing.T) {
 // Codex keeps the flag in agents/openai.yaml, so a Copilot SKILL.md in
 // the same folder could not keep it and still match Codex's copy.
 func TestSync_CopilotSharingCodexSkillsFolderKeepsFilesInStep(t *testing.T) {
-	notes := commandsAsSkillsProject(t, "codex, copilot")
+	commandsAsSkillsProject(t, "codex, copilot")
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codex, copilot]\noutputs:\n  copilot:\n    skills-dir: .agents/skills\n")
 	writeFile(t, filepath.Join(".agnostic-ai", "skills", "ship", "SKILL.md"), "---\nname: ship\ndescription: Ships.\nargument-hint: \"[env]\"\n---\n\nShip it.\n")
 
-	if out, err := runCLI(t, "sync"); err != nil {
+	var notes bytes.Buffer
+	if out, err := runCLIWithStderr(t, &notes, "sync"); err != nil {
 		t.Fatalf("sync: %v\n%s", err, out)
 	}
 	if got := readFile(t, filepath.Join(".agents", "skills", "review", "agents", "openai.yaml")); !strings.Contains(got, "allow_implicit_invocation: false") {
@@ -173,9 +170,10 @@ func TestSync_CopilotSharingCodexSkillsFolderKeepsFilesInStep(t *testing.T) {
 // Copilot's own .github/skills copy wins over the Codex copy in
 // .agents/skills, so Copilot needs no note about it.
 func TestSync_NoReaderNoteWhenCopilotHasItsOwnCopy(t *testing.T) {
-	notes := commandsAsSkillsProject(t, "codex, copilot")
+	commandsAsSkillsProject(t, "codex, copilot")
 
-	if out, err := runCLI(t, "sync"); err != nil {
+	var notes bytes.Buffer
+	if out, err := runCLIWithStderr(t, &notes, "sync"); err != nil {
 		t.Fatalf("sync: %v\n%s", err, out)
 	}
 	if strings.Contains(notes.String(), "copilot also reads") {
@@ -184,10 +182,11 @@ func TestSync_NoReaderNoteWhenCopilotHasItsOwnCopy(t *testing.T) {
 }
 
 func TestSync_LeavesCommandsOffCodexWithoutSkills(t *testing.T) {
-	notes := commandsAsSkillsProject(t, "codex")
+	commandsAsSkillsProject(t, "codex")
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codex]\noutputs:\n  codex:\n    shared-subagents: false\n")
 
-	if out, err := runCLI(t, "sync"); err != nil {
+	var notes bytes.Buffer
+	if out, err := runCLIWithStderr(t, &notes, "sync"); err != nil {
 		t.Fatalf("sync: %v\n%s", err, out)
 	}
 	if strings.Contains(notes.String(), "written as a skill the user runs by name") {
@@ -211,11 +210,12 @@ func TestSync_WritesANestedCommandAsATopLevelSkill(t *testing.T) {
 }
 
 func TestSync_ASkillWhoseNameDiffersOnlyInCaseWinsOverACommand(t *testing.T) {
-	notes := commandsAsSkillsProject(t, "copilot")
+	commandsAsSkillsProject(t, "copilot")
 	writeFile(t, filepath.Join(".agnostic-ai", "commands", "Helper.md"), "---\nname: Helper\ndescription: Helps.\n---\n\nCommand body.\n")
 	writeFile(t, filepath.Join(".agnostic-ai", "skills", "helper", "SKILL.md"), "---\nname: helper\ndescription: Helps.\n---\n\nSkill body.\n")
 
-	if out, err := runCLI(t, "sync"); err != nil {
+	var notes bytes.Buffer
+	if out, err := runCLIWithStderr(t, &notes, "sync"); err != nil {
 		t.Fatalf("sync: %v\n%s", err, out)
 	}
 	if got := readFile(t, filepath.Join(".github", "skills", "helper", "SKILL.md")); !strings.Contains(got, "Skill body.") {
@@ -240,9 +240,10 @@ func TestSync_ASkillWhoseNameDiffersOnlyInCaseWinsOverACommand(t *testing.T) {
 }
 
 func TestSync_NotesClaudeSyntaxOnTheCommandLine(t *testing.T) {
-	notes := commandsAsSkillsProject(t, "copilot")
+	commandsAsSkillsProject(t, "copilot")
 
-	if out, err := runCLI(t, "sync"); err != nil {
+	var notes bytes.Buffer
+	if out, err := runCLIWithStderr(t, &notes, "sync"); err != nil {
 		t.Fatalf("sync: %v\n%s", err, out)
 	}
 	// review.md has five frontmatter lines and a blank line before its body.
@@ -254,11 +255,12 @@ func TestSync_NotesClaudeSyntaxOnTheCommandLine(t *testing.T) {
 func TestSync_NotesArgumentsInACommandSkillUnderOnUnsupportedError(t *testing.T) {
 	for _, target := range []string{"codex", "copilot"} {
 		t.Run(target, func(t *testing.T) {
-			notes := commandsAsSkillsProject(t, target)
+			commandsAsSkillsProject(t, target)
 			writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: ["+target+"]\non-unsupported: error\n")
 			writeFile(t, filepath.Join(".agnostic-ai", "commands", "fix.md"), "Fix issue $1.\n")
 
-			if out, err := runCLI(t, "sync"); err != nil {
+			var notes bytes.Buffer
+			if out, err := runCLIWithStderr(t, &notes, "sync"); err != nil {
 				t.Fatalf("argument syntax in a command written as a skill must not fail sync: %v\n%s", err, out)
 			}
 			for _, want := range []string{"`$ARGUMENTS`", "`$N`"} {
@@ -271,10 +273,11 @@ func TestSync_NotesArgumentsInACommandSkillUnderOnUnsupportedError(t *testing.T)
 }
 
 func TestSync_NamesOnlyThePathForSyntaxInACommandWithoutFrontmatter(t *testing.T) {
-	notes := commandsAsSkillsProject(t, "copilot")
+	commandsAsSkillsProject(t, "copilot")
 	writeFile(t, filepath.Join(".agnostic-ai", "commands", "fix.md"), "Fix issue $1.\n")
 
-	if out, err := runCLI(t, "sync"); err != nil {
+	var notes bytes.Buffer
+	if out, err := runCLIWithStderr(t, &notes, "sync"); err != nil {
 		t.Fatalf("sync: %v\n%s", err, out)
 	}
 	path := filepath.Join(".agnostic-ai", "commands", "fix.md")
@@ -311,11 +314,12 @@ func TestSync_LeavesAHandWrittenSkillOfTheCommandNameAlone(t *testing.T) {
 		{"copilot", filepath.Join(".github", "skills", "review", "SKILL.md")},
 	} {
 		t.Run(c.target+"/"+filepath.ToSlash(c.path), func(t *testing.T) {
-			notes := commandsAsSkillsProject(t, c.target)
+			commandsAsSkillsProject(t, c.target)
 			const own = "---\nname: review\ndescription: Mine.\n---\n\nMy own review.\n"
 			writeFile(t, c.path, own)
 
-			if out, err := runCLI(t, "sync"); err != nil {
+			var notes bytes.Buffer
+			if out, err := runCLIWithStderr(t, &notes, "sync"); err != nil {
 				t.Fatalf("sync: %v\n%s", err, out)
 			}
 			if got := readFile(t, c.path); got != own {
@@ -329,11 +333,12 @@ func TestSync_LeavesAHandWrittenSkillOfTheCommandNameAlone(t *testing.T) {
 }
 
 func TestSync_NotesFieldsCopilotDropsInASharedSkillsFolder(t *testing.T) {
-	notes := commandsAsSkillsProject(t, "codex, copilot")
+	commandsAsSkillsProject(t, "codex, copilot")
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codex, copilot]\noutputs:\n  copilot:\n    skills-dir: .agents/skills\n")
 	writeFile(t, filepath.Join(".agnostic-ai", "skills", "ship", "SKILL.md"), "---\nname: ship\ndescription: Ships.\ndisable-model-invocation: true\n---\n\nShip it.\n")
 
-	if out, err := runCLI(t, "sync"); err != nil {
+	var notes bytes.Buffer
+	if out, err := runCLIWithStderr(t, &notes, "sync"); err != nil {
 		t.Fatalf("sync: %v\n%s", err, out)
 	}
 	if !regexp.MustCompile("`disable-model-invocation` on 1 skill has no effect on [a-z, ]*copilot").MatchString(notes.String()) {
@@ -363,9 +368,10 @@ func TestSync_WritesACommandAsAUserRunSkillWithTheToolsOwnField(t *testing.T) {
 	}
 	for target, c := range cases {
 		t.Run(target, func(t *testing.T) {
-			notes := commandsAsSkillsProject(t, target)
+			commandsAsSkillsProject(t, target)
 
-			if out, err := runCLI(t, "sync"); err != nil {
+			var notes bytes.Buffer
+			if out, err := runCLIWithStderr(t, &notes, "sync"); err != nil {
 				t.Fatalf("sync: %v\n%s", err, out)
 			}
 			got := readFile(t, filepath.Join(".agents", "skills", "review", "SKILL.md"))
@@ -392,10 +398,11 @@ func TestSync_WritesACommandAsAUserRunSkillWithTheToolsOwnField(t *testing.T) {
 // Zed and Windsurf write the same .agents/skills folder with different
 // fields, so neither can keep a command user-run there.
 func TestSync_LeavesCommandsOffToolsSharingASkillsFolder(t *testing.T) {
-	notes := commandsAsSkillsProject(t, "zed, windsurf")
+	commandsAsSkillsProject(t, "zed, windsurf")
 	writeFile(t, filepath.Join(".agnostic-ai", "skills", "ship", "SKILL.md"), "---\nname: ship\ndescription: Ships.\ndisable-model-invocation: true\n---\n\nShip it.\n")
 
-	if out, err := runCLI(t, "sync"); err != nil {
+	var notes bytes.Buffer
+	if out, err := runCLIWithStderr(t, &notes, "sync"); err != nil {
 		t.Fatalf("sync: %v\n%s", err, out)
 	}
 	if _, err := os.Stat(filepath.Join(".agents", "skills", "review")); !os.IsNotExist(err) {

@@ -51,20 +51,24 @@ func TestImportIgnore_TargetsTheToolItCameFrom(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
 	silence(t)
-	warnings := captureNotes(t)
+	warnings := new(bytes.Buffer)
 
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude, codex, cursor]\n")
 	const handAuthored = "/res/*\n"
 	path := filepath.Join(dir, ".cursorignore")
 	writeFile(t, path, handAuthored)
 
-	execCLI(t, "import", "cursor")
+	if out, err := runCLIWithStderr(t, warnings, "import", "cursor"); err != nil {
+		t.Fatalf("command: %v\n%s", err, out)
+	}
 	spec := readFile(t, filepath.Join(dir, ".agnostic-ai", "ignore", "cursor.md"))
 	if !strings.Contains(spec, "\ntarget: cursor\n") {
 		t.Errorf("imported ignore spec does not target cursor:\n%s", spec)
 	}
 
-	execCLI(t, "sync")
+	if out, err := runCLIWithStderr(t, warnings, "sync"); err != nil {
+		t.Fatalf("command: %v\n%s", err, out)
+	}
 	if strings.Contains(warnings.String(), "unsupported") {
 		t.Errorf("sync reported the imported ignore spec as unsupported: %q", warnings.String())
 	}

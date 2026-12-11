@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -1069,9 +1068,7 @@ func TestSync_MemoryModeSwitchSeedsEmptyStoreBothWays(t *testing.T) {
 			writeStore(t, source, map[string]string{"tabs.md": tabsFact})
 			writeFile(t, "agnostic-ai.local.yaml", "memory:\n  personal: "+mode+"\n")
 			var notes strings.Builder
-			adapters.SetWarner(&notes)
-			t.Cleanup(func() { adapters.SetWarner(os.Stderr) })
-			if err := runSyncOnce(".", nil, false, false, "", 1); err != nil {
+			if err := runSyncOnce(".", nil, false, false, "", 1, runOutputWithNotes(&notes)); err != nil {
 				t.Fatal(err)
 			}
 			out := notes.String()
@@ -1102,9 +1099,7 @@ func TestSync_CheckoutModeWithLinkedWorktreesNamesRepoMode(t *testing.T) {
 	for _, root := range []string{main, linked} {
 		testutil.Chdir(t, root)
 		var notes strings.Builder
-		adapters.SetWarner(&notes)
-		t.Cleanup(func() { adapters.SetWarner(os.Stderr) })
-		if err := runSyncOnce(".", nil, false, false, "", 1); err != nil {
+		if err := runSyncOnce(".", nil, false, false, "", 1, runOutputWithNotes(&notes)); err != nil {
 			t.Fatal(err)
 		}
 		out := notes.String()
