@@ -75,6 +75,9 @@ func ProjectConfigFiles() []string {
 }
 
 func warnLaterConfigs(sess *emit.Session, path string) {
+	if sess.IsCapturing() || sess.IsUnmanaged(path) {
+		return
+	}
 	files := ProjectConfigFiles()
 	output := filepath.ToSlash(config.ProjectPathKey(".", path))
 	index := slices.Index(files, output)

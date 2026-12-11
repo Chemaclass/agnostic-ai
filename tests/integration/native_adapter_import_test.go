@@ -756,8 +756,8 @@ func TestOpenCodeImport_ReadsRootAndDirectoryConfigurations(t *testing.T) {
 			must(t, os.WriteFile(settings, []byte(edited), 0o644))
 			out := runNativeProjectFixture(t, dir, "sync", "--gitignore", "off")
 			if path != "opencode.json" {
-				if !strings.Contains(out, path+" takes precedence over opencode.json") {
-					t.Errorf("missing OpenCode precedence warning for %s: %s", path, out)
+				if strings.Count(out, path+" takes precedence over opencode.json") != 1 {
+					t.Errorf("expected one OpenCode precedence warning for %s: %s", path, out)
 				}
 				if got := readFile(t, filepath.Join(dir, path)); got != text {
 					t.Errorf("sync changed %s: %s", path, got)
