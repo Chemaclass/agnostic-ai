@@ -956,19 +956,17 @@ func main() {
 		Title:  appName,
 		Width:  saved.bubbleSide(),
 		Height: saved.bubbleSide(),
+		Hidden: bubbleStartsHidden,
 		// The bubble is index.html: Wails serves pages only from a folder that has one.
 		URL: "/",
 	}))
-	panelURL := "/panel.html"
-	if s.appCommands != nil {
-		panelURL += "?packaged"
-	}
+	s.prepareStartupBubble(saved.Bubble)
 	s.panel = s.app.Window.NewWithOptions(floating(application.WebviewWindowOptions{
 		Name:   "panel",
 		Title:  appName + " conversations",
 		Width:  panelWidth,
 		Height: panelHeight,
-		URL:    panelURL,
+		URL:    s.appCommands.panelPage(),
 		Hidden: true,
 		// The page handles Escape: it first closes its menu or a rename.
 	}))
@@ -986,7 +984,9 @@ func main() {
 	defer stopUpdates()
 	s.app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		seeThrough()
-		s.placeBubble(saved.Bubble)
+		if !bubbleStartsHidden {
+			s.placeBubble(saved.Bubble)
+		}
 		watchPointer(s.bubble.NativeWindow(), func(over bool) {
 			s.app.Event.Emit(eventPointer, over)
 		})

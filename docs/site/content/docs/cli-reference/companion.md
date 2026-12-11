@@ -48,6 +48,8 @@ On macOS, the CLI downloads and verifies the build for your Mac when the release
 
 #### Linux {#linux-runs}
 
+The circle appears at startup. Click it or use the global shortcut to open the conversation list.
+
 Tested in virtual X11 and Wayland sessions. Under Wayland, the desktop controls where the circle appears and whether it stays above other windows. [Native desktop verification](https://github.com/Chemaclass/agnostic-ai/issues/3222) is open.
 
 #### Windows {#windows-runs}

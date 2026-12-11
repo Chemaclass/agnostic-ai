@@ -26,6 +26,24 @@ func TestCompanion_KeepsTheSingleInstanceID(t *testing.T) {
 	}
 }
 
+func TestPanelPage_OnlyOffersFirstRunPanelForTheBundledApp(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		commands *appCommands
+		want     string
+	}{
+		{name: "without CLI", want: "/panel.html"},
+		{name: "terminal install", commands: &appCommands{command: "agnostic-ai"}, want: "/panel.html"},
+		{name: "bundled app", commands: &appCommands{app: "Agnostic Companion.app", command: "agnostic-ai"}, want: "/panel.html?packaged"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.commands.panelPage(); got != tc.want {
+				t.Errorf("panel page = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestFindBinary_UsesBundledCommandBeforeOtherLocations(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
