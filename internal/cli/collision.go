@@ -107,48 +107,11 @@ func findRenderedCollisions(renders *targetRenders, cfg *config.Config, targets 
 	if len(conflicts) > 0 {
 		return found, errs.Coded(errs.CodeOutputCollision, "output collision: %s", strings.Join(conflicts, "\n"))
 	}
-	// The winner must not depend on which targets one run selects, so
-	// prefer-spec renders every configured target.
-	preferSpec := slices.ContainsFunc(cfg.Targets, func(t string) bool {
-		return cfg.EffectiveCollisionPolicy(t) == "prefer-spec"
-	})
-	writers := targets
-	if preferSpec {
-		writers = cfg.Targets
+	rendered, err := captureCollisionOutputs(renders, cfg, targets)
+	if err != nil {
+		return found, err
 	}
-
-	owners := map[string][]string{}
-	contents := map[string]map[string]bool{}
-	last := map[string]string{}
-	lastOwner := map[string]string{}
-	written := map[string]map[string]string{}
-	for _, t := range writers {
-		adapter, err := adapters.Resolve(t)
-		if err != nil {
-			continue
-		}
-		render := captureForRun(renders, adapter, cfg, slices.Contains(targets, t))
-		if err := render.err; err != nil {
-			// The target's own emit reports the error, after the others write.
-			if preferSpec && (cfg.EffectiveCollisionPolicy(t) == "prefer-spec" || !slices.Contains(targets, t)) {
-				continue
-			}
-			return found, adapters.TargetError(t, err)
-		}
-		for _, f := range render.files {
-			owners[f.Path] = append(owners[f.Path], t)
-			if contents[f.Path] == nil {
-				contents[f.Path] = map[string]bool{}
-			}
-			contents[f.Path][f.Content] = true
-			last[f.Path] = f.Content
-			lastOwner[f.Path] = t
-			if written[f.Path] == nil {
-				written[f.Path] = map[string]string{}
-			}
-			written[f.Path][t] = f.Content
-		}
-	}
+	owners := rendered.owners
 	runFiles, err := renderEntryPointFilesWithSession(renders.sess, cfg, b, targets, "", notes)
 	if err != nil {
 		return found, err
@@ -157,19 +120,7 @@ func findRenderedCollisions(renders *targetRenders, cfg *config.Config, targets 
 	if err := outputPathCollisions(root, cfg, owners, entryFiles, backups); err != nil {
 		return found, err
 	}
-	overwritten := maps.Clone(owners)
-	for _, s := range shared {
-		for path, ts := range overwritten {
-			if filepath.Clean(path) == filepath.Clean(s.path) && slices.Contains(ts, s.owner) {
-				// The note is about the owner's setting, so only a run that
-				// writes the owner reports it.
-				if slices.Contains(targets, s.owner) {
-					notes.Project(s.noEffect())
-				}
-				overwritten[path] = slices.DeleteFunc(slices.Clone(ts), func(t string) bool { return t == s.owner })
-			}
-		}
-	}
+	overwritten := entryPointOverwriteOwners(owners, shared, targets, notes)
 	if err := entryPointOverwrites(cfg, runFiles, overwritten); err != nil {
 		return found, err
 	}
@@ -203,16 +154,16 @@ func findRenderedCollisions(renders *targetRenders, cfg *config.Config, targets 
 	for path, ts := range owners {
 		// Byte-identical writes from several targets dedupe into one
 		// file; only divergent content is a real conflict.
-		if len(ts) < 2 || len(contents[path]) < 2 {
+		if len(ts) < 2 || len(rendered.contents[path]) < 2 {
 			continue
 		}
 		pathPolicy := collisionPolicy(cfg, ts)
 		if pathPolicy == "prefer-spec" {
-			resolved[path] = contents[path]
+			resolved[path] = rendered.contents[path]
 			if found.winners == nil {
 				found.winners = map[string]string{}
 			}
-			found.winners[filepath.Clean(path)] = last[path]
+			found.winners[filepath.Clean(path)] = rendered.last[path]
 			continue
 		}
 		// Only a target the run selects can clash on a path no
@@ -220,7 +171,7 @@ func findRenderedCollisions(renders *targetRenders, cfg *config.Config, targets 
 		runContents := map[string]bool{}
 		for _, t := range ts {
 			if slices.Contains(targets, t) {
-				runContents[written[path][t]] = true
+				runContents[rendered.written[path][t]] = true
 			}
 		}
 		if len(runContents) < 2 {
@@ -246,9 +197,9 @@ func findRenderedCollisions(renders *targetRenders, cfg *config.Config, targets 
 		lines = append(lines, line)
 	}
 	if len(lines) == 0 {
-		noteCollisionWinners(notes, writers, runPaths(resolved, owners, targets), lastOwner, written)
+		noteCollisionWinners(notes, rendered.writers, runPaths(resolved, owners, targets), rendered.lastOwner, rendered.written)
 		found.winners = withWinners(found.winners, replaced)
-		found.written = written
+		found.written = rendered.written
 		return found, nil
 	}
 	found.winners = nil
@@ -273,6 +224,81 @@ func findRenderedCollisions(renders *targetRenders, cfg *config.Config, targets 
 		}
 	}
 	return found, errs.Coded(errs.CodeOutputCollision, msg, strings.Join(lines, "\n"))
+}
+
+func entryPointOverwriteOwners(owners map[string][]string, shared []sharedRulesFile, targets []string, notes *adapters.Notes) map[string][]string {
+	overwritten := maps.Clone(owners)
+	for _, s := range shared {
+		for path, ts := range overwritten {
+			if filepath.Clean(path) == filepath.Clean(s.path) && slices.Contains(ts, s.owner) {
+				// The note is about the owner's setting, so only a run that
+				// writes the owner reports it.
+				if slices.Contains(targets, s.owner) {
+					notes.Project(s.noEffect())
+				}
+				overwritten[path] = slices.DeleteFunc(slices.Clone(ts), func(t string) bool { return t == s.owner })
+			}
+		}
+	}
+	return overwritten
+}
+
+type collisionOutputs struct {
+	writers   []string
+	owners    map[string][]string
+	contents  map[string]map[string]bool
+	last      map[string]string
+	lastOwner map[string]string
+	written   map[string]map[string]string
+}
+
+func captureCollisionOutputs(renders *targetRenders, cfg *config.Config, targets []string) (collisionOutputs, error) {
+	// The winner must not depend on which targets one run selects, so
+	// prefer-spec renders every configured target.
+	preferSpec := slices.ContainsFunc(cfg.Targets, func(t string) bool {
+		return cfg.EffectiveCollisionPolicy(t) == "prefer-spec"
+	})
+	writers := targets
+	if preferSpec {
+		writers = cfg.Targets
+	}
+
+	owners := map[string][]string{}
+	contents := map[string]map[string]bool{}
+	last := map[string]string{}
+	lastOwner := map[string]string{}
+	written := map[string]map[string]string{}
+	for _, t := range writers {
+		adapter, err := adapters.Resolve(t)
+		if err != nil {
+			continue
+		}
+		render := captureForRun(renders, adapter, cfg, slices.Contains(targets, t))
+		if err := render.err; err != nil {
+			// The target's own emit reports the error, after the others write.
+			if preferSpec && (cfg.EffectiveCollisionPolicy(t) == "prefer-spec" || !slices.Contains(targets, t)) {
+				continue
+			}
+			return collisionOutputs{}, adapters.TargetError(t, err)
+		}
+		for _, f := range render.files {
+			owners[f.Path] = append(owners[f.Path], t)
+			if contents[f.Path] == nil {
+				contents[f.Path] = map[string]bool{}
+			}
+			contents[f.Path][f.Content] = true
+			last[f.Path] = f.Content
+			lastOwner[f.Path] = t
+			if written[f.Path] == nil {
+				written[f.Path] = map[string]string{}
+			}
+			written[f.Path][t] = f.Content
+		}
+	}
+	return collisionOutputs{
+		writers: writers, owners: owners, contents: contents,
+		last: last, lastOwner: lastOwner, written: written,
+	}, nil
 }
 
 // collisionPolicy is the policy for a path the given targets write:

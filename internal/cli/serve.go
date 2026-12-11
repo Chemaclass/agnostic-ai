@@ -40,14 +40,16 @@ func newServeCmd() *cobra.Command {
 	return newServeCmdWithBrowser(openBrowser)
 }
 
+type serveCommandOptions struct {
+	addr, dir, uiDir, switchBack            string
+	open, userLevel, noInstalled, apiOnly   bool
+	stopWithStdin, cloudSessions, noUnlock  bool
+	requireCompanionSecret, openCodeCatalog bool
+	allowedOrigins                          []string
+}
+
 func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
-	var (
-		addr, dir, uiDir, switchBack            string
-		open, userLevel, noInstalled, apiOnly   bool
-		stopWithStdin, cloudSessions, noUnlock  bool
-		requireCompanionSecret, openCodeCatalog bool
-		allowedOrigins                          []string
-	)
+	var o serveCommandOptions
 	cmd := &cobra.Command{
 		Use:   "serve",
 		Short: "Serve the local web interface and its JSON API.",
@@ -75,182 +77,186 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
 		// Flag checks run in PreRunE, before the guided upgrade can ask
 		// anything in RunE.
 		PreRunE: func(cmd *cobra.Command, _ []string) error {
-			if apiOnly && (cmd.Flags().Changed("ui") || open) {
+			if o.apiOnly && (cmd.Flags().Changed("ui") || o.open) {
 				return errs.Coded(errs.CodeFlagConflict, "--api-only cannot be combined with --ui or --open")
 			}
-			if err := validateServeAddr(addr); err != nil {
+			if err := validateServeAddr(o.addr); err != nil {
 				return err
 			}
-			if err := validateSwitchBack(switchBack); err != nil {
+			if err := validateSwitchBack(o.switchBack); err != nil {
 				return err
 			}
-			if err := normalizeAllowedOrigins(allowedOrigins); err != nil {
+			if err := normalizeAllowedOrigins(o.allowedOrigins); err != nil {
 				return err
 			}
-			if userLevel && cmd.Flags().Changed("dir") {
+			if o.userLevel && cmd.Flags().Changed("dir") {
 				return errs.Coded(errs.CodeFlagConflict, "--scope user and --dir cannot be combined")
 			}
 			// A project server lists the conversations started in the
 			// project, and a cloud session names no folder.
-			if cloudSessions && !userLevel {
+			if o.cloudSessions && !o.userLevel {
 				return errs.Coded(errs.CodeFlagConflict, "--cloud-sessions needs --scope user: cloud sessions belong to no project folder")
 			}
-			if err := checkProjectDirFlag(cmd, dir); err != nil {
+			if err := checkProjectDirFlag(cmd, o.dir); err != nil {
 				return err
 			}
 			var err error
-			uiDir, err = resolveServeUIDir(uiDir)
+			o.uiDir, err = resolveServeUIDir(o.uiDir)
 			return err
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			companion := takeCompanionSecret()
-			// Only a companion older than this agnostic-ai starts a server
-			// this way without a secret; its sends would all be refused.
-			if apiOnly && stopWithStdin && cloudSessions && companion == "" && !requireCompanionSecret {
-				return errors.New("This companion is older than agnostic-ai. Run: agnostic-ai companion install") //nolint:staticcheck // shown to the user as a full sentence
-			}
-			if requireCompanionSecret && companion == "" {
-				return fmt.Errorf("--require-companion-secret needs a secret of at least %d characters in %s", minCompanionSecret, companionSecretEnv)
-			}
-			stuckShellAfter := servedShellThreshold(cmd.ErrOrStderr())
-			launch, _ := os.Getwd()
-			src, err := openAuthoritySourceWithRequirements(dir, userLevel, requirementsFor(cmd), outputFor(cmd))
-			if err != nil {
-				return err
-			}
-			defer src.close()
-			// A folder with no project answers every view with this error,
-			// so say it before listening. This only looks for the file:
-			// reading it is left to each request, so a config error still
-			// starts and the page reports it. So does a config name that
-			// exists but does not resolve, such as a dangling link, which
-			// init cannot repair.
-			if !userLevel {
-				if _, _, err := config.ResolveConfigPath(src.root); errs.CodeOf(err) == errs.CodeConfigMissing && noConfigEntry(src.root) {
-					return missingServeConfig(err, launch)
-				}
-			}
-			peer := switchPeerFor(".", userLevel)
-			opts := authority.HandlerOptions{Root: src.root, UIDir: uiDir, ConfigFiles: src.configFiles, UserLevel: userLevel, Version: cmd.Root().Version, AllowedOrigins: allowedOrigins}
-			if userLevel && peer != nil {
-				opts.ProjectRoot = peer.root
-			}
-			opts.Requires = servedRequiresOf(src.root, userLevel)
-			if !apiOnly && uiDir == "" {
-				opts.UIFiles = webui.Files()
-			}
-			if !userLevel && !noInstalled {
-				opts.Installed = func(target string, cfg *config.Config, b spec.Bundle) (authority.InstalledState, error) {
-					return installedState(target, cfg, b, src.root)
-				}
-			}
-			ln, err := net.Listen("tcp", addr)
-			if err != nil {
-				if !cmd.HasParent() {
-					// view runs serve outside the root command, matches on
-					// this text and words its own port errors.
-					return fmt.Errorf("listen on %s: %w", addr, err)
-				}
-				view := "agnostic-ai view"
-				if userLevel {
-					view += " --scope " + specScopeUser
-				} else if cmd.Flags().Changed("dir") {
-					view += " --dir " + shellquote.POSIX(dir)
-				}
-				return serveListenError(addr, err, src, view)
-			}
-			url := "http://" + ln.Addr().String() + "/"
-			out := cmd.OutOrStdout()
-			_, _ = fmt.Fprintf(out, "Serving agnostic-ai at %s\n", url)
-			// --quiet keeps the address: a caller that asked for port 0 reads it.
-			if outputFor(cmd).Verbosity >= levelDefault {
-				_, _ = fmt.Fprintf(out, "API: %sapi/views/authority (schema at %sapi/views/authority/schema)\n", url, url)
-				if apiOnly {
-					_, _ = fmt.Fprintln(out, "API-only mode; no web interface is served.")
-				}
-				_, _ = fmt.Fprintln(out, "Press Ctrl-C to stop.")
-			}
-			// A user-level page gets the key that lets it loosen approvals
-			// through a file only this account can read. A later view run
-			// asks for one, so a server that opened none still has a key.
-			var session *webSession
-			if userLevel && !apiOnly && unlockFilesPrivate {
-				if session, err = newWebSession(ln.Addr().String()); err != nil {
-					_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "! the page opens locked: %v\n", err)
-				}
-				defer session.close()
-			}
-			if open {
-				target := url
-				if session != nil && !noUnlock {
-					if file, err := session.offer(); err == nil {
-						target = file
-					} else {
-						_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "! the page opens locked: %v\n", err)
-					}
-				}
-				if err := browser(target); err != nil {
-					_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "! could not open a browser: %v\n", err)
-				}
-			}
-			if peer != nil {
-				peer.back = ln.Addr().String()
-			}
-			switches := newSwitchHandler(peer, viewPortCandidates(), probeViewServer, peerStarter)
-			switches.back = switchBack
-			defer switches.close()
-			ctx := cmd.Context()
-			if stopWithStdin {
-				ctx = endedWith(ctx, cmd.InOrStdin())
-			}
-			if stopWithStdin && userLevel && companion != "" {
-				// Only a companion starts a user-level server this way, and
-				// only one that passed its secret can answer a held request.
-				if source, err := userSourceRoot(os.Getenv); err == nil {
-					live, stopLive := context.WithCancel(ctx)
-					wait := keepCompanionLive(live, source)
-					defer wait()
-					defer stopLive()
-				}
-			}
-			if ctx == nil {
-				ctx = context.Background()
-			}
-			ctx, stop := signal.NotifyContext(ctx, serveSignals(signal.Ignored)...)
-			defer stop()
-			var catalog *openCodeCatalogCache
-			if openCodeCatalog {
-				catalog = newOpenCodeCatalogCache(ctx)
-			}
-			err = serveUntilStopped(ctx, ln, newServeMux(src.load, opts, serveMuxOptions{output: outputFor(cmd), requirements: src.requirements, compareInstalled: !noInstalled, switches: switches, cloudSessions: cloudSessions, openCodeCatalog: catalog, stuckShellAfter: stuckShellAfter, companion: companion, session: session}))
-			if catalog != nil {
-				stop()
-				catalog.wait(2 * time.Second)
-			}
-			return err
+			return o.run(cmd, browser)
 		},
 	}
-	cmd.Flags().StringSliceVar(&allowedOrigins, "allow-origin", nil, "Additional exact browser origin allowed to call the API.")
-	cmd.Flags().StringVar(&addr, "addr", defaultServeAddr, "Address to listen on.")
-	cmd.Flags().StringVar(&dir, "dir", ".", "Project directory to read.")
-	cmd.Flags().StringVar(&uiDir, "ui", "", "Override the bundled web interface with this directory.")
-	cmd.Flags().BoolVar(&apiOnly, "api-only", false, "Serve the JSON API without the web interface.")
-	cmd.Flags().BoolVar(&open, "open", false, "Open the served URL in a browser.")
-	addScopeFlag(cmd, &userLevel, "Serve the user-level configuration sync --scope user uses, in $AGNOSTIC_AI_HOME (default ~/.agnostic-ai).")
-	cmd.Flags().BoolVar(&noInstalled, "no-installed", false, "Skip comparing the generated files with disk.")
-	cmd.Flags().StringVar(&switchBack, "switch-back", "", "Loopback address of the server that started this one; its way back tries it first.")
+	cmd.Flags().StringSliceVar(&o.allowedOrigins, "allow-origin", nil, "Additional exact browser origin allowed to call the API.")
+	cmd.Flags().StringVar(&o.addr, "addr", defaultServeAddr, "Address to listen on.")
+	cmd.Flags().StringVar(&o.dir, "dir", ".", "Project directory to read.")
+	cmd.Flags().StringVar(&o.uiDir, "ui", "", "Override the bundled web interface with this directory.")
+	cmd.Flags().BoolVar(&o.apiOnly, "api-only", false, "Serve the JSON API without the web interface.")
+	cmd.Flags().BoolVar(&o.open, "open", false, "Open the served URL in a browser.")
+	addScopeFlag(cmd, &o.userLevel, "Serve the user-level configuration sync --scope user uses, in $AGNOSTIC_AI_HOME (default ~/.agnostic-ai).")
+	cmd.Flags().BoolVar(&o.noInstalled, "no-installed", false, "Skip comparing the generated files with disk.")
+	cmd.Flags().StringVar(&o.switchBack, "switch-back", "", "Loopback address of the server that started this one; its way back tries it first.")
 	_ = cmd.Flags().MarkHidden("switch-back")
-	cmd.Flags().BoolVar(&stopWithStdin, "stop-with-stdin", false, "Stop when standard input closes: a program that started this server ends it by closing the pipe, or by ending itself.")
+	cmd.Flags().BoolVar(&o.stopWithStdin, "stop-with-stdin", false, "Stop when standard input closes: a program that started this server ends it by closing the pipe, or by ending itself.")
 	_ = cmd.Flags().MarkHidden("stop-with-stdin")
-	cmd.Flags().BoolVar(&noUnlock, "no-unlock", false, "With --open, open the plain address, without the unlock file that lets the page loosen approvals.")
+	cmd.Flags().BoolVar(&o.noUnlock, "no-unlock", false, "With --open, open the plain address, without the unlock file that lets the page loosen approvals.")
 	_ = cmd.Flags().MarkHidden("no-unlock")
 	// The companion always passes this, so an older agnostic-ai that would
 	// ignore the secret and leave its routes open rejects the flag instead.
-	cmd.Flags().BoolVar(&requireCompanionSecret, "require-companion-secret", false, "Refuse to start without the companion's secret in the environment.")
+	cmd.Flags().BoolVar(&o.requireCompanionSecret, "require-companion-secret", false, "Refuse to start without the companion's secret in the environment.")
 	_ = cmd.Flags().MarkHidden("require-companion-secret")
-	cmd.Flags().BoolVar(&openCodeCatalog, "opencode-catalog", false, "List saved OpenCode sessions in Conversations using the installed OpenCode ACP agent.")
-	cmd.Flags().BoolVar(&cloudSessions, "cloud-sessions", false, "Also list Claude Code cloud sessions and Codex cloud threads: reads each tool's own sign-in on this machine and asks its cloud at most once a minute. Needs --scope user.")
+	cmd.Flags().BoolVar(&o.openCodeCatalog, "opencode-catalog", false, "List saved OpenCode sessions in Conversations using the installed OpenCode ACP agent.")
+	cmd.Flags().BoolVar(&o.cloudSessions, "cloud-sessions", false, "Also list Claude Code cloud sessions and Codex cloud threads: reads each tool's own sign-in on this machine and asks its cloud at most once a minute. Needs --scope user.")
 	return cmd
+}
+
+func (o *serveCommandOptions) run(cmd *cobra.Command, browser func(string) error) error {
+	companion := takeCompanionSecret()
+	// Only a companion older than this agnostic-ai starts a server
+	// this way without a secret; its sends would all be refused.
+	if o.apiOnly && o.stopWithStdin && o.cloudSessions && companion == "" && !o.requireCompanionSecret {
+		return errors.New("This companion is older than agnostic-ai. Run: agnostic-ai companion install") //nolint:staticcheck // shown to the user as a full sentence
+	}
+	if o.requireCompanionSecret && companion == "" {
+		return fmt.Errorf("--require-companion-secret needs a secret of at least %d characters in %s", minCompanionSecret, companionSecretEnv)
+	}
+	stuckShellAfter := servedShellThreshold(cmd.ErrOrStderr())
+	launch, _ := os.Getwd()
+	src, err := openAuthoritySourceWithRequirements(o.dir, o.userLevel, requirementsFor(cmd), outputFor(cmd))
+	if err != nil {
+		return err
+	}
+	defer src.close()
+	// A folder with no project answers every view with this error,
+	// so say it before listening. This only looks for the file:
+	// reading it is left to each request, so a config error still
+	// starts and the page reports it. So does a config name that
+	// exists but does not resolve, such as a dangling link, which
+	// init cannot repair.
+	if !o.userLevel {
+		if _, _, err := config.ResolveConfigPath(src.root); errs.CodeOf(err) == errs.CodeConfigMissing && noConfigEntry(src.root) {
+			return missingServeConfig(err, launch)
+		}
+	}
+	peer := switchPeerFor(".", o.userLevel)
+	opts := authority.HandlerOptions{Root: src.root, UIDir: o.uiDir, ConfigFiles: src.configFiles, UserLevel: o.userLevel, Version: cmd.Root().Version, AllowedOrigins: o.allowedOrigins}
+	if o.userLevel && peer != nil {
+		opts.ProjectRoot = peer.root
+	}
+	opts.Requires = servedRequiresOf(src.root, o.userLevel)
+	if !o.apiOnly && o.uiDir == "" {
+		opts.UIFiles = webui.Files()
+	}
+	if !o.userLevel && !o.noInstalled {
+		opts.Installed = func(target string, cfg *config.Config, b spec.Bundle) (authority.InstalledState, error) {
+			return installedState(target, cfg, b, src.root)
+		}
+	}
+	ln, err := net.Listen("tcp", o.addr)
+	if err != nil {
+		if !cmd.HasParent() {
+			// view runs serve outside the root command, matches on
+			// this text and words its own port errors.
+			return fmt.Errorf("listen on %s: %w", o.addr, err)
+		}
+		view := "agnostic-ai view"
+		if o.userLevel {
+			view += " --scope " + specScopeUser
+		} else if cmd.Flags().Changed("dir") {
+			view += " --dir " + shellquote.POSIX(o.dir)
+		}
+		return serveListenError(o.addr, err, src, view)
+	}
+	url := "http://" + ln.Addr().String() + "/"
+	out := cmd.OutOrStdout()
+	_, _ = fmt.Fprintf(out, "Serving agnostic-ai at %s\n", url)
+	// --quiet keeps the address: a caller that asked for port 0 reads it.
+	if outputFor(cmd).Verbosity >= levelDefault {
+		_, _ = fmt.Fprintf(out, "API: %sapi/views/authority (schema at %sapi/views/authority/schema)\n", url, url)
+		if o.apiOnly {
+			_, _ = fmt.Fprintln(out, "API-only mode; no web interface is served.")
+		}
+		_, _ = fmt.Fprintln(out, "Press Ctrl-C to stop.")
+	}
+	// A user-level page gets the key that lets it loosen approvals
+	// through a file only this account can read. A later view run
+	// asks for one, so a server that opened none still has a key.
+	var session *webSession
+	if o.userLevel && !o.apiOnly && unlockFilesPrivate {
+		if session, err = newWebSession(ln.Addr().String()); err != nil {
+			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "! the page opens locked: %v\n", err)
+		}
+		defer session.close()
+	}
+	if o.open {
+		target := url
+		if session != nil && !o.noUnlock {
+			if file, err := session.offer(); err == nil {
+				target = file
+			} else {
+				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "! the page opens locked: %v\n", err)
+			}
+		}
+		if err := browser(target); err != nil {
+			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "! could not open a browser: %v\n", err)
+		}
+	}
+	if peer != nil {
+		peer.back = ln.Addr().String()
+	}
+	switches := newSwitchHandler(peer, viewPortCandidates(), probeViewServer, peerStarter)
+	switches.back = o.switchBack
+	defer switches.close()
+	ctx := cmd.Context()
+	if o.stopWithStdin {
+		ctx = endedWith(ctx, cmd.InOrStdin())
+	}
+	if o.stopWithStdin && o.userLevel && companion != "" {
+		// Only a companion starts a user-level server this way, and
+		// only one that passed its secret can answer a held request.
+		if source, err := userSourceRoot(os.Getenv); err == nil {
+			live, stopLive := context.WithCancel(ctx)
+			wait := keepCompanionLive(live, source)
+			defer wait()
+			defer stopLive()
+		}
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	ctx, stop := signal.NotifyContext(ctx, serveSignals(signal.Ignored)...)
+	defer stop()
+	var catalog *openCodeCatalogCache
+	if o.openCodeCatalog {
+		catalog = newOpenCodeCatalogCache(ctx)
+	}
+	err = serveUntilStopped(ctx, ln, newServeMux(src.load, opts, serveMuxOptions{output: outputFor(cmd), requirements: src.requirements, compareInstalled: !o.noInstalled, switches: switches, cloudSessions: o.cloudSessions, openCodeCatalog: catalog, stuckShellAfter: stuckShellAfter, companion: companion, session: session}))
+	if catalog != nil {
+		stop()
+		catalog.wait(2 * time.Second)
+	}
+	return err
 }
 
 // validateSwitchBack checks the address of the server that started this

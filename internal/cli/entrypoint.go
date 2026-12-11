@@ -142,43 +142,7 @@ func renderEntryPointFilesWithSession(sess *adapters.Session, cfg *config.Config
 		noteUnterminatedMarkers(notes, rule.Path, rule.Body)
 	}
 
-	entryPoint := func(t string) string {
-		if adapters.LegacyRulesFileOwnsEntryPoint(cfg, t) {
-			return ""
-		}
-		if path := adapters.EntryPointPath(cfg, t); path != adapters.AgnosticEntryPointPath {
-			return path
-		}
-		return ""
-	}
-	var order []string
-	consumers := map[string][]string{}
-	for _, t := range targets {
-		path := entryPoint(t)
-		// Cursor writes no entry point, so a run that syncs it writes the
-		// root file it leaves its rules to.
-		if path == "" && adapters.EntryPointRuleInliner(cfg, t) != "" {
-			path = adapters.RootInstructionsPath(cfg, t)
-		}
-		if path != "" {
-			if _, ok := consumers[path]; !ok {
-				order = append(order, path)
-				consumers[path] = nil
-			}
-		}
-	}
-	// A partial run writes the same file a full one does: every
-	// configured reader counts, so the rules block its own rule files
-	// leave to that file stays in it.
-	seen := map[string]bool{}
-	for _, t := range append(slices.Clone(cfg.Targets), targets...) {
-		path := entryPoint(t)
-		if _, ok := consumers[path]; !ok || seen[t] {
-			continue
-		}
-		seen[t] = true
-		consumers[path] = append(consumers[path], t)
-	}
+	order, consumers := entryPointConsumers(cfg, targets)
 
 	local, err := sess.ReadLocalInstructions()
 	if err != nil {
@@ -296,6 +260,47 @@ func renderEntryPointFilesWithSession(sess *adapters.Session, cfg *config.Config
 		return files, err
 	}
 	return slices.DeleteFunc(files, func(f entryPointFile) bool { return f.Path == agents.Path }), nil
+}
+
+func entryPointConsumers(cfg *config.Config, targets []string) ([]string, map[string][]string) {
+	entryPoint := func(t string) string {
+		if adapters.LegacyRulesFileOwnsEntryPoint(cfg, t) {
+			return ""
+		}
+		if path := adapters.EntryPointPath(cfg, t); path != adapters.AgnosticEntryPointPath {
+			return path
+		}
+		return ""
+	}
+	var order []string
+	consumers := map[string][]string{}
+	for _, t := range targets {
+		path := entryPoint(t)
+		// Cursor writes no entry point, so a run that syncs it writes the
+		// root file it leaves its rules to.
+		if path == "" && adapters.EntryPointRuleInliner(cfg, t) != "" {
+			path = adapters.RootInstructionsPath(cfg, t)
+		}
+		if path != "" {
+			if _, ok := consumers[path]; !ok {
+				order = append(order, path)
+				consumers[path] = nil
+			}
+		}
+	}
+	// A partial run writes the same file a full one does: every
+	// configured reader counts, so the rules block its own rule files
+	// leave to that file stays in it.
+	seen := map[string]bool{}
+	for _, t := range append(slices.Clone(cfg.Targets), targets...) {
+		path := entryPoint(t)
+		if _, ok := consumers[path]; !ok || seen[t] {
+			continue
+		}
+		seen[t] = true
+		consumers[path] = append(consumers[path], t)
+	}
+	return order, consumers
 }
 
 // agentsForClaudeImport renders the root AGENTS.md another configured
