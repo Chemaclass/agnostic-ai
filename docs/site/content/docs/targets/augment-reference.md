@@ -120,7 +120,7 @@ Settings spec permissions merge into the same file under `toolPermissions`, whic
 - `Bash(prefix:*)` becomes a `terminal` rule with `shellInputRegex: ^prefix`. An exact `Bash(command)` is anchored at both ends.
 - `mcp__<server>__<tool>` becomes `{tool-name}_{server-name}`.
 - Path or URL rules such as `Read(src/**)` are not written and raise a sync note. Only `terminal` takes a matcher, and a bare `read` would cover every file.
-- `x-augment.toolPermissions` writes Augment's rule objects as is, ahead of the translated ones.
+- `x-augment.toolPermissions` writes Augment's rule objects as is, ahead of the translated ones. Sync skips a translated rule when the same object is already in the native array.
 - Other `x-augment` keys, such as `shell` or `startupScript`, merge in as written.
 
 Model and effort:
@@ -143,11 +143,11 @@ Model and effort:
 
 ## Import
 
-`import augment` reads `.augmentignore`, `.augment/agents/*.md`, and the `toolPermissions` policy in `.augment/settings.json` for Augment's six tools. Nothing else is imported.
+`import augment` reads `.augmentignore`, `.augment/agents/*.md`, and the project policy in `.augment/settings.json`.
 
-- An `ask-user` rule goes to the `ask` list.
-- `shellInputRegex` entries are skipped (no portable form).
-- Bare-string `permission` entries are skipped (invalid in Augment).
+- A policy that sync can reproduce in the same order becomes portable `permissions` lists. An `ask-user` rule goes to the `ask` list.
+- Rules that need Auggie's native format stay under `x-augment.toolPermissions`. This includes shell matchers, Auggie 1.x `bash` rules, and repeated tools. Independent rules stay portable when the two forms can reproduce the stored order.
+- Import checks the ordered policy against existing settings specs. It keeps existing rules in those specs where possible and stops when the stored policy cannot be reproduced.
 - `defaultModel` becomes `model.augment`, or `x-augment.defaultModel` when another settings spec sets a different Augment model.
 - `defaultThinkingLevel` becomes `effort`, following the [effort import rules](@/docs/spec-format/settings-reference.md#effort-by-target).
 - In agents, `thinking` becomes `effort` when it is one of the six levels.
