@@ -14,6 +14,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/kimi"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/markdown"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
@@ -216,6 +217,10 @@ func (im importer) noteKimiSkillCollisions(root, first, second string, seen map[
 	if err != nil {
 		return fmt.Errorf("read %s: %w", second, err)
 	}
+	if len(seen) == 0 || len(entries) == 0 {
+		return nil
+	}
+	outputs := ledger.ReadStateFileWithAccess(root, im.files).OutputSums
 	for _, entry := range entries {
 		name := entry.Name()
 		candidate := filepath.Join(second, name, "SKILL.md")
@@ -223,11 +228,59 @@ func (im importer) noteKimiSkillCollisions(root, first, second string, seen map[
 			candidate = filepath.Join(second, name)
 			name = strings.TrimSuffix(name, ".md")
 		}
-		if seen[name] && projectfs.RegularFileInsideWithAccess(root, filepath.Join(root, candidate), im.files) {
-			im.output().Summaryf("  ! skipped %s: a skill of the same name was kept from %s\n", filepath.ToSlash(candidate), filepath.ToSlash(filepath.Join(first, name)))
+		path := filepath.Join(root, candidate)
+		if !seen[name] || !projectfs.RegularFileInsideWithAccess(root, path, im.files) {
+			continue
 		}
+		if im.unchangedKimiSkill(root, candidate, outputs) {
+			continue
+		}
+		im.output().Summaryf("  ! skipped %s: a skill of the same name was kept from %s\n", filepath.ToSlash(candidate), filepath.ToSlash(filepath.Join(first, name)))
 	}
 	return nil
+}
+
+func (im importer) unchangedKimiSkill(root, candidate string, outputs map[string]string) bool {
+	matches := func(rel string) bool {
+		sum := ledgerSum(outputs, rel)
+		if sum == "" {
+			return false
+		}
+		data, err := im.readRegular(filepath.Join(root, rel))
+		return err == nil && adapters.MatchesSum(data, sum)
+	}
+	if !matches(candidate) {
+		return false
+	}
+	if filepath.Base(candidate) != "SKILL.md" {
+		return true
+	}
+	start := filepath.Join(root, filepath.Dir(candidate))
+	if im.files.ReadsAsLink(start) {
+		return false
+	}
+	unchanged := true
+	err := filepath.WalkDir(start, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if path != start && leftOutOfImport(entry.Name(), entry.IsDir()) {
+			return skipLeftOut(entry.IsDir())
+		}
+		if !entry.Type().IsRegular() || im.files.ReadsAsLink(path) || im.isSyncBackup(path) {
+			return nil
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		if rel != candidate && !matches(rel) {
+			unchanged = false
+			return fs.SkipAll
+		}
+		return nil
+	})
+	return err == nil && unchanged
 }
 
 // importKimiFlatSkills imports each flat <name>.md skill in the skills
