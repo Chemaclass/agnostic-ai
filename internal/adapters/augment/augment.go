@@ -536,8 +536,7 @@ func agentThinking(a spec.Entry) (string, bool) {
 // noteUnsupportedAgentEffort reports an `effort` that has no `thinking`
 // level: a value outside effortLevels, or an integer budget. An agent
 // that sets `x-augment.thinking` is skipped.
-func noteUnsupportedAgentEffort(agents []spec.Entry, collectors ...*emit.Notes) {
-	notes := emit.FirstNotes(collectors)
+func noteUnsupportedAgentEffort(agents []spec.Entry, notes *emit.Notes) {
 	unsupported := 0
 	for _, a := range agents {
 		resolved := emit.ResolveMeta(a.Meta, target)

@@ -90,8 +90,7 @@ func specsWithModel(settings []spec.Entry) int {
 // collapse onto the same rule. It also reports how many specs carried
 // at least one rule with no faithful Devin spelling, so the caller can
 // fold them into one coverage note per sync.
-func devinPermissions(settings []spec.Entry, collectors ...*emit.Notes) (map[string]any, int) {
-	notes := emit.FirstNotes(collectors)
+func devinPermissions(settings []spec.Entry, notes *emit.Notes) (map[string]any, int) {
 	dropped := map[int]bool{}
 	out := map[string]any{}
 	for _, list := range permissionLists {
@@ -131,8 +130,7 @@ func devinPermissions(settings []spec.Entry, collectors ...*emit.Notes) (map[str
 // object wins outright over the portable one, the same deal
 // `x-windsurf.allowed-tools` gets on an agent: an author writing under
 // the windsurf namespace is presumed to know Devin's spelling.
-func entryRules(entry spec.Entry, list string, collectors ...*emit.Notes) (rules []string, native bool) {
-	notes := emit.FirstNotes(collectors)
+func entryRules(entry spec.Entry, list string, notes *emit.Notes) (rules []string, native bool) {
 	if custom, ok := notes.SettingsCustomObject(entry, target, permissionsKey); ok {
 		return emit.StringSlice(custom[list]), true
 	}

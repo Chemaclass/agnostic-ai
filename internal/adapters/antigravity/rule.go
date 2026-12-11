@@ -87,8 +87,7 @@ const invalidTriggerOverrideReason = "the rule's native antigravity trigger is e
 // noteInvalidTriggerOverrides buffers one coverage note per rule whose
 // `x-antigravity.trigger` override (see ruleTrigger) could not be
 // honored, so it rendered as `manual` instead.
-func noteInvalidTriggerOverrides(rules []spec.Entry, collectors ...*emit.Notes) {
-	notes := emit.FirstNotes(collectors)
+func noteInvalidTriggerOverrides(rules []spec.Entry, notes *emit.Notes) {
 	invalid := 0
 	for _, r := range rules {
 		m := emit.ResolveMeta(r.Meta, target)

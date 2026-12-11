@@ -10,8 +10,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-func buildHooks(sess *emit.Session, hooks []spec.Entry, collectors ...*emit.Notes) map[string]any {
-	notes := emit.FirstNotes(collectors)
+func buildHooks(sess *emit.Session, hooks []spec.Entry, notes *emit.Notes) map[string]any {
 	byEvent := map[string][]map[string]any{}
 	ignoredFailClosed := 0
 	for _, h := range hooks {
@@ -86,8 +85,7 @@ func applyFailClosed(h spec.Entry, meta map[string]any, event string, handlers [
 	return ignored
 }
 
-func hookHandlers(sess *emit.Session, h spec.Entry, collectors ...*emit.Notes) []map[string]any {
-	notes := emit.FirstNotes(collectors)
+func hookHandlers(sess *emit.Session, h spec.Entry, notes *emit.Notes) []map[string]any {
 	native, _ := h.Meta["x-qwen"].(map[string]any)
 	if raw, exists := native["hooks"]; exists {
 		return nativeHookHandlersWithSession(sess, h, raw, notes)
@@ -185,12 +183,11 @@ func NoteUserHookExecForm(hooks []spec.Entry, notes *emit.Notes) {
 	noteExecShell(notes, shells)
 }
 
-func nativeHookHandlers(h spec.Entry, raw any, collectors ...*emit.Notes) []map[string]any {
-	return nativeHookHandlersWithSession(nil, h, raw, collectors...)
+func nativeHookHandlers(h spec.Entry, raw any, notes *emit.Notes) []map[string]any {
+	return nativeHookHandlersWithSession(nil, h, raw, notes)
 }
 
-func nativeHookHandlersWithSession(sess *emit.Session, h spec.Entry, raw any, collectors ...*emit.Notes) []map[string]any {
-	notes := emit.FirstNotes(collectors)
+func nativeHookHandlersWithSession(sess *emit.Session, h spec.Entry, raw any, notes *emit.Notes) []map[string]any {
 	var handlers []map[string]any
 	entries, _ := raw.([]any)
 	if typed, ok := raw.([]map[string]any); ok {

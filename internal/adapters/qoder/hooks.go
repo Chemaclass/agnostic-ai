@@ -95,12 +95,11 @@ func (Adapter) NativeHookHandlerKeys() []string { return nativeHookHandlerKeys }
 // Qoder honors `once` only for session-scoped (Subagent frontmatter) hooks, so it gets the same note.
 //
 // Returns nil when no hook spec produces an entry.
-func buildHooksBlock(hooks []spec.Entry, collectors ...*emit.Notes) *emit.OrderedJSON {
-	return buildHooksBlockWithSession(nil, hooks, collectors...)
+func buildHooksBlock(hooks []spec.Entry, notes *emit.Notes) *emit.OrderedJSON {
+	return buildHooksBlockWithSession(nil, hooks, notes)
 }
 
-func buildHooksBlockWithSession(sess *emit.Session, hooks []spec.Entry, collectors ...*emit.Notes) *emit.OrderedJSON {
-	notes := emit.FirstNotes(collectors)
+func buildHooksBlockWithSession(sess *emit.Session, hooks []spec.Entry, notes *emit.Notes) *emit.OrderedJSON {
 	var groups emit.HookGroups[string, hookEntry]
 	execFormShell := 0
 	onceNoOp := 0
@@ -181,8 +180,7 @@ func buildHooksBlockWithSession(sess *emit.Session, hooks []spec.Entry, collecto
 }
 
 // nonCommandHook selects only the fields documented for each handler type.
-func nonCommandHook(h spec.Entry, hookType string, collectors ...*emit.Notes) *hookEntry {
-	notes := emit.FirstNotes(collectors)
+func nonCommandHook(h spec.Entry, hookType string, notes *emit.Notes) *hookEntry {
 	entry := &hookEntry{CommandEntry: claudehooks.CommandEntry{Type: hookType}}
 	switch hookType {
 	case "http":

@@ -30,8 +30,7 @@ func (Adapter) TranslatePermission(list, rule string) ([]string, bool) {
 	return []string{native}, true
 }
 
-func reportPermissionWidening(settings []spec.Entry, mode string, collectors ...*emit.Notes) error {
-	notes := emit.FirstNotes(collectors)
+func reportPermissionWidening(settings []spec.Entry, mode string, notes *emit.Notes) error {
 	for _, entry := range settings {
 		rules, native := entryRules(entry, "deny", notes)
 		if native {

@@ -181,8 +181,7 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 	return nil
 }
 
-func noteDroppedAgentTools(agents []spec.Entry, collectors ...*emit.Notes) {
-	notes := emit.FirstNotes(collectors)
+func noteDroppedAgentTools(agents []spec.Entry, notes *emit.Notes) {
 	var dropped []spec.Entry
 	for _, agent := range agents {
 		if emit.SharedAgentToolsDropped(agent, target) {

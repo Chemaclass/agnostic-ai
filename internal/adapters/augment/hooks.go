@@ -91,12 +91,11 @@ type hookGroup struct {
 // Code's tool names buffers a coverage note (see claudeToolNames).
 //
 // Returns nil when no hook spec produces an entry.
-func buildHooksBlock(hooks []spec.Entry, collectors ...*emit.Notes) *emit.OrderedJSON {
-	return buildHooksBlockWithSession(nil, hooks, collectors...)
+func buildHooksBlock(hooks []spec.Entry, notes *emit.Notes) *emit.OrderedJSON {
+	return buildHooksBlockWithSession(nil, hooks, notes)
 }
 
-func buildHooksBlockWithSession(sess *emit.Session, hooks []spec.Entry, collectors ...*emit.Notes) *emit.OrderedJSON {
-	notes := emit.FirstNotes(collectors)
+func buildHooksBlockWithSession(sess *emit.Session, hooks []spec.Entry, notes *emit.Notes) *emit.OrderedJSON {
 	var groups emit.HookGroups[string, claudehooks.CommandEntry]
 	var claudeMatchers, droppedMatchers, promptHooks, otherEvents int
 
@@ -168,7 +167,7 @@ func SessionOnlyEvent(event string) bool { return sessionOnlyEvents[event] }
 // raises for a Claude-style matcher, for hooks sync --scope user writes to
 // ~/.augment/settings.json.
 func NoteUserHookGaps(hooks []spec.Entry, collectors ...*emit.Notes) {
-	buildHooksBlock(hooks, collectors...)
+	buildHooksBlock(hooks, emit.FirstNotes(collectors))
 }
 
 // HookTimeout converts a spec's timeout in seconds to the milliseconds

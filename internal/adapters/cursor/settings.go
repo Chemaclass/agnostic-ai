@@ -186,8 +186,7 @@ func protectWriteRules(path string) []string {
 	return rules
 }
 
-func noteSettingsNoOps(settings []spec.Entry, collectors ...*emit.Notes) {
-	notes := emit.FirstNotes(collectors)
+func noteSettingsNoOps(settings []spec.Entry, notes *emit.Notes) {
 	models, custom := 0, 0
 	for _, entry := range settings {
 		if notes.SettingsModel([]spec.Entry{entry}, target) != "" {

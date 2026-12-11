@@ -103,8 +103,7 @@ func permissionRule(rule string) (tool, pattern string, ok bool) {
 // alphabetical order (`*` first, as Kilo asks: "Put broad fallbacks
 // first and exceptions after them"). A deny or ask then wins over any
 // allow it overlaps, as it does in Claude Code.
-func settingsPermission(settings []spec.Entry, collectors ...*emit.Notes) (map[string]any, int) {
-	notes := emit.FirstNotes(collectors)
+func settingsPermission(settings []spec.Entry, notes *emit.Notes) (map[string]any, int) {
 	dropped := map[int]bool{}
 	out := map[string]any{}
 	for _, list := range []string{"allow", "ask", "deny"} {
@@ -167,8 +166,7 @@ func byAction(patterns map[string]any) *emit.OrderedJSON {
 
 // entryRules returns one settings spec's rules for list, and whether
 // they already hold Kilo's own vocabulary under `x-kilo.permission`.
-func entryRules(entry spec.Entry, list string, collectors ...*emit.Notes) (rules []string, native bool) {
-	notes := emit.FirstNotes(collectors)
+func entryRules(entry spec.Entry, list string, notes *emit.Notes) (rules []string, native bool) {
 	if _, ok := notes.SettingsCustomObject(entry, target, permissionKey); ok {
 		return nil, true
 	}

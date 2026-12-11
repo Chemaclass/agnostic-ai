@@ -8,8 +8,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-func mcpServer(entry spec.Entry, collectors ...*emit.Notes) (map[string]any, error) {
-	notes := emit.FirstNotes(collectors)
+func mcpServer(entry spec.Entry, notes *emit.Notes) (map[string]any, error) {
 	if entry.Name == "" || strings.IndexFunc(entry.Name, func(r rune) bool {
 		return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '_' && r != '-'
 	}) >= 0 {
@@ -95,8 +94,7 @@ func mcpServer(entry spec.Entry, collectors ...*emit.Notes) (map[string]any, err
 	return out, nil
 }
 
-func buildMCPServers(entries []spec.Entry, collectors ...*emit.Notes) (map[string]any, error) {
-	notes := emit.FirstNotes(collectors)
+func buildMCPServers(entries []spec.Entry, notes *emit.Notes) (map[string]any, error) {
 	servers := map[string]any{}
 	names := map[string]string{}
 	for _, entry := range entries {
