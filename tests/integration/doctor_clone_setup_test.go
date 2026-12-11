@@ -25,7 +25,6 @@ func TestDoctor_FlagsIgnoredOutputsUntilHookAndCommitFixThem(t *testing.T) {
 		"Clones and cloud agents:",
 		"nothing runs sync after a pull or branch switch",
 		"→ agnostic-ai install-hook --post-checkout",
-		"AGENTS.md is ignored, so Jules starts without project instructions",
 		"CLAUDE.md is ignored, so Claude Code on the web starts",
 		".github/copilot-instructions.md is ignored, so Copilot cloud agent starts",
 		"gitignore.commit: [instructions]",
@@ -34,8 +33,10 @@ func TestDoctor_FlagsIgnoredOutputsUntilHookAndCommitFixThem(t *testing.T) {
 			t.Errorf("doctor lacks %q:\n%s", want, out)
 		}
 	}
-	if strings.Contains(out, "All checks passed") || strings.Contains(out, "GEMINI.md is ignored") {
-		t.Errorf("doctor must not claim all passed or name a tool without a cloud agent:\n%s", out)
+	for _, unexpected := range []string{"All checks passed", "GEMINI.md is ignored", "Jules starts without project instructions"} {
+		if strings.Contains(out, unexpected) {
+			t.Errorf("doctor unexpectedly reports %q:\n%s", unexpected, out)
+		}
 	}
 
 	run("install-hook", "--post-checkout")

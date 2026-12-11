@@ -77,7 +77,9 @@ Duplicates are merged. A Kiro category covers more than one tool, so access wide
 **Hooks** are [native](https://kiro.dev/docs/hooks/): one JSON file per spec, `{"version": "v1", "hooks": [{name, trigger, matcher, action, timeout, enabled, description}]}`.
 
 - Portable `on: before-tool` maps to `PreToolUse`, with anchored lists of documented built-in IDs for `shell`, `read`, `web`, and `edit`, and `@<server>/*` for `mcp:<server>`. Built-in kinds exclude MCP tools and need an updated mapping for new IDs. The tool wildcard keeps server names such as `mcp` distinct from source selectors. Other portable events and `decision: stdout` have no Kiro mapping. See [portable hooks](@/docs/spec-format/hook-reference.md#portable-events).
-- `event` becomes `trigger`, as written. `validate` flags `AgentSpawn` and `agentSpawn`, Kiro V3's compatibility aliases, and suggests `SessionStart`. `PreCompact` and `PostCompact` run in Kiro CLI 3.1.0 or later, around conversation compaction, and take no matcher ([hook types](https://kiro.dev/docs/hooks/types/#pre-compaction)). Kiro IDE 1.4.121 also has compaction hooks, but does not document their trigger names in the hook file. `SubagentStop` runs in Kiro CLI 3.6.0 or later, in a V3 session, when a subagent finishes a turn.
+- `event` becomes `trigger`, as written. `validate` flags `AgentSpawn` and `agentSpawn`, Kiro V3's compatibility aliases, and suggests `SessionStart`.
+- `PreCompact` and `PostCompact` run around conversation compaction in Kiro CLI 3.1.0 or later. From CLI V3 3.9.0, `matcher` is a regular expression over `manual`, `auto`, `overflow`, or `model_handoff`. Omit it or use `*` to run for every reason. [Compaction hook types](https://kiro.dev/docs/hooks/types/#pre-compaction)
+- Kiro IDE 1.4.121 has compaction hooks. The event names above apply to the CLI. `SubagentStop` runs when a subagent finishes a turn in CLI V3 3.6.0 or later.
 - Each `command` (string or list) becomes an `action: {"type": "command", "command": ...}` entry in the same file. The `name` gets a `-2`, `-3`, ... suffix to stay unique.
 - `disabled: true` writes `"enabled": false`. `description` is written to the file as documentation only.
 - `timeout: 0` disables the timeout; omitting it keeps Kiro's 60-second default.
@@ -103,7 +105,7 @@ Sync removes only recorded files after their specs are removed. A conflicting or
 
 **MCP** servers go to `.kiro/settings/mcp.json` under `mcpServers`, Kiro's [workspace-level config](https://kiro.dev/docs/mcp/configuration/). Local servers have `command` plus optional `args` and `env`. Remote ones have `url` plus optional `headers` and `env`. Kiro expands a `${NAME}` reference only after you approve the variable under **Mcp Approved Env Vars** in its settings. See [environment references](@/docs/spec-format/mcps.md#environment-references). `disabled` is copied as written (default `false`). Kiro also accepts `autoApprove` (tools approved without prompting, `"*"` for all) and `disabledTools` (tools hidden from the agent).
 
-A remote server can add `oauth` (`{clientId, clientSecret, redirectUri, clientMetadataUrl, mode, oauthScopes}`) and top-level `oauthScopes`. Set only one scopes list. Kiro documents different [scope precedence by client and version](https://kiro.dev/docs/mcp/configuration/#scopes):
+A remote server can set fields in `oauth` such as `clientId`, `clientSecret`, `redirectUri`, `clientMetadataUrl`, `mode`, and `oauthScopes`. It can also set top-level `oauthScopes`. Set only one scopes list. Kiro documents different [scope precedence by client and version](https://kiro.dev/docs/mcp/configuration/#scopes):
 
 | Client | When both lists are set |
 | --- | --- |

@@ -16,8 +16,8 @@ Start with the [Goose setup](@/docs/targets/goose.md). Output keys are listed un
 
 ### Rules
 
-- Rules go in the `## Rules` block of `AGENTS.md`.
-- `outputs.goose.rules-file: .goosehints` also writes all rules into one `.goosehints`. Goose reads it only with the `Developer` extension enabled ([using goosehints](https://github.com/aaif-goose/goose/blob/main/documentation/docs/guides/context-engineering/using-goosehints.md)).
+- By default, root rules go in the `## Rules` block of `AGENTS.md`.
+- Set `outputs.goose.rules-file: .goosehints` to write the root rules to `.goosehints`. In a Goose-only project, `AGENTS.md` points to the shared instructions. Another selected target can also put rules in `AGENTS.md`. Goose reads `.goosehints` through the Developer extension. [Using goosehints](https://github.com/aaif-goose/goose/blob/main/documentation/docs/guides/context-engineering/using-goosehints.md)
 - Goose reads context files (`CONTEXT_FILE_NAMES`, default `AGENTS.md` and `.goosehints`) in the subdirectories it works in.
 - Scoped rules go to a nested `AGENTS.md`. With `rules-file` set, a `backend/` scope goes to `backend/.goosehints`.
 - Rules with the same scope share one file.
@@ -88,7 +88,6 @@ If a manifest sets `mcpServers.exclusive: true`, add `./.mcp.json` to `mcpServer
 | Legacy `.agents/REVIEW.md` | `<reviews>/review.md` for supported review targets |
 | `AGENTS.md` | `.agnostic-ai/AGNOSTIC_AI.md` |
 
-- `.goosehints` is a fallback. With `rules-file` set, both files hold the same rules.
 - Import reads skills and hooks from every enabled plugin, including hand-installed ones.
 - A plugin in `disabledPlugins` in the user, project, or local Goose settings is skipped. A plugin named in `enabledPlugins` in a closer file stays enabled.
 - The `plugins` switch in Goose's `config.yaml` is not read, so a plugin turned off there still imports.

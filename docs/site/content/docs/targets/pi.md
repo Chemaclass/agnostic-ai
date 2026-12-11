@@ -62,8 +62,8 @@ Overrides, field mappings, user-level sync, and import: [native reference](@/doc
 
 ## Loading and limits
 
-- Project settings, MCP, skills, and prompt templates need Pi's project trust approval. Instruction files do not.
-- Pi has no agents, hooks, or per-tool permission rules, so those specs have no output.
+- MCP, skills, prompt templates and most project settings load after trust approval. Pi reads `sessionDir` before that approval when it selects or creates a session. Instruction files load without trust approval. [Pi project trust](https://github.com/earendil-works/pi/blob/v1.9.1/packages/coding-agent/docs/security.md#understand-project-trust)
+- Pi extensions can subscribe to native lifecycle events. Hook specs have no Pi output. [Pi extensions](https://github.com/earendil-works/pi/blob/v1.9.1/packages/coding-agent/docs/extensions.md)
 - MCP supports stdio and HTTP, not SSE.
 
 {% <details summary="More limits"> %}
