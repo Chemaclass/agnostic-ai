@@ -281,15 +281,7 @@ func TestImportOpenhands_DryRunMatchesRealImport(t *testing.T) {
 
 func readDirNames(t *testing.T, dir string) []string {
 	t.Helper()
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatalf("read %s: %v", dir, err)
-	}
-	names := make([]string, 0, len(entries))
-	for _, e := range entries {
-		names = append(names, e.Name())
-	}
-	return names
+	return testutil.ReadDirNames(t, dir)
 }
 
 func TestImportOpenhands_PreservesAgentSkills(t *testing.T) {

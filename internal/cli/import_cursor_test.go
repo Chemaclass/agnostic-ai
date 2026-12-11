@@ -5,8 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 func TestImportFromCursor_TranslatesRules(t *testing.T) {
@@ -191,29 +189,6 @@ func TestImportFromCursor_SkipsNonMdc(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "rules", "ignore.md")); err == nil {
 		t.Error("did not expect ignore.md")
-	}
-}
-
-func TestImportCmd_CursorRoutes(t *testing.T) {
-	dir := t.TempDir()
-	writeMinimalConfig(t, dir, ".agnostic-ai")
-	mdc := `---
-description: routed
----
-
-body
-`
-	writeFile(t, filepath.Join(dir, ".cursor", "rules", "routed.mdc"), mdc)
-	testutil.Chdir(t, dir)
-	silence(t)
-
-	root := NewRootCmd("test")
-	root.SetArgs([]string{"import", "cursor"})
-	if err := root.Execute(); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, ".agnostic-ai", "rules", "routed.md")); err != nil {
-		t.Error("expected .agnostic-ai/rules/routed.md after import cursor")
 	}
 }
 

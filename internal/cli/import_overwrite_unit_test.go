@@ -1,0 +1,133 @@
+package cli
+
+import (
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
+)
+
+// The signal handler exits without running defers, so it removes the
+// held files through its release callback, and the process streams stay
+// as they were.
+func TestWithHeldOutput_ReleaseRestoresStderrAndRemovesHeldFiles(t *testing.T) {
+	stderr := os.Stderr
+	var held []string
+	_ = withHeldOutput(defaultOutput(), os.Stdout, os.Stderr, func(output heldImportOutput) (bool, error) {
+		for _, stream := range []io.Writer{output.stdout, output.stderr} {
+			if file, ok := stream.(*os.File); ok {
+				held = append(held, file.Name())
+			}
+		}
+		output.release()
+		return false, nil
+	})
+
+	if len(held) != 2 {
+		t.Fatalf("the run held its output in %d files, want 2", len(held))
+	}
+	if os.Stderr != stderr {
+		t.Error("stderr still points at the held file")
+	}
+	for _, p := range held {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Errorf("held file %s is still there: %v", p, err)
+		}
+	}
+}
+
+// A source directory configured as an absolute path is guarded like a
+// relative one: the directory and a write into it compare as one key.
+func TestReplacesSpec_GuardsAnAbsoluteSourceDir(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Chdir(t, dir)
+	silence(t)
+	skills := filepath.Join(dir, "specs", "skills")
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\nsources:\n  skills: "+filepath.ToSlash(skills)+"\n")
+	spec := filepath.Join(skills, "review", "SKILL.md")
+	writeFile(t, spec, handSkill)
+
+	im := importer{}
+	for _, path := range []string{spec, "specs/skills/review/SKILL.md"} {
+		e := importPreviewEntry{
+			path: filepath.ToSlash(path), existed: true, replaced: true,
+			before: []byte(handSkill), after: []byte(nativeSkill), sources: []string{"claude"},
+		}
+		if !im.replacesSpec(&e, importSpecDirs("."), nil) {
+			t.Errorf("%s: a write into the absolute source dir does not count as replacing a spec", path)
+		}
+	}
+}
+
+func TestImportTransaction_RollbackRemovesNewFileWrittenThroughDirectoryAlias(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	external := t.TempDir()
+	shared := filepath.Join(external, "shared")
+	alias := filepath.Join(external, "alias")
+	if err := os.Mkdir(shared, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := createImportSourceAlias(shared, alias); err != nil {
+		t.Fatal(err)
+	}
+	viaAlias := filepath.Join(alias, "foo.md")
+	viaTarget := filepath.Join(shared, "foo.md")
+	txn := importTransaction{files: map[string]*savedImportFile{}}
+	if err := txn.saveFile(viaAlias); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, viaAlias, "First import.\n")
+	if err := txn.saveFile(viaTarget); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, viaTarget, "Second import.\n")
+	entries, err := txn.entries(&importRecorder{writes: []importPlannedWrite{{path: viaAlias}, {path: viaTarget}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if entry.existed {
+			t.Errorf("new destination was marked as existing: %s", entry.path)
+		}
+	}
+	if err := txn.rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(viaTarget); !os.IsNotExist(err) {
+		t.Errorf("rollback left a new file through its alias: %v", err)
+	}
+}
+
+func TestImportRecorder_KeepsParallelWritesWithTheirRuns(t *testing.T) {
+	for _, source := range []string{"claude", "codex"} {
+		t.Run(source, func(t *testing.T) {
+			t.Parallel()
+			rec := &importRecorder{}
+			im := importer{run: &importRun{recorder: rec}}
+			rec.beginSource(source)
+			path := filepath.Join(t.TempDir(), "rule.md")
+			if err := im.merging().writeImportAs("overlay", path, []byte(source), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := im.importWriteFile(path, []byte("final "+source), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(rec.order, []string{source}) {
+				t.Errorf("source order = %v, want only %q", rec.order, source)
+			}
+			if len(rec.writes) != 2 {
+				t.Fatalf("recorded %d writes, want 2", len(rec.writes))
+			}
+			first, second := rec.writes[0], rec.writes[1]
+			if first.source != "overlay" || !first.merge || string(first.data) != source {
+				t.Errorf("merge from overlay = %#v, want %q", first, source)
+			}
+			if second.source != source || second.merge || string(second.data) != "final "+source {
+				t.Errorf("ordinary write = %#v, want final %s bytes", second, source)
+			}
+		})
+	}
+}
