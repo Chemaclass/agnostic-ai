@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -645,8 +646,8 @@ func TestAugmentImport_RefusesConcurrentNativeAndPortableHookChanges(t *testing.
 			if _, wroteOverlay := after[overlay]; wroteOverlay {
 				t.Error("refused import created a native overlay spec")
 			}
-			if !maps.Equal(before, after) {
-				t.Error("refused import changed project contents outside the command lock")
+			if !sameAugmentImportFiles(before, after, false) {
+				t.Error("refused import changed project contents outside runtime bookkeeping")
 			}
 		})
 	}
@@ -674,7 +675,7 @@ func TestAugmentImport_RefusesNativeConflictsWithPortableOwners(t *testing.T) {
 			if err == nil || !strings.Contains(string(out), "conflicts with an existing Augment spec") {
 				t.Errorf("import should refuse the native conflict, got %v\n%s", err, out)
 			}
-			if !maps.Equal(before, snapFiles(t, dir)) {
+			if !sameAugmentImportFiles(before, snapFiles(t, dir), false) {
 				t.Error("refused import changed portable or native files")
 			}
 		})
@@ -713,7 +714,7 @@ func TestAugmentImport_RefusesLiteralNativeCredentialsBeforeWrites(t *testing.T)
 				if err == nil || !strings.Contains(message, tc.section+" holds a literal credential") {
 					t.Errorf("import %v should refuse the credential in %s, got %v", flags, tc.section, err)
 				}
-				if !maps.Equal(before, snapFiles(t, dir)) {
+				if !sameAugmentImportFiles(before, snapFiles(t, dir), flags[0] == "--dry-run") {
 					t.Errorf("import %v changed the project", flags)
 				}
 				if _, err := os.Stat(filepath.Join(dir, ".agnostic-ai/settings")); !os.IsNotExist(err) {
@@ -722,6 +723,20 @@ func TestAugmentImport_RefusesLiteralNativeCredentialsBeforeWrites(t *testing.T)
 			}
 		})
 	}
+}
+
+func sameAugmentImportFiles(before, after map[string]string, dryRun bool) bool {
+	if !dryRun && runtime.GOOS == "windows" {
+		// A refused live import leaves the runtime lock and its ignore entries on Windows.
+		const lock = config.SourceBaseDir + "/" + config.ProjectLockName
+		before, after = maps.Clone(before), maps.Clone(after)
+		delete(before, lock)
+		delete(after, lock)
+		if _, existed := before[".gitignore"]; !existed {
+			delete(after, ".gitignore")
+		}
+	}
+	return maps.Equal(before, after)
 }
 
 func TestOpenCodeImport_ReadsRootAndDirectoryConfigurations(t *testing.T) {

@@ -63,7 +63,7 @@ type augmentImportSnapshot struct {
 }
 
 func (im importer) readAugmentImport(root string) (*augmentImportSnapshot, error) {
-	path := filepath.Join(root, ".augment", "settings.json")
+	path := filepath.ToSlash(filepath.Join(root, ".augment", "settings.json"))
 	data, found, err := im.readNativeJSONBytes(path, true)
 	if err != nil || !found {
 		return nil, err

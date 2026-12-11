@@ -22,6 +22,13 @@ func TestImportOpenhands_RejectsOutsideAgentOutput(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), project)
 	const agent = "---\nname: original\n---\n\nProject agent.\n"
 	writeFile(t, filepath.Join(dir, ".agents", "agents", "original.md"), agent)
+	lock, err := acquireLedgerLock(dir, "import")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := lock.Close(); err != nil {
+		t.Fatal(err)
+	}
 	before := snapshotProject(t, dir)
 	for _, args := range [][]string{{"import", "openhands", "--dry-run"}, {"import", "openhands"}} {
 		if _, err := runCLI(t, args...); err == nil || !strings.Contains(err.Error(), "OpenHands agent folder outside the project") {

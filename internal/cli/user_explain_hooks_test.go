@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/config"
 )
 
 func TestExplainUser_DirectoryHookFilesMatchSync(t *testing.T) {
@@ -214,7 +216,7 @@ func TestExplainUser_OpenhandsSkipsHooksUserSyncSkips(t *testing.T) {
 			t.Setenv("OH_PERSISTENCE_DIR", "")
 			writeFile(t, filepath.Join(source, "agnostic-ai.yaml"), "targets: [openhands]\n")
 			writeFile(t, filepath.Join(source, "hooks", "guard.yaml"), "name: guard\n"+tc.hook)
-			path := filepath.ToSlash(filepath.Join(home, ".openhands", "hooks.json"))
+			path := filepath.ToSlash(filepath.Join(config.ResolveSourceExisting(home), ".openhands", "hooks.json"))
 			out, err := runRoot(t, "explain", "--scope", "user", "hooks/guard.yaml")
 			if err != nil {
 				t.Fatal(err)
