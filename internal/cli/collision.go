@@ -469,11 +469,7 @@ const maxCollisionExamples = 3
 const sharedAgentsTree = ".agents/agents/"
 
 // Devin discovers shared profiles even when target filtering omits its native copy.
-func warnSharedAgentsTreeReaders(owners map[string][]string, targets []string, collectors ...*adapters.Notes) {
-	var notes *adapters.Notes
-	if len(collectors) > 0 {
-		notes = collectors[0]
-	}
+func warnSharedAgentsTreeReaders(owners map[string][]string, targets []string, notes *adapters.Notes) {
 	if !slices.Contains(targets, "windsurf") {
 		return
 	}

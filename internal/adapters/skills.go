@@ -9,7 +9,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-func PrepareSkillCapabilities(target string, skills []spec.Entry, mode string, collectors ...*Notes) ([]spec.Entry, error) {
+func PrepareSkillCapabilities(target string, skills []spec.Entry, mode string, notes *Notes) ([]spec.Entry, error) {
 	normalized := spec.Bundle{}
 	adapter, _ := Get(target)
 	validator, _ := adapter.(skillValidator)
@@ -28,7 +28,7 @@ func PrepareSkillCapabilities(target string, skills []spec.Entry, mode string, c
 		}
 		normalized.Skills = append(normalized.Skills, native)
 	}
-	filtered, err := emit.WithoutUnsupportedDelete(emit.FirstNotes(collectors), normalized, target, mode)
+	filtered, err := emit.WithoutUnsupportedDelete(notes, normalized, target, mode)
 	if err != nil {
 		return nil, err
 	}
@@ -62,8 +62,7 @@ func RenderSkillMarkdown(target string, skill spec.Entry, shared bool, notes *No
 	return strings.TrimRight(emit.WithHeader(content, emit.FormatMarkdown), "\n") + "\n", nil
 }
 
-func NoteDroppedSkillFields(target string, skills []spec.Entry, shared bool, collectors ...*Notes) {
-	notes := emit.FirstNotes(collectors)
+func NoteDroppedSkillFields(target string, skills []spec.Entry, shared bool, notes *Notes) {
 	coverage := emit.SkillFieldCoverage{Handled: []string{"disable-model-invocation"}, Shared: shared}
 	if shared {
 		coverage.Markdown = func(skill spec.Entry) string { return emit.SkillMarkdown(skill, "") }
@@ -81,8 +80,8 @@ func NoteDroppedSkillFields(target string, skills []spec.Entry, shared bool, col
 }
 
 // ReportUserSkillSyntax checks syntax against the resolved user skill destination.
-func ReportUserSkillSyntax(target string, skills []spec.Entry, mode, home, dir string, collectors ...*Notes) error {
-	return emit.FirstNotes(collectors).ReportUserSkillSyntax(target, (spec.Bundle{Skills: skills}).For(target).Skills, mode, home, dir)
+func ReportUserSkillSyntax(target string, skills []spec.Entry, mode, home, dir string, notes *Notes) error {
+	return notes.ReportUserSkillSyntax(target, (spec.Bundle{Skills: skills}).For(target).Skills, mode, home, dir)
 }
 
 // RenderSkillSidecars returns target's extra per-skill files, keyed by
@@ -99,8 +98,7 @@ func RenderSkillSidecars(target string, skill spec.Entry) (map[string]string, er
 }
 
 // Losing a manual-only flag makes a user-level skill model-invocable.
-func NoteManualOnlySkillDrops(target string, skills []spec.Entry, shared bool, collectors ...*Notes) error {
-	notes := emit.FirstNotes(collectors)
+func NoteManualOnlySkillDrops(target string, skills []spec.Entry, shared bool, notes *Notes) error {
 	adapter, err := Resolve(target)
 	if err != nil {
 		return err

@@ -4,15 +4,13 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 // RenderCommands returns the command files target writes under dir for
 // user-level sync. It reports dropped fields and Claude Code body syntax
 // as project sync does, and fails on the syntax under mode error.
-func RenderCommands(target string, commands []spec.Entry, dir, mode string, collectors ...*Notes) ([]CapturedFile, error) {
-	notes := emit.FirstNotes(collectors)
+func RenderCommands(target string, commands []spec.Entry, dir, mode string, notes *Notes) ([]CapturedFile, error) {
 	b := (spec.Bundle{Commands: commands}).For(target)
 	if len(b.Commands) == 0 {
 		return nil, nil

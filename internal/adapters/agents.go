@@ -31,8 +31,7 @@ func userAgentCoverage(a Adapter, c emit.Capabilities) emit.Capabilities {
 // RenderAgents plans native agent files without touching project configuration
 // or disk. It applies the same target selection and body fences as project sync,
 // in a user-tier session.
-func RenderAgents(target string, agents []spec.Entry, dir string, collectors ...*Notes) ([]CapturedFile, error) {
-	notes := emit.FirstNotes(collectors)
+func RenderAgents(target string, agents []spec.Entry, dir string, notes *Notes) ([]CapturedFile, error) {
 	b := (spec.Bundle{Agents: agents}).For(target)
 	// Nothing to place: a misconfigured root must not fail unrelated surfaces.
 	if len(b.Agents) == 0 {
@@ -66,7 +65,7 @@ func RenderAgents(target string, agents []spec.Entry, dir string, collectors ...
 // ReportAgentWidening prints, or fails on under mode error, each agent
 // capability target grants more widely than written, for user-level
 // sync. Project sync reports from the adapter's own Emit.
-func ReportAgentWidening(target string, agents []spec.Entry, mode string, collectors ...*Notes) error {
+func ReportAgentWidening(target string, agents []spec.Entry, mode string, notes *Notes) error {
 	a, err := Resolve(target)
 	if err != nil {
 		return nil
@@ -75,7 +74,7 @@ func ReportAgentWidening(target string, agents []spec.Entry, mode string, collec
 	if !ok {
 		return nil
 	}
-	if err := reporter.ReportAgentWidening((spec.Bundle{Agents: agents}).For(target).Agents, mode, emit.FirstNotes(collectors)); err != nil {
+	if err := reporter.ReportAgentWidening((spec.Bundle{Agents: agents}).For(target).Agents, mode, notes); err != nil {
 		return TargetError(target, err)
 	}
 	return nil
