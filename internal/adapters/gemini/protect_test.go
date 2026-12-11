@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -34,7 +35,7 @@ func protectSettings(groups ...map[string]any) []spec.Entry {
 func emitProtect(t *testing.T, entries []spec.Entry) string {
 	t.Helper()
 	dir := testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	return dir
@@ -428,7 +429,7 @@ func TestEmit_RemovedProtectedPathsDropTheStaleHook(t *testing.T) {
 			if err := os.WriteFile(settings, []byte(c.existing), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{model}), &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{model}), &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
 			body := adaptertest.ReadFile(t, settings)

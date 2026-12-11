@@ -16,12 +16,12 @@ import (
 func emitQwenHook(t *testing.T, meta map[string]any) (map[string]any, string) {
 	t.Helper()
 	testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 	entry := spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: meta}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	raw, err := os.ReadFile(".qwen/settings.json")
 	if err != nil {
 		t.Fatal(err)

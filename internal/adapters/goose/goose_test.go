@@ -1,6 +1,7 @@
 package goose
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,7 +24,7 @@ func TestEmit_NoRulesFileByDefault(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Path: "rules/r1.md", Body: "rule body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "AGENTS.md")); !os.IsNotExist(err) {
@@ -42,7 +43,7 @@ func TestEmit_Skill_WritesSkillFolderWithoutRulesFileOptIn(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindSkill, Name: "release-checklist", Meta: map[string]any{"description": "Prepare a release."}, Body: "Check the changelog."},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/skills/release-checklist/SKILL.md"))
@@ -58,7 +59,7 @@ func TestEmit_SkillsDirOverride(t *testing.T) {
 
 	cfg := &config.Config{Outputs: map[string]config.Output{"goose": {SkillsDir: "custom/skills"}}}
 	entries := []spec.Entry{{Kind: spec.KindSkill, Name: "s1", Body: "body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "custom/skills/s1/SKILL.md")); err != nil {
@@ -82,7 +83,7 @@ func TestEmit_Agent_WritesSharedFlatProfile(t *testing.T) {
 		Body: "Review the diff.",
 	}}
 
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/agents/reviewer.md"))
@@ -101,7 +102,7 @@ func TestEmit_AgentsDirOverride(t *testing.T) {
 	cfg := &config.Config{Outputs: map[string]config.Output{"goose": {AgentsDir: "custom/agents"}}}
 	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "reviewer", Body: "Review."}}
 
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "custom/agents/reviewer.md")); err != nil {
@@ -111,14 +112,13 @@ func TestEmit_AgentsDirOverride(t *testing.T) {
 
 func TestEmit_AgentToolsSurfaceCoverageNote(t *testing.T) {
 	testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes := emit.NewNotes(io.Discard)
 	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "reviewer", Meta: map[string]any{"tools": []any{"Read"}}}}
 
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	if got := emit.PendingCoverageNotesCount(); got != 1 {
+	if got := notes.PendingCoverageNotesCount(); got != 1 {
 		t.Errorf("expected one tools coverage note, got %d", got)
 	}
 }
@@ -135,7 +135,7 @@ func TestEmit_RulesFile_WritesConcatenatedRules(t *testing.T) {
 		{Kind: spec.KindRule, Name: "security", Path: "rules/security.md", Body: "Never expose secrets."},
 		{Kind: spec.KindRule, Name: "commits", Path: "rules/commits.md", Body: "Use conventional commits."},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".goosehints"))
@@ -159,7 +159,7 @@ func TestEmit_RulesFile_ExcludesAgentsAndSkills(t *testing.T) {
 		{Kind: spec.KindAgent, Name: "helper", Path: "agents/helper.md", Body: "agent body should not appear"},
 		{Kind: spec.KindSkill, Name: "sk1", Path: "skills/sk1/SKILL.md", Body: "skill body should not appear"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".goosehints"))
@@ -182,7 +182,7 @@ func TestEmit_RulesFile_NoRulesWritesNothing(t *testing.T) {
 	cfg := &config.Config{
 		Outputs: map[string]config.Output{"goose": {RulesFile: ".goosehints"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".goosehints")); !os.IsNotExist(err) {
@@ -204,7 +204,7 @@ func TestEmit_RulesFile_ScopedRuleWritesNestedGoosehints(t *testing.T) {
 		{Kind: spec.KindRule, Name: "root-rule", Path: "rules/root-rule.md", Body: "root body"},
 		{Kind: spec.KindRule, Name: "auth", Scope: "backend/api", Body: "scoped body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -238,7 +238,7 @@ func TestEmit_RulesFile_SameScopeRulesConcatenateIntoOneFile(t *testing.T) {
 		{Kind: spec.KindRule, Name: "auth", Scope: "backend", Body: "auth rule"},
 		{Kind: spec.KindRule, Name: "db", Scope: "backend", Body: "db rule"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, "backend/.goosehints"))
@@ -258,7 +258,7 @@ func TestEmit_ScopedRuleWithoutRulesFileOptInWritesNothing(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "auth", Scope: "backend", Body: "scoped body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "backend/.goosehints")); !os.IsNotExist(err) {
@@ -284,7 +284,7 @@ func TestEmit_RulesFile_NestedGoosehintsStatesNoScopeLine(t *testing.T) {
 		{Kind: spec.KindRule, Name: "js", Path: "rules/js.md", Body: "js body", Meta: map[string]any{"globs": "resources/js/**"}},
 		{Kind: spec.KindRule, Name: "auth", Path: "rules/auth.md", Scope: "backend/api", Body: "scoped body", Meta: map[string]any{"globs": "backend/api/**/*.go"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if root := adaptertest.ReadFile(t, filepath.Join(dir, ".goosehints")); !strings.Contains(root, "Applies to: `resources/js/**`") {

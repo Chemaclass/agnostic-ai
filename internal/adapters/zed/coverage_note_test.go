@@ -13,11 +13,11 @@ import (
 
 func TestEmit_NotesHookGapWhenTasksFileUnset(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), &config.Config{}, false); err != nil {
+	notes, buf := adaptertest.NewNotes()
+	if err := New().Emit(emit.NewSession(notes), kitSinkBundle(), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if !strings.Contains(buf.String(), "hooks reach zed only via outputs.zed.tasks-file") {
 		t.Errorf("expected hook coverage note, got: %s", buf.String())
 	}
@@ -25,14 +25,14 @@ func TestEmit_NotesHookGapWhenTasksFileUnset(t *testing.T) {
 
 func TestEmit_NoHookNoteWhenTasksFileSet(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 	cfg := &config.Config{Outputs: map[string]config.Output{
 		"zed": {TasksFile: ".zed/tasks.json"},
 	}}
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), kitSinkBundle(), cfg, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if strings.Contains(buf.String(), "hooks reach zed") {
 		t.Errorf("tasks-file set must suppress the hook note, got: %s", buf.String())
 	}
@@ -42,11 +42,11 @@ func TestEmit_NoHookNoteWhenTasksFileSet(t *testing.T) {
 // is noted by default and suppressed once outputs.zed.rules-file is set.
 func TestEmit_NotesAgentGapWhenRulesFileUnset(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), &config.Config{}, false); err != nil {
+	notes, buf := adaptertest.NewNotes()
+	if err := New().Emit(emit.NewSession(notes), kitSinkBundle(), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if !strings.Contains(buf.String(), "agents reach zed only via outputs.zed.rules-file") {
 		t.Errorf("expected agent coverage note, got: %s", buf.String())
 	}
@@ -54,14 +54,14 @@ func TestEmit_NotesAgentGapWhenRulesFileUnset(t *testing.T) {
 
 func TestEmit_NoAgentNoteWhenRulesFileSet(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 	cfg := &config.Config{Outputs: map[string]config.Output{
 		"zed": {RulesFile: ".rules"},
 	}}
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), kitSinkBundle(), cfg, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if strings.Contains(buf.String(), "agents reach zed") {
 		t.Errorf("rules-file set must suppress the agent note, got: %s", buf.String())
 	}
@@ -69,17 +69,17 @@ func TestEmit_NoAgentNoteWhenRulesFileSet(t *testing.T) {
 
 func TestEmit_NoHookNoteWhenNoHooks(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 	b := spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Path: "rules/r1.md", Body: "x"},
 	})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), b, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-	if got := emit.PendingCoverageNotesCount(); got != 0 {
+	if got := notes.PendingCoverageNotesCount(); got != 0 {
 		t.Errorf("no hook specs must buffer no note, count=%d", got)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if buf.Len() != 0 {
 		t.Errorf("expected no output, got: %s", buf.String())
 	}

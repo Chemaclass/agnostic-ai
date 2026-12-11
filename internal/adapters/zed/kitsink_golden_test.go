@@ -1,6 +1,7 @@
 package zed
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -23,7 +24,7 @@ func TestKitSink_GoldenSnapshot(t *testing.T) {
 			"zed": {TasksFile: ".zed/tasks.json"},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle(), cfg, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 

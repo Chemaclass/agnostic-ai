@@ -1,6 +1,7 @@
 package openhands
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,7 +22,7 @@ func TestEmit_NoRootAGENTSMd_ByDefault(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Path: "rules/r1.md", Body: "rule body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "AGENTS.md")); !os.IsNotExist(err) {
@@ -42,7 +43,7 @@ func TestEmit_Skill_WritesSharedSkillFolder(t *testing.T) {
 			Body: "Validate against schema.",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/skills/yaml-validator/SKILL.md"))
@@ -60,7 +61,7 @@ func TestEmit_Skill_SkillsDirOverride(t *testing.T) {
 		Outputs: map[string]config.Output{"openhands": {SkillsDir: "custom/skills"}},
 	}
 	entries := []spec.Entry{{Kind: spec.KindSkill, Name: "yaml-validator", Body: "body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "custom/skills/yaml-validator/SKILL.md")); err != nil {
@@ -81,7 +82,7 @@ func TestEmit_Agent_WritesSharedFlatProfile(t *testing.T) {
 		Body: "Review the diff.",
 	}}
 
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/agents/reviewer.md"))
@@ -100,7 +101,7 @@ func TestEmit_AgentsDirOverride(t *testing.T) {
 	cfg := &config.Config{Outputs: map[string]config.Output{"openhands": {AgentsDir: "custom/agents"}}}
 	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "reviewer", Body: "Review."}}
 
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "custom/agents/reviewer.md")); err != nil {
@@ -110,14 +111,13 @@ func TestEmit_AgentsDirOverride(t *testing.T) {
 
 func TestEmit_AgentToolsSurfaceCoverageNote(t *testing.T) {
 	testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	notes := emit.NewNotes(io.Discard)
 	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "reviewer", Meta: map[string]any{"tools": []any{"Read"}}}}
 
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	if got := emit.PendingCoverageNotesCount(); got != 1 {
+	if got := notes.PendingCoverageNotesCount(); got != 1 {
 		t.Errorf("expected one tools coverage note, got %d", got)
 	}
 }
@@ -132,7 +132,7 @@ func TestEmit_Environment_WritesSetupScript(t *testing.T) {
 		{Kind: spec.KindEnvironment, Name: "default", Path: "environments/default.yaml",
 			Meta: map[string]any{"name": "default", "scope": "ignored", "install": "go mod download"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".openhands/setup.sh"))
@@ -158,7 +158,7 @@ func TestEmit_Environment_MergeLastWins(t *testing.T) {
 		{Kind: spec.KindEnvironment, Name: "a", Path: "environments/a.yaml", Meta: map[string]any{"install": "first"}},
 		{Kind: spec.KindEnvironment, Name: "b", Path: "environments/b.yaml", Meta: map[string]any{"install": "second"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".openhands/setup.sh"))
@@ -175,7 +175,7 @@ func TestEmit_Environment_SetupFileOverride(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindEnvironment, Name: "default", Path: "environments/default.yaml", Meta: map[string]any{"install": "x"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "bootstrap.sh")); err != nil {
@@ -194,7 +194,7 @@ func TestEmit_Environment_NoInstallWritesNothing(t *testing.T) {
 		{Kind: spec.KindEnvironment, Name: "default", Path: "environments/default.yaml",
 			Meta: map[string]any{"terminals": []any{map[string]any{"name": "dev", "command": "go run ."}}}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".openhands/setup.sh")); !os.IsNotExist(err) {
@@ -208,12 +208,7 @@ func TestEmit_Environment_NoInstallWritesNothing(t *testing.T) {
 // `install` still reaches the target in full.
 func TestEmit_Environment_TerminalsSurfacesCoverageNote(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindEnvironment, Name: "default", Path: "environments/default.yaml", Meta: map[string]any{
@@ -221,10 +216,10 @@ func TestEmit_Environment_TerminalsSurfacesCoverageNote(t *testing.T) {
 			"terminals": []any{map[string]any{"name": "dev", "command": "go run ./cmd/agnostic-ai"}},
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	note := buf.String()
 	for _, want := range []string{"`terminals`", "1 environment", "openhands"} {
 		if !strings.Contains(note, want) {

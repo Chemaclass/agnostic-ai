@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -16,20 +17,15 @@ import (
 func emitPiMCPTimeout(t *testing.T, extra map[string]any) (server map[string]any, notes string) {
 	t.Helper()
 	testutil.TempCwd(t)
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	collector, buf := adaptertest.NewNotes()
 
 	meta := map[string]any{"type": "http", "url": "https://example.com/mcp"}
 	maps.Copy(meta, extra)
 	bundle := spec.NewBundle([]spec.Entry{{Kind: spec.KindMCP, Name: "slow", Meta: meta}})
-	if err := New().Emit(emit.NewSession(), bundle, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), bundle, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	data, err := os.ReadFile(".pi/mcp.json")
 	if err != nil {
 		t.Fatal(err)

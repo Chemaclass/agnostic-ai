@@ -1,6 +1,7 @@
 package gemini
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,7 +22,7 @@ func TestEmitAgents_RefusesUnmappedRestrictionBeforeWriting(t *testing.T) {
 	for _, tools := range []any{"Task, NotebookEdit", []any{"Task", "NotebookEdit"}} {
 		agent.Meta = map[string]any{"tools": tools}
 		agents := []spec.Entry{{Name: "first"}, agent}
-		err := New().EmitAgents(emit.NewSession(), agents, dir, false)
+		err := New().EmitAgents(emit.NewSession(emit.NewNotes(io.Discard)), agents, dir, false)
 		if err == nil {
 			t.Errorf("accepted untranslatable restriction %v", tools)
 		} else {
@@ -53,7 +54,7 @@ func TestEmitAgents_AcceptsUnrestrictedAndNativeTools(t *testing.T) {
 		{"native", map[string]any{"tools": "Task", "x-gemini": map[string]any{"tools": []any{"mcp_*"}}}},
 		{"native-null", map[string]any{"tools": "Read", "x-gemini": map[string]any{"tools": nil}}},
 	} {
-		if err := New().EmitAgents(emit.NewSession(), []spec.Entry{{Name: tc.name, Meta: tc.meta}}, dir, false); err != nil {
+		if err := New().EmitAgents(emit.NewSession(emit.NewNotes(io.Discard)), []spec.Entry{{Name: tc.name, Meta: tc.meta}}, dir, false); err != nil {
 			t.Errorf("%s: %v", tc.name, err)
 		}
 		got := adaptertest.ReadFile(t, filepath.Join(dir, tc.name+".md"))
@@ -78,7 +79,7 @@ func TestEmitAgents_RefusesRestrictionWithoutToolNames(t *testing.T) {
 	dir := t.TempDir()
 	for _, tools := range []any{[]any{false, 15}, " , , ", map[string]any{"task": true}, false} {
 		agent := spec.Entry{Name: "review", Path: "agents/review.md", Meta: map[string]any{"tools": tools}}
-		err := New().EmitAgents(emit.NewSession(), []spec.Entry{agent}, dir, false)
+		err := New().EmitAgents(emit.NewSession(emit.NewNotes(io.Discard)), []spec.Entry{agent}, dir, false)
 		if err == nil || !strings.Contains(err.Error(), agent.Path) {
 			t.Errorf("tools %v: got %v, want error naming source", tools, err)
 		}

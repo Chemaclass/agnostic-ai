@@ -1,6 +1,7 @@
 package openhands
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -12,7 +13,7 @@ import (
 )
 
 // TestSkillMarkdown_MatchesSharedTreeTargets asserts that the shared
-// SKILL.md renderer (emit.SkillMarkdown), which every adapter writing
+// SKILL.md renderer (Notes.SkillMarkdown), which every adapter writing
 // into the `.agents/skills/` tree calls, produces byte-identical output
 // for openhands, crush, codex, amp, and zed given the same entry. The
 // `target` argument only changes output when the entry carries a
@@ -21,7 +22,7 @@ import (
 // targets asks, or the shared-tree dedupe in `sync.shared-skills`
 // would silently stop working the moment two targets' bytes drift.
 //
-// This test deliberately calls emit.SkillMarkdown directly rather than
+// This test deliberately calls the shared renderer directly rather than
 // importing the crush or codex adapter packages: no-cross-adapter-
 // imports forbids one adapter package importing another, even in
 // tests.
@@ -33,9 +34,9 @@ func TestSkillMarkdown_MatchesSharedTreeTargets(t *testing.T) {
 		Body: "uno skill body",
 	}
 
-	want := emit.SkillMarkdown(entry, "openhands")
+	want := emit.NewNotes(io.Discard).SkillMarkdown(entry, "openhands")
 	for _, target := range []string{"crush", "codex", "amp", "zed"} {
-		if got := emit.SkillMarkdown(entry, target); got != want {
+		if got := emit.NewNotes(io.Discard).SkillMarkdown(entry, target); got != want {
 			t.Errorf("SkillMarkdown(entry, %q) diverged from openhands:\n--- openhands ---\n%s\n--- %s ---\n%s",
 				target, want, target, got)
 		}
@@ -60,7 +61,7 @@ func TestKitSink_SkillOutputMatchesCrushGolden(t *testing.T) {
 	}
 
 	dir := testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), kitSinkBundle(), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), kitSinkBundle(), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 

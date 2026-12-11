@@ -2,6 +2,7 @@ package qwen
 
 import (
 	"encoding/json"
+	"io"
 	"maps"
 	"os"
 	"testing"
@@ -15,7 +16,7 @@ import (
 func emitQwenHooks(t *testing.T, hooks ...spec.Entry) []map[string]any {
 	t.Helper()
 	testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(hooks), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(hooks), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(".qwen/settings.json")

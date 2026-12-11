@@ -3,6 +3,7 @@ package qwen
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"reflect"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -37,7 +39,7 @@ func TestEmit_SettingsNativeGuardsSurviveGeneratedHooks(t *testing.T) {
 		{Kind: spec.KindHook, Name: "generated", Meta: map[string]any{"event": "PreToolUse", "command": "echo generated"}},
 		{Kind: spec.KindSettings, Name: "native", Meta: map[string]any{"x-qwen": map[string]any{"disableAllHooks": true, "hooks": map[string]any{"enabled": false, "PreToolUse": []any{guard, generated}}}}},
 	})
-	if err := New().Emit(emit.NewSession(), bundle, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), bundle, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	doc := qwenSettings(t)
@@ -56,7 +58,7 @@ func TestEmit_SettingsNativeGuardsSurviveGeneratedHooks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := New().Emit(emit.NewSession(), bundle, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), bundle, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	second, err := os.ReadFile(defaultSettingsFile)
@@ -75,7 +77,7 @@ func TestEmit_NativeMCPRecordsSurviveAndOverridePortableRecords(t *testing.T) {
 		{Kind: spec.KindMCP, Name: "clash", Meta: map[string]any{"type": "http", "url": "https://example.test/portable", "headers": map[string]any{"X-Portable": "yes"}}},
 		{Kind: spec.KindSettings, Name: "native", Meta: map[string]any{"x-qwen": map[string]any{"mcpServers": map[string]any{"native": map[string]any{"command": "native-server"}, "clash": map[string]any{"command": "native-override"}}}}},
 	})
-	if err := New().Emit(emit.NewSession(), bundle, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), bundle, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	servers := qwenSettings(t)["mcpServers"].(map[string]any)
@@ -94,7 +96,7 @@ func TestEmit_NativeSkillModelSurvivesAndPortableModelStaysUnsupported(t *testin
 		{Kind: spec.KindSkill, Name: "native", Body: "Check", Meta: map[string]any{"model": "portable-model", "x-qwen": map[string]any{"model": "custom-model"}}},
 		{Kind: spec.KindSkill, Name: "portable", Body: "Check", Meta: map[string]any{"model": "portable-model"}},
 	})
-	if err := New().Emit(emit.NewSession(), bundle, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), bundle, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	native, err := os.ReadFile(".qwen/skills/native/SKILL.md")
@@ -126,7 +128,7 @@ func TestEmit_OrdinaryPortableHooksProduceNativeBlockingReplies(t *testing.T) {
 				if reason != "" {
 					t.Fatal(reason)
 				}
-				if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{native}), &config.Config{}, false); err != nil {
+				if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{native}), &config.Config{}, false); err != nil {
 					t.Fatal(err)
 				}
 				event := native.Meta["event"].(string)
@@ -170,7 +172,7 @@ func TestEmit_DisabledMCPDoesNotBecomeLive(t *testing.T) {
 		{Kind: spec.KindMCP, Name: "disabled", Meta: map[string]any{"command": "must-not-start", "disabled": true}},
 		{Kind: spec.KindMCP, Name: "active", Meta: map[string]any{"command": "keep-active"}},
 	})
-	if err := New().Emit(emit.NewSession(), bundle, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), bundle, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	servers := qwenSettings(t)["mcpServers"].(map[string]any)
@@ -191,7 +193,7 @@ func TestEmit_NativeMCPExclusionsPreserveExistingRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	bundle := spec.NewBundle([]spec.Entry{{Kind: spec.KindSettings, Name: "native", Meta: map[string]any{"x-qwen": map[string]any{"mcp": map[string]any{"excluded": []any{"inherited"}}}}}})
-	if err := New().Emit(emit.NewSession(), bundle, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), bundle, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	doc := qwenSettings(t)
@@ -214,17 +216,12 @@ func TestEmit_NativeMCPExclusionsPreserveExistingRules(t *testing.T) {
 
 func TestEmit_DisabledMCPCoverageExplainsScopeLimit(t *testing.T) {
 	testutil.TempCwd(t)
-	var notes strings.Builder
-	previous := emit.Warner()
-	emit.SetWarner(&notes)
-	t.Cleanup(func() { emit.SetWarner(previous) })
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
+	collector, notes := adaptertest.NewNotes()
 	bundle := spec.NewBundle([]spec.Entry{{Kind: spec.KindMCP, Name: "disabled", Meta: map[string]any{"command": "must-not-start", "disabled": true}}})
-	if err := New().Emit(emit.NewSession(), bundle, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(collector), bundle, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	for _, want := range []string{"omitted from this output only", "x-qwen.mcp.excluded"} {
 		if !strings.Contains(notes.String(), want) {
 			t.Errorf("disabled coverage lacks %q: %s", want, notes.String())

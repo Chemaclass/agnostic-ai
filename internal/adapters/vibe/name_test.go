@@ -1,6 +1,7 @@
 package vibe
 
 import (
+	"io"
 	"os"
 	"strings"
 	"testing"
@@ -20,7 +21,7 @@ func TestEmit_MCPNativeIdentityRejectsBeforeWrites(t *testing.T) {
 			for _, name := range names {
 				b.MCPs = append(b.MCPs, spec.Entry{Name: name, Meta: map[string]any{"command": "node"}})
 			}
-			if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err == nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err == nil {
 				t.Error("invalid native identity accepted")
 			}
 			if _, err := os.Stat(".vibe"); !os.IsNotExist(err) {
@@ -34,7 +35,7 @@ func TestEmit_MCPSettingsArrayIdentityCannotBypassValidation(t *testing.T) {
 	b := kitSinkBundle()
 	b.MCPs = nil
 	b.Settings = []spec.Entry{{Meta: map[string]any{"x-vibe": map[string]any{"mcp_servers": []map[string]any{{"name": "docs.api", "command": "a"}, {"name": "docs_api", "command": "b"}}}}}}
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err == nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err == nil {
 		t.Error("settings native identity collision accepted")
 	}
 	if _, err := os.Stat(".vibe"); !os.IsNotExist(err) {
@@ -56,7 +57,7 @@ func TestNativeMCPName_MatchesPinnedRuntime(t *testing.T) {
 func TestEmit_MCPRawNameAndSourcePrecedence(t *testing.T) {
 	testutil.TempCwd(t)
 	entries := []spec.Entry{{Name: "docs.api", Meta: map[string]any{"command": "node", "x-vibe": map[string]any{"name": "ignored"}}}, {Name: "Docs", Meta: map[string]any{"command": "node"}}, {Name: "docs", Meta: map[string]any{"command": "node"}}}
-	if err := New().Emit(emit.NewSession(), spec.Bundle{MCPs: entries}, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.Bundle{MCPs: entries}, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	body, err := os.ReadFile(".vibe/config.toml")
@@ -76,7 +77,7 @@ func TestEmit_MCPSplitConfigValidatesBothArrays(t *testing.T) {
 	testutil.TempCwd(t)
 	bundle := spec.Bundle{Settings: []spec.Entry{{Meta: map[string]any{"x-vibe": map[string]any{"mcp_servers": []any{map[string]any{"name": "---"}}}}}}, MCPs: []spec.Entry{{Name: "valid", Meta: map[string]any{"command": "node"}}}}
 	cfg := &config.Config{Outputs: map[string]config.Output{"vibe": {MCPFile: ".vibe/separate.toml"}}}
-	if err := New().Emit(emit.NewSession(), bundle, cfg, false); err == nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), bundle, cfg, false); err == nil {
 		t.Error("invalid separate settings array accepted")
 	}
 	if _, err := os.Stat(".vibe"); !os.IsNotExist(err) {
@@ -87,7 +88,7 @@ func TestEmit_MCPSplitConfigValidatesBothArrays(t *testing.T) {
 func TestEmit_MCPIdentityValidatesOnlyFinalEmittedRecords(t *testing.T) {
 	testutil.TempCwd(t)
 	entries := []spec.Entry{{Name: "docs.api", Meta: map[string]any{"type": "sse", "url": "https://example.test"}}, {Name: "docs_api", Meta: map[string]any{"command": "node", "x-vibe": map[string]any{"name": "---"}}}}
-	if err := New().Emit(emit.NewSession(), spec.Bundle{MCPs: entries}, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.Bundle{MCPs: entries}, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(".vibe/config.toml")

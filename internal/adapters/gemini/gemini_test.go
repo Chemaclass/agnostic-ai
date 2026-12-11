@@ -1,6 +1,7 @@
 package gemini
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -40,7 +41,7 @@ func TestEmit_WritesCommandFile(t *testing.T) {
 	b := spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindCommand, Name: "deploy", Path: "commands/deploy.md", Meta: map[string]any{"description": "Ship it"}, Body: "Run the deploy steps."},
 	})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, ".gemini", "commands", "deploy.toml"))
@@ -60,7 +61,7 @@ func TestEmit_NamespacedCommandWritesNestedFolders(t *testing.T) {
 	b := spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindCommand, Name: "git:commit", Path: "commands/git-commit.md", Meta: map[string]any{"description": "Commit"}, Body: "Commit the staged changes."},
 	})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, ".gemini", "commands", "git", "commit.toml"))
@@ -80,7 +81,7 @@ func TestEmit_NamespacedCommandRefusesAnEmptySegment(t *testing.T) {
 	b := spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindCommand, Name: "git::commit", Path: "commands/git-commit.md", Body: "Commit."},
 	})
-	err := New().Emit(emit.NewSession(), b, &config.Config{}, false)
+	err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false)
 	if err == nil || !strings.Contains(err.Error(), "invalid namespace segment") {
 		t.Errorf("emit = %v, want the namespace segment refusal", err)
 	}
@@ -89,7 +90,7 @@ func TestEmit_NamespacedCommandRefusesAnEmptySegment(t *testing.T) {
 func TestEmit_NamespacedAgentCommandSharesTheCommandPath(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	cfg := &config.Config{Outputs: map[string]config.Output{"gemini": {EmitAgentsAsCommands: true}}}
-	sess := emit.NewSession()
+	sess := emit.NewSession(emit.NewNotes(io.Discard))
 	commandsDir := emit.OutputCommandsDir(cfg, target, defaultCommandsDir)
 	// The agent's own .gemini/agents/vc:save.md is a colon file name that a
 	// Windows sync refuses, so the test drives only the two command writers.
@@ -119,7 +120,7 @@ func TestEmit_NamespacedCommandReplacesTheEmptyHostAnOlderSyncLeft(t *testing.T)
 	if err := os.WriteFile(host, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	sess := emit.NewSession()
+	sess := emit.NewSession(emit.NewNotes(io.Discard))
 	sess.BackUpEditsSince(map[string]string{".gemini/commands/vc:save.toml": "sum"})
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindCommand, Name: "vc:save", Body: "Save."}})
 	if err := New().Emit(sess, b, &config.Config{}, false); err != nil {
@@ -140,7 +141,7 @@ func TestEmit_NamespacedCommandNamesAFileInTheFolderPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindCommand, Name: "vc:save", Body: "Save."}})
-	err := New().Emit(emit.NewSession(), b, &config.Config{}, false)
+	err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false)
 	if err == nil || !strings.Contains(err.Error(), host) || !strings.Contains(err.Error(), "delete it") {
 		t.Errorf("emit = %v, want an error naming %s", err, host)
 	}
@@ -155,7 +156,7 @@ func TestEmit_NoRootGEMINIMd_ByDefault(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "house-style", Body: "Be terse."},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "GEMINI.md")); !os.IsNotExist(err) {
@@ -172,7 +173,7 @@ func TestEmit_LegacyRulesFile_WritesConcatenated(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "house-style", Body: "Be terse."},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, "GEMINI.md"))
@@ -195,7 +196,7 @@ func TestEmit_Agent_WritesNativeSubagent(t *testing.T) {
 			Body: "Open the PR. Read it. Comment.",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/agents/pr-reviewer.md"))
@@ -229,7 +230,7 @@ func TestEmit_Agent_CommandTOMLOptIn(t *testing.T) {
 			Body: "Open the PR. Read it. Comment.",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	toml := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/commands/pr-reviewer.toml"))
@@ -267,7 +268,7 @@ func TestEmit_Agent_SweepsLegacyCommandTOML(t *testing.T) {
 	}
 
 	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "pr-reviewer", Body: "body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(managed); !os.IsNotExist(err) {
@@ -288,7 +289,7 @@ func TestEmit_Agent_AndCommand_SameNameNoLongerCollide(t *testing.T) {
 		{Kind: spec.KindAgent, Name: "deploy", Body: "agent body"},
 		{Kind: spec.KindCommand, Name: "deploy", Body: "command body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/agents/deploy.md")); !strings.Contains(got, "agent body") {
@@ -305,7 +306,7 @@ func TestEmit_Agent_AndCommand_SameNameNoLongerCollide(t *testing.T) {
 // restricting the subagent to a tool that does not exist.
 func TestEmit_Agent_TranslatesToolsOntoGeminiNames(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{
@@ -315,7 +316,7 @@ func TestEmit_Agent_TranslatesToolsOntoGeminiNames(t *testing.T) {
 			Body: "audit",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/agents/auditor.md"))
@@ -327,7 +328,7 @@ func TestEmit_Agent_TranslatesToolsOntoGeminiNames(t *testing.T) {
 	if strings.Contains(got, "Telepathy") {
 		t.Errorf("an unmapped tool name must not reach the file: %s", got)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if !strings.Contains(buf.String(), "tools") {
 		t.Errorf("expected a coverage note for the unmapped tool, got: %s", buf.String())
 	}
@@ -337,7 +338,7 @@ func TestEmit_Agent_TranslatesToolsOntoGeminiNames(t *testing.T) {
 // so it wins outright instead of being run through the table.
 func TestEmit_Agent_XGeminiToolsWinsOutright(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{
@@ -350,7 +351,7 @@ func TestEmit_Agent_XGeminiToolsWinsOutright(t *testing.T) {
 			Body: "audit",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/agents/auditor.md"))
@@ -360,7 +361,7 @@ func TestEmit_Agent_XGeminiToolsWinsOutright(t *testing.T) {
 	if strings.Contains(got, "read_file") {
 		t.Errorf("the override must replace the translated list, not merge with it: %s", got)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if buf.Len() != 0 {
 		t.Errorf("expected no coverage note for an explicit override, got: %s", buf.String())
 	}
@@ -382,7 +383,7 @@ func TestEmit_Agent_PassesThroughDocumentedFields(t *testing.T) {
 			Body: "audit",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/agents/auditor.md"))
@@ -402,7 +403,7 @@ func TestEmit_Agent_PassesThroughDocumentedFields(t *testing.T) {
 // accepted key, with a note to rename it at the source.
 func TestEmit_Agent_RenamesXGeminiMcpServers(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{
@@ -414,14 +415,14 @@ func TestEmit_Agent_RenamesXGeminiMcpServers(t *testing.T) {
 			Body: "audit",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/agents/auditor.md"))
 	if !strings.Contains(got, "mcp_servers:") || strings.Contains(got, "mcpServers") {
 		t.Errorf("expected mcp_servers and no mcpServers in %s", got)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if !strings.Contains(buf.String(), "x-gemini.mcpServers") {
 		t.Errorf("expected a note naming x-gemini.mcpServers, got: %s", buf.String())
 	}
@@ -431,14 +432,14 @@ func TestEmit_Agent_RenamesXGeminiMcpServers(t *testing.T) {
 // top-level (as `import gemini` leaves it) or under x-gemini.
 func TestEmit_Agent_PassesThroughMcpServers(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	servers := map[string]any{"docs": map[string]any{"command": "node"}}
 	entries := []spec.Entry{
 		{Kind: spec.KindAgent, Name: "top", Meta: map[string]any{"mcp_servers": servers}, Body: "a"},
 		{Kind: spec.KindAgent, Name: "scoped", Meta: map[string]any{"x-gemini": map[string]any{"mcp_servers": servers}}, Body: "b"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"top", "scoped"} {
@@ -447,7 +448,7 @@ func TestEmit_Agent_PassesThroughMcpServers(t *testing.T) {
 			t.Errorf("%s: expected one mcp_servers block in %s", name, got)
 		}
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if buf.Len() != 0 {
 		t.Errorf("expected no note for the accepted key, got: %s", buf.String())
 	}
@@ -460,7 +461,7 @@ func TestEmit_AgentsDirOverride(t *testing.T) {
 		Outputs: map[string]config.Output{"gemini": {AgentsDir: "vendor/agents"}},
 	}
 	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "ag", Body: "x"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "vendor/agents/ag.md")); err != nil {
@@ -481,7 +482,7 @@ func TestEmit_Skill_NoCommandByDefault(t *testing.T) {
 			Body: "Body content.",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".gemini/commands/yaml-validator.toml")); !os.IsNotExist(err) {
@@ -509,7 +510,7 @@ func TestEmit_Skill_EmitsAsCommand_WhenOptIn(t *testing.T) {
 			Body: "Validate against schema.",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	toml := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/commands/skill-yaml-validator.toml"))
@@ -550,7 +551,7 @@ func TestEmit_Skill_CustomXGeminiKeysReachTOML(t *testing.T) {
 			Body: "Validate against schema.",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	toml := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/commands/skill-yaml-validator.toml"))
@@ -591,7 +592,7 @@ func TestEmit_Skill_DropsForeignCustomKeys(t *testing.T) {
 			Body: "Validate against schema.",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	toml := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/commands/skill-yaml-validator.toml"))
@@ -611,7 +612,7 @@ func TestEmit_CommandsDirOverride(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindCommand, Name: "ag", Body: "x"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "vendor/commands/ag.toml")); err != nil {
@@ -634,7 +635,7 @@ func TestEmit_MCP_StdioWritesMcpServersKey(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/settings.json"))
@@ -665,7 +666,7 @@ func TestEmit_MCP_StdioWritesCwd(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/settings.json"))
@@ -689,7 +690,7 @@ func TestEmit_MCP_HTTPUsesHttpUrlKey(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/settings.json"))
@@ -715,7 +716,7 @@ func TestEmit_MCP_SSEUsesUrlKey(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/settings.json"))
@@ -756,7 +757,7 @@ func TestEmit_MCP_PassesThroughTimeoutTrustDescriptionIncludeExcludeTools(t *tes
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/settings.json"))
@@ -798,7 +799,7 @@ func TestEmit_Hook_GroupsByEvent(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/settings.json"))
@@ -832,7 +833,7 @@ func TestEmit_Hook_CommandAsList(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/settings.json"))
@@ -858,7 +859,7 @@ func TestEmit_Hook_SkipsWhenNoEvent(t *testing.T) {
 			Meta: map[string]any{"command": "echo nope"},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".gemini/settings.json")); !os.IsNotExist(err) {
@@ -880,7 +881,7 @@ func TestEmit_Settings_PreservesExistingUserKeys(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "x"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/settings.json"))
@@ -907,7 +908,7 @@ func TestEmit_Settings_FileOverride(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "x"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "vendor/gemini.json")); err != nil {
@@ -921,7 +922,7 @@ func TestEmit_Settings_NoFileWhenNoMCPOrHooks(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Body: "x"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".gemini/settings.json")); !os.IsNotExist(err) {
@@ -940,7 +941,7 @@ func TestEmit_Command_TOMLEscapesQuotesAndBackslashes(t *testing.T) {
 			Body: `Body with "quotes" and a \ backslash.`,
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	toml := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/commands/tricky.toml"))
@@ -962,7 +963,7 @@ func TestEmit_Skill_WritesNativeSkillFolder(t *testing.T) {
 			Body: "Deploy to production.",
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -989,7 +990,7 @@ func TestEmit_Skill_SkillsDirOverride(t *testing.T) {
 		Outputs: map[string]config.Output{"gemini": {SkillsDir: "custom/skills"}},
 	}
 	entries := []spec.Entry{{Kind: spec.KindSkill, Name: "deploy", Body: "body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "custom/skills/deploy/SKILL.md")); err != nil {
@@ -1018,7 +1019,7 @@ func TestEmit_Skill_PropagatesBundledAssets(t *testing.T) {
 		Path: filepath.Join(src, "SKILL.md"),
 		Body: "body",
 	}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, ".gemini/skills/deploy/helper.sh"))
@@ -1034,7 +1035,7 @@ func TestEmit_Ignore_WritesGeminiIgnore(t *testing.T) {
 	dir := testutil.TempCwd(t)
 
 	entries := []spec.Entry{{Kind: spec.KindIgnore, Name: "secrets", Body: "*.env\nsecrets/"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, ".geminiignore"))
@@ -1060,7 +1061,7 @@ func TestEmit_SweepsLegacyAiexclude(t *testing.T) {
 	}
 
 	entries := []spec.Entry{{Kind: spec.KindIgnore, Name: "secrets", Body: "*.env"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(legacy); !os.IsNotExist(err) {
@@ -1080,7 +1081,7 @@ func TestEmit_SweepsLegacyAiexcludeWithoutIgnoreSpecs(t *testing.T) {
 	if err := os.WriteFile(legacy, []byte("# Generated by agnostic-ai\n*.env\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(nil), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(legacy); !os.IsNotExist(err) {
@@ -1098,7 +1099,7 @@ func TestEmit_SweepKeepsUserAuthoredAiexclude(t *testing.T) {
 		t.Fatal(err)
 	}
 	entries := []spec.Entry{{Kind: spec.KindIgnore, Name: "secrets", Body: "*.env"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(legacy)
@@ -1119,7 +1120,7 @@ func TestEmit_SweepSkippedWhenIgnoreFileOptedIntoLegacyPath(t *testing.T) {
 		Outputs: map[string]config.Output{"gemini": {IgnoreFile: ".aiexclude"}},
 	}
 	entries := []spec.Entry{{Kind: spec.KindIgnore, Name: "secrets", Body: "*.env"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".aiexclude")); err != nil {
@@ -1131,14 +1132,13 @@ func TestEmit_SkillCustomFieldsReachOptedInCommandsWithoutDropNotes(t *testing.T
 	for _, mirror := range []bool{false, true} {
 		t.Run(map[bool]string{false: "skill only", true: "command mirror"}[mirror], func(t *testing.T) {
 			testutil.TempCwd(t)
-			emit.DrainNotes()
-			t.Cleanup(func() { emit.DrainNotes() })
+			notes := emit.NewNotes(io.Discard)
 			skill := spec.Entry{Kind: spec.KindSkill, Name: "review", Body: "Review.", Meta: map[string]any{
 				"description": "Review code.", "argument-hint": "[file]",
 				"x-gemini": map[string]any{"model": "review-model", "effort": "high"},
 			}}
 			cfg := &config.Config{Outputs: map[string]config.Output{target: {EmitSkillsAsCommands: mirror}}}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{skill}), cfg, false); err != nil {
+			if err := New().Emit(emit.NewSession(notes), spec.NewBundle([]spec.Entry{skill}), cfg, false); err != nil {
 				t.Fatal(err)
 			}
 			adaptertest.ReadFile(t, ".gemini/skills/review/SKILL.md")
@@ -1151,7 +1151,7 @@ func TestEmit_SkillCustomFieldsReachOptedInCommandsWithoutDropNotes(t *testing.T
 				}
 			}
 			noted := map[string]bool{}
-			for _, note := range emit.DrainNotes() {
+			for _, note := range notes.DrainNotes() {
 				if note.Shape == emit.NoteField && note.Kind == spec.KindSkill {
 					noted[note.Field] = true
 				}
@@ -1181,11 +1181,10 @@ func TestEmit_SkillCommandMirrorOnlyPreservesSerializedFields(t *testing.T) {
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
 			testutil.TempCwd(t)
-			emit.DrainNotes()
-			t.Cleanup(func() { emit.DrainNotes() })
+			notes := emit.NewNotes(io.Discard)
 			skill := spec.Entry{Kind: spec.KindSkill, Name: "review", Body: "Review.", Meta: map[string]any{"description": "Review code.", "x-gemini": map[string]any{test.field: test.value}}}
 			cfg := &config.Config{Outputs: map[string]config.Output{target: {EmitSkillsAsCommands: true}}}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{skill}), cfg, false); err != nil {
+			if err := New().Emit(emit.NewSession(notes), spec.NewBundle([]spec.Entry{skill}), cfg, false); err != nil {
 				t.Fatal(err)
 			}
 			command := adaptertest.ReadFile(t, ".gemini/commands/skill-review.toml")
@@ -1193,7 +1192,7 @@ func TestEmit_SkillCommandMirrorOnlyPreservesSerializedFields(t *testing.T) {
 				t.Errorf("field serialized=%v, want %v: %s", got, test.preserved, command)
 			}
 			noted := false
-			for _, note := range emit.DrainNotes() {
+			for _, note := range notes.DrainNotes() {
 				if note.Shape == emit.NoteField && note.Kind == spec.KindSkill && note.Field == test.field {
 					noted = true
 				}

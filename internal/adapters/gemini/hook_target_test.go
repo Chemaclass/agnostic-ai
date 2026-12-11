@@ -1,7 +1,7 @@
 package gemini
 
 import (
-	"bytes"
+	"io"
 	"strings"
 	"testing"
 
@@ -15,7 +15,7 @@ import (
 func emitTargetHooks(t *testing.T, cfg *config.Config, entries ...spec.Entry) {
 	t.Helper()
 	testutil.TempCwd(t)
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -37,18 +37,14 @@ func TestEmit_NativeHookRootWarnsAndHonorsError(t *testing.T) {
 	testutil.TempCwd(t)
 	hook := spec.Entry{Kind: spec.KindHook, Name: "native-guard", Path: "hooks/native-guard.yaml", Meta: map[string]any{"event": "BeforeTool", "x-gemini": map[string]any{"hooks": []any{map[string]any{"type": "command", "command": `"${CLAUDE_PROJECT_DIR:-/tmp}/guard.sh"`}}}}}
 	bundle := spec.NewBundle([]spec.Entry{hook})
-	if err := New().Emit(emit.NewSession(), bundle, &config.Config{OnUnsupported: "error"}, false); err == nil || !strings.Contains(err.Error(), "native-guard") {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), bundle, &config.Config{OnUnsupported: "error"}, false); err == nil || !strings.Contains(err.Error(), "native-guard") {
 		t.Errorf("want named native hook error, got %v", err)
 	}
-	previous := emit.Warner()
-	var warnings bytes.Buffer
-	emit.SetWarner(&warnings)
-	emit.ResetCoverageNotes()
-	t.Cleanup(func() { emit.SetWarner(previous); emit.ResetCoverageNotes() })
-	if err := New().Emit(emit.NewSession(), bundle, &config.Config{OnUnsupported: "warn"}, false); err != nil {
+	notes, warnings := adaptertest.NewNotes()
+	if err := New().Emit(emit.NewSession(notes), bundle, &config.Config{OnUnsupported: "warn"}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if !strings.Contains(warnings.String(), "native-guard") || !strings.Contains(warnings.String(), "CLAUDE_PROJECT_DIR") {
 		t.Errorf("missing native hook warning: %s", warnings.String())
 	}
@@ -61,7 +57,7 @@ func TestEmit_NativeHookRootWarnsAndHonorsError(t *testing.T) {
 func TestEmit_NativeHookRootIgnoresOverriddenTopLevelCommand(t *testing.T) {
 	testutil.TempCwd(t)
 	hook := spec.Entry{Kind: spec.KindHook, Name: "native-safe", Meta: map[string]any{"event": "BeforeTool", "command": `"${CLAUDE_PROJECT_DIR:-/tmp}/ignored.sh"`, "x-gemini": map[string]any{"hooks": []any{map[string]any{"type": "command", "command": `"${CLAUDE_PROJECT_DIR}/safe.sh"`, "shell": "bash"}}}, "shell": "powershell"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{hook}), &config.Config{OnUnsupported: "error"}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{hook}), &config.Config{OnUnsupported: "error"}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, ".gemini/settings.json")

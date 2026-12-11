@@ -2,6 +2,7 @@ package kiro
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -28,7 +29,7 @@ func TestEmit_Hook_WritesOneFilePerHook(t *testing.T) {
 			Meta: map[string]any{"event": "PostToolUse", "matcher": "Edit", "command": "gofmt -w", "timeout": 30},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -68,7 +69,7 @@ func TestEmit_Hook_DisabledWritesEnabledFalse(t *testing.T) {
 			Meta: map[string]any{"event": "Stop", "command": "echo done", "disabled": true},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".kiro/hooks/off.json"))
@@ -89,7 +90,7 @@ func TestEmit_Hook_MultipleCommandsShareOneFile(t *testing.T) {
 			Meta: map[string]any{"event": "PreToolUse", "command": []any{"echo one", "echo two"}},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".kiro/hooks/multi.json"))
@@ -118,7 +119,7 @@ func TestEmit_Hook_NoEventNoOutput(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "no-event", Meta: map[string]any{"command": "echo hi"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".kiro/hooks/no-event.json")); !os.IsNotExist(err) {
@@ -133,7 +134,7 @@ func TestEmit_Hook_NoCommandNoOutput(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "no-command", Meta: map[string]any{"event": "Stop"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".kiro/hooks/no-command.json")); !os.IsNotExist(err) {
@@ -148,7 +149,7 @@ func TestEmit_HooksDirOverride(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "h1", Meta: map[string]any{"event": "Stop", "command": "echo done"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "custom/hooks/h1.json")); err != nil {
@@ -175,7 +176,7 @@ func TestEmit_Hook_DescriptionReachesFile(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".kiro/hooks/fmt-go.json"))
@@ -209,7 +210,7 @@ func TestEmit_Hook_XKiroConfirmPassesThrough(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".kiro/hooks/release.json"))
@@ -232,7 +233,7 @@ func TestEmit_Hook_TargetScopingExcludesKiro(t *testing.T) {
 			Meta: map[string]any{"event": "Stop", "command": "echo done", "targets": []any{"codex"}},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".kiro/hooks/codex-only.json")); !os.IsNotExist(err) {
@@ -250,7 +251,7 @@ func TestEmit_Hook_DistinguishesZeroTimeoutFromAbsent(t *testing.T) {
 			"event": "Stop", "command": "echo done",
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	unlimited := readKiroHookEntries(t, filepath.Join(dir, ".kiro/hooks/unlimited.json"))
@@ -284,7 +285,7 @@ func TestEmit_Hook_PreservesDecimalStringTimeout(t *testing.T) {
 					"event": "Stop", "command": "echo done", "timeout": tt.value,
 				},
 			}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
 			hooks := readKiroHookEntries(t, filepath.Join(dir, ".kiro/hooks/verify.json"))
@@ -306,7 +307,7 @@ func TestEmit_Hook_AgentActionNeedsNoCommand(t *testing.T) {
 			"x-kiro": map[string]any{"action": action},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	hooks := readKiroHookEntries(t, filepath.Join(dir, ".kiro/hooks/review.json"))
@@ -331,7 +332,7 @@ func TestEmit_Hook_NativeActionReplacesCommandList(t *testing.T) {
 			"x-kiro": map[string]any{"action": action},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	hooks := readKiroHookEntries(t, filepath.Join(dir, ".kiro/hooks/review.json"))
@@ -353,7 +354,7 @@ func TestEmit_Hook_NativeCommandActionNeedsNoGenericCommand(t *testing.T) {
 			"x-kiro": map[string]any{"action": action},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	hooks := readKiroHookEntries(t, filepath.Join(dir, ".kiro/hooks/verify.json"))
@@ -390,7 +391,7 @@ func TestEmit_Hook_RejectsInvalidNativeAction(t *testing.T) {
 					"x-kiro": map[string]any{"action": tt.action},
 				},
 			}
-			err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false)
+			err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false)
 			if err == nil || !strings.Contains(err.Error(), "x-kiro.action") || !strings.Contains(err.Error(), "invalid") {
 				t.Errorf("error = %v, want a native-action error identifying the hook", err)
 			}
@@ -423,7 +424,7 @@ func TestEmit_PortableBeforeToolHookUsesKiroSelectors(t *testing.T) {
 		{Kind: spec.KindHook, Name: "reserved-builtin", Meta: map[string]any{"on": "before-tool", "match": "mcp:builtin", "command": "./guard.sh"}},
 		{Kind: spec.KindHook, Name: "reserved-powers", Meta: map[string]any{"on": "before-tool", "match": "mcp:powers", "command": "./guard.sh"}},
 	})
-	if err := New().Emit(emit.NewSession(), bundle, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), bundle, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	for name, matcher := range map[string]string{"portable-shell": "^(execute_bash|execute_pwsh)$", "portable-edit": "^(fs_write|fs_append|str_replace|delete_file)$", "portable-mcp": "@git/*", "reserved-mcp": "@mcp/*", "reserved-builtin": "@builtin/*", "reserved-powers": "@powers/*"} {
@@ -442,7 +443,7 @@ func TestEmit_PermissionRequestRejectsAgentActions(t *testing.T) {
 		t.Run(event, func(t *testing.T) {
 			testutil.TempCwd(t)
 			b := spec.NewBundle([]spec.Entry{{Kind: spec.KindHook, Name: "permission", Meta: map[string]any{"event": event, "x-kiro": map[string]any{"action": map[string]any{"type": "agent", "prompt": "Review."}}}}})
-			err := New().Emit(emit.NewSession(), b, &config.Config{}, false)
+			err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false)
 			if err == nil || !strings.Contains(err.Error(), "command") {
 				t.Errorf("expected command-only action error, got %v", err)
 			}

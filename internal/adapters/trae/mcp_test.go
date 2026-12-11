@@ -1,6 +1,7 @@
 package trae
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,7 +29,7 @@ func TestEmit_MCP_StdioWritesTraeMCPJSON(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, ".trae/mcp.json"))
@@ -61,7 +62,7 @@ func TestEmit_MCP_HTTPWritesURLAndHeadersWithNoType(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, ".trae/mcp.json"))
@@ -89,12 +90,12 @@ func TestEmit_MCP_HTTPWritesURLAndHeadersWithNoType(t *testing.T) {
 func TestEmit_MCP_DisabledHasNoFileBasedEffect(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx", "disabled": true}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, ".trae/mcp.json"))
@@ -105,7 +106,7 @@ func TestEmit_MCP_DisabledHasNoFileBasedEffect(t *testing.T) {
 		t.Errorf("disabled must not reach .trae/mcp.json: %s", got)
 	}
 
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if !strings.Contains(buf.String(), "`disabled` on 1 mcp has no effect on trae") {
 		t.Errorf("expected a field no-op note, got: %s", buf.String())
 	}
@@ -130,7 +131,7 @@ func TestEmit_MCP_AutoApproveNeverEmitted(t *testing.T) {
 			},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".trae/mcp.json"))
@@ -151,7 +152,7 @@ func TestEmit_MCP_FileOverride(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "vendor/trae-mcp.json")); err != nil {
@@ -164,7 +165,7 @@ func TestEmit_NoMCPJSONWhenNoMCPs(t *testing.T) {
 	testutil.Chdir(t, dir)
 
 	entries := []spec.Entry{{Kind: spec.KindRule, Name: "r1", Body: "x"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".trae/mcp.json")); !os.IsNotExist(err) {
@@ -183,7 +184,7 @@ func TestEmit_MCP_EntryMissingRequiredFieldSkipped(t *testing.T) {
 		{Kind: spec.KindMCP, Name: "empty-stdio", Meta: map[string]any{}},
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".trae/mcp.json"))
@@ -198,13 +199,13 @@ func TestEmit_MCP_EntryMissingRequiredFieldSkipped(t *testing.T) {
 func TestEmit_MCP_WebSocketIsLeftOutWithANote(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "sock", Meta: map[string]any{"type": "ws", "url": "ws://localhost:9000/mcp"}},
 		{Kind: spec.KindMCP, Name: "web", Meta: map[string]any{"type": "sse", "url": "https://mcp.example.com/sse"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".trae/mcp.json"))
@@ -214,7 +215,7 @@ func TestEmit_MCP_WebSocketIsLeftOutWithANote(t *testing.T) {
 	if !strings.Contains(got, `"url": "https://mcp.example.com/sse"`) {
 		t.Errorf("sse output must stay:\n%s", got)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if !strings.Contains(buf.String(), "WebSocket transport is not supported") || !strings.Contains(buf.String(), "stdio, SSE and Streamable HTTP") {
 		t.Errorf("want a note naming Trae's transports, got: %s", buf.String())
 	}
@@ -225,7 +226,7 @@ func TestEmit_MCP_OnlyWebSocketWritesNoFile(t *testing.T) {
 	testutil.Chdir(t, dir)
 
 	entries := []spec.Entry{{Kind: spec.KindMCP, Name: "sock", Meta: map[string]any{"type": "ws", "url": "ws://localhost:9000/mcp"}}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".trae/mcp.json")); !os.IsNotExist(err) {

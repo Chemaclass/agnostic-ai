@@ -1,6 +1,7 @@
 package grok
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,7 +29,7 @@ func TestEmit_ValidatesNativeSkillAndCommandIdentities(t *testing.T) {
 				dir := testutil.TempCwd(t)
 				entry := spec.Entry{Kind: kind, Name: tc.name, Body: "Read the supplied diff."}
 				bundle := spec.NewBundle([]spec.Entry{{Kind: spec.KindRule, Name: "first", Body: "Keep changes small."}, entry})
-				err := New().Emit(emit.NewSession(), bundle, visibleConfig(), false)
+				err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), bundle, visibleConfig(), false)
 				if !tc.valid {
 					if err == nil || !strings.Contains(err.Error(), "64") {
 						t.Fatalf("invalid identity accepted: %v", err)
@@ -70,7 +71,7 @@ func TestEmit_KeepsValidNativeSkillNameFallbacks(t *testing.T) {
 		t.Run(tc.label, func(t *testing.T) {
 			testutil.TempCwd(t)
 			entry := spec.Entry{Kind: spec.KindSkill, Name: tc.name, Meta: map[string]any{"x-grok": map[string]any{"name": tc.native}}, Body: "Inspect the supplied change."}
-			err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), visibleConfig(), false)
+			err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{entry}), visibleConfig(), false)
 			if !tc.valid {
 				if err == nil || !strings.Contains(err.Error(), "64") {
 					t.Fatalf("invalid fallback accepted: %v", err)

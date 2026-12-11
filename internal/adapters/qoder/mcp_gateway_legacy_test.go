@@ -1,8 +1,10 @@
 package qoder
 
 import (
+	"io"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -22,7 +24,7 @@ func TestUserMCPServers_ReadsALegacyTopLevelGatewayURL(t *testing.T) {
 		"override": {map[string]any{"qoder_url": "https://old.example.invalid/mcp", "x-qoder": map[string]any{"qoder_url": "https://new.example.invalid/mcp"}}, "https://new.example.invalid/mcp"},
 	}
 	for name, tc := range cases {
-		servers := (Adapter{}).UserMCPServers([]spec.Entry{entry(tc.meta)})
+		servers := (Adapter{}).UserMCPServers([]spec.Entry{entry(tc.meta)}, emit.NewNotes(io.Discard))
 		server, _ := servers["routed"].(map[string]any)
 		if got := server["qoder_url"]; got != tc.want {
 			t.Errorf("%s: qoder_url = %#v, want %s (server: %#v)", name, got, tc.want, server)

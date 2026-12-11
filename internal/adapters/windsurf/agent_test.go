@@ -1,6 +1,7 @@
 package windsurf
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,7 +31,7 @@ func TestEmit_AgentsWriteNativeSubagentFiles(t *testing.T) {
 			"x-windsurf":  map[string]any{"max-nesting": 3},
 		},
 	}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -65,7 +66,7 @@ func TestEmit_AgentToolsOutsideDevinVocabularyDrop(t *testing.T) {
 		Kind: spec.KindAgent, Name: "researcher", Body: "researcher body",
 		Meta: map[string]any{"tools": []any{"Read", "WebSearch", "mcp__github__get_issue"}},
 	}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".devin/agents/researcher.md"))
@@ -94,7 +95,7 @@ func TestEmit_AgentToolsMapWriteAndEditDistinctly(t *testing.T) {
 		Kind: spec.KindAgent, Name: "editor", Body: "editor body",
 		Meta: map[string]any{"tools": []any{"Write", "Edit"}},
 	}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".devin/agents/editor.md"))
@@ -113,7 +114,7 @@ func TestEmit_ScopedAgentStaysFlat(t *testing.T) {
 		Kind: spec.KindAgent, Name: "delta", Path: "agents/backend/delta.md",
 		Scope: "backend", Body: "delta body",
 	}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".devin/agents/delta.md")); err != nil {

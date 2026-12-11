@@ -22,12 +22,7 @@ import (
 // silence.
 func TestEmit_AgentColorSurfacesCoverageNote(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{
@@ -35,10 +30,10 @@ func TestEmit_AgentColorSurfacesCoverageNote(t *testing.T) {
 			Meta: map[string]any{"color": "blue"},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	note := buf.String()
 	for _, want := range []string{"`color`", "1 agent", "openhands", "x-openhands"} {
 		if !strings.Contains(note, want) {
@@ -56,12 +51,7 @@ func TestEmit_AgentColorSurfacesCoverageNote(t *testing.T) {
 // behavior, so it reaches the file and raises no note.
 func TestEmit_AgentColorUnderXOpenhandsEmitsAndStaysQuiet(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	buf := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(buf)
-	t.Cleanup(func() { emit.SetWarner(prev) })
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{
@@ -69,10 +59,10 @@ func TestEmit_AgentColorUnderXOpenhandsEmitsAndStaysQuiet(t *testing.T) {
 			Meta: map[string]any{"color": "blue", "x-openhands": map[string]any{"color": "green"}},
 		},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if note := buf.String(); strings.Contains(note, "`color`") {
 		t.Errorf("explicit x-openhands.color should raise no note, got: %s", note)
 	}

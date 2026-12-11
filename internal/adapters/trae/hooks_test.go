@@ -1,6 +1,7 @@
 package trae
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,7 +28,7 @@ func TestEmit_Hook_WritesProjectHooksFile(t *testing.T) {
 			"command": "python3 ./validate_command.py", "timeout": 10,
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".trae/hooks.json"))
@@ -55,7 +56,7 @@ func TestEmit_Hook_EventsFollowVendorLifecycleOrder(t *testing.T) {
 		{Kind: spec.KindHook, Name: "p", Meta: map[string]any{"event": "PreToolUse", "command": "echo p"}},
 		{Kind: spec.KindHook, Name: "s", Meta: map[string]any{"event": "SessionStart", "command": "echo s"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".trae/hooks.json"))
@@ -86,7 +87,7 @@ func TestEmit_Hook_LoopLimitEmitsOnlyWhenSet(t *testing.T) {
 			"event": "Stop", "command": "python3 ./check_tests.py", "loop_limit": 3,
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := adaptertest.ReadFile(t, filepath.Join(dir, ".trae/hooks.json")); !strings.Contains(got, `"loop_limit": 3`) {
@@ -98,7 +99,7 @@ func TestEmit_Hook_LoopLimitEmitsOnlyWhenSet(t *testing.T) {
 	bare := []spec.Entry{
 		{Kind: spec.KindHook, Name: "tests", Meta: map[string]any{"event": "Stop", "command": "echo done"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(bare), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(bare), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := adaptertest.ReadFile(t, filepath.Join(other, ".trae/hooks.json")); strings.Contains(got, "loop_limit") {
@@ -115,7 +116,7 @@ func TestEmit_Hook_LastPositiveLoopLimitWinsWithinAGroup(t *testing.T) {
 		{Kind: spec.KindHook, Name: "no-command", Meta: map[string]any{"event": "Stop", "loop_limit": 9}},
 		{Kind: spec.KindHook, Name: "separate-event", Meta: map[string]any{"event": "SessionStart", "command": "echo session"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".trae/hooks.json"))
@@ -132,20 +133,20 @@ func TestEmit_Hook_LastPositiveLoopLimitWinsWithinAGroup(t *testing.T) {
 func TestEmit_Hook_ClaudeStyleMatcherNotesCoverage(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{
 			"event": "PreToolUse", "matcher": "Bash", "command": "echo hi",
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := adaptertest.ReadFile(t, filepath.Join(dir, ".trae/hooks.json")); !strings.Contains(got, `"matcher": "Bash"`) {
 		t.Errorf("expected the matcher to emit verbatim, got %s", got)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if !strings.Contains(buf.String(), "RunCommand") {
 		t.Errorf("expected a coverage note naming Trae's own tool vocabulary, got: %s", buf.String())
 	}
@@ -159,7 +160,7 @@ func TestEmit_Hook_ClaudeStyleMatcherNotesCoverage(t *testing.T) {
 func TestEmit_Hook_NativeMatchersRaiseNoNote(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := adaptertest.SwapNoteWarner(t)
+	notes, buf := adaptertest.NewNotes()
 
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "a", Meta: map[string]any{"event": "PreToolUse", "matcher": "RunCommand", "command": "echo a"}},
@@ -167,10 +168,10 @@ func TestEmit_Hook_NativeMatchersRaiseNoNote(t *testing.T) {
 		{Kind: spec.KindHook, Name: "c", Meta: map[string]any{"event": "PreToolUse", "matcher": "mcp__Git__git_status", "command": "echo c"}},
 		{Kind: spec.KindHook, Name: "d", Meta: map[string]any{"event": "Notification", "matcher": "idle_prompt", "command": "echo d"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	notes.FlushCoverageNotes()
 	if strings.Contains(buf.String(), "RunCommand") {
 		t.Errorf("expected no matcher coverage note, got: %s", buf.String())
 	}
@@ -185,7 +186,7 @@ func TestEmit_Hook_NoSpecsWritesNoFile(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Path: "rules/r1.md", Body: "rule body"},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".trae/hooks.json")); !os.IsNotExist(err) {
@@ -203,7 +204,7 @@ func TestEmit_Hook_HonorsOutputsOverride(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "h", Meta: map[string]any{"event": "Stop", "command": "echo done"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "custom/hooks.json")); err != nil {

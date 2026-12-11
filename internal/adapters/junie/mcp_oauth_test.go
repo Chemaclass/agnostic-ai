@@ -16,12 +16,12 @@ import (
 func emitJunieMCPs(t *testing.T, entries ...spec.Entry) (servers map[string]map[string]any, notes string, err error) {
 	t.Helper()
 	testutil.TempCwd(t)
-	buf := adaptertest.SwapNoteWarner(t)
-	err = New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false)
+	collector, buf := adaptertest.NewNotes()
+	err = New().Emit(emit.NewSession(collector), spec.NewBundle(entries), &config.Config{}, false)
 	if err != nil {
 		return nil, "", err
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	var got struct {
 		Servers map[string]map[string]any `json:"mcpServers"`
 	}

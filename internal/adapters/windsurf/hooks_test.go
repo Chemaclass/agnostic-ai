@@ -3,6 +3,7 @@ package windsurf
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,7 +29,7 @@ func TestEmit_Hooks_NoWrapperKey(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "check", Meta: map[string]any{"event": "PreToolUse", "matcher": "exec", "command": "./scripts/check-command.sh"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, ".devin/hooks.v1.json"))
@@ -61,7 +62,7 @@ func TestEmit_Hooks_CommandEntryShape(t *testing.T) {
 			"command": "./scripts/validate.sh", "timeout": 10,
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".devin/hooks.v1.json"))
@@ -86,7 +87,7 @@ func TestEmit_Hooks_PromptTypeCarriesPromptField(t *testing.T) {
 			"prompt": "Does this look like a destructive command?",
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".devin/hooks.v1.json"))
@@ -114,7 +115,7 @@ func TestEmit_Hooks_MixedEntriesKeepInputAndFieldOrder(t *testing.T) {
 			"event": "UserPromptSubmit", "command": "echo last",
 		}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".devin/hooks.v1.json"))
@@ -137,13 +138,11 @@ func TestEmit_Hooks_MixedEntriesKeepInputAndFieldOrder(t *testing.T) {
 // own tool vocabulary is lowercase and snake_case.
 func TestEmit_Hooks_ClaudeStyleMatcherSurfacesCoverageNote(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCapabilityWarnings()
-	t.Cleanup(emit.ResetCapabilityWarnings)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "fmt", Meta: map[string]any{"event": "PostToolUse", "matcher": "Edit", "command": "gofmt -w"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".devin/hooks.v1.json"))
@@ -161,7 +160,7 @@ func TestEmit_Hooks_FileOverride(t *testing.T) {
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "check", Meta: map[string]any{"event": "PreToolUse", "command": "./check.sh"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "vendor/devin/hooks.v1.json")); err != nil {
@@ -175,7 +174,7 @@ func TestEmit_Hooks_NoHooksWritesNothing(t *testing.T) {
 	dir := testutil.TempCwd(t)
 
 	entries := []spec.Entry{{Kind: spec.KindRule, Name: "r1", Body: "rule body"}}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".devin/hooks.v1.json")); !os.IsNotExist(err) {
@@ -194,7 +193,7 @@ func TestEmit_Hooks_MultipleEventsPreserveVendorOrder(t *testing.T) {
 		{Kind: spec.KindHook, Name: "on-pre", Meta: map[string]any{"event": "PreToolUse", "command": "echo pre"}},
 		{Kind: spec.KindHook, Name: "on-session-start", Meta: map[string]any{"event": "SessionStart", "command": "echo start"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".devin/hooks.v1.json"))
@@ -222,7 +221,7 @@ func TestEmit_Hooks_CompactionEventsKeepTheirMatchersInOrder(t *testing.T) {
 		{Kind: spec.KindHook, Name: "before", Meta: map[string]any{"event": "PreCompact", "matcher": "auto", "command": "echo before"}},
 		{Kind: spec.KindHook, Name: "done", Meta: map[string]any{"event": "PostCompaction", "command": "echo done"}},
 	}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".devin/hooks.v1.json"))

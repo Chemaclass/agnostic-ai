@@ -1,6 +1,7 @@
 package zed
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,7 +31,7 @@ func TestEmit_ValidatesNativeSkillNames(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			testutil.TempCwd(t)
 			b := spec.NewBundle([]spec.Entry{{Kind: spec.KindSkill, Name: tt.name, Body: "Deploy safely."}})
-			err := New().Emit(emit.NewSession(), b, &config.Config{}, false)
+			err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{}, false)
 			path := filepath.Join(".agents", "skills", tt.name, "SKILL.md")
 			if tt.valid {
 				if err != nil {

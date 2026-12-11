@@ -1,7 +1,7 @@
 package goose
 
 import (
-	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,20 +16,15 @@ import (
 
 func TestEmit_ReviewsAreUnsupported(t *testing.T) {
 	testutil.TempCwd(t)
-	emit.ResetCapabilityWarnings()
-	t.Cleanup(emit.ResetCapabilityWarnings)
-	var warnings bytes.Buffer
-	previous := emit.Warner()
-	emit.SetWarner(&warnings)
-	t.Cleanup(func() { emit.SetWarner(previous) })
+	notes, warnings := adaptertest.NewNotes()
 	b := spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindReview, Name: "root", Body: "Check every change."},
 		{Kind: spec.KindReview, Name: "api", Meta: map[string]any{"scope": "api"}, Body: "Check API compatibility."},
 	})
-	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), b, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCapabilityWarnings()
+	notes.FlushCapabilityWarnings()
 	if got := warnings.String(); !strings.Contains(got, "2 reviews unsupported by goose") {
 		t.Errorf("missing unsupported review warning: %q", got)
 	}
@@ -56,7 +51,7 @@ func TestEmit_ReviewsPreserveUserFilesAndAcceptedOverride(t *testing.T) {
 		{Kind: spec.KindReview, Name: "api", Meta: map[string]any{"scope": "api"}, Body: "Check API compatibility."},
 	})
 	cfg := &config.Config{OnUnsupported: "silent", Outputs: map[string]config.Output{"goose": {ReviewFile: "custom/REVIEW.md"}}}
-	if err := New().Emit(emit.NewSession(), b, cfg, false); err != nil {
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, path := range []string{".agents/REVIEW.md", "api/.agents/REVIEW.md", "custom/REVIEW.md", "api/custom/REVIEW.md"} {
@@ -69,7 +64,7 @@ func TestEmit_ReviewsPreserveUserFilesAndAcceptedOverride(t *testing.T) {
 func TestEmit_ReviewsRespectUnsupportedError(t *testing.T) {
 	testutil.TempCwd(t)
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindReview, Name: "review", Body: "Check the change."}})
-	err := New().Emit(emit.NewSession(), b, &config.Config{OnUnsupported: "error"}, false)
+	err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), b, &config.Config{OnUnsupported: "error"}, false)
 	if err == nil || !strings.Contains(err.Error(), "target does not support review") {
 		t.Errorf("expected unsupported review error, got %v", err)
 	}

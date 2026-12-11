@@ -1,6 +1,7 @@
 package kiro
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -55,7 +56,7 @@ func TestEmit_CommandWritesNativePrompt(t *testing.T) {
 			if len(artifacts) != 1 || artifacts[0].Label != "Commands" || artifacts[0].Location != filepath.ToSlash(tc.wantDir)+"/" {
 				t.Errorf("native artifacts = %#v, want Commands at %s/", artifacts, tc.wantDir)
 			}
-			sess := emit.NewSession()
+			sess := emit.NewSession(emit.NewNotes(io.Discard))
 			sess.StartRecording()
 			if err := New().Emit(sess, spec.NewBundle([]spec.Entry{entry}), cfg, tc.dryRun); err != nil {
 				t.Fatalf("emit: %v", err)
@@ -101,11 +102,10 @@ func TestEmit_CommandWritesNativePrompt(t *testing.T) {
 
 func TestEmit_CommandPreservesNativeArgumentsWithoutWarnings(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	emit.ResetCapabilityWarnings()
-	t.Cleanup(emit.ResetCapabilityWarnings)
+	notes := emit.NewNotes(io.Discard)
 	body := "Review ${1} ${2} ${3} ${4} ${5} ${6} ${7} ${8} ${9} ${10}.\nAll: ${@}\nLegacy: $ARGUMENTS\n"
 	entry := spec.Entry{Kind: spec.KindCommand, Name: "review", Path: "commands/review.md", Body: body}
-	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), &config.Config{OnUnsupported: emit.OnUnsupportedError}, false); err != nil {
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle([]spec.Entry{entry}), &config.Config{OnUnsupported: emit.OnUnsupportedError}, false); err != nil {
 		t.Fatalf("emit native prompt arguments: %v", err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, ".kiro/prompts/review.md"))
@@ -115,7 +115,7 @@ func TestEmit_CommandPreservesNativeArgumentsWithoutWarnings(t *testing.T) {
 	if got := header.Strip(string(data)); got != body {
 		t.Errorf("prompt arguments changed: got %q, want %q", got, body)
 	}
-	if got := emit.PendingCapabilityWarningsCount(); got != 0 {
+	if got := notes.PendingCapabilityWarningsCount(); got != 0 {
 		t.Errorf("native prompt generated %d capability warnings", got)
 	}
 }
@@ -137,7 +137,7 @@ func TestEmit_CommandPreservesLiteralLeadingYAML(t *testing.T) {
 				Kind: spec.KindCommand, Name: "explain", Path: "commands/explain.md", Body: body,
 				Meta: map[string]any{"description": "Portable metadata outside the prompt"},
 			}
-			if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), &config.Config{OnUnsupported: emit.OnUnsupportedError}, false); err != nil {
+			if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle([]spec.Entry{entry}), &config.Config{OnUnsupported: emit.OnUnsupportedError}, false); err != nil {
 				t.Fatalf("emit literal YAML prompt: %v", err)
 			}
 			data, err := os.ReadFile(filepath.Join(dir, ".kiro/prompts/explain.md"))

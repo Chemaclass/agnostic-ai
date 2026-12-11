@@ -1,11 +1,13 @@
 package qwen
 
 import (
+	"io"
 	"os"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
@@ -13,7 +15,7 @@ import (
 
 func TestEmitAgents_ReadonlyWritesDisallowedTools(t *testing.T) {
 	testutil.TempCwd(t)
-	err := New().EmitAgents(emit.NewSession(), []spec.Entry{
+	err := New().EmitAgents(emit.NewSession(emit.NewNotes(io.Discard)), []spec.Entry{
 		{Kind: spec.KindAgent, Name: "ro", Meta: map[string]any{"description": "d", "readonly": true}},
 		{Kind: spec.KindAgent, Name: "rw", Meta: map[string]any{"description": "d", "readonly": false}},
 		{Kind: spec.KindAgent, Name: "native", Meta: map[string]any{"description": "d", "readonly": true, "x-qwen": map[string]any{"disallowedTools": []any{"write_file"}}}},
@@ -52,7 +54,7 @@ func TestEmitAgents_WritesBackgroundAndHooks(t *testing.T) {
 		"matcher": "Bash",
 		"hooks":   []any{map[string]any{"type": "command", "command": "./guard.sh"}},
 	}}}
-	err := New().EmitAgents(emit.NewSession(), []spec.Entry{{
+	err := New().EmitAgents(emit.NewSession(emit.NewNotes(io.Discard)), []spec.Entry{{
 		Kind: spec.KindAgent, Name: "rev",
 		Meta: map[string]any{"description": "Reviewer", "background": true, "hooks": hooks},
 		Body: "Review.",
@@ -80,7 +82,7 @@ func TestEmitAgents_SharedStopHookBecomesSubagentStop(t *testing.T) {
 	testutil.TempCwd(t)
 	stop := []any{map[string]any{"hooks": []any{map[string]any{"type": "command", "command": "./done.sh"}}}}
 	native := []any{map[string]any{"hooks": []any{map[string]any{"type": "command", "command": "./native.sh"}}}}
-	err := New().EmitAgents(emit.NewSession(), []spec.Entry{
+	err := New().EmitAgents(emit.NewSession(emit.NewNotes(io.Discard)), []spec.Entry{
 		{Kind: spec.KindAgent, Name: "shared", Meta: map[string]any{"description": "d", "hooks": map[string]any{"Stop": stop}}},
 		{Kind: spec.KindAgent, Name: "native", Meta: map[string]any{"description": "d", "x-qwen": map[string]any{"hooks": map[string]any{"Stop": native}}}},
 	}, ".qwen/agents", false)
@@ -107,20 +109,16 @@ func TestEmitAgents_SharedStopHookBecomesSubagentStop(t *testing.T) {
 
 func TestEmitAgents_NotesAgentHookEventQwenSkips(t *testing.T) {
 	testutil.TempCwd(t)
-	notes := &strings.Builder{}
-	prev := emit.Warner()
-	emit.SetWarner(notes)
-	emit.ResetCoverageNotes()
-	t.Cleanup(func() { emit.SetWarner(prev); emit.ResetCoverageNotes() })
+	collector, notes := adaptertest.NewNotes()
 	group := []any{map[string]any{"hooks": []any{map[string]any{"type": "command", "command": "./x.sh"}}}}
-	err := New().EmitAgents(emit.NewSession(), []spec.Entry{{
+	err := New().EmitAgents(emit.NewSession(collector), []spec.Entry{{
 		Kind: spec.KindAgent, Name: "rev",
 		Meta: map[string]any{"description": "d", "hooks": map[string]any{"TaskCompleted": group, "FileChanged": group}},
 	}}, ".qwen/agents", false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	emit.FlushCoverageNotes()
+	collector.FlushCoverageNotes()
 	for _, event := range []string{"TaskCompleted", "FileChanged"} {
 		if !strings.Contains(notes.String(), event) {
 			t.Errorf("note must name the skipped event %s: %q", event, notes.String())
@@ -135,7 +133,7 @@ func TestEmitAgents_WritesPlanUnlessNativeModeIsSet(t *testing.T) {
 		{Kind: spec.KindAgent, Name: "native-mode", Meta: map[string]any{"permissionMode": "plan", "x-qwen": map[string]any{"approvalMode": "default"}}},
 		{Kind: spec.KindAgent, Name: "native-alias", Meta: map[string]any{"permissionMode": "plan", "x-qwen": map[string]any{"permissionMode": "default"}}},
 	}
-	if err := New().EmitAgents(emit.NewSession(), agents, ".qwen/agents", false); err != nil {
+	if err := New().EmitAgents(emit.NewSession(emit.NewNotes(io.Discard)), agents, ".qwen/agents", false); err != nil {
 		t.Fatal(err)
 	}
 	for i, field := range []string{"approvalMode: plan", "approvalMode: default", "permissionMode: default"} {
