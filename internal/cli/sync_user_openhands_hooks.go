@@ -93,27 +93,33 @@ var openhandsUserHookSnakeCase = map[string]string{
 	"SessionStart": "session_start", "SessionEnd": "session_end",
 }
 
-// openhandsWritesUserHook reports whether user sync writes entry: it skips
-// SDK model hooks and events the SDK does not read.
-func openhandsWritesUserHook(entry spec.Entry, event string) bool {
+func openhandsUserHookSkipReason(entry spec.Entry, event string) string {
 	if _, model, _ := openhands.ModelHookFromMeta(entry.Meta); model {
-		return false
+		return "openhands: user sync writes command hooks. Write SDK model hooks in the project or manage them in the native user file"
 	}
-	_, known := openhandsUserHookSnakeCase[pascalHookEvent(event)]
-	return known
+	if _, known := openhandsUserHookSnakeCase[pascalHookEvent(event)]; !known {
+		return fmt.Sprintf("openhands: user sync skips hook event %q, which the SDK does not read", event)
+	}
+	return ""
+}
+
+func (p *userPlan) openhandsUserHooks(hooks []spec.Entry) []spec.Entry {
+	return slices.DeleteFunc(slices.Clone(hooks), func(entry spec.Entry) bool {
+		event, _ := entry.Meta["event"].(string)
+		if event == "" {
+			return true
+		}
+		reason := openhandsUserHookSkipReason(entry, event)
+		if reason != "" {
+			p.notes.NoteTargetText("openhands", spec.KindHook, 1, reason)
+		}
+		return reason != ""
+	})
 }
 
 func (f *userHooksFile) plannedOpenhandsUserHooks(entry spec.Entry, event string, fromSpec bool) ([]plannedUserHook, error) {
-	if _, model, _ := openhands.ModelHookFromMeta(entry.Meta); model {
-		f.target.notes.NoteTargetText("openhands", spec.KindHook, 1, "openhands: user sync writes command hooks. Write SDK model hooks in the project or manage them in the native user file")
-		return nil, nil
-	}
 	canonical := pascalHookEvent(event)
-	snake, known := openhandsUserHookSnakeCase[canonical]
-	if !known {
-		f.target.notes.NoteTargetText("openhands", spec.KindHook, 1, fmt.Sprintf("openhands: user sync skips hook event %q, which the SDK does not read", event))
-		return nil, nil
-	}
+	snake := openhandsUserHookSnakeCase[canonical]
 	_, hasSnake := f.hooks[snake]
 	_, hasCanonical := f.hooks[canonical]
 	// Stop has distinct native and PascalCase keys, like the longer names.

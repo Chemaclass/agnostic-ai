@@ -45,17 +45,22 @@ func (im importer) importFromKimi(root string, src config.Sources, cfg *config.C
 	fields := fieldsOf("name", "description", "disable-model-invocation", "x-kimi")
 	seen := map[string]bool{}
 	var alternate bool
-	transform := func(data []byte) ([]byte, error) {
-		out, err := im.normalizeKimiMarkdown("skill", data, "")
-		if err == nil {
-			meta, _, _ := markdownSpecFrontmatter(out)
-			name, _ := meta["name"].(string)
-			if alternate && seen[name] {
-				return nil, fmt.Errorf("kimi skill %q is already defined in %s", name, skills)
-			}
+	skipSkill := func(path string, data []byte) bool {
+		_, _, meta := textedit.ClaudeFrontmatter(strings.ReplaceAll(header.Strip(string(data)), "\r\n", "\n"))
+		name, _ := meta["name"].(string)
+		name = strings.TrimSpace(name)
+		if alternate && seen[name] {
+			rel, _ := filepath.Rel(root, path)
+			im.output().Summaryf("  ! skipped %s: another imported skill already provides %q\n", filepath.ToSlash(rel), name)
+			return true
+		}
+		if name != "" {
 			seen[name] = true
 		}
-		return out, err
+		return false
+	}
+	transform := func(data []byte) ([]byte, error) {
+		return im.normalizeKimiMarkdown("skill", data, "")
 	}
 	skillDirs := []string{skills}
 	if o.SkillsDir == "" {
@@ -68,7 +73,7 @@ func (im importer) importFromKimi(root string, src config.Sources, cfg *config.C
 				return err
 			}
 		}
-		if _, err := im.importSkillFoldersWith(root, filepath.Join(root, dir), im.importSourcePath(root, src.Skills), skillFolderImportOpts{Fields: &fields, TransformSkill: transform, SkipNames: seen}); err != nil {
+		if _, err := im.importSkillFoldersWith(root, filepath.Join(root, dir), im.importSourcePath(root, src.Skills), skillFolderImportOpts{Fields: &fields, TransformSkill: transform, SkipNames: seen, SkipSkill: skipSkill}); err != nil {
 			return err
 		}
 		if err := im.importKimiFlatSkills(root, dir, im.importSourcePath(root, src.Skills), fields, seen, alternate); err != nil {

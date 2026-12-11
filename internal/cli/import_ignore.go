@@ -100,8 +100,15 @@ func (im importer) importIgnoreFiles(root, target string, src config.Sources, ca
 	}
 	out := filepath.Join(im.importSourcePath(root, src.Ignore), target+".md")
 	fence := ignoreSpecFence(body)
-	specFile := fmt.Sprintf("---\nname: %s\ndescription: Imported from %s.\ntarget: %s\n---\n\n%sgitignore\n%s\n%s\n", target, name, target, fence, body, fence)
-	if err := im.importWriteFile(out, []byte(specFile), 0o644); err != nil {
+	specFile, err := writeFrontmatter(map[string]any{
+		"name":        target,
+		"description": "Imported from " + name + ".",
+		"target":      target,
+	}, fence+"gitignore\n"+body+"\n"+fence)
+	if err != nil {
+		return 0, fmt.Errorf("render %s: %w", out, err)
+	}
+	if err := im.importWriteFile(out, specFile, 0o644); err != nil {
 		return 0, fmt.Errorf("write %s: %w", out, err)
 	}
 	return 1, nil

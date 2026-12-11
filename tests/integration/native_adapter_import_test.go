@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -274,6 +275,23 @@ func TestAiderImport_RecoversConfiguredIgnoreFile(t *testing.T) {
 	}
 }
 
+func TestAiderImport_PreservesPunctuationInIgnoreSourceName(t *testing.T) {
+	dir := t.TempDir()
+	const path = "notes # history.aiderignore"
+	writeNativeProjectFixture(t, dir, map[string]string{
+		"agnostic-ai.yaml": "version: 1\ntargets: [aider]\nbuiltins: []\noutputs:\n  aider:\n    ignore-file: '" + path + "'\n",
+		".aider.conf.yml":  "aiderignore: '" + path + "'\n",
+		path:               "native.txt\n",
+	})
+	runNativeProjectFixture(t, dir, "import", "aider")
+	data := readFile(t, filepath.Join(dir, ".agnostic-ai", "ignore", "aider.md"))
+	entry, err := spec.ParseMarkdownBytes(spec.KindIgnore, []byte(data))
+	must(t, err)
+	if got, want := entry.Meta["description"], "Imported from "+path+"."; got != want {
+		t.Errorf("ignore description = %q, want %q", got, want)
+	}
+}
+
 func TestZedImportAndSync_KeepsExtensionContextSettings(t *testing.T) {
 	dir := t.TempDir()
 	writeNativeProjectFixture(t, dir, map[string]string{
@@ -355,6 +373,8 @@ func TestKimiImport_ReadsBothProjectSkillDirectories(t *testing.T) {
 		".kimi-code/skills/shared/SKILL.md":  skill("shared", "Branded copy."),
 		".agents/skills/generic/SKILL.md":    skill("generic", "Shared installation."),
 		".agents/skills/shared/SKILL.md":     skill("shared", "Shared copy."),
+		".agents/skills/another/SKILL.md":    skill("shared", "Shared copy under a different directory name."),
+		".agents/skills/another/0-notes.md":  "Bundled with the duplicate.\n",
 	})
 	out := runNativeProjectFixture(t, dir, "import", "kimi")
 	for path, want := range map[string]string{"branded": "Branded installation.", "generic": "Shared installation.", "shared": "Branded copy."} {
@@ -362,6 +382,12 @@ func TestKimiImport_ReadsBothProjectSkillDirectories(t *testing.T) {
 	}
 	if !strings.Contains(out, ".agents/skills/shared") || !strings.Contains(out, ".kimi-code/skills/shared") {
 		t.Errorf("import must report which duplicate it kept:\n%s", out)
+	}
+	if !strings.Contains(out, ".agents/skills/another") {
+		t.Errorf("import must report duplicates with a different directory name:\n%s", out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".agnostic-ai", "skills", "another")); !os.IsNotExist(err) {
+		t.Errorf("import must skip the whole duplicate directory: %v", err)
 	}
 }
 

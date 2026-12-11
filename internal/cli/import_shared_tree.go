@@ -255,6 +255,7 @@ type skillFolderImportOpts struct {
 	SkipNames          map[string]bool
 	SkipFolders        []string
 	ReserveSourceNames bool
+	SkipSkill          func(string, []byte) bool
 	TransformSkill     func([]byte) ([]byte, error)
 	// Fields overrides what the target's SKILL.md can hold. Nil means
 	// the Agent Skills baseline every target but Claude and Cursor writes.
@@ -319,6 +320,9 @@ func (im importer) importSkillFoldersWith(root, srcDir, dstDir string, opts skil
 			return count, fmt.Errorf("read skill %s: %w", e.Name(), err)
 		}
 		if adapters.WrittenFromAgent(string(skillMD)) || adapters.WrittenFromCommand(string(skillMD)) {
+			continue
+		}
+		if opts.SkipSkill != nil && opts.SkipSkill(filepath.Join(srcDir, e.Name(), "SKILL.md"), skillMD) {
 			continue
 		}
 		skillDst := skillImportPath(dstDir, e.Name(), flat)

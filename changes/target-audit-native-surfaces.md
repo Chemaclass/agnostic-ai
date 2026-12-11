@@ -4,7 +4,7 @@
 
 - Import reads both project agent directories and respects native name precedence (#5203).
 - OpenHands SDK project hooks keep native prompt and agent handlers through import and sync (#5204).
-- User sync manages command hooks for the local OpenHands SDK while preserving existing hook entries (#5205).
+- User sync manages supported command hooks and their scripts for the local OpenHands SDK while preserving existing hook entries (#5205).
 
 #### Claude Code
 
@@ -38,7 +38,7 @@
 
 #### Aider
 
-- Import reads the configured project ignore file, so sync can safely keep its patterns (#5202).
+- Import reads the configured project ignore file, including paths with spaces and punctuation (#5202).
 
 #### Ellipsis
 
@@ -46,7 +46,7 @@
 
 #### Kimi Code
 
-- Import reads branded and shared project skills, and sync reports skills written below the Git root (#5186, #5194).
+- Import reads branded and shared project skills and skips duplicate names. Sync reports skills written below the Git root (#5186, #5194).
 
 #### Antigravity
 

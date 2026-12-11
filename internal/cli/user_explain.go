@@ -142,7 +142,7 @@ func userContributions(home, source, target string, entry spec.Entry, b spec.Bun
 			}
 			return out, nil
 		}
-		if target == "openhands" && !openhandsWritesUserHook(hook, event) {
+		if target == "openhands" && openhandsUserHookSkipReason(hook, event) != "" {
 			return out, nil
 		}
 		if g.hooks != "" && entry.EmitsTo(target) && event != "" && hookRunnable(entry) {

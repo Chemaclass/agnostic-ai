@@ -668,6 +668,9 @@ func (p *userPlan) planJSONHooks(target string, g userTarget) error {
 	if g.hooksFormat == "augment" {
 		augment.NoteUserHookGaps(hooks, p.notes)
 	}
+	if g.hooksFormat == "openhands" {
+		hooks = p.openhandsUserHooks(hooks)
+	}
 	scriptsDir := filepath.Join(filepath.Dir(path), "hooks")
 	if err := p.planHookScripts(target, g, hooks, scriptsDir); err != nil {
 		return err
