@@ -74,8 +74,7 @@ func buildMCPServer(e spec.Entry, notes *emit.Notes) map[string]any {
 	return out
 }
 
-func (Adapter) UserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any {
-	notes := emit.FirstNotes(collectors)
+func (Adapter) UserMCPServers(mcps []spec.Entry, notes *emit.Notes) map[string]any {
 	return buildMCPServers(mcps, notes)
 }
 

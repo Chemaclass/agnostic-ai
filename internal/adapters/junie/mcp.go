@@ -12,8 +12,7 @@ func prepareMCPs(mcps []spec.Entry, notes *emit.Notes) ([]spec.Entry, error) {
 	return mcps, checkMCPOAuth(mcps, notes)
 }
 
-func (Adapter) CheckedUserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) (map[string]any, error) {
-	notes := emit.FirstNotes(collectors)
+func (Adapter) CheckedUserMCPServers(mcps []spec.Entry, notes *emit.Notes) (map[string]any, error) {
 	mcps = notes.DropMCPDisabled(target, mcps, "omitted from the Junie user file because Junie starts each server listed there enabled")
 	mcps, err := prepareMCPs(mcps, notes)
 	if err != nil {

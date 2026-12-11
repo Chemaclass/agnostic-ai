@@ -59,8 +59,7 @@ func PromptHandler(h spec.Entry) map[string]any {
 }
 
 // ValidateHooks checks hooks for project settings, which take command and prompt handlers.
-func ValidateHooks(hooks []spec.Entry, collectors ...*emit.Notes) error {
-	notes := emit.FirstNotes(collectors)
+func ValidateHooks(hooks []spec.Entry, notes *emit.Notes) error {
 	if err := validateHooks(hooks, true); err != nil {
 		return err
 	}

@@ -14,7 +14,7 @@ func (Adapter) AgentMCPForm() emit.AgentMCPForm {
 
 // AgentMCPServers renders mcps in the settings.json server shape, whose
 // fields the subagent page lists for inline servers.
-func (Adapter) AgentMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any {
-	mcps = emit.FirstNotes(collectors).DropMCPDisabled(target, mcps, "a disabled server is left out of the agent file")
-	return buildMCPMap(emit.FirstNotes(collectors).DropMCPWebSocket(target, mcps, mcpWebSocketGapReason))
+func (Adapter) AgentMCPServers(mcps []spec.Entry, notes *emit.Notes) map[string]any {
+	mcps = notes.DropMCPDisabled(target, mcps, "a disabled server is left out of the agent file")
+	return buildMCPMap(notes.DropMCPWebSocket(target, mcps, mcpWebSocketGapReason))
 }

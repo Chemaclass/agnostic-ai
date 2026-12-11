@@ -585,8 +585,7 @@ func renderInstruction(e spec.Entry, applyTo string) string {
 // UserMCPServers renders mcps as the `mcpServers` map of
 // ~/.copilot/mcp-config.json, the shape the CLI's project file takes,
 // `tools` allowlist included.
-func (Adapter) UserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any {
-	notes := emit.FirstNotes(collectors)
+func (Adapter) UserMCPServers(mcps []spec.Entry, notes *emit.Notes) map[string]any {
 	mcps = notes.DropMCPDisabled(target, mcps, userMCPDisabledReason)
 	servers := notes.BuildMCPServersMap(mcps, emit.MCPSchemaServersMap, emit.WithCopilotCLIMCPExtras(copilotMCPEnums))
 	// The CLI reference marks `tools` required on every server, and "*"

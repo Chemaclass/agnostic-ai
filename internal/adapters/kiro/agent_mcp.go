@@ -23,9 +23,9 @@ var agentMCPTimeoutKeys = []string{"timeout", "requestTimeout"}
 // shape, plus the agent-only timeouts set under `x-kiro`. The portable
 // `timeout` is not written: Kiro splits it into two limits, and the spec
 // does not say which one it means.
-func (Adapter) AgentMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any {
-	mcps = emit.FirstNotes(collectors).DropMCPDisabled(target, mcps, "a disabled server is left out of the agent file")
-	servers := emit.FirstNotes(collectors).BuildMCPServersMap(mcps, emit.MCPSchemaServersMap, emit.WithKiroMCPExtras())
+func (Adapter) AgentMCPServers(mcps []spec.Entry, notes *emit.Notes) map[string]any {
+	mcps = notes.DropMCPDisabled(target, mcps, "a disabled server is left out of the agent file")
+	servers := notes.BuildMCPServersMap(mcps, emit.MCPSchemaServersMap, emit.WithKiroMCPExtras())
 	for _, e := range mcps {
 		server, ok := servers[e.Name].(map[string]any)
 		if !ok {
@@ -39,7 +39,7 @@ func (Adapter) AgentMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map
 			}
 			ms, whole := emit.WholeNumber(raw)
 			if !whole || ms <= 0 {
-				emit.FirstNotes(collectors).Project(fmt.Sprintf("%s: MCP %s x-%s.%s %v is not a positive whole number of milliseconds, so it is not written to agent files", target, e.Name, target, key, raw))
+				notes.Project(fmt.Sprintf("%s: MCP %s x-%s.%s %v is not a positive whole number of milliseconds, so it is not written to agent files", target, e.Name, target, key, raw))
 				continue
 			}
 			server[key] = ms
@@ -49,7 +49,7 @@ func (Adapter) AgentMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map
 		// One line per server: notes repeat per agent, and identical
 		// lines print once.
 		if _, set := e.Meta["timeout"]; set && !native && !perCall {
-			emit.FirstNotes(collectors).Project(fmt.Sprintf("%s: MCP %s timeout is not written to agent files, since Kiro splits it into a handshake and a per-call limit; set x-kiro.timeout or x-kiro.requestTimeout in milliseconds", target, e.Name))
+			notes.Project(fmt.Sprintf("%s: MCP %s timeout is not written to agent files, since Kiro splits it into a handshake and a per-call limit; set x-kiro.timeout or x-kiro.requestTimeout in milliseconds", target, e.Name))
 		}
 	}
 	return servers

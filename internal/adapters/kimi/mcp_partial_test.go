@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -31,7 +32,7 @@ func TestMCP_PartialOverrideKeepsOnlyAdjustments(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, err := (Adapter{}).CheckedUserMCPServers([]spec.Entry{{Name: "docs", Meta: tc.meta}})
+			got, err := (Adapter{}).CheckedUserMCPServers([]spec.Entry{{Name: "docs", Meta: tc.meta}}, emit.DiscardNotes)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -57,7 +58,7 @@ func TestMCP_PartialOverrideRefusesWhatKimiRejects(t *testing.T) {
 		"no adjustments": {map[string]any{"description": "docs"}, "requires command"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := (Adapter{}).CheckedUserMCPServers([]spec.Entry{{Name: "docs", Meta: tc.meta}})
+			_, err := (Adapter{}).CheckedUserMCPServers([]spec.Entry{{Name: "docs", Meta: tc.meta}}, emit.DiscardNotes)
 			if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "docs") {
 				t.Errorf("error = %v, want one naming docs and %q", err, tc.want)
 			}
@@ -71,7 +72,7 @@ func TestMCP_ConnectionFieldsKeepFullValidation(t *testing.T) {
 		"stdio":          {"disabled": true, "type": "stdio"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := (Adapter{}).CheckedUserMCPServers([]spec.Entry{{Name: "docs", Meta: meta}}); err == nil {
+			if _, err := (Adapter{}).CheckedUserMCPServers([]spec.Entry{{Name: "docs", Meta: meta}}, emit.DiscardNotes); err == nil {
 				t.Error("connection fields without command or url were accepted")
 			}
 		})

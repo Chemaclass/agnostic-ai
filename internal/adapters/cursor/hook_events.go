@@ -90,8 +90,7 @@ func hasHandler(h spec.Entry) bool {
 // ReportDroppedHookEvents reports each hook sync leaves out of
 // hooksFile for its event, under the on-unsupported policy mode. Project
 // and user sync both call it.
-func ReportDroppedHookEvents(mode, hooksFile string, hooks []spec.Entry, collectors ...*emit.Notes) error {
-	notes := emit.FirstNotes(collectors)
+func ReportDroppedHookEvents(mode, hooksFile string, hooks []spec.Entry, notes *emit.Notes) error {
 	for _, h := range hooks {
 		event := DroppedHookEvent(h)
 		if event == "" {

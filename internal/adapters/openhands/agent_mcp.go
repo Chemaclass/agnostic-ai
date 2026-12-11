@@ -13,6 +13,6 @@ func (Adapter) AgentMCPForm() emit.AgentMCPForm {
 }
 
 // AgentMCPServers renders mcps in the OpenHands MCP config shape.
-func (a Adapter) AgentMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any {
-	return a.UserMCPServers(mcps, collectors...)
+func (a Adapter) AgentMCPServers(mcps []spec.Entry, notes *emit.Notes) map[string]any {
+	return a.UserMCPServers(mcps, notes)
 }

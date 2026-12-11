@@ -546,7 +546,7 @@ func commandTOML(e spec.Entry) string {
 
 // UserMCPServers renders mcps as the `mcpServers` map of the user
 // settings file, with the builder the project file uses.
-func (Adapter) UserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any {
+func (Adapter) UserMCPServers(mcps []spec.Entry, _ *emit.Notes) map[string]any {
 	return buildMCPServers(mcps)
 }
 

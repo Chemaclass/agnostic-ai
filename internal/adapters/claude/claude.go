@@ -1034,8 +1034,7 @@ func hookIntMeta(meta map[string]any, key string) int {
 
 // UserMCPServers renders mcps as the top-level `mcpServers` map of
 // ~/.claude.json, with the builder the project .mcp.json uses.
-func (Adapter) UserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any {
-	notes := emit.FirstNotes(collectors)
+func (Adapter) UserMCPServers(mcps []spec.Entry, notes *emit.Notes) map[string]any {
 	mcps = notes.DropMCPDisabled(target, mcps, userMCPDisabledReason)
 	return notes.BuildMCPServersMap(mcps, emit.MCPSchemaServersMap, emit.WithClaudeMCPExtras())
 }

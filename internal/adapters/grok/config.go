@@ -38,8 +38,7 @@ func mcpEntry(e spec.Entry, notes *emit.Notes) (map[string]any, error) {
 	}
 	return out, nil
 }
-func (Adapter) UserMCPServerTables(mcps []spec.Entry, collectors ...*emit.Notes) map[string]string {
-	notes := emit.FirstNotes(collectors)
+func (Adapter) UserMCPServerTables(mcps []spec.Entry, notes *emit.Notes) map[string]string {
 	out := map[string]string{}
 	for _, e := range mcps {
 		meta, err := mcpEntry(e, notes)

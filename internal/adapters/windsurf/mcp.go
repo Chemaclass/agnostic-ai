@@ -38,8 +38,7 @@ func buildMCPDocument(mcps []spec.Entry, notes *emit.Notes) (string, error) {
 	return string(raw) + "\n", nil
 }
 
-func (Adapter) UserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any {
-	notes := emit.FirstNotes(collectors)
+func (Adapter) UserMCPServers(mcps []spec.Entry, notes *emit.Notes) map[string]any {
 	dropped := 0
 	servers := emit.MCPServersBy(mcps, func(e spec.Entry) map[string]any {
 		if e.Meta["type"] == "ws" {

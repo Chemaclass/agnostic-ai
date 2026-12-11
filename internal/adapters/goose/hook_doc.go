@@ -31,8 +31,8 @@ func HookDoc(cfg *config.Config, h spec.Entry, notes *emit.Notes) ([]byte, error
 
 // UserHooksFile renders the user-level plugin hooks file, or nil when no
 // hook produces a handler. Commands reference scripts in scriptsDir.
-func UserHooksFile(hooks []spec.Entry, scriptsDir string, collectors ...*emit.Notes) ([]byte, error) {
-	doc := buildHooksWith(emit.FirstNotes(collectors), hooks, func(command string, meta map[string]any) string {
+func UserHooksFile(hooks []spec.Entry, scriptsDir string, notes *emit.Notes) ([]byte, error) {
+	doc := buildHooksWith(notes, hooks, func(command string, meta map[string]any) string {
 		return emit.RewriteUserHookPath(command, target, scriptsDir, meta)
 	}, func(path string) string {
 		return emit.RewriteUserHookPath(path, target, scriptsDir)

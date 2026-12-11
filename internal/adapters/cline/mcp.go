@@ -5,8 +5,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-func (Adapter) UserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any {
-	notes := emit.FirstNotes(collectors)
+func (Adapter) UserMCPServers(mcps []spec.Entry, notes *emit.Notes) map[string]any {
 	unsupported := 0
 	servers := emit.MCPServersBy(mcps, func(entry spec.Entry) map[string]any {
 		meta := notes.ResolveMeta(entry.Meta, target)

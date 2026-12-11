@@ -69,8 +69,7 @@ func emitConfig(sess *emit.Session, doc map[string]any, servers []map[string]any
 
 func (Adapter) AcceptsMCPCommandList() bool { return true }
 
-func (Adapter) UserMCPArrayRecords(mcps []spec.Entry, collectors ...*emit.Notes) ([]map[string]any, error) {
-	notes := emit.FirstNotes(collectors)
+func (Adapter) UserMCPArrayRecords(mcps []spec.Entry, notes *emit.Notes) ([]map[string]any, error) {
 	var records []map[string]any
 	for _, e := range mcps {
 		m := emit.ResolveMeta(e.Meta, target)
