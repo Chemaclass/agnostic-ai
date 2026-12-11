@@ -6,6 +6,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/config"
 )
 
 const openhandsUserHookSpec = "name: review\nevent: SessionStart\ntarget: openhands\ncommand: printf fixture\n"
@@ -120,7 +122,7 @@ func TestSyncUser_OpenhandsSDKKeepsOwnershipAtTheRecordedRoot(t *testing.T) {
 
 func TestSyncUser_OpenhandsSDKReleasesAnExistingOutsideHookFile(t *testing.T) {
 	home, source := userAgentTestHome(t)
-	root := t.TempDir()
+	root := config.ResolveSourceExisting(t.TempDir())
 	t.Setenv("OH_PERSISTENCE_DIR", root)
 	path := filepath.Join(root, "hooks.json")
 	const original = "{\n  \"stop\": [ {\"hooks\":[{\"command\":\"printf mine\"}]} ]\n}\n"
@@ -158,7 +160,7 @@ func TestSyncUser_OpenhandsSDKReleasesAnExistingOutsideHookFile(t *testing.T) {
 
 func TestSyncUser_ExcludedOpenhandsKeepsOutsideHooksWithoutItsEnvironment(t *testing.T) {
 	home, source := userAgentTestHome(t)
-	root := t.TempDir()
+	root := config.ResolveSourceExisting(t.TempDir())
 	t.Setenv("OH_PERSISTENCE_DIR", root)
 	specPath := filepath.Join(source, "hooks", "review.yaml")
 	writeFile(t, specPath, strings.Replace(openhandsUserHookSpec, "printf fixture", ".agnostic-ai/scripts/review.sh", 1))
