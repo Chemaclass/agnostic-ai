@@ -811,3 +811,17 @@ func TestOpenCodeSync_WarnsForAbsoluteProjectOutput(t *testing.T) {
 		t.Errorf("missing OpenCode precedence warning for absolute output: %s", out)
 	}
 }
+
+func TestOpenCodeSync_IgnoresALinkToTheManagedConfig(t *testing.T) {
+	dir := t.TempDir()
+	writeNativeProjectFixture(t, dir, map[string]string{
+		"agnostic-ai.yaml":                    "version: 1\ntargets: [opencode]\nbuiltins: []\n",
+		".agnostic-ai/settings/opencode.yaml": "model: example\n",
+	})
+	runNativeProjectFixture(t, dir, "sync", "--gitignore", "off")
+	testutil.SymlinkOrSkip(t, "opencode.json", filepath.Join(dir, "opencode.jsonc"))
+	out := runNativeProjectFixture(t, dir, "sync", "--gitignore", "off")
+	if strings.Contains(out, "takes precedence") {
+		t.Errorf("a link to the managed config cannot override it: %s", out)
+	}
+}

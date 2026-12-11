@@ -49,6 +49,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -85,7 +86,7 @@ func warnLaterConfigs(sess *emit.Session, path string) {
 		return
 	}
 	for _, later := range files[index+1:] {
-		if projectfs.RegularFileInsideWithAccess(".", later, sess.ProjectFileAccess()) {
+		if projectfs.RegularFileInsideWithAccess(".", later, sess.ProjectFileAccess()) && filealias.ResolvedPath(later) != filealias.ResolvedPath(path) {
 			sess.Notes().Warnf("! opencode: %s takes precedence over %s for shared settings. Remove duplicate settings from %s to use the synced values.\n", later, output, later)
 		}
 	}
