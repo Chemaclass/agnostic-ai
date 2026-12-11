@@ -180,6 +180,10 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string, access importPrevie
 		p.targets = cfg.Targets
 		return nil
 	}
+	return p.planSync(cmd, access, imported)
+}
+
+func (p *usePreview) planSync(cmd *cobra.Command, access importPreviewAccess, imported []string) error {
 	out := outputFor(cmd)
 	cfg, b, err := loadPreviewProject(out, requirementsFor(cmd), access)
 	if err != nil {

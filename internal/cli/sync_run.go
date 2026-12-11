@@ -164,76 +164,25 @@ func runSyncPassWith(root string, prior ledger.LedgerSnapshot, project *projectL
 	prev := prior.State
 	release := holdPriorState(root, prev)
 	defer release()
-	renders := newTargetRendersWithAccess(cfg, b, out.Notes, opts.files)
-	effectiveTargets, winners, err := prepareSyncTargets(out.Out, root, prior, cfg, renders, targets, opts)
+	plan, err := prepareTextSyncTargets(root, prior, cfg, b, targets, opts, out)
 	if err != nil {
 		return err
 	}
-	warnOwnSpecs(cfg, b, effectiveTargets, out, opts.builtins)
-	noteKeptLocalSpecs(renders.sess, cfg, b, effectiveTargets, out)
-	shared, err := planSharedSkills(cfg, renders, effectiveTargets)
-	if err != nil {
-		return err
-	}
-	prior.Warn(opts.processWarningWriter())
-	unledgered := unledgeredMCPFiles(renders, cfg, effectiveTargets, prev.Outputs)
-	edits := editGuardFor(opts.keepEdits, prev).backingUpMCPFiles(unledgered).
-		trustingImportedMCPFiles(importedMCPBaselines(unledgered, renders, cfg, effectiveTargets, opts.imported))
+	effectiveTargets := plan.targets
 
-	// Each concurrent target owns its own session; sessions collects every
-	// session with a rollback log in write order, so the deferred rollback
-	// undoes the latest phase first.
-	mainSess := newMainSession(cfg, opts.backup, edits, out)
+	mainSess := newMainSession(cfg, opts.backup, plan.edits, out)
 	mainSess.SetProjectFileAccess(opts.files)
-	var sessions []*adapters.Session
-	// No session logs the ignore files, so the rollback restores them.
-	var ignoreFiles []priorFile
-	// writesCompleted marks the point past which a returned error (the
-	// --untrack index cleanup, below) is a real, already-written sync
-	// reported as failed, never grounds to undo the writes themselves.
-	var writesCompleted bool
+	tx := textSyncTransaction{main: mainSess}
 	if !opts.dryRun {
 		mainSess.StartTransaction()
-		defer func() {
-			if retErr != nil && !writesCompleted {
-				_, _ = fmt.Fprintf(out.Err, "! sync failed; rolling back partial writes\n")
-				if rbErr := errors.Join(rollbackSessions(sessions), restoreFilesWithAccess(ignoreFiles, opts.files)); rbErr != nil {
-					_, _ = fmt.Fprintf(out.Err, "! rollback: %v\n", rbErr)
-				}
-			} else {
-				commitSessions(sessions)
-			}
-		}()
+		defer func() { tx.finish(retErr, out.Err, opts.files) }()
 	}
 	gitignoreOn := !opts.dryRun && resolveGitignore(cfg, opts.gitignoreFlag)
 
-	reconciled, err := shared.reconcile(prev.Outputs, prior.Workdir(root, opts.files).State, opts.dryRun, out.Notes)
-	sessions = append(sessions, reconciled) // written first (link removals), rolled back last
+	recordWrites := gitignoreOn || opts.dryRun
+	emits, targetSessions, accepted, err := plan.emit(root, prior, opts, out, recordWrites, &tx)
 	if err != nil {
 		return err
-	}
-
-	// Emit every target concurrently (bounded by jobs) on its own session,
-	// collecting per-target results in stable order. The first emit error
-	// cancels the group and trips the rollback above.
-	// A dry run records its writes too, so it can tell which merged
-	// files the sweep it skips would release.
-	recordWrites := gitignoreOn || opts.dryRun
-	emits, targetSessions, emitErr := emitTargetsConcurrent(effectiveTargets, b, cfg, opts.dryRun, opts.backup, recordWrites, true, opts.jobs, edits, winners, opts.files, out.Notes)
-	for _, s := range targetSessions {
-		if s != nil {
-			sessions = append(sessions, s)
-		}
-	}
-	sessions = append(sessions, mainSess) // written last (entry points), rolled back first
-	if emitErr != nil {
-		return emitErr
-	}
-	normalizeSharedWriteAttribution(emits)
-	accepted, notesErr := applyCoverageAccept(cfg, effectiveTargets, out)
-	if notesErr != nil {
-		flushFailedCoverageNotes(out)
-		return notesErr
 	}
 
 	w := newPassWrites(nil, out)
@@ -241,7 +190,7 @@ func runSyncPassWith(root string, prior ledger.LedgerSnapshot, project *projectL
 	if err := w.writeEntryPoints(mainSess, cfg, b, effectiveTargets, prev, opts, recordWrites); err != nil {
 		return err
 	}
-	applied := shared.apply(mainSess, opts.dryRun, out, opts.processWarningWriter())
+	applied := plan.shared.apply(mainSess, opts.dryRun, out, opts.processWarningWriter())
 	w.ledgerSession = adjustLedgerForLinks(w.ledgerSession, applied)
 	ledger, kept, removed, stripped, sweepErr := sweepAndFinalizeLedger(mainSess, prev, w.ledgerSession, w.written, w.writers, w.merged, w.emitted, w.covers(cfg.Targets), opts.dryRun)
 	if !opts.dryRun {
@@ -251,25 +200,18 @@ func runSyncPassWith(root string, prior ledger.LedgerSnapshot, project *projectL
 	// the ignore files and the ledger.
 	var backups map[string]string
 	if !opts.dryRun {
-		backups = syncBackups(prev.Backups, sessionPaths(sessions, (*adapters.Session).Backups))
+		backups = syncBackups(prev.Backups, sessionPaths(tx.sessions, (*adapters.Session).Backups))
 	}
 	if gitignoreOn {
 		ignores, err := writeSyncIgnores(root, cfg, b, effectiveTargets, w.gitignore, applied, ledger, sweepErr, w.emitted, w.covers(cfg.Targets), prior.Missing(), backups, opts.files, opts.builtins, opts.processWarningWriter(), out)
-		ignoreFiles = ignores.prior
+		tx.ignoreFiles = ignores.prior
 		if err != nil {
 			return err
 		}
 		w.report.updated = append(w.report.updated, ignores.changed...)
 	}
 
-	switch {
-	case opts.skipWritesOutsideProject:
-		for _, seed := range adapters.TakeMemorySeeds() {
-			adapters.NoteSkippedWrite(adapters.SkippedWrite{Path: seed.To, Seed: &seed})
-		}
-	case !opts.dryRun:
-		runMemorySeeds(out)
-	}
+	runTextSyncSeeds(opts.skipWritesOutsideProject, opts.dryRun, out)
 
 	// Concurrent emission appends capability warnings / coverage notes in
 	// completion order; re-sort them to the target sequence so the flushed
@@ -300,7 +242,7 @@ func runSyncPassWith(root string, prior ledger.LedgerSnapshot, project *projectL
 	if !opts.dryRun {
 		printUnledgered(printKept, keepUnledgered(cfg, prev, prior.Workdir(root, opts.files).Missing(), &ledger, w.written, allTargets))
 	}
-	printSessionEdits(printKept, sessions, cfg, effectiveTargets, holdKept, out)
+	printSessionEdits(printKept, tx.sessions, cfg, effectiveTargets, holdKept, out)
 	if opts.dryRun {
 		if out.Verbosity == levelVerbose {
 			drops.flush(out)
@@ -310,10 +252,8 @@ func runSyncPassWith(root string, prior ledger.LedgerSnapshot, project *projectL
 		}
 		return nil
 	}
-	// Every write this sync makes is done; an --untrack failure below
-	// reports as a failed run but never undoes them (see writesCompleted
-	// above).
-	writesCompleted = true
+	// An --untrack failure reports an error without undoing completed writes.
+	tx.writesCompleted = true
 	w.recordSpecBaseline(&ledger, cfg, b, prev)
 	ledger.specFileSums = syncedSpecFileSums(root, prev.SpecFileSums, b, importProvenanceTargets(emits, targetSessions, mainSess), cfg)
 	ledger.importedFiles = prev.ImportedFiles
@@ -327,16 +267,7 @@ func runSyncPassWith(root string, prior ledger.LedgerSnapshot, project *projectL
 		ledger.listed = append(slices.Clone(ledger.listed), toList...)
 	}
 	release()
-	flushed := append(w.report.changedPaths(), w.report.deleted...)
-	for _, l := range applied {
-		if l.changed {
-			flushed = append(flushed, l.path)
-		}
-	}
-	flushed = append(flushed, sessionPaths(sessions, (*adapters.Session).Backups)...)
-	stateErr := recordSync(root, flushed, func() error {
-		return writeStateFileWithAccess(root, w.report.filesChanged(), digest, notesDigest, ledger, opts.files)
-	})
+	stateErr := w.recordTextSyncState(root, ledger, digest, notesDigest, opts.files, tx.sessions, applied)
 	if out.Verbosity == levelVerbose {
 		out.Out = originalLog
 	}
@@ -350,6 +281,110 @@ func runSyncPassWith(root string, prior ledger.LedgerSnapshot, project *projectL
 		drops.flush(out)
 	}
 	return errors.Join(untrackErr, stateErr)
+}
+
+type textSyncPlan struct {
+	cfg     *config.Config
+	bundle  spec.Bundle
+	targets []string
+	winners map[string]string
+	shared  *sharedSkillsState
+	edits   editGuard
+}
+
+func prepareTextSyncTargets(root string, prior ledger.LedgerSnapshot, cfg *config.Config, b spec.Bundle, targets []string, opts syncRunOptions, out runOutput) (textSyncPlan, error) {
+	renders := newTargetRendersWithAccess(cfg, b, out.Notes, opts.files)
+	effectiveTargets, winners, err := prepareSyncTargets(out.Out, root, prior, cfg, renders, targets, opts)
+	if err != nil {
+		return textSyncPlan{}, err
+	}
+	warnOwnSpecs(cfg, b, effectiveTargets, out, opts.builtins)
+	noteKeptLocalSpecs(renders.sess, cfg, b, effectiveTargets, out)
+	shared, err := planSharedSkills(cfg, renders, effectiveTargets)
+	if err != nil {
+		return textSyncPlan{}, err
+	}
+	prior.Warn(opts.processWarningWriter())
+	prev := prior.State
+	unledgered := unledgeredMCPFiles(renders, cfg, effectiveTargets, prev.Outputs)
+	edits := editGuardFor(opts.keepEdits, prev).backingUpMCPFiles(unledgered).
+		trustingImportedMCPFiles(importedMCPBaselines(unledgered, renders, cfg, effectiveTargets, opts.imported))
+	return textSyncPlan{cfg: cfg, bundle: b, targets: effectiveTargets, winners: winners, shared: shared, edits: edits}, nil
+}
+
+type textSyncTransaction struct {
+	main *adapters.Session
+	// Sessions are registered in write order and rolled back in reverse.
+	sessions []*adapters.Session
+	// No session logs the ignore files.
+	ignoreFiles     []priorFile
+	writesCompleted bool
+}
+
+func (tx *textSyncTransaction) finish(runErr error, stderr io.Writer, files projectfs.Access) {
+	if runErr != nil && !tx.writesCompleted {
+		_, _ = fmt.Fprintf(stderr, "! sync failed; rolling back partial writes\n")
+		if err := errors.Join(rollbackSessions(tx.sessions), restoreFilesWithAccess(tx.ignoreFiles, files)); err != nil {
+			_, _ = fmt.Fprintf(stderr, "! rollback: %v\n", err)
+		}
+	} else {
+		commitSessions(tx.sessions)
+	}
+}
+
+func (p textSyncPlan) emit(root string, prior ledger.LedgerSnapshot, opts syncRunOptions, out runOutput, recordWrites bool, tx *textSyncTransaction) ([]targetEmit, []*adapters.Session, []adapters.AcceptedNote, error) {
+	reconciled, err := p.shared.reconcile(prior.State.Outputs, prior.Workdir(root, opts.files).State, opts.dryRun, out.Notes)
+	tx.sessions = append(tx.sessions, reconciled) // written first (link removals), rolled back last
+	if err != nil {
+		return nil, nil, nil, err
+	}
+
+	// Emit every target concurrently (bounded by jobs) on its own session,
+	// collecting per-target results in stable order. The first emit error
+	// cancels the group and trips the rollback.
+	// A dry run records its writes too, so it can tell which merged
+	// files the sweep it skips would release.
+	emits, targetSessions, emitErr := emitTargetsConcurrent(p.targets, p.bundle, p.cfg, opts.dryRun, opts.backup, recordWrites, true, opts.jobs, p.edits, p.winners, opts.files, out.Notes)
+	for _, s := range targetSessions {
+		if s != nil {
+			tx.sessions = append(tx.sessions, s)
+		}
+	}
+	tx.sessions = append(tx.sessions, tx.main) // written last (entry points), rolled back first
+	if emitErr != nil {
+		return nil, nil, nil, emitErr
+	}
+	normalizeSharedWriteAttribution(emits)
+	accepted, notesErr := applyCoverageAccept(p.cfg, p.targets, out)
+	if notesErr != nil {
+		flushFailedCoverageNotes(out)
+		return nil, nil, nil, notesErr
+	}
+	return emits, targetSessions, accepted, nil
+}
+
+func runTextSyncSeeds(skipWritesOutsideProject, dryRun bool, out runOutput) {
+	switch {
+	case skipWritesOutsideProject:
+		for _, seed := range adapters.TakeMemorySeeds() {
+			adapters.NoteSkippedWrite(adapters.SkippedWrite{Path: seed.To, Seed: &seed})
+		}
+	case !dryRun:
+		runMemorySeeds(out)
+	}
+}
+
+func (w *passWrites) recordTextSyncState(root string, ledger syncLedger, digest, notesDigest string, files projectfs.Access, sessions []*adapters.Session, applied []skillLink) error {
+	flushed := append(w.report.changedPaths(), w.report.deleted...)
+	for _, l := range applied {
+		if l.changed {
+			flushed = append(flushed, l.path)
+		}
+	}
+	flushed = append(flushed, sessionPaths(sessions, (*adapters.Session).Backups)...)
+	return recordSync(root, flushed, func() error {
+		return writeStateFileWithAccess(root, w.report.filesChanged(), digest, notesDigest, ledger, files)
+	})
 }
 
 // orLoad returns the project's config and bundle, and loads the project
@@ -1343,13 +1378,7 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledger.LedgerSnapshot, p
 	ledger, kept, removed, stripped, sweepErr := sweepAndFinalizeLedger(mainSess, prev, w.ledgerSession, w.written, w.writers, w.merged, w.emitted, w.covers(cfg.Targets), false)
 	w.noteWrittenReaders(cfg.WithAdditionalTargets(effectiveTargets...), b)
 	backups := syncBackups(prev.Backups, sessionPaths(sessions, (*adapters.Session).Backups))
-	for _, l := range applied {
-		if l.changed {
-			out.Writes = append(out.Writes, fileRecord{Target: "agnostic-ai", Path: l.path, Action: "link"})
-		} else {
-			out.Skipped = append(out.Skipped, fileRecord{Target: "agnostic-ai", Path: l.path, Action: "skip"})
-		}
-	}
+	appendSyncJSONLinkRecords(&out, applied)
 	var ignoresChanged []string
 	if gitignoreOn {
 		ignores, err := writeSyncIgnores(root, cfg, b, effectiveTargets, w.gitignore, applied, ledger, sweepErr, w.emitted, w.covers(cfg.Targets), prior.Missing(), backups, opts.files, opts.builtins, os.Stderr, runner)
@@ -1364,22 +1393,7 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledger.LedgerSnapshot, p
 	}
 	mainSess.Commit()
 	runMemorySeeds(runner)
-	if sweepErr != nil {
-		out.Errors = append(out.Errors, errorRecord{Target: "agnostic-ai", Message: sweepErr.Error()})
-	}
-	for _, p := range removed {
-		rec := fileRecord{Target: "agnostic-ai", Path: p, Action: "delete"}
-		if slices.Contains(mainSess.RemovedEdits(), p) {
-			rec.Backup = p + ".bak"
-		}
-		out.Writes = append(out.Writes, rec)
-	}
-	for _, p := range stripped {
-		out.Writes = append(out.Writes, fileRecord{Target: "agnostic-ai", Path: p, Action: "update"})
-	}
-	for _, p := range kept {
-		out.Skipped = append(out.Skipped, fileRecord{Target: "agnostic-ai", Path: p, Action: "orphan"})
-	}
+	appendSyncJSONSweepRecords(&out, mainSess, kept, removed, stripped, sweepErr)
 	unledgered := keepUnledgered(cfg, prev, prior.Workdir(root, opts.files).Missing(), &ledger, w.written, len(out.Errors) == 0 && coversAllConfiguredTargets(effectiveTargets, cfg.Targets))
 	for _, p := range unledgered.Leftover {
 		out.Skipped = append(out.Skipped, fileRecord{Target: unledgered.Target, Path: filepath.ToSlash(p), Action: "leftover"})
@@ -1438,6 +1452,35 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledger.LedgerSnapshot, p
 	drops.syncDrops = pendingSyncDrops(runner.Notes)
 	drops.jsonOutput = out.forOutput()
 	return errors.Join(writeIndentedJSON(cmd, drops), stateErr)
+}
+
+func appendSyncJSONLinkRecords(out *jsonOutput, applied []skillLink) {
+	for _, l := range applied {
+		if l.changed {
+			out.Writes = append(out.Writes, fileRecord{Target: "agnostic-ai", Path: l.path, Action: "link"})
+		} else {
+			out.Skipped = append(out.Skipped, fileRecord{Target: "agnostic-ai", Path: l.path, Action: "skip"})
+		}
+	}
+}
+
+func appendSyncJSONSweepRecords(out *jsonOutput, sess *adapters.Session, kept, removed, stripped []string, sweepErr error) {
+	if sweepErr != nil {
+		out.Errors = append(out.Errors, errorRecord{Target: "agnostic-ai", Message: sweepErr.Error()})
+	}
+	for _, p := range removed {
+		rec := fileRecord{Target: "agnostic-ai", Path: p, Action: "delete"}
+		if slices.Contains(sess.RemovedEdits(), p) {
+			rec.Backup = p + ".bak"
+		}
+		out.Writes = append(out.Writes, rec)
+	}
+	for _, p := range stripped {
+		out.Writes = append(out.Writes, fileRecord{Target: "agnostic-ai", Path: p, Action: "update"})
+	}
+	for _, p := range kept {
+		out.Skipped = append(out.Skipped, fileRecord{Target: "agnostic-ai", Path: p, Action: "orphan"})
+	}
 }
 
 func dropFingerprints(records []adapters.DropRecord) []string {
