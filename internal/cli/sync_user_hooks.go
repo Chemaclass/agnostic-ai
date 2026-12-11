@@ -173,7 +173,7 @@ func (f *userHooksFile) mark(token string) {
 
 // readUserHooksFile reads and parses the hooks file at path.
 func readUserHooksFile(path, format string, previous map[string][]any, created []string, legacy bool, merge *userHooksMerge) (*userHooksFile, error) {
-	f := &userHooksFile{path: path, format: format, doc: map[string]any{}, before: map[string]any{}, ordered: adapters.NewOrderedJSON(), flat: format == "factory", created: created, made: slices.Clone(created)}
+	f := &userHooksFile{path: path, format: format, doc: map[string]any{}, before: map[string]any{}, ordered: adapters.NewOrderedJSON(), flat: format == "factory" || format == "openhands", created: created, made: slices.Clone(created)}
 	data, err := os.ReadFile(path)
 	f.data, f.absent = data, os.IsNotExist(err)
 	merge.read = &diskSnapshot{data: data, absent: f.absent}
@@ -199,6 +199,10 @@ func readUserHooksFile(path, format string, previous map[string][]any, created [
 		}
 		if f.doc == nil {
 			return nil, &userHooksParseError{path: path, err: errors.New("the file holds null, not an object")}
+		}
+		if format == "openhands" {
+			_, wrapped := f.doc["hooks"]
+			f.flat = !wrapped
 		}
 		if err := json.Unmarshal(stripped, &f.before); err != nil {
 			return nil, &userHooksParseError{path: path, err: err}
@@ -233,6 +237,14 @@ func (f *userHooksFile) plannedHooks(entries []spec.Entry) ([]plannedUserHook, e
 		fromSpec := i < f.target.specHooks
 		if f.format == "factory" || f.format == "trae" {
 			items, err := f.plannedEventHooks(entry, event, fromSpec)
+			if err != nil {
+				return nil, err
+			}
+			planned = append(planned, items...)
+			continue
+		}
+		if f.format == "openhands" {
+			items, err := f.plannedOpenhandsUserHooks(entry, event, fromSpec)
 			if err != nil {
 				return nil, err
 			}

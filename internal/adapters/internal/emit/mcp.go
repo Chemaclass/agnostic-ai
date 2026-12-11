@@ -594,7 +594,7 @@ func buildJunieMCPOAuth(meta map[string]any) map[string]any {
 // buildKiroMCPOAuth reads the spec's `oauth` object into Kiro's own
 // documented shape (kiro.dev/docs/mcp/configuration/ "OAuth
 // properties"): `clientId`, `clientSecret`, `redirectUri`,
-// `clientMetadataUrl`, `mode`, and an `oauthScopes` array. Explicit field
+// `clientMetadataUrl`, `mode`, `issuer`, and an `oauthScopes` array. Explicit field
 // mapping for the same reason as the Claude Code mapper above.
 //
 // Unlike Claude Code, Kiro does document `clientSecret` inside the
@@ -620,6 +620,9 @@ func buildKiroMCPOAuth(meta map[string]any) map[string]any {
 	}
 	if mode := stringField(raw, "mode"); mode != "" {
 		out["mode"] = mode
+	}
+	if issuer := stringField(raw, "issuer"); issuer != "" {
+		out["issuer"] = issuer
 	}
 	if scopes, ok := scopeList(raw, "oauthScopes"); ok {
 		out["oauthScopes"] = scopes

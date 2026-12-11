@@ -274,11 +274,10 @@ func TestEmit_PromptHooksOnDocumentedEvents(t *testing.T) {
 	}
 }
 
-func TestEmit_RejectsPromptHooksOnOtherEventsAndOtherHandlers(t *testing.T) {
+func TestEmit_RejectsUnsupportedProjectHookHandlers(t *testing.T) {
 	for name, meta := range map[string]map[string]any{
 		"prompt on PostToolUse": {"event": "PostToolUse", "type": "prompt", "prompt": "check"},
-		"http":                  {"event": "Stop", "type": "http", "url": "https://example.com"},
-		"agent":                 {"event": "Stop", "type": "agent", "prompt": "check"},
+		"agent on PostToolUse":  {"event": "PostToolUse", "type": "agent", "prompt": "check"},
 		"mcp_tool":              {"event": "Stop", "type": "mcp_tool", "server": "docs", "tool": "check"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -292,13 +291,14 @@ func TestEmit_RejectsPromptHooksOnOtherEventsAndOtherHandlers(t *testing.T) {
 	}
 }
 
-func TestEmit_RejectsMalformedPromptHooks(t *testing.T) {
+func TestEmit_RejectsMalformedProjectHooks(t *testing.T) {
 	for name, tc := range map[string]struct {
 		meta map[string]any
 		want string
 	}{
 		"empty prompt":  {map[string]any{"event": "UserPromptSubmit", "type": "prompt", "prompt": ""}, "need a prompt"},
 		"extra command": {map[string]any{"event": "Stop", "type": "prompt", "prompt": "check", "command": "./hooks/a.sh"}, "take no command"},
+		"missing URL":   {map[string]any{"event": "Stop", "type": "http"}, "HTTP hooks need a URL"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			testutil.Chdir(t, t.TempDir())

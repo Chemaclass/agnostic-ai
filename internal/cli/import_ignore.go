@@ -57,15 +57,23 @@ var fallbackIgnoreFiles = map[string][]string{
 // report it as unsupported by the other configured targets (#1274).
 func (im importer) importIgnoreFile(root, target string, src config.Sources) (int, error) {
 	name, ok := ignoreFileByTarget[target]
-	if !ok || src.Ignore == "" {
+	if !ok {
+		return 0, nil
+	}
+	return im.importIgnoreFiles(root, target, src, append([]string{name}, fallbackIgnoreFiles[target]...))
+}
+
+func (im importer) importIgnoreFiles(root, target string, src config.Sources, candidates []string) (int, error) {
+	if src.Ignore == "" {
 		return 0, nil
 	}
 	var (
+		name string
 		data []byte
 		err  error
 	)
-	for _, candidate := range append([]string{name}, fallbackIgnoreFiles[target]...) {
-		path := filepath.Join(root, filepath.FromSlash(candidate))
+	for _, candidate := range candidates {
+		path := config.ResolveSourcePath(root, filepath.FromSlash(candidate))
 		data, err = im.readRegular(path)
 		if err == nil {
 			name = candidate

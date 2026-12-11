@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -104,13 +106,22 @@ func (im importer) importFromFactory(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	hooks, err := im.importFactoryHooks(root, im.importSourcePath(root, src.Hooks))
+	hooks, hooksDisabled, err := im.importFactoryHooks(root, im.importSourcePath(root, src.Hooks))
 	if err != nil {
 		return err
 	}
-	settings, err := im.importFactorySettings(filepath.Join(root, factorySettingsFile), im.importSourcePath(root, src.Settings))
+	settingsDir := im.importSourcePath(root, src.Settings)
+	settings, err := im.importFactorySettings(filepath.Join(root, factorySettingsFile), settingsDir)
 	if err != nil {
 		return err
+	}
+	if hooksDisabled != nil {
+		doc := map[string]any{factoryNativeMetaKey: map[string]any{factory.HooksDisabledKey: *hooksDisabled}}
+		count, err := im.writeSettingsSpecWith(settingsDir, "factory-hooks", nil, doc)
+		if err != nil {
+			return err
+		}
+		settings += count
 	}
 	if _, err := im.mirrorMainFile(root, factoryMainFile); err != nil {
 		return err
@@ -289,14 +300,14 @@ type factoryEntrySettings struct {
 // twice. `onFailure: "block"` becomes the portable `failClosed: true`;
 // another `onFailure` value and `preserveRiskLevel` stay under
 // `x-factory`, which sync writes back.
-func (im importer) importFactoryHooks(root, dstDir string) (int, error) {
+func (im importer) importFactoryHooks(root, dstDir string) (int, *bool, error) {
 	src := filepath.Join(root, factoryHooksFile)
 	if _, err := os.Stat(src); errors.Is(err, fs.ErrNotExist) {
 		src = filepath.Join(root, factoryLegacyHooksFile)
 	}
-	byEvent, err := readEventKeyedHooks[factoryHookGroup](im, src)
+	byEvent, disabled, err := readFactoryHookDocument(im, src)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	count := 0
 	for _, event := range sortedHookEvents(byEvent) {
@@ -322,13 +333,42 @@ func (im importer) importFactoryHooks(root, dstDir string) (int, error) {
 				prefix := fmt.Sprintf("factory-%09d-%09d-", groupIndex, runIndex)
 				n, err := im.writeGroupedHookSpecWithPrefix(dstDir, "factory", event, g.Matcher, prefix, salt, run.entries, extra)
 				if err != nil {
-					return count, err
+					return count, nil, err
 				}
 				count += n
 			}
 		}
 	}
-	return count, nil
+	return count, disabled, nil
+}
+
+func readFactoryHookDocument(im importer, path string) (map[string][]factoryHookGroup, *bool, error) {
+	top, found, err := readNativeJSONWithImporter[map[string]json.RawMessage](im, path, true)
+	if err != nil || !found {
+		return nil, nil, err
+	}
+	var disabled *bool
+	if raw, ok := top[factory.HooksDisabledKey]; ok {
+		if err := json.Unmarshal(raw, &disabled); err != nil {
+			return nil, nil, fmt.Errorf("parse %s: %s: %w", path, factory.HooksDisabledKey, err)
+		}
+		delete(top, factory.HooksDisabledKey)
+	}
+	events := map[string][]factoryHookGroup{}
+	if raw, ok := top["hooks"]; ok && bytes.HasPrefix(bytes.TrimSpace(raw), []byte("{")) {
+		if err := json.Unmarshal(raw, &events); err != nil {
+			return nil, nil, fmt.Errorf("parse %s: %w", path, err)
+		}
+		return events, disabled, nil
+	}
+	for event, raw := range top {
+		var groups []factoryHookGroup
+		if err := json.Unmarshal(raw, &groups); err != nil {
+			return nil, nil, fmt.Errorf("parse %s: %s: %w", path, event, err)
+		}
+		events[event] = groups
+	}
+	return events, disabled, nil
 }
 
 // factoryHookExtra is the spec's Factory-only keys for one group's

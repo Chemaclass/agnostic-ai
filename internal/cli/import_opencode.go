@@ -58,7 +58,7 @@ const (
 // (`AGENTS.md` or the pre-#623 `.opencode/AGENTS.md`,
 // `.opencode/agents/` or `agent/`, `.opencode/skills/`, `.claude/skills/`,
 // `.agents/skills/`, `.opencode/commands/` or `command/`,
-// `opencode.json`) under root and writes specs into the configured
+// and the project OpenCode config files) and writes specs into the configured
 // source directories.
 func (im importer) importFromOpencode(root string, src config.Sources) error {
 	for _, dir := range []string{opencodeLegacyAgentsDir, opencodeAgentsDir, opencodeLegacyCommandsDir, opencodeCommandsDir} {
@@ -66,11 +66,22 @@ func (im importer) importFromOpencode(root string, src config.Sources) error {
 			return err
 		}
 	}
-	nativeMCP, err := im.planOpencodeV2MCP(root, src)
+	native, err := im.readOpencodeProjectConfig(root)
 	if err != nil {
 		return err
 	}
-	provider, err := im.planOpencodeProvider(root, src)
+	mcp, isV2, err := readOpencodeMCP(native)
+	if err != nil {
+		return err
+	}
+	var nativeMCP map[string]any
+	if isV2 {
+		nativeMCP, err = im.planOpencodeV2MCP(root, src, native.source(opencodeMCPKey), mcp)
+		if err != nil {
+			return err
+		}
+	}
+	provider, err := im.planOpencodeProvider(root, src, native)
 	if err != nil {
 		return err
 	}
@@ -103,15 +114,18 @@ func (im importer) importFromOpencode(root string, src config.Sources) error {
 		commands += n
 	}
 	commands -= sharedMarkdownNames(filepath.Join(root, opencodeLegacyCommandsDir), filepath.Join(root, opencodeCommandsDir))
-	mcps, err := im.importOpencodeMCP(root, im.importSourcePath(root, src.MCPs))
+	mcps := 0
+	if !isV2 {
+		mcps, err = im.writeOpencodeMCPSpecs(mcp, im.importSourcePath(root, src.MCPs))
+		if err != nil {
+			return err
+		}
+	}
+	settings, err := im.importPortableSettingsDoc(native.source("model"), im.importSourcePath(root, src.Settings), native.doc, portableSettingsShape{target: "opencode"})
 	if err != nil {
 		return err
 	}
-	settings, err := im.importPortableSettings(root, opencodeMCPFile, im.importSourcePath(root, src.Settings), portableSettingsShape{target: "opencode"})
-	if err != nil {
-		return err
-	}
-	permissions, err := im.importOpencodePermissions(root, im.importSourcePath(root, src.Settings))
+	permissions, err := im.importOpencodePermissions(native, im.importSourcePath(root, src.Settings))
 	if err != nil {
 		return err
 	}
@@ -199,22 +213,13 @@ func (im importer) importOpencodeAgents(root, dir, dstDir string) (int, error) {
 	})
 }
 
-// importOpencodeMCP reads `opencode.json` and writes one yaml per
-// `mcp.<name>` entry. The OpenCode shape differs from the standard
+// writeOpencodeMCPSpecs writes one spec per V1 `mcp.<name>` entry. The OpenCode shape differs from the standard
 // `mcpServers` schema: entries carry `type: "local"|"remote"`, `command`
 // is an array (`["cmd", "arg1", "arg2"]`), and env vars live under
 // `environment`. This translator normalizes each entry into the
 // agnostic MCP shape (`command:` string + `args:` slice, `env:` map)
 // before writing so the YAML re-emits cleanly.
-func (im importer) importOpencodeMCP(root, dstDir string) (int, error) {
-	_, native, err := im.readOpencodeMCP(root)
-	if err != nil || native {
-		return 0, err
-	}
-	servers, err := im.readJSONCMapAt(filepath.Join(root, opencodeMCPFile), opencodeMCPKey)
-	if err != nil || len(servers) == 0 {
-		return 0, err
-	}
+func (im importer) writeOpencodeMCPSpecs(servers map[string]any, dstDir string) (int, error) {
 	normalized := map[string]any{}
 	for name, raw := range servers {
 		entry, ok := raw.(map[string]any)

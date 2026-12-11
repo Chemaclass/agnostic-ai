@@ -43,7 +43,7 @@ Already have Aider files? Read [migration](@/docs/migration.md) and the [`import
 - `model` and `weak-model` go into `.aider.conf.yml` when set.
 - Your other keys stay. The `read:` list has no duplicates.
 - Each sync rewrites the file with sorted keys and drops its comments.
-- If you point `outputs.aider.ignore-file` elsewhere, Aider reads it only when the config's `aiderignore:` key names that path ([Aider config docs](https://aider.chat/docs/config/aider_conf.html)).
+- `import aider` reads the file set by `outputs.aider.ignore-file`. Set Aider’s `aiderignore:` key to the same path. [Aider config docs](https://aider.chat/docs/config/aider_conf.html)
 - When aider leaves `targets` or `conf-file` is unset, sync removes only `model`, `weak-model`, and the `read:` entry it added. It keeps your key order and remaining comments, and removes the header.
 - When `rules-file` changes, sync removes the `read:` entry it added for the old path.
 {% </details> %}

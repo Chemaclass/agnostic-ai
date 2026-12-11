@@ -15,6 +15,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/external"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/kimi"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/pi"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/zed"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
@@ -640,6 +641,10 @@ func lintMCPMissingRequiredField(mcps []spec.Entry, targets ...string) []lintFin
 			continue
 		}
 		if pi.IsControlOnlyMCP(e) && onlyPiMCP(e, targets) {
+			continue
+		}
+		if zed.IsExtensionMCP(e) && e.EmitsTo("zed") && slices.Contains(targets, "zed") &&
+			len(mcpReadersBesides(e, targets, "zed")) == 0 {
 			continue
 		}
 		var partialOthers []string

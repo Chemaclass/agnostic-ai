@@ -68,7 +68,7 @@ Start with the [Vibe setup](@/docs/targets/vibe.md).
 
 ### Import
 
-Run `agnostic-ai import vibe` before syncing handwritten project files.
+Run `agnostic-ai import vibe` before syncing handwritten project files. It reads UTF-8 and BOM-marked UTF-16 project TOML without rewriting the native file during import.
 
 - Reads: instructions, agent TOML, skill folders, MCP entries, model and native settings, hook TOML.
 - Native fields stay under `x-vibe`. That includes skill `allowed-tools`, kept as a scalar or list, with names such as `read_file` and `ask_user_question`. They stay descriptive metadata.

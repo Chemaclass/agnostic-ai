@@ -46,10 +46,14 @@ func TestPlanOpencodeProvider_KeepsIntegerPrecisionAndArrayOrder(t *testing.T) {
 				"options": {"limits": [9007199254740993, 18446744073709551615, 1]},
 			},
 		},
-	}
-	null`)
+	}`)
 
-	provider, err := newCLIImporter(defaultOutput()).planOpencodeProvider(dir, rootSources())
+	im := newCLIImporter(defaultOutput())
+	native, err := im.readOpencodeProjectConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider, err := im.planOpencodeProvider(dir, rootSources(), native)
 	if err != nil {
 		t.Fatal(err)
 	}

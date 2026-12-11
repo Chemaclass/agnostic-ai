@@ -68,7 +68,7 @@ func TestImportMCP_ReadsEachTargetFormBack(t *testing.T) {
 	if _, err := newImporterForTest(importOut).importWindsurfMCP(dir, filepath.Join(dir, "mcps")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := newImporterForTest(importOut).importOpencodeMCP(dir, filepath.Join(dir, "mcps")); err != nil {
+	if _, err := importOpencodeMCPForTest(newImporterForTest(importOut), dir, filepath.Join(dir, "mcps")); err != nil {
 		t.Fatal(err)
 	}
 	for file, want := range map[string]string{

@@ -197,6 +197,9 @@ func foreignUserPath(old userState, home string) string {
 		}
 	}
 	paths := slices.DeleteFunc(slices.Clone(old.Files), func(p string) bool { return slices.Contains(old.Created, p) })
+	if path := old.HookPaths["openhands"]; path != "" {
+		paths = append(paths, path)
+	}
 	for _, owned := range []map[string][]string{old.Agents, old.Skills, old.Commands} {
 		for _, target := range slices.Sorted(maps.Keys(owned)) {
 			paths = append(paths, owned[target]...)

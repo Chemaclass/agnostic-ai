@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/openhands"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/suggest"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
@@ -26,6 +27,11 @@ var hookCommandAliases = []string{"run", "cmd", "exec", "execute", "script", "co
 func hookRunnable(e spec.Entry) bool {
 	if hasHookHandler(e.Meta) {
 		return true
+	}
+	if e.EmitsTo("openhands") {
+		if _, model, err := openhands.ModelHookFromMeta(e.Meta); model && err == nil {
+			return true
+		}
 	}
 	for _, target := range adapters.Names() {
 		native, ok := e.Meta["x-"+target].(map[string]any)
@@ -69,7 +75,16 @@ func hasHookHandler(meta map[string]any) bool {
 func hookCommandIssues(hooks []spec.Entry) []validationIssue {
 	var out []validationIssue
 	for _, e := range hooks {
-		if e.Kind != spec.KindHook || hookRunnable(e) {
+		if e.Kind != spec.KindHook {
+			continue
+		}
+		if e.EmitsTo("openhands") {
+			if _, model, err := openhands.ModelHookFromMeta(e.Meta); model && err != nil {
+				out = append(out, validationIssue{Path: e.Path, Field: "x-openhands", Message: err.Error(), entry: e})
+				continue
+			}
+		}
+		if hookRunnable(e) {
 			continue
 		}
 		message := "hook has no `command`, so no tool runs it; add `command:` with the shell command to run"
@@ -107,8 +122,8 @@ func lintHookCommands(hooks []spec.Entry) []lintFinding {
 	for _, issue := range hookCommandIssues(hooks) {
 		// The finding is about `command:` when the spec writes it, and
 		// about the key written in its place otherwise.
-		key := "command"
-		if _, written := issue.entry.Meta[key]; !written {
+		key := issue.Field
+		if _, written := issue.entry.Meta[key]; !written && key == "command" {
 			key = hookCommandMisspelling(issue.entry.Meta)
 		}
 		out = append(out, lintFinding{Code: "LINT052", Severity: lintError, Path: issue.Path, Message: issue.Message, Line: topLevelKeyLine(issue.Path, key)})

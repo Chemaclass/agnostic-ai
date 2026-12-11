@@ -71,7 +71,7 @@ Servers go under `amp.mcpServers` (one dotted key, not a nested object).
 
 **Amp does not read portable settings.** Each sync reports unsupported `permissions.allow`, `permissions.deny`, `permissions.ask`, and `model`. Your portable deny list is not enforced. Only `x-amp` keys, in Amp's spelling, are written.
 
-- Keys go to `.amp/settings.json`, Amp's [workspace settings file](https://ampcode.com/docs/cli/settings). Amp searches up from the working directory to the repository root.
+- Sync and import use `.amp/settings.json` when it exists, then an existing `.amp/settings.jsonc`. When neither exists, sync creates `.amp/settings.json` as needed. Set `outputs.amp.mcp-file` to choose another path. Amp searches for [workspace settings](https://ampcode.com/docs/cli/settings) up to the repository root.
 - Workspace settings override user settings, except `amp.keymap`: user keymap entries override workspace ones.
 - MCP servers and settings are merged in one write. Every other key stays.
 - **`allow` and `ask` cannot be written.** Amp's [settings schema](https://ampcode.com/cli-settings.schema.json) has no tool allow-list. `amp.tools.disable` only disables, and `amp.mcpPermissions` matches MCP servers, not tools, and workspace settings cannot set it. Amp [does not ask for approval by default](https://ampcode.com/docs/tools) and points to a [permissions plugin](https://ampcode.com/docs/customize/plugins#example-plugin-permissions).
@@ -111,7 +111,7 @@ Amp uses `AGENTS.md` (plural). On the first sync after upgrading, a generated `A
 | --- | --- | --- |
 | `outputs.amp.skills-dir` | `.agents/skills` | |
 | `outputs.amp.agents` | unset (agents are dropped) | `skill` writes each agent as an on-demand skill. Off, with a note, while another tool with subagents writes the same skills folder; see [agents as skills](@/docs/spec-format/agents.md#agents-as-skills) |
-| `outputs.amp.mcp-file` | `.amp/settings.json` | also carries settings; one file, one override |
+| `outputs.amp.mcp-file` | Existing `.amp/settings.json` or `.amp/settings.jsonc` | Defaults to `.amp/settings.json` in a new project; also carries settings |
 | `outputs.amp.setup-file` | `.agents/setup` | |
 | `outputs.amp.environment-file` | `.amp/services.yaml` | |
 | `outputs.amp.rules-file` | unset | writes legacy joined rules and skips instructions that point to source specs |
@@ -120,7 +120,7 @@ Amp uses `AGENTS.md` (plural). On the first sync after upgrading, a generated `A
 
 ## Import
 
-`agnostic-ai import amp` reads `AGENTS.md`, skills from `.agents/skills/`, and MCP servers from `.amp/settings.json`.
+`agnostic-ai import amp` reads `AGENTS.md`, skills from `.agents/skills/`, and MCP servers from the active workspace settings file.
 
 - Skill folders are restored in full, with bundled files and executable modes.
 - Settings keys are not imported, because none has a portable field.

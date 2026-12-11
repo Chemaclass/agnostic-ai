@@ -824,7 +824,7 @@ func mergeUserBlockData(path, managed string, data []byte) (string, error) {
 	return before + after, nil
 }
 
-func aliasedUserInstructions(a, b string) bool {
+func aliasedUserFile(a, b string) bool {
 	return config.ResolveSourceExisting(a) == config.ResolveSourceExisting(b)
 }
 

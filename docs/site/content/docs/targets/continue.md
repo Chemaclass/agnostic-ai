@@ -56,6 +56,8 @@ Agents become rule content by default. Assistant files are optional standalone c
 
 {% </details> %}
 
+Continue MCP entries can set `connectionTimeout` in milliseconds. Sync rejects a value that is zero, negative, or text.
+
 Field mappings: [Continue native reference](@/docs/targets/continue-reference.md#native-mappings).
 
 ## Verify
@@ -76,7 +78,7 @@ Field mappings: [Continue native reference](@/docs/targets/continue-reference.md
 - A comma-separated `globs` string becomes an array, because Continue reads a string as one pattern.
 - `x-continue.regex` works only without `scope`.
 - Remote MCP servers drop `env` (stdio only) with a note.
-- Assistant files are standalone `config.yaml` files with no models or rules, so your defaults apply. Continue's docs do not describe a workspace folder for them, so local profile loading rests on the source only. The rule form (`.continue/rules/agent-<name>.md`) is written either way.
+- Assistant exports contain only a prompt. To use one with `cn --config`, add a model declaration or make a model block discoverable. See [assistant configuration](@/docs/targets/continue-reference.md#assistants). The rule form (`.continue/rules/agent-<name>.md`) is written either way.
 - Sync removes `.continue/rules/skill-<name>.md` files that older versions wrote. Import still reads such a rule as a skill.
 {% </details> %}
 

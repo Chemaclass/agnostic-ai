@@ -10,11 +10,12 @@ import (
 // DropRecord is one buffered capability warning or coverage note for one
 // target, with the sentence a plain sync prints for it.
 type DropRecord struct {
-	Target     string
-	Kind       spec.Kind
-	Count      int
-	Message    string
-	Suggestion string
+	Target        string
+	Kind          spec.Kind
+	Count         int
+	Message       string
+	Suggestion    string
+	ShowInPreview bool
 }
 
 // projectNoteTarget names the source of a project-wide note, which

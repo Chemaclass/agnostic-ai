@@ -1076,7 +1076,7 @@ func importNamedPaths(cfg *config.Config) []string {
 	out = append(out, codexAgentDirs...)
 	out = append(out, windsurfRulesDirs...)
 	return append(out,
-		ampCommandsDir, ampSkillsDir, ampSettingsFile, crushSkillsDir, gooseSkillsDir, goosePluginsDir, gooseHintsFile,
+		ampCommandsDir, ampSkillsDir, crushSkillsDir, gooseSkillsDir, goosePluginsDir, gooseHintsFile,
 		openhandsAgentsDir, openhandsSkillsDir, zedMainFile, windsurfAgentsDir, clineAgentsDir, codexExecPoliciesFile, codexConfigTOML,
 		continueRulesDir, continueMCPServersDir, continueSkillsDir,
 		gooseAgentsDir, gooseReviewFile,

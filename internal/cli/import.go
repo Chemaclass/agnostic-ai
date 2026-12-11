@@ -241,11 +241,11 @@ func runImportSource(im importer, root, source string, cfg *config.Config) error
 	case "cline":
 		return im.importFromCline(root, src)
 	case "aider":
-		return im.importFromAider(root, src)
+		return im.importFromAider(root, src, cfg)
 	case "pi":
 		return im.importFromPi(root, cfg)
 	case "amp":
-		return im.importFromAmp(root, src)
+		return im.importFromAmp(root, src, cfg)
 	case "warp":
 		return im.importFromWarp(root, src)
 	case "qwen":

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -163,6 +164,60 @@ func TestCompare_GivesTheReasonForDeleteAndALeftOutAgent(t *testing.T) {
 					t.Errorf("claude %s: %+v", f.Field, r)
 				}
 			}
+		}
+	}
+}
+
+func TestSync_LeavesOversizedClaudeAgentOutOfTheReadSummary(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	isolateGit(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\nbuiltins: []\n")
+	for _, fixture := range []struct {
+		name string
+		size int
+	}{
+		{"boundary", 65536},
+		{"overlong", 65537},
+		{"short", 83},
+	} {
+		prefix := fmt.Sprintf("name: %s\ndescription: ", fixture.name)
+		front := prefix + strings.Repeat("x", fixture.size-len(prefix)-1) + "\n"
+		body := strings.Repeat("Review a fixture.\n", 4096)
+		writeFile(t, filepath.Join(".agnostic-ai", "agents", fixture.name+".md"), "---\n"+front+"---\n\n"+body)
+	}
+	log := captureLog(t)
+	out, err := runCLI(t, "sync", "--gitignore=off")
+	if err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	if all := log.String() + out; !strings.Contains(all, "overlong has 65537 bytes of frontmatter") || !strings.Contains(all, "64 KB") {
+		t.Errorf("sync must name the oversized agent and the native limit: %s", all)
+	}
+	_, summary, ok := strings.Cut(log.String(), "claude now reads")
+	if !ok || !strings.Contains(summary, "2 agents") || !strings.Contains(summary, "boundary, short") || strings.Contains(summary, "overlong") {
+		t.Errorf("Claude read summary = %q, want the boundary and short agents", summary)
+	}
+	for name, want := range map[string]int{"boundary": 65536, "overlong": 65537, "short": 83} {
+		front, _, _, closed := spec.SplitRawFrontmatter([]byte(readFile(t, filepath.Join(".claude", "agents", name+".md"))))
+		if !closed || len(front) != want {
+			t.Errorf("%s frontmatter = %d bytes, want %d", name, len(front), want)
+		}
+	}
+}
+
+func TestValidate_ClaudeInterruptMatchesNativeSettings(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	isolateGit(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\nbuiltins: []\n")
+	writeFile(t, ".agnostic-ai/hooks/interrupt.yaml", "name: interrupt\nevent: Interrupt\ntarget: claude\nmatcher: user\ncommand: printf interrupted\n")
+	if out, err := runCLI(t, "validate"); err != nil || strings.Contains(out, "unknown hook event") {
+		t.Errorf("native Interrupt hook does not validate: %v\n%s", err, out)
+	}
+	mustSync(t)
+	settings := readFile(t, ".claude/settings.json")
+	for _, want := range []string{`"Interrupt"`, `"matcher": "user"`, `"command": "printf interrupted"`} {
+		if !strings.Contains(settings, want) {
+			t.Errorf("Claude hook settings lack %s: %s", want, settings)
 		}
 	}
 }

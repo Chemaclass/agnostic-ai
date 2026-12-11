@@ -88,7 +88,7 @@ The `mcpServers` map.
 
 The `hooks` map, keyed by event. Each hook has a `matcher` and a nested `hooks` array of `{type: "command", command}` handlers ([hook reference](https://geminicli.com/docs/hooks/reference/)). With `builtins: [memory]`, a `SessionStart` hook adds the [shared memory](@/docs/memory.md) index to the session.
 
-Gemini documents 11 events: `BeforeTool`, `AfterTool`, `BeforeAgent`, `AfterAgent`, `Notification`, `SessionStart`, `SessionEnd`, `PreCompress`, `BeforeModel`, `AfterModel`, `BeforeToolSelection`.
+Gemini documents 11 events: `BeforeTool`, `AfterTool`, `BeforeAgent`, `AfterAgent`, `Notification`, `SessionStart`, `SessionEnd`, `PreCompress`, `BeforeModel`, `AfterModel`, `BeforeToolSelection`. Sync warns about a `SessionStart` matcher of `compact`, which Gemini CLI 0.73.0 does not fire. Use `PreCompress` to run a hook before compaction.
 
 - Timeouts convert from seconds to milliseconds (vendor default 60000 ms).
 - A `command` list becomes separate handlers in one hook. `x-gemini.sequential: true` runs them in order.

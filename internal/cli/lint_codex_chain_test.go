@@ -117,3 +117,26 @@ func TestLintCodexChain_RejectsNegativeLimit(t *testing.T) {
 		t.Errorf("expected a config error naming lint.codex-chain-bytes, got %v\n%s", err, out)
 	}
 }
+
+func TestLintQoderChain_ReportsCombinedProjectLimitSeparately(t *testing.T) {
+	dir := budgetProject(t, "targets: [qoder, codex]\nlint:\n  instructions-words: 100000\n  codex-chain-bytes: 100000\n")
+	writeFile(t, filepath.Join(dir, ".agnostic-ai", "AGNOSTIC_AI.md"), strings.Repeat("root ", 3800)+"\n")
+	writeFile(t, filepath.Join(dir, ".agnostic-ai", "rules", "module.md"), "---\nname: module\nscope: packages/api\n---\n"+strings.Repeat("module ", 2100)+"\n")
+
+	out, err := runCLI(t, "lint")
+	if err != nil {
+		t.Fatalf("lint: %v\n%s", err, out)
+	}
+	var qoder []string
+	for _, line := range findingLines(out, "LINT011") {
+		if strings.Contains(line, "Qoder CLI reads") {
+			qoder = append(qoder, line)
+		}
+	}
+	if len(qoder) != 1 || !strings.Contains(qoder[0], "packages/api") || !strings.Contains(qoder[0], "32768") {
+		t.Errorf("want the Qoder CLI combined limit for packages/api:\n%s", out)
+	}
+	if len(chainFindings(out)) != 0 {
+		t.Errorf("the fixture fits the configured Codex limit:\n%s", out)
+	}
+}

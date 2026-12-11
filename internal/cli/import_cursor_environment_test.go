@@ -99,7 +99,7 @@ func TestImportFromCursor_SkipsSyncedEnvironmentJSONAndExistingSpec(t *testing.T
 // environment.json again, so sync would drop it: the file stays whole.
 func TestImportFromCursor_LeavesEnvironmentJSONWithAReservedKey(t *testing.T) {
 	for name, original := range map[string]string{
-		"name":            `{"install": "npm ci", "name": "web"}`,
+		"setup":           `{"install": "npm ci", "setup": "fixture-marker"}`,
 		"variables":       `{"install": "npm ci", "variables": [{"name": "API_TOKEN"}]}`,
 		"allowed-domains": `{"install": "npm ci", "allowed-domains": ["registry.example.com"]}`,
 	} {

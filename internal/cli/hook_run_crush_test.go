@@ -119,3 +119,54 @@ func TestHookRun_CrushSetsClaudeProjectDir(t *testing.T) {
 		t.Errorf("Crush hook cannot use CLAUDE_PROJECT_DIR: %v\n%s", err, out)
 	}
 }
+
+func TestHookRun_CrushDoesNotCountHostTurtleUtility(t *testing.T) {
+	skipWithoutPOSIXShell(t)
+	testutil.Chdir(t, t.TempDir())
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [crush]\nbuiltins: []\n")
+	writeFile(t, "crush.json", `{"options":{"coreutils":"turtle"}}`)
+	writeFile(t, ".agnostic-ai/hooks/guard.yaml", "name: guard\nevent: PreToolUse\ncommand: cp audit-source audit-copy\n")
+	writeFile(t, "audit-source", "fixture\n")
+	mustSync(t)
+	bin := t.TempDir()
+	path := filepath.Join(bin, "cp")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\nprintf host-path-cp\nexit 2\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	out, err := runHookRun(t, "guard", "--bash", "printf fixture", "--format", "json")
+	var report struct{ Targets []hookTargetRun }
+	if jsonErr := json.Unmarshal([]byte(out), &report); err != nil || jsonErr != nil || len(report.Targets) != 1 {
+		t.Fatalf("hook run: %v, JSON: %v\n%s", err, jsonErr, out)
+	}
+	got := report.Targets[0]
+	if got.Decision != "block" || got.Counted || len(got.Assumptions) != 1 || got.Assumptions[0].Item != "coreutils" || !strings.Contains(got.Assumptions[0].Reason, "Turtle") {
+		t.Errorf("the host result should be assumed: %+v", got)
+	}
+	if len(got.Commands) != 1 || got.Commands[0].Stdout != "host-path-cp" {
+		t.Errorf("the diagnostic did not run the host fixture: %+v", got.Commands)
+	}
+}
+
+func TestHookRun_CrushSendsEventAliasAndToolCallID(t *testing.T) {
+	crushProject(t, "name: guard\nevent: pre_tool_use\ncommand: 'IFS= read -r payload; printf \"%s\" \"$payload\"'\n", "exit 0\n")
+	out, err := runHookRun(t, "guard", "--bash", "printf fixture", "--format", "json")
+	var report struct{ Targets []hookTargetRun }
+	if jsonErr := json.Unmarshal([]byte(out), &report); err != nil || jsonErr != nil || len(report.Targets) != 1 || len(report.Targets[0].Commands) != 1 {
+		t.Fatalf("hook run: %v, JSON: %v\n%s", err, jsonErr, out)
+	}
+	got := report.Targets[0]
+	if !got.Counted {
+		t.Errorf("the builtin-only hook should be counted: %+v", got)
+	}
+	var payload struct {
+		Event         string
+		HookEventName string `json:"hook_event_name"`
+		ToolUseID     string `json:"tool_use_id"`
+	}
+	body := got.Commands[0].Stdout
+	if err := json.Unmarshal([]byte(body), &payload); err != nil || payload.Event != "PreToolUse" || payload.HookEventName != payload.Event || payload.ToolUseID == "" {
+		t.Errorf("hook payload lacks the native event alias or tool call ID: %v\n%s", err, body)
+	}
+}

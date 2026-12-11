@@ -297,7 +297,16 @@ func (collector *Notes) Project(text string) {
 // sentence after the `note: ` prefix; it prints as a project note does,
 // and its record names target, kind and count.
 func (collector *Notes) NoteTargetText(target string, kind spec.Kind, count int, text string) {
-	if text == "" || collector.skipsCoverage() {
+	collector.noteTargetText(DropRecord{Target: target, Kind: kind, Count: count, Message: text})
+}
+
+// NoteTargetPreview also shows an output discovery problem in human-readable plans and checks.
+func (collector *Notes) NoteTargetPreview(target string, kind spec.Kind, count int, text string) {
+	collector.noteTargetText(DropRecord{Target: target, Kind: kind, Count: count, Message: text, ShowInPreview: true})
+}
+
+func (collector *Notes) noteTargetText(record DropRecord) {
+	if record.Message == "" || collector.skipsCoverage() {
 		return
 	}
 	coverage := &collector.coverage
@@ -305,8 +314,8 @@ func (collector *Notes) NoteTargetText(target string, kind spec.Kind, count int,
 	if coverage.textOwners == nil {
 		coverage.textOwners = map[string]DropRecord{}
 	}
-	coverage.textOwners[text] = DropRecord{Target: target, Kind: kind, Count: count, Message: text}
-	coverage.pendingText = append(coverage.pendingText, text)
+	coverage.textOwners[record.Message] = record
+	coverage.pendingText = append(coverage.pendingText, record.Message)
 	coverage.mu.Unlock()
 }
 

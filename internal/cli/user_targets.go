@@ -19,6 +19,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/openhands"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/pi"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/qwen"
+	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -484,6 +485,8 @@ var userTargets = map[string]userTarget{
 		root:    userPathHome + ".openhands",
 		agents:  userPathHome + ".agents/agents",
 		skills:  userPathHome + ".agents/skills",
+		hooks:   userPathHome + ".openhands/hooks.json", hooksFormat: "openhands",
+		hookScriptsDir: userPathHome + ".openhands/hooks",
 		// Only the unmaintained OpenHands-CLI reads mcp.json. Agent Canvas,
 		// Cloud, and the SDK keep MCP servers in their settings store
 		// (docs.openhands.dev/openhands/usage/settings/mcp-settings, #2576).
@@ -605,6 +608,12 @@ func userRoots(home string) []string {
 
 func userRootsForOS(home, goos string) []string {
 	roots := []string{filepath.Clean(home)}
+	if root := openhandsSDKUserRoot(home, os.Getenv); filepath.IsAbs(root) {
+		if resolved := config.ResolveSourceExisting(roots[0]); resolved != roots[0] {
+			roots = append(roots, resolved)
+		}
+		roots = append(roots, root)
+	}
 	for _, env := range []string{"XDG_CONFIG_HOME", "APPDATA", "LOCALAPPDATA"} {
 		if root := os.Getenv(env); filepath.IsAbs(root) {
 			roots = append(roots, filepath.Clean(root))
@@ -675,6 +684,9 @@ func (g userTarget) pathForOS(home, p, goos string, getenv func(string) string) 
 	if goos == "windows" && p != "" && p == g.mcp.path && g.mcp.windowsPath != "" {
 		p = g.mcp.windowsPath
 	}
+	if g.hooksFormat == "openhands" && p != "" && (p == g.hooks || p == g.hookScriptsDir) {
+		return filepath.Join(openhandsSDKUserRoot(home, getenv), filepath.Base(filepath.FromSlash(p)))
+	}
 	if g.rootEnv != "" {
 		if root := g.overrideRoot(home, getenv); root != "" {
 			if rest, ok := strings.CutPrefix(p, g.root); ok && (rest == "" || rest[0] == '/') {
@@ -695,6 +707,11 @@ func (g userTarget) rootError(target string) error {
 	}
 	if err := g.mcp.pathError(); err != nil {
 		return adapters.TargetError(target, err)
+	}
+	if g.hooksFormat == "openhands" {
+		if root := os.Getenv("OH_PERSISTENCE_DIR"); root != "" && root != "~" && !strings.HasPrefix(root, "~/") && !filepath.IsAbs(root) {
+			return fmt.Errorf("openhands: OH_PERSISTENCE_DIR must be an absolute path for user hook sync")
+		}
 	}
 	if g.rootEnv == "" || g.rootEnv == "KIRO_HOME" {
 		return nil

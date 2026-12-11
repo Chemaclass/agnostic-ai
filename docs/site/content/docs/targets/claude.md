@@ -78,7 +78,7 @@ For a file-specific rule, run `agnostic-ai explain --file src/main.go --target c
 - Sync turns file patterns into native `paths` conditions.
 - When another tool writes the same shared text to `AGENTS.md`, `CLAUDE.md` imports it with `@AGENTS.md`. See [instruction loading](@/docs/targets/claude-reference.md#rules-and-instruction-loading).
 - A read-only agent blocks edit tools but still allows Bash. Hooks and permissions differ across tools, so check the native mapping before relying on a restriction.
-- Claude Code warns when agent descriptions pass 15,000 tokens, but loads every agent. `lint` estimates the total: [context budgets](@/docs/cli-reference/lint-codes.md#context-budgets).
+- Claude Code warns when the combined agent descriptions pass 15,000 tokens. `lint` estimates that total. The [per-file frontmatter limit](@/docs/targets/claude-reference.md#agents-skills-and-commands) controls whether a project agent loads.
 
 {% <details summary="More limits"> %}
 - **Subfolder start:** the `@AGENTS.md` import needs approval in an interactive session. `claude -p` skips it.

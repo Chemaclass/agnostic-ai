@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -27,5 +28,17 @@ func TestImportOpencode_ReadsMCPServersFromAConfigWithComments(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("mcps/db.yaml lacks %q:\n%s", want, got)
 		}
+	}
+}
+
+func TestReadOpencodeProjectConfig_RejectsDataAfterObject(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, ".opencode", "opencode.jsonc")
+	writeFile(t, path, "{}\nnull\n")
+
+	im := newCLIImporter(defaultOutput())
+	_, err := im.readOpencodeProjectConfig(root)
+	if err == nil || !strings.Contains(err.Error(), "unexpected data after configuration object") || !strings.Contains(err.Error(), path) {
+		t.Errorf("readOpencodeProjectConfig = %v, want the invalid file and trailing data error", err)
 	}
 }

@@ -64,7 +64,7 @@ Sync removes older flattened `.mdc`, agent-as-command, and `skill-<name>.mdc` fi
 
 `.cursor/environment.json` for [Cloud Agent setup](https://cursor.com/docs/cloud-agent/setup).
 
-- Native keys pass through as written, and specs merge by top-level key. See the [environment fields](@/docs/spec-format/environments.md#cloud-requirements) for portable setup.
+- Native keys pass through as written, and specs merge by top-level key. Use `x-cursor.name` for the Cloud Agent environment name. See the [environment fields](@/docs/spec-format/environments.md#cloud-requirements) for portable setup.
 - `allowed-domains` supplies `egressAllowlist` unless a native allowlist is present. `doctor environment` lists the variable and secret names to enter in the UI.
 - `setup` and `setup-windows` go to `.cursor/worktrees.json` as `setup-worktree` (every OS) and `setup-worktree-windows` (Windows only) ([worktrees](https://cursor.com/docs/configuration/worktrees)).
 - A script path, which Cursor resolves from `.cursor/`, or a unix-only `setup-worktree-unix`, goes under `x-cursor:` with its native key, such as `setup-worktree-unix: setup.sh`.
@@ -191,4 +191,4 @@ Both skill directories are project-level, at the root and in nested subdirectori
 `import cursor` also reads environment files:
 
 - A hand-written `worktrees.json` becomes `environments/worktree.yaml`, mapped the same way sync writes it.
-- A hand-written `environment.json` (comments allowed) becomes `environments/cursor.yaml`, keeping every key and turning `//` comments into YAML comments. A file that sets a key the spec reads itself, such as `name` or `setup`, stays as written with a note.
+- A hand-written `environment.json` (comments allowed) becomes `environments/cursor.yaml`, preserving its native name under `x-cursor.name` and turning `//` comments into YAML comments. A file that sets a key the spec reads itself, such as `setup`, stays as written with a note.

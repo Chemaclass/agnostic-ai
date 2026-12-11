@@ -119,7 +119,8 @@ Empty tool lists:
 - Command hooks keep native event names, matchers, and timeouts in seconds. Arguments are shell-quoted into the command.
 - Prompt hooks (`type: prompt`) work on `Stop`, `UserPromptSubmit`, and `PreToolUse` in project settings. They write `prompt`, `timeout`, and `continueOnBlock`.
 - CodeBuddy has no prompt `model` field, so sync drops it with a note.
-- Sync rejects prompt hooks on other events, prompt hooks in user settings, and other handler types.
+- Project settings also accept HTTP handlers with `url`, optional `method`, `headers`, `allowedEnvVars`, and `timeout`. Agent handlers use `prompt`, `timeout`, and `continueOnBlock` on the same events as prompt handlers. Import keeps native groups under `x-codebuddy.hooks`. User sync accepts command handlers.
+- CodeBuddy 2.191.0 runs `UserPromptExpansion` for expansion of slash commands or MCP prompts.
 - Settings merge with existing native keys and hook entries.
 - CodeBuddy reviews hook changes itself. Frontmatter hooks also need the user's `allowUntrustedFrontmatterHooks` choice. Sync never makes trust or approval decisions.
 

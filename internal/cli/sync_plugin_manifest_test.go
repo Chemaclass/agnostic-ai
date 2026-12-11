@@ -60,3 +60,35 @@ func TestSyncAntigravity_LegacyPluginManifestSurvivesNextSync(t *testing.T) {
 	}
 	runSyncOK(t, "--check")
 }
+
+func TestSyncAntigravity_KeepsPreferredPluginManifest(t *testing.T) {
+	for _, legacy := range []string{"none", "generated", "hand written"} {
+		t.Run(legacy, func(t *testing.T) {
+			testutil.TempCwd(t)
+			silence(t)
+			writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [antigravity]\nbuiltins: []\noutputs:\n  antigravity:\n    skills-dir: .agents/plugins/team/skills\n")
+			writeFile(t, ".agnostic-ai/skills/probe/SKILL.md", "---\nname: probe\ndescription: Probe.\n---\nProbe.\n")
+			root := ".agents/plugins/team/plugin.json"
+			preferred := ".agents/plugins/team/.antigravity-plugin/plugin.json"
+			const owned = "{\"name\":\"custom\",\"version\":\"2.0.0\"}\n"
+			if legacy == "generated" {
+				runSyncOK(t)
+			} else if legacy == "hand written" {
+				writeFile(t, root, owned)
+			}
+			writeFile(t, preferred, owned)
+			runSyncOK(t)
+			if got := readFile(t, preferred); got != owned {
+				t.Errorf("preferred manifest changed: %s", got)
+			}
+			if legacy == "hand written" {
+				if got := readFile(t, root); got != owned {
+					t.Errorf("unowned duplicate changed: %s", got)
+				}
+			} else if _, err := os.Stat(root); !os.IsNotExist(err) {
+				t.Errorf("generated or nonexistent root manifest should be absent: %v", err)
+			}
+			runSyncOK(t, "--check")
+		})
+	}
+}

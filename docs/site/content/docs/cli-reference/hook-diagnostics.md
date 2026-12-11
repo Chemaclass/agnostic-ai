@@ -222,7 +222,9 @@ Undocumented behavior and gaps in the preview can lead to assumptions. `hook run
 | Working directory | Qoder, Antigravity, Windsurf | The project root, since the docs do not say. A command starting `"${QODER_PROJECT_DIR}"/` counts as a script path, with the variable set to the root; Windsurf sets `DEVIN_PROJECT_DIR` the same way. |
 | Working directory | Factory | The preview uses the project root and sets `FACTORY_PROJECT_DIR` to it. A command starting `"$FACTORY_PROJECT_DIR"/` counts as a script path. Native hooks use Droid's current working directory, which can differ from the repository root. |
 | Working directory | Cline | The project root, where Cline uses the directory the CLI started in. |
-| `jq`, `coreutils` | Crush | Crush has built-in `jq` and, on Windows, `cat`, `ls`, `rm`, `find`, and the other core utilities, unless `CRUSH_CORE_UTILS=false`. `hook run` runs the ones on `PATH` and adds an assumption for each it reached, only for inline commands and `./` scripts without a shebang. |
+| `jq`, `coreutils` | Crush | Crush v1.0 uses Turtle core utilities by default on every platform and has a built-in `jq`. `hook run` uses `PATH` for these commands and marks results assumed when it reaches one in the embedded shell. |
+
+Crush can select `turtle`, `system`, `auto`, or `off` through `options.coreutils`. `hook run` uses the host result without resolving Crush's setting. The assumption covers inline commands and scripts interpreted by the embedded shell. A shebang runs an external interpreter. [Crush v1.0 release notes](https://github.com/charmbracelet/crush/releases/tag/v1.0.0).
 
 [Factory documents](https://docs.factory.com/harness/hooks#how-hooks-run) `/bin/sh -c` on macOS and Linux for commands without `args`, outside per-command sandboxing. On Windows it uses an absolute `ComSpec` path, or `cmd.exe` otherwise, with `/d /s /c`. The preview restrictions above do not describe native launcher support.
 
@@ -334,7 +336,7 @@ For `PreCompact` and `PostCompact`, pass `--payload <file>` with `"trigger": "ma
 ### Crush sample events
 
 {% <details summary="Events for Crush"> %}
-`hook run` builds only `PreToolUse` and reports other Crush events as not run, so `--prompt` does not apply. `--bash` calls `bash`; `--edit` calls `edit` or `write`. The matcher applies to the lowercase tool name; one that does not compile makes Crush skip the hook, and `hook run` reports it.
+`hook run` builds only `PreToolUse` and reports other Crush events as not run, so `--prompt` does not apply. `--bash` calls `bash`. `--edit` calls `edit` or `write`. The payload sets both `event` and `hook_event_name` to `PreToolUse` and supplies a sample `tool_use_id`. An invalid matcher makes Crush skip the hook. The diagnostic reports it and applies valid matchers to the lowercase tool name.
 {% </details> %}
 
 ### Factory sample events

@@ -31,7 +31,7 @@ const cursorEnvironmentSpecName = "cursor"
 // writes them to environment.json, so a file that sets one would lose it
 // on the next sync.
 var cursorEnvironmentReservedKeys = []string{
-	"name", "scope", "description", "setup", "setup-windows", "cleanup", "dev-commands",
+	"scope", "description", "setup", "setup-windows", "cleanup", "dev-commands",
 	"setup-worktree", "setup-worktree-unix", "setup-worktree-windows",
 	"target", "targets", "target-exclude", "targets-exclude",
 	spec.EnvironmentVariablesField, spec.EnvironmentAllowedDomainsField,
@@ -82,6 +82,13 @@ func (im importer) importCursorEnvironment(root string, src config.Sources) (int
 		return 0, nil
 	}
 	im.dropGeneratedCursorAllowlist(root, doc)
+	if i := textedit.MappingIndex(doc, "name"); i >= 0 {
+		key, value := doc.Content[i], doc.Content[i+1]
+		doc.Content = slices.Delete(doc.Content, i, i+2)
+		doc.Content = append(doc.Content,
+			&yaml.Node{Kind: yaml.ScalarNode, Value: "x-cursor"},
+			&yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{key, value}})
+	}
 	if len(doc.Content) == 0 {
 		return 0, nil
 	}

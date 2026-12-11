@@ -18,6 +18,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/copilot"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
@@ -50,13 +51,14 @@ var copilotPluginKeys = []string{"enabledPlugins", "extraKnownMarketplaces"}
 
 const (
 	copilotInstructionSuffix = ".instructions.md"
+	copilotRootMCPFile       = ".mcp.json"
 	copilotChatmodeSuffix    = ".chatmode.md"
 )
 
 // importFromCopilot reads an existing GitHub Copilot project
 // (`.github/copilot-instructions.md`, `.github/instructions/`,
 // `.github/chatmodes/`, `.github/prompts/`, every directory in copilotSkillsDirs,
-// `.github/copilot/settings.json`, `.vscode/mcp.json`, and `.github/mcp.json`)
+// `.github/copilot/settings.json`, `.vscode/mcp.json`, `.github/mcp.json`, and `.mcp.json`)
 // under root and writes specs into the configured source directories.
 func (im importer) importFromCopilot(root string, src config.Sources, cfg *config.Config) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.Hooks, src.MCPs, src.Settings); err != nil {
@@ -540,40 +542,73 @@ func writeFrontmatter(meta map[string]any, body string) ([]byte, error) {
 	return []byte(out.String()), nil
 }
 
-// importCopilotMCP reads both project files, each in its own reference
-// form, and writes the union in one batch so the name checks cover both.
-// A VS Code entry of the same name keeps its existing import precedence.
+// importCopilotMCP converts each file's references before combining the servers.
+// The root CLI file wins CLI ties. VS Code retains priority over either CLI file.
 func (im importer) importCopilotMCP(root, dstDir string) (int, error) {
 	vscode, err := im.readJSONMapAt(filepath.Join(root, copilotMCPFile), "servers")
 	if err != nil {
 		return 0, err
 	}
 	servers := map[string]any{}
-	cliPath := filepath.Join(root, copilotCLIMCPFile)
-	if projectfs.RegularFileInsideWithAccess(root, cliPath, im.files) {
-		cli, err := im.readJSONMapAt(cliPath, "mcpServers")
+	readCLI := mcpRefReader("copilot")
+	for _, rel := range []string{copilotCLIMCPFile, copilotRootMCPFile} {
+		path := filepath.Join(root, rel)
+		if !projectfs.RegularFileInsideWithAccess(root, path, im.files) {
+			continue
+		}
+		cli, err := im.readCopilotCLIMCP(path)
 		if err != nil {
 			return 0, err
 		}
-		readCLI := mcpRefReader("copilot")
 		for name, raw := range cli {
 			if _, shadowed := vscode[name]; shadowed {
 				continue
 			}
-			if server, ok := raw.(map[string]any); ok {
-				readCLI(server)
+			server, ok := raw.(map[string]any)
+			if !ok {
+				continue
 			}
+			readCLI(server)
 			servers[name] = raw
 		}
 	}
 	for name, raw := range vscode {
 		if server, ok := raw.(map[string]any); ok {
 			copilot.ReadVSCodeMCPEnvRefs(server)
+			servers[name] = server
 		}
-		servers[name] = raw
 	}
 	if len(servers) == 0 {
 		return 0, nil
 	}
+	settingsPath := filepath.Join(root, copilotSettingsFile)
+	settings, _, err := readNativeJSONWithImporter[map[string]any](im, settingsPath, true)
+	if err != nil {
+		return 0, err
+	}
+	for _, name := range jsonvalue.StringSlice(settings["disabledMcpServers"]) {
+		if server, ok := servers[name].(map[string]any); ok {
+			server["disabled"] = true
+		}
+	}
 	return im.writeMCPYAMLsReading("copilot", servers, dstDir, func(map[string]any) {})
+}
+
+func (im importer) readCopilotCLIMCP(path string) (map[string]any, error) {
+	data, found, err := im.readNativeJSONBytes(path, false)
+	if err != nil || !found {
+		return nil, err
+	}
+	var servers map[string]any
+	if err := json.Unmarshal(data, &servers); err != nil {
+		return nil, fmt.Errorf("parse %s: %w", path, err)
+	}
+	if wrapped, ok := servers["mcpServers"].(map[string]any); ok {
+		_, command := wrapped["command"].(string)
+		_, url := wrapped["url"].(string)
+		if !command && !url {
+			servers = wrapped
+		}
+	}
+	return im.importableMCPServers(path, "mcpServers", data, servers)
 }

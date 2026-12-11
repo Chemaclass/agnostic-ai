@@ -26,19 +26,9 @@ var opencodeReference = regexp.MustCompile(`\{env:[A-Za-z_][A-Za-z0-9_]*\}|\{fil
 // planOpencodeProvider returns the `provider` block of `opencode.json` to
 // keep as `x-opencode.provider`, or nil to leave it in that file, which
 // sync keeps when no spec owns the key. It runs before import writes.
-func (im importer) planOpencodeProvider(root string, sources config.Sources) (map[string]any, error) {
-	path := filepath.Join(root, opencodeMCPFile)
-	data, found, err := im.readNativeJSONBytes(path, true)
-	if err != nil || !found {
-		return nil, err
-	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.UseNumber()
-	var doc map[string]any
-	if err := decoder.Decode(&doc); err != nil {
-		return nil, fmt.Errorf("parse %s: %w", path, err)
-	}
-	raw, held := doc[opencodeProviderKey]
+func (im importer) planOpencodeProvider(root string, sources config.Sources, native opencodeImportConfig) (map[string]any, error) {
+	path := native.source(opencodeProviderKey)
+	raw, held := native.doc[opencodeProviderKey]
 	if !held {
 		return nil, nil
 	}
@@ -54,7 +44,6 @@ func (im importer) planOpencodeProvider(root string, sources config.Sources) (ma
 	if err != nil {
 		return nil, err
 	}
-	provider = yamlNumbers(provider).(map[string]any)
 	if owner, value := im.opencodeSettingsOwner(bundle, root, sources, opencodeProviderKey, opencodeProviderSpecFile); owner != "" {
 		if sameJSON(provider, value) {
 			return nil, nil

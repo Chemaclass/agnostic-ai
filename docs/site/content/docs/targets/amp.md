@@ -63,7 +63,7 @@ Sync writes the commit-prefix rule to `AGENTS.md`. Have existing files? Read [wh
 | Skills and bundled files | `.agents/skills/<name>/SKILL.md` |
 | Environment `install` | `.agents/setup` (executable) |
 | Environment `terminals` | `.amp/services.yaml` (supervised services) |
-| MCP servers and `x-amp` settings | `.amp/settings.json`, when entries or keys exist (merged) |
+| MCP servers and `x-amp` settings | The active [workspace settings file](@/docs/targets/amp-reference.md#settings) (merged) |
 
 Field mappings and output overrides: [native reference](@/docs/targets/amp-reference.md).
 
@@ -81,7 +81,7 @@ Field mappings and output overrides: [native reference](@/docs/targets/amp-refer
 - `disable-model-invocation` is dropped with a note ([skills](@/docs/targets/amp-reference.md#skills)).
 
 {% <details summary="More limits"> %}
-- Each sync reports unsupported `permissions.allow`, `permissions.deny`, `permissions.ask`, and `model`. Only `x-amp` keys reach `.amp/settings.json`.
+- Each sync reports unsupported `permissions.allow`, `permissions.deny`, `permissions.ask`, and `model`. Only `x-amp` keys reach the workspace settings file.
 - The nearest `.amp/` wins with no merging ([settings](@/docs/targets/amp-reference.md#settings)).
 - Workspace MCP servers need approval. The CLI asks when it first finds one, and orbs ask separately ([MCP](@/docs/targets/amp-reference.md#mcp)).
 - Amp stops `.agents/setup` after 20 minutes and runs it again when it refreshes a snapshot, so make it safe to repeat ([environments](@/docs/targets/amp-reference.md#environments)).

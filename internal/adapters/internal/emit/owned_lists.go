@@ -172,8 +172,8 @@ func (s *Session) OwnedEventLists(path, key string, planned any, dryRun bool, fi
 
 // OwnedRootLists is OwnedEventLists for a file whose top-level keys hold
 // the lists, such as Factory's `hooks.json`. It returns the merge keys.
-func (s *Session) OwnedRootLists(path string, planned any, dryRun bool) (keys map[string]any, ok bool, err error) {
-	children, ok, err := s.ownedLists(path, nil, planned, dryRun)
+func (s *Session) OwnedRootLists(path string, planned any, dryRun bool, fields ...string) (keys map[string]any, ok bool, err error) {
+	children, ok, err := s.ownedLists(path, nil, planned, dryRun, fields...)
 	if err != nil || !ok {
 		return nil, false, err
 	}
@@ -493,7 +493,7 @@ func eventListsWithFields(raw []byte, fields []string) (map[string][]any, map[st
 			delete(doc, field)
 		}
 	}
-	raw, err := json.Marshal(doc)
+	raw, err := MarshalJSONCompact(doc)
 	if err != nil {
 		return nil, nil, err
 	}

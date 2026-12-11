@@ -14,6 +14,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/suggest"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // applyCoverageAccept takes the notes coverage.accept matches out of the
@@ -49,14 +50,20 @@ func flushFailedCoverageNotes(outputs ...runOutput) {
 
 // checkCoverageNotes applies coverage.fail-on-notes to the notes a
 // capture-only run (check, plan, dry-run JSON) buffered, and returns the
-// warnings and notes left for its JSON output. On failure it prints the
-// notes, which those runs otherwise leave out.
-func checkCoverageNotes(cfg *config.Config, targets []string, outputs ...runOutput) (syncDrops, error) {
+// warnings and notes left for its JSON output. On failure it prints all
+// notes. Human-readable plans and checks show notes marked for previews.
+func checkCoverageNotes(cfg *config.Config, targets []string, showPreviewNotes bool, outputs ...runOutput) (syncDrops, error) {
 	out := selectOutput(outputs)
 	_, err := applyCoverageAccept(cfg, targets, out)
 	drops := pendingSyncDrops(out.Notes)
 	if err != nil {
 		flushFailedCoverageNotes(out)
+	} else if showPreviewNotes {
+		for _, note := range out.Notes.PendingCoverageNotes() {
+			if note.ShowInPreview {
+				out.Notes.Warnf("  note: %s\n", term.Printable(note.Message))
+			}
+		}
 	}
 	resetDrops(out)
 	return drops, err

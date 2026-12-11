@@ -45,7 +45,7 @@ import = "@/docs/targets/augment-reference.md"
 
 MCP and permission settings apply to Auggie CLI. The IDE reads project rules and skills, and runs project hooks from `.augment/settings.json` once you trust the workspace ([Augment changelog](https://www.augmentcode.com/changelog)).
 
-Already have Augment files? [Import](@/docs/targets/augment-reference.md#import) reads only agents, ignore patterns, selected permission rules, and the default model and effort. Review the other native files before syncing.
+Already have Augment files? [Import](@/docs/targets/augment-reference.md#import) reads agents, ignore patterns, selected permission rules, the default model and effort, and native project MCP servers and hooks. Entries already supplied by a spec stay with that spec. Import reports a conflict when different native settings would override an existing spec.
 
 ## Output
 
@@ -61,6 +61,10 @@ Already have Augment files? [Import](@/docs/targets/augment-reference.md#import)
 | Legacy joined rules | `.augment-guidelines`, only when `rules-file` is set |
 
 Overrides, field mappings, and import are in the [native reference](@/docs/targets/augment-reference.md).
+
+## Import
+
+`agnostic-ai import augment` keeps native-only project MCP servers and hooks from `.augment/settings.json` under `x-augment` in the imported settings spec. Files that contain literal credentials need references before import.
 
 ## Verify
 

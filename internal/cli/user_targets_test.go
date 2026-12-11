@@ -15,6 +15,7 @@ func TestUserTargets_TableInvariants(t *testing.T) {
 	for _, name := range adapters.Names() {
 		known[name] = true
 	}
+	hookFormats := []string{"antigravity", "augment", "claude", "copilot", "cursor", "factory", "kimi-toml", "openhands", "trae", "vibe-toml"}
 	for name, g := range userTargets {
 		if !known[name] {
 			t.Errorf("%s: user-level target is not a known adapter", name)
@@ -46,7 +47,7 @@ func TestUserTargets_TableInvariants(t *testing.T) {
 		if g.instructions != "" && g.rules != "" {
 			t.Errorf("%s: rules dir is only for a target with no instructions file", name)
 		}
-		if g.hooks != "" && g.hooksFormat != "claude" && g.hooksFormat != "cursor" && g.hooksFormat != "augment" && g.hooksFormat != "copilot" && g.hooksFormat != "factory" && g.hooksFormat != "trae" && g.hooksFormat != "antigravity" && g.hooksFormat != "vibe-toml" && g.hooksFormat != "kimi-toml" {
+		if g.hooks != "" && !slices.Contains(hookFormats, g.hooksFormat) {
 			t.Errorf("%s: hooks file %q has no native schema", name, g.hooks)
 		}
 		if g.hooksFormat != "" && g.hooks == "" {

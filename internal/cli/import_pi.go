@@ -2,17 +2,24 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/pi"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
+
+const piOverrideInstructions = "AGENTS.override.md"
 
 func (im importer) importFromPi(root string, cfg *config.Config) error {
 	src := cfg.Sources
@@ -23,7 +30,21 @@ func (im importer) importFromPi(root string, cfg *config.Config) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Skills, src.Commands, src.MCPs, src.Settings); err != nil {
 		return err
 	}
-	rules, err := im.importCodexRules(root, im.importSourcePath(root, src.Rules), src, importCodexOpts{})
+	overridePath := filepath.Join(root, piOverrideInstructions)
+	override, err := im.readProjectEntryFile(root, overridePath)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("read %s: %w", overridePath, err)
+	}
+	hasOverride := err == nil
+	files, err := im.findHierarchicalMainFiles(root, "AGENTS.md", src)
+	if err != nil {
+		return err
+	}
+	if hasOverride {
+		files = slices.DeleteFunc(files, func(f hierarchicalFile) bool { return f.globs == "" })
+		files = slices.Insert(files, 0, hierarchicalFile{path: overridePath})
+	}
+	rules, err := im.importCodexRulesFrom(root, im.importSourcePath(root, src.Rules), files, src, importCodexOpts{})
 	if err != nil {
 		return err
 	}
@@ -52,11 +73,30 @@ func (im importer) importFromPi(root string, cfg *config.Config) error {
 	if err != nil {
 		return err
 	}
-	if _, err := im.mirrorMainFile(root, "AGENTS.md"); err != nil {
+	if err := im.importPiRootInstructions(root, hasOverride, override); err != nil {
 		return err
 	}
 	im.printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindSkill: skills, spec.KindCommand: commands, spec.KindMCP: mcps, spec.KindSettings: settings}, "")
 	return nil
+}
+
+func (im importer) importPiRootInstructions(root string, hasOverride bool, override []byte) error {
+	if !hasOverride {
+		_, err := im.mirrorMainFile(root, "AGENTS.md")
+		return err
+	}
+	sess := adapters.NewSession(adapters.DiscardNotes)
+	sess.SetProjectFileAccess(im.files)
+	current, err := sess.ReadInstructionsFile(root, agnosticMainFile)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("read %s: %w", agnosticMainFile, err)
+	}
+	if !isEntryPointSeed(header.Strip(string(current))) {
+		return nil
+	}
+	body := header.Strip(adapters.StripGeneratedAppendices(string(override)))
+	_, err = im.mirrorBody(root, piOverrideInstructions, body, "AGENTS.md")
+	return err
 }
 
 var piSkillFields = fieldsOf("name", "description", "license", "compatibility", "metadata", "allowed-tools", "disable-model-invocation")

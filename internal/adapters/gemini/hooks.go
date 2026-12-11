@@ -1,6 +1,8 @@
 package gemini
 
 import (
+	"fmt"
+
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -39,6 +41,9 @@ func buildHooks(sess *emit.Session, hooks []spec.Entry) map[string]any {
 		definition := map[string]any{"hooks": handlers}
 		if matcher, _ := meta["matcher"].(string); matcher != "" {
 			definition["matcher"] = matcher
+			if event == "SessionStart" && matcher == "compact" {
+				sess.Notes().Project(fmt.Sprintf("gemini: hook %q uses a SessionStart matcher of compact, which Gemini does not fire. Use PreCompress to run before compaction.", h.Name))
+			}
 		}
 		if sequential, ok := meta["sequential"].(bool); ok {
 			definition["sequential"] = sequential

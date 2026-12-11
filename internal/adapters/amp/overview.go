@@ -3,6 +3,7 @@ package amp
 import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
 // NativeArtifacts describes where Amp reads each generated artifact,
@@ -18,6 +19,6 @@ import (
 func (Adapter) NativeArtifacts(cfg *config.Config) []emit.NativeArtifact {
 	return []emit.NativeArtifact{
 		{Label: "Skills", Location: emit.OutputSkillsDir(cfg, target, defaultSkillsDir) + "/"},
-		{Label: "MCP servers", Location: emit.OutputMCPFile(cfg, target, defaultMCPFile)},
+		{Label: "MCP servers", Location: WorkspaceSettingsPath(".", cfg, projectfs.Access{})},
 	}
 }

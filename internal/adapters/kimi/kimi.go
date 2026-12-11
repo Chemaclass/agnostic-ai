@@ -4,6 +4,7 @@ package kimi
 import (
 	"fmt"
 	"maps"
+	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -53,14 +54,17 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if err := (Adapter{}).EmitAgents(sess, b.Agents, emit.OutputAgentsDir(cfg, target, defaultAgentsDir), dryRun); err != nil {
 		return err
 	}
+	skillDir := emit.OutputSkillsDir(cfg, target, defaultSkillsDir)
 	for _, s := range b.Skills {
 		if err := validateSkill(s); err != nil {
 			return err
 		}
-		dir := emit.OutputSkillsDir(cfg, target, defaultSkillsDir)
-		if err := sess.WriteSkillFolderWith(s, dir, (Adapter{}).SkillMarkdown(s), dryRun); err != nil {
+		if err := sess.WriteSkillFolderWith(s, skillDir, (Adapter{}).SkillMarkdown(s), dryRun); err != nil {
 			return err
 		}
+	}
+	if len(b.Skills) > 0 {
+		noteNestedSkills(sess, skillDir, len(b.Skills))
 	}
 	if err := sess.EmitLegacyRulesFile(b, cfg, target, emit.MergedOpts{Title: "AGENTS.md"}, dryRun); err != nil {
 		return err
@@ -82,6 +86,21 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 		}
 	}
 	return emitConfig(sess, b, cfg, dryRun)
+}
+
+func noteNestedSkills(sess *emit.Session, path string, count int) {
+	layout, err := sess.ProjectFileAccess().Git.LayoutAt(".")
+	if err != nil || !layout.HasToplevel || layout.Prefix == "" {
+		return
+	}
+	output, err := sess.ProjectAbs(path)
+	if err != nil {
+		return
+	}
+	sess.Notes().NoteTargetPreview(target, spec.KindSkill, count, fmt.Sprintf(
+		"Kimi Code loads project skills from the Git root at %q by default. This project writes %q. Put skills in %s or .agents/skills at the Git root to use default discovery.",
+		filepath.ToSlash(layout.Toplevel), filepath.ToSlash(output), defaultSkillsDir,
+	))
 }
 
 var nativeName = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)

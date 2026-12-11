@@ -124,7 +124,7 @@ func settingsKeys(settings []spec.Entry, notes *emit.Notes) (map[string]any, int
 	for key, patterns := range lists {
 		keys[key] = patterns
 	}
-	notes.MergeSettingsCustomKeys(keys, settings, target)
+	notes.MergeSettingsCustomKeys(keys, settings, target, HooksDisabledKey)
 	return keys, dropped
 }
 

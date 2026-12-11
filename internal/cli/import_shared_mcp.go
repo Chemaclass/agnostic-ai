@@ -73,12 +73,16 @@ func (im importer) readJSONMapAtWith(srcPath, mapKey string, jsonc bool) (map[st
 	if !ok {
 		return nil, nil
 	}
+	return im.importableMCPServers(srcPath, mapKey, data, m)
+}
+
+func (im importer) importableMCPServers(srcPath, mapKey string, data []byte, servers map[string]any) (map[string]any, error) {
 	skipped, err := im.skipAppliedPackMCPs(srcPath, mapKey, data)
 	if err != nil {
 		return nil, err
 	}
 	out := map[string]any{}
-	for k, val := range m {
+	for k, val := range servers {
 		if skipped[k] {
 			continue
 		}

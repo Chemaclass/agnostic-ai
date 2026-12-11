@@ -163,6 +163,7 @@ func TestEmit_Hook_NotesHandlersTheirEventCannotRun(t *testing.T) {
 		want string
 	}{
 		{"prompt on SessionStart", map[string]any{"event": "SessionStart", "type": "prompt", "prompt": "Summarize."}, "prompt hooks"},
+		{"prompt on Interrupt", map[string]any{"event": "Interrupt", "type": "prompt", "prompt": "Summarize."}, "prompt hooks"},
 		{"prompt on SessionEnd", map[string]any{"event": "SessionEnd", "type": "prompt", "prompt": "Summarize."}, "prompt hooks"},
 		{"http on SessionStart", map[string]any{"event": "SessionStart", "type": "http", "url": "https://example.test/h"}, "http hooks"},
 		{"http on Setup", map[string]any{"event": "Setup", "type": "http", "url": "https://example.test/h"}, "http hooks"},

@@ -17,6 +17,9 @@ func (Adapter) HookPaths() emit.HookPaths { return hookPaths }
 
 const defaultHooksFile = ".factory/hooks.json"
 
+// HooksDisabledKey is the standalone hook file's top-level policy flag.
+const HooksDisabledKey = "hooksDisabled"
+
 // hookLifecycle is the event order docs.factory.com/harness/hooks' own
 // Event Reference table uses: PreToolUse, PostToolUse, UserPromptSubmit,
 // Notification, Stop, SubagentStop, PreCompact, SessionStart,
@@ -106,9 +109,9 @@ func (d *hooksDoc) MarshalJSON() ([]byte, error) {
 // for hooks: "Project | `.factory/hooks.json` | Commit to share with
 // teammates." (docs.factory.com/harness/hooks, #629). Entries sync did
 // not write stay, and only sync's own leave when the specs go (#1858).
-func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRun bool) error {
+func emitHooks(sess *emit.Session, hooks, settings []spec.Entry, cfg *config.Config, dryRun bool) error {
 	path := emit.OutputHooksFile(cfg, target, defaultHooksFile)
-	var planned any
+	planned := emit.NewOrderedJSON()
 	var order []string
 	if doc := buildHooksWithSession(sess, hooks, sess.Notes()); doc != nil {
 		order = doc.order
@@ -116,25 +119,34 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 		if err != nil {
 			return err
 		}
-		object := emit.NewOrderedJSON()
-		if err := json.Unmarshal(body, object); err != nil {
+		if err := json.Unmarshal(body, planned); err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}
-		planned = object
 		if err := sess.MaterializeNeutralHookScripts(hooks, target, emit.HookScriptsDir(target), dryRun); err != nil {
 			return err
 		}
 	}
-	if planned == nil {
+	if disabled, ok := hooksDisabled(settings); ok {
+		if err := planned.Set(HooksDisabledKey, disabled); err != nil {
+			return fmt.Errorf("%s: %w", path, err)
+		}
+		order = append(order, HooksDisabledKey)
+	}
+	if planned.Len() == 0 {
 		// Releasing the file takes out only sync's entries.
 		return nil
 	}
 	// Hook entries sync did not write stay; sync claims only its own (#1858).
-	keys, ok, err := sess.OwnedRootLists(path, planned, dryRun)
+	keys, ok, err := sess.OwnedRootLists(path, planned, dryRun, HooksDisabledKey)
 	if err != nil || !ok {
 		return err
 	}
 	return sess.MergeJSONFileOrdered(path, keys, nil, order, dryRun)
+}
+
+func hooksDisabled(settings []spec.Entry) (bool, bool) {
+	value, ok := emit.SettingsCustomKeys(settings, target)[HooksDisabledKey].(bool)
+	return value, ok
 }
 
 // buildHooks returns the rendered document, or nil when no spec

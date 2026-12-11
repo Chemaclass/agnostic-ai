@@ -99,16 +99,13 @@ func syncGrantedWrite(rule string, roots adapters.GrantedRoots) bool {
 	return found && roots.Has(dir)
 }
 
-func (im importer) importAugmentPermissions(root, dstDir string) (int, error) {
-	src := filepath.Join(root, ".augment", "settings.json")
-	doc, found, err := readNativeJSONWithImporter[struct {
-		ToolPermissions      []any  `json:"toolPermissions"`
-		DefaultModel         string `json:"defaultModel"`
-		DefaultThinkingLevel string `json:"defaultThinkingLevel"`
-	}](im, src, true)
-	if err != nil || !found {
-		return 0, err
-	}
+type augmentImportPermissions struct {
+	ToolPermissions      []any  `json:"toolPermissions"`
+	DefaultModel         string `json:"defaultModel"`
+	DefaultThinkingLevel string `json:"defaultThinkingLevel"`
+}
+
+func (im importer) importAugmentPermissions(src, dstDir string, doc augmentImportPermissions) (int, error) {
 	own := augmentSettingsSpec + ".yaml"
 	others, err := im.otherSettingsSpecsFor("augment", dstDir, filepath.Join(dstDir, own))
 	if err != nil {

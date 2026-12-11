@@ -264,8 +264,12 @@ func walkToolFiles(root, tool string, access projectfs.Access, visit func(rel st
 // .mcp.json, from the constants and settings the importer itself uses.
 var importInputFiles = map[string]func(cfg *config.Config) []string{
 	"claude":      func(*config.Config) []string { return []string{claudeMCPFile} },
-	"copilot":     func(*config.Config) []string { return []string{copilotMCPFile, copilotCLIMCPFile} },
-	"openhands":   func(*config.Config) []string { return []string{openhandsMCPFile} },
+	"aider":       aiderImportInputFiles,
+	"amp":         ampImportInputFiles,
+	"copilot":     func(*config.Config) []string { return []string{copilotMCPFile, copilotCLIMCPFile, copilotRootMCPFile} },
+	"opencode":    func(*config.Config) []string { return opencodeProjectConfigFiles },
+	"pi":          func(*config.Config) []string { return []string{piOverrideInstructions} },
+	"openhands":   openhandsImportInputPaths,
 	"antigravity": func(cfg *config.Config) []string { return []string{antigravityMCPFileFromCfg(cfg)} },
 	"codebuddy":   func(*config.Config) []string { return []string{".mcp.json", "mcp.json"} },
 }
