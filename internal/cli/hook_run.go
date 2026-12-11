@@ -85,22 +85,9 @@ func newHookRunCmd() *cobra.Command {
 				return errs.Coded(errs.CodeFlagConflict, "--format: expected %q or %q, got %q", "text", "json", format)
 			}
 			if payloadFile != "" {
-				// Changed, not the value: --prompt "" is a prompt too.
-				if cmd.Flags().Changed("edit") || cmd.Flags().Changed("bash") || cmd.Flags().Changed("prompt") {
-					return errs.Coded(errs.CodeFlagConflict, "--payload replaces --edit, --bash, and --prompt")
-				}
-				raw, err := os.ReadFile(payloadFile)
-				switch {
-				case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR), errors.Is(err, syscall.EISDIR):
-					// A --payload that names no file is a flag mistake;
-					// a file it cannot read keeps its cause.
-					return errs.Coded(errs.CodeFlagConflict, "read --payload: %w", err)
-				case err != nil:
-					return fmt.Errorf("read --payload: %w", err)
-				}
-				var event map[string]json.RawMessage
-				if err := json.Unmarshal(raw, &event); err != nil || event == nil {
-					return errs.Coded(errs.CodeFlagConflict, "parse %s: want a JSON object", payloadFile)
+				raw, err := readHookRunPayload(cmd, payloadFile)
+				if err != nil {
+					return err
 				}
 				in.Raw = raw
 			}
@@ -187,6 +174,27 @@ func newHookRunCmd() *cobra.Command {
 	_ = cmd.RegisterFlagCompletionFunc("expect", cobra.FixedCompletions([]string{"allow", "block"}, cobra.ShellCompDirectiveNoFileComp))
 	_ = cmd.RegisterFlagCompletionFunc("format", cobra.FixedCompletions([]string{"text", "json"}, cobra.ShellCompDirectiveNoFileComp))
 	return cmd
+}
+
+func readHookRunPayload(cmd *cobra.Command, payloadFile string) ([]byte, error) {
+	// Changed, not the value: --prompt "" is a prompt too.
+	if cmd.Flags().Changed("edit") || cmd.Flags().Changed("bash") || cmd.Flags().Changed("prompt") {
+		return nil, errs.Coded(errs.CodeFlagConflict, "--payload replaces --edit, --bash, and --prompt")
+	}
+	raw, err := os.ReadFile(payloadFile)
+	switch {
+	case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR), errors.Is(err, syscall.EISDIR):
+		// A --payload that names no file is a flag mistake;
+		// a file it cannot read keeps its cause.
+		return nil, errs.Coded(errs.CodeFlagConflict, "read --payload: %w", err)
+	case err != nil:
+		return nil, fmt.Errorf("read --payload: %w", err)
+	}
+	var event map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &event); err != nil || event == nil {
+		return nil, errs.Coded(errs.CodeFlagConflict, "parse %s: want a JSON object", payloadFile)
+	}
+	return raw, nil
 }
 
 // noHookError names the hooks the project has, so a typo is easy to
