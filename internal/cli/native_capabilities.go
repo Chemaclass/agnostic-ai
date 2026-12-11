@@ -87,21 +87,9 @@ var matcherAcceptingEvents = setOf(
 	"session_start", "session_end",
 )
 
-var targetsSupportingKind = func() kindSupport {
-	byKind := make(kindSupport)
-	for _, target := range adapters.CapabilityMatrix() {
-		for _, kind := range target.Supports {
-			if byKind[kind] == nil {
-				byKind[kind] = make(map[string]struct{})
-			}
-			byKind[kind][target.Name] = struct{}{}
-		}
-	}
-	return byKind
-}()
+var targetsSupportingKind = adapters.TargetsSupportingKind()
 
-// kindSupport maps each spec kind to the targets that write it.
-type kindSupport map[spec.Kind]map[string]struct{}
+type kindSupport = adapters.KindSupport
 
 func setOf(items ...string) map[string]struct{} {
 	out := make(map[string]struct{}, len(items))

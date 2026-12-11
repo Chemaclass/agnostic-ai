@@ -14,6 +14,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/kimi"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
+	"github.com/chemaclass/agnostic-ai/internal/markdown"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -463,6 +464,14 @@ func (im importer) importKimiHooks(path string, records []map[string]any, dst st
 	return nil
 }
 
+func kimiHookIdentity(record map[string]any) string {
+	canonical := maps.Clone(record)
+	if command, ok := canonical["command"].(string); ok {
+		canonical["command"] = kimi.DeclaredHookCommand(command)
+	}
+	return "kimi-" + adapters.ContentSum(string(kimiRecordJSON(canonical)))
+}
+
 func kimiRecordJSON(r map[string]any) []byte { data, _ := json.Marshal(r); return data }
 
 func (im importer) readKimiInstructions(root, path string) ([]byte, error) {
@@ -471,12 +480,12 @@ func (im importer) readKimiInstructions(root, path string) ([]byte, error) {
 		return nil, err
 	}
 	body := string(data)
-	start, end := strings.Index(body, userStart), strings.Index(body, userEnd)
+	start, end := strings.Index(body, markdown.UserInstructionsStart), strings.Index(body, markdown.UserInstructionsEnd)
 	if (start >= 0) != (end >= 0) || start >= 0 && end < start {
 		return nil, fmt.Errorf("%s: corrupt agnostic-ai user-level instruction block", path)
 	}
 	if start >= 0 {
-		body = body[:start] + body[end+len(userEnd):]
+		body = body[:start] + body[end+len(markdown.UserInstructionsEnd):]
 	}
 	return []byte(strings.TrimSpace(body)), nil
 }

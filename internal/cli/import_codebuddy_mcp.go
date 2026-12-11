@@ -1,9 +1,12 @@
 package cli
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codebuddy"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -20,9 +23,13 @@ func (im importer) readCodebuddyMCPMap(path string) (map[string]any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", path, err)
 	}
-	doc, err := settingsValues(path, "json", data)
-	if err != nil {
-		return nil, err
+	if len(bytes.TrimSpace(data)) == 0 {
+		return nil, nil
+	}
+	stripped, _ := adapters.StripJSONC(data)
+	var doc map[string]any
+	if err := json.Unmarshal(stripped, &doc); err != nil {
+		return nil, fmt.Errorf("parse %s: %w", path, err)
 	}
 	raw, set := doc["mcpServers"]
 	if !set {

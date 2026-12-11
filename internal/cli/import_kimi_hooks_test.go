@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/kimi"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
@@ -128,5 +129,16 @@ func TestImportKimi_ValidatesAllHooksBeforeCreatingSources(t *testing.T) {
 	}
 	if _, err := os.Stat(dst); !os.IsNotExist(err) {
 		t.Errorf("failed validation created hook source directory: %v", err)
+	}
+}
+
+func TestImportKimi_HookIdentityIncludesTextOutsideUserMarkers(t *testing.T) {
+	record := map[string]any{
+		"event":   "Stop",
+		"command": "echo 'before " + userStart + " marker " + userEnd + " after'",
+	}
+	want := "kimi-" + adapters.ContentSum(string(kimiRecordJSON(record)))
+	if got := kimiHookIdentity(record); got != want {
+		t.Errorf("hook identity = %q, want the sum of the whole record %q", got, want)
 	}
 }

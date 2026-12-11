@@ -189,19 +189,6 @@ func emptyJSON(raw json.RawMessage) bool {
 	return false
 }
 
-// mcpFileImporters maps each whole MCP file an importer reads to that
-// importer.
-var mcpFileImporters = map[string]string{
-	filepath.ToSlash(cursorMCPFile): "cursor",
-	claudeMCPFile:                   "claude",
-	kiroMCPFile:                     "kiro",
-	".junie/mcp/mcp.json":           "junie",
-	factoryMCPFile:                  "factory",
-	traeMCPFile:                     "trae",
-	windsurfMCPFile:                 "windsurf",
-	warpMCPFile:                     "warp",
-}
-
 // mcpKeepStep is the step that brings the servers of the MCP file at
 // path into specs: the importer that reads it, or adding them by hand.
 func mcpKeepStep(cfg *config.Config, path string) string {

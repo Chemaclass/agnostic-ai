@@ -2,17 +2,21 @@ package cli
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/ledger"
+	"github.com/chemaclass/agnostic-ai/internal/markdown"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
@@ -316,4 +320,98 @@ func nonStringKeyPath(value any, path, rootLabel string) string {
 		}
 	}
 	return ""
+}
+
+// refuseImportLinksFirst runs the link check import runs, before use
+// changes the project, when the run imports one of targets, picked as
+// useTools picks them. A run that imports nothing reads no tool file.
+func (im importer) refuseImportLinksFirst(cfg *config.Config, targets, importing []string) error {
+	if !slices.ContainsFunc(targets, func(t string) bool {
+		return slices.Contains(importSourceNames, t) && (slices.Contains(importing, t) && im.hasOwnConfig(cfg, t) || im.uncapturedInstructions(cfg, t))
+	}) {
+		return nil
+	}
+	return im.checkImportNativeLinks(".", cfg)
+}
+
+func heldInstructionsWithSession(sess *adapters.Session, captured string) (string, error) {
+	local, err := sess.ReadLocalInstructions()
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(local) == "" {
+		return captured, nil
+	}
+	return captured + "\n\n" + local, nil
+}
+
+func (im importer) uncapturedInstructions(cfg *config.Config, target string) bool {
+	files := im.files
+	path := adapters.EntryPointPath(cfg, target)
+	if path == "" || cfg.IsUnmanaged(path) {
+		return false
+	}
+	captured := ""
+	sess := newProjectSessionWithAccess(files, adapters.DiscardNotes)
+	if data, err := sess.ReadInstructionsFile(".", adapters.AgnosticEntryPointPath); err == nil {
+		captured = header.Strip(string(data))
+	}
+	held, err := heldInstructionsWithSession(sess, captured)
+	if err != nil {
+		return false
+	}
+	// A preview copy holds a link into .git as a link to nothing, so the
+	// project's file answers.
+	if original, ok := files.PreviewOriginal(path); ok {
+		path = original
+	}
+	uncaptured, err := im.handWrittenUncaptured(path, held)
+	return err == nil && uncaptured
+}
+
+func (im importer) hasOwnConfig(cfg *config.Config, target string) bool {
+	path := adapters.EntryPointPath(cfg, target)
+	// The importer reads the instructions file even when unmanaged, so a
+	// tool whose file stays its own is not imported at all.
+	if path != "" && cfg.IsUnmanaged(path) {
+		return false
+	}
+	if slices.Contains(detectExistingTargetsWithAccess(".", im.files), target) {
+		return true
+	}
+	if path == "" {
+		return false
+	}
+	data, err := im.readBounded(path)
+	if _, big := errors.AsType[*projectfs.FileTooLargeError](err); big {
+		return true
+	}
+	return err == nil && strings.TrimSpace(string(data)) != "" && !header.Has(string(data))
+}
+
+func (im importer) handWrittenUncaptured(path, captured string) (bool, error) {
+	data, err := projectfs.ReadBounded(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if projectfs.NamesFile(err) {
+		return false, projectfs.ReadError(path, err)
+	}
+	if err != nil {
+		return false, fmt.Errorf("%s: %w", path, err)
+	}
+	if strings.TrimSpace(string(data)) == "" || header.Has(string(data)) {
+		return false, nil
+	}
+	body := im.uncapturedEntryBody(".", path, captured, string(data))
+	// A CLAUDE.md that pulls AGENTS.md in with @AGENTS.md adds only
+	// what follows that line.
+	if rest, ok := adapters.SplitAgentsCompanion(body); ok {
+		body = rest
+	}
+	if strings.TrimSpace(body) == "" {
+		return false, nil
+	}
+	_, missing, _ := markdown.FoldText(captured, captured, body)
+	return len(missing) > 0, nil
 }

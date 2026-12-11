@@ -63,19 +63,7 @@ var cloudRequirementSettings = map[string]cloudRequirementLocations{
 }
 
 func resolvedCloudRequirementMeta(envs []spec.Entry, target string) map[string]any {
-	meta := map[string]any{}
-	for _, env := range envs {
-		if !env.EmitsTo(target) {
-			continue
-		}
-		resolved := adapters.ResolveMeta(env.Meta, target)
-		for _, field := range []string{spec.EnvironmentVariablesField, spec.EnvironmentAllowedDomainsField, "egressAllowlist"} {
-			if value, ok := resolved[field]; ok {
-				meta[field] = value
-			}
-		}
-	}
-	return meta
+	return adapters.ResolvedCloudRequirementMeta(envs, target)
 }
 
 func cloudEnvironmentRequirements(envs []spec.Entry, target string) ([]cloudVariableSetting, []cloudDomainSetting, bool) {

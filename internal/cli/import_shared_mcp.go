@@ -11,11 +11,27 @@ import (
 	"strconv"
 	"strings"
 
+	"go.yaml.in/yaml/v3"
+
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
+
+// mcpFileImporters maps each whole MCP file an importer reads to that
+// importer.
+var mcpFileImporters = map[string]string{
+	filepath.ToSlash(cursorMCPFile): "cursor",
+	claudeMCPFile:                   "claude",
+	kiroMCPFile:                     "kiro",
+	".junie/mcp/mcp.json":           "junie",
+	factoryMCPFile:                  "factory",
+	traeMCPFile:                     "trae",
+	windsurfMCPFile:                 "windsurf",
+	warpMCPFile:                     "warp",
+}
 
 // importJSONMCPMap reads servers from the given JSON key and writes one YAML file per server.
 func (im importer) importJSONMCPMap(target, srcPath, mapKey, dstDir string) (int, error) {
@@ -82,6 +98,8 @@ func (im importer) readJSONMapAtWith(srcPath, mapKey string, jsonc bool) (map[st
 	}
 	return out, nil
 }
+
+type mcpSpecOrderHints map[string][]string
 
 // writeMCPYAMLs writes one project MCP spec per server, read from
 // target's native file. target's own environment references become the
@@ -180,6 +198,35 @@ func encodeMCPSpec(name string, entry map[string]any, orders []mcpSpecOrderHints
 		return nil, fmt.Errorf("marshal mcp %s: %w", name, err)
 	}
 	return raw, nil
+}
+
+func marshalMCPSpec(doc map[string]any, name string, orders []mcpSpecOrderHints) ([]byte, error) {
+	if len(orders) == 0 || len(orders[0][name]) == 0 {
+		return yaml.Marshal(doc)
+	}
+	var node yaml.Node
+	if err := node.Encode(doc); err != nil {
+		return nil, err
+	}
+	native := textedit.MappingValue(&node, "x-pi")
+	tools := textedit.MappingValue(native, "toolExposure")
+	if tools != nil && tools.Kind == yaml.MappingNode {
+		reordered := []*yaml.Node{}
+		used := map[string]bool{}
+		for _, key := range orders[0][name] {
+			if i := textedit.MappingIndex(tools, key); i >= 0 && !used[key] {
+				reordered = append(reordered, tools.Content[i], tools.Content[i+1])
+				used[key] = true
+			}
+		}
+		for i := 0; i+1 < len(tools.Content); i += 2 {
+			if !used[tools.Content[i].Value] {
+				reordered = append(reordered, tools.Content[i], tools.Content[i+1])
+			}
+		}
+		tools.Content = reordered
+	}
+	return yaml.Marshal(&node)
 }
 
 // mcpLiteralRef is one value import rewrote so the spec holds no
@@ -790,11 +837,11 @@ func mcpLiteralNames(literals []mcpLiteral, referenced map[string]bool) []string
 	return names
 }
 
-func reportMCPLiteralRefs(refs []mcpLiteralRef, out runOutput) {
+func reportMCPLiteralRefs(refs []mcpLiteralRef, out importRunOutput) {
 	reportMCPLiteralRefsWithHint(refs, "import does not copy env or header values or URL credentials into specs; export each variable above in the shell that starts your tool", out)
 }
 
-func reportMCPLiteralRefsWithHint(refs []mcpLiteralRef, hint string, out runOutput) {
+func reportMCPLiteralRefsWithHint(refs []mcpLiteralRef, hint string, out importRunOutput) {
 	if len(refs) == 0 {
 		return
 	}

@@ -124,7 +124,7 @@ func (im importer) newLocalImportGuard(root string, cfg *config.Config) (*localI
 	if layer, ok := resolveProjectUserLayer(root, stderr); ok {
 		var err error
 		if local, err = spec.LoadLayeredWithAccess([]spec.Layer{layer}, files); err != nil {
-			return nil, fmt.Errorf("load %s: %w", defaultProjectUser, err)
+			return nil, fmt.Errorf("load %s: %w", config.DefaultProjectUser, err)
 		}
 	}
 	entries := local.All()
@@ -142,7 +142,7 @@ func (im importer) newLocalImportGuard(root string, cfg *config.Config) (*localI
 			return nil, fmt.Errorf("load built-ins for import: %w", err)
 		}
 		for _, e := range bundle.All() {
-			if e.Layer == layerNameBuiltin {
+			if e.Layer == spec.BuiltinLayerName {
 				entries = append(entries, e)
 				builtinLabels[string(e.Kind)+" "+e.Name] = true
 				if e.Kind == spec.KindHook {
@@ -155,7 +155,7 @@ func (im importer) newLocalImportGuard(root string, cfg *config.Config) (*localI
 				continue
 			}
 			for _, e := range bundle.For(target).Skills {
-				if e.Layer == layerNameBuiltin {
+				if e.Layer == spec.BuiltinLayerName {
 					if builtinCommands[target] == nil {
 						builtinCommands[target] = map[string]bool{}
 					}
@@ -577,7 +577,7 @@ func (g *localImportGuard) printNote(w io.Writer) {
 		if len(local) > 0 {
 			_, _ = fmt.Fprintf(w,
 				"  note: left %d local spec%s out of the shared source; edit them under %s/: %s\n",
-				len(local), english.Plural(len(local)), defaultProjectUser, strings.Join(local, ", "))
+				len(local), english.Plural(len(local)), config.DefaultProjectUser, strings.Join(local, ", "))
 		}
 		if len(bundled) > 0 {
 			_, _ = fmt.Fprintf(w, "  note: left built-in specs out of the shared source: %s; create a project spec with the same name to customize one\n", strings.Join(bundled, ", "))
@@ -595,6 +595,6 @@ func (g *localImportGuard) printNote(w io.Writer) {
 		}
 		_, _ = fmt.Fprintf(w,
 			"  note: kept the shared %s as they were; %s/ feeds the same native files, so import cannot tell its specs apart\n",
-			strings.Join(slices.Sorted(maps.Keys(kinds)), ", "), defaultProjectUser)
+			strings.Join(slices.Sorted(maps.Keys(kinds)), ", "), config.DefaultProjectUser)
 	}
 }

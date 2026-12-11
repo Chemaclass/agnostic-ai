@@ -23,14 +23,15 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/markdown"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 const (
-	userStart   = "<!-- agnostic-ai:global:start -->"
-	userEnd     = "<!-- agnostic-ai:global:end -->"
+	userStart   = markdown.UserInstructionsStart
+	userEnd     = markdown.UserInstructionsEnd
 	envUserRoot = "AGNOSTIC_AI_HOME"
 	// Version 6 records the hooks file containers sync created; version
 	// 8 records the permission rules sync wrote; version 9 records the

@@ -6,6 +6,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/chemaclass/agnostic-ai/internal/config"
 )
 
 // helperFile names one tool-native file that lives outside the
@@ -39,7 +41,7 @@ var helperFilesByTool = map[string][]helperFile{
 
 // helperOverlayPath returns the captured overlay path for a helper.
 func helperOverlayPath(root, tool, basename string) string {
-	return filepath.Join(root, agnosticOverlayDir, tool, basename)
+	return filepath.Join(root, config.AgnosticOverlayDir, tool, basename)
 }
 
 // captureHelperFiles copies the tool-native helper files declared in

@@ -124,6 +124,23 @@ func ResolveMeta(meta map[string]any, target string) map[string]any {
 	return emit.DiscardNotes.ResolveMeta(meta, target)
 }
 
+// ResolvedCloudRequirementMeta layers the environment requirements a target sees.
+func ResolvedCloudRequirementMeta(envs []spec.Entry, target string) map[string]any {
+	meta := map[string]any{}
+	for _, env := range envs {
+		if !env.EmitsTo(target) {
+			continue
+		}
+		resolved := ResolveMeta(env.Meta, target)
+		for _, field := range []string{spec.EnvironmentVariablesField, spec.EnvironmentAllowedDomainsField, "egressAllowlist"} {
+			if value, ok := resolved[field]; ok {
+				meta[field] = value
+			}
+		}
+	}
+	return meta
+}
+
 // RewriteHookPath re-exports emit.RewriteHookPath, which points a hook
 // command at target's own hooks directory.
 func RewriteHookPath(cmd, target string, metadata ...map[string]any) string {

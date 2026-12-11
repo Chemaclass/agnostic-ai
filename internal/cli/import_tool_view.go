@@ -166,7 +166,7 @@ func (g *importViewGuard) settle(im importer, root string, access importPreviewA
 			if err == nil {
 				specs = append(specs, candidate{path: path, tools: tools, old: old})
 			}
-		case filealias.LexicallyUnder(path, filepath.Join(root, agnosticOverlayDir)):
+		case filealias.LexicallyUnder(path, filepath.Join(root, config.AgnosticOverlayDir)):
 			overlays = append(overlays, path)
 		}
 	}
@@ -611,7 +611,7 @@ func (im importer) loadImportProject(root string) (*config.Config, spec.Bundle, 
 	}
 	return loadProjectWarningWithAccess(root, func(layers []spec.Layer) (spec.Bundle, error) {
 		for i, layer := range layers {
-			if layer.Name == layerNameProject {
+			if layer.Name == spec.ProjectLayerName {
 				layers[i].Sources = im.importMappedSources(root, layer.Sources)
 			}
 		}

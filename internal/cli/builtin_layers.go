@@ -15,7 +15,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-const layerNameBuiltin = "builtin"
+const layerNameBuiltin = spec.BuiltinLayerName
 
 type builtinRef struct {
 	Name    string `json:"name"`

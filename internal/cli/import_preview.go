@@ -14,6 +14,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"syscall"
 	"unicode/utf8"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
@@ -26,6 +27,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 // importPreviewDirPrefix names the temporary project copy an import
@@ -66,59 +68,6 @@ type importPreview struct {
 	// command is the command line that writes the plan, or "" when the
 	// preview is not of the import command.
 	command string
-}
-
-// previewImport prints the plan of `import --dry-run --diff` for args.
-func previewImport(args []string, overwrite bool, requirements requirementOptions, outputs ...runOutput) error {
-	return reportImportPlan(args, nil, overwrite, true, requirements, outputs...)
-}
-
-// dryRunImport prints the plan of `import --dry-run` for args: one line
-// per path the import would write, sorted and listed once however many
-// stages write it, ending with a count. Equivalent in shape to
-// `sync --plan`. prepare, when set, runs in the copy before the import,
-// as the scaffold of `init --from` does.
-func dryRunImport(args []string, prepare func(atomicfile.Writer) error, overwrite bool, requirements requirementOptions, outputs ...runOutput) error {
-	return reportImportPlan(args, prepare, overwrite, false, requirements, outputs...)
-}
-
-// reportImportPlan computes the plan of an import once and prints it in
-// the short form or, with diff, the long one. Both read the same
-// entries, the ones a real run checks before it keeps its writes, so the
-// two views and the real run cannot disagree. A failure a real run
-// answers by undoing its writes prints an empty plan; a failed source of
-// several still prints what the others planned, then returns the error,
-// as a real multi-source import does. Existing specs the import would replace
-// fail the preview as they fail a real run without overwrite.
-func reportImportPlan(args []string, prepare func(atomicfile.Writer) error, overwrite, diff bool, requirements requirementOptions, outputs ...runOutput) error {
-	preview, err := planImport(args, prepare, requirements, outputs...)
-	preview.overwrite = overwrite
-	if prepare == nil {
-		// The command that writes this plan. `init --from` previews through
-		// here too, and its own output names its command.
-		preview.command = "agnostic-ai import " + strings.Join(args, " ")
-		if overwrite {
-			preview.command += " --overwrite"
-		}
-	}
-	if err != nil {
-		// A real run that fails this way undoes its writes, so the plan
-		// is empty; one that keeps the other sources' writes still fails,
-		// so the plan ends without the command.
-		if importUndoesWrites(err) {
-			preview.entries = nil
-		}
-		preview.command = ""
-	}
-	if diff {
-		printImportPreview(os.Stdout, preview)
-	} else {
-		printImportPlan(os.Stdout, preview)
-	}
-	if blocked := preview.blocked(); len(blocked) > 0 {
-		return errors.Join(err, importOverwriteErrorf(blocked, func([]string) string { return importOverwriteRemedy(args) }, "so the import would stop before it writes any spec"))
-	}
-	return err
 }
 
 // blocked returns the existing specs a real run of the plan would stop
@@ -187,113 +136,6 @@ func (p importPreview) writes() int {
 		}
 	}
 	return n
-}
-
-// planImportPreview runs the import in a copy of the project and
-// compares the result with the project.
-func planImportPreview(args []string) (importPreview, error) {
-	return planImport(args, nil, requirementOptions{})
-}
-
-// planImport is planImportPreview with prepare run in the copy first.
-// The importers print as they do in a real run, which reads as a
-// finished import, so their output is held and only the lines a plan
-// needs are printed (see withPlanOutput).
-func planImport(args []string, prepare func(atomicfile.Writer) error, requirements requirementOptions, outputs ...runOutput) (importPreview, error) {
-	var preview importPreview
-	run := func(access importPreviewAccess) error {
-		// An import takes the project lock first, which writes the lock
-		// file and the fixed runtime entries of the root .gitignore, so a
-		// project where it cannot stops there. `init --from` takes its own
-		// in prepare.
-		if prepare == nil {
-			lock, err := acquireLedgerLockWithAccess(".", "import", access.planned)
-			if err != nil {
-				return err
-			}
-			defer func() { _ = lock.Close() }()
-		} else if _, _, err := config.LoadWithAccess(".", access.planned); err != nil {
-			// `init --from` loads the project it made before it imports,
-			// here with the read checks on the project's files in place.
-			return fmt.Errorf("load config after init: %w", err)
-		}
-		return withPlanOutput(access.run, selectOutput(outputs), requirements, func() error { return importArgsWithAccess(args, access) })
-	}
-	rec, err := runImportInCopy(run, prepare, func(access importPreviewAccess, rec *importRecorder) error {
-		var err error
-		preview, err = buildImportPreview(access, rec)
-		return err
-	})
-	if preview.order == nil {
-		preview.order = rec.order
-	}
-	return preview, err
-}
-
-// withPlanOutput runs fn, the importers of a preview, with the run's
-// stdout, stderr and summary log held back, then prints the held lines
-// except the ones that report progress, which start with an arrow, such
-// as "→ importing from claude" and "→ AGNOSTIC_AI.md seeded from
-// CLAUDE.md". Those say what an import did, and a preview did nothing.
-// Warnings and notes stay. Output it cannot hold prints as it comes.
-func withPlanOutput(run *importRun, output runOutput, requirements requirementOptions, fn func() error) error {
-	run.out = output
-	run.requirements = requirements
-	held, err := os.CreateTemp("", "agnostic-ai-import-plan-")
-	if err != nil {
-		return fn()
-	}
-	defer func() { _ = held.Close(); _ = os.Remove(held.Name()) }()
-	heldErr, err := os.CreateTemp("", "agnostic-ai-import-plan-err-")
-	if err != nil {
-		return fn()
-	}
-	defer func() { _ = heldErr.Close(); _ = os.Remove(heldErr.Name()) }()
-	stdout, stderr := importer{run: run}.streams()
-	log, diagnostics := output.Out, output.Err
-	var logBuf, diagnosticsBuf bytes.Buffer
-	if log == stdout {
-		output.Out = held
-	} else {
-		output.Out = &logBuf
-	}
-	if diagnostics == stderr {
-		output.Err = heldErr
-	} else {
-		output.Err = &diagnosticsBuf
-	}
-	run.out = output
-	prevOut, prevErr := run.stdout, run.stderr
-	run.stdout, run.stderr = held, heldErr
-	runErr := func() error {
-		defer func() { run.stdout, run.stderr = prevOut, prevErr }()
-		return fn()
-	}()
-	// The real run drops what it printed when it undoes its writes (see
-	// runGuardedImport), and ends with its error alone.
-	if importUndoesWrites(runErr) {
-		return runErr
-	}
-	if _, err := heldErr.Seek(0, io.SeekStart); err == nil {
-		_, _ = io.Copy(stderr, heldErr)
-	}
-	_, _ = diagnostics.Write(diagnosticsBuf.Bytes())
-	if _, err := held.Seek(0, io.SeekStart); err == nil {
-		if data, err := io.ReadAll(held); err == nil {
-			writePlanLines(stdout, data)
-		}
-	}
-	writePlanLines(log, logBuf.Bytes())
-	return runErr
-}
-
-// writePlanLines writes the lines of data a preview keeps.
-func writePlanLines(w io.Writer, data []byte) {
-	for _, line := range strings.Split(string(data), "\n") {
-		if text := strings.TrimSpace(line); text != "" && !strings.HasPrefix(text, "\U00002192") {
-			_, _ = fmt.Fprintln(w, line)
-		}
-	}
 }
 
 type importPreviewAccess struct {
@@ -684,7 +526,7 @@ func readImportPreviewBefore(project, file string, specDirs []string, files proj
 	if !inSpecDir(file, specDirs) {
 		return os.ReadFile(file)
 	}
-	roots := []string{project, filepath.Join(project, defaultProjectUser), filepath.Join(project, agnosticOverlayDir)}
+	roots := []string{project, filepath.Join(project, config.DefaultProjectUser), filepath.Join(project, config.AgnosticOverlayDir)}
 	for _, dir := range specDirs {
 		if dir = filepath.FromSlash(dir); filepath.IsAbs(dir) {
 			roots = append(roots, dir)
@@ -787,9 +629,9 @@ func importPreviewDiff(e importPreviewEntry) string {
 		return fmt.Sprintf("--- %s (current)\n+++ %s\n(linked file not shown)\n", name, afterLabel)
 	}
 	if !e.existed {
-		return quotedDiff(e.path, "/dev/null", afterLabel, "", string(e.after), true, diffBodyMax, term.SafeLines)
+		return textedit.QuotedDiff(e.path, "/dev/null", afterLabel, "", string(e.after), true, textedit.DiffBodyMax, term.SafeLines)
 	}
-	return quotedDiff(e.path, name+" (current)", afterLabel, string(e.before), string(e.after), false, diffBodyMax, term.SafeLines)
+	return textedit.QuotedDiff(e.path, name+" (current)", afterLabel, string(e.before), string(e.after), false, textedit.DiffBodyMax, term.SafeLines)
 }
 
 // isBinary reports whether data is not printable as text.
@@ -909,6 +751,90 @@ func copyImportPreviewTree(src, dst string, tree importTree, keep previewKeep) (
 		excluded: []string{config.ResolveSourceExisting(dst)}, modes: &previewModes{},
 	}
 	return previewCopy{outsideFiles: c.outsideFiles, nested: c.nested, links: c.links, held: c.held, files: c.files, dirs: c.dirs, modes: c.modes}, c.copyDir(root, dst)
+}
+
+// copyImportSourceDir copies the source folder dir to target. A missing
+// folder is left for the import to create, unless dir is a link, which
+// the import cannot create through. The copy leaves each retained
+// folder as it is. With mirror, target is where the import in the copy
+// looks for dir, and a folder that cannot be copied is mirrored there
+// (see mirrorImportSourcePath).
+func copyImportSourceDir(dir, target, previewRoot string, retained []string, mirror bool, copied previewCopy) error {
+	root, resolveErr := config.ResolveSourceAlias(dir)
+	if mirror {
+		if info, err := os.Stat(root); resolveErr != nil || err != nil || !info.IsDir() {
+			return mirrorImportSourcePath(dir, target, previewRoot, copied.modes)
+		}
+	}
+	if resolveErr != nil && !errors.Is(resolveErr, fs.ErrNotExist) {
+		return fmt.Errorf("%s: %w", dir, resolveErr)
+	}
+	if resolveErr != nil {
+		if info, err := os.Lstat(dir); err == nil && (info.Mode()&os.ModeSymlink != 0 || config.SourceDirectoryLink(info)) {
+			return fmt.Errorf("%s: %w", dir, resolveErr)
+		}
+		return nil
+	}
+	if err := os.MkdirAll(target, 0o700); err != nil {
+		return fmt.Errorf("create source preview: %w", err)
+	}
+	copier := previewCopier{root: root, dstRoot: target, detached: true,
+		excluded: []string{config.ResolveSourceExisting(previewRoot)}, retainedDirs: retained, visited: map[string]bool{root: true}, outsideFiles: map[string]bool{}, nested: map[string]bool{}, files: copied.files, dirs: copied.dirs, sourceCopy: true, modes: copied.modes}
+	if err := copier.copyDir(root, target); err != nil {
+		return fmt.Errorf("copy source %s for preview: %w", dir, err)
+	}
+	return nil
+}
+
+// mirrorImportSourcePath gives the copy, at target, the nearest entry on
+// the way to the source folder dir that exists: a folder with its mode,
+// an empty file, or a link to nothing for a link to nothing, so the
+// import in the copy stops where the real import stops. Nothing is made
+// once the copy already holds the folder above.
+func mirrorImportSourcePath(dir, target, previewRoot string, modes *previewModes) error {
+	p, t := dir, target
+	info, err := os.Lstat(p)
+	for errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+		parent := filepath.Dir(t)
+		if parent == t || !filealias.IsBelow(previewRoot, parent) {
+			return nil
+		}
+		if _, err := os.Lstat(parent); err == nil {
+			// The copy holds that folder, without the mode that stops
+			// the import creating dir in it.
+			if info, err := os.Stat(filepath.Dir(p)); err == nil && info.IsDir() {
+				modes.keepDir(parent, info.Mode().Perm())
+			}
+			return nil
+		}
+		p, t = filepath.Dir(p), parent
+		info, err = os.Lstat(p)
+	}
+	if err != nil {
+		return fmt.Errorf("%s: %w", dir, err)
+	}
+	if err := os.MkdirAll(filepath.Dir(t), 0o700); err != nil {
+		return fmt.Errorf("create source preview: %w", err)
+	}
+	if info.Mode()&os.ModeSymlink != 0 || config.SourceDirectoryLink(info) {
+		resolved, err := os.Stat(p)
+		if err != nil {
+			return os.Symlink(filepath.Join(previewRoot, "missing-source"), t)
+		}
+		info = resolved
+	}
+	if info.IsDir() {
+		if err := os.Mkdir(t, 0o700); err != nil {
+			return fmt.Errorf("create source preview: %w", err)
+		}
+		modes.keepDir(t, info.Mode().Perm())
+		return nil
+	}
+	if err := os.WriteFile(t, nil, 0o600); err != nil {
+		return fmt.Errorf("create source preview: %w", err)
+	}
+	modes.keepFile(t, info.Mode().Perm())
+	return nil
 }
 
 // previewKeep names what the preview copy keeps whole even when git
@@ -1269,7 +1195,7 @@ func (c previewCopier) copyDir(from, to string) error {
 			return err
 		}
 		target := filepath.Join(to, rel)
-		if target == filepath.Join(c.dstRoot, defaultBaseDir, projectLockName) {
+		if target == filepath.Join(c.dstRoot, projectfs.SourceBaseDir, config.ProjectLockName) {
 			return c.copyLockFile(path, target, d)
 		}
 		if d.Name() == ".git" && path != from {
@@ -1930,7 +1856,7 @@ func (c previewCopier) writtenThrough(rel, resolved string) bool {
 		}
 	}
 	for _, seg := range strings.Split(rel, "/") {
-		if c.keep.toolDirs[seg] || strings.EqualFold(seg, defaultBaseDir) {
+		if c.keep.toolDirs[seg] || strings.EqualFold(seg, projectfs.SourceBaseDir) {
 			return true
 		}
 		for dir := range c.keep.toolDirs {

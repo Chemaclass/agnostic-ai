@@ -38,13 +38,13 @@ const (
 // codexExecPoliciesOverlayPath returns the project-relative path to the
 // captured exec-policies overlay.
 func codexExecPoliciesOverlayPath(root string) string {
-	return filepath.Join(root, agnosticOverlayDir, codexExecPoliciesOverlayFile)
+	return filepath.Join(root, config.AgnosticOverlayDir, codexExecPoliciesOverlayFile)
 }
 
 // codexExecPoliciesHeaderOverlayPath returns the project-relative path to
 // the captured file-level header sidecar.
 func codexExecPoliciesHeaderOverlayPath(root string) string {
-	return filepath.Join(root, agnosticOverlayDir, codexExecPoliciesHeaderOverlayFile)
+	return filepath.Join(root, config.AgnosticOverlayDir, codexExecPoliciesHeaderOverlayFile)
 }
 
 // importCodexExecPolicies reads `.codex/rules/default.rules` (if present)
