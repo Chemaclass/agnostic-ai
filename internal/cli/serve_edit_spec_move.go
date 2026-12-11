@@ -322,6 +322,11 @@ func (h *specMoveHandler) plan(req specMoveRequest) (specMovePlan, error) {
 		}
 	}
 
+	plan.preview = h.previewForMove(req, root, entry.Path, plan, current)
+	return plan, nil
+}
+
+func (h *specMoveHandler) previewForMove(req specMoveRequest, root, entryPath string, plan specMovePlan, current []specMoveFile) specMovePreview {
 	home, _ := userHomeDir(os.Getenv)
 	display := func(level, path string) string {
 		if level == "global" {
@@ -333,24 +338,24 @@ func (h *specMoveHandler) plan(req specMoveRequest) (specMovePlan, error) {
 	if plan.folder {
 		destination = filepath.Join(plan.dst, "SKILL.md")
 	}
-	plan.preview = specMovePreview{
-		Source:       display(h.level(), entry.Path),
+	preview := specMovePreview{
+		Source:       display(h.level(), entryPath),
 		Destination:  display(req.To, destination),
 		Exists:       plan.existing,
 		Files:        make([]string, 0, len(plan.files)),
 		SyncCommands: h.syncCommands(req.Mode),
 	}
 	for _, f := range plan.files {
-		plan.preview.Files = append(plan.preview.Files, f.rel)
+		preview.Files = append(preview.Files, f.rel)
 	}
 	for _, f := range plan.scripts {
-		plan.preview.Scripts = append(plan.preview.Scripts, display(req.To, f.rel))
+		preview.Scripts = append(preview.Scripts, display(req.To, f.rel))
 	}
 	// One preview covers both buttons and the overwrite box: the revision
 	// names the spec and the two sides, not the choice.
 	identity := req
 	identity.Action, identity.Expected, identity.Mode, identity.Overwrite = "", "", "", false
-	shown := plan.preview
+	shown := preview
 	shown.SyncCommands = nil
 	sum := sha256.New()
 	_ = json.NewEncoder(sum).Encode(struct {
@@ -366,8 +371,8 @@ func (h *specMoveHandler) plan(req specMoveRequest) (specMovePlan, error) {
 		}
 		_, _ = sum.Write([]byte{0})
 	}
-	plan.preview.Expected = hex.EncodeToString(sum.Sum(nil))
-	return plan, nil
+	preview.Expected = hex.EncodeToString(sum.Sum(nil))
+	return preview
 }
 
 // destination is the peer's root and its spec folders.

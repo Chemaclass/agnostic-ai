@@ -265,6 +265,10 @@ func (flags *initFlags) run(cmd *cobra.Command, args []string) error {
 	if release, stable := companionapp.StableReleaseVersion(opts.Version); stable && !gitignoreEnabled && !flags.dryRun && outputFor(cmd).Verbosity >= levelDefault {
 		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), requiresExactPinNote(release))
 	}
+	return flags.importAfterInit(cmd, opts)
+}
+
+func (flags *initFlags) importAfterInit(cmd *cobra.Command, opts scaffoldOptions) error {
 	if flags.fromCLI == "" {
 		return nil
 	}
