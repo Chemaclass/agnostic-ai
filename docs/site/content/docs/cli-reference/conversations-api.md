@@ -31,7 +31,7 @@ List conversations, newest first, one week per page.
 |-------|---------|
 | `editor=<id>` | The editor chosen in Settings, so editor links use its scheme. |
 | `before=<time>` | The next page, which holds older conversations. |
-| `q=<words>` | A search. |
+| `q=<words>` | [Words, pull request or branch](@/docs/cli-reference/companion-search.md). |
 | `tool=claude`, `codex`, `cursor` or `chatgpt` | List one tool. |
 
 Each row has a `state`, the first of these that holds:
@@ -47,7 +47,7 @@ Each row has a `state`, the first of these that holds:
 
 {% <details summary="Search, paging and scope"> %}
 
-A search keeps the conversations of every age where each word appears in the title, folder, branch, latest prompt, latest reply, tool or app, as the row shows them. Case is ignored.
+A word search covers all ages. Each word must appear in the title, folder, branch, latest prompt, latest reply, tool or app, as the row shows them. Case is ignored.
 
 - A withheld field does not match.
 - Its pages hold only matches, and the page adds `matches`, the count across all pages.

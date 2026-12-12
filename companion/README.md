@@ -95,6 +95,7 @@ The steps are `downloading`, `verifying`, `upgrading` and `restarting`. The log 
   start time is known. Otherwise the row shows how recently it was updated.
 - Working chats with a known local process show their CPU use, including
   their child processes. The footer's load is a share of all processor cores.
+- Paste a GitHub pull request link in search, or type `example/shop#42` or `branch:fix/checkout`. Each result says whether the chat mentioned the pull request or branch, or recorded that branch.
 - Claude Code and Codex rows show the tokens they used today, with the four
   parts on hover. Above the footer, see today’s total, the share read from cache
   and the output count. When a row has

@@ -40,6 +40,11 @@ const tooltip = document.getElementById('tooltip')
 
 /** How long typing must pause before a search is sent. */
 const SEARCH_PAUSE_MS = 300
+const SEARCH_REASONS = new Map([
+  ['prMention', 'Pull request mentioned'],
+  ['branch', 'Recorded branch'],
+  ['branchMention', 'Branch mentioned'],
+])
 /** How long a short answer, such as a failed mark, stays on screen. */
 const TOAST_MS = 3200
 /** Only the first rows rise one after another; the rest arrive with the last of them. */
@@ -421,6 +426,8 @@ function rowOf(conversation, order, folderNames, under, now, cores) {
   } else {
     text.append(canRename ? renamableTitle(conversation, tip) : element('div', 'title', titleOf(conversation)))
   }
+  const match = state.query && SEARCH_REASONS.get(conversation.searchMatch)
+  if (match) text.append(element('div', 'search-match', match))
   const approval = approvalOf(conversation)
   const reply = replyOf(conversation)
   // A stop that went through shows on the line before the next list drops the shell.

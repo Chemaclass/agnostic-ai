@@ -388,6 +388,44 @@ test('search, select and open names the chosen conversation', async ({ page }) =
   expect((await opened).postDataJSON()).toEqual({ tool: 'cursor', id: 'active-1', title: 'Fix the login redirect' })
 })
 
+test('search explains branch and pull request matches and opens the selected chat', async ({ page }) => {
+  await openPanel(page)
+  const pull = 'https://github.com/example/shop/pull/42'
+  const branch = 'branch:fix/checkout'
+  await page.route('**/api/inbox?q=*', async (route) => {
+    const url = new URL(route.request().url())
+    const query = url.searchParams.get('q')
+    url.search = ''
+    const response = await route.fetch({ url: url.href })
+    const body = await response.json()
+    const view: ConversationsView = body.view
+    for (const chat of view.conversations) {
+      if (query === branch && chat.id === 'work-1') chat.searchMatch = 'branch'
+      if (query === branch && chat.id === 'reply-1') chat.searchMatch = 'branchMention'
+      if (query === pull && chat.id === 'work-1') chat.searchMatch = 'prMention'
+    }
+    view.conversations = view.conversations.filter(chat => chat.searchMatch)
+    view.matches = view.conversations.length
+    await route.fulfill({ response, json: body })
+  })
+
+  const search = page.getByLabel('Search every conversation')
+  await search.fill(branch)
+  const working = row(page, 'Refactor the search index')
+  await expect(working).toContainText('Recorded branch')
+  await expect(row(page, 'Draft the release notes')).toContainText('Branch mentioned')
+  await expect(page.getByRole('option')).toHaveCount(2)
+
+  await search.fill(pull)
+  await expect(working).toContainText('Pull request mentioned')
+  await expect(page.getByRole('option')).toHaveCount(1)
+  await page.keyboard.press('ArrowDown')
+  await expect(selected(page)).toContainText('Refactor the search index')
+  const opened = page.waitForRequest(request => request.url().endsWith('/api/open'))
+  await page.keyboard.press('Enter')
+  expect((await opened).postDataJSON()).toEqual({ tool: 'claude', id: 'work-1', title: 'Refactor the search index' })
+})
+
 test('Tab from search focuses a conversation and Enter opens it after a refresh', async ({ page }) => {
   await openPanel(page)
   const target = row(page, 'Approve the database migration')

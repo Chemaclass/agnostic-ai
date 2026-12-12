@@ -475,6 +475,7 @@ body {
 /* Why a row sits under Needs you, under its title: shells still running, a question, no activity, a new reply.
    The same look says what a row's orange shell lines are, when its reason does not. */
 
+.search-match,
 .needs-reason,
 .shells-lead {
   margin-top: 1px;

@@ -2,6 +2,5 @@
 # checked by `make size-growth-check` in CI. The number counts only while the
 # pull request edits this file; otherwise the allowance is 16384 bytes.
 # A pull request that needs more sets the bytes here and says why in a comment above them.
-# Addressing idle Codex threads over the local WebSocket and verifying
-# Companion prompt submissions adds 80 KiB to the stripped Linux CLI.
-81920
+# Exact PR and branch matching and bounded history reads for two local stores.
+32768
