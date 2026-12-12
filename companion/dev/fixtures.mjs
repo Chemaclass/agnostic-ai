@@ -28,7 +28,6 @@
 /**
  * The Companion inbox adds helper navigation and pending approvals to its rows.
  * @typedef {Omit<Conversation, 'helpers' | 'approvals'> & {
- *   promptReady?: boolean,
  *   helpers?: PreviewHelper[],
  *   approvals?: NonNullable<Conversation['approvals']> & {pending?: PendingRequest[]},
  * }} InboxConversation

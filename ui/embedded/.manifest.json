@@ -101,7 +101,7 @@
     "src/components/ui.tsx": "b2a4f2641f36aee8929151527ad61dfc703d3308c20507c76405b77624f85e7f",
     "src/components/useConversationFeedbackFocus.ts": "81fc7be154a35d41b39068bebc789312a4524238a6435bae49e0e6fff97ed6bf",
     "src/components/usePreviewFocus.ts": "837da2e433023dd2983b36c221ad7cf52ac0d5ec211e607a5d6606662a931fe9",
-    "src/contract.ts": "7656c474d103ce3c73bf32b24df344f8ae4ac50eafca64e8b587e0449ff8fc2d",
+    "src/contract.ts": "6a4edddc07c91808940a07d65ac2259902616ca19521021a86db5d9307d799c0",
     "src/fixtures/context.mock.json": "fbd79bc39f98c600c774d81c0cb3847851a45b69ed7098eae8e59fc53061e99c",
     "src/fixtures/conversations.mock.json": "6660300f33c814e47807ed4cf4571a383686e3af1f5d631d2359e46754fbb160",
     "src/fixtures/overview.mock.json": "6f91872c8abb873d5b359f103263667cd93255aeaac8cebb08bd7e09b01d3c1f",

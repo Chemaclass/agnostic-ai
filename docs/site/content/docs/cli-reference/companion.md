@@ -120,6 +120,26 @@ In the list, **Page Up** and **Page Down** move the selection by the chats that 
 
 **Quit Agnostic Companion** asks for confirmation and stops the app and its server. Open the app again or run `agnostic-ai companion` to use the shortcut again. The **Start at login** setting stays as you set it.
 
+## Send one prompt to several chats {#send-one-prompt}
+
+1. Click **Select** beside the ⋯ menu at the bottom of the list.
+2. Check the chats you want. Search by title or folder without losing your selection.
+3. Click **Write prompt** and type a message such as “Summarize your progress and flag anything that needs my attention.” Enter adds a line. **Edit chats** keeps your draft.
+4. Review the recipients and click **Send to 3 chats**. The button shows your actual count.
+
+Companion checks each chat again before sending. It skips busy chats and those waiting for your answer.
+
+- **Codex** needs an idle local CLI chat loaded in the Codex daemon. Companion sends to its thread ID, even if the terminal tab is unclear.
+- **Claude Code** needs an idle chat running in the foreground in Ghostty on macOS. Clear any draft there first. Companion pastes the prompt and presses Enter, which also submits text already in the input.
+
+**Sent** means Codex accepted the turn or Ghostty received the keystrokes. **Retry** sends only to chats marked **Not sent**. If delivery is uncertain, **Check chat** means you should look in the chat before sending again.
+
+### `POST /api/conversations/prompt`
+
+Only the Companion that started the server can submit a prompt. Its list marks eligible rows with `promptReady: true`. Each request names one chat with `tool`, `id` and `text` (up to 256 KiB). The server checks the chat again before submitting.
+
+The response includes `sent` and `message`. When `uncertain` is true or the response is lost, check the chat before retrying.
+
 ## Approvals {#approvals}
 
 Requests that need a decision appear under **Needs you**. Expand **N approved for you** on a chat to see recent approvals made by the hook. Run `agnostic-ai approvals status` to check the mode for each tool.

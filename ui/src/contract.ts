@@ -980,6 +980,7 @@ export interface Conversation {
   effort?: string
   /** A process or editor window has it open right now. */
   live?: boolean
+  promptReady?: boolean
   /** Set for a live conversation whose tool reports it. */
   activity?: ConversationActivity
   /** When the current turn started, if known. Set only while working. */
