@@ -739,11 +739,15 @@ func TestAugmentImport_RefusesConcurrentNativeAndPortableHookChanges(t *testing.
 }
 
 func TestAugmentImport_RefusesNativeConflictsWithPortableOwners(t *testing.T) {
-	for _, tc := range []struct{ name, path, spec, settings string }{
+	for _, tc := range []struct{ name, path, spec, settings, conflict string }{
+		{"MCP server map", ".agnostic-ai/settings/probe.yaml", "x-augment:\n  mcpServers: []\n",
+			`{"mcpServers":{"probe":{"command":"native-fixture"}}}`, "MCP servers conflict"},
 		{"MCP server", ".agnostic-ai/mcps/probe.yaml", "command: portable-fixture\n",
-			`{"mcpServers":{"probe":{"command":"native-fixture"}}}`},
+			`{"mcpServers":{"probe":{"command":"native-fixture"}}}`, `MCP server "probe" conflicts`},
+		{"hook list", ".agnostic-ai/hooks/probe.yaml", "event: PreToolUse\nmatcher: read\ncommand: fixture\n",
+			`{"hooks":{"PreToolUse":{"command":"fixture"}}}`, "PreToolUse hooks conflict"},
 		{"hook", ".agnostic-ai/hooks/probe.yaml", "event: PreToolUse\nmatcher: read\ncommand: fixture\ntimeout: 2\n",
-			`{"hooks":{"PreToolUse":[{"matcher":"read","hooks":[{"type":"command","command":"fixture","timeout":1250}]}]}}`},
+			`{"hooks":{"PreToolUse":[{"matcher":"read","hooks":[{"type":"command","command":"fixture","timeout":1250}]}]}}`, "PreToolUse hook conflicts"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -757,8 +761,13 @@ func TestAugmentImport_RefusesNativeConflictsWithPortableOwners(t *testing.T) {
 			cmd.Dir = dir
 			cmd.Env = append(cmd.Environ(), "AGNOSTIC_AI_NO_UPDATE_CHECK=1")
 			out, err := cmd.CombinedOutput()
-			if err == nil || !strings.Contains(string(out), "conflicts with an existing Augment spec") {
-				t.Errorf("import should refuse the native conflict, got %v\n%s", err, out)
+			if err == nil {
+				t.Error("import should refuse the native conflict")
+			}
+			for _, want := range []string{".augment/settings.json", tc.conflict + " with an existing Augment spec", "Edit or remove", "agnostic-ai import augment"} {
+				if !strings.Contains(filepath.ToSlash(string(out)), want) {
+					t.Errorf("conflict report missing %q: %s", want, out)
+				}
 			}
 			if !sameAugmentImportFiles(before, snapFiles(t, dir), false) {
 				t.Error("refused import changed portable or native files")
