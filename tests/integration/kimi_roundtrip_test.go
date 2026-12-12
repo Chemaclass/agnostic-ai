@@ -82,3 +82,46 @@ func TestKimiRoundTrip_PartialMCPOverride(t *testing.T) {
 		t.Errorf("search = %v, want only deferred and enabledTools\n%s", got, data)
 	}
 }
+
+func TestKimiImport_ReportsOnlyEditedSharedSkillCopies(t *testing.T) {
+	dir := t.TempDir()
+	testutil.RunGit(t, dir, "init", "-q")
+	const skill = "---\nname: review\ndescription: Check the patch.\n---\n\nCheck errors.\n"
+	const shared = ".agents/skills/review/SKILL.md"
+	writeNativeProjectFixture(t, dir, map[string]string{
+		"agnostic-ai.yaml":                            "version: 1\ntargets: [kimi, codex]\nbuiltins: []\n",
+		".agnostic-ai/skills/review/SKILL.md":         skill,
+		".agnostic-ai/skills/review/scripts/check.sh": "echo original\n",
+	})
+	runNativeProjectFixture(t, dir, "sync", "--gitignore", "off")
+	assertContains(t, filepath.Join(dir, ".kimi-code/skills/review/SKILL.md"), "Check errors.")
+	path := filepath.Join(dir, shared)
+	generated := readFile(t, path)
+	for _, args := range [][]string{{"import", "kimi", "--dry-run"}, {"import", "kimi"}} {
+		if out := runNativeProjectFixture(t, dir, args...); strings.Contains(out, "skipped "+shared) {
+			t.Errorf("%v reported a generated skill as a duplicate:\n%s", args, out)
+		}
+	}
+	script := filepath.Join(dir, ".agents/skills/review/scripts/check.sh")
+	original := readFile(t, script)
+	must(t, os.WriteFile(script, []byte("echo edited\n"), 0o644))
+	if out := runNativeProjectFixture(t, dir, "import", "kimi"); !strings.Contains(out, "skipped "+shared) {
+		t.Errorf("missing duplicate warning for the edited script:\n%s", out)
+	}
+	must(t, os.WriteFile(script, []byte(original), 0o644))
+	must(t, os.WriteFile(path, []byte(generated+"\nUser edit.\n"), 0o644))
+	if out := runNativeProjectFixture(t, dir, "import", "kimi"); !strings.Contains(out, "skipped "+shared) {
+		t.Errorf("missing duplicate warning for the edited skill:\n%s", out)
+	}
+	t.Run("linked folder with edited script", func(t *testing.T) {
+		must(t, os.WriteFile(path, []byte(generated), 0o644))
+		must(t, os.WriteFile(script, []byte("echo edited\n"), 0o644))
+		folder := filepath.Dir(path)
+		moved := filepath.Join(dir, "local-review")
+		must(t, os.Rename(folder, moved))
+		testutil.SymlinkOrSkip(t, moved, folder)
+		if out := runNativeProjectFixture(t, dir, "import", "kimi"); !strings.Contains(out, "skipped "+shared) {
+			t.Errorf("missing duplicate warning for the linked skill:\n%s", out)
+		}
+	})
+}

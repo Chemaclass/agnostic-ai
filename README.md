@@ -68,6 +68,7 @@ Set up agnostic-ai in this repository. Follow https://agnostic-ai.org/agent-setu
 - [Share an MCP server across install layouts](https://agnostic-ai.org/docs/spec-format/mcps/#command-candidates). Sync picks its command from the files present in each project.
 - [Find the packs your dependencies ship](https://agnostic-ai.org/docs/packs/#packs-from-your-dependencies) with `agnostic-ai packs discover`. It reads Composer and npm install records, lists each pack with its hooks and server commands, and installs one with `--add`.
 - [Apply a pack to an existing setup](https://agnostic-ai.org/docs/packs/#apply-to-a-project-without-agnostic-ai). Add its MCP servers and skills to local tool files without starting a project config.
+- [Kimi import](https://agnostic-ai.org/docs/targets/kimi-reference/#skills) skips duplicate warnings for unchanged skills that sync wrote in `.agents/skills/`.
 - [Test a hook](https://agnostic-ai.org/docs/cli-reference/hook-diagnostics/#codex-sample-events) with `agnostic-ai hook run`. For Codex compaction hooks, set the payload’s `trigger` to `manual` or `auto`.
 - Preview a spec in VS Code or JetBrains with the render targets from your project and local override. [Editor extensions](editors/)
 - [Choose a model by tier](https://agnostic-ai.org/docs/configuration-reference/#models). For Codex, `astra` selects GPT-6.3 Astra. Use an exact model ID to pin a version.
