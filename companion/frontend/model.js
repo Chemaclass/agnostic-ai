@@ -1513,8 +1513,25 @@ export function tokensTotalOf(view) {
   return sum > 0 ? `${compactCount(sum)} tokens today` : ''
 }
 
+function cacheShare(reads, total) {
+  if (reads === total) return '100% from cache'
+  const percent = Math.round(100 * reads / total)
+  if (reads && !percent) return '<1% from cache'
+  return Math.min(99, percent) + '% from cache'
+}
+
+export function tokensDetailsOf(view) {
+  const total = totalTokensOf(view)
+  if (!total) return []
+  const { cacheRead, output } = view.tokensTodayTotal
+  return [cacheShare(cacheRead, total), compactCount(output) + ' output']
+}
+
 export function tokensTotalTooltipOf(view) {
-  return totalTokensOf(view) > 0 ? `All Claude Code and Codex sessions since midnight: ${tokenParts(view.tokensTodayTotal)}. Other tools record no tokens.` : ''
+  const total = totalTokensOf(view)
+  if (!total) return ''
+  const counts = view.tokensTodayTotal
+  return `All Claude Code and Codex sessions since midnight: ${tokenParts(counts)}. ${cacheShare(counts.cacheRead, total)}. Other tools record no tokens.`
 }
 
 /** The row after or before `key` among `keys`; the first row when `key` is not listed. step is 1 or -1. */
