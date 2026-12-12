@@ -131,3 +131,89 @@ func TestSyncUser_ClaudeTargetEnvKeepsTheUsersKeyOrder(t *testing.T) {
 		t.Errorf("env keys reordered:\n%s", got)
 	}
 }
+
+func TestSyncUser_RecoversCodexHandoffHooksAfterStateLoss(t *testing.T) {
+	legacy := readUserJSON(t, "testdata/codex-handoff-before-4460.json")
+	legacy["SessionEnd"] = legacy["PreCompact"]
+	home, source := userAgentTestHome(t)
+	config := filepath.Join(source, "agnostic-ai.yaml")
+	path := filepath.Join(home, ".codex", "hooks.json")
+	writeFile(t, config, "version: 1\ntargets: [codex]\nbuiltins: [handoff-hook]\n")
+	syncHooks := func(args ...string) {
+		t.Helper()
+		if _, _, err := runUserAgentTest(args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	syncHooks()
+	doc := readUserJSON(t, path)
+	hooks := doc["hooks"].(map[string]any)
+	for event, groups := range hooks {
+		current := groups.([]any)[0]
+		raw, err := json.Marshal(legacy[event])
+		if err != nil {
+			t.Fatal(err)
+		}
+		edited := strings.Replace(string(raw), "handoff_resolve_root", "custom_root", 1)
+		hooks[event] = []any{legacy[event], json.RawMessage(edited), current}
+	}
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, path, string(raw))
+	if err := os.Remove(filepath.Join(source, "state", "global.json")); err != nil {
+		t.Fatal(err)
+	}
+	syncHooks()
+	syncHooks("--check")
+	for event, groups := range readUserJSON(t, path)["hooks"].(map[string]any) {
+		if len(groups.([]any)) != 2 {
+			t.Errorf("%s should keep the edited hook and one current hook", event)
+		}
+	}
+	writeFile(t, config, "version: 1\ntargets: [codex]\nbuiltins: []\n")
+	syncHooks()
+	doc = readUserJSON(t, path)
+	for _, event := range []string{"SessionStart", "SessionEnd", "PreCompact"} {
+		if len(doc["hooks"].(map[string]any)[event].([]any)) != 1 || !strings.Contains(firstUserHandler(t, doc, event)["command"].(string), "custom_root") {
+			t.Errorf("%s should keep only the edited hook", event)
+		}
+	}
+}
+
+func TestSyncUser_CodexHandoffKeepsCustomTimeoutAfterStateLoss(t *testing.T) {
+	home, source := userAgentTestHome(t)
+	writeFile(t, filepath.Join(source, "agnostic-ai.yaml"), "version: 1\ntargets: [codex]\nbuiltins: [handoff-hook]\n")
+	if _, _, err := runUserAgentTest(); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(home, ".codex", "hooks.json")
+	doc := readUserJSON(t, path)
+	hooks := doc["hooks"].(map[string]any)
+	custom := readUserJSON(t, path)
+	firstUserHandler(t, custom, "SessionStart")["timeout"] = 123
+	hooks["SessionStart"] = append(hooks["SessionStart"].([]any), custom["hooks"].(map[string]any)["SessionStart"].([]any)[0])
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, path, string(raw))
+	if err := os.Remove(filepath.Join(source, "state", "global.json")); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := runUserAgentTest(); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := runUserAgentTest("--check"); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(source, "agnostic-ai.yaml"), "version: 1\ntargets: [codex]\nbuiltins: []\n")
+	if _, _, err := runUserAgentTest(); err != nil {
+		t.Fatal(err)
+	}
+	doc = readUserJSON(t, path)
+	if len(doc["hooks"].(map[string]any)["SessionStart"].([]any)) != 1 || firstUserHandler(t, doc, "SessionStart")["timeout"] != float64(123) {
+		t.Error("only the custom timeout hook should remain")
+	}
+}
