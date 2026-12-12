@@ -38,6 +38,7 @@ const (
 	serverRenamePath          = "/api/conversations/rename"
 	serverDeletePath          = "/api/conversations/delete"
 	serverStopShellPath       = "/api/conversations/stop-shell"
+	serverPromptPath          = "/api/conversations/prompt"
 	serverStopSessionPath     = "/api/conversations/stop-session"
 	serverMailboxSendPath     = "/api/mailbox/send"
 	serverMailboxThreadsPath  = "/api/mailbox/threads"
@@ -351,7 +352,7 @@ func (in *inbox) pass(path string) http.HandlerFunc {
 				writeJSON(w, http.StatusUnsupportedMediaType, apiError{Error: "Send Content-Type: application/json."})
 				return
 			}
-		case serverApprovalsDecidePath:
+		case serverApprovalsDecidePath, serverPromptPath:
 			if !pageAllowed(w, r, "Requests are answered from the companion page only.") {
 				return
 			}
@@ -362,8 +363,8 @@ func (in *inbox) pass(path string) http.HandlerFunc {
 		}
 		limit := int64(maxRequestBytes)
 		switch path {
-		case serverMailboxSendPath, serverMailboxClaimPath, serverMailboxReleasePath:
-			// Let the server answer with the mailbox size guard.
+		case serverPromptPath, serverMailboxSendPath, serverMailboxClaimPath, serverMailboxReleasePath:
+			// Let the server check the message size.
 			limit = 1 << 20
 		}
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
@@ -376,8 +377,7 @@ func (in *inbox) pass(path string) http.HandlerFunc {
 			return
 		}
 		wait := in.server.callWait
-		if path == serverSettingsSyncPath {
-			// A sync writes every tool's user files.
+		if path == serverSettingsSyncPath || path == serverPromptPath {
 			wait = in.server.sendWait
 		}
 		if path == serverMailboxStagePath {
@@ -387,6 +387,10 @@ func (in *inbox) pass(path string) http.HandlerFunc {
 			wait = in.server.sendWait
 		}
 		answer, err := in.server.callWithin(r.Context(), wait, http.MethodPost, path, body, "")
+		if path == serverPromptPath && err != nil && !mayHaveArrived(err) {
+			writeJSON(w, http.StatusOK, map[string]any{"sent": false, "message": "Could not connect to agnostic-ai."})
+			return
+		}
 		switch {
 		case err != nil || path == serverMailboxRefsPath || path == serverMailboxSettingsPath:
 		case (path == serverMailboxClaimPath || path == serverMailboxHandoffPath) && mailboxOwnershipRefusal(answer):

@@ -1930,3 +1930,20 @@ func TestServeMux_ASendSkipsTheAPIQueue(t *testing.T) {
 }
 
 func (*recordingLauncher) ShowTmuxPane(context.Context, int, string) (int, error) { return 0, nil }
+
+func TestConversationsHandler_OnlyCompanionCanSubmitToReadyChats(t *testing.T) {
+	h, launcher, _ := conversationsFixture(t, false)
+	h.companion = testCompanionSecret
+	proof := func(r *http.Request) { r.Header.Set(companionSecretHeader, string(h.companion)) }
+	body := `{"tool":"claude","id":"` + inProject + `","text":"Review the diff"}`
+	if rec := postEdit(t, h, conversationPromptPath, body, nil); rec.Code != http.StatusForbidden {
+		t.Errorf("unproven prompt = %d", rec.Code)
+	}
+	if rec := postEdit(t, h, conversationPromptPath, `{"tool":"claude","id":"x","text":"hi","tty":"other"}`, proof); rec.Code != http.StatusBadRequest {
+		t.Errorf("extra field = %d", rec.Code)
+	}
+	rec := postEdit(t, h, conversationPromptPath, body, proof)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"sent":false`) || len(launcher.calls) != 0 {
+		t.Errorf("closed chat = %d %s, calls %v", rec.Code, rec.Body, launcher.calls)
+	}
+}

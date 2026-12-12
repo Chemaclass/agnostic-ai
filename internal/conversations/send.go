@@ -230,19 +230,24 @@ func working(c Conversation) bool {
 // foreground group, so the keys reach it and not a shell it was
 // suspended from.
 func holdsTerminal(processes Processes, process liveProcess, tty string) bool {
+	_, ok := foregroundGroup(processes, process, tty)
+	return ok
+}
+
+func foregroundGroup(processes Processes, process liveProcess, tty string) (int, bool) {
 	if !processes.Alive(process.PID, process.ProcStart) {
-		return false
+		return 0, false
 	}
 	table, err := processes.Table()
 	if err != nil {
-		return false
+		return 0, false
 	}
 	for _, info := range table {
 		if info.PID == process.PID {
-			return info.TTY == tty && strings.Contains(info.Stat, "+") && !strings.HasPrefix(info.Stat, "T")
+			return info.PGID, info.TTY == tty && strings.Contains(info.Stat, "+") && !strings.HasPrefix(info.Stat, "T")
 		}
 	}
-	return false
+	return 0, false
 }
 
 // pasteByHand switches to a conversation that cannot be typed into from

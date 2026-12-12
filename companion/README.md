@@ -187,6 +187,7 @@ The steps are `downloading`, `verifying`, `upgrading` and `restarting`. The log 
   and search in agnostic-ai and comes back with a new message or when it
   starts working. The tool that owns the chat keeps
   it either way.
+- **[Send one prompt to several chats](https://agnostic-ai.org/docs/cli-reference/companion/#send-one-prompt)** with **Select** beside the ⋯ menu. Choose idle chats, write the prompt and check the recipients before sending.
 - **Send copied text** to a chat: copy text anywhere and press the send
   shortcut, **Ctrl+Alt+V** until you change it in the list's ⋯ menu. With
   the list open, **Cmd+Shift+V** (Ctrl+Shift+V off a Mac) does the same. A

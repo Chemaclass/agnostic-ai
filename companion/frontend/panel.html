@@ -200,6 +200,23 @@
         <button class="confirm-cancel" id="shortcut-help-close" type="button">Close</button>
       </div>
     </dialog>
+    <dialog class="prompt-panel" id="prompt-panel" aria-labelledby="prompt-heading">
+      <header>
+        <h2 id="prompt-heading"></h2>
+        <button id="prompt-close" type="button"></button>
+      </header>
+      <input id="prompt-search" type="search" aria-label="Search chats" placeholder="Search chats or folders" autocomplete="off">
+      <div class="prompt-count">
+        <span id="prompt-count" role="status"></span>
+        <button id="prompt-clear" type="button">Clear selection</button>
+      </div>
+      <div id="prompt-rows"></div>
+      <label id="prompt-editor">Prompt
+        <textarea id="prompt-text" rows="4" placeholder="What should each chat do?" aria-describedby="prompt-hint"></textarea>
+      </label>
+      <p id="prompt-hint"></p>
+      <button id="prompt-action" type="button"></button>
+    </dialog>
     <div class="list" id="list" role="listbox" aria-label="Conversations" tabindex="-1"><p class="loading-conversations" role="status">Loading conversations…</p></div>
     <p class="tokens-total" id="tokens-total" hidden></p>
     <footer class="foot">
@@ -210,6 +227,7 @@
       </span>
       <span class="summary" id="summary" role="status"></span>
       <button class="confirm-cancel mailbox-global-claims" id="mailbox-open-claims" type="button" aria-controls="mailbox-claims" hidden>File claims <span class="claims-count" id="mailbox-claims-count"></span></button>
+      <button class="notice-copy" id="prompt-select" type="button" title="Send one prompt to several chats" aria-haspopup="dialog" aria-controls="prompt-panel">Select</button>
       <button class="icon-button" id="menu-button" type="button" aria-label="Settings" title="Settings" aria-haspopup="true" aria-expanded="false">
         <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="3.5" cy="8" r="1.1"/><circle cx="8" cy="8" r="1.1"/><circle cx="12.5" cy="8" r="1.1"/></svg>
       </button>

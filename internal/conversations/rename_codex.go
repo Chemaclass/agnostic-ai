@@ -11,11 +11,6 @@ import (
 	"time"
 )
 
-// This file is the only code that talks to Codex's app-server. It runs
-// `codex app-server` over stdio and asks it, in JSON-RPC, to name one
-// thread with thread/name/set, as the protocol schema of Codex 0.167.0
-// describes. The app-server writes the name where Codex keeps it.
-
 // codexAppServerTimeout bounds one rename, from start to exit.
 const codexAppServerTimeout = 20 * time.Second
 

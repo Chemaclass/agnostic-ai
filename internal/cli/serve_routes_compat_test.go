@@ -69,7 +69,7 @@ func TestServeMux_RouteCompatibility(t *testing.T) {
 		"/api/edit/builtin", "/api/edit/targets", "/api/edit/value", "/api/edit/field",
 		"/api/edit/permissions", "/api/edit/protected", "/api/edit/mcp", "/api/edit/hook", "/api/edit/spec/move",
 		"/api/conversations/open", "/api/conversations/mark", "/api/conversations/rename", "/api/conversations/delete",
-		"/api/conversations/send", "/api/conversations/stop-shell", "/api/conversations/stop-session",
+		"/api/conversations/prompt", "/api/conversations/send", "/api/conversations/stop-shell", "/api/conversations/stop-session",
 		"/api/mailbox/send", "/api/mailbox/thread", "/api/mailbox/stage", "/api/mailbox/refs",
 		"/api/mailbox/claim", "/api/mailbox/release", "/api/mailbox/conflict/dismiss", "/api/mailbox/handoff",
 		"/api/mailbox/approve", "/api/mailbox/queue", "/api/mailbox/settings",

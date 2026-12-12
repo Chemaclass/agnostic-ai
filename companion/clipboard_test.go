@@ -264,3 +264,39 @@ func TestSend_SaysNothingWasSentWhenTheServerCannotBeReached(t *testing.T) {
 		t.Errorf("send = %d %s", rec.Code, rec.Body)
 	}
 }
+
+func TestPrompt_OnlyForwardsComposedTextFromTheCompanionPage(t *testing.T) {
+	fake := &fakeAgnosticAI{answers: map[string]fakeAnswer{serverPromptPath: {status: http.StatusOK, body: `{"sent":true,"message":"Sent"}`}}}
+	in, _ := connected(t, fake)
+	handler := (&shell{}).routes(in, fstest.MapFS{})
+	body := `{"tool":"codex","id":"abc","text":"` + strings.Repeat("x", maxRequestBytes) + `"}`
+	post := func(origin string) int {
+		req := httptest.NewRequest(http.MethodPost, "/api/prompt?read=later", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Origin", origin)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	if code := post("https://example.org"); code != http.StatusForbidden {
+		t.Errorf("foreign origin = %d", code)
+	}
+	if code := post(""); code != http.StatusOK {
+		t.Errorf("companion = %d", code)
+	}
+	if requests := fake.posted(serverPromptPath); len(requests) != 1 || requests[0] != "application/json "+body {
+		t.Error("expected exactly one prompt with original text")
+	}
+}
+
+func TestPrompt_ConnectionRefusalIsSafeToRetry(t *testing.T) {
+	in, _ := connected(t, &fakeAgnosticAI{})
+	in.server.base = "http://127.0.0.1:1"
+	req := httptest.NewRequest(http.MethodPost, "/api/prompt", strings.NewReader(`{"tool":"codex","id":"abc","text":"hi"}`))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	(&shell{}).routes(in, fstest.MapFS{}).ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"sent":false`) {
+		t.Errorf("response %d %s", rec.Code, rec.Body)
+	}
+}

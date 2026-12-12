@@ -175,6 +175,10 @@ export function sendClipboard(conversation, hash) {
   return post('/api/send', { tool: conversation.tool, id: conversation.id, hash })
 }
 
+export function sendPrompt({ tool, id }, text) {
+  return post('/api/prompt', { tool, id, text })
+}
+
 export function readRefs({ tool, id }, base, signal) {
   return call('/api/mailbox/refs', { ...postOptions({ tool, id, ...(base ? { base } : {}) }), signal })
 }

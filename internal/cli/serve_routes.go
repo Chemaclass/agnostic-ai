@@ -113,6 +113,7 @@ func conversationRoutes(h *conversationsHandler) []serveRoute {
 		{http.MethodPost, conversationMarkPath, http.HandlerFunc(h.mark), false},
 		{http.MethodPost, conversationRenamePath, http.HandlerFunc(h.rename), false},
 		{http.MethodPost, conversationDeletePath, http.HandlerFunc(h.delete), false},
+		{http.MethodPost, conversationPromptPath, http.HandlerFunc(h.prompt), false},
 		{http.MethodPost, conversationSendPath, http.HandlerFunc(h.send), false},
 		{http.MethodPost, conversationStopShellPath, http.HandlerFunc(h.stopShell), false},
 		{http.MethodPost, conversationStopSessionPath, http.HandlerFunc(h.stopSession), false},

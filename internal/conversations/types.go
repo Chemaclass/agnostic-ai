@@ -268,6 +268,7 @@ type Conversation struct {
 	// recorded them; empty when it recorded none.
 	Model        string   `json:"model,omitempty"`
 	Effort       string   `json:"effort,omitempty"`
+	PromptReady  bool     `json:"promptReady,omitempty"`
 	Live         bool     `json:"live,omitempty"`
 	Activity     Activity `json:"activity,omitempty"`
 	WorkingSince string   `json:"workingSince,omitempty"`

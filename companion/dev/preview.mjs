@@ -664,6 +664,12 @@ export async function startPreview({ host = '127.0.0.1', port = DEFAULT_PORT, fi
     'POST /api/stop-session': stopSession,
     'GET /api/clipboard': (request, response) => sendJSON(response, 200, clipboardOf(state.clipboard)),
     'POST /api/send': send,
+    'POST /api/prompt': async (request, response) => {
+      const { tool, id, text } = await bodyOf(request)
+      logCall('/api/prompt', { tool, id })
+      const sent = find({ tool, id })?.promptReady === true && typeof text === 'string' && text.trim() !== ''
+      sendJSON(response, 200, { sent, message: sent ? 'Prompt sent.' : 'This chat cannot receive a prompt.' })
+    },
     'POST /api/panel/toggle': async (request, response) => {
       const { jump } = await bodyOf(request)
       logCall('/api/panel/toggle')
