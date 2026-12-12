@@ -9,7 +9,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/cli"
 )
 
-var version = "0.103.0"
+var version = "0.104.0"
 
 func main() {
 	ctx, stop := cli.SignalContext(context.Background())

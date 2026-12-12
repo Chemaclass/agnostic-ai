@@ -6,6 +6,8 @@ Releases before v0.100.0 are in [docs/CHANGELOG-archive.md](docs/CHANGELOG-archi
 
 ## [Unreleased]
 
+## v0.104.0 - 2026-12-12
+
 ### Highlights
 
 - **Breaking:** Move `sync.allow-outside-folders` to your user config and use absolute paths (#4837).
@@ -57,9 +59,15 @@ Releases before v0.100.0 are in [docs/CHANGELOG-archive.md](docs/CHANGELOG-archi
 
 #### Hooks and approvals
 
+- Codex user sync removes stale built-in handoff hooks that caused duplicate startup notices and Git snapshots (#5257).
 - On Windows, `hook run` stops leftover subprocesses for command hooks outside Crush's embedded shell (#4963).
 - `install-hook`, `import reconcile`, `hook worktree-remove` and `hook worktree-refresh` stop Git and exit 130 on Ctrl-C or `SIGTERM` (#5065).
 - `approvals` resolves relative `AGNOSTIC_AI_HOME` and `CODEX_HOME` paths from its working directory (#5084).
+
+#### Companion chats and approvals
+
+- Companion sends one prompt to several idle or working local Codex chats or foreground Claude Code chats in Ghostty on macOS (#5256, #5261).
+- The shield beside Home shows the most permissive approval mode and opens **Permissions** (#5258).
 
 #### Companion menus and notices
 
