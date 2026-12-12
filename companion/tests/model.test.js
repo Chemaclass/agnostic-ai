@@ -10,7 +10,7 @@ import { currentShellOf, shellCommandOf, shellWarningOf, stopSessionConfirmOf, s
 
 import { listStepOf } from '../frontend/model.js'
 
-import { compactCount, tokensOf, tokensTooltipOf, tokensTotalOf, tokensTotalTooltipOf } from '../frontend/model.js'
+import { compactCount, tokensOf, tokensTooltipOf, tokensTotalOf, tokensTotalTooltipOf, tokensDetailsOf } from '../frontend/model.js'
 
 const row = (id, state, extra = {}) => ({
   tool: 'claude',
@@ -521,11 +521,24 @@ test('a chat shows the tokens it used today, with the four parts on hover', () =
   assert.equal(tokensOf(row('a', 'working', { tokensToday: { ...tokensToday, input: -1 } })), undefined)
 })
 
+test('daily token details use the full total and reserve 100% for cache reads alone', () => {
+  const tokensSince = '2026-11-09T00:00:00+01:00'
+  const details = (cacheRead, input, cacheWrite = 0, output = 0) =>
+    tokensDetailsOf({ tokensSince, tokensTodayTotal: { input, cacheRead, cacheWrite, output } })
+  assert.deepEqual(details(1_078_000_000, 18_000_000, 2_000_000, 2_000_000), ['98% from cache', '2M output'])
+  for (const [reads, share] of [[0, '0%'], [1, '<1%'], [5, '1%'], [995, '99%'], [999, '99%'], [1000, '100%']]) {
+    assert.equal(details(reads, 1000 - reads)[0], share + ' from cache')
+  }
+  for (const invalid of [-1, 0.1, '1', null, NaN, Infinity]) assert.deepEqual(details(invalid, 10), [])
+  assert.deepEqual(details(0, 0), [])
+  assert.deepEqual(tokensDetailsOf({}), [])
+})
+
 test('the total tokens of today name every Claude Code and Codex session', () => {
   const tokensTodayTotal = { input: 5000, cacheRead: 11_200_000, cacheWrite: 1_100_000, output: 95_000 }
   const tokensSince = '2026-11-09T00:00:00+01:00'
   assert.equal(tokensTotalOf({ tokensTodayTotal, tokensSince }), '12.4M tokens today')
-  assert.equal(tokensTotalTooltipOf({ tokensTodayTotal, tokensSince }), 'All Claude Code and Codex sessions since midnight: 5,000 new input, 11,200,000 read from cache, 1,100,000 written to cache, 95,000 output. Other tools record no tokens.')
+  assert.equal(tokensTotalTooltipOf({ tokensTodayTotal, tokensSince }), 'All Claude Code and Codex sessions since midnight: 5,000 new input, 11,200,000 read from cache, 1,100,000 written to cache, 95,000 output. 90% from cache. Other tools record no tokens.')
   assert.equal(tokensTotalOf({}), '')
   assert.equal(tokensTotalOf(undefined), '')
   assert.equal(tokensTotalTooltipOf(undefined), '')

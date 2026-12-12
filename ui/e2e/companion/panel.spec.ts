@@ -145,7 +145,7 @@ test('Claude Code and Codex rows show the tokens they used today, other rows and
 })
 
 test('the total tokens of today stay on their own line beside the CPU total and the File claims button', async ({ page }) => {
-  const parts = 'All Claude Code and Codex sessions since midnight: 47,900 new input, 13,810,000 read from cache, 1,145,000 written to cache, 117,600 output. Other tools record no tokens.'
+  const parts = 'All Claude Code and Codex sessions since midnight: 47,900 new input, 13,810,000 read from cache, 1,145,000 written to cache, 117,600 output. 91% from cache. Other tools record no tokens.'
   const total = page.locator('#tokens-total')
   const fitsAboveTheFoot = () => total.evaluate(node => {
     const foot = document.querySelector('.foot')!.getBoundingClientRect()
@@ -155,7 +155,7 @@ test('the total tokens of today stay on their own line beside the CPU total and 
 
   await openPanel(page, 'tokens-today')
   await expect(total).toBeVisible()
-  await expect(total).toHaveText('15.1M tokens today. ' + parts)
+  await expect(total).toHaveText('15.1M tokens today · 91% from cache · 118K output. ' + parts)
   await expect(total).toHaveAttribute('title', parts)
   await expect(page.locator('#summary')).toBeEmpty()
   expect(await fitsAboveTheFoot()).toBe(true)
@@ -164,7 +164,7 @@ test('the total tokens of today stay on their own line beside the CPU total and 
   await expect(page.locator('#mailbox-open-claims')).toBeVisible()
   await expect(page.locator('#summary')).toBeEmpty()
   await expect(total).toBeVisible()
-  await expect(total).toHaveText('15.1M tokens today. ' + parts)
+  await expect(total).toHaveText('15.1M tokens today · 91% from cache · 118K output. ' + parts)
   expect(await fitsAboveTheFoot()).toBe(true)
 
   // A working row with a model, effort, working time, CPU, tokens and a claim. Which parts fit depends on the
@@ -239,6 +239,56 @@ test('the total tokens of today stay on their own line beside the CPU total and 
   await expect(page.locator('.row').first()).toBeVisible()
   await expect(total).toBeHidden()
   await expect(page.locator('.meta-tokens')).toHaveCount(0)
+})
+
+test('daily token details drop in order and return without changing the footer height', async ({ page }) => {
+  await openPanel(page, 'tokens-today-claims')
+  const total = page.locator('#tokens-total')
+  const cache = total.locator('.token-detail').first()
+  const output = total.locator('.token-detail').last()
+  const height = await total.evaluate(node => node.clientHeight)
+  await expect(output).toBeVisible()
+  expect((await total.ariaSnapshot()).match(/91% from cache/g)).toHaveLength(1)
+  const widths = await total.evaluate(node => {
+    const range = document.createRange()
+    range.selectNode(node.firstChild!)
+    const base = range.getBoundingClientRect().width + 2 * parseFloat(getComputedStyle(node).paddingLeft)
+    const [cache, output] = Array.from(node.querySelectorAll('.token-detail'), span => span.getBoundingClientRect().width)
+    return [base + cache + output / 2, base + cache / 2, node.clientWidth]
+  })
+  for (const [width, count] of [[widths[0], 1], [widths[1], 0], [widths[2], 2]]) {
+    await total.evaluate((node, px) => { node.style.width = px + 'px' }, width)
+    await expect(total.locator('.token-detail:visible')).toHaveCount(count)
+    if (count === 1) await expect(cache).toBeVisible()
+    expect(await total.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
+    expect(await total.evaluate(node => node.clientHeight)).toBe(height)
+    await expect(page.locator('#mailbox-open-claims')).toBeVisible()
+    await expect(page.locator('#prompt-select')).toBeVisible()
+  }
+})
+
+test('daily token details follow the breakdown at the same total and clear at midnight', async ({ page }) => {
+  let counts = { input: 18_000_000, cacheRead: 1_078_000_000, cacheWrite: 2_000_000, output: 2_000_000 }
+  await page.route('**/api/inbox', async route => {
+    const response = await route.fetch()
+    const body = await response.json()
+    body.view.tokensTodayTotal = counts
+    if (!counts.input) body.view.tokensSince = '2026-11-08T00:00:00Z'
+    await route.fulfill({ response, json: body })
+  })
+  await openPanel(page, 'tokens-today')
+  const total = page.locator('#tokens-total')
+  await expect(total).toContainText('1.1B tokens today · 98% from cache · 2M output')
+  await expect(total.locator('.token-detail').last()).toBeVisible()
+  counts = { ...counts, cacheRead: 1_067_000_000, output: 13_000_000 }
+  await page.request.post('/dev/arrive')
+  await expect(total).toContainText('1.1B tokens today · 97% from cache · 13M output')
+  await expect(total).toHaveAttribute('title', /13,000,000 output/)
+  counts = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 }
+  await page.request.post('/dev/arrive')
+  await expect(total).toBeHidden()
+  await expect(total).toBeEmpty()
+  await expect(total).not.toHaveAttribute('title')
 })
 
 test('a new reading updates the tokens of a row and the total', async ({ page }) => {

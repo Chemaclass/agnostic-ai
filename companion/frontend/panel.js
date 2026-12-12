@@ -3,7 +3,7 @@ import { mailboxPanel } from '/panel-mailbox.js'
 import { promptPanel } from '/panel-prompt.js'
 import { CallError, GivenUp, hidePanel, markConversation, openConversation, openDashboard, readClipboard, readInbox, renameConversation, readLateOpenNotice, dismissLateOpenNotice, sendClipboard, showPanel, peekPanel, readKeptShells, keepShell, forgetShells } from '/api.js'
 import { finishedKeepsOf, firstWaitingOf, keepOf, keptShellNoteOf, keptShellsOfRow, keptViewOf, needsReasonOf, shellCommandOf, shellLabelsOf, shellsLeadOf, stateIconOf, stuckShellsOf, missingToolsNoteOf } from '/model.js'
-import { CLOUD_PAGE_LABEL, GROUPS, NOTHING_TO_SEND, NOTICES, lateOpenNoticeOf, PLACES, SHARED_TITLE, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedToggleOf, ago, chipTextOf, cloudPageOf, confirmsCandidate, cpuPercentOf, cpuTooltipOf, cpuTotalTooltipOf, detailPartsOf, tokensOf, tokensTooltipOf, tokensTotalOf, tokensTotalTooltipOf, escapeTarget, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helpersToggleOf, keyOf, lateNoticeReplaces, subtreeToggleOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, rowTooltipOf, roleOfTone, runsOnOf, sendingTitleOf, startedFromOf, startsRename, startsShortcutHelp, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, listedHelpersOf, workingHelperCountOf } from '/model.js'
+import { CLOUD_PAGE_LABEL, GROUPS, NOTHING_TO_SEND, NOTICES, lateOpenNoticeOf, PLACES, SHARED_TITLE, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedToggleOf, ago, chipTextOf, cloudPageOf, confirmsCandidate, cpuPercentOf, cpuTooltipOf, cpuTotalTooltipOf, detailPartsOf, tokensOf, tokensTooltipOf, tokensTotalOf, tokensTotalTooltipOf, tokensDetailsOf, escapeTarget, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helpersToggleOf, keyOf, lateNoticeReplaces, subtreeToggleOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, rowTooltipOf, roleOfTone, runsOnOf, sendingTitleOf, startedFromOf, startsRename, startsShortcutHelp, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, listedHelpersOf, workingHelperCountOf } from '/model.js'
 import { handoffReceiverOf, handsOff, isDrag } from '/model.js'
 import { pinnedOf, workingTimeOf } from '/model.js'
 import { decideApproval } from '/api.js'
@@ -995,12 +995,35 @@ function drawSummary(view, searching = false) {
   if (summary.textContent !== text) summary.textContent = text
   const total = search || !view ? '' : tokensTotalOf(view)
   tokensTotal.hidden = !total
-  if (!total) return
+  if (!total) {
+    if (tokensTotal.title) {
+      tokensTotal.removeAttribute('title')
+      tokensTotal.replaceChildren()
+    }
+    return
+  }
   const parts = tokensTotalTooltipOf(view)
   if (tokensTotal.title === parts) return
   tokensTotal.title = parts
-  tokensTotal.replaceChildren(total, element('span', 'unseen', '. ' + parts))
+  const details = tokensDetailsOf(view).map(text => {
+    const span = element('span', 'token-detail', ' · ' + text)
+    span.setAttribute('aria-hidden', 'true')
+    return span
+  })
+  tokensTotal.replaceChildren(total, ...details, element('span', 'unseen', '. ' + parts))
+  fitTokenDetails()
 }
+
+function fitTokenDetails() {
+  if (tokensTotal.hidden) return
+  const details = tokensTotal.querySelectorAll('.token-detail')
+  for (const detail of details) detail.hidden = false
+  for (let i = details.length - 1; i >= 0 && tokensTotal.scrollWidth > tokensTotal.clientWidth; i--) {
+    details[i].hidden = true
+  }
+}
+
+new ResizeObserver(fitTokenDetails).observe(tokensTotal)
 
 function draw({ force } = { force: false }) {
   // A new list would take the dragged row away; it waits until the drag ends.
