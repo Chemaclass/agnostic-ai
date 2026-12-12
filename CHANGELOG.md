@@ -6,6 +6,13 @@ Releases before v0.100.0 are in [docs/CHANGELOG-archive.md](docs/CHANGELOG-archi
 
 ## [Unreleased]
 
+### Highlights
+
+- **Breaking:** Move `sync.allow-outside-folders` to your user config and use absolute paths (#4837).
+- See today's Claude Code and Codex token counts in the web app, Companion or `conversations stats` (#4950, #5093, #5095).
+- Codex now uses GPT-6.3 Astra for `astra` (#5249).
+- Import and sync preserve more tool settings, including OpenHands hooks and Augment permissions (#5225, #5223).
+
 ### General
 
 #### Project boundaries
@@ -40,8 +47,9 @@ Releases before v0.100.0 are in [docs/CHANGELOG-archive.md](docs/CHANGELOG-archi
 - User sync keeps another tool's files and shared hook scripts even inside a synced tool's folder (#4910).
 - User sync and its preview report when a native value replaces a differently shaped portable setting in a JSON settings file (#5117).
 
-#### Shared files
+#### Shared files and sync
 
+- The first sync summary omits skipped scoped rules (#5217).
 - `sync --backup` keeps an earlier `.bak` when the current output still matches the last sync (#4951).
 - `import` keeps descriptions and `Applies to:` globs for rules inlined in a shared instructions file (#4952).
 - Config rewrites keep YAML `<<:` merge keys as written (#4904).
@@ -62,6 +70,7 @@ Releases before v0.100.0 are in [docs/CHANGELOG-archive.md](docs/CHANGELOG-archi
 
 #### Companion settings and updates
 
+- On X11, Companion starts without taking keyboard focus and remembers where the window manager moves the circle (#5216, #5220).
 - The Companion counts time asleep toward the day between automatic update checks (#5074).
 - The Companion menu shows when an update check or CLI install is running (#5074).
 - Saving Companion settings keeps damaged JSON in `companion.json.bad` or a dated backup (#5074).
@@ -75,9 +84,10 @@ Releases before v0.100.0 are in [docs/CHANGELOG-archive.md](docs/CHANGELOG-archi
 #### Codex
 
 - Import and sync keep HTTP MCP `http_headers_helper_env_vars`, even when empty, and sync flags project use or relative helper paths (#4888).
-- Today's Codex token counts include nested subagents, with each thread counted once (#5094).
-- Codex chats keep showing their working subagents even when an unrelated review subagent has no parent chat (#5103).
+- Daily token totals count nested subagents once, and chats still show active subagents when a review lacks a parent chat (#5094, #5103).
 - Home sync writes the failure policy for eligible `failClosed: true` command hooks (#4916).
+- Cloud handoff checks that the installed CLI can launch on the branch before changing Git state (#5171).
+- The `astra` alias now selects GPT-6.3 Astra for agents and project settings. Use `gpt-6-astra` to keep the previous model (#5249).
 
 #### Qwen Code
 
@@ -85,6 +95,7 @@ Releases before v0.100.0 are in [docs/CHANGELOG-archive.md](docs/CHANGELOG-archi
 - Sync accepts exec-form hook project paths using `${QWEN_PROJECT_DIR}` or `${CLAUDE_PROJECT_DIR}` (#4889).
 - Home sync keeps `failClosed: true` for eligible command hooks (#4916).
 - Sync writes plan mode for subagents that request it (#4925).
+- Sync keeps argument filters on project command, HTTP, and prompt hooks (#5175).
 
 #### Trae
 
@@ -92,33 +103,85 @@ Releases before v0.100.0 are in [docs/CHANGELOG-archive.md](docs/CHANGELOG-archi
 - Home sync reports dropped command fields and rejects unsupported Claude Code syntax with `on-unsupported: error` (#4886).
 - Home sync adds hooks and scripts, keeps your entries, and rejects an explicit version other than 1 in managed `~/.trae/hooks.json` (#4886).
 - Sync skips WebSocket MCP servers with a note (#4892).
+- Import keeps module-local rule scopes and nested project command paths (#5211, #5212).
 
 #### Augment
 
 - Sync keeps Auggie 1.x MCP references (`${NAME}` and `${NAME:-default}`) in environment variables, headers, URLs and arguments (#4885, #4939).
 - Project sync keeps disabled MCP servers disabled (#4917).
 - Project and home sync keep the working directory for stdio MCP servers (#4928).
+- Import and sync keep Auggie project permissions in order, including shell denials and native matchers (#5172).
+- Import keeps project MCP servers and hooks and explains how to resolve conflicts in `.augment/settings.json` (#5208, #5240).
+
+#### OpenHands
+
+- Import keeps command hook names and sync lists agent files hidden by generated agents (#5236).
+- After `OH_PERSISTENCE_DIR` changes, user sync checks the previous hook path only when OpenHands is selected (#5237).
+- Import reads both project agent directories and respects native name precedence (#5203).
+- OpenHands SDK project hooks keep native prompt and agent handlers through import and sync (#5204).
+- User sync manages supported command hooks and their scripts for the local OpenHands SDK while preserving existing hook entries (#5205).
 
 #### Qoder
 
 - Lint warns past 24 KiB for `AGENTS.md`, 8 KiB per rule or 16 KiB for always-on rules together (#4893).
 - Home sync, lint and validate reject conditional rules before they can become always-on instructions (#4930).
 - Import and sync keep nested project command names and their native display labels (#4931).
-
-#### Antigravity
-
-- Sync rounds MCP timeouts up to `timeoutSeconds` and honors native overrides, and lint flags subsecond timeouts without an override (#4887).
-- Home sync and import support explicitly targeted IDE hooks and keep their native names (#4924).
+- Lint reports generated `AGENTS.md` chains above the Qoder CLI combined limit (#5195).
 
 #### Claude Code
 
 - A non-mapping `x-claude.env` stops sync before settings are written and raises a validate error (#5116).
 - Project sync reports when an `x-claude` value replaces a setting of a different shape (#5102).
+- Sync warns when frontmatter exceeds 64 KB in an agent, project skill or project command (#5177, #5239).
+- `validate` accepts native Claude Code `Interrupt` hooks (#5178).
+
+#### Antigravity
+
+- Sync rounds MCP timeouts up to `timeoutSeconds` and honors native overrides, and lint flags subsecond timeouts without an override (#4887).
+- Home sync and import support explicitly targeted IDE hooks and keep their native names (#4924).
+- Sync reuses the preferred plugin manifest and removes root duplicates it owns (#5200).
 
 #### Factory
 
 - Home sync adds hooks to `~/.factory/hooks.json` and scripts to `~/.factory/hooks/`, keeping existing entries (#4886).
 - Sync writes repository review guidance for Droid CI, which reads it from the target branch (#4920).
+- Import preserves the hook disable flag and reads JSONC hook files with a UTF-8 byte order mark (#5182, #5183).
+
+#### Windsurf
+
+- Home sync and import support the Devin CLI user MCP file and retain disabled servers (#4941).
+- Devin CLI loads the individual always-on rule files written by sync (#4940).
+- Import, validate, and sync accept Devin's native `SessionTitle` hook (#5189).
+
+#### GitHub Copilot
+
+- Import and sync keep MCP refs and escaped literals, with `${NAME}` in CLI fields and `${env:NAME}` in VS Code fields and URLs (#4885, #4932).
+- Import keeps disabled MCP server names even without a project definition, and sync preserves names added by hand (#5235).
+- Import keeps disabled MCP servers disabled and reads wrapped and bare repository MCP files (#5173, #5181).
+
+#### Crush
+
+- `hook run` runs the final command of a piped Crush shell hook in a subshell, so `cmd | read x` leaves the outer value alone (#4905).
+- `hook run` marks results from host substitutes for Crush's Turtle utilities as assumed (#5179).
+- `hook run` includes the native event alias and a sample tool call ID for Crush `PreToolUse` hooks (#5180).
+
+#### Kimi Code
+
+- Sync points misplaced MCP files and skills to their respective locations at the Git root (#4915, #5194).
+- Import no longer reports duplicate skills in `.agents/skills/` when the shared copy still matches what sync wrote (#5238).
+- Import reads both Kimi and shared project skills and skips duplicate names (#5186).
+
+#### OpenCode
+
+- Import names the nested agent and command files it skips (#4927).
+- Sync names project files that override settings in `opencode.json` (#5233).
+- Import reads JSON and JSONC project config from the root and the OpenCode directory (#5187).
+
+#### Pi
+
+- Import reads `AGENTS.override.md` in each folder and reports skipped root overrides (#5234).
+- Import uses the active root override for project instructions (#5190).
+- Sync lists overrides that take precedence over generated instructions (#5234).
 
 #### Goose
 
@@ -135,54 +198,62 @@ Releases before v0.100.0 are in [docs/CHANGELOG-archive.md](docs/CHANGELOG-archi
 - Home sync and import support Junie's user MCP file with project server fields, and sync skips disabled servers (#4919).
 - Project and home sync name the source when a skill name exceeds Junie's 64-character limit (#4926).
 
-#### Windsurf
-
-- Home sync and import support the Devin CLI user MCP file and retain disabled servers (#4941).
-- Devin CLI loads the individual always-on rule files written by sync (#4940).
-
-#### GitHub Copilot
-
-- Import and sync keep MCP refs and escaped literals, with `${NAME}` in CLI fields and `${env:NAME}` in VS Code fields and URLs (#4885, #4932).
-
 #### Amp
 
 - Import and sync keep remote MCP transport and OAuth settings (#4929).
+- Import and sync use the active project settings file, including an existing JSONC file (#5174).
+
+#### CodeBuddy Code
+
+- Import and sync keep nested project commands under the same slash command names (#4944).
+- Project hook specs keep HTTP and agent handlers and accept the `UserPromptExpansion` event (#5192, #5193).
+
+#### Continue
+
+- Import reads `.yml` MCP blocks and YAML blocks in nested MCP folders (#4943).
+- Sync rejects invalid MCP connection timeouts before writing the server block (#5213).
+
+#### Gemini CLI
+
+- Sync and lint flag agent names Gemini CLI skips, such as `Code.Reviewer` or `_draft` (LINT073) (#4890).
+- Sync warns about `SessionStart` hooks whose `compact` matcher never fires (#5201).
+
+#### Zed
+
+- Sync converts portable MCP timeouts to Zed seconds (#4942).
+- Import and sync keep native task arguments separate, including arguments that contain spaces, and retain extension-backed MCP settings (#5176, #5199).
 
 #### Cline
 
 - Home sync and import support the Cline CLI MCP file and retain disabled servers (#4923).
 
-#### CodeBuddy Code
-
-- Import and sync keep nested project commands under the same slash command names (#4944).
-
-#### Continue
-
-- Import reads `.yml` MCP blocks and YAML blocks in nested MCP folders (#4943).
-
-#### Crush
-
-- `hook run` runs the final command of a piped Crush shell hook in a subshell, so `cmd | read x` leaves the outer value alone (#4905).
-
-#### Gemini CLI
-
-- Sync and lint flag agent names Gemini CLI skips, such as `Code.Reviewer` or `_draft` (LINT073) (#4890).
-
-#### Kimi Code
-
-- Sync warns about project MCP files below the Git root and points to the Git-root config (#4915).
-
-#### OpenCode
-
-- Import names the nested agent and command files it skips (#4927).
-
 #### Warp
 
 - Sync and lint accept `$ARGUMENTS`, `$ARGUMENTS[N]` and `$N` in Warp skills and still flag `` !`command` `` lines (#4891).
 
-#### Zed
+#### Jules
 
-- Sync converts portable MCP timeouts to Zed seconds (#4942).
+- `doctor` skips cloud startup advice for read-only Jules projects (#5215).
+
+#### Aider
+
+- Import reads the configured project ignore file, including paths with spaces and punctuation (#5202).
+
+#### Ellipsis
+
+- Import and sync preserve the optional review recheck block (#5206).
+
+#### Kiro
+
+- Workspace and named-agent MCP output keep the configured OAuth issuer (#5185).
+
+#### Mistral Vibe
+
+- Import reads UTF-16 project TOML files with a byte order mark (#5188).
+
+#### Cursor
+
+- Import and sync preserve the native Cloud Agent environment name (#5191).
 
 ### Site
 
