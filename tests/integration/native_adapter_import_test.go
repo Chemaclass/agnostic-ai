@@ -836,8 +836,18 @@ func TestOpenCodeImport_ReadsRootAndDirectoryConfigurations(t *testing.T) {
 			}
 			writeNativeProjectFixture(t, dir, map[string]string{"agnostic-ai.yaml": project, path: text})
 			runNativeProjectFixture(t, dir, "import", "opencode")
-			must(t, os.Remove(filepath.Join(dir, path)))
-			runNativeProjectFixture(t, dir, "sync", "--gitignore", "off")
+			settings := filepath.Join(dir, ".agnostic-ai/settings/opencode.yaml")
+			edited := strings.Replace(readFile(t, settings), "example/test", "example/edited", 1)
+			must(t, os.WriteFile(settings, []byte(edited), 0o644))
+			out := runNativeProjectFixture(t, dir, "sync", "--gitignore", "off")
+			if path != "opencode.json" {
+				if strings.Count(out, path+" takes precedence over opencode.json") != 1 {
+					t.Errorf("expected one OpenCode precedence warning for %s: %s", path, out)
+				}
+				if got := readFile(t, filepath.Join(dir, path)); got != text {
+					t.Errorf("sync changed %s: %s", path, got)
+				}
+			}
 			runNativeProjectFixture(t, dir, "sync", "--check", "--gitignore", "off")
 			runNativeProjectFixture(t, dir, "lint")
 			data := readNativeProjectJSON[struct {
@@ -848,7 +858,7 @@ func TestOpenCodeImport_ReadsRootAndDirectoryConfigurations(t *testing.T) {
 					Enabled bool
 				}
 			}](t, dir, "opencode.json")
-			if data.Model != "example/test" || data.Permission["edit"] != "ask" {
+			if data.Model != "example/edited" || data.Permission["edit"] != "ask" {
 				t.Errorf("import lost model or edit permission: %+v", data)
 			}
 			if got := data.MCP["fixture"]; got.Enabled || !slices.Equal(got.Command, []string{"fixture"}) {
@@ -871,4 +881,32 @@ func TestOpenCodeImport_MergesProjectLayersInLoadOrder(t *testing.T) {
 	assertContains(t, filepath.Join(dir, ".agnostic-ai/settings/opencode.yaml"), "example/directory-jsonc")
 	assertContains(t, filepath.Join(dir, ".agnostic-ai/settings/permissions-opencode.yaml"), "ask:", "- edit")
 	assertContains(t, filepath.Join(dir, ".agnostic-ai/mcps/fixture.yaml"), "command: fixture", "disabled: true")
+}
+
+func TestOpenCodeSync_WarnsForAbsoluteProjectOutput(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.ToSlash(filepath.Join(dir, "opencode.json"))
+	writeNativeProjectFixture(t, dir, map[string]string{
+		"agnostic-ai.yaml": "version: 1\ntargets: [opencode]\nbuiltins: []\noutputs:\n  opencode:\n    mcp-file: " + path + "\n",
+		"opencode.jsonc":   `{"model":"example/native"}`,
+	})
+	runNativeProjectFixture(t, dir, "import", "opencode")
+	out := runNativeProjectFixture(t, dir, "sync", "--gitignore", "off")
+	if !strings.Contains(out, "opencode.jsonc takes precedence over opencode.json") {
+		t.Errorf("missing OpenCode precedence warning for absolute output: %s", out)
+	}
+}
+
+func TestOpenCodeSync_IgnoresALinkToTheManagedConfig(t *testing.T) {
+	dir := t.TempDir()
+	writeNativeProjectFixture(t, dir, map[string]string{
+		"agnostic-ai.yaml":                    "version: 1\ntargets: [opencode]\nbuiltins: []\n",
+		".agnostic-ai/settings/opencode.yaml": "model: example\n",
+	})
+	runNativeProjectFixture(t, dir, "sync", "--gitignore", "off")
+	testutil.SymlinkOrSkip(t, "opencode.json", filepath.Join(dir, "opencode.jsonc"))
+	out := runNativeProjectFixture(t, dir, "sync", "--gitignore", "off")
+	if strings.Contains(out, "takes precedence") {
+		t.Errorf("a link to the managed config cannot override it: %s", out)
+	}
 }

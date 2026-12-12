@@ -49,6 +49,8 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -67,6 +69,28 @@ const (
 	// v0.26..v0.42 `.codex/skills/` tree).
 	legacyEntryPointFile = ".opencode/AGENTS.md"
 )
+
+// ProjectConfigFiles lists project files in the order OpenCode merges them.
+func ProjectConfigFiles() []string {
+	return []string{defaultMCPFile, "opencode.jsonc", ".opencode/opencode.json", ".opencode/opencode.jsonc"}
+}
+
+func warnLaterConfigs(sess *emit.Session, path string) {
+	if sess.IsCapturing() || sess.IsUnmanaged(path) {
+		return
+	}
+	files := ProjectConfigFiles()
+	output := filepath.ToSlash(config.ProjectPathKey(".", path))
+	index := slices.Index(files, output)
+	if index < 0 {
+		return
+	}
+	for _, later := range files[index+1:] {
+		if projectfs.RegularFileInsideWithAccess(".", later, sess.ProjectFileAccess()) && filealias.ResolvedPath(later) != filealias.ResolvedPath(path) {
+			sess.Notes().Warnf("! opencode: %s takes precedence over %s for shared settings. Remove duplicate settings from %s to use the synced values.\n", later, output, later)
+		}
+	}
+}
 
 // commandFrontmatterKeys names the only frontmatter keys OpenCode reads
 // from a custom command file. Anything else in the spec is dropped so
@@ -277,6 +301,7 @@ func emitProjectConfig(sess *emit.Session, mcps, settings []spec.Entry, memory, 
 	if len(mcps) == 0 && len(permissions) == 0 && len(custom) == 0 && len(memory) == 0 && len(directories) == 0 && sess.Notes().SettingsModel(settings, target) == "" {
 		return nil
 	}
+	warnLaterConfigs(sess, path)
 	keys := map[string]any{"$schema": opencodeSchemaURL}
 	if len(mcps) > 0 {
 		keys["mcp"] = buildMCPMap(mcps)
