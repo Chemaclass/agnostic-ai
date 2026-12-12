@@ -107,8 +107,21 @@ func buildHooks(hooks []spec.Entry, notes *emit.Notes, commandFor func(spec.Entr
 		if len(emit.HookArgs(target, h.Meta)) > 0 {
 			windowsFolds++
 		}
-		for _, command := range commands {
-			entry := HookEntry{Type: "command", Command: commandFor(h, command), Async: emit.HookBoolMeta(h.Meta, "async")}
+		native, _ := h.Meta["x-openhands"].(map[string]any)
+		name, _ := native["name"].(string)
+		var names []string
+		if raw, ok := native["names"]; ok {
+			list, _ := raw.([]any)
+			names = emit.StringSlice(list)
+			if len(names) != len(commands) || len(list) != len(names) || name != "" {
+				return nil, fmt.Errorf("%s: set x-openhands.names to one string per command and omit x-openhands.name", h.Path)
+			}
+		}
+		for i, command := range commands {
+			if names != nil {
+				name = names[i]
+			}
+			entry := HookEntry{Type: "command", Name: name, Command: commandFor(h, command), Async: emit.HookBoolMeta(h.Meta, "async")}
 			if timeout := emit.HookIntMeta(h.Meta, "timeout"); timeout != 0 {
 				entry.Timeout = &timeout
 			}

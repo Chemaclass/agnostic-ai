@@ -2,6 +2,6 @@
 # checked by `make size-growth-check` in CI. The number counts only while the
 # pull request edits this file; otherwise the allowance is 16384 bytes.
 # A pull request that needs more sets the bytes here and says why in a comment above them.
-# Preserving native project settings and hook ownership during import and
-# sync adds 184 KiB to the stripped Linux CLI.
-188416
+# Keeping OpenHands handler names across reimports and detecting shadowed
+# agents adds 24 KiB to the stripped Linux CLI.
+24576

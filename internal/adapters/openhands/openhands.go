@@ -74,6 +74,7 @@
 package openhands
 
 import (
+	"path/filepath"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
@@ -138,6 +139,11 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	agentsDir := emit.OutputAgentsDir(cfg, target, defaultAgentsDir)
 	if err := (Adapter{}).EmitAgents(sess, b.Agents, agentsDir, dryRun); err != nil {
 		return err
+	}
+	if config.ProjectPathKey(".", agentsDir) == filepath.FromSlash(defaultAgentsDir) {
+		sess.ReportEntryNotes(b.Agents, func(entries []spec.Entry) {
+			noteShadowedAgents(sess, entries)
+		})
 	}
 	skillsDir := emit.OutputSkillsDir(cfg, target, defaultSkillsDir)
 	if err := sess.WriteSkillFolders(b.Skills, target, skillsDir, dryRun); err != nil {

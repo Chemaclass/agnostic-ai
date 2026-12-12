@@ -24,7 +24,7 @@ Start with the [OpenHands setup](@/docs/targets/openhands.md).
 
 ### Agents
 
-OpenHands loads `.agents/agents/<name>.md` and `.openhands/agents/<name>.md` in local conversations. The first directory wins when the declared agent names match. The files share Goose's format: `name`, `description`, an optional free-form `model`, and the prompt body.
+OpenHands loads `.agents/agents/<name>.md` and `.openhands/agents/<name>.md` in local conversations. The first directory wins when the declared agent names match. When sync writes a primary agent, it names any file in `.openhands/agents/` that OpenHands will ignore. Edit the portable spec to change that agent. The files share Goose's format: `name`, `description`, an optional free-form `model`, and the prompt body.
 
 - Each server in an agent's `mcpServers` is written in full under `mcp_servers`, the only form OpenHands takes. `x-openhands.mcp_servers` replaces the list.
 - Goose has no such key. While Goose writes the same folder, sync writes no servers and prints a note. Set `outputs.openhands.agents-dir` to `.openhands/agents`.
@@ -51,6 +51,7 @@ OpenHands [reads `.openhands/hooks.json` (`outputs.openhands.hooks-file`) per re
 - [`agnostic-ai hook run`](@/docs/cli-reference/hook-diagnostics.md#hook-run) tests command hooks before a session, with OpenHands's event data, shell, and timeout.
 - Hooks load only from the working folder, so a root `.openhands/hooks.json` does not apply when OpenHands works in a subfolder.
 - Six events: `PreToolUse`, `PostToolUse`, `UserPromptSubmit`, `Stop`, `SessionStart`, `SessionEnd`.
+- Set `x-openhands.name` to name a command handler. For commands with different names, use `x-openhands.names` instead. List one name per command in order. Use `""` for an unnamed command.
 - Sync writes the Claude form (PascalCase keys inside a `{"hooks": {...}}` wrapper). OpenHands also accepts its own unwrapped snake_case form.
 - A command handler has `command`, `type: command`, and optional `timeout` (seconds, default 60) and `async`.
 - OpenHands SDK 1.68 supports project `prompt` and `agent` handlers. Set `target: openhands` and put `type` and the native fields under `x-openhands`. `prompt` needs text in `prompt`. `agent` can set `system_prompt`, `tools`, and `max_iterations`. Both can set a native `name` and `timeout`. Leave `command` and `async` unset for either model handler. [OpenHands SDK hook fields](https://github.com/OpenHands/software-agent-sdk/blob/v1.68.0/openhands-sdk/openhands/sdk/hooks/config.py).

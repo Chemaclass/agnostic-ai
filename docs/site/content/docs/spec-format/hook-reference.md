@@ -214,6 +214,7 @@ Written only where the tool's schema defines them:
 - Goose: `x-goose.on_failure` overrides the value `failClosed` writes.
 - Factory: `x-factory.commandRegex` (a regex filter on the group), `x-factory.preserveRiskLevel` and `x-factory.onFailure` (per entry).
 - Kiro: `x-kiro.action`.
+- [OpenHands command names](@/docs/targets/openhands-reference.md#hooks) use `x-openhands.name` or `x-openhands.names`.
 - Gemini: `x-gemini.hooks`, `x-gemini.sequential`, `x-gemini.name`, `x-gemini.env`.
 
 </details>
