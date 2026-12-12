@@ -142,6 +142,8 @@ The response includes `sent` and `message`. When `uncertain` is true or the resp
 
 ## Approvals {#approvals}
 
+The shield beside Home shows the most permissive mode across tools and projects. Orange means **YOLO**, blue means **Review** and gray means **Ask**. Hover for details or click to open **Permissions**.
+
 Requests that need a decision appear under **Needs you**. Expand **N approved for you** on a chat to see recent approvals made by the hook. Run `agnostic-ai approvals status` to check the mode for each tool.
 
 To answer supported Claude Code and Codex requests in the list, enable [**Answer permission requests from the companion**](@/docs/approvals.md#answer-from-the-companion). To switch future requests back to manual approval, choose **Ask me**. See [turn approvals off](@/docs/approvals.md#turn-it-off-fast) for running sessions and reviewer settings.

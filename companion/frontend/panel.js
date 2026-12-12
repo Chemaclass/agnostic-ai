@@ -1,7 +1,7 @@
 import { Events, System } from '/wails/runtime.js'
 import { mailboxPanel } from '/panel-mailbox.js'
 import { promptPanel } from '/panel-prompt.js'
-import { CallError, GivenUp, askApprovals, hidePanel, markConversation, openConversation, openDashboard, readClipboard, readInbox, renameConversation, readLateOpenNotice, dismissLateOpenNotice, sendClipboard, showPanel, peekPanel, readKeptShells, keepShell, forgetShells } from '/api.js'
+import { CallError, GivenUp, hidePanel, markConversation, openConversation, openDashboard, readClipboard, readInbox, renameConversation, readLateOpenNotice, dismissLateOpenNotice, sendClipboard, showPanel, peekPanel, readKeptShells, keepShell, forgetShells } from '/api.js'
 import { finishedKeepsOf, firstWaitingOf, keepOf, keptShellNoteOf, keptShellsOfRow, keptViewOf, needsReasonOf, shellCommandOf, shellLabelsOf, shellsLeadOf, stateIconOf, stuckShellsOf, missingToolsNoteOf } from '/model.js'
 import { CLOUD_PAGE_LABEL, GROUPS, NOTHING_TO_SEND, NOTICES, lateOpenNoticeOf, PLACES, SHARED_TITLE, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedToggleOf, ago, chipTextOf, cloudPageOf, confirmsCandidate, cpuPercentOf, cpuTooltipOf, cpuTotalTooltipOf, detailPartsOf, tokensOf, tokensTooltipOf, tokensTotalOf, tokensTotalTooltipOf, escapeTarget, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helpersToggleOf, keyOf, lateNoticeReplaces, subtreeToggleOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, rowTooltipOf, roleOfTone, runsOnOf, sendingTitleOf, startedFromOf, startsRename, startsShortcutHelp, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, listedHelpersOf, workingHelperCountOf } from '/model.js'
 import { handoffReceiverOf, handsOff, isDrag } from '/model.js'
@@ -35,9 +35,7 @@ const tokensTotal = document.getElementById('tokens-total')
 const toast = document.getElementById('toast')
 const toastText = document.getElementById('toast-text')
 const toastDismiss = document.getElementById('toast-dismiss')
-const approvalsBar = document.getElementById('approvals-bar')
-const approvalsMode = document.getElementById('approvals-mode')
-const approvalsAsk = document.getElementById('approvals-ask')
+const permissions = document.getElementById('permissions')
 const tooltip = document.getElementById('tooltip')
 
 /** How long typing must pause before a search is sent. */
@@ -960,31 +958,11 @@ function asidesOf(view) {
   return [local, cloudAside(view)].filter(Boolean).map((text) => element('p', 'aside', text))
 }
 
-/** The active approvals mode as a chip in the header, with its Ask me; the full sentence is its tooltip and name. */
 function drawApprovals(view) {
-  const header = approvalsHeaderOf(view)
-  approvalsBar.hidden = header === undefined
-  queryInput.placeholder = header ? 'Search' : queryInput.getAttribute('aria-label')
-  if (!header) return
-  approvalsMode.textContent = header.label
-  approvalsBar.title = header.title
-  approvalsBar.setAttribute('aria-label', header.title)
-}
-
-/** Ask me sets the home approvals policy to ask. */
-async function askAgain() {
-  approvalsAsk.disabled = true
-  let version
-  try {
-    ({ version } = await askApprovals())
-  } catch (error) {
-    sayFailure(error)
-    return
-  } finally {
-    approvalsAsk.disabled = false
-  }
-  say('Permission requests come to you again. Your tool may still use its own reviewer.')
-  await afterChange(version)
+  const { mode, title } = approvalsHeaderOf(view)
+  permissions.dataset.mode = mode
+  permissions.title = title
+  permissions.setAttribute('aria-label', title)
 }
 
 function listFocus() {
@@ -2443,7 +2421,6 @@ const settingsPanel = menuPanel({
   },
 })
 
-approvalsAsk.addEventListener('click', askAgain)
 const dashboardButton = document.getElementById('dashboard')
 dashboardButton.addEventListener('click', async () => {
   dashboardButton.disabled = true

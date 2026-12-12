@@ -50,7 +50,7 @@ A user-level sync installs the `PermissionRequest` hook. Each tool's [setup and 
 
 ### Change it from the companion {#change-it-from-the-companion}
 
-Open the companion list's ⋯ menu and choose a mode under **When a tool asks permission**: **Ask me**, **Let the tool's reviewer decide** or **Approve every call for me**. The two looser modes ask you to confirm. The menu writes the mode to the file the [settings reference](@/docs/global-configuration-reference.md#global-approvals) names, and adds `approvals` to `builtins` when it is missing.
+Click the shield beside Home in the companion list and choose a mode under **When a tool asks permission**: **Ask me**, **Let the tool's reviewer decide** or **Approve every call for me**. The two looser modes ask you to confirm. The menu writes the mode to the file the [settings reference](@/docs/global-configuration-reference.md#global-approvals) names, and adds `approvals` to `builtins` when it is missing.
 
 - A status line under the rows says why a tool still asks, how many tools and folders have their own mode, and which shared keys a local block hides.
 - **Ask me** saves only the mode. While their own mode key is unset, Claude Code and Qwen Code may still answer prompts with their auto mode. The menu says so and offers **Finish setup…**, which writes the key that shows prompts.
@@ -180,7 +180,7 @@ When Claude Code asks to run `touch a.txt`, the row shows the whole command with
 
 Either of these stops hook approvals from the next request, with no sync or restart.
 
-1. Run `agnostic-ai approvals ask`, or select **Ask me** on the approvals chip or in the ⋯ menu of the companion list. Each writes `approvals.mode: ask` to `$AGNOSTIC_AI_HOME/local/agnostic-ai.yaml`.
+1. Run `agnostic-ai approvals ask`, or click the shield beside Home in the companion list and select **Ask me**. Each writes `approvals.mode: ask` to `$AGNOSTIC_AI_HOME/local/agnostic-ai.yaml`.
 2. Set `AGNOSTIC_AI_APPROVALS=ask` for a session or `approvals.mode: ask` in the project's config.
 
 To remove the hooks, drop `approvals` from `builtins` and run `sync --scope user`. When you turn off `review`, a user-level sync also removes the native reviewer settings it wrote. A running reviewer session keeps its mode: switch it in the tool, for example with Shift+Tab in Claude Code.

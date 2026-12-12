@@ -1,5 +1,5 @@
 import { Events } from '/wails/runtime.js'
-import { CallError, checkForUpdates, hideCompanion, openReleasePage, readAppearance, readMenu, readMailboxSettings, readPreferences, readUpdate, saveAnimate, saveCheckForUpdates, saveDimWhenIdle, saveMailboxSettings, saveSendShortcut, saveShortcut, saveSmallCompanion, saveStartAtLogin, startUpdate } from '/api.js'
+import { CallError, askApprovals, checkForUpdates, hideCompanion, openReleasePage, readAppearance, readMenu, readMailboxSettings, readPreferences, readUpdate, saveAnimate, saveCheckForUpdates, saveDimWhenIdle, saveMailboxSettings, saveSendShortcut, saveShortcut, saveSmallCompanion, saveStartAtLogin, startUpdate } from '/api.js'
 import { companionApprovalsNeedSetup, installedVersionOf, keycapsOf, menuRowsOf, offersUpdate, refusedShortcutOf, shortcutHelpRowsOf, shortcutOf, updateBadgeOf, updateConfirmOf, updateFeed, updateMessageOf } from '/model.js'
 import { approvalsMenu } from '/panel-approvals.js'
 import { holdTab } from '/panel-confirm.js'
@@ -7,6 +7,7 @@ import { holdTab } from '/panel-confirm.js'
 export function menuPanel({ element, icon, isMac, queryInput, list, afterChange, say, sayFailure, openQuitConfirm, dismissRowMenuOutside }) {
   const menu = document.getElementById('menu')
   const menuButton = document.getElementById('menu-button')
+  const permissions = document.getElementById('permissions')
   const menuProblem = document.getElementById('menu-problem')
 
   const settings = {
@@ -57,13 +58,35 @@ export function menuPanel({ element, icon, isMac, queryInput, list, afterChange,
 
   const SAVE_SHORTCUT = { shortcut: saveShortcut, sendShortcut: saveSendShortcut }
 
+  const fallback = element('div', 'menu-approvals')
+  fallback.hidden = true
+  const ask = element('button', 'menu-approvals-apply', 'Ask me')
+  ask.type = 'button'
+  fallback.append(element('p', '', 'Could not load permission settings.'), ask)
+  ask.addEventListener('click', async () => {
+    ask.disabled = true
+    try {
+      const { version } = await askApprovals()
+      closeMenu()
+      say('Permission requests come to you again. Your tool may still use its own reviewer.')
+      await afterChange(version)
+    } catch (error) {
+      sayFailure(error)
+    } finally {
+      ask.disabled = false
+    }
+  })
+
+  const checkedMode = () => settings.controls.get('approvalsMode')?.querySelector('[aria-checked="true"]')
   const approvalsRows = approvalsMenu({
     changed: (doc) => {
       settings.approvals = doc
+      fallback.hidden = menu.hidden || Boolean(doc?.approvals)
+      ask.hidden = !['review', 'yolo'].includes(permissions.dataset.mode)
       if (!menu.hidden && settings.items) drawSettings()
     },
     listChanged: afterChange,
-    row: (id) => (id === 'approvalsMode' ? menu.querySelector('.choice[aria-checked="true"]') : settings.controls.get(id)),
+    row: (id) => (id === 'approvalsMode' ? checkedMode() : settings.controls.get(id)),
   })
 
   /** A click on a shortcut starts taking its new keys, or stops when it was already. */
@@ -78,7 +101,7 @@ export function menuPanel({ element, icon, isMac, queryInput, list, afterChange,
     smallCompanion: () => change('appearance', () => saveSmallCompanion(flip('smallCompanion'))),
     startAtLogin: () => change('preferences', () => saveStartAtLogin(flip('startAtLogin'))),
     approveAgentSends: () => change('mailbox', () => saveMailboxSettings({ approveAgentSends: flip('approveAgentSends') })),
-    approvalsMode: (event) => approvalsRows.choose(event.target.closest('[data-value]')?.dataset.value, () => menu.querySelector('.choice[aria-checked="true"]')),
+    approvalsMode: (event) => approvalsRows.choose(event.target.closest('[data-value]')?.dataset.value, checkedMode, permissions.dataset.mode),
     approvalsCompanion: () => approvalsRows.save('approvals.companion', flip('approvalsCompanion'), !flip('approvalsCompanion')),
     checkForUpdates: () => change('preferences', () => saveCheckForUpdates(flip('checkForUpdates'))),
     shortcut: () => record('shortcut'),
@@ -184,7 +207,7 @@ export function menuPanel({ element, icon, isMac, queryInput, list, afterChange,
       } else {
         section.append(placed)
       }
-      if (row.id === 'approvalsCompanion') section.append(approvalsRows.box)
+      if (row.id === 'approvalsCompanion') section.append(approvalsRows.box, fallback)
     }
   }
 
@@ -224,7 +247,7 @@ export function menuPanel({ element, icon, isMac, queryInput, list, afterChange,
       }
     }
     for (const [id, section] of settings.sections) {
-      section.hidden = !rows.some((row) => row.section === id && !row.unavailable)
+      section.hidden = !(id === 'permissions' && !fallback.hidden) && !rows.some((row) => row.section === id && !row.unavailable)
     }
     if (settings.updates) settings.updates.box.hidden = !rows.some((row) => row.id === 'update')
     const preferences = settings.preferences
@@ -254,6 +277,7 @@ export function menuPanel({ element, icon, isMac, queryInput, list, afterChange,
     settings.recording = undefined
     settings.mailbox = undefined
     menuButton.setAttribute('aria-expanded', 'false')
+    permissions.setAttribute('aria-expanded', 'false')
   }
 
   async function openMenu(focus, refusal) {
@@ -276,7 +300,8 @@ export function menuPanel({ element, icon, isMac, queryInput, list, afterChange,
       drawSettings()
       menu.hidden = false
       menuButton.setAttribute('aria-expanded', 'true')
-      if (refusal) menuProblem.focus()
+      if (focus === 'approvalsMode') permissions.setAttribute('aria-expanded', 'true')
+      else if (refusal) menuProblem.focus()
       else if (focus) settings.controls.get(focus)?.focus()
 
       await Promise.all([
@@ -286,7 +311,14 @@ export function menuPanel({ element, icon, isMac, queryInput, list, afterChange,
           drawSettings()
         }),
         approvalsRows.read().then(() => {
-          if (request === menuRequest) approvalsRows.opened()
+          if (request !== menuRequest) return
+          approvalsRows.opened()
+          if (focus === 'approvalsMode' && !menu.contains(document.activeElement)) {
+            const section = settings.sections.get('permissions')
+            section.scrollIntoView({ block: 'start' })
+            const target = fallback.hidden ? checkedMode() : ask
+            target?.focus({ preventScroll: true })
+          }
         }),
       ])
     } catch (error) {
@@ -502,11 +534,12 @@ export function menuPanel({ element, icon, isMac, queryInput, list, afterChange,
     if (key === 'preferences' && shortcutHelp.open) drawShortcutHelp()
   }
 
+  permissions.addEventListener('click', () => (menu.hidden ? openMenu('approvalsMode') : closeMenu()))
   menuButton.addEventListener('click', () => (menu.hidden ? openMenu() : closeMenu()))
   document.addEventListener('mousedown', (event) => {
     if (shortcutHelp.open) return
     dismissRowMenuOutside(event)
-    if (!menuRequest || menu.contains(event.target) || menuButton.contains(event.target)) return
+    if (!menuRequest || menu.contains(event.target) || menuButton.contains(event.target) || permissions.contains(event.target)) return
     closeMenu()
   })
   Events.On('appearance', (event) => heard('appearance', event.data))

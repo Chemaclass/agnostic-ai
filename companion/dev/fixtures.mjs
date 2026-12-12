@@ -783,6 +783,7 @@ export const FIXTURES = {
       since: new Date(now).toISOString(), by: 'human',
     }],
   },
+  'approval-override': { label: 'Ask by default with a YOLO project override', conversations: autoApprovals, homeMode: 'ask', approvalsMode: 'yolo' },
   'auto-approvals': { label: 'Approvals in yolo: approved for you, always asks, and a tool approvals do not reach', conversations: autoApprovals, approvalsMode: 'yolo' },
   shared: { label: 'A local chat also open on claude.ai', conversations: shared },
   workers: {

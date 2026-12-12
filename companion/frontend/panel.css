@@ -472,44 +472,6 @@ body {
   color: var(--alert);
 }
 
-/* While approvals answer prompts: a chip in the header with the mode, and the one switch that turns them off. */
-
-.approvals-chip {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 4px 0 9px;
-  border-radius: 10px;
-  background: var(--action-soft);
-  color: var(--paper);
-  font-size: 11.5px;
-  white-space: nowrap;
-}
-
-.approvals-mode {
-  max-width: 13ch;
-  line-height: 1.2;
-  white-space: normal;
-}
-
-.approvals-ask {
-  flex: none;
-  padding: 3px 8px;
-  border: 0;
-  border-radius: 7px;
-  background: var(--action);
-  color: var(--ink);
-  font: inherit;
-  font-weight: 620;
-  cursor: pointer;
-}
-
-.approvals-ask:disabled {
-  opacity: 0.6;
-}
-
 /* Why a row sits under Needs you, under its title: shells still running, a question, no activity, a new reply.
    The same look says what a row's orange shell lines are, when its reason does not. */
 
@@ -618,7 +580,6 @@ body {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
-.approvals-chip[hidden],
 .tooltip[hidden],
 .note[hidden],
 .note [hidden],
@@ -1216,11 +1177,11 @@ body {
 }
 
 /* Small buttons take a pointer over at least 24 by 24 px without moving the layout. */
-:is(.place, .shell-action, .approvals-ask, .approved-toggle, .group-action, .action, .helpers-toggle, .claim-chip) {
+:is(.place, .shell-action, .approved-toggle, .group-action, .action, .helpers-toggle, .claim-chip) {
   position: relative;
 }
 
-:is(.place, .shell-action, .approvals-ask, .approved-toggle, .group-action, .action, .helpers-toggle, .claim-chip)::before {
+:is(.place, .shell-action, .approved-toggle, .group-action, .action, .helpers-toggle, .claim-chip)::before {
   content: "";
   position: absolute;
   top: 50%;
@@ -1428,8 +1389,9 @@ body {
   display: none;
 }
 
-/* Beside the search: opens the full web interface. */
+/* Permissions and dashboard */
 
+.permissions,
 .dashboard {
   flex: none;
   display: grid;
@@ -1443,6 +1405,7 @@ body {
   transition: background 120ms ease, color 120ms ease;
 }
 
+.permissions svg,
 .dashboard svg {
   width: 14px;
   height: 14px;
@@ -1451,6 +1414,30 @@ body {
   stroke-width: 1.6;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+.permissions svg {
+  width: 18px;
+  height: 18px;
+}
+
+.permissions:not([data-mode="yolo"]) .automatic,
+.permissions:not([data-mode="review"]) .review {
+  display: none;
+}
+
+.permissions[data-mode="yolo"] {
+  color: var(--action);
+  background: var(--action-soft);
+}
+
+.permissions[data-mode="review"] {
+  color: var(--busy);
+  background: color-mix(in srgb, var(--busy) 14%, transparent);
+}
+
+.permissions:hover {
+  box-shadow: inset 0 0 0 1px currentColor;
 }
 
 .dashboard:hover {

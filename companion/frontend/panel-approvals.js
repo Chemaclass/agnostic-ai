@@ -20,7 +20,7 @@ function button(className, text) {
 /**
  * The approvals part of the settings menu: the status line under its rows, the question before a mode that
  * answers prompts, and Finish setup. `changed(doc)` hands each new settings document to the menu, which
- * draws the rows; `listChanged(version)` reads the list a change made, so the header chip follows. `row(id)` is the
+ * draws the rows; `listChanged(version)` reads the list a change made, so the shield follows. `row(id)` is the
  * control the focus goes to once a question is answered: the checked mode, or the companion switch after a sync.
  */
 export function approvalsMenu({ changed, listChanged, row }) {
@@ -144,9 +144,11 @@ export function approvalsMenu({ changed, listChanged, row }) {
   }
 
   /** Ask me saves at once; a mode that answers prompts asks first. */
-  function choose(mode, back) {
+  function choose(mode, back, activeMode) {
     const current = state.doc?.approvals?.mode
-    if (!mode || mode === current || state.busy) return
+    // Ask also clears tool and project overrides when the home default is already Ask.
+    const clearOverrides = mode === 'ask' && (activeMode === 'review' || activeMode === 'yolo')
+    if (!mode || (mode === current && !clearOverrides) || state.busy) return
     const question = approvalsConfirmOf(mode)
     if (!question) {
       save('approvals.mode', mode, current)

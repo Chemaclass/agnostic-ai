@@ -441,19 +441,13 @@ export function approvedToggleOf(conversation, open) {
   return label === undefined ? undefined : `${open ? '▾' : '▸'} ${label}`
 }
 
-/** The active approvals modes the header chip names: a short label, and the sentence its tooltip says. */
-const APPROVALS_MODE_LABELS = {
-  review: { label: 'Reviewer decides', title: "Permissions: Let the tool's reviewer decide" },
-  yolo: { label: 'Approving every call', title: 'Permissions: Approve every call for me' },
-}
-
-/**
- * The header chip while approvals answer prompts: `{ mode, label, title }`. Undefined when every prompt reaches
- * the person, as in ask. The chip's Ask me turns approvals off.
- */
 export function approvalsHeaderOf(view) {
-  const labels = APPROVALS_MODE_LABELS[view?.approvalsMode]
-  return labels === undefined ? undefined : { mode: view.approvalsMode, ...labels }
+  if (!view) return { mode: 'unknown', title: 'Permissions. Approval mode unavailable.' }
+  switch (view.approvalsMode) {
+    case 'yolo': return { mode: 'yolo', title: 'Permissions (YOLO). At least one tool or project approves calls automatically.' }
+    case 'review': return { mode: 'review', title: "Permissions (Review). At least one tool or project uses a reviewer." }
+    default: return { mode: 'ask', title: 'Permissions (Ask). Automatic approvals are off in agnostic-ai.' }
+  }
 }
 
 /**
