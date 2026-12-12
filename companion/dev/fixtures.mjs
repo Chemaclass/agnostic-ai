@@ -938,7 +938,8 @@ export const FIXTURES = {
           activity: row.tool === 'claude' ? 'idle' : undefined,
           open: { ...row.open, label: 'Switch to Ghostty' },
         })),
-        ...mixed(now).filter((row) => row.state === 'blocked' || row.state === 'working'),
+        ...mixed(now).filter((row) => row.state === 'blocked' || row.state === 'working')
+          .map(row => ({ ...row, promptReady: row.state === 'working' })),
       ]
     },
   },

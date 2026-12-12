@@ -127,10 +127,10 @@ In the list, **Page Up** and **Page Down** move the selection by the chats that 
 3. Click **Write prompt** and type a message such as “Summarize your progress and flag anything that needs my attention.” Enter adds a line. **Edit chats** keeps your draft.
 4. Review the recipients and click **Send to 3 chats**. The button shows your actual count.
 
-Companion checks each chat again before sending. It skips busy chats and those waiting for your answer.
+Companion checks each chat again before sending. You can select idle and working chats. Chats waiting for your answer or approval stay unavailable.
 
-- **Codex** needs an idle local CLI chat loaded in the Codex daemon. Companion sends to its thread ID, even if the terminal tab is unclear.
-- **Claude Code** needs an idle chat running in the foreground in Ghostty on macOS. Clear any draft there first. Companion pastes the prompt and presses Enter, which also submits text already in the input.
+- **Codex** needs a local CLI chat loaded in the Codex daemon. Companion starts a turn in an idle chat. For a working chat, it sends a follow-up to the current turn. If that turn changes, Companion never retries the prompt as a new turn.
+- **Claude Code** needs a foreground chat in Ghostty on macOS. Claude Code queues input while it works. Clear any draft there first. Companion pastes the prompt and presses Enter, which also submits text already in the input.
 
 **Sent** means Codex accepted the turn or Ghostty received the keystrokes. **Retry** sends only to chats marked **Not sent**. If delivery is uncertain, **Check chat** means you should look in the chat before sending again.
 

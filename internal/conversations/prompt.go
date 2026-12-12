@@ -38,7 +38,8 @@ func (s *Scanner) MarkPromptReady(view *View) {
 
 func (c Conversation) acceptsPrompt(socket string) bool {
 	if !c.Live || c.App != AppCLI || c.Open.Kind != RouteFocus || c.subagent != "" || c.ID == "" ||
-		(c.State != StateActive && c.State != StateUnread) || c.Activity != idleActivity[c.Tool] || c.Waiting != nil ||
+		(c.State != StateActive && c.State != StateUnread && c.State != StateWorking) ||
+		(c.Activity != idleActivity[c.Tool] && c.Activity != ActivityWorking) || c.shellOnly || c.HeldWait || c.Waiting != nil ||
 		(c.Approvals != nil && len(c.Approvals.Pending) > 0) {
 		return false
 	}

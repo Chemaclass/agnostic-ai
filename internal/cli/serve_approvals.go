@@ -423,6 +423,7 @@ func applyApprovals(view *conversations.View, snap approvalsSnapshot, folder str
 					}
 				}
 				c.Activity = conversations.ActivityWorking
+				c.HeldWait = true
 				c.Waiting = nil
 				held(hold)
 			}

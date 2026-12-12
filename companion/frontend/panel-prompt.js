@@ -4,7 +4,6 @@ import { detailsOf, folderNamesOf, keyOf, takesText, titleOf } from '/model.js'
 function unavailable(chat) {
   if (chat?.promptReady === true) return ''
   if (chat?.state === 'blocked' || chat?.activity === 'waiting') return 'Needs input'
-  if (chat?.state === 'working' || chat?.activity === 'working') return 'Working'
   return 'Not ready'
 }
 
@@ -58,7 +57,7 @@ export function promptPanel({ element, rows }) {
       const tooLong = composing && new TextEncoder().encode(text.value).length > 256 * 1024
       if (stale) hint.textContent = 'Remove unavailable chats or wait for them to be ready.'
       else if (tooLong) hint.textContent = 'Shorten the prompt to 256 KiB or less.'
-      else if (choosing) hint.textContent = 'Choose idle local Codex chats or idle Claude Code chats in Ghostty on macOS.'
+      else if (choosing) hint.textContent = 'Choose local Codex chats or Claude Code chats in Ghostty on macOS.'
       else if ([...selected.values()].some(chat => chat.tool === 'claude')) hint.textContent = 'Sends immediately. Clear drafts in Claude Code first so they won’t be sent with your prompt.'
       else hint.textContent = 'Sends immediately to each selected chat.'
       action.textContent = choosing ? 'Write prompt' : 'Send to ' + n + (n === 1 ? ' chat' : ' chats')
@@ -121,7 +120,8 @@ export function promptPanel({ element, rows }) {
         row.append(remove)
       }
       const result = results.get(key)
-      const status = result?.status ?? (step === 'sending' ? 'Queued' : reason)
+      const working = chats.get(key)?.state === 'working'
+      const status = result?.status ?? (step === 'sending' ? 'Queued' : reason || (working ? 'Working' : ''))
       if (status) {
         const badge = element('span', 'prompt-status', status)
         if (result) badge.classList.add(status === 'Sent' ? 'is-sent' : 'is-unsent')
