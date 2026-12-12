@@ -1,5 +1,5 @@
 import { Events } from '/wails/runtime.js'
-import { CallError, checkForUpdates, hideCompanion, openReleasePage, readAppearance, readMenu, readMailboxSettings, readPreferences, readUpdate, saveAnimate, saveCheckForUpdates, saveDimWhenIdle, saveMailboxSettings, saveSendShortcut, saveShortcut, saveSmallCompanion, saveStartAtLogin, startUpdate } from '/api.js'
+import { CallError, askApprovals, checkForUpdates, hideCompanion, openReleasePage, readAppearance, readMenu, readMailboxSettings, readPreferences, readUpdate, saveAnimate, saveCheckForUpdates, saveDimWhenIdle, saveMailboxSettings, saveSendShortcut, saveShortcut, saveSmallCompanion, saveStartAtLogin, startUpdate } from '/api.js'
 import { companionApprovalsNeedSetup, installedVersionOf, keycapsOf, menuRowsOf, offersUpdate, refusedShortcutOf, shortcutHelpRowsOf, shortcutOf, updateBadgeOf, updateConfirmOf, updateFeed, updateMessageOf } from '/model.js'
 import { approvalsMenu } from '/panel-approvals.js'
 import { holdTab } from '/panel-confirm.js'
@@ -58,10 +58,31 @@ export function menuPanel({ element, icon, isMac, queryInput, list, afterChange,
 
   const SAVE_SHORTCUT = { shortcut: saveShortcut, sendShortcut: saveSendShortcut }
 
+  const fallback = element('div', 'menu-approvals')
+  fallback.hidden = true
+  const ask = element('button', 'menu-approvals-apply', 'Ask me')
+  ask.type = 'button'
+  fallback.append(element('p', '', 'Could not load permission settings.'), ask)
+  ask.addEventListener('click', async () => {
+    ask.disabled = true
+    try {
+      const { version } = await askApprovals()
+      closeMenu()
+      say('Permission requests come to you again. Your tool may still use its own reviewer.')
+      await afterChange(version)
+    } catch (error) {
+      sayFailure(error)
+    } finally {
+      ask.disabled = false
+    }
+  })
+
   const checkedMode = () => settings.controls.get('approvalsMode')?.querySelector('[aria-checked="true"]')
   const approvalsRows = approvalsMenu({
     changed: (doc) => {
       settings.approvals = doc
+      fallback.hidden = menu.hidden || Boolean(doc?.approvals)
+      ask.hidden = !['review', 'yolo'].includes(permissions.dataset.mode)
       if (!menu.hidden && settings.items) drawSettings()
     },
     listChanged: afterChange,
@@ -186,7 +207,7 @@ export function menuPanel({ element, icon, isMac, queryInput, list, afterChange,
       } else {
         section.append(placed)
       }
-      if (row.id === 'approvalsCompanion') section.append(approvalsRows.box)
+      if (row.id === 'approvalsCompanion') section.append(approvalsRows.box, fallback)
     }
   }
 
@@ -226,7 +247,7 @@ export function menuPanel({ element, icon, isMac, queryInput, list, afterChange,
       }
     }
     for (const [id, section] of settings.sections) {
-      section.hidden = !rows.some((row) => row.section === id && !row.unavailable)
+      section.hidden = !(id === 'permissions' && !fallback.hidden) && !rows.some((row) => row.section === id && !row.unavailable)
     }
     if (settings.updates) settings.updates.box.hidden = !rows.some((row) => row.id === 'update')
     const preferences = settings.preferences
@@ -295,7 +316,8 @@ export function menuPanel({ element, icon, isMac, queryInput, list, afterChange,
           if (focus === 'approvalsMode' && !menu.contains(document.activeElement)) {
             const section = settings.sections.get('permissions')
             section.scrollIntoView({ block: 'start' })
-            checkedMode()?.focus({ preventScroll: true })
+            const target = fallback.hidden ? checkedMode() : ask
+            target?.focus({ preventScroll: true })
           }
         }),
       ])

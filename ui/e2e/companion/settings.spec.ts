@@ -950,6 +950,27 @@ test('a change made elsewhere shows in the open menu within seconds', async ({ p
   await expect(menu.getByRole('switch', { name: 'Answer permission requests from the companion' })).toHaveAttribute('aria-checked', 'true', { timeout: 4_000 })
 })
 
+test('the shield still offers Ask me when permission settings cannot load', async ({ page }) => {
+  await page.request.post('/dev/fixture', { data: { name: 'auto-approvals' } })
+  await page.goto('/panel.html')
+  const shield = page.locator('#permissions')
+  await expect(shield).toHaveAttribute('data-mode', 'yolo')
+  await shield.click()
+  await expect(settingsMenu(page).getByRole('radio', { name: 'Approve every call for me' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await page.route('**/api/settings', (route) => route.fulfill({ status: 502, json: { error: 'Unavailable' } }))
+  await shield.click()
+  const menu = settingsMenu(page)
+  await expect(menu.getByText('Could not load permission settings.')).toBeInViewport()
+  const ask = menu.getByRole('button', { name: 'Ask me', exact: true })
+  await expect(ask).toBeFocused()
+  const saved = page.waitForRequest((request) => request.url().endsWith('/api/approvals/ask'))
+  await ask.click()
+  expect((await saved).postDataJSON()).toEqual({ mode: 'ask' })
+  await expect(shield).toHaveAttribute('data-mode', 'ask')
+  await expect(menu).toBeHidden()
+})
+
 test('the approvals rows hide when the settings cannot be read, and the rest of the menu works', async ({ page }) => {
   await page.route('**/api/settings', (route) => route.fulfill({ status: 502, contentType: 'application/json', body: '{"error":"The server is restarting."}' }))
   await openPanel(page)
