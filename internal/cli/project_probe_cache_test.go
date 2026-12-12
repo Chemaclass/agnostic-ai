@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -57,6 +58,9 @@ func TestProject_NPMProbeCacheTracksPlatformBinary(t *testing.T) {
 	if cpu == "" {
 		t.Skip("Native Node executable is unavailable on PATH")
 	}
+	// The npm probe deliberately skips caching when PATH contains a relative directory.
+	dirs := slices.DeleteFunc(filepath.SplitList(os.Getenv("PATH")), func(dir string) bool { return !filepath.IsAbs(dir) })
+	t.Setenv("PATH", strings.Join(dirs, string(os.PathListSeparator)))
 	npm, err := filepath.Abs("../../npm")
 	if err != nil {
 		t.Fatal(err)
