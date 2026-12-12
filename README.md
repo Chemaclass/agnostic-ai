@@ -46,6 +46,8 @@ agnostic-ai sync
 agnostic-ai sync --check
 ```
 
+Sync warns when a project agent, skill, or command exceeds [Claude Code’s frontmatter limit](https://agnostic-ai.org/docs/targets/claude-reference/#agents-skills-and-commands).
+
 On Unix, `sync --check` reports a changed output blocked by a hard link or another user's ownership. See [failed writes and hard links](https://agnostic-ai.org/docs/cli-reference/sync/#stops-leftovers-and-kept-files).
 
 If you selected Claude Code and Codex, `AGENTS.md` contains your note and `CLAUDE.md` points to it. Edit `.agnostic-ai/AGNOSTIC_AI.md` and sync again to update both. Sync saves hand edits in `.bak` files. If `sync --backup` fails to save a backup, rollback leaves an untouched original alone. Use `agnostic-ai revert` to restore backups, or `agnostic-ai sync --keep-edits` to leave edited outputs in place.
