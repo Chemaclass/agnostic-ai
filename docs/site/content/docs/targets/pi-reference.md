@@ -85,7 +85,7 @@ agnostic-ai sync -t pi
 agnostic-ai sync --check -t pi
 ```
 
-Import reads root and scoped instructions, skill folders and resources, direct prompt templates, `.pi/mcp.json`, and `.pi/settings.json`. At the project root, `AGENTS.override.md` takes precedence over `AGENTS.md`. Import uses the override to seed an empty portable instructions file and keeps existing portable instructions.
+Import reads root and scoped instructions, skill folders and resources, direct prompt templates, `.pi/mcp.json`, and `.pi/settings.json`. In each folder, import reads `AGENTS.override.md` before `AGENTS.md` and uses only the first file it finds. A root override seeds empty portable instructions. If the portable instructions differ, import keeps them and asks you to merge the override by hand. Sync warns about a root override and stops before writing scoped instructions beside an override. Move the override after you have saved the instructions you need.
 
 - Native MCP `enabled` is inverted back to portable `disabled`.
 - Project control-only overrides import with `targets: [pi]`.

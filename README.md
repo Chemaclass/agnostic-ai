@@ -30,7 +30,7 @@ npm install -g agnostic-ai
 agnostic-ai init
 ```
 
-Select your tools. Accept the import offer to keep instructions from existing files such as `CLAUDE.md` and `AGENTS.md`. If the project already has `agnostic-ai.yaml`, run `agnostic-ai sync` directly.
+Select your tools. Accept the import offer to keep instructions from existing files such as `CLAUDE.md` and `AGENTS.md`. For [Pi](https://agnostic-ai.org/docs/targets/pi-reference/#import), import prefers `AGENTS.override.md` in each folder. If the project already has `agnostic-ai.yaml`, run `agnostic-ai sync` directly.
 
 `init` creates `.agnostic-ai/AGNOSTIC_AI.md`. Replace the placeholder comment with a project note, or add one below the imported instructions.
 

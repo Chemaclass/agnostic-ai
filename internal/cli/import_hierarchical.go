@@ -7,6 +7,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -22,13 +23,13 @@ type hierarchicalFile struct {
 	globs string
 }
 
-// findHierarchicalMainFiles walks root for every file named filename.
+// findHierarchicalMainFiles walks root for the named files.
 // Hidden directories, common vendor trees, the project's own agnostic
 // source dirs, and what importTree leaves out are skipped so unrelated
 // copies (vendored projects, clones, worktrees) do not slip in. Used by
 // codex / gemini and any other importer with subtree-scoped main files.
 // Callers read each match through readEntryFile.
-func (im importer) findHierarchicalMainFiles(root, filename string, src config.Sources) ([]hierarchicalFile, error) {
+func (im importer) findHierarchicalMainFiles(root, filename string, src config.Sources, alternatives ...string) ([]hierarchicalFile, error) {
 	var out []hierarchicalFile
 	skipDirs := map[string]bool{"vendor": true}
 	for _, p := range []string{src.Agents, src.Skills, src.Rules, src.Hooks, src.MCPs} {
@@ -64,7 +65,7 @@ func (im importer) findHierarchicalMainFiles(root, filename string, src config.S
 			}
 			skip = fs.SkipDir
 		}
-		if d.Name() != filename {
+		if d.Name() != filename && !slices.Contains(alternatives, d.Name()) {
 			return skip
 		}
 		dir := filepath.ToSlash(filepath.Dir(rel))

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/pi"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -132,6 +133,11 @@ func ValidateScopedRulesWithAccess(cfg *config.Config, b spec.Bundle, requested 
 			}
 			if prior, ok := shared[f.Path]; ok && prior.Content != f.Content {
 				return fmt.Errorf("%s: incompatible target-specific scoped instructions; use identical content or separate worktrees", f.Path)
+			}
+			if set["pi"] {
+				if note := pi.InstructionOverride(f.Path, files); note != "" {
+					return errors.New(note)
+				}
 			}
 			shared[f.Path] = f
 			if err := emit.CheckScopedDestination(f.Path, f.Content, replaced); err != nil {
