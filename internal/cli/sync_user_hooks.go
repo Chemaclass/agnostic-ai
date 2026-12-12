@@ -133,9 +133,10 @@ func mergeUserHooksData(path, format string, target userHookTarget, entries []sp
 
 // plannedUserHook is one entry as sync writes it now, one per command.
 type plannedUserHook struct {
-	event       string
-	item, plain any
-	spec        bool
+	event        string
+	item, plain  any
+	spec         bool
+	codexHandoff bool
 }
 
 // userHooksFile is a hooks file as one merge reads and edits it.
@@ -271,7 +272,10 @@ func (f *userHooksFile) plannedHooks(entries []spec.Entry) ([]plannedUserHook, e
 		for _, command := range commands {
 			item, plain := f.nativeHook(entry, event, command, args, wraps)
 			f.target.show(fromSpec, entry, item)
-			planned = append(planned, plannedUserHook{event: event, item: item, plain: plain, spec: fromSpec})
+			planned = append(planned, plannedUserHook{
+				event: event, item: item, plain: plain, spec: fromSpec,
+				codexHandoff: f.target.name == "codex" && entry.BuiltinName == "handoff-hook",
+			})
 		}
 	}
 	claude.NoteFailClosedNoOps(claudeHooks, f.target.notes)
@@ -482,6 +486,40 @@ func (f *userHooksFile) reconcilePrevious(previous map[string][]any, planned []p
 	return nil
 }
 
+// Match the complete groups from before #4460, including the Windows command.
+func (f *userHooksFile) recoverCodexHandoff(p plannedUserHook) {
+	var legacy string
+	switch p.event {
+	case "SessionStart":
+		legacy = "e2b84dee10652f4cf4fc0b9cc9efb34c86f7640d601cfc9a9e2a6ab2261959b0"
+	case "PreCompact", "SessionEnd":
+		legacy = "077bead826048129be247bb415610cce905a354b01c2f1e61ca677bcff4cbab0"
+	default:
+		return
+	}
+	groups, ok := f.hooks[p.event].([]any)
+	if !ok {
+		return
+	}
+	current := jsonvalue.JSONRoundTrip(p.item)
+	f.hooks[p.event] = slices.DeleteFunc(groups, func(group any) bool {
+		if reflect.DeepEqual(group, current) {
+			return true
+		}
+		raw, err := json.Marshal(group)
+		return err == nil && adapters.ContentSum(string(raw)) == legacy
+	})
+}
+
+func (f *userHooksFile) hadCodexHandoff(p plannedUserHook) bool {
+	if !p.codexHandoff {
+		return false
+	}
+	hooks, _ := f.before["hooks"].(map[string]any)
+	groups, _ := hooks[p.event].([]any)
+	return slices.ContainsFunc(groups, func(group any) bool { return reflect.DeepEqual(group, p.item) })
+}
+
 // placeHooks adds each planned entry to the file. told reports that a
 // spec hook is in the file, written by sync or by the user, so the target
 // signal outside the entries (settings env, session hook) is due. An
@@ -489,6 +527,11 @@ func (f *userHooksFile) reconcilePrevious(previous map[string][]any, planned []p
 // user wrote gets no signal.
 func (f *userHooksFile) placeHooks(planned []plannedUserHook) (told bool, err error) {
 	hooks := f.hooks
+	for _, p := range planned {
+		if p.codexHandoff {
+			f.recoverCodexHandoff(p)
+		}
+	}
 	unrecorded := map[string][]any{}
 	for event, items := range hooks {
 		current, _ := items.([]any)
@@ -498,7 +541,8 @@ func (f *userHooksFile) placeHooks(planned []plannedUserHook) (told bool, err er
 	// matches it, or matches plain, the item without the target signal:
 	// a hook the user wrote stays exactly as written. Either way the
 	// source hook is in the file.
-	place := func(event string, item, plain any) error {
+	place := func(p plannedUserHook) error {
+		event, item, plain := p.event, p.item, p.plain
 		if _, isObject := f.rawHooks.(map[string]any); f.hadHooks && f.rawHooks != nil && !isObject {
 			return fmt.Errorf("%s: hooks is not an object, so sync cannot add its entries; make it an object, then sync", f.path)
 		}
@@ -513,7 +557,8 @@ func (f *userHooksFile) placeHooks(planned []plannedUserHook) (told bool, err er
 				return nil
 			}
 		}
-		if slices.ContainsFunc(unrecorded[event], func(existing any) bool {
+		// Replacing an exact built-in already on disk adds no second command.
+		if !f.hadCodexHandoff(p) && slices.ContainsFunc(unrecorded[event], func(existing any) bool {
 			return sameUserHook(existing, item) || sameUserHook(existing, plain) || (f.format == "copilot" && sameUserCopilotHandler(existing, item))
 		}) {
 			return fmt.Errorf("%s: a %s hook not recorded as managed runs a source hook's matcher and command with other settings; remove that entry, or give the command its own entry that matches the source, then sync", f.path, event)
@@ -529,7 +574,7 @@ func (f *userHooksFile) placeHooks(planned []plannedUserHook) (told bool, err er
 		return nil
 	}
 	for _, p := range planned {
-		if err := place(p.event, p.item, p.plain); err != nil {
+		if err := place(p); err != nil {
 			return false, err
 		}
 		told = told || p.spec
@@ -537,7 +582,7 @@ func (f *userHooksFile) placeHooks(planned []plannedUserHook) (told bool, err er
 	told = told || f.target.mode == hookTargetSessionEnv && f.target.keepTarget
 	if f.target.mode == hookTargetSessionEnv && told {
 		item := map[string]any{"command": cursor.HookTargetCommand}
-		if err := place(cursor.HookTargetEvent, item, item); err != nil {
+		if err := place(plannedUserHook{event: cursor.HookTargetEvent, item: item, plain: item}); err != nil {
 			return false, err
 		}
 	}

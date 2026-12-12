@@ -173,6 +173,8 @@ builtins: [handoff, handoff-hook]
 - With no task handoff, the hooks still show the old messages for `HANDOFF.md` and `HANDOFF.auto.md`.
 - Nothing resumes until you ask.
 
+If Codex shows the same notice twice after an upgrade, run `agnostic-ai sync --scope user` with `handoff-hook` enabled. Sync replaces the old built-in hooks in `~/.codex/hooks.json` and keeps custom commands. Review the affected hooks in `/hooks` before starting a new session. Codex can ask for approval again when a hook changes position.
+
 **Claude hooks**
 
 - They use the event's working directory (`cwd`), including in linked worktrees, even when the hook runs in the main checkout. Config discovery stays inside that checkout.
