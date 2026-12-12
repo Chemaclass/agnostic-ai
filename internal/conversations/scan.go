@@ -362,7 +362,7 @@ func (s *Scanner) searchRead(ctx context.Context, opts ScanOptions, words []stri
 	var key string
 	var files []string
 	var stores string
-	search := shapeOf(opts) + "\x00" + string(opts.Tool) + "\x00" + strings.Join(words, " ")
+	search := shapeOf(opts) + "\x00" + string(opts.Tool) + "\x00" + opts.Query
 	if len(words) > 0 {
 		// Taken before the read, like the server's list tag: a write made
 		// during the read changes it, and the next page reads again.
@@ -425,7 +425,11 @@ func (s *Scanner) searchRead(ctx context.Context, opts ScanOptions, words []stri
 		read.sources = append(read.sources, result.source)
 	}
 	if len(words) > 0 {
-		read.all = s.searchAll(ctx, read.all, words)
+		if work, ok := parseWorkSearch(strings.TrimSpace(opts.Query)); ok {
+			read.all = s.searchWork(ctx, read.all, work)
+		} else {
+			read.all = s.searchAll(ctx, read.all, words)
+		}
 		read.key = key
 		// The read itself writes the marks and finds the files of workers
 		// that went live. When no store file changed meanwhile, the stamp

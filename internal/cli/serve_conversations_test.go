@@ -1947,3 +1947,16 @@ func TestConversationsHandler_OnlyCompanionCanSubmitToReadyChats(t *testing.T) {
 		t.Errorf("closed chat = %d %s, calls %v", rec.Code, rec.Body, launcher.calls)
 	}
 }
+
+func TestConversationsHandler_SearchPullRequestRespectsProjectScope(t *testing.T) {
+	h, _, project := conversationsFixture(t, false)
+	dir := h.scanner.Stores.ClaudeDir
+	writeClaudeSession(t, dir, inProject, filepath.Join(project, "src"), "Review example/shop#42")
+	writeClaudeSession(t, dir, "11111111-0000-4000-8000-000000000001", realDir(t), "Review example/shop#42")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "http://127.0.0.1:4310"+conversationsViewPath+"?q=example/shop%2342", nil))
+	var view conversations.View
+	if err := json.Unmarshal(rec.Body.Bytes(), &view); err != nil || rec.Code != http.StatusOK || len(view.Conversations) != 1 || ids(view) != inProject || view.Conversations[0].SearchMatch != "prMention" {
+		t.Errorf("search = %d %s", rec.Code, rec.Body)
+	}
+}

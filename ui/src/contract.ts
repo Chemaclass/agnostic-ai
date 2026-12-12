@@ -963,6 +963,7 @@ export interface Conversation {
   title: string
   folder?: string
   branch?: string
+  searchMatch?: 'prMention' | 'branch' | 'branchMention'
   startedAt?: string
   /** When the person or the agent last wrote in it; the list is newest first. */
   updatedAt: string

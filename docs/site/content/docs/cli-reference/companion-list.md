@@ -13,7 +13,7 @@ The [companion](@/docs/cli-reference/companion.md) opens chats in their original
 
 ## The list {#the-list}
 
-Open the list with the circle or its shortcut. Type to search. The dashboard icon opens the web interface.
+Open the list with the circle or its shortcut. [Search by pull request or branch](@/docs/cli-reference/companion-search.md). The dashboard icon opens the web interface.
 
 | Group | What it holds |
 |-------|---------------|

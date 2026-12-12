@@ -253,9 +253,10 @@ type Conversation struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
 	// Folder is where the conversation started, where it resumes.
-	Folder    string `json:"folder,omitempty"`
-	Branch    string `json:"branch,omitempty"`
-	StartedAt string `json:"startedAt,omitempty"`
+	Folder      string `json:"folder,omitempty"`
+	Branch      string `json:"branch,omitempty"`
+	SearchMatch string `json:"searchMatch,omitempty"`
+	StartedAt   string `json:"startedAt,omitempty"`
 	// UpdatedAt is when the person or the agent last wrote in it.
 	UpdatedAt string   `json:"updatedAt"`
 	Opening   []string `json:"opening,omitempty"`
