@@ -26,6 +26,8 @@ type importSpecs interface {
 }
 
 type importRenderer interface {
+	PriorLedger() adapters.PriorLedger
+	ToolClaims(files projectfs.Access, adapter adapters.Adapter, b spec.Bundle, cfg *config.Config) ([]adapters.CapturedFile, error)
 	EntryPoints(files projectfs.Access, cfg *config.Config, b spec.Bundle, targets []string, body string) ([]importEntryPoint, error)
 	ToolFiles(files projectfs.Access, adapter adapters.Adapter, b spec.Bundle, cfg *config.Config) ([]adapters.CapturedFile, error)
 	KeepLocalOutOfCommitted(cfg *config.Config, b spec.Bundle, files projectfs.Access) spec.Bundle
@@ -78,6 +80,14 @@ func (missingImportHost) UserLayer(string, io.Writer) (spec.Layer, bool) {
 
 func (missingImportHost) EntryPoints(projectfs.Access, *config.Config, spec.Bundle, []string, string) ([]importEntryPoint, error) {
 	panic("import host: EntryPoints called without a host")
+}
+
+func (missingImportHost) PriorLedger() adapters.PriorLedger {
+	panic("import host: PriorLedger called without a host")
+}
+
+func (missingImportHost) ToolClaims(projectfs.Access, adapters.Adapter, spec.Bundle, *config.Config) ([]adapters.CapturedFile, error) {
+	panic("import host: ToolClaims called without a host")
 }
 
 func (missingImportHost) ToolFiles(projectfs.Access, adapters.Adapter, spec.Bundle, *config.Config) ([]adapters.CapturedFile, error) {

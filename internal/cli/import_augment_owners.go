@@ -44,7 +44,9 @@ func (im importer) augmentNativeImportValues(root string, src config.Sources, sn
 		existing = entry.Meta
 		return true
 	})
-	prior := newProjectSessionWithAccess(im.files, adapters.DiscardNotes)
+	prior := adapters.NewSession(adapters.DiscardNotes)
+	prior.SetPriorLedger(im.hostForImport().PriorLedger())
+	prior.SetProjectFileAccess(im.files)
 	if filepath.Clean(root) != "." {
 		prior.SetProjectRoot(root)
 	}
@@ -121,13 +123,7 @@ func (im importer) captureAugmentSettings(cfg *config.Config, bundle spec.Bundle
 	if len(bundle.MCPs)+len(bundle.Hooks)+len(bundle.Settings) == 0 {
 		return adapters.CapturedFile{}, nil
 	}
-	sess := newProjectPredictingSession()
-	sess.SetProjectFileAccess(im.files)
-	sess.StartWritesOnlyCapture()
-	// In dry run the merge starts empty, so this captures only emitted
-	// claims and does not reopen the settings file we already read.
-	err := emitAdapter(sess, augment.Adapter{}, bundle, cfg, true)
-	files := sess.StopCapture()
+	files, err := im.hostForImport().ToolClaims(im.files, augment.Adapter{}, bundle, cfg)
 	if err != nil {
 		return adapters.CapturedFile{}, err
 	}
@@ -170,7 +166,7 @@ func (im importer) augmentManagedSettings(cfg *config.Config, bundle spec.Bundle
 }
 
 func (im importer) checkAugmentHookImportOwnership(cfg *config.Config, full spec.Bundle, path string) error {
-	prior := projectLedger{}
+	prior := im.hostForImport().PriorLedger()
 	for _, old := range prior.MergedKeys(path) {
 		if !slices.Equal(old.Path, []string{"hooks"}) || old.Sum == "" {
 			continue
