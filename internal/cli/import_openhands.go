@@ -377,7 +377,7 @@ func (im importer) openhandsHookOwners(dst string, runs []openhandsHookRun) *hoo
 	var others []spec.Entry
 	for _, e := range guard.sharedHooks.entries {
 		r := byName[e.Name]
-		if r == nil || !samePath(im.importPreviewSourcePath(e.Path), filepath.Join(dst, e.Name+".yaml")) || !r.matches(e) {
+		if r == nil || filepath.Clean(im.importPreviewSourcePath(e.Path)) != filepath.Join(dst, e.Name+".yaml") || !r.matches(e) {
 			others = append(others, e)
 			continue
 		}

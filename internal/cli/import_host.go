@@ -70,6 +70,19 @@ func (*cliImportHost) EntryPoints(files projectfs.Access, cfg *config.Config, b 
 	return entries, nil
 }
 
+func (*cliImportHost) PriorLedger() adapters.PriorLedger {
+	return projectLedger{}
+}
+
+func (*cliImportHost) ToolClaims(files projectfs.Access, adapter adapters.Adapter, b spec.Bundle, cfg *config.Config) ([]adapters.CapturedFile, error) {
+	sess := newProjectPredictingSession()
+	sess.SetProjectFileAccess(files)
+	sess.StartWritesOnlyCapture()
+	// A dry merge starts empty, so it captures emitted claims without reopening the native file.
+	err := emitAdapter(sess, adapter, b, cfg, true)
+	return sess.StopCapture(), err
+}
+
 func (*cliImportHost) ToolFiles(files projectfs.Access, adapter adapters.Adapter, b spec.Bundle, cfg *config.Config) ([]adapters.CapturedFile, error) {
 	sess := newProjectPredictingSession()
 	sess.SetProjectFileAccess(files)
