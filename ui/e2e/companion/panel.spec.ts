@@ -5054,7 +5054,11 @@ test.describe('one prompt for several chats', () => {
     const write = panel.getByRole('button', { name: 'Write prompt' })
     await expect(write).toBeDisabled()
     await expect(panel.getByRole('checkbox', { name: /Approve the database migration/ })).toBeDisabled()
-    await expect(panel.getByRole('checkbox', { name: /Refactor the search index/ })).toBeDisabled()
+    const working = panel.getByRole('checkbox', { name: /Refactor the search index/ })
+    await working.check()
+    await expect(panel).toContainText('Working')
+    await expect(write).toBeEnabled()
+    await working.uncheck()
     const notes = panel.getByRole('checkbox', { name: /Draft the release notes/ })
     await notes.press('Space')
     await expect(notes).toBeChecked()
@@ -5075,6 +5079,18 @@ test.describe('one prompt for several chats', () => {
     await expect(panel).toBeHidden()
     expect(await calledPaths(page)).not.toContain('/api/prompt')
     expect(await calledPaths(page)).not.toContain('/api/open')
+  })
+
+  test('a working chat that loses readiness is marked before sending', async ({ page }) => {
+    const panel = promptPanel(page)
+    await panel.getByRole('checkbox', { name: /Refactor the search index/ }).check()
+    await panel.getByRole('button', { name: 'Write prompt' }).click()
+    await panel.locator('#prompt-text').fill('Review the plan')
+    const send = panel.getByRole('button', { name: 'Send to 1 chat' })
+    await expect(send).toBeEnabled()
+    await page.request.post('/dev/fixture', { data: { name: 'mixed' } })
+    await expect(panel.locator('.prompt-status')).toHaveText('Not ready')
+    await expect(send).toBeDisabled()
   })
 
   test('search keeps selections and a refresh cannot silently change recipients', async ({ page }) => {

@@ -296,6 +296,8 @@ type Conversation struct {
 	// says: an approval, with the call when the transcript shows it, or
 	// an answer. Nil when the kind is unknown.
 	Waiting *waitingOn `json:"waiting,omitempty"`
+	// A wait hidden while the approvals hook decides still blocks terminal input.
+	HeldWait bool `json:"-"`
 	// QuietSince is set when the wait was read from silence, not reported
 	// by the tool: the time of the last write, since when nothing came.
 	QuietSince string `json:"quietSince,omitempty"`

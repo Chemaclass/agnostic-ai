@@ -298,6 +298,17 @@ func TestApprovals_WaitWithNoDecisionShowsAfterTheHookTimeout(t *testing.T) {
 	if needsPermission(c) || view.NeedsYou != 0 {
 		t.Fatalf("state %s, needsYou %d; a wait the hook may still answer must not show", c.State, view.NeedsYou)
 	}
+	raw, folder := f.h.firstPage(t.Context())
+	f.h.approvals.decorate(&raw, folder, "")
+	held := false
+	for _, row := range raw.Conversations {
+		if row.ID == inProject {
+			held = row.HeldWait
+		}
+	}
+	if !held {
+		t.Error("the hidden approval wait must still block prompt delivery")
+	}
 	tag := listTagOf(t, f.h, "")
 
 	f.now = since.Add(approvalsHookWait + time.Second)
