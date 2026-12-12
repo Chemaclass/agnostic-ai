@@ -16,7 +16,7 @@ func TestResolveMeta_ResolvesAVendorModelAliasForItsTarget(t *testing.T) {
 		{name: "scalar on codex", meta: map[string]any{"model": "sol"}, target: "codex", want: "gpt-6.1-sol"},
 		{name: "terra on codex", meta: map[string]any{"model": "terra"}, target: "codex", want: "gpt-6.1-terra"},
 		{name: "map entry on codex", meta: map[string]any{"model": map[string]any{"claude": "opus", "codex": "luna"}}, target: "codex", want: "gpt-6-luna"},
-		{name: "map default on codex", meta: map[string]any{"model": map[string]any{"claude": "opus", "default": "astra"}}, target: "codex", want: "gpt-6-astra"},
+		{name: "map default on codex", meta: map[string]any{"model": map[string]any{"claude": "opus", "default": "astra"}}, target: "codex", want: "gpt-6.3-astra"},
 		{name: "claude keeps its alias", meta: map[string]any{"model": map[string]any{"claude": "opus", "codex": "sol"}}, target: "claude", want: "opus"},
 		{name: "no alias on another target", meta: map[string]any{"model": "sol"}, target: "gemini", want: "sol"},
 		{name: "an exact id stays", meta: map[string]any{"model": "gpt-6-sol"}, target: "codex", want: "gpt-6-sol"},

@@ -120,7 +120,7 @@ Claude Code resolves `opus`, `sonnet`, `haiku`, and `fable` itself. Codex takes 
 |-------------|----------|
 | `sol` | `gpt-6.1-sol` |
 | `luna` | `gpt-6-luna` |
-| `astra` | `gpt-6-astra` |
+| `astra` | `gpt-6.3-astra` |
 | `terra` | `gpt-6.1-terra` |
 
 - An alias works anywhere Codex reads a `model`: a tier, `model.codex`, a shared `model`, or a settings spec.
