@@ -63,7 +63,7 @@ function fixtureState(name, now) {
     /** The approvals mode the header names; Ask me clears it. */
     approvalsMode: fixture.approvalsMode,
     /** The home approvals settings the menu shows; the hook counts as installed in a fixture that starts loose. */
-    approvals: { mode: fixture.approvalsMode ?? 'ask', companion: Boolean(fixture.approvalsCompanion), hookInstalled: Boolean(fixture.approvalsMode) },
+    approvals: { mode: fixture.homeMode ?? fixture.approvalsMode ?? 'ask', companion: Boolean(fixture.approvalsCompanion), hookInstalled: Boolean(fixture.approvalsMode) },
   }
 }
 
@@ -91,7 +91,7 @@ function settingsDocOf(state) {
   return {
     schemaVersion: 'settings/v1',
     configRoot: SETTINGS_ROOT,
-    approvals: { mode, modeFile: mode === 'ask' && !companion ? '' : 'local/agnostic-ai.yaml', companion, overrides: { tools: 0, projects: 0, alwaysAsk: 0 }, shadowed: [], tools },
+    approvals: { mode, modeFile: mode === 'ask' && !companion ? '' : 'local/agnostic-ai.yaml', companion, overrides: { tools: 0, projects: state.approvalsMode && state.approvalsMode !== mode ? 1 : 0, alwaysAsk: 0 }, shadowed: [], tools },
     mailbox: state.mailboxSettings,
     sync: { needed: reasons.length > 0, reasons },
     canLoosen: true,

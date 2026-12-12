@@ -920,13 +920,8 @@ test('Ask me saves at once, without a question', async ({ page }) => {
 })
 
 test('Ask me clears an active override even when the home default is already ask', async ({ page }) => {
-  await page.route('**/api/inbox', async (route) => {
-    const response = await route.fetch()
-    const body = await response.json()
-    body.view.approvalsMode = 'yolo'
-    await route.fulfill({ response, json: body })
-  }, { times: 1 })
-  await openPanel(page)
+  await page.request.post('/dev/fixture', { data: { name: 'approval-override' } })
+  await page.goto('/panel.html')
   const shield = page.locator('#permissions')
   await expect(shield).toHaveAttribute('data-mode', 'yolo')
   await shield.click()
