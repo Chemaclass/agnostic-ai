@@ -26,7 +26,7 @@ import (
 const (
 	openhandsMainFile          = "AGENTS.md"
 	openhandsAgentsDir         = ".agents/agents"
-	openhandsFallbackAgentsDir = ".openhands/agents"
+	openhandsFallbackAgentsDir = openhands.FallbackAgentsDir
 	// openhandsSkillsDir is the location OpenHands recommends; the two
 	// legacy trees "remain supported", and ".agents/skills/ takes
 	// precedence over the legacy directories"
@@ -294,63 +294,154 @@ func (im importer) writeOpenhandsSpec(path string, meta map[string]any, body str
 }
 
 // importOpenhandsHooks preserves handler order inside each matcher. A run
-// of command handlers with the same timeout and async value shares a spec.
+// of commands with the same timeout and async value shares a spec.
 func (im importer) importOpenhandsHooks(src, dstDir string) (int, error) {
 	byEvent, err := readEventKeyedHooks[openhands.HookGroup](im, src)
 	if err != nil {
 		return 0, err
 	}
-	count := 0
+	var runs []openhandsHookRun
 	for _, key := range sortedHookEvents(byEvent) {
 		event := pascalHookEvent(key)
 		for groupIndex, group := range byEvent[key] {
 			remaining := group.Hooks
 			for runIndex := 0; len(remaining) > 0; runIndex++ {
 				prefix := fmt.Sprintf("openhands-%09d-%09d-", groupIndex, runIndex)
-				var written int
-				remaining, written, err = im.importOpenhandsHookRun(dstDir, event, group.Matcher, prefix, remaining)
-				if err != nil {
-					return count, fmt.Errorf("%s: %w", src, err)
-				}
-				count += written
+				run, rest := nextOpenhandsHookRun(event, group.Matcher, prefix, remaining)
+				runs = append(runs, run)
+				remaining = rest
 			}
 		}
+	}
+	otherOwners := im.openhandsHookOwners(dstDir, runs)
+	count := 0
+	for _, run := range runs {
+		written, err := im.importOpenhandsHookRun(dstDir, run, otherOwners)
+		if err != nil {
+			return count, fmt.Errorf("%s: %w", src, err)
+		}
+		count += written
 	}
 	return count, nil
 }
 
-func (im importer) importOpenhandsHookRun(dst, event, matcher, prefix string, handlers []openhands.HookEntry) ([]openhands.HookEntry, int, error) {
-	first := handlers[0]
-	if first.IsModel() {
-		if err := im.writeOpenhandsModelHook(dst, event, matcher, prefix, first); err != nil {
-			return handlers, 0, err
-		}
-		return handlers[1:], 1, nil
+type openhandsHookRun struct {
+	event, matcher, prefix, salt string
+	first                        openhands.HookEntry
+	timeout                      int
+	commands, names              []string
+	existing, namesChanged       bool
+}
+
+func nextOpenhandsHookRun(event, matcher, prefix string, handlers []openhands.HookEntry) (openhandsHookRun, []openhands.HookEntry) {
+	run := openhandsHookRun{event: event, matcher: matcher, prefix: prefix, first: handlers[0]}
+	if run.first.IsModel() {
+		return run, handlers[1:]
 	}
-	timeout := 0
-	if first.Timeout != nil {
-		timeout = *first.Timeout
+	if run.first.Timeout != nil {
+		run.timeout = *run.first.Timeout
 	}
-	end := 0
-	var commands []groupedHookEntry
-	for _, h := range handlers {
-		currentTimeout := 0
+	run.salt = fmt.Sprintf("timeout=%d async=%t", run.timeout, run.first.Async)
+	for len(handlers) > 0 {
+		h := handlers[0]
+		timeout := 0
 		if h.Timeout != nil {
-			currentTimeout = *h.Timeout
+			timeout = *h.Timeout
 		}
-		if h.IsModel() || currentTimeout != timeout || h.Async != first.Async {
+		if h.IsModel() || timeout != run.timeout || h.Async != run.first.Async {
 			break
 		}
-		commands = append(commands, groupedHookEntry{Type: h.Type, Command: h.Command, Timeout: currentTimeout})
-		end++
+		handlers = handlers[1:]
+		if command := groupedHookCommand("openhands", h.Type, h.Command); command != "" {
+			run.commands = append(run.commands, command)
+			run.names = append(run.names, h.Name)
+		}
 	}
-	var extra map[string]any
-	if first.Async {
-		extra = map[string]any{"async": true}
+	return run, handlers
+}
+
+// The shared guard matches by command alone. Separate runs can use the same command.
+func (im importer) openhandsHookOwners(dst string, runs []openhandsHookRun) *hookOwners {
+	guard := im.guardScope().local
+	if guard == nil {
+		return nil
 	}
-	salt := fmt.Sprintf("timeout=%d async=%t", timeout, first.Async)
-	count, err := im.writeGroupedHookSpecWithPrefix(dst, "openhands", event, matcher, prefix, salt, commands, extra)
-	return handlers[end:], count, err
+	byName := map[string]*openhandsHookRun{}
+	for i := range runs {
+		r := &runs[i]
+		if len(r.commands) > 0 {
+			name := r.prefix + hookSpecName(r.event, r.matcher, append(r.commands, r.salt))
+			byName[name] = r
+		}
+	}
+	var others []spec.Entry
+	for _, e := range guard.sharedHooks.entries {
+		r := byName[e.Name]
+		if r == nil || !samePath(im.importPreviewSourcePath(e.Path), filepath.Join(dst, e.Name+".yaml")) || !r.matches(e) {
+			others = append(others, e)
+			continue
+		}
+		r.existing = true
+		native, _ := e.Meta[openhandsNativeMetaKey].(map[string]any)
+		name, _ := native["name"].(string)
+		names := jsonvalue.StringSlice(native["names"])
+		if len(names) != 0 {
+			r.namesChanged = !slices.Equal(names, r.names)
+		} else {
+			r.namesChanged = slices.ContainsFunc(r.names, func(n string) bool { return n != name })
+		}
+	}
+	return newHookOwners(others, guard.cfg)
+}
+
+func (r openhandsHookRun) matches(e spec.Entry) bool {
+	h, reason := e.NativeHook("openhands")
+	timeout, _ := h.Meta["timeout"].(int)
+	async, _ := h.Meta["async"].(bool)
+	return reason == "" && h.Meta["target"] == "openhands" && h.Meta["event"] == r.event &&
+		hookMatcher(h.Meta) == r.matcher && timeout == r.timeout && async == r.first.Async &&
+		slices.Equal(hookCommands(h.Meta), r.commands)
+}
+
+func (im importer) importOpenhandsHookRun(dst string, run openhandsHookRun, otherOwners *hookOwners) (int, error) {
+	if run.first.IsModel() {
+		if err := im.writeOpenhandsModelHook(dst, run.event, run.matcher, run.prefix, run.first); err != nil {
+			return 0, err
+		}
+		return 1, nil
+	}
+	guard := im.guardScope().local
+	if guard != nil && (!run.existing || run.namesChanged) {
+		shared := guard.sharedHooks
+		defer func() { guard.sharedHooks = shared }()
+		guard.sharedHooks = otherOwners
+	}
+	var commands, names []string
+	for i, command := range run.commands {
+		if guard.dropsHookCommand("openhands", run.event, run.matcher, command) {
+			if run.existing {
+				// A partial group would get a new filename and duplicate the old commands.
+				return 0, nil
+			}
+			continue
+		}
+		name := run.names[i]
+		if preview.CredentialDetected(name) || claudeWebhookURL(name) {
+			return 0, errors.New("openhands command hook name holds a literal credential, replace it before import")
+		}
+		commands = append(commands, command)
+		names = append(names, name)
+	}
+	extra := map[string]any{}
+	if run.first.Async {
+		extra["async"] = true
+	}
+	if slices.ContainsFunc(names, func(name string) bool { return name != names[0] }) {
+		extra[openhandsNativeMetaKey] = map[string]any{"names": names}
+	} else if len(names) > 0 && names[0] != "" {
+		extra[openhandsNativeMetaKey] = map[string]any{"name": names[0]}
+	}
+	return im.writeGroupedHookCommands(dst, "openhands", run.event, run.matcher, run.prefix, run.salt, commands, run.timeout, extra)
 }
 
 func (im importer) writeOpenhandsModelHook(dst, event, matcher, prefix string, h openhands.HookEntry) error {

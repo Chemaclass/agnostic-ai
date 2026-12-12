@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/openhands"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -65,8 +66,7 @@ func (im importer) importOpenhandsAgentDir(dir, dst string, seen map[string]bool
 		return fmt.Errorf("read %s: %w", dir, err)
 	}
 	for _, file := range entries {
-		ext := filepath.Ext(file.Name())
-		if file.IsDir() || !strings.EqualFold(ext, ".md") || file.Name() == "README.md" || file.Name() == "readme.md" {
+		if !openhands.ProjectAgentFile(file) {
 			continue
 		}
 		path := filepath.Join(dir, file.Name())
@@ -75,14 +75,10 @@ func (im importer) importOpenhandsAgentDir(dir, dst string, seen map[string]bool
 			return err
 		}
 		body := []byte(header.Strip(string(data)))
-		native, err := spec.ParseMarkdownBytes(spec.KindAgent, body)
+		stem := strings.TrimSuffix(file.Name(), filepath.Ext(file.Name()))
+		name, err := openhands.ProjectAgentName(stem, body)
 		if err != nil {
 			return fmt.Errorf("parse %s: %w", path, err)
-		}
-		stem := strings.TrimSuffix(file.Name(), ext)
-		name := native.Name
-		if name == "" {
-			name = stem
 		}
 		if seen[name] {
 			continue

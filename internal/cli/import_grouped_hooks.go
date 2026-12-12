@@ -55,18 +55,26 @@ func (im importer) writeGroupedHookSpecWithPrefix(dstDir, target, event, matcher
 		commandRegex, _ = native["commandRegex"].(string)
 	}
 	for _, h := range entries {
-		if h.Type != "" && h.Type != "command" {
+		command := groupedHookCommand(target, h.Type, h.Command)
+		if command == "" || im.guardScope().local.dropsHookCommandFiltered(target, event, matcher, command, commandRegex) {
 			continue
 		}
-		h.Command = adapters.StripHookTargetExport(h.Command, target)
-		if h.Command == "" || im.guardScope().local.dropsHookCommandFiltered(target, event, matcher, h.Command, commandRegex) {
-			continue
-		}
-		commands = append(commands, h.Command)
+		commands = append(commands, command)
 		if h.Timeout != 0 && timeout == 0 {
 			timeout = h.Timeout
 		}
 	}
+	return im.writeGroupedHookCommands(dstDir, target, event, matcher, prefix, salt, commands, timeout, extra)
+}
+
+func groupedHookCommand(target, kind, command string) string {
+	if kind != "" && kind != "command" {
+		return ""
+	}
+	return adapters.StripHookTargetExport(command, target)
+}
+
+func (im importer) writeGroupedHookCommands(dstDir, target, event, matcher, prefix, salt string, commands []string, timeout int, extra map[string]any) (int, error) {
 	if len(commands) == 0 {
 		return 0, nil
 	}

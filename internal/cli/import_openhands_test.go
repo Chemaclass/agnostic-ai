@@ -593,17 +593,222 @@ func TestImportOpenhands_PreservesProjectAgentDirectoryPrecedence(t *testing.T) 
 	execCLI(t, "lint")
 }
 
+func TestImportOpenhands_SyncNamesShadowedAgentByItsNativePath(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	silence(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [openhands]\nbuiltins: []\n")
+	const source = ".openhands/agents/custom.md"
+	const body = "---\nname: review\ndescription: Check code\n---\nReview changes.\n"
+	writeFile(t, source, body)
+	writeFile(t, ".openhands/agents/helper.md", "---\ndescription: Check docs\n---\nReview docs.\n")
+	execCLI(t, "import", "openhands")
+	out, err := runCLI(t, "sync", "--gitignore", "off")
+	if err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	for _, path := range []string{source, ".openhands/agents/helper.md"} {
+		if strings.Count(filepath.ToSlash(out), "takes precedence over "+path) != 1 {
+			t.Errorf("expected one OpenHands warning for %s: %s", path, out)
+		}
+	}
+	if got := readFile(t, filepath.Join(dir, source)); got != body {
+		t.Errorf("sync changed the fallback agent: %s", got)
+	}
+	if got := readFile(t, filepath.Join(dir, ".agents/agents/review.md")); !strings.Contains(got, "Review changes.") {
+		t.Errorf("missing primary agent body: %s", got)
+	}
+	execCLI(t, "sync", "--check", "--gitignore", "off")
+}
+
+func TestSyncOpenhands_SkipsWarningsForUnmanagedPrimaryAgents(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	silence(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [openhands]\nbuiltins: []\nsync:\n  unmanaged: [.agents/agents/review.md]\n")
+	const body = "---\nname: review\ndescription: Check code\n---\nReview changes.\n"
+	writeFile(t, ".agnostic-ai/agents/review.md", body)
+	writeFile(t, ".openhands/agents/custom.md", body)
+	out, err := runCLI(t, "sync", "--gitignore", "off")
+	if err != nil || strings.Contains(out, "takes precedence over") {
+		t.Errorf("sync should skip unmanaged primary agents: %v\n%s", err, out)
+	}
+}
+
+func TestSyncOpenhands_SkipsAnAgentSeenThroughALinkedDirectory(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	silence(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [openhands]\nbuiltins: []\n")
+	writeFile(t, ".agnostic-ai/agents/review.md", "---\nname: review\ndescription: Check code\n---\nReview changes.\n")
+	execCLI(t, "sync", "--gitignore", "off")
+	testutil.SymlinkOrSkip(t, filepath.Join(dir, ".agents/agents"), filepath.Join(dir, ".openhands/agents"))
+	out, err := runCLI(t, "sync", "--gitignore", "off")
+	if err != nil || strings.Contains(out, "takes precedence over") {
+		t.Errorf("sync should recognize the same agent through either directory: %v\n%s", err, out)
+	}
+}
+
+func TestSyncOpenhands_ReportsAHardLinkedFallbackAgent(t *testing.T) {
+	testutil.TempCwd(t)
+	silence(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [openhands]\nbuiltins: []\n")
+	writeFile(t, ".agnostic-ai/agents/review.md", "---\nname: review\ndescription: Check code\n---\nReview changes.\n")
+	execCLI(t, "sync", "--gitignore", "off")
+	if err := os.MkdirAll(".openhands/agents", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(".agents/agents/review.md", ".openhands/agents/review.md"); err != nil {
+		t.Skipf("hard links unavailable: %v", err)
+	}
+	out, err := runCLI(t, "sync", "--gitignore", "off")
+	if err != nil || !strings.Contains(filepath.ToSlash(out), "takes precedence over .openhands/agents/review.md") {
+		t.Errorf("sync should report the separate fallback path: %v\n%s", err, out)
+	}
+}
+
+func TestSyncOpenhands_RejectsMisalignedCommandNames(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	silence(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [openhands]\nbuiltins: []\n")
+	writeFile(t, ".agnostic-ai/hooks/check.yaml", "name: check\nevent: Stop\ntarget: openhands\ncommand: [lint, test]\nx-openhands:\n  names: [lint]\n")
+	out, err := runCLI(t, "sync", "--gitignore", "off")
+	if err == nil || !strings.Contains(err.Error()+out, "x-openhands.names") {
+		t.Errorf("expected a names error, got %v and %s", err, out)
+	}
+}
+
+func TestImportOpenhands_RefusesLiteralCredentialInCommandName(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	silence(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [openhands]\nbuiltins: []\n")
+	writeFile(t, ".openhands/hooks.json", `{"pre_tool_use":[{"matcher":"terminal","hooks":[{"type":"command","name":"https://hooks.slack.com/services/example/fixture/value","command":"echo hello"}]}]}`)
+	out, err := runCLI(t, "import", "openhands")
+	if err == nil || !strings.Contains(err.Error(), "literal credential") || strings.Contains(out+err.Error(), "hooks.slack.com") {
+		t.Errorf("expected a redacted credential error, got %v and %s", err, out)
+	}
+}
+
+func TestImportOpenhands_ReimportsNamesForRepeatedCommandsWithDifferentSettings(t *testing.T) {
+	testutil.TempCwd(t)
+	silence(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [openhands]\nbuiltins: []\n")
+	const src = ".openhands/hooks.json"
+	writeFile(t, src, `{"pre_tool_use":[{"matcher":"terminal","hooks":[{"type":"command","command":"lint"}]}]}`)
+	execCLI(t, "import", "openhands")
+	writeFile(t, src, `{"pre_tool_use":[{"matcher":"terminal","hooks":[
+		{"type":"command","command":"lint"},
+		{"type":"command","command":"lint","async":true,"name":"background"},
+		{"type":"command","command":"lint","timeout":8}
+	]}]}`)
+	execCLI(t, "import", "openhands")
+	if files := sharedHookFiles(t); len(files) != 3 {
+		t.Errorf("appending runs should create two more specs, got %v", files)
+	}
+	writeFile(t, src, `{"pre_tool_use":[{"matcher":"terminal","hooks":[
+		{"type":"command","command":"lint","name":"first"},
+		{"type":"command","command":"lint","async":true,"name":"background"},
+		{"type":"command","command":"lint","timeout":8,"name":"limited"}
+	]}]}`)
+	execCLI(t, "import", "openhands", "--overwrite")
+	execCLI(t, "sync", "-t", "openhands")
+	var native struct {
+		Hooks map[string][]openhands.HookGroup
+	}
+	if err := json.Unmarshal([]byte(readFile(t, src)), &native); err != nil {
+		t.Fatal(err)
+	}
+	groups := native.Hooks["PreToolUse"]
+	if len(groups) != 1 || len(groups[0].Hooks) != 3 {
+		t.Fatalf("unexpected groups: %+v", groups)
+	}
+	got := groups[0].Hooks
+	if got[0].Name != "first" || got[1].Name != "background" || !got[1].Async || got[2].Name != "limited" || got[2].Timeout == nil || *got[2].Timeout != 8 {
+		t.Errorf("reimport mixed up repeated commands: %+v", got)
+	}
+}
+
+func TestImportOpenhands_UpdatesAndClearsCommandNamesWithOverwrite(t *testing.T) {
+	testutil.TempCwd(t)
+	silence(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [openhands]\nbuiltins: []\n")
+	const src = ".openhands/hooks.json"
+	writeFile(t, src, `{"stop":[{"hooks":[{"type":"command","command":"lint","name":"initial"}]}]}`)
+	execCLI(t, "import", "openhands")
+	files := sharedHookFiles(t)
+	if len(files) != 1 {
+		t.Fatalf("expected one hook, got %v", files)
+	}
+	for name, content := range files {
+		writeFile(t, filepath.Join(".agnostic-ai/hooks", name), strings.Replace(content, "initial", "local", 1))
+	}
+	writeFile(t, src, `{"stop":[{"hooks":[{"type":"command","command":"lint","name":"updated"}]}]}`)
+	if _, err := runCLI(t, "import", "openhands"); err == nil || !strings.Contains(err.Error(), "--overwrite") {
+		t.Errorf("changing a locally edited name must require --overwrite, got %v", err)
+	}
+	execCLI(t, "import", "openhands", "--overwrite")
+	execCLI(t, "sync", "-t", "openhands")
+	if got := readFile(t, src); !strings.Contains(got, `"updated"`) {
+		t.Errorf("reimport did not update the handler name: %s", got)
+	}
+	writeFile(t, src, `{"stop":[{"hooks":[{"type":"command","command":"lint"}]}]}`)
+	execCLI(t, "import", "openhands", "--overwrite")
+	execCLI(t, "sync", "-t", "openhands")
+	if got := readFile(t, src); strings.Contains(got, `"name"`) || !strings.Contains(got, "lint") {
+		t.Errorf("reimport did not clear the handler name: %s", got)
+	}
+}
+
+func TestImportOpenhands_LeavesRelocatedHookInItsSubdirectory(t *testing.T) {
+	testutil.TempCwd(t)
+	silence(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [openhands]\nbuiltins: []\n")
+	const src = ".openhands/hooks.json"
+	writeFile(t, src, `{"stop":[{"hooks":[{"type":"command","command":"lint"}]}]}`)
+	execCLI(t, "import", "openhands")
+	files := sharedHookFiles(t)
+	if len(files) != 1 {
+		t.Fatalf("expected one hook, got %v", files)
+	}
+	for name, content := range files {
+		path := filepath.Join(".agnostic-ai/hooks", name)
+		moved := filepath.Join(".agnostic-ai/hooks/team", name)
+		if err := os.MkdirAll(filepath.Dir(moved), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(path, moved); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, src, `{"stop":[{"hooks":[{"type":"command","command":"lint","name":"check"}]}]}`)
+		execCLI(t, "import", "openhands", "--overwrite")
+		if _, err := os.Stat(path); !os.IsNotExist(err) || readFile(t, moved) != content {
+			t.Errorf("reimport should keep only the relocated hook, stat %s: %v", path, err)
+		}
+	}
+}
+
 func TestImportOpenhands_PreservesSDKModelHooksInMatcherOrder(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
 	silence(t)
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [openhands]\nbuiltins: []\n")
 	writeFile(t, ".openhands/hooks.json", `{"pre_tool_use":[{"matcher":"terminal","hooks":[
-		{"type":"command","command":"printf first"},
+		{"type":"command","command":"printf first","name":"lint"},
+		{"type":"command","command":"printf second","name":"check"},
+		{"type":"command","command":"printf third"},
 		{"type":"prompt","name":"review prompt","prompt":"Review the fixture.","timeout":10},
 		{"type":"agent","name":"review agent","system_prompt":"Review the fixture.","tools":["read"],"max_iterations":0},
 		{"type":"command","command":"printf last"}
 	]}]}`)
-	execCLI(t, "import", "openhands")
+	// An earlier import grouped these three commands without their names.
+	const previous = "openhands-000000000-000000000-pretooluse-terminal-a5498d70"
+	writeFile(t, ".agnostic-ai/hooks/"+previous+".yaml", `command:
+    - printf first
+    - printf second
+    - printf third
+on: before-tool
+match: shell
+name: `+previous+"\ntarget: openhands\n")
+	execCLI(t, "import", "openhands", "--overwrite")
+	if got := readFile(t, ".agnostic-ai/hooks/"+previous+".yaml"); !strings.Contains(got, "x-openhands:") {
+		t.Errorf("reimport left the previous command group unchanged: %s", got)
+	}
 	execCLI(t, "validate")
 	execCLI(t, "lint")
 	execCLI(t, "sync", "-t", "openhands")
@@ -625,7 +830,9 @@ func TestImportOpenhands_PreservesSDKModelHooksInMatcherOrder(t *testing.T) {
 		}
 	}
 	want := []openhands.HookEntry{
-		{Type: "command", Command: "printf first"},
+		{Type: "command", Name: "lint", Command: "printf first"},
+		{Type: "command", Name: "check", Command: "printf second"},
+		{Type: "command", Command: "printf third"},
 		{Type: "prompt", Name: "review prompt", Prompt: "Review the fixture.", Timeout: new(10)},
 		{Type: "agent", Name: "review agent", SystemPrompt: "Review the fixture.", Tools: []string{"read"}, MaxIterations: new(0)},
 		{Type: "command", Command: "printf last"},
