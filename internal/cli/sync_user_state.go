@@ -166,10 +166,8 @@ func loadUserStateUpTo(path string, version int) (userState, error) {
 	return state, nil
 }
 
-// foreignUserPath returns a recorded path outside every root this run
-// resolves, which means the state belongs to another HOME. Ownership is
-// by absolute path, so syncing on would sweep that home's files.
-func foreignUserPath(old userState, home string) string {
+// Ownership uses absolute paths. Sweeping a foreign path could remove another home's files.
+func foreignUserPath(old userState, home string, targets []string) string {
 	roots := userRoots(home)
 	for _, target := range slices.Sorted(maps.Keys(old.ReviewPolicies)) {
 		policy := old.ReviewPolicies[target]
@@ -196,8 +194,15 @@ func foreignUserPath(old userState, home string) string {
 			}
 		}
 	}
-	paths := slices.DeleteFunc(slices.Clone(old.Files), func(p string) bool { return slices.Contains(old.Created, p) })
-	if path := old.HookPaths["openhands"]; path != "" {
+	syncOpenhands := slices.Contains(targets, "openhands")
+	var paths []string
+	if path := old.HookPaths["openhands"]; syncOpenhands && path != "" {
+		paths = append(paths, path)
+	}
+	for _, path := range old.Files {
+		if slices.Contains(old.Created, path) || !syncOpenhands && slices.Contains(old.HookFiles["openhands"], path) {
+			continue
+		}
 		paths = append(paths, path)
 	}
 	for _, owned := range []map[string][]string{old.Agents, old.Skills, old.Commands} {

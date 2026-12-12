@@ -61,6 +61,8 @@ OpenHands [reads `.openhands/hooks.json` (`outputs.openhands.hooks-file`) per re
 
 `sync --scope user --only openhands` writes command hooks to `~/.openhands/hooks.json` or `hooks.json` in an absolute `OH_PERSISTENCE_DIR`. It keeps existing entries and their JSON layout. It skips hook events outside the six the SDK accepts (`PreToolUse`, `PostToolUse`, `UserPromptSubmit`, `Stop`, `SessionStart`, `SessionEnd`) and prints a note for each. The SDK's default loader reads a project hooks file first and falls back to the user file. The agent server can load both when enabled and puts project handlers first. [SDK loader](https://github.com/OpenHands/software-agent-sdk/blob/v1.68.0/openhands-sdk/openhands/sdk/hooks/config.py) · [Agent server loader](https://github.com/OpenHands/software-agent-sdk/blob/v1.68.0/openhands-agent-server/openhands/agent_server/hooks_service.py).
 
+If `OH_PERSISTENCE_DIR` changes or is unset, sync refuses to edit hooks in a previous SDK directory outside your user directories. Restore the variable to the directory shown in the error, or use `agnostic-ai sync --scope user --except openhands` to sync other tools and leave the hooks in place.
+
 Before switching from an SDK directory outside your home, remove its managed hook specs and sync with the old `OH_PERSISTENCE_DIR`. You can then change the directory and restore the specs.
 
 ### MCP

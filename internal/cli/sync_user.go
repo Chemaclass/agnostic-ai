@@ -180,7 +180,10 @@ func runUserSync(cmd *cobra.Command, o userSyncOptions) error {
 	if err != nil {
 		return err
 	}
-	if foreign := foreignUserPath(old, home); foreign != "" {
+	if foreign := foreignUserPath(old, home, targets); foreign != "" {
+		if foreign == old.HookPaths["openhands"] && filepath.IsAbs(foreign) {
+			return fmt.Errorf("%s: OpenHands hooks at %s are outside the current user directories. Set OH_PERSISTENCE_DIR to %s or run agnostic-ai sync --scope user --except openhands", statePath, foreign, filepath.Dir(foreign))
+		}
 		return fmt.Errorf("%s: recorded under another home, since %s is outside %s; sync under the HOME that recorded it, or remove the state file and the files it lists", statePath, foreign, home)
 	}
 	notes := adapters.NewNotes(diagnostics)
