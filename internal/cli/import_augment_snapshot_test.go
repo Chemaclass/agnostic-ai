@@ -55,13 +55,13 @@ func TestImportAugment_KeepsOneSettingsSnapshotWhenTheNativeFileChanges(t *testi
 		t.Error("import did not leave the editor's replacement in place")
 	}
 	dst := cfg.Sources.Settings
-	raw := readFile(t, filepath.Join(dst, augmentNativeSettingsFile))
+	raw := readFile(t, filepath.Join(dst, "augment-native.yaml"))
 	for _, marker := range []string{"snapshot-server", "snapshot-hook"} {
 		if !strings.Contains(raw, marker) {
 			t.Errorf("native settings did not include %s", marker)
 		}
 	}
-	policy := readFile(t, filepath.Join(dst, augmentSettingsSpec+".yaml"))
+	policy := readFile(t, filepath.Join(dst, "permissions-augment.yaml"))
 	first, second := strings.Index(policy, "^first-fixture$"), strings.Index(policy, "^second-fixture$")
 	if first < 0 || second < first || !strings.Contains(policy, "- read\n") || !strings.Contains(policy, "snapshot-model") {
 		t.Errorf("policy did not preserve the native rule order, portable read rule, and model:\n%s", policy)
