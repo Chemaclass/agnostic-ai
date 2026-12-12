@@ -36,7 +36,7 @@ Legacy `rules-mode: import` is for versions without native rules loading. `rules
 
 A declared `disallowedTools` or `x-claude.disallowedTools` wins over `readonly`. A null override omits it. Claude Code skips names starting with `-` or containing `:`; sync rejects them before writing, including names from `x-claude`.
 
-Claude Code 2.1.340 or later skips a project agent when its YAML frontmatter exceeds 64 KB (65,536 bytes). Sync identifies the oversized file and leaves it out of the list of agents Claude Code reads. Shorten the frontmatter or move detail into the body. [Claude Code changelog](https://github.com/anthropics/claude-code/blob/v2.1.340/CHANGELOG.md#21340).
+Claude Code 2.1.340 or later skips project agents, skills, and commands when their YAML frontmatter exceeds 64 KB (65,536 bytes) per file. Sync writes the file, reports the size, and leaves it out of the list of files Claude Code reads. This check skips user-level files. Shorten the frontmatter or move detail into the body. [Claude Code changelog](https://github.com/anthropics/claude-code/blob/v2.1.340/CHANGELOG.md#21340).
 
 For user-level agents and user settings, see [user configuration](@/docs/global-configuration.md).
 

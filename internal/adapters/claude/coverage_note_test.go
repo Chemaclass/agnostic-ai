@@ -245,3 +245,59 @@ func TestEmit_SettingsNotesStayWithTheirSessions(t *testing.T) {
 		t.Errorf("second render's notes = %q, want only its own rejected effort", got)
 	}
 }
+
+func TestEmit_ChecksProjectSkillAndCommandFrontmatterAfterRendering(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		size      int
+		user      bool
+		unmanaged bool
+		warn      bool
+	}{
+		{name: "at limit", size: 65536},
+		{name: "one byte over", size: 65537, warn: true},
+		{name: "user", size: 65537, user: true},
+		{name: "unmanaged", size: 65537, unmanaged: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			testutil.TempCwd(t)
+			notes, buf := adaptertest.NewNotes()
+			sess := emit.NewSession(notes)
+			if tc.user {
+				sess.SetUserTier()
+			}
+			const skillPath = ".claude/skills/check/SKILL.md"
+			const commandPath = ".claude/commands/inspect.md"
+			if tc.unmanaged {
+				sess.SetUnmanaged([]string{skillPath, commandPath})
+			}
+			description := strings.Repeat("x", tc.size-len("\ndescription: "))
+			meta := map[string]any{"description": "short", "x-claude": map[string]any{"description": description}}
+			entries := []spec.Entry{
+				{Kind: spec.KindSkill, Name: "check", Meta: meta, Body: "Check."},
+				{Kind: spec.KindCommand, Name: "inspect", Meta: meta, Body: "Inspect."},
+			}
+			if err := New().Emit(sess, spec.NewBundle(entries), &config.Config{}, false); err != nil {
+				t.Fatal(err)
+			}
+			notes.FlushCoverageNotes()
+			for _, entry := range entries {
+				if got := notes.OmittedEntry(target, entry.Kind, entry.Name); got != tc.warn {
+					t.Errorf("%s omitted = %v, want %v", entry.Name, got, tc.warn)
+				}
+				prefix := string(entry.Kind) + " " + entry.Name + " has "
+				if strings.Contains(buf.String(), prefix) != tc.warn || tc.warn && !strings.Contains(buf.String(), prefix+"65537 bytes of frontmatter") {
+					t.Errorf("unexpected frontmatter report for %s: %s", entry.Name, buf.String())
+				}
+			}
+			if !tc.unmanaged {
+				for _, path := range []string{skillPath, commandPath} {
+					front, _, _, ok := spec.SplitRawFrontmatter([]byte(readFileT(t, path)))
+					if !ok || len(front) != tc.size {
+						t.Errorf("%s frontmatter = %d bytes, want %d", path, len(front), tc.size)
+					}
+				}
+			}
+		})
+	}
+}

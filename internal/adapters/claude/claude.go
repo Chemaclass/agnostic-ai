@@ -161,6 +161,18 @@ func (Adapter) GitignoreHints(cfg *config.Config) []string {
 	}
 }
 
+func noteFrontmatterSize(sess *emit.Session, kind spec.Kind, name, path, body string) {
+	const limit = 64 * 1024
+	if len(body) <= limit || sess.UserTier() || sess.IsUnmanaged(path) {
+		return
+	}
+	frontmatter, _, _, _ := spec.SplitRawFrontmatter([]byte(body))
+	if size := len(frontmatter); size > limit {
+		sess.Notes().NoteTargetText(target, kind, 1, fmt.Sprintf("%s: %s %s has %d bytes of frontmatter, over Claude Code's 64 KB per-file limit. Shorten its frontmatter so Claude Code 2.1.340 or later can load it", target, kind, name, size))
+		sess.Notes().EntryOmitted(target, kind, name)
+	}
+}
+
 // Emit writes the agents, skills, rules, and hook settings.
 func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
 	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported, sess); err != nil {
@@ -188,7 +200,9 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	skillsDir := emit.OutputSkillsDir(cfg, target, emit.OutputSubDir(cfg, target, "skills", defaultSkillsDir))
 	for _, s := range b.Skills {
 		options := emit.SkillFolderOptions{SkipAsset: claudeSkillSkipFor(s)}
-		if err := sess.WriteSkillFolderFiles(s, skillsDir, (Adapter{}).SkillMarkdown(s), dryRun, options); err != nil {
+		body := (Adapter{}).SkillMarkdown(s)
+		noteFrontmatterSize(sess, spec.KindSkill, s.Name, filepath.Join(skillsDir, s.Name, "SKILL.md"), body)
+		if err := sess.WriteSkillFolderFiles(s, skillsDir, body, dryRun, options); err != nil {
 			return err
 		}
 	}
@@ -196,8 +210,9 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	commandsDir := emit.OutputCommandsDir(cfg, target, emit.OutputSubDir(cfg, target, "commands", defaultCommandsDir))
 	for _, c := range b.Commands {
 		path := filepath.Join(commandsDir, c.Name+".md")
-		body := emit.WithHeader(emit.DocumentStyled(c.Meta, c.MetaKeys, c.MetaStyles, c.Body, target), emit.FormatMarkdown)
-		if err := sess.WriteEntryFile(path, body, dryRun, c); err != nil {
+		body := emit.DocumentStyled(c.Meta, c.MetaKeys, c.MetaStyles, c.Body, target)
+		noteFrontmatterSize(sess, spec.KindCommand, c.Name, path, body)
+		if err := sess.WriteEntryFile(path, emit.WithHeader(body, emit.FormatMarkdown), dryRun, c); err != nil {
 			return err
 		}
 	}

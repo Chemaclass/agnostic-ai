@@ -18,8 +18,6 @@ import (
 // shell commands.
 const readonlyDisallowedTools = "Write, Edit, NotebookEdit"
 
-const maxAgentFrontmatterBytes = 64 * 1024
-
 // agentNameRule is what Claude Code's subagent docs say it skips: a name
 // that starts with "-" or contains ":", the separator of plugin-scoped
 // identifiers. The 256-character cap needs no check here, since a longer
@@ -87,13 +85,7 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 	}
 	for _, r := range all {
 		body := emit.DocumentStyled(r.meta, r.keys, r.entry.MetaStyles, r.entry.Body, target)
-		if len(body) > maxAgentFrontmatterBytes && !sess.UserTier() && !sess.IsUnmanaged(r.path) {
-			frontmatter, _, _, _ := spec.SplitRawFrontmatter([]byte(body))
-			if size := len(frontmatter); size > maxAgentFrontmatterBytes {
-				sess.Notes().NoteTargetText(target, spec.KindAgent, 1, fmt.Sprintf("%s: agent %s has %d bytes of frontmatter, over Claude Code's 64 KB per-file limit. Shorten its frontmatter so Claude Code 2.1.340 or later can load it", target, r.entry.Name, size))
-				sess.Notes().EntryOmitted(target, spec.KindAgent, r.entry.Name)
-			}
-		}
+		noteFrontmatterSize(sess, spec.KindAgent, r.entry.Name, r.path, body)
 		if err := sess.WriteEntryFile(r.path, emit.WithHeader(body, emit.FormatMarkdown), dryRun, r.entry); err != nil {
 			return err
 		}
