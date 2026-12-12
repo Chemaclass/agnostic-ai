@@ -48,7 +48,7 @@ A shared Claude model name raises the same note as an [agent `model`](@/docs/spe
 
 Tool-specific keys go under `x-<target>` and merge into that tool's settings file (`x-factory.sandbox` reaches `.factory/settings.json`). When sync also writes the same key:
 
-- Lists are joined, with the entries sync writes first.
+- Lists are joined, with the entries sync writes first. For `x-copilot.disabledMcpServers`, see [how Copilot keeps disabled server names](@/docs/targets/copilot-reference.md#mcp).
 - Objects merge key by key, at every level.
 - A single value such as `model` is replaced.
 - A list and a string cannot merge. The `x-<target>` value wins, with a sync note.

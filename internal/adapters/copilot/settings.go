@@ -17,16 +17,6 @@ import (
 // the repository level."
 const disabledMcpServersKey = "disabledMcpServers"
 
-// emitSettings merges the portable default model and the names of any
-// MCP servers marked `disabled: true` into Copilot CLI's repository
-// settings. MergeJSONFile preserves native sibling keys such as
-// respectGitignore while making the Settings spec authoritative for
-// model, and the disabled list authoritative for its own key.
-//
-// The disabled names come from the MCP specs, not from a settings
-// spec: `disabled` is a per-server field, and this is the only
-// file-based route Copilot publishes for it (target-audit 2026-09-19,
-// #888).
 // permissionsMDMOnlyReason explains why a portable permission policy
 // reaches nothing in `.github/copilot/settings.json`. Copilot's
 // repository-settings table is closed: "Only the keys listed in the
@@ -82,10 +72,45 @@ func emitSettings(sess *emit.Session, settings, mcps []spec.Entry, dryRun bool) 
 	// can add entries, never remove", so a hatch entry joins the list
 	// the MCP specs produced instead of erasing it (#966).
 	sess.Notes().MergeSettingsCustomKeys(keys, settings, target)
+	mergeDisabledMCPNames(sess, keys, dryRun)
 	if len(keys) == 0 {
 		return nil
 	}
 	return sess.MergeJSONFile(defaultSettingsFile, keys, dryRun)
+}
+
+func mergeDisabledMCPNames(sess *emit.Session, keys map[string]any, dryRun bool) {
+	const key = disabledMcpServersKey
+	var planned []any
+	switch names := keys[key].(type) {
+	case []any:
+		planned = names
+	case []string:
+		for _, name := range names {
+			planned = append(planned, name)
+		}
+	default:
+		return
+	}
+	var existing []any
+	// Older versions claimed the entire list. An unchanged list has no user entries.
+	if !sess.ClaimsUnchangedValue(defaultSettingsFile, dryRun, key) {
+		for _, name := range sess.ExistingStrings(defaultSettingsFile, key, dryRun) {
+			existing = append(existing, name)
+		}
+	}
+	if !sess.ClaimsWholeValue(defaultSettingsFile, key) {
+		planned = sess.WithoutUserItems(defaultSettingsFile, []string{key}, existing, planned)
+	}
+	merged, claims := sess.MergeOwnedLists(defaultSettingsFile, nil, map[string][]any{key: existing}, map[string][]any{key: planned})
+	switch {
+	case len(merged[key]) == 0:
+		keys[key] = emit.RemoveJSONKey
+	case len(claims[key]) == 0:
+		keys[key] = emit.CarriedJSONValue(merged[key])
+	default:
+		keys[key] = emit.ClaimedJSONItems(merged[key], claims[key])
+	}
 }
 
 // disabledMCPNames returns the names of every MCP spec carrying

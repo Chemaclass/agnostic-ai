@@ -200,3 +200,94 @@ func TestCopilotRoundTrip_PreservesNativeSkillPriority(t *testing.T) {
 		}
 	}
 }
+
+func TestCopilotImport_DisabledNamesWithoutProjectServersSurviveFreshSync(t *testing.T) {
+	const project = "version: 1\ntargets: [copilot]\nbuiltins: []\n"
+	const native = ".github/copilot/settings.json"
+	const settings = ".agnostic-ai/settings/copilot.yaml"
+	source, dest := t.TempDir(), t.TempDir()
+	writeNativeProjectFixture(t, source, map[string]string{
+		"agnostic-ai.yaml": project,
+		native:             `{"disabledMcpServers":["user-server"]}`,
+	})
+	runNativeProjectFixture(t, source, "import", "copilot")
+	path := filepath.Join(source, settings)
+	assertContains(t, path, "x-copilot:", "disabledMcpServers:", "- user-server")
+	writeNativeProjectFixture(t, dest, map[string]string{
+		"agnostic-ai.yaml": project,
+		settings:           readFile(t, path),
+	})
+	runNativeProjectFixture(t, dest, "sync", "--gitignore", "off")
+	runNativeProjectFixture(t, dest, "sync", "--check", "--gitignore", "off")
+	got := readNativeProjectJSON[map[string][]string](t, dest, native)
+	if !slices.Equal(got["disabledMcpServers"], []string{"user-server"}) {
+		t.Errorf("disabled names after fresh sync: %v", got)
+	}
+}
+
+func TestCopilotImport_DisabledProjectNamesStayOnTheirServerSpecs(t *testing.T) {
+	dir := t.TempDir()
+	writeNativeProjectFixture(t, dir, map[string]string{
+		"agnostic-ai.yaml":              "version: 1\ntargets: [copilot]\nbuiltins: []\n",
+		".github/mcp.json":              `{"mcpServers":{"project-server":{"command":"fixture"}}}`,
+		".github/copilot/settings.json": `{"model":"example","disabledMcpServers":["project-server","user-server"]}`,
+	})
+	runNativeProjectFixture(t, dir, "import", "copilot")
+	assertContains(t, filepath.Join(dir, ".agnostic-ai/mcps/project-server.yaml"), "disabled: true")
+	path := filepath.Join(dir, ".agnostic-ai/settings/copilot.yaml")
+	assertContains(t, path, "example", "disabledMcpServers:", "- user-server")
+	if strings.Contains(readFile(t, path), "project-server") {
+		t.Error("project-server would stay disabled after removing disabled from its MCP spec")
+	}
+}
+
+func TestCopilotSync_KeepsHandwrittenDisabledNamesWhenSpecsChange(t *testing.T) {
+	dir := t.TempDir()
+	const native = ".github/copilot/settings.json"
+	const settings = ".agnostic-ai/settings/copilot.yaml"
+	writeNativeProjectFixture(t, dir, map[string]string{
+		"agnostic-ai.yaml": "version: 1\ntargets: [copilot]\nbuiltins: []\n",
+		settings:           "x-copilot:\n  disabledMcpServers: [first]\n",
+		native:             `{"disabledMcpServers":["mine"]}`,
+	})
+	check := func(want ...string) {
+		t.Helper()
+		runNativeProjectFixture(t, dir, "sync", "--gitignore", "off")
+		runNativeProjectFixture(t, dir, "sync", "--check", "--gitignore", "off")
+		got := readNativeProjectJSON[map[string][]string](t, dir, native)
+		if !slices.Equal(got["disabledMcpServers"], want) {
+			t.Errorf("disabled names = %v, want %v", got["disabledMcpServers"], want)
+		}
+	}
+	check("mine", "first")
+	writeNativeProjectFixture(t, dir, map[string]string{
+		settings: "x-copilot:\n  disabledMcpServers: [second]\n",
+		native:   `{"disabledMcpServers":["mine","first","later"]}`,
+	})
+	check("mine", "later", "second")
+	must(t, os.Remove(filepath.Join(dir, settings)))
+	check("mine", "later")
+}
+
+func TestCopilotImport_DisabledNamesOutsideAnExistingSettingsSpecAreReported(t *testing.T) {
+	dir := t.TempDir()
+	const policy = ".agnostic-ai/settings/policy.yaml"
+	const original = "x-copilot:\n  disabledMcpServers: [covered]\n"
+	writeNativeProjectFixture(t, dir, map[string]string{
+		"agnostic-ai.yaml":              "version: 1\ntargets: [copilot]\nbuiltins: []\n",
+		policy:                          original,
+		".github/mcp.json":              `{"mcpServers":{"project":{"command":"fixture"}}}`,
+		".github/copilot/settings.json": `{"disabledMcpServers":["covered","missing","project"]}`,
+	})
+	out := runNativeProjectFixture(t, dir, "import", "copilot")
+	if !strings.Contains(out, `did not capture "missing"`) || !strings.Contains(filepath.ToSlash(out), policy) ||
+		strings.Contains(out, `did not capture "covered"`) || strings.Contains(out, `did not capture "project"`) {
+		t.Errorf("expected a note only for the disabled name missing from %s: %s", policy, out)
+	}
+	if got := readFile(t, filepath.Join(dir, policy)); got != original {
+		t.Errorf("import changed the existing policy: %s", got)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".agnostic-ai/settings/copilot.yaml")); !os.IsNotExist(err) {
+		t.Errorf("expected the existing policy to remain the only settings spec, got %v", err)
+	}
+}

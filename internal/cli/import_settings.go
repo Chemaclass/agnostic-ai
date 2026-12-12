@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"maps"
 	"path/filepath"
+	"slices"
 
 	"go.yaml.in/yaml/v3"
 
@@ -146,7 +147,10 @@ func (im importer) importSettingsHatch(doc, native map[string]any, dstDir string
 		return err
 	}
 	for _, key := range shape.hatchKeys {
-		if settingsSpecsSetHatchKey(others, hatchName, key) {
+		if owner, existing := settingsHatchOwner(others, hatchName, key); existing != nil {
+			if shape.target == "copilot" && key == "disabledMcpServers" {
+				im.noteUncapturedCopilotServers(owner, existing, native[key])
+			}
 			continue
 		}
 		if value, ok := native[key]; ok {
@@ -163,14 +167,14 @@ func (im importer) importSettingsHatch(doc, native map[string]any, dstDir string
 	return nil
 }
 
-func settingsSpecsSetHatchKey(entries []spec.Entry, hatchName, key string) bool {
-	for _, entry := range entries {
+func settingsHatchOwner(entries []spec.Entry, hatchName, key string) (string, any) {
+	for _, entry := range slices.Backward(entries) {
 		if hatch, ok := entry.Meta[hatchName].(map[string]any); ok {
 			// Sync skips a null hatch value, so it does not claim the key.
 			if hatch[key] != nil {
-				return true
+				return entry.Path, hatch[key]
 			}
 		}
 	}
-	return false
+	return "", nil
 }
