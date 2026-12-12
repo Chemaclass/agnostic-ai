@@ -1170,7 +1170,7 @@ test('in ask every permission wait is a Needs permission row that counts, as tod
   assert.deepEqual(needsYouIds(view), ['a'])
   assert.deepEqual(waitingOf(view), { blocked: 1, unread: 0, icon: 'lock' })
   assert.equal(approvalReasonOf(view.conversations[0]), undefined)
-  assert.equal(approvalsHeaderOf(view), undefined)
+  assert.equal(approvalsHeaderOf(view).mode, 'ask')
 })
 
 for (const mode of ['review', 'yolo']) {
@@ -1199,12 +1199,14 @@ for (const mode of ['review', 'yolo']) {
   })
 }
 
-test('the header names the mode only while approvals answer prompts', () => {
-  assert.deepEqual(approvalsHeaderOf({ approvalsMode: 'yolo' }), { mode: 'yolo', label: 'Approving every call', title: 'Permissions: Approve every call for me' })
-  assert.deepEqual(approvalsHeaderOf({ approvalsMode: 'review' }), { mode: 'review', label: 'Reviewer decides', title: "Permissions: Let the tool's reviewer decide" })
-  assert.equal(approvalsHeaderOf({ approvalsMode: 'ask' }), undefined)
-  assert.equal(approvalsHeaderOf({}), undefined)
-  assert.equal(approvalsHeaderOf(undefined), undefined)
+test('the shield names the active approval mode and defaults to ask', () => {
+  for (const mode of ['yolo', 'review', 'ask']) {
+    const header = approvalsHeaderOf({ approvalsMode: mode })
+    assert.equal(header.mode, mode)
+    assert.match(header.title, new RegExp(mode, 'i'))
+  }
+  assert.equal(approvalsHeaderOf({}).mode, 'ask')
+  assert.equal(approvalsHeaderOf(undefined).mode, 'unknown')
 })
 
 test('a reason shows only on a row that waits for a permission', () => {

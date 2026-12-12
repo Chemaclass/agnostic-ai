@@ -892,7 +892,7 @@ test('choosing Approve every call for me asks first, then saves, and Finish setu
   await expect(menu.getByRole('radio', { name: 'Approve every call for me' })).toHaveAttribute('aria-checked', 'true')
   await expect(menu.getByRole('radio', { name: 'Approve every call for me' })).toBeFocused()
   await expect(menu.getByText('Claude Code and Codex need setup.')).toBeVisible()
-  await expect(page.locator('#approvals-mode')).toHaveText('Approving every call')
+  await expect(page.locator('#permissions')).toHaveAttribute('data-mode', 'yolo')
 
   await menu.getByRole('button', { name: 'Finish setup…' }).click()
   await expect(menu.getByText('Review all pending changes to your tool settings, including approvals, before applying them.')).toBeVisible()
@@ -916,7 +916,26 @@ test('Ask me saves at once, without a question', async ({ page }) => {
   await menu.getByRole('radio', { name: 'Ask me', exact: true }).click()
   expect((await saved).postDataJSON()).toEqual({ key: 'approvals.mode', value: 'ask', expected: 'yolo' })
   await expect(menu.getByRole('radio', { name: 'Ask me', exact: true })).toHaveAttribute('aria-checked', 'true')
-  await expect(page.locator('#approvals-bar')).toBeHidden()
+  await expect(page.locator('#permissions')).toHaveAttribute('data-mode', 'ask')
+})
+
+test('Ask me clears an active override even when the home default is already ask', async ({ page }) => {
+  await page.route('**/api/inbox', async (route) => {
+    const response = await route.fetch()
+    const body = await response.json()
+    body.view.approvalsMode = 'yolo'
+    await route.fulfill({ response, json: body })
+  }, { times: 1 })
+  await openPanel(page)
+  const shield = page.locator('#permissions')
+  await expect(shield).toHaveAttribute('data-mode', 'yolo')
+  await shield.click()
+  const ask = settingsMenu(page).getByRole('radio', { name: 'Ask me', exact: true })
+  await expect(ask).toBeFocused()
+  const saved = page.waitForRequest((request) => new URL(request.url()).pathname === '/api/settings' && request.method() === 'POST')
+  await ask.click()
+  expect((await saved).postDataJSON()).toEqual({ key: 'approvals.mode', value: 'ask', expected: 'ask' })
+  await expect(shield).toHaveAttribute('data-mode', 'ask')
 })
 
 test('a change made elsewhere shows in the open menu within seconds', async ({ page }) => {

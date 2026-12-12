@@ -113,11 +113,6 @@ export function forgetShells(shells) {
   return post('/api/kept-shells/forget', { shells: shells.map(({ pid, procStart }) => ({ pid, procStart })) })
 }
 
-/** Turns automatic approvals off for every tool and project, from the next request on. Answers {body, version}. */
-export function askApprovals() {
-  return change('/api/approvals/ask', { mode: 'ask' })
-}
-
 /** A settings call that failed: carries the server's current document, plan or command when it sent one. */
 async function settingsCall(path, options) {
   let response

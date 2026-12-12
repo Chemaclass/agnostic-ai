@@ -7,6 +7,7 @@ import { holdTab } from '/panel-confirm.js'
 export function menuPanel({ element, icon, isMac, queryInput, list, afterChange, say, sayFailure, openQuitConfirm, dismissRowMenuOutside }) {
   const menu = document.getElementById('menu')
   const menuButton = document.getElementById('menu-button')
+  const permissions = document.getElementById('permissions')
   const menuProblem = document.getElementById('menu-problem')
 
   const settings = {
@@ -57,13 +58,14 @@ export function menuPanel({ element, icon, isMac, queryInput, list, afterChange,
 
   const SAVE_SHORTCUT = { shortcut: saveShortcut, sendShortcut: saveSendShortcut }
 
+  const checkedMode = () => settings.controls.get('approvalsMode')?.querySelector('[aria-checked="true"]')
   const approvalsRows = approvalsMenu({
     changed: (doc) => {
       settings.approvals = doc
       if (!menu.hidden && settings.items) drawSettings()
     },
     listChanged: afterChange,
-    row: (id) => (id === 'approvalsMode' ? menu.querySelector('.choice[aria-checked="true"]') : settings.controls.get(id)),
+    row: (id) => (id === 'approvalsMode' ? checkedMode() : settings.controls.get(id)),
   })
 
   /** A click on a shortcut starts taking its new keys, or stops when it was already. */
@@ -78,7 +80,7 @@ export function menuPanel({ element, icon, isMac, queryInput, list, afterChange,
     smallCompanion: () => change('appearance', () => saveSmallCompanion(flip('smallCompanion'))),
     startAtLogin: () => change('preferences', () => saveStartAtLogin(flip('startAtLogin'))),
     approveAgentSends: () => change('mailbox', () => saveMailboxSettings({ approveAgentSends: flip('approveAgentSends') })),
-    approvalsMode: (event) => approvalsRows.choose(event.target.closest('[data-value]')?.dataset.value, () => menu.querySelector('.choice[aria-checked="true"]')),
+    approvalsMode: (event) => approvalsRows.choose(event.target.closest('[data-value]')?.dataset.value, checkedMode, permissions.dataset.mode),
     approvalsCompanion: () => approvalsRows.save('approvals.companion', flip('approvalsCompanion'), !flip('approvalsCompanion')),
     checkForUpdates: () => change('preferences', () => saveCheckForUpdates(flip('checkForUpdates'))),
     shortcut: () => record('shortcut'),
@@ -254,6 +256,7 @@ export function menuPanel({ element, icon, isMac, queryInput, list, afterChange,
     settings.recording = undefined
     settings.mailbox = undefined
     menuButton.setAttribute('aria-expanded', 'false')
+    permissions.setAttribute('aria-expanded', 'false')
   }
 
   async function openMenu(focus, refusal) {
@@ -276,7 +279,8 @@ export function menuPanel({ element, icon, isMac, queryInput, list, afterChange,
       drawSettings()
       menu.hidden = false
       menuButton.setAttribute('aria-expanded', 'true')
-      if (refusal) menuProblem.focus()
+      if (focus === 'approvalsMode') permissions.setAttribute('aria-expanded', 'true')
+      else if (refusal) menuProblem.focus()
       else if (focus) settings.controls.get(focus)?.focus()
 
       await Promise.all([
@@ -286,7 +290,13 @@ export function menuPanel({ element, icon, isMac, queryInput, list, afterChange,
           drawSettings()
         }),
         approvalsRows.read().then(() => {
-          if (request === menuRequest) approvalsRows.opened()
+          if (request !== menuRequest) return
+          approvalsRows.opened()
+          if (focus === 'approvalsMode' && !menu.contains(document.activeElement)) {
+            const section = settings.sections.get('permissions')
+            section.scrollIntoView({ block: 'start' })
+            checkedMode()?.focus({ preventScroll: true })
+          }
         }),
       ])
     } catch (error) {
@@ -502,11 +512,12 @@ export function menuPanel({ element, icon, isMac, queryInput, list, afterChange,
     if (key === 'preferences' && shortcutHelp.open) drawShortcutHelp()
   }
 
+  permissions.addEventListener('click', () => (menu.hidden ? openMenu('approvalsMode') : closeMenu()))
   menuButton.addEventListener('click', () => (menu.hidden ? openMenu() : closeMenu()))
   document.addEventListener('mousedown', (event) => {
     if (shortcutHelp.open) return
     dismissRowMenuOutside(event)
-    if (!menuRequest || menu.contains(event.target) || menuButton.contains(event.target)) return
+    if (!menuRequest || menu.contains(event.target) || menuButton.contains(event.target) || permissions.contains(event.target)) return
     closeMenu()
   })
   Events.On('appearance', (event) => heard('appearance', event.data))

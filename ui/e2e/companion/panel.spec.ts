@@ -367,21 +367,16 @@ test('Tab from search focuses a conversation and Enter opens it after a refresh'
   await expect(page.getByLabel('New name')).toHaveCount(0)
 })
 
-test('the dashboard keeps its icon and leaves room for search with or without the approvals chip', async ({ page }) => {
+test('the dashboard keeps its icon and leaves room for search beside the permissions shield', async ({ page }) => {
   const dashboard = page.getByRole('button', { name: 'Open the dashboard' })
   const search = page.getByLabel('Search every conversation')
 
-  for (const [fixture, searchWidth] of [['mixed', 280], ['auto-approvals', 110]] as const) {
+  for (const fixture of ['mixed', 'auto-approvals']) {
     await openPanel(page, fixture)
-    if (fixture === 'auto-approvals') {
-      await expect(page.locator('#approvals-bar')).toBeVisible()
-    } else {
-      await expect(page.locator('#approvals-bar')).toBeHidden()
-    }
-
+    await expect(page.locator('#permissions')).toHaveCSS('width', '32px')
     await expect(dashboard).toHaveCSS('width', '32px')
     await expect(dashboard.locator('svg')).toBeVisible()
-    await expect.poll(async () => (await search.boundingBox())?.width ?? 0).toBeGreaterThan(searchWidth)
+    await expect.poll(async () => (await search.boundingBox())?.width ?? 0).toBeGreaterThan(220)
     const openedDashboard = page.waitForRequest((request) => request.url().endsWith('/api/dashboard'))
     await dashboard.press('Enter')
     await openedDashboard
@@ -390,7 +385,7 @@ test('the dashboard keeps its icon and leaves room for search with or without th
   }
 })
 
-test('the search placeholder fits beside the approvals chip and the field keeps its full name', async ({ page }) => {
+test('the search placeholder fits beside the permissions shield and the field keeps its full name', async ({ page }) => {
   const search = page.getByLabel('Search every conversation', { exact: true })
   const fits = () => search.evaluate((input: HTMLInputElement) => {
     const style = getComputedStyle(input)
@@ -400,12 +395,6 @@ test('the search placeholder fits beside the approvals chip and the field keeps 
     return context.measureText(input.placeholder).width <= room
   })
   await openPanel(page, 'auto-approvals')
-  await expect(page.locator('#approvals-bar')).toBeVisible()
-  expect(await fits()).toBe(true)
-  await expect(search).toHaveAttribute('placeholder', 'Search')
-
-  await openPanel(page, 'mixed')
-  await expect(page.locator('#approvals-bar')).toBeHidden()
   await expect(search).toHaveAttribute('placeholder', 'Search every conversation')
   expect(await fits()).toBe(true)
 })
@@ -435,7 +424,7 @@ test('each small button takes a pointer over at least 24 by 24 px', async ({ pag
 
   await openPanel(page, 'auto-approvals')
   await page.mouse.move(0, 0)
-  await expectHits(page.locator('.approvals-ask'))
+  await expectHits(page.locator('#permissions'))
   await expectHits(page.locator('.approved-toggle'))
 
   await openPanel(page, 'approvals')
@@ -1030,6 +1019,7 @@ test('a list problem has no command to copy', async ({ page }) => {
   await page.goto('/panel.html')
   const note = page.locator('#note')
   await expect(note.getByRole('status')).toHaveText('agnostic-ai serve stopped before it listened: address already in use. Trying again.')
+  await expect(page.locator('#permissions')).toHaveAccessibleName(/mode unavailable/)
   await expect(note.locator('code')).toBeHidden()
   await expect(note.getByRole('button')).toBeHidden()
   await expect(note).not.toHaveAttribute('tabindex')
@@ -4056,24 +4046,30 @@ test('folding a group by key keeps the keys on its title', async ({ page }) => {
   await expect(groupTitle(page, 'Needs you')).toHaveAttribute('aria-expanded', 'false')
 })
 
-test('the header names the approvals mode in a chip and Ask me switches agnostic-ai to ask', async ({ page }) => {
-  await openPanel(page, 'mixed')
-  const listTop = (await page.locator('#list').boundingBox())!.y
-  await expect(page.locator('#approvals-bar')).toBeHidden()
-
+test('the shield opens Permissions at the active choice without changing the mode', async ({ page }) => {
   await openPanel(page, 'auto-approvals')
-  const sentence = 'Permissions: Approve every call for me'
-  const chip = page.getByRole('group', { name: sentence })
-  await expect(chip).toContainText('Approving every call')
-  await expect(chip).toHaveAttribute('title', sentence)
-  // The chip sits in the header row: the list starts where it starts with no chip.
-  expect((await chip.boundingBox())!.y).toBeLessThan((await page.locator('.search').boundingBox())!.y + 20)
-  expect((await page.locator('#list').boundingBox())!.y).toBe(listTop)
-  const asked = page.waitForRequest((request) => request.url().endsWith('/api/approvals/ask'))
-  await chip.getByRole('button', { name: 'Ask me' }).click()
-  expect((await asked).postDataJSON()).toEqual({ mode: 'ask' })
-  await expect(chip).toBeHidden()
-  await expect(page.locator('#toast-text')).toHaveText('Permission requests come to you again. Your tool may still use its own reviewer.')
+  const shield = page.locator('#permissions')
+  await expect(shield).toHaveAccessibleName(/Permissions.*YOLO/)
+  await expect(shield).toHaveAttribute('title', /YOLO/)
+  await expect(shield.locator('.automatic')).not.toHaveCSS('display', 'none')
+  await expect(shield).toHaveCSS('color', 'rgb(240, 163, 94)')
+  await shield.press('Enter')
+  const menu = page.locator('#menu')
+  await expect(menu.getByRole('heading', { name: 'Permissions' })).toBeInViewport()
+  await expect(menu.getByRole('radio', { name: 'Approve every call for me' })).toBeFocused()
+  await expect(shield).toHaveAttribute('aria-expanded', 'true')
+  await page.keyboard.press('Escape')
+  await expect(shield).toHaveAttribute('aria-expanded', 'false')
+  await expect(shield).toHaveAttribute('data-mode', 'yolo')
+  await shield.click()
+  await menu.getByRole('radio', { name: /reviewer decide/ }).click()
+  await menu.getByRole('button', { name: 'Turn on' }).click()
+  await expect(shield).toHaveCSS('color', 'rgb(92, 196, 255)')
+  await expect(shield.locator('.review')).toBeVisible()
+  await menu.getByRole('radio', { name: 'Ask me', exact: true }).click()
+  await expect(shield).toHaveAttribute('data-mode', 'ask')
+  await expect(shield.locator('.review')).toBeHidden()
+  await expect(shield.locator('.automatic')).toHaveCSS('display', 'none')
 })
 
 test('under Needs you, permission waits come before a question', async ({ page }) => {
@@ -5250,7 +5246,7 @@ test('the send shortcut with a clipboard that cannot be read says so and opens n
 
 test('the header has no clipboard button', async ({ page }) => {
   await openPanel(page)
-  await expect(page.locator('.head button:not(.approvals-ask)')).toHaveCount(2)
+  await expect(page.locator('.head button')).toHaveCount(3)
   await expect(page.locator('.head').getByRole('button', { name: /copied text/i })).toHaveCount(0)
 })
 
