@@ -1,5 +1,6 @@
 import { Events, System } from '/wails/runtime.js'
 import { mailboxPanel } from '/panel-mailbox.js'
+import { promptPanel } from '/panel-prompt.js'
 import { CallError, GivenUp, askApprovals, hidePanel, markConversation, openConversation, openDashboard, readClipboard, readInbox, renameConversation, readLateOpenNotice, dismissLateOpenNotice, sendClipboard, showPanel, peekPanel, readKeptShells, keepShell, forgetShells } from '/api.js'
 import { finishedKeepsOf, firstWaitingOf, keepOf, keptShellNoteOf, keptShellsOfRow, keptViewOf, needsReasonOf, shellCommandOf, shellLabelsOf, shellsLeadOf, stateIconOf, stuckShellsOf, missingToolsNoteOf } from '/model.js'
 import { CLOUD_PAGE_LABEL, GROUPS, NOTHING_TO_SEND, NOTICES, lateOpenNoticeOf, PLACES, SHARED_TITLE, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedToggleOf, ago, chipTextOf, cloudPageOf, confirmsCandidate, cpuPercentOf, cpuTooltipOf, cpuTotalTooltipOf, detailPartsOf, tokensOf, tokensTooltipOf, tokensTotalOf, tokensTotalTooltipOf, escapeTarget, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helpersToggleOf, keyOf, lateNoticeReplaces, subtreeToggleOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, rowTooltipOf, roleOfTone, runsOnOf, sendingTitleOf, startedFromOf, startsRename, startsShortcutHelp, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, listedHelpersOf, workingHelperCountOf } from '/model.js'
@@ -132,6 +133,7 @@ for (const link of document.querySelectorAll('[data-help]')) {
 }
 for (const line of document.querySelectorAll('[data-claim-help]')) line.textContent = CLAIM_HELP
 
+const prompts = promptPanel({ element, rows: () => state.view?.conversations ?? [] })
 const mailbox = mailboxPanel({
   rows: () => state.view?.conversations ?? [],
   shownRows: () => list.querySelectorAll('.row[data-key]'),
@@ -1557,6 +1559,7 @@ function show(reply, problem) {
   state.searching = false
   state.problem = problem
   state.view = reply?.view
+  prompts.refresh()
   if (state.recentUnpin && (!state.view || state.query !== '' || reply.version !== state.recentUnpin.version)) state.recentUnpin = undefined
   state.note = reply?.note
   state.noteCommand = reply?.noteCommand
@@ -1756,6 +1759,7 @@ const STRAIGHT_HOLD_MS = 400
  * it goes there through the same send as a pick: the banner names the row, the chip flies, the list hides.
  */
 async function sendFromAnywhere(from) {
+  if (prompts.open) return
   if (sending) {
     // A send already left the list: the shell showed it again, so it hides to keep the keys with the terminal.
     if (!state.pick) await hidePanel().catch(() => {})
@@ -2455,6 +2459,7 @@ dashboardButton.addEventListener('click', async () => {
 })
 
 document.addEventListener('keydown', (event) => {
+  if (prompts.open) return
   if (settingsPanel.shortcutHelpOpen) {
     if (event.key === 'Escape') {
       event.preventDefault()
@@ -2666,21 +2671,25 @@ Events.On('panel-hidden', () => {
 Events.On('send-shown', (event) => sendFromAnywhere(event.data))
 // Quit in the right-click menu: the list opens on the question.
 Events.On('quit-asked', (event) => {
+  prompts.suspend()
   opened(event.data)
   confirmations.openQuitConfirm()
 })
 // Update to vX.Y.Z in the right-click menu, or a check that found one: the list opens on the question.
 Events.On('update-asked', async (event) => {
+  prompts.suspend()
   opened(event.data)
   await settingsPanel.offerUpdate()
 })
 // Native settings opens on a refused change or the shortcut to edit.
 Events.On('settings-shown', (event) => {
+  prompts.suspend()
   opened(event.data)
   settingsPanel.open('shortcut', event.data?.refusal)
 })
 // Send copied text in the right-click menu: the same, on the send shortcut.
 Events.On('send-settings-shown', (event) => {
+  prompts.suspend()
   opened(event.data)
   settingsPanel.open('sendShortcut')
 })

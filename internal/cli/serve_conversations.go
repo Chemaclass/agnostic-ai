@@ -28,6 +28,7 @@ const (
 	conversationDeletePath      = "/api/conversations/delete"
 	conversationStopShellPath   = "/api/conversations/stop-shell"
 	conversationStopSessionPath = "/api/conversations/stop-session"
+	conversationPromptPath      = "/api/conversations/prompt"
 	conversationSendPath        = "/api/conversations/send"
 )
 
@@ -259,6 +260,9 @@ func (h *conversationsHandler) view(w http.ResponseWriter, r *http.Request) {
 	if hasMailbox {
 		deliveryStamp := h.addMailboxSummaries(mail, &view, opts, deliveryQuery)
 		w.Header().Set("ETag", listTag(tagged+deliveryStamp, r))
+	}
+	if companion {
+		h.scanner.MarkPromptReady(&view)
 	}
 	if opts.CPU && r.Context().Err() == nil {
 		h.scanner.FillCPU(&view)
@@ -670,4 +674,39 @@ func gitWorktrees(root string) []string {
 		}
 	}
 	return paths
+}
+
+func (h *conversationsHandler) prompt(w http.ResponseWriter, r *http.Request) {
+	if status, message := editRequestGuard(r); status != 0 {
+		writeEditJSON(w, status, editError{Error: message})
+		return
+	}
+	if !h.companion.allows(r) {
+		writeEditJSON(w, http.StatusForbidden, editError{Error: "Only Companion can submit prompts."})
+		return
+	}
+	var req struct {
+		conversationRef
+		Text string `json:"text"`
+	}
+	err := decodeOneJSON(w, r, maxConversationSendBytes, &req)
+	if !conversationRequestOK(w, req, err, "send {tool, id, text}") {
+		return
+	}
+	if req.ID == "" || strings.TrimSpace(req.Text) == "" || len(req.Text) > conversations.MaxSendBytes {
+		writeEditJSON(w, http.StatusBadRequest, editError{Error: "Choose a chat and enter a prompt up to 256 KiB."})
+		return
+	}
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(h.openReplyWait))
+	view, folder := h.firstPage(r.Context())
+	if h.approvals != nil {
+		h.approvals.decorate(&view, folder, "")
+	}
+	for _, c := range view.Conversations {
+		if c.Tool == req.Tool && c.ID == req.ID {
+			writeEditJSON(w, http.StatusOK, h.scanner.SubmitPrompt(r.Context(), c, req.Text, h.launcher))
+			return
+		}
+	}
+	writeEditJSON(w, http.StatusOK, conversations.PromptReply{Message: "This chat left the list."})
 }

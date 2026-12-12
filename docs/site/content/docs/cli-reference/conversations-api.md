@@ -207,6 +207,12 @@ Body: `{tool, id, editor?, helper?}` with `Content-Type: application/json`, from
 | 400 | Any other field, or a `helper` that is not an agent id: 1 to 128 letters, digits, `-`, `_` or `@`. |
 {% </details> %}
 
+## `POST /api/conversations/prompt`
+
+Only the Companion that started the server can [submit a prompt](@/docs/cli-reference/companion-list.md#send-one-prompt). Its list marks eligible rows with `promptReady: true`. Each request names one chat with `tool`, `id` and `text` (up to 256 KiB). The server checks the chat again before submitting.
+
+The response includes `sent` and `message`. When `uncertain` is true or the response is lost, check the chat before retrying.
+
 ## `POST /api/conversations/send`
 
 Body: `{tool, id, text, html?}` with `Content-Type: application/json`, from the server's own origin, with the companion's secret or the key of a tab `view` opened ([who can change this](@/docs/approvals.md#who-can-change-this)).

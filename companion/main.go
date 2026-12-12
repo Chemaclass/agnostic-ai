@@ -733,6 +733,7 @@ func (s *shell) routes(in *inbox, pages fs.FS) http.Handler {
 	mux.HandleFunc("POST "+serverSettingsSyncPath, in.pass(serverSettingsSyncPath))
 	mux.HandleFunc("GET /api/clipboard", in.clipboard)
 	mux.HandleFunc("POST /api/send", in.send)
+	mux.HandleFunc("POST /api/prompt", in.pass(serverPromptPath))
 	mux.HandleFunc("POST "+serverMailboxSendPath, in.pass(serverMailboxSendPath))
 	mux.HandleFunc("GET "+serverMailboxThreadsPath, in.readMailbox(serverMailboxThreadsPath))
 	mux.HandleFunc("POST "+serverMailboxThreadPath, in.pass(serverMailboxThreadPath))

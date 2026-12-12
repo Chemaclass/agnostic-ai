@@ -28,6 +28,7 @@
 /**
  * The Companion inbox adds helper navigation and pending approvals to its rows.
  * @typedef {Omit<Conversation, 'helpers' | 'approvals'> & {
+ *   promptReady?: boolean,
  *   helpers?: PreviewHelper[],
  *   approvals?: NonNullable<Conversation['approvals']> & {pending?: PendingRequest[]},
  * }} InboxConversation
@@ -921,6 +922,25 @@ export const FIXTURES = {
     label: 'Two chats run in Ghostty tabs, so the send shortcut asks which',
     conversations: (now) =>
       mixed(now).map(/** @returns {InboxConversation} */ (row) => (row.id === 'active-2' || row.id === 'work-1' ? { ...row, live: true, open: { ...row.open, kind: 'focus', label: 'Switch to Ghostty' } } : row)),
+  },
+  'prompt-chats': {
+    label: 'Three idle Ghostty chats ready for a prompt, one working and one waiting for approval',
+    conversations: (now) => {
+      const ready = [
+        conversation(now, 'codex', 'notes', 'Draft the release notes', 'unread', { live: true }),
+        conversation(now, 'claude', 'sync', 'Plan the sync dry run', 'active', { live: true }),
+        conversation(now, 'codex', 'login', 'Fix the login redirect', 'active', { live: true, folder: '/Users/you/Code/shop' }),
+      ]
+      return [
+        ...ready.map(/** @returns {InboxConversation} */ (row) => ({
+          ...row,
+          promptReady: true,
+          activity: row.tool === 'claude' ? 'idle' : undefined,
+          open: { ...row.open, label: 'Switch to Ghostty' },
+        })),
+        ...mixed(now).filter((row) => row.state === 'blocked' || row.state === 'working'),
+      ]
+    },
   },
   'empty-clipboard': { label: 'Nothing copied, so pick mode does not open', conversations: mixed, clipboard: '' },
   'markdown-clipboard': {

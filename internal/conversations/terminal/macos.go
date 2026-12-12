@@ -2,8 +2,14 @@ package terminal
 
 import (
 	"context"
+	"errors"
 	"os"
+	"runtime"
+	"strconv"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // An editor link goes to whichever window is in front, so it waits for
@@ -161,6 +167,62 @@ func (l *macLauncher) TypeInTab(ctx context.Context, app, tty, text string, setC
 		return false, ErrClipboardChanged
 	default:
 		return out == "ok", nil
+	}
+}
+
+func SupportsPrompt(app string) bool {
+	return runtime.GOOS == "darwin" && app == "Ghostty"
+}
+
+// Ghostty pastes into a specific terminal. Check the foreground group again
+// before Enter in case the agent exited and handed its terminal to a shell.
+const submitPromptScript = `use framework "Foundation"
+on run argv
+set targetTTY to item 1 of argv
+set targetPID to (item 2 of argv) as integer
+set sourceData to current application's NSFileHandle's fileHandleWithStandardInput()'s readDataToEndOfFile()
+set promptText to (current application's NSString's alloc()'s initWithData:sourceData encoding:(current application's NSUTF8StringEncoding)) as text
+if not (application "Ghostty" is running) then return "missing"
+tell application "Ghostty"
+    repeat with t in terminals
+        if tty of t is targetTTY and pid of t is targetPID then
+            set surfaceID to id of t
+            input text promptText to t
+            if id of t is not surfaceID or tty of t is not targetTTY or pid of t is not targetPID then return "changed"
+            send key "enter" to t
+            return "ok"
+        end if
+    end repeat
+end tell
+return "missing"
+end run`
+
+func (*macLauncher) SubmitPrompt(ctx context.Context, app, tty, text string, pid int) (bool, error) {
+	if !SupportsPrompt(app) {
+		return false, nil
+	}
+	return submitPrompt(ctx, tty, text, pid, runInput)
+}
+
+func submitPrompt(ctx context.Context, tty, text string, pid int, run func(context.Context, string, string, ...string) (string, error)) (bool, error) {
+	if pid <= 1 || !strings.HasPrefix(tty, "/dev/") || len(text) > MaxSendBytes || !utf8.ValidString(text) || strings.TrimSpace(text) == "" {
+		return false, nil
+	}
+	for _, r := range text {
+		if unicode.IsControl(r) && r != '\n' && r != '\t' {
+			return false, nil
+		}
+	}
+	out, err := run(ctx, text, "/usr/bin/osascript", "-e", submitPromptScript, tty, strconv.Itoa(pid))
+	switch {
+	case errors.Is(err, ErrAutomationDenied):
+		return false, ErrAutomationDenied
+	case err == nil && out == "ok":
+		return true, nil
+	case err == nil && out == "missing":
+		return false, nil
+	default:
+		return false, errors.New("could not confirm whether Ghostty submitted the prompt")
 	}
 }
 
