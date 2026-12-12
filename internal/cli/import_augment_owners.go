@@ -17,6 +17,7 @@ import (
 )
 
 const augmentNativeSettingsFile = "augment-native.yaml"
+const augmentConflictRemedy = ". Edit or remove the conflicting entry in this file, then run `agnostic-ai import augment` again"
 
 func (im importer) augmentNativeImportValues(root string, src config.Sources, snapshot *augmentImportSnapshot) (map[string]any, error) {
 	path, native := snapshot.path, snapshot.native
@@ -56,7 +57,7 @@ func (im importer) augmentNativeImportValues(root string, src config.Sources, sn
 	servers, _ := native["mcpServers"].(map[string]any)
 	managedServers, managedServerMap := managed["mcpServers"].(map[string]any)
 	if len(servers) > 0 && managed["mcpServers"] != nil && !managedServerMap {
-		return nil, fmt.Errorf("import %s: MCP servers conflict with an existing Augment spec", path)
+		return nil, fmt.Errorf("import %s: MCP servers conflict with an existing Augment spec"+augmentConflictRemedy, path)
 	}
 	keepServers := map[string]any{}
 	for _, name := range slices.Sorted(maps.Keys(servers)) {
@@ -69,7 +70,7 @@ func (im importer) augmentNativeImportValues(root string, src config.Sources, sn
 		}
 		if owned, ok := managedServers[name]; ok {
 			if !sameJSON(owned, value) {
-				return nil, fmt.Errorf("import %s: MCP server %q conflicts with an existing Augment spec", path, name)
+				return nil, fmt.Errorf("import %s: MCP server %q conflicts with an existing Augment spec"+augmentConflictRemedy, path, name)
 			}
 			continue
 		}
@@ -198,7 +199,7 @@ func (im importer) augmentNativeHooksWithoutOwners(path string, native, managed 
 		groups, ok := raw.([]any)
 		if !ok {
 			if len(managedGroups) > 0 {
-				return nil, fmt.Errorf("import %s: %s hooks conflict with an existing Augment spec", path, event)
+				return nil, fmt.Errorf("import %s: %s hooks conflict with an existing Augment spec"+augmentConflictRemedy, path, event)
 			}
 			result[event] = raw
 			continue
@@ -235,7 +236,7 @@ func (im importer) augmentNativeHooksWithoutOwners(path string, native, managed 
 					if !slices.ContainsFunc(records, func(owner augmentHookOwner) bool {
 						return sameJSON(owner.handler, handler) && sameJSON(owner.options, options)
 					}) {
-						return nil, fmt.Errorf("import %s: %s hook conflicts with an existing Augment spec", path, event)
+						return nil, fmt.Errorf("import %s: %s hook conflicts with an existing Augment spec"+augmentConflictRemedy, path, event)
 					}
 					continue
 				}

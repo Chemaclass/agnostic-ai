@@ -87,6 +87,7 @@ Set up agnostic-ai in this repository. Follow https://agnostic-ai.org/agent-setu
 - [Trace a generated file](https://agnostic-ai.org/docs/cli-reference/inspect/#why) with `agnostic-ai why CLAUDE.md`.
 - [Keep personal settings](https://agnostic-ai.org/docs/global-configuration/) in `~/.agnostic-ai` and apply them with `agnostic-ai sync --scope user`. Sync notes when a target-specific setting of a different shape replaces a portable setting in a JSON user file.
 - [Find a missing file or a failed check](https://agnostic-ai.org/docs/troubleshooting/) with `agnostic-ai doctor`.
+- [Augment import](https://agnostic-ai.org/docs/targets/augment-reference/#import) names the settings file to edit when a server or hook conflicts with a spec.
 
 ## Contribute
 
