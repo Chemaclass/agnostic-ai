@@ -77,7 +77,7 @@ func automaticUpgradeAllowed(cmd *cobra.Command, version string, interactive boo
 	}
 	for c := cmd; c != nil; c = c.Parent() {
 		switch c.Name() {
-		case "hook", "handoff", "project", "install-hook", "lsp", "completion", "upgrade", "update", "use":
+		case "t3", "hook", "handoff", "project", "install-hook", "lsp", "completion", "upgrade", "update", "use":
 			return false
 		}
 	}
