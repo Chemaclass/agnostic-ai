@@ -196,6 +196,9 @@ const ICONS = {
   agents: 'M8 2.5a2 2 0 1 0 0 4a2 2 0 0 0 0-4M4 13v-1a4 4 0 0 1 8 0v1M3 4a1.5 1.5 0 1 0 0 3M13 4a1.5 1.5 0 1 1 0 3M1 12v-1a3 3 0 0 1 2-2.8M15 12v-1a3 3 0 0 0-2-2.8',
   key: 'M2.5 10.8a2.7 2.7 0 1 0 5.4 0a2.7 2.7 0 1 0-5.4 0M7.2 8.8L13 3M11 5l1.6 1.6M9.6 6.4l1.2 1.2',
   lock: 'M4.6 7h6.8a1.6 1.6 0 0 1 1.6 1.6v3.8a1.6 1.6 0 0 1-1.6 1.6H4.6A1.6 1.6 0 0 1 3 12.4V8.6A1.6 1.6 0 0 1 4.6 7zM5.5 7V5a2.5 2.5 0 0 1 5 0v2',
+  pencil: 'M10.5 3.5l2 2M2 14l3.5-.8L14 4.7a1.9 1.9 0 0 0-2.7-2.7L2.8 10.5z',
+  shieldCheck: 'M8 1.5l5.5 2.4v3.4c0 3.3-2.1 5.7-5.5 7.2-3.4-1.5-5.5-3.9-5.5-7.2V3.9zM5.7 7.7l1.5 1.5 3.2-3.1',
+  shieldOff: 'M1.5 1.5l13 13M5.6 2.6 8 1.5l5.5 2.4v3.4c0 1-.2 1.9-.5 2.7M2.5 4v3.3c0 3.3 2.1 5.7 5.5 7.2 1.3-.6 2.4-1.3 3.3-2.1',
   terminal: 'M3.6 2.5h8.8a1.6 1.6 0 0 1 1.6 1.6v7.8a1.6 1.6 0 0 1-1.6 1.6H3.6A1.6 1.6 0 0 1 2 11.9V4.1a1.6 1.6 0 0 1 1.6-1.6zM5 6l2.2 2L5 10M8.8 10.5h2.4',
 }
 
@@ -970,6 +973,7 @@ function drawApprovals(view) {
   permissions.dataset.mode = mode
   permissions.title = title
   permissions.setAttribute('aria-label', title)
+  settingsPanel.updateLevelStatus()
 }
 
 function listFocus() {

@@ -11,7 +11,7 @@ group = "Reference"
 
 ## approvals
 
-Use `approvals` to inspect or stop automatic answers to permission prompts. In `yolo` the hook approves every call unless a rule of yours matches: `always-ask`, an ask rule in the tool's settings, or a protected path. Set `review` or `yolo` in your [home config](@/docs/global-configuration-reference.md#global-approvals). For this setting, a project file accepts only `mode: ask`. For setup, see [Approvals](@/docs/approvals.md). Unknown subcommands and extra positional arguments return an error.
+Use `approvals` to inspect or stop automatic answers to permission prompts. In `yolo` the hook approves every call unless a rule of yours matches: `always-ask`, an ask rule in the tool's settings, or a protected path. Set [`edits`](@/docs/approvals.md#modes), `review` or `yolo` in your [home config](@/docs/global-configuration-reference.md#global-approvals). For this setting, a project file accepts only `mode: ask`. For setup, see [Approvals](@/docs/approvals.md). Unknown subcommands and extra positional arguments return an error.
 
 ```bash
 agnostic-ai approvals status          # mode and route per tool, here
@@ -28,11 +28,11 @@ Prints one line per tool that `sync --scope user` writes: the mode for the worki
 
 A `note:` line under a tool says what keeps its reviewer from matching the mode: the key is missing or set to another value in the user settings file (then `effective` is `ask`), Codex `approval_policy = "never"` stops Auto-review from running, or the reviewer stays on where the mode is not `review`, because `sync --scope user` wrote the key or, for Codex, it was set by hand. The note that Qwen Code runs auto mode with its key unset shows once the folder of its user settings file exists. For a tool in `yolo`, a note says that the hook approves every call unless a rule of yours matches. For Claude Code in `yolo`, a second note says that ask rules passed with `--settings` or `--allowedTools` are not read.
 
-`--json` prints `dir` and a `tools` list. Each item has `tool`, `mode` (what the settings ask for), `effective` (what the tool does), `from`, `yolo` and `review` (the tool's route for each mode, or `ask`), `reason` when the mode falls back to `ask`, `route` when one carries the mode, `min_version` when the route needs a release, and `notes` when there are any.
+`--json` prints `dir` and a `tools` list. Each item has `tool`, `mode` (what the settings ask for), `effective` (what the tool does), `from`, `edits`, `yolo` and `review` (the tool's route for each mode, or `ask`), `reason` when the mode falls back to `ask`, `route` when one carries the mode, `min_version` when the route needs a release, and `notes` when there are any.
 
 ## approvals ask
 
-Writes `approvals.mode: ask` to `$AGNOSTIC_AI_HOME/local/agnostic-ai.yaml`. That block replaces the shared one, so no tool or project keeps `review` or `yolo`. Its `always-ask` patterns stay, and so do the file's other keys and comments. It refuses a file with more than one YAML document, or an `approvals` block that carries a YAML anchor. The next request reads it; no sync or restart is needed.
+Writes `approvals.mode: ask` to `$AGNOSTIC_AI_HOME/local/agnostic-ai.yaml`. That block replaces the shared one, so no tool or project keeps `edits`, `review` or `yolo`. Its `always-ask` patterns stay, and so do the file's other keys and comments. It refuses a file with more than one YAML document, or an `approvals` block that carries a YAML anchor. The next request reads it; no sync or restart is needed.
 
 A reviewer key that `sync --scope user` wrote, such as Claude Code auto mode, stays in the tool's user settings until the next `sync --scope user` removes it, and the command says so. A running session keeps its mode until you switch it in the tool (Shift+Tab in Claude Code). With `--quiet` the command prints only these two notes, when they apply.
 

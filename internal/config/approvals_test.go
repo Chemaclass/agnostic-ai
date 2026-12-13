@@ -136,7 +136,7 @@ func TestLoadHomeApprovals_MissingFilesAreEmpty(t *testing.T) {
 func TestLoadHomeApprovals_RejectsUnknownKeyAndValue(t *testing.T) {
 	for body, want := range map[string]string{
 		"approvals:\n  mod: yolo\n":             "mod",
-		"approvals:\n  mode: always\n":          `"always" is not one of ask, review, yolo`,
+		"approvals:\n  mode: always\n":          `"always" is not one of ask, edits, review, yolo`,
 		"approvals:\n  tools:\n    codex: on\n": "approvals.tools.codex",
 	} {
 		source := t.TempDir()
@@ -189,6 +189,7 @@ func TestProjectApprovalsIssues(t *testing.T) {
 	}{
 		"no approvals":           {"version: 1\n", "", nil},
 		"ask is allowed":         {"version: 1\napprovals:\n  mode: ask\n", "approvals:\n  mode: ask\n", nil},
+		"edits in shared":        {"version: 1\napprovals:\n  mode: edits\n", "", []string{ConfigFileName + ": approvals.mode: edits"}},
 		"yolo in shared":         {"version: 1\napprovals:\n  mode: yolo\n", "", []string{ConfigFileName + ": approvals.mode: yolo"}},
 		"review in local":        {"version: 1\n", "approvals:\n  mode: review\n", []string{LocalOverrideFileName + ": approvals.mode: review"}},
 		"tools in a project":     {"version: 1\napprovals:\n  tools:\n    codex: ask\n", "", []string{ConfigFileName + ": approvals.tools"}},
@@ -333,5 +334,29 @@ func TestApprovalsPolicy_ProjectKeyIgnoresCaseWhereTheDiskDoes(t *testing.T) {
 
 	if got := policy.Resolve("claude", filepath.FromSlash("/u/code/work/sub")); got.Mode != ApprovalsAsk {
 		t.Fatalf("got %+v, want ask", got)
+	}
+}
+
+func TestLoadHomeApprovals_EditsOnlyLoosensFromHome(t *testing.T) {
+	source := t.TempDir()
+	writeApprovalsFile(t, filepath.Join(source, ConfigFileName), "approvals:\n  mode: edits\n  tools:\n    claude: edits\n  projects:\n    /work: edits\n")
+	home, err := LoadHomeApprovals(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !home.Loosens() || !(ApprovalsConfig{Tools: home.Tools}).Loosens() || !(ApprovalsConfig{Projects: home.Projects}).Loosens() {
+		t.Error("edits should count as automatic approval")
+	}
+	p := ApprovalsPolicy{Home: home}
+	if got := p.Resolve("codex", "/work/app"); got.Mode != "edits" {
+		t.Errorf("mode = %+v", got)
+	}
+	p.ProjectAsk = "agnostic-ai.yaml"
+	if got := p.Resolve("codex", "/work/app"); got.Mode != ApprovalsAsk {
+		t.Errorf("project ask lost: %+v", got)
+	}
+	p.ProjectAsk, p.Env = "", "ask"
+	if got := p.Resolve("codex", "/work/app"); got.Mode != ApprovalsAsk {
+		t.Errorf("environment ask lost: %+v", got)
 	}
 }

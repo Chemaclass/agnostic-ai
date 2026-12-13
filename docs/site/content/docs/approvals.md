@@ -9,7 +9,7 @@ group = "Workflows"
 
 # Approvals
 
-Choose how your tools handle permission prompts. `ask` keeps the tool's prompts, `review` uses the tool's own reviewer, and `yolo` lets an agnostic-ai hook approve every call, one at a time. Check [which modes your tool supports](#per-tool).
+Choose how your tools handle permission prompts. `ask` keeps the tool's prompts, `edits` approves supported project edits, `review` uses the tool's own reviewer, and `yolo` lets an agnostic-ai hook approve every call, one at a time. Check [which modes your tool supports](#per-tool).
 
 ## What yolo approves
 
@@ -50,10 +50,10 @@ A user-level sync installs the `PermissionRequest` hook. Each tool's [setup and 
 
 ### Change it from the companion {#change-it-from-the-companion}
 
-Click the shield beside Home in the companion list and choose a mode under **When a tool asks permission**: **Ask me**, **Let the tool's reviewer decide** or **Approve every call for me**. The two looser modes ask you to confirm. The menu writes the mode to the file the [settings reference](@/docs/global-configuration-reference.md#global-approvals) names, and adds `approvals` to `builtins` when it is missing.
+Click the shield beside Home and choose **Supervised**, **Auto-accept edits**, **Auto-review** or **Auto-approve**. Hover or focus a choice to read what it does. Confirm before enabling automatic answers. The menu writes the mode to the file the [settings reference](@/docs/global-configuration-reference.md#global-approvals) names, and adds `approvals` to `builtins` when it is missing.
 
 - A status line under the rows says why a tool still asks, how many tools and folders have their own mode, and which shared keys a local block hides.
-- **Ask me** saves only the mode. While their own mode key is unset, Claude Code and Qwen Code may still answer prompts with their auto mode. The menu says so and offers **Finish setup…**, which writes the key that shows prompts.
+- **Supervised** saves only the mode. **Auto-accept edits** also needs other prompts to stay manual. While their own mode key is unset, Claude Code and Qwen Code may still answer prompts with their auto mode. The menu says so and offers **Finish setup…**, which writes the key that shows prompts.
 - Choose **Finish setup…** when the menu says your tools need setup. It lists every file `agnostic-ai sync --scope user` would change and every hook and MCP server command your tools will run. Review the list before you apply it: it includes other pending user configuration changes. After it writes the Codex settings, open `/hooks` in Codex once and trust the new entry.
 - A change made in the home config or another page shows in the open menu within 2 seconds. When the menu cannot read the server, it hides the approvals rows and the rest still works.
 
@@ -73,6 +73,7 @@ If your system opens `.html` files in an editor, use the address `view` prints. 
 ## Modes
 
 - **`ask`** is the default. Your tool shows its own prompts.
+- **`edits`** approves supported Claude Code `Edit` and `Write` requests and complete Codex `apply_patch` requests that only add or update files. This can replace file contents. Every file must be inside the project, normally the nearest Git checkout or the session folder when there is no checkout. One unsafe path leaves the entire request to you. Commands, reads, moves, deletes, questions and plan exits still ask when your tool sends a prompt. Protected paths, ask rules and the decision log still apply. Other tools and Windows fall back to `ask`. The hook also leaves links, `.git`, `.ssh`, `.env` and `.env.*`, Claude Code, Codex and agnostic-ai configuration directories and agnostic-ai configuration files to you. Keep normal isolation in place. A file edit can change a script you run later.
 - **`review`** uses your tool's own reviewer and its model calls. `sync --scope user` turns it on in the tool's user settings. The hook stays silent in this mode, so the tool's reviewer can answer. See [settings for each reviewer](@/docs/global-configuration-reference.md#global-approvals-review).
 - **`yolo`** lets the hook approve every call unless [a rule of yours](#what-still-asks) matches. Each approval covers that one call. The hook leaves the tool's mode and rules as they are. It changes a call's input only to fill in the answer to a question. In a macOS test it added about 11 ms per prompt.
 
@@ -119,13 +120,13 @@ approvals:
 
 - To stop hook approvals, set `AGNOSTIC_AI_APPROVALS=ask` for the session or `approvals.mode: ask` in the project's `agnostic-ai.yaml` or `agnostic-ai.local.yaml`. Otherwise, the home config uses `projects`, `tools`, and `mode` in that order. See [how to turn off a native reviewer](#turn-it-off-fast).
 - A project can set only `approvals.mode: ask`. Project sync installs no approvals hook, and `builtins: [approvals]` in a project has no effect. `validate` reports ignored approvals config and built-in entries.
-- `always-ask` lists calls that still ask in `yolo`. Use Claude Code's rule form for every tool, as in `Bash(make deploy*)`, `Edit(/docs/**)` or `mcp__github`.
+- `always-ask` lists calls that still ask in `edits` and `yolo`. Use Claude Code's rule form for every tool, as in `Bash(make deploy*)`, `Edit(/docs/**)` or `mcp__github`.
 
 See the [approvals settings reference](@/docs/global-configuration-reference.md#global-approvals).
 
 ## What still asks {#what-still-asks}
 
-In `yolo`, a call still asks when it matches a rule you or your project wrote, or when the hook cannot read it. The tool's deny rules come first: a denied call never reaches the hook.
+In `edits` and `yolo`, a call still asks when it matches a rule you or your project wrote, or when the hook cannot read it. The tool's deny rules come first: a denied call never reaches the hook.
 
 | Request | Why |
 |---|---|
@@ -180,19 +181,19 @@ When Claude Code asks to run `touch a.txt`, the row shows the whole command with
 
 Either of these stops hook approvals from the next request, with no sync or restart.
 
-1. Run `agnostic-ai approvals ask`, or click the shield beside Home in the companion list and select **Ask me**. Each writes `approvals.mode: ask` to `$AGNOSTIC_AI_HOME/local/agnostic-ai.yaml`.
+1. Run `agnostic-ai approvals ask`, or click the shield beside Home in the companion list and select **Supervised**. Each writes `approvals.mode: ask` to `$AGNOSTIC_AI_HOME/local/agnostic-ai.yaml`.
 2. Set `AGNOSTIC_AI_APPROVALS=ask` for a session or `approvals.mode: ask` in the project's config.
 
 To remove the hooks, drop `approvals` from `builtins` and run `sync --scope user`. When you turn off `review`, a user-level sync also removes the native reviewer settings it wrote. A running reviewer session keeps its mode: switch it in the tool, for example with Shift+Tab in Claude Code.
 
-Claude Code 2.1.283 and later start in auto mode even without that setting. So with an explicit `ask` in your home config, `sync --scope user` writes `permissions.defaultMode: "default"` for Claude Code and `tools.approvalMode: "default"` for Qwen Code. See [the review table](@/docs/global-configuration-reference.md#global-approvals-review).
+Claude Code 2.1.283 and later start in auto mode even without that setting. With an explicit `ask` or `edits` in your home config, `sync --scope user` writes `permissions.defaultMode: "default"` for Claude Code and `tools.approvalMode: "default"` for Qwen Code. See [the review table](@/docs/global-configuration-reference.md#global-approvals-review).
 
 ## Who can change this {#who-can-change-this}
 
 Any program on the machine can reach the server's local port, including an agent that runs with automatic approvals. So a change that makes approvals less strict needs proof that you asked for it. A change that makes them stricter does not.
 
 - Stricter, from any page of the server's own origin: `ask`, turning off **Approve and Deny** in the list, and turning approval of agent messages back on.
-- Less strict, only from the companion or a tab that `view` opened: `review`, `yolo`, turning on **Answer permission requests from the companion**, turning off approval of agent messages, and running a sync from a page. The same goes for any change other than `ask` to an approvals block that does not load, since fixing it could turn on the `yolo` it holds. Any other request gets 403 and no file changes.
+- Less strict, only from the companion or a tab that `view` opened: `edits`, `review`, `yolo`, turning on **Answer permission requests from the companion**, turning off approval of agent messages, and running a sync from a page. The same goes for any change other than `ask` to an approvals block that does not load, since fixing it could turn on the `yolo` it holds. Any other request gets 403 and no file changes.
 - The companion proves it with the secret it hands its server at launch. A web tab proves it with a key the server draws at start and keeps in memory. `view` writes a file only your account can read, in an `agnostic-ai/unlock` folder under your user config folder, and opens it. The file sends the browser to the server with a one-time code, and the page trades the code for the key and keeps it for that tab only. Each code works once and its file goes away after use or after 60 seconds. Up to 8 codes wait at once, so a second `view` run does not end the first.
 - On Windows a file mode does not keep other accounts out, so no unlock file is written there. A page left on `127.0.0.1` by an earlier program can install a service worker that watches later pages on the same address. A tab under one removes it and stays locked, but a worker that serves its own pages can still read the code, including the code of a tab the companion's **Dashboard** opens. If another program served pages on these ports, clear the site data for `127.0.0.1` in your browser. A browser extension that can read pages on `127.0.0.1` can read the tab's key, as it can read anything else on the page.
 - Typing into a chat with `POST /api/conversations/send` needs the companion's secret or a tab's key too, since it types into another session's terminal as you. Without it the answer is 403 and nothing is typed. An open that would run a command in a terminal, such as resuming an ended terminal session, needs it too. Without it no command runs and the reply gives the command to run by hand. Bringing a live tab to the front, or opening a chat in an app, an editor or a browser, needs no proof.

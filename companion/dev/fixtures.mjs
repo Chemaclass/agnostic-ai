@@ -416,7 +416,7 @@ function needsReasons(now) {
  * openPending (the server did not answer an open in time, so nobody knows yet whether it opened),
  * lateOpenProblem (such an open fails later, with openCommand, once POST /dev/settle-late-opens),
  * clipboard (the copied text; three lines when unset) and clipboardMarkdown (it came as HTML that goes as Markdown),
- * approvalsMode (the loosest approvals mode the home config sets, until Ask me).
+ * approvalsMode (the loosest approvals mode the home config sets, until Supervised).
  */
 /** @satisfies {NonNullable<Conversation['parent']>} */
 const MAILBOX_SOURCE = { tool: 'claude', id: '84fc6d21-820c-4c88-9729-ff8ee40de1f3' }
@@ -783,7 +783,8 @@ export const FIXTURES = {
       since: new Date(now).toISOString(), by: 'human',
     }],
   },
-  'approval-override': { label: 'Ask by default with a YOLO project override', conversations: autoApprovals, homeMode: 'ask', approvalsMode: 'yolo' },
+  'edits-override': { label: 'Supervised by default with an Auto-accept edits project override', conversations: autoApprovals, homeMode: 'ask', approvalsMode: 'edits' },
+  'approval-override': { label: 'Supervised by default with an Auto-approve project override', conversations: autoApprovals, homeMode: 'ask', approvalsMode: 'yolo' },
   'auto-approvals': { label: 'Approvals in yolo: approved for you, always asks, and a tool approvals do not reach', conversations: autoApprovals, approvalsMode: 'yolo' },
   shared: { label: 'A local chat also open on claude.ai', conversations: shared },
   workers: {

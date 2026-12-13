@@ -9,10 +9,11 @@
           "type": "string",
           "enum": [
             "ask",
+            "edits",
             "review",
             "yolo"
           ],
-          "description": "What happens when a tool wants permission: ask (default) shows the tool's prompt; review lets the tool's own reviewer model decide; yolo approves one call at a time unless a fixed always-ask rule matches. review and yolo are read only from $AGNOSTIC_AI_HOME/agnostic-ai.yaml or its local/ file; a project file may set ask only."
+          "description": "What happens when a tool wants permission: ask (default) shows the tool's prompt; edits approves supported project file edits unless a rule asks; review lets the tool's own reviewer model decide; yolo approves one call at a time unless a fixed always-ask rule matches. edits, review and yolo are read only from $AGNOSTIC_AI_HOME/agnostic-ai.yaml or its local/ file; a project file may set ask only."
         },
         "tools": {
           "additionalProperties": {

@@ -298,10 +298,12 @@ func looserApprovalsMode(a, b string) string {
 
 func approvalsLooseness(mode string) int {
 	switch mode {
-	case config.ApprovalsReview:
+	case config.ApprovalsEdits:
 		return 1
-	case config.ApprovalsYolo:
+	case config.ApprovalsReview:
 		return 2
+	case config.ApprovalsYolo:
+		return 3
 	}
 	return 0
 }
@@ -325,6 +327,9 @@ func (s approvalsSnapshot) waitVerdict(c conversations.Conversation, since, now 
 	}
 	last, decided := s.decisionSince(c, since)
 	if decided && last.Decision == approvals.Asked {
+		if last.Mode == config.ApprovalsEdits && last.Rule == approvals.RuleMode {
+			return "Auto-accept edits leaves this request to you", time.Time{}
+		}
 		return approvalsRuleReason(last.Rule), time.Time{}
 	}
 	// Codex runs the hook before it shows a prompt, so its wait is real.
@@ -546,7 +551,7 @@ func newApprovalsReader() *approvalsReader {
 }
 
 func approvalsActivated(tool, mode, home string) bool {
-	if mode == config.ApprovalsYolo {
+	if mode == config.ApprovalsYolo || mode == config.ApprovalsEdits {
 		return approvalsToolStatusFor(tool, config.ApprovalDecision{Mode: mode}, defaultApprovalRouteTable(), processRunEnv()).Effective == mode
 	}
 	if home == "" {
@@ -778,7 +783,7 @@ func (h approvalsHandler) ask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Mode != config.ApprovalsAsk {
-		writeEditJSON(w, http.StatusBadRequest, editError{Error: "only ask can be set here; review and yolo are set in $AGNOSTIC_AI_HOME/agnostic-ai.yaml"})
+		writeEditJSON(w, http.StatusBadRequest, editError{Error: "only ask can be set here; edits, review and yolo are set in $AGNOSTIC_AI_HOME/agnostic-ai.yaml"})
 		return
 	}
 	source, err := h.reader.source()

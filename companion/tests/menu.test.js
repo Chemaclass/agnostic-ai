@@ -115,7 +115,20 @@ test('the approvals rows show the home config values, and a mode the menu does n
   assert.equal(odd.find((row) => row.id === 'approvalsMode').unavailable, true)
 })
 
-test('only review and yolo ask before saving', () => {
+test('the selector names four distinct approval levels with descriptions and icons', () => {
+  const { choices } = items.find((item) => item.id === 'approvalsMode')
+  assert.deepEqual(choices.map(({ value, label }) => [value, label]), [
+    ['ask', 'Supervised'], ['edits', 'Auto-accept edits'], ['review', 'Auto-review'], ['yolo', 'Auto-approve'],
+  ])
+  assert.equal(new Set(choices.map(({ icon }) => icon)).size, 4)
+  for (const choice of choices) assert.ok(choice.hint)
+  const doc = { approvals: { ...approvals.approvals, mode: 'edits' } }
+  assert.equal(menuRowsOf(items, { preferences, appearance, mailbox, approvals: doc }).find((row) => row.id === 'approvalsMode').value, 'edits')
+})
+
+test('all automatic modes ask before saving', () => {
+  assert.match(approvalsConfirmOf('edits').body, /replace file contents/)
+  assert.equal(approvalsConfirmOf('edits').go, 'Turn on')
   assert.equal(approvalsConfirmOf('ask'), undefined)
   assert.equal(approvalsConfirmOf('review').go, 'Turn on')
   assert.match(approvalsConfirmOf('yolo').body, /one at a time/)
@@ -186,7 +199,24 @@ test('companion permission setup names a missing supported tool without offering
   })
 })
 
-test('Ask me with a mode key that sync has not written yet says the tool may answer prompts itself, and offers setup', () => {
+test('Auto-accept edits identifies unsupported tools and warns about native auto mode even for a tool override', () => {
+  const unset = 'Claude Code auto mode is on with Claude Code 2.1.283 or later while permissions.defaultMode is unset in /h/.claude/settings.json; run sync --scope user to write "default"'
+  const tools = [
+    { tool: 'claude', mode: 'edits', effective: 'edits', notes: [unset] },
+    { tool: 'cursor', mode: 'edits', effective: 'ask', reason: 'no supported edit hook' },
+  ]
+  for (const mode of ['edits', 'review']) {
+    assert.deepEqual(approvalsStatusOf({ approvals: { mode, tools } }), {
+      lines: [
+        'Cursor still asks: Auto-accept edits is unavailable for this tool.',
+        'Claude Code may still answer prompts with its own auto mode until you finish setup.',
+      ],
+      apply: true,
+    })
+  }
+})
+
+test('Supervised with a mode key that sync has not written yet says the tool may answer prompts itself, and offers setup', () => {
   const unset = 'Claude Code auto mode is on with Claude Code 2.1.283 or later while permissions.defaultMode is unset in /h/.claude/settings.json; run sync --scope user to write "default"'
   const doc = (mode, notes, toolMode = mode) => ({
     approvals: { mode, tools: [{ tool: 'claude', mode: toolMode, effective: toolMode, notes }, { tool: 'codex', mode: toolMode, effective: toolMode }] },

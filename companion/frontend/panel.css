@@ -1423,6 +1423,7 @@ body {
 }
 
 .permissions:not([data-mode="yolo"]) .automatic,
+.permissions:not([data-mode="edits"]) .edits,
 .permissions:not([data-mode="review"]) .review {
   display: none;
 }
@@ -1430,6 +1431,11 @@ body {
 .permissions[data-mode="yolo"] {
   color: var(--action);
   background: var(--action-soft);
+}
+
+.permissions[data-mode="edits"] {
+  color: var(--calm);
+  background: var(--calm-soft);
 }
 
 .permissions[data-mode="review"] {
@@ -1675,7 +1681,7 @@ kbd {
   display: none;
 }
 
-/* Approvals: a choice of three modes, a status line and Finish setup. */
+/* Approvals: a choice of four modes, a status line and Finish setup. */
 
 .menu {
   /* The card is 16px in from each window edge, so size against it: 8px from its top, above the footer. */
@@ -1693,42 +1699,67 @@ kbd {
 
 .choices {
   display: grid;
+  grid-template-columns: repeat(4, 1fr);
   gap: 2px;
+  padding: 3px;
+  background: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  border-radius: 10px;
 }
 
 .choice {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 26px;
-  padding: 0 6px;
+  display: grid;
+  place-items: center;
+  height: 30px;
   border-radius: 7px;
   color: var(--paper-dim);
-  font-size: 12px;
-  text-align: left;
-  transition: background 120ms ease;
+  transition: background 120ms ease, color 120ms ease;
 }
 
-.choice::before {
-  content: '';
-  flex: none;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 1.5px var(--paper-dim);
+.choice svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.35;
+  stroke-linejoin: round;
+  stroke-linecap: round;
 }
 
 .choice:hover {
-  background: rgba(242, 237, 229, 0.06);
-}
-
-.choice[aria-checked='true'] {
+  background: var(--hairline);
   color: var(--paper);
 }
 
-.choice[aria-checked='true']::before {
-  background: var(--action);
-  box-shadow: inset 0 0 0 2px var(--ink-high), 0 0 0 1.5px var(--action);
+.choice[aria-checked='true'] {
+  background: var(--action-soft);
+  color: var(--action);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 40%, transparent);
+}
+
+.choice-details {
+  min-height: 54px;
+  padding: 2px 0;
+  color: var(--paper);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.choice-description strong {
+  font-weight: 620;
+}
+
+.choice-status {
+  margin: 0;
+  color: var(--paper);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.choice-description p {
+  margin: 2px 0 0;
+  color: var(--paper-dim);
+  font-size: 11.5px;
 }
 
 .menu-approvals {

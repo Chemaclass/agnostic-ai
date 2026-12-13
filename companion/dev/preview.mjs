@@ -60,7 +60,7 @@ function fixtureState(name, now) {
     clipboard: fixture.clipboard ?? COPIED,
     /** Whether the copied text came as HTML the server turns into Markdown. */
     copiedMarkdown: Boolean(fixture.clipboardMarkdown),
-    /** The approvals mode the header names; Ask me clears it. */
+    /** The approvals mode the header names; Supervised clears it. */
     approvalsMode: fixture.approvalsMode,
     /** The home approvals settings the menu shows; the hook counts as installed in a fixture that starts loose. */
     approvals: { mode: fixture.homeMode ?? fixture.approvalsMode ?? 'ask', companion: Boolean(fixture.approvalsCompanion), hookInstalled: Boolean(fixture.approvalsMode) },
@@ -602,7 +602,7 @@ export async function startPreview({ host = '127.0.0.1', port = DEFAULT_PORT, fi
       if (!(body.key in current)) return sendJSON(response, 400, { error: 'key must be approvals.mode, approvals.companion or mailbox.approveAgentSends' })
       if ('expected' in body && body.expected !== current[body.key]) return sendJSON(response, 409, { error: 'This setting changed since the page read it. Check the current value.', settings: doc })
       if (body.key === 'approvals.mode') {
-        if (!['ask', 'review', 'yolo'].includes(body.value)) return sendJSON(response, 400, { error: 'approvals.mode takes ask, review or yolo' })
+        if (!['ask', 'edits', 'review', 'yolo'].includes(body.value)) return sendJSON(response, 400, { error: 'approvals.mode takes ask, edits, review or yolo' })
         state.approvals.mode = body.value
         state.approvalsMode = body.value === 'ask' ? undefined : body.value
       } else if (body.key === 'approvals.companion') {
@@ -631,7 +631,7 @@ export async function startPreview({ host = '127.0.0.1', port = DEFAULT_PORT, fi
     'POST /api/approvals/ask': async (request, response) => {
       const body = await bodyOf(request)
       logCall('/api/approvals/ask', body)
-      if (body.mode !== 'ask' || Object.keys(body).length !== 1) return sendJSON(response, 400, { error: 'only ask can be set here; review and yolo are set in $AGNOSTIC_AI_HOME/agnostic-ai.yaml' })
+      if (body.mode !== 'ask' || Object.keys(body).length !== 1) return sendJSON(response, 400, { error: 'only ask can be set here; edits, review and yolo are set in $AGNOSTIC_AI_HOME/agnostic-ai.yaml' })
       state.approvalsMode = undefined
       state.approvals.mode = 'ask'
       listChanged()

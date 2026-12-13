@@ -1213,10 +1213,10 @@ for (const mode of ['review', 'yolo']) {
 }
 
 test('the shield names the active approval mode and defaults to ask', () => {
-  for (const mode of ['yolo', 'review', 'ask']) {
+  for (const [mode, label] of [['yolo', 'Auto-approve'], ['review', 'Auto-review'], ['edits', 'Auto-accept edits'], ['ask', 'Supervised']]) {
     const header = approvalsHeaderOf({ approvalsMode: mode })
     assert.equal(header.mode, mode)
-    assert.match(header.title, new RegExp(mode, 'i'))
+    assert.match(header.title, new RegExp(label, 'i'))
   }
   assert.equal(approvalsHeaderOf({}).mode, 'ask')
   assert.equal(approvalsHeaderOf(undefined).mode, 'unknown')

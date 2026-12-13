@@ -20,13 +20,10 @@ export function companionShortcutHelp(isMac: boolean) {
   return menu.shortcutHelp.map((row) => ({ ...row, keys: row.id === 'paste' ? (isMac ? ['⌘', '⇧', 'V'] : ['Ctrl', 'Shift', 'V']) : row.keys }))
 }
 
-function modeChoice(choice: { value: string; label: string }): ModeChoice {
-  switch (choice.value) {
-    case 'ask': return { ...choice, value: 'ask', hint: 'Every permission prompt reaches you.' }
-    case 'review': return { ...choice, value: 'review', hint: "The tool's own reviewer answers the prompts it can judge." }
-    case 'yolo': return { ...choice, value: 'yolo', hint: 'agnostic-ai approves every call and picks the first option of every question. Only your own rules ask.' }
-    default: throw new Error(`The companion menu has an unknown approvals mode ${choice.value}`)
-  }
+function modeChoice(choice: { value: string; label: string; hint: string }): ModeChoice {
+  const { value, label, hint } = choice
+  if (value === 'ask' || value === 'edits' || value === 'review' || value === 'yolo') return { value, label, hint }
+  throw new Error(`The companion menu has an unknown approvals mode ${value}`)
 }
 
 export const MODE_CHOICES: ModeChoice[] = (companionMenuItem('approvalsMode').choices ?? []).map(modeChoice)
@@ -48,8 +45,9 @@ export function canChange(doc: Pick<SettingsView, 'canLoosen'>, key: SettingKey,
   return doc.canLoosen || !loosens(key, value)
 }
 
-/** The question a looser mode asks before it saves; Ask me saves at once. */
+/** The question a looser mode asks before it saves; Supervised saves at once. */
 export function modeConfirm(mode: string): { title: string; body: string; go: string } | undefined {
+  if (mode === 'edits') return { title: 'Auto-accept project edits?', body: 'Supported Claude Code and Codex edits can replace file contents. Protected paths and ask rules still apply. Other permission requests stay manual.', go: 'Turn on' }
   if (mode === 'review') return { title: "Let the tool's reviewer decide?", body: "The tool's own reviewer answers the permission prompts it can judge. Prompts it cannot judge still reach you.", go: 'Turn on' }
   if (mode === 'yolo') return { title: 'Approve every call for you?', body: 'The approvals hook approves every call one at a time, including deletes, pushes, network access and reads of credential files, and picks the first option of every question. Only your own rules still ask.', go: 'Turn on' }
   return undefined
@@ -87,7 +85,7 @@ export function approvalsStatus(doc: SettingsView, toolName: (target: string) =>
     if (setup === 'trust') lines.push('Open /hooks in Codex and trust the permission entry.')
     if (setup === 'retrust') lines.push('The Codex permission entry changed since you trusted it. Open /hooks in Codex and trust it again.')
     if (setup === 'disabled') lines.push('Open /hooks in Codex and enable the permission entry.')
-    if (setup === 'reviewer') lines.push('Review mode turns off companion answers for Codex. Set Codex to Ask me to answer from the companion.')
+    if (setup === 'reviewer') lines.push('Review mode turns off companion answers for Codex. Set Codex to Supervised to answer from the companion.')
     if (setup === 'unavailable') lines.push('Check permissions in ' + toolName(tool) + '’s settings before answering from the companion.')
   }
   const { tools, projects, alwaysAsk } = approvals.overrides

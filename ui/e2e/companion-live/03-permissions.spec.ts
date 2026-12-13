@@ -27,8 +27,8 @@ function statusLines() {
   return status
 }
 
-test('flow 4: Ask me writes mode ask and the CLI and menu agree', async ({ page }) => {
-  await choose(page, 'Ask me')
+test('flow 4: Supervised writes mode ask and the CLI and menu agree', async ({ page }) => {
+  await choose(page, 'Supervised')
   const config = readText(LOCAL_CONFIG) + readText(path.join(HOME, '.agnostic-ai', 'agnostic-ai.yaml'))
   expect(/mode: ask/.test(config) || !/mode:/.test(config)).toBe(true)
   const status = statusLines()
@@ -41,8 +41,8 @@ test('flow 4: Ask me writes mode ask and the CLI and menu agree', async ({ page 
   await expect(permissions(page)).not.toContainText('own auto mode')
 })
 
-test('flow 4: Let the tool\'s reviewer decide writes mode review; status lines match', async ({ page }) => {
-  await choose(page, "Let the tool's reviewer decide")
+test('flow 4: Auto-review writes mode review; status lines match', async ({ page }) => {
+  await choose(page, 'Auto-review')
   expect(readText(LOCAL_CONFIG)).toMatch(/mode: review/)
   const status = statusLines()
   expect(status).toMatch(/claude\s+review/)
@@ -53,8 +53,8 @@ test('flow 4: Let the tool\'s reviewer decide writes mode review; status lines m
   if (/falls back to ask/.test(status)) await expect(permissions(page)).toContainText(/need setup|Setup required/)
 })
 
-test('flow 4: Approve every call for me writes mode yolo; status lines match', async ({ page }) => {
-  await choose(page, 'Approve every call for me')
+test('flow 4: Auto-approve writes mode yolo; status lines match', async ({ page }) => {
+  await choose(page, 'Auto-approve')
   expect(readText(LOCAL_CONFIG)).toMatch(/mode: yolo/)
   const status = statusLines()
   expect(status).toMatch(/claude\s+yolo/)
@@ -94,9 +94,9 @@ test('flow 4: Finish setup lists the files it changes, and applying changes exac
   expect(readText(path.join(HOME, '.codex', 'hooks.json'))).toContain('agnostic-ai hook approve --target codex')
 })
 
-test('flow 4: switching back to Ask me says what it removes and leaves no approving hook behind', async ({ page }) => {
+test('flow 4: switching back to Supervised says what it removes and leaves no approving hook behind', async ({ page }) => {
   const before = tree(HOME)
-  await choose(page, 'Ask me')
+  await choose(page, 'Supervised')
   const menu = (await permissions(page).innerText()).replace(/\s+/g, ' ')
   note(`--- menu after back to ask\n${menu}`)
   const after = tree(HOME)
@@ -112,8 +112,8 @@ test('flow 4: switching back to Ask me says what it removes and leaves no approv
   expect(out).not.toContain('"behavior":"allow"')
 })
 
-test('flow 4: an explicit Ask me leaves the Claude Code key to a sync, says so, and Finish setup writes it', async ({ page }) => {
-  await choose(page, 'Ask me')
+test('flow 4: an explicit Supervised leaves the Claude Code key to a sync, says so, and Finish setup writes it', async ({ page }) => {
+  await choose(page, 'Supervised')
   const settingsFile = path.join(HOME, '.claude', 'settings.json')
   const defaultMode = () => {
     const text = readText(settingsFile)
@@ -138,7 +138,7 @@ test('flow 4: an explicit Ask me leaves the Claude Code key to a sync, says so, 
     await expect(permissions(page)).not.toContainText('own auto mode', { timeout: 10_000 })
     await page.reload()
     await openSettings(page)
-    await expect(permissions(page).getByRole('radio', { name: 'Ask me' })).toBeChecked()
+    await expect(permissions(page).getByRole('radio', { name: 'Supervised' })).toBeChecked()
     await expect(permissions(page)).not.toContainText('own auto mode')
   } finally {
     // Later specs expect the key unset, as the seed left it.

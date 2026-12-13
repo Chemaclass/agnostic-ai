@@ -834,3 +834,59 @@ func TestHookApprove_ProtectedPathResolution(t *testing.T) {
 		})
 	}
 }
+
+func TestHookApprove_EditsOnlyAllowsProjectEdits(t *testing.T) {
+	source, project := approveSetup(t, strings.Replace(yoloHome, "yolo", "edits", 1))
+	home := filepath.Dir(source)
+	codexHome := filepath.Join(home, ".codex")
+	t.Setenv("CODEX_HOME", codexHome)
+	writeFile(t, filepath.Join(codexHome, "hooks.json"), testCodexApprovalsHook)
+	base := `{"hook_event_name":"PermissionRequest","session_id":"s","cwd":` + strconvQuote(project)
+	if got := runApprove(t, "claude", base+`,"tool_name":"Write","tool_input":{"file_path":"x","content":"new"}}`); got != "" {
+		t.Error("approved without an installed hook")
+	}
+	if got := runApprove(t, "codex", base+`,"tool_name":"apply_patch","tool_input":{"input":"*** Begin Patch\n*** Add File: x\n+hello\n*** End Patch\n"}}`); got != "" {
+		t.Error("approved before the hook was trusted")
+	}
+	writeFile(t, filepath.Join(home, ".claude", "settings.json"), strings.ReplaceAll(testCodexApprovalsHook, "codex", "claude"))
+	resolved, err := filepath.EvalSymlinks(codexHome)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := filepath.Join(resolved, "hooks.json") + ":permission_request:0:0"
+	// The recorded hash belongs to testCodexApprovalsHook.
+	writeFile(t, filepath.Join(codexHome, "config.toml"), "[hooks.state."+strconvQuote(key)+"]\ntrusted_hash = \"sha256:1055e2bb093693cece04537bd9594dfd34f48ae1e4cfb47ddf8599c34a192d4c\"\n")
+	writeFile(t, filepath.Join(project, "agnostic-ai.yaml"), "version: 1\ntargets: [claude, codex]\n")
+	writeFile(t, filepath.Join(project, ".agnostic-ai", "settings", "protected.yaml"), "protected:\n  paths: [generated/**]\n  decision: ask\n  reason: Generated.\n")
+	for _, tc := range []struct {
+		target, call, input string
+		allow               bool
+	}{
+		{"claude", "Write", `{"file_path":"file.txt","content":"new"}`, true},
+		{"claude", "Write", `{"file_path":"generated/file.txt","content":"new"}`, false},
+		{"claude", "Bash", `{"command":"touch file.txt"}`, false},
+		{"claude", "Write", `{"file_path":"generated/file.txt","file_path":"file.txt","content":"new"}`, false},
+		{"codex", "apply_patch", `{"input":"*** Begin Patch\n*** Add File: file.txt\n+hello\n*** End Patch\n"}`, true},
+		{"codex", "apply_patch", `{"input":"*** Begin Patch\n*** Add File: file.txt\n+hello\n*** Add File: generated/foo\n+unsafe\n*** End Patch\n"}`, false},
+		{"qwen", "write_file", `{"file_path":"file.txt","content":"new"}`, false},
+	} {
+		raw := base + `,"tool_name":"` + tc.call + `","tool_input":` + tc.input + `}`
+		want := ""
+		if tc.allow {
+			reply, _ := hookrun.PermissionAllowReply(tc.target)
+			want = string(reply)
+		}
+		if got := runApprove(t, tc.target, raw); got != want {
+			t.Errorf("%s %s: got %q, want %q", tc.call, tc.input, got, want)
+		}
+	}
+	var approved int
+	for _, entry := range approveLog(t, source) {
+		if entry.Decision == approvals.Approved && entry.Mode == "edits" {
+			approved++
+		}
+	}
+	if approved != 2 {
+		t.Errorf("logged %d automatic edits, want 2", approved)
+	}
+}

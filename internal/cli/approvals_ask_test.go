@@ -33,6 +33,14 @@ func TestSyncUser_ExplicitAskWritesTheShowPromptsValue(t *testing.T) {
 				t.Errorf("notes: %q", s.Notes)
 			}
 
+			writeHomeApprovals(t, source, strings.Replace(c.block, "ask", "edits", 1))
+			if _, warnings, err := runUserAgentTest("--only", c.tool); err != nil {
+				t.Fatalf("edits sync: %v\n%s", err, warnings)
+			}
+			if have, ok := reviewerKey(t, path, g.settings.format, reviewer.key); !ok || !jsonvalue.SameSetting(have, reviewer.askValue) {
+				t.Errorf("edits removed the manual prompt mode: %v", have)
+			}
+
 			writeHomeApprovals(t, source, "")
 			if _, warnings, err := runUserAgentTest("--only", c.tool); err != nil {
 				t.Fatalf("sync without approvals: %v\n%s", err, warnings)

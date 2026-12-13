@@ -128,6 +128,8 @@ func TestSettings_GuardTable(t *testing.T) {
 		mutate func(*http.Request)
 		want   int
 	}{
+		{"edits without proof", `{"key":"approvals.mode","value":"edits"}`, nil, http.StatusForbidden},
+		{"edits with the secret", `{"key":"approvals.mode","value":"edits"}`, withSecret(settingsTestSecret), http.StatusOK},
 		{"yolo without proof", `{"key":"approvals.mode","value":"yolo"}`, nil, http.StatusForbidden},
 		{"review with a wrong secret", `{"key":"approvals.mode","value":"review"}`, wrong, http.StatusForbidden},
 		{"yolo from another origin", `{"key":"approvals.mode","value":"yolo"}`, foreign, http.StatusForbidden},

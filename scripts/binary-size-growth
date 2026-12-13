@@ -2,5 +2,5 @@
 # checked by `make size-growth-check` in CI. The number counts only while the
 # pull request edits this file; otherwise the allowance is 16384 bytes.
 # A pull request that needs more sets the bytes here and says why in a comment above them.
-# Exact PR and branch matching and bounded history reads for two local stores.
-32768
+# The edits policy checks native requests, file aliases and tool setup.
+24576

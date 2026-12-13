@@ -35,8 +35,10 @@ describe('user settings', () => {
     expect(canChange(doc(), 'mailbox.approveAgentSends', true)).toBe(true)
   })
 
-  it('asks before review and yolo, not before ask', () => {
+  it('confirms each automatic mode', () => {
     expect(modeConfirm('ask')).toBeUndefined()
+    expect(modeConfirm('edits')?.body).toContain('replace')
+    expect(canChange(doc(), 'approvals.mode', 'edits')).toBe(false)
     expect(modeConfirm('review')?.go).toBe('Turn on')
     expect(modeConfirm('yolo')?.body).toMatch(/one at a time/)
   })

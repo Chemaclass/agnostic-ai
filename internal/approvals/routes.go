@@ -38,6 +38,10 @@ const WindowsReason = "Windows"
 func (r Route) Mechanism(mode, goos string) *Mechanism {
 	var m *Mechanism
 	switch mode {
+	case ModeEdits:
+		if r.Target == "claude" || r.Target == "codex" {
+			m = r.Yolo
+		}
 	case ModeYolo:
 		m = r.Yolo
 	case ModeReview:
@@ -52,14 +56,17 @@ func (r Route) Mechanism(mode, goos string) *Mechanism {
 // FallbackReason is why mode falls back to ask on goos, or "" when the
 // mode has a route.
 func (r Route) FallbackReason(mode, goos string) string {
-	if mode != ModeYolo && mode != ModeReview {
+	if mode != ModeYolo && mode != ModeReview && mode != ModeEdits {
 		return ""
 	}
 	if r.Mechanism(mode, goos) != nil {
 		return ""
 	}
-	if goos == "windows" && (mode == ModeYolo && r.Yolo != nil || mode == ModeReview && r.Review != nil) {
+	if goos == "windows" && r.Mechanism(mode, "linux") != nil {
 		return WindowsReason
+	}
+	if mode == ModeEdits {
+		return "no supported edit hook"
 	}
 	return r.Reason
 }

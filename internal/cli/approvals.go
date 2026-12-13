@@ -57,7 +57,8 @@ type approvalsToolStatus struct {
 	From      string `json:"from"`
 	// Route is what carries out Effective, when it loosens.
 	Route string `json:"route,omitempty"`
-	// Yolo and Review name the tool's route for each mode, or ask.
+	// Edits, Yolo and Review name the tool's route for each mode, or ask.
+	Edits  string `json:"edits"`
 	Yolo   string `json:"yolo"`
 	Review string `json:"review"`
 	// Reason says why Mode falls back to ask.
@@ -72,9 +73,9 @@ func newApprovalsCmd() *cobra.Command {
 		Use:   "approvals",
 		Short: "Show or stop automatic answers to permission prompts.",
 		Long: "Reads the approvals setting: ask (default) shows each tool's prompt, review lets the tool's own reviewer " +
-			"decide, and yolo approves every call, one at a time, unless a rule of yours matches: an always-ask pattern, an ask " +
+			"decide, edits approves supported project file edits, and yolo approves every call, one at a time, unless a rule of yours matches: an always-ask pattern, an ask " +
 			"rule in the tool's settings, or a protected path in the project's settings specs. In yolo a Claude Code question gets " +
-			"its first option and a plan is approved. review and yolo are read " +
+			"its first option and a plan is approved. edits, review and yolo are read " +
 			"only from the home config ($AGNOSTIC_AI_HOME/agnostic-ai.yaml and its local/ file).",
 	}
 	cmd.Args = cobra.NoArgs
@@ -118,7 +119,7 @@ func newApprovalsAskCmd() *cobra.Command {
 		Use:   "ask",
 		Short: "Show every permission prompt again, from the next request on.",
 		Long: "Writes approvals.mode: ask to $AGNOSTIC_AI_HOME/local/agnostic-ai.yaml. That block replaces the shared " +
-			"one, so no tool or project keeps review or yolo; its always-ask patterns stay. It needs no sync.",
+			"one, so no tool or project keeps edits, review or yolo; its always-ask patterns stay. It needs no sync.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runApprovalsAsk(newRunEnv(cmd), defaultApprovalRouteTable())
@@ -244,6 +245,7 @@ func approvalsToolStatusFor(tool string, decision config.ApprovalDecision, route
 		Mode:       decision.Mode,
 		Effective:  config.ApprovalsAsk,
 		From:       decision.From,
+		Edits:      approvalsMechanismName(route.Mechanism(config.ApprovalsEdits, routes.goos)),
 		Yolo:       approvalsMechanismName(route.Mechanism(config.ApprovalsYolo, routes.goos)),
 		Review:     approvalsMechanismName(route.Mechanism(config.ApprovalsReview, routes.goos)),
 		Reason:     route.FallbackReason(decision.Mode, routes.goos),
@@ -263,7 +265,10 @@ func approvalsToolStatusFor(tool string, decision config.ApprovalDecision, route
 	if decision.Mode == config.ApprovalsYolo {
 		status.Notes = append(status.Notes, yoloNote)
 	}
-	if tool == "claude" && decision.Mode == config.ApprovalsYolo {
+	if decision.Mode == config.ApprovalsEdits {
+		status.Notes = append(status.Notes, "approves supported project file edits unless a rule asks, leaving other permission requests to you")
+	}
+	if tool == "claude" && mechanism.Name == approvals.MechanismPermissionHook {
 		status.Notes = append(status.Notes, claudeUnreadRulesNote)
 	}
 	return status
@@ -285,6 +290,20 @@ func approvalsMechanismName(m *approvals.Mechanism) string {
 
 // approvalHookCommand is the text every approvals hook command holds.
 const approvalHookCommand = "agnostic-ai hook approve"
+
+func approvalHookFor(command, tool string) bool {
+	command = adapters.StripHookTargetExport(strings.TrimSpace(command), tool)
+	if command == approvalHookCommand {
+		// Older hooks pass the target through the environment.
+		return true
+	}
+	const guard = "command -v agnostic-ai >/dev/null 2>&1 || exit 0; "
+	targeted := approvalHookCommand + " --target " + tool
+	if inner, ok := strings.CutPrefix(command, guard); ok {
+		return inner == targeted || inner == "AGNOSTIC_AI_NO_UPDATE_CHECK=1 "+targeted+" 2>/dev/null; exit 0"
+	}
+	return command == targeted || command == approvalHookCommand+" --target="+tool || command == approvalHookCommand+" -t "+tool
+}
 
 const (
 	codexPermissionDisabled  = "the Codex permission entry is disabled"
@@ -343,7 +362,7 @@ func approvalHookProblem(tool string, env runEnv) string {
 	installed := false
 	for _, group := range file.Hooks.PermissionRequest {
 		for _, handler := range group.Hooks {
-			installed = installed || strings.Contains(handler.Command, approvalHookCommand)
+			installed = installed || approvalHookFor(handler.Command, tool)
 		}
 	}
 	if !installed {
@@ -625,7 +644,7 @@ func editApprovalsFile(snap homeSnapshot, path string, out []byte) error {
 
 // approvalsAskYAML is data with approvals.mode: ask. The block keeps
 // only its always-ask patterns and its companion key, so no tool or
-// project keeps review or yolo, and a local companion: false still hides
+// project keeps edits, review or yolo, and a local companion: false still hides
 // a shared true.
 func approvalsAskYAML(data []byte) ([]byte, error) {
 	return editApprovalsYAML(data, "mode", config.ApprovalsAsk, func(old *yaml.Node) *yaml.Node {

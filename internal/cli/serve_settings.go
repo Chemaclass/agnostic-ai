@@ -579,7 +579,7 @@ func decodeSettingValue(key string, raw json.RawMessage) (settingValue, error) {
 	case settingApprovalsMode:
 		var mode string
 		if err := json.Unmarshal(raw, &mode); err != nil || !slices.Contains(config.ApprovalModes, mode) {
-			return settingValue{}, errors.New("approvals.mode takes ask, review or yolo")
+			return settingValue{}, errors.New("approvals.mode takes ask, edits, review or yolo")
 		}
 		return settingValue{value: mode, loosens: mode != config.ApprovalsAsk}, nil
 	case settingApprovalsCompanion, settingMailboxApprove:

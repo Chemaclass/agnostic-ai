@@ -1,13 +1,16 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
@@ -39,8 +42,8 @@ func newHookApproveCmd() *cobra.Command {
 		Use:   "approve",
 		Short: "Answer a permission prompt from inside a PermissionRequest hook.",
 		Long: "Reads a PermissionRequest hook payload on stdin. When the approvals mode for the tool and the session's " +
-			"folder is yolo and no always-ask rule, tool ask rule or protected path matches, it prints the tool's reply that " +
-			"allows this one call and logs the decision. For claude it answers an AskUserQuestion call with each question's " +
+			"folder is yolo or the request is a supported project edit in edits mode, and no always-ask rule, tool ask rule or protected path matches, it prints the tool's reply that " +
+			"allows this one call and logs the decision. For claude in yolo it answers an AskUserQuestion call with each question's " +
 			"first option and approves ExitPlanMode. In every other case it prints nothing, so the tool shows its own prompt. With approvals.companion " +
 			"on and a companion open, a request left to the person waits for Approve or Deny in the companion, up to 300 " +
 			"seconds for claude and 60 for codex, then prints the allow or deny reply; it denies only on that click. It always exits 0 and " +
@@ -140,7 +143,7 @@ func hookApproveReply(target string, raw []byte, now time.Time) (reply []byte) {
 	resolved := policy.Resolve(target, p.Cwd)
 	var settings approvals.ClaudeSettings
 	settingsOK := false
-	if resolved.Mode == config.ApprovalsYolo || home.Companion && hold.possible(now) {
+	if resolved.Mode == config.ApprovalsYolo || resolved.Mode == config.ApprovalsEdits || home.Companion && hold.possible(now) {
 		projectAsk, err := hookProjectAsk(p.Cwd)
 		if err != nil {
 			return nil
@@ -151,7 +154,10 @@ func hookApproveReply(target string, raw []byte, now time.Time) (reply []byte) {
 	}
 	mode := resolved.Mode
 	hold.mode, hold.on = mode, home.Companion && settingsOK
-	if mode != config.ApprovalsYolo {
+	if mode == config.ApprovalsEdits && (!unambiguousEditRequest(raw) || approvalHookProblem(target, processRunEnv()) != "") {
+		return nil
+	}
+	if mode != config.ApprovalsYolo && mode != config.ApprovalsEdits {
 		if resolved.From == config.EnvApprovals && home.Loosens() {
 			// The companion cannot see a session's environment, so it
 			// would hold this prompt waiting for an answer that never comes.
@@ -171,6 +177,7 @@ func hookApproveReply(target string, raw []byte, now time.Time) (reply []byte) {
 			answers := hookrun.PermissionReplyCarriesInput(target)
 			decision = approvals.Decide(native, approvals.Policy{
 				Mode:             mode,
+				Target:           target,
 				ProjectRoot:      projectRoot,
 				Protected:        protected,
 				Home:             userHome,
@@ -205,6 +212,27 @@ func hookApproveReply(target string, raw []byte, now time.Time) (reply []byte) {
 		return nil
 	}
 	return allow
+}
+
+// The hook must agree with the tool on which fields describe the edit.
+// encoding/json accepts repeated keys and case-insensitive struct fields.
+func unambiguousEditRequest(raw []byte) bool {
+	if !utf8.Valid(raw) {
+		return false
+	}
+	value, err := readUniqueJSONValue(json.NewDecoder(bytes.NewReader(raw)))
+	fields, ok := value.(map[string]any)
+	if err != nil || !ok || fields["hook_event_name"] != "PermissionRequest" {
+		return false
+	}
+	for key := range fields {
+		for _, name := range []string{"hook_event_name", "session_id", "cwd", "tool_name", "tool_input"} {
+			if key != name && strings.EqualFold(key, name) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // approveToolSettings reads the tool's own ask rules, which a hook allow
