@@ -305,6 +305,8 @@ func TestApprovals_HelpSaysYoloApprovesEveryCall(t *testing.T) {
 func TestApprovalsStatus_ClaudeHookOffOrElsewhere(t *testing.T) {
 	t.Parallel()
 	for name, body := range map[string]string{
+		"wrong target":          testCodexApprovalsHook,
+		"echo only":             strings.Replace(testCodexApprovalsHook, "agnostic-ai hook approve --target codex", "echo agnostic-ai hook approve --target claude", 1),
 		"all hooks off":         `{"disableAllHooks":true,"hooks":{"PermissionRequest":[{"hooks":[{"type":"command","command":"agnostic-ai hook approve --target claude"}]}]}}`,
 		"under another event":   `{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"agnostic-ai hook approve --target claude"}]}]}}`,
 		"settings do not parse": `{"hooks":`,
@@ -319,6 +321,20 @@ func TestApprovalsStatus_ClaudeHookOffOrElsewhere(t *testing.T) {
 				t.Errorf("claude: %+v", claude)
 			}
 		})
+	}
+}
+
+func TestApprovalHookFor_DocumentedCommand(t *testing.T) {
+	const command = "command -v agnostic-ai >/dev/null 2>&1 || exit 0; agnostic-ai hook approve --target claude"
+	if !approvalHookFor(command, "claude") || approvalHookFor(command, "codex") {
+		t.Error("documented hook should match Claude only")
+	}
+}
+
+func TestApprovalHookFor_SyncedCommand(t *testing.T) {
+	const command = "export AGNOSTIC_AI_TARGET=codex; command -v agnostic-ai >/dev/null 2>&1 || exit 0; AGNOSTIC_AI_NO_UPDATE_CHECK=1 agnostic-ai hook approve --target codex 2>/dev/null; exit 0"
+	if !approvalHookFor(command, "codex") || approvalHookFor(command, "claude") {
+		t.Error("synced hook should match Codex only")
 	}
 }
 

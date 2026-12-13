@@ -268,7 +268,7 @@ Body: `{id}` from the change state.
 
 Takes no input. Returns the [approvals](@/docs/cli-reference/companion.md#approvals) mode and what the decision log holds.
 
-- `mode` is the loosest active mode for the server's folder: `ask`, `review` or `yolo`. It checks the tool's hook or reviewer settings.
+- `mode` is the loosest active mode for the server's folder: `ask`, `edits`, `review` or `yolo`. It checks the tool's hook or reviewer settings.
 - A decision `detail` that may hold a credential is left out.
 - `tools` uses the same fields as `agnostic-ai approvals status --json` for the server's folder. The dashboard shows `effective: ask` if another setting or a tool environment variable turns off the native reviewer.
 - `sessions` holds each session in `$AGNOSTIC_AI_HOME/local/approvals/decisions.jsonl` and its older file, latest decision first: `{tool, session, approved, asked, decisions}`. `approved` also counts questions the hook answered. `decisions` are its latest 20 log lines, newest first.
@@ -318,13 +318,13 @@ Body: `{"key", "value", "expected"}` with `Content-Type: application/json`. A us
 
 | Key | Value | Where it lands |
 | --- | --- | --- |
-| `approvals.mode` | `ask`, `review` or `yolo` | `ask` writes what [`POST /api/approvals/ask`](#post-api-approvals-ask) writes. Another mode goes to the home file whose `approvals` block is in effect, so per-tool and per-folder modes beside it stay; with no block, to `local/agnostic-ai.yaml`. |
+| `approvals.mode` | `ask`, `edits`, `review` or `yolo` | `ask` writes what [`POST /api/approvals/ask`](#post-api-approvals-ask) writes. Another mode goes to the home file whose `approvals` block is in effect, so per-tool and per-folder modes beside it stay; with no block, to `local/agnostic-ai.yaml`. |
 | `approvals.companion` | `true` or `false` | The same file as a mode other than `ask`. |
 | `mailbox.approveAgentSends` | `true` or `false` | The mailbox `settings.json`. |
 | `companion.animate`, `companion.dimWhenIdle`, `companion.smallCompanion`, `companion.checkForUpdates` | `true` or `false` | The companion's `companion.json`. Other fields in it stay. A running companion applies the change within 5 seconds. A file that is not JSON answers 409 and stays as it is. |
 
-- A change that makes the machine less safe needs the companion's secret or the session key in `X-Agnostic-Ai-Session`: `review`, `yolo`, `approvals.companion: true` and `approveAgentSends: false`. Without it the answer is 403 and no file changes. `ask`, `approvals.companion: false`, `approveAgentSends: true` and the companion switches need only a request from the server's own origin. Turning off `companion.checkForUpdates` needs the proof too. A value of `null` is a 400 for every switch.
-- `review`, `yolo` and `approvals.companion: true` need the approvals hook. When `approvals` is not in the home `builtins`, the same request adds it to `local/agnostic-ai.yaml`.
+- A change that makes the machine less safe needs the companion's secret or the session key in `X-Agnostic-Ai-Session`: `edits`, `review`, `yolo`, `approvals.companion: true` and `approveAgentSends: false`. Without it the answer is 403 and no file changes. `ask`, `approvals.companion: false`, `approveAgentSends: true` and the companion switches need only a request from the server's own origin. Turning off `companion.checkForUpdates` needs the proof too. A value of `null` is a 400 for every switch.
+- `edits`, `review`, `yolo` and `approvals.companion: true` need the approvals hook. When `approvals` is not in the home `builtins`, the same request adds it to `local/agnostic-ai.yaml`.
 - Replies `{"settings": <the new document>, "changed": [<each file it wrote>]}`. The hook reads the new mode on its next request; installing the hook still needs [a sync](#post-api-settings-sync).
 - An `expected` that no longer matches answers 409 with `{"error", "settings"}` and changes nothing. So does a file it cannot edit safely, such as one with two YAML documents or a merge key.
 - Each loosening write adds a line to the [decision log](@/docs/approvals.md#the-decision-log) with `decision: changed` and `by: companion`, or `by: web` for the session key.

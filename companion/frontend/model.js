@@ -444,9 +444,10 @@ export function approvedToggleOf(conversation, open) {
 export function approvalsHeaderOf(view) {
   if (!view) return { mode: 'unknown', title: 'Permissions. Approval mode unavailable.' }
   switch (view.approvalsMode) {
-    case 'yolo': return { mode: 'yolo', title: 'Permissions (YOLO). At least one tool or project approves calls automatically.' }
-    case 'review': return { mode: 'review', title: "Permissions (Review). At least one tool or project uses a reviewer." }
-    default: return { mode: 'ask', title: 'Permissions (Ask). Automatic approvals are off in agnostic-ai.' }
+    case 'yolo': return { mode: 'yolo', title: 'Permissions (Auto-approve). At least one tool or project approves calls automatically.' }
+    case 'review': return { mode: 'review', title: "Permissions (Auto-review). At least one tool or project uses a reviewer." }
+    case 'edits': return { mode: 'edits', title: 'Permissions (Auto-accept edits). At least one tool or project approves supported file edits automatically.' }
+    default: return { mode: 'ask', title: 'Permissions (Supervised). Automatic approvals are off in agnostic-ai.' }
   }
 }
 
@@ -1794,6 +1795,13 @@ export function missingToolsNoteOf(view) {
 
 /** The question before a mode that answers prompts for the person: {title, body, go}. Undefined for ask, which saves at once. */
 export function approvalsConfirmOf(mode) {
+  if (mode === 'edits') {
+    return {
+      title: 'Auto-accept project edits?',
+      body: 'Supported tools can create files and replace file contents in your project. Commands, protected paths and other permission requests still need your approval.',
+      go: 'Turn on',
+    }
+  }
   if (mode === 'review') {
     return {
       title: 'Let the tool\'s reviewer decide?',
@@ -1817,7 +1825,7 @@ const approvalsToolLabelOf = (tool) => APPROVALS_TOOL_LABELS[tool] ?? tool
 
 const missingApprovalSetup = 'the hook is not installed'
 
-// The part of approvals status's note on an unset mode key that sync --scope user writes for an explicit ask.
+// The part of approvals status's note on an unset mode key that sync --scope user writes for Supervised or Auto-accept edits.
 const UNSET_ASK_NOTE = 'run sync --scope user to write'
 
 export function companionApprovalsNeedSetup(doc) {
@@ -1835,6 +1843,7 @@ function approvalSetupLine(reasons) {
 }
 
 function approvalProblemText(reason) {
+  if (reason === 'no supported edit hook') return 'Auto-accept edits is unavailable for this tool'
   if (reason.startsWith('Codex has not trusted the hook')) return 'Allow permission requests in Codex’s /hooks screen'
   if (reason.startsWith('the Codex permission entry changed since you trusted it')) return 'Trust the permission entry again in Codex’s /hooks screen'
   if (/\bhooks?\b|\bsync\b/i.test(reason)) return 'Check its permission settings in the dashboard'
@@ -1859,7 +1868,7 @@ export function approvalsStatusOf(doc) {
     if (setup === 'trust') lines.push('Open /hooks in Codex and trust the permission entry.')
     if (setup === 'retrust') lines.push('The Codex permission entry changed since you trusted it. Open /hooks in Codex and trust it again.')
     if (setup === 'disabled') lines.push('Open /hooks in Codex and enable the permission entry.')
-    if (setup === 'reviewer') lines.push('Review mode turns off companion answers for Codex. Set Codex to Ask me to answer from the companion.')
+    if (setup === 'reviewer') lines.push('Auto-review turns off companion answers for Codex. Set Codex to Supervised to answer from the companion.')
     if (setup === 'unavailable') lines.push('Check permissions in ' + approvalsToolLabelOf(tool) + '’s settings before answering from the companion.')
   }
   const fixed = new Set(doc.sync?.reasons ?? [])
@@ -1872,7 +1881,7 @@ export function approvalsStatusOf(doc) {
     lines.push(`${parts.join(' and ')} ${tools + projects === 1 ? 'has its' : 'have their'} own mode. Edit them in the dashboard.`)
   }
   if (approvals.shadowed?.length) lines.push(`Your local home config hides ${listed.format(approvals.shadowed)} from the shared one.`)
-  const auto = approvals.mode === 'ask' ? (approvals.tools ?? []).filter((tool) => tool.mode === 'ask' && tool.notes?.some((line) => line.includes(UNSET_ASK_NOTE))) : []
+  const auto = (approvals.tools ?? []).filter((tool) => (tool.mode === 'ask' || tool.mode === 'edits') && tool.notes?.some((line) => line.includes(UNSET_ASK_NOTE)))
   if (auto.length) lines.push(`${listed.format(auto.map((tool) => approvalsToolLabelOf(tool.tool)))} may still answer prompts with ${auto.length === 1 ? 'its' : 'their'} own auto mode until you finish setup.`)
   return { lines, apply: Boolean(doc.sync?.needed) || auto.length > 0 }
 }

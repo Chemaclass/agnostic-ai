@@ -109,19 +109,19 @@ test('flow 4: a held Codex request that nobody answers times out, prints nothing
   expect(logTail()).toMatch(/codex\s+asked \(companion\)/)
 })
 
-test('flow 4: in Approve every call for me, a Read is approved by the hook itself and logged', async ({ page }) => {
+test('flow 4: in Auto-approve, a Read is approved by the hook itself and logged', async ({ page }) => {
   await openPanel(page)
   await openSettings(page)
-  await permissions(page).getByRole('radio', { name: 'Approve every call for me' }).click()
+  await permissions(page).getByRole('radio', { name: 'Auto-approve' }).click()
   const confirm = permissions(page).getByRole('button', { name: 'Turn on' })
   if (await confirm.isVisible({ timeout: 1500 }).catch(() => false)) await confirm.click()
-  await expect(permissions(page).getByRole('radio', { name: 'Approve every call for me' })).toBeChecked()
+  await expect(permissions(page).getByRole('radio', { name: 'Auto-approve' })).toBeChecked()
   const payload = { hook_event_name: 'PermissionRequest', session_id: seed.ids.permission, cwd: seed.shop, permission_mode: 'default', tool_name: 'Read', tool_input: { file_path: path.join(seed.shop, 'agnostic-ai.yaml') } }
   const result = await hook('claude', payload).done
   note(`yolo Read: printed ${result.out.trim()}; log: ${logTail()}`)
   expect(result.out).toContain('"behavior":"allow"')
   expect(logTail()).toMatch(/claude\s+approved\s/)
   // Back to the safe default for the next specs.
-  await permissions(page).getByRole('radio', { name: 'Ask me' }).click()
-  await expect(permissions(page).getByRole('radio', { name: 'Ask me' })).toBeChecked()
+  await permissions(page).getByRole('radio', { name: 'Supervised' }).click()
+  await expect(permissions(page).getByRole('radio', { name: 'Supervised' })).toBeChecked()
 })

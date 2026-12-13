@@ -21,7 +21,12 @@
     { "id": "animate", "section": "appearance", "label": "Animate companion", "kind": "switch" },
     { "id": "dimWhenIdle", "section": "appearance", "label": "Dim when idle", "kind": "switch" },
     { "id": "smallCompanion", "section": "appearance", "label": "Small companion", "kind": "switch" },
-    { "id": "approvalsMode", "section": "permissions", "label": "When a tool asks permission", "kind": "choice", "page": true, "choices": [{"value": "ask", "label": "Ask me"}, {"value": "review", "label": "Let the tool's reviewer decide"}, {"value": "yolo", "label": "Approve every call for me"}] },
+    { "id": "approvalsMode", "section": "permissions", "label": "Default approval level", "kind": "choice", "page": true, "choices": [
+      { "value": "ask", "label": "Supervised", "icon": "lock", "hint": "Leave permission requests to me." },
+      { "value": "edits", "label": "Auto-accept edits", "icon": "pencil", "hint": "Approve supported project file edits. Leave other requests to me." },
+      { "value": "review", "label": "Auto-review", "icon": "shieldCheck", "hint": "Let the tool’s reviewer decide when supported." },
+      { "value": "yolo", "label": "Auto-approve", "icon": "shieldOff", "hint": "Approve requests automatically unless a rule requires me." }
+    ] },
     { "id": "approvalsCompanion", "section": "permissions", "label": "Answer permission requests from the companion", "kind": "switch", "page": true, "hint": "Approve or deny requests on the chat row. You can still answer in the terminal." },
     { "id": "approveAgentSends", "section": "permissions", "label": "Ask me before an agent sends a message", "kind": "switch", "page": true, "hint": "Holds each message an agent sends until you approve it in the thread." },
     { "id": "shortcut", "section": "shortcuts", "label": "Open from anywhere", "kind": "shortcut", "hint": "Change the shortcut" },

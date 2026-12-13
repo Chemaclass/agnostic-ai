@@ -106,7 +106,7 @@ func (p *userPlan) loadPlanApprovals() error {
 }
 
 // approvalsReviewSetting adds the native reviewer key to want when the
-// home config sets review for target, or sets ask explicitly for a tool
+// home config sets review for target, or sets ask or edits explicitly for a tool
 // whose own default is auto mode: the key then holds the value that shows
 // prompts. A settings spec that sets the key wins, and a value set
 // outside agnostic-ai stays unowned: under review a different one with a
@@ -117,15 +117,15 @@ func (p *userPlan) approvalsReviewSetting(target, path, format string, want []us
 	if !ok {
 		return want, previous, nil
 	}
+	asking := mode == config.ApprovalsAsk || mode == config.ApprovalsEdits
 	set := reviewer.value
 	switch {
 	case mode == config.ApprovalsReview:
-	case mode == config.ApprovalsAsk && reviewer.askValue != nil:
+	case asking && reviewer.askValue != nil:
 		set = reviewer.askValue
 	default:
 		return want, previous, nil
 	}
-	asking := mode == config.ApprovalsAsk
 	for _, s := range want {
 		if settingsKeysOverlap(s.key, reviewer.key, format) || (reviewer.legacyKey != "" && settingsKeysOverlap(s.key, reviewer.legacyKey, format)) {
 			return want, previous, nil
@@ -300,7 +300,7 @@ func (rs reviewerState) notes(tool, mode, homeMode string, getenv func(string) s
 	case mode != config.ApprovalsReview && rs.on && !rs.present && rs.noFolder:
 		// The tool has left no trace on this machine, so its default
 		// mode is not worth a note.
-	case mode != config.ApprovalsReview && rs.on && !rs.present && homeMode == config.ApprovalsAsk && r.askValue != nil:
+	case mode != config.ApprovalsReview && rs.on && !rs.present && (homeMode == config.ApprovalsAsk || homeMode == config.ApprovalsEdits) && r.askValue != nil:
 		notes = append(notes, fmt.Sprintf("%s is on %s while %s is unset in %s; run sync --scope user to write %s",
 			r.name, r.defaultOn, r.key, rs.path, settingsValueText(r.key, r.askValue)))
 	case mode != config.ApprovalsReview && rs.on && !rs.present:

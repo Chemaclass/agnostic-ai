@@ -1107,8 +1107,8 @@ export interface ConversationsView {
   mailboxWarning?: string
   /** File claims of every session, listed or not: claimed paths, claims whose session is gone, and active conflicts. Absent when no claim and no conflict exists. */
   mailboxClaims?: { paths: number; stale: number; conflicts: number }
-  /** The loosest approvals mode the home config sets, `review` or `yolo`; absent when every prompt reaches the person. */
-  approvalsMode?: 'review' | 'yolo'
+  /** The loosest approvals mode the home config sets, `edits`, `review` or `yolo`; absent when every prompt reaches the person. */
+  approvalsMode?: 'edits' | 'review' | 'yolo'
   /** count is every conversation the tool holds; shown is how many this page holds. */
   tools: ConversationSource[]
   conversations: Conversation[]
@@ -1259,7 +1259,7 @@ export const API = {
 /** The settings document a user-level server answers at GET /api/views/settings. */
 export const SETTINGS_SCHEMA_VERSION = 'settings/v1'
 
-export type ApprovalsMode = 'ask' | 'review' | 'yolo'
+export type ApprovalsMode = 'ask' | 'edits' | 'review' | 'yolo'
 
 /** One tool's approvals, as `agnostic-ai approvals status` reports it. */
 export interface ApprovalsToolStatus {
@@ -1270,6 +1270,7 @@ export interface ApprovalsToolStatus {
   effective: string
   from: string
   route?: string
+  edits?: string
   yolo: string
   review: string
   /** Why mode falls back to ask. */

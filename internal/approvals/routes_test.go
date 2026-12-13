@@ -82,3 +82,16 @@ func TestRoutes_AskHasNoReason(t *testing.T) {
 		t.Errorf("unknown target route = %+v, want a fallback", got)
 	}
 }
+
+func TestRoutes_EditsRequiresNativeEditPayloads(t *testing.T) {
+	for _, r := range approvals.Routes() {
+		for _, platform := range []string{"darwin", "linux", "windows"} {
+			want := platform != "windows" && (r.Target == "claude" || r.Target == "codex")
+			route := r.Mechanism("edits", platform)
+			reason := r.FallbackReason("edits", platform)
+			if want && (route == nil || route.Name != approvals.MechanismPermissionHook || reason != "") || !want && (route != nil || reason == "") {
+				t.Errorf("%s %s edits: route %+v, reason %q, want hook %t", r.Target, platform, route, reason, want)
+			}
+		}
+	}
+}

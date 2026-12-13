@@ -15,7 +15,7 @@ func parsePackApplyJSON(data []byte) (map[string]any, error) {
 	data, _ = adapters.StripJSONC(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")))
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()
-	value, err := readPackApplyJSONValue(decoder)
+	value, err := readUniqueJSONValue(decoder)
 	if err != nil {
 		return nil, err
 	}
@@ -32,7 +32,7 @@ func parsePackApplyJSON(data []byte) (map[string]any, error) {
 	return doc, nil
 }
 
-func readPackApplyJSONValue(decoder *json.Decoder) (any, error) {
+func readUniqueJSONValue(decoder *json.Decoder) (any, error) {
 	token, err := decoder.Token()
 	if err != nil {
 		return nil, err
@@ -52,7 +52,7 @@ func readPackApplyJSONValue(decoder *json.Decoder) (any, error) {
 			if _, present := object[key]; present {
 				return nil, fmt.Errorf("duplicate JSON property %q", key)
 			}
-			value, err := readPackApplyJSONValue(decoder)
+			value, err := readUniqueJSONValue(decoder)
 			if err != nil {
 				return nil, err
 			}
@@ -63,7 +63,7 @@ func readPackApplyJSONValue(decoder *json.Decoder) (any, error) {
 	case json.Delim('['):
 		values := []any{}
 		for decoder.More() {
-			value, err := readPackApplyJSONValue(decoder)
+			value, err := readUniqueJSONValue(decoder)
 			if err != nil {
 				return nil, err
 			}

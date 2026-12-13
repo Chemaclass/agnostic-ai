@@ -68,7 +68,7 @@ var lintCodes = map[string]lintCode{
 	"LINT064": {
 		Severity: lintError,
 		Title:    "Project file loosens approvals",
-		Cause:    "`agnostic-ai.yaml` or `agnostic-ai.local.yaml` in a project sets an `approvals` key other than `mode: ask`. A cloned repository, a pull request, or the agent itself can write those files, so `review`, `yolo`, `tools`, `projects` and `always-ask` are read only from the home config. Approvals ignore the key.",
+		Cause:    "`agnostic-ai.yaml` or `agnostic-ai.local.yaml` in a project sets an `approvals` key other than `mode: ask`. A cloned repository, a pull request, or the agent itself can write those files, so `edits`, `review`, `yolo`, `tools`, `projects` and `always-ask` are read only from the home config. Approvals ignore the key.",
 		Fix:      "Move the setting to `$AGNOSTIC_AI_HOME/agnostic-ai.yaml` or its `local/` file. A project file may keep `approvals.mode: ask` to turn approvals off for the repository.",
 	},
 	"LINT066": {

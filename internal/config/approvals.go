@@ -21,12 +21,13 @@ import (
 // Values approvals.mode, approvals.tools and approvals.projects accept.
 const (
 	ApprovalsAsk    = "ask"
+	ApprovalsEdits  = "edits"
 	ApprovalsReview = "review"
 	ApprovalsYolo   = "yolo"
 )
 
 // ApprovalModes are the values an approvals mode accepts.
-var ApprovalModes = []string{ApprovalsAsk, ApprovalsReview, ApprovalsYolo}
+var ApprovalModes = []string{ApprovalsAsk, ApprovalsEdits, ApprovalsReview, ApprovalsYolo}
 
 // ApprovalsBuiltin is the built-in that installs the approvals hooks.
 // Only sync --scope user writes it: a project sync skips it.
@@ -48,14 +49,14 @@ const ApprovalsFromDefault = "default"
 // tool call. Loosening is read only from the home config; a project file
 // may say ask and nothing else.
 type ApprovalsConfig struct {
-	Mode      string            `yaml:"mode,omitempty"       json:"mode,omitempty"       jsonschema:"enum=ask,enum=review,enum=yolo" jsonschema_description:"What happens when a tool wants permission: ask (default) shows the tool's prompt; review lets the tool's own reviewer model decide; yolo approves one call at a time unless a fixed always-ask rule matches. review and yolo are read only from $AGNOSTIC_AI_HOME/agnostic-ai.yaml or its local/ file; a project file may set ask only."`
+	Mode      string            `yaml:"mode,omitempty"       json:"mode,omitempty"       jsonschema:"enum=ask,enum=edits,enum=review,enum=yolo" jsonschema_description:"What happens when a tool wants permission: ask (default) shows the tool's prompt; edits approves supported project file edits unless a rule asks; review lets the tool's own reviewer model decide; yolo approves one call at a time unless a fixed always-ask rule matches. edits, review and yolo are read only from $AGNOSTIC_AI_HOME/agnostic-ai.yaml or its local/ file; a project file may set ask only."`
 	Tools     map[string]string `yaml:"tools,omitempty"      json:"tools,omitempty"      jsonschema_description:"Mode per tool, by target name. Replaces mode. Home config only."`
 	Projects  map[string]string `yaml:"projects,omitempty"   json:"projects,omitempty"   jsonschema_description:"Mode per project folder, an absolute path or one under ~. The deepest folder that holds the session wins. Replaces mode and tools. Home config only."`
 	AlwaysAsk []string          `yaml:"always-ask,omitempty" json:"always-ask,omitempty" jsonschema_description:"Extra patterns that always show the prompt, added to the fixed list. The patterns of both home files add up. Home config only."`
 	Companion bool              `yaml:"companion,omitempty"  json:"companion,omitempty"  jsonschema_description:"Show Approve and Deny buttons in the companion for a Claude Code or Codex request that approvals leave to you. The hook waits up to 300 seconds for Claude Code, whose prompt stays open, and up to 60 seconds for Codex, which shows its prompt after. Default false. Home config only."`
 }
 
-// Loosens reports whether any mode in the block is review or yolo.
+// Loosens reports whether any mode in the block can answer a prompt automatically.
 func (a ApprovalsConfig) Loosens() bool {
 	modes := []string{a.Mode}
 	for _, m := range a.Tools {
@@ -64,7 +65,7 @@ func (a ApprovalsConfig) Loosens() bool {
 	for _, m := range a.Projects {
 		modes = append(modes, m)
 	}
-	return slices.ContainsFunc(modes, func(m string) bool { return m == ApprovalsReview || m == ApprovalsYolo })
+	return slices.ContainsFunc(modes, func(m string) bool { return m == ApprovalsEdits || m == ApprovalsReview || m == ApprovalsYolo })
 }
 
 // Validate rejects a mode outside ApprovalModes and a projects key that

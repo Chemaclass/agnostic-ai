@@ -224,6 +224,7 @@ func TestApprovals_AnsweredQuestionNeverNeedsYou(t *testing.T) {
 		{"hook still deciding in yolo", config.ApprovalsYolo, "", "", false},
 		{"question the hook left to you", config.ApprovalsYolo, approvals.Asked, approvals.RuleQuestion, true},
 		{"ask mode", config.ApprovalsAsk, "", "", true},
+		{"edits mode", config.ApprovalsEdits, "", "", true},
 		{"review mode", config.ApprovalsReview, "", "", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -549,6 +550,8 @@ func TestApprovalsSnapshot_HeaderModeIsTheLoosestSetting(t *testing.T) {
 		want string
 	}{
 		{config.ApprovalsConfig{}, "", config.ApprovalsAsk},
+		{config.ApprovalsConfig{Mode: config.ApprovalsEdits}, "", config.ApprovalsEdits},
+		{config.ApprovalsConfig{Mode: config.ApprovalsEdits, Tools: map[string]string{"codex": config.ApprovalsReview}}, "", config.ApprovalsReview},
 		{config.ApprovalsConfig{Mode: config.ApprovalsReview}, "", config.ApprovalsReview},
 		{config.ApprovalsConfig{Mode: config.ApprovalsReview, Tools: map[string]string{"codex": config.ApprovalsYolo}}, "", config.ApprovalsYolo},
 		{config.ApprovalsConfig{Projects: map[string]string{project: config.ApprovalsYolo}}, "", config.ApprovalsYolo},

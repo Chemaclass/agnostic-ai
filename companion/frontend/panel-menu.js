@@ -60,7 +60,7 @@ export function menuPanel({ element, icon, isMac, queryInput, list, afterChange,
 
   const fallback = element('div', 'menu-approvals')
   fallback.hidden = true
-  const ask = element('button', 'menu-approvals-apply', 'Ask me')
+  const ask = element('button', 'menu-approvals-apply')
   ask.type = 'button'
   fallback.append(element('p', '', 'Could not load permission settings.'), ask)
   ask.addEventListener('click', async () => {
@@ -82,7 +82,6 @@ export function menuPanel({ element, icon, isMac, queryInput, list, afterChange,
     changed: (doc) => {
       settings.approvals = doc
       fallback.hidden = menu.hidden || Boolean(doc?.approvals)
-      ask.hidden = !['review', 'yolo'].includes(permissions.dataset.mode)
       if (!menu.hidden && settings.items) drawSettings()
     },
     listChanged: afterChange,
@@ -119,6 +118,58 @@ export function menuPanel({ element, icon, isMac, queryInput, list, afterChange,
     },
   }
 
+  const levelDetails = element('div', 'choice-details')
+  const levelStatus = element('p', 'choice-status')
+
+  function showLevel(option) {
+    for (const description of levelDetails.children) description.hidden = description.dataset.value !== option?.dataset.value
+  }
+
+  function updateLevelStatus() {
+    const current = permissions.dataset.mode
+    ask.hidden = !['edits', 'review', 'yolo'].includes(current)
+    const control = settings.controls.get('approvalsMode')
+    if (!control) return
+    const active = [...control.children].find((option) => option.dataset.value === current)
+    const saved = checkedMode()
+    levelStatus.hidden = !active || !saved || active === saved
+    if (!levelStatus.hidden) levelStatus.textContent = `Default: ${saved.getAttribute('aria-label')}. Shield: ${active.getAttribute('aria-label')}.`
+  }
+
+  function buildApprovalLevels(row, placed) {
+    const control = element('div', 'choices')
+    control.setAttribute('role', 'radiogroup')
+    control.setAttribute('aria-label', row.label)
+    for (const choice of row.choices) {
+      const option = element('button', 'choice')
+      option.type = 'button'
+      option.setAttribute('role', 'radio')
+      option.setAttribute('aria-label', choice.label)
+      option.dataset.value = choice.value
+      option.append(icon(choice.icon, '0 0 16 16'))
+      control.append(option)
+      const description = element('div', 'choice-description')
+      const hint = element('p', '', choice.hint)
+      hint.id = `approval-hint-${choice.value}`
+      option.setAttribute('aria-describedby', hint.id)
+      description.dataset.value = choice.value
+      description.append(element('strong', '', choice.label), hint)
+      levelDetails.append(description)
+      if (choice.value === 'ask') ask.textContent = choice.label
+    }
+    control.addEventListener('keydown', moveChoice)
+    control.addEventListener('pointerover', (event) => showLevel(event.target.closest('.choice') ?? checkedMode()))
+    control.addEventListener('pointerleave', () => showLevel(control.querySelector(':focus') ?? checkedMode()))
+    control.addEventListener('focusin', (event) => showLevel(event.target))
+    control.addEventListener('focusout', (event) => {
+      if (control.contains(event.relatedTarget)) return
+      for (const option of control.children) option.tabIndex = option === checkedMode() ? 0 : -1
+      showLevel(checkedMode())
+    })
+    placed.append(control, levelDetails, levelStatus)
+    return control
+  }
+
   /** Builds the rows once, in menu.json order; drawSettings fills in their values. */
   function buildMenu(metadata) {
     for (const section of metadata.sections) {
@@ -140,22 +191,8 @@ export function menuPanel({ element, icon, isMac, queryInput, list, afterChange,
         control = element('button', 'menu-item', row.label)
         placed = control
       } else if (row.kind === 'choice') {
-        const labelId = `menu-${row.id}-label`
-        const label = element('span', 'menu-label', row.label)
-        label.id = labelId
-        control = element('div', 'choices')
-        control.setAttribute('role', 'radiogroup')
-        control.setAttribute('aria-labelledby', labelId)
-        for (const choice of row.choices) {
-          const option = element('button', 'choice', choice.label)
-          option.type = 'button'
-          option.setAttribute('role', 'radio')
-          option.dataset.value = choice.value
-          control.append(option)
-        }
-        control.addEventListener('keydown', moveChoice)
         placed = element('div', 'menu-row menu-choice')
-        placed.append(label, control)
+        control = buildApprovalLevels(row, placed)
       } else {
         const labelId = `menu-${row.id}-label`
         const label = element('span', 'menu-label', row.label)
@@ -230,12 +267,14 @@ export function menuPanel({ element, icon, isMac, queryInput, list, afterChange,
         control.setAttribute('aria-describedby', pending ? `${status.id} ${hint}` : hint)
       }
       if (row.kind === 'choice') {
+        const changed = checkedMode()?.dataset.value !== row.value
         for (const option of control.children) {
           const chosen = option.dataset.value === row.value
           option.setAttribute('aria-checked', String(chosen))
           // One Tab stop for the group, on the chosen radio; the arrows move between them.
-          option.tabIndex = chosen ? 0 : -1
+          if (changed) option.tabIndex = chosen ? 0 : -1
         }
+        if (changed || !control.matches(':hover, :focus-within')) showLevel(checkedMode())
       }
       if (row.kind !== 'shortcut') continue
       const recording = settings.recording === row.id
@@ -246,6 +285,7 @@ export function menuPanel({ element, icon, isMac, queryInput, list, afterChange,
         control.replaceChildren(...keycapsOf(row.value, isMac).map((keycap) => element('kbd', '', keycap)))
       }
     }
+    updateLevelStatus()
     for (const [id, section] of settings.sections) {
       section.hidden = !(id === 'permissions' && !fallback.hidden) && !rows.some((row) => row.section === id && !row.unavailable)
     }
@@ -580,6 +620,7 @@ export function menuPanel({ element, icon, isMac, queryInput, list, afterChange,
 
   return {
     open: openMenu,
+    updateLevelStatus,
     close: closeMenu,
     get requested() { return Boolean(menuRequest) },
     get visible() { return !menu.hidden },

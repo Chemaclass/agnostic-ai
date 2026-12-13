@@ -104,5 +104,5 @@ test('flow 7: a malformed home config: the list still loads and the menu says wh
   }
   await page.reload()
   await openSettings(page)
-  await expect(page.getByRole('region', { name: 'Settings' }).getByRole('radio', { name: 'Ask me' })).toBeChecked({ timeout: 10_000 })
+  await expect(page.getByRole('region', { name: 'Settings' }).getByRole('radio', { name: 'Supervised' })).toBeChecked({ timeout: 10_000 })
 })

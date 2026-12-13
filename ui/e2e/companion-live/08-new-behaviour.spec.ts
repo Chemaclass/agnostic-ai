@@ -79,15 +79,15 @@ async function setCompanion(page: any, on: boolean) {
   if (on) await expect.poll(() => fs.existsSync(path.join(APPROVALS, 'companion.live')), { timeout: 15_000 }).toBe(true)
 }
 
-test('new: the menu names the three modes, and the Claude Code status in each mode', async ({ page }) => {
+test('new: the menu names the four modes, and the Claude Code status in each mode', async ({ page }) => {
   await openPanel(page)
   await openSettings(page)
   const radios = await permissions(page).getByRole('radio').allInnerTexts().catch(() => [])
   const names = await permissions(page).getByRole('radio').evaluateAll((nodes: Element[]) => nodes.map((n) => n.getAttribute('aria-label') ?? n.textContent?.trim()))
   note(`radio names: ${JSON.stringify(names)} ${JSON.stringify(radios)}`)
-  for (const label of ['Ask me', "Let the tool's reviewer decide", 'Approve every call for me']) await expect(permissions(page).getByRole('radio', { name: label, exact: true })).toBeVisible()
+  for (const label of ['Supervised', 'Auto-accept edits', 'Auto-review', 'Auto-approve']) await expect(permissions(page).getByRole('radio', { name: label, exact: true })).toBeVisible()
   await expect(permissions(page).getByRole('radio', { name: /routine/ })).toHaveCount(0)
-  for (const [label, mode] of [['Ask me', 'ask'], ["Let the tool's reviewer decide", 'review'], ['Approve every call for me', 'yolo']]) {
+  for (const [label, mode] of [['Supervised', 'ask'], ['Auto-accept edits', 'edits'], ['Auto-review', 'review'], ['Auto-approve', 'yolo']]) {
     await setMode(page, label)
     const status = cli(['approvals', 'status'])
     const claude = status.split('\n').filter((line) => /^\s+claude\b/.test(line) || /^\s+note:/.test(line)).join(' | ')
@@ -100,9 +100,20 @@ test('new: the menu names the three modes, and the Claude Code status in each mo
   }
 })
 
+test('Auto-accept edits approves a project write and leaves the shell prompt to the person', async ({ page }) => {
+  await setMode(page, 'Auto-accept edits')
+  await setCompanion(page, false)
+  const id = seed.ids.longName
+  const write = await hook('claude', payload(id, 'Write', { file_path: path.join(seed.shop, 'summary.md'), content: 'Summary' })).done
+  expect(write.out).toContain('"behavior":"allow"')
+  expect(logTail()).toMatch(/claude\s+approved\s+Write/)
+  const command = await hook('claude', payload(id, 'Bash', { command: 'echo Summary > summary.md' })).done
+  expect(command.out.trim()).toBe('')
+})
+
 for (const companion of [true, false]) {
   test(`new: yolo, companion ${companion ? 'on' : 'off'}: deletes, network and publishing are approved at once in every permission mode`, async ({ page }) => {
-    await setMode(page, 'Approve every call for me')
+    await setMode(page, 'Auto-approve')
     await setCompanion(page, companion)
     const id = seed.ids.longName
     for (const mode of P.permissionModes) {
@@ -125,7 +136,7 @@ for (const companion of [true, false]) {
 }
 
 test('new: yolo answers a two-question AskUserQuestion with each first option, logs answered, and the row never asks', async ({ page }) => {
-  await setMode(page, 'Approve every call for me')
+  await setMode(page, 'Auto-approve')
   await setCompanion(page, true)
   const id = seed.ids.question
   newCall(id, 'AskUserQuestion', { questions: P.questions }, 'input needed')
@@ -172,7 +183,7 @@ test('new: yolo with a protected path: a command naming it is held for the compa
   const projectSettings = readText(path.join(seed.shop, '.claude', 'settings.json'))
   note(`project .claude/settings.json: ${projectSettings.replace(/\s+/g, ' ').slice(0, 400)}`)
   expect(projectSettings).toContain(`Edit(/${P.protected.glob})`)
-  await setMode(page, 'Approve every call for me')
+  await setMode(page, 'Auto-approve')
   await setCompanion(page, true)
   const id = seed.ids.permission
   newCall(id, 'Bash', { command: P.protected.naming }, 'permission prompt')
@@ -201,7 +212,7 @@ test('new: yolo with an always-ask pattern: a matching command is held and answe
   expect(original).toMatch(/^approvals:\n/m)
   fs.writeFileSync(LOCAL_CONFIG, original.replace(/^approvals:\n/m, `approvals:\n  always-ask:\n    - "${P.alwaysAsk.pattern}"\n`))
   try {
-    await setMode(page, 'Approve every call for me')
+    await setMode(page, 'Auto-approve')
     await setCompanion(page, true)
     const id = seed.ids.permission
     newCall(id, 'Bash', { command: P.alwaysAsk.matching }, 'permission prompt')
@@ -226,7 +237,7 @@ test('new: yolo with an always-ask pattern: a matching command is held and answe
   }
 })
 
-for (const [label, mode] of [['Ask me', 'ask'], ["Let the tool's reviewer decide", 'review']]) {
+for (const [label, mode] of [['Supervised', 'ask'], ['Auto-review', 'review']]) {
   test(`new: ${mode}: a Bash request is held for the companion, and a question goes to the person`, async ({ page }) => {
     await setMode(page, label)
     await setCompanion(page, true)
@@ -260,7 +271,7 @@ for (const [label, mode] of [['Ask me', 'ask'], ["Let the tool's reviewer decide
 }
 
 test('new: a stale Codex trust hash reads "changed since you trusted it" in status and the menu', async ({ page }) => {
-  await setMode(page, 'Ask me')
+  await setMode(page, 'Supervised')
   await setCompanion(page, true)
   const codexConfig = path.join(HOME, '.codex', 'config.toml')
   const hooksFile = path.join(HOME, '.codex', 'hooks.json')
@@ -278,7 +289,7 @@ test('new: a stale Codex trust hash reads "changed since you trusted it" in stat
     note(`stale trust menu (ask, companion on): ${menu}`)
     // In ask mode status names no Codex reason (nothing falls back); the menu's companion setup line does.
     expect(menu).toContain('The Codex permission entry changed since you trusted it. Open /hooks in Codex and trust it again.')
-    await setMode(page, 'Approve every call for me')
+    await setMode(page, 'Auto-approve')
     await page.waitForTimeout(2_500)
     const yoloStatus = cli(['approvals', 'status'])
     const yoloMenu = (await permissions(page).innerText()).replace(/\s+/g, ' ')
@@ -288,6 +299,6 @@ test('new: a stale Codex trust hash reads "changed since you trusted it" in stat
     expect(yoloMenu).toMatch(/changed since you trusted it|Trust the permission entry again/)
   } finally {
     fs.writeFileSync(codexConfig, original)
-    await setMode(page, 'Ask me')
+    await setMode(page, 'Supervised')
   }
 })

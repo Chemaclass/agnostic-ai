@@ -63,7 +63,7 @@ const (
 	RuleCompanion = "companion"
 )
 
-// ModeYolo is the only mode in which the gate approves.
+// ModeYolo approves all calls that pass the permission rules.
 const ModeYolo = "yolo"
 
 // Decision is the gate's answer and, when it asks, the rule that matched.
@@ -91,7 +91,9 @@ type Request struct {
 
 // Policy is what the gate needs to know about the person's setup.
 type Policy struct {
-	// Mode is the resolved approvals mode; only yolo approves.
+	// Target distinguishes native edits from similarly named calls in other tools.
+	Target string
+	// Mode is the resolved approvals mode.
 	Mode string
 	// ProjectRoot is the absolute root of the project the session runs in.
 	ProjectRoot string
@@ -142,19 +144,23 @@ const (
 	callExitPlan = "ExitPlanMode"
 )
 
-// Decide approves every call in yolo, except a match in
+// Decide considers only native project file edits in edits mode.
+// In yolo it approves every call except a match in
 // policy.AlwaysAsk or policy.ToolAsk, or a call that names a path policy.Protected guards.
 // It answers a question with each question's first option and approves
 // leaving plan mode when policy.AnswersQuestions is set, and asks for
 // both otherwise. A request the gate cannot read well enough to check
-// those asks. It does no I/O unless policy.Resolve does.
+// those asks. Edits mode checks file metadata before approving.
 func Decide(r Request, policy Policy) Decision {
-	if policy.Mode != ModeYolo {
+	if policy.Mode != ModeYolo && policy.Mode != ModeEdits {
 		return asked(RuleMode)
 	}
 	g, ok := newGate(r, policy)
 	if !ok || !readable(r) {
 		return asked(RuleInput)
+	}
+	if policy.Mode == ModeEdits && !g.projectEdit(r) {
+		return asked(RuleMode)
 	}
 	if g.asks(r, policy.AlwaysAsk) {
 		return asked(RuleAlwaysAsk)
@@ -1031,15 +1037,7 @@ func under(p, dir string) bool {
 // does not read exactly: none or two bodies, no Begin Patch, a header
 // line it does not know or that is indented, or no file.
 func patchOps(input map[string]any) ([]applypatch.Op, bool) {
-	var body string
-	for _, field := range []string{"patch", "input", "command"} {
-		if text, ok := input[field].(string); ok && text != "" {
-			if body != "" {
-				return nil, false
-			}
-			body = text
-		}
-	}
+	body := patchBody(input)
 	if !strings.Contains(body, "*** Begin Patch") {
 		return nil, false
 	}
@@ -1055,4 +1053,17 @@ func patchOps(input map[string]any) ([]applypatch.Op, bool) {
 	}
 	ops := applypatch.Parse(body)
 	return ops, len(ops) > 0
+}
+
+func patchBody(input map[string]any) string {
+	var body string
+	for _, field := range []string{"patch", "input", "command"} {
+		if text, ok := input[field].(string); ok && text != "" {
+			if body != "" {
+				return ""
+			}
+			body = text
+		}
+	}
+	return body
 }

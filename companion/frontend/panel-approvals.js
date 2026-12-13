@@ -143,12 +143,14 @@ export function approvalsMenu({ changed, listChanged, row }) {
     if (version) await listChanged(version)
   }
 
-  /** Ask me saves at once; a mode that answers prompts asks first. */
+  /** Supervised saves at once; a mode that answers prompts asks first. */
   function choose(mode, back, activeMode) {
     const current = state.doc?.approvals?.mode
     // Ask also clears tool and project overrides when the home default is already Ask.
-    const clearOverrides = mode === 'ask' && (activeMode === 'review' || activeMode === 'yolo')
-    if (!mode || (mode === current && !clearOverrides) || state.busy) return
+    const clearOverrides = mode === 'ask' && ['edits', 'review', 'yolo'].includes(activeMode)
+    if (!mode || state.busy) return
+    if (state.pending) answered()
+    if (mode === current && !clearOverrides) return
     const question = approvalsConfirmOf(mode)
     if (!question) {
       save('approvals.mode', mode, current)
