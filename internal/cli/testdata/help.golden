@@ -43,6 +43,7 @@ Diagnosis and inspection:
   mcp           Work with the configured MCP servers.
   serve         Serve the local web interface and its JSON API.
   status        Show project configuration and sync state.
+  t3            Print T3 Code project actions for the dashboard, validation and drift checks.
   validate      Validate agnostic specs.
   verify        Run an external behavior gate against the current AI harness.
   view          Open your configuration in the local web interface (alias: ui).
@@ -119,6 +120,7 @@ Diagnosis and inspection:
   mcp           Work with the configured MCP servers.
   serve         Serve the local web interface and its JSON API.
   status        Show project configuration and sync state.
+  t3            Print T3 Code project actions for the dashboard, validation and drift checks.
   validate      Validate agnostic specs.
   verify        Run an external behavior gate against the current AI harness.
   view          Open your configuration in the local web interface (alias: ui).
@@ -4220,6 +4222,39 @@ Flags:
       --untrack               Remove a generated path from git's index when it is also gitignored (git rm --cached, working tree untouched). Not with --check, --plan, --dry-run, --watch, or --scope user.
       --watch                 Re-emit on spec changes (Ctrl+C to exit)
       --watch-poll            Force polling instead of fsnotify (use on filesystems where fsnotify is unreliable, e.g. some network mounts)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai t3 --help ===
+Print a t3.json template without changing files or starting a server. Copy the actions you need into your project's scripts array and import them in T3 Code. The dashboard expects a project at the checkout root. For a desktop preview, open the URL manually only after the server starts.
+
+Usage:
+  agnostic-ai t3 [flags]
+
+Examples:
+  agnostic-ai t3
+  agnostic-ai t3 --preview-port 14326
+
+Flags:
+  -h, --help                  help for t3
+      --preview-port string   Serve Setup health on this loopback port for manual desktop preview.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai t3 usage ===
+Usage:
+  agnostic-ai t3 [flags]
+
+Examples:
+  agnostic-ai t3
+  agnostic-ai t3 --preview-port 14326
+
+Flags:
+      --preview-port string   Serve Setup health on this loopback port for manual desktop preview.
 
 Global Flags:
       --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default

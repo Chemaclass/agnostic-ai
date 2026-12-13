@@ -23,6 +23,7 @@ func TestAutomaticUpgradeAllowed_OnlyInteractiveStableCommands(t *testing.T) {
 		{name: "quiet", version: "0.81.0", command: "status", flag: "quiet", interactive: true},
 		{name: "json", version: "0.81.0", command: "status", flag: "json", interactive: true},
 		{name: "hook", version: "0.81.0", command: "hook", interactive: true},
+		{name: "T3 template", version: "0.81.0", command: "t3", interactive: true},
 		{name: "service", version: "0.81.0", command: "lsp", interactive: true},
 		{name: "disabled", version: "0.81.0", command: "status", env: envNoUpdateCheck, interactive: true},
 		{name: "recursive", version: "0.81.0", command: "status", env: envUpgradeInProgress, interactive: true},

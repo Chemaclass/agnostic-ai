@@ -122,6 +122,7 @@ func NewRootCmd(version string) *cobra.Command {
 		newWhyCmd(),
 		newGraphCmd(),
 		newViewCmd(),
+		newT3Cmd(),
 		newServeCmd(),
 		newCompanionCmd(),
 		newMCPCmd(),
