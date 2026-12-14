@@ -15,7 +15,7 @@ func TestNewImportSourceAlias_CreatesDirectoryJunction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := importSourceAliasReparseTag(t, alias); got != windows.IO_REPARSE_TAG_MOUNT_POINT {
+	if got := testutil.ImportSourceAliasReparseTag(t, alias); got != windows.IO_REPARSE_TAG_MOUNT_POINT {
 		t.Errorf("alias reparse tag = %#x, want directory junction", got)
 	}
 }
