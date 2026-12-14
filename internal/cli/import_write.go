@@ -197,43 +197,37 @@ func (r *importRecorder) record(path string, data []byte, source string, merge b
 	})
 }
 
-var errImportDataStream = errors.New("refusing a file name with a colon, which Windows stores as a hidden stream of the file before it")
-
 // errImportKeepsOthers marks a run of several sources where one failed
 // and another imported: the run keeps what it wrote. It adds nothing to
 // the message.
 var errImportKeepsOthers = errors.New("")
 
-// namesDataStream is projectfs.NamesDataStream, which tests replace to run
-// the Windows refusal on any system.
-var namesDataStream = projectfs.NamesDataStream
-
 // importFailedError reports the sources that failed, whose errors were
-// already printed. It keeps errImportDataStream reachable through
+// already printed. It keeps projectfs.ErrDataStream reachable through
 // errors.Is, so a guarded run puts back what the other sources wrote.
 func importFailedError(sources []string, sourceErrs []error) error {
 	err := fmt.Errorf("import failed for: %s", strings.Join(sources, ", "))
-	if slices.ContainsFunc(sourceErrs, func(e error) bool { return errors.Is(e, errImportDataStream) }) {
-		return fmt.Errorf("%w (%w)", err, errImportDataStream)
+	if slices.ContainsFunc(sourceErrs, func(e error) bool { return errors.Is(e, projectfs.ErrDataStream) }) {
+		return fmt.Errorf("%w (%w)", err, projectfs.ErrDataStream)
 	}
 	return err
 }
 
 // refuseDataStreamMCP refuses, before anything is written, an MCP server
 // whose spec file at path Windows would store as a hidden stream.
-func refuseDataStreamMCP(name, path string) error {
-	if !namesDataStream(path) {
+func refuseDataStreamMCP(names func(string) bool, name, path string) error {
+	if !names(path) {
 		return nil
 	}
-	return fmt.Errorf("MCP server %q: %s: %w; rename the server", name, path, errImportDataStream)
+	return fmt.Errorf("MCP server %q: %s: %w; rename the server", name, path, projectfs.ErrDataStream)
 }
 
 // withoutDataStreamMCPNames leaves out, with a warning naming the home
 // config source, each server whose spec file in dir Windows would store
 // as a hidden stream, so one such server does not stop the import.
-func withoutDataStreamMCPNames(target, source, dir string, servers map[string]any, skip func(target, name, reason string) error) error {
+func withoutDataStreamMCPNames(names func(string) bool, target, source, dir string, servers map[string]any, skip func(target, name, reason string) error) error {
 	for _, name := range slices.Sorted(maps.Keys(servers)) {
-		if !namesDataStream(filepath.Join(dir, spec.MCPFileName(name))) {
+		if !names(filepath.Join(dir, spec.MCPFileName(name))) {
 			continue
 		}
 		delete(servers, name)
@@ -317,8 +311,8 @@ func (im importer) writeImportAs(source, path string, data []byte, mode fs.FileM
 	}
 	// Refused before the dry-run record, so a preview reports what import
 	// would. Callers add the path.
-	if namesDataStream(path) {
-		return errImportDataStream
+	if access.NamesDataStream(path) {
+		return projectfs.ErrDataStream
 	}
 	allowed := access.AllowsPreviewWrite(path)
 	if txn != nil {

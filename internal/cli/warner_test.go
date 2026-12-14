@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -123,7 +124,7 @@ func TestWithHeldOutput_WarningsReachStderrAfterward(t *testing.T) {
 			quietOutput(access.run.out).Notes.Warnf("quiet warning\n")
 			return nil
 		}
-		err := runGuardedImport(false, importOverwriteRemedy, run, newImportPreviewAccess(nil, out), out)
+		err := runGuardedImport(false, importOverwriteRemedy, run, newImportPreviewAccess(nil, out, projectfs.Access{}), out)
 		if err != nil {
 			t.Fatal(err)
 		}

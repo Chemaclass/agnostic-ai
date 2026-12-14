@@ -170,7 +170,7 @@ func (h *editHandler) mcpPreview(req mcpSpecRequest, where editAudience) (mcpSpe
 		dir = filepath.Join(local, "mcps")
 	}
 	file := filepath.Join(dir, spec.MCPFileName(req.Name))
-	if err := refuseDataStreamMCP(req.Name, file); err != nil {
+	if err := refuseDataStreamMCP(namesDataStream, req.Name, file); err != nil {
 		return mcpSpecPreview{}, "", err
 	}
 	entries, err := os.ReadDir(dir)

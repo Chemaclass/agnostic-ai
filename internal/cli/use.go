@@ -99,7 +99,7 @@ func newUseCmd() *cobra.Command {
 			if cfg, err := config.Load("."); err == nil {
 				before = cfg.Targets
 			}
-			added, imported, err := useTools(cmd, tools, newImportPreviewAccess(&cliImportHost{requirements: requirementsFor(cmd)}, defaultOutput()))
+			added, imported, err := useTools(cmd, tools, newImportPreviewAccess(&cliImportHost{requirements: requirementsFor(cmd)}, defaultOutput(), cliImportFiles()))
 			if err != nil {
 				// A start refused before it wrote the project takes back
 				// what the lock wrote, as its dry run writes nothing.

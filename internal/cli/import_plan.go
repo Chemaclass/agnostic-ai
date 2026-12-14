@@ -229,7 +229,7 @@ func planImport(args []string, prepare func(atomicfile.Writer) error, requiremen
 		}
 		return withPlanOutput(access.run, out, func() error { return importArgsWithAccess(args, access) })
 	}
-	rec, err := runImportInCopy(&cliImportHost{requirements: requirements}, out, run, prepare, func(access importPreviewAccess, rec *importRecorder) error {
+	rec, err := runImportInCopy(&cliImportHost{requirements: requirements}, out, cliImportFiles(), run, prepare, func(access importPreviewAccess, rec *importRecorder) error {
 		var err error
 		preview, err = buildImportPreview(access, rec)
 		return err

@@ -595,7 +595,7 @@ func undone(err, rollbackErr error) error {
 // keeps its writes. The preview asks the same question, so it never
 // lists a write the real run undoes.
 func importUndoesWrites(err error) bool {
-	return err != nil && (!errors.Is(err, errImportKeepsOthers) || errors.Is(err, errImportDataStream))
+	return err != nil && (!errors.Is(err, errImportKeepsOthers) || errors.Is(err, projectfs.ErrDataStream))
 }
 
 // entries folds the transaction and the recorded writes into one entry

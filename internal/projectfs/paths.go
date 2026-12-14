@@ -1,6 +1,7 @@
 package projectfs
 
 import (
+	"errors"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -34,11 +35,32 @@ func gitDirName(seg, goos string) bool {
 	return DotGitName(base) || strings.EqualFold(strings.TrimRight(base, ". "), "git~1")
 }
 
+// ErrDataStream refuses a file name that NamesDataStream matches.
+var ErrDataStream = errors.New("refusing a file name with a colon, which Windows stores as a hidden stream of the file before it")
+
 // NamesDataStream reports whether p holds a colon after its volume on
 // this system. Windows stores such a name as a hidden stream of the file
 // named before the colon, not as a file of its own.
 func NamesDataStream(p string) bool {
 	return namesDataStream(p, runtime.GOOS)
+}
+
+// dataStreamCheck holds the check behind a pointer, so Access stays
+// comparable.
+type dataStreamCheck struct{ names func(string) bool }
+
+// WithDataStream returns access with names in place of NamesDataStream.
+func (access Access) WithDataStream(names func(string) bool) Access {
+	access.dataStream = &dataStreamCheck{names: names}
+	return access
+}
+
+// NamesDataStream is NamesDataStream, or the check WithDataStream set.
+func (access Access) NamesDataStream(p string) bool {
+	if access.dataStream == nil || access.dataStream.names == nil {
+		return NamesDataStream(p)
+	}
+	return access.dataStream.names(p)
 }
 
 func namesDataStream(p, goos string) bool {

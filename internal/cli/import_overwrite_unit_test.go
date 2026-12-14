@@ -8,6 +8,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -141,7 +142,7 @@ func TestGuardedImport_AppendsFailedChildRecordsToParent(t *testing.T) {
 	writeFile(t, kept, "Original\n")
 	parent := &importRecorder{order: []string{"parent"}}
 	out := (&importer{}).output()
-	access := newImportPreviewAccess(nil, out)
+	access := newImportPreviewAccess(nil, out, projectfs.Access{})
 	access.run.recorder = parent
 	runErr := errors.New("stop child")
 	run := func(child importPreviewAccess) error {

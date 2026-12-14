@@ -154,7 +154,7 @@ func newImportCmd() *cobra.Command {
 func runImportArgs(args []string, overwrite bool, requirements requirementOptions, outputs ...runOutput) error {
 	run := func(access importPreviewAccess) error { return importArgsWithAccess(args, access) }
 	out := selectOutput(outputs)
-	access := newImportPreviewAccess(&cliImportHost{requirements: requirements}, out)
+	access := newImportPreviewAccess(&cliImportHost{requirements: requirements}, out, cliImportFiles())
 	access.nextSteps = &importNextSteps{reportsNoChange: true}
 	return runGuardedImport(overwrite, func([]string) string { return importOverwriteRemedy(args) }, run, access, out)
 }
@@ -162,7 +162,7 @@ func runImportArgs(args []string, overwrite bool, requirements requirementOption
 // importArgs loads the project config from the working directory and
 // imports every named source in order.
 func importArgs(args []string) error {
-	return importArgsWithAccess(args, newImportPreviewAccess(&cliImportHost{}, defaultOutput()))
+	return importArgsWithAccess(args, newImportPreviewAccess(&cliImportHost{}, defaultOutput(), cliImportFiles()))
 }
 
 func importArgsWithAccess(args []string, access importPreviewAccess) error {

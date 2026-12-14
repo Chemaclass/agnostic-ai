@@ -90,7 +90,7 @@ func adoptUserCopilotHook(managed, event string, item, plain any, meta map[strin
 }
 
 func stageUserCopilotHooks(managed, stage string, have []spec.Entry, warn io.Writer) error {
-	var im importer
+	im := importer{files: cliImportFiles()}
 	dir := filepath.Dir(managed)
 	files, err := os.ReadDir(dir)
 	if os.IsNotExist(err) {

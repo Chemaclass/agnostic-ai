@@ -87,7 +87,7 @@ func previewUse(cmd *cobra.Command, tools []string) error {
 	}
 	var p usePreview
 	ran := false
-	_, err := runImportInCopy(&cliImportHost{requirements: requirementsFor(cmd)}, outputFor(cmd), func(access importPreviewAccess) error {
+	_, err := runImportInCopy(&cliImportHost{requirements: requirementsFor(cmd)}, outputFor(cmd), cliImportFiles(), func(access importPreviewAccess) error {
 		err := p.run(cmd, tools, access)
 		ran = err == nil
 		// The real run would stop. What it undoes on the way out is not

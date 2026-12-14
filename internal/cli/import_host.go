@@ -18,12 +18,21 @@ type cliImportHost struct {
 
 var _ importHost = (*cliImportHost)(nil)
 
+// namesDataStream is projectfs.NamesDataStream, which tests replace to run
+// the Windows refusal on any system.
+var namesDataStream = projectfs.NamesDataStream
+
+// cliImportFiles is the file access an import run starts from.
+func cliImportFiles() projectfs.Access {
+	return projectfs.Access{}.WithDataStream(namesDataStream)
+}
+
 func newCLIImporter(out importRunOutput) importer {
 	return newCLIImporterWithAccess(out, projectfs.Access{}, nil)
 }
 
 func newCLIImporterWithAccess(out importRunOutput, files projectfs.Access, builtins *builtinLayerResolver) importer {
-	return importer{files: files, run: &importRun{host: &cliImportHost{builtins: builtins}, out: out}}
+	return importer{files: files.WithDataStream(namesDataStream), run: &importRun{host: &cliImportHost{builtins: builtins}, out: out}}
 }
 
 func importPreviewBuiltins(access importPreviewAccess) *builtinLayerResolver {

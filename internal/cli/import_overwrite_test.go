@@ -13,6 +13,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/ledger"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -1031,7 +1032,7 @@ func TestGuardedImport_InterruptDuringVerificationRestoresWrites(t *testing.T) {
 				return err
 			}
 			return os.WriteFile("verifying", nil, 0o644)
-		}, newImportPreviewAccess(&cliImportHost{}, defaultOutput()), defaultOutput())
+		}, newImportPreviewAccess(&cliImportHost{}, defaultOutput(), projectfs.Access{}), defaultOutput())
 		t.Fatalf("guard returned before an interrupt: %v", err)
 	}
 	dir := t.TempDir()
