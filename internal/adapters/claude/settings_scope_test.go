@@ -209,3 +209,47 @@ func TestEmit_AutoContinueProjectSettingExplainsFallback(t *testing.T) {
 		})
 	}
 }
+
+func TestEmit_NotesSettingsKeysAddedByTheDecemberAuditRescan(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Chdir(t, dir)
+	notes, buf := adaptertest.NewNotes()
+
+	entries := []spec.Entry{settingsEntry(map[string]any{"x-claude": map[string]any{
+		"customHeadersHelper":        "./headers.sh",
+		"sandbox":                    map[string]any{"allowNewRepositories": true, "credentials": map[string]any{"preset": "standard"}},
+		"permissions":                map[string]any{"denyInsteadOfPrompting": true},
+		"desktopMcpServersListScope": "all",
+	}})}
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+		t.Fatal(err)
+	}
+	notes.FlushCoverageNotes()
+	out := buf.String()
+
+	for key, reason := range map[string]string{
+		"customHeadersHelper":                userOrManagedReason,
+		"sandbox.allowNewRepositories":       userOrManagedReason,
+		"sandbox.credentials.preset":         userOrManagedReason,
+		"permissions.denyInsteadOfPrompting": userOrManagedReason,
+		"desktopMcpServersListScope":         managedOnlyReason,
+	} {
+		want := "`x-claude." + key + "` on 1 settings has no effect on claude (" + reason + ")"
+		if !strings.Contains(out, want) {
+			t.Errorf("missing note %q in:\n%s", want, out)
+		}
+	}
+	if strings.Contains(userOrManagedReason, "user settings only") {
+		t.Errorf("denyInsteadOfPrompting also works through --settings, so the reason must not say user only")
+	}
+
+	raw, err := os.ReadFile(".claude/settings.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{`"customHeadersHelper"`, `"allowNewRepositories"`, `"preset"`, `"denyInsteadOfPrompting"`, `"desktopMcpServersListScope"`} {
+		if !strings.Contains(string(raw), key) {
+			t.Errorf("sync must keep writing %s: %s", key, raw)
+		}
+	}
+}
