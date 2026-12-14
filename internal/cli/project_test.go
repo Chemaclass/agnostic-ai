@@ -335,12 +335,14 @@ func TestProject_ConfigSearchDoesNotLeaveTheStartingCheckout(t *testing.T) {
 		refused bool
 	}{
 		{"nested clone", true, func(t *testing.T, base string) layout {
+			t.Helper()
 			outer := initRepo(t, filepath.Join(base, "a"))
 			writeFile(t, filepath.Join(outer, "agnostic-ai.yaml"), config)
 			lib := initRepo(t, filepath.Join(outer, "vendor", "lib"))
 			return layout{mustMkdir(t, filepath.Join(lib, "src")), lib, outer}
 		}, true},
 		{"submodule", true, func(t *testing.T, base string) layout {
+			t.Helper()
 			outer := initRepo(t, filepath.Join(base, "a"))
 			writeFile(t, filepath.Join(outer, "agnostic-ai.yaml"), config)
 			lib := mustMkdir(t, filepath.Join(outer, "vendor", "lib"))
@@ -348,6 +350,7 @@ func TestProject_ConfigSearchDoesNotLeaveTheStartingCheckout(t *testing.T) {
 			return layout{mustMkdir(t, filepath.Join(lib, "src")), lib, outer}
 		}, true},
 		{"config in a subfolder of the outer checkout", true, func(t *testing.T, base string) layout {
+			t.Helper()
 			outer := initRepo(t, filepath.Join(base, "a"))
 			app := mustMkdir(t, filepath.Join(outer, "app"))
 			writeFile(t, filepath.Join(app, "agnostic-ai.yaml"), config)
@@ -355,12 +358,14 @@ func TestProject_ConfigSearchDoesNotLeaveTheStartingCheckout(t *testing.T) {
 			return layout{nested, nested, app}
 		}, true},
 		{"workspace outside Git", false, func(t *testing.T, base string) layout {
+			t.Helper()
 			ws := mustMkdir(t, filepath.Join(base, "ws"))
 			writeFile(t, filepath.Join(ws, "agnostic-ai.yaml"), config)
 			repo := initRepo(t, filepath.Join(ws, "repo-a"))
 			return layout{mustMkdir(t, filepath.Join(repo, "src")), ws, ws}
 		}, false},
 		{"workspace inside another checkout", true, func(t *testing.T, base string) layout {
+			t.Helper()
 			home := initRepo(t, filepath.Join(base, "home"))
 			ws := mustMkdir(t, filepath.Join(home, "ws"))
 			writeFile(t, filepath.Join(ws, "agnostic-ai.yaml"), config)
@@ -368,11 +373,13 @@ func TestProject_ConfigSearchDoesNotLeaveTheStartingCheckout(t *testing.T) {
 			return layout{mustMkdir(t, filepath.Join(repo, "src")), repo, ws}
 		}, true},
 		{"monorepo subfolder", true, func(t *testing.T, base string) layout {
+			t.Helper()
 			repo := initRepo(t, filepath.Join(base, "repo"))
 			writeFile(t, filepath.Join(repo, "agnostic-ai.yaml"), config)
 			return layout{mustMkdir(t, filepath.Join(repo, "src", "pkg")), repo, repo}
 		}, false},
 		{"nested project with its own config", true, func(t *testing.T, base string) layout {
+			t.Helper()
 			outer := initRepo(t, filepath.Join(base, "a"))
 			writeFile(t, filepath.Join(outer, "agnostic-ai.yaml"), config)
 			inner := initRepo(t, filepath.Join(outer, "inner"))
@@ -380,6 +387,7 @@ func TestProject_ConfigSearchDoesNotLeaveTheStartingCheckout(t *testing.T) {
 			return layout{mustMkdir(t, filepath.Join(inner, "src")), inner, inner}
 		}, false},
 		{"no Git", false, func(t *testing.T, base string) layout {
+			t.Helper()
 			p := mustMkdir(t, filepath.Join(base, "p"))
 			writeFile(t, filepath.Join(p, "agnostic-ai.yaml"), config)
 			return layout{mustMkdir(t, filepath.Join(p, "x", "y")), p, p}
