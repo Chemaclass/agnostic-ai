@@ -1,3 +1,9 @@
-### General
+### By tool
 
-- The `handoff-hook` built-in gives its `SessionEnd` hook a time limit of 3 seconds on Codex, the documented maximum, and 10 seconds on Claude Code, so the snapshot of a large repository is no longer cut off at the default 1 and 1.5 seconds (#5289).
+#### Codex
+
+- The `handoff-hook` session-end hook asks for 3 seconds, the maximum, not 1 (#5289). Approve the changed hook in `/hooks`.
+
+#### Claude Code
+
+- The `handoff-hook` session-end hook asks for 10 seconds instead of 1.5, so a large repository still gets a handoff file (#5289).

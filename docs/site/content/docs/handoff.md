@@ -190,7 +190,9 @@ If Codex shows the same notice twice after an upgrade, run `agnostic-ai sync --s
 - Start Claude Code from the project root so it loads `.claude/settings.json`.
 - Each tool's own hook settings apply: approve Codex hooks with `/hooks`, and approve Gemini project hooks when asked.
 - A tool may stop before the snapshot finishes when it exits or compacts.
-- The session-end hook asks Codex for 3 seconds, its documented maximum, and Claude Code for 10 seconds. The defaults are 1 and 1.5 seconds. A repository of 450,000 tracked files took about 2.3 seconds on one laptop. If a tool still stops the hook, that session gets no handoff file. Gemini CLI does not wait for session-end hooks, and Qoder CLI and Factory document no session-end limit, so those three keep their defaults.
+- The session-end hook asks Codex for 3 seconds, its documented maximum, and Claude Code for 10 seconds. The defaults are 1 and 1.5 seconds. A repository of 450,000 tracked files took about 2.3 seconds on one laptop. If a tool still stops the hook, that session gets no handoff file.
+- The new Codex limit changes the hook's trust hash, so Codex skips the session-end hook until you approve the changed hook in `/hooks`.
+- Gemini CLI does not wait for session-end hooks. Qoder CLI waits a limited time that its hooks reference does not give, and it does not say `timeout` extends it. The Factory hooks page names no session-end limit. These three keep their defaults.
 
 ### Factory notices
 
