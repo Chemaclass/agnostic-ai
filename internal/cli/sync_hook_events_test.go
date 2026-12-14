@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -38,18 +39,15 @@ func TestSync_WarnsOnHooksValidateRejects(t *testing.T) {
 			t.Errorf("no line starts with %q:\n%s", want, log.String())
 		}
 	}
-	for _, want := range []string{
-		"    1 hook           " + filepath.Join(".claude", "settings.json") + "  bad",
-		"    1 hook           .codex/hooks.json      bad",
-	} {
-		found := false
-		for _, line := range lines {
-			if line == want {
-				found = true
-			}
+	for _, file := range []string{filepath.Join(".claude", "settings.json"), filepath.Join(".codex", "hooks.json")} {
+		if raw, err := os.ReadFile(file); err != nil || !strings.Contains(string(raw), "Bogus") {
+			t.Errorf("%s lost the hook (%v)", file, err)
 		}
-		if !found {
-			t.Errorf("no line %q:\n%s", want, log.String())
+	}
+	// No target knows Bogus, so none lists the hook as read.
+	for _, line := range lines {
+		if strings.HasSuffix(line, " bad") {
+			t.Errorf("hook listed as read: %q\n%s", line, log.String())
 		}
 	}
 	// Cursor has no Bogus event, so sync leaves the hook out of its file.

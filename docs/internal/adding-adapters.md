@@ -196,6 +196,8 @@ For formats that differ from these schemas, write the format the target reads: C
 
 Emit alongside MCPs in the target's project configuration file (Codex: `.codex/hooks.json`; Gemini: `.gemini/settings.json`). Group by `Meta["event"]`; skip entries without one. Keep event names unchanged.
 
+Decide what a hook gets when the target has no event of its name: write it, and sync notes it, or leave it out or refuse it with your own note and add the target to `hookEventsSettledByAdapter` in `internal/cli/hook_event_notes.go`. `TestSync_EveryHookTargetSaysItLacksAnEvent` checks the choice.
+
 ### Mailbox delivery
 
 The `mailbox` built-in hands a session its waiting [mailbox](../site/content/docs/mailbox.md) messages through a hook. A tool can join when it has all three:

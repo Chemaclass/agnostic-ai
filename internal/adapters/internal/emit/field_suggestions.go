@@ -33,6 +33,9 @@ func overridesFor(field string) string {
 }
 
 func fieldNoteSuggestion(kind spec.Kind, field, reason string, shared bool) string {
+	if kind == spec.KindHook && field == "event" && strings.Contains(reason, hookEventLackedTail) {
+		return hookEventLackedFix
+	}
 	if kind == spec.KindSkill {
 		switch field {
 		case "argument-hint":

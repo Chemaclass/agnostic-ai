@@ -70,7 +70,7 @@ func readStateFileStrictWithAccess(root string, files projectfs.Access) (ledger.
 // test can count renders per target. A refusal names the spec file a
 // pack chose, which is quoted here once for every caller.
 var emitAdapter = func(sess *adapters.Session, a adapters.Adapter, b spec.Bundle, cfg *config.Config, dryRun bool) error {
-	noteHookEventsTargetLacks(sess.Notes(), a.Name(), b.Hooks, cfg)
+	noteHookEventsTargetLacks(sess.Notes(), a, b, cfg)
 	return quoteRefusalPath(adapters.EmitWithProvenance(sess, a, b, cfg, dryRun))
 }
 

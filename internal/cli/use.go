@@ -664,8 +664,8 @@ func printToolReads(w io.Writer, cfg *config.Config, b spec.Bundle, tools []stri
 	_, _ = fmt.Fprintln(w, "  edit .agnostic-ai/ and run agnostic-ai sync to change what every tool reads")
 }
 
-// hookReaches reports whether a hook lands in target's file: it needs a
-// handler and an event, portable or as target sees it.
+// hookReaches reports whether target reads a hook: it needs a handler
+// and an event, portable or as target sees it, that target knows.
 func hookReaches(e spec.Entry, target string) bool {
 	if !hookRunnable(e) {
 		return false
@@ -674,7 +674,7 @@ func hookReaches(e spec.Entry, target string) bool {
 		return true
 	}
 	event, _ := adapters.ResolveMeta(e.Meta, target)["event"].(string)
-	return event != ""
+	return event != "" && !targetLacksHookEvent(target, event)
 }
 
 // countLabel lowercases a native artifact label for a count, keeping an
