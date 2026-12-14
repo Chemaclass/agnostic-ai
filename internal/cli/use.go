@@ -633,7 +633,7 @@ func printToolReads(w io.Writer, cfg *config.Config, b spec.Bundle, tools []stri
 		}
 		for _, kind := range []string{"Rules", "Skills", "Agents", "Commands", "Hooks", "MCP servers"} {
 			entries := slices.DeleteFunc(slices.Clone(entriesFor(mine, kind)), func(e spec.Entry) bool {
-				return notes.OmittedEntry(t, kindOf(kind), e.Name) || e.Kind == spec.KindHook && !hookReaches(e, t, b.Hooks, cfg.Targets)
+				return notes.OmittedEntry(t, kindOf(kind), e.Name) || e.Kind == spec.KindHook && !hookReaches(e, t, b.Hooks, cfg.Targets, foreignHookEventsNoted(cfg))
 			})
 			if len(entries) == 0 || supports != nil && !slices.Contains(supports, kindOf(kind)) {
 				continue
@@ -666,9 +666,9 @@ func printToolReads(w io.Writer, cfg *config.Config, b spec.Bundle, tools []stri
 
 // hookReaches reports whether target reads a hook: it needs a handler
 // and an event, and target must not lack an event another target of
-// the project knows. sources holds the hook as written, before target's
-// portable mapping.
-func hookReaches(e spec.Entry, target string, sources []spec.Entry, targets []string) bool {
+// the project knows, when sync notes such a hook. sources holds the hook
+// as written, before target's portable mapping.
+func hookReaches(e spec.Entry, target string, sources []spec.Entry, targets []string, foreignNoted bool) bool {
 	if !hookRunnable(e) {
 		return false
 	}
@@ -676,7 +676,7 @@ func hookReaches(e spec.Entry, target string, sources []spec.Entry, targets []st
 	if i := slices.IndexFunc(sources, func(s spec.Entry) bool { return s.Path == e.Path }); i >= 0 {
 		source = sources[i]
 	}
-	if hookEventForeign(source, target, targets) {
+	if foreignNoted && hookEventForeign(source, target, targets) {
 		return false
 	}
 	if spec.IsPortableHook(e.Meta) {

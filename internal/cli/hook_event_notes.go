@@ -26,41 +26,69 @@ var hookEventsSettledByAdapter = setOf(
 // the project knows it. An event no target knows is validate's to report.
 func noteHookEventsTargetLacks(notes *adapters.Notes, a adapters.Adapter, b spec.Bundle, cfg *config.Config) {
 	target := a.Name()
-	if cfg == nil || !notes.Records() || cfg.OnUnsupported == "silent" {
+	if cfg == nil || !notes.Records() || !foreignHookEventsNoted(cfg) {
 		return
 	}
 	if _, settled := hookEventsSettledByAdapter[target]; settled {
 		return
 	}
-	var events []string
-	byEvent := map[string][]spec.Entry{}
+	type group struct{ event, handler string }
+	var groups []group
+	byGroup := map[group][]spec.Entry{}
 	for _, h := range b.Hooks {
 		if !h.EmitsTo(target) || !hookEventForeign(h, target, cfg.Targets) {
 			continue
 		}
-		event := hookEventFor(h, target)
-		if byEvent[event] == nil {
-			events = append(events, event)
+		g := group{hookEventFor(h, target), hookHandlerType(h, target)}
+		if byGroup[g] == nil {
+			groups = append(groups, g)
 		}
-		byEvent[event] = append(byEvent[event], h)
+		byGroup[g] = append(byGroup[g], h)
 	}
-	if len(events) == 0 {
+	if len(groups) == 0 {
 		return
 	}
 	full, err := predictedWrites(a, b, cfg)
 	if err != nil {
 		return
 	}
-	for _, event := range events {
-		hooks := byEvent[event]
+	// A writer keeps or drops hooks by handler type, so each type of an
+	// event is judged apart and the kept ones are summed per event.
+	var events []string
+	written := map[string]int{}
+	for _, g := range groups {
+		hooks := byGroup[g]
 		without := b
 		without.Hooks = slices.DeleteFunc(slices.Clone(b.Hooks), func(h spec.Entry) bool {
 			return slices.ContainsFunc(hooks, func(foreign spec.Entry) bool { return foreign.Path == h.Path })
 		})
-		if hooksWritten(a, full, without, cfg) {
-			notes.HookEventLacked(target, event, len(hooks))
+		if !hooksWritten(a, full, without, cfg) {
+			continue
 		}
+		if written[g.event] == 0 {
+			events = append(events, g.event)
+		}
+		written[g.event] += len(hooks)
 	}
+	for _, event := range events {
+		notes.HookEventLacked(target, event, written[event])
+	}
+}
+
+// foreignHookEventsNoted reports whether sync notes a hook whose event
+// its target lacks. Under on-unsupported: silent it does not, and the
+// summary keeps listing the hook as written.
+func foreignHookEventsNoted(cfg *config.Config) bool {
+	return cfg.OnUnsupported != "silent"
+}
+
+// hookHandlerType is the handler type h reaches target with.
+func hookHandlerType(h spec.Entry, target string) string {
+	native, _ := h.NativeHook(target)
+	if handler, _ := adapters.ResolveMeta(native.Meta, target)["type"].(string); handler != "" {
+		return handler
+	}
+	return "command"
 }
 
 // hookEventForeign reports whether target lacks the event h reaches it

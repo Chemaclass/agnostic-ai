@@ -24,9 +24,9 @@ func syncHookEventProject(t *testing.T, targets string, hooks map[string]string,
 	return dir, out, err
 }
 
-func mustSyncHookEventProject(t *testing.T, targets string, hooks map[string]string) (dir, out string) {
+func mustSyncHookEventProject(t *testing.T, targets string, hooks map[string]string, config ...string) (dir, out string) {
 	t.Helper()
-	dir, out, err := syncHookEventProject(t, targets, hooks)
+	dir, out, err := syncHookEventProject(t, targets, hooks, config...)
 	if err != nil {
 		t.Fatalf("sync: %v\n%s", err, out)
 	}
@@ -142,6 +142,39 @@ func TestSync_NotesEveryHookOfAnEventThatRendersTheSame(t *testing.T) {
 	}
 	if !strings.Contains(out, eventNote("codex", "PreSkillShellCommand", 2)+"them)") {
 		t.Errorf("no note for both hooks:\n%s", out)
+	}
+}
+
+func TestSync_CountsOnlyTheHooksATargetWrites(t *testing.T) {
+	command := "event: PreSkillShellCommand\ncommand: ./check.sh\n"
+	http := "event: PreSkillShellCommand\ntype: http\nurl: https://example.com/hook\n"
+	cases := []struct {
+		name  string
+		hooks map[string]string
+		want  int
+	}{
+		{"command and http", map[string]string{"one": command, "web": http}, 1},
+		{"two commands and http", map[string]string{"one": command, "two": command, "web": http}, 2},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, out := mustSyncHookEventProject(t, "claude, codex", c.hooks)
+			if got := strings.Count(out, eventNote("codex", "PreSkillShellCommand", c.want)); got != 1 {
+				t.Errorf("notes on %d hooks = %d, want 1:\n%s", c.want, got, out)
+			}
+		})
+	}
+}
+
+func TestSync_SilentKeepsTheSummaryOfAForeignHookEvent(t *testing.T) {
+	_, out := mustSyncHookEventProject(t, "claude, qoder", map[string]string{"skillcheck": "event: PreSkillShellCommand\ncommand: ./check.sh\n"}, "on-unsupported: silent\n")
+	if strings.Contains(out, "has no effect on qoder") {
+		t.Errorf("note under on-unsupported: silent:\n%s", out)
+	}
+	for _, target := range []string{"claude", "qoder"} {
+		if !readsHookLine(out, target) {
+			t.Errorf("%s not listed as reading the hook:\n%s", target, out)
+		}
 	}
 }
 
