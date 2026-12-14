@@ -82,7 +82,7 @@ func TestImportAgents_ReimportOfARestoredEffortDropsTheDeleteMarker(t *testing.T
 func TestImportCodex_ReimportKeepsAVendorAliasEntryAcrossAnUnrelatedEdit(t *testing.T) {
 	effortMapProject(t, "codex", "model:\n  claude: opus\n  codex: sol\n")
 	native := readFile(t, ".codex/agents/rev.toml")
-	if !strings.Contains(native, "gpt-6.1-sol") {
+	if !strings.Contains(native, "gpt-6.2-sol") {
 		t.Fatalf("codex should write the alias's id:\n%s", native)
 	}
 	writeFile(t, ".codex/agents/rev.toml", strings.Replace(native, `description = "r"`, `description = "r2"`, 1))

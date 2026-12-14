@@ -193,7 +193,7 @@ func TestSyncAndExplain_ResolveACodexModelAlias(t *testing.T) {
 	if out, err := runCLI(t, "sync"); err != nil {
 		t.Fatalf("sync: %v\n%s", err, out)
 	}
-	if codex := readFile(t, filepath.Join(dir, ".codex", "agents", "architect.toml")); !strings.Contains(codex, `model = "gpt-6.1-sol"`) {
+	if codex := readFile(t, filepath.Join(dir, ".codex", "agents", "architect.toml")); !strings.Contains(codex, `model = "gpt-6.2-sol"`) {
 		t.Errorf("codex: sol must resolve to the current sol:\n%s", codex)
 	}
 	if config := readFile(t, filepath.Join(dir, ".codex", "config.toml")); !strings.Contains(config, `model = "gpt-6-luna"`) {
@@ -207,7 +207,7 @@ func TestSyncAndExplain_ResolveACodexModelAlias(t *testing.T) {
 	if err != nil {
 		t.Fatalf("explain: %v\n%s", err, out)
 	}
-	if !strings.Contains(out, "[codex] sol → gpt-6.1-sol\n") || !strings.Contains(out, "[claude] opus\n") {
+	if !strings.Contains(out, "[codex] sol → gpt-6.2-sol\n") || !strings.Contains(out, "[claude] opus\n") {
 		t.Errorf("explain must show the resolution:\n%s", out)
 	}
 	out, err = runCLI(t, "explain", ".agnostic-ai/agents/architect.md", "--json")
@@ -218,7 +218,7 @@ func TestSyncAndExplain_ResolveACodexModelAlias(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &got); err != nil {
 		t.Fatalf("decode: %v\n%s", err, out)
 	}
-	if len(got.Models) != 2 || got.Models[1] != (explainModel{Target: "codex", Model: "gpt-6.1-sol", Alias: "sol"}) {
+	if len(got.Models) != 2 || got.Models[1] != (explainModel{Target: "codex", Model: "gpt-6.2-sol", Alias: "sol"}) {
 		t.Errorf("json models = %#v", got.Models)
 	}
 }

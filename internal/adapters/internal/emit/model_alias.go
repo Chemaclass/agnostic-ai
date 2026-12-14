@@ -9,7 +9,7 @@ import "sync"
 var modelAliases = map[string]map[string]string{
 	// learn.chatgpt.com/docs/models
 	"codex": {
-		"sol":   "gpt-6.1-sol",
+		"sol":   "gpt-6.2-sol",
 		"luna":  "gpt-6-luna",
 		"astra": "gpt-6.3-astra",
 		"terra": "gpt-6.1-terra",
