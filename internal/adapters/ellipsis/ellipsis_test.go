@@ -245,6 +245,71 @@ func TestEmit_OutputBlockIsCopiedAndNotedAsIgnored(t *testing.T) {
 	}
 }
 
+func TestEmit_RejectedKeysUnderCombineAndRecheckAreCopiedAndNoted(t *testing.T) {
+	for _, block := range []string{"combine", "recheck"} {
+		t.Run(block, func(t *testing.T) {
+			testutil.TempCwd(t)
+			notes, buf := adaptertest.NewNotes()
+			x := map[string]any{
+				"reviewer": reviewer(nil),
+				block:      map[string]any{"comments": map[string]any{"max": 3}, "name": "n", "paths": []any{"src/**"}},
+			}
+			if err := emitBundle(t, notes, &config.Config{}, review("r", "", "Check."), settings(x)); err != nil {
+				t.Fatalf("rejected keys under %s must not stop the sync by default: %v", block, err)
+			}
+			notes.FlushCoverageNotes()
+			got := adaptertest.ReadFile(t, reviewFile)
+			for _, key := range []string{"comments:", "paths:", `name: "n"`} {
+				if !strings.Contains(got, key) {
+					t.Errorf("%s not copied as written:\n%s", key, got)
+				}
+			}
+			if out := buf.String(); strings.Count(out, "x-ellipsis."+block+" sets") != 1 || !strings.Contains(out, "name, paths, comments") || !strings.Contains(out, "fails its sync") {
+				t.Errorf("want one note naming name, paths, comments for %s, got:\n%s", block, out)
+			}
+		})
+	}
+}
+
+func TestEmit_RejectedKeysUnderCombineFailInErrorMode(t *testing.T) {
+	testutil.TempCwd(t)
+	x := map[string]any{
+		"reviewer": reviewer(nil),
+		"combine":  map[string]any{"name": "n"},
+		"recheck":  map[string]any{"comments": map[string]any{"max": 3}},
+	}
+	err := emitBundle(t, emit.NewNotes(io.Discard), &config.Config{OnUnsupported: "error"}, review("r", "", "Check."), settings(x))
+	if err == nil || !strings.Contains(err.Error(), "x-ellipsis.combine sets name") || !strings.Contains(err.Error(), "x-ellipsis.recheck sets comments") {
+		t.Fatalf("error mode should name the keys, got %v", err)
+	}
+}
+
+func TestEmit_RejectedKeysAreSilentInSilentMode(t *testing.T) {
+	testutil.TempCwd(t)
+	notes, buf := adaptertest.NewNotes()
+	x := map[string]any{"reviewer": reviewer(nil), "combine": map[string]any{"paths": []any{"a"}}}
+	if err := emitBundle(t, notes, &config.Config{OnUnsupported: "silent"}, review("r", "", "Check."), settings(x)); err != nil {
+		t.Fatal(err)
+	}
+	notes.FlushCoverageNotes()
+	if buf.Len() != 0 {
+		t.Errorf("silent mode must print nothing, got:\n%s", buf.String())
+	}
+}
+
+func TestEmit_NoCommentsNoteWithoutCommentsKey(t *testing.T) {
+	testutil.TempCwd(t)
+	notes, buf := adaptertest.NewNotes()
+	x := map[string]any{"reviewer": reviewer(nil), "combine": map[string]any{"environment": "e"}}
+	if err := emitBundle(t, notes, &config.Config{}, review("r", "", "Check."), settings(x)); err != nil {
+		t.Fatal(err)
+	}
+	notes.FlushCoverageNotes()
+	if strings.Contains(buf.String(), "comments") {
+		t.Errorf("no comments key, no note, got:\n%s", buf.String())
+	}
+}
+
 func TestEmit_NoteIsSilentWithoutOutputBlock(t *testing.T) {
 	testutil.TempCwd(t)
 	notes, buf := adaptertest.NewNotes()
