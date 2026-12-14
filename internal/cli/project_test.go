@@ -482,3 +482,93 @@ func TestProjectCheck_IsRecognizedAsProjectGate(t *testing.T) {
 		t.Error("new project gate was not recognized")
 	}
 }
+
+func projectWithGlobalBinary(t *testing.T, requires, script string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX launcher fixture")
+	}
+	budgetProject(t, "requires: '"+requires+"'\ntargets: [codex]\n")
+	bin := t.TempDir()
+	writeFile(t, filepath.Join(bin, "agnostic-ai"), "#!/bin/sh\n"+script+"\n")
+	if err := os.Chmod(filepath.Join(bin, "agnostic-ai"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+}
+
+const projectVersionScript = `if [ "$1" = --version ]; then echo 'agnostic-ai version 0.82.0'; fi`
+
+func TestProjectBootstrap_NamesVersionMismatchBeforeMissingDependency(t *testing.T) {
+	for _, requires := range []string{">=99.0.0", "<0.50.0", "0.83.0"} {
+		t.Run(requires, func(t *testing.T) {
+			projectWithGlobalBinary(t, requires, projectVersionScript)
+			_, err := runCLI(t, "project", "--bootstrap")
+			if err == nil {
+				t.Fatal("bootstrap accepted a mismatched binary")
+			}
+			msg := err.Error()
+			mismatch := strings.Index(msg, "is 0.82.0, but requires "+requires)
+			reason := strings.Index(msg, "package.json must declare agnostic-ai")
+			if mismatch < 0 || reason < mismatch || strings.Count(msg, "but requires") != 1 {
+				t.Errorf("order or repetition: %v", err)
+			}
+			if _, ok := errors.AsType[*exec.ExitError](err); ok {
+				t.Errorf("error carries an exit status: %v", err)
+			}
+		})
+	}
+}
+
+func TestProjectBootstrap_KeepsInstallErrorWhenBinaryFailsToReportVersion(t *testing.T) {
+	projectWithGlobalBinary(t, ">=99.0.0", `echo boom >&2; exit 3`)
+	_, err := runCLI(t, "project", "--bootstrap")
+	if err == nil || err.Error() != "project bootstrap: package.json must declare agnostic-ai before bootstrap can install it" {
+		t.Fatalf("error: %v", err)
+	}
+	if _, ok := errors.AsType[*exec.ExitError](err); ok {
+		t.Errorf("error carries an exit status: %v", err)
+	}
+}
+
+func TestProjectBootstrap_NestedCallPrintsMismatchOnce(t *testing.T) {
+	projectWithGlobalBinary(t, ">=99.0.0", projectVersionScript)
+	t.Setenv(projectBootstrapEnv, "1")
+	_, err := runCLI(t, "project", "--bootstrap")
+	if err == nil || strings.Count(err.Error(), "but requires") != 1 || strings.Contains(err.Error(), "package.json must declare") {
+		t.Errorf("nested bootstrap: %v", err)
+	}
+}
+
+func TestProject_AsksToReplaceBinaryWhenPackageDeclaresNoDependency(t *testing.T) {
+	for _, requires := range []string{">=99.0.0", "<0.50.0"} {
+		t.Run(requires, func(t *testing.T) {
+			projectWithGlobalBinary(t, requires, projectVersionScript)
+			_, err := runCLI(t, "project")
+			if err == nil || !strings.Contains(err.Error(), "is 0.82.0, but requires "+requires+"; replace it with a version that satisfies requires") {
+				t.Fatalf("mismatch: %v", err)
+			}
+			if strings.Contains(err.Error(), "--bootstrap") {
+				t.Errorf("advice: %v", err)
+			}
+		})
+	}
+}
+
+func TestProject_MismatchKeepsBootstrapAdviceWhenPackageDeclaresDependency(t *testing.T) {
+	for _, field := range []string{"dependencies", "devDependencies"} {
+		t.Run(field, func(t *testing.T) {
+			projectWithGlobalBinary(t, ">=99.0.0", projectVersionScript)
+			writeFile(t, "package.json", `{"`+field+`":{"agnostic-ai":"^0.82.0"}}`)
+			local := filepath.Join("node_modules", ".bin", "agnostic-ai")
+			writeFile(t, local, "#!/bin/sh\n"+projectVersionScript+"\n")
+			if err := os.Chmod(local, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			_, err := runCLI(t, "project")
+			if err == nil || !strings.Contains(err.Error(), "is 0.82.0, but requires >=99.0.0; run `agnostic-ai project --bootstrap` (the lockfile must satisfy requires)") {
+				t.Errorf("mismatch: %v", err)
+			}
+		})
+	}
+}

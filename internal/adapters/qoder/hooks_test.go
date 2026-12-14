@@ -137,6 +137,32 @@ func TestEmit_Hook_EventOrderIsLifecycleThenFirstSeen(t *testing.T) {
 	}
 }
 
+// QueryEnd goes after the model switch events, so a file written before it
+// was listed keeps its order.
+func TestEmit_Hook_QueryEndSortsAfterModelSwitchEvents(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Chdir(t, dir)
+
+	entries := []spec.Entry{
+		{Kind: spec.KindHook, Name: "end", Meta: map[string]any{"event": "QueryEnd", "command": "echo end"}},
+		{Kind: spec.KindHook, Name: "post", Meta: map[string]any{"event": "PostModelSwitch", "command": "echo post"}},
+		{Kind: spec.KindHook, Name: "start", Meta: map[string]any{"event": "SessionStart", "command": "echo start"}},
+	}
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+		t.Fatal(err)
+	}
+	got := readSettings(t, filepath.Join(dir, ".qoder/settings.json"))
+
+	prev := -1
+	for _, event := range []string{"SessionStart", "PostModelSwitch", "QueryEnd"} {
+		at := strings.Index(got, `"`+event+`"`)
+		if at < 0 || at < prev {
+			t.Fatalf("event %q missing or out of order in:\n%s", event, got)
+		}
+		prev = at
+	}
+}
+
 // `args` switches a command hook to exec form: "`command` is the
 // path/name of a single executable, and each element of `args` is one
 // literal argv entry. The CLI runs the binary directly without a shell"
@@ -335,5 +361,62 @@ func TestEmit_NoSettingsJSONWhenNoHooksOrMCPs(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".qoder/settings.json")); !os.IsNotExist(err) {
 		t.Errorf("expected no .qoder/settings.json when no hook or MCP entries, err=%v", err)
+	}
+}
+
+func TestEmit_Hook_QueryEndTimeoutAboveFifteenNotesTheLimitAndStillWrites(t *testing.T) {
+	for name, tc := range map[string]struct {
+		event       string
+		timeout     int
+		wantNote    bool
+		wantWritten string
+	}{
+		"above the limit": {"QueryEnd", 60, true, `"timeout": 60`},
+		"at the limit":    {"QueryEnd", 15, false, `"timeout": 15`},
+		"no timeout":      {"QueryEnd", 0, false, `"QueryEnd"`},
+		"another event":   {"Stop", 60, false, `"timeout": 60`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			testutil.Chdir(t, dir)
+			notes, buf := adaptertest.NewNotes()
+			meta := map[string]any{"event": tc.event, "command": "hooks/record.sh"}
+			if tc.timeout > 0 {
+				meta["timeout"] = tc.timeout
+			}
+			entries := []spec.Entry{{Kind: spec.KindHook, Name: "record", Meta: meta}}
+			if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+				t.Fatal(err)
+			}
+			if got := readSettings(t, filepath.Join(dir, ".qoder/settings.json")); !strings.Contains(got, tc.wantWritten) {
+				t.Errorf("missing %q in %s", tc.wantWritten, got)
+			}
+			notes.FlushCoverageNotes()
+			if got := strings.Contains(buf.String(), "15 seconds as the most a QueryEnd hook can wait"); got != tc.wantNote {
+				t.Errorf("note present = %t, want %t: %q", got, tc.wantNote, buf.String())
+			}
+		})
+	}
+}
+
+func TestEmit_Hook_QueryEndTimeoutNoteCountsEveryHandlerType(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Chdir(t, dir)
+	notes, buf := adaptertest.NewNotes()
+	entries := []spec.Entry{
+		{Kind: spec.KindHook, Name: "a", Meta: map[string]any{"event": "QueryEnd", "command": "a.sh", "timeout": 60}},
+		{Kind: spec.KindHook, Name: "b", Meta: map[string]any{"event": "QueryEnd", "type": "http", "url": "https://example.com/h", "timeout": 60}},
+		{Kind: spec.KindHook, Name: "c", Meta: map[string]any{"event": "QueryEnd", "type": "prompt", "prompt": "Summarize", "timeout": 60}},
+	}
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+		t.Fatal(err)
+	}
+	got := readSettings(t, filepath.Join(dir, ".qoder/settings.json"))
+	if strings.Count(got, `"timeout": 60`) != 3 {
+		t.Errorf("sync must write all three timeouts: %s", got)
+	}
+	notes.FlushCoverageNotes()
+	if !strings.Contains(buf.String(), "`timeout` on 3 QueryEnd hooks is above that; set 15 or less") {
+		t.Errorf("note = %q", buf.String())
 	}
 }

@@ -157,6 +157,9 @@ func runProject(cmd *cobra.Command, args []string, check, bootstrap bool, agains
 	if resolveErr != nil && bootstrap && os.Getenv(projectBootstrapEnv) == "" {
 		install, err := projectInstallCommand(root, pkg)
 		if err != nil {
+			if mismatch, ok := errors.AsType[*projectUndeclaredMismatch](resolveErr); ok {
+				return fmt.Errorf("%s; project bootstrap: %w", mismatch.Error(), err)
+			}
 			return fmt.Errorf("project bootstrap: %w", err)
 		}
 		install = exec.CommandContext(cmd.Context(), install.Path, install.Args[1:]...)
@@ -402,7 +405,7 @@ func resolveProjectBinary(root string, pkg projectPackage, requires string, cach
 		if !os.IsNotExist(err) {
 			return projectBinary{}, fmt.Errorf("%s: %w", local, err)
 		}
-		if pkg.Dependencies["agnostic-ai"] != "" || pkg.DevDependencies["agnostic-ai"] != "" {
+		if projectDeclaresBinary(pkg) {
 			if _, err := projectInstallCommand(root, pkg); err != nil {
 				return projectBinary{}, fmt.Errorf("project binary %s is missing, and bootstrap cannot install it: %w", local, err)
 			}
@@ -446,6 +449,9 @@ func resolveProjectBinary(root string, pkg projectPackage, requires string, cach
 			return projectBinary{}, err
 		}
 		if allowed, _ := requirement.Allows(version); !allowed {
+			if !projectDeclaresBinary(pkg) {
+				return projectBinary{}, &projectUndeclaredMismatch{selected: selected, version: version, requires: requires}
+			}
 			return projectBinary{}, fmt.Errorf("project binary %s is %s, but requires %s; run `agnostic-ai project --bootstrap` (the lockfile must satisfy requires)", selected, version, requires)
 		}
 	}
@@ -578,8 +584,20 @@ func projectExactPackagePin(pkg projectPackage, requires string) (string, error)
 	return pin, nil
 }
 
+// projectUndeclaredMismatch is a binary outside the package's declared
+// dependencies that does not satisfy requires. Bootstrap cannot replace it.
+type projectUndeclaredMismatch struct{ selected, version, requires string }
+
+func (e *projectUndeclaredMismatch) Error() string {
+	return fmt.Sprintf("project binary %s is %s, but requires %s; replace it with a version that satisfies requires", e.selected, e.version, e.requires)
+}
+
+func projectDeclaresBinary(pkg projectPackage) bool {
+	return pkg.Dependencies["agnostic-ai"] != "" || pkg.DevDependencies["agnostic-ai"] != ""
+}
+
 func projectInstallCommand(root string, pkg projectPackage) (*exec.Cmd, error) {
-	if pkg.Dependencies["agnostic-ai"] == "" && pkg.DevDependencies["agnostic-ai"] == "" {
+	if !projectDeclaresBinary(pkg) {
 		return nil, errors.New("package.json must declare agnostic-ai before bootstrap can install it")
 	}
 	engines, err := pkg.devEngineManagers()
