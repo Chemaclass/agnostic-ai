@@ -69,8 +69,8 @@ Written once to the tree that codex, amp, zed, and crush share.
 - Another `onFailure` value goes in `x-factory.onFailure`.
 - `x-factory.preserveRiskLevel: true` keeps the model's `riskLevel` when a `PreToolUse` hook rewrites an `Execute` command. Sync notes it on other events.
 - `x-factory.commandRegex` sets the group-level `commandRegex`. Different regexes never share a group. `import factory` fills it.
-- Exact-name tool matchers accept Claude aliases: `Bash` selects `Execute`, `Write` selects `Create`, and `WebFetch` selects `FetchUrl`. Sync keeps the matcher as written.
-- Regular expressions match Droid tool names only, and hook input reports those names. A script checking `tool_name` must handle `Execute`, `Create`, or `FetchUrl` even under a Claude alias. See [Factory matchers](https://docs.factory.com/harness/hooks#matchers).
+- Exact-name tool matchers accept Claude aliases: `Bash` selects `Execute`, `Write` selects `Create`, `WebFetch` selects `FetchUrl`, and `Agent` selects `Task`. Sync keeps the matcher as written.
+- Regular expressions match Droid tool names only, and hook input reports those names. A regular expression is tested against the Droid name of an MCP tool, `<server>___<tool>` (three underscores), so `mcp__.*` does not select MCP tools by their Claude Code names. Use `<server>___.*` to select every tool from one server. A script checking `tool_name` must handle `Execute`, `Create`, `FetchUrl`, or `Task` even under a Claude alias. See [Factory matchers](https://docs.factory.com/harness/hooks#matchers).
 
 ## MCP
 
