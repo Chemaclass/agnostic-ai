@@ -262,6 +262,102 @@ func TestProject_AgainstWithoutConfigNamesTheRepository(t *testing.T) {
 	}
 }
 
+func TestProject_LinkedWorktreeWithoutConfigDoesNotUseTheOuterCheckout(t *testing.T) {
+	outer := setupGitRepo(t)
+	writeFile(t, filepath.Join(outer, "README.md"), "fixture\n")
+	git(t, outer, "add", "README.md")
+	git(t, outer, "commit", "-q", "-m", "no config")
+	git(t, outer, "branch", "old")
+	writeFile(t, filepath.Join(outer, "agnostic-ai.yaml"), "version: 1\ntargets: [codex]\nbuiltins: []\n")
+	git(t, outer, "add", "agnostic-ai.yaml")
+	git(t, outer, "commit", "-q", "-m", "config")
+	linked := filepath.Join(outer, ".wt", "old")
+	git(t, outer, "worktree", "add", "-q", linked, "old")
+	testutil.Chdir(t, linked)
+	t.Setenv("PATH", t.TempDir())
+	silence(t)
+	for _, variable := range hookProjectDirEnv {
+		t.Setenv(variable, "")
+	}
+	for _, args := range [][]string{{"project"}, {"project", "--bootstrap"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			_, err := runCLI(t, args...)
+			if errs.CodeOf(err) != errs.CodeConfigMissing {
+				t.Fatalf("want a missing config error, got %v", err)
+			}
+			if text := ErrorText(err); !strings.Contains(text, filepath.Join(".wt", "old")) {
+				t.Errorf("error does not name the worktree: %s", text)
+			}
+		})
+	}
+	if _, err := os.Stat(filepath.Join(outer, "AGENTS.md")); !os.IsNotExist(err) {
+		t.Errorf("outer checkout was written: %v", err)
+	}
+}
+
+func TestProjectRoot_FindsCheckoutConfigFromSubfolder(t *testing.T) {
+	repo := setupGitRepo(t)
+	writeFile(t, filepath.Join(repo, "agnostic-ai.yaml"), "version: 1\ntargets: [codex]\n")
+	child := filepath.Join(repo, "src", "pkg")
+	if err := os.MkdirAll(child, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Chdir(t, child)
+	t.Setenv(adapters.HookTargetEnv, "")
+	got, err := projectRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if canonicalDir(got) != canonicalDir(repo) {
+		t.Errorf("project root: got %s, want %s", got, repo)
+	}
+}
+
+func TestProjectRoot_FindsCheckoutConfigFromHostProjectDirectory(t *testing.T) {
+	repo := setupGitRepo(t)
+	writeFile(t, filepath.Join(repo, "agnostic-ai.yaml"), "version: 1\ntargets: [cursor]\n")
+	child := filepath.Join(repo, "src")
+	if err := os.Mkdir(child, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Chdir(t, t.TempDir())
+	t.Setenv(adapters.HookTargetEnv, "cursor")
+	for _, dir := range []string{repo, child} {
+		t.Setenv(hookProjectDirEnv["cursor"], dir)
+		got, err := projectRoot()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if canonicalDir(got) != canonicalDir(repo) {
+			t.Errorf("project root from %s: got %s, want %s", dir, got, repo)
+		}
+	}
+}
+
+func TestProjectRoot_NestedRepositoryWithoutConfigStopsAtItsTop(t *testing.T) {
+	outer := t.TempDir()
+	writeFile(t, filepath.Join(outer, "agnostic-ai.yaml"), "version: 1\ntargets: [codex]\n")
+	isolateGit(t)
+	nested := filepath.Join(outer, "vendor", "lib")
+	if err := os.MkdirAll(nested, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git(t, nested, "init", "-q")
+	child := filepath.Join(nested, "src")
+	if err := os.Mkdir(child, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Chdir(t, child)
+	t.Setenv(adapters.HookTargetEnv, "")
+	got, err := projectRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if canonicalDir(got) != canonicalDir(child) {
+		t.Errorf("project root: got %s, want the working directory %s", got, child)
+	}
+}
+
 func TestProject_HelpIsWrappedAndExamplesAreCommented(t *testing.T) {
 	out, err := runCLI(t, "project", "--help")
 	if err != nil {

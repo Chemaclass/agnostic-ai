@@ -337,7 +337,9 @@ func projectRoot() (string, error) {
 		if _, _, err := config.ResolveConfigPath(dir); err == nil {
 			return dir, nil
 		}
-		if filepath.Dir(dir) == dir {
+		// A linked worktree or a nested repository holds .git as a file
+		// or a folder; the config of the checkout around it is not its own.
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil || filepath.Dir(dir) == dir {
 			return root, nil
 		}
 	}
