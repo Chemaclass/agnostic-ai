@@ -1,9 +1,14 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 func TestImportTrae_ReimportKeepsTheModelEntryWhenTheNativeLineIsGone(t *testing.T) {
@@ -92,4 +97,92 @@ func TestImportCodex_ReimportKeepsAVendorAliasEntryAcrossAnUnrelatedEdit(t *test
 		t.Errorf("the alias must stay so later upgrades apply:\n%s", got)
 	}
 	assertSyncCheckClean(t)
+}
+
+// codexAliasProject syncs a Codex project whose agent and settings
+// models come from config and model, then rewrites each native id the
+// way the release before the alias moved wrote it. withState false drops
+// the sync record, as a fresh clone has none.
+func codexAliasProject(t *testing.T, config, model string, withState bool) {
+	t.Helper()
+	testutil.Chdir(t, t.TempDir())
+	silence(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codex]\n"+config)
+	writeFile(t, ".agnostic-ai/agents/rev.md", "---\nname: rev\ndescription: r\n"+model+"---\n\nbody\n")
+	writeFile(t, ".agnostic-ai/settings/codex.yaml", model)
+	runSyncOK(t)
+	agent := readFile(t, ".codex/agents/rev.toml")
+	agent = strings.Replace(agent, `description = "r"`, `description = "r2"`, 1)
+	writeFile(t, ".codex/agents/rev.toml", strings.ReplaceAll(agent, "gpt-6.2-sol", "gpt-6.1-sol"))
+	writeFile(t, ".codex/config.toml", strings.ReplaceAll(readFile(t, ".codex/config.toml"), "gpt-6.2-sol", "gpt-6.1-sol"))
+	if !withState {
+		if err := os.Remove(".agnostic-ai/.sync-state"); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func assertNoOverlayModel(t *testing.T) {
+	t.Helper()
+	overlay, err := os.ReadFile(codexOverlayRelPath())
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(overlay), "model") {
+		t.Errorf("the overlay must not pin a model the settings alias gives:\n%s", overlay)
+	}
+}
+
+func TestImportCodex_KeepsAnAliasWhenTheNativeFileHoldsAnEarlierIDOfIt(t *testing.T) {
+	shapes := map[string]struct{ config, model, want string }{
+		"scalar":      {"", "model: sol\n", "model: sol\n"},
+		"target map":  {"", "model:\n  claude: opus\n  codex: sol\n", "model:\n  claude: opus\n  codex: sol\n"},
+		"tier":        {"models:\n  fast:\n    codex: sol\n    default: m-two\n", "model: fast\n", "model: fast\n"},
+		"tier effort": {"models:\n  fast:\n    codex: sol\n    effort: high\n", "model: fast\n", "model: fast\n"},
+		"tier in map": {"models:\n  fast:\n    codex: sol\n", "model:\n  default: fast\n  zed: low\n", "model:\n  default: fast\n  zed: low\n"},
+	}
+	for name, shape := range shapes {
+		for _, withState := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s/state=%v", name, withState), func(t *testing.T) {
+				codexAliasProject(t, shape.config, shape.model, withState)
+
+				got := reimportModelMap(t, "codex")
+				if !hasBlock(got, shape.want) || strings.Contains(got, "gpt-6.1-sol") || strings.Contains(got, "model_reasoning_effort") {
+					t.Errorf("the spec must keep the alias:\n%s", got)
+				}
+				if settings := readFile(t, ".agnostic-ai/settings/codex.yaml"); !strings.Contains(settings, shape.model) {
+					t.Errorf("the settings spec must keep the alias:\n%s", settings)
+				}
+				assertNoOverlayModel(t)
+				assertSyncCheckClean(t)
+				if native := readFile(t, ".codex/config.toml"); !strings.Contains(native, `model = "gpt-6.2-sol"`) {
+					t.Errorf("sync must write the alias's current id:\n%s", native)
+				}
+			})
+		}
+	}
+}
+
+func TestImportCodex_KeepsAnEarlierAliasIDTheSpecNamesExactly(t *testing.T) {
+	codexAliasProject(t, "", "model: gpt-6.1-sol\n", false)
+
+	got := reimportModelMap(t, "codex")
+	if !hasBlock(got, "model: gpt-6.1-sol\n") {
+		t.Errorf("an id the spec names stays that id:\n%s", got)
+	}
+	assertSyncCheckClean(t)
+}
+
+func TestImportCodex_ReadsAnIDNoAliasHad(t *testing.T) {
+	codexAliasProject(t, "", "model: sol\n", false)
+	writeFile(t, ".codex/agents/rev.toml", strings.Replace(readFile(t, ".codex/agents/rev.toml"), "gpt-6.1-sol", "gpt-9-nova", 1))
+	writeFile(t, ".codex/config.toml", strings.Replace(readFile(t, ".codex/config.toml"), "gpt-6.1-sol", "gpt-9-nova", 1))
+
+	got := reimportModelMap(t, "codex")
+	if !hasBlock(got, "model: gpt-9-nova\n") {
+		t.Errorf("a model no alias had replaces the alias:\n%s", got)
+	}
+	if overlay := readFile(t, codexOverlayRelPath()); !strings.Contains(overlay, `model = "gpt-9-nova"`) {
+		t.Errorf("the overlay keeps a model no alias had:\n%s", overlay)
+	}
 }

@@ -20,6 +20,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 const (
@@ -101,12 +102,19 @@ func (im importer) importCodexConfigOverlay(root, settingsDir string, syncRoots 
 	if err != nil {
 		return false, false, err
 	}
-	if raw, promoted, err = im.promoteCodexEffort(raw, doc, settingsDir); err != nil {
+	raw, aliased, ownModel, err := im.dropAliasedCodexModel(raw, doc, settingsDir)
+	if err != nil {
+		return false, false, err
+	}
+	if raw, promoted, err = im.promoteCodexEffort(raw, doc, settingsDir, ownModel); err != nil {
 		return false, false, err
 	}
 	if len(doc) == 0 {
 		if dropped {
 			return false, promoted, im.emptyCodexOverlay(root)
+		}
+		if aliased {
+			return false, promoted, im.clearCodexOverlay(root)
 		}
 		return false, promoted, nil
 	}
@@ -133,12 +141,7 @@ func (im importer) importCodexConfigOverlay(root, settingsDir string, syncRoots 
 	}
 	dst := codexOverlayPath(root)
 	if strings.TrimSpace(filtered) == "" {
-		if _, err := os.Stat(dst); err == nil {
-			if err := im.importWriteFile(dst, nil, 0o644); err != nil {
-				return false, promoted, fmt.Errorf("write %s: %w", dst, err)
-			}
-		}
-		return false, promoted, nil
+		return false, promoted, im.clearCodexOverlay(root)
 	}
 	if err := im.importMkdirAll(filepath.Dir(dst)); err != nil {
 		return false, promoted, fmt.Errorf("mkdir %s: %w", filepath.Dir(dst), err)
@@ -300,15 +303,26 @@ func deleteCodexPath(table map[string]any, path []string) {
 	}
 }
 
-// emptyCodexOverlay empties an overlay a past import filled with roots sync
-// grants, which nothing else of config.toml remains to replace.
-func (im importer) emptyCodexOverlay(root string) error {
+// clearCodexOverlay empties the overlay when one exists.
+func (im importer) clearCodexOverlay(root string) error {
 	dst := codexOverlayPath(root)
 	if _, err := os.Stat(dst); err != nil {
 		return nil
 	}
 	if err := im.importWriteFile(dst, nil, 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", dst, err)
+	}
+	return nil
+}
+
+// emptyCodexOverlay empties an overlay a past import filled with roots sync
+// grants, which nothing else of config.toml remains to replace.
+func (im importer) emptyCodexOverlay(root string) error {
+	if _, err := os.Stat(codexOverlayPath(root)); err != nil {
+		return nil
+	}
+	if err := im.clearCodexOverlay(root); err != nil {
+		return err
 	}
 	im.output().Keptf("note: %s held only roots sync grants, so it is now empty; delete it\n", codexOverlayRelPath())
 	return nil
@@ -355,30 +369,90 @@ func (im importer) dropSyncWritableRoots(raw string, doc map[string]any, granted
 // and doc into the portable settings `effort`. A value another settings
 // spec shadows stays, since the overlay outranks portable settings. The
 // text edit is kept only when raw still decodes to doc without the key,
-// so an unusual layout stays in the overlay untouched.
-func (im importer) promoteCodexEffort(raw string, doc map[string]any, settingsDir string) (string, bool, error) {
+// so an unusual layout stays in the overlay untouched. A non-nil model
+// is the `model` of the settings spec it rewrites, which stays there.
+func (im importer) promoteCodexEffort(raw string, doc map[string]any, settingsDir string, model any) (string, bool, error) {
 	const key = "model_reasoning_effort"
 	plan, level, err := im.planSettingsEffort("codex", doc[key], settingsDir, codexSettingsSpec)
 	if err != nil || plan != effortPromote {
 		return raw, false, err
 	}
+	stripped, ok := withoutTopLevelTOMLKey(raw, doc, key)
+	if !ok {
+		return raw, false, nil
+	}
+	settings := settingsEffortSpec(plan, "codex", key, level)
+	if model != nil {
+		settings["model"] = model
+	}
+	if err := im.writeSettingsSpec(settingsDir, codexSettingsSpec, settings); err != nil {
+		return raw, false, err
+	}
+	delete(doc, key)
+	return stripped, true, nil
+}
+
+// dropAliasedCodexModel removes a top-level `model` from raw and doc when
+// the settings specs give Codex a vendor alias that names that id today
+// or named it in an earlier release. Kept, the overlay would outrank the
+// alias and pin the id it held when import ran. ownModel is the `model`
+// of codex.yaml, which promoteCodexEffort rewrites, once the overlay no
+// longer carries the model.
+func (im importer) dropAliasedCodexModel(raw string, doc map[string]any, settingsDir string) (_ string, dropped bool, ownModel any, _ error) {
+	const key = "model"
+	model, _ := doc[key].(string)
+	if model == "" {
+		return raw, false, nil, nil
+	}
+	settings, err := im.otherSettingsSpecsFor("codex", settingsDir, "")
+	if err != nil {
+		return raw, false, nil, err
+	}
+	if !adapters.ModelAliasNames("codex", settingsModelAlias(settings, im.configTiers(), "codex"), model) {
+		return raw, false, nil, nil
+	}
+	stripped, ok := withoutTopLevelTOMLKey(raw, doc, key)
+	if !ok {
+		return raw, false, nil, nil
+	}
+	delete(doc, key)
+	own := filepath.Join(settingsDir, codexSettingsSpec)
+	for _, entry := range settings {
+		if entry.Path == own {
+			ownModel = entry.Meta[key]
+		}
+	}
+	return stripped, true, ownModel, nil
+}
+
+// settingsModelAlias is the vendor alias the last settings spec that
+// gives target a model names, after tiers, or "" for an exact id.
+func settingsModelAlias(settings []spec.Entry, tiers map[string]config.ModelTier, target string) string {
+	b := spec.Bundle{Settings: slices.Clone(settings)}
+	b.ApplyModelTiers(tiers)
+	alias := ""
+	for _, entry := range b.Settings {
+		if adapters.SettingsModel([]spec.Entry{entry}, target) != "" {
+			alias = adapters.ModelAliasIn(entry.Meta, target)
+		}
+	}
+	return alias
+}
+
+// withoutTopLevelTOMLKey returns raw without its top-level key line, and
+// false when the edited text no longer decodes to doc without key, so an
+// unusual layout stays untouched.
+func withoutTopLevelTOMLKey(raw string, doc map[string]any, key string) (string, bool) {
 	stripped := stripTopLevelTOMLKey(raw, key)
 	got := map[string]any{}
 	if _, err := toml.Decode(stripped, &got); err != nil {
-		return raw, false, nil
+		return raw, false
 	}
 	delete(got, "hooks")
 	delete(got, "mcp_servers")
 	want := maps.Clone(doc)
 	delete(want, key)
-	if !reflect.DeepEqual(got, want) {
-		return raw, false, nil
-	}
-	if err := im.writeSettingsSpec(settingsDir, codexSettingsSpec, settingsEffortSpec(plan, "codex", key, level)); err != nil {
-		return raw, false, err
-	}
-	delete(doc, key)
-	return stripped, true, nil
+	return stripped, reflect.DeepEqual(got, want)
 }
 
 // stripTopLevelTOMLKey removes the single-line `key = value` assignment

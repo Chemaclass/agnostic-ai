@@ -1,6 +1,9 @@
 package emit
 
-import "sync"
+import (
+	"slices"
+	"sync"
+)
 
 // modelAliases maps a target to the model aliases agnostic-ai resolves
 // for it, for vendors that document only exact ids. Each release pins
@@ -14,6 +17,24 @@ var modelAliases = map[string]map[string]string{
 		"astra": "gpt-6.3-astra",
 		"terra": "gpt-6.1-terra",
 	},
+}
+
+// earlierModelIDs lists, per alias, each id an earlier release resolved
+// it to. Native files a release wrote still hold that id until the next
+// sync, so an import that reads one back keeps the alias.
+var earlierModelIDs = map[string]map[string][]string{
+	"codex": {
+		"sol":   {"gpt-6.1-sol"},
+		"astra": {"gpt-6-astra"},
+		"terra": {"gpt-5.6-terra"},
+	},
+}
+
+// ModelAliasNames reports whether alias names model for target today, or
+// named it in an earlier release.
+func ModelAliasNames(target, alias, model string) bool {
+	current, ok := ModelAlias(target, alias)
+	return ok && (current == model || slices.Contains(earlierModelIDs[target][alias], model))
 }
 
 // ModelAlias returns the id alias names for target, and whether it is one.
