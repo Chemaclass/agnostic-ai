@@ -112,15 +112,8 @@ func planReview(b spec.Bundle, cfg *config.Config, environmentName string, notes
 	if file.output != nil && cfg.OnUnsupported != emit.OnUnsupportedSilent {
 		notes.Project("ellipsis: x-ellipsis.output is written as set, but Ellipsis ignores the output block; the posted review is decided by combine (x-ellipsis.combine)")
 	}
-	if cfg.OnUnsupported != emit.OnUnsupportedSilent {
-		for _, block := range []struct {
-			name   string
-			fields map[string]any
-		}{{"combine", file.combine}, {"recheck", file.recheck}} {
-			if _, set := block.fields["comments"]; set {
-				notes.Project(fmt.Sprintf("ellipsis: x-ellipsis.%s.comments is written as set, but Ellipsis rejects a comments key under %s and fails the config check", block.name, block.name))
-			}
-		}
+	if err := reportRejectedKeys(file, cfg.OnUnsupported, notes); err != nil {
+		return nil, err
 	}
 	doc, err := render(file, prompt)
 	if err != nil {
@@ -138,6 +131,42 @@ func keepDeployed(path string) *plannedFile {
 		return nil
 	}
 	return &plannedFile{path: path, content: string(data)}
+}
+
+// agentBlockRejectedKeys are the reviewer keys Ellipsis fails its sync on
+// under combine and recheck.
+var agentBlockRejectedKeys = []string{"name", "paths", "comments"}
+
+// reportRejectedKeys notes each combine or recheck block that sets a key
+// Ellipsis rejects there, or fails under `on-unsupported: error`. The file
+// is written as set otherwise.
+func reportRejectedKeys(file *reviewConfig, mode string, notes *emit.Notes) error {
+	if mode == emit.OnUnsupportedSilent {
+		return nil
+	}
+	var found []string
+	for _, block := range []struct {
+		name   string
+		fields map[string]any
+	}{{"combine", file.combine}, {"recheck", file.recheck}} {
+		var keys []string
+		for _, key := range agentBlockRejectedKeys {
+			if _, set := block.fields[key]; set {
+				keys = append(keys, key)
+			}
+		}
+		if len(keys) == 0 {
+			continue
+		}
+		found = append(found, fmt.Sprintf("x-ellipsis.%s sets %s", block.name, strings.Join(keys, ", ")))
+		if mode != emit.OnUnsupportedError {
+			notes.Project(fmt.Sprintf("ellipsis: x-ellipsis.%s sets %s, written as set, but Ellipsis fails its sync on these keys under %s (it takes the reviewer keys except %s)", block.name, strings.Join(keys, ", "), block.name, strings.Join(agentBlockRejectedKeys, ", ")))
+		}
+	}
+	if mode == emit.OnUnsupportedError && len(found) > 0 {
+		return fmt.Errorf("ellipsis: no code-review file written: %s, and Ellipsis fails its sync on these keys", strings.Join(found, "; "))
+	}
+	return nil
 }
 
 // reportProblems turns what stops the file into a note, or an error under
