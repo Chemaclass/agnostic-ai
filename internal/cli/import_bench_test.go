@@ -2,13 +2,17 @@ package cli
 
 import (
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
+	"github.com/chemaclass/agnostic-ai/internal/runout"
 )
 
 // benchImportDirCounts parameterizes the import walk benchmark by the
@@ -26,8 +30,9 @@ var benchImportSources = []string{"codex", "cursor", "warp", "opencode", "factor
 //
 //   - status-quo/opencode: one OpenCode skill import over its three
 //     native directories.
-//   - status-quo/all:      `import` over the five fixture sources in one
-//     run, the shape of `import all`.
+//   - status-quo/all:      the native link check and the per-source imports
+//     of the five fixture sources in order: the importers alone, without
+//     what the command does around them.
 //   - baseline/one-walk:   one bare filepath.WalkDir with no skip checks,
 //     the floor for a single walk.
 //
@@ -58,10 +63,20 @@ func BenchmarkImportWalks(b *testing.B) {
 			}
 			specs := filepath.Join(root, config.SourceBaseDir)
 			benchImportWalks(b, func(onWalk func()) {
-				im := newCLIImporter(defaultOutput()).withImportTree(".")
+				im := benchImporter().withImportTree(".")
 				im.tree.onWalk = onWalk
-				if err := runImportMany(im, ".", benchImportSources, cfg); err != nil {
+				if err := im.checkImportNativeLinks(".", cfg); err != nil {
 					b.Fatal(err)
+				}
+				scope := im.sourceScope()
+				scope.config = cfg
+				scope.sources = slices.Clone(benchImportSources)
+				scope.modelAliases = ledger.ReadStateFileWithAccess(".", im.files).ModelAliases
+				for _, source := range benchImportSources {
+					scope.target = source
+					if err := benchImportSource(im.withSourceScope(scope), source, cfg); err != nil {
+						b.Fatal(err)
+					}
 				}
 			}, func() {
 				if err := os.RemoveAll(specs); err != nil {
@@ -94,12 +109,39 @@ func BenchmarkImportWalks(b *testing.B) {
 	}
 }
 
+// benchImporter returns a host-less importer that discards its output.
+func benchImporter() importer {
+	out := importTestOutput(io.Discard)
+	out.Verbosity = runout.LevelQuiet
+	return newImporterForTest(out)
+}
+
+// benchImportSource runs the importer of one fixture source.
+func benchImportSource(im importer, source string, cfg *config.Config) error {
+	src := cfg.Sources
+	switch source {
+	case "codex":
+		return im.importFromCodex(".", src, importCodexOpts{
+			Shred:     cfg.Import.Codex.Shred,
+			RulesFile: codexRulesFileFromCfg(cfg),
+			SyncRoots: importSyncRoots("."),
+		})
+	case "cursor":
+		return im.importFromCursor(".", src)
+	case "warp":
+		return im.importFromWarp(".", src)
+	case "opencode":
+		return im.importFromOpencode(".", src)
+	case "factory":
+		return im.importFromFactory(".", src)
+	}
+	return fmt.Errorf("no importer for fixture source %q", source)
+}
+
 // benchImportWalks times op b.N times, running reset before each one
 // outside the timer, and reports the root walks per operation.
 func benchImportWalks(b *testing.B, op func(onWalk func()), reset func()) {
 	b.Helper()
-	benchQuiet(b)
-	benchDiscardStdout(b)
 	b.ReportAllocs()
 	walks := 0
 	onWalk := func() { walks++ }
@@ -147,20 +189,4 @@ func benchImportProject(b *testing.B, d int) string {
 			"---\nname: "+name+"\ndescription: A "+name+" for the import benchmark.\n---\n\nDo the task.\n")
 	}
 	return root
-}
-
-// benchDiscardStdout points os.Stdout at the null device for the
-// benchmark, since import prints its progress there.
-func benchDiscardStdout(b *testing.B) {
-	b.Helper()
-	null, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
-	if err != nil {
-		b.Fatal(err)
-	}
-	prev := os.Stdout
-	os.Stdout = null
-	b.Cleanup(func() {
-		os.Stdout = prev
-		_ = null.Close()
-	})
 }
