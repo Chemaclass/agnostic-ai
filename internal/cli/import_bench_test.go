@@ -26,8 +26,9 @@ var benchImportSources = []string{"codex", "cursor", "warp", "opencode", "factor
 //
 //   - status-quo/opencode: one OpenCode skill import over its three
 //     native directories.
-//   - status-quo/all:      `import` over the five fixture sources in one
-//     run, the shape of `import all`.
+//   - status-quo/all:      the native link check and the per-source imports
+//     of the five fixture sources in order, without the command's source
+//     check and closing hints.
 //   - baseline/one-walk:   one bare filepath.WalkDir with no skip checks,
 //     the floor for a single walk.
 //
@@ -58,10 +59,15 @@ func BenchmarkImportWalks(b *testing.B) {
 			}
 			specs := filepath.Join(root, config.SourceBaseDir)
 			benchImportWalks(b, func(onWalk func()) {
-				im := newCLIImporter(defaultOutput()).withImportTree(".")
+				im := newDefaultImportTestImporter().withImportTree(".")
 				im.tree.onWalk = onWalk
-				if err := runImportMany(im, ".", benchImportSources, cfg); err != nil {
+				if err := im.checkImportNativeLinks(".", cfg); err != nil {
 					b.Fatal(err)
+				}
+				for _, source := range benchImportSources {
+					if err := benchImportSource(im, source, cfg); err != nil {
+						b.Fatal(err)
+					}
 				}
 			}, func() {
 				if err := os.RemoveAll(specs); err != nil {
@@ -92,6 +98,28 @@ func BenchmarkImportWalks(b *testing.B) {
 			b.ReportMetric(1, "walks/op")
 		})
 	}
+}
+
+// benchImportSource runs the importer of one fixture source.
+func benchImportSource(im importer, source string, cfg *config.Config) error {
+	src := cfg.Sources
+	switch source {
+	case "codex":
+		return im.importFromCodex(".", src, importCodexOpts{
+			Shred:     cfg.Import.Codex.Shred,
+			RulesFile: codexRulesFileFromCfg(cfg),
+			SyncRoots: importSyncRoots("."),
+		})
+	case "cursor":
+		return im.importFromCursor(".", src)
+	case "warp":
+		return im.importFromWarp(".", src)
+	case "opencode":
+		return im.importFromOpencode(".", src)
+	case "factory":
+		return im.importFromFactory(".", src)
+	}
+	return fmt.Errorf("no importer for fixture source %q", source)
 }
 
 // benchImportWalks times op b.N times, running reset before each one
