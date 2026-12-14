@@ -45,8 +45,13 @@ import (
 //   - The shell: a command is "The shell command to execute", with no
 //     shell named and nothing on Windows.
 //   - The working directory a command runs in.
-//   - Exit codes: the page gives no meaning to any exit status, so only an
-//     exit 0 with a reply of the documented shape is counted.
+//   - Whether a hook is organization-required, which stays fail-closed.
+//
+// Failures: "Execution failures (fail open)" for user and workspace hooks
+// across all events are "logged and ignored", so a timeout, a hook that
+// did not start, a non-zero exit, invalid JSON and an unrecognized
+// PreToolUse decision read as allow, with a note. A PreToolUse reply with
+// no decision "Defaults to allow". A gate must exit 0 and print deny.
 const antigravityDocs = "https://antigravity.google/docs/hooks"
 
 const antigravityDefaultTimeout = 30 * time.Second
@@ -143,24 +148,33 @@ type antigravityRead struct {
 
 // readAntigravity excludes outcomes that depend on unseen permissions or policy.
 func readAntigravity(event string, r Result) antigravityRead {
-	switch {
-	case r.TimedOut:
-		return antigravityRead{decision: Timeout, uncounted: "Antigravity does not document what a timed-out hook does"}
-	case r.StartErr != nil:
-		return antigravityRead{decision: Error, uncounted: "Antigravity does not document what a hook that did not start does"}
-	case r.Exit != 0:
-		return antigravityRead{decision: Error, uncounted: "Antigravity does not document exit codes"}
-	}
+	failure := ""
 	var reply map[string]json.RawMessage
 	out := strings.TrimSpace(r.Stdout)
-	if !strings.HasPrefix(out, "{") || json.Unmarshal([]byte(out), &reply) != nil {
-		return antigravityRead{decision: Error, uncounted: "Antigravity replies with a JSON object on stdout, and this one is not"}
+	switch {
+	case r.TimedOut:
+		failure = "the hook timed out"
+	case r.StartErr != nil:
+		failure = "the hook did not start"
+	case r.Exit != 0:
+		failure = fmt.Sprintf("the hook exited %d", r.Exit)
+	case !strings.HasPrefix(out, "{") || json.Unmarshal([]byte(out), &reply) != nil:
+		failure = "the reply is not a JSON object"
+	}
+	if failure != "" {
+		return antigravityRead{decision: Allow, note: antigravityFailOpen(failure)}
 	}
 	if problem := antigravityFieldProblem(event, reply); problem != "" {
 		return antigravityRead{decision: Error, uncounted: problem}
 	}
 	var decision string
 	_ = json.Unmarshal(reply["decision"], &decision)
+	if _, present := reply["decision"]; event == "PreToolUse" && !present {
+		return antigravityRead{decision: Allow, note: "no decision: Antigravity defaults to allow"}
+	}
+	if event == "PreToolUse" && !slices.Contains(antigravityDecisions, decision) {
+		return antigravityRead{decision: Allow, note: antigravityFailOpen(fmt.Sprintf("decision %q is not one of %s", decision, strings.Join(antigravityDecisions, ", ")))}
+	}
 	switch {
 	case event == "Stop" && decision == "continue":
 		return antigravityRead{decision: Block, note: `replied "continue": Antigravity keeps the agent running; read as block`}
@@ -182,6 +196,12 @@ func readAntigravity(event string, r Result) antigravityRead {
 	return antigravityRead{decision: Allow}
 }
 
+// antigravityFailOpen explains a failed hook: the vendor logs and ignores it
+// for user and workspace hooks, and hook run cannot see an organization-required one.
+func antigravityFailOpen(failure string) string {
+	return failure + ": Antigravity ignores a failed user or workspace hook and the tool runs; an organization-required PreToolUse hook stays fail-closed, which hook run cannot see"
+}
+
 // antigravityFieldProblem names the first reply field that is missing or
 // not of its documented type, "" when the reply has the documented shape.
 func antigravityFieldProblem(event string, reply map[string]json.RawMessage) string {
@@ -201,18 +221,10 @@ func antigravityFieldProblem(event string, reply map[string]json.RawMessage) str
 	}
 	switch event {
 	case "PreToolUse", "Stop":
-		if event == "PreToolUse" && !isString("decision") {
-			return "Antigravity requires a string decision in the reply, and this one has none"
-		}
 		if problem := optionalString("decision"); problem != "" {
 			return problem
 		}
 		if event == "PreToolUse" {
-			var decision string
-			_ = json.Unmarshal(reply["decision"], &decision)
-			if !slices.Contains(antigravityDecisions, decision) {
-				return fmt.Sprintf("Antigravity documents no decision %q; it lists %s", decision, strings.Join(antigravityDecisions, ", "))
-			}
 			if raw, present := reply["permissionOverrides"]; present {
 				var overrides []string
 				if json.Unmarshal(raw, &overrides) != nil || overrides == nil {
@@ -236,8 +248,8 @@ func AntigravityNote(event string, r Result) string {
 }
 
 // AntigravityUncounted is why a result stays out of --expect and the
-// comparison even with --include-assumed, or "" when it counts: only an
-// exit 0 whose reply has the documented shape does.
+// comparison even with --include-assumed, or "" when it counts: a reply
+// whose fields have the documented types does.
 func AntigravityUncounted(event string, r Result) string {
 	return readAntigravity(event, r).uncounted
 }

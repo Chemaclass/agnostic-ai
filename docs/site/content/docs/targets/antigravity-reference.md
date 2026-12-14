@@ -76,7 +76,9 @@ Hooks are merged into `.agents/hooks.json` (or `outputs.antigravity.hooks-file`)
 - Per handler: `type` (defaults to `"command"`, and is always written), `command`, and optional `timeout` (seconds, vendor default 30).
 - A Claude-style matcher is valid regex that matches none of Antigravity's tool names. It is written as is with a sync note, as in OpenHands, Crush, and Windsurf. Matchers compare the active tool name verbatim (`read_file`, `write_file`, `edit_file`, `run_command`, ...). The retired names `view_file`, `write_to_file`, and `replace_file_content` are not rewritten and match nothing, so a matcher that lists one gets the same note. Sync leaves the matcher as written.
 
-`hook run` reads a successful Stop reply of `{}` as `allow`, matching the [plugin guide](https://antigravity.google/docs/build-plugins) and the `agy` 1.5.8 backend. A string `decision: "continue"` still reads as `block`. `PreToolUse` requires a decision.
+`hook run` reads a successful Stop reply of `{}` as `allow`, matching the [plugin guide](https://antigravity.google/docs/build-plugins) and the `agy` 1.5.8 backend. A string `decision: "continue"` still reads as `block`. A `PreToolUse` reply without `decision` defaults to `allow`.
+
+Antigravity fails open for user and workspace hooks: a missing or non-executable binary, a non-zero exit, a timeout, invalid JSON, or an unrecognized `PreToolUse` decision is logged and ignored, and the tool runs. `hook run` reads each of these as `allow`, with a note, on every event. A safety gate must exit 0 and print `{"decision": "deny"}`. Organization-required `PreToolUse` hooks set by enterprise administrators stay fail-closed, and `hook run` cannot tell them apart.
 
 ### Commands
 
