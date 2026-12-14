@@ -333,3 +333,257 @@ func TestImportCodex_WritesTheNativeIDIntoAnOverlayModelAndNotesIt(t *testing.T)
 		t.Errorf("the note must name the id the overlay holds now:\n%s", out)
 	}
 }
+
+// codexTierEffortProject syncs a Codex project whose tier `fast` sets
+// effort high and whose settings give model, then sets the sync record
+// to record: "record", "none" or "corrupt".
+func codexTierEffortProject(t *testing.T, tier, file, model, record string) {
+	t.Helper()
+	testutil.Chdir(t, t.TempDir())
+	silence(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codex]\nbuiltins: []\nmodels:\n  fast: "+tier+"\n")
+	writeFile(t, ".agnostic-ai/settings/"+file, model)
+	runSyncOK(t)
+	switch record {
+	case "none":
+		if err := os.Remove(".agnostic-ai/.sync-state"); err != nil {
+			t.Fatal(err)
+		}
+	case "corrupt":
+		writeFile(t, ".agnostic-ai/.sync-state", "{not json")
+	}
+}
+
+// settingsEffortLines lists each settings spec line that sets an effort.
+func settingsEffortLines(t *testing.T) []string {
+	t.Helper()
+	entries, err := os.ReadDir(".agnostic-ai/settings")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []string
+	for _, entry := range entries {
+		for _, line := range strings.Split(readFile(t, ".agnostic-ai/settings/"+entry.Name()), "\n") {
+			if strings.Contains(line, "effort") {
+				lines = append(lines, entry.Name()+": "+line)
+			}
+		}
+	}
+	return lines
+}
+
+func readOptionalFile(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func TestImportCodex_LeavesOutAnEffortTheModelTierGives(t *testing.T) {
+	shapes := map[string]struct{ tier, file, model string }{
+		"tier in base":          {"{codex: sol, effort: high}", "base.yaml", "model: fast\n"},
+		"tier in codex.yaml":    {"{codex: sol, effort: high}", "codex.yaml", "model: fast\n"},
+		"tier as map default":   {"{codex: sol, effort: high}", "base.yaml", "model: {default: fast}\n"},
+		"tier exact id":         {"{codex: gpt-9-nova, effort: high}", "base.yaml", "model: fast\n"},
+		"effort for codex only": {"{codex: sol, effort: {codex: high}}", "base.yaml", "model: fast\n"},
+	}
+	for name, shape := range shapes {
+		for _, record := range []string{"record", "none", "corrupt"} {
+			for _, args := range [][]string{nil, {"--overwrite"}} {
+				t.Run(fmt.Sprintf("%s/%s/%v", name, record, args), func(t *testing.T) {
+					codexTierEffortProject(t, shape.tier, shape.file, shape.model, record)
+					if native := readFile(t, ".codex/config.toml"); !strings.Contains(native, `model_reasoning_effort = "high"`) {
+						t.Fatalf("sync must write the tier's effort:\n%s", native)
+					}
+
+					out, err := runCLI(t, append([]string{"import", "codex"}, args...)...)
+					if err != nil {
+						t.Fatalf("import: %v\n%s", err, out)
+					}
+					if lines := settingsEffortLines(t); len(lines) > 0 {
+						t.Errorf("no settings spec may gain an effort the tier gives: %q\n%s", lines, out)
+					}
+					overlay := readOptionalFile(t, codexOverlayRelPath())
+					if strings.Contains(overlay, "model_reasoning_effort") {
+						t.Errorf("the overlay must not pin the tier's effort:\n%s", overlay)
+					}
+					settings := readFile(t, ".agnostic-ai/settings/"+shape.file)
+					if out, err := runCLI(t, "import", "codex"); err != nil {
+						t.Fatalf("second import: %v\n%s", err, out)
+					}
+					if again := readFile(t, ".agnostic-ai/settings/"+shape.file); again != settings || readOptionalFile(t, codexOverlayRelPath()) != overlay {
+						t.Errorf("a second import must change nothing:\n%s", again)
+					}
+
+					writeFile(t, "agnostic-ai.yaml", strings.Replace(readFile(t, "agnostic-ai.yaml"), "high", "low", 1))
+					assertSyncCheckClean(t)
+					if native := readFile(t, ".codex/config.toml"); !strings.Contains(native, `model_reasoning_effort = "low"`) {
+						t.Errorf("sync must follow the tier's new effort:\n%s", native)
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestImportCodex_ImportsAnEffortThatDiffersFromTheTier(t *testing.T) {
+	shapes := map[string]string{
+		"edited by hand":         "{codex: sol, effort: high}",
+		"effort for another one": "{codex: sol, effort: {claude: high}}",
+	}
+	for name, tier := range shapes {
+		for _, record := range []string{"record", "none"} {
+			t.Run(name+"/"+record, func(t *testing.T) {
+				codexTierEffortProject(t, tier, "base.yaml", "model: fast\n", record)
+				native := readFile(t, ".codex/config.toml")
+				if strings.Contains(native, "model_reasoning_effort") {
+					native = strings.Replace(native, `model_reasoning_effort = "high"`, `model_reasoning_effort = "low"`, 1)
+				} else {
+					native += "model_reasoning_effort = \"low\"\n"
+				}
+				writeFile(t, ".codex/config.toml", native)
+
+				if out, err := runCLI(t, "import", "codex"); err != nil {
+					t.Fatalf("import: %v\n%s", err, out)
+				}
+				if got := readFile(t, ".agnostic-ai/settings/codex.yaml"); got != "effort: low\n" {
+					t.Errorf("an effort the tier does not give is imported:\n%s", got)
+				}
+				assertSyncCheckClean(t)
+				if native := readFile(t, ".codex/config.toml"); !strings.Contains(native, `model_reasoning_effort = "low"`) {
+					t.Errorf("sync must keep the edit:\n%s", native)
+				}
+			})
+		}
+	}
+}
+
+func TestImportCodex_KeepsAnEffortAnEarlierImportWroteAndNotesIt(t *testing.T) {
+	for _, record := range []string{"record", "none"} {
+		t.Run(record, func(t *testing.T) {
+			codexTierEffortProject(t, "{codex: sol, effort: high}", "base.yaml", "model: fast\n", record)
+			settings := "# seeded by import\neffort: high # pinned\nx-codex: {approval_policy: never}\n"
+			writeFile(t, ".agnostic-ai/settings/codex.yaml", settings)
+
+			out, err := runCLI(t, "import", "codex", "--overwrite")
+			if err != nil {
+				t.Fatalf("import: %v\n%s", err, out)
+			}
+			if got := readFile(t, ".agnostic-ai/settings/codex.yaml"); got != settings {
+				t.Errorf("the settings spec must stay as written:\n%s", got)
+			}
+			if !strings.Contains(out, ".agnostic-ai/settings/codex.yaml sets effort: high, the effort of model tier fast; delete that line so sync follows fast") {
+				t.Errorf("the note must name the file and the effort it holds:\n%s", out)
+			}
+			if overlay := readOptionalFile(t, codexOverlayRelPath()); strings.Contains(overlay, "model_reasoning_effort") {
+				t.Errorf("the overlay must not pin the effort:\n%s", overlay)
+			}
+		})
+	}
+}
+
+// settingsEffortTargets names each target's settings spec, native file
+// and native effort key, and the overlay an import may fill.
+var settingsEffortTargets = map[string]struct{ spec, native, key, overlay string }{
+	"claude":    {"claude.yaml", ".claude/settings.json", "effortLevel", ".agnostic-ai/overlays/claude.settings.json"},
+	"qwen":      {"qwen.yaml", ".qwen/settings.json", "reasoningEffort", ""},
+	"codebuddy": {"codebuddy.yaml", ".codebuddy/settings.json", "reasoningEffort", ""},
+	"pi":        {"pi.yaml", ".pi/settings.json", "defaultThinkingLevel", ""},
+	"factory":   {"factory.yaml", ".factory/settings.json", "reasoningEffort", ""},
+	"augment":   {"permissions-augment.yaml", ".augment/settings.json", "defaultThinkingLevel", ""},
+	"copilot":   {"copilot.yaml", ".github/copilot/settings.json", "effortLevel", ""},
+	"junie":     {"junie.yaml", ".junie/config.json", "effort", ""},
+}
+
+func TestImport_LeavesOutASettingsEffortTheModelTierGives(t *testing.T) {
+	for target, files := range settingsEffortTargets {
+		for _, record := range []string{"record", "none"} {
+			t.Run(target+"/"+record, func(t *testing.T) {
+				testutil.Chdir(t, t.TempDir())
+				silence(t)
+				writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: ["+target+"]\nbuiltins: []\nmodels:\n  fast: {default: m-x, effort: high}\n")
+				writeFile(t, ".agnostic-ai/settings/base.yaml", "model: fast\n")
+				runSyncOK(t)
+				want := fmt.Sprintf("%q: %q", files.key, "high")
+				if native := readFile(t, files.native); !strings.Contains(native, want) {
+					t.Fatalf("sync must write %s:\n%s", want, native)
+				}
+				if record == "none" {
+					if err := os.Remove(".agnostic-ai/.sync-state"); err != nil {
+						t.Fatal(err)
+					}
+				}
+
+				if out, err := runCLI(t, "import", target, "--overwrite"); err != nil {
+					t.Fatalf("import: %v\n%s", err, out)
+				}
+				if spec := readOptionalFile(t, ".agnostic-ai/settings/"+files.spec); strings.Contains(spec, "high") {
+					t.Errorf("%s must not gain the tier's effort:\n%s", files.spec, spec)
+				}
+				if lines := settingsEffortLines(t); len(lines) > 0 {
+					t.Errorf("no settings spec may gain an effort the tier gives: %q", lines)
+				}
+				if files.overlay != "" {
+					if overlay := readOptionalFile(t, files.overlay); strings.Contains(overlay, files.key) {
+						t.Errorf("the overlay must not pin the tier's effort:\n%s", overlay)
+					}
+				}
+
+				writeFile(t, "agnostic-ai.yaml", strings.Replace(readFile(t, "agnostic-ai.yaml"), "high", "low", 1))
+				assertSyncCheckClean(t)
+				want = fmt.Sprintf("%q: %q", files.key, "low")
+				if native := readFile(t, files.native); !strings.Contains(native, want) {
+					t.Errorf("sync must follow the tier's new effort, %s:\n%s", want, native)
+				}
+			})
+		}
+	}
+}
+
+func TestImport_KeepsANativeEffortTheTargetRejects(t *testing.T) {
+	for name, tc := range map[string]struct{ target, effort, file, want string }{
+		"claude max":     {"claude", "max", ".agnostic-ai/overlays/claude.settings.json", `"effortLevel": "max"`},
+		"codebuddy none": {"codebuddy", "none", ".agnostic-ai/settings/codebuddy.yaml", "x-codebuddy:\n    reasoningEffort: none\n"},
+		"qwen none":      {"qwen", "none", ".agnostic-ai/settings/qwen.yaml", "x-qwen:\n    model:\n        reasoningEffort: none\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			files := settingsEffortTargets[tc.target]
+			testutil.Chdir(t, t.TempDir())
+			silence(t)
+			writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: ["+tc.target+"]\nbuiltins: []\nmodels:\n  fast: {default: m-x, effort: "+tc.effort+"}\n")
+			writeFile(t, ".agnostic-ai/settings/base.yaml", "model: fast\n")
+			runSyncOK(t)
+			native := readFile(t, files.native)
+			at := strings.LastIndex(native, "\n}")
+			writeFile(t, files.native, native[:at]+fmt.Sprintf(",\n  %q: %q", files.key, tc.effort)+native[at:])
+			if tc.target == "qwen" {
+				writeFile(t, files.native, "{\n  \"model\": {\n    \"name\": \"m-x\",\n    \"reasoningEffort\": \"none\"\n  }\n}\n")
+			}
+
+			if out, err := runCLI(t, "import", tc.target, "--overwrite"); err != nil {
+				t.Fatalf("import: %v\n%s", err, out)
+			}
+			if got := readFile(t, tc.file); !strings.Contains(got, tc.want) {
+				t.Errorf("a value the target rejects must stay, want %s:\n%s", tc.want, got)
+			}
+		})
+	}
+}
+
+func TestImport_KeepsASettingsEffortAnEarlierImportWrote(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	silence(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [pi]\nbuiltins: []\nmodels:\n  fast: {default: m-x, effort: high}\n")
+	writeFile(t, ".agnostic-ai/settings/base.yaml", "model: fast\n")
+	writeFile(t, ".agnostic-ai/settings/pi.yaml", "effort: high\n")
+	runSyncOK(t)
+
+	if out, err := runCLI(t, "import", "pi", "--overwrite"); err != nil {
+		t.Fatalf("import: %v\n%s", err, out)
+	}
+	if got := readFile(t, ".agnostic-ai/settings/pi.yaml"); got != "effort: high\n" {
+		t.Errorf("import must keep an effort the settings spec holds:\n%s", got)
+	}
+}

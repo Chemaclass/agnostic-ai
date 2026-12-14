@@ -323,8 +323,11 @@ func (im importer) writeQwenSettings(root string, src config.Sources, path strin
 			if err != nil {
 				return 0, err
 			}
-			if plan == effortPromote {
+			switch plan {
+			case effortPromote:
 				doc["effort"] = level
+				delete(model, "reasoningEffort")
+			case effortGiven:
 				delete(model, "reasoningEffort")
 			}
 			if name, _ := model["name"].(string); name != "" {

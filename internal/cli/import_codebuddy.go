@@ -331,6 +331,8 @@ func (im importer) importCodebuddySettings(root, path string, src config.Sources
 	case effortPromote:
 		maps.Copy(doc, settingsEffortSpec(plan, "codebuddy", "reasoningEffort", level))
 		delete(native, "reasoningEffort")
+	case effortGiven:
+		delete(native, "reasoningEffort")
 	case effortStays:
 		// The leftover native keys become x-codebuddy, so a value the other
 		// specs already resolve to is dropped instead of pinned there.

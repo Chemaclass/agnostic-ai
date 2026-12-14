@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"slices"
 
 	"go.yaml.in/yaml/v3"
 
@@ -24,7 +25,15 @@ const (
 	// effortOverride keeps it under x-<target>, because another settings
 	// spec already sets an effort that would replace it.
 	effortOverride
+	// effortGiven drops it: the settings specs left after the import give
+	// target that effort, through a model tier or the importer's own spec.
+	// A copy would stop sync from following a later tier change.
+	effortGiven
 )
+
+// importKeepsOwnSettings names the targets whose importer leaves its own
+// settings spec as written when it promotes no effort.
+var importKeepsOwnSettings = map[string]bool{"codex": true}
 
 // planSettingsEffort decides where target's native repository effort
 // value goes. own is the settings file this importer writes, which a
@@ -47,10 +56,49 @@ func (im importer) planSettingsEffort(target string, value any, settingsDir, own
 			return effortOverride, level, nil
 		}
 	}
-	if adapters.AcceptsSettingsEffort(target, level) {
-		return effortPromote, level, nil
+	if !adapters.AcceptsSettingsEffort(target, level) {
+		return effortStays, level, nil
 	}
-	return effortStays, level, nil
+	after, err := im.settingsSpecsAfterImport(target, settingsDir, own)
+	if err != nil {
+		return effortStays, "", err
+	}
+	rewritesOwnEffort := !importKeepsOwnSettings[target] && im.settingsSpecEntry(filepath.Join(settingsDir, own), "effort") != nil
+	if given, _ := im.settingsEffort(after, target); given == level && !rewritesOwnEffort {
+		return effortGiven, level, nil
+	}
+	return effortPromote, level, nil
+}
+
+// settingsSpecsAfterImport reads the settings specs under dir that sync
+// sends to target, as the import leaves them: own is left out, since the
+// import rewrites it, unless target's importer keeps it as written.
+func (im importer) settingsSpecsAfterImport(target, dir, own string) ([]spec.Entry, error) {
+	specs, err := im.otherSettingsSpecsFor(target, dir, "")
+	if err != nil || importKeepsOwnSettings[target] {
+		return specs, err
+	}
+	ownPath := filepath.Join(dir, own)
+	return slices.DeleteFunc(specs, func(entry spec.Entry) bool { return entry.Path == ownPath }), nil
+}
+
+// settingsEffort is the repository effort sync writes for target from
+// specs once their model tiers apply, and the tier that gives it, or ""
+// when a spec sets it itself.
+func (im importer) settingsEffort(specs []spec.Entry, target string) (any, string) {
+	b := spec.Bundle{Settings: slices.Clone(specs)}
+	b.ApplyModelTiers(im.configTiers())
+	var effort any
+	tier := ""
+	for i, entry := range b.Settings {
+		if value := adapters.SettingsEffort([]spec.Entry{entry}, target); value != nil {
+			effort, tier = value, entry.ModelTier
+			if _, own := specs[i].Meta["effort"]; own {
+				tier = ""
+			}
+		}
+	}
+	return effort, tier
 }
 
 // otherSettingsSpecsFor reads the settings specs under dir, except own,

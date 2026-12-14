@@ -233,7 +233,8 @@ func claudeOwnedPermissionRules(root, settingsDir string, files projectfs.Access
 }
 
 // moveClaudeEffortLevel moves effortLevel out of doc into a settings
-// spec whenever a settings spec decides what sync writes for it.
+// spec whenever a settings spec decides what sync writes for it, and
+// drops it when the settings specs already give that level.
 func (im importer) moveClaudeEffortLevel(doc *adapters.OrderedJSON, settingsDir string) (bool, error) {
 	raw, ok := doc.Get("effortLevel")
 	if !ok {
@@ -246,6 +247,10 @@ func (im importer) moveClaudeEffortLevel(doc *adapters.OrderedJSON, settingsDir 
 	plan, level, err := im.planSettingsEffort("claude", value, settingsDir, claudeSettingsSpec)
 	if err != nil || plan == effortStays {
 		return false, err
+	}
+	if plan == effortGiven {
+		doc.Delete("effortLevel")
+		return false, nil
 	}
 	if err := im.writeSettingsSpec(settingsDir, claudeSettingsSpec, settingsEffortSpec(plan, "claude", "effortLevel", level)); err != nil {
 		return false, err
