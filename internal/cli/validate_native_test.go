@@ -250,10 +250,9 @@ func TestValidate_AcceptsCodexInterruptHookEvent(t *testing.T) {
 	}
 }
 
-// The older grouped docs.qoder.com/cli/hooks page leaves these events
-// out; the hooks reference and the emitter, which passes `event:`
-// through verbatim, take them.
-func TestValidate_AcceptsQoderHookEventsOutsideTheGroupedPage(t *testing.T) {
+// The emitter passes `event:` through verbatim, so validate must not
+// reject an event the Qoder adapter writes.
+func TestValidate_AcceptsQoderTaskSetupAndQueryEndHookEvents(t *testing.T) {
 	for _, event := range []string{"TaskCreated", "TaskCompleted", "TeammateIdle", "Setup", "QueryEnd"} {
 		t.Run(event, func(t *testing.T) {
 			dir := t.TempDir()
