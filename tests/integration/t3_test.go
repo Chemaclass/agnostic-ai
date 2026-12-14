@@ -134,6 +134,8 @@ func TestT3_WorktreeSetupSyncsANewLinkedWorktree(t *testing.T) {
 	writeProjectFile(t, project, "agnostic-ai.yaml", "version: 1\ntargets: [codex]\nbuiltins: []\ngitignore:\n  enabled: true\n")
 	writeProjectFile(t, project, ".agnostic-ai/rules/style.md", "---\nname: style\ndescription: Code style\n---\nUse clear names.\n")
 	handoffGit(t, project, "init")
+	// A CRLF checkout would give the linked worktree other bytes than the main one.
+	handoffGit(t, project, "config", "core.autocrlf", "false")
 	t3Command(t, project, true, "sync")
 	handoffGit(t, project, "add", ".")
 	handoffGit(t, project, "-c", "user.name=T3 Test", "-c", "user.email=t3@example.invalid", "-c", "commit.gpgsign=false", "commit", "-m", "fixture")
