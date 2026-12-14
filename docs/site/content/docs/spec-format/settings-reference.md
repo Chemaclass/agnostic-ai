@@ -13,7 +13,7 @@ See [Settings](@/docs/spec-format/settings.md) for the shared fields.
 
 ## Effort by target {#effort-by-target}
 
-`effort` reaches the tools below. A value the tool does not accept, or `effort` on any other tool, raises a sync note instead. `x-<target>` wins, so `x-claude.effortLevel` overrides the portable value. `import` fills `effort` from these keys when the tool accepts the value and no other settings spec for that tool sets it; otherwise the value goes under `x-<target>`. A value that a [model tier](@/docs/configuration-reference.md#models) named in the settings specs already gives the tool is left out, so sync keeps following the tier. Kimi import does not read effort.
+`effort` reaches the tools below. A value the tool does not accept, or `effort` on any other tool, raises a sync note instead. `x-<target>` wins, so `x-claude.effortLevel` overrides the portable value. `import` fills `effort` from these keys when the tool accepts the value and no other settings spec for that tool sets it; otherwise the value goes under `x-<target>`. A value the tool accepts that a [model tier](@/docs/configuration-reference.md#models) named in the settings specs already gives it is left out, so sync keeps following the tier. Kimi import does not read effort.
 
 | Target | Native key | Accepted values |
 |---|---|---|

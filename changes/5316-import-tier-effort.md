@@ -7,4 +7,4 @@
 
 ### General
 
-- Settings import for Claude Code, Qwen Code, CodeBuddy, Pi, Factory and Augment leaves out an effort a model tier already gives (#5316).
+- Settings import for Claude Code, Copilot, Junie, Qwen Code, CodeBuddy, Pi, Factory and Augment leaves out an effort a model tier gives (#5316).

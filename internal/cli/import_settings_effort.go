@@ -56,6 +56,9 @@ func (im importer) planSettingsEffort(target string, value any, settingsDir, own
 			return effortOverride, level, nil
 		}
 	}
+	if !adapters.AcceptsSettingsEffort(target, level) {
+		return effortStays, level, nil
+	}
 	after, err := im.settingsSpecsAfterImport(target, settingsDir, own)
 	if err != nil {
 		return effortStays, "", err
@@ -64,10 +67,7 @@ func (im importer) planSettingsEffort(target string, value any, settingsDir, own
 	if given, _ := im.settingsEffort(after, target); given == level && !rewritesOwnEffort {
 		return effortGiven, level, nil
 	}
-	if adapters.AcceptsSettingsEffort(target, level) {
-		return effortPromote, level, nil
-	}
-	return effortStays, level, nil
+	return effortPromote, level, nil
 }
 
 // settingsSpecsAfterImport reads the settings specs under dir that sync
