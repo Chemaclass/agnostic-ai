@@ -250,12 +250,10 @@ func TestValidate_AcceptsCodexInterruptHookEvent(t *testing.T) {
 	}
 }
 
-// docs.qoder.com/cli/hooks-reference's own Event Types table carries 27
-// rows; hookEventsByTarget tracked the 23 on the older grouped
-// `/cli/hooks` page. The emitter passes `event:` through verbatim, so
-// all four already worked and validate flagged them as unknown by
-// mistake (#744).
-func TestValidate_AcceptsQoderTaskAndSetupHookEvents(t *testing.T) {
+// The older grouped docs.qoder.com/cli/hooks page leaves these events
+// out; the hooks reference and the emitter, which passes `event:`
+// through verbatim, take them.
+func TestValidate_AcceptsQoderHookEventsOutsideTheGroupedPage(t *testing.T) {
 	for _, event := range []string{"TaskCreated", "TaskCompleted", "TeammateIdle", "Setup", "QueryEnd"} {
 		t.Run(event, func(t *testing.T) {
 			dir := t.TempDir()
