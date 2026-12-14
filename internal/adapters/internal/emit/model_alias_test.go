@@ -81,3 +81,24 @@ func TestModelAliasIn_NamesTheAliasATargetResolved(t *testing.T) {
 		t.Errorf("x-codex.model is literal, got alias %q", alias)
 	}
 }
+
+func TestModelAliasNames_CountsTheCurrentAndEarlierIDsOfAnAlias(t *testing.T) {
+	for _, tc := range []struct {
+		target, alias, model string
+		want                 bool
+	}{
+		{"codex", "sol", "gpt-6.2-sol", true},
+		{"codex", "sol", "gpt-6.1-sol", true},
+		{"codex", "astra", "gpt-6-astra", true},
+		{"codex", "terra", "gpt-5.6-terra", true},
+		{"codex", "luna", "gpt-6-luna", true},
+		{"codex", "sol", "gpt-6-astra", false},
+		{"codex", "sol", "gpt-9-nova", false},
+		{"codex", "gpt-6.1-sol", "gpt-6.1-sol", false},
+		{"gemini", "sol", "gpt-6.1-sol", false},
+	} {
+		if got := ModelAliasNames(tc.target, tc.alias, tc.model); got != tc.want {
+			t.Errorf("ModelAliasNames(%s, %s, %s) = %v, want %v", tc.target, tc.alias, tc.model, got, tc.want)
+		}
+	}
+}

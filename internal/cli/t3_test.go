@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -41,18 +42,118 @@ func TestT3_PrintsOnlyManualActions(t *testing.T) {
 	}
 }
 
+func t3Scripts(t *testing.T, args ...string) []any {
+	t.Helper()
+	out, err := runCLI(t, append([]string{"t3"}, args...)...)
+	var file struct{ Scripts []any }
+	if err == nil {
+		err = json.Unmarshal([]byte(out), &file)
+	}
+	if err != nil {
+		t.Fatalf("%v: %v\n%s", args, err, out)
+	}
+	return file.Scripts
+}
+
+func TestT3_WorktreeSetupAddsOneSetupAction(t *testing.T) {
+	setup := map[string]any{
+		"name": "Sync generated files", "icon": "configure", "command": "agnostic-ai sync --keep-edits --quiet",
+		"runOnWorktreeCreate": true, "async": false,
+	}
+	for _, preview := range [][]string{nil, {"--preview-port", "14326"}} {
+		manual := t3Scripts(t, preview...)
+		got := t3Scripts(t, append([]string{"--worktree-setup"}, preview...)...)
+		if want := append(slices.Clone(manual), any(setup)); !reflect.DeepEqual(got, want) {
+			t.Errorf("%v: got %v, want %v", preview, got, want)
+		}
+		for _, script := range manual {
+			for _, key := range []string{"runOnWorktreeCreate", "runOnSettle", "stopOnSettle", "async"} {
+				if _, ok := script.(map[string]any)[key]; ok {
+					t.Errorf("%v: manual action %v sets %s", preview, script, key)
+				}
+			}
+		}
+	}
+}
+
+// T3 Code drops the whole file when one entry has a key or icon outside its schema.
+// The names mirror packages/contracts/src/t3ProjectFile.ts at pingdotgg/t3code@8b22afac.
+// T3 matches keys exactly, so the test compares names instead of decoding into a struct.
+func TestT3_OutputUsesOnlyT3SchemaKeysAndIcons(t *testing.T) {
+	rootKeys := []string{
+		"$schema", "iconPath", "defaultThreadEnvMode", "worktreeSubmodules", "ignoreRepositories",
+		"worktreeLayout", "worktreeSparsePatternsPath", "scripts",
+	}
+	text := []string{"name", "command", "icon", "previewUrl"}
+	flags := []string{"runOnWorktreeCreate", "runOnSettle", "stopOnSettle", "async", "autoOpenPreview"}
+	icons := []any{"play", "test", "lint", "configure", "build", "debug"}
+	for _, args := range [][]string{
+		{"t3"}, {"t3", "--preview-port", "14326"}, {"t3", "--worktree-setup"},
+		{"t3", "--worktree-setup", "--preview-port", "14326"},
+	} {
+		out, err := runCLI(t, args...)
+		var file map[string]any
+		if err == nil {
+			err = json.Unmarshal([]byte(out), &file)
+		}
+		if err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+		for key := range file {
+			if !slices.Contains(rootKeys, key) {
+				t.Errorf("%v: unknown root key %q", args, key)
+			}
+		}
+		scripts, _ := file["scripts"].([]any)
+		if file["$schema"] != "https://t3.codes/schema/t3.json" || len(scripts) == 0 || len(scripts) > 50 {
+			t.Errorf("%v: schema %v with %d scripts", args, file["$schema"], len(scripts))
+		}
+		names := map[string]bool{}
+		for _, entry := range scripts {
+			script, _ := entry.(map[string]any)
+			for key, value := range script {
+				_, isText := value.(string)
+				_, isFlag := value.(bool)
+				known := isText && slices.Contains(text, key) || isFlag && slices.Contains(flags, key)
+				if !known {
+					t.Errorf("%v: %v has unknown or mistyped key %q", args, script["name"], key)
+				}
+				if isText && strings.TrimSpace(value.(string)) == "" {
+					t.Errorf("%v: %v has an empty %s", args, script["name"], key)
+				}
+			}
+			name, _ := script["name"].(string)
+			if _, ok := script["command"].(string); name == "" || !ok || names[strings.ToLower(name)] {
+				t.Errorf("%v: missing or repeated name or command in %v", args, script)
+			}
+			names[strings.ToLower(name)] = true
+			if icon, ok := script["icon"]; ok && !slices.Contains(icons, icon) {
+				t.Errorf("%v: %s has unknown icon %v", args, name, icon)
+			}
+			if _, ok := script["async"]; ok && script["runOnWorktreeCreate"] != true {
+				t.Errorf("%v: %s sets async without runOnWorktreeCreate", args, name)
+			}
+			if _, ok := script["autoOpenPreview"]; ok && script["previewUrl"] == nil {
+				t.Errorf("%v: %s sets autoOpenPreview without previewUrl", args, name)
+			}
+		}
+	}
+}
+
 func TestT3_InvalidPortsReturnFlagErrorsWithoutOutput(t *testing.T) {
 	for _, flag := range []string{
 		"--preview-port", "--preview-port=", "--preview-port=0", "--preview-port=-1",
 		"--preview-port=+1", "--preview-port=65536", "--preview-port=1.5", "--preview-port=0x20",
 		"--preview-port= 42", "--preview-port=localhost:42", "--preview-port=42;echo",
 	} {
-		root := NewRootCmd("test")
-		var out bytes.Buffer
-		root.SetOut(&out)
-		_, err := Execute(t.Context(), root, []string{"t3", flag})
-		if errs.CodeOf(err) != errs.CodeFlagConflict || out.Len() != 0 {
-			t.Errorf("%q: error %v, output %q", flag, err, out.String())
+		for _, args := range [][]string{{"t3", flag}, {"t3", "--worktree-setup", flag}} {
+			root := NewRootCmd("test")
+			var out bytes.Buffer
+			root.SetOut(&out)
+			_, err := Execute(t.Context(), root, args)
+			if errs.CodeOf(err) != errs.CodeFlagConflict || out.Len() != 0 {
+				t.Errorf("%q: error %v, output %q", args, err, out.String())
+			}
 		}
 	}
 	if out, err := runCLI(t, "t3", "file"); err == nil || out != "" {

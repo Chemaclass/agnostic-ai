@@ -37,7 +37,7 @@ func TestProject_ForwardedHooksCacheSuccessfulProbes(t *testing.T) {
 	configPath := filepath.Join(root, "agnostic-ai.yaml")
 	writeFile(t, configPath, "version: 1\nrequires: '0.83.0'\ntargets: [codex]\n")
 	if _, err := runCLI(t, "project", "--", "hook", "mailbox"); err == nil ||
-		!strings.Contains(err.Error(), "is 0.82.0, but requires 0.83.0; run `agnostic-ai project --bootstrap` (the lockfile must satisfy requires)") {
+		!strings.Contains(err.Error(), "is 0.82.0, but requires 0.83.0; replace it with a version that satisfies requires") {
 		t.Errorf("a warm binary must satisfy the current requires: %v", err)
 	}
 	launches, err := os.ReadFile(log)
