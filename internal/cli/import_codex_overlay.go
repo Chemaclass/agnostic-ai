@@ -14,12 +14,15 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
+	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codex"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 const (
@@ -101,7 +104,11 @@ func (im importer) importCodexConfigOverlay(root, settingsDir string, syncRoots 
 	if err != nil {
 		return false, false, err
 	}
-	if raw, promoted, err = im.promoteCodexEffort(raw, doc, settingsDir); err != nil {
+	raw, ownModel, err := im.dropAliasedCodexModel(root, raw, doc, settingsDir)
+	if err != nil {
+		return false, false, err
+	}
+	if raw, promoted, err = im.promoteCodexEffort(raw, doc, settingsDir, ownModel); err != nil {
 		return false, false, err
 	}
 	if len(doc) == 0 {
@@ -355,30 +362,140 @@ func (im importer) dropSyncWritableRoots(raw string, doc map[string]any, granted
 // and doc into the portable settings `effort`. A value another settings
 // spec shadows stays, since the overlay outranks portable settings. The
 // text edit is kept only when raw still decodes to doc without the key,
-// so an unusual layout stays in the overlay untouched.
-func (im importer) promoteCodexEffort(raw string, doc map[string]any, settingsDir string) (string, bool, error) {
+// so an unusual layout stays in the overlay untouched. model, when set,
+// is the key and value of the `model` entry of the settings spec it
+// rewrites, which stays there as written.
+func (im importer) promoteCodexEffort(raw string, doc map[string]any, settingsDir string, model []*yaml.Node) (string, bool, error) {
 	const key = "model_reasoning_effort"
 	plan, level, err := im.planSettingsEffort("codex", doc[key], settingsDir, codexSettingsSpec)
 	if err != nil || plan != effortPromote {
 		return raw, false, err
 	}
+	stripped, ok := withoutTopLevelTOMLKey(raw, doc, key)
+	if !ok {
+		return raw, false, nil
+	}
+	var effort yaml.Node
+	if err := effort.Encode(settingsEffortSpec(plan, "codex", key, level)); err != nil {
+		return raw, false, fmt.Errorf("marshal settings %s: %w", codexSettingsSpec, err)
+	}
+	written := &yaml.Node{Kind: yaml.MappingNode, Content: append(slices.Clone(model), effort.Content...)}
+	var settings bytes.Buffer
+	enc := yaml.NewEncoder(&settings)
+	enc.SetIndent(2)
+	if err := enc.Encode(written); err != nil {
+		return raw, false, fmt.Errorf("marshal settings %s: %w", codexSettingsSpec, err)
+	}
+	if err := enc.Close(); err != nil {
+		return raw, false, fmt.Errorf("marshal settings %s: %w", codexSettingsSpec, err)
+	}
+	if err := im.writeSettingsBytes(settingsDir, codexSettingsSpec, settings.Bytes()); err != nil {
+		return raw, false, err
+	}
+	delete(doc, key)
+	return stripped, true, nil
+}
+
+// dropAliasedCodexModel removes a top-level `model` from raw and doc when
+// the settings specs give Codex a vendor alias that names that id. Kept,
+// the overlay would outrank the alias and pin the id. An overlay that
+// already holds a `model` line keeps it, since a user may pin one on
+// purpose, and import writes the native id into it as before; when that
+// id is one of the alias, a note says how to follow the alias again.
+// ownModel is the `model` entry of codex.yaml, which promoteCodexEffort
+// rewrites, once the overlay no longer carries the model.
+func (im importer) dropAliasedCodexModel(root, raw string, doc map[string]any, settingsDir string) (string, []*yaml.Node, error) {
+	const key = "model"
+	model, _ := doc[key].(string)
+	if model == "" {
+		return raw, nil, nil
+	}
+	settings, err := im.otherSettingsSpecsFor("codex", settingsDir, "")
+	if err != nil {
+		return raw, nil, err
+	}
+	alias := settingsModelAlias(settings, im.configTiers(), "codex")
+	if im.codexOverlayHoldsModel(root) {
+		if adapters.ModelAliasNames("codex", alias, model) {
+			im.output().Keptf("note: %s pins model = %q, an id of the settings alias %s; delete that line so sync follows %s\n", codexOverlayRelPath(), model, alias, alias)
+		}
+		return raw, nil, nil
+	}
+	if !im.aliasNamesModel("codex", alias, model) {
+		return raw, nil, nil
+	}
+	stripped, ok := withoutTopLevelTOMLKey(raw, doc, key)
+	if !ok {
+		return raw, nil, nil
+	}
+	delete(doc, key)
+	return stripped, im.settingsSpecEntry(filepath.Join(settingsDir, codexSettingsSpec), key), nil
+}
+
+// settingsSpecEntry is the key and value nodes of key in the settings
+// spec at path, as written, or nil when it has none.
+func (im importer) settingsSpecEntry(path, key string) []*yaml.Node {
+	data, err := im.readRegular(path)
+	if err != nil {
+		return nil
+	}
+	var doc yaml.Node
+	if yaml.Unmarshal(data, &doc) != nil {
+		return nil
+	}
+	mapping := topMapping(&doc)
+	if mapping == nil || mapping.Kind != yaml.MappingNode {
+		return nil
+	}
+	if at := textedit.MappingIndex(mapping, key); at >= 0 {
+		return mapping.Content[at : at+2]
+	}
+	return nil
+}
+
+// codexOverlayHoldsModel reports whether the overlay under root sets a
+// top-level `model`.
+func (im importer) codexOverlayHoldsModel(root string) bool {
+	data, err := im.readRegular(codexOverlayPath(root))
+	if err != nil {
+		return false
+	}
+	overlay := map[string]any{}
+	if _, err := toml.Decode(string(data), &overlay); err != nil {
+		return false
+	}
+	_, ok := overlay["model"]
+	return ok
+}
+
+// settingsModelAlias is the vendor alias the last settings spec that
+// gives target a model names, after tiers, or "" for an exact id.
+func settingsModelAlias(settings []spec.Entry, tiers map[string]config.ModelTier, target string) string {
+	b := spec.Bundle{Settings: slices.Clone(settings)}
+	b.ApplyModelTiers(tiers)
+	alias := ""
+	for _, entry := range b.Settings {
+		if adapters.SettingsModel([]spec.Entry{entry}, target) != "" {
+			alias = adapters.ModelAliasIn(entry.Meta, target)
+		}
+	}
+	return alias
+}
+
+// withoutTopLevelTOMLKey returns raw without its top-level key line, and
+// false when the edited text no longer decodes to doc without key, so an
+// unusual layout stays untouched.
+func withoutTopLevelTOMLKey(raw string, doc map[string]any, key string) (string, bool) {
 	stripped := stripTopLevelTOMLKey(raw, key)
 	got := map[string]any{}
 	if _, err := toml.Decode(stripped, &got); err != nil {
-		return raw, false, nil
+		return raw, false
 	}
 	delete(got, "hooks")
 	delete(got, "mcp_servers")
 	want := maps.Clone(doc)
 	delete(want, key)
-	if !reflect.DeepEqual(got, want) {
-		return raw, false, nil
-	}
-	if err := im.writeSettingsSpec(settingsDir, codexSettingsSpec, settingsEffortSpec(plan, "codex", key, level)); err != nil {
-		return raw, false, err
-	}
-	delete(doc, key)
-	return stripped, true, nil
+	return stripped, reflect.DeepEqual(got, want)
 }
 
 // stripTopLevelTOMLKey removes the single-line `key = value` assignment

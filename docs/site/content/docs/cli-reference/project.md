@@ -29,7 +29,7 @@ Put a command for the project binary after `--`. The binary's exit code is passe
 <summary>Version checks, mismatches, and limits</summary>
 
 - It finds the nearest project config at or above the working directory; a built-in hook can use the host's project-directory variable instead.
-- A mismatch names the installed and required versions and the `agnostic-ai project --bootstrap` recovery. Conflicting exact declarations stop before any install. npm ranges, tags, aliases, prereleases, and file dependencies are not read as requirements; state those in `requires`.
+- A mismatch names the installed and required versions and the `agnostic-ai project --bootstrap` recovery. When `package.json` declares no agnostic-ai, bootstrap cannot install one, so the message says to replace the binary at the printed path with a version that satisfies `requires`, and `--bootstrap` reports the mismatch first, then why it cannot install. Conflicting exact declarations stop before any install. npm ranges, tags, aliases, prereleases, and file dependencies are not read as requirements; state those in `requires`.
 - With `--against index` or `HEAD`, version requirements come from the staged files or commit. The binary comes from the working checkout. A config that is not staged or committed fails with the Git root's path.
 - Version and command checks share ten seconds. A failed check shows up to 64 KiB of the command's error output, marking cut-off text, timeouts, and cancellation. Warnings from a successful command do not fail it.
 - A binary without `project` gets an instruction to upgrade the owning package through its package manager.
@@ -65,7 +65,7 @@ agnostic-ai project -- doctor --checks project --check-references
 
 Start your environment after these lines, so a failed check stops it. The second command checks every configured target, including local Markdown links in generated skills, without approving hooks on this machine. The project binary must support `doctor --checks project`. Keep the package pin, lockfile, and `requires` aligned.
 
-- Missing or mismatched project binary: run `agnostic-ai project --bootstrap`, then repeat the checks.
+- Missing or mismatched project binary: run `agnostic-ai project --bootstrap`, then repeat the checks. If `package.json` declares no agnostic-ai, replace the binary at the path in the message instead.
 - Only ignored generated files missing: run `agnostic-ai project`.
 - Drift: move manual edits into the source first.
 

@@ -184,6 +184,12 @@ func ModelAliasIn(meta map[string]any, target string) string { return emit.Model
 // (re-exported from the emit layer).
 func ModelAlias(target, alias string) (string, bool) { return emit.ModelAlias(target, alias) }
 
+// ModelAliasNames reports whether alias names model for target today, or
+// named it in an earlier release.
+func ModelAliasNames(target, alias, model string) bool {
+	return emit.ModelAliasNames(target, alias, model)
+}
+
 // ForeignClaudeModel reports whether model is a Claude model name that
 // target's agent `model` key cannot load.
 func ForeignClaudeModel(target, model string) bool {

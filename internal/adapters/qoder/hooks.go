@@ -2,6 +2,7 @@ package qoder
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claudehooks"
@@ -48,6 +49,11 @@ var hookLifecycle = []string{
 	"PreModelSwitch", "PostModelSwitch", "QueryEnd",
 }
 
+const (
+	queryEndEvent      = "QueryEnd"
+	queryEndMaxTimeout = 15
+)
+
 func (Adapter) HookEvents() []string { return slices.Clone(hookLifecycle) }
 
 var nativeHookHandlerKeys = []string{"if", "once", "async", "asyncRewake", "shell"}
@@ -72,7 +78,7 @@ func (Adapter) NativeHookHandlerKeys() []string { return nativeHookHandlerKeys }
 // diverge from Claude's, qoder needs no coverage note here (#629).
 //
 // Command handlers emit `type`, `command`, `args`,
-// `timeout` (seconds, vendor default 600), `statusMessage`, `async`,
+// `timeout` (seconds, vendor default 600; QueryEnd waits 5 to 15), `statusMessage`, `async`,
 // `asyncRewake`, `shell`, `if`, and `once`. All nine are documented on
 // docs.qoder.com/cli/hooks' `command` hook entry with the same
 // semantics claudehooks.CommandEntry already models for Claude Code.
@@ -103,11 +109,15 @@ func buildHooksBlockWithSession(sess *emit.Session, hooks []spec.Entry, notes *e
 	var groups emit.HookGroups[string, hookEntry]
 	execFormShell := 0
 	onceNoOp := 0
+	queryEndOverLimit := 0
 
 	for _, h := range hooks {
 		event, _ := h.Meta["event"].(string)
 		if event == "" {
 			continue
+		}
+		if event == queryEndEvent && emit.HookIntMeta(h.Meta, "timeout") > queryEndMaxTimeout {
+			queryEndOverLimit++
 		}
 		matcher, _ := h.Meta["matcher"].(string)
 		hookType, _ := h.Meta["type"].(string)
@@ -165,6 +175,14 @@ func buildHooksBlockWithSession(sess *emit.Session, hooks []spec.Entry, notes *e
 		"Qoder ignores shell once args is set: exec form runs the binary directly, with no shell")
 	notes.FieldNoOp(target, spec.KindHook, "once", onceNoOp,
 		"Qoder only honors once for session-scoped hooks, such as those in Subagent frontmatter; a settings.json hook keeps running every time")
+	if queryEndOverLimit > 0 {
+		hooksWord := "hooks"
+		if queryEndOverLimit == 1 {
+			hooksWord = "hook"
+		}
+		notes.NoteTargetText(target, spec.KindHook, queryEndOverLimit,
+			fmt.Sprintf("Qoder documents 15 seconds as the most a QueryEnd hook can wait, and `timeout` on %d QueryEnd %s is above that; set 15 or less (sync still writes the value)", queryEndOverLimit, hooksWord))
+	}
 	order, byEvent := emit.OrderedHookGroups(groups, hookLifecycle, cmp.Compare[string], func(matcher string, handlers []hookEntry) hookGroup {
 		return hookGroup{Matcher: matcher, Hooks: handlers}
 	})

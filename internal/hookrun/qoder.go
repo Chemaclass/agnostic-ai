@@ -2,6 +2,7 @@ package hookrun
 
 import (
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -44,9 +45,50 @@ import (
 //   - The Edit tool's tool_input; only Write's is shown.
 //   - The decision rules of TaskCreated, TaskCompleted, TeammateIdle, and
 //     Setup, which the event reference leaves out.
+//   - Any decision of QueryEnd, which "record[s] a main-conversation
+//     request's outcome".
 const qoderDocs = "https://docs.qoder.com/cli/hooks"
 
 const qoderDefaultTimeout = 600 * time.Second
+
+// The QueryEnd limits are the vendor's: "five-second wait
+// by default. Use `timeout` to extend it to at most 15 seconds".
+const (
+	qoderQueryEndDefaultTimeout = 5 * time.Second
+	qoderQueryEndMaxTimeout     = 15 * time.Second
+)
+
+// qoderTimeoutNote says when hook run stops a QueryEnd hook sooner than
+// the spec's timeout, or "" when the timeout fits Qoder's documented maximum.
+func qoderTimeoutNote(event string, timeout time.Duration) string {
+	if event != "QueryEnd" || timeout <= qoderQueryEndMaxTimeout {
+		return ""
+	}
+	return fmt.Sprintf("the spec sets timeout %s; hook run stops a QueryEnd hook at %s, Qoder's documented maximum", timeout, qoderQueryEndMaxTimeout)
+}
+
+// qoderQueryEndAsksDecision reports a QueryEnd reply that carries a
+// decision, which Qoder documents nowhere for the event.
+func qoderQueryEndAsksDecision(r Result) bool {
+	if r.TimedOut || r.StartErr != nil || r.Exit != 0 {
+		return false
+	}
+	reply, specific, isJSON, valid := readQoderReply(r)
+	if !isJSON {
+		return false
+	}
+	if reply.Continue != nil && !*reply.Continue || reply.Decision != "" {
+		return true
+	}
+	return valid && (specific.PermissionDecision != "" || specific.Action != "" || specific.Decision.Behavior != "")
+}
+
+func qoderEventTimeout(event string) (time.Duration, time.Duration) {
+	if event == "QueryEnd" {
+		return qoderQueryEndDefaultTimeout, qoderQueryEndMaxTimeout
+	}
+	return 0, 0
+}
 
 const qoderRootVar = "QODER_PROJECT_DIR"
 
@@ -304,6 +346,6 @@ func QoderHandlers(body []byte, event string) ([]Handler, error) {
 var qoderRules = targetRules{
 	name:    "qoder",
 	payload: payloadRules{build: buildQoder, unbuilt: qoderUndecided, rawFields: map[string]rawMatchField{"SessionStart": {name: "source"}}},
-	runtime: runtimeRules{timeout: qoderDefaultTimeout, argv: qoderShellArgv, decideHandler: decisionForResult(decideQoder), notes: qoderResultNotes, adjust: adjustQoderDecision},
+	runtime: runtimeRules{timeout: qoderDefaultTimeout, eventTimeout: qoderEventTimeout, timeoutNote: qoderTimeoutNote, argv: qoderShellArgv, decideHandler: decisionForResult(decideQoder), notes: qoderResultNotes, adjust: adjustQoderDecision},
 	native:  nativeRules{contract: assumedContract{name: "Qoder", docs: qoderDocs, assume: qoderAssumptions}},
 }
