@@ -64,8 +64,7 @@ type agentDrops struct {
 
 // agentMarkdown renders one `.agents/agents/<name>/agent.md` subagent file.
 // Antigravity's documented frontmatter is `name` and `description`
-// (both required) plus `tools`, `mainAgent`, `subagent`, `model`,
-// `commandExecutionPolicy`, `mcpServers`, and `skills`/`plugins`
+// (both required) plus the optional keys the package doc lists
 // (antigravity.google/docs/subagents); "The content following the YAML
 // `---` delimiter defines the subagent's system prompt."
 //
