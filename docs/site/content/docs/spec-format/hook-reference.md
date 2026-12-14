@@ -166,6 +166,7 @@ command: 'files=$(agnostic-ai hook paths) || exit 1; printf "%s\n" "$files" | gr
 - [Vibe](@/docs/targets/vibe-reference.md#hooks) uses native events such as `pre_tool` and `post_agent`. Vibe 3.1.3 adds `pre_llm` and `post_llm`. Sync writes `matcher` as native `match`. Matchers take globs or regular expressions with a `re:` prefix. Vibe gets no portable events.
 - [Kiro CLI 3.4.0](https://kiro.dev/docs/hooks/types/) adds `PermissionRequest` in V3 sessions, with a tool-name matcher and command actions only. The accepted alias `permissionRequest` gets validation advice to use the canonical event name.
 - OpenCode runs hooks as plugins ([V1 and V2 runtimes](@/docs/targets/opencode-reference.md#opencode-v2-hooks)).
+- In project sync, an `event` only some of the hook's tools know is still written for the others where their writer keeps it. Sync prints an `event` note for those tools, and their summary does not list the hook. Scope the hook with `targets:`, set `x-<target>.event`, or accept the note with `coverage.accept` and `kind: hooks`, `field: event`. Some tools decide this themselves: Cursor, Qwen Code, and OpenCode, among others, leave the hook out with their own note; Zed writes it as a task; Grok and CodeBuddy stop sync with an error.
 
 <details>
 <summary>Hand-written hook entries stay</summary>

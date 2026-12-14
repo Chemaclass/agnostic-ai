@@ -246,10 +246,16 @@ func (collector *Notes) noteFieldNoOp(target string, kind spec.Kind, field strin
 	if count <= 0 || collector.skipsCoverage() {
 		return
 	}
-	coverage := &collector.coverage
 	// Built before locking: the first call renders every adapter, and a
 	// renderer that records a note would otherwise deadlock.
-	suggestion := fieldNoteSuggestion(kind, field, reason, shared)
+	collector.recordFieldNote(target, kind, field, count, reason, fieldNoteSuggestion(kind, field, reason, shared))
+}
+
+func (collector *Notes) recordFieldNote(target string, kind spec.Kind, field string, count int, reason, suggestion string) {
+	if count <= 0 || collector.skipsCoverage() {
+		return
+	}
+	coverage := &collector.coverage
 	coverage.mu.Lock()
 	coverage.pendingField = append(coverage.pendingField, pendingFieldNote{
 		target: target, kind: kind, field: field, count: count, reason: reason,

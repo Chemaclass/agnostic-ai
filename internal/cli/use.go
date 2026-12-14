@@ -633,7 +633,7 @@ func printToolReads(w io.Writer, cfg *config.Config, b spec.Bundle, tools []stri
 		}
 		for _, kind := range []string{"Rules", "Skills", "Agents", "Commands", "Hooks", "MCP servers"} {
 			entries := slices.DeleteFunc(slices.Clone(entriesFor(mine, kind)), func(e spec.Entry) bool {
-				return notes.OmittedEntry(t, kindOf(kind), e.Name) || e.Kind == spec.KindHook && !hookReaches(e, t)
+				return notes.OmittedEntry(t, kindOf(kind), e.Name) || e.Kind == spec.KindHook && !hookReaches(e, t, b.Hooks, cfg.Targets, foreignHookEventsNoted(cfg))
 			})
 			if len(entries) == 0 || supports != nil && !slices.Contains(supports, kindOf(kind)) {
 				continue
@@ -664,10 +664,19 @@ func printToolReads(w io.Writer, cfg *config.Config, b spec.Bundle, tools []stri
 	_, _ = fmt.Fprintln(w, "  edit .agnostic-ai/ and run agnostic-ai sync to change what every tool reads")
 }
 
-// hookReaches reports whether a hook lands in target's file: it needs a
-// handler and an event, portable or as target sees it.
-func hookReaches(e spec.Entry, target string) bool {
+// hookReaches reports whether target reads a hook: it needs a handler
+// and an event, and target must not lack an event another target of
+// the project knows, when sync notes such a hook. sources holds the hook
+// as written, before target's portable mapping.
+func hookReaches(e spec.Entry, target string, sources []spec.Entry, targets []string, foreignNoted bool) bool {
 	if !hookRunnable(e) {
+		return false
+	}
+	source := e
+	if i := slices.IndexFunc(sources, func(s spec.Entry) bool { return s.Path == e.Path }); i >= 0 {
+		source = sources[i]
+	}
+	if foreignNoted && hookEventForeign(source, target, targets) {
 		return false
 	}
 	if spec.IsPortableHook(e.Meta) {
