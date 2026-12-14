@@ -202,8 +202,8 @@ func TestEmit_Environment_NoInstallWritesNothing(t *testing.T) {
 	}
 }
 
-// `terminals` has no `.openhands/setup.sh` equivalent (the script runs
-// once, synchronously, not as a set of long-running processes), so it
+// `terminals` has no `.openhands/setup.sh` equivalent (the script is
+// one-shot, not a set of long-running processes), so it
 // surfaces a coverage note instead of vanishing silently, while
 // `install` still reaches the target in full.
 func TestEmit_Environment_TerminalsSurfacesCoverageNote(t *testing.T) {
