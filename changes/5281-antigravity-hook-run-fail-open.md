@@ -2,4 +2,4 @@
 
 #### Antigravity
 
-- `hook run` reads a failed or decision-less `PreToolUse` hook as `allow`, since Antigravity ignores it (#5281).
+- `hook run` reads a failed Antigravity hook, or a `PreToolUse` reply with no decision, as `allow`, as Antigravity does (#5281).
