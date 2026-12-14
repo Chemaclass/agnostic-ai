@@ -71,8 +71,8 @@ func newHookAutosyncCmd() *cobra.Command {
 }
 
 // autosyncProjectRoot is the nearest ancestor of the hook's directory
-// with a project config, never the user source root, or "" outside a
-// project. Unlike the memory hook it never falls back to the Git root:
+// with a project config, inside its Git checkout and never the user
+// source root, or "" outside a project. Unlike the memory hook it never falls back to the Git root:
 // a checkout with no config has nothing to sync.
 func autosyncProjectRoot(target string) string {
 	wd := os.Getenv(hookProjectDirEnv[target])

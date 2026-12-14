@@ -333,16 +333,14 @@ func projectRoot() (string, error) {
 			return "", fmt.Errorf("hook project directory: %w", err)
 		}
 	}
-	for dir := root; ; dir = filepath.Dir(dir) {
-		if _, _, err := config.ResolveConfigPath(dir); err == nil {
-			return dir, nil
-		}
-		// A linked worktree or a nested repository holds .git as a file
-		// or a folder; the config of the checkout around it is not its own.
-		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil || filepath.Dir(dir) == dir {
-			return root, nil
-		}
+	project, stop := nearestProjectConfig(root, "", func(string) bool { return false })
+	switch {
+	case project != "":
+		return project, nil
+	case stop != "":
+		return stop, nil
 	}
+	return root, nil
 }
 
 func readProjectPackage(root string) (projectPackage, error) {

@@ -28,7 +28,7 @@ Put a command for the project binary after `--`. The binary's exit code is passe
 <details>
 <summary>Version checks, mismatches, and limits</summary>
 
-- It finds the nearest project config at or above the working directory, and stops at the top of the Git checkout it runs in: a linked worktree or a nested repository without a config fails instead of using the config of the checkout around it. Outside Git it searches up to the file system root. A built-in hook can start from the host's project-directory variable instead.
+- It finds the nearest project config at or above the working directory, and stops at the first folder that holds an entry named `.git`, as a file or a folder, even an empty one. So a linked worktree, nested repository or submodule without its own config fails and names that folder instead of using the checkout around it. Outside Git it searches up to the file system root. A built-in hook can start from the host's project-directory variable instead. `hook autosync`, `hook guard` and `hook memory` stop at the same folder.
 - A mismatch names the installed and required versions and the `agnostic-ai project --bootstrap` recovery. Conflicting exact declarations stop before any install. npm ranges, tags, aliases, prereleases, and file dependencies are not read as requirements; state those in `requires`.
 - With `--against index` or `HEAD`, version requirements come from the staged files or commit. The binary comes from the working checkout. A config that is not staged or committed fails with the Git root's path.
 - Version and command checks share ten seconds. A failed check shows up to 64 KiB of the command's error output, marking cut-off text, timeouts, and cancellation. Warnings from a successful command do not fail it.

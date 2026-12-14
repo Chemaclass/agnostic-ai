@@ -187,3 +187,24 @@ func TestUserLayers_SkipAutosync(t *testing.T) {
 		}
 	}
 }
+
+func TestHookAutosync_DoesNothingInAWorktreeWithoutConfig(t *testing.T) {
+	t.Setenv("AGNOSTIC_AI_HOME", t.TempDir())
+	t.Setenv("CLAUDE_CODE_REMOTE", "")
+	t.Setenv("CLAUDE_PROJECT_DIR", "")
+	_, linked := worktreeWithoutConfig(t)
+	for name, setup := range map[string]func(t *testing.T){
+		"working directory":      func(t *testing.T) { testutil.Chdir(t, linked) },
+		"host project directory": func(t *testing.T) { testutil.Chdir(t, t.TempDir()); t.Setenv("CURSOR_PROJECT_DIR", linked) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("CURSOR_PROJECT_DIR", "")
+			setup(t)
+			roots := stubAutosyncSync(t, "", nil)
+			runHookAutosync(t, "--target", "cursor")
+			if len(*roots) != 0 {
+				t.Errorf("synced %v from a worktree without a config", *roots)
+			}
+		})
+	}
+}

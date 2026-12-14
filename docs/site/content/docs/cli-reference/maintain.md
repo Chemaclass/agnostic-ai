@@ -194,7 +194,7 @@ command -v agnostic-ai >/dev/null 2>&1 || exit 0; agnostic-ai hook guard stop
 | `after-edit` | Lint errors in the specs the edit touched. Reads event data on stdin, like [`hook paths`](#hook-paths). |
 | `stop` | Specs changed without a sync. It passes when the agent already continued from a stop hook, so the notice cannot loop. |
 
-It uses the nearest `agnostic-ai.yaml` at or above the current directory. It exits 0 when it cannot read the event data or config. A name other than `after-edit` or `stop` prints `unknown guard` on stderr. It exits 1 in a project and 0 outside one.
+It uses the nearest `agnostic-ai.yaml` at or above the current directory, inside its Git checkout as [`project`](@/docs/cli-reference/project.md#project) searches. It exits 0 when it cannot read the event data or config. A name other than `after-edit` or `stop` prints `unknown guard` on stderr. It exits 1 in a project and 0 outside one.
 
 | Flag | Description |
 |------|-------------|
@@ -225,7 +225,7 @@ agnostic-ai hook memory --target codex
 - Hidden characters are dropped first (see [session start](@/docs/memory.md#load-at-session-start)), except a zero-width joiner or non-joiner between two non-ASCII characters, as in an emoji or a Persian word.
 - With no project, it prints nothing.
 - With `memory.personal: repo`, it names the personal folder even before an index exists. In checkout mode, no index means no output.
-- It finds the project as the `shared-memory` skill does.
+- It finds the project as the `shared-memory` skill does: the nearest config inside its Git checkout, as [`project`](@/docs/cli-reference/project.md#project) searches, or else that checkout.
 {% </details> %}
 
 ## hook autosync
@@ -241,7 +241,7 @@ agnostic-ai project -- hook autosync --target codex
 | `-t`, `--target <name>` | Tool that runs the hook. Defaults to `AGNOSTIC_AI_TARGET`. |
 
 {% <details summary="Details: output, exit code and project lookup"> %}
-- It runs `sync --keep-edits --quiet` in the nearest folder with a project config, never the user specs folder. With no project, it does nothing.
+- It runs `sync --keep-edits --quiet` in the nearest folder with a project config, inside its Git checkout as [`project`](@/docs/cli-reference/project.md#project) searches, never the user specs folder. With no project, it does nothing.
 - It always exits 0. Stdout stays empty. Stderr names each kept file, or holds a short note when the sync fails. While another sync holds the project lock, it prints nothing.
 - In a Claude Code cloud session, it first waits up to 90 seconds for the [cloud install hook](@/docs/spec-format/environments.md#claude-code-cloud-install).
 {% </details> %}
