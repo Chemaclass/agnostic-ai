@@ -302,6 +302,34 @@ func TestDetectExistingTargets_RootEntryFileStaysInsideTheProject(t *testing.T) 
 	if got := detectExistingTargets(wrongType); len(got) != 0 {
 		t.Errorf("a directory named GEMINI.md is not a marker, got %v", got)
 	}
+
+	mcpLink := t.TempDir()
+	mcpTarget := filepath.Join(outside, "mcp.json")
+	if err := os.WriteFile(mcpTarget, []byte("{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(mcpLink, ".github"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(mcpTarget, filepath.Join(mcpLink, ".github", "mcp.json")); err != nil {
+		t.Skipf("symlinks unsupported: %v", err)
+	}
+	if got := detectExistingTargets(mcpLink); len(got) != 0 {
+		t.Errorf("a .github/mcp.json linking outside the project must not be detected, got %v", got)
+	}
+
+	if err := os.WriteFile(filepath.Join(mcpLink, ".github", "real.json"), []byte("{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(mcpLink, ".github", "mcp.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("real.json", filepath.Join(mcpLink, ".github", "mcp.json")); err != nil {
+		t.Fatal(err)
+	}
+	if got := detectExistingTargets(mcpLink); !slices.Equal(got, []string{"copilot"}) {
+		t.Errorf("a .github/mcp.json linking inside the project is detected, got %v", got)
+	}
 }
 
 // Production callers pass root ".". An absolute link that stays inside
