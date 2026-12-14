@@ -46,6 +46,40 @@ func TestImportAntigravity_KeepsNativeAgentFields(t *testing.T) {
 	}
 }
 
+func TestImportAntigravity_KeepsSubagentPathKeys(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	silence(t)
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [antigravity]\n")
+	native := filepath.Join(dir, ".agents/agents/helper/agent.md")
+	writeFile(t, native, "---\nname: helper\ndescription: Helps\nexcludeDefaultComponents: true\nrules:\n  - ./rules\nagents:\n  - ./agents\nhooks:\n  - ./hooks.json\n---\n\nYou help.\n")
+
+	execCLI(t, "import", "antigravity")
+	spec := readFile(t, filepath.Join(dir, ".agnostic-ai/agents/helper.md"))
+	head, scoped, ok := strings.Cut(spec, "x-antigravity:")
+	if !ok {
+		t.Fatalf("native fields not scoped:\n%s", spec)
+	}
+	for _, key := range []string{"excludeDefaultComponents:", "rules:", "agents:", "hooks:"} {
+		if strings.Contains(head, key) {
+			t.Errorf("%s left at the top level:\n%s", key, spec)
+		}
+		if !strings.Contains(scoped, key) {
+			t.Errorf("%s missing under x-antigravity:\n%s", key, spec)
+		}
+	}
+
+	if err := os.Remove(native); err != nil {
+		t.Fatal(err)
+	}
+	execCLI(t, "sync", "-t", "antigravity")
+	got := readFile(t, native)
+	for _, want := range []string{"excludeDefaultComponents: true", "- ./rules", "- ./agents", "- ./hooks.json"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q after sync:\n%s", want, got)
+		}
+	}
+}
+
 func TestImportAntigravity_DeletedNativeAgentFieldsAreDropped(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	silence(t)
