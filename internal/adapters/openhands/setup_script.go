@@ -15,8 +15,8 @@ import (
 // root), "Standalone prompt automations skip the repository setup
 // script during startup", and "Enterprise attempts to run
 // .openhands/setup.sh automatically before the agent's first turn",
-// but calls `source` through `/bin/sh`, so the `#!/bin/bash` line does
-// not apply there. The vendor names a SessionStart hook as the newer
+// but "Automatic setup fails with source: not found because Enterprise
+// calls source through /bin/sh", so the script may never run. The vendor names a SessionStart hook as the newer
 // option for workspace preparation.
 //
 // Only the spec's `install` field maps here: it is a shell command

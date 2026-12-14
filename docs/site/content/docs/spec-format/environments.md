@@ -31,7 +31,7 @@ dev-commands:
     auto-port: true
 ```
 
-A sandbox that runs an install step and keeps a terminal open (Cursor, OpenHands, Amp). Cursor runs `install` when it creates a Build and reuses the prepared disk. Amp can rerun the script when it refreshes a snapshot. Make install commands safe to repeat.
+A sandbox that runs an install step and keeps a terminal open (Cursor, Amp). OpenHands takes only `install`, as a setup script it does not reliably run. Cursor runs `install` when it creates a Build and reuses the prepared disk. Amp can rerun the script when it refreshes a snapshot. Make install commands safe to repeat.
 
 ```yaml
 install: go mod download

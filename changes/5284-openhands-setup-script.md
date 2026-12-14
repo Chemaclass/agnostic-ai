@@ -1,3 +1,5 @@
-### Site
+### By tool
 
-- OpenHands pages now say when `.openhands/setup.sh` runs: by hand in standalone Agent Canvas, never in standalone prompt automations, and through `/bin/sh` on Enterprise.
+#### OpenHands
+
+- The `terminals` sync note no longer says `.openhands/setup.sh` runs at repo start. Docs now say when it runs in each product.

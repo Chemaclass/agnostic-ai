@@ -52,7 +52,8 @@
 // (override via outputs.openhands.setup-file), the vendor's documented
 // project bootstrap script. Standalone Agent Canvas runs it only by hand
 // ("Setup is manual"), standalone prompt automations skip it, and
-// Enterprise runs it automatically through `/bin/sh`
+// Enterprise tries to run it but fails with "source: not found" because
+// it calls `source` through `/bin/sh`
 // (docs.openhands.dev/openhands/usage/customization/repository).
 // Hooks emit to `.openhands/hooks.json`, configured "per-repository"
 // and honored "across Agent Canvas, OpenHands Cloud, and OpenHands Enterprise". The vendor's
