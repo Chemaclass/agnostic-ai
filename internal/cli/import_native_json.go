@@ -9,11 +9,11 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 )
 
-func readNativeJSONWithImporter[T any](im importer, path string, jsonc bool) (T, bool, error) {
+func readNativeJSONWithImporter[T any](im Importer, path string, jsonc bool) (T, bool, error) {
 	return readNativeJSONWithLabel[T](im, path, path, jsonc)
 }
 
-func readNativeJSONWithLabel[T any](im importer, path, label string, jsonc bool) (T, bool, error) {
+func readNativeJSONWithLabel[T any](im Importer, path, label string, jsonc bool) (T, bool, error) {
 	data, found, err := im.readNativeJSONBytesWithLabel(path, label, jsonc)
 	var doc T
 	if err != nil || !found {
@@ -25,11 +25,11 @@ func readNativeJSONWithLabel[T any](im importer, path, label string, jsonc bool)
 	return doc, true, nil
 }
 
-func (im importer) readNativeJSONBytes(path string, jsonc bool) ([]byte, bool, error) {
+func (im Importer) ReadNativeJSONBytes(path string, jsonc bool) ([]byte, bool, error) {
 	return im.readNativeJSONBytesWithLabel(path, path, jsonc)
 }
 
-func (im importer) readNativeJSONBytesWithLabel(path, label string, jsonc bool) ([]byte, bool, error) {
+func (im Importer) readNativeJSONBytesWithLabel(path, label string, jsonc bool) ([]byte, bool, error) {
 	data, err := im.readRegular(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, false, nil

@@ -22,9 +22,9 @@ func TestImportFromCodex_StripsGeneratedRulesAppendix(t *testing.T) {
 	if err := importFromCodex(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
-	got, err := os.ReadFile(filepath.Join(dir, agnosticMainFile))
+	got, err := os.ReadFile(filepath.Join(dir, AgnosticMainFile))
 	if err != nil {
-		t.Fatalf("missing %s: %v", agnosticMainFile, err)
+		t.Fatalf("missing %s: %v", AgnosticMainFile, err)
 	}
 	if strings.Contains(string(got), adapters.RulesStartMarker) {
 		t.Errorf("AGNOSTIC_AI.md must not carry the generated rules block:\n%s", got)
@@ -46,7 +46,7 @@ func TestImportFromCodex_NoAgentsMd(t *testing.T) {
 	if len(entries) != 0 {
 		t.Errorf("expected empty rules/, got %d entries", len(entries))
 	}
-	if _, err := os.Stat(filepath.Join(dir, agnosticMainFile)); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(dir, AgnosticMainFile)); !os.IsNotExist(err) {
 		t.Errorf("expected no AGNOSTIC_AI.md when AGENTS.md absent: %v", err)
 	}
 }
@@ -58,9 +58,9 @@ func TestImportFromCodex_MirrorsRootAgentsMd(t *testing.T) {
 	if err := importFromCodex(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
-	got, err := os.ReadFile(filepath.Join(dir, agnosticMainFile))
+	got, err := os.ReadFile(filepath.Join(dir, AgnosticMainFile))
 	if err != nil {
-		t.Fatalf("missing %s: %v", agnosticMainFile, err)
+		t.Fatalf("missing %s: %v", AgnosticMainFile, err)
 	}
 	if string(got) != body {
 		t.Errorf("AGNOSTIC_AI.md not byte-identical to AGENTS.md. got %q", got)
@@ -425,7 +425,7 @@ func TestImportFromCodex_RecordCodexSkillAssets_PreservesScalarStyle(t *testing.
 		"---\nname: probe\ndescription: claude desc\n---\nbody\n")
 	writeFile(t, filepath.Join(dir, ".codex/skills/probe/scripts/run.sh"), "#!/bin/sh\n")
 
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := importFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
 		t.Fatal(err)
 	}
 	if err := importFromCodex(dir, rootSources()); err != nil {
@@ -453,7 +453,7 @@ func TestImportFromCodex_MergesSkillAndRecordsCodexOnlyAssets(t *testing.T) {
 	writeFile(t, filepath.Join(dir, ".codex/skills/probe/scripts/run.sh"), "#!/bin/sh\n")
 	writeFile(t, filepath.Join(dir, ".codex/skills/probe/agents/openai.yaml"), "interface: cli\n")
 
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := importFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
 		t.Fatal(err)
 	}
 	if err := importFromCodex(dir, rootSources()); err != nil {
@@ -631,7 +631,7 @@ command = "z"
 roots = [{ uri = "file:///workspace", name = "root1" }, { uri = "file:///tmp" }]
 `)
 	log, importOut := newImportTestOutput()
-	if err := newImporterForTest(importOut).importFromCodex(dir, rootSources(), importCodexOpts{}); err != nil {
+	if err := newImporterForTest(importOut).ImportFromCodex(dir, rootSources(), ImportCodexOpts{}); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"codex mcp described: description has no effect on Codex", "codex mcp rooted: roots has no effect on Codex"} {
@@ -726,7 +726,7 @@ command = "npx"
 
 func TestWriteCodexMCPs_InvalidNameWritesNothing(t *testing.T) {
 	dir := t.TempDir()
-	count, err := writeCodexMCPs(map[string]codexMCPEntry{
+	count, err := writeCodexMCPs(map[string]CodexMCPEntry{
 		"a-valid":      {Command: "first"},
 		"z/../invalid": {Command: "second"},
 	}, dir)
@@ -1081,7 +1081,7 @@ environment_id = "staging"
 experimental_environment = "local"
 `)
 	log, importOut := newImportTestOutput()
-	if err := newImporterForTest(importOut).importFromCodex(dir, rootSources(), importCodexOpts{}); err != nil {
+	if err := newImporterForTest(importOut).ImportFromCodex(dir, rootSources(), ImportCodexOpts{}); err != nil {
 		t.Fatal(err)
 	}
 	out := log.String()
@@ -1506,7 +1506,7 @@ gofmt clean.
 Conventional Commits.
 `)
 	shred := false
-	if err := importFromCodexWithOpts(dir, rootSources(), importCodexOpts{Shred: &shred}); err != nil {
+	if err := importFromCodexWithOpts(dir, rootSources(), ImportCodexOpts{Shred: &shred}); err != nil {
 		t.Fatal(err)
 	}
 	entries, err := os.ReadDir(filepath.Join(dir, "rules"))
@@ -1543,7 +1543,7 @@ func TestImportFromCodex_ShredFalseNestedKeepsOneRulePerFile(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "src", "AGENTS.md"), "## srca\n\nsrc body.\n")
 
 	shred := false
-	if err := importFromCodexWithOpts(dir, rootSources(), importCodexOpts{Shred: &shred}); err != nil {
+	if err := importFromCodexWithOpts(dir, rootSources(), ImportCodexOpts{Shred: &shred}); err != nil {
 		t.Fatal(err)
 	}
 	entries, err := os.ReadDir(filepath.Join(dir, "rules"))
@@ -1585,7 +1585,7 @@ gofmt clean.
 
 Conventional Commits.
 `)
-	opts := importCodexOpts{RulesFile: "AGENTS-rules.md"}
+	opts := ImportCodexOpts{RulesFile: "AGENTS-rules.md"}
 	if err := importFromCodexWithOpts(dir, rootSources(), opts); err != nil {
 		t.Fatal(err)
 	}
@@ -1604,7 +1604,7 @@ Conventional Commits.
 // Rules-file absent from disk is a no-op; the import still succeeds.
 func TestImportFromCodex_RulesFileMissingNoOp(t *testing.T) {
 	dir := t.TempDir()
-	opts := importCodexOpts{RulesFile: "AGENTS-rules.md"}
+	opts := ImportCodexOpts{RulesFile: "AGENTS-rules.md"}
 	if err := importFromCodexWithOpts(dir, rootSources(), opts); err != nil {
 		t.Fatal(err)
 	}
@@ -1621,7 +1621,7 @@ func TestImportFromCodex_DefaultKeepsHandWrittenNestedFileWhole(t *testing.T) {
 	body := "## one\n\nbody one.\n\n## two\n\nbody two.\n"
 	writeFile(t, filepath.Join(dir, "src", "AGENTS.md"), body)
 
-	if err := importFromCodexWithOpts(dir, rootSources(), importCodexOpts{}); err != nil {
+	if err := importFromCodexWithOpts(dir, rootSources(), ImportCodexOpts{}); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, "rules", "src.md"))
@@ -1645,7 +1645,7 @@ func TestImportFromCodex_NamesAScopedRuleAfterItsScope(t *testing.T) {
 		writeFile(t, filepath.Join(dir, "services/web/AGENTS.md"), "# Web\n\nUse semantic tokens.\n")
 		writeFile(t, filepath.Join(dir, "packages/ui/web/AGENTS.md"), "# UI web\n\nShare the tokens.\n")
 
-		if err := importFromCodexWithOpts(dir, rootSources(), importCodexOpts{Shred: &shred}); err != nil {
+		if err := importFromCodexWithOpts(dir, rootSources(), ImportCodexOpts{Shred: &shred}); err != nil {
 			t.Fatal(err)
 		}
 		want := map[string]string{
@@ -1750,9 +1750,9 @@ func TestImportFromCodex_KeepsSkillsSectionWithIntro(t *testing.T) {
 
 // shredOn asks for one rule per section, as import.codex.shred: true does.
 // A hand-written nested AGENTS.md otherwise imports whole.
-func shredOn() importCodexOpts {
+func shredOn() ImportCodexOpts {
 	shred := true
-	return importCodexOpts{Shred: &shred}
+	return ImportCodexOpts{Shred: &shred}
 }
 
 func TestImportFromCodex_NestedRuleTakesItsScopePathWhenTheNameIsTaken(t *testing.T) {
@@ -1761,7 +1761,7 @@ func TestImportFromCodex_NestedRuleTakesItsScopePathWhenTheNameIsTaken(t *testin
 	writeFile(t, filepath.Join(dir, "services", "api", "AGENTS.md"), "API code must return typed errors.\n")
 
 	out, importOut := newImportTestOutput()
-	if err := newImporterForTest(importOut).importFromCodex(dir, rootSources(), importCodexOpts{}); err != nil {
+	if err := newImporterForTest(importOut).ImportFromCodex(dir, rootSources(), ImportCodexOpts{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := readFile(t, filepath.Join(dir, "rules", "api.md")); !strings.Contains(got, "Claude API rule.") {
@@ -1776,7 +1776,7 @@ func TestImportFromCodex_NestedRuleTakesItsScopePathWhenTheNameIsTaken(t *testin
 	}
 
 	out.Reset()
-	if err := newImporterForTest(importOut).importFromCodex(dir, rootSources(), importCodexOpts{}); err != nil {
+	if err := newImporterForTest(importOut).ImportFromCodex(dir, rootSources(), ImportCodexOpts{}); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(out.String(), "skipped") {
@@ -1791,7 +1791,7 @@ func TestImportFromCodex_SkipNoteNamesTheSourceFile(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "services", "api", "AGENTS.md"), "API code must return typed errors.\n")
 
 	out, importOut := newImportTestOutput()
-	if err := newImporterForTest(importOut).importFromCodex(dir, rootSources(), importCodexOpts{}); err != nil {
+	if err := newImporterForTest(importOut).ImportFromCodex(dir, rootSources(), ImportCodexOpts{}); err != nil {
 		t.Fatal(err)
 	}
 	if want := "review services/api/AGENTS.md for unique content"; !strings.Contains(out.String(), want) {
@@ -1805,7 +1805,7 @@ func TestImportFromCodex_SyncedScopedRuleDoesNotTakeAScopePathName(t *testing.T)
 	writeFile(t, filepath.Join(dir, "services", "api", "AGENTS.md"), "API code must return typed errors, always.\n")
 
 	_, importOut := newImportTestOutput()
-	if err := newImporterForTest(importOut).importFromCodex(dir, rootSources(), importCodexOpts{}); err != nil {
+	if err := newImporterForTest(importOut).ImportFromCodex(dir, rootSources(), ImportCodexOpts{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "rules", "services-api.md")); err == nil {

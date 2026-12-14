@@ -17,7 +17,7 @@ func writeKiroHookFile(t *testing.T, root, name, body string) {
 
 // importKiroHooksInto runs the hook importer against root and returns
 // the hook spec directory it wrote into.
-func importKiroHooksInto(t *testing.T, root string, im importer) (string, int) {
+func importKiroHooksInto(t *testing.T, root string, im Importer) (string, int) {
 	t.Helper()
 	dst := filepath.Join(root, "hooks")
 	if err := os.MkdirAll(dst, 0o755); err != nil {
@@ -190,7 +190,7 @@ func TestImportKiroHooks_SlugsFilenameAndKeepsSpacedName(t *testing.T) {
 
 // Kiro hook filenames are free-form, so two files can declare the same
 // hook name. Both must survive, the second under the deterministic
-// hookSpecName every other hook importer falls back to.
+// HookSpecName every other hook importer falls back to.
 func TestImportKiroHooks_KeepsBothHooksOnANameCollision(t *testing.T) {
 	dir := t.TempDir()
 	buf, importOut := newImportTestOutput()
@@ -213,7 +213,7 @@ func TestImportKiroHooks_KeepsBothHooksOnANameCollision(t *testing.T) {
 	if len(names) != 2 {
 		t.Fatalf("wrote %d spec files, want 2: %v", len(names), names)
 	}
-	fallback := hookSpecName("PostToolUse", "", []string{"second"})
+	fallback := HookSpecName("PostToolUse", "", []string{"second"})
 	renamed := readFile(t, filepath.Join(dst, fallback+".yaml"))
 	if !strings.Contains(renamed, "name: "+fallback) {
 		t.Errorf("colliding spec did not take the deterministic name:\n%s", renamed)
@@ -370,7 +370,7 @@ func TestImportFromKiro_ReportsHooksInSummary(t *testing.T) {
     "action": {"type": "command", "command": "gofmt -l ."}}]
 }`)
 
-	if err := newImporterForTest(importOut).importFromKiro(dir, &config.Config{Sources: rootSources()}); err != nil {
+	if err := newImporterForTest(importOut).ImportFromKiro(dir, &config.Config{Sources: rootSources()}); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(buf.String(), "1 hook") {

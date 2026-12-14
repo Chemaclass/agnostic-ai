@@ -16,7 +16,7 @@ type nativeMarkdownCommand struct {
 	source, name, destination string
 }
 
-func (im importer) importNamespacedMarkdownCommands(src, dst, target string, fields specFields, transform func(data []byte, dst, name string) ([]byte, error)) (int, error) {
+func (im Importer) importNamespacedMarkdownCommands(src, dst, target string, fields specFields, transform func(data []byte, dst, name string) ([]byte, error)) (int, error) {
 	root := im.importAllRoot()
 	if im.skippedByImportAll(root, src, true) {
 		return 0, nil
@@ -89,7 +89,7 @@ func (im importer) importNamespacedMarkdownCommands(src, dst, target string, fie
 		if err != nil {
 			return i, fmt.Errorf("transform %s: %w", command.source, err)
 		}
-		if err := im.importMkdirAll(filepath.Dir(command.destination)); err != nil {
+		if err := im.ImportMkdirAll(filepath.Dir(command.destination)); err != nil {
 			return i, fmt.Errorf("mkdir %s: %w", filepath.Dir(command.destination), err)
 		}
 		if err := im.importWriteSpecMarkdown(command.destination, out, 0o644, fields); err != nil {
@@ -99,7 +99,7 @@ func (im importer) importNamespacedMarkdownCommands(src, dst, target string, fie
 	return len(commands), nil
 }
 
-func (im importer) existingCommandPaths(dir string) map[string]string {
+func (im Importer) existingCommandPaths(dir string) map[string]string {
 	paths := map[string]string{}
 	_ = spec.WalkSourceRoot(dir, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() || filepath.Ext(path) != ".md" {

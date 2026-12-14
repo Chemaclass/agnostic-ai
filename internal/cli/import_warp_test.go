@@ -12,7 +12,7 @@ func TestImportFromWarp_NoSources(t *testing.T) {
 	if err := importFromWarp(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, agnosticMainFile)); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(dir, AgnosticMainFile)); !os.IsNotExist(err) {
 		t.Errorf("expected no AGNOSTIC_AI.md when AGENTS.md absent: %v", err)
 	}
 }
@@ -24,9 +24,9 @@ func TestImportFromWarp_MirrorsAgentsMd(t *testing.T) {
 	if err := importFromWarp(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
-	got, err := os.ReadFile(filepath.Join(dir, agnosticMainFile))
+	got, err := os.ReadFile(filepath.Join(dir, AgnosticMainFile))
 	if err != nil {
-		t.Fatalf("missing %s: %v", agnosticMainFile, err)
+		t.Fatalf("missing %s: %v", AgnosticMainFile, err)
 	}
 	if string(got) != body {
 		t.Errorf("AGNOSTIC_AI.md not byte-identical to AGENTS.md. got %q", got)
@@ -99,7 +99,7 @@ func TestImportFromWarp_ImportsMCPServers(t *testing.T) {
     "fs": {"command": "fs-server", "args": ["--root", "."]}
   }
 }`
-	writeFile(t, filepath.Join(dir, warpMCPFile), settings)
+	writeFile(t, filepath.Join(dir, WarpMCPFile), settings)
 	if err := importFromWarp(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func TestImportFromWarp_MCPStdioRenamesWorkingDirectoryToCwd(t *testing.T) {
     "fs": {"command": "fs-server", "args": ["--root", "."], "working_directory": "./backend"}
   }
 }`
-	writeFile(t, filepath.Join(dir, warpMCPFile), settings)
+	writeFile(t, filepath.Join(dir, WarpMCPFile), settings)
 	if err := importFromWarp(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}

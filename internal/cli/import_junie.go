@@ -51,7 +51,7 @@ const (
 // carrying both prefers the one this adapter writes.
 var junieAgentsDirs = []string{".junie/agents", ".agents"}
 
-// importFromJunie reads an existing Junie project and writes specs into
+// ImportFromJunie reads an existing Junie project and writes specs into
 // the configured source directories, reversing the junie emit:
 //
 //   - `.junie/AGENTS.md`'s sentinel-marked Rules block reconstructs
@@ -74,7 +74,7 @@ var junieAgentsDirs = []string{".junie/agents", ".agents"}
 //     natively (#605).
 //   - a hand-authored `.aiignore` reconstructs an ignore spec (#754).
 //   - `.junie/mcp/mcp.json` reconstructs MCP servers, including timeout in milliseconds.
-func (im importer) importFromJunie(root string, src config.Sources) error {
+func (im Importer) ImportFromJunie(root string, src config.Sources) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.Settings, src.MCPs); err != nil {
 		return err
 	}
@@ -117,7 +117,7 @@ func (im importer) importFromJunie(root string, src config.Sources) error {
 // reading rules from `.junie/AGENTS.md`'s sentinel-marked Rules block
 // and agents from their native file (falling back to that same file's
 // pre-#604 Agents block; see importJunieAgents).
-func (im importer) importJunieRulesAndAgents(root string, src config.Sources) (rulesDirCounts, error) {
+func (im Importer) importJunieRulesAndAgents(root string, src config.Sources) (rulesDirCounts, error) {
 	if im.dirExists(filepath.Join(root, junieLegacyRulesDir)) {
 		return im.importRulesDirectory(root, junieLegacyRulesDir, src)
 	}
@@ -162,7 +162,7 @@ func (im importer) importJunieRulesAndAgents(root string, src config.Sources) (r
 // Returns 0 with no error when neither native directory exists, so the
 // caller falls back to the pre-#604 Agents appendix in
 // `.junie/AGENTS.md`.
-func (im importer) importJunieAgents(root, dstDir string) (int, error) {
+func (im Importer) importJunieAgents(root, dstDir string) (int, error) {
 	for _, sub := range junieAgentsDirs {
 		src := filepath.Join(root, sub)
 		if !im.dirExists(src) {
@@ -195,7 +195,7 @@ func (im importer) importJunieAgents(root, dstDir string) (int, error) {
 // the commands source dir (#605). The agnostic-ai provenance header is
 // stripped, but every frontmatter key round-trips verbatim, the same
 // way importClaudeCommands handles Claude Code's own command folder.
-func (im importer) importJunieCommands(root, dstDir string) (int, error) {
+func (im Importer) importJunieCommands(root, dstDir string) (int, error) {
 	return im.copyMarkdownDir(filepath.Join(root, junieCommandsDir), dstDir)
 }
 
@@ -206,7 +206,7 @@ func (im importer) importJunieCommands(root, dstDir string) (int, error) {
 // Returns 0 with no error when the markers are absent (a bundle with no
 // rules, or none with agents, renders no block at all) or the block has
 // no H3 children.
-func (im importer) importJunieAppendix(body, start, end, dstDir string) (int, error) {
+func (im Importer) importJunieAppendix(body, start, end, dstDir string) (int, error) {
 	inner := extractMarkedBlock(body, start, end)
 	if inner == "" {
 		return 0, nil

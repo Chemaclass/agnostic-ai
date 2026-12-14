@@ -15,8 +15,8 @@ import (
 )
 
 func stageUserAntigravityHooks(path, stage string, have []spec.Entry, warn io.Writer) error {
-	im := importer{files: cliImportFiles()}
-	data, found, err := im.readNativeJSONBytes(path, false)
+	im := Importer{Files: cliImportFiles()}
+	data, found, err := im.ReadNativeJSONBytes(path, false)
 	if err != nil || !found {
 		return err
 	}
@@ -43,10 +43,10 @@ func stageUserAntigravityHooks(path, stage string, have []spec.Entry, warn io.Wr
 			}
 			continue
 		}
-		if err := im.importMkdirAll(dst); err != nil {
+		if err := im.ImportMkdirAll(dst); err != nil {
 			return fmt.Errorf("create %s: %w", dst, err)
 		}
-		if err := im.writeHookSpecFile(dst, name, meta); err != nil {
+		if err := im.WriteHookSpecFile(dst, name, meta); err != nil {
 			return err
 		}
 	}
@@ -76,7 +76,7 @@ func importAntigravityHomeHook(name string, definition map[string]any, scriptsDi
 		if command == "" {
 			return nil, cannotImport
 		}
-		if preview.CommandCredentialDetected(command) || claudeWebhookURL(command) {
+		if preview.CommandCredentialDetected(command) || ClaudeWebhookURL(command) {
 			return nil, "command holds a credential"
 		}
 		if len(commands) == 0 && handler["timeout"] != nil {

@@ -86,44 +86,44 @@ func importSummaryLine(counts importKindCounts, unchanged int, source, note stri
 // source, specs, settings and the shared instructions file alike, so it
 // waits for the run to finish. Counts, what the
 // importer read, only stand in when the output cannot wait.
-func (im importer) printImportSummary(counts importKindCounts, note string) {
-	if im.files.IsPreview() {
+func (im Importer) printImportSummary(counts importKindCounts, note string) {
+	if im.Files.IsPreview() {
 		return
 	}
 	// The importer's tally cannot tell new from unchanged, so this line
 	// counts everything it read.
-	scope := im.sourceScope()
-	line := importSummaryLine(counts, 0, scope.target, note)
-	if im.run == nil || im.run.summaries == nil {
+	scope := im.SourceScope()
+	line := importSummaryLine(counts, 0, scope.Target, note)
+	if im.Run == nil || im.Run.summaries == nil {
 		im.output().Summaryf("%s", line)
 		return
 	}
-	im.holdImportSummary(scope.target, note, line, scope.config)
+	im.holdImportSummary(scope.Target, note, line, scope.Config)
 }
 
 // holdImportSummary keeps a line for source in the held output, to be
 // set from what the run leaves (see importSummaryHold.settle). The first
 // line of a source covers all it writes, so an importer that reports
 // twice gets one line.
-func (im importer) holdImportSummary(source, note, line string, cfg *config.Config) {
-	hold := im.run.summaries
+func (im Importer) holdImportSummary(source, note, line string, cfg *config.Config) {
+	hold := im.Run.summaries
 	if slices.ContainsFunc(hold.slots, func(s *importSummarySlot) bool { return s.source == source }) {
 		return
 	}
 	slot := &importSummarySlot{source: source, note: note, line: line}
 	if cfg != nil {
-		slot.dirs = sourceDirsByKind(cfg.Sources)
+		slot.dirs = SourceDirsByKind(cfg.Sources)
 	}
 	hold.slots = append(hold.slots, slot)
 	im.output().Summaryf(importSummaryMark, len(hold.slots)-1)
 }
 
-// endImportSummary gives source, which finished, its summary line when
+// EndImportSummary gives source, which finished, its summary line when
 // its importer printed none, so every source of a run reports. Only a
 // held run can tell what the source wrote, so an unheld one prints no
 // such line.
-func (im importer) endImportSummary(source string, cfg *config.Config) {
-	if im.files.IsPreview() || im.run == nil || im.run.summaries == nil {
+func (im Importer) EndImportSummary(source string, cfg *config.Config) {
+	if im.Files.IsPreview() || im.Run == nil || im.Run.summaries == nil {
 		return
 	}
 	im.holdImportSummary(source, "", "", cfg)
@@ -147,7 +147,7 @@ type importSummaryHold struct {
 }
 
 // settle sets each held line from the entries the run leaves.
-func (h *importSummaryHold) settle(entries []importPreviewEntry) {
+func (h *importSummaryHold) settle(entries []ImportPreviewEntry) {
 	if h == nil {
 		return
 	}
@@ -173,23 +173,23 @@ func (h *importSummaryHold) fill(out []byte) []byte {
 // skill counts once however many of its files were written, and changed
 // when one of them did. A file created and then removed again does not
 // count.
-func importWrittenCounts(entries []importPreviewEntry, source string, dirs map[spec.Kind]string) (written importKindCounts, unchanged int) {
+func importWrittenCounts(entries []ImportPreviewEntry, source string, dirs map[spec.Kind]string) (written importKindCounts, unchanged int) {
 	type unit struct {
 		kind    spec.Kind
 		changed bool
 	}
 	units := map[string]*unit{}
 	for _, e := range entries {
-		if !slices.Contains(e.sources, source) || !e.existed && e.after == nil {
+		if !slices.Contains(e.Sources, source) || !e.Existed && e.After == nil {
 			continue
 		}
-		kind, key := importSummaryUnit(e.path, dirs)
+		kind, key := importSummaryUnit(e.Path, dirs)
 		u, ok := units[key]
 		if !ok {
 			u = &unit{kind: kind}
 			units[key] = u
 		}
-		u.changed = u.changed || !e.existed || e.after == nil || !bytes.Equal(e.before, e.after)
+		u.changed = u.changed || !e.Existed || e.After == nil || !bytes.Equal(e.Before, e.After)
 	}
 	written = importKindCounts{}
 	for _, u := range units {
@@ -206,7 +206,7 @@ func importWrittenCounts(entries []importPreviewEntry, source string, dirs map[s
 // it belongs to: the skill folder for a skill file, the file otherwise.
 func importSummaryUnit(path string, dirs map[spec.Kind]string) (spec.Kind, string) {
 	path = filepath.ToSlash(filepath.Clean(path))
-	if path == agnosticMainFile {
+	if path == AgnosticMainFile {
 		return importKindInstructions, path
 	}
 	for kind, dir := range dirs {

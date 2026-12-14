@@ -12,13 +12,13 @@ import (
 )
 
 type augmentSnapshotImportHost struct {
-	importHost
+	ImportHost
 	rewrite func()
 }
 
-func (h augmentSnapshotImportHost) LoadProject(root string, options importProjectLoad) (*config.Config, spec.Bundle, error) {
+func (h augmentSnapshotImportHost) LoadProject(root string, options ImportProjectLoad) (*config.Config, spec.Bundle, error) {
 	h.rewrite()
-	return h.importHost.LoadProject(root, options)
+	return h.ImportHost.LoadProject(root, options)
 }
 
 func TestImportAugment_KeepsOneSettingsSnapshotWhenTheNativeFileChanges(t *testing.T) {
@@ -44,11 +44,11 @@ func TestImportAugment_KeepsOneSettingsSnapshotWhenTheNativeFileChanges(t *testi
 	im := newCLIImporter(importTestOutput(io.Discard))
 	const replacement = "{ // an editor's unfinished replacement\n"
 	rewritten := false
-	im.run.host = augmentSnapshotImportHost{importHost: im.run.host, rewrite: func() {
+	im.Run.Host = augmentSnapshotImportHost{ImportHost: im.Run.Host, rewrite: func() {
 		rewritten = true
 		writeFile(t, nativePath, replacement)
 	}}
-	if err := im.importFromAugment(".", cfg.Sources); err != nil {
+	if err := im.ImportFromAugment(".", cfg.Sources); err != nil {
 		t.Fatalf("import from the original settings snapshot: %v", err)
 	}
 	if !rewritten || readFile(t, nativePath) != replacement {

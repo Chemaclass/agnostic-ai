@@ -280,11 +280,11 @@ func TestImportEllipsis_ExistingDifferentSettingsStopWithoutOverwrite(t *testing
 }
 
 func TestImportEllipsis_IsAKnownSourceAndDetectsTheFolder(t *testing.T) {
-	if !isKnownImportSource("ellipsis") || !strings.Contains(importSources(), "ellipsis") {
+	if !IsKnownImportSource("ellipsis") || !strings.Contains(importSources(), "ellipsis") {
 		t.Error("ellipsis should be a known import source")
 	}
 	dir := ellipsisImportProject(t, handWrittenEllipsis)
-	got, _ := detectImportSources(dir)
+	got, _ := DetectImportSources(dir)
 	if len(got) != 1 || got[0] != "ellipsis" {
 		t.Errorf("detectImportSources = %v, want [ellipsis]", got)
 	}

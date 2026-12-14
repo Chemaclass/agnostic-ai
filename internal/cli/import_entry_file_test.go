@@ -24,8 +24,8 @@ func TestReadEntryFile_ImportAllRefusesALinkOutsideTheProject(t *testing.T) {
 		t.Skipf("symlinks unsupported: %v", err)
 	}
 	var out bytes.Buffer
-	im := importer{run: &importRun{out: runOutput{Verbosity: levelDefault, Out: &out}}}
-	im = im.withImportAll(root)
+	im := Importer{Run: &ImportRun{Out: runOutput{Verbosity: levelDefault, Out: &out}}}
+	im = im.WithImportAll(root)
 	_, err := im.readEntryFile(root, link)
 	if _, ok := errors.AsType[*projectfs.LinkRefusal](err); !ok {
 		t.Fatalf("want a link refusal for a link outside the project, got %v", err)
@@ -42,9 +42,9 @@ func TestImportAll_NotesASkippedEntryOncePerScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	ordinary := importer{run: &importRun{out: runOutput{Verbosity: levelDefault, Out: &out}}}
-	first := ordinary.withImportAll(root)
-	second := ordinary.withImportAll(root)
+	ordinary := Importer{Run: &ImportRun{Out: runOutput{Verbosity: levelDefault, Out: &out}}}
+	first := ordinary.WithImportAll(root)
+	second := ordinary.WithImportAll(root)
 
 	if ordinary.skippedByImportAll(root, path, false) {
 		t.Error("named import inherited the import all skip")

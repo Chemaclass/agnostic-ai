@@ -15,14 +15,14 @@ type importAllEntryPoints struct {
 	skipped map[string]bool
 }
 
-func (im importer) withImportAll(root string) importer {
-	scope := im.sourceScope()
+func (im Importer) WithImportAll(root string) Importer {
+	scope := im.SourceScope()
 	scope.all = &importAllEntryPoints{root: root, skipped: map[string]bool{}}
-	return im.withSourceScope(scope)
+	return im.WithSourceScope(scope)
 }
 
-func (im importer) importAllRoot() string {
-	if all := im.sourceScope().all; all != nil {
+func (im Importer) importAllRoot() string {
+	if all := im.SourceScope().all; all != nil {
 		return all.root
 	}
 	return ""
@@ -35,18 +35,18 @@ func (im importer) importAllRoot() string {
 // first (see checkImportNativeLinks), so what is left is a file that is
 // not a regular one, such as a pipe, or an outside folder holding no
 // file.
-func (im importer) skippedByImportAll(root, path string, dir bool) bool {
-	all := im.sourceScope().all
+func (im Importer) skippedByImportAll(root, path string, dir bool) bool {
+	all := im.SourceScope().all
 	if all == nil {
 		return false
 	}
 	kind := "file"
 	if dir {
-		if dirInsideWithAccess(root, path, im.files) {
+		if dirInsideWithAccess(root, path, im.Files) {
 			return false
 		}
 		kind = "folder"
-	} else if projectfs.RegularFileInsideWithAccess(root, path, im.files) {
+	} else if projectfs.RegularFileInsideWithAccess(root, path, im.Files) {
 		return false
 	}
 	if _, err := os.Lstat(path); err == nil && !all.skipped[path] {
@@ -89,7 +89,7 @@ func dirInsideWithAccess(root, path string, files projectfs.Access) bool {
 // An entry point sync wrote from the current unfenced AGNOSTIC_AI.md
 // alone reads as fs.ErrNotExist too: it holds nothing the sources lack.
 // For a fenced source, mirrorMainFile keeps it and reports it unchanged.
-func (im importer) readEntryFile(root, path string) ([]byte, error) {
+func (im Importer) readEntryFile(root, path string) ([]byte, error) {
 	data, err := im.readProjectEntryFile(root, path)
 	if err != nil {
 		return nil, err
@@ -104,8 +104,8 @@ func (im importer) readEntryFile(root, path string) ([]byte, error) {
 // It serves a reader of a generated block the shared body leaves out,
 // such as the code review section, whose source may be gone even when
 // the body is not.
-func (im importer) readProjectEntryFile(root, path string) ([]byte, error) {
-	if err := checkImportEntryReadWithAccess(root, path, im.files); err != nil {
+func (im Importer) readProjectEntryFile(root, path string) ([]byte, error) {
+	if err := checkImportEntryReadWithAccess(root, path, im.Files); err != nil {
 		return nil, err
 	}
 	if !im.skippedByImportAll(root, path, false) {

@@ -22,7 +22,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
-func (im importer) importFromKimi(root string, src config.Sources, cfg *config.Config) error {
+func (im Importer) ImportFromKimi(root string, src config.Sources, cfg *config.Config) error {
 	o := cfg.Outputs["kimi"]
 	agents, skills, mcp, main := ".kimi-code/agents", ".kimi-code/skills", ".kimi-code/mcp.json", adapters.EntryPointPath(cfg, "kimi")
 	if o.AgentsDir != "" {
@@ -81,12 +81,12 @@ func (im importer) importFromKimi(root string, src config.Sources, cfg *config.C
 			return err
 		}
 	}
-	servers, err := im.readJSONMapAt(filepath.Join(root, mcp), "mcpServers")
+	servers, err := im.ReadJSONMapAt(filepath.Join(root, mcp), "mcpServers")
 	if err != nil {
 		return err
 	}
 	if o.RootMCPFile != "" {
-		other, err := im.readJSONMapAt(filepath.Join(root, o.RootMCPFile), "mcpServers")
+		other, err := im.ReadJSONMapAt(filepath.Join(root, o.RootMCPFile), "mcpServers")
 		if err != nil {
 			return err
 		}
@@ -108,12 +108,12 @@ func (im importer) importFromKimi(root string, src config.Sources, cfg *config.C
 			return err
 		}
 	}
-	normalizeImportedMCP("kimi", servers)
-	if _, err := im.writeMCPSpecs(servers, im.importSourcePath(root, src.MCPs)); err != nil {
+	NormalizeImportedMCP("kimi", servers)
+	if _, err := im.WriteMCPSpecs(servers, im.importSourcePath(root, src.MCPs)); err != nil {
 		return err
 	}
 	if o.ConfFile != "" {
-		doc, err := im.readVibeTOML(filepath.Join(root, o.ConfFile))
+		doc, err := im.ReadVibeTOML(filepath.Join(root, o.ConfFile))
 		if err != nil {
 			return err
 		}
@@ -124,7 +124,7 @@ func (im importer) importFromKimi(root string, src config.Sources, cfg *config.C
 		if err != nil {
 			return err
 		}
-		if err := im.importKimiHooks(o.ConfFile, records, im.importSourcePath(root, src.Hooks)); err != nil {
+		if err := im.ImportKimiHooks(o.ConfFile, records, im.importSourcePath(root, src.Hooks)); err != nil {
 			return err
 		}
 		delete(doc, "hooks")
@@ -140,7 +140,7 @@ func (im importer) importFromKimi(root string, src config.Sources, cfg *config.C
 	return im.captureHookScripts(root, "kimi")
 }
 
-func (im importer) importKimiProjectInstructions(root, main, rules string) error {
+func (im Importer) importKimiProjectInstructions(root, main, rules string) error {
 	if data, err := im.readKimiInstructions(root, filepath.Join(root, main)); err == nil {
 		if _, err := im.mirrorBody(root, main, header.Strip(adapters.StripGeneratedAppendices(string(data)))); err != nil {
 			return err
@@ -209,7 +209,7 @@ func (im importer) importKimiProjectInstructions(root, main, rules string) error
 	return nil
 }
 
-func (im importer) noteKimiSkillCollisions(root, first, second string, seen map[string]bool) error {
+func (im Importer) noteKimiSkillCollisions(root, first, second string, seen map[string]bool) error {
 	entries, err := os.ReadDir(filepath.Join(root, second))
 	if os.IsNotExist(err) {
 		return nil
@@ -220,7 +220,7 @@ func (im importer) noteKimiSkillCollisions(root, first, second string, seen map[
 	if len(seen) == 0 || len(entries) == 0 {
 		return nil
 	}
-	outputs := ledger.ReadStateFileWithAccess(root, im.files).OutputSums
+	outputs := ledger.ReadStateFileWithAccess(root, im.Files).OutputSums
 	for _, entry := range entries {
 		name := entry.Name()
 		candidate := filepath.Join(second, name, "SKILL.md")
@@ -229,7 +229,7 @@ func (im importer) noteKimiSkillCollisions(root, first, second string, seen map[
 			name = strings.TrimSuffix(name, ".md")
 		}
 		path := filepath.Join(root, candidate)
-		if !seen[name] || !projectfs.RegularFileInsideWithAccess(root, path, im.files) {
+		if !seen[name] || !projectfs.RegularFileInsideWithAccess(root, path, im.Files) {
 			continue
 		}
 		if im.unchangedKimiSkill(root, candidate, outputs) {
@@ -240,7 +240,7 @@ func (im importer) noteKimiSkillCollisions(root, first, second string, seen map[
 	return nil
 }
 
-func (im importer) unchangedKimiSkill(root, candidate string, outputs map[string]string) bool {
+func (im Importer) unchangedKimiSkill(root, candidate string, outputs map[string]string) bool {
 	matches := func(rel string) bool {
 		sum := ledgerSum(outputs, rel)
 		if sum == "" {
@@ -256,7 +256,7 @@ func (im importer) unchangedKimiSkill(root, candidate string, outputs map[string
 		return true
 	}
 	start := filepath.Join(root, filepath.Dir(candidate))
-	if im.files.ReadsAsLink(start) {
+	if im.Files.ReadsAsLink(start) {
 		return false
 	}
 	unchanged := true
@@ -267,7 +267,7 @@ func (im importer) unchangedKimiSkill(root, candidate string, outputs map[string
 		if path != start && leftOutOfImport(entry.Name(), entry.IsDir()) {
 			return skipLeftOut(entry.IsDir())
 		}
-		if !entry.Type().IsRegular() || im.files.ReadsAsLink(path) || im.isSyncBackup(path) {
+		if !entry.Type().IsRegular() || im.Files.ReadsAsLink(path) || im.isSyncBackup(path) {
 			return nil
 		}
 		rel, err := filepath.Rel(root, path)
@@ -285,7 +285,7 @@ func (im importer) unchangedKimiSkill(root, candidate string, outputs map[string
 
 // importKimiFlatSkills imports each flat <name>.md skill in the skills
 // directory whose name is not in seen, and records the names it imports.
-func (im importer) importKimiFlatSkills(root, skills, dst string, fields specFields, seen map[string]bool, alternate bool) error {
+func (im Importer) importKimiFlatSkills(root, skills, dst string, fields specFields, seen map[string]bool, alternate bool) error {
 	flat, err := os.ReadDir(filepath.Join(root, skills))
 	if err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("read %s: %w", skills, err)
@@ -299,7 +299,7 @@ func (im importer) importKimiFlatSkills(root, skills, dst string, fields specFie
 			continue
 		}
 		path := filepath.Join(root, skills, f.Name())
-		if !projectfs.RegularFileInsideWithAccess(root, path, im.files) {
+		if !projectfs.RegularFileInsideWithAccess(root, path, im.Files) {
 			return fmt.Errorf("%s: skill must be a regular file inside the project", path)
 		}
 		data, err := im.readRegular(path)
@@ -326,11 +326,11 @@ func (im importer) importKimiFlatSkills(root, skills, dst string, fields specFie
 	}
 	return nil
 }
-func (im importer) writeKimiRule(dst, name, body, scope string) error {
+func (im Importer) writeKimiRule(dst, name, body, scope string) error {
 	return im.writeKimiRuleSection(dst, mergedH3Child{slug: name, body: body}, scope)
 }
 
-func (im importer) writeKimiRuleSection(dst string, rule mergedH3Child, scope string) error {
+func (im Importer) writeKimiRuleSection(dst string, rule mergedH3Child, scope string) error {
 	meta := map[string]any{"name": rule.slug}
 	if rule.description != "" {
 		meta["description"] = rule.description
@@ -350,7 +350,7 @@ func (im importer) writeKimiRuleSection(dst string, rule mergedH3Child, scope st
 	}
 	return nil
 }
-func (im importer) normalizeKimiMarkdown(kind string, data []byte, fallback string) ([]byte, error) {
+func (im Importer) normalizeKimiMarkdown(kind string, data []byte, fallback string) ([]byte, error) {
 	clean := strings.ReplaceAll(header.Strip(string(data)), "\r\n", "\n")
 	rest, end, m := textedit.ClaudeFrontmatter(clean)
 	body := clean
@@ -434,7 +434,7 @@ func (im importer) normalizeKimiMarkdown(kind string, data []byte, fallback stri
 	}
 	return writeFrontmatter(out, body)
 }
-func (im importer) importKimiAgents(root, dir, dst string) error {
+func (im Importer) importKimiAgents(root, dir, dst string) error {
 	if !im.dirExists(dir) {
 		return nil
 	}
@@ -456,7 +456,7 @@ func (im importer) importKimiAgents(root, dir, dst string) error {
 		if filepath.Ext(path) != ".md" {
 			return nil
 		}
-		if !projectfs.RegularFileInsideWithAccess(root, path, im.files) {
+		if !projectfs.RegularFileInsideWithAccess(root, path, im.Files) {
 			return fmt.Errorf("%s: agent must be a regular file inside the project", path)
 		}
 		data, err := im.readRegular(path)
@@ -521,7 +521,7 @@ func guardKimiCredentials(path string, doc map[string]any) error {
 	}
 	return nil
 }
-func (im importer) importKimiHooks(path string, records []map[string]any, dst string) error {
+func (im Importer) ImportKimiHooks(path string, records []map[string]any, dst string) error {
 	if len(records) == 0 {
 		return nil
 	}
@@ -534,27 +534,27 @@ func (im importer) importKimiHooks(path string, records []map[string]any, dst st
 			return fmt.Errorf("%s: import Kimi hook: %w", path, err)
 		}
 		meta := maps.Clone(r)
-		meta["name"] = kimiHookIdentity(r)
+		meta["name"] = KimiHookIdentity(r)
 		meta["target"] = "kimi"
 		command := kimi.DeclaredHookCommand(meta["command"].(string))
-		meta["command"] = strings.ReplaceAll(command, ".kimi-code/hooks/", agnosticScriptsDir+"/")
+		meta["command"] = strings.ReplaceAll(command, ".kimi-code/hooks/", AgnosticScriptsDir+"/")
 		if err := guardKimiCredentials(path, meta); err != nil {
 			return err
 		}
 		imported = append(imported, meta)
 	}
-	if err := im.importMkdirAll(dst); err != nil {
+	if err := im.ImportMkdirAll(dst); err != nil {
 		return fmt.Errorf("create %s: %w", dst, err)
 	}
 	for _, meta := range imported {
-		if err := im.writeHookSpecFile(dst, meta["name"].(string), meta); err != nil {
+		if err := im.WriteHookSpecFile(dst, meta["name"].(string), meta); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func kimiHookIdentity(record map[string]any) string {
+func KimiHookIdentity(record map[string]any) string {
 	canonical := maps.Clone(record)
 	if command, ok := canonical["command"].(string); ok {
 		canonical["command"] = kimi.DeclaredHookCommand(command)
@@ -564,7 +564,7 @@ func kimiHookIdentity(record map[string]any) string {
 
 func kimiRecordJSON(r map[string]any) []byte { data, _ := json.Marshal(r); return data }
 
-func (im importer) readKimiInstructions(root, path string) ([]byte, error) {
+func (im Importer) readKimiInstructions(root, path string) ([]byte, error) {
 	data, err := im.readEntryFile(root, path)
 	if err != nil {
 		return nil, err

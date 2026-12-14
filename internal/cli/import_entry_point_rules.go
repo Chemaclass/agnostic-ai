@@ -14,7 +14,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-// importInlinedEntryPointRules recovers the rules source loads from the
+// ImportInlinedEntryPointRules recovers the rules source loads from the
 // shared entry point in place of its own rule files (#1224): each rule
 // in that file's rules block that has no spec yet. Rules the source's
 // own files carried, with their activation, were imported first and win.
@@ -23,8 +23,8 @@ import (
 // told apart from one scoped to another reader of the file. It imports
 // untargeted: a rule reaching more targets than before beats a rule
 // dropped from every target by the next sync.
-func (im importer) importInlinedEntryPointRules(root, source string, cfg *config.Config) error {
-	files := im.files
+func (im Importer) ImportInlinedEntryPointRules(root, source string, cfg *config.Config) error {
+	files := im.Files
 	if adapters.EntryPointRuleInliner(cfg, source) == "" {
 		return nil
 	}
@@ -42,8 +42,8 @@ func (im importer) importInlinedEntryPointRules(root, source string, cfg *config
 	specs := map[string]bool{}
 	mapped := *cfg
 	mapped.Sources = im.importMappedSources(root, cfg.Sources)
-	_, stderr := im.streams()
-	layers, err := im.hostForImport().Layers(root, &mapped, stderr, true)
+	_, stderr := im.Streams()
+	layers, err := im.HostForImport().Layers(root, &mapped, stderr, true)
 	if err != nil {
 		return err
 	}
@@ -59,7 +59,7 @@ func (im importer) importInlinedEntryPointRules(root, source string, cfg *config
 		if specs[c.slug] || projectfs.FileExists(path) {
 			continue
 		}
-		if err := im.importMkdirAll(filepath.Dir(path)); err != nil {
+		if err := im.ImportMkdirAll(filepath.Dir(path)); err != nil {
 			return fmt.Errorf("%s: %w", filepath.Dir(path), err)
 		}
 		if err := im.writeRuleMeta(path, c.slug, c.description, c.globs, c.body); err != nil {

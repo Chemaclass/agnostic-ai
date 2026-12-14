@@ -551,38 +551,38 @@ func TestImportGuards_KeepParallelWritesWithTheirRuns(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			rec := &importRecorder{}
-			access := newImportPreviewAccess(&cliImportHost{}, defaultOutput(), projectfs.Access{})
-			access.run.recorder = rec
-			im, err := access.importer().restrictImportWrites(root, cfg.Sources)
+			rec := &ImportRecorder{}
+			access := NewImportPreviewAccess(&cliImportHost{}, defaultOutput(), projectfs.Access{})
+			access.Run.Recorder = rec
+			im, err := access.Importer().RestrictImportWrites(root, cfg.Sources)
 			if err != nil {
 				t.Fatal(err)
 			}
 
-			err = im.withImportViewGuard(root, access, func(view importer) error {
-				rec.beginSource(source)
-				view.guardScope().view.beginSource(source)
-				if err := view.withLocalImportGuard(root, cfg, func(local importer) error {
-					local.guardScope().local.beginSource(source)
-					if err := local.importWriteFile(agent, []byte(sharedRevAgent+"Edited.\n"), 0o644); err != nil {
+			err = im.WithImportViewGuard(root, access, func(view Importer) error {
+				rec.BeginSource(source)
+				view.GuardScope().View.BeginSource(source)
+				if err := view.WithLocalImportGuard(root, cfg, func(local Importer) error {
+					local.GuardScope().Local.BeginSource(source)
+					if err := local.ImportWriteFile(agent, []byte(sharedRevAgent+"Edited.\n"), 0o644); err != nil {
 						return err
 					}
-					return local.importWriteFile(native, []byte("edited for "+source), 0o644)
+					return local.ImportWriteFile(native, []byte("edited for "+source), 0o644)
 				}); err != nil {
 					return err
 				}
-				rec.beginSource("gemini")
-				view.guardScope().view.beginSource("gemini")
-				if err := view.importWriteFile(native, []byte("second edit for "+source), 0o644); err != nil {
+				rec.BeginSource("gemini")
+				view.GuardScope().View.BeginSource("gemini")
+				if err := view.ImportWriteFile(native, []byte("second edit for "+source), 0o644); err != nil {
 					return err
 				}
-				file := view.guardScope().view.files[native]
-				if file == nil || string(file.before) != "original for "+source || !slices.Equal(file.sources, []string{source, "gemini"}) {
+				file := view.GuardScope().View.Files[native]
+				if file == nil || string(file.Before) != "original for "+source || !slices.Equal(file.Sources, []string{source, "gemini"}) {
 					t.Errorf("view before writes = %#v, want the run's first bytes and original sources", file)
 				}
-				view.setImportDrops(agent, []string{source + " field"})
-				rec.beginSource("cursor")
-				return view.guardScope().view.rewrite(im, native, []byte("merged for "+source))
+				view.SetImportDrops(agent, []string{source + " field"})
+				rec.BeginSource("cursor")
+				return view.GuardScope().View.Rewrite(im, native, []byte("merged for "+source))
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -590,15 +590,15 @@ func TestImportGuards_KeepParallelWritesWithTheirRuns(t *testing.T) {
 			assertFileEquals(t, agent, original)
 			assertFileEquals(t, native, "merged for "+source)
 			sources := []string{source, "gemini", source, "gemini"}
-			if len(rec.writes) != len(sources) {
-				t.Fatalf("recorded writes = %v, want two edits and two merged rewrites", rec.writes)
+			if len(rec.Writes) != len(sources) {
+				t.Fatalf("recorded writes = %v, want two edits and two merged rewrites", rec.Writes)
 			}
-			for i, w := range rec.writes {
-				if w.path != filepath.ToSlash(native) || w.source != sources[i] || w.merge != (i >= 2) {
+			for i, w := range rec.Writes {
+				if w.Path != filepath.ToSlash(native) || w.Source != sources[i] || w.Merge != (i >= 2) {
 					t.Errorf("write %d = %#v, want source %q with merge %t", i, w, sources[i], i >= 2)
 				}
 			}
-			if got := rec.drops[specPathKey(agent)]; !slices.Equal(got, []string{source + " field"}) {
+			if got := rec.Drops[SpecPathKey(agent)]; !slices.Equal(got, []string{source + " field"}) {
 				t.Errorf("recorded losses = %v, want only the %s field", got, source)
 			}
 		})

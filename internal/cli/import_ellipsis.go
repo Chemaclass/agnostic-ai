@@ -25,7 +25,7 @@ var ellipsisFileKeys = []string{"ellipsis", "pull_requests", "reviewers", "combi
 // ellipsisEngines name the session block that holds a reviewer's prompt.
 var ellipsisEngines = []string{"claude_code", "codex", "gemini"}
 
-// importFromEllipsis reads a hand-written `.ellipsis/code-review.yaml`
+// ImportFromEllipsis reads a hand-written `.ellipsis/code-review.yaml`
 // into a review spec and a settings spec, reversing the ellipsis emit:
 //
 //   - the one reviewer's prompt becomes the root review `review`;
@@ -38,7 +38,7 @@ var ellipsisEngines = []string{"claude_code", "codex", "gemini"}
 // does not list, or a reviewer without a prompt. A file carrying the
 // provenance header imports nothing, since its specs are the source.
 // Comments and key order in the hand-written file are not kept.
-func (im importer) importFromEllipsis(root string, src config.Sources, cfg *config.Config) error {
+func (im Importer) ImportFromEllipsis(root string, src config.Sources, cfg *config.Config) error {
 	path := ellipsisReviewFile
 	if o, ok := cfg.Outputs["ellipsis"]; ok && o.ReviewFile != "" {
 		path = o.ReviewFile
@@ -61,7 +61,7 @@ func (im importer) importFromEllipsis(root string, src config.Sources, cfg *conf
 // environmentSelected is true when the import also selects an environment.
 // A reviewer without one then gets a null environment, so sync keeps it in
 // Ellipsis' basic sandbox instead of linking it to the selection.
-func (im importer) importEllipsisFile(root, rel string, src config.Sources, environmentSelected bool) (reviews, settings int, err error) {
+func (im Importer) importEllipsisFile(root, rel string, src config.Sources, environmentSelected bool) (reviews, settings int, err error) {
 	native := filepath.Join(root, filepath.FromSlash(rel))
 	data, err := im.readRegular(native)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -98,7 +98,7 @@ func (im importer) importEllipsisFile(root, rel string, src config.Sources, envi
 		return reviews, 0, fmt.Errorf("marshal settings from %s: %w", rel, err)
 	}
 	dst := filepath.Join(im.importSourcePath(root, src.Settings), "ellipsis.yaml")
-	if err := im.importWriteFile(dst, raw, 0o644); err != nil {
+	if err := im.ImportWriteFile(dst, raw, 0o644); err != nil {
 		return reviews, 0, fmt.Errorf("write %s: %w", dst, err)
 	}
 	return reviews, 1, nil

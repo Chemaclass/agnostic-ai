@@ -33,7 +33,7 @@ type traeHookGroup struct {
 // emit side reads. A value of 0 is not written: Trae treats an absent
 // key and a value "less than or equal to 0" identically, both falling
 // back to its default of 5.
-func (im importer) importTraeHooks(root, dstDir string) (int, error) {
+func (im Importer) importTraeHooks(root, dstDir string) (int, error) {
 	src := filepath.Join(root, filepath.FromSlash(traeHooksFile))
 	doc, found, err := readNativeJSONWithImporter[struct {
 		Hooks map[string][]traeHookGroup `json:"hooks"`

@@ -21,7 +21,7 @@ func perTargetValue(value *yaml.Node, target string) *yaml.Node {
 
 // resolvedTargetValue is what sync writes for target from a spec's `key`
 // value: the targetModel, with a vendor alias swapped for its id.
-func (im importer) resolvedTargetValue(key string, value *yaml.Node, target string) *yaml.Node {
+func (im Importer) resolvedTargetValue(key string, value *yaml.Node, target string) *yaml.Node {
 	resolved := perTargetValue(value, target)
 	if key != "model" || resolved == nil || resolved.Kind != yaml.ScalarNode {
 		return resolved
@@ -39,7 +39,7 @@ func (im importer) resolvedTargetValue(key string, value *yaml.Node, target stri
 // targetModel is the model a spec's `model` value gives target before a
 // vendor alias resolves. A tier, or a map whose `default` names one,
 // gives the tier's model for target, the way ApplyModelTiers expands it.
-func (im importer) targetModel(value *yaml.Node, target string) (string, bool) {
+func (im Importer) targetModel(value *yaml.Node, target string) (string, bool) {
 	resolved := perTargetValue(value, target)
 	if resolved == nil || resolved.Kind != yaml.ScalarNode {
 		return "", false
@@ -60,7 +60,7 @@ func (im importer) targetModel(value *yaml.Node, target string) (string, bool) {
 // aliasGivesModel reports whether a spec's `model` value gives target a
 // vendor alias that names native, so the native id is the alias's and
 // the alias stays.
-func (im importer) aliasGivesModel(value *yaml.Node, target, native string) bool {
+func (im Importer) aliasGivesModel(value *yaml.Node, target, native string) bool {
 	alias, ok := im.targetModel(value, target)
 	return ok && im.aliasNamesModel(target, alias, native)
 }
@@ -69,7 +69,7 @@ func (im importer) aliasGivesModel(value *yaml.Node, target, native string) bool
 // names today, or an id it had in an earlier release that the sync
 // record does not contradict. A record of the current id beside a native
 // file with an earlier one means the file was edited by hand.
-func (im importer) aliasNamesModel(target, alias, model string) bool {
+func (im Importer) aliasNamesModel(target, alias, model string) bool {
 	current, ok := adapters.ModelAlias(target, alias)
 	if !ok || current == model {
 		return ok
@@ -77,7 +77,7 @@ func (im importer) aliasNamesModel(target, alias, model string) bool {
 	if !adapters.ModelAliasNames(target, alias, model) {
 		return false
 	}
-	recorded, synced := im.sourceScope().modelAliases[target][alias]
+	recorded, synced := im.SourceScope().ModelAliases[target][alias]
 	return !synced || recorded == model
 }
 
@@ -114,7 +114,7 @@ func importedHasKey(data []byte, key string) bool {
 // A `model` alias such as Codex's `sol` is compared by the id it resolves
 // to, or an id it resolved to in an earlier release, since that is what
 // the native file holds.
-func (im importer) reconcileTargetMap(existing, data []byte, key string, targets []string, expresses bool) ([]byte, error) {
+func (im Importer) reconcileTargetMap(existing, data []byte, key string, targets []string, expresses bool) ([]byte, error) {
 	if len(targets) == 0 || targets[0] == "" || !expresses {
 		return data, nil
 	}

@@ -9,27 +9,27 @@ func importAll(root string, cfg *config.Config) error {
 }
 
 func importFromKimi(root string, src config.Sources, cfg *config.Config) error {
-	return newCLIImporter(defaultOutput()).importFromKimi(root, src, cfg)
+	return newCLIImporter(defaultOutput()).ImportFromKimi(root, src, cfg)
 }
 
 func importFromQoder(root string, cfg *config.Config) error {
-	return newCLIImporter(defaultOutput()).importFromQoder(root, cfg)
+	return newCLIImporter(defaultOutput()).ImportFromQoder(root, cfg)
 }
 
 func importInlinedEntryPointRules(root, source string, cfg *config.Config) error {
-	return newCLIImporter(defaultOutput()).importInlinedEntryPointRules(root, source, cfg)
+	return newCLIImporter(defaultOutput()).ImportInlinedEntryPointRules(root, source, cfg)
 }
 
 func readGrokConfig(path string) (map[string]any, error) {
-	return newCLIImporter(defaultOutput()).readGrokConfig(path)
+	return newCLIImporter(defaultOutput()).ReadGrokConfig(path)
 }
 
 func readJSONMapAt(srcPath, mapKey string) (map[string]any, error) {
-	return newCLIImporter(defaultOutput()).readJSONMapAt(srcPath, mapKey)
+	return newCLIImporter(defaultOutput()).ReadJSONMapAt(srcPath, mapKey)
 }
 
 func readVibeTOML(path string) (map[string]any, error) {
-	return newCLIImporter(defaultOutput()).readVibeTOML(path)
+	return newCLIImporter(defaultOutput()).ReadVibeTOML(path)
 }
 
 func runImport(root, source string, cfg *config.Config) error {
@@ -37,37 +37,37 @@ func runImport(root, source string, cfg *config.Config) error {
 }
 
 func uncapturedInstructions(cfg *config.Config, target string) bool {
-	return newCLIImporter(defaultOutput()).uncapturedInstructions(cfg, target)
+	return newCLIImporter(defaultOutput()).UncapturedInstructions(cfg, target)
 }
 
 func cmdImportFromAider(root string, src config.Sources) error {
-	return newCLIImporter(defaultOutput()).importFromAider(root, src, nil)
+	return newCLIImporter(defaultOutput()).ImportFromAider(root, src, nil)
 }
 
 func cmdImportFromClaude(root string, src config.Sources) error {
-	return newCLIImporter(defaultOutput()).importFromClaude(root, src, claudeLayoutFor(nil))
+	return newCLIImporter(defaultOutput()).ImportFromClaude(root, src, ClaudeLayoutFor(nil))
 }
 
 func cmdImportFromCline(root string, src config.Sources) error {
-	return newCLIImporter(defaultOutput()).importFromCline(root, src)
+	return newCLIImporter(defaultOutput()).ImportFromCline(root, src)
 }
 
 func cmdImportFromCodex(root string, src config.Sources) error {
-	return cmdImportFromCodexWithOpts(root, src, importCodexOpts{})
+	return cmdImportFromCodexWithOpts(root, src, ImportCodexOpts{})
 }
 
-func cmdImportFromCodexWithOpts(root string, src config.Sources, opts importCodexOpts) error {
-	return newCLIImporter(defaultOutput()).importFromCodex(root, src, opts)
+func cmdImportFromCodexWithOpts(root string, src config.Sources, opts ImportCodexOpts) error {
+	return newCLIImporter(defaultOutput()).ImportFromCodex(root, src, opts)
 }
 
 func cmdImportFromContinue(root string, src config.Sources) error {
-	return newCLIImporter(defaultOutput()).importFromContinue(root, src)
+	return newCLIImporter(defaultOutput()).ImportFromContinue(root, src)
 }
 
 func cmdImportFromGemini(root string, src config.Sources) error {
-	return newCLIImporter(defaultOutput()).importFromGemini(root, src)
+	return newCLIImporter(defaultOutput()).ImportFromGemini(root, src)
 }
 
 func cmdImportFromOpencode(root string, src config.Sources) error {
-	return newCLIImporter(defaultOutput()).importFromOpencode(root, src)
+	return newCLIImporter(defaultOutput()).ImportFromOpencode(root, src)
 }

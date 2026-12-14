@@ -12,10 +12,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 )
 
-// cursorReviewFile is the Bugbot guidance file Cursor reads from the root
+// CursorReviewFile is the Bugbot guidance file Cursor reads from the root
 // `.cursor/` and from every `<dir>/.cursor/` on the way up from a changed
 // file (cursor.com/docs/bugbot).
-const cursorReviewFile = "BUGBOT.md"
+const CursorReviewFile = "BUGBOT.md"
 
 // importCursorReviews reads every hand-authored `.cursor/BUGBOT.md`, at
 // the root and below project subdirectories, into a review spec with the
@@ -26,11 +26,11 @@ const cursorReviewFile = "BUGBOT.md"
 // A file carrying the provenance header imports nothing: specs sharing a
 // scope concatenate into one BUGBOT.md, so reading it back would emit
 // them twice on the next sync.
-func (im importer) importCursorReviews(root string, src config.Sources) (int, error) {
+func (im Importer) importCursorReviews(root string, src config.Sources) (int, error) {
 	if src.Reviews == "" {
 		return 0, nil
 	}
-	dirs, err := im.findScopedSkillDirs(root, ".cursor")
+	dirs, err := im.FindScopedSkillDirs(root, ".cursor")
 	if err != nil {
 		return 0, err
 	}
@@ -39,7 +39,7 @@ func (im importer) importCursorReviews(root string, src config.Sources) (int, er
 	used := map[string]int{}
 	count := 0
 	for _, dir := range dirs {
-		path := filepath.Join(dir.path, cursorReviewFile)
+		path := filepath.Join(dir.Path, CursorReviewFile)
 		data, err := im.readRegular(path)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue

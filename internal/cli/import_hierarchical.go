@@ -29,7 +29,7 @@ type hierarchicalFile struct {
 // copies (vendored projects, clones, worktrees) do not slip in. Used by
 // codex / gemini and any other importer with subtree-scoped main files.
 // Callers read each match through readEntryFile.
-func (im importer) findHierarchicalMainFiles(root, filename string, src config.Sources, alternatives ...string) ([]hierarchicalFile, error) {
+func (im Importer) findHierarchicalMainFiles(root, filename string, src config.Sources, alternatives ...string) ([]hierarchicalFile, error) {
 	var out []hierarchicalFile
 	skipDirs := map[string]bool{"vendor": true}
 	for _, p := range []string{src.Agents, src.Skills, src.Rules, src.Hooks, src.MCPs} {
@@ -167,27 +167,27 @@ func sectionRuleName(wholeFileNames map[string]string, globs, section string) st
 // writeScopedRule writes a rule spec with optional `globs:` frontmatter
 // into dstDir/name.md. Used by importers that infer scope from a
 // hierarchical source layout.
-func (im importer) writeScopedRule(dstDir, name, globs, body string) error {
+func (im Importer) writeScopedRule(dstDir, name, globs, body string) error {
 	return im.writeScopedRuleWithDescription(dstDir, name, globs, "", body)
 }
 
 // writeScopedRuleWithDescription is writeScopedRule with a description,
 // the one a single-rule scoped file carries as its italic first line.
-func (im importer) writeScopedRuleWithDescription(dstDir, name, globs, description, body string) error {
+func (im Importer) writeScopedRuleWithDescription(dstDir, name, globs, description, body string) error {
 	return im.writeScopedRuleGlobs(dstDir, name, globs, nil, description, body)
 }
 
 // writeSectionRule writes one rule sync inlined into the main file of
 // scope globs. Its description and "Applies to:" globs come back as
 // frontmatter; a nested file's scope takes the place of those globs.
-func (im importer) writeSectionRule(dstDir, name, globs string, s mergedH3Child) error {
+func (im Importer) writeSectionRule(dstDir, name, globs string, s mergedH3Child) error {
 	return im.writeScopedRuleGlobs(dstDir, name, globs, s.globs, s.description, s.body)
 }
 
 // writeScopedRuleGlobs is writeScopedRuleWithDescription for a rule that
 // may also carry inlineGlobs, written as globs with no scope when the
 // rule comes from the root file.
-func (im importer) writeScopedRuleGlobs(dstDir, name, globs string, inlineGlobs []string, description, body string) error {
+func (im Importer) writeScopedRuleGlobs(dstDir, name, globs string, inlineGlobs []string, description, body string) error {
 	var fm strings.Builder
 	fm.WriteString("---\nname: " + name + "\n")
 	if description != "" {
@@ -203,19 +203,19 @@ func (im importer) writeScopedRuleGlobs(dstDir, name, globs string, inlineGlobs 
 	fm.WriteString(strings.TrimRight(body, "\n"))
 	fm.WriteString("\n")
 	path := filepath.Join(dstDir, name+".md")
-	if err := im.importWriteFile(path, []byte(fm.String()), 0o644); err != nil {
+	if err := im.ImportWriteFile(path, []byte(fm.String()), 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil
 }
 
-func (im importer) importHierarchicalInstructionRules(root, dstDir string, src config.Sources, filename string) (int, error) {
+func (im Importer) importHierarchicalInstructionRules(root, dstDir string, src config.Sources, filename string) (int, error) {
 	return im.importHierarchicalInstructionRulesSeen(root, dstDir, src, filename, nil)
 }
 
 // importHierarchicalInstructionRulesSeenWithAccess records each rule it writes in seen,
 // so a later rules-folder import fails instead of overwriting one.
-func (im importer) importHierarchicalInstructionRulesSeen(root, dstDir string, src config.Sources, filename string, seen map[string]importedRuleContent) (int, error) {
+func (im Importer) importHierarchicalInstructionRulesSeen(root, dstDir string, src config.Sources, filename string, seen map[string]importedRuleContent) (int, error) {
 	record := func(source, name, body string) {
 		if seen != nil {
 			seen[strings.ToLower(filepath.Join(dstDir, name+".md"))] = importedRuleContent{path: source, content: body}

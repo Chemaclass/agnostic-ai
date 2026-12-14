@@ -19,14 +19,14 @@ import (
 // the view sync renders for that file. Importing it would only slice the
 // shared body into rules and copy it back over its own source. fenced
 // reports whether AGNOSTIC_AI.md holds `::target` fences.
-func (im importer) syncedSharedBody(root, path, data string) (synced, fenced bool) {
-	files := im.files
+func (im Importer) syncedSharedBody(root, path, data string) (synced, fenced bool) {
+	files := im.Files
 	if !header.Has(data) || strings.Contains(data, adapters.RulesStartMarker) {
 		return false, false
 	}
 	sess := adapters.NewSession(adapters.DiscardNotes)
 	sess.SetProjectFileAccess(files)
-	raw, err := sess.ReadInstructionsFile(root, agnosticMainFile)
+	raw, err := sess.ReadInstructionsFile(root, AgnosticMainFile)
 	if err != nil {
 		return false, false
 	}
@@ -45,7 +45,7 @@ func (im importer) syncedSharedBody(root, path, data string) (synced, fenced boo
 // only restate that source in the target's own frontmatter, and for a
 // rule with `scope: <dir>` frontmatter, whose source sits at the top of
 // dstDir while sync writes it to `<dir>/<name>.md`, add a second copy.
-func (im importer) syncedRuleHasSource(srcPath, rel, dstDir string) bool {
+func (im Importer) syncedRuleHasSource(srcPath, rel, dstDir string) bool {
 	data, err := im.readRegular(srcPath)
 	if err != nil || !header.Has(string(data)) || !im.unchangedSinceSync(srcPath, string(data)) {
 		return false
@@ -74,7 +74,7 @@ func (im importer) syncedRuleHasSource(srcPath, rel, dstDir string) bool {
 // unchangedSinceSync reports whether data, the content of path, is what
 // the last sync recorded writing there. The ledger keys paths relative
 // to the working directory, where sync and import both run.
-func (im importer) unchangedSinceSync(path, data string) bool {
+func (im Importer) unchangedSinceSync(path, data string) bool {
 	rel := path
 	if filepath.IsAbs(path) {
 		wd, err := os.Getwd()
@@ -85,7 +85,7 @@ func (im importer) unchangedSinceSync(path, data string) bool {
 			return false
 		}
 	}
-	sums := ledger.ReadStateFileWithAccess(".", im.files).OutputSums
+	sums := ledger.ReadStateFileWithAccess(".", im.Files).OutputSums
 	sum, ok := sums[rel]
 	if !ok {
 		sum = sums[filepath.ToSlash(rel)]

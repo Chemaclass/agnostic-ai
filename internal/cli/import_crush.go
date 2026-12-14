@@ -11,11 +11,11 @@ import (
 const (
 	crushMainFile  = "AGENTS.md"
 	crushSkillsDir = ".agents/skills"
-	crushMCPFile   = "crush.json"
-	crushMCPKey    = "mcp"
+	CrushMCPFile   = "crush.json"
+	CrushMCPKey    = "mcp"
 )
 
-// importFromCrush reads an existing Charm Crush project and writes specs
+// ImportFromCrush reads an existing Charm Crush project and writes specs
 // into the configured source directories, reversing the crush emit:
 //
 //   - `AGENTS.md` carries rule bodies inlined in a sentinel-marked
@@ -37,7 +37,7 @@ const (
 // Lossy field: rules reach Crush only through the inlined block, which
 // carries no `globs`/scope, so rule scoping does not round-trip (Crush's
 // output is unaffected either way).
-func (im importer) importFromCrush(root string, src config.Sources) error {
+func (im Importer) ImportFromCrush(root string, src config.Sources) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Skills, src.Hooks, src.MCPs); err != nil {
 		return err
 	}
@@ -53,11 +53,11 @@ func (im importer) importFromCrush(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	mcps, err := im.importCrushMCPs(filepath.Join(root, crushMCPFile), im.importSourcePath(root, src.MCPs))
+	mcps, err := im.importCrushMCPs(filepath.Join(root, CrushMCPFile), im.importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}
-	if _, err := im.mirrorMainFile(root, crushMainFile); err != nil {
+	if _, err := im.MirrorMainFile(root, crushMainFile); err != nil {
 		return err
 	}
 	ignores, err := im.importIgnoreFile(root, "crush", src)
@@ -68,8 +68,8 @@ func (im importer) importFromCrush(root string, src config.Sources) error {
 	return nil
 }
 
-func (im importer) importCrushMCPs(srcPath, dstDir string) (int, error) {
-	servers, err := im.readJSONMapAt(srcPath, crushMCPKey)
+func (im Importer) importCrushMCPs(srcPath, dstDir string) (int, error) {
+	servers, err := im.ReadJSONMapAt(srcPath, CrushMCPKey)
 	if err != nil || len(servers) == 0 {
 		return 0, err
 	}

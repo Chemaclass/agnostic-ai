@@ -57,7 +57,7 @@ func lintPortableHookForms(s migrationScope, cfg *config.Config, b spec.Bundle) 
 	}
 	var out []lintFinding
 	for _, p := range planned {
-		out = append(out, lintFinding{Code: "LINT034", Severity: lintWarn, Path: p.hook.Path, Message: p.form.suggestion(p.hook.Name)})
+		out = append(out, lintFinding{Code: "LINT034", Severity: lintWarn, Path: p.hook.Path, Message: p.form.Suggestion(p.hook.Name)})
 	}
 	return out
 }

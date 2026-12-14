@@ -76,7 +76,7 @@ func newRenderCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				targetEntry := flatCommandsAmong(bundle, []spec.Entry{entry}, t)[0]
+				targetEntry := FlatCommandsAmong(bundle, []spec.Entry{entry}, t)[0]
 				view := singleEntryBundle(targetEntry).WithSharedOnlyKindsFrom(bundle)
 				captured, err := captureEmit(adapter, view, cfg, outputFor(cmd).Notes)
 				if err != nil {

@@ -24,7 +24,7 @@ func syncFencedProject(t *testing.T, config, source string) {
 
 func assertSourceKept(t *testing.T, source string) {
 	t.Helper()
-	got, err := os.ReadFile(agnosticMainFile)
+	got, err := os.ReadFile(AgnosticMainFile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,12 +40,12 @@ func TestMirrorMainFile_KeepsFencedSourceForEnabledReadersOnly(t *testing.T) {
 	source := "Shared.\n\n::target amp\nAmp-only line.\n::end\n\n::target gemini\nGemini-only line.\n::end\n"
 	syncFencedProject(t, "version: 1\ntargets: [codex, gemini]\n", source)
 
-	result, err := newCLIImporter(defaultOutput()).mirrorMainFile(".", "AGENTS.md")
+	result, err := newCLIImporter(defaultOutput()).MirrorMainFile(".", "AGENTS.md")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if result != mirrorUnchanged {
+	if result != MirrorUnchanged {
 		t.Errorf("result=%v, want mirrorUnchanged", result)
 	}
 	assertSourceKept(t, source)
@@ -57,12 +57,12 @@ func TestMirrorMainFile_KeepsFencedSourceWithEntryPointOverride(t *testing.T) {
 	source := "Shared.\n\n::target gemini\nGemini-only line.\n::end\n"
 	syncFencedProject(t, "version: 1\ntargets: [codex, gemini]\noutputs:\n  gemini:\n    file: AGENTS.md\n", source)
 
-	result, err := newCLIImporter(defaultOutput()).mirrorMainFile(".", "AGENTS.md")
+	result, err := newCLIImporter(defaultOutput()).MirrorMainFile(".", "AGENTS.md")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if result != mirrorUnchanged {
+	if result != MirrorUnchanged {
 		t.Errorf("result=%v, want mirrorUnchanged", result)
 	}
 	assertSourceKept(t, source)
@@ -83,10 +83,10 @@ func TestImportClaude_AfterSyncKeepsFencedSourceAndReportsUnchanged(t *testing.T
 	}
 
 	assertSourceKept(t, source)
-	if strings.Contains(log.String(), agnosticMainFile+" seeded from") {
+	if strings.Contains(log.String(), AgnosticMainFile+" seeded from") {
 		t.Errorf("import claimed it seeded the kept source:\n%s", log.String())
 	}
-	if !strings.Contains(log.String(), agnosticMainFile+" unchanged") {
+	if !strings.Contains(log.String(), AgnosticMainFile+" unchanged") {
 		t.Errorf("import should report the source unchanged:\n%s", log.String())
 	}
 }

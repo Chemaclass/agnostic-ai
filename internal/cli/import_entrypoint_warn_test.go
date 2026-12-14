@@ -28,7 +28,7 @@ func TestImportFromClaude_WarnsAboutDivergentSiblingEntryPoint(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "CLAUDE.md"), "# Claude guide\n\nFull instructions.\n")
 	writeFile(t, filepath.Join(dir, "AGENTS.md"), "# Agents\n\nUnique codex-only notes.\n")
 
-	if err := newImporterForTest(importOut).importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := newImporterForTest(importOut).ImportFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -37,7 +37,7 @@ func TestImportFromClaude_WarnsAboutDivergentSiblingEntryPoint(t *testing.T) {
 		t.Errorf("expected a warning naming AGENTS.md, got:\n%s", out)
 	}
 	// The captured body still comes from CLAUDE.md.
-	got := readFile(t, filepath.Join(dir, agnosticMainFile))
+	got := readFile(t, filepath.Join(dir, AgnosticMainFile))
 	if !strings.Contains(got, "Full instructions.") {
 		t.Errorf("AGNOSTIC_AI.md should hold the CLAUDE.md body, got:\n%s", got)
 	}
@@ -55,7 +55,7 @@ func TestImportFromClaude_NoWarnWhenSiblingMatches(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "CLAUDE.md"), body)
 	writeFile(t, filepath.Join(dir, "AGENTS.md"), body)
 
-	if err := newImporterForTest(importOut).importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := newImporterForTest(importOut).ImportFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(buf.String(), "unique content") {

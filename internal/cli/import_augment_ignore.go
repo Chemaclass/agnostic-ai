@@ -12,10 +12,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-// importFromAugment restores the Augment surfaces sync can own safely:
+// ImportFromAugment restores the Augment surfaces sync can own safely:
 // the agents, the workspace indexing exclusions, the committed tool
 // permission policy, project MCP servers and hooks, and model and effort.
-func (im importer) importFromAugment(root string, src config.Sources) error {
+func (im Importer) ImportFromAugment(root string, src config.Sources) error {
 	snapshot, err := im.readAugmentImport(root)
 	if err != nil {
 		return err
@@ -62,9 +62,9 @@ type augmentImportSnapshot struct {
 	permissions augmentImportPermissions
 }
 
-func (im importer) readAugmentImport(root string) (*augmentImportSnapshot, error) {
+func (im Importer) readAugmentImport(root string) (*augmentImportSnapshot, error) {
 	path := filepath.ToSlash(filepath.Join(root, ".augment", "settings.json"))
-	data, found, err := im.readNativeJSONBytes(path, true)
+	data, found, err := im.ReadNativeJSONBytes(path, true)
 	if err != nil || !found {
 		return nil, err
 	}
@@ -77,7 +77,7 @@ func (im importer) readAugmentImport(root string) (*augmentImportSnapshot, error
 	return &snapshot, nil
 }
 
-func (im importer) augmentMCPAndHooks(root string, src config.Sources, snapshot *augmentImportSnapshot) (map[string]any, error) {
+func (im Importer) augmentMCPAndHooks(root string, src config.Sources, snapshot *augmentImportSnapshot) (map[string]any, error) {
 	values, err := im.augmentNativeImportValues(root, src, snapshot)
 	if err != nil {
 		return nil, err

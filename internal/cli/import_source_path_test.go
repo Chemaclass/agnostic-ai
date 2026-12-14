@@ -39,17 +39,17 @@ func TestImportSourceCopies_KeepMappingsSeparate(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			im := importer{files: tc.files}
+			im := Importer{Files: tc.files}
 			if got := im.importSourcePath(tc.shadow, original); got != tc.want {
 				t.Errorf("source path = %q, want %q", got, tc.want)
 			}
-			if got := im.importPreviewSourcePath(tc.want); got != tc.want {
+			if got := im.ImportPreviewSourcePath(tc.want); got != tc.want {
 				t.Errorf("already mapped path = %q, want %q", got, tc.want)
 			}
 			if got := im.importOriginalSourcePath(tc.want); got != original {
 				t.Errorf("original path = %q, want %q", got, original)
 			}
-			if got := im.importProjectFilesRoot(tc.shadow); got != project {
+			if got := im.ImportProjectFilesRoot(tc.shadow); got != project {
 				t.Errorf("project files root = %q, want %q", got, project)
 			}
 			if got := im.importOriginalSourcePath("relative.md"); got != "relative.md" {
@@ -58,7 +58,7 @@ func TestImportSourceCopies_KeepMappingsSeparate(t *testing.T) {
 
 			cause := &fs.PathError{Op: "open", Path: tc.want, Err: fs.ErrNotExist}
 			want := (&fs.PathError{Op: "open", Path: original, Err: fs.ErrNotExist}).Error()
-			got := im.previewPathsInError(cause)
+			got := im.PreviewPathsInError(cause)
 			if got.Error() != want || !errors.Is(got, fs.ErrNotExist) {
 				t.Errorf("rewritten error = %v, want %q wrapping the missing-file error", got, want)
 			}
@@ -68,7 +68,7 @@ func TestImportSourceCopies_KeepMappingsSeparate(t *testing.T) {
 				}
 				return
 			}
-			again := im.previewPathsInError(got)
+			again := im.PreviewPathsInError(got)
 			unwrapped := errors.Unwrap(again)
 			if _, wrapped := errors.AsType[previewPathError](unwrapped); wrapped || !errors.Is(unwrapped, cause) || again.Error() != want {
 				t.Errorf("rewritten error did not retain the original cause in one wrapper: %v", again)
@@ -82,7 +82,7 @@ func TestImportSourceCopyPath_KeepsRecordOrderForPhysicalAliases(t *testing.T) {
 	preview := t.TempDir()
 	aliasCopy := filepath.Join(preview, "alias")
 	lexicalCopy := filepath.Join(preview, "lexical")
-	im := importer{files: (projectfs.Access{}).WithPreviewSourceCopies([]projectfs.PreviewSourceCopy{
+	im := Importer{Files: (projectfs.Access{}).WithPreviewSourceCopies([]projectfs.PreviewSourceCopy{
 		{Original: filepath.Join(filepath.Dir(original), "project"), Shadow: filepath.Join(preview, "project"), Physical: config.ResolveSourceExisting(original), Project: true},
 		{Original: filepath.Join(filepath.Dir(original), "alias"), Shadow: aliasCopy, Physical: config.ResolveSourceExisting(original)},
 		{Original: original, Shadow: lexicalCopy, Physical: config.ResolveSourceExisting(original)},
@@ -91,7 +91,7 @@ func TestImportSourceCopyPath_KeepsRecordOrderForPhysicalAliases(t *testing.T) {
 	if got, want := im.importSourceCopyPath(path), filepath.Join(aliasCopy, "missing.md"); got != want {
 		t.Errorf("ledger lookup path = %q, want %q", got, want)
 	}
-	if got, want := im.importPreviewSourcePath(path), filepath.Join(lexicalCopy, "missing.md"); got != want {
+	if got, want := im.ImportPreviewSourcePath(path), filepath.Join(lexicalCopy, "missing.md"); got != want {
 		t.Errorf("forward remap path = %q, want %q", got, want)
 	}
 }

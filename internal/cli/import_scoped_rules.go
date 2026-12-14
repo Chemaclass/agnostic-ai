@@ -30,7 +30,7 @@ import (
 // `node_modules`/`vendor` list plus any hidden directory), so a
 // legitimate scope that happened to share one of those names, or that
 // sat inside one, never imported back (#1114, #1123).
-func (im importer) scopedRulesDirs(root, rulesDir string, ownOutputSubtrees map[string]bool, src config.Sources) ([]string, error) {
+func (im Importer) scopedRulesDirs(root, rulesDir string, ownOutputSubtrees map[string]bool, src config.Sources) ([]string, error) {
 	skipDirs := map[string]bool{".git": true}
 	for k := range ownOutputSubtrees {
 		skipDirs[k] = true
@@ -126,7 +126,7 @@ func (im importer) scopedRulesDirs(root, rulesDir string, ownOutputSubtrees map[
 // import's own walk still surfaces that case as an ordinary import
 // error, just not necessarily before another destination has already
 // been written.
-func (im importer) preflightRulesDirs(root, rulesDir string, scopes []string) error {
+func (im Importer) preflightRulesDirs(root, rulesDir string, scopes []string) error {
 	dirs := make([]string, 0, len(scopes)+1)
 	dirs = append(dirs, rulesDir)
 	for _, scope := range scopes {

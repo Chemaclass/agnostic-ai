@@ -24,61 +24,61 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-type importRunOutput = runout.Output[*adapters.Notes]
+type ImportRunOutput = runout.Output[*adapters.Notes]
 
-type importer struct {
-	files  projectfs.Access
-	run    *importRun
-	scope  *importSourceScope
+type Importer struct {
+	Files  projectfs.Access
+	Run    *ImportRun
+	scope  *ImportSourceScope
 	guards *importGuardScope
 	tree   *importTree
 	merge  bool
 }
 
 type importGuardScope struct {
-	view       *importViewGuard
-	local      *localImportGuard
+	View       *importViewGuard
+	Local      *localImportGuard
 	writeRoots []string
 }
 
-func (im importer) guardScope() importGuardScope {
+func (im Importer) GuardScope() importGuardScope {
 	if im.guards == nil {
 		return importGuardScope{}
 	}
 	return *im.guards
 }
 
-func (im importer) withGuardScope(guards importGuardScope) importer {
+func (im Importer) withGuardScope(guards importGuardScope) Importer {
 	im.guards = &guards
 	return im
 }
 
-type importRun struct {
-	host        importHost
-	recorder    *importRecorder
+type ImportRun struct {
+	Host        ImportHost
+	Recorder    *ImportRecorder
 	transaction *importTransaction
 	summaries   *importSummaryHold
-	out         importRunOutput
-	nextSteps   *importNextSteps
-	// stdout and stderr take what the importers print outside the run's
+	Out         ImportRunOutput
+	nextSteps   *ImportNextSteps
+	// Stdout and stderr take what the importers print outside the run's
 	// log. A run that holds its output points them at its hold.
-	stdout, stderr io.Writer
+	Stdout, Stderr io.Writer
 }
 
 // nextSteps is the run's next steps value. Without one it reads as all
 // false, and what it records is dropped.
-func (im importer) nextSteps() *importNextSteps {
-	if im.run == nil || im.run.nextSteps == nil {
-		return &importNextSteps{}
+func (im Importer) nextSteps() *ImportNextSteps {
+	if im.Run == nil || im.Run.nextSteps == nil {
+		return &ImportNextSteps{}
 	}
-	return im.run.nextSteps
+	return im.Run.nextSteps
 }
 
-// streams returns where the importers print outside the run's log: the
+// Streams returns where the importers print outside the run's log: the
 // run's own streams, or the process's when the run has none.
-func (im importer) streams() (stdout, stderr io.Writer) {
-	if im.run != nil && im.run.stdout != nil {
-		return im.run.stdout, im.run.stderr
+func (im Importer) Streams() (stdout, stderr io.Writer) {
+	if im.Run != nil && im.Run.Stdout != nil {
+		return im.Run.Stdout, im.Run.Stderr
 	}
 	return importProcessStreams()
 }
@@ -88,124 +88,124 @@ func importProcessStreams() (stdout, stderr io.Writer) {
 }
 
 // dirExists is projectfs.DirExists with its warning on the run's stderr.
-func (im importer) dirExists(path string) bool {
-	_, stderr := im.streams()
+func (im Importer) dirExists(path string) bool {
+	_, stderr := im.Streams()
 	return projectfs.DirExistsWarning(path, stderr)
 }
 
-func (im importer) recorder() *importRecorder {
-	if im.run == nil {
+func (im Importer) Recorder() *ImportRecorder {
+	if im.Run == nil {
 		return nil
 	}
-	return im.run.recorder
+	return im.Run.Recorder
 }
 
-func (im importer) transaction() *importTransaction {
-	if im.run == nil {
+func (im Importer) transaction() *importTransaction {
+	if im.Run == nil {
 		return nil
 	}
-	return im.run.transaction
+	return im.Run.transaction
 }
 
-func (im *importer) output() importRunOutput {
-	if im.run != nil && im.run.out.Out != nil {
-		return im.run.out
+func (im *Importer) output() ImportRunOutput {
+	if im.Run != nil && im.Run.Out.Out != nil {
+		return im.Run.Out
 	}
 	stdout, stderr := importProcessStreams()
-	return importRunOutput{Verbosity: runout.LevelDefault, Out: stdout, Err: stderr, Notes: adapters.NewNotes(stderr)}
+	return ImportRunOutput{Verbosity: runout.LevelDefault, Out: stdout, Err: stderr, Notes: adapters.NewNotes(stderr)}
 }
 
-func (im importer) hostForImport() importHost {
-	if im.run == nil {
+func (im Importer) HostForImport() ImportHost {
+	if im.Run == nil {
 		return missingImportHost{}
 	}
-	return importHostOrMissing(im.run.host)
+	return importHostOrMissing(im.Run.Host)
 }
 
-func (im importer) merging() importer {
+func (im Importer) merging() Importer {
 	im.merge = true
 	return im
 }
 
-func (im importer) importWriteFile(path string, data []byte, mode fs.FileMode) error {
-	return im.writeImportAs(im.recorder().currentSource(), path, data, mode)
+func (im Importer) ImportWriteFile(path string, data []byte, mode fs.FileMode) error {
+	return im.writeImportAs(im.Recorder().currentSource(), path, data, mode)
 }
 
-func (im importer) readRegular(path string) ([]byte, error) {
-	return projectfs.ReadWholeWithAccess(path, im.files)
+func (im Importer) readRegular(path string) ([]byte, error) {
+	return projectfs.ReadWholeWithAccess(path, im.Files)
 }
 
-func (im importer) readBounded(path string) ([]byte, error) {
-	return projectfs.ReadBoundedWithAccess(path, im.files)
+func (im Importer) readBounded(path string) ([]byte, error) {
+	return projectfs.ReadBoundedWithAccess(path, im.Files)
 }
 
-type importSourceScope struct {
-	target          string
-	config          *config.Config
-	sources         []string
+type ImportSourceScope struct {
+	Target          string
+	Config          *config.Config
+	Sources         []string
 	all             *importAllEntryPoints
 	heldEntryPoints *[]string
 	claudeWrites    map[string]bool
-	// modelAliases is the id each vendor model alias resolved to at the
+	// ModelAliases is the id each vendor model alias resolved to at the
 	// last sync, by target, from the sync record.
-	modelAliases map[string]map[string]string
+	ModelAliases map[string]map[string]string
 }
 
-func (im importer) sourceScope() importSourceScope {
+func (im Importer) SourceScope() ImportSourceScope {
 	if im.scope == nil {
-		return importSourceScope{}
+		return ImportSourceScope{}
 	}
 	return *im.scope
 }
 
-func (im importer) withSourceScope(scope importSourceScope) importer {
+func (im Importer) WithSourceScope(scope ImportSourceScope) Importer {
 	im.scope = &scope
 	return im
 }
 
 type importPlannedWrite struct {
-	path   string
-	source string
+	Path   string
+	Source string
 	data   []byte
-	merge  bool
+	Merge  bool
 }
 
-type importRecorder struct {
-	order    []string
-	writes   []importPlannedWrite
+type ImportRecorder struct {
+	Order    []string
+	Writes   []importPlannedWrite
 	specDirs []string
-	drops    map[string][]string
+	Drops    map[string][]string
 }
 
-func (r *importRecorder) beginSource(source string) {
-	r.order = append(r.order, source)
+func (r *ImportRecorder) BeginSource(source string) {
+	r.Order = append(r.Order, source)
 }
 
-func (r *importRecorder) currentSource() string {
-	if r == nil || len(r.order) == 0 {
+func (r *ImportRecorder) currentSource() string {
+	if r == nil || len(r.Order) == 0 {
 		return ""
 	}
-	return r.order[len(r.order)-1]
+	return r.Order[len(r.Order)-1]
 }
 
-func (r *importRecorder) record(path string, data []byte, source string, merge bool) {
-	r.writes = append(r.writes, importPlannedWrite{
-		path:   filepath.ToSlash(filepath.Clean(path)),
-		source: source,
+func (r *ImportRecorder) record(path string, data []byte, source string, merge bool) {
+	r.Writes = append(r.Writes, importPlannedWrite{
+		Path:   filepath.ToSlash(filepath.Clean(path)),
+		Source: source,
 		data:   bytes.Clone(data),
-		merge:  merge,
+		Merge:  merge,
 	})
 }
 
-// errImportKeepsOthers marks a run of several sources where one failed
+// ErrImportKeepsOthers marks a run of several sources where one failed
 // and another imported: the run keeps what it wrote. It adds nothing to
 // the message.
-var errImportKeepsOthers = errors.New("")
+var ErrImportKeepsOthers = errors.New("")
 
-// importFailedError reports the sources that failed, whose errors were
+// ImportFailedError reports the sources that failed, whose errors were
 // already printed. It keeps projectfs.ErrDataStream reachable through
 // errors.Is, so a guarded run puts back what the other sources wrote.
-func importFailedError(sources []string, sourceErrs []error) error {
+func ImportFailedError(sources []string, sourceErrs []error) error {
 	err := fmt.Errorf("import failed for: %s", strings.Join(sources, ", "))
 	if slices.ContainsFunc(sourceErrs, func(e error) bool { return errors.Is(e, projectfs.ErrDataStream) }) {
 		return fmt.Errorf("%w (%w)", err, projectfs.ErrDataStream)
@@ -213,19 +213,19 @@ func importFailedError(sources []string, sourceErrs []error) error {
 	return err
 }
 
-// refuseDataStreamMCP refuses, before anything is written, an MCP server
+// RefuseDataStreamMCP refuses, before anything is written, an MCP server
 // whose spec file at path Windows would store as a hidden stream.
-func refuseDataStreamMCP(names func(string) bool, name, path string) error {
+func RefuseDataStreamMCP(names func(string) bool, name, path string) error {
 	if !names(path) {
 		return nil
 	}
 	return fmt.Errorf("MCP server %q: %s: %w; rename the server", name, path, projectfs.ErrDataStream)
 }
 
-// withoutDataStreamMCPNames leaves out, with a warning naming the home
+// WithoutDataStreamMCPNames leaves out, with a warning naming the home
 // config source, each server whose spec file in dir Windows would store
 // as a hidden stream, so one such server does not stop the import.
-func withoutDataStreamMCPNames(names func(string) bool, target, source, dir string, servers map[string]any, skip func(target, name, reason string) error) error {
+func WithoutDataStreamMCPNames(names func(string) bool, target, source, dir string, servers map[string]any, skip func(target, name, reason string) error) error {
 	for _, name := range slices.Sorted(maps.Keys(servers)) {
 		if !names(filepath.Join(dir, spec.MCPFileName(name))) {
 			continue
@@ -238,9 +238,9 @@ func withoutDataStreamMCPNames(names func(string) bool, target, source, dir stri
 	return nil
 }
 
-func (im importer) restrictImportWrites(root string, sources config.Sources) (importer, error) {
+func (im Importer) RestrictImportWrites(root string, sources config.Sources) (Importer, error) {
 	paths := []string{root}
-	for _, source := range sourceDirsByKind(sources) {
+	for _, source := range SourceDirsByKind(sources) {
 		if source != "" {
 			paths = append(paths, im.importSourcePath(root, source))
 		}
@@ -249,7 +249,7 @@ func (im importer) restrictImportWrites(root string, sources config.Sources) (im
 	for _, path := range paths {
 		abs, err := filepath.Abs(path)
 		if err != nil {
-			var empty importer
+			var empty Importer
 			return empty, fmt.Errorf("resolve %s: %w", path, err)
 		}
 		// Kept as written: importWriteTarget resolves it, in a preview at
@@ -257,13 +257,13 @@ func (im importer) restrictImportWrites(root string, sources config.Sources) (im
 		// a link where the project's link leads.
 		roots = append(roots, abs)
 	}
-	guards := im.guardScope()
+	guards := im.GuardScope()
 	guards.writeRoots = roots
 	return im.withGuardScope(guards), nil
 }
 
-func (im importer) checkImportWritePath(path string) error {
-	roots := im.guardScope().writeRoots
+func (im Importer) checkImportWritePath(path string) error {
+	roots := im.GuardScope().writeRoots
 	if roots == nil {
 		return nil
 	}
@@ -271,9 +271,9 @@ func (im importer) checkImportWritePath(path string) error {
 	if err != nil {
 		return fmt.Errorf("resolve %s: %w", path, err)
 	}
-	resolved := importWriteTarget(abs, im.files)
+	resolved := importWriteTarget(abs, im.Files)
 	for _, root := range roots {
-		if _, ok := filealias.PathBelow(importWriteTarget(root, im.files), resolved); ok {
+		if _, ok := filealias.PathBelow(importWriteTarget(root, im.Files), resolved); ok {
 			return im.checkImportGitWrite(path, resolved)
 		}
 	}
@@ -283,8 +283,8 @@ func (im importer) checkImportWritePath(path string) error {
 // checkImportGitWrite refuses a write to path, landing at target, inside
 // a Git folder, as the read checks refuse a link into one: a spec folder
 // linked into .git would plant files Git runs or reads.
-func (im importer) checkImportGitWrite(path, target string) error {
-	if !projectfs.InGitFolder(importWriteTarget(im.guardScope().writeRoots[0], im.files), target) {
+func (im Importer) checkImportGitWrite(path, target string) error {
+	if !projectfs.InGitFolder(importWriteTarget(im.GuardScope().writeRoots[0], im.Files), target) {
 		return nil
 	}
 	return projectfs.Refuse("refusing to write %s: it leads to %s, inside a Git folder", path, target)
@@ -303,9 +303,9 @@ func importWriteTarget(abs string, access projectfs.Access) string {
 }
 
 // A project local spec stored in the shared source is undone when the run ends.
-func (im importer) writeImportAs(source, path string, data []byte, mode fs.FileMode) error {
-	access, guards := im.files, im.guardScope()
-	txn, rec := im.transaction(), im.recorder()
+func (im Importer) writeImportAs(source, path string, data []byte, mode fs.FileMode) error {
+	access, guards := im.Files, im.GuardScope()
+	txn, rec := im.transaction(), im.Recorder()
 	if err := im.checkImportWritePath(path); err != nil {
 		return err
 	}
@@ -319,7 +319,7 @@ func (im importer) writeImportAs(source, path string, data []byte, mode fs.FileM
 		txn.mu.Lock()
 		defer txn.mu.Unlock()
 	}
-	if local := guards.local; local != nil && allowed {
+	if local := guards.Local; local != nil && allowed {
 		if local.leavesBuiltinCommand(path, data) {
 			return nil
 		}
@@ -344,12 +344,12 @@ func (im importer) writeImportAs(source, path string, data []byte, mode fs.FileM
 		}
 	}
 	if allowed {
-		guards.view.note(path)
+		guards.View.note(path)
 	}
 	if rec != nil {
 		rec.record(path, data, source, im.merge)
 	}
-	if written := im.sourceScope().claudeWrites; written != nil {
+	if written := im.SourceScope().claudeWrites; written != nil {
 		written[filepath.Clean(path)] = true
 	}
 	if !allowed {
@@ -389,8 +389,8 @@ func (t *importTransaction) changed() bool {
 	return false
 }
 
-func (im importer) importMkdirAll(dir string) error {
-	access, txn, guards := im.files, im.transaction(), im.guardScope()
+func (im Importer) ImportMkdirAll(dir string) error {
+	access, txn, guards := im.Files, im.transaction(), im.GuardScope()
 	// A preview copy holds a folder link into .git as a link to nothing,
 	// so the folder is checked before it is created.
 	if guards.writeRoots != nil {
@@ -407,7 +407,7 @@ func (im importer) importMkdirAll(dir string) error {
 		txn.mu.Lock()
 		defer txn.mu.Unlock()
 	}
-	if local := guards.local; local != nil && allowed {
+	if local := guards.Local; local != nil && allowed {
 		if err := local.track(dir, nil, true); err != nil {
 			return err
 		}

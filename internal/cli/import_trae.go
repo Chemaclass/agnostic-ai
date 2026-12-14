@@ -32,14 +32,14 @@ const (
 	// file per command, `name` + `description` frontmatter and the body
 	// as the prompt.
 	traeCommandsDir = ".trae/commands"
-	// traeMCPFile is the project-root MCP server registry Trae reads
+	// TraeMCPFile is the project-root MCP server registry Trae reads
 	// (docs.trae.ai/ide/add-mcp-servers).
-	traeMCPFile = ".trae/mcp.json"
-	// traeMCPKey is the top-level JSON object holding the server map.
-	traeMCPKey = "mcpServers"
+	TraeMCPFile = ".trae/mcp.json"
+	// TraeMCPKey is the top-level JSON object holding the server map.
+	TraeMCPKey = "mcpServers"
 )
 
-// importFromTrae reads an existing Trae project and writes specs into
+// ImportFromTrae reads an existing Trae project and writes specs into
 // the configured source directories, reversing the trae emit:
 //
 //   - `.trae/rules/*.md` reclassifies by filename prefix into rules and
@@ -62,7 +62,7 @@ const (
 //     Trae's schema has no `type` key, so a `url`-only entry infers
 //     `type: http` on the way in (see importJSONMCPMap) the same way a
 //     freshly emitted file would round-trip.
-func (im importer) importFromTrae(root string, src config.Sources) error {
+func (im Importer) ImportFromTrae(root string, src config.Sources) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.Hooks, src.MCPs); err != nil {
 		return err
 	}
@@ -121,7 +121,7 @@ func (im importer) importFromTrae(root string, src config.Sources) error {
 	return nil
 }
 
-func (im importer) importTraeCommands(root, dstDir string) (int, error) {
+func (im Importer) importTraeCommands(root, dstDir string) (int, error) {
 	srcDir := filepath.Join(root, traeCommandsDir)
 	if !im.dirExists(srcDir) || im.skippedByImportAll(im.importAllRoot(), srcDir, true) {
 		return 0, nil
@@ -141,7 +141,7 @@ func (im importer) importTraeCommands(root, dstDir string) (int, error) {
 	var found []foundCommand
 	seen := map[string]string{}
 	walk := filepath.WalkDir
-	if dirInsideWithAccess(root, srcDir, im.files) {
+	if dirInsideWithAccess(root, srcDir, im.Files) {
 		walk = spec.WalkSourceRoot
 	}
 	err := walk(srcDir, func(path string, entry fs.DirEntry, walkErr error) error {
@@ -167,7 +167,7 @@ func (im importer) importTraeCommands(root, dstDir string) (int, error) {
 		if filepath.Ext(path) != ".md" || im.skippedByImportAll(im.importAllRoot(), path, false) {
 			return nil
 		}
-		if !projectfs.RegularFileInsideWithAccess(root, path, im.files) {
+		if !projectfs.RegularFileInsideWithAccess(root, path, im.Files) {
 			return fmt.Errorf("%s: command must be a regular file inside the project", path)
 		}
 		data, err := im.readRegular(path)
@@ -245,7 +245,7 @@ func (im importer) importTraeCommands(root, dstDir string) (int, error) {
 	for _, command := range commands {
 		importReadingNative(command.source)
 		out := filepath.Join(dstDir, command.relative)
-		if err := im.importMkdirAll(filepath.Dir(out)); err != nil {
+		if err := im.ImportMkdirAll(filepath.Dir(out)); err != nil {
 			return count, fmt.Errorf("mkdir %s: %w", filepath.Dir(out), err)
 		}
 		if err := im.importWriteSpecMarkdown(out, command.content, 0o644, fieldsOf("name", "description", "x-trae")); err != nil {
@@ -258,6 +258,6 @@ func (im importer) importTraeCommands(root, dstDir string) (int, error) {
 
 // importTraeMCP reads `.trae/mcp.json` and writes one yaml per
 // `mcpServers.<name>` entry into dstDir. No-op when the file is absent.
-func (im importer) importTraeMCP(root, dstDir string) (int, error) {
-	return im.importJSONMCPMap("trae", filepath.Join(root, traeMCPFile), traeMCPKey, dstDir)
+func (im Importer) importTraeMCP(root, dstDir string) (int, error) {
+	return im.importJSONMCPMap("trae", filepath.Join(root, TraeMCPFile), TraeMCPKey, dstDir)
 }

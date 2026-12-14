@@ -155,7 +155,7 @@ func TestImportCopilotMCP_RoundTripsPerServerSandbox(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
 	silence(t)
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [copilot]\n")
-	writeFile(t, copilotMCPFile, `{
+	writeFile(t, CopilotMCPFile, `{
   "sandbox": {"filesystem": {"denyRead": ["~/.ssh"]}},
   "servers": {
     "box": {
@@ -177,7 +177,7 @@ func TestImportCopilotMCP_RoundTripsPerServerSandbox(t *testing.T) {
 		Sandbox map[string]any            `json:"sandbox"`
 		Servers map[string]map[string]any `json:"servers"`
 	}
-	if err := json.Unmarshal([]byte(readFile(t, copilotMCPFile)), &got); err != nil {
+	if err := json.Unmarshal([]byte(readFile(t, CopilotMCPFile)), &got); err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]any{

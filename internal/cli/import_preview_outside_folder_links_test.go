@@ -32,7 +32,7 @@ func previewAndFailedImport(t *testing.T, build func(t *testing.T, root, outside
 	return comparePreviewAndImport(t, build, nil, args...)
 }
 
-func comparePreviewAndImport(t *testing.T, build func(t *testing.T, root, outside string), compareBytes func(*testing.T, importPreview, string, map[string]string, string), args ...string) (printed string, previewErr error) {
+func comparePreviewAndImport(t *testing.T, build func(t *testing.T, root, outside string), compareBytes func(*testing.T, ImportPreview, string, map[string]string, string), args ...string) (printed string, previewErr error) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("folder links need privileges on Windows")
@@ -90,8 +90,8 @@ func comparePreviewAndImport(t *testing.T, build func(t *testing.T, root, outsid
 	}
 
 	planned := map[string]bool{}
-	for _, e := range preview.entries {
-		planned[e.path] = true
+	for _, e := range preview.Entries {
+		planned[e.Path] = true
 	}
 	if realErr == nil && compareBytes != nil {
 		compareBytes(t, preview, roots[1], after, printed)
@@ -123,23 +123,23 @@ func comparePreviewAndImport(t *testing.T, build func(t *testing.T, root, outsid
 	return printed, previewErr
 }
 
-func comparePlannedImportBytes(t *testing.T, preview importPreview, realRoot string, after map[string]string, printed string) {
+func comparePlannedImportBytes(t *testing.T, preview ImportPreview, realRoot string, after map[string]string, printed string) {
 	t.Helper()
-	for _, e := range preview.entries {
-		got, ok := after[e.path]
-		if !ok && !filepath.IsLocal(filepath.FromSlash(e.path)) && !filepath.IsAbs(filepath.FromSlash(e.path)) {
+	for _, e := range preview.Entries {
+		got, ok := after[e.Path]
+		if !ok && !filepath.IsLocal(filepath.FromSlash(e.Path)) && !filepath.IsAbs(filepath.FromSlash(e.Path)) {
 			// A relative source outside the project: read where the
 			// import wrote it.
-			if data, err := os.ReadFile(filepath.Join(realRoot, filepath.FromSlash(e.path))); err == nil {
+			if data, err := os.ReadFile(filepath.Join(realRoot, filepath.FromSlash(e.Path))); err == nil {
 				got, ok = string(data), true
 			}
 		}
 		if !ok {
-			t.Errorf("the preview plans %s, which the import does not write\n%s", e.path, printed)
+			t.Errorf("the preview plans %s, which the import does not write\n%s", e.Path, printed)
 			continue
 		}
-		if got != string(e.after) {
-			t.Errorf("%s: the preview plans\n%q\nthe import wrote\n%q", e.path, e.after, got)
+		if got != string(e.After) {
+			t.Errorf("%s: the preview plans\n%q\nthe import wrote\n%q", e.Path, e.After, got)
 		}
 	}
 }

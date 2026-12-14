@@ -46,7 +46,7 @@ func mcpBlockCredentialFields(meta map[string]any, prefix string, inBlock bool) 
 	if args := mcpArgStrings(meta["args"]); len(args) > 0 && (preview.CredentialDetected(strings.Join(args, " ")) || slices.ContainsFunc(args, preview.CredentialDetected)) {
 		out = append(out, prefix+"args")
 	}
-	for _, field := range mcpSecretFields {
+	for _, field := range McpSecretFields {
 		values, _ := meta[field].(map[string]any)
 		for _, key := range slices.Sorted(maps.Keys(values)) {
 			value, _ := values[key].(string)
@@ -62,20 +62,20 @@ func mcpBlockCredentialFields(meta map[string]any, prefix string, inBlock bool) 
 }
 
 func mcpBlockLiteral(field, key, value string) bool {
-	if mcpReferenceValue(field, value) {
+	if McpReferenceValue(field, value) {
 		return false
 	}
 	if field == "headers" {
 		value = preview.StripSchemeWord(value)
 	}
-	return !mcpNativeReference.MatchString(value) && mcpCredentialUnder(key, value)
+	return !mcpNativeReference.MatchString(value) && McpCredentialUnder(key, value)
 }
 
 // mcpCredentialDefault reports whether a reference in value falls back
 // to a credential.
 func mcpCredentialDefault(key, value string) bool {
 	for _, m := range mcpReferenceDefault.FindAllStringSubmatch(value, -1) {
-		if m[1] != "" && mcpCredentialUnder(key, m[1]) {
+		if m[1] != "" && McpCredentialUnder(key, m[1]) {
 			return true
 		}
 	}

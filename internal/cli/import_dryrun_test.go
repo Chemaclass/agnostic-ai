@@ -234,15 +234,15 @@ func assertDryRunMatchesRealImport(t *testing.T, source string, seed func(t *tes
 	if err != nil {
 		t.Fatalf("preview: %v", err)
 	}
-	if len(preview.entries) == 0 {
+	if len(preview.Entries) == 0 {
 		t.Fatal("preview planned no writes")
 	}
-	if len(listed) != len(preview.entries) {
-		t.Errorf("--dry-run listed %d paths, --diff planned %d", len(listed), len(preview.entries))
+	if len(listed) != len(preview.Entries) {
+		t.Errorf("--dry-run listed %d paths, --diff planned %d", len(listed), len(preview.Entries))
 	}
-	for _, e := range preview.entries {
-		if !listed[e.path] {
-			t.Errorf("--diff planned %s but --dry-run did not list it", e.path)
+	for _, e := range preview.Entries {
+		if !listed[e.Path] {
+			t.Errorf("--diff planned %s but --dry-run did not list it", e.Path)
 		}
 	}
 	if after := snapshotProject(t, previewDir); len(after) != len(untouched) {
@@ -255,14 +255,14 @@ func assertDryRunMatchesRealImport(t *testing.T, source string, seed func(t *tes
 		t.Fatalf("real import: %v", err)
 	}
 	after := snapshotProject(t, realDir)
-	for _, e := range preview.entries {
-		got, err := os.ReadFile(filepath.Join(realDir, filepath.FromSlash(e.path)))
+	for _, e := range preview.Entries {
+		got, err := os.ReadFile(filepath.Join(realDir, filepath.FromSlash(e.Path)))
 		if err != nil {
-			t.Errorf("real import did not write %s: %v", e.path, err)
+			t.Errorf("real import did not write %s: %v", e.Path, err)
 			continue
 		}
-		if !bytes.Equal(got, e.after) {
-			t.Errorf("%s: preview planned\n%q\nreal import wrote\n%q", e.path, e.after, got)
+		if !bytes.Equal(got, e.After) {
+			t.Errorf("%s: preview planned\n%q\nreal import wrote\n%q", e.Path, e.After, got)
 		}
 	}
 	for p, v := range after {

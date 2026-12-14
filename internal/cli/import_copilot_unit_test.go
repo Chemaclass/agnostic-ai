@@ -14,7 +14,7 @@ func TestImportFromCopilot_NoSources(t *testing.T) {
 	if err := importFromCopilot(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, agnosticMainFile)); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(dir, AgnosticMainFile)); !os.IsNotExist(err) {
 		t.Errorf("expected no AGNOSTIC_AI.md when copilot-instructions absent: %v", err)
 	}
 }
@@ -26,9 +26,9 @@ func TestImportFromCopilot_MirrorsMainFile(t *testing.T) {
 	if err := importFromCopilot(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
-	got, err := os.ReadFile(filepath.Join(dir, agnosticMainFile))
+	got, err := os.ReadFile(filepath.Join(dir, AgnosticMainFile))
 	if err != nil {
-		t.Fatalf("missing %s: %v", agnosticMainFile, err)
+		t.Fatalf("missing %s: %v", AgnosticMainFile, err)
 	}
 	if string(got) != body {
 		t.Errorf("AGNOSTIC_AI.md not byte-identical. got %q", got)
@@ -148,7 +148,7 @@ func TestImportFromCopilot_ImportsMCP(t *testing.T) {
     "fs": {"command": "fs-server"}
   }
 }`
-	writeFile(t, filepath.Join(dir, copilotMCPFile), settings)
+	writeFile(t, filepath.Join(dir, CopilotMCPFile), settings)
 	if err := importFromCopilot(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +163,7 @@ func TestImportFromCopilot_ImportsMCP(t *testing.T) {
 
 func TestImportFromCopilot_ImportsCLIMCPWithVSCodePrecedence(t *testing.T) {
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, copilotMCPFile), `{"servers":{"shared":{"command":"vscode-server"}}}`)
+	writeFile(t, filepath.Join(dir, CopilotMCPFile), `{"servers":{"shared":{"command":"vscode-server"}}}`)
 	writeFile(t, filepath.Join(dir, copilotCLIMCPFile), `{"mcpServers":{
 		"shared":{"command":"cli-shared"},
 		"cli-only":{"command":"cli-only-server"}
@@ -181,7 +181,7 @@ func TestImportFromCopilot_ImportsCLIMCPWithVSCodePrecedence(t *testing.T) {
 
 func TestImportFromCopilot_ReadsEachFilesReferenceForm(t *testing.T) {
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, copilotMCPFile), `{"servers":{"editor":{"command":"e","env":{"TOKEN":"${env:TOKEN}"},"args":["${env:ROOT}"],"type":"stdio"}}}`)
+	writeFile(t, filepath.Join(dir, CopilotMCPFile), `{"servers":{"editor":{"command":"e","env":{"TOKEN":"${env:TOKEN}"},"args":["${env:ROOT}"],"type":"stdio"}}}`)
 	writeFile(t, filepath.Join(dir, copilotCLIMCPFile), `{"mcpServers":{
 		"cli":{"command":"c","env":{"TOKEN":"${CLI_TOKEN}","MODE":"${MODE:-dev}"}},
 		"remote":{"type":"http","url":"https://x/mcp","headers":{"Authorization":"Bearer ${API_KEY}"}}
@@ -208,7 +208,7 @@ func TestImportFromCopilot_ReadsEachFilesReferenceForm(t *testing.T) {
 
 func TestImportFromCopilot_RefusesNamesThatCollideAcrossFiles(t *testing.T) {
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, copilotMCPFile), `{"servers":{"foo":{"command":"e","type":"stdio"}}}`)
+	writeFile(t, filepath.Join(dir, CopilotMCPFile), `{"servers":{"foo":{"command":"e","type":"stdio"}}}`)
 	writeFile(t, filepath.Join(dir, copilotCLIMCPFile), `{"mcpServers":{"Foo":{"command":"c"},"aaa":{"command":"a"}}}`)
 	if err := importFromCopilot(dir, rootSources()); err == nil {
 		t.Fatal("want an error for Foo and foo, which share a file name on a case-insensitive disk")
@@ -306,11 +306,11 @@ func TestCopilotAgentIdentity_MovesADisplayNameAside(t *testing.T) {
 }
 
 func TestImportCopilotHooks_ReadsTimeoutAliasAndPrefersBash(t *testing.T) {
-	alias := normalizeCopilotHook("sessionStart", map[string]any{"type": "command", "command": "run.sh", "timeout": 90})
+	alias := NormalizeCopilotHook("sessionStart", map[string]any{"type": "command", "command": "run.sh", "timeout": 90})
 	if alias["timeout"] != 90 {
 		t.Errorf("timeout alias = %#v", alias["timeout"])
 	}
-	both := normalizeCopilotHook("sessionStart", map[string]any{"type": "command", "command": "fallback.sh", "bash": "linux.sh", "timeoutSec": 5, "timeout": 90})
+	both := NormalizeCopilotHook("sessionStart", map[string]any{"type": "command", "command": "fallback.sh", "bash": "linux.sh", "timeoutSec": 5, "timeout": 90})
 	if both["command"] != "linux.sh" {
 		t.Errorf("command = %#v, want the bash entry", both["command"])
 	}

@@ -31,7 +31,7 @@ var copilotPromptPortableKeys = map[string]bool{"description": true, "argument-h
 // `.github/prompts/<name>.prompt.md` that has none yet. Sync never
 // rewrites a prompt file, so reading one again would put its old text
 // over an edited spec. No-op when the folder is absent.
-func (im importer) importCopilotPrompts(root, dstDir string) (int, error) {
+func (im Importer) importCopilotPrompts(root, dstDir string) (int, error) {
 	src := filepath.Join(root, copilotPromptsDir)
 	entries, err := os.ReadDir(src)
 	if errors.Is(err, fs.ErrNotExist) {

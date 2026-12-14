@@ -47,7 +47,7 @@ set = { GITHUB_TOKEN = "ghp_SHELLSECRET0123456789", NODE_ENV = "production" }
 		}
 	}
 	for _, path := range []string{"notify", "model_providers.proxy.experimental_bearer_token", "model_providers.proxy.http_headers.X-Api-Key", "shell_environment_policy.set.GITHUB_TOKEN"} {
-		if !strings.Contains(log.String(), "warning: codex: left out "+path+" in "+codexConfigTOML+": it holds a credential") {
+		if !strings.Contains(log.String(), "warning: codex: left out "+path+" in "+CodexConfigTOML+": it holds a credential") {
 			t.Errorf("no warning names %s:\n%s", path, log.String())
 		}
 	}

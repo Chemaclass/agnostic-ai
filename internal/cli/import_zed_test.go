@@ -12,7 +12,7 @@ func TestImportFromZed_NoSources(t *testing.T) {
 	if err := importFromZed(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, agnosticMainFile)); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(dir, AgnosticMainFile)); !os.IsNotExist(err) {
 		t.Errorf("expected no AGNOSTIC_AI.md when .rules absent: %v", err)
 	}
 }
@@ -24,9 +24,9 @@ func TestImportFromZed_MirrorsRulesFile(t *testing.T) {
 	if err := importFromZed(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
-	got, err := os.ReadFile(filepath.Join(dir, agnosticMainFile))
+	got, err := os.ReadFile(filepath.Join(dir, AgnosticMainFile))
 	if err != nil {
-		t.Fatalf("missing %s: %v", agnosticMainFile, err)
+		t.Fatalf("missing %s: %v", AgnosticMainFile, err)
 	}
 	if string(got) != body {
 		t.Errorf("AGNOSTIC_AI.md not byte-identical. got %q", got)
@@ -142,7 +142,7 @@ func TestImportFromZed_ImportsContextServers(t *testing.T) {
     "fs": {"command": {"path": "fs-server", "args": ["--root", "."]}, "settings": {}}
   }
 }`
-	writeFile(t, filepath.Join(dir, zedSettings), settings)
+	writeFile(t, filepath.Join(dir, ZedSettings), settings)
 	if err := importFromZed(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +171,7 @@ func TestImportFromZed_ImportsFlatStdioContextServer(t *testing.T) {
     "fs": {"command": "fs-server", "args": ["--root", "."], "env": {"TOKEN": "x"}}
   }
 }`
-	writeFile(t, filepath.Join(dir, zedSettings), settings)
+	writeFile(t, filepath.Join(dir, ZedSettings), settings)
 	if err := importFromZed(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +196,7 @@ func TestImportFromZed_ImportsRemoteContextServer(t *testing.T) {
     "remote": {"url": "https://example.test/mcp", "headers": {"Authorization": "Bearer t"}}
   }
 }`
-	writeFile(t, filepath.Join(dir, zedSettings), settings)
+	writeFile(t, filepath.Join(dir, ZedSettings), settings)
 	if err := importFromZed(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}

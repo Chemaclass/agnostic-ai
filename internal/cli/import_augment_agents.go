@@ -19,7 +19,7 @@ var augmentNativeAgentKeys = []string{"tools", "disabled_tools", "max_turns", "r
 // `thinking` key becomes `effort` when it holds one of the six levels
 // sync writes it from, unless the spec scopes `thinking` under
 // `x-augment`; any other `thinking` stays under `x-augment`.
-func (im importer) importAugmentAgents(root string, src config.Sources) (int, error) {
+func (im Importer) importAugmentAgents(root string, src config.Sources) (int, error) {
 	return im.importFlatMarkdownFilesAt(filepath.Join(root, ".augment", "agents"), im.importSourcePath(root, src.Agents), augmentAgentFields, func(data []byte, dst string) ([]byte, error) {
 		mapping, rest, ok := textedit.FrontmatterNode(data)
 		if !ok {

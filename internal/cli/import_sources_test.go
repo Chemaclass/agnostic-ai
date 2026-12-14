@@ -25,13 +25,13 @@ func advertisedImportSources() []string {
 
 // TestIsKnownImportSource_AcceptsEverySourceTheHelpTextLists pins the
 // invariant that broke in #905: `importSources()` feeds both the help
-// text and the "unknown source" error, while `isKnownImportSource`
+// text and the "unknown source" error, while `IsKnownImportSource`
 // gated multi-source runs from a separate hardcoded list. The two
 // drifted, so `import antigravity codex` failed with a message that
 // listed `antigravity` as supported.
 func TestIsKnownImportSource_AcceptsEverySourceTheHelpTextLists(t *testing.T) {
 	for _, name := range advertisedImportSources() {
-		if !isKnownImportSource(name) {
+		if !IsKnownImportSource(name) {
 			t.Errorf("importSources() advertises %q but isKnownImportSource rejects it", name)
 		}
 	}
@@ -66,7 +66,7 @@ func TestRunImport_DispatchesEverySourceTheHelpTextLists(t *testing.T) {
 func unimportableDetectedTarget(t *testing.T) (string, []string) {
 	t.Helper()
 	for _, name := range adapters.MarkedTargets() {
-		if !isKnownImportSource(name) {
+		if !IsKnownImportSource(name) {
 			return name, adapters.TargetMarkers(name)
 		}
 	}
@@ -77,7 +77,7 @@ func unimportableDetectedTarget(t *testing.T) (string, []string) {
 // TestImportAll_NeverDispatchesADetectedTargetWithoutAnImporter pins
 // #1052: detection reads `adapters.TargetMarkers`, which covers every target
 // because `init` and the sync picker use it too, while dispatch reads
-// `importSourceNames`. `import all` detected openhands and factory,
+// `ImportSourceNames`. `import all` detected openhands and factory,
 // then failed on each with the unknown-source error.
 //
 // Import failures from bare marker directories are expected and

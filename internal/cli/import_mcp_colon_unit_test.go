@@ -14,7 +14,7 @@ import (
 // Kimi rule, names the refused file once.
 func TestImportWriteFile_RefusesAColonNameWhereItNamesAStream(t *testing.T) {
 	im := newDefaultImportTestImporter()
-	im.files = im.files.WithDataStream(func(p string) bool { return strings.Contains(p[len(filepath.VolumeName(p)):], ":") })
+	im.Files = im.Files.WithDataStream(func(p string) bool { return strings.Contains(p[len(filepath.VolumeName(p)):], ":") })
 	dir := t.TempDir()
 	path := filepath.Join(dir, "deploy:prod.md")
 	err := im.writeKimiRule(dir, "deploy:prod", "Ship it.", "")

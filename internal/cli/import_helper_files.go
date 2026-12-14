@@ -54,7 +54,7 @@ func helperOverlayPath(root, tool, basename string) string {
 // to avoid double-capturing `.claude/CLAUDE.md` as a claude-private
 // overlay when it was promoted to the shared `AGNOSTIC_AI.md` body
 // (project keeps its instructions nested, with no root CLAUDE.md).
-func (im importer) captureHelperFiles(root, tool string, exclude ...string) ([]string, error) {
+func (im Importer) captureHelperFiles(root, tool string, exclude ...string) ([]string, error) {
 	skip := make(map[string]bool, len(exclude))
 	for _, name := range exclude {
 		skip[name] = true
@@ -83,10 +83,10 @@ func (im importer) captureHelperFiles(root, tool string, exclude ...string) ([]s
 			return captured, fmt.Errorf("read %s: %w", src, err)
 		}
 		dst := helperOverlayPath(root, h.tool, h.basename)
-		if err := im.importMkdirAll(filepath.Dir(dst)); err != nil {
+		if err := im.ImportMkdirAll(filepath.Dir(dst)); err != nil {
 			return captured, fmt.Errorf("mkdir %s: %w", filepath.Dir(dst), err)
 		}
-		if err := im.importWriteFile(dst, body, info.Mode().Perm()); err != nil {
+		if err := im.ImportWriteFile(dst, body, info.Mode().Perm()); err != nil {
 			return captured, fmt.Errorf("write %s: %w", dst, err)
 		}
 		captured = append(captured, h.basename)

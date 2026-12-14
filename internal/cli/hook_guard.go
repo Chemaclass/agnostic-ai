@@ -221,7 +221,7 @@ func lintFindingsForFiles(files []string, requirements requirementOptions, outpu
 // specPaths returns the paths among files that sit in a spec source.
 func specPaths(cfg *config.Config, files []string) []string {
 	roots := []string{".agnostic-ai"}
-	for _, dir := range sourceDirsByKind(cfg.Sources) {
+	for _, dir := range SourceDirsByKind(cfg.Sources) {
 		if dir != "" {
 			roots = append(roots, cleanRelPath(config.ResolveSourcePath(".", dir)))
 		}

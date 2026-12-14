@@ -12,9 +12,9 @@ import (
 // works in a copy, which has no .git to find them from.
 var importPreviewRoots *adapters.GrantedRoots
 
-// importSyncRoots returns the directories sync grants write access to in
+// ImportSyncRoots returns the directories sync grants write access to in
 // the project at root, which an import leaves out of the specs.
-func importSyncRoots(root string) adapters.GrantedRoots {
+func ImportSyncRoots(root string) adapters.GrantedRoots {
 	if importPreviewRoots != nil {
 		return *importPreviewRoots
 	}

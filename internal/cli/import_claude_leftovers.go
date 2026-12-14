@@ -27,8 +27,8 @@ var claudeRuntimeDirs = []string{"worktrees", "agent-memory", "agent-memory-loca
 // Claude entry file, and Claude Code loads both, so every instruction
 // would arrive twice. Import leaves the file for the user to delete: it
 // never removes a file it did not write.
-func (im importer) noteNestedClaudeEntryFile(root string) {
-	cfg, _, err := config.LoadWithAccess(root, im.files)
+func (im Importer) noteNestedClaudeEntryFile(root string) {
+	cfg, _, err := config.LoadWithAccess(root, im.Files)
 	if err != nil || !slices.Contains(cfg.Targets, "claude") {
 		return
 	}
@@ -44,11 +44,11 @@ func (im importer) noteNestedClaudeEntryFile(root string) {
 // CLAUDE.md a rule now holds, which `doctor --fix` does. Sync writes that
 // rule to the Claude rules directory, and Claude Code would load both
 // copies.
-func (im importer) noteNestedClaudeMainFiles(root string, files []importedNestedClaudeFile) {
+func (im Importer) noteNestedClaudeMainFiles(root string, files []importedNestedClaudeFile) {
 	if len(files) == 0 {
 		return
 	}
-	cfg, _, err := config.LoadWithAccess(root, im.files)
+	cfg, _, err := config.LoadWithAccess(root, im.Files)
 	if err != nil || !slices.Contains(cfg.Targets, "claude") {
 		return
 	}
@@ -61,7 +61,7 @@ func (im importer) noteNestedClaudeMainFiles(root string, files []importedNested
 // claude` did not read, as slash paths relative to root: the files a
 // skill or script may still use but no other tool receives. Files sync
 // wrote, hidden files, and Claude Code's runtime state are left out.
-func (im importer) claudeFilesNotImported(root string, layout claudeLayout, mainSrc string, launchImported bool, access projectfs.Access) ([]string, error) {
+func (im Importer) claudeFilesNotImported(root string, layout claudeLayout, mainSrc string, launchImported bool, access projectfs.Access) ([]string, error) {
 	base := filepath.Join(root, claudeDir)
 	if !im.dirExists(base) {
 		return nil, nil
@@ -129,23 +129,23 @@ type claudeImportedPaths struct {
 // skill reports whether rel is a skill folder the import copied, or a
 // file inside one.
 func (c claudeImportedPaths) skill(rel string) bool {
-	skills := filepath.ToSlash(c.layout.skills) + "/"
+	skills := filepath.ToSlash(c.layout.Skills) + "/"
 	name, _, _ := strings.Cut(strings.TrimPrefix(rel, skills), "/")
 	if !strings.HasPrefix(rel, skills) || name == "" {
 		return false
 	}
-	return projectfs.FileExists(filepath.Join(c.root, c.layout.skills, name, "SKILL.md"))
+	return projectfs.FileExists(filepath.Join(c.root, c.layout.Skills, name, "SKILL.md"))
 }
 
 // file reports whether the import reads the file at rel, which is
 // inClaude relative to .claude/.
 func (c claudeImportedPaths) file(rel, inClaude string) bool {
 	switch inClaude {
-	case "settings.json", "settings.local.json", claudeMainFile:
+	case "settings.json", "settings.local.json", ClaudeMainFile:
 		return true
 	case claudeLaunchFileName:
 		return c.launch
-	case claudeAgentsMainFile:
+	case ClaudeAgentsMainFile:
 		return c.mainSrc == filepath.ToSlash(nestedClaudeAgentsMainFile)
 	}
 	for _, h := range helperFilesByTool["claude"] {
@@ -160,7 +160,7 @@ func (c claudeImportedPaths) file(rel, inClaude string) bool {
 	if strings.HasPrefix(rel, filepath.ToSlash(c.layout.rules)+"/") {
 		return md
 	}
-	for _, dir := range []string{c.layout.agents, c.layout.commands} {
+	for _, dir := range []string{c.layout.Agents, c.layout.Commands} {
 		if path.Dir(rel) == filepath.ToSlash(dir) {
 			return md
 		}
@@ -170,7 +170,7 @@ func (c claudeImportedPaths) file(rel, inClaude string) bool {
 
 // reportClaudeFilesNotImported prints the left-behind list, capped at
 // claudeLeftoverListMax paths.
-func (im importer) reportClaudeFilesNotImported(paths []string) {
+func (im Importer) reportClaudeFilesNotImported(paths []string) {
 	if len(paths) == 0 {
 		return
 	}

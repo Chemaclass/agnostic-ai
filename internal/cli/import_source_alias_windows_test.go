@@ -44,18 +44,18 @@ func TestImport_AbsoluteSourceJunctionsSharePreviewWrites(t *testing.T) {
 		filepath.ToSlash(filepath.Join(shared, "foo.md")): false,
 		filepath.ToSlash(filepath.Join(alias, "foo.md")):  false,
 	}
-	for _, entry := range preview.entries {
-		if _, ok := paths[entry.path]; !ok {
+	for _, entry := range preview.Entries {
+		if _, ok := paths[entry.Path]; !ok {
 			continue
 		}
-		paths[entry.path] = true
-		if got := readFile(t, filepath.FromSlash(entry.path)); got != string(entry.after) {
-			t.Errorf("preview differs from real destination %s: preview=%q real=%q", entry.path, entry.after, got)
+		paths[entry.Path] = true
+		if got := readFile(t, filepath.FromSlash(entry.Path)); got != string(entry.After) {
+			t.Errorf("preview differs from real destination %s: preview=%q real=%q", entry.Path, entry.After, got)
 		}
 	}
 	for path, found := range paths {
 		if !found {
-			t.Errorf("preview lost lexical destination %s: %#v", path, preview.entries)
+			t.Errorf("preview lost lexical destination %s: %#v", path, preview.Entries)
 		}
 	}
 }

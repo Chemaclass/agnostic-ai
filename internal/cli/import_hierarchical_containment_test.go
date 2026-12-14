@@ -61,9 +61,9 @@ func rulesHolding(t *testing.T, dir, substr string) bool {
 func TestImportGeminiRules_StopsOnALinkOutsideTheProject(t *testing.T) {
 	for _, all := range []bool{true, false} {
 		root := hierarchicalGeminiWithOutsideLink(t)
-		im := importer{}
+		im := Importer{}
 		if all {
-			im = im.withImportAll(root)
+			im = im.WithImportAll(root)
 		}
 		silence(t)
 

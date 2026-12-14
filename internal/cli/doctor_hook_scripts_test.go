@@ -89,7 +89,7 @@ func TestReportDivergentHookScripts_SingleToolNotFlagged(t *testing.T) {
 
 func mustWriteHookScript(t *testing.T, root, tool, basename, body string) {
 	t.Helper()
-	dir := filepath.Join(root, agnosticScriptsDir, tool)
+	dir := filepath.Join(root, AgnosticScriptsDir, tool)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}

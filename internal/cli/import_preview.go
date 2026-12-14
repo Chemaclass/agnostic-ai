@@ -30,94 +30,94 @@ import (
 // preview runs in. Cleanup refuses any directory without it.
 const importPreviewDirPrefix = "agnostic-ai-import-preview-"
 
-// importPreviewEntry is one destination an import would write.
-type importPreviewEntry struct {
-	path     string   // slash-form, relative to the project root
-	existed  bool     // the destination exists before the import
-	before   []byte   // current bytes, nil when !existed
-	after    []byte   // bytes the sequential import leaves
-	sources  []string // sources that wrote it, in import order
+// ImportPreviewEntry is one destination an import would write.
+type ImportPreviewEntry struct {
+	Path     string   // slash-form, relative to the project root
+	Existed  bool     // the destination exists before the import
+	Before   []byte   // current bytes, nil when !existed
+	After    []byte   // bytes the sequential import leaves
+	Sources  []string // sources that wrote it, in import order
 	holders  []string
-	conflict bool   // two or more sources proposed different bytes
-	winner   string // source whose write a real import keeps
+	Conflict bool   // two or more sources proposed different bytes
+	Winner   string // source whose write a real import keeps
 	replaced bool   // a write replaced the file instead of merging into it
-	// overwrites marks an existing spec whose replacement stops a real
+	// Overwrites marks an existing spec whose replacement stops a real
 	// import without --overwrite (see replacesSpec).
-	overwrites bool
+	Overwrites bool
 	// heldBy names, as "<sync|import>:<tools>", where the current bytes
 	// came from, when a record still matches them.
 	heldBy string
 	// drops names what the new bytes lose that the writing tools'
 	// files cannot carry.
 	drops []string
-	// linked marks current bytes read through a link out of the project
+	// Linked marks current bytes read through a link out of the project
 	// or to a file Git ignores: the import compares them, and no diff
 	// prints them.
-	linked bool
+	Linked bool
 }
 
-// importPreview is the plan an `import --dry-run --diff` run reports.
-type importPreview struct {
-	order     []string
-	entries   []importPreviewEntry // sorted by path
-	overwrite bool                 // the import runs with --overwrite
-	// command is the command line that writes the plan, or "" when the
+// ImportPreview is the plan an `import --dry-run --diff` run reports.
+type ImportPreview struct {
+	Order     []string
+	Entries   []ImportPreviewEntry // sorted by path
+	Overwrite bool                 // the import runs with --overwrite
+	// Command is the command line that writes the plan, or "" when the
 	// preview is not of the import command.
-	command string
+	Command string
 }
 
-// blocked returns the existing specs a real run of the plan would stop
+// Blocked returns the existing specs a real run of the plan would stop
 // on: the ones it replaces with different content, unless the run passes
 // --overwrite.
-func (p importPreview) blocked() []importPreviewEntry {
-	if p.overwrite {
+func (p ImportPreview) Blocked() []ImportPreviewEntry {
+	if p.Overwrite {
 		return nil
 	}
-	return p.overwrites()
+	return p.Overwrites()
 }
 
-// writes counts the destinations the import would create or change.
-func (p importPreview) writes() int {
+// Writes counts the destinations the import would create or change.
+func (p ImportPreview) Writes() int {
 	n := 0
-	for _, e := range p.entries {
-		if e.status() != "unchanged" {
+	for _, e := range p.Entries {
+		if e.Status() != "unchanged" {
 			n++
 		}
 	}
 	return n
 }
 
-type importPreviewAccess struct {
-	project string
-	shadow  string
-	planned projectfs.Access
-	run     *importRun
+type ImportPreviewAccess struct {
+	Project string
+	Shadow  string
+	Planned projectfs.Access
+	Run     *ImportRun
 	tree    *importTree
-	// nextSteps goes on each run a guarded import builds from the access.
-	nextSteps *importNextSteps
-	// packModes are the project's file modes, by project path, which the
+	// NextSteps goes on each run a guarded import builds from the access.
+	NextSteps *ImportNextSteps
+	// PackModes are the project's file modes, by project path, which the
 	// preview copy does not keep.
-	packModes map[string]fs.FileMode
+	PackModes map[string]fs.FileMode
 }
 
-func newImportPreviewAccess(host importHost, out importRunOutput, files projectfs.Access) importPreviewAccess {
-	return importPreviewAccess{planned: files, run: &importRun{host: host, out: out}}
+func NewImportPreviewAccess(host ImportHost, out ImportRunOutput, files projectfs.Access) ImportPreviewAccess {
+	return ImportPreviewAccess{Planned: files, Run: &ImportRun{Host: host, Out: out}}
 }
 
-func (a importPreviewAccess) importer() importer {
-	return importer{files: a.planned, run: a.run, tree: a.tree}
+func (a ImportPreviewAccess) Importer() Importer {
+	return Importer{Files: a.Planned, Run: a.Run, tree: a.tree}
 }
 
-func (a importPreviewAccess) forRender() projectfs.Access {
-	if a.shadow == "" {
-		return a.planned
+func (a ImportPreviewAccess) ForRender() projectfs.Access {
+	if a.Shadow == "" {
+		return a.Planned
 	}
-	files := a.planned
-	files.Git = files.Git.WithCopy(a.shadow, a.project)
+	files := a.Planned
+	files.Git = files.Git.WithCopy(a.Shadow, a.Project)
 	return files
 }
 
-// runImportInCopy copies the working directory (without .git) into a
+// RunImportInCopy copies the working directory (without .git) into a
 // temporary directory, runs the import there with every write
 // recorded, and calls inspect, when set, before the copy is removed. Running the
 // ordinary import is what keeps a dry-run equal to a real one: a later
@@ -127,8 +127,8 @@ func (a importPreviewAccess) forRender() projectfs.Access {
 // the run stopped. prepare, when set, runs in the copy first,
 // such as the scaffold `init --from` writes before it imports. The run in
 // the copy refuses the file names outer refuses.
-func runImportInCopy(host importHost, out importRunOutput, outer projectfs.Access, run func(importPreviewAccess) error, prepare func(atomicfile.Writer) error, inspect func(importPreviewAccess, *importRecorder) error) (rec *importRecorder, resultErr error) {
-	rec = &importRecorder{}
+func RunImportInCopy(host ImportHost, out ImportRunOutput, outer projectfs.Access, run func(ImportPreviewAccess) error, prepare func(atomicfile.Writer) error, inspect func(ImportPreviewAccess, *ImportRecorder) error) (rec *ImportRecorder, resultErr error) {
+	rec = &ImportRecorder{}
 	host, closePreview := importHostOrMissing(host).Preview()
 	defer func() {
 		if err := closePreview(); err != nil {
@@ -241,17 +241,17 @@ func runImportInCopy(host importHost, out importRunOutput, outer projectfs.Acces
 	// The copy holds some linked directories as ordinary folders. Use
 	// the original ignore decisions and skip those copies in walks.
 	tree.root, tree.nested, tree.links = sandbox, copied.nested, copied.links
-	access := newImportPreviewAccess(host, out, files)
-	access.project = project
-	access.shadow = shadow
-	access.run.recorder = rec
+	access := NewImportPreviewAccess(host, out, files)
+	access.Project = project
+	access.Shadow = shadow
+	access.Run.Recorder = rec
 	access.tree = &tree
-	access.packModes = copied.modesBelow(copyRoot)
+	access.PackModes = copied.modesBelow(copyRoot)
 
-	im := access.importer()
-	runErr := im.previewPathsInError(run(access))
-	for i := range rec.writes {
-		rec.writes[i].path = filepath.ToSlash(im.importOriginalSourcePath(rec.writes[i].path))
+	im := access.Importer()
+	runErr := im.PreviewPathsInError(run(access))
+	for i := range rec.Writes {
+		rec.Writes[i].Path = filepath.ToSlash(im.importOriginalSourcePath(rec.Writes[i].Path))
 	}
 	if inspect != nil {
 		if err := inspect(access, rec); err != nil {
@@ -260,27 +260,27 @@ func runImportInCopy(host importHost, out importRunOutput, outer projectfs.Acces
 			if runErr != nil && errors.Is(err, fs.ErrNotExist) {
 				return rec, runErr
 			}
-			return rec, im.previewPathsInError(err)
+			return rec, im.PreviewPathsInError(err)
 		}
 	}
 	return rec, runErr
 }
 
-// previewPathsInError names each copy in err, an error of a run in a
+// PreviewPathsInError names each copy in err, an error of a run in a
 // preview copy, by the folder it copies, as the real run names it. A
 // source folder outside the project is copied on its own, so a message
 // with its absolute path would name the copy. Outside a preview it
 // returns err.
-func (im importer) previewPathsInError(err error) error {
-	if err == nil || im.files.PreviewSourceCopyCount() == 0 {
+func (im Importer) PreviewPathsInError(err error) error {
+	if err == nil || im.Files.PreviewSourceCopyCount() == 0 {
 		return err
 	}
 	if _, renamed := errors.AsType[previewPathError](err); renamed {
 		return err
 	}
 	msg := err.Error()
-	for index := range im.files.PreviewSourceCopyCount() {
-		c := im.files.PreviewSourceCopyAt(index)
+	for index := range im.Files.PreviewSourceCopyCount() {
+		c := im.Files.PreviewSourceCopyAt(index)
 		spellings := []string{c.Shadow}
 		if real, evalErr := filepath.EvalSymlinks(c.Shadow); evalErr == nil && real != c.Shadow {
 			spellings = append(spellings, real)
@@ -336,28 +336,28 @@ type previewPathError struct {
 func (e previewPathError) Error() string { return e.msg }
 func (e previewPathError) Unwrap() error { return e.err }
 
-// buildImportPreview folds the recorded writes into one entry per
+// BuildImportPreview folds the recorded writes into one entry per
 // destination. The final bytes come from the preview copy, the current
 // bytes from the project.
-func buildImportPreview(access importPreviewAccess, rec *importRecorder) (importPreview, error) {
-	im := access.importer()
-	project, shadow := access.project, access.shadow
-	preview := importPreview{order: rec.order}
-	byPath := map[string]*importPreviewEntry{}
+func BuildImportPreview(access ImportPreviewAccess, rec *ImportRecorder) (ImportPreview, error) {
+	im := access.Importer()
+	project, shadow := access.Project, access.Shadow
+	preview := ImportPreview{Order: rec.Order}
+	byPath := map[string]*ImportPreviewEntry{}
 	proposals := map[string]map[string][]byte{} // path -> source -> last bytes
-	for _, w := range rec.writes {
-		e, ok := byPath[w.path]
+	for _, w := range rec.Writes {
+		e, ok := byPath[w.Path]
 		if !ok {
-			e = &importPreviewEntry{path: w.path}
-			byPath[w.path] = e
-			proposals[w.path] = map[string][]byte{}
+			e = &ImportPreviewEntry{Path: w.Path}
+			byPath[w.Path] = e
+			proposals[w.Path] = map[string][]byte{}
 		}
-		if _, seen := proposals[w.path][w.source]; !seen {
-			e.sources = append(e.sources, w.source)
+		if _, seen := proposals[w.Path][w.Source]; !seen {
+			e.Sources = append(e.Sources, w.Source)
 		}
-		proposals[w.path][w.source] = w.data
-		e.winner = w.source
-		e.replaced = e.replaced || !w.merge
+		proposals[w.Path][w.Source] = w.data
+		e.Winner = w.Source
+		e.replaced = e.replaced || !w.Merge
 	}
 	specDirs := slices.Clone(rec.specDirs)
 	for _, dir := range rec.specDirs {
@@ -385,27 +385,27 @@ func buildImportPreview(access importPreviewAccess, rec *importRecorder) (import
 	}
 	// A relative source outside the project keeps its relative path in
 	// the copy, where it names the source's copy.
-	for index := range im.files.PreviewSourceCopyCount() {
-		c := im.files.PreviewSourceCopyAt(index)
+	for index := range im.Files.PreviewSourceCopyCount() {
+		c := im.Files.PreviewSourceCopyAt(index)
 		if !c.Project {
 			specDirs = append(specDirs, specPathForms(c.Shadow)...)
 		}
 	}
 	for path, e := range byPath {
 		native := filepath.FromSlash(path)
-		after, afterErr := im.readRegular(im.importPreviewSourcePath(config.ResolveSourcePath(shadow, native)))
+		after, afterErr := im.readRegular(im.ImportPreviewSourcePath(config.ResolveSourcePath(shadow, native)))
 		projectFile := importPreviewProjectFile(project, native)
-		before, err := readImportPreviewBefore(project, projectFile, specDirs, access.planned)
-		if _, refused := errors.AsType[*projectfs.LinkRefusal](err); refused || (err == nil && linksOutOf(project, projectFile, access.planned)) {
+		before, err := readImportPreviewBefore(project, projectFile, specDirs, access.Planned)
+		if _, refused := errors.AsType[*projectfs.LinkRefusal](err); refused || (err == nil && linksOutOf(project, projectFile, access.Planned)) {
 			// The import reads such a file only to compare it, as
 			// importTransaction.saveFile does.
-			e.linked = true
+			e.Linked = true
 			if before, err = im.readRegular(projectFile); projectfs.NamesFile(err) {
-				return importPreview{}, projectfs.ReadError(native, err)
+				return ImportPreview{}, projectfs.ReadError(native, err)
 			}
 		}
 		if errors.Is(err, projectfs.ErrNotRegularFile) && !projectfs.IsNullDevice(projectFile) {
-			return importPreview{}, projectfs.ReadError(native, projectfs.ErrNotRegularFile)
+			return ImportPreview{}, projectfs.ReadError(native, projectfs.ErrNotRegularFile)
 		}
 		if afterErr != nil {
 			// The copy holds a link to a pipe, socket or device as a link
@@ -413,26 +413,26 @@ func buildImportPreview(access importPreviewAccess, rec *importRecorder) (import
 			if err != nil && !errors.Is(err, fs.ErrNotExist) {
 				afterErr = err
 			}
-			return importPreview{}, fmt.Errorf("%s: %w", path, afterErr)
+			return ImportPreview{}, fmt.Errorf("%s: %w", path, afterErr)
 		}
-		e.after = after
+		e.After = after
 		switch {
 		case err == nil:
-			e.existed, e.before = true, before
+			e.Existed, e.Before = true, before
 		case errors.Is(err, fs.ErrNotExist):
 			if info, linkErr := os.Lstat(importPreviewProjectFile(project, native)); linkErr == nil && info.Mode()&os.ModeSymlink != 0 {
-				return importPreview{}, fmt.Errorf("%s: %w", path, err)
+				return ImportPreview{}, fmt.Errorf("%s: %w", path, err)
 			}
 		case !errors.Is(err, fs.ErrNotExist):
-			return importPreview{}, fmt.Errorf("%s: %w", path, err)
+			return ImportPreview{}, fmt.Errorf("%s: %w", path, err)
 		}
-		e.conflict = distinctProposals(proposals[path]) > 1
-		e.holders = importContentHolders(e.sources, proposals[path], e.after)
-		e.overwrites = im.replacesSpec(e, specDirs, sums)
-		preview.entries = append(preview.entries, *e)
+		e.Conflict = distinctProposals(proposals[path]) > 1
+		e.holders = importContentHolders(e.Sources, proposals[path], e.After)
+		e.Overwrites = im.replacesSpec(e, specDirs, sums)
+		preview.Entries = append(preview.Entries, *e)
 	}
-	sort.Slice(preview.entries, func(i, j int) bool {
-		return preview.entries[i].path < preview.entries[j].path
+	sort.Slice(preview.Entries, func(i, j int) bool {
+		return preview.Entries[i].Path < preview.Entries[j].Path
 	})
 	return preview, nil
 }
@@ -505,12 +505,12 @@ func distinctProposals(bySource map[string][]byte) int {
 	return len(seen)
 }
 
-// status names what the import does to the destination.
-func (e importPreviewEntry) status() string {
+// Status names what the import does to the destination.
+func (e ImportPreviewEntry) Status() string {
 	switch {
-	case !e.existed:
+	case !e.Existed:
 		return "create"
-	case bytes.Equal(e.before, e.after):
+	case bytes.Equal(e.Before, e.After):
 		return "unchanged"
 	default:
 		return "change"
@@ -785,7 +785,7 @@ func importPreviewKeeps(project string) previewKeep {
 			tool(m)
 		}
 	}
-	for _, dir := range sourceDirsByKind(cfg.Sources) {
+	for _, dir := range SourceDirsByKind(cfg.Sources) {
 		if p := add(dir); p != "" {
 			keep.specDirs = append(keep.specDirs, p)
 		} else if dir != "" {
@@ -795,7 +795,7 @@ func importPreviewKeeps(project string) previewKeep {
 			keep.outsideSources = append(keep.outsideSources, config.ResolveSourceExisting(dir))
 		}
 	}
-	for _, t := range allTargets {
+	for _, t := range AllTargets {
 		for _, a := range adapters.NativeArtifactsFor(t.Name, cfg) {
 			tool(a.Location)
 			add(a.Location)
@@ -925,7 +925,7 @@ func importNamedPaths(cfg *config.Config) []string {
 	for _, env := range environmentSourceFiles {
 		out = append(out, env.path)
 	}
-	for file := range mcpFileImporters {
+	for file := range McpFileImporters {
 		out = append(out, file)
 	}
 	for tool, helpers := range helperFilesByTool {
@@ -954,19 +954,19 @@ func importNamedPaths(cfg *config.Config) []string {
 	out = append(out, windsurfRulesDirs...)
 	return append(out,
 		ampCommandsDir, ampSkillsDir, crushSkillsDir, gooseSkillsDir, goosePluginsDir, gooseHintsFile,
-		openhandsAgentsDir, openhandsSkillsDir, zedMainFile, windsurfAgentsDir, clineAgentsDir, codexExecPoliciesFile, codexConfigTOML,
+		openhandsAgentsDir, openhandsSkillsDir, zedMainFile, windsurfAgentsDir, clineAgentsDir, codexExecPoliciesFile, CodexConfigTOML,
 		continueRulesDir, continueMCPServersDir, continueSkillsDir,
 		gooseAgentsDir, gooseReviewFile,
 		factoryDroidsDir, factoryCommandsDir, factoryHooksFile, factoryLegacyHooksFile, factorySettingsFile,
-		geminiCommandsDir, geminiSettings, geminiAgentsDir, filepath.Join(".gemini", "skills"),
+		GeminiCommandsDir, geminiSettings, geminiAgentsDir, filepath.Join(".gemini", "skills"),
 		junieEntryPointFile, junieLegacyRulesDir, junieSkillsDir, junieCommandsDir, junieConfigFile,
 		kiroSteeringDir, kiroAgentsDir, kiroSkillsDir, kiroCommandsDir,
 		openhandsHooksFile, openhandsSetupFile,
-		qoderRulesDir, qoderAgentsDir, qoderSkillsDir, qoderCommandsDir, qoderSettingsFile,
+		qoderRulesDir, qoderAgentsDir, qoderSkillsDir, qoderCommandsDir, QoderSettingsFile,
 		opencodeLegacyEntryPointFile, opencodeAgentsDir, opencodeSkillsDir, opencodeCommandsDir,
 		opencodeLegacyAgentsDir, opencodeLegacyCommandsDir,
 		traeRulesDir, traeAgentsDir, traeSkillsDir, traeCommandsDir,
-		warpWorkflowsDir, zedTasksFile, zedSettings,
+		warpWorkflowsDir, zedTasksFile, ZedSettings,
 		filepath.Join(".cursor", "rules"), filepath.Join(".cursor", "agents"), filepath.Join(".cursor", "commands"),
 		filepath.Join(".qwen", "agents"), filepath.Join(".qwen", "commands"),
 		filepath.Join(".augment", "agents"), filepath.Join(".augment", "settings.json"),

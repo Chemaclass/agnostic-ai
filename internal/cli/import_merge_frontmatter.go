@@ -28,11 +28,11 @@ import (
 // restored. Rules pass through importWriteFile instead, because their
 // translators drop a catch-all `globs` and an empty `description` on
 // purpose (#429) and the spec has to follow.
-func (im importer) importWriteSpecMarkdown(path string, data []byte, mode fs.FileMode, fields specFields) error {
+func (im Importer) importWriteSpecMarkdown(path string, data []byte, mode fs.FileMode, fields specFields) error {
 	return im.importWriteSpecMarkdownRestoringOpener(path, data, mode, fields, nil)
 }
 
-func (im importer) importWriteSpecMarkdownRestoringOpener(path string, data []byte, mode fs.FileMode, fields specFields, restoreOpener func([]byte) []byte) error {
+func (im Importer) importWriteSpecMarkdownRestoringOpener(path string, data []byte, mode fs.FileMode, fields specFields, restoreOpener func([]byte) []byte) error {
 	unwritten := func(key string) bool { return !fields.expresses(key) && !fields.scopedNative[key] }
 	return im.importWriteSpecMarkdownCarrying(path, data, mode, fields, unwritten, restoreOpener)
 }
@@ -40,8 +40,8 @@ func (im importer) importWriteSpecMarkdownRestoringOpener(path string, data []by
 // importWriteSpecMarkdownCarrying is importWriteSpecMarkdown for a
 // native format that holds fewer keys than fields expresses: unwritten
 // reports the ones it cannot hold, which the scoped write-back keeps.
-func (im importer) importWriteSpecMarkdownCarrying(path string, data []byte, mode fs.FileMode, fields specFields, unwritten func(string) bool, restoreOpener func([]byte) []byte) error {
-	target := im.sourceScope().target
+func (im Importer) importWriteSpecMarkdownCarrying(path string, data []byte, mode fs.FileMode, fields specFields, unwritten func(string) bool, restoreOpener func([]byte) []byte) error {
+	target := im.SourceScope().Target
 	overwrite := fields.all && len(fields.omitted) == 0 && fields.preserve == nil
 	var err error
 	if !fields.scopedReconciled {
@@ -60,7 +60,7 @@ func (im importer) importWriteSpecMarkdownCarrying(path string, data []byte, mod
 		if restoreOpener != nil {
 			data = restoreOpener(data)
 		}
-		return im.importWriteFile(path, data, mode)
+		return im.ImportWriteFile(path, data, mode)
 	case err != nil:
 		return fmt.Errorf("read %s: %w", path, err)
 	}
@@ -92,34 +92,34 @@ func (im importer) importWriteSpecMarkdownCarrying(path string, data []byte, mod
 	im.flushKeptNote(path, data)
 	data = keepEqualMarkdown(existing, data)
 	if addsOnlyOwnModelEntries(existing, data, importModelTargets(target)) {
-		return im.merging().importWriteFile(path, data, mode)
+		return im.merging().ImportWriteFile(path, data, mode)
 	}
-	return im.importWriteFile(path, data, mode)
+	return im.ImportWriteFile(path, data, mode)
 }
 
 // importWriteMarkdown writes an imported markdown spec whose frontmatter
 // the translator already settled, so the file is replaced whole. A
 // destination that parses the same as data is left as it is.
-func (im importer) importWriteMarkdown(path string, data []byte, mode fs.FileMode) error {
+func (im Importer) importWriteMarkdown(path string, data []byte, mode fs.FileMode) error {
 	return im.importWriteMarkdownCarrying(path, data, mode, nil)
 }
 
 // importWriteMarkdownCarrying is importWriteMarkdown for a native format
 // that holds only some keys; unwritten reports the others. Nil means it
 // holds every key.
-func (im importer) importWriteMarkdownCarrying(path string, data []byte, mode fs.FileMode, unwritten func(string) bool) error {
+func (im Importer) importWriteMarkdownCarrying(path string, data []byte, mode fs.FileMode, unwritten func(string) bool) error {
 	data, err := im.importScopedSpecKeys(data, path, unwritten, true)
 	if err != nil {
 		return err
 	}
-	if data, err = im.dropEmptyScopedBlock(data, path, im.sourceScope().target); err != nil {
+	if data, err = im.dropEmptyScopedBlock(data, path, im.SourceScope().Target); err != nil {
 		return err
 	}
 	im.flushKeptNote(path, data)
 	if existing, err := im.readRegular(path); err == nil {
 		data = keepEqualMarkdown(existing, data)
 	}
-	return im.importWriteFile(path, data, mode)
+	return im.ImportWriteFile(path, data, mode)
 }
 
 // keepEqualMarkdown returns existing when it parses the same as data, so

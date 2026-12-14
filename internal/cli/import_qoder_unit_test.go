@@ -66,7 +66,7 @@ func TestImportQoder_MCPSettingsBoundaries(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
-			nativePath := filepath.Join(dir, qoderSettingsFile)
+			nativePath := filepath.Join(dir, QoderSettingsFile)
 			if tc.native != "" {
 				writeFile(t, nativePath, tc.native)
 			}

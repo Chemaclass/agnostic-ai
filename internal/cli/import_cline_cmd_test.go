@@ -85,7 +85,7 @@ func TestImportCline_LegacyFlatSkillStillImports(t *testing.T) {
 
 // cline must stay a known import source.
 func TestImportCline_KnownSourceWiredIn(t *testing.T) {
-	if !isKnownImportSource("cline") {
+	if !IsKnownImportSource("cline") {
 		t.Error("cline should be a known import source")
 	}
 	sources := importSources()

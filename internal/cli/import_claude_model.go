@@ -75,7 +75,7 @@ func scopeTopLevelModel(doc string, targets []string, scope func(model string) b
 // noteRepeatedClaudeModels suggests a `models:` tier for each Claude model
 // name that two or more Claude agents in dir set, so the name lives in
 // one place once the project targets more tools.
-func (im importer) noteRepeatedClaudeModels(dir string) {
+func (im Importer) noteRepeatedClaudeModels(dir string) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return

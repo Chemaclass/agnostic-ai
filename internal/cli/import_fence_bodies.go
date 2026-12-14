@@ -99,7 +99,7 @@ func wrapInFence(body, target string) string {
 // codex emit reproduces its source-of-truth (#304). A no-op when both
 // frontmatter and body are byte-identical, or when either file lacks
 // frontmatter.
-func (im importer) mergeSkillBodies(claudePath, codexPath string) error {
+func (im Importer) mergeSkillBodies(claudePath, codexPath string) error {
 	claudeData, err := im.readRegular(claudePath)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", claudePath, err)
@@ -141,7 +141,7 @@ func (im importer) mergeSkillBodies(claudePath, codexPath string) error {
 		body := fenceDivergent(claudeComparable, codexComparable, "claude", "codex")
 		out = rewriteCodexMergeBody(out, claudeBody, body)
 	}
-	return im.importWriteFile(claudePath, out, 0o644)
+	return im.ImportWriteFile(claudePath, out, 0o644)
 }
 
 // mergeSkillFrontmatter parses the claude + codex frontmatters and, for

@@ -111,7 +111,7 @@ var mergedDocTitleRE = regexp.MustCompile(`(?m)\A#[ \t]+[^\n]*\n?`)
 // each and have provenance preamble + `<!-- source: ... -->` comments
 // stripped from rule bodies so a sync -> import -> sync round-trip is
 // byte-stable instead of nesting the wrapper deeper on every cycle.
-func (im importer) sliceMainFileByH2(root, srcName, dstDir string) (int, error) {
+func (im Importer) sliceMainFileByH2(root, srcName, dstDir string) (int, error) {
 	src := filepath.Join(root, srcName)
 	data, err := im.readEntryFile(root, src)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -355,7 +355,7 @@ func sectionBodyEnd(lines []string, i int) int {
 
 // writeAgentMD writes an agent spec to path with a name + optional
 // description frontmatter, followed by body.
-func (im importer) writeAgentMD(path, name, description, body string) error {
+func (im Importer) writeAgentMD(path, name, description, body string) error {
 	var sb strings.Builder
 	sb.WriteString("---\nname: " + name + "\n")
 	if description != "" {
@@ -380,7 +380,7 @@ func (im importer) writeAgentMD(path, name, description, body string) error {
 // live") as rules. A generated legacy rules-file is byte-shaped the
 // same way and does hold the bodies, so the test cannot live inside
 // sliceMainFileByH2, which sees both.
-func (im importer) isGeneratedPointerBody(root, name string) bool {
+func (im Importer) isGeneratedPointerBody(root, name string) bool {
 	data, err := im.readEntryFile(root, filepath.Join(root, name))
 	if err != nil {
 		return false
@@ -392,7 +392,7 @@ func (im importer) isGeneratedPointerBody(root, name string) bool {
 // sliceEntryPointRules slices rule bodies out of a shared entry point
 // such as AGENTS.md. A generated pointer body with no inlined rules
 // block holds only scaffolding headings, so it imports nothing (#894).
-func (im importer) sliceEntryPointRules(root, name, dstDir string) (int, error) {
+func (im Importer) sliceEntryPointRules(root, name, dstDir string) (int, error) {
 	if im.isGeneratedPointerBody(root, name) {
 		return 0, nil
 	}
@@ -405,7 +405,7 @@ func (im importer) sliceEntryPointRules(root, name, dstDir string) (int, error) 
 // `rules-file` document, become specs.
 // A hand-written file imports as the shared body alone: slicing it too
 // emitted every section twice, once in the body and once as a rule.
-func (im importer) sliceMirroredMainFile(root, name, dstDir string) (int, error) {
+func (im Importer) sliceMirroredMainFile(root, name, dstDir string) (int, error) {
 	data, err := im.readEntryFile(root, filepath.Join(root, name))
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil

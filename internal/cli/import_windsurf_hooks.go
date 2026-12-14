@@ -30,7 +30,7 @@ type windsurfHookEntry struct {
 // `prompt: <text>` on the spec instead of `command:`, since
 // agnostic-ai's generic hook spec has no dedicated prompt field.
 // No-op when the file is absent.
-func (im importer) importWindsurfHooks(root, dstDir string) (int, error) {
+func (im Importer) importWindsurfHooks(root, dstDir string) (int, error) {
 	src := filepath.Join(root, windsurfHooksFile)
 	doc, found, err := readNativeJSONWithImporter[map[string][]windsurfHookGroup](im, src, false)
 	if err != nil || !found {
@@ -59,7 +59,7 @@ func (im importer) importWindsurfHooks(root, dstDir string) (int, error) {
 // `command:` list spec (same collapsing rule claude/codex apply), and
 // every prompt-type entry writes its own spec, since two prompts
 // sharing a matcher are not one logical hook.
-func (im importer) writeWindsurfHookGroup(dstDir, event string, g windsurfHookGroup) (int, error) {
+func (im Importer) writeWindsurfHookGroup(dstDir, event string, g windsurfHookGroup) (int, error) {
 	count := 0
 	var commands []string
 	var timeout int
@@ -69,7 +69,7 @@ func (im importer) writeWindsurfHookGroup(dstDir, event string, g windsurfHookGr
 			if h.Prompt == "" {
 				continue
 			}
-			name := hookSpecName(event, g.Matcher, []string{"prompt:" + h.Prompt})
+			name := HookSpecName(event, g.Matcher, []string{"prompt:" + h.Prompt})
 			docMap := map[string]any{
 				"name":    name,
 				"event":   event,
@@ -81,12 +81,12 @@ func (im importer) writeWindsurfHookGroup(dstDir, event string, g windsurfHookGr
 			if h.Timeout != 0 {
 				docMap["timeout"] = h.Timeout
 			}
-			if err := im.writeHookSpecFile(dstDir, name, docMap); err != nil {
+			if err := im.WriteHookSpecFile(dstDir, name, docMap); err != nil {
 				return count, err
 			}
 			count++
 		default:
-			if h.Command == "" || im.guardScope().local.dropsHookCommand("windsurf", event, g.Matcher, h.Command) {
+			if h.Command == "" || im.GuardScope().Local.dropsHookCommand("windsurf", event, g.Matcher, h.Command) {
 				continue
 			}
 			commands = append(commands, h.Command)
@@ -98,7 +98,7 @@ func (im importer) writeWindsurfHookGroup(dstDir, event string, g windsurfHookGr
 	if len(commands) == 0 {
 		return count, nil
 	}
-	name := hookSpecName(event, g.Matcher, commands)
+	name := HookSpecName(event, g.Matcher, commands)
 	docMap := map[string]any{
 		"name":    name,
 		"event":   event,
@@ -113,7 +113,7 @@ func (im importer) writeWindsurfHookGroup(dstDir, event string, g windsurfHookGr
 	if timeout != 0 {
 		docMap["timeout"] = timeout
 	}
-	if err := im.writeHookSpecFile(dstDir, name, docMap); err != nil {
+	if err := im.WriteHookSpecFile(dstDir, name, docMap); err != nil {
 		return count, err
 	}
 	return count + 1, nil

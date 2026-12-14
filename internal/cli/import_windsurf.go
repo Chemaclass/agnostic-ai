@@ -39,12 +39,12 @@ var windsurfSkillsDirs = []string{
 // pre-#638 `agent-<name>.md` rule-form.
 const windsurfAgentsDir = ".devin/agents"
 
-// windsurfMCPFile is the project-scoped MCP server registry Devin
+// WindsurfMCPFile is the project-scoped MCP server registry Devin
 // Local reads (docs.devin.ai/cli/extensibility/mcp/configuration).
-const windsurfMCPFile = ".devin/mcp_config.json"
+const WindsurfMCPFile = ".devin/mcp_config.json"
 
-// windsurfMCPKey is the top-level JSON object holding the server map.
-const windsurfMCPKey = "mcpServers"
+// WindsurfMCPKey is the top-level JSON object holding the server map.
+const WindsurfMCPKey = "mcpServers"
 
 // windsurfHooksFile is Devin CLI's project-scoped hooks file
 // (docs.devin.ai/cli/extensibility/hooks/overview, #629).
@@ -82,7 +82,7 @@ func windsurfRulesDirFromCfg(cfg *config.Config) string {
 // at either conventional default (#1123). Unconfigured, it returns the
 // first existing candidate among windsurfRulesDirs, defaulting to the
 // preferred `.devin/rules` when neither exists yet.
-func (im importer) windsurfImportDir(root string, cfg *config.Config) string {
+func (im Importer) windsurfImportDir(root string, cfg *config.Config) string {
 	if dir := windsurfRulesDirFromCfg(cfg); dir != "" {
 		return dir
 	}
@@ -116,7 +116,7 @@ func (im importer) windsurfImportDir(root string, cfg *config.Config) string {
 // out (every `node_modules` among it) are pruned now; see
 // scopedRulesDirs, the walker this and antigravityScopedRulesDirs
 // share.
-func (im importer) windsurfScopedRulesDirs(root, rulesDir string, src config.Sources) ([]string, error) {
+func (im Importer) windsurfScopedRulesDirs(root, rulesDir string, src config.Sources) ([]string, error) {
 	return im.scopedRulesDirs(root, rulesDir, windsurfOwnOutputSubtrees, src)
 }
 
@@ -184,7 +184,7 @@ func skillMarkdownOf(meta map[string]any, body string) ([]byte, error) {
 	return []byte(out), nil
 }
 
-// importFromWindsurf reads an existing Devin Desktop / Windsurf project
+// ImportFromWindsurf reads an existing Devin Desktop / Windsurf project
 // and writes specs into the configured source directories, reversing
 // the windsurf emit:
 //
@@ -222,7 +222,7 @@ func skillMarkdownOf(meta map[string]any, body string) ([]byte, error) {
 //   - a hand-authored `.devinignore` reconstructs an ignore spec (#754),
 //     falling back to `.windsurfignore`, the second file sync writes
 //     from the same spec, when `.devinignore` is absent (#863).
-func (im importer) importFromWindsurf(root string, src config.Sources, cfg *config.Config) error {
+func (im Importer) ImportFromWindsurf(root string, src config.Sources, cfg *config.Config) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.MCPs, src.Settings); err != nil {
 		return err
 	}
@@ -314,7 +314,7 @@ func (im importer) importFromWindsurf(root string, src config.Sources, cfg *conf
 	if err != nil {
 		return err
 	}
-	settings, err := im.importWindsurfPermissions(root, im.importSourcePath(root, src.Settings), importSyncRoots(root))
+	settings, err := im.importWindsurfPermissions(root, im.importSourcePath(root, src.Settings), ImportSyncRoots(root))
 	if err != nil {
 		return err
 	}
@@ -327,7 +327,7 @@ func (im importer) importFromWindsurf(root string, src config.Sources, cfg *conf
 // rule to `.devin/rules/`, Devin loads both folders, and sync leaves a
 // file it did not write in place, so every rule would load twice. Import
 // never removes a file it did not write.
-func (im importer) noteWindsurfLegacyRules(root string, scopes []string, cfg *config.Config) error {
+func (im Importer) noteWindsurfLegacyRules(root string, scopes []string, cfg *config.Config) error {
 	if cfg == nil || !slices.Contains(cfg.Targets, "windsurf") || windsurfRulesDirFromCfg(cfg) != "" {
 		return nil
 	}
@@ -370,8 +370,8 @@ func (im importer) noteWindsurfLegacyRules(root string, scopes []string, cfg *co
 // entry with no explicit `transport` (Devin's own default) still
 // infers `type: http` via writeMCPYAMLs, the same way every other
 // JSON-map importer does. No-op when the file is absent.
-func (im importer) importWindsurfMCP(root, dstDir string) (int, error) {
-	servers, err := im.readJSONMapAt(filepath.Join(root, windsurfMCPFile), windsurfMCPKey)
+func (im Importer) importWindsurfMCP(root, dstDir string) (int, error) {
+	servers, err := im.ReadJSONMapAt(filepath.Join(root, WindsurfMCPFile), WindsurfMCPKey)
 	if err != nil || len(servers) == 0 {
 		return 0, err
 	}
@@ -380,12 +380,12 @@ func (im importer) importWindsurfMCP(root, dstDir string) (int, error) {
 		if !ok {
 			continue
 		}
-		normalizeWindsurfMCPEntry(entry)
+		NormalizeWindsurfMCPEntry(entry)
 	}
 	return im.writeMCPYAMLs("windsurf", servers, dstDir)
 }
 
-func normalizeWindsurfMCPEntry(entry map[string]any) {
+func NormalizeWindsurfMCPEntry(entry map[string]any) {
 	if transport, ok := entry["transport"]; ok {
 		entry["type"] = transport
 		delete(entry, "transport")

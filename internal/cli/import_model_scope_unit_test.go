@@ -42,7 +42,7 @@ func TestReconcileImportedModel(t *testing.T) {
 			if c.existing != "" {
 				existing = []byte(c.existing)
 			}
-			im := (importer{}).withSourceScope(importSourceScope{target: c.source, config: cfg})
+			im := (Importer{}).WithSourceScope(ImportSourceScope{Target: c.source, Config: cfg})
 			got, err := im.reconcileImportedModel(existing, []byte("---\nname: rev\n"+c.native+"---\n"), filepath.Join("x", c.file), c.holds)
 			if err != nil {
 				t.Fatal(err)
@@ -57,18 +57,18 @@ func TestReconcileImportedModel(t *testing.T) {
 }
 
 func TestImportSourceScope_KeepsParallelSourceDecisionsSeparate(t *testing.T) {
-	importerForProject := func(target, model, hooksRoot string) importer {
+	importerForProject := func(target, model, hooksRoot string) Importer {
 		targets := []string{"claude", target}
 		cfg := &config.Config{
 			Targets: targets,
 			Models:  map[string]config.ModelTier{"fast": {Models: map[string]string{target: model}}},
 			Outputs: map[string]config.Output{"goose": {HooksFile: hooksRoot + "/hooks/hooks.json"}},
 		}
-		return (importer{}).withSourceScope(importSourceScope{target: target, config: cfg, sources: targets})
+		return (Importer{}).WithSourceScope(ImportSourceScope{Target: target, Config: cfg, Sources: targets})
 	}
 	matching := importerForProject("opencode", "gpt-5-mini", "custom/first")
 	different := importerForProject("copilot", "gpt-5", "custom/second")
-	checkScope := func(t *testing.T, im importer, wantModel, wantHooksRoot string, wantPeer bool) {
+	checkScope := func(t *testing.T, im Importer, wantModel, wantHooksRoot string, wantPeer bool) {
 		t.Helper()
 		t.Parallel()
 		existing := []byte("---\nname: reviewer\nmodel: fast\n---\n")

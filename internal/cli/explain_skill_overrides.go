@@ -119,7 +119,7 @@ func explainOverrideEffect(value string) string {
 
 // where says how far the file reaches and where to change the entry.
 func (o explainOverride) where() string {
-	overlay := filepath.ToSlash(claudeOverlayPath(""))
+	overlay := filepath.ToSlash(ClaudeOverlayPath(""))
 	switch {
 	case o.rootLocal:
 		return "read for the whole repository; change it in /skills"

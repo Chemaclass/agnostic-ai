@@ -152,7 +152,7 @@ func TestImportCrush_KeepsAnExistingHashedHookIdentity(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	silence(t)
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [crush]\nbuiltins: []\n")
-	name := hookSpecName("SessionStart", "", []string{"echo start"})
+	name := HookSpecName("SessionStart", "", []string{"echo start"})
 	path := filepath.Join(dir, ".agnostic-ai", "hooks", name+".yaml")
 	raw, err := yaml.Marshal(map[string]any{
 		"name": name, "event": "SessionStart", "command": "echo start", "target": "crush",
@@ -218,7 +218,7 @@ func TestImportCrush_SameCommandKeepsNativeIdentities(t *testing.T) {
 		hooks []crushNativeHook
 	}{
 		{"unnamed then named", []crushNativeHook{{Command: "echo start"}, {Name: "audit", Command: "echo start"}}},
-		{"label equals generated filename", []crushNativeHook{{Command: "echo start"}, {Name: hookSpecName("SessionStart", "", []string{"echo start"}), Command: "echo start"}}},
+		{"label equals generated filename", []crushNativeHook{{Command: "echo start"}, {Name: HookSpecName("SessionStart", "", []string{"echo start"}), Command: "echo start"}}},
 		{"spaced label different timeout", []crushNativeHook{{Name: " audit ", Command: "echo start", Timeout: 1}, {Name: " audit ", Command: "echo start", Timeout: 2}}},
 		{"same label different timeout", []crushNativeHook{{Name: "audit", Command: "echo start", Timeout: 1}, {Name: "audit", Command: "echo start", Timeout: 2}}},
 		{"unnamed different timeout", []crushNativeHook{{Command: "echo start", Timeout: 1}, {Command: "echo start", Timeout: 2}}},

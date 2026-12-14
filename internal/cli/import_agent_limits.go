@@ -88,7 +88,7 @@ func copyAgentValue(node *yaml.Node) (*yaml.Node, error) {
 // mergeExisting, for a target whose import merges into the spec, the
 // spec's other `x-<target>` keys are kept too; otherwise the native file
 // holds every key, so only the scoped one is written back.
-func (im importer) importPortableAgentKey(data []byte, dst, target, native, portable string, mergeExisting bool) ([]byte, error) {
+func (im Importer) importPortableAgentKey(data []byte, dst, target, native, portable string, mergeExisting bool) ([]byte, error) {
 	meta, _ := textedit.SplitMdcFrontmatter(data)
 	value, set := meta[native]
 	if _, both := meta[portable]; !set || both {

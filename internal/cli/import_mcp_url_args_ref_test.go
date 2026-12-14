@@ -251,7 +251,7 @@ func TestImportMCP_URLCredentialInStringArgsFromNativeImport(t *testing.T) {
 	dir := t.TempDir()
 	_, importOut := newImportTestOutput()
 	writeFile(t, filepath.Join(dir, ".codex", "config.toml"), "[mcp_servers.pg]\ncommand = \"npx\"\nargs = [\"-y\", \"postgresql://admin:PASSW0RD@db/app\"]\n")
-	writeFile(t, filepath.Join(dir, opencodeMCPFile), `{"mcp": {"pg": {"type": "local", "command": ["npx", "-y", "postgresql://admin:PASSW0RD@db/app"]}}}`)
+	writeFile(t, filepath.Join(dir, OpencodeMCPFile), `{"mcp": {"pg": {"type": "local", "command": ["npx", "-y", "postgresql://admin:PASSW0RD@db/app"]}}}`)
 	writeFile(t, filepath.Join(dir, ".zed", "settings.json"), `{"context_servers": {"pg": {"command": "npx", "args": ["-y", "postgresql://admin:PASSW0RD@db/app"]}}}`)
 	for target, run := range map[string]func(dst string) error{
 		"codex": func(dst string) error {

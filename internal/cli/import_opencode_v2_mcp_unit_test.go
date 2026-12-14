@@ -8,7 +8,7 @@ import (
 
 func TestOpencodeMCPReview_V1NamedServersAcceptsURLHeader(t *testing.T) {
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, opencodeMCPFile), `{"mcp":{"servers":{"type":"local","command":["srv"],"headers":{"url":"https://example.test"}}}}`)
+	writeFile(t, filepath.Join(dir, OpencodeMCPFile), `{"mcp":{"servers":{"type":"local","command":["srv"],"headers":{"url":"https://example.test"}}}}`)
 	if err := importFromOpencode(dir, rootSources()); err != nil {
 		t.Fatalf("valid V1 server with URL header: %v", err)
 	}
@@ -19,7 +19,7 @@ func TestOpencodeMCPReview_V1NamedServersAcceptsURLHeader(t *testing.T) {
 
 func TestImportFromOpencode_V1ServerNamedServers(t *testing.T) {
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, opencodeMCPFile), `{"mcp":{"servers":{"type":"local","command":["srv"]}}}`)
+	writeFile(t, filepath.Join(dir, OpencodeMCPFile), `{"mcp":{"servers":{"type":"local","command":["srv"]}}}`)
 	if err := importFromOpencode(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}

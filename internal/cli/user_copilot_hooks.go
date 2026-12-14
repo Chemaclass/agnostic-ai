@@ -90,7 +90,7 @@ func adoptUserCopilotHook(managed, event string, item, plain any, meta map[strin
 }
 
 func stageUserCopilotHooks(managed, stage string, have []spec.Entry, warn io.Writer) error {
-	im := importer{files: cliImportFiles()}
+	im := Importer{Files: cliImportFiles()}
 	dir := filepath.Dir(managed)
 	files, err := os.ReadDir(dir)
 	if os.IsNotExist(err) {
@@ -114,7 +114,7 @@ func stageUserCopilotHooks(managed, stage string, have []spec.Entry, warn io.Wri
 				if !ok {
 					return fmt.Errorf("%s: %s hook entry must be an object", path, event)
 				}
-				doc := normalizeCopilotHook(event, maps.Clone(handler))
+				doc := NormalizeCopilotHook(event, maps.Clone(handler))
 				if doc != nil {
 					doc = jsonvalue.JSONRoundTrip(doc).(map[string]any)
 				}
@@ -126,7 +126,7 @@ func stageUserCopilotHooks(managed, stage string, have []spec.Entry, warn io.Wri
 					}
 					for _, candidate := range rendered[event] {
 						plain := jsonvalue.JSONRoundTrip(candidate).(map[string]any)
-						dropHookTargetEnv(plain, "copilot")
+						DropHookTargetEnv(plain, "copilot")
 						if jsonvalue.SameSetting(handler, candidate) || jsonvalue.SameSetting(handler, plain) {
 							preserved = true
 						}
@@ -149,7 +149,7 @@ func stageUserCopilotHooks(managed, stage string, have []spec.Entry, warn io.Wri
 					}
 					for _, candidate := range rendered[event] {
 						plain := jsonvalue.JSONRoundTrip(candidate).(map[string]any)
-						dropHookTargetEnv(plain, "copilot")
+						DropHookTargetEnv(plain, "copilot")
 						if jsonvalue.SameSetting(handler, candidate) || jsonvalue.SameSetting(handler, plain) {
 							covered = true
 						}
@@ -163,16 +163,16 @@ func stageUserCopilotHooks(managed, stage string, have []spec.Entry, warn io.Wri
 					return fmt.Errorf("marshal %s hook: %w", path, err)
 				}
 				matcher, _ := handler["matcher"].(string)
-				name := hookSpecName(event, matcher, []string{string(payload)})
+				name := HookSpecName(event, matcher, []string{string(payload)})
 				doc["name"], doc["target"] = name, "copilot"
 				if file.Name() != filepath.Base(managed) {
 					doc["x-copilot"] = map[string]any{"user-hook-file": file.Name()}
 				}
 				dst := filepath.Join(stage, "hooks")
-				if err := im.importMkdirAll(dst); err != nil {
+				if err := im.ImportMkdirAll(dst); err != nil {
 					return fmt.Errorf("create %s: %w", dst, err)
 				}
-				if err := im.writeHookSpecFile(dst, name, doc); err != nil {
+				if err := im.WriteHookSpecFile(dst, name, doc); err != nil {
 					return err
 				}
 			}

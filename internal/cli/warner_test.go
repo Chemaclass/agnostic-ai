@@ -120,11 +120,11 @@ func TestWithHeldOutput_WarningsReachStderrAfterward(t *testing.T) {
 	if os.Getenv("AGNOSTIC_AI_TEST_HELD_WARNER") == "1" {
 		testutil.TempCwd(t)
 		out := defaultOutput()
-		run := func(access importPreviewAccess) error {
-			quietOutput(access.run.out).Notes.Warnf("quiet warning\n")
+		run := func(access ImportPreviewAccess) error {
+			quietOutput(access.Run.Out).Notes.Warnf("quiet warning\n")
 			return nil
 		}
-		err := runGuardedImport(false, importOverwriteRemedy, run, newImportPreviewAccess(nil, out, projectfs.Access{}), out)
+		err := RunGuardedImport(false, ImportOverwriteRemedy, run, NewImportPreviewAccess(nil, out, projectfs.Access{}), out)
 		if err != nil {
 			t.Fatal(err)
 		}

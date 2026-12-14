@@ -20,10 +20,10 @@ import (
 // The TTY-aware multi-mode entry point is selectTargetsForSync in
 // sync_picker.go.
 
-// allTargetNames returns just the canonical names of allTargets.
+// allTargetNames returns just the canonical names of AllTargets.
 func allTargetNames() []string {
-	out := make([]string, len(allTargets))
-	for i, t := range allTargets {
+	out := make([]string, len(AllTargets))
+	for i, t := range AllTargets {
 		out[i] = t.Name
 	}
 	return out
@@ -35,8 +35,8 @@ var errNoTargets = errors.New("no targets selected; rerun and pick at least one"
 
 // parsePipedSelection takes a single line of comma-separated target
 // names, trims whitespace around each entry, lowercases it, deduplicates
-// while preserving canonical (allTargets) order, and validates every
-// name against allTargets. An empty or whitespace-only line returns
+// while preserving canonical (AllTargets) order, and validates every
+// name against AllTargets. An empty or whitespace-only line returns
 // errNoTargets. An unknown name returns an error that suggests the
 // closest name, or lists the valid names sorted when none is close.
 func parsePipedSelection(line string) ([]string, error) {
@@ -62,12 +62,12 @@ func parsePipedSelection(line string) ([]string, error) {
 	if len(picked) == 0 {
 		return nil, errNoTargets
 	}
-	return filterToCanonicalOrder(picked), nil
+	return FilterToCanonicalOrder(picked), nil
 }
 
-// isKnownTarget reports whether name matches any entry in allTargets.
+// isKnownTarget reports whether name matches any entry in AllTargets.
 func isKnownTarget(name string) bool {
-	for _, t := range allTargets {
+	for _, t := range AllTargets {
 		if t.Name == name {
 			return true
 		}
@@ -83,8 +83,8 @@ const pickerKeyHint = "space to toggle, enter to confirm"
 // picked pre-ticked. Options must be set before Value: huh ticks the
 // options that match the bound value only when Value runs.
 func newTargetPicker(picked *[]string) *huh.MultiSelect[string] {
-	opts := make([]huh.Option[string], len(allTargets))
-	for i, t := range allTargets {
+	opts := make([]huh.Option[string], len(AllTargets))
+	for i, t := range AllTargets {
 		label := fmt.Sprintf("%-9s %s", t.Name, t.Desc)
 		opts[i] = huh.NewOption(label, t.Name)
 	}
@@ -117,7 +117,7 @@ func runInteractivePrompt(preselected []string) ([]string, error) {
 	for _, n := range picked {
 		pickedSet[n] = true
 	}
-	return filterToCanonicalOrder(pickedSet), nil
+	return FilterToCanonicalOrder(pickedSet), nil
 }
 
 // promptGitignoreEnable asks whether sync should git-ignore the files it
@@ -148,11 +148,11 @@ func stdinIsTerminal(in io.Reader) bool {
 }
 
 // detectExistingTargets returns the canonical-ordered subset of
-// allTargets whose marker paths exist under root. Used by `init` to
+// AllTargets whose marker paths exist under root. Used by `init` to
 // pre-tick CLIs the user already has configured. Not every detected
-// target has an importer, so import paths read detectImportSources.
+// target has an importer, so import paths read DetectImportSources.
 func detectExistingTargets(root string) []string {
-	return detectExistingTargetsWithAccess(root, projectfs.Access{})
+	return DetectExistingTargetsWithAccess(root, projectfs.Access{})
 }
 
 // regularFileInside reports whether path resolves, through any symlinks,

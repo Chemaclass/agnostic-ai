@@ -55,7 +55,7 @@ var fallbackIgnoreFiles = map[string][]string{
 // The imported spec targets the tool it came from: an ignore file
 // describes that tool's indexing, and an unscoped spec made every sync
 // report it as unsupported by the other configured targets (#1274).
-func (im importer) importIgnoreFile(root, target string, src config.Sources) (int, error) {
+func (im Importer) importIgnoreFile(root, target string, src config.Sources) (int, error) {
 	name, ok := ignoreFileByTarget[target]
 	if !ok {
 		return 0, nil
@@ -63,7 +63,7 @@ func (im importer) importIgnoreFile(root, target string, src config.Sources) (in
 	return im.importIgnoreFiles(root, target, src, append([]string{name}, fallbackIgnoreFiles[target]...))
 }
 
-func (im importer) importIgnoreFiles(root, target string, src config.Sources, candidates []string) (int, error) {
+func (im Importer) importIgnoreFiles(root, target string, src config.Sources, candidates []string) (int, error) {
 	if src.Ignore == "" {
 		return 0, nil
 	}
@@ -95,7 +95,7 @@ func (im importer) importIgnoreFiles(root, target string, src config.Sources, ca
 	if strings.Trim(body, " \n") == "" {
 		return 0, nil
 	}
-	if err := im.importMkdirAll(im.importSourcePath(root, src.Ignore)); err != nil {
+	if err := im.ImportMkdirAll(im.importSourcePath(root, src.Ignore)); err != nil {
 		return 0, fmt.Errorf("mkdir %s: %w", src.Ignore, err)
 	}
 	out := filepath.Join(im.importSourcePath(root, src.Ignore), target+".md")
@@ -108,7 +108,7 @@ func (im importer) importIgnoreFiles(root, target string, src config.Sources, ca
 	if err != nil {
 		return 0, fmt.Errorf("render %s: %w", out, err)
 	}
-	if err := im.importWriteFile(out, specFile, 0o644); err != nil {
+	if err := im.ImportWriteFile(out, specFile, 0o644); err != nil {
 		return 0, fmt.Errorf("write %s: %w", out, err)
 	}
 	return 1, nil

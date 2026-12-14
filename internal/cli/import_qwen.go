@@ -20,9 +20,9 @@ import (
 
 const qwenMainFile = "QWEN.md"
 const qwenSettingsFile = ".qwen/settings.json"
-const qwenRulesDir = ".qwen/rules"
+const QwenRulesDir = ".qwen/rules"
 
-func (im importer) importFromQwen(root string, src config.Sources) error {
+func (im Importer) ImportFromQwen(root string, src config.Sources) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.MCPs, src.Hooks, src.Settings); err != nil {
 		return err
 	}
@@ -31,7 +31,7 @@ func (im importer) importFromQwen(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	pathRules, err := im.importRulesDirectoryWith(root, qwenRulesDir, src, rulesDirImportOpts{NormalizeMeta: normalizeQwenRuleMeta, FlatOnly: true, Seen: seen})
+	pathRules, err := im.importRulesDirectoryWith(root, QwenRulesDir, src, rulesDirImportOpts{NormalizeMeta: normalizeQwenRuleMeta, FlatOnly: true, Seen: seen})
 	if err != nil {
 		return err
 	}
@@ -90,7 +90,7 @@ func (im importer) importFromQwen(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	if _, err := im.mirrorMainFile(root, qwenMainFile); err != nil {
+	if _, err := im.MirrorMainFile(root, qwenMainFile); err != nil {
 		return err
 	}
 	im.printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindCommand: commands, spec.KindMCP: mcps, spec.KindHook: hooks, spec.KindSettings: settings, spec.KindIgnore: ignores}, "")
@@ -111,8 +111,8 @@ func normalizeQwenRuleMeta(meta map[string]any) {
 // noteQwenRuleFiles names the rule files import leaves to the user: one in
 // a subfolder, which import skips, and one without `paths:`, which sync
 // moves into QWEN.md while never owning the original file.
-func (im importer) noteQwenRuleFiles(root string) error {
-	dir := filepath.Join(root, qwenRulesDir)
+func (im Importer) noteQwenRuleFiles(root string) error {
+	dir := filepath.Join(root, QwenRulesDir)
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err == nil && d.IsDir() && isPackagesDir(d.Name()) {
 			return filepath.SkipDir
@@ -126,7 +126,7 @@ func (im importer) noteQwenRuleFiles(root string) error {
 		}
 		rel = filepath.ToSlash(rel)
 		if filepath.Dir(path) != dir {
-			im.output().Keptf("note: %s is in a subfolder, so import skipped it; move it into %s/ and import again\n", rel, qwenRulesDir)
+			im.output().Keptf("note: %s is in a subfolder, so import skipped it; move it into %s/ and import again\n", rel, QwenRulesDir)
 			return nil
 		}
 		data, err := im.readRegular(path)
@@ -212,7 +212,7 @@ func scopeQwenFields(data []byte, keep ...string) ([]byte, error) {
 	}
 	return encodeFrontmatter(mapping, rest, "qwen")
 }
-func (im importer) importQwenSettings(root string, src config.Sources) (int, int, int, error) {
+func (im Importer) importQwenSettings(root string, src config.Sources) (int, int, int, error) {
 	path := filepath.Join(root, qwenSettingsFile)
 	native, found, err := readNativeJSONWithImporter[map[string]any](im, path, true)
 	if err != nil || !found {
@@ -251,7 +251,7 @@ func (im importer) importQwenSettings(root string, src config.Sources) (int, int
 // importQwenHooks writes one hook spec per native hook group and drops
 // those groups from native, so the settings spec keeps the rest,
 // including the hooks.enabled, disabled and notifications keys.
-func (im importer) importQwenHooks(root string, src config.Sources, native map[string]any) (int, error) {
+func (im Importer) importQwenHooks(root string, src config.Sources, native map[string]any) (int, error) {
 	hooks := 0
 	if byEvent, ok := native["hooks"].(map[string]any); ok {
 		used := map[string]bool{}
@@ -270,7 +270,7 @@ func (im importer) importQwenHooks(root string, src config.Sources, native map[s
 				var commands []string
 				for _, raw := range handlers {
 					if handler, ok := raw.(map[string]any); ok {
-						dropHookTargetEnv(handler, "qwen")
+						DropHookTargetEnv(handler, "qwen")
 						if command, _ := handler["command"].(string); command != "" {
 							commands = append(commands, command)
 						}
@@ -279,7 +279,7 @@ func (im importer) importQwenHooks(root string, src config.Sources, native map[s
 				if len(handlers) == 0 {
 					continue
 				}
-				name := hookSpecName(event, matcher, commands)
+				name := HookSpecName(event, matcher, commands)
 				base := name
 				for suffix := 2; used[name]; suffix++ {
 					name = fmt.Sprintf("%s-%d", base, suffix)
@@ -291,7 +291,7 @@ func (im importer) importQwenHooks(root string, src config.Sources, native map[s
 				if matcher != "" {
 					doc["matcher"] = matcher
 				}
-				if err := im.writeHookSpecFile(im.importSourcePath(root, src.Hooks), name, doc); err != nil {
+				if err := im.WriteHookSpecFile(im.importSourcePath(root, src.Hooks), name, doc); err != nil {
 					return hooks, err
 				}
 				hooks++
@@ -314,7 +314,7 @@ func (im importer) importQwenHooks(root string, src config.Sources, native map[s
 // writeQwenSettings writes what is left of the native settings as the
 // qwen settings spec, promoting the model and its effort to shared
 // fields. path names the native file in errors.
-func (im importer) writeQwenSettings(root string, src config.Sources, path string, native map[string]any) (int, error) {
+func (im Importer) writeQwenSettings(root string, src config.Sources, path string, native map[string]any) (int, error) {
 	settings := 0
 	if len(native) > 0 {
 		doc := map[string]any{"x-qwen": native}
@@ -343,7 +343,7 @@ func (im importer) writeQwenSettings(root string, src config.Sources, path strin
 			return 0, fmt.Errorf("marshal settings from %s: %w", path, err)
 		}
 		out := filepath.Join(im.importSourcePath(root, src.Settings), "qwen.yaml")
-		if err := im.importWriteFile(out, data, 0644); err != nil {
+		if err := im.ImportWriteFile(out, data, 0644); err != nil {
 			return 0, fmt.Errorf("write %s: %w", out, err)
 		}
 		settings = 1
@@ -373,7 +373,7 @@ func scopeQwenMCP(server map[string]any) {
 	}
 }
 
-func (im importer) importQwenCommands(root, dstDir string) (int, error) {
+func (im Importer) importQwenCommands(root, dstDir string) (int, error) {
 	src := filepath.Join(root, ".qwen/commands")
 	count := 0
 	used := map[string]int{}

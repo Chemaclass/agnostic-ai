@@ -33,11 +33,11 @@ const codexEnvironmentSpecName = "codex"
 // a `[setup.darwin]` script or an action's `platform`, is left whole with
 // a note, since sync would drop it. So is a file sync wrote, or one whose
 // destination spec already exists.
-func (im importer) importCodexEnvironment(root string, src config.Sources) (int, error) {
+func (im Importer) importCodexEnvironment(root string, src config.Sources) (int, error) {
 	if src.Environments == "" {
 		return 0, nil
 	}
-	for _, p := range ledger.ReadStateFileWithAccess(root, im.files).Outputs {
+	for _, p := range ledger.ReadStateFileWithAccess(root, im.Files).Outputs {
 		if filepath.Clean(filepath.FromSlash(p)) == codexEnvironmentFile {
 			return 0, nil
 		}
@@ -117,10 +117,10 @@ func (im importer) importCodexEnvironment(root string, src config.Sources) (int,
 	if err != nil {
 		return 0, fmt.Errorf("marshal %s: %w", out, err)
 	}
-	if err := im.importMkdirAll(dstDir); err != nil {
+	if err := im.ImportMkdirAll(dstDir); err != nil {
 		return 0, fmt.Errorf("mkdir %s: %w", dstDir, err)
 	}
-	if err := im.importWriteFile(out, raw, 0o644); err != nil {
+	if err := im.ImportWriteFile(out, raw, 0o644); err != nil {
 		return 0, fmt.Errorf("write %s: %w", out, err)
 	}
 	return 1, nil

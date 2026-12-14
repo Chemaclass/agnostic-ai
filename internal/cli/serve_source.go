@@ -126,7 +126,7 @@ func sourceFilesWithRequirements(userLevel bool, requirements requirementOptions
 	}
 	var roots []string
 	for _, l := range layers {
-		dirs := sourceDirsByKind(l.Sources)
+		dirs := SourceDirsByKind(l.Sources)
 		for _, kind := range sourceKinds {
 			if dirs[kind] != "" {
 				roots = append(roots, config.ResolveSourcePath(l.Root, dirs[kind]))

@@ -192,10 +192,10 @@ func emptyJSON(raw json.RawMessage) bool {
 // mcpKeepStep is the step that brings the servers of the MCP file at
 // path into specs: the importer that reads it, or adding them by hand.
 func mcpKeepStep(cfg *config.Config, path string) string {
-	if source := mcpFileImporters[path]; source != "" {
+	if source := McpFileImporters[path]; source != "" {
 		return "agnostic-ai import " + source
 	}
-	if path == filepath.ToSlash(antigravityMCPFileFromCfg(cfg)) {
+	if path == filepath.ToSlash(AntigravityMCPFileFromCfg(cfg)) {
 		return "agnostic-ai import antigravity"
 	}
 	return "add its servers to .agnostic-ai/mcps/, then run agnostic-ai sync"

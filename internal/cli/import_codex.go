@@ -19,9 +19,9 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
-// importCodexOpts toggles non-default import behavior. Zero value keeps
+// ImportCodexOpts toggles non-default import behavior. Zero value keeps
 // the historical defaults (AGENTS.md shredded into one rule per H2).
-type importCodexOpts struct {
+type ImportCodexOpts struct {
 	// Shred controls whether AGENTS.md is split into one rule per H2
 	// section (true, default) or kept as a single rule per file (false).
 	// Nil means default (true). Use false when codex AGENTS.md is a
@@ -40,16 +40,16 @@ type importCodexOpts struct {
 }
 
 // shredEnabled reports whether H2 sharding is on (default true).
-func (o importCodexOpts) shredEnabled() bool {
+func (o ImportCodexOpts) shredEnabled() bool {
 	if o.Shred == nil {
 		return true
 	}
 	return *o.Shred
 }
 
-// codexRulesFileFromCfg returns the project-relative
+// CodexRulesFileFromCfg returns the project-relative
 // `outputs.codex.rules-file` path when configured, otherwise "".
-func codexRulesFileFromCfg(cfg *config.Config) string {
+func CodexRulesFileFromCfg(cfg *config.Config) string {
 	if cfg == nil {
 		return ""
 	}
@@ -59,7 +59,7 @@ func codexRulesFileFromCfg(cfg *config.Config) string {
 	return ""
 }
 
-func (im importer) importFromCodex(root string, src config.Sources, opts importCodexOpts) error {
+func (im Importer) ImportFromCodex(root string, src config.Sources, opts ImportCodexOpts) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.MCPs, src.Commands); err != nil {
 		return err
 	}
@@ -111,7 +111,7 @@ func (im importer) importFromCodex(root string, src config.Sources, opts importC
 	if err != nil {
 		return err
 	}
-	if _, err := im.mirrorMainFile(root, "AGENTS.md"); err != nil {
+	if _, err := im.MirrorMainFile(root, "AGENTS.md"); err != nil {
 		return err
 	}
 	environments, err := im.importCodexEnvironment(root, src)
@@ -121,11 +121,11 @@ func (im importer) importFromCodex(root string, src config.Sources, opts importC
 	im.printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindHook: hooks, spec.KindMCP: mcps, spec.KindCommand: commands, spec.KindReview: reviews, spec.KindEnvironment: environments}, "")
 	if overlaySeeded {
 		im.output().Summaryf("  → %s seeded from %s (carries model/sandbox/history/etc. across re-syncs)\n",
-			codexOverlayRelPath(), codexConfigTOML)
+			codexOverlayRelPath(), CodexConfigTOML)
 	}
 	if effortPromoted {
 		im.output().Summaryf("  → %s seeded with model_reasoning_effort from %s (sync writes it for every target)\n",
-			filepath.Join(src.Settings, codexSettingsSpec), codexConfigTOML)
+			filepath.Join(src.Settings, codexSettingsSpec), CodexConfigTOML)
 	}
 	if execPoliciesSeeded {
 		im.output().Summaryf("  → %s seeded from %s (sync re-emits prefix_rule entries)\n",
@@ -162,7 +162,7 @@ var codexSkipHeadings = map[string]bool{
 // inherit "globs: <dir>/**" and a name prefixed with the scope.
 // When opts.Shred is false, each AGENTS.md becomes a single rule whose body
 // is the file verbatim, skipping the H2 split.
-func (im importer) importCodexRules(root, dstDir string, src config.Sources, opts importCodexOpts) (int, error) {
+func (im Importer) importCodexRules(root, dstDir string, src config.Sources, opts ImportCodexOpts) (int, error) {
 	files, err := im.findHierarchicalMainFiles(root, "AGENTS.md", src)
 	if err != nil {
 		return 0, err
@@ -172,7 +172,7 @@ func (im importer) importCodexRules(root, dstDir string, src config.Sources, opt
 
 // importCodexRulesFrom is importCodexRules over the AGENTS.md files
 // already found, so the reviews import reuses the same walk.
-func (im importer) importCodexRulesFrom(root, dstDir string, files []hierarchicalFile, src config.Sources, opts importCodexOpts) (int, error) {
+func (im Importer) importCodexRulesFrom(root, dstDir string, files []hierarchicalFile, src config.Sources, opts ImportCodexOpts) (int, error) {
 	if len(files) == 0 {
 		return 0, nil
 	}
@@ -412,7 +412,7 @@ func dedupSlug(used map[string]int, slug string) string {
 //
 // Returns the number of rules written. Skips silently when RulesFile is
 // empty, the file is missing, or the file lacks a `## Rules` section.
-func (im importer) importCodexRulesFile(root, dstDir string, opts importCodexOpts) (int, error) {
+func (im Importer) importCodexRulesFile(root, dstDir string, opts ImportCodexOpts) (int, error) {
 	if opts.RulesFile == "" {
 		return 0, nil
 	}
@@ -450,16 +450,16 @@ func (im importer) importCodexRulesFile(root, dstDir string, opts importCodexOpt
 // the name and source is a hand-written nested file, the rule takes its
 // whole scope path as its name (`services-api`), as nested GEMINI.md
 // files do. Otherwise the existing spec wins and a note names source.
-func (im importer) writeCodexRule(dstDir, name, description, globs, body, source string, handWritten bool) error {
+func (im Importer) writeCodexRule(dstDir, name, description, globs, body, source string, handWritten bool) error {
 	return im.writeCodexRuleGlobs(dstDir, name, description, globs, nil, body, source, handWritten)
 }
 
 // writeCodexRuleGlobs is writeCodexRule for a rule sync inlined into a
 // root file with an "Applies to:" line: inlineGlobs become its globs,
 // with no scope, since the rule was not read from a nested file.
-func (im importer) writeCodexRuleGlobs(dstDir, name, description, globs string, inlineGlobs []string, body, source string, handWritten bool) error {
+func (im Importer) writeCodexRuleGlobs(dstDir, name, description, globs string, inlineGlobs []string, body, source string, handWritten bool) error {
 	path := filepath.Join(dstDir, name+".md")
-	if im.guardScope().local.leaves(path) {
+	if im.GuardScope().Local.leaves(path) {
 		return nil
 	}
 
@@ -500,7 +500,7 @@ func (im importer) writeCodexRuleGlobs(dstDir, name, description, globs string, 
 		return nil
 	}
 
-	if err := im.importWriteFile(path, content, 0o644); err != nil {
+	if err := im.ImportWriteFile(path, content, 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil
@@ -530,11 +530,11 @@ func specCoversScope(meta map[string]any, globs, scope string) bool {
 
 // heldAsSynced reports whether the project file at rel, a path from the
 // working directory, still holds the bytes the last sync recorded for it.
-func (im importer) heldAsSynced(rel string) bool {
+func (im Importer) heldAsSynced(rel string) bool {
 	if filepath.IsAbs(rel) {
 		return false
 	}
-	sum, ok := ledger.ReadStateFileWithAccess(".", im.files).OutputSums[filepath.ToSlash(filepath.Clean(rel))]
+	sum, ok := ledger.ReadStateFileWithAccess(".", im.Files).OutputSums[filepath.ToSlash(filepath.Clean(rel))]
 	if !ok {
 		return false
 	}

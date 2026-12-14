@@ -43,11 +43,11 @@ func sortedHookEvents[T any](byEvent map[string][]T) []string {
 }
 
 // Salt keeps specs with identical commands but different settings distinct.
-func (im importer) writeGroupedHookSpecSalted(dstDir, target, event, matcher, salt string, entries []groupedHookEntry, extra map[string]any) (int, error) {
+func (im Importer) writeGroupedHookSpecSalted(dstDir, target, event, matcher, salt string, entries []groupedHookEntry, extra map[string]any) (int, error) {
 	return im.writeGroupedHookSpecWithPrefix(dstDir, target, event, matcher, "", salt, entries, extra)
 }
 
-func (im importer) writeGroupedHookSpecWithPrefix(dstDir, target, event, matcher, prefix, salt string, entries []groupedHookEntry, extra map[string]any) (int, error) {
+func (im Importer) writeGroupedHookSpecWithPrefix(dstDir, target, event, matcher, prefix, salt string, entries []groupedHookEntry, extra map[string]any) (int, error) {
 	var commands []string
 	timeout := 0
 	commandRegex := ""
@@ -56,7 +56,7 @@ func (im importer) writeGroupedHookSpecWithPrefix(dstDir, target, event, matcher
 	}
 	for _, h := range entries {
 		command := groupedHookCommand(target, h.Type, h.Command)
-		if command == "" || im.guardScope().local.dropsHookCommandFiltered(target, event, matcher, command, commandRegex) {
+		if command == "" || im.GuardScope().Local.dropsHookCommandFiltered(target, event, matcher, command, commandRegex) {
 			continue
 		}
 		commands = append(commands, command)
@@ -74,7 +74,7 @@ func groupedHookCommand(target, kind, command string) string {
 	return adapters.StripHookTargetExport(command, target)
 }
 
-func (im importer) writeGroupedHookCommands(dstDir, target, event, matcher, prefix, salt string, commands []string, timeout int, extra map[string]any) (int, error) {
+func (im Importer) writeGroupedHookCommands(dstDir, target, event, matcher, prefix, salt string, commands []string, timeout int, extra map[string]any) (int, error) {
 	if len(commands) == 0 {
 		return 0, nil
 	}
@@ -82,7 +82,7 @@ func (im importer) writeGroupedHookCommands(dstDir, target, event, matcher, pref
 	if salt != "" {
 		nameParts = append(slices.Clone(commands), salt)
 	}
-	name := prefix + hookSpecName(event, matcher, nameParts)
+	name := prefix + HookSpecName(event, matcher, nameParts)
 	doc := map[string]any{
 		"name":    name,
 		"event":   event,
@@ -98,22 +98,22 @@ func (im importer) writeGroupedHookCommands(dstDir, target, event, matcher, pref
 		doc["timeout"] = timeout
 	}
 	maps.Copy(doc, extra)
-	if err := im.writeHookSpecFile(dstDir, name, doc); err != nil {
+	if err := im.WriteHookSpecFile(dstDir, name, doc); err != nil {
 		return 0, err
 	}
 	return 1, nil
 }
 
-func (im importer) writeHookSpecFile(dstDir, name string, doc map[string]any) error {
+func (im Importer) WriteHookSpecFile(dstDir, name string, doc map[string]any) error {
 	if err := spec.ValidateName(spec.KindHook, name); err != nil {
 		return fmt.Errorf("import hook: %w", err)
 	}
-	raw, err := marshalImportedHook(doc, im.sourceScope().config)
+	raw, err := marshalImportedHook(doc, im.SourceScope().Config)
 	if err != nil {
 		return fmt.Errorf("marshal hook %s: %w", name, err)
 	}
 	path := filepath.Join(dstDir, name+".yaml")
-	if err := im.importWriteFile(path, raw, 0o644); err != nil {
+	if err := im.ImportWriteFile(path, raw, 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil
@@ -134,37 +134,37 @@ func marshalImportedHook(doc map[string]any, cfg *config.Config) ([]byte, error)
 	if err != nil {
 		return raw, nil
 	}
-	form, reason := portableFormOf(h, hookMigrationTargets(cfg, h))
+	form, reason := PortableFormOf(h, hookMigrationTargets(cfg, h))
 	if reason != "" {
 		return raw, nil
 	}
-	portable, err := textedit.RewriteTopLevelYAMLKeys(string(raw), form.rewrites())
+	portable, err := textedit.RewriteTopLevelYAMLKeys(string(raw), form.Rewrites())
 	if err != nil {
 		return raw, nil
 	}
 	return []byte(portable), nil
 }
 
-// portableHookForm is a native hook's event and matcher, with the on:
+// PortableHookForm is a native hook's event and matcher, with the on:
 // and match: that give them back on every target the hook reaches.
-type portableHookForm struct {
+type PortableHookForm struct {
 	event, matcher string
 	hasMatcher     bool
 	on, match      string
 }
 
-// portableFormOf returns the portable form of native hook h, which
+// PortableFormOf returns the portable form of native hook h, which
 // reaches targets, or why no portable form gives each of them the same
 // event and matcher. The migration and import both apply it.
-func portableFormOf(h spec.Entry, targets []string) (portableHookForm, string) {
+func PortableFormOf(h spec.Entry, targets []string) (PortableHookForm, string) {
 	event, _ := h.Meta["event"].(string)
 	rawMatcher, hasMatcher := h.Meta["matcher"]
 	matcher, ok := rawMatcher.(string)
 	if hasMatcher && !ok {
-		return portableHookForm{}, "matcher: is not a string"
+		return PortableHookForm{}, "matcher: is not a string"
 	}
 	if len(targets) == 0 {
-		return portableHookForm{}, "reaches no configured target that runs hooks"
+		return PortableHookForm{}, "reaches no configured target that runs hooks"
 	}
 	on, match, blocker := spec.PortableHookForm(targets, event, matcher, hasMatcher)
 	if blocker != "" {
@@ -172,13 +172,13 @@ func portableFormOf(h spec.Entry, targets []string) (portableHookForm, string) {
 		if hasMatcher {
 			native = fmt.Sprintf("%s with matcher %q", event, matcher)
 		}
-		return portableHookForm{}, fmt.Sprintf("no portable form gives %s on %s", native, blocker) + widerEditNote(blocker, matcher)
+		return PortableHookForm{}, fmt.Sprintf("no portable form gives %s on %s", native, blocker) + widerEditNote(blocker, matcher)
 	}
-	return portableHookForm{event: event, matcher: matcher, hasMatcher: hasMatcher, on: on, match: match}, ""
+	return PortableHookForm{event: event, matcher: matcher, hasMatcher: hasMatcher, on: on, match: match}, ""
 }
 
-// rewrites renames event: and matcher: to on: and match: in place.
-func (f portableHookForm) rewrites() []textedit.YAMLKeyRewrite {
+// Rewrites renames event: and matcher: to on: and match: in place.
+func (f PortableHookForm) Rewrites() []textedit.YAMLKeyRewrite {
 	out := []textedit.YAMLKeyRewrite{{Key: "event", NewKey: "on", Value: f.on}}
 	if f.hasMatcher {
 		out = append(out, textedit.YAMLKeyRewrite{Key: "matcher", NewKey: "match", Value: f.match})
@@ -186,9 +186,9 @@ func (f portableHookForm) rewrites() []textedit.YAMLKeyRewrite {
 	return out
 }
 
-// suggestion names the on: and match: that replace hook name's native
+// Suggestion names the on: and match: that replace hook name's native
 // event: and matcher:.
-func (f portableHookForm) suggestion(name string) string {
+func (f PortableHookForm) Suggestion(name string) string {
 	native, portable := yamlPair("event", f.event), yamlPair("on", f.on)
 	if f.hasMatcher {
 		native += " with " + yamlPair("matcher", f.matcher)
@@ -251,8 +251,8 @@ func widerEditNote(target, matcher string) string {
 // map. Factory keys the file directly by event name, OpenHands accepts
 // that and the Claude `{"hooks": {...}}` wrapper, so both shapes read
 // here. A missing file returns nil.
-func readEventKeyedHooks[T any](im importer, path string) (map[string][]T, error) {
-	data, found, err := im.readNativeJSONBytes(path, false)
+func readEventKeyedHooks[T any](im Importer, path string) (map[string][]T, error) {
+	data, found, err := im.ReadNativeJSONBytes(path, false)
 	if err != nil || !found {
 		return nil, err
 	}
@@ -270,10 +270,10 @@ func readEventKeyedHooks[T any](im importer, path string) (map[string][]T, error
 	return byEvent, nil
 }
 
-// dropHookTargetEnv removes the target variable sync adds to a native
+// DropHookTargetEnv removes the target variable sync adds to a native
 // hook's `env` map, and the map itself when nothing else is left, so an
 // import does not copy it into the spec.
-func dropHookTargetEnv(native map[string]any, target string) {
+func DropHookTargetEnv(native map[string]any, target string) {
 	env, ok := native["env"].(map[string]any)
 	if !ok {
 		return

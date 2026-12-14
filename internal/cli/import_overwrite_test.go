@@ -1015,14 +1015,14 @@ func TestGuardedImport_InterruptDuringVerificationRestoresWrites(t *testing.T) {
 		t.Skip("interrupts and named pipes need Unix")
 	}
 	if os.Getenv("AGNOSTIC_AI_TEST_IMPORT_SIGNAL") == "1" {
-		err := runGuardedImport(false, importOverwriteRemedy, func(access importPreviewAccess) error {
-			im := access.importer()
-			im.recorder().beginSource("claude")
-			if err := im.importWriteFile(".agnostic-ai/rules/keep.md", []byte("Native\n"), 0o644); err != nil {
+		err := RunGuardedImport(false, ImportOverwriteRemedy, func(access ImportPreviewAccess) error {
+			im := access.Importer()
+			im.Recorder().BeginSource("claude")
+			if err := im.ImportWriteFile(".agnostic-ai/rules/keep.md", []byte("Native\n"), 0o644); err != nil {
 				return err
 			}
 			blocked := ".agnostic-ai/rules/blocked.md"
-			if err := im.importWriteFile(blocked, []byte("Native\n"), 0o644); err != nil {
+			if err := im.ImportWriteFile(blocked, []byte("Native\n"), 0o644); err != nil {
 				return err
 			}
 			if err := os.Remove(blocked); err != nil {
@@ -1032,7 +1032,7 @@ func TestGuardedImport_InterruptDuringVerificationRestoresWrites(t *testing.T) {
 				return err
 			}
 			return os.WriteFile("verifying", nil, 0o644)
-		}, newImportPreviewAccess(&cliImportHost{}, defaultOutput(), projectfs.Access{}), defaultOutput())
+		}, NewImportPreviewAccess(&cliImportHost{}, defaultOutput(), projectfs.Access{}), defaultOutput())
 		t.Fatalf("guard returned before an interrupt: %v", err)
 	}
 	dir := t.TempDir()

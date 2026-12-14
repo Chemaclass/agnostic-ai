@@ -20,7 +20,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
-func (im importer) importFromCodebuddy(root string, cfg *config.Config) error {
+func (im Importer) ImportFromCodebuddy(root string, cfg *config.Config) error {
 	src := cfg.Sources
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.Hooks, src.Settings, src.MCPs); err != nil {
 		return err
@@ -84,7 +84,7 @@ func (im importer) importFromCodebuddy(root string, cfg *config.Config) error {
 			mcp = "mcp.json"
 		}
 	}
-	servers, err := im.readCodebuddyMCPMap(filepath.Join(root, mcp))
+	servers, err := im.ReadCodebuddyMCPMap(filepath.Join(root, mcp))
 	if err != nil {
 		return err
 	}
@@ -94,7 +94,7 @@ func (im importer) importFromCodebuddy(root string, cfg *config.Config) error {
 	}
 	return nil
 }
-func (im importer) importCodebuddyInstructions(root, main, dir string, explicit bool, src config.Sources) error {
+func (im Importer) importCodebuddyInstructions(root, main, dir string, explicit bool, src config.Sources) error {
 	alternate := filepath.Join(dir, "CODEBUDDY.md")
 	if !explicit && projectfs.FileExists(filepath.Join(root, main)) && projectfs.FileExists(filepath.Join(root, alternate)) {
 		return fmt.Errorf("codebuddy: both %s and %s exist; select the intended source with outputs.codebuddy.file before importing", main, alternate)
@@ -199,7 +199,7 @@ func (im importer) importCodebuddyInstructions(root, main, dir string, explicit 
 // importCodebuddyNativeInstruction writes the rule for an instruction file
 // that CodeBuddy activates natively: its activation keys go under
 // x-codebuddy, with placement naming the file sync writes back.
-func (im importer) importCodebuddyNativeInstruction(rulesDir string, f hierarchicalFile, source map[string]any, body, placement string, used map[string]int) error {
+func (im Importer) importCodebuddyNativeInstruction(rulesDir string, f hierarchicalFile, source map[string]any, body, placement string, used map[string]int) error {
 	scope, err := spec.NormalizeScope(strings.TrimSuffix(f.globs, "/**"))
 	if err != nil {
 		return fmt.Errorf("%s: codebuddy: instruction scope: %w", f.path, err)
@@ -229,7 +229,7 @@ func (im importer) importCodebuddyNativeInstruction(rulesDir string, f hierarchi
 	}
 	return nil
 }
-func (im importer) importCodebuddyCommand(data []byte, dst, name string) ([]byte, error) {
+func (im Importer) importCodebuddyCommand(data []byte, dst, name string) ([]byte, error) {
 	out, err := im.importCodebuddyMarkdown(data, dst, spec.KindCommand)
 	if err != nil {
 		return nil, err
@@ -240,7 +240,7 @@ func (im importer) importCodebuddyCommand(data []byte, dst, name string) ([]byte
 	return out, nil
 }
 
-func (im importer) importCodebuddyMarkdown(data []byte, dst string, kind spec.Kind) ([]byte, error) {
+func (im Importer) importCodebuddyMarkdown(data []byte, dst string, kind spec.Kind) ([]byte, error) {
 	data = []byte(header.Strip(string(data)))
 	native, _ := textedit.SplitMdcFrontmatter(data)
 	if err := guardCodebuddyValues(dst, native, true); err != nil {
@@ -303,7 +303,7 @@ func (im importer) importCodebuddyMarkdown(data []byte, dst string, kind spec.Ki
 	}
 	return raw, nil
 }
-func (im importer) importCodebuddySettings(root, path string, src config.Sources) error {
+func (im Importer) importCodebuddySettings(root, path string, src config.Sources) error {
 	native, found, err := readNativeJSONWithLabel[map[string]any](im, filepath.Join(root, path), path, true)
 	if err != nil || !found {
 		return err
@@ -361,7 +361,7 @@ func (im importer) importCodebuddySettings(root, path string, src config.Sources
 		return fmt.Errorf("marshal %s: %w", path, err)
 	}
 	dst := filepath.Join(settingsDir, "codebuddy.yaml")
-	if err := im.importWriteFile(dst, raw, 0644); err != nil {
+	if err := im.ImportWriteFile(dst, raw, 0644); err != nil {
 		return fmt.Errorf("write %s: %w", dst, err)
 	}
 	return nil
@@ -369,7 +369,7 @@ func (im importer) importCodebuddySettings(root, path string, src config.Sources
 
 // importCodebuddyHooks writes a hook spec for each native hook group the
 // shared hook fields can express, and leaves the other events in native.
-func (im importer) importCodebuddyHooks(root string, src config.Sources, native map[string]any) error {
+func (im Importer) importCodebuddyHooks(root string, src config.Sources, native map[string]any) error {
 	hooks, ok := native["hooks"].(map[string]any)
 	if !ok {
 		return nil
@@ -383,7 +383,7 @@ func (im importer) importCodebuddyHooks(root string, src config.Sources, native 
 		}
 		for i, raw := range groups {
 			name, hook := codebuddyHookSpec(event, i, raw)
-			if err := im.writeHookSpecFile(im.importSourcePath(root, src.Hooks), name, hook); err != nil {
+			if err := im.WriteHookSpecFile(im.importSourcePath(root, src.Hooks), name, hook); err != nil {
 				return err
 			}
 		}

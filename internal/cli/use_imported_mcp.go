@@ -60,10 +60,10 @@ func importedMCPBaselines(files []unledgeredMCPFile, renders *targetRenders, cfg
 // mcpKeepStep does: the fixed ones, and Antigravity's file, which
 // outputs.antigravity.mcp-file can move onto another tool's fixed path.
 func importedMCPFile(cfg *config.Config, path string, imported []string) bool {
-	if slices.Contains(imported, mcpFileImporters[filepath.ToSlash(path)]) {
+	if slices.Contains(imported, McpFileImporters[filepath.ToSlash(path)]) {
 		return true
 	}
-	return slices.Contains(imported, "antigravity") && sameFileOnDisk(path, antigravityMCPFileFromCfg(cfg))
+	return slices.Contains(imported, "antigravity") && sameFileOnDisk(path, AntigravityMCPFileFromCfg(cfg))
 }
 
 // onlyRenderOf returns the content every target of cfg renders for

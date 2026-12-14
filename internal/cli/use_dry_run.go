@@ -46,7 +46,7 @@ type usePreview struct {
 	// config are the files the run writes besides the import's, such as
 	// the scaffold of a new project, in the shape "<verb> <path>".
 	config  []string
-	imports importPreview
+	imports ImportPreview
 	// importWrites are the files the import writes, by the name its plan
 	// gives each and, for one written through a link, by the file the
 	// link leads to in the project.
@@ -64,7 +64,7 @@ var useGitignorePrompt = promptGitignoreEnable
 
 // previewUse prints what `use tools` would do and writes nothing. It runs
 // the real flow, useTools then the sync plan, in a copy of the project
-// (see runImportInCopy), so the plan is what the real run computes:
+// (see RunImportInCopy), so the plan is what the real run computes:
 // the config change, the import plan as `import --dry-run` prints it,
 // and the sync plan, the files `sync --dry-run` would write.
 func previewUse(cmd *cobra.Command, tools []string) error {
@@ -87,7 +87,7 @@ func previewUse(cmd *cobra.Command, tools []string) error {
 	}
 	var p usePreview
 	ran := false
-	_, err := runImportInCopy(&cliImportHost{requirements: requirementsFor(cmd)}, outputFor(cmd), cliImportFiles(), func(access importPreviewAccess) error {
+	_, err := RunImportInCopy(&cliImportHost{requirements: requirementsFor(cmd)}, outputFor(cmd), cliImportFiles(), func(access ImportPreviewAccess) error {
 		err := p.run(cmd, tools, access)
 		ran = err == nil
 		// The real run would stop. What it undoes on the way out is not
@@ -96,14 +96,14 @@ func previewUse(cmd *cobra.Command, tools []string) error {
 			err = note.err
 		}
 		return err
-	}, nil, func(access importPreviewAccess, rec *importRecorder) error {
+	}, nil, func(access ImportPreviewAccess, rec *ImportRecorder) error {
 		if !ran {
 			return nil
 		}
 		var err error
-		p.imports, err = buildImportPreview(access, rec)
-		p.imported = p.imported || p.imports.writes() > 0
-		p.importWrites = importWriteNames(access.shadow, p.imports)
+		p.imports, err = BuildImportPreview(access, rec)
+		p.imported = p.imported || p.imports.Writes() > 0
+		p.importWrites = importWriteNames(access.Shadow, p.imports)
 		return err
 	})
 	if err != nil {
@@ -120,7 +120,7 @@ func previewUse(cmd *cobra.Command, tools []string) error {
 
 // run is the dry run inside the preview copy: the real config change and
 // import, then the plan of the sync that follows them.
-func (p *usePreview) run(cmd *cobra.Command, tools []string, access importPreviewAccess) error {
+func (p *usePreview) run(cmd *cobra.Command, tools []string, access ImportPreviewAccess) error {
 	_, _, cfgErr := config.ResolveConfigPath(".")
 	p.created = cfgErr != nil
 	before, err := snapshotPreviewTree(".")
@@ -129,17 +129,17 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string, access importPrevie
 	}
 	// The real run takes the lock first, which checks the root .gitignore
 	// and adds the fixed runtime entries to it.
-	lock, err := acquireLedgerLockWithAccess(".", "use", access.planned)
+	lock, err := acquireLedgerLockWithAccess(".", "use", access.Planned)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = lock.Close() }()
-	p.appliedPacks, err = liveAppliedPackNames(".", access.packModes)
+	p.appliedPacks, err = liveAppliedPackNames(".", access.PackModes)
 	if err != nil {
 		return err
 	}
 	var added, imported []string
-	err = withDiscardedStatus(access.run, func() error {
+	err = withDiscardedStatus(access.Run, func() error {
 		ctx := cmd.Context()
 		// The import's summary goes to the log withDiscardedStatus holds,
 		// which keeps its warnings.
@@ -147,9 +147,9 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string, access importPrevie
 		output.Out = logOut
 		cmd.SetContext(withRunOutput(ctx, output))
 		defer cmd.SetContext(ctx)
-		previous := access.run.out
-		access.run.out = defaultOutput()
-		defer func() { access.run.out = previous }()
+		previous := access.Run.Out
+		access.Run.Out = defaultOutput()
+		defer func() { access.Run.Out = previous }()
 		var err error
 		added, imported, err = useTools(cmd, tools, access)
 		return err
@@ -173,7 +173,7 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string, access importPrevie
 		return path == configFile
 	})
 	if len(p.appliedPacks) > 0 {
-		cfg, _, err := config.LoadWithAccess(".", access.planned)
+		cfg, _, err := config.LoadWithAccess(".", access.Planned)
 		if err != nil {
 			return err
 		}
@@ -183,16 +183,16 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string, access importPrevie
 	return p.planSync(cmd, access, imported)
 }
 
-func (p *usePreview) planSync(cmd *cobra.Command, access importPreviewAccess, imported []string) error {
+func (p *usePreview) planSync(cmd *cobra.Command, access ImportPreviewAccess, imported []string) error {
 	out := outputFor(cmd)
 	cfg, b, err := loadPreviewProject(out, requirementsFor(cmd), access)
 	if err != nil {
 		return err
 	}
 	p.targets = cfg.Targets
-	project, files := access.project, access.forRender()
+	project, files := access.Project, access.ForRender()
 	if project != "" {
-		files = files.WithRenderRoot(access.shadow, project)
+		files = files.WithRenderRoot(access.Shadow, project)
 		gitquery.Reset()
 		defer gitquery.Reset()
 	}
@@ -387,9 +387,9 @@ func planLinePath(line string) string {
 // loadPreviewProject loads the project in the preview copy, the way the
 // sync loads it, with each absolute source folder read from its copy:
 // the import wrote there, and the real sync reads what it wrote.
-func loadPreviewProject(out runOutput, requirements requirementOptions, access importPreviewAccess) (*config.Config, spec.Bundle, error) {
-	im := access.importer()
-	files := im.files
+func loadPreviewProject(out runOutput, requirements requirementOptions, access ImportPreviewAccess) (*config.Config, spec.Bundle, error) {
+	im := access.Importer()
+	files := im.Files
 	cfg, _, err := loadValidConfigWarningWithAccess(".", out.Err, requirements, out, files)
 	if err != nil {
 		return nil, spec.Bundle{}, err
@@ -401,10 +401,10 @@ func loadPreviewProject(out runOutput, requirements requirementOptions, access i
 		&mapped.Sources.Environments, &mapped.Sources.Ignore,
 	} {
 		if filepath.IsAbs(*field) {
-			*field = im.importPreviewSourcePath(*field)
+			*field = im.ImportPreviewSourcePath(*field)
 		}
 	}
-	_, stderr := im.streams()
+	_, stderr := im.Streams()
 	layers, err := resolveLayersWithBuiltins(".", &mapped, importPreviewBuiltins(access), stderr)
 	if err != nil {
 		return nil, spec.Bundle{}, err
@@ -413,7 +413,7 @@ func loadPreviewProject(out runOutput, requirements requirementOptions, access i
 	if err != nil {
 		return nil, spec.Bundle{}, err
 	}
-	resolveProjectMCPCommands(im.importProjectFilesRoot("."), &b, out)
+	resolveProjectMCPCommands(im.ImportProjectFilesRoot("."), &b, out)
 	b.ApplyModelTiers(mapped.Models)
 	return &mapped, b, nil
 }
@@ -495,15 +495,15 @@ func printablePlanLine(line string) string {
 // importWriteNames returns the names of the files the import plan
 // writes in the copy at shadow: each entry's own, and the file in the
 // copy that an entry written through a link leads to.
-func importWriteNames(shadow string, imports importPreview) map[string]bool {
+func importWriteNames(shadow string, imports ImportPreview) map[string]bool {
 	names := map[string]bool{}
 	root, rootErr := filepath.EvalSymlinks(shadow)
-	for _, e := range imports.entries {
-		names[e.path] = true
-		if rootErr != nil || filepath.IsAbs(e.path) {
+	for _, e := range imports.Entries {
+		names[e.Path] = true
+		if rootErr != nil || filepath.IsAbs(e.Path) {
 			continue
 		}
-		real, err := filepath.EvalSymlinks(filepath.Join(shadow, filepath.FromSlash(e.path)))
+		real, err := filepath.EvalSymlinks(filepath.Join(shadow, filepath.FromSlash(e.Path)))
 		if err != nil {
 			continue
 		}
@@ -696,23 +696,23 @@ func committedSumIn(project string) func(string) string {
 // and in a preview it did nothing, but its warnings hold for the real run
 // too. Standard error stays. Without a file to hold them in, stdout is
 // dropped and only the log is held.
-func withDiscardedStatus(run *importRun, fn func() error) error {
+func withDiscardedStatus(run *ImportRun, fn func() error) error {
 	log := logOut
-	prevOut, prevErr := run.stdout, run.stderr
-	_, stderr := importer{run: run}.streams()
+	prevOut, prevErr := run.Stdout, run.Stderr
+	_, stderr := Importer{Run: run}.Streams()
 	var data []byte
 	runErr := func() error {
-		defer func() { run.stdout, run.stderr, logOut = prevOut, prevErr, log }()
+		defer func() { run.Stdout, run.Stderr, logOut = prevOut, prevErr, log }()
 		held, err := os.CreateTemp("", "agnostic-ai-use-plan-")
 		if err != nil {
 			var heldLog bytes.Buffer
 			defer func() { data = heldLog.Bytes() }()
-			run.stdout, run.stderr, logOut = io.Discard, stderr, &heldLog
+			run.Stdout, run.Stderr, logOut = io.Discard, stderr, &heldLog
 			return fn()
 		}
 		defer func() { _ = held.Close(); _ = os.Remove(held.Name()) }()
 		defer func() { data, _ = os.ReadFile(held.Name()) }()
-		run.stdout, run.stderr, logOut = held, stderr, held
+		run.Stdout, run.Stderr, logOut = held, stderr, held
 		return fn()
 	}()
 	for _, line := range warningLines(string(data)) {

@@ -70,7 +70,7 @@ func planMCPLiterals(s migrationScope) (mcpLiteralsPlan, error) {
 	roots, packs := s.specRoots()
 	referenced := map[string]bool{}
 	var files []mcpLiteralsFile
-	var credentials []mcpLiteral
+	var credentials []McpLiteral
 	for _, layer := range layers {
 		lb, err := s.loadLayer(layer)
 		if err != nil {
@@ -92,7 +92,7 @@ func planMCPLiterals(s migrationScope) (mcpLiteralsPlan, error) {
 			}
 			f := mcpLiteralsFile{entry: e, credential: map[int]int{}}
 			for _, l := range literals {
-				if !mcpCredentialSetting(l.key, l.value) {
+				if !McpCredentialSetting(l.key, l.value) {
 					// A credential name with a value of no credential
 					// shape, such as `API_KEY: sk-live-abc`, may still be
 					// one, so the user decides.
@@ -109,9 +109,9 @@ func planMCPLiterals(s migrationScope) (mcpLiteralsPlan, error) {
 						Reason: l.field + " " + l.key + " holds a credential around a reference; move it into one ${NAME} by hand"})
 					continue
 				}
-				c := mcpLiteral{server: e.Name, field: l.field, key: l.key, secret: l.value}
+				c := McpLiteral{Server: e.Name, Field: l.field, Key: l.key, Secret: l.value}
 				if token, ok := strings.CutPrefix(l.value, "Bearer "); ok && l.field == "headers" && token != "" {
-					c.prefix, c.secret = "Bearer ", token
+					c.Prefix, c.Secret = "Bearer ", token
 				}
 				f.credential[len(f.literals)] = len(credentials)
 				f.literals = append(f.literals, l)
@@ -120,7 +120,7 @@ func planMCPLiterals(s migrationScope) (mcpLiteralsPlan, error) {
 			files = append(files, f)
 		}
 	}
-	names := mcpLiteralNames(credentials, referenced)
+	names := McpLiteralNames(credentials, referenced)
 	for _, f := range files {
 		var edits []textedit.YAMLValueEdit
 		var variables []string
@@ -131,7 +131,7 @@ func planMCPLiterals(s migrationScope) (mcpLiteralsPlan, error) {
 				edits = append(edits, textedit.YAMLValueEdit{Field: l.field, Key: l.key, Tag: spec.LiteralTag, Was: &l.value})
 				continue
 			}
-			edits = append(edits, textedit.YAMLValueEdit{Field: l.field, Key: l.key, Value: credentials[c].prefix + spec.EnvRef(names[c]), Was: &l.value})
+			edits = append(edits, textedit.YAMLValueEdit{Field: l.field, Key: l.key, Value: credentials[c].Prefix + spec.EnvRef(names[c]), Was: &l.value})
 			variables = append(variables, names[c])
 			removed = append(removed, l.field+" "+l.key)
 		}

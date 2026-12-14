@@ -127,7 +127,7 @@ func planHooksPortableEvents(s migrationScope) ([]migrationChange, []migrationSk
 // plannedPortableHook is one hook spec hooks-portable-events rewrites.
 type plannedPortableHook struct {
 	hook   spec.Entry
-	form   portableHookForm
+	form   PortableHookForm
 	change migrationChange
 }
 
@@ -161,7 +161,7 @@ func planPortableHooks(s migrationScope, hs hookMigrationSpecs) ([]plannedPortab
 			skips = append(skips, migrationSkip{Path: h.Path, Reason: "a local/ spec extends this hook; rewrite both files by hand", Actionable: true})
 			continue
 		}
-		form, reason := portableFormOf(h, hs.reach(h))
+		form, reason := PortableFormOf(h, hs.reach(h))
 		if reason != "" {
 			skip(reason)
 			continue
@@ -174,7 +174,7 @@ func planPortableHooks(s migrationScope, hs hookMigrationSpecs) ([]plannedPortab
 		if err != nil {
 			return nil, nil, err
 		}
-		after, err := textedit.RewriteTopLevelYAMLKeys(string(body), form.rewrites())
+		after, err := textedit.RewriteTopLevelYAMLKeys(string(body), form.Rewrites())
 		if err != nil {
 			skip("cannot rewrite in place: " + err.Error())
 			continue

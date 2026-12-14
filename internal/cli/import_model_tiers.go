@@ -16,8 +16,8 @@ import (
 // importModelTiers returns the tiers of the project config in root, or
 // nil when it has none or does not load. Import only compares against
 // them, so a broken config means no tier to keep.
-func (im importer) importModelTiers(root string) map[string]config.ModelTier {
-	cfg, _, err := config.LoadWithAccess(root, projectfs.Access{Git: im.files.Git})
+func (im Importer) importModelTiers(root string) map[string]config.ModelTier {
+	cfg, _, err := config.LoadWithAccess(root, projectfs.Access{Git: im.Files.Git})
 	if err != nil {
 		return nil
 	}
@@ -39,7 +39,7 @@ func tierModelFor(meta map[string]any, tiers map[string]config.ModelTier, target
 
 // tierAliasNames reports whether the tier meta names gives target a
 // vendor alias that names model, by aliasNamesModel.
-func (im importer) tierAliasNames(meta map[string]any, tiers map[string]config.ModelTier, target, model string) bool {
+func (im Importer) tierAliasNames(meta map[string]any, tiers map[string]config.ModelTier, target, model string) bool {
 	b := spec.Bundle{Agents: []spec.Entry{{Kind: spec.KindAgent, Meta: meta}}}
 	b.ApplyModelTiers(tiers)
 	return im.aliasNamesModel(target, adapters.ModelAliasIn(b.Agents[0].Meta, target), model)

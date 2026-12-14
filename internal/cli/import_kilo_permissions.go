@@ -37,7 +37,7 @@ var kiloToolToPortable = map[string]string{
 // under the `permission` key in `kilo.jsonc`"
 // (kilo.ai/docs/getting-started/settings/auto-approving-actions), so a
 // team that wrote one before adopting agnostic-ai keeps it (#890).
-func (im importer) importKiloPermissions(root, dstDir string) (int, error) {
+func (im Importer) importKiloPermissions(root, dstDir string) (int, error) {
 	return im.importPermissionMap(filepath.Join(root, "kilo.jsonc"), kiloToolToPortable, portableKiloRule, "permissions-kilo", dstDir)
 }
 
@@ -46,7 +46,7 @@ func (im importer) importKiloPermissions(root, dstDir string) (int, error) {
 // that name a portable list, spells each pattern with rule, and writes
 // the lists as the Settings spec specName. A missing file writes
 // nothing.
-func (im importer) importPermissionMap(src string, toolToPortable map[string]string, rule func(scope, pattern string) string, specName, dstDir string) (int, error) {
+func (im Importer) importPermissionMap(src string, toolToPortable map[string]string, rule func(scope, pattern string) string, specName, dstDir string) (int, error) {
 	doc, found, err := readNativeJSONWithImporter[struct {
 		Permission map[string]json.RawMessage `json:"permission"`
 	}](im, src, true)
@@ -56,7 +56,7 @@ func (im importer) importPermissionMap(src string, toolToPortable map[string]str
 	return im.writeImportedPermissionMap(doc.Permission, toolToPortable, rule, specName, dstDir)
 }
 
-func (im importer) writeImportedPermissionMap(permission map[string]json.RawMessage, toolToPortable map[string]string, rule func(scope, pattern string) string, specName, dstDir string) (int, error) {
+func (im Importer) writeImportedPermissionMap(permission map[string]json.RawMessage, toolToPortable map[string]string, rule func(scope, pattern string) string, specName, dstDir string) (int, error) {
 	lists := map[string][]string{}
 	for _, tool := range sortedPermissionTools(permission) {
 		scope, known := toolToPortable[tool]
@@ -73,7 +73,7 @@ func (im importer) writeImportedPermissionMap(permission map[string]json.RawMess
 	for list := range lists {
 		slices.Sort(lists[list])
 	}
-	return im.writePermissionsSpec(dstDir, specName, lists)
+	return im.WritePermissionsSpec(dstDir, specName, lists)
 }
 
 // permissionToolRules normalizes one tool's value into pattern-to-action

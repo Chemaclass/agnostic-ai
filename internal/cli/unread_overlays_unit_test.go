@@ -14,7 +14,7 @@ import (
 func TestUnreadOverlays_ImportedOverlaysAreKnown(t *testing.T) {
 	root := "."
 	paths := []string{
-		claudeOverlayPath(root),
+		ClaudeOverlayPath(root),
 		codexOverlayPath(root),
 		codexExecPoliciesOverlayPath(root),
 		codexExecPoliciesHeaderOverlayPath(root),

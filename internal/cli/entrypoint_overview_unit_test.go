@@ -29,7 +29,7 @@ func TestMirrorMainFile_StripsTargetOverview(t *testing.T) {
 	if result != mirrorWritten {
 		t.Fatal("mirrorMainFile reported nothing written")
 	}
-	data, err := os.ReadFile(filepath.Join(dir, agnosticMainFile))
+	data, err := os.ReadFile(filepath.Join(dir, AgnosticMainFile))
 	if err != nil {
 		t.Fatal(err)
 	}

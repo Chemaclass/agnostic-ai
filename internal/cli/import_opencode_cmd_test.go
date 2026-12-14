@@ -38,7 +38,7 @@ func TestImportOpencode_MCPOAuthFalseSurvivesSync(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	silence(t)
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [opencode]\n")
-	writeFile(t, filepath.Join(dir, opencodeMCPFile),
+	writeFile(t, filepath.Join(dir, OpencodeMCPFile),
 		`{"mcp":{"gh":{"type":"remote","url":"https://example.com/mcp","oauth":false,"timeout":5000}}}`)
 
 	execCLI(t, "import", "opencode")
@@ -48,13 +48,13 @@ func TestImportOpencode_MCPOAuthFalseSurvivesSync(t *testing.T) {
 	}
 
 	execCLI(t, "sync")
-	first := readFile(t, filepath.Join(dir, opencodeMCPFile))
+	first := readFile(t, filepath.Join(dir, OpencodeMCPFile))
 	if !strings.Contains(first, `"oauth": false`) || !strings.Contains(first, `"timeout": 5000`) {
 		t.Fatalf("sync must write oauth and timeout back:\n%s", first)
 	}
 	execCLI(t, "import", "opencode")
 	execCLI(t, "sync")
-	if got := readFile(t, filepath.Join(dir, opencodeMCPFile)); got != first {
+	if got := readFile(t, filepath.Join(dir, OpencodeMCPFile)); got != first {
 		t.Errorf("second round trip changed the file:\n%s\nwant\n%s", got, first)
 	}
 	execCLI(t, "sync", "--check")
@@ -67,7 +67,7 @@ func TestImportOpencode_MCPOAuthSecretIsLeftOut(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	silence(t)
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [opencode]\n")
-	writeFile(t, filepath.Join(dir, opencodeMCPFile),
+	writeFile(t, filepath.Join(dir, OpencodeMCPFile),
 		`{"mcp":{"gh":{"type":"remote","url":"https://example.com/mcp","oauth":{"clientId":"app","clientSecret":"sk-live-9f8e7d6c5b4a39281706f5e4d3c2b1a0"}},"docs":{"type":"remote","url":"https://example.com/docs"}}}`)
 
 	execCLI(t, "import", "opencode")
@@ -84,23 +84,23 @@ func TestImportOpencode_MCPOAuthEnvReferenceSurvivesSync(t *testing.T) {
 	silence(t)
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [opencode]\n")
 	native := `{"mcp":{"gh":{"type":"remote","url":"https://example.com/mcp","oauth":{"clientId":"app","clientSecret":"{env:GH_SECRET}"}}}}`
-	writeFile(t, filepath.Join(dir, opencodeMCPFile), native)
+	writeFile(t, filepath.Join(dir, OpencodeMCPFile), native)
 	execCLI(t, "import", "opencode")
 	imported := readFile(t, filepath.Join(dir, ".agnostic-ai", "mcps", "gh.yaml"))
 	if !strings.Contains(imported, "x-opencode:") || !strings.Contains(imported, "{env:GH_SECRET}") {
 		t.Errorf("native reference lost from spec:\n%s", imported)
 	}
-	if err := os.Remove(filepath.Join(dir, opencodeMCPFile)); err != nil {
+	if err := os.Remove(filepath.Join(dir, OpencodeMCPFile)); err != nil {
 		t.Fatal(err)
 	}
 	execCLI(t, "sync")
-	first := readFile(t, filepath.Join(dir, opencodeMCPFile))
+	first := readFile(t, filepath.Join(dir, OpencodeMCPFile))
 	if !strings.Contains(first, `"clientSecret": "{env:GH_SECRET}"`) {
 		t.Errorf("sync must restore the native reference:\n%s", first)
 	}
 	execCLI(t, "import", "opencode")
 	execCLI(t, "sync")
-	if got := readFile(t, filepath.Join(dir, opencodeMCPFile)); got != first {
+	if got := readFile(t, filepath.Join(dir, OpencodeMCPFile)); got != first {
 		t.Errorf("second round trip changed server:\n%s\nwant\n%s", got, first)
 	}
 	execCLI(t, "sync", "--check")
@@ -112,7 +112,7 @@ func TestImportOpencode_MCPRejectsOAuthReferencesWithLiteralText(t *testing.T) {
 			dir := testutil.TempCwd(t)
 			silence(t)
 			writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [opencode]\n")
-			writeFile(t, filepath.Join(dir, opencodeMCPFile), `{"mcp":{"gh":{"type":"remote","url":"https://example.com/mcp","oauth":{"clientSecret":"`+value+`"}}}}`)
+			writeFile(t, filepath.Join(dir, OpencodeMCPFile), `{"mcp":{"gh":{"type":"remote","url":"https://example.com/mcp","oauth":{"clientSecret":"`+value+`"}}}}`)
 			execCLI(t, "import", "opencode")
 			if _, err := os.Stat(filepath.Join(dir, ".agnostic-ai", "mcps", "gh.yaml")); !os.IsNotExist(err) {
 				t.Errorf("unsafe reference imported: %v", err)

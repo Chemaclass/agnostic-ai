@@ -80,8 +80,8 @@ func codexOverlayRelPath() string {
 // `hooks` and/or `mcp_servers`, so a fresh project does not get a
 // surprise empty overlay file. Returns (true, nil) when the overlay
 // was actually written.
-func (im importer) importCodexConfigOverlay(root, settingsDir string, syncRoots adapters.GrantedRoots) (seeded, promoted bool, err error) {
-	src := filepath.Join(root, codexConfigTOML)
+func (im Importer) importCodexConfigOverlay(root, settingsDir string, syncRoots adapters.GrantedRoots) (seeded, promoted bool, err error) {
+	src := filepath.Join(root, CodexConfigTOML)
 	data, err := im.readRegular(src)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, false, nil
@@ -141,16 +141,16 @@ func (im importer) importCodexConfigOverlay(root, settingsDir string, syncRoots 
 	dst := codexOverlayPath(root)
 	if strings.TrimSpace(filtered) == "" {
 		if _, err := os.Stat(dst); err == nil {
-			if err := im.importWriteFile(dst, nil, 0o644); err != nil {
+			if err := im.ImportWriteFile(dst, nil, 0o644); err != nil {
 				return false, promoted, fmt.Errorf("write %s: %w", dst, err)
 			}
 		}
 		return false, promoted, nil
 	}
-	if err := im.importMkdirAll(filepath.Dir(dst)); err != nil {
+	if err := im.ImportMkdirAll(filepath.Dir(dst)); err != nil {
 		return false, promoted, fmt.Errorf("mkdir %s: %w", filepath.Dir(dst), err)
 	}
-	if err := im.importWriteFile(dst, []byte(filtered), 0o644); err != nil {
+	if err := im.ImportWriteFile(dst, []byte(filtered), 0o644); err != nil {
 		return false, promoted, fmt.Errorf("write %s: %w", dst, err)
 	}
 	return true, promoted, nil
@@ -161,7 +161,7 @@ func (im importer) importCodexConfigOverlay(root, settingsDir string, syncRoots 
 // overlay is committed (#2669). A key under an `env_` name holds variable
 // names, not values. Text with no credential comes back as written;
 // otherwise it is encoded again and loses its comments and layout.
-func (im importer) withoutCodexCredentials(text string) (string, error) {
+func (im Importer) withoutCodexCredentials(text string) (string, error) {
 	doc := map[string]any{}
 	if _, err := toml.Decode(text, &doc); err != nil {
 		return text, fmt.Errorf("parse overlay: %w", err)
@@ -172,13 +172,13 @@ func (im importer) withoutCodexCredentials(text string) (string, error) {
 	}
 	for _, path := range paths {
 		deleteCodexPath(doc, path)
-		im.output().Keptf("warning: codex: left out %s in %s: it holds a credential, and the next sync removes it from that file; keep it in ~/.codex/config.toml\n", strings.Join(path, "."), codexConfigTOML)
+		im.output().Keptf("warning: codex: left out %s in %s: it holds a credential, and the next sync removes it from that file; keep it in ~/.codex/config.toml\n", strings.Join(path, "."), CodexConfigTOML)
 	}
 	var buf bytes.Buffer
 	if err := toml.NewEncoder(&buf).Encode(doc); err != nil {
 		return text, fmt.Errorf("encode overlay: %w", err)
 	}
-	im.output().Keptf("note: %s lost its comments and layout in the overlay, which import wrote again without those values\n", codexConfigTOML)
+	im.output().Keptf("note: %s lost its comments and layout in the overlay, which import wrote again without those values\n", CodexConfigTOML)
 	return buf.String(), nil
 }
 
@@ -247,7 +247,7 @@ func codexCredentialIn(key string, value any, names bool) bool {
 // withoutOverlayCredentials removes credentials from the Claude or Codex
 // overlay at path, which an import restores as an earlier import wrote it
 // when the tool file still matches the last sync.
-func (im importer) withoutOverlayCredentials(path string, data []byte, root string) ([]byte, error) {
+func (im Importer) withoutOverlayCredentials(path string, data []byte, root string) ([]byte, error) {
 	if len(data) == 0 {
 		return data, nil
 	}
@@ -261,13 +261,13 @@ func (im importer) withoutOverlayCredentials(path string, data []byte, root stri
 			return nil, nil
 		}
 		return []byte(text), nil
-	case filepath.Clean(claudeOverlayPath(root)):
+	case filepath.Clean(ClaudeOverlayPath(root)):
 		return im.withoutClaudeOverlayCredentials(data)
 	}
 	return data, nil
 }
 
-func (im importer) withoutClaudeOverlayCredentials(data []byte) ([]byte, error) {
+func (im Importer) withoutClaudeOverlayCredentials(data []byte) ([]byte, error) {
 	doc := adapters.NewOrderedJSON()
 	if json.Unmarshal(data, doc) != nil {
 		return data, nil
@@ -309,12 +309,12 @@ func deleteCodexPath(table map[string]any, path []string) {
 
 // emptyCodexOverlay empties an overlay a past import filled with roots sync
 // grants, which nothing else of config.toml remains to replace.
-func (im importer) emptyCodexOverlay(root string) error {
+func (im Importer) emptyCodexOverlay(root string) error {
 	dst := codexOverlayPath(root)
 	if _, err := os.Stat(dst); err != nil {
 		return nil
 	}
-	if err := im.importWriteFile(dst, nil, 0o644); err != nil {
+	if err := im.ImportWriteFile(dst, nil, 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", dst, err)
 	}
 	im.output().Keptf("note: %s held only roots sync grants, so it is now empty; delete it\n", codexOverlayRelPath())
@@ -324,7 +324,7 @@ func (im importer) emptyCodexOverlay(root string) error {
 // dropSyncWritableRoots removes the roots sync grants from the sandbox
 // table of doc and from raw. It edits raw in place when it can, and
 // otherwise encodes doc, which loses comments but never a root.
-func (im importer) dropSyncWritableRoots(raw string, doc map[string]any, granted adapters.GrantedRoots) (string, bool, error) {
+func (im Importer) dropSyncWritableRoots(raw string, doc map[string]any, granted adapters.GrantedRoots) (string, bool, error) {
 	table, _ := doc["sandbox_workspace_write"].(map[string]any)
 	held, _ := table["writable_roots"].([]any)
 	var kept []any
@@ -346,7 +346,7 @@ func (im importer) dropSyncWritableRoots(raw string, doc map[string]any, granted
 	}
 	if edited, lost, ok := codex.RemoveWritableRoots(raw, granted.Has); ok {
 		if lost {
-			im.output().Keptf("note: %s lists sandbox roots with comments on lines import shares, so the overlay lost those comments\n", codexConfigTOML)
+			im.output().Keptf("note: %s lists sandbox roots with comments on lines import shares, so the overlay lost those comments\n", CodexConfigTOML)
 		}
 		return edited, true, nil
 	}
@@ -354,7 +354,7 @@ func (im importer) dropSyncWritableRoots(raw string, doc map[string]any, granted
 	if err := toml.NewEncoder(&buf).Encode(doc); err != nil {
 		return raw, false, fmt.Errorf("encode overlay: %w", err)
 	}
-	im.output().Keptf("note: %s keeps its sandbox roots in a form import does not edit, so the overlay lost its comments and layout\n", codexConfigTOML)
+	im.output().Keptf("note: %s keeps its sandbox roots in a form import does not edit, so the overlay lost its comments and layout\n", CodexConfigTOML)
 	return buf.String(), true, nil
 }
 
@@ -365,7 +365,7 @@ func (im importer) dropSyncWritableRoots(raw string, doc map[string]any, granted
 // so an unusual layout stays in the overlay untouched. model, when set,
 // is the key and value of the `model` entry of the settings spec it
 // rewrites, which stays there as written.
-func (im importer) promoteCodexEffort(raw string, doc map[string]any, settingsDir string, model []*yaml.Node) (string, bool, error) {
+func (im Importer) promoteCodexEffort(raw string, doc map[string]any, settingsDir string, model []*yaml.Node) (string, bool, error) {
 	const key = "model_reasoning_effort"
 	plan, level, err := im.planSettingsEffort("codex", doc[key], settingsDir, codexSettingsSpec)
 	if err != nil {
@@ -406,7 +406,7 @@ func (im importer) promoteCodexEffort(raw string, doc map[string]any, settingsDi
 // when the settings specs already give Codex level. codex.yaml stays as
 // written; when it pins level, the effort a model tier would give, a
 // note says how to follow the tier again.
-func (im importer) dropGivenCodexEffort(raw string, doc map[string]any, settingsDir, level string) (string, bool, error) {
+func (im Importer) dropGivenCodexEffort(raw string, doc map[string]any, settingsDir, level string) (string, bool, error) {
 	const key = "model_reasoning_effort"
 	if stripped, ok := withoutTopLevelTOMLKey(raw, doc, key); ok {
 		raw = stripped
@@ -434,9 +434,9 @@ func (im importer) dropGivenCodexEffort(raw string, doc map[string]any, settings
 }
 
 // codexSettingsSpecRelPath is codex.yaml relative to the project root.
-func (im importer) codexSettingsSpecRelPath() string {
+func (im Importer) codexSettingsSpecRelPath() string {
 	dir := config.SourceBaseDir + "/settings"
-	if cfg := im.sourceScope().config; cfg != nil && cfg.Sources.Settings != "" {
+	if cfg := im.SourceScope().Config; cfg != nil && cfg.Sources.Settings != "" {
 		dir = cfg.Sources.Settings
 	}
 	return filepath.Join(dir, codexSettingsSpec)
@@ -450,7 +450,7 @@ func (im importer) codexSettingsSpecRelPath() string {
 // id is one of the alias, a note says how to follow the alias again.
 // ownModel is the `model` entry of codex.yaml, which promoteCodexEffort
 // rewrites, once the overlay no longer carries the model.
-func (im importer) dropAliasedCodexModel(root, raw string, doc map[string]any, settingsDir string) (string, []*yaml.Node, error) {
+func (im Importer) dropAliasedCodexModel(root, raw string, doc map[string]any, settingsDir string) (string, []*yaml.Node, error) {
 	const key = "model"
 	model, _ := doc[key].(string)
 	if model == "" {
@@ -480,7 +480,7 @@ func (im importer) dropAliasedCodexModel(root, raw string, doc map[string]any, s
 
 // settingsSpecEntry is the key and value nodes of key in the settings
 // spec at path, as written, or nil when it has none.
-func (im importer) settingsSpecEntry(path, key string) []*yaml.Node {
+func (im Importer) settingsSpecEntry(path, key string) []*yaml.Node {
 	data, err := im.readRegular(path)
 	if err != nil {
 		return nil
@@ -501,7 +501,7 @@ func (im importer) settingsSpecEntry(path, key string) []*yaml.Node {
 
 // codexOverlayHoldsModel reports whether the overlay under root sets a
 // top-level `model`.
-func (im importer) codexOverlayHoldsModel(root string) bool {
+func (im Importer) codexOverlayHoldsModel(root string) bool {
 	data, err := im.readRegular(codexOverlayPath(root))
 	if err != nil {
 		return false

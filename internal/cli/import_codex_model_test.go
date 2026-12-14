@@ -26,11 +26,11 @@ func TestImportFromCodex_ScopesAgentModelToCodex(t *testing.T) {
 				"---\nname: reviewer\ndescription: Reviews diffs.\n"+c.claudeModel+"---\n\nReview.\n")
 			writeFile(t, filepath.Join(dir, ".codex", "agents", "reviewer.toml"),
 				"name = \"reviewer\"\ndescription = \"Reviews diffs.\"\nmodel = \"gpt-5.5\"\ndeveloper_instructions = \"Review.\"\n")
-			if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+			if err := importFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
 				t.Fatal(err)
 			}
-			im := (importer{}).withSourceScope(importSourceScope{target: "codex"})
-			if err := im.importFromCodex(dir, rootSources(), importCodexOpts{}); err != nil {
+			im := (Importer{}).WithSourceScope(ImportSourceScope{Target: "codex"})
+			if err := im.ImportFromCodex(dir, rootSources(), ImportCodexOpts{}); err != nil {
 				t.Fatal(err)
 			}
 			fm := agentFrontmatter(t, filepath.Join(dir, "agents", "reviewer.md"))
@@ -72,7 +72,7 @@ func TestMergeCodexAgentIntoExisting_Model(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			im := (importer{}).withSourceScope(importSourceScope{target: "codex", config: &config.Config{Targets: []string{"claude", "codex"}}})
+			im := (Importer{}).WithSourceScope(ImportSourceScope{Target: "codex", Config: &config.Config{Targets: []string{"claude", "codex"}}})
 			existing := "---\nname: reviewer\n" + c.existing + "---\n\nReview.\n"
 			out, err := im.mergeCodexAgentIntoExisting(existing, filepath.Join(".agnostic-ai", "agents", "reviewer.md"), "reviewer", map[string]any{"model": "gpt-5.5"}, nil)
 			if err != nil {
@@ -95,7 +95,7 @@ func TestMergeCodexAgentIntoExisting_KeepsMarkdownOpeningBlock(t *testing.T) {
 	for _, block := range []string{"# Heading", "null", "Opening paragraph."} {
 		t.Run(block, func(t *testing.T) {
 			original := "\U0000FEFF---\n" + block + "\n---\nClaude body.\n"
-			got, err := (importer{}).mergeCodexAgentIntoExisting(original, "agents/reviewer.md", "reviewer", doc, nil)
+			got, err := (Importer{}).mergeCodexAgentIntoExisting(original, "agents/reviewer.md", "reviewer", doc, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -110,7 +110,7 @@ func TestMergeCodexAgentIntoExisting_PreservesDocumentFraming(t *testing.T) {
 	const original = "\U0000FEFF\r\n---\r\nname: reviewer\r\n---\r\nReview.\r\n"
 	const want = "\U0000FEFF\r\n---\r\nname: reviewer\r\ndescription: Code review\r\n---\r\nReview.\r\n"
 	doc := map[string]any{"description": "Code review", "developer_instructions": "Review."}
-	got, err := (importer{}).mergeCodexAgentIntoExisting(original, "agents/reviewer.md", "reviewer", doc, nil)
+	got, err := (Importer{}).mergeCodexAgentIntoExisting(original, "agents/reviewer.md", "reviewer", doc, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +141,7 @@ func TestMergeCodexAgentIntoExisting_ScopedCodexModel(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			im := (importer{}).withSourceScope(importSourceScope{target: "codex", config: &config.Config{Targets: []string{"claude", "codex"}}})
+			im := (Importer{}).WithSourceScope(ImportSourceScope{Target: "codex", Config: &config.Config{Targets: []string{"claude", "codex"}}})
 			existing := "---\nname: reviewer\n" + c.existing + "---\n\nReview.\n"
 			got, err := im.mergeCodexAgentIntoExisting(existing, filepath.Join(".agnostic-ai", "agents", "reviewer.md"), "reviewer", c.doc, nil)
 			if err != nil {

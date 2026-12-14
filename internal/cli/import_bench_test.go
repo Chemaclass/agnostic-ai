@@ -45,7 +45,7 @@ func BenchmarkImportWalks(b *testing.B) {
 			dst := filepath.Join(b.TempDir(), "skills")
 			nativeDirs := []string{filepath.Join(".opencode", "skills"), ".agents/skills", ".claude/skills"}
 			benchImportWalks(b, func(onWalk func()) {
-				im := (importer{}).withImportTree(root)
+				im := (Importer{}).WithImportTree(root)
 				im.tree.onWalk = onWalk
 				n, err := im.importScopedSkillFoldersWith(root, nativeDirs, dst, &opencodeSkillFields)
 				benchIntSink = n
@@ -63,18 +63,18 @@ func BenchmarkImportWalks(b *testing.B) {
 			}
 			specs := filepath.Join(root, config.SourceBaseDir)
 			benchImportWalks(b, func(onWalk func()) {
-				im := benchImporter().withImportTree(".")
+				im := benchImporter().WithImportTree(".")
 				im.tree.onWalk = onWalk
-				if err := im.checkImportNativeLinks(".", cfg); err != nil {
+				if err := im.CheckImportNativeLinks(".", cfg); err != nil {
 					b.Fatal(err)
 				}
-				scope := im.sourceScope()
-				scope.config = cfg
-				scope.sources = slices.Clone(benchImportSources)
-				scope.modelAliases = ledger.ReadStateFileWithAccess(".", im.files).ModelAliases
+				scope := im.SourceScope()
+				scope.Config = cfg
+				scope.Sources = slices.Clone(benchImportSources)
+				scope.ModelAliases = ledger.ReadStateFileWithAccess(".", im.Files).ModelAliases
 				for _, source := range benchImportSources {
-					scope.target = source
-					if err := benchImportSource(im.withSourceScope(scope), source, cfg); err != nil {
+					scope.Target = source
+					if err := benchImportSource(im.WithSourceScope(scope), source, cfg); err != nil {
 						b.Fatal(err)
 					}
 				}
@@ -110,30 +110,30 @@ func BenchmarkImportWalks(b *testing.B) {
 }
 
 // benchImporter returns a host-less importer that discards its output.
-func benchImporter() importer {
+func benchImporter() Importer {
 	out := importTestOutput(io.Discard)
 	out.Verbosity = runout.LevelQuiet
 	return newImporterForTest(out)
 }
 
 // benchImportSource runs the importer of one fixture source.
-func benchImportSource(im importer, source string, cfg *config.Config) error {
+func benchImportSource(im Importer, source string, cfg *config.Config) error {
 	src := cfg.Sources
 	switch source {
 	case "codex":
-		return im.importFromCodex(".", src, importCodexOpts{
+		return im.ImportFromCodex(".", src, ImportCodexOpts{
 			Shred:     cfg.Import.Codex.Shred,
-			RulesFile: codexRulesFileFromCfg(cfg),
-			SyncRoots: importSyncRoots("."),
+			RulesFile: CodexRulesFileFromCfg(cfg),
+			SyncRoots: ImportSyncRoots("."),
 		})
 	case "cursor":
-		return im.importFromCursor(".", src)
+		return im.ImportFromCursor(".", src)
 	case "warp":
-		return im.importFromWarp(".", src)
+		return im.ImportFromWarp(".", src)
 	case "opencode":
-		return im.importFromOpencode(".", src)
+		return im.ImportFromOpencode(".", src)
 	case "factory":
-		return im.importFromFactory(".", src)
+		return im.ImportFromFactory(".", src)
 	}
 	return fmt.Errorf("no importer for fixture source %q", source)
 }

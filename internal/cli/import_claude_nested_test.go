@@ -17,7 +17,7 @@ func TestImportFromClaude_NestedCLAUDEmdBecomesOneScopedRule(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "CLAUDE.md"), "# Root\n\nroot text\n")
 	writeFile(t, filepath.Join(dir, "src", "a", "CLAUDE.md"), "# Module A\n\nA facts.\n\n## Tests\n\nRun make test.\n")
 
-	if err := newImporterForTest(importOut).importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := newImporterForTest(importOut).ImportFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 
@@ -39,11 +39,11 @@ func TestImportFromClaude_HandWrittenRootCLAUDEmdFeedsOnlyAgnosticMain(t *testin
 	silence(t)
 	writeFile(t, filepath.Join(dir, "CLAUDE.md"), "# Root\n\nroot text\n")
 
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := importFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 
-	if got := readFile(t, filepath.Join(dir, agnosticMainFile)); !strings.Contains(got, "root text") {
+	if got := readFile(t, filepath.Join(dir, AgnosticMainFile)); !strings.Contains(got, "root text") {
 		t.Errorf("AGNOSTIC_AI.md should hold the root text, got %q", got)
 	}
 	if entries := mustReadDir(t, filepath.Join(dir, "rules")); len(entries) != 0 {
@@ -61,7 +61,7 @@ func TestImportFromClaude_NestedCompanionImportsItsAgentsMD(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "services", "api", "AGENTS.md"), "# API\n\nUse integer minor units.\n")
 	writeFile(t, filepath.Join(dir, "services", "api", "CLAUDE.md"), "# CLAUDE.md\n\n@AGENTS.md\n")
 
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := importFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 
@@ -78,7 +78,7 @@ func TestImportFromClaude_NestedCompanionFencesItsClaudeText(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "services", "api", "AGENTS.md"), "# API\n\nUse integer minor units.\n")
 	writeFile(t, filepath.Join(dir, "services", "api", "CLAUDE.md"), "@AGENTS.md\n\nUse the API launch config.\n")
 
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := importFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 
@@ -97,9 +97,9 @@ func TestImportFromClaude_NestedCompanionLeavesAgentsMDToCodex(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "services", "api", "CLAUDE.md"), "@AGENTS.md\n")
 	writeFile(t, filepath.Join(dir, "services", "web", "AGENTS.md"), "# Web\n\nUse server components.\n")
 	writeFile(t, filepath.Join(dir, "services", "web", "CLAUDE.md"), "@AGENTS.md\n\nUse the web launch config.\n")
-	im := newDefaultImportTestImporter().withSourceScope(importSourceScope{sources: []string{"claude", "codex"}})
+	im := newDefaultImportTestImporter().WithSourceScope(ImportSourceScope{Sources: []string{"claude", "codex"}})
 
-	if err := im.importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := im.ImportFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 
@@ -122,7 +122,7 @@ func TestImportFromClaude_ClaudeRulesDirOutranksNestedCLAUDEmd(t *testing.T) {
 	writeFile(t, filepath.Join(dir, ".claude", "rules", "src", "a", "a.md"), "---\nname: a\npaths:\n  - src/a/**\n---\n\nA facts.\n")
 	writeFile(t, filepath.Join(dir, "src", "a", "CLAUDE.md"), "A facts.\n")
 
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := importFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 

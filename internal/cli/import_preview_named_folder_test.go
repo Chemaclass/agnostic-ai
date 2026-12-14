@@ -36,8 +36,8 @@ func TestImportPreview_PlansAKeptFolderInAFolderThatDoesNotList(t *testing.T) {
 		t.Fatalf("preview: %v", err)
 	}
 	planned := false
-	for _, e := range preview.entries {
-		if e.path == "specs/rules/p.md" {
+	for _, e := range preview.Entries {
+		if e.Path == "specs/rules/p.md" {
 			planned = true
 		}
 	}

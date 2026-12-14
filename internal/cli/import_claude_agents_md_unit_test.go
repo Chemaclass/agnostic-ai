@@ -21,11 +21,11 @@ func TestImportFromClaude_MirrorsRootAgentsMDWhenNoCLAUDEmd(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := importFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 
-	got, err := os.ReadFile(filepath.Join(dir, agnosticMainFile))
+	got, err := os.ReadFile(filepath.Join(dir, AgnosticMainFile))
 	if err != nil {
 		t.Fatalf("AGNOSTIC_AI.md should be seeded from AGENTS.md: %v", err)
 	}
@@ -46,11 +46,11 @@ func TestImportFromClaude_MirrorsNestedAgentsMDWhenNoOtherInstructions(t *testin
 		t.Fatal(err)
 	}
 
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := importFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 
-	got, err := os.ReadFile(filepath.Join(dir, agnosticMainFile))
+	got, err := os.ReadFile(filepath.Join(dir, AgnosticMainFile))
 	if err != nil {
 		t.Fatalf("AGNOSTIC_AI.md should be seeded from .claude/AGENTS.md: %v", err)
 	}
@@ -73,11 +73,11 @@ func TestImportFromClaude_CLAUDEmdOutranksAgentsMD(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := importFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 
-	got, err := os.ReadFile(filepath.Join(dir, agnosticMainFile))
+	got, err := os.ReadFile(filepath.Join(dir, AgnosticMainFile))
 	if err != nil {
 		t.Fatalf("read AGNOSTIC_AI.md: %v", err)
 	}
@@ -96,13 +96,13 @@ func TestImportFromClaude_SkipsRootAgentsMDWhenAPeerOwnsIt(t *testing.T) {
 		[]byte("# House rules\n\nRun make preflight.\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	im := newDefaultImportTestImporter().withSourceScope(importSourceScope{sources: []string{"claude", "codex"}})
+	im := newDefaultImportTestImporter().WithSourceScope(ImportSourceScope{Sources: []string{"claude", "codex"}})
 
-	if err := im.importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := im.ImportFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 
-	if _, err := os.Stat(filepath.Join(dir, agnosticMainFile)); err == nil {
+	if _, err := os.Stat(filepath.Join(dir, AgnosticMainFile)); err == nil {
 		t.Error("claude must leave the root AGENTS.md to codex when both run")
 	}
 }
@@ -117,12 +117,12 @@ func TestImportFromClaude_CompanionOfAgentsMDFencesClaudeText(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "AGENTS.md"), "# Project\n\nRoot guidance.\n")
 	writeFile(t, filepath.Join(dir, "CLAUDE.md"), "# CLAUDE.md\n\n@AGENTS.md\n\n## Claude Code specifics\n\n- Use the Dashboard launch config.\n")
 
-	if err := newImporterForTest(importOut).importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := newImporterForTest(importOut).ImportFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 
 	want := "# Project\n\nRoot guidance.\n\n::target claude\n## Claude Code specifics\n\n- Use the Dashboard launch config.\n::end\n"
-	if got := readFile(t, filepath.Join(dir, agnosticMainFile)); got != want {
+	if got := readFile(t, filepath.Join(dir, AgnosticMainFile)); got != want {
 		t.Errorf("AGNOSTIC_AI.md = %q, want %q", got, want)
 	}
 	if entries, _ := os.ReadDir(filepath.Join(dir, rootSources().Rules)); len(entries) != 0 {
@@ -145,7 +145,7 @@ func TestImportFromCodex_NoWarnForClaudeCompanion(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "AGENTS.md"), "# Project\n\nRoot guidance.\n")
 	writeFile(t, filepath.Join(dir, "CLAUDE.md"), "@AGENTS.md\n")
 
-	if _, err := newImporterForTest(importOut).mirrorMainFile(dir, "AGENTS.md"); err != nil {
+	if _, err := newImporterForTest(importOut).MirrorMainFile(dir, "AGENTS.md"); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(buf.String(), "unique content") {

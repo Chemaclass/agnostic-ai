@@ -310,7 +310,7 @@ func (f *userHooksFile) plannedCopilotHooks(entry spec.Entry, event string, from
 	var planned []plannedUserHook
 	for _, item := range native[event] {
 		plain := jsonvalue.JSONRoundTrip(item)
-		dropHookTargetEnv(plain.(map[string]any), "copilot")
+		DropHookTargetEnv(plain.(map[string]any), "copilot")
 		f.target.show(fromSpec, entry, item)
 		adopted, err := adoptUserCopilotHook(f.path, event, item, plain, entry.Meta)
 		if err != nil {

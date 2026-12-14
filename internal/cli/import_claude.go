@@ -22,28 +22,28 @@ import (
 const (
 	// claudeDir is the per-project Claude Code config directory.
 	claudeDir = ".claude"
-	// claudeMainFile is the project-root Claude Code instructions file.
-	claudeMainFile = "CLAUDE.md"
-	// claudeAgentsMainFile is the shared cross-tool instructions file
+	// ClaudeMainFile is the project-root Claude Code instructions file.
+	ClaudeMainFile = "CLAUDE.md"
+	// ClaudeAgentsMainFile is the shared cross-tool instructions file
 	// Claude Code falls back to. Since v2.1.277 a session with no
 	// CLAUDE.md at or above the working directory reads AGENTS.md and
 	// .claude/AGENTS.md instead, so in that repo shape this file, not
 	// CLAUDE.md, is what the user's session is actually loading.
-	claudeAgentsMainFile = "AGENTS.md"
-	// agnosticMainFile is the CLI-agnostic instructions file. Lives
+	ClaudeAgentsMainFile = "AGENTS.md"
+	// AgnosticMainFile is the CLI-agnostic instructions file. Lives
 	// under the managed .agnostic-ai/ directory and holds a verbatim
 	// copy of the source CLI's top-level instructions (CLAUDE.md,
 	// AGENTS.md, GEMINI.md, etc.). Keeping it out of the project root
 	// avoids cluttering hand-authored files.
-	agnosticMainFile = ".agnostic-ai/AGNOSTIC_AI.md"
+	AgnosticMainFile = ".agnostic-ai/AGNOSTIC_AI.md"
 )
 
 type importCounts struct{ rules, agents, skills, hooks, mcps, commands int }
 
-// importFromClaude reads existing Claude Code config (CLAUDE.md and
+// ImportFromClaude reads existing Claude Code config (CLAUDE.md and
 // .claude/) under root and writes specs into the configured source
 // directories.
-func (im importer) importFromClaude(root string, src config.Sources, layout claudeLayout) error {
+func (im Importer) ImportFromClaude(root string, src config.Sources, layout claudeLayout) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.MCPs, src.Commands); err != nil {
 		return err
 	}
@@ -79,13 +79,13 @@ func (im importer) importFromClaude(root string, src config.Sources, layout clau
 	// would restore a duplicate copy under .claude/ on the next sync.
 	var helperExclude []string
 	if promotedNested {
-		helperExclude = append(helperExclude, claudeMainFile)
+		helperExclude = append(helperExclude, ClaudeMainFile)
 	}
 	helpers, err := im.captureHelperFiles(root, "claude", helperExclude...)
 	if err != nil {
 		return err
 	}
-	if c.mcps, err = im.importClaudeMCPWithSettings(root, im.importSourcePath(root, src.MCPs), layout.dir); err != nil {
+	if c.mcps, err = im.importClaudeMCPWithSettings(root, im.importSourcePath(root, src.MCPs), layout.Dir); err != nil {
 		return err
 	}
 	if c.commands, err = im.importClaudeCommands(root, im.importSourcePath(root, src.Commands), layout); err != nil {
@@ -101,14 +101,14 @@ func (im importer) importFromClaude(root string, src config.Sources, layout clau
 	}
 	im.printImportSummary(importKindCounts{spec.KindRule: c.rules, spec.KindAgent: c.agents, spec.KindSkill: c.skills, spec.KindHook: c.hooks, spec.KindMCP: c.mcps, spec.KindCommand: c.commands, spec.KindEnvironment: environments}, "")
 	switch mainResult {
-	case mirrorUnchanged:
+	case MirrorUnchanged:
 		verb := "says"
 		if strings.Contains(mainSrc, " and ") {
 			verb = "say"
 		}
-		im.output().Summaryf("  → %s unchanged (it already holds what %s %s)\n", agnosticMainFile, mainSrc, verb)
+		im.output().Summaryf("  → %s unchanged (it already holds what %s %s)\n", AgnosticMainFile, mainSrc, verb)
 	}
-	im.noteRepeatedClaudeModels(filepath.Join(root, layout.agents))
+	im.noteRepeatedClaudeModels(filepath.Join(root, layout.Agents))
 	if promotedNested {
 		im.noteNestedClaudeEntryFile(root)
 	}
@@ -123,18 +123,18 @@ func (im importer) importFromClaude(root string, src config.Sources, layout clau
 	}
 	if settingsImport.permissionsMoved {
 		im.output().Summaryf("  → %s seeded with permissions from %s/settings.json\n",
-			filepath.Join(src.Settings, claudePermissionsSpec+".yaml"), claudeDir)
+			filepath.Join(src.Settings, ClaudePermissionsSpec+".yaml"), claudeDir)
 	}
 	for _, h := range helpers {
 		im.output().Summaryf("  → %s seeded from %s/%s\n",
 			filepath.Join(config.AgnosticOverlayDir, "claude", h), claudeDir, h)
 	}
-	leftovers, err := im.claudeFilesNotImported(root, layout, mainSrc, environments > 0, im.files)
+	leftovers, err := im.claudeFilesNotImported(root, layout, mainSrc, environments > 0, im.Files)
 	if err != nil {
 		return err
 	}
 	im.reportClaudeFilesNotImported(leftovers)
-	if err := original.resolveClaudeNativeRefs(root, src, layout, im.sourceScope().claudeWrites, skillRefs); err != nil {
+	if err := original.resolveClaudeNativeRefs(root, src, layout, im.SourceScope().claudeWrites, skillRefs); err != nil {
 		return err
 	}
 	return nil
@@ -145,13 +145,13 @@ func (im importer) importFromClaude(root string, src config.Sources, layout clau
 // `./CLAUDE.md` or `./.claude/CLAUDE.md`; both are auto-loaded project
 // memory. agnostic-ai treats the nested form as the project's main
 // instructions when no root CLAUDE.md exists.
-var nestedClaudeMainFile = filepath.Join(claudeDir, claudeMainFile)
+var nestedClaudeMainFile = filepath.Join(claudeDir, ClaudeMainFile)
 
 // nestedClaudeAgentsMainFile is the nested half of the AGENTS.md
 // fallback. code.claude.com/docs/en/memory: "At session start: every
 // AGENTS.md and .claude/AGENTS.md in your working directory and the
 // directories above it."
-var nestedClaudeAgentsMainFile = filepath.Join(claudeDir, claudeAgentsMainFile)
+var nestedClaudeAgentsMainFile = filepath.Join(claudeDir, ClaudeAgentsMainFile)
 
 // claudeMainFileRung is one step of the precedence chain
 // mirrorClaudeMainFile walks.
@@ -176,17 +176,17 @@ type claudeMainFileRung struct {
 // copy of each pair is the lower-ranked one here because the root file
 // is the conventional home.
 var claudeMainFileChain = []claudeMainFileRung{
-	{name: claudeMainFile},
+	{name: ClaudeMainFile},
 	{name: nestedClaudeMainFile, nested: true},
-	{name: claudeAgentsMainFile, sharedEntryPoint: true},
+	{name: ClaudeAgentsMainFile, sharedEntryPoint: true},
 	{name: nestedClaudeAgentsMainFile},
 }
 
-// agentsMainFileImporters names every import source whose own top-level
+// AgentsMainFileImporters names every import source whose own top-level
 // instructions file is the root AGENTS.md. When one of them runs in the
 // same invocation as claude it mirrors that file itself (and codex also
 // shreds it into rule specs), so claude must not claim it too.
-var agentsMainFileImporters = map[string]bool{
+var AgentsMainFileImporters = map[string]bool{
 	"codex": true, "amp": true, "warp": true,
 	"crush": true, "kiro": true, "opencode": true,
 }
@@ -213,22 +213,22 @@ var agentsMainFileImporters = map[string]bool{
 // is true when the nested .claude/CLAUDE.md was used, written or kept
 // unchanged, signaling the caller to skip capturing it as a
 // claude-private helper overlay.
-func (im importer) mirrorClaudeMainFile(root string) (result mirrorResult, srcName string, promotedNested bool, err error) {
+func (im Importer) mirrorClaudeMainFile(root string) (result mirrorResult, srcName string, promotedNested bool, err error) {
 	if body, ok, err := im.claudeCompanionBody(root); err != nil || ok {
 		if err != nil {
-			return mirrorAbsent, claudeMainFile, false, err
+			return mirrorAbsent, ClaudeMainFile, false, err
 		}
-		pair := claudeAgentsMainFile + " and " + claudeMainFile
+		pair := ClaudeAgentsMainFile + " and " + ClaudeMainFile
 		changed, fenced := im.companionChanged(root)
 		if fenced && len(changed) == 0 {
-			return mirrorUnchanged, pair, false, nil
+			return MirrorUnchanged, pair, false, nil
 		}
 		label := pair
 		if fenced && len(changed) == 1 {
 			label = changed[0]
 		}
-		result, err := im.mirrorBodyAs(root, claudeMainFile, label, body, claudeAgentsMainFile)
-		if result == mirrorUnchanged {
+		result, err := im.mirrorBodyAs(root, ClaudeMainFile, label, body, ClaudeAgentsMainFile)
+		if result == MirrorUnchanged {
 			return result, pair, false, err
 		}
 		return result, label, false, err
@@ -238,20 +238,20 @@ func (im importer) mirrorClaudeMainFile(root string) (result mirrorResult, srcNa
 		if rung.sharedEntryPoint && claimed {
 			continue
 		}
-		result, err = im.mirrorMainFile(root, rung.name)
+		result, err = im.MirrorMainFile(root, rung.name)
 		if err == nil && result == mirrorAbsent {
 			continue
 		}
 		return result, rung.name, rung.nested && result != mirrorAbsent, err
 	}
-	return mirrorAbsent, claudeMainFile, false, nil
+	return mirrorAbsent, ClaudeMainFile, false, nil
 }
 
 // rootAgentsMainFileClaimedByPeer reports whether another source in the
 // current `import` run owns the root AGENTS.md.
-func (im importer) rootAgentsMainFileClaimedByPeer() bool {
-	for _, s := range im.sourceScope().sources {
-		if agentsMainFileImporters[s] {
+func (im Importer) rootAgentsMainFileClaimedByPeer() bool {
+	for _, s := range im.SourceScope().Sources {
+		if AgentsMainFileImporters[s] {
 			return true
 		}
 	}
@@ -266,9 +266,9 @@ const (
 	mirrorAbsent mirrorResult = iota
 	// mirrorWritten: AGNOSTIC_AI.md was (re)seeded from the source.
 	mirrorWritten
-	// mirrorUnchanged: AGNOSTIC_AI.md already holds what the source says,
+	// MirrorUnchanged: AGNOSTIC_AI.md already holds what the source says,
 	// or the source is the view sync renders from a fenced AGNOSTIC_AI.md.
-	mirrorUnchanged
+	MirrorUnchanged
 	// mirrorMerged: the source's new sections were added to the
 	// instructions AGNOSTIC_AI.md already held.
 	mirrorMerged
@@ -277,7 +277,7 @@ const (
 	mirrorKept
 )
 
-// mirrorMainFile copies <root>/<srcName> to
+// MirrorMainFile copies <root>/<srcName> to
 // <root>/.agnostic-ai/AGNOSTIC_AI.md. Returns mirrorAbsent when the
 // source is absent so the caller can skip its "seeded from <src>"
 // summary line, and mirrorKept when a fenced source is kept. Each importer calls this with the target's own
@@ -296,7 +296,7 @@ const (
 // AGENTS.md, ...) carries the header on line 1; carrying it back would
 // reseed the source you are meant to edit with a "Do not edit" banner
 // and break import->sync byte-stability (#429).
-func (im importer) mirrorMainFile(root, srcName string) (mirrorResult, error) {
+func (im Importer) MirrorMainFile(root, srcName string) (mirrorResult, error) {
 	src := filepath.Join(root, srcName)
 	data, err := im.readEntryFile(root, src)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -312,24 +312,24 @@ func (im importer) mirrorMainFile(root, srcName string) (mirrorResult, error) {
 // imports the AGENTS.md beside it: the AGENTS.md text, then what only
 // CLAUDE.md says in a `::target claude` fence. ok is false when CLAUDE.md
 // does not import AGENTS.md or either file is absent.
-func (im importer) claudeCompanionBody(root string) (body string, ok bool, err error) {
-	claude, err := im.readEntryFile(root, filepath.Join(root, claudeMainFile))
+func (im Importer) claudeCompanionBody(root string) (body string, ok bool, err error) {
+	claude, err := im.readEntryFile(root, filepath.Join(root, ClaudeMainFile))
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", false, nil
 	}
 	if err != nil {
-		return "", false, fmt.Errorf("mirror %s: %w", claudeMainFile, err)
+		return "", false, fmt.Errorf("mirror %s: %w", ClaudeMainFile, err)
 	}
 	rest, ok := adapters.SplitAgentsCompanion(header.Strip(adapters.StripGeneratedAppendices(string(claude))))
 	if !ok {
 		return "", false, nil
 	}
-	agents, err := im.readEntryFile(root, filepath.Join(root, claudeAgentsMainFile))
+	agents, err := im.readEntryFile(root, filepath.Join(root, ClaudeAgentsMainFile))
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", false, nil
 	}
 	if err != nil {
-		return "", false, fmt.Errorf("mirror %s: %w", claudeAgentsMainFile, err)
+		return "", false, fmt.Errorf("mirror %s: %w", ClaudeAgentsMainFile, err)
 	}
 	body = strings.TrimRight(header.Strip(adapters.StripGeneratedAppendices(string(agents))), "\n") + "\n"
 	if rest != "" {
@@ -344,11 +344,11 @@ func (im importer) claudeCompanionBody(root string) (body string, ok bool, err e
 // each file is compared with its own view. fenced is false when
 // AGNOSTIC_AI.md is missing or has no ::target fence, and then changed is
 // nil. A file that cannot be read counts as changed.
-func (im importer) companionChanged(root string) (changed []string, fenced bool) {
-	files := im.files
+func (im Importer) companionChanged(root string) (changed []string, fenced bool) {
+	files := im.Files
 	sess := adapters.NewSession(adapters.DiscardNotes)
 	sess.SetProjectFileAccess(files)
-	raw, err := sess.ReadInstructionsFile(root, agnosticMainFile)
+	raw, err := sess.ReadInstructionsFile(root, AgnosticMainFile)
 	if err != nil {
 		return nil, false
 	}
@@ -356,7 +356,7 @@ func (im importer) companionChanged(root string) (changed []string, fenced bool)
 	if !hasTargetFences(source) {
 		return nil, false
 	}
-	for _, name := range []string{claudeAgentsMainFile, claudeMainFile} {
+	for _, name := range []string{ClaudeAgentsMainFile, ClaudeMainFile} {
 		data, err := im.readEntryFile(root, filepath.Join(root, name))
 		if err != nil {
 			changed = append(changed, name)
@@ -373,19 +373,19 @@ func (im importer) companionChanged(root string) (changed []string, fenced bool)
 // mirrorBody writes body, captured from srcName, to AGNOSTIC_AI.md.
 // alsoCaptured names other entry points whose text body holds, so the
 // uncaptured-content warning skips them.
-func (im importer) mirrorBody(root, srcName, body string, alsoCaptured ...string) (mirrorResult, error) {
+func (im Importer) mirrorBody(root, srcName, body string, alsoCaptured ...string) (mirrorResult, error) {
 	return im.mirrorBodyAs(root, srcName, srcName, body, alsoCaptured...)
 }
 
 // mirrorBodyAs is mirrorBody with label naming the source in the summary
 // lines, while srcName stays the path that is read and compared.
-func (im importer) mirrorBodyAs(root, srcName, label, body string, alsoCaptured ...string) (mirrorResult, error) {
-	files := im.files
-	dst := filepath.Join(root, agnosticMainFile)
+func (im Importer) mirrorBodyAs(root, srcName, label, body string, alsoCaptured ...string) (mirrorResult, error) {
+	files := im.Files
+	dst := filepath.Join(root, AgnosticMainFile)
 	current := ""
 	sess := adapters.NewSession(adapters.DiscardNotes)
 	sess.SetProjectFileAccess(files)
-	existing, readErr := sess.ReadInstructionsFile(root, agnosticMainFile)
+	existing, readErr := sess.ReadInstructionsFile(root, AgnosticMainFile)
 	if _, refused := errors.AsType[*projectfs.LinkRefusal](readErr); refused {
 		return mirrorAbsent, readErr
 	}
@@ -395,39 +395,39 @@ func (im importer) mirrorBodyAs(root, srcName, label, body string, alsoCaptured 
 		// point is exactly that view there is nothing new to capture.
 		if hasTargetFences(current) &&
 			(strings.TrimSpace(current) == strings.TrimSpace(body) || im.matchesRenderedView(root, srcName, current, body)) {
-			return mirrorUnchanged, nil
+			return MirrorUnchanged, nil
 		}
 	}
 	// Instructions already captured, before this run or by an earlier
 	// source in it, are the user's: add what is new instead of replacing
 	// them (#1595).
-	if !isEntryPointSeed(current) {
+	if !IsEntryPointSeed(current) {
 		// A fenced source renders a view per tool, so an edit to one view
 		// cannot be placed without knowing which block it belongs to.
 		if hasTargetFences(current) {
-			im.output().Summaryf("  ! %s differs from what sync renders from the fenced %s; %s is unchanged, so merge the edit into it by hand\n", label, agnosticMainFile, agnosticMainFile)
+			im.output().Summaryf("  ! %s differs from what sync renders from the fenced %s; %s is unchanged, so merge the edit into it by hand\n", label, AgnosticMainFile, AgnosticMainFile)
 			return mirrorKept, nil
 		}
 		merged, titles, twice := markdown.FoldText(current, current, body)
 		// A multi-source run still writes, so the preview sees each
 		// source's proposal.
-		if merged == current && len(im.sourceScope().sources) == 0 {
-			return mirrorUnchanged, nil
+		if merged == current && len(im.SourceScope().Sources) == 0 {
+			return MirrorUnchanged, nil
 		}
-		if err := im.importWriteFile(dst, []byte(merged), 0o644); err != nil {
+		if err := im.ImportWriteFile(dst, []byte(merged), 0o644); err != nil {
 			return mirrorAbsent, fmt.Errorf("write %s: %w", dst, err)
 		}
 		im.reportMerged(titles, twice, label)
 		return mirrorMerged, nil
 	}
 
-	if err := im.importMkdirAll(filepath.Dir(dst)); err != nil {
+	if err := im.ImportMkdirAll(filepath.Dir(dst)); err != nil {
 		return mirrorAbsent, fmt.Errorf("mkdir %s: %w", filepath.Dir(dst), err)
 	}
-	if err := im.importWriteFile(dst, []byte(body), 0o644); err != nil {
+	if err := im.ImportWriteFile(dst, []byte(body), 0o644); err != nil {
 		return mirrorAbsent, fmt.Errorf("write %s: %w", dst, err)
 	}
-	im.output().Summaryf("  → %s seeded from %s\n", agnosticMainFile, label)
+	im.output().Summaryf("  → %s seeded from %s\n", AgnosticMainFile, label)
 	im.warnUncapturedEntryPoints(root, body, append([]string{srcName}, alsoCaptured...)...)
 	return mirrorWritten, nil
 }
@@ -443,13 +443,13 @@ func hasTargetFences(body string) bool {
 // so the readers are the enabled targets with their outputs.<t>.file
 // overrides, exactly as sync computes them. Without a loadable config
 // there is no view to trust, so it reports false.
-func (im importer) matchesRenderedView(root, srcName, source, body string) bool {
-	files := im.files
+func (im Importer) matchesRenderedView(root, srcName, source, body string) bool {
+	files := im.Files
 	cfg, _, err := config.LoadWithAccess(root, files)
 	if err != nil {
 		return false
 	}
-	host := im.hostForImport()
+	host := im.HostForImport()
 	if renderedViewIsWithAccess(host, cfg, spec.Bundle{}, srcName, source, body, files) {
 		return true
 	}
@@ -465,19 +465,19 @@ func (im importer) matchesRenderedView(root, srcName, source, body string) bool 
 	return renderedViewIsWithAccess(host, cfg, bundle, srcName, source, body, files)
 }
 
-func (im importer) loadProjectForComparison(root string) (*config.Config, spec.Bundle, error) {
+func (im Importer) loadProjectForComparison(root string) (*config.Config, spec.Bundle, error) {
 	out := im.output()
 	var load func([]spec.Layer) (spec.Bundle, error)
-	if im.files.Git != nil {
+	if im.Files.Git != nil {
 		load = func(layers []spec.Layer) (spec.Bundle, error) {
-			return spec.LoadLayeredWithAccess(layers, im.files)
+			return spec.LoadLayeredWithAccess(layers, im.Files)
 		}
 	}
-	_, stderr := im.streams()
-	return im.hostForImport().LoadProject(root, importProjectLoad{files: im.files, load: load, out: out, warnings: stderr})
+	_, stderr := im.Streams()
+	return im.HostForImport().LoadProject(root, ImportProjectLoad{Files: im.Files, Load: load, Out: out, Warnings: stderr})
 }
 
-func renderedViewIsWithAccess(host importHost, cfg *config.Config, bundle spec.Bundle, srcName, source, body string, access projectfs.Access) bool {
+func renderedViewIsWithAccess(host ImportHost, cfg *config.Config, bundle spec.Bundle, srcName, source, body string, access projectfs.Access) bool {
 	files, err := host.EntryPoints(access, cfg, bundle, cfg.Targets, source)
 	if err != nil {
 		return false
@@ -498,7 +498,7 @@ func renderedViewIsWithAccess(host importHost, cfg *config.Config, bundle spec.B
 // agnostic-ai provenance header (when present) is stripped so a
 // roundtrip does not carry it back into source specs. A missing srcDir
 // copies nothing.
-func (im importer) copyMarkdownDir(srcDir, dstDir string) (int, error) {
+func (im Importer) copyMarkdownDir(srcDir, dstDir string) (int, error) {
 	written, err := im.copyMarkdownDirTo(srcDir, dstDir)
 	return len(written), err
 }
@@ -506,13 +506,13 @@ func (im importer) copyMarkdownDir(srcDir, dstDir string) (int, error) {
 // copyMarkdownDirTo is copyMarkdownDir that returns each destination it
 // wrote. A native file with the flat name of a namespaced command spec
 // goes to that spec.
-func (im importer) copyMarkdownDirTo(srcDir, dstDir string) ([]string, error) {
+func (im Importer) copyMarkdownDirTo(srcDir, dstDir string) ([]string, error) {
 	return im.copyMarkdownDirSkipping(srcDir, dstDir, nil)
 }
 
 // copyMarkdownDirSkipping is copyMarkdownDirTo that leaves out each source
 // path in skip.
-func (im importer) copyMarkdownDirSkipping(srcDir, dstDir string, skip map[string]bool) ([]string, error) {
+func (im Importer) copyMarkdownDirSkipping(srcDir, dstDir string, skip map[string]bool) ([]string, error) {
 	if !im.dirExists(srcDir) || im.skippedByImportAll(im.importAllRoot(), srcDir, true) {
 		return nil, nil
 	}
@@ -554,7 +554,7 @@ type flatCommandSpec struct{ path, name string }
 // flatCommandSpecs maps each flat name the importing tool writes a
 // command spec in dir under, such as `git-commit` for `git:commit`, to
 // that spec, so an edit to the native file reaches it and keeps its name.
-func (im importer) flatCommandSpecs(dir string) map[string]flatCommandSpec {
+func (im Importer) flatCommandSpecs(dir string) map[string]flatCommandSpec {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil
@@ -579,7 +579,7 @@ func (im importer) flatCommandSpecs(dir string) map[string]flatCommandSpec {
 		paths = append(paths, path)
 	}
 	out := map[string]flatCommandSpec{}
-	for i, c := range adapters.FlatCommandNames(spec.Bundle{Commands: commands}, im.sourceScope().target).Commands {
+	for i, c := range adapters.FlatCommandNames(spec.Bundle{Commands: commands}, im.SourceScope().Target).Commands {
 		if c.Name != commands[i].Name || c.Name+".md" != filepath.Base(paths[i]) {
 			out[c.Name] = flatCommandSpec{path: paths[i], name: commands[i].Name}
 		}
@@ -593,7 +593,7 @@ func (im importer) flatCommandSpecs(dir string) map[string]flatCommandSpec {
 // nested files; walking the tree round-trips them back into
 // <dstDir>/<scope>/<name>.md (#411, claude target). The agnostic-ai
 // provenance header is stripped per file. Caller ensures srcDir exists.
-func (im importer) copyMarkdownTree(srcDir, dstDir string) (int, error) {
+func (im Importer) copyMarkdownTree(srcDir, dstDir string) (int, error) {
 	count := 0
 	if im.skippedByImportAll(im.importAllRoot(), srcDir, true) {
 		return 0, nil
@@ -630,13 +630,13 @@ func (im importer) copyMarkdownTree(srcDir, dstDir string) (int, error) {
 // copyMarkdownFile reads src, strips the agnostic-ai provenance header
 // when present, and writes the result to dst. Missing src is a no-op
 // so callers can probe optional paths without pre-checking existence.
-func (im importer) copyMarkdownFile(src, dst string) error {
+func (im Importer) copyMarkdownFile(src, dst string) error {
 	return im.copyMarkdownFileNamed(src, dst, "")
 }
 
 // copyMarkdownFileNamed is copyMarkdownFile that sets the spec's `name`
 // to name when it is not empty.
-func (im importer) copyMarkdownFileNamed(src, dst, name string) error {
+func (im Importer) copyMarkdownFileNamed(src, dst, name string) error {
 	data, err := im.readRegular(src)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -653,11 +653,11 @@ func (im importer) copyMarkdownFileNamed(src, dst, name string) error {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("read %s: %w", dst, err)
 	}
-	target := im.sourceScope().target
+	target := im.SourceScope().Target
 	if out, err = im.reconcileImportedModel(existing, out, dst, importedHasKey(out, "model") || commandFormatsWithModel[target]); err != nil {
 		return fmt.Errorf("scope model in %s: %w", dst, err)
 	}
-	if err := im.importMkdirAll(filepath.Dir(dst)); err != nil {
+	if err := im.ImportMkdirAll(filepath.Dir(dst)); err != nil {
 		return fmt.Errorf("mkdir %s: %w", filepath.Dir(dst), err)
 	}
 	if existing != nil && addsOnlyOwnModelEntries(existing, out, importModelTargets(target)) {
@@ -670,12 +670,12 @@ func (im importer) copyMarkdownFileNamed(src, dst, name string) error {
 }
 
 // mkdirAllSources creates each non-empty source directory under root.
-func (im importer) mkdirAllSources(root string, dirs ...string) error {
+func (im Importer) mkdirAllSources(root string, dirs ...string) error {
 	for _, d := range dirs {
 		if d == "" {
 			continue
 		}
-		if err := im.importMkdirAll(im.importSourcePath(root, d)); err != nil {
+		if err := im.ImportMkdirAll(im.importSourcePath(root, d)); err != nil {
 			return fmt.Errorf("mkdir %s: %w", d, err)
 		}
 	}

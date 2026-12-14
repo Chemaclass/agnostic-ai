@@ -36,7 +36,7 @@ func qwenPrivateField(value any, path string, sensitive, resolveRefs bool) strin
 			if key == "mcpServers" {
 				if servers, ok := jsonvalue.JSONRoundTrip(value[key]).(map[string]any); ok {
 					if refs := referenceMCPLiterals(servers); len(refs) > 0 {
-						field := next + "." + refs[0].server + "." + refs[0].field
+						field := next + "." + refs[0].server + "." + refs[0].Field
 						if refs[0].key != "" {
 							field += "." + refs[0].key
 						}

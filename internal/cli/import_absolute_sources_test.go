@@ -357,17 +357,17 @@ func TestImport_AbsoluteSourceAliasesSharePreviewWrites(t *testing.T) {
 		t.Fatalf("import: %v\n%s", err, out)
 	}
 	found := 0
-	for _, e := range preview.entries {
-		if e.path != filepath.ToSlash(filepath.Join(shared, "foo.md")) && e.path != filepath.ToSlash(filepath.Join(alias, "foo.md")) {
+	for _, e := range preview.Entries {
+		if e.Path != filepath.ToSlash(filepath.Join(shared, "foo.md")) && e.Path != filepath.ToSlash(filepath.Join(alias, "foo.md")) {
 			continue
 		}
 		found++
-		if got := readFile(t, filepath.FromSlash(e.path)); got != string(e.after) {
-			t.Errorf("preview differs from real alias destination %s: preview=%q real=%q", e.path, e.after, got)
+		if got := readFile(t, filepath.FromSlash(e.Path)); got != string(e.After) {
+			t.Errorf("preview differs from real alias destination %s: preview=%q real=%q", e.Path, e.After, got)
 		}
 	}
 	if found != 2 {
-		t.Errorf("preview lost lexical destinations: %#v", preview.entries)
+		t.Errorf("preview lost lexical destinations: %#v", preview.Entries)
 	}
 }
 
@@ -387,7 +387,7 @@ func TestImport_AbsoluteSourcesResolveClaudeNativeReferences(t *testing.T) {
 	if out, err := runAbsoluteImportCLI(t, "import", "claude"); err != nil {
 		t.Fatalf("import: %v\n%s", err, out)
 	}
-	got := readFile(t, agnosticMainFile)
+	got := readFile(t, AgnosticMainFile)
 	if strings.Contains(got, "@.claude/rules/style.md") || !strings.Contains(got, "Read "+filepath.ToSlash(filepath.Join(external, "review", "SKILL.md"))) {
 		t.Errorf("absolute references unresolved: %q", got)
 	}
@@ -446,17 +446,17 @@ func TestImport_AbsoluteHardLinkedSourcesSharePreviewWrites(t *testing.T) {
 				t.Fatalf("import: %v\n%s", err, out)
 			}
 			found := 0
-			for _, e := range preview.entries {
-				if e.path != filepath.ToSlash(rulePath) && e.path != filepath.ToSlash(agentPath) {
+			for _, e := range preview.Entries {
+				if e.Path != filepath.ToSlash(rulePath) && e.Path != filepath.ToSlash(agentPath) {
 					continue
 				}
 				found++
-				if got := readFile(t, filepath.FromSlash(e.path)); got != string(e.after) {
-					t.Errorf("preview differs from real hard-linked destination %s: preview=%q real=%q", e.path, e.after, got)
+				if got := readFile(t, filepath.FromSlash(e.Path)); got != string(e.After) {
+					t.Errorf("preview differs from real hard-linked destination %s: preview=%q real=%q", e.Path, e.After, got)
 				}
 			}
 			if found != 2 {
-				t.Errorf("preview lost hard-linked lexical destinations: %#v", preview.entries)
+				t.Errorf("preview lost hard-linked lexical destinations: %#v", preview.Entries)
 			}
 		})
 	}
@@ -517,17 +517,17 @@ func TestImport_AbsoluteSourceAncestorSharesMissingProjectDestination(t *testing
 	}
 	actual := readFile(t, path)
 	found := 0
-	for _, e := range preview.entries {
-		if e.path != filepath.ToSlash(path) && e.path != ".agnostic-ai/agents/foo.md" {
+	for _, e := range preview.Entries {
+		if e.Path != filepath.ToSlash(path) && e.Path != ".agnostic-ai/agents/foo.md" {
 			continue
 		}
 		found++
-		if string(e.after) != actual {
-			t.Errorf("preview differs from real overlapping destination %s: preview=%q real=%q", e.path, e.after, actual)
+		if string(e.After) != actual {
+			t.Errorf("preview differs from real overlapping destination %s: preview=%q real=%q", e.Path, e.After, actual)
 		}
 	}
 	if found != 2 {
-		t.Errorf("preview lost absolute/relative lexical destinations: %#v", preview.entries)
+		t.Errorf("preview lost absolute/relative lexical destinations: %#v", preview.Entries)
 	}
 }
 
@@ -543,9 +543,9 @@ func TestImport_RecoveryReadsRuleNamesFromMappedAbsoluteSources(t *testing.T) {
 		t.Fatal(err)
 	}
 	extra := filepath.Join(source, "bar.md")
-	for _, e := range preview.entries {
-		if e.path == filepath.ToSlash(extra) {
-			t.Errorf("preview recovered name already imported from foo.md: %s", e.path)
+	for _, e := range preview.Entries {
+		if e.Path == filepath.ToSlash(extra) {
+			t.Errorf("preview recovered name already imported from foo.md: %s", e.Path)
 		}
 	}
 	if _, err := os.Stat(source); !os.IsNotExist(err) {
@@ -580,9 +580,9 @@ func TestImport_RecoveryReadsRuleNamesThroughAbsoluteSourceAlias(t *testing.T) {
 		t.Fatal(err)
 	}
 	extra := filepath.Join(rules, "bar.md")
-	for _, entry := range preview.entries {
-		if entry.path == filepath.ToSlash(extra) {
-			t.Errorf("preview recovered a rule name already imported through its alias: %s", entry.path)
+	for _, entry := range preview.Entries {
+		if entry.Path == filepath.ToSlash(extra) {
+			t.Errorf("preview recovered a rule name already imported through its alias: %s", entry.Path)
 		}
 	}
 	if _, err := os.Stat(filepath.Join(rules, "foo.md")); !os.IsNotExist(err) {
@@ -610,9 +610,9 @@ func TestImport_RecoveryReadsRuleNamesFromAbsoluteRuleAlias(t *testing.T) {
 		t.Fatal(err)
 	}
 	extra := filepath.Join(rules, "bar.md")
-	for _, entry := range preview.entries {
-		if entry.path == filepath.ToSlash(extra) {
-			t.Errorf("preview recovered an existing rule name: %s", entry.path)
+	for _, entry := range preview.Entries {
+		if entry.Path == filepath.ToSlash(extra) {
+			t.Errorf("preview recovered an existing rule name: %s", entry.Path)
 		}
 	}
 	if out, err := runAbsoluteImportCLI(t, "import", "kilo"); err != nil {
@@ -680,17 +680,17 @@ func testImportSourceAliasesShareNewFiles(t *testing.T, cursorRule string) {
 	}
 	actual := readFile(t, path)
 	found := 0
-	for _, entry := range preview.entries {
-		if entry.path != filepath.ToSlash(path) && entry.path != ".agnostic-ai/rules/foo.md" {
+	for _, entry := range preview.Entries {
+		if entry.Path != filepath.ToSlash(path) && entry.Path != ".agnostic-ai/rules/foo.md" {
 			continue
 		}
 		found++
-		if string(entry.after) != actual {
-			t.Errorf("preview differs from real shared destination %s: preview=%q real=%q", entry.path, entry.after, actual)
+		if string(entry.After) != actual {
+			t.Errorf("preview differs from real shared destination %s: preview=%q real=%q", entry.Path, entry.After, actual)
 		}
 	}
 	if found != 2 {
-		t.Errorf("preview lost relative or absolute destination: %#v", preview.entries)
+		t.Errorf("preview lost relative or absolute destination: %#v", preview.Entries)
 	}
 }
 

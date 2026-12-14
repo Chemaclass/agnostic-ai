@@ -52,7 +52,7 @@ func reportDivergentHookScripts(cmd *cobra.Command, root string) (bool, error) {
 		}
 		cmd.Println("      consolidate by moving the agreed body to")
 		cmd.Printf("      %s/%s and deleting the per-tool copies,\n",
-			agnosticScriptsDir, d.Script)
+			AgnosticScriptsDir, d.Script)
 		cmd.Println("      or document the intentional divergence in a sibling note.")
 	}
 	if len(divergent) == 0 {
@@ -73,7 +73,7 @@ type divergentHookScript struct {
 // root whose bodies differ across tools. captured reports whether any
 // per-tool script exists at all.
 func collectDivergentHookScripts(root string) (divergent []divergentHookScript, captured bool, err error) {
-	variants, err := collectHookScriptVariants(root, filepath.Join(root, agnosticScriptsDir))
+	variants, err := collectHookScriptVariants(root, filepath.Join(root, AgnosticScriptsDir))
 	if err != nil {
 		return nil, false, err
 	}

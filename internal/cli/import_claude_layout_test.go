@@ -11,24 +11,24 @@ import (
 // With no overrides the layout is the default tree, so every existing
 // caller keeps reading exactly where it always did.
 func TestClaudeLayoutFor_DefaultsUnchanged(t *testing.T) {
-	if got := claudeLayoutFor(&config.Config{}); got != defaultClaudeLayout() {
-		t.Errorf("claudeLayoutFor(empty) = %+v, want %+v", got, defaultClaudeLayout())
+	if got := ClaudeLayoutFor(&config.Config{}); got != DefaultClaudeLayout() {
+		t.Errorf("claudeLayoutFor(empty) = %+v, want %+v", got, DefaultClaudeLayout())
 	}
-	if got := claudeLayoutFor(nil); got != defaultClaudeLayout() {
-		t.Errorf("claudeLayoutFor(nil) = %+v, want %+v", got, defaultClaudeLayout())
+	if got := ClaudeLayoutFor(nil); got != DefaultClaudeLayout() {
+		t.Errorf("claudeLayoutFor(nil) = %+v, want %+v", got, DefaultClaudeLayout())
 	}
 }
 
 // `outputs.claude.dir` moves the whole tool directory, and the layout
 // has to follow it or import reads an empty default path (#852).
 func TestClaudeLayoutFor_FollowsTheDirOverride(t *testing.T) {
-	got := claudeLayoutFor(movedClaudeConfig("vendor/.claude"))
+	got := ClaudeLayoutFor(movedClaudeConfig("vendor/.claude"))
 	want := claudeLayout{
-		dir:      filepath.FromSlash("vendor/.claude"),
+		Dir:      filepath.FromSlash("vendor/.claude"),
 		rules:    filepath.FromSlash("vendor/.claude/rules"),
-		commands: filepath.FromSlash("vendor/.claude/commands"),
-		agents:   filepath.FromSlash("vendor/.claude/agents"),
-		skills:   filepath.FromSlash("vendor/.claude/skills"),
+		Commands: filepath.FromSlash("vendor/.claude/commands"),
+		Agents:   filepath.FromSlash("vendor/.claude/agents"),
+		Skills:   filepath.FromSlash("vendor/.claude/skills"),
 	}
 	if got != want {
 		t.Errorf("claudeLayoutFor(moved) = %+v, want %+v", got, want)
@@ -41,12 +41,12 @@ func TestClaudeLayoutFor_FollowsPerKindOverrides(t *testing.T) {
 	cfg := &config.Config{Outputs: map[string]config.Output{"claude": {
 		Dir: "vendor/.claude", CommandsDir: "tools/cmds", AgentsDir: "tools/agents",
 	}}}
-	got := claudeLayoutFor(cfg)
-	if got.commands != filepath.FromSlash("tools/cmds") {
-		t.Errorf("commands = %q, want tools/cmds", got.commands)
+	got := ClaudeLayoutFor(cfg)
+	if got.Commands != filepath.FromSlash("tools/cmds") {
+		t.Errorf("commands = %q, want tools/cmds", got.Commands)
 	}
-	if got.agents != filepath.FromSlash("tools/agents") {
-		t.Errorf("agents = %q, want tools/agents", got.agents)
+	if got.Agents != filepath.FromSlash("tools/agents") {
+		t.Errorf("agents = %q, want tools/agents", got.Agents)
 	}
 	if got.rules != filepath.FromSlash("vendor/.claude/rules") {
 		t.Errorf("rules = %q, want it under the moved dir", got.rules)
@@ -63,7 +63,7 @@ func TestImportFromClaude_ReadsAMovedDirectory(t *testing.T) {
 	writeFile(t, filepath.Join(root, moved, "agents", "explorer.md"), "---\nname: explorer\n---\nExplore.\n")
 	writeFile(t, filepath.Join(root, moved, "skills", "review", "SKILL.md"), "---\nname: review\ndescription: Review\n---\nReview.\n")
 
-	if err := importFromClaude(root, rootSources(), claudeLayoutFor(movedClaudeConfig("vendor/.claude"))); err != nil {
+	if err := importFromClaude(root, rootSources(), ClaudeLayoutFor(movedClaudeConfig("vendor/.claude"))); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 

@@ -16,13 +16,13 @@ import (
 )
 
 func readOpencodeMCP(native opencodeImportConfig) (map[string]any, bool, error) {
-	path := native.source(opencodeMCPKey)
-	mcp, _ := native.doc[opencodeMCPKey].(map[string]any)
+	path := native.source(OpencodeMCPKey)
+	mcp, _ := native.doc[OpencodeMCPKey].(map[string]any)
 	servers, envelope := mcp["servers"].(map[string]any)
 	if !envelope {
 		return mcp, false, nil
 	}
-	if opencodeV1MCPEntry(servers) {
+	if OpencodeV1MCPEntry(servers) {
 		for key, value := range servers {
 			switch key {
 			case "headers", "environment", "oauth", "timeout", "requestOptions":
@@ -31,7 +31,7 @@ func readOpencodeMCP(native opencodeImportConfig) (map[string]any, bool, error) 
 			if strings.HasPrefix(key, "x-") {
 				continue
 			}
-			if entry, object := value.(map[string]any); object && opencodeV1MCPEntry(entry) {
+			if entry, object := value.(map[string]any); object && OpencodeV1MCPEntry(entry) {
 				return nil, false, fmt.Errorf("parse %s: mcp.servers mixes a V1 entry with a V2 server %q", path, key)
 			}
 		}
@@ -39,7 +39,7 @@ func readOpencodeMCP(native opencodeImportConfig) (map[string]any, bool, error) 
 	}
 	for key, value := range mcp {
 		entry, object := value.(map[string]any)
-		if key != "servers" && object && opencodeV1MCPEntry(entry) {
+		if key != "servers" && object && OpencodeV1MCPEntry(entry) {
 			return nil, false, fmt.Errorf("parse %s: mcp mixes V2 servers with a V1 server %q", path, key)
 		}
 	}
@@ -51,7 +51,7 @@ func readOpencodeMCP(native opencodeImportConfig) (map[string]any, bool, error) 
 	return mcp, true, nil
 }
 
-func opencodeV1MCPEntry(entry map[string]any) bool {
+func OpencodeV1MCPEntry(entry map[string]any) bool {
 	_, commandString := entry["command"].(string)
 	_, commandArray := entry["command"].([]any)
 	_, url := entry["url"].(string)
@@ -59,7 +59,7 @@ func opencodeV1MCPEntry(entry map[string]any) bool {
 	return commandString || commandArray || url || typeName == "local" || typeName == "remote"
 }
 
-func (im importer) planOpencodeV2MCP(root string, sources config.Sources, path string, mcp map[string]any) (map[string]any, error) {
+func (im Importer) planOpencodeV2MCP(root string, sources config.Sources, path string, mcp map[string]any) (map[string]any, error) {
 	bundle, err := im.loadOpencodeOwners(root, sources)
 	if err != nil {
 		return nil, err
@@ -67,13 +67,13 @@ func (im importer) planOpencodeV2MCP(root string, sources config.Sources, path s
 	if entries := bundle.MCPs; len(entries) > 0 {
 		return nil, fmt.Errorf("import %s: native V2 MCP settings conflict with portable MCP spec %s", path, entries[0].Path)
 	}
-	if owner, _ := im.opencodeSettingsOwner(bundle, root, sources, opencodeMCPKey, "opencode-mcp.yaml"); owner != "" {
+	if owner, _ := im.opencodeSettingsOwner(bundle, root, sources, OpencodeMCPKey, "opencode-mcp.yaml"); owner != "" {
 		return nil, fmt.Errorf("import %s: native V2 MCP settings conflict with settings spec %s", path, owner)
 	}
 	servers := mcp["servers"].(map[string]any)
 	normalized := map[string]any{}
 	for name, raw := range servers {
-		entry := normalizeOpencodeMCPEntry(raw.(map[string]any))
+		entry := NormalizeOpencodeMCPEntry(raw.(map[string]any))
 		unknown := maps.Clone(entry)
 		for _, key := range []string{"command", "args", "url", "env", "headers", "disabled"} {
 			delete(unknown, key)
@@ -85,8 +85,8 @@ func (im importer) planOpencodeV2MCP(root string, sources config.Sources, path s
 	}
 	refs := referenceMCPLiterals(normalized)
 	for _, ref := range refs {
-		if ref.leftOut {
-			return nil, fmt.Errorf("import %s: mcp.servers.%s.%s holds a credential import cannot rewrite", path, ref.server, ref.field)
+		if ref.LeftOut {
+			return nil, fmt.Errorf("import %s: mcp.servers.%s.%s holds a credential import cannot rewrite", path, ref.server, ref.Field)
 		}
 	}
 	defaults := maps.Clone(mcp)
@@ -129,18 +129,18 @@ func (im importer) planOpencodeV2MCP(root string, sources config.Sources, path s
 
 // loadOpencodeOwners loads the MCP and settings specs that already apply
 // to OpenCode, so an import can refuse to write a key another spec owns.
-func (im importer) loadOpencodeOwners(root string, sources config.Sources) (spec.Bundle, error) {
-	path := filepath.Join(root, opencodeMCPFile)
+func (im Importer) loadOpencodeOwners(root string, sources config.Sources) (spec.Bundle, error) {
+	path := filepath.Join(root, OpencodeMCPFile)
 	ownerSources := config.Sources{
 		MCPs:     im.importSourcePath(root, sources.MCPs),
 		Settings: im.importSourcePath(root, sources.Settings),
 	}
-	_, stderr := im.streams()
-	layers, err := im.hostForImport().Layers(root, &config.Config{Sources: ownerSources}, stderr, false)
+	_, stderr := im.Streams()
+	layers, err := im.HostForImport().Layers(root, &config.Config{Sources: ownerSources}, stderr, false)
 	if err != nil {
 		return spec.Bundle{}, fmt.Errorf("import %s: resolve existing spec owners: %w", path, err)
 	}
-	bundle, err := spec.LoadLayeredWithAccess(layers, im.files)
+	bundle, err := spec.LoadLayeredWithAccess(layers, im.Files)
 	if err != nil {
 		return spec.Bundle{}, fmt.Errorf("import %s: inspect existing specs: %w", path, err)
 	}
@@ -151,7 +151,7 @@ func (im importer) loadOpencodeOwners(root string, sources config.Sources) (spec
 // spec other than file that sets `x-opencode.<key>`, or "". Sync writes
 // the last spec's value for such a key, so a second owner would silently
 // replace the first.
-func (im importer) opencodeSettingsOwner(bundle spec.Bundle, root string, sources config.Sources, key, file string) (string, any) {
+func (im Importer) opencodeSettingsOwner(bundle spec.Bundle, root string, sources config.Sources, key, file string) (string, any) {
 	own := filepath.Clean(filepath.Join(im.importSourcePath(root, sources.Settings), file))
 	path, value := "", any(nil)
 	for _, entry := range bundle.Settings {
@@ -188,14 +188,14 @@ func opencodeNativeCredentialView(value any) any {
 	}
 }
 
-func (im importer) writeOpencodeV2MCP(mcp map[string]any, dstDir string) error {
+func (im Importer) writeOpencodeV2MCP(mcp map[string]any, dstDir string) error {
 	doc := map[string]any{"target": "opencode", "x-opencode": map[string]any{"mcp": mcp}}
 	raw, err := yaml.Marshal(doc)
 	if err != nil {
 		return fmt.Errorf("marshal native OpenCode MCP settings: %w", err)
 	}
 	path := filepath.Join(dstDir, "opencode-mcp.yaml")
-	if err := im.importWriteFile(path, raw, 0o644); err != nil {
+	if err := im.ImportWriteFile(path, raw, 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil

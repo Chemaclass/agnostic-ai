@@ -625,7 +625,7 @@ func lintMCPNonJSONValues(mcps []spec.Entry) []lintFinding {
 
 func lintMCPMissingRequiredField(mcps []spec.Entry, targets ...string) []lintFinding {
 	if len(targets) == 0 {
-		for _, target := range allTargets {
+		for _, target := range AllTargets {
 			targets = append(targets, target.Name)
 		}
 	}

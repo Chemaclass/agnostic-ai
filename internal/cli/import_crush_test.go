@@ -126,10 +126,10 @@ func TestImportCrush_RoundTripFixedPoint(t *testing.T) {
 // known source, but a typo near it still fails fast in a multi-source
 // import.
 func TestImportCrush_KnownSourceWiredIn(t *testing.T) {
-	if !isKnownImportSource("crush") {
+	if !IsKnownImportSource("crush") {
 		t.Error("crush should be a known import source")
 	}
-	if !isKnownImportSource("kiro") {
+	if !IsKnownImportSource("kiro") {
 		t.Error("kiro should be a known import source")
 	}
 	sources := importSources()

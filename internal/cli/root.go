@@ -300,8 +300,8 @@ func loadProjectWarningWithAccess(root string, load func([]spec.Layer) (spec.Bun
 	if err != nil {
 		return nil, spec.Bundle{}, err
 	}
-	im := importer{files: files}
-	resolveProjectMCPCommands(im.importProjectFilesRoot(root), &b, out)
+	im := Importer{Files: files}
+	resolveProjectMCPCommands(im.ImportProjectFilesRoot(root), &b, out)
 	b.ApplyModelTiers(cfg.Models)
 	return cfg, keepLocalOutOfCommittedWithAccess(cfg, b, files), nil
 }

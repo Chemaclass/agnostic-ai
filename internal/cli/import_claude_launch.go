@@ -29,12 +29,12 @@ const claudeLaunchSpecName = "dev"
 // `command`. A file with a configuration that has neither is left whole
 // with a note. So is a file sync wrote, or one whose destination spec
 // already exists.
-func (im importer) importClaudeLaunch(root string, src config.Sources, layout claudeLayout) (int, error) {
+func (im Importer) importClaudeLaunch(root string, src config.Sources, layout claudeLayout) (int, error) {
 	if src.Environments == "" {
 		return 0, nil
 	}
-	claudeLaunchFile := filepath.Join(layout.dir, claudeLaunchFileName)
-	for _, p := range ledger.ReadStateFileWithAccess(root, im.files).Outputs {
+	claudeLaunchFile := filepath.Join(layout.Dir, claudeLaunchFileName)
+	for _, p := range ledger.ReadStateFileWithAccess(root, im.Files).Outputs {
 		if filepath.Clean(filepath.FromSlash(p)) == claudeLaunchFile {
 			return 0, nil
 		}
@@ -126,10 +126,10 @@ func (im importer) importClaudeLaunch(root string, src config.Sources, layout cl
 	if err != nil {
 		return 0, fmt.Errorf("marshal %s: %w", out, err)
 	}
-	if err := im.importMkdirAll(dstDir); err != nil {
+	if err := im.ImportMkdirAll(dstDir); err != nil {
 		return 0, fmt.Errorf("mkdir %s: %w", dstDir, err)
 	}
-	if err := im.importWriteFile(out, body, 0o644); err != nil {
+	if err := im.ImportWriteFile(out, body, 0o644); err != nil {
 		return 0, fmt.Errorf("write %s: %w", out, err)
 	}
 	return 1, nil
@@ -295,9 +295,9 @@ var environmentSourceFiles = []struct{ tool, path string }{
 // environment file must carry `targets: [<tool>]`: another tool keeps a
 // hand-written environment file, not one sync wrote, whose spec would
 // otherwise merge with this one.
-func (im importer) scopeImportedEnvironment(root, tool string) bool {
+func (im Importer) scopeImportedEnvironment(root, tool string) bool {
 	written := map[string]bool{}
-	for _, p := range ledger.ReadStateFileWithAccess(root, im.files).Outputs {
+	for _, p := range ledger.ReadStateFileWithAccess(root, im.Files).Outputs {
 		written[filepath.Clean(filepath.FromSlash(p))] = true
 	}
 	for _, f := range environmentSourceFiles {

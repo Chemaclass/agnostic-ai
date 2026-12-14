@@ -11,16 +11,16 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-type importProjectLoad struct {
-	files          projectfs.Access
-	load           func([]spec.Layer) (spec.Bundle, error)
-	out            importRunOutput
-	warnings       io.Writer
-	previewSources bool
+type ImportProjectLoad struct {
+	Files          projectfs.Access
+	Load           func([]spec.Layer) (spec.Bundle, error)
+	Out            ImportRunOutput
+	Warnings       io.Writer
+	PreviewSources bool
 }
 
 type importSpecs interface {
-	LoadProject(root string, options importProjectLoad) (*config.Config, spec.Bundle, error)
+	LoadProject(root string, options ImportProjectLoad) (*config.Config, spec.Bundle, error)
 	Layers(root string, cfg *config.Config, warnings io.Writer, withPreviewBuiltins bool) ([]spec.Layer, error)
 	UserLayer(root string, warnings io.Writer) (spec.Layer, bool)
 }
@@ -28,36 +28,36 @@ type importSpecs interface {
 type importRenderer interface {
 	PriorLedger() adapters.PriorLedger
 	ToolClaims(files projectfs.Access, adapter adapters.Adapter, b spec.Bundle, cfg *config.Config) ([]adapters.CapturedFile, error)
-	EntryPoints(files projectfs.Access, cfg *config.Config, b spec.Bundle, targets []string, body string) ([]importEntryPoint, error)
+	EntryPoints(files projectfs.Access, cfg *config.Config, b spec.Bundle, targets []string, body string) ([]ImportEntryPoint, error)
 	ToolFiles(files projectfs.Access, adapter adapters.Adapter, b spec.Bundle, cfg *config.Config) ([]adapters.CapturedFile, error)
 	KeepLocalOutOfCommitted(cfg *config.Config, b spec.Bundle, files projectfs.Access) spec.Bundle
 }
 
 type importGuard interface {
 	HoldPriorState(root string, prev ledger.SyncStateFile) (release func())
-	AppliedPacks(project string, modes map[string]fs.FileMode, out importRunOutput) (importAppliedPacksView, error)
+	AppliedPacks(project string, modes map[string]fs.FileMode, out ImportRunOutput) (ImportAppliedPacksView, error)
 	CheckLockPath(root string) error
 }
 
-type importHost interface {
+type ImportHost interface {
 	importSpecs
 	importRenderer
 	importGuard
-	Preview() (importHost, func() error)
+	Preview() (ImportHost, func() error)
 }
 
-type importAppliedPacksView interface {
+type ImportAppliedPacksView interface {
 	SkipMCPs(path, container string, data []byte) (map[string]bool, error)
 	SkipSkill(path string) (bool, error)
 	Close()
 }
 
-type importEntryPoint struct {
+type ImportEntryPoint struct {
 	Path    string
 	Content string
 }
 
-func importHostOrMissing(host importHost) importHost {
+func importHostOrMissing(host ImportHost) ImportHost {
 	if host == nil {
 		return missingImportHost{}
 	}
@@ -66,7 +66,7 @@ func importHostOrMissing(host importHost) importHost {
 
 type missingImportHost struct{}
 
-func (missingImportHost) LoadProject(string, importProjectLoad) (*config.Config, spec.Bundle, error) {
+func (missingImportHost) LoadProject(string, ImportProjectLoad) (*config.Config, spec.Bundle, error) {
 	panic("import host: LoadProject called without a host")
 }
 
@@ -78,7 +78,7 @@ func (missingImportHost) UserLayer(string, io.Writer) (spec.Layer, bool) {
 	panic("import host: UserLayer called without a host")
 }
 
-func (missingImportHost) EntryPoints(projectfs.Access, *config.Config, spec.Bundle, []string, string) ([]importEntryPoint, error) {
+func (missingImportHost) EntryPoints(projectfs.Access, *config.Config, spec.Bundle, []string, string) ([]ImportEntryPoint, error) {
 	panic("import host: EntryPoints called without a host")
 }
 
@@ -102,7 +102,7 @@ func (missingImportHost) HoldPriorState(string, ledger.SyncStateFile) func() {
 	panic("import host: HoldPriorState called without a host")
 }
 
-func (missingImportHost) AppliedPacks(string, map[string]fs.FileMode, importRunOutput) (importAppliedPacksView, error) {
+func (missingImportHost) AppliedPacks(string, map[string]fs.FileMode, ImportRunOutput) (ImportAppliedPacksView, error) {
 	panic("import host: AppliedPacks called without a host")
 }
 
@@ -110,6 +110,6 @@ func (missingImportHost) CheckLockPath(string) error {
 	panic("import host: CheckLockPath called without a host")
 }
 
-func (missingImportHost) Preview() (importHost, func() error) {
+func (missingImportHost) Preview() (ImportHost, func() error) {
 	panic("import host: Preview called without a host")
 }

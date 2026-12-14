@@ -41,31 +41,31 @@ func dryRunImport(args []string, prepare func(atomicfile.Writer) error, overwrit
 // fail the preview as they fail a real run without overwrite.
 func reportImportPlan(args []string, prepare func(atomicfile.Writer) error, overwrite, diff bool, requirements requirementOptions, outputs ...runOutput) error {
 	preview, err := planImport(args, prepare, requirements, outputs...)
-	preview.overwrite = overwrite
+	preview.Overwrite = overwrite
 	if prepare == nil {
 		// The command that writes this plan. `init --from` previews through
 		// here too, and its own output names its command.
-		preview.command = "agnostic-ai import " + strings.Join(args, " ")
+		preview.Command = "agnostic-ai import " + strings.Join(args, " ")
 		if overwrite {
-			preview.command += " --overwrite"
+			preview.Command += " --overwrite"
 		}
 	}
 	if err != nil {
 		// A real run that fails this way undoes its writes, so the plan
 		// is empty; one that keeps the other sources' writes still fails,
 		// so the plan ends without the command.
-		if importUndoesWrites(err) {
-			preview.entries = nil
+		if ImportUndoesWrites(err) {
+			preview.Entries = nil
 		}
-		preview.command = ""
+		preview.Command = ""
 	}
 	if diff {
 		printImportPreview(os.Stdout, preview)
 	} else {
 		printImportPlan(os.Stdout, preview)
 	}
-	if blocked := preview.blocked(); len(blocked) > 0 {
-		return errors.Join(err, importOverwriteErrorf(blocked, func([]string) string { return importOverwriteRemedy(args) }, "so the import would stop before it writes any spec"))
+	if blocked := preview.Blocked(); len(blocked) > 0 {
+		return errors.Join(err, ImportOverwriteErrorf(blocked, func([]string) string { return ImportOverwriteRemedy(args) }, "so the import would stop before it writes any spec"))
 	}
 	return err
 }
@@ -87,23 +87,23 @@ func printImportStop(w io.Writer, blocked int) {
 // as it is counts as unchanged and is not listed, as a real re-import
 // reports no change for it. A plan a real run would stop on marks each
 // spec that stops it and ends by saying so instead of counting writes.
-func printImportPlan(w io.Writer, p importPreview) {
-	blocked := p.blocked()
-	for _, e := range p.entries {
+func printImportPlan(w io.Writer, p ImportPreview) {
+	blocked := p.Blocked()
+	for _, e := range p.Entries {
 		switch {
-		case e.status() == "unchanged":
-		case e.overwrites && !p.overwrite:
-			_, _ = fmt.Fprintf(w, "  would replace %s (needs --overwrite)\n", term.Printable(filepath.FromSlash(e.path)))
+		case e.Status() == "unchanged":
+		case e.Overwrites && !p.Overwrite:
+			_, _ = fmt.Fprintf(w, "  would replace %s (needs --overwrite)\n", term.Printable(filepath.FromSlash(e.Path)))
 		default:
-			_, _ = fmt.Fprintf(w, "  would write %s\n", term.Printable(filepath.FromSlash(e.path)))
+			_, _ = fmt.Fprintf(w, "  would write %s\n", term.Printable(filepath.FromSlash(e.Path)))
 		}
 	}
 	if len(blocked) > 0 {
 		printImportStop(w, len(blocked))
 		return
 	}
-	printImportOverwrites(w, p.overwrites())
-	writes, unchanged := p.writes(), len(p.entries)-p.writes()
+	printImportOverwrites(w, p.Overwrites())
+	writes, unchanged := p.Writes(), len(p.Entries)-p.Writes()
 	switch {
 	case writes == 0 && unchanged > 0:
 		_, _ = fmt.Fprintf(w, "dry-run: no file would change (%d unchanged)\n", unchanged)
@@ -112,8 +112,8 @@ func printImportPlan(w io.Writer, p importPreview) {
 	default:
 		_, _ = fmt.Fprintf(w, "dry-run: %d file%s would be written\n", writes, english.Plural(writes))
 	}
-	if p.command != "" && writes > 0 {
-		_, _ = fmt.Fprintf(w, "nothing was written; run %s to write this plan\n", p.command)
+	if p.Command != "" && writes > 0 {
+		_, _ = fmt.Fprintf(w, "nothing was written; run %s to write this plan\n", p.Command)
 	}
 }
 
@@ -123,66 +123,66 @@ func printImportPlan(w io.Writer, p importPreview) {
 // sources proposing different content for one destination. A spec a real
 // run would stop on shows as `replace`, and the report then ends by
 // saying the import would stop.
-func printImportPreview(w io.Writer, p importPreview) {
-	numbered := make([]string, len(p.order))
-	for i, s := range p.order {
+func printImportPreview(w io.Writer, p ImportPreview) {
+	numbered := make([]string, len(p.Order))
+	for i, s := range p.Order {
 		numbered[i] = fmt.Sprintf("%d. %s", i+1, s)
 	}
 	_, _ = fmt.Fprintf(w, "import order: %s\n", strings.Join(numbered, ", "))
 
 	counts := map[string]int{}
 	conflicts := 0
-	for _, e := range p.entries {
-		counts[e.status()]++
-		status := e.status()
-		if e.overwrites && !p.overwrite {
+	for _, e := range p.Entries {
+		counts[e.Status()]++
+		status := e.Status()
+		if e.Overwrites && !p.Overwrite {
 			// A real run stops on this one instead of changing it.
 			status = "replace"
 		}
-		_, _ = fmt.Fprintf(w, "  %-9s %s  (%s)\n", status, term.Printable(e.path), strings.Join(e.sources, ", "))
+		_, _ = fmt.Fprintf(w, "  %-9s %s  (%s)\n", status, term.Printable(e.Path), strings.Join(e.Sources, ", "))
 	}
-	for _, e := range p.entries {
-		if !e.conflict {
+	for _, e := range p.Entries {
+		if !e.Conflict {
 			continue
 		}
 		conflicts++
 		_, _ = fmt.Fprintf(w, "  ! conflict %s: %s propose different content; %s (last) is kept\n",
-			term.Printable(e.path), strings.Join(e.sources, ", "), e.winner)
+			term.Printable(e.Path), strings.Join(e.Sources, ", "), e.Winner)
 	}
-	if p.overwrite {
-		printImportOverwrites(w, p.overwrites())
+	if p.Overwrite {
+		printImportOverwrites(w, p.Overwrites())
 	}
-	for _, e := range p.entries {
-		if e.status() != "unchanged" {
+	for _, e := range p.Entries {
+		if e.Status() != "unchanged" {
 			_, _ = fmt.Fprint(w, importPreviewDiff(e))
 		}
 	}
 	_, _ = fmt.Fprintf(w, "dry-run: %d file%s checked (%d created, %d changed, %d unchanged), %d source conflict%s; nothing was written\n",
-		len(p.entries), english.Plural(len(p.entries)), counts["create"], counts["change"], counts["unchanged"], conflicts, english.Plural(conflicts))
-	if blocked := p.blocked(); len(blocked) > 0 {
+		len(p.Entries), english.Plural(len(p.Entries)), counts["create"], counts["change"], counts["unchanged"], conflicts, english.Plural(conflicts))
+	if blocked := p.Blocked(); len(blocked) > 0 {
 		printImportStop(w, len(blocked))
 		return
 	}
-	if p.command != "" && p.writes() > 0 {
-		_, _ = fmt.Fprintf(w, "run %s to write this plan\n", p.command)
+	if p.Command != "" && p.Writes() > 0 {
+		_, _ = fmt.Fprintf(w, "run %s to write this plan\n", p.Command)
 	}
 }
 
 // importPreviewDiff renders one destination's change. Binary content
 // gets a size line instead of a diff.
-func importPreviewDiff(e importPreviewEntry) string {
-	name := term.Printable(e.path)
-	if !e.linked && (isBinary(e.before) || isBinary(e.after)) {
-		return fmt.Sprintf("binary %s: %d -> %d bytes\n", name, len(e.before), len(e.after))
+func importPreviewDiff(e ImportPreviewEntry) string {
+	name := term.Printable(e.Path)
+	if !e.Linked && (isBinary(e.Before) || isBinary(e.After)) {
+		return fmt.Sprintf("binary %s: %d -> %d bytes\n", name, len(e.Before), len(e.After))
 	}
 	afterLabel := name + " (after import)"
-	if e.linked {
+	if e.Linked {
 		return fmt.Sprintf("--- %s (current)\n+++ %s\n(linked file not shown)\n", name, afterLabel)
 	}
-	if !e.existed {
-		return textedit.QuotedDiff(e.path, "/dev/null", afterLabel, "", string(e.after), true, textedit.DiffBodyMax, term.SafeLines)
+	if !e.Existed {
+		return textedit.QuotedDiff(e.Path, "/dev/null", afterLabel, "", string(e.After), true, textedit.DiffBodyMax, term.SafeLines)
 	}
-	return textedit.QuotedDiff(e.path, name+" (current)", afterLabel, string(e.before), string(e.after), false, textedit.DiffBodyMax, term.SafeLines)
+	return textedit.QuotedDiff(e.Path, name+" (current)", afterLabel, string(e.Before), string(e.After), false, textedit.DiffBodyMax, term.SafeLines)
 }
 
 // isBinary reports whether data is not printable as text.
@@ -192,15 +192,15 @@ func isBinary(data []byte) bool {
 
 // printImportOverwrites lists, in an import preview, the existing specs
 // an import with --overwrite replaces.
-func printImportOverwrites(w io.Writer, entries []importPreviewEntry) {
+func printImportOverwrites(w io.Writer, entries []ImportPreviewEntry) {
 	for _, e := range entries {
-		_, _ = fmt.Fprintf(w, "  ! replaces %s, which holds different content (%s)\n", term.Printable(e.path), strings.Join(e.sources, ", "))
+		_, _ = fmt.Fprintf(w, "  ! replaces %s, which holds different content (%s)\n", term.Printable(e.Path), strings.Join(e.Sources, ", "))
 	}
 }
 
 // planImportPreview runs the import in a copy of the project and
 // compares the result with the project.
-func planImportPreview(args []string) (importPreview, error) {
+func planImportPreview(args []string) (ImportPreview, error) {
 	return planImport(args, nil, requirementOptions{})
 }
 
@@ -208,34 +208,34 @@ func planImportPreview(args []string) (importPreview, error) {
 // The importers print as they do in a real run, which reads as a
 // finished import, so their output is held and only the lines a plan
 // needs are printed (see withPlanOutput).
-func planImport(args []string, prepare func(atomicfile.Writer) error, requirements requirementOptions, outputs ...runOutput) (importPreview, error) {
-	var preview importPreview
+func planImport(args []string, prepare func(atomicfile.Writer) error, requirements requirementOptions, outputs ...runOutput) (ImportPreview, error) {
+	var preview ImportPreview
 	out := selectOutput(outputs)
-	run := func(access importPreviewAccess) error {
+	run := func(access ImportPreviewAccess) error {
 		// An import takes the project lock first, which writes the lock
 		// file and the fixed runtime entries of the root .gitignore, so a
 		// project where it cannot stops there. `init --from` takes its own
 		// in prepare.
 		if prepare == nil {
-			lock, err := acquireLedgerLockWithAccess(".", "import", access.planned)
+			lock, err := acquireLedgerLockWithAccess(".", "import", access.Planned)
 			if err != nil {
 				return err
 			}
 			defer func() { _ = lock.Close() }()
-		} else if _, _, err := config.LoadWithAccess(".", access.planned); err != nil {
+		} else if _, _, err := config.LoadWithAccess(".", access.Planned); err != nil {
 			// `init --from` loads the project it made before it imports,
 			// here with the read checks on the project's files in place.
 			return fmt.Errorf("load config after init: %w", err)
 		}
-		return withPlanOutput(access.run, out, func() error { return importArgsWithAccess(args, access) })
+		return withPlanOutput(access.Run, out, func() error { return importArgsWithAccess(args, access) })
 	}
-	rec, err := runImportInCopy(&cliImportHost{requirements: requirements}, out, cliImportFiles(), run, prepare, func(access importPreviewAccess, rec *importRecorder) error {
+	rec, err := RunImportInCopy(&cliImportHost{requirements: requirements}, out, cliImportFiles(), run, prepare, func(access ImportPreviewAccess, rec *ImportRecorder) error {
 		var err error
-		preview, err = buildImportPreview(access, rec)
+		preview, err = BuildImportPreview(access, rec)
 		return err
 	})
-	if preview.order == nil {
-		preview.order = rec.order
+	if preview.Order == nil {
+		preview.Order = rec.Order
 	}
 	return preview, err
 }
@@ -246,8 +246,8 @@ func planImport(args []string, prepare func(atomicfile.Writer) error, requiremen
 // as "→ importing from claude" and "→ AGNOSTIC_AI.md seeded from
 // CLAUDE.md". Those say what an import did, and a preview did nothing.
 // Warnings and notes stay. Output it cannot hold prints as it comes.
-func withPlanOutput(run *importRun, output runOutput, fn func() error) error {
-	run.out = output
+func withPlanOutput(run *ImportRun, output runOutput, fn func() error) error {
+	run.Out = output
 	held, err := os.CreateTemp("", "agnostic-ai-import-plan-")
 	if err != nil {
 		return fn()
@@ -258,7 +258,7 @@ func withPlanOutput(run *importRun, output runOutput, fn func() error) error {
 		return fn()
 	}
 	defer func() { _ = heldErr.Close(); _ = os.Remove(heldErr.Name()) }()
-	stdout, stderr := importer{run: run}.streams()
+	stdout, stderr := Importer{Run: run}.Streams()
 	log, diagnostics := output.Out, output.Err
 	var logBuf, diagnosticsBuf bytes.Buffer
 	if log == stdout {
@@ -271,16 +271,16 @@ func withPlanOutput(run *importRun, output runOutput, fn func() error) error {
 	} else {
 		output.Err = &diagnosticsBuf
 	}
-	run.out = output
-	prevOut, prevErr := run.stdout, run.stderr
-	run.stdout, run.stderr = held, heldErr
+	run.Out = output
+	prevOut, prevErr := run.Stdout, run.Stderr
+	run.Stdout, run.Stderr = held, heldErr
 	runErr := func() error {
-		defer func() { run.stdout, run.stderr = prevOut, prevErr }()
+		defer func() { run.Stdout, run.Stderr = prevOut, prevErr }()
 		return fn()
 	}()
 	// The real run drops what it printed when it undoes its writes (see
-	// runGuardedImport), and ends with its error alone.
-	if importUndoesWrites(runErr) {
+	// RunGuardedImport), and ends with its error alone.
+	if ImportUndoesWrites(runErr) {
 		return runErr
 	}
 	if _, err := heldErr.Seek(0, io.SeekStart); err == nil {

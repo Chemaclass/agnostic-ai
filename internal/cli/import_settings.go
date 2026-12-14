@@ -33,7 +33,7 @@ type portableSettingsShape struct {
 // importPortableSettings reads the portable settings fields exposed by a
 // target and writes one settings spec. Other native keys stay in place and
 // are not promoted into a cross-target source.
-func (im importer) importPortableSettings(root, nativePath, dstDir string, shape portableSettingsShape) (int, error) {
+func (im Importer) importPortableSettings(root, nativePath, dstDir string, shape portableSettingsShape) (int, error) {
 	path := filepath.Join(root, nativePath)
 	native, found, err := readNativeJSONWithImporter[map[string]any](im, path, true)
 	if err != nil || !found {
@@ -43,7 +43,7 @@ func (im importer) importPortableSettings(root, nativePath, dstDir string, shape
 	return im.importPortableSettingsDoc(path, dstDir, native, shape)
 }
 
-func (im importer) importPortableSettingsDoc(path, dstDir string, native map[string]any, shape portableSettingsShape) (int, error) {
+func (im Importer) importPortableSettingsDoc(path, dstDir string, native map[string]any, shape portableSettingsShape) (int, error) {
 	doc := map[string]any{}
 	if shape.nestedModel {
 		if model, ok := native["model"].(map[string]any); ok {
@@ -93,11 +93,11 @@ func (im importer) importPortableSettingsDoc(path, dstDir string, native map[str
 	if err != nil {
 		return 0, fmt.Errorf("marshal settings from %s: %w", path, err)
 	}
-	if err := im.importMkdirAll(dstDir); err != nil {
+	if err := im.ImportMkdirAll(dstDir); err != nil {
 		return 0, fmt.Errorf("create %s: %w", dstDir, err)
 	}
 	dst := filepath.Join(dstDir, shape.target+".yaml")
-	if err := im.importWriteFile(dst, raw, 0o644); err != nil {
+	if err := im.ImportWriteFile(dst, raw, 0o644); err != nil {
 		return 0, fmt.Errorf("write %s: %w", dst, err)
 	}
 	return 1, nil
@@ -116,7 +116,7 @@ func targetModel(target, name string) map[string]any {
 // A key another settings spec for the target sets is left alone: sync
 // lets the last spec win the whole key, so copying the merged native value
 // here would duplicate that spec's entries.
-func (im importer) importSettingsHatch(doc, native map[string]any, dstDir string, shape portableSettingsShape) error {
+func (im Importer) importSettingsHatch(doc, native map[string]any, dstDir string, shape portableSettingsShape) error {
 	hatchName := "x-" + shape.target
 	own := filepath.Join(dstDir, shape.target+".yaml")
 	hatch := map[string]any{}

@@ -32,13 +32,13 @@ var cursorSkillsDirs = []string{
 	filepath.Join(".agents", "skills"),
 }
 
-// importFromCursor reads existing Cursor config (.cursor/rules/*.mdc,
+// ImportFromCursor reads existing Cursor config (.cursor/rules/*.mdc,
 // the legacy root .cursorrules, .cursor/mcp.json, .cursor/agents/*.md, .cursor/skills/<name>/ and .agents/skills/<name>/
 // folders, .cursor/commands/*.md, root and nested .cursor/BUGBOT.md, a
 // hand-authored .cursorignore, .cursor/worktrees.json and
 // .cursor/environment.json) under root and writes specs into the configured
 // source directories.
-func (im importer) importFromCursor(root string, src config.Sources) error {
+func (im Importer) ImportFromCursor(root string, src config.Sources) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.MCPs); err != nil {
 		return err
 	}
@@ -102,7 +102,7 @@ func (im importer) importFromCursor(root string, src config.Sources) error {
 // importCursorSkills copies root and nested `<dir>/<name>/` directory
 // trees into the matching canonical source scope, for every project
 // skill directory in cursorSkillsDirs.
-func (im importer) importCursorSkills(root, dstDir string) (int, error) {
+func (im Importer) importCursorSkills(root, dstDir string) (int, error) {
 	return im.importScopedSkillFoldersTransformed(root, cursorSkillsDirs, dstDir, &cursorSkillFields, nil, im.cursorWorkspaceCopies(root, dstDir))
 }
 
@@ -113,7 +113,7 @@ type flatWorkspaceCopy struct {
 }
 
 func (copy flatWorkspaceCopy) unchanged(native string, files projectfs.Access) (bool, error) {
-	im := importer{files: files}
+	im := Importer{Files: files}
 	info, err := os.Lstat(native)
 	if err != nil || !info.Mode().IsRegular() {
 		return false, nil
@@ -129,8 +129,8 @@ func (copy flatWorkspaceCopy) unchanged(native string, files projectfs.Access) (
 
 // A workspace copy with the same recorded bytes as its root skill is
 // already imported through the root. A distinct scoped spec takes precedence.
-func (im importer) cursorWorkspaceCopies(root, dstDir string) map[string]flatWorkspaceCopy {
-	outputs := ledger.ReadStateFileWithAccess(root, im.files).OutputSums
+func (im Importer) cursorWorkspaceCopies(root, dstDir string) map[string]flatWorkspaceCopy {
+	outputs := ledger.ReadStateFileWithAccess(root, im.Files).OutputSums
 	if len(outputs) == 0 {
 		return nil
 	}
@@ -195,11 +195,11 @@ func ledgerSum(sums map[string]string, path string) string {
 // nesting: Cursor's `.cursor/agents/*.md` (subagents) and
 // `.cursor/commands/*.md`, and Cline's `.cline/agents/*.md`
 // (target-audit 2026-08-01, #534).
-func (im importer) importFlatMarkdownFiles(src, dstDir string, fields specFields) (int, error) {
+func (im Importer) importFlatMarkdownFiles(src, dstDir string, fields specFields) (int, error) {
 	return im.importFlatMarkdownFilesWith(src, dstDir, fields, nil)
 }
 
-func (im importer) importFlatMarkdownFilesWith(src, dstDir string, fields specFields, transform func([]byte) ([]byte, error)) (int, error) {
+func (im Importer) importFlatMarkdownFilesWith(src, dstDir string, fields specFields, transform func([]byte) ([]byte, error)) (int, error) {
 	var at func([]byte, string) ([]byte, error)
 	if transform != nil {
 		at = func(data []byte, _ string) ([]byte, error) { return transform(data) }
@@ -210,7 +210,7 @@ func (im importer) importFlatMarkdownFilesWith(src, dstDir string, fields specFi
 // importFlatMarkdownFilesAt is importFlatMarkdownFilesWith with a
 // transform that also gets the spec path it writes, to read the spec
 // already there.
-func (im importer) importFlatMarkdownFilesAt(src, dstDir string, fields specFields, transform func([]byte, string) ([]byte, error)) (int, error) {
+func (im Importer) importFlatMarkdownFilesAt(src, dstDir string, fields specFields, transform func([]byte, string) ([]byte, error)) (int, error) {
 	entries, err := os.ReadDir(src)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
@@ -251,7 +251,7 @@ func (im importer) importFlatMarkdownFilesAt(src, dstDir string, fields specFiel
 // (which Cursor reads recursively) are preserved. Frontmatter keys
 // (description, globs, alwaysApply, plus any custom keys) pass through
 // verbatim; a name field derived from the filename is injected when missing.
-func (im importer) importCursorRules(root, dstDir string) (int, error) {
+func (im Importer) importCursorRules(root, dstDir string) (int, error) {
 	src := filepath.Join(root, ".cursor", "rules")
 	if _, err := os.Stat(src); errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
@@ -286,7 +286,7 @@ func (im importer) importCursorRules(root, dstDir string) (int, error) {
 			return fmt.Errorf("translate %s: %w", rel, err)
 		}
 		dst := filepath.Join(dstDir, strings.TrimSuffix(rel, ".mdc")+".md")
-		if err := im.importMkdirAll(filepath.Dir(dst)); err != nil {
+		if err := im.ImportMkdirAll(filepath.Dir(dst)); err != nil {
 			return fmt.Errorf("%s: %w", filepath.Dir(dst), err)
 		}
 		if err := im.importWriteMarkdownCarrying(dst, translated, 0o644, importCarrying(cursorRuleKeys)); err != nil {
@@ -308,8 +308,8 @@ var cursorMCPFile = filepath.Join(".cursor", "mcp.json")
 // importCursorMCP writes one spec per `mcpServers` entry in
 // `.cursor/mcp.json`, read as JSONC as Cursor does. No-op when the file
 // is absent.
-func (im importer) importCursorMCP(root, dstDir string) (int, error) {
-	servers, err := im.readJSONCMapAt(filepath.Join(root, cursorMCPFile), "mcpServers")
+func (im Importer) importCursorMCP(root, dstDir string) (int, error) {
+	servers, err := im.ReadJSONCMapAt(filepath.Join(root, cursorMCPFile), "mcpServers")
 	if err != nil || len(servers) == 0 {
 		return 0, err
 	}
@@ -325,7 +325,7 @@ const cursorLegacyRuleName = "cursorrules"
 
 // importCursorLegacyRules reads a root `.cursorrules` into an always-on
 // rule named after the file. No-op when the file is absent.
-func (im importer) importCursorLegacyRules(root, dstDir string) (int, error) {
+func (im Importer) importCursorLegacyRules(root, dstDir string) (int, error) {
 	path := filepath.Join(root, cursorLegacyRulesFile)
 	data, err := im.readRegular(path)
 	if errors.Is(err, fs.ErrNotExist) {

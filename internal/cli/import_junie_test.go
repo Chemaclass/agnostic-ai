@@ -224,7 +224,7 @@ func TestImportJunie_LegacyFlatSkillStillImports(t *testing.T) {
 
 // junie must stay a known import source.
 func TestImportJunie_KnownSourceWiredIn(t *testing.T) {
-	if !isKnownImportSource("junie") {
+	if !IsKnownImportSource("junie") {
 		t.Error("junie should be a known import source")
 	}
 	sources := importSources()
