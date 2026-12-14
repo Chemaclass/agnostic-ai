@@ -299,9 +299,6 @@ func (g *importViewGuard) carryBack(im importer, v *importToolView, path string,
 			}
 			continue
 		}
-		if movedUnderScope(g.files[path].sources, now, key) {
-			continue
-		}
 		switch hides, known := v.hidesKey(tools, old, key); {
 		case !known:
 			unknown = append(unknown, key)
@@ -320,22 +317,6 @@ func (g *importViewGuard) carryBack(im importer, v *importToolView, path string,
 		}
 	}
 	return carriedLosses(path, before, now, unknown, presentKeys(path, now)), nil
-}
-
-// staleAntigravityAgentKeys are the top-level keys an older Antigravity
-// import left in an agent spec. None is a portable agent field, and the
-// import now writes each under x-antigravity. `hooks` stays out: other
-// tools read a top-level `hooks`.
-var staleAntigravityAgentKeys = map[string]bool{"excludeDefaultComponents": true, "rules": true, "agents": true}
-
-// movedUnderScope reports whether key is a stale top-level copy of a
-// key this run's Antigravity import wrote under x-antigravity.
-func movedUnderScope(sources []string, now []byte, key string) bool {
-	if !staleAntigravityAgentKeys[key] || !slices.Contains(sources, "antigravity") {
-		return false
-	}
-	mapping, _, ok := textedit.FrontmatterNode(now)
-	return ok && textedit.MappingValue(textedit.MappingValue(mapping, "x-antigravity"), key) != nil
 }
 
 // keepsMCPLaunch reports whether an import preserved the selected command and arguments.

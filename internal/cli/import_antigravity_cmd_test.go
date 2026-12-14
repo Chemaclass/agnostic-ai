@@ -91,26 +91,37 @@ func TestImportAntigravity_MovesExcludeDefaultComponentsRulesAgentsAndHooksUnder
 	}
 }
 
-func TestImportAntigravity_DropsStaleTopLevelCopyOfMovedAgentKeys(t *testing.T) {
-	{
-		t.Run("overwrite", func(t *testing.T) {
+func TestImportAntigravity_KeepsTopLevelRulesAndAgentsAnotherTargetReads(t *testing.T) {
+	for _, flags := range [][]string{nil, {"--overwrite"}} {
+		t.Run(strings.Join(flags, " "), func(t *testing.T) {
 			dir := testutil.TempCwd(t)
 			silence(t)
-			writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [antigravity]\n")
-			writeFile(t, filepath.Join(dir, ".agents/agents/helper/agent.md"), "---\nname: helper\ndescription: Helps\nexcludeDefaultComponents: true\nrules:\n  - ./rules\nagents:\n  - ./agents\ntools: [read_file]\n---\n\nYou help.\n")
+			writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [antigravity, claude]\n")
 			specPath := filepath.Join(dir, ".agnostic-ai/agents/helper.md")
-			writeFile(t, specPath, "---\nname: helper\ndescription: Helps\nexcludeDefaultComponents: true\nrules:\n  - ./rules\nagents:\n  - ./agents\n---\n\nYou help.\n")
+			writeFile(t, specPath, "---\nname: helper\ndescription: Helps\nrules:\n  - CLAUDEVAL\nagents:\n  - CLAUDEAGENT\n---\n\nYou help.\n")
+			execCLI(t, "sync")
+			writeFile(t, filepath.Join(dir, ".agents/agents/helper/agent.md"), "---\nname: helper\ndescription: Helps\nrules:\n  - AGVAL\nagents:\n  - AGAGENT\n---\n\nYou help.\n")
 
-			execCLI(t, "import", "antigravity", "--overwrite")
+			execCLI(t, append([]string{"import", "antigravity"}, flags...)...)
 			spec := readFile(t, specPath)
-			for _, key := range []string{"excludeDefaultComponents:", "rules:", "agents:"} {
-				if n := strings.Count(spec, key); n != 1 {
-					t.Errorf("%s appears %d times, want 1:\n%s", key, n, spec)
+			head, scoped, _ := strings.Cut(spec, "x-antigravity:")
+			for _, want := range []string{"CLAUDEVAL", "CLAUDEAGENT"} {
+				if !strings.Contains(head, want) {
+					t.Errorf("top-level %s lost:\n%s", want, spec)
 				}
 			}
-			head, _, _ := strings.Cut(spec, "x-antigravity:")
-			if strings.Contains(head, "rules:") || strings.Contains(head, "agents:") || strings.Contains(head, "excludeDefaultComponents:") {
-				t.Errorf("a stale copy stayed at the top level:\n%s", spec)
+			for _, want := range []string{"AGVAL", "AGAGENT"} {
+				if !strings.Contains(scoped, want) {
+					t.Errorf("%s missing under x-antigravity:\n%s", want, spec)
+				}
+			}
+
+			execCLI(t, "sync")
+			claude := readFile(t, filepath.Join(dir, ".claude/agents/helper.md"))
+			for _, want := range []string{"CLAUDEVAL", "CLAUDEAGENT"} {
+				if !strings.Contains(claude, want) {
+					t.Errorf("Claude agent lost %s:\n%s", want, claude)
+				}
 			}
 		})
 	}

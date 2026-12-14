@@ -74,14 +74,7 @@ func TestAntigravityRoundTrip_SyncImportSyncIsByteEqual(t *testing.T) {
 	}
 }
 
-// TestAntigravityRoundTrip_ManualTriggerWithDescriptionStaysManual is
-// the regression test for #1117's review: a hand-authored
-// `trigger: manual` rule that also carries a `description` (the vendor
-// recommends one on every rule) must not silently upgrade to
-// `model_decision` after an `import` + `sync` cycle. `manual` means
-// "load only on an @-mention"; `model_decision` means "load
-// automatically when relevant" -- a real broadening of activation.
-func TestAntigravityRoundTrip_SubagentPathKeysSurviveImportAndSync(t *testing.T) {
+func TestAntigravityRoundTrip_SubagentFrontmatterKeysSurviveImportAndSync(t *testing.T) {
 	cases := []struct {
 		name, frontmatter string
 		want              []string
@@ -115,6 +108,13 @@ func TestAntigravityRoundTrip_SubagentPathKeysSurviveImportAndSync(t *testing.T)
 	}
 }
 
+// TestAntigravityRoundTrip_ManualTriggerWithDescriptionStaysManual is
+// the regression test for #1117's review: a hand-authored
+// `trigger: manual` rule that also carries a `description` (the vendor
+// recommends one on every rule) must not silently upgrade to
+// `model_decision` after an `import` + `sync` cycle. `manual` means
+// "load only on an @-mention"; `model_decision` means "load
+// automatically when relevant" -- a real broadening of activation.
 func TestAntigravityRoundTrip_ManualTriggerWithDescriptionStaysManual(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
