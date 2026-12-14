@@ -140,7 +140,7 @@ func codexAliasProject(t *testing.T, config, model string, record syncRecord) {
 
 func assertNoOverlayModel(t *testing.T) {
 	t.Helper()
-	overlay, err := os.ReadFile(codexOverlayRelPath())
+	overlay, err := os.ReadFile(".agnostic-ai/overlays/codex.config.toml")
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		t.Fatal(err)
 	}
@@ -190,7 +190,7 @@ func TestImportCodex_ReadsAnEarlierAliasIDTheRecordContradictsAsAnExactID(t *tes
 			if !strings.Contains(got, "gpt-6.1-sol") {
 				t.Errorf("a hand edit after a sync of the current id is an exact id:\n%s", got)
 			}
-			if overlay := readFile(t, codexOverlayRelPath()); !strings.Contains(overlay, `model = "gpt-6.1-sol"`) {
+			if overlay := readFile(t, ".agnostic-ai/overlays/codex.config.toml"); !strings.Contains(overlay, `model = "gpt-6.1-sol"`) {
 				t.Errorf("the overlay keeps the edited model:\n%s", overlay)
 			}
 			assertSyncCheckClean(t)
@@ -220,7 +220,7 @@ func TestImportCodex_ReadsAnIDNoAliasHad(t *testing.T) {
 	if !hasBlock(got, "model: gpt-9-nova\n") {
 		t.Errorf("a model no alias had replaces the alias:\n%s", got)
 	}
-	if overlay := readFile(t, codexOverlayRelPath()); !strings.Contains(overlay, `model = "gpt-9-nova"`) {
+	if overlay := readFile(t, ".agnostic-ai/overlays/codex.config.toml"); !strings.Contains(overlay, `model = "gpt-9-nova"`) {
 		t.Errorf("the overlay keeps a model no alias had:\n%s", overlay)
 	}
 }
@@ -279,7 +279,7 @@ func codexOverlayProject(t *testing.T, overlay string, record syncRecord) {
 	silence(t)
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codex]\n")
 	writeFile(t, ".agnostic-ai/settings/codex.yaml", "model: sol\n")
-	writeFile(t, codexOverlayRelPath(), overlay)
+	writeFile(t, ".agnostic-ai/overlays/codex.config.toml", overlay)
 	runSyncOK(t)
 	if record == noRecord {
 		if err := os.Remove(".agnostic-ai/.sync-state"); err != nil {
@@ -308,7 +308,7 @@ func TestImportCodex_KeepsAModelTheOverlayHolds(t *testing.T) {
 			if err != nil {
 				t.Fatalf("import: %v\n%s", err, out)
 			}
-			if got := readFile(t, codexOverlayRelPath()); got != tc.overlay {
+			if got := readFile(t, ".agnostic-ai/overlays/codex.config.toml"); got != tc.overlay {
 				t.Errorf("the overlay must stay as written:\n%s", got)
 			}
 			if strings.Contains(out, overlayPinNote) != tc.note {
@@ -326,7 +326,7 @@ func TestImportCodex_WritesTheNativeIDIntoAnOverlayModelAndNotesIt(t *testing.T)
 	if err != nil {
 		t.Fatalf("import: %v\n%s", err, out)
 	}
-	if got := readFile(t, codexOverlayRelPath()); got != "model = \"gpt-6.2-sol\"\n" {
+	if got := readFile(t, ".agnostic-ai/overlays/codex.config.toml"); got != "model = \"gpt-6.2-sol\"\n" {
 		t.Errorf("the overlay line takes the native id:\n%s", got)
 	}
 	if !strings.Contains(out, `pins model = "gpt-6.2-sol"`) || strings.Contains(out, "gpt-6.1-sol") {
@@ -405,7 +405,7 @@ func TestImportCodex_LeavesOutAnEffortTheModelTierGives(t *testing.T) {
 					if lines := settingsEffortLines(t); len(lines) > 0 {
 						t.Errorf("no settings spec may gain an effort the tier gives: %q\n%s", lines, out)
 					}
-					overlay := readOptionalFile(t, codexOverlayRelPath())
+					overlay := readOptionalFile(t, ".agnostic-ai/overlays/codex.config.toml")
 					if strings.Contains(overlay, "model_reasoning_effort") {
 						t.Errorf("the overlay must not pin the tier's effort:\n%s", overlay)
 					}
@@ -413,7 +413,7 @@ func TestImportCodex_LeavesOutAnEffortTheModelTierGives(t *testing.T) {
 					if out, err := runCLI(t, "import", "codex"); err != nil {
 						t.Fatalf("second import: %v\n%s", err, out)
 					}
-					if again := readFile(t, ".agnostic-ai/settings/"+shape.file); again != settings || readOptionalFile(t, codexOverlayRelPath()) != overlay {
+					if again := readFile(t, ".agnostic-ai/settings/"+shape.file); again != settings || readOptionalFile(t, ".agnostic-ai/overlays/codex.config.toml") != overlay {
 						t.Errorf("a second import must change nothing:\n%s", again)
 					}
 
@@ -477,7 +477,7 @@ func TestImportCodex_KeepsAnEffortAnEarlierImportWroteAndNotesIt(t *testing.T) {
 			if !strings.Contains(out, ".agnostic-ai/settings/codex.yaml sets effort: high, the effort of model tier fast; delete that line so sync follows fast") {
 				t.Errorf("the note must name the file and the effort it holds:\n%s", out)
 			}
-			if overlay := readOptionalFile(t, codexOverlayRelPath()); strings.Contains(overlay, "model_reasoning_effort") {
+			if overlay := readOptionalFile(t, ".agnostic-ai/overlays/codex.config.toml"); strings.Contains(overlay, "model_reasoning_effort") {
 				t.Errorf("the overlay must not pin the effort:\n%s", overlay)
 			}
 		})
