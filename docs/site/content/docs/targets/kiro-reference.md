@@ -113,7 +113,7 @@ A remote server can set fields in `oauth` such as `clientId`, `clientSecret`, `r
 | CLI V3 sessions before 3.4.0 | The nested list is ignored |
 | CLI V3 sessions in 3.4.0 or later, IDE 1.4.215 or later | Top-level `oauthScopes` takes priority |
 
-In Kiro IDE 1.4.236 or later and CLI V3 sessions in 3.5.0 or later, set `oauth.mode` to `browser`, `enterprise`, or `auto` for a remote HTTP server. Import and sync preserve the explicit mode. The value `client-credentials` signs in as a service client, with no user and no browser. It needs Kiro CLI 3.10.1 or later, an HTTP server, and a V3 session; V2 sessions ignore it. For organization sign-in, set up `identityProvider` in `~/.kiro/settings/mcp.json`. [Kiro organization sign-in](https://kiro.dev/docs/mcp/configuration/#organization-sign-in)
+In Kiro IDE 1.4.236 or later and CLI V3 sessions in 3.5.0 or later, set `oauth.mode` to `browser`, `enterprise`, or `auto` for a remote HTTP server. Import and sync preserve the explicit mode. The value `client-credentials` signs in as a service client, with no user and no browser. It needs Kiro CLI 3.10.1 or later, an HTTP server, and a local V3 session; V2 and cloud sessions cannot use it. For organization sign-in, set up `identityProvider` in `~/.kiro/settings/mcp.json`. [Kiro organization sign-in](https://kiro.dev/docs/mcp/configuration/#organization-sign-in)
 
 An empty `oauthScopes: []` is written as is, which Kiro documents for scope errors. Kiro's `oauth` differs from Claude Code's, so each tool maps only its own sub-keys. See [`disabled` support by target](@/docs/spec-format/mcps-reference.md#disabled-support-by-target).
 
