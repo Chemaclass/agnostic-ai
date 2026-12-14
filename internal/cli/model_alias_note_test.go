@@ -18,12 +18,12 @@ func TestSync_NotesAnAliasThatMovesOnce(t *testing.T) {
 	if out := syncOutput(t); strings.Contains(out, "now resolves") {
 		t.Errorf("a first sync has nothing to compare:\n%s", out)
 	}
-	if got := readStateFile(dir).ModelAliases["codex"]["sol"]; got != "gpt-6.1-sol" {
-		t.Fatalf("state records sol as %q, want gpt-6.1-sol", got)
+	if got := readStateFile(dir).ModelAliases["codex"]["sol"]; got != "gpt-6.2-sol" {
+		t.Fatalf("state records sol as %q, want gpt-6.2-sol", got)
 	}
 	seedModelAlias(t, dir, "codex", "sol", "gpt-6-sol")
 
-	if out := syncOutput(t); !strings.Contains(out, "codex: sol now resolves to gpt-6.1-sol (was gpt-6-sol)") {
+	if out := syncOutput(t); !strings.Contains(out, "codex: sol now resolves to gpt-6.2-sol (was gpt-6-sol)") {
 		t.Errorf("sync must note the moved alias:\n%s", out)
 	}
 	if out := syncOutput(t); strings.Contains(out, "now resolves") {
@@ -43,7 +43,7 @@ func TestSyncJSON_KeepsTheAliasRecordForTheNextSync(t *testing.T) {
 		t.Fatalf("sync --json: %v\n%s", err, out)
 	}
 
-	if out := syncOutput(t); !strings.Contains(out, "codex: sol now resolves to gpt-6.1-sol (was gpt-6-sol)") {
+	if out := syncOutput(t); !strings.Contains(out, "codex: sol now resolves to gpt-6.2-sol (was gpt-6-sol)") {
 		t.Errorf("the text sync after sync --json must note the moved alias:\n%s", out)
 	}
 }
@@ -77,7 +77,7 @@ func TestSync_QuietKeepsAMovedAliasForTheNextSync(t *testing.T) {
 		t.Errorf("--quiet records luna as %q, want the gpt-6-luna baseline", got)
 	}
 
-	if out := syncOutput(t); !strings.Contains(out, "codex: sol now resolves to gpt-6.1-sol (was gpt-6-sol)") {
+	if out := syncOutput(t); !strings.Contains(out, "codex: sol now resolves to gpt-6.2-sol (was gpt-6-sol)") {
 		t.Errorf("the sync after --quiet must note the moved alias:\n%s", out)
 	}
 }
@@ -95,7 +95,7 @@ func TestSync_PartialAndDryRunKeepAnotherTargetsAliasRecord(t *testing.T) {
 		t.Errorf("record = %q after a claude-only sync and a dry run, want gpt-6-sol", got)
 	}
 
-	if out := syncOutput(t); !strings.Contains(out, "codex: sol now resolves to gpt-6.1-sol (was gpt-6-sol)") {
+	if out := syncOutput(t); !strings.Contains(out, "codex: sol now resolves to gpt-6.2-sol (was gpt-6-sol)") {
 		t.Errorf("the next full sync must note the moved alias:\n%s", out)
 	}
 }
@@ -115,7 +115,7 @@ func TestSync_PreferSpecPartialRunLeavesAnotherTargetsAliasMove(t *testing.T) {
 	if got := readStateFile(dir).ModelAliases["codex"]["sol"]; got != "gpt-6-sol" {
 		t.Errorf("record = %q after a claude-only sync, want gpt-6-sol", got)
 	}
-	if out := syncOutput(t, "--target", "codex"); !strings.Contains(out, "codex: sol now resolves to gpt-6.1-sol (was gpt-6-sol)") {
+	if out := syncOutput(t, "--target", "codex"); !strings.Contains(out, "codex: sol now resolves to gpt-6.2-sol (was gpt-6-sol)") {
 		t.Errorf("the next codex sync must note the moved alias:\n%s", out)
 	}
 }

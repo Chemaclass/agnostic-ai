@@ -13,7 +13,7 @@ func TestResolveMeta_ResolvesAVendorModelAliasForItsTarget(t *testing.T) {
 		target string
 		want   any
 	}{
-		{name: "scalar on codex", meta: map[string]any{"model": "sol"}, target: "codex", want: "gpt-6.1-sol"},
+		{name: "scalar on codex", meta: map[string]any{"model": "sol"}, target: "codex", want: "gpt-6.2-sol"},
 		{name: "terra on codex", meta: map[string]any{"model": "terra"}, target: "codex", want: "gpt-6.1-terra"},
 		{name: "map entry on codex", meta: map[string]any{"model": map[string]any{"claude": "opus", "codex": "luna"}}, target: "codex", want: "gpt-6-luna"},
 		{name: "map default on codex", meta: map[string]any{"model": map[string]any{"claude": "opus", "default": "astra"}}, target: "codex", want: "gpt-6.3-astra"},
@@ -59,8 +59,8 @@ func TestModelAliasIn_IdentifiesCodexTerraAlias(t *testing.T) {
 
 func TestSettingsModel_ResolvesAVendorModelAlias(t *testing.T) {
 	entries := []spec.Entry{{Name: "team", Meta: map[string]any{"model": map[string]any{"claude": "opus", "codex": "sol"}}}}
-	if got := DiscardNotes.SettingsModel(entries, "codex"); got != "gpt-6.1-sol" {
-		t.Errorf("SettingsModel(codex) = %q, want gpt-6.1-sol", got)
+	if got := DiscardNotes.SettingsModel(entries, "codex"); got != "gpt-6.2-sol" {
+		t.Errorf("SettingsModel(codex) = %q, want gpt-6.2-sol", got)
 	}
 	if got := DiscardNotes.SettingsModel(entries, "claude"); got != "opus" {
 		t.Errorf("SettingsModel(claude) = %q, want opus", got)

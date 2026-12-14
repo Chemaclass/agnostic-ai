@@ -118,7 +118,7 @@ Claude Code resolves `opus`, `sonnet`, `haiku`, and `fable` itself. Codex takes 
 
 | Codex alias | Model id |
 |-------------|----------|
-| `sol` | `gpt-6.1-sol` |
+| `sol` | `gpt-6.2-sol` |
 | `luna` | `gpt-6-luna` |
 | `astra` | `gpt-6.3-astra` |
 | `terra` | `gpt-6.1-terra` |
