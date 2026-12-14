@@ -625,3 +625,23 @@ The design to use when this reopens: an unexported base folder on `projectfs.Acc
 **Accepted limits:** tests that enter a project folder stay serial. An import preview keeps its directory change into its copy. Some `serve` routes run outside the request lock and resolve `"."` on every request, so they depend on the server never changing directory after start. The pin test checks where a call sits, not who reaches it: a new handler that calls `inDir` with a path from the request passes it. A call graph at `c18151bb8` from the 42 HTTP handlers reaches only `inDir`, which returns at once for `"."`. The pin test reads the syntax, not the types: it misses a call through reflection or through a `*os.File`'s own `Chdir`, and no live server confirmed that no request reaches a pinned call.
 
 **Revisit when:** a caller must hold two project folders in one process (`serve` hosting two scopes, a language server with several workspace folders, use as a library); a directory change would become reachable while another request or run is live; or local test shards stop scaling.
+
+## 037: Built-in hooks keep using the config of a checkout around them
+
+2026-12-14 · [#5319](https://github.com/Chemaclass/agnostic-ai/issues/5319), [#5323](https://github.com/Chemaclass/agnostic-ai/issues/5323)
+
+`agnostic-ai project` does not leave one Git checkout to use the config of a checkout around it (#5293). The built-in hooks keep their search: `hook autosync`, `hook memory`, `hook guard` and `handoff list` use the nearest project config at or above their starting folder, with no stop at a Git root. A linked worktree, nested clone or submodule without its own config uses the checkout around it. The handoff hook scripts already stop at the Git root and stay as they are. The docs say this in one place: [How built-in hooks find the project](../site/content/docs/cli-reference/maintain.md#hook-project-search).
+
+**Why:** giving the hooks the `project` rule costs more than it gives. One of the two options was built and measured on 2026-12-14:
+
+- Giving all hooks the rule, measured: in a vendored clone the guard hook went silent, since it reads no host variable. `hook memory` printed nothing in a worktree whose config is untracked. `handoff list` lost the host's notes. The `shared-memory` and `handoff` skills tell the agent to climb to the nearest config with no stop at `.git`, so both skills would also need a change in the same PR. Otherwise the agent saves facts where the hook never loads them.
+- Giving the rule to `hook autosync` only, not built: this stops the one hook that writes files. Guard, memory and handoff keep the outer checkout, so those three still differ from `project`. The owner chose to keep the search and document it instead.
+- Keeping the search keeps memory and handoff notes visible in a worktree, and `memory.personal: repo` keeps working there.
+
+**Accepted limits:**
+
+- `hook autosync` can sync the checkout around a worktree that has no config of its own. It keeps files edited since the last sync.
+- `agnostic-ai project` and `agnostic-ai project -- hook autosync` answer differently from the same folder: the first fails and names the folder, the second syncs the outer checkout and exits 0.
+- No host that sets a project-directory variable was run live. The claim about them comes from `hookProjectDirEnv`.
+
+**Revisit when:** a user loses files or sees a wrong sync because a worktree used the outer config, `hook guard` starts to read a host's project-directory variable, or the `shared-memory` and `handoff` skills stop climbing past the Git root.

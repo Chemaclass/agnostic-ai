@@ -129,6 +129,7 @@ Auggie documents startup context injection in 0.x. Its 1.x docs say `SessionStar
 
 - Looking upward from the folder the tool starts in, the hook runs the first `node_modules/.bin/agnostic-ai` it finds up to the project's config. Otherwise it runs the `agnostic-ai` on your PATH. Trae runs the PATH one only.
 - [`agnostic-ai project`](@/docs/cli-reference/project.md) then finds the project and runs its pinned version.
+- The hook finds the project by the nearest config, which can be the checkout around a worktree: [how built-in hooks find the project](@/docs/cli-reference/maintain.md#hook-project-search).
 - Keep the one it picks up to date with [`agnostic-ai upgrade`](@/docs/cli-reference/upgrades.md#upgrade). An older one prints an upgrade message. With none found, nothing loads.
 - Codex, Cursor, Gemini CLI, and Qoder run it only in a folder you trust.
 - On Windows, Cursor and Gemini CLI need `sh` on PATH, for example from Git Bash. The Claude Code subagent hook needs it too.
