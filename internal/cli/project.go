@@ -157,8 +157,8 @@ func runProject(cmd *cobra.Command, args []string, check, bootstrap bool, agains
 	if resolveErr != nil && bootstrap && os.Getenv(projectBootstrapEnv) == "" {
 		install, err := projectInstallCommand(root, pkg)
 		if err != nil {
-			if !projectDeclaresBinary(pkg) {
-				return fmt.Errorf("project bootstrap: %w; %w", err, resolveErr)
+			if mismatch, ok := errors.AsType[*projectUndeclaredMismatch](resolveErr); ok {
+				return fmt.Errorf("%s; project bootstrap: %w", mismatch.Error(), err)
 			}
 			return fmt.Errorf("project bootstrap: %w", err)
 		}
@@ -422,7 +422,7 @@ func resolveProjectBinary(root string, pkg projectPackage, requires string, cach
 		}
 		if allowed, _ := requirement.Allows(version); !allowed {
 			if !projectDeclaresBinary(pkg) {
-				return projectBinary{}, fmt.Errorf("project binary %s is %s, but requires %s; upgrade the installed binary", selected, version, requires)
+				return projectBinary{}, &projectUndeclaredMismatch{selected: selected, version: version, requires: requires}
 			}
 			return projectBinary{}, fmt.Errorf("project binary %s is %s, but requires %s; run `agnostic-ai project --bootstrap` (the lockfile must satisfy requires)", selected, version, requires)
 		}
@@ -554,6 +554,14 @@ func projectExactPackagePin(pkg projectPackage, requires string) (string, error)
 		}
 	}
 	return pin, nil
+}
+
+// projectUndeclaredMismatch is a binary outside the package's declared
+// dependencies that does not satisfy requires. Bootstrap cannot replace it.
+type projectUndeclaredMismatch struct{ selected, version, requires string }
+
+func (e *projectUndeclaredMismatch) Error() string {
+	return fmt.Sprintf("project binary %s is %s, but requires %s; replace it with a version that satisfies requires", e.selected, e.version, e.requires)
 }
 
 func projectDeclaresBinary(pkg projectPackage) bool {
