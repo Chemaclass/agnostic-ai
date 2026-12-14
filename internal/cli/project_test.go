@@ -360,6 +360,13 @@ func TestProject_ConfigSearchDoesNotLeaveTheStartingCheckout(t *testing.T) {
 			repo := initRepo(t, filepath.Join(ws, "repo-a"))
 			return layout{mustMkdir(t, filepath.Join(repo, "src")), ws, ws}
 		}, false},
+		{"workspace inside another checkout", true, func(t *testing.T, base string) layout {
+			home := initRepo(t, filepath.Join(base, "home"))
+			ws := mustMkdir(t, filepath.Join(home, "ws"))
+			writeFile(t, filepath.Join(ws, "agnostic-ai.yaml"), config)
+			repo := initRepo(t, filepath.Join(ws, "repo-a"))
+			return layout{mustMkdir(t, filepath.Join(repo, "src")), repo, ws}
+		}, true},
 		{"monorepo subfolder", true, func(t *testing.T, base string) layout {
 			repo := initRepo(t, filepath.Join(base, "repo"))
 			writeFile(t, filepath.Join(repo, "agnostic-ai.yaml"), config)
