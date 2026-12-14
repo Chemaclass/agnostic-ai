@@ -14,7 +14,7 @@ import (
 )
 
 func stageUserTOMLArrays(home, stage string, targets []string, b spec.Bundle, state userState) error {
-	var im importer
+	im := importer{files: cliImportFiles()}
 	for _, target := range targets {
 		g := userTargets[target]
 		if target == "kimi" {
@@ -96,7 +96,7 @@ func stageUserTOMLArrays(home, stage string, targets []string, b spec.Bundle, st
 }
 
 func stageUserMCPArray(path, key, target, dir string, homeRecords []map[string]any, previous map[string]any, skip func(string, string, string) error) (map[string]any, error) {
-	var im importer
+	im := importer{files: cliImportFiles()}
 	doc, err := im.readVibeTOML(path)
 	if err != nil {
 		return nil, err

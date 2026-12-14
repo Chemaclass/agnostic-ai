@@ -70,7 +70,7 @@ func runImportUser(cmd *cobra.Command, args []string, dryRun bool) error {
 
 	out := cmd.OutOrStdout()
 	var created, updated, kept, differ int
-	var im importer
+	im := importer{files: cliImportFiles()}
 	err = filepath.WalkDir(stage, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
@@ -379,7 +379,7 @@ func stageUserSettings(home, source, stage string, targets []string, have []spec
 }
 
 func stageUserSettingsDoc(stage, name string, doc map[string]any) error {
-	var im importer
+	im := importer{files: cliImportFiles()}
 	if len(doc) == 0 {
 		return nil
 	}
@@ -401,7 +401,7 @@ func stageUserSettingsDoc(stage, name string, doc map[string]any) error {
 // targets define differently keeps the first target's server and
 // warns, since one spec reaches both.
 func stageUserMCP(home, stage string, targets []string, have []spec.Entry, state userState, warn io.Writer) error {
-	var im importer
+	im := importer{files: cliImportFiles()}
 	dst := filepath.Join(stage, "mcps")
 	// first holds, per lowercased server name, the target that supplied
 	// it and its entry; names differing only in case share one file on
@@ -599,7 +599,7 @@ func stageUserMCPTOML(path, key, target, dir string, covered map[string]bool, sk
 	if err := withoutDataStreamMCPNames(namesDataStream, target, path, dir, docs, skip); err != nil {
 		return nil, err
 	}
-	var im importer
+	im := importer{files: cliImportFiles()}
 	if _, err := im.writeMCPSpecs(docs, dir); err != nil {
 		return nil, err
 	}
@@ -610,7 +610,7 @@ func stageUserMCPTOML(path, key, target, dir string, covered map[string]bool, sk
 // whose servers sit under key, leaving out covered names, and returns
 // the native value of each staged server for the write-back check.
 func stageUserMCPJSON(path, key, target, dir string, covered map[string]bool, skip func(string, string, string) error) (map[string]any, error) {
-	var im importer
+	im := importer{files: cliImportFiles()}
 	var servers map[string]any
 	var err error
 	var orders mcpSpecOrderHints

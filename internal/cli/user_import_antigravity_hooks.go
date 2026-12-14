@@ -15,7 +15,7 @@ import (
 )
 
 func stageUserAntigravityHooks(path, stage string, have []spec.Entry, warn io.Writer) error {
-	var im importer
+	im := importer{files: cliImportFiles()}
 	data, found, err := im.readNativeJSONBytes(path, false)
 	if err != nil || !found {
 		return err

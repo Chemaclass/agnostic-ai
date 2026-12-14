@@ -16,7 +16,7 @@ import (
 )
 
 func stageUserHookFiles(home, stage string, targets []string, have []spec.Entry, warn io.Writer) error {
-	var im importer
+	im := importer{files: cliImportFiles()}
 	var antigravityPath string
 	for _, target := range targets {
 		g := userTargets[target]
