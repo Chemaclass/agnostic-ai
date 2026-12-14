@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
@@ -64,48 +65,6 @@ func filterToCanonicalOrder(picked map[string]bool) []string {
 	return out
 }
 
-// targetMarkers maps each canonical target to filesystem paths that
-// indicate the project already uses that CLI. A target is "detected"
-// when at least one of its markers exists. Markers are chosen to be
-// exclusive (no shared root files like AGENTS.md) so detection does not
-// over-tick. A root CLAUDE.md or GEMINI.md qualifies: each is written by
-// one target only, and it is the most common trace of an existing setup.
-//
-// Goose shares `.agents/plugins/` with Antigravity; only its nested hook file counts.
-var targetMarkers = map[string][]string{
-	"codebuddy":   {".codebuddy", "CODEBUDDY.md"},
-	"claude":      {".claude", "CLAUDE.md"},
-	"codex":       {".codex", ".agents/agents"},
-	"gemini":      {".gemini", "GEMINI.md"},
-	"qwen":        {".qwen", "QWEN.md"},
-	"cursor":      {".cursor"},
-	"copilot":     {".github/copilot-instructions.md", ".github/instructions", ".github/copilot/settings.json", copilotCLIMCPFile},
-	"aider":       {".aider.conf.yml", ".aider.conf.yaml"},
-	"cline":       {".cline", ".clinerules"},
-	"windsurf":    {".devin", ".windsurf"},
-	"continue":    {".continue"},
-	"amp":         {".amp"},
-	"zed":         {".zed"},
-	"warp":        {".warp"},
-	"opencode":    {".opencode", opencodeMCPFile, "opencode.jsonc"},
-	"antigravity": {".agent", ".agents/rules"},
-	"junie":       {".junie"},
-	"kiro":        {".kiro"},
-	"crush":       {"crush.json", ".crush"},
-	"trae":        {".trae"},
-	"qoder":       {".qoder"},
-	"vibe":        {".vibe"},
-	"kimi":        {".kimi-code"},
-	"pi":          {".pi"},
-	"openhands":   {".openhands"},
-	"factory":     {".factory"},
-	"grok":        {".grok"},
-	"kilo":        {".kilo", "kilo.jsonc", ".kilocode", ".kilocodeignore"},
-	"goose":       {".goosehints", ".agents/REVIEW.md"},
-	"augment":     {".augment", ".augment-guidelines", ".augmentignore"},
-	"ellipsis":    {".ellipsis"},
-}
-
 func goosePluginPresent(root string, files projectfs.Access) bool {
 	dir := filepath.Join(root, goosePluginsDir)
 	entries, err := os.ReadDir(dir)
@@ -127,7 +86,7 @@ func detectExistingTargetsWithAccess(root string, files projectfs.Access) []stri
 			picked[t.Name] = true
 			continue
 		}
-		for _, marker := range targetMarkers[t.Name] {
+		for _, marker := range adapters.TargetMarkers(t.Name) {
 			if markerPresent(root, marker, files) {
 				picked[t.Name] = true
 				break

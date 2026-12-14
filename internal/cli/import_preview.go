@@ -779,8 +779,8 @@ func importPreviewKeeps(project string) previewKeep {
 	keep.specDirs = append(keep.specDirs, add(config.SourceBaseDir))
 	// The goose import reads each plugin folder, a Git clone too.
 	add(goosePluginsDir)
-	for _, markers := range targetMarkers {
-		for _, m := range markers {
+	for _, name := range adapters.MarkedTargets() {
+		for _, m := range adapters.TargetMarkers(name) {
 			tool(m)
 		}
 	}
@@ -915,8 +915,8 @@ func globFolders(v any) []string {
 // the user can enter but not list.
 func importNamedPaths(cfg *config.Config) []string {
 	var out []string
-	for _, markers := range targetMarkers {
-		out = append(out, markers...)
+	for _, name := range adapters.MarkedTargets() {
+		out = append(out, adapters.TargetMarkers(name)...)
 	}
 	for _, files := range importInputFiles {
 		out = append(out, files(cfg)...)
