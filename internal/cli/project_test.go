@@ -303,3 +303,44 @@ func TestProjectCheck_IsRecognizedAsProjectGate(t *testing.T) {
 		t.Error("new project gate was not recognized")
 	}
 }
+
+func projectWithGlobalBinary(t *testing.T, requires string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX launcher fixture")
+	}
+	budgetProject(t, "requires: '"+requires+"'\ntargets: [codex]\n")
+	bin := t.TempDir()
+	writeFile(t, filepath.Join(bin, "agnostic-ai"), "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'agnostic-ai version 0.82.0'; fi\n")
+	if err := os.Chmod(filepath.Join(bin, "agnostic-ai"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+}
+
+func TestProjectBootstrap_NamesVersionMismatchWhenPackageDeclaresNoDependency(t *testing.T) {
+	projectWithGlobalBinary(t, ">=99.0.0")
+	_, err := runCLI(t, "project", "--bootstrap")
+	if err == nil {
+		t.Fatal("bootstrap accepted a mismatched global binary")
+	}
+	for _, want := range []string{"0.82.0", ">=99.0.0", "package.json must declare agnostic-ai"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error lacks %q: %v", want, err)
+		}
+	}
+	if strings.Count(err.Error(), ">=99.0.0") != 1 {
+		t.Errorf("mismatch repeated: %v", err)
+	}
+}
+
+func TestProject_AsksToUpgradeBinaryWhenPackageDeclaresNoDependency(t *testing.T) {
+	projectWithGlobalBinary(t, ">=99.0.0")
+	_, err := runCLI(t, "project")
+	if err == nil || !strings.Contains(err.Error(), "0.82.0") || !strings.Contains(err.Error(), ">=99.0.0") {
+		t.Fatalf("mismatch: %v", err)
+	}
+	if strings.Contains(err.Error(), "--bootstrap") || !strings.Contains(err.Error(), "upgrade the installed binary") {
+		t.Errorf("advice: %v", err)
+	}
+}
