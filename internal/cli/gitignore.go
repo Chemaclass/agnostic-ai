@@ -730,7 +730,7 @@ func withRuntimeIgnores(content string) string {
 		return strings.TrimRight(content, "\n") + "\n" + strings.Join(missing, "\n") + "\n"
 	}
 	end += start
-	nl := lineEnding([]byte(content))
+	nl := managedBlockLineEnding(content)
 	return content[:end] + strings.Join(missing, nl) + nl + content[end:]
 }
 
@@ -991,10 +991,64 @@ func validateManagedBlock(path, content string) error {
 	return nil
 }
 
+// managedBlockLineEnding is the line ending the managed block in content
+// takes: CRLF when more non-blank lines outside the block end in CRLF
+// than in LF, or, with no such line, more lines of the block itself.
+// Blank lines are left out because the ones beside the block are sync's
+// own, and earlier versions wrote them as LF in a CRLF file. A bare CR
+// on a line outside the block means LF.
+func managedBlockLineEnding(content string) string {
+	outside, block := content, ""
+	if start := strings.Index(content, gitignoreBlockStart); start >= 0 {
+		if end := strings.Index(content[start:], gitignoreBlockEnd); end >= 0 {
+			end += start + len(gitignoreBlockEnd)
+			outside, block = content[:start]+content[end:], content[start:end]
+		}
+	}
+	crlf, lf, bareCR := countLineEndings(outside)
+	if bareCR {
+		return "\n"
+	}
+	if crlf+lf == 0 {
+		crlf, lf, _ = countLineEndings(block)
+	}
+	if crlf > lf {
+		return "\r\n"
+	}
+	return "\n"
+}
+
+// countLineEndings counts the non-blank lines of text that end in CRLF
+// and in LF, and reports a CR not followed by LF on any of them.
+func countLineEndings(text string) (crlf, lf int, bareCR bool) {
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		terminated := i < len(lines)-1
+		body := line
+		if terminated {
+			body = strings.TrimSuffix(line, "\r")
+		}
+		switch {
+		case strings.Contains(body, "\r"):
+			return 0, 0, true
+		case !terminated:
+		case body != line:
+			crlf++
+		default:
+			lf++
+		}
+	}
+	return crlf, lf, false
+}
+
 // replaceRenderedBlock is replaceManagedBlock for a block already
-// rendered, "" to remove it. The block takes the line ending of the
-// lines around it.
+// rendered, "" to remove it. The block takes the file's line ending; see
+// managedBlockLineEnding.
 func replaceRenderedBlock(content, newBlock string) string {
+	nl := managedBlockLineEnding(content)
 	startIdx := strings.Index(content, gitignoreBlockStart)
 	if startIdx >= 0 {
 		endIdx := strings.Index(content[startIdx:], gitignoreBlockEnd)
@@ -1002,15 +1056,15 @@ func replaceRenderedBlock(content, newBlock string) string {
 			return content
 		}
 		endIdx += startIdx + len(gitignoreBlockEnd)
-		outside := content[:startIdx] + content[endIdx:]
-		if !strings.Contains(outside, "\n") {
-			outside = content
+		rest := content[endIdx:]
+		// Earlier versions left a line holding a lone CR after the end
+		// marker of a CRLF file.
+		if tail, ok := strings.CutPrefix(rest, "\n\r\n"); ok {
+			rest = "\n" + tail
 		}
-		nl := lineEnding([]byte(outside))
-		// In a CRLF file the cutset also takes the lone CR line an earlier
-		// version left after the end marker.
+		// The CRLF cutset also takes the LF separators those versions wrote.
 		before := strings.TrimRight(content[:startIdx], nl)
-		after := strings.TrimLeft(content[endIdx:], nl)
+		after := strings.TrimLeft(rest, nl)
 		if newBlock == "" {
 			if before != "" && after != "" {
 				return before + nl + nl + after
@@ -1033,7 +1087,6 @@ func replaceRenderedBlock(content, newBlock string) string {
 	if newBlock == "" {
 		return content
 	}
-	nl := lineEnding([]byte(content))
 	newBlock = strings.ReplaceAll(newBlock, "\n", nl)
 	if content == "" {
 		return newBlock + nl

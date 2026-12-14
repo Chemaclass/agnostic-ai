@@ -98,15 +98,24 @@ func TestReplaceManagedBlock_KeepsTheFileLineEndings(t *testing.T) {
 		{"writes a new entry in CRLF", crlf("node_modules/\n\n" + block + "\n"), []string{"/AGENTS.md", "/CLAUDE.md"}, crlf("node_modules/\n\n" + wider + "\n")},
 		{"appends a CRLF block", "node_modules/\r\n", []string{"/AGENTS.md"}, crlf("node_modules/\n\n" + block + "\n")},
 		{"removes a CRLF block", crlf("node_modules/\n\n" + block + "\nbuild/\n"), nil, crlf("node_modules/\n\nbuild/\n")},
-		{"repairs an LF block in a CRLF file", crlf("node_modules/\n\n") + block + "\n\r\n" + crlf("build/\n"), []string{"/AGENTS.md"}, crlf("node_modules/\n\n" + block + "\nbuild/\n")},
-		{"drops a lone CR line after the end marker", block + "\n\r\n", []string{"/AGENTS.md"}, crlf(block + "\n")},
-		{"keeps a user's CRLF line in an LF block file", "a\r\n" + block + "\n", []string{"/AGENTS.md"}, "a\r\n\r\n" + crlf(block+"\n")},
+		{"repairs the LF block and lone CR line an earlier sync wrote into a CRLF file", "a/\r\n\r\n\n" + block + "\n\r\nb/\r\n", []string{"/AGENTS.md"}, crlf("a/\n\n" + block + "\nb/\n")},
+		{"drops a lone CR line after the end marker", block + "\n\r\n", []string{"/AGENTS.md"}, block + "\n"},
+		{"keeps a mostly LF file with one CRLF line", "a/\nb/\r\nc/\nd/\n\n" + block + "\ne/\nf/\ng/\n", []string{"/AGENTS.md"}, "a/\nb/\r\nc/\nd/\n\n" + block + "\ne/\nf/\ng/\n"},
+		{"keeps a mostly LF file whose last line is CRLF", "a/\nb/\nc/\nd/\n\n" + block + "\ne/\nf/\ng/\r\n", []string{"/AGENTS.md"}, "a/\nb/\nc/\nd/\n\n" + block + "\ne/\nf/\ng/\r\n"},
+		{"writes LF on a tie", "a/\r\n\n" + block + "\nb/\n", []string{"/AGENTS.md", "/CLAUDE.md"}, "a/\r\n\n" + wider + "\nb/\n"},
+		{"keeps an LF block-only file", block + "\n", []string{"/AGENTS.md"}, block + "\n"},
+		{"appends an LF block to a CR-only file", "a/\rb/\r", []string{"/AGENTS.md"}, "a/\rb/\r\n\n" + block + "\n"},
+		{"keeps a CR-only file that holds a block", "a/\rb/\r\n\n" + block + "\n", []string{"/AGENTS.md"}, "a/\rb/\r\n\n" + block + "\n"},
 		{"keeps an LF file as it is", "node_modules/\n\n" + block + "\nbuild/\n", []string{"/AGENTS.md", "/CLAUDE.md"}, "node_modules/\n\n" + wider + "\nbuild/\n"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := replaceManagedBlock(tc.content, tc.entries); got != tc.want {
+			got := replaceManagedBlock(tc.content, tc.entries)
+			if got != tc.want {
 				t.Errorf("got  %q\nwant %q", got, tc.want)
+			}
+			if again := replaceManagedBlock(got, tc.entries); again != got {
+				t.Errorf("second pass changed the file:\ngot  %q\nwant %q", again, got)
 			}
 		})
 	}
@@ -121,6 +130,11 @@ func TestRenderWorktreeInclude_KeepsCRLF(t *testing.T) {
 	existing := crlf(".secrets\n\n" + lf)
 	if got := renderWorktreeInclude(existing, cfg, []string{"/.env"}); got != existing {
 		t.Errorf("rewrote a CRLF file that needs no change:\ngot  %q\nwant %q", got, existing)
+	}
+	wider := []string{"/.env", "/.env.local"}
+	want := crlf(".secrets\n\n" + renderWorktreeInclude("", cfg, wider))
+	if got := renderWorktreeInclude(existing, cfg, wider); got != want {
+		t.Errorf("new entry not written in CRLF:\ngot  %q\nwant %q", got, want)
 	}
 }
 
