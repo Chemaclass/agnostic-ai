@@ -3,10 +3,10 @@ package cli
 import (
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -65,14 +65,9 @@ func TestRunImport_DispatchesEverySourceTheHelpTextLists(t *testing.T) {
 // target has gained an importer, since there is then nothing to skip.
 func unimportableDetectedTarget(t *testing.T) (string, []string) {
 	t.Helper()
-	names := make([]string, 0, len(targetMarkers))
-	for name := range targetMarkers {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	for _, name := range names {
+	for _, name := range adapters.MarkedTargets() {
 		if !isKnownImportSource(name) {
-			return name, targetMarkers[name]
+			return name, adapters.TargetMarkers(name)
 		}
 	}
 	t.Skip("every detected target has an importer")
@@ -80,7 +75,7 @@ func unimportableDetectedTarget(t *testing.T) (string, []string) {
 }
 
 // TestImportAll_NeverDispatchesADetectedTargetWithoutAnImporter pins
-// #1052: detection reads `targetMarkers`, which covers every target
+// #1052: detection reads `adapters.TargetMarkers`, which covers every target
 // because `init` and the sync picker use it too, while dispatch reads
 // `importSourceNames`. `import all` detected openhands and factory,
 // then failed on each with the unknown-source error.
@@ -88,7 +83,8 @@ func unimportableDetectedTarget(t *testing.T) (string, []string) {
 // Import failures from bare marker directories are expected and
 // ignored. Only the unknown-source error is a failure here.
 func TestImportAll_NeverDispatchesADetectedTargetWithoutAnImporter(t *testing.T) {
-	for name, markers := range targetMarkers {
+	for _, name := range adapters.MarkedTargets() {
+		markers := adapters.TargetMarkers(name)
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			testutil.Chdir(t, dir)

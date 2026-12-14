@@ -280,7 +280,7 @@ var importInputFiles = map[string]func(cfg *config.Config) []string{
 // configures. Paths under another one are left out, so no file is read
 // twice.
 func toolInputPaths(cfg *config.Config, tool string) []string {
-	paths := slices.Clone(targetMarkers[tool])
+	paths := adapters.TargetMarkers(tool)
 	paths = append(paths, adapters.EntryPointPath(cfg, tool))
 	if extra, ok := importInputFiles[tool]; ok {
 		paths = append(paths, extra(cfg)...)
