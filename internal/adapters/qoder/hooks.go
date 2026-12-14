@@ -45,7 +45,7 @@ var hookLifecycle = []string{
 	"TaskCreated", "TaskCompleted", "TeammateIdle", "Setup",
 	// Last, where they already sorted as unlisted events, so a file
 	// written before they were listed keeps its order.
-	"PreModelSwitch", "PostModelSwitch",
+	"PreModelSwitch", "PostModelSwitch", "QueryEnd",
 }
 
 func (Adapter) HookEvents() []string { return slices.Clone(hookLifecycle) }
