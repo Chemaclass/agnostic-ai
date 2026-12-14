@@ -79,4 +79,21 @@ func TestSync_KeepsCRLFIgnoreFilesClean(t *testing.T) {
 			t.Errorf("%s changed:\ngot  %q\nwant %q", name, got, written[name])
 		}
 	}
+
+	// Earlier versions rewrote the block in LF and left a line holding a
+	// lone CR after it.
+	ignore := filepath.Join(dir, ".gitignore")
+	if !strings.HasPrefix(written[".gitignore"], "# >>> agnostic-ai (managed) >>>") {
+		t.Fatalf("fixture .gitignore holds more than the block: %q", written[".gitignore"])
+	}
+	must(t, os.WriteFile(ignore, []byte(strings.ReplaceAll(written[".gitignore"], "\r\n", "\n")+"\r\n"), 0o644))
+
+	run("sync", "--keep-edits", "--quiet")
+
+	if got, _ := os.ReadFile(ignore); string(got) != written[".gitignore"] {
+		t.Errorf("damaged .gitignore not repaired:\ngot  %q\nwant %q", got, written[".gitignore"])
+	}
+	if status := git("status", "--porcelain"); status != "" {
+		t.Errorf("sync left changes after the repair:\n%s", status)
+	}
 }
