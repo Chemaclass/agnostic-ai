@@ -101,6 +101,8 @@ func TestReplaceManagedBlock_KeepsTheFileLineEndings(t *testing.T) {
 		{"repairs the LF block and lone CR line an earlier sync wrote into a CRLF file", "a/\r\n\r\n\n" + block + "\n\r\nb/\r\n", []string{"/AGENTS.md"}, crlf("a/\n\n" + block + "\nb/\n")},
 		{"repairs a damaged block-only file to CRLF", block + "\n\r\n", []string{"/AGENTS.md"}, crlf(block + "\n")},
 		{"keeps a CRLF file with a bare CR line", "a/\r\nIcon\r\r\r\n\r\n" + crlf(block+"\n") + "b/\r\n", []string{"/AGENTS.md"}, "a/\r\nIcon\r\r\r\n\r\n" + crlf(block+"\n") + "b/\r\n"},
+		{"keeps the LF ending of the user line before a CRLF block", "a/\r\nb/\r\nc/\n\n" + crlf(block+"\n"), []string{"/AGENTS.md"}, "a/\r\nb/\r\nc/\n\r\n" + crlf(block+"\n")},
+		{"keeps the LF ending of the user line after a CRLF block", "a/\r\nb/\r\n\r\n" + crlf(block+"\n") + "c/\nd/\r\ne/\r\n", []string{"/AGENTS.md"}, "a/\r\nb/\r\n\r\n" + crlf(block+"\n") + "c/\nd/\r\ne/\r\n"},
 		{"keeps blank CRLF lines after an LF block", "a/\nb/\n\n" + block + "\n\r\n\r\n\r\nc/\nd/\n", []string{"/AGENTS.md"}, "a/\nb/\n\n" + block + "\n\r\n\r\n\r\nc/\nd/\n"},
 		{"keeps a mostly LF file with one CRLF line", "a/\nb/\r\nc/\nd/\n\n" + block + "\ne/\nf/\ng/\n", []string{"/AGENTS.md"}, "a/\nb/\r\nc/\nd/\n\n" + block + "\ne/\nf/\ng/\n"},
 		{"keeps a mostly LF file whose last line is CRLF", "a/\nb/\nc/\nd/\n\n" + block + "\ne/\nf/\ng/\r\n", []string{"/AGENTS.md"}, "a/\nb/\nc/\nd/\n\n" + block + "\ne/\nf/\ng/\r\n"},

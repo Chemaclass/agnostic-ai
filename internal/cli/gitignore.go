@@ -994,12 +994,11 @@ func validateManagedBlock(path, content string) error {
 }
 
 // managedBlockLineEnding is the line ending the managed block in content
-// takes. The lines outside the block decide by majority, a tie being LF.
-// Blank lines are left out because the ones beside the block are sync's
-// own, and earlier versions wrote them as LF in a CRLF file. With no line
-// outside to count, a bare CR there means LF; otherwise the lone CR line
-// those versions left after the end marker, or the block's own lines,
-// decide.
+// takes: CRLF when more lines outside the block end in CRLF than in LF.
+// Only non-blank lines whose one CR ends them vote; blank lines beside the
+// block are sync's own. With no vote, a line outside with another CR means
+// LF; otherwise a lone CR line right after the end marker means CRLF, and
+// else the block's own lines vote.
 func managedBlockLineEnding(content string) string {
 	outside, block, rest := content, "", ""
 	if start := strings.Index(content, gitignoreBlockStart); start >= 0 {
@@ -1066,20 +1065,20 @@ func replaceRenderedBlock(content, newBlock string) string {
 			return content
 		}
 		endIdx += startIdx + len(gitignoreBlockEnd)
-		before := trimLineBreaksRight(content[:startIdx], nl)
+		before, beforeEnd := trimLineBreaksRight(content[:startIdx], nl)
 		after := trimLineBreaksLeft(content[endIdx:], nl)
 		if newBlock == "" {
 			if before != "" && after != "" {
-				return before + nl + nl + after
+				return before + beforeEnd + nl + after
 			}
 			if before != "" {
-				return before + nl
+				return before + beforeEnd
 			}
 			return after
 		}
 		joined := strings.ReplaceAll(newBlock, "\n", nl)
 		if startIdx > 0 {
-			joined = before + nl + nl + joined
+			joined = before + beforeEnd + nl + joined
 		}
 		if after != "" {
 			return joined + nl + after
@@ -1094,30 +1093,32 @@ func replaceRenderedBlock(content, newBlock string) string {
 	if content == "" {
 		return newBlock + nl
 	}
-	return trimLineBreaksRight(content, nl) + nl + nl + newBlock + nl
+	before, beforeEnd := trimLineBreaksRight(content, nl)
+	return before + beforeEnd + nl + newBlock + nl
 }
 
-// trimLineBreaksRight drops the line breaks that end s. In the CRLF style
-// a break is CRLF or LF, which takes the LF separators and the lone CR
-// line earlier versions left beside the block, yet keeps a CR that ends a
-// user's line.
-func trimLineBreaksRight(s, nl string) string {
+// trimLineBreaksRight drops the line breaks that end s and returns the
+// one that ended its last line, nl when there was none. In the CRLF style
+// a break is CRLF or LF; in the LF style only LF.
+func trimLineBreaksRight(s, nl string) (trimmed, lastEnd string) {
+	lastEnd = nl
 	if nl == "\n" {
-		return strings.TrimRight(s, "\n")
+		return strings.TrimRight(s, "\n"), lastEnd
 	}
 	for {
 		switch {
 		case strings.HasSuffix(s, "\r\n"):
-			s = s[:len(s)-2]
+			s, lastEnd = s[:len(s)-2], "\r\n"
 		case strings.HasSuffix(s, "\n"):
-			s = s[:len(s)-1]
+			s, lastEnd = s[:len(s)-1], "\n"
 		default:
-			return s
+			return s, lastEnd
 		}
 	}
 }
 
-// trimLineBreaksLeft is trimLineBreaksRight for the start of s.
+// trimLineBreaksLeft drops the line breaks that start s, as
+// trimLineBreaksRight does at its end.
 func trimLineBreaksLeft(s, nl string) string {
 	if nl == "\n" {
 		return strings.TrimLeft(s, "\n")
