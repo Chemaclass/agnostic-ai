@@ -155,7 +155,7 @@ func (im importer) reconcileTargetMap(existing, data []byte, key string, targets
 			if textedit.MappingValue(merged, target) != nil {
 				merged = withoutMappingKey(merged, target)
 			}
-		case given == nil || given.Value != imported.Value && !(key == "model" && im.aliasGivesModel(merged, target, imported.Value)):
+		case given == nil || given.Value != imported.Value && (key != "model" || !im.aliasGivesModel(merged, target, imported.Value)):
 			merged = withMappingValue(merged, target, imported)
 		}
 		if deleted && imported != nil {
