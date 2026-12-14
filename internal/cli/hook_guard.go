@@ -175,14 +175,22 @@ func (r driftReport) specsChanged() bool {
 }
 
 // guardProjectRoot returns the nearest directory at or above the working
-// directory, inside its Git checkout, that holds a project config, or "".
+// directory that holds a project config, or "".
 func guardProjectRoot() string {
 	dir, err := os.Getwd()
 	if err != nil {
 		return ""
 	}
-	project, _ := nearestProjectConfig(dir, "", func(string) bool { return false })
-	return project
+	for {
+		if _, _, err := config.ResolveConfigPath(dir); err == nil {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return ""
+		}
+		dir = parent
+	}
 }
 
 // lintFindingsForFiles runs every project lint check and keeps the

@@ -247,9 +247,9 @@ var hookProjectDirEnv = map[string]string{
 }
 
 // memoryProjectRoot finds the project the shared-memory skill uses: the
-// nearest ancestor with a project config inside its Git checkout, never
-// the user source root, or else the Git checkout, since a global install
-// reaches projects with no config of their own.
+// nearest ancestor with a project config, never the user source root,
+// or else the Git checkout, since a global install reaches projects with
+// no config of their own.
 func memoryProjectRoot(target string) string {
 	wd := os.Getenv(hookProjectDirEnv[target])
 	if wd == "" {
@@ -274,39 +274,18 @@ func memoryProjectRoot(target string) string {
 }
 
 func configuredMemoryProject(dir, boundary string, isUser func(string) bool) string {
-	project, _ := nearestProjectConfig(dir, boundary, isUser)
-	return project
-}
-
-// nearestProjectConfig returns the nearest folder at or above dir with a
-// project config, skipping the folders isUser matches. Without a
-// boundary the search stops at the top of the Git checkout that holds
-// dir, so a linked worktree, nested repository or submodule never takes
-// the config of the checkout around it; that top is returned as stop.
-func nearestProjectConfig(dir, boundary string, isUser func(string) bool) (project, stop string) {
 	for {
 		if !isUser(dir) {
 			if _, _, err := config.ResolveConfigPath(dir); err == nil {
-				return dir, ""
+				return dir
 			}
 		}
 		parent := filepath.Dir(dir)
 		if dir == boundary || parent == dir {
-			return "", ""
-		}
-		if boundary == "" && checkoutTop(dir) {
-			return "", dir
+			return ""
 		}
 		dir = parent
 	}
-}
-
-// checkoutTop reports whether dir holds an entry named .git, as a file or
-// a folder. An entry that cannot be checked counts, so a search never
-// climbs past what may be a checkout top.
-func checkoutTop(dir string) bool {
-	_, err := os.Lstat(filepath.Join(dir, ".git"))
-	return !os.IsNotExist(err)
 }
 
 // userRootMatcher returns a test for the user source root. It compares

@@ -1,3 +1,3 @@
 ### General
 
-- `project` and the autosync, guard and memory hooks skip the outer checkout's config in a worktree, nested repo or submodule without one (#5293).
+- `project` in a linked worktree, nested repository or submodule without its own config fails instead of syncing the checkout around it (#5293).

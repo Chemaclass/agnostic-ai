@@ -353,9 +353,8 @@ func insideProjectHint(dir, command string) string {
 }
 
 // enclosingProject returns the nearest directory above dir that holds an
-// agnostic-ai config, other than the user source, up to the Git root or
-// the first folder that holds .git, or up to the filesystem root outside
-// Git.
+// agnostic-ai config, other than the user source, up to the Git root, or
+// up to the filesystem root outside Git.
 func enclosingProject(dir string) (string, bool) {
 	if abs, err := filepath.Abs(dir); err == nil {
 		dir = abs
@@ -375,7 +374,7 @@ func enclosingProject(dir string) (string, bool) {
 	if source, err := userSourceRoot(os.Getenv); err == nil {
 		home, _ = os.Stat(source)
 	}
-	for dir != top && !checkoutTop(dir) && filepath.Dir(dir) != dir {
+	for dir != top && filepath.Dir(dir) != dir {
 		dir = filepath.Dir(dir)
 		if _, _, err := config.ResolveConfigPath(dir); err != nil {
 			continue

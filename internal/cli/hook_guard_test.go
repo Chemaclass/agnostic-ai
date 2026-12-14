@@ -189,16 +189,3 @@ func TestLint_FilesDotCoversEverySpec(t *testing.T) {
 		t.Errorf("want LINT006 under ., got %v\n%s", err, out)
 	}
 }
-
-func TestHookGuard_StopIsSilentInAWorktreeWithoutConfig(t *testing.T) {
-	outer, linked := worktreeWithoutConfig(t)
-	testutil.Chdir(t, outer)
-	t.Setenv("AGNOSTIC_AI_TARGET", "codex")
-	writeFile(t, filepath.Join(outer, ".agnostic-ai", "rules", "style.md"), "---\nname: style\ndescription: s\n---\nUse tabs.\n")
-	testutil.Chdir(t, linked)
-
-	out, err := runHookGuard(t, `{}`, "stop")
-	if err != nil || out != "" {
-		t.Errorf("want no output and exit 0, got %v %q", err, out)
-	}
-}

@@ -467,23 +467,3 @@ func TestHookMemory_ClaudeWorktreeReadsTheNativeMainCheckoutStore(t *testing.T) 
 		}
 	}
 }
-
-func TestHookMemory_WorktreeWithoutConfigDoesNotReadTheOuterIndex(t *testing.T) {
-	outer, linked := worktreeWithoutConfig(t)
-	writeFile(t, filepath.Join(outer, ".agnostic-ai", "memory", "MEMORY.md"), sampleIndex)
-	for name, setup := range map[string]func(t *testing.T){
-		"working directory":      func(t *testing.T) { testutil.Chdir(t, linked) },
-		"host project directory": func(t *testing.T) { testutil.Chdir(t, t.TempDir()); t.Setenv("CURSOR_PROJECT_DIR", linked) },
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Setenv("CURSOR_PROJECT_DIR", "")
-			setup(t)
-			if got := memoryProjectRoot("cursor"); canonicalDir(got) != canonicalDir(linked) {
-				t.Errorf("memory project: got %s, want the worktree %s", got, linked)
-			}
-			if got := runHookMemory(t, "--target", "cursor"); strings.Contains(got, "CI is Ubuntu only") {
-				t.Errorf("worktree read the outer index: %q", got)
-			}
-		})
-	}
-}
