@@ -29,6 +29,7 @@ type handoffNativeHandler struct {
 	CommandWindows string            `json:"commandWindows"`
 	Shell          string            `json:"shell"`
 	Env            map[string]string `json:"env"`
+	Timeout        int               `json:"timeout"`
 }
 type handoffNativeGroup struct {
 	Matcher string                 `json:"matcher"`
@@ -67,6 +68,18 @@ func TestBuiltinHandoffHooks(t *testing.T) {
 		run(t, dir, "sync", "--gitignore=off")
 		return handoffReadHandlers(t, dir)
 	}
+
+	t.Run("session-end-time-limit", func(t *testing.T) {
+		t.Parallel()
+		dir := project(t)
+		handlers := syncHooks(t, dir)
+		want := map[string]int{"codex": 3, "claude": 10, "gemini": 0, "qoder": 0, "factory": 0}
+		for target, seconds := range want {
+			if got := handlers[target]["SessionEnd"].Timeout; got != seconds {
+				t.Errorf("%s SessionEnd timeout = %d, want %d", target, got, seconds)
+			}
+		}
+	})
 
 	t.Run("claude-short-script-commands", func(t *testing.T) {
 		t.Parallel()
