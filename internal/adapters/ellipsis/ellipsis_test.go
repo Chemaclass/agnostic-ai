@@ -258,8 +258,11 @@ func TestEmit_RejectedKeysUnderCombineAndRecheckAreCopiedAndNoted(t *testing.T) 
 				t.Fatalf("rejected keys under %s must not stop the sync by default: %v", block, err)
 			}
 			notes.FlushCoverageNotes()
-			if got := adaptertest.ReadFile(t, reviewFile); !strings.Contains(got, "comments:") {
-				t.Errorf("keys not copied as written:\n%s", got)
+			got := adaptertest.ReadFile(t, reviewFile)
+			for _, key := range []string{"comments:", "paths:", "name: n"} {
+				if !strings.Contains(got, key) {
+					t.Errorf("%s not copied as written:\n%s", key, got)
+				}
 			}
 			if out := buf.String(); strings.Count(out, "x-ellipsis."+block+" sets") != 1 || !strings.Contains(out, "name, paths, comments") || !strings.Contains(out, "fails its sync") {
 				t.Errorf("want one note naming name, paths, comments for %s, got:\n%s", block, out)
