@@ -1,4 +1,4 @@
-// Package qwen emits native Qwen Code configuration for released CLI v0.28.0.
+// Package qwen emits native Qwen Code configuration for released CLI v0.29.4.
 //
 // Unscoped rules are inlined into QWEN.md. A rule with file globs goes to
 // `.qwen/rules/<name>.md` with `paths:` frontmatter, which Qwen keeps out of
