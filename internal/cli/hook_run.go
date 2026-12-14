@@ -485,8 +485,11 @@ func hookRunsAsync(target, event string, meta map[string]any) (async, fireAndFor
 	if hookrun.FireAndForget(target, event) {
 		return true, true
 	}
-	if target == "codex" && event == "SessionEnd" || target == "qoder" && event == "QueryEnd" {
+	if target == "codex" && event == "SessionEnd" {
 		return false, false
+	}
+	if target == "qoder" && event == "QueryEnd" {
+		return metaTrue(meta["asyncRewake"]), false
 	}
 	return hookRunAsync(target, meta), false
 }
@@ -512,10 +515,8 @@ func (run *hookTargetRun) runHandler(c hookCall, h hookrun.Handler, precomputed 
 	}
 	specTimeout := timeout
 	timeout = hookrun.CommandTimeout(c.target, c.event, timeout)
-	if c.target == "qoder" {
-		if note := hookrun.QoderTimeoutNote(c.event, specTimeout); note != "" {
-			run.Notes = append(run.Notes, note)
-		}
+	if note := hookrun.TimeoutNote(c.target, c.event, specTimeout); note != "" {
+		run.Notes = append(run.Notes, note)
 	}
 	shown := shownHookCommand(h)
 	h.Command = hookrun.ExpandCommand(c.target, runtime.GOOS, h.Command, c.root)

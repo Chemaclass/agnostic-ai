@@ -161,14 +161,14 @@ func TestDecideQoder_QueryEndExit2StaysAnError(t *testing.T) {
 }
 
 func TestQoderTimeoutNote_NamesTheCap(t *testing.T) {
-	if got := QoderTimeoutNote("QueryEnd", 60*time.Second); got != "the spec sets timeout 1m0s; hook run stops a QueryEnd hook at 15s, Qoder's documented maximum" {
+	if got := TimeoutNote("qoder", "QueryEnd", 60*time.Second); got != "the spec sets timeout 1m0s; hook run stops a QueryEnd hook at 15s, Qoder's documented maximum" {
 		t.Errorf("note = %q", got)
 	}
 	for _, tc := range []struct {
 		event   string
 		timeout time.Duration
 	}{{"QueryEnd", 15 * time.Second}, {"QueryEnd", 0}, {"Stop", 60 * time.Second}} {
-		if got := QoderTimeoutNote(tc.event, tc.timeout); got != "" {
+		if got := TimeoutNote("qoder", tc.event, tc.timeout); got != "" {
 			t.Errorf("%s %s: note = %q, want none", tc.event, tc.timeout, got)
 		}
 	}

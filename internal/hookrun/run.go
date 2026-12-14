@@ -19,6 +19,7 @@ import (
 type runtimeRules struct {
 	timeout          time.Duration
 	eventTimeout     func(event string) (fallback, limit time.Duration)
+	timeoutNote      func(event string, specTimeout time.Duration) string
 	argv             func(goos string, h Handler) []string
 	gitBashOnWindows bool
 	decide           func(event string, r Result) Decision
@@ -32,6 +33,15 @@ type runtimeRules struct {
 func DefaultTimeout(target, event string) time.Duration {
 	timeout, _ := rulesFor(target).runtime.timeouts(event)
 	return timeout
+}
+
+// TimeoutNote says when hook run stops a command sooner than the timeout
+// its spec sets, or "" when it does not.
+func TimeoutNote(target, event string, specTimeout time.Duration) string {
+	if note := rulesFor(target).runtime.timeoutNote; note != nil {
+		return note(event, specTimeout)
+	}
+	return ""
 }
 
 // CommandTimeout applies the native default and event limits to a command.

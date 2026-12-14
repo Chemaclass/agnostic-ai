@@ -58,9 +58,9 @@ const (
 	qoderQueryEndMaxTimeout     = 15 * time.Second
 )
 
-// QoderTimeoutNote says when hook run stops a QueryEnd hook sooner than
+// qoderTimeoutNote says when hook run stops a QueryEnd hook sooner than
 // the spec's timeout, or "" when the timeout fits Qoder's documented maximum.
-func QoderTimeoutNote(event string, timeout time.Duration) string {
+func qoderTimeoutNote(event string, timeout time.Duration) string {
 	if event != "QueryEnd" || timeout <= qoderQueryEndMaxTimeout {
 		return ""
 	}
@@ -346,6 +346,6 @@ func QoderHandlers(body []byte, event string) ([]Handler, error) {
 var qoderRules = targetRules{
 	name:    "qoder",
 	payload: payloadRules{build: buildQoder, unbuilt: qoderUndecided, rawFields: map[string]rawMatchField{"SessionStart": {name: "source"}}},
-	runtime: runtimeRules{timeout: qoderDefaultTimeout, eventTimeout: qoderEventTimeout, argv: qoderShellArgv, decideHandler: decisionForResult(decideQoder), notes: qoderResultNotes, adjust: adjustQoderDecision},
+	runtime: runtimeRules{timeout: qoderDefaultTimeout, eventTimeout: qoderEventTimeout, timeoutNote: qoderTimeoutNote, argv: qoderShellArgv, decideHandler: decisionForResult(decideQoder), notes: qoderResultNotes, adjust: adjustQoderDecision},
 	native:  nativeRules{contract: assumedContract{name: "Qoder", docs: qoderDocs, assume: qoderAssumptions}},
 }
