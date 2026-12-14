@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/runout"
 )
 
 // benchImportDirCounts parameterizes the import walk benchmark by the
@@ -59,7 +61,7 @@ func BenchmarkImportWalks(b *testing.B) {
 			}
 			specs := filepath.Join(root, config.SourceBaseDir)
 			benchImportWalks(b, func(onWalk func()) {
-				im := newDefaultImportTestImporter().withImportTree(".")
+				im := benchImporter().withImportTree(".")
 				im.tree.onWalk = onWalk
 				if err := im.checkImportNativeLinks(".", cfg); err != nil {
 					b.Fatal(err)
@@ -100,6 +102,13 @@ func BenchmarkImportWalks(b *testing.B) {
 	}
 }
 
+// benchImporter returns a host-less importer that discards its output.
+func benchImporter() importer {
+	out := importTestOutput(io.Discard)
+	out.Verbosity = runout.LevelQuiet
+	return newImporterForTest(out)
+}
+
 // benchImportSource runs the importer of one fixture source.
 func benchImportSource(im importer, source string, cfg *config.Config) error {
 	src := cfg.Sources
@@ -126,8 +135,6 @@ func benchImportSource(im importer, source string, cfg *config.Config) error {
 // outside the timer, and reports the root walks per operation.
 func benchImportWalks(b *testing.B, op func(onWalk func()), reset func()) {
 	b.Helper()
-	benchQuiet(b)
-	benchDiscardStdout(b)
 	b.ReportAllocs()
 	walks := 0
 	onWalk := func() { walks++ }
@@ -175,20 +182,4 @@ func benchImportProject(b *testing.B, d int) string {
 			"---\nname: "+name+"\ndescription: A "+name+" for the import benchmark.\n---\n\nDo the task.\n")
 	}
 	return root
-}
-
-// benchDiscardStdout points os.Stdout at the null device for the
-// benchmark, since import prints its progress there.
-func benchDiscardStdout(b *testing.B) {
-	b.Helper()
-	null, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
-	if err != nil {
-		b.Fatal(err)
-	}
-	prev := os.Stdout
-	os.Stdout = null
-	b.Cleanup(func() {
-		os.Stdout = prev
-		_ = null.Close()
-	})
 }
