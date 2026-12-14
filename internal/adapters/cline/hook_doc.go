@@ -13,11 +13,17 @@ import (
 // HookScriptPath is the script sync writes the hooks of event to, or ""
 // when event is not one of the file names Cline looks for.
 func HookScriptPath(cfg *config.Config, event string) string {
-	canonical, ok := clineHookEventByKey[strings.ToLower(strings.TrimSpace(event))]
-	if !ok {
+	canonical := CanonicalHookEvent(event)
+	if canonical == "" {
 		return ""
 	}
 	return filepath.Join(emit.OutputHooksDir(cfg, target, defaultHooksDir), canonical)
+}
+
+// CanonicalHookEvent is the Cline event a spec's event name lands on,
+// folded as Cline's own lookup folds it, or "" for a name Cline lacks.
+func CanonicalHookEvent(event string) string {
+	return clineHookEventByKey[strings.ToLower(strings.TrimSpace(event))]
 }
 
 // HookScript renders the event script sync writes for h alone, without

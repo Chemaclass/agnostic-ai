@@ -11,11 +11,11 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
-func syncHookEventProject(t *testing.T, targets string, hooks map[string]string) (dir, out string, err error) {
+func syncHookEventProject(t *testing.T, targets string, hooks map[string]string, config ...string) (dir, out string, err error) {
 	t.Helper()
 	dir = testutil.TempCwd(t)
 	isolateGit(t)
-	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: ["+targets+"]\nbuiltins: []\n")
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: ["+targets+"]\nbuiltins: []\n"+strings.Join(config, ""))
 	for name, hook := range hooks {
 		writeFile(t, filepath.Join(dir, ".agnostic-ai", "hooks", name+".yaml"), hook)
 	}
@@ -134,9 +134,47 @@ func TestSync_NoHookEventNoteWhenEveryTargetKnowsIt(t *testing.T) {
 	}
 }
 
-// Every hook target decides what a hook whose event it lacks gets: a note
-// that names it, from this check or from its own writer, or an error.
+func TestSync_NotesEveryHookOfAnEventThatRendersTheSame(t *testing.T) {
+	hook := "event: PreSkillShellCommand\ncommand: ./check.sh\n"
+	_, out, err := syncHookEventProject(t, "claude, codex", map[string]string{"one": hook, "two": hook}, "coverage:\n  fail-on-notes: true\n")
+	if err == nil {
+		t.Errorf("sync passed coverage.fail-on-notes:\n%s", out)
+	}
+	if !strings.Contains(out, eventNote("codex", "PreSkillShellCommand", 2)+"them)") {
+		t.Errorf("no note for both hooks:\n%s", out)
+	}
+}
+
+func TestSync_ClineReadsAHookUnderAnyCaseOfItsEvent(t *testing.T) {
+	for _, event := range []string{"pretooluse", "taskStart"} {
+		t.Run(event, func(t *testing.T) {
+			_, out := mustSyncHookEventProject(t, "cline, claude", map[string]string{"skillcheck": "event: " + event + "\ncommand: ./check.sh\n"})
+			if !readsHookLine(out, "cline") {
+				t.Errorf("cline not listed as reading the hook:\n%s", out)
+			}
+			if strings.Contains(out, "has no effect on cline") {
+				t.Errorf("cline noted for an event it folds:\n%s", out)
+			}
+		})
+	}
+}
+
+func TestSync_KeepsSummaryForAnEventNoTargetKnows(t *testing.T) {
+	_, out := mustSyncHookEventProject(t, "claude, codex", map[string]string{"skillcheck": "event: Bogus\ncommand: ./check.sh\n"})
+	for _, target := range []string{"claude", "codex"} {
+		if !readsHookLine(out, target) {
+			t.Errorf("%s not listed as reading the hook:\n%s", target, out)
+		}
+	}
+}
+
+// hookTargetsRefusingForeignEvents stop sync on a hook whose event they lack.
+var hookTargetsRefusingForeignEvents = []string{"codebuddy", "grok"}
+
+// Every hook target that writes a hook whose event it lacks says so in
+// one note naming the event; the rest leave it out or stop sync.
 func TestSync_EveryHookTargetSaysItLacksAnEvent(t *testing.T) {
+	const event = "PreSkillShellCommand"
 	targets := slices.Sorted(func(yield func(string) bool) {
 		for target := range hookEventsByTarget {
 			if target != "claude" && !yield(target) {
@@ -146,23 +184,60 @@ func TestSync_EveryHookTargetSaysItLacksAnEvent(t *testing.T) {
 	})
 	for _, target := range targets {
 		t.Run(target, func(t *testing.T) {
-			_, out, err := syncHookEventProject(t, "claude, "+target, map[string]string{
-				"skillcheck": "event: PreSkillShellCommand\ncommand: ./check.sh\n",
+			dir, out, err := syncHookEventProject(t, "claude, "+target, map[string]string{
+				"skillcheck": "event: " + event + "\ncommand: ./check.sh\n",
 			})
-			if err != nil {
+			refuses := slices.Contains(hookTargetsRefusingForeignEvents, target)
+			if refuses || err != nil {
+				if !refuses || err == nil || !strings.Contains(err.Error(), event) {
+					t.Errorf("sync error = %v, want one naming %s only for %v:\n%s", err, event, hookTargetsRefusingForeignEvents, out)
+				}
 				return
 			}
-			notes := 0
+			var notes []string
 			for line := range strings.SplitSeq(out, "\n") {
 				if strings.HasPrefix(strings.TrimSpace(line), "note:") && strings.Contains(line, target) {
-					notes++
+					notes = append(notes, line)
 				}
 			}
-			if notes != 1 {
-				t.Errorf("notes naming %s = %d, want 1:\n%s", target, notes, out)
+			if writtenOutsideClaude(t, dir, event) {
+				if len(notes) != 1 || !strings.Contains(notes[0], event) {
+					t.Errorf("%s writes the hook; notes naming it = %q, want one naming %s:\n%s", target, notes, event, out)
+				}
+			} else if strings.Contains(out, eventNote(target, event, 1)) {
+				t.Errorf("%s left the hook out but got the event note:\n%s", target, out)
 			}
 		})
 	}
+}
+
+// writtenOutsideClaude reports whether a file sync wrote for a target
+// other than Claude Code holds text.
+func writtenOutsideClaude(t *testing.T, dir, text string) bool {
+	t.Helper()
+	found := false
+	err := filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(dir, path)
+		switch rel {
+		case ".agnostic-ai", ".claude", ".git":
+			return filepath.SkipDir
+		}
+		if d.IsDir() || found {
+			return nil
+		}
+		raw, err := os.ReadFile(path)
+		if err == nil && strings.Contains(string(raw), text) {
+			found = true
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return found
 }
 
 func TestHookEventsSettledByAdapter_NamesHookTargets(t *testing.T) {
