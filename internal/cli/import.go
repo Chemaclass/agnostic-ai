@@ -10,6 +10,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/suggest"
 )
@@ -212,6 +213,7 @@ func runImportSource(im importer, root, source string, cfg *config.Config) error
 	}
 	scope := im.sourceScope()
 	scope.config = cfg
+	scope.modelAliases = ledger.ReadStateFileWithAccess(root, im.files).ModelAliases
 	if source != "all" {
 		scope.target = source
 	}

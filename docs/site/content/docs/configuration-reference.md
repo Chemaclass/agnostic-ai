@@ -125,7 +125,8 @@ Claude Code resolves `opus`, `sonnet`, `haiku`, and `fable` itself. Codex takes 
 
 - An alias works anywhere Codex reads a `model`: a tier, `model.codex`, a shared `model`, or a settings spec.
 - `x-codex.model` is written as given.
-- Each release pins the ids. When an upgrade changes one, the next `sync` prints `note: codex: sol now resolves to <new id> (was <old id>)` once. Run `sync` before the next `import codex`, or the import reads the old id from the native files and pins it.
+- Each release pins the ids. When an upgrade changes one, the next `sync` prints `note: codex: sol now resolves to <new id> (was <old id>)` once.
+- `import codex` keeps the alias when a native file still holds an id it had in an earlier release. After a sync that wrote the current id, such an id is a hand edit, and import reads it as an exact id.
 
 </details>
 

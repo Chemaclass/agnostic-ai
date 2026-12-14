@@ -218,7 +218,8 @@ func (im importer) agentSpecPath(path string) bool {
 }
 
 // sameResolvedModel reports whether value gives target the model native
-// names, after tiers and aliases.
+// names, after tiers and aliases. An id an alias value gives had in an
+// earlier release counts as that alias.
 func (im importer) sameResolvedModel(value *yaml.Node, target string, native *yaml.Node, agent bool) bool {
 	given := im.syncedModel(value, target, agent)
 	if given == nil {
@@ -228,7 +229,7 @@ func (im importer) sameResolvedModel(value *yaml.Node, target string, native *ya
 	if id, isAlias := adapters.ModelAlias(target, want); isAlias {
 		want = id
 	}
-	return given.Value == want
+	return given.Value == want || im.aliasGivesModel(value, target, native.Value)
 }
 
 // onlyTargetsRead reports whether every configured target is in targets,

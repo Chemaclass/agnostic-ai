@@ -222,7 +222,8 @@ func (im importer) writeCodexAgentSpec(path, canonical, codexName string, doc ma
 // `x-codex.<key>` so each target emit reproduces its source-of-truth
 // value (#304). Claude's richer body survives via mergeAgentBody. A Codex
 // model and effort that equal what the spec's tier gives Codex are the
-// tier's, so they add nothing.
+// tier's, so they add nothing; so is an id the tier's alias had in an
+// earlier release.
 func (im importer) mergeCodexAgentIntoExisting(existing, path, codexName string, doc map[string]any, tiers map[string]config.ModelTier) (string, error) {
 	data := []byte(existing)
 	front, _, closing, ok := spec.SplitRawFrontmatter(data)
@@ -255,7 +256,7 @@ func (im importer) mergeCodexAgentIntoExisting(existing, path, codexName string,
 	marker, scoped := xcodex["model"]
 	reconcileModel := false
 	switch {
-	case named && codexModel == tierModel:
+	case named && (codexModel == tierModel || im.tierAliasNames(fm, tiers, "codex", codexModel)):
 		doc = maps.Clone(doc)
 		delete(doc, "model")
 		if jsonvalue.SameScalar(doc["model_reasoning_effort"], tierEffort) {
