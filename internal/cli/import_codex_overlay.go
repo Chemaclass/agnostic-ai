@@ -22,6 +22,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 const (
@@ -361,9 +362,10 @@ func (im importer) dropSyncWritableRoots(raw string, doc map[string]any, granted
 // and doc into the portable settings `effort`. A value another settings
 // spec shadows stays, since the overlay outranks portable settings. The
 // text edit is kept only when raw still decodes to doc without the key,
-// so an unusual layout stays in the overlay untouched. A non-nil model
-// is the `model` of the settings spec it rewrites, which stays there.
-func (im importer) promoteCodexEffort(raw string, doc map[string]any, settingsDir string, model any) (string, bool, error) {
+// so an unusual layout stays in the overlay untouched. model, when set,
+// is the key and value of the `model` entry of the settings spec it
+// rewrites, which stays there as written.
+func (im importer) promoteCodexEffort(raw string, doc map[string]any, settingsDir string, model []*yaml.Node) (string, bool, error) {
 	const key = "model_reasoning_effort"
 	plan, level, err := im.planSettingsEffort("codex", doc[key], settingsDir, codexSettingsSpec)
 	if err != nil || plan != effortPromote {
@@ -373,18 +375,21 @@ func (im importer) promoteCodexEffort(raw string, doc map[string]any, settingsDi
 	if !ok {
 		return raw, false, nil
 	}
-	settings, err := yaml.Marshal(settingsEffortSpec(plan, "codex", key, level))
-	if err != nil {
+	var effort yaml.Node
+	if err := effort.Encode(settingsEffortSpec(plan, "codex", key, level)); err != nil {
 		return raw, false, fmt.Errorf("marshal settings %s: %w", codexSettingsSpec, err)
 	}
-	if model != nil {
-		head, err := yaml.Marshal(map[string]any{"model": model})
-		if err != nil {
-			return raw, false, fmt.Errorf("marshal settings %s: %w", codexSettingsSpec, err)
-		}
-		settings = append(head, settings...)
+	written := &yaml.Node{Kind: yaml.MappingNode, Content: append(slices.Clone(model), effort.Content...)}
+	var settings bytes.Buffer
+	enc := yaml.NewEncoder(&settings)
+	enc.SetIndent(2)
+	if err := enc.Encode(written); err != nil {
+		return raw, false, fmt.Errorf("marshal settings %s: %w", codexSettingsSpec, err)
 	}
-	if err := im.writeSettingsBytes(settingsDir, codexSettingsSpec, settings); err != nil {
+	if err := enc.Close(); err != nil {
+		return raw, false, fmt.Errorf("marshal settings %s: %w", codexSettingsSpec, err)
+	}
+	if err := im.writeSettingsBytes(settingsDir, codexSettingsSpec, settings.Bytes()); err != nil {
 		return raw, false, err
 	}
 	delete(doc, key)
@@ -393,12 +398,13 @@ func (im importer) promoteCodexEffort(raw string, doc map[string]any, settingsDi
 
 // dropAliasedCodexModel removes a top-level `model` from raw and doc when
 // the settings specs give Codex a vendor alias that names that id. Kept,
-// the overlay would outrank the alias and pin the id. A `model` the
-// overlay already holds stays, since a user may pin one on purpose; when
-// it is an id of that alias, a note says how to follow the alias again.
-// ownModel is the `model` of codex.yaml, which promoteCodexEffort
+// the overlay would outrank the alias and pin the id. An overlay that
+// already holds a `model` line keeps it, since a user may pin one on
+// purpose, and import writes the native id into it as before; when that
+// id is one of the alias, a note says how to follow the alias again.
+// ownModel is the `model` entry of codex.yaml, which promoteCodexEffort
 // rewrites, once the overlay no longer carries the model.
-func (im importer) dropAliasedCodexModel(root, raw string, doc map[string]any, settingsDir string) (_ string, ownModel any, _ error) {
+func (im importer) dropAliasedCodexModel(root, raw string, doc map[string]any, settingsDir string) (string, []*yaml.Node, error) {
 	const key = "model"
 	model, _ := doc[key].(string)
 	if model == "" {
@@ -409,9 +415,9 @@ func (im importer) dropAliasedCodexModel(root, raw string, doc map[string]any, s
 		return raw, nil, err
 	}
 	alias := settingsModelAlias(settings, im.configTiers(), "codex")
-	if pinned, ok := im.codexOverlayModel(root); ok {
-		if adapters.ModelAliasNames("codex", alias, pinned) {
-			im.output().Keptf("note: %s pins model = %q, an id of the settings alias %s; delete that line so sync follows %s\n", codexOverlayRelPath(), pinned, alias, alias)
+	if im.codexOverlayHoldsModel(root) {
+		if adapters.ModelAliasNames("codex", alias, model) {
+			im.output().Keptf("note: %s pins model = %q, an id of the settings alias %s; delete that line so sync follows %s\n", codexOverlayRelPath(), model, alias, alias)
 		}
 		return raw, nil, nil
 	}
@@ -423,28 +429,43 @@ func (im importer) dropAliasedCodexModel(root, raw string, doc map[string]any, s
 		return raw, nil, nil
 	}
 	delete(doc, key)
-	own := filepath.Join(settingsDir, codexSettingsSpec)
-	for _, entry := range settings {
-		if entry.Path == own {
-			ownModel = entry.Meta[key]
-		}
-	}
-	return stripped, ownModel, nil
+	return stripped, im.settingsSpecEntry(filepath.Join(settingsDir, codexSettingsSpec), key), nil
 }
 
-// codexOverlayModel is the top-level `model` the overlay under root
-// holds, and whether it holds one.
-func (im importer) codexOverlayModel(root string) (string, bool) {
+// settingsSpecEntry is the key and value nodes of key in the settings
+// spec at path, as written, or nil when it has none.
+func (im importer) settingsSpecEntry(path, key string) []*yaml.Node {
+	data, err := im.readRegular(path)
+	if err != nil {
+		return nil
+	}
+	var doc yaml.Node
+	if yaml.Unmarshal(data, &doc) != nil {
+		return nil
+	}
+	mapping := topMapping(&doc)
+	if mapping == nil || mapping.Kind != yaml.MappingNode {
+		return nil
+	}
+	if at := textedit.MappingIndex(mapping, key); at >= 0 {
+		return mapping.Content[at : at+2]
+	}
+	return nil
+}
+
+// codexOverlayHoldsModel reports whether the overlay under root sets a
+// top-level `model`.
+func (im importer) codexOverlayHoldsModel(root string) bool {
 	data, err := im.readRegular(codexOverlayPath(root))
 	if err != nil {
-		return "", false
+		return false
 	}
 	overlay := map[string]any{}
 	if _, err := toml.Decode(string(data), &overlay); err != nil {
-		return "", false
+		return false
 	}
-	model, ok := overlay["model"].(string)
-	return model, ok
+	_, ok := overlay["model"]
+	return ok
 }
 
 // settingsModelAlias is the vendor alias the last settings spec that

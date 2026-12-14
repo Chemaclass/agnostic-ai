@@ -248,6 +248,27 @@ func TestImportCodex_KeepsTheSettingsAliasWhenItPromotesTheEffort(t *testing.T) 
 	assertNoOverlayModel(t)
 }
 
+func TestImportCodex_KeepsTheSettingsModelLineAsWrittenWhenItPromotesTheEffort(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	silence(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codex]\n")
+	settings := "model: {codex: sol, claude: opus} # map\npermissions:\n  allow: [\"Bash(ls:*)\"]\n"
+	writeFile(t, ".agnostic-ai/settings/codex.yaml", settings)
+	runSyncOK(t)
+	if err := os.Remove(".agnostic-ai/.sync-state"); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, ".codex/config.toml", readFile(t, ".codex/config.toml")+"model_reasoning_effort = \"high\"\n")
+
+	if out, err := runCLI(t, "import", "codex", "--overwrite"); err != nil {
+		t.Fatalf("import: %v\n%s", err, out)
+	}
+	if got := readFile(t, ".agnostic-ai/settings/codex.yaml"); got != settings+"effort: high\n" {
+		t.Errorf("the model line must stay as written, with the effort after it:\n%s", got)
+	}
+	assertNoOverlayModel(t)
+}
+
 const overlayPinNote = "delete that line so sync follows sol"
 
 // codexOverlayProject syncs a Codex project whose settings give `sol`
@@ -294,5 +315,21 @@ func TestImportCodex_KeepsAModelTheOverlayHolds(t *testing.T) {
 				t.Errorf("note printed = %v, want %v:\n%s", !tc.note, tc.note, out)
 			}
 		})
+	}
+}
+
+func TestImportCodex_WritesTheNativeIDIntoAnOverlayModelAndNotesIt(t *testing.T) {
+	codexOverlayProject(t, "model = \"gpt-6.1-sol\"\n", noRecord)
+	writeFile(t, ".codex/config.toml", strings.Replace(readFile(t, ".codex/config.toml"), "gpt-6.1-sol", "gpt-6.2-sol", 1))
+
+	out, err := runCLI(t, "import", "codex", "--overwrite")
+	if err != nil {
+		t.Fatalf("import: %v\n%s", err, out)
+	}
+	if got := readFile(t, codexOverlayRelPath()); got != "model = \"gpt-6.2-sol\"\n" {
+		t.Errorf("the overlay line takes the native id:\n%s", got)
+	}
+	if !strings.Contains(out, `pins model = "gpt-6.2-sol"`) || strings.Contains(out, "gpt-6.1-sol") {
+		t.Errorf("the note must name the id the overlay holds now:\n%s", out)
 	}
 }
