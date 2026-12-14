@@ -112,6 +112,16 @@ func planReview(b spec.Bundle, cfg *config.Config, environmentName string, notes
 	if file.output != nil && cfg.OnUnsupported != emit.OnUnsupportedSilent {
 		notes.Project("ellipsis: x-ellipsis.output is written as set, but Ellipsis ignores the output block; the posted review is decided by combine (x-ellipsis.combine)")
 	}
+	if cfg.OnUnsupported != emit.OnUnsupportedSilent {
+		for _, block := range []struct {
+			name   string
+			fields map[string]any
+		}{{"combine", file.combine}, {"recheck", file.recheck}} {
+			if _, set := block.fields["comments"]; set {
+				notes.Project(fmt.Sprintf("ellipsis: x-ellipsis.%s.comments is written as set, but Ellipsis rejects a comments key under %s and fails the config check", block.name, block.name))
+			}
+		}
+	}
 	doc, err := render(file, prompt)
 	if err != nil {
 		return nil, err

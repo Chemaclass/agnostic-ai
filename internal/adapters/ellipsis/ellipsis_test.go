@@ -245,6 +245,42 @@ func TestEmit_OutputBlockIsCopiedAndNotedAsIgnored(t *testing.T) {
 	}
 }
 
+func TestEmit_CommentsUnderCombineAndRecheckAreCopiedAndNoted(t *testing.T) {
+	for _, block := range []string{"combine", "recheck"} {
+		t.Run(block, func(t *testing.T) {
+			testutil.TempCwd(t)
+			notes, buf := adaptertest.NewNotes()
+			x := map[string]any{
+				"reviewer": reviewer(nil),
+				block:      map[string]any{"comments": map[string]any{"max": 3}},
+			}
+			if err := emitBundle(t, notes, &config.Config{OnUnsupported: "error"}, review("r", "", "Check."), settings(x)); err != nil {
+				t.Fatalf("comments under %s must not stop the sync: %v", block, err)
+			}
+			notes.FlushCoverageNotes()
+			if got := adaptertest.ReadFile(t, reviewFile); !strings.Contains(got, "comments:") {
+				t.Errorf("comments not copied as written:\n%s", got)
+			}
+			if out := buf.String(); !strings.Contains(out, "x-ellipsis."+block+".comments") || !strings.Contains(out, "rejects") {
+				t.Errorf("note should say Ellipsis rejects x-ellipsis.%s.comments, got:\n%s", block, out)
+			}
+		})
+	}
+}
+
+func TestEmit_NoCommentsNoteWithoutCommentsKey(t *testing.T) {
+	testutil.TempCwd(t)
+	notes, buf := adaptertest.NewNotes()
+	x := map[string]any{"reviewer": reviewer(nil), "combine": map[string]any{"environment": "e"}}
+	if err := emitBundle(t, notes, &config.Config{}, review("r", "", "Check."), settings(x)); err != nil {
+		t.Fatal(err)
+	}
+	notes.FlushCoverageNotes()
+	if strings.Contains(buf.String(), "comments") {
+		t.Errorf("no comments key, no note, got:\n%s", buf.String())
+	}
+}
+
 func TestEmit_NoteIsSilentWithoutOutputBlock(t *testing.T) {
 	testutil.TempCwd(t)
 	notes, buf := adaptertest.NewNotes()
