@@ -6,10 +6,12 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/runout"
 )
 
@@ -29,8 +31,8 @@ var benchImportSources = []string{"codex", "cursor", "warp", "opencode", "factor
 //   - status-quo/opencode: one OpenCode skill import over its three
 //     native directories.
 //   - status-quo/all:      the native link check and the per-source imports
-//     of the five fixture sources in order, without the command's source
-//     check and closing hints.
+//     of the five fixture sources in order: the importers alone, without
+//     what the command does around them.
 //   - baseline/one-walk:   one bare filepath.WalkDir with no skip checks,
 //     the floor for a single walk.
 //
@@ -66,8 +68,13 @@ func BenchmarkImportWalks(b *testing.B) {
 				if err := im.checkImportNativeLinks(".", cfg); err != nil {
 					b.Fatal(err)
 				}
+				scope := im.sourceScope()
+				scope.config = cfg
+				scope.sources = slices.Clone(benchImportSources)
+				scope.modelAliases = ledger.ReadStateFileWithAccess(".", im.files).ModelAliases
 				for _, source := range benchImportSources {
-					if err := benchImportSource(im, source, cfg); err != nil {
+					scope.target = source
+					if err := benchImportSource(im.withSourceScope(scope), source, cfg); err != nil {
 						b.Fatal(err)
 					}
 				}

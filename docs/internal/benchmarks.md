@@ -195,7 +195,7 @@ On v0.82.0 the run-first failure path added a median 5,618 µs over 15 native pa
 | `BenchmarkExplain` | `explain` for one rule against a synced tree: every target rendered with and without it. |
 | `BenchmarkExplainContext` | `explain --context` for Claude and Codex, without and with `--file`, against a synced tree: each rule rendered alone to find its output. Baselines are one render of the whole bundle and one render of one rule; `µs/rule` divides the command's time by the rule count. |
 | `BenchmarkExplainFile` | `explain --file` for Claude and Codex against a synced tree, with the same baselines as `BenchmarkExplainContext`. |
-| `BenchmarkImportWalks` | Import in a project of 1,000 and 8,000 directories: the OpenCode skill import and `import` over codex, cursor, warp, opencode, and factory in one run, against one bare directory walk. `walks/op` counts the whole-project walks one run made. |
+| `BenchmarkImportWalks` | Import in a project of 1,000 and 8,000 directories: the OpenCode skill import and the link check and the codex, cursor, warp, opencode, and factory importers in order, against one bare directory walk. `walks/op` counts the whole-project walks one run made. |
 | `BenchmarkLint` | The full project `lint` report, with and without holding the sync record. See [Lint sync record](#lint-sync-record). |
 | `BenchmarkLintVSCodeProjection` | The held lint report's projection of the two files VS Code reads. See [VS Code input projection](#vs-code-input-projection). |
 | `BenchmarkValidate` | Every issue `validate` reports (`validate`), and the cost of rendering every target, which its case-only collision check adds where letter case does not count (`render`). |
