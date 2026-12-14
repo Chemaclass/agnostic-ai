@@ -87,7 +87,7 @@ See [Qwen settings](https://qwenlm.github.io/qwen-code-docs/en/users/configurati
 - Native `x-qwen.mcpServers` records override portable servers with the same name.
 - Native and portable hook entries are combined.
 - Sync keeps unrelated settings, including the active `disableAllHooks`.
-- Legacy `hooks.enabled`, `hooks.disabled`, and `hooks.notifications` metadata is kept but does not disable hooks in this release.
+- From Qwen Code 0.30.0, a name or stable `hookKey` in `hooks.disabled` turns that hook off, and so does a handler's `"enabled": false`. Import keeps `hooks.disabled` in the settings spec as `x-qwen.hooks.disabled`, so a regenerated file keeps the hook off. `hooks.enabled` and `hooks.notifications` are kept as written. The [0.30.0 hooks page](https://github.com/QwenLM/qwen-code/blob/v0.30.0/docs/users/features/hooks.md) describes the list.
 
 ## User configuration {#global-configuration}
 

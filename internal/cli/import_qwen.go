@@ -249,7 +249,8 @@ func (im importer) importQwenSettings(root string, src config.Sources) (int, int
 }
 
 // importQwenHooks writes one hook spec per native hook group and drops
-// those groups from native, so the settings spec keeps the rest.
+// those groups from native, so the settings spec keeps the rest,
+// including the hooks.disabled name list.
 func (im importer) importQwenHooks(root string, src config.Sources, native map[string]any) (int, error) {
 	hooks := 0
 	if byEvent, ok := native["hooks"].(map[string]any); ok {
@@ -296,7 +297,7 @@ func (im importer) importQwenHooks(root string, src config.Sources, native map[s
 	}
 	if hooksObject, ok := native["hooks"].(map[string]any); ok {
 		for event, value := range hooksObject {
-			if _, list := value.([]any); list {
+			if _, list := value.([]any); list && event != "disabled" {
 				delete(hooksObject, event)
 			}
 		}
