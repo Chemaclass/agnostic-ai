@@ -85,6 +85,56 @@ func TestReplaceManagedBlock_EmptyEntriesRemovesBlock(t *testing.T) {
 	}
 }
 
+func TestReplaceManagedBlock_KeepsTheFileLineEndings(t *testing.T) {
+	block := renderBlock([]string{"/AGENTS.md"})
+	wider := renderBlock([]string{"/AGENTS.md", "/CLAUDE.md"})
+	cases := []struct {
+		name, content string
+		entries       []string
+		want          string
+	}{
+		{"keeps a CRLF block that lists the entries", crlf(block + "\n"), []string{"/AGENTS.md"}, crlf(block + "\n")},
+		{"keeps a CRLF block between user lines", crlf("node_modules/\n\n" + block + "\nbuild/\n"), []string{"/AGENTS.md"}, crlf("node_modules/\n\n" + block + "\nbuild/\n")},
+		{"writes a new entry in CRLF", crlf("node_modules/\n\n" + block + "\n"), []string{"/AGENTS.md", "/CLAUDE.md"}, crlf("node_modules/\n\n" + wider + "\n")},
+		{"appends a CRLF block", "node_modules/\r\n", []string{"/AGENTS.md"}, crlf("node_modules/\n\n" + block + "\n")},
+		{"removes a CRLF block", crlf("node_modules/\n\n" + block + "\nbuild/\n"), nil, crlf("node_modules/\n\nbuild/\n")},
+		{"repairs an LF block in a CRLF file", crlf("node_modules/\n\n") + block + "\n\r\n" + crlf("build/\n"), []string{"/AGENTS.md"}, crlf("node_modules/\n\n" + block + "\nbuild/\n")},
+		{"drops a lone CR line after the end marker", block + "\n\r\n", []string{"/AGENTS.md"}, crlf(block + "\n")},
+		{"keeps a user's CRLF line in an LF block file", "a\r\n" + block + "\n", []string{"/AGENTS.md"}, "a\r\n\r\n" + crlf(block+"\n")},
+		{"keeps an LF file as it is", "node_modules/\n\n" + block + "\nbuild/\n", []string{"/AGENTS.md", "/CLAUDE.md"}, "node_modules/\n\n" + wider + "\nbuild/\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := replaceManagedBlock(tc.content, tc.entries); got != tc.want {
+				t.Errorf("got  %q\nwant %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestRenderWorktreeInclude_KeepsCRLF(t *testing.T) {
+	cfg := &config.Config{Targets: []string{"claude"}, Gitignore: config.Gitignore{Enabled: true}}
+	lf := renderWorktreeInclude("", cfg, []string{"/.env"})
+	if strings.Contains(lf, "\r") {
+		t.Fatalf("new file has CR: %q", lf)
+	}
+	existing := crlf(".secrets\n\n" + lf)
+	if got := renderWorktreeInclude(existing, cfg, []string{"/.env"}); got != existing {
+		t.Errorf("rewrote a CRLF file that needs no change:\ngot  %q\nwant %q", got, existing)
+	}
+}
+
+func TestWithRuntimeIgnores_AddsMissingEntriesInCRLF(t *testing.T) {
+	block := renderBlock([]string{"/AGENTS.md"})
+	got := withRuntimeIgnores(crlf(block + "\n"))
+	if strings.Contains(strings.ReplaceAll(got, "\r\n", ""), "\n") {
+		t.Errorf("LF line in a CRLF file: %q", got)
+	}
+	if got != crlf(withRuntimeIgnores(block+"\n")) {
+		t.Errorf("got %q", got)
+	}
+}
+
 func TestReplaceManagedBlock_EmptyFileEmptyEntriesNoop(t *testing.T) {
 	if got := replaceManagedBlock("", nil); got != "" {
 		t.Errorf("expected empty string, got %q", got)

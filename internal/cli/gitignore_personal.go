@@ -322,10 +322,7 @@ func personalBeginKey(line string) (string, bool) {
 // excludeLines splits content into lines without their line endings and
 // returns the ending the file uses.
 func excludeLines(content string) (lines []string, newline string) {
-	newline = "\n"
-	if strings.Contains(content, "\r\n") {
-		newline = "\r\n"
-	}
+	newline = lineEnding([]byte(content))
 	text := strings.TrimSuffix(strings.TrimSuffix(content, "\n"), "\r")
 	if text == "" {
 		return nil, newline

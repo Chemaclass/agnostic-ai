@@ -150,11 +150,12 @@ func withoutManagedIgnore(data []byte) []byte {
 	var out []string
 	managed := false
 	for _, line := range strings.Split(string(data), "\n") {
-		if line == "# >>> agnostic-ai (managed) >>>" {
+		marker := strings.TrimSuffix(line, "\r")
+		if marker == "# >>> agnostic-ai (managed) >>>" {
 			managed = true
 			continue
 		}
-		if line == "# <<< agnostic-ai (managed) <<<" {
+		if marker == "# <<< agnostic-ai (managed) <<<" {
 			managed = false
 			continue
 		}

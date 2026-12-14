@@ -730,7 +730,8 @@ func withRuntimeIgnores(content string) string {
 		return strings.TrimRight(content, "\n") + "\n" + strings.Join(missing, "\n") + "\n"
 	}
 	end += start
-	return content[:end] + strings.Join(missing, "\n") + "\n" + content[end:]
+	nl := lineEnding([]byte(content))
+	return content[:end] + strings.Join(missing, nl) + nl + content[end:]
 }
 
 // updateGitignore rewrites the managed block in `<root>/.gitignore` (or
@@ -991,47 +992,53 @@ func validateManagedBlock(path, content string) error {
 }
 
 // replaceRenderedBlock is replaceManagedBlock for a block already
-// rendered, "" to remove it.
+// rendered, "" to remove it. The block takes the line ending of the
+// lines around it.
 func replaceRenderedBlock(content, newBlock string) string {
 	startIdx := strings.Index(content, gitignoreBlockStart)
 	if startIdx >= 0 {
 		endIdx := strings.Index(content[startIdx:], gitignoreBlockEnd)
 		if endIdx < 0 {
 			return content
-		} else {
-			endIdx += len(gitignoreBlockEnd)
 		}
-		before := content[:startIdx]
-		after := strings.TrimLeft(content[startIdx+endIdx:], "\n")
+		endIdx += startIdx + len(gitignoreBlockEnd)
+		outside := content[:startIdx] + content[endIdx:]
+		if !strings.Contains(outside, "\n") {
+			outside = content
+		}
+		nl := lineEnding([]byte(outside))
+		// In a CRLF file the cutset also takes the lone CR line an earlier
+		// version left after the end marker.
+		before := strings.TrimRight(content[:startIdx], nl)
+		after := strings.TrimLeft(content[endIdx:], nl)
 		if newBlock == "" {
-			before = strings.TrimRight(before, "\n")
 			if before != "" && after != "" {
-				return before + "\n\n" + after
+				return before + nl + nl + after
 			}
 			if before != "" {
-				return before + "\n"
+				return before + nl
 			}
 			return after
 		}
-		joined := strings.TrimRight(before, "\n") + "\n\n" + newBlock
+		joined := strings.ReplaceAll(newBlock, "\n", nl)
+		if startIdx > 0 {
+			joined = before + nl + nl + joined
+		}
 		if after != "" {
-			joined += "\n" + after
-		} else {
-			joined += "\n"
+			return joined + nl + after
 		}
-		if before == "" {
-			joined = strings.TrimLeft(joined, "\n")
-		}
-		return joined
+		return joined + nl
 	}
 
 	if newBlock == "" {
 		return content
 	}
+	nl := lineEnding([]byte(content))
+	newBlock = strings.ReplaceAll(newBlock, "\n", nl)
 	if content == "" {
-		return newBlock + "\n"
+		return newBlock + nl
 	}
-	return strings.TrimRight(content, "\n") + "\n\n" + newBlock + "\n"
+	return strings.TrimRight(content, nl) + nl + nl + newBlock + nl
 }
 
 func renderBlock(entries []string) string {

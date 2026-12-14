@@ -110,6 +110,18 @@ func TestVisibility_NamesTheIgnoredRuleAmongMany(t *testing.T) {
 	}
 }
 
+func TestVisibility_SkipsTheManagedBlockInACRLFGitignore(t *testing.T) {
+	visibilityRepo(t)
+	gitignore := "/build/\r\n\r\n# >>> agnostic-ai (managed) >>>\r\n/.grok/\r\n# <<< agnostic-ai (managed) <<<\r\n"
+	if err := os.WriteFile(".gitignore", []byte(gitignore), 0600); err != nil {
+		t.Fatal(err)
+	}
+	rules := []spec.Entry{{Kind: spec.KindRule, Name: "policy", Body: "x"}}
+	if err := validateRulesVisible(rules, visibleConfig(), rulesOpts(visibleConfig())); err != nil {
+		t.Errorf("managed block counted as an ignore: %v", err)
+	}
+}
+
 func TestVisibility_NamesTheIgnoreFileAndPattern(t *testing.T) {
 	rules := []spec.Entry{{Kind: spec.KindRule, Name: "policy", Body: "x"}}
 	t.Run("root", func(t *testing.T) {
