@@ -82,40 +82,32 @@ func TestHookRun_AntigravityReadsItsDecisionOnAnAssumedShell(t *testing.T) {
 	}
 }
 
-func TestHookRun_AntigravityDoesNotCountAnUndocumentedExitCode(t *testing.T) {
+func TestHookRun_AntigravityReadsAFailedHookAsAllow(t *testing.T) {
 	skipWithoutPOSIXShell(t)
 	antigravityProject(t, antigravityHookSpec, "#!/bin/sh\ncat >/dev/null\necho blocked >&2\nexit 2\n")
 
 	out, err := runHookRun(t, "protect-files", "--bash", "rm -rf /", "--expect", "block", "--include-assumed")
 	for _, want := range []string{
-		"antigravity: error (exit 2",
-		"note: not counted: Antigravity does not document exit codes",
-		"1 checked, 1 assumed (counted; 1 result not counted, see its note)",
+		"antigravity: allow (exit 2",
+		"note: the hook exited 2: Antigravity ignores a failed user or workspace hook and the agent continues as if it produced no output",
+		"organization-required PreToolUse hook stays fail-closed",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output misses %q:\n%s", want, out)
 		}
 	}
-	if err != nil {
-		t.Errorf("an uncounted error must not fail the run that claude passes: %v", err)
-	}
-	if strings.Contains(out, "differs from") {
-		t.Errorf("an undocumented result must not ask for --include-assumed:\n%s", out)
-	}
-
-	_, err = runHookRun(t, "protect-files", "--target", "antigravity", "--bash", "rm -rf /", "--expect", "block", "--include-assumed")
-	if err == nil || !strings.Contains(err.Error(), "--expect checks nothing") || !strings.Contains(err.Error(), "antigravity: Antigravity does not document exit codes") {
-		t.Errorf("--expect on an undocumented result alone must fail and say why: %v", err)
+	if err == nil {
+		t.Errorf("a failed gate lets the call through, so --expect block must fail:\n%s", out)
 	}
 }
 
-func TestHookRun_AntigravityDoesNotCountAReplyWithoutADecision(t *testing.T) {
+func TestHookRun_AntigravityReadsAReplyWithoutADecisionAsAllow(t *testing.T) {
 	skipWithoutPOSIXShell(t)
-	antigravityProject(t, antigravityHookSpec, "#!/bin/sh\ncat >/dev/null\necho '{\"reason\":\"fine\"}'\n")
+	antigravityProject(t, antigravityHookSpec, "#!/bin/sh\ncat >/dev/null\necho '{}'\n")
 
 	out, _ := runHookRun(t, "protect-files", "--target", "antigravity", "--bash", "ls", "--include-assumed")
-	if !strings.Contains(out, "not counted: Antigravity requires a string decision in the reply") {
-		t.Errorf("a reply without decision must be listed as not counted:\n%s", out)
+	if !strings.Contains(out, "antigravity: allow (exit 0") || !strings.Contains(out, "no decision: Antigravity defaults to allow") {
+		t.Errorf("a reply without decision must read as allow:\n%s", out)
 	}
 }
 

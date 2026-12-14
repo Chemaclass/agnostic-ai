@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -15,32 +16,34 @@ func TestReadAntigravity_CountsOnlyTheDocumentedReplies(t *testing.T) {
 		want      Decision
 		uncounted bool
 	}{
-		"allow defers to policy":                   {"PreToolUse", Result{Stdout: `{"decision":"allow"}`}, Allow, true},
-		"auto_approve allows":                      {"PreToolUse", Result{Stdout: `{"decision":"auto_approve"}`}, Allow, false},
-		"deny blocks":                              {"PreToolUse", Result{Stdout: `{"decision":"deny","reason":"no"}`}, Block, false},
-		"deny_unless_prior_grant hangs on a grant": {"PreToolUse", Result{Stdout: `{"decision":"deny_unless_prior_grant"}`}, Block, true},
-		"ask hangs on Always Allow":                {"PreToolUse", Result{Stdout: `{"decision":"ask"}`}, Block, true},
-		"force_ask blocks too":                     {"PreToolUse", Result{Stdout: `{"decision":"force_ask"}`}, Block, false},
-		"string overrides are documented":          {"PreToolUse", Result{Stdout: `{"decision":"allow","permissionOverrides":["command(ls)"]}`}, Allow, true},
-		"Stop continue keeps the agent running":    {"Stop", Result{Stdout: `{"decision":"continue"}`}, Block, false},
-		"Stop with another value stops":            {"Stop", Result{Stdout: `{"decision":"done"}`}, Allow, false},
-		"PostToolUse returns an empty object":      {"PostToolUse", Result{Stdout: `{}`}, Allow, false},
-		"a non-zero exit":                          {"PreToolUse", Result{Exit: 2}, Error, true},
-		"a non-zero exit with a deny reply":        {"PreToolUse", Result{Exit: 1, Stdout: `{"decision":"deny"}`}, Error, true},
-		"no output":                                {"PreToolUse", Result{}, Error, true},
-		"plain text":                               {"PostToolUse", Result{Stdout: "done"}, Error, true},
-		"invalid JSON":                             {"PreToolUse", Result{Stdout: `{"decision":`}, Error, true},
-		"no decision":                              {"PreToolUse", Result{Stdout: `{"reason":"x"}`}, Error, true},
-		"a decision that is not a string":          {"PreToolUse", Result{Stdout: `{"decision":true}`}, Error, true},
-		"an undocumented decision":                 {"PreToolUse", Result{Stdout: `{"decision":"block"}`}, Error, true},
-		"a reason that is not a string":            {"PreToolUse", Result{Stdout: `{"decision":"allow","reason":1}`}, Error, true},
-		"overrides that are not strings":           {"PreToolUse", Result{Stdout: `{"decision":"allow","permissionOverrides":[1]}`}, Error, true},
-		"a Stop reply without decision":            {"Stop", Result{Stdout: `{}`}, Allow, false},
-		"a Stop reason without decision":           {"Stop", Result{Stdout: `{"reason":"done"}`}, Allow, false},
-		"a Stop decision that is not a string":     {"Stop", Result{Stdout: `{"decision":true}`}, Error, true},
-		"a Stop reason that is not a string":       {"Stop", Result{Stdout: `{"reason":1}`}, Error, true},
-		"a timeout":                                {"PreToolUse", Result{TimedOut: true}, Timeout, true},
-		"a command that did not start":             {"PreToolUse", Result{StartErr: errors.New("missing")}, Error, true},
+		"allow defers to policy":                      {"PreToolUse", Result{Stdout: `{"decision":"allow"}`}, Allow, true},
+		"auto_approve allows":                         {"PreToolUse", Result{Stdout: `{"decision":"auto_approve"}`}, Allow, false},
+		"deny blocks":                                 {"PreToolUse", Result{Stdout: `{"decision":"deny","reason":"no"}`}, Block, false},
+		"deny_unless_prior_grant hangs on a grant":    {"PreToolUse", Result{Stdout: `{"decision":"deny_unless_prior_grant"}`}, Block, true},
+		"ask hangs on Always Allow":                   {"PreToolUse", Result{Stdout: `{"decision":"ask"}`}, Block, true},
+		"force_ask blocks too":                        {"PreToolUse", Result{Stdout: `{"decision":"force_ask"}`}, Block, false},
+		"string overrides are documented":             {"PreToolUse", Result{Stdout: `{"decision":"allow","permissionOverrides":["command(ls)"]}`}, Allow, true},
+		"Stop continue keeps the agent running":       {"Stop", Result{Stdout: `{"decision":"continue"}`}, Block, false},
+		"Stop with another value stops":               {"Stop", Result{Stdout: `{"decision":"done"}`}, Allow, false},
+		"PostToolUse returns an empty object":         {"PostToolUse", Result{Stdout: `{}`}, Allow, false},
+		"a non-zero exit fails open":                  {"PreToolUse", Result{Exit: 2}, Allow, false},
+		"a non-zero exit with a deny reply":           {"PreToolUse", Result{Exit: 1, Stdout: `{"decision":"deny"}`}, Allow, false},
+		"no output fails open":                        {"PreToolUse", Result{}, Allow, false},
+		"plain text fails open":                       {"PostToolUse", Result{Stdout: "done"}, Allow, false},
+		"invalid JSON fails open":                     {"PreToolUse", Result{Stdout: `{"decision":`}, Allow, false},
+		"no decision defaults to allow":               {"PreToolUse", Result{Stdout: `{"reason":"x"}`}, Allow, false},
+		"an empty object defaults to allow":           {"PreToolUse", Result{Stdout: `{}`}, Allow, false},
+		"a decision that is not a string":             {"PreToolUse", Result{Stdout: `{"decision":true}`}, Error, true},
+		"an undocumented decision fails open":         {"PreToolUse", Result{Stdout: `{"decision":"block"}`}, Allow, false},
+		"a reason that is not a string":               {"PreToolUse", Result{Stdout: `{"decision":"allow","reason":1}`}, Error, true},
+		"overrides that are not strings":              {"PreToolUse", Result{Stdout: `{"decision":"allow","permissionOverrides":[1]}`}, Error, true},
+		"a Stop reply without decision":               {"Stop", Result{Stdout: `{}`}, Allow, false},
+		"a Stop reason without decision":              {"Stop", Result{Stdout: `{"reason":"done"}`}, Allow, false},
+		"a Stop decision that is not a string":        {"Stop", Result{Stdout: `{"decision":true}`}, Error, true},
+		"a Stop reason that is not a string":          {"Stop", Result{Stdout: `{"reason":1}`}, Error, true},
+		"a timeout fails open":                        {"PreToolUse", Result{TimedOut: true}, Allow, false},
+		"an undocumented decision beats a bad reason": {"PreToolUse", Result{Stdout: `{"decision":"block","reason":1}`}, Allow, false},
+		"a command that did not start fails open":     {"PreToolUse", Result{StartErr: errors.New("missing")}, Allow, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got := readAntigravity(tc.event, tc.r)
@@ -52,8 +55,28 @@ func TestReadAntigravity_CountsOnlyTheDocumentedReplies(t *testing.T) {
 			}
 		})
 	}
-	if got := AntigravityUncounted("PreToolUse", Result{Exit: 1}); got != "Antigravity does not document exit codes" {
-		t.Errorf("AntigravityUncounted = %q", got)
+	for name, r := range map[string]Result{
+		"exit":       {Exit: 3},
+		"timeout":    {TimedOut: true},
+		"start":      {StartErr: errors.New("missing")},
+		"bad JSON":   {Stdout: "oops"},
+		"no output":  {},
+		"unlisted":   {Stdout: `{"decision":"block"}`},
+		"no verdict": {Stdout: `{}`},
+	} {
+		if got := AntigravityUncounted("PreToolUse", r); got != "" {
+			t.Errorf("%s: a fail-open result counts, got uncounted %q", name, got)
+		}
+		note := AntigravityNote("PreToolUse", r)
+		if name == "no verdict" {
+			if !strings.Contains(note, "defaults to allow") {
+				t.Errorf("%s: note = %q", name, note)
+			}
+			continue
+		}
+		if !strings.Contains(note, "ignores a failed user or workspace hook") || !strings.Contains(note, "organization-required") {
+			t.Errorf("%s: note = %q", name, note)
+		}
 	}
 	for _, decision := range []string{"ask", "deny_unless_prior_grant"} {
 		if got := AntigravityUncounted("PreToolUse", Result{Stdout: `{"decision":"` + decision + `"}`}); got != "replied "+decision+": the result depends on Antigravity's saved permissions" {
