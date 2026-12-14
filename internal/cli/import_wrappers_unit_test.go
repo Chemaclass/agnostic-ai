@@ -194,7 +194,7 @@ func importNamespacedMarkdownCommands(src, dst, target string, fields specFields
 
 func importOpencodePermissions(root, dstDir string) (int, error) {
 	im := newDefaultImportTestImporter()
-	native, err := im.readOpencodeProjectConfig(root)
+	native, err := im.ReadOpencodeProjectConfig(root)
 	if err != nil {
 		return 0, err
 	}
@@ -327,7 +327,7 @@ func writeCodexRule(dstDir, name, description, globs, body, source string, handW
 }
 
 func importOpencodeMCPForTest(im Importer, root, dstDir string) error {
-	native, err := im.readOpencodeProjectConfig(root)
+	native, err := im.ReadOpencodeProjectConfig(root)
 	if err != nil {
 		return err
 	}
