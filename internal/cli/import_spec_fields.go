@@ -11,7 +11,9 @@ import "go.yaml.in/yaml/v3"
 type specFields struct {
 	keys             map[string]bool
 	scopedNative     map[string]bool
-	scopedReconciled bool // importer already reconciles target metadata before writing
+	scopeKey         string          // x-<target> block that holds scopedNative keys
+	staleWhenScoped  map[string]bool // top-level keys an earlier import left behind, dropped once the import writes them under scopeKey
+	scopedReconciled bool            // importer already reconciles target metadata before writing
 	all              bool
 	omitted          map[string]bool
 	preserve         func(existing, imported *yaml.Node)
@@ -60,7 +62,7 @@ var (
 	clineAgentFields       = specFields{keys: fieldsOf("name", "description").keys, scopedNative: map[string]bool{"tools": true, "skills": true, "providerId": true, "modelId": true, "maxIterations": true}}
 	cursorAgentFields      = specFields{keys: fieldsOf("name", "description", "model", "background").keys, scopedReconciled: true}
 	copilotAgentFields     = specFields{keys: fieldsOf("name", "description", "tools", "model").keys, scopedNative: map[string]bool{"user-invocable": true, "disable-model-invocation": true, "hooks": true}}
-	antigravityAgentFields = specFields{keys: fieldsOf("name", "description").keys, scopedNative: fieldsOf(antigravityNativeAgentKeys...).keys}
+	antigravityAgentFields = specFields{keys: fieldsOf("name", "description").keys, scopedNative: fieldsOf(antigravityNativeAgentKeys...).keys, scopeKey: "x-antigravity", staleWhenScoped: staleAntigravityAgentKeys}
 	kiroAgentFields        = specFields{keys: fieldsOf("name", "description", "model", "tools", "mcpServers").keys, scopedNative: map[string]bool{"excludedTools": true, "includeMcpJson": true, "includePowers": true, "resources": true, "permissions": true, "welcomeMessage": true, "hooks": true}}
 	qoderAgentFields       = specFields{keys: fieldsOf("name", "description", "model", "tools", "color", "effort", "memory", "maxTurns", "background").keys, scopedReconciled: true}
 	gooseAgentFields       = fieldsOf("name", "description", "model")

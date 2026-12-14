@@ -244,10 +244,14 @@ func mergeSpecFrontmatter(existing, imported []byte, fields specFields) ([]byte,
 		importedKeys[importedMap.Content[i].Value] = importedMap.Content[i+1]
 	}
 
+	scoped := importedKeys[fields.scopeKey]
 	merged := &yaml.Node{Kind: yaml.MappingNode}
 	carried := preserved
 	for i := 0; i+1 < len(existingMap.Content); i += 2 {
 		key := existingMap.Content[i]
+		if fields.staleWhenScoped[key.Value] && scoped != nil && mappingHasKey(scoped, key.Value) {
+			continue
+		}
 		if value, ok := importedKeys[key.Value]; ok {
 			merged.Content = append(merged.Content, key, value)
 			continue

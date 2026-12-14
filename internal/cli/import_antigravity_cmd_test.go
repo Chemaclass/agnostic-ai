@@ -46,37 +46,73 @@ func TestImportAntigravity_KeepsNativeAgentFields(t *testing.T) {
 	}
 }
 
-func TestImportAntigravity_KeepsSubagentPathKeys(t *testing.T) {
-	dir := testutil.TempCwd(t)
-	silence(t)
-	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [antigravity]\n")
-	native := filepath.Join(dir, ".agents/agents/helper/agent.md")
-	writeFile(t, native, "---\nname: helper\ndescription: Helps\nexcludeDefaultComponents: true\nrules:\n  - ./rules\nagents:\n  - ./agents\nhooks:\n  - ./hooks.json\n---\n\nYou help.\n")
+func TestImportAntigravity_MovesExcludeDefaultComponentsRulesAgentsAndHooksUnderScope(t *testing.T) {
+	cases := []struct {
+		name, yaml string
+		want       []string
+	}{
+		{"set values", "excludeDefaultComponents: true\nrules:\n  - ./rules\nagents:\n  - ./agents\nhooks:\n  - ./hooks.json\n", []string{"excludeDefaultComponents: true", "- ./rules", "- ./agents", "- ./hooks.json"}},
+		{"false and empty list", "excludeDefaultComponents: false\nrules:\n  - ./rules\nagents: []\nhooks:\n  - ./hooks.json\n", []string{"excludeDefaultComponents: false", "- ./rules", "agents: []", "- ./hooks.json"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := testutil.TempCwd(t)
+			silence(t)
+			writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [antigravity]\n")
+			native := filepath.Join(dir, ".agents/agents/helper/agent.md")
+			writeFile(t, native, "---\nname: helper\ndescription: Helps\n"+tc.yaml+"---\n\nYou help.\n")
 
-	execCLI(t, "import", "antigravity")
-	spec := readFile(t, filepath.Join(dir, ".agnostic-ai/agents/helper.md"))
-	head, scoped, ok := strings.Cut(spec, "x-antigravity:")
-	if !ok {
-		t.Fatalf("native fields not scoped:\n%s", spec)
-	}
-	for _, key := range []string{"excludeDefaultComponents:", "rules:", "agents:", "hooks:"} {
-		if strings.Contains(head, key) {
-			t.Errorf("%s left at the top level:\n%s", key, spec)
-		}
-		if !strings.Contains(scoped, key) {
-			t.Errorf("%s missing under x-antigravity:\n%s", key, spec)
-		}
-	}
+			execCLI(t, "import", "antigravity")
+			spec := readFile(t, filepath.Join(dir, ".agnostic-ai/agents/helper.md"))
+			head, scoped, ok := strings.Cut(spec, "x-antigravity:")
+			if !ok {
+				t.Fatalf("native fields not scoped:\n%s", spec)
+			}
+			for _, key := range []string{"excludeDefaultComponents:", "rules:", "agents:", "hooks:"} {
+				if strings.Contains(head, key) {
+					t.Errorf("%s left at the top level:\n%s", key, spec)
+				}
+				if !strings.Contains(scoped, key) {
+					t.Errorf("%s missing under x-antigravity:\n%s", key, spec)
+				}
+			}
 
-	if err := os.Remove(native); err != nil {
-		t.Fatal(err)
+			if err := os.Remove(native); err != nil {
+				t.Fatal(err)
+			}
+			execCLI(t, "sync", "-t", "antigravity")
+			got := readFile(t, native)
+			for _, want := range tc.want {
+				if !strings.Contains(got, want) {
+					t.Errorf("missing %q after sync:\n%s", want, got)
+				}
+			}
+		})
 	}
-	execCLI(t, "sync", "-t", "antigravity")
-	got := readFile(t, native)
-	for _, want := range []string{"excludeDefaultComponents: true", "- ./rules", "- ./agents", "- ./hooks.json"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("missing %q after sync:\n%s", want, got)
-		}
+}
+
+func TestImportAntigravity_DropsStaleTopLevelCopyOfMovedAgentKeys(t *testing.T) {
+	{
+		t.Run("overwrite", func(t *testing.T) {
+			dir := testutil.TempCwd(t)
+			silence(t)
+			writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [antigravity]\n")
+			writeFile(t, filepath.Join(dir, ".agents/agents/helper/agent.md"), "---\nname: helper\ndescription: Helps\nexcludeDefaultComponents: true\nrules:\n  - ./rules\nagents:\n  - ./agents\ntools: [read_file]\n---\n\nYou help.\n")
+			specPath := filepath.Join(dir, ".agnostic-ai/agents/helper.md")
+			writeFile(t, specPath, "---\nname: helper\ndescription: Helps\nexcludeDefaultComponents: true\nrules:\n  - ./rules\nagents:\n  - ./agents\n---\n\nYou help.\n")
+
+			execCLI(t, "import", "antigravity", "--overwrite")
+			spec := readFile(t, specPath)
+			for _, key := range []string{"excludeDefaultComponents:", "rules:", "agents:"} {
+				if n := strings.Count(spec, key); n != 1 {
+					t.Errorf("%s appears %d times, want 1:\n%s", key, n, spec)
+				}
+			}
+			head, _, _ := strings.Cut(spec, "x-antigravity:")
+			if strings.Contains(head, "rules:") || strings.Contains(head, "agents:") || strings.Contains(head, "excludeDefaultComponents:") {
+				t.Errorf("a stale copy stayed at the top level:\n%s", spec)
+			}
+		})
 	}
 }
 

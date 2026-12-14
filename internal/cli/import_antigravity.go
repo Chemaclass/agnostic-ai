@@ -382,8 +382,6 @@ func (im importer) importAntigravityAgents(srcDir, dstDir string) (int, error) {
 	return im.importFlatMarkdownFilesWith(srcDir, dstDir, antigravityAgentFields, im.antigravityNativeAgentFields)
 }
 
-// antigravityNativeAgentKeys are the subagent frontmatter keys with no
-// shared spec field.
 var antigravityNativeAgentKeys = []string{"tools", "commandExecutionPolicy", "mainAgent", "subagent", "mcpServers", "skills", "plugins", "excludeDefaultComponents", "rules", "agents", "hooks"}
 
 // antigravityNativeAgentFields moves the documented subagent keys that

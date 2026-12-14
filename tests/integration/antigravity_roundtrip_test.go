@@ -81,6 +81,40 @@ func TestAntigravityRoundTrip_SyncImportSyncIsByteEqual(t *testing.T) {
 // `model_decision` after an `import` + `sync` cycle. `manual` means
 // "load only on an @-mention"; `model_decision` means "load
 // automatically when relevant" -- a real broadening of activation.
+func TestAntigravityRoundTrip_SubagentPathKeysSurviveImportAndSync(t *testing.T) {
+	cases := []struct {
+		name, frontmatter string
+		want              []string
+	}{
+		{"set values", "excludeDefaultComponents: true\nrules:\n  - ./rules\nagents:\n  - ./agents\nhooks:\n  - ./hooks.json\n", []string{"excludeDefaultComponents: true\n", "rules:\n  - ./rules\n", "agents:\n  - ./agents\n", "hooks:\n  - ./hooks.json\n"}},
+		{"false and empty list", "excludeDefaultComponents: false\nrules:\n  - ./rules\nagents: []\nhooks:\n  - ./hooks.json\n", []string{"excludeDefaultComponents: false\n", "agents: []\n"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			testutil.Chdir(t, dir)
+			must(t, os.WriteFile(filepath.Join(dir, "agnostic-ai.yaml"), []byte("version: 1\ntargets:\n  - antigravity\ngitignore:\n  enabled: false\n"), 0o644))
+			native := filepath.Join(dir, ".agents", "agents", "helper", "agent.md")
+			must(t, os.MkdirAll(filepath.Dir(native), 0o755))
+			must(t, os.WriteFile(native, []byte("---\nname: helper\ndescription: Helps\n"+tc.frontmatter+"---\n\nYou help.\n"), 0o644))
+
+			runCmd(t, "import", "antigravity")
+			must(t, os.Remove(native))
+			runCmd(t, "sync", "-t", "antigravity")
+
+			raw, err := os.ReadFile(native)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(string(raw), want) {
+					t.Errorf("missing %q after import and sync:\n%s", want, raw)
+				}
+			}
+		})
+	}
+}
+
 func TestAntigravityRoundTrip_ManualTriggerWithDescriptionStaysManual(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
