@@ -298,7 +298,7 @@ func SpecPathKey(path string) string {
 	return lexicalSpecKey(physicalJoin(".", filepath.FromSlash(path)))
 }
 
-// lexicalSpecKey is specPathKey with ".." taken lexically from the working
+// lexicalSpecKey is SpecPathKey with ".." taken lexically from the working
 // directory as the shell spells it, the key older versions recorded.
 func lexicalSpecKey(path string) string {
 	abs, err := filepath.Abs(filepath.FromSlash(path))
@@ -394,7 +394,7 @@ func sameFolderKey(sums map[string]ledger.SpecFileSum, path string) (string, boo
 	return "", false
 }
 
-// specPathForms returns path as specPathKey names it, and again with
+// specPathForms returns path as SpecPathKey names it, and again with
 // every link in it resolved against the resolved working directory, so
 // /var and /private/var on macOS name one directory.
 func specPathForms(path string) []string {
@@ -582,7 +582,7 @@ func RunGuardedImport(overwrite bool, remedy func(sources []string) string, run 
 // everything it wrote. It adds nothing to the message.
 var ErrImportUndone = errors.New("")
 
-// undone marks err with errImportUndone, unless the rollback failed.
+// undone marks err with ErrImportUndone, unless the rollback failed.
 func undone(err, rollbackErr error) error {
 	if rollbackErr != nil {
 		return err

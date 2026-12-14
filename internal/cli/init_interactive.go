@@ -20,7 +20,7 @@ import (
 // The TTY-aware multi-mode entry point is selectTargetsForSync in
 // sync_picker.go.
 
-// allTargetNames returns just the canonical names of allTargets.
+// allTargetNames returns just the canonical names of AllTargets.
 func allTargetNames() []string {
 	out := make([]string, len(AllTargets))
 	for i, t := range AllTargets {
@@ -35,8 +35,8 @@ var errNoTargets = errors.New("no targets selected; rerun and pick at least one"
 
 // parsePipedSelection takes a single line of comma-separated target
 // names, trims whitespace around each entry, lowercases it, deduplicates
-// while preserving canonical (allTargets) order, and validates every
-// name against allTargets. An empty or whitespace-only line returns
+// while preserving canonical (AllTargets) order, and validates every
+// name against AllTargets. An empty or whitespace-only line returns
 // errNoTargets. An unknown name returns an error that suggests the
 // closest name, or lists the valid names sorted when none is close.
 func parsePipedSelection(line string) ([]string, error) {
@@ -65,7 +65,7 @@ func parsePipedSelection(line string) ([]string, error) {
 	return FilterToCanonicalOrder(picked), nil
 }
 
-// isKnownTarget reports whether name matches any entry in allTargets.
+// isKnownTarget reports whether name matches any entry in AllTargets.
 func isKnownTarget(name string) bool {
 	for _, t := range AllTargets {
 		if t.Name == name {
@@ -148,9 +148,9 @@ func stdinIsTerminal(in io.Reader) bool {
 }
 
 // detectExistingTargets returns the canonical-ordered subset of
-// allTargets whose marker paths exist under root. Used by `init` to
+// AllTargets whose marker paths exist under root. Used by `init` to
 // pre-tick CLIs the user already has configured. Not every detected
-// target has an importer, so import paths read detectImportSources.
+// target has an importer, so import paths read DetectImportSources.
 func detectExistingTargets(root string) []string {
 	return DetectExistingTargetsWithAccess(root, projectfs.Access{})
 }

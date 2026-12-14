@@ -1059,7 +1059,7 @@ func (im Importer) writeCodexHooksFromMap(hooks map[codexHookKey]*codexHookSlot,
 		var name string
 		if h.Type == "mcp_tool" {
 			// identity is server+tool rather than a command string;
-			// hookSpecName only cares that its input hashes stably.
+			// HookSpecName only cares that its input hashes stably.
 			name = HookSpecName(slot.event, h.Matcher, []string{h.Server, h.Tool})
 			doc = map[string]any{
 				"name":   name,
@@ -1150,7 +1150,7 @@ func (im Importer) writeCodexMCPs(servers map[string]CodexMCPEntry, dstDir strin
 }
 
 // DroppedCodexEnvironmentNotes names each server whose old
-// experimental_environment value codexMCPDocs leaves out.
+// experimental_environment value CodexMCPDocs leaves out.
 func DroppedCodexEnvironmentNotes(servers map[string]CodexMCPEntry) []string {
 	var notes []string
 	for _, name := range sortedMapKeys(servers) {

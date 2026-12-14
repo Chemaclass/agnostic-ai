@@ -111,7 +111,7 @@ func (im Importer) writeMCPYAMLs(target string, servers map[string]any, dstDir s
 // spec's `${NAME}`, keeping each literal as an escape.
 func mcpRefReader(target string) func(map[string]any) {
 	return func(server map[string]any) {
-		// codexMCPDocs escapes Codex's literals itself, before it
+		// CodexMCPDocs escapes Codex's literals itself, before it
 		// spells forwarded variables as `${NAME}`.
 		if target != "codex" {
 			adapters.EscapeMCPLiterals(target, server)
@@ -511,7 +511,7 @@ var (
 // `${...}` sync cannot write, such as `${input:id}`, which would
 // otherwise reach the spec and drop from every target. A `Bearer ` prefix
 // stays outside the reference. A URL credential in `url` or `args`
-// becomes a reference too (see mcpURLLiterals). See mcpLiteralNames for
+// becomes a reference too (see mcpURLLiterals). See McpLiteralNames for
 // the variable names.
 func referenceMCPLiterals(servers map[string]any) []McpLiteralRef {
 	return ReferenceMCPLiteralsFor("", servers)

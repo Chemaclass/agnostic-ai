@@ -448,7 +448,7 @@ func checkSourceFolders(root string, sources config.Sources) error {
 	return nil
 }
 
-// CheckLocalSourceFolders is checkImportSourceFolders for a project that
+// CheckLocalSourceFolders is CheckImportSourceFolders for a project that
 // has only agnostic-ai.local.yaml, as init --from meets before it
 // scaffolds: the sources that file sets are the ones the import uses.
 func CheckLocalSourceFolders(root string) error {

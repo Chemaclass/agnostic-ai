@@ -53,8 +53,8 @@ var AllTargets = []targetChoice{
 	{Name: "ellipsis", Desc: "Ellipsis (code review, environment)"},
 }
 
-// FilterToCanonicalOrder returns the subset of allTargets whose names
-// appear in picked, preserving allTargets order.
+// FilterToCanonicalOrder returns the subset of AllTargets whose names
+// appear in picked, preserving AllTargets order.
 func FilterToCanonicalOrder(picked map[string]bool) []string {
 	out := make([]string, 0, len(picked))
 	for _, t := range AllTargets {

@@ -279,7 +279,7 @@ func withPlanOutput(run *ImportRun, output runOutput, fn func() error) error {
 		return fn()
 	}()
 	// The real run drops what it printed when it undoes its writes (see
-	// runGuardedImport), and ends with its error alone.
+	// RunGuardedImport), and ends with its error alone.
 	if ImportUndoesWrites(runErr) {
 		return runErr
 	}

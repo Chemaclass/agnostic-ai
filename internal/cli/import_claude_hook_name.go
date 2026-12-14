@@ -20,7 +20,7 @@ const hookDescriptionCommandMax = 60
 
 // claudeHookNamer names the hook specs one `import claude` run writes:
 // `<event>[-<matcher>]-<what it runs>`, so the file says what it does.
-// Two hooks that share that name keep it apart with hookSpecName's hash,
+// Two hooks that share that name keep it apart with HookSpecName's hash,
 // in import order, and identical hooks add a number. A spec an older
 // release wrote under the hash name keeps it, so a re-import updates that
 // file instead of adding a copy.
@@ -38,7 +38,7 @@ func newClaudeHookNamer(dstDir string, files projectfs.Access) *claudeHookNamer 
 
 // name returns the spec name for a hook. label says what the hook runs,
 // as hookRunLabel or a handler's own label reads it; seed is what
-// hookSpecName hashes. fields are the spec keys that identify the hook,
+// HookSpecName hashes. fields are the spec keys that identify the hook,
 // matched against a spec already at the readable name.
 func (n *claudeHookNamer) name(event, matcher, label string, seed []string, fields map[string]any) string {
 	hashed := HookSpecName(event, matcher, seed)

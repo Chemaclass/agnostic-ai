@@ -150,7 +150,7 @@ func newImportCmd() *cobra.Command {
 
 // runImportArgs imports every named source in order, and stops when that
 // replaces an existing spec with different content, unless overwrite is
-// set (see runGuardedImport).
+// set (see RunGuardedImport).
 func runImportArgs(args []string, overwrite bool, requirements requirementOptions, outputs ...runOutput) error {
 	run := func(access ImportPreviewAccess) error { return importArgsWithAccess(args, access) }
 	out := selectOutput(outputs)
@@ -346,7 +346,7 @@ func runImportMany(im Importer, root string, sources []string, cfg *config.Confi
 }
 
 // importEach imports from each source in order as one run, reports
-// whether at least one succeeded, and returns importFailedError naming
+// whether at least one succeeded, and returns ImportFailedError naming
 // the ones that failed.
 func importEach(im Importer, root string, sources []string, cfg *config.Config) (imported bool, err error) {
 	// A refused link stops the whole run before any source writes, so

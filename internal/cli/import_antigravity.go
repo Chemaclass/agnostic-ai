@@ -113,7 +113,7 @@ func antigravityImportMainFile(root string) string {
 // plural default and, where one exists, the legacy singular form
 // (antigravity.go's defaultRulesDir/defaultSkillsDir/defaultAgentsDir/
 // legacyRulesDir/legacySkillsDir, duplicated here since adapter
-// constants are unexported the same way antigravityMCPFile already
+// constants are unexported the same way AntigravityMCPFile already
 // duplicates defaultMCPFile). `.agents/plugins` is included too: the
 // vendor reserves that path for plugin manifests
 // (antigravity.google/docs/plugins) even though agnostic-ai only

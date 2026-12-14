@@ -349,7 +349,7 @@ func normalizeGeminiMCP(server map[string]any) {
 }
 
 // writeGeminiHooks writes one yaml per `hooks.<event>[i]` entry into
-// dstDir. Filenames come from hookSpecName so the same hook lands at
+// dstDir. Filenames come from HookSpecName so the same hook lands at
 // the same path across re-imports.
 func (im Importer) writeGeminiHooks(hooks map[string]any, dstDir string) (int, error) {
 	events := slices.Sorted(maps.Keys(hooks))

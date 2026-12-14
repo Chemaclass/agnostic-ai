@@ -190,7 +190,7 @@ func TestImportKiroHooks_SlugsFilenameAndKeepsSpacedName(t *testing.T) {
 
 // Kiro hook filenames are free-form, so two files can declare the same
 // hook name. Both must survive, the second under the deterministic
-// hookSpecName every other hook importer falls back to.
+// HookSpecName every other hook importer falls back to.
 func TestImportKiroHooks_KeepsBothHooksOnANameCollision(t *testing.T) {
 	dir := t.TempDir()
 	buf, importOut := newImportTestOutput()

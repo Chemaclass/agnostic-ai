@@ -64,7 +64,7 @@ var useGitignorePrompt = promptGitignoreEnable
 
 // previewUse prints what `use tools` would do and writes nothing. It runs
 // the real flow, useTools then the sync plan, in a copy of the project
-// (see runImportInCopy), so the plan is what the real run computes:
+// (see RunImportInCopy), so the plan is what the real run computes:
 // the config change, the import plan as `import --dry-run` prints it,
 // and the sync plan, the files `sync --dry-run` would write.
 func previewUse(cmd *cobra.Command, tools []string) error {

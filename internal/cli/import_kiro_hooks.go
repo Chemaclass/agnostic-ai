@@ -293,7 +293,7 @@ func (im Importer) writeKiroHookSpec(dstDir string, group []kiroHookEntry, used 
 // vendor's own example is "Lint on save"), so the filename slugs while
 // the label stays on `name:`. A label that cannot be a spec name at
 // all, and a label a previous file already claimed, both fall back to
-// the deterministic hookSpecName every other hook importer uses: two
+// the deterministic HookSpecName every other hook importer uses: two
 // files may declare the same hook name, and a spec name is unique
 // across the bundle, so one of the two has to be renamed for both
 // hooks to survive.
@@ -319,7 +319,7 @@ func (im Importer) resolveKiroHookName(e kiroHookEntry, commands []string, used 
 	return specName, fileName, true
 }
 
-// kiroHookNameSeed returns the content hookSpecName hashes over. A
+// kiroHookNameSeed returns the content HookSpecName hashes over. A
 // native action has no command list, so its canonical JSON stands in:
 // two agent hooks sharing a trigger and matcher must not collapse onto
 // one filename.

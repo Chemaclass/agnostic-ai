@@ -34,7 +34,7 @@ func TestParsePipedSelection_TrimsAndDedupes(t *testing.T) {
 }
 
 func TestParsePipedSelection_PreservesCanonicalOrder(t *testing.T) {
-	// Input order is reversed; output must follow allTargets order.
+	// Input order is reversed; output must follow AllTargets order.
 	got, err := parsePipedSelection("codex,claude")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -186,7 +186,7 @@ func TestDetectExistingTargets_AugmentDirMarker(t *testing.T) {
 
 func TestDetectExistingTargets_CanonicalOrder(t *testing.T) {
 	dir := t.TempDir()
-	// Create in non-canonical order; result must still follow allTargets.
+	// Create in non-canonical order; result must still follow AllTargets.
 	for _, sub := range []string{".opencode", ".claude", ".zed", ".cursor"} {
 		if err := os.MkdirAll(filepath.Join(dir, sub), 0o755); err != nil {
 			t.Fatalf("mkdir %s: %v", sub, err)
