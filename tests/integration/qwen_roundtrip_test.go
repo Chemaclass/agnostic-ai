@@ -118,3 +118,29 @@ func TestQwenImport_KeepsDisabledHooksAcrossFreshSync(t *testing.T) {
 		t.Errorf("hook event list lost: %s", data)
 	}
 }
+
+func TestQwenImport_HooksConfigKeysAreNotEvents(t *testing.T) {
+	binary := builtBinary(t)
+	dir := testutil.TempCwd(t)
+	must(t, os.WriteFile(filepath.Join(dir, "agnostic-ai.yaml"), []byte("version: 1\ntargets: [qwen]\nbuiltins: []\n"), 0644))
+	must(t, os.MkdirAll(filepath.Join(dir, ".qwen"), 0755))
+	native := `{"hooks":{"enabled":["a"],"notifications":["b"],"disabled":[{"matcher":"x","hooks":[{"type":"command","command":"echo x"}]}]}}`
+	must(t, os.WriteFile(filepath.Join(dir, ".qwen/settings.json"), []byte(native), 0644))
+	command := exec.Command(binary, "import", "qwen")
+	command.Dir = dir
+	if output, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("import: %v\n%s", err, output)
+	}
+	if entries, _ := filepath.Glob(filepath.Join(dir, ".agnostic-ai/hooks/*")); len(entries) != 0 {
+		t.Errorf("config keys imported as hook specs: %v", entries)
+	}
+	imported, err := os.ReadFile(filepath.Join(dir, ".agnostic-ai/settings/qwen.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"enabled:", "disabled:", "notifications:"} {
+		if !strings.Contains(string(imported), key) {
+			t.Errorf("settings spec missing %s: %s", key, imported)
+		}
+	}
+}

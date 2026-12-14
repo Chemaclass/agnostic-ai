@@ -59,7 +59,7 @@ func emitSettings(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun 
 	}
 	for out, keys := range files {
 		if out == hooksPath {
-			value, ok, err := sess.OwnedEventLists(out, "hooks", keys["hooks"], dryRun, "enabled", "disabled", "notifications")
+			value, ok, err := sess.OwnedEventLists(out, "hooks", keys["hooks"], dryRun, HooksConfigFields...)
 			if err != nil {
 				return fmt.Errorf("qwen hooks: %w", err)
 			}
@@ -126,3 +126,6 @@ func mergeMCPExclusions(sess *emit.Session, keys map[string]any, path string, dr
 		mcp["excluded"] = emit.ClaimedJSONItems(merged["excluded"], claims["excluded"])
 	}
 }
+
+// HooksConfigFields names the keys under hooks that hold settings, not events.
+var HooksConfigFields = []string{"enabled", "disabled", "notifications"}
