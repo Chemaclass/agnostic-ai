@@ -107,6 +107,7 @@ Per-spec overrides and which value wins: [model tiers](@/docs/spec-format/agents
 - `lint` warns with LINT025 when a tier is named like a Claude model.
 - `lint` warns with LINT026 when a tier's `default` is a Claude model another target cannot load.
 - A tier in `agnostic-ai.local.yaml` replaces the whole shared tier of the same name, `description` included.
+- `import` leaves out a native settings effort that a tier named in the settings specs gives that tool, so a later change of the tier's `effort` reaches the tool. A different native value is imported as a settings `effort`.
 - The [user source config](#global-configuration) accepts the key too.
 
 </details>

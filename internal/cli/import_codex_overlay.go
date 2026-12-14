@@ -368,8 +368,14 @@ func (im importer) dropSyncWritableRoots(raw string, doc map[string]any, granted
 func (im importer) promoteCodexEffort(raw string, doc map[string]any, settingsDir string, model []*yaml.Node) (string, bool, error) {
 	const key = "model_reasoning_effort"
 	plan, level, err := im.planSettingsEffort("codex", doc[key], settingsDir, codexSettingsSpec)
-	if err != nil || plan != effortPromote {
+	if err != nil {
 		return raw, false, err
+	}
+	if plan == effortGiven {
+		return im.dropGivenCodexEffort(raw, doc, settingsDir, level)
+	}
+	if plan != effortPromote {
+		return raw, false, nil
 	}
 	stripped, ok := withoutTopLevelTOMLKey(raw, doc, key)
 	if !ok {
@@ -394,6 +400,46 @@ func (im importer) promoteCodexEffort(raw string, doc map[string]any, settingsDi
 	}
 	delete(doc, key)
 	return stripped, true, nil
+}
+
+// dropGivenCodexEffort removes model_reasoning_effort from raw and doc
+// when the settings specs already give Codex level. codex.yaml stays as
+// written; when it pins level, the effort a model tier would give, a
+// note says how to follow the tier again.
+func (im importer) dropGivenCodexEffort(raw string, doc map[string]any, settingsDir, level string) (string, bool, error) {
+	const key = "model_reasoning_effort"
+	if stripped, ok := withoutTopLevelTOMLKey(raw, doc, key); ok {
+		raw = stripped
+		delete(doc, key)
+	}
+	own := filepath.Join(settingsDir, codexSettingsSpec)
+	pinned := im.settingsSpecEntry(own, "effort")
+	if pinned == nil || pinned[1].Kind != yaml.ScalarNode || pinned[1].Value != level {
+		return raw, false, nil
+	}
+	specs, err := im.otherSettingsSpecsFor("codex", settingsDir, "")
+	if err != nil {
+		return raw, false, err
+	}
+	for i, entry := range specs {
+		if entry.Path == own {
+			specs[i].Meta = maps.Clone(entry.Meta)
+			delete(specs[i].Meta, "effort")
+		}
+	}
+	if effort, tier := im.settingsEffort(specs, "codex"); tier != "" && effort == level {
+		im.output().Keptf("note: %s sets effort: %s, the effort of model tier %s; delete that line so sync follows %s\n", im.codexSettingsSpecRelPath(), level, tier, tier)
+	}
+	return raw, false, nil
+}
+
+// codexSettingsSpecRelPath is codex.yaml relative to the project root.
+func (im importer) codexSettingsSpecRelPath() string {
+	dir := config.SourceBaseDir + "/settings"
+	if cfg := im.sourceScope().config; cfg != nil && cfg.Sources.Settings != "" {
+		dir = cfg.Sources.Settings
+	}
+	return filepath.Join(dir, codexSettingsSpec)
 }
 
 // dropAliasedCodexModel removes a top-level `model` from raw and doc when

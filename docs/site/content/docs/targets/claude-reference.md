@@ -241,7 +241,7 @@ A project or local `bashEditDiffEnabled: true` cannot enable Bash change recordi
 
 Import skips a matcher group if any hook contains a credential in a command, argument, URL, header, `if` rule, status message, prompt, or MCP tool input, or names a Slack or Discord webhook. The warning names the event and field. The [setting value rule](@/docs/spec-format/mcp-import.md#setting-values) determines which headers and inputs contain credentials. Sync leaves the skipped group intact in `settings.json`. To manage it, add a hook spec under the Git-ignored `.agnostic-ai/local/hooks` directory.
 
-`effortLevel` is the one key import moves out of the overlay. A valid value becomes `effort` in `<settings>/claude.yaml`, which every target syncs, unless another settings spec sets a different effort; then it goes under `x-claude.effortLevel`. An invalid value stays in the overlay.
+`effortLevel` is the one key import moves out of the overlay. A valid value becomes `effort` in `<settings>/claude.yaml`, which every target syncs, unless another settings spec sets a different effort; then it goes under `x-claude.effortLevel`. A value a model tier in the settings specs already gives Claude Code leaves the overlay without being written anywhere. An invalid value stays in the overlay.
 
 <details>
 <summary>Unread files and rewritten paths</summary>
