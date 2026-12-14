@@ -76,11 +76,16 @@ No file. OpenHands keeps MCP servers in its [settings store](https://docs.openha
 
 ### Environments
 
-`install` writes `.openhands/setup.sh`, the [repository setup script](https://docs.openhands.dev/openhands/usage/customization/repository) OpenHands runs each time it opens the repo.
+`install` writes `.openhands/setup.sh`, the [repository setup script](https://docs.openhands.dev/openhands/usage/customization/repository) OpenHands runs only in some products:
+
+- Standalone Agent Canvas: manual. Open the conversation's terminal and run `bash .openhands/setup.sh` from the repository root.
+- Standalone prompt automations: skipped.
+- Enterprise: run automatically before the agent's first turn, but sourced through `/bin/sh`. A script that needs bash can fail, and the conversation still starts. The `#!/bin/bash` line does not apply there.
+- OpenHands names a `SessionStart` hook as its newer option for workspace preparation, on a backend that loads repository hooks. Sync does not write one for `install`.
 
 - The file has a `#!/bin/bash` line, the generated-file header, then `install` as written.
 - OpenHands runs `chmod +x` itself, so sync does not set the executable bit.
-- `terminals` (Cursor's long-running dev processes) gets a sync note, because the script runs once when the repo starts.
+- `terminals` (Cursor's long-running dev processes) gets a sync note, because the setup script is one-shot, not a set of long-running processes.
 - With several environment specs, the last `install` wins, as for Cursor.
 
 <details>

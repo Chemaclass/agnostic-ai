@@ -50,9 +50,10 @@
 //
 // An environment spec's `install` field writes `.openhands/setup.sh`
 // (override via outputs.openhands.setup-file), the vendor's documented
-// project bootstrap script: "You can add a `.openhands/setup.sh` file,
-// which will run every time OpenHands begins working with your
-// repository" (docs.openhands.dev/openhands/usage/customization/repository).
+// project bootstrap script. Standalone Agent Canvas runs it only by hand
+// ("Setup is manual"), standalone prompt automations skip it, and
+// Enterprise runs it automatically through `/bin/sh`
+// (docs.openhands.dev/openhands/usage/customization/repository).
 // Hooks emit to `.openhands/hooks.json`, configured "per-repository"
 // and honored "across Agent Canvas, OpenHands Cloud, and OpenHands Enterprise". The vendor's
 // native layout uses snake_case event keys with no wrapper, and
@@ -67,8 +68,8 @@
 // such as `Bash` parses and then matches nothing; that case surfaces a
 // coverage note rather than a guessed rename. See hooks.go and #629.
 //
-// `terminals` has no OpenHands surface (the script runs once,
-// synchronously, not as a set of long-running processes) and surfaces
+// `terminals` has no OpenHands surface (the script is
+// one-shot, not a set of long-running processes) and surfaces
 // a coverage note. See setup_script.go for the full mapping and the
 // merge policy across multiple environment specs.
 package openhands

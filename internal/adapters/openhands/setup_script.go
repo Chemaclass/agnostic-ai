@@ -9,19 +9,23 @@ import (
 )
 
 // emitSetupScript writes OpenHands' repository bootstrap script,
-// `.openhands/setup.sh` (docs.openhands.dev/openhands/usage/customization/repository:
-// "You can add a `.openhands/setup.sh` file, which will run every time
-// OpenHands begins working with your repository... an ideal location
-// for installing dependencies, setting environment variables, and
-// performing other setup tasks").
+// `.openhands/setup.sh` (docs.openhands.dev/openhands/usage/customization/repository).
+// Whether it runs depends on the product: in standalone Agent Canvas
+// "Setup is manual" (run `bash .openhands/setup.sh` from the repository
+// root), "Standalone prompt automations skip the repository setup
+// script during startup", and "Enterprise attempts to run
+// .openhands/setup.sh automatically before the agent's first turn",
+// but calls `source` through `/bin/sh`, so the `#!/bin/bash` line does
+// not apply there. The vendor names a SessionStart hook as the newer
+// option for workspace preparation.
 //
 // Only the spec's `install` field maps here: it is a shell command
 // string in both the documented example and Cursor's identical
 // `environment.json` schema (the only other consumer of this spec
 // kind), so it becomes the script body verbatim. `terminals` describes
 // long-running dev processes Cursor's background agent keeps open;
-// `.openhands/setup.sh` runs once, synchronously, before OpenHands
-// starts working, so there is no OpenHands surface for it and it
+// `.openhands/setup.sh` is a one-shot script, so there is no
+// OpenHands surface for it and it
 // surfaces a coverage note instead of being silently dropped. Any
 // other key is Cursor's `environment.json` schema surface (install and
 // terminals are the only two fields spec-format.md documents) and has
@@ -42,7 +46,7 @@ import (
 func emitSetupScript(sess *emit.Session, envs []spec.Entry, cfg *config.Config, dryRun bool) error {
 	install, terminalsCount := resolveSetupScript(envs)
 	sess.Notes().FieldNoOp(target, spec.KindEnvironment, "terminals", terminalsCount,
-		"OpenHands' setup.sh runs once, synchronously, at repo start; there is no long-running terminal/process surface to route it to")
+		"OpenHands' setup.sh is a one-shot script, not a set of long-running processes; there is no long-running terminal/process surface to route it to")
 	sess.Notes().FieldNoOp(target, spec.KindEnvironment, "setup", emit.EnvironmentsWithSetup(target, envs),
 		"OpenHands has no worktree setup step; put commands every session needs in install")
 	sess.Notes().FieldNoOp(target, spec.KindEnvironment, "cleanup", emit.EnvironmentsWithField(target, envs, "cleanup"),
