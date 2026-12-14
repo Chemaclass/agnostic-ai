@@ -363,3 +363,38 @@ func TestEmit_NoSettingsJSONWhenNoHooksOrMCPs(t *testing.T) {
 		t.Errorf("expected no .qoder/settings.json when no hook or MCP entries, err=%v", err)
 	}
 }
+
+func TestEmit_Hook_QueryEndTimeoutAboveFifteenNotesTheLimitAndStillWrites(t *testing.T) {
+	for name, tc := range map[string]struct {
+		event       string
+		timeout     int
+		wantNote    bool
+		wantWritten string
+	}{
+		"above the limit": {"QueryEnd", 60, true, `"timeout": 60`},
+		"at the limit":    {"QueryEnd", 15, false, `"timeout": 15`},
+		"no timeout":      {"QueryEnd", 0, false, `"QueryEnd"`},
+		"another event":   {"Stop", 60, false, `"timeout": 60`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			testutil.Chdir(t, dir)
+			notes, buf := adaptertest.NewNotes()
+			meta := map[string]any{"event": tc.event, "command": "hooks/record.sh"}
+			if tc.timeout > 0 {
+				meta["timeout"] = tc.timeout
+			}
+			entries := []spec.Entry{{Kind: spec.KindHook, Name: "record", Meta: meta}}
+			if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+				t.Fatal(err)
+			}
+			if got := readSettings(t, filepath.Join(dir, ".qoder/settings.json")); !strings.Contains(got, tc.wantWritten) {
+				t.Errorf("missing %q in %s", tc.wantWritten, got)
+			}
+			notes.FlushCoverageNotes()
+			if got := strings.Contains(buf.String(), "waits at most 15 seconds for QueryEnd hooks"); got != tc.wantNote {
+				t.Errorf("note present = %t, want %t: %q", got, tc.wantNote, buf.String())
+			}
+		})
+	}
+}

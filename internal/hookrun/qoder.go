@@ -44,9 +44,25 @@ import (
 //   - The Edit tool's tool_input; only Write's is shown.
 //   - The decision rules of TaskCreated, TaskCompleted, TeammateIdle, and
 //     Setup, which the event reference leaves out.
+//   - Any decision of QueryEnd, which "record[s] a main-conversation
+//     request's outcome".
 const qoderDocs = "https://docs.qoder.com/cli/hooks"
 
 const qoderDefaultTimeout = 600 * time.Second
+
+// qoderQueryEndWait is the wait of every QueryEnd hook: "five-second wait
+// by default. Use `timeout` to extend it to at most 15 seconds".
+const (
+	qoderQueryEndDefaultTimeout = 5 * time.Second
+	qoderQueryEndMaxTimeout     = 15 * time.Second
+)
+
+func qoderEventTimeout(event string) (time.Duration, time.Duration) {
+	if event == "QueryEnd" {
+		return qoderQueryEndDefaultTimeout, qoderQueryEndMaxTimeout
+	}
+	return 0, 0
+}
 
 const qoderRootVar = "QODER_PROJECT_DIR"
 
@@ -304,6 +320,6 @@ func QoderHandlers(body []byte, event string) ([]Handler, error) {
 var qoderRules = targetRules{
 	name:    "qoder",
 	payload: payloadRules{build: buildQoder, unbuilt: qoderUndecided, rawFields: map[string]rawMatchField{"SessionStart": {name: "source"}}},
-	runtime: runtimeRules{timeout: qoderDefaultTimeout, argv: qoderShellArgv, decideHandler: decisionForResult(decideQoder), notes: qoderResultNotes, adjust: adjustQoderDecision},
+	runtime: runtimeRules{timeout: qoderDefaultTimeout, eventTimeout: qoderEventTimeout, argv: qoderShellArgv, decideHandler: decisionForResult(decideQoder), notes: qoderResultNotes, adjust: adjustQoderDecision},
 	native:  nativeRules{contract: assumedContract{name: "Qoder", docs: qoderDocs, assume: qoderAssumptions}},
 }

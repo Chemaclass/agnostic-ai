@@ -107,3 +107,46 @@ func TestAssumptions_QoderAssumesTheDefaultShellAndCwd(t *testing.T) {
 		t.Errorf("shell: bash argv = %v", argv)
 	}
 }
+
+func TestCommandTimeout_QoderQueryEndWaitsFiveToFifteenSeconds(t *testing.T) {
+	for name, tc := range map[string]struct {
+		event   string
+		timeout time.Duration
+		want    time.Duration
+	}{
+		"QueryEnd without a timeout waits five seconds": {"QueryEnd", 0, 5 * time.Second},
+		"QueryEnd extends to the timeout":               {"QueryEnd", 10 * time.Second, 10 * time.Second},
+		"QueryEnd stops at fifteen seconds":             {"QueryEnd", 60 * time.Second, 15 * time.Second},
+		"another event keeps the 600 second default":    {"Stop", 0, 600 * time.Second},
+		"another event keeps a long timeout":            {"Stop", 60 * time.Second, 60 * time.Second},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := CommandTimeout("qoder", tc.event, tc.timeout); got != tc.want {
+				t.Errorf("CommandTimeout = %s, want %s", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestResultNotes_QoderQueryEndDocumentsNoDecision(t *testing.T) {
+	for name, tc := range map[string]struct {
+		event string
+		r     Result
+		want  bool
+	}{
+		"continue false on QueryEnd":    {"QueryEnd", Result{Stdout: `{"continue":false}`}, true},
+		"exit 2 on QueryEnd":            {"QueryEnd", Result{Exit: 2}, true},
+		"plain stdout on QueryEnd":      {"QueryEnd", Result{Stdout: "recorded"}, false},
+		"continue false on PostToolUse": {"PostToolUse", Result{Stdout: `{"continue":false}`}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, uncounted := ResultNotes("qoder", tc.event, tc.r)
+			if (uncounted != "") != tc.want {
+				t.Fatalf("uncounted = %q, want uncounted %t", uncounted, tc.want)
+			}
+			if tc.want && uncounted != "Qoder documents no decision for QueryEnd" {
+				t.Errorf("reason = %q", uncounted)
+			}
+		})
+	}
+}
