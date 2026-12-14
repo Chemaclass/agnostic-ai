@@ -89,7 +89,7 @@ func TestHookRun_AntigravityReadsAFailedHookAsAllow(t *testing.T) {
 	out, err := runHookRun(t, "protect-files", "--bash", "rm -rf /", "--expect", "block", "--include-assumed")
 	for _, want := range []string{
 		"antigravity: allow (exit 2",
-		"note: the hook exited 2: Antigravity ignores a failed user or workspace hook and the tool runs",
+		"note: the hook exited 2: Antigravity ignores a failed user or workspace hook and the agent continues as if it produced no output",
 		"organization-required PreToolUse hook stays fail-closed",
 	} {
 		if !strings.Contains(out, want) {

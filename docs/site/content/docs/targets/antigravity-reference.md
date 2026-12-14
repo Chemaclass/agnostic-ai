@@ -78,7 +78,7 @@ Hooks are merged into `.agents/hooks.json` (or `outputs.antigravity.hooks-file`)
 
 `hook run` reads a successful Stop reply of `{}` as `allow`, matching the [plugin guide](https://antigravity.google/docs/build-plugins) and the `agy` 1.5.8 backend. A string `decision: "continue"` still reads as `block`. A `PreToolUse` reply without `decision` defaults to `allow`.
 
-Antigravity fails open for user and workspace hooks: a missing or non-executable binary, a non-zero exit, a timeout, invalid JSON, or an unrecognized `PreToolUse` decision is logged and ignored, and the tool runs. `hook run` reads each of these as `allow`, with a note, on every event. A safety gate must exit 0 and print `{"decision": "deny"}`. Organization-required `PreToolUse` hooks set by enterprise administrators stay fail-closed, and `hook run` cannot tell them apart.
+Antigravity fails open for user and workspace hooks: a missing or non-executable binary, a non-zero exit, a timeout, invalid JSON, or an unrecognized `PreToolUse` decision is logged and ignored, and the agent continues as if the hook produced no output. `hook run` reads each of these as `allow`, with a note, on every event. A safety gate must exit 0 and print `{"decision": "deny"}`. Organization-required `PreToolUse` hooks set by enterprise administrators stay fail-closed, and `hook run` cannot tell them apart.
 
 ### Commands
 

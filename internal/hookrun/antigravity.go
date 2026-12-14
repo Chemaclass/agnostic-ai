@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// Sources: antigravity.google/docs/hooks?tab=ide (rechecked 2026-12-05) and
+// Sources: antigravity.google/docs/hooks?tab=ide (rechecked 2026-12-14) and
 // the CLI v1.5.4 entry of antigravity.google/docs/changelog (2026-11-10).
 // Documented there:
 //   - Payload: "Hooks receive input through stdin as JSON and return
@@ -164,16 +164,16 @@ func readAntigravity(event string, r Result) antigravityRead {
 	if failure != "" {
 		return antigravityRead{decision: Allow, note: antigravityFailOpen(failure)}
 	}
+	var decision string
+	decisionIsString := json.Unmarshal(reply["decision"], &decision) == nil
+	if event == "PreToolUse" && decisionIsString && !slices.Contains(antigravityDecisions, decision) {
+		return antigravityRead{decision: Allow, note: antigravityFailOpen(fmt.Sprintf("decision %q is not one of %s", decision, strings.Join(antigravityDecisions, ", ")))}
+	}
 	if problem := antigravityFieldProblem(event, reply); problem != "" {
 		return antigravityRead{decision: Error, uncounted: problem}
 	}
-	var decision string
-	_ = json.Unmarshal(reply["decision"], &decision)
 	if _, present := reply["decision"]; event == "PreToolUse" && !present {
 		return antigravityRead{decision: Allow, note: "no decision: Antigravity defaults to allow"}
-	}
-	if event == "PreToolUse" && !slices.Contains(antigravityDecisions, decision) {
-		return antigravityRead{decision: Allow, note: antigravityFailOpen(fmt.Sprintf("decision %q is not one of %s", decision, strings.Join(antigravityDecisions, ", ")))}
 	}
 	switch {
 	case event == "Stop" && decision == "continue":
@@ -199,7 +199,7 @@ func readAntigravity(event string, r Result) antigravityRead {
 // antigravityFailOpen explains a failed hook: the vendor logs and ignores it
 // for user and workspace hooks, and hook run cannot see an organization-required one.
 func antigravityFailOpen(failure string) string {
-	return failure + ": Antigravity ignores a failed user or workspace hook and the tool runs; an organization-required PreToolUse hook stays fail-closed, which hook run cannot see"
+	return failure + ": Antigravity ignores a failed user or workspace hook and the agent continues as if it produced no output; an organization-required PreToolUse hook stays fail-closed, which hook run cannot see"
 }
 
 // antigravityFieldProblem names the first reply field that is missing or
