@@ -195,3 +195,8 @@ kiro-reviewer-review-files	kiro	Add a REVIEW.md file at the root of your reposit
 copilot-code-review-setup-file	copilot	If this file is present in your repository, it is used for Copilot code review instead of `copilot-setup-steps.yml`.	yes	4896
 qoder-agents-md-size-caps	qoder	Project `AGENTS.md` content has a limit of 24 KiB per file and 32 KiB total.	yes	4893
 amp-claude-rules-included	amp	Amp also includes Claude Code rules in .claude/rules/ of the workspace root.	yes	4894
+qoder-hook-event-queryend	qoder	When a main-conversation request ends (`QueryEnd`)	yes	5279
+ellipsis-permissions-internet	ellipsis	Set `github`, `ellipsis`, and `internet` independently. A side you leave out takes the default of where `permissions` is written, and an empty list allows nothing.	yes	signal:cap-ellipsis-session-internet-permissions
+opencode-mcp-server-skills	opencode	Connected [MCP servers](/mcp-servers) that offer skills through the `io.modelcontextprotocol/skills` extension add them as `<server>:<skill>`, such as `team:deploy`.	yes	signal:cap-opencode-mcp-skills
+antigravity-discovery-manifests-add	antigravity	Manifests add to the standard folders; they don’t replace them.	yes	signal:cap-antigravity-shared-customization-manifests
+factory-hook-matcher-mcp-droid-name	factory	so `mcp__.*` does not select MCP tools by their Claude Code names	yes	5287
