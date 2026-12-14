@@ -14,6 +14,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -101,7 +102,7 @@ func TestCredentialPreview_DiffsHideBothSidesAndKeepChangeSignal(t *testing.T) {
 			writeFile(t, path, old)
 		}
 		var rendered bytes.Buffer
-		_, err := runImportInCopy(&cliImportHost{}, defaultOutput(), func(access importPreviewAccess) error {
+		_, err := runImportInCopy(&cliImportHost{}, defaultOutput(), projectfs.Access{}, func(access importPreviewAccess) error {
 			return access.importer().importWriteFile(path, []byte(next), 0o644)
 		}, nil, func(access importPreviewAccess, rec *importRecorder) error {
 			preview, err := buildImportPreview(access, rec)

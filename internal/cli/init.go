@@ -300,7 +300,7 @@ func (flags *initFlags) importAfterInit(cmd *cobra.Command, opts scaffoldOptions
 	}
 	steps := &importNextSteps{}
 	out := outputFor(cmd)
-	access := newImportPreviewAccess(&cliImportHost{requirements: requirementsFor(cmd)}, out)
+	access := newImportPreviewAccess(&cliImportHost{requirements: requirementsFor(cmd)}, out, cliImportFiles())
 	access.nextSteps = steps
 	if err := runGuardedImport(false, func([]string) string {
 		return importOverwriteRemedy([]string{flags.fromCLI})

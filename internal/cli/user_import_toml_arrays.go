@@ -162,7 +162,7 @@ func stageUserMCPArray(path, key, target, dir string, homeRecords []map[string]a
 	if err := withoutMCPCredentials(target, safe, skip); err != nil {
 		return nil, err
 	}
-	if err := withoutDataStreamMCPNames(target, path, dir, safe, skip); err != nil {
+	if err := withoutDataStreamMCPNames(namesDataStream, target, path, dir, safe, skip); err != nil {
 		return nil, err
 	}
 	user = slices.DeleteFunc(user, func(r map[string]any) bool {

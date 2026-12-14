@@ -596,7 +596,7 @@ func stageUserMCPTOML(path, key, target, dir string, covered map[string]bool, sk
 	if err := withoutMCPCredentials(target, docs, skip); err != nil {
 		return nil, err
 	}
-	if err := withoutDataStreamMCPNames(target, path, dir, docs, skip); err != nil {
+	if err := withoutDataStreamMCPNames(namesDataStream, target, path, dir, docs, skip); err != nil {
 		return nil, err
 	}
 	var im importer
@@ -652,7 +652,7 @@ func stageUserMCPJSON(path, key, target, dir string, covered map[string]bool, sk
 	if err := withoutMCPCredentials(target, servers, skip); err != nil {
 		return nil, err
 	}
-	if err := withoutDataStreamMCPNames(target, path, dir, servers, skip); err != nil {
+	if err := withoutDataStreamMCPNames(namesDataStream, target, path, dir, servers, skip); err != nil {
 		return nil, err
 	}
 	if _, err := im.writeMCPSpecs(servers, dir, orders); err != nil {

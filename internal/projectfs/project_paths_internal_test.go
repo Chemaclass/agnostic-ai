@@ -48,3 +48,14 @@ func TestNamesDataStream_MatchesAColonOnWindowsOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestAccessNamesDataStream_UsesTheCheckItHolds(t *testing.T) {
+	p := "dir/git:commit.md"
+	if got, want := (Access{}).NamesDataStream(p), NamesDataStream(p); got != want {
+		t.Errorf("zero Access = %v, want NamesDataStream's %v", got, want)
+	}
+	all := (Access{}).WithDataStream(func(string) bool { return true })
+	if !all.NamesDataStream("plain.md") || !all.WithPreviewCopies(nil).NamesDataStream("plain.md") {
+		t.Errorf("Access dropped the check WithDataStream set")
+	}
+}

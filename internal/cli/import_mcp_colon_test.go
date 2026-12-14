@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -47,7 +48,7 @@ func colonMCPClaudeProject(t *testing.T) string {
 func assertColonMCPRefused(t *testing.T, dir string, err error, out string) {
 	t.Helper()
 	file := filepath.Join(".agnostic-ai", "mcps", "ns:tool.yaml")
-	if !errors.Is(err, errImportDataStream) || !strings.Contains(err.Error(), `"ns:tool"`) || strings.Count(err.Error(), file) != 1 {
+	if !errors.Is(err, projectfs.ErrDataStream) || !strings.Contains(err.Error(), `"ns:tool"`) || strings.Count(err.Error(), file) != 1 {
 		t.Fatalf("err = %v, want one colon refusal naming ns:tool and %s once\n%s", err, file, out)
 	}
 	if got := mcpSpecFiles(t, dir); len(got) != 0 {
@@ -72,7 +73,7 @@ func TestImport_TwoSourcesRollBackOnAColonMCPFileName(t *testing.T) {
 	writeFile(t, filepath.Join(dir, ".codex", "config.toml"), "[mcp_servers.plain]\ncommand = \"x\"\n")
 	fakeWindowsDataStreams(t)
 	out, err := runCLI(t, "import", "claude", "codex")
-	if !errors.Is(err, errImportDataStream) || !strings.Contains(err.Error(), "import failed for: claude") {
+	if !errors.Is(err, projectfs.ErrDataStream) || !strings.Contains(err.Error(), "import failed for: claude") {
 		t.Fatalf("err = %v, want the failed sources and the colon refusal\n%s", err, out)
 	}
 	if got := mcpSpecFiles(t, dir); len(got) != 0 {
@@ -125,7 +126,7 @@ func TestImport_ContinueRefusesAColonMCPFileNameWhereItNamesAStream(t *testing.T
 				}
 				return
 			}
-			if !errors.Is(err, errImportDataStream) || !strings.Contains(err.Error(), `"ns:tool"`) || !strings.Contains(err.Error(), "ns:tool.yaml") {
+			if !errors.Is(err, projectfs.ErrDataStream) || !strings.Contains(err.Error(), `"ns:tool"`) || !strings.Contains(err.Error(), "ns:tool.yaml") {
 				t.Fatalf("err = %v, want a colon refusal naming ns:tool and its file\n%s", err, out)
 			}
 			if len(got) != 0 {

@@ -25,6 +25,7 @@ type Access struct {
 	preview      *previewMapping
 	previewPaths *previewPathScope
 	render       renderPaths
+	dataStream   *dataStreamCheck
 }
 
 // lstat is os.Lstat, swapped in tests to report a Windows junction.

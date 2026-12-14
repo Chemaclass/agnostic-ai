@@ -159,7 +159,7 @@ func (im importer) importContinueMCPs(root, dstDir string) (int, error) {
 		if _, kept := servers[file.serverName]; !kept {
 			continue
 		}
-		if err := refuseDataStreamMCP(file.serverName, filepath.Join(dstDir, file.name)); err != nil {
+		if err := refuseDataStreamMCP(im.files.NamesDataStream, file.serverName, filepath.Join(dstDir, file.name)); err != nil {
 			return 0, err
 		}
 	}

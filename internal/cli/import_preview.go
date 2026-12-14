@@ -100,8 +100,8 @@ type importPreviewAccess struct {
 	packModes map[string]fs.FileMode
 }
 
-func newImportPreviewAccess(host importHost, out importRunOutput) importPreviewAccess {
-	return importPreviewAccess{run: &importRun{host: host, out: out}}
+func newImportPreviewAccess(host importHost, out importRunOutput, files projectfs.Access) importPreviewAccess {
+	return importPreviewAccess{planned: files, run: &importRun{host: host, out: out}}
 }
 
 func (a importPreviewAccess) importer() importer {
@@ -125,8 +125,9 @@ func (a importPreviewAccess) forRender() projectfs.Access {
 // included. The project itself is never written. An inspect error wins
 // over an importer error, unless it is a file missing from the copy after
 // the run stopped. prepare, when set, runs in the copy first,
-// such as the scaffold `init --from` writes before it imports.
-func runImportInCopy(host importHost, out importRunOutput, run func(importPreviewAccess) error, prepare func(atomicfile.Writer) error, inspect func(importPreviewAccess, *importRecorder) error) (rec *importRecorder, resultErr error) {
+// such as the scaffold `init --from` writes before it imports. The run in
+// the copy refuses the file names outer refuses.
+func runImportInCopy(host importHost, out importRunOutput, outer projectfs.Access, run func(importPreviewAccess) error, prepare func(atomicfile.Writer) error, inspect func(importPreviewAccess, *importRecorder) error) (rec *importRecorder, resultErr error) {
 	rec = &importRecorder{}
 	host, closePreview := importHostOrMissing(host).Preview()
 	defer func() {
@@ -233,16 +234,16 @@ func runImportInCopy(host importHost, out importRunOutput, run func(importPrevie
 	// The real run writes its runtime lines into the root .gitignore
 	// before it loads, so Git answers with the one the copy holds.
 	files := (projectfs.Access{Git: realGit.WithPlannedIgnore(shadow, project), Writer: writer}).
+		WithDataStream(outer.NamesDataStream).
 		WithPreviewCopies(originals).
 		WithPreviewSourceCopies(sourceCopies).
 		WithPreviewWriteScope(shadow, sourceRoots, copied.outsideFiles)
 	// The copy holds some linked directories as ordinary folders. Use
 	// the original ignore decisions and skip those copies in walks.
 	tree.root, tree.nested, tree.links = sandbox, copied.nested, copied.links
-	access := newImportPreviewAccess(host, out)
+	access := newImportPreviewAccess(host, out, files)
 	access.project = project
 	access.shadow = shadow
-	access.planned = files
 	access.run.recorder = rec
 	access.tree = &tree
 	access.packModes = copied.modesBelow(copyRoot)

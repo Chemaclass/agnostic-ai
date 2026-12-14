@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -551,7 +552,7 @@ func TestImportGuards_KeepParallelWritesWithTheirRuns(t *testing.T) {
 				t.Fatal(err)
 			}
 			rec := &importRecorder{}
-			access := newImportPreviewAccess(&cliImportHost{}, defaultOutput())
+			access := newImportPreviewAccess(&cliImportHost{}, defaultOutput(), projectfs.Access{})
 			access.run.recorder = rec
 			im, err := access.importer().restrictImportWrites(root, cfg.Sources)
 			if err != nil {

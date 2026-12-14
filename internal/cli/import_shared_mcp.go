@@ -157,7 +157,7 @@ func (im importer) writeMCPSpecs(servers map[string]any, dstDir string, orders .
 		return 0, err
 	}
 	for _, name := range names {
-		if err := refuseDataStreamMCP(name, filepath.Join(dstDir, spec.MCPFileName(name))); err != nil {
+		if err := refuseDataStreamMCP(im.files.NamesDataStream, name, filepath.Join(dstDir, spec.MCPFileName(name))); err != nil {
 			return 0, err
 		}
 	}

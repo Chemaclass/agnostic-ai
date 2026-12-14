@@ -326,10 +326,6 @@ func writeCodexRule(dstDir, name, description, globs, body, source string, handW
 	return newDefaultImportTestImporter().writeCodexRule(dstDir, name, description, globs, body, source, handWritten)
 }
 
-func writeKimiRule(dst, name, body, scope string) error {
-	return newDefaultImportTestImporter().writeKimiRule(dst, name, body, scope)
-}
-
 func importOpencodeMCPForTest(im importer, root, dstDir string) error {
 	native, err := im.readOpencodeProjectConfig(root)
 	if err != nil {

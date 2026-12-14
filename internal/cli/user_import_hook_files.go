@@ -109,7 +109,7 @@ func stageUserHookFiles(home, stage string, targets []string, have []spec.Entry,
 }
 
 func stageUserKiroHook(path, name, stage string, warn io.Writer) error {
-	im := importer{run: &importRun{out: defaultOutput()}}
+	im := importer{files: cliImportFiles(), run: &importRun{out: defaultOutput()}}
 	scratch, err := os.MkdirTemp("", "agnostic-ai-import-kiro-hook-")
 	if err != nil {
 		return fmt.Errorf("create hook staging directory: %w", err)
