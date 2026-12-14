@@ -81,12 +81,10 @@
 // sync untouched. "MCP server and plugin entries are replaced, not
 // deep-merged" is the vendor's own semantics for a same-named server
 // across tiers (user vs. project settings), not a reason to touch
-// unrelated keys in the one file this adapter writes to. No per-server
-// `disabled` key is documented here, so a spec's `disabled: true` is
-// stripped with a coverage note (the same choice claude.go and
-// qoder.go make for their own MCP files) rather than writing a key
-// Auggie would silently ignore. The transport set is closed at those
-// three names ("-t, --transport <transport> - stdio|sse|http (default:
+// unrelated keys in the one file this adapter writes to. Project sync
+// keeps a spec's `disabled: true` in the server entry: the Auggie 1.2.3
+// package reads the key before it connects (#4917, #4948). The
+// transport set is closed at those three names ("-t, --transport <transport> - stdio|sse|http (default:
 // "stdio")"), so a `type: ws` spec emits no server at all and raises
 // its own coverage note: the shared builder's `ws` branch is Claude
 // Code's shape, and Augment names no WebSocket transport on any CLI

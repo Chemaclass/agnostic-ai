@@ -50,7 +50,8 @@ One custom subagent at `.agents/agents/<name>/agent.md`, the nested form in [Ant
 - **Devin reads this folder too.** With `windsurf` in `targets`, Devin finds this profile and `.devin/agents/<name>.md` under one name, and only the Devin copy has `allowed-tools`. See the [shared agent discovery](@/docs/target-behavior.md#spec-kind-behavior).
 - A portable `tools` list is dropped with a sync note. Antigravity has its own names (`read_file`, `write_file`, `edit_file`, `run_command`, ...), and an unknown one can hang the subagent. Set `x-antigravity.tools` instead.
 - `model` is a tier (`inherit`, `flash_lite`, `flash`, `pro`), so any other value is dropped the same way. The [plugin reference](https://antigravity.google/docs/build-plugins) documents `flash_lite`, accepted by the released plugin parser. Set it through `model` or `x-antigravity.model`.
-- Other documented keys (`mainAgent`, `subagent`, `commandExecutionPolicy`, `mcpServers`, `skills`/`plugins`) go under `x-antigravity`.
+- Other documented keys (`mainAgent`, `subagent`, `commandExecutionPolicy`, `mcpServers`, `excludeDefaultComponents`, and the path lists `skills`, `plugins`, `rules`, `agents`, `hooks`) go under `x-antigravity`.
+- In those path lists, a relative path resolves from the folder that holds `agent.md` (`.agents/agents/<name>/`), a path starting with `//` resolves from the repository root, and a path starting with `/` is absolute.
 
 ### Skills
 

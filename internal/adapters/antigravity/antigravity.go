@@ -91,7 +91,9 @@
 // (`inherit`, `flash_lite`, `flash`, `pro`), not a model ID, so a value
 // outside it drops the same way. Every other documented key
 // (`mainAgent`, `subagent`, `commandExecutionPolicy`, `mcpServers`,
-// `skills`/`plugins`) reaches the file through `x-antigravity` too.
+// `excludeDefaultComponents`, and the path lists `skills`, `plugins`,
+// `rules`, `agents`, `hooks`) reaches the file through `x-antigravity`
+// too.
 //
 // The `.agents/AGENTS.md` entry-point is written centrally by `sync`
 // as a slim pointer to the source specs (one body shared with every
