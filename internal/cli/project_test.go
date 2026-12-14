@@ -262,6 +262,200 @@ func TestProject_AgainstWithoutConfigNamesTheRepository(t *testing.T) {
 	}
 }
 
+// worktreeWithoutConfig returns a checkout with a config and a linked
+// worktree inside it, on a branch from before the config.
+func worktreeWithoutConfig(t *testing.T) (outer, linked string) {
+	t.Helper()
+	outer = setupGitRepo(t)
+	writeFile(t, filepath.Join(outer, "README.md"), "fixture\n")
+	git(t, outer, "add", "README.md")
+	git(t, outer, "commit", "-q", "-m", "no config")
+	git(t, outer, "branch", "old")
+	writeFile(t, filepath.Join(outer, "agnostic-ai.yaml"), "version: 1\ntargets: [codex]\nbuiltins: []\n")
+	git(t, outer, "add", "agnostic-ai.yaml")
+	git(t, outer, "commit", "-q", "-m", "config")
+	linked = filepath.Join(outer, ".wt", "old")
+	git(t, outer, "worktree", "add", "-q", linked, "old")
+	return outer, linked
+}
+
+func TestProject_LinkedWorktreeWithoutConfigDoesNotUseTheOuterCheckout(t *testing.T) {
+	outer, linked := worktreeWithoutConfig(t)
+	synced := filepath.Join(outer, "AGENTS.md")
+	if runtime.GOOS != "windows" {
+		projectFakeBinary(t, outer, "echo synced > '"+synced+"'")
+	}
+	deep := filepath.Join(linked, "sub", "deep")
+	if err := os.MkdirAll(deep, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	silence(t)
+	for _, variable := range hookProjectDirEnv {
+		t.Setenv(variable, "")
+	}
+	for _, tc := range []struct{ name, cwd, target, hostDir string }{
+		{"worktree", linked, "", ""},
+		{"worktree subfolder", deep, "", ""},
+		{"host project directory", t.TempDir(), "cursor", linked},
+	} {
+		for _, args := range [][]string{{"project"}, {"project", "--bootstrap"}} {
+			t.Run(tc.name+"/"+strings.Join(args, " "), func(t *testing.T) {
+				testutil.Chdir(t, tc.cwd)
+				t.Setenv(adapters.HookTargetEnv, tc.target)
+				if tc.target != "" {
+					t.Setenv(hookProjectDirEnv[tc.target], tc.hostDir)
+				}
+				_, err := runCLI(t, args...)
+				if _, statErr := os.Stat(synced); !os.IsNotExist(statErr) {
+					t.Errorf("outer checkout was synced: %v", statErr)
+					_ = os.Remove(synced)
+				}
+				if errs.CodeOf(err) != errs.CodeConfigMissing {
+					t.Fatalf("want a missing config error, got %v", err)
+				}
+				text := ErrorText(err)
+				if !strings.Contains(text, filepath.Join(".wt", "old")+"\n") {
+					t.Errorf("error does not name the worktree: %s", text)
+				}
+				if strings.Contains(text, "inside the agnostic-ai project") {
+					t.Errorf("error sends the user to the outer checkout: %s", text)
+				}
+			})
+		}
+	}
+}
+
+func TestProject_ConfigSearchDoesNotLeaveTheStartingCheckout(t *testing.T) {
+	const config = "version: 1\ntargets: [codex]\nbuiltins: []\n"
+	type layout struct{ start, want, configDir string }
+	for _, tc := range []struct {
+		name    string
+		outGit  bool
+		build   func(t *testing.T, base string) layout
+		refused bool
+	}{
+		{"nested clone", true, func(t *testing.T, base string) layout {
+			t.Helper()
+			outer := initRepo(t, filepath.Join(base, "a"))
+			writeFile(t, filepath.Join(outer, "agnostic-ai.yaml"), config)
+			lib := initRepo(t, filepath.Join(outer, "vendor", "lib"))
+			return layout{mustMkdir(t, filepath.Join(lib, "src")), lib, outer}
+		}, true},
+		{"submodule", true, func(t *testing.T, base string) layout {
+			t.Helper()
+			outer := initRepo(t, filepath.Join(base, "a"))
+			writeFile(t, filepath.Join(outer, "agnostic-ai.yaml"), config)
+			lib := mustMkdir(t, filepath.Join(outer, "vendor", "lib"))
+			writeFile(t, filepath.Join(lib, ".git"), "gitdir: ../../.git/modules/lib\n")
+			return layout{mustMkdir(t, filepath.Join(lib, "src")), lib, outer}
+		}, true},
+		{"config in a subfolder of the outer checkout", true, func(t *testing.T, base string) layout {
+			t.Helper()
+			outer := initRepo(t, filepath.Join(base, "a"))
+			app := mustMkdir(t, filepath.Join(outer, "app"))
+			writeFile(t, filepath.Join(app, "agnostic-ai.yaml"), config)
+			nested := initRepo(t, filepath.Join(app, "x"))
+			return layout{nested, nested, app}
+		}, true},
+		{"workspace outside Git", false, func(t *testing.T, base string) layout {
+			t.Helper()
+			ws := mustMkdir(t, filepath.Join(base, "ws"))
+			writeFile(t, filepath.Join(ws, "agnostic-ai.yaml"), config)
+			repo := initRepo(t, filepath.Join(ws, "repo-a"))
+			return layout{mustMkdir(t, filepath.Join(repo, "src")), ws, ws}
+		}, false},
+		{"workspace inside another checkout", true, func(t *testing.T, base string) layout {
+			t.Helper()
+			home := initRepo(t, filepath.Join(base, "home"))
+			ws := mustMkdir(t, filepath.Join(home, "ws"))
+			writeFile(t, filepath.Join(ws, "agnostic-ai.yaml"), config)
+			repo := initRepo(t, filepath.Join(ws, "repo-a"))
+			return layout{mustMkdir(t, filepath.Join(repo, "src")), repo, ws}
+		}, true},
+		{"monorepo subfolder", true, func(t *testing.T, base string) layout {
+			t.Helper()
+			repo := initRepo(t, filepath.Join(base, "repo"))
+			writeFile(t, filepath.Join(repo, "agnostic-ai.yaml"), config)
+			return layout{mustMkdir(t, filepath.Join(repo, "src", "pkg")), repo, repo}
+		}, false},
+		{"nested project with its own config", true, func(t *testing.T, base string) layout {
+			t.Helper()
+			outer := initRepo(t, filepath.Join(base, "a"))
+			writeFile(t, filepath.Join(outer, "agnostic-ai.yaml"), config)
+			inner := initRepo(t, filepath.Join(outer, "inner"))
+			writeFile(t, filepath.Join(inner, "agnostic-ai.yaml"), config)
+			return layout{mustMkdir(t, filepath.Join(inner, "src")), inner, inner}
+		}, false},
+		{"no Git", false, func(t *testing.T, base string) layout {
+			t.Helper()
+			p := mustMkdir(t, filepath.Join(base, "p"))
+			writeFile(t, filepath.Join(p, "agnostic-ai.yaml"), config)
+			return layout{mustMkdir(t, filepath.Join(p, "x", "y")), p, p}
+		}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base := t.TempDir()
+			if !tc.outGit && inGitCheckout(base) {
+				t.Skip("the temporary folder is inside a Git checkout, so a config there counts as in Git")
+			}
+			isolateGit(t)
+			silence(t)
+			t.Setenv(adapters.HookTargetEnv, "")
+			l := tc.build(t, base)
+			synced := filepath.Join(l.configDir, "synced")
+			if runtime.GOOS != "windows" {
+				projectFakeBinary(t, l.configDir, "echo synced > '"+synced+"'")
+			}
+			testutil.Chdir(t, l.start)
+			if got, err := projectRoot(); err != nil || canonicalDir(got) != canonicalDir(l.want) {
+				t.Errorf("project root: got %s %v, want %s", got, err, l.want)
+			}
+			if runtime.GOOS == "windows" && !tc.refused {
+				return
+			}
+			_, err := runCLI(t, "project")
+			_, statErr := os.Stat(synced)
+			if tc.refused {
+				if statErr == nil {
+					t.Errorf("synced %s from %s", l.configDir, l.start)
+				}
+				if errs.CodeOf(err) != errs.CodeConfigMissing || !strings.Contains(ErrorText(err), l.want+"\n") {
+					t.Errorf("want a missing config error naming %s, got %v", l.want, err)
+				}
+				return
+			}
+			if err != nil || statErr != nil {
+				t.Errorf("want a sync in %s, got %v, marker %v", l.configDir, err, statErr)
+			}
+		})
+	}
+}
+
+func TestProjectRoot_FindsCheckoutConfigFromHostProjectDirectory(t *testing.T) {
+	repo := setupGitRepo(t)
+	writeFile(t, filepath.Join(repo, "agnostic-ai.yaml"), "version: 1\ntargets: [cursor]\n")
+	child := mustMkdir(t, filepath.Join(repo, "src"))
+	testutil.Chdir(t, t.TempDir())
+	t.Setenv(adapters.HookTargetEnv, "cursor")
+	for _, dir := range []string{repo, child} {
+		t.Setenv(hookProjectDirEnv["cursor"], dir)
+		got, err := projectRoot()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if canonicalDir(got) != canonicalDir(repo) {
+			t.Errorf("project root from %s: got %s, want %s", dir, got, repo)
+		}
+	}
+}
+
+func initRepo(t *testing.T, dir string) string {
+	t.Helper()
+	mustMkdir(t, dir)
+	git(t, dir, "init", "-q")
+	return dir
+}
+
 func TestProject_HelpIsWrappedAndExamplesAreCommented(t *testing.T) {
 	out, err := runCLI(t, "project", "--help")
 	if err != nil {
