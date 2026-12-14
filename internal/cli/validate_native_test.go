@@ -256,7 +256,7 @@ func TestValidate_AcceptsCodexInterruptHookEvent(t *testing.T) {
 // all four already worked and validate flagged them as unknown by
 // mistake (#744).
 func TestValidate_AcceptsQoderTaskAndSetupHookEvents(t *testing.T) {
-	for _, event := range []string{"TaskCreated", "TaskCompleted", "TeammateIdle", "Setup"} {
+	for _, event := range []string{"TaskCreated", "TaskCompleted", "TeammateIdle", "Setup", "QueryEnd"} {
 		t.Run(event, func(t *testing.T) {
 			dir := t.TempDir()
 			writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"),

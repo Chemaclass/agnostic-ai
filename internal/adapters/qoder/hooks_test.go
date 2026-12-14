@@ -137,6 +137,32 @@ func TestEmit_Hook_EventOrderIsLifecycleThenFirstSeen(t *testing.T) {
 	}
 }
 
+// QueryEnd goes after the model switch events, so a file written before it
+// was listed keeps its order.
+func TestEmit_Hook_QueryEndSortsAfterModelSwitchEvents(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Chdir(t, dir)
+
+	entries := []spec.Entry{
+		{Kind: spec.KindHook, Name: "end", Meta: map[string]any{"event": "QueryEnd", "command": "echo end"}},
+		{Kind: spec.KindHook, Name: "post", Meta: map[string]any{"event": "PostModelSwitch", "command": "echo post"}},
+		{Kind: spec.KindHook, Name: "start", Meta: map[string]any{"event": "SessionStart", "command": "echo start"}},
+	}
+	if err := New().Emit(emit.NewSession(emit.NewNotes(io.Discard)), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+		t.Fatal(err)
+	}
+	got := readSettings(t, filepath.Join(dir, ".qoder/settings.json"))
+
+	prev := -1
+	for _, event := range []string{"SessionStart", "PostModelSwitch", "QueryEnd"} {
+		at := strings.Index(got, `"`+event+`"`)
+		if at < 0 || at < prev {
+			t.Fatalf("event %q missing or out of order in:\n%s", event, got)
+		}
+		prev = at
+	}
+}
+
 // `args` switches a command hook to exec form: "`command` is the
 // path/name of a single executable, and each element of `args` is one
 // literal argv entry. The CLI runs the binary directly without a shell"
