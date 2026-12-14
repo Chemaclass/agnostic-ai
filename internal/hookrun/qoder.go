@@ -2,6 +2,7 @@ package hookrun
 
 import (
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -50,12 +51,37 @@ const qoderDocs = "https://docs.qoder.com/cli/hooks"
 
 const qoderDefaultTimeout = 600 * time.Second
 
-// qoderQueryEndWait is the wait of every QueryEnd hook: "five-second wait
+// The QueryEnd limits are the vendor's: "five-second wait
 // by default. Use `timeout` to extend it to at most 15 seconds".
 const (
 	qoderQueryEndDefaultTimeout = 5 * time.Second
 	qoderQueryEndMaxTimeout     = 15 * time.Second
 )
+
+// QoderTimeoutNote says when hook run stops a QueryEnd hook sooner than
+// the spec's timeout, or "" when the timeout fits Qoder's documented maximum.
+func QoderTimeoutNote(event string, timeout time.Duration) string {
+	if event != "QueryEnd" || timeout <= qoderQueryEndMaxTimeout {
+		return ""
+	}
+	return fmt.Sprintf("the spec sets timeout %s; hook run stops a QueryEnd hook at %s, Qoder's documented maximum", timeout, qoderQueryEndMaxTimeout)
+}
+
+// qoderQueryEndAsksDecision reports a QueryEnd reply that carries a
+// decision, which Qoder documents nowhere for the event.
+func qoderQueryEndAsksDecision(r Result) bool {
+	if r.TimedOut || r.StartErr != nil || r.Exit != 0 {
+		return false
+	}
+	reply, specific, isJSON, valid := readQoderReply(r)
+	if !isJSON {
+		return false
+	}
+	if reply.Continue != nil && !*reply.Continue || reply.Decision != "" {
+		return true
+	}
+	return valid && (specific.PermissionDecision != "" || specific.Action != "" || specific.Decision.Behavior != "")
+}
 
 func qoderEventTimeout(event string) (time.Duration, time.Duration) {
 	if event == "QueryEnd" {

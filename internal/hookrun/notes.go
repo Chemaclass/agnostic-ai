@@ -48,8 +48,8 @@ func qoderResultNotes(event string, r Result) ([]string, string) {
 	if QoderAsks(event, r) {
 		return []string{"replied ask: Qoder asks the user before the tool runs; read as block"}, ""
 	}
-	if event == "QueryEnd" && !r.TimedOut && r.StartErr == nil && (r.Exit == 2 || decideQoder(event, r) == Block) {
-		return nil, "Qoder documents no decision for QueryEnd"
+	if event == "QueryEnd" && qoderQueryEndAsksDecision(r) {
+		return nil, "Qoder documents no decision for QueryEnd; use Stop to check for unfinished work"
 	}
 	return nil, ""
 }

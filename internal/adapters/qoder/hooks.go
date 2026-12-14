@@ -2,6 +2,7 @@ package qoder
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claudehooks"
@@ -175,8 +176,12 @@ func buildHooksBlockWithSession(sess *emit.Session, hooks []spec.Entry, notes *e
 	notes.FieldNoOp(target, spec.KindHook, "once", onceNoOp,
 		"Qoder only honors once for session-scoped hooks, such as those in Subagent frontmatter; a settings.json hook keeps running every time")
 	if queryEndOverLimit > 0 {
+		hooksWord := "hooks"
+		if queryEndOverLimit == 1 {
+			hooksWord = "hook"
+		}
 		notes.NoteTargetText(target, spec.KindHook, queryEndOverLimit,
-			"qoder waits at most 15 seconds for QueryEnd hooks, so a timeout above 15 on a QueryEnd hook is cut to 15; sync still writes it")
+			fmt.Sprintf("Qoder documents 15 seconds as the most a QueryEnd hook can wait, and `timeout` on %d QueryEnd %s is above that; set 15 or less (sync still writes the value)", queryEndOverLimit, hooksWord))
 	}
 	order, byEvent := emit.OrderedHookGroups(groups, hookLifecycle, cmp.Compare[string], func(matcher string, handlers []hookEntry) hookGroup {
 		return hookGroup{Matcher: matcher, Hooks: handlers}

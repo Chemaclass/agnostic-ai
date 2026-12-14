@@ -135,7 +135,10 @@ func TestResultNotes_QoderQueryEndDocumentsNoDecision(t *testing.T) {
 		want  bool
 	}{
 		"continue false on QueryEnd":    {"QueryEnd", Result{Stdout: `{"continue":false}`}, true},
-		"exit 2 on QueryEnd":            {"QueryEnd", Result{Exit: 2}, true},
+		"exit 2 on QueryEnd":            {"QueryEnd", Result{Exit: 2}, false},
+		"decision deny on QueryEnd":     {"QueryEnd", Result{Stdout: `{"decision":"deny","reason":"x"}`}, true},
+		"decision block on QueryEnd":    {"QueryEnd", Result{Stdout: `{"decision":"block","reason":"x"}`}, true},
+		"specific decision on QueryEnd": {"QueryEnd", Result{Stdout: `{"hookSpecificOutput":{"hookEventName":"QueryEnd","permissionDecision":"deny"}}`}, true},
 		"plain stdout on QueryEnd":      {"QueryEnd", Result{Stdout: "recorded"}, false},
 		"continue false on PostToolUse": {"PostToolUse", Result{Stdout: `{"continue":false}`}, false},
 	} {
@@ -144,9 +147,29 @@ func TestResultNotes_QoderQueryEndDocumentsNoDecision(t *testing.T) {
 			if (uncounted != "") != tc.want {
 				t.Fatalf("uncounted = %q, want uncounted %t", uncounted, tc.want)
 			}
-			if tc.want && uncounted != "Qoder documents no decision for QueryEnd" {
+			if tc.want && uncounted != "Qoder documents no decision for QueryEnd; use Stop to check for unfinished work" {
 				t.Errorf("reason = %q", uncounted)
 			}
 		})
+	}
+}
+
+func TestDecideQoder_QueryEndExit2StaysAnError(t *testing.T) {
+	if got := decideQoder("QueryEnd", Result{Exit: 2}); got != Error {
+		t.Errorf("decideQoder = %s, want %s", got, Error)
+	}
+}
+
+func TestQoderTimeoutNote_NamesTheCap(t *testing.T) {
+	if got := QoderTimeoutNote("QueryEnd", 60*time.Second); got != "the spec sets timeout 1m0s; hook run stops a QueryEnd hook at 15s, Qoder's documented maximum" {
+		t.Errorf("note = %q", got)
+	}
+	for _, tc := range []struct {
+		event   string
+		timeout time.Duration
+	}{{"QueryEnd", 15 * time.Second}, {"QueryEnd", 0}, {"Stop", 60 * time.Second}} {
+		if got := QoderTimeoutNote(tc.event, tc.timeout); got != "" {
+			t.Errorf("%s %s: note = %q, want none", tc.event, tc.timeout, got)
+		}
 	}
 }

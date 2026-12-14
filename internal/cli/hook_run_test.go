@@ -362,6 +362,8 @@ func TestHookRunsAsync_PerTarget(t *testing.T) {
 		"claude waits":           {"claude", "PreToolUse", nil, false, false},
 		"codex SessionEnd waits": {"codex", "SessionEnd", async, false, false},
 		"codex async":            {"codex", "Stop", async, true, false},
+		"qoder QueryEnd waits":   {"qoder", "QueryEnd", async, false, false},
+		"qoder Stop async":       {"qoder", "Stop", async, true, false},
 		"cursor fire and forget": {"cursor", "sessionStart", nil, true, true},
 		"cursor ignores async":   {"cursor", "preToolUse", async, false, false},
 	} {

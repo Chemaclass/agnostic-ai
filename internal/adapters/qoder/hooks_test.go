@@ -392,9 +392,31 @@ func TestEmit_Hook_QueryEndTimeoutAboveFifteenNotesTheLimitAndStillWrites(t *tes
 				t.Errorf("missing %q in %s", tc.wantWritten, got)
 			}
 			notes.FlushCoverageNotes()
-			if got := strings.Contains(buf.String(), "waits at most 15 seconds for QueryEnd hooks"); got != tc.wantNote {
+			if got := strings.Contains(buf.String(), "15 seconds as the most a QueryEnd hook can wait"); got != tc.wantNote {
 				t.Errorf("note present = %t, want %t: %q", got, tc.wantNote, buf.String())
 			}
 		})
+	}
+}
+
+func TestEmit_Hook_QueryEndTimeoutNoteCountsEveryHandlerType(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Chdir(t, dir)
+	notes, buf := adaptertest.NewNotes()
+	entries := []spec.Entry{
+		{Kind: spec.KindHook, Name: "a", Meta: map[string]any{"event": "QueryEnd", "command": "a.sh", "timeout": 60}},
+		{Kind: spec.KindHook, Name: "b", Meta: map[string]any{"event": "QueryEnd", "type": "http", "url": "https://example.com/h", "timeout": 60}},
+		{Kind: spec.KindHook, Name: "c", Meta: map[string]any{"event": "QueryEnd", "type": "prompt", "prompt": "Summarize", "timeout": 60}},
+	}
+	if err := New().Emit(emit.NewSession(notes), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+		t.Fatal(err)
+	}
+	got := readSettings(t, filepath.Join(dir, ".qoder/settings.json"))
+	if strings.Count(got, `"timeout": 60`) != 3 {
+		t.Errorf("sync must write all three timeouts: %s", got)
+	}
+	notes.FlushCoverageNotes()
+	if !strings.Contains(buf.String(), "`timeout` on 3 QueryEnd hooks is above that; set 15 or less") {
+		t.Errorf("note = %q", buf.String())
 	}
 }
