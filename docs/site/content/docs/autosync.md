@@ -29,7 +29,7 @@ builtins: [autosync]
 Each hook runs [`agnostic-ai project -- hook autosync --target <tool>`](@/docs/cli-reference/maintain.md#hook-autosync):
 
 - It looks upward from the session's folder for `node_modules/.bin/agnostic-ai` or the project config, like the [memory hook](@/docs/memory.md#load-at-session-start), and falls back to `agnostic-ai` on `PATH`.
-- It syncs the nearest project with `--keep-edits`. A file you edited since the last sync stays as it is, and the hook names it on stderr with `~ kept <path>`.
+- It syncs the nearest project with `--keep-edits`. That can be the checkout around a linked worktree, nested clone or submodule that has no config of its own: [how built-in hooks find the project](@/docs/cli-reference/maintain.md#hook-project-search). A file you edited since the last sync stays as it is, and the hook names it on stderr with `~ kept <path>`.
 - It never fails the session. It exits 0 and prints nothing outside a project, without the binary, with a binary older than the `project` command, or while another sync holds the project lock.
 - A failed sync prints a one-line note and the last lines of the error on stderr. Run `agnostic-ai sync` to see the full error.
 - It prints nothing on stdout, so it adds nothing to the session context.

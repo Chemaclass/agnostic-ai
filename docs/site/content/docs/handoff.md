@@ -73,6 +73,7 @@ worktree: /path/to/checkout | status: active | pr: none
 **Project root and fallback**
 
 - The root is the nearest folder with `agnostic-ai.yaml`, else the Git root. A subproject with its own config keeps its own store at the same relative path in the main checkout.
+- In a worktree without its own config, `agnostic-ai handoff list` finds the config of the checkout around it, but the handoff hooks do not: [how built-in hooks find the project](@/docs/cli-reference/maintain.md#hook-project-search).
 - If the main checkout is bare, its store is not Git-ignored, or a write fails, the skill uses the current checkout's ignored store. It stops if neither is safe.
 
 **Resuming**

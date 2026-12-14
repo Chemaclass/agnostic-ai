@@ -180,6 +180,18 @@ agnostic-ai hook worktree-remove --repo "/path/to/repository" --allowed-root "/p
 Claude Code runs this event instead of its own cleanup, while the directory still exists. A non-zero exit keeps the directory, with no Git fallback.
 {% </details> %}
 
+## How built-in hooks find the project {#hook-project-search}
+
+`hook autosync`, `hook memory`, `hook guard` and `handoff list` use the nearest project config at or above the folder they start in. Their search does not stop at the root of a Git checkout. In a linked worktree, nested clone or submodule without its own config, they use the checkout around it. [`agnostic-ai project`](@/docs/cli-reference/project.md) does not use the config of a checkout around it, and fails there instead.
+
+- `hook autosync` starts in the host's project-directory variable (`CLAUDE_PROJECT_DIR` for Claude Code, and the variable of Gemini CLI, Cursor, Qoder, Factory, Devin and Trae), else the working directory. It never takes the user specs folder as the project. With no config it does nothing. It never falls back to the Git root.
+- `hook memory` starts in the same variable, except that Claude Code has none for it, else the working directory. It never takes the user specs folder as the project. With no config it uses the Git root of that folder.
+- `hook guard` starts in the working directory and reads no variable. With no config it does nothing.
+- `handoff list` starts in the working directory. With no config it uses the Git root, like `hook memory`.
+- The [handoff hooks](@/docs/handoff.md#add-automatic-git-snapshots) are scripts with their own search. They start in the event's working directory. Inside a Git checkout they stop at its root, so they do not leave it. With no config there they use that root, unless it is the user specs folder.
+
+So the session-start `hook autosync` can sync the checkout around a worktree that has no config of its own. A worktree with its own config uses that one.
+
 ## hook guard
 
 Run inside an `after-edit` or `stop` hook, as the [spec guard hooks](@/docs/spec-format/hook-reference.md#spec-guard) do. It exits 2 with a short report for the agent on a problem, else 0 with no output.
