@@ -10,9 +10,10 @@ import (
 )
 
 const (
-	userOrManagedReason = "Claude Code ignores it in project settings; set it in a home settings spec and run `sync --scope user`, or in managed settings"
-	userOnlyReason      = "Claude Code reads it from user settings only; set it in a home settings spec and run `sync --scope user`"
-	managedOnlyReason   = "Claude Code reads it from managed settings only"
+	userOrManagedReason     = "Claude Code ignores it in project settings; set it in a home settings spec and run `sync --scope user`, or in managed settings"
+	userOnlyReason          = "Claude Code reads it from user settings only; set it in a home settings spec and run `sync --scope user`"
+	managedOnlyReason       = "Claude Code reads it from managed settings only"
+	userManagedOrFlagReason = "Claude Code ignores it in project settings; it reads it from user or managed settings or `--settings`, and `sync --scope user` does not write it"
 )
 
 type settingScope int
@@ -21,6 +22,7 @@ const (
 	userOrManaged settingScope = iota
 	userOnly
 	managedOnly
+	userManagedOrFlag
 )
 
 func (s settingScope) reason() string {
@@ -29,6 +31,8 @@ func (s settingScope) reason() string {
 		return userOnlyReason
 	case managedOnly:
 		return managedOnlyReason
+	case userManagedOrFlag:
+		return userManagedOrFlagReason
 	}
 	return userOrManagedReason
 }
@@ -42,7 +46,7 @@ type projectIgnoredKey struct {
 	ignored any
 }
 
-// Scope column of the code.claude.com/docs/en/settings-reference index, fetched 2026-10-30; the Managed rows were checked again on 2026-12-05.
+// Scope column of the code.claude.com/docs/en/settings-reference index, fetched 2026-10-30; the Managed rows were checked again on 2026-12-05; the settings reference was read again on 2026-12-14.
 var projectIgnoredKeys = []projectIgnoredKey{
 	{path: "allowAllClaudeAiMcps", scope: managedOnly},
 	{path: "allowClaudeInChromeWithManagedMcp", scope: managedOnly},
@@ -63,7 +67,9 @@ var projectIgnoredKeys = []projectIgnoredKey{
 	{path: "browserExternalPageTools", scope: managedOnly},
 	{path: "channelsEnabled", scope: managedOnly},
 	{path: "claudeMd", scope: managedOnly},
+	{path: "customHeadersHelper"},
 	{path: "deniedModels", scope: managedOnly},
+	{path: "desktopMcpServersListScope", scope: managedOnly},
 	{path: "desktopSessionCleanupPeriodDays"},
 	{path: "dialogExpiry"},
 	{path: "disableBrowserExternalNavigation", scope: managedOnly},
@@ -85,6 +91,7 @@ var projectIgnoredKeys = []projectIgnoredKey{
 	{path: "modelPicker"},
 	{path: "modelPricing", scope: managedOnly},
 	{path: "parentSettingsBehavior", scope: managedOnly},
+	{path: "permissions.denyInsteadOfPrompting", scope: userManagedOrFlag},
 	{path: "pluginConfigs"},
 	{path: "pluginSuggestionMarketplaces", scope: managedOnly},
 	{path: "pluginTrustMessage", scope: managedOnly},
@@ -94,10 +101,12 @@ var projectIgnoredKeys = []projectIgnoredKey{
 	{path: "requiredMaximumVersion", scope: managedOnly},
 	{path: "requiredMinimumVersion", scope: managedOnly},
 	{path: "sandbox.allowAppleEvents"},
+	{path: "sandbox.allowNewRepositories"},
 	{path: "sandbox.allowNestedUserNamespaces", ignored: true},
 	{path: "sandbox.bwrapPath", scope: managedOnly},
 	{path: "sandbox.credentials.allowPlaintextInject"},
 	{path: "sandbox.credentials.awsPairs"},
+	{path: "sandbox.credentials.preset"},
 	{path: "sandbox.credentials.sigv4"},
 	{path: "sandbox.filesystem.allowManagedReadPathsOnly", scope: managedOnly},
 	{path: "sandbox.filesystem.disabled"},
