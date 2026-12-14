@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -474,7 +475,7 @@ func TestImportCodex_KeepsAnEffortAnEarlierImportWroteAndNotesIt(t *testing.T) {
 			if got := readFile(t, ".agnostic-ai/settings/codex.yaml"); got != settings {
 				t.Errorf("the settings spec must stay as written:\n%s", got)
 			}
-			if !strings.Contains(out, ".agnostic-ai/settings/codex.yaml sets effort: high, the effort of model tier fast; delete that line so sync follows fast") {
+			if !strings.Contains(out, filepath.FromSlash(".agnostic-ai/settings/codex.yaml")+" sets effort: high, the effort of model tier fast; delete that line so sync follows fast") {
 				t.Errorf("the note must name the file and the effort it holds:\n%s", out)
 			}
 			if overlay := readOptionalFile(t, ".agnostic-ai/overlays/codex.config.toml"); strings.Contains(overlay, "model_reasoning_effort") {
