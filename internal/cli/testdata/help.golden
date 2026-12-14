@@ -4228,7 +4228,7 @@ Global Flags:
   -q, --quiet            Suppress non-error output
   -v, --verbose count    Increase output verbosity
 === agnostic-ai t3 --help ===
-Print a t3.json template without changing files or starting a server. Copy the actions you need into your project's scripts array and import them in T3 Code. The dashboard expects a project at the checkout root. For a desktop preview, open the URL manually only after the server starts.
+Print a t3.json template without changing files or starting a server. Copy the actions you need into your project's scripts array and import them in T3 Code. The dashboard expects a project at the checkout root. For a desktop preview, open the URL manually only after the server starts. With --worktree-setup, one more action syncs generated files each time T3 Code creates a worktree, before the agent starts.
 
 Usage:
   agnostic-ai t3 [flags]
@@ -4236,10 +4236,12 @@ Usage:
 Examples:
   agnostic-ai t3
   agnostic-ai t3 --preview-port 14326
+  agnostic-ai t3 --worktree-setup
 
 Flags:
   -h, --help                  help for t3
       --preview-port string   Serve Setup health on this loopback port for manual desktop preview.
+      --worktree-setup        Add an action that syncs generated files when T3 Code creates a worktree.
 
 Global Flags:
       --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
@@ -4252,9 +4254,11 @@ Usage:
 Examples:
   agnostic-ai t3
   agnostic-ai t3 --preview-port 14326
+  agnostic-ai t3 --worktree-setup
 
 Flags:
       --preview-port string   Serve Setup health on this loopback port for manual desktop preview.
+      --worktree-setup        Add an action that syncs generated files when T3 Code creates a worktree.
 
 Global Flags:
       --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
