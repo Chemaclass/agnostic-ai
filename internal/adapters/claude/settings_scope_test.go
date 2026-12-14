@@ -97,7 +97,7 @@ func TestEmit_NotesManagedOnlySettingsKeysAddedByTheDecemberAudit(t *testing.T) 
 }
 
 func TestUserIgnoredSetting_NamesTheManagedOnlyKeysAddedByTheDecemberAudit(t *testing.T) {
-	for _, key := range []string{"allowedAdminConsoleOrgUUIDs", "attributionProjectPolicy.default", "disableDirectMcpSkills", "disableRemotePreviewScripts", "disableWindowsBashCommandSplit", "enforceAnthropicSignIn"} {
+	for _, key := range []string{"allowedAdminConsoleOrgUUIDs", "attributionProjectPolicy.default", "disableDirectMcpSkills", "disableRemotePreviewScripts", "disableWindowsBashCommandSplit", "enforceAnthropicSignIn", "desktopMcpServersListScope"} {
 		if _, reason, ok := UserIgnoredSetting(key); !ok || reason != managedOnlyReason {
 			t.Errorf("%s: managed-only in user settings too, got ok=%v reason=%q", key, ok, reason)
 		}
@@ -210,7 +210,7 @@ func TestEmit_AutoContinueProjectSettingExplainsFallback(t *testing.T) {
 	}
 }
 
-func TestEmit_NotesSettingsKeysAddedByTheDecemberAuditRescan(t *testing.T) {
+func TestEmit_NotesUserOrManagedSettingsAndDesktopListScope(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
 	notes, buf := adaptertest.NewNotes()
@@ -231,7 +231,7 @@ func TestEmit_NotesSettingsKeysAddedByTheDecemberAuditRescan(t *testing.T) {
 		"customHeadersHelper":                userOrManagedReason,
 		"sandbox.allowNewRepositories":       userOrManagedReason,
 		"sandbox.credentials.preset":         userOrManagedReason,
-		"permissions.denyInsteadOfPrompting": userOrManagedReason,
+		"permissions.denyInsteadOfPrompting": userManagedOrFlagReason,
 		"desktopMcpServersListScope":         managedOnlyReason,
 	} {
 		want := "`x-claude." + key + "` on 1 settings has no effect on claude (" + reason + ")"
@@ -239,8 +239,8 @@ func TestEmit_NotesSettingsKeysAddedByTheDecemberAuditRescan(t *testing.T) {
 			t.Errorf("missing note %q in:\n%s", want, out)
 		}
 	}
-	if strings.Contains(userOrManagedReason, "user settings only") {
-		t.Errorf("denyInsteadOfPrompting also works through --settings, so the reason must not say user only")
+	if strings.Contains(userManagedOrFlagReason, "run `sync --scope user`") {
+		t.Errorf("denyInsteadOfPrompting is not written by user-scope sync, so its note must not tell users to run it")
 	}
 
 	raw, err := os.ReadFile(".claude/settings.json")
