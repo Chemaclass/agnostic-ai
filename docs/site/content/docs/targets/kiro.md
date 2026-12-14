@@ -56,7 +56,7 @@ AGENTS.md                          # entry-point pointer body, plus the rules bl
 .kiroignore                        # when ignore entries exist
 ```
 
-Sync keeps the configured `oauth.issuer` for HTTP MCP servers in both workspace and named-agent output. Kiro CLI 3.9.0 or later applies the issuer to browser sign-in. Signing in as a service client with `oauth.mode: client-credentials` needs Kiro CLI 3.10.1 or later in a local V3 session. Cloud sessions cannot use it. [Kiro service client setup](https://kiro.dev/docs/mcp/configuration/#sign-in-as-a-service-client)
+Sync keeps the configured `oauth.issuer` for HTTP MCP servers in both workspace and named-agent output. Kiro CLI 3.9.0 or later applies the issuer to browser sign-in. Signing in as a service client with `oauth.mode: client-credentials` needs Kiro CLI 3.10.1 or later in a local V3 session. Cloud sessions cannot use a client secret. [Kiro service client setup](https://kiro.dev/docs/mcp/configuration/#sign-in-as-a-service-client)
 
 For field mappings, output overrides, and import coverage, see the [Kiro native reference](@/docs/targets/kiro-reference.md).
 
