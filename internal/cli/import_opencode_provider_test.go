@@ -49,11 +49,11 @@ func TestPlanOpencodeProvider_KeepsIntegerPrecisionAndArrayOrder(t *testing.T) {
 	}`)
 
 	im := newCLIImporter(defaultOutput())
-	native, err := im.readOpencodeProjectConfig(dir)
+	native, err := im.ReadOpencodeProjectConfig(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	provider, err := im.planOpencodeProvider(dir, rootSources(), native)
+	provider, err := im.PlanOpencodeProvider(dir, rootSources(), native)
 	if err != nil {
 		t.Fatal(err)
 	}

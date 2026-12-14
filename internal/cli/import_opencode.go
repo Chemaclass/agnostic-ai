@@ -66,7 +66,7 @@ func (im Importer) ImportFromOpencode(root string, src config.Sources) error {
 			return err
 		}
 	}
-	native, err := im.readOpencodeProjectConfig(root)
+	native, err := im.ReadOpencodeProjectConfig(root)
 	if err != nil {
 		return err
 	}
@@ -81,7 +81,7 @@ func (im Importer) ImportFromOpencode(root string, src config.Sources) error {
 			return err
 		}
 	}
-	provider, err := im.planOpencodeProvider(root, src, native)
+	provider, err := im.PlanOpencodeProvider(root, src, native)
 	if err != nil {
 		return err
 	}

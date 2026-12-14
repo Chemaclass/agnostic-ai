@@ -25,7 +25,7 @@ func (cfg opencodeImportConfig) source(key string) string {
 	return filepath.Join(cfg.root, OpencodeMCPFile)
 }
 
-func (im Importer) readOpencodeProjectConfig(root string) (opencodeImportConfig, error) {
+func (im Importer) ReadOpencodeProjectConfig(root string) (opencodeImportConfig, error) {
 	out := opencodeImportConfig{doc: map[string]any{}, paths: map[string]string{}, root: root}
 	for _, rel := range opencodeProjectConfigFiles {
 		path := filepath.Join(root, rel)

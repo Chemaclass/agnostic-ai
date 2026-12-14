@@ -12,7 +12,7 @@ func TestReadOpencodeProjectConfig_RejectsDataAfterObject(t *testing.T) {
 	writeFile(t, path, "{}\nnull\n")
 
 	im := newDefaultImportTestImporter()
-	_, err := im.readOpencodeProjectConfig(root)
+	_, err := im.ReadOpencodeProjectConfig(root)
 	if err == nil || !strings.Contains(err.Error(), "unexpected data after configuration object") || !strings.Contains(err.Error(), path) {
 		t.Errorf("readOpencodeProjectConfig = %v, want the invalid file and trailing data error", err)
 	}
