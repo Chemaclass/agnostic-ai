@@ -347,7 +347,7 @@ func TestImportWindsurf_TriggerBecomesAlwaysApply(t *testing.T) {
 }
 
 func TestImportWindsurf_KnownSourceWiredIn(t *testing.T) {
-	if !isKnownImportSource("windsurf") {
+	if !IsKnownImportSource("windsurf") {
 		t.Error("windsurf should be a known import source")
 	}
 	sources := importSources()

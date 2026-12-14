@@ -13,7 +13,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
-func (im importer) importCopilotSkills(root string, src config.Sources, cfg *config.Config) (int, error) {
+func (im Importer) importCopilotSkills(root string, src config.Sources, cfg *config.Config) (int, error) {
 	dirs := copilotSkillsDirs
 	if cfg != nil && cfg.Outputs["copilot"].SkillsDir != "" {
 		dirs = append([]string{cfg.Outputs["copilot"].SkillsDir}, dirs...)

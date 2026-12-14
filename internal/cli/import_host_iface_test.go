@@ -6,7 +6,7 @@ import (
 )
 
 func TestImportHost_HasAtMostTwelveMethods(t *testing.T) {
-	if count := reflect.TypeFor[importHost]().NumMethod(); count > 12 {
+	if count := reflect.TypeFor[ImportHost]().NumMethod(); count > 12 {
 		t.Errorf("import host has %d methods, want at most 12", count)
 	}
 }
@@ -17,6 +17,6 @@ func TestImportHost_MissingHostNamesTheMethod(t *testing.T) {
 			t.Errorf("LoadProject panic = %v, want the missing host error", got)
 		}
 	}()
-	var im importer
-	_, _, _ = im.hostForImport().LoadProject(".", importProjectLoad{})
+	var im Importer
+	_, _, _ = im.HostForImport().LoadProject(".", ImportProjectLoad{})
 }

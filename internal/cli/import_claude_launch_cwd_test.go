@@ -20,7 +20,7 @@ func TestImportFromClaude_StripsWorkspaceFolderFromCwd(t *testing.T) {
     {"name": "Other", "runtimeExecutable": "npm", "runtimeArgs": ["run", "api"], "cwd": "${workspaceFolderBasename}/api"}
   ]
 }`)
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := importFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, "environments", "dev.yaml"))

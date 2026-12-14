@@ -158,7 +158,7 @@ func TestImportFromAntigravity_SurvivesUnreadableDirUnderVendor(t *testing.T) {
 
 	buf, importOut := newImportTestOutput()
 
-	if err := newImporterForTest(importOut).importFromAntigravity(dir, rootSources(), nil); err != nil {
+	if err := newImporterForTest(importOut).ImportFromAntigravity(dir, rootSources(), nil); err != nil {
 		t.Fatalf("import must survive an unreadable directory, got: %v", err)
 	}
 	if !strings.Contains(buf.String(), "vendor") {
@@ -478,7 +478,7 @@ func TestImportFromAntigravity_ImportsMCPServers(t *testing.T) {
     "fs": {"command": "fs-server", "args": ["--root", "."], "cwd": "/workspace"}
   }
 }`
-	writeFile(t, filepath.Join(dir, antigravityMCPFile), config)
+	writeFile(t, filepath.Join(dir, AntigravityMCPFile), config)
 	if err := importFromAntigravity(dir, rootSources(), nil); err != nil {
 		t.Fatal(err)
 	}
@@ -501,7 +501,7 @@ func TestImportFromAntigravity_MCPRemoteRenamesServerURLToURL(t *testing.T) {
     "github": {"serverUrl": "https://api.githubcopilot.com/mcp/", "headers": {"Authorization": "Bearer x"}}
   }
 }`
-	writeFile(t, filepath.Join(dir, antigravityMCPFile), config)
+	writeFile(t, filepath.Join(dir, AntigravityMCPFile), config)
 	if err := importFromAntigravity(dir, rootSources(), nil); err != nil {
 		t.Fatal(err)
 	}
@@ -529,7 +529,7 @@ func TestImportFromAntigravity_MCPUnknownFieldRoundTripsUnderXAntigravity(t *tes
     "corp-tools": {"serverUrl": "https://mcp.corp.example/tools", "authProviderType": "google_credentials"}
   }
 }`
-	writeFile(t, filepath.Join(dir, antigravityMCPFile), config)
+	writeFile(t, filepath.Join(dir, AntigravityMCPFile), config)
 	if err := importFromAntigravity(dir, rootSources(), nil); err != nil {
 		t.Fatal(err)
 	}
@@ -699,7 +699,7 @@ func TestImportFromAntigravity_UnknownTriggerPreservedVerbatimAndWarns(t *testin
 
 	buf, importOut := newImportTestOutput()
 
-	if err := newImporterForTest(importOut).importFromAntigravity(dir, rootSources(), nil); err != nil {
+	if err := newImporterForTest(importOut).ImportFromAntigravity(dir, rootSources(), nil); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(buf.String(), `trigger "alwaysOn"`) {
@@ -730,12 +730,12 @@ func TestImportFromAntigravity_MirrorsAgentsMD(t *testing.T) {
 	if err := importFromAntigravity(dir, rootSources(), nil); err != nil {
 		t.Fatal(err)
 	}
-	got, err := os.ReadFile(filepath.Join(dir, agnosticMainFile))
+	got, err := os.ReadFile(filepath.Join(dir, AgnosticMainFile))
 	if err != nil {
-		t.Fatalf("missing %s: %v", agnosticMainFile, err)
+		t.Fatalf("missing %s: %v", AgnosticMainFile, err)
 	}
 	if string(got) != body {
-		t.Errorf("%s not byte-identical to .agents/AGENTS.md. got %q", agnosticMainFile, got)
+		t.Errorf("%s not byte-identical to .agents/AGENTS.md. got %q", AgnosticMainFile, got)
 	}
 }
 
@@ -753,12 +753,12 @@ func TestImportFromAntigravity_MirrorsLegacyAgentsMD(t *testing.T) {
 	if err := importFromAntigravity(dir, rootSources(), nil); err != nil {
 		t.Fatal(err)
 	}
-	got, err := os.ReadFile(filepath.Join(dir, agnosticMainFile))
+	got, err := os.ReadFile(filepath.Join(dir, AgnosticMainFile))
 	if err != nil {
-		t.Fatalf("missing %s: %v", agnosticMainFile, err)
+		t.Fatalf("missing %s: %v", AgnosticMainFile, err)
 	}
 	if string(got) != body {
-		t.Errorf("%s not byte-identical to .agent/AGENTS.md. got %q", agnosticMainFile, got)
+		t.Errorf("%s not byte-identical to .agent/AGENTS.md. got %q", AgnosticMainFile, got)
 	}
 }
 

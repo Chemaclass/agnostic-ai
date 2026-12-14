@@ -13,7 +13,7 @@ func TestImportFromAmp_NoSources(t *testing.T) {
 	if err := importFromAmp(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, agnosticMainFile)); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(dir, AgnosticMainFile)); !os.IsNotExist(err) {
 		t.Errorf("expected no AGNOSTIC_AI.md when AGENTS.md absent: %v", err)
 	}
 }
@@ -25,9 +25,9 @@ func TestImportFromAmp_MirrorsAgentsMd(t *testing.T) {
 	if err := importFromAmp(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
-	got, err := os.ReadFile(filepath.Join(dir, agnosticMainFile))
+	got, err := os.ReadFile(filepath.Join(dir, AgnosticMainFile))
 	if err != nil {
-		t.Fatalf("missing %s: %v", agnosticMainFile, err)
+		t.Fatalf("missing %s: %v", AgnosticMainFile, err)
 	}
 	if string(got) != body {
 		t.Errorf("AGNOSTIC_AI.md not byte-identical to AGENTS.md. got %q", got)

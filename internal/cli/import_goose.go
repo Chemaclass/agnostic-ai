@@ -51,7 +51,7 @@ const (
 	rootReviewSpecName = "review"
 )
 
-// importFromGoose reads an existing Block Goose project and writes specs
+// ImportFromGoose reads an existing Block Goose project and writes specs
 // into the configured source directories, including legacy review guidance:
 //
 //   - `AGENTS.md` carries rule bodies inlined in a sentinel-marked
@@ -73,7 +73,7 @@ const (
 //
 // Only root rules and legacy review guidance are read back. Scoped files
 // remain available for manual reuse.
-func (im importer) importFromGoose(root string, src config.Sources) error {
+func (im Importer) ImportFromGoose(root string, src config.Sources) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Hooks, src.Reviews, src.MCPs); err != nil {
 		return err
 	}
@@ -101,16 +101,16 @@ func (im importer) importFromGoose(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	if _, err := im.mirrorMainFile(root, gooseMainFile); err != nil {
+	if _, err := im.MirrorMainFile(root, gooseMainFile); err != nil {
 		return err
 	}
 	im.printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills + pluginSkills, spec.KindHook: hooks, spec.KindReview: reviews, spec.KindMCP: mcps}, "")
 	return nil
 }
 
-func (im importer) importGooseMCP(root string, src config.Sources) (int, error) {
-	access := im.files
-	path, plugin, err := goose.ProjectMCPPath(im.sourceScope().config)
+func (im Importer) importGooseMCP(root string, src config.Sources) (int, error) {
+	access := im.Files
+	path, plugin, err := goose.ProjectMCPPath(im.SourceScope().Config)
 	if err != nil || path == "" || src.MCPs == "" {
 		return 0, err
 	}
@@ -203,7 +203,7 @@ func validateGooseMCPFields(server map[string]any) error {
 // `outputs.goose.rules-file` opt-in set, sync writes the same rule
 // bodies to both files, so reading both would import every rule twice
 // and report a doubled count.
-func (im importer) importGooseRules(root, dstDir string) (int, error) {
+func (im Importer) importGooseRules(root, dstDir string) (int, error) {
 	// With the `outputs.goose.rules-file` opt-in set, sync writes the
 	// rule bodies to `.goosehints` and leaves AGENTS.md a pointer body
 	// with no sentinel, which imports nothing and falls through (#894).
@@ -225,7 +225,7 @@ func (im importer) importGooseRules(root, dstDir string) (int, error) {
 // point the emit side at any plugin root already. A plugin listed in
 // `disabledPlugins` is skipped, because Goose loads neither its skills
 // nor its hooks and importing them would switch them on.
-func (im importer) importGoosePlugins(root string, src config.Sources) (skills, hooks int, err error) {
+func (im Importer) importGoosePlugins(root string, src config.Sources) (skills, hooks int, err error) {
 	dir := filepath.Join(root, filepath.FromSlash(goosePluginsDir))
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -288,7 +288,7 @@ type gooseHookGroup struct {
 // uses `$PLUGIN_ROOT` or `${PLUGIN_ROOT}` warns when it is written
 // anywhere but the plugin that sync emits to (warnRoot is empty then):
 // the emitted plugin has no `scripts/`.
-func (im importer) importGooseHooks(src, dstDir, warnRoot string) (int, error) {
+func (im Importer) importGooseHooks(src, dstDir, warnRoot string) (int, error) {
 	doc, found, err := readNativeJSONWithImporter[struct {
 		Hooks map[string][]gooseHookGroup `json:"hooks"`
 	}](im, src, false)
@@ -305,7 +305,7 @@ func (im importer) importGooseHooks(src, dstDir, warnRoot string) (int, error) {
 			var order []settings
 			bySettings := map[settings][]groupedHookEntry{}
 			for _, h := range g.Hooks {
-				if warnRoot != "" && usesPluginRoot(h.Command) && writtenGooseCommand(event, g.Matcher, h, im.guardScope().local) {
+				if warnRoot != "" && usesPluginRoot(h.Command) && writtenGooseCommand(event, g.Matcher, h, im.GuardScope().Local) {
 					im.output().Keptf("Goose hook %q uses PLUGIN_ROOT: copy the plugin's scripts into %s or the command cannot run\n", h.Command, warnRoot)
 				}
 				k := settings{h.Timeout, h.OnFailure}
@@ -339,7 +339,7 @@ func (im importer) importGooseHooks(src, dstDir, warnRoot string) (int, error) {
 // so the spec carries only a name.
 // No-op when the file is absent or holds nothing but the provenance
 // header.
-func (im importer) importGooseReview(root, dstDir string) (int, error) {
+func (im Importer) importGooseReview(root, dstDir string) (int, error) {
 	src := filepath.Join(root, filepath.FromSlash(gooseReviewFile))
 	data, err := im.readRegular(src)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -376,8 +376,8 @@ func writtenGooseCommand(event, matcher string, h gooseHookEntry, local *localIm
 
 // gooseSyncPluginRoot is the root-relative plugin directory sync writes
 // to, which follows `outputs.goose.hooks-file`.
-func (im importer) gooseSyncPluginRoot() string {
-	cfg := im.sourceScope().config
+func (im Importer) gooseSyncPluginRoot() string {
+	cfg := im.SourceScope().Config
 	if cfg == nil {
 		cfg = &config.Config{}
 	}

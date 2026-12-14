@@ -12,10 +12,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 )
 
-func (im importer) withClaudeWrites() importer {
-	scope := im.sourceScope()
+func (im Importer) withClaudeWrites() Importer {
+	scope := im.SourceScope()
 	scope.claudeWrites = map[string]bool{}
-	return im.withSourceScope(scope)
+	return im.WithSourceScope(scope)
 }
 
 // nativeRefPrefix is one Claude-native spec directory and the source
@@ -29,10 +29,10 @@ type nativeRefPrefix struct {
 func claudeRefPrefixes(src config.Sources, layout claudeLayout, flatSkills map[string]string) []nativeRefPrefix {
 	var out []nativeRefPrefix
 	for _, p := range []nativeRefPrefix{
-		{native: layout.skills, source: src.Skills, flatSkills: flatSkills},
+		{native: layout.Skills, source: src.Skills, flatSkills: flatSkills},
 		{native: layout.rules, source: src.Rules},
-		{native: layout.agents, source: src.Agents},
-		{native: layout.commands, source: src.Commands},
+		{native: layout.Agents, source: src.Agents},
+		{native: layout.Commands, source: src.Commands},
 	} {
 		if p.native != "" && p.source != "" {
 			p.native = filepath.ToSlash(filepath.Clean(p.native))
@@ -52,9 +52,9 @@ var nativeRefRE = regexp.MustCompile(`(^|[^\w./-])((?:\./)?\.?[\w-][\w./-]*)`)
 // the entry file that imports an imported rule is dropped, since sync
 // delivers that rule to every target. A native path with no imported
 // spec behind it is reported and left as is.
-func (im importer) resolveClaudeNativeRefs(root string, src config.Sources, layout claudeLayout, written map[string]bool, flatSkills map[string]string) error {
+func (im Importer) resolveClaudeNativeRefs(root string, src config.Sources, layout claudeLayout, written map[string]bool, flatSkills map[string]string) error {
 	prefixes := claudeRefPrefixes(src, layout, flatSkills)
-	entry := filepath.Clean(filepath.Join(root, agnosticMainFile))
+	entry := filepath.Clean(filepath.Join(root, AgnosticMainFile))
 	rulesPrefix := filepath.ToSlash(filepath.Clean(layout.rules)) + "/"
 	paths := slices.Sorted(maps.Keys(written))
 	for _, path := range paths {
@@ -78,7 +78,7 @@ func (im importer) resolveClaudeNativeRefs(root string, src config.Sources, layo
 		if text == string(data) {
 			continue
 		}
-		if err := im.importWriteFile(path, []byte(text), 0o644); err != nil {
+		if err := im.ImportWriteFile(path, []byte(text), 0o644); err != nil {
 			return err
 		}
 	}
@@ -87,7 +87,7 @@ func (im importer) resolveClaudeNativeRefs(root string, src config.Sources, layo
 
 // dropImportedRuleLines removes each `@<rules dir>/<rule>` line whose rule
 // this import wrote to the sources.
-func (im importer) dropImportedRuleLines(root, text, rulesPrefix, rulesSource string, written map[string]bool) string {
+func (im Importer) dropImportedRuleLines(root, text, rulesPrefix, rulesSource string, written map[string]bool) string {
 	lines := strings.Split(text, "\n")
 	out := make([]string, 0, len(lines))
 	for _, line := range lines {
@@ -108,7 +108,7 @@ func (im importer) dropImportedRuleLines(root, text, rulesPrefix, rulesSource st
 
 // rewriteNativeRefs swaps the native directory of each reference whose
 // source counterpart exists, and reports the rest.
-func (im importer) rewriteNativeRefs(root, path, text string, prefixes []nativeRefPrefix) string {
+func (im Importer) rewriteNativeRefs(root, path, text string, prefixes []nativeRefPrefix) string {
 	return nativeRefRE.ReplaceAllStringFunc(text, func(m string) string {
 		sub := nativeRefRE.FindStringSubmatch(m)
 		lead, ref := sub[1], sub[2]

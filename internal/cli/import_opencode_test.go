@@ -12,7 +12,7 @@ func TestImportFromOpencode_NoSources(t *testing.T) {
 	if err := importFromOpencode(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, agnosticMainFile)); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(dir, AgnosticMainFile)); !os.IsNotExist(err) {
 		t.Errorf("expected no AGNOSTIC_AI.md when no entry-point is present: %v", err)
 	}
 }
@@ -24,9 +24,9 @@ func TestImportFromOpencode_MirrorsAgentsMd(t *testing.T) {
 	if err := importFromOpencode(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
-	got, err := os.ReadFile(filepath.Join(dir, agnosticMainFile))
+	got, err := os.ReadFile(filepath.Join(dir, AgnosticMainFile))
 	if err != nil {
-		t.Fatalf("missing %s: %v", agnosticMainFile, err)
+		t.Fatalf("missing %s: %v", AgnosticMainFile, err)
 	}
 	if string(got) != body {
 		t.Errorf("AGNOSTIC_AI.md not byte-identical. got %q", got)
@@ -48,9 +48,9 @@ func TestImportFromOpencode_FallsBackToLegacyEntryPoint(t *testing.T) {
 	if err := importFromOpencode(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
-	got, err := os.ReadFile(filepath.Join(dir, agnosticMainFile))
+	got, err := os.ReadFile(filepath.Join(dir, AgnosticMainFile))
 	if err != nil {
-		t.Fatalf("missing %s: %v", agnosticMainFile, err)
+		t.Fatalf("missing %s: %v", AgnosticMainFile, err)
 	}
 	if string(got) != body {
 		t.Errorf("AGNOSTIC_AI.md not byte-identical. got %q", got)
@@ -71,7 +71,7 @@ func TestImportFromOpencode_PrefersRootOverLegacyEntryPoint(t *testing.T) {
 	if err := importFromOpencode(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
-	got, err := os.ReadFile(filepath.Join(dir, agnosticMainFile))
+	got, err := os.ReadFile(filepath.Join(dir, AgnosticMainFile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +160,7 @@ func TestImportFromOpencode_ImportsMCP(t *testing.T) {
     }
   }
 }`
-	writeFile(t, filepath.Join(dir, opencodeMCPFile), settings)
+	writeFile(t, filepath.Join(dir, OpencodeMCPFile), settings)
 	if err := importFromOpencode(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +195,7 @@ func TestImportFromOpencode_RemoteMCP(t *testing.T) {
     "remote-fs": {"type": "remote", "url": "https://example.test/mcp"}
   }
 }`
-	writeFile(t, filepath.Join(dir, opencodeMCPFile), settings)
+	writeFile(t, filepath.Join(dir, OpencodeMCPFile), settings)
 	if err := importFromOpencode(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +231,7 @@ func TestImportFromOpencode_DisabledMCP(t *testing.T) {
     "fs": {"type": "local", "command": ["fs-server"], "enabled": false}
   }
 }`
-	writeFile(t, filepath.Join(dir, opencodeMCPFile), settings)
+	writeFile(t, filepath.Join(dir, OpencodeMCPFile), settings)
 	if err := importFromOpencode(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
@@ -257,7 +257,7 @@ func TestImportFromOpencode_EnabledMCPHasNoDisabledKey(t *testing.T) {
     "fs": {"type": "local", "command": ["fs-server"]}
   }
 }`
-	writeFile(t, filepath.Join(dir, opencodeMCPFile), settings)
+	writeFile(t, filepath.Join(dir, OpencodeMCPFile), settings)
 	if err := importFromOpencode(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}

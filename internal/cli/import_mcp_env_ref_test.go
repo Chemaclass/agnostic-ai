@@ -59,8 +59,8 @@ func TestImportClaudeMCP_LiteralsBecomeReferences(t *testing.T) {
 
 func TestImportMCP_ReadsEachTargetFormBack(t *testing.T) {
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, windsurfMCPFile), `{"mcpServers": {"w": {"command": "w", "env": {"TOKEN": "${env:TOKEN}"}, "headers": {"Authorization": "Bearer ${env:API_KEY}"}}}}`)
-	writeFile(t, filepath.Join(dir, opencodeMCPFile), `{"mcp": {"o": {"type": "local", "command": ["o"], "environment": {"TOKEN": "{env:TOKEN}"}}}}`)
+	writeFile(t, filepath.Join(dir, WindsurfMCPFile), `{"mcpServers": {"w": {"command": "w", "env": {"TOKEN": "${env:TOKEN}"}, "headers": {"Authorization": "Bearer ${env:API_KEY}"}}}}`)
+	writeFile(t, filepath.Join(dir, OpencodeMCPFile), `{"mcp": {"o": {"type": "local", "command": ["o"], "environment": {"TOKEN": "{env:TOKEN}"}}}}`)
 	_, importOut := newImportTestOutput()
 	if err := os.MkdirAll(filepath.Join(dir, "mcps"), 0o755); err != nil {
 		t.Fatal(err)

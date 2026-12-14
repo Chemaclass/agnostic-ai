@@ -58,7 +58,7 @@ func loadImportTree(root string) importTree {
 	return tree
 }
 
-func (im importer) withImportTree(root string) importer {
+func (im Importer) WithImportTree(root string) Importer {
 	if im.tree == nil {
 		tree := loadImportTree(root)
 		im.tree = &tree
@@ -66,7 +66,7 @@ func (im importer) withImportTree(root string) importer {
 	return im
 }
 
-func (im importer) importTreeFor(root string) importTree {
+func (im Importer) importTreeFor(root string) importTree {
 	if tree := im.tree; tree != nil {
 		if tree.onWalk != nil {
 			tree.onWalk()

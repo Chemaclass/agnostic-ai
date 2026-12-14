@@ -22,8 +22,8 @@ type crushHookEntry struct {
 	Timeout int    `json:"timeout"`
 }
 
-func (im importer) importCrushHooks(root, dstDir string) (int, error) {
-	src := filepath.Join(root, crushMCPFile)
+func (im Importer) importCrushHooks(root, dstDir string) (int, error) {
+	src := filepath.Join(root, CrushMCPFile)
 	doc, found, err := readNativeJSONWithImporter[struct {
 		Hooks map[string][]crushHookEntry `json:"hooks"`
 	}](im, src, false)
@@ -59,11 +59,11 @@ func (im importer) importCrushHooks(root, dstDir string) (int, error) {
 			}
 			h.Name = strings.TrimSpace(h.Name)
 			name := h.Name
-			fileName := hookSpecName(event, h.Matcher, []string{h.Command})
+			fileName := HookSpecName(event, h.Matcher, []string{h.Command})
 			safeName := spec.ValidateName(spec.KindHook, name) == nil
 			if !im.matchingCrushHook(filepath.Join(dstDir, fileName+".yaml"), event, h) {
 				nameAvailable := false
-				local := im.guardScope().local
+				local := im.GuardScope().Local
 				personalName := local != nil && local.names[spec.KindHook][name]
 				if safeName && !personalName {
 					_, err := os.Stat(filepath.Join(dstDir, name+".yaml"))
@@ -76,7 +76,7 @@ func (im importer) importCrushHooks(root, dstDir string) (int, error) {
 					if err != nil {
 						return count, fmt.Errorf("encode crush hook identity: %w", err)
 					}
-					fileName = hookSpecName(event, h.Matcher, []string{string(identity)})
+					fileName = HookSpecName(event, h.Matcher, []string{string(identity)})
 				}
 			}
 			path := filepath.Join(dstDir, fileName+".yaml")
@@ -107,7 +107,7 @@ func (im importer) importCrushHooks(root, dstDir string) (int, error) {
 			if h.Timeout != 0 {
 				docMap["timeout"] = h.Timeout
 			}
-			if err := im.writeHookSpecFile(dstDir, fileName, docMap); err != nil {
+			if err := im.WriteHookSpecFile(dstDir, fileName, docMap); err != nil {
 				return count, err
 			}
 			count++
@@ -116,7 +116,7 @@ func (im importer) importCrushHooks(root, dstDir string) (int, error) {
 	return count, nil
 }
 
-func (im importer) matchingCrushHook(path, event string, hook crushHookEntry) bool {
+func (im Importer) matchingCrushHook(path, event string, hook crushHookEntry) bool {
 	raw, err := im.readRegular(path)
 	if err != nil {
 		return false

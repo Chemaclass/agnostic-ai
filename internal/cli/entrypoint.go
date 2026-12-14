@@ -230,7 +230,7 @@ func renderEntryPointFilesWithSession(sess *adapters.Session, cfg *config.Config
 				if len(consumers[path]) != 1 {
 					return nil, fmt.Errorf("%s: codebuddy: native instructions in %s conflict with another reader of this path", path, source)
 				}
-				if strings.TrimSpace(content) != "" && !isEntryPointSeed(content) {
+				if strings.TrimSpace(content) != "" && !IsEntryPointSeed(content) {
 					return nil, fmt.Errorf("%s: codebuddy: native instructions in %s conflict with shared, local, rule, memory, model tier, or overview content; keep one instruction policy for this file", path, source)
 				}
 				continue
@@ -715,12 +715,12 @@ func entryPointPaths(cfg *config.Config, targets []string) []string {
 func warnOnHandAuthoredEntryPoint(sess *adapters.Session, path, captured string, out runOutput, builtins *builtinLayerResolver) {
 	// Text AGNOSTIC_AI.md or the local layer holds is not lost, so there
 	// is nothing to warn about.
-	held, err := heldInstructionsWithSession(sess, captured)
+	held, err := HeldInstructionsWithSession(sess, captured)
 	if err != nil {
 		return
 	}
 	im := newCLIImporterWithAccess(defaultOutput(), sess.ProjectFileAccess(), builtins)
-	if uncaptured, err := im.handWrittenUncaptured(path, held); err != nil || !uncaptured {
+	if uncaptured, err := im.HandWrittenUncaptured(path, held); err != nil || !uncaptured {
 		return
 	}
 	out.Summaryf("  ! %s appears hand-authored (no agnostic-ai header) — overwriting with the canonical pointer body. Move custom content into %s first to keep it.\n",

@@ -15,10 +15,10 @@ const (
 	ampSettingsKey = "amp.mcpServers"
 )
 
-// importFromAmp reads an existing Sourcegraph Amp project (AGENTS.md,
+// ImportFromAmp reads an existing Sourcegraph Amp project (AGENTS.md,
 // `.agents/skills/`, the pre-migration `.agents/commands/`, and
 // its workspace settings file) under root and writes specs to the configured source directories.
-func (im importer) importFromAmp(root string, src config.Sources, cfg *config.Config) error {
+func (im Importer) ImportFromAmp(root string, src config.Sources, cfg *config.Config) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.MCPs); err != nil {
 		return err
 	}
@@ -38,7 +38,7 @@ func (im importer) importFromAmp(root string, src config.Sources, cfg *config.Co
 	if err != nil {
 		return err
 	}
-	if _, err := im.mirrorMainFile(root, ampMainFile); err != nil {
+	if _, err := im.MirrorMainFile(root, ampMainFile); err != nil {
 		return err
 	}
 	im.printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindMCP: mcps}, "")
@@ -53,17 +53,17 @@ func (im importer) importFromAmp(root string, src config.Sources, cfg *config.Co
 // migrated still has those files on disk, and lifting them into the
 // specs is how they reach every other target. On a migrated project the
 // directory is absent and this is a no-op.
-func (im importer) importAmpCommands(root, dstDir string) (int, error) {
+func (im Importer) importAmpCommands(root, dstDir string) (int, error) {
 	return im.copyMarkdownDir(filepath.Join(root, ampCommandsDir), dstDir)
 }
 
-func (im importer) importAmpMCP(root, dstDir string, cfg *config.Config) (int, error) {
-	path := amp.WorkspaceSettingsPath(root, cfg, im.files)
+func (im Importer) importAmpMCP(root, dstDir string, cfg *config.Config) (int, error) {
+	path := amp.WorkspaceSettingsPath(root, cfg, im.Files)
 	path = config.ResolveSourcePath(root, path)
-	if err := im.files.CheckInsideRepository(root, path); err != nil {
+	if err := im.Files.CheckInsideRepository(root, path); err != nil {
 		return 0, err
 	}
-	servers, err := im.readJSONCMapAt(path, ampSettingsKey)
+	servers, err := im.ReadJSONCMapAt(path, ampSettingsKey)
 	if err != nil || len(servers) == 0 {
 		return 0, err
 	}

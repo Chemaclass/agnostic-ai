@@ -173,7 +173,7 @@ func validateBuiltinMemory(root string, cfg *config.Config, reports []driftRepor
 }
 
 func builtinRedirectsMemory(root string, cfg *config.Config, reports []driftReport) (bool, error) {
-	path := filepath.ToSlash(filepath.Join(claudeLayoutFor(cfg).dir, "settings.local.json"))
+	path := filepath.ToSlash(filepath.Join(ClaudeLayoutFor(cfg).Dir, "settings.local.json"))
 	for _, report := range reports {
 		for _, files := range [][]adapters.CapturedFile{report.Current, report.Missing, report.Stale, report.Edited} {
 			for _, file := range files {
@@ -222,7 +222,7 @@ func planBuiltinMemoryExclusion(root string, cfg *config.Config, desired, base m
 	if !slices.Contains(cfg.Builtins, "memory") || !slices.Contains(cfg.Targets, "claude") {
 		return "", nil, nil
 	}
-	dir := claudeLayoutFor(cfg).dir
+	dir := ClaudeLayoutFor(cfg).Dir
 	path := filepath.ToSlash(filepath.Join(dir, "settings.local.json"))
 	data, planned := desired[path]
 	if !planned || !bytes.Contains(data, []byte(`"autoMemoryDirectory"`)) {

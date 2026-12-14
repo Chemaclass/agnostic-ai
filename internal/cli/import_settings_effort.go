@@ -38,7 +38,7 @@ var importKeepsOwnSettings = map[string]bool{"codex": true}
 // planSettingsEffort decides where target's native repository effort
 // value goes. own is the settings file this importer writes, which a
 // re-import replaces, so it never counts as another spec.
-func (im importer) planSettingsEffort(target string, value any, settingsDir, own string) (settingsEffortPlan, string, error) {
+func (im Importer) planSettingsEffort(target string, value any, settingsDir, own string) (settingsEffortPlan, string, error) {
 	level, ok := value.(string)
 	if !ok || level == "" {
 		return effortStays, "", nil
@@ -73,7 +73,7 @@ func (im importer) planSettingsEffort(target string, value any, settingsDir, own
 // settingsSpecsAfterImport reads the settings specs under dir that sync
 // sends to target, as the import leaves them: own is left out, since the
 // import rewrites it, unless target's importer keeps it as written.
-func (im importer) settingsSpecsAfterImport(target, dir, own string) ([]spec.Entry, error) {
+func (im Importer) settingsSpecsAfterImport(target, dir, own string) ([]spec.Entry, error) {
 	specs, err := im.otherSettingsSpecsFor(target, dir, "")
 	if err != nil || importKeepsOwnSettings[target] {
 		return specs, err
@@ -85,7 +85,7 @@ func (im importer) settingsSpecsAfterImport(target, dir, own string) ([]spec.Ent
 // settingsEffort is the repository effort sync writes for target from
 // specs once their model tiers apply, and the tier that gives it, or ""
 // when a spec sets it itself.
-func (im importer) settingsEffort(specs []spec.Entry, target string) (any, string) {
+func (im Importer) settingsEffort(specs []spec.Entry, target string) (any, string) {
 	b := spec.Bundle{Settings: slices.Clone(specs)}
 	b.ApplyModelTiers(im.configTiers())
 	var effort any
@@ -103,7 +103,7 @@ func (im importer) settingsEffort(specs []spec.Entry, target string) (any, strin
 
 // otherSettingsSpecsFor reads the settings specs under dir, except own,
 // that sync sends to target.
-func (im importer) otherSettingsSpecsFor(target, dir, own string) ([]spec.Entry, error) {
+func (im Importer) otherSettingsSpecsFor(target, dir, own string) ([]spec.Entry, error) {
 	others, err := im.otherSettingsSpecs(dir, own)
 	if err != nil {
 		return nil, err
@@ -119,7 +119,7 @@ func (im importer) otherSettingsSpecsFor(target, dir, own string) ([]spec.Entry,
 
 // otherSettingsSpecs reads every settings spec under dir except own, in
 // the order sync loads them.
-func (im importer) otherSettingsSpecs(dir, own string) ([]spec.Entry, error) {
+func (im Importer) otherSettingsSpecs(dir, own string) ([]spec.Entry, error) {
 	var out []spec.Entry
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -161,7 +161,7 @@ func settingsEffortSpec(plan settingsEffortPlan, target, nativeKey, level string
 }
 
 // writeSettingsSpec writes doc as the settings spec file in settingsDir.
-func (im importer) writeSettingsSpec(settingsDir, file string, doc map[string]any) error {
+func (im Importer) writeSettingsSpec(settingsDir, file string, doc map[string]any) error {
 	raw, err := yaml.Marshal(doc)
 	if err != nil {
 		return fmt.Errorf("marshal settings %s: %w", file, err)
@@ -170,12 +170,12 @@ func (im importer) writeSettingsSpec(settingsDir, file string, doc map[string]an
 }
 
 // writeSettingsBytes writes raw as the settings spec file in settingsDir.
-func (im importer) writeSettingsBytes(settingsDir, file string, raw []byte) error {
-	if err := im.importMkdirAll(settingsDir); err != nil {
+func (im Importer) writeSettingsBytes(settingsDir, file string, raw []byte) error {
+	if err := im.ImportMkdirAll(settingsDir); err != nil {
 		return fmt.Errorf("create %s: %w", settingsDir, err)
 	}
 	dst := filepath.Join(settingsDir, file)
-	if err := im.importWriteFile(dst, raw, 0o644); err != nil {
+	if err := im.ImportWriteFile(dst, raw, 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", dst, err)
 	}
 	return nil

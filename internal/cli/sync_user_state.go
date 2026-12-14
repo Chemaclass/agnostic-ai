@@ -136,7 +136,7 @@ func loadUserStateUpTo(path string, version int) (userState, error) {
 		return userState{}, fmt.Errorf("parse %s: corrupt user-level ownership state", path)
 	}
 	if len(state.MCP["pi"]) > 0 {
-		ordered, err := piMCPMap(path, data, "mcp", "pi")
+		ordered, err := PiMCPMap(path, data, "mcp", "pi")
 		if err != nil {
 			return userState{}, err
 		}

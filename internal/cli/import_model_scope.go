@@ -38,7 +38,7 @@ func importModelTargets(source string) []string {
 
 // portableModel reports whether model is `inherit` or a tier name, which
 // every tool reads the same way.
-func (im importer) portableModel(model string) bool {
+func (im Importer) portableModel(model string) bool {
 	if model == "inherit" {
 		return true
 	}
@@ -49,7 +49,7 @@ func (im importer) portableModel(model string) bool {
 // scopableModel reports whether a model imported into a new spec is a
 // name only source can run, so it gets a per-target entry. Claude scopes
 // only Claude model names.
-func (im importer) scopableModel(source, model string) bool {
+func (im Importer) scopableModel(source, model string) bool {
 	if source == "claude" {
 		return adapters.ClaudeModel(model)
 	}
@@ -66,8 +66,8 @@ func (im importer) scopableModel(source, model string) bool {
 // `model: {<tool>: <name>}`. A shared scalar stays one when only the
 // importing tool reads it; otherwise it becomes the map's `default`.
 // Skills keep their model as written, since most tools write none.
-func (im importer) reconcileImportedModel(existing, data []byte, path string, holdsModel bool) ([]byte, error) {
-	source := im.sourceScope().target
+func (im Importer) reconcileImportedModel(existing, data []byte, path string, holdsModel bool) ([]byte, error) {
+	source := im.SourceScope().Target
 	if source == "" || filepath.Base(path) == "SKILL.md" {
 		return data, nil
 	}
@@ -171,7 +171,7 @@ func (im importer) reconcileImportedModel(existing, data []byte, path string, ho
 // syncedModel is the model sync writes into target's file from value, or
 // nil when it writes none: no value reaches target, or target's adapter
 // drops a shared Claude model name its agents cannot load.
-func (im importer) syncedModel(value *yaml.Node, target string, agent bool) *yaml.Node {
+func (im Importer) syncedModel(value *yaml.Node, target string, agent bool) *yaml.Node {
 	given := im.resolvedTargetValue("model", value, target)
 	if given == nil {
 		return nil
@@ -189,8 +189,8 @@ func (im importer) syncedModel(value *yaml.Node, target string, agent bool) *yam
 }
 
 // configTiers is the model tiers of the config being imported into.
-func (im importer) configTiers() map[string]config.ModelTier {
-	cfg := im.sourceScope().config
+func (im Importer) configTiers() map[string]config.ModelTier {
+	cfg := im.SourceScope().Config
 	if cfg == nil {
 		return nil
 	}
@@ -199,9 +199,9 @@ func (im importer) configTiers() map[string]config.ModelTier {
 
 // agentSpecPath reports whether path is an agent spec, under the
 // configured agents source folder.
-func (im importer) agentSpecPath(path string) bool {
+func (im Importer) agentSpecPath(path string) bool {
 	dir := config.SourceBaseDir + "/agents"
-	if cfg := im.sourceScope().config; cfg != nil && cfg.Sources.Agents != "" {
+	if cfg := im.SourceScope().Config; cfg != nil && cfg.Sources.Agents != "" {
 		dir = cfg.Sources.Agents
 	}
 	if filepath.IsAbs(path) != filepath.IsAbs(dir) {
@@ -220,7 +220,7 @@ func (im importer) agentSpecPath(path string) bool {
 // sameResolvedModel reports whether value gives target the model native
 // names, after tiers and aliases. An id an alias value gives had in an
 // earlier release counts as that alias.
-func (im importer) sameResolvedModel(value *yaml.Node, target string, native *yaml.Node, agent bool) bool {
+func (im Importer) sameResolvedModel(value *yaml.Node, target string, native *yaml.Node, agent bool) bool {
 	given := im.syncedModel(value, target, agent)
 	if given == nil {
 		return false
@@ -234,8 +234,8 @@ func (im importer) sameResolvedModel(value *yaml.Node, target string, native *ya
 
 // onlyTargetsRead reports whether every configured target is in targets,
 // so a shared value reaches no other tool.
-func (im importer) onlyTargetsRead(targets []string) bool {
-	cfg := im.sourceScope().config
+func (im Importer) onlyTargetsRead(targets []string) bool {
+	cfg := im.SourceScope().Config
 	if cfg == nil {
 		return true
 	}

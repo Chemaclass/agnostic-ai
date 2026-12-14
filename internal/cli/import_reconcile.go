@@ -11,7 +11,7 @@ func newImportReconcileCmd() *cobra.Command {
 	var base, migrated, upstream string
 	var mappings []string
 	var asJSON bool
-	var plan reconciliationPlan
+	var plan ReconciliationPlan
 	cmd := &cobra.Command{
 		Use:     "reconcile",
 		Short:   "Plan upstream skill changes after moving a native source tree.",
@@ -23,7 +23,7 @@ func newImportReconcileCmd() *cobra.Command {
 		PreRunE: func(cmd *cobra.Command, _ []string) error {
 			release := cancelOnSignal(cmd.Context())
 			var err error
-			plan, err = planSkillReconciliation(cmd.Context(), base, migrated, upstream, mappings)
+			plan, err = PlanSkillReconciliation(cmd.Context(), base, migrated, upstream, mappings)
 			if canceled := release(); err == nil {
 				err = canceled
 			}

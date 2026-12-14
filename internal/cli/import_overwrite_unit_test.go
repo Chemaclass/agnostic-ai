@@ -53,11 +53,11 @@ func TestReplacesSpec_GuardsAnAbsoluteSourceDir(t *testing.T) {
 	spec := filepath.Join(skills, "review", "SKILL.md")
 	writeFile(t, spec, handSkill)
 
-	im := importer{}
+	im := Importer{}
 	for _, path := range []string{spec, "specs/skills/review/SKILL.md"} {
-		e := importPreviewEntry{
-			path: filepath.ToSlash(path), existed: true, replaced: true,
-			before: []byte(handSkill), after: []byte(nativeSkill), sources: []string{"claude"},
+		e := ImportPreviewEntry{
+			Path: filepath.ToSlash(path), Existed: true, replaced: true,
+			Before: []byte(handSkill), After: []byte(nativeSkill), Sources: []string{"claude"},
 		}
 		if !im.replacesSpec(&e, importSpecDirs("."), nil) {
 			t.Errorf("%s: a write into the absolute source dir does not count as replacing a spec", path)
@@ -87,13 +87,13 @@ func TestImportTransaction_RollbackRemovesNewFileWrittenThroughDirectoryAlias(t 
 		t.Fatal(err)
 	}
 	writeFile(t, viaTarget, "Second import.\n")
-	entries, err := txn.entries(&importRecorder{writes: []importPlannedWrite{{path: viaAlias}, {path: viaTarget}}})
+	entries, err := txn.entries(&ImportRecorder{Writes: []importPlannedWrite{{Path: viaAlias}, {Path: viaTarget}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
-		if entry.existed {
-			t.Errorf("new destination was marked as existing: %s", entry.path)
+		if entry.Existed {
+			t.Errorf("new destination was marked as existing: %s", entry.Path)
 		}
 	}
 	if err := txn.rollback(); err != nil {
@@ -108,27 +108,27 @@ func TestImportRecorder_KeepsParallelWritesWithTheirRuns(t *testing.T) {
 	for _, source := range []string{"claude", "codex"} {
 		t.Run(source, func(t *testing.T) {
 			t.Parallel()
-			rec := &importRecorder{}
-			im := importer{run: &importRun{recorder: rec}}
-			rec.beginSource(source)
+			rec := &ImportRecorder{}
+			im := Importer{Run: &ImportRun{Recorder: rec}}
+			rec.BeginSource(source)
 			path := filepath.Join(t.TempDir(), "rule.md")
 			if err := im.merging().writeImportAs("overlay", path, []byte(source), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			if err := im.importWriteFile(path, []byte("final "+source), 0o644); err != nil {
+			if err := im.ImportWriteFile(path, []byte("final "+source), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			if !slices.Equal(rec.order, []string{source}) {
-				t.Errorf("source order = %v, want only %q", rec.order, source)
+			if !slices.Equal(rec.Order, []string{source}) {
+				t.Errorf("source order = %v, want only %q", rec.Order, source)
 			}
-			if len(rec.writes) != 2 {
-				t.Fatalf("recorded %d writes, want 2", len(rec.writes))
+			if len(rec.Writes) != 2 {
+				t.Fatalf("recorded %d writes, want 2", len(rec.Writes))
 			}
-			first, second := rec.writes[0], rec.writes[1]
-			if first.source != "overlay" || !first.merge || string(first.data) != source {
+			first, second := rec.Writes[0], rec.Writes[1]
+			if first.Source != "overlay" || !first.Merge || string(first.data) != source {
 				t.Errorf("merge from overlay = %#v, want %q", first, source)
 			}
-			if second.source != source || second.merge || string(second.data) != "final "+source {
+			if second.Source != source || second.Merge || string(second.data) != "final "+source {
 				t.Errorf("ordinary write = %#v, want final %s bytes", second, source)
 			}
 		})
@@ -140,26 +140,26 @@ func TestGuardedImport_AppendsFailedChildRecordsToParent(t *testing.T) {
 	const kept = ".agnostic-ai/rules/kept.md"
 	const added = ".agnostic-ai/rules/added.md"
 	writeFile(t, kept, "Original\n")
-	parent := &importRecorder{order: []string{"parent"}}
-	out := (&importer{}).output()
-	access := newImportPreviewAccess(nil, out, projectfs.Access{})
-	access.run.recorder = parent
+	parent := &ImportRecorder{Order: []string{"parent"}}
+	out := (&Importer{}).output()
+	access := NewImportPreviewAccess(nil, out, projectfs.Access{})
+	access.Run.Recorder = parent
 	runErr := errors.New("stop child")
-	run := func(child importPreviewAccess) error {
-		im := child.importer()
-		rec := im.recorder()
-		rec.beginSource("first")
-		if err := im.merging().importWriteFile(kept, []byte("Changed\n"), 0o644); err != nil {
+	run := func(child ImportPreviewAccess) error {
+		im := child.Importer()
+		rec := im.Recorder()
+		rec.BeginSource("first")
+		if err := im.merging().ImportWriteFile(kept, []byte("Changed\n"), 0o644); err != nil {
 			return err
 		}
-		rec.beginSource("second")
-		if err := im.importWriteFile(added, []byte("New\n"), 0o644); err != nil {
+		rec.BeginSource("second")
+		if err := im.ImportWriteFile(added, []byte("New\n"), 0o644); err != nil {
 			return err
 		}
 		return runErr
 	}
-	err := runGuardedImport(false, importOverwriteRemedy, run, access, out)
-	if !errors.Is(err, runErr) || !errors.Is(err, errImportUndone) {
+	err := RunGuardedImport(false, ImportOverwriteRemedy, run, access, out)
+	if !errors.Is(err, runErr) || !errors.Is(err, ErrImportUndone) {
 		t.Errorf("guarded import error = %v, want the rolled-back child error", err)
 	}
 	if got := readFile(t, kept); got != "Original\n" {
@@ -169,23 +169,23 @@ func TestGuardedImport_AppendsFailedChildRecordsToParent(t *testing.T) {
 		t.Errorf("new file remains after rollback: %v", err)
 	}
 
-	im := access.importer()
+	im := access.Importer()
 	if im.transaction() != nil {
 		t.Error("child transaction reached the parent")
 	}
-	if err := im.importWriteFile(".agnostic-ai/rules/tail.md", []byte("Parent\n"), 0o644); err != nil {
+	if err := im.ImportWriteFile(".agnostic-ai/rules/tail.md", []byte("Parent\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"parent", "first", "second"}; !slices.Equal(parent.order, want) {
-		t.Errorf("source order = %v, want %v", parent.order, want)
+	if want := []string{"parent", "first", "second"}; !slices.Equal(parent.Order, want) {
+		t.Errorf("source order = %v, want %v", parent.Order, want)
 	}
-	if len(parent.writes) != 3 {
-		t.Fatalf("parent has %d writes, want two child writes followed by the parent write", len(parent.writes))
+	if len(parent.Writes) != 3 {
+		t.Fatalf("parent has %d writes, want two child writes followed by the parent write", len(parent.Writes))
 	}
-	first, second, tail := parent.writes[0], parent.writes[1], parent.writes[2]
-	if first.path != kept || first.source != "first" || !first.merge ||
-		second.path != added || second.source != "second" || second.merge ||
-		tail.path != ".agnostic-ai/rules/tail.md" || tail.source != "second" || tail.merge {
-		t.Errorf("recorded writes have the wrong paths or attribution: %#v", parent.writes)
+	first, second, tail := parent.Writes[0], parent.Writes[1], parent.Writes[2]
+	if first.Path != kept || first.Source != "first" || !first.Merge ||
+		second.Path != added || second.Source != "second" || second.Merge ||
+		tail.Path != ".agnostic-ai/rules/tail.md" || tail.Source != "second" || tail.Merge {
+		t.Errorf("recorded writes have the wrong paths or attribution: %#v", parent.Writes)
 	}
 }

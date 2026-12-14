@@ -14,14 +14,14 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
-func reconcileTestPlan(t *testing.T, base, migrated, upstream string, mappings []string) (reconciliationPlan, error) {
+func reconcileTestPlan(t *testing.T, base, migrated, upstream string, mappings []string) (ReconciliationPlan, error) {
 	t.Helper()
 	args := []string{"import", "reconcile", "--json", "--base", base, "--migrated", migrated, "--upstream", upstream}
 	for _, mapping := range mappings {
 		args = append(args, "--map", mapping)
 	}
 	out, _, err := runSplit(t, args...)
-	var plan reconciliationPlan
+	var plan ReconciliationPlan
 	if err == nil {
 		err = json.Unmarshal([]byte(out), &plan)
 	}
@@ -257,7 +257,7 @@ func TestImportReconcile_PreservesCanonicalDeletionAndRecognizesConvergence(t *t
 	if err := cmd.Execute(); err != nil {
 		t.Fatal(err)
 	}
-	var plan reconciliationPlan
+	var plan ReconciliationPlan
 	if err := json.Unmarshal(out.Bytes(), &plan); err != nil {
 		t.Fatal(err)
 	}
@@ -511,7 +511,7 @@ func TestImportReconcile_EmptyPlanSaysSo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var plan reconciliationPlan
+	var plan ReconciliationPlan
 	if err := json.Unmarshal([]byte(out), &plan); err != nil || plan.Base == "" || plan.Entries == nil {
 		t.Errorf("--json must keep its fields: %v\n%s", err, out)
 	}

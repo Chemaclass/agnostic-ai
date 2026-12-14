@@ -54,12 +54,12 @@ func TestImportClaude_NestedMainFilePromotedToSharedBody(t *testing.T) {
 	writeFile(t, filepath.Join(dir, ".claude/CLAUDE.md"), body)
 	writeFile(t, filepath.Join(dir, ".claude/README.md"), "operator docs\n")
 
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := importFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
 		t.Fatal(err)
 	}
 
 	// Nested CLAUDE.md becomes the shared body.
-	got, err := os.ReadFile(filepath.Join(dir, agnosticMainFile))
+	got, err := os.ReadFile(filepath.Join(dir, AgnosticMainFile))
 	if err != nil {
 		t.Fatalf("AGNOSTIC_AI.md not seeded: %v", err)
 	}

@@ -33,7 +33,7 @@ func overviewTools(root string, userLevel bool) overview.ToolCatalog {
 	}
 	supported := h.supportedTargetNames()
 	items := make([]overview.ToolChoice, 0, len(supported))
-	for _, choice := range allTargets {
+	for _, choice := range AllTargets {
 		if !slices.Contains(supported, choice.Name) {
 			continue
 		}

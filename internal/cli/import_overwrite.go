@@ -25,15 +25,15 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-// syncedSpecFileSums records only files a target rendered, retaining
+// SyncedSpecFileSums records only files a target rendered, retaining
 // unchanged provenance for targets this sync did not cover.
-func syncedSpecFileSums(root string, prev map[string]ledger.SpecFileSum, b spec.Bundle, targets []string, cfg *config.Config) map[string]ledger.SpecFileSum {
-	return syncedSpecFileSumsFrom(root, prev, b, targets, cfg, projectfs.ReadWhole)
+func SyncedSpecFileSums(root string, prev map[string]ledger.SpecFileSum, b spec.Bundle, targets []string, cfg *config.Config) map[string]ledger.SpecFileSum {
+	return SyncedSpecFileSumsFrom(root, prev, b, targets, cfg, projectfs.ReadWhole)
 }
 
-// syncedSpecFileSumsFrom reads spec bytes through read, which a web
+// SyncedSpecFileSumsFrom reads spec bytes through read, which a web
 // preview points at its planned source files.
-func syncedSpecFileSumsFrom(root string, prev map[string]ledger.SpecFileSum, b spec.Bundle, targets []string, cfg *config.Config, read func(string) ([]byte, error)) map[string]ledger.SpecFileSum {
+func SyncedSpecFileSumsFrom(root string, prev map[string]ledger.SpecFileSum, b spec.Bundle, targets []string, cfg *config.Config, read func(string) ([]byte, error)) map[string]ledger.SpecFileSum {
 	next := map[string]ledger.SpecFileSum{}
 	lister := newSpecFileLister(root)
 	for _, target := range targets {
@@ -216,31 +216,31 @@ func alreadyRead(rec ledger.SpecFileSum, ok bool, before []byte, sources []strin
 // what those tools never show (see keepHidden). A merge stops only for
 // the latter. It sets e.heldBy to the tools the current bytes came from
 // or went to, and e.drops to what the new bytes lose, for the message.
-func (im importer) replacesSpec(e *importPreviewEntry, specDirs []string, sums map[string]ledger.SpecFileSum) bool {
-	key := specPathKey(e.path)
-	if !e.existed || bytes.Equal(e.before, e.after) ||
-		key == agnosticMainFile || !inSpecDir(e.path, specDirs) {
+func (im Importer) replacesSpec(e *ImportPreviewEntry, specDirs []string, sums map[string]ledger.SpecFileSum) bool {
+	key := SpecPathKey(e.Path)
+	if !e.Existed || bytes.Equal(e.Before, e.After) ||
+		key == AgnosticMainFile || !inSpecDir(e.Path, specDirs) {
 		return false
 	}
-	if rec := im.recorder(); rec != nil {
-		e.drops = rec.drops[specPathKey(im.importOriginalSourcePath(e.path))]
+	if rec := im.Recorder(); rec != nil {
+		e.drops = rec.Drops[SpecPathKey(im.importOriginalSourcePath(e.Path))]
 	}
 	if !e.replaced && len(e.drops) == 0 {
 		return false
 	}
-	rec, _, ok := specSumOf(sums, e.path)
-	if ok && rec.Sum == adapters.ContentSum(string(e.before)) {
+	rec, _, ok := specSumOf(sums, e.Path)
+	if ok && rec.Sum == adapters.ContentSum(string(e.Before)) {
 		e.heldBy = rec.By + ":" + strings.Join(rec.Holders(), ", ")
 	}
-	return len(e.drops) > 0 || !alreadyRead(rec, ok, e.before, e.sources)
+	return len(e.drops) > 0 || !alreadyRead(rec, ok, e.Before, e.Sources)
 }
 
-// overwrites returns the existing specs the import replaces with
+// Overwrites returns the existing specs the import replaces with
 // different content, sorted by path.
-func (p importPreview) overwrites() []importPreviewEntry {
-	var out []importPreviewEntry
-	for _, e := range p.entries {
-		if e.overwrites {
+func (p ImportPreview) Overwrites() []ImportPreviewEntry {
+	var out []ImportPreviewEntry
+	for _, e := range p.Entries {
+		if e.Overwrites {
 			out = append(out, e)
 		}
 	}
@@ -255,15 +255,15 @@ func importSpecDirs(root string) []string {
 }
 
 func importSpecDirsWithAccess(root string, files projectfs.Access) []string {
-	im := importer{files: files}
+	im := Importer{Files: files}
 	paths := []string{filepath.Join(root, config.SourceBaseDir)}
 	if cfg, _, err := config.LoadWithAccess(root, files); err == nil {
-		for _, d := range sourceDirsByKind(cfg.Sources) {
+		for _, d := range SourceDirsByKind(cfg.Sources) {
 			switch {
 			case d == "":
 			case filepath.IsAbs(d):
 				// A preview writes such a folder's specs into its copy.
-				paths = append(paths, d, im.importPreviewSourcePath(d))
+				paths = append(paths, d, im.ImportPreviewSourcePath(d))
 			default:
 				paths = append(paths, physicalJoin(root, d))
 			}
@@ -288,13 +288,13 @@ func inSpecDir(path string, specDirs []string) bool {
 	return slices.ContainsFunc(specPathForms(path), func(form string) bool { return underAny(form, specDirs) })
 }
 
-// specPathKey names path the way spec file sums key it, lexically like
+// SpecPathKey names path the way spec file sums key it, lexically like
 // specFileLister.files: slash form, relative to the working directory when
 // inside it, and absolute otherwise. A relative path that leaves the
 // working directory is resolved from its physical folder, as the system
 // resolves "..", so a project reached through a link keys the file it
 // writes.
-func specPathKey(path string) string {
+func SpecPathKey(path string) string {
 	return lexicalSpecKey(physicalJoin(".", filepath.FromSlash(path)))
 }
 
@@ -353,7 +353,7 @@ func leavesFolder(path string) bool {
 // specSumOf finds path's sum under its key, or under the key an older
 // version recorded through a link, which it returns as legacy.
 func specSumOf(sums map[string]ledger.SpecFileSum, path string) (rec ledger.SpecFileSum, legacy string, ok bool) {
-	key := specPathKey(path)
+	key := SpecPathKey(path)
 	if rec, ok = sums[key]; ok {
 		return rec, "", true
 	}
@@ -398,7 +398,7 @@ func sameFolderKey(sums map[string]ledger.SpecFileSum, path string) (string, boo
 // every link in it resolved against the resolved working directory, so
 // /var and /private/var on macOS name one directory.
 func specPathForms(path string) []string {
-	forms := []string{specPathKey(path)}
+	forms := []string{SpecPathKey(path)}
 	abs, err := filepath.Abs(physicalJoin(".", filepath.FromSlash(path)))
 	if err != nil {
 		return forms
@@ -442,21 +442,21 @@ func underAny(path string, dirs []string) bool {
 
 // importOverwriteError lists the existing specs an import would replace
 // and ends with remedy for the sources that wrote them.
-func importOverwriteError(entries []importPreviewEntry, remedy func(sources []string) string) error {
-	return importOverwriteErrorf(entries, remedy, "so no spec was written")
+func importOverwriteError(entries []ImportPreviewEntry, remedy func(sources []string) string) error {
+	return ImportOverwriteErrorf(entries, remedy, "so no spec was written")
 }
 
-// importOverwriteErrorf is importOverwriteError with outcome saying what
+// ImportOverwriteErrorf is importOverwriteError with outcome saying what
 // became of the run: a real one undid its writes, a preview made none.
-func importOverwriteErrorf(entries []importPreviewEntry, remedy func(sources []string) string, outcome string) error {
+func ImportOverwriteErrorf(entries []ImportPreviewEntry, remedy func(sources []string) string, outcome string) error {
 	var b strings.Builder
 	var sources []string
 	drops := false
 	fmt.Fprintf(&b, "import would replace %d existing spec%s with different content, %s:\n", len(entries), english.Plural(len(entries)), outcome)
 	for _, e := range entries {
-		fmt.Fprintf(&b, "  %s (from %s%s%s)\n", e.path, strings.Join(e.sources, ", "), heldByNote(e.heldBy), dropsNote(e))
+		fmt.Fprintf(&b, "  %s (from %s%s%s)\n", e.Path, strings.Join(e.Sources, ", "), heldByNote(e.heldBy), dropsNote(e))
 		drops = drops || len(e.drops) > 0
-		for _, s := range e.sources {
+		for _, s := range e.Sources {
 			if !slices.Contains(sources, s) {
 				sources = append(sources, s)
 			}
@@ -483,20 +483,20 @@ func heldByNote(heldBy string) string {
 }
 
 // dropsNote names what replacing the spec would lose.
-func dropsNote(e importPreviewEntry) string {
+func dropsNote(e ImportPreviewEntry) string {
 	if len(e.drops) == 0 {
 		return ""
 	}
-	return "; would lose what " + strings.Join(e.sources, ", ") + " does not show: " + strings.Join(e.drops, ", ")
+	return "; would lose what " + strings.Join(e.Sources, ", ") + " does not show: " + strings.Join(e.drops, ", ")
 }
 
-// importOverwriteRemedy names the two ways past an import that would
+// ImportOverwriteRemedy names the two ways past an import that would
 // replace existing specs, for the import command args.
-func importOverwriteRemedy(args []string) string {
+func ImportOverwriteRemedy(args []string) string {
 	return fmt.Sprintf("rename a spec to keep both, or run agnostic-ai import %s --overwrite to replace them", strings.Join(args, " "))
 }
 
-// runGuardedImport runs a real import and, unless overwrite is set, puts
+// RunGuardedImport runs a real import and, unless overwrite is set, puts
 // every file it wrote back and returns an error when it replaced an
 // existing spec with different content (see replacesSpec). Only files
 // there before the run count, so a later source in the same run still
@@ -506,10 +506,10 @@ func importOverwriteRemedy(args []string) string {
 // passes for a whole one; a run of several sources keeps what the ones
 // that worked wrote. A finished run records the sums of the spec
 // files it wrote.
-func runGuardedImport(overwrite bool, remedy func(sources []string) string, run func(importPreviewAccess) error, access importPreviewAccess, output importRunOutput) error {
-	im := access.importer()
-	files := im.files
-	rec := &importRecorder{}
+func RunGuardedImport(overwrite bool, remedy func(sources []string) string, run func(ImportPreviewAccess) error, access ImportPreviewAccess, output ImportRunOutput) error {
+	im := access.Importer()
+	files := im.Files
+	rec := &ImportRecorder{}
 	txn := &importTransaction{access: files, files: map[string]*savedImportFile{}}
 	specDirs := importSpecDirsWithAccess(".", files)
 	sums := ledger.ReadStateFileWithAccess(".", files).SpecFileSums
@@ -519,23 +519,23 @@ func runGuardedImport(overwrite bool, remedy func(sources []string) string, run 
 			sums[filepath.ToSlash(copied)] = sum
 		}
 	}
-	stdout, stderr := im.streams()
+	stdout, stderr := im.Streams()
 	return withHeldOutput(output, stdout, stderr, func(held heldImportOutput) (bool, error) {
-		if outer := im.recorder(); outer != nil {
+		if outer := im.Recorder(); outer != nil {
 			defer func() {
-				outer.order = append(outer.order, rec.order...)
-				outer.writes = append(outer.writes, rec.writes...)
-				outer.drops = rec.drops
+				outer.Order = append(outer.Order, rec.Order...)
+				outer.Writes = append(outer.Writes, rec.Writes...)
+				outer.Drops = rec.Drops
 			}()
 		}
-		access.run = &importRun{
-			host: im.hostForImport(), recorder: rec, transaction: txn, summaries: held.summaries,
-			out: held.output, nextSteps: access.nextSteps,
-			stdout: held.stdout, stderr: held.stderr,
+		access.Run = &ImportRun{
+			Host: im.HostForImport(), Recorder: rec, transaction: txn, summaries: held.summaries,
+			Out: held.output, nextSteps: access.NextSteps,
+			Stdout: held.stdout, Stderr: held.stderr,
 		}
 		stopOnSignal := txn.rollbackOnSignal(held.release, stderr)
 		defer stopOnSignal()
-		guarded := access.importer()
+		guarded := access.Importer()
 		runErr := run(access)
 		entries, err := txn.entries(rec)
 		if err != nil {
@@ -545,7 +545,7 @@ func runGuardedImport(overwrite bool, remedy func(sources []string) string, run 
 			txn.finished = true
 			return false, undone(errors.Join(runErr, err, rollbackErr), rollbackErr)
 		}
-		var overwrites []importPreviewEntry
+		var overwrites []ImportPreviewEntry
 		for _, e := range entries {
 			if guarded.replacesSpec(&e, specDirs, sums) {
 				overwrites = append(overwrites, e)
@@ -555,11 +555,11 @@ func runGuardedImport(overwrite bool, remedy func(sources []string) string, run 
 		// an interrupt waits on it to roll the run back.
 		var toolFiles map[string]map[string]string
 		if runErr == nil {
-			toolFiles = importedToolFilesOf(".", rec.order, files)
+			toolFiles = importedToolFilesOf(".", rec.Order, files)
 		}
 		txn.mu.Lock()
 		defer txn.mu.Unlock()
-		if importUndoesWrites(runErr) {
+		if ImportUndoesWrites(runErr) {
 			rollbackErr := txn.rollback()
 			txn.finished = true
 			return false, undone(errors.Join(runErr, rollbackErr), rollbackErr)
@@ -578,63 +578,63 @@ func runGuardedImport(overwrite bool, remedy func(sources []string) string, run 
 	})
 }
 
-// errImportUndone marks the error of a guarded import that put back
+// ErrImportUndone marks the error of a guarded import that put back
 // everything it wrote. It adds nothing to the message.
-var errImportUndone = errors.New("")
+var ErrImportUndone = errors.New("")
 
 // undone marks err with errImportUndone, unless the rollback failed.
 func undone(err, rollbackErr error) error {
 	if rollbackErr != nil {
 		return err
 	}
-	return fmt.Errorf("%w%w", err, errImportUndone)
+	return fmt.Errorf("%w%w", err, ErrImportUndone)
 }
 
-// importUndoesWrites reports whether a run that ended with err puts back
+// ImportUndoesWrites reports whether a run that ended with err puts back
 // everything it wrote. Only a run of several sources where some worked
 // keeps its writes. The preview asks the same question, so it never
 // lists a write the real run undoes.
-func importUndoesWrites(err error) bool {
-	return err != nil && (!errors.Is(err, errImportKeepsOthers) || errors.Is(err, projectfs.ErrDataStream))
+func ImportUndoesWrites(err error) bool {
+	return err != nil && (!errors.Is(err, ErrImportKeepsOthers) || errors.Is(err, projectfs.ErrDataStream))
 }
 
 // entries folds the transaction and the recorded writes into one entry
 // per written file, with its bytes before the run and on disk now.
-func (t *importTransaction) entries(rec *importRecorder) ([]importPreviewEntry, error) {
-	byPath := map[string]*importPreviewEntry{}
+func (t *importTransaction) entries(rec *ImportRecorder) ([]ImportPreviewEntry, error) {
+	byPath := map[string]*ImportPreviewEntry{}
 	proposals := map[string]map[string][]byte{}
-	for _, w := range rec.writes {
-		e, ok := byPath[w.path]
+	for _, w := range rec.Writes {
+		e, ok := byPath[w.Path]
 		if !ok {
-			e = &importPreviewEntry{path: w.path}
-			byPath[w.path] = e
-			proposals[w.path] = map[string][]byte{}
+			e = &ImportPreviewEntry{Path: w.Path}
+			byPath[w.Path] = e
+			proposals[w.Path] = map[string][]byte{}
 		}
-		proposals[w.path][w.source] = w.data
-		if !slices.Contains(e.sources, w.source) {
-			e.sources = append(e.sources, w.source)
+		proposals[w.Path][w.Source] = w.data
+		if !slices.Contains(e.Sources, w.Source) {
+			e.Sources = append(e.Sources, w.Source)
 		}
-		e.replaced = e.replaced || !w.merge
+		e.replaced = e.replaced || !w.Merge
 	}
-	var out []importPreviewEntry
+	var out []ImportPreviewEntry
 	for _, e := range byPath {
-		path, ok := t.paths[filepath.Clean(filepath.FromSlash(e.path))]
+		path, ok := t.paths[filepath.Clean(filepath.FromSlash(e.Path))]
 		if !ok {
 			continue
 		}
 		prior := t.files[path]
 		if prior != nil {
-			e.existed, e.before = true, prior.data
+			e.Existed, e.Before = true, prior.data
 		}
 		after, err := os.ReadFile(path)
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return nil, fmt.Errorf("%s: %w", path, err)
 		}
-		e.after = after
-		e.holders = importContentHolders(e.sources, proposals[e.path], after)
+		e.After = after
+		e.holders = importContentHolders(e.Sources, proposals[e.Path], after)
 		out = append(out, *e)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].path < out[j].path })
+	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
 	return out, nil
 }
 
@@ -645,11 +645,11 @@ func (t *importTransaction) entries(rec *importRecorder) ([]importPreviewEntry, 
 // added to the tools that hold them. It also records toolFiles, the
 // files of each tool the run read as it found them (see
 // importedToolFilesOf); a nil set drops the tool's record.
-func recordImportedSpecFiles(root string, entries []importPreviewEntry, specDirs []string, toolFiles map[string]map[string]string) error {
+func recordImportedSpecFiles(root string, entries []ImportPreviewEntry, specDirs []string, toolFiles map[string]map[string]string) error {
 	return recordImportedSpecFilesWithAccess(root, entries, specDirs, toolFiles, projectfs.Access{})
 }
 
-func recordImportedSpecFilesWithAccess(root string, entries []importPreviewEntry, specDirs []string, toolFiles map[string]map[string]string, access projectfs.Access) error {
+func recordImportedSpecFilesWithAccess(root string, entries []ImportPreviewEntry, specDirs []string, toolFiles map[string]map[string]string, access projectfs.Access) error {
 	// A stub written over a ledger that does not parse would hide it from
 	// sync's warning and the check, so the records wait for the next sync.
 	state, err := ledger.ReadStateFileStrictWithAccess(root, access)
@@ -661,20 +661,20 @@ func recordImportedSpecFilesWithAccess(root string, entries []importPreviewEntry
 	}
 	changed := false
 	for _, e := range entries {
-		key := specPathKey(e.path)
-		if !inSpecDir(e.path, specDirs) {
+		key := SpecPathKey(e.Path)
+		if !inSpecDir(e.Path, specDirs) {
 			continue
 		}
 		if state.SpecFileSums == nil {
 			state.SpecFileSums = map[string]ledger.SpecFileSum{}
 		}
-		if e.after == nil {
+		if e.After == nil {
 			delete(state.SpecFileSums, key)
 			changed = true
 			continue
 		}
-		sum := adapters.ContentSum(string(e.after))
-		rec, legacy, ok := specSumOf(state.SpecFileSums, e.path)
+		sum := adapters.ContentSum(string(e.After))
+		rec, legacy, ok := specSumOf(state.SpecFileSums, e.Path)
 		if legacy != "" {
 			delete(state.SpecFileSums, legacy)
 			state.SpecFileSums[key] = rec
@@ -727,7 +727,7 @@ func recordImportedSpecFilesWithAccess(root string, entries []importPreviewEntry
 }
 
 type heldImportOutput struct {
-	output         importRunOutput
+	output         ImportRunOutput
 	stdout, stderr io.Writer
 	summaries      *importSummaryHold
 	release        func()
@@ -736,7 +736,7 @@ type heldImportOutput struct {
 // withHeldOutput runs fn with stdout, stderr, the streams the importers
 // print to outside the log, and the summary log held back, then prints
 // them when fn says to keep them.
-func withHeldOutput(output importRunOutput, stdout, stderr io.Writer, fn func(heldImportOutput) (keep bool, err error)) error {
+func withHeldOutput(output ImportRunOutput, stdout, stderr io.Writer, fn func(heldImportOutput) (keep bool, err error)) error {
 	out, err := os.CreateTemp("", "agnostic-ai-import-out-")
 	if err != nil {
 		_, err := fn(heldImportOutput{output: output, stdout: stdout, stderr: stderr})

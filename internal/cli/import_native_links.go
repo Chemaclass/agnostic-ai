@@ -16,7 +16,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
-// checkImportNativeLinks refuses an import when a native file an
+// CheckImportNativeLinks refuses an import when a native file an
 // importer reads is a link sync would refuse in a spec (see
 // projectfs.CheckLinkedRead): one leading outside the project, into a Git
 // folder, or to a file Git ignores. The import copies the file into the
@@ -29,9 +29,9 @@ import (
 // link is named, so one run lists all to replace. A preview checks the
 // project, not its copy, which holds an outside file as a plain one, and
 // names each link as the run in the copy reads it.
-func (im importer) checkImportNativeLinks(root string, cfg *config.Config) error {
-	access := im.files
-	project := im.importProjectFilesRoot(root)
+func (im Importer) CheckImportNativeLinks(root string, cfg *config.Config) error {
+	access := im.Files
+	project := im.ImportProjectFilesRoot(root)
 	inputs := importNativeInputs(cfg)
 	roots := []string{project}
 	tree := im.importTreeFor(project)
@@ -192,7 +192,7 @@ func checkImportOutputFolderLinks(root, project string, cfg *config.Config, inpu
 		}
 		walk(dir, files, []string{project})
 	}
-	for _, tool := range importSourceNames {
+	for _, tool := range ImportSourceNames {
 		folders, files := importOutputPaths(cfg, tool)
 		for _, dir := range folders {
 			start(dir, true)
@@ -222,7 +222,7 @@ var importNativeExtraInputs = []string{
 // project that imports.
 func importNativeInputs(cfg *config.Config) []string {
 	inputs := slices.Clone(importNativeExtraInputs)
-	for _, tool := range importSourceNames {
+	for _, tool := range ImportSourceNames {
 		for _, p := range toolInputPaths(cfg, tool) {
 			if p = filepath.ToSlash(p); !slices.Contains(inputs, p) {
 				inputs = append(inputs, p)
@@ -271,7 +271,7 @@ func importNativeWalkSkips(tree importTree, inputs []string, rel, name string) b
 	if !underImportInput(rel, inputs) {
 		return tree.skipsDir(rel)
 	}
-	return isPackagesDir(name) || tree.isRepo(rel) || slices.ContainsFunc(importSourceNames, func(tool string) bool { return importRuntimeDir(tool, rel) })
+	return isPackagesDir(name) || tree.isRepo(rel) || slices.ContainsFunc(ImportSourceNames, func(tool string) bool { return importRuntimeDir(tool, rel) })
 }
 
 // checkImportNativeLink checks the native link at p, named name. A link to a file

@@ -10,7 +10,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 )
 
-func (im importer) captureGrokHookScripts(src, dst string) error {
+func (im Importer) captureGrokHookScripts(src, dst string) error {
 	if _, err := os.Stat(src); os.IsNotExist(err) {
 		return nil
 	} else if err != nil {
@@ -35,7 +35,7 @@ func (im importer) captureGrokHookScripts(src, dst string) error {
 			}
 			return nil
 		}
-		if entry.Type()&fs.ModeSymlink != 0 || im.guardScope().local.leavesHookScript(entry.Name()) {
+		if entry.Type()&fs.ModeSymlink != 0 || im.GuardScope().Local.leavesHookScript(entry.Name()) {
 			return nil
 		}
 		info, err := entry.Info()
@@ -57,10 +57,10 @@ func (im importer) captureGrokHookScripts(src, dst string) error {
 			return fmt.Errorf("%s: %w", path, err)
 		}
 		out := filepath.Join(dst, rel)
-		if err := im.importMkdirAll(filepath.Dir(out)); err != nil {
+		if err := im.ImportMkdirAll(filepath.Dir(out)); err != nil {
 			return fmt.Errorf("%s: %w", out, err)
 		}
-		if err := im.importWriteFile(out, data, info.Mode().Perm()); err != nil {
+		if err := im.ImportWriteFile(out, data, info.Mode().Perm()); err != nil {
 			return fmt.Errorf("%s: %w", out, err)
 		}
 		return nil

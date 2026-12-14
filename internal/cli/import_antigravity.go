@@ -45,13 +45,13 @@ var antigravityMainFiles = []string{
 // older flat `<name>.md` form when no nested profiles exist.
 const antigravityDefaultAgentsDir = ".agents/agents"
 
-// antigravityMCPFile mirrors the antigravity adapter's own
+// AntigravityMCPFile mirrors the antigravity adapter's own
 // defaultMCPFile (internal/adapters/antigravity/antigravity.go).
 // Adapter packages cannot import each other, so the literal path is
 // duplicated the way every other target's importer already does.
-const antigravityMCPFile = ".agents/mcp_config.json"
+const AntigravityMCPFile = ".agents/mcp_config.json"
 
-const antigravityMCPKey = "mcpServers"
+const AntigravityMCPKey = "mcpServers"
 
 // antigravityMCPTopLevel are the mcp_config.json server keys captured
 // as first-class MCP spec fields: stdio's `command`/`args`/`env`/`cwd`,
@@ -78,7 +78,7 @@ var antigravityMCPTopLevel = map[string]bool{
 // at either conventional default. Unconfigured, it returns the first
 // existing candidate among the conventional default and legacy paths,
 // defaulting to the preferred `.agents/rules` when neither exists yet.
-func (im importer) antigravityImportDir(root string, cfg *config.Config) string {
+func (im Importer) antigravityImportDir(root string, cfg *config.Config) string {
 	if dir := antigravityRulesDirFromCfg(cfg); dir != "" {
 		return dir
 	}
@@ -163,7 +163,7 @@ var antigravityOwnOutputSubtrees = map[string]bool{
 // one level deeper, `.agents/pkg/.agents/rules/<name>.md` (#1114
 // review); walking them like any other directory, and pruning only
 // their known output subtrees, finds a scope at any depth underneath.
-func (im importer) antigravityScopedRulesDirs(root, rulesDir string, src config.Sources) ([]string, error) {
+func (im Importer) antigravityScopedRulesDirs(root, rulesDir string, src config.Sources) ([]string, error) {
 	return im.scopedRulesDirs(root, rulesDir, antigravityOwnOutputSubtrees, src)
 }
 
@@ -189,7 +189,7 @@ func (im importer) antigravityScopedRulesDirs(root, rulesDir string, src config.
 // An unrecognized trigger value gets no generic `alwaysApply` mapping
 // and a warning, so it round-trips inert (native override present,
 // generic fields silent) rather than silently landing on some default.
-func (im importer) normalizeAntigravityRuleMeta(meta map[string]any) {
+func (im Importer) normalizeAntigravityRuleMeta(meta map[string]any) {
 	if _, hasGlobs := meta["globs"]; !hasGlobs {
 		if g, ok := meta["glob"]; ok {
 			meta["globs"] = g
@@ -211,7 +211,7 @@ func (im importer) normalizeAntigravityRuleMeta(meta map[string]any) {
 	}
 }
 
-// importFromAntigravity reads an existing Antigravity project under
+// ImportFromAntigravity reads an existing Antigravity project under
 // root and writes specs into the configured source directories.
 //
 //   - `.agents/rules/*.md` (or the legacy `.agent/rules/*.md`) walks via
@@ -247,7 +247,7 @@ func (im importer) normalizeAntigravityRuleMeta(meta map[string]any) {
 //   - `.agents/AGENTS.md` (or the legacy `.agent/AGENTS.md`) mirrors into
 //     `.agnostic-ai/AGNOSTIC_AI.md` when present so a hand-edit propagates
 //     back into the source body.
-func (im importer) importFromAntigravity(root string, src config.Sources, cfg *config.Config) error {
+func (im Importer) ImportFromAntigravity(root string, src config.Sources, cfg *config.Config) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.MCPs); err != nil {
 		return err
 	}
@@ -320,12 +320,12 @@ func (im importer) importFromAntigravity(root string, src config.Sources, cfg *c
 		rulesFileCount = n
 	}
 
-	mcps, err := im.importAntigravityMCP(root, antigravityMCPFileFromCfg(cfg), im.importSourcePath(root, src.MCPs))
+	mcps, err := im.importAntigravityMCP(root, AntigravityMCPFileFromCfg(cfg), im.importSourcePath(root, src.MCPs))
 	if err != nil {
 		return err
 	}
 
-	if _, err := im.mirrorMainFile(root, antigravityImportMainFile(root)); err != nil {
+	if _, err := im.MirrorMainFile(root, antigravityImportMainFile(root)); err != nil {
 		return err
 	}
 	im.printImportSummary(importKindCounts{spec.KindRule: c.rules + rulesFileCount, spec.KindAgent: c.agents, spec.KindSkill: c.skills, spec.KindMCP: mcps}, "")
@@ -344,7 +344,7 @@ func antigravityAgentsDirFromCfg(cfg *config.Config) string {
 
 // importAntigravityAgents imports the nested profile form first. When
 // none exist it accepts the vendor's older flat form for compatibility.
-func (im importer) importAntigravityAgents(srcDir, dstDir string) (int, error) {
+func (im Importer) importAntigravityAgents(srcDir, dstDir string) (int, error) {
 	entries, err := os.ReadDir(srcDir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
@@ -388,7 +388,7 @@ var antigravityNativeAgentKeys = []string{"tools", "commandExecutionPolicy", "ma
 // have no shared spec field under x-antigravity, where sync reads them.
 // Inline `mcpServers` can hold credentials, so a server with a literal
 // one is left out.
-func (im importer) antigravityNativeAgentFields(data []byte) ([]byte, error) {
+func (im Importer) antigravityNativeAgentFields(data []byte) ([]byte, error) {
 	moved, err := importNativeAgentFields(data, "antigravity", antigravityNativeAgentKeys...)
 	if err != nil {
 		return nil, err
@@ -422,7 +422,7 @@ func (im importer) antigravityNativeAgentFields(data []byte) ([]byte, error) {
 // written. The list and name-keyed map shapes are both read; a server is
 // tracked by position, and its name is only for the warning. It returns
 // nil when the field is neither a list nor a map.
-func (im importer) withoutAntigravityAgentCredentials(inline *yaml.Node) *yaml.Node {
+func (im Importer) withoutAntigravityAgentCredentials(inline *yaml.Node) *yaml.Node {
 	out := im.output()
 	var nodes []*yaml.Node
 	var names []string
@@ -521,7 +521,7 @@ func antigravityLiteralCredential(key, value string) bool {
 		_, defaulted := spec.StripEnvRefDefaults(value)
 		return len(defaulted) > 0
 	}
-	return credentialSettingValue(key, value) || mcpCredentialUnder(key, value) || preview.CredentialDetected(value)
+	return credentialSettingValue(key, value) || McpCredentialUnder(key, value) || preview.CredentialDetected(value)
 }
 
 // antigravityRulesFileFromCfg returns the project-relative
@@ -536,20 +536,20 @@ func antigravityRulesFileFromCfg(cfg *config.Config) string {
 	return ""
 }
 
-// antigravityMCPFileFromCfg returns `outputs.antigravity.mcp-file` when
+// AntigravityMCPFileFromCfg returns `outputs.antigravity.mcp-file` when
 // configured, such as a plugin's `.agents/plugins/<name>/mcp.json`,
 // otherwise the standalone default.
-func antigravityMCPFileFromCfg(cfg *config.Config) string {
+func AntigravityMCPFileFromCfg(cfg *config.Config) string {
 	if cfg != nil && cfg.Outputs["antigravity"].MCPFile != "" {
 		return cfg.Outputs["antigravity"].MCPFile
 	}
-	return antigravityMCPFile
+	return AntigravityMCPFile
 }
 
 // importAntigravityMCP reads mcpFile and writes one yaml per
 // `mcpServers.<name>` entry into dstDir. No-op when the file is absent
 // (#589).
-func (im importer) importAntigravityMCP(root, mcpFile, dstDir string) (int, error) {
+func (im Importer) importAntigravityMCP(root, mcpFile, dstDir string) (int, error) {
 	mcpPath := mcpFile
 	checkRoot := root
 	if filepath.IsAbs(mcpPath) {
@@ -562,7 +562,7 @@ func (im importer) importAntigravityMCP(root, mcpFile, dstDir string) (int, erro
 	if config.UnsafeProjectPathIn(checkRoot, mcpPath) {
 		return 0, fmt.Errorf("refusing to import MCP file outside the project or inside .git: %s", mcpFile)
 	}
-	servers, err := im.readJSONMapAt(config.ResolveSourcePath(root, mcpPath), antigravityMCPKey)
+	servers, err := im.ReadJSONMapAt(config.ResolveSourcePath(root, mcpPath), AntigravityMCPKey)
 	if err != nil || len(servers) == 0 {
 		return 0, err
 	}

@@ -41,11 +41,11 @@ var cursorEnvironmentReservedKeys = []string{
 // into an environment spec that passes every key through, the reverse of
 // the cursor emit. `//` comments become YAML comments. A file sync wrote,
 // or a spec already at the destination, is left alone.
-func (im importer) importCursorEnvironment(root string, src config.Sources) (int, error) {
+func (im Importer) importCursorEnvironment(root string, src config.Sources) (int, error) {
 	if src.Environments == "" {
 		return 0, nil
 	}
-	for _, p := range ledger.ReadStateFileWithAccess(root, im.files).Outputs {
+	for _, p := range ledger.ReadStateFileWithAccess(root, im.Files).Outputs {
 		if filepath.Clean(filepath.FromSlash(p)) == cursorEnvironmentFile {
 			return 0, nil
 		}
@@ -102,16 +102,16 @@ func (im importer) importCursorEnvironment(root string, src config.Sources) (int
 	if err != nil {
 		return 0, fmt.Errorf("marshal %s: %w", out, err)
 	}
-	if err := im.importMkdirAll(dstDir); err != nil {
+	if err := im.ImportMkdirAll(dstDir); err != nil {
 		return 0, fmt.Errorf("mkdir %s: %w", dstDir, err)
 	}
-	if err := im.importWriteFile(out, raw, 0o644); err != nil {
+	if err := im.ImportWriteFile(out, raw, 0o644); err != nil {
 		return 0, fmt.Errorf("write %s: %w", out, err)
 	}
 	return 1, nil
 }
 
-func (im importer) dropGeneratedCursorAllowlist(root string, doc *yaml.Node) {
+func (im Importer) dropGeneratedCursorAllowlist(root string, doc *yaml.Node) {
 	for i := 0; i < len(doc.Content); i += 2 {
 		if doc.Content[i].Value != "egressAllowlist" {
 			continue

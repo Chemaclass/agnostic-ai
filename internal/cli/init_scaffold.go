@@ -223,7 +223,7 @@ func scaffoldDryRun(opts scaffoldOptions, cfgPath string) error {
 			fmt.Printf("create: %s\n", index)
 		}
 	}
-	note := filepath.Join(opts.Root, agnosticMainFile)
+	note := filepath.Join(opts.Root, AgnosticMainFile)
 	if !isUserSourceDir(filepath.Dir(note)) {
 		if _, err := os.Lstat(note); os.IsNotExist(err) {
 			fmt.Printf("create: %s\n", note)
@@ -306,7 +306,7 @@ func checkScaffoldLinks(root, base, preset string, demo, memory bool) error {
 	paths := []string{filepath.Join(root, gitignoreRel(&config.Config{}))}
 	// The note is written only when missing, into the spec folder, which
 	// may be a link to specs shared between projects, as the lock allows.
-	note := filepath.Join(root, agnosticMainFile)
+	note := filepath.Join(root, AgnosticMainFile)
 	if _, err := os.Lstat(note); errors.Is(err, fs.ErrNotExist) && !isUserSourceDir(filepath.Dir(note)) {
 		if err := projectfs.CheckBookkeepingPath(root, note); err != nil {
 			return err
@@ -447,7 +447,7 @@ func writeScaffold(opts scaffoldOptions, cfgPath string) error {
 // the file would be the user-level instructions `sync --scope user` shares, so it
 // is left alone there.
 func writeStarterNote(root string, writer atomicfile.Writer) error {
-	path := filepath.Join(root, agnosticMainFile)
+	path := filepath.Join(root, AgnosticMainFile)
 	if isUserSourceDir(filepath.Dir(path)) {
 		return nil
 	}
@@ -535,7 +535,7 @@ func listDemoFiles(root, baseDir string) error {
 func demoDestination(root, baseDir, embedded string) (string, fs.FileMode) {
 	rel := strings.TrimPrefix(embedded, "initdata/")
 	if script, ok := strings.CutPrefix(rel, "scripts/"); ok {
-		return filepath.Join(root, agnosticScriptsDir, filepath.FromSlash(script)), 0o755
+		return filepath.Join(root, AgnosticScriptsDir, filepath.FromSlash(script)), 0o755
 	}
 	return filepath.Join(baseDir, filepath.FromSlash(rel)), 0o644
 }
@@ -572,8 +572,8 @@ func printNextSteps(root, base string, targets []string, seeded bool, outputs ..
 	out.Summaryf("next steps:\n")
 	// Each step is a command and what it does; the notes share a column.
 	var steps [][2]string
-	if regularFileInside(root, filepath.Join(root, agnosticMainFile)) && !isUserSourceDir(filepath.Join(root, defaultBaseDir)) {
-		steps = append(steps, [2]string{"edit " + agnosticMainFile, "the note every tool reads; commit it"})
+	if regularFileInside(root, filepath.Join(root, AgnosticMainFile)) && !isUserSourceDir(filepath.Join(root, defaultBaseDir)) {
+		steps = append(steps, [2]string{"edit " + AgnosticMainFile, "the note every tool reads; commit it"})
 	}
 	if seeded {
 		steps = append(steps,
@@ -592,7 +592,7 @@ func printNextSteps(root, base string, targets []string, seeded bool, outputs ..
 	for _, step := range steps {
 		out.Summaryf("  %-*s   # %s\n", width, step[0], step[1])
 	}
-	if detected, _ := detectImportSources(root); len(detected) > 0 {
+	if detected, _ := DetectImportSources(root); len(detected) > 0 {
 		out.Summaryf("\n")
 		out.Summaryf("detected existing config:\n")
 		for i, d := range detected {

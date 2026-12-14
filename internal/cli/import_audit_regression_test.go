@@ -50,7 +50,7 @@ func TestImportAuditClaudeReenableAfterOverlayCapture(t *testing.T) {
 	if err := adapter.Emit(adapters.NewSession(adapters.DiscardNotes), spec.NewBundle([]spec.Entry{entry}), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := importFromClaude(root, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := importFromClaude(root, rootSources(), DefaultClaudeLayout()); err != nil {
 		t.Fatal(err)
 	}
 	entry.Meta["disabled"] = false

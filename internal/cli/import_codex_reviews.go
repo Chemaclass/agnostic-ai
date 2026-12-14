@@ -29,7 +29,7 @@ var codexReviewHeadings = map[string]bool{
 // a nested AGENTS.md only: the root file is mirrored whole to
 // AGNOSTIC_AI.md, which would keep a second copy of the section.
 // files are the AGENTS.md files the rules import found.
-func (im importer) importCodexReviews(root string, files []hierarchicalFile, src config.Sources) (int, error) {
+func (im Importer) importCodexReviews(root string, files []hierarchicalFile, src config.Sources) (int, error) {
 	if src.Reviews == "" {
 		return 0, nil
 	}
@@ -113,7 +113,7 @@ func splitCodexReviewSections(text string) (rest, review string) {
 // when it is not the root. It writes nothing when a spec under dstDir
 // already carries the same scope and body: sync wrote the native file
 // from that spec, and a second copy would render the text twice.
-func (im importer) writeReviewSpec(dstDir, name, scope, body string) (bool, error) {
+func (im Importer) writeReviewSpec(dstDir, name, scope, body string) (bool, error) {
 	exists, err := im.reviewSpecExists(dstDir, scope, body)
 	if err != nil || exists {
 		return false, err
@@ -124,11 +124,11 @@ func (im importer) writeReviewSpec(dstDir, name, scope, body string) (bool, erro
 		doc.WriteString(textedit.YAMLFrontmatterLine("scope", scope))
 	}
 	doc.WriteString("---\n\n" + strings.Trim(body, "\n") + "\n")
-	if err := im.importMkdirAll(dstDir); err != nil {
+	if err := im.ImportMkdirAll(dstDir); err != nil {
 		return false, fmt.Errorf("mkdir %s: %w", dstDir, err)
 	}
 	out := filepath.Join(dstDir, name+".md")
-	if err := im.importWriteFile(out, []byte(doc.String()), 0o644); err != nil {
+	if err := im.ImportWriteFile(out, []byte(doc.String()), 0o644); err != nil {
 		return false, fmt.Errorf("write %s: %w", out, err)
 	}
 	return true, nil
@@ -137,7 +137,7 @@ func (im importer) writeReviewSpec(dstDir, name, scope, body string) (bool, erro
 // reviewSpecExists reports whether a review spec under dir has scope and
 // body. A spec's scope is its folder under dir, or else its frontmatter
 // `scope`, the order the loader uses.
-func (im importer) reviewSpecExists(dir, scope, body string) (bool, error) {
+func (im Importer) reviewSpecExists(dir, scope, body string) (bool, error) {
 	want := strings.TrimSpace(body)
 	found := false
 	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, walkErr error) error {

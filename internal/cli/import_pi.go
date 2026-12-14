@@ -21,7 +21,7 @@ import (
 
 const piOverrideInstructions = "AGENTS.override.md"
 
-func (im importer) importFromPi(root string, cfg *config.Config) error {
+func (im Importer) ImportFromPi(root string, cfg *config.Config) error {
 	src := cfg.Sources
 	native := map[string]string{}
 	for _, artifact := range adapters.NativeArtifactsFor("pi", cfg) {
@@ -45,7 +45,7 @@ func (im importer) importFromPi(root string, cfg *config.Config) error {
 		if f.globs == "" || filepath.Base(f.path) != piOverrideInstructions {
 			continue
 		}
-		if err := checkImportEntryReadWithAccess(root, f.path, im.files); err != nil {
+		if err := checkImportEntryReadWithAccess(root, f.path, im.Files); err != nil {
 			return err
 		}
 		if _, err := os.Stat(f.path); err != nil {
@@ -62,7 +62,7 @@ func (im importer) importFromPi(root string, cfg *config.Config) error {
 		}
 		return filepath.Base(f.path) == piOverrideInstructions
 	})
-	rules, err := im.importCodexRulesFrom(root, im.importSourcePath(root, src.Rules), files, src, importCodexOpts{})
+	rules, err := im.importCodexRulesFrom(root, im.importSourcePath(root, src.Rules), files, src, ImportCodexOpts{})
 	if err != nil {
 		return err
 	}
@@ -74,7 +74,7 @@ func (im importer) importFromPi(root string, cfg *config.Config) error {
 	if err != nil {
 		return err
 	}
-	servers, orders, _, err := readPiMCPMap(native["MCP servers"])
+	servers, orders, _, err := ReadPiMCPMap(native["MCP servers"])
 	if err != nil {
 		return err
 	}
@@ -98,22 +98,22 @@ func (im importer) importFromPi(root string, cfg *config.Config) error {
 	return nil
 }
 
-func (im importer) importPiRootInstructions(root string, hasOverride bool, override []byte) error {
+func (im Importer) importPiRootInstructions(root string, hasOverride bool, override []byte) error {
 	if !hasOverride {
-		_, err := im.mirrorMainFile(root, "AGENTS.md")
+		_, err := im.MirrorMainFile(root, "AGENTS.md")
 		return err
 	}
 	sess := adapters.NewSession(adapters.DiscardNotes)
-	sess.SetProjectFileAccess(im.files)
-	current, err := sess.ReadInstructionsFile(root, agnosticMainFile)
+	sess.SetProjectFileAccess(im.Files)
+	current, err := sess.ReadInstructionsFile(root, AgnosticMainFile)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("read %s: %w", agnosticMainFile, err)
+		return fmt.Errorf("read %s: %w", AgnosticMainFile, err)
 	}
 	body := header.Strip(adapters.StripGeneratedAppendices(string(override)))
 	portable := header.Strip(string(current))
-	if !isEntryPointSeed(portable) {
+	if !IsEntryPointSeed(portable) {
 		if im.uncapturedEntryBody(root, "AGENTS.md", portable, body) != "" {
-			im.output().Summaryf("  ! %s was not captured. Merge its instructions into %s by hand.\n", piOverrideInstructions, agnosticMainFile)
+			im.output().Summaryf("  ! %s was not captured. Merge its instructions into %s by hand.\n", piOverrideInstructions, AgnosticMainFile)
 		}
 		return nil
 	}
@@ -158,7 +158,7 @@ func normalizePiMCPEntry(server map[string]any) {
 	}
 }
 
-func piMCPMap(path string, data []byte, keys ...string) (map[string]any, error) {
+func PiMCPMap(path string, data []byte, keys ...string) (map[string]any, error) {
 	if len(strings.TrimSpace(string(data))) == 0 {
 		return map[string]any{}, nil
 	}
@@ -211,7 +211,7 @@ func piMCPMap(path string, data []byte, keys ...string) (map[string]any, error) 
 	return servers, nil
 }
 
-func readPiMCPMap(path string) (map[string]any, mcpSpecOrderHints, map[string]any, error) {
+func ReadPiMCPMap(path string) (map[string]any, McpSpecOrderHints, map[string]any, error) {
 	data, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
 		return nil, nil, nil, nil
@@ -219,11 +219,11 @@ func readPiMCPMap(path string) (map[string]any, mcpSpecOrderHints, map[string]an
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("read %s: %w", path, err)
 	}
-	ordered, err := piMCPMap(path, data, "mcpServers")
+	ordered, err := PiMCPMap(path, data, "mcpServers")
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	orders := mcpSpecOrderHints{}
+	orders := McpSpecOrderHints{}
 	for name, raw := range ordered {
 		server, _ := raw.(map[string]any)
 		if tools, ok := server["toolExposure"].(*adapters.OrderedJSON); ok {
@@ -234,7 +234,7 @@ func readPiMCPMap(path string) (map[string]any, mcpSpecOrderHints, map[string]an
 	return plain, orders, ordered, nil
 }
 
-func (im importer) importPiSettings(path, dst string) (int, error) {
+func (im Importer) importPiSettings(path, dst string) (int, error) {
 	native, found, err := readNativeJSONWithImporter[map[string]any](im, path, true)
 	if err != nil || !found {
 		return 0, err

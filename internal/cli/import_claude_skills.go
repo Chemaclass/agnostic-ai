@@ -76,8 +76,8 @@ func preserveClaudeReadonly(existing, imported *yaml.Node) {
 // codex agent is absent there, the captured spec gains `target: claude`
 // frontmatter so the next sync does not cross-emit a claude-only agent
 // into `.codex/`.
-func (im importer) importClaudeAgents(root, dstDir string, layout claudeLayout) (int, error) {
-	src := filepath.Join(root, layout.agents)
+func (im Importer) importClaudeAgents(root, dstDir string, layout claudeLayout) (int, error) {
+	src := filepath.Join(root, layout.Agents)
 	if !im.dirExists(src) || im.skippedByImportAll(root, src, true) {
 		return 0, nil
 	}
@@ -138,7 +138,7 @@ func (im importer) importClaudeAgents(root, dstDir string, layout claudeLayout) 
 				im.output().Keptf("note: %s keeps its scoped %s; Claude Code gets the plain tools. To widen it for every tool, edit the spec\n", shown, scopedToolsKey(meta))
 			}
 		}
-		if err := im.importMkdirAll(filepath.Dir(dstPath)); err != nil {
+		if err := im.ImportMkdirAll(filepath.Dir(dstPath)); err != nil {
 			return count, fmt.Errorf("mkdir %s: %w", filepath.Dir(dstPath), err)
 		}
 		if err := im.importWriteSpecMarkdown(dstPath, []byte(out), 0o644, claudeAgentFields); err != nil {
@@ -239,8 +239,8 @@ func dropClaudeIdentityFallback(doc string, existing map[string]any) string {
 // modules, fixtures, etc.) is mirrored verbatim so a roundtrip
 // preserves the full skill payload. SKILL.md is scoped to Claude when
 // the project has a Codex tree but no matching Codex skill.
-func (im importer) importClaudeSkills(root, dstDir string, layout claudeLayout, skillRefs map[string]string) (int, error) {
-	src := filepath.Join(root, layout.skills)
+func (im Importer) importClaudeSkills(root, dstDir string, layout claudeLayout, skillRefs map[string]string) (int, error) {
+	src := filepath.Join(root, layout.Skills)
 	entries, err := os.ReadDir(src)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
@@ -294,7 +294,7 @@ func (im importer) importClaudeSkills(root, dstDir string, layout claudeLayout, 
 		neutral := importNeutralToolNames(string(skillData), "allowed-tools", false)
 		if neutral != string(skillData) {
 			skillData = []byte(neutral)
-			if err := im.importWriteFile(skillPath, skillData, 0o644); err != nil {
+			if err := im.ImportWriteFile(skillPath, skillData, 0o644); err != nil {
 				return count, err
 			}
 		}
@@ -346,12 +346,12 @@ func normalizeRepairedClaudeSkillOpener(data []byte) ([]byte, func([]byte) []byt
 	}
 }
 
-func (im importer) scopeClaudeSkill(path string, data []byte) error {
+func (im Importer) scopeClaudeSkill(path string, data []byte) error {
 	out := addClaudeSkillTarget(data)
 	if bytes.Equal(out, data) {
 		return nil
 	}
-	return im.importWriteFile(path, out, 0o644)
+	return im.ImportWriteFile(path, out, 0o644)
 }
 
 func addClaudeSkillTarget(data []byte) []byte {
@@ -374,7 +374,7 @@ func addClaudeSkillTarget(data []byte) []byte {
 	return data
 }
 
-func (im importer) claudePortableSkillPaths(dstDir string) (map[string][]string, error) {
+func (im Importer) claudePortableSkillPaths(dstDir string) (map[string][]string, error) {
 	paths := map[string][]string{}
 	bundled := map[string]bool{}
 	err := spec.WalkSourceRoot(dstDir, func(path string, file fs.DirEntry, err error) error {

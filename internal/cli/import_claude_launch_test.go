@@ -27,7 +27,7 @@ func TestImportFromClaude_ReadsLaunchJSON(t *testing.T) {
     {"name": "Tail", "runtimeExecutable": "npm", "runtimeArgs": ["start"]}
   ]
 }`)
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := importFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, "environments", "dev.yaml"))
@@ -76,7 +76,7 @@ func TestImportFromClaude_ReadsAURLOnlyConfiguration(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, ".claude", "launch.json"),
 		`{"version": "0.0.1", "configurations": [{"name": "app", "url": "https://app.localhost:3000"}]}`)
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := importFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, "environments", "dev.yaml"))
@@ -107,7 +107,7 @@ func TestImportFromClaude_LeavesAPartlyImportableLaunchJSON(t *testing.T) {
 		writeFile(t, filepath.Join(dir, ".claude", "launch.json"),
 			`{"configurations": [{"name": "Web", "runtimeExecutable": "npm", "runtimeArgs": ["start"]}, `+config+`]}`)
 		log, importOut := newImportTestOutput()
-		if err := newImporterForTest(importOut).importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+		if err := newImporterForTest(importOut).ImportFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := os.Stat(filepath.Join(dir, "environments", "dev.yaml")); !os.IsNotExist(err) {
@@ -129,7 +129,7 @@ func TestImportFromClaude_LeavesALaunchJSONWithOtherTopLevelKeys(t *testing.T) {
 		dir := t.TempDir()
 		writeFile(t, filepath.Join(dir, ".claude", "launch.json"),
 			`{`+extra+`, "configurations": [{"name": "Web", "runtimeExecutable": "npm", "runtimeArgs": ["start"]}]}`)
-		if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+		if err := importFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := os.Stat(filepath.Join(dir, "environments", "dev.yaml")); !os.IsNotExist(err) {
@@ -140,7 +140,7 @@ func TestImportFromClaude_LeavesALaunchJSONWithOtherTopLevelKeys(t *testing.T) {
 
 func TestImportClaudeLaunch_DistinguishesMissingFileFromNull(t *testing.T) {
 	dir := t.TempDir()
-	src, layout := rootSources(), defaultClaudeLayout()
+	src, layout := rootSources(), DefaultClaudeLayout()
 	log, importOut := newImportTestOutput()
 	if count, err := newImporterForTest(importOut).importClaudeLaunch(dir, src, layout); err != nil || count != 0 || log.Len() != 0 {
 		t.Errorf("missing file: imported %d, error %v, log %q", count, err, log)

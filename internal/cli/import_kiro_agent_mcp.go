@@ -20,7 +20,7 @@ var kiroAgentTimeoutKeys = []string{"timeout", "requestTimeout"}
 // writes the same servers back. Any other map moves whole under
 // `x-kiro.mcpServers`, which sync writes as is: Kiro reads the agent's map
 // in place of the project list, so splitting it would drop servers.
-func (im importer) importKiroAgentServers(mapping *yaml.Node, project map[string]any) (bool, error) {
+func (im Importer) importKiroAgentServers(mapping *yaml.Node, project map[string]any) (bool, error) {
 	at := -1
 	for i := 0; i+1 < len(mapping.Content); i += 2 {
 		if mapping.Content[i].Value == "mcpServers" && mapping.Content[i+1].Kind == yaml.MappingNode {
@@ -55,20 +55,20 @@ func (im importer) importKiroAgentServers(mapping *yaml.Node, project map[string
 // the spec holds no secret, and leaves out a server with an OAuth
 // credential. Kiro reads the same `${NAME}` form. A map
 // with nothing to rewrite is returned as written.
-func (im importer) referenceKiroAgentLiterals(inline *yaml.Node) (*yaml.Node, error) {
+func (im Importer) referenceKiroAgentLiterals(inline *yaml.Node) (*yaml.Node, error) {
 	var servers map[string]any
 	if err := inline.Decode(&servers); err != nil {
 		return nil, err
 	}
 	// An OAuth credential has no reference form, so its server is left
 	// out, as Qoder's MCP import does.
-	var refs []mcpLiteralRef
+	var refs []McpLiteralRef
 	for i := 0; i+1 < len(inline.Content); i += 2 {
 		name := inline.Content[i].Value
 		server, _ := servers[name].(map[string]any)
-		if field := mcpOAuthCredential(server["oauth"]); field != "" {
+		if field := McpOAuthCredential(server["oauth"]); field != "" {
 			delete(servers, name)
-			refs = append(refs, mcpLiteralRef{server: name, field: field, leftOut: true})
+			refs = append(refs, McpLiteralRef{server: name, Field: field, LeftOut: true})
 		}
 	}
 	refs = append(refs, referenceMCPLiterals(servers)...)
@@ -133,7 +133,7 @@ func kiroProjectServerNames(inline *yaml.Node, project map[string]any) ([]string
 
 // specScopesKiroServers reports whether the agent spec at path sets
 // `x-kiro.mcpServers`.
-func (im importer) specScopesKiroServers(path string) bool {
+func (im Importer) specScopesKiroServers(path string) bool {
 	data, err := im.readRegular(path)
 	if err != nil {
 		return false

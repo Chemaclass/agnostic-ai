@@ -5,7 +5,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-func (im importer) importKiloIgnore(root string, src config.Sources) error {
+func (im Importer) ImportKiloIgnore(root string, src config.Sources) error {
 	if err := im.mkdirAllSources(root, src.Settings); err != nil {
 		return err
 	}

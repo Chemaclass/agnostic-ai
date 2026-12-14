@@ -45,13 +45,13 @@ func TestImportFromOpencode_V2MCPReconstructsNativeConfiguration(t *testing.T) {
   },
   "permissions": [{"action": "shell", "resource": "git push *", "effect": "deny"}]
 }`
-	writeFile(t, opencodeMCPFile, native)
+	writeFile(t, OpencodeMCPFile, native)
 	command := NewRootCmd("test")
 	command.SetArgs([]string{"import", "opencode", "--dry-run", "--diff"})
 	if err := command.Execute(); err != nil {
 		t.Fatalf("preview native V2 MCP: %v", err)
 	}
-	if got := readFile(t, opencodeMCPFile); got != native {
+	if got := readFile(t, OpencodeMCPFile); got != native {
 		t.Error("preview changes native input")
 	}
 	if _, err := os.Stat(".agnostic-ai"); !os.IsNotExist(err) {
@@ -65,7 +65,7 @@ func TestImportFromOpencode_V2MCPReconstructsNativeConfiguration(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, ".agnostic-ai", "mcps", "servers.yaml")); !os.IsNotExist(err) {
 		t.Errorf("V2 envelope imported as a portable server: %v", err)
 	}
-	if err := os.Remove(opencodeMCPFile); err != nil {
+	if err := os.Remove(OpencodeMCPFile); err != nil {
 		t.Fatal(err)
 	}
 	command = NewRootCmd("test")
@@ -77,7 +77,7 @@ func TestImportFromOpencode_V2MCPReconstructsNativeConfiguration(t *testing.T) {
 	if err := json.Unmarshal([]byte(native), &want); err != nil {
 		t.Fatal(err)
 	}
-	if err := json.Unmarshal([]byte(readFile(t, opencodeMCPFile)), &got); err != nil {
+	if err := json.Unmarshal([]byte(readFile(t, OpencodeMCPFile)), &got); err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(got["mcp"], want["mcp"]) {
@@ -115,7 +115,7 @@ func TestOpencodeMCPReview_V1NamedServersRemovalStopsServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	var native map[string]any
-	if err := json.Unmarshal([]byte(readFile(t, opencodeMCPFile)), &native); err != nil {
+	if err := json.Unmarshal([]byte(readFile(t, OpencodeMCPFile)), &native); err != nil {
 		t.Fatal(err)
 	}
 	mcp := native["mcp"].(map[string]any)
@@ -134,7 +134,7 @@ func TestOpencodeMCPReview_RepeatedPreviewWithAbsoluteSettings(t *testing.T) {
 	silence(t)
 	captureLogOut(t)
 	writeFile(t, "agnostic-ai.yaml", fmt.Sprintf("version: 1\ntargets: [opencode]\nsources:\n  settings: %q\n", filepath.ToSlash(settingsDir)))
-	writeFile(t, opencodeMCPFile, `{"mcp":{"servers":{"docs":{"type":"local","command":["srv"]}}}}`)
+	writeFile(t, OpencodeMCPFile, `{"mcp":{"servers":{"docs":{"type":"local","command":["srv"]}}}}`)
 	command := NewRootCmd("test")
 	command.SetArgs([]string{"import", "opencode"})
 	if err := command.Execute(); err != nil {
@@ -142,7 +142,7 @@ func TestOpencodeMCPReview_RepeatedPreviewWithAbsoluteSettings(t *testing.T) {
 	}
 	settingsPath := filepath.Join(settingsDir, "opencode-mcp.yaml")
 	before := readFile(t, settingsPath)
-	nativeBefore := readFile(t, opencodeMCPFile)
+	nativeBefore := readFile(t, OpencodeMCPFile)
 	command = NewRootCmd("test")
 	command.SetArgs([]string{"import", "opencode", "--dry-run", "--diff"})
 	if err := command.Execute(); err != nil {
@@ -151,7 +151,7 @@ func TestOpencodeMCPReview_RepeatedPreviewWithAbsoluteSettings(t *testing.T) {
 	if got := readFile(t, settingsPath); got != before {
 		t.Error("preview changes the absolute source")
 	}
-	if got := readFile(t, opencodeMCPFile); got != nativeBefore {
+	if got := readFile(t, OpencodeMCPFile); got != nativeBefore {
 		t.Error("preview changes native input")
 	}
 }
@@ -166,7 +166,7 @@ func TestOpencodeMCPReview_RefusesLocalPortableOwnerBeforeAdoption(t *testing.T)
 	local := "name: private\ncommand: srv\ntarget: opencode\n"
 	writeFile(t, localPath, local)
 	native := `{"mcp":{"servers":{"docs":{"type":"local","command":["docs-srv"]}}}}`
-	writeFile(t, opencodeMCPFile, native)
+	writeFile(t, OpencodeMCPFile, native)
 	command := NewRootCmd("test")
 	command.SetArgs([]string{"import", "opencode"})
 	err := command.Execute()
@@ -179,7 +179,7 @@ func TestOpencodeMCPReview_RefusesLocalPortableOwnerBeforeAdoption(t *testing.T)
 	if got := readFile(t, localPath); got != local {
 		t.Error("refusal changes the local MCP spec")
 	}
-	if got := readFile(t, opencodeMCPFile); got != native {
+	if got := readFile(t, OpencodeMCPFile); got != native {
 		t.Error("refusal changes native input")
 	}
 }
@@ -193,7 +193,7 @@ func TestOpencodeMCPReview_RefusesLocalNativeSettingsOwner(t *testing.T) {
 	localPath := filepath.Join(".agnostic-ai", "local", "settings", "private.yaml")
 	local := "target: opencode\nx-opencode:\n  mcp:\n    servers:\n      private:\n        type: local\n        command: [srv]\n"
 	writeFile(t, localPath, local)
-	writeFile(t, opencodeMCPFile, `{"mcp":{"servers":{"docs":{"type":"local","command":["docs-srv"]}}}}`)
+	writeFile(t, OpencodeMCPFile, `{"mcp":{"servers":{"docs":{"type":"local","command":["docs-srv"]}}}}`)
 	command := NewRootCmd("test")
 	command.SetArgs([]string{"import", "opencode"})
 	err := command.Execute()
@@ -211,7 +211,7 @@ func TestImportFromOpencode_V2MCPOwnershipPreservesUserEdits(t *testing.T) {
 	silence(t)
 	captureLogOut(t)
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [opencode]\n")
-	writeFile(t, opencodeMCPFile, `{"mcp":{"servers":{"docs":{"type":"local","command":["srv"]},"retire":{"type":"local","command":["old"]}}},"permissions":[{"effect":"deny","action":"shell","resource":"*"}]}`)
+	writeFile(t, OpencodeMCPFile, `{"mcp":{"servers":{"docs":{"type":"local","command":["srv"]},"retire":{"type":"local","command":["old"]}}},"permissions":[{"effect":"deny","action":"shell","resource":"*"}]}`)
 	for _, args := range [][]string{{"import", "opencode"}, {"sync"}, {"import", "opencode"}} {
 		command := NewRootCmd("test")
 		command.SetArgs(args)
@@ -220,7 +220,7 @@ func TestImportFromOpencode_V2MCPOwnershipPreservesUserEdits(t *testing.T) {
 		}
 	}
 	var native map[string]any
-	if err := json.Unmarshal([]byte(readFile(t, opencodeMCPFile)), &native); err != nil {
+	if err := json.Unmarshal([]byte(readFile(t, OpencodeMCPFile)), &native); err != nil {
 		t.Fatal(err)
 	}
 	mcp := native["mcp"].(map[string]any)
@@ -232,7 +232,7 @@ func TestImportFromOpencode_V2MCPOwnershipPreservesUserEdits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, opencodeMCPFile, string(raw))
+	writeFile(t, OpencodeMCPFile, string(raw))
 	settingsPath := filepath.Join(".agnostic-ai", "settings", "opencode-mcp.yaml")
 	var settings map[string]any
 	if err := yaml.Unmarshal([]byte(readFile(t, settingsPath)), &settings); err != nil {
@@ -251,7 +251,7 @@ func TestImportFromOpencode_V2MCPOwnershipPreservesUserEdits(t *testing.T) {
 	if err := command.Execute(); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, opencodeMCPFile)
+	got := readFile(t, OpencodeMCPFile)
 	for _, want := range []string{"updated-srv", "user-srv", "edited-old", `"catalog": 42`, `"permissions"`, `"action": "shell"`, `"resource": "*"`, `"effect": "deny"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("sync loses %q: %s", want, got)
@@ -273,15 +273,15 @@ func TestImportFromOpencode_V2MCPRefusesBeforeWriting(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
 			original := `{"mcp":` + tc.mcp + `}`
-			writeFile(t, filepath.Join(dir, opencodeMCPFile), original)
+			writeFile(t, filepath.Join(dir, OpencodeMCPFile), original)
 			err := cmdImportFromOpencode(dir, rootSources())
-			if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), opencodeMCPFile) {
+			if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), OpencodeMCPFile) {
 				t.Errorf("import error = %v, want path and %q", err, tc.want)
 			}
 			if err != nil && strings.Contains(err.Error(), "TOPSECRET") {
 				t.Error("refusal exposes a credential")
 			}
-			if got := readFile(t, filepath.Join(dir, opencodeMCPFile)); got != original {
+			if got := readFile(t, filepath.Join(dir, OpencodeMCPFile)); got != original {
 				t.Errorf("refusal changes native input: %s", got)
 			}
 			for _, source := range []string{"mcps", "settings", "rules", "agents", "skills", "commands"} {
@@ -295,7 +295,7 @@ func TestImportFromOpencode_V2MCPRefusesBeforeWriting(t *testing.T) {
 
 func TestImportFromOpencode_V2MCPCredentialsBecomeNativeReferences(t *testing.T) {
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, opencodeMCPFile), `{"mcp":{"servers":{"docs":{"type":"local","command":["srv"],"environment":{"DOCS_TOKEN":"TOPSECRET"},"headers":{"Authorization":"Bearer TOPSECRET"}}}}}`)
+	writeFile(t, filepath.Join(dir, OpencodeMCPFile), `{"mcp":{"servers":{"docs":{"type":"local","command":["srv"],"environment":{"DOCS_TOKEN":"TOPSECRET"},"headers":{"Authorization":"Bearer TOPSECRET"}}}}}`)
 	if err := cmdImportFromOpencode(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}

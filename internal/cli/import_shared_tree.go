@@ -24,11 +24,11 @@ import (
 // the repository root and below every project subdirectory. The prefix before
 // the native directory becomes the canonical skill scope.
 type scopedSkillDir struct {
-	path  string
+	Path  string
 	scope string
 }
 
-func (im importer) findScopedSkillDirs(root, nativeDir string) ([]scopedSkillDir, error) {
+func (im Importer) FindScopedSkillDirs(root, nativeDir string) ([]scopedSkillDir, error) {
 	return im.findScopedSkillDirsAll(root, []string{nativeDir})
 }
 
@@ -36,7 +36,7 @@ func (im importer) findScopedSkillDirs(root, nativeDir string) ([]scopedSkillDir
 // of root. It returns the matches of each native directory in the order
 // given, each prunes the walk as its own walk would, and a match stops
 // the search for that native directory only.
-func (im importer) findScopedSkillDirsAll(root string, nativeDirs []string) ([]scopedSkillDir, error) {
+func (im Importer) findScopedSkillDirsAll(root string, nativeDirs []string) ([]scopedSkillDir, error) {
 	dirs := make([]string, len(nativeDirs))
 	for i, d := range nativeDirs {
 		dirs[i] = filepath.ToSlash(filepath.Clean(d))
@@ -89,7 +89,7 @@ func (im importer) findScopedSkillDirsAll(root string, nativeDirs []string) ([]s
 			}
 			scope := strings.TrimSuffix(rel, nativeDir)
 			scope = strings.TrimSuffix(scope, "/")
-			found[i] = append(found[i], scopedSkillDir{path: path, scope: scope})
+			found[i] = append(found[i], scopedSkillDir{Path: path, scope: scope})
 		}
 		if !descend {
 			return filepath.SkipDir
@@ -107,7 +107,7 @@ func (im importer) findScopedSkillDirsAll(root string, nativeDirs []string) ([]s
 	return all, nil
 }
 
-func (im importer) importScopedSkillFolders(root, nativeDir, dstDir string) (int, error) {
+func (im Importer) importScopedSkillFolders(root, nativeDir, dstDir string) (int, error) {
 	return im.importScopedSkillFoldersFrom(root, []string{nativeDir}, dstDir)
 }
 
@@ -118,17 +118,17 @@ func (im importer) importScopedSkillFolders(root, nativeDir, dstDir string) (int
 // target lists its own emit path first so an emit then import reads back
 // the tree the adapter wrote. Precedence is tracked per scope, since the
 // same name at two different scopes is two different skills.
-func (im importer) importScopedSkillFoldersFrom(root string, nativeDirs []string, dstDir string) (int, error) {
+func (im Importer) importScopedSkillFoldersFrom(root string, nativeDirs []string, dstDir string) (int, error) {
 	return im.importScopedSkillFoldersWith(root, nativeDirs, dstDir, nil)
 }
 
 // importScopedSkillFoldersWith is importScopedSkillFoldersFrom with the
 // target's own SKILL.md field set.
-func (im importer) importScopedSkillFoldersWith(root string, nativeDirs []string, dstDir string, fields *specFields) (int, error) {
+func (im Importer) importScopedSkillFoldersWith(root string, nativeDirs []string, dstDir string, fields *specFields) (int, error) {
 	return im.importScopedSkillFoldersTransformed(root, nativeDirs, dstDir, fields, nil, nil)
 }
 
-func (im importer) importScopedSkillFoldersTransformed(root string, nativeDirs []string, dstDir string, fields *specFields, transform func([]byte) ([]byte, error), copies map[string]flatWorkspaceCopy, skipFolders ...string) (int, error) {
+func (im Importer) importScopedSkillFoldersTransformed(root string, nativeDirs []string, dstDir string, fields *specFields, transform func([]byte) ([]byte, error), copies map[string]flatWorkspaceCopy, skipFolders ...string) (int, error) {
 	dirs, err := im.findScopedSkillDirsAll(root, nativeDirs)
 	if err != nil {
 		return 0, err
@@ -143,7 +143,7 @@ func (im importer) importScopedSkillFoldersTransformed(root string, nativeDirs [
 		}
 		imported, err := im.importSkillFoldersWith(
 			root,
-			dir.path,
+			dir.Path,
 			filepath.Join(dstDir, filepath.FromSlash(dir.scope)),
 			skillFolderImportOpts{SkipNames: seen[dir.scope], Fields: fields, Folders: folders, Scope: dir.scope, TransformSkill: transform, WorkspaceCopies: copies, SkipFolders: skipFolders},
 		)
@@ -183,7 +183,7 @@ type skillFolderClaim struct {
 // is kept and the real folder sits in a scope, as when a project links
 // `.cursor/skills/<name>` to `<dir>/.cursor/skills/<name>`, the scope is
 // recorded so the spec keeps the skill in that workspace too.
-func (c skillFolderClaims) claim(root, entry, src, dst, scope string, out importRunOutput) bool {
+func (c skillFolderClaims) claim(root, entry, src, dst, scope string, out ImportRunOutput) bool {
 	if c == nil {
 		return true
 	}
@@ -214,7 +214,7 @@ func (c skillFolderClaims) claim(root, entry, src, dst, scope string, out import
 // that a scoped native folder also held, so Cursor, which loads skills
 // only from the workspace it opens, still finds it there. A spec that
 // lists them already stays as written; a different list is replaced.
-func (c skillFolderClaims) recordWorkspaces(im importer) error {
+func (c skillFolderClaims) recordWorkspaces(im Importer) error {
 	for _, k := range c {
 		if len(k.workspaces) == 0 {
 			continue
@@ -233,7 +233,7 @@ func (c skillFolderClaims) recordWorkspaces(im importer) error {
 		if updated == text {
 			continue
 		}
-		if err := im.importWriteFile(path, []byte(updated), 0o644); err != nil {
+		if err := im.ImportWriteFile(path, []byte(updated), 0o644); err != nil {
 			return err
 		}
 	}
@@ -247,7 +247,7 @@ func (c skillFolderClaims) recordWorkspaces(im importer) error {
 // Folders without a SKILL.md are skipped; a missing srcDir imports
 // nothing. Shared by every importer whose tool uses the Agent Skills
 // folder layout (cursor, gemini, opencode, copilot).
-func (im importer) importSkillFolders(root, srcDir, dstDir string) (int, error) {
+func (im Importer) importSkillFolders(root, srcDir, dstDir string) (int, error) {
 	return im.importSkillFoldersWith(root, srcDir, dstDir, skillFolderImportOpts{})
 }
 
@@ -271,7 +271,7 @@ type skillFolderImportOpts struct {
 // collision handling and SKILL.md normalization. Candidate lists share a
 // SkipNames map so the documented path order becomes explicit precedence
 // without treating a pre-existing destination spec as a native collision.
-func (im importer) importSkillFoldersWith(root, srcDir, dstDir string, opts skillFolderImportOpts) (int, error) {
+func (im Importer) importSkillFoldersWith(root, srcDir, dstDir string, opts skillFolderImportOpts) (int, error) {
 	entries, err := os.ReadDir(srcDir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
@@ -303,7 +303,7 @@ func (im importer) importSkillFoldersWith(root, srcDir, dstDir string, opts skil
 		native := filepath.Join(skillSrc, "SKILL.md")
 		if copy, found := opts.WorkspaceCopies[filepath.Join(srcDir, e.Name())]; found &&
 			opts.Folders[copy.owner] != nil && opts.Folders[copy.owner].dst == copy.source {
-			skip, err := copy.unchanged(native, im.files)
+			skip, err := copy.unchanged(native, im.Files)
 			if err != nil {
 				return count, err
 			}
@@ -340,7 +340,7 @@ func (im importer) importSkillFoldersWith(root, srcDir, dstDir string, opts skil
 	return count, nil
 }
 
-func (im importer) flatSkillPaths(dir, scope string) map[string]string {
+func (im Importer) flatSkillPaths(dir, scope string) map[string]string {
 	for ancestor := dir; ; ancestor = filepath.Dir(ancestor) {
 		if projectfs.FileExists(filepath.Join(ancestor, "SKILL.md")) {
 			return nil
@@ -393,11 +393,11 @@ func skillImportPath(dir, name string, flat map[string]string) string {
 // copied from such a link. A link into the skill sources, or to a folder
 // holding them, imports nothing: the skill is already a spec, and
 // copying a folder into itself never ends.
-func (im importer) skillFolderSource(root, dir, dstDir string, e fs.DirEntry) (string, bool) {
+func (im Importer) skillFolderSource(root, dir, dstDir string, e fs.DirEntry) (string, bool) {
 	return im.skillFolderSourceWithClaims(root, dir, dstDir, e, nil)
 }
 
-func (im importer) skillFolderSourceWithClaims(root, dir, dstDir string, e fs.DirEntry, sourceNames map[string]bool) (string, bool) {
+func (im Importer) skillFolderSourceWithClaims(root, dir, dstDir string, e fs.DirEntry, sourceNames map[string]bool) (string, bool) {
 	link := filepath.Join(dir, e.Name())
 	abs, err := filepath.Abs(link)
 	if err != nil {
@@ -444,8 +444,8 @@ func (im importer) skillFolderSourceWithClaims(root, dir, dstDir string, e fs.Di
 
 // copiedFromOutside reports whether an import preview copied the
 // directory abs from a link that leaves the project.
-func (im importer) copiedFromOutside(root, abs string) bool {
-	if !im.files.IsPreview() {
+func (im Importer) copiedFromOutside(root, abs string) bool {
+	if !im.Files.IsPreview() {
 		return false
 	}
 	absRoot, err := filepath.Abs(root)
@@ -453,12 +453,12 @@ func (im importer) copiedFromOutside(root, abs string) bool {
 		return false
 	}
 	rel, err := filepath.Rel(absRoot, abs)
-	return err == nil && im.files.CopiedFromOutside(rel)
+	return err == nil && im.Files.CopiedFromOutside(rel)
 }
 
 // noteOutsideSkill names a skill folder link the import skips because it
 // leaves the project. A linked folder without a SKILL.md is no skill.
-func (im importer) noteOutsideSkill(link, target string) {
+func (im Importer) noteOutsideSkill(link, target string) {
 	if projectfs.FileExists(filepath.Join(target, "SKILL.md")) {
 		im.output().Summaryf("  ! skipped %s: the skill folder links outside the project\n", link)
 	}
@@ -466,7 +466,7 @@ func (im importer) noteOutsideSkill(link, target string) {
 
 // copyDirTree copies a native skill to dstSkill, keeping bundled files and
 // executable bits for folder specs. Symlinks within the folder are skipped.
-func (im importer) copyDirTree(srcDir, dstSkill string) error {
+func (im Importer) copyDirTree(srcDir, dstSkill string) error {
 	return im.copyDirTreeWith(srcDir, dstSkill, nil, allSpecFields)
 }
 
@@ -481,7 +481,7 @@ func skillFields(override *specFields) specFields {
 
 // isSyncBackup reports whether path is a backup sync made and still holds
 // what sync wrote, not an asset of the skill.
-func (im importer) isSyncBackup(path string) bool {
+func (im Importer) isSyncBackup(path string) bool {
 	if !strings.HasSuffix(path, ".bak") {
 		return false
 	}
@@ -492,7 +492,7 @@ func (im importer) isSyncBackup(path string) bool {
 		return false
 	}
 	got := ledger.FileSum(path)
-	for b, sum := range ledger.ReadStateFileWithAccess(".", im.files).Backups {
+	for b, sum := range ledger.ReadStateFileWithAccess(".", im.Files).Backups {
 		if sum != got {
 			continue
 		}
@@ -517,7 +517,7 @@ func realPath(path string) string {
 	return real
 }
 
-func (im importer) copyDirTreeWith(srcDir, dstSkill string, transformSkill func([]byte) ([]byte, error), fields specFields) error {
+func (im Importer) copyDirTreeWith(srcDir, dstSkill string, transformSkill func([]byte) ([]byte, error), fields specFields) error {
 	if filepath.Base(dstSkill) != "SKILL.md" {
 		if err := im.checkFlatSkillAssets(srcDir, dstSkill); err != nil {
 			return err
@@ -527,7 +527,7 @@ func (im importer) copyDirTreeWith(srcDir, dstSkill string, transformSkill func(
 		if err != nil {
 			return fmt.Errorf("stat %s: %w", path, err)
 		}
-		if !info.Mode().IsRegular() || im.files.ReadsAsLink(path) {
+		if !info.Mode().IsRegular() || im.Files.ReadsAsLink(path) {
 			return nil
 		}
 		data, err := im.readRegular(path)
@@ -550,9 +550,9 @@ func (im importer) copyDirTreeWith(srcDir, dstSkill string, transformSkill func(
 		}
 		target := filepath.Join(dstDir, rel)
 		if d.IsDir() {
-			return im.importMkdirAll(target)
+			return im.ImportMkdirAll(target)
 		}
-		if !d.Type().IsRegular() || im.files.ReadsAsLink(path) || im.isSyncBackup(path) {
+		if !d.Type().IsRegular() || im.Files.ReadsAsLink(path) || im.isSyncBackup(path) {
 			return nil
 		}
 		info, err := d.Info()
@@ -566,13 +566,13 @@ func (im importer) copyDirTreeWith(srcDir, dstSkill string, transformSkill func(
 		if filepath.Base(path) != "SKILL.md" && header.Leads(path, string(data)) {
 			return nil
 		}
-		if err := im.importMkdirAll(filepath.Dir(target)); err != nil {
+		if err := im.ImportMkdirAll(filepath.Dir(target)); err != nil {
 			return fmt.Errorf("mkdir %s: %w", filepath.Dir(target), err)
 		}
 		if filepath.Base(path) == "SKILL.md" {
 			return im.importSkillMarkdown(path, target, data, info.Mode().Perm(), transformSkill, fields)
 		}
-		if err := im.importWriteFile(target, data, info.Mode().Perm()); err != nil {
+		if err := im.ImportWriteFile(target, data, info.Mode().Perm()); err != nil {
 			return fmt.Errorf("write %s: %w", target, err)
 		}
 		return nil
@@ -595,7 +595,7 @@ func skipLeftOut(isDir bool) error {
 	return nil
 }
 
-func (im importer) importSkillMarkdown(src, dst string, data []byte, mode fs.FileMode, transform func([]byte) ([]byte, error), fields specFields) error {
+func (im Importer) importSkillMarkdown(src, dst string, data []byte, mode fs.FileMode, transform func([]byte) ([]byte, error), fields specFields) error {
 	importReadingNative(src)
 	data = []byte(header.Strip(string(data)))
 	var restoreOpener func([]byte) []byte
@@ -604,7 +604,7 @@ func (im importer) importSkillMarkdown(src, dst string, data []byte, mode fs.Fil
 		if err != nil {
 			return fmt.Errorf("transform %s: %w", src, err)
 		}
-		if im.sourceScope().target == "claude" && !bytes.Equal(transformed, data) {
+		if im.SourceScope().Target == "claude" && !bytes.Equal(transformed, data) {
 			transformed, restoreOpener = normalizeRepairedClaudeSkillOpener(transformed)
 		}
 		data = transformed
@@ -621,7 +621,7 @@ func (im importer) importSkillMarkdown(src, dst string, data []byte, mode fs.Fil
 	return nil
 }
 
-func (im importer) checkFlatSkillAssets(src, dst string) error {
+func (im Importer) checkFlatSkillAssets(src, dst string) error {
 	return filepath.WalkDir(src, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
@@ -629,7 +629,7 @@ func (im importer) checkFlatSkillAssets(src, dst string) error {
 		if path != src && leftOutOfImport(entry.Name(), entry.IsDir()) {
 			return skipLeftOut(entry.IsDir())
 		}
-		if path == filepath.Join(src, "SKILL.md") || !entry.Type().IsRegular() || im.files.ReadsAsLink(path) || entry.Name() == ".DS_Store" || im.isSyncBackup(path) {
+		if path == filepath.Join(src, "SKILL.md") || !entry.Type().IsRegular() || im.Files.ReadsAsLink(path) || entry.Name() == ".DS_Store" || im.isSyncBackup(path) {
 			return nil
 		}
 		data, err := im.readRegular(path)

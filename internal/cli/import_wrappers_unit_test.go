@@ -20,11 +20,11 @@ func flatSkillPaths(dir, scope string) map[string]string {
 }
 
 func handWrittenUncaptured(path, captured string) (bool, error) {
-	return newDefaultImportTestImporter().handWrittenUncaptured(path, captured)
+	return newDefaultImportTestImporter().HandWrittenUncaptured(path, captured)
 }
 
 func hasOwnConfig(cfg *config.Config, target string) bool {
-	return newDefaultImportTestImporter().hasOwnConfig(cfg, target)
+	return newDefaultImportTestImporter().HasOwnConfig(cfg, target)
 }
 
 func importAugmentPermissions(root, dstDir string) (int, error) {
@@ -90,23 +90,23 @@ func importFactoryHooks(root, dstDir string) (int, error) {
 }
 
 func importFromAider(root string, src config.Sources) error {
-	return newDefaultImportTestImporter().importFromAider(root, src, nil)
+	return newDefaultImportTestImporter().ImportFromAider(root, src, nil)
 }
 
 func importFromAmp(root string, src config.Sources) error {
-	return newDefaultImportTestImporter().importFromAmp(root, src, nil)
+	return newDefaultImportTestImporter().ImportFromAmp(root, src, nil)
 }
 
 func importFromAntigravity(root string, src config.Sources, cfg *config.Config) error {
-	return newDefaultImportTestImporter().importFromAntigravity(root, src, cfg)
+	return newDefaultImportTestImporter().ImportFromAntigravity(root, src, cfg)
 }
 
 func importFromClaude(root string, src config.Sources, layout claudeLayout) error {
-	return newDefaultImportTestImporter().importFromClaude(root, src, layout)
+	return newDefaultImportTestImporter().ImportFromClaude(root, src, layout)
 }
 
 func importFromCline(root string, src config.Sources) error {
-	return newDefaultImportTestImporter().importFromCline(root, src)
+	return newDefaultImportTestImporter().ImportFromCline(root, src)
 }
 
 // importFromCodex reads existing Codex config (AGENTS.md hierarchy,
@@ -115,57 +115,57 @@ func importFromCline(root string, src config.Sources) error {
 // `.codex/config.toml`, and `.codex/environments/environment.toml`) under root and writes specs into the configured
 // source directories.
 func importFromCodex(root string, src config.Sources) error {
-	return importFromCodexWithOpts(root, src, importCodexOpts{})
+	return importFromCodexWithOpts(root, src, ImportCodexOpts{})
 }
 
 // importFromCodexWithOpts is importFromCodex with explicit per-run opts.
 // The CLI entry point fills opts from `import.codex.*` config keys.
-func importFromCodexWithOpts(root string, src config.Sources, opts importCodexOpts) error {
-	return newDefaultImportTestImporter().importFromCodex(root, src, opts)
+func importFromCodexWithOpts(root string, src config.Sources, opts ImportCodexOpts) error {
+	return newDefaultImportTestImporter().ImportFromCodex(root, src, opts)
 }
 
 func importFromContinue(root string, src config.Sources) error {
-	return newDefaultImportTestImporter().importFromContinue(root, src)
+	return newDefaultImportTestImporter().ImportFromContinue(root, src)
 }
 
 func importFromCopilot(root string, src config.Sources) error {
-	return newDefaultImportTestImporter().importFromCopilot(root, src, nil)
+	return newDefaultImportTestImporter().ImportFromCopilot(root, src, nil)
 }
 
 func importFromCursor(root string, src config.Sources) error {
-	return newDefaultImportTestImporter().importFromCursor(root, src)
+	return newDefaultImportTestImporter().ImportFromCursor(root, src)
 }
 
 func importFromGemini(root string, src config.Sources) error {
-	return newDefaultImportTestImporter().importFromGemini(root, src)
+	return newDefaultImportTestImporter().ImportFromGemini(root, src)
 }
 
 func importFromJunie(root string, src config.Sources) error {
-	return newDefaultImportTestImporter().importFromJunie(root, src)
+	return newDefaultImportTestImporter().ImportFromJunie(root, src)
 }
 
 func importFromKiro(root string, cfg *config.Config) error {
-	return newDefaultImportTestImporter().importFromKiro(root, cfg)
+	return newDefaultImportTestImporter().ImportFromKiro(root, cfg)
 }
 
 func importFromOpencode(root string, src config.Sources) error {
-	return newDefaultImportTestImporter().importFromOpencode(root, src)
+	return newDefaultImportTestImporter().ImportFromOpencode(root, src)
 }
 
 func importFromQwen(root string, src config.Sources) error {
-	return newDefaultImportTestImporter().importFromQwen(root, src)
+	return newDefaultImportTestImporter().ImportFromQwen(root, src)
 }
 
 func importFromWarp(root string, src config.Sources) error {
-	return newDefaultImportTestImporter().importFromWarp(root, src)
+	return newDefaultImportTestImporter().ImportFromWarp(root, src)
 }
 
 func importFromWindsurf(root string, src config.Sources, cfg *config.Config) error {
-	return newDefaultImportTestImporter().importFromWindsurf(root, src, cfg)
+	return newDefaultImportTestImporter().ImportFromWindsurf(root, src, cfg)
 }
 
 func importFromZed(root string, src config.Sources) error {
-	return newDefaultImportTestImporter().importFromZed(root, src)
+	return newDefaultImportTestImporter().ImportFromZed(root, src)
 }
 
 func importGeminiAgents(root, dstDir string) (int, error) {
@@ -177,7 +177,7 @@ func importKiloPermissions(root, dstDir string) (int, error) {
 }
 
 func importKimiHooks(path string, records []map[string]any, dst string) error {
-	return newDefaultImportTestImporter().importKimiHooks(path, records, dst)
+	return newDefaultImportTestImporter().ImportKimiHooks(path, records, dst)
 }
 
 func importKiroAgentDocument(data []byte, canonicalName string, projectServers map[string]any) ([]byte, error) {
@@ -291,7 +291,7 @@ func mergeSkillBodies(claudePath, codexPath string) error {
 }
 
 func mirrorMainFile(root, srcName string) (mirrorResult, error) {
-	return newDefaultImportTestImporter().mirrorMainFile(root, srcName)
+	return newDefaultImportTestImporter().MirrorMainFile(root, srcName)
 }
 
 func normalizeKimiMarkdown(kind string, data []byte, fallback string) ([]byte, error) {
@@ -307,7 +307,7 @@ func readNativeJSON[T any](path string, jsonc bool) (T, bool, error) {
 }
 
 func readNativeJSONBytes(path string, jsonc bool) ([]byte, bool, error) {
-	return newDefaultImportTestImporter().readNativeJSONBytes(path, jsonc)
+	return newDefaultImportTestImporter().ReadNativeJSONBytes(path, jsonc)
 }
 
 func recordCodexSkillAssets(skillPath string, names []string) error {
@@ -318,7 +318,7 @@ func writeAgentMD(path, name, description, body string) error {
 	return newDefaultImportTestImporter().writeAgentMD(path, name, description, body)
 }
 
-func writeCodexMCPs(servers map[string]codexMCPEntry, dstDir string) (int, error) {
+func writeCodexMCPs(servers map[string]CodexMCPEntry, dstDir string) (int, error) {
 	return newDefaultImportTestImporter().writeCodexMCPs(servers, dstDir)
 }
 
@@ -326,7 +326,7 @@ func writeCodexRule(dstDir, name, description, globs, body, source string, handW
 	return newDefaultImportTestImporter().writeCodexRule(dstDir, name, description, globs, body, source, handWritten)
 }
 
-func importOpencodeMCPForTest(im importer, root, dstDir string) error {
+func importOpencodeMCPForTest(im Importer, root, dstDir string) error {
 	native, err := im.readOpencodeProjectConfig(root)
 	if err != nil {
 		return err

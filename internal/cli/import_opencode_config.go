@@ -22,17 +22,17 @@ func (cfg opencodeImportConfig) source(key string) string {
 	if path := cfg.paths[key]; path != "" {
 		return path
 	}
-	return filepath.Join(cfg.root, opencodeMCPFile)
+	return filepath.Join(cfg.root, OpencodeMCPFile)
 }
 
-func (im importer) readOpencodeProjectConfig(root string) (opencodeImportConfig, error) {
+func (im Importer) readOpencodeProjectConfig(root string) (opencodeImportConfig, error) {
 	out := opencodeImportConfig{doc: map[string]any{}, paths: map[string]string{}, root: root}
 	for _, rel := range opencodeProjectConfigFiles {
 		path := filepath.Join(root, rel)
-		if err := im.files.CheckInsideRepository(root, path); err != nil {
+		if err := im.Files.CheckInsideRepository(root, path); err != nil {
 			return out, err
 		}
-		raw, found, err := im.readNativeJSONBytes(path, false)
+		raw, found, err := im.ReadNativeJSONBytes(path, false)
 		if err != nil {
 			return out, err
 		}
@@ -49,8 +49,8 @@ func (im importer) readOpencodeProjectConfig(root string) (opencodeImportConfig,
 		if !json.Valid(plain) {
 			return out, fmt.Errorf("parse %s: unexpected data after configuration object", path)
 		}
-		if servers, ok := doc[opencodeMCPKey].(map[string]any); ok {
-			skipped, err := im.skipAppliedPackMCPs(path, opencodeMCPKey, raw)
+		if servers, ok := doc[OpencodeMCPKey].(map[string]any); ok {
+			skipped, err := im.skipAppliedPackMCPs(path, OpencodeMCPKey, raw)
 			if err != nil {
 				return out, err
 			}

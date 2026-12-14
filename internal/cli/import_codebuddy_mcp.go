@@ -11,7 +11,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-func (im importer) readCodebuddyMCPMap(path string) (map[string]any, error) {
+func (im Importer) ReadCodebuddyMCPMap(path string) (map[string]any, error) {
 	data, err := im.readRegular(path)
 	if os.IsNotExist(err) {
 		return nil, nil

@@ -88,7 +88,7 @@ func TestImportClaudeHooks_RerunUpdatesItsPortableSpec(t *testing.T) {
 	if err := os.MkdirAll(dst, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	im := (importer{}).withSourceScope(importSourceScope{config: &config.Config{Targets: []string{"claude"}}})
+	im := (Importer{}).WithSourceScope(ImportSourceScope{Config: &config.Config{Targets: []string{"claude"}}})
 
 	for run := 1; run <= 2; run++ {
 		if _, err := im.importClaudeHooks(root, dst); err != nil {

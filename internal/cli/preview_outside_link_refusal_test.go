@@ -145,13 +145,13 @@ func TestImportPreview_WritesWhereTheImportWritesThroughALinkOutOfTheProject(t *
 		t.Fatalf("preview: %v", err)
 	}
 	var planned []byte
-	for _, e := range preview.entries {
-		if e.path == ".agnostic-ai/rules/foo.md" {
-			planned = e.after
+	for _, e := range preview.Entries {
+		if e.Path == ".agnostic-ai/rules/foo.md" {
+			planned = e.After
 		}
 	}
 	if planned == nil {
-		t.Fatalf("the plan lost .agnostic-ai/rules/foo.md: %+v", preview.entries)
+		t.Fatalf("the plan lost .agnostic-ai/rules/foo.md: %+v", preview.Entries)
 	}
 	if got, _ := os.ReadFile(filepath.Join(shared, "real-foo.md")); string(got) != "Shared rule.\n" {
 		t.Fatalf("the preview wrote through the link: %q", got)

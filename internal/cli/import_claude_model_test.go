@@ -10,7 +10,7 @@ func TestImportFromClaude_ScopesClaudeAgentModelToClaude(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, ".claude", "agents", "reviewer.md"),
 		"---\nname: reviewer\ndescription: Reviews diffs.\nmodel: sonnet\n---\n\nReview.\n")
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := importFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, "agents", "reviewer.md"))

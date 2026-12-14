@@ -50,17 +50,17 @@ func opencodeMainFile(root string) string {
 }
 
 const (
-	opencodeMCPFile = "opencode.json"
-	opencodeMCPKey  = "mcp"
+	OpencodeMCPFile = "opencode.json"
+	OpencodeMCPKey  = "mcp"
 )
 
-// importFromOpencode reads an existing OpenCode (SST) project
+// ImportFromOpencode reads an existing OpenCode (SST) project
 // (`AGENTS.md` or the pre-#623 `.opencode/AGENTS.md`,
 // `.opencode/agents/` or `agent/`, `.opencode/skills/`, `.claude/skills/`,
 // `.agents/skills/`, `.opencode/commands/` or `command/`,
 // and the project OpenCode config files) and writes specs into the configured
 // source directories.
-func (im importer) importFromOpencode(root string, src config.Sources) error {
+func (im Importer) ImportFromOpencode(root string, src config.Sources) error {
 	for _, dir := range []string{opencodeLegacyAgentsDir, opencodeAgentsDir, opencodeLegacyCommandsDir, opencodeCommandsDir} {
 		if err := im.warnOpencodeNestedMarkdown(root, dir); err != nil {
 			return err
@@ -76,7 +76,7 @@ func (im importer) importFromOpencode(root string, src config.Sources) error {
 	}
 	var nativeMCP map[string]any
 	if isV2 {
-		nativeMCP, err = im.planOpencodeV2MCP(root, src, native.source(opencodeMCPKey), mcp)
+		nativeMCP, err = im.planOpencodeV2MCP(root, src, native.source(OpencodeMCPKey), mcp)
 		if err != nil {
 			return err
 		}
@@ -142,15 +142,15 @@ func (im importer) importFromOpencode(root string, src config.Sources) error {
 		}
 		settings++
 	}
-	if _, err := im.mirrorMainFile(root, opencodeMainFile(root)); err != nil {
+	if _, err := im.MirrorMainFile(root, opencodeMainFile(root)); err != nil {
 		return err
 	}
 	im.printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindCommand: commands, spec.KindMCP: mcps, spec.KindSettings: settings}, "")
-	noteImportedOnceDuplicates(root, "opencode", im.sourceScope().config, im.output())
+	noteImportedOnceDuplicates(root, "opencode", im.SourceScope().Config, im.output())
 	return nil
 }
 
-func (im importer) warnOpencodeNestedMarkdown(root, dir string) error {
+func (im Importer) warnOpencodeNestedMarkdown(root, dir string) error {
 	src := filepath.Join(root, dir)
 	return spec.WalkSourceRoot(src, func(path string, d fs.DirEntry, err error) error {
 		if errors.Is(err, fs.ErrNotExist) && path == src {
@@ -174,7 +174,7 @@ func (im importer) warnOpencodeNestedMarkdown(root, dir string) error {
 // entry-point file on `## ` headings; OpenCode has no dedicated rules
 // directory, and `.opencode/commands/*.md` is a slash-command surface,
 // not a rules one.
-func (im importer) importOpencodeRules(root, dstDir string) (int, error) {
+func (im Importer) importOpencodeRules(root, dstDir string) (int, error) {
 	return im.sliceMirroredMainFile(root, opencodeMainFile(root), dstDir)
 }
 
@@ -182,14 +182,14 @@ func (im importer) importOpencodeRules(root, dstDir string) (int, error) {
 // OpenCode dir byte-for-byte (header stripped) into dstDir. Covers the
 // flat per-file surfaces `.opencode/agents/` (native subagents) and
 // `.opencode/commands/` (slash commands).
-func (im importer) importOpencodeMarkdownDir(root, dir, dstDir string) (int, error) {
+func (im Importer) importOpencodeMarkdownDir(root, dir, dstDir string) (int, error) {
 	return im.copyMarkdownDir(filepath.Join(root, dir), dstDir)
 }
 
 // importOpencodeAgents copies the `*.md` agents in dir like
 // importOpencodeMarkdownDir, with `steps` imported as the portable
 // `maxTurns`.
-func (im importer) importOpencodeAgents(root, dir, dstDir string) (int, error) {
+func (im Importer) importOpencodeAgents(root, dir, dstDir string) (int, error) {
 	src := filepath.Join(root, dir)
 	if !im.dirExists(src) {
 		return 0, nil
@@ -219,23 +219,23 @@ func (im importer) importOpencodeAgents(root, dir, dstDir string) (int, error) {
 // `environment`. This translator normalizes each entry into the
 // agnostic MCP shape (`command:` string + `args:` slice, `env:` map)
 // before writing so the YAML re-emits cleanly.
-func (im importer) writeOpencodeMCPSpecs(servers map[string]any, dstDir string) (int, error) {
+func (im Importer) writeOpencodeMCPSpecs(servers map[string]any, dstDir string) (int, error) {
 	normalized := map[string]any{}
 	for name, raw := range servers {
 		entry, ok := raw.(map[string]any)
 		if !ok {
 			continue
 		}
-		normalized[name] = opencodeMCPSpec(entry)
+		normalized[name] = OpencodeMCPSpec(entry)
 	}
 	return im.writeMCPYAMLs("opencode", normalized, dstDir)
 }
 
-// opencodeMCPSpec maps one `mcp.<name>` entry to spec meta. An explicit
+// OpencodeMCPSpec maps one `mcp.<name>` entry to spec meta. An explicit
 // `enabled: true` stays, under `x-opencode`, so sync writes the entry
 // back as it was.
-func opencodeMCPSpec(entry map[string]any) map[string]any {
-	spec := normalizeOpencodeMCPEntry(entry)
+func OpencodeMCPSpec(entry map[string]any) map[string]any {
+	spec := NormalizeOpencodeMCPEntry(entry)
 	if entry["enabled"] == true {
 		spec["enabled"] = true
 	}
@@ -264,13 +264,13 @@ func nestOpencodeOnlyMCPKeys(entry map[string]any) map[string]any {
 	return entry
 }
 
-// normalizeOpencodeMCPEntry maps OpenCode's MCP entry shape to the
+// NormalizeOpencodeMCPEntry maps OpenCode's MCP entry shape to the
 // agnostic spec shape: drop `type`, split `command: [cmd, args...]`
 // into `command` + `args`, rename `environment` → `env`, and invert
 // `enabled: false` to the spec's own `disabled: true` (#555). Other
 // keys (url, headers, ...) pass through unchanged so HTTP/remote
 // entries survive a round-trip.
-func normalizeOpencodeMCPEntry(entry map[string]any) map[string]any {
+func NormalizeOpencodeMCPEntry(entry map[string]any) map[string]any {
 	out := map[string]any{}
 	for k, v := range entry {
 		switch k {
@@ -319,7 +319,7 @@ func splitOpencodeCommand(v any) (string, []string) {
 	return cmd, args
 }
 
-func opencodeMCPEnvReference(target, field, value string) bool {
+func OpencodeMCPEnvReference(target, field, value string) bool {
 	if target != "opencode" || !strings.HasPrefix(strings.TrimPrefix(field, "."), "x-opencode.") {
 		return false
 	}

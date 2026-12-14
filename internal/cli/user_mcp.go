@@ -199,7 +199,7 @@ func mergeUserMCP(path string, f userMCPFile, base []byte, target string, mcps [
 		if err != nil {
 			return userSettingsMerge{}, err
 		}
-		current, err = piMCPMap(path, data, f.key)
+		current, err = PiMCPMap(path, data, f.key)
 		if err != nil {
 			return userSettingsMerge{}, err
 		}
@@ -383,9 +383,9 @@ func canonicalMCPServer(target string, v any) any {
 	}
 	switch target {
 	case "cline":
-		normalizeClineMCPEntry(out)
+		NormalizeClineMCPEntry(out)
 	case "windsurf":
-		normalizeWindsurfMCPEntry(out)
+		NormalizeWindsurfMCPEntry(out)
 	}
 	// An empty list or map, such as args: [], says nothing.
 	for key, value := range out {
@@ -394,7 +394,7 @@ func canonicalMCPServer(target string, v any) any {
 		}
 	}
 	if target == "openhands" {
-		return canonicalOpenHandsServer(out)
+		return CanonicalOpenHandsServer(out)
 	}
 	if target == "codebuddy" {
 		if kind, err := codebuddy.MCPType(out); err == nil {

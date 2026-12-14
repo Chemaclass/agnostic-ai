@@ -11,7 +11,7 @@ import (
 // readable on every common filesystem after appending the 8-char hash.
 const hookSlugMaxLen = 24
 
-// hookSpecName returns a deterministic spec filename stem for a hook
+// HookSpecName returns a deterministic spec filename stem for a hook
 // derived from event, matcher, and its commands. Same inputs produce the
 // same name across imports, so user edits to a hook spec survive a
 // re-import: the upstream hook resolves to the same path and overwrites
@@ -19,7 +19,7 @@ const hookSlugMaxLen = 24
 //
 // Format: "<event-lower>[-<matcher-slug>]-<hash8>". The matcher segment
 // is omitted when the slug is empty (matcher unset or pure punctuation).
-func hookSpecName(event, matcher string, commands []string) string {
+func HookSpecName(event, matcher string, commands []string) string {
 	ev := strings.ToLower(strings.TrimSpace(event))
 	if ev == "" {
 		ev = "hook"

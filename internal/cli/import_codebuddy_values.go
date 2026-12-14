@@ -69,7 +69,7 @@ func codebuddyInlineMCPField(value any, path string) string {
 		probe, _ := jsonvalue.JSONRoundTrip(value).(map[string]any)
 		if refs := referenceMCPLiterals(probe); len(refs) > 0 {
 			ref := refs[0]
-			field := path + "." + ref.server + "." + ref.field
+			field := path + "." + ref.server + "." + ref.Field
 			if ref.key != "" {
 				field += "." + ref.key
 			}

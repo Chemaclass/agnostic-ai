@@ -82,7 +82,7 @@ func importGrokAgentMetadata(data []byte) ([]byte, error) {
 		if err := validateRetainedCredentials(map[string]any{"inline": hooks}); err != nil {
 			return nil, err
 		}
-		if err := validateGrokHookCredentials(grokHookEntries(hooks)); err != nil {
+		if err := ValidateGrokHookCredentials(grokHookEntries(hooks)); err != nil {
 			return nil, err
 		}
 	}
@@ -122,7 +122,7 @@ func validateRetainedCredentials(entries map[string]any) error {
 	if unsafe {
 		return errors.New("native metadata contains a credential; remove literal credentials before importing")
 	}
-	return withoutMCPCredentials("grok", withoutReferenceSettings(entries), func(_, _, _ string) error {
+	return WithoutMCPCredentials("grok", withoutReferenceSettings(entries), func(_, _, _ string) error {
 		return errors.New("native metadata contains a credential; remove literal credentials before importing")
 	})
 }
@@ -147,7 +147,7 @@ func withoutReferenceSettings(entries map[string]any) map[string]any {
 	return probe
 }
 
-func validateGrokHookCredentials(entries map[string]any) error {
+func ValidateGrokHookCredentials(entries map[string]any) error {
 	if err := validateRetainedCredentials(entries); err != nil {
 		return fmt.Errorf("%w; hook env values are literal, inherit credentials from the process and reference them in command or url", err)
 	}

@@ -76,9 +76,9 @@ var unmanagedMCPFiles = []struct{ path, key, target string }{
 // unmanagedTrees lists config folders a tool reads at every depth, which
 // filepath.Glob cannot express: it reads `**` as one folder level.
 var unmanagedTrees = []struct{ dir, ext, target string }{
-	{qwenRulesDir, ".md", "qwen"},
+	{QwenRulesDir, ".md", "qwen"},
 	{".qwen/commands", ".md", "qwen"},
-	{geminiCommandsDir, ".toml", "gemini"},
+	{GeminiCommandsDir, ".toml", "gemini"},
 }
 
 // unmanagedScopedFiles lists config files a tool reads from its
@@ -86,7 +86,7 @@ var unmanagedTrees = []struct{ dir, ext, target string }{
 // static glob cannot reach at every depth. `import cursor` reads each
 // BUGBOT.md scope (#1276).
 var unmanagedScopedFiles = []struct{ nativeDir, file, target string }{
-	{".cursor", cursorReviewFile, "cursor"},
+	{".cursor", CursorReviewFile, "cursor"},
 }
 
 // unmanagedFinding is one config file present on disk but not generated
@@ -170,26 +170,26 @@ func scanUnmanagedTree(root string, cfg *config.Config) (out []unmanagedFinding,
 			add(m, c.target)
 		}
 	}
-	for _, c := range unmanagedImportedOnce {
-		matches, err := filepath.Glob(filepath.Join(root, filepath.FromSlash(c.glob)))
+	for _, c := range UnmanagedImportedOnce {
+		matches, err := filepath.Glob(filepath.Join(root, filepath.FromSlash(c.Glob)))
 		if err != nil {
 			return nil, nil, err
 		}
 		for _, m := range matches {
-			if !projectfs.FileExists(filepath.Join(unmanagedSourceDir(root, cfg, c.kind), c.nameOf(m)+".md")) {
-				add(m, c.target)
+			if !projectfs.FileExists(filepath.Join(UnmanagedSourceDir(root, cfg, c.Kind), c.NameOf(m)+".md")) {
+				add(m, c.Target)
 				continue
 			}
-			if dest, ok := c.duplicate(root, cfg, m); ok {
-				if f := add(m, c.target); f != nil {
-					f.Duplicate = fmt.Sprintf("delete it: sync writes %s from its spec, and %s loads both", dest, c.tool)
+			if dest, ok := c.Duplicate(root, cfg, m); ok {
+				if f := add(m, c.Target); f != nil {
+					f.Duplicate = fmt.Sprintf("delete it: sync writes %s from its spec, and %s loads both", dest, c.Tool)
 				}
 			}
 		}
 	}
 	for _, f := range unmanagedMCPFiles {
 		path := filepath.Join(root, filepath.FromSlash(f.path))
-		if mcpServersWithoutSpecs(path, f.key, unmanagedSourceDir(root, cfg, "mcps")) {
+		if mcpServersWithoutSpecs(path, f.key, UnmanagedSourceDir(root, cfg, "mcps")) {
 			add(path, f.target)
 		}
 	}
@@ -206,14 +206,14 @@ func scanUnmanagedTree(root string, cfg *config.Config) (out []unmanagedFinding,
 		})
 	}
 	for _, f := range unmanagedScopedFiles {
-		var im importer
-		dirs, err := im.findScopedSkillDirs(root, f.nativeDir)
+		var im Importer
+		dirs, err := im.FindScopedSkillDirs(root, f.nativeDir)
 		if err != nil {
 			failed(err)
 			continue
 		}
 		for _, dir := range dirs {
-			add(filepath.Join(dir.path, f.file), f.target)
+			add(filepath.Join(dir.Path, f.file), f.target)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
@@ -235,7 +235,7 @@ var scanUnmanagedConfig = func(root string, cfg *config.Config) ([]unmanagedFind
 // that spec, so adopting the file changes nothing; each returned file has
 // the Reason it stays unmanaged instead.
 func withoutLeftOutClaudeAgents(found []unmanagedFinding, b spec.Bundle, cfg *config.Config) (kept, leftOutFiles []unmanagedFinding) {
-	dir := filepath.ToSlash(claudeLayoutFor(cfg).agents)
+	dir := filepath.ToSlash(ClaudeLayoutFor(cfg).Agents)
 	leftOut := map[string]string{}
 	for _, a := range b.Agents {
 		if a.EmitsTo("claude") && claude.LeavesOutAgent(a) {
@@ -309,8 +309,8 @@ func printUnmanagedConfig(cmd *cobra.Command, cfg *config.Config, all []unmanage
 		// Import alone leaves a tool outside targets unmanaged, so
 		// doctor would keep giving the same advice, unless another
 		// enabled target writes the same root AGENTS.md.
-		onlyAgentsMd := !slices.ContainsFunc(byTarget[target], func(p string) bool { return p != claudeAgentsMainFile })
-		if slices.Contains(cfg.Targets, target) || onlyAgentsMd && slices.ContainsFunc(cfg.Targets, func(t string) bool { return agentsMainFileImporters[t] }) {
+		onlyAgentsMd := !slices.ContainsFunc(byTarget[target], func(p string) bool { return p != ClaudeAgentsMainFile })
+		if slices.Contains(cfg.Targets, target) || onlyAgentsMd && slices.ContainsFunc(cfg.Targets, func(t string) bool { return AgentsMainFileImporters[t] }) {
 			cmd.Printf("    → adopt with: agnostic-ai import %s\n", target)
 		} else {
 			cmd.Printf("    → adopt with: add %s to targets in agnostic-ai.yaml, then agnostic-ai import %s\n", target, target)
@@ -339,14 +339,14 @@ func reportUserOwned(cmd *cobra.Command, cfg *config.Config) {
 // nothing there, so unmanaged files under a moved directory went
 // unseen (#852).
 func claudeGlobsFor(cfg *config.Config, globs []struct{ glob, target string }) []struct{ glob, target string } {
-	layout := claudeLayoutFor(cfg)
-	if layout == defaultClaudeLayout() {
+	layout := ClaudeLayoutFor(cfg)
+	if layout == DefaultClaudeLayout() {
 		return globs
 	}
 	moved := map[string]string{
-		".claude/agents/*.md":       filepath.ToSlash(layout.agents) + "/*.md",
-		".claude/commands/*.md":     filepath.ToSlash(layout.commands) + "/*.md",
-		".claude/skills/*/SKILL.md": filepath.ToSlash(layout.skills) + "/*/SKILL.md",
+		".claude/agents/*.md":       filepath.ToSlash(layout.Agents) + "/*.md",
+		".claude/commands/*.md":     filepath.ToSlash(layout.Commands) + "/*.md",
+		".claude/skills/*/SKILL.md": filepath.ToSlash(layout.Skills) + "/*/SKILL.md",
 	}
 	out := make([]struct{ glob, target string }, 0, len(globs))
 	for _, g := range globs {
@@ -361,8 +361,8 @@ func claudeGlobsFor(cfg *config.Config, globs []struct{ glob, target string }) [
 // mcpServersWithoutSpecs reports whether the MCP file at path names a
 // server under key that has no spec in specDir.
 func mcpServersWithoutSpecs(path, key, specDir string) bool {
-	var im importer
-	servers, err := im.readJSONCMapAt(path, key)
+	var im Importer
+	servers, err := im.ReadJSONCMapAt(path, key)
 	if err != nil || len(servers) == 0 {
 		return err != nil && projectfs.FileExists(path)
 	}

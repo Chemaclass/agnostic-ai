@@ -17,7 +17,7 @@ func strongTier() map[string]config.ModelTier {
 }
 
 func TestMergeCodexAgentIntoExisting_KeepsATierThatMatches(t *testing.T) {
-	im := (importer{}).withSourceScope(importSourceScope{target: "codex", config: &config.Config{Targets: []string{"claude", "codex"}, Models: strongTier()}})
+	im := (Importer{}).WithSourceScope(ImportSourceScope{Target: "codex", Config: &config.Config{Targets: []string{"claude", "codex"}, Models: strongTier()}})
 	existing := "---\nname: reviewer\nmodel: strong\n---\n\nReview.\n"
 	doc := map[string]any{"model": "gpt-5.5", "model_reasoning_effort": "high"}
 	out, err := im.mergeCodexAgentIntoExisting(existing, filepath.Join(".agnostic-ai", "agents", "reviewer.md"), "reviewer", doc, strongTier())
@@ -49,7 +49,7 @@ func TestImportFromClaude_KeepsATierThatMatches(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "agents", "scout.md"), "---\nname: scout\ndescription: d.\nmodel: strong\n---\n\nScout.\n")
 	writeFile(t, filepath.Join(dir, ".claude", "agents", "reviewer.md"), "---\nname: reviewer\ndescription: d.\nmodel: opus\neffort: xhigh\n---\n\nReview.\n")
 	writeFile(t, filepath.Join(dir, ".claude", "agents", "scout.md"), "---\nname: scout\ndescription: d.\nmodel: haiku\n---\n\nScout.\n")
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := importFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
 		t.Fatal(err)
 	}
 	reviewer := readFile(t, filepath.Join(dir, "agents", "reviewer.md"))

@@ -130,7 +130,7 @@ func TestImportQoder_AgentWithoutToolsRoundTrips(t *testing.T) {
 
 // qoder must stay a known import source.
 func TestImportQoder_KnownSourceWiredIn(t *testing.T) {
-	if !isKnownImportSource("qoder") {
+	if !IsKnownImportSource("qoder") {
 		t.Error("qoder should be a known import source")
 	}
 	sources := importSources()
@@ -295,7 +295,7 @@ func assertQoderMCPProtocolVersion(t *testing.T, path string) {
 
 func TestImportUser_QoderMCPProtocolVersionRoundTrips(t *testing.T) {
 	home, source := userAgentTestHome(t)
-	path := filepath.Join(home, qoderSettingsFile)
+	path := filepath.Join(home, QoderSettingsFile)
 	native := `{"mcpServers":{"pinned":{"type":"http","url":"https://example.invalid/mcp","protocolVersion":"2026-07-28"}}}` + "\n"
 	writeFile(t, path, native)
 	if _, warnings, err := runImportUserTest("qoder"); err != nil {
@@ -334,7 +334,7 @@ func TestSync_QoderMCPKeepsLegacyProtocolVersion(t *testing.T) {
 	var got struct {
 		Servers map[string]map[string]any `json:"mcpServers"`
 	}
-	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(dir, qoderSettingsFile))), &got); err != nil {
+	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(dir, QoderSettingsFile))), &got); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range cases {
@@ -396,7 +396,7 @@ func TestImportQoder_OAuthCredentialsLeaveServerOut(t *testing.T) {
 // sent the server back to its plain endpoint after the next sync.
 func TestImportUser_QoderMCPGatewayURLRoundTrips(t *testing.T) {
 	home, source := userAgentTestHome(t)
-	path := filepath.Join(home, qoderSettingsFile)
+	path := filepath.Join(home, QoderSettingsFile)
 	native := `{"mcpServers":{"routed":{"type":"http","url":"https://example.invalid/mcp","qoder_url":"https://gateway.example.invalid/mcp"}}}` + "\n"
 	writeFile(t, path, native)
 	if _, warnings, err := runImportUserTest("qoder"); err != nil {

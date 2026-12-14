@@ -42,8 +42,8 @@ func TestOverviewTools_ReadsSharedPersonalAndDefaultLists(t *testing.T) {
 	if tools.Source != "personal" || !find("codex").Enabled || !find("codex").Local || find("cursor").Local {
 		t.Errorf("personal: %+v %+v", find("codex"), find("cursor"))
 	}
-	if tools.Items[0].Target != allTargets[0].Name {
-		t.Errorf("order starts with %s, want %s", tools.Items[0].Target, allTargets[0].Name)
+	if tools.Items[0].Target != AllTargets[0].Name {
+		t.Errorf("order starts with %s, want %s", tools.Items[0].Target, AllTargets[0].Name)
 	}
 }
 

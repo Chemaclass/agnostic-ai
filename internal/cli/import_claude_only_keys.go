@@ -22,7 +22,7 @@ var claudeOnlySkillKeys = []string{"allowed-tools"}
 var xClaudeBlockRE = regexp.MustCompile(`^x-claude:[ \t]*(#.*)?$`)
 
 // moveClaudeOnlyKeysInFile applies moveClaudeOnlyKeys to the file at path.
-func (im importer) moveClaudeOnlyKeysInFile(path string) error {
+func (im Importer) moveClaudeOnlyKeysInFile(path string) error {
 	data, err := im.readRegular(path)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", path, err)
@@ -35,7 +35,7 @@ func (im importer) moveClaudeOnlyKeysInFile(path string) error {
 	if err != nil {
 		return fmt.Errorf("stat %s: %w", path, err)
 	}
-	return im.importWriteFile(path, []byte(out), info.Mode().Perm())
+	return im.ImportWriteFile(path, []byte(out), info.Mode().Perm())
 }
 
 // moveClaudeOnlyKeys moves each top-level claudeOnlySkillKeys entry of a

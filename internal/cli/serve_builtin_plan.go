@@ -474,7 +474,7 @@ func (p *builtinPlanner) planState() error {
 	next.OutputTargets = ledgerWriters(p.outputs, p.writers, previous.OutputTargets, cfg.Targets, true)
 	next.Merged = ledgerMerged(p.outputs, p.merged, p.sums, previous, nil)
 	next.SpecSums, next.SpecTargets = baselineSums.sums, baselineSums.targets
-	next.SpecFileSums = syncedSpecFileSumsFrom(".", previous.SpecFileSums, p.bundle, cfg.Targets, cfg, plannedRead(p.planned))
+	next.SpecFileSums = SyncedSpecFileSumsFrom(".", previous.SpecFileSums, p.bundle, cfg.Targets, cfg, plannedRead(p.planned))
 	next.Orphans, next.Unledgered = nil, nil
 	p.output.Notes.OrderBufferedDropsByTarget(cfg.Targets)
 	next.WarningsDigest = p.output.Notes.CapabilityWarningsDigest()
@@ -552,7 +552,7 @@ func builtinProjectInputs(cfg *config.Config) ([]string, error) {
 		adapters.AgnosticEntryPointPath,
 		filepath.Join(defaultProjectUser, "AGNOSTIC_AI.md"),
 		agnosticOverlayDir+"/**",
-		agnosticScriptsDir+"/**",
+		AgnosticScriptsDir+"/**",
 		packsDir+"/**",
 		config.SourceBaseDir+"/memory/**",
 		defaultProjectUser+"/memory/**",
@@ -564,7 +564,7 @@ func builtinProjectInputs(cfg *config.Config) ([]string, error) {
 		{".", cfg.Sources},
 		{defaultProjectUser, defaultLayerSources()},
 	} {
-		for _, source := range sourceDirsByKind(layer.sources) {
+		for _, source := range SourceDirsByKind(layer.sources) {
 			if source != "" {
 				inputs = append(inputs, filepath.ToSlash(config.ResolveSourcePath(layer.root, source))+"/**")
 			}

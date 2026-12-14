@@ -20,7 +20,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
-func (im importer) readVibeTOML(path string) (map[string]any, error) {
+func (im Importer) ReadVibeTOML(path string) (map[string]any, error) {
 	data, err := im.readRegular(path)
 	if os.IsNotExist(err) {
 		return map[string]any{}, nil
@@ -34,7 +34,7 @@ func (im importer) readVibeTOML(path string) (map[string]any, error) {
 	}
 	return textedit.DecodeTOMLDocument(path, data)
 }
-func (im importer) importFromVibe(root string, src config.Sources, cfg *config.Config) error {
+func (im Importer) ImportFromVibe(root string, src config.Sources, cfg *config.Config) error {
 	agents := ".vibe/agents"
 	skills := ".vibe/skills"
 	conf := ".vibe/config.toml"
@@ -66,7 +66,7 @@ func (im importer) importFromVibe(root string, src config.Sources, cfg *config.C
 		mcp = conf
 	}
 	hookPath := filepath.Join(root, hooks)
-	hd, err := im.readVibeTOML(hookPath)
+	hd, err := im.ReadVibeTOML(hookPath)
 	if err != nil {
 		return err
 	}
@@ -74,7 +74,7 @@ func (im importer) importFromVibe(root string, src config.Sources, cfg *config.C
 	if err != nil {
 		return err
 	}
-	if err := validateImportedVibeHookNames(hookPath, records); err != nil {
+	if err := ValidateImportedVibeHookNames(hookPath, records); err != nil {
 		return err
 	}
 	if err := im.validateVibeMCPImport(root, cfg); err != nil {
@@ -83,11 +83,11 @@ func (im importer) importFromVibe(root string, src config.Sources, cfg *config.C
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.MCPs, src.Hooks, src.Settings); err != nil {
 		return err
 	}
-	if _, err := im.importCodexRules(root, im.importSourcePath(root, src.Rules), src, importCodexOpts{}); err != nil {
+	if _, err := im.importCodexRules(root, im.importSourcePath(root, src.Rules), src, ImportCodexOpts{}); err != nil {
 		return err
 	}
 	if rulesFile != "" {
-		if _, err := im.importCodexRulesFile(root, im.importSourcePath(root, src.Rules), importCodexOpts{RulesFile: rulesFile}); err != nil {
+		if _, err := im.importCodexRulesFile(root, im.importSourcePath(root, src.Rules), ImportCodexOpts{RulesFile: rulesFile}); err != nil {
 			return err
 		}
 	}
@@ -97,12 +97,12 @@ func (im importer) importFromVibe(root string, src config.Sources, cfg *config.C
 	if _, err := im.importSkillFoldersWith(root, filepath.Join(root, skills), im.importSourcePath(root, src.Skills), skillFolderImportOpts{Fields: &vibeSkillFields, TransformSkill: scopeVibeSkillFields}); err != nil {
 		return err
 	}
-	doc, err := im.readVibeTOML(filepath.Join(root, conf))
+	doc, err := im.ReadVibeTOML(filepath.Join(root, conf))
 	if err != nil {
 		return err
 	}
 	if mcp != conf {
-		other, err := im.readVibeTOML(filepath.Join(root, mcp))
+		other, err := im.ReadVibeTOML(filepath.Join(root, mcp))
 		if err != nil {
 			return err
 		}
@@ -112,7 +112,7 @@ func (im importer) importFromVibe(root string, src config.Sources, cfg *config.C
 	if err != nil {
 		return err
 	}
-	if err := im.importVibeMCPRecords(servers, im.importSourcePath(root, src.MCPs)); err != nil {
+	if err := im.ImportVibeMCPRecords(servers, im.importSourcePath(root, src.MCPs)); err != nil {
 		return err
 	}
 	delete(doc, "mcp_servers")
@@ -135,7 +135,7 @@ func (im importer) importFromVibe(root string, src config.Sources, cfg *config.C
 		if name == "" {
 			return fmt.Errorf("%s: hook requires name", hooks)
 		}
-		meta := map[string]any{"name": name, "target": "vibe", "event": r["type"], "command": strings.ReplaceAll(vibe.DeclaredHookCommand(fmt.Sprint(r["command"])), ".vibe/hooks/", agnosticScriptsDir+"/")}
+		meta := map[string]any{"name": name, "target": "vibe", "event": r["type"], "command": strings.ReplaceAll(vibe.DeclaredHookCommand(fmt.Sprint(r["command"])), ".vibe/hooks/", AgnosticScriptsDir+"/")}
 		rest := maps.Clone(r)
 		delete(rest, "name")
 		delete(rest, "type")
@@ -143,17 +143,17 @@ func (im importer) importFromVibe(root string, src config.Sources, cfg *config.C
 		if len(rest) > 0 {
 			meta["x-vibe"] = rest
 		}
-		if err := im.writeHookSpecFile(im.importSourcePath(root, src.Hooks), name, meta); err != nil {
+		if err := im.WriteHookSpecFile(im.importSourcePath(root, src.Hooks), name, meta); err != nil {
 			return err
 		}
 	}
-	if _, err := im.mirrorMainFile(root, mainFile); err != nil {
+	if _, err := im.MirrorMainFile(root, mainFile); err != nil {
 		return err
 	}
 	return im.captureHookScripts(root, "vibe")
 }
 
-func (im importer) importVibeAgents(root, agents, agentSource string) error {
+func (im Importer) importVibeAgents(root, agents, agentSource string) error {
 	entries, err := os.ReadDir(filepath.Join(root, agents))
 	if err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("read %s: %w", agents, err)
@@ -163,7 +163,7 @@ func (im importer) importVibeAgents(root, agents, agentSource string) error {
 			continue
 		}
 		path := filepath.Join(root, agents, e.Name())
-		doc, err := im.readVibeTOML(path)
+		doc, err := im.ReadVibeTOML(path)
 		if err != nil {
 			return err
 		}
@@ -208,14 +208,14 @@ func (im importer) importVibeAgents(root, agents, agentSource string) error {
 	return nil
 }
 
-func (im importer) importVibeMCPRecords(records []map[string]any, dst string) error {
-	if err := validateImportedVibeMCPNames("vibe MCP import", records); err != nil {
+func (im Importer) ImportVibeMCPRecords(records []map[string]any, dst string) error {
+	if err := ValidateImportedVibeMCPNames("vibe MCP import", records); err != nil {
 		return err
 	}
-	if err := im.importMkdirAll(dst); err != nil {
+	if err := im.ImportMkdirAll(dst); err != nil {
 		return fmt.Errorf("create %s: %w", dst, err)
 	}
-	servers, err := vibeMCPDocs(records)
+	servers, err := VibeMCPDocs(records)
 	if err != nil {
 		return err
 	}
@@ -227,10 +227,10 @@ func (im importer) importVibeMCPRecords(records []map[string]any, dst string) er
 		}
 		adapters.EscapeMCPLiterals("vibe", server)
 	}
-	_, err = im.writeMCPSpecs(normalized, dst)
+	_, err = im.WriteMCPSpecs(normalized, dst)
 	return err
 }
-func vibeMCPDocs(records []map[string]any) (map[string]any, error) {
+func VibeMCPDocs(records []map[string]any) (map[string]any, error) {
 	servers := map[string]any{}
 	for _, r := range records {
 		name, _ := r["name"].(string)
@@ -296,7 +296,7 @@ func guardVibeCredentials(path string, doc map[string]any) error {
 	return nil
 }
 
-func validateImportedVibeHookNames(path string, records []map[string]any) error {
+func ValidateImportedVibeHookNames(path string, records []map[string]any) error {
 	if _, err := textedit.NamedTOMLRecords(path, records); err != nil {
 		return err
 	}
@@ -309,7 +309,7 @@ func validateImportedVibeHookNames(path string, records []map[string]any) error 
 	return nil
 }
 
-func validateImportedVibeMCPNames(path string, records []map[string]any) error {
+func ValidateImportedVibeMCPNames(path string, records []map[string]any) error {
 	if _, err := adapters.UserMCPArrayIdentities("vibe", records); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
@@ -322,9 +322,9 @@ func validateImportedVibeMCPNames(path string, records []map[string]any) error {
 	return nil
 }
 
-// validateVibeImport refuses, before anything is written, Vibe MCP
+// ValidateVibeImport refuses, before anything is written, Vibe MCP
 // servers and hooks whose names the import cannot keep.
-func (im importer) validateVibeImport(root string, cfg *config.Config) error {
+func (im Importer) ValidateVibeImport(root string, cfg *config.Config) error {
 	if err := im.validateVibeMCPImport(root, cfg); err != nil {
 		return err
 	}
@@ -333,7 +333,7 @@ func (im importer) validateVibeImport(root string, cfg *config.Config) error {
 		hooks = ".vibe/hooks.toml"
 	}
 	path := filepath.Join(root, hooks)
-	doc, err := im.readVibeTOML(path)
+	doc, err := im.ReadVibeTOML(path)
 	if err != nil {
 		return err
 	}
@@ -341,10 +341,10 @@ func (im importer) validateVibeImport(root string, cfg *config.Config) error {
 	if err != nil {
 		return err
 	}
-	return validateImportedVibeHookNames(path, records)
+	return ValidateImportedVibeHookNames(path, records)
 }
 
-func (im importer) validateVibeMCPImport(root string, cfg *config.Config) error {
+func (im Importer) validateVibeMCPImport(root string, cfg *config.Config) error {
 	conf, mcp := ".vibe/config.toml", ""
 	if cfg != nil {
 		if cfg.Outputs["vibe"].ConfFile != "" {
@@ -358,7 +358,7 @@ func (im importer) validateVibeMCPImport(root string, cfg *config.Config) error 
 	}
 	for _, relative := range paths {
 		path := filepath.Join(root, relative)
-		doc, err := im.readVibeTOML(path)
+		doc, err := im.ReadVibeTOML(path)
 		if err != nil {
 			return err
 		}
@@ -366,7 +366,7 @@ func (im importer) validateVibeMCPImport(root string, cfg *config.Config) error 
 		if err != nil {
 			return err
 		}
-		if err := validateImportedVibeMCPNames(path, records); err != nil {
+		if err := ValidateImportedVibeMCPNames(path, records); err != nil {
 			return err
 		}
 	}

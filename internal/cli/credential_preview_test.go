@@ -102,10 +102,10 @@ func TestCredentialPreview_DiffsHideBothSidesAndKeepChangeSignal(t *testing.T) {
 			writeFile(t, path, old)
 		}
 		var rendered bytes.Buffer
-		_, err := runImportInCopy(&cliImportHost{}, defaultOutput(), projectfs.Access{}, func(access importPreviewAccess) error {
-			return access.importer().importWriteFile(path, []byte(next), 0o644)
-		}, nil, func(access importPreviewAccess, rec *importRecorder) error {
-			preview, err := buildImportPreview(access, rec)
+		_, err := RunImportInCopy(&cliImportHost{}, defaultOutput(), projectfs.Access{}, func(access ImportPreviewAccess) error {
+			return access.Importer().ImportWriteFile(path, []byte(next), 0o644)
+		}, nil, func(access ImportPreviewAccess, rec *ImportRecorder) error {
+			preview, err := BuildImportPreview(access, rec)
 			if err != nil {
 				return err
 			}

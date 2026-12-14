@@ -25,8 +25,8 @@ func previewMCPSpec(target, name, path, format string, server map[string]any) ([
 		if format != "toml" {
 			return nil, nil, fmt.Errorf("%s: unsupported Codex MCP format", path)
 		}
-		var im importer
-		_, native, err := im.readCodexConfigTOMLFile(path)
+		var im Importer
+		_, native, err := im.ReadCodexConfigTOMLFile(path)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -34,40 +34,40 @@ func previewMCPSpec(target, name, path, format string, server map[string]any) ([
 		if !ok {
 			return nil, nil, fmt.Errorf("%s: MCP server %s no longer exists", path, name)
 		}
-		servers = codexMCPDocs(map[string]codexMCPEntry{name: entry})
+		servers = CodexMCPDocs(map[string]CodexMCPEntry{name: entry})
 	case "grok":
-		servers = grokMCPDocs(servers)
+		servers = GrokMCPDocs(servers)
 	case "opencode":
-		servers[name] = opencodeMCPSpec(copy)
+		servers[name] = OpencodeMCPSpec(copy)
 	case "kilo":
-		servers[name] = normalizeOpencodeMCPEntry(copy)
+		servers[name] = NormalizeOpencodeMCPEntry(copy)
 	case "windsurf":
-		normalizeWindsurfMCPEntry(copy)
+		NormalizeWindsurfMCPEntry(copy)
 	case "vibe":
 		copy["name"] = name
 		var err error
-		servers, err = vibeMCPDocs([]map[string]any{copy})
+		servers, err = VibeMCPDocs([]map[string]any{copy})
 		if err != nil {
 			return nil, nil, err
 		}
 	case "zed":
-		if field := mcpOAuthCredential(copy["oauth"]); field != "" {
+		if field := McpOAuthCredential(copy["oauth"]); field != "" {
 			return nil, nil, mcpImportCredentialError(name, field)
 		}
-		var skipped []mcpLiteralRef
-		servers, skipped = zedMCPDocs(servers)
+		var skipped []McpLiteralRef
+		servers, skipped = ZedMCPDocs(servers)
 		if len(skipped) > 0 {
-			return nil, nil, mcpImportCredentialError(name, skipped[0].field)
+			return nil, nil, mcpImportCredentialError(name, skipped[0].Field)
 		}
 	case "factory":
-		normalizeFactoryMCPEntry(copy)
+		NormalizeFactoryMCPEntry(copy)
 	}
 	if target != "codex" {
-		normalizeImportedMCP(target, servers)
+		NormalizeImportedMCP(target, servers)
 	}
-	for _, ref := range referenceMCPLiteralsFor(target, servers) {
-		if ref.leftOut {
-			return nil, nil, mcpImportCredentialError(name, ref.field)
+	for _, ref := range ReferenceMCPLiteralsFor(target, servers) {
+		if ref.LeftOut {
+			return nil, nil, mcpImportCredentialError(name, ref.Field)
 		}
 	}
 	entry, ok := servers[name].(map[string]any)
@@ -77,7 +77,7 @@ func previewMCPSpec(target, name, path, format string, server map[string]any) ([
 	variables := map[string]bool{}
 	unsafe := ""
 	jsonvalue.WalkStrings("", "", jsonvalue.JSONRoundTrip(entry), func(field, key, value string) {
-		if unsafe == "" && !opencodeMCPEnvReference(target, field, value) && (preview.CredentialDetected(value) || preview.CredentialKey(key) && !preview.RefOnly(value) && preview.SecretValue(preview.DetectorText(value), false, preview.WeakCredential)) {
+		if unsafe == "" && !OpencodeMCPEnvReference(target, field, value) && (preview.CredentialDetected(value) || preview.CredentialKey(key) && !preview.RefOnly(value) && preview.SecretValue(preview.DetectorText(value), false, preview.WeakCredential)) {
 			unsafe = strings.TrimPrefix(field, ".")
 		}
 		for _, token := range spec.EnvRefTokens(value) {
@@ -90,7 +90,7 @@ func previewMCPSpec(target, name, path, format string, server map[string]any) ([
 		return nil, nil, mcpImportCredentialError(name, unsafe)
 	}
 	delete(entry, "name")
-	data, err := encodeMCPSpec(name, entry, nil)
+	data, err := EncodeMCPSpec(name, entry, nil)
 	if err != nil {
 		return nil, nil, err
 	}

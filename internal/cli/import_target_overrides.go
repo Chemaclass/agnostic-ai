@@ -32,7 +32,7 @@ import (
 // which the target never writes or which its import scopes itself, stay
 // as the spec has them. A file whose spec scopes none of its keys comes
 // back unchanged.
-func (im importer) importScopedTargetKeys(data []byte, dst, target string, keep ...string) ([]byte, error) {
+func (im Importer) importScopedTargetKeys(data []byte, dst, target string, keep ...string) ([]byte, error) {
 	return im.importScopedTargetKeysKeeping(data, dst, target, keep, nil, false)
 }
 
@@ -41,7 +41,7 @@ func (im importer) importScopedTargetKeys(data []byte, dst, target string, keep 
 // place for: missing there, it was not deleted, so it stays. With
 // overwrite, the write replaces the spec instead of merging into it, so
 // such a key has to be written back into the block.
-func (im importer) importScopedTargetKeysKeeping(data []byte, dst, target string, keep []string, unwritten func(string) bool, overwrite bool) ([]byte, error) {
+func (im Importer) importScopedTargetKeysKeeping(data []byte, dst, target string, keep []string, unwritten func(string) bool, overwrite bool) ([]byte, error) {
 	if unwritten == nil {
 		unwritten = func(string) bool { return false }
 	}
@@ -176,7 +176,7 @@ func isNullNode(n *yaml.Node) bool {
 // specScopesKey reports whether the spec at dst sets key under
 // `x-<target>`, so the native value under that key came from there and
 // a translation meant for a shared value must leave it alone.
-func (im importer) specScopesKey(dst, target, key string) bool {
+func (im Importer) specScopesKey(dst, target, key string) bool {
 	data, err := im.readRegular(dst)
 	if err != nil {
 		return false
@@ -192,8 +192,8 @@ func (im importer) specScopesKey(dst, target, key string) bool {
 // unwritten reports a key the target's native file cannot hold, from the
 // importer's field set, so a scoped one missing there is not taken as
 // deleted. Nil treats every key as written.
-func (im importer) importScopedSpecKeys(data []byte, path string, unwritten func(string) bool, overwrite bool) ([]byte, error) {
-	target := im.sourceScope().target
+func (im Importer) importScopedSpecKeys(data []byte, path string, unwritten func(string) bool, overwrite bool) ([]byte, error) {
+	target := im.SourceScope().Target
 	if target == "" {
 		return data, nil
 	}
@@ -220,7 +220,7 @@ func scopedKeysOwned(target, path string) []string {
 // in data where the spec at path had one with keys: every key in it was
 // deleted from the native file. A merge-based import would otherwise
 // carry the spec's block back.
-func (im importer) dropEmptyScopedBlock(data []byte, path, target string) ([]byte, error) {
+func (im Importer) dropEmptyScopedBlock(data []byte, path, target string) ([]byte, error) {
 	if target == "" {
 		return data, nil
 	}
@@ -257,7 +257,7 @@ func (im importer) dropEmptyScopedBlock(data []byte, path, target string) ([]byt
 // `mcp_servers`, to specKey when the spec at dst scopes specKey under
 // x-<target> and not native: sync wrote the scoped value under the
 // tool's own name, so the write-back can then return it to x-<target>.
-func (im importer) importScopedRename(data []byte, dst, target, native, specKey string) ([]byte, error) {
+func (im Importer) importScopedRename(data []byte, dst, target, native, specKey string) ([]byte, error) {
 	if !im.specScopesKey(dst, target, specKey) || im.specScopesKey(dst, target, native) {
 		return data, nil
 	}
@@ -334,7 +334,7 @@ func importReadingNative(path string) { importNativeSource = path }
 // changed since the last sync wrote it, and clears both. Repeating the
 // note on every import would bury the ones that matter. Without a known
 // source, a write that changes the spec at path stands in for it.
-func (im importer) flushKeptNote(path string, data []byte) {
+func (im Importer) flushKeptNote(path string, data []byte) {
 	note, source := importPendingKeptNote, importNativeSource
 	importPendingKeptNote, importNativeSource = "", ""
 	if note == "" {

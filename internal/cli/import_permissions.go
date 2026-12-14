@@ -66,7 +66,7 @@ func portableDevinRule(rule string) (string, bool) {
 //
 // Sync grants Write on the stores in syncRoots, each a path on one
 // machine, so those rules stay out of the spec.
-func (im importer) importWindsurfPermissions(root, dstDir string, syncRoots adapters.GrantedRoots) (int, error) {
+func (im Importer) importWindsurfPermissions(root, dstDir string, syncRoots adapters.GrantedRoots) (int, error) {
 	src := filepath.Join(root, ".devin", "config.json")
 	doc, found, err := readNativeJSONWithImporter[struct {
 		Permissions map[string][]string `json:"permissions"`
@@ -85,7 +85,7 @@ func (im importer) importWindsurfPermissions(root, dstDir string, syncRoots adap
 			}
 		}
 	}
-	return im.writePermissionsSpec(dstDir, "permissions", lists)
+	return im.WritePermissionsSpec(dstDir, "permissions", lists)
 }
 
 // syncGrantedWrite reports whether rule is the Write grant sync writes for
@@ -105,7 +105,7 @@ type augmentImportPermissions struct {
 	DefaultThinkingLevel string `json:"defaultThinkingLevel"`
 }
 
-func (im importer) importAugmentPermissions(src, dstDir string, doc augmentImportPermissions) (int, error) {
+func (im Importer) importAugmentPermissions(src, dstDir string, doc augmentImportPermissions) (int, error) {
 	own := augmentSettingsSpec + ".yaml"
 	others, err := im.otherSettingsSpecsFor("augment", dstDir, filepath.Join(dstDir, own))
 	if err != nil {
@@ -160,15 +160,15 @@ func augmentPermissionLayerPosition(dir, own string, others []spec.Entry) int {
 	return len(others)
 }
 
-// writePermissionsSpec writes one Settings spec holding the three
+// WritePermissionsSpec writes one Settings spec holding the three
 // lists, or nothing when every list is empty.
-func (im importer) writePermissionsSpec(dstDir, name string, lists map[string][]string) (int, error) {
+func (im Importer) WritePermissionsSpec(dstDir, name string, lists map[string][]string) (int, error) {
 	return im.writeSettingsSpecWith(dstDir, name, lists, nil)
 }
 
 // writeSettingsSpecWith writes one Settings spec holding the three lists
 // and the extra keys, or nothing when both are empty.
-func (im importer) writeSettingsSpecWith(dstDir, name string, lists map[string][]string, extra map[string]any) (int, error) {
+func (im Importer) writeSettingsSpecWith(dstDir, name string, lists map[string][]string, extra map[string]any) (int, error) {
 	permissions := map[string][]string{}
 	for list, rules := range lists {
 		if len(rules) > 0 {
@@ -193,11 +193,11 @@ func (im importer) writeSettingsSpecWith(dstDir, name string, lists map[string][
 	if err != nil {
 		return 0, err
 	}
-	if err := im.importMkdirAll(dstDir); err != nil {
+	if err := im.ImportMkdirAll(dstDir); err != nil {
 		return 0, err
 	}
 	path := filepath.Join(dstDir, name+".yaml")
-	if err := im.importWriteFile(path, body, 0o644); err != nil {
+	if err := im.ImportWriteFile(path, body, 0o644); err != nil {
 		return 0, fmt.Errorf("write %s: %w", path, err)
 	}
 	return 1, nil

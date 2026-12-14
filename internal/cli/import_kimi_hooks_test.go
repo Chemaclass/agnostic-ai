@@ -104,7 +104,7 @@ func TestImportKimi_HookIdentityIncludesTextOutsideUserMarkers(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "kimi-" + adapters.ContentSum(string(whole))
-	if got := kimiHookIdentity(record); got != want {
+	if got := KimiHookIdentity(record); got != want {
 		t.Errorf("hook identity = %q, want the sum of the whole record %q", got, want)
 	}
 }

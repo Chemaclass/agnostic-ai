@@ -41,7 +41,7 @@ func colonMCPClaudeProject(t *testing.T) string {
 	silence(t)
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
 	writeFile(t, filepath.Join(dir, ".claude", "rules", "style.md"), "Keep it short.\n")
-	writeFile(t, filepath.Join(dir, claudeMCPFile), `{"mcpServers": {"ns:tool": {"command": "npx"}}}`)
+	writeFile(t, filepath.Join(dir, ClaudeMCPFile), `{"mcpServers": {"ns:tool": {"command": "npx"}}}`)
 	return dir
 }
 

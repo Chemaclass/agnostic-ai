@@ -14,7 +14,7 @@ func TestImportFromGemini_NoSources(t *testing.T) {
 	if err := importFromGemini(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, agnosticMainFile)); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(dir, AgnosticMainFile)); !os.IsNotExist(err) {
 		t.Errorf("expected no AGNOSTIC_AI.md when GEMINI.md absent: %v", err)
 	}
 }
@@ -26,9 +26,9 @@ func TestImportFromGemini_MirrorsRootGeminiMd(t *testing.T) {
 	if err := importFromGemini(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
-	got, err := os.ReadFile(filepath.Join(dir, agnosticMainFile))
+	got, err := os.ReadFile(filepath.Join(dir, AgnosticMainFile))
 	if err != nil {
-		t.Fatalf("missing %s: %v", agnosticMainFile, err)
+		t.Fatalf("missing %s: %v", AgnosticMainFile, err)
 	}
 	if string(got) != body {
 		t.Errorf("AGNOSTIC_AI.md not byte-identical to GEMINI.md. got %q", got)
@@ -54,7 +54,7 @@ func TestImportFromGemini_NestedInfersGlobs(t *testing.T) {
 func TestImportFromGemini_ImportsCommands(t *testing.T) {
 	dir := t.TempDir()
 	toml := "description = \"Ship it\"\nprompt = \"\"\"\nrun ./deploy.sh\n\"\"\"\n"
-	writeFile(t, filepath.Join(dir, geminiCommandsDir, "deploy.toml"), toml)
+	writeFile(t, filepath.Join(dir, GeminiCommandsDir, "deploy.toml"), toml)
 	if err := importFromGemini(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestImportFromGemini_ImportsCommands(t *testing.T) {
 
 func TestImportFromGemini_NestedCommandImportsAsColonName(t *testing.T) {
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, geminiCommandsDir, "git", "commit.toml"), "description = \"Commit\"\nprompt = \"\"\"\nCommit it.\n\"\"\"\n")
+	writeFile(t, filepath.Join(dir, GeminiCommandsDir, "git", "commit.toml"), "description = \"Commit\"\nprompt = \"\"\"\nCommit it.\n\"\"\"\n")
 	if err := importFromGemini(dir, rootSources()); err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func TestImportFromGemini_NestedCommandImportsAsColonName(t *testing.T) {
 func TestImportFromGemini_CommandsWhoseSlugsCollideKeepTheirOwnFiles(t *testing.T) {
 	dir := t.TempDir()
 	for rel, prompt := range map[string]string{"vc/save.toml": "nested", "vc-save-2.toml": "second", "vc-save.toml": "flat"} {
-		writeFile(t, filepath.Join(dir, geminiCommandsDir, filepath.FromSlash(rel)), "prompt = \""+prompt+"\"\n")
+		writeFile(t, filepath.Join(dir, GeminiCommandsDir, filepath.FromSlash(rel)), "prompt = \""+prompt+"\"\n")
 	}
 	if err := importFromGemini(dir, rootSources()); err != nil {
 		t.Fatal(err)
@@ -126,7 +126,7 @@ func TestImportFromGemini_ImportsCommandsAlongsideNativeAgents(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, geminiAgentsDir, "my-agent.md"),
 		"---\nname: my-agent\ndescription: A subagent\n---\n\nAgent body.\n")
-	writeFile(t, filepath.Join(dir, geminiCommandsDir, "deploy.toml"),
+	writeFile(t, filepath.Join(dir, GeminiCommandsDir, "deploy.toml"),
 		"description = \"Deploy the app\"\nprompt = \"\"\"\nDeploy to production\n\"\"\"\n")
 
 	if err := importFromGemini(dir, rootSources()); err != nil {
@@ -178,7 +178,7 @@ func TestImportFromGemini_CreatesCommandsSourceDir(t *testing.T) {
 // than the raw TOML text.
 func TestImportFromGemini_SingleLinePromptBecomesBody(t *testing.T) {
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, geminiCommandsDir, "fix.toml"),
+	writeFile(t, filepath.Join(dir, GeminiCommandsDir, "fix.toml"),
 		"description = \"Generates a fix\"\nprompt = \"Please provide a code fix.\"\n")
 
 	if err := importFromGemini(dir, rootSources()); err != nil {
@@ -312,7 +312,7 @@ func TestImportFromGemini_NativeAgents(t *testing.T) {
 // re-sync writes it back to the same `.gemini/commands/<name>.toml`.
 func TestImportFromGemini_LegacyAgentTOMLImportsAsCommand(t *testing.T) {
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, geminiCommandsDir, "legacy.toml"),
+	writeFile(t, filepath.Join(dir, GeminiCommandsDir, "legacy.toml"),
 		"description = \"Old prompt\"\nprompt = \"\"\"\ndo the thing\n\"\"\"\n")
 
 	if err := importFromGemini(dir, rootSources()); err != nil {

@@ -77,13 +77,13 @@ type rulesDirImportOpts struct {
 
 type importedRuleContent struct{ path, content string }
 
-func (im importer) importRulesDirectory(root, srcDir string, src config.Sources) (rulesDirCounts, error) {
+func (im Importer) importRulesDirectory(root, srcDir string, src config.Sources) (rulesDirCounts, error) {
 	return im.importRulesDirectoryWith(root, srcDir, src, rulesDirImportOpts{})
 }
 
 // importRulesDirectoryWith is importRulesDirectory with the per-target
 // knobs in rulesDirImportOpts applied.
-func (im importer) importRulesDirectoryWith(root, srcDir string, src config.Sources, opts rulesDirImportOpts) (rulesDirCounts, error) {
+func (im Importer) importRulesDirectoryWith(root, srcDir string, src config.Sources, opts rulesDirImportOpts) (rulesDirCounts, error) {
 	var c rulesDirCounts
 	full := filepath.Join(root, srcDir)
 	if _, err := os.Stat(full); errors.Is(err, fs.ErrNotExist) {
@@ -150,7 +150,7 @@ func (im importer) importRulesDirectoryWith(root, srcDir string, src config.Sour
 		}
 		body := stripLeadingHeading(rest)
 		out := filepath.Join(im.importSourcePath(root, dstDir), opts.ScopePrefix, scopeDir(rel), baseName+".md")
-		if err := im.importMkdirAll(filepath.Dir(out)); err != nil {
+		if err := im.ImportMkdirAll(filepath.Dir(out)); err != nil {
 			return fmt.Errorf("mkdir %s: %w", filepath.Dir(out), err)
 		}
 		ruleOpts := im.withScopedRuleKeys(opts, meta, out)
@@ -242,8 +242,8 @@ var ruleContentKeys = []string{"name", "description", "globs", "alwaysApply"}
 // withScopedRuleKeys adds to opts the keys the spec at dst sets under
 // x-<source> that the native file still holds, so they go back there:
 // the rule content keeps only rule fields, and would otherwise lose them.
-func (im importer) withScopedRuleKeys(opts rulesDirImportOpts, meta map[string]any, dst string) rulesDirImportOpts {
-	target := im.sourceScope().target
+func (im Importer) withScopedRuleKeys(opts rulesDirImportOpts, meta map[string]any, dst string) rulesDirImportOpts {
+	target := im.SourceScope().Target
 	if target == "" || opts.NativeTarget != "" && opts.NativeTarget != target {
 		return opts
 	}

@@ -8,8 +8,8 @@ import "path/filepath"
 // `description`, etc.) is kept as written, except the Claude-only keys
 // moveClaudeOnlyKeys puts under `x-claude:`. Sync flattens those back, so
 // a round-trip through emit produces an identical file.
-func (im importer) importClaudeCommands(root, dstDir string, layout claudeLayout) (int, error) {
-	src := filepath.Join(root, layout.commands)
+func (im Importer) importClaudeCommands(root, dstDir string, layout claudeLayout) (int, error) {
+	src := filepath.Join(root, layout.Commands)
 	if !im.dirExists(src) {
 		return 0, nil
 	}

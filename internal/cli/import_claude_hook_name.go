@@ -41,7 +41,7 @@ func newClaudeHookNamer(dstDir string, files projectfs.Access) *claudeHookNamer 
 // hookSpecName hashes. fields are the spec keys that identify the hook,
 // matched against a spec already at the readable name.
 func (n *claudeHookNamer) name(event, matcher, label string, seed []string, fields map[string]any) string {
-	hashed := hookSpecName(event, matcher, seed)
+	hashed := HookSpecName(event, matcher, seed)
 	if !n.used[hashed] && projectfs.FileExists(filepath.Join(n.dstDir, hashed+".yaml")) {
 		n.used[hashed] = true
 		return hashed
@@ -70,7 +70,7 @@ func (n *claudeHookNamer) name(event, matcher, label string, seed []string, fiel
 }
 
 func (n *claudeHookNamer) heldByOtherHook(name, event, matcher string, fields map[string]any) bool {
-	im := importer{files: n.access}
+	im := Importer{Files: n.access}
 	raw, err := im.readRegular(filepath.Join(n.dstDir, name+".yaml"))
 	if err != nil {
 		return false

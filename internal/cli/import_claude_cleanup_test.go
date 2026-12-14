@@ -11,7 +11,7 @@ func TestImportFromClaude_KeepsNeutralSkillAllowedTools(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, ".claude/skills/style/SKILL.md"),
 		"---\nname: style\ndescription: Style guide.\nallowed-tools: \"Read, Bash(*)\"\nmodel: sonnet\n---\n\nBody.\n")
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := importFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, "skills/style/SKILL.md"))
@@ -25,7 +25,7 @@ func TestImportFromClaude_MovesCommandAllowedToolsIntoExistingXClaude(t *testing
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, ".claude/commands/fix.md"),
 		"---\ndescription: Fix a bug\nallowed-tools:\n  - Read\n  - Edit\nx-claude:\n  model: opus\n---\n\nFix it.\n")
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := importFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, "commands/fix.md"))
@@ -63,7 +63,7 @@ func TestImportFromClaude_NamesHookAfterItsCommand(t *testing.T) {
   "PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"exit 0"}]}],
   "PostToolUse":[{"matcher":"Edit|Write","hooks":[{"type":"command","command":"\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/format.sh --fix"}]}]
 }}`)
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := importFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
 		t.Fatal(err)
 	}
 	pre := readFile(t, filepath.Join(dir, "hooks/pretooluse-bash-exit-0.yaml"))
@@ -84,7 +84,7 @@ func TestImportFromClaude_HooksWithTheSameReadableNameStayApart(t *testing.T) {
   {"hooks":[{"type":"command","command":"make lint"}]},
   {"hooks":[{"type":"command","command":"make lint --fast"}]}
 ]}}`)
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := importFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
 		t.Fatal(err)
 	}
 	files, err := filepath.Glob(filepath.Join(dir, "hooks", "*.yaml"))
@@ -105,9 +105,9 @@ func TestImportFromClaude_KeepsAHashNamedHookSpec(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, ".claude/settings.json"),
 		`{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"exit 0"}]}]}}`)
-	legacy := hookSpecName("PreToolUse", "Bash", []string{"exit 0"})
+	legacy := HookSpecName("PreToolUse", "Bash", []string{"exit 0"})
 	writeFile(t, filepath.Join(dir, "hooks", legacy+".yaml"), "name: "+legacy+"\nevent: PreToolUse\nmatcher: Bash\ncommand: exit 0\n")
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := importFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
 		t.Fatal(err)
 	}
 	files, err := filepath.Glob(filepath.Join(dir, "hooks", "*.yaml"))
@@ -127,7 +127,7 @@ func TestImportFromClaude_TellsWhatToDoWithTheNestedEntryFile(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude, codex]\n")
 	writeFile(t, filepath.Join(dir, ".claude/CLAUDE.md"), "# Project\n")
 	out, importOut := newImportTestOutput()
-	if err := newImporterForTest(importOut).importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := newImporterForTest(importOut).ImportFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
 		t.Fatal(err)
 	}
 	want := "  ! delete .claude/CLAUDE.md after the next sync: sync writes its text to CLAUDE.md, and Claude Code loads both files\n"
@@ -141,7 +141,7 @@ func TestImportFromClaude_NoEntryFileNoteWhenClaudeIsNotSynced(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [codex]\n")
 	writeFile(t, filepath.Join(dir, ".claude/CLAUDE.md"), "# Project\n")
 	out, importOut := newImportTestOutput()
-	if err := newImporterForTest(importOut).importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := newImporterForTest(importOut).ImportFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(out.String(), "delete .claude/CLAUDE.md") {
@@ -169,7 +169,7 @@ func TestImportFromClaude_ListsClaudeFilesItLeftBehind(t *testing.T) {
 		writeFile(t, filepath.Join(dir, path), body)
 	}
 	out, importOut := newImportTestOutput()
-	if err := newImporterForTest(importOut).importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := newImporterForTest(importOut).ImportFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
 		t.Fatal(err)
 	}
 	want := "  ! not imported, left in place (sync neither copies nor removes them):\n" +
@@ -185,7 +185,7 @@ func TestImportFromClaude_NoLeftBehindListWhenEverythingIsImported(t *testing.T)
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, ".claude/skills/style/SKILL.md"), "---\nname: style\ndescription: d\n---\n\nBody.\n")
 	out, importOut := newImportTestOutput()
-	if err := newImporterForTest(importOut).importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := newImporterForTest(importOut).ImportFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(out.String(), "not imported") {
@@ -213,7 +213,7 @@ func TestImportFromClaude_DoesNotListSyncedOutput(t *testing.T) {
 	writeFile(t, filepath.Join(dir, ".claude/rules/extra/notes.txt"), "not markdown\n")
 	writeFile(t, filepath.Join(dir, ".claude/generated.md"), "<!-- Generated by agnostic-ai. Do not edit this file directly; edit specs under .agnostic-ai/ and run `agnostic-ai sync`. -->\n\nx\n")
 	out, importOut := newImportTestOutput()
-	if err := newImporterForTest(importOut).importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := newImporterForTest(importOut).ImportFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
 		t.Fatal(err)
 	}
 	got := out.String()

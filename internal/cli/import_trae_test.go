@@ -150,7 +150,7 @@ func TestImportTrae_LegacyFlatSkillStillImports(t *testing.T) {
 
 // trae must stay a known import source.
 func TestImportTrae_KnownSourceWiredIn(t *testing.T) {
-	if !isKnownImportSource("trae") {
+	if !IsKnownImportSource("trae") {
 		t.Error("trae should be a known import source")
 	}
 	sources := importSources()

@@ -31,7 +31,7 @@ var codexAgentDirs = []string{".codex/agents", ".agents/agents"}
 
 const (
 	codexDir        = ".codex"
-	codexConfigTOML = ".codex/config.toml"
+	CodexConfigTOML = ".codex/config.toml"
 )
 
 // codexSkillsDirs lists every per-skill folder the importer scans.
@@ -46,7 +46,7 @@ var codexSkillsDirs = []string{".agents/skills", ".codex/skills"}
 // `.md` per agent to dstDir. Frontmatter captures `name`, `description`,
 // `model`, and codex-specific `x-codex.*` keys; the body comes from
 // `developer_instructions`.
-func (im importer) importCodexAgents(root, dstDir string) (int, error) {
+func (im Importer) importCodexAgents(root, dstDir string) (int, error) {
 	count := 0
 	seen := map[string]bool{}
 	claudePresent := im.claudeTreeExists(root)
@@ -109,7 +109,7 @@ func canonicalSpecSlug(name string) string {
 	return strings.ToLower(strings.ReplaceAll(name, "_", "-"))
 }
 
-func (im importer) readCodexAgentTOML(path string) (map[string]any, error) {
+func (im Importer) readCodexAgentTOML(path string) (map[string]any, error) {
 	doc := map[string]any{}
 	data, err := im.readRegular(path)
 	if projectfs.NamesFile(err) {
@@ -149,7 +149,7 @@ var codexAgentTopLevel = map[string]bool{
 // differs from the canonical slug it lands under `x-codex.name` so the
 // codex emitter still produces TOML with the runtime-expected
 // underscored identifier.
-func (im importer) mergeOrWriteCodexAgentSpec(dstDir, canonical, codexName string, doc map[string]any, scope string, tiers map[string]config.ModelTier) (bool, error) {
+func (im Importer) mergeOrWriteCodexAgentSpec(dstDir, canonical, codexName string, doc map[string]any, scope string, tiers map[string]config.ModelTier) (bool, error) {
 	path := filepath.Join(dstDir, canonical+".md")
 	existing, err := im.readRegular(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -162,7 +162,7 @@ func (im importer) mergeOrWriteCodexAgentSpec(dstDir, canonical, codexName strin
 	if err != nil {
 		return false, err
 	}
-	if err := im.merging().importWriteFile(path, []byte(merged), 0o644); err != nil {
+	if err := im.merging().ImportWriteFile(path, []byte(merged), 0o644); err != nil {
 		return false, fmt.Errorf("write %s: %w", path, err)
 	}
 	return true, nil
@@ -174,7 +174,7 @@ func (im importer) mergeOrWriteCodexAgentSpec(dstDir, canonical, codexName strin
 // the canonical (dash) slug so the on-disk filename and frontmatter
 // stay aligned; when the codex runtime name differs it is preserved
 // under `x-codex.name`.
-func (im importer) writeCodexAgentSpec(path, canonical, codexName string, doc map[string]any, scope string) error {
+func (im Importer) writeCodexAgentSpec(path, canonical, codexName string, doc map[string]any, scope string) error {
 	body, _ := doc["developer_instructions"].(string)
 	body = strings.TrimRight(body, "\n")
 
@@ -208,7 +208,7 @@ func (im importer) writeCodexAgentSpec(path, canonical, codexName string, doc ma
 	}
 	out := "---\n" + string(raw) + "---\n\n" + body + "\n"
 
-	if err := im.importWriteFile(path, []byte(out), 0o644); err != nil {
+	if err := im.ImportWriteFile(path, []byte(out), 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil
@@ -224,7 +224,7 @@ func (im importer) writeCodexAgentSpec(path, canonical, codexName string, doc ma
 // model and effort that equal what the spec's tier gives Codex are the
 // tier's, so they add nothing; so is an id the tier's alias had in an
 // earlier release.
-func (im importer) mergeCodexAgentIntoExisting(existing, path, codexName string, doc map[string]any, tiers map[string]config.ModelTier) (string, error) {
+func (im Importer) mergeCodexAgentIntoExisting(existing, path, codexName string, doc map[string]any, tiers map[string]config.ModelTier) (string, error) {
 	data := []byte(existing)
 	front, _, closing, ok := spec.SplitRawFrontmatter(data)
 	if !ok || hasMarkdownOpeningBlock(spec.KindAgent, data) {
@@ -440,20 +440,20 @@ func splitCodexAgentFrontmatter(doc string) (string, string, bool) {
 	return front, body, true
 }
 
-func (im importer) importCodexSkills(root, dstDir string) (int, error) {
+func (im Importer) importCodexSkills(root, dstDir string) (int, error) {
 	count := 0
 	seen := map[string]bool{}
 	claudePresent := im.claudeTreeExists(root)
-	locations, err := im.findScopedSkillDirs(root, codexSkillsDirs[0])
+	locations, err := im.FindScopedSkillDirs(root, codexSkillsDirs[0])
 	if err != nil {
 		return 0, err
 	}
-	locations = append(locations, scopedSkillDir{path: filepath.Join(root, codexSkillsDirs[1])})
+	locations = append(locations, scopedSkillDir{Path: filepath.Join(root, codexSkillsDirs[1])})
 	rootScopeFirst(locations)
 	folders := skillFolderClaims{}
 	flat := map[string]map[string]string{}
 	for _, location := range locations {
-		srcDir := location.path
+		srcDir := location.Path
 		entries, err := os.ReadDir(srcDir)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
@@ -550,7 +550,7 @@ func quoteCodexSkillHash(data []byte) ([]byte, error) {
 	return []byte("---\n" + strings.TrimRight(quoted, "\n") + "\n---\n" + string(body)), nil
 }
 
-func (im importer) mergeCodexSkillIntoExisting(src, dst string) error {
+func (im Importer) mergeCodexSkillIntoExisting(src, dst string) error {
 	codexOnlyTopLevel, err := im.codexOnlyTopLevelEntries(src, dst)
 	if err != nil {
 		return err
@@ -578,7 +578,7 @@ func (im importer) mergeCodexSkillIntoExisting(src, dst string) error {
 			return skipLeftOut(info.IsDir())
 		}
 		target := filepath.Join(dst, rel)
-		if info.IsDir() || !info.Mode().IsRegular() || im.files.ReadsAsLink(path) || im.isSyncBackup(path) {
+		if info.IsDir() || !info.Mode().IsRegular() || im.Files.ReadsAsLink(path) || im.isSyncBackup(path) {
 			return nil
 		}
 		if _, err := os.Stat(target); err == nil {
@@ -592,14 +592,14 @@ func (im importer) mergeCodexSkillIntoExisting(src, dst string) error {
 		if header.Leads(path, string(body)) {
 			return nil
 		}
-		if err := im.importMkdirAll(filepath.Dir(target)); err != nil {
+		if err := im.ImportMkdirAll(filepath.Dir(target)); err != nil {
 			return err
 		}
-		return im.importWriteFile(target, body, info.Mode().Perm())
+		return im.ImportWriteFile(target, body, info.Mode().Perm())
 	})
 }
 
-func (im importer) codexOnlyTopLevelEntries(src, dst string) ([]string, error) {
+func (im Importer) codexOnlyTopLevelEntries(src, dst string) ([]string, error) {
 	seen := map[string]bool{}
 	var out []string
 	err := filepath.WalkDir(src, func(path string, entry fs.DirEntry, err error) error {
@@ -609,7 +609,7 @@ func (im importer) codexOnlyTopLevelEntries(src, dst string) ([]string, error) {
 		if path != src && leftOutOfImport(entry.Name(), entry.IsDir()) {
 			return skipLeftOut(entry.IsDir())
 		}
-		if !entry.Type().IsRegular() || im.files.ReadsAsLink(path) || im.isSyncBackup(path) {
+		if !entry.Type().IsRegular() || im.Files.ReadsAsLink(path) || im.isSyncBackup(path) {
 			return nil
 		}
 		rel, err := filepath.Rel(src, path)
@@ -651,7 +651,7 @@ func (im importer) codexOnlyTopLevelEntries(src, dst string) ([]string, error) {
 // merge (#313) so existing top-level scalars keep their original style
 // (a hand-quoted `allowed-tools: "Read, Bash(*)"` survives byte-for-
 // byte).
-func (im importer) recordCodexSkillAssets(skillPath string, names []string) error {
+func (im Importer) recordCodexSkillAssets(skillPath string, names []string) error {
 	data, err := im.readRegular(skillPath)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", skillPath, err)
@@ -687,14 +687,14 @@ func (im importer) recordCodexSkillAssets(skillPath string, names []string) erro
 		return fmt.Errorf("upsert x-codex.assets: %w", err)
 	}
 	out := rewriteSpecFrontmatter(data, func(string) string { return newFront })
-	return im.importWriteFile(skillPath, out, 0o644)
+	return im.ImportWriteFile(skillPath, out, 0o644)
 }
 
-// codexConfigDoc mirrors the relevant `.codex/config.toml` shape: nested
+// CodexConfigDoc mirrors the relevant `.codex/config.toml` shape: nested
 // `[[hooks.<event>]]` arrays and `[mcp_servers.<name>]` tables.
-type codexConfigDoc struct {
+type CodexConfigDoc struct {
 	Hooks      map[string][]codexHookGroup `toml:"hooks"`
-	MCPServers map[string]codexMCPEntry    `toml:"mcp_servers"`
+	MCPServers map[string]CodexMCPEntry    `toml:"mcp_servers"`
 }
 
 // codexHookGroup mirrors one `[[hooks.<event>]]` table in the vendor's
@@ -758,7 +758,7 @@ type codexHookEntry struct {
 	Input  map[string]any `toml:"input"`
 }
 
-type codexMCPEntry struct {
+type CodexMCPEntry struct {
 	Command string            `toml:"command"`
 	Args    []string          `toml:"args"`
 	Env     map[string]string `toml:"env"`
@@ -843,7 +843,7 @@ type codexMCPOAuth struct {
 // can carry timeout + statusMessage.
 //
 // Returns (hooks, mcps).
-func (im importer) importCodexConfig(root, hooksDst, mcpsDst string) (int, int, error) {
+func (im Importer) importCodexConfig(root, hooksDst, mcpsDst string) (int, int, error) {
 	hooksByKey, mcpServers, err := im.readCodexConfigTOML(root)
 	if err != nil {
 		return 0, 0, err
@@ -887,13 +887,13 @@ type codexHookSlot struct {
 // dedupe-keyed map of hooks plus the MCP servers section. The dedupe key
 // uses (event, matcher, command) so the standalone hooks.json layer can
 // overwrite TOML-defined entries that carry less information.
-func (im importer) readCodexConfigTOML(root string) (map[codexHookKey]*codexHookSlot, map[string]codexMCPEntry, error) {
-	return im.readCodexConfigTOMLFile(filepath.Join(root, codexConfigTOML))
+func (im Importer) readCodexConfigTOML(root string) (map[codexHookKey]*codexHookSlot, map[string]CodexMCPEntry, error) {
+	return im.ReadCodexConfigTOMLFile(filepath.Join(root, CodexConfigTOML))
 }
 
-// readCodexConfigTOMLFile is readCodexConfigTOML for a config.toml at
+// ReadCodexConfigTOMLFile is readCodexConfigTOML for a config.toml at
 // any path, such as the user one under CODEX_HOME.
-func (im importer) readCodexConfigTOMLFile(path string) (map[codexHookKey]*codexHookSlot, map[string]codexMCPEntry, error) {
+func (im Importer) ReadCodexConfigTOMLFile(path string) (map[codexHookKey]*codexHookSlot, map[string]CodexMCPEntry, error) {
 	hooks := map[codexHookKey]*codexHookSlot{}
 	data, err := im.readRegular(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -902,7 +902,7 @@ func (im importer) readCodexConfigTOMLFile(path string) (map[codexHookKey]*codex
 	if err != nil {
 		return nil, nil, fmt.Errorf("read %s: %w", path, err)
 	}
-	var doc codexConfigDoc
+	var doc CodexConfigDoc
 	if _, err := toml.Decode(string(data), &doc); err != nil {
 		return nil, nil, fmt.Errorf("parse %s: %w", path, err)
 	}
@@ -957,7 +957,7 @@ func addCodexTOMLHook(hooks map[codexHookKey]*codexHookSlot, event, matcher stri
 // dedupe map. When the same (event, matcher, command) appears in both,
 // the JSON entry wins so timeout + statusMessage propagate even when
 // the TOML copy carried only matcher + command.
-func (im importer) mergeCodexHooksJSON(root string, hooks map[codexHookKey]*codexHookSlot) error {
+func (im Importer) mergeCodexHooksJSON(root string, hooks map[codexHookKey]*codexHookSlot) error {
 	path := filepath.Join(root, codexDir, "hooks.json")
 	s, found, err := readNativeJSONWithImporter[claudehooks.Settings](im, path, false)
 	if err != nil || !found {
@@ -1040,7 +1040,7 @@ func mergeCodexHookSlot(hooks map[codexHookKey]*codexHookSlot, k codexHookKey, e
 // writeCodexHooksFromMap emits one yaml per discovered hook. Hooks are
 // written in (event, order) order so a re-import produces byte-stable
 // output regardless of which source file changed.
-func (im importer) writeCodexHooksFromMap(hooks map[codexHookKey]*codexHookSlot, dstDir string) (int, error) {
+func (im Importer) writeCodexHooksFromMap(hooks map[codexHookKey]*codexHookSlot, dstDir string) (int, error) {
 	slots := make([]*codexHookSlot, 0, len(hooks))
 	for _, slot := range hooks {
 		slots = append(slots, slot)
@@ -1060,7 +1060,7 @@ func (im importer) writeCodexHooksFromMap(hooks map[codexHookKey]*codexHookSlot,
 		if h.Type == "mcp_tool" {
 			// identity is server+tool rather than a command string;
 			// hookSpecName only cares that its input hashes stably.
-			name = hookSpecName(slot.event, h.Matcher, []string{h.Server, h.Tool})
+			name = HookSpecName(slot.event, h.Matcher, []string{h.Server, h.Tool})
 			doc = map[string]any{
 				"name":   name,
 				"event":  slot.event,
@@ -1073,7 +1073,7 @@ func (im importer) writeCodexHooksFromMap(hooks map[codexHookKey]*codexHookSlot,
 				doc["input"] = h.Input
 			}
 		} else {
-			name = hookSpecName(slot.event, h.Matcher, []string{h.Command})
+			name = HookSpecName(slot.event, h.Matcher, []string{h.Command})
 			doc = map[string]any{
 				"name":    name,
 				"event":   slot.event,
@@ -1102,7 +1102,7 @@ func (im importer) writeCodexHooksFromMap(hooks map[codexHookKey]*codexHookSlot,
 		if h.StatusMessage != "" {
 			doc["statusMessage"] = h.StatusMessage
 		}
-		if err := im.writeHookSpecFile(dstDir, name, doc); err != nil {
+		if err := im.WriteHookSpecFile(dstDir, name, doc); err != nil {
 			return count, err
 		}
 		count++
@@ -1142,16 +1142,16 @@ func codexMCPOAuthDoc(o codexMCPOAuth) map[string]any {
 	return out
 }
 
-func (im importer) writeCodexMCPs(servers map[string]codexMCPEntry, dstDir string) (int, error) {
-	for _, note := range droppedCodexEnvironmentNotes(servers) {
+func (im Importer) writeCodexMCPs(servers map[string]CodexMCPEntry, dstDir string) (int, error) {
+	for _, note := range DroppedCodexEnvironmentNotes(servers) {
 		im.output().Keptf("note: %s\n", note)
 	}
-	return im.writeMCPYAMLs("codex", codexMCPDocs(servers), dstDir)
+	return im.writeMCPYAMLs("codex", CodexMCPDocs(servers), dstDir)
 }
 
-// droppedCodexEnvironmentNotes names each server whose old
+// DroppedCodexEnvironmentNotes names each server whose old
 // experimental_environment value codexMCPDocs leaves out.
-func droppedCodexEnvironmentNotes(servers map[string]codexMCPEntry) []string {
+func DroppedCodexEnvironmentNotes(servers map[string]CodexMCPEntry) []string {
 	var notes []string
 	for _, name := range sortedMapKeys(servers) {
 		s := servers[name]
@@ -1180,12 +1180,12 @@ func escapedStringAnyMap(m map[string]string) map[string]any {
 	return out
 }
 
-// codexMCPDocs converts each `[mcp_servers.<name>]` table to its spec
+// CodexMCPDocs converts each `[mcp_servers.<name>]` table to its spec
 // fields. A variable Codex forwards by name reads back as the spec's
 // `${NAME}`: an `env_vars` name as an `env` entry, `bearer_token_env_var`
 // as an `Authorization: Bearer` header, and an `env_http_headers` entry
 // as that header (#1619).
-func codexMCPDocs(servers map[string]codexMCPEntry) map[string]any {
+func CodexMCPDocs(servers map[string]CodexMCPEntry) map[string]any {
 	docs := make(map[string]any, len(servers))
 	for name, s := range servers {
 		doc := map[string]any{"name": name}
@@ -1238,7 +1238,7 @@ func codexMCPDocs(servers map[string]codexMCPEntry) map[string]any {
 // addCodexRemoteMCPDoc writes the url, headers and OAuth keys of an HTTP
 // server to doc. A header Codex reads from the environment becomes a
 // reference, unless a literal header of that name already exists.
-func addCodexRemoteMCPDoc(doc map[string]any, s codexMCPEntry) {
+func addCodexRemoteMCPDoc(doc map[string]any, s CodexMCPEntry) {
 	doc["type"] = "http"
 	doc["url"] = spec.EscapeEnvRefs(s.URL)
 	headers := escapedStringAnyMap(s.HTTPHeaders)
@@ -1285,7 +1285,7 @@ func addCodexRemoteMCPDoc(doc map[string]any, s codexMCPEntry) {
 
 // addCodexStdioMCPDoc writes the command keys of a stdio server to doc. A
 // plain forwarded variable becomes a reference in env, unless env sets it.
-func addCodexStdioMCPDoc(doc map[string]any, s codexMCPEntry, env map[string]any) {
+func addCodexStdioMCPDoc(doc map[string]any, s CodexMCPEntry, env map[string]any) {
 	doc["type"] = "stdio"
 	if s.Command != "" {
 		doc["command"] = s.Command

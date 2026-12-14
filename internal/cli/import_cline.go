@@ -58,7 +58,7 @@ var clineSkillsDirs = []string{
 	filepath.Join(".agents", "skills"),
 }
 
-// importFromCline reads an existing Cline project and writes specs into
+// ImportFromCline reads an existing Cline project and writes specs into
 // the configured source directories, reversing the cline emit:
 //
 //   - `.clinerules/*.md` and `.cline/rules/*.md` use the shared rule
@@ -78,7 +78,7 @@ var clineSkillsDirs = []string{
 //   - `.cline/skills/`, `.clinerules/skills/`, `.claude/skills/`, and `.agents/skills/`
 //     reconstruct native skill folders with bundled assets. Earlier paths
 //     win same-name collisions.
-func (im importer) importFromCline(root string, src config.Sources) error {
+func (im Importer) ImportFromCline(root string, src config.Sources) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills); err != nil {
 		return err
 	}
@@ -124,7 +124,7 @@ func (im importer) importFromCline(root string, src config.Sources) error {
 // the first file to claim a name wins, so a `.yml` written by the
 // current release beats a `.md` left by an older one. A missing
 // directory is a no-op.
-func (im importer) importClineAgents(src, dstDir string) (int, error) {
+func (im Importer) importClineAgents(src, dstDir string) (int, error) {
 	entries, err := os.ReadDir(src)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil

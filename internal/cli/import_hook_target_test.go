@@ -50,7 +50,7 @@ func TestImportClaudeSettingsOverlay_DropsTheTargetEnv(t *testing.T) {
 	if _, err := importClaudeSettingsOverlay(dir, filepath.Join(dir, "settings")); err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile(claudeOverlayPath(dir))
+	data, err := os.ReadFile(ClaudeOverlayPath(dir))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestImportClaudeSettingsOverlay_KeepsTheUsersEnvOrder(t *testing.T) {
 	if _, err := importClaudeSettingsOverlay(dir, filepath.Join(dir, "settings")); err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile(claudeOverlayPath(dir))
+	data, err := os.ReadFile(ClaudeOverlayPath(dir))
 	if err != nil {
 		t.Fatal(err)
 	}

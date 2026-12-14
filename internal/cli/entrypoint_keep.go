@@ -46,7 +46,7 @@ func keepHandWrittenInstructionsWithAccess(cfg *config.Config, b spec.Bundle, ta
 	if err != nil {
 		return err
 	}
-	held, err := heldInstructionsWithSession(sess, captured)
+	held, err := HeldInstructionsWithSession(sess, captured)
 	if err != nil {
 		return err
 	}
@@ -62,7 +62,7 @@ func keepHandWrittenInstructionsWithAccess(cfg *config.Config, b spec.Bundle, ta
 				continue
 			}
 		}
-		uncaptured, err := im.handWrittenUncaptured(f.Path, held)
+		uncaptured, err := im.HandWrittenUncaptured(f.Path, held)
 		if err != nil {
 			return nothingWritten{err}
 		}
@@ -142,18 +142,18 @@ func withoutNothingWritten(err error) error {
 // layer: personal text there reaches the same files, so it is held too,
 // and import must not copy it into the shared body.
 func heldInstructions(captured string) (string, error) {
-	return heldInstructionsWithSession(nil, captured)
+	return HeldInstructionsWithSession(nil, captured)
 }
 
 // importSourceFor names an import source that reads f: its first reader
 // with an importer, else codex for the root AGENTS.md, which it reads.
 func importSourceFor(f entryPointFile) string {
 	for _, r := range f.Readers {
-		if slices.Contains(importSourceNames, r) {
+		if slices.Contains(ImportSourceNames, r) {
 			return r
 		}
 	}
-	if filepath.ToSlash(f.Path) == claudeAgentsMainFile {
+	if filepath.ToSlash(f.Path) == ClaudeAgentsMainFile {
 		return "codex"
 	}
 	return "all"

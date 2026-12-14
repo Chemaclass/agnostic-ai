@@ -20,40 +20,40 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
-// mcpFileImporters maps each whole MCP file an importer reads to that
+// McpFileImporters maps each whole MCP file an importer reads to that
 // importer.
-var mcpFileImporters = map[string]string{
+var McpFileImporters = map[string]string{
 	filepath.ToSlash(cursorMCPFile): "cursor",
-	claudeMCPFile:                   "claude",
-	kiroMCPFile:                     "kiro",
+	ClaudeMCPFile:                   "claude",
+	KiroMCPFile:                     "kiro",
 	".junie/mcp/mcp.json":           "junie",
-	factoryMCPFile:                  "factory",
-	traeMCPFile:                     "trae",
-	windsurfMCPFile:                 "windsurf",
-	warpMCPFile:                     "warp",
+	FactoryMCPFile:                  "factory",
+	TraeMCPFile:                     "trae",
+	WindsurfMCPFile:                 "windsurf",
+	WarpMCPFile:                     "warp",
 }
 
 // importJSONMCPMap reads servers from the given JSON key and writes one YAML file per server.
-func (im importer) importJSONMCPMap(target, srcPath, mapKey, dstDir string) (int, error) {
-	servers, err := im.readJSONMapAt(srcPath, mapKey)
+func (im Importer) importJSONMCPMap(target, srcPath, mapKey, dstDir string) (int, error) {
+	servers, err := im.ReadJSONMapAt(srcPath, mapKey)
 	if err != nil || len(servers) == 0 {
 		return 0, err
 	}
 	return im.writeMCPYAMLs(target, servers, dstDir)
 }
 
-// readJSONMapAt reads the map at a literal JSON key, such as "amp.mcpServers".
-func (im importer) readJSONMapAt(srcPath, mapKey string) (map[string]any, error) {
+// ReadJSONMapAt reads the map at a literal JSON key, such as "amp.mcpServers".
+func (im Importer) ReadJSONMapAt(srcPath, mapKey string) (map[string]any, error) {
 	return im.readJSONMapAtWith(srcPath, mapKey, false)
 }
 
-// readJSONCMapAt is readJSONMapAt for a file the tool reads as JSONC.
-func (im importer) readJSONCMapAt(srcPath, mapKey string) (map[string]any, error) {
+// ReadJSONCMapAt is readJSONMapAt for a file the tool reads as JSONC.
+func (im Importer) ReadJSONCMapAt(srcPath, mapKey string) (map[string]any, error) {
 	return im.readJSONMapAtWith(srcPath, mapKey, true)
 }
 
-func (im importer) readJSONMapAtWith(srcPath, mapKey string, jsonc bool) (map[string]any, error) {
-	data, found, err := im.readNativeJSONBytes(srcPath, false)
+func (im Importer) readJSONMapAtWith(srcPath, mapKey string, jsonc bool) (map[string]any, error) {
+	data, found, err := im.ReadNativeJSONBytes(srcPath, false)
 	if err != nil || !found {
 		return nil, err
 	}
@@ -76,7 +76,7 @@ func (im importer) readJSONMapAtWith(srcPath, mapKey string, jsonc bool) (map[st
 	return im.importableMCPServers(srcPath, mapKey, data, m)
 }
 
-func (im importer) importableMCPServers(srcPath, mapKey string, data []byte, servers map[string]any) (map[string]any, error) {
+func (im Importer) importableMCPServers(srcPath, mapKey string, data []byte, servers map[string]any) (map[string]any, error) {
 	skipped, err := im.skipAppliedPackMCPs(srcPath, mapKey, data)
 	if err != nil {
 		return nil, err
@@ -95,7 +95,7 @@ func (im importer) importableMCPServers(srcPath, mapKey string, data []byte, ser
 	return out, nil
 }
 
-type mcpSpecOrderHints map[string][]string
+type McpSpecOrderHints map[string][]string
 
 // writeMCPYAMLs writes one project MCP spec per server, read from
 // target's native file. target's own environment references become the
@@ -103,7 +103,7 @@ type mcpSpecOrderHints map[string][]string
 // reference too: import cannot tell a token from a setting, and a spec
 // is a file meant to be committed (#1619). So does each credential in a
 // `url` or `args` URL.
-func (im importer) writeMCPYAMLs(target string, servers map[string]any, dstDir string, orders ...mcpSpecOrderHints) (int, error) {
+func (im Importer) writeMCPYAMLs(target string, servers map[string]any, dstDir string, orders ...McpSpecOrderHints) (int, error) {
 	return im.writeMCPYAMLsReading(target, servers, dstDir, mcpRefReader(target), orders...)
 }
 
@@ -123,17 +123,17 @@ func mcpRefReader(target string) func(map[string]any) {
 // writeMCPYAMLsReading is writeMCPYAMLs with the step that turns a
 // server's own reference form into the spec's `${NAME}` given by the
 // caller, for a file whose form differs from the target's other files.
-func (im importer) writeMCPYAMLsReading(target string, servers map[string]any, dstDir string, readRefs func(map[string]any), orders ...mcpSpecOrderHints) (int, error) {
+func (im Importer) writeMCPYAMLsReading(target string, servers map[string]any, dstDir string, readRefs func(map[string]any), orders ...McpSpecOrderHints) (int, error) {
 	for _, raw := range servers {
 		if server, ok := raw.(map[string]any); ok {
 			if target == "factory" {
-				normalizeFactoryMCPEntry(server)
+				NormalizeFactoryMCPEntry(server)
 			}
 			readRefs(server)
 		}
 	}
-	refs := referenceMCPLiteralsFor(target, servers)
-	count, err := im.writeMCPSpecs(servers, dstDir, orders...)
+	refs := ReferenceMCPLiteralsFor(target, servers)
+	count, err := im.WriteMCPSpecs(servers, dstDir, orders...)
 	if err != nil {
 		return count, err
 	}
@@ -141,7 +141,7 @@ func (im importer) writeMCPYAMLsReading(target string, servers map[string]any, d
 	return count, nil
 }
 
-// writeMCPSpecs writes one yaml file per server into dstDir. Each
+// WriteMCPSpecs writes one yaml file per server into dstDir. Each
 // destination doc has `name: <key>` prepended; server fields pass
 // through verbatim so transport-specific keys (command/args/env or
 // url/headers) survive a round-trip. An `env` or `headers` value that
@@ -151,25 +151,25 @@ func (im importer) writeMCPYAMLsReading(target string, servers map[string]any, d
 // shape (`url` present → `type: http`) so re-emit picks the same
 // branch in adapter buildMCPEntry helpers and the round-trip
 // converges.
-func (im importer) writeMCPSpecs(servers map[string]any, dstDir string, orders ...mcpSpecOrderHints) (int, error) {
+func (im Importer) WriteMCPSpecs(servers map[string]any, dstDir string, orders ...McpSpecOrderHints) (int, error) {
 	names := slices.Sorted(maps.Keys(servers))
 	if err := spec.ValidateMCPNames(names); err != nil {
 		return 0, err
 	}
 	for _, name := range names {
-		if err := refuseDataStreamMCP(im.files.NamesDataStream, name, filepath.Join(dstDir, spec.MCPFileName(name))); err != nil {
+		if err := RefuseDataStreamMCP(im.Files.NamesDataStream, name, filepath.Join(dstDir, spec.MCPFileName(name))); err != nil {
 			return 0, err
 		}
 	}
 	count := 0
 	for _, name := range names {
 		entry, _ := servers[name].(map[string]any)
-		raw, err := encodeMCPSpec(name, entry, orders)
+		raw, err := EncodeMCPSpec(name, entry, orders)
 		if err != nil {
 			return count, err
 		}
 		path := filepath.Join(dstDir, spec.MCPFileName(name))
-		if err := im.importWriteFile(path, raw, 0o644); err != nil {
+		if err := im.ImportWriteFile(path, raw, 0o644); err != nil {
 			return count, fmt.Errorf("write %s: %w", path, err)
 		}
 		count++
@@ -177,7 +177,7 @@ func (im importer) writeMCPSpecs(servers map[string]any, dstDir string, orders .
 	return count, nil
 }
 
-func encodeMCPSpec(name string, entry map[string]any, orders []mcpSpecOrderHints) ([]byte, error) {
+func EncodeMCPSpec(name string, entry map[string]any, orders []McpSpecOrderHints) ([]byte, error) {
 	doc := map[string]any{"name": name}
 	maps.Copy(doc, markMCPLiterals(entry))
 	if _, hasType := doc["type"]; !hasType {
@@ -192,7 +192,7 @@ func encodeMCPSpec(name string, entry map[string]any, orders []mcpSpecOrderHints
 	return raw, nil
 }
 
-func marshalMCPSpec(doc map[string]any, name string, orders []mcpSpecOrderHints) ([]byte, error) {
+func marshalMCPSpec(doc map[string]any, name string, orders []McpSpecOrderHints) ([]byte, error) {
 	if len(orders) == 0 || len(orders[0][name]) == 0 {
 		return yaml.Marshal(doc)
 	}
@@ -221,11 +221,11 @@ func marshalMCPSpec(doc map[string]any, name string, orders []mcpSpecOrderHints)
 	return yaml.Marshal(&node)
 }
 
-// mcpLiteralRef is one value import rewrote so the spec holds no
+// McpLiteralRef is one value import rewrote so the spec holds no
 // secret: a literal replaced with a reference, or a reference whose
 // default was removed.
-type mcpLiteralRef struct {
-	server, field, key string
+type McpLiteralRef struct {
+	server, Field, key string
 	// value is the reference the spec now holds.
 	value    string
 	variable string
@@ -235,14 +235,14 @@ type mcpLiteralRef struct {
 	ran string
 	// prompted is the id of a VS Code `${input:id}` prompt the value used.
 	prompted string
-	// leftOut marks a server import did not write, because field holds
+	// LeftOut marks a server import did not write, because field holds
 	// URLs it cannot rewrite.
-	leftOut bool
+	LeftOut bool
 }
 
-type mcpLiteral struct {
-	server, field, key string
-	prefix, secret     string
+type McpLiteral struct {
+	Server, Field, Key string
+	Prefix, Secret     string
 	// replace writes text in place of the secret.
 	replace func(text string)
 	// value is what the field holds now.
@@ -360,7 +360,7 @@ func credentialSettingValue(key, value string) bool {
 	if !literalSettingValue(key, value) {
 		return false
 	}
-	return preview.CredentialKey(key) && !settingNamesNoSecret(value) || mcpCredentialSetting(key, value)
+	return preview.CredentialKey(key) && !settingNamesNoSecret(value) || McpCredentialSetting(key, value)
 }
 
 type mcpCredentialSpan struct {
@@ -513,17 +513,17 @@ var (
 // stays outside the reference. A URL credential in `url` or `args`
 // becomes a reference too (see mcpURLLiterals). See mcpLiteralNames for
 // the variable names.
-func referenceMCPLiterals(servers map[string]any) []mcpLiteralRef {
-	return referenceMCPLiteralsFor("", servers)
+func referenceMCPLiterals(servers map[string]any) []McpLiteralRef {
+	return ReferenceMCPLiteralsFor("", servers)
 }
 
 // grokTemplateValue is a whole value Grok fills in itself, such as the
 // `{{session_id}}` header in docs.x.ai/build/features/mcp-servers.
 var grokTemplateValue = regexp.MustCompile(`^\{\{\s*[A-Za-z_][A-Za-z0-9_]*\s*\}\}$`)
 
-func referenceMCPLiteralsFor(target string, servers map[string]any) []mcpLiteralRef {
-	var refs []mcpLiteralRef
-	var literals []mcpLiteral
+func ReferenceMCPLiteralsFor(target string, servers map[string]any) []McpLiteralRef {
+	var refs []McpLiteralRef
+	var literals []McpLiteral
 	referenced := map[string]bool{}
 	for _, name := range slices.Sorted(maps.Keys(servers)) {
 		server, _ := servers[name].(map[string]any)
@@ -550,15 +550,15 @@ func referenceMCPLiteralsFor(target string, servers map[string]any) []mcpLiteral
 					}
 					values[key] = stripped
 					for _, variable := range defaulted {
-						refs = append(refs, mcpLiteralRef{server: name, field: field, key: key, value: stripped, variable: variable, defaulted: true})
+						refs = append(refs, McpLiteralRef{server: name, Field: field, key: key, value: stripped, variable: variable, defaulted: true})
 					}
 					continue
 				}
-				l := mcpLiteral{server: name, field: field, key: key, secret: value,
+				l := McpLiteral{Server: name, Field: field, Key: key, Secret: value,
 					replace: func(text string) { values[key] = text },
 					value:   func() string { return values[key].(string) }}
 				if token, ok := strings.CutPrefix(value, "Bearer "); ok && field == "headers" && token != "" {
-					l.prefix, l.secret = "Bearer ", token
+					l.Prefix, l.Secret = "Bearer ", token
 				}
 				literals = append(literals, l)
 			}
@@ -566,31 +566,31 @@ func referenceMCPLiteralsFor(target string, servers map[string]any) []mcpLiteral
 		urlLiterals, urlRefs, unreadable := mcpURLLiterals(target, name, server, referenced)
 		if unreadable != "" {
 			delete(servers, name)
-			literals = slices.DeleteFunc(literals, func(l mcpLiteral) bool { return l.server == name })
-			refs = slices.DeleteFunc(refs, func(r mcpLiteralRef) bool { return r.server == name })
-			refs = append(refs, mcpLiteralRef{server: name, field: unreadable, leftOut: true})
+			literals = slices.DeleteFunc(literals, func(l McpLiteral) bool { return l.Server == name })
+			refs = slices.DeleteFunc(refs, func(r McpLiteralRef) bool { return r.server == name })
+			refs = append(refs, McpLiteralRef{server: name, Field: unreadable, LeftOut: true})
 			continue
 		}
 		literals = append(literals, urlLiterals...)
 		refs = append(refs, urlRefs...)
 	}
-	names := mcpLiteralNames(literals, referenced)
+	names := McpLiteralNames(literals, referenced)
 	for i, variable := range names {
-		literals[i].replace(literals[i].prefix + spec.EnvRef(variable))
+		literals[i].replace(literals[i].Prefix + spec.EnvRef(variable))
 	}
 	for i, variable := range names {
 		l := literals[i]
-		ref := mcpLiteralRef{server: l.server, field: l.field, key: l.key, value: l.value(), variable: variable}
+		ref := McpLiteralRef{server: l.Server, Field: l.Field, key: l.Key, value: l.value(), variable: variable}
 		// A URL credential reports only its reference: a command or prompt
 		// id inside it is part of the secret.
-		if l.field != "env" && l.field != "headers" {
+		if l.Field != "env" && l.Field != "headers" {
 			refs = append(refs, ref)
 			continue
 		}
-		if m := mcpCommandPattern.FindStringSubmatch(l.secret); m != nil {
+		if m := mcpCommandPattern.FindStringSubmatch(l.Secret); m != nil {
 			ref.ran = m[1]
 		}
-		if m := mcpInputPattern.FindStringSubmatch(l.secret); m != nil {
+		if m := mcpInputPattern.FindStringSubmatch(l.Secret); m != nil {
 			ref.prompted = m[1]
 		}
 		refs = append(refs, ref)
@@ -611,7 +611,7 @@ func referenceMCPLiteralsFor(target string, servers map[string]any) []mcpLiteral
 // field, and then the server must be left out. It records the references
 // a value already holds in referenced. A literal reports only its own
 // reference, never the value around it.
-func mcpURLLiterals(target, name string, server map[string]any, referenced map[string]bool) (literals []mcpLiteral, refs []mcpLiteralRef, unreadable string) {
+func mcpURLLiterals(target, name string, server map[string]any, referenced map[string]bool) (literals []McpLiteral, refs []McpLiteralRef, unreadable string) {
 	record := func(value string) {
 		for _, t := range spec.EnvRefTokens(value) {
 			if t.Known() {
@@ -639,11 +639,11 @@ func mcpURLLiterals(target, name string, server map[string]any, referenced map[s
 				stripped, defaulted := spec.StripEnvRefDefaults(pieces[i])
 				v.set(i, stripped)
 				for _, variable := range defaulted {
-					refs = append(refs, mcpLiteralRef{server: name, field: field, key: creds[i], value: stripped, variable: variable, defaulted: true})
+					refs = append(refs, McpLiteralRef{server: name, Field: field, key: creds[i], value: stripped, variable: variable, defaulted: true})
 				}
 				continue
 			}
-			literals = append(literals, mcpLiteral{server: name, field: field, key: creds[i], secret: pieces[i],
+			literals = append(literals, McpLiteral{Server: name, Field: field, Key: creds[i], Secret: pieces[i],
 				replace: func(text string) { v.set(i, text) },
 				value:   func() string { return v.pieces[i] }})
 		}
@@ -659,11 +659,11 @@ func mcpURLLiterals(target, name string, server map[string]any, referenced map[s
 			}
 			return
 		}
-		var stripped []mcpLiteralRef
+		var stripped []McpLiteralRef
 		for _, t := range spec.EnvRefTokens(value) {
 			if t.Known() && t.HasDefault && preview.CredentialDetected(t.Default) {
 				value = strings.Replace(value, t.Text, spec.EnvRef(t.Name), 1)
-				stripped = append(stripped, mcpLiteralRef{server: name, field: field, key: "reference", value: spec.EnvRef(t.Name), variable: t.Name, defaulted: true})
+				stripped = append(stripped, McpLiteralRef{server: name, Field: field, key: "reference", value: spec.EnvRef(t.Name), variable: t.Name, defaulted: true})
 			}
 		}
 		pieces, creds, ok := splitMCPURLCredentials(value)
@@ -739,7 +739,7 @@ func mcpURLLiterals(target, name string, server map[string]any, referenced map[s
 	for _, field := range slices.Sorted(maps.Keys(server)) {
 		if field == "command" || field == "cwd" || field == "requestOptions" || strings.HasPrefix(field, "x-") {
 			jsonvalue.WalkStrings(field, field, server[field], func(path, key, value string) {
-				if unreadable != "" || opencodeMCPEnvReference(target, path, value) {
+				if unreadable != "" || OpencodeMCPEnvReference(target, path, value) {
 					return
 				}
 				named := preview.CredentialKey(key) && !preview.RefOnly(value) && preview.SecretValue(preview.DetectorText(value), false, preview.WeakCredential)
@@ -755,16 +755,16 @@ func mcpURLLiterals(target, name string, server map[string]any, referenced map[s
 // withoutMCPOAuthCredentials returns servers without each one whose
 // `oauth` holds a credential, which has no reference form, with a
 // left-out note for each. A server that is not an object is dropped.
-func withoutMCPOAuthCredentials(servers map[string]any) (map[string]any, []mcpLiteralRef) {
+func withoutMCPOAuthCredentials(servers map[string]any) (map[string]any, []McpLiteralRef) {
 	clean := make(map[string]any, len(servers))
-	var skipped []mcpLiteralRef
+	var skipped []McpLiteralRef
 	for _, name := range slices.Sorted(maps.Keys(servers)) {
 		server, ok := servers[name].(map[string]any)
 		if !ok {
 			continue
 		}
-		if field := mcpOAuthCredential(server["oauth"]); field != "" {
-			skipped = append(skipped, mcpLiteralRef{server: name, field: field, leftOut: true})
+		if field := McpOAuthCredential(server["oauth"]); field != "" {
+			skipped = append(skipped, McpLiteralRef{server: name, Field: field, LeftOut: true})
 			continue
 		}
 		clean[name] = server
@@ -772,7 +772,7 @@ func withoutMCPOAuthCredentials(servers map[string]any) (map[string]any, []mcpLi
 	return clean, skipped
 }
 
-func mcpOAuthCredential(oauth any) string {
+func McpOAuthCredential(oauth any) string {
 	field := ""
 	jsonvalue.WalkStrings("oauth", "oauth", oauth, func(path, key, value string) {
 		if field != "" {
@@ -786,16 +786,16 @@ func mcpOAuthCredential(oauth any) string {
 	return field
 }
 
-// mcpLiteralNames picks one variable per literal. An `env` value reads
+// McpLiteralNames picks one variable per literal. An `env` value reads
 // the variable its key names, and a header reads `<SERVER>_<HEADER>` in
 // upper case. A name that two different values would share, or that the
 // import already references, becomes `<SERVER>_<KEY>`; one still shared
 // gets a `_2`, `_3` suffix in source order. Equal values share a name.
-func mcpLiteralNames(literals []mcpLiteral, referenced map[string]bool) []string {
-	qualified := func(l mcpLiteral) string { return strings.ToUpper(spec.EnvVarName(l.server + "_" + l.key)) }
-	base := func(l mcpLiteral) string {
-		if l.field == "env" {
-			return spec.EnvVarName(l.key)
+func McpLiteralNames(literals []McpLiteral, referenced map[string]bool) []string {
+	qualified := func(l McpLiteral) string { return strings.ToUpper(spec.EnvVarName(l.Server + "_" + l.Key)) }
+	base := func(l McpLiteral) string {
+		if l.Field == "env" {
+			return spec.EnvVarName(l.Key)
 		}
 		return qualified(l)
 	}
@@ -805,7 +805,7 @@ func mcpLiteralNames(literals []mcpLiteral, referenced map[string]bool) []string
 		if secrets[n] == nil {
 			secrets[n] = map[string]bool{}
 		}
-		secrets[n][l.secret] = true
+		secrets[n][l.Secret] = true
 	}
 	owner := map[string]string{}
 	names := make([]string, len(literals))
@@ -816,10 +816,10 @@ func mcpLiteralNames(literals []mcpLiteral, referenced map[string]bool) []string
 		}
 		candidate := n
 		for k := 2; ; k++ {
-			if secret, taken := owner[candidate]; taken && secret == l.secret {
+			if secret, taken := owner[candidate]; taken && secret == l.Secret {
 				break
 			} else if !taken && !referenced[candidate] {
-				owner[candidate] = l.secret
+				owner[candidate] = l.Secret
 				break
 			}
 			candidate = n + "_" + strconv.Itoa(k)
@@ -829,21 +829,21 @@ func mcpLiteralNames(literals []mcpLiteral, referenced map[string]bool) []string
 	return names
 }
 
-func reportMCPLiteralRefs(refs []mcpLiteralRef, out importRunOutput) {
+func reportMCPLiteralRefs(refs []McpLiteralRef, out ImportRunOutput) {
 	reportMCPLiteralRefsWithHint(refs, "import does not copy env or header values or URL credentials into specs; export each variable above in the shell that starts your tool", out)
 }
 
-func reportMCPLiteralRefsWithHint(refs []mcpLiteralRef, hint string, out importRunOutput) {
+func reportMCPLiteralRefsWithHint(refs []McpLiteralRef, hint string, out ImportRunOutput) {
 	if len(refs) == 0 {
 		return
 	}
 	for _, r := range refs {
-		if r.leftOut {
-			out.Keptf("%s MCP server %s: left out; %s holds a credential import cannot rewrite\n", out.Bang(), r.server, r.field)
+		if r.LeftOut {
+			out.Keptf("%s MCP server %s: left out; %s holds a credential import cannot rewrite\n", out.Bang(), r.server, r.Field)
 			continue
 		}
 		if r.defaulted {
-			out.Keptf("%s MCP server %s: %s %s now reads %s without its default; set %s\n", out.Bang(), r.server, r.field, r.key, r.value, r.variable)
+			out.Keptf("%s MCP server %s: %s %s now reads %s without its default; set %s\n", out.Bang(), r.server, r.Field, r.key, r.value, r.variable)
 			continue
 		}
 		was := ""
@@ -853,7 +853,7 @@ func reportMCPLiteralRefsWithHint(refs []mcpLiteralRef, hint string, out importR
 		case r.prompted != "":
 			was = fmt.Sprintf(" (the value prompted for input %s)", r.prompted)
 		}
-		out.Keptf("%s MCP server %s: %s %s now reads %s; set %s%s\n", out.Bang(), r.server, r.field, r.key, r.value, r.variable, was)
+		out.Keptf("%s MCP server %s: %s %s now reads %s; set %s%s\n", out.Bang(), r.server, r.Field, r.key, r.value, r.variable, was)
 	}
 	out.Keptf("  hint: %s\n", hint)
 }
@@ -875,7 +875,7 @@ func secondsTimeoutToMilliseconds(server map[string]any) {
 	server["timeout"] = ms
 }
 
-// withoutMCPCredentials leaves out each server with a literal
+// WithoutMCPCredentials leaves out each server with a literal
 // credential, since the home is meant to be committed and a reference
 // would not write the user's file back unchanged. That is every
 // credential project import finds in a URL, argument, or other field,
@@ -883,25 +883,25 @@ func secondsTimeoutToMilliseconds(server map[string]any) {
 // that holds one by its shape. A plain setting such as `NODE_ENV:
 // production`, a path, a number, and `Bearer ${TOKEN}` stay. The warning names the field, never the
 // value.
-func withoutMCPCredentials(target string, servers map[string]any, skip func(target, name, reason string) error) error {
+func WithoutMCPCredentials(target string, servers map[string]any, skip func(target, name, reason string) error) error {
 	probe, _ := jsonvalue.JSONRoundTrip(servers).(map[string]any)
 	held := map[string]string{}
 	for _, r := range referenceMCPLiterals(probe) {
 		if _, seen := held[r.server]; seen {
 			continue
 		}
-		if r.field != "env" && r.field != "headers" {
-			held[r.server] = r.field
+		if r.Field != "env" && r.Field != "headers" {
+			held[r.server] = r.Field
 			continue
 		}
 		server, _ := servers[r.server].(map[string]any)
-		values, _ := server[r.field].(map[string]any)
+		values, _ := server[r.Field].(map[string]any)
 		value, _ := values[r.key].(string)
 		if preview.RefOnly(value) {
 			continue
 		}
-		if mcpCredentialSetting(r.key, value) {
-			held[r.server] = r.field + "." + r.key
+		if McpCredentialSetting(r.key, value) {
+			held[r.server] = r.Field + "." + r.key
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(held)) {
@@ -913,13 +913,13 @@ func withoutMCPCredentials(target string, servers map[string]any, skip func(targ
 	return nil
 }
 
-// normalizeImportedMCP spells each server's transport the portable
+// NormalizeImportedMCP spells each server's transport the portable
 // way, so the spec renders back to the same entry: Gemini's `httpUrl`
 // is streamable HTTP and a bare `url` is SSE, Copilot's `local` is the
 // stdio default, and OpenHands' `transport` becomes `type` once its
 // saved defaults are dropped. target's own environment references read
 // back as `${NAME}`.
-func normalizeImportedMCP(target string, servers map[string]any) {
+func NormalizeImportedMCP(target string, servers map[string]any) {
 	if target == "codebuddy" {
 		normalizeCodebuddyMCP(servers)
 	}
@@ -952,7 +952,7 @@ func normalizeImportedMCP(target string, servers map[string]any) {
 		case "qoder":
 			normalizeQoderMCP(server)
 		case "cline":
-			normalizeClineMCPEntry(server)
+			NormalizeClineMCPEntry(server)
 			if seconds, ok := server["timeout"].(float64); ok {
 				secondsTimeoutToMilliseconds(server)
 				if ms, ok := server["timeout"].(int); ok && float64(ms)/1000 != seconds {
@@ -960,7 +960,7 @@ func normalizeImportedMCP(target string, servers map[string]any) {
 				}
 			}
 		case "windsurf":
-			normalizeWindsurfMCPEntry(server)
+			NormalizeWindsurfMCPEntry(server)
 		}
 		adapters.EscapeMCPLiterals(target, server)
 		adapters.ReadMCPEnvRefs(target, server)
@@ -975,7 +975,7 @@ func normalizeImportedMCP(target string, servers map[string]any) {
 			continue
 		}
 		if target == "openhands" {
-			canonicalOpenHandsServer(server)
+			CanonicalOpenHandsServer(server)
 			if transport, _ := server["transport"].(string); transport != "" {
 				server["type"] = transport
 			}
@@ -985,7 +985,7 @@ func normalizeImportedMCP(target string, servers map[string]any) {
 	}
 }
 
-func normalizeClineMCPEntry(server map[string]any) {
+func NormalizeClineMCPEntry(server map[string]any) {
 	if transport, _ := server["transport"].(map[string]any); transport != nil {
 		for _, field := range []string{"type", "command", "args", "cwd", "env", "url", "headers"} {
 			delete(server, field)
@@ -1026,11 +1026,11 @@ func normalizeGeminiTransport(server map[string]any) {
 	}
 }
 
-// canonicalOpenHandsServer spells an ~/.openhands/mcp.json entry the way
+// CanonicalOpenHandsServer spells an ~/.openhands/mcp.json entry the way
 // fastmcp reads it. OpenHands saves the whole file with every model field,
 // nulls included, plus `enabled`, whenever `openhands mcp add` or its
 // siblings run, so those defaults must not count as a different server.
-func canonicalOpenHandsServer(server map[string]any) map[string]any {
+func CanonicalOpenHandsServer(server map[string]any) map[string]any {
 	for key, value := range server {
 		if value == nil {
 			delete(server, key)

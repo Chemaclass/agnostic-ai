@@ -21,7 +21,7 @@ type reconciliationEntry struct {
 	Destination string `json:"destination"`
 }
 
-type reconciliationPlan struct {
+type ReconciliationPlan struct {
 	Base     string                `json:"base"`
 	Migrated string                `json:"migrated"`
 	Upstream string                `json:"upstream"`
@@ -46,8 +46,8 @@ func checkReconcileMappings(mappings []string) error {
 	return nil
 }
 
-func planSkillReconciliation(ctx context.Context, base, migrated, upstream string, mappings []string) (reconciliationPlan, error) {
-	plan := reconciliationPlan{Entries: []reconciliationEntry{}}
+func PlanSkillReconciliation(ctx context.Context, base, migrated, upstream string, mappings []string) (ReconciliationPlan, error) {
+	plan := ReconciliationPlan{Entries: []reconciliationEntry{}}
 	if err := checkReconcileMappings(mappings); err != nil {
 		return plan, err
 	}

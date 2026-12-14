@@ -13,7 +13,7 @@ import (
 
 // OpenCode's own default differs between V1 and V2. Preserve a missing
 // native mode through import with the existing per-target delete marker.
-func (im importer) importOpencodeAgentMode(data []byte, dst string) ([]byte, error) {
+func (im Importer) importOpencodeAgentMode(data []byte, dst string) ([]byte, error) {
 	mapping, rest, err := agentImportFrontmatter(data)
 	if err != nil {
 		return nil, fmt.Errorf("parse OpenCode agent: %w", err)

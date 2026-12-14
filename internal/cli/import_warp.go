@@ -18,8 +18,8 @@ import (
 const (
 	warpMainFile     = "AGENTS.md"
 	warpWorkflowsDir = ".warp/workflows"
-	warpMCPFile      = ".warp/.mcp.json"
-	warpMCPKey       = "mcpServers"
+	WarpMCPFile      = ".warp/.mcp.json"
+	WarpMCPKey       = "mcpServers"
 )
 
 // warpSkillsDirs follows the documented compatible roots, keeping the
@@ -30,10 +30,10 @@ var warpSkillsDirs = []string{
 	".github/skills", ".opencode/skills", ".kiro/skills",
 }
 
-// importFromWarp reads an existing Warp project (AGENTS.md,
+// ImportFromWarp reads an existing Warp project (AGENTS.md,
 // `.warp/workflows/`, `.warp/.mcp.json`, and compatible skill directories)
 // under root and writes specs into the configured source directories.
-func (im importer) importFromWarp(root string, src config.Sources) error {
+func (im Importer) ImportFromWarp(root string, src config.Sources) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.MCPs); err != nil {
 		return err
 	}
@@ -53,7 +53,7 @@ func (im importer) importFromWarp(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	if _, err := im.mirrorMainFile(root, warpMainFile); err != nil {
+	if _, err := im.MirrorMainFile(root, warpMainFile); err != nil {
 		return err
 	}
 	im.printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindMCP: mcps}, "")
@@ -63,7 +63,7 @@ func (im importer) importFromWarp(root string, src config.Sources) error {
 // importWarpWorkflows reads `.warp/workflows/*.yaml` and writes one
 // agent spec per workflow into dstDir. The workflow `command` field
 // becomes the agent body; `description` and `tags` survive in frontmatter.
-func (im importer) importWarpWorkflows(root, dstDir string) (int, error) {
+func (im Importer) importWarpWorkflows(root, dstDir string) (int, error) {
 	src := filepath.Join(root, warpWorkflowsDir)
 	entries, err := os.ReadDir(src)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -110,8 +110,8 @@ func (im importer) importWarpWorkflows(root, dstDir string) (int, error) {
 // `mcpServers.<name>` entry into dstDir, renaming Warp's own
 // `working_directory` field back to the spec's cross-tool `cwd` (#606).
 // No-op when the file is absent.
-func (im importer) importWarpMCP(root, dstDir string) (int, error) {
-	servers, err := im.readJSONMapAt(filepath.Join(root, warpMCPFile), warpMCPKey)
+func (im Importer) importWarpMCP(root, dstDir string) (int, error) {
+	servers, err := im.ReadJSONMapAt(filepath.Join(root, WarpMCPFile), WarpMCPKey)
 	if err != nil || len(servers) == 0 {
 		return 0, err
 	}
@@ -160,7 +160,7 @@ var warpWorkflowTopLevel = map[string]bool{
 // Keeps the historic name/description/tags frontmatter shape (tags in
 // flow style) byte-compatible with writeAgentMD's output, then appends
 // any other workflow field under `x-warp` so it survives the round-trip.
-func (im importer) writeWarpAgentMD(path, name, description string, tags []string, body string, doc map[string]any) error {
+func (im Importer) writeWarpAgentMD(path, name, description string, tags []string, body string, doc map[string]any) error {
 	xwarp := map[string]any{}
 	for k, v := range doc {
 		if warpWorkflowTopLevel[k] {

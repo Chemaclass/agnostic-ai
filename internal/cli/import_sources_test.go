@@ -31,7 +31,7 @@ func advertisedImportSources() []string {
 // listed `antigravity` as supported.
 func TestIsKnownImportSource_AcceptsEverySourceTheHelpTextLists(t *testing.T) {
 	for _, name := range advertisedImportSources() {
-		if !isKnownImportSource(name) {
+		if !IsKnownImportSource(name) {
 			t.Errorf("importSources() advertises %q but isKnownImportSource rejects it", name)
 		}
 	}
@@ -66,7 +66,7 @@ func TestRunImport_DispatchesEverySourceTheHelpTextLists(t *testing.T) {
 func unimportableDetectedTarget(t *testing.T) (string, []string) {
 	t.Helper()
 	for _, name := range adapters.MarkedTargets() {
-		if !isKnownImportSource(name) {
+		if !IsKnownImportSource(name) {
 			return name, adapters.TargetMarkers(name)
 		}
 	}

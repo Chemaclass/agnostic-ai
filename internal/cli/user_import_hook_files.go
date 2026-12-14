@@ -16,7 +16,7 @@ import (
 )
 
 func stageUserHookFiles(home, stage string, targets []string, have []spec.Entry, warn io.Writer) error {
-	im := importer{files: cliImportFiles()}
+	im := Importer{Files: cliImportFiles()}
 	var antigravityPath string
 	for _, target := range targets {
 		g := userTargets[target]
@@ -55,17 +55,17 @@ func stageUserHookFiles(home, stage string, targets []string, have []spec.Entry,
 					continue
 				}
 				path := filepath.Join(dir, file.Name())
-				probe, err := im.grokHookEnvironment(path)
+				probe, err := im.GrokHookEnvironment(path)
 				if err != nil {
 					return err
 				}
-				if err := validateGrokHookCredentials(probe); err != nil {
+				if err := ValidateGrokHookCredentials(probe); err != nil {
 					if _, err := fmt.Fprintf(warn, "warning: %s: skipped hook file; %s\n", path, err); err != nil {
 						return err
 					}
 					continue
 				}
-				if err := im.importGrokHookFile(path, filepath.Join(stage, "hooks")); err != nil {
+				if err := im.ImportGrokHookFile(path, filepath.Join(stage, "hooks")); err != nil {
 					return err
 				}
 			}
@@ -109,7 +109,7 @@ func stageUserHookFiles(home, stage string, targets []string, have []spec.Entry,
 }
 
 func stageUserKiroHook(path, name, stage string, warn io.Writer) error {
-	im := importer{files: cliImportFiles(), run: &importRun{out: defaultOutput()}}
+	im := Importer{Files: cliImportFiles(), Run: &ImportRun{Out: defaultOutput()}}
 	scratch, err := os.MkdirTemp("", "agnostic-ai-import-kiro-hook-")
 	if err != nil {
 		return fmt.Errorf("create hook staging directory: %w", err)
@@ -122,7 +122,7 @@ func stageUserKiroHook(path, name, stage string, warn io.Writer) error {
 	if spec.ValidateName(spec.KindHook, name) != nil {
 		return skip()
 	}
-	if _, err := im.importKiroHookFile(path, scratch, map[string]bool{}); err != nil {
+	if _, err := im.ImportKiroHookFile(path, scratch, map[string]bool{}); err != nil {
 		return err
 	}
 	bundle, err := spec.LoadLayered([]spec.Layer{{Name: "import", Root: scratch, Sources: config.Sources{Hooks: "."}}})
@@ -149,8 +149,8 @@ func stageUserKiroHook(path, name, stage string, warn io.Writer) error {
 		return skip()
 	}
 	dst := filepath.Join(stage, "hooks")
-	if err := im.importMkdirAll(dst); err != nil {
+	if err := im.ImportMkdirAll(dst); err != nil {
 		return fmt.Errorf("create %s: %w", dst, err)
 	}
-	return im.writeHookSpecFile(dst, name, hook.Meta)
+	return im.WriteHookSpecFile(dst, name, hook.Meta)
 }

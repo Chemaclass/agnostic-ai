@@ -9,8 +9,8 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/runout"
 )
 
-func importTestOutput(stdout io.Writer) importRunOutput {
-	return importRunOutput{
+func importTestOutput(stdout io.Writer) ImportRunOutput {
+	return ImportRunOutput{
 		Verbosity: runout.LevelDefault,
 		Out:       stdout,
 		Err:       os.Stderr,
@@ -18,15 +18,15 @@ func importTestOutput(stdout io.Writer) importRunOutput {
 	}
 }
 
-func newImportTestOutput() (*bytes.Buffer, importRunOutput) {
+func newImportTestOutput() (*bytes.Buffer, ImportRunOutput) {
 	buffer := &bytes.Buffer{}
 	return buffer, importTestOutput(buffer)
 }
 
-func newImporterForTest(out importRunOutput) importer {
-	return importer{run: &importRun{out: out}}
+func newImporterForTest(out ImportRunOutput) Importer {
+	return Importer{Run: &ImportRun{Out: out}}
 }
 
-func newDefaultImportTestImporter() importer {
+func newDefaultImportTestImporter() Importer {
 	return newImporterForTest(importTestOutput(os.Stdout))
 }

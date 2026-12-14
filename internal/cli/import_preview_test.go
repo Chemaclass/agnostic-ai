@@ -53,17 +53,17 @@ func TestImportPreview_CarriesWriteBoundaryFromPreparationThroughRender(t *testi
 			t.Errorf("file outside preview = %q, %v, want original content", data, err)
 		}
 	}
-	_, err := runImportInCopy(&cliImportHost{}, defaultOutput(), projectfs.Access{}, func(access importPreviewAccess) error {
+	_, err := RunImportInCopy(&cliImportHost{}, defaultOutput(), projectfs.Access{}, func(access ImportPreviewAccess) error {
 		if data, err := os.ReadFile("prepared.txt"); err != nil || string(data) != "prepared" {
 			t.Errorf("prepared file in preview = %q, %v", data, err)
 		}
-		checkOutside(access.planned.Writer)
-		render := access.forRender()
+		checkOutside(access.Planned.Writer)
+		render := access.ForRender()
 		checkOutside(render.Writer)
 		if shadow, project := render.RenderRoot(); shadow != "" || project != "" {
 			t.Errorf("import render mapped absolute paths from %q to %q", shadow, project)
 		}
-		if original, ok := render.PreviewPath("prepared.txt"); !ok || original != filepath.Join(access.project, "prepared.txt") {
+		if original, ok := render.PreviewPath("prepared.txt"); !ok || original != filepath.Join(access.Project, "prepared.txt") {
 			t.Errorf("render preview path = %q, %v", original, ok)
 		}
 		return render.Writer.Write("rendered.txt", []byte("rendered"), 0o644)
@@ -204,7 +204,7 @@ func TestImport_PreviewFinalBytesMatchRealImport(t *testing.T) {
 	if err != nil {
 		t.Fatalf("preview: %v", err)
 	}
-	if len(preview.entries) == 0 {
+	if len(preview.Entries) == 0 {
 		t.Fatal("preview planned no writes")
 	}
 
@@ -216,15 +216,15 @@ func TestImport_PreviewFinalBytesMatchRealImport(t *testing.T) {
 	after := snapshotProject(t, realDir)
 
 	planned := map[string]bool{}
-	for _, e := range preview.entries {
-		planned[filepath.FromSlash(e.path)] = true
-		got, err := os.ReadFile(filepath.Join(realDir, filepath.FromSlash(e.path)))
+	for _, e := range preview.Entries {
+		planned[filepath.FromSlash(e.Path)] = true
+		got, err := os.ReadFile(filepath.Join(realDir, filepath.FromSlash(e.Path)))
 		if err != nil {
-			t.Errorf("real import did not write %s: %v", e.path, err)
+			t.Errorf("real import did not write %s: %v", e.Path, err)
 			continue
 		}
-		if string(got) != string(e.after) {
-			t.Errorf("%s: preview planned\n%q\nreal import wrote\n%q", e.path, e.after, got)
+		if string(got) != string(e.After) {
+			t.Errorf("%s: preview planned\n%q\nreal import wrote\n%q", e.Path, e.After, got)
 		}
 	}
 	for p, v := range after {
@@ -357,10 +357,10 @@ func TestRunImportInCopy_CopiesOnlyWhatAnImportCanRead(t *testing.T) {
 	}
 
 	var missing, copied []string
-	_, err := runImportInCopy(&cliImportHost{}, defaultOutput(), projectfs.Access{}, func(access importPreviewAccess) error {
+	_, err := RunImportInCopy(&cliImportHost{}, defaultOutput(), projectfs.Access{}, func(access ImportPreviewAccess) error {
 		return importArgsWithAccess([]string{"claude"}, access)
-	}, nil, func(access importPreviewAccess, _ *importRecorder) error {
-		shadow := access.shadow
+	}, nil, func(access ImportPreviewAccess, _ *ImportRecorder) error {
+		shadow := access.Shadow
 		for _, p := range kept {
 			if _, err := os.Stat(filepath.Join(shadow, p)); err != nil {
 				missing = append(missing, p)

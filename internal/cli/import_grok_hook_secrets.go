@@ -6,7 +6,7 @@ import (
 	"strconv"
 )
 
-func (im importer) grokHookEnvironment(path string) (map[string]any, error) {
+func (im Importer) GrokHookEnvironment(path string) (map[string]any, error) {
 	data, err := im.readRegular(path)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)

@@ -24,12 +24,12 @@ func TestImportFromClaude_PointsNativePathsAtSources(t *testing.T) {
 	writeFile(t, filepath.Join(dir, ".claude", "skills", "style", "SKILL.md"),
 		"---\nname: style\ndescription: Style guide.\n---\n\nPair with .claude/rules/tone.md.\n")
 
-	if err := newImporterForTest(importOut).importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := newImporterForTest(importOut).ImportFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 
 	want := "# Project\n\nRead `skills/style/SKILL.md`.\n\nSee ./.claude/skills/gone/SKILL.md.\n"
-	if got := readFile(t, filepath.Join(dir, agnosticMainFile)); got != want {
+	if got := readFile(t, filepath.Join(dir, AgnosticMainFile)); got != want {
 		t.Errorf("AGNOSTIC_AI.md = %q, want %q", got, want)
 	}
 	if got := readFile(t, filepath.Join(dir, "skills", "style", "SKILL.md")); !strings.Contains(got, "Pair with rules/tone.md.") {
@@ -56,12 +56,12 @@ func TestImportFromClaude_PointsNativeSkillPathAtScopedSingleFileSource(t *testi
 	writeFile(t, filepath.Join(dir, ".claude", "skills", "style", ".DS_Store"), "Finder metadata\n")
 	writeFile(t, filepath.Join(dir, ".claude", "CLAUDE.md"), "# Project\n\nSee ./.claude/skills/style/SKILL.md.\n")
 
-	if err := newImporterForTest(importOut).importFromClaude(dir, src, defaultClaudeLayout()); err != nil {
+	if err := newImporterForTest(importOut).ImportFromClaude(dir, src, DefaultClaudeLayout()); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 
 	want := "# Project\n\nSee ./portable-skills/packages/design/checklist.md.\n"
-	if got := readFile(t, filepath.Join(dir, agnosticMainFile)); got != want {
+	if got := readFile(t, filepath.Join(dir, AgnosticMainFile)); got != want {
 		t.Errorf("AGNOSTIC_AI.md = %q, want %q", got, want)
 	}
 	if got := readFile(t, flat); got != edited {
@@ -87,7 +87,7 @@ func TestImportFromClaude_RefusesAmbiguousScopedFlatSkills(t *testing.T) {
 	writeFile(t, second, skill)
 	writeFile(t, filepath.Join(dir, ".claude", "skills", "style", "SKILL.md"), strings.Replace(skill, "Use plain English.", "Use short sentences.", 1))
 
-	err := importFromClaude(dir, src, defaultClaudeLayout())
+	err := importFromClaude(dir, src, DefaultClaudeLayout())
 	if err == nil || !strings.Contains(err.Error(), "matches several portable specs") ||
 		!strings.Contains(err.Error(), filepath.Join("api", "first.md")) || !strings.Contains(err.Error(), filepath.Join("web", "second.md")) {
 		t.Errorf("import error = %v, want both matching skill paths", err)
@@ -111,10 +111,10 @@ func TestImportFromClaude_KeepsImportOfRuleItDidNotWrite(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "CLAUDE.md"), "# Project\n\n@.claude/rules/tone.md\n")
 	writeFile(t, filepath.Join(dir, ".claude", "rules", "other.md"), "Other.\n")
 
-	if err := importFromClaude(dir, rootSources(), defaultClaudeLayout()); err != nil {
+	if err := importFromClaude(dir, rootSources(), DefaultClaudeLayout()); err != nil {
 		t.Fatalf("import: %v", err)
 	}
-	if got := readFile(t, filepath.Join(dir, agnosticMainFile)); !strings.Contains(got, "@.claude/rules/tone.md") {
+	if got := readFile(t, filepath.Join(dir, AgnosticMainFile)); !strings.Contains(got, "@.claude/rules/tone.md") {
 		t.Errorf("the @ line should stay, got:\n%s", got)
 	}
 }

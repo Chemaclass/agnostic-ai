@@ -19,7 +19,7 @@ import (
 const augmentNativeSettingsFile = "augment-native.yaml"
 const augmentConflictRemedy = ". Edit or remove the conflicting entry in this file, then run `agnostic-ai import augment` again"
 
-func (im importer) augmentNativeImportValues(root string, src config.Sources, snapshot *augmentImportSnapshot) (map[string]any, error) {
+func (im Importer) augmentNativeImportValues(root string, src config.Sources, snapshot *augmentImportSnapshot) (map[string]any, error) {
 	path, native := snapshot.path, snapshot.native
 	destination := filepath.Join(im.importSourcePath(root, src.Settings), augmentNativeSettingsFile)
 	if native["mcpServers"] == nil && native["hooks"] == nil {
@@ -35,18 +35,18 @@ func (im importer) augmentNativeImportValues(root string, src config.Sources, sn
 	}
 	full := spec.Bundle{MCPs: bundle.MCPs, Hooks: bundle.Hooks, Settings: bundle.Settings}.WithSharedOnlyKindsFrom(bundle)
 	authored := full
-	dst := specPathKey(destination)
+	dst := SpecPathKey(destination)
 	var existing map[string]any
 	authored.Settings = slices.DeleteFunc(slices.Clone(full.Settings), func(entry spec.Entry) bool {
-		if specPathKey(entry.Path) != dst {
+		if SpecPathKey(entry.Path) != dst {
 			return false
 		}
 		existing = entry.Meta
 		return true
 	})
 	prior := adapters.NewSession(adapters.DiscardNotes)
-	prior.SetPriorLedger(im.hostForImport().PriorLedger())
-	prior.SetProjectFileAccess(im.files)
+	prior.SetPriorLedger(im.HostForImport().PriorLedger())
+	prior.SetProjectFileAccess(im.Files)
 	if filepath.Clean(root) != "." {
 		prior.SetProjectRoot(root)
 	}
@@ -119,11 +119,11 @@ func (im importer) augmentNativeImportValues(root string, src config.Sources, sn
 	return doc, nil
 }
 
-func (im importer) captureAugmentSettings(cfg *config.Config, bundle spec.Bundle) (adapters.CapturedFile, error) {
+func (im Importer) captureAugmentSettings(cfg *config.Config, bundle spec.Bundle) (adapters.CapturedFile, error) {
 	if len(bundle.MCPs)+len(bundle.Hooks)+len(bundle.Settings) == 0 {
 		return adapters.CapturedFile{}, nil
 	}
-	files, err := im.hostForImport().ToolClaims(im.files, augment.Adapter{}, bundle, cfg)
+	files, err := im.HostForImport().ToolClaims(im.Files, augment.Adapter{}, bundle, cfg)
 	if err != nil {
 		return adapters.CapturedFile{}, err
 	}
@@ -136,7 +136,7 @@ func (im importer) captureAugmentSettings(cfg *config.Config, bundle spec.Bundle
 	return adapters.CapturedFile{}, nil
 }
 
-func (im importer) augmentManagedSettings(cfg *config.Config, bundle spec.Bundle) (map[string]any, error) {
+func (im Importer) augmentManagedSettings(cfg *config.Config, bundle spec.Bundle) (map[string]any, error) {
 	file, err := im.captureAugmentSettings(cfg, bundle)
 	if err != nil || file.Path == "" {
 		return nil, err
@@ -165,8 +165,8 @@ func (im importer) augmentManagedSettings(cfg *config.Config, bundle spec.Bundle
 	return managed, nil
 }
 
-func (im importer) checkAugmentHookImportOwnership(cfg *config.Config, full spec.Bundle, path string) error {
-	prior := im.hostForImport().PriorLedger()
+func (im Importer) checkAugmentHookImportOwnership(cfg *config.Config, full spec.Bundle, path string) error {
+	prior := im.HostForImport().PriorLedger()
 	for _, old := range prior.MergedKeys(path) {
 		if !slices.Equal(old.Path, []string{"hooks"}) || old.Sum == "" {
 			continue
@@ -187,7 +187,7 @@ func (im importer) checkAugmentHookImportOwnership(cfg *config.Config, full spec
 	return nil
 }
 
-func (im importer) augmentNativeHooksWithoutOwners(path string, native, managed map[string]any) (map[string]any, error) {
+func (im Importer) augmentNativeHooksWithoutOwners(path string, native, managed map[string]any) (map[string]any, error) {
 	result := map[string]any{}
 	for _, event := range slices.Sorted(maps.Keys(native)) {
 		raw := native[event]
@@ -222,7 +222,7 @@ func (im importer) augmentNativeHooksWithoutOwners(path string, native, managed 
 			for _, candidate := range handlers {
 				handler, _ := candidate.(map[string]any)
 				key := augmentHookKey(matcher, handler)
-				local := im.guardScope().local
+				local := im.GuardScope().Local
 				if key.command != "" && local != nil && local.hooks.owner("augment", foldHookEvent(event), matcher, hookCommandKey(key.command)) != "" {
 					local.dropsHookCommand("augment", event, matcher, key.command)
 					continue

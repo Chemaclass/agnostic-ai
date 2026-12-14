@@ -21,7 +21,7 @@ import (
 // userImportPermissionsSpec is where import --scope user puts the
 // permission rules it reads from the user settings file. It is the
 // import's own file, so a later import adds the rules it lacks.
-const userImportPermissionsSpec = "settings/" + claudePermissionsSpec + ".yaml"
+const userImportPermissionsSpec = "settings/" + ClaudePermissionsSpec + ".yaml"
 
 // userPermissionRules returns, per list, the rules the settings specs
 // give target at user level, in the spelling the target reads: each
@@ -299,8 +299,8 @@ func stageUserPermissions(home, stage string, targets []string, have []spec.Entr
 			lists[list] = permrule.AppendUnique(lists[list], rule)
 		}
 	}
-	im := importer{files: cliImportFiles()}
-	_, err = im.writePermissionsSpec(filepath.Join(stage, "settings"), claudePermissionsSpec, lists)
+	im := Importer{Files: cliImportFiles()}
+	_, err = im.WritePermissionsSpec(filepath.Join(stage, "settings"), ClaudePermissionsSpec, lists)
 	return err
 }
 

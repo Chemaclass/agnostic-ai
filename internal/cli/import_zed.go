@@ -16,14 +16,14 @@ import (
 const (
 	zedMainFile  = ".rules"
 	zedTasksFile = ".zed/tasks.json"
-	zedSettings  = ".zed/settings.json"
-	zedMCPKey    = "context_servers"
+	ZedSettings  = ".zed/settings.json"
+	ZedMCPKey    = "context_servers"
 )
 
-// importFromZed reads an existing Zed project (`.rules`,
+// ImportFromZed reads an existing Zed project (`.rules`,
 // `.zed/tasks.json`, `.zed/settings.json`, `.agents/skills/`) under root and writes specs
 // into the configured source directories.
-func (im importer) importFromZed(root string, src config.Sources) error {
+func (im Importer) ImportFromZed(root string, src config.Sources) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Skills, src.Hooks, src.MCPs); err != nil {
 		return err
 	}
@@ -43,7 +43,7 @@ func (im importer) importFromZed(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	if _, err := im.mirrorMainFile(root, zedMainFile); err != nil {
+	if _, err := im.MirrorMainFile(root, zedMainFile); err != nil {
 		return err
 	}
 	im.printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindSkill: skills, spec.KindHook: hooks, spec.KindMCP: mcps}, "")
@@ -62,7 +62,7 @@ var zedTaskTopLevel = map[string]bool{"label": true, "command": true, "args": tr
 // task entry. `create_worktree` becomes the portable WorktreeCreate event;
 // tasks without it import as OnDemand. The portable hook keeps the full
 // invocation, and x-zed keeps the original task command and arguments.
-func (im importer) importZedTasks(root, dstDir string) (int, error) {
+func (im Importer) importZedTasks(root, dstDir string) (int, error) {
 	src := filepath.Join(root, zedTasksFile)
 	tasks, found, err := readNativeJSONWithImporter[[]map[string]any](im, src, true)
 	if err != nil || !found {
@@ -99,7 +99,7 @@ func (im importer) importZedTasks(root, dstDir string) (int, error) {
 		if desc != "" {
 			doc["description"] = desc
 		}
-		dropHookTargetEnv(t, "zed")
+		DropHookTargetEnv(t, "zed")
 		xzed := map[string]any{}
 		if args != nil {
 			xzed["command"] = cmd
@@ -120,7 +120,7 @@ func (im importer) importZedTasks(root, dstDir string) (int, error) {
 		if len(xzed) > 0 {
 			doc["x-zed"] = xzed
 		}
-		if err := im.writeHookSpecFile(dstDir, name, doc); err != nil {
+		if err := im.WriteHookSpecFile(dstDir, name, doc); err != nil {
 			return count, err
 		}
 		count++
@@ -153,18 +153,18 @@ func splitZedTaskLabel(label string, index int) (name, description string) {
 // `.zed/settings.json` that agnostic-ai itself emitted dropped every
 // stdio server, and remote servers were skipped outright for having no
 // `command` key at all (#546).
-func (im importer) importZedContextServers(root, dstDir string) (int, error) {
-	src := filepath.Join(root, zedSettings)
+func (im Importer) importZedContextServers(root, dstDir string) (int, error) {
+	src := filepath.Join(root, ZedSettings)
 	doc, found, err := readNativeJSONWithImporter[map[string]any](im, src, true)
 	if err != nil || !found {
 		return 0, err
 	}
-	servers, ok := doc[zedMCPKey].(map[string]any)
+	servers, ok := doc[ZedMCPKey].(map[string]any)
 	if !ok || len(servers) == 0 {
 		return 0, nil
 	}
 	servers, skipped := withoutMCPOAuthCredentials(servers)
-	flat, credentials := zedMCPDocs(servers)
+	flat, credentials := ZedMCPDocs(servers)
 	reportMCPLiteralRefsWithHint(append(skipped, credentials...), "import does not copy a credential into a spec; the server stays in .zed/settings.json", im.output())
 	if len(flat) == 0 {
 		return 0, nil
@@ -172,9 +172,9 @@ func (im importer) importZedContextServers(root, dstDir string) (int, error) {
 	return im.writeMCPYAMLs("zed", flat, dstDir)
 }
 
-func zedMCPDocs(servers map[string]any) (map[string]any, []mcpLiteralRef) {
+func ZedMCPDocs(servers map[string]any) (map[string]any, []McpLiteralRef) {
 	flat := map[string]any{}
-	var skipped []mcpLiteralRef
+	var skipped []McpLiteralRef
 	for _, name := range slices.Sorted(maps.Keys(servers)) {
 		raw := servers[name]
 		entry, ok := raw.(map[string]any)
@@ -224,7 +224,7 @@ func zedMCPDocs(servers map[string]any) (map[string]any, []mcpLiteralRef) {
 					credential = credential || credentialSettingValue(key, value)
 				})
 				if credential {
-					skipped = append(skipped, mcpLiteralRef{server: name, field: "settings", leftOut: true})
+					skipped = append(skipped, McpLiteralRef{server: name, Field: "settings", LeftOut: true})
 					continue
 				}
 				xzed["settings"] = settings

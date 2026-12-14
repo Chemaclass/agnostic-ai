@@ -47,7 +47,7 @@ func TestImportCrush_FilenameCollisionKeepsExistingHook(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	name := hookSpecName("SessionStart", "", []string{string(identity)})
+	name := HookSpecName("SessionStart", "", []string{string(identity)})
 	first := crushHookEntry{Name: name, Command: "echo other"}
 	hooks := []crushHookEntry{first, {Name: "audit", Command: "echo start", Timeout: 1}, last}
 	body, err := json.Marshal(map[string]any{"hooks": map[string]any{"SessionStart": hooks}})

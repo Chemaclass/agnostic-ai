@@ -29,7 +29,7 @@ func TestImportClaude_SkipsGeneratedWorktreeSetup(t *testing.T) {
 	if err := captureHookScripts(root, "claude"); err != nil {
 		t.Fatal(err)
 	}
-	scripts := filepath.Join(root, agnosticScriptsDir, "claude")
+	scripts := filepath.Join(root, AgnosticScriptsDir, "claude")
 	if _, err := os.Stat(filepath.Join(scripts, "agnostic-ai-worktree-setup.sh")); !os.IsNotExist(err) {
 		t.Errorf("generated setup script captured: %v", err)
 	}

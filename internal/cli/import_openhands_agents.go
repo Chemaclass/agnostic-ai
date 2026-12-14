@@ -29,9 +29,9 @@ func openhandsImportInputPaths(cfg *config.Config) []string {
 	return append(openhandsProjectAgentDirs(cfg), openhandsMCPFile)
 }
 
-func (im importer) importOpenhandsProjectAgents(root, dst string) (int, error) {
+func (im Importer) importOpenhandsProjectAgents(root, dst string) (int, error) {
 	seen := map[string]bool{}
-	for _, input := range openhandsProjectAgentDirs(im.sourceScope().config) {
+	for _, input := range openhandsProjectAgentDirs(im.SourceScope().Config) {
 		dir, checkRoot := filepath.Join(root, input), root
 		if filepath.IsAbs(input) {
 			var inside bool
@@ -47,7 +47,7 @@ func (im importer) importOpenhandsProjectAgents(root, dst string) (int, error) {
 				roots = append(roots, resolved)
 			}
 		}
-		if err := im.files.CheckLinkedRead(dir, roots...); err != nil {
+		if err := im.Files.CheckLinkedRead(dir, roots...); err != nil {
 			return len(seen), err
 		}
 		if err := im.importOpenhandsAgentDir(dir, dst, seen, roots); err != nil {
@@ -57,7 +57,7 @@ func (im importer) importOpenhandsProjectAgents(root, dst string) (int, error) {
 	return len(seen), nil
 }
 
-func (im importer) importOpenhandsAgentDir(dir, dst string, seen map[string]bool, roots []string) error {
+func (im Importer) importOpenhandsAgentDir(dir, dst string, seen map[string]bool, roots []string) error {
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -70,7 +70,7 @@ func (im importer) importOpenhandsAgentDir(dir, dst string, seen map[string]bool
 			continue
 		}
 		path := filepath.Join(dir, file.Name())
-		data, err := im.files.ReadLinkedFile(path, roots...)
+		data, err := im.Files.ReadLinkedFile(path, roots...)
 		if err != nil {
 			return err
 		}

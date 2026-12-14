@@ -13,33 +13,33 @@ import (
 // doctor have to read the tree sync wrote rather than the default one,
 // or a project that moved the directory cannot round-trip (#852).
 type claudeLayout struct {
-	dir, rules, commands, agents, skills string
+	Dir, rules, Commands, Agents, Skills string
 }
 
-// defaultClaudeLayout is the layout with no overrides configured. It is
+// DefaultClaudeLayout is the layout with no overrides configured. It is
 // what every caller gets when no config is available.
-func defaultClaudeLayout() claudeLayout {
+func DefaultClaudeLayout() claudeLayout {
 	return claudeLayout{
-		dir:      claudeDir,
+		Dir:      claudeDir,
 		rules:    filepath.Join(claudeDir, "rules"),
-		commands: filepath.Join(claudeDir, "commands"),
-		agents:   filepath.Join(claudeDir, "agents"),
-		skills:   filepath.Join(claudeDir, "skills"),
+		Commands: filepath.Join(claudeDir, "commands"),
+		Agents:   filepath.Join(claudeDir, "agents"),
+		Skills:   filepath.Join(claudeDir, "skills"),
 	}
 }
 
-// claudeLayoutFor resolves the layout from cfg by asking the adapter
+// ClaudeLayoutFor resolves the layout from cfg by asking the adapter
 // where it writes, rather than re-deriving the override rules here.
 // The adapter's own NativeArtifacts is the single source of truth, so
 // a future per-kind key cannot move emission without moving import
 // with it.
-func claudeLayoutFor(cfg *config.Config) claudeLayout {
-	layout := defaultClaudeLayout()
+func ClaudeLayoutFor(cfg *config.Config) claudeLayout {
+	layout := DefaultClaudeLayout()
 	if cfg == nil {
 		return layout
 	}
 	if out, ok := cfg.Outputs["claude"]; ok && out.Dir != "" {
-		layout.dir = filepath.Clean(filepath.FromSlash(out.Dir))
+		layout.Dir = filepath.Clean(filepath.FromSlash(out.Dir))
 	}
 	for _, artifact := range adapters.NativeArtifactsFor("claude", cfg) {
 		dir := filepath.Clean(strings.TrimSuffix(artifact.Location, "/"))
@@ -47,11 +47,11 @@ func claudeLayoutFor(cfg *config.Config) claudeLayout {
 		case "Rules":
 			layout.rules = dir
 		case "Commands":
-			layout.commands = dir
+			layout.Commands = dir
 		case "Agents":
-			layout.agents = dir
+			layout.Agents = dir
 		case "Skills":
-			layout.skills = dir
+			layout.Skills = dir
 		}
 	}
 	return layout

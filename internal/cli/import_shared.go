@@ -20,64 +20,64 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
-// importNextSteps is what a command decided about the closing next
+// ImportNextSteps is what a command decided about the closing next
 // steps block, and whether an import printed it. The command puts it on
 // the preview access, and each run built from that access carries it.
-type importNextSteps struct {
-	// off hides the block while a command such as `use` runs the next
+type ImportNextSteps struct {
+	// Off hides the block while a command such as `use` runs the next
 	// steps itself.
-	off bool
-	// reportsNoChange replaces the sync steps with a no-change line. Init
+	Off bool
+	// ReportsNoChange replaces the sync steps with a no-change line. Init
 	// and use write other files first, so sync stays their next step.
-	reportsNoChange bool
-	// printed lets init print the block itself when the import had none,
+	ReportsNoChange bool
+	// Printed lets init print the block itself when the import had none,
 	// as `import all` has when it detects no tool.
-	printed bool
+	Printed bool
 }
 
-func (im importer) skipAppliedPackMCPs(path, container string, data []byte) (map[string]bool, error) {
-	view := im.guardScope().view
+func (im Importer) skipAppliedPackMCPs(path, container string, data []byte) (map[string]bool, error) {
+	view := im.GuardScope().View
 	if view == nil || view.appliedPacks == nil {
 		return nil, nil
 	}
 	return view.appliedPacks.SkipMCPs(path, container, data)
 }
 
-func (im importer) skipAppliedPackSkill(path string) (bool, error) {
-	view := im.guardScope().view
+func (im Importer) skipAppliedPackSkill(path string) (bool, error) {
+	view := im.GuardScope().View
 	if view == nil || view.appliedPacks == nil {
 		return false, nil
 	}
 	return view.appliedPacks.SkipSkill(path)
 }
 
-// printImportNextSteps emits the post-import guidance block. It always
+// PrintImportNextSteps emits the post-import guidance block. It always
 // suggests the sync workflow first, then surfaces up to three other
 // detected CLIs as `import <name>` hints so users discover the rest of
 // the migration path without rereading the docs. Sources in
 // justImported, the ones this run imported, are never suggested, and
 // neither is a tool whose files are already in the specs (see
 // sourcesInSpecs).
-func (im importer) printImportNextSteps(root string, justImported ...string) {
+func (im Importer) PrintImportNextSteps(root string, justImported ...string) {
 	steps := im.nextSteps()
 	// A preview wrote nothing, so neither sync nor another import is next.
-	if steps.off || im.files.IsPreview() {
+	if steps.Off || im.Files.IsPreview() {
 		return
 	}
-	if local := im.guardScope().local; local != nil {
-		local.nextSteps = func(parent importer) { parent.printImportNextSteps(root, justImported...) }
+	if local := im.GuardScope().Local; local != nil {
+		local.nextSteps = func(parent Importer) { parent.PrintImportNextSteps(root, justImported...) }
 		return
 	}
 	// The view guard may still put a rewritten spec back, so the block
 	// waits for it: only then is "no spec changed" known.
-	if view := im.guardScope().view; view != nil {
-		view.nextSteps = func(parent importer) { parent.printImportNextSteps(root, justImported...) }
+	if view := im.GuardScope().View; view != nil {
+		view.nextSteps = func(parent Importer) { parent.PrintImportNextSteps(root, justImported...) }
 		return
 	}
-	steps.printed = true
+	steps.Printed = true
 	out := im.output()
 	out.Summaryf("\n")
-	if txn := im.transaction(); steps.reportsNoChange && txn != nil && !txn.changed() {
+	if txn := im.transaction(); steps.ReportsNoChange && txn != nil && !txn.changed() {
 		out.Summaryf("no spec changed, so sync has nothing new to write\n")
 	} else {
 		out.Summaryf("next steps:\n")
@@ -85,7 +85,7 @@ func (im importer) printImportNextSteps(root string, justImported ...string) {
 		out.Summaryf("  agnostic-ai sync           # write to configured targets\n")
 	}
 
-	detected, _ := detectImportSources(root)
+	detected, _ := DetectImportSources(root)
 	known := sourcesInSpecs(root)
 	hints := make([]string, 0, len(detected))
 	for _, d := range detected {
@@ -217,7 +217,7 @@ func importedToolFiles(root, tool string, access projectfs.Access) (map[string]s
 // pipe, socket, device, or link leading out is never opened, and it
 // leaves out the runtime trees an importer skips.
 func walkToolFiles(root, tool string, access projectfs.Access, visit func(rel string, data func() ([]byte, error)) bool) bool {
-	im := importer{files: access}
+	im := Importer{Files: access}
 	seen := 0
 	stopped := false
 	cfg, _, _ := config.LoadWithAccess(root, access)
@@ -263,14 +263,14 @@ func walkToolFiles(root, tool string, access projectfs.Access, visit func(rel st
 // outside its marker paths it reads, such as Claude's project root
 // .mcp.json, from the constants and settings the importer itself uses.
 var importInputFiles = map[string]func(cfg *config.Config) []string{
-	"claude":      func(*config.Config) []string { return []string{claudeMCPFile} },
+	"claude":      func(*config.Config) []string { return []string{ClaudeMCPFile} },
 	"aider":       aiderImportInputFiles,
 	"amp":         ampImportInputFiles,
-	"copilot":     func(*config.Config) []string { return []string{copilotMCPFile, copilotCLIMCPFile, copilotRootMCPFile} },
+	"copilot":     func(*config.Config) []string { return []string{CopilotMCPFile, copilotCLIMCPFile, copilotRootMCPFile} },
 	"opencode":    func(*config.Config) []string { return opencodeProjectConfigFiles },
 	"pi":          func(*config.Config) []string { return []string{piOverrideInstructions} },
 	"openhands":   openhandsImportInputPaths,
-	"antigravity": func(cfg *config.Config) []string { return []string{antigravityMCPFileFromCfg(cfg)} },
+	"antigravity": func(cfg *config.Config) []string { return []string{AntigravityMCPFileFromCfg(cfg)} },
 	"codebuddy":   func(*config.Config) []string { return []string{".mcp.json", "mcp.json"} },
 }
 
@@ -342,19 +342,19 @@ func nonStringKeyPath(value any, path, rootLabel string) string {
 	return ""
 }
 
-// refuseImportLinksFirst runs the link check import runs, before use
+// RefuseImportLinksFirst runs the link check import runs, before use
 // changes the project, when the run imports one of targets, picked as
 // useTools picks them. A run that imports nothing reads no tool file.
-func (im importer) refuseImportLinksFirst(cfg *config.Config, targets, importing []string) error {
+func (im Importer) RefuseImportLinksFirst(cfg *config.Config, targets, importing []string) error {
 	if !slices.ContainsFunc(targets, func(t string) bool {
-		return slices.Contains(importSourceNames, t) && (slices.Contains(importing, t) && im.hasOwnConfig(cfg, t) || im.uncapturedInstructions(cfg, t))
+		return slices.Contains(ImportSourceNames, t) && (slices.Contains(importing, t) && im.HasOwnConfig(cfg, t) || im.UncapturedInstructions(cfg, t))
 	}) {
 		return nil
 	}
-	return im.checkImportNativeLinks(".", cfg)
+	return im.CheckImportNativeLinks(".", cfg)
 }
 
-func heldInstructionsWithSession(sess *adapters.Session, captured string) (string, error) {
+func HeldInstructionsWithSession(sess *adapters.Session, captured string) (string, error) {
 	local, err := sess.ReadLocalInstructions()
 	if err != nil {
 		return "", err
@@ -365,8 +365,8 @@ func heldInstructionsWithSession(sess *adapters.Session, captured string) (strin
 	return captured + "\n\n" + local, nil
 }
 
-func (im importer) uncapturedInstructions(cfg *config.Config, target string) bool {
-	files := im.files
+func (im Importer) UncapturedInstructions(cfg *config.Config, target string) bool {
+	files := im.Files
 	path := adapters.EntryPointPath(cfg, target)
 	if path == "" || cfg.IsUnmanaged(path) {
 		return false
@@ -377,7 +377,7 @@ func (im importer) uncapturedInstructions(cfg *config.Config, target string) boo
 	if data, err := sess.ReadInstructionsFile(".", adapters.AgnosticEntryPointPath); err == nil {
 		captured = header.Strip(string(data))
 	}
-	held, err := heldInstructionsWithSession(sess, captured)
+	held, err := HeldInstructionsWithSession(sess, captured)
 	if err != nil {
 		return false
 	}
@@ -386,18 +386,18 @@ func (im importer) uncapturedInstructions(cfg *config.Config, target string) boo
 	if original, ok := files.PreviewOriginal(path); ok {
 		path = original
 	}
-	uncaptured, err := im.handWrittenUncaptured(path, held)
+	uncaptured, err := im.HandWrittenUncaptured(path, held)
 	return err == nil && uncaptured
 }
 
-func (im importer) hasOwnConfig(cfg *config.Config, target string) bool {
+func (im Importer) HasOwnConfig(cfg *config.Config, target string) bool {
 	path := adapters.EntryPointPath(cfg, target)
 	// The importer reads the instructions file even when unmanaged, so a
 	// tool whose file stays its own is not imported at all.
 	if path != "" && cfg.IsUnmanaged(path) {
 		return false
 	}
-	if slices.Contains(detectExistingTargetsWithAccess(".", im.files), target) {
+	if slices.Contains(DetectExistingTargetsWithAccess(".", im.Files), target) {
 		return true
 	}
 	if path == "" {
@@ -410,7 +410,7 @@ func (im importer) hasOwnConfig(cfg *config.Config, target string) bool {
 	return err == nil && strings.TrimSpace(string(data)) != "" && !header.Has(string(data))
 }
 
-func (im importer) handWrittenUncaptured(path, captured string) (bool, error) {
+func (im Importer) HandWrittenUncaptured(path, captured string) (bool, error) {
 	data, err := projectfs.ReadBounded(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil

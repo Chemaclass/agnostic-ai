@@ -36,7 +36,7 @@ func installedCLITargets() []string {
 			found[target] = true
 		}
 	}
-	return filterToCanonicalOrder(found)
+	return FilterToCanonicalOrder(found)
 }
 
 // reportInstalledCLIs prints which known AI CLI tools are present on PATH.

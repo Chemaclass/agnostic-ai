@@ -16,9 +16,9 @@ type targetChoice struct {
 	Desc string // short human description shown in prompts
 }
 
-// allTargets is the canonical target list, in display + emit order.
+// AllTargets is the canonical target list, in display + emit order.
 // Single source of truth for renderConfig and the interactive prompt.
-var allTargets = []targetChoice{
+var AllTargets = []targetChoice{
 	{Name: "codebuddy", Desc: "CodeBuddy Code (Tencent)"},
 	{Name: "claude", Desc: "Claude Code (Anthropic)"},
 	{Name: "codex", Desc: "Codex CLI (OpenAI)"},
@@ -53,11 +53,11 @@ var allTargets = []targetChoice{
 	{Name: "ellipsis", Desc: "Ellipsis (code review, environment)"},
 }
 
-// filterToCanonicalOrder returns the subset of allTargets whose names
+// FilterToCanonicalOrder returns the subset of allTargets whose names
 // appear in picked, preserving allTargets order.
-func filterToCanonicalOrder(picked map[string]bool) []string {
+func FilterToCanonicalOrder(picked map[string]bool) []string {
 	out := make([]string, 0, len(picked))
-	for _, t := range allTargets {
+	for _, t := range AllTargets {
 		if picked[t.Name] {
 			out = append(out, t.Name)
 		}
@@ -79,9 +79,9 @@ func goosePluginPresent(root string, files projectfs.Access) bool {
 	return false
 }
 
-func detectExistingTargetsWithAccess(root string, files projectfs.Access) []string {
+func DetectExistingTargetsWithAccess(root string, files projectfs.Access) []string {
 	picked := map[string]bool{}
-	for _, t := range allTargets {
+	for _, t := range AllTargets {
 		if t.Name == "goose" && goosePluginPresent(root, files) {
 			picked[t.Name] = true
 			continue
@@ -93,7 +93,7 @@ func detectExistingTargetsWithAccess(root string, files projectfs.Access) []stri
 			}
 		}
 	}
-	return filterToCanonicalOrder(picked)
+	return FilterToCanonicalOrder(picked)
 }
 
 // rootFileMarkers are config files that count as markers. Unlike the
@@ -115,34 +115,34 @@ func markerPresent(root, marker string, files projectfs.Access) bool {
 	return projectfs.RegularFileInsideWithAccess(root, path, files)
 }
 
-// importSourceNames lists every source runImport dispatches. Both the
+// ImportSourceNames lists every source runImport dispatches. Both the
 // help text and multi-source validation read it, so the two cannot
 // disagree: when they were separate lists, `import antigravity codex`
 // failed with an error that named antigravity as supported (#905).
-var importSourceNames = []string{
+var ImportSourceNames = []string{
 	"codebuddy",
 	"aider", "amp", "antigravity", "augment", "claude", "cline", "codex", "continue",
 	"copilot", "crush", "cursor", "ellipsis", "factory", "gemini", "qwen", "goose", "grok", "junie", "kilo", "kiro",
 	"kimi", "opencode", "openhands", "pi", "qoder", "trae", "vibe", "warp", "windsurf", "zed",
 }
 
-// isKnownImportSource reports whether source is dispatched by runImport.
-func isKnownImportSource(source string) bool {
-	return slices.Contains(importSourceNames, source)
+// IsKnownImportSource reports whether source is dispatched by runImport.
+func IsKnownImportSource(source string) bool {
+	return slices.Contains(ImportSourceNames, source)
 }
 
-// detectImportSources splits the targets detected under root into the
+// DetectImportSources splits the targets detected under root into the
 // ones runImport dispatches and the ones it has no importer for.
 // Detection covers every target because `init` and the sync picker use
 // it too, so every import path filters through here: `import all` once
 // tried openhands and factory and failed on each (#1052).
-func detectImportSources(root string) (importable, unsupported []string) {
-	return detectImportSourcesWithAccess(root, projectfs.Access{})
+func DetectImportSources(root string) (importable, unsupported []string) {
+	return DetectImportSourcesWithAccess(root, projectfs.Access{})
 }
 
-func detectImportSourcesWithAccess(root string, files projectfs.Access) (importable, unsupported []string) {
-	for _, t := range detectExistingTargetsWithAccess(root, files) {
-		if isKnownImportSource(t) {
+func DetectImportSourcesWithAccess(root string, files projectfs.Access) (importable, unsupported []string) {
+	for _, t := range DetectExistingTargetsWithAccess(root, files) {
+		if IsKnownImportSource(t) {
 			importable = append(importable, t)
 		} else {
 			unsupported = append(unsupported, t)

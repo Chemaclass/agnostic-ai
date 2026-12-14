@@ -24,7 +24,7 @@ const (
 	continueSkillsDir     = ".continue/skills"
 )
 
-// importFromContinue reads an existing Continue (continue.dev) project
+// ImportFromContinue reads an existing Continue (continue.dev) project
 // under root and writes specs into the configured source directories.
 //
 //   - `.continue/rules/*.md` walks via the shared rules-directory
@@ -39,7 +39,7 @@ const (
 //   - `.continue/mcpServers/*.yaml` imports one MCP spec per file.
 //   - `.continue/mcpServers/*.json` accepts JSONC with a named
 //     `mcpServers` map or a single server named after its source file.
-func (im importer) importFromContinue(root string, src config.Sources) error {
+func (im Importer) ImportFromContinue(root string, src config.Sources) error {
 	if err := im.mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.MCPs); err != nil {
 		return err
 	}
@@ -70,7 +70,7 @@ type continueMCPFile struct {
 // It prepares every destination before writing so colliding names
 // cannot overwrite another imported server, even on case-insensitive
 // filesystems.
-func (im importer) importContinueMCPs(root, dstDir string) (int, error) {
+func (im Importer) importContinueMCPs(root, dstDir string) (int, error) {
 	srcDir := filepath.Join(root, continueMCPServersDir)
 	var files []continueMCPFile
 	err := spec.WalkSourceRoot(srcDir, func(src string, e fs.DirEntry, err error) error {
@@ -159,11 +159,11 @@ func (im importer) importContinueMCPs(root, dstDir string) (int, error) {
 		if _, kept := servers[file.serverName]; !kept {
 			continue
 		}
-		if err := refuseDataStreamMCP(im.files.NamesDataStream, file.serverName, filepath.Join(dstDir, file.name)); err != nil {
+		if err := RefuseDataStreamMCP(im.Files.NamesDataStream, file.serverName, filepath.Join(dstDir, file.name)); err != nil {
 			return 0, err
 		}
 	}
-	if err := im.importMkdirAll(dstDir); err != nil {
+	if err := im.ImportMkdirAll(dstDir); err != nil {
 		return 0, fmt.Errorf("mkdir %s: %w", dstDir, err)
 	}
 	count := 0
@@ -177,7 +177,7 @@ func (im importer) importContinueMCPs(root, dstDir string) (int, error) {
 			return count, fmt.Errorf("marshal MCP %s: %w", file.name, err)
 		}
 		dst := filepath.Join(dstDir, file.name)
-		if err := im.importWriteFile(dst, raw, 0o644); err != nil {
+		if err := im.ImportWriteFile(dst, raw, 0o644); err != nil {
 			return count, fmt.Errorf("write %s: %w", dst, err)
 		}
 		count++

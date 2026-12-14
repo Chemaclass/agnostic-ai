@@ -35,7 +35,7 @@ func nestedClaudeCopies(cfg *config.Config, b spec.Bundle) []nestedClaudeCopy {
 		if err != nil || scope == "" || !r.EmitsTo("claude") {
 			continue
 		}
-		p := filepath.Join(filepath.FromSlash(scope), claudeMainFile)
+		p := filepath.Join(filepath.FromSlash(scope), ClaudeMainFile)
 		if seen[p] || cfg.IsUnmanaged(p) || underSymlinkedDir(p) {
 			continue
 		}

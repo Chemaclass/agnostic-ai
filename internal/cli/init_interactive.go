@@ -22,8 +22,8 @@ import (
 
 // allTargetNames returns just the canonical names of allTargets.
 func allTargetNames() []string {
-	out := make([]string, len(allTargets))
-	for i, t := range allTargets {
+	out := make([]string, len(AllTargets))
+	for i, t := range AllTargets {
 		out[i] = t.Name
 	}
 	return out
@@ -62,12 +62,12 @@ func parsePipedSelection(line string) ([]string, error) {
 	if len(picked) == 0 {
 		return nil, errNoTargets
 	}
-	return filterToCanonicalOrder(picked), nil
+	return FilterToCanonicalOrder(picked), nil
 }
 
 // isKnownTarget reports whether name matches any entry in allTargets.
 func isKnownTarget(name string) bool {
-	for _, t := range allTargets {
+	for _, t := range AllTargets {
 		if t.Name == name {
 			return true
 		}
@@ -83,8 +83,8 @@ const pickerKeyHint = "space to toggle, enter to confirm"
 // picked pre-ticked. Options must be set before Value: huh ticks the
 // options that match the bound value only when Value runs.
 func newTargetPicker(picked *[]string) *huh.MultiSelect[string] {
-	opts := make([]huh.Option[string], len(allTargets))
-	for i, t := range allTargets {
+	opts := make([]huh.Option[string], len(AllTargets))
+	for i, t := range AllTargets {
 		label := fmt.Sprintf("%-9s %s", t.Name, t.Desc)
 		opts[i] = huh.NewOption(label, t.Name)
 	}
@@ -117,7 +117,7 @@ func runInteractivePrompt(preselected []string) ([]string, error) {
 	for _, n := range picked {
 		pickedSet[n] = true
 	}
-	return filterToCanonicalOrder(pickedSet), nil
+	return FilterToCanonicalOrder(pickedSet), nil
 }
 
 // promptGitignoreEnable asks whether sync should git-ignore the files it
@@ -152,7 +152,7 @@ func stdinIsTerminal(in io.Reader) bool {
 // pre-tick CLIs the user already has configured. Not every detected
 // target has an importer, so import paths read detectImportSources.
 func detectExistingTargets(root string) []string {
-	return detectExistingTargetsWithAccess(root, projectfs.Access{})
+	return DetectExistingTargetsWithAccess(root, projectfs.Access{})
 }
 
 // regularFileInside reports whether path resolves, through any symlinks,

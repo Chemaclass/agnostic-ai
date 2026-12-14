@@ -18,21 +18,21 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
 
-func (im importer) importSourcePath(root, source string) string {
-	return im.importPreviewSourcePath(config.ResolveSourcePath(root, source))
+func (im Importer) importSourcePath(root, source string) string {
+	return im.ImportPreviewSourcePath(config.ResolveSourcePath(root, source))
 }
 
-func (im importer) importPreviewSourcePath(path string) string {
+func (im Importer) ImportPreviewSourcePath(path string) string {
 	// TMPDIR can be in a source directory. A path in a copy names that copy already.
-	count := im.files.PreviewSourceCopyCount()
+	count := im.Files.PreviewSourceCopyCount()
 	for index := range count {
-		copy := im.files.PreviewSourceCopyAt(index)
+		copy := im.Files.PreviewSourceCopyAt(index)
 		if filealias.IsBelow(copy.Shadow, path) {
 			return path
 		}
 	}
 	for index := range count {
-		copy := im.files.PreviewSourceCopyAt(index)
+		copy := im.Files.PreviewSourceCopyAt(index)
 		if rel, ok := filealias.PathBelow(copy.Original, path); ok {
 			return filepath.Join(copy.Shadow, rel)
 		}
@@ -40,9 +40,9 @@ func (im importer) importPreviewSourcePath(path string) string {
 	return path
 }
 
-func (im importer) importProjectSourcePath(root, path string) (string, string, bool) {
+func (im Importer) importProjectSourcePath(root, path string) (string, string, bool) {
 	// A config loaded in a preview copy already names the copy.
-	if original, ok := im.files.PreviewPath(path); ok {
+	if original, ok := im.Files.PreviewPath(path); ok {
 		path = original
 	}
 	base, err := filepath.Abs(root)
@@ -51,8 +51,8 @@ func (im importer) importProjectSourcePath(root, path string) (string, string, b
 	}
 	physical := config.ResolveSourceExisting(base)
 	shadow := physical
-	for index := range im.files.PreviewSourceCopyCount() {
-		copy := im.files.PreviewSourceCopyAt(index)
+	for index := range im.Files.PreviewSourceCopyCount() {
+		copy := im.Files.PreviewSourceCopyAt(index)
 		if copy.Project {
 			physical, shadow = copy.Physical, copy.Shadow
 			break
@@ -66,7 +66,7 @@ func (im importer) importProjectSourcePath(root, path string) (string, string, b
 	return filepath.Join(shadow, rel), shadow, true
 }
 
-func (im importer) importOriginalSourcePath(path string) string {
+func (im Importer) importOriginalSourcePath(path string) string {
 	if !filepath.IsAbs(path) {
 		return path
 	}
@@ -74,8 +74,8 @@ func (im importer) importOriginalSourcePath(path string) string {
 	if err != nil {
 		return path
 	}
-	for index := range im.files.PreviewSourceCopyCount() {
-		copy := im.files.PreviewSourceCopyAt(index)
+	for index := range im.Files.PreviewSourceCopyCount() {
+		copy := im.Files.PreviewSourceCopyAt(index)
 		if rel, ok := filealias.PathBelow(copy.Shadow, abs); ok {
 			return filepath.Join(copy.Original, rel)
 		}
@@ -83,9 +83,9 @@ func (im importer) importOriginalSourcePath(path string) string {
 	return path
 }
 
-// importProjectFilesRoot locates project files omitted from an import preview.
-func (im importer) importProjectFilesRoot(root string) string {
-	if im.files.PreviewSourceCopyCount() == 0 {
+// ImportProjectFilesRoot locates project files omitted from an import preview.
+func (im Importer) ImportProjectFilesRoot(root string) string {
+	if im.Files.PreviewSourceCopyCount() == 0 {
 		return root
 	}
 	abs, err := filepath.Abs(root)
@@ -99,7 +99,7 @@ func (im importer) importProjectFilesRoot(root string) string {
 // once each, a parent before the directories inside it.
 func absoluteImportSourceDirs(cfg *config.Config) []string {
 	var dirs []string
-	for _, dir := range sourceDirsByKind(cfg.Sources) {
+	for _, dir := range SourceDirsByKind(cfg.Sources) {
 		if filepath.IsAbs(dir) {
 			dirs = append(dirs, filepath.Clean(dir))
 		}
@@ -122,7 +122,7 @@ func absoluteImportSourceDirs(cfg *config.Config) []string {
 // folder the import takes their ".." from, as physicalJoin does.
 func outsideRelativeImportSourceDirs(cfg *config.Config, project string) (base string, dirs []string) {
 	base = leavingPathBase(project)
-	for _, source := range sourceDirsByKind(cfg.Sources) {
+	for _, source := range SourceDirsByKind(cfg.Sources) {
 		if source == "" || filepath.IsAbs(source) {
 			continue
 		}
@@ -263,10 +263,10 @@ func importPreviewProjectFile(project, path string) string {
 
 // importSourceCopyPath returns where a source copy holds path, matched
 // by its spelling or its physical path, or "" when none does.
-func (im importer) importSourceCopyPath(path string) string {
+func (im Importer) importSourceCopyPath(path string) string {
 	physical := config.ResolveSourceExisting(path)
-	for index := range im.files.PreviewSourceCopyCount() {
-		c := im.files.PreviewSourceCopyAt(index)
+	for index := range im.Files.PreviewSourceCopyCount() {
+		c := im.Files.PreviewSourceCopyAt(index)
 		if c.Project {
 			continue
 		}
@@ -296,7 +296,7 @@ func retainedImportCopies(copies []projectfs.PreviewSourceCopy, target, shadow, 
 	return retained
 }
 
-func (im importer) importSourceRelativePath(root, source string) string {
+func (im Importer) importSourceRelativePath(root, source string) string {
 	base, err := filepath.Abs(root)
 	if err != nil {
 		return ""
@@ -321,7 +321,7 @@ func importPreviewProjectPath(project, previewRoot string) string {
 	}
 	physical := config.ResolveSourceExisting(project)
 	ancestor := physical
-	for _, source := range sourceDirsByKind(cfg.Sources) {
+	for _, source := range SourceDirsByKind(cfg.Sources) {
 		if !filepath.IsAbs(source) {
 			continue
 		}
@@ -336,7 +336,7 @@ func importPreviewProjectPath(project, previewRoot string) string {
 	// source that climbs back into the project then reaches the copy.
 	base := leavingPathBase(project)
 	holder := base
-	for _, source := range sourceDirsByKind(cfg.Sources) {
+	for _, source := range SourceDirsByKind(cfg.Sources) {
 		if source == "" || filepath.IsAbs(source) {
 			continue
 		}
@@ -375,7 +375,7 @@ func leadingClimbs(path string) int {
 	return n
 }
 
-func (im importer) importMappedSources(root string, sources config.Sources) config.Sources {
+func (im Importer) importMappedSources(root string, sources config.Sources) config.Sources {
 	mapped := func(source string) string {
 		if source == "" {
 			return ""
@@ -417,14 +417,14 @@ func previewAliasError(err error, shadow, original string) error {
 	return previewPathError{err: err, msg: fmt.Sprintf("mkdir %s: %v", original, cause)}
 }
 
-// checkImportSourceFolders refuses, before an import, its preview or use
+// CheckImportSourceFolders refuses, before an import, its preview or use
 // changes anything, a source folder of the project at root that leads
 // outside its Git repository and that the user-level config does not
 // allow: a cloned repository could name the user's own folder there and
 // have import write its specs into it, or a preview report what the
 // folder holds. Without a config there is nothing to check; a config
 // that does not load is left to the command, which reports it.
-func checkImportSourceFolders(root string) error {
+func CheckImportSourceFolders(root string) error {
 	if _, _, err := config.ResolveConfigPath(root); err != nil {
 		return nil
 	}
@@ -436,7 +436,7 @@ func checkImportSourceFolders(root string) error {
 }
 
 func checkSourceFolders(root string, sources config.Sources) error {
-	dirs := sourceDirsByKind(sources)
+	dirs := SourceDirsByKind(sources)
 	for _, kind := range slices.Sorted(maps.Keys(dirs)) {
 		if dirs[kind] == "" {
 			continue
@@ -448,10 +448,10 @@ func checkSourceFolders(root string, sources config.Sources) error {
 	return nil
 }
 
-// checkLocalSourceFolders is checkImportSourceFolders for a project that
+// CheckLocalSourceFolders is checkImportSourceFolders for a project that
 // has only agnostic-ai.local.yaml, as init --from meets before it
 // scaffolds: the sources that file sets are the ones the import uses.
-func checkLocalSourceFolders(root string) error {
+func CheckLocalSourceFolders(root string) error {
 	path := filepath.Join(root, config.LocalOverrideFileName)
 	if _, err := os.Lstat(path); err != nil {
 		return nil

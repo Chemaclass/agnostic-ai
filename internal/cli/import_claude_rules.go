@@ -25,7 +25,7 @@ type importedNestedClaudeFile struct{ path, rule string }
 // copy). Without that directory, only a rules block sync wrote into the
 // root CLAUDE.md becomes rules, and each nested `<dir>/CLAUDE.md`
 // becomes one rule scoped to its directory.
-func (im importer) importClaudeRules(root, dstDir string, src config.Sources, layout claudeLayout) (int, []importedNestedClaudeFile, error) {
+func (im Importer) importClaudeRules(root, dstDir string, src config.Sources, layout claudeLayout) (int, []importedNestedClaudeFile, error) {
 	rulesDir := filepath.Join(root, layout.rules)
 	if im.dirExists(rulesDir) {
 		n, err := im.copyMarkdownTree(rulesDir, dstDir)
@@ -39,25 +39,25 @@ func (im importer) importClaudeRules(root, dstDir string, src config.Sources, la
 	return count + nested, leftBehind, err
 }
 
-func (im importer) importRootClaudeRules(root, dstDir string) (int, error) {
+func (im Importer) importRootClaudeRules(root, dstDir string) (int, error) {
 	// A CLAUDE.md that imports AGENTS.md feeds AGNOSTIC_AI.md instead: its
 	// own text is for Claude only, so it must not become a rule for all.
 	if _, companion, err := im.claudeCompanionBody(root); err != nil || companion {
 		return 0, err
 	}
-	return im.sliceMirroredMainFile(root, claudeMainFile, dstDir)
+	return im.sliceMirroredMainFile(root, ClaudeMainFile, dstDir)
 }
 
 // importNestedClaudeRules writes each nested CLAUDE.md as one rule with
 // the whole file, scoped to its directory and named after that scope.
-func (im importer) importNestedClaudeRules(root, dstDir string, src config.Sources) (int, []importedNestedClaudeFile, error) {
-	files, err := im.findHierarchicalMainFiles(root, claudeMainFile, src)
+func (im Importer) importNestedClaudeRules(root, dstDir string, src config.Sources) (int, []importedNestedClaudeFile, error) {
+	files, err := im.findHierarchicalMainFiles(root, ClaudeMainFile, src)
 	if err != nil {
 		return 0, nil, err
 	}
 	names := wholeFileRuleNames(root, files)
 	used := map[string]int{}
-	written := im.sourceScope().claudeWrites
+	written := im.SourceScope().claudeWrites
 	var leftBehind []importedNestedClaudeFile
 	count := 0
 	for _, f := range files {
@@ -97,7 +97,7 @@ func (im importer) importNestedClaudeRules(root, dstDir string, src config.Sourc
 // beside it reads as that file, the way Claude Code loads it, with its
 // own text in a claude fence. When codex imports that AGENTS.md in the
 // same run, only the fenced text is left, and besideCodexRule is true.
-func (im importer) nestedClaudeRuleBody(root, path string) (body string, companionOnly, besideCodexRule bool, err error) {
+func (im Importer) nestedClaudeRuleBody(root, path string) (body string, companionOnly, besideCodexRule bool, err error) {
 	raw, err := im.readEntryFile(root, path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", false, false, nil
@@ -114,9 +114,9 @@ func (im importer) nestedClaudeRuleBody(root, path string) (body string, compani
 		return strings.TrimSpace(text), false, false, nil
 	}
 	var parts []string
-	peerOwnsAgents := slices.Contains(im.sourceScope().sources, "codex")
+	peerOwnsAgents := slices.Contains(im.SourceScope().Sources, "codex")
 	if !peerOwnsAgents {
-		agents, err := im.nestedAgentsText(root, filepath.Join(filepath.Dir(path), claudeAgentsMainFile))
+		agents, err := im.nestedAgentsText(root, filepath.Join(filepath.Dir(path), ClaudeAgentsMainFile))
 		if err != nil {
 			return "", false, false, err
 		}
@@ -132,7 +132,7 @@ func (im importer) nestedClaudeRuleBody(root, path string) (body string, compani
 
 // nestedAgentsText returns a hand-written AGENTS.md, "" when it is absent
 // or sync wrote it from specs the project already has.
-func (im importer) nestedAgentsText(root, path string) (string, error) {
+func (im Importer) nestedAgentsText(root, path string) (string, error) {
 	raw, err := im.readEntryFile(root, path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", nil
@@ -239,7 +239,7 @@ func projectSlug(root string) string {
 
 // writeRuleMeta is writeRule for a rule that also has a description or
 // globs, as a rule sync inlined into a shared instructions file does.
-func (im importer) writeRuleMeta(path, name, description string, globs []string, body string) error {
+func (im Importer) writeRuleMeta(path, name, description string, globs []string, body string) error {
 	if description == "" && len(globs) == 0 {
 		return im.writeRule(path, name, body)
 	}
@@ -257,7 +257,7 @@ func (im importer) writeRuleMeta(path, name, description string, globs []string,
 	return nil
 }
 
-func (im importer) writeRule(path, name, body string) error {
+func (im Importer) writeRule(path, name, body string) error {
 	fm := fmt.Sprintf("---\nname: %s\n---\n\n", name)
 	if err := im.importWriteMarkdownCarrying(path, []byte(fm+body+"\n"), 0o644, importCarrying([]string{"name"})); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)

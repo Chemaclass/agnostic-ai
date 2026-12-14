@@ -31,7 +31,7 @@ import (
 // earlier one's file, codex re-reads a skill to fix quoting), so the
 // writes go through and the guard puts the files back once the run ends.
 type localImportGuard struct {
-	recorder *importRecorder
+	recorder *ImportRecorder
 	access   projectfs.Access
 	// dirs maps each kind's shared source directory, absolute, to the
 	// kind stored there.
@@ -61,7 +61,7 @@ type localImportGuard struct {
 	kept map[spec.Kind]bool
 	// nextSteps prints the post-import guidance once the guard has put
 	// back what it undid, so it sees the run's net change.
-	nextSteps func(importer)
+	nextSteps func(Importer)
 	// saved holds, per absolute path of a local spec file the run wrote,
 	// the file as it was before the run (nil when it did not exist).
 	saved map[string]*savedImportFile
@@ -90,10 +90,10 @@ var mergedKinds = map[spec.Kind]string{
 	spec.KindEnvironment: "environments",
 }
 
-// withLocalImportGuard runs fn with a guard built from the project local
+// WithLocalImportGuard runs fn with a guard built from the project local
 // layer under root, puts back every shared file the run wrote for a
 // local spec, and prints which local specs it left out.
-func (im importer) withLocalImportGuard(root string, cfg *config.Config, fn func(importer) error) error {
+func (im Importer) WithLocalImportGuard(root string, cfg *config.Config, fn func(Importer) error) error {
 	guard, err := im.newLocalImportGuard(root, cfg)
 	if err != nil {
 		return err
@@ -101,13 +101,13 @@ func (im importer) withLocalImportGuard(root string, cfg *config.Config, fn func
 	if guard == nil {
 		return fn(im)
 	}
-	guards := im.guardScope()
-	guards.local = guard
+	guards := im.GuardScope()
+	guards.Local = guard
 	runErr := fn(im.withGuardScope(guards))
 	if err := guard.restore(); err != nil {
 		return errors.Join(runErr, err)
 	}
-	stdout, _ := im.streams()
+	stdout, _ := im.Streams()
 	guard.printNote(stdout)
 	if guard.nextSteps != nil {
 		guard.nextSteps(im)
@@ -117,11 +117,11 @@ func (im importer) withLocalImportGuard(root string, cfg *config.Config, fn func
 
 // newLocalImportGuard loads local and effective built-in specs and shared hooks
 // before import writes any source files.
-func (im importer) newLocalImportGuard(root string, cfg *config.Config) (*localImportGuard, error) {
-	files := im.files
-	_, stderr := im.streams()
+func (im Importer) newLocalImportGuard(root string, cfg *config.Config) (*localImportGuard, error) {
+	files := im.Files
+	_, stderr := im.Streams()
 	var local spec.Bundle
-	host := im.hostForImport()
+	host := im.HostForImport()
 	if layer, ok := host.UserLayer(root, stderr); ok {
 		var err error
 		if local, err = spec.LoadLayeredWithAccess([]spec.Layer{layer}, files); err != nil {
@@ -176,7 +176,7 @@ func (im importer) newLocalImportGuard(root string, cfg *config.Config) (*localI
 	}
 	g := &localImportGuard{
 		access:          files,
-		recorder:        im.recorder(),
+		recorder:        im.Recorder(),
 		dirs:            map[string]spec.Kind{},
 		names:           map[spec.Kind]map[string]bool{},
 		hooks:           newHookOwners(local.Hooks, cfg),
@@ -197,7 +197,7 @@ func (im importer) newLocalImportGuard(root string, cfg *config.Config) (*localI
 		}
 		g.names[e.Kind][e.Name] = true
 	}
-	for kind, dir := range sourceDirsByKind(cfg.Sources) {
+	for kind, dir := range SourceDirsByKind(cfg.Sources) {
 		if dir == "" {
 			continue
 		}
@@ -212,7 +212,7 @@ func (im importer) newLocalImportGuard(root string, cfg *config.Config) (*localI
 	}
 	// The Claude and Codex overlays capture the native settings file,
 	// model and permissions included.
-	for _, path := range []string{claudeOverlayPath(root), codexOverlayPath(root)} {
+	for _, path := range []string{ClaudeOverlayPath(root), codexOverlayPath(root)} {
 		abs, err := filepath.Abs(path)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", path, err)
@@ -235,15 +235,15 @@ func loadSharedHooks(root string, cfg *config.Config, files projectfs.Access) ([
 	return bundle.Hooks, nil
 }
 
-// beginSource records the target the next importer reads. Nil-safe.
-func (g *localImportGuard) beginSource(source string) {
+// BeginSource records the target the next importer reads. Nil-safe.
+func (g *localImportGuard) BeginSource(source string) {
 	if g != nil {
 		g.source = source
 	}
 }
 
-// sourceDirsByKind pairs each spec kind with its configured directory.
-func sourceDirsByKind(s config.Sources) map[spec.Kind]string {
+// SourceDirsByKind pairs each spec kind with its configured directory.
+func SourceDirsByKind(s config.Sources) map[spec.Kind]string {
 	return map[spec.Kind]string{
 		spec.KindAgent:       s.Agents,
 		spec.KindSkill:       s.Skills,
@@ -438,8 +438,8 @@ func (g *localImportGuard) restore() error {
 		}
 	}
 	if rec := g.recorder; rec != nil {
-		rec.writes = slices.DeleteFunc(rec.writes, func(w importPlannedWrite) bool {
-			abs, err := filepath.Abs(filepath.FromSlash(w.path))
+		rec.Writes = slices.DeleteFunc(rec.Writes, func(w importPlannedWrite) bool {
+			abs, err := filepath.Abs(filepath.FromSlash(w.Path))
 			_, local := g.saved[abs]
 			return err == nil && local
 		})
