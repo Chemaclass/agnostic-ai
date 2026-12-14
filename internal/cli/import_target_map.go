@@ -58,11 +58,27 @@ func (im importer) targetModel(value *yaml.Node, target string) (string, bool) {
 }
 
 // aliasGivesModel reports whether a spec's `model` value gives target a
-// vendor alias that names native today or named it in an earlier
-// release, so the native id is the alias's and the alias stays.
+// vendor alias that names native, so the native id is the alias's and
+// the alias stays.
 func (im importer) aliasGivesModel(value *yaml.Node, target, native string) bool {
 	alias, ok := im.targetModel(value, target)
-	return ok && adapters.ModelAliasNames(target, alias, native)
+	return ok && im.aliasNamesModel(target, alias, native)
+}
+
+// aliasNamesModel reports whether alias gives target model: the id it
+// names today, or an id it had in an earlier release that the sync
+// record does not contradict. A record of the current id beside a native
+// file with an earlier one means the file was edited by hand.
+func (im importer) aliasNamesModel(target, alias, model string) bool {
+	current, ok := adapters.ModelAlias(target, alias)
+	if !ok || current == model {
+		return ok
+	}
+	if !adapters.ModelAliasNames(target, alias, model) {
+		return false
+	}
+	recorded, synced := im.sourceScope().modelAliases[target][alias]
+	return !synced || recorded == model
 }
 
 // importedTargetValue is the scalar an importer wrote under a key, and

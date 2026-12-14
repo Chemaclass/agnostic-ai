@@ -146,6 +146,9 @@ type importSourceScope struct {
 	all             *importAllEntryPoints
 	heldEntryPoints *[]string
 	claudeWrites    map[string]bool
+	// modelAliases is the id each vendor model alias resolved to at the
+	// last sync, by target, from the sync record.
+	modelAliases map[string]map[string]string
 }
 
 func (im importer) sourceScope() importSourceScope {

@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
+	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codex"
@@ -102,7 +103,7 @@ func (im importer) importCodexConfigOverlay(root, settingsDir string, syncRoots 
 	if err != nil {
 		return false, false, err
 	}
-	raw, aliased, ownModel, err := im.dropAliasedCodexModel(raw, doc, settingsDir)
+	raw, ownModel, err := im.dropAliasedCodexModel(root, raw, doc, settingsDir)
 	if err != nil {
 		return false, false, err
 	}
@@ -112,9 +113,6 @@ func (im importer) importCodexConfigOverlay(root, settingsDir string, syncRoots 
 	if len(doc) == 0 {
 		if dropped {
 			return false, promoted, im.emptyCodexOverlay(root)
-		}
-		if aliased {
-			return false, promoted, im.clearCodexOverlay(root)
 		}
 		return false, promoted, nil
 	}
@@ -141,7 +139,12 @@ func (im importer) importCodexConfigOverlay(root, settingsDir string, syncRoots 
 	}
 	dst := codexOverlayPath(root)
 	if strings.TrimSpace(filtered) == "" {
-		return false, promoted, im.clearCodexOverlay(root)
+		if _, err := os.Stat(dst); err == nil {
+			if err := im.importWriteFile(dst, nil, 0o644); err != nil {
+				return false, promoted, fmt.Errorf("write %s: %w", dst, err)
+			}
+		}
+		return false, promoted, nil
 	}
 	if err := im.importMkdirAll(filepath.Dir(dst)); err != nil {
 		return false, promoted, fmt.Errorf("mkdir %s: %w", filepath.Dir(dst), err)
@@ -303,26 +306,15 @@ func deleteCodexPath(table map[string]any, path []string) {
 	}
 }
 
-// clearCodexOverlay empties the overlay when one exists.
-func (im importer) clearCodexOverlay(root string) error {
+// emptyCodexOverlay empties an overlay a past import filled with roots sync
+// grants, which nothing else of config.toml remains to replace.
+func (im importer) emptyCodexOverlay(root string) error {
 	dst := codexOverlayPath(root)
 	if _, err := os.Stat(dst); err != nil {
 		return nil
 	}
 	if err := im.importWriteFile(dst, nil, 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", dst, err)
-	}
-	return nil
-}
-
-// emptyCodexOverlay empties an overlay a past import filled with roots sync
-// grants, which nothing else of config.toml remains to replace.
-func (im importer) emptyCodexOverlay(root string) error {
-	if _, err := os.Stat(codexOverlayPath(root)); err != nil {
-		return nil
-	}
-	if err := im.clearCodexOverlay(root); err != nil {
-		return err
 	}
 	im.output().Keptf("note: %s held only roots sync grants, so it is now empty; delete it\n", codexOverlayRelPath())
 	return nil
@@ -381,11 +373,18 @@ func (im importer) promoteCodexEffort(raw string, doc map[string]any, settingsDi
 	if !ok {
 		return raw, false, nil
 	}
-	settings := settingsEffortSpec(plan, "codex", key, level)
-	if model != nil {
-		settings["model"] = model
+	settings, err := yaml.Marshal(settingsEffortSpec(plan, "codex", key, level))
+	if err != nil {
+		return raw, false, fmt.Errorf("marshal settings %s: %w", codexSettingsSpec, err)
 	}
-	if err := im.writeSettingsSpec(settingsDir, codexSettingsSpec, settings); err != nil {
+	if model != nil {
+		head, err := yaml.Marshal(map[string]any{"model": model})
+		if err != nil {
+			return raw, false, fmt.Errorf("marshal settings %s: %w", codexSettingsSpec, err)
+		}
+		settings = append(head, settings...)
+	}
+	if err := im.writeSettingsBytes(settingsDir, codexSettingsSpec, settings); err != nil {
 		return raw, false, err
 	}
 	delete(doc, key)
@@ -393,27 +392,35 @@ func (im importer) promoteCodexEffort(raw string, doc map[string]any, settingsDi
 }
 
 // dropAliasedCodexModel removes a top-level `model` from raw and doc when
-// the settings specs give Codex a vendor alias that names that id today
-// or named it in an earlier release. Kept, the overlay would outrank the
-// alias and pin the id it held when import ran. ownModel is the `model`
-// of codex.yaml, which promoteCodexEffort rewrites, once the overlay no
-// longer carries the model.
-func (im importer) dropAliasedCodexModel(raw string, doc map[string]any, settingsDir string) (_ string, dropped bool, ownModel any, _ error) {
+// the settings specs give Codex a vendor alias that names that id. Kept,
+// the overlay would outrank the alias and pin the id. A `model` the
+// overlay already holds stays, since a user may pin one on purpose; when
+// it is an id of that alias, a note says how to follow the alias again.
+// ownModel is the `model` of codex.yaml, which promoteCodexEffort
+// rewrites, once the overlay no longer carries the model.
+func (im importer) dropAliasedCodexModel(root, raw string, doc map[string]any, settingsDir string) (_ string, ownModel any, _ error) {
 	const key = "model"
 	model, _ := doc[key].(string)
 	if model == "" {
-		return raw, false, nil, nil
+		return raw, nil, nil
 	}
 	settings, err := im.otherSettingsSpecsFor("codex", settingsDir, "")
 	if err != nil {
-		return raw, false, nil, err
+		return raw, nil, err
 	}
-	if !adapters.ModelAliasNames("codex", settingsModelAlias(settings, im.configTiers(), "codex"), model) {
-		return raw, false, nil, nil
+	alias := settingsModelAlias(settings, im.configTiers(), "codex")
+	if pinned, ok := im.codexOverlayModel(root); ok {
+		if adapters.ModelAliasNames("codex", alias, pinned) {
+			im.output().Keptf("note: %s pins model = %q, an id of the settings alias %s; delete that line so sync follows %s\n", codexOverlayRelPath(), pinned, alias, alias)
+		}
+		return raw, nil, nil
+	}
+	if !im.aliasNamesModel("codex", alias, model) {
+		return raw, nil, nil
 	}
 	stripped, ok := withoutTopLevelTOMLKey(raw, doc, key)
 	if !ok {
-		return raw, false, nil, nil
+		return raw, nil, nil
 	}
 	delete(doc, key)
 	own := filepath.Join(settingsDir, codexSettingsSpec)
@@ -422,7 +429,22 @@ func (im importer) dropAliasedCodexModel(raw string, doc map[string]any, setting
 			ownModel = entry.Meta[key]
 		}
 	}
-	return stripped, true, ownModel, nil
+	return stripped, ownModel, nil
+}
+
+// codexOverlayModel is the top-level `model` the overlay under root
+// holds, and whether it holds one.
+func (im importer) codexOverlayModel(root string) (string, bool) {
+	data, err := im.readRegular(codexOverlayPath(root))
+	if err != nil {
+		return "", false
+	}
+	overlay := map[string]any{}
+	if _, err := toml.Decode(string(data), &overlay); err != nil {
+		return "", false
+	}
+	model, ok := overlay["model"].(string)
+	return model, ok
 }
 
 // settingsModelAlias is the vendor alias the last settings spec that

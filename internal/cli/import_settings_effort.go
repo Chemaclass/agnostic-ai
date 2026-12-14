@@ -118,6 +118,11 @@ func (im importer) writeSettingsSpec(settingsDir, file string, doc map[string]an
 	if err != nil {
 		return fmt.Errorf("marshal settings %s: %w", file, err)
 	}
+	return im.writeSettingsBytes(settingsDir, file, raw)
+}
+
+// writeSettingsBytes writes raw as the settings spec file in settingsDir.
+func (im importer) writeSettingsBytes(settingsDir, file string, raw []byte) error {
 	if err := im.importMkdirAll(settingsDir); err != nil {
 		return fmt.Errorf("create %s: %w", settingsDir, err)
 	}

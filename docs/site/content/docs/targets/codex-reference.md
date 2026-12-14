@@ -142,6 +142,8 @@ How sync resolves conflicts:
 
 - `model` wins in this order, lowest first: portable Settings spec, `outputs.codex.config.model`, overlay. Either of the last two replaces the settings model, so a Claude model name in a settings spec raises no note.
 - The overlay wins any other conflict with `outputs.codex.config.*`, and the lower value is dropped.
+- On import, a top-level `model` stays out of the overlay when the settings specs give Codex an alias that resolves to it, such as `sol`, so sync keeps following the alias.
+- On import, a `model` the overlay already holds stays. When it is an id of the settings alias, import prints `note: .agnostic-ai/overlays/codex.config.toml pins model = "<id>", an id of the settings alias <alias>; delete that line so sync follows <alias>`.
 - On import, a top-level `model_reasoning_effort` moves to `effort` in `<settings>/codex.yaml` when no settings spec sets `effort`, so every target syncs it. `[profiles.*]` values, and a value another settings spec shadows, stay in the overlay.
 - On import, a value that holds a credential, such as a `[model_providers.*]` bearer token, an `http_headers` key, or a `shell_environment_policy.set` token, is left out of the overlay with a warning naming its key, by the [setting value rule](@/docs/spec-format/mcp-import.md#setting-values). Keys whose names start with `env_` hold variable names and stay. The overlay is then written again without its comments. Keep such values in `~/.codex/config.toml`.
 

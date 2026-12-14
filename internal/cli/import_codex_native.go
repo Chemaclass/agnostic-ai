@@ -256,7 +256,7 @@ func (im importer) mergeCodexAgentIntoExisting(existing, path, codexName string,
 	marker, scoped := xcodex["model"]
 	reconcileModel := false
 	switch {
-	case named && (codexModel == tierModel || tierAliasNames(fm, tiers, "codex", codexModel)):
+	case named && (codexModel == tierModel || im.tierAliasNames(fm, tiers, "codex", codexModel)):
 		doc = maps.Clone(doc)
 		delete(doc, "model")
 		if jsonvalue.SameScalar(doc["model_reasoning_effort"], tierEffort) {

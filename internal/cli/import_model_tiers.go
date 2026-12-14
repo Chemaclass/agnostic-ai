@@ -38,11 +38,11 @@ func tierModelFor(meta map[string]any, tiers map[string]config.ModelTier, target
 }
 
 // tierAliasNames reports whether the tier meta names gives target a
-// vendor alias that names model today or named it in an earlier release.
-func tierAliasNames(meta map[string]any, tiers map[string]config.ModelTier, target, model string) bool {
+// vendor alias that names model, by aliasNamesModel.
+func (im importer) tierAliasNames(meta map[string]any, tiers map[string]config.ModelTier, target, model string) bool {
 	b := spec.Bundle{Agents: []spec.Entry{{Kind: spec.KindAgent, Meta: meta}}}
 	b.ApplyModelTiers(tiers)
-	return adapters.ModelAliasNames(target, adapters.ModelAliasIn(b.Agents[0].Meta, target), model)
+	return im.aliasNamesModel(target, adapters.ModelAliasIn(b.Agents[0].Meta, target), model)
 }
 
 // keepClaudeTierModel puts the existing spec's `model` and `effort` back
