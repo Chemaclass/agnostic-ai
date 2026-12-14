@@ -259,7 +259,7 @@ func TestEmit_RejectedKeysUnderCombineAndRecheckAreCopiedAndNoted(t *testing.T) 
 			}
 			notes.FlushCoverageNotes()
 			got := adaptertest.ReadFile(t, reviewFile)
-			for _, key := range []string{"comments:", "paths:", "name: n"} {
+			for _, key := range []string{"comments:", "paths:", `name: "n"`} {
 				if !strings.Contains(got, key) {
 					t.Errorf("%s not copied as written:\n%s", key, got)
 				}
