@@ -188,6 +188,8 @@ test.describe('search across sections', () => {
     for (let pass = 0; pass < 2; pass++) {
       await page.getByRole('button', { name: 'Search', exact: true }).click()
       await dialog.getByRole('combobox').fill('github')
+      // Enter does nothing until the overview has loaded and a result is listed.
+      await expect(dialog.getByRole('option').first()).toContainText('github')
       await page.keyboard.press('Enter')
       await expect(linked).toBeFocused()
       await expect(linked).toBeInViewport()
