@@ -336,12 +336,40 @@ func projectRoot() (string, error) {
 			return "", fmt.Errorf("hook project directory: %w", err)
 		}
 	}
+	checkout := ""
 	for dir := root; ; dir = filepath.Dir(dir) {
 		if _, _, err := config.ResolveConfigPath(dir); err == nil {
+			// A linked worktree, nested repository or submodule without a
+			// config of its own must not take the config of a checkout
+			// around it. A config outside Git, above clones, still counts.
+			if checkout != "" && inGitCheckout(dir) {
+				return checkout, nil
+			}
 			return dir, nil
+		}
+		if checkout == "" && holdsGitEntry(dir) {
+			checkout = dir
 		}
 		if filepath.Dir(dir) == dir {
 			return root, nil
+		}
+	}
+}
+
+// holdsGitEntry reports whether dir holds an entry named .git, as a file
+// or a folder. An entry that cannot be checked counts.
+func holdsGitEntry(dir string) bool {
+	_, err := os.Lstat(filepath.Join(dir, ".git"))
+	return !os.IsNotExist(err)
+}
+
+func inGitCheckout(dir string) bool {
+	for ; ; dir = filepath.Dir(dir) {
+		if holdsGitEntry(dir) {
+			return true
+		}
+		if filepath.Dir(dir) == dir {
+			return false
 		}
 	}
 }
