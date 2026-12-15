@@ -35,6 +35,7 @@ LOCK="${TARGET_AUDIT_LOCK:-$ROOT/scripts/target-audit/sources.lock}"
 TARGETS_DIR="$ROOT/docs/site/content/docs/targets"
 BEHAVIOR_PAGE="$ROOT/docs/site/content/docs/target-behavior.md"
 BUILTINS_DIR="$ROOT/internal/builtins/data"
+BUILTIN_PACKAGES="$TARGET_FACTS_CODE_ROOT/scripts/audit-manifest/builtin-packages.txt"
 
 usage() {
   cat <<'EOF'
@@ -231,7 +232,8 @@ source_sections() {
 # BUILTIN_SHARED_PATHS are repository paths whose change can alter what every
 # shipped built-in emits or how it runs: the built-ins themselves, spec
 # selection, config, shared emit and hook runtime, and their docs and tests.
-# CLI and importer source is covered by builtin_cli_path.
+# Go source of the CLI and the packages it uses is covered by
+# builtin_package_path.
 # Each entry matches as a prefix.
 BUILTIN_SHARED_PATHS="internal/builtins/
 internal/cli/builtin
@@ -450,7 +452,7 @@ builtin_review_reasons() {
 # require reading the baseline blob as well as the current source.
 builtin_reasons_since() {
   local rev="$1" detailed="$2" requested="$3" baseline="-" failure=""
-  local path rest pkg target owners reason checklist state list exclusions
+  local path rest pkg target owners reason checklist state list exclusions packages
   list=$(mktemp) || return 1
   if [ -z "$rev" ]; then
     echo "built-ins: no --builtins-since baseline, so every requested target is read deep" >&2
@@ -474,6 +476,7 @@ builtin_reasons_since() {
     rm -f "$list"
     return 0
   fi
+  packages=$(builtin_review_packages) || { rm -f "$list"; return 1; }
   exclusions=$(mktemp) || { rm -f "$list"; return 1; }
   if [ -n "${TARGET_FACTS_REVIEW_HELPER:-}" ]; then
     "$TARGET_FACTS_REVIEW_HELPER" --root "$ROOT" comment-paths "$baseline" <"$list" >"$exclusions" 2>/dev/null || : >"$exclusions"
@@ -490,7 +493,7 @@ builtin_reasons_since() {
       continue
     fi
     owners="" reason=shared-repository checklist=target-claims,built-in-review
-    if builtin_shared_path "$path" || builtin_cli_path "$path"; then
+    if builtin_shared_path "$path" || builtin_package_path "$path" "$packages"; then
       owners="$requested"
       case "$path" in
         internal/builtins/*) reason=built-in; checklist=built-in-review ;;
@@ -616,17 +619,32 @@ builtin_shared_path() {
   return 1
 }
 
-# builtin_cli_path <path> succeeds for CLI source (the importers are CLI
-# source in their own package) outside tests. Loading,
-# layering, enabling, and editing built-in output spans the whole sync
-# pipeline, so any CLI change can alter what a built-in emits.
-builtin_cli_path() {
+# builtin_review_packages prints the folders of BUILTIN_PACKAGES whose change
+# asks for a built-in review, each with a trailing slash.
+builtin_review_packages() {
+  local folders
+  folders=$(awk '{ sub(/\r$/, "") } $1 == "review" { print $2 "/" }' "$BUILTIN_PACKAGES") || return 1
+  if [ -z "$folders" ]; then
+    echo "built-ins: $BUILTIN_PACKAGES lists no review package" >&2
+    return 1
+  fi
+  printf '%s\n' "$folders"
+}
+
+# builtin_package_path <path> <folders> succeeds for non-test Go source under
+# one of the folders. Loading, layering, enabling, and editing built-in output
+# spans the whole sync pipeline and the packages it uses, so any change there
+# can alter what a built-in emits.
+builtin_package_path() {
+  local folder
   case "$1" in
-    internal/cli/*_test.go) return 1 ;;
-    internal/cli/*.go) return 0 ;;
-    internal/importer/*_test.go) return 1 ;;
-    internal/importer/*.go) return 0 ;;
+    *_test.go) return 1 ;;
+    *.go) ;;
+    *) return 1 ;;
   esac
+  for folder in $2; do
+    case "$1" in "$folder"*) return 0 ;; esac
+  done
   return 1
 }
 

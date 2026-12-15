@@ -315,3 +315,38 @@ func TestSharedCommentResumePreservesCurrentReviewedCorrection(t *testing.T) {
 		t.Error("resume replaced the current prose correction with an older assessment")
 	}
 }
+
+func TestCommentOnlyScopeFollowsTheBuiltinPackageList(t *testing.T) {
+	t.Parallel()
+	a, _ := fixture(t)
+	paths := []string{"internal/ledger/state.go", "internal/ledger/paths_test.go", "internal/term/color.go"}
+	write := func(comment string) {
+		t.Helper()
+		for _, path := range paths {
+			full := filepath.Join(a.root, path)
+			if err := os.MkdirAll(filepath.Dir(full), 0755); err != nil {
+				t.Fatal(err)
+			}
+			body := "package " + filepath.Base(filepath.Dir(path)) + "\n// " + comment + "\nfunc enabled() bool { return true }\n"
+			if err := os.WriteFile(full, []byte(body), 0644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	write("Check the docs link.")
+	if _, err := a.command("git", "add", "."); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.command("git", "-c", "user.name=Test", "-c", "user.email=test@example.test", "-c", "commit.gpgsign=false", "commit", "-qm", "package scope baseline"); err != nil {
+		t.Fatal(err)
+	}
+	write("Check the updated docs link.")
+	if _, _, err := a.commentSource("HEAD", "internal/ledger/state.go"); err != nil {
+		t.Errorf("a package on the review list must take the comment-only proof: %v", err)
+	}
+	for _, path := range []string{"internal/ledger/paths_test.go", "internal/term/color.go"} {
+		if _, _, err := a.commentSource("HEAD", path); err == nil || !strings.Contains(err.Error(), "outside comment-only scope") {
+			t.Errorf("%s: err=%v, want outside comment-only scope", path, err)
+		}
+	}
+}
