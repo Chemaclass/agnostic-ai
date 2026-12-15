@@ -19,8 +19,12 @@ const calls = async (page: Page) => (await (await page.request.get('/dev/calls')
 test('a screen reader finds Approve and Deny as buttons inside the row, and the row name is its title alone', async ({ page }) => {
   await openPanel(page)
   const held = page.locator('#list').getByRole('listitem', { name: 'Clean the build folder', exact: true })
-  await expect(held.getByRole('button', { name: 'Approve' })).toBeVisible()
-  await expect(held.getByRole('button', { name: 'Deny' })).toBeVisible()
+  // The tree, not the DOM: inside an option, ARIA would drop the two buttons to plain text.
+  await expect(held).toMatchAriaSnapshot(`
+    - listitem "Clean the build folder":
+      - button "Approve"
+      - button "Deny"
+  `)
   await expect(held).toHaveAccessibleName('Clean the build folder')
   await expect(page.locator('#list [role="option"]')).toHaveCount(0)
 })

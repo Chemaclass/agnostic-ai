@@ -5618,6 +5618,37 @@ test('Tab stops on the selected row once, then on its buttons, and skips the oth
   expect(stops[1].row).toBe('Draft the release notes')
 })
 
+test('pointing at rows while the search field has focus says nothing', async ({ page }) => {
+  await openPanel(page)
+  await row(page, 'Draft the release notes').hover()
+  await expect(selected(page)).toHaveAccessibleName('Draft the release notes')
+  await row(page, 'Approve the database migration').hover()
+  await expect(selected(page)).toHaveAccessibleName('Approve the database migration')
+  await expect(page.getByLabel('Search every conversation')).toBeFocused()
+  await expect(page.locator('#list-selection')).toBeEmpty()
+})
+
+test('Down on a button of the last chat keeps focus on that button', async ({ page }) => {
+  await openPanel(page)
+  const last = page.locator('#list .row').last()
+  const button = last.getByRole('button').last()
+  await button.focus()
+  await expect(last).toHaveAttribute('aria-current', 'true')
+  await page.keyboard.press('ArrowDown')
+  await expect(button).toBeFocused()
+  await expect(last).toHaveAttribute('aria-current', 'true')
+})
+
+test('message threads and subagents sit in list items of their own, beside their chat', async ({ page }) => {
+  await openPanel(page, 'mailbox-delivery')
+  await expect(page.locator('#list').getByRole('listitem', { name: 'Message threads' }).getByRole('button').first()).toBeVisible()
+  await openPanel(page, 'helpers')
+  await row(page, 'Rename chats').getByRole('button', { name: '▸ 7 subagents' }).click()
+  const subagents = page.locator('#list').getByRole('listitem', { name: 'Subagents' })
+  await expect(subagents.locator('.helper-row')).toHaveCount(5)
+  await expect(page.locator('.group-rows > :not([role="listitem"])')).toHaveCount(0)
+})
+
 test('Up and Down from the search field or a row move the selection, and Enter opens it', async ({ page }) => {
   await openPanel(page)
   await page.keyboard.press('ArrowDown')

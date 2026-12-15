@@ -1134,10 +1134,15 @@ function draw({ force } = { force: false }) {
       if (threads) {
         threads.dataset.row = rowId(keyOf(conversation))
         threads.id = 'threads-' + threads.dataset.row
+        threads.setAttribute('role', 'listitem')
+        threads.setAttribute('aria-label', 'Message threads')
         items.append(threads)
       }
       if (listedHelpersOf(conversation).length > 0 && state.helpersOpen.has(keyOf(conversation))) {
-        items.append(helperList(conversation, keyOf(conversation), now))
+        const helpers = helperList(conversation, keyOf(conversation), now)
+        helpers.setAttribute('role', 'listitem')
+        helpers.setAttribute('aria-label', 'Subagents')
+        items.append(helpers)
       }
     }
     list.append(items)
@@ -1427,7 +1432,6 @@ function setActive(key) {
 }
 
 const ROW_CONTROLS = 'button, input, select, textarea, a[href]'
-let announcedKey
 
 /**
  * Only the selected row and its own controls are Tab stops; the arrow keys reach the other rows.
@@ -1449,11 +1453,7 @@ function markActive() {
       else control.tabIndex = -1
     }
   }
-  if (state.activeKey === announcedKey) return
-  announcedKey = state.activeKey
-  // While focus stays in the search field, a screen reader hears the new row from here.
-  const spoken = active && !document.activeElement?.closest('#list .group-rows')
-  listSelection.textContent = spoken ? active.querySelector('.title')?.textContent ?? '' : ''
+  if (state.activeKey === undefined) listSelection.textContent = ''
 }
 
 /** Scrolls a row into view below the group header that sticks over it. */
@@ -1474,10 +1474,15 @@ function pageRows() {
 function moveActive(step, focusRow) {
   const key = neighbour(visibleKeys(), state.activeKey, step)
   if (key === undefined) return
+  const moved = key !== state.activeKey
   setActive(key)
   const row = list.querySelector('.row.is-active')
-  if (row) {
+  if (row && moved) {
     if (focusRow) row.focus({ preventScroll: true })
+    // Meant for a screen reader while the keys stay in the search field; the pointer never writes it.
+    else listSelection.textContent = row.querySelector('.title')?.textContent ?? ''
+  }
+  if (row) {
     scrollToRow(row)
     tip.pointer = undefined
     tipSoon(row)
