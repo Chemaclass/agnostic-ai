@@ -60,6 +60,7 @@ func TestTargetAudit_BuiltinPackagesCoverEveryCLIDependency(t *testing.T) {
 	if err != nil {
 		t.Fatalf("go list -deps ./internal/cli: %v", err)
 	}
+	used := map[string]bool{}
 	for line := range strings.SplitSeq(strings.ReplaceAll(string(out), "\r\n", "\n"), "\n") {
 		module, path, ok := strings.Cut(line, " ")
 		if !ok {
@@ -81,10 +82,12 @@ func TestTargetAudit_BuiltinPackagesCoverEveryCLIDependency(t *testing.T) {
 		for folder := range review {
 			if pkg == folder || strings.HasPrefix(pkg, folder+"/") {
 				owners = append(owners, "review "+folder)
+				used[folder] = true
 			}
 		}
 		if skip[pkg] {
 			owners = append(owners, "skip "+pkg)
+			used[pkg] = true
 		}
 		switch len(owners) {
 		case 0:
@@ -92,6 +95,13 @@ func TestTargetAudit_BuiltinPackagesCoverEveryCLIDependency(t *testing.T) {
 		case 1:
 		default:
 			t.Errorf("%s is covered more than once (%s); keep one", pkg, strings.Join(owners, ", "))
+		}
+	}
+	for _, listed := range []map[string]bool{review, skip} {
+		for folder := range listed {
+			if !used[folder] {
+				t.Errorf("builtin-packages.txt lists %s, but internal/cli depends on no package at or under it: delete its line", folder)
+			}
 		}
 	}
 }

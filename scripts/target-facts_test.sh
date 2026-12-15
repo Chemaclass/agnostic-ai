@@ -721,6 +721,20 @@ function test_builtin_regression_listed_package_source_invalidates_and_its_tests
   assert_not_contains 'internal/term/color.go' "$reasons"
 }
 
+function test_builtin_regression_empty_package_list_fails() {
+  builtin_regression_fixture
+  BUILTIN_PACKAGES="$CHANGED_DIR/builtin-packages.txt"
+  printf '# no packages\n' >"$BUILTIN_PACKAGES"
+  printf 'changed\n' >>"$ROOT/internal/spec/spec.go"
+  local status=0 err
+  err=$(set -o pipefail; main --review-reasons "$CHANGED_RUN" --builtins-since "$BUILTIN_BASE" 2>&1 >/dev/null) || status=$?
+  assert_not_equals 0 "$status"
+  assert_contains "built-ins: $BUILTIN_PACKAGES lists no review package" "$err"
+  status=0
+  main --changed "$CHANGED_RUN" 2 --builtins-since "$BUILTIN_BASE" >/dev/null 2>&1 || status=$?
+  assert_not_equals 0 "$status"
+}
+
 function test_builtin_regression_listed_package_comment_change_is_comment_only() {
   builtin_regression_fixture
   mkdir -p "$ROOT/internal/ledger"

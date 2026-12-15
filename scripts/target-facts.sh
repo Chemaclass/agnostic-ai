@@ -622,7 +622,13 @@ builtin_shared_path() {
 # builtin_review_packages prints the folders of BUILTIN_PACKAGES whose change
 # asks for a built-in review, each with a trailing slash.
 builtin_review_packages() {
-  awk '{ sub(/\r$/, "") } $1 == "review" { print $2 "/" }' "$BUILTIN_PACKAGES"
+  local folders
+  folders=$(awk '{ sub(/\r$/, "") } $1 == "review" { print $2 "/" }' "$BUILTIN_PACKAGES") || return 1
+  if [ -z "$folders" ]; then
+    echo "built-ins: $BUILTIN_PACKAGES lists no review package" >&2
+    return 1
+  fi
+  printf '%s\n' "$folders"
 }
 
 # builtin_package_path <path> <folders> succeeds for non-test Go source under

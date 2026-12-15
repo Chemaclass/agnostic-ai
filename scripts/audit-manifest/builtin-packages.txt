@@ -25,6 +25,7 @@ review internal/mailbox
 review internal/ownedprocess
 review internal/permrule
 review internal/preview
+review internal/runout
 review internal/shellquote
 review internal/textedit
 skip internal/authority Builds the read-only Authority view for serve and view; sync, emit and hook runs never call it.
@@ -33,6 +34,5 @@ skip internal/localhttp JSON and error replies of the local web servers behind s
 skip internal/lsp Language server for spec files; only agnostic-ai lsp runs it.
 skip internal/mcpprobe Lists an MCP server's tools for agnostic-ai mcp tools and the overview, only when a person asks.
 skip internal/overview Builds the read-only harness overview for serve and view; user sync takes only a field label from it for its plan summary.
-skip internal/runout Sends sync and import messages to stdout or stderr by verbosity; it writes no file and decides nothing sync emits.
 skip internal/suggest Picks the nearest known name for "did you mean" hints in error and lint messages.
 skip internal/term Terminal colors, symbols, printable escapes and TTY checks for messages and prompts; no emitted file holds its output.
