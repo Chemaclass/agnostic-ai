@@ -94,9 +94,9 @@ export { expect }
 export async function openPanel(page: Page) {
   await page.goto('/panel.html')
   await expect(page.getByLabel('Search every conversation')).toBeVisible()
-  await expect(page.locator('#list > .row, #list > .empty').first()).toBeVisible({ timeout: 20_000 })
+  await expect(page.locator('#list .row, #list > .empty').first()).toBeVisible({ timeout: 20_000 })
 }
-export const row = (page: Page, title: string) => page.locator('#list').getByRole('option').filter({ hasText: title })
+export const row = (page: Page, title: string) => page.getByRole('listitem').and(page.locator('#list .row')).filter({ hasText: title })
 export const group = (page: Page, name: string) => page.locator('#list').getByRole('button', { name: new RegExp(`^${name} \\d+$`) })
 export async function openSettings(page: Page) {
   await page.getByRole('button', { name: 'Settings', exact: true }).click()

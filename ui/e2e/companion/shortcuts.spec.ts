@@ -3,11 +3,11 @@ import { expect, test, type Page } from '@playwright/test'
 async function openPanel(page: Page, fixture = 'mixed') {
   await page.request.post('/dev/fixture', { data: { name: fixture } })
   await page.goto('/panel.html')
-  await expect(page.locator('#list > .row').first()).toBeVisible()
+  await expect(page.locator('#list .row').first()).toBeVisible()
 }
 
 const sheet = (page: Page) => page.getByRole('dialog', { name: 'Keyboard shortcuts', exact: true })
-const firstRow = (page: Page) => page.locator('#list > .row').first()
+const firstRow = (page: Page) => page.locator('#list .row').first()
 
 async function openFromMenu(page: Page) {
   await page.locator('#menu-button').click()

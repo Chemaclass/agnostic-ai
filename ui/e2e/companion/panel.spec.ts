@@ -14,13 +14,15 @@ async function openPanel(page: Page, fixture = 'mixed') {
   await page.goto('/panel.html')
   await expect(page.getByLabel('Search every conversation')).toBeFocused()
   // The search takes focus before the first list arrives; keys pressed earlier have no rows to move through.
-  await expect(page.locator('#list > .row, #list > .empty').first()).toBeVisible()
+  await expect(page.locator('#list .row, #list > .empty').first()).toBeVisible()
 }
 
-const row = (page: Page, title: string) => page.locator('#list').getByRole('option').filter({ hasText: title })
+// The rows are list items; a row also holds lists of its own, so the class keeps those items out.
+const rows = (page: Page) => page.getByRole('listitem').and(page.locator('#list .row'))
+const row = (page: Page, title: string) => rows(page).filter({ hasText: title })
 // A click on the name renames, so a click that opens a row lands on its meta line.
 const clickRow = (target: ReturnType<typeof row>) => target.locator('.meta').click({ position: { x: 4, y: 4 } })
-const selected = (page: Page) => page.locator('.row[aria-selected="true"]')
+const selected = (page: Page) => page.locator('.row[aria-current="true"]')
 /** The --alert token, as a computed style spells it. */
 const ALERT_RED = /rgb\(255, 98, 80\)/
 
@@ -123,7 +125,8 @@ test('Claude Code and Codex rows show the tokens they used today, other rows and
   const parts = 'Tokens since midnight: 5,000 new input, 11,200,000 read from cache, 1,100,000 written to cache, 95,000 output.'
   await expect(tokens('Refactor the search index')).toHaveText(' · 12.4M tokens' + '. ' + parts)
   await expect(tokens('Refactor the search index')).toHaveAttribute('title', parts)
-  await expect(row(page, 'Refactor the search index')).toHaveAccessibleName(new RegExp('12\\.4M tokens \\. ' + parts.replace(/[.]/g, '\\.')))
+  // A screen reader reads the spoken parts inside the row; the row's own name is its title.
+  expect(await row(page, 'Refactor the search index').ariaSnapshot()).toMatch(new RegExp('12\\.4M tokens \\. ' + parts.replace(/[.]/g, '\\.')))
   await expect(tokens('Draft the release notes')).toHaveAttribute('title', /^Tokens since midnight: 42,000 new input/)
   await expect(tokens('Plan the sync dry run')).toBeVisible()
   await expect(page.locator('.meta-tokens')).toHaveCount(3)
@@ -173,7 +176,7 @@ test('the total tokens of today stay on their own line beside the CPU total and 
   await expect(busy.locator('.meta-cpu')).toHaveText(' · CPU 18%')
   await expect(busy.locator('.meta-time')).toHaveText(' · working 1m')
   await expect(busy.locator('.meta-tokens')).toHaveAttribute('title', /^Tokens since midnight: 5,000 new input/)
-  await expect(busy).toHaveAccessibleName(/12\.4M tokens \. Tokens since midnight: 5,000 new input/)
+  expect(await busy.ariaSnapshot()).toMatch(/12\.4M tokens \. Tokens since midnight: 5,000 new input/)
   const chip = busy.locator('.claim-chip')
   const tokenParts = /^Tokens since midnight: 5,000 new input, 11,200,000 read from cache, 1,100,000 written to cache, 95,000 output\.$/
   const readableOrDropped = async () => {
@@ -378,7 +381,7 @@ test('the 432px footer leaves only its search summary to shorten', async ({ page
 test('search, select and open names the chosen conversation', async ({ page }) => {
   await openPanel(page)
   await page.getByLabel('Search every conversation').fill('login')
-  await expect(page.getByRole('option')).toHaveCount(1)
+  await expect(rows(page)).toHaveCount(1)
   await expect(row(page, 'Fix the login redirect')).toContainText('Cursor · shop · 3h')
 
   await page.keyboard.press('ArrowDown')
@@ -414,11 +417,11 @@ test('search explains branch and pull request matches and opens the selected cha
   const working = row(page, 'Refactor the search index')
   await expect(working).toContainText('Recorded branch')
   await expect(row(page, 'Draft the release notes')).toContainText('Branch mentioned')
-  await expect(page.getByRole('option')).toHaveCount(2)
+  await expect(rows(page)).toHaveCount(2)
 
   await search.fill(pull)
   await expect(working).toContainText('Pull request mentioned')
-  await expect(page.getByRole('option')).toHaveCount(1)
+  await expect(rows(page)).toHaveCount(1)
   await page.keyboard.press('ArrowDown')
   await expect(selected(page)).toContainText('Refactor the search index')
   const opened = page.waitForRequest(request => request.url().endsWith('/api/open'))
@@ -431,7 +434,7 @@ test('Tab from search focuses a conversation and Enter opens it after a refresh'
   const target = row(page, 'Approve the database migration')
   await page.keyboard.press('Tab')
   await expect(target).toBeFocused()
-  await expect(target).toHaveAttribute('aria-selected', 'true')
+  await expect(target).toHaveAttribute('aria-current', 'true')
   await expect(target).toHaveCSS('outline-width', '2px')
 
   const next = row(page, 'Draft the release notes')
@@ -440,7 +443,7 @@ test('Tab from search focuses a conversation and Enter opens it after a refresh'
   await page.keyboard.press('ArrowUp')
   await expect(target).toBeFocused()
   await next.hover()
-  await expect(target).toHaveAttribute('aria-selected', 'true')
+  await expect(target).toHaveAttribute('aria-current', 'true')
   await expect(selected(page)).toHaveCount(1)
   await expect(target).toHaveCSS('background-color', 'rgba(242, 237, 229, 0.07)')
   await expect(next).toHaveCSS('background-color', 'rgba(242, 237, 229, 0.03)')
@@ -549,9 +552,9 @@ const selectedInView = (page: Page) => page.evaluate(() => {
   const list = document.getElementById('list')!
   const top = list.getBoundingClientRect().top
   const stuck = [...list.querySelectorAll('.group-head')].filter((head) => Math.abs(head.getBoundingClientRect().top - top) < 1).at(-1)
-  const box = document.querySelector('.row[aria-selected="true"]')!.getBoundingClientRect()
+  const box = document.querySelector('.row[aria-current="true"]')!.getBoundingClientRect()
   const headBottom = stuck ? stuck.getBoundingClientRect().bottom : top
-  return { title: document.querySelector('.row[aria-selected="true"] .title')?.textContent, below: box.top >= headBottom - 0.5, above: box.bottom <= list.getBoundingClientRect().bottom + 0.5 }
+  return { title: document.querySelector('.row[aria-current="true"] .title')?.textContent, below: box.top >= headBottom - 0.5, above: box.bottom <= list.getBoundingClientRect().bottom + 0.5 }
 })
 
 test('Arrow Up through a long list keeps each selected row below the stuck group header', async ({ page }) => {
@@ -559,19 +562,19 @@ test('Arrow Up through a long list keeps each selected row below the stuck group
   const rows = await page.locator('#list .row').count()
   expect(rows).toBeGreaterThan(20)
   for (let step = 0; step < rows; step += 1) await page.keyboard.press('ArrowDown')
-  await expect(page.locator('#list .row').last()).toHaveAttribute('aria-selected', 'true')
+  await expect(page.locator('#list .row').last()).toHaveAttribute('aria-current', 'true')
   for (let step = 1; step < rows; step += 1) {
     await page.keyboard.press('ArrowUp')
     expect(await selectedInView(page)).toMatchObject({ below: true, above: true })
   }
-  await expect(page.locator('#list .row').first()).toHaveAttribute('aria-selected', 'true')
+  await expect(page.locator('#list .row').first()).toHaveAttribute('aria-current', 'true')
 })
 
 test('Page Down, Page Up and Cmd or Ctrl with the arrows or Home and End jump through the list', async ({ page }) => {
   await openPanel(page, 'many')
   const rows = page.locator('#list .row')
   const count = await rows.count()
-  const at = () => page.evaluate(() => [...document.querySelectorAll('#list .row')].findIndex((node) => node.getAttribute('aria-selected') === 'true'))
+  const at = () => page.evaluate(() => [...document.querySelectorAll('#list .row')].findIndex((node) => node.getAttribute('aria-current') === 'true'))
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
   expect(await at()).toBe(1)
@@ -609,15 +612,15 @@ test('Page Down, Page Up and Cmd or Ctrl with the arrows or Home and End jump th
 test('Escape clears a search first and then closes the list', async ({ page }) => {
   await openPanel(page)
   const search = page.getByLabel('Search every conversation')
-  const rows = page.getByRole('option')
-  const total = await rows.count()
+  const shown = rows(page)
+  const total = await shown.count()
   await search.fill('login')
-  await expect(rows).toHaveCount(1)
+  await expect(shown).toHaveCount(1)
 
   await search.press('Escape')
   await expect(search).toHaveValue('')
   await expect(search).toBeFocused()
-  await expect(rows).toHaveCount(total)
+  await expect(shown).toHaveCount(total)
   expect(await calledPaths(page)).not.toContain('/api/panel/hide')
 
   await search.press('Escape')
@@ -849,7 +852,7 @@ test('the search takes at most 200 characters and keeps the rows', async ({ page
 test('F2 renames the selected row and Enter saves the name', async ({ page }) => {
   await openPanel(page)
   await page.getByLabel('Search every conversation').fill('sync dry run')
-  await expect(page.getByRole('option')).toHaveCount(1)
+  await expect(rows(page)).toHaveCount(1)
   await page.keyboard.press('ArrowDown')
   await expect(selected(page)).toContainText('Plan the sync dry run')
   await page.keyboard.press('F2')
@@ -868,7 +871,7 @@ test('F2 renames the selected row and Enter saves the name', async ({ page }) =>
 test('a rename during a search asks the server for the search once', async ({ page }) => {
   await openPanel(page)
   await page.getByLabel('Search every conversation').fill('sync dry run')
-  await expect(page.getByRole('option')).toHaveCount(1)
+  await expect(rows(page)).toHaveCount(1)
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('F2')
   const field = page.getByLabel('New name')
@@ -987,7 +990,7 @@ test('pins an unread chat through the keyboard menu and unpins it from the title
   await expect(target).toHaveClass(/is-pinned/)
   await expect(target).toHaveClass(/needs-you/)
   await expect(target).toHaveAttribute('aria-description', /^Pinned\b/)
-  await expect(target).toHaveAttribute('aria-selected', 'true')
+  await expect(target).toHaveAttribute('aria-current', 'true')
   await expect(target).toBeFocused()
   await expect(target.locator('.needs-reason')).toHaveText('New reply')
   expect(marks).toEqual([{ tool: 'codex', id: 'reply-1', as: 'pinned' }])
@@ -1037,7 +1040,7 @@ test('the row menu moves with Home and End, and Tab or Escape gives the keys bac
   await page.keyboard.press('Escape')
   await expect(menu).toBeHidden()
   await expect(target).toBeFocused()
-  await expect(target).toHaveAttribute('aria-selected', 'true')
+  await expect(target).toHaveAttribute('aria-current', 'true')
   expect(await calledPaths(page)).not.toContain('/api/open')
 })
 
@@ -1385,8 +1388,8 @@ test('the circle unfolds a pinned wait and Mark all as read keeps its pin', asyn
   await expect(header.locator('.unread-count')).toHaveText('1 unread')
   expect((await page.request.post('/api/panel/toggle', { data: { jump: true } })).ok()).toBe(true)
   await expect(header).toHaveAttribute('aria-expanded', 'true')
-  await expect(target).toHaveAttribute('aria-selected', 'true')
-  await expect(header.locator('..')).toContainText('Mark all as read')
+  await expect(target).toHaveAttribute('aria-current', 'true')
+  await expect(header.locator('../..')).toContainText('Mark all as read')
   await markAllRead(page).click()
   await expect(target).not.toHaveClass(/needs-you/)
   await expect(target).toHaveClass(/is-pinned/)
@@ -1713,7 +1716,7 @@ test('a late open failure that lands while the list shows appears at once', asyn
 test('a late open failure shows after the page reloaded during the wait', async ({ page }) => {
   await openSlowly(page)
   await page.reload()
-  await expect(page.locator('#list > .row, #list > .empty').first()).toBeVisible()
+  await expect(page.locator('#list .row, #list > .empty').first()).toBeVisible()
   await settleLateOpen(page)
 
   await showAgain(page)
@@ -1723,7 +1726,7 @@ test('a late open failure shows after the page reloaded during the wait', async 
 test('a late open failure shows with a search typed', async ({ page }) => {
   await openSlowly(page)
   await page.getByLabel('Search every conversation').fill('branches')
-  await expect(page.getByRole('option')).toHaveCount(1)
+  await expect(rows(page)).toHaveCount(1)
   await settleLateOpen(page)
 
   await showAgain(page)
@@ -3788,7 +3791,7 @@ test('mark all as read during a search marks only the matching rows', async ({ p
   await openPanel(page, 'needs-you')
   const marks = markBodies(page)
   await page.getByLabel('Search every conversation').fill('parser')
-  await expect(page.getByRole('option')).toHaveCount(2)
+  await expect(rows(page)).toHaveCount(2)
   await markAllRead(page).click()
 
   await expect(groupTitle(page, 'Needs you')).toHaveCount(0)
@@ -3832,12 +3835,12 @@ test('mark all as read leaves a row that a new search took out of the list', asy
   })
   const search = page.getByLabel('Search every conversation')
   await search.fill('parser')
-  await expect(page.getByRole('option')).toHaveCount(2)
+  await expect(rows(page)).toHaveCount(2)
   await markAllRead(page).click()
   await expect.poll(() => marks.length).toBe(1)
 
   await search.fill('schema')
-  await expect(page.getByRole('option')).toHaveCount(1)
+  await expect(rows(page)).toHaveCount(1)
   release()
 
   await search.fill('')
@@ -3881,10 +3884,10 @@ test('a failed mark all as read stops at the first refused mark, keeps the rows 
 test('only Needs you offers mark all as read, and its rows do not repeat the header', async ({ page }) => {
   await openPanel(page)
   await expect(markAllRead(page)).toHaveCount(1)
-  await expect(groupTitle(page, 'Needs you').locator('..')).toContainText('Mark all as read')
+  await expect(groupTitle(page, 'Needs you').locator('../..')).toContainText('Mark all as read')
   await expect(markAllRead(page)).toHaveAttribute('title', 'Mark each shown chat that needs you as read without opening it. A chat that waits on a permission or a path conflict still needs you.')
-  await expect(groupTitle(page, 'Active').locator('..')).toContainText('Mark all complete')
-  await expect(groupTitle(page, 'Active').locator('..')).not.toContainText('Mark all as read')
+  await expect(groupTitle(page, 'Active').locator('../..')).toContainText('Mark all complete')
+  await expect(groupTitle(page, 'Active').locator('../..')).not.toContainText('Mark all as read')
 
   await expect(row(page, 'Draft the release notes').locator('.needs-reason')).toHaveText('New reply')
   await expect(row(page, 'Approve the database migration').locator('.meta')).toHaveText('Claude Code · shop · 2m')
@@ -3950,7 +3953,7 @@ test('a slower older search never replaces the newer one', async ({ page }) => {
   await expect(row(page, 'Fix the login redirect')).toBeVisible()
   // The slow fixture answers "release" 1.5 seconds after it was asked.
   await page.waitForTimeout(2_000)
-  await expect(page.getByRole('option')).toHaveCount(1)
+  await expect(rows(page)).toHaveCount(1)
   await expect(row(page, 'Draft the release notes')).toHaveCount(0)
 })
 
@@ -4012,7 +4015,7 @@ test('a page of an older search never draws over a newer one', async ({ page }) 
   await expect(row(page, 'Fix the login redirect')).toBeVisible()
   await expect(page.locator('#summary')).toHaveText('1 conversation matches')
   await page.waitForTimeout(1_500)
-  await expect(page.getByRole('option')).toHaveCount(1)
+  await expect(rows(page)).toHaveCount(1)
 })
 
 test('an empty inbox says so', async ({ page }) => {
@@ -4560,7 +4563,7 @@ test('a chat the server cannot delete says why and sends nothing', async ({ page
   expect(sent).toEqual([])
 })
 
-const titles = (page: Page) => page.getByRole('option').locator('.title')
+const titles = (page: Page) => rows(page).locator('.title')
 const nestedRows = (page: Page) => page.locator('.row.is-nested')
 
 test('a chat started from another sits under it while both are in the same group, and is a normal row elsewhere', async ({ page }) => {
@@ -4630,7 +4633,7 @@ test('mark all as read marks every Needs you row, the nested one included', asyn
 test('a local chat also open on claude.ai is one row that opens here, and its second action opens claude.ai', async ({ page }) => {
   await openPanel(page, 'shared')
   const shared = row(page, 'Review the payment retries')
-  await expect(page.getByRole('option')).toHaveCount(3)
+  await expect(rows(page)).toHaveCount(3)
   await expect(shared.locator('.meta')).toContainText('Claude Code · Shared · agnostic-ai')
   await expect(shared.locator('.meta')).toHaveAttribute('data-tooltip', 'Also open on claude.ai')
   await expect(shared).toHaveAccessibleDescription(/Also open on claude\.ai/)
@@ -4738,7 +4741,7 @@ test('a chat folds its working subagents out under it, newest first, five at mos
   await expect(helpers.locator('.reply')).toHaveCount(1)
   await expect(helpers.locator('.state.is-working > .work-system')).toHaveCount(5)
   // Subagents never become rows of their own.
-  await expect(page.getByRole('option')).toHaveCount(2)
+  await expect(rows(page)).toHaveCount(2)
 
   await page.getByRole('button', { name: '+2 more' }).click()
   await expect(helpers).toHaveCount(7)
@@ -5106,7 +5109,7 @@ test('a search in pick mode never offers an archived chat, and Enter then sends 
   await expect(pickBanner(page)).toBeVisible()
 
   await page.getByLabel('Search every conversation').fill('login')
-  await expect(page.getByRole('option')).toHaveCount(1)
+  await expect(rows(page)).toHaveCount(1)
   await expect(row(page, 'Fix the login redirect')).toBeVisible()
   await expect(page.locator('#summary')).toHaveText('1 conversation matches')
   const calls = await calledPaths(page)
@@ -5311,7 +5314,7 @@ test('the send shortcut sends a copied web page straight to the one row as Markd
 test('the send shortcut with no row to type into opens pick mode and sends nothing', async ({ page }) => {
   await openPanel(page)
   await page.getByLabel('Search every conversation').fill('login')
-  await expect(page.getByRole('option')).toHaveCount(1)
+  await expect(rows(page)).toHaveCount(1)
 
   await pressSendShortcut(page)
 
@@ -5565,17 +5568,106 @@ test('a slow search finishes while new lists keep arriving', async ({ page }) =>
   await arrivals
 })
 
-test('the search field names the selected row for a screen reader', async ({ page }) => {
+test('the selected row is marked current and said aloud while the search field keeps the keys', async ({ page }) => {
   await openPanel(page)
   const search = page.getByLabel('Search every conversation')
   await expect(search).toHaveAttribute('aria-controls', 'list')
-  await expect(search).not.toHaveAttribute('aria-activedescendant')
+  await expect(page.locator('[aria-activedescendant]')).toHaveCount(0)
+  await expect(page.locator('#list [aria-current]')).toHaveCount(0)
   await page.keyboard.press('ArrowDown')
-  const id = await selected(page).getAttribute('id')
-  expect(id).toBeTruthy()
-  await expect(search).toHaveAttribute('aria-activedescendant', id!)
+  await expect(search).toBeFocused()
+  await expect(selected(page)).toHaveCount(1)
+  await expect(selected(page)).toHaveAccessibleName('Approve the database migration')
+  await expect(page.locator('#list-selection')).toHaveText('Approve the database migration')
   await page.keyboard.press('ArrowDown')
-  await expect(search).toHaveAttribute('aria-activedescendant', (await selected(page).getAttribute('id'))!)
+  await expect(selected(page)).toHaveAccessibleName('Draft the release notes')
+  await expect(page.locator('#list-selection')).toHaveText('Draft the release notes')
+})
+
+test('the rows are list items under a list per group, and group names are headings', async ({ page }) => {
+  await openPanel(page)
+  const waiting = page.getByRole('list', { name: 'Needs you' })
+  await expect(waiting.getByRole('listitem', { name: 'Approve the database migration' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /Needs you/ }).getByRole('button')).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.locator('[role="option"], [role="listbox"], [aria-selected]')).toHaveCount(0)
+  await expect(rows(page)).toHaveCount(await page.locator('#list .row').count())
+})
+
+test('Tab stops on the selected row once, then on its buttons, and skips the other rows', async ({ page }) => {
+  await openPanel(page)
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  const target = row(page, 'Draft the release notes')
+  await expect(target).toHaveAttribute('aria-current', 'true')
+  const settings = page.getByRole('button', { name: 'Settings' })
+  const stops: { row?: string, isRow: boolean }[] = []
+  await page.keyboard.press('Tab')
+  await expect(target).toBeFocused()
+  for (let step = 0; step < 40 && !(await settings.evaluate((button) => button === document.activeElement)); step += 1) {
+    stops.push(await page.evaluate(() => {
+      const active = document.activeElement!
+      const owner = active.closest<HTMLElement>('.row') ?? document.getElementById(active.closest<HTMLElement>('[data-row]')?.dataset.row ?? '')
+      return { row: owner?.querySelector('.title')?.textContent ?? undefined, isRow: active.matches('.row') }
+    }))
+    await page.keyboard.press('Tab')
+  }
+  await expect(settings).toBeFocused()
+  expect(stops.filter((stop) => stop.isRow)).toEqual([{ row: 'Draft the release notes', isRow: true }])
+  expect(new Set(stops.flatMap((stop) => stop.row ?? []))).toEqual(new Set(['Draft the release notes']))
+  expect(stops.length).toBeGreaterThan(1)
+  expect(stops[1].row).toBe('Draft the release notes')
+})
+
+test('pointing at rows while the search field has focus says nothing', async ({ page }) => {
+  await openPanel(page)
+  await row(page, 'Draft the release notes').hover()
+  await expect(selected(page)).toHaveAccessibleName('Draft the release notes')
+  await row(page, 'Approve the database migration').hover()
+  await expect(selected(page)).toHaveAccessibleName('Approve the database migration')
+  await expect(page.getByLabel('Search every conversation')).toBeFocused()
+  await expect(page.locator('#list-selection')).toBeEmpty()
+})
+
+test('Down on a button of the last chat keeps focus on that button', async ({ page }) => {
+  await openPanel(page)
+  const last = page.locator('#list .row').last()
+  const button = last.getByRole('button').last()
+  await button.focus()
+  await expect(last).toHaveAttribute('aria-current', 'true')
+  await page.keyboard.press('ArrowDown')
+  await expect(button).toBeFocused()
+  await expect(last).toHaveAttribute('aria-current', 'true')
+})
+
+test('message threads and subagents sit in list items of their own, beside their chat', async ({ page }) => {
+  await openPanel(page, 'mailbox-delivery')
+  await expect(page.locator('#list').getByRole('listitem', { name: 'Message threads' }).getByRole('button').first()).toBeVisible()
+  await openPanel(page, 'helpers')
+  await row(page, 'Rename chats').getByRole('button', { name: '▸ 7 subagents' }).click()
+  const subagents = page.locator('#list').getByRole('listitem', { name: 'Subagents' })
+  await expect(subagents.locator('.helper-row')).toHaveCount(5)
+  await expect(page.locator('.group-rows > :not([role="listitem"])')).toHaveCount(0)
+})
+
+test('Up and Down from the search field or a row move the selection, and Enter opens it', async ({ page }) => {
+  await openPanel(page)
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowUp')
+  const first = row(page, 'Approve the database migration')
+  await expect(first).toHaveAttribute('aria-current', 'true')
+  await expect(first).toHaveAttribute('tabindex', '0')
+  await expect(page.locator('#list .row[tabindex="0"]')).toHaveCount(1)
+  await page.keyboard.press('Tab')
+  await expect(first).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  const next = row(page, 'Draft the release notes')
+  await expect(next).toBeFocused()
+  await expect(next).toHaveAttribute('tabindex', '0')
+  await expect(first).toHaveAttribute('tabindex', '-1')
+  const opened = page.waitForRequest((request) => request.url().endsWith('/api/open'))
+  await page.keyboard.press('Enter')
+  expect((await opened).postDataJSON()).toMatchObject({ title: 'Draft the release notes' })
 })
 
 test('the arrow keys move through the row menu in the order it shows', async ({ page }) => {
@@ -5758,7 +5850,7 @@ test('a closed list keeps its search but asks for it again only when it opens', 
   await openPanel(page)
   const search = page.getByLabel('Search every conversation')
   await search.fill('login')
-  await expect(page.getByRole('option')).toHaveCount(1)
+  await expect(rows(page)).toHaveCount(1)
 
   expect((await page.request.post('/api/panel/hide')).ok()).toBe(true)
   let searches = 0
@@ -5775,7 +5867,7 @@ test('a closed list keeps its search but asks for it again only when it opens', 
   expect((await page.request.post('/api/panel/toggle')).ok()).toBe(true)
   await again
   await expect(search).toHaveValue('login')
-  await expect(page.getByRole('option')).toHaveCount(1)
+  await expect(rows(page)).toHaveCount(1)
   expect(searches).toBe(1)
 })
 
@@ -6093,7 +6185,7 @@ test('an archived valuable transcript can be hidden after deletion is refused wi
   expect(marks).toEqual([{ tool: 'codex', id: 'done-3', as: 'hidden' }])
   expect(deletes).toEqual([])
   await page.getByLabel('Search every conversation').fill('Bump the Go version')
-  await expect(page.getByRole('option')).toHaveCount(0)
+  await expect(rows(page)).toHaveCount(0)
 })
 
 test('folded Active keeps its bulk completion scoped to the loaded place filter', async ({ page }) => {
@@ -6104,7 +6196,7 @@ test('folded Active keeps its bulk completion scoped to the loaded place filter'
   await expect(active.locator('.count')).toHaveText('2')
   await active.click()
   await expect(active).toHaveAttribute('aria-expanded', 'false')
-  const all = active.locator('..').getByRole('button', { name: 'Mark all complete', exact: true })
+  const all = active.locator('../..').getByRole('button', { name: 'Mark all complete', exact: true })
   await expect(all).toBeVisible()
   await all.click()
   await expect(groupTitle(page, 'Active')).toHaveCount(0)

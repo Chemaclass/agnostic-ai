@@ -10,11 +10,42 @@ async function openPanel(page: Page) {
   expect(reset.ok()).toBe(true)
   await page.clock.setFixedTime(NOW)
   await page.goto('/panel.html')
-  await expect(page.locator('#list > .row').first()).toBeVisible()
+  await expect(page.locator('#list .row').first()).toBeVisible()
 }
 
-const row = (page: Page, title: string) => page.locator('#list').getByRole('option').filter({ hasText: title })
+const row = (page: Page, title: string) => page.getByRole('listitem').and(page.locator('#list .row')).filter({ hasText: title })
 const calls = async (page: Page) => (await (await page.request.get('/dev/calls')).json()) as { path: string; body?: Record<string, unknown> }[]
+
+test('a screen reader finds Approve and Deny as buttons inside the row, and the row name is its title alone', async ({ page }) => {
+  await openPanel(page)
+  const held = page.locator('#list').getByRole('listitem', { name: 'Clean the build folder', exact: true })
+  // The tree, not the DOM: inside an option, ARIA would drop the two buttons to plain text.
+  await expect(held).toMatchAriaSnapshot(`
+    - listitem "Clean the build folder":
+      - button "Approve"
+      - button "Deny"
+  `)
+  await expect(held).toHaveAccessibleName('Clean the build folder')
+  await expect(page.locator('#list [role="option"]')).toHaveCount(0)
+})
+
+test('focus on Approve keeps its row a Tab stop under the pointer, and the arrow keys take focus to the next row', async ({ page }) => {
+  await openPanel(page)
+  const held = row(page, 'Clean the build folder')
+  const approve = held.getByRole('button', { name: 'Approve' })
+  await approve.focus()
+  await expect(held).toHaveAttribute('aria-current', 'true')
+  const other = page.locator('#list .row').filter({ hasNotText: 'Clean the build folder' }).last()
+  await other.hover()
+  await expect(held).toHaveAttribute('aria-current', 'true')
+  await page.keyboard.press('Tab')
+  await expect(held.getByRole('button', { name: 'Deny' })).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  const next = page.locator('#list .row[aria-current="true"]')
+  await expect(next).not.toHaveText(/Clean the build folder/)
+  await expect(next).toBeFocused()
+  await expect(held.getByRole('button', { name: 'Approve' })).toHaveAttribute('tabindex', '-1')
+})
 
 test('a held request shows its folder, the whole command and its time limit before Approve and Deny', async ({ page }) => {
   await openPanel(page)
