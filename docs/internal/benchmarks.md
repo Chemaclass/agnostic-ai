@@ -4,7 +4,7 @@
 
 Measure writing, comparing, and rendering output before and after changing frequently run code.
 
-Most benchmarks are in `internal/cli/bench_test.go`, where they can call unexported sync functions. Find `BenchmarkImportWalks` in `internal/cli/import_bench_test.go`. Test projects use only Go's `testing` package.
+Most benchmarks are in `internal/cli/bench_test.go`, where they can call unexported sync functions. Find `BenchmarkImportWalks` in `internal/importer/bench_test.go`. Test projects use only Go's `testing` package.
 
 ## Run
 

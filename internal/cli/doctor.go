@@ -13,6 +13,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 )
 
 // knownCLIBinaries maps target name to the binary expected on PATH.
@@ -36,7 +37,7 @@ func installedCLITargets() []string {
 			found[target] = true
 		}
 	}
-	return FilterToCanonicalOrder(found)
+	return importer.FilterToCanonicalOrder(found)
 }
 
 // reportInstalledCLIs prints which known AI CLI tools are present on PATH.

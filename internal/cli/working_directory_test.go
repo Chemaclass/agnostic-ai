@@ -20,11 +20,11 @@ func TestWorkingDirectory_OnlyPinnedFilesChangeIt(t *testing.T) {
 	pinned := map[string]int{
 		"internal/cli/hook_guard.go":            2,
 		"internal/cli/hook_worktree_refresh.go": 2,
-		"internal/cli/import_preview.go":        2,
 		"internal/cli/project.go":               2,
 		"internal/cli/sync_against.go":          5,
 		"internal/cli/view.go":                  2,
 		"internal/cli/view_installed.go":        2,
+		"internal/importer/preview.go":          2,
 	}
 	root := filepath.Join("..", "..")
 	fset := token.NewFileSet()

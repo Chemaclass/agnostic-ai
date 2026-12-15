@@ -13,6 +13,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/grok"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/overview"
 )
 
@@ -33,30 +34,30 @@ type nativeMCPFile struct {
 // read here.
 var projectNativeMCP = map[string]nativeMCPFile{
 	"amp":         {path: ".amp/settings.json", format: "json", key: "amp.mcpServers"},
-	"antigravity": {path: AntigravityMCPFile, format: "json", key: AntigravityMCPKey, followsOutputs: true},
+	"antigravity": {path: importer.AntigravityMCPFile, format: "json", key: importer.AntigravityMCPKey, followsOutputs: true},
 	"augment":     {path: ".augment/settings.json", format: "json", key: "mcpServers", noImport: true},
-	"claude":      {path: ClaudeMCPFile, format: "json", key: ClaudeMCPKey},
+	"claude":      {path: importer.ClaudeMCPFile, format: "json", key: importer.ClaudeMCPKey},
 	"codebuddy":   {path: ".mcp.json", format: "json", key: "mcpServers", followsOutputs: true},
-	"codex":       {path: CodexConfigTOML, format: "toml", key: "mcp_servers"},
-	"copilot":     {path: CopilotMCPFile, format: "json", key: "servers"},
-	"crush":       {path: CrushMCPFile, format: "json", key: CrushMCPKey},
+	"codex":       {path: importer.CodexConfigTOML, format: "toml", key: "mcp_servers"},
+	"copilot":     {path: importer.CopilotMCPFile, format: "json", key: "servers"},
+	"crush":       {path: importer.CrushMCPFile, format: "json", key: importer.CrushMCPKey},
 	"cursor":      {path: ".cursor/mcp.json", format: "json", key: "mcpServers", noImport: true},
-	"factory":     {path: FactoryMCPFile, format: "json", key: FactoryMCPKey},
+	"factory":     {path: importer.FactoryMCPFile, format: "json", key: importer.FactoryMCPKey},
 	"gemini":      {path: ".gemini/settings.json", format: "json", key: "mcpServers"},
 	"grok":        {format: "toml", key: "mcp_servers", followsOutputs: true},
 	"junie":       {path: ".junie/mcp/mcp.json", format: "json", key: "mcpServers"},
 	"kilo":        {path: "kilo.jsonc", format: "json", key: "mcp", noImport: true},
 	"kimi":        {path: ".kimi-code/mcp.json", format: "json", key: "mcpServers", followsOutputs: true},
-	"kiro":        {path: KiroMCPFile, format: "json", key: KiroMCPKey},
-	"opencode":    {path: OpencodeMCPFile, format: "opencode"},
+	"kiro":        {path: importer.KiroMCPFile, format: "json", key: importer.KiroMCPKey},
+	"opencode":    {path: importer.OpencodeMCPFile, format: "opencode"},
 	"pi":          {path: ".pi/mcp.json", format: "json", key: "mcpServers", followsOutputs: true},
-	"qoder":       {path: QoderSettingsFile, format: "json", key: "mcpServers"},
+	"qoder":       {path: importer.QoderSettingsFile, format: "json", key: "mcpServers"},
 	"qwen":        {path: ".qwen/settings.json", format: "json", key: "mcpServers"},
-	"trae":        {path: TraeMCPFile, format: "json", key: TraeMCPKey},
+	"trae":        {path: importer.TraeMCPFile, format: "json", key: importer.TraeMCPKey},
 	"vibe":        {path: ".vibe/config.toml", format: "toml-array", key: "mcp_servers", followsOutputs: true},
-	"warp":        {path: WarpMCPFile, format: "json", key: WarpMCPKey},
-	"windsurf":    {path: WindsurfMCPFile, format: "json", key: WindsurfMCPKey},
-	"zed":         {path: ZedSettings, format: "json", key: ZedMCPKey},
+	"warp":        {path: importer.WarpMCPFile, format: "json", key: importer.WarpMCPKey},
+	"windsurf":    {path: importer.WindsurfMCPFile, format: "json", key: importer.WindsurfMCPKey},
+	"zed":         {path: importer.ZedSettings, format: "json", key: importer.ZedMCPKey},
 }
 
 // nativeMCPTransports are the transport names a server entry may give
@@ -248,8 +249,8 @@ func namedNativeMCPServers(value any) map[string]map[string]any {
 // opencodeNativeMCPServers reads OpenCode's mcp block, where servers sit
 // either directly under mcp or under mcp.servers.
 func opencodeNativeMCPServers(doc map[string]any) map[string]map[string]any {
-	mcp, _ := doc[OpencodeMCPKey].(map[string]any)
-	if servers, ok := mcp["servers"].(map[string]any); ok && !OpencodeV1MCPEntry(servers) {
+	mcp, _ := doc[importer.OpencodeMCPKey].(map[string]any)
+	if servers, ok := mcp["servers"].(map[string]any); ok && !importer.OpencodeV1MCPEntry(servers) {
 		return nativeMCPObjects(servers)
 	}
 	return nativeMCPObjects(mcp)

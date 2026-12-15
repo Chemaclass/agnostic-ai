@@ -14,6 +14,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/localhttp"
 	"github.com/chemaclass/agnostic-ai/internal/overview"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
@@ -126,7 +127,7 @@ func sourceFilesWithRequirements(userLevel bool, requirements requirementOptions
 	}
 	var roots []string
 	for _, l := range layers {
-		dirs := SourceDirsByKind(l.Sources)
+		dirs := importer.SourceDirsByKind(l.Sources)
 		for _, kind := range sourceKinds {
 			if dirs[kind] != "" {
 				roots = append(roots, config.ResolveSourcePath(l.Root, dirs[kind]))

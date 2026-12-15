@@ -10,13 +10,14 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/kiro"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 func stageUserHookFiles(home, stage string, targets []string, have []spec.Entry, warn io.Writer) error {
-	im := Importer{Files: cliImportFiles()}
+	im := importer.Importer{Files: cliImportFiles()}
 	var antigravityPath string
 	for _, target := range targets {
 		g := userTargets[target]
@@ -59,7 +60,7 @@ func stageUserHookFiles(home, stage string, targets []string, have []spec.Entry,
 				if err != nil {
 					return err
 				}
-				if err := ValidateGrokHookCredentials(probe); err != nil {
+				if err := importer.ValidateGrokHookCredentials(probe); err != nil {
 					if _, err := fmt.Fprintf(warn, "warning: %s: skipped hook file; %s\n", path, err); err != nil {
 						return err
 					}
@@ -109,7 +110,7 @@ func stageUserHookFiles(home, stage string, targets []string, have []spec.Entry,
 }
 
 func stageUserKiroHook(path, name, stage string, warn io.Writer) error {
-	im := Importer{Files: cliImportFiles(), Run: &ImportRun{Out: defaultOutput()}}
+	im := importer.Importer{Files: cliImportFiles(), Run: &importer.ImportRun{Out: defaultOutput()}}
 	scratch, err := os.MkdirTemp("", "agnostic-ai-import-kiro-hook-")
 	if err != nil {
 		return fmt.Errorf("create hook staging directory: %w", err)

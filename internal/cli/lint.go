@@ -19,6 +19,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/suggest"
 	"github.com/chemaclass/agnostic-ai/internal/term"
@@ -625,7 +626,7 @@ func lintMCPNonJSONValues(mcps []spec.Entry) []lintFinding {
 
 func lintMCPMissingRequiredField(mcps []spec.Entry, targets ...string) []lintFinding {
 	if len(targets) == 0 {
-		for _, target := range AllTargets {
+		for _, target := range importer.AllTargets {
 			targets = append(targets, target.Name)
 		}
 	}

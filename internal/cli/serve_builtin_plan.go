@@ -19,6 +19,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/filetxn"
 	"github.com/chemaclass/agnostic-ai/internal/gitexclude"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
@@ -474,7 +475,7 @@ func (p *builtinPlanner) planState() error {
 	next.OutputTargets = ledgerWriters(p.outputs, p.writers, previous.OutputTargets, cfg.Targets, true)
 	next.Merged = ledgerMerged(p.outputs, p.merged, p.sums, previous, nil)
 	next.SpecSums, next.SpecTargets = baselineSums.sums, baselineSums.targets
-	next.SpecFileSums = SyncedSpecFileSumsFrom(".", previous.SpecFileSums, p.bundle, cfg.Targets, cfg, plannedRead(p.planned))
+	next.SpecFileSums = importer.SyncedSpecFileSumsFrom(".", previous.SpecFileSums, p.bundle, cfg.Targets, cfg, plannedRead(p.planned))
 	next.Orphans, next.Unledgered = nil, nil
 	p.output.Notes.OrderBufferedDropsByTarget(cfg.Targets)
 	next.WarningsDigest = p.output.Notes.CapabilityWarningsDigest()
@@ -552,7 +553,7 @@ func builtinProjectInputs(cfg *config.Config) ([]string, error) {
 		adapters.AgnosticEntryPointPath,
 		filepath.Join(defaultProjectUser, "AGNOSTIC_AI.md"),
 		agnosticOverlayDir+"/**",
-		AgnosticScriptsDir+"/**",
+		importer.AgnosticScriptsDir+"/**",
 		packsDir+"/**",
 		config.SourceBaseDir+"/memory/**",
 		defaultProjectUser+"/memory/**",
@@ -564,7 +565,7 @@ func builtinProjectInputs(cfg *config.Config) ([]string, error) {
 		{".", cfg.Sources},
 		{defaultProjectUser, defaultLayerSources()},
 	} {
-		for _, source := range SourceDirsByKind(layer.sources) {
+		for _, source := range importer.SourceDirsByKind(layer.sources) {
 			if source != "" {
 				inputs = append(inputs, filepath.ToSlash(config.ResolveSourcePath(layer.root, source))+"/**")
 			}

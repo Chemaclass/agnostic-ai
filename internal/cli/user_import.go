@@ -19,6 +19,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/filetxn"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -70,7 +71,7 @@ func runImportUser(cmd *cobra.Command, args []string, dryRun bool) error {
 
 	out := cmd.OutOrStdout()
 	var created, updated, kept, differ int
-	im := Importer{Files: cliImportFiles()}
+	im := importer.Importer{Files: cliImportFiles()}
 	err = filepath.WalkDir(stage, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
@@ -262,7 +263,7 @@ func validateUserGrokImport(home string, targets []string) error {
 			continue
 		}
 		g := userTargets[target]
-		var im Importer
+		var im importer.Importer
 		servers, err := im.ReadGrokConfig(g.mcpPath(home))
 		if err != nil {
 			return err
@@ -379,7 +380,7 @@ func stageUserSettings(home, source, stage string, targets []string, have []spec
 }
 
 func stageUserSettingsDoc(stage, name string, doc map[string]any) error {
-	im := Importer{Files: cliImportFiles()}
+	im := importer.Importer{Files: cliImportFiles()}
 	if len(doc) == 0 {
 		return nil
 	}
@@ -401,7 +402,7 @@ func stageUserSettingsDoc(stage, name string, doc map[string]any) error {
 // targets define differently keeps the first target's server and
 // warns, since one spec reaches both.
 func stageUserMCP(home, stage string, targets []string, have []spec.Entry, state userState, warn io.Writer) error {
-	im := Importer{Files: cliImportFiles()}
+	im := importer.Importer{Files: cliImportFiles()}
 	dst := filepath.Join(stage, "mcps")
 	// first holds, per lowercased server name, the target that supplied
 	// it and its entry; names differing only in case share one file on
@@ -549,7 +550,7 @@ func stageUserMCPTOML(path, key, target, dir string, covered map[string]bool, sk
 	}
 	var docs, native map[string]any
 	if target == "grok" {
-		doc, err := ParseGrokConfig(path, data)
+		doc, err := importer.ParseGrokConfig(path, data)
 		if err != nil {
 			return nil, err
 		}
@@ -564,14 +565,14 @@ func stageUserMCPTOML(path, key, target, dir string, covered map[string]bool, sk
 				delete(servers, name)
 			}
 		}
-		for _, note := range DroppedGrokMCPDescriptionNotes(servers) {
+		for _, note := range importer.DroppedGrokMCPDescriptionNotes(servers) {
 			if _, err := fmt.Fprintf(warn, "note: %s\n", note); err != nil {
 				return nil, err
 			}
 		}
-		docs = GrokMCPDocs(servers)
+		docs = importer.GrokMCPDocs(servers)
 	} else {
-		var doc CodexConfigDoc
+		var doc importer.CodexConfigDoc
 		if _, err := toml.Decode(string(data), &doc); err != nil {
 			return nil, fmt.Errorf("parse %s: %w", path, err)
 		}
@@ -581,9 +582,9 @@ func stageUserMCPTOML(path, key, target, dir string, covered map[string]bool, sk
 				delete(servers, name)
 			}
 		}
-		docs = CodexMCPDocs(servers)
+		docs = importer.CodexMCPDocs(servers)
 		if target == "codex" {
-			for _, note := range DroppedCodexEnvironmentNotes(servers) {
+			for _, note := range importer.DroppedCodexEnvironmentNotes(servers) {
 				if _, err := fmt.Fprintf(warn, "note: %s\n", note); err != nil {
 					return nil, err
 				}
@@ -593,13 +594,13 @@ func stageUserMCPTOML(path, key, target, dir string, covered map[string]bool, sk
 			return nil, err
 		}
 	}
-	if err := WithoutMCPCredentials(target, docs, skip); err != nil {
+	if err := importer.WithoutMCPCredentials(target, docs, skip); err != nil {
 		return nil, err
 	}
-	if err := WithoutDataStreamMCPNames(namesDataStream, target, path, dir, docs, skip); err != nil {
+	if err := importer.WithoutDataStreamMCPNames(namesDataStream, target, path, dir, docs, skip); err != nil {
 		return nil, err
 	}
-	im := Importer{Files: cliImportFiles()}
+	im := importer.Importer{Files: cliImportFiles()}
 	if _, err := im.WriteMCPSpecs(docs, dir); err != nil {
 		return nil, err
 	}
@@ -610,14 +611,14 @@ func stageUserMCPTOML(path, key, target, dir string, covered map[string]bool, sk
 // whose servers sit under key, leaving out covered names, and returns
 // the native value of each staged server for the write-back check.
 func stageUserMCPJSON(path, key, target, dir string, covered map[string]bool, skip func(string, string, string) error) (map[string]any, error) {
-	im := Importer{Files: cliImportFiles()}
+	im := importer.Importer{Files: cliImportFiles()}
 	var servers map[string]any
 	var err error
-	var orders McpSpecOrderHints
+	var orders importer.McpSpecOrderHints
 	var piNative map[string]any
 	switch target {
 	case "pi":
-		servers, orders, piNative, err = ReadPiMCPMap(path)
+		servers, orders, piNative, err = importer.ReadPiMCPMap(path)
 	case "codebuddy":
 		servers, err = im.ReadCodebuddyMCPMap(path)
 	case "augment":
@@ -648,11 +649,11 @@ func stageUserMCPJSON(path, key, target, dir string, covered map[string]bool, sk
 			native[name] = jsonvalue.JSONRoundTrip(server)
 		}
 	}
-	NormalizeImportedMCP(target, servers)
-	if err := WithoutMCPCredentials(target, servers, skip); err != nil {
+	importer.NormalizeImportedMCP(target, servers)
+	if err := importer.WithoutMCPCredentials(target, servers, skip); err != nil {
 		return nil, err
 	}
-	if err := WithoutDataStreamMCPNames(namesDataStream, target, path, dir, servers, skip); err != nil {
+	if err := importer.WithoutDataStreamMCPNames(namesDataStream, target, path, dir, servers, skip); err != nil {
 		return nil, err
 	}
 	if _, err := im.WriteMCPSpecs(servers, dir, orders); err != nil {
@@ -664,7 +665,7 @@ func stageUserMCPJSON(path, key, target, dir string, covered map[string]bool, sk
 func nativeUserMCPCredential(target string, server map[string]any) string {
 	switch target {
 	case "gemini":
-		return GeminiOAuthCredential(server["oauth"])
+		return importer.GeminiOAuthCredential(server["oauth"])
 	case "cline":
 		if oauth, _ := server["oauth"].(map[string]any); len(oauth) > 0 {
 			return "oauth"

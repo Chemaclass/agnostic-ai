@@ -60,7 +60,7 @@ func TestPermissionsRoundTrip_SyncThenImportReadsBackThePolicy(t *testing.T) {
 			// with no exact-command form, so an exact deny comes back
 			// as the prefix spelling rather than narrowing a rule the
 			// project already applies more widely (devinScopeToPortable
-			// in internal/cli/import_permissions.go). And Devin's
+			// in internal/importer/permissions.go). And Devin's
 			// `write` covers both portable Write and Edit, so Edit
 			// reads back as Write, the wider of the two.
 			target: "windsurf",

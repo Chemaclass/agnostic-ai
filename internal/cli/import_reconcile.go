@@ -5,13 +5,15 @@ import (
 	"fmt"
 
 	"github.com/spf13/cobra"
+
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 )
 
 func newImportReconcileCmd() *cobra.Command {
 	var base, migrated, upstream string
 	var mappings []string
 	var asJSON bool
-	var plan ReconciliationPlan
+	var plan importer.ReconciliationPlan
 	cmd := &cobra.Command{
 		Use:     "reconcile",
 		Short:   "Plan upstream skill changes after moving a native source tree.",
@@ -23,7 +25,7 @@ func newImportReconcileCmd() *cobra.Command {
 		PreRunE: func(cmd *cobra.Command, _ []string) error {
 			release := cancelOnSignal(cmd.Context())
 			var err error
-			plan, err = PlanSkillReconciliation(cmd.Context(), base, migrated, upstream, mappings)
+			plan, err = importer.PlanSkillReconciliation(cmd.Context(), base, migrated, upstream, mappings)
 			if canceled := release(); err == nil {
 				err = canceled
 			}

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
@@ -347,7 +348,7 @@ func TestImportWindsurf_TriggerBecomesAlwaysApply(t *testing.T) {
 }
 
 func TestImportWindsurf_KnownSourceWiredIn(t *testing.T) {
-	if !IsKnownImportSource("windsurf") {
+	if !importer.IsKnownImportSource("windsurf") {
 		t.Error("windsurf should be a known import source")
 	}
 	sources := importSources()

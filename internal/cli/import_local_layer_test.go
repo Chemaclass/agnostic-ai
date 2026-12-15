@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -551,18 +552,18 @@ func TestImportGuards_KeepParallelWritesWithTheirRuns(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			rec := &ImportRecorder{}
-			access := NewImportPreviewAccess(&cliImportHost{}, defaultOutput(), projectfs.Access{})
+			rec := &importer.ImportRecorder{}
+			access := importer.NewImportPreviewAccess(&cliImportHost{}, defaultOutput(), projectfs.Access{})
 			access.Run.Recorder = rec
 			im, err := access.Importer().RestrictImportWrites(root, cfg.Sources)
 			if err != nil {
 				t.Fatal(err)
 			}
 
-			err = im.WithImportViewGuard(root, access, func(view Importer) error {
+			err = im.WithImportViewGuard(root, access, func(view importer.Importer) error {
 				rec.BeginSource(source)
 				view.GuardScope().View.BeginSource(source)
-				if err := view.WithLocalImportGuard(root, cfg, func(local Importer) error {
+				if err := view.WithLocalImportGuard(root, cfg, func(local importer.Importer) error {
 					local.GuardScope().Local.BeginSource(source)
 					if err := local.ImportWriteFile(agent, []byte(sharedRevAgent+"Edited.\n"), 0o644); err != nil {
 						return err
@@ -598,7 +599,7 @@ func TestImportGuards_KeepParallelWritesWithTheirRuns(t *testing.T) {
 					t.Errorf("write %d = %#v, want source %q with merge %t", i, w, sources[i], i >= 2)
 				}
 			}
-			if got := rec.Drops[SpecPathKey(agent)]; !slices.Equal(got, []string{source + " field"}) {
+			if got := rec.Drops[importer.SpecPathKey(agent)]; !slices.Equal(got, []string{source + " field"}) {
 				t.Errorf("recorded losses = %v, want only the %s field", got, source)
 			}
 		})

@@ -12,6 +12,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
@@ -76,7 +77,7 @@ func newRenderCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				targetEntry := FlatCommandsAmong(bundle, []spec.Entry{entry}, t)[0]
+				targetEntry := importer.FlatCommandsAmong(bundle, []spec.Entry{entry}, t)[0]
 				view := singleEntryBundle(targetEntry).WithSharedOnlyKindsFrom(bundle)
 				captured, err := captureEmit(adapter, view, cfg, outputFor(cmd).Notes)
 				if err != nil {

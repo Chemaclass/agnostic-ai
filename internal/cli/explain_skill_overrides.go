@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
 )
@@ -119,7 +120,7 @@ func explainOverrideEffect(value string) string {
 
 // where says how far the file reaches and where to change the entry.
 func (o explainOverride) where() string {
-	overlay := filepath.ToSlash(ClaudeOverlayPath(""))
+	overlay := filepath.ToSlash(importer.ClaudeOverlayPath(""))
 	switch {
 	case o.rootLocal:
 		return "read for the whole repository; change it in /skills"

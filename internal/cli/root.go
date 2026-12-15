@@ -14,6 +14,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
@@ -300,7 +301,7 @@ func loadProjectWarningWithAccess(root string, load func([]spec.Layer) (spec.Bun
 	if err != nil {
 		return nil, spec.Bundle{}, err
 	}
-	im := Importer{Files: files}
+	im := importer.Importer{Files: files}
 	resolveProjectMCPCommands(im.ImportProjectFilesRoot(root), &b, out)
 	b.ApplyModelTiers(cfg.Models)
 	return cfg, keepLocalOutOfCommittedWithAccess(cfg, b, files), nil

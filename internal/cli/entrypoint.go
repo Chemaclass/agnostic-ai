@@ -15,6 +15,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codebuddy"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -230,7 +231,7 @@ func renderEntryPointFilesWithSession(sess *adapters.Session, cfg *config.Config
 				if len(consumers[path]) != 1 {
 					return nil, fmt.Errorf("%s: codebuddy: native instructions in %s conflict with another reader of this path", path, source)
 				}
-				if strings.TrimSpace(content) != "" && !IsEntryPointSeed(content) {
+				if strings.TrimSpace(content) != "" && !importer.IsEntryPointSeed(content) {
 					return nil, fmt.Errorf("%s: codebuddy: native instructions in %s conflict with shared, local, rule, memory, model tier, or overview content; keep one instruction policy for this file", path, source)
 				}
 				continue
@@ -715,7 +716,7 @@ func entryPointPaths(cfg *config.Config, targets []string) []string {
 func warnOnHandAuthoredEntryPoint(sess *adapters.Session, path, captured string, out runOutput, builtins *builtinLayerResolver) {
 	// Text AGNOSTIC_AI.md or the local layer holds is not lost, so there
 	// is nothing to warn about.
-	held, err := HeldInstructionsWithSession(sess, captured)
+	held, err := importer.HeldInstructionsWithSession(sess, captured)
 	if err != nil {
 		return
 	}

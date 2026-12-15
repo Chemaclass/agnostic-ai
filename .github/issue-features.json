@@ -16,7 +16,8 @@
           "scope": "Convert native configuration to portable specs.",
           "paths": [
             "internal/cli/import.go",
-            "internal/cli/import*.go"
+            "internal/cli/import*.go",
+            "internal/importer/"
           ]
         },
         {
@@ -134,7 +135,8 @@
           "scope": "Write, read or document an existing tool's native mapping.",
           "paths": [
             "internal/adapters/",
-            "internal/cli/import*.go"
+            "internal/cli/import*.go",
+            "internal/importer/"
           ]
         },
         {

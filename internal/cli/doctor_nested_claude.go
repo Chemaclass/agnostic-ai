@@ -12,6 +12,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/english"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -35,7 +36,7 @@ func nestedClaudeCopies(cfg *config.Config, b spec.Bundle) []nestedClaudeCopy {
 		if err != nil || scope == "" || !r.EmitsTo("claude") {
 			continue
 		}
-		p := filepath.Join(filepath.FromSlash(scope), ClaudeMainFile)
+		p := filepath.Join(filepath.FromSlash(scope), importer.ClaudeMainFile)
 		if seen[p] || cfg.IsUnmanaged(p) || underSymlinkedDir(p) {
 			continue
 		}

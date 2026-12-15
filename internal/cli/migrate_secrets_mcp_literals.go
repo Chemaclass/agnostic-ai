@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
@@ -70,7 +71,7 @@ func planMCPLiterals(s migrationScope) (mcpLiteralsPlan, error) {
 	roots, packs := s.specRoots()
 	referenced := map[string]bool{}
 	var files []mcpLiteralsFile
-	var credentials []McpLiteral
+	var credentials []importer.McpLiteral
 	for _, layer := range layers {
 		lb, err := s.loadLayer(layer)
 		if err != nil {
@@ -92,7 +93,7 @@ func planMCPLiterals(s migrationScope) (mcpLiteralsPlan, error) {
 			}
 			f := mcpLiteralsFile{entry: e, credential: map[int]int{}}
 			for _, l := range literals {
-				if !McpCredentialSetting(l.key, l.value) {
+				if !importer.McpCredentialSetting(l.key, l.value) {
 					// A credential name with a value of no credential
 					// shape, such as `API_KEY: sk-live-abc`, may still be
 					// one, so the user decides.
@@ -109,7 +110,7 @@ func planMCPLiterals(s migrationScope) (mcpLiteralsPlan, error) {
 						Reason: l.field + " " + l.key + " holds a credential around a reference; move it into one ${NAME} by hand"})
 					continue
 				}
-				c := McpLiteral{Server: e.Name, Field: l.field, Key: l.key, Secret: l.value}
+				c := importer.McpLiteral{Server: e.Name, Field: l.field, Key: l.key, Secret: l.value}
 				if token, ok := strings.CutPrefix(l.value, "Bearer "); ok && l.field == "headers" && token != "" {
 					c.Prefix, c.Secret = "Bearer ", token
 				}
@@ -120,7 +121,7 @@ func planMCPLiterals(s migrationScope) (mcpLiteralsPlan, error) {
 			files = append(files, f)
 		}
 	}
-	names := McpLiteralNames(credentials, referenced)
+	names := importer.McpLiteralNames(credentials, referenced)
 	for _, f := range files {
 		var edits []textedit.YAMLValueEdit
 		var variables []string

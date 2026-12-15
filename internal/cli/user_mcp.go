@@ -15,6 +15,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codebuddy"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codex"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -199,7 +200,7 @@ func mergeUserMCP(path string, f userMCPFile, base []byte, target string, mcps [
 		if err != nil {
 			return userSettingsMerge{}, err
 		}
-		current, err = PiMCPMap(path, data, f.key)
+		current, err = importer.PiMCPMap(path, data, f.key)
 		if err != nil {
 			return userSettingsMerge{}, err
 		}
@@ -383,9 +384,9 @@ func canonicalMCPServer(target string, v any) any {
 	}
 	switch target {
 	case "cline":
-		NormalizeClineMCPEntry(out)
+		importer.NormalizeClineMCPEntry(out)
 	case "windsurf":
-		NormalizeWindsurfMCPEntry(out)
+		importer.NormalizeWindsurfMCPEntry(out)
 	}
 	// An empty list or map, such as args: [], says nothing.
 	for key, value := range out {
@@ -394,7 +395,7 @@ func canonicalMCPServer(target string, v any) any {
 		}
 	}
 	if target == "openhands" {
-		return CanonicalOpenHandsServer(out)
+		return importer.CanonicalOpenHandsServer(out)
 	}
 	if target == "codebuddy" {
 		if kind, err := codebuddy.MCPType(out); err == nil {

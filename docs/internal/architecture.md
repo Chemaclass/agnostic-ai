@@ -143,6 +143,7 @@ Mirrors `agnostic-ai.yaml`. See [internal/config/config.go](../../internal/confi
 | `internal/gitquery/` | answers the Git questions sync asks: repository location, tracked files, ignored paths |
 | `internal/hookpaths/` | reads the files an edit touches out of a hook payload |
 | `internal/hookrun/` | runs one hook command the way a target would and reads the result |
+| `internal/importer/` | reads each tool's native files and turns them into specs for `import`; the `import` command and the project host stay in `internal/cli/`, and this package must not import `internal/cli` |
 | `internal/jsonvalue/` | walks decoded values and compares them as JSON reads them, so numbers from YAML, TOML and JSON match |
 | `internal/ledger/` | reads and replaces the sync state file, checks its paths, and compares file sums |
 | `internal/localhttp/` | JSON replies and browser-origin checks for the local HTTP servers |

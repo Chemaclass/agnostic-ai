@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -20,11 +21,11 @@ type mcpUnmarked struct {
 // neither counts.
 func mcpUnmarkedLiterals(e spec.Entry) []mcpUnmarked {
 	var out []mcpUnmarked
-	for _, field := range McpSecretFields {
+	for _, field := range importer.McpSecretFields {
 		values, _ := e.Meta[field].(map[string]any)
 		for _, key := range slices.Sorted(maps.Keys(values)) {
 			value, ok := values[key].(string)
-			if !ok || value == "" || e.MarkedLiteral(field, key) || McpReferenceValue(field, value) {
+			if !ok || value == "" || e.MarkedLiteral(field, key) || importer.McpReferenceValue(field, value) {
 				continue
 			}
 			out = append(out, mcpUnmarked{field: field, key: key, value: value})

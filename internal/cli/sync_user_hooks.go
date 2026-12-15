@@ -21,6 +21,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/factory"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/qwen"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/trae"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -310,7 +311,7 @@ func (f *userHooksFile) plannedCopilotHooks(entry spec.Entry, event string, from
 	var planned []plannedUserHook
 	for _, item := range native[event] {
 		plain := jsonvalue.JSONRoundTrip(item)
-		DropHookTargetEnv(plain.(map[string]any), "copilot")
+		importer.DropHookTargetEnv(plain.(map[string]any), "copilot")
 		f.target.show(fromSpec, entry, item)
 		adopted, err := adoptUserCopilotHook(f.path, event, item, plain, entry.Meta)
 		if err != nil {

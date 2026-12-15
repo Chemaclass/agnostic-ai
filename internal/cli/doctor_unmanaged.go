@@ -16,6 +16,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -76,9 +77,9 @@ var unmanagedMCPFiles = []struct{ path, key, target string }{
 // unmanagedTrees lists config folders a tool reads at every depth, which
 // filepath.Glob cannot express: it reads `**` as one folder level.
 var unmanagedTrees = []struct{ dir, ext, target string }{
-	{QwenRulesDir, ".md", "qwen"},
+	{importer.QwenRulesDir, ".md", "qwen"},
 	{".qwen/commands", ".md", "qwen"},
-	{GeminiCommandsDir, ".toml", "gemini"},
+	{importer.GeminiCommandsDir, ".toml", "gemini"},
 }
 
 // unmanagedScopedFiles lists config files a tool reads from its
@@ -86,7 +87,7 @@ var unmanagedTrees = []struct{ dir, ext, target string }{
 // static glob cannot reach at every depth. `import cursor` reads each
 // BUGBOT.md scope (#1276).
 var unmanagedScopedFiles = []struct{ nativeDir, file, target string }{
-	{".cursor", CursorReviewFile, "cursor"},
+	{".cursor", importer.CursorReviewFile, "cursor"},
 }
 
 // unmanagedFinding is one config file present on disk but not generated
@@ -170,13 +171,13 @@ func scanUnmanagedTree(root string, cfg *config.Config) (out []unmanagedFinding,
 			add(m, c.target)
 		}
 	}
-	for _, c := range UnmanagedImportedOnce {
+	for _, c := range importer.UnmanagedImportedOnce {
 		matches, err := filepath.Glob(filepath.Join(root, filepath.FromSlash(c.Glob)))
 		if err != nil {
 			return nil, nil, err
 		}
 		for _, m := range matches {
-			if !projectfs.FileExists(filepath.Join(UnmanagedSourceDir(root, cfg, c.Kind), c.NameOf(m)+".md")) {
+			if !projectfs.FileExists(filepath.Join(importer.UnmanagedSourceDir(root, cfg, c.Kind), c.NameOf(m)+".md")) {
 				add(m, c.Target)
 				continue
 			}
@@ -189,7 +190,7 @@ func scanUnmanagedTree(root string, cfg *config.Config) (out []unmanagedFinding,
 	}
 	for _, f := range unmanagedMCPFiles {
 		path := filepath.Join(root, filepath.FromSlash(f.path))
-		if mcpServersWithoutSpecs(path, f.key, UnmanagedSourceDir(root, cfg, "mcps")) {
+		if mcpServersWithoutSpecs(path, f.key, importer.UnmanagedSourceDir(root, cfg, "mcps")) {
 			add(path, f.target)
 		}
 	}
@@ -206,7 +207,7 @@ func scanUnmanagedTree(root string, cfg *config.Config) (out []unmanagedFinding,
 		})
 	}
 	for _, f := range unmanagedScopedFiles {
-		var im Importer
+		var im importer.Importer
 		dirs, err := im.FindScopedSkillDirs(root, f.nativeDir)
 		if err != nil {
 			failed(err)
@@ -235,7 +236,7 @@ var scanUnmanagedConfig = func(root string, cfg *config.Config) ([]unmanagedFind
 // that spec, so adopting the file changes nothing; each returned file has
 // the Reason it stays unmanaged instead.
 func withoutLeftOutClaudeAgents(found []unmanagedFinding, b spec.Bundle, cfg *config.Config) (kept, leftOutFiles []unmanagedFinding) {
-	dir := filepath.ToSlash(ClaudeLayoutFor(cfg).Agents)
+	dir := filepath.ToSlash(importer.ClaudeLayoutFor(cfg).Agents)
 	leftOut := map[string]string{}
 	for _, a := range b.Agents {
 		if a.EmitsTo("claude") && claude.LeavesOutAgent(a) {
@@ -309,8 +310,8 @@ func printUnmanagedConfig(cmd *cobra.Command, cfg *config.Config, all []unmanage
 		// Import alone leaves a tool outside targets unmanaged, so
 		// doctor would keep giving the same advice, unless another
 		// enabled target writes the same root AGENTS.md.
-		onlyAgentsMd := !slices.ContainsFunc(byTarget[target], func(p string) bool { return p != ClaudeAgentsMainFile })
-		if slices.Contains(cfg.Targets, target) || onlyAgentsMd && slices.ContainsFunc(cfg.Targets, func(t string) bool { return AgentsMainFileImporters[t] }) {
+		onlyAgentsMd := !slices.ContainsFunc(byTarget[target], func(p string) bool { return p != importer.ClaudeAgentsMainFile })
+		if slices.Contains(cfg.Targets, target) || onlyAgentsMd && slices.ContainsFunc(cfg.Targets, func(t string) bool { return importer.AgentsMainFileImporters[t] }) {
 			cmd.Printf("    → adopt with: agnostic-ai import %s\n", target)
 		} else {
 			cmd.Printf("    → adopt with: add %s to targets in agnostic-ai.yaml, then agnostic-ai import %s\n", target, target)
@@ -339,8 +340,8 @@ func reportUserOwned(cmd *cobra.Command, cfg *config.Config) {
 // nothing there, so unmanaged files under a moved directory went
 // unseen (#852).
 func claudeGlobsFor(cfg *config.Config, globs []struct{ glob, target string }) []struct{ glob, target string } {
-	layout := ClaudeLayoutFor(cfg)
-	if layout == DefaultClaudeLayout() {
+	layout := importer.ClaudeLayoutFor(cfg)
+	if layout == importer.DefaultClaudeLayout() {
 		return globs
 	}
 	moved := map[string]string{
@@ -361,7 +362,7 @@ func claudeGlobsFor(cfg *config.Config, globs []struct{ glob, target string }) [
 // mcpServersWithoutSpecs reports whether the MCP file at path names a
 // server under key that has no spec in specDir.
 func mcpServersWithoutSpecs(path, key, specDir string) bool {
-	var im Importer
+	var im importer.Importer
 	servers, err := im.ReadJSONCMapAt(path, key)
 	if err != nil || len(servers) == 0 {
 		return err != nil && projectfs.FileExists(path)

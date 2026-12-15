@@ -6,6 +6,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -16,7 +17,7 @@ type cliImportHost struct {
 	builtins     *builtinLayerResolver
 }
 
-var _ ImportHost = (*cliImportHost)(nil)
+var _ importer.Host = (*cliImportHost)(nil)
 
 // namesDataStream is projectfs.NamesDataStream, which tests replace to run
 // the Windows refusal on any system.
@@ -27,15 +28,15 @@ func cliImportFiles() projectfs.Access {
 	return projectfs.Access{}.WithDataStream(namesDataStream)
 }
 
-func newCLIImporter(out ImportRunOutput) Importer {
+func newCLIImporter(out importer.Output) importer.Importer {
 	return newCLIImporterWithAccess(out, projectfs.Access{}, nil)
 }
 
-func newCLIImporterWithAccess(out ImportRunOutput, files projectfs.Access, builtins *builtinLayerResolver) Importer {
-	return Importer{Files: files.WithDataStream(namesDataStream), Run: &ImportRun{Host: &cliImportHost{builtins: builtins}, Out: out}}
+func newCLIImporterWithAccess(out importer.Output, files projectfs.Access, builtins *builtinLayerResolver) importer.Importer {
+	return importer.Importer{Files: files.WithDataStream(namesDataStream), Run: &importer.ImportRun{Host: &cliImportHost{builtins: builtins}, Out: out}}
 }
 
-func importPreviewBuiltins(access ImportPreviewAccess) *builtinLayerResolver {
+func importPreviewBuiltins(access importer.ImportPreviewAccess) *builtinLayerResolver {
 	host, ok := access.Importer().HostForImport().(*cliImportHost)
 	if !ok {
 		return nil
@@ -43,7 +44,7 @@ func importPreviewBuiltins(access ImportPreviewAccess) *builtinLayerResolver {
 	return host.builtins
 }
 
-func (h *cliImportHost) LoadProject(root string, options ImportProjectLoad) (*config.Config, spec.Bundle, error) {
+func (h *cliImportHost) LoadProject(root string, options importer.ImportProjectLoad) (*config.Config, spec.Bundle, error) {
 	if options.PreviewSources && options.Files.Git == nil && h.builtins == nil {
 		options.Load = nil
 		options.Files = projectfs.Access{}
@@ -66,15 +67,15 @@ func (*cliImportHost) UserLayer(root string, warnings io.Writer) (spec.Layer, bo
 	return resolveProjectUserLayer(root, warnings)
 }
 
-func (*cliImportHost) EntryPoints(files projectfs.Access, cfg *config.Config, b spec.Bundle, targets []string, body string) ([]ImportEntryPoint, error) {
+func (*cliImportHost) EntryPoints(files projectfs.Access, cfg *config.Config, b spec.Bundle, targets []string, body string) ([]importer.EntryPoint, error) {
 	sess := newProjectSessionWithAccess(files, adapters.DiscardNotes)
 	rendered, err := renderEntryPointFilesWithSession(sess, cfg, b, targets, body, adapters.DiscardNotes)
 	if err != nil {
 		return nil, err
 	}
-	var entries []ImportEntryPoint
+	var entries []importer.EntryPoint
 	for _, f := range rendered {
-		entries = append(entries, ImportEntryPoint{Path: f.Path, Content: f.Content})
+		entries = append(entries, importer.EntryPoint{Path: f.Path, Content: f.Content})
 	}
 	return entries, nil
 }
@@ -106,7 +107,7 @@ func (*cliImportHost) HoldPriorState(root string, prev ledger.SyncStateFile) fun
 	return holdPriorState(root, prev)
 }
 
-func (*cliImportHost) AppliedPacks(project string, modes map[string]fs.FileMode, out ImportRunOutput) (ImportAppliedPacksView, error) {
+func (*cliImportHost) AppliedPacks(project string, modes map[string]fs.FileMode, out importer.Output) (importer.AppliedPacks, error) {
 	packs, err := openImportAppliedPacks(project, modes, out)
 	if packs == nil || err != nil {
 		return nil, err
@@ -118,7 +119,7 @@ func (*cliImportHost) CheckLockPath(root string) error {
 	return checkProjectLockPath(root)
 }
 
-func (h *cliImportHost) Preview() (ImportHost, func() error) {
+func (h *cliImportHost) Preview() (importer.Host, func() error) {
 	preview := &cliImportHost{requirements: h.requirements, builtins: newPreviewBuiltinLayerResolver()}
 	return preview, preview.builtins.Close
 }

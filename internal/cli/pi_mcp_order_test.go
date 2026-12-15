@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -250,18 +251,18 @@ func TestPiExposure_OldRawStateKeepsActualOrderAndCannotDeleteUserReorder(t *tes
 }
 
 func TestPiExposure_ExactKeysAreUnorderedAndWildcardOrderIsMeaningful(t *testing.T) {
-	ordered, err := PiMCPMap("a.json", []byte(`{"tools":{"command":"tools-mcp","toolExposure":{"write_safe":"deferred","write_*":"hidden","*":"direct","read?":"codemode"}}}`))
+	ordered, err := importer.PiMCPMap("a.json", []byte(`{"tools":{"command":"tools-mcp","toolExposure":{"write_safe":"deferred","write_*":"hidden","*":"direct","read?":"codemode"}}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	reordered, err := PiMCPMap("b.json", []byte(`{"tools":{"command":"tools-mcp","toolExposure":{"read?":"codemode-deferred","write_*":"hidden","write_safe":"deferred","*":"direct"}}}`))
+	reordered, err := importer.PiMCPMap("b.json", []byte(`{"tools":{"command":"tools-mcp","toolExposure":{"read?":"codemode-deferred","write_*":"hidden","write_safe":"deferred","*":"direct"}}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !sameMCPServer("pi", ordered["tools"], reordered["tools"]) {
 		t.Error("exact-key position or exposure alias changed meaning")
 	}
-	reversed, err := PiMCPMap("c.json", []byte(`{"tools":{"command":"tools-mcp","toolExposure":{"write_safe":"deferred","*":"direct","write_*":"hidden","read?":"codemode"}}}`))
+	reversed, err := importer.PiMCPMap("c.json", []byte(`{"tools":{"command":"tools-mcp","toolExposure":{"write_safe":"deferred","*":"direct","write_*":"hidden","read?":"codemode"}}}`))
 	if err != nil {
 		t.Fatal(err)
 	}

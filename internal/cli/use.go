@@ -19,6 +19,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -72,7 +73,7 @@ func newUseCmd() *cobra.Command {
 			if err := stopOnMissingPacks("."); err != nil {
 				return err
 			}
-			if err := CheckImportSourceFolders("."); err != nil {
+			if err := importer.CheckImportSourceFolders("."); err != nil {
 				return err
 			}
 			if dryRun {
@@ -99,7 +100,7 @@ func newUseCmd() *cobra.Command {
 			if cfg, err := config.Load("."); err == nil {
 				before = cfg.Targets
 			}
-			added, imported, err := useTools(cmd, tools, NewImportPreviewAccess(&cliImportHost{requirements: requirementsFor(cmd)}, defaultOutput(), cliImportFiles()))
+			added, imported, err := useTools(cmd, tools, importer.NewImportPreviewAccess(&cliImportHost{requirements: requirementsFor(cmd)}, defaultOutput(), cliImportFiles()))
 			if err != nil {
 				// A start refused before it wrote the project takes back
 				// what the lock wrote, as its dry run writes nothing.
@@ -193,7 +194,7 @@ func knownTools(args []string) ([]string, error) {
 // A new project enables the tools it detects too and imports what they
 // already have. An existing one imports each added tool's own config
 // before the sync would write over it.
-func useTools(cmd *cobra.Command, tools []string, access ImportPreviewAccess) (added, imported []string, err error) {
+func useTools(cmd *cobra.Command, tools []string, access importer.ImportPreviewAccess) (added, imported []string, err error) {
 	im := access.Importer()
 	path, _, err := config.ResolveConfigPath(".")
 	if err != nil {
@@ -288,7 +289,7 @@ func useTools(cmd *cobra.Command, tools []string, access ImportPreviewAccess) (a
 // A new project has no config for `import` to run against yet, so its
 // remedy starts with `init`.
 func refuseUnmanagedImport(cfg *config.Config, added []string, newProject bool, files projectfs.Access) error {
-	detected := DetectExistingTargetsWithAccess(".", files)
+	detected := importer.DetectExistingTargetsWithAccess(".", files)
 	first := ""
 	if newProject {
 		first = "run agnostic-ai init, then "
@@ -391,7 +392,7 @@ func enclosingProject(dir string) (string, bool) {
 // startProject writes agnostic-ai.yaml for the detected tools plus
 // tools, then imports everything the project already has. It returns
 // the tools it imported.
-func startProject(cmd *cobra.Command, tools []string, access ImportPreviewAccess) (imported []string, err error) {
+func startProject(cmd *cobra.Command, tools []string, access importer.ImportPreviewAccess) (imported []string, err error) {
 	im := access.Importer()
 	if sets, err := localSetsTargets(access.Planned); err != nil {
 		return nil, err
@@ -407,7 +408,7 @@ func startProject(cmd *cobra.Command, tools []string, access ImportPreviewAccess
 			}
 		}()
 	}
-	detected := DetectExistingTargetsWithAccess(".", access.Planned)
+	detected := importer.DetectExistingTargetsWithAccess(".", access.Planned)
 	targets := slices.Clone(detected)
 	for _, t := range tools {
 		if !slices.Contains(targets, t) {
@@ -526,11 +527,11 @@ func intersect(a, b []string) []string {
 // importToolConfig imports each tool that has an importer, one at a
 // time, and returns the ones that failed. A tool without one, such as
 // jules, reads the root AGENTS.md, which is folded in for every run.
-func importToolConfig(cfg *config.Config, tools []string, access ImportPreviewAccess, outputs ...runOutput) (failed []string, err error) {
+func importToolConfig(cfg *config.Config, tools []string, access importer.ImportPreviewAccess, outputs ...runOutput) (failed []string, err error) {
 	im := access.Importer()
 	var sources []string
 	for _, t := range tools {
-		if slices.Contains(ImportSourceNames, t) {
+		if slices.Contains(importer.ImportSourceNames, t) {
 			sources = append(sources, t)
 		}
 	}
@@ -539,24 +540,24 @@ func importToolConfig(cfg *config.Config, tools []string, access ImportPreviewAc
 	// does; text already held is left alone, and an unmanaged one stays
 	// its tool's own.
 	defer func() {
-		if err == nil && !cfg.IsUnmanaged(ClaudeAgentsMainFile) {
+		if err == nil && !cfg.IsUnmanaged(importer.ClaudeAgentsMainFile) {
 			_, err = im.FoldRootAgentsMainFile(".")
 		}
 	}()
 	if len(sources) == 0 {
 		return nil, nil
 	}
-	access.NextSteps = &ImportNextSteps{Off: true}
-	run := func(access ImportPreviewAccess) error {
+	access.NextSteps = &importer.ImportNextSteps{Off: true}
+	run := func(access importer.ImportPreviewAccess) error {
 		im := access.Importer().WithImportTree(".")
-		return im.WithImportViewGuard(".", access, func(im Importer) error {
-			return im.WithLocalImportGuard(".", cfg, func(im Importer) error {
+		return im.WithImportViewGuard(".", access, func(im importer.Importer) error {
+			return im.WithLocalImportGuard(".", cfg, func(im importer.Importer) error {
 				// As importEach does, a refused link stops the run
 				// before any source writes.
 				if err := im.CheckImportNativeLinks(".", cfg); err != nil {
 					return err
 				}
-				im = im.WithSourceScope(ImportSourceScope{Sources: slices.Clone(sources)})
+				im = im.WithSourceScope(importer.ImportSourceScope{Sources: slices.Clone(sources)})
 				var failures []error
 				if len(sources) > 1 {
 					var flush func()
@@ -575,13 +576,13 @@ func importToolConfig(cfg *config.Config, tools []string, access ImportPreviewAc
 					}
 				}
 				if len(failed) > 0 {
-					return ImportFailedError(failed, failures)
+					return importer.ImportFailedError(failed, failures)
 				}
 				return nil
 			})
 		})
 	}
-	err = RunGuardedImport(false, ImportOverwriteRemedy, run, access, selectOutput(outputs))
+	err = importer.RunGuardedImport(false, importer.ImportOverwriteRemedy, run, access, selectOutput(outputs))
 	if errs.CodeOf(err) == errs.CodeImportWouldReplace {
 		return sources, err
 	}

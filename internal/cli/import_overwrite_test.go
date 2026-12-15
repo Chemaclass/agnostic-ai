@@ -12,6 +12,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
@@ -1015,7 +1016,7 @@ func TestGuardedImport_InterruptDuringVerificationRestoresWrites(t *testing.T) {
 		t.Skip("interrupts and named pipes need Unix")
 	}
 	if os.Getenv("AGNOSTIC_AI_TEST_IMPORT_SIGNAL") == "1" {
-		err := RunGuardedImport(false, ImportOverwriteRemedy, func(access ImportPreviewAccess) error {
+		err := importer.RunGuardedImport(false, importer.ImportOverwriteRemedy, func(access importer.ImportPreviewAccess) error {
 			im := access.Importer()
 			im.Recorder().BeginSource("claude")
 			if err := im.ImportWriteFile(".agnostic-ai/rules/keep.md", []byte("Native\n"), 0o644); err != nil {
@@ -1032,7 +1033,7 @@ func TestGuardedImport_InterruptDuringVerificationRestoresWrites(t *testing.T) {
 				return err
 			}
 			return os.WriteFile("verifying", nil, 0o644)
-		}, NewImportPreviewAccess(&cliImportHost{}, defaultOutput(), projectfs.Access{}), defaultOutput())
+		}, importer.NewImportPreviewAccess(&cliImportHost{}, defaultOutput(), projectfs.Access{}), defaultOutput())
 		t.Fatalf("guard returned before an interrupt: %v", err)
 	}
 	dir := t.TempDir()

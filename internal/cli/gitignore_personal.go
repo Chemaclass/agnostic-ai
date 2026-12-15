@@ -14,6 +14,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/gitexclude"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -134,7 +135,7 @@ func splitManagedBlock(root string, cfg *config.Config, renders *targetRenders, 
 		if err != nil {
 			return nil, nil, err
 		}
-		im := Importer{Files: files}
+		im := importer.Importer{Files: files}
 		teamBundle.ResolveMCPCommandCandidates(im.ImportProjectFilesRoot(root))
 		teamBundle.ApplyModelTiers(teamCfg.Models)
 		teamRenders = newTargetRendersWithAccess(teamCfg, teamBundle, adapters.DiscardNotes, files)

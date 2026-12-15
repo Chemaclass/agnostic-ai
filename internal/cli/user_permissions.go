@@ -12,6 +12,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/permrule"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
@@ -21,7 +22,7 @@ import (
 // userImportPermissionsSpec is where import --scope user puts the
 // permission rules it reads from the user settings file. It is the
 // import's own file, so a later import adds the rules it lacks.
-const userImportPermissionsSpec = "settings/" + ClaudePermissionsSpec + ".yaml"
+const userImportPermissionsSpec = "settings/" + importer.ClaudePermissionsSpec + ".yaml"
 
 // userPermissionRules returns, per list, the rules the settings specs
 // give target at user level, in the spelling the target reads: each
@@ -299,8 +300,8 @@ func stageUserPermissions(home, stage string, targets []string, have []spec.Entr
 			lists[list] = permrule.AppendUnique(lists[list], rule)
 		}
 	}
-	im := Importer{Files: cliImportFiles()}
-	_, err = im.WritePermissionsSpec(filepath.Join(stage, "settings"), ClaudePermissionsSpec, lists)
+	im := importer.Importer{Files: cliImportFiles()}
+	_, err = im.WritePermissionsSpec(filepath.Join(stage, "settings"), importer.ClaudePermissionsSpec, lists)
 	return err
 }
 

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -144,7 +145,7 @@ func TestImport_FollowsANativeFileLinkedInsideTheProject(t *testing.T) {
 	if out, err := runCLI(t, "import", "claude"); err != nil {
 		t.Fatalf("import claude: %v\n%s", err, out)
 	}
-	if got, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(AgnosticMainFile))); err != nil || !strings.Contains(string(got), "Keep it short.") {
+	if got, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(importer.AgnosticMainFile))); err != nil || !strings.Contains(string(got), "Keep it short.") {
 		t.Errorf("the linked entry file was not imported: %q, %v", got, err)
 	}
 	if got, err := os.ReadFile(filepath.Join(root, config.SourceBaseDir, "rules", "style.md")); err != nil || !strings.Contains(string(got), "Use tabs.") {

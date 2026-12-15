@@ -19,6 +19,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/english"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -255,7 +256,7 @@ func runSyncPassWith(root string, prior ledger.LedgerSnapshot, project *projectL
 	// An --untrack failure reports an error without undoing completed writes.
 	tx.writesCompleted = true
 	w.recordSpecBaseline(&ledger, cfg, b, prev)
-	ledger.specFileSums = SyncedSpecFileSums(root, prev.SpecFileSums, b, importProvenanceTargets(emits, targetSessions, mainSess), cfg)
+	ledger.specFileSums = importer.SyncedSpecFileSums(root, prev.SpecFileSums, b, importProvenanceTargets(emits, targetSessions, mainSess), cfg)
 	ledger.importedFiles = prev.ImportedFiles
 	untrackErr := w.reportGitChanges(root, cfg, ledger.outputs, applied, opts.untrack, sweepErr, opts.files.Git, out)
 	recordModelAliases(&ledger, prev.ModelAliases, w.emitted, printKept, out)
@@ -1431,7 +1432,7 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledger.LedgerSnapshot, p
 	ledger.specFileSums = prev.SpecFileSums
 	ledger.importedFiles = prev.ImportedFiles
 	if len(out.Errors) == 0 {
-		ledger.specFileSums = SyncedSpecFileSums(root, prev.SpecFileSums, b, importProvenanceTargets(emits, sessions, mainSess), cfg)
+		ledger.specFileSums = importer.SyncedSpecFileSums(root, prev.SpecFileSums, b, importProvenanceTargets(emits, sessions, mainSess), cfg)
 	}
 	ledger.backups = backups
 	ledger.warningRecords, ledger.noteRecords = prev.WarningRecords, prev.NoteRecords

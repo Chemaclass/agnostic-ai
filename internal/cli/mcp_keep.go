@@ -13,6 +13,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 )
@@ -192,10 +193,10 @@ func emptyJSON(raw json.RawMessage) bool {
 // mcpKeepStep is the step that brings the servers of the MCP file at
 // path into specs: the importer that reads it, or adding them by hand.
 func mcpKeepStep(cfg *config.Config, path string) string {
-	if source := McpFileImporters[path]; source != "" {
+	if source := importer.McpFileImporters[path]; source != "" {
 		return "agnostic-ai import " + source
 	}
-	if path == filepath.ToSlash(AntigravityMCPFileFromCfg(cfg)) {
+	if path == filepath.ToSlash(importer.AntigravityMCPFileFromCfg(cfg)) {
 		return "agnostic-ai import antigravity"
 	}
 	return "add its servers to .agnostic-ai/mcps/, then run agnostic-ai sync"

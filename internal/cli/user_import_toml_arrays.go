@@ -8,13 +8,14 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/vibe"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
 )
 
 func stageUserTOMLArrays(home, stage string, targets []string, b spec.Bundle, state userState) error {
-	im := Importer{Files: cliImportFiles()}
+	im := importer.Importer{Files: cliImportFiles()}
 	for _, target := range targets {
 		g := userTargets[target]
 		if target == "kimi" {
@@ -53,7 +54,7 @@ func stageUserTOMLArrays(home, stage string, targets []string, b spec.Bundle, st
 			if err != nil {
 				return err
 			}
-			if err := ValidateImportedVibeHookNames(path, records); err != nil {
+			if err := importer.ValidateImportedVibeHookNames(path, records); err != nil {
 				return err
 			}
 			owned, err := textedit.NamedTOMLAnyRecords(path, state.Hooks[target]["records"])
@@ -96,7 +97,7 @@ func stageUserTOMLArrays(home, stage string, targets []string, b spec.Bundle, st
 }
 
 func stageUserMCPArray(path, key, target, dir string, homeRecords []map[string]any, previous map[string]any, skip func(string, string, string) error) (map[string]any, error) {
-	im := Importer{Files: cliImportFiles()}
+	im := importer.Importer{Files: cliImportFiles()}
 	doc, err := im.ReadVibeTOML(path)
 	if err != nil {
 		return nil, err
@@ -105,7 +106,7 @@ func stageUserMCPArray(path, key, target, dir string, homeRecords []map[string]a
 	if err != nil {
 		return nil, err
 	}
-	if err := ValidateImportedVibeMCPNames(path, records); err != nil {
+	if err := importer.ValidateImportedVibeMCPNames(path, records); err != nil {
 		return nil, err
 	}
 	homeIDs, err := adapters.UserMCPArrayIdentities(target, homeRecords)
@@ -159,10 +160,10 @@ func stageUserMCPArray(path, key, target, dir string, homeRecords []map[string]a
 		}
 		safe[name] = probe
 	}
-	if err := WithoutMCPCredentials(target, safe, skip); err != nil {
+	if err := importer.WithoutMCPCredentials(target, safe, skip); err != nil {
 		return nil, err
 	}
-	if err := WithoutDataStreamMCPNames(namesDataStream, target, path, dir, safe, skip); err != nil {
+	if err := importer.WithoutDataStreamMCPNames(namesDataStream, target, path, dir, safe, skip); err != nil {
 		return nil, err
 	}
 	user = slices.DeleteFunc(user, func(r map[string]any) bool {
@@ -179,7 +180,7 @@ func stageUserMCPArray(path, key, target, dir string, homeRecords []map[string]a
 	return native, nil
 }
 func validateUserTOMLNames(home string, targets []string) error {
-	var im Importer
+	var im importer.Importer
 	for _, target := range targets {
 		g := userTargets[target]
 		if target == "vibe" {
@@ -192,7 +193,7 @@ func validateUserTOMLNames(home string, targets []string) error {
 			if err != nil {
 				return err
 			}
-			if err := ValidateImportedVibeMCPNames(path, records); err != nil {
+			if err := importer.ValidateImportedVibeMCPNames(path, records); err != nil {
 				return err
 			}
 		}
@@ -208,7 +209,7 @@ func validateUserTOMLNames(home string, targets []string) error {
 		if err != nil {
 			return err
 		}
-		if err := ValidateImportedVibeHookNames(path, records); err != nil {
+		if err := importer.ValidateImportedVibeHookNames(path, records); err != nil {
 			return err
 		}
 	}

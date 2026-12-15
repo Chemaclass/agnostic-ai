@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/overview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -170,7 +171,7 @@ func (h *editHandler) mcpPreview(req mcpSpecRequest, where editAudience) (mcpSpe
 		dir = filepath.Join(local, "mcps")
 	}
 	file := filepath.Join(dir, spec.MCPFileName(req.Name))
-	if err := RefuseDataStreamMCP(namesDataStream, req.Name, file); err != nil {
+	if err := importer.RefuseDataStreamMCP(namesDataStream, req.Name, file); err != nil {
 		return mcpSpecPreview{}, "", err
 	}
 	entries, err := os.ReadDir(dir)
@@ -225,8 +226,8 @@ func (h *editHandler) mcpNativeServer(home string, cfg *config.Config, req mcpSp
 		servers = readNativeMCPServers(path, format, f.key)
 		if req.Target == "claude" && servers[req.Name] != nil {
 			selected := map[string]any{req.Name: servers[req.Name]}
-			var im Importer
-			if err := im.ApplyClaudeMCPDisabled(h.root, ClaudeLayoutFor(cfg).Dir, selected); err != nil {
+			var im importer.Importer
+			if err := im.ApplyClaudeMCPDisabled(h.root, importer.ClaudeLayoutFor(cfg).Dir, selected); err != nil {
 				return nil, path, format, err
 			}
 		}

@@ -135,7 +135,7 @@
 // guessed rename, the same treatment openhands and antigravity give
 // their own mismatched vocabularies. `import windsurf` reads this
 // file back the same way it already does for rules, agents, skills,
-// and MCP: see internal/cli/import_windsurf_hooks.go.
+// and MCP: see internal/importer/windsurf_hooks.go.
 //
 // Settings specs merge into `.devin/config.json` (override via
 // outputs.windsurf.conf-file) under `permissions`, the committed

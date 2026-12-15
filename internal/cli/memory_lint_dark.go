@@ -10,6 +10,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/english"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 )
 
 // lintMemoryDarkStores reports each memory store whose facts no tool reads
@@ -132,7 +133,7 @@ func mainCheckoutMemoryFacts(root string) ([]string, error) {
 // writes point auto memory at the personal store, so Claude no longer
 // reads its own default store. A value the user set elsewhere keeps it.
 func claudeReadsPersonalMemory(cfg *config.Config, root, personal string) bool {
-	path := filepath.Join(root, ClaudeLayoutFor(cfg).Dir, "settings.local.json")
+	path := filepath.Join(root, importer.ClaudeLayoutFor(cfg).Dir, "settings.local.json")
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return false

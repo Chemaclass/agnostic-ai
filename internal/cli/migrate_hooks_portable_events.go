@@ -7,6 +7,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/textedit"
@@ -127,7 +128,7 @@ func planHooksPortableEvents(s migrationScope) ([]migrationChange, []migrationSk
 // plannedPortableHook is one hook spec hooks-portable-events rewrites.
 type plannedPortableHook struct {
 	hook   spec.Entry
-	form   PortableHookForm
+	form   importer.PortableHookForm
 	change migrationChange
 }
 
@@ -161,7 +162,7 @@ func planPortableHooks(s migrationScope, hs hookMigrationSpecs) ([]plannedPortab
 			skips = append(skips, migrationSkip{Path: h.Path, Reason: "a local/ spec extends this hook; rewrite both files by hand", Actionable: true})
 			continue
 		}
-		form, reason := PortableFormOf(h, hs.reach(h))
+		form, reason := importer.PortableFormOf(h, hs.reach(h))
 		if reason != "" {
 			skip(reason)
 			continue

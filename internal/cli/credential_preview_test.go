@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/jsonvalue"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
@@ -102,10 +103,10 @@ func TestCredentialPreview_DiffsHideBothSidesAndKeepChangeSignal(t *testing.T) {
 			writeFile(t, path, old)
 		}
 		var rendered bytes.Buffer
-		_, err := RunImportInCopy(&cliImportHost{}, defaultOutput(), projectfs.Access{}, func(access ImportPreviewAccess) error {
+		_, err := importer.RunImportInCopy(&cliImportHost{}, defaultOutput(), projectfs.Access{}, func(access importer.ImportPreviewAccess) error {
 			return access.Importer().ImportWriteFile(path, []byte(next), 0o644)
-		}, nil, func(access ImportPreviewAccess, rec *ImportRecorder) error {
-			preview, err := BuildImportPreview(access, rec)
+		}, nil, func(access importer.ImportPreviewAccess, rec *importer.ImportRecorder) error {
+			preview, err := importer.BuildImportPreview(access, rec)
 			if err != nil {
 				return err
 			}

@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/huh"
 	"github.com/charmbracelet/x/term"
 
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/suggest"
 )
@@ -22,8 +23,8 @@ import (
 
 // allTargetNames returns just the canonical names of AllTargets.
 func allTargetNames() []string {
-	out := make([]string, len(AllTargets))
-	for i, t := range AllTargets {
+	out := make([]string, len(importer.AllTargets))
+	for i, t := range importer.AllTargets {
 		out[i] = t.Name
 	}
 	return out
@@ -62,12 +63,12 @@ func parsePipedSelection(line string) ([]string, error) {
 	if len(picked) == 0 {
 		return nil, errNoTargets
 	}
-	return FilterToCanonicalOrder(picked), nil
+	return importer.FilterToCanonicalOrder(picked), nil
 }
 
 // isKnownTarget reports whether name matches any entry in AllTargets.
 func isKnownTarget(name string) bool {
-	for _, t := range AllTargets {
+	for _, t := range importer.AllTargets {
 		if t.Name == name {
 			return true
 		}
@@ -83,8 +84,8 @@ const pickerKeyHint = "space to toggle, enter to confirm"
 // picked pre-ticked. Options must be set before Value: huh ticks the
 // options that match the bound value only when Value runs.
 func newTargetPicker(picked *[]string) *huh.MultiSelect[string] {
-	opts := make([]huh.Option[string], len(AllTargets))
-	for i, t := range AllTargets {
+	opts := make([]huh.Option[string], len(importer.AllTargets))
+	for i, t := range importer.AllTargets {
 		label := fmt.Sprintf("%-9s %s", t.Name, t.Desc)
 		opts[i] = huh.NewOption(label, t.Name)
 	}
@@ -117,7 +118,7 @@ func runInteractivePrompt(preselected []string) ([]string, error) {
 	for _, n := range picked {
 		pickedSet[n] = true
 	}
-	return FilterToCanonicalOrder(pickedSet), nil
+	return importer.FilterToCanonicalOrder(pickedSet), nil
 }
 
 // promptGitignoreEnable asks whether sync should git-ignore the files it
@@ -152,7 +153,7 @@ func stdinIsTerminal(in io.Reader) bool {
 // pre-tick CLIs the user already has configured. Not every detected
 // target has an importer, so import paths read DetectImportSources.
 func detectExistingTargets(root string) []string {
-	return DetectExistingTargetsWithAccess(root, projectfs.Access{})
+	return importer.DetectExistingTargetsWithAccess(root, projectfs.Access{})
 }
 
 // regularFileInside reports whether path resolves, through any symlinks,

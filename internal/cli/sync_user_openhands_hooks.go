@@ -9,6 +9,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/openhands"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -97,7 +98,7 @@ func openhandsUserHookSkipReason(entry spec.Entry, event string) string {
 	if _, model, _ := openhands.ModelHookFromMeta(entry.Meta); model {
 		return "openhands: user sync writes command hooks. Write SDK model hooks in the project or manage them in the native user file"
 	}
-	if _, known := openhandsUserHookSnakeCase[PascalHookEvent(event)]; !known {
+	if _, known := openhandsUserHookSnakeCase[importer.PascalHookEvent(event)]; !known {
 		return fmt.Sprintf("openhands: user sync skips hook event %q, which the SDK does not read", event)
 	}
 	return ""
@@ -118,7 +119,7 @@ func (p *userPlan) openhandsUserHooks(hooks []spec.Entry) []spec.Entry {
 }
 
 func (f *userHooksFile) plannedOpenhandsUserHooks(entry spec.Entry, event string, fromSpec bool) ([]plannedUserHook, error) {
-	canonical := PascalHookEvent(event)
+	canonical := importer.PascalHookEvent(event)
 	snake := openhandsUserHookSnakeCase[canonical]
 	_, hasSnake := f.hooks[snake]
 	_, hasCanonical := f.hooks[canonical]

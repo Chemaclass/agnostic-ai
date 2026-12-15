@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -387,7 +388,7 @@ func TestImport_AbsoluteSourcesResolveClaudeNativeReferences(t *testing.T) {
 	if out, err := runAbsoluteImportCLI(t, "import", "claude"); err != nil {
 		t.Fatalf("import: %v\n%s", err, out)
 	}
-	got := readFile(t, AgnosticMainFile)
+	got := readFile(t, importer.AgnosticMainFile)
 	if strings.Contains(got, "@.claude/rules/style.md") || !strings.Contains(got, "Read "+filepath.ToSlash(filepath.Join(external, "review", "SKILL.md"))) {
 		t.Errorf("absolute references unresolved: %q", got)
 	}

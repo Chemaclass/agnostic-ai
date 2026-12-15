@@ -231,7 +231,7 @@ source_sections() {
 # BUILTIN_SHARED_PATHS are repository paths whose change can alter what every
 # shipped built-in emits or how it runs: the built-ins themselves, spec
 # selection, config, shared emit and hook runtime, and their docs and tests.
-# CLI source is covered by builtin_cli_path.
+# CLI and importer source is covered by builtin_cli_path.
 # Each entry matches as a prefix.
 BUILTIN_SHARED_PATHS="internal/builtins/
 internal/cli/builtin
@@ -616,13 +616,16 @@ builtin_shared_path() {
   return 1
 }
 
-# builtin_cli_path <path> succeeds for CLI source outside tests. Loading,
+# builtin_cli_path <path> succeeds for CLI source (the importers are CLI
+# source in their own package) outside tests. Loading,
 # layering, enabling, and editing built-in output spans the whole sync
 # pipeline, so any CLI change can alter what a built-in emits.
 builtin_cli_path() {
   case "$1" in
     internal/cli/*_test.go) return 1 ;;
     internal/cli/*.go) return 0 ;;
+    internal/importer/*_test.go) return 1 ;;
+    internal/importer/*.go) return 0 ;;
   esac
   return 1
 }

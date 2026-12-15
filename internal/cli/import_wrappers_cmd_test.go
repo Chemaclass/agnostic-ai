@@ -2,6 +2,7 @@ package cli
 
 import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 )
 
 func importAll(root string, cfg *config.Config) error {
@@ -45,7 +46,7 @@ func cmdImportFromAider(root string, src config.Sources) error {
 }
 
 func cmdImportFromClaude(root string, src config.Sources) error {
-	return newCLIImporter(defaultOutput()).ImportFromClaude(root, src, ClaudeLayoutFor(nil))
+	return newCLIImporter(defaultOutput()).ImportFromClaude(root, src, importer.ClaudeLayoutFor(nil))
 }
 
 func cmdImportFromCline(root string, src config.Sources) error {
@@ -53,10 +54,10 @@ func cmdImportFromCline(root string, src config.Sources) error {
 }
 
 func cmdImportFromCodex(root string, src config.Sources) error {
-	return cmdImportFromCodexWithOpts(root, src, ImportCodexOpts{})
+	return cmdImportFromCodexWithOpts(root, src, importer.ImportCodexOpts{})
 }
 
-func cmdImportFromCodexWithOpts(root string, src config.Sources, opts ImportCodexOpts) error {
+func cmdImportFromCodexWithOpts(root string, src config.Sources, opts importer.ImportCodexOpts) error {
 	return newCLIImporter(defaultOutput()).ImportFromCodex(root, src, opts)
 }
 

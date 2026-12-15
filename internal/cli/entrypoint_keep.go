@@ -12,6 +12,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/importer"
 	"github.com/chemaclass/agnostic-ai/internal/ledger"
 	"github.com/chemaclass/agnostic-ai/internal/projectfs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -46,7 +47,7 @@ func keepHandWrittenInstructionsWithAccess(cfg *config.Config, b spec.Bundle, ta
 	if err != nil {
 		return err
 	}
-	held, err := HeldInstructionsWithSession(sess, captured)
+	held, err := importer.HeldInstructionsWithSession(sess, captured)
 	if err != nil {
 		return err
 	}
@@ -142,18 +143,18 @@ func withoutNothingWritten(err error) error {
 // layer: personal text there reaches the same files, so it is held too,
 // and import must not copy it into the shared body.
 func heldInstructions(captured string) (string, error) {
-	return HeldInstructionsWithSession(nil, captured)
+	return importer.HeldInstructionsWithSession(nil, captured)
 }
 
 // importSourceFor names an import source that reads f: its first reader
 // with an importer, else codex for the root AGENTS.md, which it reads.
 func importSourceFor(f entryPointFile) string {
 	for _, r := range f.Readers {
-		if slices.Contains(ImportSourceNames, r) {
+		if slices.Contains(importer.ImportSourceNames, r) {
 			return r
 		}
 	}
-	if filepath.ToSlash(f.Path) == ClaudeAgentsMainFile {
+	if filepath.ToSlash(f.Path) == importer.ClaudeAgentsMainFile {
 		return "codex"
 	}
 	return "all"
