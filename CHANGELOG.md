@@ -6,6 +6,90 @@ Releases before v0.100.0 are in [docs/CHANGELOG-archive.md](docs/CHANGELOG-archi
 
 ## [Unreleased]
 
+## v0.105.0 - 2026-12-15
+
+### Highlights
+
+- The Codex `sol` alias now writes `gpt-6.2-sol`; rerun `sync` to update `.codex/config.toml` (#5304).
+- Companion opens running, ended and Codex T3 Code threads in T3 Code, and lists a Claude Code started in a T3 terminal as a terminal row (#5342, #5348, #5351).
+- Companion finds chats by pull request or branch, and offers an approval level that auto-accepts project edits (#5265, #5269).
+- T3 Code gets worktree actions: `agnostic-ai t3` prints them and `--worktree-setup` syncs each new worktree (#5268, #5310).
+- Codex hook trust in a linked worktree is read from the main checkout, so trusted hooks no longer show as untrusted (#5344, #5349).
+
+### General
+
+#### Companion
+
+- Companion opens a T3 Code session or Codex thread in T3 Code, and lists a Claude Code started in a T3 terminal as a terminal chat (#5342, #5348, #5351).
+- Find chats by GitHub pull request link, `owner/repo#42` or `branch:fix/checkout`; each result shows why it matched (#5265).
+- Choose Auto-accept edits as an approval level; it approves supported project edits and leaves other permission requests to you (#5269).
+- Companion shows the share read from cache and the output count beside today's token total (#5262).
+- Screen readers reach the buttons inside a chat row, chats are read by title, and Tab stops on one chat at a time (#5352).
+
+#### Project and sync
+
+- `project` in a linked worktree, nested repository or submodule without its own config fails instead of syncing the checkout around it (#5293).
+- `project` and `project --bootstrap` name the version mismatch and say to replace the binary when `package.json` has no agnostic-ai (#5294).
+- Sync notes each tool that lacks a hook's `event`; accept it in `coverage.accept` (`kind: hooks`, `field: event`) or set `targets:` (#5301, #5321).
+- `sync` keeps CRLF line endings in `.gitignore` and `.worktreeinclude`, and removes the blank line and Unix endings older versions left (#5314).
+- Settings import for Claude Code, Copilot, Junie, Qwen Code, CodeBuddy, Pi, Factory and Augment leaves out an effort a model tier gives (#5316).
+
+### By tool
+
+#### Codex
+
+- The `sol` alias now writes `gpt-6.2-sol` (#5304).
+- In a linked worktree, `doctor` and `sync` check hook trust against the main checkout's `.codex/hooks.json`, or say to run `sync` there (#5344, #5349).
+- The `handoff-hook` session-end hook asks for 3 seconds, the maximum, not 1 (#5289). Approve the changed hook in `/hooks`.
+- `import codex` keeps a model alias such as `sol`, no longer pins the alias's `model` in the overlay, and notes an overlay line that pins its id (#5302).
+- `import codex` leaves a model tier's effort out of the spec and overlay, and notes a `codex.yaml` `effort` line that pins it (#5316).
+
+#### Qoder
+
+- `validate` accepts the `QueryEnd` hook event, and `sync` writes it after the model switch events (#5279).
+- `sync` notes a `QueryEnd` hook `timeout` above 15 seconds, and `hook run` stops one at 5 seconds, or at its `timeout` up to 15 (#5313).
+- `hook run` does not count a `QueryEnd` reply that carries a decision, and judges an `async` `QueryEnd` hook as usual (#5313).
+
+#### Claude Code
+
+- Sync notes five more settings that Claude Code ignores in project settings (#5306).
+- The `handoff-hook` session-end hook asks for 10 seconds instead of 1.5, so a large repository still gets a handoff file (#5289).
+- `sync` notes that `x-claude.inferenceIdpOidc` takes effect only in managed settings, and still writes the key (#5337).
+
+#### Antigravity
+
+- `hook run` reads a failed Antigravity hook, or a `PreToolUse` reply with no decision, as `allow`, as Antigravity does (#5281).
+- `import antigravity` keeps `excludeDefaultComponents`, `rules`, `agents`, `hooks` from a subagent file; move any key it removed to `x-antigravity` (#5315).
+
+#### T3 Code
+
+- Print T3 Code actions with `agnostic-ai t3` to open a checkout's dashboard, validate specs and check generated files for drift (#5268).
+- Add `agnostic-ai t3 --worktree-setup` for an action that syncs generated files in each new worktree before the agent starts (#5310).
+
+#### Qwen Code
+
+- `import qwen` keeps `hooks.disabled` in the settings spec. If you imported before, copy it to `x-qwen.hooks.disabled` by hand (#5309).
+
+#### Grok
+
+- `sync` no longer refuses rule files that only the managed block of a CRLF `.gitignore` ignores (#5314).
+
+#### Ellipsis
+
+- Sync notes `name`, `paths` or `comments` under `x-ellipsis.combine` or `recheck`, and stops under `on-unsupported: error` (#5286).
+
+#### OpenHands
+
+- The `terminals` sync note no longer says `.openhands/setup.sh` runs at repo start. Docs now say when it runs in each product (#5298).
+
+### Site
+
+- The T3 Code page opens with what each Claude Code and Codex thread loads and three setup steps, then covers worktrees, hook trust and MCP (#5341, #5347).
+- The Antigravity reference lists `excludeDefaultComponents`, `rules`, `agents` and `hooks` under `x-antigravity` and how their paths resolve (#5297).
+- Kiro docs: `oauth.issuer` applies from CLI 3.9.0; `client-credentials` is listed with its limits (3.10.1, HTTP, local V3 session) (#5299).
+- Factory docs say regex hook matchers need `<server>___<tool>` and `Agent` aliases `Task`; Warp docs say MCP `args` is optional, default `[]` (#5300, #5339).
+- Docs say Codex CLI 0.176.0 and Qwen Code 0.30.1 list skills without descriptions; Qwen Code restores them with `x-qwen.skills.listing: full` (#5338).
+
 ## v0.104.0 - 2026-12-12
 
 ### Highlights
