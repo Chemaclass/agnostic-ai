@@ -51,7 +51,7 @@ A refresh preserves focus. If an action disappears, focus returns to its chat or
 | Running in tmux | Selects its pane, then the tab that shows its tmux session. |
 | Ended terminal chat | Resumes it in a new tab. |
 | Claude Code `--bg` session | Selects the tab that runs `claude attach`, or opens one. |
-| [T3 Code](@/docs/cli-reference/t3.md) chat | Opens its thread while it runs. |
+| [T3 Code](@/docs/cli-reference/t3.md) chat | Opens its thread while it runs. Claude Code started by hand in a T3 Code terminal is a terminal chat. |
 | Anything else | Opens its app, editor or browser. |
 
 If opening fails, the reason stays until you dismiss it or open another chat.
