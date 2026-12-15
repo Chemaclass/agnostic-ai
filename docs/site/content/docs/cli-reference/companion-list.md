@@ -30,7 +30,7 @@ Open **Keyboard shortcuts** from ⋯. Inactive global shortcuts show the reason.
 |-----|--------------|
 | Ctrl+Alt+V by default | Open the picker from any app. |
 | Cmd+Shift+V (Ctrl+Shift+V elsewhere) | Open the picker, keeping search. |
-| Tab | After opening or searching, focus the selected chat. Tab again reaches that chat's buttons; other chats are one arrow key away. |
+| Tab | Focus the selected chat, then its buttons. |
 | Arrows, Enter | Navigate chats or menus. Enter opens or sends. |
 | Escape | Cancel, dismiss an error, clear search, or close the list. |
 | F2 | Rename the selected chat. |
